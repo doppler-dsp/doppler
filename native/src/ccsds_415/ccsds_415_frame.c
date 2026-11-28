@@ -119,3 +119,47 @@ dp_ccsds_415_frame_desc (dp_ccsds_415_frame_t           *f,
     }
   return 0;
 }
+
+size_t
+dp_ccsds_415_period (const dp_ccsds_415_frame_cfg_t *cfg, const uint8_t *data,
+                     size_t data_octets, uint8_t *out, size_t max_out,
+                     size_t *data_off, const char **why)
+{
+  dp_ccsds_415_frame_t    f;
+  wfm_frame_desc_layout_t lay;
+  if (dp_ccsds_415_frame_desc (&f, cfg, data_octets, why) != 0)
+    return 0;
+  if (dp_wfm_frame_desc_layout (&f.desc, &lay) != 0)
+    {
+      if (why)
+        *why = "the frame description refused the 415.1-B-1 layout";
+      return 0;
+    }
+  if (data_off)
+    *data_off = lay.field_off[dp_wfm_frame_field_index (&f.desc, "data")];
+  if (!out)
+    return lay.frame_bits;
+  if (!data)
+    {
+      if (why)
+        *why = "the period's data field needs its 8 x data_octets bits";
+      return 0;
+    }
+  if (max_out < lay.frame_bits)
+    {
+      if (why)
+        *why = "the output holds fewer bits than the period: size it with "
+               "a NULL out first";
+      return 0;
+    }
+  /* the description borrows f's arrays, and f lives to the end of this
+     call, so assembling here is assembling in place */
+  if (dp_wfm_frame_assemble_data (&f.desc, NULL, data, out, max_out)
+      != lay.frame_bits)
+    {
+      if (why)
+        *why = "the frame description refused to assemble the period";
+      return 0;
+    }
+  return lay.frame_bits;
+}

@@ -128,9 +128,82 @@ check_frame (size_t octets)
   return 0;
 }
 
+/* dp_ccsds_415_period() at `octets` is the description assembled by hand,
+   bit for bit: its length is the layout's frame_bits, alone (a NULL out)
+   and written, and its data_off is the layout's data field. Rejects: a
+   period built over a different description (another gap, the FECF left
+   out), a size query that differs from the written length, a data_off at
+   the header's start. */
+static int
+check_period (size_t octets)
+{
+  dp_ccsds_415_frame_t    f;
+  wfm_frame_desc_layout_t lay;
+  DP_REQUIRE (dp_ccsds_415_frame_desc (&f, NULL, octets, NULL) == 0);
+  DP_REQUIRE (dp_wfm_frame_desc_layout (&f.desc, &lay) == 0);
+  uint8_t *data = malloc (8 * octets);
+  uint8_t *want = malloc (lay.frame_bits);
+  uint8_t *got  = malloc (lay.frame_bits);
+  DP_REQUIRE (data && want && got);
+  uint32_t rng = 0x3359u + (uint32_t)octets;
+  for (size_t i = 0; i < 8 * octets; i++)
+    data[i] = (uint8_t)(dp_xs32 (&rng) >> 31);
+  DP_REQUIRE (
+      dp_wfm_frame_assemble_data (&f.desc, NULL, data, want, lay.frame_bits)
+      == lay.frame_bits);
+
+  size_t at = SIZE_MAX;
+  DP_CHECK (dp_ccsds_415_period (NULL, NULL, octets, NULL, 0, &at, NULL)
+            == lay.frame_bits);
+  const int k = dp_wfm_frame_field_index (&f.desc, "data");
+  DP_REQUIRE (k >= 0);
+  DP_CHECK (at == lay.field_off[k]);
+  at = SIZE_MAX;
+  DP_CHECK (
+      dp_ccsds_415_period (NULL, data, octets, got, lay.frame_bits, &at, NULL)
+      == lay.frame_bits);
+  DP_CHECK (at == lay.field_off[k]);
+  DP_CHECK (memcmp (got, want, lay.frame_bits) == 0);
+  DP_CHECK (dp_wfm_frame_desc_crc_ok (&f.desc, got) == 1);
+
+  /* refused: one bit short of the period, and bits to write with no data */
+  const char *why = NULL;
+  DP_CHECK (dp_ccsds_415_period (NULL, data, octets, got, lay.frame_bits - 1,
+                                 NULL, &why)
+                == 0
+            && why);
+  why = NULL;
+  DP_CHECK (
+      dp_ccsds_415_period (NULL, NULL, octets, got, lay.frame_bits, NULL, &why)
+          == 0
+      && why);
+  free (got);
+  free (want);
+  free (data);
+  return 0;
+}
+
 int
 main (void)
 {
+  DP_CHECK (check_period (DP_CCSDS_415_DATA_MIN) == 0);
+  DP_CHECK (check_period (17) == 0);
+  DP_CHECK (check_period (DP_CCSDS_415_DATA_MAX) == 0);
+  {
+    /* a frame_desc refusal reaches the period's caller with its sentence,
+       and the configured gap reaches the period */
+    const char *why = NULL;
+    DP_CHECK (dp_ccsds_415_period (NULL, NULL, 0, NULL, 0, NULL, &why) == 0
+              && why);
+    why = NULL;
+    DP_CHECK (dp_ccsds_415_period (NULL, NULL, 1018, NULL, 0, NULL, &why) == 0
+              && why);
+    dp_ccsds_415_frame_cfg_t c = DP_CCSDS_415_FRAME_CFG_DEFAULTS;
+    c.gap_sym                  = 300;
+    DP_CHECK (dp_ccsds_415_period (&c, NULL, 17, NULL, 0, NULL, NULL)
+              == 300 + 128 + 16 + 40 + 8 * 17 + 16);
+  }
+
   /* the independent CRC is the catalogue's CRC-16/IBM-3740: check 0x29B1 */
   DP_CHECK (crc16_octets ((const uint8_t *)"123456789", 9) == 0x29B1u);
 

@@ -62,6 +62,7 @@ _One period of the CCSDS 415.1-B-1 point's stimulus as a frame description: the 
 | Type | Name |
 | ---: | :--- |
 |  int | [**dp\_ccsds\_415\_frame\_desc**](#function-dp_ccsds_415_frame_desc) ([**dp\_ccsds\_415\_frame\_t**](structdp__ccsds__415__frame__t.md) \* f, const [**dp\_ccsds\_415\_frame\_cfg\_t**](structdp__ccsds__415__frame__cfg__t.md) \* cfg, size\_t data\_octets, const char \*\* why) <br>_Describe one period of the 415.1-B-1 stimulus with a frame of_ `data_octets` _data octets._ |
+|  size\_t | [**dp\_ccsds\_415\_period**](#function-dp_ccsds_415_period) (const [**dp\_ccsds\_415\_frame\_cfg\_t**](structdp__ccsds__415__frame__cfg__t.md) \* cfg, const uint8\_t \* data, size\_t data\_octets, uint8\_t \* out, size\_t max\_out, size\_t \* data\_off, const char \*\* why) <br>_Assemble one period of the 415.1-B-1 stimulus: the gap, the acquisition and start sequences and one TC transfer frame whose data field is_ `data` _._ |
 
 
 
@@ -199,6 +200,63 @@ dp_ccsds_415_frame_t f;
 const char          *why = NULL;
 if (dp_ccsds_415_frame_desc (&f, NULL, 1018, &why) != 0)
   puts (why);   // the data field holds 1 to 1,017 octets ...
+```
+ 
+
+
+        
+
+<hr>
+
+
+
+### function dp\_ccsds\_415\_period 
+
+_Assemble one period of the 415.1-B-1 stimulus: the gap, the acquisition and start sequences and one TC transfer frame whose data field is_ `data` _._
+```C++
+size_t dp_ccsds_415_period (
+    const dp_ccsds_415_frame_cfg_t * cfg,
+    const uint8_t * data,
+    size_t data_octets,
+    uint8_t * out,
+    size_t max_out,
+    size_t * data_off,
+    const char ** why
+) 
+```
+
+
+
+The one place a period becomes bits: [**dp\_ccsds\_415\_frame\_desc()**](ccsds__415__frame_8h.md#function-dp_ccsds_415_frame_desc) describes it and [**dp\_wfm\_frame\_assemble\_data()**](wfm__frame_8h.md#function-dp_wfm_frame_assemble_data) assembles it, the FECF computed over the header and `data`. The rpm-consumer example sends its stimulus through this and the specification point's draw certifies against it, so the two cannot send different periods.
+
+
+
+
+**Parameters:**
+
+
+* `cfg` the arbitrary values and the gap; NULL takes [**DP\_CCSDS\_415\_FRAME\_CFG\_DEFAULTS**](ccsds__415__frame_8h.md#define-dp_ccsds_415_frame_cfg_defaults). 
+* `data` the data field, `8 x data_octets` bits, one a byte (0 or 1), first bit on the wire first. May be NULL only when `out` is NULL. 
+* `data_octets` [**DP\_CCSDS\_415\_DATA\_MIN**](ccsds__415__frame_8h.md#define-dp_ccsds_415_data_min) to [**DP\_CCSDS\_415\_DATA\_MAX**](ccsds__415__frame_8h.md#define-dp_ccsds_415_data_max). 
+* `out` receives the period, one bit a byte; NULL asks for its length alone. 
+* `max_out` bits `out` holds. 
+* `data_off` receives the data field's first bit within the period; may be NULL. 
+* `why` on refusal, receives a static sentence naming the fix; may be NULL. 
+
+
+
+**Returns:**
+
+the period's length in bits (written to `out` unless it is NULL), or 0 with `why` set: [**dp\_ccsds\_415\_frame\_desc()**](ccsds__415__frame_8h.md#function-dp_ccsds_415_frame_desc)'s refusals, NULL `data` with a non-NULL `out`, or `max_out` shorter than the period.
+
+
+
+```C++
+uint8_t      data[8 * 17] = { 0 }, period[1024];
+size_t       at = 0;
+const size_t n  = dp_ccsds_415_period (NULL, data, 17, period,
+                                       sizeof period, &at, NULL);
+// n == 275 + 128 + 16 + 40 + 17 * 8 + 16, at == 275 + 184
 ```
  
 

@@ -144,16 +144,22 @@ stimulus (size_t n)
   while (s.bits.size () < n)
     {
       const unsigned octets = draw_octets (lengths.get ());
-      const Period p (octets);
       dp_pn_generate (data.get (), 8 * octets, chunk.data (), chunk.size ());
-      period.resize (p.lay.frame_bits);
-      check (dp_wfm_frame_assemble_data (&p.f.desc, nullptr, chunk.data (),
-                                         period.data (), period.size ())
-                 == period.size (),
-             "a period assembles");
+      // The library sizes and assembles the period (§1.4) from its
+      // description; NULL out asks for its length.
+      period.resize (dp_ccsds_415_period (nullptr, nullptr, octets, nullptr,
+                                          0, nullptr, nullptr));
+      size_t      data_off = 0;
+      const char *why      = nullptr;
+      check (!period.empty ()
+                 && dp_ccsds_415_period (nullptr, chunk.data (), octets,
+                                         period.data (), period.size (),
+                                         &data_off, &why)
+                        == period.size (),
+             std::string ("a period assembles: ") + (why ? why : "?"));
       s.at.push_back (s.bits.size ());
       s.len.push_back (period.size ());
-      s.data_at.push_back (s.bits.size () + p.off ("data"));
+      s.data_at.push_back (s.bits.size () + data_off);
       s.data_len.push_back (8 * octets);
       s.bits.insert (s.bits.end (), period.begin (), period.end ());
     }

@@ -27,6 +27,13 @@
 #include "doppler/async_dsss_pool/async_dsss_pool_core.h"
 #include "doppler/async_dsss_receiver/async_dsss_receiver_core.h"
 #include "doppler/ccsds/ccsds_415.h"
+#include "doppler/ccsds/ccsds_415_frame.h"
+/* The composer's stateless ranged draw: one splitmix64 hash of (seed, field
+   id, index), shared with wfm_compose so a draw here is reproducible the
+   same way a composed scene is. Reached by path, since it is internal to
+   native/src/wfm and every includer of this header has native/tests on its
+   path. */
+#include "../src/wfm/wfm_draw.h"
 #include "dp_air_test.h"
 #include "dp_test.h"
 #include <math.h>
@@ -167,6 +174,19 @@ dp_s415_pass_range_at (const dp_s415_pass_geo_t *g, double t)
                - 2.0 * DP_S415_PASS_RE_KM * g->rs * cg);
 }
 
+/* The pass's Doppler at time t from the peak, Hz, at carrier fc: the range
+   rate in closed form, the law dp_s415_pass_curve() samples, the same
+   expression in the same order so the curve is this, byte for byte
+   (test_dp_s415_draw.c holds it). Defined at every t, above the mask or
+   not, so a prediction t - tau before the rise needs no sampled curve. */
+static inline double
+dp_s415_pass_f_at (const dp_s415_pass_geo_t *g, double fc, double t)
+{
+  const double d = dp_s415_pass_range_at (g, t);
+  return -fc / DP_S415_PASS_C_KMS * DP_S415_PASS_RE_KM * g->rs * cos (g->g0)
+         * g->w * sin (g->w * t) / d;
+}
+
 /* One pass's residual-free curve: f, f' and f'' (Hz, Hz/s, Hz/s^2) on a
    DP_S415_PASS_DT grid above the mask, the range rate in closed form and every
    end point a numerical derivative touches trimmed. Returns the point
@@ -183,16 +203,11 @@ dp_s415_pass_curve (double h_km, double el_deg, double fc, double **f,
   const size_t n = dp_s415_pass_samples (&g);
   if (n < 4 * DP_S415_PASS_TRIM)
     return 0;
-  const double rs = g.rs, w = g.w, g0 = g.g0, tmax = g.tmax;
+  const double tmax = g.tmax;
   double      *a = dp_xmallocn (n, sizeof *a), *b = dp_xmallocn (n, sizeof *b),
          *c = dp_xmallocn (n, sizeof *c);
   for (size_t i = 0; i < n; i++)
-    {
-      const double t = -tmax + (double)i * DP_S415_PASS_DT;
-      const double d = dp_s415_pass_range_at (&g, t);
-      a[i] = -fc / DP_S415_PASS_C_KMS * DP_S415_PASS_RE_KM * rs * cos (g0) * w
-             * sin (w * t) / d;
-    }
+    a[i] = dp_s415_pass_f_at (&g, fc, -tmax + (double)i * DP_S415_PASS_DT);
   for (size_t i = 1; i + 1 < n; i++)
     b[i] = (a[i + 1] - a[i - 1]) / (2.0 * DP_S415_PASS_DT);
   for (size_t i = 2; i + 2 < n; i++)
@@ -553,6 +568,365 @@ dp_s415_rx_is_the_table (const dp_async_dsss_receiver_state_t *v,
   DP_CHECK_MSG (
       v->acq && v->acq->search->doppler_uncertainty == a->doppler_uncertainty,
       "doppler_uncertainty is the table's");
+}
+
+/* ── One realistic draw (#3359 stage 1) ──────────────────────────────────────
+ * The one definition of "a realistic scene at the specification point" every
+ * receiver harness draws from: the §1.4 stimulus, a §1.8 pass's residual, an
+ * arrival after noise, at a stated Es/N0 and carrier. It fills
+ * dp_s415_emitter() and renders nothing: dp_air renders it.
+ *
+ *   stimulus  whole §1.4 periods, each dp_ccsds_415_period() with a frame of
+ *             1 to 1,017 octets drawn per period and its data drawn bit by
+ *             bit, sent as the emitter's `bits` with the fixed window off
+ *             (frame_sym = code_only_sym = 0): a period's length varies with
+ *             its frame, and the gap's zero bits render as the code alone,
+ *             the samples the code-only window renders (test_dp_s415_draw.c
+ *             holds the two equal). The first symbol is drawn uniform over
+ *             the first period (`frame_off`).
+ *   arrival   noise alone first, the lead-in drawn uniform on
+ *             [DP_S415_DRAW_LEAD_LO, DP_S415_DRAW_LEAD_HI] s (`lag_s`).
+ *   carrier   a pass of dp_s415_pass_table() at the carrier, its pass time
+ *             at stream sample 0 drawn uniform so the run ends before the
+ *             set, and the prediction age tau drawn uniform on [0, tau_max]:
+ *             the residual f(t) - f(t - tau) of a prediction tau old, the
+ *             construction dp_s415_pass_envelope() bounds. tau_max is the
+ *             largest age whose residual stays within +/-DP_CCSDS_415_SPAN_HZ
+ *             at every knot of the run, by bisection: f is monotone over a
+ *             pass, so the largest residual grows with tau, and no draw is
+ *             ever rejected. The residual is the emitter's track, knots every
+ *             DP_S415_PASS_DT.
+ *   level     flat at the stated Es/N0: cn0_dbhz = dp_ccsds_415_cn0(), every
+ *             level knot 0 (the owner, 2026-11-28; the pass's slope is
+ *             stage 3's).
+ *
+ * Every part is its own stateless stream, dp_wfm_draw_range() keyed by the
+ * part's id (DP_S415_DRAW_*) and an index within it, so a change to one part's
+ * seed leaves every other part byte for byte (dp_s415_draw_seeded()). */
+
+/** The draw's parts, each its own field id into dp_wfm_draw_range(). */
+enum
+{
+  DP_S415_DRAW_NOISE,     /* the scene's noise seed                  */
+  DP_S415_DRAW_DATA,      /* each data bit                           */
+  DP_S415_DRAW_LENGTHS,   /* each period's data octets               */
+  DP_S415_DRAW_PASS,      /* the pass, a row at the carrier          */
+  DP_S415_DRAW_T,         /* its pass time at stream sample 0        */
+  DP_S415_DRAW_TAU,       /* the prediction age                      */
+  DP_S415_DRAW_LEAD,      /* the lead-in                             */
+  DP_S415_DRAW_FIRST_SYM, /* the first symbol in the first period    */
+  DP_S415_DRAW_N_PARTS
+};
+
+/** The lead-in's range, s: from the search running on noise first, over
+ *  about 11 of its coherent-dwell periods (45.8 ms at 2.2 GHz, 45.0 ms at
+ *  2.8 GHz; async-dsss-receiver.md §2.3), the owner's decision of
+ *  2026-11-28 on #3359. */
+#define DP_S415_DRAW_LEAD_LO 0.05
+#define DP_S415_DRAW_LEAD_HI 0.55
+
+/** What a caller fixes instead of drawing: NAN (or SIZE_MAX) is drawn. The
+ *  arrival-at-0 control sets lead_s = 0; a pinned regression row fixes the
+ *  three. */
+typedef struct
+{
+  double lead_s;
+  size_t frame_off;
+  double tau_s;
+} dp_s415_draw_fix_t;
+
+/** Nothing fixed: every part drawn. */
+#define DP_S415_DRAW_FIX_NONE { NAN, SIZE_MAX, NAN }
+
+/** One draw: its inputs, what it drew (recorded for the record's strata),
+ *  the stimulus and the track it owns, and the emitter that points at them.
+ *  Free with dp_s415_draw_free(). The emitter points into this struct, so
+ *  use it in place. */
+typedef struct
+{
+  /* the inputs */
+  int      carrier; /* 0: DP_CCSDS_415_FC_LO, 1: DP_CCSDS_415_FC_HI */
+  double   fc, esn0_db, dur_s;
+  uint32_t seed;
+  /* what was drawn */
+  double             lead_s;
+  size_t             frame_off;
+  size_t             pass; /* its index among the carrier's rows */
+  dp_s415_pass_row_t row;
+  double             t0_s; /* pass time at stream sample 0, s from the peak */
+  double             tau_s, tau_max_s;
+  double   res_hz, res_rate_hz_s; /* the residual and its rate at arrival */
+  double   code_doppler_hz;       /* res_hz x chip_rate / fc: the code's */
+  uint32_t noise_seed;            /* for dp_air_init()                   */
+  /* the stimulus: whole periods, and where each sits */
+  uint8_t *bits;
+  size_t   n_bits, n_periods;
+  size_t  *period_at, *period_len, *octets;
+  /* the residual track over [0, dur_s] */
+  double        *kt, *kf, *kl;
+  dp_air_track_t track;
+  /* the emitter on the air, pointing at bits and track */
+  dp_air_emitter_t em;
+} dp_s415_draw_t;
+
+/** Free what a draw owns; a zeroed draw frees nothing. */
+static inline void
+dp_s415_draw_free (dp_s415_draw_t *d)
+{
+  free (d->bits);
+  free (d->period_at);
+  free (d->period_len);
+  free (d->octets);
+  free (d->kt);
+  free (d->kf);
+  free (d->kl);
+  memset (d, 0, sizeof *d);
+}
+
+/* One uniform draw of part `p` at index `i`, on [lo, hi). */
+static inline double
+dp_s415_draw_u (const uint32_t seed[DP_S415_DRAW_N_PARTS], unsigned p,
+                size_t i, double lo, double hi)
+{
+  return dp_wfm_draw_range (seed[p], 0u, i, 0u, 0u, p, lo, hi);
+}
+
+/* The largest residual over the run's knots for a prediction tau old. */
+static inline double
+dp_s415_draw_res_max (const dp_s415_pass_geo_t *g, double fc, double t0,
+                      const double *kt, size_t n, double tau)
+{
+  double m = 0.0;
+  for (size_t i = 0; i < n; i++)
+    m = fmax (m, fabs (dp_s415_pass_f_at (g, fc, t0 + kt[i])
+                       - dp_s415_pass_f_at (g, fc, t0 + kt[i] - tau)));
+  return m;
+}
+
+/* tau_max: the largest age whose residual stays within the span at every
+   knot. The residual is monotone in tau (f is monotone over a pass), so
+   bracket by doubling and bisect; the bracket is capped at the pass's
+   length, where an age past it has no meaning. */
+static inline double
+dp_s415_draw_tau_max (const dp_s415_pass_geo_t *g, double fc, double t0,
+                      const double *kt, size_t n)
+{
+  double lo = 0.0, hi = DP_S415_PASS_DT;
+  while (hi < 2.0 * g->tmax
+         && dp_s415_draw_res_max (g, fc, t0, kt, n, hi)
+                <= DP_CCSDS_415_SPAN_HZ)
+    lo = hi, hi *= 2.0;
+  if (hi >= 2.0 * g->tmax)
+    return 2.0 * g->tmax;
+  for (int it = 0; it < 60; it++)
+    {
+      const double m = 0.5 * (lo + hi);
+      if (dp_s415_draw_res_max (g, fc, t0, kt, n, m) <= DP_CCSDS_415_SPAN_HZ)
+        lo = m;
+      else
+        hi = m;
+    }
+  return lo;
+}
+
+/* Append one period of `octets` data octets, its data drawn from bit
+   `*bit` of the data stream on. 0, or -1. */
+static inline int
+dp_s415_draw_period (dp_s415_draw_t *d,
+                     const uint32_t seed[DP_S415_DRAW_N_PARTS], size_t octets,
+                     size_t *bit)
+{
+  uint8_t      data[8 * DP_CCSDS_415_DATA_MAX];
+  const size_t nd = 8 * octets;
+  for (size_t j = 0; j < nd; j++)
+    data[j] = (uint8_t)(dp_s415_draw_u (seed, DP_S415_DRAW_DATA, (*bit)++, 0.0,
+                                        2.0)
+                        >= 1.0);
+  const size_t len
+      = dp_ccsds_415_period (NULL, NULL, octets, NULL, 0, NULL, NULL);
+  if (!len)
+    return -1;
+  const size_t k = d->n_periods;
+  uint8_t     *b = realloc (d->bits, d->n_bits + len);
+  size_t      *a = realloc (d->period_at, (k + 1) * sizeof *a);
+  if (b)
+    d->bits = b;
+  if (a)
+    d->period_at = a;
+  size_t *l = realloc (d->period_len, (k + 1) * sizeof *l);
+  if (l)
+    d->period_len = l;
+  size_t *o = realloc (d->octets, (k + 1) * sizeof *o);
+  if (o)
+    d->octets = o;
+  if (!b || !a || !l || !o
+      || dp_ccsds_415_period (NULL, data, octets, d->bits + d->n_bits, len,
+                              NULL, NULL)
+             != len)
+    return -1;
+  d->period_at[k]  = d->n_bits;
+  d->period_len[k] = len;
+  d->octets[k]     = octets;
+  d->n_bits += len;
+  d->n_periods = k + 1;
+  return 0;
+}
+
+/** dp_s415_draw() with one seed per part: @p seed[DP_S415_DRAW_*] keys that
+ *  part alone. dp_s415_draw() passes the one seed to every part; a test
+ *  changes one entry to show only its part moves. */
+static inline int
+dp_s415_draw_seeded (dp_s415_draw_t *d, const uint8_t *code, int carrier,
+                     double esn0_db, double dur_s,
+                     const uint32_t            seed[DP_S415_DRAW_N_PARTS],
+                     const dp_s415_draw_fix_t *fix)
+{
+  static const dp_s415_draw_fix_t none = DP_S415_DRAW_FIX_NONE;
+  if (!fix)
+    fix = &none;
+  memset (d, 0, sizeof *d);
+  d->carrier = carrier;
+  d->fc      = carrier ? DP_CCSDS_415_FC_HI : DP_CCSDS_415_FC_LO;
+  d->esn0_db = esn0_db;
+  d->dur_s   = dur_s;
+  d->seed    = seed[0];
+  if (dur_s <= 0.0 || (carrier != 0 && carrier != 1))
+    return -1;
+
+  /* the pass: a row at the carrier, uniform. The table is computed once a
+     translation unit (each row bisects its elevation over whole curves) */
+  static dp_s415_pass_row_t rows[64];
+  static size_t             n_rows = 0;
+  if (!n_rows)
+    n_rows = dp_s415_pass_table (rows, 64);
+  size_t at[64], n_at = 0;
+  for (size_t i = 0; i < n_rows && i < 64; i++)
+    if (rows[i].carrier == carrier)
+      at[n_at++] = i;
+  if (!n_at)
+    return -1;
+  size_t p = (size_t)floor (
+      dp_s415_draw_u (seed, DP_S415_DRAW_PASS, 0, 0.0, (double)n_at));
+  if (p >= n_at)
+    p = n_at - 1;
+  d->pass = p;
+  d->row  = rows[at[p]];
+  dp_s415_pass_geo_t g;
+  if (!dp_s415_pass_geometry (d->row.alt_km, d->row.el_deg, &g)
+      || 2.0 * g.tmax <= dur_s)
+    return -1;
+
+  /* the run's knots, and its start in the pass: uniform, ending by the set */
+  const size_t nk = (size_t)ceil (dur_s / DP_S415_PASS_DT) + 1;
+  d->kt           = malloc (nk * sizeof *d->kt);
+  d->kf           = malloc (nk * sizeof *d->kf);
+  d->kl           = calloc (nk, sizeof *d->kl);
+  if (!d->kt || !d->kf || !d->kl)
+    return -1;
+  for (size_t i = 0; i < nk; i++)
+    d->kt[i] = (double)i * DP_S415_PASS_DT;
+  d->t0_s = dp_s415_draw_u (seed, DP_S415_DRAW_T, 0, -g.tmax,
+                            g.tmax - d->kt[nk - 1]);
+
+  /* the age, under the limit computed for this start */
+  d->tau_max_s = dp_s415_draw_tau_max (&g, d->fc, d->t0_s, d->kt, nk);
+  d->tau_s = isnan (fix->tau_s) ? dp_s415_draw_u (seed, DP_S415_DRAW_TAU, 0,
+                                                  0.0, d->tau_max_s)
+                                : fix->tau_s;
+  for (size_t i = 0; i < nk; i++)
+    d->kf[i] = dp_s415_pass_f_at (&g, d->fc, d->t0_s + d->kt[i])
+               - dp_s415_pass_f_at (&g, d->fc, d->t0_s + d->kt[i] - d->tau_s);
+  d->track = (dp_air_track_t){ d->kt, d->kf, d->kl, nk };
+
+  /* the arrival */
+  d->lead_s = isnan (fix->lead_s)
+                  ? dp_s415_draw_u (seed, DP_S415_DRAW_LEAD, 0,
+                                    DP_S415_DRAW_LEAD_LO, DP_S415_DRAW_LEAD_HI)
+                  : fix->lead_s;
+  {
+    /* the residual and its rate at the arrival, recorded for the strata:
+       the rate by a central difference of the residual law over one knot */
+    const double t = d->t0_s + d->lead_s, h = 0.5 * DP_S415_PASS_DT;
+#define S415_RES(x)                                                           \
+  (dp_s415_pass_f_at (&g, d->fc, (x))                                         \
+   - dp_s415_pass_f_at (&g, d->fc, (x) - d->tau_s))
+    d->res_hz        = S415_RES (t);
+    d->res_rate_hz_s = (S415_RES (t + h) - S415_RES (t - h)) / (2.0 * h);
+#undef S415_RES
+    d->code_doppler_hz = d->res_hz * dp_ccsds_415_chip_rate (d->fc) / d->fc;
+  }
+
+  /* the stimulus: the first period, the first symbol over it, then whole
+     periods past the run's symbols with one period to spare */
+  size_t bit = 0;
+  if (dp_s415_draw_period (
+          d, seed,
+          1
+              + (size_t)floor (dp_s415_draw_u (seed, DP_S415_DRAW_LENGTHS, 0,
+                                               0.0, DP_CCSDS_415_DATA_MAX)),
+          &bit)
+      != 0)
+    return -1;
+  d->frame_off
+      = fix->frame_off != SIZE_MAX
+            ? fix->frame_off
+            : (size_t)floor (dp_s415_draw_u (seed, DP_S415_DRAW_FIRST_SYM, 0,
+                                             0.0, (double)d->period_len[0]));
+  if (d->frame_off >= d->period_len[0])
+    return -1;
+  const size_t need
+      = d->frame_off + (size_t)ceil (dur_s * DP_CCSDS_415_SYM) + 1;
+  for (size_t k = 1; d->n_bits < need || d->n_periods < 2; k++)
+    {
+      size_t o
+          = 1
+            + (size_t)floor (dp_s415_draw_u (seed, DP_S415_DRAW_LENGTHS, k,
+                                             0.0, DP_CCSDS_415_DATA_MAX));
+      if (o > DP_CCSDS_415_DATA_MAX)
+        o = DP_CCSDS_415_DATA_MAX;
+      if (dp_s415_draw_period (d, seed, o, &bit) != 0)
+        return -1;
+    }
+  {
+    /* one period to spare past the run */
+    size_t o = 1
+               + (size_t)floor (dp_s415_draw_u (seed, DP_S415_DRAW_LENGTHS,
+                                                d->n_periods, 0.0,
+                                                DP_CCSDS_415_DATA_MAX));
+    if (o > DP_CCSDS_415_DATA_MAX)
+      o = DP_CCSDS_415_DATA_MAX;
+    if (dp_s415_draw_period (d, seed, o, &bit) != 0)
+      return -1;
+  }
+
+  d->noise_seed = (uint32_t)floor (
+      dp_s415_draw_u (seed, DP_S415_DRAW_NOISE, 0, 0.0, 4294967296.0));
+
+  /* the emitter: the point's, then filled */
+  d->em = dp_s415_emitter (code, d->fc, 0.0, 0.0, dp_ccsds_415_cn0 (esn0_db),
+                           d->lead_s, seed[DP_S415_DRAW_DATA]);
+  d->em.code_only_sym = 0;
+  d->em.frame_sym     = 0;
+  d->em.frame_off     = d->frame_off;
+  d->em.bits          = d->bits;
+  d->em.n_bits        = d->n_bits;
+  d->em.track         = &d->track;
+  return 0;
+}
+
+/** One realistic draw at carrier @p carrier (0: 2.2 GHz, 1: 2.8 GHz) and
+ *  @p esn0_db, a run of @p dur_s seconds, every part keyed by @p seed; @p fix
+ *  (NULL: nothing) fixes parts instead of drawing them. 0, or -1 (an
+ *  allocation, a carrier outside 0..1, a run longer than the pass). */
+static inline int
+dp_s415_draw (dp_s415_draw_t *d, const uint8_t *code, int carrier,
+              double esn0_db, double dur_s, uint32_t seed,
+              const dp_s415_draw_fix_t *fix)
+{
+  uint32_t s[DP_S415_DRAW_N_PARTS];
+  for (int i = 0; i < DP_S415_DRAW_N_PARTS; i++)
+    s[i] = seed;
+  return dp_s415_draw_seeded (d, code, carrier, esn0_db, dur_s, s, fix);
 }
 
 #endif /* DP_S415_TEST_H */

@@ -1242,6 +1242,17 @@ target_include_directories(test_dp_air
 target_compile_options(test_dp_air PRIVATE -O2)
 add_test(NAME test_dp_air COMMAND test_dp_air)
 
+# native/tests/dp_s415_test.h's realistic draw at the 415.1-B-1 point
+# (#3359): one test per claim the draw decides, over the scene above.
+add_executable(test_dp_s415_draw native/tests/test_dp_s415_draw.c)
+target_link_libraries(test_dp_s415_draw PRIVATE doppler_lib_static
+                                                ${DP_MATH_LIBRARY})
+target_include_directories(test_dp_s415_draw
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/tests)
+target_compile_options(test_dp_s415_draw PRIVATE -O2)
+add_test(NAME test_dp_s415_draw COMMAND test_dp_s415_draw)
+
 # native/tests/dp_state_test.h is 12 lines and 31 test files call it -- the
 # highest leverage per line in the family, and the only evidence most
 # serializable objects have that their state interface works. Its macro pastes

@@ -17,7 +17,7 @@ shared parts live in the `dp_*_test.h` family rather than in each file.
 | `dp_tx_test.h`    | stimulus: one shaped symbol stream, one place                     |
 | `dp_dsss_test.h`  | stimulus: the code-spread BPSK capture, fixed or ramped           |
 | `dp_air_test.h`   | stimulus: emitters on the air at any input rate, and their truth  |
-| `dp_s415_test.h`  | the 415.1-B-1 point, once: geometry, receiver, pool, emitter      |
+| `dp_s415_test.h`  | the 415.1-B-1 point, once: geometry, receiver, pool, the draw     |
 | `dp_sym_test.h`   | truth-free symbol-quality verdicts for receiver tests             |
 | `dp_ber_test.h`   | error-rate measurement: settling, alignment, sampling, the CI     |
 | `dp_mf_test.h`    | matched-filter fixtures (RRC-BPSK on a carrier, EVM)              |
@@ -38,20 +38,20 @@ here — you write an adapter, not a harness.
 
 Every member has a self-test, registered in CTest and run by `make test`:
 
-| member            | its own test                             |
-| ----------------- | ---------------------------------------- |
-| `dp_test.h`       | `test_dp_test.c`, `test_dp_test_end.c`   |
-| `dp_rng_test.h`   | `test_dp_rng.c`                          |
-| `dp_state_test.h` | `test_dp_state.c`                        |
-| `dp_tx_test.h`    | `test_dp_tx.c`                           |
-| `dp_dsss_test.h`  | `test_dp_dsss.c`                         |
-| `dp_air_test.h`   | `test_dp_air.c`                          |
-| `dp_s415_test.h`  | `test_dp_air.c` §0                       |
-| `dp_sym_test.h`   | `test_dp_sym.c`                          |
-| `dp_ber_test.h`   | `test_dp_ber.c`                          |
-| `dp_mf_test.h`    | `test_dp_mf.c`                           |
-| `dp_frame_test.h` | `test_dp_frame.c`                        |
-| `dp_rx_test.h`    | **none yet** — exercised only end to end |
+| member            | its own test                              |
+| ----------------- | ----------------------------------------- |
+| `dp_test.h`       | `test_dp_test.c`, `test_dp_test_end.c`    |
+| `dp_rng_test.h`   | `test_dp_rng.c`                           |
+| `dp_state_test.h` | `test_dp_state.c`                         |
+| `dp_tx_test.h`    | `test_dp_tx.c`                            |
+| `dp_dsss_test.h`  | `test_dp_dsss.c`                          |
+| `dp_air_test.h`   | `test_dp_air.c`                           |
+| `dp_s415_test.h`  | `test_dp_air.c` §0, `test_dp_s415_draw.c` |
+| `dp_sym_test.h`   | `test_dp_sym.c`                           |
+| `dp_ber_test.h`   | `test_dp_ber.c`                           |
+| `dp_mf_test.h`    | `test_dp_mf.c`                            |
+| `dp_frame_test.h` | `test_dp_frame.c`                         |
+| `dp_rx_test.h`    | **none yet** — exercised only end to end  |
 
 This is not symmetry for its own sake. These headers decide what every other
 test in the directory *means*, so their failure mode is not a red suite but a

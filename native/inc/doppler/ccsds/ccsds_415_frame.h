@@ -148,6 +148,48 @@ int dp_ccsds_415_frame_desc (dp_ccsds_415_frame_t           *f,
                              const dp_ccsds_415_frame_cfg_t *cfg,
                              size_t data_octets, const char **why);
 
+/**
+ * @brief Assemble one period of the 415.1-B-1 stimulus: the gap, the
+ *        acquisition and start sequences and one TC transfer frame whose
+ *        data field is @p data.
+ *
+ * The one place a period becomes bits: dp_ccsds_415_frame_desc() describes
+ * it and dp_wfm_frame_assemble_data() assembles it, the FECF computed over
+ * the header and @p data. The rpm-consumer example sends its stimulus
+ * through this and the specification point's draw certifies against it,
+ * so the two cannot send different periods.
+ *
+ * @param cfg          the arbitrary values and the gap; NULL takes
+ *                     #DP_CCSDS_415_FRAME_CFG_DEFAULTS.
+ * @param data         the data field, `8 x data_octets` bits, one a byte
+ *                     (0 or 1), first bit on the wire first. May be NULL
+ *                     only when @p out is NULL.
+ * @param data_octets  #DP_CCSDS_415_DATA_MIN to #DP_CCSDS_415_DATA_MAX.
+ * @param out          receives the period, one bit a byte; NULL asks for
+ *                     its length alone.
+ * @param max_out      bits @p out holds.
+ * @param data_off     receives the data field's first bit within the
+ *                     period; may be NULL.
+ * @param why          on refusal, receives a static sentence naming the
+ *                     fix; may be NULL.
+ * @return the period's length in bits (written to @p out unless it is
+ *         NULL), or 0 with @p why set: dp_ccsds_415_frame_desc()'s
+ *         refusals, NULL @p data with a non-NULL @p out, or @p max_out
+ *         shorter than the period.
+ *
+ * @code
+ * uint8_t      data[8 * 17] = { 0 }, period[1024];
+ * size_t       at = 0;
+ * const size_t n  = dp_ccsds_415_period (NULL, data, 17, period,
+ *                                        sizeof period, &at, NULL);
+ * // n == 275 + 128 + 16 + 40 + 17 * 8 + 16, at == 275 + 184
+ * @endcode
+ */
+size_t dp_ccsds_415_period (const dp_ccsds_415_frame_cfg_t *cfg,
+                            const uint8_t *data, size_t data_octets,
+                            uint8_t *out, size_t max_out, size_t *data_off,
+                            const char **why);
+
 #ifdef __cplusplus
 }
 #endif

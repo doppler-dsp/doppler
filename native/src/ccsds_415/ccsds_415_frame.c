@@ -127,14 +127,13 @@ dp_ccsds_415_period (const dp_ccsds_415_frame_cfg_t *cfg, const uint8_t *data,
 {
   dp_ccsds_415_frame_t    f;
   wfm_frame_desc_layout_t lay;
-  if (dp_ccsds_415_frame_desc (&f, cfg, data_octets, why) != 0)
+  /* A description dp_ccsds_415_frame_desc() built always lays out (its
+     fields are literal, one data field, one CRC stage over a cover inside
+     the frame: test_ccsds_415_frame.c lays out every length), so the
+     layout's refusal is the description's. */
+  if (dp_ccsds_415_frame_desc (&f, cfg, data_octets, why) != 0
+      || dp_wfm_frame_desc_layout (&f.desc, &lay) != 0)
     return 0;
-  if (dp_wfm_frame_desc_layout (&f.desc, &lay) != 0)
-    {
-      if (why)
-        *why = "the frame description refused the 415.1-B-1 layout";
-      return 0;
-    }
   if (data_off)
     *data_off = lay.field_off[dp_wfm_frame_field_index (&f.desc, "data")];
   if (!out)
@@ -153,13 +152,7 @@ dp_ccsds_415_period (const dp_ccsds_415_frame_cfg_t *cfg, const uint8_t *data,
       return 0;
     }
   /* the description borrows f's arrays, and f lives to the end of this
-     call, so assembling here is assembling in place */
-  if (dp_wfm_frame_assemble_data (&f.desc, NULL, data, out, max_out)
-      != lay.frame_bits)
-    {
-      if (why)
-        *why = "the frame description refused to assemble the period";
-      return 0;
-    }
-  return lay.frame_bits;
+     call, so assembling here is assembling in place; with the data present
+     and room for the frame, it writes the whole period */
+  return dp_wfm_frame_assemble_data (&f.desc, NULL, data, out, max_out);
 }

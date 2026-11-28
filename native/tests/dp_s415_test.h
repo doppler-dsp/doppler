@@ -592,13 +592,13 @@ dp_s415_rx_is_the_table (const dp_async_dsss_receiver_state_t *v,
  *             the residual f(t) - f(t - tau) of a prediction tau old, the
  *             construction dp_s415_pass_envelope() bounds. tau_max is the
  *             largest age whose residual stays within +/-DP_CCSDS_415_SPAN_HZ
- *             at every knot of the run, by bisection: f is monotone over a
- *             pass, so the largest residual grows with tau, and no draw is
- *             ever rejected. The residual is the emitter's track, knots every
- *             DP_S415_PASS_DT.
- *   level     flat at the stated Es/N0: cn0_dbhz = dp_ccsds_415_cn0(), every
- *             level knot 0 (the owner, 2026-11-28; the pass's slope is
- *             stage 3's).
+ *             at every knot of the run: the span's first crossing, by
+ *             steps no crossing can hide in (dp_s415_draw_tau_max()), so
+ *             no draw is ever rejected. The residual is the emitter's
+ *             track, knots every DP_S415_PASS_DT.
+ *   level     flat at the stated Es/N0: cn0_dbhz = dp_ccsds_415_cn0(),
+ *             every level knot 0 (the owner, 2026-11-28; the pass's slope
+ *             is stage 3's).
  *
  * Every part is its own stateless stream, dp_wfm_draw_range() keyed by the
  * part's id (DP_S415_DRAW_*) and an index within it, so a change to one part's
@@ -704,29 +704,61 @@ dp_s415_draw_res_max (const dp_s415_pass_geo_t *g, double fc, double t0,
 }
 
 /* tau_max: the largest age whose residual stays within the span at every
-   knot. The residual is monotone in tau (f is monotone over a pass), so
-   bracket by doubling and bisect; the bracket is capped at the pass's
-   length, where an age past it has no meaning. */
+   knot of the run, as the span's first crossing. Not by bisection on a
+   premise of monotonicity: near a pass's rise t - tau falls below the
+   horizon, where f passes its extremum and turns back, so the largest
+   residual rises, falls and rises again with tau, and a doubling bracket
+   steps over the first crossing (doppler-reviewer on #3420).
+
+   By steps no crossing can hide in: the largest residual R(tau) moves at
+   most L |dtau| (L, the largest |f'| over the arguments t - tau the run
+   reaches), so from a tau where R is under the span, every age up to
+   tau + (SPAN - R) / L is under it too. Stepping so, tau converges on the
+   first crossing from below and every age it passes is verified; it stops
+   when a step falls under DP_S415_DRAW_TAU_EPS_S, or at the cap 2 tmax (an
+   age longer than the pass), which is then verified as well. */
+#define DP_S415_DRAW_TAU_EPS_S 1e-6
+
+/* L for a start t0 and a run of run_s: the largest |f'| over the arguments
+   t0 + kt - tau, tau in [0, cap], on the DP_S415_PASS_DT grid, plus
+   DP_S415_PASS_DT times the largest |f''| there, which bounds what f'
+   reaches between grid points. Both by central differences of f_at. */
+static inline double
+dp_s415_draw_lipschitz (const dp_s415_pass_geo_t *g, double fc, double t0,
+                        double run_s, double cap)
+{
+  const double dt = DP_S415_PASS_DT;
+  const size_t n  = (size_t)ceil ((cap + run_s) / dt) + 3;
+  double       f1 = 0.0, f2 = 0.0;
+  for (size_t i = 0; i < n; i++)
+    {
+      const double t = t0 - cap - dt + (double)i * dt;
+      const double a = dp_s415_pass_f_at (g, fc, t - dt),
+                   b = dp_s415_pass_f_at (g, fc, t),
+                   c = dp_s415_pass_f_at (g, fc, t + dt);
+      f1             = fmax (f1, fabs (c - a) / (2.0 * dt));
+      f2             = fmax (f2, fabs (c - 2.0 * b + a) / (dt * dt));
+    }
+  return f1 + dt * f2;
+}
+
 static inline double
 dp_s415_draw_tau_max (const dp_s415_pass_geo_t *g, double fc, double t0,
                       const double *kt, size_t n)
 {
-  double lo = 0.0, hi = DP_S415_PASS_DT;
-  while (hi < 2.0 * g->tmax
-         && dp_s415_draw_res_max (g, fc, t0, kt, n, hi)
-                <= DP_CCSDS_415_SPAN_HZ)
-    lo = hi, hi *= 2.0;
-  if (hi >= 2.0 * g->tmax)
-    return 2.0 * g->tmax;
-  for (int it = 0; it < 60; it++)
+  const double cap = 2.0 * g->tmax;
+  const double L   = dp_s415_draw_lipschitz (g, fc, t0, kt[n - 1], cap);
+  double       tau = 0.0;
+  for (;;)
     {
-      const double m = 0.5 * (lo + hi);
-      if (dp_s415_draw_res_max (g, fc, t0, kt, n, m) <= DP_CCSDS_415_SPAN_HZ)
-        lo = m;
-      else
-        hi = m;
+      const double r = dp_s415_draw_res_max (g, fc, t0, kt, n, tau);
+      const double h = (DP_CCSDS_415_SPAN_HZ - r) / L;
+      if (h < DP_S415_DRAW_TAU_EPS_S)
+        return tau;
+      if (tau + h >= cap)
+        return cap;
+      tau += h;
     }
-  return lo;
 }
 
 /* Append one period of `octets` data octets, its data drawn from bit

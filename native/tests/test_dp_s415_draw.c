@@ -52,7 +52,9 @@ test_f_at_is_the_range_rate (void)
           DP_REQUIRE (dp_s415_pass_geometry (r->alt_km, r->el_deg, &g));
           const double h     = 1e-3;
           double       worst = 0.0;
-          for (double t = -g.tmax + 1.0; t < g.tmax - 1.0; t += 1.0)
+          /* from the earliest prediction a draw evaluates, an age of
+             2 tmax before the rise, to the set */
+          for (double t = -3.0 * g.tmax; t < g.tmax - 1.0; t += 1.0)
             {
               const double law = -r->fc_hz / DP_S415_PASS_C_KMS
                                  * (dp_s415_pass_range_at (&g, t + h)
@@ -182,20 +184,60 @@ test_track_is_the_residual_within_the_span (void)
           const double want
               = dp_s415_pass_f_at (&g, d.fc, d.t0_s + d.kt[i])
                 - dp_s415_pass_f_at (&g, d.fc, d.t0_s + d.kt[i] - d.tau_s);
-          DP_CHECK (d.kf[i] == want);
+          /* to rounding: the draw and this line may contract the same
+             expression into different fused multiply-adds */
+          DP_CHECK (fabs (d.kf[i] - want) <= 1e-6);
           DP_CHECK (fabs (d.kf[i]) <= DP_CCSDS_415_SPAN_HZ);
         }
       DP_CHECK (d.kt[d.track.n - 1] >= RUN_S);
       DP_CHECK (
           dp_s415_draw_res_max (&g, d.fc, d.t0_s, d.kt, d.track.n, d.tau_max_s)
           <= DP_CCSDS_415_SPAN_HZ);
-      DP_CHECK (dp_s415_draw_res_max (&g, d.fc, d.t0_s, d.kt, d.track.n,
-                                      d.tau_max_s + 1e-3)
-                > DP_CCSDS_415_SPAN_HZ);
+      /* tight, unless the cap bound it: an age past the pass's length */
+      if (d.tau_max_s < 2.0 * g.tmax)
+        DP_CHECK (dp_s415_draw_res_max (&g, d.fc, d.t0_s, d.kt, d.track.n,
+                                        d.tau_max_s + 1e-3)
+                  > DP_CCSDS_415_SPAN_HZ);
       /* the run ends before the set */
       DP_CHECK (d.t0_s >= -g.tmax && d.t0_s + d.kt[d.track.n - 1] <= g.tmax);
       dp_s415_draw_free (&d);
     }
+  return 0;
+}
+
+/* 5b. tau_max holds where the monotone premise does not: at a pass's rise
+   the prediction t - tau falls below the horizon, where f passes its
+   extremum and turns back, so the largest residual over the run can rise,
+   fall and rise again with tau (doppler-reviewer on #3420: row 9 reads
+   1119 Hz at 100 s, 1005 Hz at 300 s, 1637 Hz at 600 s). At every row's
+   rise, every age on [0, tau_max] stays within the span. Rejects: a
+   bracket that doubles past the first crossing, a cap returned unchecked. */
+static int
+test_tau_max_holds_at_every_rise (void)
+{
+  dp_s415_pass_row_t rows[64];
+  const size_t       n = dp_s415_pass_table (rows, 64);
+  DP_REQUIRE (n > 0 && n <= 64);
+  const size_t nk = (size_t)ceil (RUN_S / DP_S415_PASS_DT) + 1;
+  double      *kt = malloc (nk * sizeof *kt);
+  DP_REQUIRE (kt);
+  for (size_t i = 0; i < nk; i++)
+    kt[i] = (double)i * DP_S415_PASS_DT;
+  for (size_t r = 0; r < n; r++)
+    {
+      dp_s415_pass_geo_t g;
+      DP_REQUIRE (dp_s415_pass_geometry (rows[r].alt_km, rows[r].el_deg, &g));
+      const double t0 = -g.tmax;
+      const double tm = dp_s415_draw_tau_max (&g, rows[r].fc_hz, t0, kt, nk);
+      double       worst = 0.0;
+      for (int i = 0; i <= 1000; i++)
+        worst
+            = fmax (worst, dp_s415_draw_res_max (&g, rows[r].fc_hz, t0, kt, nk,
+                                                 tm * (double)i / 1000.0));
+      DP_CHECK_MSG (worst <= DP_CCSDS_415_SPAN_HZ,
+                    "every age up to tau_max stays within the span");
+    }
+  free (kt);
   return 0;
 }
 
@@ -218,8 +260,9 @@ test_arrival_record (void)
       const size_t j     = (size_t)floor (t / DP_S415_PASS_DT);
       const double slope = (d.kf[j + 1] - d.kf[j]) / (d.kt[j + 1] - d.kt[j]);
       DP_CHECK (fabs (d.res_rate_hz_s - slope) < 0.01 + 1e-3 * fabs (slope));
-      DP_CHECK (d.code_doppler_hz
-                == d.res_hz * dp_ccsds_415_chip_rate (d.fc) / d.fc);
+      DP_CHECK (fabs (d.code_doppler_hz
+                      - d.res_hz * dp_ccsds_415_chip_rate (d.fc) / d.fc)
+                <= 1e-9 * (1.0 + fabs (d.code_doppler_hz)));
       dp_s415_draw_free (&d);
     }
   return 0;
@@ -457,6 +500,7 @@ main (void)
   DP_CHECK (test_first_symbol_is_inside_the_first_period () == 0);
   DP_CHECK (test_every_period_reads_back () == 0);
   DP_CHECK (test_track_is_the_residual_within_the_span () == 0);
+  DP_CHECK (test_tau_max_holds_at_every_rise () == 0);
   DP_CHECK (test_arrival_record () == 0);
   DP_CHECK (test_level_is_the_stated_esn0 () == 0);
   DP_CHECK (test_each_part_is_its_own_stream () == 0);

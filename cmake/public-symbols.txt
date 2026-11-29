@@ -713,12 +713,14 @@ dp_ctx_last_error function
 dp_ctx_set_timestamp_ns function
 dp_ddc_create function
 dp_ddc_create_matched function
+dp_ddc_create_matched_scaled function
 dp_ddc_destroy function
 dp_ddc_execute function
 dp_ddc_execute_ctrl function
 dp_ddc_execute_ctrl_max_out function
 dp_ddc_execute_ctrl_push function
 dp_ddc_execute_ctrl_push_max_out function
+dp_ddc_execute_ctrl_push_pair function
 dp_ddc_execute_ctrl_push_tap function
 dp_ddc_execute_ctrl_push_tap2 function
 dp_ddc_execute_max_out function
@@ -728,6 +730,7 @@ dp_ddc_get_narrow_pulse function
 dp_ddc_get_norm_freq function
 dp_ddc_get_rate function
 dp_ddc_get_state function
+dp_ddc_has_derivative function
 dp_ddc_reset function
 dp_ddc_run function
 dp_ddc_set_norm_freq function
@@ -736,12 +739,14 @@ dp_ddc_set_telemetry function
 dp_ddc_state_bytes function
 dp_ddcr_create function
 dp_ddcr_create_matched function
+dp_ddcr_create_matched_scaled function
 dp_ddcr_destroy function
 dp_ddcr_execute function
 dp_ddcr_execute_ctrl function
 dp_ddcr_execute_ctrl_max_out function
 dp_ddcr_execute_ctrl_push function
 dp_ddcr_execute_ctrl_push_max_out function
+dp_ddcr_execute_ctrl_push_pair function
 dp_ddcr_execute_ctrl_push_tap function
 dp_ddcr_execute_ctrl_push_tap2 function
 dp_ddcr_execute_max_out function
@@ -751,6 +756,7 @@ dp_ddcr_get_narrow_pulse function
 dp_ddcr_get_norm_freq function
 dp_ddcr_get_rate function
 dp_ddcr_get_state function
+dp_ddcr_has_derivative function
 dp_ddcr_reset function
 dp_ddcr_run function
 dp_ddcr_set_norm_freq function

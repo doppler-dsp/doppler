@@ -1,15 +1,21 @@
 #!/usr/bin/env python3
 """Gate: every apt-get in a Dockerfile fails a stalled mirror fast and retries.
 
-The Makefile's APT_STALL_CONFIG (``Acquire::*::Timeout`` 30 s,
-``Acquire::Retries`` 3) is how doppler survives a mirror that stalls or
-refuses: apt itself notices "no bytes for 30 seconds" and retries,
-resuming. ``make apt-stall-config`` writes it on the CI HOST, but a
-``docker build`` never reads the host's apt.conf. So every apt-get inside
-a Dockerfile ran with apt's defaults: no retry, a 120 s timeout. On
-2026-11-29 one refused connection to security.ubuntu.com, inside
-Dockerfile.examples' ``dev-base`` stage, failed train #3434's ``Docker``
-job.
+The Makefile's APT_STALL_CONFIG is how doppler survives a mirror that
+stalls or goes away. ``Acquire::*::Timeout`` 30 s fails a stalled
+connection fast. ``Acquire::Retries``, with apt's backoff of min(2^k, 30) s
+before retry k, rides out an outage, and the count is derived from the
+outage it must cover (the Makefile says how). ``APT::Update::Error-Mode=any``
+makes a failed index fetch fail the update. ``make apt-stall-config``
+writes it on the CI HOST, but a ``docker build`` never reads the host's
+apt.conf.
+
+On 2026-11-29 train #3434's ``Docker`` job (job 141279958291,
+Dockerfile.examples' ``dev-base`` stage) failed this way:
+archive.ubuntu.com timed out, then security.ubuntu.com failed. apt
+retried each index 3 times, its default since 2.3.2, over 104 s, then
+``apt-get update`` exited 0 with a ``W:`` line, and the install behind it
+failed on "Unable to locate package".
 
 The values are declared ONCE, in the Makefile (APT_TIMEOUT_S, APT_RETRIES),
 which derives both the host drop-in and APT_OPTS, the same values as
@@ -36,8 +42,21 @@ over every tracked Dockerfile (``Dockerfile*`` or ``*.Dockerfile``):
    drop-in; and the launch, or the wrapper's definition, passes
    ``APT_STALL_CONFIG``. A script only a walk replays (build-apt-deps.sh)
    runs under that walk's drop-in and is not held itself.
+5. The declaration itself: APT_OPTS names Acquire::Retries,
+   Acquire::Retries::Delay::Maximum and APT::Update::Error-Mode=any; the
+   host drop-in (``--conf``, APT_STALL_CONFIG) holds exactly the same
+   pairs; and Acquire::Retries is the fewest retries whose backoff,
+   sum of min(2^k, Delay::Maximum), covers ``--floor`` seconds.
+6. bootstrap.toml's ``o='...'`` literal, which a ``cmd`` carries because
+   it runs verbatim, holds exactly APT_OPTS's values.
+7. A Dockerfile stage on an apt older than 2.3 (stretch, buster, bullseye,
+   bionic, focal) has no retry backoff and exits 0 on a failed fetch, and
+   ignores Error-Mode. Its ``apt-get update`` runs in an ``until`` loop
+   that reads Acquire::Retries and Delay::Maximum out of $APT_OPTS, sleeps
+   min(2^k, max) and fails on a ``W:``/``E:`` line.
 
-Usage:  python3 scripts/check_apt_stall.py --opts "$(APT_OPTS)" [--root DIR]
+Usage:  python3 scripts/check_apt_stall.py --opts "$(APT_OPTS)"
+            --conf "$$APT_STALL_CONFIG" --floor N [--root DIR]
 Exit 0 when every rule holds.
 """
 
@@ -72,7 +91,11 @@ _APT = command_at("apt-get")
 _END = re.compile(r"\s(?:\|\|?|&&|;)\s|\)")
 _SPLIT = re.compile(r"&&|\|\|?|;")
 _USES = re.compile(r"\$\{?APT_OPTS\b")
-_OPT = re.compile(r"-o\s*(Acquire::[\w:]+)=(\S+)")
+_OPT = re.compile(r"-o\s*((?:Acquire|APT)::[\w:-]+)=([^\s']+)")
+_CONF = re.compile(r'^\s*((?:Acquire|APT)::[\w:-]+)\s+"([^"]*)";\s*$', re.M)
+#: The keys the declaration must name (rule 5).
+REQUIRED = ("Acquire::Retries", "Acquire::Retries::Delay::Maximum")
+ERROR_MODE = "APT::Update::Error-Mode"
 
 
 def parse_opts(opts: str) -> dict[str, str]:
@@ -83,6 +106,117 @@ def parse_opts(opts: str) -> dict[str, str]:
             f"check_apt_stall: --opts names no Acquire::Retries: {opts!r}"
         )
     return want
+
+
+def retries_for(floor_s: float, delay_max_s: int) -> int:
+    """Fewest apt retries whose backoff covers @p floor_s seconds.
+
+    apt >= 2.3 waits ``min(2**k, delay_max_s)`` seconds before retry k
+    (apt 2.8.3, apt-pkg/acquire-worker.cc:644-651). The time the failed
+    attempts themselves take is not counted, so the covered window is at
+    least the sum.
+
+    >>> retries_for(104, 30)  # 1+2+4+8+16+30+30+30 = 121
+    8
+    >>> retries_for(7, 30)  # apt's default of 3: 1+2+4
+    3
+    """
+    n, total = 0, 0
+    while total < floor_s:
+        total += min(1 << n, delay_max_s)
+        n += 1
+    return n
+
+
+def check_declaration(
+    want: dict[str, str], conf: str, floor_s: float
+) -> list[str]:
+    """Rule 5: the declaration names its keys, both lists agree, N derives."""
+    bad = [f"APT_OPTS names no {k}" for k in REQUIRED if k not in want]
+    if want.get(ERROR_MODE) != "any":
+        bad.append(f"APT_OPTS does not set {ERROR_MODE}=any")
+    have = dict(_CONF.findall(conf))
+    if have != want:
+        only = sorted(set(have.items()) ^ set(want.items()))
+        bad.append(
+            "APT_STALL_CONFIG and APT_OPTS differ: "
+            + ", ".join(f"{k}={v}" for k, v in only)
+        )
+    if bad:
+        return bad
+    n = int(want["Acquire::Retries"])
+    cap = int(want["Acquire::Retries::Delay::Maximum"])
+    need = retries_for(floor_s, cap)
+    if n != need:
+        bad.append(
+            f"Acquire::Retries={n}, but the fewest retries whose backoff "
+            f"covers the {floor_s:g} s floor at a {cap} s cap is {need}"
+        )
+    return bad
+
+
+_BOOT_O = re.compile(r"\bo='([^']*)'")
+
+
+def check_bootstrap(root: Path, want: dict[str, str]) -> list[str]:
+    """Rule 6: bootstrap.toml's literal apt options equal APT_OPTS's."""
+    f = root / "bootstrap.toml"
+    if not f.is_file():
+        return []
+    bad = []
+    for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
+        if "apt-get" not in line:
+            continue
+        for m in _BOOT_O.finditer(line):
+            have = dict(_OPT.findall(m.group(1)))
+            if have != want:
+                only = sorted(set(have.items()) ^ set(want.items()))
+                bad.append(
+                    f"bootstrap.toml:{n}: literal apt options differ from "
+                    "APT_OPTS: " + ", ".join(f"{k}={v}" for k, v in only)
+                )
+    return bad
+
+
+#: Releases whose apt predates 2.3: no retry backoff, no Error-Mode.
+OLD_APT = re.compile(
+    r"\b(?:stretch|buster|bullseye|bionic|focal)\b"
+    r"|\bdebian:(?:9|10|11)\b|\bubuntu:(?:18|20)\.04\b"
+)
+_FROM = re.compile(r"^\s*FROM\s+(\S+)", re.M | re.I)
+_LOOP = (
+    re.compile(r"\buntil\s+apt-get\s+\$\{?APT_OPTS\b[^\n]*\bupdate\b"),
+    re.compile(r"Acquire::Retries="),
+    re.compile(r"Acquire::Retries::Delay::Maximum="),
+    re.compile(r"grep\s+-q\s+'\^\[WE\]:'"),
+    re.compile(r"\bsleep\b"),
+)
+
+
+def check_old_apt(f: Path, root: Path) -> list[str]:
+    """Rule 7: an old-apt stage's update runs in the bounded loop."""
+    rel = f.relative_to(root).as_posix()
+    text = f.read_text(encoding="utf-8")
+    starts = list(_FROM.finditer(text))
+    bad = []
+    for i, m in enumerate(starts):
+        if not OLD_APT.search(m.group(1)):
+            continue
+        end = starts[i + 1].start() if i + 1 < len(starts) else len(text)
+        stage = text[m.start() : end]
+        if not re.search(r"apt-get[^\n]*\bupdate\b", stage):
+            continue
+        joined = re.sub(r"\\\n", " ", stage)
+        missing = [p.pattern for p in _LOOP if not p.search(joined)]
+        if missing:
+            n = text[: m.start()].count("\n") + 1
+            bad.append(
+                f"{rel}:{n}: FROM {m.group(1)} runs an apt older than 2.3 "
+                "(no retry backoff; update exits 0 on a failed fetch), and "
+                "its update is not in the bounded loop: missing "
+                + ", ".join(missing)
+            )
+    return bad
 
 
 def dockerfiles(root: Path) -> list[Path]:
@@ -292,6 +426,15 @@ def check_runs(root: Path) -> tuple[list[str], int]:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--opts", required=True, help="the Makefile's APT_OPTS")
+    ap.add_argument(
+        "--conf", required=True, help="the Makefile's APT_STALL_CONFIG"
+    )
+    ap.add_argument(
+        "--floor",
+        type=float,
+        required=True,
+        help="seconds of outage the retries must cover",
+    )
     ap.add_argument("--root", type=Path, default=ROOT)
     a = ap.parse_args()
     root = a.root.resolve()
@@ -300,10 +443,12 @@ def main() -> int:
     if not files:
         print("check_apt_stall: no Dockerfiles found -- nothing was checked")
         return 1
-    bad: list[str] = []
+    bad: list[str] = check_declaration(want, a.conf, a.floor)
+    bad += check_bootstrap(root, want)
     users: set[str] = set()
     for f in files:
         bad += check_dockerfile(f, root, want)
+        bad += check_old_apt(f, root)
         if _USES.search(f.read_text(encoding="utf-8")):
             users.add(f.relative_to(root).as_posix())
     bad += check_builds(root, users)

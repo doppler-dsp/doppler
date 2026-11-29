@@ -41,6 +41,7 @@ _Cascade state_  _owns all sub-stage C objects._[More...](#detailed-description)
 |  double | [**agc\_bn\_sym**](#variable-agc_bn_sym)  <br> |
 |  double | [**agc\_ref\_db**](#variable-agc_ref_db)  <br> |
 |  struct [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) | [**agc\_tlm\_req**](#variable-agc_tlm_req)  <br> |
+|  int | [**arm\_scale**](#variable-arm_scale)  <br> |
 |  double | [**bank\_delay**](#variable-bank_delay)  <br> |
 |  double | [**bank\_e0**](#variable-bank_e0)  <br> |
 |  double | [**bank\_sps**](#variable-bank_sps)  <br> |
@@ -53,6 +54,8 @@ _Cascade state_  _owns all sub-stage C objects._[More...](#detailed-description)
 |  double | [**ctrl\_rate\_max**](#variable-ctrl_rate_max)  <br> |
 |  [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* | [**ctx**](#variable-ctx)  <br> |
 |  uint32\_t | [**decim**](#variable-decim)  <br> |
+|  double \* | [**ml\_c**](#variable-ml_c)  <br> |
+|  float \* | [**ml\_dh**](#variable-ml_dh)  <br> |
 |  int | [**n\_stages**](#variable-n_stages)  <br> |
 |  bool | [**narrow\_pulse**](#variable-narrow_pulse)  <br> |
 |  size\_t | [**num\_phases**](#variable-num_phases)  <br> |
@@ -200,6 +203,24 @@ struct dp_RateConverter_state_t dp_RateConverter_state_t::agc_tlm_req;
 
 
 The telemetry attachment as REQUESTED, not as currently applied. Held here rather than only on the AGC because the AGC is destroyed and rebuilt whenever the plan changes (rc\_agc\_build), and may not exist yet when the attach arrives; keeping the request lets every rebuild re-apply it. Never packed into a state blob — telemetry is observation. See [**dp\_RateConverter\_set\_telemetry()**](RateConverter__core_8h.md#function-dp_rateconverter_set_telemetry). 
+
+
+        
+
+<hr>
+
+
+
+### variable arm\_scale 
+
+```C++
+int dp_RateConverter_state_t::arm_scale;
+```
+
+
+
+RC\_ARM\_SYMBOL or RC\_ARM\_UNIT\_NOISE, set at create; config, never in a blob 
+ 
 
 
         
@@ -411,6 +432,41 @@ uint32_t dp_RateConverter_state_t::decim;
 
 as passed by the caller 
  
+
+
+        
+
+<hr>
+
+
+
+### variable ml\_c 
+
+```C++
+double* dp_RateConverter_state_t::ml_c;
+```
+
+
+
+each arm's unit-noise scale, sqrt(q'R^-1 q): the factor from the symbol the arm returns to the unit-noise arm the detector reads 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable ml\_dh 
+
+```C++
+float* dp_RateConverter_state_t::ml_dh;
+```
+
+
+
+the derivative in the timing, in SYMBOLS, of each arm scaled to unit noise gain: num\_phases x taps 
 
 
         

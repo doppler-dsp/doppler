@@ -1584,9 +1584,11 @@ _widest_gap (float *v, size_t n)
  *     under 1 so the sampling instant creeps through every fraction.  The
  *     matched output is a triangle wave and the creep visits it densely.
  *     Sampled arms can only return multiples of 1/2 here.
- *  2. A constant input on a grid of 3.7 samples a symbol returns the
- *     constant at every fraction: the weights sum to one symbol whatever
- *     the grid.  Sampled arms hold 3 or 4 taps depending on the arm.
+ *  2. A lone symbol on a grid of 3.7 samples a symbol returns itself, 1,
+ *     at its eye, wherever its edges fall: each arm is the optimum for its
+ *     own edge position scaled so its symbol comes back whole (h'q = 1,
+ *     docs/design/ratesync-timing.md 9.1; #3366). The arms normalised to
+ *     one symbol of weight returned 0.88 to 0.96 of it.
  */
 static int
 test_rectangle_arms_follow_the_fraction (void)
@@ -1626,26 +1628,78 @@ test_rectangle_arms_follow_the_fraction (void)
   if (!(gap < 0.05f))
     DP_TEST_ERR ("  rectangle: widest gap in the output %.3f\n", (double)gap);
 
-  /* 2. bank grid = 3.663 / 0.99 = 3.7 samples a symbol. */
-  for (size_t i = 0; i < N; i++)
-    in[i] = 1.0f;
-  rc = dp_RateConverter_create_matched (0.99, 0, RC_PULSE_IANDD, 0.0, 1, 3.663,
-                                        1024);
-  DP_REQUIRE (rc != NULL);
-  n = dp_RateConverter_execute (rc, in, N, out, N);
-  dp_RateConverter_destroy (rc);
-  DP_REQUIRE (n > 2000);
-  float lo = 2.0f, hi = 0.0f;
-  for (size_t i = SKIP; i < n; i++)
-    {
-      float y = crealf (out[i]);
-      lo      = y < lo ? y : lo;
-      hi      = y > hi ? y : hi;
-    }
-  DP_CHECK (lo > 0.9999f && hi < 1.0001f);
-  if (!(lo > 0.9999f && hi < 1.0001f))
-    DP_TEST_ERR ("  rectangle: a constant came back as %.4f .. %.4f\n",
-                 (double)lo, (double)hi);
+  /* 2. bank grid = 3.663 / 0.99 = 3.7 samples a symbol, nothing ahead of
+     the bank. A lone symbol of 3.7 input samples, each sample its average
+     over its own interval, centred where output k reads the input: k /
+     rate - group delay, in sample indices, and sample i's interval is
+     [i, i + 1), so the centre is half a sample on. 40 outputs, whose
+     instants take 40 fractions of an input. The bound is the bank's phase
+     resolution: the instant's fraction is truncated to one of 1024 arms,
+     and the response moves with the symbol's position at under 0.2 a
+     sample (measured 1.6e-04 worst). */
+  {
+    const double rate = 0.99, S = 3.663 / 0.99;
+    double       worst = 0.0;
+    for (size_t k = 400; k < 440; k++)
+      {
+        dp_RateConverter_state_t *r1 = dp_RateConverter_create_matched (
+            rate, 0, RC_PULSE_IANDD, 0.0, 1, 3.663, 1024);
+        DP_REQUIRE (r1 != NULL);
+        const double c
+            = (double)k / rate - dp_RateConverter_get_group_delay (r1) + 0.5;
+        const double lo = c - 0.5 * S, hi = c + 0.5 * S;
+        for (size_t i = 0; i < N; i++)
+          {
+            const double a0 = (double)i > lo ? (double)i : lo;
+            const double a1 = (double)i + 1.0 < hi ? (double)i + 1.0 : hi;
+            in[i]           = CMPLXF (a1 > a0 ? (float)(a1 - a0) : 0.0f, 0.0f);
+          }
+        n = dp_RateConverter_execute (r1, in, N, out, N);
+        dp_RateConverter_destroy (r1);
+        DP_REQUIRE (n > k);
+        const double d = fabs ((double)crealf (out[k]) - 1.0);
+        worst          = d > worst ? d : worst;
+      }
+    printf ("  rectangle: a lone symbol at its eye comes back as 1 to within "
+            "%.2e over 40 edge positions\n",
+            worst);
+    DP_CHECK (worst < 5e-4);
+  }
+
+  /* 3. The same grid's arms scaled to unit noise instead
+     (RC_ARM_UNIT_NOISE): white input noise of unit power comes out at unit
+     power. With nothing ahead of the bank the noise reaching it is white,
+     so each arm passes sum h^2, which the scale makes 1; scaled to return
+     the symbol it is 1 / (q'q), about 1/3.7 here. 2^17 samples hold the
+     power to 1% (3 standard errors of a mean of exponentials averaged over
+     the arms' correlated outputs: under 0.5%). */
+  {
+    DP_CHECK (dp_RateConverter_create_matched_scaled (0.99, 0, RC_PULSE_IANDD,
+                                                      0.0, 1, 3.663, 1024, 2)
+              == NULL);
+    const size_t    M  = (size_t)1 << 17;
+    float _Complex *nz = malloc (M * sizeof *nz);
+    float _Complex *ny = malloc (M * sizeof *ny);
+    DP_REQUIRE (nz != NULL && ny != NULL);
+    uint32_t st = 0x5eedu;
+    for (size_t i = 0; i < M; i++)
+      nz[i] = dp_cgauss (&st);
+    dp_RateConverter_state_t *u = dp_RateConverter_create_matched_scaled (
+        0.99, 0, RC_PULSE_IANDD, 0.0, 1, 3.663, 1024, RC_ARM_UNIT_NOISE);
+    DP_REQUIRE (u != NULL);
+    const size_t m = dp_RateConverter_execute (u, nz, M, ny, M);
+    dp_RateConverter_destroy (u);
+    double p = 0.0;
+    for (size_t i = 64; i < m; i++)
+      p += (double)(crealf (ny[i]) * crealf (ny[i])
+                    + cimagf (ny[i]) * cimagf (ny[i]));
+    p /= (double)(m - 64);
+    printf ("  rectangle: unit-noise arms pass white noise at power %.4f\n",
+            p);
+    DP_CHECK (fabs (p - 1.0) < 0.01);
+    free (nz);
+    free (ny);
+  }
 
   free (in);
   free (out);

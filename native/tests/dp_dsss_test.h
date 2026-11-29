@@ -70,7 +70,9 @@
 #include "doppler/dp_complex.h"
 #include "doppler/gold/gold_core.h"
 #include "doppler/wfm_synth/wfm_synth_core.h"
+#include "dp_ber_test.h"
 #include "dp_rng_test.h"
+#include <limits.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -359,59 +361,145 @@ dp_dsss_dilated_capture (const uint8_t *code, size_t sf, size_t spc, double fs,
   *n_out = out;
 }
 
-/* Best-lag BER over the back half of the recovered symbols against the
- * known data (+-1 a symbol), the sign folded (BPSK's ambiguity). The one
- * copy for the DSSS receiver tests: test_dsss_receiver_core.c and
- * test_async_dsss_receiver_core.c each carried their own, at +-20 and
- * +-250, until the narrower one in the async file misread a locked link
- * (doppler#3391). */
+/* The BER of the back half of the recovered symbols against the known data
+ * (+-1 a symbol), MEASURED: aligned once by dp_ber_sync() on a marker of
+ * the data, and scored at that alignment by dp_ber_score() -- the library's
+ * meter (dp_ber_test.h), not a search over the answer. The one copy for the
+ * DSSS receiver tests (test_dsss_receiver_core.c and
+ * test_async_dsss_receiver_core.c; doppler#3391, doppler#3396).
+ *
+ * The lag L (syms[i] carries data[i + L]) is unknown and may be anywhere
+ * the data reaches: -8 to 786 over this helper's calls, the first output's
+ * payload symbol growing as C/N0 falls (doppler#3391). A marker must sit in
+ * the BACK half of the recovered symbols at every lag it is searched over
+ * (the front half holds the pull-in), so the lag range the record allows is
+ * TILED: each tile searches +-S lags around its centre c, with its marker
+ * placed at data index mlo + S + c, which reads syms[mlo + S - l'] for the
+ * tile's offsets l' in [-S, S] -- always inside [mlo, mlo + 2S + n). mlo is
+ * the back half's start (lo), or 0 for a record whose back half cannot hold
+ * a 64-symbol marker and the detector's least search; S is the largest
+ * that fits, at most 1023 (DP_BER_MAX_LAGS). A marker inside a constant run
+ * is moved by dp_ber_marker_place() (the noiseless question: the data alone
+ * can align there), later first and then earlier, as #3386's placement pins
+ * require. Each tile is one dp_ber_sync() at DP_BER_SYNC_PFA, so a few
+ * tiles cost a few times 1e-6.
+ *
+ * The tiles overlap by half, so every lag is interior to one (the detector
+ * refuses a peak on its search's edge). The tiles that align must agree on
+ * one lag. None aligning (the link is not there, or the lag is past the
+ * data), or two disagreeing (an ambiguous record), is NAN, which every
+ * assertion on a rate reads as a failure: a best-lag search returned some
+ * rate whatever it was handed, and that is what this replaces. The marker
+ * is 64 symbols where the region holds it, else 32. */
 static inline double
-dp_dsss_best_ber (const float _Complex *syms, size_t n_syms,
+dp_dsss_sync_ber (const float _Complex *syms, size_t n_syms,
                   const double *data, size_t n_sym)
 {
-  if (n_syms < 20)
-    return 1.0;
-  size_t lo = n_syms / 2, hi = n_syms;
-  double best = 1.0;
-  /* Every lag the data holds. The first output's payload symbol grows as
-     C/N0 falls, with the search and the refine: 746 to 788 at 40 dB-Hz
-     on _test_handover_under_clock_offset, where a +-250 search tried only
-     wrong alignments and read a locked link as 0.45 (doppler#3391). A
-     wrong lag scores the overlap's DATA symbols as independent,
-     Binomial(n, 1/2) for the n of them that carry random data (a
-     stimulus with constant runs, dp_dsss_windowed_capture's, has fewer
-     than cnt), and a lag counts only with cnt >= max(32, half the back
-     half): at 32 random symbols a sub-0.05 read is at most 1 error (or 31
-     or more, flipped), 2 * 33 / 2^32, about 1.5e-8 a lag, and far less on
-     the long payloads, whose overlap is hundreds.
-     A deviation, declared: this is a best-lag search, an optimisation
-     over the answer, not the library's meter. dp_ber_measure()
-     (dp_ber_test.h) does not fit the short CODE7 fixtures this helper
-     also serves (its 256-symbol marker and +-200 search); dp_ber_sync()
-     with a short marker does, and replacing this with it is doppler#3396,
-     which owns this helper's rows of scripts/.budget-window-exempt. */
-  for (long lag = -(long)lo; lag < (long)n_sym; lag++)
+  const size_t lo = n_syms / 2, back = n_syms - lo;
+  /* Where the marker may sit: the back half, unless it cannot hold a
+     64-symbol marker and the detector's least search. The detector needs 8
+     usable lags beyond its +-3 guard round the peak
+     (dp_ber_align_detect()): 2S + 1 - 7 >= 8, so S >= 7. A 32-symbol
+     marker over 15 lags is marginal at DP_BER_SYNC_PFA by construction (a
+     clean statistic near 8 against a threshold of 7.6, on a floor of 8
+     lags), so a record that short places its marker over the whole record:
+     the marker may then read the pull-in, and the rate is still the back
+     half's. */
+  const size_t mlo  = back >= 64 + 14 ? lo : 0;
+  const size_t mreg = n_syms - mlo;
+  /* 64 symbols where the region holds them and the least search, else 32
+     (the issue's sizing, and what the 12 calls measure at: a fixed 32
+     loses the receivers' floor rows, sabotage (d) in #3396). */
+  const size_t mn = mreg >= 64 + 14 ? 64u : 32u;
+  if (mreg < mn + 14 || n_sym < mn)
+    return NAN;
+  /* tile half-width: the marker's rx reach is 2S + mn inside the region */
+  size_t S = (mreg - mn) / 2;
+  if (S > 1023)
+    S = 1023;
+  /* The data as symbol indices, behind P symbols of padding so a tile's
+     view of it, `truth + c`, exists for a negative centre c too. No
+     marker is ever placed in the padding (the placement is checked to lie
+     on the data), so it never correlates. */
+  const size_t P   = mlo + S;
+  uint8_t     *buf = (uint8_t *)calloc (P + n_sym, 1);
+  if (!buf)
+    return NAN;
+  for (size_t i = 0; i < n_sym; i++)
+    buf[P + i] = data[i] > 0.0 ? 0u : 1u; /* +1 is BPSK's symbol 0 */
+  /* A tile of centre c shows the detector `truth + c`: its lag l' in
+     [-S, S] is L - c, and its marker at view index mlo + S reads
+     syms[mlo + S - l'], inside [mlo, mlo + 2S + mn) for every l'. Centres
+     step by 2S + 1 over every L whose marker lies on the data. */
+  const long Lmin = -(long)(mlo + S) - (long)S;
+  const long Lmax = (long)n_sym - (long)mn - (long)(mlo + S) + (long)S;
+  /* Tiles overlap by half (centres S apart), so every lag is INTERIOR to
+     some tile: the detector refuses a peak on its search's edge, and with
+     edge-to-edge tiles a lag on a boundary was refused by both. A lag two
+     overlapping tiles both align is one answer; two different lags are an
+     ambiguous record. */
+  int             found = 0, ambiguous = 0;
+  dp_ber_sync_t   best = { 0 };
+  dp_ber_marker_t best_mk;
+  long            best_c = 0;
+  for (long c = Lmin + (long)S; c - (long)S <= Lmax && !ambiguous;
+       c += (long)S)
     {
-      size_t errs = 0, cnt = 0;
-      for (size_t i = lo; i < hi; i++)
-        {
-          long di = (long)i + lag;
-          if (di < 0 || (size_t)di >= n_sym)
-            continue;
-          double bit = crealf (syms[i]) > 0 ? 1.0 : -1.0;
-          if (bit != data[(size_t)di])
-            errs++;
-          cnt++;
-        }
-      if (cnt < 32 || cnt < (hi - lo) / 2)
+      /* the marker at data index mlo + S + c must lie on the data */
+      const long t_data = (long)(mlo + S) + c;
+      if (t_data < 0 || (size_t)t_data + mn > n_sym)
         continue;
-      double ber = (double)errs / (double)cnt;
-      if (ber < best)
-        best = ber;
-      if (1.0 - ber < best)
-        best = 1.0 - ber;
+      const uint8_t *view   = buf + P + c; /* view[k] = data symbol k + c */
+      const size_t   n_view = (size_t)((long)n_sym - c);
+      /* moved off a constant run, by the data alone (rx NULL): later
+         first, then earlier when the record ends inside one (a short
+         capture whose last stretch is a code-only window) */
+      size_t t0 = dp_ber_marker_place (view, n_view, NULL, 0, 2, mlo + S, mn,
+                                       (long)S, DP_BER_SYNC_PFA, 1);
+      if (t0 == SIZE_MAX)
+        t0 = dp_ber_marker_place (view, n_view, NULL, 0, 2, mlo + S, mn,
+                                  (long)S, DP_BER_SYNC_PFA, -1);
+      if (t0 == SIZE_MAX || (long)t0 + c + (long)mn > (long)n_sym)
+        continue;
+      dp_ber_marker_t mk = { NULL, mn, t0, 0, 0 };
+      dp_ber_sync_t   sy = dp_ber_sync (syms, n_syms, view, n_view, &mk, 2,
+                                        (long)S, DP_BER_SYNC_PFA);
+      if (!sy.ok)
+        continue;
+      if (found && c + sy.lag != best_c + best.lag)
+        {
+          ambiguous = 1;
+          continue;
+        }
+      if (!found)
+        {
+          best    = sy;
+          best_mk = mk;
+          best_c  = c;
+        }
+      found = 1;
     }
-  return best;
+  double ber = NAN;
+  if (found && !ambiguous)
+    {
+      /* scored where the back half meets the data: syms[i] carries data
+         symbol i + L, L = c + l', so i in [-L, n_sym - L) as well */
+      const long L    = best_c + best.lag;
+      size_t     s_lo = lo, s_hi = n_syms;
+      if (L < 0 && (size_t)(-L) > s_lo)
+        s_lo = (size_t)(-L);
+      if ((long)n_sym - L < (long)s_hi)
+        s_hi = (size_t)((long)n_sym - L);
+      dp_ber_t b;
+      dp_ber_init (&b, 2, ULONG_MAX);
+      if (s_lo < s_hi)
+        dp_ber_score (&b, syms, s_lo, s_hi, buf + P + best_c,
+                      (size_t)((long)n_sym - best_c), &best_mk, &best);
+      ber = b.symbols ? (double)b.errors / (double)b.symbols : NAN;
+      dp_ber_free (&b);
+    }
+  free (buf);
+  return ber;
 }
 
 #endif /* DP_DSSS_TEST_H */

@@ -29,6 +29,9 @@ create_error_message = "AsyncDsssReceiver: refused: either the carrier lock cann
 serializable = "true"
 depends_on = [
     { name = "ber" }, # dp_sym_test.h delegates here
+    # dp_dsss_test.h's dp_dsss_sync_ber(): the BER meter's sync and score,
+    # the test's link only, as `ber` above (doppler#3396).
+    { name = "ber_meter" },
     { name = "carrier_acq", link = true },
     { name = "dll", link = true },
     { name = "costas", link = true },

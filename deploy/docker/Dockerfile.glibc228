@@ -26,16 +26,21 @@
 # glibc-image` passes the Makefile's STOCK_REGISTRY.
 ARG STOCK_REGISTRY
 FROM ${STOCK_REGISTRY}/debian:buster-slim
+# The Makefile's apt stall options (APT_OPTS: fail a stalled mirror fast,
+# retry), with no default: a docker build never reads the host's apt.conf,
+# and a forgotten build-arg must fail here, not run apt with no retry.
+ARG APT_OPTS
 
 # Buster is EOL: the regular mirrors no longer carry it, and its release
 # files are past Valid-Until. Both the archive mirror and the explicit
 # opt-out are required — either alone still fails at `apt-get update`.
-RUN printf '%s\n' \
+RUN : "${APT_OPTS:?the APT_OPTS build-arg is required: make -s print-apt-opts}" \
+ && printf '%s\n' \
       'deb http://archive.debian.org/debian buster main' \
       'deb http://archive.debian.org/debian-security buster/updates main' \
       > /etc/apt/sources.list \
- && apt-get -o Acquire::Check-Valid-Until=false update \
- && apt-get install -y --no-install-recommends \
+ && apt-get $APT_OPTS -o Acquire::Check-Valid-Until=false update \
+ && apt-get $APT_OPTS install -y --no-install-recommends \
       build-essential \
       pkg-config \
       ca-certificates \

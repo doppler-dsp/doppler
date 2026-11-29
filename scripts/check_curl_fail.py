@@ -34,15 +34,29 @@ ROOT = Path(__file__).resolve().parent.parent
 #: ``docker`` is the shared CI image's extension point, docker/ci-extra.sh.
 SCOPES = ("deploy/docker", "docker", ".github")
 
+
+def command_at(name: str) -> re.Pattern[str]:
+    """``name`` where a command starts; group 1 is everything after it.
+
+    A command position is the start of a line or a ``RUN``, or after ``;``,
+    ``&``, ``|``, ``(``, ``$(``, ``if``, ``then``, ``do``, ``while``, ``!`` or
+    ``exec``. Shared with check_apt_stall.py, so the two gates agree on what
+    an invocation is.
+    """
+    return re.compile(
+        r"(?:^|[;&|(]|\$\(|\b(?:RUN|if|then|do|while|exec)\s|!\s)\s*"
+        + re.escape(name)
+        + r"\b(.*)"
+    )
+
+
 #: ``curl`` where a command starts. Group 1 is everything after it.
-_INVOKE = re.compile(
-    r"(?:^|[;&|(]|\$\(|\b(?:RUN|if|then|do|while|exec)\s|!\s)\s*curl\b(.*)"
-)
+_INVOKE = command_at("curl")
 #: Where one command ends and the next begins.
 _END = re.compile(r"\s(?:\|\|?|&&|;)\s|\)")
 
 
-def _logical_lines(text: str) -> list[tuple[int, str]]:
+def logical_lines(text: str) -> list[tuple[int, str]]:
     """Comment-free lines with backslash continuations joined.
 
     Each entry is (1-based number of the first physical line, joined text).
@@ -87,7 +101,7 @@ def offenders(root: Path) -> tuple[list[str], int]:
             text = f.read_text(encoding="utf-8")
         except UnicodeDecodeError:
             continue
-        for n, line in _logical_lines(text):
+        for n, line in logical_lines(text):
             for m in _INVOKE.finditer(line):
                 if not _fails_on_http_error(m.group(1)):
                     cmd = " ".join(("curl" + m.group(1)).split())[:100]

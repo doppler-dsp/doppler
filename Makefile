@@ -273,7 +273,7 @@ LINT_TOOLS   = conflict ruff ruff-format mdformat clang-format \
                bench-timer bare-libm gnu-flags workflow-tag-triggers \
                version-literals text-encoding cmake-script-policy \
                why-param header-file-blocks doc-claims public-symbols \
-               curl-fail \
+               curl-fail apt-stall \
                warnings-exempt stock-images uv-pin uv-lock tlm-name-join \
                ring-internals size-mul named-args acq-pfa-split \
                budget-windows \
@@ -2042,6 +2042,7 @@ LOCAL_TARGETS = specan record-demo pool-record-write acq-surface-record \
                 spine-check \
                 nats-vendor-fresh-check \
                 ci-run ci-gates ci-run-check ci-run-uv-probe ccache-stats \
+                print-apt-opts \
                 wheel-check wheel-smoke release-smoke release-smoke-pypi \
                 check-wheel-tags release-wheel-tags \
                 release-smoke-packages consumer-walk docs-walk docs-walk-docker \
@@ -2490,21 +2491,40 @@ DEPS_TRIES    ?= 3
 # itself and takes no pass-through options. Linux only: `sudo`/apt may not
 # exist (macOS runners use brew), so the whole thing is best-effort and never
 # fails provisioning by itself.
+#
+# The values are declared ONCE, here, and reach two places: the host
+# drop-in below, and APT_OPTS, the same values as `apt-get -o` options for
+# a docker build, which never reads the host's apt.conf. Every Dockerfile
+# takes APT_OPTS as a build-arg and every build passes it;
+# scripts/check_apt_stall.py (lint) holds both, and holds the pinned CI
+# image's literal options (docker/ci.Dockerfile, where a change means a
+# repin) to these values. A refused security.ubuntu.com inside
+# Dockerfile.examples, with apt's defaults, failed train #3434. There is no
+# ftp entry: no source in this tree is ftp.
+APT_TIMEOUT_S  = 30
+APT_RETRIES    = 3
 APT_STALL_CONF = /etc/apt/apt.conf.d/99-doppler-stall
 define APT_STALL_CONFIG
-Acquire::http::Timeout "30";
-Acquire::https::Timeout "30";
-Acquire::ftp::Timeout "30";
-Acquire::Retries "3";
+Acquire::http::Timeout "$(APT_TIMEOUT_S)";
+Acquire::https::Timeout "$(APT_TIMEOUT_S)";
+Acquire::Retries "$(APT_RETRIES)";
 endef
 export APT_STALL_CONFIG
+APT_OPTS = -o Acquire::http::Timeout=$(APT_TIMEOUT_S) \
+           -o Acquire::https::Timeout=$(APT_TIMEOUT_S) \
+           -o Acquire::Retries=$(APT_RETRIES)
+LINT_apt-stall = $(UV) run python scripts/check_apt_stall.py \
+    --opts '$(APT_OPTS)'
+
+print-apt-opts: ## The apt-get -o options every Dockerfile build passes
+	@echo '$(APT_OPTS)'
 
 apt-stall-config: ## Make apt fail a stalled mirror fast (CI, Linux, no-op elsewhere)
 	@if command -v apt-get >/dev/null 2>&1 && command -v sudo >/dev/null 2>&1; \
 	 then \
 	    printf '%s\n' "$$APT_STALL_CONFIG" \
 	        | sudo tee $(APT_STALL_CONF) >/dev/null \
-	        && echo "apt-stall-config: 30s connection timeout, 3 retries" \
+	        && echo "apt-stall-config: $(APT_TIMEOUT_S)s connection timeout, $(APT_RETRIES) retries" \
 	        || echo "apt-stall-config: could not write $(APT_STALL_CONF) — skipped"; \
 	 else \
 	    echo "apt-stall-config: no apt-get/sudo — skipped (not an error)"; \
@@ -5073,6 +5093,7 @@ GLIBC_DOCKERFILE := deploy/docker/Dockerfile.glibc228
 glibc-image: ## Build the glibc $(GLIBC_MAX) toolchain image (shared: glibc-gate, docker-stream)
 	$(STOCK_PULL) --dockerfile $(GLIBC_DOCKERFILE)
 	docker build -f $(GLIBC_DOCKERFILE) \
+	    --build-arg "APT_OPTS=$(APT_OPTS)" \
 	    --build-arg STOCK_REGISTRY=$(STOCK_REGISTRY) \
 	    -t $(GLIBC_IMAGE) deploy/docker
 
@@ -5698,6 +5719,7 @@ bench-report: ## Portable-build trend across releases
 docker-runtime: ## Build+smoke the runtime "try it" image (needs the wheel on PyPI)
 	$(STOCK_PULL) --dockerfile deploy/docker/Dockerfile.cli
 	docker build -f deploy/docker/Dockerfile.cli \
+	    --build-arg "APT_OPTS=$(APT_OPTS)" \
 	    --build-arg STOCK_REGISTRY=$(STOCK_REGISTRY) \
 	    --build-arg STOCK_REGISTRY=$(STOCK_REGISTRY) \
 	    --build-arg DOPPLER_VERSION=$(DOCKER_VERSION) \
@@ -5707,6 +5729,7 @@ docker-runtime: ## Build+smoke the runtime "try it" image (needs the wheel on Py
 docker-sdk: ## Build+smoke the SDK / develop image (doppler-sdk)
 	$(STOCK_PULL) --dockerfile $(EXAMPLES_DOCKERFILE)
 	docker build -f $(EXAMPLES_DOCKERFILE) --target sdk \
+	    --build-arg "APT_OPTS=$(APT_OPTS)" \
 	    --build-arg STOCK_REGISTRY=$(STOCK_REGISTRY) \
 	    --build-arg STOCK_REGISTRY=$(STOCK_REGISTRY) \
 	    --build-arg BUILD_BASE=$(CI_IMAGE_2404) \
@@ -5720,6 +5743,7 @@ docker-downstream: ## Build+smoke the iqtools showcase image (doppler-downstream
 # smoke; the run only confirms the shipped, pre-built package imports.
 	$(STOCK_PULL) --dockerfile $(EXAMPLES_DOCKERFILE)
 	docker build -f $(EXAMPLES_DOCKERFILE) --target downstream-jm \
+	    --build-arg "APT_OPTS=$(APT_OPTS)" \
 	    --build-arg STOCK_REGISTRY=$(STOCK_REGISTRY) \
 	    --build-arg STOCK_REGISTRY=$(STOCK_REGISTRY) \
 	    --build-arg BUILD_BASE=$(CI_IMAGE_2404) \
@@ -5738,6 +5762,7 @@ docker-downstream: ## Build+smoke the iqtools showcase image (doppler-downstream
 docker-stream: glibc-image ## Build+smoke the lean compose streaming-services image
 	$(STOCK_PULL) --dockerfile $(EXAMPLES_DOCKERFILE)
 	docker build -f $(EXAMPLES_DOCKERFILE) --target stream-services \
+	    --build-arg "APT_OPTS=$(APT_OPTS)" \
 	    --build-arg STOCK_REGISTRY=$(STOCK_REGISTRY) \
 	    --build-arg STOCK_REGISTRY=$(STOCK_REGISTRY) \
 	    --build-arg GLIBC_BASE=$(GLIBC_IMAGE) \

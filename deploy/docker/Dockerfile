@@ -8,6 +8,7 @@
 #   # build into minikube's docker daemon (no registry needed):
 #   eval $(minikube docker-env)
 #   docker build --build-arg STOCK_REGISTRY="$(make -s print-stock-registry)" \
+#       --build-arg APT_OPTS="$(make -s print-apt-opts)" \
 #       -t doppler-stream:dev -f deploy/docker/Dockerfile .
 #
 # Builds the static-embedded stream_tool (deploy/docker/stream_tool.c) against
@@ -17,7 +18,13 @@
 
 ARG STOCK_REGISTRY
 FROM ${STOCK_REGISTRY}/debian:bookworm AS builder
-RUN apt-get update && apt-get install -y --no-install-recommends \
+# The Makefile's apt stall options (APT_OPTS: fail a stalled mirror fast,
+# retry), with no default: a docker build never reads the host's apt.conf,
+# and a forgotten build-arg must fail here, not run apt with no retry.
+ARG APT_OPTS
+RUN : "${APT_OPTS:?the APT_OPTS build-arg is required: make -s print-apt-opts}" \
+    && apt-get $APT_OPTS update \
+    && apt-get $APT_OPTS install -y --no-install-recommends \
         build-essential cmake ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /src

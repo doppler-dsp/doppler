@@ -718,6 +718,15 @@ jobs:
         shell: bash
         run: STOCK_REGISTRY_OUT="$GITHUB_OUTPUT" make -s stock-registry
 
+      # The Makefile's apt stall options (fail a stalled mirror fast,
+      # retry), which a docker build cannot read from the host's apt.conf:
+      # Dockerfile.examples takes them as a build-arg with no default
+      # (scripts/check_apt_stall.py holds every build of it to passing).
+      - name: The apt options the image builds pass
+        id: apt
+        shell: bash
+        run: echo "apt_opts=$(make -s print-apt-opts)" >> "$GITHUB_OUTPUT"
+
       # NO QEMU. Each arch builds on its own runner, which is what every other
       # aarch64 leg in this file already does ("no QEMU or cross-toolchain
       # anywhere"). This job was the last holdout, and it was the expensive
@@ -756,6 +765,7 @@ jobs:
             STOCK_REGISTRY=${{ steps.registry.outputs.stock_registry }}
             JM_VERSION=${{ needs.verify-version.outputs.jm_version }}
             UV_VERSION=${{ needs.verify-version.outputs.uv_version }}
+            APT_OPTS=${{ steps.apt.outputs.apt_opts }}
           outputs: type=image,name=ghcr.io/${{ github.repository }}-sdk,push-by-digest=true,name-canonical=true,push=true
 
       # The iqtools showcase (ghcr.io/doppler-dsp/doppler-downstream-jm) — the
@@ -774,6 +784,7 @@ jobs:
             STOCK_REGISTRY=${{ steps.registry.outputs.stock_registry }}
             JM_VERSION=${{ needs.verify-version.outputs.jm_version }}
             UV_VERSION=${{ needs.verify-version.outputs.uv_version }}
+            APT_OPTS=${{ steps.apt.outputs.apt_opts }}
           outputs: type=image,name=ghcr.io/${{ github.repository }}-downstream-jm,push-by-digest=true,name-canonical=true,push=true
 
       # One file per image per arch. The merge job globs them, so adding a

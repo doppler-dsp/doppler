@@ -1982,7 +1982,7 @@ test_rectangle_optimum_eye_is_the_designed_position (void)
   /* data: whether random data's eye is held to the bound. At one output
      a symbol behind a CIC the bank takes about one sample a symbol, and
      the neighbors' leakage pulls the data eye +0.0036 (measured here):
-     printed, and not held, pending the ruling on #3359. */
+     printed, and declared not met (#3442). */
   static const struct
   {
     double S, m;

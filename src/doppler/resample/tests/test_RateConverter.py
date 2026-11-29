@@ -798,8 +798,12 @@ def test_matched_arms_choose_the_bank():
     """``arms`` picks the bank: leaving it out builds the sampled arms
     (``"sampled"``, the same output byte for byte), ``"symbol"`` builds a
     different bank (the rectangle's optimum arms), and a name that is
-    none of the three is refused. The optimum arms' own claims are pinned
-    in C (test_RateConverter_core.c)."""
+    none of the three is refused. Each name reaches its own kind: white
+    noise of unit power leaves ``"unit_noise"`` arms at unit power and
+    ``"symbol"`` arms at about 1 / 3.7 (1 / (q'q) here), so the two names
+    swapped, or mapped to the wrong ``RC_ARM_*`` value, go red. The
+    optimum arms' own claims are pinned in C
+    (test_RateConverter_core.c)."""
     sps = 3.7
     x = np.zeros(4000, dtype=np.complex64)
     x[1000 : 1000 + 4] = [1.0, 1.0, 1.0, 0.7]  # a lone symbol, 3.7 long
@@ -813,5 +817,16 @@ def test_matched_arms_choose_the_bank():
     yd, ys, yo = (c.execute(x) for c in (default, sampled, symbol))
     assert yd.tobytes() == ys.tobytes()
     assert not np.array_equal(ys, yo)
+    rng = np.random.default_rng(3421)
+    w = rng.standard_normal(1 << 16) + 1j * rng.standard_normal(1 << 16)
+    w = (w / np.sqrt(2)).astype(np.complex64)
+    power = {}
+    for arms in ("unit_noise", "symbol"):
+        c = MatchedRateConverter(
+            rate=0.99, compensate=0, pulse="iandd", pulse_sps=4, arms=arms
+        )
+        power[arms] = float(np.mean(np.abs(c.execute(w)[64:]) ** 2))
+    assert power["unit_noise"] == pytest.approx(1.0, abs=0.02)
+    assert power["symbol"] < 0.5
     with pytest.raises(ValueError, match="arms must be one of"):
         MatchedRateConverter(pulse="iandd", pulse_sps=4, arms="optimum")

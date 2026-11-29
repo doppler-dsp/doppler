@@ -319,7 +319,7 @@ jobs:
     # Docs cannot break this: skipped when code=false; see `changes`.
     # Docs cannot break this: skipped when code=false; see `changes`.
     if: needs.changes.outputs.code == 'true'
-    needs: [pin, changes]
+    needs: [pin, changes, pythons]
     name: Build on ubuntu-24.04-arm
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
@@ -348,6 +348,33 @@ jobs:
     # aarch64 runner as well as the x86 and macOS legs.
     - name: UNO Q example (install prefix, both link modes)
       run: make uno-q-check
+
+    # The Python examples on arm64 (doppler#3358). Until this step they ran
+    # on x86_64 only, so an assertion that failed deterministically on
+    # aarch64 -- mpsk_receiver_demo.py's lock-versus-level check, moved by
+    # GCC's default FMA contraction inside a timing dead zone since removed
+    # (0194f0074) -- was seen by no CI run. Every example self-validates, so
+    # exit 0 here is each one's physical asserts holding on this arch too.
+    # The whole gate, not a subset: 102 s on an 18-core aarch64 box
+    # (zen-x2elite-x, 2026-11-29), so a few minutes on this runner.
+    - name: Install uv + Python + package deps
+      uses: ./.github/actions/setup-uv
+      with:
+        python-version: ${{ needs.pythons.outputs.primary }}
+        sync: --group dev
+
+    - name: Start NATS JetStream broker (for the stream examples)
+      run: make nats-up
+
+    - name: Build Python C extensions
+      run: make pyext
+
+    - name: Python example smoke tests
+      run: make test-examples-python
+
+    - name: Stop NATS broker
+      if: always()
+      run: make nats-down
 
   # Windows, clang-cl: BINDING, because the release publishes what it builds.
   # A zip of the C library ships on every GitHub Release, so a PR that breaks

@@ -242,31 +242,43 @@ expectation, and the Fisher information is `L` times one symbol's:
 
 ```text
 MCRB(tau / T) = 1 / (8 pi^2 xi L gamma),
-xi            = T^2 integral |g'|^2 / (4 pi^2 integral |g|^2)
+xi            = T^2 integral |g'|^2 / (4 pi^2 E_s)
 ```
 
-`xi` is the pulse's normalized mean-square bandwidth, taken as the
-receiver samples it:
+`xi` is the pulse's normalized mean-square bandwidth: the slope energy of
+the pulse as the receiver samples it, over `E_s`, the energy of the
+transmitted symbol that Es/N0 and the noise are referenced to:
 
 - **The root-raised cosine**, roll-off `beta`, has `|G|^2` a raised
     cosine, so `xi = 1/12 + beta^2 (1/4 - 2/pi^2)`: 0.0891 at 0.35.
 - **The rectangle**, averaged over each sample's own interval at `N`
-    samples a symbol (the design condition of §1), reaches the receiver as
-    a trapezoid with ramps one sample wide, so
-    `xi = 2 N / (4 pi^2 (1 - 1 / (3 N)))`: 0.221 at `N = 4`. It is finite
-    because the sampling sets the bandwidth, and it grows with `N`: a rectangle
-    sampled finely has sharper edges to time.
+    samples a symbol (the design condition of §1): only the two samples a
+    symbol edge falls in move with the timing, `N` each per symbol of
+    shift, so `integral |g'|^2 = 2 N` and `xi = N / (2 pi^2)`: 0.203 at
+    `N = 4`. It is finite because the sampling sets the bandwidth, and it
+    grows with `N`: a rectangle sampled finely has sharper edges to time.
+    Es/N0 is the transmitted symbol's, which the noise is scaled to. The
+    averaging keeps `1 - 1/(3N)` of that energy, but that does not enter
+    the bound.
 
-Both forms match a numeric integral of the pulse to five digits
-(`test_estimation_core`). `dp_timing_mcrb()` gives the bound, and a loop
-of noise bandwidth `B_L T` sees the same one with `L = 1 / (2 B_L T)`.
+`test_estimation_core` checks both forms from the pulse itself, to 1e-4:
+the rectangle against the Fisher information its samples carry under
+that noise convention, and the root-raised cosine against its spectrum's
+second moment. `dp_timing_mcrb()` gives the bound. A loop of noise
+bandwidth `B_L T` sees the same bound with `L = 1 / (2 B_L T)`.
+
+The bound is on the variance of an unbiased estimate, so the estimator
+is held to it on the spread of its estimate about its mean. Its bias is
+a separate figure: §4.1's up to 0.011 symbols for a rectangle at a whole
+`N`, which is not small against the bound. That is why the curves are
+drawn at a non-whole `N`, where the bias averages out.
 
 The estimator is not efficient: it reads only the line at the symbol
 rate in `|y|^2`, and its noise-by-noise term has no counterpart in the
 bound. For the rectangle at `N = 4` from 128 symbols at Es/N0 4 dB, the
-bound is 0.0133 symbols rms against §4.1's 0.019 to 0.026.
+bound is 0.0139 symbols rms against §4.1's 0.019 to 0.026.
 `timing_est_noise` prints each row's ratio and holds every row at or
-above the bound (1.63 to 1.70 times it in rms). Across Es/N0,
+above the bound (1.60 to 1.70 times it in rms). Across Es/N0,
 [the gallery](../gallery/timing-mcrb.md) measures the rectangle settling
 at about 1.5 times the bound from 6 dB. The root-raised cosine is 1.7
 times at 8 dB and rises toward 1.9, where its pattern term, which does

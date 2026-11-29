@@ -11,8 +11,7 @@ below the **modified Cramér-Rao bound**, `1 / (8 π² ξ L Es/N0)`. `ξ` is the
 pulse's normalized mean-square bandwidth as the receiver samples it, and
 [`estimation.timing_mcrb`][doppler.estimation.timing_mcrb] gives the bound
 for either pulse. [The design page](../design/timing-estimator.md#45-against-the-bound)
-derives both closed forms, and a C test checks each against a numeric integral of
-its pulse.
+derives both closed forms, and a C test checks each from the pulse itself.
 
 The points are [`estimation.SymbolTimingEstimator`][doppler.estimation.SymbolTimingEstimator]
 from one block of 128 symbols: the spread of its estimate about its mean
@@ -23,7 +22,7 @@ over 200 independent blocks, at each Es/N0. The lines are the bound.
     designed for. Its `ξ` is finite because the sampling sets the bandwidth,
     and the estimator settles at about **1.5 times** the bound in rms from
     6 dB up.
-- **The root-raised cosine** (roll-off 0.35) has a third of the
+- **The root-raised cosine** (roll-off 0.35) has 0.4 of the
     rectangle's `ξ` here, so a bound 1.6 times higher. The estimator sits
     at 1.7 times it by 8 dB and rises toward 1.9 at 16 dB, where the term
     of its variance that does not fall with Es/N0 begins to show.

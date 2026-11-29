@@ -695,12 +695,14 @@ typedef struct
   int64_t a, b;
 } rc_pre_t;
 
-static void
+static int
 rc_pre_compose (rc_pre_t *p, const double *t, size_t nt, int64_t sa,
                 int64_t sb)
 {
   size_t  len = (size_t)p->a * (nt - 1u) + p->len;
-  double *g   = dp_xcalloc (len, sizeof *g);
+  double *g   = dp_callocn (len, 1, sizeof *g);
+  if (!g)
+    return 0;
   for (size_t j = 0; j < nt; j++)
     if (t[j] != 0.0)
       for (size_t i = 0; i < p->len; i++)
@@ -710,17 +712,20 @@ rc_pre_compose (rc_pre_t *p, const double *t, size_t nt, int64_t sa,
   p->len = len;
   p->b   = p->a * sb + p->b;
   p->a   = p->a * sa;
+  return 1;
 }
 
 /* The halfband as one filter on its input, off compute_output(): output m
    is formed as inputs 2m and 2m + 1 arrive, so its newest input is
    2m + 1 and tap j reads input 2m + 1 - j. */
-static void
+static int
 rc_pre_hb (rc_pre_t *p, const hbdecim_state_t *r)
 {
   const size_t N = r->num_taps, half = N / 2u;
   const size_t nt = 2u * N;
-  double      *t  = dp_xcalloc (nt, sizeof *t);
+  double      *t  = dp_callocn (nt, 1, sizeof *t);
+  if (!t)
+    return 0;
   if (r->fir_on_even)
     {
       /* the even line holds x[2m - 2k]; the delay tap is odd_dl[centre] */
@@ -742,20 +747,23 @@ rc_pre_hb (rc_pre_t *p, const hbdecim_state_t *r)
         }
       t[1u + 2u * r->centre] += 0.5;
     }
-  rc_pre_compose (p, t, nt, 2, 1);
+  const int ok = rc_pre_compose (p, t, nt, 2, 1);
   free (t);
+  return ok;
 }
 
 /* The CIC: CIC_N boxcars of R inputs in a row at unit gain, output k
    formed as input k R + R - 1 arrives. */
-static void
+static int
 rc_pre_cic (rc_pre_t *p, const rc_cic_stage_t *cs)
 {
   const size_t R   = (size_t)cs->R;
   size_t       len = 1;
   const size_t cap = (size_t)CIC_N * (R - 1u) + 1u;
-  double      *t   = dp_xcalloc (cap, sizeof *t);
-  t[0]             = 1.0;
+  double      *t   = dp_callocn (cap, 1, sizeof *t);
+  if (!t)
+    return 0;
+  t[0] = 1.0;
   for (int o = 0; o < CIC_N; o++)
     {
       /* in place, newest tap first: t <- t * boxcar (R) / R */
@@ -769,29 +777,43 @@ rc_pre_cic (rc_pre_t *p, const rc_cic_stage_t *cs)
         }
       len += R - 1u;
     }
-  rc_pre_compose (p, t, len, (int64_t)R, (int64_t)R - 1);
+  const int ok = rc_pre_compose (p, t, len, (int64_t)R, (int64_t)R - 1);
   free (t);
   /* No droop compensator here: a matched plan folds it into the terminal
      bank (both of its planners zero the stage's own), so the bank's arm,
      composed below, already carries it. */
+  return ok;
 }
 
-/* The stages [0, n_pre) as one filter at the converter's input rate. */
-static void
+/* The stages [0, n_pre) as one filter at the converter's input rate; 0,
+   with nothing held, when memory is refused. The sizes are the plan's, so
+   the caller's rate chooses them and a refusal is reachable. */
+static int
 rc_pre_from (const dp_RateConverter_state_t *s, int n_pre, rc_pre_t *p)
 {
-  p->g    = dp_xcalloc (1, sizeof *p->g);
+  p->g = dp_callocn (1, 1, sizeof *p->g);
+  if (!p->g)
+    return 0;
   p->g[0] = 1.0;
   p->len  = 1;
   p->a    = 1;
   p->b    = 0;
-  for (int i = 0; i < n_pre; i++)
+  int ok  = 1;
+  for (int i = 0; ok && i < n_pre; i++)
     if (s->stage_types[i] == RC_STAGE_HB)
-      rc_pre_hb (p, (const hbdecim_state_t *)s->stage_ptrs[i]);
+      ok = rc_pre_hb (p, (const hbdecim_state_t *)s->stage_ptrs[i]);
     else if (s->stage_types[i] == RC_STAGE_CIC)
-      rc_pre_cic (p, (const rc_cic_stage_t *)s->stage_ptrs[i]);
+      ok = rc_pre_cic (p, (const rc_cic_stage_t *)s->stage_ptrs[i]);
+  if (!ok)
+    {
+      free (p->g);
+      p->g = NULL;
+    }
+  return ok;
 }
 
+/* The matched plan's stages ahead of its terminal one: 1, or 0 for a plan
+   with no matched terminal stage, or -1 when memory is refused. */
 static int
 rc_pre_build (const dp_RateConverter_state_t *s, rc_pre_t *p)
 {
@@ -799,8 +821,7 @@ rc_pre_build (const dp_RateConverter_state_t *s, rc_pre_t *p)
   if (last < 0 || s->pulse == RC_PULSE_NONE
       || s->stage_types[last] != RC_STAGE_RESAMP)
     return 0;
-  rc_pre_from (s, last, p);
-  return 1;
+  return rc_pre_from (s, last, p) ? 1 : -1;
 }
 
 /* ------------------------------------------------------------------ */
@@ -918,7 +939,8 @@ rc_ml_bank (dp_RateConverter_state_t *s, int n_pre, double bank_sps, size_t nt,
 {
   const size_t np = s->num_phases;
   rc_pre_t     p;
-  rc_pre_from (s, n_pre, &p);
+  if (!rc_pre_from (s, n_pre, &p))
+    return 0;
   double sg = 0.0, skg = 0.0;
   for (size_t k = 0; k < p.len; k++)
     {
@@ -935,7 +957,17 @@ rc_ml_bank (dp_RateConverter_state_t *s, int n_pre, double bank_sps, size_t nt,
       free (p.g);
       return 0;
     }
-  double *l = dp_xmallocn (nn, sizeof *l);
+  double *l  = dp_mallocn (nn, sizeof *l);
+  float  *dh = dp_mallocn (nd, sizeof *dh);
+  double *c  = dp_mallocn (np, sizeof *c);
+  if (!l || !dh || !c)
+    {
+      free (l);
+      free (dh);
+      free (c);
+      free (p.g);
+      return 0;
+    }
   for (size_t t = 0; t < nt; t++)
     for (size_t u = 0; u < nt; u++)
       {
@@ -945,10 +977,8 @@ rc_ml_bank (dp_RateConverter_state_t *s, int n_pre, double bank_sps, size_t nt,
           r += p.g[n] * p.g[n + k];
         l[t * nt + u] = r;
       }
-  float  *dh = dp_xmallocn (nd, sizeof *dh);
-  double *c  = dp_xmallocn (np, sizeof *c);
-  double  h[nt], hp[nt], hm[nt];
-  int     ok = rc_chol (l, nt);
+  double h[nt], hp[nt], hm[nt];
+  int    ok = rc_chol (l, nt);
   for (size_t a = 0; ok && a < np; a++)
     {
       const double lag = (double)a / (double)np;
@@ -2043,7 +2073,7 @@ size_t
 dp_RateConverter_response_len (const dp_RateConverter_state_t *s)
 {
   rc_pre_t p;
-  if (!rc_pre_build (s, &p))
+  if (rc_pre_build (s, &p) != 1)
     return 0;
   const resamp_state_t *rs
       = (const resamp_state_t *)s->stage_ptrs[s->n_stages - 1];
@@ -2056,9 +2086,10 @@ int
 dp_RateConverter_response (const dp_RateConverter_state_t *s, uint64_t k0,
                            size_t n, double *h, int64_t *newest)
 {
-  rc_pre_t p;
-  if (!rc_pre_build (s, &p))
-    return DP_ERR_INVALID;
+  rc_pre_t  p;
+  const int built = rc_pre_build (s, &p);
+  if (built != 1)
+    return built ? DP_ERR_MEMORY : DP_ERR_INVALID;
   const resamp_state_t *rs
       = (const resamp_state_t *)s->stage_ptrs[s->n_stages - 1];
   const size_t len = (size_t)p.a * (rs->num_taps - 1u) + p.len;

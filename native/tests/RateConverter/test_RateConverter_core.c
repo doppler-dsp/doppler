@@ -199,7 +199,7 @@ test_set_rate_refusal_changes_nothing (void)
  * last, so the sweep also covers an AGC that cannot be rebuilt: the whole
  * change is refused rather than the AGC dropped. */
 static void
-test_set_rate_rollback_on_a_failed_build (void)
+test_set_rate_rollback_on_a_failed_build (int pulse)
 {
 #ifndef RC_ALLOC_INJECT
   printf ("  SKIP set_rate rollback: no allocation injection on this "
@@ -215,10 +215,10 @@ test_set_rate_rollback_on_a_failed_build (void)
   DP_CHECK (in && ya && yb);
   for (int k = 0; k < N; k++)
     in[k] = CMPLXF ((float)cos (0.05 * k), (float)sin (0.03 * k));
-  dp_RateConverter_state_t *a = dp_RateConverter_create_matched (
-      0.5, 1, RC_PULSE_RRC, 0.35, 8, 2.0, 1024);
-  dp_RateConverter_state_t *b = dp_RateConverter_create_matched (
-      0.5, 1, RC_PULSE_RRC, 0.35, 8, 2.0, 1024);
+  dp_RateConverter_state_t *a
+      = dp_RateConverter_create_matched (0.5, 1, pulse, 0.35, 8, 2.0, 1024);
+  dp_RateConverter_state_t *b
+      = dp_RateConverter_create_matched (0.5, 1, pulse, 0.35, 8, 2.0, 1024);
   DP_CHECK (a && b);
   if (a && b && in && ya && yb)
     {
@@ -2846,7 +2846,9 @@ main (void)
   DP_CHECK (test_group_delay_is_the_signal_delay () == 0);
   DP_CHECK (test_memory_is_when_the_start_has_left () == 0);
   test_set_rate_refusal_changes_nothing ();
-  test_set_rate_rollback_on_a_failed_build ();
+  /* the rectangle too: its optimum arms allocate on the rebuild's path */
+  test_set_rate_rollback_on_a_failed_build (RC_PULSE_RRC);
+  test_set_rate_rollback_on_a_failed_build (RC_PULSE_IANDD);
   test_bank_shape_value_without_a_bank ();
   test_capped_cic_still_delivers_the_requested_rate ();
   test_cic_ratio_is_capped_at_both_layers ();

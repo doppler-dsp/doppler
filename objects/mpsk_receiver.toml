@@ -12,7 +12,9 @@ class_name = "MpskReceiver"
 # (the canonical rrc kernel behind the matched bank) is a wfmcompose-internal
 # OBJECT lib, not a jm component, so it rides extra_link_libs.
 depends_on = [
-    { name = "ber" }, # dp_sym_test.h delegates here
+    # dp_sym_test.h delegates here: the tests' link only, no mpsk_receiver
+    # source calls dp_ber_* (jm gh-537 test_only keeps it off the library)
+    { name = "ber", test_only = true },
   { name = "ddc", link = true },
   # The real face's front end, and the halfband only it uses. One object now
   # owns both (docs/design/mpsk-refactor.md), so both ride this component's

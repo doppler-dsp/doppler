@@ -13,7 +13,6 @@ target_include_directories(
   ratesync_core PUBLIC ${CMAKE_SOURCE_DIR}/native/inc
                        ${CMAKE_SOURCE_DIR}/native/inc/doppler/ratesync)
 target_link_libraries(ratesync_core PUBLIC
-    ber_core
     RateConverter_core
     resamp_core
     hbdecim_core

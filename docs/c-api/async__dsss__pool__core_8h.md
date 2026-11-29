@@ -16,7 +16,6 @@ _AsyncDsssPool_  _N AsyncDsssReceivers on one stream under a controller (docs/de
 * `#include "doppler/dp_state.h"`
 * `#include "doppler/dp_tlm/dp_tlm_core.h"`
 * `#include "doppler/async_dsss_receiver/async_dsss_receiver_core.h"`
-* `#include "doppler/ber/ber_core.h"`
 * `#include "doppler/dll/dll_core.h"`
 * `#include "doppler/costas/costas_core.h"`
 * `#include "doppler/RateConverter/RateConverter_core.h"`

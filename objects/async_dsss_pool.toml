@@ -18,7 +18,8 @@ serializable = "true"
 extra_link_libs = ["Threads::Threads", "wfm_dsp_core", "gold_core", "ccsds_415_core"]
 depends_on = [
     { name = "async_dsss_receiver", link = true },
-    { name = "ber" },
+    # the tests' link only: no pool source calls dp_ber_* (jm gh-537)
+    { name = "ber", test_only = true },
     { name = "carrier_acq", link = true },
     { name = "dll", link = true },
     { name = "costas", link = true },

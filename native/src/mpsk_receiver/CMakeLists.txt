@@ -14,7 +14,6 @@ target_include_directories(
                             ${CMAKE_SOURCE_DIR}/native/inc/doppler/mpsk_receiver)
 target_link_libraries(mpsk_receiver_core PUBLIC
     wfm_dsp_core
-    ber_core
     ddc_core
     lo_core
     RateConverter_core

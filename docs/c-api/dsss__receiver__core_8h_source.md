@@ -24,7 +24,6 @@
 #include "doppler/dp_complex.h"
 #include <stddef.h>
 #include "doppler/costas/costas_core.h"
-#include "doppler/snr/snr_core.h"
 
 #ifdef __cplusplus
 extern "C"

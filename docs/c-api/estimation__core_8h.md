@@ -48,6 +48,11 @@ _Estimation module — public C API._
 
 
 
+## Public Functions
+
+| Type | Name |
+| ---: | :--- |
+|  double | [**dp\_timing\_mcrb**](#function-dp_timing_mcrb) (int pulse, double beta, double sps, double esn0\_db, double symbols) <br>_The modified Cramér-Rao bound on symbol timing: the least variance, in symbols squared, of any unbiased timing estimate._  |
 
 
 
@@ -76,6 +81,71 @@ _Estimation module — public C API._
 
 
 
+## Public Functions Documentation
+
+
+
+
+### function dp\_timing\_mcrb 
+
+_The modified Cramér-Rao bound on symbol timing: the least variance, in symbols squared, of any unbiased timing estimate._ 
+```C++
+double dp_timing_mcrb (
+    int pulse,
+    double beta,
+    double sps,
+    double esn0_db,
+    double symbols
+) 
+```
+
+
+
+For `symbols` iid unit-power symbols of a pulse in white noise at Es/N0 `esn0_db`, the symbols' cross terms vanish in expectation and  with `gamma` the linear Es/N0, `L` the symbols and `xi` the pulse's normalized mean-square bandwidth as the receiver samples it (docs/design/timing-estimator.md, 4.5):
+
+
+
+* RC\_PULSE\_RRC, roll-off `beta:` `1/12 + beta^2 (1/4 - 2/pi^2)`, the raised-cosine spectrum's second moment; `sps` is not read.
+* RC\_PULSE\_IANDD, the rectangle averaged over each sample's interval at `sps` samples a symbol: a trapezoid with ramps one sample wide, `2 sps / (4 pi^2 (1 - 1 / (3 sps)))`; `beta` is not read.
+
+
+
+
+A loop of one-sided noise bandwidth `B_L T` (cycles a symbol) sees the same bound with `symbols` `1 / (2 B_L T)`, so `symbols` is a double.
+
+
+
+
+**Parameters:**
+
+
+* `pulse` RC\_PULSE\_IANDD (0, the rectangle) or RC\_PULSE\_RRC (1). 
+* `beta` The RRC's roll-off, from 0 to 1. 
+* `sps` The rectangle's samples a symbol, &gt; 0. 
+* `esn0_db` Es/N0 in dB, finite. 
+* `symbols` The symbols observed, &gt; 0. 
+
+
+
+**Returns:**
+
+The bound in symbols squared, or NaN for a bad argument.
+
+
+
+```C++
+>>> from doppler.estimation import timing_mcrb
+>>> round(timing_mcrb(0, 0.0, 4.0, 4.0, 128.0) ** 0.5, 4)  # rectangle
+0.0133
+>>> round(timing_mcrb(1, 0.35, 0.0, 4.0, 128.0) ** 0.5, 4)  # RRC 0.35
+0.021
+```
+ 
+
+
+        
+
+<hr>
 
 ------------------------------
 The documentation for this class was generated from the following file `native/inc/doppler/estimation/estimation_core.h`

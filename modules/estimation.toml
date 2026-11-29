@@ -18,3 +18,27 @@ Examples
 
 """
 objects = ["timing_est", "ppe"]
+
+[[module.estimation.functions]]
+name = "timing_mcrb"
+return_type = "double"
+
+[[module.estimation.functions.params]]
+name = "pulse"
+type = "int"
+
+[[module.estimation.functions.params]]
+name = "beta"
+type = "double"
+
+[[module.estimation.functions.params]]
+name = "sps"
+type = "double"
+
+[[module.estimation.functions.params]]
+name = "esn0_db"
+type = "double"
+
+[[module.estimation.functions.params]]
+name = "symbols"
+type = "double"

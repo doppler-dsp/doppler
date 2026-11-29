@@ -6,7 +6,7 @@ if(NOT JM_MATH_LIBRARY)
   set(JM_MATH_LIBRARY "")
 endif()
 
-add_library(estimation_core OBJECT estimation_core.c)
+add_library(estimation_core OBJECT estimation_core.c timing_mcrb.c)
 target_include_directories(estimation_core PUBLIC ${CMAKE_SOURCE_DIR}/native/inc)
 
 if(BUILD_PYTHON)
@@ -39,6 +39,53 @@ add_custom_command(TARGET estimation POST_BUILD
     VERBATIM
     COMMENT "Copy estimation extension module")
 endif()
+
+# The C unit test; `ctest` runs it.
+add_executable(test_estimation_core
+    ${CMAKE_SOURCE_DIR}/native/tests/estimation/test_estimation_core.c)
+target_link_libraries(test_estimation_core PRIVATE
+    estimation_core
+    timing_est_core
+    ppe_core
+    RateConverter_core
+    resamp_core
+    fir_core
+    agc_core
+    dp_tlm_core
+    hbdecim_core
+    cic_core
+    resample_core
+    nco_core
+    fft_core
+    spectral_core
+    ${JM_MATH_LIBRARY})
+target_include_directories(test_estimation_core
+    PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+            ${CMAKE_SOURCE_DIR}/native/tests)
+add_test(NAME test_estimation_core COMMAND test_estimation_core)
+
+# The C benchmark; built, but not run by ctest.
+add_executable(bench_estimation_core
+    ${CMAKE_SOURCE_DIR}/native/benchmarks/estimation/bench_estimation_core.c)
+target_link_libraries(bench_estimation_core PRIVATE
+    estimation_core
+    timing_est_core
+    ppe_core
+    RateConverter_core
+    resamp_core
+    fir_core
+    agc_core
+    dp_tlm_core
+    hbdecim_core
+    cic_core
+    resample_core
+    nco_core
+    fft_core
+    spectral_core
+    ${JM_MATH_LIBRARY})
+target_include_directories(bench_estimation_core
+    PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+            ${CMAKE_SOURCE_DIR}/native/benchmarks)
 
 # Your own CMake for this directory goes in estimation_extra.cmake beside this
 # file: it is included here and never overwritten. This file is

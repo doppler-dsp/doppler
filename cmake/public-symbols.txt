@@ -1743,6 +1743,7 @@ dp_timing_est_push function
 dp_timing_est_reset function
 dp_timing_est_set_state function
 dp_timing_est_state_bytes function
+dp_timing_mcrb function
 dp_tlm_avail function
 dp_tlm_block_bound function
 dp_tlm_capacity function

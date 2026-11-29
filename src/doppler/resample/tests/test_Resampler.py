@@ -428,8 +428,9 @@ def test_the_pair_reads_the_second_bank_at_the_first_banks_arm() -> None:
 
     The arm a sample is read at depends on the rate and ctrl, never on the
     taps, so a Resampler built with the second bank as its only bank gives
-    dy exactly. y matches execute_ctrl to a T-tap dot product's rounding:
-    the two forms are one C body, contracted separately under fast math.
+    dy. Both match to a T-tap dot product's rounding, never to the byte:
+    each side is one C body inlined at its own call site, and -O3 with
+    fast math reassociates each copy's reduction in its own order.
     """
     y0 = Resampler(rate=0.73, bank=_BANK).execute_ctrl(_X, _CTRL)
     y, dy, arm = Resampler(
@@ -439,15 +440,31 @@ def test_the_pair_reads_the_second_bank_at_the_first_banks_arm() -> None:
     assert len(y) == len(dy) == len(arm) == len(y0) == len(yd) > 100
     assert arm.dtype == np.uint32
     assert int(arm.max()) < _P
-    tol = (
-        _T
+    assert np.all(np.abs(y - y0) <= _bound(_BANK, arm))
+    assert np.all(np.abs(dy - yd) <= _bound(_DBANK, arm))
+    assert np.any(dy != 0)
+
+
+def _bound(bank: np.ndarray, arm: np.ndarray) -> np.ndarray:
+    """T * eps * sum|h[arm]| * max|x|: a T-tap dot product's rounding."""
+    t = bank.shape[1]
+    return (
+        t
         * np.finfo(np.float32).eps
-        * np.abs(_BANK).sum(axis=1)[arm]
+        * np.abs(bank).sum(axis=1)[arm]
         * np.abs(_X).max()
     )
-    assert np.all(np.abs(y - y0) <= tol)
-    assert dy.tobytes() == yd.tobytes()
+
+
+def test_a_second_bank_over_the_built_in_bank() -> None:
+    """Bank omitted: the dbank is read at the built-in 4096 x 19's arm."""
+    big = (0.2 * np.cos(0.37 * np.arange(4096 * 19))).astype(np.float32)
+    big = big.reshape(4096, 19)
+    _, dy, arm = Resampler(rate=0.73, dbank=big).execute_ctrl_pair(_X, _CTRL)
+    yd = Resampler(rate=0.73, bank=big).execute_ctrl(_X, _CTRL)
+    assert len(dy) == len(yd) > 100
     assert np.any(dy != 0)
+    assert np.all(np.abs(dy - yd) <= _bound(big, arm))
 
 
 def test_no_second_bank_reads_as_zero() -> None:

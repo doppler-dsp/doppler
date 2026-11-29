@@ -83,6 +83,47 @@ dp_Resampler_execute_ctrl (dp_Resampler_state_t *state,
   return (int64_t)dp_resamp_execute_ctrl (state, x, ctrl, x_len, out, max_out);
 }
 
+dp_Resampler_state_t *
+dp_Resampler_create_banks (double rate, const float *bank, size_t num_phases,
+                           size_t num_taps, const float *dbank,
+                           size_t dbank_phases, size_t dbank_taps)
+{
+  dp_Resampler_state_t *s
+      = bank ? dp_Resampler_create_custom (num_phases, num_taps, bank, rate)
+             : dp_Resampler_create (rate);
+  if (!s || !dbank)
+    return s;
+  /* the second bank is read at the first's arm, so it is the first's shape */
+  if (dbank_phases != dp_resamp_get_num_phases (s)
+      || dbank_taps != dp_resamp_get_num_taps (s)
+      || dp_resamp_set_dbank (s, dbank) != 0)
+    {
+      dp_Resampler_destroy (s);
+      return NULL;
+    }
+  return s;
+}
+
+size_t
+dp_Resampler_execute_ctrl_pair_max_out (dp_Resampler_state_t *state)
+{
+  (void)state;
+  return RESAMPLER_MAX_OUT;
+}
+
+int64_t
+dp_Resampler_execute_ctrl_pair (dp_Resampler_state_t *state,
+                                const float _Complex *x, size_t x_len,
+                                const double *ctrl, size_t ctrl_len,
+                                float _Complex *out, float _Complex *out1,
+                                uint32_t *out2, size_t max_out)
+{
+  if (ctrl_len < x_len)
+    return DP_ERR_INVALID;
+  return (int64_t)dp_resamp_execute_ctrl_pair (state, x, ctrl, x_len, out,
+                                               out1, out2, max_out);
+}
+
 double
 dp_Resampler_get_rate (const dp_Resampler_state_t *state)
 {

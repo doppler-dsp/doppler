@@ -1,12 +1,106 @@
 #include "doppler/Resampler/Resampler_core.h"
 #include "doppler/dp_complex.h"
 #include "dp_test.h"
+#include <float.h>
 #include <math.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 /* Floating-point helpers — use inline functions, not macros, so arguments
  * are evaluated exactly once.  Safe to call with stateful step() results. */
+/* The face's create and paired call (#3423), against their own oracles:
+   - create_banks with a NULL bank is the built-in bank's create, a dbank
+     of another shape is refused, and one of the bank's shape is accepted;
+   - the pair's out is execute_ctrl's from the same bank, to a T-tap dot
+     product's rounding, T * FLT_EPSILON * sum|h[arm]| * max|x|: the two
+     are one body (ctrl_push_impl), but each inlined copy is contracted on
+     its own under fast math, measured at 1 float32 ULP;
+   - its second-bank values are what a Resampler built with that bank as
+     its only bank gives under the same ctrl, byte for byte (the arm a
+     sample is read at depends on the rate and ctrl, never on the taps);
+   - every arm is in range. */
+static int
+test_create_banks_and_pair (void)
+{
+  enum
+  {
+    P   = 8,
+    T   = 5,
+    N   = 600,
+    CAP = 1024
+  };
+  static float b[P * T], d[P * T];
+  static float _Complex x[N], o0[CAP], o1[CAP], d1[CAP], od[CAP];
+  static double   ctrl[N];
+  static uint32_t arm[CAP];
+  for (size_t i = 0; i < P * T; i++)
+    {
+      b[i] = (float)(0.5 + 0.25 * sin (0.7 * (double)i));
+      d[i] = (float)(0.3 * cos (1.3 * (double)i));
+    }
+  for (size_t n = 0; n < N; n++)
+    {
+      x[n]    = (float _Complex) (cosf (0.21f * (float)n)
+                                  + I * sinf (0.13f * (float)n));
+      ctrl[n] = 3e-3 * sin (0.011 * (double)n);
+    }
+
+  /* NULL bank: the built-in bank, and a dbank must be its shape */
+  dp_Resampler_state_t *z
+      = dp_Resampler_create_banks (0.73, NULL, 0, 0, NULL, 0, 0);
+  DP_REQUIRE (z != NULL);
+  DP_CHECK (dp_resamp_get_num_phases (z) == 4096u);
+  dp_Resampler_destroy (z);
+  DP_CHECK (dp_Resampler_create_banks (0.73, NULL, 0, 0, d, P, T) == NULL);
+  DP_CHECK (dp_Resampler_create_banks (0.73, b, P, T, d, P, T - 1) == NULL);
+  DP_CHECK (dp_Resampler_create_banks (0.73, b, P, T, d, P / 2, T) == NULL);
+
+  dp_Resampler_state_t *plain
+      = dp_Resampler_create_banks (0.73, b, P, T, NULL, 0, 0);
+  dp_Resampler_state_t *pair
+      = dp_Resampler_create_banks (0.73, b, P, T, d, P, T);
+  dp_Resampler_state_t *dfirst
+      = dp_Resampler_create_banks (0.73, d, P, T, NULL, 0, 0);
+  DP_REQUIRE (plain && pair && dfirst);
+  const int64_t n0 = dp_Resampler_execute_ctrl (plain, x, N, ctrl, N, o0, CAP);
+  const int64_t n1
+      = dp_Resampler_execute_ctrl_pair (pair, x, N, ctrl, N, o1, d1, arm, CAP);
+  const int64_t nd
+      = dp_Resampler_execute_ctrl (dfirst, x, N, ctrl, N, od, CAP);
+  DP_CHECK (n0 > 100 && n1 == n0 && nd == n0);
+  float xmax = 0.0f;
+  for (size_t n = 0; n < N; n++)
+    xmax = fmaxf (xmax, cabsf (x[n]));
+  int y_same = 1, dy_same = 1, arm_ok = 1, live = 0;
+  for (int64_t j = 0; j < n0; j++)
+    {
+      arm_ok &= arm[j] < (uint32_t)P;
+      if (arm[j] >= (uint32_t)P)
+        continue;
+      float hsum = 0.0f;
+      for (size_t t = 0; t < T; t++)
+        hsum += fabsf (b[arm[j] * T + t]);
+      const float tol = (float)T * FLT_EPSILON * hsum * xmax;
+      y_same &= cabsf (o0[j] - o1[j]) <= tol;
+      dy_same &= memcmp (&d1[j], &od[j], sizeof d1[j]) == 0;
+      live |= crealf (d1[j]) != 0.0f || cimagf (d1[j]) != 0.0f;
+    }
+  DP_CHECK_MSG (y_same, "the pair's out is execute_ctrl's, to rounding");
+  DP_CHECK_MSG (dy_same, "dy is the second bank read as the only bank");
+  DP_CHECK_MSG (arm_ok, "every arm is in range");
+  DP_CHECK_MSG (live, "the second bank is read");
+  /* a ctrl shorter than x is refused, as execute_ctrl refuses it */
+  DP_CHECK (dp_Resampler_execute_ctrl_pair (pair, x, N, ctrl, N - 1, o1, d1,
+                                            arm, CAP)
+            == DP_ERR_INVALID);
+  dp_Resampler_destroy (dfirst);
+  dp_Resampler_destroy (pair);
+  dp_Resampler_destroy (plain);
+  return 0;
+}
+
 int
 main (void)
 {
@@ -103,6 +197,8 @@ main (void)
     DP_CHECK (dp_Resampler_execute_ctrl (r, in, 0, ctrl, 0, out, 64) == 0);
     dp_Resampler_destroy (r);
   }
+
+  DP_CHECK (test_create_banks_and_pair () == 0);
 
   DP_TEST_END ("test_Resampler_core");
 }

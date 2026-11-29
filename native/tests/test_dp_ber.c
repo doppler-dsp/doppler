@@ -564,15 +564,14 @@ test_marker_placement_8psk (void)
    noiseless question accepts it, and whether the guard on the received
    symbols does. At m = 2 the step is the XOR the BPSK test always used. */
 static void
-_runner_scan (int m, uint64_t seed, int *clean_ok, int *noiseless_ok,
-              int *received_ok)
+_runner_scan (int m, unsigned keep, uint64_t seed, int *clean_ok,
+              int *noiseless_ok, int *received_ok)
 {
   enum
   {
     NSYM = 3000,
     T    = 1000,
-    D    = 300,
-    KEEP = 164
+    D    = 300
   };
   static uint8_t truth[NSYM];
   static float _Complex rx[NSYM];
@@ -586,7 +585,7 @@ _runner_scan (int m, uint64_t seed, int *clean_ok, int *noiseless_ok,
   for (unsigned j = 0; j < DP_BER_SYNC_SYMS; j++)
     truth[T + D + j]
         = (uint8_t)((truth[T + j]
-                     + (j < KEEP ? 0u : (j & 1u) * (unsigned)(m / 2)))
+                     + (j < keep ? 0u : (j & 1u) * (unsigned)(m / 2)))
                     % (unsigned)m);
   build (rx, NSYM, truth, NSYM, m, 37, 0.4, sigma, &st);
   *clean_ok     = _clean_replay_aligns (truth, NSYM, m, T);
@@ -602,7 +601,7 @@ static void
 test_marker_runner_bears_the_noise (void)
 {
   int clean_ok, noiseless_ok, received_ok;
-  _runner_scan (2, 3131u, &clean_ok, &noiseless_ok, &received_ok);
+  _runner_scan (2, 164u, 3131u, &clean_ok, &noiseless_ok, &received_ok);
   DP_CHECK_MSG (clean_ok,
                 "premise: the offset is outside the clean replay's search");
   DP_CHECK_MSG (noiseless_ok, "the noiseless question accepts the stretch");
@@ -610,21 +609,28 @@ test_marker_runner_bears_the_noise (void)
                 "the runner's noise refuses it on the received symbols");
 }
 
-/* The runner's noise term at 8PSK (doppler#3387): s2 is the output noise
- * PER COMPLEX SYMBOL, the M2M4 estimate, whatever m is. The same stretch
- * at m = 8, its 92 cancelling symbols a step of 0 and pi (+0, +4), so
- * |R(300)| = 164 again, 20 log10 (256 / 164) = 3.9 dB clean. At 10 dB,
- * s2 = 0.1: the peak's low quantile is 256 - 4.75 sqrt (256 s2 / 2) = 239
- * and the runner 164 + sqrt (256 s2 ln 401) = 176, 2.65 dB, under the
- * 3 dB gate: refused. With s2 scaled by 2/m (a noise convention per
- * BPSK-equivalent bit, 4x low at m = 8), they are 247.5 and 170, 3.25 dB:
- * accepted. Sabotage: s2 *= 2.0 / m in ber_marker_holds() -> accepted,
- * red; the m = 2 twin above stays green, where 2/m is 1. */
+/* The runner's noise terms at 8PSK (doppler#3387): s2 is the output noise
+ * PER COMPLEX SYMBOL, the M2M4 estimate, whatever m is, and the peak's low
+ * quantile splits it between the two quadratures, sqrt (n s2 / 2). The
+ * same stretch at m = 8, its cancelling symbols a step of 0 and pi (+0,
+ * +4), with KEEP = 160 so |R(300)| = 160 (4.08 dB clean): sized so BOTH
+ * terms decide. At 10 dB, s2 = 0.1, k = Q^-1(1e-6) = 4.75:
+ *   head:            a_lo = 256 - k sqrt (256 s2 / 2) = 239.0 against a
+ *                    runner of 160 + sqrt (256 s2 ln 401) = 172.4: 2.84 dB,
+ *                    under the 3 dB gate, refused;
+ *   /8 in a_lo:      247.5 against 172.4: 3.14 dB, accepted;
+ *   s2 scaled 2/m:   247.5 against 166.2: 3.46 dB, accepted.
+ * KEEP = 164 (the BPSK test's) leaves /8 at 2.96 dB, which nothing sees;
+ * the window for KEEP is (156.8, 162.8]. The margins are 0.16 and 0.14 dB
+ * against the measured s2, on this seed: a change to the noise draw can
+ * move them, and the case says which way. Sabotages: s2 *= 2.0 / m in
+ * ber_marker_holds(), or sqrt (nn * s2 / 8.0) in a_lo -> accepted, red;
+ * the m = 2 twin stays green under the first, where 2/m is 1. */
 static void
 test_marker_runner_bears_the_noise_8psk (void)
 {
   int clean_ok, noiseless_ok, received_ok;
-  _runner_scan (8, 3131u, &clean_ok, &noiseless_ok, &received_ok);
+  _runner_scan (8, 160u, 3131u, &clean_ok, &noiseless_ok, &received_ok);
   DP_CHECK_MSG (clean_ok, "premise at m = 8: outside the clean replay");
   DP_CHECK_MSG (noiseless_ok, "at m = 8 the noiseless question accepts it");
   DP_CHECK_MSG (!received_ok,

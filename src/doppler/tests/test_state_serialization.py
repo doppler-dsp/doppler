@@ -383,6 +383,16 @@ CASES: dict[str, tuple[Callable[[], Any], _Feed]] = {
         ),
         lambda o, seg: np.array(o.execute(seg)),
     ),
+    # The rectangle's optimum arms (arms="symbol") are a different bank on
+    # the same plan: the blob carries the stages' input history, which the
+    # bank does not change, so the arm kind is config and resume must hold
+    # on it as on the sampled arms.
+    "MatchedRateConverter[symbol]": (
+        lambda: MatchedRateConverter(
+            2 / 17.333333333, compensate=1, pulse="iandd", arms="symbol"
+        ),
+        lambda o, seg: np.array(o.execute(seg)),
+    ),
     "Resampler": (
         lambda: Resampler(0.5),
         lambda o, seg: np.array(o.execute(seg)),

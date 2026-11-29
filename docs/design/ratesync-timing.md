@@ -557,9 +557,15 @@ that inverse, exact for the plan.
 
 The optimum arm's eye is its designed position: the unit-noise output
 for a symbol at `t`, `q_u' R^-1 q_t / sqrt(q_u' R^-1 q_u)`, peaks at
-`u = t` by Cauchy-Schwarz. The converter's group delay on these arms is
-the pipeline's lag plus that position, not the taps' centroid, which an
-optimum arm is not symmetric about.
+`u = t` by Cauchy-Schwarz, provided every arm's window holds all of
+`q_t`. A stage ahead of the bank spreads each input over `len - 1` newer
+inputs, so the designed position sits `margin` whole bank samples deeper
+than the sampled arm's symbol, the fewest that keep the whole response in
+the window at every lag. The converter's group delay on these arms is the
+pipeline's lag plus that position, not the taps' centroid, which an
+optimum arm is not symmetric about. `test_RateConverter_core`'s eye test
+holds a lone symbol's peak, and random data's (the neighbors' leakage
+included), to 0.002 symbol of it.
 
 The rectangle is built this way on request: `RC_ARM_SYMBOL` or
 `RC_ARM_UNIT_NOISE` through `dp_RateConverter_create_matched_scaled()`.

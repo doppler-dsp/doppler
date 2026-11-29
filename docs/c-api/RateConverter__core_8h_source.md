@@ -106,7 +106,7 @@ dp_RateConverter_create_matched (double rate, int compensate, int pulse,
 #define RC_ARM_UNIT_NOISE 2
 dp_RateConverter_state_t *dp_RateConverter_create_matched_scaled (
     double rate, int compensate, int pulse, double beta, size_t span,
-    double pulse_sps, size_t num_phases, int arm_scale);
+    double pulse_sps, size_t num_phases, int arms);
 
 
 bool dp_RateConverter_get_clipped (const dp_RateConverter_state_t *s);

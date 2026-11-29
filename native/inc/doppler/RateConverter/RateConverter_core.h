@@ -222,7 +222,47 @@ typedef struct
 dp_RateConverter_state_t *dp_RateConverter_create (double rate, int compensate);
 
 /**
- * @brief Create a rate converter whose terminal stage IS a matched filter.
+ * @brief Create a rate converter whose terminal stage IS a matched filter,
+ *        on the sampled arms.
+ *
+ * dp_RateConverter_create_matched_scaled() with RC_ARM_SAMPLED, the arms
+ * Gardner and the DTTL read; that function documents the cascade, the
+ * parameters and the other arm kinds.
+ *
+ * @param rate       As dp_RateConverter_create_matched_scaled().
+ * @param compensate As dp_RateConverter_create_matched_scaled().
+ * @param pulse      As dp_RateConverter_create_matched_scaled().
+ * @param beta       As dp_RateConverter_create_matched_scaled().
+ * @param span       As dp_RateConverter_create_matched_scaled().
+ * @param pulse_sps  As dp_RateConverter_create_matched_scaled().
+ * @param num_phases As dp_RateConverter_create_matched_scaled().
+ * @return As dp_RateConverter_create_matched_scaled().
+ */
+dp_RateConverter_state_t *
+dp_RateConverter_create_matched (double rate, int compensate, int pulse,
+                              double beta, size_t span, double pulse_sps,
+                              size_t num_phases);
+
+/** @name Which arms a matched bank is built from
+ *  (dp_RateConverter_create_matched_scaled()).
+ *  @{ */
+/** The pulse sampled at each arm's lag: what
+ *  dp_RateConverter_create_matched() builds, and what Gardner and the
+ *  DTTL read (docs/design/ratesync-timing.md, 9.1). No ml_c or ml_dh. */
+#define RC_ARM_SAMPLED 0
+/** The rectangle's optimum arm for each edge position, scaled to return
+ *  the symbol: a unit symbol at the arm's designed position comes back
+ *  as 1. */
+#define RC_ARM_SYMBOL 1
+/** The rectangle's optimum arms scaled to unit noise gain, so `|y|^2`
+ *  peaks at the true timing (docs/design/ratesync-timing.md, "The arm's
+ *  scale is part of the detector"). */
+#define RC_ARM_UNIT_NOISE 2
+/** @} */
+
+/**
+ * @brief Create a rate converter whose terminal stage IS a matched filter,
+ *        choosing which arms the bank is built from.
  *
  * Plans the same cheap cascade as dp_RateConverter_create(), then puts a
  * pulse-shaped polyphase bank on the **terminal** stage instead of the default
@@ -276,6 +316,7 @@ dp_RateConverter_state_t *dp_RateConverter_create (double rate, int compensate);
  *                   interval that lies inside the symbol, so the output
  *                   follows the sampling instant continuously and a
  *                   constant input returns the constant on any grid.
+ *                   That is RC_ARM_SAMPLED; see @p arms.
  * @param beta       RRC roll-off in `[0, 1]` (ignored for the rectangle).
  * @param span       One-sided RRC span in symbols (ignored for the rectangle,
  *                   whose support is always exactly one symbol).
@@ -288,95 +329,44 @@ dp_RateConverter_state_t *dp_RateConverter_create (double rate, int compensate);
  *                   resampler's 32-bit phase word can address. Sets the
  *                   fractional timing resolution to `1/num_phases` of an
  *                   output period.
+ * @param arms       RC_ARM_SAMPLED (what dp_RateConverter_create_matched()
+ *                   builds) samples the pulse at each arm's lag.
+ *                   RC_ARM_SYMBOL and RC_ARM_UNIT_NOISE give the rectangle
+ *                   the optimum arm for each edge position, h = R^-1 q from
+ *                   the plan's own response, with the tables ml_c and
+ *                   ml_dh beside the bank: RC_ARM_SYMBOL has every arm
+ *                   return the symbol, and RC_ARM_UNIT_NOISE has every arm
+ *                   pass white input noise at unit power. The optimum arm's
+ *                   eye is its designed position (Cauchy-Schwarz on the
+ *                   unit-noise output), and the group delay reads it there;
+ *                   a detector that reads a derivative needs these arms,
+ *                   and Gardner and the DTTL read the sampled ones
+ *                   (docs/design/ratesync-timing.md, 9.1). The
+ *                   root-raised cosine's arms are its sampled ones under
+ *                   every kind.
  * @return Non-NULL on success; NULL on a bad parameter (a larger
- *         @p num_phases is refused before its bank is built) or OOM.
- */
-dp_RateConverter_state_t *
-dp_RateConverter_create_matched (double rate, int compensate, int pulse,
-                              double beta, size_t span, double pulse_sps,
-                              size_t num_phases);
-
-/** @name Which arms a matched bank is built from
- *  (dp_RateConverter_create_matched_scaled()).
- *  @{ */
-/** The pulse sampled at each arm's lag: what
- *  dp_RateConverter_create_matched() builds, and what Gardner and the
- *  DTTL read (docs/design/ratesync-timing.md, 9.1). No ml_c or ml_dh. */
-#define RC_ARM_SAMPLED 0
-/** The rectangle's optimum arm for each edge position, scaled to return
- *  the symbol: a unit symbol at the arm's designed position comes back
- *  as 1. */
-#define RC_ARM_SYMBOL 1
-/** The rectangle's optimum arms scaled to unit noise gain, so `|y|^2`
- *  peaks at the true timing (docs/design/ratesync-timing.md, "The arm's
- *  scale is part of the detector"). */
-#define RC_ARM_UNIT_NOISE 2
-/** @} */
-
-/**
- * @brief dp_RateConverter_create_matched(), choosing which arms the
- *        bank is built from.
- *
- * @p arm_scale RC_ARM_SAMPLED (what dp_RateConverter_create_matched()
- * builds) samples the pulse at each arm's lag. The two optimum kinds give
- * the rectangle the optimum arm for each edge position, h = R^-1 q from
- * the plan's own response, with the tables ml_c and ml_dh beside the
- * bank: RC_ARM_SYMBOL has every arm return the symbol, and
- * RC_ARM_UNIT_NOISE has every arm pass white input noise at unit power.
- * The optimum arm's eye is its designed position (Cauchy-Schwarz on the
- * unit-noise output), and a detector that reads a derivative needs these
- * arms; Gardner and the DTTL read the sampled ones (docs/design/
- * ratesync-timing.md, 9.1). The root-raised cosine's arms are its
- * sampled ones under every kind.
- *
- * @param rate        As dp_RateConverter_create_matched().
- * @param compensate  As dp_RateConverter_create_matched().
- * @param pulse       As dp_RateConverter_create_matched().
- * @param beta        As dp_RateConverter_create_matched().
- * @param span        As dp_RateConverter_create_matched().
- * @param pulse_sps   As dp_RateConverter_create_matched().
- * @param num_phases  As dp_RateConverter_create_matched().
- * @param arm_scale   RC_ARM_SAMPLED, RC_ARM_SYMBOL or RC_ARM_UNIT_NOISE.
- * @return As dp_RateConverter_create_matched(); NULL for any other
- *         @p arm_scale too.
+ *         @p num_phases is refused before its bank is built), an
+ *         @p arms that is none of the three, or OOM.
  *
  * White noise of unit power through unit-noise arms, with nothing ahead
  * of the bank, comes out at unit power:
  *
  * @code
- * #include "doppler/RateConverter/RateConverter_core.h"
- * #include <complex.h>
- * #include <stdio.h>
- *
- * enum { N = 1 << 16 };
- * static float _Complex x[N], y[N];
- *
- * int main (void)
- * {
- *   unsigned st = 1u;
- *   for (int i = 0; i < N; i++)   // +-1 on each rail: unit power, white
- *     {
- *       st = st * 1664525u + 1013904223u;
- *       const float re = (st >> 31) ? 0.7071068f : -0.7071068f;
- *       st = st * 1664525u + 1013904223u;
- *       const float im = (st >> 31) ? 0.7071068f : -0.7071068f;
- *       x[i]           = re + im * I;
- *     }
- *   dp_RateConverter_state_t *mf = dp_RateConverter_create_matched_scaled (
- *       0.99, 0, RC_PULSE_IANDD, 0.0, 1, 3.663, 1024, RC_ARM_UNIT_NOISE);
- *   size_t n = dp_RateConverter_execute (mf, x, N, y, N);
- *   double p = 0.0;
- *   for (size_t i = 64; i < n; i++)
- *     p += crealf (y[i] * conjf (y[i]));
- *   printf ("%.2f\n", p / (double)(n - 64));   // 1.00
- *   dp_RateConverter_destroy (mf);
- *   return 0;
- * }
+ * >>> import numpy as np
+ * >>> from doppler.resample import MatchedRateConverter
+ * >>> rng = np.random.default_rng(1)
+ * >>> b = 2 * rng.integers(0, 2, (2, 1 << 16)) - 1
+ * >>> x = ((b[0] + 1j * b[1]) / np.sqrt(2)).astype(np.complex64)
+ * >>> mf = MatchedRateConverter(0.99, compensate=0, pulse="iandd",
+ * ...                           pulse_sps=4, arms="unit_noise")
+ * >>> y = mf.execute(x)
+ * >>> round(float(np.mean(np.abs(y[64:]) ** 2)), 2)
+ * 1.0
  * @endcode
  */
 dp_RateConverter_state_t *dp_RateConverter_create_matched_scaled (
     double rate, int compensate, int pulse, double beta, size_t span,
-    double pulse_sps, size_t num_phases, int arm_scale);
+    double pulse_sps, size_t num_phases, int arms);
 
 
 /**

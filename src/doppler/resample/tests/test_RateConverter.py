@@ -771,3 +771,47 @@ def test_the_cic_word_is_the_converters_to_set():
     free.cic_precision = 16  # kept for a plan that has a CIC
     free.rate = 0.01
     assert free.full_scale == 2.0
+
+
+def test_matched_rectangle_survives_a_rate_change():
+    """Setting ``rate`` on a matched rectangle on its optimum arms
+    (``arms="symbol"``) re-plans it, tables and all: the old arms'
+    ``ml_c``/``ml_dh`` are freed once, with the old stages. A re-plan that
+    carried them into the rebuild freed them twice, and the interpreter
+    aborted ("double free or corruption"). After the change it still
+    converts at the new rate: a constant input settles to a steady,
+    finite output, one output for each 8 inputs."""
+    mf = MatchedRateConverter(
+        rate=0.99, pulse="iandd", pulse_sps=3.663, arms="symbol"
+    )
+    mf.rate = 0.5
+    mf.rate = 0.125
+    assert mf.rate == 0.125
+    y = mf.execute(np.ones(8192, dtype=np.complex64))
+    assert len(y) == pytest.approx(8192 / 8, abs=4)
+    assert np.all(np.isfinite(y))
+    assert np.ptp(np.abs(y[64:])) < 1e-4
+    del mf
+
+
+def test_matched_arms_choose_the_bank():
+    """``arms`` picks the bank: leaving it out builds the sampled arms
+    (``"sampled"``, the same output byte for byte), ``"symbol"`` builds a
+    different bank (the rectangle's optimum arms), and a name that is
+    none of the three is refused. The optimum arms' own claims are pinned
+    in C (test_RateConverter_core.c)."""
+    sps = 3.7
+    x = np.zeros(4000, dtype=np.complex64)
+    x[1000 : 1000 + 4] = [1.0, 1.0, 1.0, 0.7]  # a lone symbol, 3.7 long
+    default = MatchedRateConverter(rate=1 / sps, pulse="iandd", pulse_sps=1)
+    sampled = MatchedRateConverter(
+        rate=1 / sps, pulse="iandd", pulse_sps=1, arms="sampled"
+    )
+    symbol = MatchedRateConverter(
+        rate=1 / sps, pulse="iandd", pulse_sps=1, arms="symbol"
+    )
+    yd, ys, yo = (c.execute(x) for c in (default, sampled, symbol))
+    assert yd.tobytes() == ys.tobytes()
+    assert not np.array_equal(ys, yo)
+    with pytest.raises(ValueError, match="arms must be one of"):
+        MatchedRateConverter(pulse="iandd", pulse_sps=4, arms="optimum")

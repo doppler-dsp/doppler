@@ -165,16 +165,19 @@ typedef struct
                                   terminal rate visits, of each arm's
                                   centroid plus its lag, from the taps as
                                   built (config; 0 with no pulse)         */
-  /* The rectangle's tables beside an optimum bank (docs/design/
+  /* The tables beside a matched bank of an optimum kind (docs/design/
      ratesync-timing.md, 9.1), num_phases rows each; NULL on the sampled
-     arms (RC_ARM_SAMPLED) and for any other pulse. Config, derived at
-     build from the plan's response and never in a blob. */
+     arms (RC_ARM_SAMPLED) and with no pulse. Config, derived at build
+     from the plan's response and never in a blob. */
   float  *ml_dh; /**< the derivative in the timing, in SYMBOLS, of each
-                      arm scaled to unit noise gain: num_phases x taps */
+                      arm scaled to unit noise gain, positive tau a symbol
+                      arriving later than the arm assumes: num_phases x
+                      taps */
   double *ml_c;  /**< per arm, the factor from THIS bank's y to the
-                      unit-noise arm the detector reads:
+                      unit-noise arm the detector reads. The rectangle's:
                       sqrt(q'R^-1 q) on RC_ARM_SYMBOL, 1 on
-                      RC_ARM_UNIT_NOISE                              */
+                      RC_ARM_UNIT_NOISE. The root-raised cosine's, whose
+                      bank b is the sampled one: 1 / sqrt(b' R b)     */
   int arm_scale; /**< RC_ARM_SAMPLED, RC_ARM_SYMBOL or
                       RC_ARM_UNIT_NOISE, set at create; config, never in
                       a blob                                         */
@@ -343,7 +346,8 @@ dp_RateConverter_create_matched (double rate, int compensate, int pulse,
  *                   and Gardner and the DTTL read the sampled ones
  *                   (docs/design/ratesync-timing.md, 9.1). The
  *                   root-raised cosine's arms are its sampled ones under
- *                   every kind.
+ *                   every kind; RC_ARM_SYMBOL and RC_ARM_UNIT_NOISE put
+ *                   ml_c and ml_dh beside them, the same for both.
  * @return Non-NULL on success; NULL on a bad parameter (a larger
  *         @p num_phases is refused before its bank is built), an
  *         @p arms that is none of the three, or OOM.
@@ -1177,14 +1181,16 @@ size_t dp_RateConverter_execute_ctrl_push_tap (dp_RateConverter_state_t *s,
  *     same delay line (dp_resamp_execute_ctrl_push_pair());
  *   - `arm[j]`, that arm's index;
  *   - `cu[j]`, the factor from `out[j]` to the unit-noise arm: `ml_c` at
- *     the arm, which the build stores as exactly that factor (`c_u` on a
- *     converter built RC_ARM_SYMBOL, 1 on one built RC_ARM_UNIT_NOISE,
- *     whose bank already is the unit-noise arm).
+ *     the arm, which the build stores as exactly that factor. The
+ *     rectangle's is `c_u` on a converter built RC_ARM_SYMBOL and 1 on
+ *     one built RC_ARM_UNIT_NOISE, whose bank already is the unit-noise
+ *     arm; the root-raised cosine's bank is the sampled one under either,
+ *     so its factor is 1 / sqrt(b' R b) under both.
  *
  * A converter with no derivative table (dp_RateConverter_has_derivative()
- * is 0: today any pulse but the rectangle, or a plan with no fractional
- * tail) writes 0 to `dout` and `cu`, so a detector that reads them anyway
- * sees no error. A detector checks the predicate when it is built; this
+ * is 0: the sampled arms, no pulse, or a plan with no fractional tail)
+ * writes 0 to `dout` and `cu`, so a detector that reads them anyway sees
+ * no error. A detector checks the predicate when it is built; this
  * per-sample call cannot refuse without dropping the input.
  *
  * @param s        Must be non-NULL.
@@ -1208,8 +1214,8 @@ size_t dp_RateConverter_execute_ctrl_push_pair (
 
 /**
  * @brief Whether the converter carries the derivative bank the paired call
- *        reads: its tables were built (the rectangle's, today) and attached
- *        to a fractional terminal stage.
+ *        reads: its tables were built (a matched converter's on an optimum
+ *        kind) and attached to a fractional terminal stage.
  *
  * What a derivative-bank detector checks when it is built, and refuses to
  * build on when 0.

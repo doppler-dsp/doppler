@@ -101,7 +101,7 @@ _Optimal-speed rate conversion cascade._ [More...](#detailed-description)
 |  double | [**dp\_RateConverter\_get\_rate**](#function-dp_rateconverter_get_rate) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_Get / set the output-to-input sample rate ratio. The setter rebuilds the entire cascade (new stage selection, new sub-objects) and resets all filter memories — equivalent to destroying and recreating with the new rate. A rate that is not finite and &gt; 0 is refused and leaves the converter as it was._  |
 |  void | [**dp\_RateConverter\_get\_state**](#function-dp_rateconverter_get_state) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s, void \* blob) <br>_Serialize_ `s's` _active-stage state into_`blob` _._ |
 |  double | [**dp\_RateConverter\_get\_step**](#function-dp_rateconverter_get_step) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_The input step of this plan: a component smaller than it reads zero._  |
-|  int | [**dp\_RateConverter\_has\_derivative**](#function-dp_rateconverter_has_derivative) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_Whether the converter carries the derivative bank the paired call reads: its tables were built (the rectangle's, today) and attached to a fractional terminal stage._  |
+|  int | [**dp\_RateConverter\_has\_derivative**](#function-dp_rateconverter_has_derivative) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_Whether the converter carries the derivative bank the paired call reads: its tables were built (a matched converter's on an optimum kind) and attached to a fractional terminal stage._  |
 |  size\_t | [**dp\_RateConverter\_num\_bank\_shape**](#function-dp_rateconverter_num_bank_shape) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_Terminal polyphase bank shape (backs the_ `bank_shape` _property)._ |
 |  size\_t | [**dp\_RateConverter\_num\_stages**](#function-dp_rateconverter_num_stages) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_Number of planned cascade stages (backs the_ `stages` _property)._ |
 |  void | [**dp\_RateConverter\_reset**](#function-dp_rateconverter_reset) ([**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_Zero all sub-stage filter memories. Rate, stage count, and stage types are preserved. Processing from a reset state produces the same output as a freshly created converter fed the same input. Use between signal bursts to suppress transient artefacts from prior filter memory. An enabled AGC is reset too (back to unity gain with its detector at the reference), and the clip flag read by_ [_**dp\_RateConverter\_get\_clipped()**_](RateConverter__core_8h.md#function-dp_rateconverter_get_clipped) _is cleared with the CIC stages._ |
@@ -549,7 +549,7 @@ Keep the INPUT inside [**dp\_RateConverter\_get\_full\_scale()**](RateConverter_
 * `span` One-sided RRC span in symbols (ignored for the rectangle, whose support is always exactly one symbol). 
 * `pulse_sps` The pulse's period measured in **output** samples (2 = two samples per symbol out). This is a shape parameter, not a rate-planning one: a matched filter has a symbol duration, and the planner still knows nothing of symbols. 
 * `num_phases` Terminal-stage arms; a power of two from 2 to RESAMP\_MAX\_PHASES (2^32), the most the terminal resampler's 32-bit phase word can address. Sets the fractional timing resolution to `1/num_phases` of an output period. 
-* `arms` RC\_ARM\_SAMPLED (what [**dp\_RateConverter\_create\_matched()**](RateConverter__core_8h.md#function-dp_rateconverter_create_matched) builds) samples the pulse at each arm's lag. RC\_ARM\_SYMBOL and RC\_ARM\_UNIT\_NOISE give the rectangle the optimum arm for each edge position, h = R^-1 q from the plan's own response, with the tables ml\_c and ml\_dh beside the bank: RC\_ARM\_SYMBOL has every arm return the symbol, and RC\_ARM\_UNIT\_NOISE has every arm pass white input noise at unit power. The optimum arm's eye is its designed position (Cauchy-Schwarz on the unit-noise output), and the group delay reads it there; a detector that reads a derivative needs these arms, and Gardner and the DTTL read the sampled ones (docs/design/ratesync-timing.md, 9.1). The root-raised cosine's arms are its sampled ones under every kind. 
+* `arms` RC\_ARM\_SAMPLED (what [**dp\_RateConverter\_create\_matched()**](RateConverter__core_8h.md#function-dp_rateconverter_create_matched) builds) samples the pulse at each arm's lag. RC\_ARM\_SYMBOL and RC\_ARM\_UNIT\_NOISE give the rectangle the optimum arm for each edge position, h = R^-1 q from the plan's own response, with the tables ml\_c and ml\_dh beside the bank: RC\_ARM\_SYMBOL has every arm return the symbol, and RC\_ARM\_UNIT\_NOISE has every arm pass white input noise at unit power. The optimum arm's eye is its designed position (Cauchy-Schwarz on the unit-noise output), and the group delay reads it there; a detector that reads a derivative needs these arms, and Gardner and the DTTL read the sampled ones (docs/design/ratesync-timing.md, 9.1). The root-raised cosine's arms are its sampled ones under every kind; RC\_ARM\_SYMBOL and RC\_ARM\_UNIT\_NOISE put ml\_c and ml\_dh beside them, the same for both. 
 
 
 
@@ -976,12 +976,12 @@ The derivative-bank detector (docs/design/ratesync-timing.md, §2 and §9.1) for
 * `out[j]`, bit for bit the tap call's output;
 * `dout[j]`, the terminal stage's second bank at the same arm over the same delay line ([**dp\_resamp\_execute\_ctrl\_push\_pair()**](resamp__core_8h.md#function-dp_resamp_execute_ctrl_push_pair));
 * `arm[j]`, that arm's index;
-* `cu[j]`, the factor from `out[j]` to the unit-noise arm: `ml_c` at the arm, which the build stores as exactly that factor (`c_u` on a converter built RC\_ARM\_SYMBOL, 1 on one built RC\_ARM\_UNIT\_NOISE, whose bank already is the unit-noise arm).
+* `cu[j]`, the factor from `out[j]` to the unit-noise arm: `ml_c` at the arm, which the build stores as exactly that factor. The rectangle's is `c_u` on a converter built RC\_ARM\_SYMBOL and 1 on one built RC\_ARM\_UNIT\_NOISE, whose bank already is the unit-noise arm; the root-raised cosine's bank is the sampled one under either, so its factor is 1 / sqrt(b' R b) under both.
 
 
 
 
-A converter with no derivative table ([**dp\_RateConverter\_has\_derivative()**](RateConverter__core_8h.md#function-dp_rateconverter_has_derivative) is 0: today any pulse but the rectangle, or a plan with no fractional tail) writes 0 to `dout` and `cu`, so a detector that reads them anyway sees no error. A detector checks the predicate when it is built; this per-sample call cannot refuse without dropping the input.
+A converter with no derivative table ([**dp\_RateConverter\_has\_derivative()**](RateConverter__core_8h.md#function-dp_rateconverter_has_derivative) is 0: the sampled arms, no pulse, or a plan with no fractional tail) writes 0 to `dout` and `cu`, so a detector that reads them anyway sees no error. A detector checks the predicate when it is built; this per-sample call cannot refuse without dropping the input.
 
 
 
@@ -1650,7 +1650,7 @@ The CIC stage's step ([**dp\_cic\_get\_step()**](cic__core_8h.md#function-dp_cic
 
 ### function dp\_RateConverter\_has\_derivative 
 
-_Whether the converter carries the derivative bank the paired call reads: its tables were built (the rectangle's, today) and attached to a fractional terminal stage._ 
+_Whether the converter carries the derivative bank the paired call reads: its tables were built (a matched converter's on an optimum kind) and attached to a fractional terminal stage._ 
 ```C++
 int dp_RateConverter_has_derivative (
     const dp_RateConverter_state_t * s

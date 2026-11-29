@@ -1,4 +1,4 @@
-- **The matched rectangle's derivative bank is readable beside each output.**
+- **A matched converter's derivative bank is readable beside each output.**
     `dp_RateConverter_execute_ctrl_push_pair()` returns each output's
     derivative-bank value `dy`, its arm and the factor `cu` to the unit-noise
     arm, the three things the derivative-bank timing detector reads.

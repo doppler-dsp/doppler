@@ -2054,8 +2054,40 @@ test_eyes_from_the_tables (void)
   return 0;
 }
 
-/* No optimum rectangle bank, no eye: NaN, never a number that reads as
-   "at the designed position". */
+/* The root-raised cosine's eyes. Its group delay names the arms' centroid,
+ * not the pulse's center, so they are not zero; the neighbors barely move
+ * them (a matched pulse leaks little), so the case for the span is small
+ * and held tight: at span 4 a sum cut at three neighbors a side reads
+ * 1.2e-4 later. The values are the tables' own, which
+ * validate_ratesync_arm_choice holds to the converter's. */
+static int
+test_eyes_of_the_root_raised_cosine (void)
+{
+  static const struct
+  {
+    double sps, beta;
+    size_t m, span;
+    double data, lone;
+  } rows[] = {
+    { 16.0, 0.35, 2, 4, 0.02619, 0.02643 },
+    { 4.0, 0.35, 2, 8, -0.00193, -0.00194 },
+    { 67.3, 0.35, 4, 8, -0.01092, -0.01093 },
+  };
+  for (size_t i = 0; i < sizeof rows / sizeof *rows; i++)
+    {
+      dp_RateConverter_state_t *rc = dp_RateConverter_create_matched_scaled (
+          (double)rows[i].m / rows[i].sps, 1, RC_PULSE_RRC, rows[i].beta,
+          rows[i].span, (double)rows[i].m, 1024, RC_ARM_UNIT_NOISE);
+      DP_REQUIRE (rc != NULL);
+      DP_CHECK_NEAR (dp_RateConverter_get_data_eye (rc), rows[i].data, 3e-5);
+      DP_CHECK_NEAR (dp_RateConverter_get_lone_eye (rc), rows[i].lone, 3e-5);
+      dp_RateConverter_destroy (rc);
+    }
+  return 0;
+}
+
+/* No optimum bank, no eye: NaN, never a number that reads as "at the
+   designed position". */
 static void
 test_eyes_refused_without_optimum_arms (void)
 {
@@ -2063,8 +2095,8 @@ test_eyes_refused_without_optimum_arms (void)
     dp_RateConverter_create_matched (0.125, 1, RC_PULSE_IANDD, 0.0, 1, 2.0,
                                      1024),
     dp_RateConverter_create (0.125, 1),
-    dp_RateConverter_create_matched_scaled (0.125, 1, RC_PULSE_RRC, 0.35, 8,
-                                            2.0, 1024, RC_ARM_UNIT_NOISE),
+    dp_RateConverter_create_matched (0.125, 1, RC_PULSE_RRC, 0.35, 8, 2.0,
+                                     1024),
   };
   for (int i = 0; i < 3; i++)
     {
@@ -3668,6 +3700,7 @@ main (void)
   DP_CHECK (test_rectangle_optimum_eye_is_the_designed_position () == 0);
   DP_CHECK (test_eyes_from_the_tables () == 0);
   test_eyes_refused_without_optimum_arms ();
+  DP_CHECK (test_eyes_of_the_root_raised_cosine () == 0);
   test_matched_cascade_returns_the_symbol_amplitude ();
   test_matched_push_equals_block ();
   test_pre_terminal_tap_on_a_cascade_with_no_fractional_tail ();

@@ -219,7 +219,7 @@ int dp_RateConverter_state_t::arm_scale;
 
 
 
-RC\_ARM\_SYMBOL or RC\_ARM\_UNIT\_NOISE, set at create; config, never in a blob 
+RC\_ARM\_SAMPLED, RC\_ARM\_SYMBOL or RC\_ARM\_UNIT\_NOISE, set at create; config, never in a blob 
  
 
 
@@ -255,7 +255,8 @@ double dp_RateConverter_state_t::bank_e0;
 
 
 
-what an arm returns for one unit symbol before scaling: sum h(t)^2 on that grid for the RRC, the sum of the tap weights (bank\_sps) for the rectangle; the bank's own normaliser, and the AGC's reference 
+what an arm returns for one unit symbol before scaling: sum h(t)^2 on that grid for the RRC, the sum of the tap weights (bank\_sps) for the rectangle; the sampled bank's normalizer (an optimum bank is normalized per arm instead), and the AGC's reference 
+ 
 
 
         

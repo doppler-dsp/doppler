@@ -29,11 +29,9 @@ dp_timing_est_create_matched (double sps, int pulse, double beta, size_t span)
   if (!obj)
     return NULL;
   const double rate = TIMING_EST_MATCHED_SPS / sps;
-  obj->mf           = dp_RateConverter_create_matched_scaled (
-      rate, 1, pulse, beta, span, TIMING_EST_MATCHED_SPS,
-      TIMING_EST_MATCHED_PHASES,
-      /* the estimate reads |y|^2 */
-      RC_ARM_UNIT_NOISE);
+  obj->mf = dp_RateConverter_create_matched (rate, 1, pulse, beta, span,
+                                             TIMING_EST_MATCHED_SPS,
+                                             TIMING_EST_MATCHED_PHASES);
   if (!obj->mf)
     {
       free (obj);

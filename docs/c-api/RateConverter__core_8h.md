@@ -85,6 +85,7 @@ _Optimal-speed rate conversion cascade._ [More...](#detailed-description)
 |  size\_t | [**dp\_RateConverter\_execute\_ctrl\_max\_out**](#function-dp_rateconverter_execute_ctrl_max_out) ([**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_Output-capacity hint for the block control form._  |
 |  size\_t | [**dp\_RateConverter\_execute\_ctrl\_push**](#function-dp_rateconverter_execute_ctrl_push) ([**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s, float \_Complex x, double ctrl, float \_Complex \* out, size\_t max\_out) <br>_Push ONE input sample; emit whatever outputs it completes._  |
 |  size\_t | [**dp\_RateConverter\_execute\_ctrl\_push\_max\_out**](#function-dp_rateconverter_execute_ctrl_push_max_out) ([**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_Output bound for ONE pushed input._  |
+|  size\_t | [**dp\_RateConverter\_execute\_ctrl\_push\_pair**](#function-dp_rateconverter_execute_ctrl_push_pair) ([**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s, float \_Complex x, double ctrl, float \_Complex \* out, float \_Complex \* dout, uint32\_t \* arm, double \* cu, size\_t max\_out, float \_Complex \* pre\_out, int \* n\_pre) <br>[_**dp\_RateConverter\_execute\_ctrl\_push\_tap()**_](RateConverter__core_8h.md#function-dp_rateconverter_execute_ctrl_push_tap) _, also returning each output's derivative-bank value, its arm and the factor to the unit-noise arm: what the derivative-bank detector reads._ |
 |  size\_t | [**dp\_RateConverter\_execute\_ctrl\_push\_tap**](#function-dp_rateconverter_execute_ctrl_push_tap) ([**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s, float \_Complex x, double ctrl, float \_Complex \* out, size\_t max\_out, float \_Complex \* pre\_out, int \* n\_pre) <br>[_**dp\_RateConverter\_execute\_ctrl\_push()**_](RateConverter__core_8h.md#function-dp_rateconverter_execute_ctrl_push) _, also emitting the PRE-TERMINAL sample — the cascade's output after every integer stage and after the AGC, but before the terminal matched filter._ |
 |  size\_t | [**dp\_RateConverter\_execute\_max\_out**](#function-dp_rateconverter_execute_max_out) ([**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_Upper bound on execute output for a standard 65536-sample block._  |
 |  double | [**dp\_RateConverter\_gain**](#function-dp_rateconverter_gain) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_The cascade's response to a constant input, from its stages' own coefficients — computed, never measured._  |
@@ -100,6 +101,7 @@ _Optimal-speed rate conversion cascade._ [More...](#detailed-description)
 |  double | [**dp\_RateConverter\_get\_rate**](#function-dp_rateconverter_get_rate) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_Get / set the output-to-input sample rate ratio. The setter rebuilds the entire cascade (new stage selection, new sub-objects) and resets all filter memories — equivalent to destroying and recreating with the new rate. A rate that is not finite and &gt; 0 is refused and leaves the converter as it was._  |
 |  void | [**dp\_RateConverter\_get\_state**](#function-dp_rateconverter_get_state) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s, void \* blob) <br>_Serialize_ `s's` _active-stage state into_`blob` _._ |
 |  double | [**dp\_RateConverter\_get\_step**](#function-dp_rateconverter_get_step) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_The input step of this plan: a component smaller than it reads zero._  |
+|  int | [**dp\_RateConverter\_has\_derivative**](#function-dp_rateconverter_has_derivative) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_Whether the converter carries the derivative bank the paired call reads: its tables were built (the rectangle's, today) and attached to a fractional terminal stage._  |
 |  size\_t | [**dp\_RateConverter\_num\_bank\_shape**](#function-dp_rateconverter_num_bank_shape) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_Terminal polyphase bank shape (backs the_ `bank_shape` _property)._ |
 |  size\_t | [**dp\_RateConverter\_num\_stages**](#function-dp_rateconverter_num_stages) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_Number of planned cascade stages (backs the_ `stages` _property)._ |
 |  void | [**dp\_RateConverter\_reset**](#function-dp_rateconverter_reset) ([**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_Zero all sub-stage filter memories. Rate, stage count, and stage types are preserved. Processing from a reset state produces the same output as a freshly created converter fed the same input. Use between signal bursts to suppress transient artefacts from prior filter memory. An enabled AGC is reset too (back to unity gain with its detector at the reference), and the clip flag read by_ [_**dp\_RateConverter\_get\_clipped()**_](RateConverter__core_8h.md#function-dp_rateconverter_get_clipped) _is cleared with the CIC stages._ |
@@ -947,6 +949,73 @@ Output capacity, in samples, for one [**dp\_RateConverter\_execute\_ctrl\_push()
 
 
 
+### function dp\_RateConverter\_execute\_ctrl\_push\_pair 
+
+[_**dp\_RateConverter\_execute\_ctrl\_push\_tap()**_](RateConverter__core_8h.md#function-dp_rateconverter_execute_ctrl_push_tap) _, also returning each output's derivative-bank value, its arm and the factor to the unit-noise arm: what the derivative-bank detector reads._
+```C++
+size_t dp_RateConverter_execute_ctrl_push_pair (
+    dp_RateConverter_state_t * s,
+    float _Complex x,
+    double ctrl,
+    float _Complex * out,
+    float _Complex * dout,
+    uint32_t * arm,
+    double * cu,
+    size_t max_out,
+    float _Complex * pre_out,
+    int * n_pre
+) 
+```
+
+
+
+The derivative-bank detector (docs/design/ratesync-timing.md, §2 and §9.1) forms `Re{ conj(c_u y) dy }`. `y` is this converter's output, the symbol on a bank built RC\_ARM\_SYMBOL, so the unit-noise arm the detector reads is `c_u y`, with `dy` the derivative of that unit-noise arm (the table `ml_dh`, attached to the terminal stage at build). This returns all three for every output, so a detector holds no table of its own:
+
+
+
+* `out[j]`, bit for bit the tap call's output;
+* `dout[j]`, the terminal stage's second bank at the same arm over the same delay line ([**dp\_resamp\_execute\_ctrl\_push\_pair()**](resamp__core_8h.md#function-dp_resamp_execute_ctrl_push_pair));
+* `arm[j]`, that arm's index;
+* `cu[j]`, the factor from `out[j]` to the unit-noise arm: `ml_c` at the arm, which the build stores as exactly that factor (`c_u` on a converter built RC\_ARM\_SYMBOL, 1 on one built RC\_ARM\_UNIT\_NOISE, whose bank already is the unit-noise arm).
+
+
+
+
+A converter with no derivative table ([**dp\_RateConverter\_has\_derivative()**](RateConverter__core_8h.md#function-dp_rateconverter_has_derivative) is 0: today any pulse but the rectangle, or a plan with no fractional tail) writes 0 to `dout` and `cu`, so a detector that reads them anyway sees no error. A detector checks the predicate when it is built; this per-sample call cannot refuse without dropping the input.
+
+
+
+
+**Parameters:**
+
+
+* `s` Must be non-NULL. 
+* `x` One input sample. 
+* `ctrl` As [**dp\_RateConverter\_execute\_ctrl\_push\_tap()**](RateConverter__core_8h.md#function-dp_rateconverter_execute_ctrl_push_tap). 
+* `out` Output samples. 
+* `dout` Derivative-bank values, parallel to `out`. Must be non-NULL. 
+* `arm` Arm indices, parallel to `out`. Must be non-NULL. 
+* `cu` Factors to the unit-noise arm, parallel to `out`. Must be non-NULL. 
+* `max_out` Capacity of `out`, `dout`, `arm` and `cu`. 
+* `pre_out` As [**dp\_RateConverter\_execute\_ctrl\_push\_tap()**](RateConverter__core_8h.md#function-dp_rateconverter_execute_ctrl_push_tap); may be NULL. 
+* `n_pre` As [**dp\_RateConverter\_execute\_ctrl\_push\_tap()**](RateConverter__core_8h.md#function-dp_rateconverter_execute_ctrl_push_tap); may be NULL. 
+
+
+
+**Returns:**
+
+Number of outputs written. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_RateConverter\_execute\_ctrl\_push\_tap 
 
 [_**dp\_RateConverter\_execute\_ctrl\_push()**_](RateConverter__core_8h.md#function-dp_rateconverter_execute_ctrl_push) _, also emitting the PRE-TERMINAL sample — the cascade's output after every integer stage and after the AGC, but before the terminal matched filter._
@@ -1568,6 +1637,43 @@ double dp_RateConverter_get_step (
 **Returns:**
 
 The CIC stage's step ([**dp\_cic\_get\_step()**](cic__core_8h.md#function-dp_cic_get_step)); 0 for a plan with no CIC stage. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_RateConverter\_has\_derivative 
+
+_Whether the converter carries the derivative bank the paired call reads: its tables were built (the rectangle's, today) and attached to a fractional terminal stage._ 
+```C++
+int dp_RateConverter_has_derivative (
+    const dp_RateConverter_state_t * s
+) 
+```
+
+
+
+What a derivative-bank detector checks when it is built, and refuses to build on when 0.
+
+
+
+
+**Parameters:**
+
+
+* `s` Must be non-NULL. 
+
+
+
+**Returns:**
+
+1 or 0. 
 
 
 

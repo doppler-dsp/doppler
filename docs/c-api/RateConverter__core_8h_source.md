@@ -208,6 +208,13 @@ size_t dp_RateConverter_execute_ctrl_push_tap (dp_RateConverter_state_t *s,
                                             float _Complex *pre_out,
                                             int *n_pre);
 
+size_t dp_RateConverter_execute_ctrl_push_pair (
+    dp_RateConverter_state_t *s, float _Complex x, double ctrl,
+    float _Complex *out, float _Complex *dout, uint32_t *arm, double *cu,
+    size_t max_out, float _Complex *pre_out, int *n_pre);
+
+int dp_RateConverter_has_derivative (const dp_RateConverter_state_t *s);
+
 double dp_RateConverter_get_bank_sps (const dp_RateConverter_state_t *s);
 
 double dp_RateConverter_get_rate (const dp_RateConverter_state_t *s);

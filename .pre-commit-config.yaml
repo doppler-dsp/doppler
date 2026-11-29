@@ -248,6 +248,16 @@ repos:
         pass_filenames: false
         files: ^(deploy/docker/|\.github/)
 
+      # A docker build never reads the host's apt.conf, so an apt-get in a
+      # Dockerfile ran with no retry: one refused mirror connection failed
+      # train #3434's Docker job. Every one takes the Makefile's APT_OPTS.
+      - id: apt-stall
+        name: every Dockerfile apt-get fails a stall fast and retries
+        entry: make -s lint-apt-stall
+        language: system
+        pass_filenames: false
+        files: ^(deploy/|docker/|\.github/|Makefile$)
+
       # A stock image pulled from Docker Hub by bare name hit its anonymous
       # 429 limit and failed unrelated PRs (doppler#1950); it comes through
       # the Makefile's STOCK_REGISTRY instead.

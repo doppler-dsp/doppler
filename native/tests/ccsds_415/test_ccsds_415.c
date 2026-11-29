@@ -44,7 +44,7 @@ test_the_chip_rate_is_the_tables_formula (void)
    Clang's -ffast-math, start_ppm at 2.2 GHz is -0.0062500000000000003, not
    -0.0062499999999999995. */
 static int
-test_the_scene_is_the_twins_literals (void)
+test_the_scene_is_its_ieee_values (void)
 {
   static volatile double fcs[2] = { DP_CCSDS_415_FC_LO, DP_CCSDS_415_FC_HI };
   static const double    lit[2][4] = {
@@ -62,8 +62,8 @@ test_the_scene_is_the_twins_literals (void)
       for (size_t k = 0; k < 4; k++)
         {
           if (!same_bits (got[k], lit[i][k]))
-            DP_TEST_ERR ("%s at %g: %a, the twins typed %a", name[k], fcs[i],
-                         got[k], lit[i][k]);
+            DP_TEST_ERR ("%s at %g: %a, expected %a", name[k], fcs[i], got[k],
+                         lit[i][k]);
           DP_CHECK (same_bits (got[k], lit[i][k]));
         }
     }
@@ -74,6 +74,6 @@ int
 main (void)
 {
   DP_CHECK (test_the_chip_rate_is_the_tables_formula () == 0);
-  DP_CHECK (test_the_scene_is_the_twins_literals () == 0);
+  DP_CHECK (test_the_scene_is_its_ieee_values () == 0);
   DP_TEST_END ("test_ccsds_415");
 }

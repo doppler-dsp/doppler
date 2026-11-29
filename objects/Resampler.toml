@@ -1,4 +1,6 @@
 [Resampler]
+# One create over both optional banks (each absent one arrives as NULL).
+create_fn = "dp_Resampler_create_banks"
 arg_type = "float _Complex"
 return_type = "float _Complex"
 mutable = "false"
@@ -9,7 +11,7 @@ depends_on = ["resamp"]
 fragment = "generated"
 # A NULL create means a parameter was out of range, not OOM (gh-482).
 create_error = "ValueError"
-create_error_message = "Resampler: invalid parameter (need rate finite and > 0; a bank of num_phases a power of two <= 2^32, num_taps >= 1)"
+create_error_message = "Resampler: invalid parameter (need rate finite and > 0; a bank of num_phases a power of two <= 2^32, num_taps >= 1; a dbank of the bank's shape)"
 
 [[Resampler.init_params]]
 name = "rate"
@@ -25,9 +27,21 @@ doc = """\
 Optional polyphase bank: a 2-D float32 array of shape (num_phases,
 num_taps), num_phases a power of two. Omit for the built-in 4096x19
 Kaiser bank."""
-optional = true
-create_fn = "dp_Resampler_create_custom"
+# Omittable, not a dispatch: an absent bank reaches the one create as NULL
+# with extents 0, so it composes with dbank (jm gh-1005).
+default = "[]"
 derived = ["num_phases", "num_taps"]
+
+[[Resampler.init_params]]
+name = "dbank"
+type = "float[][]"
+doc = """\
+Optional second bank, of the bank's shape (the built-in bank's 4096x19
+when bank is omitted): read beside it at the same arm by
+execute_ctrl_pair(). The derivative-bank timing detector's derivative
+arm (docs/design/ratesync-timing.md section 9.1)."""
+default = "[]"
+derived = ["dbank_phases", "dbank_taps"]
 
 [[Resampler.methods]]
 name = "execute"
@@ -54,6 +68,20 @@ params = [{name = "x", type = "float _Complex[]"}, {name = "ctrl", type = "doubl
 # Kernel is told its write limit (jm gh-138): an under-reporting
 # max_out truncates the emission instead of overrunning `out`.
 pass_capacity = true
+
+[[Resampler.methods]]
+name = "execute_ctrl_pair"
+arg_type = "void"
+return_type = "float _Complex"
+variable_output = true
+count_type = "int64_t"
+error_negative = true
+error = "ValueError"
+error_message = "ctrl must be at least as long as x"
+params = [{name = "x", type = "float _Complex[]"}, {name = "ctrl", type = "double[]"}]
+pass_capacity = true
+# (y, dy, arm): the second bank's value at each output's arm, and the arm.
+multi_output = ["float _Complex", "uint32_t"]
 
 [[Resampler.methods]]
 name = "reset"

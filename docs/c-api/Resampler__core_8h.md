@@ -59,11 +59,14 @@ _Continuously-variable polyphase resampler, CF32 IQ._ [More...](#detailed-descri
 | Type | Name |
 | ---: | :--- |
 |  [**dp\_Resampler\_state\_t**](Resampler__core_8h.md#typedef-dp_resampler_state_t) \* | [**dp\_Resampler\_create**](#function-dp_resampler_create) (double rate) <br>_Create a Resampler with the built-in 4096×19 Kaiser bank. The bank provides ~60 dB alias rejection with 0.4/0.6 pass/stop normalised cutoffs. Pass rate &gt;= 1.0 to interpolate (upsample); pass rate &lt; 1.0 to decimate (downsample). For a custom bank use_ [_**dp\_Resampler\_create\_custom()**_](Resampler__core_8h.md#function-dp_resampler_create_custom) _instead (from Python, pass bank=)._ |
+|  [**dp\_Resampler\_state\_t**](Resampler__core_8h.md#typedef-dp_resampler_state_t) \* | [**dp\_Resampler\_create\_banks**](#function-dp_resampler_create_banks) (double rate, const float \* bank, size\_t num\_phases, size\_t num\_taps, const float \* dbank, size\_t dbank\_phases, size\_t dbank\_taps) <br>_Create a Resampler over an optional bank and an optional second bank: the constructor Python's_ `Resampler(rate, bank, dbank)` _calls, each absent array arriving as NULL._ |
 |  [**dp\_Resampler\_state\_t**](Resampler__core_8h.md#typedef-dp_resampler_state_t) \* | [**dp\_Resampler\_create\_custom**](#function-dp_resampler_create_custom) (size\_t num\_phases, size\_t num\_taps, const float \* bank, double rate) <br>_Create a Resampler with a user-supplied polyphase bank._  |
 |  void | [**dp\_Resampler\_destroy**](#function-dp_resampler_destroy) ([**dp\_Resampler\_state\_t**](Resampler__core_8h.md#typedef-dp_resampler_state_t) \* state) <br>_Free the bank, the delay lines and the state itself._  |
 |  size\_t | [**dp\_Resampler\_execute**](#function-dp_resampler_execute) ([**dp\_Resampler\_state\_t**](Resampler__core_8h.md#typedef-dp_resampler_state_t) \* state, const float \_Complex \* x, size\_t x\_len, float \_Complex \* out, size\_t max\_out) <br>_Resample a block of CF32 samples at the fixed base rate. Uses the dual-mode polyphase engine: output-driven for rate &gt;= 1 (interpolation), input-driven transposed-form for rate &lt; 1 (decimation). State carries over between calls, so contiguous blocks produce the same result as one large block._  |
 |  int64\_t | [**dp\_Resampler\_execute\_ctrl**](#function-dp_resampler_execute_ctrl) ([**dp\_Resampler\_state\_t**](Resampler__core_8h.md#typedef-dp_resampler_state_t) \* state, const float \_Complex \* x, size\_t x\_len, const double \* ctrl, size\_t ctrl\_len, float \_Complex \* out, size\_t max\_out) <br>_Resample with per-sample additive rate deviations. Effective rate for sample i is base\_rate +_ `ctrl[i]` _. Uses a unified double-precision accumulator that handles both interpolation and decimation in a single code path — suitable for Doppler-shift simulation and fractional-sample timing correction. ctrl and x must have the same length._ |
 |  size\_t | [**dp\_Resampler\_execute\_ctrl\_max\_out**](#function-dp_resampler_execute_ctrl_max_out) ([**dp\_Resampler\_state\_t**](Resampler__core_8h.md#typedef-dp_resampler_state_t) \* state) <br>_Output-capacity hint for_ [_**dp\_Resampler\_execute\_ctrl()**_](Resampler__core_8h.md#function-dp_resampler_execute_ctrl) _._ |
+|  int64\_t | [**dp\_Resampler\_execute\_ctrl\_pair**](#function-dp_resampler_execute_ctrl_pair) ([**dp\_Resampler\_state\_t**](Resampler__core_8h.md#typedef-dp_resampler_state_t) \* state, const float \_Complex \* x, size\_t x\_len, const double \* ctrl, size\_t ctrl\_len, float \_Complex \* out, float \_Complex \* out1, uint32\_t \* out2, size\_t max\_out) <br>[_**dp\_Resampler\_execute\_ctrl()**_](Resampler__core_8h.md#function-dp_resampler_execute_ctrl) _, also returning each output's second-bank value and the arm both were read at (_[_**dp\_resamp\_execute\_ctrl\_pair()**_](resamp__core_8h.md#function-dp_resamp_execute_ctrl_pair) _)._ |
+|  size\_t | [**dp\_Resampler\_execute\_ctrl\_pair\_max\_out**](#function-dp_resampler_execute_ctrl_pair_max_out) ([**dp\_Resampler\_state\_t**](Resampler__core_8h.md#typedef-dp_resampler_state_t) \* state) <br>_Output-capacity hint for_ [_**dp\_Resampler\_execute\_ctrl\_pair()**_](Resampler__core_8h.md#function-dp_resampler_execute_ctrl_pair) _._ |
 |  size\_t | [**dp\_Resampler\_execute\_max\_out**](#function-dp_resampler_execute_max_out) ([**dp\_Resampler\_state\_t**](Resampler__core_8h.md#typedef-dp_resampler_state_t) \* state) <br>_Output-capacity hint for_ [_**dp\_Resampler\_execute()**_](Resampler__core_8h.md#function-dp_resampler_execute) _._ |
 |  size\_t | [**dp\_Resampler\_get\_consumed**](#function-dp_resampler_get_consumed) (const [**dp\_Resampler\_state\_t**](Resampler__core_8h.md#typedef-dp_resampler_state_t) \* state) <br>_Input samples the last execute() or execute\_ctrl() took._  |
 |  double | [**dp\_Resampler\_get\_ctrl\_acc**](#function-dp_resampler_get_ctrl_acc) (const [**dp\_Resampler\_state\_t**](Resampler__core_8h.md#typedef-dp_resampler_state_t) \* state) <br>_The control accumulator's fractional phase, in [0, 1)._  |
@@ -188,6 +191,63 @@ Non-NULL on success, owned by the caller and released with [**dp\_Resampler\_des
 (4096, 19)
 >>> r.rate
 2.0
+```
+ 
+
+
+        
+
+<hr>
+
+
+
+### function dp\_Resampler\_create\_banks 
+
+_Create a Resampler over an optional bank and an optional second bank: the constructor Python's_ `Resampler(rate, bank, dbank)` _calls, each absent array arriving as NULL._
+```C++
+dp_Resampler_state_t * dp_Resampler_create_banks (
+    double rate,
+    const float * bank,
+    size_t num_phases,
+    size_t num_taps,
+    const float * dbank,
+    size_t dbank_phases,
+    size_t dbank_taps
+) 
+```
+
+
+
+`bank` NULL builds the built-in Kaiser bank, as [**dp\_Resampler\_create()**](Resampler__core_8h.md#function-dp_resampler_create) does; otherwise it is [**dp\_Resampler\_create\_custom()**](Resampler__core_8h.md#function-dp_resampler_create_custom)'s. `dbank`, when given, is attached as the second bank ([**dp\_resamp\_set\_dbank()**](resamp__core_8h.md#function-dp_resamp_set_dbank)), read beside the first at the same arm by [**dp\_Resampler\_execute\_ctrl\_pair()**](Resampler__core_8h.md#function-dp_resampler_execute_ctrl_pair), so its shape must be the bank's: the built-in one's (4096 x 19) when `bank` is NULL.
+
+
+
+
+**Parameters:**
+
+
+* `rate` As [**dp\_Resampler\_create()**](Resampler__core_8h.md#function-dp_resampler_create). 
+* `bank` Row-major `num_phases x num_taps` floats, or NULL. 
+* `num_phases` The bank's arms (0 with NULL `bank`). 
+* `num_taps` The bank's taps an arm (0 with NULL `bank`). 
+* `dbank` Row-major second bank, or NULL for none. 
+* `dbank_phases` The second bank's arms (0 with NULL `dbank`). 
+* `dbank_taps` The second bank's taps an arm (0 with NULL `dbank`). 
+
+
+
+**Returns:**
+
+As [**dp\_Resampler\_create\_custom()**](Resampler__core_8h.md#function-dp_resampler_create_custom); also NULL when `dbank's` shape is not the bank's.
+
+
+
+```C++
+>>> from doppler.resample import Resampler
+>>> import numpy as np
+>>> b = np.ones((4, 3), np.float32)
+>>> Resampler(rate=1.0, bank=b, dbank=2 * b).num_phases
+4
 ```
  
 
@@ -381,6 +441,103 @@ CF32 output array; length depends on accumulated rate deviations, capped at max\
 _Output-capacity hint for_ [_**dp\_Resampler\_execute\_ctrl()**_](Resampler__core_8h.md#function-dp_resampler_execute_ctrl) _._
 ```C++
 size_t dp_Resampler_execute_ctrl_max_out (
+    dp_Resampler_state_t * state
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `state` Unused. 
+
+
+
+**Returns:**
+
+Always RESAMPLER\_MAX\_OUT. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_Resampler\_execute\_ctrl\_pair 
+
+[_**dp\_Resampler\_execute\_ctrl()**_](Resampler__core_8h.md#function-dp_resampler_execute_ctrl) _, also returning each output's second-bank value and the arm both were read at (_[_**dp\_resamp\_execute\_ctrl\_pair()**_](resamp__core_8h.md#function-dp_resamp_execute_ctrl_pair) _)._
+```C++
+int64_t dp_Resampler_execute_ctrl_pair (
+    dp_Resampler_state_t * state,
+    const float _Complex * x,
+    size_t x_len,
+    const double * ctrl,
+    size_t ctrl_len,
+    float _Complex * out,
+    float _Complex * out1,
+    uint32_t * out2,
+    size_t max_out
+) 
+```
+
+
+
+The output is [**dp\_Resampler\_execute\_ctrl()**](Resampler__core_8h.md#function-dp_resampler_execute_ctrl)'s from the same state and input, to a T-tap dot product's rounding (T \* FLT\_EPSILON \* the arm's sum of \|taps\| \* max \|x\|): both run one body, but each inlined copy is contracted on its own under fast math (measured at 1 float32 ULP). Beside it, the second bank's value at the same arm over the same delay line (0 with no second bank), and the arm's index. What the derivative-bank timing detector reads (docs/design/ratesync-timing.md §9.1).
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+* `x` Input CF32 samples. 
+* `x_len` Number of input samples. 
+* `ctrl` Rate deviations, parallel to `x`. 
+* `ctrl_len` Number of rate deviations; at least `x_len`. 
+* `out` The outputs. 
+* `out1` The second-bank values, parallel to `out`. 
+* `out2` The arm indices, parallel to `out`. 
+* `max_out` Capacity of each output array. 
+
+
+
+**Returns:**
+
+The count written, or DP\_ERR\_INVALID (negative) when `ctrl_len` is shorter than `x_len`, as [**dp\_Resampler\_execute\_ctrl()**](Resampler__core_8h.md#function-dp_resampler_execute_ctrl).
+
+
+
+```C++
+>>> from doppler.resample import Resampler
+>>> import numpy as np
+>>> r = Resampler(rate=1.0)
+>>> y, dy, arm = r.execute_ctrl_pair(np.ones(64, np.complex64),
+...                                  np.zeros(64))
+>>> y.shape == dy.shape == arm.shape, float(abs(dy).max())
+(True, 0.0)
+```
+ 
+
+
+        
+
+<hr>
+
+
+
+### function dp\_Resampler\_execute\_ctrl\_pair\_max\_out 
+
+_Output-capacity hint for_ [_**dp\_Resampler\_execute\_ctrl\_pair()**_](Resampler__core_8h.md#function-dp_resampler_execute_ctrl_pair) _._
+```C++
+size_t dp_Resampler_execute_ctrl_pair_max_out (
     dp_Resampler_state_t * state
 ) 
 ```

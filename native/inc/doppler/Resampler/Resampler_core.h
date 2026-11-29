@@ -90,6 +90,41 @@ extern "C"
                                               double rate);
 
   /**
+   * @brief Create a Resampler over an optional bank and an optional second
+   *        bank: the constructor Python's `Resampler(rate, bank, dbank)`
+   *        calls, each absent array arriving as NULL.
+   *
+   * @p bank NULL builds the built-in Kaiser bank, as dp_Resampler_create()
+   * does; otherwise it is dp_Resampler_create_custom()'s. @p dbank, when
+   * given, is attached as the second bank (dp_resamp_set_dbank()), read
+   * beside the first at the same arm by dp_Resampler_execute_ctrl_pair(),
+   * so its shape must be the bank's: the built-in one's (4096 x 19) when
+   * @p bank is NULL.
+   *
+   * @param rate          As dp_Resampler_create().
+   * @param bank          Row-major `num_phases x num_taps` floats, or NULL.
+   * @param num_phases    The bank's arms (0 with NULL @p bank).
+   * @param num_taps      The bank's taps an arm (0 with NULL @p bank).
+   * @param dbank         Row-major second bank, or NULL for none.
+   * @param dbank_phases  The second bank's arms (0 with NULL @p dbank).
+   * @param dbank_taps    The second bank's taps an arm (0 with NULL
+   *                      @p dbank).
+   * @return As dp_Resampler_create_custom(); also NULL when @p dbank's
+   *         shape is not the bank's.
+   *
+   * @code
+   * >>> from doppler.resample import Resampler
+   * >>> import numpy as np
+   * >>> b = np.ones((4, 3), np.float32)
+   * >>> Resampler(rate=1.0, bank=b, dbank=2 * b).num_phases
+   * 4
+   * @endcode
+   */
+  dp_Resampler_state_t *dp_Resampler_create_banks (
+      double rate, const float *bank, size_t num_phases, size_t num_taps,
+      const float *dbank, size_t dbank_phases, size_t dbank_taps);
+
+  /**
    * @brief Free the bank, the delay lines and the state itself.
    *
    * @param state  Resampler to free; NULL is a no-op.
@@ -237,6 +272,56 @@ extern "C"
                                  const float _Complex *x, size_t x_len,
                                  const double *ctrl, size_t ctrl_len,
                                  float _Complex *out, size_t max_out);
+
+  /**
+   * @brief Output-capacity hint for dp_Resampler_execute_ctrl_pair().
+   *
+   * @param state  Unused.
+   * @return Always RESAMPLER_MAX_OUT.
+   */
+  size_t dp_Resampler_execute_ctrl_pair_max_out (dp_Resampler_state_t *state);
+
+  /**
+   * @brief dp_Resampler_execute_ctrl(), also returning each output's
+   *        second-bank value and the arm both were read at
+   *        (dp_resamp_execute_ctrl_pair()).
+   *
+   * The output is dp_Resampler_execute_ctrl()'s from the same state and
+   * input, to a T-tap dot product's rounding (T * FLT_EPSILON * the arm's
+   * sum of |taps| * max |x|): both run one body, but each inlined copy is
+   * contracted on its own under fast math (measured at 1 float32 ULP). Beside it, the second bank's value at the same arm
+   * over the same delay line (0 with no second bank), and the arm's index.
+   * What the derivative-bank timing detector reads
+   * (docs/design/ratesync-timing.md §9.1).
+   *
+   * @param state     Must be non-NULL.
+   * @param x         Input CF32 samples.
+   * @param x_len     Number of input samples.
+   * @param ctrl      Rate deviations, parallel to @p x.
+   * @param ctrl_len  Number of rate deviations; at least @p x_len.
+   * @param out       The outputs.
+   * @param out1      The second-bank values, parallel to @p out.
+   * @param out2      The arm indices, parallel to @p out.
+   * @param max_out   Capacity of each output array.
+   * @return The count written, or DP_ERR_INVALID (negative) when @p ctrl_len
+   *         is shorter than @p x_len, as dp_Resampler_execute_ctrl().
+   *
+   * @code
+   * >>> from doppler.resample import Resampler
+   * >>> import numpy as np
+   * >>> r = Resampler(rate=1.0)
+   * >>> y, dy, arm = r.execute_ctrl_pair(np.ones(64, np.complex64),
+   * ...                                  np.zeros(64))
+   * >>> y.shape == dy.shape == arm.shape, float(abs(dy).max())
+   * (True, 0.0)
+   * @endcode
+   */
+  int64_t dp_Resampler_execute_ctrl_pair (dp_Resampler_state_t *state,
+                                          const float _Complex *x,
+                                          size_t x_len, const double *ctrl,
+                                          size_t ctrl_len, float _Complex *out,
+                                          float _Complex *out1, uint32_t *out2,
+                                          size_t max_out);
 
   /* ------------------------------------------------------------------ */
   /* Properties                                                          */

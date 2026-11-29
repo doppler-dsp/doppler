@@ -35,6 +35,10 @@ extern "C"
                                               const float *bank,
                                               double rate);
 
+  dp_Resampler_state_t *dp_Resampler_create_banks (
+      double rate, const float *bank, size_t num_phases, size_t num_taps,
+      const float *dbank, size_t dbank_phases, size_t dbank_taps);
+
   void dp_Resampler_destroy (dp_Resampler_state_t *state);
 
   void dp_Resampler_reset (dp_Resampler_state_t *state);
@@ -59,6 +63,15 @@ extern "C"
                                  const float _Complex *x, size_t x_len,
                                  const double *ctrl, size_t ctrl_len,
                                  float _Complex *out, size_t max_out);
+
+  size_t dp_Resampler_execute_ctrl_pair_max_out (dp_Resampler_state_t *state);
+
+  int64_t dp_Resampler_execute_ctrl_pair (dp_Resampler_state_t *state,
+                                          const float _Complex *x,
+                                          size_t x_len, const double *ctrl,
+                                          size_t ctrl_len, float _Complex *out,
+                                          float _Complex *out1, uint32_t *out2,
+                                          size_t max_out);
 
   /* ------------------------------------------------------------------ */
   /* Properties                                                          */

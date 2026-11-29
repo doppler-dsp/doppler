@@ -557,8 +557,15 @@ test_marker_placement_8psk (void)
  * stays near 3.9 dB. The noise term and the quantile bound the runner at
  * the sync's own Pfa, not at its mean: conservative by construction.
  * Sabotage: drop the runner's noise term -> accepted, red. */
+/* The stretch, at any even m: the truth's marker at T repeats KEEP of its
+   256 symbols D on, and the other 92 alternate a phase step of 0 and pi
+   (+0 and +m/2), so they cancel and |R(D)| = KEEP exactly; the link at
+   lag 37 and 10 dB. Returns whether the clean replay accepts T, whether the
+   noiseless question accepts it, and whether the guard on the received
+   symbols does. At m = 2 the step is the XOR the BPSK test always used. */
 static void
-test_marker_runner_bears_the_noise (void)
+_runner_scan (int m, uint64_t seed, int *clean_ok, int *noiseless_ok,
+              int *received_ok)
 {
   enum
   {
@@ -569,25 +576,60 @@ test_marker_runner_bears_the_noise (void)
   };
   static uint8_t truth[NSYM];
   static float _Complex rx[NSYM];
-  uint64_t     st    = 3131u;
-  const int    m     = 2;
+  uint64_t     st    = seed;
   const double sigma = sqrt (0.5 / pow (10.0, 10.0 / 10.0));
   for (int i = 0; i < NSYM; i++)
-    truth[i] = (uint8_t)(dp_xs64 (&st) & 1u);
+    {
+      const uint64_t r = dp_xs64 (&st);
+      truth[i] = m == 2 ? (uint8_t)(r & 1u) : (uint8_t)(r % (uint64_t)m);
+    }
   for (unsigned j = 0; j < DP_BER_SYNC_SYMS; j++)
     truth[T + D + j]
-        = (uint8_t)(truth[T + j] ^ (j < KEEP ? 0u : (unsigned)(j & 1)));
+        = (uint8_t)((truth[T + j]
+                     + (j < KEEP ? 0u : (j & 1u) * (unsigned)(m / 2)))
+                    % (unsigned)m);
   build (rx, NSYM, truth, NSYM, m, 37, 0.4, sigma, &st);
-  DP_CHECK_MSG (_clean_replay_aligns (truth, NSYM, m, T),
+  *clean_ok     = _clean_replay_aligns (truth, NSYM, m, T);
+  *noiseless_ok = dp_ber_marker_place (truth, NSYM, NULL, 0, m, T, 0,
+                                       DP_BER_LAG_SPAN, DP_BER_SYNC_PFA, 1)
+                  == T;
+  *received_ok  = dp_ber_marker_place (truth, NSYM, rx, NSYM, m, T, 0,
+                                       DP_BER_LAG_SPAN, DP_BER_SYNC_PFA, 1)
+                  == T;
+}
+
+static void
+test_marker_runner_bears_the_noise (void)
+{
+  int clean_ok, noiseless_ok, received_ok;
+  _runner_scan (2, 3131u, &clean_ok, &noiseless_ok, &received_ok);
+  DP_CHECK_MSG (clean_ok,
                 "premise: the offset is outside the clean replay's search");
-  DP_CHECK_MSG (dp_ber_marker_place (truth, NSYM, NULL, 0, m, T, 0,
-                                     DP_BER_LAG_SPAN, DP_BER_SYNC_PFA, 1)
-                    == T,
-                "the noiseless question accepts the stretch");
-  DP_CHECK_MSG (dp_ber_marker_place (truth, NSYM, rx, NSYM, m, T, 0,
-                                     DP_BER_LAG_SPAN, DP_BER_SYNC_PFA, 1)
-                    != T,
+  DP_CHECK_MSG (noiseless_ok, "the noiseless question accepts the stretch");
+  DP_CHECK_MSG (!received_ok,
                 "the runner's noise refuses it on the received symbols");
+}
+
+/* The runner's noise term at 8PSK (doppler#3387): s2 is the output noise
+ * PER COMPLEX SYMBOL, the M2M4 estimate, whatever m is. The same stretch
+ * at m = 8, its 92 cancelling symbols a step of 0 and pi (+0, +4), so
+ * |R(300)| = 164 again, 20 log10 (256 / 164) = 3.9 dB clean. At 10 dB,
+ * s2 = 0.1: the peak's low quantile is 256 - 4.75 sqrt (256 s2 / 2) = 239
+ * and the runner 164 + sqrt (256 s2 ln 401) = 176, 2.65 dB, under the
+ * 3 dB gate: refused. With s2 scaled by 2/m (a noise convention per
+ * BPSK-equivalent bit, 4x low at m = 8), they are 247.5 and 170, 3.25 dB:
+ * accepted. Sabotage: s2 *= 2.0 / m in ber_marker_holds() -> accepted,
+ * red; the m = 2 twin above stays green, where 2/m is 1. */
+static void
+test_marker_runner_bears_the_noise_8psk (void)
+{
+  int clean_ok, noiseless_ok, received_ok;
+  _runner_scan (8, 3131u, &clean_ok, &noiseless_ok, &received_ok);
+  DP_CHECK_MSG (clean_ok, "premise at m = 8: outside the clean replay");
+  DP_CHECK_MSG (noiseless_ok, "at m = 8 the noiseless question accepts it");
+  DP_CHECK_MSG (!received_ok,
+                "at m = 8 the runner's noise refuses it on the received "
+                "symbols");
 }
 
 /* The false-alarm gate: a marker correlated against a stream that does NOT
@@ -1054,6 +1096,7 @@ main (void)
   test_marker_placement_survives_the_noise ();
   test_marker_placement_8psk ();
   test_marker_runner_bears_the_noise ();
+  test_marker_runner_bears_the_noise_8psk ();
   test_score_counts_exactly ();
   test_settle ();
   test_sanity_gate ();

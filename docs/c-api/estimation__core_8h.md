@@ -106,7 +106,7 @@ For `symbols` iid unit-power symbols of a pulse in white noise at Es/N0 `esn0_db
 
 
 * RC\_PULSE\_RRC, roll-off `beta:` `1/12 + beta^2 (1/4 - 2/pi^2)`, the raised-cosine spectrum's second moment; `sps` is not read.
-* RC\_PULSE\_IANDD, the rectangle averaged over each sample's interval at `sps` samples a symbol: a trapezoid with ramps one sample wide, `2 sps / (4 pi^2 (1 - 1 / (3 sps)))`; `beta` is not read.
+* RC\_PULSE\_IANDD, the rectangle averaged over each sample's interval at `sps` samples a symbol: only the two samples a symbol edge falls in move with the timing, `sps` each per symbol, so `2 sps / (4 pi^2)`, against the transmitted symbol's unit energy that Es/N0 is referenced to; `beta` is not read.
 
 
 
@@ -136,7 +136,7 @@ The bound in symbols squared, or NaN for a bad argument.
 ```C++
 >>> from doppler.estimation import timing_mcrb
 >>> round(timing_mcrb(0, 0.0, 4.0, 4.0, 128.0) ** 0.5, 4)  # rectangle
-0.0133
+0.0139
 >>> round(timing_mcrb(1, 0.35, 0.0, 4.0, 128.0) ** 0.5, 4)  # RRC 0.35
 0.021
 ```

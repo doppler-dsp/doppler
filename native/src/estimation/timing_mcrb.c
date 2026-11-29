@@ -27,10 +27,13 @@ dp_timing_mcrb (int pulse, double beta, double sps, double esn0_db,
     {
       if (!(sps > 0.0) || !isfinite (sps))
         return NAN;
-      /* a rectangle averaged over sample intervals 1/sps wide is a
-         trapezoid: two ramps of slope sps and width 1/sps give
-         integral |g'|^2 = 2 sps, and integral |g|^2 = 1 - 1/(3 sps) */
-      xi = 2.0 * sps / (4.0 * pi * pi * (1.0 - 1.0 / (3.0 * sps)));
+      /* a rectangle averaged over sample intervals 1/sps wide: only the
+         two samples a symbol edge falls in carry slope, sps each per
+         symbol of shift, so integral |g'|^2 = 2 sps against the
+         TRANSMITTED symbol's unit energy, which Es/N0 is referenced to.
+         The averaging keeps 1 - 1/(3 sps) of that energy on average,
+         but the noise is not scaled to it, so it does not enter. */
+      xi = 2.0 * sps / (4.0 * pi * pi);
     }
   else
     return NAN;

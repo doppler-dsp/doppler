@@ -20,6 +20,7 @@
 # Usage: consumer-walk.sh <repo dir, read-only>     (needs network)
 set -euo pipefail
 SRC="${1:?usage: consumer-walk.sh <repo dir>}"
+. "$SRC/tests/install/apt-stall.sh"   # the Makefile's apt stall options
 export DEBIAN_FRONTEND=noninteractive
 say() { printf '\n### %s\n' "$*"; }
 die() { echo "FAIL: $*" >&2; exit 1; }

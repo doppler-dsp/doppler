@@ -184,6 +184,9 @@ run)
     apt() { command apt -y -q "$@"; }
     apt-get() { command apt-get -y -q "$@"; }   # build-apt-deps.sh runs `sudo apt-get install` without -y
     export -f sudo apt apt-get
+    # This container's apt takes the Makefile's stall options first, so the
+    # pages' own apt commands below run under them, unedited.
+    . "$HERE/apt-stall.sh"
     # The machine a reader starts from (see the header): fetch tools, git for
     # the clone, Python for pip. Nothing a page is meant to install.
     apt-get update -qq >/dev/null

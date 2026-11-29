@@ -584,7 +584,7 @@ on random data, in symbols from the designed position.
 | 67.3, 4 (CIC)         | 0.315 | 0.247 | 0.226 | -0.0001  | +0.0000    |
 | 4, 2 (halfband)       | 0.879 | 0.712 | 0.576 | +0.0008  | +0.0008    |
 | 4.004, 2 (none ahead) | 0.493 | 0.493 | 0.423 | +0.0000  | -0.0020    |
-| 33.65, 1 (CIC)        | 3.453 | 1.991 | 2.245 | +0.0062  | +0.1193    |
+| 33.65, 1 (CIC)        | 3.453 | 1.991 | 2.401 | +0.0079  | +0.1316    |
 
 - **The bank is the optimum arms.** Behind a CIC at `m = 2` they gain
     0.24 to 0.25 dB on the sampled arms, behind a halfband 0.17, at
@@ -595,7 +595,19 @@ on random data, in symbols from the designed position.
     sps 4, and a converter has one kind of bank.
 - **Reading `o` at its data eye changes nothing**, to 0.01 dB.
 - **At `m = 1`** the bank has about one sample a symbol, and `o`'s data
-    eye is 0.0062 off the designed position.
+    eye is 0.0079 off the designed position.
+- **At `m = 1` the arm to build is a fourth**, the ISI-aware one with its
+    noise weighted for the level it runs at,
+    `(s2 R + sum_{n != 0} q_n q_n')^-1 q_0`, `s2` the input noise per real
+    sample over the squared amplitude at Es/N0 4 dB. On sps 16.825, 67.3
+    and 134.6 it loses 1.54 dB against `o`'s 1.99, its eye is 0.048 off
+    the designed position and derived from the tables within 0.002, and at
+    10 dB the same bank loses 2.61 dB against 4.13. That is the rule fixed
+    for it (#3442). It is not built: no receiver builds `m = 1`.
+
+At one output a symbol an arm reaches about ten symbols, so an eye there
+sums every neighbor it reaches, and not the three each side that carry
+it at `m >= 2`.
 
 The same validator holds the seed: the timing estimate over 128 symbols
 has 0.021 to 0.025 symbol rms on either arms, up to 6% less on the

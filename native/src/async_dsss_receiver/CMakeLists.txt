@@ -18,7 +18,6 @@ target_link_libraries(async_dsss_receiver_core PUBLIC
     snr_core
     ccsds_415_core
     ber_core
-    ber_meter_core
     detection_core
     carrier_acq_core
     psd_core

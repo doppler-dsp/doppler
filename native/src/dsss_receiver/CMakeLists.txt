@@ -15,7 +15,6 @@ target_include_directories(
 target_link_libraries(dsss_receiver_core PUBLIC
     wfm_dsp_core
     ber_core
-    ber_meter_core
     detection_core
     correlator_core
     fft2d_core

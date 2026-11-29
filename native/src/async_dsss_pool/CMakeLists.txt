@@ -18,14 +18,12 @@ target_link_libraries(async_dsss_pool_core PUBLIC
     gold_core
     ccsds_415_core
     async_dsss_receiver_core
-    ber_core
-    ber_meter_core
-    detection_core
     carrier_acq_core
     psd_core
     fft_core
     spectral_core
     acc_trace_core
+    detection_core
     correlator_core
     fft2d_core
     dp_tlm_core
@@ -47,6 +45,7 @@ target_link_libraries(async_dsss_pool_core PUBLIC
     resample_core
     agc_core
     mpsk_receiver_core
+    ber_core
     ddc_core
     hbdecim_r2c_core
     ddcr_core
@@ -83,14 +82,12 @@ target_link_libraries(test_async_dsss_pool_core
     gold_core
     ccsds_415_core
     async_dsss_receiver_core
-    ber_core
-    ber_meter_core
-    detection_core
     carrier_acq_core
     psd_core
     fft_core
     spectral_core
     acc_trace_core
+    detection_core
     correlator_core
     fft2d_core
     dp_tlm_core
@@ -112,6 +109,7 @@ target_link_libraries(test_async_dsss_pool_core
     resample_core
     agc_core
     mpsk_receiver_core
+    ber_core
     ddc_core
     hbdecim_r2c_core
     ddcr_core
@@ -139,14 +137,12 @@ target_link_libraries(bench_async_dsss_pool_core
     gold_core
     ccsds_415_core
     async_dsss_receiver_core
-    ber_core
-    ber_meter_core
-    detection_core
     carrier_acq_core
     psd_core
     fft_core
     spectral_core
     acc_trace_core
+    detection_core
     correlator_core
     fft2d_core
     dp_tlm_core
@@ -168,6 +164,7 @@ target_link_libraries(bench_async_dsss_pool_core
     resample_core
     agc_core
     mpsk_receiver_core
+    ber_core
     ddc_core
     hbdecim_r2c_core
     ddcr_core

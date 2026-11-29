@@ -23,8 +23,6 @@ _Composed continuous DSSS receiver: Acquisition -&gt; Costas(bn\_fll) pre-despre
 * `#include <stddef.h>`
 * `#include "doppler/costas/costas_core.h"`
 * `#include "doppler/snr/snr_core.h"`
-* `#include "doppler/ber/ber_core.h"`
-* `#include "doppler/ber_meter/ber_meter_core.h"`
 
 
 

@@ -282,9 +282,11 @@ packages = [
 # not stop an install the cached lists can serve), but then absence is not
 # claimed: with stale lists a missing package fails instead of reading as
 # bundled.
-# It runs `apt-get update` itself and carries the retry and timeout options,
-# because a `cmd` is run verbatim, without the update and options
-# install-deps applies to a `packages` list. It escalates only when not
+# It runs `apt-get update` itself and carries the Makefile's APT_OPTS values
+# as a literal, because a `cmd` is run verbatim, without the update and
+# options install-deps applies to a `packages` list. `make lint-apt-stall`
+# holds the literal to APT_OPTS. With APT::Update::Error-Mode=any, any failed
+# index fetch counts as a failed update here and takes the cached-lists path. It escalates only when not
 # root, so the same line serves a dev box and the root CI image build.
 #
 # No `]` and no double quote in it: just-bashit's TOML reader ends a string at
@@ -294,7 +296,7 @@ packages = [
 [clang-rt.apt]
 cmd = [
     "sh", "-c",
-    "o='-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30'; v=$(clang -dumpversion) || exit 1; v=${v%%.*}; case $v in '') echo clang-rt: clang reported no version >&2; exit 1;; esac; p=libclang-rt-$v-dev; s=; test $(id -u) -eq 0 || s=sudo; u=0; $s apt-get $o update -qq || { echo clang-rt: apt-get update failed - using the cached lists >&2; u=1; }; if apt-cache show $p >/dev/null 2>&1; then $s apt-get $o install -y --no-install-recommends $p; elif test $u -eq 0; then echo clang-rt: no $p on this release - clang bundles its runtime here; else echo clang-rt: $p is not in the cached lists and apt-get update failed >&2; exit 1; fi",
+    "o='-o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::Retries=8 -o Acquire::Retries::Delay::Maximum=30 -o APT::Update::Error-Mode=any'; v=$(clang -dumpversion) || exit 1; v=${v%%.*}; case $v in '') echo clang-rt: clang reported no version >&2; exit 1;; esac; p=libclang-rt-$v-dev; s=; test $(id -u) -eq 0 || s=sudo; u=0; $s apt-get $o update -qq || { echo clang-rt: apt-get update failed - using the cached lists >&2; u=1; }; if apt-cache show $p >/dev/null 2>&1; then $s apt-get $o install -y --no-install-recommends $p; elif test $u -eq 0; then echo clang-rt: no $p on this release - clang bundles its runtime here; else echo clang-rt: $p is not in the cached lists and apt-get update failed >&2; exit 1; fi",
 ]
 
 # Arch and Fedora package the runtime once, unversioned, as `compiler-rt`

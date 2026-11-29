@@ -2,8 +2,9 @@
 
 `scripts/check_apt_stall.py` exists because a `docker build` never reads the
 host's apt.conf, where `make apt-stall-config` puts the retry and timeout
-options: every apt-get inside a Dockerfile ran with apt's defaults, and one
-refused connection to security.ubuntu.com failed train #3434's Docker job.
+options: every apt-get inside a Dockerfile ran with apt's defaults. On
+train #3434's Docker job, archive.ubuntu.com timed out, security.ubuntu.com
+failed after it, and `apt-get update` exited 0 with a `W:` line.
 Each case seeds a tree and points `--root` at it; each red case is one way
 the fix can be undone.
 """
@@ -25,8 +26,34 @@ REPO = repo_root(__file__)
 SCRIPT = REPO / "scripts" / "check_apt_stall.py"
 OPTS = (
     "-o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 "
-    "-o Acquire::Retries=3"
+    "-o Acquire::Retries=8 -o Acquire::Retries::Delay::Maximum=30 "
+    "-o APT::Update::Error-Mode=any"
 )
+CONF = (
+    'Acquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n'
+    'Acquire::Retries "8";\nAcquire::Retries::Delay::Maximum "30";\n'
+    'APT::Update::Error-Mode "any";\n'
+)
+FLOOR = "104"
+
+
+def _argv(
+    root: Path, opts: str = OPTS, conf: str = CONF, floor: str = FLOOR
+) -> list[str]:
+    return [
+        sys.executable,
+        str(SCRIPT),
+        "--opts",
+        opts,
+        "--conf",
+        conf,
+        "--floor",
+        floor,
+        "--root",
+        str(root),
+    ]
+
+
 GOOD = (
     "FROM x\nARG APT_OPTS\n"
     "RUN apt-get $APT_OPTS update \\\n"
@@ -45,7 +72,13 @@ def _run(
     makefile: str = BUILD,
     workflow: str = "",
     scripts: dict[str, str] | None = None,
+    opts: str = OPTS,
+    conf: str = CONF,
+    floor: str = FLOOR,
+    bootstrap: str | None = None,
 ):
+    if bootstrap is not None:
+        (tmp_path / "bootstrap.toml").write_text(bootstrap, encoding="utf-8")
     for name, body in (scripts or {}).items():
         f = tmp_path / "tests" / "install" / name
         f.parent.mkdir(parents=True, exist_ok=True)
@@ -58,7 +91,7 @@ def _run(
     w.mkdir(parents=True)
     (w / "w.yml").write_text(workflow or "jobs: {}\n", encoding="utf-8")
     return subprocess.run(
-        [sys.executable, str(SCRIPT), "--opts", OPTS, "--root", str(tmp_path)],
+        _argv(tmp_path, opts, conf, floor),
         capture_output=True,
         text=True,
     )
@@ -96,6 +129,13 @@ def test_the_fixed_shape_passes(tmp_path: Path) -> None:
             "    -o Acquire::https::Timeout=30 update\n",
             "literal options differ from APT_OPTS",
         ),
+        # docker/ci.Dockerfile's old literal: Retries 3 and no Error-Mode
+        (
+            "FROM x\nRUN apt-get -o Acquire::Retries=3 \\\n"
+            "    -o Acquire::http::Timeout=30 \\\n"
+            "    -o Acquire::https::Timeout=30 update\n",
+            "APT::Update::Error-Mode=None (want any)",
+        ),
         # an expansion that is not APT_OPTS is not the subcommand
         (
             "FROM x\nRUN apt-get $FLAGS install -y curl\n",
@@ -116,11 +156,7 @@ def test_a_dockerfile_apt_without_the_stall_options_is_named(
 
 def test_literal_options_equal_to_the_declaration_pass(tmp_path: Path) -> None:
     """docker/ci.Dockerfile's form: a pinned-image source keeps literals."""
-    lit = (
-        "FROM x\nRUN apt-get -o Acquire::Retries=3 \\\n"
-        "    -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 \\\n"
-        "    update\n"
-    )
+    lit = f"FROM x\nRUN apt-get {OPTS} update\n"
     r = _run(tmp_path, dockerfile=lit, makefile="")
     assert r.returncode == 0, r.stdout
 
@@ -169,7 +205,7 @@ def test_a_release_build_without_the_build_arg_is_named(
 
 def test_no_dockerfiles_is_not_a_pass(tmp_path: Path) -> None:
     r = subprocess.run(
-        [sys.executable, str(SCRIPT), "--opts", OPTS, "--root", str(tmp_path)],
+        _argv(tmp_path),
         capture_output=True,
         text=True,
     )
@@ -250,3 +286,132 @@ def test_a_launched_script_with_no_apt_is_not_held(tmp_path: Path) -> None:
         tmp_path, makefile=mk, scripts={"smoke.sh": "#!/bin/bash\necho hi\n"}
     )
     assert r.returncode == 0, r.stdout
+
+
+# -- rule 5: the declaration --------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("opts", "conf", "why"),
+    [
+        # Error-Mode dropped from both lists: update exits 0 on a failure
+        (
+            OPTS.replace(" -o APT::Update::Error-Mode=any", ""),
+            CONF.replace('APT::Update::Error-Mode "any";\n', ""),
+            "does not set APT::Update::Error-Mode=any",
+        ),
+        # the two lists drift: the host drop-in keeps apt's default
+        (
+            OPTS,
+            CONF.replace('Retries "8"', 'Retries "3"'),
+            "APT_STALL_CONFIG and APT_OPTS differ",
+        ),
+        # #3437's value, apt's own default: 1+2+4 = 7 s of backoff
+        (
+            OPTS.replace("Retries=8", "Retries=3"),
+            CONF.replace('Retries "8"', 'Retries "3"'),
+            "covers the 104 s floor at a 30 s cap is 8",
+        ),
+        # an inflated count is not derived either
+        (
+            OPTS.replace("Retries=8", "Retries=12"),
+            CONF.replace('Retries "8"', 'Retries "12"'),
+            "covers the 104 s floor at a 30 s cap is 8",
+        ),
+        # the cap is the declaration's, not apt's unstated default
+        (
+            OPTS.replace(" -o Acquire::Retries::Delay::Maximum=30", ""),
+            CONF.replace('Acquire::Retries::Delay::Maximum "30";\n', ""),
+            "names no Acquire::Retries::Delay::Maximum",
+        ),
+    ],
+)
+def test_a_declaration_that_does_not_cover_the_floor_is_named(
+    tmp_path: Path, opts: str, conf: str, why: str
+) -> None:
+    lit = f"FROM x\nRUN apt-get {opts} update\n"
+    r = _run(tmp_path, dockerfile=lit, makefile="", opts=opts, conf=conf)
+    assert r.returncode == 1, r.stdout
+    assert why in r.stdout
+
+
+def test_the_count_follows_the_floor(tmp_path: Path) -> None:
+    """A 7 s floor derives apt's own default of 3: 1+2+4."""
+    opts = OPTS.replace("Retries=8", "Retries=3")
+    conf = CONF.replace('Retries "8"', 'Retries "3"')
+    lit = f"FROM x\nRUN apt-get {opts} update\n"
+    r = _run(
+        tmp_path, dockerfile=lit, makefile="", opts=opts, conf=conf, floor="7"
+    )
+    assert r.returncode == 0, r.stdout
+
+
+# -- rule 6: bootstrap.toml's literal -----------------------------------------
+
+BOOT = (
+    '[clang-rt.apt]\ncmd = [\n    "sh", "-c",\n'
+    "    \"o='{o}'; $s apt-get $o update -qq\",\n]\n"
+)
+
+
+def test_a_bootstrap_literal_equal_to_the_declaration_passes(
+    tmp_path: Path,
+) -> None:
+    r = _run(tmp_path, bootstrap=BOOT.format(o=OPTS))
+    assert r.returncode == 0, r.stdout
+
+
+def test_a_stale_bootstrap_literal_is_named(tmp_path: Path) -> None:
+    stale = (
+        "-o Acquire::Retries=3 -o Acquire::http::Timeout=30 "
+        "-o Acquire::https::Timeout=30"
+    )
+    r = _run(tmp_path, bootstrap=BOOT.format(o=stale))
+    assert r.returncode == 1, r.stdout
+    assert "bootstrap.toml:4: literal apt options differ" in r.stdout
+
+
+# -- rule 7: an apt older than 2.3 runs its update in the bounded loop --------
+
+OLD_BARE = (
+    "FROM x/debian:buster-slim\nARG APT_OPTS\n"
+    "RUN apt-get $APT_OPTS -o Acquire::Check-Valid-Until=false update\n"
+)
+GLIBC228 = REPO / "deploy" / "docker" / "Dockerfile.glibc228"
+
+
+def test_an_old_apt_update_outside_the_loop_is_named(tmp_path: Path) -> None:
+    r = _run(tmp_path, dockerfile=OLD_BARE)
+    assert r.returncode == 1, r.stdout
+    assert "runs an apt older than 2.3" in r.stdout
+
+
+def test_the_glibc228_loop_passes(tmp_path: Path) -> None:
+    """The real image's loop is the shape the rule accepts."""
+    r = _run(tmp_path, dockerfile=GLIBC228.read_text(encoding="utf-8"))
+    assert r.returncode == 0, r.stdout
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        # the W:/E: check dropped: a silent exit 0 passes again
+        (
+            "       && ! grep -q '^[WE]:' /tmp/apt-update.log; do",
+            "       ; do",
+        ),
+        # the cap no longer read out of APT_OPTS
+        (
+            "sed -n 's/.*Acquire::Retries::Delay::Maximum=",
+            "sed -n 's/.*Delay=",
+        ),
+        # no sleep: buster's own no-delay retry again
+        ('        sleep "$d"; \\\n', ""),
+    ],
+)
+def test_a_weakened_loop_is_named(tmp_path: Path, old: str, new: str) -> None:
+    text = GLIBC228.read_text(encoding="utf-8")
+    assert text.count(old) == 1, old
+    r = _run(tmp_path, dockerfile=text.replace(old, new))
+    assert r.returncode == 1, r.stdout
+    assert "not in the bounded loop" in r.stdout

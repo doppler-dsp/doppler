@@ -2085,7 +2085,7 @@ test_lifecycle (void)
           {
             DP_CHECK (dp_ratesync_configure_acquisition (a, L, 0.05) == DP_OK);
             dp_ratesync_set_presence (a, 1);
-            float _Complex ya, yb;
+            float _Complex ya = 0.0f, yb = 0.0f;
             for (size_t i = 0; i < cuts[ci]; i++)
               (void)ratesync_step (a, x[i], &ya);
             DP_CHECK (dp_ratesync_get_lifecycle (a)

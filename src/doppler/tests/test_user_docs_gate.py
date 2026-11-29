@@ -44,7 +44,16 @@ def _fixture(root: Path) -> Path:
         "src/doppler/sig/sig.pyi",
         "class Widget: ...\nclass WidgetStats: ...\ndef helper(): ...\n",
     )
-    _w(root, "just-makeit.toml", 'record_name = "WidgetStats"\n')
+    # The record where a real manifest declares it: on a method of a
+    # declared object (jm#2974: a bare top-level `record_name` was never
+    # read, and jm refuses it).
+    _w(
+        root,
+        "just-makeit.toml",
+        '[module.sig]\nobjects = ["widget"]\n\n'
+        '[widget]\n\n[[widget.methods]]\nname = "stats"\n'
+        'single = true\nrecord_name = "WidgetStats"\n',
+    )
     _w(
         root,
         "docs/api/python-sig.md",

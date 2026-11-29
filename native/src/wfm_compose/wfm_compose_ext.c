@@ -705,8 +705,6 @@ Synth_replace_symbols (SynthObject *self, PyObject *value)
     }
   if (self->_gen)
     {
-      /* Built from the config being replaced; the next
-         steps() builds it again from the new one. */
       dp_wfm_synth_destroy (self->_gen);
       self->_gen = NULL;
     }
@@ -744,8 +742,6 @@ Synth_replace_acq_code (SynthObject *self, PyObject *value)
     }
   if (self->_gen)
     {
-      /* Built from the config being replaced; the next
-         steps() builds it again from the new one. */
       dp_wfm_synth_destroy (self->_gen);
       self->_gen = NULL;
     }
@@ -783,8 +779,6 @@ Synth_replace_data_code (SynthObject *self, PyObject *value)
     }
   if (self->_gen)
     {
-      /* Built from the config being replaced; the next
-         steps() builds it again from the new one. */
       dp_wfm_synth_destroy (self->_gen);
       self->_gen = NULL;
     }
@@ -822,8 +816,6 @@ Synth_replace_sync (SynthObject *self, PyObject *value)
     }
   if (self->_gen)
     {
-      /* Built from the config being replaced; the next
-         steps() builds it again from the new one. */
       dp_wfm_synth_destroy (self->_gen);
       self->_gen = NULL;
     }
@@ -861,8 +853,6 @@ Synth_replace_crc (SynthObject *self, PyObject *value)
     }
   if (self->_gen)
     {
-      /* Built from the config being replaced; the next
-         steps() builds it again from the new one. */
       dp_wfm_synth_destroy (self->_gen);
       self->_gen = NULL;
     }
@@ -897,8 +887,6 @@ Synth_replace_frame (SynthObject *self, PyObject *value)
     }
   if (self->_gen)
     {
-      /* Built from the config being replaced; the next
-         steps() builds it again from the new one. */
       dp_wfm_synth_destroy (self->_gen);
       self->_gen = NULL;
     }
@@ -935,8 +923,6 @@ Synth_replace_bits (SynthObject *self, PyObject *value)
     }
   if (self->_gen)
     {
-      /* Built from the config being replaced; the next
-         steps() builds it again from the new one. */
       dp_wfm_synth_destroy (self->_gen);
       self->_gen = NULL;
     }
@@ -973,8 +959,6 @@ Synth_replace_data (SynthObject *self, PyObject *value)
     }
   if (self->_gen)
     {
-      /* Built from the config being replaced; the next
-         steps() builds it again from the new one. */
       dp_wfm_synth_destroy (self->_gen);
       self->_gen = NULL;
     }
@@ -1011,8 +995,6 @@ Synth_replace_fill (SynthObject *self, PyObject *value)
     }
   if (self->_gen)
     {
-      /* Built from the config being replaced; the next
-         steps() builds it again from the new one. */
       dp_wfm_synth_destroy (self->_gen);
       self->_gen = NULL;
     }
@@ -1050,8 +1032,6 @@ Synth_replace_mac_header (SynthObject *self, PyObject *value)
     }
   if (self->_gen)
     {
-      /* Built from the config being replaced; the next
-         steps() builds it again from the new one. */
       dp_wfm_synth_destroy (self->_gen);
       self->_gen = NULL;
     }
@@ -2042,11 +2022,22 @@ Synth_set_type (SynthObject *self, PyObject *value, void *closure)
                     s);
       return -1;
     }
+  /* gh-2272: a GIL-free call may still be running on this
+     object; new ones are refused from here, so wait for those. */
+  if (jm_inflight_wait (&self->_jm_inflight) < 0)
+    {
+      return -1;
+    }
   const char *_why = dp_wfm_source_set_type (&self->src, _i);
   if (_why)
     {
       PyErr_SetString (PyExc_ValueError, _why);
       return -1;
+    }
+  if (self->_gen)
+    {
+      dp_wfm_synth_destroy (self->_gen);
+      self->_gen = NULL;
     }
   return 0;
 }
@@ -2101,7 +2092,18 @@ Synth_set_freq (SynthObject *self, PyObject *value, void *closure)
         return -1;
       }
   }
+  /* gh-2272: a GIL-free call may still be running on this
+     object; new ones are refused from here, so wait for those. */
+  if (jm_inflight_wait (&self->_jm_inflight) < 0)
+    {
+      return -1;
+    }
   self->src = _jm_copy;
+  if (self->_gen)
+    {
+      dp_wfm_synth_destroy (self->_gen);
+      self->_gen = NULL;
+    }
   return 0;
 }
 static PyObject *
@@ -2155,7 +2157,18 @@ Synth_set_snr (SynthObject *self, PyObject *value, void *closure)
         return -1;
       }
   }
+  /* gh-2272: a GIL-free call may still be running on this
+     object; new ones are refused from here, so wait for those. */
+  if (jm_inflight_wait (&self->_jm_inflight) < 0)
+    {
+      return -1;
+    }
   self->src = _jm_copy;
+  if (self->_gen)
+    {
+      dp_wfm_synth_destroy (self->_gen);
+      self->_gen = NULL;
+    }
   return 0;
 }
 static PyObject *
@@ -2198,7 +2211,18 @@ Synth_set_snr_mode (SynthObject *self, PyObject *value, void *closure)
         return -1;
       }
   }
+  /* gh-2272: a GIL-free call may still be running on this
+     object; new ones are refused from here, so wait for those. */
+  if (jm_inflight_wait (&self->_jm_inflight) < 0)
+    {
+      return -1;
+    }
   self->src = _jm_copy;
+  if (self->_gen)
+    {
+      dp_wfm_synth_destroy (self->_gen);
+      self->_gen = NULL;
+    }
   return 0;
 }
 static PyObject *
@@ -2232,7 +2256,18 @@ Synth_set_seed (SynthObject *self, PyObject *value, void *closure)
         return -1;
       }
   }
+  /* gh-2272: a GIL-free call may still be running on this
+     object; new ones are refused from here, so wait for those. */
+  if (jm_inflight_wait (&self->_jm_inflight) < 0)
+    {
+      return -1;
+    }
   self->src = _jm_copy;
+  if (self->_gen)
+    {
+      dp_wfm_synth_destroy (self->_gen);
+      self->_gen = NULL;
+    }
   return 0;
 }
 static PyObject *
@@ -2258,7 +2293,18 @@ Synth_set_sps (SynthObject *self, PyObject *value, void *closure)
         return -1;
       }
   }
+  /* gh-2272: a GIL-free call may still be running on this
+     object; new ones are refused from here, so wait for those. */
+  if (jm_inflight_wait (&self->_jm_inflight) < 0)
+    {
+      return -1;
+    }
   self->src = _jm_copy;
+  if (self->_gen)
+    {
+      dp_wfm_synth_destroy (self->_gen);
+      self->_gen = NULL;
+    }
   return 0;
 }
 static PyObject *
@@ -2284,7 +2330,18 @@ Synth_set_pn_length (SynthObject *self, PyObject *value, void *closure)
         return -1;
       }
   }
+  /* gh-2272: a GIL-free call may still be running on this
+     object; new ones are refused from here, so wait for those. */
+  if (jm_inflight_wait (&self->_jm_inflight) < 0)
+    {
+      return -1;
+    }
   self->src = _jm_copy;
+  if (self->_gen)
+    {
+      dp_wfm_synth_destroy (self->_gen);
+      self->_gen = NULL;
+    }
   return 0;
 }
 static PyObject *
@@ -2327,7 +2384,18 @@ Synth_set_pn_poly (SynthObject *self, PyObject *value, void *closure)
         return -1;
       }
   }
+  /* gh-2272: a GIL-free call may still be running on this
+     object; new ones are refused from here, so wait for those. */
+  if (jm_inflight_wait (&self->_jm_inflight) < 0)
+    {
+      return -1;
+    }
   self->src = _jm_copy;
+  if (self->_gen)
+    {
+      dp_wfm_synth_destroy (self->_gen);
+      self->_gen = NULL;
+    }
   return 0;
 }
 static PyObject *
@@ -2369,7 +2437,18 @@ Synth_set_lfsr (SynthObject *self, PyObject *value, void *closure)
         return -1;
       }
   }
+  /* gh-2272: a GIL-free call may still be running on this
+     object; new ones are refused from here, so wait for those. */
+  if (jm_inflight_wait (&self->_jm_inflight) < 0)
+    {
+      return -1;
+    }
   self->src = _jm_copy;
+  if (self->_gen)
+    {
+      dp_wfm_synth_destroy (self->_gen);
+      self->_gen = NULL;
+    }
   return 0;
 }
 static PyObject *
@@ -2423,7 +2502,18 @@ Synth_set_level (SynthObject *self, PyObject *value, void *closure)
         return -1;
       }
   }
+  /* gh-2272: a GIL-free call may still be running on this
+     object; new ones are refused from here, so wait for those. */
+  if (jm_inflight_wait (&self->_jm_inflight) < 0)
+    {
+      return -1;
+    }
   self->src = _jm_copy;
+  if (self->_gen)
+    {
+      dp_wfm_synth_destroy (self->_gen);
+      self->_gen = NULL;
+    }
   return 0;
 }
 static PyObject *
@@ -2449,7 +2539,18 @@ Synth_set_background (SynthObject *self, PyObject *value, void *closure)
         return -1;
       }
   }
+  /* gh-2272: a GIL-free call may still be running on this
+     object; new ones are refused from here, so wait for those. */
+  if (jm_inflight_wait (&self->_jm_inflight) < 0)
+    {
+      return -1;
+    }
   self->src = _jm_copy;
+  if (self->_gen)
+    {
+      dp_wfm_synth_destroy (self->_gen);
+      self->_gen = NULL;
+    }
   return 0;
 }
 static PyObject *
@@ -2503,7 +2604,18 @@ Synth_set_f_end (SynthObject *self, PyObject *value, void *closure)
         return -1;
       }
   }
+  /* gh-2272: a GIL-free call may still be running on this
+     object; new ones are refused from here, so wait for those. */
+  if (jm_inflight_wait (&self->_jm_inflight) < 0)
+    {
+      return -1;
+    }
   self->src = _jm_copy;
+  if (self->_gen)
+    {
+      dp_wfm_synth_destroy (self->_gen);
+      self->_gen = NULL;
+    }
   return 0;
 }
 static PyObject *
@@ -2546,7 +2658,18 @@ Synth_set_span (SynthObject *self, PyObject *value, void *closure)
         return -1;
       }
   }
+  /* gh-2272: a GIL-free call may still be running on this
+     object; new ones are refused from here, so wait for those. */
+  if (jm_inflight_wait (&self->_jm_inflight) < 0)
+    {
+      return -1;
+    }
   self->src = _jm_copy;
+  if (self->_gen)
+    {
+      dp_wfm_synth_destroy (self->_gen);
+      self->_gen = NULL;
+    }
   return 0;
 }
 static PyObject *
@@ -2600,7 +2723,18 @@ Synth_set_doppler (SynthObject *self, PyObject *value, void *closure)
         return -1;
       }
   }
+  /* gh-2272: a GIL-free call may still be running on this
+     object; new ones are refused from here, so wait for those. */
+  if (jm_inflight_wait (&self->_jm_inflight) < 0)
+    {
+      return -1;
+    }
   self->src = _jm_copy;
+  if (self->_gen)
+    {
+      dp_wfm_synth_destroy (self->_gen);
+      self->_gen = NULL;
+    }
   return 0;
 }
 static PyObject *
@@ -2654,7 +2788,18 @@ Synth_set_doppler_rate (SynthObject *self, PyObject *value, void *closure)
         return -1;
       }
   }
+  /* gh-2272: a GIL-free call may still be running on this
+     object; new ones are refused from here, so wait for those. */
+  if (jm_inflight_wait (&self->_jm_inflight) < 0)
+    {
+      return -1;
+    }
   self->src = _jm_copy;
+  if (self->_gen)
+    {
+      dp_wfm_synth_destroy (self->_gen);
+      self->_gen = NULL;
+    }
   return 0;
 }
 static PyObject *
@@ -2680,7 +2825,18 @@ Synth_set_carrier_hz (SynthObject *self, PyObject *value, void *closure)
         return -1;
       }
   }
+  /* gh-2272: a GIL-free call may still be running on this
+     object; new ones are refused from here, so wait for those. */
+  if (jm_inflight_wait (&self->_jm_inflight) < 0)
+    {
+      return -1;
+    }
   self->src = _jm_copy;
+  if (self->_gen)
+    {
+      dp_wfm_synth_destroy (self->_gen);
+      self->_gen = NULL;
+    }
   return 0;
 }
 static PyObject *
@@ -2724,7 +2880,18 @@ Synth_set_doppler_lifetime (SynthObject *self, PyObject *value, void *closure)
         return -1;
       }
   }
+  /* gh-2272: a GIL-free call may still be running on this
+     object; new ones are refused from here, so wait for those. */
+  if (jm_inflight_wait (&self->_jm_inflight) < 0)
+    {
+      return -1;
+    }
   self->src = _jm_copy;
+  if (self->_gen)
+    {
+      dp_wfm_synth_destroy (self->_gen);
+      self->_gen = NULL;
+    }
   return 0;
 }
 static PyObject *
@@ -2766,7 +2933,18 @@ Synth_set_modulation (SynthObject *self, PyObject *value, void *closure)
         return -1;
       }
   }
+  /* gh-2272: a GIL-free call may still be running on this
+     object; new ones are refused from here, so wait for those. */
+  if (jm_inflight_wait (&self->_jm_inflight) < 0)
+    {
+      return -1;
+    }
   self->src = _jm_copy;
+  if (self->_gen)
+    {
+      dp_wfm_synth_destroy (self->_gen);
+      self->_gen = NULL;
+    }
   return 0;
 }
 static PyObject *
@@ -2808,7 +2986,18 @@ Synth_set_pulse (SynthObject *self, PyObject *value, void *closure)
         return -1;
       }
   }
+  /* gh-2272: a GIL-free call may still be running on this
+     object; new ones are refused from here, so wait for those. */
+  if (jm_inflight_wait (&self->_jm_inflight) < 0)
+    {
+      return -1;
+    }
   self->src = _jm_copy;
+  if (self->_gen)
+    {
+      dp_wfm_synth_destroy (self->_gen);
+      self->_gen = NULL;
+    }
   return 0;
 }
 static PyObject *
@@ -2834,7 +3023,18 @@ Synth_set_rrc_beta (SynthObject *self, PyObject *value, void *closure)
         return -1;
       }
   }
+  /* gh-2272: a GIL-free call may still be running on this
+     object; new ones are refused from here, so wait for those. */
+  if (jm_inflight_wait (&self->_jm_inflight) < 0)
+    {
+      return -1;
+    }
   self->src = _jm_copy;
+  if (self->_gen)
+    {
+      dp_wfm_synth_destroy (self->_gen);
+      self->_gen = NULL;
+    }
   return 0;
 }
 static PyObject *
@@ -2860,7 +3060,18 @@ Synth_set_rrc_span (SynthObject *self, PyObject *value, void *closure)
         return -1;
       }
   }
+  /* gh-2272: a GIL-free call may still be running on this
+     object; new ones are refused from here, so wait for those. */
+  if (jm_inflight_wait (&self->_jm_inflight) < 0)
+    {
+      return -1;
+    }
   self->src = _jm_copy;
+  if (self->_gen)
+    {
+      dp_wfm_synth_destroy (self->_gen);
+      self->_gen = NULL;
+    }
   return 0;
 }
 static PyObject *
@@ -2966,7 +3177,18 @@ Synth_set_acq_reps (SynthObject *self, PyObject *value, void *closure)
         return -1;
       }
   }
+  /* gh-2272: a GIL-free call may still be running on this
+     object; new ones are refused from here, so wait for those. */
+  if (jm_inflight_wait (&self->_jm_inflight) < 0)
+    {
+      return -1;
+    }
   self->src = _jm_copy;
+  if (self->_gen)
+    {
+      dp_wfm_synth_destroy (self->_gen);
+      self->_gen = NULL;
+    }
   return 0;
 }
 static PyObject *
@@ -3065,7 +3287,18 @@ Synth_set_symbol_rate (SynthObject *self, PyObject *value, void *closure)
         return -1;
       }
   }
+  /* gh-2272: a GIL-free call may still be running on this
+     object; new ones are refused from here, so wait for those. */
+  if (jm_inflight_wait (&self->_jm_inflight) < 0)
+    {
+      return -1;
+    }
   self->src = _jm_copy;
+  if (self->_gen)
+    {
+      dp_wfm_synth_destroy (self->_gen);
+      self->_gen = NULL;
+    }
   return 0;
 }
 static PyObject *
@@ -3091,7 +3324,18 @@ Synth_set_dsss_code_only (SynthObject *self, PyObject *value, void *closure)
         return -1;
       }
   }
+  /* gh-2272: a GIL-free call may still be running on this
+     object; new ones are refused from here, so wait for those. */
+  if (jm_inflight_wait (&self->_jm_inflight) < 0)
+    {
+      return -1;
+    }
   self->src = _jm_copy;
+  if (self->_gen)
+    {
+      dp_wfm_synth_destroy (self->_gen);
+      self->_gen = NULL;
+    }
   return 0;
 }
 static PyObject *
@@ -3214,7 +3458,18 @@ Synth_set_data_len (SynthObject *self, PyObject *value, void *closure)
         return -1;
       }
   }
+  /* gh-2272: a GIL-free call may still be running on this
+     object; new ones are refused from here, so wait for those. */
+  if (jm_inflight_wait (&self->_jm_inflight) < 0)
+    {
+      return -1;
+    }
   self->src = _jm_copy;
+  if (self->_gen)
+    {
+      dp_wfm_synth_destroy (self->_gen);
+      self->_gen = NULL;
+    }
   return 0;
 }
 static PyObject *
@@ -3300,7 +3555,18 @@ Synth_set_code_only_symbols (SynthObject *self, PyObject *value, void *closure)
         return -1;
       }
   }
+  /* gh-2272: a GIL-free call may still be running on this
+     object; new ones are refused from here, so wait for those. */
+  if (jm_inflight_wait (&self->_jm_inflight) < 0)
+    {
+      return -1;
+    }
   self->src = _jm_copy;
+  if (self->_gen)
+    {
+      dp_wfm_synth_destroy (self->_gen);
+      self->_gen = NULL;
+    }
   return 0;
 }
 static PyObject *
@@ -3344,7 +3610,18 @@ Synth_set_frame_symbols (SynthObject *self, PyObject *value, void *closure)
         return -1;
       }
   }
+  /* gh-2272: a GIL-free call may still be running on this
+     object; new ones are refused from here, so wait for those. */
+  if (jm_inflight_wait (&self->_jm_inflight) < 0)
+    {
+      return -1;
+    }
   self->src = _jm_copy;
+  if (self->_gen)
+    {
+      dp_wfm_synth_destroy (self->_gen);
+      self->_gen = NULL;
+    }
   return 0;
 }
 static PyObject *
@@ -3360,11 +3637,22 @@ Synth_set_wlan (SynthObject *self, PyObject *value, void *closure)
   int _v = 0;
   if (!PyArg_Parse (value, "i", &_v))
     return -1;
+  /* gh-2272: a GIL-free call may still be running on this
+     object; new ones are refused from here, so wait for those. */
+  if (jm_inflight_wait (&self->_jm_inflight) < 0)
+    {
+      return -1;
+    }
   const char *_why = dp_wfm_source_set_wlan (&self->src, _v);
   if (_why)
     {
       PyErr_SetString (PyExc_ValueError, _why);
       return -1;
+    }
+  if (self->_gen)
+    {
+      dp_wfm_synth_destroy (self->_gen);
+      self->_gen = NULL;
     }
   return 0;
 }
@@ -3405,11 +3693,22 @@ Synth_set_constellation (SynthObject *self, PyObject *value, void *closure)
                     s);
       return -1;
     }
+  /* gh-2272: a GIL-free call may still be running on this
+     object; new ones are refused from here, so wait for those. */
+  if (jm_inflight_wait (&self->_jm_inflight) < 0)
+    {
+      return -1;
+    }
   const char *_why = dp_wfm_source_set_constellation (&self->src, _i);
   if (_why)
     {
       PyErr_SetString (PyExc_ValueError, _why);
       return -1;
+    }
+  if (self->_gen)
+    {
+      dp_wfm_synth_destroy (self->_gen);
+      self->_gen = NULL;
     }
   return 0;
 }
@@ -3448,11 +3747,22 @@ Synth_set_code_rate (SynthObject *self, PyObject *value, void *closure)
           "invalid code_rate '%s' (choices: 1/2, 2/3, 3/4, 5/6, auto)", s);
       return -1;
     }
+  /* gh-2272: a GIL-free call may still be running on this
+     object; new ones are refused from here, so wait for those. */
+  if (jm_inflight_wait (&self->_jm_inflight) < 0)
+    {
+      return -1;
+    }
   const char *_why = dp_wfm_source_set_code_rate (&self->src, _i);
   if (_why)
     {
       PyErr_SetString (PyExc_ValueError, _why);
       return -1;
+    }
+  if (self->_gen)
+    {
+      dp_wfm_synth_destroy (self->_gen);
+      self->_gen = NULL;
     }
   return 0;
 }
@@ -3479,7 +3789,18 @@ Synth_set_scrambler_init (SynthObject *self, PyObject *value, void *closure)
         return -1;
       }
   }
+  /* gh-2272: a GIL-free call may still be running on this
+     object; new ones are refused from here, so wait for those. */
+  if (jm_inflight_wait (&self->_jm_inflight) < 0)
+    {
+      return -1;
+    }
   self->src = _jm_copy;
+  if (self->_gen)
+    {
+      dp_wfm_synth_destroy (self->_gen);
+      self->_gen = NULL;
+    }
   return 0;
 }
 static PyObject *
@@ -3528,7 +3849,18 @@ Synth_set_window (SynthObject *self, PyObject *value, void *closure)
         return -1;
       }
   }
+  /* gh-2272: a GIL-free call may still be running on this
+     object; new ones are refused from here, so wait for those. */
+  if (jm_inflight_wait (&self->_jm_inflight) < 0)
+    {
+      return -1;
+    }
   self->src = _jm_copy;
+  if (self->_gen)
+    {
+      dp_wfm_synth_destroy (self->_gen);
+      self->_gen = NULL;
+    }
   return 0;
 }
 static PyObject *
@@ -3575,7 +3907,18 @@ Synth_set_mac (SynthObject *self, PyObject *value, void *closure)
         return -1;
       }
   }
+  /* gh-2272: a GIL-free call may still be running on this
+     object; new ones are refused from here, so wait for those. */
+  if (jm_inflight_wait (&self->_jm_inflight) < 0)
+    {
+      return -1;
+    }
   self->src = _jm_copy;
+  if (self->_gen)
+    {
+      dp_wfm_synth_destroy (self->_gen);
+      self->_gen = NULL;
+    }
   return 0;
 }
 static PyObject *
@@ -3618,7 +3961,18 @@ Synth_set_gap (SynthObject *self, PyObject *value, void *closure)
         return -1;
       }
   }
+  /* gh-2272: a GIL-free call may still be running on this
+     object; new ones are refused from here, so wait for those. */
+  if (jm_inflight_wait (&self->_jm_inflight) < 0)
+    {
+      return -1;
+    }
   self->src = _jm_copy;
+  if (self->_gen)
+    {
+      dp_wfm_synth_destroy (self->_gen);
+      self->_gen = NULL;
+    }
   return 0;
 }
 static PyObject *
@@ -3634,11 +3988,22 @@ Synth_set_bandwidth (SynthObject *self, PyObject *value, void *closure)
   double _v = 0.0;
   if (!PyArg_Parse (value, "d", &_v))
     return -1;
+  /* gh-2272: a GIL-free call may still be running on this
+     object; new ones are refused from here, so wait for those. */
+  if (jm_inflight_wait (&self->_jm_inflight) < 0)
+    {
+      return -1;
+    }
   const char *_why = dp_wfm_source_set_bandwidth (&self->src, _v);
   if (_why)
     {
       PyErr_SetString (PyExc_ValueError, _why);
       return -1;
+    }
+  if (self->_gen)
+    {
+      dp_wfm_synth_destroy (self->_gen);
+      self->_gen = NULL;
     }
   return 0;
 }
@@ -3695,9 +4060,21 @@ static int
 Synth_set_fs (SynthObject *self, PyObject *value, void *closure)
 {
   (void)closure;
-  self->fs = PyFloat_AsDouble (value);
+  double _v = PyFloat_AsDouble (value);
   if (PyErr_Occurred ())
     return -1;
+  /* gh-2272: a GIL-free call may still be running on this
+     object; new ones are refused from here, so wait for those. */
+  if (jm_inflight_wait (&self->_jm_inflight) < 0)
+    {
+      return -1;
+    }
+  self->fs = _v;
+  if (self->_gen)
+    {
+      dp_wfm_synth_destroy (self->_gen);
+      self->_gen = NULL;
+    }
   return 0;
 }
 
@@ -4204,7 +4581,10 @@ static PyMethodDef Synth_methods[] = {
     "Generate the next *n* samples of this source on its own.\n"
     "\n"
     "The first call builds the generator from this configuration, through\n"
-    "`dp_wfm_source_to_synth`; later calls continue it.\n"
+    "`dp_wfm_source_to_synth`; later calls continue it, until a field or\n"
+    "`fs` of this source is assigned (gh-2758): that drops it, and the next\n"
+    "call builds it again from the new value, so the samples restart.\n"
+    "`reset()` rewinds without rebuilding.\n"
     "\n"
     "Parameters\n"
     "----------\n"
@@ -4229,7 +4609,10 @@ static PyMethodDef Synth_methods[] = {
     "Generate the next sample of this source on its own.\n"
     "\n"
     "The first call builds the generator from this configuration, through\n"
-    "`dp_wfm_source_to_synth`; later calls continue it.\n"
+    "`dp_wfm_source_to_synth`; later calls continue it, until a field or\n"
+    "`fs` of this source is assigned (gh-2758): that drops it, and the next\n"
+    "call builds it again from the new value, so the samples restart.\n"
+    "`reset()` rewinds without rebuilding.\n"
     "\n"
     "Returns\n"
     "-------\n"
@@ -4876,9 +5259,9 @@ typedef struct
 static wfm_source_t *
 _Segment_sources_c (PyObject *sources, size_t *n_out)
 {
-  /* NULL on an instance whose __init__ never ran (Seg.__new__(Seg), a
-   * subclass that skips it): no sources, not a crash. */
-  Py_ssize_t    ns = sources ? PyList_GET_SIZE (sources) : 0;
+  /* Never NULL (gh-2750): `__new__` allocates the list, so a Segment
+   * whose __init__ never ran has no sources, not a crash. */
+  Py_ssize_t    ns = PyList_GET_SIZE (sources);
   wfm_source_t *srcs
       = (wfm_source_t *)calloc ((size_t)(ns ? ns : 1), sizeof *srcs);
   if (!srcs)
@@ -4907,6 +5290,27 @@ Segment_dealloc (SegmentObject *self)
 {
   Py_XDECREF (self->sources);
   Py_TYPE (self)->tp_free ((PyObject *)self);
+}
+
+/* gh-2750: the type is a base type, so `__new__` alone (or a subclass whose
+   `__init__` skips ours) hands out an object nothing initialised. Its
+   `sources` is the empty list from here, never NULL, so no reader guards
+   it; `tp_init` and `sum` replace it. */
+static PyObject *
+Segment_new (PyTypeObject *type, PyObject *args, PyObject *kwds)
+{
+  (void)args;
+  (void)kwds;
+  SegmentObject *self = (SegmentObject *)type->tp_alloc (type, 0);
+  if (!self)
+    return NULL;
+  self->sources = PyList_New (0);
+  if (!self->sources)
+    {
+      Py_DECREF (self);
+      return NULL;
+    }
+  return (PyObject *)self;
 }
 
 static int
@@ -6994,7 +7398,7 @@ static PyTypeObject SegmentType = {
   PyVarObject_HEAD_INIT (NULL, 0).tp_name = "doppler.wfm.Segment",
   .tp_basicsize                           = sizeof (SegmentObject),
   .tp_flags   = Py_TPFLAGS_DEFAULT | Py_TPFLAGS_BASETYPE,
-  .tp_new     = PyType_GenericNew,
+  .tp_new     = Segment_new,
   .tp_init    = (initproc)Segment_init,
   .tp_dealloc = (destructor)Segment_dealloc,
   .tp_getset  = Segment_getset,
@@ -7522,6 +7926,25 @@ Timeline_dealloc (TimelineObject *self)
   Py_TYPE (self)->tp_free ((PyObject *)self);
 }
 
+/* gh-2750: `segments` is the empty list from `__new__` on, as a Segment's
+   `sources` is, so an un-initialised timeline reads as empty. */
+static PyObject *
+Timeline_new (PyTypeObject *type, PyObject *args, PyObject *kwds)
+{
+  (void)args;
+  (void)kwds;
+  TimelineObject *self = (TimelineObject *)type->tp_alloc (type, 0);
+  if (!self)
+    return NULL;
+  self->segments = PyList_New (0);
+  if (!self->segments)
+    {
+      Py_DECREF (self);
+      return NULL;
+    }
+  return (PyObject *)self;
+}
+
 static int
 Timeline_init (TimelineObject *self, PyObject *args, PyObject *kwds)
 {
@@ -7593,7 +8016,7 @@ static PyTypeObject TimelineType = {
   PyVarObject_HEAD_INIT (NULL, 0).tp_name = "doppler.wfm.Timeline",
   .tp_basicsize                           = sizeof (TimelineObject),
   .tp_flags      = Py_TPFLAGS_DEFAULT | Py_TPFLAGS_BASETYPE,
-  .tp_new        = PyType_GenericNew,
+  .tp_new        = Timeline_new,
   .tp_init       = (initproc)Timeline_init,
   .tp_dealloc    = (destructor)Timeline_dealloc,
   .tp_iter       = (getiterfunc)Timeline_iter,
@@ -7900,6 +8323,22 @@ Composer_dealloc (ComposerObject *self)
     dp_wfm_compose_destroy (self->state);
   jm_inflight_free (&self->_jm_inflight);
   Py_TYPE (self)->tp_free ((PyObject *)self);
+}
+
+/* gh-2750: the type is a base type, so `__new__` alone (or a subclass whose
+   `__init__` skips ours) hands out a composer with no state. It is born
+   closed: every method and getter already refuses a closed composer, where
+   a zeroed one read `self->state` through NULL. `tp_init` opens it. */
+static PyObject *
+Composer_new (PyTypeObject *type, PyObject *args, PyObject *kwds)
+{
+  (void)args;
+  (void)kwds;
+  ComposerObject *self = (ComposerObject *)type->tp_alloc (type, 0);
+  if (!self)
+    return NULL;
+  self->destroyed = 1;
+  return (PyObject *)self;
 }
 
 static int
@@ -8903,7 +9342,7 @@ static PyTypeObject ComposerType = {
   PyVarObject_HEAD_INIT (NULL, 0).tp_name = "doppler.wfm.Composer",
   .tp_basicsize                           = sizeof (ComposerObject),
   .tp_flags   = Py_TPFLAGS_DEFAULT | Py_TPFLAGS_BASETYPE,
-  .tp_new     = PyType_GenericNew,
+  .tp_new     = Composer_new,
   .tp_init    = (initproc)Composer_init,
   .tp_dealloc = (destructor)Composer_dealloc,
   .tp_getset  = Composer_getset,

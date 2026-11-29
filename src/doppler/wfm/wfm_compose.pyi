@@ -419,7 +419,10 @@ class Synth:
         """Generate the next *n* samples of this source on its own.
 
         The first call builds the generator from this configuration, through
-        `dp_wfm_source_to_synth`; later calls continue it.
+        `dp_wfm_source_to_synth`; later calls continue it, until a field or
+        `fs` of this source is assigned (gh-2758): that drops it, and the next
+        call builds it again from the new value, so the samples restart.
+        `reset()` rewinds without rebuilding.
 
         Parameters
         ----------
@@ -443,7 +446,10 @@ class Synth:
         """Generate the next sample of this source on its own.
 
         The first call builds the generator from this configuration, through
-        `dp_wfm_source_to_synth`; later calls continue it.
+        `dp_wfm_source_to_synth`; later calls continue it, until a field or
+        `fs` of this source is assigned (gh-2758): that drops it, and the next
+        call builds it again from the new value, so the samples restart.
+        `reset()` rewinds without rebuilding.
 
         Returns
         -------

@@ -92,7 +92,7 @@ class CarrierAcquisition:
         zero_pad: int = 4,
         window: Literal["hann", "kaiser", "blackman-harris"] = "hann",
         beta: float = 0.0,
-        psd_template: npt.NDArray[np.float32] = ...,
+        psd_template: npt.NDArray[np.float32] | None = None,
         pfa: float = 1e-3,
         pd: float = 0.9,
         design_snr: float = 2.0,

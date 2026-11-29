@@ -138,7 +138,12 @@ CarrierAcquisitionObj_init (CarrierAcquisitionObject *self, PyObject *args,
   size_t         max_n_blocks     = (size_t)max_n_blocks_raw;
   PyArrayObject *psd_template_arr = NULL;
   size_t         psd_template_len = 0;
-  if (psd_template_obj && psd_template_obj != Py_None)
+  if (psd_template_obj && psd_template_obj != Py_None
+      && !(PyArray_Check (psd_template_obj)
+               ? PyArray_SIZE ((PyArrayObject *)psd_template_obj) == 0
+               : (PyList_Check (psd_template_obj)
+                  || PyTuple_Check (psd_template_obj))
+                     && PySequence_Size (psd_template_obj) == 0))
     {
       psd_template_arr = jm_array_arg (psd_template_obj, NPY_FLOAT,
                                        NPY_ARRAY_C_CONTIGUOUS, "psd_template");
@@ -146,7 +151,15 @@ CarrierAcquisitionObj_init (CarrierAcquisitionObject *self, PyObject *args,
         {
           return -1;
         }
-      psd_template_len = (size_t)PyArray_SIZE (psd_template_arr);
+      if (PyArray_SIZE (psd_template_arr) == 0)
+        {
+          Py_DECREF (psd_template_arr);
+          psd_template_arr = NULL;
+        }
+      else
+        {
+          psd_template_len = (size_t)PyArray_SIZE (psd_template_arr);
+        }
     }
   self->handle = dp_carrier_acq_create (
       sample_rate_hz, symbol_rate_hz, resolution_hz, zero_pad, window, beta,

@@ -7,7 +7,6 @@ backing      = "dp_wfm_compose"
 capsule_name = "doppler.wfm.compose_state"
 package      = "wfm"
 header       = "doppler/wfm/wfm_compose.h"
-composes     = ["wfm_synth"]
 sample_type  = true
 # doppler#1696: a refused scene raises its reason (just-makeit gh-1755/1758).
 # The create takes a trailing `const char **why`, filled from
@@ -841,7 +840,6 @@ loop = ["once", "repeat", "continuous"]
 
 [module.wfm_compose.oo]
 factories = ["tone", "noise", "pn", "bpsk", "qpsk", "chirp", "bits"]
-emit = "ctypes"
 discriminant = "type"
 composer_type_name = "Composer"
 

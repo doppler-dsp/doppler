@@ -37,6 +37,13 @@ CONF = (
 FLOOR = "104"
 
 
+def _git_add_all(root: Path) -> None:
+    """The gate reads git's index, so a seeded tree is a tracked one."""
+    if not (root / ".git").exists():
+        subprocess.run(["git", "init", "-q", str(root)], check=True)
+    subprocess.run(["git", "-C", str(root), "add", "-A"], check=True)
+
+
 def _argv(
     root: Path, opts: str = OPTS, conf: str = CONF, floor: str = FLOOR
 ) -> list[str]:
@@ -90,6 +97,7 @@ def _run(
     w = tmp_path / ".github" / "workflows"
     w.mkdir(parents=True)
     (w / "w.yml").write_text(workflow or "jobs: {}\n", encoding="utf-8")
+    _git_add_all(tmp_path)
     return subprocess.run(
         _argv(tmp_path, opts, conf, floor),
         capture_output=True,
@@ -204,6 +212,7 @@ def test_a_release_build_without_the_build_arg_is_named(
 
 
 def test_no_dockerfiles_is_not_a_pass(tmp_path: Path) -> None:
+    _git_add_all(tmp_path)
     r = subprocess.run(
         _argv(tmp_path),
         capture_output=True,
@@ -415,3 +424,29 @@ def test_a_weakened_loop_is_named(tmp_path: Path, old: str, new: str) -> None:
     r = _run(tmp_path, dockerfile=text.replace(old, new))
     assert r.returncode == 1, r.stdout
     assert "not in the bounded loop" in r.stdout
+
+
+# -- the tree is git's, not the filesystem's ----------------------------------
+
+STALE = "FROM x\nRUN apt-get update && apt-get install -y curl\n"
+
+
+def test_an_untracked_stale_copy_is_ignored(tmp_path: Path) -> None:
+    """A nested worktree's copy (.claude/worktrees/*) is not the tree."""
+    r = _run(tmp_path)
+    assert r.returncode == 0, r.stdout
+    nested = tmp_path / ".claude" / "worktrees" / "w" / "deploy" / "docker"
+    nested.mkdir(parents=True)
+    (nested / "Dockerfile.glibc228").write_text(STALE, encoding="utf-8")
+    r = subprocess.run(_argv(tmp_path), capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout
+
+
+def test_a_tracked_stale_copy_is_caught(tmp_path: Path) -> None:
+    """The same file, once git tracks it, is held like any other."""
+    nested = tmp_path / "other" / "deploy" / "docker"
+    nested.mkdir(parents=True)
+    (nested / "Dockerfile.glibc228").write_text(STALE, encoding="utf-8")
+    r = _run(tmp_path)
+    assert r.returncode == 1, r.stdout
+    assert "other/deploy/docker/Dockerfile.glibc228" in r.stdout

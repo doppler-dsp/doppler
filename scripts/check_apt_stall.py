@@ -64,6 +64,7 @@ from __future__ import annotations
 
 import argparse
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -219,19 +220,42 @@ def check_old_apt(f: Path, root: Path) -> list[str]:
     return bad
 
 
+def tracked(root: Path) -> list[Path]:
+    """The files git tracks under @p root, never the working tree.
+
+    A walk of the filesystem also finds what git does not hold: a nested
+    worktree's copies (``.claude/worktrees/*/deploy/docker/...``), a build
+    tree, a virtualenv. A stale copy there turned the gate red on a branch
+    whose tracked tree was clean, so the gate reads ``git ls-files``.
+    """
+    out = subprocess.run(
+        ["git", "-C", str(root), "ls-files", "-z"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    return sorted(root / p for p in out.split("\0") if p)
+
+
 def dockerfiles(root: Path) -> list[Path]:
-    """Tracked-tree Dockerfiles, skipping build trees and virtualenvs."""
-    skip = {".git", ".venv", "build", "node_modules"}
-    return sorted(
+    """Tracked Dockerfiles: ``Dockerfile*`` or ``*.Dockerfile``."""
+    return [
         f
-        for f in root.rglob("*")
+        for f in tracked(root)
         if f.is_file()
         and (f.name.startswith("Dockerfile") or f.name.endswith(".Dockerfile"))
-        and not any(
-            p in skip or p.startswith("build-")
-            for p in f.relative_to(root).parts
-        )
-    )
+    ]
+
+
+def _tracked_sh(root: Path) -> list[Path]:
+    """Tracked shell scripts under scripts/ and tests/."""
+    return [
+        f
+        for f in tracked(root)
+        if f.suffix == ".sh"
+        and f.relative_to(root).parts[0] in ("scripts", "tests")
+        and f.is_file()
+    ]
 
 
 def _apt_problem(args: str, want: dict[str, str]) -> str | None:
@@ -359,18 +383,14 @@ def _first_network_apt(text: str) -> int | None:
 def _launch_files(root: Path) -> list[Path]:
     """The Makefile and tracked shell scripts: where a container is run."""
     out = [root / "Makefile"] if (root / "Makefile").is_file() else []
-    for d in ("scripts", "tests"):
-        out += sorted((root / d).rglob("*.sh")) if (root / d).is_dir() else []
-    return out
+    return out + _tracked_sh(root)
 
 
 def check_runs(root: Path) -> tuple[list[str], int]:
     """Rule 4 (problems, launches checked): container-run apt scripts."""
-    by_name = {}
-    for d in ("scripts", "tests"):
-        if (root / d).is_dir():
-            for f in (root / d).rglob("*.sh"):
-                by_name.setdefault(f.name, f)
+    by_name: dict[str, Path] = {}
+    for f in _tracked_sh(root):
+        by_name.setdefault(f.name, f)
     bad, seen = [], set()
     launches = 0
     for lf in _launch_files(root):

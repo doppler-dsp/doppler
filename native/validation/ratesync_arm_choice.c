@@ -367,12 +367,18 @@ run_free (run_t *w)
   free (w->arm);
 }
 
-/* The place on the grid of record `i`: a low-discrepancy sequence. */
+/* The place on the grid of record `i`: one in each of `nu` equal steps,
+   at an uneven point within its step. Even steps alone put every place the
+   same way into a converter arm (0.5 / places lands on arm boundaries),
+   which loses the half arm a truncated phase is past one; a golden-ratio
+   sequence alone converges so slowly at a whole sps that 256 places read
+   an eye 5e-4 symbol off (it was once taken for the converter's). Records
+   past `nu` go round again. */
 static double
 place_u (int i)
 {
-  const double v = (i + 0.5) * 0.6180339887498949;
-  return v - floor (v);
+  const double f = (double)i * 0.6180339887498949;
+  return ((double)(i % nu) + (f - floor (f))) / (double)nu;
 }
 
 /* `nsym` symbols through the bank's converter, the on-time output of symbol
@@ -662,9 +668,10 @@ pulse_pin (const bank_t *b, const place_t *pl, const plan_t *p, size_t d)
     return -1.0;
   for (int iu = 0; iu < NPIN; iu++)
     {
-      run_t w, ph;
-      if (run (&w, b, p, 0.0, iu, d, 256, DATA_RANDOM, 0.0, 0)
-          || run (&ph, b, p, 0.0, iu, d, 256, DATA_RANDOM, 0.0, 1))
+      run_t     w, ph;
+      const int at = iu * (nu / NPIN); /* across the grid */
+      if (run (&w, b, p, 0.0, at, d, 256, DATA_RANDOM, 0.0, 0)
+          || run (&ph, b, p, 0.0, at, d, 256, DATA_RANDOM, 0.0, 1))
         return -1.0;
       for (size_t j = SKIP + (size_t)nn; j + SKIP + (size_t)nn < w.nsym; j++)
         {
@@ -783,11 +790,9 @@ noise_pin (const bank_t *b, const plan_t *p, size_t d, double sigma)
 
 #define OFF_ESN0_DB 10.0 /* the second level the same bank is read at     */
 /* The library's eye against the measured one, symbols. The largest gap is
-   8e-4 at --check size, sps 4 behind a halfband, 0.00055 of it not known
-   (#3465). At m 1 the bound is tighter: a measurement cut at three
-   neighbors a side reads 0.0016 short there, which it must refuse. */
-#define DERIVED_TOL_M1 8e-4
-#define DERIVED_TOL 1.0e-3
+   3e-4, at --check size behind a halfband and at full size on 64 arms; a
+   measurement cut at three neighbors a side reads 1.6e-3 short at m 1. */
+#define DERIVED_TOL 6e-4
 
 /* (m4)'s rule, as posted on #3442 before these plans were run: 0.1 dB on
    the better of (o1), (o2); its eye derivable within 0.002 symbol; and, the
@@ -942,14 +947,12 @@ run_plan (const plan_t *p)
     }
   if (p->m1_reg && cands == C_N && m1_rule (p, d, bank, data, delta, res))
     return 1;
-  /* The library's eye from the tables, held to the one measured through the
-     converter. At m 1 the bound is tighter: a measurement cut at three
-     neighbors a side reads 0.0016 short there, which it must refuse. */
+  /* the library's eye from the tables, held to the one measured through
+     the converter */
   const double tables = dp_RateConverter_get_data_eye (bo.rc);
   printf ("  eye of (o) from the tables %+.5f, measured %+.5f\n", tables,
           data[C_O1]);
-  DP_CHECK_MSG (fabs (tables - data[C_O1])
-                    <= (p->m == 1 ? DERIVED_TOL_M1 : DERIVED_TOL),
+  DP_CHECK_MSG (fabs (tables - data[C_O1]) <= DERIVED_TOL,
                 "the tables' eye is the measured one");
   nsym_eye = eye_len;
   /* the instrument */

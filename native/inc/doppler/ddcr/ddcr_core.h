@@ -172,7 +172,8 @@ extern "C"
    * arms. RC_ARM_SYMBOL and RC_ARM_UNIT_NOISE build the optimum arms with
    * the derivative tables beside them, which a derivative-bank timing
    * detector reads through dp_ddcr_execute_ctrl_push_pair()
-   * (docs/design/ratesync-timing.md, 9.1). The real-input twin of dp_ddc_create_matched_scaled().
+   * (docs/design/ratesync-timing.md, 9.1). The real-input twin of
+   * dp_ddc_create_matched_scaled().
    *
    * @param norm_freq  As dp_ddcr_create_matched().
    * @param rate       As dp_ddcr_create_matched().
@@ -562,8 +563,8 @@ extern "C"
    * documents. A derivative-bank detector forms `Re{ conj(cu y) dy }`
    * from them and holds no table of its own. A front end with no
    * derivative table (dp_ddcr_has_derivative() is 0) writes 0 to @p dout
-   * and @p cu. The real-input twin of dp_ddc_execute_ctrl_push_pair(). On a push the halfband
-   * swallows, it writes nothing and returns 0.
+   * and @p cu. The real-input twin of dp_ddc_execute_ctrl_push_pair().
+   * On a push the halfband swallows, it writes nothing and returns 0.
    *
    * @param s         Must be non-NULL.
    * @param x         One input sample.

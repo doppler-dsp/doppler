@@ -44,7 +44,12 @@ def _run(
     dockerfile: str = GOOD,
     makefile: str = BUILD,
     workflow: str = "",
+    scripts: dict[str, str] | None = None,
 ):
+    for name, body in (scripts or {}).items():
+        f = tmp_path / "tests" / "install" / name
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(body, encoding="utf-8")
     d = tmp_path / "deploy" / "docker"
     d.mkdir(parents=True)
     (d / "Dockerfile.x").write_text(dockerfile, encoding="utf-8")
@@ -170,3 +175,78 @@ def test_no_dockerfiles_is_not_a_pass(tmp_path: Path) -> None:
     )
     assert r.returncode == 1
     assert "nothing was checked" in r.stdout
+
+
+# Rule 4: a container started with `docker run` never reads the host's
+# apt.conf either (#3437 review: package-linux-smoke's stock distros).
+SMOKE_OK = (
+    "#!/bin/bash\nSRC=/w\n"
+    '. "$SRC/tests/install/apt-stall.sh"\n'
+    "apt-get update -q\n"
+)
+SMOKE_LATE = (
+    "#!/bin/bash\napt-get update -q\n. /w/tests/install/apt-stall.sh\n"
+)
+LAUNCH = (
+    "smoke:\n"
+    "\tdocker run --rm -e APT_STALL_CONFIG -v $(CURDIR):/w x \\\n"
+    "\t    bash tests/install/smoke.sh /w\n"
+)
+HOST = (
+    "#!/bin/bash\n"
+    'run() { "$CONTAINER" run --rm {E}"$@"; }\n'
+    "if ! run -v /src:/w img bash /w/tests/install/smoke.sh; then\n"
+    "  exit 1\nfi\n"
+)
+
+
+def test_a_container_launch_that_passes_the_stall_config_passes(
+    tmp_path: Path,
+) -> None:
+    r = _run(tmp_path, makefile=LAUNCH, scripts={"smoke.sh": SMOKE_OK})
+    assert r.returncode == 0, r.stdout
+    assert "1 container launch(es)" in r.stdout
+
+
+def test_a_container_launch_without_the_stall_config_is_named(
+    tmp_path: Path,
+) -> None:
+    """The #3437 review's shape: package-linux-smoke's docker run."""
+    mk = LAUNCH.replace("-e APT_STALL_CONFIG ", "")
+    r = _run(tmp_path, makefile=mk, scripts={"smoke.sh": SMOKE_OK})
+    assert r.returncode == 1, r.stdout
+    assert "runs tests/install/smoke.sh" in r.stdout
+    assert "passes no -e APT_STALL_CONFIG" in r.stdout
+
+
+def test_a_script_whose_apt_runs_before_the_drop_in_is_named(
+    tmp_path: Path,
+) -> None:
+    r = _run(tmp_path, makefile=LAUNCH, scripts={"smoke.sh": SMOKE_LATE})
+    assert r.returncode == 1, r.stdout
+    assert "before it sources tests/install/apt-stall.sh" in r.stdout
+
+
+@pytest.mark.parametrize(("e", "ok"), [("-e APT_STALL_CONFIG ", 0), ("", 1)])
+def test_a_wrapper_called_under_if_is_held_by_its_definition(
+    tmp_path: Path, e: str, ok: int
+) -> None:
+    """docs-walk-host.sh's form: `if ! run ...; then`, run() wraps the call."""
+    r = _run(
+        tmp_path,
+        makefile="",
+        scripts={"smoke.sh": SMOKE_OK, "host.sh": HOST.replace("{E}", e)},
+    )
+    assert r.returncode == ok, r.stdout
+    if ok:
+        assert "tests/install/host.sh:3: runs tests/install/smoke.sh" in (
+            r.stdout
+        )
+
+
+def test_a_launched_script_with_no_apt_is_not_held(tmp_path: Path) -> None:
+    mk = LAUNCH.replace("-e APT_STALL_CONFIG ", "")
+    r = _run(
+        tmp_path, makefile=mk, scripts={"smoke.sh": "#!/bin/bash\necho hi\n"}
+    )
+    assert r.returncode == 0, r.stdout

@@ -13,6 +13,7 @@
 # already in <out dir> (CI's own artifacts) is used as given.
 set -euo pipefail
 SRC="${1:?repo}"; OUT="${2:?out dir}"; V="${3:?version}"
+. "$SRC/tests/install/apt-stall.sh"   # the Makefile's apt stall options
 : "${UV_VERSION:?make docs-walk passes UV_VERSION}"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq >/dev/null

@@ -3536,7 +3536,8 @@ PKG_SMOKE_RUN = for d in $(PKG_SMOKE_DISTROS); do \
 	        env $(STOCK_PULL) $$d \
 	        || { echo "$(1): could not pull $$d"; exit 1; }; \
 	    ./scripts/with-deadline.sh $(PKG_SMOKE_DEADLINE) 1 \
-	        docker run --rm --init --pull=never $$net -v "$(CURDIR)":/w:ro -w /w $$d \
+	        docker run --rm --init --pull=never $$net -e APT_STALL_CONFIG \
+	            -v "$(CURDIR)":/w:ro -w /w $$d \
 	        bash tests/install/linux-package-smoke.sh /w/$(2) \
 	        || { echo "$(1): FAILED in $$d (the line above says why: a deadline names itself, $(PKG_SMOKE_DEADLINE)s; any other exit is the leg's own)"; exit 1; }; \
 	 done; \
@@ -3592,7 +3593,8 @@ consumer-walk: ## Do what the docs tell a new .deb user to do, in a clean ubuntu
 	    env $(STOCK_PULL) $(CONSUMER_WALK_IMAGE) \
 	    || { echo "consumer-walk: could not pull $(CONSUMER_WALK_IMAGE)"; exit 1; }
 	@./scripts/with-deadline.sh $(PKG_SMOKE_DEADLINE) 1 \
-	    docker run --rm --init --pull=never -v "$(CURDIR)":/w:ro -w /w \
+	    docker run --rm --init --pull=never -e APT_STALL_CONFIG \
+	        -v "$(CURDIR)":/w:ro -w /w \
 	        $(CONSUMER_WALK_IMAGE) bash tests/install/consumer-walk.sh /w \
 	    || { echo "consumer-walk: FAILED (the line above says why)"; exit 1; }
 
@@ -5719,7 +5721,6 @@ bench-report: ## Portable-build trend across releases
 docker-runtime: ## Build+smoke the runtime "try it" image (needs the wheel on PyPI)
 	$(STOCK_PULL) --dockerfile deploy/docker/Dockerfile.cli
 	docker build -f deploy/docker/Dockerfile.cli \
-	    --build-arg "APT_OPTS=$(APT_OPTS)" \
 	    --build-arg STOCK_REGISTRY=$(STOCK_REGISTRY) \
 	    --build-arg STOCK_REGISTRY=$(STOCK_REGISTRY) \
 	    --build-arg DOPPLER_VERSION=$(DOCKER_VERSION) \

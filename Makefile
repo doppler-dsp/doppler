@@ -202,7 +202,22 @@ endif
 CONTAINER_USER = $$(if docker --version 2>/dev/null | grep -qi podman; \
                    then echo --userns=keep-id; \
                    else echo -u $$(id -u):$$(id -g); fi)
+#
+# CONTAINER_GIT: in a git WORKTREE, `.git` is a file naming the repo's
+# common git dir by its absolute host path, which the container does not
+# have, so every git command inside failed. scripts/check_test_leaks.py
+# then fell back to walking the tree and reported gitignored build trees
+# (build-ci/.benchmarks, a matplotlib cache) as leaks: `make ci-run
+# TARGET=test-examples-python` was red from a worktree and green from the
+# main checkout (#3444). So a worktree's common dir is mounted at its own
+# path; a plain checkout's `.git` is inside /w already and needs nothing.
+# Shell-expanded, like CONTAINER_USER, on the box that runs it.
+CONTAINER_GIT = $$(if [ -f .git ]; then \
+                  g=$$(git rev-parse --path-format=absolute \
+                       --git-common-dir 2>/dev/null) \
+                  && echo "-v $$g:$$g"; fi)
 CONTAINER_CHECKOUT = $(CONTAINER_USER) -v "$(CURDIR)":/w -w /w \
+                     $(CONTAINER_GIT) \
                      -e UV_PROJECT_ENVIRONMENT=/w/$(1)/.venv
 
 # Extra cmake args passed through to every configure step.

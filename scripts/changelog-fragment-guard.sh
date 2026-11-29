@@ -48,7 +48,7 @@ head_n=$(unreleased_entries < CHANGELOG.md)
 
 # An assemble consumes fragments. Any deletion under changelog.d/ is that.
 if git diff --diff-filter=D --name-only "$BASE"..HEAD -- changelog.d \
-   | grep -q '\.md$'; then
+   | grep '\.md$' >/dev/null; then
   echo "changelog-fragment-guard: [Unreleased] grew and fragments were" \
        "consumed — an assemble, OK"
   exit 0

@@ -387,10 +387,10 @@ jobs:
     - name: Record the toolchain
       run: |
         clang-cl --version
-        cmake --version | head -1
+        cmake --version | sed -n 1p
         ninja --version
-        make --version | head -1
-        "$VCPKG_INSTALLATION_ROOT/vcpkg" version | head -1
+        make --version | sed -n 1p
+        "$VCPKG_INSTALLATION_ROOT/vcpkg" version | sed -n 1p
 
     # The library, the tests and the benchmarks, installed and zipped by the
     # recipe release.yml runs -- one build serves the suite and the package.

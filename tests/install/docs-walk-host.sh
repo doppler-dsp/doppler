@@ -29,7 +29,7 @@ docker)
     line="${line/#docker /$CONTAINER }"
     echo "$line"
     out="$($line)"
-    printf '%s\n' "$out" | head -5
+    printf '%s\n' "$out" | sed -n 1,5p
     [ -n "$out" ] || { echo "docs-walk-docker: the image printed nothing"; exit 1; }
     ;;
 walk)

@@ -683,7 +683,7 @@ jobs:
           INDEX="https://pypi.org/simple/doppler-dsp/"
           ATTEMPTS=60
           for i in $(seq 1 $ATTEMPTS); do
-            if curl -fsS "$INDEX" | grep -q "doppler_dsp-$VERSION[-.]"; then
+            if curl -fsS "$INDEX" | grep "doppler_dsp-$VERSION[-.]" >/dev/null; then
               echo "doppler-dsp==$VERSION is on the index (after $(( (i - 1) * 10 ))s)."
               exit 0
             fi

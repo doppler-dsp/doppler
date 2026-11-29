@@ -83,7 +83,7 @@ if [ "$WINDOWS" = 1 ]; then
 else
     shname="libdoppler.${SHEXT}"; stname="libdoppler.a"
 fi
-lib_so="$(find "$prefix" -name "$shname" | head -1)"
+lib_so="$(find "$prefix" -name "$shname" | sed -n 1p)"
 [ -n "$lib_so" ] || { echo "FAIL: no $shname in the archive" >&2; exit 1; }
 libdir="$prefix/lib"
 [ "$WINDOWS" = 1 ] || libdir="$(dirname "$lib_so")"

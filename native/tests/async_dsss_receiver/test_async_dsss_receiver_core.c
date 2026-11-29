@@ -797,32 +797,30 @@ _test_clock_offset_decodes_inside_the_allocation (void)
       if (lock != SIZE_MAX && ns >= lock + win)
         {
           /* The payload symbol the first output carries, from the truth
-             at its block; the lag search (as _best_ber's, +-250) covers
-             the block's span and the hand-over's own offset. BPSK's sign
-             is folded, as _best_ber does. */
+             at its block, less the 250 symbols the block's span and the
+             hand-over's own offset may move it: the window is MEASURED
+             against that stretch of the truth by the one helper
+             (dp_dsss_sync_ber(), aligned by the BER meter's sync, its lag
+             then 0 to 500), not searched for its best lag (#3396). */
           const long s0 = dp_air_truth (&air, 0, first_in).symbol;
           DP_REQUIRE_MSG (s0 >= 0, "the scene's truth places the first "
                                    "output symbol");
-          for (int lag = -250; lag <= 250; lag++)
+          const size_t n_tr = win + 500;
+          double      *tr   = malloc (n_tr * sizeof *tr);
+          DP_REQUIRE_MSG (tr != NULL, "the truth's stretch allocates");
+          for (size_t j = 0; j < n_tr; j++)
             {
-              size_t errs = 0, cnt = 0;
-              for (size_t i = lock; i < lock + win; i++)
-                {
-                  const int b
-                      = dp_air_symbol_bit (&air, 0, s0 + (long)i + lag);
-                  if (b < 0)
-                    continue;
-                  errs += (crealf (syms[i]) > 0.0f) != (b == 0);
-                  cnt++;
-                }
-              if (cnt < win / 2)
-                continue;
-              const double r = (double)errs / (double)cnt;
-              ber            = fmin (ber, fmin (r, 1.0 - r));
+              const int b = dp_air_symbol_bit (
+                  &air, 0, s0 + (long)lock - 250 + (long)j);
+              /* +1 is BPSK's symbol 0; off the truth (b < 0) a constant */
+              tr[j] = b == 1 ? -1.0 : 1.0;
             }
+          ber = dp_dsss_sync_ber (syms + lock, win, tr, n_tr);
+          free (tr);
         }
       printf ("  clock offset %+.0f ppm, %.0f dB-Hz, seed %u: lock at %.2f s "
-              "(allocation %.0f s), BER %.4f over the second after it; "
+              "(allocation %.0f s), BER %.4f over the back half of the "
+              "second after it; "
               "seed %+.1f Hz off (%+.3f Rs), hand-over %+.2f Hz off "
               "(ho_src %d); "
               "longest run up, symbols: sym %zu code %zu car %zu demod %zu "

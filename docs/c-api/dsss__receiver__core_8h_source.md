@@ -25,8 +25,6 @@
 #include <stddef.h>
 #include "doppler/costas/costas_core.h"
 #include "doppler/snr/snr_core.h"
-#include "doppler/ber/ber_core.h"
-#include "doppler/ber_meter/ber_meter_core.h"
 
 #ifdef __cplusplus
 extern "C"

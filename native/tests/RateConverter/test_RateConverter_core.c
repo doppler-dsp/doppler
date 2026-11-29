@@ -199,7 +199,7 @@ test_set_rate_refusal_changes_nothing (void)
  * last, so the sweep also covers an AGC that cannot be rebuilt: the whole
  * change is refused rather than the AGC dropped. */
 static void
-test_set_rate_rollback_on_a_failed_build (int pulse)
+test_set_rate_rollback_on_a_failed_build (int pulse, int arms)
 {
 #ifndef RC_ALLOC_INJECT
   printf ("  SKIP set_rate rollback: no allocation injection on this "
@@ -215,10 +215,10 @@ test_set_rate_rollback_on_a_failed_build (int pulse)
   DP_CHECK (in && ya && yb);
   for (int k = 0; k < N; k++)
     in[k] = CMPLXF ((float)cos (0.05 * k), (float)sin (0.03 * k));
-  dp_RateConverter_state_t *a
-      = dp_RateConverter_create_matched (0.5, 1, pulse, 0.35, 8, 2.0, 1024);
-  dp_RateConverter_state_t *b
-      = dp_RateConverter_create_matched (0.5, 1, pulse, 0.35, 8, 2.0, 1024);
+  dp_RateConverter_state_t *a = dp_RateConverter_create_matched_scaled (
+      0.5, 1, pulse, 0.35, 8, 2.0, 1024, arms);
+  dp_RateConverter_state_t *b = dp_RateConverter_create_matched_scaled (
+      0.5, 1, pulse, 0.35, 8, 2.0, 1024, arms);
   DP_CHECK (a && b);
   if (a && b && in && ya && yb)
     {
@@ -1584,11 +1584,15 @@ _widest_gap (float *v, size_t n)
  *     under 1 so the sampling instant creeps through every fraction.  The
  *     matched output is a triangle wave and the creep visits it densely.
  *     Sampled arms can only return multiples of 1/2 here.
- *  2. A lone symbol on a grid of 3.7 samples a symbol returns itself, 1,
- *     at its eye, wherever its edges fall: each arm is the optimum for its
- *     own edge position scaled so its symbol comes back whole (h'q = 1,
- *     docs/design/ratesync-timing.md 9.1; #3366). The arms normalised to
- *     one symbol of weight returned 0.88 to 0.96 of it.
+ *  2. A constant input on a grid of 3.7 samples a symbol returns the
+ *     constant at every fraction: the default's sampled arms
+ *     (RC_ARM_SAMPLED) sum to one symbol of weight whatever the grid, and
+ *     carry no optimum tables.
+ *  3. On the optimum arms (RC_ARM_SYMBOL), a lone symbol on the same grid
+ *     returns itself, 1, at its eye, wherever its edges fall: each arm is
+ *     the optimum for its own edge position scaled so its symbol comes
+ *     back whole (h'q = 1, docs/design/ratesync-timing.md 9.1; #3366).
+ *     The sampled arms return 0.88 to 0.96 of it.
  */
 static int
 test_rectangle_arms_follow_the_fraction (void)
@@ -1628,8 +1632,30 @@ test_rectangle_arms_follow_the_fraction (void)
   if (!(gap < 0.05f))
     DP_TEST_ERR ("  rectangle: widest gap in the output %.3f\n", (double)gap);
 
-  /* 2. bank grid = 3.663 / 0.99 = 3.7 samples a symbol, nothing ahead of
-     the bank. A lone symbol of 3.7 input samples, each sample its average
+  /* 2. bank grid = 3.663 / 0.99 = 3.7 samples a symbol. */
+  for (size_t i = 0; i < N; i++)
+    in[i] = 1.0f;
+  rc = dp_RateConverter_create_matched (0.99, 0, RC_PULSE_IANDD, 0.0, 1, 3.663,
+                                        1024);
+  DP_REQUIRE (rc != NULL);
+  DP_CHECK (rc->ml_c == NULL && rc->ml_dh == NULL);
+  n = dp_RateConverter_execute (rc, in, N, out, N);
+  dp_RateConverter_destroy (rc);
+  DP_REQUIRE (n > 2000);
+  float lo = 2.0f, hi = 0.0f;
+  for (size_t i = SKIP; i < n; i++)
+    {
+      float y = crealf (out[i]);
+      lo      = y < lo ? y : lo;
+      hi      = y > hi ? y : hi;
+    }
+  DP_CHECK (lo > 0.9999f && hi < 1.0001f);
+  if (!(lo > 0.9999f && hi < 1.0001f))
+    DP_TEST_ERR ("  rectangle: a constant came back as %.4f .. %.4f\n",
+                 (double)lo, (double)hi);
+
+  /* 3. The same grid on the optimum arms, nothing ahead of the bank. A
+     lone symbol of 3.7 input samples, each sample its average
      over its own interval, centred where output k reads the input: k /
      rate - group delay, in sample indices, and sample i's interval is
      [i, i + 1), so the centre is half a sample on. 40 outputs, whose
@@ -1642,8 +1668,8 @@ test_rectangle_arms_follow_the_fraction (void)
     double       worst = 0.0;
     for (size_t k = 400; k < 440; k++)
       {
-        dp_RateConverter_state_t *r1 = dp_RateConverter_create_matched (
-            rate, 0, RC_PULSE_IANDD, 0.0, 1, 3.663, 1024);
+        dp_RateConverter_state_t *r1 = dp_RateConverter_create_matched_scaled (
+            rate, 0, RC_PULSE_IANDD, 0.0, 1, 3.663, 1024, RC_ARM_SYMBOL);
         DP_REQUIRE (r1 != NULL);
         const double c
             = (double)k / rate - dp_RateConverter_get_group_delay (r1) + 0.5;
@@ -1666,7 +1692,7 @@ test_rectangle_arms_follow_the_fraction (void)
     DP_CHECK (worst < 5e-4);
   }
 
-  /* 3. The same grid's arms scaled to unit noise instead
+  /* 4. The same grid's optimum arms scaled to unit noise instead
      (RC_ARM_UNIT_NOISE): white input noise of unit power comes out at unit
      power. With nothing ahead of the bank the noise reaching it is white,
      so each arm passes sum h^2, which the scale makes 1; scaled to return
@@ -1675,7 +1701,7 @@ test_rectangle_arms_follow_the_fraction (void)
      the arms' correlated outputs: under 0.5%). */
   {
     DP_CHECK (dp_RateConverter_create_matched_scaled (0.99, 0, RC_PULSE_IANDD,
-                                                      0.0, 1, 3.663, 1024, 2)
+                                                      0.0, 1, 3.663, 1024, 3)
               == NULL);
     const size_t    M  = (size_t)1 << 17;
     float _Complex *nz = malloc (M * sizeof *nz);
@@ -1743,6 +1769,70 @@ test_rectangle_arms_follow_the_fraction (void)
   free (out);
   free (v);
   free (q);
+  return 0;
+}
+
+/* The optimum arms place their symbol on the converter's input grid behind
+ * the stages ahead of the bank, and the group delay reads it there: a lone
+ * rectangle of 2 / rate input samples, placed where output k reads the
+ * input (k / rate - group delay, plus half an input sample for the
+ * interval convention), comes back as 1 at output k. At 2 samples a symbol
+ * out, sps 8 to 64 put a halfband and a CIC ahead of the bank (D up to 16)
+ * with every output on arm 0; sps 67.3 visits the arms, and the delay is
+ * the mean of their designed positions over the fractions visited. With
+ * the droop compensator on, so the arms carry it. Each output reads its own
+ * arm, its fraction truncated to 1/num_phases of a bank sample. On arm 0
+ * alone the bound is float rounding, 1e-5 (measured under 6e-8); visiting
+ * the arms adds one arm spacing in symbols at unit slope,
+ * 1 / (num_phases bank_sps): bound 4.7e-4 at sps 67.3, measured 2.2e-5.
+ * Two sabotages go red here:
+ * the +1/2 in rc_ml_pulse() taken as half an INPUT sample (it moves the
+ * symbol (D - 1) / 2 inputs, which only D > 1 shows), and the delay read
+ * from the arms' centroid (0.9988 at sps 64). */
+static int
+test_rectangle_optimum_arms_behind_the_stages (void)
+{
+  enum
+  {
+    N = 1 << 14
+  };
+  static const double sps[] = { 8.0, 16.0, 32.0, 64.0, 67.3 };
+  float _Complex     *in    = malloc (N * sizeof *in);
+  float _Complex     *out   = malloc (N * sizeof *out);
+  DP_REQUIRE (in && out);
+  for (size_t r = 0; r < sizeof sps / sizeof *sps; r++)
+    {
+      const double rate = 2.0 / sps[r], S = sps[r];
+      double       worst = 0.0, bound = 0.0;
+      for (size_t k = 60; k < 80; k++)
+        {
+          dp_RateConverter_state_t *rc
+              = dp_RateConverter_create_matched_scaled (
+                  rate, 1, RC_PULSE_IANDD, 0.0, 1, 2.0, 1024, RC_ARM_SYMBOL);
+          DP_REQUIRE (rc != NULL);
+          bound = 1e-5 + (r < 4 ? 0.0 : 1.0 / (1024.0 * rc->bank_sps));
+          const double c
+              = (double)k / rate - dp_RateConverter_get_group_delay (rc) + 0.5;
+          const double lo = c - 0.5 * S, hi = c + 0.5 * S;
+          for (size_t i = 0; i < N; i++)
+            {
+              const double a0 = (double)i > lo ? (double)i : lo;
+              const double a1 = (double)i + 1.0 < hi ? (double)i + 1.0 : hi;
+              in[i] = CMPLXF (a1 > a0 ? (float)(a1 - a0) : 0.0f, 0.0f);
+            }
+          const size_t n = dp_RateConverter_execute (rc, in, N, out, N);
+          dp_RateConverter_destroy (rc);
+          DP_REQUIRE (n > k);
+          const double d = fabs ((double)crealf (out[k]) - 1.0);
+          worst          = d > worst ? d : worst;
+        }
+      printf ("  rectangle behind the stages: sps %.1f, a lone symbol comes "
+              "back as 1 to within %.2e (bound %.1e)\n",
+              sps[r], worst, bound);
+      DP_CHECK (worst < bound);
+    }
+  free (in);
+  free (out);
   return 0;
 }
 
@@ -2040,8 +2130,8 @@ test_matched_set_rate_keeps_pulse (void)
      new plan, and the old ones freed once, with the old stages. A copy
      that carried the old tables into the rebuild freed them twice
      (glibc: "double free or corruption", abort). */
-  dp_RateConverter_state_t *r = dp_RateConverter_create_matched (
-      0.99, 0, RC_PULSE_IANDD, 0.0, 1, 3.663, 1024);
+  dp_RateConverter_state_t *r = dp_RateConverter_create_matched_scaled (
+      0.99, 0, RC_PULSE_IANDD, 0.0, 1, 3.663, 1024, RC_ARM_SYMBOL);
   DP_CHECK (r != NULL);
   if (r)
     {
@@ -2846,9 +2936,9 @@ main (void)
   DP_CHECK (test_group_delay_is_the_signal_delay () == 0);
   DP_CHECK (test_memory_is_when_the_start_has_left () == 0);
   test_set_rate_refusal_changes_nothing ();
-  /* the rectangle too: its optimum arms allocate on the rebuild's path */
-  test_set_rate_rollback_on_a_failed_build (RC_PULSE_RRC);
-  test_set_rate_rollback_on_a_failed_build (RC_PULSE_IANDD);
+  /* the rectangle's optimum arms too: they allocate on the rebuild's path */
+  test_set_rate_rollback_on_a_failed_build (RC_PULSE_RRC, RC_ARM_SAMPLED);
+  test_set_rate_rollback_on_a_failed_build (RC_PULSE_IANDD, RC_ARM_SYMBOL);
   test_bank_shape_value_without_a_bank ();
   test_capped_cic_still_delivers_the_requested_rate ();
   test_cic_ratio_is_capped_at_both_layers ();
@@ -2875,6 +2965,7 @@ main (void)
   test_matched_droop_folds_into_bank ();
   test_matched_recovers_symbols ();
   DP_CHECK (test_rectangle_arms_follow_the_fraction () == 0);
+  DP_CHECK (test_rectangle_optimum_arms_behind_the_stages () == 0);
   test_matched_cascade_returns_the_symbol_amplitude ();
   test_matched_push_equals_block ();
   test_pre_terminal_tap_on_a_cascade_with_no_fractional_tail ();

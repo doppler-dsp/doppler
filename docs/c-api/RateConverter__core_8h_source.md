@@ -77,9 +77,10 @@ typedef struct
   double       bank_e0;      
   double       agc_ref_db;   
   double       bank_delay;   
-  /* The rectangle's tables beside the bank (docs/design/ratesync-timing.md,
-     9.1), num_phases rows each; NULL for any other pulse. Config, derived
-     at build from the plan's response and never in a blob. */
+  /* The rectangle's tables beside an optimum bank (docs/design/
+     ratesync-timing.md, 9.1), num_phases rows each; NULL on the sampled
+     arms (RC_ARM_SAMPLED) and for any other pulse. Config, derived at
+     build from the plan's response and never in a blob. */
   float  *ml_dh; 
   double *ml_c;  
   int arm_scale; 
@@ -100,8 +101,9 @@ dp_RateConverter_create_matched (double rate, int compensate, int pulse,
                               double beta, size_t span, double pulse_sps,
                               size_t num_phases);
 
-#define RC_ARM_SYMBOL 0
-#define RC_ARM_UNIT_NOISE 1
+#define RC_ARM_SAMPLED 0
+#define RC_ARM_SYMBOL 1
+#define RC_ARM_UNIT_NOISE 2
 dp_RateConverter_state_t *dp_RateConverter_create_matched_scaled (
     double rate, int compensate, int pulse, double beta, size_t span,
     double pulse_sps, size_t num_phases, int arm_scale);

@@ -450,9 +450,18 @@ rc_build_bank (int pulse, double beta, double sps, size_t span,
    Read from the taps rather than from the pulse's nominal center, so the
    rectangle's interval-averaged edge taps and a folded droop compensator
    need no case of their own.  An arm with no DC response (none is built
-   here) is left out. */
+   here) is left out.
+
+   The rectangle's optimum arms (designed > 0, the bank's samples a symbol)
+   are read at their designed position instead: rc_ml_pulse() places arm
+   p's symbol 0.5 designed + 1/2 - p / num_phases bank samples behind the
+   newest tap, the position the sampled arm's own symbol held, and that is
+   where the optimum's unit-noise output peaks (Cauchy-Schwarz,
+   docs/design/ratesync-timing.md 9.1). An optimum arm's taps are not
+   symmetric about it, so their centroid is not its eye. */
 static double
-rc_bank_delay (const float *bank, size_t num_phases, size_t nt, double rate)
+rc_bank_delay (const float *bank, size_t num_phases, size_t nt, double rate,
+               double designed)
 {
   double sum  = 0.0;
   size_t arms = 0;
@@ -463,6 +472,12 @@ rc_bank_delay (const float *bank, size_t num_phases, size_t nt, double rate)
       size_t p = (size_t)(u * (double)num_phases);
       if (p >= num_phases)
         p = num_phases - 1u;
+      if (designed > 0.0)
+        {
+          sum += 0.5 * designed + 0.5 - (double)p / (double)num_phases + u;
+          arms++;
+          continue;
+        }
       double w = 0.0, tw = 0.0;
       for (size_t t = 0; t < nt; t++)
         {
@@ -906,13 +921,12 @@ rc_ml_pulse (const rc_pre_t *p, double cg, double S, double bank_sps,
     }
 }
 
-/* The optimum arm at `lag`, R^-1 q, from the factor `l`; returns q'R^-1 q,
-   or 0 on a degenerate pulse. */
+/* The optimum arm at `lag`, R^-1 q, from the factor `l`, with `q` nt
+   doubles of scratch; returns q'R^-1 q, or 0 on a degenerate pulse. */
 static double
 rc_ml_arm (const rc_pre_t *p, double cg, double S, double bank_sps, double lag,
-           const double *l, size_t nt, double *h)
+           const double *l, size_t nt, double *q, double *h)
 {
-  double q[nt];
   rc_ml_pulse (p, cg, S, bank_sps, lag, nt, q);
   memcpy (h, q, nt * sizeof *h);
   rc_chol_solve (l, nt, h);
@@ -951,23 +965,29 @@ rc_ml_bank (dp_RateConverter_state_t *s, int n_pre, double bank_sps, size_t nt,
   const double S  = bank_sps * (double)p.a;
   /* R[t,u] = r[|t - u|], r[k] = sum_n g[n] g[n + k D]: white input noise
      through the stages, on the bank's grid. */
-  size_t nn = 0, nd = 0;
-  if (!dp_size_mul (nt, nt, &nn) || !dp_size_mul (np, nt, &nd))
+  size_t nn = 0, nd = 0, nw = 0;
+  if (!dp_size_mul (nt, nt, &nn) || !dp_size_mul (np, nt, &nd)
+      || !dp_size_mul (nt, 4u, &nw))
     {
       free (p.g);
       return 0;
     }
+  /* The arms' scratch is nt long and nt follows pulse_sps, which nothing
+     caps, so it is refusable heap rather than stack: q, then h, h+, h-. */
   double *l  = dp_mallocn (nn, sizeof *l);
   float  *dh = dp_mallocn (nd, sizeof *dh);
   double *c  = dp_mallocn (np, sizeof *c);
-  if (!l || !dh || !c)
+  double *w  = dp_mallocn (nw, sizeof *w);
+  if (!l || !dh || !c || !w)
     {
       free (l);
       free (dh);
       free (c);
+      free (w);
       free (p.g);
       return 0;
     }
+  double *q = w, *h = w + nt, *hp = w + 2u * nt, *hm = w + 3u * nt;
   for (size_t t = 0; t < nt; t++)
     for (size_t u = 0; u < nt; u++)
       {
@@ -977,16 +997,15 @@ rc_ml_bank (dp_RateConverter_state_t *s, int n_pre, double bank_sps, size_t nt,
           r += p.g[n] * p.g[n + k];
         l[t * nt + u] = r;
       }
-  double h[nt], hp[nt], hm[nt];
-  int    ok = rc_chol (l, nt);
+  int ok = rc_chol (l, nt);
   for (size_t a = 0; ok && a < np; a++)
     {
       const double lag = (double)a / (double)np;
-      const double e   = rc_ml_arm (&p, cg, S, bank_sps, lag, l, nt, h);
+      const double e   = rc_ml_arm (&p, cg, S, bank_sps, lag, l, nt, q, h);
       const double ep
-          = rc_ml_arm (&p, cg, S, bank_sps, lag + RC_ML_DLAG, l, nt, hp);
+          = rc_ml_arm (&p, cg, S, bank_sps, lag + RC_ML_DLAG, l, nt, q, hp);
       const double em
-          = rc_ml_arm (&p, cg, S, bank_sps, lag - RC_ML_DLAG, l, nt, hm);
+          = rc_ml_arm (&p, cg, S, bank_sps, lag - RC_ML_DLAG, l, nt, q, hm);
       if (!(e > 0.0) || !(ep > 0.0) || !(em > 0.0))
         {
           ok = 0;
@@ -998,8 +1017,10 @@ rc_ml_bank (dp_RateConverter_state_t *s, int n_pre, double bank_sps, size_t nt,
       const int    unit_noise = s->arm_scale == RC_ARM_UNIT_NOISE;
       const double scale      = unit_noise ? sqrt (e) : e;
       c[a]                    = unit_noise ? 1.0 : sqrt (e);
-      /* d/dtau in symbols: a lag of one bank sample is 1/bank_sps symbol,
-         and a later lag is an EARLIER symbol on the arm's clock */
+      /* d/dtau in symbols, a lag of one bank sample being 1/bank_sps
+         symbol: rc_ml_pulse places the arm at lag + d's symbol d nearer
+         the newest tap, so tau is the symbol's arrival, positive when it
+         arrives later than the arm at lag assumes, and no sign flips */
       const double per = bank_sps / (2.0 * RC_ML_DLAG);
       for (size_t t = 0; t < nt; t++)
         {
@@ -1009,6 +1030,7 @@ rc_ml_bank (dp_RateConverter_state_t *s, int n_pre, double bank_sps, size_t nt,
         }
     }
   free (l);
+  free (w);
   free (p.g);
   if (!ok)
     {
@@ -1063,11 +1085,12 @@ rc_build_stages (dp_RateConverter_state_t *s, const rc_plan_entry_t *plan,
                                        &ntaps, &e0);
           if (!bank)
             goto fail;
-          /* The rectangle's arms are the optimum for the plan as built:
-             the stages ahead of this one are in place, so their response
-             is derived here, and it carries the CIC's droop, so the
-             optimum compensates it with no fold of its own. */
-          if (s->pulse == RC_PULSE_IANDD
+          /* An optimum kind gives the rectangle the optimum arms for the
+             plan as built: the stages ahead of this one are in place, so
+             their response is derived here, and it carries the CIC's
+             droop, so the optimum compensates it with no fold of its own.
+             RC_ARM_SAMPLED keeps the sampled bank, bit for bit. */
+          if (s->pulse == RC_PULSE_IANDD && s->arm_scale != RC_ARM_SAMPLED
               && !rc_ml_bank (s, i, bank_sps, ntaps, bank))
             {
               free (bank);
@@ -1076,8 +1099,11 @@ rc_build_stages (dp_RateConverter_state_t *s, const rc_plan_entry_t *plan,
           /* Everything the pre-terminal AGC needs to place itself, recorded
              whether or not one is ever enabled: they describe the bank. */
           s->bank_sps   = bank_sps;
-          s->bank_delay = rc_bank_delay (bank, s->num_phases, ntaps,
-                                         plan[i].resamp_rate);
+          s->bank_delay = rc_bank_delay (
+              bank, s->num_phases, ntaps, plan[i].resamp_rate,
+              s->pulse == RC_PULSE_IANDD && s->arm_scale != RC_ARM_SAMPLED
+                  ? bank_sps
+                  : 0.0);
           s->bank_e0    = e0;
           s->agc_ref_db = (e0 > 0.0 && bank_sps > 0.0)
                               ? 10.0 * log10 (e0 / bank_sps)
@@ -1291,7 +1317,7 @@ dp_RateConverter_create_matched (double rate, int compensate, int pulse,
 {
   return dp_RateConverter_create_matched_scaled (rate, compensate, pulse, beta,
                                                  span, pulse_sps, num_phases,
-                                                 RC_ARM_SYMBOL);
+                                                 RC_ARM_SAMPLED);
 }
 
 dp_RateConverter_state_t *
@@ -1309,7 +1335,8 @@ dp_RateConverter_create_matched_scaled (double rate, int compensate, int pulse,
       || (num_phases & (num_phases - 1u)) != 0u
       || (uint64_t)num_phases > RESAMP_MAX_PHASES
       || (pulse != RC_PULSE_IANDD && pulse != RC_PULSE_RRC)
-      || (arm_scale != RC_ARM_SYMBOL && arm_scale != RC_ARM_UNIT_NOISE))
+      || (arm_scale != RC_ARM_SAMPLED && arm_scale != RC_ARM_SYMBOL
+          && arm_scale != RC_ARM_UNIT_NOISE))
     return NULL;
 
   dp_RateConverter_state_t *s

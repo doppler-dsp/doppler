@@ -45,21 +45,22 @@ static int
 MatchedRateConverterObj_init (MatchedRateConverterObject *self, PyObject *args,
                               PyObject *kwds)
 {
-  static char       *kwlist[]   = { "rate", "compensate", "pulse",      "beta",
-                                    "span", "pulse_sps",  "num_phases", NULL };
-  double             rate       = 1.0;
-  int                compensate = 1;
-  const char        *pulse_str  = "rrc";
-  double             beta       = 0.35;
-  PyObject          *span_obj   = NULL;
-  unsigned long long span_raw   = 8;
-  double             pulse_sps  = 2.0;
+  static char *kwlist[] = { "rate",      "compensate", "pulse", "beta", "span",
+                            "pulse_sps", "num_phases", "arms",  NULL };
+  double       rate     = 1.0;
+  int          compensate           = 1;
+  const char  *pulse_str            = "rrc";
+  double       beta                 = 0.35;
+  PyObject    *span_obj             = NULL;
+  unsigned long long span_raw       = 8;
+  double             pulse_sps      = 2.0;
   PyObject          *num_phases_obj = NULL;
   unsigned long long num_phases_raw = 1024;
+  const char        *arms_str       = "sampled";
 
-  if (!PyArg_ParseTupleAndKeywords (args, kwds, "|disdOdO", kwlist, &rate,
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "|disdOdOs", kwlist, &rate,
                                     &compensate, &pulse_str, &beta, &span_obj,
-                                    &pulse_sps, &num_phases_obj))
+                                    &pulse_sps, &num_phases_obj, &arms_str))
     return -1;
   int pulse = 0;
   if (strcmp (pulse_str, "iandd") == 0)
@@ -113,8 +114,23 @@ MatchedRateConverterObj_init (MatchedRateConverterObject *self, PyObject *args,
       Py_DECREF (_ix);
     }
   size_t num_phases = (size_t)num_phases_raw;
-  self->handle      = dp_RateConverter_create_matched (
-      rate, compensate, pulse, beta, span, pulse_sps, num_phases);
+  int    arms       = 0;
+  if (strcmp (arms_str, "sampled") == 0)
+    arms = 0;
+  else if (strcmp (arms_str, "symbol") == 0)
+    arms = 1;
+  else if (strcmp (arms_str, "unit_noise") == 0)
+    arms = 2;
+  else
+    {
+      PyErr_Format (PyExc_ValueError,
+                    "arms must be one of \"sampled\", \"symbol\", "
+                    "\"unit_noise\", got '%s'",
+                    arms_str);
+      return -1;
+    }
+  self->handle = dp_RateConverter_create_matched_scaled (
+      rate, compensate, pulse, beta, span, pulse_sps, num_phases, arms);
   if (!self->handle)
     {
       PyErr_SetString (PyExc_ValueError,
@@ -1378,7 +1394,8 @@ static PyTypeObject MatchedRateConverterObjType = {
   .tp_dealloc   = (destructor)MatchedRateConverterObj_dealloc,
   .tp_flags     = Py_TPFLAGS_DEFAULT,
   .tp_doc
-  = "Create a rate converter whose terminal stage IS a matched filter.\n"
+  = "Create a rate converter whose terminal stage IS a matched filter,\n"
+    "choosing which arms the bank is built from.\n"
     "\n"
     "Parameters\n"
     "----------\n"
@@ -1414,6 +1431,20 @@ static PyTypeObject MatchedRateConverterObjType = {
     "Sets\n"
     "    the fractional timing resolution to `1/num_phases` of an output "
     "period.\n"
+    "arms : Literal[\"sampled\", \"symbol\", \"unit_noise\"], default "
+    "\"sampled\"\n"
+    "    Which arms the bank is built from. \"sampled\" samples the pulse at "
+    "each\n"
+    "    arm's lag, which is what Gardner and the DTTL read. \"symbol\" and\n"
+    "    \"unit_noise\" give the rectangle the optimum arm for each edge "
+    "position,\n"
+    "    solved from the converter's own response: \"symbol\" returns a lone\n"
+    "    symbol as 1, and \"unit_noise\" passes white noise at unit power, so "
+    "the\n"
+    "    output's power peaks at the true timing. The root-raised cosine "
+    "keeps\n"
+    "    its sampled arms under all three.\n"
+    "    One of ``\"sampled\"``, ``\"symbol\"``, ``\"unit_noise\"``.\n"
     "\n"
     "Raises\n"
     "------\n"
@@ -1437,10 +1468,16 @@ static PyTypeObject MatchedRateConverterObjType = {
     "\n"
     "Examples\n"
     "--------\n"
-    "Create with defaults:\n"
-    "\n"
+    ">>> import numpy as np\n"
     ">>> from doppler.resample import MatchedRateConverter\n"
-    ">>> obj = MatchedRateConverter()\n",
+    ">>> rng = np.random.default_rng(1)\n"
+    ">>> b = 2 * rng.integers(0, 2, (2, 1 << 16)) - 1\n"
+    ">>> x = ((b[0] + 1j * b[1]) / np.sqrt(2)).astype(np.complex64)\n"
+    ">>> mf = MatchedRateConverter(0.99, compensate=0, pulse=\"iandd\",\n"
+    "...                           pulse_sps=4, arms=\"unit_noise\")\n"
+    ">>> y = mf.execute(x)\n"
+    ">>> round(float(np.mean(np.abs(y[64:]) ** 2)), 2)\n"
+    "1.0\n",
   .tp_methods = MatchedRateConverterObj_methods,
   .tp_getset  = MatchedRateConverter_getset,
   .tp_new     = MatchedRateConverterObj_new,

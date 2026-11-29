@@ -1550,7 +1550,8 @@ class RateConverter:
 
 @final
 class MatchedRateConverter:
-    """Create a rate converter whose terminal stage IS a matched filter.
+    """Create a rate converter whose terminal stage IS a matched filter,
+    choosing which arms the bank is built from.
 
     Parameters
     ----------
@@ -1580,6 +1581,15 @@ class MatchedRateConverter:
         Terminal-stage arms; a power of two from 2 to RESAMP_MAX_PHASES (2^32),
         the most the terminal resampler's 32-bit phase word can address. Sets
         the fractional timing resolution to `1/num_phases` of an output period.
+    arms : Literal["sampled", "symbol", "unit_noise"], default "sampled"
+        Which arms the bank is built from. "sampled" samples the pulse at each
+        arm's lag, which is what Gardner and the DTTL read. "symbol" and
+        "unit_noise" give the rectangle the optimum arm for each edge position,
+        solved from the converter's own response: "symbol" returns a lone
+        symbol as 1, and "unit_noise" passes white noise at unit power, so the
+        output's power peaks at the true timing. The root-raised cosine keeps
+        its sampled arms under all three.
+        One of ``"sampled"``, ``"symbol"``, ``"unit_noise"``.
 
     Raises
     ------
@@ -1599,10 +1609,16 @@ class MatchedRateConverter:
 
     Examples
     --------
-    Create with defaults:
-
+    >>> import numpy as np
     >>> from doppler.resample import MatchedRateConverter
-    >>> obj = MatchedRateConverter()
+    >>> rng = np.random.default_rng(1)
+    >>> b = 2 * rng.integers(0, 2, (2, 1 << 16)) - 1
+    >>> x = ((b[0] + 1j * b[1]) / np.sqrt(2)).astype(np.complex64)
+    >>> mf = MatchedRateConverter(0.99, compensate=0, pulse="iandd",
+    ...                           pulse_sps=4, arms="unit_noise")
+    >>> y = mf.execute(x)
+    >>> round(float(np.mean(np.abs(y[64:]) ** 2)), 2)
+    1.0
 
     """
 
@@ -1615,6 +1631,7 @@ class MatchedRateConverter:
         span: int = 8,
         pulse_sps: float = 2.0,
         num_phases: int = 1024,
+        arms: Literal["sampled", "symbol", "unit_noise"] = "sampled",
     ) -> None: ...
     def execute(
         self,

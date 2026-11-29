@@ -193,7 +193,6 @@
 #include "doppler/agc/agc_core.h"
 #include "doppler/dp_tlm/dp_tlm_core.h"
 #include "doppler/telemetry/telemetry_core.h"
-#include "doppler/boxcar/boxcar_core.h"
 #ifdef __cplusplus
 extern "C"
 {

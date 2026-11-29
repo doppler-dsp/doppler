@@ -49,7 +49,7 @@ runtime)
   # another. `${0}` locates the checkout, which release.yml also has.
   demo=$(sed -n \
     's|^docker run .* python \([A-Za-z0-9_]*\.py\).*|\1|p' \
-    "$(dirname "${0}")/../tests/install/docker-build.sh" | head -n1)
+    "$(dirname "${0}")/../tests/install/docker-build.sh" | sed -n 1p)
   if [ -z "${demo}" ]; then
     echo "smoke-image.sh: no 'python <demo>.py' line in the runtime" \
          "doc snippet -- the smoke has nothing to check" >&2

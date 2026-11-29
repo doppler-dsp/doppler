@@ -144,7 +144,7 @@ install "${rt[0]}"
 # pipefail that ended this script in silence -- on a package that had
 # installed correctly. Found by the first arm64 run (doppler#1413).
 roots=(); for r in /usr/lib /usr/lib64; do [ -d "$r" ] && roots+=("$r"); done
-so="$(find "${roots[@]}" -name 'libdoppler.so.*' | head -1)"
+so="$(find "${roots[@]}" -name 'libdoppler.so.*' | sed -n 1p)"
 [ -n "$so" ] || die "runtime package installed no versioned libdoppler.so.*"
 libdir="$(dirname "$so")"
 [ ! -e "$libdir/libdoppler.so" ] || die "runtime package ships the dev symlink"
@@ -153,9 +153,9 @@ libdir="$(dirname "$so")"
 say "runtime only: $(basename "$so"), no dev files ($fmt, $libdir)"
 
 # ── 3: the loader cache ──────────────────────────────────────────────────────
-ldconfig -p | grep -q 'libdoppler\.so\.[0-9]' \
+ldconfig -p | grep 'libdoppler\.so\.[0-9]' >/dev/null \
     || die "ldconfig -p does not list libdoppler — the trigger/%post did not run"
-say "ldconfig lists $(ldconfig -p | grep -o 'libdoppler\.so\.[0-9.]*' | head -1)"
+say "ldconfig lists $(ldconfig -p | grep -o 'libdoppler\.so\.[0-9.]*' | sed -n 1p)"
 
 # ── dev + tools ──────────────────────────────────────────────────────────────
 install "${dev[0]}" "${tools[0]}"

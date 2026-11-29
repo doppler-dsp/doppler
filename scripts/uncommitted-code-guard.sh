@@ -57,7 +57,7 @@ fi
 
 echo "$gate: FAIL — inert, but the tree has uncommitted code changes"
 echo
-printf '%s\n' "$dirty" | sed 's/^/    /' | head -20
+printf '%s\n' "$dirty" | sed 's/^/    /' | sed -n 1,20p
 [ "$n" -gt 20 ] && echo "    ... and $((n - 20)) more"
 echo
 echo "  This gate compares against origin/main, so with no commits ahead it"

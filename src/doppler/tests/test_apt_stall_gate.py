@@ -450,3 +450,14 @@ def test_a_tracked_stale_copy_is_caught(tmp_path: Path) -> None:
     r = _run(tmp_path)
     assert r.returncode == 1, r.stdout
     assert "other/deploy/docker/Dockerfile.glibc228" in r.stdout
+
+
+def test_a_shift_in_a_run_is_named(tmp_path: Path) -> None:
+    """BuildKit reads `<<` in a RUN as a heredoc: the image never builds."""
+    text = GLIBC228.read_text(encoding="utf-8").replace(
+        "        d=$((d * 2)); \\\n", "        d=$((1 << k)); \\\n"
+    )
+    assert "1 << k" in text
+    r = _run(tmp_path, dockerfile=text)
+    assert r.returncode == 1, r.stdout
+    assert "`<<` in a RUN" in r.stdout

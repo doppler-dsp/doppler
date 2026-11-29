@@ -1123,6 +1123,12 @@ fail:
       s->stage_ptrs[j] = NULL;
     }
   s->n_stages = 0;
+  /* the optimum arms' tables go with the stages they were built for: a
+     create() that fails frees s, and a set_rate() that fails discards t */
+  free (s->ml_dh);
+  free (s->ml_c);
+  s->ml_dh = NULL;
+  s->ml_c  = NULL;
   return 0;
 }
 

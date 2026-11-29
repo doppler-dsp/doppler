@@ -567,6 +567,40 @@ optimum arm is not symmetric about. `test_RateConverter_core`'s eye test
 holds a lone symbol's peak, and random data's (the neighbors' leakage
 included), to 0.002 symbol of it.
 
+**Which arms the detector reads.** `validate_ratesync_arm_choice`, run
+with no argument, holds the timing at each candidate's own eye with no
+loop and reads a held BPSK rectangle at Es/N0 4 dB, averaged over the
+symbol's place on the converter's sample grid. `s` is the sampled arms,
+`o` the optimum arms above at their designed position, and `ISI` the arm
+`(R + sum_{n != 0} q_n q_n')^-1 q_0`, solved for the neighbors too. Loss
+is against BPSK theory, in dB; the eye is where the output's power peaks
+on random data, in symbols from the designed position.
+
+| sps, m                | `s`   | `o`   | `ISI` | eye, `o` | eye, `ISI` |
+| --------------------- | ----- | ----- | ----- | -------- | ---------- |
+| 16, 2 (CIC)           | 0.807 | 0.564 | 0.476 | +0.0002  | +0.0002    |
+| 32, 2 (CIC)           | 0.803 | 0.557 | 0.472 | +0.0002  | +0.0003    |
+| 64, 2 (CIC)           | 0.802 | 0.555 | 0.471 | +0.0002  | +0.0003    |
+| 67.3, 4 (CIC)         | 0.315 | 0.247 | 0.226 | -0.0001  | +0.0000    |
+| 4, 2 (halfband)       | 0.879 | 0.712 | 0.576 | +0.0008  | +0.0008    |
+| 4.004, 2 (none ahead) | 0.493 | 0.493 | 0.423 | +0.0000  | -0.0020    |
+| 33.65, 1 (CIC)        | 3.453 | 1.991 | 2.245 | +0.0062  | +0.1193    |
+
+- **The bank is the optimum arms.** Behind a CIC at `m = 2` they gain
+    0.24 to 0.25 dB on the sampled arms, behind a halfband 0.17, at
+    `m = 4` 0.07, and with nothing ahead of the bank nothing.
+- **The ISI-aware arm is not built.** The bar, fixed before the run
+    (#3442), was 0.1 dB on `o`, or a data eye within 0.002 symbol where
+    `o`'s is not, over the first five rows. It clears it on one of them,
+    sps 4, and a converter has one kind of bank.
+- **Reading `o` at its data eye changes nothing**, to 0.01 dB.
+- **At `m = 1`** the bank has about one sample a symbol, and `o`'s data
+    eye is 0.0062 off the designed position.
+
+The same validator holds the seed: the timing estimate over 128 symbols
+has 0.021 to 0.025 symbol rms on either arms, up to 6% less on the
+optimum ones, with no mean error.
+
 The rectangle is built this way on request: `RC_ARM_SYMBOL` or
 `RC_ARM_UNIT_NOISE` through `dp_RateConverter_create_matched_scaled()`.
 The converter's default, `RC_ARM_SAMPLED`, keeps the sampled arms bit for

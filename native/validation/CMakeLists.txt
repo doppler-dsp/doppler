@@ -244,6 +244,18 @@ dp_gnu_compile_options(validate_ratesync_pulse_model PRIVATE -O3)
 add_test(NAME validate_ratesync_pulse_model
          COMMAND validate_ratesync_pulse_model --check)
 
+# Which arms the derivative detector reads on a matched rectangle: the
+# candidates' BER with the timing held at each one's eye (doppler#3442).
+add_executable(validate_ratesync_arm_choice
+               ${CMAKE_CURRENT_SOURCE_DIR}/ratesync_arm_choice.c)
+target_include_directories(validate_ratesync_arm_choice
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/tests)
+target_link_libraries(validate_ratesync_arm_choice PRIVATE doppler_lib_static ${DP_MATH_LIBRARY})
+dp_gnu_compile_options(validate_ratesync_arm_choice PRIVATE -O3)
+add_test(NAME validate_ratesync_arm_choice
+         COMMAND validate_ratesync_arm_choice --check)
+
 # RateSync run to its own settle_time: the starts past the claimed range and
 # the Gardner baseline on the rectangle.
 add_executable(validate_ratesync_settle

@@ -1,0 +1,1 @@
+- Measured which arms a derivative timing detector should read behind each plan: the optimum rectangle arms stay, and the ISI-aware arm is not built ([RateSync timing, §9.1](docs/design/ratesync-timing.md))

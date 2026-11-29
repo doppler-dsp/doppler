@@ -80,6 +80,7 @@ validate_ratesync_scurve                22.1
 validate_ratesync_partial_scurve         1.2  # NEW (#3364): the open-loop S-curve of the DSSS demodulator's stream on both rectangle banks; 0.54 s on the dev box, times the pinned image's 2.35 against it, until CI's sweep job measures it
 validate_timing_loop_noise              10.3  # NEW (#3364): CI's sweep job on 41387e34f (run 45750016474, job 139675326280): 10.3 s
 validate_timing_est_noise                8.2  # NEW (#3364): CI's sweep job on 41387e34f (run 45750016474, job 139675326280): 8.2 s
+validate_ratesync_arm_choice            44.0  # NEW (#3442): the candidate arms' BER and the seed; 18.6 s on the dev box times the pinned image's 2.35 against it, until CI's sweep job measures it
 validate_ratesync_loop_model             0.1  # NEW (#3364): CI's sweep job on 41387e34f (run 45750016474, job 139675326280): 0.0 s, recorded at the 0.1 s floor
 validate_ratesync_pulse_model            0.1  # NEW (#3364): CI's sweep job on 41387e34f (run 45750016474, job 139675326280): 0.0 s, recorded at the 0.1 s floor
 validate_ratesync_seed                   1.2  # NEW (#3364): CI's sweep job on 4d25c60c7 (run 45920797010, job 140251036381): 1.2 s

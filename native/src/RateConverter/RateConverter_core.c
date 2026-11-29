@@ -665,6 +665,10 @@ rc_destroy_all_stages (dp_RateConverter_state_t *s)
   free (s->bufs[1]);
   s->bufs[0] = s->bufs[1] = NULL;
   s->buf_cap              = 0;
+  free (s->ml_dh);
+  free (s->ml_c);
+  s->ml_dh = NULL;
+  s->ml_c  = NULL;
 }
 
 /*
@@ -675,6 +679,317 @@ rc_destroy_all_stages (dp_RateConverter_state_t *s)
  * When s->pulse != RC_PULSE_NONE the terminal stage gets a pulse-shaped bank
  * instead of resamp's default Kaiser one, with any CIC droop folded into it.
  */
+/* ------------------------------------------------------------------ */
+/* The plan's response, from the stages' definitions                   */
+/* ------------------------------------------------------------------ */
+
+/* The stages ahead of the terminal one, as one filter at the converter's
+   input rate: output q of the last of them is sum_j g[j] x[a q + b - j].
+   Each stage is y[m] = sum_j t[j] x[sa m + sb - j] in its own input, and
+   composing it onto what came before is
+       g'[a j + i] += t[j] g[i],   a' = a sa,   b' = a sb + b.            */
+typedef struct
+{
+  double *g;
+  size_t  len;
+  int64_t a, b;
+} rc_pre_t;
+
+static void
+rc_pre_compose (rc_pre_t *p, const double *t, size_t nt, int64_t sa,
+                int64_t sb)
+{
+  size_t  len = (size_t)p->a * (nt - 1u) + p->len;
+  double *g   = dp_xcalloc (len, sizeof *g);
+  for (size_t j = 0; j < nt; j++)
+    if (t[j] != 0.0)
+      for (size_t i = 0; i < p->len; i++)
+        g[(size_t)p->a * j + i] += t[j] * p->g[i];
+  free (p->g);
+  p->g   = g;
+  p->len = len;
+  p->b   = p->a * sb + p->b;
+  p->a   = p->a * sa;
+}
+
+/* The halfband as one filter on its input, off compute_output(): output m
+   is formed as inputs 2m and 2m + 1 arrive, so its newest input is
+   2m + 1 and tap j reads input 2m + 1 - j. */
+static void
+rc_pre_hb (rc_pre_t *p, const hbdecim_state_t *r)
+{
+  const size_t N = r->num_taps, half = N / 2u;
+  const size_t nt = 2u * N;
+  double      *t  = dp_xcalloc (nt, sizeof *t);
+  if (r->fir_on_even)
+    {
+      /* the even line holds x[2m - 2k]; the delay tap is odd_dl[centre] */
+      for (size_t k = 0; k < half; k++)
+        {
+          t[1u + 2u * k] += (double)r->h[k];
+          t[1u + 2u * (N - 1u - k)] += (double)r->h[k];
+        }
+      t[2u * r->centre] += 0.5;
+    }
+  else
+    {
+      /* the odd line holds x[2m + 1 - 2k], read from k + 1; the delay tap
+         is even_dl[centre] = x[2m - 2 centre] */
+      for (size_t k = 0; k < half; k++)
+        {
+          t[2u * (k + 1u)] += (double)r->h[k];
+          t[2u * (N - 1u - k)] += (double)r->h[k];
+        }
+      t[1u + 2u * r->centre] += 0.5;
+    }
+  rc_pre_compose (p, t, nt, 2, 1);
+  free (t);
+}
+
+/* The CIC: CIC_N boxcars of R inputs in a row at unit gain, output k
+   formed as input k R + R - 1 arrives. */
+static void
+rc_pre_cic (rc_pre_t *p, const rc_cic_stage_t *cs)
+{
+  const size_t R   = (size_t)cs->R;
+  size_t       len = 1;
+  const size_t cap = (size_t)CIC_N * (R - 1u) + 1u;
+  double      *t   = dp_xcalloc (cap, sizeof *t);
+  t[0]             = 1.0;
+  for (int o = 0; o < CIC_N; o++)
+    {
+      /* in place, newest tap first: t <- t * boxcar (R) / R */
+      for (size_t j = len + R - 1u; j-- > 0;)
+        {
+          double a = 0.0;
+          for (size_t i = 0; i < R && i <= j; i++)
+            if (j - i < len)
+              a += t[j - i];
+          t[j] = a / (double)R;
+        }
+      len += R - 1u;
+    }
+  rc_pre_compose (p, t, len, (int64_t)R, (int64_t)R - 1);
+  free (t);
+  /* No droop compensator here: a matched plan folds it into the terminal
+     bank (both of its planners zero the stage's own), so the bank's arm,
+     composed below, already carries it. */
+}
+
+/* The stages [0, n_pre) as one filter at the converter's input rate. */
+static void
+rc_pre_from (const dp_RateConverter_state_t *s, int n_pre, rc_pre_t *p)
+{
+  p->g    = dp_xcalloc (1, sizeof *p->g);
+  p->g[0] = 1.0;
+  p->len  = 1;
+  p->a    = 1;
+  p->b    = 0;
+  for (int i = 0; i < n_pre; i++)
+    if (s->stage_types[i] == RC_STAGE_HB)
+      rc_pre_hb (p, (const hbdecim_state_t *)s->stage_ptrs[i]);
+    else if (s->stage_types[i] == RC_STAGE_CIC)
+      rc_pre_cic (p, (const rc_cic_stage_t *)s->stage_ptrs[i]);
+}
+
+static int
+rc_pre_build (const dp_RateConverter_state_t *s, rc_pre_t *p)
+{
+  const int last = s->n_stages - 1;
+  if (last < 0 || s->pulse == RC_PULSE_NONE
+      || s->stage_types[last] != RC_STAGE_RESAMP)
+    return 0;
+  rc_pre_from (s, last, p);
+  return 1;
+}
+
+/* ------------------------------------------------------------------ */
+/* The rectangle's arms: the optimum, from the plan's response         */
+/* ------------------------------------------------------------------ */
+
+/* Cholesky of the n x n symmetric positive definite `a` (row-major), in
+   place, lower triangle. 0 when it is not positive definite. */
+static int
+rc_chol (double *a, size_t n)
+{
+  for (size_t j = 0; j < n; j++)
+    {
+      double d = a[j * n + j];
+      for (size_t k = 0; k < j; k++)
+        d -= a[j * n + k] * a[j * n + k];
+      if (!(d > 0.0))
+        return 0;
+      d            = sqrt (d);
+      a[j * n + j] = d;
+      for (size_t i = j + 1; i < n; i++)
+        {
+          double v = a[i * n + j];
+          for (size_t k = 0; k < j; k++)
+            v -= a[i * n + k] * a[j * n + k];
+          a[i * n + j] = v / d;
+        }
+    }
+  return 1;
+}
+
+/* Solve L L' x = b in place, `l` from rc_chol(). */
+static void
+rc_chol_solve (const double *l, size_t n, double *b)
+{
+  for (size_t i = 0; i < n; i++)
+    {
+      double v = b[i];
+      for (size_t k = 0; k < i; k++)
+        v -= l[i * n + k] * b[k];
+      b[i] = v / l[i * n + i];
+    }
+  for (size_t i = n; i-- > 0;)
+    {
+      double v = b[i];
+      for (size_t k = i + 1; k < n; k++)
+        v -= l[k * n + i] * b[k];
+      b[i] = v / l[i * n + i];
+    }
+}
+
+/* How much of the input sample [n, n + 1) the interval [lo, hi) covers:
+   an input sample is the waveform's average over its own interval. */
+static double
+rc_cover (double n, double lo, double hi)
+{
+  double a = n > lo ? n : lo, b = n + 1.0 < hi ? n + 1.0 : hi;
+  return b > a ? b - a : 0.0;
+}
+
+/* The rectangle as it reaches tap t of the arm at `lag` (bank samples):
+   the plan's response `p` to one symbol of `S` input samples, placed where
+   rc_arm_row places that arm's symbol. Tap t's bank sample is
+   sum_k g[k] x[D (J - t) + b - k], whose content is centered c_g - 1/2
+   input samples behind its newest input (c_g the response's centroid); the
+   symbol's center is put where the arm's own was, `support * bank_sps -
+   lag + 1/2` bank samples behind the newest tap's center. */
+static void
+rc_ml_pulse (const rc_pre_t *p, double cg, double S, double bank_sps,
+             double lag, size_t nt, double *q)
+{
+  const double D   = (double)p->a;
+  const double tau = -cg + 0.5 - D * (0.5 * bank_sps - lag + 0.5);
+  const double lo = tau - 0.5 * S, hi = tau + 0.5 * S;
+  for (size_t t = 0; t < nt; t++)
+    {
+      double acc = 0.0;
+      for (size_t k = 0; k < p->len; k++)
+        if (p->g[k] != 0.0)
+          acc += p->g[k] * rc_cover (-D * (double)t - (double)k, lo, hi);
+      q[t] = acc;
+    }
+}
+
+/* The optimum arm at `lag`, R^-1 q, from the factor `l`; returns q'R^-1 q,
+   or 0 on a degenerate pulse. */
+static double
+rc_ml_arm (const rc_pre_t *p, double cg, double S, double bank_sps, double lag,
+           const double *l, size_t nt, double *h)
+{
+  double q[nt];
+  rc_ml_pulse (p, cg, S, bank_sps, lag, nt, q);
+  memcpy (h, q, nt * sizeof *h);
+  rc_chol_solve (l, nt, h);
+  double e = 0.0;
+  for (size_t t = 0; t < nt; t++)
+    e += h[t] * q[t];
+  return e;
+}
+
+/* The lag step of the derivative's central difference, in bank samples:
+   small against the arm's own variation, large against double's rounding
+   of the difference. */
+#define RC_ML_DLAG (1.0 / 64.0)
+
+/* The rectangle's bank, from the plan's response through the stages
+   [0, n_pre): each arm the optimum for its edge position, h = R^-1 q
+   scaled to return the symbol, h'q = 1; beside it the unit-noise scale
+   c = sqrt(q'R^-1 q) and the derivative of the unit-noise arm R^-1 q / c
+   in the timing, per symbol. Overwrites `bank` (num_phases x nt); 0 on a
+   failure, with the old bank left as it was. */
+static int
+rc_ml_bank (dp_RateConverter_state_t *s, int n_pre, double bank_sps, size_t nt,
+            float *bank)
+{
+  const size_t np = s->num_phases;
+  rc_pre_t     p;
+  rc_pre_from (s, n_pre, &p);
+  double sg = 0.0, skg = 0.0;
+  for (size_t k = 0; k < p.len; k++)
+    {
+      sg += p.g[k];
+      skg += (double)k * p.g[k];
+    }
+  const double cg = skg / sg;
+  const double S  = bank_sps * (double)p.a;
+  /* R[t,u] = r[|t - u|], r[k] = sum_n g[n] g[n + k D]: white input noise
+     through the stages, on the bank's grid. */
+  size_t nn = 0, nd = 0;
+  if (!dp_size_mul (nt, nt, &nn) || !dp_size_mul (np, nt, &nd))
+    {
+      free (p.g);
+      return 0;
+    }
+  double *l = dp_xmallocn (nn, sizeof *l);
+  for (size_t t = 0; t < nt; t++)
+    for (size_t u = 0; u < nt; u++)
+      {
+        const size_t k = (t > u ? t - u : u - t) * p.a;
+        double       r = 0.0;
+        for (size_t n = 0; n + k < p.len; n++)
+          r += p.g[n] * p.g[n + k];
+        l[t * nt + u] = r;
+      }
+  float  *dh = dp_xmallocn (nd, sizeof *dh);
+  double *c  = dp_xmallocn (np, sizeof *c);
+  double  h[nt], hp[nt], hm[nt];
+  int     ok = rc_chol (l, nt);
+  for (size_t a = 0; ok && a < np; a++)
+    {
+      const double lag = (double)a / (double)np;
+      const double e   = rc_ml_arm (&p, cg, S, bank_sps, lag, l, nt, h);
+      const double ep
+          = rc_ml_arm (&p, cg, S, bank_sps, lag + RC_ML_DLAG, l, nt, hp);
+      const double em
+          = rc_ml_arm (&p, cg, S, bank_sps, lag - RC_ML_DLAG, l, nt, hm);
+      if (!(e > 0.0) || !(ep > 0.0) || !(em > 0.0))
+        {
+          ok = 0;
+          break;
+        }
+      c[a] = sqrt (e);
+      /* the arm scaled to return the symbol, or to unit noise gain */
+      const double scale = s->arm_scale == RC_ARM_UNIT_NOISE ? c[a] : e;
+      /* d/dtau in symbols: a lag of one bank sample is 1/bank_sps symbol,
+         and a later lag is an EARLIER symbol on the arm's clock */
+      const double per = bank_sps / (2.0 * RC_ML_DLAG);
+      for (size_t t = 0; t < nt; t++)
+        {
+          bank[a * nt + t] = (float)(h[t] / scale);
+          dh[a * nt + t]
+              = (float)((hp[t] / sqrt (ep) - hm[t] / sqrt (em)) * per);
+        }
+    }
+  free (l);
+  free (p.g);
+  if (!ok)
+    {
+      free (dh);
+      free (c);
+      return 0;
+    }
+  free (s->ml_dh);
+  free (s->ml_c);
+  s->ml_dh = dh;
+  s->ml_c  = c;
+  return 1;
+}
+
 static int
 rc_build_stages (dp_RateConverter_state_t *s, const rc_plan_entry_t *plan,
                  int n)
@@ -715,6 +1030,16 @@ rc_build_stages (dp_RateConverter_state_t *s, const rc_plan_entry_t *plan,
                                        &ntaps, &e0);
           if (!bank)
             goto fail;
+          /* The rectangle's arms are the optimum for the plan as built:
+             the stages ahead of this one are in place, so their response
+             is derived here, and it carries the CIC's droop, so the
+             optimum compensates it with no fold of its own. */
+          if (s->pulse == RC_PULSE_IANDD
+              && !rc_ml_bank (s, i, bank_sps, ntaps, bank))
+            {
+              free (bank);
+              goto fail;
+            }
           /* Everything the pre-terminal AGC needs to place itself, recorded
              whether or not one is ever enabled: they describe the bank. */
           s->bank_sps   = bank_sps;
@@ -925,6 +1250,17 @@ dp_RateConverter_create_matched (double rate, int compensate, int pulse,
                                  double beta, size_t span, double pulse_sps,
                                  size_t num_phases)
 {
+  return dp_RateConverter_create_matched_scaled (rate, compensate, pulse, beta,
+                                                 span, pulse_sps, num_phases,
+                                                 RC_ARM_SYMBOL);
+}
+
+dp_RateConverter_state_t *
+dp_RateConverter_create_matched_scaled (double rate, int compensate, int pulse,
+                                        double beta, size_t span,
+                                        double pulse_sps, size_t num_phases,
+                                        int arm_scale)
+{
   /* Written as !(x >= y) so a NaN parameter is rejected, not accepted.
      num_phases is capped here, by the terminal stage's own constant, so a
      count dp_resamp_create_custom() would refuse is refused before its
@@ -933,7 +1269,8 @@ dp_RateConverter_create_matched (double rate, int compensate, int pulse,
       || !(pulse_sps > 0.0) || num_phases < 2u
       || (num_phases & (num_phases - 1u)) != 0u
       || (uint64_t)num_phases > RESAMP_MAX_PHASES
-      || (pulse != RC_PULSE_IANDD && pulse != RC_PULSE_RRC))
+      || (pulse != RC_PULSE_IANDD && pulse != RC_PULSE_RRC)
+      || (arm_scale != RC_ARM_SYMBOL && arm_scale != RC_ARM_UNIT_NOISE))
     return NULL;
 
   dp_RateConverter_state_t *s
@@ -946,6 +1283,7 @@ dp_RateConverter_create_matched (double rate, int compensate, int pulse,
   s->compensate        = compensate;
   s->cic_precision     = CIC_PRECISION_DEFAULT;
   s->cic_headroom_bits = dp_cic_precision_headroom (CIC_PRECISION_DEFAULT);
+  s->arm_scale         = arm_scale;
   s->pulse             = pulse;
   s->beta              = beta;
   s->span              = span;
@@ -1686,123 +2024,6 @@ dp_RateConverter_get_memory (const dp_RateConverter_state_t *s)
         break;
       }
   return m;
-}
-
-/* ------------------------------------------------------------------ */
-/* The plan's response, from the stages' definitions                   */
-/* ------------------------------------------------------------------ */
-
-/* The stages ahead of the terminal one, as one filter at the converter's
-   input rate: output q of the last of them is sum_j g[j] x[a q + b - j].
-   Each stage is y[m] = sum_j t[j] x[sa m + sb - j] in its own input, and
-   composing it onto what came before is
-       g'[a j + i] += t[j] g[i],   a' = a sa,   b' = a sb + b.            */
-typedef struct
-{
-  double *g;
-  size_t  len;
-  int64_t a, b;
-} rc_pre_t;
-
-static void
-rc_pre_compose (rc_pre_t *p, const double *t, size_t nt, int64_t sa,
-                int64_t sb)
-{
-  size_t  len = (size_t)p->a * (nt - 1u) + p->len;
-  double *g   = dp_xcalloc (len, sizeof *g);
-  for (size_t j = 0; j < nt; j++)
-    if (t[j] != 0.0)
-      for (size_t i = 0; i < p->len; i++)
-        g[(size_t)p->a * j + i] += t[j] * p->g[i];
-  free (p->g);
-  p->g   = g;
-  p->len = len;
-  p->b   = p->a * sb + p->b;
-  p->a   = p->a * sa;
-}
-
-/* The halfband as one filter on its input, off compute_output(): output m
-   is formed as inputs 2m and 2m + 1 arrive, so its newest input is
-   2m + 1 and tap j reads input 2m + 1 - j. */
-static void
-rc_pre_hb (rc_pre_t *p, const hbdecim_state_t *r)
-{
-  const size_t N = r->num_taps, half = N / 2u;
-  const size_t nt = 2u * N;
-  double      *t  = dp_xcalloc (nt, sizeof *t);
-  if (r->fir_on_even)
-    {
-      /* the even line holds x[2m - 2k]; the delay tap is odd_dl[centre] */
-      for (size_t k = 0; k < half; k++)
-        {
-          t[1u + 2u * k] += (double)r->h[k];
-          t[1u + 2u * (N - 1u - k)] += (double)r->h[k];
-        }
-      t[2u * r->centre] += 0.5;
-    }
-  else
-    {
-      /* the odd line holds x[2m + 1 - 2k], read from k + 1; the delay tap
-         is even_dl[centre] = x[2m - 2 centre] */
-      for (size_t k = 0; k < half; k++)
-        {
-          t[2u * (k + 1u)] += (double)r->h[k];
-          t[2u * (N - 1u - k)] += (double)r->h[k];
-        }
-      t[1u + 2u * r->centre] += 0.5;
-    }
-  rc_pre_compose (p, t, nt, 2, 1);
-  free (t);
-}
-
-/* The CIC: CIC_N boxcars of R inputs in a row at unit gain, output k
-   formed as input k R + R - 1 arrives. */
-static void
-rc_pre_cic (rc_pre_t *p, const rc_cic_stage_t *cs)
-{
-  const size_t R   = (size_t)cs->R;
-  size_t       len = 1;
-  const size_t cap = (size_t)CIC_N * (R - 1u) + 1u;
-  double      *t   = dp_xcalloc (cap, sizeof *t);
-  t[0]             = 1.0;
-  for (int o = 0; o < CIC_N; o++)
-    {
-      /* in place, newest tap first: t <- t * boxcar (R) / R */
-      for (size_t j = len + R - 1u; j-- > 0;)
-        {
-          double a = 0.0;
-          for (size_t i = 0; i < R && i <= j; i++)
-            if (j - i < len)
-              a += t[j - i];
-          t[j] = a / (double)R;
-        }
-      len += R - 1u;
-    }
-  rc_pre_compose (p, t, len, (int64_t)R, (int64_t)R - 1);
-  free (t);
-  /* No droop compensator here: a matched plan folds it into the terminal
-     bank (both of its planners zero the stage's own), so the bank's arm,
-     composed below, already carries it. */
-}
-
-static int
-rc_pre_build (const dp_RateConverter_state_t *s, rc_pre_t *p)
-{
-  const int last = s->n_stages - 1;
-  if (last < 0 || s->pulse == RC_PULSE_NONE
-      || s->stage_types[last] != RC_STAGE_RESAMP)
-    return 0;
-  p->g    = dp_xcalloc (1, sizeof *p->g);
-  p->g[0] = 1.0;
-  p->len  = 1;
-  p->a    = 1;
-  p->b    = 0;
-  for (int i = 0; i < last; i++)
-    if (s->stage_types[i] == RC_STAGE_HB)
-      rc_pre_hb (p, (const hbdecim_state_t *)s->stage_ptrs[i]);
-    else if (s->stage_types[i] == RC_STAGE_CIC)
-      rc_pre_cic (p, (const rc_cic_stage_t *)s->stage_ptrs[i]);
-  return 1;
 }
 
 size_t

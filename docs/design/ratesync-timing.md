@@ -540,19 +540,24 @@ edge:
 
 ```text
 q_u  = p * g, sampled on the bank's grid at offset u
-h_u  = R^-1 q_u / sqrt(q_u' R^-1 q_u)        the arm, unit noise gain
-dh_u = d h_u / du                             the derivative arm
-a_u  = 1 / (h_u' q_u)                         what scales y to the symbol
+h_u  = R^-1 q_u / (q_u' R^-1 q_u)            the arm: y is the symbol
+c_u  = sqrt(q_u' R^-1 q_u)                    the arm's unit-noise scale
+dh_u = d (c_u h_u) / du                       the derivative arm
 ```
 
-Three tables: `h` and `dh` (`num_phases x num_taps` each) and `a`
-(`num_phases`). The terminal Resampler stores the second bank and returns
-`y = h_u's` and `dy = dh_u's` for each output, from one phase word. The
+Three tables: `h` and `dh` (`num_phases x num_taps` each) and `c`
+(`num_phases`). Every arm returns a lone symbol at its own edge position
+whole (`h_u' q_u = 1`), so a consumer of the converter reads symbols with
+no gain of its own (#3366). The detector reads the unit-noise arm, `c_u y`,
+beside `dh_u`. A reader of `|y|^2`, the feedforward estimator, builds its
+arms at unit noise gain instead (`RC_ARM_UNIT_NOISE`). The terminal
+Resampler stores the second bank and returns `y = h_u's` and `dy = dh_u's`
+for each output, from one phase word. The
 droop compensator is no longer a separate fold: `R^-1` is that inverse,
 exact for the plan.
 
 The rectangle is built this way. The root-raised cosine keeps its sampled
-arms (its band already fits the grid) and gains `dh` and `a` by the same
+arms (its band already fits the grid) and gains `dh` and `c` by the same
 definitions.
 
 ### 9.2 The detectors
@@ -813,9 +818,9 @@ the loop: the estimator's lead-in, the block, and the seed's two symbols.
 | create        | `sps, pulse, beta, span, m, num_phases, bn, zeta, ted`                       | the same arguments; `ted` gains `DERIVATIVE` and it is the default of the least-input constructor; `m >= 1`                                                                                                        |
 | new           |                                                                              | a seed call (timing, rate); the acquisition's setting; the presence input; the state, readable by name; `valid` beside each symbol; the figure at a stated Es/N0; the `bn` for a stated loop SNR at a stated Es/N0 |
 | new object    |                                                                              | the feedforward timing estimator, composed here                                                                                                                                                                    |
-| symbol out    | the arm's output, 0.88 to 0.96 of the symbol on a band-limited input (#3366) | `a_u * y`: the symbol                                                                                                                                                                                              |
+| symbol out    | the arm's output, 0.88 to 0.96 of the symbol on a band-limited input (#3366) | `y`: the symbol                                                                                                                                                                                                    |
 | Resampler     | one bank                                                                     | an optional second bank and a paired output                                                                                                                                                                        |
-| RateConverter | `rc_build_bank` samples or integrates the pulse                              | builds `h`, `dh`, `a` from the plan's derived response                                                                                                                                                             |
+| RateConverter | `rc_build_bank` samples or integrates the pulse                              | builds `h`, `dh`, `c` from the plan's derived response                                                                                                                                                             |
 | blob          | version N                                                                    | version N + 1: the acquisition's sums and state                                                                                                                                                                    |
 
 ### 9.6 The order of work

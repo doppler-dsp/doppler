@@ -58,6 +58,7 @@ dp_RateConverter_bank_shape_value function
 dp_RateConverter_convert function
 dp_RateConverter_create function
 dp_RateConverter_create_matched function
+dp_RateConverter_create_matched_scaled function
 dp_RateConverter_destroy function
 dp_RateConverter_enable_agc function
 dp_RateConverter_execute function

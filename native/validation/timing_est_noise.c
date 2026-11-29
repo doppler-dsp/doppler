@@ -341,11 +341,13 @@ static int
 rig_open (rig_t *r, const chain_t *c)
 {
   memset (r, 0, sizeof *r);
-  r->c  = *c;
-  r->n  = (double)c->u / (double)c->d;
-  r->mf = dp_RateConverter_create_matched (
+  r->c = *c;
+  r->n = (double)c->u / (double)c->d;
+  /* The arms the estimator's matched flavor builds: unit noise gain, since
+     the estimate reads the output's power (timing_est_core.c). */
+  r->mf = dp_RateConverter_create_matched_scaled (
       (double)c->din / (double)c->d, 1, c->rrc ? RC_PULSE_RRC : RC_PULSE_IANDD,
-      BETA, SPAN, r->n, 1024);
+      BETA, SPAN, r->n, 1024, RC_ARM_UNIT_NOISE);
   r->nz = dp_awgn_create (1u, 0.0f);
   r->te = dp_timing_est_create (r->n);
   if (c->chan)

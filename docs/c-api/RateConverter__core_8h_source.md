@@ -77,10 +77,10 @@ typedef struct
   double       bank_e0;      
   double       agc_ref_db;   
   double       bank_delay;   
-  /* The rectangle's tables beside an optimum bank (docs/design/
+  /* The tables beside a matched bank of an optimum kind (docs/design/
      ratesync-timing.md, 9.1), num_phases rows each; NULL on the sampled
-     arms (RC_ARM_SAMPLED) and for any other pulse. Config, derived at
-     build from the plan's response and never in a blob. */
+     arms (RC_ARM_SAMPLED) and with no pulse. Config, derived at build
+     from the plan's response and never in a blob. */
   float  *ml_dh; 
   double *ml_c;  
   int arm_scale; 

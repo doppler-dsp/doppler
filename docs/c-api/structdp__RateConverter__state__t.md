@@ -449,7 +449,7 @@ double* dp_RateConverter_state_t::ml_c;
 
 
 
-per arm, the factor from THIS bank's y to the unit-noise arm the detector reads: sqrt(q'R^-1 q) on RC\_ARM\_SYMBOL, 1 on RC\_ARM\_UNIT\_NOISE 
+per arm, the factor from THIS bank's y to the unit-noise arm the detector reads. The rectangle's: sqrt(q'R^-1 q) on RC\_ARM\_SYMBOL, 1 on RC\_ARM\_UNIT\_NOISE. The root-raised cosine's, whose bank b is the sampled one: 1 / sqrt(b' R b) 
  
 
 
@@ -467,7 +467,7 @@ float* dp_RateConverter_state_t::ml_dh;
 
 
 
-the derivative in the timing, in SYMBOLS, of each arm scaled to unit noise gain: num\_phases x taps 
+the derivative in the timing, in SYMBOLS, of each arm scaled to unit noise gain, positive tau a symbol arriving later than the arm assumes: num\_phases x taps 
 
 
         

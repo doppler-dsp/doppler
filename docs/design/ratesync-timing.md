@@ -572,7 +572,10 @@ The rectangle is built this way on request: `RC_ARM_SYMBOL` or
 The converter's default, `RC_ARM_SAMPLED`, keeps the sampled arms bit for
 bit, with no `c` or `dh`: Gardner and DTTL read those, and the optimum arm
 costs Gardner 2.3 dB (section 2). The root-raised cosine keeps its sampled
-arms under every kind (its band already fits the grid). RateSync stays on
+arms under every kind (its band already fits the grid); an optimum kind
+puts `c` and `dh` beside them, `c_u = 1 / sqrt(b_u' R b_u)` for the arm
+`b_u` in the bank, and `dh_u` the difference of the unit-noise arms `c_u b_u`
+1/64 of a bank sample either side. RateSync stays on
 Gardner and the sampled arms until the derivative detector lands, which
 moves its least-input default to the derivative detector on the optimum
 arms.
@@ -591,10 +594,10 @@ factor `cu` from `y` to the unit-noise arm: `c_u` on a bank built to
 return the symbol, 1 on one built at unit noise gain, which already is
 that arm. A detector therefore forms `Re{ conj(cu y) dy }` with no table
 of its own. `dp_RateConverter_has_derivative()` says whether the converter
-carries the bank, and a detector checks it when it is built. Today the
-answer is 1 for the rectangle and 0 for the root-raised cosine, whose
-tables are not built yet. There, the per-sample call writes 0 to `dy` and
-`cu` rather than refuse, since refusing would drop the input. Pinned by
+carries the bank, and a detector checks it when it is built: 1 for
+either pulse on an optimum kind, 0 on the sampled arms and with no pulse.
+Where it is 0, the per-sample call writes 0 to `dy` and `cu` rather than
+refuse, since refusing would drop the input. Pinned by
 `test_resamp_core.c`'s `pair_pins` and `test_RateConverter_core.c`'s
 `test_paired_output`.
 

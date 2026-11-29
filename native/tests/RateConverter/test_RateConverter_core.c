@@ -2738,6 +2738,190 @@ test_count_lag_matches_the_count (void)
   return 0;
 }
 
+/* c is the factor from the bank's own output to the unit-noise arm, for
+   every pulse on either optimum kind: c y passes white input noise at unit
+   power. Whole decimations, so every output reads arm 0: nothing ahead of
+   the bank, and a CIC with its droop folded in. On the sampled arms
+   neither pulse has a table.
+
+   Sabotage, each shown red: the root-raised cosine given no tables; given
+   them on the sampled arms too; its c from the arm's own energy (R = I);
+   the rectangle at unit noise storing the symbol arm's sqrt(q'R^-1 q). */
+static int
+test_c_is_the_banks_own_unit_noise_factor (void)
+{
+  static const int    pulse[] = { RC_PULSE_IANDD, RC_PULSE_RRC };
+  static const int    arms[]  = { RC_ARM_SYMBOL, RC_ARM_UNIT_NOISE };
+  static const double rate[]  = { 1.0, 0.0625 };
+  /* the matched filter correlates its outputs over about the 4 samples of
+     a symbol, so 2^17 of them are some 2^15 independent powers: a standard
+     error of 0.55%, and 2% is over three */
+  const size_t no = (size_t)1 << 17;
+  for (size_t pi = 0; pi < 2; pi++)
+    {
+      dp_RateConverter_state_t *s = dp_RateConverter_create_matched (
+          0.0625, 1, pulse[pi], _MF_BETA, _MF_SPAN, 4.0, 1024);
+      DP_REQUIRE (s != NULL);
+      DP_CHECK (s->ml_c == NULL && s->ml_dh == NULL);
+      DP_CHECK (dp_RateConverter_has_derivative (s) == 0);
+      dp_RateConverter_destroy (s);
+    }
+  for (size_t pi = 0; pi < 2; pi++)
+    for (size_t si = 0; si < 2; si++)
+      for (size_t ri = 0; ri < 2; ri++)
+        {
+          dp_RateConverter_state_t *r
+              = dp_RateConverter_create_matched_scaled (rate[ri], 1, pulse[pi],
+                                                        _MF_BETA, _MF_SPAN,
+                                                        4.0, 1024, arms[si]);
+          const size_t    M = (size_t)((double)no / rate[ri]);
+          float _Complex *x = malloc (M * sizeof *x);
+          float _Complex *y = malloc ((no + 64) * sizeof *y);
+          DP_REQUIRE (r && x && y);
+          DP_REQUIRE (r->ml_c != NULL && r->ml_dh != NULL);
+          uint32_t st = 0x1234u;
+          for (size_t k = 0; k < M; k++)
+            x[k] = dp_cgauss (&st);
+          const size_t m = dp_RateConverter_execute (r, x, M, y, no + 64);
+          double       p = 0.0;
+          for (size_t k = 256; k < m; k++)
+            p += (double)(crealf (y[k]) * crealf (y[k])
+                          + cimagf (y[k]) * cimagf (y[k]));
+          p /= (double)(m - 256);
+          const double c    = r->ml_c[0];
+          const double unit = p * c * c;
+          printf ("  c: %s %s rate %g: c %.4f, c y passes white noise at "
+                  "power %.4f\n",
+                  pulse[pi] == RC_PULSE_RRC ? "rrc" : "rect",
+                  arms[si] == RC_ARM_UNIT_NOISE ? "unit-noise" : "symbol",
+                  rate[ri], c, unit);
+          DP_CHECK (fabs (unit - 1.0) < 0.02);
+          /* the sampled bank is not rescaled, so its factor is not 1 under
+             either kind; the rectangle's at unit noise is */
+          if (pulse[pi] == RC_PULSE_RRC)
+            DP_CHECK (fabs (c - 1.0) > 0.1);
+          else if (arms[si] == RC_ARM_UNIT_NOISE)
+            DP_CHECK (c == 1.0);
+          free (x);
+          free (y);
+          dp_RateConverter_destroy (r);
+        }
+  return 0;
+}
+
+/* The derivative arms of both pulses: dh, the unit-noise arm's derivative
+   in the timing, per symbol, on plans with nothing, two halfbands and a
+   CIC ahead of the bank.
+
+   tau's sign, for both: positive when the symbol arrives LATER than the
+   arm assumes. So dh' s is positive while the instant read is before the
+   symbol's center (it arrives later than the instant) and negative past
+   it.
+
+   The size is held to the bank's own rows: c b differenced across arms,
+   an arm being 1 / (np bank_sps) of a symbol. The root-raised cosine is
+   smooth, so adjacent arms; the rectangle's arm moves with an edge's share
+   of one input interval, so the 1/64 of a bank sample its dh is defined
+   over, 16 arms of 1024.
+
+   Sabotage, each shown red, for each pulse's builder: dh without the
+   samples-a-symbol factor; dh with its sign turned. And the rectangle's
+   arm differenced before it is scaled to unit noise; a sampled pulse's
+   noise gain barely moves from arm to arm, so that one is not seen on the
+   root-raised cosine. */
+static int
+test_derivative_arms (void)
+{
+  /* whole decimations, so every output reads arm 0 */
+  static const double rate[]  = { 1.0, 0.25, 0.0625 };
+  static const int    pulse[] = { RC_PULSE_RRC, RC_PULSE_IANDD };
+  for (size_t pi = 0; pi < 2; pi++)
+    {
+      const int    rrc  = pulse[pi] == RC_PULSE_RRC;
+      const char  *name = rrc ? "rrc" : "rect";
+      const size_t step = rrc ? 1u : 16u;
+      for (size_t i = 0; i < sizeof rate / sizeof *rate; i++)
+        {
+          dp_RateConverter_state_t *r
+              = dp_RateConverter_create_matched_scaled (
+                  rate[i], 1, pulse[pi], _MF_BETA, _MF_SPAN, 4.0, 1024,
+                  RC_ARM_SYMBOL);
+          DP_REQUIRE (r != NULL);
+          DP_REQUIRE (r->ml_c != NULL && r->ml_dh != NULL);
+          const resamp_state_t *rs
+              = (const resamp_state_t *)r->stage_ptrs[r->n_stages - 1];
+          const size_t nt = rs->num_taps, np = r->num_phases;
+          const double per   = (double)np * r->bank_sps / (2.0 * (double)step);
+          double       worst = 0.0, top = 0.0;
+          for (size_t a = step; a + step < np; a++)
+            for (size_t t = 0; t < nt; t++)
+              {
+                const size_t hi = a + step, lo = a - step;
+                const double dd
+                    = (r->ml_c[hi] * (double)rs->bank[hi * nt + t]
+                       - r->ml_c[lo] * (double)rs->bank[lo * nt + t])
+                      * per;
+                const double d = (double)r->ml_dh[a * nt + t];
+                if (fabs (dd - d) > worst)
+                  worst = fabs (dd - d);
+                if (fabs (d) > top)
+                  top = fabs (d);
+              }
+          printf ("  %s: rate %g, dh against the arms' central difference: "
+                  "%.2e of its largest tap\n",
+                  name, rate[i], worst / top);
+          /* the bank is single precision: 2^-24 of a tap, differenced over
+             two arms, is under 1e-3 of the derivative's largest */
+          DP_CHECK (top > 0.0 && worst < 1e-3 * top);
+          dp_RateConverter_destroy (r);
+        }
+
+      /* the sign: a lone symbol centered at c0, in input sample indices.
+         An output reads the input the group delay before it. */
+      const double              sps = 4.0, c0 = 200.0;
+      dp_RateConverter_state_t *r = dp_RateConverter_create_matched_scaled (
+          1.0, 0, pulse[pi], _MF_BETA, _MF_SPAN, sps, 1024, RC_ARM_SYMBOL);
+      DP_REQUIRE (r != NULL);
+      const resamp_state_t *rs
+          = (const resamp_state_t *)r->stage_ptrs[r->n_stages - 1];
+      const size_t nt    = rs->num_taps;
+      const double delay = dp_RateConverter_get_group_delay (r);
+      /* the rectangle's sample i is the symbol's share of [i, i + 1), so
+         its center in sample indices is half a sample earlier */
+      const double mid = rrc ? c0 : c0 - 0.5;
+      for (int side = -1; side <= 1; side += 2)
+        {
+          const size_t n  = (size_t)llround (mid + delay + side);
+          double       dy = 0.0;
+          /* the newest input output n reads, from the converter's own
+             response: nothing ahead of the bank, so tap t reads
+             newest - t */
+          double *h = malloc (dp_RateConverter_response_len (r) * sizeof *h);
+          int64_t newest = 0;
+          DP_REQUIRE (h != NULL);
+          DP_REQUIRE (dp_RateConverter_response (r, n, 1, h, &newest)
+                      == DP_OK);
+          free (h);
+          for (size_t t = 0; t < nt && (int64_t)t <= newest; t++)
+            {
+              const double i = (double)(newest - (int64_t)t);
+              double       x;
+              if (rrc)
+                x = wfm_rrc_h ((i - c0) / sps, _MF_BETA);
+              else
+                x = fmax (0.0, fmin (i + 1.0, c0 + 0.5 * sps)
+                                   - fmax (i, c0 - 0.5 * sps));
+              dy += (double)r->ml_dh[t] * x;
+            }
+          printf ("  %s: reading %+d samples from the center, dh' s %+.3f\n",
+                  name, side, dy);
+          DP_CHECK (side < 0 ? dy > 0.1 : dy < -0.1);
+        }
+      dp_RateConverter_destroy (r);
+    }
+  return 0;
+}
+
 /* The plan's response, derived: on every kind of matched plan the outputs
    of a random input are the response's sums over that input. One stage,
    halfbands, a CIC with its compensator folded into the bank, whole and
@@ -3123,10 +3307,16 @@ test_cic_word (void)
  *   R5 after set_rate, the rebuilt terminal stage carries the new plan's
  *      ml_dh, and the converter pairs bit for bit as one created at that
  *      rate (Rejects: the second bank not re-attached on the rebuild);
- *   R4 has_derivative is 1 on the rectangle, 0 on the root-raised cosine's
- *      optimum arms, named (no tables yet: #3421's scope; the default is
- *      the sampled arms, which have none either) and on a plain converter,
- *      and the pair there returns dy 0 and cu 0 with `out` unchanged.
+ *   R4 has_derivative is 0 on the sampled arms (the root-raised cosine's
+ *      here) and on a plain converter, and the pair there returns dy 0 and
+ *      cu 0 with `out` unchanged;
+ *   R6 it is 1 on the root-raised cosine's optimum arms, whose bank is not
+ *      rescaled under either kind: `cu` times the arm's own noise gain is
+ *      1, the gain taken from the converter's published response (the sum
+ *      of squares of the filter each output is), not from `ml_c`; `dy` is
+ *      live and the terminal's second bank is ml_dh (Rejects: `cu` 1 on a
+ *      unit-noise converter; `cu` from the arm's own energy, as if the
+ *      noise reaching the bank were white behind a CIC).
  * On two plans: nothing ahead of the bank (rate 0.99), and a CIC ahead of
  * it (rate 0.0625). Returns 0 ok. */
 static size_t
@@ -3283,20 +3473,17 @@ test_paired_output (void)
       dp_RateConverter_destroy (mv);
     }
 
-  /* R4: the root-raised cosine's OPTIMUM arms (no tables yet, so no
-     second bank), named, since the default matched path is the sampled
-     arms, which have none either and would pass for another reason; and
-     a plain converter */
+  /* R4: the sampled arms, which have no tables, and a plain converter */
   for (int k = 0; k < 2; k++)
     {
       dp_RateConverter_state_t *t
           = k ? dp_RateConverter_create (0.37, 0)
-              : dp_RateConverter_create_matched_scaled (
-                    0.5, 0, RC_PULSE_RRC, 0.35, 8, 2.0, 1024, RC_ARM_SYMBOL);
+              : dp_RateConverter_create_matched (0.5, 0, RC_PULSE_RRC, 0.35, 8,
+                                                 2.0, 1024);
       dp_RateConverter_state_t *p
           = k ? dp_RateConverter_create (0.37, 0)
-              : dp_RateConverter_create_matched_scaled (
-                    0.5, 0, RC_PULSE_RRC, 0.35, 8, 2.0, 1024, RC_ARM_SYMBOL);
+              : dp_RateConverter_create_matched (0.5, 0, RC_PULSE_RRC, 0.35, 8,
+                                                 2.0, 1024);
       DP_REQUIRE (t && p);
       DP_CHECK (dp_RateConverter_has_derivative (p) == 0);
       const size_t n0 = pair_run (t, 0, o0, NULL, NULL, NULL, CAP);
@@ -3310,6 +3497,67 @@ test_paired_output (void)
       dp_RateConverter_destroy (p);
       dp_RateConverter_destroy (t);
     }
+  /* R6: the root-raised cosine's optimum arms, nothing ahead of the bank
+     and a CIC ahead of it, at rates whose outputs walk the arms.
+     Unsteered, so output j is the one dp_RateConverter_response()
+     describes. */
+  for (int k = 0; k < 2; k++)
+    for (int sc = 0; sc < 2; sc++)
+      {
+        enum
+        {
+          NO = 48
+        };
+        static const double       rrc_rate[2] = { 0.99, 0.0594 };
+        dp_RateConverter_state_t *p = dp_RateConverter_create_matched_scaled (
+            rrc_rate[k], 1, RC_PULSE_RRC, 0.35, 8, 4.0, 1024,
+            sc ? RC_ARM_UNIT_NOISE : RC_ARM_SYMBOL);
+        DP_REQUIRE (p != NULL);
+        DP_CHECK (dp_RateConverter_has_derivative (p) == 1);
+        const size_t len = dp_RateConverter_response_len (p);
+        double      *h   = malloc (len * sizeof *h);
+        int64_t      newest;
+        uint32_t     st = 0x3422u, arms = 0, first = 0;
+        size_t       n  = 0;
+        int          r6 = 1, live = 0;
+        DP_REQUIRE (len > 0 && h != NULL);
+        for (size_t i = 0; i < 100000 && n < NO; i++)
+          {
+            const float re = (float)(dp_xs32 (&st) >> 8) / 16777216.0f - 0.5f;
+            const float im = (float)(dp_xs32 (&st) >> 8) / 16777216.0f - 0.5f;
+            float _Complex y[4], dy[4];
+            uint32_t     a[4];
+            double       cu[4];
+            const size_t m = dp_RateConverter_execute_ctrl_push_pair (
+                p, CMPLXF (re, im), 0.0, y, dy, a, cu, 4, NULL, NULL);
+            for (size_t j = 0; j < m && n < NO; j++, n++)
+              {
+                DP_REQUIRE (dp_RateConverter_response (p, n, 1, h, &newest)
+                            == DP_OK);
+                double e = 0.0;
+                for (size_t t = 0; t < len; t++)
+                  e += h[t] * h[t];
+                r6 &= fabs (cu[j] * sqrt (e) - 1.0) < 1e-5;
+                live |= crealf (dy[j]) != 0.0f || cimagf (dy[j]) != 0.0f;
+                if (!n)
+                  first = a[j];
+                arms += a[j] != first;
+              }
+          }
+        DP_CHECK_MSG (n == NO && arms > 0, "premise: the outputs walk arms");
+        DP_CHECK_MSG (r6, "R6: cu times the arm's noise gain is 1");
+        DP_CHECK_MSG (live, "R6: the derivative bank returns a live dy");
+        const resamp_state_t *term
+            = (const resamp_state_t *)p->stage_ptrs[p->n_stages - 1];
+        DP_CHECK_MSG (
+            term->dbank && p->ml_dh
+                && memcmp (term->dbank, p->ml_dh,
+                           term->num_phases * term->num_taps * sizeof (float))
+                       == 0,
+            "R6: the terminal stage's second bank is ml_dh");
+        free (h);
+        dp_RateConverter_destroy (p);
+      }
   return 0;
 }
 
@@ -3326,6 +3574,8 @@ main (void)
   /* the rectangle's optimum arms too: they allocate on the rebuild's path */
   test_set_rate_rollback_on_a_failed_build (RC_PULSE_RRC, RC_ARM_SAMPLED);
   test_set_rate_rollback_on_a_failed_build (RC_PULSE_IANDD, RC_ARM_SYMBOL);
+  /* the root-raised cosine's tables allocate there too */
+  test_set_rate_rollback_on_a_failed_build (RC_PULSE_RRC, RC_ARM_SYMBOL);
   test_bank_shape_value_without_a_bank ();
   test_capped_cic_still_delivers_the_requested_rate ();
   test_cic_ratio_is_capped_at_both_layers ();
@@ -3363,6 +3613,8 @@ main (void)
   test_agc_state_roundtrip_mid_convergence ();
   test_matched_state_roundtrip ();
   test_matched_set_rate_keeps_pulse ();
+  DP_CHECK (test_c_is_the_banks_own_unit_noise_factor () == 0);
+  DP_CHECK (test_derivative_arms () == 0);
   test_response ();
   test_cic_word ();
 

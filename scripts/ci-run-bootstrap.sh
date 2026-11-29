@@ -30,11 +30,25 @@ bin="$state/uv-bin"
 have() { "$bin/uv" --version 2>/dev/null | awk '{print $2}'; }
 if [ "$(have)" != "$UV_VERSION" ]; then
   mkdir -p "$bin"
-  # Downloaded to a file with --fail, never piped: an error page must not
-  # be run as the installer (the same rule docker/ci.Dockerfile states).
-  curl --fail -LsS "https://astral.sh/uv/${UV_VERSION}/install.sh" \
-    -o "$state/uv-install.sh"
-  UV_INSTALL_DIR="$bin" UV_NO_MODIFY_PATH=1 sh "$state/uv-install.sh" >/dev/null
+  # Both fetches are retried, because a single astral.sh or GitHub timeout
+  # is not a doppler failure and must not sink a job: the reason
+  # .github/actions/setup-uv retries (its point 1, the v0.42.0 release
+  # stopped by one), and the curl flags docker/ci.Dockerfile uses. The
+  # installer is downloaded to a file with --fail, never piped, so an
+  # error page is never run as the installer. Its own binary download
+  # takes no curl flags, so the install as a whole is tried twice.
+  install_uv() {
+    curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 \
+      "https://astral.sh/uv/${UV_VERSION}/install.sh" \
+      -o "$state/uv-install.sh" \
+      && UV_INSTALL_DIR="$bin" UV_NO_MODIFY_PATH=1 \
+        sh "$state/uv-install.sh" >/dev/null
+  }
+  install_uv || {
+    echo "ci-run-bootstrap: uv $UV_VERSION install failed; retrying" >&2
+    sleep 5
+    install_uv
+  }
   [ "$(have)" = "$UV_VERSION" ] || {
     echo "ci-run-bootstrap: installed uv is $(have), not $UV_VERSION" >&2
     exit 1

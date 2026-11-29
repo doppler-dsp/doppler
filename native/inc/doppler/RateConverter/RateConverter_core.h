@@ -168,9 +168,10 @@ typedef struct
      at build from the plan's response and never in a blob. */
   float  *ml_dh; /**< the derivative in the timing, in SYMBOLS, of each
                       arm scaled to unit noise gain: num_phases x taps */
-  double *ml_c;  /**< each arm's unit-noise scale, sqrt(q'R^-1 q): the
-                      factor from the symbol the arm returns to the
-                      unit-noise arm the detector reads              */
+  double *ml_c;  /**< per arm, the factor from THIS bank's y to the
+                      unit-noise arm the detector reads:
+                      sqrt(q'R^-1 q) on RC_ARM_SYMBOL, 1 on
+                      RC_ARM_UNIT_NOISE                              */
   int arm_scale; /**< RC_ARM_SYMBOL or RC_ARM_UNIT_NOISE, set at create;
                       config, never in a blob                        */
   double       agc_bn_sym;   /**< requested bandwidth, cycles/SYMBOL     */

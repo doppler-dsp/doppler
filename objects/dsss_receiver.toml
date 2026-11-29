@@ -18,10 +18,12 @@ create_error_message = "DsssReceiver: invalid parameter (need a code of at least
 # RateConverter (resample) -- the same cross-module composition shape
 # despreader.toml already uses for Costas+Dll.
 depends_on = [
-    { name = "ber" }, # dp_sym_test.h delegates here
+    # dp_sym_test.h delegates here: the tests' link only, no receiver source
+    # calls dp_ber_* (jm gh-537 test_only keeps it off the library line)
+    { name = "ber", test_only = true },
     # dp_dsss_test.h's dp_dsss_sync_ber(): the BER meter's sync and score,
     # the test's link only, as `ber` above (doppler#3396).
-    { name = "ber_meter" },
+    { name = "ber_meter", test_only = true },
     { name = "correlator", link = true },
     { name = "dll", link = true },
     { name = "costas", link = true },

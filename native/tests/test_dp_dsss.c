@@ -53,13 +53,16 @@ mean_power (const float _Complex *x, size_t lo, size_t hi)
  *      were a rate;
  *   3. a constant run (a code-only window) where the back half's marker
  *      would sit: the placement moves the marker off it and the rate is
- *      still measured, 0.
+ *      still measured, 0;
+ *   4. a payload that repeats, so two tiles align at different lags: NAN,
+ *      an ambiguous record and not a rate.
  * Sabotage: return a best-lag minimum where no tile aligns -> case 2 reads
  * a number, red; place the marker where it falls (no
- * dp_ber_marker_place()) -> case 3 refuses, red. */
+ * dp_ber_marker_place()) -> case 3 refuses, red; take the first tile's
+ * alignment when two disagree -> case 4 reads a rate, red. */
 static void
 sync_ber_case (size_t n_sym, long lag, size_t n_rx, int other, size_t run_at,
-               size_t run_len, size_t flip_every, double *out)
+               size_t run_len, size_t flip_every, size_t period, double *out)
 {
   double         *data  = malloc (n_sym * sizeof *data);
   double         *alt   = malloc (n_sym * sizeof *alt);
@@ -73,6 +76,9 @@ sync_ber_case (size_t n_sym, long lag, size_t n_rx, int other, size_t run_at,
     }
   for (size_t i = run_at; i < run_at + run_len && i < n_sym; i++)
     data[i] = 1.0; /* a code-only window: the code alone, symbol +1 */
+  /* a repeating payload: data[i] = data[i mod period] */
+  for (size_t i = period; period && i < n_sym; i++)
+    data[i] = data[i % period];
   for (size_t i = 0; i < n_rx; i++)
     {
       const long   k = (long)i + lag;
@@ -96,20 +102,27 @@ test_sync_ber (void)
   double r[2];
   /* 1. lag 600 of a 2,000-symbol record, 1,200 out, 1 in 40 flipped in the
      back half: the back half's 600 symbols carry 15 flips, all scored */
-  sync_ber_case (2000, 600, 1200, 0, 0, 0, 40, r);
+  sync_ber_case (2000, 600, 1200, 0, 0, 0, 40, 0, r);
   DP_CHECK_MSG (r[0] == r[0], "an aligned link is measured");
   DP_CHECK_MSG (fabs (r[0] - 15.0 / 600.0) < 1.5 / 600.0,
                 "the rate is the back half's flips, to the symbol");
   /* 2. the same length carrying other data */
-  sync_ber_case (2000, 600, 1200, 1, 0, 0, 0, r);
+  sync_ber_case (2000, 600, 1200, 1, 0, 0, 0, 0, r);
   DP_CHECK_MSG (r[0] != r[0], "unrelated symbols are not a rate: NAN");
   /* 3. a constant run under every marker that searches lag 200: the back
      half starts at rx 600 (data 800), and its two tiles' markers sit at
      data 804 and 1072 (S = 268, centres -64 and 204), so the run is
      [780, 1200), 420 symbols */
-  sync_ber_case (2000, 200, 1200, 0, 780, 420, 0, r);
+  sync_ber_case (2000, 200, 1200, 0, 780, 420, 0, 0, r);
   DP_CHECK_MSG (r[0] == 0.0,
                 "the marker moves off a constant run and the link reads 0");
+  /* 4. a payload repeating every 900 symbols: syms[i] carries data[i + 300]
+     and data[i + 1200] alike. 900 is past one tile's search (S = 368, 737
+     lags), so the data alone still places a marker in each tile, and the
+     tile searching lag 300 and the one searching lag 1200 both align. Two
+     lags are an ambiguous record, not a rate */
+  sync_ber_case (3000, 300, 1600, 0, 0, 0, 0, 900, r);
+  DP_CHECK_MSG (r[0] != r[0], "two tiles at different lags: NAN");
 }
 
 int

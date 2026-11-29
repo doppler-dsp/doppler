@@ -32,14 +32,12 @@ _Composed continuous DSSS receiver: Acquisition -&gt; hand-off -&gt; CarrierAcqu
 * `#include "doppler/spectral/spectral_core.h"`
 * `#include "doppler/fft/fft_core.h"`
 * `#include "doppler/acc_trace/acc_trace_core.h"`
-* `#include "doppler/ber/ber_core.h"`
 * `#include "doppler/doppler_channel/doppler_channel_core.h"`
 * `#include "doppler/dp_tlm/dp_tlm_core.h"`
 * `#include "doppler/loop_filter/loop_filter_core.h"`
 * `#include "doppler/state_filter/state_filter_core.h"`
 * `#include "doppler/ccsds/ccsds_415.h"`
 * `#include "doppler/correlation/correlation_core.h"`
-* `#include "doppler/ber_meter/ber_meter_core.h"`
 
 
 

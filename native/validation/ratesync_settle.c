@@ -65,22 +65,22 @@ rows (int check)
     int    expect; /* 1 settled by the figure, -1 not, 0 printed only */
     int    in_check;
   } row[] = {
-    { RATESYNC_PULSE_RRC, 4.0, 2, 0.25, 1 },
-    { RATESYNC_PULSE_RRC, 4.0, 2, 0.375, 1 },
-    { RATESYNC_PULSE_RRC, 4.0, 2, 0.4375, 1 },
-    { RATESYNC_PULSE_RRC, 4.0, 2, 0.625, 1 },
-    { RATESYNC_PULSE_RRC, 4.0, 2, 0.6875, 1 },
+    { RATESYNC_PULSE_RRC, 4.0, 2, 0.25, 1, 0 },
+    { RATESYNC_PULSE_RRC, 4.0, 2, 0.375, 1, 0 },
+    { RATESYNC_PULSE_RRC, 4.0, 2, 0.4375, 1, 0 },
+    { RATESYNC_PULSE_RRC, 4.0, 2, 0.625, 1, 0 },
+    { RATESYNC_PULSE_RRC, 4.0, 2, 0.6875, 1, 0 },
     /* starts of 0.31, 0.37 and 0.44 symbol */
-    { RATESYNC_PULSE_RRC, 4.0, 2, 0.8125, 0 },
-    { RATESYNC_PULSE_RRC, 4.0, 2, 0.125, -1 },
+    { RATESYNC_PULSE_RRC, 4.0, 2, 0.8125, 0, 0 },
+    { RATESYNC_PULSE_RRC, 4.0, 2, 0.125, -1, 0 },
     { RATESYNC_PULSE_RRC, 4.0, 2, 0.0625, -1, 1 },
     /* the rectangle */
-    { RATESYNC_PULSE_IANDD, 4.0, 4, 0.25, -1 },
-    { RATESYNC_PULSE_IANDD, 8.0, 4, 0.125, -1 },
+    { RATESYNC_PULSE_IANDD, 4.0, 4, 0.25, -1, 0 },
+    { RATESYNC_PULSE_IANDD, 8.0, 4, 0.125, -1, 0 },
     { RATESYNC_PULSE_IANDD, 8.0, 4, 0.25, -1, 1 },
-    { RATESYNC_PULSE_IANDD, 8.0, 4, 0.375, -1 },
-    { RATESYNC_PULSE_IANDD, 8.0, 4, 0.5, -1 },
-    { RATESYNC_PULSE_IANDD, 8.0, 4, 0.625, -1 },
+    { RATESYNC_PULSE_IANDD, 8.0, 4, 0.375, -1, 0 },
+    { RATESYNC_PULSE_IANDD, 8.0, 4, 0.5, -1, 0 },
+    { RATESYNC_PULSE_IANDD, 8.0, 4, 0.625, -1, 0 },
   };
   for (size_t i = 0; i < sizeof row / sizeof *row; i++)
     {

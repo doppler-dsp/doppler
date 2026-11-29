@@ -198,7 +198,7 @@ _test_acquire_and_decode (void)
   DP_CHECK (n_syms > 20);
   DP_CHECK (dp_dsss_receiver_get_cn0_dbhz_est (rx) > 0.0);
 
-  double ber = dp_dsss_best_ber (syms, n_syms, data, n_sym + 4);
+  double ber = dp_dsss_sync_ber (syms, n_syms, data, n_sym + 4);
   DP_CHECK (ber < 0.05);
 
   /* ── state-serialization round trip, while tracking ─────────────────── */
@@ -458,8 +458,8 @@ _test_sustained_doppler_rate (void)
   size_t          n_syms4 = _stream (rx4, x, n, te, &syms4);
   size_t          n_syms1 = _stream (rx1, x, n, te, &syms1);
 
-  double ber4 = dp_dsss_best_ber (syms4, n_syms4, data, n_sym + 4);
-  double ber1 = dp_dsss_best_ber (syms1, n_syms1, data, n_sym + 4);
+  double ber4 = dp_dsss_sync_ber (syms4, n_syms4, data, n_sym + 4);
+  double ber1 = dp_dsss_sync_ber (syms1, n_syms1, data, n_sym + 4);
 
   DP_CHECK (dp_dsss_receiver_get_tracking (rx4) == 1);
   /* A receiver that lost lock partway through (the ~117 Hz/s bare-PLL

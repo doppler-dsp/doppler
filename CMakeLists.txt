@@ -1222,7 +1222,10 @@ add_test(NAME test_dp_mf COMMAND test_dp_mf)
 # 3.01 dB quieter than its label). The self-test asserts the label's power,
 # so a per-rail reading turns it red.
 add_executable(test_dp_dsss native/tests/test_dp_dsss.c)
-target_link_libraries(test_dp_dsss PRIVATE awgn_core ${DP_MATH_LIBRARY})
+# dp_dsss_sync_ber() is the BER meter's sync and score (dp_ber_test.h).
+target_link_libraries(test_dp_dsss PRIVATE awgn_core ber_core ber_meter_core
+                                           detection_core snr_core
+                                           ${DP_MATH_LIBRARY})
 target_include_directories(test_dp_dsss
                            PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
                                    ${CMAKE_SOURCE_DIR}/native/tests)

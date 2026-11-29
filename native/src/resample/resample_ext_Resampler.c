@@ -41,43 +41,93 @@ ResamplerObj_new (PyTypeObject *type, PyObject *args, PyObject *kwds)
 static int
 ResamplerObj_init (ResamplerObject *self, PyObject *args, PyObject *kwds)
 {
-  static char *kwlist[] = { "rate", "bank", NULL };
-  double       rate     = 1.0;
-  PyObject    *bank_obj = NULL;
+  static char *kwlist[]  = { "rate", "bank", "dbank", NULL };
+  double       rate      = 1.0;
+  PyObject    *bank_obj  = NULL;
+  PyObject    *dbank_obj = NULL;
 
-  if (!PyArg_ParseTupleAndKeywords (args, kwds, "|dO", kwlist, &rate,
-                                    &bank_obj))
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "|dOO", kwlist, &rate,
+                                    &bank_obj, &dbank_obj))
     return -1;
-  if (bank_obj && bank_obj != Py_None)
+  PyArrayObject *bank_arr  = NULL;
+  size_t         bank_dim0 = 0;
+  size_t         bank_dim1 = 0;
+  if (bank_obj && bank_obj != Py_None
+      && !(PyArray_Check (bank_obj)
+               ? PyArray_SIZE ((PyArrayObject *)bank_obj) == 0
+               : (PyList_Check (bank_obj) || PyTuple_Check (bank_obj))
+                     && PySequence_Size (bank_obj) == 0))
     {
-      PyArrayObject *bank_arr
+      bank_arr
           = jm_array_arg (bank_obj, NPY_FLOAT, NPY_ARRAY_C_CONTIGUOUS, "bank");
       if (!bank_arr)
         {
           return -1;
         }
-      if (PyArray_NDIM (bank_arr) != 2)
+      if (PyArray_SIZE (bank_arr) == 0)
         {
-          PyErr_SetString (PyExc_ValueError, "bank must be a 2-D array");
           Py_DECREF (bank_arr);
+          bank_arr = NULL;
+        }
+      else
+        {
+          if (PyArray_NDIM (bank_arr) != 2)
+            {
+              PyErr_SetString (PyExc_ValueError, "bank must be a 2-D array");
+              Py_DECREF (bank_arr);
+              return -1;
+            }
+          bank_dim0 = (size_t)PyArray_DIM (bank_arr, 0);
+          bank_dim1 = (size_t)PyArray_DIM (bank_arr, 1);
+        }
+    }
+  PyArrayObject *dbank_arr  = NULL;
+  size_t         dbank_dim0 = 0;
+  size_t         dbank_dim1 = 0;
+  if (dbank_obj && dbank_obj != Py_None
+      && !(PyArray_Check (dbank_obj)
+               ? PyArray_SIZE ((PyArrayObject *)dbank_obj) == 0
+               : (PyList_Check (dbank_obj) || PyTuple_Check (dbank_obj))
+                     && PySequence_Size (dbank_obj) == 0))
+    {
+      dbank_arr = jm_array_arg (dbank_obj, NPY_FLOAT, NPY_ARRAY_C_CONTIGUOUS,
+                                "dbank");
+      if (!dbank_arr)
+        {
+          Py_XDECREF (bank_arr);
           return -1;
         }
-      size_t bank_dim0 = (size_t)PyArray_DIM (bank_arr, 0);
-      size_t bank_dim1 = (size_t)PyArray_DIM (bank_arr, 1);
-      self->handle     = dp_Resampler_create_custom (
-          bank_dim0, bank_dim1, (const float *)PyArray_DATA (bank_arr), rate);
-      Py_DECREF (bank_arr);
+      if (PyArray_SIZE (dbank_arr) == 0)
+        {
+          Py_DECREF (dbank_arr);
+          dbank_arr = NULL;
+        }
+      else
+        {
+          if (PyArray_NDIM (dbank_arr) != 2)
+            {
+              PyErr_SetString (PyExc_ValueError, "dbank must be a 2-D array");
+              Py_XDECREF (bank_arr);
+              Py_DECREF (dbank_arr);
+              return -1;
+            }
+          dbank_dim0 = (size_t)PyArray_DIM (dbank_arr, 0);
+          dbank_dim1 = (size_t)PyArray_DIM (dbank_arr, 1);
+        }
     }
-  else
-    {
-      self->handle = dp_Resampler_create (rate);
-    }
+  self->handle = dp_Resampler_create_banks (
+      rate, bank_arr ? (const float *)PyArray_DATA (bank_arr) : NULL,
+      bank_dim0, bank_dim1,
+      dbank_arr ? (const float *)PyArray_DATA (dbank_arr) : NULL, dbank_dim0,
+      dbank_dim1);
+  Py_XDECREF (bank_arr);
+  Py_XDECREF (dbank_arr);
   if (!self->handle)
     {
       PyErr_SetString (PyExc_ValueError,
                        "Resampler: invalid parameter (need rate finite and > "
                        "0; a bank of num_phases a power of two <= 2^32, "
-                       "num_taps >= 1)");
+                       "num_taps >= 1; a dbank of the bank's shape)");
       return -1;
     }
   return 0;
@@ -474,6 +524,157 @@ ResamplerObj_execute_ctrl (ResamplerObject *self, PyObject *args,
 }
 
 static PyObject *
+ResamplerObj_execute_ctrl_pair (ResamplerObject *self, PyObject *args,
+                                PyObject *kwds)
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  static char *_kwlist[] = { "x", "ctrl", NULL };
+  PyObject    *x_obj     = NULL;
+  PyObject    *ctrl_obj  = NULL;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "OO", _kwlist, &x_obj,
+                                    &ctrl_obj))
+    return NULL;
+  PyArrayObject *x_arr
+      = jm_array_arg (x_obj, NPY_COMPLEX64, NPY_ARRAY_C_CONTIGUOUS, "x");
+  if (!x_arr)
+    {
+      return NULL;
+    }
+  const float _Complex *x     = (const float _Complex *)PyArray_DATA (x_arr);
+  size_t                x_len = (size_t)PyArray_SIZE (x_arr);
+  PyArrayObject        *ctrl_arr
+      = jm_array_arg (ctrl_obj, NPY_DOUBLE, NPY_ARRAY_C_CONTIGUOUS, "ctrl");
+  if (!ctrl_arr)
+    {
+      Py_DECREF (x_arr);
+      return NULL;
+    }
+  const double *ctrl     = (const double *)PyArray_DATA (ctrl_arr);
+  size_t        ctrl_len = (size_t)PyArray_SIZE (ctrl_arr);
+  if (!self->handle)
+    {
+      Py_DECREF (x_arr);
+      Py_DECREF (ctrl_arr);
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  size_t _need = (size_t)PyArray_SIZE (x_arr);
+  size_t _cap  = dp_Resampler_execute_ctrl_pair_max_out (self->handle);
+  if (!_cap || _cap < _need)
+    _cap = _need;
+  size_t _adim_need = (size_t)(_cap);
+  if (_adim_need > (size_t)NPY_MAX_INTP)
+    {
+      Py_DECREF (x_arr);
+      Py_DECREF (ctrl_arr);
+      PyErr_Format (
+          PyExc_OverflowError,
+          "Resampler.execute_ctrl_pair: output of %zu elements is too large",
+          _adim_need);
+      return NULL;
+    }
+  npy_intp  _adim = (npy_intp)_adim_need;
+  PyObject *arr0  = PyArray_SimpleNew (1, &_adim, NPY_COMPLEX64);
+  PyObject *arr1  = PyArray_SimpleNew (1, &_adim, NPY_COMPLEX64);
+  PyObject *arr2  = PyArray_SimpleNew (1, &_adim, NPY_UINT32);
+  if (!arr0 || !arr1 || !arr2)
+    {
+      Py_XDECREF (arr0);
+      Py_XDECREF (arr1);
+      Py_XDECREF (arr2);
+      Py_DECREF (x_arr);
+      Py_DECREF (ctrl_arr);
+      return NULL;
+    }
+  float _Complex *_d0 = (float _Complex *)PyArray_DATA ((PyArrayObject *)arr0);
+  float _Complex *_d1 = (float _Complex *)PyArray_DATA ((PyArrayObject *)arr1);
+  uint32_t       *_d2 = (uint32_t *)PyArray_DATA ((PyArrayObject *)arr2);
+  if (!self->handle)
+    {
+      Py_DECREF (arr0);
+      Py_DECREF (arr1);
+      Py_DECREF (arr2);
+      Py_DECREF (x_arr);
+      Py_DECREF (ctrl_arr);
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  int64_t _rc = dp_Resampler_execute_ctrl_pair (self->handle, x, x_len, ctrl,
+                                                ctrl_len, _d0, _d1, _d2, _cap);
+  Py_DECREF (x_arr);
+  Py_DECREF (ctrl_arr);
+  if (_rc < 0)
+    {
+      Py_DECREF (arr0);
+      Py_DECREF (arr1);
+      Py_DECREF (arr2);
+      PyErr_Format (PyExc_ValueError, "%s (rc=%lld)",
+                    "ctrl must be at least as long as x", (long long)_rc);
+      return NULL;
+    }
+  size_t n_out = (size_t)_rc;
+  if ((size_t)(n_out) > (size_t)(_cap))
+    {
+      Py_DECREF (arr0);
+      Py_DECREF (arr1);
+      Py_DECREF (arr2);
+      PyErr_Format (PyExc_RuntimeError,
+                    "Resampler.execute_ctrl_pair: wrote %zu elements into a "
+                    "buffer of %zu",
+                    (size_t)(n_out), (size_t)(_cap));
+      return NULL;
+    }
+  if ((size_t)n_out == _cap)
+    {
+      PyObject *_exact = PyTuple_Pack (3, arr0, arr1, arr2);
+      Py_DECREF (arr0);
+      Py_DECREF (arr1);
+      Py_DECREF (arr2);
+      return _exact;
+    }
+  npy_intp     _odim = (npy_intp)n_out;
+  PyArray_Dims _rs0  = { &_odim, 1 };
+  PyObject *v0 = PyArray_Resize ((PyArrayObject *)arr0, &_rs0, 0, NPY_CORDER);
+  if (!v0)
+    {
+      Py_DECREF (arr0);
+      Py_DECREF (arr1);
+      Py_DECREF (arr2);
+      return NULL;
+    }
+  Py_DECREF (v0);
+  PyArray_Dims _rs1 = { &_odim, 1 };
+  PyObject *v1 = PyArray_Resize ((PyArrayObject *)arr1, &_rs1, 0, NPY_CORDER);
+  if (!v1)
+    {
+      Py_DECREF (arr0);
+      Py_DECREF (arr1);
+      Py_DECREF (arr2);
+      return NULL;
+    }
+  Py_DECREF (v1);
+  PyArray_Dims _rs2 = { &_odim, 1 };
+  PyObject *v2 = PyArray_Resize ((PyArrayObject *)arr2, &_rs2, 0, NPY_CORDER);
+  if (!v2)
+    {
+      Py_DECREF (arr0);
+      Py_DECREF (arr1);
+      Py_DECREF (arr2);
+      return NULL;
+    }
+  Py_DECREF (v2);
+  PyObject *result = PyTuple_Pack (3, arr0, arr1, arr2);
+  Py_DECREF (arr0);
+  Py_DECREF (arr1);
+  Py_DECREF (arr2);
+  return result;
+}
+
+static PyObject *
 ResamplerObj_reset (ResamplerObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
@@ -820,6 +1021,52 @@ static PyMethodDef ResamplerObj_methods[] = {
     "-------\n"
     "int\n"
     "    Always RESAMPLER_MAX_OUT.\n" },
+  { "execute_ctrl_pair", (PyCFunction)(void *)ResamplerObj_execute_ctrl_pair,
+    METH_VARARGS | METH_KEYWORDS,
+    "execute_ctrl_pair(x, ctrl) -> tuple[ndarray, ndarray, ndarray]\n"
+    "\n"
+    "dp_Resampler_execute_ctrl(), also returning each output's\n"
+    "second-bank value and the arm both were read at\n"
+    "(dp_resamp_execute_ctrl_pair()).\n"
+    "\n"
+    "The output is dp_Resampler_execute_ctrl()'s from the same state and\n"
+    "input, to a T-tap dot product's rounding (T * FLT_EPSILON * the arm's\n"
+    "sum of |taps| * max |x|): both run one body, but each inlined copy is\n"
+    "contracted on its own under fast math (measured at 1 float32 ULP).\n"
+    "Beside it, the second bank's value at the same arm over the same delay\n"
+    "line (0 with no second bank), and the arm's index. What the\n"
+    "derivative-bank timing detector reads (docs/design/ratesync-timing.md\n"
+    "§9.1).\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "x : npt.NDArray[np.complex64]\n"
+    "    Input CF32 samples.\n"
+    "ctrl : npt.NDArray[np.float64]\n"
+    "    Rate deviations, parallel to x.\n"
+    "\n"
+    "Returns\n"
+    "-------\n"
+    "tuple[NDArray[np.complex64], NDArray[np.complex64], NDArray[np.uint32]]\n"
+    "    The count written, or DP_ERR_INVALID (negative) when ctrl_len is\n"
+    "    shorter than x_len, as dp_Resampler_execute_ctrl().\n"
+    "\n"
+    "Raises\n"
+    "------\n"
+    "ValueError\n"
+    "    If the C call returns a negative value. The exception message is\n"
+    "    ``ctrl must be at least as long as x``, with the return code\n"
+    "    appended (gh-869).\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> from doppler.resample import Resampler\n"
+    ">>> import numpy as np\n"
+    ">>> r = Resampler(rate=1.0)\n"
+    ">>> y, dy, arm = r.execute_ctrl_pair(np.ones(64, np.complex64),\n"
+    "...                                  np.zeros(64))\n"
+    ">>> y.shape == dy.shape == arm.shape, float(abs(dy).max())\n"
+    "(True, 0.0)\n" },
   { "reset", (PyCFunction)ResamplerObj_reset, METH_NOARGS,
     "reset() -> None\n"
     "\n"
@@ -934,24 +1181,26 @@ static PyTypeObject ResamplerObjType = {
   .tp_dealloc                             = (destructor)ResamplerObj_dealloc,
   .tp_flags                               = Py_TPFLAGS_DEFAULT,
   .tp_doc
-  = "Create a Resampler with the built-in 4096×19 Kaiser bank. The bank\n"
-    "provides ~60 dB alias rejection with 0.4/0.6 pass/stop normalised "
-    "cutoffs.\n"
-    "Pass rate >= 1.0 to interpolate (upsample); pass rate < 1.0 to decimate\n"
-    "(downsample). For a custom bank use dp_Resampler_create_custom() "
-    "instead\n"
-    "(from Python, pass bank=).\n"
+  = "Create a Resampler over an optional bank and an optional second bank:\n"
+    "the constructor Python's `Resampler(rate, bank, dbank)` calls, each "
+    "absent\n"
+    "array arriving as NULL.\n"
     "\n"
     "Parameters\n"
     "----------\n"
     "rate : float, default 1.0\n"
-    "    Output-to-input sample rate ratio: finite and > 0\n"
-    "    (dp_resamp_rate_ok()). Values >= 1.0 interpolate; values < 1.0\n"
-    "    decimate. From Python it defaults to 1.0.\n"
-    "bank : NDArray[np.float32] or None\n"
+    "    As dp_Resampler_create().\n"
+    "bank : NDArray[np.float32], default None\n"
     "    Optional polyphase bank: a 2-D float32 array of shape (num_phases,\n"
     "    num_taps), num_phases a power of two. Omit for the built-in 4096x19\n"
     "    Kaiser bank.\n"
+    "dbank : NDArray[np.float32], default None\n"
+    "    Optional second bank, of the bank's shape (the built-in bank's "
+    "4096x19\n"
+    "    when bank is omitted): read beside it at the same arm by\n"
+    "    execute_ctrl_pair(). The derivative-bank timing detector's "
+    "derivative\n"
+    "    arm (docs/design/ratesync-timing.md section 9.1).\n"
     "\n"
     "Raises\n"
     "------\n"
@@ -960,17 +1209,15 @@ static PyTypeObject ResamplerObjType = {
     "invalid\n"
     "    parameter (need rate finite and > 0; a bank of num_phases a power "
     "of\n"
-    "    two <= 2^32, num_taps >= 1)``.\n"
+    "    two <= 2^32, num_taps >= 1; a dbank of the bank's shape)``.\n"
     "\n"
     "Examples\n"
     "--------\n"
     ">>> from doppler.resample import Resampler\n"
     ">>> import numpy as np\n"
-    ">>> r = Resampler(rate=2.0)\n"
-    ">>> r.num_phases, r.num_taps\n"
-    "(4096, 19)\n"
-    ">>> r.rate\n"
-    "2.0\n",
+    ">>> b = np.ones((4, 3), np.float32)\n"
+    ">>> Resampler(rate=1.0, bank=b, dbank=2 * b).num_phases\n"
+    "4\n",
   .tp_methods = ResamplerObj_methods,
   .tp_getset  = Resampler_getset,
   .tp_new     = ResamplerObj_new,

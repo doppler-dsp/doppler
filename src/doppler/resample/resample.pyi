@@ -7,39 +7,38 @@ from numpy.typing import NDArray
 
 @final
 class Resampler:
-    """Create a Resampler with the built-in 4096×19 Kaiser bank. The bank
-    provides ~60 dB alias rejection with 0.4/0.6 pass/stop normalised cutoffs.
-    Pass rate >= 1.0 to interpolate (upsample); pass rate < 1.0 to decimate
-    (downsample). For a custom bank use dp_Resampler_create_custom() instead
-    (from Python, pass bank=).
+    """Create a Resampler over an optional bank and an optional second bank:
+    the constructor Python's `Resampler(rate, bank, dbank)` calls, each absent
+    array arriving as NULL.
 
     Parameters
     ----------
     rate : float, default 1.0
-        Output-to-input sample rate ratio: finite and > 0
-        (dp_resamp_rate_ok()). Values >= 1.0 interpolate; values < 1.0
-        decimate. From Python it defaults to 1.0.
-    bank : NDArray[np.float32] or None
+        As dp_Resampler_create().
+    bank : NDArray[np.float32], default None
         Optional polyphase bank: a 2-D float32 array of shape (num_phases,
         num_taps), num_phases a power of two. Omit for the built-in 4096x19
         Kaiser bank.
+    dbank : NDArray[np.float32], default None
+        Optional second bank, of the bank's shape (the built-in bank's 4096x19
+        when bank is omitted): read beside it at the same arm by
+        execute_ctrl_pair(). The derivative-bank timing detector's derivative
+        arm (docs/design/ratesync-timing.md section 9.1).
 
     Raises
     ------
     ValueError
         If construction fails. The exception message is ``Resampler: invalid
         parameter (need rate finite and > 0; a bank of num_phases a power of
-        two <= 2^32, num_taps >= 1)``.
+        two <= 2^32, num_taps >= 1; a dbank of the bank's shape)``.
 
     Examples
     --------
     >>> from doppler.resample import Resampler
     >>> import numpy as np
-    >>> r = Resampler(rate=2.0)
-    >>> r.num_phases, r.num_taps
-    (4096, 19)
-    >>> r.rate
-    2.0
+    >>> b = np.ones((4, 3), np.float32)
+    >>> Resampler(rate=1.0, bank=b, dbank=2 * b).num_phases
+    4
 
     """
 
@@ -47,6 +46,7 @@ class Resampler:
         self,
         rate: float = 1.0,
         bank: npt.NDArray[np.float32] | None = None,
+        dbank: npt.NDArray[np.float32] | None = None,
     ) -> None: ...
     def execute(
         self,
@@ -155,6 +155,56 @@ class Resampler:
         -------
         int
             Always RESAMPLER_MAX_OUT.
+        """
+
+    def execute_ctrl_pair(
+        self,
+        x: npt.NDArray[np.complex64],
+        ctrl: npt.NDArray[np.float64],
+    ) -> tuple[NDArray[np.complex64], NDArray[np.complex64], NDArray[np.uint32]]:
+        """dp_Resampler_execute_ctrl(), also returning each output's
+        second-bank value and the arm both were read at
+        (dp_resamp_execute_ctrl_pair()).
+
+        The output is dp_Resampler_execute_ctrl()'s from the same state and
+        input, to a T-tap dot product's rounding (T * FLT_EPSILON * the arm's
+        sum of |taps| * max |x|): both run one body, but each inlined copy is
+        contracted on its own under fast math (measured at 1 float32 ULP).
+        Beside it, the second bank's value at the same arm over the same delay
+        line (0 with no second bank), and the arm's index. What the
+        derivative-bank timing detector reads (docs/design/ratesync-timing.md
+        §9.1).
+
+        Parameters
+        ----------
+        x : npt.NDArray[np.complex64]
+            Input CF32 samples.
+        ctrl : npt.NDArray[np.float64]
+            Rate deviations, parallel to x.
+
+        Returns
+        -------
+        tuple[NDArray[np.complex64], NDArray[np.complex64], NDArray[np.uint32]]
+            The count written, or DP_ERR_INVALID (negative) when ctrl_len is
+            shorter than x_len, as dp_Resampler_execute_ctrl().
+
+        Raises
+        ------
+        ValueError
+            If the C call returns a negative value. The exception message is
+            ``ctrl must be at least as long as x``, with the return code
+            appended (gh-869).
+
+        Examples
+        --------
+        >>> from doppler.resample import Resampler
+        >>> import numpy as np
+        >>> r = Resampler(rate=1.0)
+        >>> y, dy, arm = r.execute_ctrl_pair(np.ones(64, np.complex64),
+        ...                                  np.zeros(64))
+        >>> y.shape == dy.shape == arm.shape, float(abs(dy).max())
+        (True, 0.0)
+
         """
 
     def reset(self) -> None:

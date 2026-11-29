@@ -564,8 +564,9 @@ than the sampled arm's symbol, the fewest that keep the whole response in
 the window at every lag. The converter's group delay on these arms is the
 pipeline's lag plus that position, not the taps' centroid, which an
 optimum arm is not symmetric about. `test_RateConverter_core`'s eye test
-holds a lone symbol's peak, and random data's (the neighbors' leakage
-included), to 0.002 symbol of it.
+holds the lone eye, and random data's at two or more outputs a symbol, to
+0.002 symbol of it from the tables, and the lone eye measured through the
+converter to the tables' own.
 
 **Which arms the detector reads.** `validate_ratesync_arm_choice`, run
 with no argument, holds the timing at each candidate's own eye with no
@@ -578,13 +579,13 @@ on random data, in symbols from the designed position.
 
 | sps, m                | `s`   | `o`   | `ISI` | eye, `o` | eye, `ISI` |
 | --------------------- | ----- | ----- | ----- | -------- | ---------- |
-| 16, 2 (CIC)           | 0.807 | 0.564 | 0.476 | +0.0002  | +0.0002    |
-| 32, 2 (CIC)           | 0.803 | 0.557 | 0.472 | +0.0002  | +0.0003    |
-| 64, 2 (CIC)           | 0.802 | 0.555 | 0.471 | +0.0002  | +0.0003    |
+| 16, 2 (CIC)           | 0.806 | 0.564 | 0.476 | +0.0002  | +0.0002    |
+| 32, 2 (CIC)           | 0.801 | 0.557 | 0.472 | +0.0002  | +0.0002    |
+| 64, 2 (CIC)           | 0.800 | 0.555 | 0.471 | +0.0002  | +0.0002    |
 | 67.3, 4 (CIC)         | 0.315 | 0.247 | 0.226 | -0.0001  | +0.0000    |
-| 4, 2 (halfband)       | 0.879 | 0.712 | 0.576 | +0.0008  | +0.0008    |
+| 4, 2 (halfband)       | 0.878 | 0.712 | 0.577 | +0.0003  | +0.0003    |
 | 4.004, 2 (none ahead) | 0.493 | 0.493 | 0.423 | +0.0000  | -0.0020    |
-| 33.65, 1 (CIC)        | 3.453 | 1.991 | 2.401 | +0.0079  | +0.1316    |
+| 33.65, 1 (CIC)        | 3.435 | 1.975 | 2.404 | +0.0079  | +0.1315    |
 
 - **The bank is the optimum arms.** Behind a CIC at `m = 2` they gain
     0.24 to 0.25 dB on the sampled arms, behind a halfband 0.17, at
@@ -598,16 +599,16 @@ on random data, in symbols from the designed position.
     Gardner and DTTL do, and `RateSync` refuses an odd `m` at create: no
     consumer asks for one output a symbol. The reason it would matter is
     measured. The bank there has about one sample a symbol, `o` loses
-    1.99 dB, and its data eye is 0.0079 off the designed position.
+    1.98 dB, and its data eye is 0.0079 off the designed position.
 
 **What to build if a consumer asks for `m = 1`**: a fourth kind of arm,
 the ISI-aware one with its noise weighted for the level it runs at,
 `(s2 R + sum_{n != 0} q_n q_n')^-1 q_0`, `s2` the input noise per real
 sample over the squared amplitude at Es/N0 4 dB. It is the best arm
-measured there: on sps 16.825, 67.3 and 134.6 it loses 1.54 dB, 0.45 dB
+measured there: on sps 16.825, 67.3 and 134.6 it loses 1.53 dB, 0.44 dB
 less than `o`, its eye is 0.048 off the designed position and derived
-from the tables to 0.0002, and at 10 dB the same bank is still 2.61 dB
-down, against `o`'s 4.13. That passes the rule fixed for it (#3442). It
+from the tables to 0.0002, and at 10 dB the same bank is still 2.60 dB
+down, against `o`'s 4.10. That passes the rule fixed for it (#3442). It
 is not built.
 
 At one output a symbol an arm reaches about ten symbols, so an eye there
@@ -618,16 +619,14 @@ A detector reads the eye from the tables with
 `dp_RateConverter_get_data_eye()`, once, when it is built, and locks
 `get_group_delay() + eye * S` input samples after a symbol's center, `S`
 the input samples a symbol. The converter measures the same instant,
-within 0.0002 symbol on 64 arms and 0.00005 behind a CIC on 1024
-(`validate_ratesync_arm_choice`). Behind a halfband 0.00055 more stays,
-whose cause is not known (#3465).
+within 0.0003 symbol on 64 arms and 0.00005 on 1024
+(`validate_ratesync_arm_choice`).
 
 **The root-raised cosine's eye is not at zero.** Its group delay names the
 centroid of the sampled arms' taps, not the pulse's center. The data eye
 reads -0.0019 symbol at span 8 and roll-off 0.35, -0.011 behind a CIC with
 a fractional stage, +0.026 at span 4 and +0.022 at roll-off 0.2, each
-within 0.00002 of the converter's at two or more outputs a symbol, and
-0.0006 at one. It equals the lone eye to 0.001: it is the arm's own, and
+within 0.00002 of the converter's. It equals the lone eye to 0.001: it is the arm's own, and
 the neighbors of a matched pulse barely move it.
 
 The same validator prints the seed's error (it asserts only the anchor): the timing estimate over 128 symbols

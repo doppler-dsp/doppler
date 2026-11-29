@@ -1,9 +1,11 @@
 /* test_estimation_core.c — the estimation module's free functions.
  *
  * dp_timing_mcrb(): each pulse's closed form for xi, the normalized
- * mean-square bandwidth, against a numeric integral of the pulse itself,
- * T^2 integral |g'|^2 / (4 pi^2 integral |g|^2), taken here from the
- * pulse's definition and not from the closed form. The bound then
+ * mean-square bandwidth, against a number computed here from the pulse's
+ * definition and not from the closed form: for the rectangle, the Fisher
+ * information its interval-averaged samples carry under the validator's
+ * noise convention; for the root-raised cosine, its spectrum's second
+ * moment. The bound then
  * follows as 1 / (8 pi^2 xi L gamma), checked at one point, and every bad
  * argument is refused with NaN.
  */
@@ -24,23 +26,43 @@ xi_of (int pulse, double beta, double sps)
   return 1.0 / (8.0 * PI * PI * dp_timing_mcrb (pulse, beta, sps, 0.0, 1.0));
 }
 
-/* The rectangle averaged over sample intervals 1/sps wide, as the
-   receiver sees it: g(t) is the share of [t - 1/(2 sps), t + 1/(2 sps))
-   inside [-1/2, 1/2), on a grid of step h. */
+/* The rectangle as the receiver samples it, from the samples and not
+   from any closed form: a unit symbol over [t0, t0 + 1) (in symbols), each
+   sample its average over [i / sps, (i + 1) / sps). Shifting the symbol by
+   +-h moves each sample by ds_i, and the Fisher information one symbol
+   carries is (2 / sigma^2) sum_i (ds_i / dt)^2, with sigma^2 = sps / gamma
+   the complex noise a sample when Es/N0 is referenced to the transmitted
+   symbol's unit energy: the convention timing_est_noise's generator uses
+   (wfm_synth_snr_over_fs). Averaged over where the symbol falls on the
+   sample grid, and returned as the xi with MCRB = 1 / (8 pi^2 xi L gamma),
+   that is xi = sum / (4 pi^2 sps). */
+static double
+rect_sample (double sps, double i, double t0)
+{
+  const double lo = fmax (i / sps, t0), hi = fmin ((i + 1.0) / sps, t0 + 1.0);
+  return hi > lo ? (hi - lo) * sps : 0.0;
+}
+
 static double
 rect_xi_numeric (double sps)
 {
-  const double h = 1e-5, w = 1.0 / sps;
-  double       e = 0.0, d = 0.0, prev = 0.0;
-  for (double t = -1.5; t <= 1.5; t += h)
+  const double h      = 1e-7;
+  const int    phases = 997;
+  double       sum    = 0.0;
+  for (int k = 0; k < phases; k++)
     {
-      const double lo = fmax (t - 0.5 * w, -0.5), hi = fmin (t + 0.5 * w, 0.5);
-      const double g = hi > lo ? (hi - lo) / w : 0.0;
-      e += g * g * h;
-      d += (g - prev) * (g - prev) / h;
-      prev = g;
+      const double t0 = 2.0 + (k + 0.5) / (phases * sps);
+      double       s  = 0.0;
+      for (double i = 0.0; i < 6.0 * sps; i += 1.0)
+        {
+          const double d
+              = (rect_sample (sps, i, t0 + h) - rect_sample (sps, i, t0 - h))
+                / (2.0 * h);
+          s += d * d;
+        }
+      sum += s;
     }
-  return d / (4.0 * PI * PI * e);
+  return sum / phases / (4.0 * PI * PI * sps);
 }
 
 /* The root-raised cosine: |G(f)|^2 is the raised-cosine spectrum, and

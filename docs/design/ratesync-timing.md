@@ -614,7 +614,13 @@ At one output a symbol an arm reaches about ten symbols, so an eye there
 sums every neighbor it reaches, and not the three each side that carry
 it at `m >= 2`.
 
-The same validator holds the seed: the timing estimate over 128 symbols
+The eye from the tables and the one measured through the converter differ
+by up to 0.001 symbol. Behind a CIC at a whole decimation that is the arm
+phase truncated to an arm, `0.5 / (num_phases * bank_sps)`, and goes with
+the arm count. Behind a halfband about 0.0005 more stays, whose cause is
+not known (#3465).
+
+The same validator prints the seed's error (it asserts only the anchor): the timing estimate over 128 symbols
 has 0.021 to 0.025 symbol rms on either arms, up to 6% less on the
 optimum ones, with no mean error.
 

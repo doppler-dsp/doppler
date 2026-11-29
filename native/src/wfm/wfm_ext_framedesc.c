@@ -72,7 +72,11 @@ FrameDescObj_init (FrameDescObject *self, PyObject *args, PyObject *kwds)
     }
   PyArrayObject *preamble_arr = NULL;
   size_t         preamble_len = 0;
-  if (preamble_obj && preamble_obj != Py_None)
+  if (preamble_obj && preamble_obj != Py_None
+      && !(PyArray_Check (preamble_obj)
+               ? PyArray_SIZE ((PyArrayObject *)preamble_obj) == 0
+               : (PyList_Check (preamble_obj) || PyTuple_Check (preamble_obj))
+                     && PySequence_Size (preamble_obj) == 0))
     {
       preamble_arr = jm_array_arg_hint (
           preamble_obj, NPY_UINT8, NPY_ARRAY_C_CONTIGUOUS, "preamble",
@@ -82,11 +86,23 @@ FrameDescObj_init (FrameDescObject *self, PyObject *args, PyObject *kwds)
         {
           return -1;
         }
-      preamble_len = (size_t)PyArray_SIZE (preamble_arr);
+      if (PyArray_SIZE (preamble_arr) == 0)
+        {
+          Py_DECREF (preamble_arr);
+          preamble_arr = NULL;
+        }
+      else
+        {
+          preamble_len = (size_t)PyArray_SIZE (preamble_arr);
+        }
     }
   PyArrayObject *sync_arr = NULL;
   size_t         sync_len = 0;
-  if (sync_obj && sync_obj != Py_None)
+  if (sync_obj && sync_obj != Py_None
+      && !(PyArray_Check (sync_obj)
+               ? PyArray_SIZE ((PyArrayObject *)sync_obj) == 0
+               : (PyList_Check (sync_obj) || PyTuple_Check (sync_obj))
+                     && PySequence_Size (sync_obj) == 0))
     {
       sync_arr = jm_array_arg_hint (sync_obj, NPY_UINT8,
                                     NPY_ARRAY_C_CONTIGUOUS, "sync",
@@ -97,11 +113,23 @@ FrameDescObj_init (FrameDescObject *self, PyObject *args, PyObject *kwds)
           Py_XDECREF (preamble_arr);
           return -1;
         }
-      sync_len = (size_t)PyArray_SIZE (sync_arr);
+      if (PyArray_SIZE (sync_arr) == 0)
+        {
+          Py_DECREF (sync_arr);
+          sync_arr = NULL;
+        }
+      else
+        {
+          sync_len = (size_t)PyArray_SIZE (sync_arr);
+        }
     }
   PyArrayObject *payload_arr = NULL;
   size_t         payload_len = 0;
-  if (payload_obj && payload_obj != Py_None)
+  if (payload_obj && payload_obj != Py_None
+      && !(PyArray_Check (payload_obj)
+               ? PyArray_SIZE ((PyArrayObject *)payload_obj) == 0
+               : (PyList_Check (payload_obj) || PyTuple_Check (payload_obj))
+                     && PySequence_Size (payload_obj) == 0))
     {
       payload_arr = jm_array_arg_hint (
           payload_obj, NPY_UINT8, NPY_ARRAY_C_CONTIGUOUS, "payload",
@@ -113,7 +141,15 @@ FrameDescObj_init (FrameDescObject *self, PyObject *args, PyObject *kwds)
           Py_XDECREF (sync_arr);
           return -1;
         }
-      payload_len = (size_t)PyArray_SIZE (payload_arr);
+      if (PyArray_SIZE (payload_arr) == 0)
+        {
+          Py_DECREF (payload_arr);
+          payload_arr = NULL;
+        }
+      else
+        {
+          payload_len = (size_t)PyArray_SIZE (payload_arr);
+        }
     }
   self->handle = dp_frame_create_desc (
       preamble_arr ? (const uint8_t *)PyArray_DATA (preamble_arr) : NULL,

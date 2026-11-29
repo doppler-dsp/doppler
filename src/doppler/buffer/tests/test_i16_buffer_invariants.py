@@ -16,10 +16,13 @@ from doppler.buffer import I16Buffer
 
 _ELEM_DTYPE = np.dtype([("i", np.int16), ("q", np.int16)])
 
-pytestmark = pytest.mark.skip(
-    "required constructor parameter(s) capacity have no "
-    "default; seed valid arguments to enable these checks"
+_jm_reason = " ".join(
+    [
+        "required constructor parameter(s) capacity have no default; seed",
+        "valid arguments to enable these checks",
+    ]
 )
+pytestmark = pytest.mark.skip(reason=_jm_reason)
 
 
 def test_write_speaks_dp_iq16_t():

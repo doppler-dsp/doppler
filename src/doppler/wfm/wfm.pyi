@@ -1292,9 +1292,9 @@ class Frame:
 
     def __init__(
         self,
-        preamble: npt.NDArray[np.uint8] | bytes | bytearray | memoryview = ...,
-        sync: npt.NDArray[np.uint8] | bytes | bytearray | memoryview = ...,
-        payload: npt.NDArray[np.uint8] | bytes | bytearray | memoryview = ...,
+        preamble: npt.NDArray[np.uint8] | bytes | bytearray | memoryview | None = None,
+        sync: npt.NDArray[np.uint8] | bytes | bytearray | memoryview | None = None,
+        payload: npt.NDArray[np.uint8] | bytes | bytearray | memoryview | None = None,
         crc: Literal["none", "crc16"] = "none",
     ) -> None: ...
     def bits(
@@ -2421,9 +2421,9 @@ class FrameDesc:
 
     def __init__(
         self,
-        preamble: npt.NDArray[np.uint8] | bytes | bytearray | memoryview = ...,
-        sync: npt.NDArray[np.uint8] | bytes | bytearray | memoryview = ...,
-        payload: npt.NDArray[np.uint8] | bytes | bytearray | memoryview = ...,
+        preamble: npt.NDArray[np.uint8] | bytes | bytearray | memoryview | None = None,
+        sync: npt.NDArray[np.uint8] | bytes | bytearray | memoryview | None = None,
+        payload: npt.NDArray[np.uint8] | bytes | bytearray | memoryview | None = None,
         crc: Literal["none", "crc16"] = "none",
     ) -> None: ...
     def bits(

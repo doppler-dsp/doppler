@@ -75,8 +75,10 @@ CaptureObj_init (CaptureObject *self, PyObject *args, PyObject *kwds)
           " pass the doppler.telemetry.dp_tlm capsule or an object"
           " exposing it as ._capsule");
       {
-        Py_XDECREF (path);
-        return -1;
+        {
+          Py_XDECREF (path);
+          return -1;
+        }
       }
     }
   PyObject *tlm_cap = tlm_obj;
@@ -89,8 +91,10 @@ CaptureObj_init (CaptureObject *self, PyObject *args, PyObject *kwds)
         {
           if (!PyErr_ExceptionMatches (PyExc_AttributeError))
             {
-              Py_XDECREF (path);
-              return -1;
+              {
+                Py_XDECREF (path);
+                return -1;
+              }
             }
           PyErr_Clear ();
           PyErr_Format (PyExc_TypeError,
@@ -99,8 +103,10 @@ CaptureObj_init (CaptureObject *self, PyObject *args, PyObject *kwds)
                         " not %s",
                         Py_TYPE (tlm_obj)->tp_name);
           {
-            Py_XDECREF (path);
-            return -1;
+            {
+              Py_XDECREF (path);
+              return -1;
+            }
           }
         }
     }
@@ -109,8 +115,10 @@ CaptureObj_init (CaptureObject *self, PyObject *args, PyObject *kwds)
   Py_DECREF (tlm_cap);
   if (!tlm)
     {
-      Py_XDECREF (path);
-      return -1;
+      {
+        Py_XDECREF (path);
+        return -1;
+      }
     }
   Py_INCREF (tlm_obj);
   Py_XSETREF (self->_tlm_owner, tlm_obj);
@@ -150,8 +158,10 @@ CaptureObj_init (CaptureObject *self, PyObject *args, PyObject *kwds)
             {
               if (!PyErr_ExceptionMatches (PyExc_AttributeError))
                 {
-                  Py_XDECREF (path);
-                  return -1;
+                  {
+                    Py_XDECREF (path);
+                    return -1;
+                  }
                 }
               PyErr_Clear ();
               PyErr_Format (
@@ -161,8 +171,10 @@ CaptureObj_init (CaptureObject *self, PyObject *args, PyObject *kwds)
                   " not %s",
                   Py_TYPE (clock_obj)->tp_name);
               {
-                Py_XDECREF (path);
-                return -1;
+                {
+                  Py_XDECREF (path);
+                  return -1;
+                }
               }
             }
         }
@@ -171,8 +183,10 @@ CaptureObj_init (CaptureObject *self, PyObject *args, PyObject *kwds)
       Py_DECREF (clock_cap);
       if (!clock)
         {
-          Py_XDECREF (path);
-          return -1;
+          {
+            Py_XDECREF (path);
+            return -1;
+          }
         }
     }
   Py_INCREF (clock_obj);

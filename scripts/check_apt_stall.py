@@ -54,6 +54,8 @@ over every tracked Dockerfile (``Dockerfile*`` or ``*.Dockerfile``):
    ignores Error-Mode. Its ``apt-get update`` runs in an ``until`` loop
    that reads Acquire::Retries and Delay::Maximum out of $APT_OPTS, sleeps
    min(2^k, max) and fails on a ``W:``/``E:`` line.
+8. No RUN in a Dockerfile holds ``<<``: BuildKit reads it as a heredoc
+   opener (an arithmetic shift in the buster loop failed the image build).
 
 Usage:  python3 scripts/check_apt_stall.py --opts "$(APT_OPTS)"
             --conf "$$APT_STALL_CONFIG" --floor N [--root DIR]
@@ -304,6 +306,16 @@ def check_dockerfile(f: Path, root: Path, want: dict[str, str]) -> list[str]:
                 if why:
                     cmd = " ".join(("apt-get" + m.group(1)).split())[:80]
                     bad.append(f"{rel}:{n}: {why}: {cmd}")
+    # BuildKit's Dockerfile frontend reads a `<<` in a RUN as a heredoc
+    # opener: `d=$((1 << k))` in the buster loop made `make glibc-image`
+    # fail with "unterminated heredoc" while the same text ran fine as
+    # shell (train #3460). No Dockerfile here uses a heredoc.
+    for n, line in logical_lines(text):
+        if re.match(r"\s*RUN\b", line, re.I) and "<<" in line:
+            bad.append(
+                f"{rel}:{n}: `<<` in a RUN, which BuildKit reads as a "
+                "heredoc opener; write the shift as a running product"
+            )
     if _USES.search(text) and not re.search(
         r"^\s*ARG\s+APT_OPTS\b", text, re.M
     ):

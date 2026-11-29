@@ -41,7 +41,8 @@ ARG APT_OPTS
 # APT::Update::Error-Mode, and `apt-get update` exits 0 with only `W:`
 # lines. So this loop does what newer apt does by itself: it reads the
 # Makefile's Acquire::Retries and Acquire::Retries::Delay::Maximum out of
-# APT_OPTS, never a literal, sleeps min(2^k, max) s before retry k, so both
+# APT_OPTS, never a literal, sleeps min(2^k, max) s before retry k (a
+# running doubling: BuildKit reads a `<<` in a RUN as a heredoc), so both
 # images ride out the same outage (the Makefile derives the count), and it
 # treats a `W:` or `E:` line as a failure. `make lint-apt-stall` holds the
 # shape. It goes when this image does.
@@ -57,6 +58,7 @@ RUN : "${APT_OPTS:?the APT_OPTS build-arg is required: make -s print-apt-opts}" 
  && : "${n:?APT_OPTS names no Acquire::Retries}" \
       "${cap:?APT_OPTS names no Acquire::Retries::Delay::Maximum}" \
  && k=0 \
+ && d=1 \
  && until apt-get $APT_OPTS -o Acquire::Check-Valid-Until=false update \
           >/tmp/apt-update.log 2>&1 \
        && ! grep -q '^[WE]:' /tmp/apt-update.log; do \
@@ -65,10 +67,10 @@ RUN : "${APT_OPTS:?the APT_OPTS build-arg is required: make -s print-apt-opts}" 
             echo "apt-get update: still failing after $n retries" >&2; \
             exit 1; \
         fi; \
-        d=$((1 << k)); \
         if [ "$d" -gt "$cap" ]; then d=$cap; fi; \
         echo "apt-get update: retry $((k + 1)) of $n in ${d}s"; \
         sleep "$d"; \
+        d=$((d * 2)); \
         k=$((k + 1)); \
     done \
  && cat /tmp/apt-update.log \

@@ -1086,7 +1086,7 @@ GATES_DEPS    = lint changelog-check release-notes-size-check \
                 uno-q-check uno-q-nats-check glibc-gate \
                 check-isotime-parity nats-vendor-fresh-check \
                 coverage coverage-gate \
-                docker-examples package-linux-smoke \
+                docker-examples ci-run-check package-linux-smoke \
                 issues-check
 
 # Gates whose execution home is a workflow other than ci.yml, which is all
@@ -2041,7 +2041,7 @@ LOCAL_TARGETS = specan record-demo pool-record-write acq-surface-record \
                 gallery-scripts-check user-docs-check surface-check bench-commits-check \
                 spine-check \
                 nats-vendor-fresh-check \
-                ci-run ci-gates ccache-stats \
+                ci-run ci-gates ci-run-check ci-run-uv-probe ccache-stats \
                 wheel-check wheel-smoke release-smoke release-smoke-pypi \
                 check-wheel-tags release-wheel-tags \
                 release-smoke-packages consumer-walk docs-walk docs-walk-docker \
@@ -5153,13 +5153,20 @@ ci-run: ## Run `make TARGET=<goals>` inside the PINNED CI image
 	    echo "    make ci-run TARGET=lint"; \
 	    exit 2; \
 	 fi
-	$(CI_DOCKER_RUN) -e DOPPLER_BUILD_DIR=/w/$(CI_BUILD_DIR) $(CI_IMAGE) \
+	$(CI_DOCKER_RUN) -e DOPPLER_BUILD_DIR=/w/$(CI_BUILD_DIR) \
+	    -e UV_VERSION=$(UV_VERSION) $(CI_IMAGE) \
+	    sh scripts/ci-run-bootstrap.sh /w/$(CI_BUILD_DIR) \
 	    make $(TARGET) BUILD_DIR=$(CI_BUILD_DIR) \
 	        STANDALONE_BUILD_DIR=$(CI_BUILD_DIR)/standalone \
 	        ASAN_DIR=$(CI_BUILD_DIR)-asan \
 	        UBSAN_DIR=$(CI_BUILD_DIR)-ubsan \
 	        TSAN_DIR=$(CI_BUILD_DIR)-tsan \
         WARN_DIR=$(CI_BUILD_DIR)-warnings
+# scripts/ci-run-bootstrap.sh first, because the image has no uv: CI's jobs
+# get it from the setup-uv action, a step before make, so without this every
+# target whose recipe calls uv (warnings-check, lint, gates) died on
+# `uv: not found` here (doppler#3433). It installs UV_VERSION, the pin, into
+# the container's own build tree and reuses it.
 # DOPPLER_BUILD_DIR as well as BUILD_DIR, because they are read by different
 # consumers and missing the second one fails in a way that reads as a code
 # bug: ffi/rust/build.rs locates the library itself, defaulting to ../../build
@@ -5177,6 +5184,28 @@ ci-run: ## Run `make TARGET=<goals>` inside the PINNED CI image
 # run leaves the repo root pointing into $(CI_BUILD_DIR), whose every entry
 # names /w/... — paths that do not exist here, which breaks clangd silently.
 	@ln -sfn $(BUILD_DIR)/compile_commands.json compile_commands.json
+
+# ci-run is how a CI-only gate is reproduced on a dev box (warnings-check's
+# own comment in ci.yml says so), and it reproduced nothing while the image
+# had no uv: CI's jobs get uv from the setup-uv action, a step before make,
+# so every uv-calling target died on `uv: not found` (doppler#3433). This
+# holds it: the probe runs inside the pinned image the way ci-run runs any
+# target, and requires the PINNED uv there, not just some uv: the pin read
+# from pyproject.toml in the probe, never the UV_VERSION ci-run passed in,
+# which would vouch for itself. Its execution
+# home is ci.yml's `docker` job, which pulls CI_IMAGE_2404 already.
+ci-run-check: ## ci-run gives a target the pinned uv inside the CI image (#3433)
+	@$(MAKE) --no-print-directory ci-run TARGET=ci-run-uv-probe
+
+# Run by ci-run-check, inside the image: never on its own.
+ci-run-uv-probe: ## (inside the image, by ci-run-check) uv there is the pin
+	@pin=$$(python3 scripts/check_uv_pin.py --print-version); \
+	 v=$$(uv --version 2>/dev/null | awk '{print $$2}'); \
+	 if [ "$$v" != "$$pin" ]; then \
+	   echo "ci-run-check: uv inside the CI image is '$$v', not $$pin"; \
+	   exit 1; \
+	 fi; \
+	 echo "ci-run-check: OK -- ci-run gives targets uv $$v, the pin"
 
 # The gate set CI runs, in the environment CI runs it in: how to reproduce a
 # CI red locally. Not a pre-push ritual -- before pushing, run what proves the

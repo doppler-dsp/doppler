@@ -2530,25 +2530,64 @@ DEPS_TRIES    ?= 3
 # drop-in below, and APT_OPTS, the same values as `apt-get -o` options for
 # a docker build, which never reads the host's apt.conf. Every Dockerfile
 # takes APT_OPTS as a build-arg and every build passes it;
-# scripts/check_apt_stall.py (lint) holds both, and holds the pinned CI
-# image's literal options (docker/ci.Dockerfile, where a change means a
-# repin) to these values. A refused security.ubuntu.com inside
-# Dockerfile.examples, with apt's defaults, failed train #3434. There is no
-# ftp entry: no source in this tree is ftp.
-APT_TIMEOUT_S  = 30
-APT_RETRIES    = 3
-APT_STALL_CONF = /etc/apt/apt.conf.d/99-doppler-stall
+# scripts/check_apt_stall.py (lint) holds both lists to each other, holds
+# every literal copy (the pinned CI image's docker/ci.Dockerfile, where a
+# change means a repin; bootstrap.toml's clang-rt step) to these values, and
+# re-derives APT_RETRIES from the floor below. There is no ftp entry: no
+# source in this tree is ftp.
+#
+# What failed (train #3434, job 141279958291, Dockerfile.examples dev-base):
+# archive.ubuntu.com timed out first and security.ubuntu.com failed after
+# it. apt retried each index 3 times, which is already apt's default since
+# 2.3.2, so setting Retries=3 changed nothing. `apt-get update` then exited
+# 0 with a `W: Some index files failed to download` line, and the install
+# behind it failed on the symptom ("Unable to locate package").
+#
+# APT_RETRIES is DERIVED, not picked. apt >= 2.3 waits min(2^k, MAX) s
+# before retry k (apt 2.8.3 apt-pkg/acquire-worker.cc:644-651, MAX =
+# Acquire::Retries::Delay::Maximum, apt's default 30, set explicitly here so
+# the buster loop below reads the same cap). In that job apt was failing
+# for 104 s (33.6 s to 137.3 s of the build step) when it gave up, and the
+# outage's END WAS NOT OBSERVED: 104 s is a floor on it, not a measured
+# bound. APT_RETRIES is the fewest retries whose backoff alone covers the
+# floor: 1+2+4+8+16+30+30+30 = 121 s >= 104 s, so 8. The time each failed
+# attempt takes comes on top, so the real window is longer.
+#
+# APT_TIMEOUT_S guards a different failure: a STALL, where a connection is
+# open and the bytes stop. apt's own default waits 120 s per attempt for
+# that. The retry count above does not depend on it.
+#
+# APT::Update::Error-Mode=any is `apt-get update --error-on=any` as a config
+# key (apt 2.8.3 apt-private/private-cmndline.cc:213), so one declaration
+# reaches every update, including the ones `jbx install-deps` runs from the
+# host drop-in: a failed index fetch fails the update, not the install after.
+#
+# buster (Dockerfile.glibc228) runs apt 1.8, which predates all of this:
+# measured, it retries with no delay and exits 0 on a failed fetch, and it
+# ignores Error-Mode. That image's update runs in a bounded loop that reads
+# the same Retries and Delay::Maximum out of APT_OPTS; it goes when the image
+# does.
+APT_OUTAGE_FLOOR_S    = 104
+APT_RETRY_DELAY_MAX_S = 30
+APT_RETRIES           = 8
+APT_TIMEOUT_S         = 30
+APT_STALL_CONF        = /etc/apt/apt.conf.d/99-doppler-stall
 define APT_STALL_CONFIG
 Acquire::http::Timeout "$(APT_TIMEOUT_S)";
 Acquire::https::Timeout "$(APT_TIMEOUT_S)";
 Acquire::Retries "$(APT_RETRIES)";
+Acquire::Retries::Delay::Maximum "$(APT_RETRY_DELAY_MAX_S)";
+APT::Update::Error-Mode "any";
 endef
 export APT_STALL_CONFIG
 APT_OPTS = -o Acquire::http::Timeout=$(APT_TIMEOUT_S) \
            -o Acquire::https::Timeout=$(APT_TIMEOUT_S) \
-           -o Acquire::Retries=$(APT_RETRIES)
+           -o Acquire::Retries=$(APT_RETRIES) \
+           -o Acquire::Retries::Delay::Maximum=$(APT_RETRY_DELAY_MAX_S) \
+           -o APT::Update::Error-Mode=any
 LINT_apt-stall = $(UV) run python scripts/check_apt_stall.py \
-    --opts '$(APT_OPTS)'
+    --opts '$(APT_OPTS)' --conf "$$APT_STALL_CONFIG" \
+    --floor $(APT_OUTAGE_FLOOR_S)
 
 print-apt-opts: ## The apt-get -o options every Dockerfile build passes
 	@echo '$(APT_OPTS)'

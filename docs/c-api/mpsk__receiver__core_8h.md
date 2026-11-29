@@ -32,7 +32,6 @@ _Pulse-shaped M-PSK receiver: a tuned matched front end and two loops._ [More...
 * `#include "doppler/agc/agc_core.h"`
 * `#include "doppler/dp_tlm/dp_tlm_core.h"`
 * `#include "doppler/telemetry/telemetry_core.h"`
-* `#include "doppler/boxcar/boxcar_core.h"`
 
 
 

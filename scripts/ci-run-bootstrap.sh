@@ -1,0 +1,48 @@
+#!/bin/sh
+# ci-run's in-container bootstrap: provide the pinned uv the way CI's
+# setup-uv action does, then run the command it was given (doppler#3433).
+#
+# The pinned CI image carries the toolchain but not uv: every CI job gets uv
+# from .github/actions/setup-uv, a step that runs before make. `make ci-run`
+# runs make straight in the image, so any target whose recipe calls uv --
+# warnings-check, lint, gates -- died on `uv: not found` before compiling,
+# and "reproduce CI locally" reproduced nothing. This is that step, for the
+# container.
+#
+# Usage (from the Makefile only):
+#   UV_VERSION=<pin> ci-run-bootstrap.sh <state-dir> <command...>
+#
+# UV_VERSION is pyproject.toml's [tool.uv] required-version (`make -s
+# print-uv-version`), so this installs exactly the uv CI's setup-uv
+# installs, never "latest". It has no default: one would be a second
+# copy of the pin.
+# <state-dir> is the container's own build tree (CI_BUILD_DIR): uv, its cache
+# and any Python it downloads live there, once, and are reused by the next
+# run. The container runs as the host user with no writable HOME, so nothing
+# may default to ~.
+set -eu
+: "${UV_VERSION:?ci-run passes UV_VERSION, the pin}"
+state=${1:?state dir}
+shift
+bin="$state/uv-bin"
+# `uv --version` prints "uv <version>" and may add a build suffix, so the
+# version is compared as a field, never as the whole line.
+have() { "$bin/uv" --version 2>/dev/null | awk '{print $2}'; }
+if [ "$(have)" != "$UV_VERSION" ]; then
+  mkdir -p "$bin"
+  # Downloaded to a file with --fail, never piped: an error page must not
+  # be run as the installer (the same rule docker/ci.Dockerfile states).
+  curl --fail -LsS "https://astral.sh/uv/${UV_VERSION}/install.sh" \
+    -o "$state/uv-install.sh"
+  UV_INSTALL_DIR="$bin" UV_NO_MODIFY_PATH=1 sh "$state/uv-install.sh" >/dev/null
+  [ "$(have)" = "$UV_VERSION" ] || {
+    echo "ci-run-bootstrap: installed uv is $(have), not $UV_VERSION" >&2
+    exit 1
+  }
+fi
+export PATH="$bin:$PATH"
+export UV_CACHE_DIR="$state/uv-cache"
+export UV_PYTHON_INSTALL_DIR="$state/uv-python"
+export HOME="$state/home"
+mkdir -p "$HOME"
+exec "$@"

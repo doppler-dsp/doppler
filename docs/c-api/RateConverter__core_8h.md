@@ -94,8 +94,10 @@ _Optimal-speed rate conversion cascade._ [More...](#detailed-description)
 |  uint32\_t | [**dp\_RateConverter\_get\_cic\_precision**](#function-dp_rateconverter_get_cic_precision) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_The precision this converter gives its CIC stages._  |
 |  bool | [**dp\_RateConverter\_get\_clipped**](#function-dp_rateconverter_get_clipped) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_Has any planned CIC stage clipped its input since the last reset?_  |
 |  double | [**dp\_RateConverter\_get\_count\_lag**](#function-dp_rateconverter_get_count_lag) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_How far the output COUNT can trail the rate, in INPUT samples: after_ `m` _inputs a fresh converter has emitted at least_`(m - lag) * rate` _outputs, whatever the call sizes._ |
+|  double | [**dp\_RateConverter\_get\_data\_eye**](#function-dp_rateconverter_get_data_eye) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_Where the optimum arms' output power peaks on random data, in symbols from the arm's designed position: the eye a derivative detector locks on._  |
 |  double | [**dp\_RateConverter\_get\_full\_scale**](#function-dp_rateconverter_get_full_scale) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_The input bound of this plan: a component at or beyond it is clipped._  |
 |  double | [**dp\_RateConverter\_get\_group\_delay**](#function-dp_rateconverter_get_group_delay) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_The converter's group delay, in its INPUT samples: where in the input timeline an output sample's content sits._  |
+|  double | [**dp\_RateConverter\_get\_lone\_eye**](#function-dp_rateconverter_get_lone_eye) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>[_**dp\_RateConverter\_get\_data\_eye()**_](RateConverter__core_8h.md#function-dp_rateconverter_get_data_eye) _for a lone symbol: the same sum with no neighbor, which the optimum arms put at the designed position, so it reads 0 on a bank built as it should be._ |
 |  double | [**dp\_RateConverter\_get\_memory**](#function-dp_rateconverter_get_memory) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_The converter's memory, in its INPUT samples: how many inputs after create or reset until an output depends on nothing but the input._  |
 |  bool | [**dp\_RateConverter\_get\_narrow\_pulse**](#function-dp_rateconverter_get_narrow_pulse) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_Is this converter's rectangular matched filter degenerately narrow?_  |
 |  double | [**dp\_RateConverter\_get\_rate**](#function-dp_rateconverter_get_rate) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_Get / set the output-to-input sample rate ratio. The setter rebuilds the entire cascade (new stage selection, new sub-objects) and resets all filter memories — equivalent to destroying and recreating with the new rate. A rate that is not finite and &gt; 0 is refused and leaves the converter as it was._  |
@@ -1356,6 +1358,54 @@ dp_RateConverter_destroy (rc);
 
 
 
+### function dp\_RateConverter\_get\_data\_eye 
+
+_Where the optimum arms' output power peaks on random data, in symbols from the arm's designed position: the eye a derivative detector locks on._ 
+```C++
+double dp_RateConverter_get_data_eye (
+    const dp_RateConverter_state_t * s
+) 
+```
+
+
+
+The designed position is what [**dp\_RateConverter\_get\_group\_delay()**](RateConverter__core_8h.md#function-dp_rateconverter_get_group_delay) reports. A lone symbol's power peaks there, but random data's can peak elsewhere, because the neighbors leak into the arm. A detector that reads `Re{ conj(cu y) dy }` settles where the data's power peaks, so that is the instant its output belongs to.
+
+
+Computed from the tables the converter holds, with no signal run: the argmax over `delta` of sum\_arms sum\_n (c\_a h\_a q\_{n - delta})^2`,`h\_a`the arm,`c\_a`its factor to unit noise gain and`q`the symbol as the stages ahead of the bank deliver it, over every neighbor`n`the arm's window reaches. Positive is later. It is a property of the arms: the converter picks an arm by truncating its phase, which delays what it does at an instant by a further half arm on average,`0.5 / (num\_phases \* bank\_sps)` symbol, not counted here. Its cost grows with the arms and the stages ahead of the bank (tens of milliseconds, about 0.7 s at 4096 samples a symbol): read it once, when a detector is built, not on the data path.
+
+
+
+
+**Parameters:**
+
+
+* `s` Must be non-NULL. 
+
+
+
+**Returns:**
+
+The offset in symbols; NaN for a converter with no derivative table ([**dp\_RateConverter\_has\_derivative()**](RateConverter__core_8h.md#function-dp_rateconverter_has_derivative) is 0), for a pulse other than the rectangle, and when memory is refused.
+
+
+
+```C++
+dp_RateConverter_state_t *rc = dp_RateConverter_create_matched_scaled (
+    2.0 / 16.0, 1, RC_PULSE_IANDD, 0.0, 1, 2.0, 1024, RC_ARM_UNIT_NOISE);
+// two outputs a symbol behind a CIC: the data eye is the designed place
+printf ("%d\n", fabs (dp_RateConverter_get_data_eye (rc)) < 0.001);  // 1
+dp_RateConverter_destroy (rc);
+```
+ 
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_RateConverter\_get\_full\_scale 
 
 _The input bound of this plan: a component at or beyond it is clipped._ 
@@ -1438,6 +1488,47 @@ dp_RateConverter_destroy (rc);
 
 
 
+
+
+        
+
+<hr>
+
+
+
+### function dp\_RateConverter\_get\_lone\_eye 
+
+[_**dp\_RateConverter\_get\_data\_eye()**_](RateConverter__core_8h.md#function-dp_rateconverter_get_data_eye) _for a lone symbol: the same sum with no neighbor, which the optimum arms put at the designed position, so it reads 0 on a bank built as it should be._
+```C++
+double dp_RateConverter_get_lone_eye (
+    const dp_RateConverter_state_t * s
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `s` Must be non-NULL. 
+
+
+
+**Returns:**
+
+As [**dp\_RateConverter\_get\_data\_eye()**](RateConverter__core_8h.md#function-dp_rateconverter_get_data_eye).
+
+
+
+```C++
+dp_RateConverter_state_t *rc = dp_RateConverter_create_matched_scaled (
+    2.0 / 16.0, 1, RC_PULSE_IANDD, 0.0, 1, 2.0, 1024, RC_ARM_UNIT_NOISE);
+printf ("%d\n", fabs (dp_RateConverter_get_lone_eye (rc)) < 0.001);  // 1
+dp_RateConverter_destroy (rc);
+```
+ 
 
 
         

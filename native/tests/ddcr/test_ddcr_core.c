@@ -383,7 +383,7 @@ test_pair_is_the_converters_pair (void)
         DP_CHECK (dp_ddcr_has_derivative (dp) == 1);
         DP_CHECK (dp_ddcr_has_derivative (ds) == 0);
         size_t total = 0;
-        int    same = 1, tap = 1, live = 0;
+        int    same = 1, tap = 1, live = 0, pre_seen = 0;
         for (size_t n = 0; n < N; n++)
           {
             const float x
@@ -393,18 +393,22 @@ test_pair_is_the_converters_pair (void)
             float _Complex o[CAP], d[CAP], ot[CAP], ro[CAP], rd[CAP];
             uint32_t a[CAP], ra[CAP];
             double   c[CAP], rcu[CAP];
-            float _Complex lo = 0.0f;
-            int          nlo  = 0;
-            const size_t np   = dp_ddcr_execute_ctrl_push_pair (
-                dp, x, rctl, fctl, o, d, a, c, CAP, &lo, &nlo, NULL, NULL);
+            float _Complex lo = 0.0f, pp = 0.0f, pt = 0.0f;
+            int          nlo = 0, npp = -1, npt = -1;
+            const size_t np = dp_ddcr_execute_ctrl_push_pair (
+                dp, x, rctl, fctl, o, d, a, c, CAP, &lo, &nlo, &pp, &npp);
             const size_t nt = dp_ddcr_execute_ctrl_push_tap2 (
-                dt, x, rctl, fctl, ot, CAP, NULL, NULL, NULL, NULL);
+                dt, x, rctl, fctl, ot, CAP, NULL, NULL, &pt, &npt);
             const size_t nr
                 = nlo ? dp_RateConverter_execute_ctrl_push_pair (
                             rc, lo, rctl, ro, rd, ra, rcu, CAP, NULL, NULL)
                       : 0;
             same &= np == nr;
             tap &= np == nt;
+            /* the pre-terminal tap rides the pair as the tap call's */
+            tap &= npp == npt
+                   && (npp != 1 || memcmp (&pp, &pt, sizeof pp) == 0);
+            pre_seen |= npp == 1;
             for (size_t j = 0; j < np && j < nr && j < nt; j++)
               {
                 tap &= memcmp (&o[j], &ot[j], sizeof o[j]) == 0;
@@ -418,7 +422,9 @@ test_pair_is_the_converters_pair (void)
           }
         DP_CHECK_MSG (total > 100, "the plan emits outputs");
         DP_CHECK_MSG (same, "the pair is the converter's pair, byte for byte");
-        DP_CHECK_MSG (tap, "the pair's out is the tap call's");
+        DP_CHECK_MSG (tap, "the pair's out and pre-terminal tap are the "
+                           "tap call's");
+        DP_CHECK_MSG (pre_seen, "the pre-terminal tap is written");
         DP_CHECK_MSG (live, "the derivative bank is read");
         dp_RateConverter_destroy (rc);
         dp_ddcr_destroy (ds);

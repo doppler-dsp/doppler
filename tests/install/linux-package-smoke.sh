@@ -21,6 +21,7 @@
 set -euo pipefail
 PKGS="$1"
 SRC="$(cd "$(dirname "$0")/../.." && pwd)"
+. "$SRC/tests/install/apt-stall.sh"   # the Makefile's apt stall options
 say() { echo "   $*"; }
 die() { echo "FAIL: $*" >&2; exit 1; }
 

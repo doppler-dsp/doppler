@@ -27,6 +27,15 @@ over every tracked Dockerfile (``Dockerfile*`` or ``*.Dockerfile``):
    ``docker build -f <file>`` (a ``$(VAR)`` resolved from a ``VAR :=``
    line), and a workflow ``docker/build-push-action`` step whose ``file:``
    is it. A release-only build that forgot it would fail at release.
+4. A container started with ``docker run`` never reads the host's apt.conf
+   either (#3437 review: package-linux-smoke runs apt in stock distros).
+   A shell script a container run launches (``docker``/``podman``/
+   ``$CONTAINER`` ``run``, directly or through a shell function that wraps
+   one) and that runs a network apt-get sources tests/install/apt-stall.sh
+   before its first one, which writes the Makefile's APT_STALL_CONFIG as a
+   drop-in; and the launch, or the wrapper's definition, passes
+   ``APT_STALL_CONFIG``. A script only a walk replays (build-apt-deps.sh)
+   runs under that walk's drop-in and is not held itself.
 
 Usage:  python3 scripts/check_apt_stall.py --opts "$(APT_OPTS)" [--root DIR]
 Exit 0 when every rule holds.
@@ -193,6 +202,93 @@ def check_builds(root: Path, users: set[str]) -> list[str]:
     return bad
 
 
+_RUN = re.compile(
+    r"""(?:\bdocker|\bpodman|"\$CONTAINER"|\$CONTAINER\b|\$\(CONTAINER\))"""
+    r"\s+run\b"
+)
+_SCRIPT = re.compile(r"([\w./$()-]*?([\w.-]+\.sh))\b")
+_SOURCES = re.compile(r"^\s*(?:\.|source)\s+\S*apt-stall\.sh\b", re.M)
+_FUNC = re.compile(r"^\s*([A-Za-z_]\w*)\s*\(\)\s*\{(.*)$")
+
+
+def _first_network_apt(text: str) -> int | None:
+    """Line of a shell script's first network apt-get, or None."""
+    for n, line in logical_lines(text):
+        for seg in _SPLIT.split(line):
+            for m in _APT.finditer(seg):
+                # want={"Acquire::Retries": ""} so any network call reports
+                if _apt_problem(m.group(1), {"Acquire::Retries": ""}):
+                    return n
+    return None
+
+
+def _launch_files(root: Path) -> list[Path]:
+    """The Makefile and tracked shell scripts: where a container is run."""
+    out = [root / "Makefile"] if (root / "Makefile").is_file() else []
+    for d in ("scripts", "tests"):
+        out += sorted((root / d).rglob("*.sh")) if (root / d).is_dir() else []
+    return out
+
+
+def check_runs(root: Path) -> tuple[list[str], int]:
+    """Rule 4 (problems, launches checked): container-run apt scripts."""
+    by_name = {}
+    for d in ("scripts", "tests"):
+        if (root / d).is_dir():
+            for f in (root / d).rglob("*.sh"):
+                by_name.setdefault(f.name, f)
+    bad, seen = [], set()
+    launches = 0
+    for lf in _launch_files(root):
+        rel = lf.relative_to(root).as_posix()
+        text = lf.read_text(encoding="utf-8")
+        lines = logical_lines(text)
+        # shell functions that wrap a container run, and whether they pass it
+        wraps = {}
+        for _, line in lines:
+            fm = _FUNC.match(line)
+            if fm and _RUN.search(fm.group(2)):
+                wraps[fm.group(1)] = "APT_STALL_CONFIG" in fm.group(2)
+        for n, line in lines:
+            if _FUNC.match(line):
+                continue
+            # a wrapper called at any command position: `run ...`, but also
+            # `if ! run ...; then`, docs-walk-host.sh's form
+            called = [w for w in wraps if command_at(w).search(line)]
+            direct = bool(_RUN.search(line))
+            if not direct and not called:
+                continue
+            passes = "APT_STALL_CONFIG" in line or any(
+                wraps[w] for w in called
+            )
+            for sm in _SCRIPT.finditer(line.split(" run", 1)[-1]):
+                script = by_name.get(sm.group(2))
+                if script is None or script == lf:
+                    continue
+                stext = script.read_text(encoding="utf-8")
+                apt_at = _first_network_apt(stext)
+                if apt_at is None:
+                    continue
+                srel = script.relative_to(root).as_posix()
+                launches += 1
+                if not passes:
+                    bad.append(
+                        f"{rel}:{n}: runs {srel} (apt-get at :{apt_at}) "
+                        "and passes no -e APT_STALL_CONFIG"
+                    )
+                if srel in seen:
+                    continue
+                seen.add(srel)
+                src = _SOURCES.search(stext)
+                src_at = stext[: src.start()].count("\n") + 1 if src else None
+                if src_at is None or src_at > apt_at:
+                    bad.append(
+                        f"{srel}: apt-get at :{apt_at} before it sources "
+                        "tests/install/apt-stall.sh"
+                    )
+    return bad, launches
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--opts", required=True, help="the Makefile's APT_OPTS")
@@ -211,6 +307,8 @@ def main() -> int:
         if _USES.search(f.read_text(encoding="utf-8")):
             users.add(f.relative_to(root).as_posix())
     bad += check_builds(root, users)
+    run_bad, launches = check_runs(root)
+    bad += run_bad
     for b in bad:
         print(f"check_apt_stall: {b}")
     if bad:
@@ -223,7 +321,9 @@ def main() -> int:
         return 1
     print(
         f"check_apt_stall: OK -- {len(files)} Dockerfile(s), every apt-get"
-        f" retries; {len(users)} take APT_OPTS, and every build passes it"
+        f" retries; {len(users)} take APT_OPTS, and every build passes it;"
+        f" {launches} container launch(es) of an apt script pass"
+        " APT_STALL_CONFIG"
     )
     return 0
 

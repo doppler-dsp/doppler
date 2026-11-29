@@ -441,8 +441,14 @@ _clean_replay_aligns (const uint8_t *truth, size_t n_truth, int m, size_t t)
   return al.ok && al.lag == 0;
 }
 
+/* The placement scan over one frame: a constant run of IDLE zero symbols in
+   every FRAME, the rest uniform over the m symbols, the link at lag 37 and
+   Es/N0 `esn0_db`, every start in [1000, 2000). Counts the starts the clean
+   replay accepts that the sync refuses (the defect), the starts placed,
+   and the placements the sync refuses (the guard's failures). */
 static void
-test_marker_placement_survives_the_noise (void)
+_placement_scan (int m, double esn0_db, uint64_t seed, size_t *clean_refused,
+                 size_t *placed, size_t *guarded_refused)
 {
   enum
   {
@@ -453,17 +459,23 @@ test_marker_placement_survives_the_noise (void)
   };
   static uint8_t truth[NSYM];
   static float _Complex rx[NSYM];
-  uint64_t     st    = 2026u;
-  const int    m     = 2;
+  uint64_t     st    = seed;
   const long   lag   = 37;
-  const double sigma = sqrt (0.5 / pow (10.0, 10.0 / 10.0));
+  const double sigma = sqrt (0.5 / pow (10.0, esn0_db / 10.0));
   for (int i = 0; i < NSYM; i++)
     {
       size_t pos = ((size_t)i + OFF) % FRAME;
-      truth[i]   = pos < IDLE ? 0u : (uint8_t)(dp_xs64 (&st) & 1u);
+      if (pos < IDLE)
+        {
+          truth[i] = 0u;
+          continue;
+        }
+      /* one draw a data symbol, as the m = 2 scan always drew */
+      const uint64_t r = dp_xs64 (&st);
+      truth[i] = m == 2 ? (uint8_t)(r & 1u) : (uint8_t)(r % (uint64_t)m);
     }
   build (rx, NSYM, truth, NSYM, m, lag, 0.4, sigma, &st);
-  size_t clean_refused = 0, guarded_refused = 0, placed = 0;
+  *clean_refused = *guarded_refused = *placed = 0;
   for (size_t t = 1000; t < 2000; t++)
     {
       dp_ber_marker_t mk = { NULL, DP_BER_SYNC_SYMS, 0, 0, 0 };
@@ -473,18 +485,25 @@ test_marker_placement_survives_the_noise (void)
           mk.t0 = t;
           sy    = dp_ber_sync (rx, NSYM, truth, NSYM, &mk, m, DP_BER_LAG_SPAN,
                                DP_BER_SYNC_PFA);
-          clean_refused += !(sy.ok && sy.lag == lag);
+          *clean_refused += !(sy.ok && sy.lag == lag);
         }
       const size_t at = dp_ber_marker_place (
           truth, NSYM, rx, NSYM, m, t, 0, DP_BER_LAG_SPAN, DP_BER_SYNC_PFA, 1);
       if (at == SIZE_MAX)
         continue;
-      placed++;
+      (*placed)++;
       mk.t0 = at;
       sy    = dp_ber_sync (rx, NSYM, truth, NSYM, &mk, m, DP_BER_LAG_SPAN,
                            DP_BER_SYNC_PFA);
-      guarded_refused += !(sy.ok && sy.lag == lag);
+      *guarded_refused += !(sy.ok && sy.lag == lag);
     }
+}
+
+static void
+test_marker_placement_survives_the_noise (void)
+{
+  size_t clean_refused, placed, guarded_refused;
+  _placement_scan (2, 10.0, 2026u, &clean_refused, &placed, &guarded_refused);
   printf ("  placement over one frame at 10 dB: starts the clean replay "
           "accepted refused %zu, the guarded placement's %zu of %zu\n",
           clean_refused, guarded_refused, placed);
@@ -493,6 +512,33 @@ test_marker_placement_survives_the_noise (void)
   DP_CHECK_MSG (placed == 1000, "every start finds a placement");
   DP_CHECK_MSG (guarded_refused == 0,
                 "the guarded placement never refuses a link that aligns");
+}
+
+/* The same guard at 8PSK (doppler#3387). Its noise term s2 is per complex
+ * symbol and its self-correlation R(d) takes the M-PSK phase difference
+ * 2 pi (b' - b) / m: written for any m, and pinned at m = 2 above. Here the
+ * same frame, symbols uniform over 8, at 25 dB:
+ *   - the defect exists at m = 8 too: some start the noiseless guard
+ *     accepts is refused by the sync (3 of them);
+ *   - the guarded placement never refuses a link that aligns.
+ * Why 25 dB: the phase convention decides the floor only where the truth's
+ * own correlation, not the noise, dominates it. Measured with this
+ * stimulus, the guard with R(d) at the BPSK convention (2 pi (b' - b) / 2)
+ * places 0 of 1000 refused starts from 4 to 12 dB, 1 to 2 from 14 to
+ * 20 dB, and 3 at 25 and 30 dB. Sabotage: /2 in place of /m in
+ * ber_marker_holds()'s R(d) -> 3 placements refused, red. */
+static void
+test_marker_placement_8psk (void)
+{
+  size_t clean_refused, placed, guarded_refused;
+  _placement_scan (8, 25.0, 2026u, &clean_refused, &placed, &guarded_refused);
+  printf ("  8PSK placement over one frame at 25 dB: starts the clean replay "
+          "accepted refused %zu, the guarded placement's %zu of %zu\n",
+          clean_refused, guarded_refused, placed);
+  DP_CHECK_MSG (clean_refused > 0, "the defect exists at m = 8 too");
+  DP_CHECK_MSG (placed == 1000, "every start finds a placement at m = 8");
+  DP_CHECK_MSG (guarded_refused == 0,
+                "at m = 8 the guarded placement never refuses a link");
 }
 
 /* The runner gate bears the received noise too. A stretch whose truth
@@ -1006,6 +1052,7 @@ main (void)
   test_sync_rejects_garbage ();
   test_marker_skips_a_degenerate_stretch ();
   test_marker_placement_survives_the_noise ();
+  test_marker_placement_8psk ();
   test_marker_runner_bears_the_noise ();
   test_score_counts_exactly ();
   test_settle ();

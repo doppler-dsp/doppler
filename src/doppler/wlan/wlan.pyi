@@ -406,7 +406,7 @@ class Wlan:
     def mpdu(
         self,
         x: npt.NDArray[np.uint8] | bytes | bytearray | memoryview,
-        header: npt.NDArray[np.uint8] | bytes | bytearray | memoryview = ...,
+        header: npt.NDArray[np.uint8] | bytes | bytearray | memoryview | None = None,
         out: npt.NDArray[np.uint8] | None = None,
     ) -> NDArray[np.uint8]:
         """A data frame's PSDU from its body and, optionally, its MAC header:

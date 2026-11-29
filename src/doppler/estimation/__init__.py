@@ -30,6 +30,7 @@ from .estimation import (  # noqa: E402
     PolynomialPhaseEstimator,
     SymbolTimingEstimator,
     TimingEstimate,
+    timing_mcrb,
 )
 
 __all__ = [
@@ -38,4 +39,5 @@ __all__ = [
     "MatchedSymbolTimingEstimator",
     "TimingEstimate",
     "PolynomialPhaseEstimate",
+    "timing_mcrb",
 ]

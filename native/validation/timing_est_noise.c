@@ -146,6 +146,7 @@
 #include "doppler/boxcar/boxcar_core.h"
 #include "doppler/doppler_channel/doppler_channel_core.h"
 #include "doppler/dp_complex.h"
+#include "doppler/estimation/estimation_core.h"
 #include "doppler/pn/pn_core.h"
 #include "doppler/timing_est/timing_est_core.h"
 #include "doppler/wfm/wfm_dsp.h"
@@ -1344,12 +1345,27 @@ noise_row (int rrc, int u, int d, int l, double esn0_db, long trials,
   double pw = acc_mean (&r.pw), pwse = acc_se (&r.pw);
   double pw_pred = r.p.dtot / (double)r.nb;
   int    held    = r.p.corr <= 0.25;
+  /* The modified Cramér-Rao bound for this row's pulse, as sampled, its
+     symbols and its Es/N0 (timing-estimator.md 4.5). A row whose noise
+     is added at N samples a symbol is the bound's own model, and no
+     unbiased estimate's variance falls below it: one that did would be
+     a measurement defect, so it is held, with three standard errors for
+     the trials. A cascade row adds its noise ahead of the converter, at
+     another bandwidth, and prints the bound only. */
+  const double mcrb = dp_timing_mcrb (rrc ? RC_PULSE_RRC : RC_PULSE_IANDD,
+                                      BETA, r.n, esn0_db, (double)l);
   say ("  %-4s %6.3f %4d %5.1f %+7.4f %2d | %+8.5f +- %7.5f (%+8.5f) | "
-       "%8.6f +- %8.6f  %8.6f %8.6f %5.2f%s | %6.4f | %6.4f\n",
+       "%8.6f +- %8.6f  %8.6f %8.6f %5.2f%s | %6.4f | %6.4f | MCRB %8.6f "
+       "(x%.2f)\n",
        pulse_name (rrc), r.n, l, esn0_db, r.f, r.o, mean, se, r.p.bias,
        sqrt (var), vse / (2.0 * sqrt (var)), sqrt (r.p.var1),
        sqrt (r.p.var2 > 0.0 ? r.p.var2 : 0.0), r.p.corr, held ? " " : "*",
-       c2 / r.p.c2, acc_mean (&r.q));
+       c2 / r.p.c2, acc_mean (&r.q), sqrt (mcrb), sqrt (var / mcrb));
+  if (!g_din && !(var + 3.0 * vse >= mcrb))
+    {
+      say ("  FAIL: the variance %.3e is below the MCRB %.3e\n", var, mcrb);
+      return -1;
+    }
   emitf (g_blk_noise,
          "%.4f,%s,%.6f,%d,%.1f,%.6f,%d,%ld,%.8f,%.8f,%.8f,%.6e,%.6e,%.6e,%.6e,"
          "%.6f,%d,%.6e,%.6e,%.6e,%.6f,%.6f,%.6f,%.6f\n",

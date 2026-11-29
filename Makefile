@@ -2761,6 +2761,7 @@ GALLERY_SCRIPTS := \
     src/doppler/examples/ccsds_link_demo.py \
     src/doppler/examples/agc_settling_design_demo.py \
     src/doppler/examples/ber_awgn_demo.py \
+    src/doppler/examples/timing_mcrb_demo.py \
     src/doppler/examples/cic_demo.py \
     src/doppler/examples/corr_demo.py \
     src/doppler/examples/detection_curves.py \

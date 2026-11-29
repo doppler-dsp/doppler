@@ -369,8 +369,9 @@ install-deps: ## Install system build dependencies (bootstrap.toml)
 #
 # One text serves every hook type: it reads its type from its own file name.
 # The types are the config's own `default_install_hook_types`, read through
-# pre-commit's loader in the interpreter it runs in (PRE_COMMIT_PYTHON), so
-# a repo whose pre-push is its gate keeps it, and the list exists once.
+# pre-commit's loader in the interpreter it runs in (PRE_COMMIT_PYTHON, or
+# the PATH tool's own, below), so a repo whose pre-push is its gate keeps
+# it, and the list exists once.
 #
 # A checkout on a branch whose standard.mk predates pre-commit-hook-impl has
 # no such target (`make -q` exits 2): the hook runs that checkout's own
@@ -386,7 +387,7 @@ install-deps: ## Install system build dependencies (bootstrap.toml)
 # back into "$$@" -- bash's printf %q may write $'...', which dash cannot
 # read -- and make never expands or splits the values. stdin (pre-push's
 # ref lines) is inherited through the exec.
-define _STD_GIT_HOOK
+define _STD_GIT_HOOK_TEXT
 #!/usr/bin/env bash
 # Installed by `make setup` (standard.mk) for every hook type the config
 # declares. Every worktree shares this file, so it names no interpreter:
@@ -412,15 +413,89 @@ fi
 echo "$$type: no pre-commit-hook-impl target and no .venv/bin/pre-commit in $$top; run \`make setup\` there" >&2
 exit 1
 endef
-export _STD_GIT_HOOK
 
 # The interpreter PRE_COMMIT runs in, for reading the config through
 # pre-commit's own loader. A repo whose PRE_COMMIT is not DEV_RUN-based sets
 # both.
+#
+# When it cannot import pre_commit, the interpreter is the one the
+# pre-commit on PATH runs in (#262). A repo with no Python project is the
+# plain case: DEV_RUN's `python` is a bare interpreter, while its
+# `pre-commit` resolves off PATH to a uv or pipx tool, which is a venv. That
+# fallback is taken only when PRE_COMMIT is that PATH tool (`pre-commit`, or
+# `$(DEV_RUN) pre-commit` as the default spells it): any other PRE_COMMIT
+# (`uvx pre-commit`, a pinned path) is a different pre-commit from the one
+# on PATH, and reading the config through the wrong one can fail its
+# `minimum_pre_commit_version`, so setup fails, naming PRE_COMMIT_PYTHON.
+#
+# The interpreter is read off the entry script the installer wrote: a
+# shebang (`#!/abs/python`, `#!/usr/bin/env python3`), split into words as
+# the kernel and env split it. When the path is too long for a shebang or
+# holds a space, the script starts `#!/bin/sh` and its second line is
+# `'''exec' <python> "$0" "$@"`, with <python> single-quoted (uv),
+# double-quoted (pip) or bare (pip at a long path; distlib's ScriptMaker
+# given a raw path, even one with a space). <python> is what is left once
+# the fixed ` "$0" "$@"` and any one pair of quotes are taken off, so it is
+# one word, never split, and a space in it never cuts it. The
+# interpreter must import pre_commit before it is handed the loader, so a
+# shim (`#!/usr/bin/env bash`) or another Python fails, naming the fix,
+# rather than running Python as shell. The fallback says it was taken, and
+# why, on one line. The loader that reads the config is pre-commit's own;
+# nothing here parses YAML.
 PRE_COMMIT_PYTHON ?= $(DEV_RUN) python
-_STD_HOOK_TYPES = $(PRE_COMMIT_PYTHON) -c 'from pre_commit.clientlib import \
-    load_config; print(" ".join(load_config(".pre-commit-config.yaml").get( \
-    "default_install_hook_types") or ["pre-commit"]))'
+_STD_HOOK_LOADER = from pre_commit.clientlib import load_config; \
+    print(" ".join(load_config(".pre-commit-config.yaml").get( \
+    "default_install_hook_types") or ["pre-commit"]))
+_std_same = $(and $(findstring $(strip $1),$(strip $2)),$(findstring \
+    $(strip $2),$(strip $1)))
+_STD_PC_ON_PATH = $(or $(call _std_same,$(PRE_COMMIT),pre-commit),$(call \
+    _std_same,$(PRE_COMMIT),$(DEV_RUN) pre-commit))
+define _STD_HOOK_TYPES_SH_TEXT
+if err=$$($(PRE_COMMIT_PYTHON) -c 'import pre_commit' 2>&1); then
+    $(PRE_COMMIT_PYTHON) -c '$(_STD_HOOK_LOADER)'
+    exit
+fi
+why=$$(printf '%s\n' "$$err" | tail -n 1)
+fail() {
+    echo "setup: $(PRE_COMMIT_PYTHON) cannot import pre_commit ($$why), $$*; set PRE_COMMIT_PYTHON to a Python that does" >&2
+    exit 1
+}
+[ -n "$(_STD_PC_ON_PATH)" ] || fail "and PRE_COMMIT ($(PRE_COMMIT)) is not the pre-commit on PATH, the one whose interpreter setup can read"
+pc=$$(command -v pre-commit) || fail "and no pre-commit is on PATH"
+{ IFS= read -r l1; IFS= read -r l2; } < "$$pc" || :
+case "$$l2" in
+"'''exec' "*)
+    py=$${l2#"'''exec' "}
+    py=$${py%' "$$0" "$$@"'}
+    case "$$py" in
+    "'"*"'") py=$${py#"'"}; py=$${py%"'"} ;;
+    '"'*'"') py=$${py#'"'}; py=$${py%'"'} ;;
+    esac
+    set -- "$$py" ;;
+*)
+    case "$$l1" in
+    "#!"*) set -- $${l1#"#!"} ;;
+    *) fail "and $$pc names no interpreter" ;;
+    esac ;;
+esac
+"$$@" -c 'import pre_commit' >/dev/null 2>&1 || fail "and neither can $$* (the interpreter of $$pc)"
+echo "setup: $(PRE_COMMIT_PYTHON) cannot import pre_commit ($$why); reading the hook types with $$* (the interpreter of $$pc)" >&2
+exec "$$@" -c '$(_STD_HOOK_LOADER)'
+endef
+_STD_HOOK_TYPES = sh -c "$$_STD_HOOK_TYPES_SH"
+
+# Both scripts reach `setup`'s recipe ONLY: a target-specific export. A
+# global `export` put the whole hook text (about 1.3 KB) and the types
+# script into every recipe's environment, and an adopter's environment
+# budget is real -- msys xargs refuses to start when the environment eats
+# its argument space (doppler's test_make_env_budget went red at 3815 of
+# 3500 bytes on the re-vendor). `=`, not `:=`: each expands when setup
+# runs, as the global export of a recursive define did, so a PRE_COMMIT,
+# PRE_COMMIT_PYTHON, DEV_RUN or UV the adopter sets AFTER the include is
+# the one the scripts read. The texts live under *_TEXT names so the
+# exported value is no self-reference.
+setup: export _STD_GIT_HOOK = $(_STD_GIT_HOOK_TEXT)
+setup: export _STD_HOOK_TYPES_SH = $(_STD_HOOK_TYPES_SH_TEXT)
 
 setup: ## One-time per clone: sync dependencies + install the git hook
 	$(SYNC_CMD)

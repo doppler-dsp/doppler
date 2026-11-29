@@ -34,12 +34,44 @@ ARG APT_OPTS
 # Buster is EOL: the regular mirrors no longer carry it, and its release
 # files are past Valid-Until. Both the archive mirror and the explicit
 # opt-out are required — either alone still fails at `apt-get update`.
+#
+# The update runs in a bounded loop because buster's apt (1.8) predates
+# apt 2.3. Measured in debian:buster-slim against a refused mirror, it
+# retries with no delay between attempts (3 retries in 0.02 s), it ignores
+# APT::Update::Error-Mode, and `apt-get update` exits 0 with only `W:`
+# lines. So this loop does what newer apt does by itself: it reads the
+# Makefile's Acquire::Retries and Acquire::Retries::Delay::Maximum out of
+# APT_OPTS, never a literal, sleeps min(2^k, max) s before retry k, so both
+# images ride out the same outage (the Makefile derives the count), and it
+# treats a `W:` or `E:` line as a failure. `make lint-apt-stall` holds the
+# shape. It goes when this image does.
 RUN : "${APT_OPTS:?the APT_OPTS build-arg is required: make -s print-apt-opts}" \
  && printf '%s\n' \
       'deb http://archive.debian.org/debian buster main' \
       'deb http://archive.debian.org/debian-security buster/updates main' \
       > /etc/apt/sources.list \
- && apt-get $APT_OPTS -o Acquire::Check-Valid-Until=false update \
+ && n=$(printf '%s\n' "$APT_OPTS" \
+        | sed -n 's/.*Acquire::Retries=\([0-9][0-9]*\).*/\1/p') \
+ && cap=$(printf '%s\n' "$APT_OPTS" \
+        | sed -n 's/.*Acquire::Retries::Delay::Maximum=\([0-9][0-9]*\).*/\1/p') \
+ && : "${n:?APT_OPTS names no Acquire::Retries}" \
+      "${cap:?APT_OPTS names no Acquire::Retries::Delay::Maximum}" \
+ && k=0 \
+ && until apt-get $APT_OPTS -o Acquire::Check-Valid-Until=false update \
+          >/tmp/apt-update.log 2>&1 \
+       && ! grep -q '^[WE]:' /tmp/apt-update.log; do \
+        cat /tmp/apt-update.log; \
+        if [ "$k" -ge "$n" ]; then \
+            echo "apt-get update: still failing after $n retries" >&2; \
+            exit 1; \
+        fi; \
+        d=$((1 << k)); \
+        if [ "$d" -gt "$cap" ]; then d=$cap; fi; \
+        echo "apt-get update: retry $((k + 1)) of $n in ${d}s"; \
+        sleep "$d"; \
+        k=$((k + 1)); \
+    done \
+ && cat /tmp/apt-update.log \
  && apt-get $APT_OPTS install -y --no-install-recommends \
       build-essential \
       pkg-config \

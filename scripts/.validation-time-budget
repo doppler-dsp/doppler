@@ -99,7 +99,7 @@ validate_rx_frame_fer                    0.8
 validate_costas_jitter                   2.0  # RAISED 0.7 -> 2.0 s (#3127): the check runs both loop orders and adds the noise-gain rows against dp_state_filter_loop_bandwidth(); CI's sweep job read 2.03, 2.13 and 1.16 s on three runs.
 validate_state_filter_loop              0.5
 validate_state_filter_kalman_loop       1.0
-validate_mpsk_receiver_ber               0.5
+validate_mpsk_receiver_ber               1.0  # CI's sweep job, three runners (#3421, #3425, #3468): 0.80, 1.01, 1.01 s, each x1.96 of its run's median ratio; was 0.5, recorded 2026-09-12, before c8a6e00e1 added the pull-in transient on both rectangle banks (#3447)
 validate_carrier_nda_pullin              0.4
 validate_symsync_lock                    0.3
 validate_wfm_follow_keepup               0.3

@@ -12,9 +12,14 @@
  *
  * The full run asserts what the header says: the held rows are inside the
  * bound, the RRC starts of 0.37 and 0.44 symbol are not, and the rectangle
- * has not settled by the figure. `--check` is the part of the last that
- * costs nothing to repeat: the open-loop slopes, the RRC's near 1 and the
- * rectangle's below it.
+ * has not settled by the figure. `--check` is the part CI runs, on the
+ * same rows and the same assertions: the open-loop slopes (the RRC's near
+ * 1, the rectangle's below it), the RRC start of 0.44 symbol, which the
+ * header quotes, and the rectangle's smallest start, where the detector is
+ * linear and the miss is the rectangle's alone (doppler#3379).
+ *
+ * Sabotage, each red under `--check`: the loop closed at twice its
+ * bandwidth, which settles both rows by the figure.
  *
  * Usage:  validate_ratesync_settle [--check]
  */
@@ -47,8 +52,9 @@ chord (int pulse, double sps, size_t m, double tau)
   return st / se;
 }
 
+/* The settle rows: all of them, or with `check` the two `--check` holds. */
 static void
-rows (void)
+rows (int check)
 {
   static const struct
   {
@@ -57,6 +63,7 @@ rows (void)
     size_t m;
     double tau;
     int    expect; /* 1 settled by the figure, -1 not, 0 printed only */
+    int    in_check;
   } row[] = {
     { RATESYNC_PULSE_RRC, 4.0, 2, 0.25, 1 },
     { RATESYNC_PULSE_RRC, 4.0, 2, 0.375, 1 },
@@ -66,17 +73,19 @@ rows (void)
     /* starts of 0.31, 0.37 and 0.44 symbol */
     { RATESYNC_PULSE_RRC, 4.0, 2, 0.8125, 0 },
     { RATESYNC_PULSE_RRC, 4.0, 2, 0.125, -1 },
-    { RATESYNC_PULSE_RRC, 4.0, 2, 0.0625, -1 },
+    { RATESYNC_PULSE_RRC, 4.0, 2, 0.0625, -1, 1 },
     /* the rectangle */
     { RATESYNC_PULSE_IANDD, 4.0, 4, 0.25, -1 },
     { RATESYNC_PULSE_IANDD, 8.0, 4, 0.125, -1 },
-    { RATESYNC_PULSE_IANDD, 8.0, 4, 0.25, -1 },
+    { RATESYNC_PULSE_IANDD, 8.0, 4, 0.25, -1, 1 },
     { RATESYNC_PULSE_IANDD, 8.0, 4, 0.375, -1 },
     { RATESYNC_PULSE_IANDD, 8.0, 4, 0.5, -1 },
     { RATESYNC_PULSE_IANDD, 8.0, 4, 0.625, -1 },
   };
   for (size_t i = 0; i < sizeof row / sizeof *row; i++)
     {
+      if (check && !row[i].in_check)
+        continue;
       rs_settle_t r;
       const int   ran = rs_settle_measure (row[i].pulse, row[i].sps, row[i].m,
                                            row[i].tau, SEEDS, &r);
@@ -102,7 +111,6 @@ main (int argc, char **argv)
   DP_CHECK (chord (RATESYNC_PULSE_RRC, 4.0, 2, 0.4375) > 0.9);
   DP_CHECK (chord (RATESYNC_PULSE_IANDD, 8.0, 4, 0.125) < 0.9);
   DP_CHECK (chord (RATESYNC_PULSE_IANDD, 64.0, 4, 0.875) < 0.9);
-  if (!check)
-    rows ();
+  rows (check);
   DP_TEST_END ("validate_ratesync_settle");
 }

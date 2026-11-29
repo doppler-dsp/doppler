@@ -1226,6 +1226,61 @@ size_t dp_RateConverter_execute_ctrl_push_pair (
 int dp_RateConverter_has_derivative (const dp_RateConverter_state_t *s);
 
 /**
+ * @brief Where the optimum arms' output power peaks on random data, in
+ *        symbols from the arm's designed position: the eye a derivative
+ *        detector locks on.
+ *
+ * The designed position is what dp_RateConverter_get_group_delay()
+ * reports. A lone symbol's power peaks there, but random data's can peak
+ * elsewhere, because the neighbors leak into the arm. A detector that
+ * reads `Re{ conj(cu y) dy }` settles where the data's power peaks, so
+ * that is the instant its output belongs to.
+ *
+ * Computed from the tables the converter holds, with no signal run: the
+ * argmax over `delta` of
+ * `sum_arms sum_n (c_a h_a' q_{n - delta})^2`, `h_a` the arm, `c_a` its
+ * factor to unit noise gain and `q` the symbol as the stages ahead of the
+ * bank deliver it, over every neighbor `n` the arm's window reaches.
+ * Positive is later. It is a property of the arms: the converter picks an
+ * arm by truncating its phase, which delays what it does at an instant by
+ * a further half arm on average, `0.5 / (num_phases * bank_sps)` symbol,
+ * not counted here. Its cost grows with the arms and the stages ahead of
+ * the bank (tens of milliseconds, about 0.7 s at 4096 samples a symbol):
+ * read it once, when a detector is built, not on the data path.
+ *
+ * @param s  Must be non-NULL.
+ * @return The offset in symbols; NaN for a converter with no derivative
+ *         table (dp_RateConverter_has_derivative() is 0), for a pulse
+ *         other than the rectangle, and when memory is refused.
+ *
+ * @code
+ * dp_RateConverter_state_t *rc = dp_RateConverter_create_matched_scaled (
+ *     2.0 / 16.0, 1, RC_PULSE_IANDD, 0.0, 1, 2.0, 1024, RC_ARM_UNIT_NOISE);
+ * // two outputs a symbol behind a CIC: the data eye is the designed place
+ * printf ("%d\n", fabs (dp_RateConverter_get_data_eye (rc)) < 0.001);  // 1
+ * dp_RateConverter_destroy (rc);
+ * @endcode
+ */
+double dp_RateConverter_get_data_eye (const dp_RateConverter_state_t *s);
+
+/**
+ * @brief dp_RateConverter_get_data_eye() for a lone symbol: the same sum
+ *        with no neighbor, which the optimum arms put at the designed
+ *        position, so it reads 0 on a bank built as it should be.
+ *
+ * @param s  Must be non-NULL.
+ * @return As dp_RateConverter_get_data_eye().
+ *
+ * @code
+ * dp_RateConverter_state_t *rc = dp_RateConverter_create_matched_scaled (
+ *     2.0 / 16.0, 1, RC_PULSE_IANDD, 0.0, 1, 2.0, 1024, RC_ARM_UNIT_NOISE);
+ * printf ("%d\n", fabs (dp_RateConverter_get_lone_eye (rc)) < 0.001);  // 1
+ * dp_RateConverter_destroy (rc);
+ * @endcode
+ */
+double dp_RateConverter_get_lone_eye (const dp_RateConverter_state_t *s);
+
+/**
  * @brief Samples per symbol on the terminal stage's grid — the rate the
  *        pre-terminal tap runs at.
  *

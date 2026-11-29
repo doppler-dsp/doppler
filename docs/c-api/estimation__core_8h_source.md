@@ -18,7 +18,8 @@
 extern "C" {
 #endif
 
-/* Declare module-level functions here. */
+double dp_timing_mcrb (int pulse, double beta, double sps, double esn0_db,
+                       double symbols);
 
 #ifdef __cplusplus
 }

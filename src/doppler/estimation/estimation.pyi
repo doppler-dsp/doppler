@@ -667,3 +667,59 @@ class PolynomialPhaseEstimator:
         tb : object | None
             Traceback object, or None. Ignored.
         """
+
+def timing_mcrb(
+    pulse: int,
+    beta: float,
+    sps: float,
+    esn0_db: float,
+    symbols: float,
+) -> float:
+    """The modified Cramér-Rao bound on symbol timing: the least variance,
+    in symbols squared, of any unbiased timing estimate.
+
+    For symbols iid unit-power symbols of a pulse in white noise at Es/N0
+    esn0_db, the symbols' cross terms vanish in expectation and
+
+    MCRB(tau / T) = 1 / (8 pi^2 xi L gamma)
+
+    with `gamma` the linear Es/N0, `L` the symbols and `xi` the pulse's
+    normalized mean-square bandwidth as the receiver samples it
+    (docs/design/timing-estimator.md, 4.5):
+
+    - RC_PULSE_RRC, roll-off beta: `1/12 + beta^2 (1/4 - 2/pi^2)`, the
+      raised-cosine spectrum's second moment; sps is not read.
+    - RC_PULSE_IANDD, the rectangle averaged over each sample's interval at
+      sps samples a symbol: a trapezoid with ramps one sample wide, `2 sps
+      / (4 pi^2 (1 - 1 / (3 sps)))`; beta is not read.
+
+    A loop of one-sided noise bandwidth `B_L T` (cycles a symbol) sees the
+    same bound with symbols `1 / (2 B_L T)`, so symbols is a double.
+
+    Parameters
+    ----------
+    pulse : int
+        RC_PULSE_IANDD (0, the rectangle) or RC_PULSE_RRC (1).
+    beta : float
+        The RRC's roll-off, from 0 to 1.
+    sps : float
+        The rectangle's samples a symbol, > 0.
+    esn0_db : float
+        Es/N0 in dB, finite.
+    symbols : float
+        The symbols observed, > 0.
+
+    Returns
+    -------
+    float
+        The bound in symbols squared, or NaN for a bad argument.
+
+    Examples
+    --------
+    >>> from doppler.estimation import timing_mcrb
+    >>> round(timing_mcrb(0, 0.0, 4.0, 4.0, 128.0) ** 0.5, 4)  # rectangle
+    0.0133
+    >>> round(timing_mcrb(1, 0.35, 0.0, 4.0, 128.0) ** 0.5, 4)  # RRC 0.35
+    0.021
+
+    """

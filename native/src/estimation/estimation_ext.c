@@ -12,6 +12,8 @@
 #include "doppler/clib_common.h"
 #include <numpy/arrayobject.h>
 
+#include "doppler/estimation/estimation_core.h"
+
 #ifndef JM_ARRAY_ARG_DEFINED
 #define JM_ARRAY_ARG_DEFINED
 /* Convert a Python argument for an array parameter to an ndarray of
@@ -192,9 +194,79 @@ jm_capsule_lend (void *ptr, const char *name, PyObject *owner)
 #include "estimation_ext_ppe.c"
 #include "estimation_ext_timing_est.c"
 
+static PyObject *
+_bind_timing_mcrb (PyObject *self, PyObject *args, PyObject *kwds)
+{
+  (void)self;
+  static char *_kwlist[]
+      = { "pulse", "beta", "sps", "esn0_db", "symbols", NULL };
+  int    pulse   = 0;
+  double beta    = 0.0;
+  double sps     = 0.0;
+  double esn0_db = 0.0;
+  double symbols = 0.0;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "idddd", _kwlist, &pulse,
+                                    &beta, &sps, &esn0_db, &symbols))
+    return NULL;
+  return PyFloat_FromDouble (
+      dp_timing_mcrb (pulse, beta, sps, esn0_db, symbols));
+}
+
 /* ======================================================== */
 /* Module                                                    */
 /* ======================================================== */
+
+static PyMethodDef estimation_module_methods[] = {
+  { "timing_mcrb", (PyCFunction)(void *)_bind_timing_mcrb,
+    METH_VARARGS | METH_KEYWORDS,
+    "The modified Cramér-Rao bound on symbol timing: the least variance,\n"
+    "in symbols squared, of any unbiased timing estimate.\n"
+    "\n"
+    "For symbols iid unit-power symbols of a pulse in white noise at Es/N0\n"
+    "esn0_db, the symbols' cross terms vanish in expectation and\n"
+    "\n"
+    "MCRB(tau / T) = 1 / (8 pi^2 xi L gamma)\n"
+    "\n"
+    "with `gamma` the linear Es/N0, `L` the symbols and `xi` the pulse's\n"
+    "normalized mean-square bandwidth as the receiver samples it\n"
+    "(docs/design/timing-estimator.md, 4.5):\n"
+    "\n"
+    "- RC_PULSE_RRC, roll-off beta: `1/12 + beta^2 (1/4 - 2/pi^2)`, the\n"
+    "  raised-cosine spectrum's second moment; sps is not read.\n"
+    "- RC_PULSE_IANDD, the rectangle averaged over each sample's interval at\n"
+    "  sps samples a symbol: a trapezoid with ramps one sample wide, `2 sps\n"
+    "  / (4 pi^2 (1 - 1 / (3 sps)))`; beta is not read.\n"
+    "\n"
+    "A loop of one-sided noise bandwidth `B_L T` (cycles a symbol) sees the\n"
+    "same bound with symbols `1 / (2 B_L T)`, so symbols is a double.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "pulse : int\n"
+    "    RC_PULSE_IANDD (0, the rectangle) or RC_PULSE_RRC (1).\n"
+    "beta : float\n"
+    "    The RRC's roll-off, from 0 to 1.\n"
+    "sps : float\n"
+    "    The rectangle's samples a symbol, > 0.\n"
+    "esn0_db : float\n"
+    "    Es/N0 in dB, finite.\n"
+    "symbols : float\n"
+    "    The symbols observed, > 0.\n"
+    "\n"
+    "Returns\n"
+    "-------\n"
+    "float\n"
+    "    The bound in symbols squared, or NaN for a bad argument.\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> from doppler.estimation import timing_mcrb\n"
+    ">>> round(timing_mcrb(0, 0.0, 4.0, 4.0, 128.0) ** 0.5, 4)  # rectangle\n"
+    "0.0133\n"
+    ">>> round(timing_mcrb(1, 0.35, 0.0, 4.0, 128.0) ** 0.5, 4)  # RRC 0.35\n"
+    "0.021\n" },
+  { NULL, NULL, 0, NULL }
+};
 
 static PyModuleDef estimation_moduledef = {
   PyModuleDef_HEAD_INIT,
@@ -220,7 +292,7 @@ static PyModuleDef estimation_moduledef = {
     ">>> round(e.tau, 3)\n"
     "0.25\n",
   .m_size    = -1,
-  .m_methods = NULL,
+  .m_methods = estimation_module_methods,
 };
 
 PyMODINIT_FUNC

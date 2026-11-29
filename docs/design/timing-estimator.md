@@ -233,6 +233,45 @@ detected 0.66 of the time from 128 symbols at Es/N0 0 dB, 0.93 at 4 dB
 and over 0.99 from 8 dB, which is the normal form from §4.1's constants within its
 interval; a stream with no transitions has no line and is refused.
 
+### 4.5 Against the bound
+
+No unbiased estimator of the timing from `L` symbols does better than the
+modified Cramér-Rao bound (MCRB). For iid unit-power symbols of pulse `g`
+in white noise at Es/N0 `gamma`, the symbols' cross terms vanish in
+expectation, and the Fisher information is `L` times one symbol's:
+
+```text
+MCRB(tau / T) = 1 / (8 pi^2 xi L gamma),
+xi            = T^2 integral |g'|^2 / (4 pi^2 integral |g|^2)
+```
+
+`xi` is the pulse's normalized mean-square bandwidth, taken as the
+receiver samples it:
+
+- **The root-raised cosine**, roll-off `beta`, has `|G|^2` a raised
+    cosine, so `xi = 1/12 + beta^2 (1/4 - 2/pi^2)`: 0.0891 at 0.35.
+- **The rectangle**, averaged over each sample's own interval at `N`
+    samples a symbol (the design condition of §1), reaches the receiver as
+    a trapezoid with ramps one sample wide, so
+    `xi = 2 N / (4 pi^2 (1 - 1 / (3 N)))`: 0.221 at `N = 4`. It is finite
+    because the sampling sets the bandwidth, and it grows with `N`: a rectangle
+    sampled finely has sharper edges to time.
+
+Both forms match a numeric integral of the pulse to five digits
+(`test_estimation_core`). `dp_timing_mcrb()` gives the bound, and a loop
+of noise bandwidth `B_L T` sees the same one with `L = 1 / (2 B_L T)`.
+
+The estimator is not efficient: it reads only the line at the symbol
+rate in `|y|^2`, and its noise-by-noise term has no counterpart in the
+bound. For the rectangle at `N = 4` from 128 symbols at Es/N0 4 dB, the
+bound is 0.0133 symbols rms against §4.1's 0.019 to 0.026.
+`timing_est_noise` prints each row's ratio and holds every row at or
+above the bound (1.63 to 1.70 times it in rms). Across Es/N0,
+[the gallery](../gallery/timing-mcrb.md) measures the rectangle settling
+at about 1.5 times the bound from 6 dB. The root-raised cosine is 1.7
+times at 8 dB and rises toward 1.9, where its pattern term, which does
+not fall with Es/N0, begins to show.
+
 ## 5. What it composes
 
 - the NCO's phase word and conversions, for `n / N`;

@@ -479,6 +479,7 @@
 
 ## r
 
+* **RC\_ARM\_SAMPLED** ([**RateConverter\_core.h**](RateConverter__core_8h.md))
 * **RC\_ARM\_SYMBOL** ([**RateConverter\_core.h**](RateConverter__core_8h.md))
 * **RC\_ARM\_UNIT\_NOISE** ([**RateConverter\_core.h**](RateConverter__core_8h.md))
 * **RC\_MAX\_STAGES** ([**RateConverter\_core.h**](RateConverter__core_8h.md))

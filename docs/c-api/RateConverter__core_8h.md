@@ -77,7 +77,7 @@ _Optimal-speed rate conversion cascade._ [More...](#detailed-description)
 |  size\_t | [**dp\_RateConverter\_convert**](#function-dp_rateconverter_convert) (double rate, int compensate, const float \_Complex \* in, size\_t n\_in, float \_Complex \* out, size\_t max\_out) <br>_One-shot rate conversion — no persistent state required._  |
 |  [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* | [**dp\_RateConverter\_create**](#function-dp_rateconverter_create) (double rate, int compensate) <br>_Create a rate converter for the given output/input rate ratio. Selects the cheapest cascade of CIC, HalfbandDecimator, and/or polyphase Resampler stages at construction time (see file header for the selection table). Setting compensate=1 appends a closed-form Molnar-Vucic CIC droop-compensating FIR after any CIC stage, which improves passband flatness at the cost of one extra FIR stage._  |
 |  [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* | [**dp\_RateConverter\_create\_matched**](#function-dp_rateconverter_create_matched) (double rate, int compensate, int pulse, double beta, size\_t span, double pulse\_sps, size\_t num\_phases) <br>_Create a rate converter whose terminal stage IS a matched filter._  |
-|  [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* | [**dp\_RateConverter\_create\_matched\_scaled**](#function-dp_rateconverter_create_matched_scaled) (double rate, int compensate, int pulse, double beta, size\_t span, double pulse\_sps, size\_t num\_phases, int arm\_scale) <br>[_**dp\_RateConverter\_create\_matched()**_](RateConverter__core_8h.md#function-dp_rateconverter_create_matched) _, choosing how the arms are scaled._ |
+|  [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* | [**dp\_RateConverter\_create\_matched\_scaled**](#function-dp_rateconverter_create_matched_scaled) (double rate, int compensate, int pulse, double beta, size\_t span, double pulse\_sps, size\_t num\_phases, int arm\_scale) <br>[_**dp\_RateConverter\_create\_matched()**_](RateConverter__core_8h.md#function-dp_rateconverter_create_matched) _, choosing which arms the bank is built from._ |
 |  void | [**dp\_RateConverter\_destroy**](#function-dp_rateconverter_destroy) ([**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_Free all resources: every sub-stage, the AGC, and the state itself._  |
 |  int | [**dp\_RateConverter\_enable\_agc**](#function-dp_rateconverter_enable_agc) ([**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s, double bn\_sym, double alpha) <br>_Level the stream feeding the terminal (matched) stage._  |
 |  size\_t | [**dp\_RateConverter\_execute**](#function-dp_rateconverter_execute) ([**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s, const float \_Complex \* in, size\_t n\_in, float \_Complex \* out, size\_t max\_out) <br>_Convert a block of CF32 samples through the cascade. Passes input through each stage in order, ping-ponging between two intermediate buffers. State persists between calls, so contiguous calls on sequential blocks give the same result as one large call. Output length is approximately n\_in \* rate._  |
@@ -144,8 +144,9 @@ _Optimal-speed rate conversion cascade._ [More...](#detailed-description)
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**RC\_ARM\_SYMBOL**](RateConverter__core_8h.md#define-rc_arm_symbol)  `0`<br> |
-| define  | [**RC\_ARM\_UNIT\_NOISE**](RateConverter__core_8h.md#define-rc_arm_unit_noise)  `1`<br> |
+| define  | [**RC\_ARM\_SAMPLED**](RateConverter__core_8h.md#define-rc_arm_sampled)  `0`<br> |
+| define  | [**RC\_ARM\_SYMBOL**](RateConverter__core_8h.md#define-rc_arm_symbol)  `1`<br> |
+| define  | [**RC\_ARM\_UNIT\_NOISE**](RateConverter__core_8h.md#define-rc_arm_unit_noise)  `2`<br> |
 | define  | [**RC\_MAX\_STAGES**](RateConverter__core_8h.md#define-rc_max_stages)  `3`<br> |
 | define  | [**RC\_STATE\_MAGIC**](RateConverter__core_8h.md#define-rc_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('R', 'C', 'V', 'T')`<br> |
 | define  | [**RC\_STATE\_VERSION**](RateConverter__core_8h.md#define-rc_state_version)  `4u`<br> |
@@ -515,7 +516,7 @@ Non-NULL on success; NULL on a bad parameter (a larger `num_phases` is refused b
 
 ### function dp\_RateConverter\_create\_matched\_scaled 
 
-[_**dp\_RateConverter\_create\_matched()**_](RateConverter__core_8h.md#function-dp_rateconverter_create_matched) _, choosing how the arms are scaled._
+[_**dp\_RateConverter\_create\_matched()**_](RateConverter__core_8h.md#function-dp_rateconverter_create_matched) _, choosing which arms the bank is built from._
 ```C++
 dp_RateConverter_state_t * dp_RateConverter_create_matched_scaled (
     double rate,
@@ -531,7 +532,7 @@ dp_RateConverter_state_t * dp_RateConverter_create_matched_scaled (
 
 
 
-The rectangle's arms are the optimum for each edge position, and how each is scaled is a choice of what reads it. `arm_scale` RC\_ARM\_SYMBOL (what [**dp\_RateConverter\_create\_matched()**](RateConverter__core_8h.md#function-dp_rateconverter_create_matched) builds) has every arm return the symbol. RC\_ARM\_UNIT\_NOISE has every arm pass white input noise at unit power, which is what a reader of the output's power needs: scaled to return the symbol, an arm whose window keeps more of the pulse reads louder, and the power's peak is pulled toward those edge positions (about 0.01 symbol behind a CIC, measured by validate\_timing\_est\_noise). The root-raised cosine's sampled arms are left as they are: their noise gains are equal, so the two scales differ by one constant.
+`arm_scale` RC\_ARM\_SAMPLED (what [**dp\_RateConverter\_create\_matched()**](RateConverter__core_8h.md#function-dp_rateconverter_create_matched) builds) samples the pulse at each arm's lag. The two optimum kinds give the rectangle the optimum arm for each edge position, h = R^-1 q from the plan's own response, with the tables ml\_c and ml\_dh beside the bank: RC\_ARM\_SYMBOL has every arm return the symbol, and RC\_ARM\_UNIT\_NOISE has every arm pass white input noise at unit power. The optimum arm's eye is its designed position (Cauchy-Schwarz on the unit-noise output), and a detector that reads a derivative needs these arms; Gardner and the DTTL read the sampled ones (docs/design/ ratesync-timing.md, 9.1). The root-raised cosine's arms are its sampled ones under every kind.
 
 
 
@@ -546,7 +547,7 @@ The rectangle's arms are the optimum for each edge position, and how each is sca
 * `span` As [**dp\_RateConverter\_create\_matched()**](RateConverter__core_8h.md#function-dp_rateconverter_create_matched). 
 * `pulse_sps` As [**dp\_RateConverter\_create\_matched()**](RateConverter__core_8h.md#function-dp_rateconverter_create_matched). 
 * `num_phases` As [**dp\_RateConverter\_create\_matched()**](RateConverter__core_8h.md#function-dp_rateconverter_create_matched). 
-* `arm_scale` RC\_ARM\_SYMBOL or RC\_ARM\_UNIT\_NOISE. 
+* `arm_scale` RC\_ARM\_SAMPLED, RC\_ARM\_SYMBOL or RC\_ARM\_UNIT\_NOISE. 
 
 
 
@@ -658,6 +659,13 @@ The tap is pre-terminal rather than post because the terminal stage's OUTPUT rat
 **
 
 The AGC sets average POWER; the TED wants unit symbol AMPLITUDE. The bridge is the pulse's own energy on its own tap grid — `bank_e0 = sum h(t)^2`, the quantity the bank is already normalised by — so for i.i.d. unit-power symbols at `bank_sps` samples per symbol the pre-terminal average power is `bank_e0 / bank_sps` and that is the reference. No caller supplies a level; read it back with [**dp\_RateConverter\_agc\_ref\_db()**](RateConverter__core_8h.md#function-dp_rateconverter_agc_ref_db).
+
+
+
+
+**Note:**
+
+On an optimum bank (RC\_ARM\_SYMBOL, RC\_ARM\_UNIT\_NOISE) each arm is normalized by its own `q'R^-1 q`, not by `bank_e0`. The reference is still the pre-terminal level of unit-amplitude symbols, so an RC\_ARM\_SYMBOL bank returns unit symbols; an RC\_ARM\_UNIT\_NOISE bank returns them at `sqrt(q'R^-1 q)` for the arm, its unit-noise output.
 
 
 
@@ -2142,15 +2150,32 @@ Blob size in bytes.
 
 
 
-### define RC\_ARM\_SYMBOL 
+### define RC\_ARM\_SAMPLED 
 
 ```C++
-#define RC_ARM_SYMBOL `0`
+#define RC_ARM_SAMPLED `0`
 ```
 
 
 
-Each arm returns the symbol: a unit symbol at the arm's own edge position comes back as 1. What [**dp\_RateConverter\_create\_matched()**](RateConverter__core_8h.md#function-dp_rateconverter_create_matched) builds. 
+The pulse sampled at each arm's lag: what [**dp\_RateConverter\_create\_matched()**](RateConverter__core_8h.md#function-dp_rateconverter_create_matched) builds, and what Gardner and the DTTL read (docs/design/ratesync-timing.md, 9.1). No ml\_c or ml\_dh. 
+
+
+        
+
+<hr>
+
+
+
+### define RC\_ARM\_SYMBOL 
+
+```C++
+#define RC_ARM_SYMBOL `1`
+```
+
+
+
+The rectangle's optimum arm for each edge position, scaled to return the symbol: a unit symbol at the arm's designed position comes back as 1. 
 
 
         
@@ -2162,12 +2187,13 @@ Each arm returns the symbol: a unit symbol at the arm's own edge position comes 
 ### define RC\_ARM\_UNIT\_NOISE 
 
 ```C++
-#define RC_ARM_UNIT_NOISE `1`
+#define RC_ARM_UNIT_NOISE `2`
 ```
 
 
 
-Each arm has unit noise gain, so `|y|^2` peaks at the true timing (docs/ design/ratesync-timing.md, "The arm's scale is part of the detector"). For a timing estimator that reads the output's power. 
+The rectangle's optimum arms scaled to unit noise gain, so `|y|^2` peaks at the true timing (docs/design/ratesync-timing.md, "The arm's
+scale is part of the detector"). 
 
 
         

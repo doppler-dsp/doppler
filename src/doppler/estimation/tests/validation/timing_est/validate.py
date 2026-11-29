@@ -1362,15 +1362,10 @@ def limits_cascade(d: SimpleNamespace) -> None:
         control="the eye center taken as offset 0's at every offset",
         red="`tau`'s sign flipped → this row",
     )
-    # The rectangle's arms are the optimum for each edge position
-    # (ratesync-timing.md 9.1), and behind a CIC their |y|^2 peaks just
-    # before the eye: measured worst 0.0093 symbols at 64 input samples a
-    # symbol. The pin holds that with a quarter of it in hand; the
-    # derivative tracker the seed hands to removes the bias.
     R.limit(
-        all(max(abs(r["bias_lo"]), abs(r["bias_hi"])) < 0.012 for r in o),
+        all(max(abs(r["bias_lo"]), abs(r["bias_hi"])) < 0.004 for r in o),
         "*pin*: behind that cascade the rectangle's sampling-phase bias "
-        "is under 0.012 symbols at every starting offset",
+        "is under 0.004 symbols at every starting offset",
         by="harness `cascade_offset_summary` block",
     )
 

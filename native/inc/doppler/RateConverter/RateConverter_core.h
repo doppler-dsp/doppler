@@ -153,8 +153,10 @@ typedef struct
   double       bank_e0;      /**< what an arm returns for one unit symbol
                                   before scaling: sum h(t)^2 on that grid
                                   for the RRC, the sum of the tap weights
-                                  (bank_sps) for the rectangle; the bank's
-                                  own normaliser, and the AGC's reference */
+                                  (bank_sps) for the rectangle; the
+                                  sampled bank's normalizer (an optimum
+                                  bank is normalized per arm instead), and
+                                  the AGC's reference                     */
   double       agc_ref_db;   /**< derived: 10*log10(bank_e0 / bank_sps)  */
   double       bank_delay;   /**< where the matched bank's content sits
                                   behind the newest sample in its delay
@@ -163,17 +165,19 @@ typedef struct
                                   terminal rate visits, of each arm's
                                   centroid plus its lag, from the taps as
                                   built (config; 0 with no pulse)         */
-  /* The rectangle's tables beside the bank (docs/design/ratesync-timing.md,
-     9.1), num_phases rows each; NULL for any other pulse. Config, derived
-     at build from the plan's response and never in a blob. */
+  /* The rectangle's tables beside an optimum bank (docs/design/
+     ratesync-timing.md, 9.1), num_phases rows each; NULL on the sampled
+     arms (RC_ARM_SAMPLED) and for any other pulse. Config, derived at
+     build from the plan's response and never in a blob. */
   float  *ml_dh; /**< the derivative in the timing, in SYMBOLS, of each
                       arm scaled to unit noise gain: num_phases x taps */
   double *ml_c;  /**< per arm, the factor from THIS bank's y to the
                       unit-noise arm the detector reads:
                       sqrt(q'R^-1 q) on RC_ARM_SYMBOL, 1 on
                       RC_ARM_UNIT_NOISE                              */
-  int arm_scale; /**< RC_ARM_SYMBOL or RC_ARM_UNIT_NOISE, set at create;
-                      config, never in a blob                        */
+  int arm_scale; /**< RC_ARM_SAMPLED, RC_ARM_SYMBOL or
+                      RC_ARM_UNIT_NOISE, set at create; config, never in
+                      a blob                                         */
   double       agc_bn_sym;   /**< requested bandwidth, cycles/SYMBOL     */
   double       agc_alpha;    /**< detector EMA coefficient               */
   struct
@@ -292,33 +296,38 @@ dp_RateConverter_create_matched (double rate, int compensate, int pulse,
                               double beta, size_t span, double pulse_sps,
                               size_t num_phases);
 
-/** @name How a matched bank's arms are scaled
+/** @name Which arms a matched bank is built from
  *  (dp_RateConverter_create_matched_scaled()).
  *  @{ */
-/** Each arm returns the symbol: a unit symbol at the arm's own edge
- *  position comes back as 1. What dp_RateConverter_create_matched()
- *  builds. */
-#define RC_ARM_SYMBOL 0
-/** Each arm has unit noise gain, so `|y|^2` peaks at the true timing (docs/
- *  design/ratesync-timing.md, "The arm's scale is part of the detector").
- *  For a timing estimator that reads the output's power. */
-#define RC_ARM_UNIT_NOISE 1
+/** The pulse sampled at each arm's lag: what
+ *  dp_RateConverter_create_matched() builds, and what Gardner and the
+ *  DTTL read (docs/design/ratesync-timing.md, 9.1). No ml_c or ml_dh. */
+#define RC_ARM_SAMPLED 0
+/** The rectangle's optimum arm for each edge position, scaled to return
+ *  the symbol: a unit symbol at the arm's designed position comes back
+ *  as 1. */
+#define RC_ARM_SYMBOL 1
+/** The rectangle's optimum arms scaled to unit noise gain, so `|y|^2`
+ *  peaks at the true timing (docs/design/ratesync-timing.md, "The arm's
+ *  scale is part of the detector"). */
+#define RC_ARM_UNIT_NOISE 2
 /** @} */
 
 /**
- * @brief dp_RateConverter_create_matched(), choosing how the arms are
- *        scaled.
+ * @brief dp_RateConverter_create_matched(), choosing which arms the
+ *        bank is built from.
  *
- * The rectangle's arms are the optimum for each edge position, and how
- * each is scaled is a choice of what reads it. @p arm_scale RC_ARM_SYMBOL
- * (what dp_RateConverter_create_matched() builds) has every arm return the
- * symbol. RC_ARM_UNIT_NOISE has every arm pass white input noise at unit
- * power, which is what a reader of the output's power needs: scaled to
- * return the symbol, an arm whose window keeps more of the pulse reads
- * louder, and the power's peak is pulled toward those edge positions
- * (about 0.01 symbol behind a CIC, measured by validate_timing_est_noise).
- * The root-raised cosine's sampled arms are left as they are: their noise
- * gains are equal, so the two scales differ by one constant.
+ * @p arm_scale RC_ARM_SAMPLED (what dp_RateConverter_create_matched()
+ * builds) samples the pulse at each arm's lag. The two optimum kinds give
+ * the rectangle the optimum arm for each edge position, h = R^-1 q from
+ * the plan's own response, with the tables ml_c and ml_dh beside the
+ * bank: RC_ARM_SYMBOL has every arm return the symbol, and
+ * RC_ARM_UNIT_NOISE has every arm pass white input noise at unit power.
+ * The optimum arm's eye is its designed position (Cauchy-Schwarz on the
+ * unit-noise output), and a detector that reads a derivative needs these
+ * arms; Gardner and the DTTL read the sampled ones (docs/design/
+ * ratesync-timing.md, 9.1). The root-raised cosine's arms are its
+ * sampled ones under every kind.
  *
  * @param rate        As dp_RateConverter_create_matched().
  * @param compensate  As dp_RateConverter_create_matched().
@@ -327,7 +336,7 @@ dp_RateConverter_create_matched (double rate, int compensate, int pulse,
  * @param span        As dp_RateConverter_create_matched().
  * @param pulse_sps   As dp_RateConverter_create_matched().
  * @param num_phases  As dp_RateConverter_create_matched().
- * @param arm_scale   RC_ARM_SYMBOL or RC_ARM_UNIT_NOISE.
+ * @param arm_scale   RC_ARM_SAMPLED, RC_ARM_SYMBOL or RC_ARM_UNIT_NOISE.
  * @return As dp_RateConverter_create_matched(); NULL for any other
  *         @p arm_scale too.
  *
@@ -766,6 +775,12 @@ size_t dp_RateConverter_bank_shape_value (const dp_RateConverter_state_t *s,
  * symbols at `bank_sps` samples per symbol the pre-terminal average power is
  * `bank_e0 / bank_sps` and that is the reference. No caller supplies a level;
  * read it back with dp_RateConverter_agc_ref_db().
+ *
+ * @note On an optimum bank (RC_ARM_SYMBOL, RC_ARM_UNIT_NOISE) each arm is
+ * normalized by its own `q'R^-1 q`, not by `bank_e0`. The reference is
+ * still the pre-terminal level of unit-amplitude symbols, so an
+ * RC_ARM_SYMBOL bank returns unit symbols; an RC_ARM_UNIT_NOISE bank
+ * returns them at `sqrt(q'R^-1 q)` for the arm, its unit-noise output.
  *
  * @note This levels signal PLUS noise, so at finite Es/N0 the symbols land
  * slightly low — about 0.95x amplitude at 10 dB Es/N0, i.e. 0.91x Gardner

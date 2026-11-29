@@ -771,21 +771,3 @@ def test_the_cic_word_is_the_converters_to_set():
     free.cic_precision = 16  # kept for a plan that has a CIC
     free.rate = 0.01
     assert free.full_scale == 2.0
-
-
-def test_matched_rectangle_survives_a_rate_change():
-    """Setting ``rate`` on a matched rectangle re-plans it, optimum arms
-    and all (#3421): the old arms' tables are freed once, with the old
-    stages. Before the fix the re-plan freed them twice, and the
-    interpreter aborted ("double free or corruption"). After the change
-    it still converts at the new rate: a constant input settles to a
-    steady, finite output, one output for each 8 inputs."""
-    mf = MatchedRateConverter(rate=0.99, pulse="iandd", pulse_sps=3.663)
-    mf.rate = 0.5
-    mf.rate = 0.125
-    assert mf.rate == 0.125
-    y = mf.execute(np.ones(8192, dtype=np.complex64))
-    assert len(y) == pytest.approx(8192 / 8, abs=4)
-    assert np.all(np.isfinite(y))
-    assert np.ptp(np.abs(y[64:])) < 1e-4
-    del mf

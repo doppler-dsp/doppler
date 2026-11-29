@@ -549,24 +549,35 @@ Three tables: `h` and `dh` (`num_phases x num_taps` each) and `c`
 (`num_phases`). Every arm returns a lone symbol at its own edge position
 whole (`h_u' q_u = 1`), so a consumer of the converter reads symbols with
 no gain of its own (#3366). The detector reads the unit-noise arm, `c_u y`,
-beside `dh_u`. A reader of `|y|^2`, the feedforward estimator, builds its
-arms at unit noise gain instead (`RC_ARM_UNIT_NOISE`). The terminal
-Resampler stores the second bank and returns `y = h_u's` and `dy = dh_u's`
-for each output, from one phase word. The
-droop compensator is no longer a separate fold: `R^-1` is that inverse,
-exact for the plan.
+beside `dh_u`. A reader of `|y|^2` builds its arms at unit noise gain
+instead (`RC_ARM_UNIT_NOISE`). The terminal Resampler stores the second
+bank and returns `y = h_u's` and `dy = dh_u's` for each output, from one
+phase word. The droop compensator is no longer a separate fold: `R^-1` is
+that inverse, exact for the plan.
 
-The rectangle is built this way. The root-raised cosine keeps its sampled
-arms (its band already fits the grid) and gains `dh` and `c` by the same
-definitions.
+The optimum arm's eye is its designed position: the unit-noise output
+for a symbol at `t`, `q_u' R^-1 q_t / sqrt(q_u' R^-1 q_u)`, peaks at
+`u = t` by Cauchy-Schwarz. The converter's group delay on these arms is
+the pipeline's lag plus that position, not the taps' centroid, which an
+optimum arm is not symmetric about.
+
+The rectangle is built this way on request: `RC_ARM_SYMBOL` or
+`RC_ARM_UNIT_NOISE` through `dp_RateConverter_create_matched_scaled()`.
+The converter's default, `RC_ARM_SAMPLED`, keeps the sampled arms bit for
+bit, with no `c` or `dh`: Gardner and DTTL read those, and the optimum arm
+costs Gardner 2.3 dB (section 2). The root-raised cosine keeps its sampled
+arms under every kind (its band already fits the grid). RateSync stays on
+Gardner and the sampled arms until the derivative detector lands, which
+moves its least-input default to the derivative detector on the optimum
+arms.
 
 ### 9.2 The detectors
 
-| `ted`                               | error                         | outputs per symbol it needs | on        |
-| ----------------------------------- | ----------------------------- | --------------------------- | --------- |
-| `RATESYNC_TED_DERIVATIVE` (default) | `Re{ conj(y) dy }`            | 1                           | `h`, `dh` |
-| `RATESYNC_TED_GARDNER`              | `Re{ conj(mid) (on - prev) }` | 2                           | `h`       |
-| `RATESYNC_TED_DTTL`                 | sign-sign                     | 2                           | `h`       |
+| `ted`                               | error                         | outputs per symbol it needs | on                         |
+| ----------------------------------- | ----------------------------- | --------------------------- | -------------------------- |
+| `RATESYNC_TED_DERIVATIVE` (default) | `Re{ conj(y) dy }`            | 1                           | the optimum `h`, `dh`, `c` |
+| `RATESYNC_TED_GARDNER`              | `Re{ conj(mid) (on - prev) }` | 2                           | the sampled arms           |
+| `RATESYNC_TED_DTTL`                 | sign-sign                     | 2                           | the sampled arms           |
 
 Each is divided by its slope at lock for random data, computed at
 construction from the tables (not measured, not fitted), so `bn` is the
@@ -818,9 +829,9 @@ the loop: the estimator's lead-in, the block, and the seed's two symbols.
 | create        | `sps, pulse, beta, span, m, num_phases, bn, zeta, ted`                       | the same arguments; `ted` gains `DERIVATIVE` and it is the default of the least-input constructor; `m >= 1`                                                                                                        |
 | new           |                                                                              | a seed call (timing, rate); the acquisition's setting; the presence input; the state, readable by name; `valid` beside each symbol; the figure at a stated Es/N0; the `bn` for a stated loop SNR at a stated Es/N0 |
 | new object    |                                                                              | the feedforward timing estimator, composed here                                                                                                                                                                    |
-| symbol out    | the arm's output, 0.88 to 0.96 of the symbol on a band-limited input (#3366) | `y`: the symbol                                                                                                                                                                                                    |
+| symbol out    | the arm's output, 0.88 to 0.96 of the symbol on a band-limited input (#3366) | `y` on the optimum arms: the symbol                                                                                                                                                                                |
 | Resampler     | one bank                                                                     | an optional second bank and a paired output                                                                                                                                                                        |
-| RateConverter | `rc_build_bank` samples or integrates the pulse                              | builds `h`, `dh`, `c` from the plan's derived response                                                                                                                                                             |
+| RateConverter | `rc_build_bank` samples or integrates the pulse                              | builds `h`, `dh`, `c` from the plan's derived response on an optimum kind (`RC_ARM_SYMBOL`, `RC_ARM_UNIT_NOISE`); the default `RC_ARM_SAMPLED` keeps the sampled arms                                              |
 | blob          | version N                                                                    | version N + 1: the acquisition's sums and state                                                                                                                                                                    |
 
 ### 9.6 The order of work

@@ -1226,32 +1226,46 @@ size_t dp_RateConverter_execute_ctrl_push_pair (
 int dp_RateConverter_has_derivative (const dp_RateConverter_state_t *s);
 
 /**
- * @brief Where the optimum arms' output power peaks on random data, in
- *        symbols from the arm's designed position: the eye a derivative
- *        detector locks on.
+ * @brief Where the unit-noise arms' output power on random data, averaged
+ *        over the arms and over the phases each arm covers, peaks, in
+ *        symbols past the instant dp_RateConverter_get_group_delay()
+ *        names: the eye a derivative detector is built around.
  *
- * The designed position is what dp_RateConverter_get_group_delay()
- * reports. A lone symbol's power peaks there, but random data's can peak
- * elsewhere, because the neighbors leak into the arm. A detector that
- * reads `Re{ conj(cu y) dy }` settles where the data's power peaks, so
- * that is the instant its output belongs to.
+ * The eye's instant, in input samples after a symbol's center, is
+ * `get_group_delay() + data_eye * S`, `S` the input samples a symbol
+ * (`pulse_sps / rate`); positive is later. The power is |c_u y|², the
+ * unit-noise arm's, as a function of where the symbol falls, with the arms
+ * held fixed. On each arm, dy is a central difference quotient, per symbol
+ * of timing, of the unit-noise arm about its designed place, with each side
+ * scaled to unit noise. Where the derivative-bank detector's mean error,
+ * over the arms a steered loop visits, is zero is not computed here, and it
+ * can differ from this offset (#3509). No closed loop is run here.
  *
  * Computed from the tables the converter holds, with no signal run: the
  * argmax over `delta` of
  * `sum_arms sum_n (c_a h_a' q_{n - delta})^2`, `h_a` the arm, `c_a` its
  * factor to unit noise gain and `q` the symbol as the stages ahead of the
- * bank deliver it, over every neighbor `n` the arm's window reaches.
- * Positive is later. It is a property of the arms: the converter picks an
- * arm by truncating its phase, which delays what it does at an instant by
- * a further half arm on average, `0.5 / (num_phases * bank_sps)` symbol,
- * not counted here. Its cost grows with the arms and the stages ahead of
- * the bank (tens of milliseconds, about 0.7 s at 4096 samples a symbol):
- * read it once, when a detector is built, not on the data path.
+ * bank deliver it, over every neighbor `n` the arm's window reaches, then
+ * referred to the group delay's instant. The arms are picked by truncating
+ * the phase: the identity is for a stream whose phase visits them evenly,
+ * as a steered loop's does. An unsteered stream whose terminal rate is
+ * exactly one stays on arm 0 and reads `0.5 / (num_phases * bank_sps)`
+ * symbol less.
+ *
+ * The value depends on `num_phases`, which sets the arms and how far a
+ * truncated phase falls past one: at 16 input samples a symbol and two
+ * outputs, the rectangle reads 0.0002 on 1024 arms and 0.0039 on 64. For
+ * the root-raised cosine it is not near zero: the group delay names the
+ * centroid of the arms' taps, which sits up to 0.026 symbol from the
+ * pulse's center (span 4). Its cost grows with the arms and the stages
+ * ahead of the bank (tens of milliseconds, about 0.7 s at 4096 samples a
+ * symbol on 4096 arms): read it once, when a detector is built, not on the
+ * data path.
  *
  * @param s  Must be non-NULL.
  * @return The offset in symbols; NaN for a converter with no derivative
- *         table (dp_RateConverter_has_derivative() is 0), for a pulse
- *         other than the rectangle, and when memory is refused.
+ *         table (dp_RateConverter_has_derivative() is 0), and when memory
+ *         is refused.
  *
  * @code
  * dp_RateConverter_state_t *rc = dp_RateConverter_create_matched_scaled (

@@ -80,6 +80,7 @@
 #include "doppler/ber/ber_core.h"
 #include "doppler/resamp/resamp_core.h"
 #include "doppler/timing_est/timing_est_core.h"
+#include "doppler/wfm/wfm_dsp.h"
 #include "dp_ber_test.h"
 #include "dp_rng_test.h"
 #include "dp_test.h"
@@ -109,6 +110,12 @@ static int    seed_n   = 1024; /* estimates a seed figure                 */
 static int eye_lone = 8; /* one lone symbol in this many             */
 static int eye_span = 3; /* neighbors counted, each side             */
 #define EYE_LONE eye_lone
+/* The root-raised cosine stimulus: the shape while its rows run, else a
+   held rectangle. */
+static double rrc_beta = 0.0;
+static int    rrc_span = 0; /* 0: the rectangle */
+/* symbols left at each end of a lone record: a multiple of EYE_LONE */
+static size_t eye_skip = 16;
 #define SKIP 16       /* symbols left for the cascade to fill            */
 #define EYE_SPAN 0.08 /* delta searched, each side, symbols              */
 #define EYE_STEP 0.004
@@ -402,7 +409,20 @@ run (run_t *w, const bank_t *b, const plan_t *p, double delta, int iu,
       if (data == DATA_NONE)
         w->sym[j] = 0.0f;
     }
-  for (size_t j = 0; j < nsym; j++)
+  for (size_t j = 0; rrc_span && j < nsym; j++)
+    {
+      /* point samples of the shaped symbol, about the index its center is */
+      const double at   = tau + ((double)j + 0.5) * sps - 0.5;
+      const double half = (double)rrc_span * sps;
+      const double from = ceil (at - half);
+      if (w->sym[j] == 0.0f)
+        continue;
+      for (size_t k = from > 0.0 ? (size_t)from : 0u;
+           (double)k <= at + half && k < w->n_in; k++)
+        w->x[k] += (float)(AMP * w->sym[j]
+                           * wfm_rrc_h (((double)k - at) / sps, rrc_beta));
+    }
+  for (size_t j = 0; !rrc_span && j < nsym; j++)
     {
       const double lo = tau + (double)j * sps, hi = lo + sps;
       for (size_t i = (size_t)lo; (double)i < hi && i < w->n_in; i++)
@@ -432,6 +452,8 @@ run (run_t *w, const bank_t *b, const plan_t *p, double delta, int iu,
         {
           w->y[w->n_out]   = y[q];
           w->arm[w->n_out] = arms ? a[q] : 0u;
+          if (rrc_span && arms)
+            w->y[w->n_out] *= (float)b->rc->ml_c[a[q]];
         }
     }
   return 0;
@@ -483,9 +505,9 @@ eyes (const bank_t *b, const plan_t *p, size_t d, double *lone, double *data)
         {
           run_t w;
           if (run (&w, b, p, -EYE_SPAN + i * EYE_STEP, iu, d, nsym_eye,
-                   DATA_LONE, 0.0, 0))
+                   DATA_LONE, 0.0, rrc_span != 0))
             return -1;
-          for (size_t j = SKIP + EYE_LONE / 2u; j + SKIP < w.nsym;
+          for (size_t j = eye_skip + EYE_LONE / 2u; j + eye_skip < w.nsym;
                j += EYE_LONE)
             for (int n = -eye_span; n <= eye_span; n++)
               {
@@ -760,11 +782,12 @@ noise_pin (const bank_t *b, const plan_t *p, size_t d, double sigma)
 /* ── The m 1 candidate ────────────────────────────────────────────────── */
 
 #define OFF_ESN0_DB 10.0 /* the second level the same bank is read at     */
-/* derived eye against measured, symbols: the largest gap is 1.0e-3, sps 4
-   behind a halfband, part the arm phase's truncation and part not known
-   (#3465) */
+/* The library's eye against the measured one, symbols. The largest gap is
+   8e-4 at --check size, sps 4 behind a halfband, 0.00055 of it not known
+   (#3465). At m 1 the bound is tighter: a measurement cut at three
+   neighbors a side reads 0.0016 short there, which it must refuse. */
 #define DERIVED_TOL_M1 8e-4
-#define DERIVED_TOL 1.5e-3
+#define DERIVED_TOL 1.0e-3
 
 /* (m4)'s rule, as posted on #3442 before these plans were run: 0.1 dB on
    the better of (o1), (o2); its eye derivable within 0.002 symbol; and, the
@@ -974,6 +997,105 @@ run_plan (const plan_t *p)
   return 0;
 }
 
+/* ── The identity, on few arms ────────────────────────────────────────── */
+
+/* A detector locks `get_group_delay() + data_eye * S` input samples after
+   a symbol's center. Held through the converter on 64 arms, where half an
+   arm, 0.5 / (64 bank_sps) symbol, is not negligible: the eyes below are
+   measured against the group delay's instant, with the terminal phase
+   visiting the arms evenly. */
+static int
+arms_row (double sps, size_t m, size_t np)
+{
+  bank_t b = { 0 };
+  b.rc     = dp_RateConverter_create_matched_scaled (
+      (double)m / sps, 1, RC_PULSE_IANDD, 0.0, 1, (double)m, np,
+      RC_ARM_UNIT_NOISE);
+  if (!b.rc)
+    return -1;
+  b.rs            = terminal (b.rc);
+  b.gd            = dp_RateConverter_get_group_delay (b.rc);
+  const plan_t pl = { sps, m, 0, 0, 0, 0 };
+  const size_t d
+      = (size_t)llround (sps / dp_RateConverter_get_bank_sps (b.rc));
+  const size_t keep = nsym_eye;
+  eye_lone          = m == 1 ? 16 : 8;
+  eye_span          = m == 1 ? 7 : 3;
+  nsym_eye          = keep * (size_t)eye_lone / 8u;
+  double    lone = 0.0, data = 0.0;
+  const int bad = eyes (&b, &pl, d, &lone, &data);
+  nsym_eye      = keep;
+  if (bad)
+    return -1;
+  const double t = dp_RateConverter_get_data_eye (b.rc);
+  printf ("%zu arms, sps %.3f m %zu: data eye %+.5f from the tables, %+.5f "
+          "measured; half an arm is %.5f\n",
+          np, sps, m, t, data,
+          0.5 / ((double)np * dp_RateConverter_get_bank_sps (b.rc)));
+  DP_CHECK_MSG (fabs (t - data) <= DERIVED_TOL,
+                "group delay plus the eye is where the power peaks");
+  dp_RateConverter_destroy (b.rc);
+  return 0;
+}
+
+/* ── The root-raised cosine's eyes ────────────────────────────────────── */
+
+typedef struct
+{
+  double sps;
+  size_t m;
+  double beta;
+  int    span;
+} rrc_plan_t;
+
+/* The library's eyes against those measured through the converter, on the
+   shaped stimulus. The pulse reaches `span` symbols each side and the arm
+   as many again, so the neighbors counted and the lone symbols' spacing
+   follow the span. */
+static int
+rrc_row (const rrc_plan_t *p)
+{
+  bank_t b = { 0 };
+  b.rc     = dp_RateConverter_create_matched_scaled (
+      (double)p->m / p->sps, 1, RC_PULSE_RRC, p->beta, (size_t)p->span,
+      (double)p->m, NPHASE, RC_ARM_UNIT_NOISE);
+  if (!b.rc)
+    return -1;
+  b.rs            = terminal (b.rc);
+  b.gd            = dp_RateConverter_get_group_delay (b.rc);
+  const plan_t pl = { p->sps, p->m, 0, 0, 0, 0 };
+  const size_t d
+      = (size_t)llround (p->sps / dp_RateConverter_get_bank_sps (b.rc));
+  const size_t keep_eye = nsym_eye;
+  rrc_beta              = p->beta;
+  rrc_span              = p->span;
+  eye_span              = 2 * p->span + 2;
+  eye_lone              = 2 * eye_span + 2;
+  eye_skip              = (size_t)eye_lone;
+  nsym_eye              = 6u * (size_t)eye_lone;
+  double    lone = 0.0, data = 0.0;
+  const int bad = eyes (&b, &pl, d, &lone, &data);
+  rrc_span      = 0;
+  nsym_eye      = keep_eye;
+  eye_skip      = 16;
+  if (bad)
+    return -1;
+  const double t_data = dp_RateConverter_get_data_eye (b.rc);
+  const double t_lone = dp_RateConverter_get_lone_eye (b.rc);
+  printf ("rrc sps %.3f m %zu beta %.2f span %d: data eye %+.5f from the "
+          "tables, %+.5f measured; lone %+.5f, %+.5f\n",
+          p->sps, p->m, p->beta, p->span, t_data, data, t_lone, lone);
+  fflush (stdout);
+  DP_CHECK_MSG (
+      fabs (t_data - data) <= DERIVED_TOL,
+      "the tables' data eye is the measured one, root-raised cosine");
+  DP_CHECK_MSG (
+      fabs (t_lone - lone) <= DERIVED_TOL,
+      "the tables' lone eye is the measured one, root-raised cosine");
+  dp_RateConverter_destroy (b.rc);
+  return 0;
+}
+
 /* ── The seed ─────────────────────────────────────────────────────────── */
 
 #define SEED_L 128       /* symbols an estimate reads                     */
@@ -1117,5 +1239,17 @@ main (int argc, char **argv)
       DP_REQUIRE (!run_plan (&plans[i]));
     }
   DP_REQUIRE (!seed_table ());
+  DP_REQUIRE (!arms_row (16.0, 2, 64));
+  DP_REQUIRE (!arms_row (33.65, 1, 64));
+  /* the first three are --check's: a halfband, a CIC, and a CIC with a
+     fractional terminal stage */
+  static const rrc_plan_t shaped[] = {
+    { 4.0, 2, 0.35, 8 },   { 16.0, 2, 0.35, 4 }, { 67.3, 4, 0.35, 8 },
+    { 4.004, 2, 0.35, 8 }, { 16.0, 2, 0.35, 8 }, { 16.0, 2, 0.2, 8 },
+    { 33.65, 1, 0.35, 8 },
+  };
+  const size_t n_shaped = subset == C_N ? sizeof shaped / sizeof *shaped : 3u;
+  for (size_t i = 0; i < n_shaped; i++)
+    DP_REQUIRE (!rrc_row (&shaped[i]));
   DP_TEST_END ("validate_ratesync_arm_choice");
 }

@@ -615,13 +615,20 @@ sums every neighbor it reaches, and not the three each side that carry
 it at `m >= 2`.
 
 A detector reads the eye from the tables with
-`dp_RateConverter_get_data_eye()`, once, when it is built.
+`dp_RateConverter_get_data_eye()`, once, when it is built, and locks
+`get_group_delay() + eye * S` input samples after a symbol's center, `S`
+the input samples a symbol. The converter measures the same instant,
+within 0.0002 symbol on 64 arms and 0.00005 behind a CIC on 1024
+(`validate_ratesync_arm_choice`). Behind a halfband 0.00055 more stays,
+whose cause is not known (#3465).
 
-The eye from the tables and the one measured through the converter differ
-by up to 0.001 symbol. Behind a CIC at a whole decimation that is the arm
-phase truncated to an arm, `0.5 / (num_phases * bank_sps)`, and goes with
-the arm count. Behind a halfband about 0.0005 more stays, whose cause is
-not known (#3465).
+**The root-raised cosine's eye is not at zero.** Its group delay names the
+centroid of the sampled arms' taps, not the pulse's center. The data eye
+reads -0.0019 symbol at span 8 and roll-off 0.35, -0.011 behind a CIC with
+a fractional stage, +0.026 at span 4 and +0.022 at roll-off 0.2, each
+within 0.00002 of the converter's at two or more outputs a symbol, and
+0.0006 at one. It equals the lone eye to 0.001: it is the arm's own, and
+the neighbors of a matched pulse barely move it.
 
 The same validator prints the seed's error (it asserts only the anchor): the timing estimate over 128 symbols
 has 0.021 to 0.025 symbol rms on either arms, up to 6% less on the

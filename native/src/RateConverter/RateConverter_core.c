@@ -444,6 +444,18 @@ rc_build_bank (int pulse, double beta, double sps, size_t span,
   return bank;
 }
 
+/* The arm an unsteered stream's output k reads, and its phase `u` of a
+   bank sample: the arm is the phase truncated. */
+static size_t
+rc_visit (size_t k, double rate, size_t num_phases, double *u)
+{
+  double v = (double)k / rate;
+  v -= floor (v);
+  *u       = v;
+  size_t p = (size_t)(v * (double)num_phases);
+  return p >= num_phases ? num_phases - 1u : p;
+}
+
 /* Where a bank's content sits behind the newest sample in its delay line,
    in input samples, for a stream nothing steers.  Tap t multiplies
    x[n - t], so an arm's low-frequency delay is its centroid,
@@ -477,11 +489,8 @@ rc_bank_delay (const float *bank, size_t num_phases, size_t nt, double rate,
   size_t arms = 0;
   for (size_t k = 0; k < num_phases; k++)
     {
-      double u = (double)k / rate;
-      u -= floor (u);
-      size_t p = (size_t)(u * (double)num_phases);
-      if (p >= num_phases)
-        p = num_phases - 1u;
+      double u;
+      size_t p = rc_visit (k, rate, num_phases, &u);
       if (designed > 0.0)
         {
           sum += 0.5 * designed + 0.5 + margin - (double)p / (double)num_phases
@@ -2161,7 +2170,83 @@ typedef struct
   const double         *c;
   double                cg, S, bank_sps, margin;
   int                   nn; /* neighbors counted each side             */
+  /* The root-raised cosine alone: the symbol as it leaves the stages ahead
+     of the bank, tabulated at r[i] = r(v0 + i dv), and the taps from the
+     newest to arm 0's own centroid. NULL on the rectangle. */
+  const double *r;
+  double        v0, dv, center;
+  size_t        nr;
+  double        held; /* bank samples: the truncation get_group_delay()
+                         has counted                                   */
 } rc_eye_t;
+
+/* The truncated phase falls anywhere in its arm, 1 / num_phases of a bank
+   sample wide, and the power is averaged across it at one midpoint per
+   1 / RC_EYE_FINE of a bank sample: one on 256 arms and more, where the
+   arm is narrow, and four on 64, where the average is not the power at the
+   middle. */
+#define RC_EYE_FINE 256u
+
+/* Table steps a symbol for the root-raised cosine's r(v). */
+#define RC_EYE_RRC_STEPS 256.0
+
+/* q[t] for the symbol `shift` input samples after arm `a`'s designed place.
+   The rectangle is placed as rc_ml_bank() places it. A sampled pulse's arm
+   is read at its own centroid, and the symbol put there as point samples of
+   the transmitted pulse through the stages ahead of the bank. */
+static void
+rc_eye_pulse (const rc_eye_t *e, size_t a, double shift, double *q)
+{
+  const size_t nt  = e->rs->num_taps;
+  const double lag = (double)a / (double)e->rs->num_phases;
+  if (!e->r)
+    {
+      rc_ml_pulse (e->p, e->cg, e->S, e->bank_sps, lag, e->margin, shift, nt,
+                   q);
+      return;
+    }
+  const double D  = (double)e->p->a;
+  const double at = -D * (e->center - lag) - e->cg + shift;
+  for (size_t t = 0; t < nt; t++)
+    {
+      const double x = (-D * (double)t - at - e->v0) / e->dv;
+      double       v = 0.0;
+      if (x >= 0.0 && x < (double)(e->nr - 1))
+        {
+          const size_t i = (size_t)x;
+          v              = e->r[i] + (x - (double)i) * (e->r[i + 1] - e->r[i]);
+        }
+      q[t] = v;
+    }
+}
+
+/* r(v) = sum_k g[k] h ((v - k) / S), the transmitted pulse's point samples
+   through the stages ahead of the bank, wherever it is not zero. */
+static double *
+rc_eye_table (const rc_pre_t *p, double S, double beta, double span,
+              double *v0, double *dv, size_t *nr)
+{
+  *dv               = S / RC_EYE_RRC_STEPS;
+  *v0               = -span * S;
+  const double last = (double)(p->len - 1u) + span * S;
+  *nr               = (size_t)ceil ((last - *v0) / *dv) + 2u;
+  double *r         = dp_mallocn (*nr, sizeof *r);
+  if (!r)
+    return NULL;
+  for (size_t i = 0; i < *nr; i++)
+    {
+      const double v   = *v0 + (double)i * *dv;
+      double       acc = 0.0;
+      for (size_t k = 0; k < p->len; k++)
+        {
+          const double t = (v - (double)k) / S;
+          if (p->g[k] != 0.0 && t >= -span && t <= span)
+            acc += p->g[k] * wfm_rrc_h (t, beta);
+        }
+      r[i] = acc;
+    }
+  return r;
+}
 
 /* The mean over the arms of sum_{|n| <= nn} (c_a h_a' q_{n - delta})^2:
    the unit-noise output's power, `delta` symbols past the arm's designed
@@ -2171,6 +2256,7 @@ static double
 rc_eye_power (const rc_eye_t *e, double delta, double *q)
 {
   const size_t np = e->rs->num_phases, nt = e->rs->num_taps;
+  const size_t sub = np < RC_EYE_FINE ? RC_EYE_FINE / np : 1u;
   double       sum = 0.0;
   /* every arm: a quarter of 1024 reads an eye at one output a symbol as
      much as 2e-4 symbol off, and 64 arms reads +0.0023 where it is
@@ -2178,25 +2264,31 @@ rc_eye_power (const rc_eye_t *e, double delta, double *q)
   for (size_t a = 0; a < np; a++)
     {
       const float *h = e->rs->bank + a * nt;
-      for (int n = -e->nn; n <= e->nn; n++)
+      /* the arm is read from its own place to a whole arm past it, and the
+         group delay's instant has counted `held` of that */
+      for (size_t j = 0; j < sub; j++)
         {
-          rc_ml_pulse (e->p, e->cg, e->S, e->bank_sps, (double)a / (double)np,
-                       e->margin, ((double)n - delta) * e->S, nt, q);
-          double y = 0.0;
-          for (size_t t = 0; t < nt; t++)
-            y += (double)h[t] * q[t];
-          sum += e->c[a] * y * e->c[a] * y;
+          const double past = ((double)j + 0.5) / ((double)sub * (double)np);
+          const double at   = delta - (past - e->held) / e->bank_sps;
+          for (int n = -e->nn; n <= e->nn; n++)
+            {
+              rc_eye_pulse (e, a, ((double)n - at) * e->S, q);
+              double y = 0.0;
+              for (size_t t = 0; t < nt; t++)
+                y += (double)h[t] * q[t];
+              sum += e->c[a] * y * e->c[a] * y;
+            }
         }
     }
   return sum;
 }
 
 /* The argmax of that power in delta, by parabolas about the estimate;
-   NaN with no optimum rectangle bank, or when memory is refused. */
+   NaN with no optimum bank, or when memory is refused. */
 static double
 rc_eye (const dp_RateConverter_state_t *s, int neighbors)
 {
-  if (s->pulse != RC_PULSE_IANDD || !dp_RateConverter_has_derivative (s))
+  if (s->pulse == RC_PULSE_NONE || !dp_RateConverter_has_derivative (s))
     return NAN;
   const int last = s->n_stages - 1;
   rc_pre_t  p;
@@ -2210,12 +2302,42 @@ rc_eye (const dp_RateConverter_state_t *s, int neighbors)
   e.bank_sps = s->bank_sps;
   e.S        = s->bank_sps * (double)p.a;
   e.margin   = rc_ml_margin (&p, e.cg);
-  /* every symbol the arm reaches: its window and the response ahead of the
-     bank, in symbols */
+  /* The converter's group delay averages, over the arms an unsteered
+     stream visits, how far past each arm the truncated phase was: `held`
+     bank samples (rc_bank_delay()). */
+  const size_t np   = e.rs->num_phases;
+  const double rate = dp_resamp_get_rate (e.rs);
+  double       held = 0.0;
+  for (size_t k = 0; k < np; k++)
+    {
+      double       u;
+      const size_t a = rc_visit (k, rate, np, &u);
+      held += u - (double)a / (double)np;
+    }
+  held /= (double)np;
+  e.r      = NULL;
+  e.v0     = 0.0;
+  e.dv     = 1.0;
+  e.nr     = 0;
+  e.held   = held;
+  e.center = s->bank_delay - held;
+  /* every symbol the arm reaches: its window, the response ahead of the
+     bank and the transmitted pulse's own support, in symbols */
+  const double span
+      = s->pulse == RC_PULSE_RRC ? rc_pulse_support (s->pulse, s->span) : 0.0;
   const double reach = (double)e.rs->num_taps * (double)p.a + (double)p.len;
-  e.nn               = neighbors ? (int)ceil (reach / e.S) + 1 : 0;
-  double *q          = dp_mallocn (e.rs->num_taps, sizeof *q);
-  double  d          = NAN;
+  e.nn               = neighbors ? (int)ceil (reach / e.S + span) + 1 : 0;
+  if (s->pulse == RC_PULSE_RRC)
+    {
+      e.r = rc_eye_table (&p, e.S, s->beta, span, &e.v0, &e.dv, &e.nr);
+      if (!e.r)
+        {
+          free (p.g);
+          return NAN;
+        }
+    }
+  double *q = dp_mallocn (e.rs->num_taps, sizeof *q);
+  double  d = NAN;
   if (q)
     {
       d = 0.0;
@@ -2238,6 +2360,7 @@ rc_eye (const dp_RateConverter_state_t *s, int neighbors)
         }
     }
   free (q);
+  free ((void *)e.r);
   free (p.g);
   return d;
 }

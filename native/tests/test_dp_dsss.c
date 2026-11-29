@@ -43,6 +43,75 @@ mean_power (const float _Complex *x, size_t lo, size_t hi)
   return (hi > lo) ? s / (double)(hi - lo) : 0.0;
 }
 
+/* dp_dsss_sync_ber() measures, aligned by the meter's sync and scored at
+ * that alignment (doppler#3396). Three cases, each one a best-lag search
+ * gets wrong or a placement rule must hold:
+ *   1. a link at a lag of hundreds, its decisions exact but 1 in 40 flipped
+ *      in the back half: the rate it returns is that rate, to the symbol;
+ *   2. symbols that carry OTHER data: NAN, where a search over lags and
+ *      sign returns its best reading, about 0.4 at this length, as if it
+ *      were a rate;
+ *   3. a constant run (a code-only window) where the back half's marker
+ *      would sit: the placement moves the marker off it and the rate is
+ *      still measured, 0.
+ * Sabotage: return a best-lag minimum where no tile aligns -> case 2 reads
+ * a number, red; place the marker where it falls (no
+ * dp_ber_marker_place()) -> case 3 refuses, red. */
+static void
+sync_ber_case (size_t n_sym, long lag, size_t n_rx, int other, size_t run_at,
+               size_t run_len, size_t flip_every, double *out)
+{
+  double         *data  = malloc (n_sym * sizeof *data);
+  double         *alt   = malloc (n_sym * sizeof *alt);
+  float _Complex *rx    = malloc (n_rx * sizeof *rx);
+  uint32_t        st    = 0x3396u;
+  size_t          flips = 0;
+  for (size_t i = 0; i < n_sym; i++)
+    {
+      data[i] = (dp_xs32 (&st) >> 31) ? 1.0 : -1.0;
+      alt[i]  = (dp_xs32 (&st) >> 31) ? 1.0 : -1.0;
+    }
+  for (size_t i = run_at; i < run_at + run_len && i < n_sym; i++)
+    data[i] = 1.0; /* a code-only window: the code alone, symbol +1 */
+  for (size_t i = 0; i < n_rx; i++)
+    {
+      const long   k = (long)i + lag;
+      const double v
+          = (k >= 0 && (size_t)k < n_sym) ? (other ? alt : data)[k] : 1.0;
+      /* a flip every flip_every-th symbol of the back half */
+      const int f = flip_every && i >= n_rx / 2 && (i % flip_every) == 0;
+      flips += (size_t)f;
+      rx[i] = (float)(f ? -v : v);
+    }
+  out[0] = dp_dsss_sync_ber (rx, n_rx, data, n_sym);
+  out[1] = (double)flips;
+  free (rx);
+  free (alt);
+  free (data);
+}
+
+static void
+test_sync_ber (void)
+{
+  double r[2];
+  /* 1. lag 600 of a 2,000-symbol record, 1,200 out, 1 in 40 flipped in the
+     back half: the back half's 600 symbols carry 15 flips, all scored */
+  sync_ber_case (2000, 600, 1200, 0, 0, 0, 40, r);
+  DP_CHECK_MSG (r[0] == r[0], "an aligned link is measured");
+  DP_CHECK_MSG (fabs (r[0] - 15.0 / 600.0) < 1.5 / 600.0,
+                "the rate is the back half's flips, to the symbol");
+  /* 2. the same length carrying other data */
+  sync_ber_case (2000, 600, 1200, 1, 0, 0, 0, r);
+  DP_CHECK_MSG (r[0] != r[0], "unrelated symbols are not a rate: NAN");
+  /* 3. a constant run under every marker that searches lag 200: the back
+     half starts at rx 600 (data 800), and its two tiles' markers sit at
+     data 804 and 1072 (S = 268, centres -64 and 204), so the run is
+     [780, 1200), 420 symbols */
+  sync_ber_case (2000, 200, 1200, 0, 780, 420, 0, r);
+  DP_CHECK_MSG (r[0] == 0.0,
+                "the marker moves off a constant run and the link reads 0");
+}
+
 int
 main (void)
 {
@@ -259,5 +328,6 @@ main (void)
     free (data);
   }
 
+  test_sync_ber ();
   DP_TEST_END ("test_dp_dsss");
 }

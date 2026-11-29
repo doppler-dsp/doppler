@@ -94,7 +94,7 @@ _Optimal-speed rate conversion cascade._ [More...](#detailed-description)
 |  uint32\_t | [**dp\_RateConverter\_get\_cic\_precision**](#function-dp_rateconverter_get_cic_precision) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_The precision this converter gives its CIC stages._  |
 |  bool | [**dp\_RateConverter\_get\_clipped**](#function-dp_rateconverter_get_clipped) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_Has any planned CIC stage clipped its input since the last reset?_  |
 |  double | [**dp\_RateConverter\_get\_count\_lag**](#function-dp_rateconverter_get_count_lag) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_How far the output COUNT can trail the rate, in INPUT samples: after_ `m` _inputs a fresh converter has emitted at least_`(m - lag) * rate` _outputs, whatever the call sizes._ |
-|  double | [**dp\_RateConverter\_get\_data\_eye**](#function-dp_rateconverter_get_data_eye) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_Where the optimum arms' output power peaks on random data, in symbols from the arm's designed position: the eye a derivative detector locks on._  |
+|  double | [**dp\_RateConverter\_get\_data\_eye**](#function-dp_rateconverter_get_data_eye) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_Where the unit-noise arms' output power on random data, averaged over the arms and over the phases each arm covers, peaks, in symbols past the instant_ [_**dp\_RateConverter\_get\_group\_delay()**_](RateConverter__core_8h.md#function-dp_rateconverter_get_group_delay) _names: the eye a derivative detector is built around._ |
 |  double | [**dp\_RateConverter\_get\_full\_scale**](#function-dp_rateconverter_get_full_scale) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_The input bound of this plan: a component at or beyond it is clipped._  |
 |  double | [**dp\_RateConverter\_get\_group\_delay**](#function-dp_rateconverter_get_group_delay) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_The converter's group delay, in its INPUT samples: where in the input timeline an output sample's content sits._  |
 |  double | [**dp\_RateConverter\_get\_lone\_eye**](#function-dp_rateconverter_get_lone_eye) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>[_**dp\_RateConverter\_get\_data\_eye()**_](RateConverter__core_8h.md#function-dp_rateconverter_get_data_eye) _for a lone symbol: the same sum with no neighbor, which the optimum arms put at the designed position, so it reads 0 on a bank built as it should be._ |
@@ -1360,7 +1360,7 @@ dp_RateConverter_destroy (rc);
 
 ### function dp\_RateConverter\_get\_data\_eye 
 
-_Where the optimum arms' output power peaks on random data, in symbols from the arm's designed position: the eye a derivative detector locks on._ 
+_Where the unit-noise arms' output power on random data, averaged over the arms and over the phases each arm covers, peaks, in symbols past the instant_ [_**dp\_RateConverter\_get\_group\_delay()**_](RateConverter__core_8h.md#function-dp_rateconverter_get_group_delay) _names: the eye a derivative detector is built around._
 ```C++
 double dp_RateConverter_get_data_eye (
     const dp_RateConverter_state_t * s
@@ -1369,10 +1369,13 @@ double dp_RateConverter_get_data_eye (
 
 
 
-The designed position is what [**dp\_RateConverter\_get\_group\_delay()**](RateConverter__core_8h.md#function-dp_rateconverter_get_group_delay) reports. A lone symbol's power peaks there, but random data's can peak elsewhere, because the neighbors leak into the arm. A detector that reads `Re{ conj(cu y) dy }` settles where the data's power peaks, so that is the instant its output belongs to.
+The eye's instant, in input samples after a symbol's center, is `get_group_delay() + data_eye * S`, `S` the input samples a symbol (`pulse_sps / rate`); positive is later. The power is \|c\_u y\|², the unit-noise arm's, as a function of where the symbol falls, with the arms held fixed. On each arm, dy is a central difference quotient, per symbol of timing, of the unit-noise arm about its designed place, with each side scaled to unit noise. Where the derivative-bank detector's mean error, over the arms a steered loop visits, is zero is not computed here, and it can differ from this offset (#3509). No closed loop is run here.
 
 
-Computed from the tables the converter holds, with no signal run: the argmax over `delta` of sum\_arms sum\_n (c\_a h\_a q\_{n - delta})^2`,`h\_a`the arm,`c\_a`its factor to unit noise gain and`q`the symbol as the stages ahead of the bank deliver it, over every neighbor`n`the arm's window reaches. Positive is later. It is a property of the arms: the converter picks an arm by truncating its phase, which delays what it does at an instant by a further half arm on average,`0.5 / (num\_phases \* bank\_sps)` symbol, not counted here. Its cost grows with the arms and the stages ahead of the bank (tens of milliseconds, about 0.7 s at 4096 samples a symbol): read it once, when a detector is built, not on the data path.
+Computed from the tables the converter holds, with no signal run: the argmax over `delta` of sum\_arms sum\_n (c\_a h\_a q\_{n - delta})^2`,`h\_a`the arm,`c\_a`its factor to unit noise gain and`q`the symbol as the stages ahead of the bank deliver it, over every neighbor`n`the arm's window reaches, then referred to the group delay's instant. The arms are picked by truncating the phase: the identity is for a stream whose phase visits them evenly, as a steered loop's does. An unsteered stream whose terminal rate is exactly one stays on arm 0 and reads`0.5 / (num\_phases \* bank\_sps)` symbol less.
+
+
+The value depends on `num_phases`, which sets the arms and how far a truncated phase falls past one: at 16 input samples a symbol and two outputs, the rectangle reads 0.0002 on 1024 arms and 0.0039 on 64. For the root-raised cosine it is not near zero: the group delay names the centroid of the arms' taps, which sits up to 0.026 symbol from the pulse's center (span 4). Its cost grows with the arms and the stages ahead of the bank (tens of milliseconds, about 0.7 s at 4096 samples a symbol on 4096 arms): read it once, when a detector is built, not on the data path.
 
 
 
@@ -1386,7 +1389,7 @@ Computed from the tables the converter holds, with no signal run: the argmax ove
 
 **Returns:**
 
-The offset in symbols; NaN for a converter with no derivative table ([**dp\_RateConverter\_has\_derivative()**](RateConverter__core_8h.md#function-dp_rateconverter_has_derivative) is 0), for a pulse other than the rectangle, and when memory is refused.
+The offset in symbols; NaN for a converter with no derivative table ([**dp\_RateConverter\_has\_derivative()**](RateConverter__core_8h.md#function-dp_rateconverter_has_derivative) is 0), and when memory is refused.
 
 
 

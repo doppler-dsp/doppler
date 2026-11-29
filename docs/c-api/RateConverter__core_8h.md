@@ -1737,7 +1737,7 @@ Held by test\_RateConverter\_core.c (`test_response`): on eleven plans the outpu
 
 **Returns:**
 
-DP\_OK, or DP\_ERR\_INVALID for a plan with no matched terminal stage (nothing is written). 
+DP\_OK; DP\_ERR\_INVALID for a plan with no matched terminal stage, or DP\_ERR\_MEMORY (nothing is written either way). 
 ```C++
 // the rectangle at 8 samples a symbol, to 4: a halfband, then the bank
 dp_RateConverter_state_t *rc =
@@ -1784,7 +1784,7 @@ size_t dp_RateConverter_response_len (
 
 **Returns:**
 
-The length of a matched plan's response at the converter's input rate; 0 for a plan with no matched terminal stage, which has no response here. 
+The length of a matched plan's response at the converter's input rate; 0 for a plan with no matched terminal stage, which has no response here, and when memory is refused. 
 
 
 

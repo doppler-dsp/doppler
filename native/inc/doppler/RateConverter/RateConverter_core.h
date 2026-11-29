@@ -634,7 +634,7 @@ double dp_RateConverter_get_memory (const dp_RateConverter_state_t *s);
  * @param s  Must be non-NULL.
  * @return The length of a matched plan's response at the converter's input
  *         rate; 0 for a plan with no matched terminal stage, which has no
- *         response here.
+ *         response here, and when memory is refused.
  */
 size_t dp_RateConverter_response_len (const dp_RateConverter_state_t *s);
 
@@ -677,8 +677,8 @@ size_t dp_RateConverter_response_len (const dp_RateConverter_state_t *s);
  *                taps, row-major.
  * @param newest  Receives each output's newest input index, counted from
  *                create or reset.
- * @return DP_OK, or DP_ERR_INVALID for a plan with no matched terminal
- *         stage (nothing is written).
+ * @return DP_OK; DP_ERR_INVALID for a plan with no matched terminal
+ *         stage, or DP_ERR_MEMORY (nothing is written either way).
  * @code
  * // the rectangle at 8 samples a symbol, to 4: a halfband, then the bank
  * dp_RateConverter_state_t *rc =

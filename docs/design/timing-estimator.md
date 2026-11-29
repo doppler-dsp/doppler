@@ -278,7 +278,7 @@ rate in `|y|^2`, and its noise-by-noise term has no counterpart in the
 bound. For the rectangle at `N = 4` from 128 symbols at Es/N0 4 dB, the
 bound is 0.0139 symbols rms against §4.1's 0.019 to 0.026.
 `timing_est_noise` prints each row's ratio and holds every row at or
-above the bound (1.60 to 1.70 times it in rms). Across Es/N0,
+above the bound (1.56 to 1.70 times it in rms, under `--check`). Across Es/N0,
 [the gallery](../gallery/timing-mcrb.md) measures the rectangle settling
 at about 1.5 times the bound from 6 dB. The root-raised cosine is 1.7
 times at 8 dB and rises toward 1.9, where its pattern term, which does

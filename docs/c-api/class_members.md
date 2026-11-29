@@ -299,6 +299,7 @@
 * **depth** ([**dp\_viterbi\_state\_t**](structdp__viterbi__state__t.md), [**wfm\_stage\_t**](structwfm__stage__t.md))
 * **data\_ended** ([**dp\_wfm\_synth\_state\_t**](structdp__wfm__synth__state__t.md))
 * **data\_mode** ([**dp\_wfm\_synth\_state\_t**](structdp__wfm__synth__state__t.md))
+* **dbank** ([**resamp\_state\_t**](structresamp__state__t.md))
 * **decim\_iad** ([**resamp\_state\_t**](structresamp__state__t.md))
 * **decim\_tfd** ([**resamp\_state\_t**](structresamp__state__t.md))
 * **delay\_buf** ([**resamp\_state\_t**](structresamp__state__t.md))

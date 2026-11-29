@@ -66,6 +66,7 @@ dp_RateConverter_execute_ctrl function
 dp_RateConverter_execute_ctrl_max_out function
 dp_RateConverter_execute_ctrl_push function
 dp_RateConverter_execute_ctrl_push_max_out function
+dp_RateConverter_execute_ctrl_push_pair function
 dp_RateConverter_execute_ctrl_push_tap function
 dp_RateConverter_execute_max_out function
 dp_RateConverter_gain function
@@ -81,6 +82,7 @@ dp_RateConverter_get_narrow_pulse function
 dp_RateConverter_get_rate function
 dp_RateConverter_get_state function
 dp_RateConverter_get_step function
+dp_RateConverter_has_derivative function
 dp_RateConverter_num_bank_shape function
 dp_RateConverter_num_stages function
 dp_RateConverter_reset function
@@ -1535,8 +1537,10 @@ dp_resamp_dc_gain function
 dp_resamp_destroy function
 dp_resamp_execute function
 dp_resamp_execute_ctrl function
+dp_resamp_execute_ctrl_pair function
 dp_resamp_execute_ctrl_pos function
 dp_resamp_execute_ctrl_push function
+dp_resamp_execute_ctrl_push_pair function
 dp_resamp_get_ctrl_acc function
 dp_resamp_get_ctrl_lead function
 dp_resamp_get_delay function
@@ -1545,10 +1549,12 @@ dp_resamp_get_num_phases function
 dp_resamp_get_num_taps function
 dp_resamp_get_rate function
 dp_resamp_get_state function
+dp_resamp_has_dbank function
 dp_resamp_interp_fill function
 dp_resamp_interp_inputs_needed function
 dp_resamp_rate_ok function
 dp_resamp_reset function
+dp_resamp_set_dbank function
 dp_resamp_set_rate function
 dp_resamp_set_state function
 dp_resamp_state_bytes function

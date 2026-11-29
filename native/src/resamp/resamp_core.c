@@ -278,8 +278,39 @@ dp_resamp_destroy (resamp_state_t *s)
   free (s->decim_tfd);
   free (s->decim_iad);
   free (s->delay_buf);
+  free (s->dbank);
   free (s->bank);
   free (s);
+}
+
+int
+dp_resamp_set_dbank (resamp_state_t *s, const float *dbank)
+{
+  /* The second bank is the first bank's shape by definition (its arms are
+     read at the same arm the phase word selects), so there is no shape to
+     pass and none to refuse: the caller hands num_phases x num_taps. */
+  if (!dbank)
+    {
+      free (s->dbank);
+      s->dbank = NULL;
+      return 0;
+    }
+  size_t len;
+  if (!dp_size_mul (s->num_phases, s->num_taps, &len))
+    return -1;
+  float *b = dp_mallocn (len, sizeof (float));
+  if (!b)
+    return -1;
+  memcpy (b, dbank, len * sizeof (float));
+  free (s->dbank);
+  s->dbank = b;
+  return 0;
+}
+
+int
+dp_resamp_has_dbank (const resamp_state_t *s)
+{
+  return s->dbank != NULL;
 }
 
 void
@@ -502,8 +533,18 @@ dl_ptr (const resamp_state_t *s)
   return &s->delay_buf[s->delay_head];
 }
 
+static inline size_t get_arm (const resamp_state_t *s, uint32_t ph);
+
 static inline const float *
 get_branch (const resamp_state_t *s, uint32_t ph)
+{
+  return &s->bank[get_arm (s, ph) * s->num_taps];
+}
+
+/* The arm the phase word selects: one index, read by the bank and by the
+   second bank alike, so a pair is always one timing hypothesis. */
+static inline size_t
+get_arm (const resamp_state_t *s, uint32_t ph)
 {
   /* num_phases == 1 gives log2_phases == 0, and `ph >> 32` on a uint32_t is
      UNDEFINED (C99 6.5.7p3) -- x86 masks the count to 5 bits, so it
@@ -521,8 +562,7 @@ get_branch (const resamp_state_t *s, uint32_t ph)
 
      The other end is create's: it refuses num_phases above 2^32, so
      log2_phases <= 32 and the count below is never negative. */
-  size_t arm = s->log2_phases ? (size_t)(ph >> (32u - s->log2_phases)) : 0u;
-  return &s->bank[arm * s->num_taps];
+  return s->log2_phases ? (size_t)(ph >> (32u - s->log2_phases)) : 0u;
 }
 
 /* ------------------------------------------------------------------ */
@@ -712,7 +752,8 @@ dp_resamp_execute (resamp_state_t *s, const float _Complex *in, size_t num_in,
 static inline size_t
 ctrl_push_impl (resamp_state_t *s, float _Complex x, double ctrl,
                 float _Complex *out, size_t max_out, double *pos,
-                size_t call_idx, int *took)
+                size_t call_idx, int *took, float _Complex *dout,
+                uint32_t *arm)
 {
   /* NOTE the sample is NOT pushed here.  Nothing enters an interpolator's
      delay line without a load request: a tick emits, the accumulator fails
@@ -774,6 +815,20 @@ ctrl_push_impl (resamp_state_t *s, float _Complex x, double ctrl,
              second accumulator. */
           if (pos)
             pos[n] = (double)call_idx - 1.0 + nco_word_to_norm (s->ctrl_phase);
+          /* The pair: the second bank's arm at the SAME arm index over the
+             SAME delay line, so y and dy are one timing hypothesis. y is
+             computed exactly as the unpaired call computes it. */
+          if (dout || arm)
+            {
+              const size_t a = get_arm (s, s->ctrl_phase);
+              if (arm)
+                arm[n] = (uint32_t)a;
+              if (dout)
+                dout[n] = s->dbank ? dot_cf32 (dl_ptr (s),
+                                               &s->dbank[a * s->num_taps],
+                                               s->num_taps)
+                                   : 0.0f;
+            }
           out[n++] = dot_cf32 (dl_ptr (s), get_branch (s, s->ctrl_phase),
                                s->num_taps);
           uint32_t new_ph = s->ctrl_phase + frac;
@@ -830,7 +885,16 @@ size_t
 dp_resamp_execute_ctrl_push (resamp_state_t *s, float _Complex x, double ctrl,
                              float _Complex *out, size_t max_out)
 {
-  return ctrl_push_impl (s, x, ctrl, out, max_out, NULL, 0, NULL);
+  return ctrl_push_impl (s, x, ctrl, out, max_out, NULL, 0, NULL, NULL, NULL);
+}
+
+size_t
+dp_resamp_execute_ctrl_push_pair (resamp_state_t *s, float _Complex x,
+                                  double ctrl, float _Complex *out,
+                                  float _Complex *dout, uint32_t *arm,
+                                  size_t max_out)
+{
+  return ctrl_push_impl (s, x, ctrl, out, max_out, NULL, 0, NULL, dout, arm);
 }
 
 /* ------------------------------------------------------------------ */
@@ -848,7 +912,7 @@ dp_resamp_execute_ctrl (resamp_state_t *s, const float _Complex *in,
     {
       int took;
       oi += ctrl_push_impl (s, in[xi], ctrl[xi], out + oi, max_out - oi, NULL,
-                            0, &took);
+                            0, &took, NULL, NULL);
       if (!took)
         break; /* out filled with ticks still owed before in[xi] */
       xi++;
@@ -867,7 +931,27 @@ dp_resamp_execute_ctrl_pos (resamp_state_t *s, const float _Complex *in,
     {
       int took;
       oi += ctrl_push_impl (s, in[xi], ctrl[xi], out + oi, max_out - oi,
-                            pos + oi, xi, &took);
+                            pos + oi, xi, &took, NULL, NULL);
+      if (!took)
+        break; /* out filled with ticks still owed before in[xi] */
+      xi++;
+    }
+  s->consumed = xi;
+  return oi;
+}
+
+size_t
+dp_resamp_execute_ctrl_pair (resamp_state_t *s, const float _Complex *in,
+                             const double *ctrl, size_t num_in,
+                             float _Complex *out, float _Complex *dout,
+                             uint32_t *arm, size_t max_out)
+{
+  size_t oi = 0, xi = 0;
+  while (xi < num_in && oi < max_out)
+    {
+      int took;
+      oi += ctrl_push_impl (s, in[xi], ctrl[xi], out + oi, max_out - oi, NULL,
+                            0, &took, dout + oi, arm + oi);
       if (!took)
         break; /* out filled with ticks still owed before in[xi] */
       xi++;

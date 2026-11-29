@@ -3106,10 +3106,214 @@ test_cic_word (void)
   dp_RateConverter_destroy (hb);
 }
 
+/* The paired output (docs/design/ratesync-timing.md §9.1, §9.6 step 3):
+ * dp_RateConverter_execute_ctrl_push_pair() on a matched converter.
+ *   R1 its `out` is the tap call's, bit for bit (Rejects: the pair path
+ *      steering the terminal stage differently);
+ *   R2 `cu` is the factor from THIS bank's y to the unit-noise arm, held to
+ *      an oracle that is not `ml_c`: 1 exactly on a converter built
+ *      RC_ARM_UNIT_NOISE, and on one built RC_ARM_SYMBOL the projection of
+ *      the unit-noise bank's arm onto the symbol bank's, from the two built
+ *      banks of one plan (Rejects: an arm off by one; `ml_c` stored as
+ *      sqrt(q'R^-1 q) under unit noise too, which `cu == ml_c[arm]` would
+ *      call right);
+ *   R3 the second bank the terminal stage reads is `ml_dh`, byte for byte
+ *      (Rejects: the table left unattached, or attached before A's arms are
+ *      final);
+ *   R5 after set_rate, the rebuilt terminal stage carries the new plan's
+ *      ml_dh, and the converter pairs bit for bit as one created at that
+ *      rate (Rejects: the second bank not re-attached on the rebuild);
+ *   R4 has_derivative is 1 on the rectangle, 0 on the root-raised cosine
+ *      (no tables yet: #3421's scope) and on a plain converter, and the
+ *      pair there returns dy 0 and cu 0 with `out` unchanged.
+ * On two plans: nothing ahead of the bank (rate 0.99), and a CIC ahead of
+ * it (rate 0.0625). Returns 0 ok. */
+static size_t
+pair_run (dp_RateConverter_state_t *rc, int paired, float _Complex *out,
+          float _Complex *dout, uint32_t *arm, double *cu, size_t cap)
+{
+  uint32_t st = 0x3359u;
+  size_t   n  = 0;
+  for (size_t i = 0; i < 20000 && n < cap; i++)
+    {
+      /* the shared harness's generator (dp_rng_test.h) */
+      const float  re   = (float)(dp_xs32 (&st) >> 8) / 16777216.0f - 0.5f;
+      const float  im   = (float)(dp_xs32 (&st) >> 8) / 16777216.0f - 0.5f;
+      const double ctrl = 0.002 * sin (0.001 * (double)i);
+      const float _Complex x = CMPLXF (re, im);
+      n += paired ? dp_RateConverter_execute_ctrl_push_pair (
+                        rc, x, ctrl, out + n, dout + n, arm + n, cu + n,
+                        cap - n, NULL, NULL)
+                  : dp_RateConverter_execute_ctrl_push_tap (
+                        rc, x, ctrl, out + n, cap - n, NULL, NULL);
+    }
+  return n;
+}
+
+static int
+test_paired_output (void)
+{
+  enum
+  {
+    CAP = 8192
+  };
+  static float _Complex o0[CAP], o1[CAP], d1[CAP];
+  static uint32_t     a1[CAP];
+  static double       c1[CAP];
+  static const double rates[2] = { 0.99, 0.0625 };
+  static const double psps[2]  = { 3.663, 4.0 };
+  for (int k = 0; k < 2; k++)
+    for (int sc = 0; sc < 2; sc++)
+      {
+        const int arm_scale         = sc ? RC_ARM_UNIT_NOISE : RC_ARM_SYMBOL;
+        dp_RateConverter_state_t *t = dp_RateConverter_create_matched_scaled (
+            rates[k], 1, RC_PULSE_IANDD, 0.0, 1, psps[k], 1024, arm_scale);
+        dp_RateConverter_state_t *p = dp_RateConverter_create_matched_scaled (
+            rates[k], 1, RC_PULSE_IANDD, 0.0, 1, psps[k], 1024, arm_scale);
+        DP_REQUIRE (t && p);
+        DP_CHECK (dp_RateConverter_has_derivative (p) == 1);
+        const size_t n0 = pair_run (t, 0, o0, NULL, NULL, NULL, CAP);
+        const size_t n1 = pair_run (p, 1, o1, d1, a1, c1, CAP);
+        DP_CHECK (n1 == n0 && n1 > 100);
+        /* R2's oracle is not ml_c: the two built banks of one plan. The
+           unit-noise arm is the symbol arm times c_u (h/c against h/e), so
+           c_u at arm a is the projection (u . s) / (s . s) of the
+           unit-noise converter's terminal arm onto the symbol one's. */
+        dp_RateConverter_state_t *os = dp_RateConverter_create_matched_scaled (
+            rates[k], 1, RC_PULSE_IANDD, 0.0, 1, psps[k], 1024, RC_ARM_SYMBOL);
+        dp_RateConverter_state_t *ou = dp_RateConverter_create_matched_scaled (
+            rates[k], 1, RC_PULSE_IANDD, 0.0, 1, psps[k], 1024,
+            RC_ARM_UNIT_NOISE);
+        DP_REQUIRE (os && ou);
+        const resamp_state_t *bs
+            = (const resamp_state_t *)os->stage_ptrs[os->n_stages - 1];
+        const resamp_state_t *bu
+            = (const resamp_state_t *)ou->stage_ptrs[ou->n_stages - 1];
+        DP_REQUIRE (bs->num_taps == bu->num_taps
+                    && bs->num_phases == bu->num_phases);
+        int r1 = 1, r2 = 1, live = 0;
+        for (size_t j = 0; j < n0 && j < n1; j++)
+          {
+            r1 &= memcmp (&o0[j], &o1[j], sizeof o0[j]) == 0;
+            const size_t a  = a1[j];
+            double       us = 0.0, ss = 0.0;
+            for (size_t t = 0; a < bs->num_phases && t < bs->num_taps; t++)
+              {
+                us += (double)bu->bank[a * bu->num_taps + t]
+                      * (double)bs->bank[a * bs->num_taps + t];
+                ss += (double)bs->bank[a * bs->num_taps + t]
+                      * (double)bs->bank[a * bs->num_taps + t];
+              }
+            const double want = sc ? 1.0 : us / ss;
+            r2 &= a < p->num_phases
+                  && (sc ? c1[j] == 1.0 : fabs (c1[j] - want) <= 1e-5 * want);
+            live |= crealf (d1[j]) != 0.0f || cimagf (d1[j]) != 0.0f;
+          }
+        dp_RateConverter_destroy (ou);
+        dp_RateConverter_destroy (os);
+        DP_CHECK_MSG (r1, "R1: the pair's out is the tap call's");
+        DP_CHECK_MSG (r2, "R2: cu is ml_c at the arm, or 1 on unit noise");
+        DP_CHECK_MSG (live, "the derivative bank returns a live dy");
+        /* R3 */
+        const resamp_state_t *term
+            = (const resamp_state_t *)p->stage_ptrs[p->n_stages - 1];
+        DP_CHECK_MSG (
+            term->dbank && p->ml_dh
+                && memcmp (term->dbank, p->ml_dh,
+                           term->num_phases * term->num_taps * sizeof (float))
+                       == 0,
+            "R3: the terminal stage's second bank is ml_dh");
+        dp_RateConverter_destroy (p);
+        dp_RateConverter_destroy (t);
+      }
+  /* R5: set_rate rebuilds the stages, and the rebuilt terminal stage carries
+     the NEW plan's derivative bank. A converter moved by set_rate pairs
+     exactly as one created at that rate: the same y, dy, arm and cu, bit for
+     bit, on the same stream. Rejects: the second bank left off (or left on
+     the old stage) after the rebuild. Run under make test-asan, where a dy
+     read through a freed bank is a report, not a number. */
+  for (int sc = 0; sc < 2; sc++)
+    {
+      const int arm_scale          = sc ? RC_ARM_UNIT_NOISE : RC_ARM_SYMBOL;
+      dp_RateConverter_state_t *mv = dp_RateConverter_create_matched_scaled (
+          rates[0], 1, RC_PULSE_IANDD, 0.0, 1, psps[1], 1024, arm_scale);
+      dp_RateConverter_state_t *fr = dp_RateConverter_create_matched_scaled (
+          rates[1], 1, RC_PULSE_IANDD, 0.0, 1, psps[1], 1024, arm_scale);
+      DP_REQUIRE (mv && fr);
+      /* the old plan's table, to show the re-plan moved bank_sps: a stale
+         bank equal to the new one would pass the comparison below */
+      const resamp_state_t *t0
+          = (const resamp_state_t *)mv->stage_ptrs[mv->n_stages - 1];
+      const size_t old_len = t0->num_phases * t0->num_taps;
+      const double old_sps = mv->bank_sps;
+      float       *old_dh  = malloc (old_len * sizeof *old_dh);
+      DP_REQUIRE (old_dh && mv->ml_dh);
+      memcpy (old_dh, mv->ml_dh, old_len * sizeof *old_dh);
+      dp_RateConverter_set_rate (mv, rates[1]);
+      DP_CHECK_MSG (mv->bank_sps != old_sps,
+                    "premise: the re-plan moves bank_sps");
+      DP_CHECK (dp_RateConverter_get_rate (mv) == rates[1]);
+      DP_CHECK (dp_RateConverter_has_derivative (mv) == 1);
+      const resamp_state_t *term
+          = (const resamp_state_t *)mv->stage_ptrs[mv->n_stages - 1];
+      DP_CHECK_MSG (
+          term->dbank && mv->ml_dh
+              && memcmp (term->dbank, mv->ml_dh,
+                         term->num_phases * term->num_taps * sizeof (float))
+                     == 0,
+          "R5: after set_rate the terminal's second bank is ml_dh");
+      DP_CHECK_MSG (
+          term->num_phases * term->num_taps != old_len
+              || memcmp (term->dbank, old_dh, old_len * sizeof (float)) != 0,
+          "premise: the new plan's ml_dh is not the old one");
+      free (old_dh);
+      static float _Complex o2[CAP], d2[CAP];
+      static uint32_t a2[CAP];
+      static double   c2[CAP];
+      const size_t    nf = pair_run (fr, 1, o1, d1, a1, c1, CAP);
+      const size_t    nm = pair_run (mv, 1, o2, d2, a2, c2, CAP);
+      int             r5 = nf == nm && nf > 100;
+      for (size_t j = 0; j < nf && j < nm; j++)
+        r5 &= memcmp (&o1[j], &o2[j], sizeof o1[j]) == 0
+              && memcmp (&d1[j], &d2[j], sizeof d1[j]) == 0 && a1[j] == a2[j]
+              && c1[j] == c2[j];
+      DP_CHECK_MSG (r5, "R5: after set_rate it pairs as one created there");
+      dp_RateConverter_destroy (fr);
+      dp_RateConverter_destroy (mv);
+    }
+
+  /* R4: the root-raised cosine (no tables yet) and a plain converter */
+  for (int k = 0; k < 2; k++)
+    {
+      dp_RateConverter_state_t *t
+          = k ? dp_RateConverter_create (0.37, 0)
+              : dp_RateConverter_create_matched (0.5, 0, RC_PULSE_RRC, 0.35, 8,
+                                                 2.0, 1024);
+      dp_RateConverter_state_t *p
+          = k ? dp_RateConverter_create (0.37, 0)
+              : dp_RateConverter_create_matched (0.5, 0, RC_PULSE_RRC, 0.35, 8,
+                                                 2.0, 1024);
+      DP_REQUIRE (t && p);
+      DP_CHECK (dp_RateConverter_has_derivative (p) == 0);
+      const size_t n0 = pair_run (t, 0, o0, NULL, NULL, NULL, CAP);
+      const size_t n1 = pair_run (p, 1, o1, d1, a1, c1, CAP);
+      DP_CHECK (n1 == n0 && n1 > 100);
+      int r4 = 1;
+      for (size_t j = 0; j < n0 && j < n1; j++)
+        r4 &= memcmp (&o0[j], &o1[j], sizeof o0[j]) == 0 && c1[j] == 0.0
+              && crealf (d1[j]) == 0.0f && cimagf (d1[j]) == 0.0f;
+      DP_CHECK_MSG (r4, "R4: no tables: out unchanged, dy and cu 0");
+      dp_RateConverter_destroy (p);
+      dp_RateConverter_destroy (t);
+    }
+  return 0;
+}
+
 int
 main (void)
 {
   test_invalid_rate ();
+  DP_CHECK (test_paired_output () == 0);
   test_huge_block_refused ();
   DP_CHECK (test_count_lag_matches_the_count () == 0);
   DP_CHECK (test_group_delay_is_the_signal_delay () == 0);

@@ -28,6 +28,7 @@ extern "C"
     unsigned log2_phases; 
     int upsample; 
     float *bank; 
+    float *dbank; 
     /* execute state */
     uint32_t phase; 
     uint32_t phase_inc; 
@@ -133,6 +134,27 @@ extern "C"
   size_t dp_resamp_execute_ctrl_push (resamp_state_t *state, float _Complex x,
                                    double ctrl, float _Complex *out,
                                    size_t max_out);
+
+  /* ------------------------------------------------------------------
+   * The paired output: a second bank read at the same arm
+   * ------------------------------------------------------------------ */
+
+  int dp_resamp_set_dbank (resamp_state_t *state, const float *dbank);
+
+  int dp_resamp_has_dbank (const resamp_state_t *state);
+
+  size_t dp_resamp_execute_ctrl_push_pair (resamp_state_t *state,
+                                           float _Complex x, double ctrl,
+                                           float _Complex *out,
+                                           float _Complex *dout,
+                                           uint32_t *arm, size_t max_out);
+
+  size_t dp_resamp_execute_ctrl_pair (resamp_state_t *state,
+                                      const float _Complex *in,
+                                      const double *ctrl, size_t num_in,
+                                      float _Complex *out,
+                                      float _Complex *dout, uint32_t *arm,
+                                      size_t max_out);
 
   /* ------------------------------------------------------------------
    * Properties

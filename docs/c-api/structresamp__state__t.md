@@ -41,6 +41,7 @@ _Polyphase resampler state._ [More...](#detailed-description)
 |  uint32\_t | [**ctrl\_ahead**](#variable-ctrl_ahead)  <br> |
 |  uint32\_t | [**ctrl\_debt**](#variable-ctrl_debt)  <br> |
 |  uint32\_t | [**ctrl\_phase**](#variable-ctrl_phase)  <br> |
+|  float \* | [**dbank**](#variable-dbank)  <br> |
 |  float \_Complex \* | [**decim\_iad**](#variable-decim_iad)  <br> |
 |  float \_Complex \* | [**decim\_tfd**](#variable-decim_tfd)  <br> |
 |  float \_Complex \* | [**delay\_buf**](#variable-delay_buf)  <br> |
@@ -187,6 +188,23 @@ uint32_t resamp_state_t::ctrl_phase;
 
 
 execute\_ctrl phase: uint32 fraction of the current input interval; selects the arm. 
+
+
+        
+
+<hr>
+
+
+
+### variable dbank 
+
+```C++
+float* resamp_state_t::dbank;
+```
+
+
+
+Owned copy of an optional second bank of the first's shape ([**dp\_resamp\_set\_dbank()**](resamp__core_8h.md#function-dp_resamp_set_dbank)), read at the same arm by the paired calls; NULL when there is none. Config, never in a blob. 
 
 
         

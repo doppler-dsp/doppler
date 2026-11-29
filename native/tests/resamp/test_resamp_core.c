@@ -501,6 +501,173 @@ eq_ctrl_push (double rate)
   return ok;
 }
 
+/* The paired output (docs/design/ratesync-timing.md §9.1, §9.6 step 3):
+ * a second bank read beside the first at the arm the phase word selects.
+ * One stimulus for every pin: a tone, steered by a slow rate deviation of
+ * both signs, on the built-in bank. */
+enum
+{
+  PAIR_L   = 400,
+  PAIR_CAP = 1024
+};
+
+static void
+pair_stimulus (float _Complex *in, double *ctrl)
+{
+  for (size_t i = 0; i < (size_t)PAIR_L; i++)
+    {
+      const double ph = 2.0 * M_PI * 0.023 * (double)i;
+      in[i]           = CMPLXF ((float)cos (ph), (float)sin (ph));
+      ctrl[i]         = 0.01 * sin (0.05 * (double)i);
+    }
+}
+
+/* The pair's push loop over the whole stimulus. */
+static size_t
+pair_push_all (resamp_state_t *r, const float _Complex *in, const double *ctrl,
+               float _Complex *out, float _Complex *dout, uint32_t *arm)
+{
+  size_t n = 0;
+  for (size_t i = 0; i < (size_t)PAIR_L && n < PAIR_CAP; i++)
+    n += dp_resamp_execute_ctrl_push_pair (r, in[i], ctrl[i], out + n,
+                                           dout + n, arm + n, PAIR_CAP - n);
+  return n;
+}
+
+/* A second bank of the built-in bank's shape: `kind` 0 is the bank itself,
+   1 a different one (each arm reversed and negated), 2 the arm's own index
+   at tap 0 and zeros elsewhere. */
+static float *
+pair_dbank (const resamp_state_t *r, int kind)
+{
+  const size_t np = r->num_phases, nt = r->num_taps;
+  float       *d = calloc (np * nt, sizeof *d);
+  for (size_t a = 0; d && a < np; a++)
+    for (size_t t = 0; t < nt; t++)
+      d[a * nt + t] = kind == 0   ? r->bank[a * nt + t]
+                      : kind == 1 ? -r->bank[a * nt + (nt - 1 - t)]
+                                  : (t == 0 ? (float)a : 0.0f);
+  return d;
+}
+
+/* Pins, at a rate that decimates, at unity and at one that interpolates,
+   each steered both ways:
+   P1 the pair's `out` is the unpaired call's, bit for bit (Rejects: the
+      pair reading a different tap or advancing the accumulator twice);
+   P2 a second bank equal to the first returns `dout == out` (Rejects: the
+      second bank read at another arm);
+   P3 `dout` is what a resampler built on the second bank alone returns from
+      the same stream, since the accumulator does not depend on the bank
+      (Rejects: dy read over another delay line, or with the delay line
+      advanced);
+   P4 the block pair is the push pair: the same count and arms exactly, y
+      and dy to the forms' ULPs as eq_ctrl_push holds the unpaired forms
+      (Rejects: the block form skipping the pair on a resumed call);
+   P5 attach and detach: has_dbank says so, and with none dout is 0;
+   P6 the reported arm is the arm the second bank was read at: a bank whose
+      arm `a` holds `a` at tap 0, on a constant input, returns dout == arm
+      (Rejects: an arm reported off by one).
+   Returns 1 ok. */
+static int
+pair_pins (double rate)
+{
+  float _Complex in[PAIR_L], o0[PAIR_CAP], o1[PAIR_CAP], d1[PAIR_CAP],
+      o2[PAIR_CAP], d2[PAIR_CAP];
+  double   ctrl[PAIR_L];
+  uint32_t a1[PAIR_CAP], a2[PAIR_CAP];
+  int      ok = 1;
+  pair_stimulus (in, ctrl);
+
+  /* P1 */
+  resamp_state_t *r0 = dp_resamp_create (rate);
+  size_t          n0 = 0;
+  for (size_t i = 0; i < (size_t)PAIR_L && n0 < PAIR_CAP; i++)
+    n0 += dp_resamp_execute_ctrl_push (r0, in[i], ctrl[i], o0 + n0,
+                                       PAIR_CAP - n0);
+  resamp_state_t *r1 = dp_resamp_create (rate);
+  float          *db = pair_dbank (r1, 1);
+  ok &= db && dp_resamp_set_dbank (r1, db) == 0 && dp_resamp_has_dbank (r1);
+  const size_t n1 = pair_push_all (r1, in, ctrl, o1, d1, a1);
+  ok &= n1 == n0 && n1 > 0;
+  for (size_t j = 0; j < n0 && j < n1; j++)
+    ok &= memcmp (&o0[j], &o1[j], sizeof o0[j]) == 0;
+  DP_CHECK_MSG (ok, "P1: the pair's out is the unpaired call's");
+
+  /* P3: a resampler on the second bank alone, the same stream */
+  resamp_state_t *rd
+      = dp_resamp_create_custom (r1->num_phases, r1->num_taps, db, rate);
+  size_t nd = 0;
+  for (size_t i = 0; i < (size_t)PAIR_L && nd < PAIR_CAP; i++)
+    nd += dp_resamp_execute_ctrl_push (rd, in[i], ctrl[i], o2 + nd,
+                                       PAIR_CAP - nd);
+  int p3 = nd == n1;
+  for (size_t j = 0; j < nd && j < n1; j++)
+    p3 &= memcmp (&o2[j], &d1[j], sizeof o2[j]) == 0;
+  DP_CHECK_MSG (p3, "P3: dy is the second bank over the same delay line");
+  for (size_t j = 0; j < n1; j++)
+    ok &= a1[j] < r1->num_phases;
+
+  /* P4: the block pair */
+  resamp_state_t *rb = dp_resamp_create (rate);
+  ok &= dp_resamp_set_dbank (rb, db) == 0;
+  const size_t nb = dp_resamp_execute_ctrl_pair (rb, in, ctrl, PAIR_L, o2, d2,
+                                                 a2, PAIR_CAP);
+  int          p4 = nb == n1;
+  /* the arms exactly; y and dy to the forms' ULPs, as the unpaired block
+     and push forms agree (fast math may order the dot product differently
+     at the two call sites: eq_ctrl_push) */
+  for (size_t j = 0; j < nb && j < n1; j++)
+    p4 &= cf32_forms_agree (o2[j], o1[j]) && cf32_forms_agree (d2[j], d1[j])
+          && a2[j] == a1[j];
+  DP_CHECK_MSG (p4, "P4: the block pair is the push pair");
+  free (db);
+
+  /* P2: the second bank equal to the first */
+  resamp_state_t *re = dp_resamp_create (rate);
+  float          *de = pair_dbank (re, 0);
+  ok &= de && dp_resamp_set_dbank (re, de) == 0;
+  const size_t ne = pair_push_all (re, in, ctrl, o2, d2, a2);
+  int          p2 = ne == n0;
+  for (size_t j = 0; j < ne; j++)
+    p2 &= memcmp (&o2[j], &d2[j], sizeof o2[j]) == 0;
+  DP_CHECK_MSG (p2, "P2: a second bank equal to the first returns dy == y");
+  free (de);
+
+  /* P5: detach */
+  ok &= dp_resamp_set_dbank (re, NULL) == 0 && !dp_resamp_has_dbank (re);
+  dp_resamp_reset (re);
+  const size_t nz = pair_push_all (re, in, ctrl, o2, d2, a2);
+  int          p5 = nz == n0;
+  for (size_t j = 0; j < nz; j++)
+    p5 &= crealf (d2[j]) == 0.0f && cimagf (d2[j]) == 0.0f;
+  DP_CHECK_MSG (p5, "P5: with no second bank, dy is 0");
+
+  /* P6: the arm reported is the arm read, on a constant input */
+  resamp_state_t *ra = dp_resamp_create (rate);
+  float          *dk = pair_dbank (ra, 2);
+  ok &= dk && dp_resamp_set_dbank (ra, dk) == 0;
+  float _Complex one[PAIR_L];
+  for (size_t i = 0; i < (size_t)PAIR_L; i++)
+    one[i] = 1.0f;
+  const size_t na = dp_resamp_execute_ctrl_pair (ra, one, ctrl, PAIR_L, o2, d2,
+                                                 a2, PAIR_CAP);
+  int          p6 = na > 0;
+  /* tap 0 holds the newest input once one is loaded: an interpolator
+     emits up to ceil(rate) ticks before its first load, all reading zeros */
+  for (size_t j = (size_t)ceil (rate) + 1; j < na; j++)
+    p6 &= crealf (d2[j]) == (float)a2[j];
+  DP_CHECK_MSG (p6, "P6: the arm reported is the arm the second bank read");
+  free (dk);
+
+  dp_resamp_destroy (ra);
+  dp_resamp_destroy (re);
+  dp_resamp_destroy (rb);
+  dp_resamp_destroy (rd);
+  dp_resamp_destroy (r1);
+  dp_resamp_destroy (r0);
+  return ok && p2 && p3 && p4 && p5 && p6;
+}
+
 /* dp_resamp_execute_ctrl_pos is dp_resamp_execute_ctrl plus one read per
  * output, and the read has to be the position the accumulator holds. Three
  * claims, each of which a plausible bug breaks on its own:
@@ -1811,6 +1978,10 @@ main (void)
    * ctrl accumulator's boundary handling actually lives. 0.923 is the
    * terminal rate a CIC(8) cascade plans at sps = 17.333 -- a real
    * operating point rather than a round number. */
+  /* the paired output: decimating, unity, interpolating */
+  DP_CHECK (pair_pins (0.4));
+  DP_CHECK (pair_pins (1.0));
+  DP_CHECK (pair_pins (2.5));
   DP_CHECK (eq_ctrl_push (0.4));
   DP_CHECK (eq_ctrl_push (0.923));
   DP_CHECK (eq_ctrl_push (0.999));

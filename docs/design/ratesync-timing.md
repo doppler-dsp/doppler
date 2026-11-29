@@ -577,6 +577,27 @@ Gardner and the sampled arms until the derivative detector lands, which
 moves its least-input default to the derivative detector on the optimum
 arms.
 
+**What is built, for the pair.** The matched converter attaches `dh` to its
+terminal Resampler as a second bank of the first's shape
+(`dp_resamp_set_dbank()`). The paired call returns, for every output:
+
+- `y`: the output, bit for bit the unpaired call's;
+- `dy`: the second bank at the same arm, over the same delay line;
+- the arm's index.
+
+That is `dp_resamp_execute_ctrl_push_pair()` and its block form. The
+converter's `dp_RateConverter_execute_ctrl_push_pair()` adds each output's
+factor `cu` from `y` to the unit-noise arm: `c_u` on a bank built to
+return the symbol, 1 on one built at unit noise gain, which already is
+that arm. A detector therefore forms `Re{ conj(cu y) dy }` with no table
+of its own. `dp_RateConverter_has_derivative()` says whether the converter
+carries the bank, and a detector checks it when it is built. Today the
+answer is 1 for the rectangle and 0 for the root-raised cosine, whose
+tables are not built yet. There, the per-sample call writes 0 to `dy` and
+`cu` rather than refuse, since refusing would drop the input. Pinned by
+`test_resamp_core.c`'s `pair_pins` and `test_RateConverter_core.c`'s
+`test_paired_output`.
+
 ### 9.2 The detectors
 
 | `ted`                               | error                         | outputs per symbol it needs | on                         |

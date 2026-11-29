@@ -495,6 +495,16 @@ repos:
         language: system
         pass_filenames: false
 
+      # ...and none of that shell pipes into a reader that stops early: a
+      # `| grep -q` or `| head` fails by timing under pipefail, and a `!`
+      # inverts it (#3389). Any tracked shell file can carry one.
+      - id: pipefail-readers
+        name: no pipe into an early-exiting reader
+        entry: make -s lint-pipefail-readers
+        language: system
+        pass_filenames: false
+        files: (\.sh|\.ya?ml)$
+
       # The Rust crate is hand-written against the C ABI, so nothing else in
       # this repo compares the two. Cheap enough to run on every commit, and
       # the failure it catches (an element width that disagrees) is a heap

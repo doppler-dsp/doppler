@@ -28,20 +28,20 @@ say() { echo "   $*"; }
 
 # The libdir is lib, lib64 or lib/<multiarch> by distro: find the file, do not
 # guess its directory.
-pc_of() { find "$1" -path '*/pkgconfig/doppler.pc' | head -n 1; }
-stream_of() { find "$1" -path '*/pkgconfig/doppler_stream.pc' | head -n 1; }
+pc_of() { find "$1" -path '*/pkgconfig/doppler.pc' | sed -n 1p; }
+stream_of() { find "$1" -path '*/pkgconfig/doppler_stream.pc' | sed -n 1p; }
 
 echo "== flavour 1: relocatable prefix =="
 pc="$(pc_of "$REL")"
 [ -n "$pc" ] || die "no doppler.pc under $REL"
 grep -q '^prefix=\${pcfiledir}/' "$pc" \
     || die "relocatable .pc must derive its prefix from its own location: $(grep '^prefix=' "$pc")"
-! grep -E '^Libs' "$pc" | grep -q -- 'rpath' \
+! grep -E '^Libs' "$pc" | grep -- 'rpath' >/dev/null \
     || die "doppler.pc must carry no rpath in Libs: the consumer says where the library is"
 st="$(stream_of "$REL")"
 if [ -n "$st" ]; then
     grep -q '^prefix=\${pcfiledir}/' "$st" || die "doppler_stream.pc is not relocatable"
-    ! grep -E '^Libs' "$st" | grep -q -- 'rpath' \
+    ! grep -E '^Libs' "$st" | grep -- 'rpath' >/dev/null \
         || die "doppler_stream.pc must carry no rpath in Libs"
 fi
 say "doppler.pc: prefix from pcfiledir, no rpath"
@@ -57,12 +57,12 @@ pc="$(pc_of "$sys")"
 grep -qx 'prefix=/usr' "$pc" \
     || die "system .pc must name the literal /usr, got: $(grep '^prefix=' "$pc")"
 ! grep -q 'pcfiledir' "$pc" || die "system .pc still derives its prefix from its location"
-! grep -E '^Libs' "$pc" | grep -q -- 'rpath' \
+! grep -E '^Libs' "$pc" | grep -- 'rpath' >/dev/null \
     || die "system .pc must carry no rpath in Libs: ldconfig finds the library"
 st="$(stream_of "$sys")"
 if [ -n "$st" ]; then
     grep -qx 'prefix=/usr' "$st" || die "doppler_stream.pc must name the literal /usr"
-    ! grep -E '^Libs' "$st" | grep -q -- 'rpath' \
+    ! grep -E '^Libs' "$st" | grep -- 'rpath' >/dev/null \
         || die "doppler_stream.pc must carry no rpath in Libs"
 fi
 say "doppler.pc: prefix=/usr, no rpath"
@@ -96,7 +96,7 @@ decide() { # prefix -> path of the .pc it wrote
         -DPC_LIBDIR=lib -DPC_INCLUDEDIR=include -DPC_TO_PREFIX=../.. \
         -DPC_VERSION=1.2.3 -DPC_FEATURE_CFLAGS= \
         -P "$SRC/cmake/install_pc.cmake" >/dev/null ) || die "install script failed for $1"
-    find "$d" -path '*pkgconfig*' -name doppler.pc | head -n 1
+    find "$d" -path '*pkgconfig*' -name doppler.pc | sed -n 1p
 }
 expect() { # prefix flavour(system|reloc)
     local f; f="$(decide "$1")"
@@ -106,7 +106,7 @@ expect() { # prefix flavour(system|reloc)
     else
         grep -q '^prefix=\${pcfiledir}/' "$f" || die "prefix '$1' should be relocatable"
     fi
-    ! grep -E '^Libs' "$f" | grep -q -- 'rpath' || die "prefix '$1': rpath in Libs"
+    ! grep -E '^Libs' "$f" | grep -- 'rpath' >/dev/null || die "prefix '$1': rpath in Libs"
     say "$1 -> $2"
 }
 expect /usr            system

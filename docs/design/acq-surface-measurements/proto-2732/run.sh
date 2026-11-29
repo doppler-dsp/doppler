@@ -13,7 +13,7 @@ for p in shared_slow ramp_grid; do
     -I"$root/native/inc" "$here/$p.c" "$root/build/libdoppler.a" \
     -lm -lpthread -o "$out/$p"
 done
-echo "# $(date -u '+%Y-%m-%d %H:%M UTC') $(hostname) $(git -C "$root" rev-parse --short HEAD) $(cc --version | head -1)"
+echo "# $(date -u '+%Y-%m-%d %H:%M UTC') $(hostname) $(git -C "$root" rev-parse --short HEAD) $(cc --version | sed -n 1p)"
 echo "# load before: $(cat /proc/loadavg)"
 echo "## timing: no carrier (N L D I W reps)"
 for g in "2046 2048 150 2 21" "2046 2048 60 2 53" "2046 2048 150 2 3" \

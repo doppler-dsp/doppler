@@ -268,6 +268,7 @@ LOCK_CMD   = $(UV) lock --upgrade-package $(PY_PROJECT)
 LINT_TOOLS   = conflict ruff ruff-format mdformat clang-format \
                clang-tidy phase-conversion alloc-helpers stimulus-sources \
                retired-names retired-symbols repo-links broker-links clone-notes ci-pipefail rust-abi \
+               pipefail-readers \
                header-example-arity \
                wfm-enum-tables fmod-fold lgamma-reentrant full-scale \
                bench-timer bare-libm gnu-flags workflow-tag-triggers \
@@ -688,6 +689,24 @@ LINT_source-fields = $(UV) run python scripts/check_source_owned_fields.py
 # discarded. Registration-free -- it walks every workflow and composite action,
 # so a new file is covered the moment it exists.
 LINT_ci-pipefail = $(UV) run python scripts/check_workflow_pipelines.py
+
+# ...and no pipe in that shell feeds a reader that stops early. Under
+# pipefail, `producer | grep -q` (or head, sed q, awk exit) fails with
+# rc 141 when the reader exits before the producer has finished writing,
+# and a `!` in front inverts that, so an `if` or a `! ... || die` gate
+# decides by timing. The rules are the vendored
+# scripts/pipefail-readers.py's (standard.mk says each repo runs it over
+# its own shell); this is doppler's execution home for it, which #3388
+# vendored and nothing ran (#3389). Registration-free: every tracked
+# shell script, workflow and composite action, read from git at run
+# time, so a new file is held the moment it is tracked. vendor/ is not
+# ours to edit.
+PIPEFAIL_READER_FILES = $(shell git ls-files '*.sh' \
+    '.github/workflows/*.yml' '.github/workflows/*.yaml' \
+    '.github/actions/*/action.yml' '.github/actions/*/action.yaml' \
+    | grep -v '^vendor/')
+LINT_pipefail-readers = python3 scripts/pipefail-readers.py --pipefail-only \
+    $(PIPEFAIL_READER_FILES)
 
 # A push trigger with only `paths:` fires on every TAG push (GitHub ignores
 # paths for tags): ci-image.yml rebuilt the image on each release tag.

@@ -32,7 +32,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="${WALK_REPO:-$(cd "$HERE/../.." && pwd)}"
 MODE="${WALK_MODE:-published}"
 ART="${WALK_ART:-/art}"
-V="${WALK_VERSION:-$(sed -n 's/^version *= *"\(.*\)"/\1/p' "$REPO/pyproject.toml" | head -1)}"
+V="${WALK_VERSION:-$(sed -n 's/^version *= *"\(.*\)"/\1/p' "$REPO/pyproject.toml" | sed -n 1p)}"
 fence() { bash "$HERE/fence.sh" "$@"; }
 
 die() { echo "docs-walk: $*" >&2; exit 1; }
@@ -198,8 +198,8 @@ run)
     apt-get install -y -qq $base >/dev/null
     git config --global --add safe.directory '*' 2>/dev/null || true
     if [ "$MODE" = candidate ]; then
-        export WALK_WHEEL="$(ls "$ART"/doppler_dsp-*.whl 2>/dev/null | head -1 || true)"
-        export WALK_TARBALL="$(ls "$ART"/doppler-*linux*.tar.gz 2>/dev/null | head -1 || true)"
+        export WALK_WHEEL="$(ls "$ART"/doppler_dsp-*.whl 2>/dev/null | sed -n 1p || true)"
+        export WALK_TARBALL="$(ls "$ART"/doppler-*linux*.tar.gz 2>/dev/null | sed -n 1p || true)"
         case "$stage" in
         pip) [ -n "$WALK_WHEEL" ] || die "no wheel in $ART" ;;
         tarball) [ -n "$WALK_TARBALL" ] || die "no tarball in $ART" ;;

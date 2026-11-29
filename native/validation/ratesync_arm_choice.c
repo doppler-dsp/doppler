@@ -51,9 +51,23 @@
  * the GLRT's statistic). Main's front end is held to
  * dp_timing_est_create_matched()'s own eye.
  *
- * Asserted, the instrument: q_0 against the converter's, the optimum arms'
- * lone eye at the designed position, the counted BER against the computed
- * one, no candidate beating theory, no clipping, and the seed's anchor.
+ * Asserted, the instrument:
+ *   - q_0 against the converter's, and the neighbors' q_n against it too:
+ *     a noiseless random-data run is sum_n a_n q_n'h at every output;
+ *   - the ISI-aware arms against their own equation, formed as products
+ *     with h and not as the matrix that was solved;
+ *   - h'Rh against the measured output of noise alone. The counted BER sits
+ *     within 1% of the computed one on either side, by the noise seed;
+ *   - the optimum arms' lone eye at the designed position, the counted BER
+ *     against the computed one, no candidate beating theory, no clipping,
+ *     and the seed's anchor.
+ *
+ * At one output a symbol the noise-weighted arm, (m4), passes the rule
+ * registered for it on #3442 before its plans (sps 16.825, 67.3, 134.6)
+ * were run. Their data eyes sum every neighbor the arm reaches, held to the
+ * eye derived from the tables: summed to +-3 symbols, as at m >= 2, the
+ * measured eye there is wrong by 0.0016 to 0.004 symbol.
+ *
  * Asserted, the result: on the plans the rule was registered over, the
  * ISI-aware arm meets it only on sps 4 (a halfband); the optimum arms'
  * data eye is within 0.002 symbol of the designed position wherever m > 1;
@@ -87,7 +101,17 @@ static size_t nsym     = 1024; /* symbols a computed BER, each place      */
 static size_t nsym_eye = 288;  /* symbols a lone-symbol run, each place   */
 static size_t nsym_mc  = 4096; /* symbols counted, each place             */
 static int    seed_n   = 1024; /* estimates a seed figure                 */
-#define EYE_LONE 8
+/* A data eye sums the response to one symbol over every output it reaches.
+   The arm's window spans its taps over the bank samples a symbol: about 5
+   symbols at m >= 2 and 10 at m 1, so the neighbors counted, and the
+   spacing of the lone symbols that keeps their responses apart, follow m.
+   SKIP is a multiple of both spacings. */
+static int eye_lone = 8; /* one lone symbol in this many             */
+static int eye_span = 3; /* neighbors counted, each side             */
+#define SPAN_TOL                                                              \
+  1e-4 /* symbols: what the neighbors left out move                           \
+          the eye                                  */
+#define EYE_LONE eye_lone
 #define SKIP 16       /* symbols left for the cascade to fill            */
 #define EYE_SPAN 0.08 /* delta searched, each side, symbols              */
 #define EYE_STEP 0.004
@@ -118,6 +142,7 @@ typedef struct
   int    registered; /* one of the plans the rule is read over       */
   int    isi_wins;   /* what it read: the ISI-aware arm meets it     */
   int    cic_m2;     /* a CIC ahead, two outputs a symbol            */
+  int    m1_reg;     /* registered for the m 1 candidate, (m4)       */
 } plan_t;
 
 /* One bank on one converter: the plan's stages, the terminal stage holding
@@ -209,7 +234,7 @@ typedef struct
 /* The pulse of the symbol `n` symbols after the arm's own, at `lag` bank
    samples, placed as rc_ml_pulse() places it. */
 static void
-pulse_at (const place_t *pl, double lag, int n, double *q)
+pulse_at (const place_t *pl, double lag, double n, double *q)
 {
   const double D = (double)pl->d, S = pl->bank_sps * D;
   const double tau
@@ -317,7 +342,8 @@ typedef enum
 {
   DATA_RANDOM,
   DATA_LONE,
-  DATA_RUN
+  DATA_RUN,
+  DATA_NONE
 } data_t;
 
 typedef struct
@@ -376,6 +402,8 @@ run (run_t *w, const bank_t *b, const plan_t *p, double delta, int iu,
                       : data == DATA_RANDOM             ? a
                       : (j % EYE_LONE) == EYE_LONE / 2u ? a
                                                         : 0.0f;
+      if (data == DATA_NONE)
+        w->sym[j] = 0.0f;
     }
   for (size_t j = 0; j < nsym; j++)
     {
@@ -462,7 +490,7 @@ eyes (const bank_t *b, const plan_t *p, size_t d, double *lone, double *data)
             return -1;
           for (size_t j = SKIP + EYE_LONE / 2u; j + SKIP < w.nsym;
                j += EYE_LONE)
-            for (int n = -3; n <= 3; n++)
+            for (int n = -eye_span; n <= eye_span; n++)
               {
                 const size_t k
                     = (size_t)((long)(j * p->m + w.j0) + (long)n * (long)p->m);
@@ -583,12 +611,233 @@ count (const bank_t *b, const plan_t *p, size_t d, double delta, double sigma,
   return 0;
 }
 
+/* ── The pins on what the figures are computed from ───────────────────── */
+
+#define NPIN 16 /* places the neighbor pin reads                  */
+#define PULSE_TOL                                                             \
+  5e-3                  /* predicted output against the converter's, of the   \
+                           symbol's own                                    */
+#define SOLVE_TOL 1e-4  /* the ISI-aware arm's own equation, relative      */
+#define NOISE_TOL 0.025 /* measured output noise against h'Rh             */
+
+static int
+span_of (const place_t *pl)
+{
+  return (int)((double)(pl->nt * pl->d) / (pl->bank_sps * (double)pl->d)) + 3;
+}
+
+/* The neighbors against the converter: every on-time output of a noiseless
+   random-data run, at the designed position, is sum_n a_{j+n} q_n'h for the
+   arm h that made it. Returns the worst difference, of the symbol's own
+   share; negative on a failure to run. */
+static double
+pulse_pin (const bank_t *b, const place_t *pl, const plan_t *p, size_t d)
+{
+  const int    nn = span_of (pl);
+  const size_t nt = pl->nt, np = b->rs->num_phases;
+  const size_t wid   = (size_t)(2 * nn + 1);
+  double      *c     = malloc (np * wid * sizeof *c);
+  char        *have  = calloc (np, 1);
+  double       worst = 0.0;
+  if (!c || !have)
+    return -1.0;
+  for (int iu = 0; iu < NPIN; iu++)
+    {
+      run_t w, ph;
+      if (run (&w, b, p, 0.0, iu, d, 256, DATA_RANDOM, 0.0, 0)
+          || run (&ph, b, p, 0.0, iu, d, 256, DATA_RANDOM, 0.0, 1))
+        return -1.0;
+      for (size_t j = SKIP + (size_t)nn; j + SKIP + (size_t)nn < w.nsym; j++)
+        {
+          const size_t k = j * p->m + w.j0;
+          if (k >= w.n_out || k >= ph.n_out)
+            break;
+          const size_t a = ph.arm[k];
+          if (!have[a])
+            {
+              for (int n = -nn; n <= nn; n++)
+                {
+                  double q[MAXT], v = 0.0;
+                  pulse_at (pl, (double)a / (double)np, n, q);
+                  for (size_t t = 0; t < nt; t++)
+                    v += q[t] * (double)b->rs->bank[a * nt + t];
+                  c[a * wid + (size_t)(n + nn)] = v;
+                }
+              have[a] = 1;
+            }
+          double y = 0.0;
+          for (int n = -nn; n <= nn; n++)
+            y += AMP * (double)w.sym[(long)j + n]
+                 * c[a * wid + (size_t)(n + nn)];
+          worst = fmax (worst, fabs ((double)crealf (w.y[k]) - y)
+                                   / (AMP * fabs (c[a * wid + (size_t)nn])));
+        }
+      run_free (&w);
+      run_free (&ph);
+    }
+  free (c);
+  free (have);
+  return worst;
+}
+
+/* The ISI-aware arms satisfy their own equation,
+   s2 R h + sum_{n != 0} q_n (q_n'h) = lambda q_0, formed here as products
+   with h and not as the matrix isi_arms() assembled. Returns the worst
+   relative residual over the arms. */
+static double
+solve_pin (const place_t *pl, const double *r, double s2, const float *bank,
+           size_t np)
+{
+  const int    nn    = span_of (pl);
+  const size_t nt    = pl->nt;
+  double       worst = 0.0;
+  for (size_t a = 0; a < np; a += 7)
+    {
+      const double lag = (double)a / (double)np;
+      const float *h   = bank + a * nt;
+      double       v[MAXT], q[MAXT];
+      for (size_t t = 0; t < nt; t++)
+        {
+          v[t] = 0.0;
+          for (size_t u = 0; u < nt; u++)
+            v[t] += s2 * r[t > u ? t - u : u - t] * (double)h[u];
+        }
+      for (int n = -nn; n <= nn; n++)
+        {
+          if (!n)
+            continue;
+          pulse_at (pl, lag, n, q);
+          double qh = 0.0;
+          for (size_t t = 0; t < nt; t++)
+            qh += q[t] * (double)h[t];
+          for (size_t t = 0; t < nt; t++)
+            v[t] += q[t] * qh;
+        }
+      pulse_at (pl, lag, 0, q);
+      double qv = 0.0, qq = 0.0, ee = 0.0, rr = 0.0;
+      for (size_t t = 0; t < nt; t++)
+        {
+          qv += q[t] * v[t];
+          qq += q[t] * q[t];
+        }
+      for (size_t t = 0; t < nt; t++)
+        {
+          const double want = qv / qq * q[t];
+          ee += (v[t] - want) * (v[t] - want);
+          rr += want * want;
+        }
+      worst = fmax (worst, sqrt (ee / rr));
+    }
+  return worst;
+}
+
+/* The noise the computed BER assumes: noise alone through the converter,
+   each on-time output's power over sigma^2 h'Rh of its arm. 1 if the
+   model is the converter's. */
+static double
+noise_pin (const bank_t *b, const plan_t *p, size_t d, double sigma)
+{
+  double sum = 0.0;
+  size_t c   = 0;
+  for (int iu = 0; iu < nu; iu++)
+    {
+      run_t w, ph;
+      if (run (&w, b, p, 0.0, iu, d, nsym_mc, DATA_NONE, sigma, 0)
+          || run (&ph, b, p, 0.0, iu, d, nsym_mc, DATA_NONE, 0.0, 1))
+        return -1.0;
+      for (size_t j = SKIP; j + SKIP < w.nsym; j++)
+        {
+          const size_t k = j * p->m + w.j0;
+          if (k >= w.n_out || k >= ph.n_out)
+            break;
+          const double y = (double)crealf (w.y[k]);
+          sum += y * y / (sigma * sigma * b->nv[ph.arm[k]]);
+          c++;
+        }
+      run_free (&w);
+      run_free (&ph);
+    }
+  return c ? sum / (double)c : -1.0;
+}
+
+/* ── The m 1 candidate ────────────────────────────────────────────────── */
+
+#define OFF_ESN0_DB 10.0 /* the second level the same bank is read at     */
+#define DERIVED_TOL 2e-3 /* derived eye against measured, symbols         */
+
+/* The data eye from the tables alone, as a build could derive it: the
+   vertex of sum_n (h_a' q_{n - delta})^2 over the arms. */
+static double
+derived_eye (const place_t *pl, const float *bank, size_t np, int nn)
+{
+  const size_t nt = pl->nt;
+  double       v[EYE_N];
+  for (int i = 0; i < EYE_N; i++)
+    {
+      const double delta = -EYE_SPAN + i * EYE_STEP;
+      v[i]               = 0.0;
+      for (size_t a = 0; a < np; a += 4)
+        for (int n = -nn; n <= nn; n++)
+          {
+            double q[MAXT], y = 0.0;
+            pulse_at (pl, (double)a / (double)np, n - delta, q);
+            for (size_t t = 0; t < nt; t++)
+              y += q[t] * (double)bank[a * nt + t];
+            v[i] += y * y;
+          }
+    }
+  return peak (v);
+}
+
+/* (m4)'s rule, as posted on #3442 before these plans were run: 0.1 dB on
+   the better of (o1), (o2); its eye derivable within 0.002 symbol; and, the
+   4 dB bank read at 10 dB, no worse than they are. */
+static int
+m1_rule (const plan_t *p, const place_t *pl, size_t d,
+         const bank_t *const bank[], const double *data, const double *delta,
+         const res_t *res)
+{
+  const double sigma
+      = AMP * sqrt (p->sps / (2.0 * pow (10.0, OFF_ESN0_DB / 10.0)));
+  double off[C_N] = { 0 };
+  for (int c = C_O1; c < C_N; c++)
+    {
+      res_t at;
+      if (c == C_M)
+        continue;
+      if (measure (bank[c], bank[C_O1], p, d, delta[c], sigma, &at))
+        return -1;
+      /* measure() states a loss against ESN0_DB */
+      off[c] = OFF_ESN0_DB - (ESN0_DB - at.loss);
+    }
+  const double from_o
+      = derived_eye (pl, bank[C_O1]->rs->bank, NPHASE, span_of (pl));
+  const double from_m4
+      = derived_eye (pl, bank[C_M4]->rs->bank, NPHASE, span_of (pl));
+  const double gain   = fmin (res[C_O1].loss, res[C_O2].loss) - res[C_M4].loss;
+  const double miss   = fabs (from_m4 - data[C_M4]);
+  const double worse  = off[C_M4] - fmin (off[C_O1], off[C_O2]);
+  const int    passes = gain >= 0.1 && miss <= DERIVED_TOL && worse <= 0.0;
+  printf ("  m1 rule: gain %+.3f dB (bar 0.1); eye derived %+.4f, measured "
+          "%+.4f (o: %+.4f, %+.4f); at %.0f dB loss o1 %.3f o2 %.3f m4 %.3f: "
+          "%s\n",
+          gain, from_m4, data[C_M4], from_o, data[C_O1], OFF_ESN0_DB,
+          off[C_O1], off[C_O2], off[C_M4],
+          passes ? "(m4) passes" : "keep (o)");
+  DP_CHECK_MSG (passes, "(m4) passes the rule registered for m 1");
+  return 0;
+}
+
 /* ── One plan ─────────────────────────────────────────────────────────── */
 
 static int
 run_plan (const plan_t *p)
 {
-  const double              sps     = p->sps;
+  const double sps                  = p->sps;
+  const size_t eye_len              = nsym_eye;
+  eye_lone                          = p->m == 1 ? 16 : 8;
+  eye_span                          = p->m == 1 ? 7 : 3;
+  nsym_eye                          = eye_len * (size_t)eye_lone / 8u;
   int                       clipped = 0;
   dp_RateConverter_state_t *probe   = build (p, sps, RC_ARM_UNIT_NOISE);
   static double             g[GLEN];
@@ -694,7 +943,37 @@ run_plan (const plan_t *p)
               NAME[c], gain, data[c], data[C_O1],
               gain >= 0.1 || pull ? "the ISI-aware arm" : "keep the optimum");
     }
+  if (p->m1_reg && cands == C_N && m1_rule (p, &pl, d, bank, data, delta, res))
+    return 1;
+  /* the eye from the tables, over the neighbors the measurement counts and
+     over all of them */
+  const double d_all = derived_eye (&pl, bo.rs->bank, NPHASE, span_of (&pl));
+  const double d_cut = derived_eye (&pl, bo.rs->bank, NPHASE, eye_span);
+  printf ("  eye of (o) from the tables %+.5f (%+.5f over +-%d), measured "
+          "%+.5f\n",
+          d_all, d_cut, eye_span, data[C_O1]);
+  DP_CHECK_MSG (fabs (d_cut - d_all) <= SPAN_TOL,
+                "the neighbors counted carry the whole response");
+  DP_CHECK_MSG (fabs (d_all - data[C_O1]) <= DERIVED_TOL,
+                "the tables' eye is the measured one");
+  nsym_eye = eye_len;
   /* the instrument */
+  const double q_pin = pulse_pin (&bo, &pl, p, d);
+  const double m_pin = solve_pin (&pl, r, 1.0, bm.rs->bank, NPHASE);
+  const double m4_pin
+      = cands > C_M4 ? solve_pin (&pl, r, s2, bm4.rs->bank, NPHASE) : 0.0;
+  const double nz_o = noise_pin (&bo, p, d, sigma);
+  const double nz_s = noise_pin (&bs, p, d, sigma);
+  printf ("  pins: neighbors %.1e of the symbol; ISI arm's equation %.1e "
+          "(m4 %.1e); measured noise / h'Rh %.4f (sampled %.4f)\n",
+          q_pin, m_pin, m4_pin, nz_o, nz_s);
+  DP_CHECK_MSG (q_pin >= 0.0 && q_pin <= PULSE_TOL,
+                "the neighbors' pulses are the converter's");
+  DP_CHECK_MSG (m_pin <= SOLVE_TOL && m4_pin <= SOLVE_TOL,
+                "the ISI-aware arms satisfy their own equation");
+  DP_CHECK_MSG (fabs (nz_o - 1.0) <= NOISE_TOL
+                    && fabs (nz_s - 1.0) <= NOISE_TOL,
+                "the output's noise is h'Rh");
   DP_CHECK_MSG (qerr <= Q_TOL, "q_0 is the converter's own pulse");
   DP_CHECK_MSG (fabs (lone[C_O1]) <= LONE_TOL,
                 "the optimum arms' lone eye is the designed position");
@@ -739,7 +1018,7 @@ static int
 seed_row (double sps, int arms, double sigma, double *mean, double *rms,
           double *anchor)
 {
-  const plan_t p = { sps, (size_t)TIMING_EST_MATCHED_SPS, 0, 0, 0 };
+  const plan_t p = { sps, (size_t)TIMING_EST_MATCHED_SPS, 0, 0, 0, 0 };
   bank_t       b = { 0 };
   b.rc           = dp_RateConverter_create_matched_scaled (
       TIMING_EST_MATCHED_SPS / sps, 1, RC_PULSE_IANDD, 0.0, 1,
@@ -839,20 +1118,32 @@ main (int argc, char **argv)
       nu       = 64;
       nsym_eye = 112;
       nsym     = 768;
-      cands    = C_M4; /* (m4) is asserted nowhere */
+      cands    = C_M4; /* (m4) is asserted at m 1 alone */
       nsym_mc  = 1024;
       seed_n   = 64;
     }
   /* sps, m; registered, the ISI-aware arm wins there; a CIC at m 2 */
   static const plan_t plans[] = {
-    { 16.0, 2, 1, 0, 1 },  { 32.0, 2, 1, 0, 1 }, { 64.0, 2, 1, 0, 1 },
-    { 67.3, 4, 1, 0, 0 },  { 4.0, 2, 1, 1, 0 },  { 4.004, 2, 0, 0, 0 },
-    { 33.65, 1, 0, 0, 0 },
+    { 16.0, 2, 1, 0, 1, 0 },  { 32.0, 2, 1, 0, 1, 0 },
+    { 64.0, 2, 1, 0, 1, 0 },  { 67.3, 4, 1, 0, 0, 0 },
+    { 4.0, 2, 1, 1, 0, 0 },   { 4.004, 2, 0, 0, 0, 0 },
+    { 33.65, 1, 0, 0, 0, 0 }, { 16.825, 1, 0, 0, 0, 1 },
+    { 67.3, 1, 0, 0, 0, 1 },  { 134.6, 1, 0, 0, 0, 1 },
   };
   printf ("Es/N0 %.1f dB, BPSK held rectangle; eyes and delta in symbols\n",
           ESN0_DB);
+  /* --check leaves (m4) out, and the m 1 plans it is registered over, but
+     for the first of them, which holds the rule's verdict */
+  const int subset = cands;
+  int       held   = 0;
   for (size_t i = 0; i < sizeof plans / sizeof *plans; i++)
-    DP_REQUIRE (!run_plan (&plans[i]));
+    {
+      const int m1 = plans[i].m1_reg;
+      if (m1 && subset != C_N && held++)
+        continue;
+      cands = m1 ? C_N : subset;
+      DP_REQUIRE (!run_plan (&plans[i]));
+    }
   DP_REQUIRE (!seed_table ());
   DP_TEST_END ("validate_ratesync_arm_choice");
 }

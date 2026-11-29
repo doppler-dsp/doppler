@@ -1236,7 +1236,11 @@ WlanObj_mpdu (WlanObject *self, PyObject *args, PyObject *kwds)
   PyArrayObject *header_arr = NULL;
   const uint8_t *header     = NULL;
   size_t         header_len = 0;
-  if (header_obj && header_obj != Py_None)
+  if (header_obj && header_obj != Py_None
+      && !(PyArray_Check (header_obj)
+               ? PyArray_SIZE ((PyArrayObject *)header_obj) == 0
+               : (PyList_Check (header_obj) || PyTuple_Check (header_obj))
+                     && PySequence_Size (header_obj) == 0))
     {
       PyArrayObject *header_got = jm_array_arg (
           header_obj, NPY_UINT8, NPY_ARRAY_C_CONTIGUOUS, "header");
@@ -1245,9 +1249,16 @@ WlanObj_mpdu (WlanObject *self, PyObject *args, PyObject *kwds)
           Py_DECREF (x_arr);
           return NULL;
         }
-      header_arr = header_got;
-      header     = (const uint8_t *)PyArray_DATA (header_arr);
-      header_len = (size_t)PyArray_SIZE (header_arr);
+      if (PyArray_SIZE (header_got) == 0)
+        {
+          Py_DECREF (header_got);
+        }
+      else
+        {
+          header_arr = header_got;
+          header     = (const uint8_t *)PyArray_DATA (header_arr);
+          header_len = (size_t)PyArray_SIZE (header_arr);
+        }
     }
   if (out_obj && out_obj != Py_None)
     {

@@ -40,12 +40,18 @@ SCRIPTS = repo_root() / "scripts"
 ROUND_S = 39.08e-6
 ITERS = 65536
 
+# Every object a module lists has its table: jm refuses a ghost object
+# (gh-2927, from 0.140.0).
 MANIFEST = """\
 [module.accumulator]
 objects = ["acc_f32"]
 
 [module.track]
 objects = ["costas"]
+
+[acc_f32]
+
+[costas]
 """
 
 
@@ -188,9 +194,14 @@ def test_the_family_comes_from_the_fragments(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     (tree / "modules").mkdir()
+    (tree / "objects").mkdir()
     for mod, obj in (("accumulator", "acc_f32"), ("track", "costas")):
         (tree / "modules" / f"{mod}.toml").write_text(
             f'[module.{mod}]\nobjects = ["{obj}"]\n', encoding="utf-8"
+        )
+        # each listed object has its table (jm gh-2927)
+        (tree / "objects" / f"{obj}.toml").write_text(
+            f"[{obj}]\n", encoding="utf-8"
         )
     data = _load().page_data(str(tree))
     assert _row(data, "c:costas::steps")["fam"] == "track"
@@ -750,7 +761,8 @@ def test_a_module_with_no_family_names_the_file(tmp_path: Path) -> None:
     rel = {"v0.73.0": [_c("costas::steps", 1e-3, 4096, {"unit": "sample"})]}
     tree = _tree(tmp_path, rel, exempt=["c:costas::steps"])
     (tree / "just-makeit.toml").write_text(
-        MANIFEST + '\n[module.newmod]\nobjects = ["x"]\n', encoding="utf-8"
+        MANIFEST + '\n[module.newmod]\nobjects = ["x"]\n\n[x]\n',
+        encoding="utf-8",
     )
     bad = _load().label_problems(str(tree))
     assert any(

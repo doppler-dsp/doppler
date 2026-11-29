@@ -962,9 +962,12 @@ rc_ml_bank (dp_RateConverter_state_t *s, int n_pre, double bank_sps, size_t nt,
           ok = 0;
           break;
         }
-      c[a] = sqrt (e);
-      /* the arm scaled to return the symbol, or to unit noise gain */
-      const double scale = s->arm_scale == RC_ARM_UNIT_NOISE ? c[a] : e;
+      /* the arm scaled to return the symbol, or to unit noise gain; c is
+         the factor from THIS bank's y to the unit-noise arm, so 1 when the
+         bank already is the unit-noise arm */
+      const int    unit_noise = s->arm_scale == RC_ARM_UNIT_NOISE;
+      const double scale      = unit_noise ? sqrt (e) : e;
+      c[a]                    = unit_noise ? 1.0 : sqrt (e);
       /* d/dtau in symbols: a lag of one bank sample is 1/bank_sps symbol,
          and a later lag is an EARLIER symbol on the arm's clock */
       const double per = bank_sps / (2.0 * RC_ML_DLAG);

@@ -1688,6 +1688,12 @@ test_rectangle_arms_follow_the_fraction (void)
         0.99, 0, RC_PULSE_IANDD, 0.0, 1, 3.663, 1024, RC_ARM_UNIT_NOISE);
     DP_REQUIRE (u != NULL);
     const size_t m = dp_RateConverter_execute (u, nz, M, ny, M);
+    /* ml_c is the factor from THIS bank's y to the unit-noise arm, so 1 on
+       a bank that already is the unit-noise arm. */
+    int all_one = 1;
+    for (size_t a = 0; a < 1024; a++)
+      all_one &= u->ml_c[a] == 1.0;
+    DP_CHECK (all_one);
     dp_RateConverter_destroy (u);
     double p = 0.0;
     for (size_t i = 64; i < m; i++)
@@ -1697,6 +1703,38 @@ test_rectangle_arms_follow_the_fraction (void)
     printf ("  rectangle: unit-noise arms pass white noise at power %.4f\n",
             p);
     DP_CHECK (fabs (p - 1.0) < 0.01);
+
+    /* On a symbol-out bank, ml_c is that factor measured: at a whole
+       decimation (rate 1/4, so every output reads one arm) the unit-noise
+       and symbol-out converters' noise powers differ by c^2 at that arm,
+       and the measured c must be one of the stored ones. */
+    double                    pw[2] = { 0.0, 0.0 };
+    dp_RateConverter_state_t *sy    = NULL;
+    for (int k = 0; k < 2; k++)
+      {
+        dp_RateConverter_state_t *r = dp_RateConverter_create_matched_scaled (
+            0.25, 0, RC_PULSE_IANDD, 0.0, 1, 4.0, 1024,
+            k ? RC_ARM_SYMBOL : RC_ARM_UNIT_NOISE);
+        DP_REQUIRE (r != NULL);
+        const size_t mk = dp_RateConverter_execute (r, nz, M, ny, M);
+        for (size_t i = 64; i < mk; i++)
+          pw[k] += (double)(crealf (ny[i]) * crealf (ny[i])
+                            + cimagf (ny[i]) * cimagf (ny[i]));
+        pw[k] /= (double)(mk - 64);
+        if (k)
+          sy = r;
+        else
+          dp_RateConverter_destroy (r);
+      }
+    const double cm   = sqrt (pw[0] / pw[1]);
+    double       best = INFINITY;
+    for (size_t a = 0; a < 1024; a++)
+      best = fmin (best, fabs (sy->ml_c[a] - cm) / cm);
+    printf ("  rectangle: symbol-out ml_c is the measured factor %.4f to "
+            "within %.1e\n",
+            cm, best);
+    DP_CHECK (best < 1e-3);
+    dp_RateConverter_destroy (sy);
     free (nz);
     free (ny);
   }

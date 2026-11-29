@@ -2015,6 +2015,68 @@ test_rectangle_optimum_eye_is_the_designed_position (void)
   return 0;
 }
 
+/* The eyes read from the tables (docs/design/ratesync-timing.md 9.1;
+ * validate_ratesync_arm_choice holds them to the eye measured through the
+ * converter). A lone symbol's is the designed position. Random data's is
+ * too where an arm's neighbors barely reach it, two outputs a symbol or
+ * more; at one output a symbol an arm spans about ten symbols and the
+ * data eye is 0.0078 later. A sum cut at three neighbors a side reads
+ * 0.0062 there, so the value below is also the case for the span. */
+static int
+test_eyes_from_the_tables (void)
+{
+  static const struct
+  {
+    double sps, m, data;
+  } rows[] = {
+    { 16.0, 2, 0.0 }, { 64.0, 2, 0.0 },  { 67.3, 4, 0.0 },
+    { 4.0, 2, 0.0 },  { 4.004, 2, 0.0 }, { 33.65, 1, 0.0078 },
+  };
+  for (size_t i = 0; i < sizeof rows / sizeof *rows; i++)
+    {
+      double got[2];
+      for (int k = 0; k < 2; k++)
+        {
+          dp_RateConverter_state_t *rc
+              = dp_RateConverter_create_matched_scaled (
+                  rows[i].m / rows[i].sps, 1, RC_PULSE_IANDD, 0.0, 1,
+                  rows[i].m, 1024, k ? RC_ARM_SYMBOL : RC_ARM_UNIT_NOISE);
+          DP_REQUIRE (rc != NULL);
+          got[k] = dp_RateConverter_get_data_eye (rc);
+          DP_CHECK_NEAR (got[k], rows[i].data, 5e-4);
+          DP_CHECK_NEAR (dp_RateConverter_get_lone_eye (rc), 0.0, 5e-4);
+          dp_RateConverter_destroy (rc);
+        }
+      /* the two kinds scale the same arms, and the eye reads them at unit
+         noise gain */
+      DP_CHECK_NEAR (got[0], got[1], 1e-6);
+    }
+  return 0;
+}
+
+/* No optimum rectangle bank, no eye: NaN, never a number that reads as
+   "at the designed position". */
+static void
+test_eyes_refused_without_optimum_arms (void)
+{
+  dp_RateConverter_state_t *rc[3] = {
+    dp_RateConverter_create_matched (0.125, 1, RC_PULSE_IANDD, 0.0, 1, 2.0,
+                                     1024),
+    dp_RateConverter_create (0.125, 1),
+    dp_RateConverter_create_matched_scaled (0.125, 1, RC_PULSE_RRC, 0.35, 8,
+                                            2.0, 1024, RC_ARM_UNIT_NOISE),
+  };
+  for (int i = 0; i < 3; i++)
+    {
+      DP_CHECK (rc[i] != NULL);
+      if (!rc[i])
+        continue;
+      DP_CHECK (isnan (dp_RateConverter_get_data_eye (rc[i])));
+      DP_CHECK (isnan (dp_RateConverter_get_lone_eye (rc[i])));
+      dp_RateConverter_destroy (rc[i]);
+    }
+}
+
 static void
 test_pre_terminal_tap_on_a_cascade_with_no_fractional_tail (void)
 {
@@ -3604,6 +3666,8 @@ main (void)
   DP_CHECK (test_rectangle_arms_follow_the_fraction () == 0);
   DP_CHECK (test_rectangle_optimum_arms_behind_the_stages () == 0);
   DP_CHECK (test_rectangle_optimum_eye_is_the_designed_position () == 0);
+  DP_CHECK (test_eyes_from_the_tables () == 0);
+  test_eyes_refused_without_optimum_arms ();
   test_matched_cascade_returns_the_symbol_amplitude ();
   test_matched_push_equals_block ();
   test_pre_terminal_tap_on_a_cascade_with_no_fractional_tail ();

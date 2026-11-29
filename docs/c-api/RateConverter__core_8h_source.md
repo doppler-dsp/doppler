@@ -215,6 +215,10 @@ size_t dp_RateConverter_execute_ctrl_push_pair (
 
 int dp_RateConverter_has_derivative (const dp_RateConverter_state_t *s);
 
+double dp_RateConverter_get_data_eye (const dp_RateConverter_state_t *s);
+
+double dp_RateConverter_get_lone_eye (const dp_RateConverter_state_t *s);
+
 double dp_RateConverter_get_bank_sps (const dp_RateConverter_state_t *s);
 
 double dp_RateConverter_get_rate (const dp_RateConverter_state_t *s);

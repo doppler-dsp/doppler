@@ -108,9 +108,6 @@ static int    seed_n   = 1024; /* estimates a seed figure                 */
    SKIP is a multiple of both spacings. */
 static int eye_lone = 8; /* one lone symbol in this many             */
 static int eye_span = 3; /* neighbors counted, each side             */
-#define SPAN_TOL                                                              \
-  1e-4 /* symbols: what the neighbors left out move                           \
-          the eye                                  */
 #define EYE_LONE eye_lone
 #define SKIP 16       /* symbols left for the cascade to fill            */
 #define EYE_SPAN 0.08 /* delta searched, each side, symbols              */
@@ -766,39 +763,15 @@ noise_pin (const bank_t *b, const plan_t *p, size_t d, double sigma)
 /* derived eye against measured, symbols: the largest gap is 1.0e-3, sps 4
    behind a halfband, part the arm phase's truncation and part not known
    (#3465) */
+#define DERIVED_TOL_M1 8e-4
 #define DERIVED_TOL 1.5e-3
-
-/* The data eye from the tables alone, as a build could derive it: the
-   vertex of sum_n (h_a' q_{n - delta})^2 over the arms. */
-static double
-derived_eye (const place_t *pl, const float *bank, size_t np, int nn)
-{
-  const size_t nt = pl->nt;
-  double       v[EYE_N];
-  for (int i = 0; i < EYE_N; i++)
-    {
-      const double delta = -EYE_SPAN + i * EYE_STEP;
-      v[i]               = 0.0;
-      for (size_t a = 0; a < np; a += 4)
-        for (int n = -nn; n <= nn; n++)
-          {
-            double q[MAXT], y = 0.0;
-            pulse_at (pl, (double)a / (double)np, n - delta, q);
-            for (size_t t = 0; t < nt; t++)
-              y += q[t] * (double)bank[a * nt + t];
-            v[i] += y * y;
-          }
-    }
-  return peak (v);
-}
 
 /* (m4)'s rule, as posted on #3442 before these plans were run: 0.1 dB on
    the better of (o1), (o2); its eye derivable within 0.002 symbol; and, the
    4 dB bank read at 10 dB, no worse than they are. */
 static int
-m1_rule (const plan_t *p, const place_t *pl, size_t d,
-         const bank_t *const bank[], const double *data, const double *delta,
-         const res_t *res)
+m1_rule (const plan_t *p, size_t d, const bank_t *const bank[],
+         const double *data, const double *delta, const res_t *res)
 {
   const double sigma
       = AMP * sqrt (p->sps / (2.0 * pow (10.0, OFF_ESN0_DB / 10.0)));
@@ -813,10 +786,8 @@ m1_rule (const plan_t *p, const place_t *pl, size_t d,
       /* measure() states a loss against ESN0_DB */
       off[c] = OFF_ESN0_DB - (ESN0_DB - at.loss);
     }
-  const double from_o
-      = derived_eye (pl, bank[C_O1]->rs->bank, NPHASE, span_of (pl));
-  const double from_m4
-      = derived_eye (pl, bank[C_M4]->rs->bank, NPHASE, span_of (pl));
+  const double from_o  = dp_RateConverter_get_data_eye (bank[C_O1]->rc);
+  const double from_m4 = dp_RateConverter_get_data_eye (bank[C_M4]->rc);
   const double gain   = fmin (res[C_O1].loss, res[C_O2].loss) - res[C_M4].loss;
   const double miss   = fabs (from_m4 - data[C_M4]);
   const double worse  = off[C_M4] - fmin (off[C_O1], off[C_O2]);
@@ -946,18 +917,16 @@ run_plan (const plan_t *p)
               NAME[c], gain, data[c], data[C_O1],
               gain >= 0.1 || pull ? "the ISI-aware arm" : "keep the optimum");
     }
-  if (p->m1_reg && cands == C_N && m1_rule (p, &pl, d, bank, data, delta, res))
+  if (p->m1_reg && cands == C_N && m1_rule (p, d, bank, data, delta, res))
     return 1;
-  /* the eye from the tables, over the neighbors the measurement counts and
-     over all of them */
-  const double d_all = derived_eye (&pl, bo.rs->bank, NPHASE, span_of (&pl));
-  const double d_cut = derived_eye (&pl, bo.rs->bank, NPHASE, eye_span);
-  printf ("  eye of (o) from the tables %+.5f (%+.5f over +-%d), measured "
-          "%+.5f\n",
-          d_all, d_cut, eye_span, data[C_O1]);
-  DP_CHECK_MSG (fabs (d_cut - d_all) <= SPAN_TOL,
-                "the neighbors counted carry the whole response");
-  DP_CHECK_MSG (fabs (d_all - data[C_O1]) <= DERIVED_TOL,
+  /* The library's eye from the tables, held to the one measured through the
+     converter. At m 1 the bound is tighter: a measurement cut at three
+     neighbors a side reads 0.0016 short there, which it must refuse. */
+  const double tables = dp_RateConverter_get_data_eye (bo.rc);
+  printf ("  eye of (o) from the tables %+.5f, measured %+.5f\n", tables,
+          data[C_O1]);
+  DP_CHECK_MSG (fabs (tables - data[C_O1])
+                    <= (p->m == 1 ? DERIVED_TOL_M1 : DERIVED_TOL),
                 "the tables' eye is the measured one");
   nsym_eye = eye_len;
   /* the instrument */

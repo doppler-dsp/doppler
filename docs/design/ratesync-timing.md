@@ -606,13 +606,16 @@ the ISI-aware one with its noise weighted for the level it runs at,
 sample over the squared amplitude at Es/N0 4 dB. It is the best arm
 measured there: on sps 16.825, 67.3 and 134.6 it loses 1.54 dB, 0.45 dB
 less than `o`, its eye is 0.048 off the designed position and derived
-from the tables within 0.002, and at 10 dB the same bank is still 2.61 dB
+from the tables to 0.0002, and at 10 dB the same bank is still 2.61 dB
 down, against `o`'s 4.13. That passes the rule fixed for it (#3442). It
 is not built.
 
 At one output a symbol an arm reaches about ten symbols, so an eye there
 sums every neighbor it reaches, and not the three each side that carry
 it at `m >= 2`.
+
+A detector reads the eye from the tables with
+`dp_RateConverter_get_data_eye()`, once, when it is built.
 
 The eye from the tables and the one measured through the converter differ
 by up to 0.001 symbol. Behind a CIC at a whole decimation that is the arm

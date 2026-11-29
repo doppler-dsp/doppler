@@ -448,7 +448,7 @@ double* dp_RateConverter_state_t::ml_c;
 
 
 
-each arm's unit-noise scale, sqrt(q'R^-1 q): the factor from the symbol the arm returns to the unit-noise arm the detector reads 
+per arm, the factor from THIS bank's y to the unit-noise arm the detector reads: sqrt(q'R^-1 q) on RC\_ARM\_SYMBOL, 1 on RC\_ARM\_UNIT\_NOISE 
  
 
 

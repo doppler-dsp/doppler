@@ -15,6 +15,7 @@
 #include "doppler/dp_complex.h"
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 #include "doppler/lo/lo_core.h"
 #include "doppler/RateConverter/RateConverter_core.h"
 #include "doppler/resamp/resamp_core.h"
@@ -47,6 +48,10 @@ extern "C"
   dp_ddcr_state_t *dp_ddcr_create_matched (double norm_freq, double rate, int pulse,
                                      double beta, size_t span,
                                      double pulse_sps, size_t num_phases);
+
+  dp_ddcr_state_t *dp_ddcr_create_matched_scaled (
+      double norm_freq, double rate, int pulse, double beta, size_t span,
+      double pulse_sps, size_t num_phases, int arms);
 
   void dp_ddcr_destroy (dp_ddcr_state_t *s);
 
@@ -108,6 +113,14 @@ extern "C"
                                       float _Complex *out, size_t max_out,
                                       float _Complex *lo_out, int *n_lo,
                                       float _Complex *pre_out, int *n_pre);
+
+  size_t dp_ddcr_execute_ctrl_push_pair (
+      dp_ddcr_state_t *s, float x, double rate_ctrl, double freq_ctrl,
+      float _Complex *out, float _Complex *dout, uint32_t *arm, double *cu,
+      size_t max_out, float _Complex *lo_out, int *n_lo,
+      float _Complex *pre_out, int *n_pre);
+
+  int dp_ddcr_has_derivative (const dp_ddcr_state_t *s);
 
   double dp_ddcr_get_bank_sps (const dp_ddcr_state_t *s);
 

@@ -13,6 +13,7 @@ _Digital Down-Converter — composes LO + RateConverter cascade._ [More...](#det
 * `#include "doppler/dp_complex.h"`
 * `#include <stdbool.h>`
 * `#include <stddef.h>`
+* `#include <stdint.h>`
 * `#include "doppler/lo/lo_core.h"`
 * `#include "doppler/RateConverter/RateConverter_core.h"`
 * `#include "doppler/resamp/resamp_core.h"`
@@ -76,12 +77,14 @@ _Digital Down-Converter — composes LO + RateConverter cascade._ [More...](#det
 | ---: | :--- |
 |  [**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* | [**dp\_ddc\_create**](#function-dp_ddc_create) (double norm\_freq, double rate) <br>_Create a complex-input Digital Down-Converter. Allocates internal state for the LO and RateConverter cascade. The RateConverter selects the cheapest multi-stage decimation chain (CIC + optional halfband + polyphase resampler) for the given rate._  |
 |  [**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* | [**dp\_ddc\_create\_matched**](#function-dp_ddc_create_matched) (double norm\_freq, double rate, int pulse, double beta, size\_t span, double pulse\_sps, size\_t num\_phases) <br>_Create a DDC whose cascade's terminal stage IS a matched filter._  |
+|  [**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* | [**dp\_ddc\_create\_matched\_scaled**](#function-dp_ddc_create_matched_scaled) (double norm\_freq, double rate, int pulse, double beta, size\_t span, double pulse\_sps, size\_t num\_phases, int arms) <br>[_**dp\_ddc\_create\_matched()**_](ddc__core_8h.md#function-dp_ddc_create_matched) _, with the terminal stage's arm kind chosen._ |
 |  void | [**dp\_ddc\_destroy**](#function-dp_ddc_destroy) ([**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* state) <br>_Free all resources held by a DDC instance. Releases the RateConverter and LO substructures, then the struct itself. Passing NULL is a no-op._  |
 |  size\_t | [**dp\_ddc\_execute**](#function-dp_ddc_execute) ([**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* state, const float \_Complex \* x, size\_t x\_len, float \_Complex \* out, size\_t max\_out) <br>_Mix and resample a block of CF32 samples. Multiplies each input sample by the current LO phasor (advancing the NCO phase per sample), then feeds the mixed block into the RateConverter. The resampler maintains history across calls, so arbitrary block sizes produce contiguous output with no edge artefacts. Output length ≈ x\_len \* rate (varies by ±1 due to polyphase indexing)._  |
 |  size\_t | [**dp\_ddc\_execute\_ctrl**](#function-dp_ddc_execute_ctrl) ([**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* state, const float \_Complex \* x, size\_t x\_len, double rate\_ctrl, double freq\_ctrl, float \_Complex \* out, size\_t max\_out) <br>_Mix and resample a block, steering both control ports._  |
 |  size\_t | [**dp\_ddc\_execute\_ctrl\_max\_out**](#function-dp_ddc_execute_ctrl_max_out) ([**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* state, size\_t x\_len) <br>_Maximum output samples one execute\_ctrl() of x\_len inputs can produce._  |
 |  size\_t | [**dp\_ddc\_execute\_ctrl\_push**](#function-dp_ddc_execute_ctrl_push) ([**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* state, float \_Complex x, double rate\_ctrl, double freq\_ctrl, float \_Complex \* out, size\_t max\_out) <br>_Push ONE input sample; emit whatever outputs it completes._  |
 |  size\_t | [**dp\_ddc\_execute\_ctrl\_push\_max\_out**](#function-dp_ddc_execute_ctrl_push_max_out) ([**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* state) <br>_Output-buffer capacity for one execute\_ctrl\_push() call._  |
+|  size\_t | [**dp\_ddc\_execute\_ctrl\_push\_pair**](#function-dp_ddc_execute_ctrl_push_pair) ([**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* s, float \_Complex x, double rate\_ctrl, double freq\_ctrl, float \_Complex \* out, float \_Complex \* dout, uint32\_t \* arm, double \* cu, size\_t max\_out, float \_Complex \* lo\_out, int \* n\_lo, float \_Complex \* pre\_out, int \* n\_pre) <br>[_**dp\_ddc\_execute\_ctrl\_push\_tap2()**_](ddc__core_8h.md#function-dp_ddc_execute_ctrl_push_tap2) _, also returning each output's derivative-bank value, its arm and the factor to the unit-noise arm._ |
 |  size\_t | [**dp\_ddc\_execute\_ctrl\_push\_tap**](#function-dp_ddc_execute_ctrl_push_tap) ([**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* state, float \_Complex x, double rate\_ctrl, double freq\_ctrl, float \_Complex \* out, size\_t max\_out, float \_Complex \* lo\_out, int \* n\_lo) <br>[_**dp\_ddc\_execute\_ctrl\_push()**_](ddc__core_8h.md#function-dp_ddc_execute_ctrl_push) _that also hands back the post-LO sample._ |
 |  size\_t | [**dp\_ddc\_execute\_ctrl\_push\_tap2**](#function-dp_ddc_execute_ctrl_push_tap2) ([**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* state, float \_Complex x, double rate\_ctrl, double freq\_ctrl, float \_Complex \* out, size\_t max\_out, float \_Complex \* lo\_out, int \* n\_lo, float \_Complex \* pre\_out, int \* n\_pre) <br>[_**dp\_ddc\_execute\_ctrl\_push\_tap()**_](ddc__core_8h.md#function-dp_ddc_execute_ctrl_push_tap) _, plus the PRE-TERMINAL tap._ |
 |  size\_t | [**dp\_ddc\_execute\_max\_out**](#function-dp_ddc_execute_max_out) ([**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* state, size\_t x\_len) <br>_Maximum output samples one execute() of x\_len inputs can produce._  |
@@ -91,6 +94,7 @@ _Digital Down-Converter — composes LO + RateConverter cascade._ [More...](#det
 |  double | [**dp\_ddc\_get\_norm\_freq**](#function-dp_ddc_get_norm_freq) (const [**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* state) <br>_Return the current LO normalised frequency (cycles/sample)._  |
 |  double | [**dp\_ddc\_get\_rate**](#function-dp_ddc_get_rate) (const [**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* state) <br>_Return the configured output/input rate ratio (read-only). The rate is fixed at create time; change it by destroying and recreating the DDC with the new value._  |
 |  void | [**dp\_ddc\_get\_state**](#function-dp_ddc_get_state) (const [**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* state, void \* blob) <br>_Serialize_ `state's` _LO + RateConverter state into_`blob` _._ |
+|  int | [**dp\_ddc\_has\_derivative**](#function-dp_ddc_has_derivative) (const [**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* s) <br>_Whether the cascade carries the derivative bank_ [_**dp\_ddc\_execute\_ctrl\_push\_pair()**_](ddc__core_8h.md#function-dp_ddc_execute_ctrl_push_pair) _reads._ |
 |  void | [**dp\_ddc\_reset**](#function-dp_ddc_reset) ([**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* state) <br>_Zero LO phase and resampler history. After reset, the next execute call produces the same output as the first execute after create — useful for reproducible block-by-block processing or looped test fixtures. Also clears the cascade's sticky CIC clip flag (see_ [_**dp\_ddc\_get\_clipped()**_](ddc__core_8h.md#function-dp_ddc_get_clipped) _). The configured norm\_freq and rate are kept._ |
 |  size\_t | [**dp\_ddc\_run**](#function-dp_ddc_run) ([**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* state, const void \* state\_in, void \* state\_out, const float \_Complex \* in, size\_t n\_in, float \_Complex \* out, size\_t max\_out) <br>_Pure run:_ `(state_in, input) -> (state_out, output)` _; either blob may be NULL (NULL in = current; NULL out = discard)._ |
 |  void | [**dp\_ddc\_set\_norm\_freq**](#function-dp_ddc_set_norm_freq) ([**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* state, double val) <br>_Retune the LO without resetting phase or resampler history. Updates the NCO phase increment atomically so the carrier shift changes seamlessly across block boundaries. The resampler history and LO phase accumulator are left intact, avoiding the transient that a full reset would cause._  |
@@ -336,6 +340,57 @@ A heap-allocated state owned by the caller (free it with [**dp\_ddc\_destroy()**
 0.125
 ```
  
+
+
+        
+
+<hr>
+
+
+
+### function dp\_ddc\_create\_matched\_scaled 
+
+[_**dp\_ddc\_create\_matched()**_](ddc__core_8h.md#function-dp_ddc_create_matched) _, with the terminal stage's arm kind chosen._
+```C++
+dp_ddc_state_t * dp_ddc_create_matched_scaled (
+    double norm_freq,
+    double rate,
+    int pulse,
+    double beta,
+    size_t span,
+    double pulse_sps,
+    size_t num_phases,
+    int arms
+) 
+```
+
+
+
+The arm kind passes straight through to [**dp\_RateConverter\_create\_matched\_scaled()**](RateConverter__core_8h.md#function-dp_rateconverter_create_matched_scaled), and that function's documentation holds here unchanged. RC\_ARM\_SAMPLED is what [**dp\_ddc\_create\_matched()**](ddc__core_8h.md#function-dp_ddc_create_matched) builds, and Gardner and the DTTL read these arms. RC\_ARM\_SYMBOL and RC\_ARM\_UNIT\_NOISE build the optimum arms with the derivative tables beside them, which a derivative-bank timing detector reads through [**dp\_ddc\_execute\_ctrl\_push\_pair()**](ddc__core_8h.md#function-dp_ddc_execute_ctrl_push_pair) (docs/design/ratesync-timing.md, 9.1). [**dp\_ddcr\_create\_matched\_scaled()**](ddcr__core_8h.md#function-dp_ddcr_create_matched_scaled) is the real-input twin.
+
+
+
+
+**Parameters:**
+
+
+* `norm_freq` As [**dp\_ddc\_create\_matched()**](ddc__core_8h.md#function-dp_ddc_create_matched). 
+* `rate` As [**dp\_ddc\_create\_matched()**](ddc__core_8h.md#function-dp_ddc_create_matched). 
+* `pulse` As [**dp\_ddc\_create\_matched()**](ddc__core_8h.md#function-dp_ddc_create_matched). 
+* `beta` As [**dp\_ddc\_create\_matched()**](ddc__core_8h.md#function-dp_ddc_create_matched). 
+* `span` As [**dp\_ddc\_create\_matched()**](ddc__core_8h.md#function-dp_ddc_create_matched). 
+* `pulse_sps` As [**dp\_ddc\_create\_matched()**](ddc__core_8h.md#function-dp_ddc_create_matched). 
+* `num_phases` As [**dp\_ddc\_create\_matched()**](ddc__core_8h.md#function-dp_ddc_create_matched). 
+* `arms` RC\_ARM\_SAMPLED, RC\_ARM\_SYMBOL or RC\_ARM\_UNIT\_NOISE. 
+
+
+
+**Returns:**
+
+As [**dp\_ddc\_create\_matched()**](ddc__core_8h.md#function-dp_ddc_create_matched), and NULL for an `arms` that is none of the three. 
+
+
+
 
 
         
@@ -627,6 +682,67 @@ A single input completes at most `ceil(rate) + 1` output periods; the binding ha
 **Returns:**
 
 `(size_t)max(rate, 1.0) + 2` samples. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_ddc\_execute\_ctrl\_push\_pair 
+
+[_**dp\_ddc\_execute\_ctrl\_push\_tap2()**_](ddc__core_8h.md#function-dp_ddc_execute_ctrl_push_tap2) _, also returning each output's derivative-bank value, its arm and the factor to the unit-noise arm._
+```C++
+size_t dp_ddc_execute_ctrl_push_pair (
+    dp_ddc_state_t * s,
+    float _Complex x,
+    double rate_ctrl,
+    double freq_ctrl,
+    float _Complex * out,
+    float _Complex * dout,
+    uint32_t * arm,
+    double * cu,
+    size_t max_out,
+    float _Complex * lo_out,
+    int * n_lo,
+    float _Complex * pre_out,
+    int * n_pre
+) 
+```
+
+
+
+The front end ahead of the cascade is the tap call's, verbatim: one body serves both. The cascade's part is [**dp\_RateConverter\_execute\_ctrl\_push\_pair()**](RateConverter__core_8h.md#function-dp_rateconverter_execute_ctrl_push_pair). `out` is bit for bit the tap call's output, and `dout`, `arm` and `cu` are as that call documents. A derivative-bank detector forms `Re{ conj(cu y) dy }` from them and holds no table of its own. A front end with no derivative table ([**dp\_ddc\_has\_derivative()**](ddc__core_8h.md#function-dp_ddc_has_derivative) is 0) writes 0 to `dout` and `cu`. [**dp\_ddcr\_execute\_ctrl\_push\_pair()**](ddcr__core_8h.md#function-dp_ddcr_execute_ctrl_push_pair) is the real-input twin.
+
+
+
+
+**Parameters:**
+
+
+* `s` Must be non-NULL. 
+* `x` One input sample. 
+* `rate_ctrl` As [**dp\_ddc\_execute\_ctrl\_push\_tap2()**](ddc__core_8h.md#function-dp_ddc_execute_ctrl_push_tap2). 
+* `freq_ctrl` As [**dp\_ddc\_execute\_ctrl\_push\_tap2()**](ddc__core_8h.md#function-dp_ddc_execute_ctrl_push_tap2). 
+* `out` Terminal outputs. 
+* `dout` Derivative-bank values, parallel to `out`. Non-NULL. 
+* `arm` Arm indices, parallel to `out`. Non-NULL. 
+* `cu` Factors to the unit-noise arm, parallel to `out`. Non-NULL. 
+* `max_out` Capacity of `out`, `dout`, `arm` and `cu`. 
+* `lo_out` As [**dp\_ddc\_execute\_ctrl\_push\_tap2()**](ddc__core_8h.md#function-dp_ddc_execute_ctrl_push_tap2); may be NULL. 
+* `n_lo` As [**dp\_ddc\_execute\_ctrl\_push\_tap2()**](ddc__core_8h.md#function-dp_ddc_execute_ctrl_push_tap2); may be NULL. 
+* `pre_out` As [**dp\_ddc\_execute\_ctrl\_push\_tap2()**](ddc__core_8h.md#function-dp_ddc_execute_ctrl_push_tap2); may be NULL. 
+* `n_pre` As [**dp\_ddc\_execute\_ctrl\_push\_tap2()**](ddc__core_8h.md#function-dp_ddc_execute_ctrl_push_tap2); may be NULL. 
+
+
+
+**Returns:**
+
+Number of terminal outputs written. 
 
 
 
@@ -1019,6 +1135,43 @@ void dp_ddc_get_state (
 
 * `state` Must be non-NULL; not modified. 
 * `blob` Caller-owned buffer of at least [**dp\_ddc\_state\_bytes()**](ddc__core_8h.md#function-dp_ddc_state_bytes) bytes. 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_ddc\_has\_derivative 
+
+_Whether the cascade carries the derivative bank_ [_**dp\_ddc\_execute\_ctrl\_push\_pair()**_](ddc__core_8h.md#function-dp_ddc_execute_ctrl_push_pair) _reads._
+```C++
+int dp_ddc_has_derivative (
+    const dp_ddc_state_t * s
+) 
+```
+
+
+
+Forwarded from [**dp\_RateConverter\_has\_derivative()**](RateConverter__core_8h.md#function-dp_rateconverter_has_derivative). A derivative-bank detector checks this when it is built.
+
+
+
+
+**Parameters:**
+
+
+* `s` Must be non-NULL. 
+
+
+
+**Returns:**
+
+1 or 0. 
+
 
 
 

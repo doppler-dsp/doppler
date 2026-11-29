@@ -58,10 +58,26 @@ RUN set -eu; \
 # (without it the action falls back to a history-less tarball); jq for the
 # workflow scripts. Every request is bounded, so a stall becomes an error
 # the retries cover (just-makeit#1792).
-RUN apt-get -o Acquire::https::Verify-Peer=false -o Acquire::Retries=3 \
-        -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update \
- && apt-get -o Acquire::https::Verify-Peer=false -o Acquire::Retries=3 \
+#
+# The retry count covers an outage, and is derived, not picked. apt >= 2.3
+# waits min(2^k, Delay::Maximum) s before retry k (apt 2.8.3
+# apt-pkg/acquire-worker.cc:644-651), and its default of 3 retries buys 7 s.
+# A mirror outage on doppler's CI (doppler#3452, job 141279958291) was still
+# failing after 104 s; its end was not observed, so 104 s is a floor. 8
+# retries at a 30 s cap wait 1+2+4+8+16+30+30+30 = 121 s, the fewest that
+# cover it. Error-Mode=any (`--error-on=any` as a config key) makes a failed
+# index fetch fail the update, where apt otherwise exits 0 with a `W:` line
+# and the install fails later on "Unable to locate package". A project that
+# vendors this file holds these literals to its own declaration (doppler:
+# the Makefile's APT_OPTS, `make lint-apt-stall`).
+RUN apt-get -o Acquire::https::Verify-Peer=false \
         -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 \
+        -o Acquire::Retries=8 -o Acquire::Retries::Delay::Maximum=30 \
+        -o APT::Update::Error-Mode=any update \
+ && apt-get -o Acquire::https::Verify-Peer=false \
+        -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 \
+        -o Acquire::Retries=8 -o Acquire::Retries::Delay::Maximum=30 \
+        -o APT::Update::Error-Mode=any \
         install -y --no-install-recommends \
         ca-certificates curl git jq make sudo xz-utils \
  && rm -rf /var/lib/apt/lists/*

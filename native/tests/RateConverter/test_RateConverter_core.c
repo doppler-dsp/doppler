@@ -1998,6 +1998,23 @@ test_matched_set_rate_keeps_pulse (void)
       DP_CHECK (strstr (buf, "FIR") == NULL);
       dp_RateConverter_destroy (m);
     }
+  /* The rectangle re-plans with its optimum arms' tables: rebuilt for the
+     new plan, and the old ones freed once, with the old stages. A copy
+     that carried the old tables into the rebuild freed them twice
+     (glibc: "double free or corruption", abort). */
+  dp_RateConverter_state_t *r = dp_RateConverter_create_matched (
+      0.99, 0, RC_PULSE_IANDD, 0.0, 1, 3.663, 1024);
+  DP_CHECK (r != NULL);
+  if (r)
+    {
+      const double *c0 = r->ml_c;
+      dp_RateConverter_set_rate (r, 0.5);
+      DP_CHECK (r->ml_c != NULL && r->ml_dh != NULL);
+      DP_CHECK (r->ml_c != c0);
+      dp_RateConverter_set_rate (r, 0.125);
+      DP_CHECK (r->ml_c != NULL && r->ml_dh != NULL);
+      dp_RateConverter_destroy (r);
+    }
 }
 
 /* A capped CIC must not cost the cascade its RATE.

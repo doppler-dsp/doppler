@@ -78,6 +78,10 @@ extern "C"
 
     float *bank; /**< Owned copy of the bank: num_phases x num_taps,
                       row-major (one row per arm). */
+    float *dbank; /**< Owned copy of an optional second bank of the first's
+                       shape (dp_resamp_set_dbank()), read at the same arm
+                       by the paired calls; NULL when there is none.
+                       Config, never in a blob. */
 
     /* execute state */
     uint32_t phase; /**< dp_resamp_execute() phase accumulator (32-bit
@@ -446,6 +450,88 @@ extern "C"
   size_t dp_resamp_execute_ctrl_push (resamp_state_t *state, float _Complex x,
                                    double ctrl, float _Complex *out,
                                    size_t max_out);
+
+  /* ------------------------------------------------------------------
+   * The paired output: a second bank read at the same arm
+   * ------------------------------------------------------------------ */
+
+  /**
+   * @brief Attach a second bank, read beside the first at the same arm.
+   *
+   * The derivative-bank timing detector (docs/design/ratesync-timing.md,
+   * §2 and §9.1) reads two dot products over one delay line at one timing
+   * hypothesis: the arm `bank[p]` and its derivative `dbank[p]`. One phase
+   * word selects `p` for both, so the pair cannot read two hypotheses. The
+   * second bank has the first's shape by definition, `num_phases x
+   * num_taps` row-major, so the shape is not an argument.
+   *
+   * Config, like the first bank: copied here, owned, freed by
+   * dp_resamp_destroy(), and never packed into a blob, so a blob taken with
+   * a second bank resumes on a resampler without one and returns the same
+   * outputs.
+   *
+   * @param state  Must be non-NULL.
+   * @param dbank  `num_phases x num_taps` floats, copied; NULL detaches the
+   *               second bank.
+   * @return 0, or -1 on an allocation failure (the old second bank, if any,
+   *         is kept).
+   */
+  int dp_resamp_set_dbank (resamp_state_t *state, const float *dbank);
+
+  /** @brief Whether a second bank is attached (dp_resamp_set_dbank()).
+   *  @param state  Must be non-NULL.
+   *  @return 1 if attached, else 0. */
+  int dp_resamp_has_dbank (const resamp_state_t *state);
+
+  /**
+   * @brief dp_resamp_execute_ctrl_push(), also returning each output's
+   *        second-bank value and the arm both were read at.
+   *
+   * `out` is bit for bit what dp_resamp_execute_ctrl_push() returns from
+   * the same state and input: the same accumulator, the same loads, the
+   * same arm, the same dot product. Beside each `out[j]`, `dout[j]` is the
+   * second bank's arm at the same index over the same delay line, and
+   * `arm[j]` that index: the arm the phase word selected, in `[0,
+   * num_phases)`. With no second bank attached, `dout[j]` is 0.
+   *
+   * @param state    Must be non-NULL.
+   * @param x        One input sample.
+   * @param ctrl     As dp_resamp_execute_ctrl_push().
+   * @param out      Output samples.
+   * @param dout     Second-bank values, parallel to @p out; may be NULL.
+   * @param arm      Arm indices, parallel to @p out; may be NULL.
+   * @param max_out  Capacity of @p out, @p dout and @p arm.
+   * @return Number of outputs emitted.
+   */
+  size_t dp_resamp_execute_ctrl_push_pair (resamp_state_t *state,
+                                           float _Complex x, double ctrl,
+                                           float _Complex *out,
+                                           float _Complex *dout,
+                                           uint32_t *arm, size_t max_out);
+
+  /**
+   * @brief The block form of dp_resamp_execute_ctrl_push_pair(): a loop over
+   *        it, as dp_resamp_execute_ctrl() is a loop over the push form, so
+   *        the two give the same outputs, pairs and arms.
+   *
+   * @param state    Must be non-NULL.
+   * @param in       Input samples (length @p num_in).
+   * @param ctrl     Rate deviations, parallel to @p in.
+   * @param num_in   Number of inputs.
+   * @param out      Output samples.
+   * @param dout     Second-bank values, parallel to @p out. Must be non-NULL.
+   * @param arm      Arm indices, parallel to @p out. Must be non-NULL.
+   * @param max_out  Capacity of @p out, @p dout and @p arm. A full @p out
+   *                 stops the call with input unread: dp_resamp_consumed()
+   *                 says where to resume.
+   * @return Number of outputs written.
+   */
+  size_t dp_resamp_execute_ctrl_pair (resamp_state_t *state,
+                                      const float _Complex *in,
+                                      const double *ctrl, size_t num_in,
+                                      float _Complex *out,
+                                      float _Complex *dout, uint32_t *arm,
+                                      size_t max_out);
 
   /* ------------------------------------------------------------------
    * Properties

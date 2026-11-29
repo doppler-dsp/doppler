@@ -65,8 +65,10 @@ _Continuously-variable polyphase resampler for CF32 IQ._ [More...](#detailed-des
 |  void | [**dp\_resamp\_destroy**](#function-dp_resamp_destroy) ([**resamp\_state\_t**](structresamp__state__t.md) \* state) <br>_Free the state, its bank and its delay lines._  |
 |  size\_t | [**dp\_resamp\_execute**](#function-dp_resamp_execute) ([**resamp\_state\_t**](structresamp__state__t.md) \* state, const float \_Complex \* in, size\_t num\_in, float \_Complex \* out, size\_t max\_out) <br>_Resample a block of CF32 samples (fixed rate)._  |
 |  size\_t | [**dp\_resamp\_execute\_ctrl**](#function-dp_resamp_execute_ctrl) ([**resamp\_state\_t**](structresamp__state__t.md) \* state, const float \_Complex \* in, const double \* ctrl, size\_t num\_in, float \_Complex \* out, size\_t max\_out) <br>_Resample with per-sample additive rate deviation._  |
+|  size\_t | [**dp\_resamp\_execute\_ctrl\_pair**](#function-dp_resamp_execute_ctrl_pair) ([**resamp\_state\_t**](structresamp__state__t.md) \* state, const float \_Complex \* in, const double \* ctrl, size\_t num\_in, float \_Complex \* out, float \_Complex \* dout, uint32\_t \* arm, size\_t max\_out) <br>_The block form of_ [_**dp\_resamp\_execute\_ctrl\_push\_pair()**_](resamp__core_8h.md#function-dp_resamp_execute_ctrl_push_pair) _: a loop over it, as_[_**dp\_resamp\_execute\_ctrl()**_](resamp__core_8h.md#function-dp_resamp_execute_ctrl) _is a loop over the push form, so the two give the same outputs, pairs and arms._ |
 |  size\_t | [**dp\_resamp\_execute\_ctrl\_pos**](#function-dp_resamp_execute_ctrl_pos) ([**resamp\_state\_t**](structresamp__state__t.md) \* state, const float \_Complex \* in, const double \* ctrl, size\_t num\_in, float \_Complex \* out, double \* pos, size\_t max\_out) <br>[_**dp\_resamp\_execute\_ctrl()**_](resamp__core_8h.md#function-dp_resamp_execute_ctrl) _, also reporting where each output sits on the input timeline._ |
 |  size\_t | [**dp\_resamp\_execute\_ctrl\_push**](#function-dp_resamp_execute_ctrl_push) ([**resamp\_state\_t**](structresamp__state__t.md) \* state, float \_Complex x, double ctrl, float \_Complex \* out, size\_t max\_out) <br>_Push one input at an instantaneous rate deviation; emit any outputs._  |
+|  size\_t | [**dp\_resamp\_execute\_ctrl\_push\_pair**](#function-dp_resamp_execute_ctrl_push_pair) ([**resamp\_state\_t**](structresamp__state__t.md) \* state, float \_Complex x, double ctrl, float \_Complex \* out, float \_Complex \* dout, uint32\_t \* arm, size\_t max\_out) <br>[_**dp\_resamp\_execute\_ctrl\_push()**_](resamp__core_8h.md#function-dp_resamp_execute_ctrl_push) _, also returning each output's second-bank value and the arm both were read at._ |
 |  double | [**dp\_resamp\_get\_ctrl\_acc**](#function-dp_resamp_get_ctrl_acc) (const [**resamp\_state\_t**](structresamp__state__t.md) \* state) <br>_The control accumulator's fractional phase, in [0, 1)._  |
 |  double | [**dp\_resamp\_get\_ctrl\_lead**](#function-dp_resamp_get_ctrl_lead) (const [**resamp\_state\_t**](structresamp__state__t.md) \* state) <br>_Where the next steered output sits, in input intervals past the newest input the delay line holds._  |
 |  double | [**dp\_resamp\_get\_delay**](#function-dp_resamp_get_delay) (const [**resamp\_state\_t**](structresamp__state__t.md) \* state) <br>_Group delay of the interpolating structure, in INPUT samples._  |
@@ -75,10 +77,12 @@ _Continuously-variable polyphase resampler for CF32 IQ._ [More...](#detailed-des
 |  size\_t | [**dp\_resamp\_get\_num\_taps**](#function-dp_resamp_get_num_taps) (const [**resamp\_state\_t**](structresamp__state__t.md) \* state) <br>_Taps per polyphase arm._  |
 |  double | [**dp\_resamp\_get\_rate**](#function-dp_resamp_get_rate) (const [**resamp\_state\_t**](structresamp__state__t.md) \* state) <br>_Base output/input rate ratio._  |
 |  void | [**dp\_resamp\_get\_state**](#function-dp_resamp_get_state) (const [**resamp\_state\_t**](structresamp__state__t.md) \* state, void \* blob) <br>_Serialize_ `state's` _mutable state into_`blob` _._ |
+|  int | [**dp\_resamp\_has\_dbank**](#function-dp_resamp_has_dbank) (const [**resamp\_state\_t**](structresamp__state__t.md) \* state) <br>_Whether a second bank is attached (_ [_**dp\_resamp\_set\_dbank()**_](resamp__core_8h.md#function-dp_resamp_set_dbank) _)._ |
 |  size\_t | [**dp\_resamp\_interp\_fill**](#function-dp_resamp_interp_fill) ([**resamp\_state\_t**](structresamp__state__t.md) \* state, const float \_Complex \* in, float \_Complex \* out, size\_t max\_out) <br>_Emit exactly_ `max_out` _interpolated outputs, pulling inputs on overflow._ |
 |  size\_t | [**dp\_resamp\_interp\_inputs\_needed**](#function-dp_resamp_interp_inputs_needed) (const [**resamp\_state\_t**](structresamp__state__t.md) \* state, size\_t max\_out) <br>_Input samples an interpolating fill of_ `max_out` _outputs consumes._ |
 |  int | [**dp\_resamp\_rate\_ok**](#function-dp_resamp_rate_ok) (double rate) <br>_The rate domain: finite and &gt; 0._  |
 |  void | [**dp\_resamp\_reset**](#function-dp_resamp_reset) ([**resamp\_state\_t**](structresamp__state__t.md) \* state) <br>_Zero the phase accumulators, the ctrl debt/ahead counters and every delay line. Rate and bank are preserved._  |
+|  int | [**dp\_resamp\_set\_dbank**](#function-dp_resamp_set_dbank) ([**resamp\_state\_t**](structresamp__state__t.md) \* state, const float \* dbank) <br>_Attach a second bank, read beside the first at the same arm._  |
 |  int | [**dp\_resamp\_set\_rate**](#function-dp_resamp_set_rate) ([**resamp\_state\_t**](structresamp__state__t.md) \* state, double rate) <br>_Update rate and recompute phase\_inc._  |
 |  int | [**dp\_resamp\_set\_state**](#function-dp_resamp_set_state) ([**resamp\_state\_t**](structresamp__state__t.md) \* state, const void \* blob) <br>_Restore mutable state from_ `blob` _(same rate)._ |
 |  size\_t | [**dp\_resamp\_state\_bytes**](#function-dp_resamp_state_bytes) (const [**resamp\_state\_t**](structresamp__state__t.md) \* state) <br>_Bytes_ [_**dp\_resamp\_get\_state()**_](resamp__core_8h.md#function-dp_resamp_get_state) _writes for_`state` _(envelope + payload)._ |
@@ -440,6 +444,54 @@ Number of output samples written.
 
 
 
+### function dp\_resamp\_execute\_ctrl\_pair 
+
+_The block form of_ [_**dp\_resamp\_execute\_ctrl\_push\_pair()**_](resamp__core_8h.md#function-dp_resamp_execute_ctrl_push_pair) _: a loop over it, as_[_**dp\_resamp\_execute\_ctrl()**_](resamp__core_8h.md#function-dp_resamp_execute_ctrl) _is a loop over the push form, so the two give the same outputs, pairs and arms._
+```C++
+size_t dp_resamp_execute_ctrl_pair (
+    resamp_state_t * state,
+    const float _Complex * in,
+    const double * ctrl,
+    size_t num_in,
+    float _Complex * out,
+    float _Complex * dout,
+    uint32_t * arm,
+    size_t max_out
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+* `in` Input samples (length `num_in`). 
+* `ctrl` Rate deviations, parallel to `in`. 
+* `num_in` Number of inputs. 
+* `out` Output samples. 
+* `dout` Second-bank values, parallel to `out`. Must be non-NULL. 
+* `arm` Arm indices, parallel to `out`. Must be non-NULL. 
+* `max_out` Capacity of `out`, `dout` and `arm`. A full `out` stops the call with input unread: [**dp\_resamp\_consumed()**](resamp__core_8h.md#function-dp_resamp_consumed) says where to resume. 
+
+
+
+**Returns:**
+
+Number of outputs written. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_resamp\_execute\_ctrl\_pos 
 
 [_**dp\_resamp\_execute\_ctrl()**_](resamp__core_8h.md#function-dp_resamp_execute_ctrl) _, also reporting where each output sits on the input timeline._
@@ -538,6 +590,55 @@ That is what "offers" buys, and why `x` is NOT pushed on entry: nothing enters a
 **Returns:**
 
 Number of outputs emitted into `out` (0, 1, or more). 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_resamp\_execute\_ctrl\_push\_pair 
+
+[_**dp\_resamp\_execute\_ctrl\_push()**_](resamp__core_8h.md#function-dp_resamp_execute_ctrl_push) _, also returning each output's second-bank value and the arm both were read at._
+```C++
+size_t dp_resamp_execute_ctrl_push_pair (
+    resamp_state_t * state,
+    float _Complex x,
+    double ctrl,
+    float _Complex * out,
+    float _Complex * dout,
+    uint32_t * arm,
+    size_t max_out
+) 
+```
+
+
+
+`out` is bit for bit what [**dp\_resamp\_execute\_ctrl\_push()**](resamp__core_8h.md#function-dp_resamp_execute_ctrl_push) returns from the same state and input: the same accumulator, the same loads, the same arm, the same dot product. Beside each `out[j]`, `dout[j]` is the second bank's arm at the same index over the same delay line, and `arm[j]` that index: the arm the phase word selected, in `[0, num_phases)`. With no second bank attached, `dout[j]` is 0.
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+* `x` One input sample. 
+* `ctrl` As [**dp\_resamp\_execute\_ctrl\_push()**](resamp__core_8h.md#function-dp_resamp_execute_ctrl_push). 
+* `out` Output samples. 
+* `dout` Second-bank values, parallel to `out`; may be NULL. 
+* `arm` Arm indices, parallel to `out`; may be NULL. 
+* `max_out` Capacity of `out`, `dout` and `arm`. 
+
+
+
+**Returns:**
+
+Number of outputs emitted. 
 
 
 
@@ -849,6 +950,40 @@ void dp_resamp_get_state (
 
 
 
+### function dp\_resamp\_has\_dbank 
+
+_Whether a second bank is attached (_ [_**dp\_resamp\_set\_dbank()**_](resamp__core_8h.md#function-dp_resamp_set_dbank) _)._
+```C++
+int dp_resamp_has_dbank (
+    const resamp_state_t * state
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+
+
+
+**Returns:**
+
+1 if attached, else 0. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_resamp\_interp\_fill 
 
 _Emit exactly_ `max_out` _interpolated outputs, pulling inputs on overflow._
@@ -995,6 +1130,48 @@ void dp_resamp_reset (
 
 
 * `state` Must be non-NULL. 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_resamp\_set\_dbank 
+
+_Attach a second bank, read beside the first at the same arm._ 
+```C++
+int dp_resamp_set_dbank (
+    resamp_state_t * state,
+    const float * dbank
+) 
+```
+
+
+
+The derivative-bank timing detector (docs/design/ratesync-timing.md, §2 and §9.1) reads two dot products over one delay line at one timing hypothesis: the arm `bank[p]` and its derivative `dbank[p]`. One phase word selects `p` for both, so the pair cannot read two hypotheses. The second bank has the first's shape by definition, `num_phases x num_taps` row-major, so the shape is not an argument.
+
+
+Config, like the first bank: copied here, owned, freed by [**dp\_resamp\_destroy()**](resamp__core_8h.md#function-dp_resamp_destroy), and never packed into a blob, so a blob taken with a second bank resumes on a resampler without one and returns the same outputs.
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+* `dbank` `num_phases x num_taps` floats, copied; NULL detaches the second bank. 
+
+
+
+**Returns:**
+
+0, or -1 on an allocation failure (the old second bank, if any, is kept). 
+
 
 
 

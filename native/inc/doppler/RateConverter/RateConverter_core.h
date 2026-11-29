@@ -1160,6 +1160,66 @@ size_t dp_RateConverter_execute_ctrl_push_tap (dp_RateConverter_state_t *s,
                                             int *n_pre);
 
 /**
+ * @brief dp_RateConverter_execute_ctrl_push_tap(), also returning each
+ *        output's derivative-bank value, its arm and the factor to the
+ *        unit-noise arm: what the derivative-bank detector reads.
+ *
+ * The derivative-bank detector (docs/design/ratesync-timing.md, §2 and
+ * §9.1) forms `Re{ conj(c_u y) dy }`. `y` is this converter's output, the
+ * symbol on a bank built RC_ARM_SYMBOL, so the unit-noise arm the
+ * detector reads is `c_u y`, with `dy` the derivative of that unit-noise
+ * arm (the table `ml_dh`, attached to the terminal stage at build). This
+ * returns all three for every output, so a detector holds no table of its
+ * own:
+ *
+ *   - `out[j]`, bit for bit the tap call's output;
+ *   - `dout[j]`, the terminal stage's second bank at the same arm over the
+ *     same delay line (dp_resamp_execute_ctrl_push_pair());
+ *   - `arm[j]`, that arm's index;
+ *   - `cu[j]`, the factor from `out[j]` to the unit-noise arm: `ml_c` at
+ *     the arm, which the build stores as exactly that factor (`c_u` on a
+ *     converter built RC_ARM_SYMBOL, 1 on one built RC_ARM_UNIT_NOISE,
+ *     whose bank already is the unit-noise arm).
+ *
+ * A converter with no derivative table (dp_RateConverter_has_derivative()
+ * is 0: today any pulse but the rectangle, or a plan with no fractional
+ * tail) writes 0 to `dout` and `cu`, so a detector that reads them anyway
+ * sees no error. A detector checks the predicate when it is built; this
+ * per-sample call cannot refuse without dropping the input.
+ *
+ * @param s        Must be non-NULL.
+ * @param x        One input sample.
+ * @param ctrl     As dp_RateConverter_execute_ctrl_push_tap().
+ * @param out      Output samples.
+ * @param dout     Derivative-bank values, parallel to @p out. Must be
+ *                 non-NULL.
+ * @param arm      Arm indices, parallel to @p out. Must be non-NULL.
+ * @param cu       Factors to the unit-noise arm, parallel to @p out. Must
+ *                 be non-NULL.
+ * @param max_out  Capacity of @p out, @p dout, @p arm and @p cu.
+ * @param pre_out  As dp_RateConverter_execute_ctrl_push_tap(); may be NULL.
+ * @param n_pre    As dp_RateConverter_execute_ctrl_push_tap(); may be NULL.
+ * @return Number of outputs written.
+ */
+size_t dp_RateConverter_execute_ctrl_push_pair (
+    dp_RateConverter_state_t *s, float _Complex x, double ctrl,
+    float _Complex *out, float _Complex *dout, uint32_t *arm, double *cu,
+    size_t max_out, float _Complex *pre_out, int *n_pre);
+
+/**
+ * @brief Whether the converter carries the derivative bank the paired call
+ *        reads: its tables were built (the rectangle's, today) and attached
+ *        to a fractional terminal stage.
+ *
+ * What a derivative-bank detector checks when it is built, and refuses to
+ * build on when 0.
+ *
+ * @param s  Must be non-NULL.
+ * @return 1 or 0.
+ */
+int dp_RateConverter_has_derivative (const dp_RateConverter_state_t *s);
+
+/**
  * @brief Samples per symbol on the terminal stage's grid — the rate the
  *        pre-terminal tap runs at.
  *

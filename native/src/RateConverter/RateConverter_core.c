@@ -1152,6 +1152,15 @@ rc_build_stages (dp_RateConverter_state_t *s, const rc_plan_entry_t *plan,
           free (bank);
           if (!obj)
             goto fail;
+          /* The derivative of the unit-noise arm, beside the bank at the
+             same arm (ratesync-timing.md §9.1): the terminal stage returns
+             (y, dy) from one phase word on the paired call. */
+          if (s->ml_dh
+              && dp_resamp_set_dbank ((resamp_state_t *)obj, s->ml_dh) != 0)
+            {
+              dp_resamp_destroy ((resamp_state_t *)obj);
+              goto fail;
+            }
           s->stage_types[i] = plan[i].type;
           s->stage_ptrs[i]  = obj;
           continue;
@@ -1832,11 +1841,15 @@ dp_RateConverter_execute_ctrl (dp_RateConverter_state_t *s,
                               ctrl, out, max_out);
 }
 
-size_t
-dp_RateConverter_execute_ctrl_push_tap (dp_RateConverter_state_t *s,
-                                        float _Complex x, double ctrl,
-                                        float _Complex *out, size_t max_out,
-                                        float _Complex *pre_out, int *n_pre)
+/* The push body, the tap form and the paired form alike: dout, arm and cu
+   NULL is the tap form, unchanged. With them, the terminal stage's pair is
+   read and each output's factor to the unit-noise arm is looked up. A
+   converter with no derivative table, or no fractional tail, writes 0 to
+   dout and cu (and arm 0): a detector that reads them gets no error. */
+static size_t
+rc_push_impl (dp_RateConverter_state_t *s, float _Complex x, double ctrl,
+              float _Complex *out, float _Complex *dout, uint32_t *arm,
+              double *cu, size_t max_out, float _Complex *pre_out, int *n_pre)
 {
   if (n_pre)
     *n_pre = 0;
@@ -1868,8 +1881,11 @@ dp_RateConverter_execute_ctrl_push_tap (dp_RateConverter_state_t *s,
         *pre_out = cur;
       if (n_pre)
         *n_pre = 1;
-      return rc_stage_exec (s->stage_types[last], s->stage_ptrs[last], &cur, 1,
-                            out, max_out);
+      const size_t m = rc_stage_exec (
+          s->stage_types[last], s->stage_ptrs[last], &cur, 1, out, max_out);
+      for (size_t j = 0; dout && j < m; j++)
+        dout[j] = 0.0f, arm[j] = 0u, cu[j] = 0.0;
+      return m;
     }
   /* Same tap, same arithmetic, same order as the block form above — which is
      what keeps push == block bit-for-bit with the AGC on. */
@@ -1882,8 +1898,49 @@ dp_RateConverter_execute_ctrl_push_tap (dp_RateConverter_state_t *s,
   if (n_pre)
     *n_pre = 1;
   resamp_state_t *term = (resamp_state_t *)s->stage_ptrs[last];
-  return dp_resamp_execute_ctrl_push (term, cur, rc_bound_ctrl (s, term, ctrl),
-                                      out, max_out);
+  if (!dout)
+    return dp_resamp_execute_ctrl_push (
+        term, cur, rc_bound_ctrl (s, term, ctrl), out, max_out);
+  const size_t m = dp_resamp_execute_ctrl_push_pair (
+      term, cur, rc_bound_ctrl (s, term, ctrl), out, dout, arm, max_out);
+  /* cu is the factor from THIS bank's y to the unit-noise arm the detector
+     reads beside dy: ml_c at the arm, which the build stores as that factor
+     (c_u on a symbol-scaled bank, 1 on a unit-noise one). */
+  for (size_t j = 0; j < m; j++)
+    cu[j] = s->ml_c ? s->ml_c[arm[j]] : 0.0;
+  return m;
+}
+
+size_t
+dp_RateConverter_execute_ctrl_push_tap (dp_RateConverter_state_t *s,
+                                        float _Complex x, double ctrl,
+                                        float _Complex *out, size_t max_out,
+                                        float _Complex *pre_out, int *n_pre)
+{
+  return rc_push_impl (s, x, ctrl, out, NULL, NULL, NULL, max_out, pre_out,
+                       n_pre);
+}
+
+size_t
+dp_RateConverter_execute_ctrl_push_pair (dp_RateConverter_state_t *s,
+                                         float _Complex x, double ctrl,
+                                         float _Complex *out,
+                                         float _Complex *dout, uint32_t *arm,
+                                         double *cu, size_t max_out,
+                                         float _Complex *pre_out, int *n_pre)
+{
+  return rc_push_impl (s, x, ctrl, out, dout, arm, cu, max_out, pre_out,
+                       n_pre);
+}
+
+int
+dp_RateConverter_has_derivative (const dp_RateConverter_state_t *s)
+{
+  if (!s->ml_dh || !s->ml_c || s->n_stages == 0
+      || s->stage_types[s->n_stages - 1] != RC_STAGE_RESAMP)
+    return 0;
+  return dp_resamp_has_dbank (
+      (const resamp_state_t *)s->stage_ptrs[s->n_stages - 1]);
 }
 
 size_t

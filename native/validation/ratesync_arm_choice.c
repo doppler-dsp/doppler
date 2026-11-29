@@ -763,7 +763,10 @@ noise_pin (const bank_t *b, const plan_t *p, size_t d, double sigma)
 /* ── The m 1 candidate ────────────────────────────────────────────────── */
 
 #define OFF_ESN0_DB 10.0 /* the second level the same bank is read at     */
-#define DERIVED_TOL 2e-3 /* derived eye against measured, symbols         */
+/* derived eye against measured, symbols: the largest gap is 1.0e-3, sps 4
+   behind a halfband, part the arm phase's truncation and part not known
+   (#3465) */
+#define DERIVED_TOL 1.5e-3
 
 /* The data eye from the tables alone, as a build could derive it: the
    vertex of sum_n (h_a' q_{n - delta})^2 over the arms. */

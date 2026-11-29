@@ -14,7 +14,6 @@ target_include_directories(
                             ${CMAKE_SOURCE_DIR}/native/inc/doppler/dsss_receiver)
 target_link_libraries(dsss_receiver_core PUBLIC
     wfm_dsp_core
-    ber_core
     detection_core
     correlator_core
     fft2d_core
@@ -43,8 +42,7 @@ target_link_libraries(dsss_receiver_core PUBLIC
     nco_core
     farrow_core
     timing_est_core
-    pn_core
-    snr_core)
+    pn_core)
 
 # The C unit test; `ctest` runs it.
 add_executable(test_dsss_receiver_core

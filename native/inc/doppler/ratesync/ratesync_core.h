@@ -128,7 +128,6 @@
 #include "doppler/symsync/symsync_core.h" /* gardner_ted / dttl_ted — one TED, reused */
 #include "doppler/dp_tlm/dp_tlm_core.h"
 #include "doppler/telemetry/telemetry_core.h"
-#include "doppler/ber/ber_core.h"
 #include "doppler/pn/pn_core.h"
 #include "doppler/nco/nco_core.h"
 

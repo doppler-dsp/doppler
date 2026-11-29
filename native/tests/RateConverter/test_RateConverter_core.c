@@ -3123,9 +3123,10 @@ test_cic_word (void)
  *   R5 after set_rate, the rebuilt terminal stage carries the new plan's
  *      ml_dh, and the converter pairs bit for bit as one created at that
  *      rate (Rejects: the second bank not re-attached on the rebuild);
- *   R4 has_derivative is 1 on the rectangle, 0 on the root-raised cosine
- *      (no tables yet: #3421's scope) and on a plain converter, and the
- *      pair there returns dy 0 and cu 0 with `out` unchanged.
+ *   R4 has_derivative is 1 on the rectangle, 0 on the root-raised cosine's
+ *      optimum arms, named (no tables yet: #3421's scope; the default is
+ *      the sampled arms, which have none either) and on a plain converter,
+ *      and the pair there returns dy 0 and cu 0 with `out` unchanged.
  * On two plans: nothing ahead of the bank (rate 0.99), and a CIC ahead of
  * it (rate 0.0625). Returns 0 ok. */
 static size_t
@@ -3282,17 +3283,20 @@ test_paired_output (void)
       dp_RateConverter_destroy (mv);
     }
 
-  /* R4: the root-raised cosine (no tables yet) and a plain converter */
+  /* R4: the root-raised cosine's OPTIMUM arms (no tables yet, so no
+     second bank), named, since the default matched path is the sampled
+     arms, which have none either and would pass for another reason; and
+     a plain converter */
   for (int k = 0; k < 2; k++)
     {
       dp_RateConverter_state_t *t
           = k ? dp_RateConverter_create (0.37, 0)
-              : dp_RateConverter_create_matched (0.5, 0, RC_PULSE_RRC, 0.35, 8,
-                                                 2.0, 1024);
+              : dp_RateConverter_create_matched_scaled (
+                    0.5, 0, RC_PULSE_RRC, 0.35, 8, 2.0, 1024, RC_ARM_SYMBOL);
       dp_RateConverter_state_t *p
           = k ? dp_RateConverter_create (0.37, 0)
-              : dp_RateConverter_create_matched (0.5, 0, RC_PULSE_RRC, 0.35, 8,
-                                                 2.0, 1024);
+              : dp_RateConverter_create_matched_scaled (
+                    0.5, 0, RC_PULSE_RRC, 0.35, 8, 2.0, 1024, RC_ARM_SYMBOL);
       DP_REQUIRE (t && p);
       DP_CHECK (dp_RateConverter_has_derivative (p) == 0);
       const size_t n0 = pair_run (t, 0, o0, NULL, NULL, NULL, CAP);

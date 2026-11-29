@@ -50,7 +50,7 @@ static const float s_hb_fir[DDC_HB_TAPS] = {
 
 static dp_ddcr_state_t *
 ddcr_ddcr_new (double norm_freq, double rate, int pulse, double beta,
-               size_t span, double pulse_sps, size_t num_phases)
+               size_t span, double pulse_sps, size_t num_phases, int arms)
 {
   if (rate <= 0.0 || rate >= 0.5)
     return NULL;
@@ -78,8 +78,9 @@ ddcr_ddcr_new (double norm_freq, double rate, int pulse, double beta,
    */
   s->rc = (pulse == RC_PULSE_NONE)
               ? dp_RateConverter_create (2.0 * rate, 0)
-              : dp_RateConverter_create_matched (2.0 * rate, 1, pulse, beta,
-                                                 span, pulse_sps, num_phases);
+              : dp_RateConverter_create_matched_scaled (2.0 * rate, 1, pulse,
+                                                        beta, span, pulse_sps,
+                                                        num_phases, arms);
   if (!s->rc)
     {
       dp_lo_destroy (s->lo);
@@ -99,17 +100,27 @@ ddcr_ddcr_new (double norm_freq, double rate, int pulse, double beta,
 dp_ddcr_state_t *
 dp_ddcr_create (double norm_freq, double rate)
 {
-  return ddcr_ddcr_new (norm_freq, rate, RC_PULSE_NONE, 0.0, 0, 0.0, 0);
+  return ddcr_ddcr_new (norm_freq, rate, RC_PULSE_NONE, 0.0, 0, 0.0, 0,
+                        RC_ARM_SAMPLED);
 }
 
 dp_ddcr_state_t *
 dp_ddcr_create_matched (double norm_freq, double rate, int pulse, double beta,
                         size_t span, double pulse_sps, size_t num_phases)
 {
+  return dp_ddcr_create_matched_scaled (norm_freq, rate, pulse, beta, span,
+                                        pulse_sps, num_phases, RC_ARM_SAMPLED);
+}
+
+dp_ddcr_state_t *
+dp_ddcr_create_matched_scaled (double norm_freq, double rate, int pulse,
+                               double beta, size_t span, double pulse_sps,
+                               size_t num_phases, int arms)
+{
   if (pulse == RC_PULSE_NONE)
     return NULL;
   return ddcr_ddcr_new (norm_freq, rate, pulse, beta, span, pulse_sps,
-                        num_phases);
+                        num_phases, arms);
 }
 
 void
@@ -285,11 +296,14 @@ dp_ddcr_execute_ctrl_push_tap (dp_ddcr_state_t *s, float x, double rate_ctrl,
                                          max_out, lo_out, n_lo, NULL, NULL);
 }
 
-size_t
-dp_ddcr_execute_ctrl_push_tap2 (dp_ddcr_state_t *s, float x, double rate_ctrl,
-                                double freq_ctrl, float _Complex *out,
-                                size_t max_out, float _Complex *lo_out,
-                                int *n_lo, float _Complex *pre_out, int *n_pre)
+/* One body for the tap and the paired push (see ddc_core.c): a NULL
+   @p dout is the tap form. */
+static inline size_t
+ddcr_push_impl (dp_ddcr_state_t *s, float x, double rate_ctrl,
+                double freq_ctrl, float _Complex *out, float _Complex *dout,
+                uint32_t *arm, double *cu, size_t max_out,
+                float _Complex *lo_out, int *n_lo, float _Complex *pre_out,
+                int *n_pre)
 {
   /* The 2:1 halfband is the block API's own state machine — one sample in,
      0 or 1 intermediate samples out.  Half the pushes end here, and on those
@@ -309,8 +323,39 @@ dp_ddcr_execute_ctrl_push_tap2 (dp_ddcr_state_t *s, float x, double rate_ctrl,
     *lo_out = z;
   if (n_lo)
     *n_lo = 1;
+  if (dout)
+    return dp_RateConverter_execute_ctrl_push_pair (
+        s->rc, z, rate_ctrl, out, dout, arm, cu, max_out, pre_out, n_pre);
   return dp_RateConverter_execute_ctrl_push_tap (s->rc, z, rate_ctrl, out,
                                                  max_out, pre_out, n_pre);
+}
+
+size_t
+dp_ddcr_execute_ctrl_push_tap2 (dp_ddcr_state_t *s, float x, double rate_ctrl,
+                                double freq_ctrl, float _Complex *out,
+                                size_t max_out, float _Complex *lo_out,
+                                int *n_lo, float _Complex *pre_out, int *n_pre)
+{
+  return ddcr_push_impl (s, x, rate_ctrl, freq_ctrl, out, NULL, NULL, NULL,
+                         max_out, lo_out, n_lo, pre_out, n_pre);
+}
+
+size_t
+dp_ddcr_execute_ctrl_push_pair (dp_ddcr_state_t *s, float x, double rate_ctrl,
+                                double freq_ctrl, float _Complex *out,
+                                float _Complex *dout, uint32_t *arm,
+                                double *cu, size_t max_out,
+                                float _Complex *lo_out, int *n_lo,
+                                float _Complex *pre_out, int *n_pre)
+{
+  return ddcr_push_impl (s, x, rate_ctrl, freq_ctrl, out, dout, arm, cu,
+                         max_out, lo_out, n_lo, pre_out, n_pre);
+}
+
+int
+dp_ddcr_has_derivative (const dp_ddcr_state_t *s)
+{
+  return dp_RateConverter_has_derivative (s->rc);
 }
 
 double

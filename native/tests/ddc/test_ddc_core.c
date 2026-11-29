@@ -5,6 +5,7 @@
  * (dp_ddc_create_matched), the two control ports, and serialization. The
  * real-input twin has its own suite in test_ddcr_core.c.
  */
+#include "doppler/RateConverter/RateConverter_core.h"
 #include "doppler/ddc/ddc_core.h"
 #include "doppler/dp_complex.h"
 #include "dp_mf_test.h"
@@ -440,6 +441,83 @@ test_huge_block_refused (void)
   return 0;
 }
 
+/* The paired push is RateConverter's own pair behind this front end
+   (ratesync-timing.md 9.1): fed the same post-LO samples, a converter
+   built with the same arms returns the same out, dout, arm and cu, byte
+   for byte; the pair's out is the tap call's; and the arm kind reaches the
+   cascade (has_derivative). Two plans, the two optimum kinds, both ports
+   steered. */
+static int
+test_pair_is_the_converters_pair (void)
+{
+  enum
+  {
+    N   = 6000,
+    CAP = 8
+  };
+  static const double rates[2] = { 0.99, 0.0625 };
+  static const double psps[2]  = { 3.663, 4.0 };
+  for (int k = 0; k < 2; k++)
+    for (int sc = 0; sc < 2; sc++)
+      {
+        const int       arms = sc ? RC_ARM_UNIT_NOISE : RC_ARM_SYMBOL;
+        dp_ddc_state_t *dp   = dp_ddc_create_matched_scaled (
+            -0.03, rates[k], RC_PULSE_IANDD, 0.0, 1, psps[k], 1024, arms);
+        dp_ddc_state_t *dt = dp_ddc_create_matched_scaled (
+            -0.03, rates[k], RC_PULSE_IANDD, 0.0, 1, psps[k], 1024, arms);
+        dp_ddc_state_t *ds = dp_ddc_create_matched (
+            -0.03, rates[k], RC_PULSE_IANDD, 0.0, 1, psps[k], 1024);
+        dp_RateConverter_state_t *rc = dp_RateConverter_create_matched_scaled (
+            rates[k], 1, RC_PULSE_IANDD, 0.0, 1, psps[k], 1024, arms);
+        DP_REQUIRE (dp && dt && ds && rc);
+        DP_CHECK (dp_ddc_has_derivative (dp) == 1);
+        DP_CHECK (dp_ddc_has_derivative (ds) == 0);
+        size_t total = 0;
+        int    same = 1, tap = 1, live = 0;
+        for (size_t n = 0; n < N; n++)
+          {
+            const float _Complex x = (float _Complex) (
+                cosf (0.37f * (float)n) + 0.5f * I * sinf (0.11f * (float)n));
+            const double rctl = 2e-3 * sin (0.0037 * (double)n);
+            const double fctl = 1e-4 * cos (0.0011 * (double)n);
+            float _Complex o[CAP], d[CAP], ot[CAP], ro[CAP], rd[CAP];
+            uint32_t a[CAP], ra[CAP];
+            double   c[CAP], rcu[CAP];
+            float _Complex lo = 0.0f;
+            int          nlo  = 0;
+            const size_t np   = dp_ddc_execute_ctrl_push_pair (
+                dp, x, rctl, fctl, o, d, a, c, CAP, &lo, &nlo, NULL, NULL);
+            const size_t nt = dp_ddc_execute_ctrl_push_tap2 (
+                dt, x, rctl, fctl, ot, CAP, NULL, NULL, NULL, NULL);
+            const size_t nr
+                = nlo ? dp_RateConverter_execute_ctrl_push_pair (
+                            rc, lo, rctl, ro, rd, ra, rcu, CAP, NULL, NULL)
+                      : 0;
+            same &= np == nr;
+            tap &= np == nt;
+            for (size_t j = 0; j < np && j < nr && j < nt; j++)
+              {
+                tap &= memcmp (&o[j], &ot[j], sizeof o[j]) == 0;
+                same &= memcmp (&o[j], &ro[j], sizeof o[j]) == 0
+                        && memcmp (&d[j], &rd[j], sizeof d[j]) == 0
+                        && a[j] == ra[j]
+                        && memcmp (&c[j], &rcu[j], sizeof c[j]) == 0;
+                live |= crealf (d[j]) != 0.0f || cimagf (d[j]) != 0.0f;
+              }
+            total += np;
+          }
+        DP_CHECK_MSG (total > 100, "the plan emits outputs");
+        DP_CHECK_MSG (same, "the pair is the converter's pair, byte for byte");
+        DP_CHECK_MSG (tap, "the pair's out is the tap call's");
+        DP_CHECK_MSG (live, "the derivative bank is read");
+        dp_RateConverter_destroy (rc);
+        dp_ddc_destroy (ds);
+        dp_ddc_destroy (dt);
+        dp_ddc_destroy (dp);
+      }
+  return 0;
+}
+
 int
 main (void)
 {
@@ -459,6 +537,7 @@ main (void)
   test_clipped_forwards ();
   test_matched_state_roundtrip ();
   test_huge_block_refused ();
+  DP_CHECK (test_pair_is_the_converters_pair () == 0);
 
   DP_TEST_END ("test_ddc_core");
 }

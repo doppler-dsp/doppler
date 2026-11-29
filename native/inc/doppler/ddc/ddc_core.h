@@ -76,6 +76,7 @@
 #include "doppler/dp_complex.h"
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 #include "doppler/lo/lo_core.h"
 #include "doppler/RateConverter/RateConverter_core.h"
 #include "doppler/resamp/resamp_core.h"
@@ -182,6 +183,34 @@ dp_ddc_state_t *dp_ddc_create(double norm_freq, double rate);
   dp_ddc_state_t *dp_ddc_create_matched (double norm_freq, double rate, int pulse,
                                    double beta, size_t span, double pulse_sps,
                                    size_t num_phases);
+
+  /**
+   * @brief dp_ddc_create_matched(), with the terminal stage's arm kind
+   *        chosen.
+   *
+   * The arm kind passes straight through to
+   * dp_RateConverter_create_matched_scaled(), and that function's
+   * documentation holds here unchanged. RC_ARM_SAMPLED is what
+   * dp_ddc_create_matched() builds, and Gardner and the DTTL read these
+   * arms. RC_ARM_SYMBOL and RC_ARM_UNIT_NOISE build the optimum arms with
+   * the derivative tables beside them, which a derivative-bank timing
+   * detector reads through dp_ddc_execute_ctrl_push_pair()
+   * (docs/design/ratesync-timing.md, 9.1). dp_ddcr_create_matched_scaled() is the real-input twin.
+   *
+   * @param norm_freq  As dp_ddc_create_matched().
+   * @param rate       As dp_ddc_create_matched().
+   * @param pulse      As dp_ddc_create_matched().
+   * @param beta       As dp_ddc_create_matched().
+   * @param span       As dp_ddc_create_matched().
+   * @param pulse_sps  As dp_ddc_create_matched().
+   * @param num_phases As dp_ddc_create_matched().
+   * @param arms       RC_ARM_SAMPLED, RC_ARM_SYMBOL or RC_ARM_UNIT_NOISE.
+   * @return As dp_ddc_create_matched(), and NULL for an @p arms that
+   *         is none of the three.
+   */
+  dp_ddc_state_t *dp_ddc_create_matched_scaled (
+      double norm_freq, double rate, int pulse, double beta, size_t span,
+      double pulse_sps, size_t num_phases, int arms);
 
   /**
    * @brief Free all resources held by a DDC instance.
@@ -478,6 +507,54 @@ size_t dp_ddc_execute(dp_ddc_state_t *state, const float _Complex *x, size_t x_l
                                      float _Complex *out, size_t max_out,
                                      float _Complex *lo_out, int *n_lo,
                                      float _Complex *pre_out, int *n_pre);
+
+  /**
+   * @brief dp_ddc_execute_ctrl_push_tap2(), also returning each output's
+   *        derivative-bank value, its arm and the factor to the unit-noise
+   *        arm.
+   *
+   * The front end ahead of the cascade is the tap call's, verbatim: one
+   * body serves both. The cascade's part is
+   * dp_RateConverter_execute_ctrl_push_pair(). @p out is bit for bit the
+   * tap call's output, and @p dout, @p arm and @p cu are as that call
+   * documents. A derivative-bank detector forms `Re{ conj(cu y) dy }`
+   * from them and holds no table of its own. A front end with no
+   * derivative table (dp_ddc_has_derivative() is 0) writes 0 to @p dout
+   * and @p cu. dp_ddcr_execute_ctrl_push_pair() is the real-input twin.
+   *
+   * @param s         Must be non-NULL.
+   * @param x         One input sample.
+   * @param rate_ctrl As dp_ddc_execute_ctrl_push_tap2().
+   * @param freq_ctrl As dp_ddc_execute_ctrl_push_tap2().
+   * @param out       Terminal outputs.
+   * @param dout      Derivative-bank values, parallel to @p out. Non-NULL.
+   * @param arm       Arm indices, parallel to @p out. Non-NULL.
+   * @param cu        Factors to the unit-noise arm, parallel to @p out.
+   *                  Non-NULL.
+   * @param max_out   Capacity of @p out, @p dout, @p arm and @p cu.
+   * @param lo_out    As dp_ddc_execute_ctrl_push_tap2(); may be NULL.
+   * @param n_lo      As dp_ddc_execute_ctrl_push_tap2(); may be NULL.
+   * @param pre_out   As dp_ddc_execute_ctrl_push_tap2(); may be NULL.
+   * @param n_pre     As dp_ddc_execute_ctrl_push_tap2(); may be NULL.
+   * @return Number of terminal outputs written.
+   */
+  size_t dp_ddc_execute_ctrl_push_pair (
+      dp_ddc_state_t *s, float _Complex x, double rate_ctrl, double freq_ctrl,
+      float _Complex *out, float _Complex *dout, uint32_t *arm, double *cu,
+      size_t max_out, float _Complex *lo_out, int *n_lo,
+      float _Complex *pre_out, int *n_pre);
+
+  /**
+   * @brief Whether the cascade carries the derivative bank
+   *        dp_ddc_execute_ctrl_push_pair() reads.
+   *
+   * Forwarded from dp_RateConverter_has_derivative(). A derivative-bank
+   * detector checks this when it is built.
+   *
+   * @param s  Must be non-NULL.
+   * @return 1 or 0.
+   */
+  int dp_ddc_has_derivative (const dp_ddc_state_t *s);
 
   /**
    * @brief Samples per symbol of the pre-terminal tap; a planner outcome.

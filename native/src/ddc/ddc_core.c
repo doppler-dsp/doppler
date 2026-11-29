@@ -32,7 +32,7 @@
    flavors: DDC and MatchedDDC). */
 static dp_ddc_state_t *
 ddc_ddc_new (double norm_freq, double rate, int pulse, double beta,
-             size_t span, double pulse_sps, size_t num_phases)
+             size_t span, double pulse_sps, size_t num_phases, int arms)
 {
   if (rate <= 0.0)
     return NULL;
@@ -50,8 +50,8 @@ ddc_ddc_new (double norm_freq, double rate, int pulse, double beta,
      already evaluates, so no matched-filter operating point wants it off. */
   s->rc = (pulse == RC_PULSE_NONE)
               ? dp_RateConverter_create (rate, 0)
-              : dp_RateConverter_create_matched (rate, 1, pulse, beta, span,
-                                                 pulse_sps, num_phases);
+              : dp_RateConverter_create_matched_scaled (
+                    rate, 1, pulse, beta, span, pulse_sps, num_phases, arms);
   if (!s->rc)
     {
       dp_lo_destroy (s->lo);
@@ -70,17 +70,27 @@ ddc_ddc_new (double norm_freq, double rate, int pulse, double beta,
 dp_ddc_state_t *
 dp_ddc_create (double norm_freq, double rate)
 {
-  return ddc_ddc_new (norm_freq, rate, RC_PULSE_NONE, 0.0, 0, 0.0, 0);
+  return ddc_ddc_new (norm_freq, rate, RC_PULSE_NONE, 0.0, 0, 0.0, 0,
+                      RC_ARM_SAMPLED);
 }
 
 dp_ddc_state_t *
 dp_ddc_create_matched (double norm_freq, double rate, int pulse, double beta,
                        size_t span, double pulse_sps, size_t num_phases)
 {
+  return dp_ddc_create_matched_scaled (norm_freq, rate, pulse, beta, span,
+                                       pulse_sps, num_phases, RC_ARM_SAMPLED);
+}
+
+dp_ddc_state_t *
+dp_ddc_create_matched_scaled (double norm_freq, double rate, int pulse,
+                              double beta, size_t span, double pulse_sps,
+                              size_t num_phases, int arms)
+{
   if (pulse == RC_PULSE_NONE) /* use dp_ddc_create() for a plain conversion */
     return NULL;
   return ddc_ddc_new (norm_freq, rate, pulse, beta, span, pulse_sps,
-                      num_phases);
+                      num_phases, arms);
 }
 
 void
@@ -218,6 +228,28 @@ dp_ddc_execute_ctrl_push_tap (dp_ddc_state_t *s, float _Complex x,
                                         max_out, lo_out, n_lo, NULL, NULL);
 }
 
+/* One body for the tap and the paired push: the mix, then the cascade's
+   own call. A NULL @p dout is the tap form, so the pair cannot steer the
+   LO or the cascade differently from the tap. */
+static inline size_t
+ddc_push_impl (dp_ddc_state_t *s, float _Complex x, double rate_ctrl,
+               double freq_ctrl, float _Complex *out, float _Complex *dout,
+               uint32_t *arm, double *cu, size_t max_out,
+               float _Complex *lo_out, int *n_lo, float _Complex *pre_out,
+               int *n_pre)
+{
+  float _Complex z = x * lo_step_ctrl (s->lo, freq_ctrl);
+  if (lo_out)
+    *lo_out = z;
+  if (n_lo)
+    *n_lo = 1; /* a complex front end mixes every input it is given */
+  if (dout)
+    return dp_RateConverter_execute_ctrl_push_pair (
+        s->rc, z, rate_ctrl, out, dout, arm, cu, max_out, pre_out, n_pre);
+  return dp_RateConverter_execute_ctrl_push_tap (s->rc, z, rate_ctrl, out,
+                                                 max_out, pre_out, n_pre);
+}
+
 size_t
 dp_ddc_execute_ctrl_push_tap2 (dp_ddc_state_t *s, float _Complex x,
                                double rate_ctrl, double freq_ctrl,
@@ -225,13 +257,26 @@ dp_ddc_execute_ctrl_push_tap2 (dp_ddc_state_t *s, float _Complex x,
                                float _Complex *lo_out, int *n_lo,
                                float _Complex *pre_out, int *n_pre)
 {
-  float _Complex z = x * lo_step_ctrl (s->lo, freq_ctrl);
-  if (lo_out)
-    *lo_out = z;
-  if (n_lo)
-    *n_lo = 1; /* a complex front end mixes every input it is given */
-  return dp_RateConverter_execute_ctrl_push_tap (s->rc, z, rate_ctrl, out,
-                                                 max_out, pre_out, n_pre);
+  return ddc_push_impl (s, x, rate_ctrl, freq_ctrl, out, NULL, NULL, NULL,
+                        max_out, lo_out, n_lo, pre_out, n_pre);
+}
+
+size_t
+dp_ddc_execute_ctrl_push_pair (dp_ddc_state_t *s, float _Complex x,
+                               double rate_ctrl, double freq_ctrl,
+                               float _Complex *out, float _Complex *dout,
+                               uint32_t *arm, double *cu, size_t max_out,
+                               float _Complex *lo_out, int *n_lo,
+                               float _Complex *pre_out, int *n_pre)
+{
+  return ddc_push_impl (s, x, rate_ctrl, freq_ctrl, out, dout, arm, cu,
+                        max_out, lo_out, n_lo, pre_out, n_pre);
+}
+
+int
+dp_ddc_has_derivative (const dp_ddc_state_t *s)
+{
+  return dp_RateConverter_has_derivative (s->rc);
 }
 
 double

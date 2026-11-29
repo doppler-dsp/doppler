@@ -1837,6 +1837,10 @@ dp_RateConverter_set_rate (dp_RateConverter_state_t *s, double rate)
   t.bufs[0] = t.bufs[1] = NULL;
   t.buf_cap             = 0;
   t.agc                 = NULL;
+  /* The optimum arms' tables belong to the stages being replaced: t builds
+     its own, and s's are freed with s's stages below, never through t. */
+  t.ml_dh = NULL;
+  t.ml_c  = NULL;
   if (!rc_build_stages (&t, plan, n))
     return;
   /* The new plan means a new terminal bank, so the AGC's reference and seed

@@ -2278,6 +2278,33 @@ _test_ghost_parent_is_the_stronger (void)
   /* And by the ghost test itself it IS A's ghost (its code lock low, its
      carrier a whole k of spacings off), so only the strength order kept
      it. Read only while it is held: a released ghost's ring is empty. */
+  {
+    /* The ghost test's two halves against their limits, printed so a red
+       run says which one failed: receiver 1's code-lock count over the
+       window, and its carrier's mean offset from receiver 0's, the
+       distance of that from the nearest lattice step and its spread. */
+    const size_t w = p->ghost_window;
+    size_t       n = 0;
+    double       m = 0.0, v = 0.0;
+    for (size_t b = 0; b < w; b++)
+      {
+        n += p->cl_hist[w + b];
+        m += p->car_hist[w + b] - p->car_hist[b];
+      }
+    m /= (double)w;
+    const double k = (double)llround (m / p->lattice_hz);
+    for (size_t b = 0; b < w; b++)
+      {
+        const double e = p->car_hist[w + b] - p->car_hist[b] - m;
+        v += e * e;
+      }
+    printf ("ghost over A: code lock %zu of %zu (limit %.0f%%); carrier "
+            "%.1f Hz off, %.2f Hz from k = %.0f (limit %.1f), spread %.2f Hz "
+            "(limit %.1f)\n",
+            n, w, 100.0 * ASYNC_DSSS_POOL_GHOST_LOCK_FRAC, m,
+            fabs (m - k * p->lattice_hz), k, ASYNC_DSSS_POOL_GHOST_EPS_HZ,
+            sqrt (v / (double)w), ASYNC_DSSS_POOL_GHOST_STILL_HZ);
+  }
   if (p->released_ghost == 0)
     DP_REQUIRE_MSG (dp_async_dsss_pool_ghost_of (p, 0, 1) == 1,
                     "by the ghost test, receiver 1 is receiver 0's ghost");

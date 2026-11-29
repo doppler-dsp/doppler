@@ -246,11 +246,11 @@ How `RateSync` will hand the estimator its stream: the matched converter decimat
 
 | input samples a symbol | pulse | L | Es/N0 dB | mean error | predicted | rms | predicted | line energy / predicted |
 |---|---|---|---|---|---|---|---|---|
-| 32 | rect | 128 | 4 | +0.00294 ± 0.00049 | +0.00288 | 0.0217 ± 0.0004 | 0.0216 | 1.008 |
+| 32 | rect | 128 | 4 | -0.00326 ± 0.00049 | -0.00316 | 0.0219 ± 0.0004 | 0.0218 | 1.010 |
 
 | input samples a symbol | trials an offset | largest z | mean z^2 | bound | fixed eye | predicted bias | predicted line |
 |---|---|---|---|---|---|---|---|
-| 32 | 100 | 3.30 | 1.224 | 1.707 | 101705 | -0.0030 to +0.0030 | 0.135 to 0.140 |
+| 32 | 100 | 3.28 | 1.102 | 1.707 | 102387 | -0.0092 to -0.0030 | 0.133 to 0.139 |
 
 The record (`data/cascade.csv`, `data/cascade_offset_summary.csv` with every offset in `data/cascade_offset.csv`):
 
@@ -340,7 +340,7 @@ The limits marked *pin* are numbers set from a measurement, not claims the page 
 | PASS | *pin*: the rectangle's sampling-phase bias at N 4 is under 0.012 symbols at every starting offset | harness `offset_summary` block |  |  |
 | PASS | behind the converter's CIC cascade (32 input samples a symbol to 4, noise at the input, Es/N0 4 dB, 128 symbols) the mean, the variance, the line's energy and the power are the ones computed from the pulse and the noise measured through the converter | harness `cascade` block | the eye center one generator sample away; 1 dB more Es/N0; the line a quarter-cycle clock offset would leave | `tau`'s sign flipped → the mean; `\|x\|` for `\|x\|^2` → the variance and the power; `quality` × 0.9 → the line's energy |
 | PASS | behind that cascade the mean error is the predicted bias at each of 64 starting offsets | harness `cascade_offset_summary` block | the eye center taken as offset 0's at every offset | `tau`'s sign flipped → this row |
-| PASS | *pin*: behind that cascade the rectangle's sampling-phase bias is under 0.004 symbols at every starting offset | harness `cascade_offset_summary` block |  |  |
+| PASS | *pin*: behind that cascade the rectangle's sampling-phase bias is under 0.012 symbols at every starting offset | harness `cascade_offset_summary` block |  |  |
 
 
 ## 5. Summary

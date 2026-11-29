@@ -161,6 +161,7 @@
 * **dp\_RateConverter\_convert** ([**RateConverter\_core.h**](RateConverter__core_8h.md))
 * **dp\_RateConverter\_create** ([**RateConverter\_core.h**](RateConverter__core_8h.md))
 * **dp\_RateConverter\_create\_matched** ([**RateConverter\_core.h**](RateConverter__core_8h.md))
+* **dp\_RateConverter\_create\_matched\_scaled** ([**RateConverter\_core.h**](RateConverter__core_8h.md))
 * **dp\_RateConverter\_destroy** ([**RateConverter\_core.h**](RateConverter__core_8h.md))
 * **dp\_RateConverter\_enable\_agc** ([**RateConverter\_core.h**](RateConverter__core_8h.md))
 * **dp\_RateConverter\_execute** ([**RateConverter\_core.h**](RateConverter__core_8h.md))

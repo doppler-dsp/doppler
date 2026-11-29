@@ -163,6 +163,16 @@ typedef struct
                                   terminal rate visits, of each arm's
                                   centroid plus its lag, from the taps as
                                   built (config; 0 with no pulse)         */
+  /* The rectangle's tables beside the bank (docs/design/ratesync-timing.md,
+     9.1), num_phases rows each; NULL for any other pulse. Config, derived
+     at build from the plan's response and never in a blob. */
+  float  *ml_dh; /**< the derivative in the timing, in SYMBOLS, of each
+                      arm scaled to unit noise gain: num_phases x taps */
+  double *ml_c;  /**< each arm's unit-noise scale, sqrt(q'R^-1 q): the
+                      factor from the symbol the arm returns to the
+                      unit-noise arm the detector reads              */
+  int arm_scale; /**< RC_ARM_SYMBOL or RC_ARM_UNIT_NOISE, set at create;
+                      config, never in a blob                        */
   double       agc_bn_sym;   /**< requested bandwidth, cycles/SYMBOL     */
   double       agc_alpha;    /**< detector EMA coefficient               */
   struct
@@ -280,6 +290,84 @@ dp_RateConverter_state_t *
 dp_RateConverter_create_matched (double rate, int compensate, int pulse,
                               double beta, size_t span, double pulse_sps,
                               size_t num_phases);
+
+/** @name How a matched bank's arms are scaled
+ *  (dp_RateConverter_create_matched_scaled()).
+ *  @{ */
+/** Each arm returns the symbol: a unit symbol at the arm's own edge
+ *  position comes back as 1. What dp_RateConverter_create_matched()
+ *  builds. */
+#define RC_ARM_SYMBOL 0
+/** Each arm has unit noise gain, so `|y|^2` peaks at the true timing (docs/
+ *  design/ratesync-timing.md, "The arm's scale is part of the detector").
+ *  For a timing estimator that reads the output's power. */
+#define RC_ARM_UNIT_NOISE 1
+/** @} */
+
+/**
+ * @brief dp_RateConverter_create_matched(), choosing how the arms are
+ *        scaled.
+ *
+ * The rectangle's arms are the optimum for each edge position, and how
+ * each is scaled is a choice of what reads it. @p arm_scale RC_ARM_SYMBOL
+ * (what dp_RateConverter_create_matched() builds) has every arm return the
+ * symbol. RC_ARM_UNIT_NOISE has every arm pass white input noise at unit
+ * power, which is what a reader of the output's power needs: scaled to
+ * return the symbol, an arm whose window keeps more of the pulse reads
+ * louder, and the power's peak is pulled toward those edge positions
+ * (about 0.01 symbol behind a CIC, measured by validate_timing_est_noise).
+ * The root-raised cosine's sampled arms are left as they are: their noise
+ * gains are equal, so the two scales differ by one constant.
+ *
+ * @param rate        As dp_RateConverter_create_matched().
+ * @param compensate  As dp_RateConverter_create_matched().
+ * @param pulse       As dp_RateConverter_create_matched().
+ * @param beta        As dp_RateConverter_create_matched().
+ * @param span        As dp_RateConverter_create_matched().
+ * @param pulse_sps   As dp_RateConverter_create_matched().
+ * @param num_phases  As dp_RateConverter_create_matched().
+ * @param arm_scale   RC_ARM_SYMBOL or RC_ARM_UNIT_NOISE.
+ * @return As dp_RateConverter_create_matched(); NULL for any other
+ *         @p arm_scale too.
+ *
+ * White noise of unit power through unit-noise arms, with nothing ahead
+ * of the bank, comes out at unit power:
+ *
+ * @code
+ * #include "doppler/RateConverter/RateConverter_core.h"
+ * #include <complex.h>
+ * #include <stdio.h>
+ *
+ * enum { N = 1 << 16 };
+ * static float _Complex x[N], y[N];
+ *
+ * int main (void)
+ * {
+ *   unsigned st = 1u;
+ *   for (int i = 0; i < N; i++)   // +-1 on each rail: unit power, white
+ *     {
+ *       st = st * 1664525u + 1013904223u;
+ *       const float re = (st >> 31) ? 0.7071068f : -0.7071068f;
+ *       st = st * 1664525u + 1013904223u;
+ *       const float im = (st >> 31) ? 0.7071068f : -0.7071068f;
+ *       x[i]           = re + im * I;
+ *     }
+ *   dp_RateConverter_state_t *mf = dp_RateConverter_create_matched_scaled (
+ *       0.99, 0, RC_PULSE_IANDD, 0.0, 1, 3.663, 1024, RC_ARM_UNIT_NOISE);
+ *   size_t n = dp_RateConverter_execute (mf, x, N, y, N);
+ *   double p = 0.0;
+ *   for (size_t i = 64; i < n; i++)
+ *     p += crealf (y[i] * conjf (y[i]));
+ *   printf ("%.2f\n", p / (double)(n - 64));   // 1.00
+ *   dp_RateConverter_destroy (mf);
+ *   return 0;
+ * }
+ * @endcode
+ */
+dp_RateConverter_state_t *dp_RateConverter_create_matched_scaled (
+    double rate, int compensate, int pulse, double beta, size_t span,
+    double pulse_sps, size_t num_phases, int arm_scale);
+
 
 /**
  * @brief Has any planned CIC stage clipped its input since the last reset?

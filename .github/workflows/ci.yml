@@ -923,6 +923,12 @@ jobs:
     - name: Build + smoke the build-on-doppler images
       run: make docker-examples
 
+    # ci-run, the local reproduction of a CI-only gate, gives a target the
+    # pinned uv inside CI_IMAGE_2404 (doppler#3433). This job has docker
+    # on the host and the image already pulled.
+    - name: ci-run reaches the pinned uv inside the CI image
+      run: make ci-run-check
+
   # ------------------------------------------------------------------
   # .deb / .rpm — BINDING, for the reason the Windows zip is: the release
   # publishes what this builds, so a PR that breaks the packages must not

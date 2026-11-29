@@ -288,8 +288,9 @@ extern "C"
    *
    * The output is dp_Resampler_execute_ctrl()'s from the same state and
    * input, to a T-tap dot product's rounding (T * FLT_EPSILON * the arm's
-   * sum of |taps| * max |x|): both run one body, but each inlined copy is
-   * contracted on its own under fast math (measured at 1 float32 ULP). Beside it, the second bank's value at the same arm
+   * sum of |taps| * max |x|): both run one body, but -O3 with fast math
+   * reassociates each inlined copy's reduction in its own order (measured
+   * at 1 float32 ULP). Beside it, the second bank's value at the same arm
    * over the same delay line (0 with no second bank), and the arm's index.
    * What the derivative-bank timing detector reads
    * (docs/design/ratesync-timing.md §9.1).

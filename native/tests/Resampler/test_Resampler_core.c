@@ -13,14 +13,41 @@
 /* The face's create and paired call (#3423), against their own oracles:
    - create_banks with a NULL bank is the built-in bank's create, a dbank
      of another shape is refused, and one of the bank's shape is accepted;
-   - the pair's out is execute_ctrl's from the same bank, to a T-tap dot
-     product's rounding, T * FLT_EPSILON * sum|h[arm]| * max|x|: the two
-     are one body (ctrl_push_impl), but each inlined copy is contracted on
-     its own under fast math, measured at 1 float32 ULP;
-   - its second-bank values are what a Resampler built with that bank as
-     its only bank gives under the same ctrl, byte for byte (the arm a
-     sample is read at depends on the rate and ctrl, never on the taps);
+   - the pair's out is execute_ctrl's from the same bank, and its
+     second-bank values are what a Resampler built with that bank as its
+     only bank gives under the same ctrl (the arm a sample is read at
+     depends on the rate and ctrl, never on the taps). Both to a T-tap dot
+     product's rounding, T * FLT_EPSILON * sum|h[arm]| * max|x|, never to
+     the byte: each side is ctrl_push_impl inlined at its own call site,
+     and -O3 with fast math reassociates each copy's reduction in its own
+     order (measured at 1 float32 ULP, #3462's flag bisection);
+   - a dbank over the built-in 4096 x 19 bank is read the same way;
    - every arm is in range. */
+
+/* Worst |a - b| over the bound T * FLT_EPSILON * sum|h[arm]| * max|x|,
+   per output, for the bank the values were read from: <= 1 holds. */
+static double
+worst_ratio (const float _Complex *a, const float _Complex *b,
+             const uint32_t *arm, size_t n, const float *bank, size_t P,
+             size_t T, float xmax)
+{
+  double worst = 0.0;
+  for (size_t j = 0; j < n; j++)
+    {
+      if (arm[j] >= P)
+        return INFINITY;
+      double hsum = 0.0;
+      for (size_t t = 0; t < T; t++)
+        hsum += fabs ((double)bank[arm[j] * T + t]);
+      const double tol = (double)T * FLT_EPSILON * hsum * xmax;
+      const double r   = cabs ((double _Complex)a[j] - (double _Complex)b[j])
+                         / (tol > 0.0 ? tol : DBL_MIN);
+      if (r > worst)
+        worst = r;
+    }
+  return worst;
+}
+
 static int
 test_create_banks_and_pair (void)
 {
@@ -73,22 +100,19 @@ test_create_banks_and_pair (void)
   float xmax = 0.0f;
   for (size_t n = 0; n < N; n++)
     xmax = fmaxf (xmax, cabsf (x[n]));
-  int y_same = 1, dy_same = 1, arm_ok = 1, live = 0;
+  int arm_ok = 1, live = 0;
   for (int64_t j = 0; j < n0; j++)
     {
       arm_ok &= arm[j] < (uint32_t)P;
-      if (arm[j] >= (uint32_t)P)
-        continue;
-      float hsum = 0.0f;
-      for (size_t t = 0; t < T; t++)
-        hsum += fabsf (b[arm[j] * T + t]);
-      const float tol = (float)T * FLT_EPSILON * hsum * xmax;
-      y_same &= cabsf (o0[j] - o1[j]) <= tol;
-      dy_same &= memcmp (&d1[j], &od[j], sizeof d1[j]) == 0;
       live |= crealf (d1[j]) != 0.0f || cimagf (d1[j]) != 0.0f;
     }
-  DP_CHECK_MSG (y_same, "the pair's out is execute_ctrl's, to rounding");
-  DP_CHECK_MSG (dy_same, "dy is the second bank read as the only bank");
+  DP_CHECK_MSG (arm_ok, "every arm is in range");
+  const double ry = worst_ratio (o0, o1, arm, (size_t)n0, b, P, T, xmax);
+  const double rd = worst_ratio (d1, od, arm, (size_t)n0, d, P, T, xmax);
+  printf ("pair vs single-bank calls, worst |diff| / bound: y %.3g, dy %.3g\n",
+          ry, rd);
+  DP_CHECK_MSG (ry <= 1.0, "the pair's out is execute_ctrl's, to rounding");
+  DP_CHECK_MSG (rd <= 1.0, "dy is the second bank read as the only bank");
   DP_CHECK_MSG (arm_ok, "every arm is in range");
   DP_CHECK_MSG (live, "the second bank is read");
   /* a ctrl shorter than x is refused, as execute_ctrl refuses it */
@@ -98,6 +122,37 @@ test_create_banks_and_pair (void)
   dp_Resampler_destroy (dfirst);
   dp_Resampler_destroy (pair);
   dp_Resampler_destroy (plain);
+
+  /* A dbank over the BUILT-IN bank (bank NULL): read at the built-in
+     bank's arm, so it is what that dbank gives as the only bank. */
+  enum
+  {
+    BP = 4096,
+    BT = 19
+  };
+  float *big = malloc (sizeof (float) * BP * BT);
+  DP_REQUIRE (big != NULL);
+  for (size_t i = 0; i < (size_t)BP * BT; i++)
+    big[i] = (float)(0.2 * cos (0.37 * (double)i));
+  dp_Resampler_state_t *bi
+      = dp_Resampler_create_banks (0.73, NULL, 0, 0, big, BP, BT);
+  dp_Resampler_state_t *bo
+      = dp_Resampler_create_banks (0.73, big, BP, BT, NULL, 0, 0);
+  DP_REQUIRE (bi && bo);
+  const int64_t m1
+      = dp_Resampler_execute_ctrl_pair (bi, x, N, ctrl, N, o1, d1, arm, CAP);
+  const int64_t mo = dp_Resampler_execute_ctrl (bo, x, N, ctrl, N, od, CAP);
+  DP_CHECK (m1 > 100 && mo == m1);
+  int blive = 0;
+  for (int64_t j = 0; j < m1; j++)
+    blive |= crealf (d1[j]) != 0.0f || cimagf (d1[j]) != 0.0f;
+  const double rb = worst_ratio (d1, od, arm, (size_t)m1, big, BP, BT, xmax);
+  printf ("dbank over the built-in bank, worst |diff| / bound: %.3g\n", rb);
+  DP_CHECK_MSG (blive && rb <= 1.0,
+                "a dbank over the built-in bank is read at its arm");
+  dp_Resampler_destroy (bo);
+  dp_Resampler_destroy (bi);
+  free (big);
   return 0;
 }
 

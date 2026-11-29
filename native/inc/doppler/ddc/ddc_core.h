@@ -195,7 +195,8 @@ dp_ddc_state_t *dp_ddc_create(double norm_freq, double rate);
    * arms. RC_ARM_SYMBOL and RC_ARM_UNIT_NOISE build the optimum arms with
    * the derivative tables beside them, which a derivative-bank timing
    * detector reads through dp_ddc_execute_ctrl_push_pair()
-   * (docs/design/ratesync-timing.md, 9.1). dp_ddcr_create_matched_scaled() is the real-input twin.
+   * (docs/design/ratesync-timing.md, 9.1).
+   * dp_ddcr_create_matched_scaled() is the real-input twin.
    *
    * @param norm_freq  As dp_ddc_create_matched().
    * @param rate       As dp_ddc_create_matched().

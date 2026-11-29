@@ -919,19 +919,60 @@ rc_cover (double n, double lo, double hi)
    margin). */
 static void
 rc_ml_pulse (const rc_pre_t *p, double cg, double S, double bank_sps,
-             double lag, double margin, size_t nt, double *q)
+             double lag, double margin, double shift, size_t nt, double *q)
 {
   const double D   = (double)p->a;
   const double tau = -cg + 0.5 - D * (0.5 * bank_sps - lag + 0.5 + margin);
-  const double lo = tau - 0.5 * S, hi = tau + 0.5 * S;
+  const double lo  = tau - 0.5 * S + shift;
+  const double hi  = tau + 0.5 * S + shift;
+  const double len = (double)p->len;
   for (size_t t = 0; t < nt; t++)
     {
-      double acc = 0.0;
-      for (size_t k = 0; k < p->len; k++)
+      /* only inputs whose interval meets [lo, hi) cover any of it */
+      const double at    = -D * (double)t;
+      const double first = floor (at - hi), last = ceil (at - lo) + 1.0;
+      const size_t k0  = first > 0.0 ? (size_t)fmin (first, len) : 0u;
+      const size_t k1  = last > 0.0 ? (size_t)fmin (last, len) : 0u;
+      double       acc = 0.0;
+      for (size_t k = k0; k < k1; k++)
         if (p->g[k] != 0.0)
-          acc += p->g[k] * rc_cover (-D * (double)t - (double)k, lo, hi);
+          acc += p->g[k] * rc_cover (at - (double)k, lo, hi);
       q[t] = acc;
     }
+}
+
+/* The response's centroid, in input samples. */
+static double
+rc_pre_centroid (const rc_pre_t *p)
+{
+  double sg = 0.0, skg = 0.0;
+  for (size_t k = 0; k < p->len; k++)
+    {
+      sg += p->g[k];
+      skg += (double)k * p->g[k];
+    }
+  return skg / sg;
+}
+
+/* The lag step of the derivative's central difference, in bank samples:
+   small against the arm's own variation, large against double's rounding
+   of the difference. */
+#define RC_ML_DLAG (1.0 / 64.0)
+
+/* The whole bank samples the optimum arms' symbol sits deeper than the
+   sampled arm's, so every arm's window holds all of it (rc_ml_bank()). */
+static double
+rc_ml_margin (const rc_pre_t *p, double cg)
+{
+  /* In tap 0's input coordinates (its newest input is index 0), the
+     symbol spans [lo, hi) with hi = -cg + 1/2 - D (1/2 - lag + margin).
+     Its newest input, ceil (hi) - 1, reaches pre-outputs len - 1 newer,
+     which must not pass index 0 at the largest lag read,
+     1 + RC_ML_DLAG. */
+  const double D      = (double)p->a;
+  const double lag_hi = 1.0 + RC_ML_DLAG;
+  const double need   = -cg + 0.5 + D * (lag_hi - 0.5) + (double)p->len - 1.0;
+  return need > 0.0 ? ceil (need / D) : 0.0;
 }
 
 /* The optimum arm at `lag`, R^-1 q, from the factor `l`, with `q` nt
@@ -940,7 +981,7 @@ static double
 rc_ml_arm (const rc_pre_t *p, double cg, double S, double bank_sps, double lag,
            double margin, const double *l, size_t nt, double *q, double *h)
 {
-  rc_ml_pulse (p, cg, S, bank_sps, lag, margin, nt, q);
+  rc_ml_pulse (p, cg, S, bank_sps, lag, margin, 0.0, nt, q);
   memcpy (h, q, nt * sizeof *h);
   rc_chol_solve (l, nt, h);
   double e = 0.0;
@@ -948,11 +989,6 @@ rc_ml_arm (const rc_pre_t *p, double cg, double S, double bank_sps, double lag,
     e += h[t] * q[t];
   return e;
 }
-
-/* The lag step of the derivative's central difference, in bank samples:
-   small against the arm's own variation, large against double's rounding
-   of the difference. */
-#define RC_ML_DLAG (1.0 / 64.0)
 
 /* sum_n g[n] g[n + d]: white input noise through the stages, at a lag of
    d input samples. */
@@ -1135,24 +1171,14 @@ rc_ml_bank (dp_RateConverter_state_t *s, int n_pre, double bank_sps,
   rc_pre_t     p;
   if (!rc_pre_from (s, n_pre, &p))
     return 0;
-  double sg = 0.0, skg = 0.0;
-  for (size_t k = 0; k < p.len; k++)
-    {
-      sg += p.g[k];
-      skg += (double)k * p.g[k];
-    }
-  const double cg = skg / sg;
+  const double cg = rc_pre_centroid (&p);
   const double D  = (double)p.a;
   const double S  = bank_sps * D;
-  /* In tap 0's input coordinates (its newest input is index 0), the
-     symbol spans [lo, hi) with hi = -cg + 1/2 - D (1/2 - lag + margin).
-     Its newest input, ceil (hi) - 1, reaches pre-outputs len - 1 newer,
-     which must not pass index 0 at the largest lag read, 1 + RC_ML_DLAG;
-     its oldest, floor (lo), must be reached by tap nt - 1 at -D (nt - 1)
-     at the smallest, -RC_ML_DLAG. */
-  const double lag_hi = 1.0 + RC_ML_DLAG, lag_lo = -RC_ML_DLAG;
-  const double need   = -cg + 0.5 + D * (lag_hi - 0.5) + (double)p.len - 1.0;
-  const double margin = need > 0.0 ? ceil (need / D) : 0.0;
+  /* The newest input fixes the margin (rc_ml_margin()); the oldest,
+     floor (lo), must be reached by tap nt - 1 at -D (nt - 1) at the
+     smallest lag read, -RC_ML_DLAG. */
+  const double lag_lo = -RC_ML_DLAG;
+  const double margin = rc_ml_margin (&p, cg);
   const double lo_min = -cg + 0.5 - D * (0.5 - lag_lo + margin) - S;
   size_t       nt     = *ntp;
   const double reach  = ceil (-floor (lo_min) / D) + 1.0;
@@ -2119,6 +2145,113 @@ dp_RateConverter_has_derivative (const dp_RateConverter_state_t *s)
     return 0;
   return dp_resamp_has_dbank (
       (const resamp_state_t *)s->stage_ptrs[s->n_stages - 1]);
+}
+
+/* ------------------------------------------------------------------ */
+/* Where the optimum arms' output power peaks, from the tables         */
+/* ------------------------------------------------------------------ */
+
+#define RC_EYE_STEP 0.004 /* symbols, the parabola's half width        */
+#define RC_EYE_ITERS 8
+
+typedef struct
+{
+  const rc_pre_t       *p;
+  const resamp_state_t *rs;
+  const double         *c;
+  double                cg, S, bank_sps, margin;
+  int                   nn; /* neighbors counted each side             */
+} rc_eye_t;
+
+/* The mean over the arms of sum_{|n| <= nn} (c_a h_a' q_{n - delta})^2:
+   the unit-noise output's power, `delta` symbols past the arm's designed
+   position, for symbols that are independent and of unit amplitude. `q` is
+   nt doubles of scratch. */
+static double
+rc_eye_power (const rc_eye_t *e, double delta, double *q)
+{
+  const size_t np = e->rs->num_phases, nt = e->rs->num_taps;
+  double       sum = 0.0;
+  /* every arm: a quarter of 1024 reads an eye at one output a symbol as
+     much as 2e-4 symbol off, and 64 arms reads +0.0023 where it is
+     +0.0078 */
+  for (size_t a = 0; a < np; a++)
+    {
+      const float *h = e->rs->bank + a * nt;
+      for (int n = -e->nn; n <= e->nn; n++)
+        {
+          rc_ml_pulse (e->p, e->cg, e->S, e->bank_sps, (double)a / (double)np,
+                       e->margin, ((double)n - delta) * e->S, nt, q);
+          double y = 0.0;
+          for (size_t t = 0; t < nt; t++)
+            y += (double)h[t] * q[t];
+          sum += e->c[a] * y * e->c[a] * y;
+        }
+    }
+  return sum;
+}
+
+/* The argmax of that power in delta, by parabolas about the estimate;
+   NaN with no optimum rectangle bank, or when memory is refused. */
+static double
+rc_eye (const dp_RateConverter_state_t *s, int neighbors)
+{
+  if (s->pulse != RC_PULSE_IANDD || !dp_RateConverter_has_derivative (s))
+    return NAN;
+  const int last = s->n_stages - 1;
+  rc_pre_t  p;
+  if (!rc_pre_from (s, last, &p))
+    return NAN;
+  rc_eye_t e;
+  e.p        = &p;
+  e.rs       = (const resamp_state_t *)s->stage_ptrs[last];
+  e.c        = s->ml_c;
+  e.cg       = rc_pre_centroid (&p);
+  e.bank_sps = s->bank_sps;
+  e.S        = s->bank_sps * (double)p.a;
+  e.margin   = rc_ml_margin (&p, e.cg);
+  /* every symbol the arm reaches: its window and the response ahead of the
+     bank, in symbols */
+  const double reach = (double)e.rs->num_taps * (double)p.a + (double)p.len;
+  e.nn               = neighbors ? (int)ceil (reach / e.S) + 1 : 0;
+  double *q          = dp_mallocn (e.rs->num_taps, sizeof *q);
+  double  d          = NAN;
+  if (q)
+    {
+      d = 0.0;
+      for (int it = 0; it < RC_EYE_ITERS; it++)
+        {
+          const double lo   = rc_eye_power (&e, d - RC_EYE_STEP, q);
+          const double mid  = rc_eye_power (&e, d, q);
+          const double hi   = rc_eye_power (&e, d + RC_EYE_STEP, q);
+          const double bend = hi - 2.0 * mid + lo;
+          if (!(bend < 0.0))
+            {
+              d = NAN;
+              break;
+            }
+          double move = -0.5 * RC_EYE_STEP * (hi - lo) / bend;
+          move        = fmax (-0.05, fmin (0.05, move));
+          d += move;
+          if (fabs (move) < 1e-7)
+            break;
+        }
+    }
+  free (q);
+  free (p.g);
+  return d;
+}
+
+double
+dp_RateConverter_get_data_eye (const dp_RateConverter_state_t *s)
+{
+  return rc_eye (s, 1);
+}
+
+double
+dp_RateConverter_get_lone_eye (const dp_RateConverter_state_t *s)
+{
+  return rc_eye (s, 0);
 }
 
 size_t

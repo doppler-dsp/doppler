@@ -361,6 +361,15 @@ rc_arm_row (int pulse, double beta, double sps, double support, double lag,
     }
 }
 
+/* Taps an arm spans before any compensator fold: the pulse's two-sided
+   support and the one input interval the last arm lags by, on a grid of
+   `sps` samples a symbol. */
+static size_t
+rc_raw_taps (double sps, double support)
+{
+  return (size_t)ceil ((2.0 * support + 1.0 / sps) * sps) + 1u;
+}
+
 static float *
 rc_build_bank (int pulse, double beta, double sps, size_t span,
                size_t num_phases, const double *comp, size_t n_comp,
@@ -371,7 +380,7 @@ rc_build_bank (int pulse, double beta, double sps, size_t span,
      whole INPUT interval (1/sps symbols), so the tap count has to carry that
      on top of the two-sided support.  A lag wants the room at the far end of
      the window, which is exactly where extending `raw' puts it. */
-  size_t raw = (size_t)ceil ((2.0 * support + 1.0 / sps) * sps) + 1u;
+  size_t raw = rc_raw_taps (sps, support);
   size_t nt  = comp ? raw + n_comp - 1u : raw;
 
   float *bank = (float *)dp_callocn (num_phases, nt, sizeof (float));
@@ -945,6 +954,161 @@ rc_ml_arm (const rc_pre_t *p, double cg, double S, double bank_sps, double lag,
    of the difference. */
 #define RC_ML_DLAG (1.0 / 64.0)
 
+/* sum_n g[n] g[n + d]: white input noise through the stages, at a lag of
+   d input samples. */
+static double
+rc_pre_corr (const rc_pre_t *p, size_t d)
+{
+  double v = 0.0;
+  for (size_t n = 0; n + d < p->len; n++)
+    v += p->g[n] * p->g[n + d];
+  return v;
+}
+
+/* a' R a for the Toeplitz R[t,u] = r[|t - u|], r[k] zero past kmax. */
+static double
+rc_quad (const double *r, size_t kmax, const double *a, size_t nt)
+{
+  double e = 0.0;
+  for (size_t k = 0; k <= kmax && k < nt; k++)
+    {
+      double acc = 0.0;
+      for (size_t t = 0; t + k < nt; t++)
+        acc += a[t] * a[t + k];
+      e += (k ? 2.0 : 1.0) * r[k] * acc;
+    }
+  return e;
+}
+
+/* How a sampled pulse's arm is built, for rc_arm_row at any lag. */
+typedef struct
+{
+  int           pulse;
+  double        beta, support;
+  const double *comp;
+  size_t        n_comp, raw;
+} rc_sampled_t;
+
+/* A sampled pulse's arm `j` of `np`: the bank's own row, or, past either
+   end of the bank, the same pulse built at that lag into `spare`. */
+static const float *
+rc_sampled_row (const rc_sampled_t *sp, double bank_sps, const float *bank,
+                size_t np, size_t nt, ptrdiff_t j, float *spare)
+{
+  if (j >= 0 && (size_t)j < np)
+    return bank + (size_t)j * nt;
+  memset (spare, 0, nt * sizeof *spare);
+  rc_arm_row (sp->pulse, sp->beta, bank_sps, sp->support,
+              (double)j / (double)np, sp->comp, sp->n_comp, sp->raw, spare);
+  return spare;
+}
+
+/* A sampled pulse's tables, from its bank: c = 1 / sqrt(b' R b) for each
+   arm b, and dh the difference of the unit-noise arms RC_ML_DLAG either
+   side. Those are the bank's own rows, np/64 arms away, so only the arms
+   past the two ends are built again; with fewer than 64 arms the step is
+   one arm. 0 on a degenerate arm or refused memory. */
+static int
+rc_sampled_tables (const rc_sampled_t *sp, const double *r, size_t kmax,
+                   double bank_sps, const float *bank, size_t np, size_t nt,
+                   float *dh, double *c)
+{
+  const size_t step = np >= 64u ? np / 64u : 1u;
+  const size_t n    = np + 2u * step;
+  float       *lo   = dp_mallocn (nt, sizeof *lo);
+  float       *hi   = dp_mallocn (nt, sizeof *hi);
+  double      *u    = dp_mallocn (nt, sizeof *u);
+  double      *root = dp_mallocn (n, sizeof *root);
+  int          ok   = lo && hi && u && root;
+  /* sqrt(b' R b) of every arm the difference reads, once each */
+  for (size_t i = 0; ok && i < n; i++)
+    {
+      const float *row = rc_sampled_row (sp, bank_sps, bank, np, nt,
+                                         (ptrdiff_t)i - (ptrdiff_t)step, lo);
+      for (size_t t = 0; t < nt; t++)
+        u[t] = (double)row[t];
+      const double e = rc_quad (r, kmax, u, nt);
+      ok             = e > 0.0;
+      root[i]        = ok ? sqrt (e) : 0.0;
+    }
+  /* d/dlag in symbols: `step` arms either side, np arms a bank sample and
+     bank_sps samples a symbol */
+  const double per = (double)np * bank_sps / (2.0 * (double)step);
+  for (size_t a = 0; ok && a < np; a++)
+    {
+      const float *m = rc_sampled_row (sp, bank_sps, bank, np, nt,
+                                       (ptrdiff_t)a - (ptrdiff_t)step, lo);
+      const float *q = rc_sampled_row (sp, bank_sps, bank, np, nt,
+                                       (ptrdiff_t)(a + step), hi);
+      for (size_t t = 0; t < nt; t++)
+        dh[a * nt + t] = (float)(((double)q[t] / root[a + 2u * step]
+                                  - (double)m[t] / root[a])
+                                 * per);
+      c[a] = 1.0 / root[a + step];
+    }
+  free (lo);
+  free (hi);
+  free (u);
+  free (root);
+  return ok;
+}
+
+/* A sampled pulse's tables beside its bank, from the plan's response
+   through the stages [0, n_pre) (docs/design/ratesync-timing.md, 9.1).
+   The bank is left as it was built. Per arm `a`, of bank row b:
+
+     c   the factor from the bank's output y to the unit-noise arm's: c y
+         passes white input noise at unit power, 1 / sqrt(b' R b).
+     dh  the derivative of the unit-noise arm c b with respect to the
+         arm's lag, per symbol, in rc_ml_bank's sign: tau is the symbol's
+         arrival, positive when it arrives later than the arm at lag
+         assumes.
+
+   0 on a failure, with the old tables left as they were. Everything is
+   refusable: set_rate() builds here, and a refusal must leave the
+   converter as it was. */
+static int
+rc_sampled_ml (dp_RateConverter_state_t *s, int n_pre, double bank_sps,
+               size_t nt, const float *bank, const rc_sampled_t *sp)
+{
+  const size_t np = s->num_phases;
+  rc_pre_t     p;
+  if (!rc_pre_from (s, n_pre, &p))
+    return 0;
+  size_t nd = 0;
+  if (!dp_size_mul (np, nt, &nd))
+    {
+      free (p.g);
+      return 0;
+    }
+  float  *dh = dp_mallocn (nd, sizeof *dh);
+  double *c  = dp_mallocn (np, sizeof *c);
+  double *r  = dp_mallocn (nt, sizeof *r);
+  int     ok = dh && c && r;
+  /* R[t,u] = r[|t - u|] on the bank's grid; zero past kmax */
+  size_t kmax = 0;
+  for (size_t k = 0; ok && k < nt; k++)
+    {
+      r[k] = rc_pre_corr (&p, k * (size_t)p.a);
+      if (r[k] != 0.0)
+        kmax = k;
+    }
+  ok = ok && rc_sampled_tables (sp, r, kmax, bank_sps, bank, np, nt, dh, c);
+  free (r);
+  free (p.g);
+  if (!ok)
+    {
+      free (dh);
+      free (c);
+      return 0;
+    }
+  free (s->ml_dh);
+  free (s->ml_c);
+  s->ml_dh = dh;
+  s->ml_c  = c;
+  return 1;
+}
+
 /* The rectangle's bank, from the plan's response through the stages
    [0, n_pre): each arm the optimum for its edge position, h = R^-1 q
    scaled to return the symbol, h'q = 1; beside it the unit-noise scale
@@ -1025,10 +1189,7 @@ rc_ml_bank (dp_RateConverter_state_t *s, int n_pre, double bank_sps,
     for (size_t u = 0; u < nt; u++)
       {
         const size_t k = (t > u ? t - u : u - t) * p.a;
-        double       r = 0.0;
-        for (size_t n = 0; n + k < p.len; n++)
-          r += p.g[n] * p.g[n + k];
-        l[t * nt + u] = r;
+        l[t * nt + u]  = rc_pre_corr (&p, k);
       }
   int ok = rc_chol (l, nt);
   for (size_t a = 0; ok && a < np; a++)
@@ -1136,6 +1297,23 @@ rc_build_stages (dp_RateConverter_state_t *s, const rc_plan_entry_t *plan,
             {
               free (bank);
               goto fail;
+            }
+          /* The root-raised cosine's bank is its sampled one under every
+             kind; an optimum kind puts c and dh beside it. */
+          if (s->pulse == RC_PULSE_RRC && s->arm_scale != RC_ARM_SAMPLED)
+            {
+              const double support  = rc_pulse_support (s->pulse, s->span);
+              const rc_sampled_t sp = { s->pulse,
+                                        s->beta,
+                                        support,
+                                        compp,
+                                        compp ? DP_RC_COMP_NTAPS : 0u,
+                                        rc_raw_taps (bank_sps, support) };
+              if (!rc_sampled_ml (s, i, bank_sps, ntaps, bank, &sp))
+                {
+                  free (bank);
+                  goto fail;
+                }
             }
           /* Everything the pre-terminal AGC needs to place itself, recorded
              whether or not one is ever enabled: they describe the bank. */

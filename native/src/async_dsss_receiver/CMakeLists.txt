@@ -18,12 +18,13 @@ target_link_libraries(async_dsss_receiver_core PUBLIC
     snr_core
     ccsds_415_core
     ber_core
+    ber_meter_core
+    detection_core
     carrier_acq_core
     psd_core
     fft_core
     spectral_core
     acc_trace_core
-    detection_core
     correlator_core
     fft2d_core
     dp_tlm_core
@@ -67,12 +68,13 @@ target_link_libraries(test_async_dsss_receiver_core
     snr_core
     ccsds_415_core
     ber_core
+    ber_meter_core
+    detection_core
     carrier_acq_core
     psd_core
     fft_core
     spectral_core
     acc_trace_core
-    detection_core
     correlator_core
     fft2d_core
     dp_tlm_core
@@ -121,12 +123,13 @@ target_link_libraries(bench_async_dsss_receiver_core
     snr_core
     ccsds_415_core
     ber_core
+    ber_meter_core
+    detection_core
     carrier_acq_core
     psd_core
     fft_core
     spectral_core
     acc_trace_core
-    detection_core
     correlator_core
     fft2d_core
     dp_tlm_core

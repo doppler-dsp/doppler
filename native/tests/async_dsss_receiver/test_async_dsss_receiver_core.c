@@ -254,7 +254,7 @@ _test_acquire_and_decode (void)
   DP_CHECK (n_syms > 20);
   DP_CHECK (dp_async_dsss_receiver_get_cn0_dbhz_est (rx) > 0.0);
 
-  double ber = dp_dsss_best_ber (syms, n_syms, data, n_sym + 4);
+  double ber = dp_dsss_sync_ber (syms, n_syms, data, n_sym + 4);
   DP_CHECK (ber < 0.05);
   /* Truth-free corroboration: a real lock, not a lucky BER lag/polarity. */
   DP_CHECK (dp_test_evm_db_hard (syms, n_syms) < -8.0);
@@ -471,7 +471,7 @@ _test_spec_ramp_decode (void)
   float _Complex *syms;
   size_t          n_syms = _stream (rx, x, n, te, &syms);
 
-  double ber = dp_dsss_best_ber (syms, n_syms, data, n_sym + 4);
+  double ber = dp_dsss_sync_ber (syms, n_syms, data, n_sym + 4);
 
   DP_CHECK (dp_async_dsss_receiver_get_tracking (rx) == 1);
   DP_CHECK (n_syms > (n_sym / 2));
@@ -612,7 +612,7 @@ _test_handover_under_clock_offset (void)
       DP_REQUIRE (rx != NULL);
       float _Complex *syms;
       size_t          n_syms = _stream (rx, x, n, te, &syms);
-      double          ber = dp_dsss_best_ber (syms, n_syms, data, n_sym + 4);
+      double          ber = dp_dsss_sync_ber (syms, n_syms, data, n_sym + 4);
       printf ("  hand-over at %+.0f ppm, %.0f dB-Hz, seed %u: tracking %d, "
               "code %d, symbol %d, %zu symbols, BER %.3f, Doppler est "
               "%.0f Hz (truth %.0f), chip %.2f\n",
@@ -1061,7 +1061,7 @@ _test_awgn_esn0_floor (void)
                 : 0;
       double ber
           = at >= 0 && w0 + base < n_data
-                ? dp_dsss_best_ber (syms + w0, n_syms - w0, dsym + w0 + base,
+                ? dp_dsss_sync_ber (syms + w0, n_syms - w0, dsym + w0 + base,
                                     n_data - w0 - base)
                 : 0.5;
       double evm = dp_test_evm_db_hard (syms + w0, n_syms - w0); /* no lag */
@@ -1636,7 +1636,7 @@ _test_seed_on_searching_flavor (void)
   DP_CHECK (dp_async_dsss_receiver_seed (rx, 3.0, 0.0, cn0) == DP_ERR_INVALID);
   DP_CHECK (dp_async_dsss_receiver_get_tracking (rx) == 1);
   DP_CHECK (n_syms > 20);
-  DP_CHECK (dp_dsss_best_ber (syms, n_syms, data, n_sym + 4) < 0.05);
+  DP_CHECK (dp_dsss_sync_ber (syms, n_syms, data, n_sym + 4) < 0.05);
   DP_CHECK (dp_test_evm_db_hard (syms, n_syms) < -8.0);
 
   /* reset() on this flavor is still the search. */
@@ -1919,7 +1919,7 @@ _test_reacquire_after_switch_off (void)
           DP_CHECK (n_syms > 20);
           DP_CHECK (dp_async_dsss_receiver_get_tracking (rx) == 1);
           DP_CHECK (dp_async_dsss_receiver_get_locked (rx) == 1);
-          double ber = dp_dsss_best_ber (syms, n_syms, data, n_sym + 4);
+          double ber = dp_dsss_sync_ber (syms, n_syms, data, n_sym + 4);
           DP_CHECK (ber < 0.05);
           free (syms);
         }
@@ -3231,7 +3231,7 @@ _test_refine_stops_at_its_decision (void)
       /* Same symbols, bit for bit: the fix moves cost, not output. */
       DP_CHECK (n1 == n2 && n1 > 20);
       DP_CHECK (n1 == n2 && memcmp (s1, s2, n1 * sizeof *s1) == 0);
-      DP_CHECK (dp_dsss_best_ber (s1, n1, data, n_sym + 4) < 0.05);
+      DP_CHECK (dp_dsss_sync_ber (s1, n1, data, n_sym + 4) < 0.05);
       free (s1);
       free (s2);
     }
@@ -6731,7 +6731,7 @@ _test_chunking_changes_nothing (void)
       const size_t    n_a = _stream (one, x, n, n, &a);
       DP_CHECK (dp_async_dsss_receiver_get_tracking (one) == 1);
       DP_CHECK (n_a > n_sym / 2);
-      DP_CHECK (dp_dsss_best_ber (a, n_a, data, n_sym + 4) == 0.0);
+      DP_CHECK (dp_dsss_sync_ber (a, n_a, data, n_sym + 4) == 0.0);
       /* Tracking after one call that refined and handed over: its blob is
          one set_state takes (the ring's count kept up through the
          hand-over), and a fresh receiver re-serializes it byte for byte. */
@@ -7251,7 +7251,7 @@ _test_no_refine_hands_over_at_the_seed (void)
       DP_CHECK (refining == 0);
       DP_CHECK (dp_async_dsss_receiver_get_tracking (r) == 1);
       DP_CHECK (ns > n_sym / 2);
-      DP_CHECK (dp_dsss_best_ber (syms, ns, data, n_sym + 4) == 0.0);
+      DP_CHECK (dp_dsss_sync_ber (syms, ns, data, n_sym + 4) == 0.0);
       free (syms);
       dp_async_dsss_receiver_destroy (r);
     }

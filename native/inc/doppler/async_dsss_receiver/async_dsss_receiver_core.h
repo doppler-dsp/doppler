@@ -160,6 +160,7 @@
 #include "doppler/state_filter/state_filter_core.h"
 #include "doppler/ccsds/ccsds_415.h"
 #include "doppler/correlation/correlation_core.h"
+#include "doppler/ber_meter/ber_meter_core.h"
 
 #ifdef __cplusplus
 extern "C"

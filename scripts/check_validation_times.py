@@ -38,6 +38,22 @@ two builds across runs; this compares one run against a recorded number, which
 is the easier case -- but it is the same hazard. So: TOLERANCE is 2.0x rather
 than something tight, and the gate only FAILS where the machine is pinned
 (the `sweep validators` CI job, or --strict). Everywhere else it reports.
+
+THE RUN'S OWN SPEED. Even the pinned image runs on runners that differ: the
+same sweep took 369.1 s on one and 467.8 s on another (x1.27, doppler#3447),
+and a sub-second row moved by the same ratio, which was enough to cross
+x2.0. So each row is judged against the RUN, not against the clock: the
+run's speed is the median, over every recorded row, of measured / recorded,
+and a row fails when its own ratio exceeds TOLERANCE times that. The median
+and not the sweep total, because the total is the largest rows' and moves
+with one of them, while the median reads the runner as long as fewer than
+half the rows changed. What this gives up: a change that slows EVERY
+validator alike reads as a slow runner here. That is a library-wide
+regression, and `make bench-ab` is the instrument for it. A floor for
+sub-second rows was the other option and is not this: a bare process
+starts in about a millisecond, so a floor derived from start-up cost covers
+nothing, and one large enough to cover a 0.5 s row would hide a real x3 on
+every row under it.
 The deterministic successor -- gate each validator's WORK COUNT, which is a
 property of the source and not of the machine -- is doppler#1328.
 
@@ -75,6 +91,59 @@ TOLERANCE = 2.0
 # measuring 0.02s is noise, not an improvement worth re-recording.
 STALE_FACTOR = 0.4
 STALE_FLOOR_S = 2.0
+# Fewest recorded rows for their median ratio to read the runner rather
+# than a handful of tests; below it the run's speed is taken as 1.
+SPEED_MIN_ROWS = 10
+
+
+def run_speed(
+    ran: dict[str, float], budget: dict[str, tuple[float, str]]
+) -> float:
+    """The run's speed against the table: median measured / recorded.
+
+    >>> b = {f"t{i}": (1.0, "") for i in range(10)}
+    >>> run_speed({t: 1.3 for t in b}, b)
+    1.3
+    >>> run_speed({"t0": 9.0}, b)  # too few rows to read a runner
+    1.0
+    """
+    ratios = sorted(ran[t] / budget[t][0] for t in ran if t in budget)
+    if len(ratios) < SPEED_MIN_ROWS:
+        return 1.0
+    mid = len(ratios) // 2
+    if len(ratios) % 2:
+        return ratios[mid]
+    return (ratios[mid - 1] + ratios[mid]) / 2
+
+
+def judge(
+    ran: dict[str, float],
+    budget: dict[str, tuple[float, str]],
+    strict: bool,
+) -> tuple[list, list, float]:
+    """(over, stale, speed): each row's ratio read against the run's speed.
+
+    over: (test, seconds, recorded, reason, ratio-over-speed).
+    stale: (test, seconds, recorded), strict only (see main()).
+    """
+    speed = run_speed(ran, budget)
+    over = [
+        (t, ran[t], budget[t][0], budget[t][1], ran[t] / budget[t][0] / speed)
+        for t in sorted(ran)
+        if t in budget and ran[t] / budget[t][0] > TOLERANCE * speed
+    ]
+    stale = (
+        [
+            (t, ran[t], budget[t][0])
+            for t in sorted(ran)
+            if t in budget
+            and budget[t][0] >= STALE_FLOOR_S
+            and ran[t] / budget[t][0] < STALE_FACTOR * speed
+        ]
+        if strict
+        else []
+    )
+    return over, stale, speed
 
 
 def parse_budget(text: str) -> dict[str, tuple[float, str]]:
@@ -209,25 +278,10 @@ def main() -> int:
         return 0
 
     missing = sorted(t for t in ran if t not in budget)
-    over = [
-        (t, ran[t], budget[t][0], budget[t][1])
-        for t in sorted(ran)
-        if t in budget and ran[t] > budget[t][0] * TOLERANCE
-    ]
-    # Strict-only: the recorded numbers are the pinned image's, and a dev
-    # box runs these 2.35x faster (measured 2026-09-12), so off CI every
-    # entry would read as stale and the report would be noise.
-    stale = (
-        [
-            (t, ran[t], budget[t][0])
-            for t in sorted(ran)
-            if t in budget
-            and budget[t][0] >= STALE_FLOOR_S
-            and ran[t] < budget[t][0] * STALE_FACTOR
-        ]
-        if a.strict
-        else []
-    )
+    # Stale is strict-only: the recorded numbers are the pinned image's, and
+    # a dev box runs these 2.35x faster (measured 2026-09-12), so off CI
+    # the report would be noise.
+    over, stale, speed = judge(ran, budget, a.strict)
 
     # A RAISED entry needs a reason on its line. Compared against the base
     # ref rather than the measurement: the reason justifies the EDIT.
@@ -241,7 +295,8 @@ def main() -> int:
 
     total = sum(ran.values())
     print(
-        f"validation-times: {len(ran)} sweep spot check(s), {total:.1f}s total"
+        f"validation-times: {len(ran)} sweep spot check(s), {total:.1f}s "
+        f"total, this run at x{speed:.2f} of the recorded table"
     )
     if not (missing or over or stale or raised):
         print("validation-times: OK -- every spot check within its budget")
@@ -252,11 +307,12 @@ def main() -> int:
             f"  NOT RECORDED  {t}: {ran[t]:.1f}s, and no entry in "
             f"{BUDGET.relative_to(ROOT)}"
         )
-    for t, got, want, reason in over:
+    for t, got, want, reason, rel in over:
         why = f"  (recorded reason: {reason})" if reason else ""
         print(
-            f"  OVER BUDGET   {t}: {got:.1f}s against {want:.1f}s "
-            f"recorded (x{got / want:.1f}){why}"
+            f"  OVER BUDGET   {t}: {got:.2f}s against {want:.1f}s "
+            f"recorded (x{got / want:.2f}; x{rel:.2f} of this run's "
+            f"x{speed:.2f}){why}"
         )
     for t, was, now in raised:
         print(

@@ -439,9 +439,9 @@ dp_dsss_sync_ber (const float _Complex *syms, size_t n_syms,
      overlapping tiles both align is one answer; two different lags are an
      ambiguous record. */
   int             found = 0, ambiguous = 0;
-  dp_ber_sync_t   best = { 0 };
-  dp_ber_marker_t best_mk;
-  long            best_c = 0;
+  dp_ber_sync_t   best    = { 0 };
+  dp_ber_marker_t best_mk = { 0 };
+  long            best_c  = 0;
   for (long c = Lmin + (long)S; c - (long)S <= Lmax && !ambiguous;
        c += (long)S)
     {

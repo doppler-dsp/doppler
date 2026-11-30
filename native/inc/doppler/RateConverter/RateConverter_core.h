@@ -1273,8 +1273,14 @@ double dp_RateConverter_get_data_eye (const dp_RateConverter_state_t *s);
 
 /**
  * @brief dp_RateConverter_get_data_eye() for a lone symbol: the same sum
- *        with no neighbor, which the optimum arms put at the designed
- *        position, so it reads 0 on a bank built as it should be.
+ *        with no neighbor.
+ *
+ * The rectangle's optimum arms put a lone symbol at their designed place,
+ * so on them it reads only what the group delay's instant differs from
+ * that by, the arm truncation: under 0.0005 symbol on 1024 arms, 0.0039 on
+ * 64 arms at 16 input samples a symbol and two outputs. The root-raised
+ * cosine's is not near zero (+0.026 at span 4): its group delay names the
+ * arms' centroid, not the pulse's center.
  *
  * @param s  Must be non-NULL.
  * @return As dp_RateConverter_get_data_eye().

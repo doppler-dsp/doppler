@@ -1851,14 +1851,17 @@ test_rectangle_optimum_arms_behind_the_stages (void)
  * place, or the few a whole creep visits, moves an eye by hundredths of a
  * symbol. Every `delta` uses the same symbols and places, so the curve is
  * smooth. The eye is the vertex of a parabola over EYE_PTS deltas. */
-/* Places on the grid: one in each equal step, unevenly within it. At 96 the
-   reading moves by 9e-5 symbol at most over three sets of signs, on 1024
-   arms and on 64. */
+/* Places on the grid: one in each equal step, unevenly within it. What
+   moves the reading is where in its step each place falls (a symbol's sign
+   squares away, so no seed does): over 16 offsets of it the gap to the
+   tables spans -1.1e-4..+1.3e-4 symbol on 1024 arms at 96 places, and
+   -1.1e-4..+0.7e-4 on 64 arms at 192. */
 #define EYE_PLACES 96
+#define EYE_PLACES_FEW 192
 #define EYE_REPS 6 /* lone symbols a place                           */
 #define EYE_PTS 9
 #define EYE_STEP 0.01 /* symbols                              */
-/* five times that spread */
+/* about four times the worst of those */
 #define EYE_THROUGH_TOL 5e-4
 
 static int
@@ -1985,9 +1988,12 @@ test_rectangle_optimum_eye_is_the_designed_position (void)
       const double data = dp_RateConverter_get_data_eye (rc);
       dp_RateConverter_destroy (rc);
       double through = 0.0;
-      DP_REQUIRE (lone_eye_through (rows[r].S, rows[r].m, rows[r].np,
-                                    EYE_PLACES, 0x3359u, &through)
-                  == 0);
+      DP_REQUIRE (
+          lone_eye_through (rows[r].S, rows[r].m, rows[r].np,
+
+                            rows[r].np < 1024 ? EYE_PLACES_FEW : EYE_PLACES,
+                            0x3359u, &through)
+          == 0);
       printf ("  optimum eye: sps %.2f, m %zu, %4zu arms: lone %+.5f from "
               "the tables, %+.5f through the converter; data %+.5f\n",
               rows[r].S, rows[r].m, rows[r].np, lone, through, data);
@@ -2038,6 +2044,14 @@ test_eyes_from_the_tables (void)
          noise gain */
       DP_CHECK_NEAR (got[0], got[1], 1e-6);
     }
+  /* Few arms: the power is averaged across each arm's width, finely
+     enough to follow its kinks. Four points an arm read 0.00885 here, 16
+     and the converter 0.00856. */
+  dp_RateConverter_state_t *few = dp_RateConverter_create_matched_scaled (
+      1.0 / 33.65, 1, RC_PULSE_IANDD, 0.0, 1, 1.0, 64, RC_ARM_UNIT_NOISE);
+  DP_REQUIRE (few != NULL);
+  DP_CHECK_NEAR (dp_RateConverter_get_data_eye (few), 0.00857, 1e-4);
+  dp_RateConverter_destroy (few);
   return 0;
 }
 

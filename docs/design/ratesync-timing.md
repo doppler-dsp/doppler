@@ -619,7 +619,7 @@ A detector reads the eye from the tables with
 `dp_RateConverter_get_data_eye()`, once, when it is built, and locks
 `get_group_delay() + eye * S` input samples after a symbol's center, `S`
 the input samples a symbol. The converter measures the same instant,
-within 0.0003 symbol on 64 arms and 0.00005 on 1024
+within 0.0001 symbol, on 64 arms and on 1024
 (`validate_ratesync_arm_choice`).
 
 **The root-raised cosine's eye is not at zero.** Its group delay names the

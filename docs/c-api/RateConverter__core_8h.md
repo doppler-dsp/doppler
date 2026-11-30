@@ -97,7 +97,7 @@ _Optimal-speed rate conversion cascade._ [More...](#detailed-description)
 |  double | [**dp\_RateConverter\_get\_data\_eye**](#function-dp_rateconverter_get_data_eye) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_Where the optimum arms' output power peaks on random data, in symbols past the instant_ [_**dp\_RateConverter\_get\_group\_delay()**_](RateConverter__core_8h.md#function-dp_rateconverter_get_group_delay) _names: the eye a derivative detector locks on._ |
 |  double | [**dp\_RateConverter\_get\_full\_scale**](#function-dp_rateconverter_get_full_scale) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_The input bound of this plan: a component at or beyond it is clipped._  |
 |  double | [**dp\_RateConverter\_get\_group\_delay**](#function-dp_rateconverter_get_group_delay) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_The converter's group delay, in its INPUT samples: where in the input timeline an output sample's content sits._  |
-|  double | [**dp\_RateConverter\_get\_lone\_eye**](#function-dp_rateconverter_get_lone_eye) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>[_**dp\_RateConverter\_get\_data\_eye()**_](RateConverter__core_8h.md#function-dp_rateconverter_get_data_eye) _for a lone symbol: the same sum with no neighbor, which the optimum arms put at the designed position, so it reads 0 on a bank built as it should be._ |
+|  double | [**dp\_RateConverter\_get\_lone\_eye**](#function-dp_rateconverter_get_lone_eye) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>[_**dp\_RateConverter\_get\_data\_eye()**_](RateConverter__core_8h.md#function-dp_rateconverter_get_data_eye) _for a lone symbol: the same sum with no neighbor._ |
 |  double | [**dp\_RateConverter\_get\_memory**](#function-dp_rateconverter_get_memory) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_The converter's memory, in its INPUT samples: how many inputs after create or reset until an output depends on nothing but the input._  |
 |  bool | [**dp\_RateConverter\_get\_narrow\_pulse**](#function-dp_rateconverter_get_narrow_pulse) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_Is this converter's rectangular matched filter degenerately narrow?_  |
 |  double | [**dp\_RateConverter\_get\_rate**](#function-dp_rateconverter_get_rate) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_Get / set the output-to-input sample rate ratio. The setter rebuilds the entire cascade (new stage selection, new sub-objects) and resets all filter memories — equivalent to destroying and recreating with the new rate. A rate that is not finite and &gt; 0 is refused and leaves the converter as it was._  |
@@ -1501,13 +1501,16 @@ dp_RateConverter_destroy (rc);
 
 ### function dp\_RateConverter\_get\_lone\_eye 
 
-[_**dp\_RateConverter\_get\_data\_eye()**_](RateConverter__core_8h.md#function-dp_rateconverter_get_data_eye) _for a lone symbol: the same sum with no neighbor, which the optimum arms put at the designed position, so it reads 0 on a bank built as it should be._
+[_**dp\_RateConverter\_get\_data\_eye()**_](RateConverter__core_8h.md#function-dp_rateconverter_get_data_eye) _for a lone symbol: the same sum with no neighbor._
 ```C++
 double dp_RateConverter_get_lone_eye (
     const dp_RateConverter_state_t * s
 ) 
 ```
 
+
+
+The rectangle's optimum arms put a lone symbol at their designed place, so on them it reads only what the group delay's instant differs from that by, the arm truncation: under 0.0005 symbol on 1024 arms, 0.0039 on 64 arms at 16 input samples a symbol and two outputs. The root-raised cosine's is not near zero (+0.026 at span 4): its group delay names the arms' centroid, not the pulse's center.
 
 
 

@@ -2177,6 +2177,7 @@ typedef struct
      newest to arm 0's own centroid. NULL on the rectangle. */
   const double *r;
   double        v0, dv, center;
+  double        beta, span; /* the pulse's, for r(v) at its cut     */
   size_t        nr;
   double        held; /* bank samples: the truncation get_group_delay()
                          has counted                                   */
@@ -2208,16 +2209,56 @@ rc_eye_pulse (const rc_eye_t *e, size_t a, double shift, double *q)
                    q);
       return;
     }
-  const double D  = (double)e->p->a;
-  const double at = -D * (e->center - lag) - e->cg + shift;
+  const double D   = (double)e->p->a;
+  const double at  = -D * (e->center - lag) - e->cg + shift;
+  const double cut = e->span * e->S;
   for (size_t t = 0; t < nt; t++)
     {
-      const double x = (-D * (double)t - at - e->v0) / e->dv;
-      double       v = 0.0;
-      if (x >= 0.0 && x < (double)(e->nr - 1))
+      const double vv = -D * (double)t - at;
+      const double x  = (vv - e->v0) / e->dv;
+      double       v  = 0.0;
+      if (x >= 1.0 && x < (double)(e->nr - 2))
         {
           const size_t i = (size_t)x;
-          v              = e->r[i] + (x - (double)i) * (e->r[i + 1] - e->r[i]);
+          /* the four nodes a cubic reads, [i - 1, i + 2] */
+          const double lo = e->v0 + ((double)i - 1.0) * e->dv;
+          const double hi = lo + 3.0 * e->dv;
+          /* r(v) steps where a stage tap k puts the cut pulse's edge,
+             v = k +- span S: an interpolant across one misplaces it by up
+             to its height (7e-5 of the output behind a CIC, a straight
+             line or a cubic alike), so where the nodes read hold a step
+             r(v) is summed exactly, and elsewhere a cubic through four
+             nodes, whose error goes as dv^4, about 4e-7 of the pulse,
+             where a straight line's went as dv^2 */
+          int stepped = 0;
+          for (int side = -1; side <= 1 && !stepped; side += 2)
+            {
+              const double k0 = ceil (lo - side * cut);
+              const double k1 = floor (hi - side * cut);
+              stepped
+                  = k1 >= k0 && k1 >= 0.0 && k0 <= (double)(e->p->len - 1u);
+            }
+          if (stepped)
+            {
+              for (size_t k = 0; k < e->p->len; k++)
+                {
+                  const double tt = (vv - (double)k) / e->S;
+                  if (e->p->g[k] != 0.0 && tt >= -e->span && tt <= e->span)
+                    v += e->p->g[k] * wfm_rrc_h (tt, e->beta);
+                }
+            }
+          else
+            {
+              const double f  = x - (double)i;
+              const double r0 = e->r[i - 1], r1 = e->r[i], r2 = e->r[i + 1],
+                           r3 = e->r[i + 2];
+              v = r1
+                  + 0.5 * f
+                        * (r2 - r0
+                           + f
+                                 * (2.0 * r0 - 5.0 * r1 + 4.0 * r2 - r3
+                                    + f * (3.0 * (r1 - r2) + r3 - r0)));
+            }
         }
       q[t] = v;
     }
@@ -2325,6 +2366,8 @@ rc_eye_open (const dp_RateConverter_state_t *s, int neighbors, rc_eye_t *e,
   e->nr     = 0;
   e->held   = held;
   e->center = s->bank_delay - held;
+  e->beta   = s->beta;
+  e->span   = 0.0;
   /* every symbol the arm reaches: its window, the response ahead of the
      bank and the transmitted pulse's own support, in symbols */
   const double span
@@ -2333,7 +2376,8 @@ rc_eye_open (const dp_RateConverter_state_t *s, int neighbors, rc_eye_t *e,
   e->nn              = neighbors ? (int)ceil (reach / e->S + span) + 1 : 0;
   if (s->pulse == RC_PULSE_RRC)
     {
-      e->r = rc_eye_table (p, e->S, s->beta, span, &e->v0, &e->dv, &e->nr);
+      e->span = span;
+      e->r    = rc_eye_table (p, e->S, s->beta, span, &e->v0, &e->dv, &e->nr);
       if (!e->r)
         {
           free (p->g);
@@ -2416,7 +2460,6 @@ dp_RateConverter_output_model (const dp_RateConverter_state_t *s, size_t n_out,
                ? DP_ERR_INVALID
                : DP_ERR_MEMORY;
   const size_t np = e.rs->num_phases, nt = e.rs->num_taps;
-  const double D = (double)p.a;
   /* the noise ahead of the bank, on its grid: white input noise of unit
      variance through the stages, rb[k] = sum_n g[n] g[n + k D] */
   long wlo = LONG_MAX, whi = LONG_MIN;
@@ -2446,8 +2489,7 @@ dp_RateConverter_output_model (const dp_RateConverter_state_t *s, size_t n_out,
       for (size_t n = 0; n + lag < p.len; n++)
         rb[k] += p.g[n] * p.g[n + lag];
     }
-  int rc = DP_OK;
-  for (size_t i = 0; i < n_out && rc == DP_OK; i++)
+  for (size_t i = 0; i < n_out; i++)
     {
       /* the output's place on the bank grid: its window is the whole part,
          its arm the fraction truncated to 1 / num_phases, and `past` how far
@@ -2490,9 +2532,12 @@ dp_RateConverter_output_model (const dp_RateConverter_state_t *s, size_t n_out,
             }
         cov[i * n_out + k] = cov[k * n_out + i] = c;
       }
-  /* the transmitted symbol's energy in input samples, for Es/N0: the
-     rectangle is S samples of unit amplitude; the root-raised cosine's
-     pulse is summed over its support at the input rate */
+  /* The transmitted symbol's energy in input samples, which Es/N0 and the
+     noise are referenced to: S samples of unit amplitude for the
+     rectangle; for the root-raised cosine, its point samples' energy
+     averaged over where the symbol falls on the sample grid, S times the
+     integral of h^2 over the span (a sum at one placement depends on the
+     placement at a small S). */
   if (es)
     {
       if (s->pulse == RC_PULSE_IANDD)
@@ -2500,23 +2545,24 @@ dp_RateConverter_output_model (const dp_RateConverter_state_t *s, size_t n_out,
       else
         {
           const double span = rc_pulse_support (s->pulse, s->span);
+          const int    nq   = 1 << 14;
+          const double dt   = 2.0 * span / (double)nq;
           double       acc  = 0.0;
-          const int    k    = (int)ceil (span * e.S);
-          for (int n = -k; n <= k; n++)
+          for (int n = 0; n < nq; n++)
             {
-              const double h = wfm_rrc_h ((double)n / e.S, s->beta);
-              acc += h * h;
+              const double h
+                  = wfm_rrc_h (-span + ((double)n + 0.5) * dt, s->beta);
+              acc += h * h * dt;
             }
-          *es = acc;
+          *es = e.S * acc;
         }
     }
-  (void)D;
   free (rb);
   free (q);
   free (win);
   free ((void *)f);
   rc_eye_close (&e, &p);
-  return rc;
+  return DP_OK;
 }
 
 double

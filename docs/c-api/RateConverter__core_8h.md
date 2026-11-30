@@ -1375,6 +1375,9 @@ The eye's instant, in input samples after a symbol's center, is `get_group_delay
 Computed from the tables the converter holds, with no signal run: the argmax over `delta` of sum\_arms sum\_n (c\_a h\_a q\_{n - delta})^2`,`h\_a`the arm,`c\_a`its factor to unit noise gain and`q`the symbol as the stages ahead of the bank deliver it, over every neighbor`n`the arm's window reaches, then referred to the group delay's instant. The arms are picked by truncating the phase: the identity is for a stream whose phase visits them evenly, as a steered loop's does. An unsteered stream whose terminal rate is exactly one stays on arm 0 and reads`0.5 / (num\_phases \* bank\_sps)` symbol less.
 
 
+Use the sum. Where outputs land exactly on an arm boundary (33.65 input samples a symbol at one output a symbol, say) the group delay and this offset each depend on the build's rounding, in opposite directions (#3480); the eye's instant, `get_group_delay() + data_eye * S`, does not.
+
+
 The value depends on `num_phases`, which sets the arms and how far a truncated phase falls past one: at 16 input samples a symbol and two outputs, the rectangle reads 0.0002 on 1024 arms and 0.0039 on 64. For the root-raised cosine it is not near zero: the group delay names the centroid of the arms' taps, which sits up to 0.026 symbol from the pulse's center (span 4). Its cost grows with the arms and the stages ahead of the bank (tens of milliseconds, about 0.7 s at 4096 samples a symbol on 4096 arms): read it once, when a detector is built, not on the data path.
 
 

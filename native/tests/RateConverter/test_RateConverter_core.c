@@ -2045,12 +2045,16 @@ test_eyes_from_the_tables (void)
       DP_CHECK_NEAR (got[0], got[1], 1e-6);
     }
   /* Few arms: the power is averaged across each arm's width, finely
-     enough to follow its kinks. Four points an arm read 0.00885 here, 16
-     and the converter 0.00856. */
+     enough to follow its kinks. Pinned as the eye's instant, in input samples:
+     where outputs land exactly on an arm boundary, as here, the group delay
+     and the eye each depend on the build's rounding (#3480), and the eye's
+     instant does not. Four points an arm put it 0.0095 input samples later. */
   dp_RateConverter_state_t *few = dp_RateConverter_create_matched_scaled (
       1.0 / 33.65, 1, RC_PULSE_IANDD, 0.0, 1, 1.0, 64, RC_ARM_UNIT_NOISE);
   DP_REQUIRE (few != NULL);
-  DP_CHECK_NEAR (dp_RateConverter_get_data_eye (few), 0.00857, 1e-4);
+  DP_CHECK_NEAR (dp_RateConverter_get_group_delay (few)
+                     + dp_RateConverter_get_data_eye (few) * 33.65,
+                 192.338277, 3e-3);
   dp_RateConverter_destroy (few);
   return 0;
 }

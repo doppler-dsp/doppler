@@ -24,6 +24,7 @@
 #include "doppler/resample/resample_core.h" /* ciccompmf */
 #include "doppler/wfm/wfm_dsp.h" /* wfm_rrc_h — the RRC formula's one home */
 
+#include <limits.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -2285,30 +2286,31 @@ rc_eye_power (const rc_eye_t *e, double delta, double *q)
   return sum;
 }
 
-/* The argmax of that power in delta, by parabolas about the estimate;
-   NaN with no optimum bank, or when memory is refused. */
-static double
-rc_eye (const dp_RateConverter_state_t *s, int neighbors)
+/* What the eye and the output model read from a matched converter with
+   derivative tables: its stages ahead of the bank `p` and the walk `e`
+   over its arms. 0, with nothing held, for a converter with no optimum
+   bank or when memory is refused; rc_eye_close() releases the rest. */
+static int
+rc_eye_open (const dp_RateConverter_state_t *s, int neighbors, rc_eye_t *e,
+             rc_pre_t *p)
 {
   if (s->pulse == RC_PULSE_NONE || !dp_RateConverter_has_derivative (s))
-    return NAN;
+    return 0;
   const int last = s->n_stages - 1;
-  rc_pre_t  p;
-  if (!rc_pre_from (s, last, &p))
-    return NAN;
-  rc_eye_t e;
-  e.p        = &p;
-  e.rs       = (const resamp_state_t *)s->stage_ptrs[last];
-  e.c        = s->ml_c;
-  e.cg       = rc_pre_centroid (&p);
-  e.bank_sps = s->bank_sps;
-  e.S        = s->bank_sps * (double)p.a;
-  e.margin   = rc_ml_margin (&p, e.cg);
+  if (!rc_pre_from (s, last, p))
+    return 0;
+  e->p        = p;
+  e->rs       = (const resamp_state_t *)s->stage_ptrs[last];
+  e->c        = s->ml_c;
+  e->cg       = rc_pre_centroid (p);
+  e->bank_sps = s->bank_sps;
+  e->S        = s->bank_sps * (double)p->a;
+  e->margin   = rc_ml_margin (p, e->cg);
   /* The converter's group delay averages, over the arms an unsteered
      stream visits, how far past each arm the truncated phase was: `held`
      bank samples (rc_bank_delay()). */
-  const size_t np   = e.rs->num_phases;
-  const double rate = dp_resamp_get_rate (e.rs);
+  const size_t np   = e->rs->num_phases;
+  const double rate = dp_resamp_get_rate (e->rs);
   double       held = 0.0;
   for (size_t k = 0; k < np; k++)
     {
@@ -2317,27 +2319,49 @@ rc_eye (const dp_RateConverter_state_t *s, int neighbors)
       held += u - (double)a / (double)np;
     }
   held /= (double)np;
-  e.r      = NULL;
-  e.v0     = 0.0;
-  e.dv     = 1.0;
-  e.nr     = 0;
-  e.held   = held;
-  e.center = s->bank_delay - held;
+  e->r      = NULL;
+  e->v0     = 0.0;
+  e->dv     = 1.0;
+  e->nr     = 0;
+  e->held   = held;
+  e->center = s->bank_delay - held;
   /* every symbol the arm reaches: its window, the response ahead of the
      bank and the transmitted pulse's own support, in symbols */
   const double span
       = s->pulse == RC_PULSE_RRC ? rc_pulse_support (s->pulse, s->span) : 0.0;
-  const double reach = (double)e.rs->num_taps * (double)p.a + (double)p.len;
-  e.nn               = neighbors ? (int)ceil (reach / e.S + span) + 1 : 0;
+  const double reach = (double)e->rs->num_taps * (double)p->a + (double)p->len;
+  e->nn              = neighbors ? (int)ceil (reach / e->S + span) + 1 : 0;
   if (s->pulse == RC_PULSE_RRC)
     {
-      e.r = rc_eye_table (&p, e.S, s->beta, span, &e.v0, &e.dv, &e.nr);
-      if (!e.r)
+      e->r = rc_eye_table (p, e->S, s->beta, span, &e->v0, &e->dv, &e->nr);
+      if (!e->r)
         {
-          free (p.g);
-          return NAN;
+          free (p->g);
+          p->g = NULL;
+          return 0;
         }
     }
+  return 1;
+}
+
+static void
+rc_eye_close (rc_eye_t *e, rc_pre_t *p)
+{
+  free ((void *)e->r);
+  e->r = NULL;
+  free (p->g);
+  p->g = NULL;
+}
+
+/* The argmax of that power in delta, by parabolas about the estimate;
+   NaN with no optimum bank, or when memory is refused. */
+static double
+rc_eye (const dp_RateConverter_state_t *s, int neighbors)
+{
+  rc_pre_t p;
+  rc_eye_t e;
+  if (!rc_eye_open (s, neighbors, &e, &p))
+    return NAN;
   double *q = dp_mallocn (e.rs->num_taps, sizeof *q);
   double  d = NAN;
   if (q)
@@ -2367,9 +2391,132 @@ rc_eye (const dp_RateConverter_state_t *s, int neighbors)
         d = NAN;
     }
   free (q);
-  free ((void *)e.r);
-  free (p.g);
+  rc_eye_close (&e, &p);
   return d;
+}
+
+/* ------------------------------------------------------------------ */
+/* The outputs as a linear map of the symbols and the noise            */
+/* ------------------------------------------------------------------ */
+
+int
+dp_RateConverter_output_model (const dp_RateConverter_state_t *s, size_t n_out,
+                               const double *at, const int *deriv,
+                               double phase, int n0, size_t n_sym,
+                               double *resp, double *cov, uint32_t *arm,
+                               double *es)
+{
+  if (!s || !at || !resp || !cov || n_out == 0u || n_sym == 0u
+      || !(phase >= 0.0 && phase < 1.0))
+    return DP_ERR_INVALID;
+  rc_pre_t p;
+  rc_eye_t e;
+  if (!rc_eye_open (s, 0, &e, &p))
+    return s->pulse == RC_PULSE_NONE || !dp_RateConverter_has_derivative (s)
+               ? DP_ERR_INVALID
+               : DP_ERR_MEMORY;
+  const size_t np = e.rs->num_phases, nt = e.rs->num_taps;
+  const double D = (double)p.a;
+  /* the noise ahead of the bank, on its grid: white input noise of unit
+     variance through the stages, rb[k] = sum_n g[n] g[n + k D] */
+  long wlo = LONG_MAX, whi = LONG_MIN;
+  for (size_t i = 0; i < n_out; i++)
+    {
+      const long w = (long)floor (phase + at[i] * e.bank_sps);
+      wlo          = w < wlo ? w : wlo;
+      whi          = w > whi ? w : whi;
+    }
+  const size_t  nrb = (size_t)(whi - wlo) + nt;
+  double       *rb  = dp_callocn (nrb, 1, sizeof *rb);
+  double       *q   = dp_mallocn (nt, sizeof *q);
+  long         *win = dp_mallocn (n_out, sizeof *win);
+  const float **f   = dp_mallocn (n_out, sizeof *f);
+  if (!rb || !q || !win || !f)
+    {
+      free (rb);
+      free (q);
+      free (win);
+      free ((void *)f);
+      rc_eye_close (&e, &p);
+      return DP_ERR_MEMORY;
+    }
+  for (size_t k = 0; k < nrb; k++)
+    {
+      const size_t lag = k * p.a;
+      for (size_t n = 0; n + lag < p.len; n++)
+        rb[k] += p.g[n] * p.g[n + lag];
+    }
+  int rc = DP_OK;
+  for (size_t i = 0; i < n_out && rc == DP_OK; i++)
+    {
+      /* the output's place on the bank grid: its window is the whole part,
+         its arm the fraction truncated to 1 / num_phases, and `past` how far
+         past the arm's own lag the instant was, of which the group delay
+         has counted `held` (as rc_eye_power() reads it) */
+      const double b    = phase + at[i] * e.bank_sps;
+      const double w    = floor (b);
+      const double u    = b - w;
+      size_t       a    = (size_t)(u * (double)np);
+      a                 = a < np ? a : np - 1u;
+      const double past = u - (double)a / (double)np;
+      win[i]            = (long)w;
+      const int d       = deriv && deriv[i];
+      f[i]              = (d ? e.rs->dbank : e.rs->bank) + a * nt;
+      if (arm)
+        arm[i] = (uint32_t)a;
+      const double at0 = at[i] - (past - e.held) / e.bank_sps;
+      for (size_t j = 0; j < n_sym; j++)
+        {
+          rc_eye_pulse (&e, a, ((double)(n0 + (long)j) - at0) * e.S, q);
+          double y = 0.0;
+          for (size_t t = 0; t < nt; t++)
+            y += (double)f[i][t] * q[t];
+          resp[i * n_sym + j] = y;
+        }
+    }
+  /* the noise both outputs read: tap t of output i holds bank sample
+     win_i - t, so the pair's lag is (win_i - t) - (win_k - v) */
+  for (size_t i = 0; i < n_out; i++)
+    for (size_t k = i; k < n_out; k++)
+      {
+        double c = 0.0;
+        for (size_t t = 0; t < nt; t++)
+          for (size_t v = 0; v < nt; v++)
+            {
+              const long   lag = (win[i] - (long)t) - (win[k] - (long)v);
+              const size_t l   = (size_t)(lag < 0 ? -lag : lag);
+              if (l < nrb)
+                c += (double)f[i][t] * (double)f[k][v] * rb[l];
+            }
+        cov[i * n_out + k] = cov[k * n_out + i] = c;
+      }
+  /* the transmitted symbol's energy in input samples, for Es/N0: the
+     rectangle is S samples of unit amplitude; the root-raised cosine's
+     pulse is summed over its support at the input rate */
+  if (es)
+    {
+      if (s->pulse == RC_PULSE_IANDD)
+        *es = e.S;
+      else
+        {
+          const double span = rc_pulse_support (s->pulse, s->span);
+          double       acc  = 0.0;
+          const int    k    = (int)ceil (span * e.S);
+          for (int n = -k; n <= k; n++)
+            {
+              const double h = wfm_rrc_h ((double)n / e.S, s->beta);
+              acc += h * h;
+            }
+          *es = acc;
+        }
+    }
+  (void)D;
+  free (rb);
+  free (q);
+  free (win);
+  free ((void *)f);
+  rc_eye_close (&e, &p);
+  return rc;
 }
 
 double

@@ -1789,6 +1789,241 @@ test_rectangle_arms_follow_the_fraction (void)
  * the +1/2 in rc_ml_pulse() taken as half an INPUT sample (it moves the
  * symbol (D - 1) / 2 inputs, which only D > 1 shows), and the delay read
  * from the arms' centroid (0.9988 at sps 64). */
+/* dp_RateConverter_output_model() is the converter: for symbols driven
+ * through the paired call, each output y and its derivative dy is the
+ * model's response to those symbols, and for white noise the outputs'
+ * covariance is the model's. The model is told where the converter put
+ * each output from the terminal stage's own phase word (ctrl_phase, read
+ * before a push that emits one output), so the two agree to float
+ * rounding on the rectangle (measured under 3e-7; bound 2e-6, and 2e-5 on
+ * dy); the root-raised cosine adds its r(v) table's linear interpolation
+ * at 1/256 of a symbol (measured under 8e-5 on y and 1e-3 on dy; bounds
+ * 5e-4 and 5e-3). Its
+ * transmitted pulse is the converter's own: the root-raised cosine cut at
+ * the span. One model call describes a run of OM_RUN consecutive outputs,
+ * whose places on the bank grid all follow from the first's. The noise
+ * covariance is held at lags 0, 1 and m outputs to four standard errors
+ * of its estimate. */
+#define OM_RUN 32
+#define OM_NS 64
+static int
+om_case (double S, double m, int pulse, double c0f)
+{
+  const double rate = m / S;
+  /* about 4000 outputs, whatever the plan */
+  const size_t              N  = (size_t)(4000.0 / rate) + 1024u;
+  dp_RateConverter_state_t *rc = dp_RateConverter_create_matched_scaled (
+      rate, 1, pulse, 0.35, 8, m, 1024, RC_ARM_SYMBOL);
+  DP_REQUIRE (rc != NULL);
+  const resamp_state_t *rs  = rc->stage_ptrs[rc->n_stages - 1];
+  const double          gd  = dp_RateConverter_get_group_delay (rc);
+  const size_t          nsy = (size_t)((double)N / S) + 4u;
+  const size_t          ny  = (size_t)((double)N * rate) + 64u;
+  double               *a   = malloc (nsy * sizeof *a);
+  float _Complex       *x   = calloc (N, sizeof *x);
+  double               *yo  = malloc (ny * sizeof *yo);
+  double               *dyo = malloc (ny * sizeof *dyo);
+  double               *uo  = malloc (ny * sizeof *uo);
+  double *resp = malloc ((size_t)OM_RUN * 2u * OM_NS * sizeof *resp);
+  double *cov  = malloc ((size_t)OM_RUN * 2u * OM_RUN * 2u * sizeof *cov);
+  DP_REQUIRE (a && x && yo && dyo && uo && resp && cov);
+  uint32_t st = 0x3473u;
+  for (size_t j = 0; j < nsy; j++)
+    a[j] = dp_uni (&st) < 0.5 ? -1.0 : 1.0;
+  /* symbol j's center at c0 + j S in index coordinates: the rectangle is
+     each sample's average over [i, i + 1); the root-raised cosine its
+     point sample at the sample's center, cut at the span */
+  const double c0 = 0.5 * S + c0f;
+  for (size_t i = 0; i < N; i++)
+    {
+      double     v  = 0.0;
+      const long jc = (long)floor (((double)i - c0) / S);
+      for (long j = jc - 10; j <= jc + 10; j++)
+        {
+          if (j < 0 || (size_t)j >= nsy)
+            continue;
+          const double cj = c0 + (double)j * S;
+          if (pulse == RC_PULSE_IANDD)
+            {
+              const double lo = cj - 0.5 * S, hi = lo + S;
+              const double q0 = (double)i > lo ? (double)i : lo;
+              const double q1 = (double)i + 1.0 < hi ? (double)i + 1.0 : hi;
+              if (q1 > q0)
+                v += a[j] * (q1 - q0);
+            }
+          else
+            {
+              const double t = ((double)i + 0.5 - cj) / S;
+              if (fabs (t) <= 8.0)
+                v += a[j] * wfm_rrc_h (t, 0.35);
+            }
+        }
+      x[i] = (float)v;
+    }
+  size_t k = 0;
+  for (size_t i = 0; i < N; i++)
+    {
+      float _Complex y[8], dy[8];
+      uint32_t     arm[8];
+      double       cu[8];
+      const double u0 = (double)rs->ctrl_phase / 4294967296.0;
+      const size_t n  = dp_RateConverter_execute_ctrl_push_pair (
+          rc, x[i], 0.0, y, dy, arm, cu, 8, NULL, NULL);
+      for (size_t o = 0; o < n && k < ny; o++, k++)
+        {
+          yo[k]  = (double)crealf (y[o]);
+          dyo[k] = (double)crealf (dy[o]);
+          uo[k]  = n == 1u ? u0 : -1.0; /* known only for a lone output */
+        }
+    }
+  double       worst = 0.0, worstd = 0.0;
+  size_t       held = 0;
+  const double ytol = pulse == RC_PULSE_RRC ? 5e-4 : 2e-6;
+  for (size_t k0 = 300; k0 + OM_RUN + 300 < k; k0 += 2 * OM_RUN)
+    {
+      if (uo[k0] < 0.0)
+        continue;
+      /* the run's outputs on the symbols' timeline, relative to symbol j0 */
+      const double at0 = ((double)k0 / rate - gd + 0.5 - c0) / S;
+      const int    j0  = (int)floor (at0) - OM_NS / 2 + OM_RUN / 2;
+      double       atv[2 * OM_RUN];
+      int          dv[2 * OM_RUN];
+      for (int r = 0; r < OM_RUN; r++)
+        {
+          atv[2 * r] = atv[2 * r + 1]
+              = (((double)(k0 + (size_t)r) / rate - gd + 0.5 - c0) / S)
+                - (double)j0;
+          dv[2 * r]     = 0;
+          dv[2 * r + 1] = 1;
+        }
+      double ph = fmod (uo[k0] - atv[0] * rc->bank_sps, 1.0);
+      ph        = ph < 0.0 ? ph + 1.0 : ph;
+      DP_REQUIRE (dp_RateConverter_output_model (rc, 2 * OM_RUN, atv, dv, ph,
+                                                 0, OM_NS, resp, cov, NULL,
+                                                 NULL)
+                  == DP_OK);
+      for (int r = 0; r < OM_RUN; r++)
+        {
+          double py = 0.0, pdy = 0.0;
+          for (int j = 0; j < OM_NS; j++)
+            if (j0 + j >= 0 && (size_t)(j0 + j) < nsy)
+              {
+                py += resp[(2 * r) * OM_NS + j] * a[j0 + j];
+                pdy += resp[(2 * r + 1) * OM_NS + j] * a[j0 + j];
+              }
+          worst  = fmax (worst, fabs (py - yo[k0 + (size_t)r]));
+          worstd = fmax (worstd, fabs (pdy - dyo[k0 + (size_t)r]));
+          held++;
+        }
+    }
+  printf ("  output model: S %.2f, m %.0f, %s: %zu outputs, y within %.2e "
+          "(bound %.0e), dy within %.2e\n",
+          S, m, pulse == RC_PULSE_RRC ? "rrc" : "rect", held, worst, ytol,
+          worstd);
+  DP_CHECK (held > 500u);
+  DP_CHECK (worst < ytol);
+  DP_CHECK (worstd < (pulse == RC_PULSE_RRC ? 5e-3 : 2e-5));
+  dp_RateConverter_destroy (rc);
+  free (a);
+  free (x);
+  free (yo);
+  free (dyo);
+  free (uo);
+  free (resp);
+  free (cov);
+  return 0;
+}
+
+/* The noise half: white complex noise of unit variance a sample in, and
+ * the outputs' covariance at lags 0, 1 and m against the model's for the
+ * same runs of outputs, each run from its first output's phase word. */
+static int
+om_noise_case (double S, double m, int pulse)
+{
+  enum
+  {
+    N = 1 << 20
+  };
+  const double              rate = m / S;
+  dp_RateConverter_state_t *rc   = dp_RateConverter_create_matched_scaled (
+      rate, 1, pulse, 0.35, 8, m, 1024, RC_ARM_SYMBOL);
+  DP_REQUIRE (rc != NULL);
+  const resamp_state_t *rs = rc->stage_ptrs[rc->n_stages - 1];
+  const size_t          ny = (size_t)((double)N * rate) + 64u;
+  float _Complex       *yo = malloc (ny * sizeof *yo);
+  double               *uo = malloc (ny * sizeof *uo);
+  DP_REQUIRE (yo && uo);
+  uint32_t st = 0x5eedu;
+  size_t   k  = 0;
+  for (size_t i = 0; i < N; i++)
+    {
+      float _Complex y[8], dy[8];
+      uint32_t     arm[8];
+      double       cu[8];
+      const double u0 = (double)rs->ctrl_phase / 4294967296.0;
+      const size_t n  = dp_RateConverter_execute_ctrl_push_pair (
+          rc, dp_cgauss (&st), 0.0, y, dy, arm, cu, 8, NULL, NULL);
+      for (size_t o = 0; o < n && k < ny; o++, k++)
+        {
+          yo[k] = y[o];
+          uo[k] = n == 1u ? u0 : -1.0;
+        }
+    }
+  const size_t lags[3] = { 0u, 1u, (size_t)m };
+  for (int li = 0; li < 3; li++)
+    {
+      const size_t L  = lags[li];
+      double       me = 0.0, me2 = 0.0, mm = 0.0;
+      size_t       cnt = 0;
+      for (size_t i = 300; i + L + 300 < k; i += 5)
+        {
+          const double e = (double)(crealf (yo[i]) * crealf (yo[i + L])
+                                    + cimagf (yo[i]) * cimagf (yo[i + L]));
+          me += e;
+          me2 += e * e;
+          cnt++;
+        }
+      /* the model averaged over a sample of the same pairs */
+      size_t mc = 0;
+      for (size_t i = 300; i + L + 300 < k; i += 997)
+        {
+          if (uo[i] < 0.0)
+            continue;
+          double atv[2] = { 0.0, (double)L / m }, resp[2], cov[4];
+          DP_REQUIRE (dp_RateConverter_output_model (
+                          rc, 2, atv, NULL, uo[i], 0, 1, resp, cov, NULL, NULL)
+                      == DP_OK);
+          mm += cov[1];
+          mc++;
+        }
+      me /= (double)cnt;
+      mm /= (double)mc;
+      const double se = sqrt ((me2 / (double)cnt - me * me) / (double)cnt);
+      printf ("  output model noise: S %.2f, m %.0f, %s, lag %zu: measured "
+              "%+.5f, model %+.5f (%.1f se)\n",
+              S, m, pulse == RC_PULSE_RRC ? "rrc" : "rect", L, me, mm,
+              fabs (me - mm) / se);
+      DP_CHECK (fabs (me - mm) < 4.0 * se + 1e-6);
+    }
+  dp_RateConverter_destroy (rc);
+  free (yo);
+  free (uo);
+  return 0;
+}
+
+static int
+test_output_model_is_the_converter (void)
+{
+  DP_REQUIRE (om_case (3.7, 1.0, RC_PULSE_IANDD, 0.0) == 0);
+  DP_REQUIRE (om_case (4.0, 2.0, RC_PULSE_IANDD, 0.0) == 0);
+  DP_REQUIRE (om_case (67.3, 2.0, RC_PULSE_IANDD, 0.3) == 0);
+  DP_REQUIRE (om_case (8.0, 2.0, RC_PULSE_RRC, 0.0) == 0);
+  DP_REQUIRE (om_case (67.3, 4.0, RC_PULSE_RRC, 0.2) == 0);
+  DP_REQUIRE (om_noise_case (67.3, 2.0, RC_PULSE_IANDD) == 0);
+  DP_REQUIRE (om_noise_case (8.0, 2.0, RC_PULSE_RRC) == 0);
+  return 0;
+}
+
 static int
 test_rectangle_optimum_arms_behind_the_stages (void)
 {
@@ -3702,6 +3937,7 @@ main (void)
   test_matched_recovers_symbols ();
   DP_CHECK (test_rectangle_arms_follow_the_fraction () == 0);
   DP_CHECK (test_rectangle_optimum_arms_behind_the_stages () == 0);
+  DP_CHECK (test_output_model_is_the_converter () == 0);
   DP_CHECK (test_rectangle_optimum_eye_is_the_designed_position () == 0);
   DP_CHECK (test_eyes_from_the_tables () == 0);
   test_eyes_refused_without_optimum_arms ();

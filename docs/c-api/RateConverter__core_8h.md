@@ -106,6 +106,7 @@ _Optimal-speed rate conversion cascade._ [More...](#detailed-description)
 |  int | [**dp\_RateConverter\_has\_derivative**](#function-dp_rateconverter_has_derivative) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_Whether the converter carries the derivative bank the paired call reads: its tables were built (a matched converter's on an optimum kind) and attached to a fractional terminal stage._  |
 |  size\_t | [**dp\_RateConverter\_num\_bank\_shape**](#function-dp_rateconverter_num_bank_shape) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_Terminal polyphase bank shape (backs the_ `bank_shape` _property)._ |
 |  size\_t | [**dp\_RateConverter\_num\_stages**](#function-dp_rateconverter_num_stages) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_Number of planned cascade stages (backs the_ `stages` _property)._ |
+|  int | [**dp\_RateConverter\_output\_model**](#function-dp_rateconverter_output_model) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s, size\_t n\_out, const double \* at, const int \* deriv, double phase, int n0, size\_t n\_sym, double \* resp, double \* cov, uint32\_t \* arm, double \* es) <br>_The converter's outputs as a linear map of the symbols and the noise, from its tables: what a timing detector's statistics are computed from (docs/design/ratesync-timing.md, 9.4)._  |
 |  void | [**dp\_RateConverter\_reset**](#function-dp_rateconverter_reset) ([**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_Zero all sub-stage filter memories. Rate, stage count, and stage types are preserved. Processing from a reset state produces the same output as a freshly created converter fed the same input. Use between signal bursts to suppress transient artefacts from prior filter memory. An enabled AGC is reset too (back to unity gain with its detector at the reference), and the clip flag read by_ [_**dp\_RateConverter\_get\_clipped()**_](RateConverter__core_8h.md#function-dp_rateconverter_get_clipped) _is cleared with the CIC stages._ |
 |  int | [**dp\_RateConverter\_response**](#function-dp_rateconverter_response) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s, uint64\_t k0, size\_t n, double \* h, int64\_t \* newest) <br>_What each of a run of outputs is, as a filter on the input: the plan's response, from the stages' definitions._  |
 |  size\_t | [**dp\_RateConverter\_response\_len**](#function-dp_rateconverter_response_len) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_Taps_ [_**dp\_RateConverter\_response()**_](RateConverter__core_8h.md#function-dp_rateconverter_response) _writes for one output._ |
@@ -1845,6 +1846,66 @@ size_t dp_RateConverter_num_stages (
 **Returns:**
 
 Active stage count, 1 to RC\_MAX\_STAGES. A failed [**dp\_RateConverter\_set\_rate()**](RateConverter__core_8h.md#function-dp_rateconverter_set_rate) leaves the old cascade in place, so it is never 0 on a live converter. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_RateConverter\_output\_model 
+
+_The converter's outputs as a linear map of the symbols and the noise, from its tables: what a timing detector's statistics are computed from (docs/design/ratesync-timing.md, 9.4)._ 
+```C++
+int dp_RateConverter_output_model (
+    const dp_RateConverter_state_t * s,
+    size_t n_out,
+    const double * at,
+    const int * deriv,
+    double phase,
+    int n0,
+    size_t n_sym,
+    double * resp,
+    double * cov,
+    uint32_t * arm,
+    double * es
+) 
+```
+
+
+
+Output `i` sits `at[i]` symbols after symbol 0's center on the timeline [**dp\_RateConverter\_get\_data\_eye()**](RateConverter__core_8h.md#function-dp_rateconverter_get_data_eye) uses: its instant is the one [**dp\_RateConverter\_get\_group\_delay()**](RateConverter__core_8h.md#function-dp_rateconverter_get_group_delay) names for that place, so the data eye's own output has `at =  dp_RateConverter_get_data_eye()`. `phase` places symbol 0 on the bank's grid, a fraction of a bank sample; a loop steered across the arms sees every phase, and a caller averages over it. For symbols `a_j`, `j = n0 .. n0 + n_sym - 1`, of the transmitted pulse at unit amplitude, and complex white noise of variance `s2` a sample at the converter's input,  exactly, for every symbol the output reads within the range given. `deriv[i]` non-zero reads the derivative bank (the paired call's `dy`) for output `i`; `arm[i]` returns the arm it reads, the index of `ml_c`. `*es` returns the transmitted symbol's energy in input samples, so Es/N0 `gamma` means `s2 = es / gamma`.
+
+
+Computed per call from the tables, as [**dp\_RateConverter\_get\_data\_eye()**](RateConverter__core_8h.md#function-dp_rateconverter_get_data_eye) is: a sizing call made at create, not on the hot path.
+
+
+
+
+**Parameters:**
+
+
+* `s` A matched converter with derivative tables ([**dp\_RateConverter\_has\_derivative()**](RateConverter__core_8h.md#function-dp_rateconverter_has_derivative)). 
+* `n_out` Outputs described, &gt; 0. 
+* `at` Each output's place, in symbols after symbol 0's center. 
+* `deriv` Each output's bank: 0 the bank, non-zero the derivative bank; NULL for all 0. 
+* `phase` Symbol 0 on the bank's grid, in [0, 1). 
+* `n0` The first symbol described. 
+* `n_sym` Symbols described, &gt; 0. 
+* `resp` `n_out x n_sym`, row-major. 
+* `cov` `n_out x n_out`, row-major. 
+* `arm` `n_out` arm indices; may be NULL. 
+* `es` The symbol's energy in input samples; may be NULL. 
+
+
+
+**Returns:**
+
+DP\_OK; DP\_ERR\_INVALID for a bad argument or a converter with no derivative tables; DP\_ERR\_MEMORY when memory is refused. 
 
 
 

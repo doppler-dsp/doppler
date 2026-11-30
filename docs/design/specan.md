@@ -209,9 +209,9 @@ stream stops first. A negative `n` raises `ValueError`.
     counter records this, and the behaviour is unchanged from before the ring.
     It is an unchecked item on
     [#2029](https://github.com/doppler-dsp/doppler/issues/2029#issuecomment-6115411359).
-- **Threads.** `read()` and the receive run on the caller's thread. The DSP
-    loop calls `source.read`; in the server, `_next_frame` runs on the
-    single-worker `_dsp_executor`. The NATS I/O thread only fills the
+- **Threads.** `read()` and the receive run on the caller's thread, which in
+    both displays is the one [frame loop](#reading-never-waits-for-a-display).
+    The NATS I/O thread only fills the
     subscription queue. The `Pull` ack takes a mutex, so an ack from another
     thread is safe; the counters `duplicates`, `gaps`, `restarts` and
     `undecodable` are updated on the caller's thread.
@@ -226,6 +226,62 @@ stream stops first. A negative `n` raises `ValueError`.
     when it is acked (`PullSource`) or at the next receive (`SocketSource`), so
     a copy made after that point reads NaN and fails. Rebuilds with samples
     held, refused writes and negative reads each have a test of their own.
+
+## Reading never waits for a display
+
+The terminal and web displays share one loop, `FrameLoop` in
+`src/doppler/specan/runner.py`. It calls `engine.step(source)` on its own
+thread from startup to shutdown, whether or not a page is open, and keeps
+only the newest frame.
+
+- **A live source sets the pace.** `Source.live` is true for the NATS
+    sources: `read()` blocks until samples arrive, so the loop adds no wait.
+    Demo and file sources make samples as fast as they are read. The web
+    server steps those once per display frame, because the demo's chirp moves
+    once per read. The terminal does not pace them.
+- **A display shows the newest frame and drops the rest.** A page is sent a
+    frame at most 30 times a second, and never the same frame twice. Pages do
+    not touch the source, so any number of them see the same stream, and a
+    slow one does not delay the others. Max hold is kept in the page, so it
+    covers only the frames that page was sent.
+- **A frame carries the tones of its own step.** The demo's chirp moves at
+    the start of a read, so tones read when a frame is sent could belong to a
+    later step. The loop saves them on its own thread, and swaps them in
+    together with the frame. `GET /state` answers from a saved copy too, so it
+    never waits for a step.
+- **Settings change between steps.** Both displays hand their changes to the
+    loop, which applies them in order on its own thread. So a retune never
+    overlaps `Specan.execute`. On a quiet stream, a change can wait for the
+    receive to time out. `POST /tune` answers once its change is applied, so
+    `/state` then shows it, and it reports an error if the change fails. A
+    websocket command that fails is logged, and its connection stays open.
+- **Stopping releases anyone waiting.** One lock covers "stopping" and the
+    queue of changes. A change is either queued before the stop, which
+    cancels it unless it has already started, or refused. This does not need
+    the loop's thread, which may be stuck in a read. uvicorn waits for open
+    requests when it shuts down, so the server stops the loop first. A
+    waiting `/tune` then answers that its change was not applied, and one
+    Ctrl-C or SIGTERM is enough.
+- **Nothing is closed under a read.** Once uvicorn has shut down, the server
+    waits a bounded time for the loop, then closes the source and engine. It
+    does this before uvicorn raises the signal again, so it happens on
+    SIGTERM too, and the process still ends with that signal. If the loop is
+    still reading, both are left open, because closing them then is the
+    use-after-free of
+    [#2016](https://github.com/doppler-dsp/doppler/issues/2016). Nothing can
+    end the read itself yet
+    ([#3489](https://github.com/doppler-dsp/doppler/issues/3489)).
+- **Errors do not stop the loop.** The terminal shows the error if it has no
+    frame to draw. The web server logs a new error at once, even between
+    repeats of another, and the same one at most once a minute.
+- **The limit.** The loop processes every sample it is given. If the machine
+    cannot do that as fast as the stream arrives, the display still falls
+    behind. A core NATS subscription then queues in memory, with no limit.
+
+`src/doppler/specan/tests/test_runner.py` checks these rules, but not the
+limit, which is a property of the machine, or the terminal's error panel. It
+sends real signals to a real server for the two stopping rules.
+`test_terminal_shutdown.py` covers the terminal's shutdown.
 
 ## How it is checked
 

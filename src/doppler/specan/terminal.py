@@ -16,7 +16,6 @@ from the engine (up to ~30 fps).
 
 from __future__ import annotations
 
-import threading
 import time
 from typing import TYPE_CHECKING
 
@@ -24,6 +23,8 @@ from rich.console import Console
 from rich.live import Live
 from rich.panel import Panel
 from rich.text import Text
+
+from .runner import FrameLoop
 
 if TYPE_CHECKING:
     from .config import SpecanConfig
@@ -187,45 +188,19 @@ class TerminalDisplay:
     ) -> None:
         self._engine = engine
         self._cfg = cfg
-        self._source = source
-        self._frame: SpectrumFrame | None = None
-        self._lock = threading.Lock()
-        self._running = False
-        self._dsp_thread: threading.Thread | None = None
+        self._loop = FrameLoop(engine, source, on_frame=self._note_frame)
         self._top_dbm = cfg.level if cfg.level != 0 else 10.0
         self._bottom_dbm = self._top_dbm - _DISPLAY_ROWS * 10
 
-        # Key-step sizes (set from first frame)
+        # Key-step size: set from a new frame, cleared by a zoom, both on
+        # the loop's thread, so a frame from before a zoom never sets it.
         self._freq_step = 0.0
         self._defaults = (cfg.center, cfg.span, cfg.level)
         self._center_was_pinned = cfg.center_pinned
 
-        # Last DSP-loop error, surfaced in the display so a persistent
-        # failure (e.g. an extension-API mismatch) shows a diagnostic
-        # instead of hanging forever on "Waiting for signal...".
-        self._error: str | None = None
-
-    # ----------------------------------------------------------------
-    # DSP thread
-    # ----------------------------------------------------------------
-
-    def _dsp_loop(self) -> None:
-        while self._running:
-            try:
-                frame = self._engine.step(self._source)
-                if frame is not None:
-                    with self._lock:
-                        self._frame = frame
-                        self._error = None
-                        if self._freq_step == 0.0:
-                            self._freq_step = frame.span / 10.0
-            except Exception as exc:
-                # Don't let a single bad block kill the display, but do
-                # record the cause so it can be shown rather than silently
-                # spinning. A persistent error here is a real bug.
-                with self._lock:
-                    self._error = f"{type(exc).__name__}: {exc}"
-                time.sleep(0.05)
+    def _note_frame(self, frame: SpectrumFrame) -> None:
+        if self._freq_step == 0.0:
+            self._freq_step = frame.span / 10.0
 
     # ----------------------------------------------------------------
     # Keyboard (non-blocking, Linux/macOS)
@@ -262,13 +237,26 @@ class TerminalDisplay:
 
     def _handle_key(self, key: str) -> bool:
         """Process a key.  Returns False to quit."""
-        step = self._freq_step or 1e3
         if key in ("q", "Q", "\x03"):  # q or Ctrl-C
             return False
+        if key == "ESC[A":  # up arrow — raise ref level
+            self._top_dbm += 10
+            self._bottom_dbm += 10
+        elif key == "ESC[B":  # down arrow — lower ref level
+            self._top_dbm -= 10
+            self._bottom_dbm -= 10
+        else:
+            if key == "r":
+                self._top_dbm = self._defaults[2] or 10.0
+                self._bottom_dbm = self._top_dbm - _DISPLAY_ROWS * 10
+            self._loop.submit(lambda: self._tune(key))
+        return True
+
+    def _tune(self, key: str) -> None:
+        """Apply a key that changes the engine, on the loop's thread."""
+        step = self._freq_step or 1e3
         if key == "r":
             self._cfg.center, self._cfg.span, self._cfg.level = self._defaults
-            self._top_dbm = self._cfg.level or 10.0
-            self._bottom_dbm = self._top_dbm - _DISPLAY_ROWS * 10
             self._engine.zoom(self._cfg.span)
             if self._center_was_pinned:
                 self._engine.retune(self._cfg.center)
@@ -291,23 +279,14 @@ class TerminalDisplay:
             self._cfg.span = new_span
             self._engine.zoom(self._cfg.span)
             self._freq_step = 0.0
-        elif key == "ESC[A":  # up arrow — raise ref level
-            self._top_dbm += 10
-            self._bottom_dbm += 10
-        elif key == "ESC[B":  # down arrow — lower ref level
-            self._top_dbm -= 10
-            self._bottom_dbm -= 10
-        return True
 
     # ----------------------------------------------------------------
     # Main run loop
     # ----------------------------------------------------------------
 
     def run(self) -> None:
-        """Start DSP thread and enter the Rich live-display loop."""
-        self._running = True
-        self._dsp_thread = threading.Thread(target=self._dsp_loop, daemon=True)
-        self._dsp_thread.start()
+        """Start the frame loop and enter the Rich live-display loop."""
+        self._loop.start()
 
         console = Console()
         placeholder = Panel(
@@ -325,9 +304,8 @@ class TerminalDisplay:
                     if key and not self._handle_key(key):
                         break
 
-                    with self._lock:
-                        frame = self._frame
-                        error = self._error
+                    frame = self._loop.latest.frame
+                    error = self._loop.error
 
                     if frame is not None:
                         panel = _build_display(
@@ -355,23 +333,13 @@ class TerminalDisplay:
             except KeyboardInterrupt:
                 pass
             finally:
-                self._running = False
-                # Before the caller closes the source: a DSP loop still in
+                # Before the caller closes the source: a loop still in
                 # read() would recv or ack on a closed Pull (#2016). The
-                # grace covers one receive, not a read(), which loops until
-                # it has a whole block (forever with --timeout -1); so the
-                # caller checks `dsp_stopped` and closes nothing while the
-                # loop lives. Ending the read itself, with a stop flag or
-                # an interruptible recv, is #2016.
-                grace_s = 2 * max(self._cfg.timeout, 0) / 1e3 + 1.0
-                self._dsp_thread.join(timeout=grace_s)
+                # wait is bounded, so the caller checks `dsp_stopped` and
+                # closes nothing while the loop lives.
+                self._loop.stop(self._cfg.timeout)
 
     @property
     def dsp_stopped(self) -> bool:
-        """Whether the DSP thread has finished, or never started.
-
-        Only then may the caller close the source and the engine: while
-        the thread lives it may be inside ``source.read()``, and will call
-        ``engine.step()`` when that returns.
-        """
-        return self._dsp_thread is None or not self._dsp_thread.is_alive()
+        """Whether the caller may close the source and the engine."""
+        return self._loop.stopped

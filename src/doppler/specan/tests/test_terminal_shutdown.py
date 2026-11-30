@@ -6,7 +6,7 @@ to `recv` or `ack` on a closed `Pull`, a probable use-after-free in the
 binding (#2016). `run()` joins the thread on the way out, but only for a
 grace period: a `read()` loops until it has a whole block, so it can
 outlive any bound. Past the grace, `_run_terminal` leaves both open and
-says so. Ending the read itself is #2016.
+says so. Ending the read itself is #3489.
 """
 
 from __future__ import annotations

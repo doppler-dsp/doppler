@@ -17,6 +17,7 @@ shared parts live in the `dp_*_test.h` family rather than in each file.
 | `dp_tx_test.h`    | stimulus: one shaped symbol stream, one place                       |
 | `dp_dsss_test.h`  | stimulus: the code-spread BPSK capture, fixed or ramped             |
 | `dp_air_test.h`   | stimulus: emitters on the air at any input rate, and their truth    |
+| `dp_edge_test.h`  | the DSSS symbol clock's edges in integers, for its tests            |
 | `dp_s415_test.h`  | the 415.1-B-1 point, once: geometry, receiver, pool, the draw       |
 | `dp_sym_test.h`   | truth-free symbol-quality verdicts for receiver tests               |
 | `dp_ber_test.h`   | error-rate measurement: settling, alignment, sampling, the CI       |
@@ -47,6 +48,7 @@ Every member has a self-test, registered in CTest and run by `make test`:
 | `dp_tx_test.h`    | `test_dp_tx.c`                            |
 | `dp_dsss_test.h`  | `test_dp_dsss.c`                          |
 | `dp_air_test.h`   | `test_dp_air.c`                           |
+| `dp_edge_test.h`  | `test_dp_edge.c`                          |
 | `dp_s415_test.h`  | `test_dp_air.c` §0, `test_dp_s415_draw.c` |
 | `dp_sym_test.h`   | `test_dp_sym.c`                           |
 | `dp_ber_test.h`   | `test_dp_ber.c`                           |

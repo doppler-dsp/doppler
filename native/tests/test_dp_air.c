@@ -16,6 +16,9 @@
  *      almost none -- at the 415.1 rate (2.69 samples a chip) on a ramp;
  *   4. the drawn frame start is honored: every symbol the truth places in
  *      the code-only window carries one sign, and the data symbols both;
+ *   8. the truth's symbol is the one the synth sends on that whole chip,
+ *      through the whole of the last chip before an edge: the clock against
+ *      integers, then each chip of the rendered stream (doppler#3498);
  *   0. dp_s415_test.h states the point the design page tabulates
  *      (async-dsss-receiver.md §1): its chip and epoch rates at both band
  *      ends and its floor's C/N0 reproduce the table's derived rows to the
@@ -26,8 +29,10 @@
  * level not scaled to its C/N0; for 0, the chip rate at 31/(221 x 69),
  * which the control below also shows failing.
  */
+#include "doppler/ber/ber_core.h"
 #include "dp_air_test.h"
 #include "dp_dsss_test.h" /* dp_dsss_gold_1023 */
+#include "dp_edge_test.h"
 #include "dp_s415_test.h"
 #include "dp_test.h"
 #include <stdio.h>
@@ -97,6 +102,964 @@ emitter (const uint8_t *code, double fc, double f0, double rate, double cn0,
   dp_air_emitter_t e = dp_s415_emitter (code, fc, f0, rate, cn0, 0.0, seed);
   e.frame_off        = frame_off;
   return e;
+}
+
+/* 8a. dp_air_chip_symbol() on the chips about an edge, against integers
+   (dp_edge_stored()), and the generator's edge itself at each k. 4,000,000
+   symbols (1,333 s) at both carriers, at the nominal rate and 1 ppm either
+   side, at the rate each BUILT synth saved ("saved"). The same expression
+   formed here may differ from it in its last bit under -ffast-math, and at a
+   tie that is another edge: where it does, it is run as an extra
+   ("formed"). Then a few small and large ratios. The ties and all six
+   near-ties of doppler#3497 are checked by name. What an edge there does is
+   what the stored double does, and two doubles a bit apart can differ there.
+   So nothing is pinned about which ties are late or early. */
+static void
+check_symbol_clock (const uint8_t *code)
+{
+  const double fcs[2] = { DP_CCSDS_415_FC_LO, DP_CCSDS_415_FC_HI };
+  double       cps[24];
+  size_t       n_cps = 0;
+  for (int c = 0; c < 2; c++)
+    for (int p = -1; p <= 1; p++)
+      {
+        dp_air_emitter_t e = emitter (code, fcs[c], 0.0, 0.0, 50.0, 0, 1u);
+        e.sym_rate         = SYM * (1 + p * 1e-6);
+        dp_air_t a;
+        DP_CHECK_MSG (dp_air_init (&a, &e, 1, FS, NAN, 0u, 16),
+                      "the synth is built");
+        if (a.syn[0])
+          cps[n_cps++] = a.syn[0]->chips_per_symbol;
+        dp_air_free (&a);
+      }
+  const size_t n_saved = n_cps;
+  DP_CHECK (n_saved == 6);
+  for (int c = 0; c < 2; c++)
+    for (int p = -1; p <= 1; p++)
+      {
+        const double formed
+            = dp_ccsds_415_chip_rate (fcs[c]) / (SYM * (1 + p * 1e-6));
+        int known = 0;
+        for (size_t i = 0; i < n_saved; i++)
+          known |= cps[i] == formed;
+        if (!known)
+          cps[n_cps++] = formed;
+      }
+  const size_t n_415 = n_cps;
+  cps[n_cps++]       = 1.0;
+  cps[n_cps++]       = nextafter (1.0, 2.0);
+  cps[n_cps++]       = 1.5;
+  cps[n_cps++]       = 6138000.0 / 2.0 / 2700.0; /* doppler#1725's */
+  cps[n_cps++]       = 12345.678;
+  for (size_t q = 0; q < n_cps; q++)
+    {
+      size_t         edge_bad = 0, sym_bad = 0, guess_bad = 0;
+      size_t         old_ok = 0, guesses = 0;
+      const uint64_t n_sym = q < n_415 ? 4000000u : 20000u;
+      uint64_t       open  = dp_edge_stored (1, cps[q]);
+      for (uint64_t k = 1; k < n_sym; k++)
+        {
+          const uint64_t next = dp_edge_stored (k + 1u, cps[q]);
+          edge_bad += dp_wfm_dsss_cont_edge (k, cps[q]) != open;
+          /* every edge, both sides of it: the last chip of k - 1 and the
+             first of k */
+          sym_bad += dp_air_chip_symbol ((int64_t)open - 1, cps[q])
+                     != (int64_t)k - 1;
+          sym_bad += dp_air_chip_symbol ((int64_t)open, cps[q]) != (int64_t)k;
+          /* the control: the chip before the edge is not symbol k's */
+          old_ok
+              += dp_air_chip_symbol ((int64_t)open - 1, cps[q]) == (int64_t)k;
+          /* at every tie, power of two, near-tie and one symbol in 97, from
+             a guess that is right, 1 and 20 symbols off either way, and (to
+             symbol 3000) 0 and 2000 past: the same answers */
+          if (k % 1989 == 0 || (k & (k - 1)) == 0 || k % 97 == 0
+              || k == 1187775u || k == 2375550u || k == 3563325u
+              || k == 1765001u || k == 3530002u || k == 3774347u)
+            {
+              const uint64_t from[7] = { k,
+                                         k - 1u,
+                                         k + 1u,
+                                         k > 20u ? k - 20u : 0u,
+                                         k + 20u,
+                                         k < 3000u ? 0u : k,
+                                         k < 3000u ? k + 2000u : k };
+              for (int g = 0; g < 7; g++, guesses++)
+                guess_bad
+                    += dp_air_chip_symbol_from ((int64_t)open - 1, cps[q],
+                                                (int64_t)from[g])
+                           != (int64_t)k - 1
+                       || dp_air_chip_symbol_from ((int64_t)open, cps[q],
+                                                   (int64_t)from[g])
+                              != (int64_t)k
+                       || dp_air_chip_symbol_from ((int64_t)next - 1, cps[q],
+                                                   (int64_t)from[g])
+                              != (int64_t)k;
+            }
+          open = next;
+        }
+      printf ("  symbol clock at %a chips (%s): %zu edges wrong, %zu symbols "
+              "wrong, %zu of %zu guesses wrong\n",
+              cps[q],
+              q < n_saved ? "saved"
+              : q < n_415 ? "formed"
+                          : "other",
+              edge_bad, sym_bad, guess_bad, guesses);
+      DP_CHECK_MSG (edge_bad == 0, "the synth's edge is the stored rate's");
+      DP_CHECK_MSG (sym_bad == 0, "each chip has its symbol");
+      DP_CHECK_MSG (guess_bad == 0, "the guess cannot change the symbol");
+      DP_CHECK (old_ok == 0 && guesses > 0);
+    }
+  DP_CHECK (dp_air_chip_symbol (0, cps[0]) == 0);
+  DP_CHECK (dp_air_chip_symbol_from (0, cps[0], 5) == 0);
+  /* Its domain, both sides of each limit, in 64 bits: the answers are never
+     converted to a narrower type. Outside it there is no symbol (and no
+     search), which is neither a symbol nor "before the first chip". */
+  const int64_t none = DP_AIR_SYMBOL_NONE, top = DP_AIR_CHIP_MAX - 1;
+  DP_CHECK (none != DP_AIR_SYMBOL_BEFORE && none < 0);
+  DP_CHECK_MSG (dp_air_chip_symbol (top, 1.0) == top,
+                "the largest answer is itself");
+  DP_CHECK (dp_air_chip_symbol_from (top, 1.0, top) == top);
+  DP_CHECK (dp_air_chip_symbol_from (top, 1.0, top - 3) == top);
+  DP_CHECK (dp_air_chip_symbol_from (top, 1.0, top + 3) == top);
+  DP_CHECK_MSG (dp_air_chip_symbol (DP_AIR_CHIP_MAX, 1.0) == none
+                    && dp_air_chip_symbol (INT64_MAX, 1.0) == none
+                    && dp_air_chip_symbol (-1, 1.0) == none,
+                "a chip outside the domain is refused");
+  DP_CHECK (dp_air_chip_symbol (5, 1.0) == 5);
+  DP_CHECK (dp_air_chip_symbol (5, (double)DP_AIR_CHIP_MAX) == 0);
+  DP_CHECK (dp_air_chip_symbol (top, (double)DP_AIR_CHIP_MAX) == 0);
+  DP_CHECK_MSG (dp_air_chip_symbol (5, nextafter (1.0, 0.0)) == none
+                    && dp_air_chip_symbol (
+                           5, nextafter ((double)DP_AIR_CHIP_MAX, INFINITY))
+                           == none
+                    && dp_air_chip_symbol (5, 0.0) == none
+                    && dp_air_chip_symbol (5, NAN) == none
+                    && dp_air_chip_symbol (5, INFINITY) == none,
+                "a rate outside the domain is refused");
+  /* the guess, at the rate whose 2^11 symbols reach 2^61 chips: the
+     largest that is allowed still finds the symbol, the next is refused */
+  DP_CHECK (dp_air_chip_symbol_from (5, 0x1p50, INT64_C (1) << 11) == 0);
+  DP_CHECK (dp_air_chip_symbol_from (5, 0x1p50, (INT64_C (1) << 11) + 1)
+            == none);
+  DP_CHECK (dp_air_chip_symbol_from (5, 1.0, -1) == none);
+  DP_CHECK (dp_air_chip_symbol_from (5, 1.0, INT64_MAX) == none);
+
+  /* the truth's field: a long, 32 bits on some platforms. The limit is an
+     argument, so the 32-bit one is tested on every build. */
+  const int64_t m32 = INT64_C (2147483647);
+  DP_CHECK (dp_air_symbol_fit (0, m32) == 0);
+  DP_CHECK_MSG (dp_air_symbol_fit (m32, m32) == m32
+                    && dp_air_symbol_fit (m32 + 1, m32) == none
+                    && dp_air_symbol_fit (top, m32) == none,
+                "a symbol a 32-bit field can't hold is refused");
+  DP_CHECK (dp_air_symbol_fit (top, INT64_MAX) == top);
+  DP_CHECK (dp_air_symbol_fit (none, m32) == none
+            && dp_air_symbol_fit (DP_AIR_SYMBOL_BEFORE, m32) == none);
+}
+
+/* 8b. Two separate checks on the stream the scene renders through the real
+   channel. Alternating bits make every symbol an edge, and the sign sent names
+   the symbol's parity.
+
+   - The truth's SYMBOL, at the chip the truth itself gives. At every sample
+     of six chips each side of an edge, through the whole of the last chip
+     before it and with nothing left out, it is the symbol of the integer
+     edges (dp_edge_stored(), on the synth's own rate). The receive time's
+     error cannot enter this: the chip it is asked about is the truth's.
+   - What is SENT. The same chips are despread on the truth in their middle,
+     and the sign turns on the integer edge. The outer 15% of a chip is mixed
+     with its neighbor by the band filter, so a sign there says nothing, and
+     how many samples that leaves unread is printed. These are 18 ms runs, at 1
+     and 4 samples a chip. Of the drifts in doppler#3499, the converter's is
+     at most 3.8e-5 chip by their end (1 sample a chip, 2.2 GHz) and the
+     channel's bound 1.8e-5. Both are far below what a sign can show, so
+     THIS DOES NOT TEST THEM, and the rest have no bound.
+
+   The controls each name a wrong symbol: the formula this replaced
+   (doppler#3498), a ceiling and a chip's shift. */
+static void
+check_truth_symbol (const uint8_t *code)
+{
+  enum
+  {
+    NB = 12000
+  };
+  const double         fcs[2]  = { DP_CCSDS_415_FC_LO, DP_CCSDS_415_FC_HI };
+  const size_t         n       = 200000;            /* 18 ms: 54 symbols */
+  const size_t         offs[3] = { 0, 1980, 9940 }; /* ties: 1989 and 9945 */
+  static const double  kt[3]   = { 0.0, 0.01, 1.0 };
+  static const double  kf[3]   = { -1500.0, 1500.0, 1500.0 };
+  static const double  kl[3]   = { 0.0, 0.0, 0.0 };
+  const dp_air_track_t track   = { kt, kf, kl, 3 };
+  const double dop[3] = { 0.0, DP_CCSDS_415_SPAN_HZ, -DP_CCSDS_415_SPAN_HZ };
+  uint8_t     *alt    = malloc (NB);
+  float _Complex *x   = malloc (n * sizeof *x);
+  size_t          old_wrong = 0, ceil_wrong = 0, shift_wrong = 0;
+  DP_CHECK (alt && x);
+  if (!alt || !x)
+    {
+      free (alt);
+      free (x);
+      return;
+    }
+  for (size_t i = 0; i < NB; i++)
+    alt[i] = (uint8_t)(i & 1u);
+  for (int c = 0; c < 2; c++)
+    for (int p = -1; p <= 1; p++)
+      for (int spc = 1; spc <= 4; spc += 3)
+        for (int o = 0; o < 3; o++)
+          {
+            size_t edges = 0, ties = 0, chips = 0, unread = 0, samples = 0;
+            size_t bad_sent = 0, bad_truth = 0, unsigned_ = 0;
+            for (int q = 0; q < 4; q++)
+              {
+                dp_air_emitter_t e
+                    = emitter (code, fcs[c], q < 3 ? dop[q] : 0.0, 0.0, 50.0,
+                               offs[o], 7u);
+                e.frame_sym = e.code_only_sym = 0;
+                e.sym_rate                    = SYM * (1 + p * 1e-6);
+                e.bits                        = alt;
+                e.n_bits                      = NB;
+                e.spc                         = (unsigned)spc;
+                e.track                       = q == 3 ? &track : NULL;
+                dp_air_t a;
+                if (!dp_air_init (&a, &e, 1, FS, NAN, 0u, n))
+                  {
+                    DP_CHECK_MSG (0, "the scene is built");
+                    continue;
+                  }
+                DP_CHECK (dp_air_next (&a, x, n));
+                const double cps = a.syn[0]->chips_per_symbol;
+                const double end = dp_air_truth (&a, 0, n - 1).tx_chips;
+                size_t       j   = 2000; /* past the filters' fill */
+                for (uint64_t k = offs[o] + 1;; k++)
+                  {
+                    const uint64_t edge = dp_edge_stored (k, cps);
+                    const double   from = (double)edge - 6.0;
+                    if ((double)edge + 6.0 > end)
+                      break;
+                    if (dp_air_truth (&a, 0, j).tx_chips > from)
+                      continue; /* it opened before the first sample */
+                    size_t lo = j, hi = n - 1; /* the chips only grow */
+                    while (hi - lo > 1)
+                      {
+                        const size_t mid = lo + (hi - lo) / 2;
+                        if (dp_air_truth (&a, 0, mid).tx_chips < from)
+                          lo = mid;
+                        else
+                          hi = mid;
+                      }
+                    double sum[12] = { 0.0 };
+                    size_t got[12] = { 0 };
+                    for (j = hi; j < n; j++)
+                      {
+                        const dp_air_truth_t t = dp_air_truth (&a, 0, j);
+                        const double         r = t.tx_chips - from;
+                        if (r >= 12.0)
+                          break;
+                        const int    at = (int)floor (r);
+                        const double in = r - (double)at;
+                        /* the chip the truth gives, as it gave it */
+                        const int64_t want
+                            = (int64_t)k - ((uint64_t)t.tx_chips < edge);
+                        samples++;
+                        bad_truth += t.symbol != want;
+                        old_wrong += (int64_t)floor (t.tx_chips / cps) != want;
+                        ceil_wrong += dp_air_chip_symbol (
+                                          (int64_t)ceil (t.tx_chips), cps)
+                                      != want;
+                        shift_wrong += dp_air_chip_symbol (
+                                           (int64_t)t.tx_chips - 1, cps)
+                                       != want;
+                        if (in < 0.15 || in > 0.85)
+                          {
+                            unsigned_++;
+                            continue;
+                          }
+                        const double _Complex wipe
+                            = cexp (-2.0 * M_PI * I
+                                    * (t.car_cycles - floor (t.car_cycles)));
+                        sum[at] += creal ((double _Complex)x[j] * wipe
+                                          * (code[(size_t)floor (t.code_chips)]
+                                                 ? -1.0
+                                                 : 1.0));
+                        got[at]++;
+                      }
+                    for (int at = 0; at < 12; at++)
+                      {
+                        const uint64_t sym = k - (uint64_t)(at < 6);
+                        unread += !got[at];
+                        /* bit 0 is sent as +1 */
+                        bad_sent += (sum[at] > 0.0) != ((sym & 1u) == 0);
+                        chips++;
+                      }
+                    edges++;
+                    ties += k % 1989 == 0;
+                  }
+                DP_CHECK (!dp_air_data_ended (&a));
+                dp_air_free (&a);
+              }
+            printf ("  symbol truth at carrier %d, %+d ppm, %d samples a "
+                    "chip, from %zu: %zu edges (%zu at a multiple of 1989), "
+                    "%zu chips (%zu unread), %zu sent wrong; %zu samples, "
+                    "%zu truth wrong, %zu in no sign\n",
+                    c, p, spc, offs[o], edges, ties, chips, unread, bad_sent,
+                    samples, bad_truth, unsigned_);
+            DP_CHECK (edges > 4 * 45 && chips == 12 * edges && unread == 0);
+            DP_CHECK_MSG (bad_sent == 0, "what is sent turns on the edge");
+            DP_CHECK_MSG (bad_truth == 0, "the truth turns on that chip");
+            DP_CHECK_MSG (!o || ties == 4, "a tie was rendered");
+          }
+  printf ("  controls: the old formula misnames %zu samples, a ceiling %zu, "
+          "a chip's shift %zu\n",
+          old_wrong, ceil_wrong, shift_wrong);
+  DP_CHECK (old_wrong > 1000 && ceil_wrong > 1000 && shift_wrong > 1000);
+  free (x);
+  free (alt);
+}
+
+/* 8d. The two drifts the header states for the received position
+   (doppler#3499), on the objects themselves. The renders above are too short
+   to show either.
+
+   The converter: at 11 MHz, both carriers and 1 to 8 samples a chip, the
+   built plan is one Resampler. Its stored step is the exact one cut to 32
+   bits, worked out in integers: 11 MHz over spc chip rates is
+   2652 / (775 spc) at 2.2 GHz and 14586 / (5425 spc) at 2.8. Over the inputs
+   it runs, its phase word is exactly its steps times that stored one, and it
+   took every input, so the step is the whole of its rate. What it is short by
+   is the drift, its sign and the header's table, to the table's digits.
+   Rejects: a rounded-up step, the other sign, one setting's drift for
+   another's.
+
+   The channel's resampler at a constant Doppler of 0 and both ends of the
+   span: after n outputs its position is behind n requested steps by at most
+   n 2^-32 inputs, never ahead, and at a nonzero Doppler here it is behind.
+   Behind is older. Rejects: the other sign, a step that loses more, and no
+   loss at all. A changing Doppler is not run here: its loss is not proven.
+
+   Position noise: the positions are doubles near 2 million, so the bounds
+   allow their spacing, 2^-32, at both ends. */
+static void
+check_position_drift (void)
+{
+  const uint64_t rnum[2] = { 2652u, 14586u }, rden[2] = { 775u, 5425u };
+  const double   fcs[2] = { DP_CCSDS_415_FC_LO, DP_CCSDS_415_FC_HI };
+  /* the header's one copy, 1e-4 chip a second, + older */
+  static const double table[8][2] = DP_AIR_CONVERTER_DRIFT;
+  const size_t        n = 2000000, block = 10000;
+  float _Complex     *x = calloc (block, sizeof *x);
+  float _Complex     *y = malloc (4 * block * sizeof *y);
+  double             *u = malloc (block * sizeof *u);
+  double             *p = malloc (2 * block * sizeof *p);
+  DP_CHECK (x && y && u && p);
+  for (int c = 0; x && y && u && p && c < 2; c++)
+    for (unsigned spc = 1; spc <= 8; spc++)
+      {
+        const double   chip = dp_ccsds_415_chip_rate (fcs[c]);
+        const uint64_t num = rnum[c], den = rden[c] * spc;
+        const int      up    = num >= den; /* inputs an output, or the other */
+        const uint64_t top   = (up ? den : num) << 32;
+        const uint64_t under = up ? num : den;
+        const uint64_t whole = top / under, cut = top % under;
+        dp_RateConverter_state_t *rc
+            = dp_RateConverter_create (FS / (spc * chip), 0);
+        const int one
+            = rc && rc->n_stages == 1 && rc->stage_types[0] == RC_STAGE_RESAMP;
+        DP_CHECK_MSG (one, "the plan is one Resampler");
+        if (one)
+          {
+            const resamp_state_t *r = rc->stage_ptrs[0];
+            DP_CHECK_MSG (r->phase_inc == whole && cut > 0,
+                          "the converter's step is cut, never raised");
+            const size_t   runs  = spc == DP_AIR_SPC ? n : n / 10;
+            const uint32_t start = r->phase;
+            size_t         out   = 0;
+            for (size_t i = 0; i < runs; i += block)
+              out += dp_RateConverter_execute (rc, x, block, y, 4 * block);
+            /* each step is an output when it goes up, an input when down;
+               a wrap is an input taken, or an output made */
+            const uint64_t steps = up ? out : runs;
+            DP_CHECK_MSG ((uint32_t)(r->phase - start)
+                              == (uint32_t)(steps * whole),
+                          "its phase is its steps times its stored step");
+            DP_CHECK ((size_t)((steps * whole + start) >> 32)
+                      == (up ? runs : out));
+            /* short by cut / top of itself, as signed chips a second */
+            const double rel   = (double)cut / (double)top;
+            const double drift = (up ? 1.0 : -1.0) * rel * chip;
+            const double want  = table[spc - 1][c] * 1e-4;
+            printf ("  converter at carrier %d, %u samples a chip: step %u, "
+                    "%zu inputs, %+.3e chip a second (+ older), %+.4f chip "
+                    "at 20 s, %+.4f at 60, %+.4f at 1,200\n",
+                    c, spc, r->phase_inc, runs, drift, drift * 20.0,
+                    drift * 60.0, drift * 1200.0);
+            /* the table's own rounding: half its last digit */
+            const double half = fabs (want) >= 1e-3 ? 0.005e-4 : 0.0005e-4;
+            DP_CHECK_MSG (fabs (drift - want) <= half,
+                          "the drift is the header's, with its sign");
+          }
+        dp_RateConverter_destroy (rc);
+      }
+
+  const double ppm[3] = { 0.0, 1500.0 / 2.2e3, -1500.0 / 2.2e3 };
+  for (int q = 0; x && y && u && p && q < 3; q++)
+    {
+      const double    ratio = 1.0 / (1.0 + ppm[q] * 1e-6);
+      resamp_state_t *r     = dp_resamp_create (ratio);
+      DP_CHECK (r != NULL);
+      if (!r)
+        continue;
+      memset (u, 0, block * sizeof *u);
+      size_t out   = 0;
+      double first = 0.0, last = 0.0;
+      for (size_t i = 0; i < n; i += block)
+        {
+          const size_t got
+              = dp_resamp_execute_ctrl_pos (r, x, u, block, y, p, 2 * block);
+          DP_CHECK (got > 0 && r->consumed == block);
+          if (!out && got)
+            first = p[0];
+          if (got)
+            last = (double)i + p[got - 1];
+          out += got;
+        }
+      const double steps  = (double)(out - 1);
+      const double behind = steps / ratio - (last - first);
+      const double bound  = steps / 4294967296.0;
+      const double noise  = 2.0 / 4294967296.0;
+      printf ("  channel resampler at %+.6f ppm: %.0f steps, %.3e input "
+              "behind, at most %.3e\n",
+              ppm[q], steps, behind, bound);
+      DP_CHECK_MSG (behind >= -noise && behind <= bound + noise,
+                    "the channel is behind, by at most 2^-32 a step");
+      DP_CHECK_MSG (q ? behind > noise : fabs (behind) <= noise,
+                    "it is behind at a Doppler, and exact at none");
+      dp_resamp_destroy (r);
+    }
+  free (p);
+  free (u);
+  free (y);
+  free (x);
+}
+
+/* 8c. The first chip on the air begins half a synth sample before the first
+   sample, as every chip does, and the truth says so on both sides of that
+   edge: the frame's symbol and a code phase from there, neither before it.
+   Start times a fraction of a generator sample apart put receive samples on
+   both sides, at both carriers, at no Doppler, both ends of the span and a
+   changing track, starting the frame at symbol 0, inside its code-only window
+   and on its first data symbol.
+
+   The rendered signal says where the chip starts. At no Doppler, its mean
+   in the half sample centered on -0.5 is nearer half strength than in the
+   one centered on 0, so the chip starts at -0.5, not at the first sample.
+   Rejects: off the air until the first sample itself (s < 0). */
+static void
+check_first_chip (const uint8_t *code)
+{
+  static const double  kt[3] = { 0.0, 0.0012, 1.0 };
+  static const double  kf[3] = { -1500.0, 1500.0, 1500.0 };
+  static const double  kl[3] = { 0.0, 0.0, 0.0 };
+  const dp_air_track_t track = { kt, kf, kl, 3 };
+  const double dop[3] = { 0.0, DP_CCSDS_415_SPAN_HZ, -DP_CCSDS_415_SPAN_HZ };
+  const size_t frames[3] = { 0, 7, DP_CCSDS_415_CODE_ONLY_SYM };
+  const size_t n         = 7000;
+  float _Complex *x      = malloc (n * sizeof *x);
+  DP_CHECK (x != NULL);
+  for (int c = 0; x && c < 2; c++)
+    for (int f = 0; f < 3; f++)
+      for (int q = 0; q < 4; q++)
+        {
+          const int    plain = f == 0 && q == 0;
+          const double fc    = c ? DP_CCSDS_415_FC_HI : DP_CCSDS_415_FC_LO;
+          size_t       first = 0, before = 0, wrong = 0, cnt[2] = { 0, 0 };
+          double       sum[2] = { 0.0, 0.0 };
+          for (int v = 0; v < (plain ? 400 : 60); v++)
+            {
+              dp_air_emitter_t e = emitter (code, fc, q < 3 ? dop[q] : 0.0,
+                                            0.0, 50.0, frames[f], 1u);
+              e.track            = q == 3 ? &track : NULL;
+              e.lag_s = 0.0005 + v * (plain ? 0.37e-7 : 0.37e-7 * 400 / 60);
+              dp_air_t a;
+              if (!dp_air_init (&a, &e, 1, FS, NAN, 0u, n)
+                  || (plain && !dp_air_next (&a, x, n)))
+                {
+                  DP_CHECK_MSG (0, "the scene is built");
+                  dp_air_free (&a);
+                  continue;
+                }
+              for (size_t k = 5000; k < 6000; k++)
+                {
+                  const dp_air_truth_t t = dp_air_truth (&a, 0, k);
+                  /* from the first chip's start, in synth samples */
+                  const double s = (t.tx_chips - a.skip_chips[0]) * a.spc[0];
+                  if (s >= 0.0 && s < 0.5)
+                    {
+                      first++;
+                      wrong += t.symbol != (int64_t)frames[f]
+                               || isnan (t.code_chips);
+                    }
+                  else if (s < 0.0 && s > -2.0)
+                    {
+                      before++;
+                      wrong += t.symbol != -1 || !isnan (t.code_chips);
+                    }
+                  /* the signal about s = 0 (the chip's start) and 0.5 (the
+                     first sample), a half sample wide each */
+                  for (int b = 0; plain && b < 2; b++)
+                    if (fabs (s - 0.5 * b) < 0.25)
+                      {
+                        sum[b] += (code[0] ? -1.0 : 1.0) * crealf (x[k]);
+                        cnt[b]++;
+                      }
+                }
+              dp_air_free (&a);
+            }
+          printf ("  first chip at carrier %d, frame start %zu, Doppler %d: "
+                  "%zu samples in its first half sample, %zu just before it, "
+                  "%zu wrong\n",
+                  c, frames[f], q, first, before, wrong);
+          DP_CHECK (first > 10 && before > 10);
+          DP_CHECK_MSG (wrong == 0, "on the air from the first chip's start");
+          if (plain)
+            {
+              DP_CHECK (cnt[0] > 50 && cnt[1] > 50);
+              const double at0 = sum[0] / (double)cnt[0];
+              const double at1 = sum[1] / (double)cnt[1];
+              printf ("    the signal is %.3f about the chip's start and "
+                      "%.3f about the first sample\n",
+                      at0, at1);
+              DP_CHECK_MSG (fabs (at0 - 0.5) < fabs (at1 - 0.5),
+                            "the signal's half strength is at the chip's "
+                            "start");
+            }
+        }
+  free (x);
+}
+
+/* The first of the first `n` receive samples at or past chip `chips` (the
+   chips only grow). */
+static size_t
+sample_at (const dp_air_t *a, size_t n, double chips)
+{
+  size_t lo = 0, hi = n - 1;
+  DP_CHECK (dp_air_truth (a, 0, hi).tx_chips > chips);
+  while (hi - lo > 1)
+    {
+      const size_t mid = lo + (hi - lo) / 2;
+      if (dp_air_truth (a, 0, mid).tx_chips < chips)
+        lo = mid;
+      else
+        hi = mid;
+    }
+  return hi;
+}
+
+/* The truth about symbol `k`'s edge: at every sample of the 6 chips each
+   side, the symbol of the integer edge. Counts them, and the wrong ones. */
+static void
+edge_truth (const dp_air_t *a, uint64_t k, size_t n, size_t *samples,
+            size_t *wrong)
+{
+  const double edge = (double)dp_edge_stored (k, a->syn[0]->chips_per_symbol);
+  DP_CHECK (dp_air_truth (a, 0, n - 1).tx_chips > edge + 6.0);
+  for (size_t j = sample_at (a, n, edge - 6.0); j < n; j++)
+    {
+      const dp_air_truth_t t = dp_air_truth (a, 0, j);
+      if (t.tx_chips >= edge + 6.0)
+        break;
+      (*samples)++;
+      *wrong
+          += t.symbol != (int64_t)k - ((uint64_t)t.tx_chips < (uint64_t)edge);
+    }
+}
+
+/* Every change dp_ber_lock_transitions() finds, as pull-in lists them: each
+   call starts at the last change. */
+static size_t
+change_list (const uint8_t *up, const uint8_t *data, size_t n, int64_t *list,
+             size_t cap)
+{
+  size_t  from = 0, m = 0;
+  int64_t at = -1;
+  while (dp_ber_lock_transitions (up, data, n, from, &at) > 0 && at >= 0)
+    {
+      if (m < cap)
+        list[m] = at;
+      m++;
+      from = (size_t)at;
+    }
+  return m;
+}
+
+/* 8f. The decision a pull-in block makes on `symbol`: is the block's middle
+   sample in the frame's data, or in its code-only window? The old and new
+   truth read the same samples of one scene, and each is checked against its
+   own expected answer. The OLD rule is the formula this replaced, on the
+   truth's own chip. No receiver and no trial signal.
+
+   Three cases at both carriers, each with blocks of pull-in's 4,096 samples
+   and one block's middle placed by the start time:
+   - "edge": past symbol 275's unrounded start and before the chip it opens
+     on. Old data, new code-only (what is sent): one flag differs. A lock
+     flag down on that block alone is then one change to the old rule, on
+     the next block (the old rule's first data block is the one that is
+     down, and the next is up), and none to the new.
+   - "before" and "after": aimed 3.5 chips before and after that chip, and
+     taken from 2 to 5 chips from it. The rules agree
+     on every block, and so do the counts and the lists.
+
+   pi_works() needs a count of 0 and a fixed list, and is static in pull-in
+   with a whole draw's inputs. So this shows that the count and list it reads
+   can change, and DOES NOT run or prove a changed verdict. */
+static void
+check_window_decision (const uint8_t *code)
+{
+  enum
+  {
+    PUSH   = 4096,
+    AROUND = 8 /* blocks each side of the one that is placed */
+  };
+  static const char *const name[3] = { "edge", "before", "after" };
+  const uint64_t           k       = DP_CCSDS_415_CODE_ONLY_SYM;
+  const size_t             n       = (size_t)(0.2 * FS);
+  for (int c = 0; c < 2; c++)
+    for (int w = 0; w < 3; w++)
+      {
+        /* a first scene finds the edge's sample; each one after it starts
+           later by what puts a block's middle there, plus a fraction */
+        int              placed = 0;
+        dp_air_emitter_t e
+            = emitter (code, c ? DP_CCSDS_415_FC_HI : DP_CCSDS_415_FC_LO, 0.0,
+                       0.0, 50.0, 0, 1u);
+        dp_air_t a;
+        if (!dp_air_init (&a, &e, 1, FS, NAN, 0u, 16))
+          {
+            DP_CHECK_MSG (0, "the scene is built");
+            continue;
+          }
+        const double cps  = a.syn[0]->chips_per_symbol;
+        const double edge = (double)dp_edge_stored (k, cps);
+        const double aim  = w == 0   ? edge - 0.2
+                            : w == 1 ? edge - 3.5
+                                     : edge + 3.5;
+        const size_t j    = sample_at (&a, n, aim);
+        const size_t b    = j / PUSH + 1;
+        const size_t mid  = b * PUSH + PUSH / 2;
+        dp_air_free (&a);
+        for (int v = 0; v < 400 && !placed; v++)
+          {
+            e.lag_s = ((double)(mid - j) + (v - 200) * 0.01) / FS;
+            if (!dp_air_init (&a, &e, 1, FS, NAN, 0u, 16))
+              break;
+            const double tx = dp_air_truth (&a, 0, mid).tx_chips;
+            placed          = w == 0   ? tx > (double)k * cps && tx < edge
+                              : w == 1 ? tx > edge - 5.0 && tx < edge - 2.0
+                                       : tx > edge + 2.0 && tx < edge + 5.0;
+            if (placed)
+              {
+                uint8_t old_d[2 * AROUND + 1], new_d[2 * AROUND + 1];
+                uint8_t up[2 * AROUND + 1];
+                size_t  differ = 0, at = 0;
+                for (size_t q = 0; q < 2 * AROUND + 1; q++)
+                  {
+                    const dp_air_truth_t t = dp_air_truth (
+                        &a, 0, (b + q - AROUND) * PUSH + PUSH / 2);
+                    const int64_t was = (int64_t)floor (t.tx_chips / cps);
+                    old_d[q]          = was % DP_CCSDS_415_FRAME_SYM
+                                        >= DP_CCSDS_415_CODE_ONLY_SYM;
+                    new_d[q]          = t.symbol >= 0
+                                        && t.symbol % DP_CCSDS_415_FRAME_SYM
+                                               >= DP_CCSDS_415_CODE_ONLY_SYM;
+                    /* the flag is down on the placed block alone */
+                    up[q] = q != AROUND;
+                    if (old_d[q] != new_d[q])
+                      {
+                        differ++;
+                        at = q;
+                      }
+                  }
+                int64_t      lo[4] = { -9, -9, -9, -9 };
+                int64_t      ln[4] = { -9, -9, -9, -9 };
+                const size_t no
+                    = change_list (up, old_d, 2 * AROUND + 1, lo, 4);
+                const size_t nn
+                    = change_list (up, new_d, 2 * AROUND + 1, ln, 4);
+                int64_t      fo = -9, fn = -9;
+                const size_t co = dp_ber_lock_transitions (
+                    up, old_d, 2 * AROUND + 1, 0, &fo);
+                const size_t cn = dp_ber_lock_transitions (
+                    up, new_d, 2 * AROUND + 1, 0, &fn);
+                printf ("  %s block at carrier %d: chip %.3f, the edge "
+                        "%.0f; %zu flags differ; old count %zu list [%lld], "
+                        "new count %zu list [%lld]\n",
+                        name[w], c, tx, edge, differ, co, (long long)lo[0], cn,
+                        (long long)ln[0]);
+                if (w == 0)
+                  {
+                    DP_CHECK_MSG (differ == 1 && at == AROUND
+                                      && old_d[AROUND] == 1
+                                      && new_d[AROUND] == 0,
+                                  "old data, new code-only, on that block");
+                    DP_CHECK_MSG (co == 1 && fo == AROUND + 1 && no == 1
+                                      && lo[0] == AROUND + 1,
+                                  "the old rule counts and lists one change");
+                    DP_CHECK_MSG (cn == 0 && fn == -1 && nn == 0
+                                      && ln[0] == -9,
+                                  "the new rule counts and lists none");
+                  }
+                else
+                  {
+                    /* before: the block is in the window (not looked at);
+                       after: it is the first data block, down, then up */
+                    const size_t  want  = w == 1 ? 0 : 1;
+                    const int64_t where = w == 1 ? -9 : AROUND + 1;
+                    DP_CHECK_MSG (differ == 0 && new_d[AROUND] == (w == 2),
+                                  "an ordinary block has one answer");
+                    DP_CHECK_MSG (co == want && cn == want && fo == fn
+                                      && no == want && nn == want
+                                      && lo[0] == where && ln[0] == where,
+                                  "and one count and list");
+                  }
+              }
+            dp_air_free (&a);
+          }
+        DP_CHECK_MSG (placed, "a block's middle was placed");
+      }
+}
+
+/* 8e. Where the stream changes: the truth's symbol at the frame's edges
+   (the code-only window's end, the frame's, the next window's) and around a
+   Doppler track's knot, at each Doppler. Then the two ends.
+
+   - An emitter that sets (`off_s`) is off from that sample on and renders
+     silence there. That flag is all it changes: the symbol and the chips
+     are the ones of the same emitter that never sets.
+   - A payload sent once (30 bits) ends on its last symbol's last chip:
+     sign before it, silence after, and no bit for symbol 30. The truth still
+     counts symbols past it.
+   Rejects: an edge a chip off, an end a sample off, an end that moves a
+   symbol. */
+static void
+check_frame_track_and_ends (const uint8_t *code)
+{
+  static const double  kt[3] = { 0.0, 0.1, 1.0 };
+  static const double  kf[3] = { -1500.0, 1500.0, -1500.0 };
+  static const double  kl[3] = { 0.0, 0.0, 0.0 };
+  const dp_air_track_t track = { kt, kf, kl, 3 };
+  const double dop[3] = { 0.0, DP_CCSDS_415_SPAN_HZ, -DP_CCSDS_415_SPAN_HZ };
+  /* the knot at 0.1 s is at symbol 300 */
+  const uint64_t ks[] = { 1,   2,   274, 275,  276,  298,  299,  300,
+                          301, 302, 999, 1000, 1001, 1274, 1275, 1276 };
+  for (int c = 0; c < 2; c++)
+    for (int q = 0; q < 4; q++)
+      {
+        const double     fc = c ? DP_CCSDS_415_FC_HI : DP_CCSDS_415_FC_LO;
+        dp_air_emitter_t e
+            = emitter (code, fc, q < 3 ? dop[q] : 0.0, 0.0, 50.0, 0, 1u);
+        e.track = q == 3 ? &track : NULL;
+        dp_air_t a;
+        if (!dp_air_init (&a, &e, 1, FS, NAN, 0u, 16))
+          {
+            DP_CHECK_MSG (0, "the scene is built");
+            continue;
+          }
+        size_t samples = 0, wrong = 0;
+        for (size_t i = 0; i < sizeof ks / sizeof *ks; i++)
+          edge_truth (&a, ks[i], (size_t)(0.5 * FS), &samples, &wrong);
+        printf ("  frame and track edges at carrier %d, Doppler %d: %zu "
+                "samples, %zu wrong\n",
+                c, q, samples, wrong);
+        DP_CHECK (samples > 30 * (sizeof ks / sizeof *ks));
+        DP_CHECK_MSG (wrong == 0, "the truth turns on each edge's chip");
+        dp_air_free (&a);
+      }
+
+  const size_t    n = 140000; /* 38 symbols */
+  float _Complex *x = malloc (n * sizeof *x);
+  float _Complex *y = malloc (n * sizeof *y);
+  DP_CHECK (x && y);
+  for (int c = 0; x && y && c < 2; c++)
+    {
+      const double     fc  = c ? DP_CCSDS_415_FC_HI : DP_CCSDS_415_FC_LO;
+      const size_t     ks0 = 60000; /* the first sample it is off */
+      dp_air_emitter_t e = emitter (code, fc, 0.0, 0.0, 50.0, 0, 1u), g = e;
+      g.off_s = ((double)ks0 - 0.5) / FS;
+      dp_air_t  a, b;
+      const int ok = dp_air_init (&a, &e, 1, FS, NAN, 0u, n);
+      if (!ok || !dp_air_init (&b, &g, 1, FS, NAN, 0u, n))
+        {
+          DP_CHECK_MSG (0, "the scenes are built");
+          if (ok)
+            dp_air_free (&a);
+          continue;
+        }
+      DP_CHECK (dp_air_next (&a, x, n) && dp_air_next (&b, y, n));
+      size_t moved = 0, flag = 0, loud = 0, same = 0;
+      for (size_t k = ks0 - 2000; k < ks0 + 2000; k++)
+        {
+          const dp_air_truth_t t = dp_air_truth (&a, 0, k);
+          const dp_air_truth_t u = dp_air_truth (&b, 0, k);
+          moved += t.symbol != u.symbol || t.tx_chips != u.tx_chips
+                   || t.code_chips != u.code_chips;
+          flag += !t.on || u.on != (k < ks0);
+          same += k < ks0 && x[k] == y[k];
+          loud += k >= ks0 && (crealf (y[k]) != 0.0f || cimagf (y[k]) != 0.0f);
+        }
+      printf ("  emitter's end at carrier %d: %zu moved, %zu flags wrong, "
+              "%zu of 2000 samples before it the same, %zu after it heard\n",
+              c, moved, flag, same, loud);
+      DP_CHECK_MSG (moved == 0, "setting moves no symbol or chip");
+      DP_CHECK_MSG (flag == 0, "off from its set sample on, and not before");
+      DP_CHECK_MSG (same == 2000 && loud == 0,
+                    "the signal stops on that sample");
+      dp_air_free (&a);
+      dp_air_free (&b);
+
+      /* the payload's end */
+      uint8_t bits[30];
+      for (int i = 0; i < 30; i++)
+        bits[i] = (uint8_t)(i & 1);
+      e.frame_sym = e.code_only_sym = 0;
+      e.bits                        = bits;
+      e.n_bits                      = 30;
+      if (!dp_air_init (&a, &e, 1, FS, NAN, 0u, n))
+        {
+          DP_CHECK_MSG (0, "the scene is built");
+          continue;
+        }
+      DP_CHECK (dp_air_next (&a, x, n));
+      DP_CHECK (dp_air_symbol_bit (&a, 0, 29) == 1
+                && dp_air_symbol_bit (&a, 0, 30) == -1);
+      const double end
+          = (double)dp_edge_stored (30, a.syn[0]->chips_per_symbol);
+      double sum[2]  = { 0.0, 0.0 };
+      size_t got[2]  = { 0, 0 };
+      size_t samples = 0, wrong = 0;
+      for (size_t k = 0; k < n; k++)
+        {
+          const dp_air_truth_t t    = dp_air_truth (&a, 0, k);
+          const double         r    = t.tx_chips - end;
+          const int            side = r >= 2.0 && r < 6.0     ? 1
+                                      : r >= -6.0 && r < -2.0 ? 0
+                                                              : -1;
+          if (side < 0)
+            continue;
+          sum[side] += cabsf (x[k]);
+          got[side]++;
+        }
+      edge_truth (&a, 30, n, &samples, &wrong);
+      DP_CHECK (got[0] > 5 && got[1] > 5 && samples > 20);
+      const double was = sum[0] / (double)got[0];
+      const double is  = sum[1] / (double)got[1];
+      printf ("  payload's end at carrier %d: %.3f before it, %.4f after; %zu "
+              "truth samples, %zu wrong\n",
+              c, was, is, samples, wrong);
+      DP_CHECK_MSG (was > 0.5 && is < 0.1 * was,
+                    "the payload stops on its last chip");
+      DP_CHECK_MSG (wrong == 0, "the truth counts on past it");
+      DP_CHECK (dp_air_data_ended (&a));
+      dp_air_free (&a);
+    }
+  free (y);
+  free (x);
+}
+
+/* 8g. dp_air_truth() takes its rate from the synth that sends the data. In
+   the same scene, one thing changes: the synth's stored chips a symbol, by
+   one unit in the last place, up or down. At a tie or a near-tie, that moves
+   a symbol's edge by a chip (dp_edge_stored(), in integers). So on the chip
+   between the two edges, the symbol must be one with the first value and
+   another with the second. Each scene is used for nothing else, and its
+   saved value goes back after each case. Nothing is rendered, so the only
+   error in which chip a sample is on is the truth's own arithmetic. The
+   sample taken is the one deepest in the chip, and it must be farther from
+   both of the chip's edges than that case's limit: the header's 1.5e-11
+   chip, plus 64 spacings of doubles at that position. Every build finds its
+   own cases from its stored rate. A carrier and direction with none is
+   printed as 0 and isn't covered.
+
+   Every other check here passes if the truth works the rate out again as
+   chip_rate / sym_rate, because the two often have the same value. That
+   never follows the synth's, so it fails here. Rejects: a rate formed
+   again, whatever its value. */
+static void
+check_stored_rate (const uint8_t *code)
+{
+  enum
+  {
+    TAKE = 8 /* cases a carrier and direction at most */
+  };
+  const size_t n     = (size_t)(70.0 * FS); /* 70 s: past the last symbol */
+  size_t       total = 0;
+  for (int c = 0; c < 2; c++)
+    for (int up = 0; up < 2; up++)
+      {
+        dp_air_emitter_t e
+            = emitter (code, c ? DP_CCSDS_415_FC_HI : DP_CCSDS_415_FC_LO, 0.0,
+                       0.0, 50.0, 0, 1u);
+        dp_air_t a;
+        if (!dp_air_init (&a, &e, 1, FS, NAN, 0u, 16))
+          {
+            DP_CHECK_MSG (0, "the scene is built");
+            continue;
+          }
+        const double saved = a.syn[0]->chips_per_symbol;
+        const double moved = nextafter (saved, up ? INFINITY : 0.0);
+        size_t       cases = 0, wrong_saved = 0, wrong_moved = 0;
+        double       least = INFINITY; /* from a chip's edge, over the cases */
+        for (uint64_t k = 1; k <= 200000u && cases < TAKE; k++)
+          {
+            const uint64_t was = dp_edge_stored (k, saved);
+            const uint64_t is  = dp_edge_stored (k, moved);
+            if (was == is)
+              continue;
+            /* the first chip of the earlier edge's symbol: k there, and k - 1
+               under the other value */
+            const uint64_t chip     = was < is ? was : is;
+            const int64_t  by_saved = (int64_t)k - (chip < was);
+            const int64_t  by_moved = (int64_t)k - (chip < is);
+            size_t         j        = 0;
+            double         deep     = -1.0;
+            for (size_t i = sample_at (&a, n, (double)chip); i < n; i++)
+              {
+                const double in
+                    = dp_air_truth (&a, 0, i).tx_chips - (double)chip;
+                if (in >= 1.0)
+                  break;
+                if (fmin (in, 1.0 - in) > deep)
+                  {
+                    deep = fmin (in, 1.0 - in);
+                    j    = i;
+                  }
+              }
+            const double tx = (double)chip;
+            const double limit
+                = 1.5e-11 + 64.0 * (nextafter (tx, INFINITY) - tx);
+            least = fmin (least, deep);
+            DP_CHECK_MSG (deep > limit && by_saved != by_moved,
+                          "a sample surely on the chip between the edges");
+            wrong_saved += dp_air_truth (&a, 0, j).symbol != by_saved;
+            a.syn[0]->chips_per_symbol = moved;
+            wrong_moved += dp_air_truth (&a, 0, j).symbol != by_moved;
+            a.syn[0]->chips_per_symbol = saved;
+            cases++;
+          }
+        printf ("  stored rate at carrier %d, one step %s: %zu cases (stored "
+                "%a, moved %a), the nearest %.3f chip from an edge; %zu "
+                "wrong with the stored value, %zu with the moved one%s\n",
+                c, up ? "up" : "down", cases, saved, moved,
+                cases ? least : 0.0, wrong_saved, wrong_moved,
+                cases ? "" : " (NOT COVERED on this build)");
+        DP_CHECK_MSG (wrong_saved == 0, "the stored rate's own edges");
+        DP_CHECK_MSG (wrong_moved == 0,
+                      "the truth follows the synth's stored rate");
+        DP_CHECK (a.syn[0]->chips_per_symbol == saved);
+        total += cases;
+        dp_air_free (&a);
+      }
+  DP_CHECK_MSG (total > 0, "a moved stored rate changed a symbol");
 }
 
 int
@@ -531,6 +1494,15 @@ main (void)
     DP_CHECK (bad == 0);
     dp_air_free (&a);
   }
+
+  /* 8. The truth's symbol. */
+  check_symbol_clock (code);
+  check_truth_symbol (code);
+  check_first_chip (code);
+  check_frame_track_and_ends (code);
+  check_window_decision (code);
+  check_stored_rate (code);
+  check_position_drift ();
 
   free (x);
   DP_TEST_END ("test_dp_air");

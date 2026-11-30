@@ -468,6 +468,58 @@ extern "C"
   int dp_ratesync_loop_seed (ratesync_loop_t *l, double ahead, double rate,
                           int set_rate);
 
+  /**
+   * @brief The input instant, on the owner's input timeline, that the
+   *        terminal stage's next output reads.
+   *
+   * The inputs the stage has been handed (`term_in`) and its accumulator's
+   * lead (dp_resamp_get_ctrl_lead()) say where on the stage's own timeline;
+   * `decim`, the owner's inputs to one terminal-stage input, scales that to
+   * the owner's inputs; the cascade's group delay (`delay`, in those
+   * inputs, dp_RateConverter_get_group_delay()) is what an output lags its
+   * input by. Unsteered it is `outputs / rate - delay`; steered, the count
+   * of outputs no longer says and the accumulator still does. Every owner
+   * of the loop places a seed by this one statement (RateSync's
+   * dp_ratesync_next_read() is it on RateSync's fields).
+   *
+   * @param l        A loop bound to its cascade (`term` non-NULL).
+   * @param decim    The owner's inputs to one terminal-stage input.
+   * @param term_in  Inputs the terminal stage has been handed.
+   * @param delay    The cascade's group delay, in the owner's inputs.
+   * @return The instant, in the owner's inputs since its create or reset.
+   */
+  static inline double
+  dp_ratesync_loop_next_read (const ratesync_loop_t *l, double decim,
+                              uint64_t term_in, double delay)
+  {
+    return decim * ((double)term_in + dp_resamp_get_ctrl_lead (l->term))
+           - delay;
+  }
+
+  /**
+   * @brief Seed the loop from an eye center on the owner's input timeline.
+   *
+   * The one conversion from an eye (an instant where a symbol is to be
+   * read; any whole number of symbols either side will do, past or future)
+   * to dp_ratesync_loop_seed()'s `ahead`: the distance from the next
+   * output's read instant @p t_next (dp_ratesync_loop_next_read()) to the
+   * next eye at or after it, wrapped into one symbol, in output periods at
+   * the rate the loop will hold, `decim / (R (1 + integ))` inputs each.
+   *
+   * @param l         A loop bound to its cascade.
+   * @param decim     The owner's inputs to one terminal-stage input.
+   * @param t_next    dp_ratesync_loop_next_read() now.
+   * @param eye       An eye center, in the owner's inputs.
+   * @param rate      As dp_ratesync_loop_seed().
+   * @param set_rate  As dp_ratesync_loop_seed().
+   * @return DP_OK, or DP_ERR_INVALID with nothing changed: a non-finite
+   *         @p eye, a loop with no cascade bound, a @p rate out of range.
+   */
+  int dp_ratesync_loop_seed_eye (ratesync_loop_t *l, double decim,
+                                 double t_next, double eye, double rate,
+                                 int set_rate);
+
+
   /** @brief A lock decision's consequence for the state; called from
    *         ratesync_loop_take_output() on a loop whose owner acquires.
    *  @param l    Must be non-NULL.

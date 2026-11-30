@@ -3014,11 +3014,12 @@ VENDORED_FILES += scripts/pipefail-readers.py
 # leg, and the job reads `runs-on: ${{ matrix.runs_on }}`. A leg gets the
 # self-hosted labels only when the run is not fork-driven, the repository
 # opted in (the variable JB_SELF_HOSTED_MACOS is `true`), a matching runner
-# is online and idle per the org runner API, read with the secret
-# JB_RUNNER_READ_TOKEN (GITHUB_TOKEN cannot read org runners), and this
-# repository's jobs already queued for it (read with GITHUB_TOKEN, `actions:
-# read`) leave one over. Any doubt keeps the hosted label. The planner runs
-# in a step of its own, so the token never reaches it:
+# is online per the org runner API, read with the secret
+# JB_RUNNER_READ_TOKEN (GITHUB_TOKEN cannot read org runners), and the
+# runners' backlog would finish the leg sooner than the hosted queue would,
+# from this repository's jobs (read with GITHUB_TOKEN, `actions: read`;
+# just-buildit.github.io#265). Any doubt keeps the hosted label. The
+# planner runs in a step of its own, so the token never reaches it:
 #
 #   permissions: {contents: read, actions: read}
 #   steps:
@@ -3072,7 +3073,7 @@ lint: self-hosted-check
 self-hosted-check: ## Verify no fork can reach a self-hosted runner
 	@python3 scripts/ci-runner.py check $(SELF_HOSTED_CHECK_DIRS)
 
-ci-runner: ## Give each matrix leg on stdin a runs_on, self-hosted when free
+ci-runner: ## Give each matrix leg on stdin a runs_on, self-hosted when sooner
 	@python3 scripts/ci-runner.py pick --key '$(CI_RUNNER_KEY)' \
 	    --workflow '$(CI_RUNNER_WORKFLOW)'
 

@@ -126,6 +126,8 @@
 * [**dp\_psd\_state\_t**](structdp__psd__state__t.md)
 * [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md)
 * [**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md)
+* [**dp\_rc\_pre\_t**](structdp__rc__pre__t.md)
+* [**dp\_rc\_reader\_t**](structdp__rc__reader__t.md)
 * [**dp\_reader\_t**](structdp__reader__t.md)
 * [**dp\_reasm\_stats\_t**](structdp__reasm__stats__t.md)
 * [**dp\_rs\_codec\_state\_t**](structdp__rs__codec__state__t.md)

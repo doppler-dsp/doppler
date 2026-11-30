@@ -28,6 +28,12 @@ _A matched RateConverter's sizing internals: the lone-symbol eye and the outputs
 
 
 
+## Classes
+
+| Type | Name |
+| ---: | :--- |
+| struct | [**dp\_rc\_pre\_t**](structdp__rc__pre__t.md) <br>_The stages ahead of a matched converter's bank as one filter at its input rate: output_ `q` _of the last of them is_`sum_j g[j] x[a q + b - j]` _._ |
+| struct | [**dp\_rc\_reader\_t**](structdp__rc__reader__t.md) <br>_What the output model and the eyes read from a matched converter, built once for a group of reads (#3514)._  |
 
 
 
@@ -56,6 +62,9 @@ _A matched RateConverter's sizing internals: the lone-symbol eye and the outputs
 | ---: | :--- |
 |  double | [**dp\_RateConverter\_get\_lone\_eye**](#function-dp_rateconverter_get_lone_eye) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>[_**dp\_RateConverter\_get\_data\_eye()**_](RateConverter__core_8h.md#function-dp_rateconverter_get_data_eye) _for a lone symbol: the same sum with no neighbor._ |
 |  int | [**dp\_RateConverter\_output\_model**](#function-dp_rateconverter_output_model) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s, size\_t n\_out, const double \* at, const int \* deriv, double phase, int n0, size\_t n\_sym, double \* resp, double \* cov, uint32\_t \* arm, double \* es) <br>_The converter's outputs as a linear map of the symbols and the noise, from its tables: what a timing detector's statistics are computed from (docs/design/ratesync-timing.md, 9.4)._  |
+|  void | [**dp\_rc\_reader\_close**](#function-dp_rc_reader_close) ([**dp\_rc\_reader\_t**](structdp__rc__reader__t.md) \* r) <br>_Release what a reader holds and zero it. A NULL, zeroed or closed reader is a no-op; closing twice is safe._  |
+|  int | [**dp\_rc\_reader\_open**](#function-dp_rc_reader_open) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s, int with\_noise, [**dp\_rc\_reader\_t**](structdp__rc__reader__t.md) \* r) <br>_Open a reader on a matched converter with derivative tables._  |
+|  int | [**dp\_rc\_reader\_output\_model**](#function-dp_rc_reader_output_model) (const [**dp\_rc\_reader\_t**](structdp__rc__reader__t.md) \* r, size\_t n\_out, const double \* at, const int \* deriv, double phase, int n0, size\_t n\_sym, double \* resp, double \* cov, uint32\_t \* arm, double \* es) <br>[_**dp\_RateConverter\_output\_model()**_](RateConverter__private_8h.md#function-dp_rateconverter_output_model) _from an open reader._ |
 
 
 
@@ -182,6 +191,128 @@ Computed per call from the tables, as [**dp\_RateConverter\_get\_data\_eye()**](
 **Returns:**
 
 DP\_OK; DP\_ERR\_INVALID for a bad argument or a converter with no derivative tables; DP\_ERR\_MEMORY when memory is refused. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_rc\_reader\_close 
+
+_Release what a reader holds and zero it. A NULL, zeroed or closed reader is a no-op; closing twice is safe._ 
+```C++
+void dp_rc_reader_close (
+    dp_rc_reader_t * r
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `r` The reader; may be NULL. 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_rc\_reader\_open 
+
+_Open a reader on a matched converter with derivative tables._ 
+```C++
+int dp_rc_reader_open (
+    const dp_RateConverter_state_t * s,
+    int with_noise,
+    dp_rc_reader_t * r
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `s` The converter. Must outlive the reader. 
+* `with_noise` Non-zero to build the noise table the output model reads; the eyes read none. 
+* `r` A zeroed or closed reader. 
+
+
+
+**Returns:**
+
+DP\_OK; DP\_ERR\_INVALID for a NULL argument, a reader that is already open (it is left as it was), or a converter with no derivative tables ([**dp\_RateConverter\_output\_model()**](RateConverter__private_8h.md#function-dp_rateconverter_output_model)'s refusal); DP\_ERR\_MEMORY when memory is refused. On a refusal `r` holds nothing and is closed. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_rc\_reader\_output\_model 
+
+[_**dp\_RateConverter\_output\_model()**_](RateConverter__private_8h.md#function-dp_rateconverter_output_model) _from an open reader._
+```C++
+int dp_rc_reader_output_model (
+    const dp_rc_reader_t * r,
+    size_t n_out,
+    const double * at,
+    const int * deriv,
+    double phase,
+    int n0,
+    size_t n_sym,
+    double * resp,
+    double * cov,
+    uint32_t * arm,
+    double * es
+) 
+```
+
+
+
+The same arguments, checks, outputs and bytes, `r` in place of the converter. The arguments are checked first, as the one-call function checks them; then whether the reader is current and opened with the noise table. Both refusals are DP\_ERR\_INVALID, and nothing is written.
+
+
+
+
+**Parameters:**
+
+
+* `r` An open reader. 
+* `n_out` As [**dp\_RateConverter\_output\_model()**](RateConverter__private_8h.md#function-dp_rateconverter_output_model). 
+* `at` As [**dp\_RateConverter\_output\_model()**](RateConverter__private_8h.md#function-dp_rateconverter_output_model). 
+* `deriv` As [**dp\_RateConverter\_output\_model()**](RateConverter__private_8h.md#function-dp_rateconverter_output_model). 
+* `phase` As [**dp\_RateConverter\_output\_model()**](RateConverter__private_8h.md#function-dp_rateconverter_output_model). 
+* `n0` As [**dp\_RateConverter\_output\_model()**](RateConverter__private_8h.md#function-dp_rateconverter_output_model). 
+* `n_sym` As [**dp\_RateConverter\_output\_model()**](RateConverter__private_8h.md#function-dp_rateconverter_output_model). 
+* `resp` As [**dp\_RateConverter\_output\_model()**](RateConverter__private_8h.md#function-dp_rateconverter_output_model). 
+* `cov` As [**dp\_RateConverter\_output\_model()**](RateConverter__private_8h.md#function-dp_rateconverter_output_model). 
+* `arm` As [**dp\_RateConverter\_output\_model()**](RateConverter__private_8h.md#function-dp_rateconverter_output_model). 
+* `es` As [**dp\_RateConverter\_output\_model()**](RateConverter__private_8h.md#function-dp_rateconverter_output_model). 
+
+
+
+**Returns:**
+
+DP\_OK; DP\_ERR\_INVALID for a bad argument, a reader that is closed, not current or opened without the noise table; DP\_ERR\_MEMORY when its scratch is refused, with nothing written. 
 
 
 

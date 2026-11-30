@@ -25,6 +25,7 @@
 #include "doppler/wfm/wfm_dsp.h"
 
 #include "doppler/dp_complex.h"
+#include <float.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -1807,7 +1808,7 @@ test_rectangle_arms_follow_the_fraction (void)
  * covariance is held at lags 0, 1 and m outputs to four standard errors
  * of its estimate. */
 #define OM_RUN 32
-#define OM_NS 64
+#define OM_NS 128
 static int
 om_case (double S, double m, int pulse, double c0f)
 {
@@ -1856,7 +1857,8 @@ om_case (double S, double m, int pulse, double c0f)
           else
             {
               const double t = ((double)i + 0.5 - cj) / S;
-              if (fabs (t) <= 8.0)
+              if (fabs (t)
+                  <= 8.0 + 1e-9) /* inclusive, as the model and a FIR */
                 v += a[j] * wfm_rrc_h (t, 0.35);
             }
         }
@@ -1880,28 +1882,46 @@ om_case (double S, double m, int pulse, double c0f)
     }
   double worst = 0.0, worstd = 0.0;
   size_t held = 0;
-  /* both pulses to rounding: the model sums r(v) exactly wherever the
+  /* Both pulses to rounding: the model sums r(v) exactly wherever the
      nodes it reads hold a step of the cut pulse, and interpolates a cubic
-     elsewhere (rc_eye_pulse()). Float rounding grows with what is summed,
-     so each bound is 2e-6 (about 16 float epsilons) of the row's largest
-     |y| or |dy|. */
-  double ymax = 0.0, dymax = 0.0;
-  for (size_t i = 0; i < k; i++)
+     elsewhere (rc_eye_pulse()). The bound is float accumulation over an
+     arm, its errors independent (Higham's probabilistic bound):
+     |dy| <= 4 sqrt (nt) FLT_EPSILON max_a sum_t |f_a[t]| max |x|, the
+     bank f for y and the derivative bank for dy, x the samples ahead of
+     the bank, whose stages have unit gain, so the stimulus's largest |x|.
+     Measured at 2 to 30% of it over ten stimulus offsets on every plan
+     here; the straight line across the cut's steps reads 2 to 10 times
+     it. */
+  double xmax = 0.0;
+  for (size_t i = 0; i < N; i++)
+    xmax = fmax (xmax, fabs ((double)crealf (x[i])));
+  double fy = 0.0, fd = 0.0;
+  for (size_t aa = 0; aa < rs->num_phases; aa++)
     {
-      ymax  = fmax (ymax, fabs (yo[i]));
-      dymax = fmax (dymax, fabs (dyo[i]));
+      double sy = 0.0, sd = 0.0;
+      for (size_t t = 0; t < rs->num_taps; t++)
+        {
+          sy += fabs ((double)rs->bank[aa * rs->num_taps + t]);
+          sd += fabs ((double)rs->dbank[aa * rs->num_taps + t]);
+        }
+      fy = fmax (fy, sy);
+      fd = fmax (fd, sd);
     }
-  const double ytol  = 2e-6 * fmax (1.0, ymax),
-               dytol = 2e-6 * fmax (1.0, dymax);
+  const double acc  = 4.0 * sqrt ((double)rs->num_taps) * FLT_EPSILON * xmax;
+  const double ytol = acc * fy, dytol = acc * fd;
   for (size_t k0 = 300; k0 + OM_RUN + 300 < k; k0 += 2 * OM_RUN)
     {
       if (uo[k0] < 0.0)
         continue;
       /* the run's outputs on the symbols' timeline, relative to symbol j0 */
       const double at0 = ((double)k0 / rate - gd + 0.5 - c0) / S;
-      const int    j0  = (int)floor (at0) - OM_NS / 2 + OM_RUN / 2;
-      double       atv[2 * OM_RUN];
-      int          dv[2 * OM_RUN];
+      /* the symbols every output of the run reads: an arm reaches up to
+         its taps times the decimation ahead of it plus the pulse's span,
+         30 symbols at sps 50.3, m 2 behind a CIC of 32, so the window is
+         centered on the run with OM_NS / 2 symbols each side */
+      const int j0 = (int)floor (at0) - OM_NS / 2 + OM_RUN / 4;
+      double    atv[2 * OM_RUN];
+      int       dv[2 * OM_RUN];
       for (int r = 0; r < OM_RUN; r++)
         {
           atv[2 * r] = atv[2 * r + 1]
@@ -2068,7 +2088,8 @@ om_es_case (double S, double m, int pulse)
                i <= (long)ceil (c + 8.0 * S) + 1; i++)
             {
               const double t = ((double)i + 0.5 - c) / S;
-              if (fabs (t) <= 8.0)
+              if (fabs (t)
+                  <= 8.0 + 1e-9) /* inclusive, as the model and a FIR */
                 {
                   const double h = wfm_rrc_h (t, 0.35);
                   sum += h * h;
@@ -2095,6 +2116,17 @@ test_output_model_is_the_converter (void)
   DP_REQUIRE (om_case (8.0, 2.0, RC_PULSE_RRC, 0.0) == 0);
   DP_REQUIRE (om_case (67.3, 4.0, RC_PULSE_RRC, 0.2) == 0);
   DP_REQUIRE (om_case (33.65, 2.0, RC_PULSE_RRC, 0.4) == 0);
+  /* where the arm-boundary snap and the inclusive cut are the case:
+     sps 40 lands outputs exactly on arm boundaries (29 of 1728 read the
+     lower arm before the snap, 2.8e-3 off), its c0 0.5 puts stimulus
+     samples exactly on the cut, and the compensator is folded in */
+  DP_REQUIRE (om_case (40.0, 2.0, RC_PULSE_RRC, 0.2) == 0);
+  DP_REQUIRE (om_case (40.0, 2.0, RC_PULSE_RRC, 0.5) == 0);
+  /* Not pinned, still open on #3475: sps 50.3, m 2 (CIC 32, an
+     interpolating terminal at 1.27) reads 6e-5 where a stimulus sample
+     sits exactly on the cut (c0 = 0.5 - (n + 0.5) S mod 1, 0.15 here),
+     and 4e-7 elsewhere; the cause is being found, not bounded. */
+  DP_REQUIRE (om_case (33.65, 1.0, RC_PULSE_RRC, 0.2) == 0);
   DP_REQUIRE (om_noise_case (67.3, 2.0, RC_PULSE_IANDD) == 0);
   DP_REQUIRE (om_noise_case (8.0, 2.0, RC_PULSE_RRC) == 0);
   DP_REQUIRE (om_es_case (67.3, 2.0, RC_PULSE_IANDD) == 0);

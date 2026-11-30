@@ -662,6 +662,40 @@ test_two_outputs_per_input (void)
  * above passes GARDNER, so half the documented detector surface — including
  * its own construct-time slope, which differs from Gardner's — was executed
  * by nothing. */
+/* The derivative detector's refusals. Its slope is the converter's tables'
+ * (dp_RateConverter_derivative_ted()); a loop bound to a converter with
+ * none, the sampled arms an owner's front end may be built on, is refused
+ * rather than left at an unnormalized slope, which would run at a
+ * bandwidth nobody asked for. RateSync's own create refuses m = 1 and an
+ * unknown detector, and builds the optimum arms itself. */
+static void
+test_derivative_refusals (void)
+{
+  ratesync_loop_t           l;
+  dp_RateConverter_state_t *sampled = dp_RateConverter_create_matched (
+      2.0 / 8.0, 1, RATESYNC_PULSE_IANDD, 0.35, 8, 2.0, 1024);
+  DP_CHECK (sampled != NULL && !dp_RateConverter_has_derivative (sampled));
+  dp_ratesync_loop_init (&l, 8.0, 2, 0.01, 0.707, RATESYNC_TED_DERIVATIVE);
+  DP_CHECK (dp_ratesync_loop_bind_cascade (&l, sampled) == DP_ERR_INVALID);
+  /* the same converter is fine for Gardner, whose slope is the pulse's */
+  dp_ratesync_loop_init (&l, 8.0, 2, 0.01, 0.707, RATESYNC_TED_GARDNER);
+  DP_CHECK (dp_ratesync_loop_bind_cascade (&l, sampled) == DP_OK);
+  dp_RateConverter_destroy (sampled);
+
+  DP_CHECK (dp_ratesync_create (8.0, RATESYNC_PULSE_IANDD, 0.35, 8, 1, 1024,
+                                0.01, 0.707, RATESYNC_TED_DERIVATIVE)
+            == NULL);
+  DP_CHECK (dp_ratesync_create (8.0, RATESYNC_PULSE_IANDD, 0.35, 8, 2, 1024,
+                                0.01, 0.707, RATESYNC_TED_DERIVATIVE + 1)
+            == NULL);
+  dp_ratesync_state_t *s
+      = dp_ratesync_create (8.0, RATESYNC_PULSE_IANDD, 0.35, 8, 2, 1024, 0.01,
+                            0.707, RATESYNC_TED_DERIVATIVE);
+  DP_CHECK (s != NULL && s->mf->arm_scale == RC_ARM_SYMBOL
+            && s->loop.ted_scale < 0.0);
+  dp_ratesync_destroy (s);
+}
+
 static void
 test_dttl_detector (void)
 {
@@ -719,8 +753,8 @@ test_dttl_detector (void)
                                  RATESYNC_TED_GARDNER);
           dp_ratesync_loop_init (&q, sps[i], 2, 0.01, 0.707,
                                  RATESYNC_TED_GARDNER);
-          dp_ratesync_loop_bind_cascade (&p, d->mf);
-          dp_ratesync_loop_bind_cascade (&q, d->mf);
+          DP_CHECK (dp_ratesync_loop_bind_cascade (&p, d->mf) == DP_OK);
+          DP_CHECK (dp_ratesync_loop_bind_cascade (&q, d->mf) == DP_OK);
           DP_CHECK (p.ted_scale == q.ted_scale);
           int differed = 0;
           for (size_t k = 0; k < 64; k++)
@@ -793,7 +827,7 @@ test_loop_without_the_object (void)
   DP_CHECK (rc != NULL);
   ratesync_loop_t l;
   dp_ratesync_loop_init (&l, sps, 2, 0.01, 0.707, RATESYNC_TED_GARDNER);
-  dp_ratesync_loop_bind_cascade (&l, rc);
+  DP_CHECK (dp_ratesync_loop_bind_cascade (&l, rc) == DP_OK);
   /* bind_cascade reads the geometry off the stage rather than being told. */
   DP_CHECK (l.term_rate
             == dp_resamp_get_rate (
@@ -861,7 +895,7 @@ test_ctrl_scale_is_the_terminal_rate (void)
         continue;
       ratesync_loop_t l;
       dp_ratesync_loop_init (&l, sps, 2, 0.01, 0.707, RATESYNC_TED_GARDNER);
-      dp_ratesync_loop_bind_cascade (&l, rc);
+      DP_CHECK (dp_ratesync_loop_bind_cascade (&l, rc) == DP_OK);
       if (wrong) /* the cascade rate, m/sps — 32x too under4 */
         dp_ratesync_loop_set_cascade (&l, 2.0 / sps, l.prime_taps);
       size_t ns = 0;
@@ -1058,8 +1092,8 @@ _loop_state_roundtrip_at_parity (int parity)
   DP_CHECK (rc1 && rc2);
   if (rc1 && rc2)
     {
-      dp_ratesync_loop_bind_cascade (&l1, rc1);
-      dp_ratesync_loop_bind_cascade (&l2, rc2);
+      DP_CHECK (dp_ratesync_loop_bind_cascade (&l1, rc1) == DP_OK);
+      DP_CHECK (dp_ratesync_loop_bind_cascade (&l2, rc2) == DP_OK);
 
       /* Advance to the half-way mark, then on to the next input at which the
          strobe phase has the requested parity. */
@@ -2471,7 +2505,7 @@ _abort_mode (const char *which)
   (void)signal (SIGABRT, _on_abort);
   ratesync_loop_t l;
   dp_ratesync_loop_init (&l, sps, m, 0.01, 0.707, RATESYNC_TED_GARDNER);
-  dp_ratesync_loop_bind_cascade (&l, rc);
+  DP_CHECK (dp_ratesync_loop_bind_cascade (&l, rc) == DP_OK);
   dp_RateConverter_destroy (rc);
   DP_TEST_ERR ("FAIL: the binding returned with the terminal rate %.4f at "
                "or over the bound %.0f\n",
@@ -2499,6 +2533,7 @@ main (int argc, char **argv)
   test_prime_geometry ();
   test_two_outputs_per_input ();
   test_dttl_detector ();
+  test_derivative_refusals ();
   test_loop_without_the_object ();
   test_ctrl_scale_is_the_terminal_rate ();
   test_clipped_reports_overdrive ();

@@ -395,11 +395,20 @@ extern "C"
    * (doppler#3408); every geometry RateSync and MpskReceiver accept holds
    * it, because both refuse an interpolating terminal stage.
    *
+   * The detector's slope is computed here, from @p rc. For
+   * RATESYNC_TED_DERIVATIVE it is the converter's tables'
+   * (dp_RateConverter_derivative_ted()), and a converter that cannot give
+   * one (no derivative bank, or no stable zero) is refused: a loop left at
+   * an unnormalized slope would run at a bandwidth nobody asked for, so
+   * the owner's create fails instead.
+   *
    * @param l   Must be non-NULL.
    * @param rc  The cascade whose terminal stage the loop steers.
+   * @return DP_OK, or DP_ERR_INVALID when the detector's slope cannot be
+   *         computed from @p rc (the loop is then not to be used).
    */
-  void dp_ratesync_loop_bind_cascade (ratesync_loop_t             *l,
-                                   const dp_RateConverter_state_t *rc);
+  int dp_ratesync_loop_bind_cascade (ratesync_loop_t                *l,
+                                     const dp_RateConverter_state_t *rc);
 
   /** @brief Re-seed the loop: integrator, strobe ring, lock detector and the
    *         prime countdown. Configuration and cascade geometry are kept.

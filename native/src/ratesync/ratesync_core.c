@@ -108,7 +108,7 @@ dp_ratesync_loop_set_cascade (ratesync_loop_t *l, double term_rate,
 /* Describe the cascade's terminal stage to the loop: the rate `ctrl` is
    referenced to, and the tap count that sets the prime length. Read once at
    create so the hot path never walks the cascade. */
-void
+int
 dp_ratesync_loop_bind_cascade (ratesync_loop_t                *l,
                                const dp_RateConverter_state_t *rc)
 {
@@ -146,8 +146,9 @@ dp_ratesync_loop_bind_cascade (ratesync_loop_t                *l,
          which is negative at a stable zero, so dividing by it reads a
          strobe late by e symbols as +e, the polarity the loop steers by */
       double zero = 0.0, k = NAN;
-      if (dp_RateConverter_derivative_ted (rc, &zero, &k) == DP_OK)
-        l->ted_scale = 1.0 / k;
+      if (dp_RateConverter_derivative_ted (rc, &zero, &k) != DP_OK)
+        return DP_ERR_INVALID;
+      l->ted_scale = 1.0 / k;
     }
   else if (rc->pulse != RC_PULSE_NONE)
     {
@@ -160,6 +161,7 @@ dp_ratesync_loop_bind_cascade (ratesync_loop_t                *l,
      probe. The loop steers this accumulator, so its phase is the loop's own
      output, but the cascade does not report it any other way. */
   l->term = term;
+  return DP_OK;
 }
 
 void
@@ -564,15 +566,6 @@ dp_ratesync_create (double sps, int pulse, double beta, size_t span, size_t m,
       free (s);
       return NULL;
     }
-  if (ted == RATESYNC_TED_DERIVATIVE
-      && !dp_RateConverter_has_derivative (s->mf))
-    {
-      /* no derivative bank on this plan (no fractional terminal stage):
-         the detector would read no error */
-      dp_RateConverter_destroy (s->mf);
-      free (s);
-      return NULL;
-    }
   /* One strobe per input (doppler#3289): the steered rate is held at
      ratesync_rate_bound(m), the derivation there. The nominal rate is under
      it (measured: at most 0.71 of it, every even m, sps from m to 512 on a
@@ -581,7 +574,14 @@ dp_ratesync_create (double sps, int pulse, double beta, size_t span, size_t m,
   s->mf->ctrl_rate_max = ratesync_rate_bound (m);
 
   dp_ratesync_loop_init (&s->loop, sps, m, bn, zeta, ted);
-  dp_ratesync_loop_bind_cascade (&s->loop, s->mf);
+  if (dp_ratesync_loop_bind_cascade (&s->loop, s->mf) != DP_OK)
+    {
+      /* the detector has no slope on this converter: for the derivative,
+         a plan with no derivative bank (no fractional terminal stage) */
+      dp_RateConverter_destroy (s->mf);
+      free (s);
+      return NULL;
+    }
 
   /* What a seed needs to place an output on the input's timeline. */
   s->delay = dp_RateConverter_get_group_delay (s->mf);

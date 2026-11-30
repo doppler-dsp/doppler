@@ -87,6 +87,7 @@ dp_RateConverter_get_step function
 dp_RateConverter_has_derivative function
 dp_RateConverter_num_bank_shape function
 dp_RateConverter_num_stages function
+dp_RateConverter_output_model function
 dp_RateConverter_reset function
 dp_RateConverter_response function
 dp_RateConverter_response_len function

@@ -9,21 +9,22 @@ shared parts live in the `dp_*_test.h` family rather than in each file.
 
 ## The family
 
-| header            | owns                                                              |
-| ----------------- | ----------------------------------------------------------------- |
-| `dp_test.h`       | **assertions, the counters, the epilogue** — everything below     |
-| `dp_rng_test.h`   | **randomness**: the generator, the uniforms, the Gaussians        |
-| `dp_state_test.h` | the serialize → restore → reject round trip; every byte written   |
-| `dp_tx_test.h`    | stimulus: one shaped symbol stream, one place                     |
-| `dp_dsss_test.h`  | stimulus: the code-spread BPSK capture, fixed or ramped           |
-| `dp_air_test.h`   | stimulus: emitters on the air at any input rate, and their truth  |
-| `dp_s415_test.h`  | the 415.1-B-1 point, once: geometry, receiver, pool, the draw     |
-| `dp_sym_test.h`   | truth-free symbol-quality verdicts for receiver tests             |
-| `dp_ber_test.h`   | error-rate measurement: settling, alignment, sampling, the CI     |
-| `dp_mf_test.h`    | matched-filter fixtures (RRC-BPSK on a carrier, EVM)              |
-| `dp_frame_test.h` | the named frame set — what a framed stimulus transmits            |
-| `dp_rx_test.h`    | **the receiver instrument**: one struct, one run, every receiver  |
-| `dp_nats_test.h`  | the live-broker fixture: reachable?, a unique subject, the settle |
+| header            | owns                                                                |
+| ----------------- | ------------------------------------------------------------------- |
+| `dp_test.h`       | **assertions, the counters, the epilogue** — everything below       |
+| `dp_rng_test.h`   | **randomness**: the generator, the uniforms, the Gaussians          |
+| `dp_state_test.h` | the serialize → restore → reject round trip; every byte written     |
+| `dp_tx_test.h`    | stimulus: one shaped symbol stream, one place                       |
+| `dp_dsss_test.h`  | stimulus: the code-spread BPSK capture, fixed or ramped             |
+| `dp_air_test.h`   | stimulus: emitters on the air at any input rate, and their truth    |
+| `dp_s415_test.h`  | the 415.1-B-1 point, once: geometry, receiver, pool, the draw       |
+| `dp_sym_test.h`   | truth-free symbol-quality verdicts for receiver tests               |
+| `dp_ber_test.h`   | error-rate measurement: settling, alignment, sampling, the CI       |
+| `dp_mf_test.h`    | matched-filter fixtures (RRC-BPSK on a carrier, EVM)                |
+| `dp_frame_test.h` | the named frame set — what a framed stimulus transmits              |
+| `dp_rx_test.h`    | **the receiver instrument**: one struct, one run, every receiver    |
+| `dp_nats_test.h`  | the live-broker fixture: reachable?, a unique subject, the settle   |
+| `dp_round_test.h` | two readings of one polyphase arm, against a dot product's rounding |
 
 `dp_test.h` is the one every other member depends on. Include it first;
 include the others as the test needs them.
@@ -51,6 +52,7 @@ Every member has a self-test, registered in CTest and run by `make test`:
 | `dp_ber_test.h`   | `test_dp_ber.c`                           |
 | `dp_mf_test.h`    | `test_dp_mf.c`                            |
 | `dp_frame_test.h` | `test_dp_frame.c`                         |
+| `dp_round_test.h` | `test_dp_round.c`                         |
 | `dp_rx_test.h`    | **none yet** — exercised only end to end  |
 
 This is not symmetry for its own sake. These headers decide what every other

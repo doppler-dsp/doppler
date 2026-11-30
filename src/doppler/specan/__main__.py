@@ -299,6 +299,7 @@ def _run_terminal(cfg: SpecanConfig) -> None:
         sys.exit(1)
 
     from doppler.specan.engine import SpecanEngine
+    from doppler.specan.runner import close_if_stopped
     from doppler.specan.source import make_source
 
     source = make_source(cfg)
@@ -307,18 +308,7 @@ def _run_terminal(cfg: SpecanConfig) -> None:
     try:
         display.run()
     finally:
-        if display.dsp_stopped:
-            source.close()
-            engine.close()
-        else:
-            # Closing under a live read is the use-after-free of #2016;
-            # the process is exiting, so leave both to it.
-            print(
-                "doppler-specan: the DSP thread is still reading; leaving"
-                " the source and engine open rather than closing them"
-                " under it (#2016)",
-                file=sys.stderr,
-            )
+        close_if_stopped(display.dsp_stopped, source, engine)
 
 
 def _run_web(cfg: SpecanConfig) -> None:

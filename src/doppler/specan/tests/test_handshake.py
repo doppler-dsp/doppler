@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import threading
 import time
 
 import pytest
@@ -66,33 +65,32 @@ def test_engine_step_announces_the_frame_data_size():
     assert source.announced == [engine.data_sizes[0]]
 
 
-def test_terminal_dsp_loop_announces_the_frame_data_size():
+def _run_until_announced(loop, source) -> None:
+    loop.start()
+    deadline = time.monotonic() + 30.0
+    while not source.announced and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert loop.stop(10_000)
+
+
+def test_terminal_loop_announces_the_frame_data_size():
     engine = _SpyEngine(SpecanConfig())
     source = _RecordingSource()
     display = terminal.TerminalDisplay(engine, SpecanConfig(), source)
 
-    display._running = True
-    thread = threading.Thread(target=display._dsp_loop, daemon=True)
-    thread.start()
-    deadline = time.monotonic() + 30.0
-    while not source.announced and time.monotonic() < deadline:
-        time.sleep(0.01)
-    display._running = False
-    thread.join(timeout=10.0)
+    _run_until_announced(display._loop, source)
 
     assert source.announced, "the terminal never announced an FFT size"
     assert source.announced[0] == engine.data_sizes[0]
 
 
-def test_server_next_frame_announces_the_frame_data_size(monkeypatch):
+def test_server_loop_announces_the_frame_data_size():
     # The server needs fastapi; skip, not error, where it is not installed.
     server = pytest.importorskip("doppler.specan.server")
     engine = _SpyEngine(SpecanConfig())
     source = _RecordingSource()
-    monkeypatch.setattr(server, "_engine", engine)
-    monkeypatch.setattr(server, "_source", source)
 
-    _first_frame(server._next_frame)
+    _run_until_announced(server._make_loop(engine, source), source)
 
     assert source.announced == [engine.data_sizes[0]]
 

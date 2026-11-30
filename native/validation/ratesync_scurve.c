@@ -189,8 +189,11 @@ s_curve_measured (int ted, double beta, double tau, uint32_t seed)
   if (!x)
     return 0.0;
 
-  /* Symbol k's centre is `lead + k*sps` in samples (dp_tx_make's origin),
-     and the gate is one sample -- half a symbol -- before it. */
+  /* Symbol k's ORIGIN is `lead + k*sps` in samples (dp_tx_make's), which
+     for the NRZ stream this reads is its rectangle's leading edge, not its
+     center (dp_tx_center(), doppler#3473): x[lead + 2k] is symbol k's first
+     held sample, and the gate x[i-1] the previous symbol's last, half a
+     symbol before it. */
   const size_t lead   = (size_t)((double)SPAN * cfg.sps);
   double       sum    = 0.0;
   long         cnt    = 0;

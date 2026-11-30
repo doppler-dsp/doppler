@@ -67,8 +67,12 @@
  * no under-drive twin, tracked as gh-661. Until there is, ONE stimulus home is
  *    the defence: a level nobody can invent per-file is a level that cannot
  *    silently go wrong.
- * 2. **One timing origin.** Symbol `k` is centred at input sample
- *    `(k + span) * sps * rate + tau * sps`. The `span`-symbol lead-in means
+ * 2. **One timing origin.** Symbol `k`'s ORIGIN is input sample
+ *    `(k + span) * sps * rate + tau * sps`. For the shaped pulses the origin
+ *    is the pulse's center. For DP_TX_NRZ it is the rectangle's LEADING
+ *    edge: a sample-and-hold symbol is centered (sps * rate - 1) / 2 samples
+ *    past it (doppler#3473). Ask dp_tx_center() for a center rather than
+ *    working it out per pulse. The `span`-symbol lead-in means
  *    the first symbol's pulse is fully contained rather than truncated;
  *    `tau` is a fractional timing offset in SYMBOLS (not samples); `rate`
  *    scales symbol SPACING, which is how a sample-clock offset presents.
@@ -159,6 +163,50 @@ dp_tx_defaults (void)
 {
   dp_tx_cfg_t c = { DP_TX_RRC, 4.0, 0.35, 8, 0.0, 1.0, 1.0, 0.0, 0, 7u };
   return c;
+}
+
+/**
+ * @brief Where symbol @p k is centered on the input timeline, in samples.
+ *
+ * The ONE home of this (doppler#3473): two harnesses used to carry their own
+ * NRZ correction.
+ *
+ * - **Shaped pulses** (DP_TX_RRC, DP_TX_RC): the pulse's center, exactly the
+ *   point dp_tx_make() evaluates the pulse about,
+ *   `(k + span) * sps * rate + tau * sps`.
+ * - **DP_TX_NRZ**: the centroid of the samples the generator holds symbol
+ *   @p k on, which is where a matched filter of the rectangle peaks. The
+ *   first held sample is found with dp_tx_make()'s own membership test, and
+ *   the center is that sample plus `(sps * rate - 1) / 2`. When
+ *   `sps * rate` is a whole number every symbol holds exactly that many
+ *   samples, and the result is the centroid, exactly. Otherwise a symbol
+ *   holds floor or ceil of it, varying symbol to symbol: the result is the
+ *   centroid on average, and within half a sample of each symbol's own.
+ *
+ * What a caller can rely on: an exact center for the shaped pulses and for
+ * whole-number NRZ; for fractional NRZ, the mean over symbols, with any
+ * one symbol's centroid at most half a sample away.
+ *
+ * @param cfg  The stream, as passed to dp_tx_make().
+ * @param k    Symbol index.
+ * @return     The center, in input samples.
+ */
+static inline double
+dp_tx_center (const dp_tx_cfg_t *cfg, size_t k)
+{
+  const double per = cfg->sps * cfg->rate;
+  if (cfg->pulse != DP_TX_NRZ)
+    return ((double)k + (double)cfg->span) * per + cfg->tau * cfg->sps;
+  /* the generator holds sample i on symbol floor(c), c = (i - lead)/per -
+     tau: the first sample of symbol k is the least i with c >= k, found
+     from an estimate and settled on the generator's own test */
+  const double lead = (double)cfg->span * per;
+  double       i0   = ceil (lead + ((double)k + cfg->tau) * per);
+  while (i0 > 0.0 && ((i0 - 1.0) - lead) / per - cfg->tau >= (double)k)
+    i0 -= 1.0;
+  while ((i0 - lead) / per - cfg->tau < (double)k)
+    i0 += 1.0;
+  return i0 + 0.5 * (per - 1.0);
 }
 
 /**

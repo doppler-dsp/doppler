@@ -371,9 +371,16 @@ gen (const char *dir)
       FILE *f = fopen (path, "wb");
       if (!f || fwrite (out, elem (c), n, f) != n || fclose (f))
         die ("cannot write", path);
+      /* the truth: where symbol 0 is centered, the spacing, what was sent */
+      const double map[2] = { dp_tx_center (&cfg, 0), c->sps * c->clock };
+      snprintf (path, sizeof path, "%s/%s.truth", dir, c->name);
+      f = fopen (path, "wb");
+      if (!f || fwrite (map, sizeof map, 1, f) != 1
+          || fwrite (sy, 1, NSYM, f) != NSYM || fclose (f))
+        die ("cannot write", path);
       fprintf (man, "%s %zu %016llx truth %016llx seeds %llx %llx\n", c->name,
                n, (unsigned long long)fnv (FNV0, out, n * elem (c)),
-               (unsigned long long)fnv (FNV0, sy, NSYM),
+               (unsigned long long)fnv (fnv (FNV0, map, sizeof map), sy, NSYM),
                (unsigned long long)(SEED_SIGN + k),
                (unsigned long long)(SEED_NOISE + k));
       free (sy);
@@ -394,11 +401,12 @@ load (const char *dir, const scase_t *c, size_t *n)
   FILE *man = fopen (path, "r");
   if (!man)
     die ("no manifest", dir);
-  unsigned long long want = 0;
+  unsigned long long want = 0, truth = 0;
   size_t             len  = 0;
   int                have = 0;
   while (!have && fgets (line, sizeof line, man))
-    have = sscanf (line, "%63s %zu %llx", name, &len, &want) == 3
+    have = sscanf (line, "%63s %zu %llx truth %llx", name, &len, &want, &truth)
+               == 4
            && strcmp (name, c->name) == 0;
   fclose (man);
   if (!have)
@@ -411,6 +419,12 @@ load (const char *dir, const scase_t *c, size_t *n)
   fclose (f);
   if (fnv (FNV0, x, len * elem (c)) != want)
     die ("input bytes do not hash to the manifest's: not comparing", c->name);
+  static char t[2 * sizeof (double) + NSYM + 1];
+  snprintf (path, sizeof path, "%s/%s.truth", dir, c->name);
+  f = fopen (path, "rb");
+  if (!f || fread (t, 1, sizeof t, f) != sizeof t - 1 || fclose (f)
+      || fnv (FNV0, t, sizeof t - 1) != truth)
+    die ("truth bytes do not hash to the manifest's: not comparing", c->name);
   *n = len;
   return x;
 }
@@ -518,7 +532,8 @@ edges (const scase_t *c, size_t consumed, int planned)
 /* One pass over the input. Everything hashed into `h` is the receiver's. */
 static uint64_t
 pass (const scase_t *c, const char *x, size_t n, int shadow_syms,
-      size_t capacity, int telemetry, shadow_t *sh, events_t *ev)
+      size_t capacity, int telemetry, uint64_t rx_id, shadow_t *sh,
+      events_t *ev, uint64_t *final_state)
 {
   static const size_t       CHUNK[] = { 1, 7, 64, 1000, 3 };
   dp_mpsk_receiver_state_t *rx      = make_rx (c);
@@ -528,8 +543,8 @@ pass (const scase_t *c, const char *x, size_t n, int shadow_syms,
   if (telemetry
       && (!tlm || dp_mpsk_receiver_set_telemetry (rx, tlm, "rx", 1) != DP_OK))
     die ("telemetry", c->name);
-  uint64_t rx_id = 1;
-  size_t   base  = 0; /* record index where this object's inputs began */
+
+  size_t base = 0; /* record index where this object's inputs began */
 #if SHADOW_HAS
   if (shadow_syms
       && dp_mpsk_receiver_shadow_attach (rx, MPSK_RX_PULSE_RRC, 0.35, 8,
@@ -640,6 +655,8 @@ pass (const scase_t *c, const char *x, size_t n, int shadow_syms,
         }
     }
   ev->edges = edges (c, n, 0);
+  dp_mpsk_receiver_get_state (rx, blob);
+  *final_state = fnv (FNV0, blob, sb);
 #if SHADOW_HAS
   if (shadow_syms)
     harvest (rx, sh, x, size, base, n - base);
@@ -694,11 +711,17 @@ run (const char *dir, const char *out, const char *mode)
           events_t ev = { 0 };
           shadow_t one
               = { .log = sh.log, .csv = sh.csv }; /* counts of this pass */
-          const uint64_t h = pass (c, x, n, syms, full, telemetry, &one, &ev);
+          uint64_t final_state = 0;
+          /* one id an object: two a pass, two passes a case */
+          const uint64_t h = pass (c, x, n, syms, full, telemetry,
+                                   (uint64_t)(4 * k + 2 * telemetry + 1), &one,
+                                   &ev, &final_state);
           fprintf (rec,
-                   "telemetry %d hash %016llx pushes %zu symbols %zu records "
+                   "telemetry %d hash %016llx final-state %016llx "
+                   "pushes %zu symbols %zu records "
                    "%zu resets %zu restores %zu migrations %zu edges %zu\n",
-                   telemetry, (unsigned long long)h, ev.pushes, ev.symbols,
+                   telemetry, (unsigned long long)h,
+                   (unsigned long long)final_state, ev.pushes, ev.symbols,
                    ev.tlm_records, ev.resets, ev.restores, ev.migrations,
                    ev.edges);
           /* did the case reach what it is for? */
@@ -708,8 +731,14 @@ run (const char *dir, const char *out, const char *mode)
               || (!c->nan && ev.symbols < NSYM / 2)
               || (telemetry && ev.tlm_records == 0))
             {
-              fprintf (stderr, "INVALID %s: a planned event was not reached\n",
-                       c->name);
+              fprintf (
+                  stderr,
+                  "INVALID %s tlm %d: events want resets 1 restores 1 "
+                  "migrations 1 edges %zu symbols>=%u; got %zu %zu %zu %zu "
+                  "%zu, telemetry records %zu\n",
+                  c->name, telemetry, edges (c, n, 1), c->nan ? 0u : NSYM / 2,
+                  ev.resets, ev.restores, ev.migrations, ev.edges, ev.symbols,
+                  ev.tlm_records);
               bad = 1;
             }
           if (!syms)
@@ -726,21 +755,32 @@ run (const char *dir, const char *out, const char *mode)
                   one.bad_account, ev.edges);
           if (one.bad_account)
             {
-              fprintf (stderr, "FAIL %s: sample accounting\n", c->name);
+              fprintf (stderr,
+                       "FAIL %s tlm %d: sample accounting, %zu blocks wrong\n",
+                       c->name, telemetry, one.bad_account);
               bad = 1;
             }
           if (one.dropped)
             {
-              fprintf (stderr, "INCOMPLETE %s: the log filled\n", c->name);
+              fprintf (
+                  stderr,
+                  "INCOMPLETE %s tlm %d: the log filled, %zu blocks kept, "
+                  "%llu dropped\n",
+                  c->name, telemetry, one.blocks,
+                  (unsigned long long)one.dropped);
               bad = 1;
             }
           else if (one.ends[0] < want || one.ends[1] != 1 || one.ends[2] != 1
                    || one.ends[3] != 2 || (c->nan && !one.nonfinite)
                    || (c->sig_on && isnan (c->esn0_db) && !one.zero_power))
             {
-              fprintf (stderr,
-                       "INVALID %s: a planned block event is missing\n",
-                       c->name);
+              fprintf (
+                  stderr,
+                  "INVALID %s tlm %d: block events want full>=%zu reset 1 "
+                  "restore 1 stop 2; got %zu %zu %zu %zu, nonfinite %zu, "
+                  "zero-power %zu\n",
+                  c->name, telemetry, want, one.ends[0], one.ends[1],
+                  one.ends[2], one.ends[3], one.nonfinite, one.zero_power);
               bad = 1;
             }
         }

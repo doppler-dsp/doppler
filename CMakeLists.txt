@@ -1255,6 +1255,14 @@ target_include_directories(test_dp_air
 target_compile_options(test_dp_air PRIVATE -O2)
 add_test(NAME test_dp_air COMMAND test_dp_air)
 
+# native/tests/dp_edge_test.h: the DSSS symbol clock's edges in integers,
+# against Python's IEEE division.
+add_executable(test_dp_edge native/tests/test_dp_edge.c)
+target_link_libraries(test_dp_edge PRIVATE ${DP_MATH_LIBRARY})
+target_include_directories(test_dp_edge PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                                ${CMAKE_SOURCE_DIR}/native/tests)
+add_test(NAME test_dp_edge COMMAND test_dp_edge)
+
 # native/tests/dp_s415_test.h's realistic draw at the 415.1-B-1 point
 # (#3359): one test per claim the draw decides, over the scene above.
 add_executable(test_dp_s415_draw native/tests/test_dp_s415_draw.c)

@@ -543,6 +543,34 @@ check_position_drift (void)
   free (x);
 }
 
+/* Move emitter 0's start time on a scene nothing has been rendered from.
+   dp_air_truth() reads `lag_s` from the scene's emitter. Only dp_air_next()
+   uses the silence set up from it when the scene was built, so a moved
+   scene must never be rendered. same_truth() holds the truth to a newly
+   built scene's. */
+static void
+move_start (dp_air_t *a, double lag_s)
+{
+  DP_CHECK (a->n_out == 0);
+  a->em[0].lag_s = lag_s;
+}
+
+/* Whether emitter 0's truth is the same in both scenes at sample `k`, bit
+   for bit (so a NaN equals itself), field by field: a struct's padding is
+   not its value. */
+static int
+same_truth (const dp_air_t *a, const dp_air_t *b, uint64_t k)
+{
+  const dp_air_truth_t s = dp_air_truth (a, 0, k);
+  const dp_air_truth_t t = dp_air_truth (b, 0, k);
+  return memcmp (&s.car_cycles, &t.car_cycles, sizeof s.car_cycles) == 0
+         && memcmp (&s.car_hz, &t.car_hz, sizeof s.car_hz) == 0
+         && memcmp (&s.code_chips, &t.code_chips, sizeof s.code_chips) == 0
+         && memcmp (&s.tx_chips, &t.tx_chips, sizeof s.tx_chips) == 0
+         && memcmp (&s.level_db, &t.level_db, sizeof s.level_db) == 0
+         && s.symbol == t.symbol && s.on == t.on;
+}
+
 /* 8c. The first chip on the air begins half a synth sample before the first
    sample, as every chip does, and the truth says so on both sides of that
    edge: the frame's symbol and a code phase from there, neither before it.
@@ -554,7 +582,11 @@ check_position_drift (void)
    The rendered signal says where the chip starts. At no Doppler, its mean
    in the half sample centered on -0.5 is nearer half strength than in the
    one centered on 0, so the chip starts at -0.5, not at the first sample.
-   Rejects: off the air until the first sample itself (s < 0). */
+   Those two cases build a scene for each start time. The others render
+   nothing, so each moves one scene's start; at the last start, the farthest
+   from where the scene was built, its truth is a new scene's.
+   Rejects: off the air until the first sample itself (s < 0); a truth that
+   uses the start its scene was built with. */
 static void
 check_first_chip (const uint8_t *code)
 {
@@ -575,18 +607,23 @@ check_first_chip (const uint8_t *code)
           const double fc    = c ? DP_CCSDS_415_FC_HI : DP_CCSDS_415_FC_LO;
           size_t       first = 0, before = 0, wrong = 0, cnt[2] = { 0, 0 };
           double       sum[2] = { 0.0, 0.0 };
-          for (int v = 0; v < (plain ? 400 : 60); v++)
+          const int    starts = plain ? 400 : 60;
+          dp_air_t     a;
+          for (int v = 0; v < starts; v++)
             {
               dp_air_emitter_t e = emitter (code, fc, q < 3 ? dop[q] : 0.0,
                                             0.0, 50.0, frames[f], 1u);
               e.track            = q == 3 ? &track : NULL;
               e.lag_s = 0.0005 + v * (plain ? 0.37e-7 : 0.37e-7 * 400 / 60);
-              dp_air_t a;
-              if (!dp_air_init (&a, &e, 1, FS, NAN, 0u, n)
-                  || (plain && !dp_air_next (&a, x, n)))
+              if (!plain && v)
+                move_start (&a, e.lag_s);
+              else if (!dp_air_init (&a, &e, 1, FS, NAN, 0u, n)
+                       || (plain && !dp_air_next (&a, x, n)))
                 {
                   DP_CHECK_MSG (0, "the scene is built");
                   dp_air_free (&a);
+                  if (!plain)
+                    break; /* there is no scene to move */
                   continue;
                 }
               for (size_t k = 5000; k < 6000; k++)
@@ -614,7 +651,26 @@ check_first_chip (const uint8_t *code)
                         cnt[b]++;
                       }
                 }
-              dp_air_free (&a);
+              if (!plain && v == starts - 1)
+                {
+                  dp_air_t fresh;
+                  size_t   differ = 0;
+                  if (dp_air_init (&fresh, &e, 1, FS, NAN, 0u, n))
+                    {
+                      DP_CHECK (fresh.lag[0] != a.lag[0]);
+                      DP_CHECK (fresh.skip_chips[0] == a.skip_chips[0]
+                                && fresh.spc[0] == a.spc[0]);
+                      for (size_t k = 5000; k < 6000; k++)
+                        differ += !same_truth (&a, &fresh, k);
+                      DP_CHECK_MSG (differ == 0,
+                                    "a moved scene's truth is a new one's");
+                      dp_air_free (&fresh);
+                    }
+                  else
+                    DP_CHECK_MSG (0, "the new scene is built");
+                }
+              if (plain || v == starts - 1)
+                dp_air_free (&a);
             }
           printf ("  first chip at carrier %d, frame start %zu, Doppler %d: "
                   "%zu samples in its first half sample, %zu just before it, "
@@ -727,38 +783,52 @@ check_window_decision (const uint8_t *code)
   for (int c = 0; c < 2; c++)
     for (int w = 0; w < 3; w++)
       {
-        /* a first scene finds the edge's sample; each one after it starts
-           later by what puts a block's middle there, plus a fraction */
+        /* one scene finds the edge's sample, then moves its start later by
+           what puts a block's middle there, plus a fraction. A new scene
+           built at that start gives the answers, and its truth is the moved
+           scene's at every block. Rejects: a truth that uses the start its
+           scene was built with. */
         int              placed = 0;
         dp_air_emitter_t e
             = emitter (code, c ? DP_CCSDS_415_FC_HI : DP_CCSDS_415_FC_LO, 0.0,
                        0.0, 50.0, 0, 1u);
-        dp_air_t a;
-        if (!dp_air_init (&a, &e, 1, FS, NAN, 0u, 16))
+        dp_air_t seek, a;
+        if (!dp_air_init (&seek, &e, 1, FS, NAN, 0u, 16))
           {
             DP_CHECK_MSG (0, "the scene is built");
             continue;
           }
-        const double cps  = a.syn[0]->chips_per_symbol;
+        const double cps  = seek.syn[0]->chips_per_symbol;
         const double edge = (double)dp_edge_stored (k, cps);
         const double aim  = w == 0   ? edge - 0.2
                             : w == 1 ? edge - 3.5
                                      : edge + 3.5;
-        const size_t j    = sample_at (&a, n, aim);
+        const size_t j    = sample_at (&seek, n, aim);
         const size_t b    = j / PUSH + 1;
         const size_t mid  = b * PUSH + PUSH / 2;
-        dp_air_free (&a);
         for (int v = 0; v < 400 && !placed; v++)
           {
             e.lag_s = ((double)(mid - j) + (v - 200) * 0.01) / FS;
-            if (!dp_air_init (&a, &e, 1, FS, NAN, 0u, 16))
-              break;
-            const double tx = dp_air_truth (&a, 0, mid).tx_chips;
+            move_start (&seek, e.lag_s);
+            const double tx = dp_air_truth (&seek, 0, mid).tx_chips;
             placed          = w == 0   ? tx > (double)k * cps && tx < edge
                               : w == 1 ? tx > edge - 5.0 && tx < edge - 2.0
                                        : tx > edge + 2.0 && tx < edge + 5.0;
             if (placed)
               {
+                if (!dp_air_init (&a, &e, 1, FS, NAN, 0u, 16))
+                  {
+                    DP_CHECK_MSG (0, "the new scene is built");
+                    break;
+                  }
+                size_t moved = 0; /* samples where the two truths differ */
+                for (size_t q = 0; q < 2 * AROUND + 1; q++)
+                  moved += !same_truth (&seek, &a,
+                                        (b + q - AROUND) * PUSH + PUSH / 2);
+                DP_CHECK (a.lag[0] != seek.lag[0]);
+                DP_CHECK_MSG (moved == 0,
+                              "a moved scene's truth is a new one's, "
+                              "at each block");
                 uint8_t old_d[2 * AROUND + 1], new_d[2 * AROUND + 1];
                 uint8_t up[2 * AROUND + 1];
                 size_t  differ = 0, at = 0;
@@ -822,9 +892,10 @@ check_window_decision (const uint8_t *code)
                                       && lo[0] == where && ln[0] == where,
                                   "and one count and list");
                   }
+                dp_air_free (&a);
               }
-            dp_air_free (&a);
           }
+        dp_air_free (&seek);
         DP_CHECK_MSG (placed, "a block's middle was placed");
       }
 }

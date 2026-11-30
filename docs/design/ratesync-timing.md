@@ -564,8 +564,74 @@ than the sampled arm's symbol, the fewest that keep the whole response in
 the window at every lag. The converter's group delay on these arms is the
 pipeline's lag plus that position, not the taps' centroid, which an
 optimum arm is not symmetric about. `test_RateConverter_core`'s eye test
-holds a lone symbol's peak, and random data's (the neighbors' leakage
-included), to 0.002 symbol of it.
+holds the lone eye, and random data's at two or more outputs a symbol, to
+0.002 symbol of it from the tables, and the lone eye measured through the
+converter to the tables' own.
+
+**Which arms the detector reads.** `validate_ratesync_arm_choice`, run
+with no argument, holds the timing at each candidate's own eye with no
+loop and reads a held BPSK rectangle at Es/N0 4 dB, averaged over the
+symbol's place on the converter's sample grid. `s` is the sampled arms,
+`o` the optimum arms above at their designed position, and `ISI` the arm
+`(R + sum_{n != 0} q_n q_n')^-1 q_0`, solved for the neighbors too. Loss
+is against BPSK theory, in dB; the eye is where the output's power peaks
+on random data, in symbols from the designed position.
+
+| sps, m                | `s`   | `o`   | `ISI` | eye, `o` | eye, `ISI` |
+| --------------------- | ----- | ----- | ----- | -------- | ---------- |
+| 16, 2 (CIC)           | 0.806 | 0.564 | 0.476 | +0.0002  | +0.0002    |
+| 32, 2 (CIC)           | 0.801 | 0.557 | 0.472 | +0.0002  | +0.0002    |
+| 64, 2 (CIC)           | 0.800 | 0.555 | 0.471 | +0.0002  | +0.0002    |
+| 67.3, 4 (CIC)         | 0.315 | 0.247 | 0.226 | -0.0001  | +0.0000    |
+| 4, 2 (halfband)       | 0.878 | 0.712 | 0.577 | +0.0003  | +0.0003    |
+| 4.004, 2 (none ahead) | 0.493 | 0.493 | 0.423 | +0.0000  | -0.0020    |
+| 33.65, 1 (CIC)        | 3.435 | 1.975 | 2.404 | +0.0079  | +0.1315    |
+
+- **The bank is the optimum arms.** Behind a CIC at `m = 2` they gain
+    0.24 to 0.25 dB on the sampled arms, behind a halfband 0.17, at
+    `m = 4` 0.07, and with nothing ahead of the bank nothing.
+- **The ISI-aware arm is not built.** The bar, fixed before the run
+    (#3442), was 0.1 dB on `o`, or a data eye within 0.002 symbol where
+    `o`'s is not, over the first five rows. It clears it on one of them,
+    sps 4, and a converter has one kind of bank.
+- **Reading `o` at its data eye changes nothing**, to 0.01 dB.
+- **`m = 1` is not admitted.** The derivative detector keeps `m` even, as
+    Gardner and DTTL do, and `RateSync` refuses an odd `m` at create: no
+    consumer asks for one output a symbol. The reason it would matter is
+    measured. The bank there has about one sample a symbol, `o` loses
+    1.98 dB, and its data eye is 0.0079 off the designed position.
+
+**What to build if a consumer asks for `m = 1`**: a fourth kind of arm,
+the ISI-aware one with its noise weighted for the level it runs at,
+`(s2 R + sum_{n != 0} q_n q_n')^-1 q_0`, `s2` the input noise per real
+sample over the squared amplitude at Es/N0 4 dB. It is the best arm
+measured there: on sps 16.825, 67.3 and 134.6 it loses 1.53 dB, 0.44 dB
+less than `o`, its eye is 0.048 off the designed position and derived
+from the tables to 0.0002, and at 10 dB the same bank is still 2.60 dB
+down, against `o`'s 4.10. That passes the rule fixed for it (#3442). It
+is not built.
+
+At one output a symbol an arm reaches about ten symbols, so an eye there
+sums every neighbor it reaches, and not the three each side that carry
+it at `m >= 2`.
+
+A detector reads the eye from the tables with
+`dp_RateConverter_get_data_eye()`, once, when it is built, and locks
+`get_group_delay() + eye * S` input samples after a symbol's center, `S`
+the input samples a symbol. The converter measures the same instant,
+within 0.0001 symbol, on 64 arms and on 1024
+(`validate_ratesync_arm_choice`).
+
+**The root-raised cosine's eye is not at zero.** Its group delay names the
+centroid of the sampled arms' taps, not the pulse's center. The data eye
+reads -0.0019 symbol at span 8 and roll-off 0.35, -0.011 behind a CIC with
+a fractional stage, +0.026 at span 4 and +0.022 at roll-off 0.2, each
+within 0.00002 of the converter's. It equals the lone eye to 0.001: it is the arm's own, and
+the neighbors of a matched pulse barely move it.
+
+The same validator holds the seed: the timing estimate over 128 symbols
+has 0.021 to 0.025 symbol rms on either arms, up to 6% less on the
+optimum ones, with no mean error.
 
 The rectangle is built this way on request: `RC_ARM_SYMBOL` or
 `RC_ARM_UNIT_NOISE` through `dp_RateConverter_create_matched_scaled()`.
@@ -612,8 +678,8 @@ refuse, since refusing would drop the input. Pinned by
 Each is divided by its slope at lock for random data, computed at
 construction from the tables (not measured, not fitted), so `bn` is the
 closed loop's one-sided noise bandwidth as a fraction of the symbol rate
-for any of them. `m` may be 1 with the derivative detector; Gardner and
-DTTL keep `m` even.
+for any of them. `m` is even for all three: the derivative detector reads
+one output a symbol, and `m = 1` is refused (section 9.1).
 
 ### 9.3 Acquisition, then tracking
 
@@ -751,11 +817,6 @@ Open, and settled before the seed is built:
     captures: the timing drifts for half a block and the hand-over's
     latency, and the loop's rate state starts from zero. The offset the
     default hand-over holds is smaller and is not derived yet.
-- **`m = 1` on a power-of-two `sps`.** The planner decimates to `m`
-    samples a symbol ahead of the terminal stage, so the bank has one
-    sample a symbol there and is not a matched filter: the seed lands
-    and the eye reads 0.72 to 0.90 (`validate_ratesync_seed`, the rows it
-    prints and does not hold; #3370).
 - **Four samples a symbol with nothing ahead of the bank.** The
     derivative detector's error has extra zeros there (§2); that geometry
     is refused or its zeros are mapped.
@@ -775,8 +836,8 @@ matched converter of its own: the same decimating cascade, with a
 terminal stage that runs at a fixed rate to 4 samples a symbol and is
 never steered. `RateSync` hands it the samples it hands its own cascade.
 Acquisition therefore does not depend on `m`, on the detector, or on
-where the loop has pushed the tracking bank: it is the same at `m = 1`,
-2 and 4. It runs only in `ACQUIRING`.
+where the loop has pushed the tracking bank: it is the same at every `m`.
+It runs only in `ACQUIRING`.
 
 **The estimate reaches the loop through the seed call.** The estimate's
 `eye` is a sample index into the samples both converters are handed: the
@@ -837,6 +898,14 @@ and a helper returns the `bn` that gives a stated loop SNR (20 dB by
 rule) at a stated Es/N0, so the least input is the Es/N0 the link is
 designed for.
 
+The decision's own ratio at a read `delta` symbols from the data eye,
+`dp_RateConverter_eye_sinr()`, is the output model's main tap squared over
+the noise and the neighbors' leakage, with the bank's phase left to the
+caller. It is the one formula for two statistics: a front end's
+implementation loss averages the error rate it gives over the phase, and
+the timing loss's curvature is its second difference in `delta`. Held by
+`test_eye_sinr`: the matched-filter bound and the one-rail ISI weight.
+
 `settle_time` is where the output may be measured from: the symbols the
 loop emits before its timing error is under 2% of where it started,
 `2.59 / bn` at damping 0.707
@@ -856,7 +925,8 @@ the loop: the estimator's lead-in, the block, and the seed's two symbols.
 
 |               | today                                                                        | finalized                                                                                                                                                                                                          |
 | ------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| create        | `sps, pulse, beta, span, m, num_phases, bn, zeta, ted`                       | the same arguments; `ted` gains `DERIVATIVE` and it is the default of the least-input constructor; `m >= 1`                                                                                                        |
+| create        | `sps, pulse, beta, span, m, num_phases, bn, zeta, ted`                       | the same arguments; `ted` gains `DERIVATIVE` and it is the default of the least-input constructor                                                                                                                  |
+| `m`           | even, 2 or more                                                              | the same: `m = 1` stays refused at create (section 9.1)                                                                                                                                                            |
 | new           |                                                                              | a seed call (timing, rate); the acquisition's setting; the presence input; the state, readable by name; `valid` beside each symbol; the figure at a stated Es/N0; the `bn` for a stated loop SNR at a stated Es/N0 |
 | new object    |                                                                              | the feedforward timing estimator, composed here                                                                                                                                                                    |
 | symbol out    | the arm's output, 0.88 to 0.96 of the symbol on a band-limited input (#3366) | `y` on the optimum arms: the symbol                                                                                                                                                                                |
@@ -872,7 +942,7 @@ the loop: the estimator's lead-in, the block, and the seed's two symbols.
     validator, and the bank's gain (#3366) pinned.
 1. The Resampler's second bank and paired output.
 1. The derivative detector in `ratesync_loop_t`, its slope from the
-    tables, `m = 1`.
+    tables.
 1. The converter's group delay on every plan; the estimator's matched
     flavor; then the state machine and the seed in the loop.
 1. The header rewritten claim by claim, the manifest, the bindings.

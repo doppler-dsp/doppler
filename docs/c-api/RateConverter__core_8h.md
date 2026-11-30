@@ -88,14 +88,17 @@ _Optimal-speed rate conversion cascade._ [More...](#detailed-description)
 |  size\_t | [**dp\_RateConverter\_execute\_ctrl\_push\_pair**](#function-dp_rateconverter_execute_ctrl_push_pair) ([**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s, float \_Complex x, double ctrl, float \_Complex \* out, float \_Complex \* dout, uint32\_t \* arm, double \* cu, size\_t max\_out, float \_Complex \* pre\_out, int \* n\_pre) <br>[_**dp\_RateConverter\_execute\_ctrl\_push\_tap()**_](RateConverter__core_8h.md#function-dp_rateconverter_execute_ctrl_push_tap) _, also returning each output's derivative-bank value, its arm and the factor to the unit-noise arm: what the derivative-bank detector reads._ |
 |  size\_t | [**dp\_RateConverter\_execute\_ctrl\_push\_tap**](#function-dp_rateconverter_execute_ctrl_push_tap) ([**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s, float \_Complex x, double ctrl, float \_Complex \* out, size\_t max\_out, float \_Complex \* pre\_out, int \* n\_pre) <br>[_**dp\_RateConverter\_execute\_ctrl\_push()**_](RateConverter__core_8h.md#function-dp_rateconverter_execute_ctrl_push) _, also emitting the PRE-TERMINAL sample — the cascade's output after every integer stage and after the AGC, but before the terminal matched filter._ |
 |  size\_t | [**dp\_RateConverter\_execute\_max\_out**](#function-dp_rateconverter_execute_max_out) ([**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_Upper bound on execute output for a standard 65536-sample block._  |
+|  double | [**dp\_RateConverter\_eye\_sinr**](#function-dp_rateconverter_eye_sinr) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s, int order, double esn0\_db, double delta, double phase) <br>_The signal to interference-plus-noise ratio a symbol decision reads at the data eye plus_ `delta` _, from the output model._ |
 |  double | [**dp\_RateConverter\_gain**](#function-dp_rateconverter_gain) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_The cascade's response to a constant input, from its stages' own coefficients — computed, never measured._  |
 |  double | [**dp\_RateConverter\_get\_bank\_sps**](#function-dp_rateconverter_get_bank_sps) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_Samples per symbol on the terminal stage's grid — the rate the pre-terminal tap runs at._  |
 |  uint32\_t | [**dp\_RateConverter\_get\_cic\_headroom\_bits**](#function-dp_rateconverter_get_cic_headroom_bits) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_The headroom this converter gives its CIC stages, in bits._  |
 |  uint32\_t | [**dp\_RateConverter\_get\_cic\_precision**](#function-dp_rateconverter_get_cic_precision) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_The precision this converter gives its CIC stages._  |
 |  bool | [**dp\_RateConverter\_get\_clipped**](#function-dp_rateconverter_get_clipped) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_Has any planned CIC stage clipped its input since the last reset?_  |
 |  double | [**dp\_RateConverter\_get\_count\_lag**](#function-dp_rateconverter_get_count_lag) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_How far the output COUNT can trail the rate, in INPUT samples: after_ `m` _inputs a fresh converter has emitted at least_`(m - lag) * rate` _outputs, whatever the call sizes._ |
+|  double | [**dp\_RateConverter\_get\_data\_eye**](#function-dp_rateconverter_get_data_eye) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_Where the optimum arms' output power peaks on random data, in symbols past the instant_ [_**dp\_RateConverter\_get\_group\_delay()**_](RateConverter__core_8h.md#function-dp_rateconverter_get_group_delay) _names: the eye a derivative detector locks on._ |
 |  double | [**dp\_RateConverter\_get\_full\_scale**](#function-dp_rateconverter_get_full_scale) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_The input bound of this plan: a component at or beyond it is clipped._  |
 |  double | [**dp\_RateConverter\_get\_group\_delay**](#function-dp_rateconverter_get_group_delay) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_The converter's group delay, in its INPUT samples: where in the input timeline an output sample's content sits._  |
+|  double | [**dp\_RateConverter\_get\_lone\_eye**](#function-dp_rateconverter_get_lone_eye) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>[_**dp\_RateConverter\_get\_data\_eye()**_](RateConverter__core_8h.md#function-dp_rateconverter_get_data_eye) _for a lone symbol: the same sum with no neighbor._ |
 |  double | [**dp\_RateConverter\_get\_memory**](#function-dp_rateconverter_get_memory) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_The converter's memory, in its INPUT samples: how many inputs after create or reset until an output depends on nothing but the input._  |
 |  bool | [**dp\_RateConverter\_get\_narrow\_pulse**](#function-dp_rateconverter_get_narrow_pulse) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_Is this converter's rectangular matched filter degenerately narrow?_  |
 |  double | [**dp\_RateConverter\_get\_rate**](#function-dp_rateconverter_get_rate) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_Get / set the output-to-input sample rate ratio. The setter rebuilds the entire cascade (new stage selection, new sub-objects) and resets all filter memories — equivalent to destroying and recreating with the new rate. A rate that is not finite and &gt; 0 is refused and leaves the converter as it was._  |
@@ -104,6 +107,7 @@ _Optimal-speed rate conversion cascade._ [More...](#detailed-description)
 |  int | [**dp\_RateConverter\_has\_derivative**](#function-dp_rateconverter_has_derivative) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_Whether the converter carries the derivative bank the paired call reads: its tables were built (a matched converter's on an optimum kind) and attached to a fractional terminal stage._  |
 |  size\_t | [**dp\_RateConverter\_num\_bank\_shape**](#function-dp_rateconverter_num_bank_shape) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_Terminal polyphase bank shape (backs the_ `bank_shape` _property)._ |
 |  size\_t | [**dp\_RateConverter\_num\_stages**](#function-dp_rateconverter_num_stages) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_Number of planned cascade stages (backs the_ `stages` _property)._ |
+|  int | [**dp\_RateConverter\_output\_model**](#function-dp_rateconverter_output_model) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s, size\_t n\_out, const double \* at, const int \* deriv, double phase, int n0, size\_t n\_sym, double \* resp, double \* cov, uint32\_t \* arm, double \* es) <br>_The converter's outputs as a linear map of the symbols and the noise, from its tables: what a timing detector's statistics are computed from (docs/design/ratesync-timing.md, 9.4)._  |
 |  void | [**dp\_RateConverter\_reset**](#function-dp_rateconverter_reset) ([**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_Zero all sub-stage filter memories. Rate, stage count, and stage types are preserved. Processing from a reset state produces the same output as a freshly created converter fed the same input. Use between signal bursts to suppress transient artefacts from prior filter memory. An enabled AGC is reset too (back to unity gain with its detector at the reference), and the clip flag read by_ [_**dp\_RateConverter\_get\_clipped()**_](RateConverter__core_8h.md#function-dp_rateconverter_get_clipped) _is cleared with the CIC stages._ |
 |  int | [**dp\_RateConverter\_response**](#function-dp_rateconverter_response) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s, uint64\_t k0, size\_t n, double \* h, int64\_t \* newest) <br>_What each of a run of outputs is, as a filter on the input: the plan's response, from the stages' definitions._  |
 |  size\_t | [**dp\_RateConverter\_response\_len**](#function-dp_rateconverter_response_len) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_Taps_ [_**dp\_RateConverter\_response()**_](RateConverter__core_8h.md#function-dp_rateconverter_response) _writes for one output._ |
@@ -1108,6 +1112,63 @@ Output capacity in samples.
 
 
 
+### function dp\_RateConverter\_eye\_sinr 
+
+_The signal to interference-plus-noise ratio a symbol decision reads at the data eye plus_ `delta` _, from the output model._
+```C++
+double dp_RateConverter_eye_sinr (
+    const dp_RateConverter_state_t * s,
+    int order,
+    double esn0_db,
+    double delta,
+    double phase
+) 
+```
+
+
+
+One output at `at =  dp_RateConverter_get_data_eye() + delta` ([**dp\_RateConverter\_output\_model()**](RateConverter__core_8h.md#function-dp_rateconverter_output_model), the bank, not the derivative bank), with the neighbors' contribution counted as noise:  `main` the response to symbol 0 and `gamma` the Es/N0. `k` is 2 for BPSK (`order` 2), whose decision reads one rail, where all of a real neighbor's interference lands; 1 for `order` &gt;= 4, which splits it over two. The neighbors are the 16 on each side; past them the rectangle's and the root-raised cosine's responses are below the noise.
+
+
+The phase is the caller's: a locked loop visits every phase, and what is averaged over it (an error rate, a curvature) is the caller's statistic, not this ratio. It is the one formula for two statistics: a front end's implementation loss (the phase average of the error rate it gives) and the timing loss's curvature (its second difference in `delta`).
+
+
+
+
+**Parameters:**
+
+
+* `s` A matched converter with derivative tables ([**dp\_RateConverter\_has\_derivative()**](RateConverter__core_8h.md#function-dp_rateconverter_has_derivative)). 
+* `order` Constellation order: 2, 4 or 8. 
+* `esn0_db` Es/N0 in dB; finite. 
+* `delta` The read's offset from the data eye, in symbols. 
+* `phase` Symbol 0 on the bank's grid, in [0, 1) ([**dp\_RateConverter\_output\_model()**](RateConverter__core_8h.md#function-dp_rateconverter_output_model)). 
+
+
+
+**Returns:**
+
+The ratio, linear; NaN for a bad argument or a converter the output model refuses.
+
+
+
+```C++
+dp_RateConverter_state_t *rc = dp_RateConverter_create_matched_scaled (
+    2.0 / 16.0, 1, RC_PULSE_IANDD, 0.0, 1, 2.0, 1024, RC_ARM_UNIT_NOISE);
+const double on  = dp_RateConverter_eye_sinr (rc, 2, 7.0, 0.0, 0.5);
+const double off = dp_RateConverter_eye_sinr (rc, 2, 7.0, 0.25, 0.5);
+printf ("%d\n", on > off);  // 1: the eye is the best read
+dp_RateConverter_destroy (rc);
+```
+ 
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_RateConverter\_gain 
 
 _The cascade's response to a constant input, from its stages' own coefficients — computed, never measured._ 
@@ -1356,6 +1417,60 @@ dp_RateConverter_destroy (rc);
 
 
 
+### function dp\_RateConverter\_get\_data\_eye 
+
+_Where the optimum arms' output power peaks on random data, in symbols past the instant_ [_**dp\_RateConverter\_get\_group\_delay()**_](RateConverter__core_8h.md#function-dp_rateconverter_get_group_delay) _names: the eye a derivative detector locks on._
+```C++
+double dp_RateConverter_get_data_eye (
+    const dp_RateConverter_state_t * s
+) 
+```
+
+
+
+The lock point, in input samples after a symbol's center, is `get_group_delay() + data_eye * S`, `S` the input samples a symbol (`pulse_sps / rate`); positive is later. A detector that reads `Re{ conj(cu y) dy }` settles there.
+
+
+Computed from the tables the converter holds, with no signal run: the argmax over `delta` of sum\_arms sum\_n (c\_a h\_a q\_{n - delta})^2`,`h\_a`the arm,`c\_a`its factor to unit noise gain and`q`the symbol as the stages ahead of the bank deliver it, over every neighbor`n`the arm's window reaches, then referred to the group delay's instant. The arms are picked by truncating the phase: the identity is for a stream whose phase visits them evenly, as a steered loop's does. An unsteered stream whose terminal rate is exactly one stays on arm 0 and reads`0.5 / (num\_phases \* bank\_sps)` symbol less.
+
+
+Use the sum. Where outputs land exactly on an arm boundary (33.65 input samples a symbol at one output a symbol, say) the group delay and this offset each depend on the build's rounding, in opposite directions (#3480); the lock point does not.
+
+
+The value depends on `num_phases`, which sets the arms and how far a truncated phase falls past one: at 16 input samples a symbol and two outputs, the rectangle reads 0.0002 on 1024 arms and 0.0039 on 64. For the root-raised cosine it is not near zero: the group delay names the centroid of the arms' taps, which sits up to 0.026 symbol from the pulse's center (span 4). Its cost grows with the arms and the stages ahead of the bank (tens of milliseconds, about 0.7 s at 4096 samples a symbol on 4096 arms): read it once, when a detector is built, not on the data path.
+
+
+
+
+**Parameters:**
+
+
+* `s` Must be non-NULL. 
+
+
+
+**Returns:**
+
+The offset in symbols; NaN for a converter with no derivative table ([**dp\_RateConverter\_has\_derivative()**](RateConverter__core_8h.md#function-dp_rateconverter_has_derivative) is 0), and when memory is refused.
+
+
+
+```C++
+dp_RateConverter_state_t *rc = dp_RateConverter_create_matched_scaled (
+    2.0 / 16.0, 1, RC_PULSE_IANDD, 0.0, 1, 2.0, 1024, RC_ARM_UNIT_NOISE);
+// two outputs a symbol behind a CIC: the data eye is the designed place
+printf ("%d\n", fabs (dp_RateConverter_get_data_eye (rc)) < 0.001);  // 1
+dp_RateConverter_destroy (rc);
+```
+ 
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_RateConverter\_get\_full\_scale 
 
 _The input bound of this plan: a component at or beyond it is clipped._ 
@@ -1438,6 +1553,50 @@ dp_RateConverter_destroy (rc);
 
 
 
+
+
+        
+
+<hr>
+
+
+
+### function dp\_RateConverter\_get\_lone\_eye 
+
+[_**dp\_RateConverter\_get\_data\_eye()**_](RateConverter__core_8h.md#function-dp_rateconverter_get_data_eye) _for a lone symbol: the same sum with no neighbor._
+```C++
+double dp_RateConverter_get_lone_eye (
+    const dp_RateConverter_state_t * s
+) 
+```
+
+
+
+The rectangle's optimum arms put a lone symbol at their designed place, so on them it reads only what the group delay's instant differs from that by, the arm truncation: under 0.0005 symbol on 1024 arms, 0.0039 on 64 arms at 16 input samples a symbol and two outputs. The root-raised cosine's is not near zero (+0.026 at span 4): its group delay names the arms' centroid, not the pulse's center.
+
+
+
+
+**Parameters:**
+
+
+* `s` Must be non-NULL. 
+
+
+
+**Returns:**
+
+As [**dp\_RateConverter\_get\_data\_eye()**](RateConverter__core_8h.md#function-dp_rateconverter_get_data_eye).
+
+
+
+```C++
+dp_RateConverter_state_t *rc = dp_RateConverter_create_matched_scaled (
+    2.0 / 16.0, 1, RC_PULSE_IANDD, 0.0, 1, 2.0, 1024, RC_ARM_UNIT_NOISE);
+printf ("%d\n", fabs (dp_RateConverter_get_lone_eye (rc)) < 0.001);  // 1
+dp_RateConverter_destroy (rc);
+```
+ 
 
 
         
@@ -1745,6 +1904,66 @@ size_t dp_RateConverter_num_stages (
 **Returns:**
 
 Active stage count, 1 to RC\_MAX\_STAGES. A failed [**dp\_RateConverter\_set\_rate()**](RateConverter__core_8h.md#function-dp_rateconverter_set_rate) leaves the old cascade in place, so it is never 0 on a live converter. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_RateConverter\_output\_model 
+
+_The converter's outputs as a linear map of the symbols and the noise, from its tables: what a timing detector's statistics are computed from (docs/design/ratesync-timing.md, 9.4)._ 
+```C++
+int dp_RateConverter_output_model (
+    const dp_RateConverter_state_t * s,
+    size_t n_out,
+    const double * at,
+    const int * deriv,
+    double phase,
+    int n0,
+    size_t n_sym,
+    double * resp,
+    double * cov,
+    uint32_t * arm,
+    double * es
+) 
+```
+
+
+
+Output `i` sits `at[i]` symbols after symbol 0's center on the timeline [**dp\_RateConverter\_get\_data\_eye()**](RateConverter__core_8h.md#function-dp_rateconverter_get_data_eye) uses: its instant is the one [**dp\_RateConverter\_get\_group\_delay()**](RateConverter__core_8h.md#function-dp_rateconverter_get_group_delay) names for that place, so the data eye's own output has `at =  dp_RateConverter_get_data_eye()`. `phase` places symbol 0 on the bank's grid, a fraction of a bank sample; a loop steered across the arms sees every phase, and a caller averages over it. For symbols `a_j`, `j = n0 .. n0 + n_sym - 1`, of the transmitted pulse at unit amplitude, and complex white noise of variance `s2` a sample at the converter's input,  exactly, for every symbol the output reads within the range given. `deriv[i]` non-zero reads the derivative bank (the paired call's `dy`) for output `i`; `arm[i]` returns the arm it reads, the index of `ml_c`. `*es` returns the transmitted symbol's energy in input samples, so Es/N0 `gamma` means `s2 = es / gamma`.
+
+
+Computed per call from the tables, as [**dp\_RateConverter\_get\_data\_eye()**](RateConverter__core_8h.md#function-dp_rateconverter_get_data_eye) is: a sizing call made at create, not on the hot path.
+
+
+
+
+**Parameters:**
+
+
+* `s` A matched converter with derivative tables ([**dp\_RateConverter\_has\_derivative()**](RateConverter__core_8h.md#function-dp_rateconverter_has_derivative)). 
+* `n_out` Outputs described, &gt; 0. 
+* `at` Each output's place, in symbols after symbol 0's center. 
+* `deriv` Each output's bank: 0 the bank, non-zero the derivative bank; NULL for all 0. 
+* `phase` Symbol 0 on the bank's grid, in [0, 1). 
+* `n0` The first symbol described. 
+* `n_sym` Symbols described, &gt; 0. 
+* `resp` `n_out x n_sym`, row-major. 
+* `cov` `n_out x n_out`, row-major. 
+* `arm` `n_out` arm indices; may be NULL. 
+* `es` The symbol's energy in input samples; may be NULL. 
+
+
+
+**Returns:**
+
+DP\_OK; DP\_ERR\_INVALID for a bad argument or a converter with no derivative tables; DP\_ERR\_MEMORY when memory is refused. 
 
 
 

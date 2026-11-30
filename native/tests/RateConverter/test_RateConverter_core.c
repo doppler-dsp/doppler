@@ -25,6 +25,7 @@
 #include "doppler/wfm/wfm_dsp.h"
 
 #include "doppler/dp_complex.h"
+#include <float.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -1789,6 +1790,398 @@ test_rectangle_arms_follow_the_fraction (void)
  * the +1/2 in rc_ml_pulse() taken as half an INPUT sample (it moves the
  * symbol (D - 1) / 2 inputs, which only D > 1 shows), and the delay read
  * from the arms' centroid (0.9988 at sps 64). */
+/* dp_RateConverter_output_model() is the converter: for symbols driven
+ * through the paired call, each output y and its derivative dy is the
+ * model's response to those symbols, and for white noise the outputs'
+ * covariance is the model's. The model is told where the converter put
+ * each output from the terminal stage's own phase word (ctrl_phase, read
+ * before a push that emits one output), so the two agree to float
+ * rounding on the rectangle (measured under 3e-7; bound 2e-6 of the
+ * row's largest |y| or |dy|), and so on the root-raised cosine, whose r(v)
+ * table is summed exactly where the nodes read hold a step of the pulse cut at
+ * the span and interpolated by a cubic elsewhere: a straight line across the
+ * steps read 7e-5 on y and 1e-3 on dy behind a CIC (measured), a cubic alone
+ * 6.5e-5, and the exact sum with the cubic 5e-7 and 6e-6. The
+ * transmitted pulse is the converter's own: the root-raised cosine cut at
+ * the span. One model call describes a run of OM_RUN consecutive outputs,
+ * whose places on the bank grid all follow from the first's. The noise
+ * covariance is held at lags 0, 1 and m outputs to four standard errors
+ * of its estimate. */
+#define OM_RUN 32
+#define OM_NS 128
+static int
+om_case (double S, double m, int pulse, double c0f)
+{
+  const double rate = m / S;
+  /* about 4000 outputs, whatever the plan */
+  const size_t              N  = (size_t)(4000.0 / rate) + 1024u;
+  dp_RateConverter_state_t *rc = dp_RateConverter_create_matched_scaled (
+      rate, 1, pulse, 0.35, 8, m, 1024, RC_ARM_SYMBOL);
+  DP_REQUIRE (rc != NULL);
+  const resamp_state_t *rs  = rc->stage_ptrs[rc->n_stages - 1];
+  const double          gd  = dp_RateConverter_get_group_delay (rc);
+  const size_t          nsy = (size_t)((double)N / S) + 4u;
+  const size_t          ny  = (size_t)((double)N * rate) + 64u;
+  double               *a   = malloc (nsy * sizeof *a);
+  float _Complex       *x   = calloc (N, sizeof *x);
+  double               *yo  = malloc (ny * sizeof *yo);
+  double               *dyo = malloc (ny * sizeof *dyo);
+  double               *uo  = malloc (ny * sizeof *uo);
+  double *resp = malloc ((size_t)OM_RUN * 2u * OM_NS * sizeof *resp);
+  double *cov  = malloc ((size_t)OM_RUN * 2u * OM_RUN * 2u * sizeof *cov);
+  DP_REQUIRE (a && x && yo && dyo && uo && resp && cov);
+  uint32_t st = 0x3473u;
+  for (size_t j = 0; j < nsy; j++)
+    a[j] = dp_uni (&st) < 0.5 ? -1.0 : 1.0;
+  /* symbol j's center at c0 + j S in index coordinates: the rectangle is
+     each sample's average over [i, i + 1); the root-raised cosine its
+     point sample at the sample's center, cut at the span */
+  const double c0 = 0.5 * S + c0f;
+  for (size_t i = 0; i < N; i++)
+    {
+      double     v  = 0.0;
+      const long jc = (long)floor (((double)i - c0) / S);
+      for (long j = jc - 10; j <= jc + 10; j++)
+        {
+          if (j < 0 || (size_t)j >= nsy)
+            continue;
+          const double cj = c0 + (double)j * S;
+          if (pulse == RC_PULSE_IANDD)
+            {
+              const double lo = cj - 0.5 * S, hi = lo + S;
+              const double q0 = (double)i > lo ? (double)i : lo;
+              const double q1 = (double)i + 1.0 < hi ? (double)i + 1.0 : hi;
+              if (q1 > q0)
+                v += a[j] * (q1 - q0);
+            }
+          else
+            {
+              const double t = ((double)i + 0.5 - cj) / S;
+              if (fabs (t)
+                  <= 8.0 + 1e-9) /* inclusive, as the model and a FIR */
+                v += a[j] * wfm_rrc_h (t, 0.35);
+            }
+        }
+      x[i] = (float)v;
+    }
+  size_t k = 0;
+  for (size_t i = 0; i < N; i++)
+    {
+      float _Complex y[8], dy[8];
+      uint32_t     arm[8];
+      double       cu[8];
+      const double u0 = (double)rs->ctrl_phase / 4294967296.0;
+      const size_t n  = dp_RateConverter_execute_ctrl_push_pair (
+          rc, x[i], 0.0, y, dy, arm, cu, 8, NULL, NULL);
+      for (size_t o = 0; o < n && k < ny; o++, k++)
+        {
+          yo[k]  = (double)crealf (y[o]);
+          dyo[k] = (double)crealf (dy[o]);
+          uo[k]  = n == 1u ? u0 : -1.0; /* known only for a lone output */
+        }
+    }
+  double worst = 0.0, worstd = 0.0;
+  size_t held = 0;
+  /* Both pulses to rounding: the model sums r(v) exactly wherever the
+     nodes it reads hold a step of the cut pulse, and interpolates a cubic
+     elsewhere (rc_eye_pulse()). The bound is float accumulation over an
+     arm, its errors independent (Higham's probabilistic bound):
+     |dy| <= 4 sqrt (nt) FLT_EPSILON max_a sum_t |f_a[t]| max |x|, the
+     bank f for y and the derivative bank for dy, x the samples ahead of
+     the bank, whose stages have unit gain, so the stimulus's largest |x|.
+     Measured at 2 to 30% of it over ten stimulus offsets on every plan
+     here; the straight line across the cut's steps reads 2 to 10 times
+     it. */
+  double xmax = 0.0;
+  for (size_t i = 0; i < N; i++)
+    xmax = fmax (xmax, fabs ((double)crealf (x[i])));
+  double fy = 0.0, fd = 0.0;
+  for (size_t aa = 0; aa < rs->num_phases; aa++)
+    {
+      double sy = 0.0, sd = 0.0;
+      for (size_t t = 0; t < rs->num_taps; t++)
+        {
+          sy += fabs ((double)rs->bank[aa * rs->num_taps + t]);
+          sd += fabs ((double)rs->dbank[aa * rs->num_taps + t]);
+        }
+      fy = fmax (fy, sy);
+      fd = fmax (fd, sd);
+    }
+  const double acc  = 4.0 * sqrt ((double)rs->num_taps) * FLT_EPSILON * xmax;
+  const double ytol = acc * fy, dytol = acc * fd;
+  for (size_t k0 = 300; k0 + OM_RUN + 300 < k; k0 += 2 * OM_RUN)
+    {
+      if (uo[k0] < 0.0)
+        continue;
+      /* the run's outputs on the symbols' timeline, relative to symbol j0 */
+      const double at0 = ((double)k0 / rate - gd + 0.5 - c0) / S;
+      /* the symbols every output of the run reads: an arm reaches up to
+         its taps times the decimation ahead of it plus the pulse's span,
+         30 symbols at sps 50.3, m 2 behind a CIC of 32, so the window is
+         centered on the run with OM_NS / 2 symbols each side */
+      const int j0 = (int)floor (at0) - OM_NS / 2 + OM_RUN / 4;
+      double    atv[2 * OM_RUN];
+      int       dv[2 * OM_RUN];
+      for (int r = 0; r < OM_RUN; r++)
+        {
+          atv[2 * r] = atv[2 * r + 1]
+              = (((double)(k0 + (size_t)r) / rate - gd + 0.5 - c0) / S)
+                - (double)j0;
+          dv[2 * r]     = 0;
+          dv[2 * r + 1] = 1;
+        }
+      double ph = fmod (uo[k0] - atv[0] * rc->bank_sps, 1.0);
+      ph        = ph < 0.0 ? ph + 1.0 : ph;
+      DP_REQUIRE (dp_RateConverter_output_model (rc, 2 * OM_RUN, atv, dv, ph,
+                                                 0, OM_NS, resp, cov, NULL,
+                                                 NULL)
+                  == DP_OK);
+      for (int r = 0; r < OM_RUN; r++)
+        {
+          double py = 0.0, pdy = 0.0;
+          for (int j = 0; j < OM_NS; j++)
+            if (j0 + j >= 0 && (size_t)(j0 + j) < nsy)
+              {
+                py += resp[(2 * r) * OM_NS + j] * a[j0 + j];
+                pdy += resp[(2 * r + 1) * OM_NS + j] * a[j0 + j];
+              }
+          worst  = fmax (worst, fabs (py - yo[k0 + (size_t)r]));
+          worstd = fmax (worstd, fabs (pdy - dyo[k0 + (size_t)r]));
+          held++;
+        }
+    }
+  printf ("  output model: S %.2f, m %.0f, %s: %zu outputs, y within %.2e "
+          "(bound %.1e), dy within %.2e (bound %.1e)\n",
+          S, m, pulse == RC_PULSE_RRC ? "rrc" : "rect", held, worst, ytol,
+          worstd, dytol);
+  DP_CHECK (held > 500u);
+  DP_CHECK (worst < ytol);
+  DP_CHECK (worstd < dytol);
+  dp_RateConverter_destroy (rc);
+  free (a);
+  free (x);
+  free (yo);
+  free (dyo);
+  free (uo);
+  free (resp);
+  free (cov);
+  return 0;
+}
+
+/* The noise half: white complex noise of unit variance a sample in, and
+ * the outputs' covariance at lags 0, 1 and m against the model's for the
+ * same runs of outputs, each run from its first output's phase word. */
+static int
+om_noise_case (double S, double m, int pulse)
+{
+  enum
+  {
+    N = 1 << 20
+  };
+  const double              rate = m / S;
+  dp_RateConverter_state_t *rc   = dp_RateConverter_create_matched_scaled (
+      rate, 1, pulse, 0.35, 8, m, 1024, RC_ARM_SYMBOL);
+  DP_REQUIRE (rc != NULL);
+  const resamp_state_t *rs  = rc->stage_ptrs[rc->n_stages - 1];
+  const size_t          ny  = (size_t)((double)N * rate) + 64u;
+  float _Complex       *yo  = malloc (ny * sizeof *yo);
+  float _Complex       *dyo = malloc (ny * sizeof *dyo);
+  double               *uo  = malloc (ny * sizeof *uo);
+  DP_REQUIRE (yo && dyo && uo);
+  uint32_t st = 0x5eedu;
+  size_t   k  = 0;
+  for (size_t i = 0; i < N; i++)
+    {
+      float _Complex y[8], dy[8];
+      uint32_t     arm[8];
+      double       cu[8];
+      const double u0 = (double)rs->ctrl_phase / 4294967296.0;
+      const size_t n  = dp_RateConverter_execute_ctrl_push_pair (
+          rc, dp_cgauss (&st), 0.0, y, dy, arm, cu, 8, NULL, NULL);
+      for (size_t o = 0; o < n && k < ny; o++, k++)
+        {
+          yo[k]  = y[o];
+          dyo[k] = dy[o];
+          uo[k]  = n == 1u ? u0 : -1.0;
+        }
+    }
+  /* y with y at lags 0, 1 and m (m only where it is not 1), then y with
+     dy at lags +1, -1, +m and -m: the derivative arm is odd about its
+     center, so the cross-covariance changes sign with the lag's, and a
+     lag read the wrong way round is wrong by the whole of it */
+  static const int xd[7]   = { 0, 0, 0, 1, 1, 1, 1 };
+  const long       mi      = (long)m;
+  const long       lags[7] = { 0, 1, mi, 1, -1, mi, -mi };
+  for (int li = 0; li < 7; li++)
+    {
+      const long L = lags[li];
+      if (mi == 1 && (li == 2 || li >= 5))
+        continue; /* lag m is lag 1 */
+      const size_t AL = (size_t)(L < 0 ? -L : L);
+      double       me = 0.0, me2 = 0.0, mm = 0.0;
+      size_t       cnt = 0;
+      for (size_t i = 300 + AL; i + AL + 300 < k; i += 5)
+        {
+          const size_t jx        = (size_t)((long)i + L);
+          const float _Complex b = xd[li] ? dyo[jx] : yo[jx];
+          const double e         = (double)(crealf (yo[i]) * crealf (b)
+                                            + cimagf (yo[i]) * cimagf (b));
+          me += e;
+          me2 += e * e;
+          cnt++;
+        }
+      /* the model averaged over a sample of the same pairs */
+      size_t mc = 0;
+      for (size_t i = 300 + AL; i + AL + 300 < k; i += 997)
+        {
+          if (uo[i] < 0.0)
+            continue;
+          double atv[2] = { 0.0, (double)L / m }, resp[2], cov[4];
+          int    dv[2]  = { 0, xd[li] };
+          DP_REQUIRE (dp_RateConverter_output_model (rc, 2, atv, dv, uo[i], 0,
+                                                     1, resp, cov, NULL, NULL)
+                      == DP_OK);
+          mm += cov[1];
+          mc++;
+        }
+      me /= (double)cnt;
+      mm /= (double)mc;
+      const double se = sqrt ((me2 / (double)cnt - me * me) / (double)cnt);
+      printf ("  output model noise: S %.2f, m %.0f, %s, %s lag %+ld: "
+              "measured %+.5f, model %+.5f (%.1f se)\n",
+              S, m, pulse == RC_PULSE_RRC ? "rrc" : "rect",
+              xd[li] ? "y.dy" : "y.y ", L, me, mm, fabs (me - mm) / se);
+      DP_CHECK (fabs (me - mm) < 4.0 * se + 1e-6);
+    }
+  dp_RateConverter_destroy (rc);
+  free (yo);
+  free (dyo);
+  free (uo);
+  return 0;
+}
+
+/* `es`, the transmitted symbol's energy Es/N0 is referenced to: the
+ * rectangle's is exactly S (unit amplitude for S samples); the root-raised
+ * cosine's is the energy of the stimulus's own point samples of one symbol,
+ * averaged over 64 places of the symbol on the sample grid (one place
+ * alone depends on it at a small S, printed beside it). */
+static int
+om_es_case (double S, double m, int pulse)
+{
+  dp_RateConverter_state_t *rc = dp_RateConverter_create_matched_scaled (
+      m / S, 1, pulse, 0.35, 8, m, 1024, RC_ARM_SYMBOL);
+  DP_REQUIRE (rc != NULL);
+  double at = 0.0, resp[1], cov[1], es = 0.0;
+  DP_REQUIRE (dp_RateConverter_output_model (rc, 1, &at, NULL, 0.0, 0, 1, resp,
+                                             cov, NULL, &es)
+              == DP_OK);
+  dp_RateConverter_destroy (rc);
+  double ref = S, one = S;
+  if (pulse == RC_PULSE_RRC)
+    {
+      ref = 0.0;
+      for (int k = 0; k < 64; k++)
+        {
+          const double c   = ((double)k + 0.5) / 64.0;
+          double       sum = 0.0;
+          for (long i = (long)floor (c - 8.0 * S) - 1;
+               i <= (long)ceil (c + 8.0 * S) + 1; i++)
+            {
+              const double t = ((double)i + 0.5 - c) / S;
+              if (fabs (t)
+                  <= 8.0 + 1e-9) /* inclusive, as the model and a FIR */
+                {
+                  const double h = wfm_rrc_h (t, 0.35);
+                  sum += h * h;
+                }
+            }
+          ref += sum / 64.0;
+          if (k == 0)
+            one = sum;
+        }
+    }
+  printf ("  output model es: S %.2f, %s: %.6f, the stimulus's symbol "
+          "%.6f (one place %.6f)\n",
+          S, pulse == RC_PULSE_RRC ? "rrc" : "rect", es, ref, one);
+  DP_CHECK (fabs (es - ref) <= 1e-4 * ref);
+  return 0;
+}
+
+static int
+test_output_model_is_the_converter (void)
+{
+  DP_REQUIRE (om_case (3.7, 1.0, RC_PULSE_IANDD, 0.0) == 0);
+  DP_REQUIRE (om_case (4.0, 2.0, RC_PULSE_IANDD, 0.0) == 0);
+  DP_REQUIRE (om_case (67.3, 2.0, RC_PULSE_IANDD, 0.3) == 0);
+  DP_REQUIRE (om_case (8.0, 2.0, RC_PULSE_RRC, 0.0) == 0);
+  DP_REQUIRE (om_case (67.3, 4.0, RC_PULSE_RRC, 0.2) == 0);
+  DP_REQUIRE (om_case (33.65, 2.0, RC_PULSE_RRC, 0.4) == 0);
+  /* where the arm-boundary snap and the inclusive cut are the case:
+     sps 40 lands outputs exactly on arm boundaries (29 of 1728 read the
+     lower arm before the snap, 2.8e-3 off), its c0 0.5 puts stimulus
+     samples exactly on the cut, and the compensator is folded in */
+  DP_REQUIRE (om_case (40.0, 2.0, RC_PULSE_RRC, 0.2) == 0);
+  DP_REQUIRE (om_case (40.0, 2.0, RC_PULSE_RRC, 0.5) == 0);
+  /* Not pinned, still open on #3475: sps 50.3, m 2 (CIC 32, an
+     interpolating terminal at 1.27) reads 6e-5 where a stimulus sample
+     sits exactly on the cut (c0 = 0.5 - (n + 0.5) S mod 1, 0.15 here),
+     and 4e-7 elsewhere; the cause is being found, not bounded. */
+  DP_REQUIRE (om_case (33.65, 1.0, RC_PULSE_RRC, 0.2) == 0);
+  DP_REQUIRE (om_noise_case (67.3, 2.0, RC_PULSE_IANDD) == 0);
+  DP_REQUIRE (om_noise_case (8.0, 2.0, RC_PULSE_RRC) == 0);
+  DP_REQUIRE (om_es_case (67.3, 2.0, RC_PULSE_IANDD) == 0);
+  DP_REQUIRE (om_es_case (4.0, 2.0, RC_PULSE_RRC) == 0);
+  DP_REQUIRE (om_es_case (67.3, 2.0, RC_PULSE_RRC) == 0);
+  return 0;
+}
+
+/* dp_RateConverter_eye_sinr(): three things the output model alone does
+ * not show. The matched-filter bound: no linear read beats Es/N0, so
+ * SINR / gamma <= 1 at every phase, and on a plan with nothing ahead of
+ * the bank (sps 12.3, m_out 4) it averages within 0.2 dB of it. The ISI
+ * weight: at 40 dB the noise is negligible, so where the neighbors leak
+ * (sps 31.7, m_out 2, the stages ahead of the bank) BPSK's ratio is half
+ * of QPSK's, the one rail against two. And the refusals. */
+static int
+test_eye_sinr (void)
+{
+  dp_RateConverter_state_t *rc = dp_RateConverter_create_matched_scaled (
+      4.0 / 12.3, 1, RC_PULSE_IANDD, 0.0, 1, 4.0, 1024, RC_ARM_UNIT_NOISE);
+  DP_REQUIRE (rc != NULL);
+  const double g    = pow (10.0, 0.7);
+  double       mean = 0.0, worst = 0.0;
+  for (int ph = 0; ph < 32; ph++)
+    {
+      const double r
+          = dp_RateConverter_eye_sinr (rc, 2, 7.0, 0.0, (ph + 0.5) / 32.0) / g;
+      mean += r / 32.0;
+      worst = fmax (worst, r);
+    }
+  printf ("  eye sinr: sps 12.3, m_out 4: mean %.4f, max %.6f of Es/N0\n",
+          mean, worst);
+  DP_CHECK_MSG (worst <= 1.0 + 1e-9, "no read beats the matched filter");
+  DP_CHECK_MSG (mean >= pow (10.0, -0.02), "the eye is within 0.2 dB of it");
+  DP_CHECK (dp_RateConverter_eye_sinr (rc, 2, 7.0, 0.0, 0.5)
+            > dp_RateConverter_eye_sinr (rc, 2, 7.0, 0.25, 0.5));
+  DP_CHECK (isnan (dp_RateConverter_eye_sinr (rc, 3, 7.0, 0.0, 0.5)));
+  DP_CHECK (isnan (dp_RateConverter_eye_sinr (rc, 2, NAN, 0.0, 0.5)));
+  DP_CHECK (isnan (dp_RateConverter_eye_sinr (rc, 2, 7.0, NAN, 0.5)));
+  DP_CHECK (isnan (dp_RateConverter_eye_sinr (NULL, 2, 7.0, 0.0, 0.5)));
+  dp_RateConverter_destroy (rc);
+
+  rc = dp_RateConverter_create_matched_scaled (
+      2.0 / 31.7, 1, RC_PULSE_IANDD, 0.0, 1, 2.0, 1024, RC_ARM_UNIT_NOISE);
+  DP_REQUIRE (rc != NULL);
+  const double b = dp_RateConverter_eye_sinr (rc, 2, 40.0, 0.0, 0.5);
+  const double q = dp_RateConverter_eye_sinr (rc, 4, 40.0, 0.0, 0.5);
+  printf ("  eye sinr: sps 31.7, m_out 2, 40 dB: bpsk %.2f, qpsk %.2f\n", b,
+          q);
+  DP_REQUIRE (q < 0.5 * pow (10.0, 4.0)); /* the neighbors decide it */
+  DP_CHECK_NEAR (b / q, 0.5, 0.01);
+  dp_RateConverter_destroy (rc);
+  return 0;
+}
+
 static int
 test_rectangle_optimum_arms_behind_the_stages (void)
 {
@@ -1836,183 +2229,282 @@ test_rectangle_optimum_arms_behind_the_stages (void)
   return 0;
 }
 
-/* The optimum arms' eye, referenced to the stimulus (docs/design/
- * ratesync-timing.md 9.1, #3359): where the unit-noise output's power
- * peaks, measured against where the symbol truly is, must be the arm's
- * designed position, which is what the group delay reports.
+/* Where a lone symbol's unit-noise power peaks through the converter
+ * itself, in symbols past the instant get_group_delay() names: what
+ * dp_RateConverter_get_lone_eye() says from the tables. The tables place
+ * the symbol by the arms' own design and never read the group delay's
+ * figure, so this is what holds the two together.
  *
- * Lone symbols of S input samples, +-1 at random, sit EYE_LONE symbols
- * apart at known centers. The converter runs m outputs a symbol at a rate
- * 1/(1 + EYE_CREEP) slow, so output k's designed position, k / rate -
- * group delay + 1/2 (the interval convention), creeps past the symbols
- * and every arm meets every offset from them. delta is that position
- * minus the nearest symbol's true center, in symbols, and L(delta) is the
- * output times the symbol's sign, binned EYE_W wide over |delta| <
- * EYE_SPAN: the response to one symbol, noiseless and deterministic.
- *
- * Two eyes come from L. (i) A lone symbol's eye is L^2. (ii) Random data's
- * is its expectation over iid +-1 symbols, where the neighbors' cross
- * terms vanish: sum_n L(delta + n)^2, the neighbors' leakage included.
- * Noise cannot move either peak on these arms: white input noise reaches
- * every arm at the same power, so at any Es/N0 it adds one constant to
- * |y|^2 (unit noise gain; part 4 of the test above holds it). Each peak is
- * the vertex of a quadratic fitted over EYE_FIT about the largest bin.
- * Writes the two peaks, in symbols from the designed position. */
-#define EYE_CREEP (1.0 / 1500.0)
-#define EYE_LONE 8
-#define EYE_SPAN 3.5
-#define EYE_W 0.004
-#define EYE_NB ((int)(2.0 * EYE_SPAN / EYE_W + 0.5))
-#define EYE_FIT 0.04
-
-static double
-eye_peak (const double *e, int b0, int b1)
-{
-  int bm = b0;
-  for (int b = b0; b <= b1; b++)
-    bm = e[b] > e[bm] ? b : bm;
-  const int h       = (int)(EYE_FIT / EYE_W + 0.5);
-  double    m[3][4] = { { 0 } };
-  for (int b = bm - h; b <= bm + h; b++)
-    {
-      const double x = (b - bm) * EYE_W, f[3] = { 1.0, x, x * x };
-      for (int r = 0; r < 3; r++)
-        {
-          for (int c = 0; c < 3; c++)
-            m[r][c] += f[r] * f[c];
-          m[r][3] += f[r] * e[b];
-        }
-    }
-  for (int r = 0; r < 3; r++)
-    for (int q = r + 1; q < 3; q++)
-      {
-        const double t = m[q][r] / m[r][r];
-        for (int c = r; c < 4; c++)
-          m[q][c] -= t * m[r][c];
-      }
-  double co[3];
-  for (int r = 2; r >= 0; r--)
-    {
-      double v = m[r][3];
-      for (int c = r + 1; c < 3; c++)
-        v -= m[r][c] * co[c];
-      co[r] = v / m[r][r];
-    }
-  return -EYE_SPAN + (bm + 0.5) * EYE_W - co[1] / (2.0 * co[2]);
-}
+ * Held +-1 rectangles of S input samples, each sample the waveform's average
+ * over [i, i + 1), one symbol in `lone`. Output j m + j0 is the on-time one
+ * of symbol j, and the symbols are placed `delta` symbols before it on the
+ * group delay. The whole record is repeated at EYE_PLACES places of the
+ * symbol on the converter's sample grid (the terminal phase started `u` of
+ * a terminal input later, the symbols moved u D input samples with it): one
+ * place, or the few a whole creep visits, moves an eye by hundredths of a
+ * symbol. Every `delta` uses the same symbols and places, so the curve is
+ * smooth. The eye is the vertex of a parabola over EYE_PTS deltas. */
+/* Places on the grid: one in each equal step, unevenly within it. What
+   moves the reading is where in its step each place falls (a symbol's sign
+   squares away, so no seed does): over 16 offsets of it the gap to the
+   tables spans -1.1e-4..+1.3e-4 symbol on 1024 arms at 96 places, and
+   -1.1e-4..+0.7e-4 on 64 arms at 192. */
+#define EYE_PLACES 96
+#define EYE_PLACES_FEW 192
+#define EYE_REPS 6 /* lone symbols a place                           */
+#define EYE_PTS 9
+#define EYE_STEP 0.01 /* symbols                              */
+/* about four times the worst of those */
+#define EYE_THROUGH_TOL 5e-4
 
 static int
-eye_offsets (double S, double m, size_t n_in, uint32_t seed, double *d_lone,
-             double *d_data)
+lone_eye_through (double S, size_t m, size_t np, int places, uint32_t seed,
+                  double *eye)
 {
-  const double              rate = m / (S * (1.0 + EYE_CREEP));
-  dp_RateConverter_state_t *rc   = dp_RateConverter_create_matched_scaled (
-      rate, 1, RC_PULSE_IANDD, 0.0, 1, S * rate, 1024, RC_ARM_UNIT_NOISE);
+  dp_RateConverter_state_t *rc = dp_RateConverter_create_matched_scaled (
+      (double)m / S, 1, RC_PULSE_IANDD, 0.0, 1, (double)m, np,
+      RC_ARM_UNIT_NOISE);
   DP_REQUIRE (rc != NULL);
-  const double    gd   = dp_RateConverter_get_group_delay (rc);
-  const size_t    nsym = (size_t)((double)n_in / S) + 2u;
-  const size_t    my   = (size_t)((double)n_in * rate) + 64u;
-  float          *a    = calloc (nsym, sizeof *a);
-  float _Complex *x    = malloc (n_in * sizeof *x);
-  float _Complex *y    = malloc (my * sizeof *y);
-  double         *sum  = calloc ((size_t)EYE_NB, sizeof *sum);
-  double         *cnt  = calloc ((size_t)EYE_NB, sizeof *cnt);
-  double         *e    = calloc ((size_t)EYE_NB, sizeof *e);
-  DP_REQUIRE (a && x && y && sum && cnt && e);
-  uint32_t st = seed;
-  for (size_t j = EYE_LONE; j + EYE_LONE < nsym; j += EYE_LONE)
-    a[j] = dp_uni (&st) < 0.5 ? -1.0f : 1.0f;
-  /* symbol j's interval is [j S, (j + 1) S) in index coordinates, and
-     sample i is the waveform's average over [i, i + 1) */
-  for (size_t i = 0; i < n_in; i++)
+  resamp_state_t *rs = (resamp_state_t *)rc->stage_ptrs[rc->n_stages - 1];
+  const double    gd = dp_RateConverter_get_group_delay (rc);
+  const double    D = (double)llround (S / dp_RateConverter_get_bank_sps (rc));
+  /* far enough apart that one symbol's response is over before the next */
+  const size_t lone = m == 1 ? 16 : 8;
+  const size_t nsym = lone * (EYE_REPS + 2);
+  const size_t j0   = (size_t)ceil ((double)m * (gd / S + 2.0));
+  double       v[EYE_PTS];
+  for (int i = 0; i < EYE_PTS; i++)
     {
-      const size_t j0 = (size_t)((double)i / S);
-      double       v  = 0.0;
-      for (size_t j = j0; j <= j0 + 1u && j < nsym; j++)
+      const double delta = (i - EYE_PTS / 2) * EYE_STEP;
+      uint32_t     st    = seed;
+      v[i]               = 0.0;
+      for (int iu = 0; iu < places; iu++)
         {
-          const double lo = (double)j * S, hi = lo + S;
-          const double c0 = (double)i > lo ? (double)i : lo;
-          const double c1 = (double)i + 1.0 < hi ? (double)i + 1.0 : hi;
-          if (c1 > c0)
-            v += (double)a[j] * (c1 - c0);
+          /* one place in each of `places` equal steps, unevenly within its
+             step: even steps alone would put every place the same way into an
+             arm */
+          const double f   = (double)iu * 0.6180339887498949;
+          const double u   = ((double)iu + (f - floor (f))) / (double)places;
+          const double tau = (double)j0 * S / (double)m - gd + 0.5
+                             - (delta + 0.5) * S + u * D;
+          float        sign[EYE_REPS + 2];
+          for (size_t r = 0; r < EYE_REPS + 2; r++)
+            sign[r] = dp_uni (&st) < 0.5 ? -1.0f : 1.0f;
+          const size_t n_in = (size_t)(tau + (double)nsym * S) + 1u;
+          dp_RateConverter_reset (rc);
+          rs->ctrl_phase = (uint32_t)(u * 4294967296.0);
+          size_t k       = 0;
+          for (size_t n = 0; n < n_in; n++)
+            {
+              /* symbol j spans [tau + j S, tau + (j + 1) S) */
+              double       x = 0.0;
+              const double f = ((double)n - tau) / S;
+              for (long j = (long)floor (f); j <= (long)floor (f) + 1; j++)
+                {
+                  if (j < 0 || (size_t)j >= nsym
+                      || (size_t)j % lone != lone / 2)
+                    continue;
+                  const double lo = tau + (double)j * S, hi = lo + S;
+                  const double c0 = (double)n > lo ? (double)n : lo;
+                  const double c1
+                      = (double)n + 1.0 < hi ? (double)n + 1.0 : hi;
+                  if (c1 > c0)
+                    x += (double)sign[(size_t)j / lone] * (c1 - c0) / S;
+                }
+              float _Complex y[8];
+              const size_t got = dp_RateConverter_execute_ctrl_push (
+                  rc, (float)x, 0.0, y, 8);
+              for (size_t q = 0; q < got; q++, k++)
+                {
+                  if (k < j0 || (k - j0) % m)
+                    continue;
+                  const size_t j = (k - j0) / m;
+                  /* the first of each end is the cascade filling */
+                  if (j % lone == lone / 2 && j >= lone && j < nsym - lone)
+                    v[i] += (double)crealf (y[q]) * (double)crealf (y[q]);
+                }
+            }
         }
-      x[i] = (float)v;
     }
-  const size_t n = dp_RateConverter_execute (rc, x, n_in, y, my);
   dp_RateConverter_destroy (rc);
-  for (size_t k = 64; k < n; k++)
+  double s2 = 0.0, s4 = 0.0, y0 = 0.0, y1 = 0.0, y2 = 0.0;
+  for (int i = 0; i < EYE_PTS; i++)
     {
-      const double f  = ((double)k / rate - gd + 0.5) / S - 0.5;
-      const double jl = EYE_LONE * floor (f / EYE_LONE + 0.5);
-      const double d  = f - jl;
-      if (jl < EYE_LONE || jl + EYE_LONE >= (double)nsym
-          || fabs (d) >= EYE_SPAN)
-        continue;
-      const int b = (int)((d + EYE_SPAN) / EYE_W);
-      sum[b] += (double)crealf (y[k]) * (double)a[(size_t)jl];
-      cnt[b] += 1.0;
+      const double x = (i - EYE_PTS / 2) * EYE_STEP;
+      s2 += x * x;
+      s4 += x * x * x * x;
+      y0 += v[i];
+      y1 += x * v[i];
+      y2 += x * x * v[i];
     }
-  /* L, then the two eyes on the bins within a quarter symbol of 0 */
-  for (int b = 0; b < EYE_NB; b++)
-    sum[b] = cnt[b] > 0.0 ? sum[b] / cnt[b] : 0.0;
-  const int per = (int)(1.0 / EYE_W + 0.5), mid = EYE_NB / 2;
-  const int q = per / 4;
-  for (int b = mid - q - 16; b <= mid + q + 16; b++)
-    {
-      e[b] = 0.0;
-      for (int nn = -3; nn <= 3; nn++)
-        e[b] += sum[b + nn * per] * sum[b + nn * per];
-    }
-  for (int b = mid - q - 16; b <= mid + q + 16; b++)
-    cnt[b] = sum[b] * sum[b];
-  *d_lone = eye_peak (cnt, mid - q, mid + q);
-  *d_data = eye_peak (e, mid - q, mid + q);
-  free (a);
-  free (x);
-  free (y);
-  free (sum);
-  free (cnt);
-  free (e);
+  const double a = (EYE_PTS * y2 - s2 * y0) / (EYE_PTS * s4 - s2 * s2);
+  *eye           = -(y1 / s2) / (2.0 * a);
   return 0;
 }
 
+/* The optimum arms' eyes sit where the converter says its group delay is
+ * (docs/design/ratesync-timing.md 9.1, #3359, #3459).
+ *
+ * (i) From the tables, with no signal run: a lone symbol's eye is within
+ * 0.002 symbol of that instant on 1024 arms, and random data's is too where
+ * two or more outputs a symbol keep the neighbors out of the arm.
+ * (ii) Through the converter: the lone eye measured there is the tables'
+ * own, which holds the group delay's figure. On 64 arms the eye is not near
+ * zero (the phase is truncated to an arm), and the two still agree. */
 static int
 test_rectangle_optimum_eye_is_the_designed_position (void)
 {
-  /* data: whether random data's eye is held to the bound. At one output
-     a symbol behind a CIC the bank takes about one sample a symbol, and
-     the neighbors' leakage pulls the data eye +0.0036 (measured here):
-     printed, and declared not met (#3442). */
   static const struct
   {
-    double S, m;
-    size_t n_in;
-    int    data;
+    double S;
+    size_t m, np;
   } rows[] = {
-    { 3.7, 1, 1u << 20, 1 },   /* nothing ahead of the bank */
-    { 4.0, 2, 1u << 20, 1 },   /* nothing ahead, the e23b95bd4 seed row */
-    { 8.0, 2, 1u << 21, 1 },   /* a halfband */
-    { 20.7, 2, 1u << 22, 1 },  /* a CIC of 8, the compensator on */
-    { 64.0, 2, 1u << 23, 1 },  /* a CIC of 32, a whole decimation */
-    { 67.3, 2, 1u << 23, 1 },  /* a CIC of 32, every arm */
-    { 50.3, 2, 1u << 23, 1 },  /* a CIC of 32, 1.6 bank samples a symbol */
-    { 67.3, 4, 1u << 23, 1 },  /* m 4 */
-    { 33.65, 1, 1u << 23, 0 }, /* m 1, 1.05 bank samples a symbol */
+    { 3.7, 1, 1024 },   /* nothing ahead of the bank */
+    { 4.0, 2, 1024 },   /* a halfband, the e23b95bd4 seed row */
+    { 8.0, 2, 1024 },   /* a halfband and more */
+    { 20.7, 2, 1024 },  /* a CIC of 8, the compensator on */
+    { 64.0, 2, 1024 },  /* a CIC of 32, a whole decimation */
+    { 67.3, 2, 1024 },  /* a CIC of 32, every arm */
+    { 50.3, 2, 1024 },  /* a CIC of 32, 1.6 bank samples a symbol */
+    { 67.3, 4, 1024 },  /* m 4 */
+    { 33.65, 1, 1024 }, /* m 1, 1.05 bank samples a symbol */
+    { 16.0, 2, 64 },    /* few arms: half an arm is 0.0039 symbol */
+    { 33.65, 1, 64 },
   };
   for (size_t r = 0; r < sizeof rows / sizeof *rows; r++)
     {
-      double dl = 0.0, dd = 0.0;
+      dp_RateConverter_state_t *rc = dp_RateConverter_create_matched_scaled (
+          (double)rows[r].m / rows[r].S, 1, RC_PULSE_IANDD, 0.0, 1,
+          (double)rows[r].m, rows[r].np, RC_ARM_UNIT_NOISE);
+      DP_REQUIRE (rc != NULL);
+      const double lone = dp_RateConverter_get_lone_eye (rc);
+      const double data = dp_RateConverter_get_data_eye (rc);
+      dp_RateConverter_destroy (rc);
+      double through = 0.0;
       DP_REQUIRE (
-          eye_offsets (rows[r].S, rows[r].m, rows[r].n_in, 0x3359u, &dl, &dd)
+          lone_eye_through (rows[r].S, rows[r].m, rows[r].np,
+
+                            rows[r].np < 1024 ? EYE_PLACES_FEW : EYE_PLACES,
+                            0x3359u, &through)
           == 0);
-      printf ("  optimum eye: sps %.1f, m %.0f: a lone symbol peaks %+.5f "
-              "symbol from the designed position, random data %+.5f\n",
-              rows[r].S, rows[r].m, dl, dd);
-      DP_CHECK (fabs (dl) < 0.002);
-      if (rows[r].data)
-        DP_CHECK (fabs (dd) < 0.002);
+      printf ("  optimum eye: sps %.2f, m %zu, %4zu arms: lone %+.5f from "
+              "the tables, %+.5f through the converter; data %+.5f\n",
+              rows[r].S, rows[r].m, rows[r].np, lone, through, data);
+      DP_CHECK (fabs (through - lone) < EYE_THROUGH_TOL);
+      if (rows[r].np >= 1024)
+        {
+          DP_CHECK (fabs (lone) < 0.002);
+          if (rows[r].m > 1)
+            DP_CHECK (fabs (data) < 0.002);
+        }
     }
   return 0;
+}
+
+/* The eyes read from the tables (docs/design/ratesync-timing.md 9.1;
+ * validate_ratesync_arm_choice holds them to the eye measured through the
+ * converter). A lone symbol's is the designed position. Random data's is
+ * too where an arm's neighbors barely reach it, two outputs a symbol or
+ * more; at one output a symbol an arm spans about ten symbols and the
+ * data eye is 0.0078 later. A sum cut at three neighbors a side reads
+ * 0.0062 there, so the value below is also the case for the span. */
+static int
+test_eyes_from_the_tables (void)
+{
+  static const struct
+  {
+    double sps, m, data;
+  } rows[] = {
+    { 16.0, 2, 0.0 }, { 64.0, 2, 0.0 },  { 67.3, 4, 0.0 },
+    { 4.0, 2, 0.0 },  { 4.004, 2, 0.0 }, { 33.65, 1, 0.0078 },
+  };
+  for (size_t i = 0; i < sizeof rows / sizeof *rows; i++)
+    {
+      double got[2];
+      for (int k = 0; k < 2; k++)
+        {
+          dp_RateConverter_state_t *rc
+              = dp_RateConverter_create_matched_scaled (
+                  rows[i].m / rows[i].sps, 1, RC_PULSE_IANDD, 0.0, 1,
+                  rows[i].m, 1024, k ? RC_ARM_SYMBOL : RC_ARM_UNIT_NOISE);
+          DP_REQUIRE (rc != NULL);
+          got[k] = dp_RateConverter_get_data_eye (rc);
+          DP_CHECK_NEAR (got[k], rows[i].data, 5e-4);
+          DP_CHECK_NEAR (dp_RateConverter_get_lone_eye (rc), 0.0, 5e-4);
+          dp_RateConverter_destroy (rc);
+        }
+      /* the two kinds scale the same arms, and the eye reads them at unit
+         noise gain */
+      DP_CHECK_NEAR (got[0], got[1], 1e-6);
+    }
+  /* Few arms: the power is averaged across each arm's width, finely
+     enough to follow its kinks. Pinned as the LOCK POINT, in input samples:
+     where outputs land exactly on an arm boundary, as here, the group delay
+     and the eye each depend on the build's rounding (#3480), and their sum
+     does not. Four points an arm put it 0.0095 input samples later. */
+  dp_RateConverter_state_t *few = dp_RateConverter_create_matched_scaled (
+      1.0 / 33.65, 1, RC_PULSE_IANDD, 0.0, 1, 1.0, 64, RC_ARM_UNIT_NOISE);
+  DP_REQUIRE (few != NULL);
+  DP_CHECK_NEAR (dp_RateConverter_get_group_delay (few)
+                     + dp_RateConverter_get_data_eye (few) * 33.65,
+                 192.338277, 3e-3);
+  dp_RateConverter_destroy (few);
+  return 0;
+}
+
+/* The root-raised cosine's eyes. Its group delay names the arms' centroid,
+ * not the pulse's center, so they are not zero; the neighbors barely move
+ * them (a matched pulse leaks little), so the case for the span is small
+ * and held tight: at span 4 a sum cut at three neighbors a side reads
+ * 1.2e-4 later. The values are the tables' own, which
+ * validate_ratesync_arm_choice holds to the converter's. */
+static int
+test_eyes_of_the_root_raised_cosine (void)
+{
+  static const struct
+  {
+    double sps, beta;
+    size_t m, span;
+    double data, lone;
+  } rows[] = {
+    { 16.0, 0.35, 2, 4, 0.02619, 0.02643 },
+    { 4.0, 0.35, 2, 8, -0.00193, -0.00194 },
+    { 67.3, 0.35, 4, 8, -0.01092, -0.01093 },
+  };
+  for (size_t i = 0; i < sizeof rows / sizeof *rows; i++)
+    {
+      dp_RateConverter_state_t *rc = dp_RateConverter_create_matched_scaled (
+          (double)rows[i].m / rows[i].sps, 1, RC_PULSE_RRC, rows[i].beta,
+          rows[i].span, (double)rows[i].m, 1024, RC_ARM_UNIT_NOISE);
+      DP_REQUIRE (rc != NULL);
+      DP_CHECK_NEAR (dp_RateConverter_get_data_eye (rc), rows[i].data, 3e-5);
+      DP_CHECK_NEAR (dp_RateConverter_get_lone_eye (rc), rows[i].lone, 3e-5);
+      dp_RateConverter_destroy (rc);
+    }
+  return 0;
+}
+
+/* No optimum bank, no eye: NaN, never a number that reads as "at the
+   designed position". */
+static void
+test_eyes_refused_without_optimum_arms (void)
+{
+  dp_RateConverter_state_t *rc[3] = {
+    dp_RateConverter_create_matched (0.125, 1, RC_PULSE_IANDD, 0.0, 1, 2.0,
+                                     1024),
+    dp_RateConverter_create (0.125, 1),
+    dp_RateConverter_create_matched (0.125, 1, RC_PULSE_RRC, 0.35, 8, 2.0,
+                                     1024),
+  };
+  for (int i = 0; i < 3; i++)
+    {
+      DP_CHECK (rc[i] != NULL);
+      if (!rc[i])
+        continue;
+      DP_CHECK (isnan (dp_RateConverter_get_data_eye (rc[i])));
+      DP_CHECK (isnan (dp_RateConverter_get_lone_eye (rc[i])));
+      dp_RateConverter_destroy (rc[i]);
+    }
 }
 
 static void
@@ -3603,7 +4095,12 @@ main (void)
   test_matched_recovers_symbols ();
   DP_CHECK (test_rectangle_arms_follow_the_fraction () == 0);
   DP_CHECK (test_rectangle_optimum_arms_behind_the_stages () == 0);
+  DP_CHECK (test_output_model_is_the_converter () == 0);
+  DP_CHECK (test_eye_sinr () == 0);
   DP_CHECK (test_rectangle_optimum_eye_is_the_designed_position () == 0);
+  DP_CHECK (test_eyes_from_the_tables () == 0);
+  test_eyes_refused_without_optimum_arms ();
+  DP_CHECK (test_eyes_of_the_root_raised_cosine () == 0);
   test_matched_cascade_returns_the_symbol_amplitude ();
   test_matched_push_equals_block ();
   test_pre_terminal_tap_on_a_cascade_with_no_fractional_tail ();

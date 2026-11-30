@@ -1226,6 +1226,174 @@ size_t dp_RateConverter_execute_ctrl_push_pair (
 int dp_RateConverter_has_derivative (const dp_RateConverter_state_t *s);
 
 /**
+ * @brief Where the optimum arms' output power peaks on random data, in
+ *        symbols past the instant dp_RateConverter_get_group_delay()
+ *        names: the eye a derivative detector locks on.
+ *
+ * The lock point, in input samples after a symbol's center, is
+ * `get_group_delay() + data_eye * S`, `S` the input samples a symbol
+ * (`pulse_sps / rate`); positive is later. A detector that reads
+ * `Re{ conj(cu y) dy }` settles there.
+ *
+ * Computed from the tables the converter holds, with no signal run: the
+ * argmax over `delta` of
+ * `sum_arms sum_n (c_a h_a' q_{n - delta})^2`, `h_a` the arm, `c_a` its
+ * factor to unit noise gain and `q` the symbol as the stages ahead of the
+ * bank deliver it, over every neighbor `n` the arm's window reaches, then
+ * referred to the group delay's instant. The arms are picked by truncating
+ * the phase: the identity is for a stream whose phase visits them evenly,
+ * as a steered loop's does. An unsteered stream whose terminal rate is
+ * exactly one stays on arm 0 and reads `0.5 / (num_phases * bank_sps)`
+ * symbol less.
+ *
+ * Use the sum. Where outputs land exactly on an arm boundary (33.65 input
+ * samples a symbol at one output a symbol, say) the group delay and this
+ * offset each depend on the build's rounding, in opposite directions
+ * (#3480); the lock point does not.
+ *
+ * The value depends on `num_phases`, which sets the arms and how far a
+ * truncated phase falls past one: at 16 input samples a symbol and two
+ * outputs, the rectangle reads 0.0002 on 1024 arms and 0.0039 on 64. For
+ * the root-raised cosine it is not near zero: the group delay names the
+ * centroid of the arms' taps, which sits up to 0.026 symbol from the
+ * pulse's center (span 4). Its cost grows with the arms and the stages
+ * ahead of the bank (tens of milliseconds, about 0.7 s at 4096 samples a
+ * symbol on 4096 arms): read it once, when a detector is built, not on the
+ * data path.
+ *
+ * @param s  Must be non-NULL.
+ * @return The offset in symbols; NaN for a converter with no derivative
+ *         table (dp_RateConverter_has_derivative() is 0), and when memory
+ *         is refused.
+ *
+ * @code
+ * dp_RateConverter_state_t *rc = dp_RateConverter_create_matched_scaled (
+ *     2.0 / 16.0, 1, RC_PULSE_IANDD, 0.0, 1, 2.0, 1024, RC_ARM_UNIT_NOISE);
+ * // two outputs a symbol behind a CIC: the data eye is the designed place
+ * printf ("%d\n", fabs (dp_RateConverter_get_data_eye (rc)) < 0.001);  // 1
+ * dp_RateConverter_destroy (rc);
+ * @endcode
+ */
+double dp_RateConverter_get_data_eye (const dp_RateConverter_state_t *s);
+
+/**
+ * @brief dp_RateConverter_get_data_eye() for a lone symbol: the same sum
+ *        with no neighbor.
+ *
+ * The rectangle's optimum arms put a lone symbol at their designed place,
+ * so on them it reads only what the group delay's instant differs from
+ * that by, the arm truncation: under 0.0005 symbol on 1024 arms, 0.0039 on
+ * 64 arms at 16 input samples a symbol and two outputs. The root-raised
+ * cosine's is not near zero (+0.026 at span 4): its group delay names the
+ * arms' centroid, not the pulse's center.
+ *
+ * @param s  Must be non-NULL.
+ * @return As dp_RateConverter_get_data_eye().
+ *
+ * @code
+ * dp_RateConverter_state_t *rc = dp_RateConverter_create_matched_scaled (
+ *     2.0 / 16.0, 1, RC_PULSE_IANDD, 0.0, 1, 2.0, 1024, RC_ARM_UNIT_NOISE);
+ * printf ("%d\n", fabs (dp_RateConverter_get_lone_eye (rc)) < 0.001);  // 1
+ * dp_RateConverter_destroy (rc);
+ * @endcode
+ */
+double dp_RateConverter_get_lone_eye (const dp_RateConverter_state_t *s);
+
+/**
+ * @brief The converter's outputs as a linear map of the symbols and the
+ *        noise, from its tables: what a timing detector's statistics are
+ *        computed from (docs/design/ratesync-timing.md, 9.4).
+ *
+ * Output `i` sits `at[i]` symbols after symbol 0's center on the timeline
+ * dp_RateConverter_get_data_eye() uses: its instant is the one
+ * dp_RateConverter_get_group_delay() names for that place, so the data
+ * eye's own output has `at = dp_RateConverter_get_data_eye()`. @p phase
+ * places symbol 0 on the bank's grid, a fraction of a bank sample; a loop
+ * steered across the arms sees every phase, and a caller averages over
+ * it. For symbols `a_j`, `j = n0 .. n0 + n_sym - 1`, of the transmitted
+ * pulse at unit amplitude, and complex white noise of variance `s2` a
+ * sample at the converter's input,
+ *
+ *     y_i = sum_j resp[i n_sym + j - n0] a_j + n_i,
+ *     E[n_i conj(n_k)] = s2 cov[i n_out + k],
+ *
+ * exactly, for every symbol the output reads within the range given.
+ * `deriv[i]` non-zero reads the derivative bank (the paired call's `dy`)
+ * for output `i`; `arm[i]` returns the arm it reads, the index of
+ * `ml_c`. `*es` returns the transmitted symbol's energy in input samples,
+ * so Es/N0 `gamma` means `s2 = es / gamma`.
+ *
+ * Computed per call from the tables, as dp_RateConverter_get_data_eye()
+ * is: a sizing call made at create, not on the hot path.
+ *
+ * @param s       A matched converter with derivative tables
+ *                (dp_RateConverter_has_derivative()).
+ * @param n_out   Outputs described, > 0.
+ * @param at      Each output's place, in symbols after symbol 0's center.
+ * @param deriv   Each output's bank: 0 the bank, non-zero the derivative
+ *                bank; NULL for all 0.
+ * @param phase   Symbol 0 on the bank's grid, in [0, 1).
+ * @param n0      The first symbol described.
+ * @param n_sym   Symbols described, > 0.
+ * @param resp    `n_out x n_sym`, row-major.
+ * @param cov     `n_out x n_out`, row-major.
+ * @param arm     `n_out` arm indices; may be NULL.
+ * @param es      The symbol's energy in input samples; may be NULL.
+ * @return DP_OK; DP_ERR_INVALID for a bad argument or a converter with no
+ *         derivative tables; DP_ERR_MEMORY when memory is refused.
+ */
+int dp_RateConverter_output_model (const dp_RateConverter_state_t *s,
+                                   size_t n_out, const double *at,
+                                   const int *deriv, double phase, int n0,
+                                   size_t n_sym, double *resp, double *cov,
+                                   uint32_t *arm, double *es);
+
+/**
+ * @brief The signal to interference-plus-noise ratio a symbol decision
+ *        reads at the data eye plus @p delta, from the output model.
+ *
+ * One output at `at = dp_RateConverter_get_data_eye() + delta`
+ * (dp_RateConverter_output_model(), the bank, not the derivative bank),
+ * with the neighbors' contribution counted as noise:
+ *
+ *     SINR = main^2 / (s2 cov + k sum_{j != 0} resp_j^2),  s2 = es / gamma,
+ *
+ * `main` the response to symbol 0 and `gamma` the Es/N0. `k` is 2 for BPSK
+ * (@p order 2), whose decision reads one rail, where all of a real
+ * neighbor's interference lands; 1 for @p order >= 4, which splits it over
+ * two. The neighbors are the 16 on each side; past them the rectangle's
+ * and the root-raised cosine's responses are below the noise.
+ *
+ * The phase is the caller's: a locked loop visits every phase, and what is
+ * averaged over it (an error rate, a curvature) is the caller's statistic,
+ * not this ratio. It is the one formula for two statistics: a front end's
+ * implementation loss (the phase average of the error rate it gives) and
+ * the timing loss's curvature (its second difference in @p delta).
+ *
+ * @param s        A matched converter with derivative tables
+ *                 (dp_RateConverter_has_derivative()).
+ * @param order    Constellation order: 2, 4 or 8.
+ * @param esn0_db  Es/N0 in dB; finite.
+ * @param delta    The read's offset from the data eye, in symbols.
+ * @param phase    Symbol 0 on the bank's grid, in [0, 1)
+ *                 (dp_RateConverter_output_model()).
+ * @return The ratio, linear; NaN for a bad argument or a converter the
+ *         output model refuses.
+ *
+ * @code
+ * dp_RateConverter_state_t *rc = dp_RateConverter_create_matched_scaled (
+ *     2.0 / 16.0, 1, RC_PULSE_IANDD, 0.0, 1, 2.0, 1024, RC_ARM_UNIT_NOISE);
+ * const double on  = dp_RateConverter_eye_sinr (rc, 2, 7.0, 0.0, 0.5);
+ * const double off = dp_RateConverter_eye_sinr (rc, 2, 7.0, 0.25, 0.5);
+ * printf ("%d\n", on > off);  // 1: the eye is the best read
+ * dp_RateConverter_destroy (rc);
+ * @endcode
+ */
+double dp_RateConverter_eye_sinr (const dp_RateConverter_state_t *s,
+                                  int order, double esn0_db, double delta,
+                                  double phase);
+
+/**
  * @brief Samples per symbol on the terminal stage's grid — the rate the
  *        pre-terminal tap runs at.
  *

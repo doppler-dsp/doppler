@@ -19,6 +19,7 @@
 #ifndef RATESYNC_SETTLE_TEST_H
 #define RATESYNC_SETTLE_TEST_H
 
+#include "doppler/awgn/awgn_core.h"
 #include "doppler/ratesync/ratesync_core.h"
 #include "doppler/ratesync/ratesync_private.h"
 #include "dp_rng_test.h"
@@ -35,83 +36,161 @@
 #define RS_SETTLE_TAIL 150 /* symbols after it, whose mean is the final */
 #define RS_SETTLE_N (RS_SETTLE_END + RS_SETTLE_TAIL)
 
-/* One run at loop bandwidth `bn`: the timing error of the first `want`
-   symbols, unwrapped, and the detector's output beside each when `ted` is
-   not NULL. The eye is dp_tx_center()'s (a rectangle is sample-and-hold,
-   centered past its origin, doppler#3473), and `tau * sps` has to be a whole
-   number of samples. Returns 1 when all were emitted. */
-static inline int
-rs_settle_run_acq (int pulse, double sps, size_t m, double bn, double tau,
-                   uint32_t seed, size_t want, double *e, double *ted,
-                   int detector, double esn0_db, double start, long *locked_at,
-                   size_t acq_symbols, double acq_quality, double *handoff,
-                   double *lstat, long *handoff_at, unsigned char *lflag,
-                   int handover)
+/* One run's configuration. Zero-initialize and set what differs: a zero
+   `esn0_db` is read as no noise only when `noisy` is 0. */
+typedef struct
 {
+  int      pulse;
+  double   sps;
+  size_t   m;
+  double   bn;
+  double   tau;      /* whole samples: `tau * sps` must be whole          */
+  uint32_t seed;     /* the stimulus' MLS seed (and dp_cgauss's)          */
+  int      detector; /* a RATESYNC_TED_*                                  */
+  int      noisy;    /* 1: complex AWGN at `esn0_db` (rect only)          */
+  double   esn0_db;
+  int      seeded; /* 1: dp_ratesync_seed() at `start` symbols late     */
+  double   start;
+  size_t   acq_symbols; /* the built-in acquisition, 0 off               */
+  double   acq_quality;
+  /* A development configuration, not a shipped one: the derivative's
+     converter (RC_ARM_SYMBOL) run as Gardner with Gardner's own slope;
+     1 switches it in place to the derivative at the first lock
+     declaration, nothing reset; 2 never switches. `detector` must be
+     RATESYNC_TED_DERIVATIVE. */
+  int handover;
+  /* Non-zero: independent data and noise. The stimulus' data is ONE
+     15-bit MLS, so records from different seeds are offsets into the same
+     32767 symbols and overlap; dp_cgauss() is a 32-bit xorshift, whose
+     streams from different seeds can overlap too. With `indep`, each
+     symbol's sign is multiplied by an independent one, and the noise is
+     drawn from dp_awgn (xoshiro256++, SplitMix64-seeded), both seeded from
+     `indep`. */
+  uint64_t indep;
+} rs_run_t;
+
+/* What a run records, each pointer optional except `e`. */
+typedef struct
+{
+  double        *e;          /* timing error, symbols, unwrapped             */
+  double        *ted;        /* the detector's normalized output             */
+  double        *lstat;      /* the last lock decision's statistic           */
+  unsigned char *lflag;      /* the lock flag                                */
+  long           locked_at;  /* first declaration, -1 none              */
+  long           handoff_at; /* first closed-loop symbol after a seed   */
+  double         handoff;    /* its error from its whole symbol         */
+} rs_rec_t;
+
+/* One run: the timing error of the first `want` symbols against the
+   stimulus' eye (dp_tx_center(), a rectangle being sample-and-hold,
+   doppler#3473), read where the terminal stage reads each on-time output
+   (dp_ratesync_next_read()). Returns 1 when all were emitted, 0 otherwise
+   (and for a noisy root-raised cosine, whose Es this harness does not
+   state: refused, not guessed). */
+static inline int
+rs_run (const rs_run_t *r, size_t want, rs_rec_t *o)
+{
+  o->locked_at  = -1;
+  o->handoff_at = -1;
+  o->handoff    = NAN;
+  if (r->noisy && r->pulse != RATESYNC_PULSE_IANDD)
+    return 0;
   dp_tx_cfg_t c = dp_tx_defaults ();
-  c.sps         = sps;
+  c.sps         = r->sps;
   c.beta        = 0.35;
   c.span        = 8;
-  c.tau         = tau;
-  c.seed        = seed;
+  c.tau         = r->tau;
+  c.seed        = r->seed;
   c.nsym        = want + 40u;
-  if (pulse == RATESYNC_PULSE_IANDD)
+  if (r->pulse == RATESYNC_PULSE_IANDD)
     c.pulse = DP_TX_NRZ;
-  double          eye = dp_tx_center (&c, 0);
-  size_t          n   = 0;
-  float _Complex *x   = dp_tx_make (&c, NULL, &n);
-  if (isfinite (esn0_db) && pulse != RATESYNC_PULSE_IANDD)
+  const double    eye  = dp_tx_center (&c, 0);
+  size_t          n    = 0;
+  int8_t         *syms = (int8_t *)malloc (c.nsym);
+  float _Complex *x    = syms ? dp_tx_make (&c, syms, &n) : NULL;
+  int             ok   = x != NULL;
+  if (ok && r->indep)
     {
-      /* the root-raised cosine's Es is the stimulus' pulse energy, which
-         this harness does not state yet: refused, not guessed */
-      free (x);
-      return 0;
+      /* each symbol's span of samples, from the eye: NRZ is the symbol's
+         value over it, which is checked, so a layout this misreads fails
+         the run rather than mixing two symbols' signs */
+      dp_awgn_state_t *g = dp_awgn_create (r->indep, 1.0f);
+      float _Complex v[64];
+      size_t  kdone = 0;
+      int8_t *flip  = (int8_t *)malloc (c.nsym);
+      ok            = g && flip && r->pulse == RATESYNC_PULSE_IANDD;
+      while (ok && kdone < c.nsym)
+        {
+          size_t got = dp_awgn_generate (g, 64, v, 64);
+          for (size_t k = 0; k < got && kdone < c.nsym; k++)
+            flip[kdone++] = crealf (v[k]) < 0.0f ? -1 : 1;
+        }
+      for (size_t i = 0; ok && i < n; i++)
+        {
+          const double kk = floor (((double)i - eye) / r->sps + 0.5);
+          if (kk < 0.0 || kk >= (double)c.nsym)
+            continue;
+          const size_t k = (size_t)kk;
+          if (crealf (x[i]) != 0.0f && crealf (x[i]) != (float)syms[k])
+            ok = 0;
+          x[i] *= (float)flip[k];
+        }
+      free (flip);
+      dp_awgn_destroy (g);
     }
-  if (x && isfinite (esn0_db))
+  if (ok && r->noisy)
     {
       /* complex AWGN at the stated Es/N0: a unit-amplitude NRZ symbol
-         carries energy sps in input samples, and dp_cgauss() is unit power,
-         so sigma^2 is the noise power a sample. The noise stream is the
-         suite's convention, seed ^ 0x9e3779b9. */
-      const double sigma = sqrt (sps / pow (10.0, esn0_db / 10.0));
-      uint32_t     nst   = seed ^ 0x9e3779b9u;
-      for (size_t i = 0; i < n; i++)
-        x[i] += (float)sigma * dp_cgauss (&nst);
+         carries energy sps in input samples, so sigma^2 = sps / gamma is
+         the noise power a sample */
+      const double sigma = sqrt (r->sps / pow (10.0, r->esn0_db / 10.0));
+      if (r->indep)
+        {
+          /* dp_awgn's amplitude is per component: power 2 a^2 */
+          dp_awgn_state_t *g = dp_awgn_create (
+              r->indep ^ 0x9e3779b97f4a7c15ull, (float)(sigma / sqrt (2.0)));
+          ok = g != NULL;
+          float _Complex v[256];
+          for (size_t i = 0; ok && i < n; i += 256)
+            {
+              size_t want_n = n - i < 256 ? n - i : 256;
+              size_t got    = dp_awgn_generate (g, want_n, v, 256);
+              for (size_t k = 0; k < got; k++)
+                x[i + k] += v[k];
+            }
+          dp_awgn_destroy (g);
+        }
+      else
+        {
+          /* the suite's convention: noise stream seed ^ 0x9e3779b9 */
+          uint32_t nst = r->seed ^ 0x9e3779b9u;
+          for (size_t i = 0; i < n; i++)
+            x[i] += (float)sigma * dp_cgauss (&nst);
+        }
     }
-  dp_ratesync_state_t *s = dp_ratesync_create (sps, pulse, c.beta, c.span, m,
-                                               1024, bn, 0.707, detector);
-  /* `handover` (a development configuration, not a shipped one): the
-     derivative's converter (RC_ARM_SYMBOL), the loop run as Gardner on it
-     with Gardner's own slope, switched in place to the derivative, with
-     its slope from the tables, at the first lock declaration; nothing is
-     reset. `detector` must be RATESYNC_TED_DERIVATIVE. `handover` 2 runs
-     Gardner on those arms and never switches. */
+  free (syms);
+  dp_ratesync_state_t *s
+      = ok ? dp_ratesync_create (r->sps, r->pulse, c.beta, c.span, r->m, 1024,
+                                 r->bn, 0.707, r->detector)
+           : NULL;
   double deriv_scale = 0.0;
-  if (s && handover)
+  if (s && r->handover)
     {
-      deriv_scale = s->loop.ted_scale;
-      s->loop.ted = RATESYNC_TED_GARDNER;
-      const double k
-          = dp_symsync_ted_slope (RATESYNC_TED_GARDNER, pulse, c.beta, c.span);
-      s->loop.ted_scale = 1.0 / k;
+      deriv_scale       = s->loop.ted_scale;
+      s->loop.ted       = RATESYNC_TED_GARDNER;
+      s->loop.ted_scale = 1.0
+                          / dp_symsync_ted_slope (RATESYNC_TED_GARDNER,
+                                                  r->pulse, c.beta, c.span);
     }
-  /* a start `start` symbols late of the eye, when finite: the seed places
-     the loop there, at any fraction (the stimulus moves only by whole
-     samples); otherwise RateSync's own start */
-  if (s && isfinite (start))
-    (void)dp_ratesync_seed (s, eye + start * sps, 0.0);
-  /* the built-in acquisition: the estimator seeds the loop, and `handoff`
-     gets the timing error of the first symbol the closed loop emits */
-  if (s && acq_symbols)
-    (void)dp_ratesync_configure_acquisition (s, acq_symbols, acq_quality);
-  if (handoff)
-    *handoff = NAN;
-  if (handoff_at)
-    *handoff_at = -1;
-  if (locked_at)
-    *locked_at = -1;
+  /* the seed places the loop at any fraction (the stimulus moves only by
+     whole samples); otherwise RateSync's own start */
+  if (s && r->seeded)
+    (void)dp_ratesync_seed (s, eye + r->start * r->sps, 0.0);
+  if (s && r->acq_symbols)
+    (void)dp_ratesync_configure_acquisition (s, r->acq_symbols,
+                                             r->acq_quality);
   size_t ne = 0;
-  for (size_t i = 0; x && s && i < n && ne < want; i++)
+  for (size_t i = 0; s && i < n && ne < want; i++)
     {
       const ratesync_loop_t *l    = &s->loop;
       const double           next = dp_ratesync_next_read (s);
@@ -121,71 +200,56 @@ rs_settle_run_acq (int pulse, double sps, size_t m, double bn, double tau,
       float _Complex y;
       if (ratesync_step (s, x[i], &y))
         {
-          double d = (next + (double)k * per - eye) / sps;
+          double d = (next + (double)k * per - eye) / r->sps;
           d -= floor (d + 0.5);
           if (ne)
-            d -= floor (d - e[ne - 1] + 0.5);
-          if (ted)
-            ted[ne] = dp_ratesync_get_timing_error (s);
-          if (lstat)
-            lstat[ne] = s->loop.lock_stat; /* the last decision's */
-          if (lflag)
-            lflag[ne] = (unsigned char)s->loop.lock.locked;
-          if (locked_at && *locked_at < 0 && s->loop.lock.locked)
-            *locked_at = (long)ne;
-          if (handover == 1 && s->loop.ted == RATESYNC_TED_GARDNER
+            d -= floor (d - o->e[ne - 1] + 0.5);
+          if (o->ted)
+            o->ted[ne] = dp_ratesync_get_timing_error (s);
+          if (o->lstat)
+            o->lstat[ne] = s->loop.lock_stat;
+          if (o->lflag)
+            o->lflag[ne] = (unsigned char)s->loop.lock.locked;
+          if (o->locked_at < 0 && s->loop.lock.locked)
+            o->locked_at = (long)ne;
+          if (r->handover == 1 && s->loop.ted == RATESYNC_TED_GARDNER
               && s->loop.lock.locked)
             {
               s->loop.ted       = RATESYNC_TED_DERIVATIVE;
               s->loop.ted_scale = deriv_scale;
             }
-          if (handoff && isnan (*handoff) && s->loop.state == RATESYNC_TRACKING
-              && !s->loop.seed_left)
+          if (o->handoff_at < 0 && s->loop.state == RATESYNC_TRACKING
+              && !s->loop.seed_left && (r->acq_symbols || r->seeded))
             {
-              *handoff = d - floor (d + 0.5);
-              if (handoff_at)
-                *handoff_at = (long)ne;
-              /* the record restarts its unwrap at the hand-off, so a
-                 symbol picked before it is not a symbol moved after it */
+              o->handoff    = d - floor (d + 0.5);
+              o->handoff_at = (long)ne;
             }
-          e[ne++] = d;
+          o->e[ne++] = d;
         }
     }
   free (x);
   dp_ratesync_destroy (s);
-  return ne == want;
+  return ok && ne == want;
 }
 
-/* rs_settle_run_acq() with no acquisition. */
-static inline int
-rs_settle_run_from (int pulse, double sps, size_t m, double bn, double tau,
-                    uint32_t seed, size_t want, double *e, double *ted,
-                    int detector, double esn0_db, double start,
-                    long *locked_at)
-{
-  return rs_settle_run_acq (pulse, sps, m, bn, tau, seed, want, e, ted,
-                            detector, esn0_db, start, locked_at, 0, 0.0, NULL,
-                            NULL, NULL, NULL, 0);
-}
-
-/* rs_settle_run_from() from RateSync's own start. */
-static inline int
-rs_settle_run_noisy (int pulse, double sps, size_t m, double bn, double tau,
-                     uint32_t seed, size_t want, double *e, double *ted,
-                     int detector, double esn0_db)
-{
-  return rs_settle_run_from (pulse, sps, m, bn, tau, seed, want, e, ted,
-                             detector, esn0_db, NAN, NULL);
-}
-
-/* rs_settle_run_noisy() with no noise. */
+/* rs_run() noiseless from RateSync's own start, with a stated detector. */
 static inline int
 rs_settle_run_ted (int pulse, double sps, size_t m, double bn, double tau,
                    uint32_t seed, size_t want, double *e, double *ted,
                    int detector)
 {
-  return rs_settle_run_noisy (pulse, sps, m, bn, tau, seed, want, e, ted,
-                              detector, INFINITY);
+  rs_run_t r = { 0 };
+  r.pulse    = pulse;
+  r.sps      = sps;
+  r.m        = m;
+  r.bn       = bn;
+  r.tau      = tau;
+  r.seed     = seed;
+  r.detector = detector;
+  rs_rec_t o = { 0 };
+  o.e        = e;
+  o.ted      = ted;
+  return rs_run (&r, want, &o);
 }
 
 /* rs_settle_run_ted() on Gardner, the detector the settle figure is

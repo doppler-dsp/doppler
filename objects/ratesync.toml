@@ -26,6 +26,9 @@ depends_on = [
   { name = "nco", link = true },
   { name = "dp_tlm", link = true },
   { name = "pn" }, # dp_tx_test.h's MLS symbol source delegates here
+  # ratesync_settle_test.h's independent noise (rs_run_t::indep): the
+  # tests' link only
+  { name = "awgn", test_only = true },
 ]
 serializable = "true"
 # A NULL create here means a parameter was out of range, not that the machine

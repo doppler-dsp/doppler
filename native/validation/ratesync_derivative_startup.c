@@ -48,6 +48,32 @@
 static double        e[NMAX];
 static unsigned char fl[NMAX];
 
+/* One run of the stimulus at sps 8, m 8, bn 0.005: the record into e/fl. */
+static int
+run8 (uint32_t seed, int det, int noisy, double esn0, int seeded, double start,
+      size_t acq, int handover, uint64_t indep, size_t n, rs_rec_t *o)
+{
+  rs_run_t r    = { 0 };
+  r.pulse       = RATESYNC_PULSE_IANDD;
+  r.sps         = 8.0;
+  r.m           = 8;
+  r.bn          = 0.005;
+  r.seed        = seed;
+  r.detector    = det;
+  r.noisy       = noisy;
+  r.esn0_db     = esn0;
+  r.seeded      = seeded;
+  r.start       = start;
+  r.acq_symbols = acq;
+  r.acq_quality = 0.05;
+  r.handover    = handover;
+  r.indep       = indep;
+  memset (o, 0, sizeof *o);
+  o->e     = e;
+  o->lflag = fl;
+  return rs_run (&r, n, o);
+}
+
 typedef struct
 {
   const char *label;
@@ -154,11 +180,10 @@ sweep (double esn0, int seeds, size_t n)
           int            nl = 0, bad = 0;
           for (int k = -49; k <= 49; k += 2)
             {
-              long lk;
-              rs_settle_run_acq (RATESYNC_PULSE_IANDD, 8.0, 8, 0.005, 0.0,
-                                 seed, n, e, NULL, det, esn0, k / 100.0, &lk,
-                                 0, 0.0, NULL, NULL, NULL, fl, 0);
-              outcome_t o = classify (n, lk);
+              rs_rec_t rec;
+              run8 (seed, det, isfinite (esn0), esn0, 1, k / 100.0, 0, 0, 0, n,
+                    &rec);
+              outcome_t o = classify (n, rec.locked_at);
               char      tag[64];
               snprintf (tag, sizeof tag, "  seed %u start %+.2f:", seed,
                         k / 100.0);
@@ -200,11 +225,10 @@ handover (double esn0, int seeds, size_t n, int mode)
       int            bad  = 0;
       for (int k = -49; k <= 49; k += 2)
         {
-          long lk;
-          rs_settle_run_acq (RATESYNC_PULSE_IANDD, 8.0, 8, 0.005, 0.0, seed, n,
-                             e, NULL, RATESYNC_TED_DERIVATIVE, esn0, k / 100.0,
-                             &lk, 0, 0.0, NULL, NULL, NULL, fl, mode);
-          outcome_t o = classify (n, lk);
+          rs_rec_t rec;
+          run8 (seed, RATESYNC_TED_DERIVATIVE, isfinite (esn0), esn0, 1,
+                k / 100.0, 0, mode, 0, n, &rec);
+          outcome_t o = classify (n, rec.locked_at);
           char      tag[64];
           snprintf (tag, sizeof tag, "  seed %u start %+.2f:", seed,
                     k / 100.0);
@@ -220,7 +244,7 @@ handover (double esn0, int seeds, size_t n, int mode)
 /* The built-in acquisition seeding the loop: one start, one stream a
    trial, fresh seeds. The three block lengths reuse the same streams. */
 static void
-seeded (double esn0, int streams, size_t n)
+seeded (double esn0, int streams, size_t n, uint64_t indep)
 {
   const size_t blocks[3] = { 64, 128, 256 };
   for (int b = 0; b < 3; b++)
@@ -231,13 +255,12 @@ seeded (double esn0, int streams, size_t n)
         double hsum = 0, hworst = 0;
         for (int si = 0; si < streams; si++)
           {
-            long   lk, ha;
-            double ho;
-            rs_settle_run_acq (RATESYNC_PULSE_IANDD, 8.0, 8, 0.005, 0.0,
-                               5001u + 31u * (uint32_t)si, n, e, NULL, det,
-                               esn0, 0.45, &lk, blocks[b], 0.05, &ho, NULL,
-                               &ha, fl, 0);
-            outcome_t o = classify (n, lk);
+            rs_rec_t rec;
+            run8 (5001u + 31u * (uint32_t)si, det, 1, esn0, 1, 0.45, blocks[b],
+                  0, indep ? indep + (uint64_t)si : 0, n, &rec);
+            const long   lk = rec.locked_at, ha = rec.handoff_at;
+            const double ho = rec.handoff;
+            outcome_t    o  = classify (n, lk);
             if (strcmp (o.label, "eye") != 0)
               {
                 notlab++;
@@ -283,11 +306,10 @@ trace (void)
   const double   starts[3] = { -0.43, -0.45, +0.41 };
   for (int r = 0; r < 3; r++)
     {
-      long lk;
-      rs_settle_run_acq (RATESYNC_PULSE_IANDD, 8.0, 8, 0.005, 0.0, seeds[r],
-                         NMAX, e, NULL, RATESYNC_TED_DERIVATIVE, 4.0,
-                         starts[r], &lk, 0, 0.0, NULL, NULL, NULL, fl, 0);
-      outcome_t o = classify (NMAX, lk);
+      rs_rec_t rec;
+      run8 (seeds[r], RATESYNC_TED_DERIVATIVE, 1, 4.0, 1, starts[r], 0, 0, 0,
+            NMAX, &rec);
+      outcome_t o = classify (NMAX, rec.locked_at);
       char      tag[64];
       snprintf (tag, sizeof tag, "seed %u start %+.2f:", seeds[r], starts[r]);
       print_outcome (tag, &o);
@@ -320,7 +342,16 @@ main (int argc, char **argv)
         handover (7.0, 4, 8000, mode);
       }
   if (!strcmp (what, "seeded") || !strcmp (what, "all"))
-    seeded (4.0, 1000, 9000);
+    {
+      /* the first set: dp_tx's one MLS and dp_cgauss, whose streams
+         overlap across seeds (rs_run_t::indep), kept and labeled */
+      printf ("== seeded, SHARED data sequence and 32-bit noise "
+              "(streams overlap)\n");
+      seeded (4.0, 1000, 9000, 0);
+      /* independent data and noise, fresh seeds */
+      printf ("== seeded, INDEPENDENT data and noise (xoshiro256++)\n");
+      seeded (4.0, 1000, 9000, 0x5eed000100000000ull);
+    }
   if (!strcmp (what, "trace") || !strcmp (what, "all"))
     trace ();
   return 0;

@@ -1914,7 +1914,17 @@ om_case (double S, double m, int pulse, double c0f)
       if (uo[k0] < 0.0)
         continue;
       /* the run's outputs on the symbols' timeline, relative to symbol j0 */
-      const double at0 = ((double)k0 / rate - gd + 0.5 - c0) / S;
+      /* The converter's instants are its uint32 phase's, which drift from
+         k / rate in doubles (1.7e-7 terminal inputs at sps 50.3, m 2: 5.5e-6
+         input samples behind a CIC of 32). A root-raised-cosine sample on
+         the cut can fall either side of it by that much, so the run's times
+         are taken from the converter: the drift of its first output, the
+         phase word against k / r_t, moves every time of the run (found by
+         ml-implementer). */
+      double drift = (double)k0 / dp_resamp_get_rate (rs) - uo[k0];
+      drift -= floor (drift + 0.5);
+      const double off = drift * S / rc->bank_sps;
+      const double at0 = ((double)k0 / rate - off - gd + 0.5 - c0) / S;
       /* the symbols every output of the run reads: an arm reaches up to
          its taps times the decimation ahead of it plus the pulse's span,
          30 symbols at sps 50.3, m 2 behind a CIC of 32, so the window is
@@ -1925,7 +1935,7 @@ om_case (double S, double m, int pulse, double c0f)
       for (int r = 0; r < OM_RUN; r++)
         {
           atv[2 * r] = atv[2 * r + 1]
-              = (((double)(k0 + (size_t)r) / rate - gd + 0.5 - c0) / S)
+              = (((double)(k0 + (size_t)r) / rate - off - gd + 0.5 - c0) / S)
                 - (double)j0;
           dv[2 * r]     = 0;
           dv[2 * r + 1] = 1;
@@ -2122,10 +2132,11 @@ test_output_model_is_the_converter (void)
      samples exactly on the cut, and the compensator is folded in */
   DP_REQUIRE (om_case (40.0, 2.0, RC_PULSE_RRC, 0.2) == 0);
   DP_REQUIRE (om_case (40.0, 2.0, RC_PULSE_RRC, 0.5) == 0);
-  /* Not pinned, still open on #3475: sps 50.3, m 2 (CIC 32, an
-     interpolating terminal at 1.27) reads 6e-5 where a stimulus sample
-     sits exactly on the cut (c0 = 0.5 - (n + 0.5) S mod 1, 0.15 here),
-     and 4e-7 elsewhere; the cause is being found, not bounded. */
+  /* a stimulus sample exactly on the cut (c0 = 0.5 - (n + 0.5) S mod 1):
+     at sps 50.3, m 2 the converter's own times, not k / rate, decide its
+     side (0.15 read 6e-5 on k / rate) */
+  DP_REQUIRE (om_case (50.3, 2.0, RC_PULSE_RRC, 0.15) == 0);
+  DP_REQUIRE (om_case (50.3, 2.0, RC_PULSE_RRC, 0.25) == 0);
   DP_REQUIRE (om_case (33.65, 1.0, RC_PULSE_RRC, 0.2) == 0);
   DP_REQUIRE (om_noise_case (67.3, 2.0, RC_PULSE_IANDD) == 0);
   DP_REQUIRE (om_noise_case (8.0, 2.0, RC_PULSE_RRC) == 0);

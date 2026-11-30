@@ -789,9 +789,11 @@ noise_pin (const bank_t *b, const plan_t *p, size_t d, double sigma)
 /* ── The m 1 candidate ────────────────────────────────────────────────── */
 
 #define OFF_ESN0_DB 10.0 /* the second level the same bank is read at     */
-/* The library's eye against the measured one, symbols. The largest gap is
-   3e-4, at --check size behind a halfband and at full size on 64 arms; a
-   measurement cut at three neighbors a side reads 1.6e-3 short at m 1. */
+/* The library's eye against the measured one, symbols. What moves the
+   measured one is where in its step each grid place falls: over 16 offsets
+   of it every eye row at --check size is within 1.5e-4 of the tables', and
+   this is four times that. A measurement cut at three neighbors a side
+   reads 1.6e-3 short at m 1. */
 #define DERIVED_TOL 6e-4
 
 /* (m4)'s rule, as posted on #3442 before these plans were run: 0.1 dB on
@@ -894,6 +896,13 @@ run_plan (const plan_t *p)
   const bank_t *bank[C_N] = { &bs, &bo, &bo, &bm, &bm4 };
   double        lone[C_N], data[C_N], delta[C_N];
   res_t         res[C_N];
+  /* At a whole sps behind a halfband the places alone set where the symbol
+     meets the grid, and 64 of them leave the eye -5e-4..+2e-4 from the
+     tables' over the places' offsets: 256 there, whatever the run's
+     size. */
+  const int run_nu = nu;
+  if (p->sps == 4.0)
+    nu = 256;
   for (int c = 0; c < cands; c++)
     {
       if (c == C_O2)
@@ -905,6 +914,7 @@ run_plan (const plan_t *p)
         return 1;
       delta[c] = c == C_O1 ? 0.0 : data[c];
     }
+  nu = run_nu;
 
   printf ("\nsps %.3f, m %zu: D %zu, %.3f bank samples a symbol, %zu taps, "
           "margin %.0f; q_0 within %.1e of the converter's\n",
@@ -1025,9 +1035,15 @@ arms_row (double sps, size_t m, size_t np)
   eye_lone          = m == 1 ? 16 : 8;
   eye_span          = m == 1 ? 7 : 3;
   nsym_eye          = keep * (size_t)eye_lone / 8u;
-  double    lone = 0.0, data = 0.0;
-  const int bad = eyes (&b, &pl, d, &lone, &data);
-  nsym_eye      = keep;
+  double lone = 0.0, data = 0.0;
+  /* 256 places whatever the run's size: at 64 the one output a symbol
+     row's gap spans -6e-4..+6e-4 over the places' offsets, at 256
+     -1.5e-4..+1.2e-4 */
+  const int keep_nu = nu;
+  nu                = 256;
+  const int bad     = eyes (&b, &pl, d, &lone, &data);
+  nsym_eye          = keep;
+  nu                = keep_nu;
   if (bad)
     return -1;
   const double t = dp_RateConverter_get_data_eye (b.rc);

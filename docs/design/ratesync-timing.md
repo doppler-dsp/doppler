@@ -616,11 +616,13 @@ sums every neighbor it reaches, and not the three each side that carry
 it at `m >= 2`.
 
 A detector reads the eye from the tables with
-`dp_RateConverter_get_data_eye()`, once, when it is built, and locks
-`get_group_delay() + eye * S` input samples after a symbol's center, `S`
-the input samples a symbol. The converter measures the same instant,
-within 0.0003 symbol on 64 arms and 0.00005 on 1024
-(`validate_ratesync_arm_choice`).
+`dp_RateConverter_get_data_eye()`, once, when it is built. The eye's
+instant is `get_group_delay() + eye * S` input samples after a symbol's
+center, `S` the input samples a symbol. `validate_ratesync_arm_choice`
+also measures the eye through the converter, the rectangle on 64 arms and
+on 1024, the root-raised cosine on 1024, and checks that each agrees with
+the tables' within 6e-4 symbol. Where the derivative detector's mean error
+is zero is not computed here and can differ from it (#3509).
 
 **The root-raised cosine's eye is not at zero.** Its group delay names the
 centroid of the sampled arms' taps, not the pulse's center. The data eye

@@ -2162,6 +2162,7 @@ dp_RateConverter_has_derivative (const dp_RateConverter_state_t *s)
 
 #define RC_EYE_STEP 0.004 /* symbols, the parabola's half width        */
 #define RC_EYE_ITERS 8
+#define RC_EYE_MOVING 1e-4 /* symbols: a last step past this is no answer */
 
 typedef struct
 {
@@ -2182,10 +2183,11 @@ typedef struct
 
 /* The truncated phase falls anywhere in its arm, 1 / num_phases of a bank
    sample wide, and the power is averaged across it at one midpoint per
-   1 / RC_EYE_FINE of a bank sample: one on 256 arms and more, where the
-   arm is narrow, and four on 64, where the average is not the power at the
-   middle. */
-#define RC_EYE_FINE 256u
+   1 / RC_EYE_FINE of a bank sample: one on 1024 arms and more, 16 on 64.
+   The curve has a kink for every input sample, and too few points read it
+   wrong: four on 64 arms put sps 33.65, one output a symbol, at 0.00885
+   symbol where 16 or more, and the converter, read 0.00856. */
+#define RC_EYE_FINE 1024u
 
 /* Table steps a symbol for the root-raised cosine's r(v). */
 #define RC_EYE_RRC_STEPS 256.0
@@ -2340,7 +2342,8 @@ rc_eye (const dp_RateConverter_state_t *s, int neighbors)
   double  d = NAN;
   if (q)
     {
-      d = 0.0;
+      d           = 0.0;
+      double last = 0.0;
       for (int it = 0; it < RC_EYE_ITERS; it++)
         {
           const double lo   = rc_eye_power (&e, d - RC_EYE_STEP, q);
@@ -2355,9 +2358,13 @@ rc_eye (const dp_RateConverter_state_t *s, int neighbors)
           double move = -0.5 * RC_EYE_STEP * (hi - lo) / bend;
           move        = fmax (-0.05, fmin (0.05, move));
           d += move;
+          last = move;
           if (fabs (move) < 1e-7)
             break;
         }
+      /* still moving after the last: no argmax to report */
+      if (fabs (last) > RC_EYE_MOVING)
+        d = NAN;
     }
   free (q);
   free ((void *)e.r);

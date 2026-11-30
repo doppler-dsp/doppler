@@ -63,6 +63,7 @@ _Cascade state_  _owns all sub-stage C objects._[More...](#detailed-description)
 |  int | [**pulse**](#variable-pulse)  <br> |
 |  double | [**pulse\_sps**](#variable-pulse_sps)  <br> |
 |  double | [**rate**](#variable-rate)  <br> |
+|  uint64\_t | [**reader\_gen**](#variable-reader_gen)  <br> |
 |  size\_t | [**span**](#variable-span)  <br> |
 |  void \* | [**stage\_ptrs**](#variable-stage_ptrs)  <br> |
 |  [**rc\_stage\_t**](RateConverter__core_8h.md#enum-rc_stage_t) | [**stage\_types**](#variable-stage_types)  <br> |
@@ -593,6 +594,23 @@ double dp_RateConverter_state_t::rate;
 
 current rate ratio 
  
+
+
+        
+
+<hr>
+
+
+
+### variable reader\_gen 
+
+```C++
+uint64_t dp_RateConverter_state_t::reader_gen;
+```
+
+
+
+changes whenever anything a reader of the output model or the eyes holds may have ([**RateConverter\_private.h**](RateConverter__private_8h.md), [**dp\_rc\_reader\_t**](structdp__rc__reader__t.md)): a committed rebuild of the plan and a successful set\_state(). 1 at create, never 0; not state, never in a blob, and reset() keeps it 
 
 
         

@@ -17,6 +17,7 @@
 #include "doppler/RateConverter/RateConverter_core.h"
 #include "doppler/RateConverter/RateConverter_private.h"
 #include "doppler/cic/cic_core.h"
+#include "doppler/dp_thread.h"
 #include "doppler/fir/fir_core.h"
 #include "doppler/hbdecim/hbdecim_core.h"
 #include "dp_rc_phase_test.h"
@@ -1811,14 +1812,113 @@ test_rectangle_arms_follow_the_fraction (void)
  * of its estimate. */
 #define OM_RUN 32
 #define OM_NS 128
+/* Two model reads of the same arguments agree within the tolerances this
+   test already holds the model to: y and dy within the converter check's
+   float-accumulation bound at unit amplitude (om_case_beta's ytol for a
+   row on the bank, dytol for one on the derivative bank: 4 sqrt (nt)
+   FLT_EPSILON times that bank's largest absolute row sum), the covariance
+   within the carry case's 1e-9 of its own variance, es within om_es_case's
+   1e-4. Arms exactly. Not bytes: the reader and the one-call function share
+   one body, and a compiler may still build the two callers differently. */
+/* the worst |difference| / tolerance of om_model_close()'s last call, over
+   every value it compared */
+static double om_last_ratio;
+
 static int
-om_case_np (double S, double m, int pulse, double c0f, size_t np)
+om_model_close (const resamp_state_t *rs, size_t n_out, size_t n_sym,
+                const int *deriv, const double *r1, const double *r2,
+                const double *c1, const double *c2, const uint32_t *a1,
+                const uint32_t *a2, double e1, double e2)
+{
+  double fy = 0.0, fd = 0.0;
+  for (size_t aa = 0; aa < rs->num_phases; aa++)
+    {
+      double sy = 0.0, sd = 0.0;
+      for (size_t t = 0; t < rs->num_taps; t++)
+        {
+          sy += fabs ((double)rs->bank[aa * rs->num_taps + t]);
+          sd += fabs ((double)rs->dbank[aa * rs->num_taps + t]);
+        }
+      fy = fmax (fy, sy);
+      fd = fmax (fd, sd);
+    }
+  const double acc = 4.0 * sqrt ((double)rs->num_taps) * FLT_EPSILON;
+  double       var = 0.0;
+  for (size_t i = 0; i < n_out; i++)
+    var = fmax (var, fabs (c2[i * n_out + i]));
+  int    ok    = 1;
+  double worst = 0.0;
+  for (size_t i = 0; i < n_out * n_sym; i++)
+    {
+      const double tol = acc * (deriv && deriv[i / n_sym] ? fd : fy);
+      ok               = ok && fabs (r1[i] - r2[i]) <= tol;
+      worst            = fmax (worst, fabs (r1[i] - r2[i]) / tol);
+    }
+  for (size_t i = 0; i < n_out * n_out; i++)
+    {
+      ok    = ok && fabs (c1[i] - c2[i]) <= 1e-9 * var;
+      worst = fmax (worst, fabs (c1[i] - c2[i]) / (1e-9 * var));
+    }
+  for (size_t i = 0; i < n_out; i++)
+    ok = ok && a1[i] == a2[i];
+  ok            = ok && fabs (e1 - e2) <= 1e-4 * fabs (e2);
+  worst         = fmax (worst, fabs (e1 - e2) / (1e-4 * fabs (e2)));
+  om_last_ratio = worst;
+  return ok;
+}
+
+/* The reader's first read against the one-call function, every output,
+   into buffers filled with a pattern first so a stale buffer cannot pass;
+   1 when they agree as om_model_close() holds them. */
+static int
+om_reader_is_the_call (const dp_RateConverter_state_t *rc,
+                       const dp_rc_reader_t *rd, size_t n_out,
+                       const double *at, const int *dv, double ph, int n0,
+                       size_t n_sym)
+{
+  const size_t nr = n_out * n_sym, nc = n_out * n_out;
+  double      *r1 = malloc (nr * sizeof *r1), *r2 = malloc (nr * sizeof *r2);
+  double      *c1 = malloc (nc * sizeof *c1), *c2 = malloc (nc * sizeof *c2);
+  uint32_t    *a1 = malloc (n_out * sizeof *a1),
+           *a2    = malloc (n_out * sizeof *a2);
+  double e1 = 0.0, e2 = 0.0;
+  int    same = r1 && r2 && c1 && c2 && a1 && a2;
+  if (same)
+    {
+      memset (r1, 0x5a, nr * sizeof *r1);
+      memset (r2, 0xa5, nr * sizeof *r2);
+      memset (c1, 0x5a, nc * sizeof *c1);
+      memset (c2, 0xa5, nc * sizeof *c2);
+      memset (a1, 0x5a, n_out * sizeof *a1);
+      memset (a2, 0xa5, n_out * sizeof *a2);
+      memset (&e1, 0x5a, sizeof e1);
+      memset (&e2, 0xa5, sizeof e2);
+      const int x1 = dp_RateConverter_output_model (rc, n_out, at, dv, ph, n0,
+                                                    n_sym, r1, c1, a1, &e1);
+      const int x2 = dp_rc_reader_output_model (rd, n_out, at, dv, ph, n0,
+                                                n_sym, r2, c2, a2, &e2);
+      same = x1 == DP_OK && x2 == DP_OK
+             && om_model_close (rc->stage_ptrs[rc->n_stages - 1], n_out, n_sym,
+                                dv, r1, r2, c1, c2, a1, a2, e1, e2);
+    }
+  free (r1);
+  free (r2);
+  free (c1);
+  free (c2);
+  free (a1);
+  free (a2);
+  return same;
+}
+
+static int
+om_case_beta (double S, double m, int pulse, double c0f, size_t np,
+              double beta)
 {
   const double rate = m / S;
   /* about 4000 outputs, whatever the plan */
   const size_t              N  = (size_t)(4000.0 / rate) + 1024u;
   dp_RateConverter_state_t *rc = dp_RateConverter_create_matched_scaled (
-      rate, 1, pulse, 0.35, 8, m, np, RC_ARM_SYMBOL);
+      rate, 1, pulse, beta, 8, m, np, RC_ARM_SYMBOL);
   DP_REQUIRE (rc != NULL);
   const resamp_state_t *rs  = rc->stage_ptrs[rc->n_stages - 1];
   const double          gd  = dp_RateConverter_get_group_delay (rc);
@@ -1861,7 +1961,7 @@ om_case_np (double S, double m, int pulse, double c0f, size_t np)
               const double t = ((double)i + 0.5 - cj) / S;
               if (fabs (t)
                   <= 8.0 + 1e-9) /* inclusive, as the model and a FIR */
-                v += a[j] * wfm_rrc_h (t, 0.35);
+                v += a[j] * wfm_rrc_h (t, beta);
             }
         }
       x[i] = (float)v;
@@ -1911,6 +2011,11 @@ om_case_np (double S, double m, int pulse, double c0f, size_t np)
     }
   const double acc  = 4.0 * sqrt ((double)rs->num_taps) * FLT_EPSILON * xmax;
   const double ytol = acc * fy, dytol = acc * fd;
+  /* one reader for every run's model (#3514); its first read is held to
+     the one-call function (om_model_close) */
+  dp_rc_reader_t rd       = { 0 };
+  int            compared = 0;
+  DP_REQUIRE (dp_rc_reader_open (rc, 1, &rd) == DP_OK);
   for (size_t k0 = 300; k0 + OM_RUN + 300 < k; k0 += 2 * OM_RUN)
     {
       if (uo[k0] < 0.0)
@@ -1938,9 +2043,17 @@ om_case_np (double S, double m, int pulse, double c0f, size_t np)
         }
       double ph = fmod (uo[k0] - atv[0] * rc->bank_sps, 1.0);
       ph        = ph < 0.0 ? ph + 1.0 : ph;
-      DP_REQUIRE (dp_RateConverter_output_model (rc, 2 * OM_RUN, atv, dv, ph,
-                                                 0, OM_NS, resp, cov, NULL,
-                                                 NULL)
+      if (!compared)
+        {
+          DP_CHECK (om_reader_is_the_call (rc, &rd, 2 * OM_RUN, atv, dv, ph, 0,
+                                           OM_NS));
+          printf ("  output model reader: S %.2f, m %.0f: its read against "
+                  "the call, worst %.2e of the tolerance\n",
+                  S, m, om_last_ratio);
+          compared = 1;
+        }
+      DP_REQUIRE (dp_rc_reader_output_model (&rd, 2 * OM_RUN, atv, dv, ph, 0,
+                                             OM_NS, resp, cov, NULL, NULL)
                   == DP_OK);
       for (int r = 0; r < OM_RUN; r++)
         {
@@ -1956,10 +2069,12 @@ om_case_np (double S, double m, int pulse, double c0f, size_t np)
           held++;
         }
     }
-  printf ("  output model: S %.2f, m %.0f, %s: %zu outputs, y within %.2e "
+  dp_rc_reader_close (&rd);
+  printf ("  output model: S %.2f, m %.0f, %s%s: %zu outputs, y within %.2e "
           "(bound %.1e), dy within %.2e (bound %.1e)\n",
-          S, m, pulse == RC_PULSE_RRC ? "rrc" : "rect", held, worst, ytol,
-          worstd, dytol);
+          S, m, pulse == RC_PULSE_RRC ? "rrc" : "rect",
+          beta != 0.35 ? " beta 0.2" : "", held, worst, ytol, worstd, dytol);
+  DP_CHECK (compared);
   DP_CHECK (held > 500u);
   DP_CHECK (worst < ytol);
   DP_CHECK (worstd < dytol);
@@ -1977,6 +2092,12 @@ om_case_np (double S, double m, int pulse, double c0f, size_t np)
 /* The noise half: white complex noise of unit variance a sample in, and
  * the outputs' covariance at lags 0, 1 and m against the model's for the
  * same runs of outputs, each run from its first output's phase word. */
+
+static int
+om_case_np (double S, double m, int pulse, double c0f, size_t np)
+{
+  return om_case_beta (S, m, pulse, c0f, np, 0.35);
+}
 
 static int
 om_case (double S, double m, int pulse, double c0f)
@@ -2022,6 +2143,9 @@ om_noise_case (double S, double m, int pulse)
      dy at lags +1, -1, +m and -m: the derivative arm is odd about its
      center, so the cross-covariance changes sign with the lag's, and a
      lag read the wrong way round is wrong by the whole of it */
+  dp_rc_reader_t rd       = { 0 };
+  int            compared = 0;
+  DP_REQUIRE (dp_rc_reader_open (rc, 1, &rd) == DP_OK);
   static const int xd[7]   = { 0, 0, 0, 1, 1, 1, 1 };
   const long       mi      = (long)m;
   const long       lags[7] = { 0, 1, mi, 1, -1, mi, -mi };
@@ -2051,8 +2175,14 @@ om_noise_case (double S, double m, int pulse)
             continue;
           double atv[2] = { 0.0, (double)L / m }, resp[2], cov[4];
           int    dv[2]  = { 0, xd[li] };
-          DP_REQUIRE (dp_RateConverter_output_model (rc, 2, atv, dv, uo[i], 0,
-                                                     1, resp, cov, NULL, NULL)
+          if (!compared)
+            {
+              DP_CHECK (
+                  om_reader_is_the_call (rc, &rd, 2, atv, dv, uo[i], 0, 1));
+              compared = 1;
+            }
+          DP_REQUIRE (dp_rc_reader_output_model (&rd, 2, atv, dv, uo[i], 0, 1,
+                                                 resp, cov, NULL, NULL)
                       == DP_OK);
           mm += cov[1];
           mc++;
@@ -2066,6 +2196,8 @@ om_noise_case (double S, double m, int pulse)
               xd[li] ? "y.dy" : "y.y ", L, me, mm, fabs (me - mm) / se);
       DP_CHECK (fabs (me - mm) < 4.0 * se + 1e-6);
     }
+  dp_rc_reader_close (&rd);
+  DP_CHECK (compared);
   dp_RateConverter_destroy (rc);
   free (yo);
   free (dyo);
@@ -2156,6 +2288,312 @@ om_carry_case (void)
   return 0;
 }
 
+/* The model's reader (#3514, RateConverter_private.h): one reader for a
+ * group of reads, the same bytes as the one-call function, and never an
+ * answer from a converter that has changed since it opened. Cheap on
+ * purpose: model calls over a few symbols, no data-eye search. */
+#define RD_NOUT 6
+#define RD_NSYM 24
+static void
+rd_args (double *at, int *dv)
+{
+  for (int r = 0; r < RD_NOUT; r++)
+    {
+      at[r] = (double)(r / 2) * 0.5 + 0.03;
+      dv[r] = r & 1;
+    }
+}
+
+/* two readers' reads of the same arguments, as om_model_close() holds them */
+static int
+rd_same (const dp_rc_reader_t *a, const dp_rc_reader_t *b)
+{
+  double   at[RD_NOUT], ra[RD_NOUT * RD_NSYM], rb[RD_NOUT * RD_NSYM];
+  double   ca[RD_NOUT * RD_NOUT], cb[RD_NOUT * RD_NOUT], ea, eb;
+  uint32_t aa[RD_NOUT], ab[RD_NOUT];
+  int      dv[RD_NOUT];
+  rd_args (at, dv);
+  memset (ra, 0x5a, sizeof ra);
+  memset (rb, 0xa5, sizeof rb);
+  memset (ca, 0x5a, sizeof ca);
+  memset (cb, 0xa5, sizeof cb);
+  memset (aa, 0x5a, sizeof aa);
+  memset (ab, 0xa5, sizeof ab);
+  memset (&ea, 0x5a, sizeof ea);
+  memset (&eb, 0xa5, sizeof eb);
+  return dp_rc_reader_output_model (a, RD_NOUT, at, dv, 0.31, -12, RD_NSYM, ra,
+                                    ca, aa, &ea)
+             == DP_OK
+         && dp_rc_reader_output_model (b, RD_NOUT, at, dv, 0.31, -12, RD_NSYM,
+                                       rb, cb, ab, &eb)
+                == DP_OK
+         && om_model_close (a->rs, RD_NOUT, RD_NSYM, dv, ra, rb, ca, cb, aa,
+                            ab, ea, eb);
+}
+
+/* a reader's read against the one-call function on its converter */
+static int
+rd_is_the_call (const dp_RateConverter_state_t *rc, const dp_rc_reader_t *rd)
+{
+  double at[RD_NOUT];
+  int    dv[RD_NOUT];
+  rd_args (at, dv);
+  return om_reader_is_the_call (rc, rd, RD_NOUT, at, dv, 0.31, -12, RD_NSYM);
+}
+
+static int
+rd_is_zero (const dp_rc_reader_t *r)
+{
+  static const dp_rc_reader_t z = { 0 };
+  return memcmp (r, &z, sizeof z) == 0;
+}
+
+typedef struct
+{
+  const dp_rc_reader_t *rd;
+  double                resp[RD_NOUT * RD_NSYM], cov[RD_NOUT * RD_NOUT];
+  int                   rc;
+} rd_job_t;
+
+DP_THREAD_FN (rd_worker, arg)
+{
+  rd_job_t *j = (rd_job_t *)arg;
+  double    at[RD_NOUT];
+  int       dv[RD_NOUT];
+  rd_args (at, dv);
+  for (int k = 0; k < 4; k++)
+    j->rc = dp_rc_reader_output_model (j->rd, RD_NOUT, at, dv, 0.31, -12,
+                                       RD_NSYM, j->resp, j->cov, NULL, NULL);
+  DP_THREAD_RETURN;
+}
+
+static int
+test_the_model_reader (void)
+{
+  /* what leaves a reader current: execute, reset, the CIC word, the AGC,
+     a refused set_state; what does not: a set_state that succeeds */
+  dp_RateConverter_state_t *rc = dp_RateConverter_create_matched_scaled (
+      2.0 / 67.3, 1, RC_PULSE_RRC, 0.2, 8, 2.0, 1024, RC_ARM_SYMBOL);
+  DP_REQUIRE (rc != NULL);
+  dp_rc_reader_t rd = { 0 }, before = { 0 };
+  DP_REQUIRE (dp_rc_reader_open (rc, 1, &rd) == DP_OK);
+  DP_REQUIRE (dp_rc_reader_open (rc, 1, &before) == DP_OK);
+  float _Complex in[512], out[512];
+  for (int i = 0; i < 512; i++)
+    in[i] = CMPLXF ((float)cos (0.07 * i), (float)sin (0.05 * i));
+  (void)dp_RateConverter_execute (rc, in, 512, out, 512);
+  dp_RateConverter_reset (rc);
+  DP_CHECK (dp_RateConverter_set_cic_precision (rc, CIC_PRECISION_32)
+            == DP_OK);
+  DP_CHECK (dp_RateConverter_enable_agc (rc, 0.01, 0.05) == DP_OK);
+  DP_CHECK (rd_is_the_call (rc, &rd));
+  DP_CHECK (rd_same (&rd, &before));
+  /* a refused set_state: one that fails at the terminal stage after the
+     stages ahead of it took theirs, so the converter puts itself back */
+  const size_t nb   = dp_RateConverter_state_bytes (rc);
+  char        *blob = malloc (nb);
+  DP_REQUIRE (blob != NULL);
+  dp_RateConverter_get_state (rc, blob);
+  /* the terminal stage's sub-blob is the last before the AGC's */
+  DP_REQUIRE (rc->agc != NULL);
+  const size_t off
+      = nb - dp_agc_state_bytes (rc->agc)
+        - dp_resamp_state_bytes (rc->stage_ptrs[rc->n_stages - 1]);
+  DP_REQUIRE (rc->stage_types[rc->n_stages - 1] == RC_STAGE_RESAMP);
+  const size_t bad = (size_t)-1; /* delay_head past the ring */
+  memcpy (blob + off + sizeof (dp_state_hdr_t) + sizeof (uint32_t), &bad,
+          sizeof bad);
+  const uint64_t g0 = rc->reader_gen;
+  DP_CHECK (dp_RateConverter_set_state (rc, blob) == DP_ERR_INVALID);
+  DP_CHECK (rc->reader_gen == g0);
+  DP_CHECK (rd_is_the_call (rc, &rd));
+  /* one that succeeds: the reader is no longer current */
+  dp_RateConverter_get_state (rc, blob);
+  DP_CHECK (dp_RateConverter_set_state (rc, blob) == DP_OK);
+  DP_CHECK (rc->reader_gen != g0);
+  double at[RD_NOUT], resp[RD_NOUT * RD_NSYM], cov[RD_NOUT * RD_NOUT];
+  int    dv[RD_NOUT];
+  rd_args (at, dv);
+  DP_CHECK (dp_rc_reader_output_model (&rd, RD_NOUT, at, dv, 0.31, -12,
+                                       RD_NSYM, resp, cov, NULL, NULL)
+            == DP_ERR_INVALID);
+  free (blob);
+  dp_rc_reader_close (&rd);
+  dp_rc_reader_close (&before);
+
+  static const struct
+  {
+    int    pulse, arms;
+    double beta;
+  } kinds[] = { { RC_PULSE_RRC, RC_ARM_SYMBOL, 0.2 },
+                { RC_PULSE_RRC, RC_ARM_UNIT_NOISE, 0.35 },
+                { RC_PULSE_IANDD, RC_ARM_SYMBOL, 0.0 } };
+  for (size_t k = 0; k < sizeof kinds / sizeof *kinds; k++)
+    {
+      dp_RateConverter_state_t *a = dp_RateConverter_create_matched_scaled (
+          2.0 / 16.0, 1, kinds[k].pulse, kinds[k].beta, 8, 2.0, 1024,
+          kinds[k].arms);
+      dp_RateConverter_state_t *b = dp_RateConverter_create_matched_scaled (
+          2.0 / 67.3, 1, kinds[k].pulse, kinds[k].beta, 8, 2.0, 1024,
+          kinds[k].arms);
+      DP_REQUIRE (a && b && a->reader_gen == 1u);
+      dp_rc_reader_t ra = { 0 }, rb = { 0 };
+      DP_REQUIRE (dp_rc_reader_open (a, 1, &ra) == DP_OK);
+      DP_CHECK (rd_is_the_call (a, &ra));
+      /* a rebuild: the reader is no longer current, and says so */
+      dp_RateConverter_set_rate (a, 2.0 / 67.3);
+      DP_CHECK (a->reader_gen == 2u);
+      double at[RD_NOUT], resp[RD_NOUT * RD_NSYM], cov[RD_NOUT * RD_NOUT];
+      int    dv[RD_NOUT];
+      rd_args (at, dv);
+      memset (resp, 0x5a, sizeof resp);
+      DP_CHECK (dp_rc_reader_output_model (&ra, RD_NOUT, at, dv, 0.31, -12,
+                                           RD_NSYM, resp, cov, NULL, NULL)
+                == DP_ERR_INVALID);
+      /* nothing written on the refusal */
+      double pat[RD_NOUT * RD_NSYM];
+      memset (pat, 0x5a, sizeof pat);
+      DP_CHECK (memcmp (resp, pat, sizeof pat) == 0);
+      /* reopened, it reads as one built at the new rate, and is the call */
+      dp_rc_reader_close (&ra);
+      DP_REQUIRE (dp_rc_reader_open (a, 1, &ra) == DP_OK);
+      DP_REQUIRE (dp_rc_reader_open (b, 1, &rb) == DP_OK);
+      DP_CHECK (rd_same (&ra, &rb));
+      DP_CHECK (rd_is_the_call (a, &ra));
+      dp_rc_reader_close (&ra);
+      dp_rc_reader_close (&rb);
+      printf ("  model reader: pulse %d, arms %d: the call before and after "
+              "set_rate, stale between\n",
+              kinds[k].pulse, kinds[k].arms);
+      dp_RateConverter_destroy (a);
+      dp_RateConverter_destroy (b);
+    }
+
+  /* several threads read one open reader at once, each its own outputs */
+  DP_REQUIRE (dp_rc_reader_open (rc, 1, &rd) == DP_OK);
+  double want_r[RD_NOUT * RD_NSYM], want_c[RD_NOUT * RD_NOUT];
+  DP_REQUIRE (dp_RateConverter_output_model (rc, RD_NOUT, at, dv, 0.31, -12,
+                                             RD_NSYM, want_r, want_c, NULL,
+                                             NULL)
+              == DP_OK);
+  enum
+  {
+    NTH = 4
+  };
+  static rd_job_t jobs[NTH];
+  dp_thread_t     th[NTH];
+  for (int t = 0; t < NTH; t++)
+    {
+      memset (&jobs[t], 0, sizeof jobs[t]);
+      jobs[t].rd = &rd;
+      jobs[t].rc = -99;
+      DP_REQUIRE (dp_thread_create (&th[t], rd_worker, &jobs[t]) == 0);
+    }
+  int                   threads_ok      = 1;
+  static const uint32_t no_arm[RD_NOUT] = { 0 };
+  for (int t = 0; t < NTH; t++)
+    {
+      dp_thread_join (th[t]);
+      threads_ok = threads_ok && jobs[t].rc == DP_OK
+                   && om_model_close (rd.rs, RD_NOUT, RD_NSYM, dv,
+                                      jobs[t].resp, want_r, jobs[t].cov,
+                                      want_c, no_arm, no_arm, 1.0, 1.0);
+    }
+  DP_CHECK (threads_ok);
+  dp_rc_reader_close (&rd);
+
+  /* open and close: refusals hold nothing, an open reader is refused and
+     left as it was, close is safe twice and on a zeroed reader, a reader
+     opened without the noise table refuses the model */
+  dp_RateConverter_state_t *sampled = dp_RateConverter_create_matched_scaled (
+      2.0 / 16.0, 1, RC_PULSE_RRC, 0.35, 8, 2.0, 1024, RC_ARM_SAMPLED);
+  dp_RateConverter_state_t *rsamp = dp_RateConverter_create_matched_scaled (
+      2.0 / 16.0, 1, RC_PULSE_IANDD, 0.0, 1, 2.0, 1024, RC_ARM_SAMPLED);
+  dp_RateConverter_state_t *plain = dp_RateConverter_create (2.0 / 16.0, 1);
+  DP_REQUIRE (sampled && rsamp && plain);
+  const dp_RateConverter_state_t *none[3] = { sampled, rsamp, plain };
+  for (int i = 0; i < 3; i++)
+    {
+      DP_CHECK (dp_rc_reader_open (none[i], 1, &rd) == DP_ERR_INVALID);
+      DP_CHECK (rd_is_zero (&rd));
+    }
+  dp_rc_reader_close (&rd);
+  DP_CHECK (rd_is_zero (&rd));
+  DP_REQUIRE (dp_rc_reader_open (rc, 0, &rd) == DP_OK);
+  dp_rc_reader_t copy;
+  memcpy (&copy, &rd, sizeof copy);
+  DP_CHECK (dp_rc_reader_open (rc, 1, &rd) == DP_ERR_INVALID);
+  DP_CHECK (memcmp (&copy, &rd, sizeof copy) == 0);
+  DP_CHECK (dp_rc_reader_output_model (&rd, RD_NOUT, at, dv, 0.31, -12,
+                                       RD_NSYM, resp, cov, NULL, NULL)
+            == DP_ERR_INVALID);
+  dp_rc_reader_close (&rd);
+  dp_rc_reader_close (&rd);
+  DP_CHECK (rd_is_zero (&rd));
+  DP_REQUIRE (dp_rc_reader_open (rc, 1, &rd) == DP_OK);
+  DP_CHECK (rd_is_the_call (rc, &rd));
+  dp_rc_reader_close (&rd);
+
+#ifdef RC_ALLOC_INJECT
+  /* every allocation of open refused in turn: DP_ERR_MEMORY, nothing held */
+  size_t failed = 0, clean = 0;
+  for (long n = 0; n < 1000; n++)
+    {
+      rc_fail_at    = n;
+      const int x   = dp_rc_reader_open (rc, 1, &rd);
+      const int hit = rc_fail_at == -1;
+      rc_fail_at    = -1;
+      if (!hit)
+        {
+          DP_CHECK (x == DP_OK);
+          break;
+        }
+      failed++;
+      clean += x == DP_ERR_MEMORY && rd_is_zero (&rd);
+      dp_rc_reader_close (&rd);
+    }
+  dp_rc_reader_close (&rd);
+  printf ("  model reader: %zu refused allocations in open, %zu held "
+          "nothing\n",
+          failed, clean);
+  DP_CHECK (failed >= 3 && clean == failed);
+  /* a set_rate() refused at each allocation leaves the reader current and
+     its reads unchanged */
+  DP_REQUIRE (dp_rc_reader_open (rc, 1, &rd) == DP_OK);
+  DP_REQUIRE (dp_rc_reader_open (rc, 1, &before) == DP_OK);
+  size_t rfail = 0, held = 0;
+  for (long n = 0; n < 100000; n++)
+    {
+      rc_fail_at = n;
+      dp_RateConverter_set_rate (rc, 2.0 / 16.0);
+      const int hit = rc_fail_at == -1;
+      rc_fail_at    = -1;
+      if (!hit)
+        break;
+      rfail++;
+      held += rd_same (&rd, &before) && rd_is_the_call (rc, &rd);
+    }
+  printf ("  model reader: %zu refused set_rate allocations, the reader "
+          "current after %zu\n",
+          rfail, held);
+  DP_CHECK (rfail >= 3 && held == rfail);
+  DP_CHECK (dp_RateConverter_get_rate (rc) == 2.0 / 16.0);
+  DP_CHECK (dp_rc_reader_output_model (&rd, RD_NOUT, at, dv, 0.31, -12,
+                                       RD_NSYM, resp, cov, NULL, NULL)
+            == DP_ERR_INVALID);
+  dp_rc_reader_close (&rd);
+  dp_rc_reader_close (&before);
+#else
+  printf ("  SKIP model reader under refused allocations: no allocation "
+          "injection on this toolchain\n");
+#endif
+  dp_RateConverter_destroy (sampled);
+  dp_RateConverter_destroy (rsamp);
+  dp_RateConverter_destroy (plain);
+  dp_RateConverter_destroy (rc);
+  return 0;
+}
+
 static int
 test_output_model_is_the_converter (void)
 {
@@ -2186,6 +2624,9 @@ test_output_model_is_the_converter (void)
   DP_REQUIRE (om_case_np (40.0, 2.0, RC_PULSE_RRC, 0.2, 64u) == 0);
   DP_REQUIRE (om_case_np (33.65, 1.0, RC_PULSE_RRC, 0.2, 256u) == 0);
   DP_REQUIRE (om_case (33.65, 1.0, RC_PULSE_RRC, 0.2) == 0);
+  /* a roll-off other than 0.35, which every case above uses: the pulse
+     the model reads is built from the converter's own beta (#3514) */
+  DP_REQUIRE (om_case_beta (16.0, 2.0, RC_PULSE_RRC, 0.1, 1024u, 0.2) == 0);
   DP_REQUIRE (om_noise_case (67.3, 2.0, RC_PULSE_IANDD) == 0);
   DP_REQUIRE (om_noise_case (8.0, 2.0, RC_PULSE_RRC) == 0);
 
@@ -4109,6 +4550,7 @@ main (void)
   DP_CHECK (test_rectangle_arms_follow_the_fraction () == 0);
   DP_CHECK (test_rectangle_optimum_arms_behind_the_stages () == 0);
   DP_CHECK (test_output_model_is_the_converter () == 0);
+  DP_CHECK (test_the_model_reader () == 0);
   DP_CHECK (test_rectangle_optimum_eye_is_the_designed_position () == 0);
   DP_CHECK (test_eyes_from_the_tables () == 0);
   test_eyes_refused_without_optimum_arms ();

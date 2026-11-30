@@ -178,6 +178,12 @@ typedef struct
                       sqrt(q'R^-1 q) on RC_ARM_SYMBOL, 1 on
                       RC_ARM_UNIT_NOISE. The root-raised cosine's, whose
                       bank b is the sampled one: 1 / sqrt(b' R b)     */
+  uint64_t reader_gen; /**< changes whenever anything a reader of the
+                            output model or the eyes holds may have
+                            (RateConverter_private.h, dp_rc_reader_t): a
+                            committed rebuild of the plan and a successful
+                            set_state(). 1 at create, never 0; not state,
+                            never in a blob, and reset() keeps it */
   int arm_scale; /**< RC_ARM_SAMPLED, RC_ARM_SYMBOL or
                       RC_ARM_UNIT_NOISE, set at create; config, never in
                       a blob                                         */

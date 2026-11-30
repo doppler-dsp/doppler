@@ -83,6 +83,7 @@ typedef struct
      from the plan's response and never in a blob. */
   float  *ml_dh; 
   double *ml_c;  
+  uint64_t reader_gen; 
   int arm_scale; 
   double       agc_bn_sym;   
   double       agc_alpha;    

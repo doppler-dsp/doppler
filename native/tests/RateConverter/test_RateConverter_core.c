@@ -18,6 +18,7 @@
 #include "doppler/cic/cic_core.h"
 #include "doppler/fir/fir_core.h"
 #include "doppler/hbdecim/hbdecim_core.h"
+#include "dp_rc_phase_test.h"
 #include "dp_rng_test.h"
 #include "dp_test.h"
 
@@ -1810,13 +1811,13 @@ test_rectangle_arms_follow_the_fraction (void)
 #define OM_RUN 32
 #define OM_NS 128
 static int
-om_case (double S, double m, int pulse, double c0f)
+om_case_np (double S, double m, int pulse, double c0f, size_t np)
 {
   const double rate = m / S;
   /* about 4000 outputs, whatever the plan */
   const size_t              N  = (size_t)(4000.0 / rate) + 1024u;
   dp_RateConverter_state_t *rc = dp_RateConverter_create_matched_scaled (
-      rate, 1, pulse, 0.35, 8, m, 1024, RC_ARM_SYMBOL);
+      rate, 1, pulse, 0.35, 8, m, np, RC_ARM_SYMBOL);
   DP_REQUIRE (rc != NULL);
   const resamp_state_t *rs  = rc->stage_ptrs[rc->n_stages - 1];
   const double          gd  = dp_RateConverter_get_group_delay (rc);
@@ -1914,16 +1915,10 @@ om_case (double S, double m, int pulse, double c0f)
       if (uo[k0] < 0.0)
         continue;
       /* the run's outputs on the symbols' timeline, relative to symbol j0 */
-      /* The converter's instants are its uint32 phase's, which drift from
-         k / rate in doubles (1.7e-7 terminal inputs at sps 50.3, m 2: 5.5e-6
-         input samples behind a CIC of 32). A root-raised-cosine sample on
-         the cut can fall either side of it by that much, so the run's times
-         are taken from the converter: the drift of its first output, the
-         phase word against k / r_t, moves every time of the run (found by
-         ml-implementer). */
-      double drift = (double)k0 / dp_resamp_get_rate (rs) - uo[k0];
-      drift -= floor (drift + 0.5);
-      const double off = drift * S / rc->bank_sps;
+      /* the run's times are the converter's, not k / rate: a sample on
+         the root-raised cosine's cut falls by the phase word's drift
+         (dp_rc_phase_test.h) */
+      const double off = dp_rc_phase_offset (rs, k0, uo[k0], S, rc->bank_sps);
       const double at0 = ((double)k0 / rate - off - gd + 0.5 - c0) / S;
       /* the symbols every output of the run reads: an arm reaches up to
          its taps times the decimation ahead of it plus the pulse's span,
@@ -1981,6 +1976,13 @@ om_case (double S, double m, int pulse, double c0f)
 /* The noise half: white complex noise of unit variance a sample in, and
  * the outputs' covariance at lags 0, 1 and m against the model's for the
  * same runs of outputs, each run from its first output's phase word. */
+
+static int
+om_case (double S, double m, int pulse, double c0f)
+{
+  return om_case_np (S, m, pulse, c0f, 1024u);
+}
+
 static int
 om_noise_case (double S, double m, int pulse)
 {
@@ -2137,6 +2139,14 @@ test_output_model_is_the_converter (void)
      side (0.15 read 6e-5 on k / rate) */
   DP_REQUIRE (om_case (50.3, 2.0, RC_PULSE_RRC, 0.15) == 0);
   DP_REQUIRE (om_case (50.3, 2.0, RC_PULSE_RRC, 0.25) == 0);
+  /* the arm the converter picks from its phase word, at a coarse grid
+     where a neighbor arm differs (a nudge toward the upper arm read 1e-2
+     here, ml-reviewer), and at sps 40, m 2, where 1/rate is exact in 32
+     bits and outputs land exactly on boundaries */
+  DP_REQUIRE (om_case_np (3.7, 1.0, RC_PULSE_IANDD, 0.0, 64u) == 0);
+  DP_REQUIRE (om_case_np (67.3, 2.0, RC_PULSE_IANDD, 0.3, 64u) == 0);
+  DP_REQUIRE (om_case_np (40.0, 2.0, RC_PULSE_RRC, 0.2, 64u) == 0);
+  DP_REQUIRE (om_case_np (33.65, 1.0, RC_PULSE_RRC, 0.2, 256u) == 0);
   DP_REQUIRE (om_case (33.65, 1.0, RC_PULSE_RRC, 0.2) == 0);
   DP_REQUIRE (om_noise_case (67.3, 2.0, RC_PULSE_IANDD) == 0);
   DP_REQUIRE (om_noise_case (8.0, 2.0, RC_PULSE_RRC) == 0);

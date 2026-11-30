@@ -204,7 +204,7 @@ class SpecanEngine:
         raw_peaks = find_peaks_f32(db, 8, min_db)
         # A peak's freq_norm is a fraction of the len(db) display bins, each
         # fs_out / nfft wide: specan_core.h's bin-to-Hz mapping. The span is
-        # one bin narrower (it runs from the first bin's centre to the
+        # one bin narrower (it runs from the first bin's center to the
         # last's), so scaling by it pulls every peak toward the center.
         display_hz = len(db) * self._fs_out / self._nfft
         peaks = [

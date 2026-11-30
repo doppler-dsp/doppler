@@ -2135,6 +2135,53 @@ test_output_model_is_the_converter (void)
   return 0;
 }
 
+/* dp_RateConverter_eye_sinr(): three things the output model alone does
+ * not show. The matched-filter bound: no linear read beats Es/N0, so
+ * SINR / gamma <= 1 at every phase, and on a plan with nothing ahead of
+ * the bank (sps 12.3, m_out 4) it averages within 0.2 dB of it. The ISI
+ * weight: at 40 dB the noise is negligible, so where the neighbors leak
+ * (sps 31.7, m_out 2, the stages ahead of the bank) BPSK's ratio is half
+ * of QPSK's, the one rail against two. And the refusals. */
+static int
+test_eye_sinr (void)
+{
+  dp_RateConverter_state_t *rc = dp_RateConverter_create_matched_scaled (
+      4.0 / 12.3, 1, RC_PULSE_IANDD, 0.0, 1, 4.0, 1024, RC_ARM_UNIT_NOISE);
+  DP_REQUIRE (rc != NULL);
+  const double g    = pow (10.0, 0.7);
+  double       mean = 0.0, worst = 0.0;
+  for (int ph = 0; ph < 32; ph++)
+    {
+      const double r
+          = dp_RateConverter_eye_sinr (rc, 2, 7.0, 0.0, (ph + 0.5) / 32.0) / g;
+      mean += r / 32.0;
+      worst = fmax (worst, r);
+    }
+  printf ("  eye sinr: sps 12.3, m_out 4: mean %.4f, max %.6f of Es/N0\n",
+          mean, worst);
+  DP_CHECK_MSG (worst <= 1.0 + 1e-9, "no read beats the matched filter");
+  DP_CHECK_MSG (mean >= pow (10.0, -0.02), "the eye is within 0.2 dB of it");
+  DP_CHECK (dp_RateConverter_eye_sinr (rc, 2, 7.0, 0.0, 0.5)
+            > dp_RateConverter_eye_sinr (rc, 2, 7.0, 0.25, 0.5));
+  DP_CHECK (isnan (dp_RateConverter_eye_sinr (rc, 3, 7.0, 0.0, 0.5)));
+  DP_CHECK (isnan (dp_RateConverter_eye_sinr (rc, 2, NAN, 0.0, 0.5)));
+  DP_CHECK (isnan (dp_RateConverter_eye_sinr (rc, 2, 7.0, NAN, 0.5)));
+  DP_CHECK (isnan (dp_RateConverter_eye_sinr (NULL, 2, 7.0, 0.0, 0.5)));
+  dp_RateConverter_destroy (rc);
+
+  rc = dp_RateConverter_create_matched_scaled (
+      2.0 / 31.7, 1, RC_PULSE_IANDD, 0.0, 1, 2.0, 1024, RC_ARM_UNIT_NOISE);
+  DP_REQUIRE (rc != NULL);
+  const double b = dp_RateConverter_eye_sinr (rc, 2, 40.0, 0.0, 0.5);
+  const double q = dp_RateConverter_eye_sinr (rc, 4, 40.0, 0.0, 0.5);
+  printf ("  eye sinr: sps 31.7, m_out 2, 40 dB: bpsk %.2f, qpsk %.2f\n", b,
+          q);
+  DP_REQUIRE (q < 0.5 * pow (10.0, 4.0)); /* the neighbors decide it */
+  DP_CHECK_NEAR (b / q, 0.5, 0.01);
+  dp_RateConverter_destroy (rc);
+  return 0;
+}
+
 static int
 test_rectangle_optimum_arms_behind_the_stages (void)
 {
@@ -4049,6 +4096,7 @@ main (void)
   DP_CHECK (test_rectangle_arms_follow_the_fraction () == 0);
   DP_CHECK (test_rectangle_optimum_arms_behind_the_stages () == 0);
   DP_CHECK (test_output_model_is_the_converter () == 0);
+  DP_CHECK (test_eye_sinr () == 0);
   DP_CHECK (test_rectangle_optimum_eye_is_the_designed_position () == 0);
   DP_CHECK (test_eyes_from_the_tables () == 0);
   test_eyes_refused_without_optimum_arms ();

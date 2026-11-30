@@ -1349,6 +1349,51 @@ int dp_RateConverter_output_model (const dp_RateConverter_state_t *s,
                                    uint32_t *arm, double *es);
 
 /**
+ * @brief The signal to interference-plus-noise ratio a symbol decision
+ *        reads at the data eye plus @p delta, from the output model.
+ *
+ * One output at `at = dp_RateConverter_get_data_eye() + delta`
+ * (dp_RateConverter_output_model(), the bank, not the derivative bank),
+ * with the neighbors' contribution counted as noise:
+ *
+ *     SINR = main^2 / (s2 cov + k sum_{j != 0} resp_j^2),  s2 = es / gamma,
+ *
+ * `main` the response to symbol 0 and `gamma` the Es/N0. `k` is 2 for BPSK
+ * (@p order 2), whose decision reads one rail, where all of a real
+ * neighbor's interference lands; 1 for @p order >= 4, which splits it over
+ * two. The neighbors are the 16 on each side; past them the rectangle's
+ * and the root-raised cosine's responses are below the noise.
+ *
+ * The phase is the caller's: a locked loop visits every phase, and what is
+ * averaged over it (an error rate, a curvature) is the caller's statistic,
+ * not this ratio. It is the one formula for two statistics: a front end's
+ * implementation loss (the phase average of the error rate it gives) and
+ * the timing loss's curvature (its second difference in @p delta).
+ *
+ * @param s        A matched converter with derivative tables
+ *                 (dp_RateConverter_has_derivative()).
+ * @param order    Constellation order: 2, 4 or 8.
+ * @param esn0_db  Es/N0 in dB; finite.
+ * @param delta    The read's offset from the data eye, in symbols.
+ * @param phase    Symbol 0 on the bank's grid, in [0, 1)
+ *                 (dp_RateConverter_output_model()).
+ * @return The ratio, linear; NaN for a bad argument or a converter the
+ *         output model refuses.
+ *
+ * @code
+ * dp_RateConverter_state_t *rc = dp_RateConverter_create_matched_scaled (
+ *     2.0 / 16.0, 1, RC_PULSE_IANDD, 0.0, 1, 2.0, 1024, RC_ARM_UNIT_NOISE);
+ * const double on  = dp_RateConverter_eye_sinr (rc, 2, 7.0, 0.0, 0.5);
+ * const double off = dp_RateConverter_eye_sinr (rc, 2, 7.0, 0.25, 0.5);
+ * printf ("%d\n", on > off);  // 1: the eye is the best read
+ * dp_RateConverter_destroy (rc);
+ * @endcode
+ */
+double dp_RateConverter_eye_sinr (const dp_RateConverter_state_t *s,
+                                  int order, double esn0_db, double delta,
+                                  double phase);
+
+/**
  * @brief Samples per symbol on the terminal stage's grid — the rate the
  *        pre-terminal tap runs at.
  *

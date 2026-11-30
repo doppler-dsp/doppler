@@ -172,6 +172,7 @@
 * **dp\_RateConverter\_execute\_ctrl\_push\_pair** ([**RateConverter\_core.h**](RateConverter__core_8h.md))
 * **dp\_RateConverter\_execute\_ctrl\_push\_tap** ([**RateConverter\_core.h**](RateConverter__core_8h.md))
 * **dp\_RateConverter\_execute\_max\_out** ([**RateConverter\_core.h**](RateConverter__core_8h.md))
+* **dp\_RateConverter\_eye\_sinr** ([**RateConverter\_core.h**](RateConverter__core_8h.md))
 * **dp\_RateConverter\_gain** ([**RateConverter\_core.h**](RateConverter__core_8h.md))
 * **dp\_RateConverter\_get\_bank\_sps** ([**RateConverter\_core.h**](RateConverter__core_8h.md))
 * **dp\_RateConverter\_get\_cic\_headroom\_bits** ([**RateConverter\_core.h**](RateConverter__core_8h.md))

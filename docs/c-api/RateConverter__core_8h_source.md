@@ -225,6 +225,10 @@ int dp_RateConverter_output_model (const dp_RateConverter_state_t *s,
                                    size_t n_sym, double *resp, double *cov,
                                    uint32_t *arm, double *es);
 
+double dp_RateConverter_eye_sinr (const dp_RateConverter_state_t *s,
+                                  int order, double esn0_db, double delta,
+                                  double phase);
+
 double dp_RateConverter_get_bank_sps (const dp_RateConverter_state_t *s);
 
 double dp_RateConverter_get_rate (const dp_RateConverter_state_t *s);

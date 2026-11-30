@@ -88,6 +88,7 @@ _Optimal-speed rate conversion cascade._ [More...](#detailed-description)
 |  size\_t | [**dp\_RateConverter\_execute\_ctrl\_push\_pair**](#function-dp_rateconverter_execute_ctrl_push_pair) ([**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s, float \_Complex x, double ctrl, float \_Complex \* out, float \_Complex \* dout, uint32\_t \* arm, double \* cu, size\_t max\_out, float \_Complex \* pre\_out, int \* n\_pre) <br>[_**dp\_RateConverter\_execute\_ctrl\_push\_tap()**_](RateConverter__core_8h.md#function-dp_rateconverter_execute_ctrl_push_tap) _, also returning each output's derivative-bank value, its arm and the factor to the unit-noise arm: what the derivative-bank detector reads._ |
 |  size\_t | [**dp\_RateConverter\_execute\_ctrl\_push\_tap**](#function-dp_rateconverter_execute_ctrl_push_tap) ([**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s, float \_Complex x, double ctrl, float \_Complex \* out, size\_t max\_out, float \_Complex \* pre\_out, int \* n\_pre) <br>[_**dp\_RateConverter\_execute\_ctrl\_push()**_](RateConverter__core_8h.md#function-dp_rateconverter_execute_ctrl_push) _, also emitting the PRE-TERMINAL sample — the cascade's output after every integer stage and after the AGC, but before the terminal matched filter._ |
 |  size\_t | [**dp\_RateConverter\_execute\_max\_out**](#function-dp_rateconverter_execute_max_out) ([**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_Upper bound on execute output for a standard 65536-sample block._  |
+|  double | [**dp\_RateConverter\_eye\_sinr**](#function-dp_rateconverter_eye_sinr) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s, int order, double esn0\_db, double delta, double phase) <br>_The signal to interference-plus-noise ratio a symbol decision reads at the data eye plus_ `delta` _, from the output model._ |
 |  double | [**dp\_RateConverter\_gain**](#function-dp_rateconverter_gain) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_The cascade's response to a constant input, from its stages' own coefficients — computed, never measured._  |
 |  double | [**dp\_RateConverter\_get\_bank\_sps**](#function-dp_rateconverter_get_bank_sps) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_Samples per symbol on the terminal stage's grid — the rate the pre-terminal tap runs at._  |
 |  uint32\_t | [**dp\_RateConverter\_get\_cic\_headroom\_bits**](#function-dp_rateconverter_get_cic_headroom_bits) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_The headroom this converter gives its CIC stages, in bits._  |
@@ -1103,6 +1104,63 @@ Output capacity in samples.
 
 
 
+
+
+        
+
+<hr>
+
+
+
+### function dp\_RateConverter\_eye\_sinr 
+
+_The signal to interference-plus-noise ratio a symbol decision reads at the data eye plus_ `delta` _, from the output model._
+```C++
+double dp_RateConverter_eye_sinr (
+    const dp_RateConverter_state_t * s,
+    int order,
+    double esn0_db,
+    double delta,
+    double phase
+) 
+```
+
+
+
+One output at `at =  dp_RateConverter_get_data_eye() + delta` ([**dp\_RateConverter\_output\_model()**](RateConverter__core_8h.md#function-dp_rateconverter_output_model), the bank, not the derivative bank), with the neighbors' contribution counted as noise:  `main` the response to symbol 0 and `gamma` the Es/N0. `k` is 2 for BPSK (`order` 2), whose decision reads one rail, where all of a real neighbor's interference lands; 1 for `order` &gt;= 4, which splits it over two. The neighbors are the 16 on each side; past them the rectangle's and the root-raised cosine's responses are below the noise.
+
+
+The phase is the caller's: a locked loop visits every phase, and what is averaged over it (an error rate, a curvature) is the caller's statistic, not this ratio. It is the one formula for two statistics: a front end's implementation loss (the phase average of the error rate it gives) and the timing loss's curvature (its second difference in `delta`).
+
+
+
+
+**Parameters:**
+
+
+* `s` A matched converter with derivative tables ([**dp\_RateConverter\_has\_derivative()**](RateConverter__core_8h.md#function-dp_rateconverter_has_derivative)). 
+* `order` Constellation order: 2, 4 or 8. 
+* `esn0_db` Es/N0 in dB; finite. 
+* `delta` The read's offset from the data eye, in symbols. 
+* `phase` Symbol 0 on the bank's grid, in [0, 1) ([**dp\_RateConverter\_output\_model()**](RateConverter__core_8h.md#function-dp_rateconverter_output_model)). 
+
+
+
+**Returns:**
+
+The ratio, linear; NaN for a bad argument or a converter the output model refuses.
+
+
+
+```C++
+dp_RateConverter_state_t *rc = dp_RateConverter_create_matched_scaled (
+    2.0 / 16.0, 1, RC_PULSE_IANDD, 0.0, 1, 2.0, 1024, RC_ARM_UNIT_NOISE);
+const double on  = dp_RateConverter_eye_sinr (rc, 2, 7.0, 0.0, 0.5);
+const double off = dp_RateConverter_eye_sinr (rc, 2, 7.0, 0.25, 0.5);
+printf ("%d\n", on > off);  // 1: the eye is the best read
+dp_RateConverter_destroy (rc);
+```
+ 
 
 
         

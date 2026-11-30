@@ -2596,6 +2596,35 @@ dp_RateConverter_output_model (const dp_RateConverter_state_t *s, size_t n_out,
   return DP_OK;
 }
 
+/* The neighbors the eye's SINR counts: 16 a side, past which the
+   rectangle's and the root-raised cosine's responses are below the noise
+   (see the header). */
+#define RC_EYE_SINR_SYMS 33
+
+double
+dp_RateConverter_eye_sinr (const dp_RateConverter_state_t *s, int order,
+                           double esn0_db, double delta, double phase)
+{
+  if (!s || (order != 2 && order != 4 && order != 8) || !isfinite (esn0_db)
+      || !isfinite (delta))
+    return NAN;
+  const int    n0 = -(RC_EYE_SINR_SYMS / 2);
+  const double at = dp_RateConverter_get_data_eye (s) + delta;
+  double       resp[RC_EYE_SINR_SYMS], cov = 0.0, es = 0.0;
+  if (dp_RateConverter_output_model (s, 1, &at, NULL, phase, n0,
+                                     RC_EYE_SINR_SYMS, resp, &cov, NULL, &es)
+      != DP_OK)
+    return NAN;
+  const double main  = resp[-n0];
+  const double k_isi = order == 2 ? 2.0 : 1.0;
+  double       isi   = 0.0;
+  for (int j = 0; j < RC_EYE_SINR_SYMS; j++)
+    if (j != -n0)
+      isi += resp[j] * resp[j];
+  const double gamma = pow (10.0, esn0_db / 10.0);
+  return main * main / (es / gamma * cov + k_isi * isi);
+}
+
 double
 dp_RateConverter_get_data_eye (const dp_RateConverter_state_t *s)
 {

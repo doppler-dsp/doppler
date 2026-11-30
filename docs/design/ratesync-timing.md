@@ -898,6 +898,14 @@ and a helper returns the `bn` that gives a stated loop SNR (20 dB by
 rule) at a stated Es/N0, so the least input is the Es/N0 the link is
 designed for.
 
+The decision's own ratio at a read `delta` symbols from the data eye,
+`dp_RateConverter_eye_sinr()`, is the output model's main tap squared over
+the noise and the neighbors' leakage, with the bank's phase left to the
+caller. It is the one formula for two statistics: a front end's
+implementation loss averages the error rate it gives over the phase, and
+the timing loss's curvature is its second difference in `delta`. Held by
+`test_eye_sinr`: the matched-filter bound and the one-rail ISI weight.
+
 `settle_time` is where the output may be measured from: the symbols the
 loop emits before its timing error is under 2% of where it started,
 `2.59 / bn` at damping 0.707

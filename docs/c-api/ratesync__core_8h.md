@@ -82,7 +82,6 @@ _RateSync — symbol-timing recovery on a matched-filter rate cascade._ [More...
 
 | Type | Name |
 | ---: | :--- |
-|  int | [**dp\_ratesync\_acquire\_block**](#function-dp_ratesync_acquire_block) ([**dp\_timing\_est\_state\_t**](structdp__timing__est__state__t.md) \* est, size\_t symbols, double quality, int \* run, uint64\_t \* origin, uint64\_t index, float \_Complex x, double \* eye) <br>_One input to a feedforward acquisition's block, and the eye when a block passes._  |
 |  void | [**dp\_ratesync\_acquire\_push**](#function-dp_ratesync_acquire_push) ([**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* state, float \_Complex x) <br>_Hand one input to the estimator while the loop is not tracking, and seed the loop from the block that passes._  |
 |  int | [**dp\_ratesync\_configure**](#function-dp_ratesync_configure) ([**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* state, double bn, double zeta) <br>_Recompute the loop gains for a new bandwidth/damping, keeping the timing estimate._  |
 |  int | [**dp\_ratesync\_configure\_acquisition**](#function-dp_ratesync_configure_acquisition) ([**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* state, size\_t symbols, double quality) <br>_Turn the built-in acquisition on, or off._  |
@@ -109,7 +108,6 @@ _RateSync — symbol-timing recovery on a matched-filter rate cascade._ [More...
 |  void | [**dp\_ratesync\_loop\_init**](#function-dp_ratesync_loop_init) ([**ratesync\_loop\_t**](structratesync__loop__t.md) \* l, double sps, size\_t m, double bn, double zeta, int ted) <br>_Initialise a standalone timing loop._  |
 |  void | [**dp\_ratesync\_loop\_reset**](#function-dp_ratesync_loop_reset) ([**ratesync\_loop\_t**](structratesync__loop__t.md) \* l) <br>_Re-seed the loop: integrator, strobe ring, lock detector and the prime countdown. Configuration and cascade geometry are kept._  |
 |  int | [**dp\_ratesync\_loop\_seed**](#function-dp_ratesync_loop_seed) ([**ratesync\_loop\_t**](structratesync__loop__t.md) \* l, double ahead, double rate, int set\_rate) <br>_Seed the loop: say where the symbol clock is and close on it._  |
-|  int | [**dp\_ratesync\_loop\_seed\_eye**](#function-dp_ratesync_loop_seed_eye) ([**ratesync\_loop\_t**](structratesync__loop__t.md) \* l, double decim, double t\_next, double eye, double rate, int set\_rate) <br>_Seed the loop from an eye center on the owner's input timeline._  |
 |  void | [**dp\_ratesync\_loop\_set\_acquisition**](#function-dp_ratesync_loop_set_acquisition) ([**ratesync\_loop\_t**](structratesync__loop__t.md) \* l, int on) <br>_Say whether the loop's owner acquires for it._  |
 |  void | [**dp\_ratesync\_loop\_set\_cascade**](#function-dp_ratesync_loop_set_cascade) ([**ratesync\_loop\_t**](structratesync__loop__t.md) \* l, double term\_rate, size\_t prime\_taps) <br>_Tell the loop the geometry of the accumulator it steers._  |
 |  int | [**dp\_ratesync\_loop\_set\_filter\_telemetry**](#function-dp_ratesync_loop_set_filter_telemetry) ([**ratesync\_loop\_t**](structratesync__loop__t.md) \* l, [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* tlm, const char \* prefix, uint32\_t decim) <br>_Attach (or detach) the timing loop-filter set: "&lt;prefix&gt;.prop" (kp \* e) and "&lt;prefix&gt;.integ" (the filter's integrator), once a recovered symbol, beside the six probes._  |
@@ -139,7 +137,6 @@ length is already a safe bound" — with_ `sps >= m >= 2` _a block can never yie
 
 | Type | Name |
 | ---: | :--- |
-|  double | [**dp\_ratesync\_loop\_next\_read**](#function-dp_ratesync_loop_next_read) (const [**ratesync\_loop\_t**](structratesync__loop__t.md) \* l, double decim, uint64\_t term\_in, double delay) <br>_The input instant, on the owner's input timeline, that the terminal stage's next output reads._  |
 |  int | [**dp\_ratesync\_loop\_valid**](#function-dp_ratesync_loop_valid) (const [**ratesync\_loop\_t**](structratesync__loop__t.md) \* l) <br>_Is the symbol just emitted valid: the loop tracking, no seed in progress and the lock declared. On a loop whose owner does not acquire it is the lock flag._  |
 |  double | [**ratesync\_rate\_bound**](#function-ratesync_rate_bound) (size\_t m) <br>_The steered-rate bound a timing loop's owner sets on its converter (RateConverter.ctrl\_rate\_max, doppler#3289)._  |
 
@@ -312,57 +309,6 @@ then tracking"). A loop with no estimator beside it ([**dp\_ratesync\_loop\_set\
 <hr>
 ## Public Functions Documentation
 
-
-
-
-### function dp\_ratesync\_acquire\_block 
-
-_One input to a feedforward acquisition's block, and the eye when a block passes._ 
-```C++
-int dp_ratesync_acquire_block (
-    dp_timing_est_state_t * est,
-    size_t symbols,
-    double quality,
-    int * run,
-    uint64_t * origin,
-    uint64_t index,
-    float _Complex x,
-    double * eye
-) 
-```
-
-
-
-The block logic every owner of the loop runs while it acquires: the first input of an acquisition (`*run` 0) resets the estimator and marks its index as the block's origin, so the estimate's `eye` counts from there; a block of `symbols` symbols (at the estimator's TIMING\_EST\_MATCHED\_SPS) is closed, and one whose quality is at or above `quality` returns its eye on the owner's timeline. A block that does not pass is dropped and the next one starts on the next input. Seeding from the eye ([**dp\_ratesync\_loop\_seed\_eye()**](ratesync__core_8h.md#function-dp_ratesync_loop_seed_eye)) ends the acquisition, and the owner clears `*run` then.
-
-
-
-
-**Parameters:**
-
-
-* `est` A matched estimator ([**dp\_timing\_est\_create\_matched()**](timing__est__core_8h.md#function-dp_timing_est_create_matched)). 
-* `symbols` Symbols a block estimates over, &gt; 0. 
-* `quality` The pass figure, in (0, 1). 
-* `run` The owner's acquisition flag, kept in its state. 
-* `origin` The owner's block origin, kept in its state. 
-* `index` This input's index on the owner's timeline. 
-* `x` The input. 
-* `eye` Receives the eye when the return is 1. 
-
-
-
-**Returns:**
-
-1 when this input closed a block that passed, else 0. 
-
-
-
-
-
-        
-
-<hr>
 
 
 
@@ -1388,53 +1334,6 @@ DP\_OK, or DP\_ERR\_INVALID (a non-finite or negative `ahead`, a `rate` out of r
 
 
 
-### function dp\_ratesync\_loop\_seed\_eye 
-
-_Seed the loop from an eye center on the owner's input timeline._ 
-```C++
-int dp_ratesync_loop_seed_eye (
-    ratesync_loop_t * l,
-    double decim,
-    double t_next,
-    double eye,
-    double rate,
-    int set_rate
-) 
-```
-
-
-
-The one conversion from an eye (an instant where a symbol is to be read; any whole number of symbols either side will do, past or future) to [**dp\_ratesync\_loop\_seed()**](ratesync__core_8h.md#function-dp_ratesync_loop_seed)'s `ahead`: the distance from the next output's read instant `t_next` (dp\_ratesync\_loop\_next\_read()) to the next eye at or after it, wrapped into one symbol, in output periods at the rate the loop will hold, `decim / (R (1 + integ))` inputs each.
-
-
-
-
-**Parameters:**
-
-
-* `l` A loop bound to its cascade. 
-* `decim` The owner's inputs to one terminal-stage input. 
-* `t_next` dp\_ratesync\_loop\_next\_read() now. 
-* `eye` An eye center, in the owner's inputs. 
-* `rate` As [**dp\_ratesync\_loop\_seed()**](ratesync__core_8h.md#function-dp_ratesync_loop_seed). 
-* `set_rate` As [**dp\_ratesync\_loop\_seed()**](ratesync__core_8h.md#function-dp_ratesync_loop_seed). 
-
-
-
-**Returns:**
-
-DP\_OK, or DP\_ERR\_INVALID with nothing changed: a non-finite `eye`, a loop with no cascade bound, a `rate` out of range. 
-
-
-
-
-
-        
-
-<hr>
-
-
-
 ### function dp\_ratesync\_loop\_set\_acquisition 
 
 _Say whether the loop's owner acquires for it._ 
@@ -2308,49 +2207,6 @@ Passing a literal `ted` lets the force-inlined body constant-fold the detector b
 <hr>
 ## Public Static Functions Documentation
 
-
-
-
-### function dp\_ratesync\_loop\_next\_read 
-
-_The input instant, on the owner's input timeline, that the terminal stage's next output reads._ 
-```C++
-static inline double dp_ratesync_loop_next_read (
-    const ratesync_loop_t * l,
-    double decim,
-    uint64_t term_in,
-    double delay
-) 
-```
-
-
-
-The inputs the stage has been handed (`term_in`) and its accumulator's lead ([**dp\_resamp\_get\_ctrl\_lead()**](resamp__core_8h.md#function-dp_resamp_get_ctrl_lead)) say where on the stage's own timeline; `decim`, the owner's inputs to one terminal-stage input, scales that to the owner's inputs; the cascade's group delay (`delay`, in those inputs, [**dp\_RateConverter\_get\_group\_delay()**](RateConverter__core_8h.md#function-dp_rateconverter_get_group_delay)) is what an output lags its input by. Unsteered it is `outputs / rate - delay`; steered, the count of outputs no longer says and the accumulator still does. Every owner of the loop places a seed by this one statement (RateSync's dp\_ratesync\_next\_read() is it on RateSync's fields).
-
-
-
-
-**Parameters:**
-
-
-* `l` A loop bound to its cascade (`term` non-NULL). 
-* `decim` The owner's inputs to one terminal-stage input. 
-* `term_in` Inputs the terminal stage has been handed. 
-* `delay` The cascade's group delay, in the owner's inputs. 
-
-
-
-**Returns:**
-
-The instant, in the owner's inputs since its create or reset. 
-
-
-
-
-
-        
-
-<hr>
 
 
 

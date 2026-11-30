@@ -216,6 +216,35 @@ int dp_rc_reader_output_model (const dp_rc_reader_t *r, size_t n_out,
                                double *resp, double *cov, uint32_t *arm,
                                double *es);
 
+/**
+ * @brief The derivative detector's zero and slope at lock, from the
+ *        converter's tables: what RATESYNC_TED_DERIVATIVE divides by.
+ *
+ * The detector reads `e = Re{ conj(c_u y) dy }` on an on-time strobe:
+ * `c_u y` the unit-noise arm and `dy` its derivative bank
+ * (dp_RateConverter_execute_ctrl_push_pair()). For independent symbols of
+ * unit power, its mean is a function of `delta`, how many symbols the
+ * strobe reads past the symbol's center on the timeline
+ * dp_RateConverter_get_data_eye() uses (an output's `at` in
+ * dp_RateConverter_output_model()), averaged over the arms and the places in them as a loop steered
+ * across them visits them, with every neighbor the arm reaches counted.
+ * `*zero` is where that mean is 0, found from the data eye
+ * (dp_RateConverter_get_data_eye()); `*slope` is its derivative there, in
+ * error per symbol of delta. A stable zero has a negative slope: a strobe
+ * late of the symbol reads a negative error.
+ *
+ * Computed per call from the tables, as the data eye is: read once, when
+ * a detector is built.
+ *
+ * @param s      Must be non-NULL.
+ * @param zero   Receives the zero, in symbols; may be NULL.
+ * @param slope  Receives the slope there; may be NULL.
+ * @return DP_OK; DP_ERR_INVALID for a converter with no derivative tables
+ *         or no stable zero near the data eye; DP_ERR_MEMORY.
+ */
+int dp_RateConverter_derivative_ted (const dp_RateConverter_state_t *s,
+                                     double *zero, double *slope);
+
 #ifdef __cplusplus
 }
 #endif

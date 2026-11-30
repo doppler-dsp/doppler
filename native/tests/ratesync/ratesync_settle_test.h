@@ -6,15 +6,15 @@
  * (native/validation/ratesync_settle.c), so both measure one thing.
  *
  * Noise-free, default bn and zeta unless a caller passes another bn,
- * Gardner. The error of an emitted symbol is the input instant the terminal
- * stage read it at (dp_ratesync_next_read()) less the stimulus' eye, in
- * symbols. One run cannot show a 2% transient: Gardner's own data jitter on
- * a shaped stream is several hundredths of a symbol. So the error is
- * averaged over data patterns at one offset, which leaves the
- * deterministic transient. The start is the mean error at symbol 0 and the
- * residual the mean error at symbol n, both from where the mean ends up,
- * which absorbs the loop's constant offset of about a thousandth of a
- * symbol.
+ * Gardner unless rs_settle_run_ted() names another detector. The error of an
+ * emitted symbol is the input instant the terminal stage read it at
+ * (dp_ratesync_next_read()) less the stimulus' eye, in symbols. One run cannot
+ * show a 2% transient: Gardner's own data jitter on a shaped stream is several
+ * hundredths of a symbol. So the error is averaged over data patterns at one
+ * offset, which leaves the deterministic transient. The start is the mean
+ * error at symbol 0 and the residual the mean error at symbol n, both from
+ * where the mean ends up, which absorbs the loop's constant offset of about a
+ * thousandth of a symbol.
  */
 #ifndef RATESYNC_SETTLE_TEST_H
 #define RATESYNC_SETTLE_TEST_H
@@ -40,8 +40,9 @@
    centered past its origin, doppler#3473), and `tau * sps` has to be a whole
    number of samples. Returns 1 when all were emitted. */
 static inline int
-rs_settle_run (int pulse, double sps, size_t m, double bn, double tau,
-               uint32_t seed, size_t want, double *e, double *ted)
+rs_settle_run_ted (int pulse, double sps, size_t m, double bn, double tau,
+                   uint32_t seed, size_t want, double *e, double *ted,
+                   int detector)
 {
   dp_tx_cfg_t c = dp_tx_defaults ();
   c.sps         = sps;
@@ -55,9 +56,9 @@ rs_settle_run (int pulse, double sps, size_t m, double bn, double tau,
   double               eye = dp_tx_center (&c, 0);
   size_t               n   = 0;
   float _Complex      *x   = dp_tx_make (&c, NULL, &n);
-  dp_ratesync_state_t *s   = dp_ratesync_create (
-      sps, pulse, c.beta, c.span, m, 1024, bn, 0.707, RATESYNC_TED_GARDNER);
-  size_t ne = 0;
+  dp_ratesync_state_t *s   = dp_ratesync_create (sps, pulse, c.beta, c.span, m,
+                                                 1024, bn, 0.707, detector);
+  size_t               ne  = 0;
   for (size_t i = 0; x && s && i < n && ne < want; i++)
     {
       const ratesync_loop_t *l    = &s->loop;
@@ -80,6 +81,16 @@ rs_settle_run (int pulse, double sps, size_t m, double bn, double tau,
   free (x);
   dp_ratesync_destroy (s);
   return ne == want;
+}
+
+/* rs_settle_run_ted() on Gardner, the detector the settle figure is
+   stated for. */
+static inline int
+rs_settle_run (int pulse, double sps, size_t m, double bn, double tau,
+               uint32_t seed, size_t want, double *e, double *ted)
+{
+  return rs_settle_run_ted (pulse, sps, m, bn, tau, seed, want, e, ted,
+                            RATESYNC_TED_GARDNER);
 }
 
 typedef struct

@@ -73,6 +73,9 @@ int dp_rc_reader_output_model (const dp_rc_reader_t *r, size_t n_out,
                                double *resp, double *cov, uint32_t *arm,
                                double *es);
 
+int dp_RateConverter_derivative_ted (const dp_RateConverter_state_t *s,
+                                     double *zero, double *slope);
+
 #ifdef __cplusplus
 }
 #endif

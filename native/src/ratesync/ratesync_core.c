@@ -10,6 +10,7 @@
  * too.
  */
 #include "doppler/ratesync/ratesync_core.h"
+#include "doppler/RateConverter/RateConverter_private.h"
 #include "doppler/ratesync/ratesync_private.h"
 
 #include <assert.h>
@@ -138,7 +139,17 @@ dp_ratesync_loop_bind_cascade (ratesync_loop_t                *l,
      gets it by construction. A plain cascade has no matched pulse and so no
      computable slope; leave the scale at unity and let the loop behave as it
      always did there. */
-  if (rc->pulse != RC_PULSE_NONE)
+  if (l->ted == RATESYNC_TED_DERIVATIVE)
+    {
+      /* from the converter's own tables, neighbors counted: the mean
+         error's slope at its zero, in error per symbol the strobe is late,
+         which is negative at a stable zero, so dividing by it reads a
+         strobe late by e symbols as +e, the polarity the loop steers by */
+      double zero = 0.0, k = NAN;
+      if (dp_RateConverter_derivative_ted (rc, &zero, &k) == DP_OK)
+        l->ted_scale = 1.0 / k;
+    }
+  else if (rc->pulse != RC_PULSE_NONE)
     {
       double k = dp_symsync_ted_slope (l->ted, rc->pulse, rc->beta, rc->span);
       if (k > 0.0)
@@ -515,7 +526,8 @@ dp_ratesync_create (double sps, int pulse, double beta, size_t span, size_t m,
       || num_phases < 2u || (num_phases & (num_phases - 1u)) != 0u
       || !dp_loop_filter_params_ok (bn, zeta, 1.0)
       || (pulse != RATESYNC_PULSE_IANDD && pulse != RATESYNC_PULSE_RRC)
-      || (ted != RATESYNC_TED_GARDNER && ted != RATESYNC_TED_DTTL))
+      || (ted != RATESYNC_TED_GARDNER && ted != RATESYNC_TED_DTTL
+          && ted != RATESYNC_TED_DERIVATIVE))
     return NULL;
   /* rate = m/sps must not exceed 1: the terminal stage is a decimator here,
      and asking it to interpolate would let one input emit several strobes,
@@ -536,10 +548,28 @@ dp_ratesync_create (double sps, int pulse, double beta, size_t span, size_t m,
      folds into the terminal bank (six taps per arm, no extra stage, no extra
      pass) and is worth ~28 dB of EVM whenever the plan contains a CIC. There
      is no configuration under which paying for it is wrong. */
-  s->mf = dp_RateConverter_create_matched ((double)m / sps, 1, pulse, beta,
-                                           span, (double)m, num_phases);
+  /* The derivative detector reads the optimum arms (§9.1): RC_ARM_SYMBOL,
+     so `y`, the symbol emitted and the outputs the lock statistic reads,
+     is the symbol, and the detector reads c_u y, the unit-noise arm, with
+     its derivative bank (§2: the arm's scale is part of the detector). */
+  s->mf
+      = ted == RATESYNC_TED_DERIVATIVE
+            ? dp_RateConverter_create_matched_scaled (
+                  (double)m / sps, 1, pulse, beta, span, (double)m, num_phases,
+                  RC_ARM_SYMBOL)
+            : dp_RateConverter_create_matched ((double)m / sps, 1, pulse, beta,
+                                               span, (double)m, num_phases);
   if (!s->mf)
     {
+      free (s);
+      return NULL;
+    }
+  if (ted == RATESYNC_TED_DERIVATIVE
+      && !dp_RateConverter_has_derivative (s->mf))
+    {
+      /* no derivative bank on this plan (no fractional terminal stage):
+         the detector would read no error */
+      dp_RateConverter_destroy (s->mf);
       free (s);
       return NULL;
     }
@@ -711,7 +741,17 @@ dp_ratesync_steps (dp_ratesync_state_t *state, const float _Complex *x,
   size_t n = 0;
   /* Specialise on the configured detector so the branch folds away, exactly
      as dp_symsync_steps does. */
-  if (state->loop.ted == RATESYNC_TED_DTTL)
+  if (state->loop.ted == RATESYNC_TED_DERIVATIVE)
+    {
+      for (size_t i = 0; i < x_len && n < max_out; i++)
+        if (ratesync_step_ted (state, x[i], &out[n], RATESYNC_TED_DERIVATIVE))
+          {
+            n++;
+            if (state->loop.tlm.ctx)
+              dp_ratesync_loop_tlm_flush (&state->loop);
+          }
+    }
+  else if (state->loop.ted == RATESYNC_TED_DTTL)
     {
       for (size_t i = 0; i < x_len && n < max_out; i++)
         if (ratesync_step_ted (state, x[i], &out[n], RATESYNC_TED_DTTL))

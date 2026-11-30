@@ -145,6 +145,13 @@ definition = "One dp_correlator_same_code_phase() call: whether two code phases 
 domain = "call"
 count = 1
 
+["c:estimation::timing_mcrb (one call, not inlinable)"]
+name = "Timing MCRB, one call"
+unit = "call"
+definition = "One dp_timing_mcrb() call: the modified Cramér-Rao bound on symbol timing for a pulse, its samples a symbol, Es/N0 and the symbols observed, alternating the rectangle and the root-raised cosine with pow() in the call; its own translation unit, so the time includes the call a C caller cannot inline."
+domain = "call"
+count = 1
+
 ["c:spectral::kaiser_window[4096]"]
 name = "Kaiser window design, 4,096 points"
 unit = "bin"

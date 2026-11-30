@@ -623,22 +623,35 @@ dp_ratesync_seed (dp_ratesync_state_t *state, double eye, double rate)
   return rs_seed (state, eye, rate, 1);
 }
 
+int
+dp_ratesync_acquire_block (dp_timing_est_state_t *est, size_t symbols,
+                           double quality, int *run, uint64_t *origin,
+                           uint64_t index, float _Complex x, double *eye)
+{
+  if (!*run)
+    {
+      dp_timing_est_reset (est);
+      *origin = index; /* this input is the block's first */
+      *run    = 1;
+    }
+  dp_timing_est_push (est, &x, 1);
+  if (est->blk_n < (uint64_t)symbols * (uint64_t)TIMING_EST_MATCHED_SPS)
+    return 0;
+  dp_timing_estimate_t e = dp_timing_est_finish (est);
+  if (!(e.quality >= quality))
+    return 0;
+  *eye = (double)*origin + e.eye;
+  return 1;
+}
+
 void
 dp_ratesync_acquire_push (dp_ratesync_state_t *state, float _Complex x)
 {
-  if (!state->acq_run)
-    {
-      dp_timing_est_reset (state->est);
-      state->acq_origin = state->in_count - 1u; /* this input is its first */
-      state->acq_run    = 1;
-    }
-  dp_timing_est_push (state->est, &x, 1);
-  if (state->est->blk_n
-      < (uint64_t)state->acq_symbols * (uint64_t)TIMING_EST_MATCHED_SPS)
-    return;
-  dp_timing_estimate_t e = dp_timing_est_finish (state->est);
-  if (e.quality >= state->acq_quality)
-    (void)rs_seed (state, (double)state->acq_origin + e.eye, 0.0, 0);
+  double eye;
+  if (dp_ratesync_acquire_block (
+          state->est, state->acq_symbols, state->acq_quality, &state->acq_run,
+          &state->acq_origin, state->in_count - 1u, x, &eye))
+    (void)rs_seed (state, eye, 0.0, 0);
 }
 
 int

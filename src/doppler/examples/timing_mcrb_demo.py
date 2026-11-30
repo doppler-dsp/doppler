@@ -44,9 +44,10 @@ import matplotlib
 matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt
-import numpy as np
 
 # --8<-- [start:measure]
+import numpy as np
+
 from doppler.estimation import SymbolTimingEstimator, timing_mcrb
 from doppler.filter import MovingAverage
 from doppler.resample import MatchedRateConverter

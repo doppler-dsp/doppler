@@ -60,6 +60,7 @@ _A matched RateConverter's sizing internals: the lone-symbol eye and the outputs
 
 | Type | Name |
 | ---: | :--- |
+|  int | [**dp\_RateConverter\_derivative\_ted**](#function-dp_rateconverter_derivative_ted) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s, double \* zero, double \* slope) <br>_The derivative detector's zero and slope at lock, from the converter's tables: what RATESYNC\_TED\_DERIVATIVE divides by._  |
 |  double | [**dp\_RateConverter\_get\_lone\_eye**](#function-dp_rateconverter_get_lone_eye) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>[_**dp\_RateConverter\_get\_data\_eye()**_](RateConverter__core_8h.md#function-dp_rateconverter_get_data_eye) _for a lone symbol: the same sum with no neighbor._ |
 |  int | [**dp\_RateConverter\_output\_model**](#function-dp_rateconverter_output_model) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s, size\_t n\_out, const double \* at, const int \* deriv, double phase, int n0, size\_t n\_sym, double \* resp, double \* cov, uint32\_t \* arm, double \* es) <br>_The converter's outputs as a linear map of the symbols and the noise, from its tables: what a timing detector's statistics are computed from (docs/design/ratesync-timing.md, 9.4)._  |
 |  void | [**dp\_rc\_reader\_close**](#function-dp_rc_reader_close) ([**dp\_rc\_reader\_t**](structdp__rc__reader__t.md) \* r) <br>_Release what a reader holds and zero it. A NULL, zeroed or closed reader is a no-op; closing twice is safe._  |
@@ -102,6 +103,50 @@ Kept out of [**RateConverter\_core.h**](RateConverter__core_8h.md) because no ca
     
 ## Public Functions Documentation
 
+
+
+
+### function dp\_RateConverter\_derivative\_ted 
+
+_The derivative detector's zero and slope at lock, from the converter's tables: what RATESYNC\_TED\_DERIVATIVE divides by._ 
+```C++
+int dp_RateConverter_derivative_ted (
+    const dp_RateConverter_state_t * s,
+    double * zero,
+    double * slope
+) 
+```
+
+
+
+The detector reads `e = Re{ conj(c_u y) dy }` on an on-time strobe: `c_u y` the unit-noise arm and `dy` its derivative bank ([**dp\_RateConverter\_execute\_ctrl\_push\_pair()**](RateConverter__core_8h.md#function-dp_rateconverter_execute_ctrl_push_pair)). For independent symbols of unit power, its mean is a function of `delta`, how many symbols the strobe reads past the symbol's center on the timeline [**dp\_RateConverter\_get\_data\_eye()**](RateConverter__core_8h.md#function-dp_rateconverter_get_data_eye) uses (an output's `at` in [**dp\_RateConverter\_output\_model()**](RateConverter__private_8h.md#function-dp_rateconverter_output_model)), averaged over the arms and the places in them as a loop steered across them visits them, with every neighbor the arm reaches counted. `*zero` is where that mean is 0, found from the data eye ([**dp\_RateConverter\_get\_data\_eye()**](RateConverter__core_8h.md#function-dp_rateconverter_get_data_eye)); `*slope` is its derivative there, in error per symbol of delta. A stable zero has a negative slope: a strobe late of the symbol reads a negative error.
+
+
+Computed per call from the tables, as the data eye is: read once, when a detector is built.
+
+
+
+
+**Parameters:**
+
+
+* `s` Must be non-NULL. 
+* `zero` Receives the zero, in symbols; may be NULL. 
+* `slope` Receives the slope there; may be NULL. 
+
+
+
+**Returns:**
+
+DP\_OK; DP\_ERR\_INVALID for a converter with no derivative tables or no stable zero near the data eye; DP\_ERR\_MEMORY. 
+
+
+
+
+
+        
+
+<hr>
 
 
 

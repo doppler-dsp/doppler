@@ -37,8 +37,9 @@ extern "C"
 
   enum
   {
-    RATESYNC_TED_GARDNER = 0, 
-    RATESYNC_TED_DTTL    = 1  
+    RATESYNC_TED_GARDNER    = 0, 
+    RATESYNC_TED_DTTL       = 1, 
+    RATESYNC_TED_DERIVATIVE = 2  
   };
 
   enum
@@ -239,8 +240,9 @@ extern "C"
   /* C only: the body uses the C99 complex library, which C++ does not have
      (dp_complex.h, "From C++"). A C++ caller uses dp_ratesync_steps(). */
   JM_FORCEINLINE JM_HOT int
-  ratesync_loop_take_output (ratesync_loop_t *s, float _Complex y,
-                             float _Complex *y_out, int ted)
+  ratesync_loop_take_pair (ratesync_loop_t *s, float _Complex y,
+                           float _Complex dy, double cu, float _Complex *y_out,
+                           int ted)
   {
     /* Newest-first ring: ring[0] is this output, ring[m/2] the gate. */
     const size_t half = s->m >> 1;
@@ -291,7 +293,12 @@ extern "C"
       }
 
     double num;
-    if (ted == RATESYNC_TED_DTTL)
+    if (ted == RATESYNC_TED_DERIVATIVE)
+      /* the on-time strobe alone: c_u y is the unit-noise arm, dy its
+         derivative bank, both at the arm the strobe read */
+      num = cu
+            * (double)(crealf (on) * crealf (dy) + cimagf (on) * cimagf (dy));
+    else if (ted == RATESYNC_TED_DTTL)
       num = dttl_ted (mid, on, s->prev_on);
     else
       num = gardner_ted (mid, on - s->prev_on);
@@ -376,6 +383,13 @@ extern "C"
     *y_out     = on;
     return 1;
   }
+
+  JM_FORCEINLINE JM_HOT int
+  ratesync_loop_take_output (ratesync_loop_t *s, float _Complex y,
+                             float _Complex *y_out, int ted)
+  {
+    return ratesync_loop_take_pair (s, y, 0.0f, 0.0, y_out, ted);
+  }
 #endif /* !__cplusplus */
 
 #ifndef __cplusplus
@@ -401,16 +415,33 @@ extern "C"
        an acquisition transient steered past it is held there. */
     float _Complex ys[RATESYNC_FOLD_MAX];
     int            n_pre = 0;
-    size_t         n     = dp_RateConverter_execute_ctrl_push_tap (
-        s->mf, x, s->loop.ctrl, ys, sizeof (ys) / sizeof (ys[0]), NULL,
-        &n_pre);
-    /* Where the stream is, for a seed: the inputs taken and the ones the
-       terminal stage has been handed (dp_ratesync_seed()). */
-    s->in_count++;
-    s->term_in += (uint64_t)n_pre;
-    int emitted = 0;
-    for (size_t oi = 0; oi < n; oi++)
-      emitted |= ratesync_loop_take_output (&s->loop, ys[oi], y_out, ted);
+    int            emitted = 0;
+    if (ted == RATESYNC_TED_DERIVATIVE)
+      {
+        float _Complex dys[RATESYNC_FOLD_MAX];
+        uint32_t       arms[RATESYNC_FOLD_MAX];
+        double         cus[RATESYNC_FOLD_MAX];
+        size_t         n = dp_RateConverter_execute_ctrl_push_pair (
+            s->mf, x, s->loop.ctrl, ys, dys, arms, cus,
+            sizeof (ys) / sizeof (ys[0]), NULL, &n_pre);
+        s->in_count++;
+        s->term_in += (uint64_t)n_pre;
+        for (size_t oi = 0; oi < n; oi++)
+          emitted |= ratesync_loop_take_pair (&s->loop, ys[oi], dys[oi],
+                                              cus[oi], y_out, ted);
+      }
+    else
+      {
+        size_t n = dp_RateConverter_execute_ctrl_push_tap (
+            s->mf, x, s->loop.ctrl, ys, sizeof (ys) / sizeof (ys[0]), NULL,
+            &n_pre);
+        /* Where the stream is, for a seed: the inputs taken and the ones
+           the terminal stage has been handed (dp_ratesync_seed()). */
+        s->in_count++;
+        s->term_in += (uint64_t)n_pre;
+        for (size_t oi = 0; oi < n; oi++)
+          emitted |= ratesync_loop_take_output (&s->loop, ys[oi], y_out, ted);
+      }
     if (JM_UNLIKELY (s->loop.state != RATESYNC_TRACKING))
       dp_ratesync_acquire_push (s, x);
     return emitted;

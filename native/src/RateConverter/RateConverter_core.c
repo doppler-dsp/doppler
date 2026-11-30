@@ -2367,6 +2367,42 @@ rc_eye_power (const rc_eye_t *e, int nn, double delta, double *q)
   return sum;
 }
 
+/* The derivative detector's mean error, Re{conj(c_a y) dy}, over the same
+   walk as rc_eye_power(): `delta` symbols past the arm's designed position,
+   for independent symbols of unit power, MEANED over the arms and the
+   places in them, as a loop steered across the arms visits them. `dy` is
+   the derivative bank (`dbank`, the derivative of the unit-noise arm),
+   `c_a y` the unit-noise arm. */
+static double
+rc_eye_error (const rc_eye_t *e, double delta, double *q)
+{
+  const size_t np = e->rs->num_phases, nt = e->rs->num_taps;
+  const size_t sub = np < RC_EYE_FINE ? RC_EYE_FINE / np : 1u;
+  double       sum = 0.0;
+  for (size_t a = 0; a < np; a++)
+    {
+      const float *h  = e->rs->bank + a * nt;
+      const float *dh = e->rs->dbank + a * nt;
+      for (size_t j = 0; j < sub; j++)
+        {
+          const double past = ((double)j + 0.5) / ((double)sub * (double)np);
+          const double at   = delta - (past - e->held) / e->bank_sps;
+          for (int n = -e->nn; n <= e->nn; n++)
+            {
+              rc_eye_pulse (e, a, ((double)n - at) * e->S, q);
+              double y = 0.0, dy = 0.0;
+              for (size_t t = 0; t < nt; t++)
+                {
+                  y += (double)h[t] * q[t];
+                  dy += (double)dh[t] * q[t];
+                }
+              sum += e->c[a] * y * dy;
+            }
+        }
+    }
+  return sum / ((double)np * (double)sub);
+}
+
 /* The reader's counter: 0 is reserved (a zeroed reader is never current),
    so the step after the last value is 1. 2^64 - 1 changes never happen. */
 static uint64_t
@@ -2476,14 +2512,12 @@ dp_rc_reader_close (dp_rc_reader_t *r)
    NaN with no optimum bank, or when memory is refused. `neighbors` 0 is
    the lone symbol's. */
 static double
-rc_eye (const dp_RateConverter_state_t *s, int neighbors)
+rc_eye_on (const dp_rc_reader_t *r, int neighbors)
 {
-  dp_rc_reader_t e = { 0 };
-  if (dp_rc_reader_open (s, 0, &e) != DP_OK)
-    return NAN;
-  const int nn = neighbors ? e.nn : 0;
-  double   *q  = dp_mallocn (e.rs->num_taps, sizeof *q);
-  double    d  = NAN;
+  const dp_rc_reader_t e  = *r;
+  const int            nn = neighbors ? e.nn : 0;
+  double              *q  = dp_mallocn (e.rs->num_taps, sizeof *q);
+  double               d  = NAN;
   if (q)
     {
       d           = 0.0;
@@ -2511,6 +2545,17 @@ rc_eye (const dp_RateConverter_state_t *s, int neighbors)
         d = NAN;
     }
   free (q);
+  return d;
+}
+
+/* rc_eye_on() from a reader of its own. */
+static double
+rc_eye (const dp_RateConverter_state_t *s, int neighbors)
+{
+  dp_rc_reader_t e = { 0 };
+  if (dp_rc_reader_open (s, 0, &e) != DP_OK)
+    return NAN;
+  const double d = rc_eye_on (&e, neighbors);
   dp_rc_reader_close (&e);
   return d;
 }
@@ -2665,6 +2710,58 @@ double
 dp_RateConverter_get_lone_eye (const dp_RateConverter_state_t *s)
 {
   return rc_eye (s, 0);
+}
+
+/* The derivative detector's zero and slope, from rc_eye_error(): the
+   zero by secant steps from the data eye, the slope a central difference
+   about it. Its half width is RC_EYE_STEP, where the data eye's parabola
+   reads, and the error is smooth across it (a kink per input sample is
+   1 / S symbol wide; the step is under it from S = 250 on, and the curve's
+   bend there is what the slope is measured to, see the pin). */
+int
+dp_RateConverter_derivative_ted (const dp_RateConverter_state_t *s,
+                                 double *zero, double *slope)
+{
+  dp_rc_reader_t e = { 0 };
+  if (dp_rc_reader_open (s, 0, &e) != DP_OK)
+    return DP_ERR_INVALID;
+  double *q = dp_mallocn (e.rs->num_taps, sizeof *q);
+  if (!q)
+    {
+      dp_rc_reader_close (&e);
+      return DP_ERR_MEMORY;
+    }
+  const double h = RC_EYE_STEP;
+  /* the data eye from the same reader: one build of the tables */
+  double d = rc_eye_on (&e, 1);
+  if (!isfinite (d))
+    d = 0.0;
+  double k = NAN;
+  for (int it = 0; it < RC_EYE_ITERS; it++)
+    {
+      const double lo = rc_eye_error (&e, d - h, q);
+      const double hi = rc_eye_error (&e, d + h, q);
+      const double m0 = rc_eye_error (&e, d, q);
+      k               = (hi - lo) / (2.0 * h);
+      if (!(k < 0.0))
+        {
+          /* no stable zero here: at a stable one e falls as the strobe
+             goes late */
+          k = NAN;
+          break;
+        }
+      const double move = -m0 / k;
+      d += fmax (-0.05, fmin (0.05, move));
+      if (fabs (move) < 1e-7)
+        break;
+    }
+  free (q);
+  dp_rc_reader_close (&e);
+  if (zero)
+    *zero = d;
+  if (slope)
+    *slope = k;
+  return isfinite (k) ? DP_OK : DP_ERR_INVALID;
 }
 
 size_t

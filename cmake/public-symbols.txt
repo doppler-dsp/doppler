@@ -2170,6 +2170,7 @@ qam_constellation function
 qam_scale function
 qam_slice function
 ratesync_loop_take_output function
+ratesync_loop_take_pair function
 ratesync_step function
 ratesync_step_ted function
 symsync_step function

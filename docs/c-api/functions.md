@@ -200,6 +200,7 @@
 * **dp\_RateConverter\_stage\_label** ([**RateConverter\_core.h**](RateConverter__core_8h.md))
 * **dp\_RateConverter\_stages\_value** ([**RateConverter\_core.h**](RateConverter__core_8h.md))
 * **dp\_RateConverter\_state\_bytes** ([**RateConverter\_core.h**](RateConverter__core_8h.md))
+* **dp\_RateConverter\_derivative\_ted** ([**RateConverter\_private.h**](RateConverter__private_8h.md))
 * **dp\_RateConverter\_get\_lone\_eye** ([**RateConverter\_private.h**](RateConverter__private_8h.md))
 * **dp\_RateConverter\_output\_model** ([**RateConverter\_private.h**](RateConverter__private_8h.md))
 * **dp\_rc\_reader\_close** ([**RateConverter\_private.h**](RateConverter__private_8h.md))
@@ -2309,6 +2310,7 @@
 ## r
 
 * **ratesync\_loop\_take\_output** ([**ratesync\_core.h**](ratesync__core_8h.md))
+* **ratesync\_loop\_take\_pair** ([**ratesync\_core.h**](ratesync__core_8h.md))
 * **ratesync\_rate\_bound** ([**ratesync\_core.h**](ratesync__core_8h.md))
 * **ratesync\_step** ([**ratesync\_core.h**](ratesync__core_8h.md))
 * **ratesync\_step\_ted** ([**ratesync\_core.h**](ratesync__core_8h.md))

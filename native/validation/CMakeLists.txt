@@ -216,6 +216,20 @@ dp_gnu_compile_options(validate_ratesync_seed PRIVATE -O3
 add_test(NAME validate_ratesync_seed
          COMMAND validate_ratesync_seed --check)
 
+# Development runs for the derivative-bank detector's start-up (doppler#3491):
+# built so their tables regenerate from the commit, and deliberately not a
+# test; nothing here is certification evidence.
+add_executable(validate_ratesync_derivative_startup
+               ${CMAKE_CURRENT_SOURCE_DIR}/ratesync_derivative_startup.c)
+target_include_directories(validate_ratesync_derivative_startup
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/tests)
+target_link_libraries(validate_ratesync_derivative_startup
+                      PRIVATE doppler_lib_static ${DP_MATH_LIBRARY})
+dp_gnu_compile_options(validate_ratesync_derivative_startup PRIVATE -O3
+                                               -fno-fast-math
+                                               -ffp-contract=off)
+
 # The timing detector's noise spectrum and the closed loop's timing error,
 # against docs/design/symsync.md section 5. Same flags as ratesync_scurve:
 # the statistics are sums of products, and a fused multiply-add would move

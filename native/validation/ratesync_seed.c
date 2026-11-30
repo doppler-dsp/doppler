@@ -157,14 +157,9 @@ run_row (const row_t *w)
   if (!x || !yd || !t || n_x < n_all)
     goto done;
 
-  /* an eye center of the stimulus, on the input's timeline */
-  const double lead_in = 8.0 * w->sps;
-  const double truth
-      = w->pulse == RC_PULSE_RRC
-            ? lead_in + w->tau * w->sps
-            /* held: symbol k is the samples from the first at or past
-               its edge, sps of them */
-            : ceil (lead_in + w->tau * w->sps) + 0.5 * (w->sps - 1.0);
+  /* an eye center of the stimulus, on the input's timeline: symbol 0's
+     center, dp_tx_center()'s (doppler#3473) */
+  const double truth = dp_tx_center (&cfg, 0);
 
   dp_timing_estimate_t e = dp_timing_est_estimate (te, x, n_est);
   res.quality            = e.quality;

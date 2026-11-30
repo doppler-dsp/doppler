@@ -36,8 +36,8 @@
 
 /* One run at loop bandwidth `bn`: the timing error of the first `want`
    symbols, unwrapped, and the detector's output beside each when `ted` is
-   not NULL. A rectangle is sample-and-hold, so its center is half a symbol
-   less half a sample past the origin, and `tau * sps` has to be a whole
+   not NULL. The eye is dp_tx_center()'s (a rectangle is sample-and-hold,
+   centered past its origin, doppler#3473), and `tau * sps` has to be a whole
    number of samples. Returns 1 when all were emitted. */
 static inline int
 rs_settle_run (int pulse, double sps, size_t m, double bn, double tau,
@@ -50,15 +50,12 @@ rs_settle_run (int pulse, double sps, size_t m, double bn, double tau,
   c.tau         = tau;
   c.seed        = seed;
   c.nsym        = want + 40u;
-  double eye    = ((double)c.span + tau) * sps;
   if (pulse == RATESYNC_PULSE_IANDD)
-    {
-      c.pulse = DP_TX_NRZ;
-      eye += 0.5 * (sps - 1.0);
-    }
-  size_t               n = 0;
-  float _Complex      *x = dp_tx_make (&c, NULL, &n);
-  dp_ratesync_state_t *s = dp_ratesync_create (
+    c.pulse = DP_TX_NRZ;
+  double               eye = dp_tx_center (&c, 0);
+  size_t               n   = 0;
+  float _Complex      *x   = dp_tx_make (&c, NULL, &n);
+  dp_ratesync_state_t *s   = dp_ratesync_create (
       sps, pulse, c.beta, c.span, m, 1024, bn, 0.707, RATESYNC_TED_GARDNER);
   size_t ne = 0;
   for (size_t i = 0; x && s && i < n && ne < want; i++)

@@ -150,8 +150,8 @@ extern "C"
   void dp_ratesync_loop_set_cascade (ratesync_loop_t *l, double term_rate,
                                   size_t prime_taps);
 
-  void dp_ratesync_loop_bind_cascade (ratesync_loop_t             *l,
-                                   const dp_RateConverter_state_t *rc);
+  int dp_ratesync_loop_bind_cascade (ratesync_loop_t                *l,
+                                     const dp_RateConverter_state_t *rc);
 
   void dp_ratesync_loop_reset (ratesync_loop_t *l);
 

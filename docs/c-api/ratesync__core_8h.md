@@ -100,7 +100,7 @@ _RateSync — symbol-timing recovery on a matched-filter rate cascade._ [More...
 |  void | [**dp\_ratesync\_get\_state**](#function-dp_ratesync_get_state) (const [**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* state, void \* blob) <br>_Serialize the mutable state into_ `blob` _._ |
 |  double | [**dp\_ratesync\_get\_timing\_error**](#function-dp_ratesync_get_timing_error) (const [**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* state) <br>_Last normalised TED error — the loop stress._  |
 |  int | [**dp\_ratesync\_get\_valid**](#function-dp_ratesync_get_valid) (const [**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* state) <br>_Is the symbol just emitted valid?_  |
-|  void | [**dp\_ratesync\_loop\_bind\_cascade**](#function-dp_ratesync_loop_bind_cascade) ([**ratesync\_loop\_t**](structratesync__loop__t.md) \* l, const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* rc) <br>_Read that geometry straight off a cascade._  |
+|  int | [**dp\_ratesync\_loop\_bind\_cascade**](#function-dp_ratesync_loop_bind_cascade) ([**ratesync\_loop\_t**](structratesync__loop__t.md) \* l, const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* rc) <br>_Read that geometry straight off a cascade._  |
 |  int | [**dp\_ratesync\_loop\_configure**](#function-dp_ratesync_loop_configure) ([**ratesync\_loop\_t**](structratesync__loop__t.md) \* l, double bn, double zeta) <br>_Retune the loop; preserves the integrator (and so the lock)._  |
 |  void | [**dp\_ratesync\_loop\_configure\_lock\_raw**](#function-dp_ratesync_loop_configure_lock_raw) ([**ratesync\_loop\_t**](structratesync__loop__t.md) \* l, size\_t avgs, double up\_thresh, double down\_thresh, uint32\_t n\_up, uint32\_t n\_down) <br>_Set the lock detector's geometry; see_ [_**dp\_ratesync\_configure\_lock\_raw()**_](ratesync__core_8h.md#function-dp_ratesync_configure_lock_raw) _, which forwards here._ |
 |  void | [**dp\_ratesync\_loop\_decide**](#function-dp_ratesync_loop_decide) ([**ratesync\_loop\_t**](structratesync__loop__t.md) \* l, int was, int now) <br>_A lock decision's consequence for the state; called from_ [_**ratesync\_loop\_take\_output()**_](ratesync__core_8h.md#function-ratesync_loop_take_output) _on a loop whose owner acquires._ |
@@ -1057,7 +1057,7 @@ The lock flag, while the loop is tracking and no seed is in progress. With no ac
 
 _Read that geometry straight off a cascade._ 
 ```C++
-void dp_ratesync_loop_bind_cascade (
+int dp_ratesync_loop_bind_cascade (
     ratesync_loop_t * l,
     const dp_RateConverter_state_t * rc
 ) 
@@ -1071,6 +1071,9 @@ Walks `rc` to its terminal stage and forwards its rate and tap count to [**dp\_r
 The terminal stage's nominal rate must be under the steered-rate bound of `rc` (`ctrl_rate_max`, which the owner sets to ratesync\_rate\_bound() before binding): only a loop transient may meet the clamp, never the steady state. A Debug build asserts it here, at each owner's create (doppler#3408); every geometry RateSync and MpskReceiver accept holds it, because both refuse an interpolating terminal stage.
 
 
+The detector's slope is computed here, from `rc`. For RATESYNC\_TED\_DERIVATIVE it is the converter's tables' ([**dp\_RateConverter\_derivative\_ted()**](RateConverter__private_8h.md#function-dp_rateconverter_derivative_ted)), and a converter that cannot give one (no derivative bank, or no stable zero) is refused: a loop left at an unnormalized slope would run at a bandwidth nobody asked for, so the owner's create fails instead.
+
+
 
 
 **Parameters:**
@@ -1078,6 +1081,13 @@ The terminal stage's nominal rate must be under the steered-rate bound of `rc` (
 
 * `l` Must be non-NULL. 
 * `rc` The cascade whose terminal stage the loop steers. 
+
+
+
+**Returns:**
+
+DP\_OK, or DP\_ERR\_INVALID when the detector's slope cannot be computed from `rc` (the loop is then not to be used). 
+
 
 
 

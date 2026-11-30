@@ -135,7 +135,8 @@ run_row (const row_t *w)
   /* the terminal stage's own rate, as the loop reads it */
   ratesync_loop_t lp;
   memset (&lp, 0, sizeof lp);
-  dp_ratesync_loop_bind_cascade (&lp, rd);
+  if (dp_ratesync_loop_bind_cascade (&lp, rd) != DP_OK)
+    return res; /* Gardner's slope: from the pulse, never refused */
   /* the most inputs the seed's symbol can take: half again a symbol */
   const size_t n_ctl = (size_t)(1.5 * w->sps) + 2;
 

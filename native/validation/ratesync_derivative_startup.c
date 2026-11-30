@@ -35,7 +35,8 @@
  * too. A stream is the trial: affected streams and distinct paths are
  * counted apart and never added.
  *
- * Usage:  validate_ratesync_derivative_startup [sweep|seeded|trace]
+ * Usage:  validate_ratesync_derivative_startup
+ *             [sweep|handover|seeded|trace]
  */
 #include "ratesync/ratesync_settle_test.h"
 
@@ -156,7 +157,7 @@ sweep (double esn0, int seeds, size_t n)
               long lk;
               rs_settle_run_acq (RATESYNC_PULSE_IANDD, 8.0, 8, 0.005, 0.0,
                                  seed, n, e, NULL, det, esn0, k / 100.0, &lk,
-                                 0, 0.0, NULL, NULL, NULL, fl);
+                                 0, 0.0, NULL, NULL, NULL, fl, 0);
               outcome_t o = classify (n, lk);
               char      tag[64];
               snprintf (tag, sizeof tag, "  seed %u start %+.2f:", seed,
@@ -181,6 +182,41 @@ sweep (double esn0, int seeds, size_t n)
     }
 }
 
+/* Gardner on the derivative's arms (RC_ARM_SYMBOL): alone (`mode` 2), and
+   handing over to the derivative in place at its first lock declaration
+   (`mode` 1), on the start sweep's streams and starts. The error at the
+   declaration is where Gardner is at the switch. */
+static void
+handover (double esn0, int seeds, size_t n, int mode)
+{
+  int bad_streams = 0;
+  printf ("== %s, rect sps 8 m 8 on RC_ARM_SYMBOL, bn 0.005, Es/N0 %g dB, "
+          "%d streams x 50 starts, %zu symbols\n",
+          mode == 1 ? "gardner -> derivative at first lock" : "gardner alone",
+          esn0, seeds, n);
+  for (int si = 0; si < seeds; si++)
+    {
+      const uint32_t seed = 1001u + 31u * (uint32_t)si;
+      int            bad  = 0;
+      for (int k = -49; k <= 49; k += 2)
+        {
+          long lk;
+          rs_settle_run_acq (RATESYNC_PULSE_IANDD, 8.0, 8, 0.005, 0.0, seed, n,
+                             e, NULL, RATESYNC_TED_DERIVATIVE, esn0, k / 100.0,
+                             &lk, 0, 0.0, NULL, NULL, NULL, fl, mode);
+          outcome_t o = classify (n, lk);
+          char      tag[64];
+          snprintf (tag, sizeof tag, "  seed %u start %+.2f:", seed,
+                    k / 100.0);
+          print_outcome (tag, &o);
+          bad += strcmp (o.label, "eye") != 0 || o.moved;
+        }
+      printf ("  seed %u: %d starts not 'eye'\n", seed, bad);
+      bad_streams += bad > 0;
+    }
+  printf ("  %d of %d streams with a start not 'eye'\n", bad_streams, seeds);
+}
+
 /* The built-in acquisition seeding the loop: one start, one stream a
    trial, fresh seeds. The three block lengths reuse the same streams. */
 static void
@@ -200,7 +236,7 @@ seeded (double esn0, int streams, size_t n)
             rs_settle_run_acq (RATESYNC_PULSE_IANDD, 8.0, 8, 0.005, 0.0,
                                5001u + 31u * (uint32_t)si, n, e, NULL, det,
                                esn0, 0.45, &lk, blocks[b], 0.05, &ho, NULL,
-                               &ha, fl);
+                               &ha, fl, 0);
             outcome_t o = classify (n, lk);
             if (strcmp (o.label, "eye") != 0)
               {
@@ -250,7 +286,7 @@ trace (void)
       long lk;
       rs_settle_run_acq (RATESYNC_PULSE_IANDD, 8.0, 8, 0.005, 0.0, seeds[r],
                          NMAX, e, NULL, RATESYNC_TED_DERIVATIVE, 4.0,
-                         starts[r], &lk, 0, 0.0, NULL, NULL, NULL, fl);
+                         starts[r], &lk, 0, 0.0, NULL, NULL, NULL, fl, 0);
       outcome_t o = classify (NMAX, lk);
       char      tag[64];
       snprintf (tag, sizeof tag, "seed %u start %+.2f:", seeds[r], starts[r]);
@@ -276,6 +312,13 @@ main (int argc, char **argv)
       sweep (4.0, 8, 8000);
       sweep (7.0, 4, 8000);
     }
+  if (!strcmp (what, "handover") || !strcmp (what, "all"))
+    for (int mode = 2; mode >= 1; mode--)
+      {
+        handover (INFINITY, 2, 8000, mode);
+        handover (4.0, 8, 8000, mode);
+        handover (7.0, 4, 8000, mode);
+      }
   if (!strcmp (what, "seeded") || !strcmp (what, "all"))
     seeded (4.0, 1000, 9000);
   if (!strcmp (what, "trace") || !strcmp (what, "all"))

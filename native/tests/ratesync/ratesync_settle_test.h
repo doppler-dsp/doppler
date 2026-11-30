@@ -45,7 +45,8 @@ rs_settle_run_acq (int pulse, double sps, size_t m, double bn, double tau,
                    uint32_t seed, size_t want, double *e, double *ted,
                    int detector, double esn0_db, double start, long *locked_at,
                    size_t acq_symbols, double acq_quality, double *handoff,
-                   double *lstat, long *handoff_at, unsigned char *lflag)
+                   double *lstat, long *handoff_at, unsigned char *lflag,
+                   int handover)
 {
   dp_tx_cfg_t c = dp_tx_defaults ();
   c.sps         = sps;
@@ -79,6 +80,21 @@ rs_settle_run_acq (int pulse, double sps, size_t m, double bn, double tau,
     }
   dp_ratesync_state_t *s = dp_ratesync_create (sps, pulse, c.beta, c.span, m,
                                                1024, bn, 0.707, detector);
+  /* `handover` (a development configuration, not a shipped one): the
+     derivative's converter (RC_ARM_SYMBOL), the loop run as Gardner on it
+     with Gardner's own slope, switched in place to the derivative, with
+     its slope from the tables, at the first lock declaration; nothing is
+     reset. `detector` must be RATESYNC_TED_DERIVATIVE. `handover` 2 runs
+     Gardner on those arms and never switches. */
+  double deriv_scale = 0.0;
+  if (s && handover)
+    {
+      deriv_scale = s->loop.ted_scale;
+      s->loop.ted = RATESYNC_TED_GARDNER;
+      const double k
+          = dp_symsync_ted_slope (RATESYNC_TED_GARDNER, pulse, c.beta, c.span);
+      s->loop.ted_scale = 1.0 / k;
+    }
   /* a start `start` symbols late of the eye, when finite: the seed places
      the loop there, at any fraction (the stimulus moves only by whole
      samples); otherwise RateSync's own start */
@@ -117,6 +133,12 @@ rs_settle_run_acq (int pulse, double sps, size_t m, double bn, double tau,
             lflag[ne] = (unsigned char)s->loop.lock.locked;
           if (locked_at && *locked_at < 0 && s->loop.lock.locked)
             *locked_at = (long)ne;
+          if (handover == 1 && s->loop.ted == RATESYNC_TED_GARDNER
+              && s->loop.lock.locked)
+            {
+              s->loop.ted       = RATESYNC_TED_DERIVATIVE;
+              s->loop.ted_scale = deriv_scale;
+            }
           if (handoff && isnan (*handoff) && s->loop.state == RATESYNC_TRACKING
               && !s->loop.seed_left)
             {
@@ -143,7 +165,7 @@ rs_settle_run_from (int pulse, double sps, size_t m, double bn, double tau,
 {
   return rs_settle_run_acq (pulse, sps, m, bn, tau, seed, want, e, ted,
                             detector, esn0_db, start, locked_at, 0, 0.0, NULL,
-                            NULL, NULL, NULL);
+                            NULL, NULL, NULL, 0);
 }
 
 /* rs_settle_run_from() from RateSync's own start. */

@@ -87,6 +87,51 @@ dead_tail (const float _Complex *x, size_t n, double amp)
   return d;
 }
 
+/* dp_tx_center() against physics (doppler#3473): for an isolated NRZ
+   symbol (both neighbors of the other sign), the held run is read off the
+   waveform, and its centroid -- where a matched rectangle's output peaks --
+   is compared with the helper. Exact at a whole sps; at a fractional sps
+   within half a sample per symbol and, over the record, zero on average.
+   Returns the worst |difference|; *mean gets the signed mean. */
+static double
+center_vs_run (double sps, double tau, double *mean, size_t *n_iso)
+{
+  dp_tx_cfg_t c         = dp_tx_defaults ();
+  c.pulse               = DP_TX_NRZ;
+  c.sps                 = sps;
+  c.tau                 = tau;
+  c.nsym                = 1200;
+  int8_t         *sy    = malloc (c.nsym);
+  size_t          n     = 0;
+  float _Complex *x     = sy ? dp_tx_make (&c, sy, &n) : NULL;
+  double          worst = 0.0, sum = 0.0;
+  size_t          iso = 0;
+  for (size_t k = 1; x && k + 1 < c.nsym; k++)
+    {
+      if (sy[k - 1] == sy[k] || sy[k + 1] == sy[k])
+        continue;
+      /* a point inside the run, from the nominal origin and half a symbol */
+      long i = lround (((double)k + (double)c.span + c.tau) * c.sps * c.rate
+                       + 0.5 * c.sps * c.rate);
+      const float v = crealf (x[i]);
+      long        a = i, b = i;
+      while (a > 0 && crealf (x[a - 1]) == v)
+        a--;
+      while ((size_t)(b + 1) < n && crealf (x[b + 1]) == v)
+        b++;
+      const double d = dp_tx_center (&c, k) - 0.5 * (double)(a + b);
+      sum += d;
+      if (fabs (d) > worst)
+        worst = fabs (d);
+      iso++;
+    }
+  free (x);
+  free (sy);
+  *mean  = iso ? sum / (double)iso : NAN;
+  *n_iso = iso;
+  return iso ? worst : INFINITY;
+}
+
 int
 main (void)
 {
@@ -460,6 +505,19 @@ main (void)
     DP_CHECK_MSG (c.nsym == 0, "nsym has no default — a record length is "
                                "always stated");
     DP_CHECK (c.seed != 0);
+  }
+
+  /* ── dp_tx_center is the held run's centroid (doppler#3473) ────────── */
+  {
+    double mean = 0.0;
+    size_t iso  = 0;
+    /* even and odd whole sps: exact, symbol by symbol */
+    DP_CHECK (center_vs_run (8.0, 0.0, &mean, &iso) == 0.0 && iso > 100);
+    DP_CHECK (center_vs_run (7.0, 0.25, &mean, &iso) == 0.0 && iso > 100);
+    /* fractional sps: within half a sample each, zero on average */
+    const double w = center_vs_run (6.37, 0.1, &mean, &iso);
+    DP_CHECK (iso > 100 && w <= 0.5);
+    DP_CHECK_NEAR (mean, 0.0, 0.05);
   }
 
   DP_TEST_END ("test_dp_tx");

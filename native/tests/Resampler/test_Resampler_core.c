@@ -1,5 +1,6 @@
 #include "doppler/Resampler/Resampler_core.h"
 #include "doppler/dp_complex.h"
+#include "dp_round_test.h"
 #include "dp_test.h"
 #include <float.h>
 #include <math.h>
@@ -23,30 +24,6 @@
      order (measured at 1 float32 ULP, #3462's flag bisection);
    - a dbank over the built-in 4096 x 19 bank is read the same way;
    - every arm is in range. */
-
-/* Worst |a - b| over the bound T * FLT_EPSILON * sum|h[arm]| * max|x|,
-   per output, for the bank the values were read from: <= 1 holds. */
-static double
-worst_ratio (const float _Complex *a, const float _Complex *b,
-             const uint32_t *arm, size_t n, const float *bank, size_t P,
-             size_t T, float xmax)
-{
-  double worst = 0.0;
-  for (size_t j = 0; j < n; j++)
-    {
-      if (arm[j] >= P)
-        return INFINITY;
-      double hsum = 0.0;
-      for (size_t t = 0; t < T; t++)
-        hsum += fabs ((double)bank[arm[j] * T + t]);
-      const double tol = (double)T * FLT_EPSILON * hsum * xmax;
-      const double r   = cabs ((double _Complex)a[j] - (double _Complex)b[j])
-                         / (tol > 0.0 ? tol : DBL_MIN);
-      if (r > worst)
-        worst = r;
-    }
-  return worst;
-}
 
 static int
 test_create_banks_and_pair (void)
@@ -107,8 +84,10 @@ test_create_banks_and_pair (void)
       live |= crealf (d1[j]) != 0.0f || cimagf (d1[j]) != 0.0f;
     }
   DP_CHECK_MSG (arm_ok, "every arm is in range");
-  const double ry = worst_ratio (o0, o1, arm, (size_t)n0, b, P, T, xmax);
-  const double rd = worst_ratio (d1, od, arm, (size_t)n0, d, P, T, xmax);
+  const double ry
+      = dp_round_worst_ratio (o0, o1, arm, (size_t)n0, b, P, T, xmax);
+  const double rd
+      = dp_round_worst_ratio (d1, od, arm, (size_t)n0, d, P, T, xmax);
   printf ("pair vs single-bank calls, worst |diff| / bound: y %.3g, dy %.3g\n",
           ry, rd);
   DP_CHECK_MSG (ry <= 1.0, "the pair's out is execute_ctrl's, to rounding");
@@ -146,7 +125,8 @@ test_create_banks_and_pair (void)
   int blive = 0;
   for (int64_t j = 0; j < m1; j++)
     blive |= crealf (d1[j]) != 0.0f || cimagf (d1[j]) != 0.0f;
-  const double rb = worst_ratio (d1, od, arm, (size_t)m1, big, BP, BT, xmax);
+  const double rb
+      = dp_round_worst_ratio (d1, od, arm, (size_t)m1, big, BP, BT, xmax);
   printf ("dbank over the built-in bank, worst |diff| / bound: %.3g\n", rb);
   DP_CHECK_MSG (blive && rb <= 1.0,
                 "a dbank over the built-in bank is read at its arm");

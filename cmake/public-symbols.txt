@@ -78,7 +78,6 @@ dp_RateConverter_get_count_lag function
 dp_RateConverter_get_data_eye function
 dp_RateConverter_get_full_scale function
 dp_RateConverter_get_group_delay function
-dp_RateConverter_get_lone_eye function
 dp_RateConverter_get_memory function
 dp_RateConverter_get_narrow_pulse function
 dp_RateConverter_get_rate function
@@ -87,7 +86,6 @@ dp_RateConverter_get_step function
 dp_RateConverter_has_derivative function
 dp_RateConverter_num_bank_shape function
 dp_RateConverter_num_stages function
-dp_RateConverter_output_model function
 dp_RateConverter_reset function
 dp_RateConverter_response function
 dp_RateConverter_response_len function

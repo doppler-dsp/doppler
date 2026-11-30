@@ -15,6 +15,7 @@
  */
 
 #include "doppler/RateConverter/RateConverter_core.h"
+#include "doppler/RateConverter/RateConverter_private.h"
 #include "doppler/cic/cic_core.h"
 #include "doppler/fir/fir_core.h"
 #include "doppler/hbdecim/hbdecim_core.h"

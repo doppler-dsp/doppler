@@ -33,6 +33,7 @@ Here is a list of all files with brief descriptions:
                 * **file** [**HalfbandDecimatorR2C\_core.h**](HalfbandDecimatorR2C__core_8h.md) _Real-input halfband 2:1 decimator with an fs/4 shift: F32 in, CF32 out (adapter over hbdecim\_r2c\_core)._     
             * **dir** [**RateConverter**](dir_f243cfbf2f82d96e6953dd99cc2498dd.md)     
                 * **file** [**RateConverter\_core.h**](RateConverter__core_8h.md) _Optimal-speed rate conversion cascade._     
+                * **file** [**RateConverter\_private.h**](RateConverter__private_8h.md) _A matched RateConverter's sizing internals: the lone-symbol eye and the outputs as a linear map._     
             * **dir** [**Resampler**](dir_9b0990bb8296ade48d8f038050fb64f1.md)     
                 * **file** [**Resampler\_core.h**](Resampler__core_8h.md) _Continuously-variable polyphase resampler, CF32 IQ._     
             * **dir** [**acc\_cf64**](dir_d950eea1844c6f23a7b4df3cf640e9a2.md)     

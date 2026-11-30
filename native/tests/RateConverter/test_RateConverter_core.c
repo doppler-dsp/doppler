@@ -1797,8 +1797,12 @@ test_rectangle_arms_follow_the_fraction (void)
  * before a push that emits one output), so the two agree to float
  * rounding on the rectangle (measured under 3e-7; bound 2e-6, and 2e-5 on
  * dy); the root-raised cosine adds its r(v) table's linear interpolation
- * at 1/256 of a symbol (measured under 8e-5 on y and 1e-3 on dy; bounds
- * 5e-4 and 5e-3). Its
+ * at 1/256 of a symbol across the steps that cutting the transmitted pulse
+ * at the span puts in r(v), one where each tap of the stages ahead places
+ * a pulse's edge: on the sps 8 plan (halfbands ahead) the
+ * places fall on the table's nodes and it is 4e-7; behind a CIC (67.3)
+ * 7e-5 on y and 1e-3 on dy, and a 16 times finer table takes it to 4e-7
+ * (measured), at 7 times the time. Bounds 5e-4 and 5e-3. Its
  * transmitted pulse is the converter's own: the root-raised cosine cut at
  * the span. One model call describes a run of OM_RUN consecutive outputs,
  * whose places on the bank grid all follow from the first's. The noise

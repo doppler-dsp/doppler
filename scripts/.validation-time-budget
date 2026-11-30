@@ -60,7 +60,7 @@
 # Recorded 2026-09-12 from the `sweep validators` job, run 34712193774.
 
 validate_async_dsss_pool_ghosts         34.1  # CI's sweep job on #3298 (run 45313556202): 34.1 s; was a dev-box estimate (9.4 s x 1.77). The 415.1 ghost populations spot check: forced k = 0 and 2, a second emitter at two levels, the pool alone, and the refine-off k = 2 draw that pins the ghost rule's release, 2.8 GHz, one draw each
-validate_async_dsss_receiver_refine     12.6  # NEW: the 415.1 refine spot check, 300 noise dwells and the static 7 dB hand-over grid (20 offsets, both arms) at 2.8 GHz: 7.1 s on the dev box, scaled by validate_async_dsss_receiver_ber's CI/dev ratio (1.77) until CI's sweep job measures it
+validate_async_dsss_receiver_refine     22.9  # CI's sweep job, four runners (#3421, #3425, #3468 and its rerun): 18.37, 23.58, 23.68, 18.40 s, x1.75-1.86 of each run's median ratio; was 12.6, a dev-box estimate (7.1 s x 1.77) awaiting this measurement (#3447 review)
 validate_async_dsss_receiver_release    10.8  # CI's sweep job on #3104 (the Dll block correlate), two runners: 10.78 and 7.82 s; was 19.7
 validate_async_dsss_receiver_lock        4.5  # the 415.1 point (a27679669) after the code-lock rows left --check (they assert nothing there, #3134): 2.11 s on swiftgo, times CI's own ratio for this check on #3298 (run 45313556202: 13.8 s against 6.44 s), until CI's sweep job measures it; was 2.5 at the old point (#3104)
 validate_async_dsss_receiver_ber        47.4  # RAISED (the error-rate window, async-dsss-receiver.md): a burst runs until its five flags sustain, then 5 s scored, and the pool row's one draw until each held receiver has scored 5 s from its lock (was a fixed 2 s), plus the loop's worst-start edge derived once for the budget check (2.5 s): 26.8 s on the dev box, scaled by this line's CI/dev ratio (1.77). Was 14.6: CI's sweep job on #3104 (the Dll block correlate), two runners: 14.61 and 10.49 s; was 21.9. RAISED (carrier_window, SPEC): the 415.1-B-1 pool rows add one 2 s draw at 2.8 GHz, 7 dB, for each carrier window, 5.5 s on the dev box (6.9 -> 12.35 s, two runs); scaled by this line's own CI/dev ratio (12.2 / 6.9 = 1.77). Was 12.2: CI's sweep job on #2497's merged head adac7522a.
@@ -88,13 +88,13 @@ validate_tracker_through_window         10.1
 validate_acq_block_coherent             21.4  # its Pfa row went 100 -> 400 blocks (doppler#2218 review): +2.8 s here x the 2.35 CI factor, so it DETECTS the native pricing instead of pinning one draw
 validate_costas_pullin                  11.9
 validate_dll_aid_jitter                  1.6  # CI's sweep job on #3104 (the Dll block correlate), two runners: 1.61 and 1.14 s; was 1.6
-validate_rx_battery                      3.5
+validate_rx_battery                      6.0  # CI's sweep job, four runners (#3421, #3425, #3468 and its rerun): 4.82, 6.02, 6.02, 5.06 s, x1.70-1.73 of each run's median ratio; was 3.5 (#3447 review)
 validate_rx_coding_gain                  8.4
 validate_refine_bias                     8.0
 validate_carrier_mpsk_jitter             4.4
 validate_ber_despreader                  3.7
 validate_dll_jitter                      0.8
-validate_mpsk_receiver_real_ber          0.9
+validate_mpsk_receiver_real_ber          1.5  # CI's sweep job, four runners (#3421, #3425, #3468 and its rerun): 1.17, 1.54, 1.53, 1.23 s, x1.62-1.69 of each run's median ratio; was 0.9 (#3447 review)
 validate_rx_frame_fer                    0.8
 validate_costas_jitter                   2.0  # RAISED 0.7 -> 2.0 s (#3127): the check runs both loop orders and adds the noise-gain rows against dp_state_filter_loop_bandwidth(); CI's sweep job read 2.03, 2.13 and 1.16 s on three runs.
 validate_state_filter_loop              0.5

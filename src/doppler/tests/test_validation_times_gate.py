@@ -15,12 +15,15 @@ fixture     PR      sweep      the row's outcome under the old rule
 green3421   #3421   369.1 s    0.80 s, passed
 red3425     #3425   467.8 s    1.01 s, failed (x2.02)
 red3468     #3468   470.1 s    1.01 s, failed (x2.02)
+rerun3468   #3468   366.1 s    0.82 s, passed (the same commit, rerun)
 ==========  ======  =========  ========================================
 """
 
 from __future__ import annotations
 
 import importlib.util
+import math
+import statistics
 from typing import TYPE_CHECKING
 
 import pytest
@@ -33,7 +36,7 @@ if TYPE_CHECKING:
 REPO = repo_root(__file__)
 SCRIPTS = REPO / "scripts"
 FIXTURES = REPO / "src" / "doppler" / "tests" / "fixtures" / "validation_times"
-RUNS = ("green3421", "red3425", "red3468")
+RUNS = ("green3421", "red3425", "red3468", "rerun3468")
 ROW = "validate_mpsk_receiver_ber"
 
 
@@ -69,13 +72,28 @@ def test_the_runner_moves_the_speed_not_the_verdict(gate: ModuleType) -> None:
     """Under the table #3425 and #3468 failed on, the row reads the same."""
     budget = _budget(gate)
     budget[ROW] = (0.5, "")
-    rel = []
+    runs = []
     for name in RUNS:
         ran = _run(gate, name)
-        speed = gate.run_speed(ran, budget)
-        rel.append(ran[ROW] / budget[ROW][0] / speed)
-    # raw ratios 1.60, 2.02, 2.02; read against each run's own speed
-    assert max(rel) / min(rel) < 1.02, rel
+        runs.append((ran, gate.run_speed(ran, budget)))
+
+    def spread(t: str, normalized: bool) -> float:
+        r = [
+            ran[t] / budget[t][0] / (speed if normalized else 1.0)
+            for ran, speed in runs
+        ]
+        return math.log(max(r) / min(r))
+
+    # The yardstick is the runs' own noise: the median row's spread across
+    # the runners once each is read against its run (0.082 in log terms
+    # measured, over the 52 rows that never read 0.00 s).
+    rows = [t for t in budget if all(ran.get(t, 0.0) > 0 for ran, _ in runs)]
+    noise = statistics.median(spread(t, True) for t in rows)
+    # Raw, the runners spread this row far past that noise (0.233, x1.26);
+    # read against each run's speed it is no noisier than a typical row
+    # (0.029).
+    assert spread(ROW, False) > 2 * noise
+    assert spread(ROW, True) <= noise
 
 
 @pytest.mark.parametrize("name", RUNS)
@@ -105,3 +123,20 @@ def test_too_few_rows_read_no_speed(gate: ModuleType) -> None:
     over, _, speed = gate.judge(ran, budget, strict=True)
     assert speed == 1.0
     assert [o[0] for o in over] == ["t2"]
+
+
+def test_a_fast_runner_flags_no_stale_row(gate: ModuleType) -> None:
+    """Every row x0.35 is a fast runner, not a table gone stale."""
+    ran = {t: s * 0.35 for t, s in _run(gate, "red3468").items()}
+    _, stale, _ = gate.judge(ran, _budget(gate), strict=True)
+    assert stale == []
+
+
+def test_a_row_cheaper_than_its_run_is_stale(gate: ModuleType) -> None:
+    """One row of 2 s or more at x0.3 of its run is a waiver to re-record."""
+    ran = _run(gate, "red3468")
+    row = "validate_acq_rate_pd"
+    assert _budget(gate)[row][0] >= gate.STALE_FLOOR_S
+    ran[row] *= 0.3
+    _, stale, _ = gate.judge(ran, _budget(gate), strict=True)
+    assert [x[0] for x in stale] == [row]

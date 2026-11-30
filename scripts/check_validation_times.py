@@ -51,9 +51,11 @@ half the rows changed. What this gives up: a change that slows EVERY
 validator alike reads as a slow runner here. That is a library-wide
 regression, and `make bench-ab` is the instrument for it. A floor for
 sub-second rows was the other option and is not this: a bare process
-starts in about a millisecond, so a floor derived from start-up cost covers
-nothing, and one large enough to cover a 0.5 s row would hide a real x3 on
-every row under it.
+starts in 0.39 ms (1000 spawns of an empty C program, aarch64 dev box,
+2026-11-29), so a floor derived from start-up cost covers nothing, and
+one large enough to cover a 0.5 s row would hide a real x3 on every row
+under it.
+
 The deterministic successor -- gate each validator's WORK COUNT, which is a
 property of the source and not of the machine -- is doppler#1328.
 

@@ -226,7 +226,7 @@ function fmtFreq(hz) {
   return `${hz.toFixed(0)}`;
 }
 
-function drawSpectrum(db, fsOut, centerFreq, holdTrace) {
+function drawSpectrum(db, span, centerFreq, holdTrace) {
   const W = specCanvas.width;
   const H = specCanvas.height;
   const N = db.length;
@@ -261,7 +261,7 @@ function drawSpectrum(db, fsOut, centerFreq, holdTrace) {
   for (let i = 0; i <= 4; i++) {
     const frac = i / 4;
     const x = PAD.l + frac * pw;
-    const freq = centerFreq + (frac - 0.5) * fsOut;
+    const freq = centerFreq + (frac - 0.5) * span;
     specCtx.fillStyle = "#8b949e";
     specCtx.fillText(fmtFreq(freq), x, H - PAD.b + 4*dpr);
     specCtx.strokeStyle = "rgba(48,54,61,0.8)";
@@ -368,9 +368,9 @@ function tick() {
   const f = frames[frameIdx];
   frameIdx = (frameIdx + 1) % frames.length;
 
-  const { db, fs_out: fsOut, center_freq: centerFreq } = f;
+  const { db, span, center_freq: centerFreq } = f;
 
-  drawSpectrum(db, fsOut, centerFreq, null);
+  drawSpectrum(db, span, centerFreq, null);
   drawWaterfall(db);
 
   fpsCnt++;

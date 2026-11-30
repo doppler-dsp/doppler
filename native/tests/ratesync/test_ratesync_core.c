@@ -21,6 +21,7 @@
 #include "doppler/detection/detection_core.h"
 #include "doppler/lockdet/lockdet_core.h"
 #include "doppler/ratesync/ratesync_core.h"
+#include "doppler/ratesync/ratesync_private.h"
 #include "dp_test.h"
 
 #include "dp_sym_test.h" /* EVM / M2M4 / settling — the shared primitives */
@@ -1595,6 +1596,139 @@ _primed (const dp_ratesync_state_t *s)
    (`r / m` for `r / (m + r)`) -> (2); its sign -> (2); the on-time outputs
    picked one early -> (2); the next output placed by the count of outputs
    and not by the accumulator -> (3), the second seed. */
+/* dp_ratesync_loop_seed_eye(), read back from the loop it seeds: the
+ * output count gives the seed's whole part and the control its fraction
+ * (dp_ratesync_loop_seed(): ctrl = (R + held) m / (m + r) - R), so the
+ * seed is recovered without restating the conversion. Expected: the eye's
+ * distance past t_next, wrapped into one symbol, in output periods at the
+ * rate the loop holds. Eyes at 0, +0.3, -0.49, +3.7 and -2.2 symbols from
+ * t_next, the held rate kept and set. Bound: the recovery divides by
+ * ctrl + R and multiplies by m, so rounding is a few ulps of m; 1e-9 of an
+ * output is far under that and far over it. */
+static void
+test_seed_eye_direct (void)
+{
+  const double         offs[5] = { 0.0, 0.3, -0.49, 3.7, -2.2 };
+  dp_ratesync_state_t *s
+      = dp_ratesync_create (8.0, RATESYNC_PULSE_IANDD, 0.35, 8, 8, 1024, 0.01,
+                            0.707, RATESYNC_TED_GARDNER);
+  DP_CHECK (s != NULL);
+  if (!s)
+    return;
+  ratesync_loop_t *l     = &s->loop;
+  double           worst = 0.0;
+  for (int set = 0; set <= 1; set++)
+    for (int i = 0; i < 5; i++)
+      {
+        const double rate   = set ? 0.01 : 0.0;
+        const double t_next = 1000.25;
+        dp_ratesync_reset (s);
+        const double per = s->decim / (l->term_rate * (1.0 + rate));
+        const double sym = per * (double)l->m;
+        const double eye = t_next + offs[i] * sym;
+        DP_CHECK (
+            dp_ratesync_loop_seed_eye (l, s->decim, t_next, eye, rate, set)
+            == DP_OK);
+        double want = fmod (offs[i] * (double)l->m, (double)l->m);
+        if (want < 0.0)
+          want += (double)l->m;
+        const double m    = (double)l->m;
+        const double held = l->lf.integ * l->term_rate;
+        const double r
+            = m * (l->term_rate + held) / (l->ctrl + l->term_rate) - m;
+        const size_t k   = (l->prime_left % l->m + l->m - l->out_count) % l->m;
+        const double got = (double)k + r;
+        const double err = fabs (got - want);
+        worst            = err > worst ? err : worst;
+        DP_CHECK (err < 1e-9);
+      }
+  printf ("  seed_eye: 10 eyes, seeds within %.1e of an output\n", worst);
+  /* refused, with nothing changed */
+  const double c0 = l->ctrl;
+  DP_CHECK (dp_ratesync_loop_seed_eye (l, s->decim, 0.0, NAN, 0.0, 0)
+            == DP_ERR_INVALID);
+  DP_CHECK (dp_ratesync_loop_seed_eye (l, s->decim, 0.0, 1.0, 0.6, 1)
+            == DP_ERR_INVALID);
+  DP_CHECK (l->ctrl == c0);
+  dp_ratesync_destroy (s);
+}
+
+/* The built-in acquisition places the strobe where the eye is: a
+ * noiseless, alternating NRZ (on dp_tx's own sample-to-symbol mapping,
+ * so its eye is dp_tx_center()'s) has a pure symbol-rate line, so the
+ * estimate's own error is far under a sample. The block's origin is one
+ * input, 1 / sps = 0.125 symbol here; a bound of a quarter of it, 0.031,
+ * separates an origin one input off by 0.094 either way, chosen before
+ * the run from that distance alone. `chunk` splits the stream into
+ * steps() calls of that many inputs, so an attempt spans several. */
+static void
+acq_placement (size_t chunk)
+{
+  dp_tx_cfg_t c     = dp_tx_defaults ();
+  c.pulse           = DP_TX_NRZ;
+  c.sps             = 8.0;
+  c.nsym            = 1200;
+  c.seed            = 3u;
+  size_t          n = 0;
+  float _Complex *x = dp_tx_make (&c, NULL, &n);
+  DP_CHECK (x != NULL);
+  if (!x)
+    return;
+  const double lead = (double)c.span * c.sps;
+  for (size_t i = 0; i < n; i++)
+    {
+      const double k = floor (((double)i - lead) / c.sps - c.tau);
+      if (k >= 0.0)
+        x[i] = fmod (k, 2.0) ? -1.0f : 1.0f;
+    }
+  const double         eye0 = dp_tx_center (&c, 0);
+  dp_ratesync_state_t *s
+      = dp_ratesync_create (8.0, RATESYNC_PULSE_IANDD, 0.35, 8, 8, 1024, 0.01,
+                            0.707, RATESYNC_TED_GARDNER);
+  DP_CHECK (s != NULL);
+  if (!s)
+    return;
+  DP_CHECK (dp_ratesync_configure_acquisition (s, 64, 0.05) == DP_OK);
+  ratesync_loop_t *l   = &s->loop;
+  double           err = NAN;
+  float _Complex out[512];
+  /* the attempt through steps() calls of `chunk` inputs, until the seed
+     is behind the loop */
+  size_t i = 0;
+  while (i < n && !(l->state == RATESYNC_TRACKING && !l->seed_left))
+    {
+      const size_t k = chunk < n - i ? chunk : n - i;
+      (void)dp_ratesync_steps (s, x + i, k, out, 512);
+      i += k;
+    }
+  /* then one input a call, so the next strobe's read instant is known */
+  for (; i < n && isnan (err); i++)
+    {
+      const double next  = dp_ratesync_next_read (s);
+      const double per   = s->decim / (l->term_rate + l->ctrl);
+      const size_t ahead = (l->m - l->out_count % l->m) % l->m;
+      if (dp_ratesync_steps (s, x + i, 1, out, 512))
+        {
+          const double d = (next + (double)ahead * per - eye0) / c.sps;
+          err            = d - floor (d + 0.5);
+        }
+    }
+  printf ("  acquisition, chunks of %zu: first tracked strobe %+.4f symbol "
+          "from the eye (bound 0.031)\n",
+          chunk, err);
+  DP_CHECK (fabs (err) < 0.25 / 8.0);
+  free (x);
+  dp_ratesync_destroy (s);
+}
+
+static void
+test_acquisition_places_the_strobe (void)
+{
+  acq_placement (1);
+  acq_placement (37);   /* a 64-symbol block spans 14 calls */
+  acq_placement (1000); /* and one call spans the whole attempt */
+}
+
 static void
 test_seed (void)
 {
@@ -2379,6 +2513,8 @@ main (int argc, char **argv)
   test_settle_time ();
   test_settle_time_from_an_offset ();
   test_seed ();
+  test_seed_eye_direct ();
+  test_acquisition_places_the_strobe ();
   test_lifecycle ();
 
   DP_TEST_END ("test_ratesync_core");

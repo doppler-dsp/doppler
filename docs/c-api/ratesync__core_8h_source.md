@@ -173,6 +173,10 @@ extern "C"
                                  double t_next, double eye, double rate,
                                  int set_rate);
 
+  int dp_ratesync_acquire_block (dp_timing_est_state_t *est, size_t symbols,
+                                 double quality, int *run, uint64_t *origin,
+                                 uint64_t index, float _Complex x,
+                                 double *eye);
 
   void dp_ratesync_loop_decide (ratesync_loop_t *l, int was, int now);
 

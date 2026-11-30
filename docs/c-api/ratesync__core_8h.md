@@ -82,6 +82,7 @@ _RateSync — symbol-timing recovery on a matched-filter rate cascade._ [More...
 
 | Type | Name |
 | ---: | :--- |
+|  int | [**dp\_ratesync\_acquire\_block**](#function-dp_ratesync_acquire_block) ([**dp\_timing\_est\_state\_t**](structdp__timing__est__state__t.md) \* est, size\_t symbols, double quality, int \* run, uint64\_t \* origin, uint64\_t index, float \_Complex x, double \* eye) <br>_One input to a feedforward acquisition's block, and the eye when a block passes._  |
 |  void | [**dp\_ratesync\_acquire\_push**](#function-dp_ratesync_acquire_push) ([**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* state, float \_Complex x) <br>_Hand one input to the estimator while the loop is not tracking, and seed the loop from the block that passes._  |
 |  int | [**dp\_ratesync\_configure**](#function-dp_ratesync_configure) ([**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* state, double bn, double zeta) <br>_Recompute the loop gains for a new bandwidth/damping, keeping the timing estimate._  |
 |  int | [**dp\_ratesync\_configure\_acquisition**](#function-dp_ratesync_configure_acquisition) ([**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* state, size\_t symbols, double quality) <br>_Turn the built-in acquisition on, or off._  |
@@ -311,6 +312,57 @@ then tracking"). A loop with no estimator beside it ([**dp\_ratesync\_loop\_set\
 <hr>
 ## Public Functions Documentation
 
+
+
+
+### function dp\_ratesync\_acquire\_block 
+
+_One input to a feedforward acquisition's block, and the eye when a block passes._ 
+```C++
+int dp_ratesync_acquire_block (
+    dp_timing_est_state_t * est,
+    size_t symbols,
+    double quality,
+    int * run,
+    uint64_t * origin,
+    uint64_t index,
+    float _Complex x,
+    double * eye
+) 
+```
+
+
+
+The block logic every owner of the loop runs while it acquires: the first input of an acquisition (`*run` 0) resets the estimator and marks its index as the block's origin, so the estimate's `eye` counts from there; a block of `symbols` symbols (at the estimator's TIMING\_EST\_MATCHED\_SPS) is closed, and one whose quality is at or above `quality` returns its eye on the owner's timeline. A block that does not pass is dropped and the next one starts on the next input. Seeding from the eye ([**dp\_ratesync\_loop\_seed\_eye()**](ratesync__core_8h.md#function-dp_ratesync_loop_seed_eye)) ends the acquisition, and the owner clears `*run` then.
+
+
+
+
+**Parameters:**
+
+
+* `est` A matched estimator ([**dp\_timing\_est\_create\_matched()**](timing__est__core_8h.md#function-dp_timing_est_create_matched)). 
+* `symbols` Symbols a block estimates over, &gt; 0. 
+* `quality` The pass figure, in (0, 1). 
+* `run` The owner's acquisition flag, kept in its state. 
+* `origin` The owner's block origin, kept in its state. 
+* `index` This input's index on the owner's timeline. 
+* `x` The input. 
+* `eye` Receives the eye when the return is 1. 
+
+
+
+**Returns:**
+
+1 when this input closed a block that passed, else 0. 
+
+
+
+
+
+        
+
+<hr>
 
 
 

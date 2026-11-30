@@ -1613,6 +1613,7 @@
 * **dp\_psd\_snr** ([**psd\_core.h**](psd__core_8h.md))
 * **dp\_psd\_state\_bytes** ([**psd\_core.h**](psd__core_8h.md))
 * **dp\_psd\_total\_band\_power** ([**psd\_core.h**](psd__core_8h.md))
+* **dp\_ratesync\_acquire\_block** ([**ratesync\_core.h**](ratesync__core_8h.md))
 * **dp\_ratesync\_acquire\_push** ([**ratesync\_core.h**](ratesync__core_8h.md))
 * **dp\_ratesync\_configure** ([**ratesync\_core.h**](ratesync__core_8h.md))
 * **dp\_ratesync\_configure\_acquisition** ([**ratesync\_core.h**](ratesync__core_8h.md))

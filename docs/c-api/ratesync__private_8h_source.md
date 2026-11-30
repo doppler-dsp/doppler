@@ -18,15 +18,14 @@
    output reads. The inputs the stage has been handed and its accumulator's
    lead say where on its own timeline, the decimation ahead of it scales
    that to inputs, and the cascade's group delay is what an output lags the
-   input by. Unsteered this is `outputs / rate - delay`; steered, the count
-   of outputs no longer says and the accumulator still does. The cascade
-   must be bound (s->loop.term). */
+   input by: dp_ratesync_loop_next_read() on RateSync's fields, the one
+   statement every owner of the loop seeds by. The cascade must be bound
+   (s->loop.term). */
 static inline double
 dp_ratesync_next_read (const dp_ratesync_state_t *s)
 {
-  return s->decim
-             * ((double)s->term_in + dp_resamp_get_ctrl_lead (s->loop.term))
-         - s->delay;
+  return dp_ratesync_loop_next_read (&s->loop, s->decim, s->term_in,
+                                     s->delay);
 }
 
 #endif /* DP_RATESYNC_PRIVATE_H */

@@ -589,19 +589,29 @@ dp_ratesync_reset (dp_ratesync_state_t *state)
 }
 
 /* The seed, for the caller's call and the built-in acquisition's. */
+int
+dp_ratesync_loop_seed_eye (ratesync_loop_t *l, double decim, double t_next,
+                           double eye, double rate, int set_rate)
+{
+  if (!isfinite (eye) || !l->term || (set_rate && !(fabs (rate) < 0.5)))
+    return DP_ERR_INVALID;
+  /* One output period at the rate the loop will hold, in inputs. */
+  const double integ = set_rate ? rate : l->lf.integ;
+  const double per   = decim / (l->term_rate * (1.0 + integ));
+  const double sym   = per * (double)l->m;
+  const double d     = dp_fmod_pos (eye - t_next, sym);
+  return dp_ratesync_loop_seed (l, d / per, rate, set_rate);
+}
+
 static int
 rs_seed (dp_ratesync_state_t *s, double eye, double rate, int set_rate)
 {
-  const ratesync_loop_t *l = &s->loop;
-  if (!isfinite (eye) || !l->term || (set_rate && !(fabs (rate) < 0.5)))
+  /* t_next is read only once the arguments pass, as before: a loop with
+     no cascade has no stage to read the lead from */
+  if (!isfinite (eye) || !s->loop.term)
     return DP_ERR_INVALID;
-  const double t_next = dp_ratesync_next_read (s);
-  /* One output period at the rate the loop will hold, in inputs. */
-  const double integ = set_rate ? rate : l->lf.integ;
-  const double per   = s->decim / (l->term_rate * (1.0 + integ));
-  const double sym   = per * (double)l->m;
-  const double d     = dp_fmod_pos (eye - t_next, sym);
-  int          rc = dp_ratesync_loop_seed (&s->loop, d / per, rate, set_rate);
+  int rc = dp_ratesync_loop_seed_eye (
+      &s->loop, s->decim, dp_ratesync_next_read (s), eye, rate, set_rate);
   if (rc == DP_OK)
     s->acq_run = 0;
   return rc;

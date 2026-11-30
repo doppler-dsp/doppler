@@ -1496,6 +1496,7 @@ dp_ratesync_loop_get_state function
 dp_ratesync_loop_init function
 dp_ratesync_loop_reset function
 dp_ratesync_loop_seed function
+dp_ratesync_loop_seed_eye function
 dp_ratesync_loop_set_acquisition function
 dp_ratesync_loop_set_cascade function
 dp_ratesync_loop_set_filter_telemetry function

@@ -1252,6 +1252,12 @@ int dp_RateConverter_has_derivative (const dp_RateConverter_state_t *s);
  * exactly one stays on arm 0 and reads `0.5 / (num_phases * bank_sps)`
  * symbol less.
  *
+ * Use the sum. Where outputs land exactly on an arm boundary (33.65 input
+ * samples a symbol at one output a symbol, say) the group delay and this
+ * offset each depend on the build's rounding, in opposite directions
+ * (#3480); the eye's instant, `get_group_delay() + data_eye * S`, does
+ * not.
+ *
  * The value depends on `num_phases`, which sets the arms and how far a
  * truncated phase falls past one: at 16 input samples a symbol and two
  * outputs, the rectangle reads 0.0002 on 1024 arms and 0.0039 on 64. For

@@ -340,7 +340,7 @@ function fmtFreqShort(hz) {
   return `${hz.toPrecision(4)} Hz`;
 }
 
-function drawSpectrum(db, sampleRate, centerFreq, peaks) {
+function drawSpectrum(db, span, centerFreq, peaks) {
   const W = specCanvas.width;
   const H = specCanvas.height;
   const N = db.length;
@@ -375,11 +375,10 @@ function drawSpectrum(db, sampleRate, centerFreq, peaks) {
   // Freq axis labels (5 ticks)
   specCtx.textBaseline = "top";
   specCtx.textAlign    = "center";
-  const bw = sampleRate;
   for (let i = 0; i <= 4; i++) {
     const frac = i / 4;
     const x    = PAD.l + frac * pw;
-    const freq = centerFreq + (frac - 0.5) * bw;
+    const freq = centerFreq + (frac - 0.5) * span;
     const label = (Math.abs(freq) >= 1e6)
       ? `${(freq / 1e6).toFixed(2)}M`
       : (Math.abs(freq) >= 1e3)
@@ -438,7 +437,6 @@ function drawSpectrum(db, sampleRate, centerFreq, peaks) {
 
   // ── Peak annotations ──
   if (peaks && peaks.length > 0) {
-    const span = sampleRate;  // msg.fs_out == display span
     specCtx.font      = `${12 * dpr}px "JetBrains Mono", monospace`;
     specCtx.fillStyle = PEAK_COLOR;
     specCtx.strokeStyle = PEAK_COLOR;
@@ -480,7 +478,7 @@ function drawSpectrum(db, sampleRate, centerFreq, peaks) {
   }
 
   // Tone markers overlay (after peaks so labels don't collide)
-  drawTones(currentTones, centerFreq, sampleRate);
+  drawTones(currentTones, centerFreq, span);
 }
 
 // ── Tone marker draw ──────────────────────────────────────────────────────

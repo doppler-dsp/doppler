@@ -33,7 +33,10 @@
  * that edge. See dp_mpsk_receiver_get_clipped().
  */
 #include "doppler/dp_complex.h"
+#include "doppler/lo/lo_core.h"
 #include "doppler/mpsk_receiver/mpsk_receiver_core.h"
+#include "doppler/timing_est/timing_est_core.h"
+#include "dp_indep_test.h"
 #include "dp_rng_test.h"
 #include "dp_state_test.h"
 #include "dp_sym_test.h"
@@ -250,6 +253,464 @@ RXR (int m, double sps, size_t m_out, int pulse, double bn_carrier,
   return dp_mpsk_receiver_create_real (
       m, sps, m_out, pulse, 0.35, 8, bn_carrier, 0.707, 0.01, lock_thresh,
       init_norm_freq, 0, MPSK_RX_NUM_PHASES, 1, MPSK_RX_AGC_BW_RATIO);
+}
+
+/* ── shadow mode: the log-only timing estimator ────────────────────────────
+ *
+ * No assertion here prints a quality value: the estimator's figures are
+ * compared as bytes, and the only number printed is a known-position error
+ * on a noiseless record. */
+
+#define SH_BLK 64u     /* block length, symbols                            */
+#define SH_N 24000u    /* inputs                                           */
+#define SH_RESET 8003u /* a reset, off the symbol and halfband grids     */
+#define SH_RESTORE 16101u
+/* Known position, symbols. The estimator's converter delays by its group
+   delay, which names the arms' centroid and not the pulse's center: a lone
+   pulse through that converter reads 0.0069 symbol off, and the estimator
+   alone 0.0066. The log inherits that and may add nothing near one sample
+   of its own: 1 / sps of the LO, 0.116 symbol at the largest rate here. */
+#define SH_EYE_TOL 0.012
+#define SH_FNV 14695981039346656037ull
+
+static uint64_t
+sh_hash (uint64_t h, const void *p, size_t n)
+{
+  const unsigned char *b = p;
+  for (size_t i = 0; i < n; i++)
+    h = (h ^ b[i]) * 1099511628211ull;
+  return h;
+}
+
+/* A shaped BPSK stream, complex or its real IF, noise optional. With
+   `alternate` the symbols are +1 -1 +1 ...: the symbol-rate line then has no
+   pattern noise, so what is left of an estimate's error is the truth map's. */
+static int
+sh_signal (float _Complex *x, float *xr, double sps, double tau, double fc,
+           double sigma, int alternate)
+{
+  dp_tx_cfg_t c = dp_tx_defaults ();
+  c.sps         = sps;
+  c.tau         = tau;
+  c.fc          = fc;
+  c.amp         = TX_AMP;
+  c.nsym        = (size_t)(SH_N / sps) + 20u;
+  size_t  n     = 0;
+  int8_t *sy    = malloc (c.nsym);
+  DP_REQUIRE (sy != NULL && dp_tx_symbols (sy, c.nsym, c.seed) == 0);
+  if (alternate)
+    for (size_t k = 0; k < c.nsym; k++)
+      sy[k] = (k & 1u) ? -1 : 1;
+  float _Complex *s  = dp_tx_shape (&c, sy, &n);
+  uint32_t        st = 0x1234u;
+  DP_REQUIRE (s != NULL && n >= SH_N);
+  for (size_t i = 0; i < SH_N; i++)
+    {
+      float _Complex w = (float)sigma * dp_cgauss (&st);
+      if (x)
+        x[i] = s[i] + w;
+      if (xr)
+        xr[i] = crealf (s[i]) + crealf (w);
+    }
+  free (s);
+  free (sy);
+  return 0;
+}
+
+static dp_mpsk_receiver_state_t *
+sh_rx_at (int real, double sps, double bn_carrier)
+{
+  return real ? dp_mpsk_receiver_create_real (2, sps, 4, MPSK_RX_PULSE_RRC,
+                                              0.35, 8, bn_carrier, 0.707, 0.01,
+                                              0.0, 0.25, 0, MPSK_RX_NUM_PHASES,
+                                              1, MPSK_RX_AGC_BW_RATIO)
+              : dp_mpsk_receiver_create (2, sps, 4, MPSK_RX_PULSE_RRC, 0.35, 8,
+                                         bn_carrier, 0.707, 0.01, 0.0, 0.01, 0,
+                                         MPSK_RX_NUM_PHASES, 1,
+                                         MPSK_RX_AGC_BW_RATIO);
+}
+
+/* complex: sps 8, LO rate 8; real: sps 16, LO rate 8 */
+static dp_mpsk_receiver_state_t *
+sh_rx (int real, double bn_carrier)
+{
+  return sh_rx_at (real, real ? 16.0 : 8.0, bn_carrier);
+}
+
+static int
+sh_attach (dp_mpsk_receiver_state_t *rx, size_t capacity)
+{
+  return dp_mpsk_receiver_shadow_attach (rx, MPSK_RX_PULSE_RRC, 0.35, 8,
+                                         SH_BLK, capacity, 7);
+}
+
+static int
+sh_step (dp_mpsk_receiver_state_t *rx, int real, const float _Complex *x,
+         const float *xr, size_t i, float _Complex *y)
+{
+  return real
+             ? mpsk_receiver_step_real_ted (rx, xr[i], y, RATESYNC_TED_GARDNER)
+             : mpsk_receiver_step_ted (rx, x[i], y, RATESYNC_TED_GARDNER);
+}
+
+/* A receiver with the shadow and one without, input by input: outputs,
+   flags and the whole state blob, across a reset and a save and restore. */
+static int
+sh_test_identical (int real, size_t capacity, int nan_at)
+{
+  static float _Complex x[SH_N];
+  static float xr[SH_N];
+  sh_signal (real ? NULL : x, real ? xr : NULL, real ? 16.0 : 8.0, 0.2,
+             real ? 0.2502 : 0.0102, 0.1, 0);
+  if (nan_at >= 0)
+    {
+      x[nan_at]  = NAN;
+      xr[nan_at] = NAN;
+    }
+  dp_mpsk_receiver_state_t *off = sh_rx (real, 0.01);
+  dp_mpsk_receiver_state_t *on  = sh_rx (real, 0.01);
+  DP_REQUIRE (off && on);
+  DP_REQUIRE (sh_attach (on, capacity) == DP_OK);
+  dp_tlm_t *t_off = dp_tlm_create (1u << 16), *t_on = dp_tlm_create (1u << 16);
+  DP_REQUIRE (t_off && t_on);
+  DP_REQUIRE (dp_mpsk_receiver_set_telemetry (off, t_off, "rx", 1) == DP_OK);
+  DP_REQUIRE (dp_mpsk_receiver_set_telemetry (on, t_on, "rx", 1) == DP_OK);
+  static dp_tlm_rec_t r_off[4096], r_on[4096];
+  size_t              bad_tlm = 0, records = 0;
+  const size_t        sb    = dp_mpsk_receiver_state_bytes (off);
+  void               *b_off = malloc (sb), *b_on = malloc (sb);
+  DP_REQUIRE (sb == dp_mpsk_receiver_state_bytes (on) && b_off && b_on);
+  size_t bad_out = 0, bad_state = 0, symbols = 0;
+  for (size_t i = 0; i < SH_N; i++)
+    {
+      if (i == SH_RESET)
+        {
+          dp_mpsk_receiver_reset (off);
+          dp_mpsk_receiver_reset (on);
+        }
+      if (i == SH_RESTORE)
+        {
+          dp_mpsk_receiver_get_state (off, b_off);
+          dp_mpsk_receiver_get_state (on, b_on);
+          DP_CHECK (dp_mpsk_receiver_set_state (off, b_off) == DP_OK);
+          DP_CHECK (dp_mpsk_receiver_set_state (on, b_on) == DP_OK);
+        }
+      float _Complex yo = 0.0f, yn = 0.0f;
+      const int go = sh_step (off, real, x, xr, i, &yo);
+      const int gn = sh_step (on, real, x, xr, i, &yn);
+      bad_out += go != gn || memcmp (&yo, &yn, sizeof yo) != 0;
+      symbols += go;
+      if (i % 61 == 0 || i + 1 == SH_N)
+        {
+          /* the step functions emit no telemetry flush of their own */
+          if (go)
+            {
+              dp_mpsk_rx_tlm_flush (&off->l, yo);
+              dp_mpsk_rx_tlm_flush (&on->l, yn);
+            }
+          const size_t no = dp_tlm_read (t_off, 4096, r_off, 4096);
+          const size_t nn = dp_tlm_read (t_on, 4096, r_on, 4096);
+          bad_tlm += no != nn || memcmp (r_off, r_on, no * sizeof *r_off) != 0;
+          records += no;
+        }
+      if (i % 61 == 0 || i + 1 == SH_N)
+        {
+          dp_mpsk_receiver_get_state (off, b_off);
+          dp_mpsk_receiver_get_state (on, b_on);
+          bad_state += memcmp (b_off, b_on, sb) != 0;
+        }
+    }
+  DP_CHECK_MSG (symbols > 500, "shadow identity: the run recovered symbols");
+  DP_CHECK_MSG (bad_out == 0,
+                "shadow on: every output is the shadow-less one");
+  DP_CHECK_MSG (bad_state == 0, "shadow on: the state blob is unchanged");
+  DP_CHECK_MSG (records > 100 && bad_tlm == 0,
+                "shadow on: the telemetry is unchanged");
+  DP_CHECK (dp_mpsk_receiver_get_locked (off)
+            == dp_mpsk_receiver_get_locked (on));
+  size_t                        nb = 0;
+  const dp_mpsk_shadow_block_t *b  = dp_mpsk_receiver_shadow_blocks (on, &nb);
+  dp_mpsk_receiver_shadow_stop (on);
+  b = dp_mpsk_receiver_shadow_blocks (on, &nb);
+  if (capacity < 8)
+    {
+      DP_CHECK_MSG (nb == capacity && dp_mpsk_receiver_shadow_dropped (on) > 0,
+                    "a full log is marked incomplete");
+      DP_CHECK (b[nb - 1].block_id == capacity - 1);
+    }
+  else
+    DP_CHECK (dp_mpsk_receiver_shadow_dropped (on) == 0);
+  if (nan_at >= 0)
+    {
+      uint64_t nf = 0;
+      for (size_t k = 0; k < nb; k++)
+        nf += b[k].nonfinite;
+      DP_CHECK_MSG (nf > 0, "non-finite lo samples are counted in the log");
+    }
+  free (b_off);
+  free (b_on);
+  dp_mpsk_receiver_destroy (off);
+  dp_mpsk_receiver_destroy (on);
+  dp_tlm_destroy (t_off);
+  dp_tlm_destroy (t_on);
+  return 0;
+}
+
+/* Every input and lo sample is in exactly one block, they are the pushed
+   ones, and the estimator saw them: replayed through a fresh estimator it
+   gives the logged figures bit for bit. With the carrier loop off the lo
+   stream is the input times a free-running LO, built here independently. */
+static int
+sh_test_accounting (void)
+{
+  static float _Complex x[SH_N], lo[SH_N];
+  sh_signal (x, NULL, 8.0, 0.2, 0.01, 0.1, 0);
+  dp_mpsk_receiver_state_t *rx  = sh_rx (0, 0.0);
+  dp_lo_state_t            *ref = dp_lo_create (-0.01);
+  DP_REQUIRE (rx && ref);
+  DP_REQUIRE (sh_attach (rx, 256) == DP_OK);
+  const size_t sb   = dp_mpsk_receiver_state_bytes (rx);
+  void        *blob = malloc (sb), *bad = calloc (1, sb);
+  DP_REQUIRE (blob && bad);
+  dp_mpsk_receiver_shadow_scene (rx, "first");
+  for (size_t i = 0; i < SH_N; i++)
+    {
+      if (i == SH_RESET)
+        {
+          dp_mpsk_receiver_reset (rx);
+          dp_lo_reset (ref);
+          dp_mpsk_receiver_shadow_scene (rx, "after-reset");
+        }
+      if (i == SH_RESET + 700u)
+        /* a refused blob cuts nothing */
+        DP_CHECK (dp_mpsk_receiver_set_state (rx, bad) != DP_OK);
+      if (i == SH_RESTORE)
+        {
+          dp_mpsk_receiver_get_state (rx, blob);
+          DP_CHECK (dp_mpsk_receiver_set_state (rx, blob) == DP_OK);
+        }
+      float _Complex y;
+      (void)sh_step (rx, 0, x, NULL, i, &y);
+      lo[i] = x[i] * lo_step_ctrl (ref, 0.0);
+    }
+  dp_mpsk_receiver_shadow_stop (rx);
+  dp_mpsk_receiver_shadow_stop (rx); /* nothing left to log */
+  size_t                        nb = 0;
+  const dp_mpsk_shadow_block_t *b  = dp_mpsk_receiver_shadow_blocks (rx, &nb);
+  dp_timing_est_state_t        *te
+      = dp_timing_est_create_matched (8.0, RC_PULSE_RRC, 0.35, 8);
+  DP_REQUIRE (te && nb > 10);
+  uint64_t next = 0, attempt = 0, acq = 0, origin = 0;
+  size_t   cuts_reset = 0, cuts_restore = 0, stops = 0, bad_acct = 0;
+  size_t   bad_replay = 0, short_full = 0;
+  for (size_t k = 0; k < nb; k++)
+    {
+      const dp_mpsk_shadow_block_t *q = &b[k];
+      bad_acct += q->first_in != next || q->first_lo != next
+                  || q->n_lo != q->n_in || q->block_id != k || q->rx_id != 7
+                  || q->acq_id != acq || q->attempt_id != attempt;
+      bad_acct += q->in_hash != sh_hash (SH_FNV, x + next, q->n_in * sizeof *x)
+                  || q->lo_hash
+                         != sh_hash (SH_FNV, lo + next, q->n_lo * sizeof *lo);
+      if (k == 0 || b[k - 1].end == DP_MPSK_SHADOW_RX_RESET
+          || b[k - 1].end == DP_MPSK_SHADOW_RESTORE)
+        {
+          dp_timing_est_reset (te);
+          origin = next;
+        }
+      bad_acct += q->attempt_lo != origin;
+      dp_timing_est_push (te, lo + next, q->n_lo);
+      const double               psum = te->pwr;
+      const uint64_t             blk  = te->blk_n;
+      const dp_timing_estimate_t e    = dp_timing_est_finish (te);
+      const double               eye  = (double)origin + e.eye;
+      bad_replay += memcmp (&psum, &q->power_sum, sizeof psum) != 0
+                    || memcmp (&e.quality, &q->quality, sizeof (double)) != 0
+                    || memcmp (&e.tau, &q->tau, sizeof (double)) != 0
+                    || memcmp (&e.rate, &q->rate, sizeof (double)) != 0
+                    || memcmp (&eye, &q->eye, sizeof eye) != 0
+                    || e.has_rate != q->has_rate;
+      short_full += q->end == DP_MPSK_SHADOW_FULL && blk != SH_BLK * 4u;
+      next += q->n_in;
+      if (q->end == DP_MPSK_SHADOW_RX_RESET)
+        {
+          cuts_reset++;
+          acq++;
+          attempt++;
+          DP_CHECK (next == SH_RESET && strcmp (q->scene, "first") == 0);
+        }
+      if (q->end == DP_MPSK_SHADOW_RESTORE)
+        {
+          cuts_restore++;
+          attempt++;
+          DP_CHECK (next == SH_RESTORE
+                    && strcmp (q->scene, "after-reset") == 0);
+        }
+      stops += q->end == DP_MPSK_SHADOW_STOP;
+    }
+  DP_CHECK_MSG (next == SH_N, "every input is in a block, and only once");
+  DP_CHECK_MSG (bad_acct == 0, "the blocks hold the pushed samples in order");
+  DP_CHECK_MSG (bad_replay == 0, "the logged figures replay bit for bit");
+  DP_CHECK_MSG (short_full == 0, "a full block has its full length");
+  DP_CHECK (cuts_reset == 1 && cuts_restore == 1 && stops == 1
+            && b[nb - 1].end == DP_MPSK_SHADOW_STOP);
+  free (blob);
+  free (bad);
+  dp_timing_est_destroy (te);
+  dp_lo_destroy (ref);
+  dp_mpsk_receiver_destroy (rx);
+  return 0;
+}
+
+/* Where the estimator's eye lands against the transmitted symbol centers,
+   on a noiseless record, in input time: the truth map the log is read with.
+   The complex face's lo sample IS its input; the real face's lo sample m of
+   an attempt that began at input R sits at R + 2 (m - attempt_lo) + D. */
+static int
+sh_test_known_position (int real, double sps, double tau)
+{
+  static float _Complex x[SH_N];
+  static float xr[SH_N];
+  /* the carrier the receiver's LO starts at, so the pulse arrives centred
+     in the matched filter; its loop is off */
+  sh_signal (real ? NULL : x, real ? xr : NULL, sps, tau, real ? 0.25 : 0.01,
+             0.0, 1);
+  /* D: the real front end's delay to the tap, the energy centroid of its
+     impulse response over both input parities */
+  double D = 0.0;
+  if (real)
+    {
+      double num = 0.0, den = 0.0;
+      for (int p = 200; p < 202; p++)
+        {
+          dp_ddcr_state_t *d = dp_ddcr_create_matched (
+              -1.0, 0.25, RC_PULSE_RRC, 0.35, 8, 4.0, MPSK_RX_NUM_PHASES);
+          DP_REQUIRE (d != NULL);
+          for (int i = 0, m = 0; i < 400; i++)
+            {
+              float _Complex y[4], z = 0.0f;
+              int nz = 0;
+              (void)dp_ddcr_execute_ctrl_push_tap2 (d, i == p ? 1.0f : 0.0f,
+                                                    0.0, 0.0, y, 4, &z, &nz,
+                                                    NULL, NULL);
+              if (!nz)
+                continue;
+              const double e = (double)(crealf (z) * crealf (z)
+                                        + cimagf (z) * cimagf (z));
+              num += e * (double)(p - 2 * m);
+              den += e;
+              m++;
+            }
+          dp_ddcr_destroy (d);
+        }
+      D = num / den;
+    }
+  dp_mpsk_receiver_state_t *rx = sh_rx_at (real, sps, 0.0);
+  DP_REQUIRE (rx != NULL);
+  DP_REQUIRE (sh_attach (rx, 256) == DP_OK);
+  for (size_t i = 0; i < SH_N; i++)
+    {
+      if (i == SH_RESET)
+        dp_mpsk_receiver_reset (rx);
+      float _Complex y;
+      (void)sh_step (rx, real, x, xr, i, &y);
+    }
+  size_t                        nb = 0;
+  const dp_mpsk_shadow_block_t *b  = dp_mpsk_receiver_shadow_blocks (rx, &nb);
+  dp_tx_cfg_t                   c  = dp_tx_defaults ();
+  c.sps                            = sps;
+  c.tau                            = tau;
+  const double c0                  = dp_tx_center (&c, 0);
+  uint64_t     attempt_in = 0, attempt = 0;
+  double       sum[2] = { 0 }, worst[2] = { 0 };
+  size_t       cnt[2] = { 0 };
+  for (size_t k = 0; k < nb; k++)
+    {
+      if (k == 0 || b[k].attempt_id != attempt)
+        {
+          attempt_in = b[k].first_in;
+          attempt    = b[k].attempt_id;
+        }
+      /* whole blocks, past the attempt's first with its lead-in */
+      if (b[k].end != DP_MPSK_SHADOW_FULL || b[k].first_in == attempt_in)
+        continue;
+      const double t = real ? (double)attempt_in
+                                  + 2.0 * (b[k].eye - (double)b[k].attempt_lo)
+                                  + D
+                            : b[k].eye;
+      double       err = (t - c0) / sps;
+      err -= floor (err + 0.5);
+      const int a = attempt ? 1 : 0;
+      sum[a] += err;
+      worst[a] = fmax (worst[a], fabs (err));
+      cnt[a]++;
+    }
+  for (int a = 0; a < 2; a++)
+    {
+      DP_REQUIRE (cnt[a] > 0);
+      printf ("  shadow known position, %s sps %.2f tau %+.2f attempt %d: "
+              "mean %+.5f, worst %.5f symbol over %zu blocks\n",
+              real ? "real" : "complex", sps, tau, a, sum[a] / (double)cnt[a],
+              worst[a], cnt[a]);
+      DP_CHECK_MSG (worst[a] < SH_EYE_TOL,
+                    "the logged eye is where the symbols were sent");
+    }
+  dp_mpsk_receiver_destroy (rx);
+  return 0;
+}
+
+static int
+sh_test_refusals_and_seeds (void)
+{
+  dp_mpsk_receiver_state_t *rx = sh_rx (0, 0.01);
+  DP_REQUIRE (rx != NULL);
+  DP_CHECK (
+      dp_mpsk_receiver_shadow_attach (rx, MPSK_RX_PULSE_RRC, 0.35, 8, 0, 4, 0)
+      == DP_ERR_INVALID);
+  DP_CHECK (sh_attach (rx, 0) == DP_ERR_INVALID);
+  DP_CHECK (rx->shadow == NULL);
+  DP_CHECK (sh_attach (rx, 4) == DP_OK);
+  DP_CHECK (sh_attach (rx, 4) == DP_OK); /* replaces, and frees */
+  dp_mpsk_receiver_shadow_detach (rx);
+  DP_CHECK (rx->shadow == NULL);
+  dp_mpsk_receiver_destroy (rx);
+  /* an LO rate under the estimator's 4 samples a symbol */
+  rx = dp_mpsk_receiver_create (2, 3.0, 2, MPSK_RX_PULSE_RRC, 0.35, 8, 0.01,
+                                0.707, 0.01, 0.0, 0.0, 0, MPSK_RX_NUM_PHASES,
+                                1, MPSK_RX_AGC_BW_RATIO);
+  DP_REQUIRE (rx != NULL);
+  DP_CHECK (sh_attach (rx, 4) == DP_ERR_INVALID && rx->shadow == NULL);
+  dp_mpsk_receiver_destroy (rx);
+
+  /* the seed check refuses what it is there to refuse */
+  const uint64_t S = DP_INDEP_SPLITMIX_STEP;
+  DP_CHECK ((32808ull & S) == 0);
+  DP_CHECK (dp_indep_seeds_collide (32808ull, 32808ull ^ S));
+  DP_CHECK (dp_indep_seeds_collide (5, 5));
+  DP_CHECK (dp_indep_seeds_collide (5, 5 + 3 * S));
+  DP_CHECK (dp_indep_seeds_collide (5 + 2 * S, 5));
+  DP_CHECK (!dp_indep_seeds_collide (5, 5 + 4 * S));
+  const uint64_t good[3] = { 1, 2, 3 }, bad[3] = { 1, 2, 1 + S };
+  DP_CHECK (dp_indep_seeds_ok (good, 3) && !dp_indep_seeds_ok (bad, 3));
+  return 0;
+}
+
+static int
+sh_test (void)
+{
+  for (int real = 0; real < 2; real++)
+    {
+      sh_test_identical (real, 256, -1);
+      sh_test_identical (real, 2, -1);
+      sh_test_identical (real, 256, 5000);
+      /* whole and fractional samples a symbol, fractional offsets */
+      sh_test_known_position (real, real ? 16.0 : 8.0, 0.21);
+      sh_test_known_position (real, real ? 16.0 : 8.0, -0.37);
+      sh_test_known_position (real, real ? 17.3 : 8.65, 0.21);
+    }
+  sh_test_accounting ();
+  sh_test_refusals_and_seeds ();
+  return 0;
 }
 
 int
@@ -2450,6 +2911,8 @@ main (void)
     free (stx);
     free (sidx);
   }
+
+  sh_test ();
 
   DP_TEST_END ("test_mpsk_receiver_core");
 }

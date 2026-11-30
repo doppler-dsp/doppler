@@ -505,11 +505,222 @@ dp_mpsk_receiver_create_bpsk (double sample_rate_hz, double symbol_rate_hz,
       agc, 0.0); /* bn_agc_ratio -> derived */
 }
 
+/* ── shadow mode: a log-only timing estimator on the post-LO samples ──────
+ *
+ * It reads the receiver and writes only itself. Nothing below calls into a
+ * loop, the front end's control ports or the AGC. */
+
+struct dp_mpsk_shadow
+{
+  dp_timing_est_state_t *est;
+  size_t                 symbols;  /* block length                       */
+  size_t                 capacity; /* blocks the log holds               */
+  size_t                 count;    /* blocks stored                      */
+  uint64_t               dropped;  /* blocks that did not fit            */
+  uint64_t               n_in;     /* inputs since attach                */
+  uint64_t               n_lo;     /* lo samples since attach            */
+  int                    run;      /* an attempt is under way            */
+  /* the block in progress; ids and attempt_lo persist across blocks */
+  dp_mpsk_shadow_block_t  cur;
+  dp_mpsk_shadow_block_t *log;
+};
+
+#define SHADOW_FNV_BASIS 14695981039346656037ull
+#define SHADOW_FNV_PRIME 1099511628211ull
+
+static uint64_t
+shadow_hash (uint64_t h, const void *p, size_t n)
+{
+  const unsigned char *b = p;
+  for (size_t i = 0; i < n; i++)
+    h = (h ^ b[i]) * SHADOW_FNV_PRIME;
+  return h;
+}
+
+/* The receiver fields of a record, and nothing else of it. */
+static void
+shadow_read (const dp_mpsk_receiver_state_t *s, dp_mpsk_shadow_block_t *b)
+{
+  b->agc_gain_db = dp_mpsk_receiver_get_agc_gain_db (s);
+  b->norm_freq   = dp_mpsk_receiver_get_norm_freq (s);
+  b->timing_ctrl = s->l.timing.ctrl;
+  b->lock        = dp_mpsk_receiver_get_lock (s);
+  b->locked      = dp_mpsk_receiver_get_locked (s);
+  b->sync_locked = dp_mpsk_receiver_get_sync_locked (s);
+}
+
+/* Log the block in progress, if it took any input. */
+static void
+shadow_close (dp_mpsk_receiver_state_t *s, int end,
+              const dp_mpsk_shadow_block_t *rx)
+{
+  dp_mpsk_shadow_t *h = s->shadow;
+  if (h->cur.n_in == 0)
+    return;
+  dp_mpsk_shadow_block_t b = h->cur;
+  b.end                    = end;
+  b.agc_gain_db            = rx->agc_gain_db;
+  b.norm_freq              = rx->norm_freq;
+  b.timing_ctrl            = rx->timing_ctrl;
+  b.lock                   = rx->lock;
+  b.locked                 = rx->locked;
+  b.sync_locked            = rx->sync_locked;
+  /* With no attempt under way the estimator holds the last one's state, and
+     a block of inputs that gave no lo sample has nothing to report. */
+  dp_timing_estimate_t e = { 0 };
+  if (h->run)
+    {
+      b.power_sum = h->est->pwr;
+      e           = dp_timing_est_finish (h->est);
+    }
+  b.symbols  = e.symbols;
+  b.quality  = e.quality;
+  b.tau      = e.tau;
+  b.rate     = e.rate;
+  b.has_rate = e.has_rate;
+  b.power    = e.power;
+  b.eye      = (double)b.attempt_lo + e.eye;
+  if (h->count < h->capacity)
+    h->log[h->count++] = b;
+  else
+    h->dropped++;
+  h->cur.block_id++;
+  h->cur.n_in = 0;
+}
+
+/* Cut the block and end the attempt: the next input starts another. */
+static void
+shadow_restart (dp_mpsk_receiver_state_t *s, int end,
+                const dp_mpsk_shadow_block_t *rx)
+{
+  dp_mpsk_shadow_t *h = s->shadow;
+  shadow_close (s, end, rx);
+  if (end == DP_MPSK_SHADOW_RX_RESET)
+    h->cur.acq_id++;
+  if (h->run)
+    h->cur.attempt_id++;
+  h->run = 0;
+}
+
+void
+dp_mpsk_receiver_shadow_push (dp_mpsk_receiver_state_t *s, const void *x,
+                              size_t size, float _Complex lo, int n_lo)
+{
+  dp_mpsk_shadow_t       *h = s->shadow;
+  dp_mpsk_shadow_block_t *b = &h->cur;
+  if (b->n_in == 0)
+    {
+      b->first_in  = h->n_in;
+      b->first_lo  = h->n_lo;
+      b->n_lo      = 0;
+      b->in_hash   = SHADOW_FNV_BASIS;
+      b->lo_hash   = SHADOW_FNV_BASIS;
+      b->nonfinite = 0;
+      b->power_sum = 0.0;
+    }
+  b->in_hash = shadow_hash (b->in_hash, x, size);
+  b->n_in++;
+  h->n_in++;
+  if (n_lo)
+    {
+      if (!h->run)
+        {
+          dp_timing_est_reset (h->est);
+          h->run        = 1;
+          b->attempt_lo = h->n_lo;
+        }
+      b->lo_hash = shadow_hash (b->lo_hash, &lo, sizeof lo);
+      b->nonfinite += !(isfinite (crealf (lo)) && isfinite (cimagf (lo)));
+      b->n_lo++;
+      h->n_lo++;
+      dp_timing_est_push (h->est, &lo, 1);
+    }
+  if (h->run
+      && h->est->blk_n
+             >= (uint64_t)h->symbols * (uint64_t)TIMING_EST_MATCHED_SPS)
+    {
+      dp_mpsk_shadow_block_t now;
+      shadow_read (s, &now);
+      shadow_close (s, DP_MPSK_SHADOW_FULL, &now);
+    }
+}
+
+int
+dp_mpsk_receiver_shadow_attach (dp_mpsk_receiver_state_t *s, int pulse,
+                                double beta, int span, size_t symbols,
+                                size_t capacity, uint64_t rx_id)
+{
+  if (symbols == 0 || capacity == 0 || span < 1)
+    return DP_ERR_INVALID;
+  dp_mpsk_shadow_t *h = dp_callocn (1, 1, sizeof (*h));
+  if (!h)
+    return DP_ERR_MEMORY;
+  h->est
+      = dp_timing_est_create_matched (s->l.lo_sps, pulse, beta, (size_t)span);
+  if (!h->est)
+    {
+      free (h);
+      return DP_ERR_INVALID;
+    }
+  h->log = dp_callocn (capacity, 1, sizeof (*h->log));
+  if (!h->log)
+    {
+      dp_timing_est_destroy (h->est);
+      free (h);
+      return DP_ERR_MEMORY;
+    }
+  h->symbols   = symbols;
+  h->capacity  = capacity;
+  h->cur.rx_id = rx_id;
+  dp_mpsk_receiver_shadow_detach (s);
+  s->shadow = h;
+  return DP_OK;
+}
+
+void
+dp_mpsk_receiver_shadow_detach (dp_mpsk_receiver_state_t *s)
+{
+  if (!s->shadow)
+    return;
+  dp_timing_est_destroy (s->shadow->est);
+  free (s->shadow->log);
+  free (s->shadow);
+  s->shadow = NULL;
+}
+
+void
+dp_mpsk_receiver_shadow_scene (dp_mpsk_receiver_state_t *s, const char *label)
+{
+  snprintf (s->shadow->cur.scene, sizeof s->shadow->cur.scene, "%s", label);
+}
+
+void
+dp_mpsk_receiver_shadow_stop (dp_mpsk_receiver_state_t *s)
+{
+  dp_mpsk_shadow_block_t now;
+  shadow_read (s, &now);
+  shadow_restart (s, DP_MPSK_SHADOW_STOP, &now);
+}
+
+const dp_mpsk_shadow_block_t *
+dp_mpsk_receiver_shadow_blocks (const dp_mpsk_receiver_state_t *s, size_t *n)
+{
+  *n = s->shadow->count;
+  return s->shadow->log;
+}
+
+uint64_t
+dp_mpsk_receiver_shadow_dropped (const dp_mpsk_receiver_state_t *s)
+{
+  return s->shadow->dropped;
+}
+
 void
 dp_mpsk_receiver_destroy (dp_mpsk_receiver_state_t *state)
 {
   if (!state)
     return;
+  dp_mpsk_receiver_shadow_detach (state);
   if (state->real)
     dp_ddcr_destroy (state->fe.r);
   else
@@ -520,6 +731,13 @@ dp_mpsk_receiver_destroy (dp_mpsk_receiver_state_t *state)
 void
 dp_mpsk_receiver_reset (dp_mpsk_receiver_state_t *state)
 {
+  if (state->shadow)
+    {
+      /* before the reset, so the cut block reads the receiver it saw */
+      dp_mpsk_shadow_block_t now;
+      shadow_read (state, &now);
+      shadow_restart (state, DP_MPSK_SHADOW_RX_RESET, &now);
+    }
   if (state->real)
     dp_ddcr_reset (state->fe.r);
   else
@@ -928,6 +1146,10 @@ dp_mpsk_receiver_set_state (dp_mpsk_receiver_state_t *s, const void *blob)
                                           mpsk_rx_state_version (s));
   if (rc != DP_OK)
     return rc;
+  /* the shadow's cut block reads the receiver as it was before this */
+  dp_mpsk_shadow_block_t now = { 0 };
+  if (s->shadow)
+    shadow_read (s, &now);
   dp_reader_t r       = dp_reader_init (blob, total);
   r.off               = sizeof (dp_state_hdr_t);
   const double centre = dp_r_f64 (&r);
@@ -943,5 +1165,7 @@ dp_mpsk_receiver_set_state (dp_mpsk_receiver_state_t *s, const void *blob)
   /* Last, once both children accepted: the centre, and the LO it maps to,
      which the front end's blob restored at the target's own frequency. */
   mpsk_rx_apply_centre (s, centre);
+  if (s->shadow)
+    shadow_restart (s, DP_MPSK_SHADOW_RESTORE, &now);
   return DP_OK;
 }

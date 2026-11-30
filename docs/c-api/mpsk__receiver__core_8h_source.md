@@ -39,6 +39,50 @@ extern "C"
 {
 #endif
 
+  typedef enum
+  {
+    DP_MPSK_SHADOW_FULL = 0, 
+    DP_MPSK_SHADOW_RX_RESET, 
+    DP_MPSK_SHADOW_RESTORE,  
+    DP_MPSK_SHADOW_STOP      
+  } dp_mpsk_shadow_end_t;
+
+  typedef struct
+  {
+    uint64_t rx_id;      
+    uint64_t acq_id;     
+    uint64_t attempt_id; 
+    uint64_t block_id;   
+    char     scene[32];  
+    uint64_t first_in;   
+    uint64_t n_in;       
+    uint64_t first_lo;   
+    uint64_t n_lo;       
+    uint64_t attempt_lo; 
+    uint64_t in_hash;    
+    uint64_t lo_hash;    
+    uint64_t nonfinite;  
+    double   symbols;    
+    double   quality;    
+    double   tau;        
+    double   rate;       
+    int      has_rate;   
+    double   power_sum;  
+    double   power;      
+    double   eye;        
+    int      end;        
+    /* the receiver, read after the block's last input; for a cut block,
+       read just before the reset or restore */
+    double agc_gain_db; 
+    double norm_freq;   
+    double timing_ctrl; 
+    double lock;        
+    int    locked;      
+    int    sync_locked; 
+  } dp_mpsk_shadow_block_t;
+
+  typedef struct dp_mpsk_shadow dp_mpsk_shadow_t;
+
   typedef struct
   {
     union
@@ -53,7 +97,30 @@ extern "C"
        cascade's own configuration, free to drift out of step with it. */
     int    real;        
     double centre_freq; 
+    dp_mpsk_shadow_t *shadow; 
   } dp_mpsk_receiver_state_t;
+
+  void dp_mpsk_receiver_shadow_push (dp_mpsk_receiver_state_t *s,
+                                     const void *x, size_t size,
+                                     float _Complex lo, int n_lo);
+
+  int dp_mpsk_receiver_shadow_attach (dp_mpsk_receiver_state_t *s, int pulse,
+                                      double beta, int span, size_t symbols,
+                                      size_t capacity, uint64_t rx_id);
+
+  void dp_mpsk_receiver_shadow_detach (dp_mpsk_receiver_state_t *s);
+
+  void dp_mpsk_receiver_shadow_scene (dp_mpsk_receiver_state_t *s,
+                                      const char *label);
+
+  void dp_mpsk_receiver_shadow_stop (dp_mpsk_receiver_state_t *s);
+
+  const dp_mpsk_shadow_block_t *
+  dp_mpsk_receiver_shadow_blocks (const dp_mpsk_receiver_state_t *s,
+                                  size_t *n);
+
+  uint64_t
+  dp_mpsk_receiver_shadow_dropped (const dp_mpsk_receiver_state_t *s);
 
   dp_mpsk_receiver_state_t *
   dp_mpsk_receiver_create (int m, double sps, size_t m_out, int pulse,
@@ -87,10 +154,16 @@ extern "C"
                           float _Complex *y_out, int ted)
   {
     float _Complex ys[RATESYNC_FOLD_MAX];
-    size_t        n     = dp_ddc_execute_ctrl_push_tap2 (
+    float _Complex lo   = 0.0f;
+    int            n_lo = 0;
+    size_t         n    = dp_ddc_execute_ctrl_push_tap2 (
         s->fe.c, x, s->l.timing.ctrl, s->l.freq_ctrl, ys,
-        sizeof (ys) / sizeof (ys[0]), NULL, NULL, NULL, NULL);
-    return mpsk_rx_fold (&s->l, ys, n, y_out, ted);
+        sizeof (ys) / sizeof (ys[0]), s->shadow ? &lo : NULL, &n_lo, NULL,
+        NULL);
+    const int got = mpsk_rx_fold (&s->l, ys, n, y_out, ted);
+    if (JM_UNLIKELY (s->shadow != NULL))
+      dp_mpsk_receiver_shadow_push (s, &x, sizeof x, lo, n_lo);
+    return got;
   }
 
   JM_FORCEINLINE JM_HOT int
@@ -98,10 +171,16 @@ extern "C"
                                float _Complex *y_out, int ted)
   {
     float _Complex ys[RATESYNC_FOLD_MAX];
-    size_t        n     = dp_ddcr_execute_ctrl_push_tap2 (
+    float _Complex lo   = 0.0f;
+    int            n_lo = 0;
+    size_t         n    = dp_ddcr_execute_ctrl_push_tap2 (
         s->fe.r, x, s->l.timing.ctrl, s->l.freq_ctrl, ys,
-        sizeof (ys) / sizeof (ys[0]), NULL, NULL, NULL, NULL);
-    return mpsk_rx_fold (&s->l, ys, n, y_out, ted);
+        sizeof (ys) / sizeof (ys[0]), s->shadow ? &lo : NULL, &n_lo, NULL,
+        NULL);
+    const int got = mpsk_rx_fold (&s->l, ys, n, y_out, ted);
+    if (JM_UNLIKELY (s->shadow != NULL))
+      dp_mpsk_receiver_shadow_push (s, &x, sizeof x, lo, n_lo);
+    return got;
   }
 #endif /* !__cplusplus */
 

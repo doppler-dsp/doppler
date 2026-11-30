@@ -283,26 +283,23 @@ dp_tx_bits_for_run (const uint8_t *pat, size_t npat, size_t n)
 }
 
 /**
- * @brief Synthesize the stream `cfg` describes.
+ * @brief Shape @p sy as `cfg` describes: dp_tx_make()'s synthesis with the
+ *        caller's symbols in place of the PRBS.
  *
- * Direct-form: every symbol's pulse is evaluated analytically at every sample
- * inside its span. That is O(nsym * span * sps) rather than a filter's O(n),
- * and it is the point — a real-valued `sps` and a fractional `tau` have no
- * polyphase bank to select from, and a harness that needs them cannot get its
- * stimulus from `wfm_synth_*` (whose `sps` is an `int`). Everything below the
- * loop is a shipped primitive.
+ * For a harness whose data must be independent from run to run
+ * (dp_indep_test.h): the shaping, timing origin and amplitude are this
+ * file's, only the +-1 sequence is the caller's.
  *
- * @param cfg    Stream description; `cfg->nsym` must be non-zero.
- * @param syms   Optional out-parameter, `cfg->nsym` elements, receiving the
- *               transmitted +-1 sequence. NULL if the test does not score
- *               against it.
+ * @param cfg    Stream description; `cfg->nsym` must be non-zero. `seed` is
+ *               not read.
+ * @param sy     `cfg->nsym` symbols, each -1 or +1.
  * @param n_out  Receives the sample count written.
  * @return       Heap buffer of `*n_out` samples (caller frees), or NULL.
  */
 static inline float _Complex *
-dp_tx_make (const dp_tx_cfg_t *cfg, int8_t *syms, size_t *n_out)
+dp_tx_shape (const dp_tx_cfg_t *cfg, const int8_t *sy, size_t *n_out)
 {
-  if (!cfg || !cfg->nsym || cfg->sps <= 0.0 || cfg->span < 1)
+  if (!cfg || !sy || !cfg->nsym || cfg->sps <= 0.0 || cfg->span < 1)
     return NULL;
 
   /* The record runs from the start of the `span`-symbol lead-in to one symbol
@@ -324,14 +321,9 @@ dp_tx_make (const dp_tx_cfg_t *cfg, int8_t *syms, size_t *n_out)
                                   * cfg->sps * cfg->rate)
                             + ceil (cfg->sps))
                    + 2;
-  float _Complex *x  = (float _Complex *)calloc (n, sizeof *x);
-  int8_t         *sy = (int8_t *)malloc (cfg->nsym);
-  if (!x || !sy || dp_tx_symbols (sy, cfg->nsym, cfg->seed) != 0)
-    {
-      free (x);
-      free (sy);
-      return NULL;
-    }
+  float _Complex *x = (float _Complex *)calloc (n, sizeof *x);
+  if (!x)
+    return NULL;
 
   for (size_t i = 0; i < n; i++)
     {
@@ -385,11 +377,43 @@ dp_tx_make (const dp_tx_cfg_t *cfg, int8_t *syms, size_t *n_out)
         }
     }
 
-  if (syms)
+  *n_out = n;
+  return x;
+}
+
+/**
+ * @brief Synthesize the stream `cfg` describes.
+ *
+ * Direct-form: every symbol's pulse is evaluated analytically at every sample
+ * inside its span. That is O(nsym * span * sps) rather than a filter's O(n),
+ * and it is the point — a real-valued `sps` and a fractional `tau` have no
+ * polyphase bank to select from, and a harness that needs them cannot get its
+ * stimulus from `wfm_synth_*` (whose `sps` is an `int`). Everything below the
+ * loop is a shipped primitive.
+ *
+ * @param cfg    Stream description; `cfg->nsym` must be non-zero.
+ * @param syms   Optional out-parameter, `cfg->nsym` elements, receiving the
+ *               transmitted +-1 sequence. NULL if the test does not score
+ *               against it.
+ * @param n_out  Receives the sample count written.
+ * @return       Heap buffer of `*n_out` samples (caller frees), or NULL.
+ */
+static inline float _Complex *
+dp_tx_make (const dp_tx_cfg_t *cfg, int8_t *syms, size_t *n_out)
+{
+  if (!cfg || !cfg->nsym)
+    return NULL;
+  int8_t *sy = (int8_t *)malloc (cfg->nsym);
+  if (!sy || dp_tx_symbols (sy, cfg->nsym, cfg->seed) != 0)
+    {
+      free (sy);
+      return NULL;
+    }
+  float _Complex *x = dp_tx_shape (cfg, sy, n_out);
+  if (x && syms)
     for (size_t k = 0; k < cfg->nsym; k++)
       syms[k] = sy[k];
   free (sy);
-  *n_out = n;
   return x;
 }
 

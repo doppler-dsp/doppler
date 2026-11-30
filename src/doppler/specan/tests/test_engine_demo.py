@@ -102,6 +102,34 @@ def test_demo_tone_is_detected_as_a_peak():
     assert top.freq_hz == pytest.approx(50e3, abs=frame.rbw * 4)
 
 
+@pytest.mark.parametrize("span", [0.0, 500e3])
+@pytest.mark.parametrize("frac", [-0.48, -0.25, 0.25, 0.48])
+def test_peak_frequency_is_exact_across_the_span(span, frac):
+    """A peak reads its tone's frequency at the edges, not just near DC.
+
+    ``frac`` places the tone as a fraction of the span. Scaling a peak by
+    the span instead of by the display's bins is off by ``-f / len(db)``:
+    nothing at the center, up to half a bin at the edges. Every tone here is
+    at least a quarter of the span out, where that error is about a quarter
+    of a bin or more. Interpolation error is far smaller, so a twentieth of
+    a bin separates the two.
+    """
+    fs, center = 2.4e6, 100e6
+    eng = SpecanEngine(SpecanConfig(span=span))
+    try:
+        offset = frac * (span or fs / 1.28)
+        n = np.arange(1 << 17)
+        iq = 0.3 * np.exp(2j * np.pi * offset / fs * n)
+        frame = eng.process(iq.astype(np.complex64), fs, center)
+    finally:
+        eng.close()
+
+    assert frame is not None
+    top = max(frame.peaks, key=lambda p: p.db)
+    bin_hz = frame.fs_out / frame.nfft
+    assert top.freq_hz - center == pytest.approx(offset, abs=bin_hz / 20)
+
+
 def test_retune_propagates_to_the_c_specan():
     """retune() must move the C Specan's center without raising or rebuilding.
 

@@ -202,8 +202,13 @@ class SpecanEngine:
         # Detect peaks; threshold 60 dB below reference level.
         min_db = float(self._cfg.level) - 60.0
         raw_peaks = find_peaks_f32(db, 8, min_db)
+        # A peak's freq_norm is a fraction of the len(db) display bins, each
+        # fs_out / nfft wide: specan_core.h's bin-to-Hz mapping. The span is
+        # one bin narrower (it runs from the first bin's centre to the
+        # last's), so scaling by it pulls every peak toward the center.
+        display_hz = len(db) * self._fs_out / self._nfft
         peaks = [
-            Peak(freq_hz=self._cfg.center + p[0] * self._span, db=p[1])
+            Peak(freq_hz=self._cfg.center + p[0] * display_hz, db=p[1])
             for p in raw_peaks
         ]
 

@@ -40,4 +40,9 @@ times the bound from 8 dB up. It exits non-zero if either fails.
 --8<-- "src/doppler/examples/timing_mcrb_demo.py:measure"
 ```
 
-Run it with `python -m doppler.examples.timing_mcrb_demo`.
+## Reproduce
+
+```sh
+pip install "doppler-dsp[examples]"   # matplotlib + scipy, once
+python -m doppler.examples.timing_mcrb_demo
+```

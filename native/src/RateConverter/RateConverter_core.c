@@ -750,12 +750,9 @@ rc_destroy_all_stages (dp_RateConverter_state_t *s)
    Each stage is y[m] = sum_j t[j] x[sa m + sb - j] in its own input, and
    composing it onto what came before is
        g'[a j + i] += t[j] g[i],   a' = a sa,   b' = a sb + b.            */
-typedef struct
-{
-  double *g;
-  size_t  len;
-  int64_t a, b;
-} rc_pre_t;
+typedef dp_rc_pre_t rc_pre_t; /* RateConverter_private.h */
+
+static uint64_t rc_next_gen (uint64_t g);
 
 static int
 rc_pre_compose (rc_pre_t *p, const double *t, size_t nt, int64_t sa,
@@ -1587,6 +1584,7 @@ dp_RateConverter_create (double rate, int compensate)
   s->compensate        = compensate;
   s->cic_precision     = CIC_PRECISION_DEFAULT;
   s->cic_headroom_bits = dp_cic_precision_headroom (CIC_PRECISION_DEFAULT);
+  s->reader_gen        = 1u; /* 0 is a closed reader's */
 
   rc_plan_entry_t plan[RC_MAX_STAGES];
   int             n = rc_plan (rate, compensate, 0, plan);
@@ -1637,6 +1635,7 @@ dp_RateConverter_create_matched_scaled (double rate, int compensate, int pulse,
   s->compensate        = compensate;
   s->cic_precision     = CIC_PRECISION_DEFAULT;
   s->cic_headroom_bits = dp_cic_precision_headroom (CIC_PRECISION_DEFAULT);
+  s->reader_gen        = 1u; /* 0 is a closed reader's */
   s->arm_scale         = arms;
   s->pulse             = pulse;
   s->beta              = beta;
@@ -1883,8 +1882,22 @@ dp_RateConverter_get_state (const dp_RateConverter_state_t *s, void *blob)
     dp_agc_get_state (s->agc, p);
 }
 
+/* set_state's body: its refusal puts the converter back through itself,
+   and that is no change a reader sees, so the counter moves only in the
+   public call's success. */
+static int rc_set_state (dp_RateConverter_state_t *s, const void *blob);
+
 int
 dp_RateConverter_set_state (dp_RateConverter_state_t *s, const void *blob)
+{
+  const int rc = rc_set_state (s, blob);
+  if (rc == DP_OK)
+    s->reader_gen = rc_next_gen (s->reader_gen);
+  return rc;
+}
+
+static int
+rc_set_state (dp_RateConverter_state_t *s, const void *blob)
 {
   int rc = dp_state_validate (blob, dp_RateConverter_state_bytes (s),
                               RC_STATE_MAGIC, RC_STATE_VERSION);
@@ -1926,7 +1939,7 @@ dp_RateConverter_set_state (dp_RateConverter_state_t *s, const void *blob)
     rc = DP_ERR_INVALID;
   if (rc != DP_OK)
     {
-      (void)dp_RateConverter_set_state (s, held);
+      (void)rc_set_state (s, held);
       free (held);
       return rc;
     }
@@ -2191,23 +2204,9 @@ dp_RateConverter_has_derivative (const dp_RateConverter_state_t *s)
 #define RC_EYE_ITERS 8
 #define RC_EYE_MOVING 1e-4 /* symbols: a last step past this is no answer */
 
-typedef struct
-{
-  const rc_pre_t       *p;
-  const resamp_state_t *rs;
-  const double         *c;
-  double                cg, S, bank_sps, margin;
-  int                   nn; /* neighbors counted each side             */
-  /* The root-raised cosine alone: the symbol as it leaves the stages ahead
-     of the bank, tabulated at r[i] = r(v0 + i dv), and the taps from the
-     newest to arm 0's own centroid. NULL on the rectangle. */
-  const double *r;
-  double        v0, dv, center;
-  double        beta, span; /* the pulse's, for r(v) at its cut     */
-  size_t        nr;
-  double        held; /* bank samples: the truncation get_group_delay()
-                         has counted                                   */
-} rc_eye_t;
+/* The eye's and the model's reader (RateConverter_private.h,
+   dp_rc_reader_t) holds what rc_eye_open() used to build per call. */
+typedef dp_rc_reader_t rc_eye_t;
 
 /* The truncated phase falls anywhere in its arm, 1 / num_phases of a bank
    sample wide, and the power is averaged across it at one midpoint per
@@ -2236,11 +2235,11 @@ rc_eye_pulse (const rc_eye_t *e, size_t a, double shift, double *q)
   const double lag = (double)a / (double)e->rs->num_phases;
   if (!e->r)
     {
-      rc_ml_pulse (e->p, e->cg, e->S, e->bank_sps, lag, e->margin, shift, nt,
+      rc_ml_pulse (&e->p, e->cg, e->S, e->bank_sps, lag, e->margin, shift, nt,
                    q);
       return;
     }
-  const double D   = (double)e->p->a;
+  const double D   = (double)e->p.a;
   const double at  = -D * (e->center - lag) - e->cg + shift;
   const double cut = e->span * e->S;
   for (size_t t = 0; t < nt; t++)
@@ -2266,16 +2265,15 @@ rc_eye_pulse (const rc_eye_t *e, size_t a, double shift, double *q)
             {
               const double k0 = ceil (lo - side * cut);
               const double k1 = floor (hi - side * cut);
-              stepped
-                  = k1 >= k0 && k1 >= 0.0 && k0 <= (double)(e->p->len - 1u);
+              stepped = k1 >= k0 && k1 >= 0.0 && k0 <= (double)(e->p.len - 1u);
             }
           if (stepped)
             {
-              for (size_t k = 0; k < e->p->len; k++)
+              for (size_t k = 0; k < e->p.len; k++)
                 {
                   const double tt = (vv - (double)k) / e->S;
-                  if (e->p->g[k] != 0.0 && fabs (tt) <= e->span + RC_EYE_CUT)
-                    v += e->p->g[k] * wfm_rrc_h (tt, e->beta);
+                  if (e->p.g[k] != 0.0 && fabs (tt) <= e->span + RC_EYE_CUT)
+                    v += e->p.g[k] * wfm_rrc_h (tt, e->beta);
                 }
             }
           else
@@ -2295,11 +2293,11 @@ rc_eye_pulse (const rc_eye_t *e, size_t a, double shift, double *q)
         {
           /* the table's end cells, where the first and last steps sit and a
              cubic has no four nodes: summed exactly */
-          for (size_t k = 0; k < e->p->len; k++)
+          for (size_t k = 0; k < e->p.len; k++)
             {
               const double tt = (vv - (double)k) / e->S;
-              if (e->p->g[k] != 0.0 && fabs (tt) <= e->span + RC_EYE_CUT)
-                v += e->p->g[k] * wfm_rrc_h (tt, e->beta);
+              if (e->p.g[k] != 0.0 && fabs (tt) <= e->span + RC_EYE_CUT)
+                v += e->p.g[k] * wfm_rrc_h (tt, e->beta);
             }
         }
       q[t] = v;
@@ -2339,7 +2337,7 @@ rc_eye_table (const rc_pre_t *p, double S, double beta, double span,
    position, for symbols that are independent and of unit amplitude. `q` is
    nt doubles of scratch. */
 static double
-rc_eye_power (const rc_eye_t *e, double delta, double *q)
+rc_eye_power (const rc_eye_t *e, int nn, double delta, double *q)
 {
   const size_t np = e->rs->num_phases, nt = e->rs->num_taps;
   const size_t sub = np < RC_EYE_FINE ? RC_EYE_FINE / np : 1u;
@@ -2356,7 +2354,7 @@ rc_eye_power (const rc_eye_t *e, double delta, double *q)
         {
           const double past = ((double)j + 0.5) / ((double)sub * (double)np);
           const double at   = delta - (past - e->held) / e->bank_sps;
-          for (int n = -e->nn; n <= e->nn; n++)
+          for (int n = -nn; n <= nn; n++)
             {
               rc_eye_pulse (e, a, ((double)n - at) * e->S, q);
               double y = 0.0;
@@ -2369,20 +2367,32 @@ rc_eye_power (const rc_eye_t *e, double delta, double *q)
   return sum;
 }
 
-/* What the eye and the output model read from a matched converter with
-   derivative tables: its stages ahead of the bank `p` and the walk `e`
-   over its arms. 0, with nothing held, for a converter with no optimum
-   bank or when memory is refused; rc_eye_close() releases the rest. */
-static int
-rc_eye_open (const dp_RateConverter_state_t *s, int neighbors, rc_eye_t *e,
-             rc_pre_t *p)
+/* The reader's counter: 0 is reserved (a zeroed reader is never current),
+   so the step after the last value is 1. 2^64 - 1 changes never happen. */
+static uint64_t
+rc_next_gen (uint64_t g)
 {
+  return g + 1u == 0u ? 1u : g + 1u;
+}
+
+int
+dp_rc_reader_open (const dp_RateConverter_state_t *s, int with_noise,
+                   dp_rc_reader_t *r)
+{
+  /* an open reader is refused, never freed or overwritten through */
+  if (!s || !r || r->rc)
+    return DP_ERR_INVALID;
+  memset (r, 0, sizeof *r);
   if (s->pulse == RC_PULSE_NONE || !dp_RateConverter_has_derivative (s))
-    return 0;
+    return DP_ERR_INVALID;
+  rc_eye_t *e    = r;
+  rc_pre_t *p    = &e->p;
   const int last = s->n_stages - 1;
   if (!rc_pre_from (s, last, p))
-    return 0;
-  e->p        = p;
+    {
+      memset (r, 0, sizeof *r);
+      return DP_ERR_MEMORY;
+    }
   e->rs       = (const resamp_state_t *)s->stage_ptrs[last];
   e->c        = s->ml_c;
   e->cg       = rc_pre_centroid (p);
@@ -2411,54 +2421,78 @@ rc_eye_open (const dp_RateConverter_state_t *s, int neighbors, rc_eye_t *e,
   e->beta   = s->beta;
   e->span   = 0.0;
   /* every symbol the arm reaches: its window, the response ahead of the
-     bank and the transmitted pulse's own support, in symbols */
+     bank and the transmitted pulse's own support, in symbols; the data
+     eye counts them, the lone eye and the model none */
   const double span
       = s->pulse == RC_PULSE_RRC ? rc_pulse_support (s->pulse, s->span) : 0.0;
   const double reach = (double)e->rs->num_taps * (double)p->a + (double)p->len;
-  e->nn              = neighbors ? (int)ceil (reach / e->S + span) + 1 : 0;
+  e->nn              = (int)ceil (reach / e->S + span) + 1;
   if (s->pulse == RC_PULSE_RRC)
     {
       e->span = span;
       e->r    = rc_eye_table (p, e->S, s->beta, span, &e->v0, &e->dv, &e->nr);
       if (!e->r)
         {
-          free (p->g);
-          p->g = NULL;
-          return 0;
+          dp_rc_reader_close (r);
+          return DP_ERR_MEMORY;
         }
     }
-  return 1;
+  /* the noise ahead of the bank, on its grid: white input noise of unit
+     variance through the stages, rb[k] = sum_n g[n] g[n + k D]. It is
+     exactly 0 once k D reaches the stages' response length, so the table
+     holds every lag that is not, and any lag of two outputs' taps past it
+     contributes nothing: no window, carried or not, sizes it. The model's
+     alone: an eye reader builds none. */
+  if (with_noise)
+    {
+      e->nrb = (p->len + p->a - 1u) / p->a;
+      e->rb  = dp_callocn (e->nrb, 1, sizeof *e->rb);
+      if (!e->rb)
+        {
+          dp_rc_reader_close (r);
+          return DP_ERR_MEMORY;
+        }
+      for (size_t k = 0; k < e->nrb; k++)
+        e->rb[k] = rc_pre_corr (p, k * (size_t)p->a);
+    }
+  /* last: a reader is current only once everything it holds is built */
+  e->gen = s->reader_gen;
+  e->rc  = s;
+  return DP_OK;
 }
 
-static void
-rc_eye_close (rc_eye_t *e, rc_pre_t *p)
+void
+dp_rc_reader_close (dp_rc_reader_t *r)
 {
-  free ((void *)e->r);
-  e->r = NULL;
-  free (p->g);
-  p->g = NULL;
+  if (!r)
+    return;
+  free (r->p.g);
+  free (r->r);
+  free (r->rb);
+  memset (r, 0, sizeof *r);
 }
 
 /* The argmax of that power in delta, by parabolas about the estimate;
-   NaN with no optimum bank, or when memory is refused. */
+   NaN with no optimum bank, or when memory is refused. `neighbors` 0 is
+   the lone symbol's. */
 static double
 rc_eye (const dp_RateConverter_state_t *s, int neighbors)
 {
-  rc_pre_t p;
-  rc_eye_t e;
-  if (!rc_eye_open (s, neighbors, &e, &p))
+  dp_rc_reader_t e = { 0 };
+  if (dp_rc_reader_open (s, 0, &e) != DP_OK)
     return NAN;
-  double *q = dp_mallocn (e.rs->num_taps, sizeof *q);
-  double  d = NAN;
+  const int nn = neighbors ? e.nn : 0;
+  double   *q  = dp_mallocn (e.rs->num_taps, sizeof *q);
+  double    d  = NAN;
   if (q)
     {
       d           = 0.0;
       double last = 0.0;
       for (int it = 0; it < RC_EYE_ITERS; it++)
         {
-          const double lo   = rc_eye_power (&e, d - RC_EYE_STEP, q);
-          const double mid  = rc_eye_power (&e, d, q);
-          const double hi   = rc_eye_power (&e, d + RC_EYE_STEP, q);
+          const double lo   = rc_eye_power (&e, nn, d - RC_EYE_STEP, q);
+          const double mid  = rc_eye_power (&e, nn, d, q);
+          const double hi   = rc_eye_power (&e, nn, d + RC_EYE_STEP, q);
           const double bend = hi - 2.0 * mid + lo;
           if (!(bend < 0.0))
             {
@@ -2477,7 +2511,7 @@ rc_eye (const dp_RateConverter_state_t *s, int neighbors)
         d = NAN;
     }
   free (q);
-  rc_eye_close (&e, &p);
+  dp_rc_reader_close (&e);
   return d;
 }
 
@@ -2485,51 +2519,35 @@ rc_eye (const dp_RateConverter_state_t *s, int neighbors)
 /* The outputs as a linear map of the symbols and the noise            */
 /* ------------------------------------------------------------------ */
 
-int
-dp_RateConverter_output_model (const dp_RateConverter_state_t *s, size_t n_out,
-                               const double *at, const int *deriv,
-                               double phase, int n0, size_t n_sym,
-                               double *resp, double *cov, uint32_t *arm,
-                               double *es)
+/* The model from an open, current reader with its noise table; the
+   arguments already checked. DP_ERR_MEMORY, with nothing written, when
+   its scratch is refused. */
+static int
+rc_model (const dp_rc_reader_t *e, size_t n_out, const double *at,
+          const int *deriv, double phase, int n0, size_t n_sym, double *resp,
+          double *cov, uint32_t *arm, double *es)
 {
-  if (!s || !at || !resp || !cov || n_out == 0u || n_sym == 0u
-      || !(phase >= 0.0 && phase < 1.0))
-    return DP_ERR_INVALID;
-  rc_pre_t p;
-  rc_eye_t e;
-  if (!rc_eye_open (s, 0, &e, &p))
-    return s->pulse == RC_PULSE_NONE || !dp_RateConverter_has_derivative (s)
-               ? DP_ERR_INVALID
-               : DP_ERR_MEMORY;
-  const size_t np = e.rs->num_phases, nt = e.rs->num_taps;
-  /* the noise ahead of the bank, on its grid: white input noise of unit
-     variance through the stages, rb[k] = sum_n g[n] g[n + k D]. It is
-     exactly 0 once k D reaches the stages' response length, so the table
-     holds every lag that is not, and any lag of two outputs' taps past it
-     contributes nothing: no window, carried or not, sizes it */
-  const size_t  nrb = (p.len + p.a - 1u) / p.a;
-  double       *rb  = dp_callocn (nrb, 1, sizeof *rb);
-  double       *q   = dp_mallocn (nt, sizeof *q);
-  long         *win = dp_mallocn (n_out, sizeof *win);
-  const float **f   = dp_mallocn (n_out, sizeof *f);
-  if (!rb || !q || !win || !f)
+  const dp_RateConverter_state_t *s  = e->rc;
+  const size_t                    np = e->rs->num_phases, nt = e->rs->num_taps;
+  const size_t                    nrb = e->nrb;
+  const double                   *rb  = e->rb;
+  double                         *q   = dp_mallocn (nt, sizeof *q);
+  long                           *win = dp_mallocn (n_out, sizeof *win);
+  const float                   **f   = dp_mallocn (n_out, sizeof *f);
+  if (!q || !win || !f)
     {
-      free (rb);
       free (q);
       free (win);
       free ((void *)f);
-      rc_eye_close (&e, &p);
       return DP_ERR_MEMORY;
     }
-  for (size_t k = 0; k < nrb; k++)
-    rb[k] = rc_pre_corr (&p, k * (size_t)p.a);
   for (size_t i = 0; i < n_out; i++)
     {
       /* the output's place on the bank grid: its window is the whole part,
          its arm the fraction truncated to 1 / num_phases, and `past` how far
          past the arm's own lag the instant was, of which the group delay
          has counted `held` (as rc_eye_power() reads it) */
-      const double b = phase + at[i] * e.bank_sps;
+      const double b = phase + at[i] * e->bank_sps;
       double       w = floor (b), u = 0.0;
       size_t       a = rc_phase_arm (b - w, np, &u);
       if (a == np)
@@ -2541,13 +2559,13 @@ dp_RateConverter_output_model (const dp_RateConverter_state_t *s, size_t n_out,
       const double past = u - (double)a / (double)np;
       win[i]            = (long)w;
       const int d       = deriv && deriv[i];
-      f[i]              = (d ? e.rs->dbank : e.rs->bank) + a * nt;
+      f[i]              = (d ? e->rs->dbank : e->rs->bank) + a * nt;
       if (arm)
         arm[i] = (uint32_t)a;
-      const double at0 = at[i] - (past - e.held) / e.bank_sps;
+      const double at0 = at[i] - (past - e->held) / e->bank_sps;
       for (size_t j = 0; j < n_sym; j++)
         {
-          rc_eye_pulse (&e, a, ((double)(n0 + (long)j) - at0) * e.S, q);
+          rc_eye_pulse (e, a, ((double)(n0 + (long)j) - at0) * e->S, q);
           double y = 0.0;
           for (size_t t = 0; t < nt; t++)
             y += (double)f[i][t] * q[t];
@@ -2579,7 +2597,7 @@ dp_RateConverter_output_model (const dp_RateConverter_state_t *s, size_t n_out,
   if (es)
     {
       if (s->pulse == RC_PULSE_IANDD)
-        *es = e.S;
+        *es = e->S;
       else
         {
           const double span = rc_pulse_support (s->pulse, s->span);
@@ -2592,15 +2610,49 @@ dp_RateConverter_output_model (const dp_RateConverter_state_t *s, size_t n_out,
                   = wfm_rrc_h (-span + ((double)n + 0.5) * dt, s->beta);
               acc += h * h * dt;
             }
-          *es = e.S * acc;
+          *es = e->S * acc;
         }
     }
-  free (rb);
   free (q);
   free (win);
   free ((void *)f);
-  rc_eye_close (&e, &p);
   return DP_OK;
+}
+
+int
+dp_rc_reader_output_model (const dp_rc_reader_t *r, size_t n_out,
+                           const double *at, const int *deriv, double phase,
+                           int n0, size_t n_sym, double *resp, double *cov,
+                           uint32_t *arm, double *es)
+{
+  /* the arguments as dp_RateConverter_output_model() checks them, then
+     whether the reader is current, before any pointer it holds is read */
+  if (!r || !at || !resp || !cov || n_out == 0u || n_sym == 0u
+      || !(phase >= 0.0 && phase < 1.0))
+    return DP_ERR_INVALID;
+  if (!r->rc || r->gen != r->rc->reader_gen || !r->rb)
+    return DP_ERR_INVALID;
+  return rc_model (r, n_out, at, deriv, phase, n0, n_sym, resp, cov, arm, es);
+}
+
+int
+dp_RateConverter_output_model (const dp_RateConverter_state_t *s, size_t n_out,
+                               const double *at, const int *deriv,
+                               double phase, int n0, size_t n_sym,
+                               double *resp, double *cov, uint32_t *arm,
+                               double *es)
+{
+  if (!s || !at || !resp || !cov || n_out == 0u || n_sym == 0u
+      || !(phase >= 0.0 && phase < 1.0))
+    return DP_ERR_INVALID;
+  dp_rc_reader_t r  = { 0 };
+  const int      rc = dp_rc_reader_open (s, 1, &r);
+  if (rc != DP_OK)
+    return rc;
+  const int out
+      = rc_model (&r, n_out, at, deriv, phase, n0, n_sym, resp, cov, arm, es);
+  dp_rc_reader_close (&r);
+  return out;
 }
 
 double
@@ -2689,7 +2741,9 @@ dp_RateConverter_set_rate (dp_RateConverter_state_t *s, double rate)
   rc_destroy_all_stages (s);
   dp_agc_destroy (s->agc);
   t.rate = rate;
-  *s     = t;
+  /* the commit: every reader opened before it is no longer current */
+  t.reader_gen = rc_next_gen (s->reader_gen);
+  *s           = t;
 }
 
 bool

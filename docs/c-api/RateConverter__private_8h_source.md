@@ -30,6 +30,49 @@ int dp_RateConverter_output_model (const dp_RateConverter_state_t *s,
                                    size_t n_sym, double *resp, double *cov,
                                    uint32_t *arm, double *es);
 
+typedef struct
+{
+  double *g;    
+  size_t  len;  
+  int64_t a; 
+  int64_t b; 
+} dp_rc_pre_t;
+
+typedef struct
+{
+  const dp_RateConverter_state_t *rc; 
+  uint64_t gen; 
+  dp_rc_pre_t p;   
+  const resamp_state_t *rs; 
+  const double         *c;  
+  double cg;       
+  double S;        
+  double bank_sps; 
+  double margin;   
+  int    nn; 
+  double *r; 
+  double  v0;     
+  double  dv;     
+  double  center; 
+  double  beta;   
+  double  span;   
+  size_t  nr;         
+  double  held;       
+  double *rb; 
+  size_t  nrb; 
+} dp_rc_reader_t;
+
+int dp_rc_reader_open (const dp_RateConverter_state_t *s, int with_noise,
+                       dp_rc_reader_t *r);
+
+void dp_rc_reader_close (dp_rc_reader_t *r);
+
+int dp_rc_reader_output_model (const dp_rc_reader_t *r, size_t n_out,
+                               const double *at, const int *deriv,
+                               double phase, int n0, size_t n_sym,
+                               double *resp, double *cov, uint32_t *arm,
+                               double *es);
+
 #ifdef __cplusplus
 }
 #endif

@@ -114,6 +114,8 @@ Here are the classes, structs, unions and interfaces with brief descriptions:
 * **struct** [**dp\_psd\_kernel\_t**](structdp__psd__kernel__t.md) _PSD's per-frame kernel: one frame of n samples in, nfft DC-centred power bins out, and their reading against the full-scale reference._     
 * **struct** [**dp\_psd\_state\_t**](structdp__psd__state__t.md) _PSD state. Allocate with_ [_**dp\_psd\_create()**_](psd__core_8h.md#function-dp_psd_create) _._    
 * **struct** [**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) _RateSync state: a matched-filter cascade and the timing loop._     
+* **struct** [**dp\_rc\_pre\_t**](structdp__rc__pre__t.md) _The stages ahead of a matched converter's bank as one filter at its input rate: output_ `q` _of the last of them is_`sum_j g[j] x[a q + b - j]` _._    
+* **struct** [**dp\_rc\_reader\_t**](structdp__rc__reader__t.md) _What the output model and the eyes read from a matched converter, built once for a group of reads (#3514)._     
 * **struct** [**dp\_reader\_t**](structdp__reader__t.md) _Bounds-checked read cursor over a state blob; the mirror of_ [_**dp\_writer\_t**_](structdp__writer__t.md) _with the same sticky-error model (an overrun sets_`err` _, and later reads leave their destination untouched)._    
 * **struct** [**dp\_reasm\_stats\_t**](structdp__reasm__stats__t.md) _What reassembling chunked frames has lost on a receiving context._     
 * **struct** [**dp\_rs\_codec\_state\_t**](structdp__rs__codec__state__t.md) _A code and the tables derived from it._     

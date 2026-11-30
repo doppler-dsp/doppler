@@ -10,6 +10,7 @@
 #include "doppler/dp_complex.h"
 #include "dp_mf_test.h"
 #include "dp_test.h"
+#include <float.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -443,10 +444,16 @@ test_huge_block_refused (void)
 
 /* The paired push is RateConverter's own pair behind this front end
    (ratesync-timing.md 9.1): fed the same post-LO samples, a converter
-   built with the same arms returns the same out, dout, arm and cu, byte
-   for byte; the pair's out is the tap call's; and the arm kind reaches the
-   cascade (has_derivative). Two plans, the two optimum kinds, both ports
-   steered. */
+   built with the same arms returns the same out, dout, arm, cu and
+   pre-terminal tap, byte for byte: that is STRUCTURAL, the same external
+   function (dp_RateConverter_execute_ctrl_push_pair) on the same inputs.
+   The pair's out is the tap call's to a T-tap dot product's rounding,
+   T * FLT_EPSILON * sum|h[arm]| * max|terminal input|, never to the byte:
+   the tap and the pair reach the terminal stage through separately
+   inlined copies of one body, and -O3 with fast math reassociates each
+   copy's reduction in its own order (#3462's flag bisection). The arm
+   kind reaches the cascade (has_derivative). Two plans, the two optimum
+   kinds, both ports steered. */
 static int
 test_pair_is_the_converters_pair (void)
 {
@@ -472,8 +479,11 @@ test_pair_is_the_converters_pair (void)
         DP_REQUIRE (dp && dt && ds && rc);
         DP_CHECK (dp_ddc_has_derivative (dp) == 1);
         DP_CHECK (dp_ddc_has_derivative (ds) == 0);
-        size_t total = 0;
-        int    same = 1, tap = 1, live = 0, pre_seen = 0;
+        size_t          total = 0, nd = 0;
+        int             same = 1, tap = 1, live = 0, pre_seen = 0;
+        float           pmax = 0.0f;
+        static float    dif[2 * N];
+        static uint32_t darm[2 * N];
         for (size_t n = 0; n < N; n++)
           {
             const float _Complex x = (float _Complex) (
@@ -483,25 +493,33 @@ test_pair_is_the_converters_pair (void)
             float _Complex o[CAP], d[CAP], ot[CAP], ro[CAP], rd[CAP];
             uint32_t a[CAP], ra[CAP];
             double   c[CAP], rcu[CAP];
-            float _Complex lo = 0.0f, pp = 0.0f, pt = 0.0f;
-            int          nlo = 0, npp = -1, npt = -1;
+            float _Complex lo = 0.0f, pp = 0.0f, pt = 0.0f, rp = 0.0f;
+            int          nlo = 0, npp = -1, npt = -1, rnp = -1;
             const size_t np = dp_ddc_execute_ctrl_push_pair (
                 dp, x, rctl, fctl, o, d, a, c, CAP, &lo, &nlo, &pp, &npp);
             const size_t nt = dp_ddc_execute_ctrl_push_tap2 (
                 dt, x, rctl, fctl, ot, CAP, NULL, NULL, &pt, &npt);
             const size_t nr
                 = nlo ? dp_RateConverter_execute_ctrl_push_pair (
-                            rc, lo, rctl, ro, rd, ra, rcu, CAP, NULL, NULL)
+                            rc, lo, rctl, ro, rd, ra, rcu, CAP, &rp, &rnp)
                       : 0;
             same &= np == nr;
             tap &= np == nt;
-            /* the pre-terminal tap rides the pair as the tap call's */
-            tap &= npp == npt
-                   && (npp != 1 || memcmp (&pp, &pt, sizeof pp) == 0);
+            /* the pre-terminal tap rides the pair as the converter's own */
+            same &= !nlo
+                    || (npp == rnp
+                        && (npp != 1 || memcmp (&pp, &rp, sizeof pp) == 0));
             pre_seen |= npp == 1;
+            if (npp == 1)
+              pmax = fmaxf (pmax, cabsf (pp));
             for (size_t j = 0; j < np && j < nr && j < nt; j++)
               {
-                tap &= memcmp (&o[j], &ot[j], sizeof o[j]) == 0;
+                if (nd < 2 * N)
+                  {
+                    dif[nd]  = cabsf (o[j] - ot[j]);
+                    darm[nd] = a[j];
+                    nd++;
+                  }
                 same &= memcmp (&o[j], &ro[j], sizeof o[j]) == 0
                         && memcmp (&d[j], &rd[j], sizeof d[j]) == 0
                         && a[j] == ra[j]
@@ -511,9 +529,27 @@ test_pair_is_the_converters_pair (void)
             total += np;
           }
         DP_CHECK_MSG (total > 100, "the plan emits outputs");
+        /* the bound, per output, from the terminal bank's own taps */
+        const resamp_state_t *bank
+            = (const resamp_state_t *)dp->rc->stage_ptrs[dp->rc->n_stages - 1];
+        double worst = 0.0;
+        for (size_t j = 0; j < nd; j++)
+          {
+            double hsum = 0.0;
+            for (size_t t = 0; t < bank->num_taps; t++)
+              hsum += fabs ((double)bank->bank[darm[j] * bank->num_taps + t]);
+            const double tol
+                = (double)bank->num_taps * FLT_EPSILON * hsum * pmax;
+            const double r = dif[j] / (tol > 0.0 ? tol : DBL_MIN);
+            if (r > worst)
+              worst = r;
+          }
+        printf ("%s plan %d arms %d: pair vs tap2, worst |diff| / bound "
+                "%.3g\n",
+                "ddc", k, sc, worst);
+        tap &= worst <= 1.0;
         DP_CHECK_MSG (same, "the pair is the converter's pair, byte for byte");
-        DP_CHECK_MSG (tap, "the pair's out and pre-terminal tap are the "
-                           "tap call's");
+        DP_CHECK_MSG (tap, "the pair's out is the tap call's, to rounding");
         DP_CHECK_MSG (pre_seen, "the pre-terminal tap is written");
         DP_CHECK_MSG (live, "the derivative bank is read");
         dp_RateConverter_destroy (rc);

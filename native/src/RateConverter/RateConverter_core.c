@@ -2521,11 +2521,7 @@ dp_RateConverter_output_model (const dp_RateConverter_state_t *s, size_t n_out,
       return DP_ERR_MEMORY;
     }
   for (size_t k = 0; k < nrb; k++)
-    {
-      const size_t lag = k * p.a;
-      for (size_t n = 0; n + lag < p.len; n++)
-        rb[k] += p.g[n] * p.g[n + lag];
-    }
+    rb[k] = rc_pre_corr (&p, k * (size_t)p.a);
   for (size_t i = 0; i < n_out; i++)
     {
       /* the output's place on the bank grid: its window is the whole part,

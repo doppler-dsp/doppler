@@ -447,6 +447,31 @@ rc_build_bank (int pulse, double beta, double sps, size_t span,
 
 /* The arm an unsteered stream's output k reads, and its phase `u` of a
    bank sample: the arm is the phase truncated. */
+/* The arm the converter reads for a place whose fraction of an input
+   interval is `frac`, in [0, 1): it runs a uint32 phase word, and an arm
+   is the word's top log2(num_phases) bits. A place in doubles lands on the
+   nearest word, so an exact boundary is the boundary (where 1/rate is
+   exact in 32 bits, as at 0.8, the word sits on it), and the arm is the
+   word's, truncated, as the converter truncates. Writes the word's
+   fraction to *u; returns the arm, or num_phases when the rounding carried
+   the place to the next interval (its word is 0 there). */
+static size_t
+rc_phase_arm (double frac, size_t num_phases, double *u)
+{
+  /* nco_norm_phase_to_word() truncates, as the converter's own word does;
+     half a word ahead of it makes that the NEAREST word, so a place a
+     double puts just under an exact boundary lands on it */
+  const double t = frac + ldexp (0.5, -32);
+  if (t >= 1.0)
+    {
+      *u = 0.0;
+      return num_phases;
+    }
+  const uint32_t word = nco_norm_phase_to_word (t);
+  *u                  = nco_word_to_norm (word);
+  return (size_t)(((uint64_t)word * (uint64_t)num_phases) >> 32);
+}
+
 static size_t
 rc_visit (size_t k, double rate, size_t num_phases, double *u)
 {
@@ -2196,13 +2221,6 @@ typedef struct
    past it, is in: 1e-9 of a symbol, far under any sample's spacing. */
 #define RC_EYE_CUT 1e-9
 
-/* A step that falls on a node at the edge of the nodes a cubic reads must
-   count as inside them, or rounding of lo - cut can drop it and the cubic
-   runs across it (sps 50.3, m 2, read 6e-5 off where a symbol's tail
-   sample sat on the cut): the test is widened by this many input samples,
-   which only ever sends a borderline read to the exact sum. */
-#define RC_EYE_TIE 1e-6
-
 /* Table steps a symbol for the root-raised cosine's r(v). */
 #define RC_EYE_RRC_STEPS 256.0
 
@@ -2245,8 +2263,8 @@ rc_eye_pulse (const rc_eye_t *e, size_t a, double shift, double *q)
           int stepped = 0;
           for (int side = -1; side <= 1 && !stepped; side += 2)
             {
-              const double k0 = ceil (lo - side * cut - RC_EYE_TIE);
-              const double k1 = floor (hi - side * cut + RC_EYE_TIE);
+              const double k0 = ceil (lo - side * cut);
+              const double k1 = floor (hi - side * cut);
               stepped
                   = k1 >= k0 && k1 >= 0.0 && k0 <= (double)(e->p->len - 1u);
             }
@@ -2483,20 +2501,12 @@ dp_RateConverter_output_model (const dp_RateConverter_state_t *s, size_t n_out,
                ? DP_ERR_INVALID
                : DP_ERR_MEMORY;
   const size_t np = e.rs->num_phases, nt = e.rs->num_taps;
-  /* The converter picks an arm from a uint32 phase, and at a rate like
-     0.8 an output lands exactly on an arm's boundary, where it takes the
-     upper arm; the same place in doubles can round just below it and take
-     the lower. Every place is nudged up by `snap`, far under an arm's
-     width, so the two agree; `past` takes the nudge back out. (Found by
-     ml-implementer: 29 of 1728 outputs on the lower arm at sps 40, m 2,
-     read 2.8e-3 off.) */
-  const double snap = 1e-6 / (double)np;
   /* the noise ahead of the bank, on its grid: white input noise of unit
      variance through the stages, rb[k] = sum_n g[n] g[n + k D] */
   long wlo = LONG_MAX, whi = LONG_MIN;
   for (size_t i = 0; i < n_out; i++)
     {
-      const long w = (long)floor (phase + at[i] * e.bank_sps + snap);
+      const long w = (long)floor (phase + at[i] * e.bank_sps);
       wlo          = w < wlo ? w : wlo;
       whi          = w > whi ? w : whi;
     }
@@ -2526,12 +2536,16 @@ dp_RateConverter_output_model (const dp_RateConverter_state_t *s, size_t n_out,
          its arm the fraction truncated to 1 / num_phases, and `past` how far
          past the arm's own lag the instant was, of which the group delay
          has counted `held` (as rc_eye_power() reads it) */
-      const double b    = phase + at[i] * e.bank_sps + snap;
-      const double w    = floor (b);
-      const double u    = b - w;
-      size_t       a    = (size_t)(u * (double)np);
-      a                 = a < np ? a : np - 1u;
-      const double past = u - snap - (double)a / (double)np;
+      const double b = phase + at[i] * e.bank_sps;
+      double       w = floor (b), u = 0.0;
+      size_t       a = rc_phase_arm (b - w, np, &u);
+      if (a == np)
+        {
+          /* the place rounded onto the next interval's first word */
+          w += 1.0;
+          a = 0;
+        }
+      const double past = u - (double)a / (double)np;
       win[i]            = (long)w;
       const int d       = deriv && deriv[i];
       f[i]              = (d ? e.rs->dbank : e.rs->bank) + a * nt;

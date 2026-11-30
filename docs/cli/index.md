@@ -149,6 +149,11 @@ these in `doppler compose init`.
 Generates a calibrated complex tone plus AWGN. Good for validating
 filter frequency response before connecting a real IQ source.
 
+It sends in real time, at `sample_rate`, so a consumer that keeps up never
+builds a backlog on the broker. For a throughput test, run `doppler-source`
+yourself with `--no-realtime`, which sends as fast as the broker stores the
+blocks.
+
 | Field         | Default     | Description                             |
 | ------------- | ----------- | --------------------------------------- |
 | `sample_rate` | `2048000.0` | Output sample rate (Hz)                 |

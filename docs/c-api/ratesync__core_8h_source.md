@@ -161,22 +161,6 @@ extern "C"
   int dp_ratesync_loop_seed (ratesync_loop_t *l, double ahead, double rate,
                           int set_rate);
 
-  static inline double
-  dp_ratesync_loop_next_read (const ratesync_loop_t *l, double decim,
-                              uint64_t term_in, double delay)
-  {
-    return decim * ((double)term_in + dp_resamp_get_ctrl_lead (l->term))
-           - delay;
-  }
-
-  int dp_ratesync_loop_seed_eye (ratesync_loop_t *l, double decim,
-                                 double t_next, double eye, double rate,
-                                 int set_rate);
-
-  int dp_ratesync_acquire_block (dp_timing_est_state_t *est, size_t symbols,
-                                 double quality, int *run, uint64_t *origin,
-                                 uint64_t index, float _Complex x,
-                                 double *eye);
 
   void dp_ratesync_loop_decide (ratesync_loop_t *l, int was, int now);
 

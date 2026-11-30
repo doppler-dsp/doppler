@@ -1470,7 +1470,6 @@ dp_qam_bits_per_symbol function
 dp_qam_demap function
 dp_qam_map function
 dp_qpsk_map function
-dp_ratesync_acquire_block function
 dp_ratesync_acquire_push function
 dp_ratesync_configure function
 dp_ratesync_configure_acquisition function
@@ -1497,7 +1496,6 @@ dp_ratesync_loop_get_state function
 dp_ratesync_loop_init function
 dp_ratesync_loop_reset function
 dp_ratesync_loop_seed function
-dp_ratesync_loop_seed_eye function
 dp_ratesync_loop_set_acquisition function
 dp_ratesync_loop_set_cascade function
 dp_ratesync_loop_set_filter_telemetry function

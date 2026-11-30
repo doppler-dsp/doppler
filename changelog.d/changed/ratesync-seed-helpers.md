@@ -1,0 +1,1 @@
+- **The estimator seed's loop-level pieces are shared.** RateSync's conversion from an eye center to the timing loop's seed, and its acquisition's estimator block, are now private loop-level calls, so a second owner of the loop seeds by the same code. RateSync's output, state and blob are unchanged byte for byte ([RateSync timing, §9.3](docs/design/ratesync-timing.md)).

@@ -519,6 +519,34 @@ extern "C"
                                  double t_next, double eye, double rate,
                                  int set_rate);
 
+  /**
+   * @brief One input to a feedforward acquisition's block, and the eye
+   *        when a block passes.
+   *
+   * The block logic every owner of the loop runs while it acquires: the
+   * first input of an acquisition (`*run` 0) resets the estimator and
+   * marks its index as the block's origin, so the estimate's `eye` counts
+   * from there; a block of @p symbols symbols (at the estimator's
+   * TIMING_EST_MATCHED_SPS) is closed, and one whose quality is at or above
+   * @p quality returns its eye on the owner's timeline. A block that does
+   * not pass is dropped and the next one starts on the next input.
+   * Seeding from the eye (dp_ratesync_loop_seed_eye()) ends the
+   * acquisition, and the owner clears `*run` then.
+   *
+   * @param est      A matched estimator (dp_timing_est_create_matched()).
+   * @param symbols  Symbols a block estimates over, > 0.
+   * @param quality  The pass figure, in (0, 1).
+   * @param run      The owner's acquisition flag, kept in its state.
+   * @param origin   The owner's block origin, kept in its state.
+   * @param index    This input's index on the owner's timeline.
+   * @param x        The input.
+   * @param eye      Receives the eye when the return is 1.
+   * @return 1 when this input closed a block that passed, else 0.
+   */
+  int dp_ratesync_acquire_block (dp_timing_est_state_t *est, size_t symbols,
+                                 double quality, int *run, uint64_t *origin,
+                                 uint64_t index, float _Complex x,
+                                 double *eye);
 
   /** @brief A lock decision's consequence for the state; called from
    *         ratesync_loop_take_output() on a loop whose owner acquires.

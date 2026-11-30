@@ -2119,9 +2119,46 @@ om_es_case (double S, double m, int pulse)
   return 0;
 }
 
+/* The carry: a place a hair short of a whole window (1e-11 of a bank
+ * sample, under half a phase word, 1.2e-10) is the window, and must read
+ * as a place just past it does: the same arm (0), the same response, and
+ * the same noise covariance with a fixed output, whose window is the one
+ * place this shows. Dropping the carry leaves it in the window before,
+ * one bank sample early. */
+static int
+om_carry_case (void)
+{
+  dp_RateConverter_state_t *rc = dp_RateConverter_create_matched_scaled (
+      2.0 / 40.0, 1, RC_PULSE_RRC, 0.35, 8, 2.0, 1024, RC_ARM_SYMBOL);
+  DP_REQUIRE (rc != NULL);
+  const double bs = rc->bank_sps, ph = 0.25;
+  double       short_[2] = { 0.0, (3.0 - 1e-11 - ph) / bs };
+  double       past_[2]  = { 0.0, (3.0 + 1e-9 - ph) / bs };
+  double       r1[2 * 24], r2[2 * 24], c1[4], c2[4];
+  uint32_t     a1[2], a2[2];
+  DP_REQUIRE (dp_RateConverter_output_model (rc, 2, short_, NULL, ph, -12, 24,
+                                             r1, c1, a1, NULL)
+              == DP_OK);
+  DP_REQUIRE (dp_RateConverter_output_model (rc, 2, past_, NULL, ph, -12, 24,
+                                             r2, c2, a2, NULL)
+              == DP_OK);
+  double dr = 0.0;
+  for (int j = 0; j < 24; j++)
+    dr = fmax (dr, fabs (r1[24 + j] - r2[24 + j]));
+  printf ("  output model carry: arms %u and %u, responses within %.1e, "
+          "covariance %.6f and %.6f\n",
+          a1[1], a2[1], dr, c1[1], c2[1]);
+  DP_CHECK (a1[1] == 0u && a2[1] == 0u);
+  DP_CHECK (dr < 1e-6);
+  DP_CHECK (fabs (c1[1] - c2[1]) <= 1e-9 * fabs (c2[0]));
+  dp_RateConverter_destroy (rc);
+  return 0;
+}
+
 static int
 test_output_model_is_the_converter (void)
 {
+  DP_REQUIRE (om_carry_case () == 0);
   DP_REQUIRE (om_case (3.7, 1.0, RC_PULSE_IANDD, 0.0) == 0);
   DP_REQUIRE (om_case (4.0, 2.0, RC_PULSE_IANDD, 0.0) == 0);
   DP_REQUIRE (om_case (67.3, 2.0, RC_PULSE_IANDD, 0.3) == 0);
@@ -2150,6 +2187,7 @@ test_output_model_is_the_converter (void)
   DP_REQUIRE (om_case (33.65, 1.0, RC_PULSE_RRC, 0.2) == 0);
   DP_REQUIRE (om_noise_case (67.3, 2.0, RC_PULSE_IANDD) == 0);
   DP_REQUIRE (om_noise_case (8.0, 2.0, RC_PULSE_RRC) == 0);
+
   DP_REQUIRE (om_es_case (67.3, 2.0, RC_PULSE_IANDD) == 0);
   DP_REQUIRE (om_es_case (4.0, 2.0, RC_PULSE_RRC) == 0);
   DP_REQUIRE (om_es_case (67.3, 2.0, RC_PULSE_RRC) == 0);

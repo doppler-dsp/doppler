@@ -445,8 +445,6 @@ rc_build_bank (int pulse, double beta, double sps, size_t span,
   return bank;
 }
 
-/* The arm an unsteered stream's output k reads, and its phase `u` of a
-   bank sample: the arm is the phase truncated. */
 /* The arm the converter reads for a place whose fraction of an input
    interval is `frac`, in [0, 1): it runs a uint32 phase word, and an arm
    is the word's top log2(num_phases) bits. A place in doubles lands on the
@@ -472,6 +470,8 @@ rc_phase_arm (double frac, size_t num_phases, double *u)
   return (size_t)(((uint64_t)word * (uint64_t)num_phases) >> 32);
 }
 
+/* The arm an unsteered stream's output k reads, and its phase `u` of a
+   bank sample: the arm is the phase truncated. */
 static size_t
 rc_visit (size_t k, double rate, size_t num_phases, double *u)
 {
@@ -2502,15 +2502,11 @@ dp_RateConverter_output_model (const dp_RateConverter_state_t *s, size_t n_out,
                : DP_ERR_MEMORY;
   const size_t np = e.rs->num_phases, nt = e.rs->num_taps;
   /* the noise ahead of the bank, on its grid: white input noise of unit
-     variance through the stages, rb[k] = sum_n g[n] g[n + k D] */
-  long wlo = LONG_MAX, whi = LONG_MIN;
-  for (size_t i = 0; i < n_out; i++)
-    {
-      const long w = (long)floor (phase + at[i] * e.bank_sps);
-      wlo          = w < wlo ? w : wlo;
-      whi          = w > whi ? w : whi;
-    }
-  const size_t  nrb = (size_t)(whi - wlo) + nt;
+     variance through the stages, rb[k] = sum_n g[n] g[n + k D]. It is
+     exactly 0 once k D reaches the stages' response length, so the table
+     holds every lag that is not, and any lag of two outputs' taps past it
+     contributes nothing: no window, carried or not, sizes it */
+  const size_t  nrb = (p.len + p.a - 1u) / p.a;
   double       *rb  = dp_callocn (nrb, 1, sizeof *rb);
   double       *q   = dp_mallocn (nt, sizeof *q);
   long         *win = dp_mallocn (n_out, sizeof *win);

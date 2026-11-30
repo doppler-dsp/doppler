@@ -77,6 +77,7 @@
  * Usage:  ratesync_arm_choice [--check]
  */
 #include "doppler/RateConverter/RateConverter_core.h"
+#include "doppler/RateConverter/RateConverter_private.h"
 #include "doppler/ber/ber_core.h"
 #include "doppler/resamp/resamp_core.h"
 #include "doppler/timing_est/timing_est_core.h"

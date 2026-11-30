@@ -82,6 +82,10 @@ def to_complex64(data: np.ndarray) -> np.ndarray:
 class Source(ABC):
     """Abstract IQ source."""
 
+    #: Whether samples arrive at their own rate, so ``read()`` sets the pace.
+    #: A source that is not live makes samples as fast as it is read.
+    live = False
+
     @abstractmethod
     def read(self, n: int) -> tuple[np.ndarray, float, float]:
         """
@@ -395,6 +399,8 @@ def _view(ring: F32Buffer, k: int) -> np.ndarray:
 
 class _ChunkedSource(Source):
     """Serve reads from a ring that a subclass's packets fill."""
+
+    live = True
 
     def __init__(self, timeout_ms: int) -> None:
         self._timeout_ms = timeout_ms

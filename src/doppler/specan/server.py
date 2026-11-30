@@ -12,20 +12,27 @@ GET  /state         → Return current config as JSON
 from __future__ import annotations
 
 import asyncio
-import concurrent.futures
 import contextlib
 import json
 import logging
+import sys
+import time
+from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+    from concurrent.futures import Future
+
     from doppler.specan.config import SpecanConfig
-    from doppler.specan.engine import SpectrumFrame
+    from doppler.specan.engine import SpecanEngine, SpectrumFrame
+    from doppler.specan.runner import FrameLoop
+    from doppler.specan.source import Source
 
 log = logging.getLogger(__name__)
 
@@ -38,10 +45,16 @@ app = FastAPI(title="doppler specan", docs_url=None, redoc_url=None)
 _STATIC = Path(__file__).parent / "static"
 app.mount("/static", StaticFiles(directory=_STATIC), name="static")
 
-# Engine and source are injected at startup via main()
+# Injected at startup via main(). While the loop runs, only its thread may
+# change the engine, the source or the config: use _loop.submit().
 _engine = None
 _source = None
 _cfg = None
+_loop: FrameLoop | None = None
+
+# What /state answers. The loop's thread replaces it and never changes it in
+# place, so any thread can read it without waiting for a step.
+_state: dict[str, Any] = {}
 
 # -----------------------------------------------------------------------
 # HTTP routes
@@ -55,11 +68,24 @@ async def index() -> str:
 
 @app.get("/state")
 async def get_state() -> dict:
+    return _state
+
+
+def _save_state() -> None:
+    """Save a copy of the settings for ``/state``.
+
+    Runs on the loop's thread, or before it starts.
+    """
+    global _state
+    _state = _read_state()
+
+
+def _read_state() -> dict[str, Any]:
     if _cfg is None:
         return {}
     from doppler.specan.source import DemoSource
 
-    state: dict = {
+    state: dict[str, Any] = {
         "source": _cfg.source,
         "center": _cfg.center,
         "span": _cfg.span,
@@ -77,8 +103,15 @@ async def get_state() -> dict:
     return state
 
 
-async def _apply_cmd(cmd: dict) -> None:
-    """Apply a control command (from HTTP POST or WebSocket)."""
+def _apply_cmd(cmd: dict) -> None:
+    """Apply a control command. Runs on the loop's thread, between steps."""
+    try:
+        _change_settings(cmd)
+    finally:  # a command that fails part-way has still changed something
+        _save_state()
+
+
+def _change_settings(cmd: dict) -> None:
     from doppler.specan.source import DemoSource
 
     if _engine is None:
@@ -135,20 +168,26 @@ async def tune(body: dict) -> dict:
       tone_freq   float  normalised [0, 1)  (demo source only)
       tone_power  float  dBm               (demo source only)
       noise_floor float  dBm               (demo source only)
+
+    Answers once the change is applied, so ``/state`` already shows it. On a
+    quiet stream that can wait for the source's receive to time out. If the
+    server shuts down first, the change is not applied and the reply says so.
     """
-    if _engine is None:
+    if _loop is None:
         return {"ok": False, "error": "engine not ready"}
-    await _apply_cmd(body)
+    change = asyncio.wrap_future(_loop.submit(lambda: _apply_cmd(body)))
+    # wait(), not a bare await: a cancelled change means the loop is
+    # stopping, which is a reply, not a cancelled request.
+    await asyncio.wait([change])
+    if change.cancelled():
+        return {"ok": False, "error": "shutting down: change not applied"}
+    change.result()
     return {"ok": True}
 
 
 # -----------------------------------------------------------------------
 # WebSocket — stream frames
 # -----------------------------------------------------------------------
-
-# Single-worker executor: stream connections are not thread-safe; they must
-# be created and used in the same OS thread.
-_dsp_executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
 
 _FRAME_RATE = 30
 _FRAME_DT = 1.0 / _FRAME_RATE
@@ -186,20 +225,22 @@ async def websocket_endpoint(ws: WebSocket) -> None:
 
 
 async def _send_frames(ws: WebSocket) -> None:
-    """Stream SpectrumFrame JSON to *ws* at ``_FRAME_RATE`` fps."""
+    """Send *ws* the newest frame, at up to ``_FRAME_RATE`` fps.
+
+    Frames that came and went since the last send are dropped, and one this
+    client already has is not sent again. Nothing here touches the source,
+    so every client sees the same stream, and each frame carries the tones
+    saved with it.
+    """
+    sent = 0
     while True:
         t0 = asyncio.get_event_loop().time()
 
-        frame = await asyncio.get_event_loop().run_in_executor(
-            _dsp_executor, _next_frame
-        )
+        loop = _loop  # shutdown clears it
+        latest = loop.latest if loop is not None else None
 
-        if frame is not None:
-            from doppler.specan.source import DemoSource
-
-            tones = (
-                _source.get_tones() if isinstance(_source, DemoSource) else []
-            )
+        if latest and latest.frame is not None and latest.number != sent:
+            sent, frame = latest.number, latest.frame
             payload = json.dumps(
                 {
                     "fft_size": frame.fft_size,
@@ -211,7 +252,7 @@ async def _send_frames(ws: WebSocket) -> None:
                     "peaks": [
                         {"freq_hz": p.freq_hz, "db": p.db} for p in frame.peaks
                     ],
-                    "tones": tones,
+                    "tones": latest.saved,
                 }
             )
             await ws.send_text(payload)
@@ -221,25 +262,82 @@ async def _send_frames(ws: WebSocket) -> None:
 
 
 async def _recv_commands(ws: WebSocket) -> None:
-    """Apply incoming tune commands from *ws* as they arrive.
+    """Queue incoming tune commands from *ws* as they arrive.
 
     A plain, uncancelled ``receive_text()`` -- never raced against a
-    timeout -- so the WebSocket's receive state can't desync (gh-475).
+    timeout -- so the WebSocket's receive state can't desync (gh-475). It
+    does not wait for a command to be applied either: the loop keeps them in
+    order, and one it cannot apply is logged.
     """
     while True:
-        msg = await ws.receive_text()
-        await _apply_cmd(json.loads(msg))
+        cmd = json.loads(await ws.receive_text())
+        loop = _loop  # shutdown clears it
+        if loop is not None:
+            loop.submit(partial(_apply_cmd, cmd)).add_done_callback(
+                _log_failed_cmd
+            )
 
 
-def _next_frame() -> SpectrumFrame | None:
-    """Read one source block and return a SpectrumFrame (or None)."""
-    if _engine is None or _source is None:
-        return None
-    try:
-        return _engine.step(_source)
-    except Exception as exc:
-        log.warning("frame error: %s", exc)
-        return None
+def _log_failed_cmd(done: Future) -> None:
+    if not done.cancelled() and (exc := done.exception()) is not None:
+        log.warning("specan command error: %s", exc)
+
+
+def _save_tones(frame: SpectrumFrame) -> list[dict]:
+    """The demo's tones as *frame*'s step left them, to publish with it.
+
+    Runs on the loop's thread, before the next step: the chirp moves at the
+    start of a read, so reading the tones later can give a later step's.
+    """
+    from doppler.specan.source import DemoSource
+
+    _save_state()
+    return _source.get_tones() if isinstance(_source, DemoSource) else []
+
+
+class _ErrorLog:
+    """Log a step's error, but not every repeat of it.
+
+    A new error is logged at once, even between repeats of another. The same
+    error (its type and message) is logged again only once ``REPEAT_S`` has
+    passed. The loop retries a failing step up to 20 times a second.
+    """
+
+    REPEAT_S = 60.0
+
+    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+        self._clock = clock
+        self._logged: dict[str, float] = {}
+
+    def __call__(self, exc: Exception) -> None:
+        now = self._clock()
+        # Forget what may be logged again, so messages that keep changing
+        # cannot grow this without limit.
+        self._logged = {
+            k: t for k, t in self._logged.items() if now - t < self.REPEAT_S
+        }
+        key = f"{type(exc).__name__}: {exc}"
+        if key not in self._logged:
+            self._logged[key] = now
+            log.warning("frame error: %s", exc)
+
+
+def _make_loop(engine: SpecanEngine, source: Source) -> FrameLoop:
+    """The loop that serves every client.
+
+    A live source paces itself. Demo and file sources keep the one step per
+    display frame they have always had here: the demo's chirp moves once per
+    read, so reading faster would speed it up.
+    """
+    from doppler.specan.runner import FrameLoop
+
+    return FrameLoop(
+        engine,
+        source,
+        interval=0.0 if source.live else _FRAME_DT,
+        on_frame=_save_tones,
+        on_error=_ErrorLog(),
+    )
 
 
 # -----------------------------------------------------------------------
@@ -257,22 +355,48 @@ def _is_wsl() -> bool:
         return False
 
 
+def _close() -> None:
+    """Stop the loop, then close the source and engine. Once only."""
+    global _loop
+
+    from doppler.specan.runner import close_if_stopped
+
+    loop, _loop = _loop, None
+    if loop is not None:
+        close_if_stopped(loop.stop(_cfg.timeout), _source, _engine)
+
+
 def main(
     host: str = "127.0.0.1",
     port: int = 8765,
     open_browser: bool = True,
     cfg: SpecanConfig | None = None,
 ) -> None:
-    global _engine, _source, _cfg
+    global _engine, _source, _cfg, _loop
 
     import uvicorn
+    from uvicorn.main import STARTUP_FAILURE
 
     from doppler.specan.engine import SpecanEngine
     from doppler.specan.source import make_source
 
+    class _Server(uvicorn.Server):
+        async def shutdown(self, *args: Any, **kwargs: Any) -> None:
+            # uvicorn waits here for open requests, and a /tune waits for
+            # the loop, which may be stuck in a read: release it first.
+            if _loop is not None:
+                _loop.request_stop()
+            await super().shutdown(*args, **kwargs)
+            # uvicorn raises the signal that stopped it again after this,
+            # and SIGTERM's default action then ends the process, so no
+            # cleanup after run() would happen.
+            _close()
+
     _cfg = cfg
     _source = make_source(cfg)
     _engine = SpecanEngine(cfg)
+    _loop = _make_loop(_engine, _source)
+    _save_state()
 
     url = f"http://{host}:{port}"
     print(f"  doppler specan  →  {url}")
@@ -283,10 +407,23 @@ def main(
 
         threading.Timer(1.0, lambda: webbrowser.open(url)).start()
 
-    uvicorn.run(
-        app,
-        host=host,
-        port=port,
-        log_level="warning",
-        ws_ping_interval=None,
+    # Reading starts now and runs until shutdown, with or without a client.
+    _loop.start()
+    server = _Server(
+        uvicorn.Config(
+            app,
+            host=host,
+            port=port,
+            log_level="warning",
+            ws_ping_interval=None,
+        )
     )
+    # What uvicorn.run() does around a server, which it cannot be given.
+    try:
+        server.run()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        _close()  # a server that never started never shut down
+    if not server.started:
+        sys.exit(STARTUP_FAILURE)

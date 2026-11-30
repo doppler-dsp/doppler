@@ -2189,6 +2189,10 @@ dp_RateConverter_has_derivative (const dp_RateConverter_state_t *s)
 #define RC_EYE_STEP 0.004 /* symbols, the parabola's half width        */
 #define RC_EYE_ITERS 8
 #define RC_EYE_MOVING 1e-4 /* symbols: a last step past this is no answer */
+/* symbols: the search stops at a step under this. Each step is a tenth of
+   the last or less, so what is left is under it: a fiftieth of the finest
+   bound an eye is held to (5e-4). */
+#define RC_EYE_TOL 1e-5
 
 typedef struct
 {
@@ -2206,6 +2210,10 @@ typedef struct
   size_t        nr;
   double        held; /* bank samples: the truncation get_group_delay()
                          has counted                                   */
+  int exact;          /* sum r(v) where the table would cross a step: the
+                         output model's, to 1e-6 of the output; the eye
+                         search reads the table, which moves it under
+                         2e-6 symbol and costs a tenth to a fiftieth */
 } rc_eye_t;
 
 /* The truncated phase falls anywhere in its arm, 1 / num_phases of a bank
@@ -2268,7 +2276,7 @@ rc_eye_pulse (const rc_eye_t *e, size_t a, double shift, double *q)
               stepped
                   = k1 >= k0 && k1 >= 0.0 && k0 <= (double)(e->p->len - 1u);
             }
-          if (stepped)
+          if (stepped && e->exact)
             {
               for (size_t k = 0; k < e->p->len; k++)
                 {
@@ -2289,6 +2297,11 @@ rc_eye_pulse (const rc_eye_t *e, size_t a, double shift, double *q)
                                  * (2.0 * r0 - 5.0 * r1 + 4.0 * r2 - r3
                                     + f * (3.0 * (r1 - r2) + r3 - r0)));
             }
+        }
+      else if (x >= 0.0 && x < (double)(e->nr - 1) && !e->exact)
+        {
+          const size_t i = (size_t)x;
+          v              = e->r[i] + (x - (double)i) * (e->r[i + 1] - e->r[i]);
         }
       else if (x >= 0.0 && x < (double)(e->nr - 1))
         {
@@ -2333,6 +2346,38 @@ rc_eye_table (const rc_pre_t *p, double S, double beta, double span,
   return r;
 }
 
+/* The neighbors whose pulse can meet arm `a`'s window at all, the others
+   being exactly zero: from where the symbol's pulse starts and ends on the
+   input timeline against the window's oldest input and its newest, with a
+   symbol to spare each side. */
+static void
+rc_eye_reach (const rc_eye_t *e, size_t a, double at, int *lo, int *hi)
+{
+  const double D = (double)e->p->a;
+  const double oldest
+      = -D * (double)(e->rs->num_taps - 1u) - (double)(e->p->len - 1u);
+  const double lag = (double)a / (double)e->rs->num_phases;
+  double       from, to; /* the shifts that can meet the window */
+  if (!e->r)
+    {
+      const double tau
+          = -e->cg + 0.5 - D * (0.5 * e->bank_sps - lag + 0.5 + e->margin);
+      from = oldest - tau - 0.5 * e->S;
+      to   = 1.0 - tau + 0.5 * e->S;
+    }
+  else
+    {
+      /* the pulse is centered at shift - D (center - lag) - cg */
+      const double c0 = -D * (e->center - lag) - e->cg;
+      from            = oldest - c0 - e->span * e->S;
+      to              = 1.0 - c0 + e->span * e->S;
+    }
+  const double n0 = floor (from / e->S + at) - 1.0;
+  const double n1 = ceil (to / e->S + at) + 1.0;
+  *lo             = n0 > (double)-e->nn ? (int)n0 : -e->nn;
+  *hi             = n1 < (double)e->nn ? (int)n1 : e->nn;
+}
+
 /* The mean over the arms of sum_{|n| <= nn} (c_a h_a' q_{n - delta})^2:
    the unit-noise output's power, `delta` symbols past the arm's designed
    position, for symbols that are independent and of unit amplitude. `q` is
@@ -2355,7 +2400,9 @@ rc_eye_power (const rc_eye_t *e, double delta, double *q)
         {
           const double past = ((double)j + 0.5) / ((double)sub * (double)np);
           const double at   = delta - (past - e->held) / e->bank_sps;
-          for (int n = -e->nn; n <= e->nn; n++)
+          int          lo, hi;
+          rc_eye_reach (e, a, at, &lo, &hi);
+          for (int n = lo; n <= hi; n++)
             {
               rc_eye_pulse (e, a, ((double)n - at) * e->S, q);
               double y = 0.0;
@@ -2402,6 +2449,7 @@ rc_eye_open (const dp_RateConverter_state_t *s, int neighbors, rc_eye_t *e,
     }
   held /= (double)np;
   e->r      = NULL;
+  e->exact  = 0;
   e->v0     = 0.0;
   e->dv     = 1.0;
   e->nr     = 0;
@@ -2468,7 +2516,7 @@ rc_eye (const dp_RateConverter_state_t *s, int neighbors)
           move        = fmax (-0.05, fmin (0.05, move));
           d += move;
           last = move;
-          if (fabs (move) < 1e-7)
+          if (fabs (move) < RC_EYE_TOL)
             break;
         }
       /* still moving after the last: no argmax to report */
@@ -2500,6 +2548,7 @@ dp_RateConverter_output_model (const dp_RateConverter_state_t *s, size_t n_out,
     return s->pulse == RC_PULSE_NONE || !dp_RateConverter_has_derivative (s)
                ? DP_ERR_INVALID
                : DP_ERR_MEMORY;
+  e.exact         = 1;
   const size_t np = e.rs->num_phases, nt = e.rs->num_taps;
   /* the noise ahead of the bank, on its grid: white input noise of unit
      variance through the stages, rb[k] = sum_n g[n] g[n + k D]. It is

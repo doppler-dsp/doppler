@@ -31,9 +31,9 @@
  * (dp_RateConverter_get_group_delay()). At 2 it interpolates from the
  * generation rate, and the held chips' images inside its transition band
  * come through: the scene then keeps 0.9993 of the chip power, where 4
- * keeps 0.946 (2.2 GHz) and 0.917 (2.8 GHz) (test_dp_air.c). At 8 the plan
- * gains a halfband stage, whose delay is not published, and the code truth
- * below would be unknown. So DP_AIR_SPC is 4.
+ * keeps 0.946 (2.2 GHz) and 0.917 (2.8 GHz) (test_dp_air.c). From
+ * 1 to 8 the plan at both carriers is that one Resampler (test_dp_air.c), so
+ * the code truth below has its delay. DP_AIR_SPC is 4.
  *
  * ## Level
  *
@@ -61,9 +61,64 @@
  * tx_chips by at most 1.5e-11 chips. A bound, not a defect; the stream itself
  * is byte-identical.
  *
- * Which truth fields are exact. The code fields (code_chips, tx_chips,
- * symbol), the level (level_db) and the on-air flag (on) are closed forms of
- * the timeline and of the shipped objects' delays: exact. The carrier fields
+ * Which truth fields are exact. The level (level_db) is a closed form of the
+ * timeline: exact. `on` only says that the emitter's set time hasn't passed.
+ * It can be 1 before its first chip; symbol is -1 until then
+ * (doppler#3502). Two things about the code fields must not be run
+ * together:
+ *
+ * - **Which symbol a chip is: exact.** `symbol` is the one the synth sends on
+ *   the whole chip floor(tx_chips), by the synth's own symbol clock and its
+ *   own stored chips a symbol (dp_air_chip_symbol(), doppler#3498). The
+ *   synth turns symbol only on a whole chip, so a symbol lasts to the end of
+ *   its last chip. The truth names that one chip, on an edge the new one. It
+ *   does not say which symbol has more energy in a band-limited sample, which
+ *   near an edge holds both. The stored rate's edges need not be the exact
+ *   ratio's (doppler#3497). Under -ffast-math the same division can round
+ *   differently in two places, so the rate is read from the synth.
+ * - **Which chip a receive sample holds (tx_chips, code_chips, and so
+ *   `symbol` there): NOT exact** (doppler#3499). The closed forms use the
+ *   requested rates, and what renders the scene steps in rounded ones:
+ *   - the generator's converter keeps a 32-bit step, cut to a whole w from
+ *     the exact s. At ratio = fs / (spc x chip_rate) that is s = 2^32 /
+ *     ratio inputs an output when ratio >= 1, else s = ratio 2^32 outputs
+ *     an input. What is sent drifts by chip_rate (s - w) / s chips a second:
+ *     OLDER than the truth at ratio >= 1, NEWER under it. So it depends on
+ *     `spc`, sign included. At fs = DP_CCSDS_415_FS (11 MHz), spc 1 to 8
+ *     and both 415.1 carriers, the plan is one Resampler and the drift is
+ *     DP_AIR_CONVERTER_DRIFT, below: one row per spc, with its sign and
+ *     units. test_dp_air.c reads that same table and holds each value to a
+ *     built converter's step. Another rate, carrier or plan has its own:
+ *     use the formula on its actual step;
+ *   - each step of the channel may drop up to 2^-32 of an input sample: what
+ *     is sent may be OLDER, at most chip_rate 2^-32 chip a second (7.48e-4
+ *     at 2.2 GHz and 9.53e-4 at 2.8). Not proven for a changing track;
+ *   - track integration, the filters and arithmetic have no bound yet, so
+ *     there is no total. The 1.5e-11 above is not one: it only says how far
+ *     -ffast-math moves the truth's own arithmetic.
+ *   A test that needs the chip at a sample leaves out what its own bound, at
+ *   its own spc, says those errors could move, and prints how much that is.
+ *   What test_dp_air.c holds, and no more: the symbol of a chip, against
+ *   integers and the rendered signal; the converter's step at spc 1 to 8
+ *   over the inputs it runs, exact; the channel's resampler at a constant
+ *   Doppler of 0 and both ends of the span, within its bound over 2,000,000.
+ *   The code phase the truth gives is held to the received signal's by the
+ *   correlation's symmetry about it, which a flipped Doppler sign breaks.
+ *   NOT held: the whole received position against one worked out without
+ *   this truth, a changing track's drift, and a truth that leaves the
+ *   channel's drift out (the renders are too short to show it).
+ *
+ * At a received sample, `symbol` is the generator's symbol only for the chip
+ * given by the truth. Its received position has no total error bound. It
+ * must not decide an edge case, including pull-in's data flag
+ * (doppler#3503), unless the caller has a separate bound. Its one-chip direct
+ * rule doesn't provide one. An alignment search that starts from it needs a
+ * range that covers that error. code_chips and tx_chips compared with a
+ * receiver's code phase carry the drift above into the comparison.
+ *
+ * Chip 0 begins half a synth sample before the synth's first sample, like
+ * every chip (below): `symbol` and the code phase start there. The carrier
+ * fields
  * (car_hz, car_cycles) are exact to the track, or to the create-time form for
  * a straight line. But under a carrier TRACK the carrier the channel applies
  * is read off its resampler's position, which steps in 2^-32 of an input
@@ -85,10 +140,31 @@
 #include "doppler/doppler_channel/doppler_channel_core.h"
 #include "doppler/dp_complex.h"
 #include "doppler/wfm_synth/wfm_synth_core.h"
+#include <limits.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+
+/** The converter's drift at 11 MHz (the header's "Truth" section), in
+ *  1e-4 chip a second: + the signal sent is OLDER than the truth says,
+ *  - it is NEWER. Row spc - 1 (samples a chip), columns 2.2 and 2.8 GHz.
+ *  The one copy: the text points here and test_dp_air.c reads it. */
+/* One row to a line: reflowed, a value can land on another row. */
+/* clang-format off */
+#define DP_AIR_CONVERTER_DRIFT                                               \
+  {                                                                          \
+    /* 2.2 GHz   2.8 GHz       spc */                                        \
+    {   20.78,   14.81 }, /* 1 */                                            \
+    {   7.977,   2.003 }, /* 2 */                                            \
+    {   3.708,  -0.690 }, /* 3 */                                            \
+    {  -0.542,  -0.690 }, /* 4 (DP_AIR_SPC) */                               \
+    {  -4.916,  -11.32 }, /* 5 */                                            \
+    {  -0.542,  -0.690 }, /* 6 */                                            \
+    {  -0.542,  -4.233 }, /* 7 */                                            \
+    {  -0.542,  -0.690 }  /* 8 */                                            \
+  }
+/* clang-format on */
 
 /** Emitters a scene holds at most. */
 #define DP_AIR_MAX_K 16
@@ -400,6 +476,74 @@ dp_air_next (dp_air_t *a, float _Complex *x, size_t n)
   return 1;
 }
 
+/** The chips dp_air_chip_symbol() takes, and the most chips a symbol: a
+ *  double holds each one exactly, with room for the clock's own search. */
+#define DP_AIR_CHIP_MAX (INT64_C (1) << 50)
+/** `symbol` before the emitter's first chip. */
+#define DP_AIR_SYMBOL_BEFORE (-1)
+/** No symbol: a chip, rate or guess outside the domain, or a symbol the
+ *  field it goes to cannot hold. Never a symbol, and never
+ *  DP_AIR_SYMBOL_BEFORE. */
+#define DP_AIR_SYMBOL_NONE (-2)
+
+/**
+ * dp_air_chip_symbol() from a starting guess, `k`. The guess cannot change
+ * the answer. Symbols open on the increasing edges dp_wfm_dsss_cont_edge(0)
+ * = 0, (1), (2), ..., at least a chip apart as `cps` is at least 1. So
+ * exactly one symbol has edge(k) <= n < edge(k + 1), and each loop moves one
+ * symbol toward it. A guess `g` symbols off takes `g` steps.
+ *
+ * DP_AIR_SYMBOL_NONE unless 0 <= n < DP_AIR_CHIP_MAX, 1 <= cps <=
+ * DP_AIR_CHIP_MAX, and the guess is from 0 up to where its own edge, k cps,
+ * is 2^61. Inside that, every edge the search asks for, k + 1's too, is under
+ * 2^62, so no conversion in the clock leaves its type.
+ */
+static inline int64_t
+dp_air_chip_symbol_from (int64_t n, double cps, int64_t k)
+{
+  if (!(n >= 0 && n < DP_AIR_CHIP_MAX && cps >= 1.0
+        && cps <= (double)DP_AIR_CHIP_MAX && k >= 0
+        && (double)k * cps <= 0x1p61))
+    return DP_AIR_SYMBOL_NONE; /* a NaN or an infinity fails it too */
+  while (k && dp_wfm_dsss_cont_edge ((uint64_t)k, cps) > (uint64_t)n)
+    k--;
+  while (dp_wfm_dsss_cont_edge ((uint64_t)k + 1u, cps) <= (uint64_t)n)
+    k++;
+  return k;
+}
+
+/**
+ * The data symbol the synth sends on chip `n`, counted from its first chip:
+ * the one whose edges enclose it, edge(k) <= n < edge(k + 1). The edges are
+ * dp_wfm_dsss_cont_edge()'s, the clock on which wfm_synth_cont_dsss_chip()
+ * turns the data, so this has no division rule of its own. Pass the synth's
+ * own `chips_per_symbol`: the same expression, computed again, may differ in
+ * its last bit under -ffast-math, and at a tie that is another edge. The
+ * quotient here only picks the starting guess. 64-bit throughout:
+ * a `long` is 32 bits on some platforms. DP_AIR_SYMBOL_NONE outside
+ * dp_air_chip_symbol_from()'s domain.
+ */
+static inline int64_t
+dp_air_chip_symbol (int64_t n, double cps)
+{
+  /* the domain first: no quotient or conversion of anything outside it */
+  if (!(n >= 0 && n < DP_AIR_CHIP_MAX && cps >= 1.0
+        && cps <= (double)DP_AIR_CHIP_MAX))
+    return DP_AIR_SYMBOL_NONE;
+  return dp_air_chip_symbol_from (n, cps, (int64_t)((double)n / cps));
+}
+
+/**
+ * A symbol for a field that holds at most `most`: `sym` itself from 0 to
+ * `most`, else DP_AIR_SYMBOL_NONE. So a symbol too large for the field is
+ * refused, never cut to another one or to DP_AIR_SYMBOL_BEFORE.
+ */
+static inline int64_t
+dp_air_symbol_fit (int64_t sym, int64_t most)
+{
+  return sym >= 0 && sym <= most ? sym : DP_AIR_SYMBOL_NONE;
+}
+
 /** What emitter `i` is at receive sample `k`. */
 typedef struct
 {
@@ -408,9 +552,13 @@ typedef struct
   double code_chips; /**< code phase, chips in [0, code_len); NAN before
                           its first chip                                  */
   double tx_chips;   /**< chips the emitter has sent by then (unwrapped) */
-  long   symbol;     /**< data symbol index from its frame's start        */
+  long   symbol;     /**< data symbol sent on chip floor(tx_chips),
+                          counted from its frame's start;
+                          DP_AIR_SYMBOL_BEFORE before its first chip,
+                          DP_AIR_SYMBOL_NONE where a long can't hold it   */
   double level_db;   /**< the track's level change at k, dB (0: no track) */
-  int    on;         /**< 1 while the emitter is on the air at k          */
+  int    on;         /**< 1 until the emitter's set time passes; can be 1
+                          before its first chip, where symbol is -1       */
 } dp_air_truth_t;
 
 /**
@@ -454,17 +602,22 @@ dp_air_truth (const dp_air_t *a, int i, uint64_t k)
       = t_gen * a->fs_gen[i] - (double)llround (e->lag_s * a->fs_gen[i]);
   /* The synth's samples are point values: chip c is samples c spc to
      (c + 1) spc - 1, so as the converter interpolates them the chip spans
-     half a sample either side, (c spc - 0.5, (c + 1) spc - 0.5). */
+     half a sample either side, (c spc - 0.5, (c + 1) spc - 0.5). That holds
+     for chip 0: the first chip on the air begins at s = -0.5. */
   o.tx_chips = (s + 0.5) / (double)a->spc[i] + a->skip_chips[i];
-  if (s < 0.0)
+  if (o.tx_chips < a->skip_chips[i])
     {
       o.code_chips = NAN;
-      o.symbol     = -1;
+      o.symbol     = DP_AIR_SYMBOL_BEFORE;
       return o;
     }
   o.code_chips = fmod (o.tx_chips, (double)e->code_len);
-  /* The synth's symbol edges: symbol n starts at chip n * cps. */
-  o.symbol = (long)floor (o.tx_chips / (e->chip_rate / e->sym_rate));
+  /* the symbol on that whole chip, by the synth's clock and its own cps */
+  const int64_t chip = o.tx_chips < (double)DP_AIR_CHIP_MAX
+                           ? (int64_t)o.tx_chips
+                           : DP_AIR_CHIP_MAX; /* refused below */
+  o.symbol           = (long)dp_air_symbol_fit (
+      dp_air_chip_symbol (chip, a->syn[i]->chips_per_symbol), LONG_MAX);
   return o;
 }
 

@@ -1217,6 +1217,16 @@ target_include_directories(test_dp_mf
 target_compile_options(test_dp_mf PRIVATE -O2)
 add_test(NAME test_dp_mf COMMAND test_dp_mf)
 
+# native/tests/dp_round_test.h is the rounding bound three tests hold two
+# readings of one polyphase arm to (doppler#3462): its arithmetic and its
+# wrong-arm refusal are what make those tests mean anything.
+add_executable(test_dp_round native/tests/test_dp_round.c)
+target_link_libraries(test_dp_round PRIVATE ${DP_MATH_LIBRARY})
+target_include_directories(test_dp_round
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/tests)
+add_test(NAME test_dp_round COMMAND test_dp_round)
+
 # native/tests/dp_dsss_test.h's captures take their noise from the shipped
 # awgn (doppler#689: a hand sigma/sqrt(2) on dp_cgauss had every capture
 # 3.01 dB quieter than its label). The self-test asserts the label's power,

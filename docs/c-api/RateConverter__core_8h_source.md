@@ -217,14 +217,6 @@ int dp_RateConverter_has_derivative (const dp_RateConverter_state_t *s);
 
 double dp_RateConverter_get_data_eye (const dp_RateConverter_state_t *s);
 
-double dp_RateConverter_get_lone_eye (const dp_RateConverter_state_t *s);
-
-int dp_RateConverter_output_model (const dp_RateConverter_state_t *s,
-                                   size_t n_out, const double *at,
-                                   const int *deriv, double phase, int n0,
-                                   size_t n_sym, double *resp, double *cov,
-                                   uint32_t *arm, double *es);
-
 double dp_RateConverter_get_bank_sps (const dp_RateConverter_state_t *s);
 
 double dp_RateConverter_get_rate (const dp_RateConverter_state_t *s);

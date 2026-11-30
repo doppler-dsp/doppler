@@ -1,0 +1,196 @@
+
+
+# File RateConverter\_private.h
+
+
+
+[**FileList**](files.md) **>** [**doppler**](dir_c8eead50fa73fbaea26b38d49c33a8a7.md) **>** [**RateConverter**](dir_f243cfbf2f82d96e6953dd99cc2498dd.md) **>** [**RateConverter\_private.h**](RateConverter__private_8h.md)
+
+[Go to the source code of this file](RateConverter__private_8h_source.md)
+
+_A matched RateConverter's sizing internals: the lone-symbol eye and the outputs as a linear map._ [More...](#detailed-description)
+
+* `#include "doppler/RateConverter/RateConverter_core.h"`
+* `#include <stddef.h>`
+* `#include <stdint.h>`
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+## Public Functions
+
+| Type | Name |
+| ---: | :--- |
+|  double | [**dp\_RateConverter\_get\_lone\_eye**](#function-dp_rateconverter_get_lone_eye) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>[_**dp\_RateConverter\_get\_data\_eye()**_](RateConverter__core_8h.md#function-dp_rateconverter_get_data_eye) _for a lone symbol: the same sum with no neighbor._ |
+|  int | [**dp\_RateConverter\_output\_model**](#function-dp_rateconverter_output_model) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s, size\_t n\_out, const double \* at, const int \* deriv, double phase, int n0, size\_t n\_sym, double \* resp, double \* cov, uint32\_t \* arm, double \* es) <br>_The converter's outputs as a linear map of the symbols and the noise, from its tables: what a timing detector's statistics are computed from (docs/design/ratesync-timing.md, 9.4)._  |
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+## Detailed Description
+
+
+Kept out of [**RateConverter\_core.h**](RateConverter__core_8h.md) because no caller outside the library needs them: their users are RateSync's sizing and the receivers built on it, in C, and the converter's own tests and validators. A `_private.h` is not exported from the shared library (check\_installed\_headers.py); a component reaches it through the static archive, as async\_dsss\_pool reaches [**async\_dsss\_receiver\_private.h**](async__dsss__receiver__private_8h.md). A public header, and so an inline function in one, must not include it. 
+
+
+    
+## Public Functions Documentation
+
+
+
+
+### function dp\_RateConverter\_get\_lone\_eye 
+
+[_**dp\_RateConverter\_get\_data\_eye()**_](RateConverter__core_8h.md#function-dp_rateconverter_get_data_eye) _for a lone symbol: the same sum with no neighbor._
+```C++
+double dp_RateConverter_get_lone_eye (
+    const dp_RateConverter_state_t * s
+) 
+```
+
+
+
+The rectangle's optimum arms put a lone symbol at their designed place, so on them it reads only what the group delay's instant differs from that by, the arm truncation: under 0.0005 symbol on 1024 arms, 0.0039 on 64 arms at 16 input samples a symbol and two outputs. The root-raised cosine's is not near zero (+0.026 at span 4): its group delay names the arms' centroid, not the pulse's center.
+
+
+
+
+**Parameters:**
+
+
+* `s` Must be non-NULL. 
+
+
+
+**Returns:**
+
+As [**dp\_RateConverter\_get\_data\_eye()**](RateConverter__core_8h.md#function-dp_rateconverter_get_data_eye). 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_RateConverter\_output\_model 
+
+_The converter's outputs as a linear map of the symbols and the noise, from its tables: what a timing detector's statistics are computed from (docs/design/ratesync-timing.md, 9.4)._ 
+```C++
+int dp_RateConverter_output_model (
+    const dp_RateConverter_state_t * s,
+    size_t n_out,
+    const double * at,
+    const int * deriv,
+    double phase,
+    int n0,
+    size_t n_sym,
+    double * resp,
+    double * cov,
+    uint32_t * arm,
+    double * es
+) 
+```
+
+
+
+Output `i` sits `at[i]` symbols after symbol 0's center on the timeline [**dp\_RateConverter\_get\_data\_eye()**](RateConverter__core_8h.md#function-dp_rateconverter_get_data_eye) uses: its instant is the one [**dp\_RateConverter\_get\_group\_delay()**](RateConverter__core_8h.md#function-dp_rateconverter_get_group_delay) names for that place, so the data eye's own output has `at =  dp_RateConverter_get_data_eye()`. `phase` places symbol 0 on the bank's grid, a fraction of a bank sample; a loop steered across the arms sees every phase, and a caller averages over it. For symbols `a_j`, `j = n0 .. n0 + n_sym - 1`, of the transmitted pulse at unit amplitude, and complex white noise of variance `s2` a sample at the converter's input,  exactly, for every symbol the output reads within the range given. `deriv[i]` non-zero reads the derivative bank (the paired call's `dy`) for output `i`; `arm[i]` returns the arm it reads, the index of `ml_c`. `*es` returns the transmitted symbol's energy in input samples, so Es/N0 `gamma` means `s2 = es / gamma`.
+
+
+Computed per call from the tables, as [**dp\_RateConverter\_get\_data\_eye()**](RateConverter__core_8h.md#function-dp_rateconverter_get_data_eye) is: a sizing call made at create, not on the hot path.
+
+
+
+
+**Parameters:**
+
+
+* `s` A matched converter with derivative tables ([**dp\_RateConverter\_has\_derivative()**](RateConverter__core_8h.md#function-dp_rateconverter_has_derivative)). 
+* `n_out` Outputs described, &gt; 0. 
+* `at` Each output's place, in symbols after symbol 0's center. 
+* `deriv` Each output's bank: 0 the bank, non-zero the derivative bank; NULL for all 0. 
+* `phase` Symbol 0 on the bank's grid, in [0, 1). 
+* `n0` The first symbol described. 
+* `n_sym` Symbols described, &gt; 0. 
+* `resp` `n_out x n_sym`, row-major. 
+* `cov` `n_out x n_out`, row-major. 
+* `arm` `n_out` arm indices; may be NULL. 
+* `es` The symbol's energy in input samples; may be NULL. 
+
+
+
+**Returns:**
+
+DP\_OK; DP\_ERR\_INVALID for a bad argument or a converter with no derivative tables; DP\_ERR\_MEMORY when memory is refused. 
+
+
+
+
+
+        
+
+<hr>
+
+------------------------------
+The documentation for this class was generated from the following file `native/inc/doppler/RateConverter/RateConverter_private.h`
+

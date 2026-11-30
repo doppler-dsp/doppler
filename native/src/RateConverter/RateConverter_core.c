@@ -2191,6 +2191,18 @@ typedef struct
    symbol where 16 or more, and the converter, read 0.00856. */
 #define RC_EYE_FINE 1024u
 
+/* The cut is inclusive, as a transmitter's FIR of 2 span sps + 1 taps is,
+   and a sample computed to sit on it, which (v - k) / S may round to just
+   past it, is in: 1e-9 of a symbol, far under any sample's spacing. */
+#define RC_EYE_CUT 1e-9
+
+/* A step that falls on a node at the edge of the nodes a cubic reads must
+   count as inside them, or rounding of lo - cut can drop it and the cubic
+   runs across it (sps 50.3, m 2, read 6e-5 off where a symbol's tail
+   sample sat on the cut): the test is widened by this many input samples,
+   which only ever sends a borderline read to the exact sum. */
+#define RC_EYE_TIE 1e-6
+
 /* Table steps a symbol for the root-raised cosine's r(v). */
 #define RC_EYE_RRC_STEPS 256.0
 
@@ -2233,8 +2245,8 @@ rc_eye_pulse (const rc_eye_t *e, size_t a, double shift, double *q)
           int stepped = 0;
           for (int side = -1; side <= 1 && !stepped; side += 2)
             {
-              const double k0 = ceil (lo - side * cut);
-              const double k1 = floor (hi - side * cut);
+              const double k0 = ceil (lo - side * cut - RC_EYE_TIE);
+              const double k1 = floor (hi - side * cut + RC_EYE_TIE);
               stepped
                   = k1 >= k0 && k1 >= 0.0 && k0 <= (double)(e->p->len - 1u);
             }
@@ -2243,7 +2255,7 @@ rc_eye_pulse (const rc_eye_t *e, size_t a, double shift, double *q)
               for (size_t k = 0; k < e->p->len; k++)
                 {
                   const double tt = (vv - (double)k) / e->S;
-                  if (e->p->g[k] != 0.0 && tt >= -e->span && tt <= e->span)
+                  if (e->p->g[k] != 0.0 && fabs (tt) <= e->span + RC_EYE_CUT)
                     v += e->p->g[k] * wfm_rrc_h (tt, e->beta);
                 }
             }
@@ -2258,6 +2270,17 @@ rc_eye_pulse (const rc_eye_t *e, size_t a, double shift, double *q)
                            + f
                                  * (2.0 * r0 - 5.0 * r1 + 4.0 * r2 - r3
                                     + f * (3.0 * (r1 - r2) + r3 - r0)));
+            }
+        }
+      else if (x >= 0.0 && x < (double)(e->nr - 1))
+        {
+          /* the table's end cells, where the first and last steps sit and a
+             cubic has no four nodes: summed exactly */
+          for (size_t k = 0; k < e->p->len; k++)
+            {
+              const double tt = (vv - (double)k) / e->S;
+              if (e->p->g[k] != 0.0 && fabs (tt) <= e->span + RC_EYE_CUT)
+                v += e->p->g[k] * wfm_rrc_h (tt, e->beta);
             }
         }
       q[t] = v;
@@ -2284,7 +2307,7 @@ rc_eye_table (const rc_pre_t *p, double S, double beta, double span,
       for (size_t k = 0; k < p->len; k++)
         {
           const double t = (v - (double)k) / S;
-          if (p->g[k] != 0.0 && t >= -span && t <= span)
+          if (p->g[k] != 0.0 && fabs (t) <= span + RC_EYE_CUT)
             acc += p->g[k] * wfm_rrc_h (t, beta);
         }
       r[i] = acc;
@@ -2460,12 +2483,20 @@ dp_RateConverter_output_model (const dp_RateConverter_state_t *s, size_t n_out,
                ? DP_ERR_INVALID
                : DP_ERR_MEMORY;
   const size_t np = e.rs->num_phases, nt = e.rs->num_taps;
+  /* The converter picks an arm from a uint32 phase, and at a rate like
+     0.8 an output lands exactly on an arm's boundary, where it takes the
+     upper arm; the same place in doubles can round just below it and take
+     the lower. Every place is nudged up by `snap`, far under an arm's
+     width, so the two agree; `past` takes the nudge back out. (Found by
+     ml-implementer: 29 of 1728 outputs on the lower arm at sps 40, m 2,
+     read 2.8e-3 off.) */
+  const double snap = 1e-6 / (double)np;
   /* the noise ahead of the bank, on its grid: white input noise of unit
      variance through the stages, rb[k] = sum_n g[n] g[n + k D] */
   long wlo = LONG_MAX, whi = LONG_MIN;
   for (size_t i = 0; i < n_out; i++)
     {
-      const long w = (long)floor (phase + at[i] * e.bank_sps);
+      const long w = (long)floor (phase + at[i] * e.bank_sps + snap);
       wlo          = w < wlo ? w : wlo;
       whi          = w > whi ? w : whi;
     }
@@ -2495,12 +2526,12 @@ dp_RateConverter_output_model (const dp_RateConverter_state_t *s, size_t n_out,
          its arm the fraction truncated to 1 / num_phases, and `past` how far
          past the arm's own lag the instant was, of which the group delay
          has counted `held` (as rc_eye_power() reads it) */
-      const double b    = phase + at[i] * e.bank_sps;
+      const double b    = phase + at[i] * e.bank_sps + snap;
       const double w    = floor (b);
       const double u    = b - w;
       size_t       a    = (size_t)(u * (double)np);
       a                 = a < np ? a : np - 1u;
-      const double past = u - (double)a / (double)np;
+      const double past = u - snap - (double)a / (double)np;
       win[i]            = (long)w;
       const int d       = deriv && deriv[i];
       f[i]              = (d ? e.rs->dbank : e.rs->bank) + a * nt;

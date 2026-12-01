@@ -722,7 +722,7 @@ test_two_outputs_per_input (void)
  * rather than left at an unnormalized slope, which would run at a
  * bandwidth nobody asked for. RateSync's own create refuses m = 1 and an
  * unknown detector, and builds the optimum arms itself. */
-static void
+static int
 test_derivative_refusals (void)
 {
   ratesync_loop_t           l;
@@ -732,12 +732,22 @@ test_derivative_refusals (void)
   dp_ratesync_loop_init (&l, 8.0, 2, 0.01, 0.707, RATESYNC_TED_DERIVATIVE);
   DP_CHECK (dp_ratesync_loop_bind_cascade (&l, sampled) == DP_ERR_INVALID);
   /* and the tables' error curve refuses it too: there is no derivative
-     bank to read */
+     bank to read. The control: the same plan on the optimum arms, which
+     differs only in having the bank, gives a finite error. */
   {
-    const double delta = 0.0;
-    double       e     = 1.0;
+    const double              delta = 0.0;
+    double                    e = 1.0, eo = NAN;
+    dp_RateConverter_state_t *optimum
+        = dp_RateConverter_create_matched_scaled (2.0 / 8.0, 1,
+                                                  RATESYNC_PULSE_IANDD, 0.35,
+                                                  8, 2.0, 1024, RC_ARM_SYMBOL);
+    DP_REQUIRE (optimum != NULL && dp_RateConverter_has_derivative (optimum));
     DP_CHECK (dp_RateConverter_derivative_error (sampled, 1, &delta, &e)
               == DP_ERR_INVALID);
+    DP_CHECK (dp_RateConverter_derivative_error (optimum, 1, &delta, &eo)
+                  == DP_OK
+              && isfinite (eo));
+    dp_RateConverter_destroy (optimum);
   }
   /* the same converter is fine for Gardner, whose slope is the pulse's */
   dp_ratesync_loop_init (&l, 8.0, 2, 0.01, 0.707, RATESYNC_TED_GARDNER);
@@ -756,6 +766,7 @@ test_derivative_refusals (void)
   DP_CHECK (s != NULL && s->mf->arm_scale == RC_ARM_SYMBOL
             && s->loop.ted_scale < 0.0);
   dp_ratesync_destroy (s);
+  return 0;
 }
 
 /* ── The derivative detector's pins (#3491) ─────────────────────────────
@@ -3203,7 +3214,7 @@ main (int argc, char **argv)
   test_prime_geometry ();
   test_two_outputs_per_input ();
   test_dttl_detector ();
-  test_derivative_refusals ();
+  (void)test_derivative_refusals ();
   (void)test_derivative_scale_is_the_tables ();
   (void)test_derivative_curve_reduced ();
   (void)test_derivative_settles_reduced ();

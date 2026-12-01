@@ -210,9 +210,11 @@ dvb_worst (const cf *x, const cf *pts, uint32_t n, int kmax, uint32_t g,
 }
 
 /* Section 13's layout for the state's reject key, `v` one field changed (0 is
-   none). The window is 3 in all of them, so every blob has one size and only
-   the key can tell them apart. */
-#define N_VARY 22
+   none). The longest window is 3 in all of them, so every blob has one size
+   and only the key can tell them apart: 22 shortens the other class's. 9
+   changes a phase and keeps the sorted entries' order, which would change
+   the key by itself. */
+#define N_VARY 23
 static dp_ofdm_state_t *
 vary_layout (int v)
 {
@@ -228,15 +230,15 @@ vary_layout (int v)
   if (v == 13)
     pol[1] = 1.0f * I;
   for (uint32_t c = 0; c < (v == 21 ? 3u : 2u); c++)
-    MUST (add_cls (o, n, map, n, v == 2 ? n - 1u : 0u, v == 3 ? 1u : 2u, 3u,
-                   v == 4 ? 2.0 : 1.0, gain, v == 7 ? 0u : n, v == 5 ? 3u : 2u,
-                   pol, v == 14 ? 3u : 2u)
+    MUST (add_cls (o, n, map, n, v == 2 ? n - 1u : 0u, v == 3 ? 1u : 2u,
+                   v == 22 && c == 1 ? 2u : 3u, v == 4 ? 2.0 : 1.0, gain,
+                   v == 7 ? 0u : n, v == 5 ? 3u : 2u, pol, v == 14 ? 3u : 2u)
           == (int)c);
-  MUST (dp_ofdm_add_fixed (o, 0u, v == 9 ? 1u : 0u, v == 10 ? 2 : 3,
-                           v == 11 ? 2.0 : 1.0)
+  MUST (dp_ofdm_add_fixed (o, 0u, 0u, v == 10 ? 2 : 3, v == 11 ? 2.0 : 1.0)
         == 0);
   if (v != 12)
-    MUST (dp_ofdm_add_fixed (o, 0u, 1u, -1, 2.0) == 0);
+    MUST (dp_ofdm_add_fixed (o, 0u, v == 9 ? OFDM_ALL_PHASES : 1u, -1, 2.0)
+          == 0);
   MUST (dp_ofdm_add_run (o, v == 15 ? 1u : 0u, v == 16 ? 5u : 4u,
                          v == 17 ? 1u : OFDM_CP_DEFAULT, v == 18 ? 0u : 1u,
                          v == 19 ? 1u : 0u)

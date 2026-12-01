@@ -2699,121 +2699,129 @@ test_lifecycle (void)
   }
 
   /* Signal, nothing, signal again with its symbol edges 3 samples off and
-     its symbols 0.1% long; `present` is the owner's presence input. */
-  for (int present = 0; present < 3; present++)
-    {
-      const double         stretch = 1.001;
-      dp_ratesync_state_t *s
-          = dp_ratesync_create (sps, RATESYNC_PULSE_IANDD, _BETA, _SPAN, 4,
-                                1024, 0.01, 0.707, RATESYNC_TED_GARDNER);
-      size_t          n = 0;
-      float _Complex *x = _tx_gap (sps, stretch, 1500, 1200, 1500, 3, &n);
-      float _Complex *y = malloc ((n + 8) * sizeof *y);
-      DP_CHECK (s != NULL && x != NULL && y != NULL);
-      if (!s || !x || !y)
-        {
-          dp_ratesync_destroy (s);
-          free (x);
-          free (y);
-          continue;
-        }
-      DP_CHECK (dp_ratesync_configure_acquisition (s, L, 0.05) == DP_OK);
-      DP_CHECK (dp_ratesync_get_presence (s) == 0);
-      dp_ratesync_set_presence (s, present != 0);
-      DP_CHECK (dp_ratesync_get_presence (s) == (present != 0));
+     its symbols 0.1% long; `present` is the owner's presence input. Both
+     detectors the lifecycle drives: Gardner and the derivative detector
+     (#3491) lose the lock in the gap and are reacquired by the estimator
+     the same way. */
+  for (int ti = 0; ti < 2; ti++)
+    for (int present = 0; present < 3; present++)
+      {
+        const int    ted = ti ? RATESYNC_TED_DERIVATIVE : RATESYNC_TED_GARDNER;
+        const double stretch = 1.001;
+        dp_ratesync_state_t *s
+            = dp_ratesync_create (sps, RATESYNC_PULSE_IANDD, _BETA, _SPAN, 4,
+                                  1024, 0.01, 0.707, ted);
+        size_t          n = 0;
+        float _Complex *x = _tx_gap (sps, stretch, 1500, 1200, 1500, 3, &n);
+        float _Complex *y = malloc ((n + 8) * sizeof *y);
+        DP_CHECK (s != NULL && x != NULL && y != NULL);
+        if (!s || !x || !y)
+          {
+            dp_ratesync_destroy (s);
+            free (x);
+            free (y);
+            continue;
+          }
+        DP_CHECK (dp_ratesync_configure_acquisition (s, L, 0.05) == DP_OK);
+        DP_CHECK (dp_ratesync_get_presence (s) == 0);
+        dp_ratesync_set_presence (s, present != 0);
+        DP_CHECK (dp_ratesync_get_presence (s) == (present != 0));
 
-      const double sym  = sps * stretch;
-      const size_t g0   = (size_t)((double)(1500 + _SPAN) * sym);
-      const size_t g1   = g0 + (size_t)(1200.0 * sym);
-      const double want = 1.0 / stretch - 1.0; /* the loop's rate state */
-      size_t       ny = 0, first_track = 0, first_valid = 0, left = 0;
-      size_t       back = 0, valid2 = 0, y_back = 0;
-      int          left_to      = -1;
-      double       rate_at_drop = 0.0, rate_after = 0.0, rate_seeded = 0.0;
-      int          prev = dp_ratesync_get_lifecycle (s);
-      for (size_t i = 0; i < n; i++)
-        {
-          /* case 2: presence drops in the middle of the coast */
-          if (present == 2 && i == g0 + (size_t)(1000.0 * sym))
-            {
-              DP_CHECK (dp_ratesync_get_lifecycle (s) == RATESYNC_COASTING);
-              dp_ratesync_set_presence (s, 0);
-              DP_CHECK (dp_ratesync_get_lifecycle (s) == RATESYNC_ACQUIRING);
-              DP_CHECK (s->loop.lf.integ == 0.0);
-              DP_CHECK (dp_ratesync_get_ctrl (s) == 0.0);
-            }
-          const double integ_before = s->loop.lf.integ;
-          ny += (size_t)ratesync_step (s, x[i], &y[ny]);
-          int now = dp_ratesync_get_lifecycle (s);
-          if (now != prev)
-            {
-              if (prev == RATESYNC_ACQUIRING && !first_track)
-                first_track = ny;
-              else if (prev == RATESYNC_TRACKING && !left)
-                {
-                  left         = i;
-                  left_to      = now;
-                  rate_at_drop = integ_before;
-                  rate_after   = s->loop.lf.integ;
-                  DP_CHECK (dp_ratesync_get_ctrl (s)
-                            == s->loop.lf.integ * s->loop.term_rate);
-                }
-              else if (now == RATESYNC_TRACKING && left && !back)
-                {
-                  back        = i;
-                  y_back      = ny;
-                  rate_seeded = s->loop.lf.integ;
-                }
-              prev = now;
-            }
-          if (dp_ratesync_get_valid (s))
-            {
-              if (!first_valid)
-                first_valid = ny;
-              if (back && !valid2)
-                valid2 = ny;
-            }
-          /* valid is never up outside tracking */
-          DP_CHECK (!dp_ratesync_get_valid (s) || now == RATESYNC_TRACKING);
-        }
-      printf ("  lifecycle (presence %d): tracking at symbol %zu, valid at "
-              "%zu, left tracking at input %zu for state %d (gap %zu..%zu), "
-              "back at input %zu, valid again %zu symbols on; rate %.6f at "
-              "the drop, %.6f after, %.6f at the reseed (signal's %.6f)\n",
-              present, first_track, first_valid, left, left_to, g0, g1, back,
-              valid2 - y_back, rate_at_drop, rate_after, rate_seeded, want);
-      /* acquired by count: the estimator's lead-in, one block, the seed */
-      DP_CHECK (first_track > L
-                && (double)first_track
-                       < (double)s->est->lead / TIMING_EST_MATCHED_SPS
-                             + (double)L + 8.0);
-      DP_CHECK (first_valid > first_track);
-      /* the lock drops n_down decisions into the gap, not before */
-      DP_CHECK (left > g0 && left < g1);
-      DP_CHECK (left_to == (present ? RATESYNC_COASTING : RATESYNC_ACQUIRING));
-      DP_CHECK (fabs (rate_at_drop) < 5e-3);
-      if (present)
-        DP_CHECK (rate_after == rate_at_drop); /* held */
-      else
-        DP_CHECK (rate_after == 0.0);
-      /* signal again: reseeded within one block of its return */
-      DP_CHECK (back > g1 && (double)(back - g1) < ((double)L + 40.0) * sym);
-      if (present == 1)
-        DP_CHECK (rate_seeded == rate_at_drop); /* the held rate, kept */
-      else
-        DP_CHECK (rate_seeded == 0.0);
-      DP_CHECK (valid2 > y_back);
-      /* one symbol a symbol period, in every state */
-      DP_CHECK (fabs ((double)ny + _primed (s) - (double)n / sym) < 4.0);
-      /* and the reacquired stream is read in its eye from the seed on,
-         before the loop could have pulled it there: the 60 symbols after
-         the seed's two */
-      DP_CHECK (_eye (y, y_back + 4, y_back + 64) > 0.97);
-      DP_CHECK (_eye (y, y_back + 8, ny - 4) > 0.97);
-      dp_ratesync_destroy (s);
-      free (x);
-      free (y);
-    }
+        const double sym  = sps * stretch;
+        const size_t g0   = (size_t)((double)(1500 + _SPAN) * sym);
+        const size_t g1   = g0 + (size_t)(1200.0 * sym);
+        const double want = 1.0 / stretch - 1.0; /* the loop's rate state */
+        size_t       ny = 0, first_track = 0, first_valid = 0, left = 0;
+        size_t       back = 0, valid2 = 0, y_back = 0;
+        int          left_to      = -1;
+        double       rate_at_drop = 0.0, rate_after = 0.0, rate_seeded = 0.0;
+        int          prev = dp_ratesync_get_lifecycle (s);
+        for (size_t i = 0; i < n; i++)
+          {
+            /* case 2: presence drops in the middle of the coast */
+            if (present == 2 && i == g0 + (size_t)(1000.0 * sym))
+              {
+                DP_CHECK (dp_ratesync_get_lifecycle (s) == RATESYNC_COASTING);
+                dp_ratesync_set_presence (s, 0);
+                DP_CHECK (dp_ratesync_get_lifecycle (s) == RATESYNC_ACQUIRING);
+                DP_CHECK (s->loop.lf.integ == 0.0);
+                DP_CHECK (dp_ratesync_get_ctrl (s) == 0.0);
+              }
+            const double integ_before = s->loop.lf.integ;
+            ny += (size_t)ratesync_step (s, x[i], &y[ny]);
+            int now = dp_ratesync_get_lifecycle (s);
+            if (now != prev)
+              {
+                if (prev == RATESYNC_ACQUIRING && !first_track)
+                  first_track = ny;
+                else if (prev == RATESYNC_TRACKING && !left)
+                  {
+                    left         = i;
+                    left_to      = now;
+                    rate_at_drop = integ_before;
+                    rate_after   = s->loop.lf.integ;
+                    DP_CHECK (dp_ratesync_get_ctrl (s)
+                              == s->loop.lf.integ * s->loop.term_rate);
+                  }
+                else if (now == RATESYNC_TRACKING && left && !back)
+                  {
+                    back        = i;
+                    y_back      = ny;
+                    rate_seeded = s->loop.lf.integ;
+                  }
+                prev = now;
+              }
+            if (dp_ratesync_get_valid (s))
+              {
+                if (!first_valid)
+                  first_valid = ny;
+                if (back && !valid2)
+                  valid2 = ny;
+              }
+            /* valid is never up outside tracking */
+            DP_CHECK (!dp_ratesync_get_valid (s) || now == RATESYNC_TRACKING);
+          }
+        printf (
+            "  lifecycle (%s, presence %d): tracking at symbol %zu, valid at "
+            "%zu, left tracking at input %zu for state %d (gap %zu..%zu), "
+            "back at input %zu, valid again %zu symbols on; rate %.6f at "
+            "the drop, %.6f after, %.6f at the reseed (signal's %.6f)\n",
+            ti ? "derivative" : "gardner", present, first_track, first_valid,
+            left, left_to, g0, g1, back, valid2 - y_back, rate_at_drop,
+            rate_after, rate_seeded, want);
+        /* acquired by count: the estimator's lead-in, one block, the seed */
+        DP_CHECK (first_track > L
+                  && (double)first_track
+                         < (double)s->est->lead / TIMING_EST_MATCHED_SPS
+                               + (double)L + 8.0);
+        DP_CHECK (first_valid > first_track);
+        /* the lock drops n_down decisions into the gap, not before */
+        DP_CHECK (left > g0 && left < g1);
+        DP_CHECK (left_to
+                  == (present ? RATESYNC_COASTING : RATESYNC_ACQUIRING));
+        DP_CHECK (fabs (rate_at_drop) < 5e-3);
+        if (present)
+          DP_CHECK (rate_after == rate_at_drop); /* held */
+        else
+          DP_CHECK (rate_after == 0.0);
+        /* signal again: reseeded within one block of its return */
+        DP_CHECK (back > g1 && (double)(back - g1) < ((double)L + 40.0) * sym);
+        if (present == 1)
+          DP_CHECK (rate_seeded == rate_at_drop); /* the held rate, kept */
+        else
+          DP_CHECK (rate_seeded == 0.0);
+        DP_CHECK (valid2 > y_back);
+        /* one symbol a symbol period, in every state */
+        DP_CHECK (fabs ((double)ny + _primed (s) - (double)n / sym) < 4.0);
+        /* and the reacquired stream is read in its eye from the seed on,
+           before the loop could have pulled it there: the 60 symbols after
+           the seed's two */
+        DP_CHECK (_eye (y, y_back + 4, y_back + 64) > 0.97);
+        DP_CHECK (_eye (y, y_back + 8, ny - 4) > 0.97);
+        dp_ratesync_destroy (s);
+        free (x);
+        free (y);
+      }
 
   /* A seed on nothing: tracking that never declares goes back to acquiring
      after n_down decisions that were not hits, and not one sooner. */

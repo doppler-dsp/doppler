@@ -1394,6 +1394,18 @@ target_include_directories(test_dp_tx
 target_compile_options(test_dp_tx PRIVATE -O2)
 add_test(NAME test_dp_tx COMMAND test_dp_tx)
 
+# native/tests/dp_front_test.h is the averaged front end two timing harnesses
+# take their stimulus and its truth from. Its blocks are held to the whole
+# stream byte for byte, and its closed-form symbol centers to a lone symbol's
+# centroid at both ends of a 60 s stream, with no receiver in either.
+add_executable(test_dp_front native/tests/test_dp_front.c)
+target_link_libraries(test_dp_front PRIVATE doppler_lib_static ${DP_MATH_LIBRARY})
+target_include_directories(test_dp_front
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/tests)
+target_compile_options(test_dp_front PRIVATE -O2)
+add_test(NAME test_dp_front COMMAND test_dp_front)
+
 # native/tests/dp_sym_test.h is the truth-free symbol-quality layer five test
 # files score every receiver through. It is thin -- most entries forward to
 # ber_core/snr_core -- so what is load-bearing is not its arithmetic but the

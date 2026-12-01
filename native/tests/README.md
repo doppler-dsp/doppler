@@ -15,6 +15,7 @@ shared parts live in the `dp_*_test.h` family rather than in each file.
 | `dp_rng_test.h`      | **randomness**: the generator, the uniforms, the Gaussians          |
 | `dp_state_test.h`    | the serialize → restore → reject round trip; every byte written     |
 | `dp_tx_test.h`       | stimulus: one shaped symbol stream, one place                       |
+| `dp_front_test.h`    | stimulus: a stream through a channel and an averaging front end     |
 | `dp_dsss_test.h`     | stimulus: the code-spread BPSK capture, fixed or ramped             |
 | `dp_air_test.h`      | stimulus: emitters on the air at any input rate, and their truth    |
 | `dp_edge_test.h`     | the DSSS symbol clock's edges in integers, for its tests            |
@@ -47,6 +48,7 @@ Every member has a self-test, registered in CTest and run by `make test`:
 | `dp_rng_test.h`      | `test_dp_rng.c`                                |
 | `dp_state_test.h`    | `test_dp_state.c`                              |
 | `dp_tx_test.h`       | `test_dp_tx.c`                                 |
+| `dp_front_test.h`    | `test_dp_front.c`                              |
 | `dp_dsss_test.h`     | `test_dp_dsss.c`                               |
 | `dp_air_test.h`      | `test_dp_air.c`                                |
 | `dp_edge_test.h`     | `test_dp_edge.c`                               |

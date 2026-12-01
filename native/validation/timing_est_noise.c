@@ -143,7 +143,6 @@
  */
 #include "doppler/RateConverter/RateConverter_core.h"
 #include "doppler/awgn/awgn_core.h"
-#include "doppler/boxcar/boxcar_core.h"
 #include "doppler/doppler_channel/doppler_channel_core.h"
 #include "doppler/dp_complex.h"
 #include "doppler/estimation/estimation_core.h"
@@ -151,6 +150,7 @@
 #include "doppler/timing_est/timing_est_core.h"
 #include "doppler/wfm/wfm_dsp.h"
 #include "doppler/wfm_synth/wfm_synth_core.h"
+#include "dp_front_test.h"
 #include "dp_rng_test.h"
 #include "dp_stats_test.h"
 #include "dp_test.h"
@@ -397,43 +397,11 @@ run_chain (rig_t *r, int o, size_t nsym, float amp, uint64_t nseed)
   if (rc != 0)
     return 0;
 
-  const float _Complex *src = g_hi;
-  if (r->ch)
-    {
-      dp_doppler_channel_reset (r->ch);
-      size_t done = 0, out = 0;
-      while (done < nh)
-        {
-          size_t blk = nh - done;
-          if (blk > DOPPLER_CHANNEL_MAX_BLOCK)
-            blk = DOPPLER_CHANNEL_MAX_BLOCK;
-          size_t got  = dp_doppler_channel_execute (r->ch, g_hi + done, blk,
-                                                    g_ch + out, HI_CAP - out);
-          size_t used = dp_doppler_channel_consumed (r->ch);
-          if (!used)
-            break;
-          done += used;
-          out += got;
-        }
-      src = g_ch;
-      nh  = out;
-    }
-
-  size_t nl = 0;
-  if (c->avg)
-    {
-      dp_boxcar_state_t bx;
-      dp_boxcar_init (&bx, (size_t)c->din, 1.0);
-      for (size_t j = 0; j < nh && nl < LO_CAP; j++)
-        {
-          float _Complex v = dp_boxcar_step (&bx, src[j]);
-          if (j >= (size_t)o && (j - (size_t)o) % (size_t)c->din == 0)
-            g_lo[nl++] = v;
-        }
-    }
-  else
-    for (size_t j = (size_t)o; j < nh && nl < LO_CAP; j += (size_t)c->din)
-      g_lo[nl++] = src[j];
+  dp_front_t fr;
+  dp_front_init (&fr, r->ch, (size_t)c->din, (size_t)o, c->avg);
+  size_t nl = dp_front_feed (&fr, g_hi, nh, g_ch, HI_CAP, g_lo, LO_CAP);
+  if (fr.bad)
+    return 0;
   if (c->scale != 1.0f)
     for (size_t i = 0; i < nl; i++)
       g_lo[i] *= c->scale;

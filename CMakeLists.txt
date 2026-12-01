@@ -1419,6 +1419,18 @@ target_include_directories(test_ratesync_readout
 target_compile_options(test_ratesync_readout PRIVATE -O2)
 add_test(NAME test_ratesync_readout COMMAND test_ratesync_readout)
 
+# One RateSync run's verdict from its record, on records built by hand: each
+# bad one must fail, by the field that names it.
+add_executable(test_ratesync_score
+               native/tests/ratesync/test_ratesync_score.c)
+target_link_libraries(test_ratesync_score
+                      PRIVATE doppler_lib_static ${DP_MATH_LIBRARY})
+target_include_directories(test_ratesync_score
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/tests)
+target_compile_options(test_ratesync_score PRIVATE -O2)
+add_test(NAME test_ratesync_score COMMAND test_ratesync_score)
+
 # native/tests/dp_sym_test.h is the truth-free symbol-quality layer five test
 # files score every receiver through. It is thin -- most entries forward to
 # ber_core/snr_core -- so what is load-bearing is not its arithmetic but the

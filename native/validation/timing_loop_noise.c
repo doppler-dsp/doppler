@@ -66,12 +66,20 @@
  *
  * `Kd` itself is not measured again here: `ratesync_scurve.c` holds each
  * pulse's slope through this cascade against `dp_symsync_ted_slope()`,
- * which is what `ted_scale` inverts.
+ * which is what `ted_scale` inverts. The derivative detector
+ * (`--ted derivative`) is RateSync's alone, and its slope comes from the
+ * converter's own tables, so `Kd` is read back as `1 / ted_scale`: the
+ * geometry check cannot see a wrong slope there. Phases 3 and 5 can,
+ * because a wrong slope changes the bandwidth the closed loop delivers.
  *
  * The stimulus is `dp_tx_make()` (the library's PRBS) and the noise is
  * `dp_cgauss()`; nothing is synthesized here.
  *
- * Usage:  timing_loop_noise [--sps N] [--check] [--emit]
+ * Usage:  timing_loop_noise [--sps N] [--ted gardner|dttl|derivative]
+ *                           [--check] [--emit]
+ *         (`--ted derivative` measures RateSync only)
+ *         timing_loop_noise [--sps N] --baseline   (RateSync's detectors
+ *                                          side by side at Es/N0 4 dB)
  *         (`--emit`: the measurements as CSV blocks on stdout, the tables
  *          on stderr; `--check --emit` is the RateSync report's call)
  *         (`--sps N`, first: N input samples a symbol in place of 8)
@@ -83,6 +91,7 @@
  *                                          at every symbol)
  */
 #include "doppler/dp_complex.h"
+#include "doppler/estimation/estimation_core.h"
 #include "doppler/ratesync/ratesync_core.h"
 #include "doppler/symsync/symsync_core.h"
 #include "dp_rng_test.h"
@@ -151,6 +160,23 @@ enum
   OBJ_SYMSYNC  = 1
 };
 static int g_obj = OBJ_RATESYNC;
+
+/* The detector under measurement. Gardner and DTTL are on both objects,
+   which number theirs alike (the asserts below); the derivative is on
+   RateSync only. Gardner unless `--ted` says otherwise. */
+static int   g_ted = RATESYNC_TED_GARDNER;
+typedef char ted_gardner_matches
+    [(int)RATESYNC_TED_GARDNER == (int)SYMSYNC_TED_GARDNER ? 1 : -1];
+typedef char
+    ted_dttl_matches[(int)RATESYNC_TED_DTTL == (int)SYMSYNC_TED_DTTL ? 1 : -1];
+
+static const char *
+ted_name (void)
+{
+  return g_ted == RATESYNC_TED_GARDNER ? "gardner"
+         : g_ted == RATESYNC_TED_DTTL  ? "dttl"
+                                       : "derivative";
+}
 
 /* `--trace` only: when set, every scored strobe writes one row here, the
    symbol index, the loop filter's output and its integrator (both in
@@ -272,8 +298,8 @@ run_symsync (const run_cfg_t *c, run_out_t *o, float _Complex *x, size_t n)
   dp_RateConverter_state_t *mf = dp_RateConverter_create_matched (
       1.0, 1, c->rrc ? RC_PULSE_RRC : RC_PULSE_IANDD, BETA, SPAN, (double)M,
       1024);
-  dp_symsync_state_t *ss = dp_symsync_create (
-      (size_t)SPS, c->bn, ZETA, FARROW_CUBIC, SYMSYNC_TED_GARDNER);
+  dp_symsync_state_t *ss
+      = dp_symsync_create ((size_t)SPS, c->bn, ZETA, FARROW_CUBIC, g_ted);
   size_t  cap = c->nsym + 8;
   double *e   = (double *)malloc (cap * sizeof *e);
   double *t   = (double *)malloc (cap * sizeof *t);
@@ -306,7 +332,7 @@ run_symsync (const run_cfg_t *c, run_out_t *o, float _Complex *x, size_t n)
       for (size_t j = 0; j < ny; j++, q++)
         {
           double inc0 = (double)ss->timing.phase_inc;
-          int    got = symsync_step_ted (ss, ys[j], &sym, SYMSYNC_TED_GARDNER);
+          int    got  = symsync_step_ted (ss, ys[j], &sym, g_ted);
           if (!got || ++cnt <= (long)c->skip || (size_t)k >= cap)
             continue;
           double pos = (double)q - (double)ss->timing.phase / inc0;
@@ -361,7 +387,7 @@ run_one (const run_cfg_t *c, run_out_t *o)
     return run_symsync (c, o, x, n);
   dp_ratesync_state_t *rs = dp_ratesync_create (
       SPS, c->rrc ? RATESYNC_PULSE_RRC : RATESYNC_PULSE_IANDD, BETA, SPAN, M,
-      1024, c->bn, ZETA, RATESYNC_TED_GARDNER);
+      1024, c->bn, ZETA, g_ted);
   size_t  cap = c->nsym + 8;
   double *e   = (double *)malloc (cap * sizeof *e);
   double *t   = (double *)malloc (cap * sizeof *t);
@@ -606,13 +632,17 @@ measure (int check)
       run_out_t r;
       if (run_one (&c, &r) != 0)
         return -1;
-      kd[p] = dp_symsync_ted_slope (
-          SYMSYNC_TED_GARDNER, p ? SYMSYNC_PULSE_RRC : SYMSYNC_PULSE_IANDD,
-          BETA, SPAN);
-      say ("%s(sps %.0f, %s, gardner): dp_symsync_ted_slope %.6f\n"
+      const int own = g_ted == RATESYNC_TED_DERIVATIVE;
+      kd[p]         = own ? 1.0 / r.ted_scale
+                          : dp_symsync_ted_slope (
+                                g_ted, p ? SYMSYNC_PULSE_RRC : SYMSYNC_PULSE_IANDD,
+                                BETA, SPAN);
+      say ("%s(sps %.0f, %s, %s): %s %.6f\n"
            "  eye center at transmit tau %.5f symbols, mean |symbol| "
            "%.6f, mean detector output %+.2e\n",
-           obj, SPS, name[p], kd[p], tau_lock[p], eye, r.e_mean);
+           obj, SPS, name[p], ted_name (),
+           own ? "1/ted_scale" : "dp_symsync_ted_slope", kd[p], tau_lock[p],
+           eye, r.e_mean);
       emitf (BLK_SLOPE, "%s,%s,%.6f,%.6f,%.3e\n", obj, name[p], kd[p], eye,
              r.e_mean);
       if (g_obj == OBJ_RATESYNC
@@ -678,12 +708,13 @@ measure (int check)
                        nsym, nseed, &o)
             != 0)
           return -1;
-        s0_meas[p][g] = o.s0;
-        double ig     = pow (10.0, -esn0_db[g] / 10.0);
-        double r0_t   = 1.5 * ig + ig * ig;
-        double r1_t   = -0.375 * ig - 0.125 * ig * ig;
-        double s0_t   = 0.75 * ig * (1.0 + ig);
-        if (p == 0)
+        s0_meas[p][g]       = o.s0;
+        double    ig        = pow (10.0, -esn0_db[g] / 10.0);
+        double    r0_t      = 1.5 * ig + ig * ig;
+        double    r1_t      = -0.375 * ig - 0.125 * ig * ig;
+        double    s0_t      = 0.75 * ig * (1.0 + ig);
+        const int law_holds = p == 0 && g_ted == RATESYNC_TED_GARDNER;
+        if (law_holds)
           say ("  %-5s  %3.0f dB  %6.2f dB  %9.5f +- %7.5f  %8.5f  "
                "%9.5f +- %7.5f  %8.5f  %9.5f +- %7.5f  %8.5f\n",
                name[p], esn0_db[g], db (o.esn0_seen), o.r0, o.r0_se, r0_t,
@@ -700,9 +731,9 @@ measure (int check)
                "%s,%s,%.1f,%.3f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,"
                "%.6f\n",
                obj, name[p], esn0_db[g], db (o.esn0_seen), o.r0, o.r0_se,
-               p == 0 ? r0_t : NAN, o.r1, o.r1_se, p == 0 ? r1_t : NAN, o.s0,
-               o.s0_se, p == 0 ? s0_t : NAN, p == 0 ? tol : NAN);
-        if ((p == 0 && fabs (o.s0 - s0_t) > tol)
+               law_holds ? r0_t : NAN, o.r1, o.r1_se, law_holds ? r1_t : NAN,
+               o.s0, o.s0_se, law_holds ? s0_t : NAN, law_holds ? tol : NAN);
+        if ((law_holds && fabs (o.s0 - s0_t) > tol)
             || fabs (db (o.esn0_seen) - esn0_db[g]) > 0.1)
           {
             say ("  FAIL: %s at Es/N0 %.0f dB: S_e(0) %.5f against "
@@ -818,6 +849,74 @@ measure (int check)
   return fails;
 }
 
+/* `--baseline`: RateSync's detectors side by side at Es/N0 4 dB, on the
+   same symbols and noise a seed. The timing variance beside the bound for
+   a loop of bandwidth `bn`, dp_timing_mcrb() over 1/(2 bn) symbols, and
+   beside Gardner's, as the mean of the per-seed ratios. A seed whose
+   timing error left its start by half a symbol or more is counted as a
+   slip, and its variance, which is wrapped, is still in the row.
+   Development rows: the validation's seeds are apart. */
+static int
+baseline (size_t nsym, int nseed)
+{
+  const char  *name[2] = { "iandd", "rrc" };
+  const int    teds[2] = { RATESYNC_TED_GARDNER, RATESYNC_TED_DTTL };
+  const double bns[3]  = { 0.005, 0.002, 0.00068 };
+  g_obj                = OBJ_RATESYNC;
+  say ("pulse  detector  bn       sigma_tau^2 +- se        rms (sym)  "
+       "over MCRB  over Gardner (dB) +- se  slips\n");
+  for (int p = 0; p < 2; p++)
+    {
+      double tau[2], eye;
+      for (int d = 0; d < 2; d++)
+        {
+          g_ted = teds[d];
+          if (find_lock (p, &tau[d], &eye) != 0)
+            return -1;
+          say ("# %s %s: eye center at tau %.5f, |symbol| %.6f\n", name[p],
+               ted_name (), tau[d], eye);
+        }
+      for (int b = 0; b < 3; b++)
+        {
+          const size_t skip = (size_t)(20.0 / bns[b]);
+          double       v[2][MAXSEED];
+          for (int d = 0; d < 2; d++)
+            {
+              int slips = 0;
+              g_ted     = teds[d];
+              for (int i = 0; i < nseed; i++)
+                {
+                  run_cfg_t c = { p,           1.0,  pow (10.0, 0.4),
+                                  bns[b],      1.0,  tau[d],
+                                  nsym + skip, skip, seed_of (i) };
+                  run_out_t r;
+                  if (run_one (&c, &r) != 0)
+                    return -1;
+                  v[d][i] = r.tau_var;
+                  slips += r.tau_max >= 0.5;
+                }
+              double m, se, rel = 0.0, rel_se = 0.0;
+              mean_se (v[d], nseed, &m, &se);
+              if (d == 1)
+                {
+                  double q[MAXSEED];
+                  for (int i = 0; i < nseed; i++)
+                    q[i] = db (v[1][i] / v[0][i]);
+                  mean_se (q, nseed, &rel, &rel_se);
+                }
+              const double bound
+                  = dp_timing_mcrb (p ? RC_PULSE_RRC : RC_PULSE_IANDD, BETA,
+                                    SPS, 4.0, 0.5 / bns[b]);
+              say ("%-5s  %-8s  %.5f  %.4e +- %.1e  %.5f  %9.3f  %+9.3f +- "
+                   "%.3f  %d/%d\n",
+                   name[p], ted_name (), bns[b], m, se, sqrt (m), m / bound,
+                   rel, rel_se, slips, nseed);
+            }
+        }
+    }
+  return 0;
+}
+
 /* `--trace DIR`: one CSV a scenario, from the first strobe, so the loop
    filter's output can be plotted against time. The scenarios are the
    closed-loop rows of phases 1, 3, 4 and 5, one seed each. */
@@ -924,6 +1023,19 @@ main (int argc, char **argv)
     }
   if (argc > 2 && strcmp (argv[1], "--trace") == 0)
     return trace_all (argv[2]) == 0 ? 0 : 2;
+  if (argc > 1 && strcmp (argv[1], "--baseline") == 0)
+    return baseline (200000, 6) == 0 ? 0 : 2;
+  if (argc > 2 && strcmp (argv[1], "--ted") == 0)
+    {
+      if (strcmp (argv[2], "dttl") == 0)
+        g_ted = RATESYNC_TED_DTTL;
+      else if (strcmp (argv[2], "derivative") == 0)
+        g_ted = RATESYNC_TED_DERIVATIVE;
+      else if (strcmp (argv[2], "gardner") != 0)
+        return 2;
+      argv += 2;
+      argc -= 2;
+    }
   int check = 0, emit = 0;
   for (int i = 1; i < argc; i++)
     {
@@ -932,8 +1044,10 @@ main (int argc, char **argv)
     }
   if (emit)
     g_say = stderr;
-  int fails = 0;
-  for (g_obj = OBJ_RATESYNC; g_obj <= OBJ_SYMSYNC; g_obj++)
+  int       fails = 0;
+  const int last
+      = g_ted == RATESYNC_TED_DERIVATIVE ? OBJ_RATESYNC : OBJ_SYMSYNC;
+  for (g_obj = OBJ_RATESYNC; g_obj <= last; g_obj++)
     {
       say ("%s==== %s ====\n", g_obj ? "\n" : "",
            g_obj == OBJ_RATESYNC ? "RateSync" : "SymbolSync");

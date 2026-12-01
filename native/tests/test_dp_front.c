@@ -5,24 +5,31 @@
  *      whole, byte for byte, with and without the channel. Control: the
  *      same blocks with the average, or the channel, started again
  *      part-way must differ.
- *   2. Truth: dp_front_center() against a lone symbol's centroid, at the
- *      first and the last symbol of 180,000, at -1, 0 and +1 ppm, on 64
+ *   2. Truth: dp_front_center() against a lone symbol's centroid, at
+ *      symbol 40 and the last of 2,000, at -1, 0 and +1 ppm, on 64
  *      samples a symbol averaged by 8 and on 60 averaged by 7. The bound is
  *      1.59e-4 symbol, 1% of the 0.0159 symbol rms the RateSync harness
  *      judges: an offset moves an rms by at most its own size. Controls,
  *      each of which must miss the bound: the wrong sign of the clock
  *      offset, no clock offset, a center one generator sample out, and
  *      another samples a symbol.
- *      `--full`, which ctest doesn't run, adds the points inside the range:
- *      -0.73, -0.31, +0.17 and +0.59 ppm, and a symbol in the middle of the
- *      stream. Each is the same claim with the same controls. The centroid
- *      covers every starting generator sample, so it covers every start on
- *      one. These are the points tested, not every ppm or a finer start.
- *   3. Length: after 180,000 symbols the average's running sum reads
- *      silence as silence, to 1e-3 of the symbol amplitude. The symbols and
- *      the clock offset are there, so its rounding has had the whole
- *      stream to build up. Control: a dropped generator sample in the
- *      average's window must not read as silence.
+ *      At 1 ppm a clock control moves by 1e-6 symbol a symbol, and must
+ *      miss the bound even when the centroid is a whole bound out: that
+ *      takes 2 * 1.59e-4 / 1e-6 = 318 symbols, so 2,000 is over six times
+ *      that.
+ *      `--full`, which ctest doesn't run, is 180,000 symbols, 60 s, and
+ *      adds the points inside the range: -0.73, -0.31, +0.17 and +0.59
+ *      ppm, and a symbol in the middle of the stream. Each is the same
+ *      claim with the same controls. The centroid covers every starting
+ *      generator sample, so it covers every start on one. These are the
+ *      points tested, not every ppm or a finer start.
+ *   3. Length: after the same 2,000 or 180,000 symbols the average's
+ *      running sum reads silence as silence, to 1e-3 of the symbol
+ *      amplitude, with the symbols and the clock offset there. Only
+ *      `--full` gives its rounding a whole 60 s to build up: the short run
+ *      holds the check and its control, not that length. Control: a
+ *      dropped generator sample in the average's window must not read as
+ *      silence.
  *
  * The centroid is sum(i x_i) / sum(x_i). Over ONE set of kept samples it is
  * the rectangle's center at any phase only when a symbol is a whole number
@@ -47,7 +54,8 @@
 
 #define TRUTH_BOUND 1.59e-4
 #define SILENCE_BOUND 1e-3
-#define NSYM 180000u
+#define NSYM_QUICK 2000u
+#define NSYM_FULL 180000u
 #define BLK ((size_t)1 << 16)
 
 static float _Complex g_hi[BLK], g_work[BLK + 64], g_out[BLK];
@@ -210,8 +218,8 @@ test_truth (int full)
   static const double quick_ppm[] = { -1.0, 0.0, 1.0 };
   static const double full_ppm[]
       = { -1.0, -0.73, -0.31, 0.0, 0.17, 0.59, 1.0 };
-  static const size_t quick_k[] = { 40u, NSYM - 1u };
-  static const size_t full_k[]  = { 40u, NSYM / 2u, NSYM - 1u };
+  static const size_t quick_k[] = { 40u, NSYM_QUICK - 1u };
+  static const size_t full_k[]  = { 40u, NSYM_FULL / 2u, NSYM_FULL - 1u };
   const double       *ppms      = full ? full_ppm : quick_ppm;
   const size_t       *ks        = full ? full_k : quick_k;
   const size_t        np        = full ? sizeof full_ppm / sizeof *full_ppm
@@ -291,15 +299,15 @@ test_truth (int full)
 
 /* ── 3. length ────────────────────────────────────────────────────────── */
 
-/* 180,000 random symbols at `ppm`, then 64 of silence: the largest kept
+/* `nrand` random symbols at `ppm`, then 64 of silence: the largest kept
    sample over the last 32. `drop` clears one ring entry without the sum. */
 static double
-after_silence (double ppm, int drop)
+after_silence (size_t nrand, double ppm, int drop)
 {
-  const size_t    nsym = NSYM + 64u;
+  const size_t    nsym = nrand + 64u;
   float _Complex *sym  = dp_xnn (calloc (nsym, sizeof *sym));
   uint32_t        rng  = 20251202u;
-  for (size_t k = 0; k < NSYM; k++)
+  for (size_t k = 0; k < nrand; k++)
     sym[k] = dp_uni (&rng) < 0.5 ? -1.0f : 1.0f;
   dp_wfm_synth_state_t *g = synth (sym, nsym, 64);
   free (sym);
@@ -333,16 +341,18 @@ after_silence (double ppm, int drop)
 }
 
 static void
-test_length (void)
+test_length (int full)
 {
+  const size_t nrand = full ? NSYM_FULL : NSYM_QUICK;
   for (int p = -1; p <= 1; p += 2)
     {
-      const double q = after_silence ((double)p, 0);
-      printf ("  length: %+d ppm, silence reads %.3e (bound %.0e)\n", p, q,
-              SILENCE_BOUND);
+      const double q = after_silence (nrand, (double)p, 0);
+      printf (
+          "  length: %zu symbols, %+d ppm, silence reads %.3e (bound %.0e)\n",
+          nrand, p, q, SILENCE_BOUND);
       DP_CHECK (q <= SILENCE_BOUND);
     }
-  DP_CHECK (after_silence (1.0, 1) > SILENCE_BOUND);
+  DP_CHECK (after_silence (nrand, 1.0, 1) > SILENCE_BOUND);
 }
 
 int
@@ -351,6 +361,6 @@ main (int argc, char **argv)
   const int full = argc > 1 && strcmp (argv[1], "--full") == 0;
   test_blocks ();
   test_truth (full);
-  test_length ();
+  test_length (full);
   DP_TEST_END ("test_dp_front");
 }

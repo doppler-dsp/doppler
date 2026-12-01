@@ -22,21 +22,21 @@ every index of all four pairs, which is the printed equation implemented a
 second time, not a printed table. The 127 pilot signs are held against the
 ones ETSI TS 101 475 V1.3.1, 5.6, prints; that the SIGNAL field takes the
 first is not checked. All eight rates are compared with a chain written in
-the test: every Data bit, every point, and the samples of the L-STF, L-LTF,
-SIGNAL and Data, with no window, at M = 1 (at the least and the most padding
-and at 1 and 4095 octets, among others) and at M = 2 (100 octets). None of
+the test: every Data bit, at five lengths, and with no window, every point,
+each SIGNAL and Data symbol's 64 M useful samples, and two 64 M blocks of each
+training field, at M = 1 (at the least and the most padding and at 1 and 4095
+octets, among others) and at M = 2 (100 octets). At those lengths and M, each
+prefix and the L-STF's ten periods are held against the PPDU's own samples.
+The ten periods are our own rule. None of
 the documents it uses is IEEE's, and some only repeat IEEE's values, so it
 supports the rules and doesn't show that the library meets IEEE 802.11. The
-5/6 code rate is Clause 19's and is not checked. The maintainer reports
-(2026-12-01) that everything in the release named in the certification report
-(`src/doppler/wlan/tests/validation/wlan/results.md`) passed independent
-conformance testing. The cases, method and tolerances aren't recorded here.
-That covers that release and no change since, so matching IEEE 802.11 still
-isn't certified for this commit. An earlier result, v0.84.0's, is Annex I.1's
-worked example at 36 Mb/s, run downstream
-([#3148](https://github.com/doppler-dsp/doppler/issues/3148)). This tree holds
-none of Annex I's tables, so the example is not a test here. No whole-PPDU
-check against the standard is recorded here for the other seven rates.
+5/6 code rate is Clause 19's and is not checked. A release has a downstream
+record, whose results and limits are in
+[section 7 of the design page](../design/wlan.md#7-how-a-preset-is-proven). It
+doesn't cover this commit, so matching IEEE 802.11 isn't certified here. An
+earlier result, v0.84.0's, is Annex I.1's worked example at 36 Mb/s, run
+downstream ([#3148](https://github.com/doppler-dsp/doppler/issues/3148)). This
+tree holds none of Annex I's tables, so the example is not a test here.
 
 ## A rate
 

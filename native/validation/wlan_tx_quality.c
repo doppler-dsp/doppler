@@ -801,6 +801,102 @@ public_masks (int check, unsigned ppdus)
 
 /* ── the EVM a window adds ──────────────────────────────────────────────── */
 
+/* ── flatness of the long training symbol ─────────────────────────────────
+
+   TS 101 475 V1.3.1, 5.8.2.3, is HIPERLAN/2's rule, and Keysight 5988-3762
+   (p. 32) says to measure flatness on the long training symbol but gives no
+   limit. So this is that rule on that symbol, and nothing about IEEE. Both
+   64 M blocks of the L-LTF, from 192 M, each line's power averaged over the
+   two. The 2 M window is in the samples and reaches neither block. */
+static void
+ltf_power (const cf *x, unsigned m, double *pw)
+{
+  const size_t    nt = 64u * m;
+  dp_fft_state_t *f  = dp_fft_create (nt, -1, 1);
+  cf             *X  = malloc (nt * sizeof *X);
+  if (!f || !X)
+    exit (2);
+  for (int i = 0; i < 53; i++)
+    pw[i] = 0;
+  for (size_t half = 0; half < 2; half++)
+    {
+      dp_fft_execute_cf32 (f, x + (size_t)m * (192u + 64u * half), nt, X, nt);
+      for (int k = -26; k <= 26; k++)
+        if (k)
+          {
+            const cf v = X[(size_t)((k + (int)nt) % (int)nt)];
+            pw[k + 26]
+                += 0.5 * (crealf (v) * crealf (v) + cimagf (v) * cimagf (v));
+          }
+    }
+  free (X);
+  dp_fft_destroy (f);
+}
+
+/* The PPDU's samples with line `k` of both blocks `db` higher: a tone is
+   added to them, sized from that line's own transform. */
+static void
+ltf_scale_line (cf *x, unsigned m, int k, double db)
+{
+  const size_t nt = 64u * m, a = (size_t)m * 192u;
+  double _Complex v = 0;
+  for (size_t i = 0; i < nt; i++)
+    v += x[a + i] * cexp (-2.0 * M_PI * k * (double)i / (double)nt * I);
+  v *= (pow (10.0, db / 20.0) - 1.0) / (double)nt;
+  for (size_t i = 0; i < 2u * nt; i++)
+    x[a + i] += (cf)(v * cexp (2.0 * M_PI * k * (double)i / (double)nt * I));
+}
+
+static void
+training_flatness (int check)
+{
+  static const unsigned ms[4]   = { 4, 1, 2, 8 };
+  static const int      line[4] = { -26, -17, 17, 26 };
+  static const double   edge[4] = { 1.9, 2.1, -3.9, -4.1 };
+  const dp_wlan_rate_t  r       = { 6, WLAN_CODE_3_4 };
+  if (emit_csv)
+    printf ("# training_flatness\nm,window_m,worst_db\n");
+  for (int im = 0; im < (check ? 1 : 4); im++)
+    {
+      const unsigned m = ms[im], w = dp_wlan_window_standard (m);
+      size_t         len, n_sym;
+      double         pw[53], mean = 0, worst = 0;
+      cf            *x = ppdu (&r, w, m, 3000u, &len, &n_sym);
+      ltf_power (x, m, pw);
+      for (int k = 1; k <= 16; k++)
+        mean += (pw[26 + k] + pw[26 - k]) / 32.0;
+      for (int k = -26; k <= 26; k++)
+        if (k)
+          worst = fmax (worst, fabs (10.0 * log10 (pw[26 + k] / mean)));
+      if (emit_csv)
+        printf ("%u,%u,%.6f\n", m, w / m, worst);
+      else
+        printf ("  L-LTF M=%u w=%uM: a line is %.6f dB at most from the "
+                "mean of lines 1 to 16\n",
+                m, w / m, worst);
+      DP_CHECK_MSG (flat_ok (pw),
+                    "the long training symbol is flat, by 5.8.2.3's rule");
+
+      /* CONTROLS, on the samples: one outer line just outside each edge
+         isn't flat, and just inside is. */
+      for (int q = 0; q < 4; q++)
+        for (int e = 0; e < 4; e++)
+          {
+            cf *y = malloc (len * sizeof *y);
+            if (!y)
+              exit (2);
+            memcpy (y, x, len * sizeof *y);
+            ltf_scale_line (y, m, line[q], edge[e]);
+            ltf_power (y, m, pw);
+            DP_CHECK_MSG (flat_ok (pw) == (e % 2 == 0),
+                          "a line just inside the edge is flat, and one just "
+                          "outside isn't");
+            free (y);
+          }
+      free (x);
+    }
+}
+
 typedef struct
 {
   double evm_db;      /* measured, occupied subcarriers */
@@ -1052,6 +1148,7 @@ main (int argc, char **argv)
 
   analysis_checks (!check);
   public_masks (check, ppdus);
+  training_flatness (check);
 
   if (!check)
     {

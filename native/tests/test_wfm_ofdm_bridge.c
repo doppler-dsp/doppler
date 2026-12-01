@@ -4,6 +4,7 @@
  * source renders the PPDUs `wlan` builds from the same octets
  * (docs/design/wlan.md, section 5).
  */
+#include "doppler/dp_hash64.h"
 #include "doppler/wfm/wfm_compose.h"
 #include "doppler/wfm/wfm_defaults.h"
 #include "doppler/wfm/wfm_frame.h"
@@ -12,6 +13,7 @@
 #include "doppler/wfm_synth/wfm_synth_core.h"
 #include "doppler/wlan/wlan_core.h"
 #include "dp_test.h"
+#include "dp_wlan_ref_test.h"
 
 #include <complex.h>
 #include <math.h>
@@ -1339,6 +1341,101 @@ test_the_zero_config_source_is_36_mbps_with_its_fcs (void)
   return 0;
 }
 
+/* The subcarriers of SIGNAL and the first `n_sym` Data symbols of `x` that
+   aren't the reference's for this PSDU, rate and state, pilots included. */
+static size_t
+preset_errors (const cf *x, unsigned m, const ref_rate_t *R,
+               const uint8_t *psdu, size_t len, unsigned state, size_t n_sym)
+{
+  ref_ppdu_t f = ref_ppdu (R, psdu, len, state);
+  size_t     bad_p;
+  if (f.n_sym > n_sym)
+    f.n_sym = n_sym;
+  const size_t bad = grid_errors (x, m, &f, &REF_PILOTS, 0, &bad_p);
+  ref_free (&f);
+  return bad + bad_p;
+}
+
+/* Every preset, with wlan = N and nothing else set (wlan = 0 is the bare
+   source, 36 Mb/s), against the reference chain of dp_wlan_ref_test.h. A
+   match with the pair given explicitly couldn't show that both are wrong.
+
+   The PSDU is the default payload, 96 octets of pn:768:15 (wfmgen's own
+   Field, so the library's bits), with the reference's FCS. The scrambler
+   state is the one the default draws from seed 0 for PPDU 0. Both rules, and
+   the FCS being appended at all, are wfmgen's own and no standard's. The
+   default 2 M window is in the samples: it reaches no 64 M samples read here
+   (wlan's limits), but the L-STF's start, which is read from 32 M on.
+
+   CONTROLS, each the same comparison with one thing changed, over SIGNAL
+   and the first Data symbol: another rate, no FCS, 95 octets of payload,
+   and the next scrambler state. */
+static int
+test_each_preset_is_the_reference_chain (void)
+{
+  const wfm_seq_t pn = { .kind = WFM_SEQ_PN, .len = 768u, .reg_bits = 15u };
+  uint8_t         bits[768], psdu[100] = { 0 };
+  DP_REQUIRE (dp_wfm_seq_bits (&pn, bits, 768u) == 768u);
+  for (size_t i = 0; i < 768; i++)
+    psdu[i / 8] = (uint8_t)(psdu[i / 8] | (bits[i] << (7u - i % 8u)));
+  const uint32_t fcs = ref_fcs (psdu, 96);
+  for (unsigned i = 0; i < 4; i++)
+    psdu[96 + i] = (uint8_t)(fcs >> (8u * i));
+  /* 95 octets and their own FCS */
+  uint8_t short_psdu[99];
+  memcpy (short_psdu, psdu, 95);
+  const uint32_t fcs95 = ref_fcs (psdu, 95);
+  for (unsigned i = 0; i < 4; i++)
+    short_psdu[95 + i] = (uint8_t)(fcs95 >> (8u * i));
+
+  const uint64_t seed = 0, frame = 0;
+  uint64_t       h     = dp_hash64 (DP_HASH64_INIT, &seed, sizeof seed);
+  h                    = dp_hash64 (h, &frame, sizeof frame);
+  const unsigned state = 1u + (unsigned)(h % 127u);
+
+  for (int q = 0; q < 9; q++)
+    for (unsigned m = 1; m <= 2; m++)
+      {
+        /* q = 8 is the bare source */
+        const ref_rate_t *R  = &REF_RATES[q < 8 ? q : 5];
+        const double      fs = m == 1 ? 1.0 : 40e6; /* 1.0: the segment's own
+                                                       default, read as 20 MHz */
+        wfm_source_t s = WFM_SOURCE_DEFAULTS;
+        s.type         = WFM_SYNTH_FRAMES;
+        s.wlan         = q < 8 ? (int)R->mbps : 0;
+        DP_REQUIRE (R->mbps == 36 || q < 8);
+        const size_t n_sym = ref_n_sym (R, 100);
+        const size_t end   = m * (400 + 80 * n_sym);
+        const size_t n     = end + 2 * m + 40;
+        cf          *x     = render (&s, fs, n);
+        DP_REQUIRE (x);
+        const int before = dp_test_fails_;
+        DP_CHECK_MSG (preset_errors (x, m, R, psdu, 100, state, n_sym) == 0
+                          && training_errors (x, m, 0, TRAIN_PRINTED, 32) == 0
+                          && training_errors (x, m, 1, TRAIN_PRINTED, 0) == 0,
+                      "the preset's samples against the reference chain");
+        /* the 2 M-sample tail, then nothing: no symbol more */
+        int tail = 0, after = 0;
+        for (size_t i = end; i < n; i++)
+          if (x[i] != 0)
+            {
+              tail |= i < end + 2 * m;
+              after |= i >= end + 2 * m;
+            }
+        DP_CHECK_MSG (tail && !after, "the preset ends after its tail");
+        const ref_rate_t *O = &REF_RATES[((q < 8 ? q : 5) + 1) % 8];
+        DP_CHECK (preset_errors (x, m, O, psdu, 100, state, 1) > 0);
+        DP_CHECK (preset_errors (x, m, R, psdu, 96, state, 1) > 0);
+        DP_CHECK (preset_errors (x, m, R, short_psdu, 99, state, 1) > 0);
+        DP_CHECK (preset_errors (x, m, R, psdu, 100, state % 127u + 1u, 1)
+                  > 0);
+        if (dp_test_fails_ != before)
+          printf ("  preset %d, M = %u\n", s.wlan, m);
+        free (x);
+      }
+  return 0;
+}
+
 /* What a source renders with reads back as that, never auto, through the
    getters a Synth's properties call; and resolving a resolved source
    changes nothing, so a composer's own segments compose again. */
@@ -1741,6 +1838,7 @@ main (void)
   rc |= test_the_attach_refuses_what_the_validator_refuses ();
   rc |= test_a_data_file_gone_between_validation_and_build ();
   rc |= test_the_zero_config_source_is_36_mbps_with_its_fcs ();
+  rc |= test_each_preset_is_the_reference_chain ();
   rc |= test_the_defaults_read_back_resolved_and_resolve_once ();
   rc |= test_a_blob_of_the_old_defaults_is_refused ();
   rc |= test_no_bandwidth_makes_a_default_fs_legal ();

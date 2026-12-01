@@ -87,10 +87,14 @@ def test_zero_config_is_36_on_both_faces(tmp_path):
 
 
 def test_mbps_is_the_tables_pair_for_all_eight():
-    """``Wlan(mbps=N)`` is the object of Table 17-6's pair for N.
+    """``Wlan(mbps=N)`` is the object of Table 17-6's pair for N, to its
+    samples, and ``Wlan()`` is ``Wlan(mbps=36)``.
 
     Rejects a hand-typed rate map in the binding: the eight N come from the
-    table (``rate_mbps`` over every pair), never from a list here.
+    table (``rate_mbps`` over every pair), never from a list here. The
+    samples reject a rate that reads right and renders another: each rate's
+    differ from every other's. ``ppdu`` takes the PSDU and the scrambler
+    state, so neither is a default here.
     """
     pairs = [
         (c, r)
@@ -110,6 +114,12 @@ def test_mbps_is_the_tables_pair_for_all_eight():
             by_pair.n_dbps,
             mbps,
         )
+    ppdus = {n: w.ppdu(PAYLOAD, 93) for n, w in rows.items()}
+    for mbps, want in ppdus.items():
+        np.testing.assert_array_equal(Wlan(mbps=mbps).ppdu(PAYLOAD, 93), want)
+        for other, x in ppdus.items():
+            assert other == mbps or not np.array_equal(x, want)
+    np.testing.assert_array_equal(Wlan().ppdu(PAYLOAD, 93), ppdus[36])
 
 
 @pytest.mark.parametrize(

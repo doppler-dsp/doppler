@@ -43,6 +43,14 @@ MASK_DB = (-20.0, -28.0, -40.0)
 
 R = Report()
 
+#: What is known of v0.87.0's result. It says nothing of any one case.
+V087 = (
+    "The maintainer reports (2026-12-01) that everything in v0.87.0 passed "
+    "independent conformance testing. The cases, method and tolerances "
+    "aren't recorded here. That doesn't cover changes since v0.87.0, so "
+    "matching IEEE 802.11 still isn't certified for this commit."
+)
+
 
 def _num(v: str) -> float | str:
     try:
@@ -365,10 +373,13 @@ def review() -> None:
         "annex_i_not_transcribed",
         "GAP",
         "Matching IEEE 802.11 is not established here. Annex I's example "
-        "isn't in the tree (#3148): its last public pass, downstream, is "
-        "v0.84.0's, and covers 36 Mb/s. The other seven rates have no "
-        "whole-PPDU check against the standard. C section 13 compares all "
-        "eight with a chain written in the test: the Data bits, the points, "
+        "isn't in the tree (#3148). "
+        + V087
+        + " An earlier result, v0.84.0's, is Annex I's example at 36 Mb/s, "
+        "downstream, with no recorded tolerance. No whole-PPDU check "
+        "against the standard is recorded here for the other seven "
+        "rates. C section 13 compares all eight with a chain written in "
+        "its shared test header: the Data bits, the points, "
         "and the samples of the L-STF, L-LTF, SIGNAL and Data with no "
         "window at M = 1, and at M = 2 for 100 octets. It uses other "
         "published documents and, where none prints a rule, "
@@ -575,6 +586,23 @@ def build(write: bool = True) -> Report:
                 "another rate, value, octet or sample",
             ],
             [
+                "wfmgen's presets: all eight `--wlan N` and the bare source, "
+                "with every other option at its default, at M = 1 and 2",
+                "`test_wfm_ofdm_bridge.c`",
+                "the same reference chain as C section 13. The default "
+                "payload, FCS, window and scrambler state are our own "
+                "rules; another rate, no FCS, a shorter payload and the "
+                "next state",
+            ],
+            [
+                "each preset is its rate pair and every default given, on "
+                "the CLI, keywords and JSON; records; a live `wlan`; "
+                "`Wlan(mbps=N)`; refusals, with 10 and 5 MHz",
+                "`test_ofdm_source.py`; `test_ofdm_zero_config.py`",
+                "our own code only: it holds nothing to a standard; the "
+                "other rates, and the pair at 10 and 5 MHz",
+            ],
+            [
                 "whole PPDUs against IEEE 802.11; SIGNAL's p_0; the rest of "
                 "the rules the finding lists",
                 "not checked here",
@@ -593,8 +621,10 @@ def build(write: bool = True) -> Report:
         scope=(
             "That covers the in-tree limits in section 4 only. "
             "**Matching IEEE 802.11 is not certified**: Annex I isn't "
-            "tested here. Its last public pass, v0.84.0's at 36 Mb/s, "
-            "doesn't cover this commit at any rate. "
+            "tested here. "
+            + V087
+            + " Annex I's pass at v0.84.0, at 36 Mb/s, is an earlier "
+            "result, and doesn't cover this commit either. "
             f"See {R.ref('annex_i_not_transcribed')} and #3528 for the rest "
             "of what isn't checked."
         ),

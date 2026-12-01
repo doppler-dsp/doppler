@@ -18,6 +18,7 @@
  * src/doppler/track/tests/validation/ratesync/results.md.
  */
 
+#include "doppler/RateConverter/RateConverter_private.h"
 #include "doppler/detection/detection_core.h"
 #include "doppler/lockdet/lockdet_core.h"
 #include "doppler/ratesync/ratesync_core.h"
@@ -694,6 +695,310 @@ test_derivative_refusals (void)
   DP_CHECK (s != NULL && s->mf->arm_scale == RC_ARM_SYMBOL
             && s->loop.ted_scale < 0.0);
   dp_ratesync_destroy (s);
+}
+
+/* ── The derivative detector's pins (#3491) ─────────────────────────────
+ * Reduced copies of validate_ratesync_derivative_curve's two checks: the
+ * same rules on fewer bins, passes and patterns, enough that a slope
+ * doubled, a sign flipped or a gain halved each fails a named check here,
+ * so the sanitizers, coverage and every platform run them. The full checks
+ * run in that validator (the sweep job, x86_64 Linux).
+ *
+ * One RRC derivative RateSync (sps 8, m 2) is shared by the pins that read
+ * it: its create runs the converter's eye search, which an instrumented
+ * build makes slow. Every use starts from _rs_der_rrc(): the object is
+ * reset and checked against what it gave untouched (its blob, then a fixed
+ * run's outputs and blob), then set to the pin's bn. No pin leans on
+ * another's leftovers, and each runs alone or in any order. */
+typedef struct
+{
+  dp_ratesync_state_t *s;
+  float _Complex      *x;
+  size_t               nx, nb, ny;
+  char                *b0, *b1;
+  float _Complex y[1024];
+} _rs_fp_t;
+
+static size_t
+_rs_fp_run (dp_ratesync_state_t *s, const float _Complex *x, size_t n,
+            float _Complex *y)
+{
+  size_t k = 0;
+  for (size_t i = 0; i < n; i += 37)
+    k += dp_ratesync_steps (s, x + i, n - i < 37 ? n - i : 37, y + k,
+                            1024 - k);
+  return k;
+}
+
+static dp_ratesync_state_t *
+_rs_der_rrc (double bn)
+{
+  static _rs_fp_t f;
+  static int      made;
+  if (!made)
+    {
+      made = 1;
+      f.s = dp_ratesync_create (8.0, RATESYNC_PULSE_RRC, _BETA, _SPAN, 2, 1024,
+                                0.01, 0.707, RATESYNC_TED_DERIVATIVE);
+      size_t n = 0;
+      f.x      = _tx (8.0, 0.2, &n);
+      f.nx     = n < 4000 ? n : 4000;
+      f.nb     = f.s ? dp_ratesync_state_bytes (f.s) : 0;
+      f.b0     = malloc (f.nb ? f.nb : 1);
+      f.b1     = malloc (f.nb ? f.nb : 1);
+      if (!f.s || !f.x || !f.b0 || !f.b1)
+        {
+          dp_ratesync_destroy (f.s);
+          f.s = NULL;
+          return NULL;
+        }
+      dp_ratesync_get_state (f.s, f.b0);
+      f.ny = _rs_fp_run (f.s, f.x, f.nx, f.y);
+      dp_ratesync_get_state (f.s, f.b1);
+      /* the run moved it: a fingerprint that a reset can be told from */
+      DP_CHECK (f.ny > 0 && memcmp (f.b0, f.b1, f.nb) != 0);
+    }
+  if (!f.s)
+    return NULL;
+  char *t = malloc (f.nb);
+  float _Complex y[1024];
+  DP_CHECK (t != NULL);
+  if (!t)
+    return NULL;
+  DP_CHECK (dp_ratesync_configure (f.s, 0.01, 0.707) == DP_OK);
+  dp_ratesync_reset (f.s);
+  dp_ratesync_get_state (f.s, t);
+  DP_CHECK (memcmp (t, f.b0, f.nb) == 0);
+  const size_t ny = _rs_fp_run (f.s, f.x, f.nx, y);
+  DP_CHECK (ny == f.ny && memcmp (y, f.y, ny * sizeof *y) == 0);
+  dp_ratesync_get_state (f.s, t);
+  DP_CHECK (memcmp (t, f.b1, f.nb) == 0);
+  free (t);
+  DP_CHECK (dp_ratesync_configure (f.s, bn, 0.707) == DP_OK);
+  dp_ratesync_reset (f.s);
+  return f.s;
+}
+
+/* The open-loop curve's slope against the tables', the rule of the full
+ * check (validate_ratesync_derivative_curve): with the loop open (bn 0)
+ * and RateSync's symbol 1/512 longer than the stimulus', the strobe slides
+ * through the symbol; the normalized error is binned by where it reads
+ * (dp_ratesync_next_read() against the stimulus' eye, as rs_run() does)
+ * and each pass's bins are fitted through the origin against the tables'
+ * curve (dp_RateConverter_derivative_error() at the bin's mean place, over
+ * the slope the loop divides by). The slope is the mean of the passes',
+ * held to 1 within K standard errors; K and the pass count as the full
+ * check states. `sps_tx` is the stimulus', `sps_rs` RateSync's. */
+#define RS_PIN_PASSES 16
+#define RS_PIN_BINS 5
+#define RS_PIN_W 0.02
+#define RS_PIN_K 5.0
+
+static int
+_rs_curve_slope (dp_ratesync_state_t *s, int pulse, double sps_tx,
+                 double sps_rs, const double *centers, double *beta,
+                 double *se)
+{
+  const double eps  = sps_rs / sps_tx - 1.0;
+  const size_t lead = 64;
+  const size_t nsym = lead + (size_t)(RS_PIN_PASSES / eps) + 8;
+  dp_tx_cfg_t  c    = dp_tx_defaults ();
+  c.sps             = sps_tx;
+  c.beta            = _BETA;
+  c.span            = _SPAN;
+  c.seed            = 7u;
+  c.nsym            = nsym + 120u;
+  if (pulse == RATESYNC_PULSE_IANDD)
+    c.pulse = DP_TX_NRZ;
+  const double    eye = dp_tx_center (&c, 0);
+  size_t          n   = 0;
+  float _Complex *x   = dp_tx_make (&c, NULL, &n);
+  if (!x)
+    return 0;
+  static double sum[RS_PIN_BINS][RS_PIN_PASSES], sd[RS_PIN_BINS];
+  static size_t cnt[RS_PIN_BINS][RS_PIN_PASSES], nd[RS_PIN_BINS];
+  memset (sum, 0, sizeof sum);
+  memset (sd, 0, sizeof sd);
+  memset (cnt, 0, sizeof cnt);
+  memset (nd, 0, sizeof nd);
+  size_t ne = 0;
+  for (size_t i = 0; i < n && ne < nsym; i++)
+    {
+      const ratesync_loop_t *l    = &s->loop;
+      const double           next = dp_ratesync_next_read (s);
+      const double           per  = s->decim / (l->term_rate + l->ctrl);
+      const size_t           kk   = (l->m - l->out_count % l->m) % l->m;
+      float _Complex y;
+      if (!ratesync_step (s, x[i], &y))
+        continue;
+      if (ne++ < lead)
+        continue;
+      double d = (next + (double)kk * per - eye) / sps_tx;
+      d -= floor (d + 0.5);
+      const size_t g = (size_t)((double)(ne - lead) * eps);
+      if (g >= RS_PIN_PASSES)
+        continue;
+      for (size_t b = 0; b < RS_PIN_BINS; b++)
+        if (fabs (d - centers[b]) < 0.5 * RS_PIN_W)
+          {
+            sum[b][g] += dp_ratesync_get_timing_error (s);
+            cnt[b][g]++;
+            sd[b] += d;
+            nd[b]++;
+          }
+    }
+  free (x);
+  double at[RS_PIN_BINS], et[RS_PIN_BINS];
+  for (size_t b = 0; b < RS_PIN_BINS; b++)
+    {
+      if (!nd[b])
+        return 0;
+      at[b] = sd[b] / (double)nd[b];
+    }
+  if (dp_RateConverter_derivative_error (s->mf, RS_PIN_BINS, at, et) != DP_OK)
+    return 0;
+  const double k  = 1.0 / s->loop.ted_scale; /* the slope it divides by */
+  double       bs = 0.0, bs2 = 0.0;
+  for (size_t g = 0; g < RS_PIN_PASSES; g++)
+    {
+      double sx = 0.0, sxx = 0.0;
+      for (size_t b = 0; b < RS_PIN_BINS; b++)
+        {
+          if (!cnt[b][g])
+            return 0;
+          const double want = et[b] / k;
+          sx += want * sum[b][g] / (double)cnt[b][g];
+          sxx += want * want;
+        }
+      bs += sx / sxx;
+      bs2 += (sx / sxx) * (sx / sxx);
+    }
+  *beta = bs / RS_PIN_PASSES;
+  *se   = sqrt (fmax (0.0, bs2 / RS_PIN_PASSES - *beta * *beta)
+                / (RS_PIN_PASSES - 1));
+  return 1;
+}
+
+/* The loop divides the derivative detector's error by the tables' slope:
+ * dp_ratesync_loop_bind_cascade() sets ted_scale to exactly
+ * 1 / dp_RateConverter_derivative_ted()'s slope, sign included, so bn
+ * names the loop it does for the other detectors. On the rectangle at m 8,
+ * where the tables' walk is cheap (the root-raised cosine's is the full
+ * validator's). Negative control, in the test: a Gardner loop on the same
+ * pulse, whose scale is the pulse's own slope, must not match. Sabotages:
+ * the reciprocal doubled, its sign flipped, or halved -> red. */
+static int
+test_derivative_scale_is_the_tables (void)
+{
+  dp_ratesync_state_t *d
+      = dp_ratesync_create (8.0, RATESYNC_PULSE_IANDD, _BETA, _SPAN, 8, 1024,
+                            0.005, 0.707, RATESYNC_TED_DERIVATIVE);
+  dp_ratesync_state_t *g
+      = dp_ratesync_create (8.0, RATESYNC_PULSE_IANDD, _BETA, _SPAN, 8, 1024,
+                            0.005, 0.707, RATESYNC_TED_GARDNER);
+  DP_REQUIRE (d != NULL && g != NULL);
+  double zero = 0.0, k = 0.0;
+  DP_REQUIRE (dp_RateConverter_derivative_ted (d->mf, &zero, &k) == DP_OK);
+  DP_CHECK (k < 0.0 && d->loop.ted_scale * k == 1.0);
+  /* the control */
+  DP_CHECK (g->loop.ted_scale * k != 1.0);
+  dp_ratesync_destroy (d);
+  dp_ratesync_destroy (g);
+  return 0;
+}
+
+/* The derivative detector's raw error against its tables, open loop: the
+ * curve the tables walk (dp_RateConverter_derivative_error()) is what the
+ * detector reads, Re{conj(c_u y) dy} at the strobe, on the root-raised
+ * cosine at m 2 (the shared object, its stimulus drifted, which a shaped
+ * pulse takes exactly at any sps) and the rectangle at m 8 (its own object
+ * drifted instead: a rectangle stimulus at a fractional sps is a
+ * sample-and-hold, so it stays at a whole sps, and its bins stay inside
+ * half an input sample of the eye). Both sides are divided by the same
+ * ted_scale, so this holds the detector, and the test above holds the
+ * scale. Negative control, in the test: the same bound must reject the
+ * curve a detector reading twice the error would give. Sabotage: the
+ * detector made to drop c_u (the unit-noise factor) -> red. */
+static int
+test_derivative_curve_reduced (void)
+{
+  static const double rrc_at[RS_PIN_BINS]  = { -0.2, -0.1, 0.0, 0.1, 0.2 };
+  static const double rect_at[RS_PIN_BINS] = { -0.04, -0.02, 0.0, 0.02, 0.04 };
+  const double        eps                  = 1.0 / 512.0;
+  for (int plan = 0; plan < 2; plan++)
+    {
+      dp_ratesync_state_t *s
+          = plan ? dp_ratesync_create (8.0 * (1.0 + eps), RATESYNC_PULSE_IANDD,
+                                       _BETA, _SPAN, 8, 1024, 0.0, 0.707,
+                                       RATESYNC_TED_DERIVATIVE)
+                 : _rs_der_rrc (0.0);
+      DP_REQUIRE (s != NULL);
+      double    beta = 0.0, se = 0.0;
+      const int ok
+          = plan ? _rs_curve_slope (s, RATESYNC_PULSE_IANDD, 8.0,
+                                    8.0 * (1.0 + eps), rect_at, &beta, &se)
+                 : _rs_curve_slope (s, RATESYNC_PULSE_RRC, 8.0 / (1.0 + eps),
+                                    8.0, rrc_at, &beta, &se);
+      DP_CHECK (ok);
+      const double bound = RS_PIN_K * se;
+      DP_CHECK (fabs (beta - 1.0) <= bound);
+      /* the control: twice the gain reads half the tables' slope, and the
+         bound must see it */
+      DP_CHECK (fabs (0.5 * beta - 1.0) > 0.5 * bound);
+      printf ("  derivative curve, %s: slope %.3f of the tables' (se %.3f)\n",
+              plan ? "rect 8/8" : "RRC 8/2", beta, se);
+      if (plan)
+        dp_ratesync_destroy (s);
+    }
+  return 0;
+}
+
+/* The derivative detector's noiseless settling from a seed, the rule
+ * test_settle_time_from_an_offset() holds Gardner to, on the shared RRC
+ * object: seeded +-0.04 symbol from the eye, where the tables' curve is
+ * within 20% of its line (asserted first), from ceil(settle_time) on the
+ * mean error over data patterns is at or under 2% of the start plus
+ * RS_SETTLE_K standard errors. 30 patterns a row. Negative control, in the
+ * test: a loop that doesn't steer (bn 0) must break the same bound. Not
+ * the rectangle, whose pattern jitter at sps 8 makes a row that can't fail
+ * (validate_ratesync_derivative_curve says why). Sabotage: the slope's
+ * reciprocal halved -> rows over the bound. */
+static int
+test_derivative_settles_reduced (void)
+{
+  dp_ratesync_state_t *s = _rs_der_rrc (0.01);
+  DP_REQUIRE (s != NULL);
+  int          from  = 0;
+  const double k     = 1.0 / s->loop.ted_scale;
+  double       at[2] = { -0.04, 0.04 }, et[2];
+  DP_REQUIRE (dp_RateConverter_derivative_error (s->mf, 2, at, et) == DP_OK);
+  for (int side = 0; side < 2; side++)
+    {
+      DP_CHECK (et[side] / k / at[side] >= 0.8);
+      rs_settle_t r;
+      s = _rs_der_rrc (0.01);
+      DP_REQUIRE (s != NULL);
+      DP_CHECK (rs_settle_measure_seeded (RATESYNC_PULSE_RRC, 8.0, 2, at[side],
+                                          RATESYNC_TED_DERIVATIVE, 30, s, 0,
+                                          &r));
+      from = r.from;
+      printf ("  derivative settle, RRC 8/2: start %+.4f, worst residual "
+              "from symbol %d %.1f%% of it, %d over the bound\n",
+              r.start, r.from, 100.0 * r.worst / fabs (r.start), r.over);
+      DP_CHECK (r.from < RS_SETTLE_END);
+      DP_CHECK (fabs (r.start) > 0.025);
+      DP_CHECK (r.over == 0);
+    }
+  /* the control: open, the loop keeps its start, and breaks the same bound
+     from the same symbol */
+  rs_settle_t r;
+  s = _rs_der_rrc (0.0);
+  DP_REQUIRE (s != NULL);
+  DP_CHECK (rs_settle_measure_seeded (RATESYNC_PULSE_RRC, 8.0, 2, 0.04,
+                                      RATESYNC_TED_DERIVATIVE, 10, s, from,
+                                      &r));
+  DP_CHECK (from > 0 && r.over > 0);
+  return 0;
 }
 
 static void
@@ -2534,6 +2839,9 @@ main (int argc, char **argv)
   test_two_outputs_per_input ();
   test_dttl_detector ();
   test_derivative_refusals ();
+  (void)test_derivative_scale_is_the_tables ();
+  (void)test_derivative_curve_reduced ();
+  (void)test_derivative_settles_reduced ();
   test_loop_without_the_object ();
   test_ctrl_scale_is_the_terminal_rate ();
   test_clipped_reports_overdrive ();

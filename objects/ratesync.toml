@@ -34,7 +34,7 @@ serializable = "true"
 # A NULL create here means a parameter was out of range, not that the machine
 # ran out of memory (gh-482). Say so.
 create_error = "ValueError"
-create_error_message = "RateSync: invalid parameter (need sps >= m, 0 <= beta <= 1, span >= 1, m even in [2, 8], num_phases a power of two >= 2, bn >= 0 and zeta > 0 both finite, whose loop gains come out finite)"
+create_error_message = "RateSync: invalid parameter (need sps >= m, 0 <= beta <= 1, span >= 1, m even in [2, 8], num_phases a power of two >= 2, bn >= 0 and zeta > 0 both finite, whose loop gains come out finite; ted=\"derivative\" also needs a plan whose detector has a slope)"
 fragment = "generated"
 
 [[ratesync.init_params]]
@@ -83,13 +83,13 @@ default = "0.707"
 
 [[ratesync.init_params]]
 name = "ted"
-type = "string_enum:gardner,dttl"
+type = "string_enum:gardner,dttl,derivative"
 default = "gardner"
-doc = "Timing-error detector: \"gardner\" (blind, works for any constellation) or \"dttl\" (decision-directed sign-sign Data Transition Tracking Loop; lower self-noise near lock but degrades faster at low SNR. BPSK/QPSK only -- invalid for 8PSK/QAM)."
+doc = "Timing-error detector: \"gardner\" (the default; blind, works for any constellation), \"dttl\" (decision-directed sign-sign Data Transition Tracking Loop; lower self-noise near lock but degrades faster at low SNR. BPSK/QPSK only -- invalid for 8PSK/QAM) or \"derivative\" (opt-in, not certified: Re{conj(c_u y) dy} on the converter's derivative bank at the on-time strobe, on the symbol-scaled optimum arms instead of the sampled arms, divided by its slope from the converter's tables so bn names the same loop as for the other two). A plan whose derivative detector has no slope is refused; nothing falls back to Gardner. It does not start itself: it starts from RateSync's own start or a seed, and pulls in only from near the eye. Nothing claims it tracks through stretches of unchanging symbols. See docs/design/ratesync-timing.md, section 9.2."
 
 [[ratesync.methods]]
 name = "steps"
-doc = "Recover symbols from an oversampled cf32 baseband block. The owned RateConverter's terminal stage IS the matched filter, and the polyphase arm its accumulator selects IS the fractional timing delay, so one dot product does the rate conversion, the matched filtering and the interpolation. Every m-th output is an on-time strobe and the output m/2 back is the transition gate; a Gardner or DTTL detector drives a PI loop that steers the terminal stage's control port. State carries across calls, so contiguous blocks give the same symbols as one large block."
+doc = "Recover symbols from an oversampled cf32 baseband block. The owned RateConverter's terminal stage IS the matched filter, and the polyphase arm its accumulator selects IS the fractional timing delay, so one dot product does the rate conversion, the matched filtering and the interpolation. Every m-th output is an on-time strobe and the output m/2 back is the transition gate; a Gardner, DTTL or derivative detector drives a PI loop that steers the terminal stage's control port. State carries across calls, so contiguous blocks give the same symbols as one large block."
 arg_type = "void"
 return_type = "float _Complex"
 variable_output = true

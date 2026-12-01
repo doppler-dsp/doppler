@@ -3232,12 +3232,21 @@ class RateSync:
         Gardner loop at 1/16 of `bn`.
     zeta : float, default 0.707
         Damping factor (1.0 = critical; 0.707 usual).
-    ted : Literal["gardner", "dttl"], default "gardner"
-        Timing-error detector: "gardner" (blind, works for any constellation)
-        or "dttl" (decision-directed sign-sign Data Transition Tracking Loop;
-        lower self-noise near lock but degrades faster at low SNR. BPSK/QPSK
-        only -- invalid for 8PSK/QAM).
-        One of ``"gardner"``, ``"dttl"``.
+    ted : Literal["gardner", "dttl", "derivative"], default "gardner"
+        Timing-error detector: "gardner" (the default; blind, works for any
+        constellation), "dttl" (decision-directed sign-sign Data Transition
+        Tracking Loop; lower self-noise near lock but degrades faster at low
+        SNR. BPSK/QPSK only -- invalid for 8PSK/QAM) or "derivative" (opt-in,
+        not certified: Re{conj(c_u y) dy} on the converter's derivative bank at
+        the on-time strobe, on the symbol-scaled optimum arms instead of the
+        sampled arms, divided by its slope from the converter's tables so bn
+        names the same loop as for the other two). A plan whose derivative
+        detector has no slope is refused; nothing falls back to Gardner. It
+        does not start itself: it starts from RateSync's own start or a seed,
+        and pulls in only from near the eye. Nothing claims it tracks through
+        stretches of unchanging symbols. See docs/design/ratesync-timing.md,
+        section 9.2.
+        One of ``"gardner"``, ``"dttl"``, ``"derivative"``.
 
     Raises
     ------
@@ -3245,7 +3254,8 @@ class RateSync:
         If construction fails. The exception message is ``RateSync: invalid
         parameter (need sps >= m, 0 <= beta <= 1, span >= 1, m even in [2, 8],
         num_phases a power of two >= 2, bn >= 0 and zeta > 0 both finite, whose
-        loop gains come out finite)``.
+        loop gains come out finite; ted="derivative" also needs a plan whose
+        detector has a slope)``.
 
     Examples
     --------
@@ -3266,7 +3276,7 @@ class RateSync:
         num_phases: int = 1024,
         bn: float = 0.01,
         zeta: float = 0.707,
-        ted: Literal["gardner", "dttl"] = "gardner",
+        ted: Literal["gardner", "dttl", "derivative"] = "gardner",
     ) -> None: ...
     def steps(
         self,
@@ -3278,10 +3288,10 @@ class RateSync:
         arm its accumulator selects IS the fractional timing delay, so one dot
         product does the rate conversion, the matched filtering and the
         interpolation. Every m-th output is an on-time strobe and the output
-        m/2 back is the transition gate; a Gardner or DTTL detector drives a PI
-        loop that steers the terminal stage's control port. State carries
-        across calls, so contiguous blocks give the same symbols as one large
-        block.
+        m/2 back is the transition gate; a Gardner, DTTL or derivative detector
+        drives a PI loop that steers the terminal stage's control port. State
+        carries across calls, so contiguous blocks give the same symbols as one
+        large block.
 
         ratesync_step() in a loop, with the TED specialised per detector; state
         carries across calls, so contiguous blocks give the same symbols as one

@@ -1009,7 +1009,12 @@ test_derivative_settles_reduced (void)
  * sample late, the wrong sign, 0 ppm predicted for a +-1 ppm stream, and
  * dp_tx's sample-and-hold at the drifted rate. Over 4000 symbols the
  * fraction of a sample moves only 0.032 at 1 ppm, so this doesn't claim
- * the whole sweep of positions the long proof covers. */
+ * the whole sweep of positions the long proof covers.
+ *
+ * A quick development check only: it supports no bound on source 2's
+ * timing truth (the edge or eye error a source 2 result carries), and
+ * whatever run proves that bound uses its own seeds and cases, not this
+ * one's (seed 0x5eed6001). */
 static int
 test_source2_edges (void)
 {

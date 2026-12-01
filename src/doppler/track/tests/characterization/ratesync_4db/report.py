@@ -91,6 +91,19 @@ is made from their saved folder.
 """
 
 
+#: What was seen in the counted sweep's figure. It is about that one result,
+#: so only a report of the sweep made on this commit says it.
+COUNTED = "0217a3b6c8414d25b7e1abc3e57b9753d5101f1d"
+OBSERVED = """\
+## Observation
+
+Seen in the figure, not claimed: the derivative's per-signal rms spreads
+widest near 0 ppm (about 0.013 to 0.021) and narrows toward +-1 ppm;
+Gardner's doesn't. Cause not established
+([#3530](https://github.com/doppler-dsp/doppler/issues/3530)).
+"""
+
+
 def loss(rows: list[dict[str, str]]) -> dict[str, float]:
     """Return a detector's decision-error loss over its runs.
 
@@ -325,6 +338,8 @@ def text(folder: Path) -> str:
             f"{g['esn0_db']:.4f} | {g['loss_db']:.4f} | "
             f"{g['low_db']:.4f} to {g['high_db']:.4f} |"
         ]
+    if main and build["commit"] == COUNTED:
+        out += ["", OBSERVED.rstrip()]
     out += ["", THRESHOLD, FINDING, WHERE]
     return "\n".join(out)
 

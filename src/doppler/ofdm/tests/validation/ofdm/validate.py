@@ -11,12 +11,14 @@ this same `build(write=False)`.
 
 The order is the campaign's (`docs/dev/contributing/validation.md`):
 `native/inc/doppler/ofdm/ofdm_core.h` is the SSOT, its claims are pinned in
-`native/tests/ofdm/test_ofdm_core.c` (section 11 holds what the inventory
-found unasserted), and `native/validation/ofdm_fft_error.c` measures the one
-question the header does not answer: how far a float32 render sits from the
-exact sum, per transform length. Its `--check --emit` subset is this report's
-live measurement, the same run ctest makes; the full sweep is regenerated
-only when this file writes, and read back from `data/` otherwise.
+`native/tests/ofdm/test_ofdm_core.c` (section 11 holds what the first
+inventory found unasserted, section 13 what a second one did, and section 12
+two layouts taken from published standards), and
+`native/validation/ofdm_fft_error.c` measures the one question the header
+does not answer: how far a float32 render sits from the exact sum, per
+transform length. Its `--check --emit` subset is this report's live
+measurement, the same run ctest makes; the full sweep is regenerated only
+when this file writes, and read back from `data/` otherwise.
 """
 
 from __future__ import annotations
@@ -274,9 +276,14 @@ def build(write: bool = True) -> Report:
     R.md("### Claim coverage")
     R.md()
     R.md(
-        "Every prose claim of the header was mapped onto the C test before "
+        "The header's prose claims were mapped onto the C test before "
         f"anything was measured ({R.ref('ofdm_inventory_pins_added')}). "
-        "Where the claims are pinned:"
+        "A second inventory of the whole header, made after those "
+        "measurements, found nine claims that no test held; section 13 pins "
+        "them, each beside its wrong case. Section 12 isn't a header claim: "
+        "it checks the modulator against layouts from published standards. "
+        "For sections 12 and 13, the proof column names the wrong cases in "
+        "the test, not planted bugs. Where the claims are pinned:"
     )
     R.md()
     R.table(
@@ -310,6 +317,75 @@ def build(write: bool = True) -> Report:
                 "section 2.1 here; C section 11",
                 "derived bound at N = 64",
             ],
+            [
+                "an outside layout: the carriers, guards and scattered "
+                "pilots of ETSI EN 300 744 V1.6.2, at 2048 and 8192 points "
+                "with all four guards, five symbols each (not a DVB-T "
+                "signal: no continual pilots, TPS, frames or coding)",
+                "C section 12",
+                "the signal equation, written separately, at 16 samples a "
+                "symbol, within the transform's derived bound; the next "
+                "pattern, one wrong pilot sign, a guard one sample longer "
+                "and unboosted pilots are each over 10 times that bound",
+            ],
+            [
+                "an outside layout: the optional 8-sample prefix of "
+                "ETSI TS 101 475 V1.3.1 (a 72-sample symbol)",
+                "C section 12",
+                "length and prefix bit for bit; a 16-sample prefix fails",
+            ],
+            [
+                "a body shorter than its transform is the transform's first "
+                "samples, and its prefix is the body's own end",
+                "C section 13",
+                "samples worked out by hand; a prefix from the transform's "
+                "end differs",
+            ],
+            [
+                "a polarity offset past the sequence wraps",
+                "C section 13",
+                "offset 5 of 3 equals offset 2 bit for bit; offset 4 differs",
+            ],
+            [
+                "a run's prefix may be the whole body",
+                "C section 13",
+                "both halves agree bit for bit; a 4-sample prefix's don't",
+            ],
+            [
+                "a window of the whole symbol, rendered",
+                "C section 13",
+                "the rise and the fall against the formula; a 5-sample "
+                "window's rise differs",
+            ],
+            [
+                "the map, the gains and the polarity are copied",
+                "C section 13",
+                "changing the caller's arrays changes nothing; a layout "
+                "built from different arrays renders another signal",
+            ],
+            [
+                "two fixed entries on one subcarrier in one phase are refused",
+                "C section 13",
+                "the same two entries in two phases are accepted",
+            ],
+            [
+                "modulate_max_out counts from the render's current position",
+                "C section 13",
+                "4 and 5 points swap answers after the first symbol",
+            ],
+            [
+                "the state's reject key covers the whole layout",
+                "C section 13",
+                "22 layouts, each changed in one way and all with one blob "
+                "size, refuse the blob; the unchanged layout accepts it",
+            ],
+            [
+                "an odd transform length's subcarriers are -(n_fft / 2) to "
+                "n_fft / 2 (integer division)",
+                "C section 13",
+                "n_fft = 5: all five are placed, and fixed entries at -2 and "
+                "2 are accepted; -3 and 3 are refused",
+            ],
         ],
     )
     R.md()
@@ -327,8 +403,10 @@ def build(write: bool = True) -> Report:
             "the transform's code, not fitted. Re-run to regenerate."
         ),
         takeaways=[
-            "**Every header claim is pinned in C beside a control** "
-            f"({R.ref('ofdm_inventory_pins_added')}).",
+            "**The header claims found by two inventories are pinned in "
+            "C**: the second found nine that the first missed, now in C "
+            "section 13 "
+            f"(§1; the first is {R.ref('ofdm_inventory_pins_added')}).",
             "**A float32 render sits about 1e-7 to 2.3e-7 from the exact "
             "sum at every power of two to 65536**, at least 39 times under a "
             "bound derived from the transform that runs (§2.1).",

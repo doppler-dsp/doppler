@@ -31,13 +31,11 @@ its state and its proofs.*
     was run downstream, outside this repository. Its recorded pass is
     v0.84.0's, an earlier result for that one rate, on
     [#3148](https://github.com/doppler-dsp/doppler/issues/3148).
-    The maintainer reports (2026-12-01) that everything in the release named
-    in the certification report
-    (`src/doppler/wlan/tests/validation/wlan/results.md`) passed independent
-    conformance testing. The cases, method and tolerances aren't recorded
-    here. That covers that release and no change since, so matching IEEE
-    802.11 still isn't certified for this commit. This tree holds the Annex I
-    example in no test. What its own tests hold is listed in section 7.
+    A later release has a wider downstream record, whose results and
+    limits are in [section 7](#7-how-a-preset-is-proven).
+    This tree holds the Annex I example in no test, and matching IEEE
+    802.11 isn't certified for this commit. What its own tests hold is
+    listed in section 7.
 
 wfmgen gains one waveform type, `ofdm`. It is a caller of the general OFDM
 modulator; the IEEE 802.11 OFDM PHYs are layouts that `wlan` builds for it.
@@ -856,10 +854,12 @@ byte-identical to the source spelled with its `constellation` and
 `code_rate`, same seed. That holds the expansion, not the content.
 
 The content of a PPDU is held in this tree by `test_wlan_core.c` section 13,
-at all eight rates, against a chain written in the test: every Data bit and
-point, and the samples of the L-STF, L-LTF, SIGNAL and Data, with no window,
-at M = 1 and, for one length, at M = 2. The comment above `ref_rate_t` in
-`native/tests/dp_wlan_ref_test.h` says which published document prints each of
+at all eight rates, against a chain written in the test: every Data bit, at
+five lengths, and with no window, every point, each SIGNAL and Data symbol's
+64 M useful samples, and two 64 M blocks of each training field, at M = 1 and,
+for 100 octets, at M = 2. At the same lengths and M, each prefix and the
+L-STF's ten periods are held against the PPDU's own samples. The comment
+above `ref_rate_t` in `native/tests/dp_wlan_ref_test.h` says which published document prints each of
 its rules, and which rules aren't checked. None of those documents is IEEE
 802.11, and some only repeat its values, so it isn't a whole-PPDU check
 against the standard. The comparison recorded on #3148 is outside this
@@ -1306,12 +1306,41 @@ own proofs are on [its page](ofdm.md) and need no standard. What follows
 holds a preset to a standard, and the tables are
 transcribed from the text (section 9).
 
-**What holds what.** The maintainer reports (2026-12-01) that everything in
-the release named in the certification report
-(`src/doppler/wlan/tests/validation/wlan/results.md`) passed independent
-conformance testing. The cases, method and tolerances aren't recorded here.
-That covers that release and no change since, so matching IEEE 802.11 still
-isn't certified for this commit. An earlier result, v0.84.0's, is Annex I.1's
+**The downstream record.** The maintainer reports (2026-12-01) that the
+release named in the certification report
+(`src/doppler/wlan/tests/validation/wlan/results.md`) passed downstream
+conformance testing. The downstream record lists what was tested and what
+wasn't. It is two comments on #3528, the
+[first](https://github.com/doppler-dsp/doppler/issues/3528#issuecomment-7314581532)
+(149 checks, on Linux x86_64) and its
+[follow-up](https://github.com/doppler-dsp/doppler/issues/3528#issuecomment-7316337418)
+(281, the first's 149 included, on a platform it doesn't name). Downstream
+ran them; we didn't. Their tests and report are outside this repository, and
+weren't committed there when they were recorded. The record says it is "not
+full IEEE 802.11 or RF-transmitter certification". It covers that release
+and no other commit, so matching IEEE 802.11 isn't certified for this one,
+and the checks need to run again on a release commit.
+
+| downstream checked, in that release   | how, and what it doesn't show                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Annex I.1, 36 Mb/s, M = 1, 2, 4 and 8 | SIGNAL's and all six Data symbols' grids after equalization (largest error 9.66e-6), and the interleaved bits exactly (1,152 in Data), against its own Annex I fixture. It isn't a sample-by-sample comparison.                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| pilot signs                           | All 127 match the printed Eq. (17-25), from a separate register. At all eight rates and those four M, 64 PPDUs show SIGNAL at `p_0`, Data from `p_1`, and the repeat. The largest error was 5.735e-6 against 2e-5, after gain equalization and with no common-phase correction.                                                                                                                                                                                                                                                                                                                                                                                                           |
+| framing                               | At all eight rates, those four M and scrambler states 1, 93 and 127, 480 PPDUs of 1 octet, 4095 octets and lengths about a symbol-count change: all recovered coded bits of SIGNAL and Data match a separate Clause 17 reference, which must also give Annex I.1's bits. It lists SIGNAL's fields; zero SERVICE; octets least significant bit first; scrambling with the pad; the zero tail; separate coding from a zero state; puncturing; interleaving. It also exercises the Data carriers' order, and checks the sample count and the prefixes' place outside the window's overlaps. It doesn't list SIGNAL being unscrambled. That the bits match supports it, which is our reading. |
+| constellation error                   | 32 cases, about -110.8 to -110.6 dB, against its own profile's limits; an added image was rejected. It uses the nearest points, so it can miss wrong ones, and it measures numerical agreement of a digital signal, not RF.                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| spectral mask                         | All eight rates at M = 4 and 8, the 2 M window, Hann at 100 kHz noise bandwidth, every bin, against a relative mask it configured. The smallest out-of-band margin was 7.49 dB. It doesn't check the whole 17.3.9.3 procedure, or emulate video bandwidth.                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| C, Python and the command line        | Identical samples. That compares this library with itself.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+
+The record doesn't cover the MAC header, the window's exact shape and
+position, flatness, the whole mask procedure, or independent finished
+samples at every rate. Nor does it mention the L-STF's equal periods, equal
+power, a separate receiver, `--wlan N` alone, or leaving out `--mac`. That
+release refuses `--wlan N` alone, and what leaving out `--mac` sends has
+changed since
+([#3269](https://github.com/doppler-dsp/doppler/issues/3269)). Training on a
+field to equalize doesn't check its layout. No row in section 9 changes
+because of the record.
+
+**What holds what.** An earlier result, v0.84.0's, is Annex I.1's
 worked example, which was run downstream and passed at every stage, including
 the time-domain samples at the library's unit-power scale
 ([#3148](https://github.com/doppler-dsp/doppler/issues/3148)). The tree's own
@@ -1322,8 +1351,13 @@ re-derivation of Eq. (17-16) and (17-17) for every index of all four pairs.
 The 127 pilot signs are held against the ones ETSI TS 101 475 V1.3.1, 5.6,
 prints; that SIGNAL takes the first isn't checked, because that document has
 no SIGNAL field. Section 13 of the test compares all eight rates with a chain
-written from published documents: the samples of the L-STF, L-LTF, SIGNAL and
-Data, with no window, at M = 1 and, at 100 octets, M = 2. None of those
+written from published documents, with no window, at M = 1 (at the least
+padding, one octet more, the most padding, 1, 100 and 4095 octets, with 800 in
+place of 100 at 6 Mb/s) and, at 100 octets, M = 2. It compares every point,
+each SIGNAL and Data symbol's 64 M useful samples, and two 64 M blocks of each
+training field. At each of those lengths and M, the prefixes of SIGNAL, Data
+and the L-LTF are exact copies, and the L-STF's ten periods are equal, within
+the PPDU itself. The ten periods are our own rule. None of those
 documents is IEEE's. ES 202 663 and Keysight's note repeat its values, and EN
 302 663's annex C describes them, so those three aren't independent of it.
 Tables I-17 and I-18 are not held in the tree. Where the tests pin only what
@@ -1334,12 +1368,8 @@ chain's own inverses), they claim no conformance.
     36 Mb/s and prints every intermediate: the PSDU, the SIGNAL bits, their
     coded and interleaved forms, the scrambled, coded, punctured and
     interleaved Data bits, the subcarrier values and the time samples of
-    each field. The maintainer reports (2026-12-01) that everything in the
-    release named in the certification report
-    (`src/doppler/wlan/tests/validation/wlan/results.md`) passed independent
-    conformance testing. The cases, method and tolerances aren't recorded
-    here. That covers that release and no change since, so matching IEEE
-    802.11 still isn't certified for this commit. An earlier result, v0.84.0's
+    each field. The downstream record (above) compares some of these, and
+    doesn't cover this commit. An earlier result, v0.84.0's
     ([#3148](https://github.com/doppler-dsp/doppler/issues/3148)), compared
     these stages downstream. It records no tolerance and covers no later
     commit. This tree holds none of those tables, so a table produced by
@@ -1353,12 +1383,7 @@ chain's own inverses), they claim no conformance.
     check value (the nine ASCII digits `123456789` give `CBF43926` for
     CRC-32/ISO-HDLC), independent of this standard. The byte order on the
     wire and the whole Annex I PSDU, FCS included, were part of v0.84.0's
-    earlier downstream pass, which records no tolerance. The maintainer
-    reports (2026-12-01) that everything in the release named in the
-    certification report (`src/doppler/wlan/tests/validation/wlan/results.md`)
-    passed independent conformance testing. The cases, method and tolerances
-    aren't recorded here. That covers that release and no change since, so
-    matching IEEE 802.11 still isn't certified for this commit. No test here
+    earlier downstream pass, which records no tolerance. No test here
     has Annex I's PSDU.
 1. **Transmit-quality measurements with the library's tools**: the power
     spectrum against the transmit mask (17.3.9.3), spectral flatness
@@ -1412,12 +1437,8 @@ page refers to. A row marked unchecked is from memory: a builder that
 writes it into code labels it unverified, and a test that holds it claims
 no conformance.
 
-The maintainer reports (2026-12-01) that everything in the release named in
-the certification report (`src/doppler/wlan/tests/validation/wlan/results.md`)
-passed independent conformance testing. The cases, method and tolerances
-aren't recorded here. So no row below changes because of it. That covers that
-release and no change since, so matching IEEE 802.11 still isn't certified for
-this commit.
+No row below changes because of the downstream record, whose results and
+limits are in [section 7](#7-how-a-preset-is-proven).
 
 | number                                                                                                                                                                                        | cited as                                                                   | against the text                                                                                                                                                                                                                                            |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1535,12 +1556,8 @@ drift.
 1. **The rows section 9 marks unchecked** (among them the MAC frame format, the mask and accuracy limits, the pilot
     polarity and the Data field's rules), in
     [#3528](https://github.com/doppler-dsp/doppler/issues/3528). The
-    maintainer reports (2026-12-01) that everything in the release named in
-    the certification report
-    (`src/doppler/wlan/tests/validation/wlan/results.md`) passed independent
-    conformance testing. The cases, method and tolerances aren't recorded
-    here. That covers that release and no change since, so matching IEEE
-    802.11 still isn't certified for this commit. Annex I's example has an
+    downstream record, whose results and limits are in
+    [section 7](#7-how-a-preset-is-proven), doesn't cover this commit. Annex I's example has an
     earlier recorded pass, v0.84.0's (section 7). What the tree holds itself
     is listed there, and no preset is certified by this page alone.
 

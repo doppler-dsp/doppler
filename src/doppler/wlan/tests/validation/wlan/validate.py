@@ -43,12 +43,12 @@ MASK_DB = (-20.0, -28.0, -40.0)
 
 R = Report()
 
-#: What is known of v0.87.0's result. It says nothing of any one case.
+#: v0.87.0's result. What it covers has one home: the design page.
 V087 = (
-    "The maintainer reports (2026-12-01) that everything in v0.87.0 passed "
-    "independent conformance testing. The cases, method and tolerances "
-    "aren't recorded here. That doesn't cover changes since v0.87.0, so "
-    "matching IEEE 802.11 still isn't certified for this commit."
+    "The maintainer reports (2026-12-01) that v0.87.0 passed downstream "
+    "conformance testing, not run here, whose results and limits are in "
+    "[section 7 of the design page](../../../../../../docs/design/"
+    "wlan.md#7-how-a-preset-is-proven); it doesn't cover this commit."
 )
 
 
@@ -376,23 +376,25 @@ def review() -> None:
         "isn't in the tree (#3148). "
         + V087
         + " An earlier result, v0.84.0's, is Annex I's example at 36 Mb/s, "
-        "downstream, with no recorded tolerance. No whole-PPDU check "
-        "against the standard is recorded here for the other seven "
-        "rates. C section 13 compares all eight with a chain written in "
-        "its shared test header: the Data bits, the points, "
-        "and the samples of the L-STF, L-LTF, SIGNAL and Data with no "
-        "window at M = 1, and at M = 2 for 100 octets. It uses other "
+        "downstream, with no recorded tolerance. C section 13 compares "
+        "all eight rates with a chain written in its shared test header: "
+        "the Data bits, at five lengths, and with no window, the points, "
+        "each SIGNAL and Data symbol's 64 M useful samples, and two 64 M "
+        "blocks of each training field, at M = 1, and at M = 2 for 100 "
+        "octets. At the same lengths and M, it holds each prefix and the "
+        "L-STF's ten periods against the PPDU's own samples. It uses other "
         "published documents and, where none prints a rule, "
         "from values checked by hand against IEEE (#3109). Its 127 pilot "
         "signs are printed in ETSI TS 101 475 V1.3.1, 5.6, which has no "
-        "SIGNAL field: that SIGNAL takes the first is not checked. ES "
+        "SIGNAL field: that SIGNAL takes the first is not checked here. ES "
         "202 663 takes its rates from IEEE 802.11:2007, EN 302 663's "
         "informative annex C describes IEEE 802.11-2016, and Keysight's "
         "note gives 802.11a's values: they aren't independent of IEEE. "
-        "Nor are these checked: that SIGNAL isn't scrambled, the training "
-        "fields' layout (the L-STF's ten equal periods are our own rule), "
-        "that the fields have equal power, that a real receiver accepts a "
-        "frame, the SERVICE bits' value, the order of an octet's bits, "
+        "Nor are these checked here: that SIGNAL isn't scrambled, the "
+        "training fields' layout (the L-STF's ten equal periods are our "
+        "own rule), that the fields have equal power, that a real "
+        "receiver accepts a frame, the SERVICE bits' value, the order of "
+        "an octet's bits, "
         "which bits are scrambled, the window's shape and position, the "
         "spectral mask, flatness, or the constellation error's limits and "
         "method in IEEE's text, or the MAC header's layout. The missing "
@@ -532,7 +534,9 @@ def build(write: bool = True) -> Report:
                 "one octet more, the most padding, and 4095 octets; and "
                 "at those lengths and at 100 octets (800 at 6 Mb/s), "
                 "every point, pilot, data and null subcarrier of SIGNAL "
-                "and Data, and every subcarrier of both training fields",
+                "and Data, in each symbol's useful samples, and every "
+                "subcarrier of both training fields, in two 64-sample "
+                "blocks of each",
                 "C section 13",
                 "printed values through a chain written in the test, and "
                 "a naive DFT; the pilots' p_n printed in TS 101 475, 5.6 "
@@ -550,11 +554,21 @@ def build(write: bool = True) -> Report:
                 "64 + k in place of 128 + k",
             ],
             [
-                "the L-LTF's prefix; the L-STF's ten equal periods",
-                "C section 13, at M = 1 and 2",
-                "printed in TS 101 475, 5.7.1 (the prefix); our own rule "
-                "(the ten periods, which 5.7.1's burst doesn't have); "
-                "another part of the body, and the last period inverted",
+                "SIGNAL's and each Data symbol's 16 M-sample prefix, with no "
+                "window, at each length and M of the two rows above",
+                "C section 13",
+                "printed in TS 101 475, 5.6, as a copy of the symbol's "
+                "end, and compared exactly with the PPDU's own samples; "
+                "the 8 M-sample prefix that clause also allows",
+            ],
+            [
+                "the L-LTF's prefix; the L-STF's ten equal periods; with no "
+                "window, at the same lengths and M",
+                "C section 13",
+                "compared with the PPDU's own samples: printed in "
+                "TS 101 475, 5.7.1 (the prefix); our own rule (the ten "
+                "periods, which 5.7.1's burst doesn't have); another part "
+                "of the body, and the last period inverted",
             ],
             [
                 "the layout, unit power, oversampling x_M[Mn] = x_1[n], and "
@@ -587,7 +601,9 @@ def build(write: bool = True) -> Report:
             ],
             [
                 "wfmgen's presets: all eight `--wlan N` and the bare source, "
-                "with every other option at its default, at M = 1 and 2",
+                "with every other option at its default, at M = 1 and 2: "
+                "the useful samples of each symbol, and two 64 M blocks of "
+                "each training field (the L-STF's from 32 M on)",
                 "`test_wfm_ofdm_bridge.c`",
                 "the same reference chain as C section 13. The default "
                 "payload, FCS, window and scrambler state are our own "
@@ -649,14 +665,17 @@ def build(write: bool = True) -> Report:
             "error grows to -25 dB near 24 M, and an early receiver pays "
             f"from 8 M ({R.ref('window_cost_by_rx_timing')}, §2.1).",
             "**All eight rates are compared with a chain written in the "
-            "test**: the Data bits, the points, and the samples of the "
-            "L-STF, L-LTF, SIGNAL and Data, with no window, at M = 1 "
-            "and, at 100 octets, M = 2 (C section 13). Its values are "
+            "test**: the Data bits, and with no window, the points, "
+            "each SIGNAL and Data symbol's useful samples, and two 64 M "
+            "blocks of each training field, at M = 1 and, at 100 "
+            "octets, M = 2. The prefixes and the L-STF's periods are "
+            "held against the PPDU's own samples, at the same lengths "
+            "and M (C section 13). The chain's values are "
             "from published documents that aren't IEEE's, and some only "
             "repeat IEEE's, so it supports the rules and doesn't show "
             "conformance "
             f"({R.ref('wlan_inventory_pins_added')}).",
-            "**Not checked, among others**: that SIGNAL isn't scrambled, "
+            "**Not checked here, among others**: that SIGNAL isn't scrambled, "
             "its place in the pilot signs, the Data field's rules, the "
             "training fields' layout and equal power, the window's "
             "shape and position, the mask, whether a real receiver "

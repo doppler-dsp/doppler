@@ -360,7 +360,8 @@ def public_masks(sweep) -> None:
         "signal, the expected spectrum is convolved with the window's power "
         "response, which is never negative. So leakage raises the expected "
         "out-of-band level and can fail a good signal, though one estimate "
-        "can go either way. That says nothing of the reference level."
+        "can go either way. That says nothing of the reference level. The "
+        "rows are `data/response.csv` and `data/leakage.csv`."
     )
     R.md()
     R.md(
@@ -487,7 +488,8 @@ def training_flatness(sweep) -> None:
         )
         + ". The bad cases change the samples: each of lines -26, -17, 17 "
         "and 26, 0.1 dB outside each limit (must fail) and 0.1 dB inside "
-        "(must pass), at each of those M (M = 4 in `--check`)."
+        "(must pass), at each of those M (M = 4 in `--check`). The rows are "
+        "`data/training_flatness.csv`."
     )
     R.md()
 

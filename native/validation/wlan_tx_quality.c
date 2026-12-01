@@ -1,7 +1,7 @@
 /**
  * @file wlan_tx_quality.c
  * @brief Transmit quality of the 802.11 non-HT PPDU against window and
- *        oversampling: the spectral mask (17.3.9.3), the error the window
+ *        oversampling: the spectrum at 11, 20 and 30 MHz, the error the window
  *        adds to a symbol body, the L-LTF's spectral flatness (17.3.9.7.3)
  *        and PAPR (docs/design/wlan.md section 7, its fourth proof, and
  *        section 8).
@@ -22,8 +22,11 @@
  * harness prints the width), against the largest such sum whose
  * centre is in band (|f| < 8.2 MHz). The Hann kernel's own 58.6 kHz ENBW
  * smears that rectangle by under a bin. A level is dBr against the in-band
- * peak, as the mask is written. A second row per configuration takes the
- * frames over the whole PPDU (preamble included) for comparison.
+ * peak. The references it is compared with, -20, -28 and -40 dBr at 11, 20
+ * and 30 MHz, are not checked against IEEE's text, and three frequencies
+ * aren't a mask, so no row here is a mask result. A second row per
+ * configuration takes the frames over the whole PPDU (preamble included) for
+ * comparison.
  *
  * The standard error of one level, in dB, for K frames of 50% overlapped
  * Hann (Welch 1967; the overlap correlation of Hann at half a frame is
@@ -102,7 +105,7 @@ ppdu (const dp_wlan_rate_t *r, unsigned w, unsigned m, uint32_t seed,
   return x;
 }
 
-/* ── the mask ───────────────────────────────────────────────────────────── */
+/* ── the levels at 11, 20 and 30 MHz ─────────────────────────────── */
 
 typedef struct
 {
@@ -377,7 +380,7 @@ main (int argc, char **argv)
         }
   }
 
-  /* the mask */
+  /* the levels at 11, 20 and 30 MHz */
   {
     static const unsigned mm[] = { 4, 8 };
     static const unsigned wm[] = { 0, 1, 2, 4 }; /* times M */
@@ -395,24 +398,29 @@ main (int argc, char **argv)
             const double   se = 10.0 / log (10.0)
                                 * sqrt ((1.0 + 2.0 / 36.0) / (double)q.frames);
             /* The fast pin, chosen from the sweep's margins: unwindowed
-             * fails the -40 dBr point at 30 MHz, and the standard's 2 M
-             * transition passes all three points, each by at least three
-             * standard errors of the level (se above). */
+             * is above the -40 dBr reference at 30 MHz, and the default 2 M
+             * window is under all three, each by at least three standard
+             * errors of the level (se above). They are unchecked reference
+             * levels at three frequencies: no mask's pass. */
             static const double mask_db[3] = { -20.0, -28.0, -40.0 };
             if (!whole && wm[iw] == 0)
-              DP_CHECK_MSG (q.level[2] - mask_db[2] >= 3.0 * se,
-                            "unwindowed: above -40 dBr at 30 MHz by 3 se");
+              DP_CHECK_MSG (
+                  q.level[2] - mask_db[2] >= 3.0 * se,
+                  "unwindowed: above the -40 dBr reference at 30 MHz "
+                  "by 3 se");
             if (!whole && wm[iw] == 2)
               for (int p = 0; p < 3; p++)
-                DP_CHECK_MSG (mask_db[p] - q.level[p] >= 3.0 * se,
-                              "window 2 M: under every mask point by 3 se");
+                DP_CHECK_MSG (
+                    mask_db[p] - q.level[p] >= 3.0 * se,
+                    "window 2 M: under all three reference levels by "
+                    "3 se");
             if (emit_csv)
               printf ("%u,%u,%s,%zu,%.3f,%.0f,%.3f,%.2f,%.2f,%.2f\n", m,
                       wm[iw], whole ? "ppdu" : "data", q.frames, se, q.rbw_hz,
                       q.peak_over_mean_db, q.level[0], q.level[1], q.level[2]);
             else
-              printf ("  mask M=%u w=%uM %s K=%zu se=%.2f dB pk/mean=%.2f: "
-                      "%.1f / %.1f / %.1f dBr (mask -20 / -28 / -40)\n",
+              printf ("  level M=%u w=%uM %s K=%zu se=%.2f dB pk/mean=%.2f: "
+                      "%.1f / %.1f / %.1f dBr (references -20 / -28 / -40)\n",
                       m, wm[iw], whole ? "ppdu" : "data", q.frames, se,
                       q.peak_over_mean_db, q.level[0], q.level[1], q.level[2]);
           }

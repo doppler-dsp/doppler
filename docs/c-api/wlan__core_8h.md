@@ -125,7 +125,7 @@ _IEEE 802.11 non-HT OFDM (Clause 17) builders: a PSDU in, the constellation poin
 | Type | Name |
 | ---: | :--- |
 |  [**dp\_wlan\_mac\_t**](wlan__core_8h.md#enum-dp_wlan_mac_t) | [**dp\_wlan\_mac\_resolve**](#function-dp_wlan_mac_resolve) (int mac) <br>_The MAC mode a caller means:_ WLAN\_MAC\_AUTO _is_WLAN\_MAC\_FCS _(the preset appends the FCS), and any other value is returned as given._ |
-|  uint32\_t | [**dp\_wlan\_window\_standard**](#function-dp_wlan_window_standard) (uint32\_t oversample) <br>_The standard's 100 ns transition at an oversampling:_ `2 * M` _samples (17.3.2.5)._ |
+|  uint32\_t | [**dp\_wlan\_window\_standard**](#function-dp_wlan_window_standard) (uint32\_t oversample) <br>_The 100 ns default window's length at an oversampling:_ `2 * M` _samples. Of 17.3.2.5, only the transition time, T\_TR, is checked, and not the window's shape or position._ |
 
 
 
@@ -174,7 +174,7 @@ _IEEE 802.11 non-HT OFDM (Clause 17) builders: a PSDU in, the constellation poin
 | define  | [**WLAN\_STF\_LEN**](wlan__core_8h.md#define-wlan_stf_len)  `160u`<br>_The L-STF, in samples (8 us at 20 MHz)._  |
 | define  | [**WLAN\_SYM\_LEN**](wlan__core_8h.md#define-wlan_sym_len)  `80u`<br>_An OFDM symbol with its guard interval, in samples._  |
 | define  | [**WLAN\_TAIL\_BITS**](wlan__core_8h.md#define-wlan_tail_bits)  `6u`<br>_Tail bits that return the BCC encoder to zero._  |
-| define  | [**WLAN\_WINDOW\_STANDARD**](wlan__core_8h.md#define-wlan_window_standard)  `UINT32\_MAX`<br>_The window argument that means "the standard's 100 ns transition":_ [_**dp\_wlan\_window\_resolve()**_](wlan__core_8h.md#function-dp_wlan_window_resolve) _turns it into_`2 * M` _samples. A spelling of_[_**dp\_wlan\_create()**_](wlan__core_8h.md#function-dp_wlan_create) _only; every function below it takes a count of samples at the output rate, and refuses this value as out of range (it is above_`80 * M` _)._`0` _is the explicit rectangular choice._ |
+| define  | [**WLAN\_WINDOW\_STANDARD**](wlan__core_8h.md#define-wlan_window_standard)  `UINT32\_MAX`<br>_The window argument that means "the 100 ns default":_ [_**dp\_wlan\_window\_resolve()**_](wlan__core_8h.md#function-dp_wlan_window_resolve) _turns it into_`2 * M` _samples. A spelling of_[_**dp\_wlan\_create()**_](wlan__core_8h.md#function-dp_wlan_create) _only; every function below it takes a count of samples at the output rate, and refuses this value as out of range (it is above_`80 * M` _)._`0` _is the explicit rectangular choice._ |
 
 ## Detailed Description
 
@@ -338,7 +338,7 @@ The rate is resolved first, by [**dp\_wlan\_rate\_resolve()**](wlan__core_8h.md#
 * `constellation` 0 BPSK, 1 QPSK, 2 16-QAM, 3 64-QAM, or [**WLAN\_CONSTELLATION\_AUTO**](wlan__core_8h.md#define-wlan_constellation_auto). 
 * `code_rate` 0 for 1/2, 1 for 2/3, 2 for 3/4, 3 for 5/6, or [**WLAN\_CODE\_AUTO**](wlan__core_8h.md#define-wlan_code_auto). 
 * `mbps` 0, or the data rate at 20 MHz in Mb/s (6, 9, 12, 18, 24, 36, 48 or 54) with the pair left at auto. The object holds no clocking: the same PPDU played at 10 or 5 MHz carries `mbps` / 2 or / 4. 
-* `window` Window length in samples at the output rate, or WLAN\_WINDOW\_STANDARD for the standard's 100 ns transition (`2 * M` samples, see [**dp\_wlan\_window\_resolve()**](wlan__core_8h.md#function-dp_wlan_window_resolve)); 0 is no window. A count is 0 to 80 \* `oversample:` the modulator takes no run whose window is longer than an OFDM symbol of its class, and the shortest is the SIGNAL and Data symbol of 80 \* M samples. Above the 16 \* M guard interval the cross-fade reaches into the symbol body; the standard's own transition is 2 \* M. 
+* `window` Window length in samples at the output rate, or WLAN\_WINDOW\_STANDARD for the 100 ns default (`2 * M` samples, see [**dp\_wlan\_window\_resolve()**](wlan__core_8h.md#function-dp_wlan_window_resolve)); 0 is no window. A count is 0 to 80 \* `oversample:` the modulator takes no run whose window is longer than an OFDM symbol of its class, and the shortest is the SIGNAL and Data symbol of 80 \* M samples. Above the 16 \* M guard interval the cross-fade reaches into the symbol body; the default is 2 \* M. 
 * `oversample` `M`, 1 to WLAN\_OVERSAMPLE\_MAX: the output rate over the 20 MHz clock (see [**dp\_wlan\_layout()**](wlan__core_8h.md#function-dp_wlan_layout)). 
 
 
@@ -2096,7 +2096,7 @@ uint32_t dp_wlan_window_resolve (
 
 
 
-WLAN\_WINDOW\_STANDARD gives `2 * oversample`, the standard's 100 ns transition (17.3.2.5); any other value is returned unchanged, so 0 stays the explicit rectangular choice. The one place the default is defined: [**dp\_wlan\_create()**](wlan__core_8h.md#function-dp_wlan_create) and the wfmgen source call it, and a caller who wants the default for a call that takes a count ([**dp\_wlan\_layout()**](wlan__core_8h.md#function-dp_wlan_layout), [**dp\_wlan\_ppdu()**](wlan__core_8h.md#function-dp_wlan_ppdu)) asks it too. It does not range-check: [**dp\_wlan\_params\_why()**](wlan__core_8h.md#function-dp_wlan_params_why) does, on the resolved count. 
+WLAN\_WINDOW\_STANDARD gives `2 * oversample`, the 100 ns default (T\_TR checked, 17.3.2.5); any other value is returned unchanged, so 0 stays the explicit rectangular choice. The one place the default is defined: [**dp\_wlan\_create()**](wlan__core_8h.md#function-dp_wlan_create) and the wfmgen source call it, and a caller who wants the default for a call that takes a count ([**dp\_wlan\_layout()**](wlan__core_8h.md#function-dp_wlan_layout), [**dp\_wlan\_ppdu()**](wlan__core_8h.md#function-dp_wlan_ppdu)) asks it too. It does not range-check: [**dp\_wlan\_params\_why()**](wlan__core_8h.md#function-dp_wlan_params_why) does, on the resolved count. 
 
 **Parameters:**
 
@@ -2166,7 +2166,7 @@ The mode.
 
 ### function dp\_wlan\_window\_standard 
 
-_The standard's 100 ns transition at an oversampling:_ `2 * M` _samples (17.3.2.5)._
+_The 100 ns default window's length at an oversampling:_ `2 * M` _samples. Of 17.3.2.5, only the transition time, T\_TR, is checked, and not the window's shape or position._
 ```C++
 static inline uint32_t dp_wlan_window_standard (
     uint32_t oversample
@@ -2472,7 +2472,7 @@ _Tail bits that return the BCC encoder to zero._
 
 ### define WLAN\_WINDOW\_STANDARD 
 
-_The window argument that means "the standard's 100 ns transition":_ [_**dp\_wlan\_window\_resolve()**_](wlan__core_8h.md#function-dp_wlan_window_resolve) _turns it into_`2 * M` _samples. A spelling of_[_**dp\_wlan\_create()**_](wlan__core_8h.md#function-dp_wlan_create) _only; every function below it takes a count of samples at the output rate, and refuses this value as out of range (it is above_`80 * M` _)._`0` _is the explicit rectangular choice._
+_The window argument that means "the 100 ns default":_ [_**dp\_wlan\_window\_resolve()**_](wlan__core_8h.md#function-dp_wlan_window_resolve) _turns it into_`2 * M` _samples. A spelling of_[_**dp\_wlan\_create()**_](wlan__core_8h.md#function-dp_wlan_create) _only; every function below it takes a count of samples at the output rate, and refuses this value as out of range (it is above_`80 * M` _)._`0` _is the explicit rectangular choice._
 ```C++
 #define WLAN_WINDOW_STANDARD `UINT32_MAX`
 ```

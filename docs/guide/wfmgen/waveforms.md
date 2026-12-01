@@ -1072,7 +1072,7 @@ transform, not a resampler, so with `--window 0` every second sample of the
 40 MHz PPDU is the 20 MHz one, to float rounding (a window blends the
 neighbours of each symbol boundary, so it is not). `--window N` is the
 transition window in samples at the output rate, at most 80 times the
-multiple. Left out it is the standard's 100 ns transition, `2 * fs / bandwidth` samples (`wlan`'s default at the same oversampling), and `--window 0` is no transition shaping at all. A scene or a record written from the
+multiple. Left out it is the 100 ns default, `2 * fs / bandwidth` samples (`wlan`'s default at the same oversampling), and `--window 0` is no transition shaping at all. A scene or a record written from the
 source holds the count, so it renders the same samples under any later
 default. `--gap N` is `N` idle samples after each PPDU. A source with `--snr`
 puts its noise in the gap too, at the variance the PPDU carries, so a gap is

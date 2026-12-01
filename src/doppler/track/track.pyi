@@ -3239,13 +3239,13 @@ class RateSync:
         SNR. BPSK/QPSK only -- invalid for 8PSK/QAM) or "derivative" (opt-in,
         not certified: Re{conj(c_u y) dy} on the converter's derivative bank at
         the on-time strobe, on the symbol-scaled optimum arms instead of the
-        sampled arms, divided by its slope from the converter's tables so bn
-        names the same loop as for the other two). A plan whose derivative
-        detector has no slope is refused; nothing falls back to Gardner. It
-        does not start itself: it starts from RateSync's own start or a seed,
-        and pulls in only from near the eye. Nothing claims it tracks through
-        stretches of unchanging symbols. See docs/design/ratesync-timing.md,
-        section 9.2.
+        sampled arms, divided by its slope from the converter's tables, so bn
+        is set the same way as for the other two; the bandwidth the loop then
+        delivers is not measured, #3525). A plan whose derivative detector has
+        no slope is refused; nothing falls back to Gardner. It does not start
+        itself: it starts from RateSync's own start or a seed, and pulls in
+        only from near the eye. Nothing claims it tracks through stretches of
+        unchanging symbols. See docs/design/ratesync-timing.md, section 9.2.
         One of ``"gardner"``, ``"dttl"``, ``"derivative"``.
 
     Raises

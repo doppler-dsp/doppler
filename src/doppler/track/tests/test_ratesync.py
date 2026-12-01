@@ -527,3 +527,41 @@ def test_derivative_is_explicit_and_refused_where_it_cannot_run():
         RateSync(sps=8.0, pulse="iandd", m=1, ted="derivative")
     with pytest.raises(ValueError):
         RateSync(sps=8.0, m=2, ted="ml")
+
+
+TEDS = ("gardner", "dttl", "derivative")
+
+
+@pytest.mark.parametrize("dst", TEDS)
+@pytest.mark.parametrize("src", TEDS)
+def test_a_blob_restores_only_into_its_own_detector(src: str, dst: str):
+    """The detector is a reject key in the loop's blob.
+
+    Every blob here is one a real RateSync wrote: none is edited. On this
+    RRC plan the three detectors' blobs are the same size, so the binding's
+    length check passes and the C restore is what refuses. A refusal leaves
+    the target as it was: the same blob after as before, and it then runs
+    exactly as an untouched twin does. A blob into its own detector restores
+    and resumes as the source does.
+    """
+
+    def make(ted: str) -> RateSync:
+        return RateSync(sps=8.0, pulse="rrc", m=2, bn=0.01, ted=ted)
+
+    x = np.asarray(_tx(8.0, 0.2, nsym=1500)[0], dtype=np.complex64)
+    a, b, twin = make(src), make(dst), make(dst)
+    a.steps(x[4000:8000])
+    b.steps(x[:4000])
+    twin.steps(x[:4000])
+    blob = a.get_state()
+    assert len(blob) == b.state_bytes()
+    if src == dst:
+        b.set_state(blob)
+        assert np.array_equal(a.steps(x[8000:]), b.steps(x[8000:]))
+        return
+    before = b.get_state()
+    with pytest.raises(ValueError):
+        b.set_state(blob)
+    assert b.get_state() == before
+    assert np.array_equal(b.steps(x[8000:]), twin.steps(x[8000:]))
+    assert b.get_state() == twin.get_state()

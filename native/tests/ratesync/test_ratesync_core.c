@@ -469,6 +469,58 @@ test_loop_refused_blob_changes_nothing (void)
   free (y);
 }
 
+/* The detector is a reject key in the loop's blob (#3491, loop v4): the
+ * ring, prev_on, the lock statistic and last_error are the outputs and the
+ * error of the arms one detector reads, so a blob means nothing to a loop
+ * with another. Every pair of the three detectors: a loop restores its own
+ * detector's blob and refuses another's, and a refused restore changes
+ * nothing. The refusal is the key's: the target's own blob with only its
+ * detector word set to another detector's is refused, and with the word
+ * put back it restores. */
+static int
+test_loop_blob_detector_is_a_reject_key (void)
+{
+  const int teds[3]
+      = { RATESYNC_TED_GARDNER, RATESYNC_TED_DTTL, RATESYNC_TED_DERIVATIVE };
+  for (int i = 0; i < 3; i++)
+    for (int j = 0; j < 3; j++)
+      {
+        ratesync_loop_t a, b;
+        dp_ratesync_loop_init (&a, 8.0, 2, 0.01, 0.707, teds[i]);
+        dp_ratesync_loop_init (&b, 8.0, 2, 0.01, 0.707, teds[j]);
+        const size_t na = dp_ratesync_loop_state_bytes (&a);
+        const size_t nb = dp_ratesync_loop_state_bytes (&b);
+        DP_REQUIRE (na
+                    == nb); /* same size: the key, not the length, refuses */
+        unsigned char *ba = malloc (na), *b0 = malloc (nb), *b1 = malloc (nb);
+        DP_REQUIRE (ba && b0 && b1);
+        dp_ratesync_loop_get_state (&a, ba);
+        dp_ratesync_loop_get_state (&b, b0);
+        const int rc = dp_ratesync_loop_set_state (&b, ba);
+        dp_ratesync_loop_get_state (&b, b1);
+        if (i == j)
+          DP_CHECK (rc == DP_OK);
+        else
+          {
+            DP_CHECK (rc == DP_ERR_INVALID);
+            DP_CHECK (memcmp (b0, b1, nb) == 0);
+            /* the key alone: b's own blob, its detector word swapped */
+            const size_t key = sizeof (dp_state_hdr_t);
+            uint64_t     own, other = (uint64_t)(uint32_t)teds[i];
+            memcpy (&own, b0 + key, sizeof own);
+            DP_REQUIRE (own == (uint64_t)(uint32_t)teds[j]);
+            memcpy (b1, b0, nb);
+            memcpy (b1 + key, &other, sizeof other);
+            DP_CHECK (dp_ratesync_loop_set_state (&b, b1) == DP_ERR_INVALID);
+            DP_CHECK (dp_ratesync_loop_set_state (&b, b0) == DP_OK);
+          }
+        free (ba);
+        free (b0);
+        free (b1);
+      }
+  return 0;
+}
+
 static void
 test_state_roundtrip (void)
 {
@@ -998,6 +1050,63 @@ test_derivative_settles_reduced (void)
                                       RATESYNC_TED_DERIVATIVE, 10, s, from,
                                       &r));
   DP_CHECK (from > 0 && r.over > 0);
+  return 0;
+}
+
+/* The six probes carry the derivative detector's loop as they carry
+ * Gardner's (#3491): one record a probe per recovered symbol, and `e` is the
+ * derivative's normalized error, the value dp_ratesync_get_timing_error()
+ * reports. The control: the same run detached writes no record. */
+static int
+test_derivative_telemetry (void)
+{
+  enum
+  {
+    NSYM = 1500
+  };
+  static int8_t   syms[NSYM];
+  size_t          n   = 0;
+  double          eye = 0.0, per = 0.0;
+  float _Complex *x
+      = rs_stimulus (1, 8, 0.0, 3u, NSYM, NULL, syms, &n, &eye, &per);
+  DP_REQUIRE (x != NULL);
+  for (int attach = 0; attach <= 1; attach++)
+    {
+      dp_ratesync_state_t *s
+          = dp_ratesync_create (8.0, RATESYNC_PULSE_IANDD, _BETA, _SPAN, 8,
+                                1024, 0.005, 0.707, RATESYNC_TED_DERIVATIVE);
+      dp_tlm_t *t = dp_tlm_create (1 << 15);
+      DP_REQUIRE (s && t);
+      if (attach)
+        DP_CHECK (dp_ratesync_set_telemetry (s, t, "der", 1) == DP_OK);
+      const int id_e     = dp_tlm_probe_id (t, "der.e");
+      size_t    syms_out = 0;
+      for (size_t i = 0; i < n; i++)
+        {
+          float _Complex y;
+          syms_out += (size_t)ratesync_step (s, x[i], &y);
+        }
+      static dp_tlm_rec_t rec[1 << 15];
+      const size_t        got  = dp_tlm_read (t, 1 << 15, rec, 1 << 15);
+      size_t              ne   = 0;
+      float               last = NAN;
+      for (size_t k = 0; k < got; k++)
+        if ((int)rec[k].probe == id_e)
+          {
+            ne++;
+            last = rec[k].value;
+          }
+      if (!attach)
+        DP_CHECK (got == 0);
+      else
+        {
+          DP_CHECK (got == 6 * syms_out && ne == syms_out && syms_out > 0);
+          DP_CHECK (last == (float)dp_ratesync_get_timing_error (s));
+        }
+      dp_tlm_destroy (t);
+      dp_ratesync_destroy (s);
+    }
+  free (x);
   return 0;
 }
 
@@ -3154,6 +3263,7 @@ main (int argc, char **argv)
   test_reset ();
   test_state_roundtrip ();
   test_loop_refused_blob_changes_nothing ();
+  (void)test_loop_blob_detector_is_a_reject_key ();
   test_prime_geometry ();
   test_two_outputs_per_input ();
   test_dttl_detector ();
@@ -3164,6 +3274,7 @@ main (int argc, char **argv)
   (void)test_settle_harness_records ();
   (void)test_source2_edges ();
   test_derivative_started_by_the_estimator ();
+  (void)test_derivative_telemetry ();
   test_loop_without_the_object ();
   test_ctrl_scale_is_the_terminal_rate ();
   test_clipped_reports_overdrive ();

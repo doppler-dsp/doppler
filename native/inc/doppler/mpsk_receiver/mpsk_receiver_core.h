@@ -1128,13 +1128,17 @@ extern "C"
 /** State-blob envelope magic for the complex-input face ("MPSK"). */
 #define MPSK_RECEIVER_STATE_MAGIC DP_FOURCC ('M', 'P', 'S', 'K')
 /** State-blob layout version for the complex-input face. */
-#define MPSK_RECEIVER_STATE_VERSION 7u /* v5: rebuilt on the matched DDC;
-                                          v7: packs the carrier centre */
+#define MPSK_RECEIVER_STATE_VERSION 8u /* v5: rebuilt on the matched DDC;
+                                          v7: packs the carrier centre;
+                                          v8: the loops' child grew
+                                          (MPSK_RX_LOOPS_STATE_VERSION 8) */
 /** State-blob envelope magic for the real-IF face ("MPSR"); a blob from one
  *  face is refused by the other at the envelope. */
 #define MPSK_RECEIVER_R_STATE_MAGIC DP_FOURCC ('M', 'P', 'S', 'R')
 /** State-blob layout version for the real-IF face. */
-#define MPSK_RECEIVER_R_STATE_VERSION 3u /* v3: packs the carrier centre */
+#define MPSK_RECEIVER_R_STATE_VERSION 4u /* v4: the loops' child grew
+                                            (MPSK_RX_LOOPS_STATE_VERSION 8);
+                                            v3: packs the carrier centre */
   /**
    * @brief Size of this receiver's serialized state blob, in bytes.
    *

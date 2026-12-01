@@ -133,7 +133,7 @@ _The two loops an M-PSK receiver closes, independent of its front end._ [More...
 | define  | [**MPSK\_RX\_LOCK\_N\_UP**](mpsk__rx__loops_8h.md#define-mpsk_rx_lock_n_up)  `8u`<br> |
 | define  | [**MPSK\_RX\_LOCK\_THRESH\_DEFAULT**](mpsk__rx__loops_8h.md#define-mpsk_rx_lock_thresh_default)  `0.4999`<br>_Lock threshold, derived:_ `sigma_H0 * eta(Pfa)` _at_`Pfa = 5e-6` _._ |
 | define  | [**MPSK\_RX\_LOOPS\_STATE\_MAGIC**](mpsk__rx__loops_8h.md#define-mpsk_rx_loops_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('M', 'R', 'X', 'L')`<br> |
-| define  | [**MPSK\_RX\_LOOPS\_STATE\_VERSION**](mpsk__rx__loops_8h.md#define-mpsk_rx_loops_state_version)  `7u`<br> |
+| define  | [**MPSK\_RX\_LOOPS\_STATE\_VERSION**](mpsk__rx__loops_8h.md#define-mpsk_rx_loops_state_version)  `/* multi line expression */`<br> |
 | define  | [**MPSK\_RX\_M\_OUT\_DEFAULT**](mpsk__rx__loops_8h.md#define-mpsk_rx_m_out_default)  `8`<br> |
 | define  | [**MPSK\_RX\_NUM\_PHASES**](mpsk__rx__loops_8h.md#define-mpsk_rx_num_phases)  `1024u`<br> |
 | define  | [**MPSK\_RX\_NUM\_PHASES\_DEFAULT**](mpsk__rx__loops_8h.md#define-mpsk_rx_num_phases_default)  `64u`<br>_Matched-filter bank arms, derived: the measured saturation point._  |
@@ -1069,7 +1069,7 @@ State-blob envelope magic for the loops ("MRXL").
 ### define MPSK\_RX\_LOOPS\_STATE\_VERSION 
 
 ```C++
-#define MPSK_RX_LOOPS_STATE_VERSION `7u`
+#define MPSK_RX_LOOPS_STATE_VERSION `/* multi line expression */`
 ```
 
 

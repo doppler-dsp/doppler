@@ -16,15 +16,24 @@ Run it::
 
 from __future__ import annotations
 
+import zlib
+
 # --8<-- [start:render]
+from itertools import product
+
 import numpy as np
 
-from doppler.ber import ber_evm_db, ber_evm_ideal_db
 from doppler.spectral import FFT, PSD
 from doppler.wfm import Composer, Segment, Synth
 from doppler.wlan import Wlan
 
-RATES = (6, 9, 12, 18, 24, 36, 48, 54)  # Mb/s at 20 MHz
+# The presets: every data rate the library's table has, in Mb/s at 20 MHz
+PAIRS = product(
+    ("bpsk", "qpsk", "qam16", "qam64"), ("r12", "r23", "r34", "r56")
+)
+RATES = sorted(
+    {Wlan(constellation=c, code_rate=r).rate_mbps for c, r in PAIRS} - {0}
+)
 
 
 def render(**knobs):
@@ -60,7 +69,12 @@ airtime = {mbps: PREAMBLE_US + data_us(mbps, 1000) for mbps in RATES}
 HEADER = bytes.fromhex("08020000ffffffffffff0200000000010200000000020000")
 BODY = 96  # octets
 
-payload = {"wlan": 36, "data": octets(BODY), "data_len": 8 * BODY}
+payload = {
+    "wlan": 36,
+    "data": octets(BODY),
+    "data_len": 8 * BODY,
+    "scrambler_init": 93,
+}
 as_is = render(mac="none", **payload)  # the payload is the PSDU
 with_fcs = render(mac="fcs", **payload)  # payload + FCS: the default
 with_header = render(  # header + payload + FCS
@@ -80,10 +94,11 @@ def peak_db(x):
     return 10 * np.log10(p.max() / p.mean())
 
 
-peaks = [
-    peak_db(render(wlan=36, fs=80e6, scrambler_init=state, **zeros))
+by_state = {
+    state: render(wlan=36, fs=80e6, scrambler_init=state, **zeros)
     for state in range(1, 128)
-]
+}
+peaks = {state: peak_db(x) for state, x in by_state.items()}
 # --8<-- [end:scrambler]
 
 # --8<-- [start:window]
@@ -127,22 +142,19 @@ burst = render(
 
 # --8<-- [start:snr]
 SNRS = (10.0, 20.0, 30.0)  # dB, over the whole sampled band
+psdu_2000 = {
+    "wlan": 36,
+    "data": octets(2000),
+    "data_len": 16000,
+    "scrambler_init": 93,
+}
 noisy = {
-    snr: render(
-        wlan=36,
-        data=octets(2000),
-        data_len=16000,
-        scrambler_init=93,
-        snr=snr,
-        snr_mode="fs",
-        seed=3,
-    )
-    for snr in SNRS
+    snr: render(snr=snr, snr_mode="fs", seed=3, **psdu_2000) for snr in SNRS
 }
 # --8<-- [end:snr]
 
 # --8<-- [start:channels]
-FS = 80e6
+FS = 160e6  # wide enough that the skirts don't wrap around
 channels = Composer(
     [
         Segment.sum(
@@ -177,6 +189,10 @@ REFUSED = {
     "mac=data with no header": {"mac": "data"},
     "a scrambler state over 7 bits": {"scrambler_init": 128},
     "an SNR per symbol": {"snr": 10.0, "snr_mode": "esno"},
+    "data that does not fill its last frame": {
+        "data": octets(150),
+        "data_len": 800,
+    },
 }
 reasons = {}
 for what, knobs in REFUSED.items():
@@ -210,7 +226,7 @@ def data_points(x, n_sym, m=1):
 
 
 def spectrum(x, fs, n=1024):
-    """Frequency in MHz, and averaged density in dB below its own peak."""
+    """Frequency in MHz, and averaged density in dB relative to its peak."""
     psd = PSD(n=n, fs=fs, window="blackman-harris", hop=n // 2)
     psd.accumulate(np.ascontiguousarray(x, np.complex64))
     db = np.asarray(psd.psd_db())
@@ -235,7 +251,15 @@ def check(what, ok):
 
 
 def check_rate():
-    check("the presets are the eight rates", len(frames) == len(RATES))
+    accepted = []
+    for mbps in range(1, 109):
+        try:
+            render(wlan=mbps)
+        except ValueError:
+            continue
+        accepted.append(mbps)
+    check("the presets are every rate wlan accepts", accepted == RATES)
+    check("and each has a frame", sorted(frames) == accepted)
     check(
         "wlan=36 is the default",
         np.array_equal(frames[36], render()),
@@ -248,10 +272,7 @@ def check_rate():
         )
     check(
         "a faster rate is never longer on the air",
-        all(
-            airtime[a] >= airtime[b]
-            for a, b in zip(RATES, RATES[1:], strict=False)
-        ),
+        all(airtime[a] >= airtime[b] for a, b in zip(RATES, RATES[1:])),
     )
     # Each constellation has as many points as its bits allow.
     for mbps, count in ((6, 2), (12, 4), (24, 16), (54, 64)):
@@ -260,22 +281,48 @@ def check_rate():
         check(f"{mbps} Mb/s uses {count} points", len(distinct) == count)
 
 
+def with_crc(octets_in):
+    """The octets and their FCS, worked out apart from the library."""
+    return octets_in + zlib.crc32(octets_in).to_bytes(4, "little")
+
+
+def is_ppdu(x, psdu, state, m=1):
+    """Whether `x` is the PPDU of exactly this PSDU and scrambler state."""
+    want = Wlan(mbps=36, oversample=m).ppdu(
+        np.frombuffer(psdu, np.uint8), state
+    )
+    return len(x) == len(want) and np.allclose(x, want, atol=1e-5)
+
+
 def check_mac():
-    # 36 Mb/s carries 144 bits a symbol, so the header costs symbols here
-    for name, frame, psdu in (
-        ("none", as_is, BODY),
-        ("fcs", with_fcs, BODY + 4),
-        ("data", with_header, len(HEADER) + BODY + 4),
+    body = bytes(range(BODY))
+    for name, x, psdu in (
+        ("none", as_is, body),
+        ("fcs", with_fcs, with_crc(body)),
+        ("data", with_header, with_crc(HEADER + body)),
     ):
-        check(
-            f"mac={name}: a {psdu}-octet PSDU",
-            len(frame) == 400 + 80 * n_sym(36, psdu) + 2,
-        )
+        check(f"mac={name} sends exactly these octets", is_ppdu(x, psdu, 93))
+    for (name, parts), psdu_len in zip(
+        mac_parts().items(), (BODY, BODY + 4, len(HEADER) + BODY + 4)
+    ):
+        check(f"the {name} bar adds up", sum(parts) == psdu_len)
 
 
 def check_scrambler():
-    check("127 scrambler states", len(peaks) == 127)
-    check("the state changes the peak", max(peaks) - min(peaks) > 1.0)
+    psdu = with_crc(bytes(100))
+    check("every state from 1 to 127", sorted(by_state) == [*range(1, 128)])
+    check(
+        "each is the PPDU of its own state",
+        all(is_ppdu(x, psdu, state, 4) for state, x in by_state.items()),
+    )
+    check(
+        "each point is its own PPDU's peak",
+        all(peaks[k] == peak_db(x) for k, x in by_state.items()),
+    )
+    check(
+        "the state changes the peak",
+        max(peaks.values()) - min(peaks.values()) > 1.0,
+    )
     two = {"data": np.zeros(1600, np.uint8), "data_len": 800}
     a = render(wlan=36, seed=5, **two)
     check(
@@ -309,23 +356,31 @@ def window_error():
     return lengths, out
 
 
-def check_window(lengths, errors):
+def check_window(curves, lengths, errors):
     check(
         "the default window is 100 ns (2 M samples)",
         np.array_equal(
             windowed[2 * M], render(wlan=54, fs=M * 20e6, **long_psdu)
         ),
     )
-    free = [e for w, e in zip(lengths, errors, strict=True) if w <= 16]
-    paid = [e for w, e in zip(lengths, errors, strict=True) if w > 16]
+    free = [e for w, e in zip(lengths, errors) if w <= 16]
+    paid = [e for w, e in zip(lengths, errors) if w > 16]
     check("a window within the guard interval is free", max(free) == 0.0)
     check("a longer one changes the symbol", min(paid) > 0.0)
-    f, none = spectrum(windowed[0], M * 20e6)
-    _, default = spectrum(windowed[2 * M], M * 20e6)
-    far = np.abs(f) > 25
+    far = {}
+    for label, (w, f, db) in curves.items():
+        _, again = spectrum(
+            render(wlan=54, fs=M * 20e6, window=w, **long_psdu), M * 20e6
+        )
+        check(f"the {label} curve is --window {w}", np.array_equal(db, again))
+        far[w] = np.median(db[np.abs(f) > 25])
     check(
-        "the default window lowers the far skirts by over 10 dB",
-        np.median(none[far]) - np.median(default[far]) > 10,
+        "the curves are 0, 2 M and 8 M",
+        [w for w, _, _ in curves.values()] == [0, 2 * M, 8 * M],
+    )
+    check(
+        "each longer window lowers the far skirts by over 10 dB",
+        far[0] - far[2 * M] > 10 and far[2 * M] - far[8 * M] > 10,
     )
 
 
@@ -349,6 +404,28 @@ def check_bandwidth():
         )
 
 
+def mac_parts():
+    """Each MAC option's header, payload and FCS octets, as drawn."""
+    head = len(HEADER)
+    return {
+        "none": (0, BODY, 0),
+        "fcs (default)": (0, BODY, 4),
+        "data": (head, BODY, 4),
+    }
+
+
+def window_curves():
+    """The window figure's curves: label -> (window, MHz, dB)."""
+    return {
+        label: (w, *spectrum(windowed[w], M * 20e6))
+        for label, w in (
+            ("window 0", 0),
+            ("2 M (default)", 2 * M),
+            ("8 M", 8 * M),
+        )
+    }
+
+
 def ppdu_len(mbps, psdu):
     return 400 + 80 * n_sym(mbps, psdu) + 2
 
@@ -370,34 +447,39 @@ def check_gap():
     )
 
 
-def check_snr():
-    # The library's EVM reads PSK, so this renders QPSK at the same SNRs
-    # as the 16-QAM figure.
-    n = n_sym(12, 2004)
+def clouds():
+    """The points the SNR figure draws, and their noiseless places."""
+    n = n_sym(36, 2004)
+    clean = data_points(render(**psdu_2000), n)
+    return clean, {snr: data_points(x, n) for snr, x in noisy.items()}
+
+
+def check_noise(points, clean, snr, m):
+    """Each point's noise, against the per-subcarrier SNR rule."""
+    got = -10 * np.log10(np.mean(np.abs(points - clean) ** 2))
+    want = snr + 10 * np.log10(64 * m / 52)
+    slack = 10 * np.log10(1 + 5 / np.sqrt(len(points)))
+    check(
+        f"M = {m}, snr {snr:g} dB: {got:.2f} dB on a subcarrier "
+        f"({want:.2f} expected)",
+        abs(got - want) < slack,
+    )
+
+
+def check_snr(clean, drawn):
+    check("the figure's SNRs", list(drawn) == [10.0, 20.0, 30.0])
+    for snr, points in drawn.items():
+        check_noise(points, clean, snr, 1)
+    n = n_sym(36, 2004)
+    wide = {"fs": M * 20e6, **psdu_2000}
+    clean_4x = data_points(render(**wide), n, M)
     for snr in SNRS:
-        x = render(
-            wlan=12,
-            data=octets(2000),
-            data_len=16000,
-            scrambler_init=93,
-            snr=snr,
-            snr_mode="fs",
-            seed=3,
-        )
-        points = data_points(x, n)
-        got = ber_evm_db(points, 0, len(points), 4)
-        # Unit power on 52 of 64 subcarriers: each one gets 64/52 (0.90 dB)
-        # more than the SNR over the whole band.
-        want = ber_evm_ideal_db(snr + 10 * np.log10(64 / 52))
-        slack = 10 * np.log10(1 + 5 / np.sqrt(len(points)))
-        check(
-            f"snr {snr:g} dB gives {got:.2f} dB EVM ({want:.2f} expected)",
-            abs(got - want) < slack,
-        )
+        x = render(snr=snr, snr_mode="fs", seed=3, **wide)
+        check_noise(data_points(x, n, M), clean_4x, snr, M)
 
 
 def check_channels():
-    f, db = spectrum(channels, FS)
+    f, db = spectrum(channels, FS, n=2048)
     level = [
         10 * np.log10(np.mean(10 ** (db[np.abs(f - c) < 8] / 10)))
         for c in (-15, 15)
@@ -406,11 +488,40 @@ def check_channels():
         f"the second channel is {level[0] - level[1]:.1f} dB down",
         abs(level[0] - level[1] - 20) < 0.5,
     )
+    # A skirt that wraps around would rise again toward the edge.
+    skirt = [np.median(db[np.abs(f - c) < 1]) for c in (35, 45, 60, 75)]
+    check(
+        "the upper skirt keeps falling to the edge",
+        all(a > b - 3 for a, b in zip(skirt, skirt[1:])),
+    )
+
+
+SAYS = {  # words only that refusal's message has
+    "not one of the eight rates": "data rate is one of",
+    "a rate given twice": "not both",
+    "half of a rate": "give both, or neither",
+    "wlan away from 20 MHz": "a bandwidth other than 20 MHz",
+    "fs is not a multiple of the bandwidth": "integer multiple of bandwidth",
+    "a window longer than a symbol": "window is 0 to 80 times",
+    "mac=data with no header": "needs a mac_header",
+    "a scrambler state over 7 bits": "7-bit initial state",
+    "an SNR per symbol": "snr_mode ebno and esno are refused",
+    "data that does not fill its last frame": "no --fill is declared",
+}
 
 
 def check_refused():
-    check("every refused combination raises", reasons.keys() == REFUSED.keys())
-    check("and each gives a reason", all(reasons.values()))
+    check("every row is refused", reasons.keys() == SAYS.keys())
+    for what, words in SAYS.items():
+        check(f"refused for its own reason: {what}", words in reasons[what])
+
+
+def check_short_frame():
+    t = data_us(54, 100)
+    check(
+        f"100 octets at 54 Mb/s: {PREAMBLE_US:g} us, then {t:g} us of Data",
+        t == 16.0,
+    )
 
 
 def rate_points(mbps):
@@ -489,7 +600,6 @@ def plot_constellations(plt):
             "16-QAM: 24 and 36",
             "64-QAM: 48 and 54",
         ),
-        strict=True,
     ):
         p = rate_points(mbps)
         a.scatter(p.real, p.imag, s=22, color=BLUE, lw=0)
@@ -568,16 +678,14 @@ def plot_mac(plt):
         "",
         figsize=(8.6, 2.8),
     )
-    rows = ("none", "fcs (default)", "data")
-    parts = (
-        ("MAC header", ORANGE, (0, 0, len(HEADER))),
-        ("Your payload", BLUE, (BODY, BODY, BODY)),
-        ("FCS", AQUA, (0, 4, 4)),
-    )
-    left = np.zeros(3)
-    for name, color, width in parts:
+    rows = mac_parts()
+    left = np.zeros(len(rows))
+    for k, (name, color) in enumerate(
+        (("MAC header", ORANGE), ("Your payload", BLUE), ("FCS", AQUA))
+    ):
+        width = [parts[k] for parts in rows.values()]
         ax.barh(
-            range(3),
+            range(len(rows)),
             width,
             left=left,
             height=0.5,
@@ -589,7 +697,7 @@ def plot_mac(plt):
         left += width
     for i, total in enumerate(left):
         ax.text(total + 1.5, i, f"{total:.0f}", va="center", color=INK)
-    ax.set_yticks(range(3), rows)
+    ax.set_yticks(range(len(rows)), rows)
     ax.invert_yaxis()
     ax.set_xlim(0, 160)
     ax.grid(axis="y", visible=False)
@@ -604,43 +712,40 @@ def plot_scrambler(plt):
         "scrambler_init",
         "Peak over mean power (dB)",
     )
-    ax.scatter(range(1, 128), peaks, s=24, color=BLUE, lw=0)
+    ax.scatter(list(peaks), list(peaks.values()), s=24, color=BLUE, lw=0)
     for at, dy in (
-        (int(np.argmin(peaks)), -0.25),
-        (int(np.argmax(peaks)), 0.2),
+        (min(peaks, key=peaks.get), -0.25),
+        (max(peaks, key=peaks.get), 0.2),
     ):
         ax.text(
-            at + 1,
+            at,
             peaks[at] + dy,
-            f"state {at + 1}: {peaks[at]:.1f} dB",
+            f"state {at}: {peaks[at]:.1f} dB",
             ha="right" if at > 100 else "center",
             va="center",
             color=INK,
         )
     ax.set_xlim(0, 130)
-    ax.set_ylim(min(peaks) - 0.6, max(peaks) + 0.6)
+    ax.set_ylim(min(peaks.values()) - 0.6, max(peaks.values()) + 0.6)
     save(plt, fig, "wlan_presets_scrambler.png")
 
 
-def plot_window(plt, lengths, errors):
+def plot_window(plt, curves, lengths, errors):
     fig, ax = axes(
         plt,
-        "A longer window lowers the skirts; past the guard interval it "
-        "changes the data",
+        "A longer window lowers the skirts. Past the guard interval, it "
+        "changes a symbol's last 64 M samples",
         "",
         "",
         ncols=2,
         figsize=(11, 4),
     )
-    for w, color, name in (
-        (0, ORANGE, "window 0"),
-        (2 * M, BLUE, "2 M (default)"),
-        (8 * M, AQUA, "8 M"),
+    for (label, (_, f, db)), color, style in zip(
+        curves.items(), (ORANGE, BLUE, AQUA), ("--", "-", "-.")
     ):
-        f, db = spectrum(windowed[w], M * 20e6)
-        ax[0].plot(f, db, color=color, lw=1.6, label=name)
+        ax[0].plot(f, db, color=color, ls=style, lw=1.8, label=label)
     ax[0].set_xlabel("Frequency (MHz)", color=MUTED)
-    ax[0].set_ylabel("Density (dB below peak)", color=MUTED)
+    ax[0].set_ylabel("Density (dB relative to peak)", color=MUTED)
     ax[0].set_ylim(-110, 22)
     ax[0].set_xlim(-40, 40)
     ax[0].legend(
@@ -696,10 +801,10 @@ def plot_bandwidth(plt):
         plt,
         "Half the bandwidth: half the width, half the rate, twice the time",
         "Frequency (MHz)",
-        "Density (dB below peak)",
+        "Density (dB relative to peak)",
     )
-    for (bandwidth, x), color, rate in zip(
-        narrow.items(), (BLUE, ORANGE, AQUA), (36, 18, 9), strict=True
+    for (bandwidth, x), color, rate, style in zip(
+        narrow.items(), (BLUE, ORANGE, AQUA), (36, 18, 9), ("-", "--", "-.")
     ):
         # a coarse enough resolution not to show single subcarriers
         f, db = spectrum(x, 40e6, n=256)
@@ -708,6 +813,7 @@ def plot_bandwidth(plt):
             f,
             db,
             color=color,
+            ls=style,
             lw=1.8,
             label=f"{bandwidth / 1e6:g} MHz: {rate} Mb/s, {ms:.2f} ms",
         )
@@ -730,7 +836,7 @@ def plot_gap(plt):
     save(plt, fig, "wlan_presets_gap.png")
 
 
-def plot_snr(plt):
+def plot_snr(plt, drawn):
     fig, ax = axes(
         plt,
         "SNR moves the points off their places (36 Mb/s, 16-QAM)",
@@ -741,9 +847,7 @@ def plot_snr(plt):
         sharex=True,
         sharey=True,
     )
-    n = n_sym(36, 2004)
-    for a, (snr, x) in zip(ax, noisy.items(), strict=True):
-        p = data_points(x, n)
+    for a, (snr, p) in zip(ax, drawn.items()):
         a.scatter(p.real, p.imag, s=4, color=BLUE, lw=0, alpha=0.5)
         a.set_title(f"snr = {snr:g} dB", color=INK, fontsize=10)
         a.set_aspect("equal")
@@ -759,14 +863,14 @@ def plot_channels(plt):
         plt,
         "Two 54 Mb/s channels in one scene, the second 20 dB lower",
         "Frequency (MHz)",
-        "Density (dB below peak)",
+        "Density (dB relative to peak)",
     )
-    f, db = spectrum(channels, FS)
+    f, db = spectrum(channels, FS, n=2048)
     ax.plot(f, db, color=BLUE, lw=1.8)
     ax.text(-15, 4, "freq −15 MHz, level 0 dB", ha="center", color=INK)
-    ax.text(15, -14, "freq +15 MHz, level −20 dB", ha="center", color=INK)
-    ax.set_xlim(-40, 40)
-    ax.set_ylim(-90, 12)
+    ax.text(6, -14, "freq +15 MHz, level −20 dB", ha="left", color=INK)
+    ax.set_xlim(-80, 80)
+    ax.set_ylim(-110, 12)
     save(plt, fig, "wlan_presets_channels.png")
 
 
@@ -775,13 +879,16 @@ def main():
     check_mac()
     check_scrambler()
     lengths, errors = window_error()
-    check_window(lengths, errors)
+    curves = window_curves()
+    check_window(curves, lengths, errors)
     check_fs()
     check_bandwidth()
     check_gap()
-    check_snr()
+    clean, drawn = clouds()
+    check_snr(clean, drawn)
     check_channels()
     check_refused()
+    check_short_frame()
 
     from doppler.examples._extra import require
 
@@ -797,11 +904,11 @@ def main():
     plot_payload(plt)
     plot_mac(plt)
     plot_scrambler(plt)
-    plot_window(plt, lengths, errors)
+    plot_window(plt, curves, lengths, errors)
     plot_fs(plt)
     plot_bandwidth(plt)
     plot_gap(plt)
-    plot_snr(plt)
+    plot_snr(plt, drawn)
     plot_channels(plt)
 
 

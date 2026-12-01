@@ -371,9 +371,13 @@ def public_masks(sweep) -> None:
         "estimate reads high, which makes a margin look larger "
         f"({R.ref('mask_peak_reference_biased')}). So each margin is also "
         "taken against the mean over +-8.125 MHz (the outermost carriers' "
-        "centers) in the same bandwidth. That is stricter: the true maximum "
-        "can't be under the true mean. The dip at DC is in the mean, and can "
-        "only lower it. It is our check, and not the documents' result. The "
+        "centers) in the same bandwidth. Neither reference is always the "
+        "higher: a few narrow lines can put the mean above the highest band. "
+        "We added this check, and it isn't the documents' result. A PASS "
+        "needs both, so adding it can't turn a FAIL or an UNDECIDED into a "
+        "PASS. In every row of `data/public_mask.csv`, comparisons included, "
+        "the mean margin is the smaller. The dip at DC is in the mean, and "
+        "can only lower it. The "
         "peak margin must be at least 3 standard errors (se). The mean's own "
         "error is no larger than one band's, however its bins are "
         "correlated. Whether the two are independent isn't known, so they "
@@ -611,16 +615,17 @@ def after_results() -> None:
         "**The leakage rule's wrong cases (2.6).** The one planned, no "
         "window, passes the 10 dB rule, so the plan was wrong. The made "
         "lines replaced it after that first run, and were committed before "
-        "they ran. That run is kept.",
+        "they ran. That run's output isn't in the repository.",
         "**The mean reference, its +-8.125 MHz with DC, its 6 se, and the "
         "UNDECIDED verdict (2.6).** They were added after the first spectrum "
         "result, and committed before they ran. They can only turn a PASS "
         "into UNDECIDED. The masks' points, the analysis window, the "
         "bandwidths, the cases and the peak's 3 se didn't change. That first "
         "output has no mean margins, so the masks were run again once with "
-        "the same settings, and both outputs are kept. The ranges and "
-        "comparisons noted from the first run match the second's. Its "
-        "other rows weren't compared. None of the verdicts is UNDECIDED.",
+        "the same settings. Neither output is in the repository. The "
+        "ranges and comparisons noted from the first run match the "
+        "second's. Its other rows weren't compared. None of the verdicts "
+        "is UNDECIDED.",
         "**The limits in section 4 on the live masks' verdicts, the live "
         "flatness and the live constellation error.** They were added after "
         "those results. They hold the rules above and no measured number.",
@@ -633,6 +638,10 @@ def after_results() -> None:
         "**The checks that the object and the other faces render the same "
         "samples (2.8).** They were added after the constellation error was "
         "measured, and committed before they ran.",
+        "**The verdict's cases either side of 3 and 6 se (2.6).** They were "
+        "added after a review changed each limit to 0 and every C test it "
+        "ran still passed. Their limits are the rule's. They were committed "
+        "before they ran.",
     ):
         R.md("- " + item)
     R.md()
@@ -687,8 +696,11 @@ def review() -> None:
         "`Wlan` rendered with no window by default, and an oversampled "
         "54 Mb/s PPDU was then above the -40 dBr reference at 30 MHz, by "
         "4.6 dB at M = 4 and 3.1 dB at M = 8 (§2.2). The default is now a "
-        "100 ns transition, 2 M samples, which is 7.9 dB or more under the "
-        "three references; `window=0`, by asking, still exceeds the last by "
+        "100 ns transition, 2 M samples, which reads 7.9 dB or more under "
+        "the three references, relative to the measured in-band peak, "
+        "which can read high "
+        f"({R.ref('mask_peak_reference_biased')}); "
+        "`window=0`, by asking, still exceeds the last by "
         "those margins. The three references aren't checked against IEEE's "
         "text and aren't the whole mask, so this isn't a mask result. Of "
         "the window, only T_TR is checked: not its shape or position. At "
@@ -712,8 +724,9 @@ def review() -> None:
         "`10 log10 (band / peak)`, so a peak that reads high lowers "
         "every dBr level by about that much. That makes a result under a "
         "limit look better, and one over a limit look worse. The default "
-        "window is 7.9 dB or more under the references, far more than the "
-        "bias. For `window=0`, which has to be above the -40 dBr "
+        "window reads 7.9 dB or more under the references, relative "
+        "to this measured peak, which can read high. That is far more than "
+        "the bias. For `window=0`, which has to be above the -40 dBr "
         "reference, the bias makes that harder to show. Taking the higher "
         "of the two sides pushes the other way, and nothing here shows "
         "that the two cancel.",
@@ -1067,8 +1080,9 @@ def build(write: bool = True) -> Report:
         takeaways=[
             "**`Wlan`'s default window is the 100 ns default, 2 M samples "
             "(T_TR checked; its shape and position not).** At 54 Mb/s and "
-            "M = 4 it is 7.9 dB or more under three unchecked reference "
-            "levels (-20, -28 and -40 dBr at 11, 20 and 30 MHz); "
+            "M = 4 it reads 7.9 dB or more under three unchecked reference "
+            "levels (-20, -28 and -40 dBr at 11, 20 and 30 MHz), relative "
+            "to the measured in-band peak, which can read high; "
             "`window=0`, by asking, reads -35.4 dBr at 30 MHz. Three "
             "frequencies aren't a mask, so this isn't a mask result "
             f"({R.ref('default_window_fails_mask')}; wfmgen's ofdm source "
@@ -1097,7 +1111,7 @@ def build(write: bool = True) -> Report:
             "**Not checked here, among others**: that SIGNAL isn't scrambled, "
             "its place in the pilot signs, the Data field's rules, the "
             "training fields' layout and equal power, the window's "
-            "shape and position, the mask, whether a real receiver "
+            "shape and position, IEEE's mask, whether a real receiver "
             "accepts a frame, and whole PPDUs against the standard. "
             "More are in #3528 "
             f"({R.ref('annex_i_not_transcribed')}).",

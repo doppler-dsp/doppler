@@ -374,10 +374,14 @@ def build(write: bool = True) -> Report:
                 "4 and 5 points swap answers after the first symbol",
             ],
             [
-                "the state's reject key covers the whole layout",
+                "the state's reject key, for two classes and two runs: each "
+                "value has one other, so this isn't every value or byte, and "
+                "n_fft, the counts and the gains' absence can't change alone",
                 "C section 13",
-                "22 layouts, each changed in one way and all with one blob "
-                "size, refuse the blob; the unchanged layout accepts it",
+                "106 layouts with one blob size refuse it: one value changed, "
+                "for each class, run and map entry and for both parts of "
+                "each gain, polarity element and fixed value, or more where "
+                "a count can't change alone. The unchanged layout accepts it",
             ],
             [
                 "an odd transform length's subcarriers are -(n_fft / 2) to "

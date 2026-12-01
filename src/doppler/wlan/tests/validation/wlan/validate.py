@@ -38,7 +38,17 @@ HARNESS = exe(
     build_dir(__file__) / "native/validation/validate_wlan_tx_quality"
 )
 DATA = HERE / "data"
-BLOCKS = ("evm", "mask", "flatness", "papr")
+BLOCKS = (
+    "evm",
+    "mask",
+    "flatness",
+    "papr",
+    "response",
+    "leakage",
+    "public_mask",
+    "training_flatness",
+    "constellation",
+)
 MASK_DB = (-20.0, -28.0, -40.0)
 
 R = Report()
@@ -286,6 +296,346 @@ def characterise(live, sweep, power) -> None:
     R.md()
 
 
+def _span(values: list[float]) -> str:
+    """The lowest and highest of a list, to 0.01 dB."""
+    return f"{min(values):.2f} to {max(values):.2f}"
+
+
+def public_masks(sweep) -> None:
+    R.md("### 2.6 Two published masks, at every offset")
+    R.md()
+    R.md(
+        "ITU-R M.1450-4 (figure 1) and ETSI TS 101 475 V1.3.1 (HIPERLAN/2's, "
+        "5.8.2.2 and figure 18) draw one shape: straight lines in dB through "
+        "0 at 9 MHz, -20 at 11, -28 at 20 and -40 at 30, then flat. They "
+        "are measured with a 100 kHz and a 1 MHz resolution bandwidth (RBW). "
+        "**Nothing here is a pass of either document, or of IEEE 802.11.** "
+        "Both ask for a 30 kHz video bandwidth, which isn't matched: an "
+        "average of frames' power isn't a video filter. The resolution "
+        "filter is a rectangle of bins and not an analyzer's. A verdict "
+        "below is of this estimator's comparison."
+    )
+    R.md()
+    R.md(
+        "**What is measured.** Each PPDU's SIGNAL and Data samples as they "
+        "are rendered, with the default 2 M window, each overlap in place "
+        "and 4095-octet PSDUs. It averages the frames of eight PPDUs (two "
+        "in `--check`), and no frame crosses from one PPDU to another. "
+        "That says nothing of the preamble, or of "
+        "how a burst turns on and off. Every bin past 9 MHz is judged on "
+        "both sides, to the highest offset M can show. The default window "
+        "and these cases were fixed before the first run. The window "
+        "belongs to the signal, and its shape and position aren't checked "
+        "against IEEE's text. **The analysis window is another one:** a "
+        "periodic Hann, over frames of 512 M samples."
+    )
+    R.md()
+    resp, leak = sweep["response"], sweep["leakage"]
+    R.md(
+        "**The analysis window, from a tone and made spectra (no PPDU).** A "
+        "band's half-power width must be within 5% of its RBW: "
+        + "; ".join(
+            f"frames of {int(r['frame'])} read "
+            f"{r['half_hz'] / 1e3:.1f} kHz at an RBW of "
+            f"{r['rbw_hz'] / 1e3:.1f} kHz"
+            for r in resp
+        )
+        + " (the second of each pair has frames too short for the RBW, and "
+        "must fail). A tone at the top carrier must read -50 dB or less at "
+        "every offset from 11 MHz, and 10 dB under the mask at every offset "
+        "past 9 MHz: "
+        + "; ".join(
+            f"{r['window']} at {r['rbw_hz'] / 1e3:.0f} kHz, "
+            f"{r['leak_db']:.1f} dB and {r['room_db']:.1f} dB under"
+            for r in leak
+        )
+        + ". No window (`rect`) fails the -50 dB rule and **passes the "
+        "10 dB one**, so only the first refuses it, and only from 11 MHz. "
+        "The 10 dB rule's wrong cases are made lines, 9 dB under the mask "
+        "(must fail) and 11 dB under (must pass). They are at every bin past "
+        "9 MHz in the full run, and at every 64th in `--check`. They test "
+        "the comparison, not that the rule refuses a bad window. It is one "
+        "tone, and doesn't bound what 52 carriers leak together. Our "
+        "reasoning, which nothing here tests: for a random stationary "
+        "signal, the expected spectrum is convolved with the window's power "
+        "response, which is never negative. So leakage raises the expected "
+        "out-of-band level and can fail a good signal, though one estimate "
+        "can go either way. That says nothing of the reference level."
+    )
+    R.md()
+    R.md(
+        "**Two references.** The documents' reference is the maximum. "
+        "Here that is the highest band within +-9 MHz, and that range is "
+        "our choice. A maximum over a noisy "
+        "estimate reads high, which makes a margin look larger "
+        f"({R.ref('mask_peak_reference_biased')}). So each margin is also "
+        "taken against the mean over +-8.125 MHz (the outermost carriers' "
+        "centers) in the same bandwidth. That is stricter: the true maximum "
+        "can't be under the true mean. The dip at DC is in the mean, and can "
+        "only lower it. It is our check, and not the documents' result. The "
+        "peak margin must be at least 3 standard errors (se). The mean's own "
+        "error is no larger than one band's, however its bins are "
+        "correlated. Whether the two are independent isn't known, so they "
+        "are added, and the mean margin must be at least 6 se. If only the "
+        "mean's fails, the verdict is UNDECIDED. If the peak's fails, it is "
+        "FAIL. A made spectrum with one high in-band bin must be UNDECIDED. "
+        "No verdict is given at M = 1 or 2, which can't show the whole mask, "
+        "or for a comparison."
+    )
+    R.md()
+    rows = sweep["public_mask"]
+    claimed = [r for r in rows if r["verdict"] != "none"]
+    cols = [
+        "Mb/s",
+        "M",
+        "mask",
+        "RBW kHz",
+        "se dB",
+        "peak margin dB",
+        "mean margin dB",
+        "nearest MHz",
+        "judged to MHz",
+        "this estimator's verdict",
+    ]
+
+    def row(r: dict) -> list[str]:
+        return [
+            f"{int(r['mbps'])}",
+            f"{int(r['m'])}",
+            str(r["source"]),
+            f"{r['rbw_hz'] / 1e3:.0f}",
+            f"{r['se_db']:.2f}",
+            f"{r['margin_db']:.2f}",
+            f"{r['mean_margin_db']:.2f}",
+            f"{r['at_hz'] / 1e6:+.2f}",
+            f"{r['to_hz'] / 1e6:.2f}",
+            str(r["verdict"]),
+        ]
+
+    for source in dict.fromkeys(r["source"] for r in claimed):
+        mine = [r for r in claimed if r["source"] == source]
+        R.md(
+            f"- **{source}**: verdicts at "
+            + "; ".join(
+                f"M = {m}, "
+                + ", ".join(
+                    f"{int(r['mbps'])}" for r in mine if int(r["m"]) == m
+                )
+                + " Mb/s"
+                for m in sorted({int(r["m"]) for r in mine})
+            )
+            + f". All peak margins: "
+            f"{_span([r['margin_db'] for r in mine])} dB; all mean margins: "
+            f"{_span([r['mean_margin_db'] for r in mine])} dB."
+        )
+    R.md()
+    R.table(cols, [row(r) for r in claimed])
+    R.md()
+    others = [
+        r
+        for r in rows
+        if r["verdict"] == "none" and int(r["m"]) == 4 and r["mbps"] == 54
+    ]
+    R.md(
+        "Comparisons at 54 Mb/s and M = 4, with no verdict. `w` is the "
+        "window in units of M. `burst` is the whole PPDU with silence "
+        "either side. `cut` is the bad case: the same span with each "
+        "overlap taken out and the rest joined, which must be over the "
+        "mask."
+    )
+    R.md()
+    R.table(
+        ["w", "span", "mask", "peak margin dB", "mean margin dB"],
+        [
+            [
+                f"{int(r['window_m'])} M",
+                str(r["span"]),
+                str(r["source"]),
+                f"{r['margin_db']:.2f}",
+                f"{r['mean_margin_db']:.2f}",
+            ]
+            for r in others
+        ],
+    )
+    R.md()
+    data = [r for r in rows if r["span"] == "data" and r["window_m"] == 2]
+    R.md(
+        "The 99% bandwidth of SIGNAL and Data with the default window, in "
+        "each case above and at 54 Mb/s for M = 1 and 2 (EN 300 328 V2.2.2's "
+        "definition; leaving 0.5% out on each side is our choice) is "
+        f"{min(r['occupied_hz'] for r in data) / 1e6:.2f} to "
+        f"{max(r['occupied_hz'] for r in data) / 1e6:.2f} MHz. It has no "
+        "limit here. The rows are `data/public_mask.csv`."
+    )
+    R.md()
+
+
+def training_flatness(sweep) -> None:
+    R.md("### 2.7 The long training symbol's flatness, by a published rule")
+    R.md()
+    R.md(
+        "TS 101 475 V1.3.1, 5.8.2.3, is HIPERLAN/2's rule: each of lines "
+        "+-17 to 26 within +2 and -4 dB of the mean of lines +-1 to 16. "
+        "Keysight 5988-3762 (p. 32) says to use the long training symbol, "
+        "and gives no limit. So this is that rule on that symbol, and no "
+        "check against IEEE 802.11. It uses a rendered PPDU at 54 Mb/s with "
+        "the default window, and averages each line's power over both 64 M "
+        "blocks. The largest distance of any line from that mean: "
+        + ", ".join(
+            f"M = {int(r['m'])}: {r['worst_db']:.6f} dB"
+            for r in sweep["training_flatness"]
+        )
+        + ". The bad cases change the samples: each of lines -26, -17, 17 "
+        "and 26, 0.1 dB outside each limit (must fail) and 0.1 dB inside "
+        "(must pass), at each of those M (M = 4 in `--check`)."
+    )
+    R.md()
+
+
+def constellation(sweep) -> None:
+    R.md("### 2.8 The generator's share of the constellation error")
+    R.md()
+    R.md(
+        "The limits (table 3.3.1, p. 36), the equalizer trained on the long "
+        "training symbol (p. 36) and the average power of the ideal points "
+        "sent (p. 35) are Keysight 5988-3762's. It is an application note "
+        "with 802.11a's values, so it isn't independent of IEEE. The limits "
+        "are a transmitter's, which a clean digital signal meets easily. "
+        "**This is the generator's share of the error, and no check of a "
+        "transmitter or of IEEE 802.11.**"
+    )
+    R.md()
+    R.md(
+        "Our own choices, from no source: two PPDUs of 4,095 octets a case "
+        "(one in `--check`) and every Data symbol. **The points are known**, "
+        "from the chain in `native/tests/dp_wlan_ref_test.h`, and never the "
+        "nearest ones. The equalizer is one gain a line, from both 64 M "
+        "blocks of the L-LTF, at the Data's own FFT start. Nothing else is "
+        "corrected: no timing, frequency, phase or gain, and no pilot "
+        "tracking. SIGNAL isn't in the average. A single wrong point in "
+        "thousands can't move an average to a limit, so each SIGNAL and Data "
+        "point must also be within a quarter of its constellation's smallest "
+        "spacing of its known point, and each pilot within a quarter of "
+        "the distance between +1 and -1 of its known value."
+    )
+    R.md()
+    rows = sweep["constellation"]
+    table = []
+    for mbps in dict.fromkeys(int(r["mbps"]) for r in rows):
+        mine = [r for r in rows if int(r["mbps"]) == mbps]
+        late = [r for r in mine if r["start_m"] == 16]
+        table.append(
+            [
+                f"{mbps}",
+                f"{mine[0]['limit_db']:.0f}",
+                f"{int(min(r['points'] for r in mine))}",
+                _span([r["data_db"] for r in mine]),
+                _span([r["unequalized_db"] for r in late]),
+                _span([r["pilot_db"] for r in mine]),
+            ]
+        )
+    early = [r["unequalized_db"] for r in rows if r["start_m"] == 8]
+    R.md(
+        "Each row covers M = 1, 2, 4 and 8, and an FFT starting 8 M or 16 M "
+        "samples into each symbol, with the default window. At 16 M, the "
+        "error before equalization uses one fixed scale and fits nothing. "
+        f"At 8 M it reads {_span(early)} dB, because that start's delay is "
+        "planned and not corrected, so it isn't a fault. The window's share "
+        "is the change it makes to the Data points at the same start. The "
+        "largest, over every row, is "
+        f"{max(r['window_share'] for r in rows):g} of the power sent. "
+        f"{int(sum(r['far_points'] for r in rows))} points and "
+        f"{int(sum(r['far_pilots'] for r in rows))} pilots are too far from "
+        "their known values. The rows are `data/constellation.csv`."
+    )
+    R.md()
+    R.table(
+        [
+            "Mb/s",
+            "limit dB",
+            "points a case",
+            "error dB",
+            "unequalized, start 16 M, dB",
+            "pilots dB",
+        ],
+        table,
+    )
+    R.md()
+    R.md(
+        "**The wrong cases run at each rate, only at M = 4 and start 16 M, "
+        "on one PPDU.** An error of one size and a random phase, 0.1 dB "
+        "over the limit, must fail, and 0.1 dB under must pass. An FFT "
+        "start 8 M samples from the equalizer's must fail. One wrong known "
+        "point and one wrong known pilot must each be found."
+    )
+    R.md()
+    R.md(
+        "**Other faces.** At each rate and M, the object made from a rate "
+        "and M alone renders the PPDUs measured here byte for byte (the "
+        "harness; another scrambler state doesn't). Keywords, JSON and the "
+        "command line give exactly `Wlan`'s samples at all eight rates and "
+        "M = 1, 2, 4 and 8, with the default window "
+        "(`test_every_face_is_wlans_ppdu_at_each_oversampling`). That second "
+        "test uses a 100-octet body and its FCS, so **nothing compares "
+        "those three with the 4,095-octet PPDUs that are measured**. That "
+        "Python's `Wlan` uses that same object is read from the binding, and "
+        "isn't a byte comparison with C. All of this compares the library "
+        "with itself, so it holds nothing to a standard."
+    )
+    R.md()
+    R.md(
+        "The downstream record of v0.87.0 is in "
+        "[section 7 of the design page](../../../../../../docs/design/"
+        "wlan.md#7-how-a-preset-is-proven), and has its own constellation "
+        "error and mask results. These are different measurements; neither "
+        "result checks the other. We haven't established why the numbers "
+        "differ."
+    )
+    R.md()
+
+
+def after_results() -> None:
+    R.md("### 2.9 What was chosen, or went wrong, after a result was seen")
+    R.md()
+    R.md(
+        "The other cases, limits and wrong cases of 2.6 to 2.8 were written "
+        "down before their first run. The author had read the downstream "
+        "record of v0.87.0 and the first spectrum result before writing "
+        "those of 2.7, 2.8 and the analysis window's newer rules. No limit "
+        "was set from either. These came after a result:"
+    )
+    R.md()
+    for item in (
+        "**The leakage rule's wrong cases (2.6).** The one planned, no "
+        "window, passes the 10 dB rule, so the plan was wrong. The made "
+        "lines replaced it after that first run, and were committed before "
+        "they ran. That run is kept.",
+        "**The mean reference, its +-8.125 MHz with DC, its 6 se, and the "
+        "UNDECIDED verdict (2.6).** They were added after the first spectrum "
+        "result, and committed before they ran. They can only turn a PASS "
+        "into UNDECIDED. The masks' points, the analysis window, the "
+        "bandwidths, the cases and the peak's 3 se didn't change. That first "
+        "output has no mean margins, so the masks were run again once with "
+        "the same settings, and both outputs are kept. The ranges and "
+        "comparisons noted from the first run match the second's. Its "
+        "other rows weren't compared. None of the verdicts is UNDECIDED.",
+        "**The limits in section 4 on the live masks' verdicts, the live "
+        "flatness and the live constellation error.** They were added after "
+        "those results. They hold the rules above and no measured number.",
+        "**The first constellation-error run was out of order.** A commit "
+        "hook refused the commit, over a parameter's name, and the quick "
+        "check (`--check`) then ran on the staged, uncommitted code. The "
+        "method and its wrong cases were only in working notes. The commit "
+        "that followed changed only that name, and its quick check's output "
+        "was byte-identical. The full sweep first ran on that commit.",
+        "**The checks that the object and the other faces render the same "
+        "samples (2.8).** They were added after the constellation error was "
+        "measured, and committed before they ran.",
+    ):
+        R.md("- " + item)
+    R.md()
+
+
 def review() -> None:
     R.md("## 3. Review")
     R.md()
@@ -462,6 +812,41 @@ def limits(live, power) -> None:
         by="this report, section 2.5; test_wlan_core.c sections 10, 10c",
         control="the Annex I scale 1/64 reads 52/64^2",
     )
+    claimed = [r for r in live["public_mask"] if r["verdict"] != "none"]
+    R.limit(
+        len(claimed) == 2 and all(r["verdict"] == "PASS" for r in claimed),
+        "54 Mb/s, M = 4, live check: with the default window, this "
+        "estimator's peak and mean margins under the two masks of section "
+        "2.6 are at least 3 and 6 standard errors (not a pass of either "
+        "document)",
+        by="wlan_tx_quality --check",
+        control="the same span with the overlaps cut out is over both",
+    )
+    R.limit(
+        len(live["training_flatness"]) == 1
+        and all(r["worst_db"] <= 2.0 for r in live["training_flatness"]),
+        "54 Mb/s, M = 4, live check: no line of the long training symbol "
+        "is more than 2 dB from the mean of lines 1 to 16, inside both "
+        "limits of TS 101 475 5.8.2.3 (HIPERLAN/2's)",
+        by="wlan_tx_quality --check",
+        control="an outer line 0.1 dB outside each limit of that rule",
+    )
+    R.limit(
+        len(live["constellation"]) == 8
+        and all(
+            r["data_db"] <= r["limit_db"]
+            and r["far_points"] == 0
+            and r["far_pilots"] == 0
+            for r in live["constellation"]
+        ),
+        "all eight rates, M = 4, start 16 M, live check: the generator's "
+        "share of the constellation error is under Keysight's limits, and "
+        "every point and pilot is near its known value (no check of a "
+        "transmitter)",
+        by="wlan_tx_quality --check",
+        control="an error 0.1 dB over each limit; one wrong point; one "
+        "wrong pilot",
+    )
     R.md()
 
 
@@ -578,6 +963,20 @@ def build(write: bool = True) -> Report:
                 "of the body, and the last period inverted",
             ],
             [
+                "two published masks; the long training symbol's flatness; "
+                "the generator's share of the constellation error, with "
+                "every point and pilot near its known value; all with the "
+                "default window",
+                "`wlan_tx_quality.c`; sections 2.6 to 2.8",
+                "other documents' rules, none of them IEEE's: ITU-R "
+                "M.1450-4 and TS 101 475 V1.3.1 (5.8.2.2, 5.8.2.3), and "
+                "Keysight 5988-3762 (table 3.3.1, p. 36), which gives "
+                "802.11a's values. Section 2.9 says what was chosen after "
+                "results; overlaps cut out, a line outside each limit, an "
+                "error 0.1 dB over, a timing error, one wrong point and one "
+                "wrong pilot",
+            ],
+            [
                 "the layout, unit power, oversampling x_M[Mn] = x_1[n], and "
                 "where a window reaches",
                 "C sections 8, 10, 10b, 10c, 10e",
@@ -636,6 +1035,10 @@ def build(write: bool = True) -> Report:
     R.md()
 
     characterise(live, sweep, power)
+    public_masks(sweep)
+    training_flatness(sweep)
+    constellation(sweep)
+    after_results()
     review()
     limits(live, power)
 
@@ -653,8 +1056,9 @@ def build(write: bool = True) -> Report:
         ),
         source=(
             "Generated by `validate.py` in this folder. Sections 2.1 to 2.4 "
-            "are measured in C by `native/validation/wlan_tx_quality.c`, "
-            "section 2.5 through the binding. The predictions and the PAPR "
+            "and 2.6 to 2.8 are measured in C by "
+            "`native/validation/wlan_tx_quality.c`, and section 2.5 through "
+            "the binding. The predictions and the PAPR "
             "model printed beside the measurements are labelled as such. "
             "Re-run to regenerate."
         ),
@@ -682,6 +1086,12 @@ def build(write: bool = True) -> Report:
             "repeat IEEE's, so it supports the rules and doesn't show "
             "conformance "
             f"({R.ref('wlan_inventory_pins_added')}).",
+            "**Two published masks, flatness and the generator's share of "
+            "the constellation error are measured with the default "
+            "window.** Every case with a verdict or a limit is inside the "
+            "rules used here. They aren't IEEE's, and none of this is a "
+            "pass of a document or a check of a transmitter (§2.6 to §2.8). "
+            "Some rules were added after results were seen (§2.9).",
             "**Not checked here, among others**: that SIGNAL isn't scrambled, "
             "its place in the pilot signs, the Data field's rules, the "
             "training fields' layout and equal power, the window's "

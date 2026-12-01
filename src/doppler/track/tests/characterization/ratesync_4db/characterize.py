@@ -15,12 +15,13 @@ no limit on a result.
 
 **How a run is made.** One process a run, one at a time, in the list's
 order, each under `scripts/mem-guard.sh` with its own memory ceiling and
-coreutils' `timeout`. Before any run the ceiling itself is proved by
-`prove_ceiling()`, and a run whose ceiling wasn't put on fails. A failed,
-missing, incomplete or extra run fails the sweep, which still goes on to
-the end of the list. Nothing is rerun, replaced or left out. The front
-end's truth (`test_dp_front --full`) is checked first, and without it
-there is no timing verdict.
+coreutils' `timeout`. A run the ceiling kills is recorded as 137 or 124
+(`guarded()`), and fails either way. Before any run the ceiling itself is
+proved by `prove_ceiling()`, and a run whose ceiling wasn't put on fails. A
+failed, missing, incomplete or extra run fails the sweep, which still goes
+on to the end of the list. Nothing is rerun, replaced or left out. The front
+end's truth (`test_dp_front --full`) is checked first, and without it there
+is no timing verdict.
 
 **What is kept.** A new folder under `sweeps/`, named by the commit and a
 number, never an old one: each run's output and error text in `raw/`,
@@ -198,24 +199,31 @@ def seeds_apart(seeds: list[int]) -> bool:
 
 
 def guarded(
-    command: list[str], memory: str, seconds: int
+    command: list[str], memory: str, seconds: int, wrap: bool = True
 ) -> tuple[int, str, str]:
     """Run a command under its own memory ceiling and a time limit.
 
     Returns
     -------
     tuple
-        Its exit status, its output and its error text. `timeout` makes
-        the status 124 when the command ran out of time. A death by signal
+        Its exit status, its output and its error text. A death by signal
         is 128 plus the signal, as a shell has it, so a kill, which is what
-        the memory ceiling does, is 137.
+        the memory ceiling does, is 137. With `wrap`, `timeout` holds the
+        time limit and makes the status 124 when the command ran out of it.
+        A command the ceiling kills under `timeout` can ALSO come back 124:
+        systemd stops the scope after an out-of-memory kill, and `timeout`
+        may be signalled before it has reported its child. Without `wrap`
+        the command is the scope's own process, so a kill is 137 every
+        time, and the time limit is held from outside.
     """
+    limit = ["timeout", "-k", "5", str(seconds)] if wrap else []
     p = subprocess.run(
-        [str(GUARD), "timeout", "-k", "5", str(seconds), *command],
+        [str(GUARD), *limit, *command],
         env={**os.environ, "MEM_GUARD": "1", "MEM_GUARD_MAX": memory},
         capture_output=True,
         text=True,
         check=False,
+        timeout=None if wrap else seconds,
     )
     status = p.returncode if p.returncode >= 0 else 128 - p.returncode
     return status, p.stdout, p.stderr
@@ -234,17 +242,27 @@ def prove_ceiling() -> str:
     """Prove that a command's own ceiling kills it; return "" or why not.
 
     `mem-guard.sh` proves the ceiling every guarded command shares, not one
-    command's own. So the same job, touching 64 MiB, is run through it
-    twice: under its own 32 MiB it must be killed, and under a run's own
-    limit it must finish. Together they say the lower ceiling did it.
+    command's own. So a job touching 64 MiB is run under its own 32 MiB,
+    where it must be killed, and under a run's own limit, where it must
+    finish; and one touching half as much again as a run's limit must be
+    killed under it. The jobs run without `timeout`, so a kill reads 137
+    (`guarded()`).
     """
-    job = [sys.executable, "-c", "bytearray(b'x') * (64 << 20)"]
-    for memory, want in (("32M", 137), (MEMORY_LIMIT, 0)):
-        status, _, err = guarded(job, memory, TIME_LIMIT_S)
+    over = int(MEMORY_LIMIT.removesuffix("M")) * 3 // 2
+    for touched, memory, want in (
+        (64, "32M", 137),
+        (64, MEMORY_LIMIT, 0),
+        (over, MEMORY_LIMIT, 137),
+    ):
+        job = [sys.executable, "-c", f"bytearray(b'x') * ({touched} << 20)"]
+        status, _, err = guarded(job, memory, TIME_LIMIT_S, wrap=False)
         if not ceiling_on(err, memory):
             return f"no {memory} ceiling was put on: {err.strip()}"
         if status != want:
-            return f"under {memory} the job exited {status}, not {want}"
+            return (
+                f"under {memory} a {touched} MiB job exited {status}, "
+                f"not {want}"
+            )
     return ""
 
 

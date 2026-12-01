@@ -398,6 +398,21 @@ def test_the_refusal_names_the_report_and_the_key_not_the_token():
     assert "[[" not in out
 
 
+def test_the_status_line_carries_its_scope():
+    """A report that limits its verdict does so on the line that has it.
+
+    The control is the same report with no scope, whose line is the verdict
+    alone.
+    """
+    for scope in ("", "That covers the widget's limits only."):
+        r = Report(write=False)
+        r.limit(True, "the widget turns")
+        r.executive("Widget", ["it turns"], scope=scope)
+        status = next(x for x in r.head if x.startswith("- **Status.**"))
+        verdict = "- **Status.** **CERTIFIED** — the single limit holds."
+        assert status == (f"{verdict} {scope}" if scope else verdict)
+
+
 def test_a_problem_names_a_finding_by_number_and_key():
     out = _problems(_report(("first", "Gap", "real defect, gh-1")))
     assert "F1 (`first`) has verdict 'Gap'" in out

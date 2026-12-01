@@ -178,7 +178,25 @@ typedef struct
   unsigned char *valid;
   double         esn0_db; /* delivered: the signal's energy a symbol over
                              the noise's power a sample, NAN noiseless   */
+  /* The largest |control| of the inputs since the last symbol, this one's
+     included: what the readout's rate was, NAN if any was. */
+  double *ctrl;
+  /* Read after EVERY input, so a loss and return between two symbols is
+     in them, which `state` and `valid` can't show (rs_watch()). */
+  long valid_in; /* inputs taken when first valid, -1 never               */
+  long lost_in;  /* inputs after that one at which it wasn't valid        */
 } rs_rec_t;
+
+/* One input's valid flag, `taken` inputs in. Valid is TRACKING, no seed
+   pending and locked, so leaving TRACKING is a loss here too. */
+static inline void
+rs_watch (rs_rec_t *o, long taken, int valid)
+{
+  if (o->valid_in >= 0)
+    o->lost_in += !valid;
+  else if (valid)
+    o->valid_in = taken;
+}
 
 /* Where the next on-time output is read, on the input's timeline, and in
    `ahead` how many outputs come before it. Call it BEFORE ratesync_step():
@@ -212,6 +230,8 @@ rs_run (const rs_run_t *r, size_t want, rs_rec_t *o)
   o->handoff_at = -1;
   o->handoff    = NAN;
   o->esn0_db    = NAN;
+  o->valid_in   = -1;
+  o->lost_in    = 0;
   if (r->noisy && r->pulse != RATESYNC_PULSE_IANDD)
     return 0;
   if (r->noise_only && !r->noisy)
@@ -371,14 +391,23 @@ rs_run (const rs_run_t *r, size_t want, rs_rec_t *o)
   if (s && r->acq_symbols)
     (void)dp_ratesync_configure_acquisition (s, r->acq_symbols,
                                              r->acq_quality);
-  size_t ne = 0;
+  size_t ne   = 0;
+  double cmax = 0.0;
   for (size_t i = 0; s && i < n && ne < want; i++)
     {
+      /* not fmax(), which drops a NAN */
+      if (!(fabs (s->loop.ctrl) <= cmax))
+        cmax = isnan (cmax) ? cmax : fabs (s->loop.ctrl);
       size_t       ahead;
       const double at = rs_strobe_read (s, &ahead);
       float _Complex y;
-      if (ratesync_step (s, x[i], &y))
+      const int got = ratesync_step (s, x[i], &y);
+      rs_watch (o, (long)i + 1, dp_ratesync_get_valid (s));
+      if (got)
         {
+          if (o->ctrl)
+            o->ctrl[ne] = cmax;
+          cmax               = 0.0;
           double       d     = (at - eye) / symper;
           const double place = d;
           d -= floor (d + 0.5);

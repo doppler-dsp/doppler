@@ -1,5 +1,6 @@
 /* test_ratesync_score.c -- rs_score() on records built by hand, where what
- * it must say is known. No loop and no signal runs here.
+ * it must say is known. One short noiseless run (test_recorded()) holds
+ * that rs_run() fills in what the scorer reads.
  *
  * The good record passes rs_score_held(). Each bad one differs from it in
  * one way and must fail, with the field that names it set. A steady offset
@@ -15,18 +16,31 @@
 
 static double        pos[N];
 static long          sym[N];
+static double        ctrl[N];
 static unsigned char state[N], valid[N];
+static rs_rec_t      r;
+
+#define IN0 ((FV + 1) * 8L) /* inputs taken when first valid */
+#define CMAX 1e-2           /* the readout's range           */
 
 /* Output i reads symbol SYM0 + i, +-0.01 of a symbol off, valid from FV. */
 static void
 good (void)
 {
+  r.pos      = pos;
+  r.sym      = sym;
+  r.state    = state;
+  r.valid    = valid;
+  r.ctrl     = ctrl;
+  r.valid_in = IN0;
+  r.lost_in  = 0;
   for (size_t i = 0; i < N; i++)
     {
       sym[i]   = SYM0 + (long)i;
       pos[i]   = (double)sym[i] + (i % 2 ? 0.01 : -0.01);
       state[i] = i < 50 ? RATESYNC_ACQUIRING : RATESYNC_TRACKING;
       valid[i] = i >= FV;
+      ctrl[i]  = 1e-3;
     }
 }
 
@@ -44,8 +58,8 @@ shift (size_t from, double d)
 static int
 score (size_t n, long last, rs_score_t *o)
 {
-  (void)rs_score (pos, sym, state, valid, n, SETTLE, last, o);
-  return rs_score_held (o, sym, FV, SYM0 + FV);
+  (void)rs_score (&r, n, SETTLE, last, CMAX, o);
+  return rs_score_held (o, &r, IN0, SYM0 + FV);
 }
 
 #define LAST (SYM0 + N - 1)
@@ -108,7 +122,7 @@ test_slips (void)
   shift (FV - 10, 1.0);
   DP_CHECK (!score (N, LAST + 1, &o));
   DP_CHECK (!o.slips && !o.lost && !o.whole && !o.missing);
-  DP_CHECK (rs_score_held (&o, sym, FV, -1));
+  DP_CHECK (rs_score_held (&o, &r, IN0, -1));
 }
 
 static void
@@ -147,33 +161,134 @@ test_state (void)
   DP_CHECK (!score (N, LAST, &o));
   DP_CHECK (o.lost == 1 && o.first_valid == FV);
 
-  /* a false start: valid one output late for the limit, and never valid */
+  /* a loss and return between two outputs, which no output shows */
   good ();
-  valid[FV] = 0;
-  (void)score (N, LAST, &o);
-  DP_CHECK (o.first_valid == FV + 1 && !o.lost);
-  DP_CHECK (!rs_score_held (&o, sym, FV, SYM0 + FV + 1));
-  DP_CHECK (rs_score_held (&o, sym, FV + 1, SYM0 + FV + 1));
+  r.lost_in = 1;
+  DP_CHECK (!score (N, LAST, &o));
+  DP_CHECK (!o.lost && !o.slips && !o.missing);
+
+  /* late: one input past the limit fails, at it passes; and never valid */
+  good ();
+  DP_CHECK (score (N, LAST, &o));
+  DP_CHECK (!rs_score_held (&o, &r, IN0 - 1, SYM0 + FV));
+  r.valid_in = -1;
+  DP_CHECK (!rs_score_held (&o, &r, IN0, SYM0 + FV));
   good ();
   for (size_t i = 0; i < N; i++)
     valid[i] = 0;
-  DP_CHECK (!rs_score (pos, sym, state, valid, N, SETTLE, LAST, &o));
+  DP_CHECK (!rs_score (&r, N, SETTLE, LAST, CMAX, &o));
   DP_CHECK (o.first_valid == -1);
-  DP_CHECK (!rs_score_held (&o, sym, FV, -1));
+  DP_CHECK (!rs_score_held (&o, &r, IN0, -1));
 
   /* nothing left to time after the settling time */
   good ();
-  DP_CHECK (!rs_score (pos, sym, state, valid, FV + SETTLE, SETTLE,
-                       SYM0 + FV + SETTLE - 1, &o));
-  DP_CHECK (!rs_score_held (&o, sym, FV, -1));
-  DP_CHECK (rs_score (pos, sym, state, valid, FV + SETTLE + 1, SETTLE,
-                      SYM0 + FV + SETTLE, &o));
-  DP_CHECK (rs_score_held (&o, sym, FV, -1));
+  DP_CHECK (
+      !rs_score (&r, FV + SETTLE, SETTLE, SYM0 + FV + SETTLE - 1, CMAX, &o));
+  DP_CHECK (!rs_score_held (&o, &r, IN0, -1));
+  DP_CHECK (
+      rs_score (&r, FV + SETTLE + 1, SETTLE, SYM0 + FV + SETTLE, CMAX, &o));
+  DP_CHECK (rs_score_held (&o, &r, IN0, -1));
+}
+
+/* rs_watch(): one valid flag after each input. */
+static void
+test_watch (void)
+{
+  const int in[] = { 0, 0, 1, 1, 0, 0, 1, 1 };
+  rs_rec_t  w    = { 0 };
+  w.valid_in     = -1;
+  for (long i = 0; i < 8; i++)
+    rs_watch (&w, i + 1, in[i]);
+  DP_CHECK (w.valid_in == 3 && w.lost_in == 2);
+  /* sampled every fourth input, as an output would, the loss is gone */
+  rs_rec_t g = { 0 };
+  g.valid_in = -1;
+  for (long i = 3; i < 8; i += 4)
+    rs_watch (&g, i + 1, in[i]);
+  DP_CHECK (g.valid_in == 4 && g.lost_in == 0);
+}
+
+/* A timed output off the readout's range, NAN, or not recorded: counted,
+   and not one that isn't timed. At the range's edge it is held. */
+static void
+test_readout_range (void)
+{
+  rs_score_t o;
+  good ();
+  ctrl[300] = CMAX;
+  DP_CHECK (score (N, LAST, &o) && !o.unknown);
+  ctrl[300] = CMAX * 1.0001;
+  DP_CHECK (score (N, LAST, &o) && o.unknown == 1);
+  ctrl[300] = NAN;
+  DP_CHECK (score (N, LAST, &o) && o.unknown == 1);
+  ctrl[300]             = 1e-3;
+  ctrl[FV + SETTLE - 1] = 1.0;
+  DP_CHECK (score (N, LAST, &o) && !o.unknown);
+  r.ctrl = NULL;
+  DP_CHECK (score (N, LAST, &o) && o.unknown == (long)o.n);
+}
+
+/* rs_run() records what rs_score() reads. The first valid output is the
+   one the input count names, its symbols are due in turn, and the control
+   is the loop's: 0 with the loop open, above 0 when it is closed from a
+   start off the eye. */
+static void
+test_recorded (void)
+{
+  enum
+  {
+    M = 1200
+  };
+  static double        e[M], p[M], c[M];
+  static long          k[M];
+  static unsigned char st[M], va[M];
+  rs_rec_t             w = { 0 };
+  rs_run_t             q = { 0 };
+  rs_score_t           o;
+  w.e        = e;
+  w.pos      = p;
+  w.sym      = k;
+  w.state    = st;
+  w.valid    = va;
+  w.ctrl     = c;
+  q.pulse    = RATESYNC_PULSE_IANDD;
+  q.sps      = 8.0;
+  q.m        = 8;
+  q.bn       = 0.005;
+  q.seed     = 11u;
+  q.detector = RATESYNC_TED_DERIVATIVE;
+  q.seeded   = 1;
+  q.start    = 0.05;
+  DP_CHECK (rs_run (&q, M, &w));
+  DP_CHECK (rs_score (&w, M, SETTLE, k[M - 1], INFINITY, &o));
+  DP_CHECK (o.first_valid > 0 && o.first_valid < M - SETTLE);
+  DP_CHECK (!o.slips && !o.missing && !o.unknown && w.lost_in == 0);
+  /* outputs are 8 inputs apart, after the cascade's delay: the count is
+     near that output's, not the run's end or its start */
+  DP_CHECK (w.valid_in > 8 * (o.first_valid - 2)
+            && w.valid_in < 8 * (o.first_valid + 12));
+  int moved = 0, bad = 0;
+  for (size_t i = 0; i < M; i++)
+    {
+      moved += c[i] > 0.0;
+      bad += !(c[i] >= 0.0);
+    }
+  DP_CHECK (moved > M / 2 && !bad);
+  q.bn    = 0.0;
+  q.start = 0.0;
+  DP_CHECK (rs_run (&q, M, &w));
+  moved = 0;
+  for (size_t i = 0; i < M; i++)
+    moved += c[i] != 0.0;
+  DP_CHECK (!moved);
 }
 
 int
 main (void)
 {
+  test_recorded ();
+  test_watch ();
+  test_readout_range ();
   test_error ();
   test_slips ();
   test_missing ();

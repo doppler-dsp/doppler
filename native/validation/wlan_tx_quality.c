@@ -458,6 +458,31 @@ analysis_checks (int every)
   const unsigned      m       = 4;
   for (int r = 0; r < 2; r++)
     {
+      /* A band's width is its RBW only while the window's main lobe is
+         narrower than the rectangle: then half power falls on its edges. 5%
+         is our own limit. CONTROL: frames so short that the lobe is wider
+         than the RBW. */
+      const size_t short_n = r ? 16u * m : 128u * m;
+      double       set;
+      for (int c = 0; c < 2; c++)
+        {
+          const size_t len   = c ? short_n : 512u * m;
+          const double width = response_hz (m, len, rbws[r], &set);
+          if (emit_csv)
+            printf ("%s%zu,%.0f,%.0f\n",
+                    r || c ? "" : "# response\nframe,rbw_hz,half_hz\n", len,
+                    set, width);
+          else
+            printf ("  analysis frames of %5zu, RBW %4.0f kHz: half power "
+                    "over %.1f kHz\n",
+                    len, set / 1e3, width / 1e3);
+          DP_CHECK_MSG ((fabs (width / set - 1.0) <= 0.05) == (c == 0),
+                        "a band's half-power width is its RBW, and not with "
+                        "frames too short for it");
+        }
+    }
+  for (int r = 0; r < 2; r++)
+    {
       spec_t          s;
       dp_psd_kernel_t k;
       double          at, to;
@@ -522,29 +547,6 @@ analysis_checks (int every)
                         "the verdict is undecided");
           DP_CHECK_MSG (mn[0] < 0.0 && mn[1] < 0.0 && mn[1] - mn[0] < 0.5,
                         "and that bin doesn't move the mean enough to matter");
-        }
-
-      /* A band's width is its RBW only while the window's main lobe is
-         narrower than the rectangle: then half power falls on its edges. 5%
-         is our own limit. CONTROL: frames so short that the lobe is wider
-         than the RBW. */
-      const size_t short_n = r ? 16u * m : 128u * m;
-      double       set;
-      for (int c = 0; c < 2; c++)
-        {
-          const size_t len   = c ? short_n : 512u * m;
-          const double width = response_hz (m, len, rbws[r], &set);
-          if (emit_csv)
-            printf ("%s%zu,%.0f,%.0f\n",
-                    r || c ? "" : "# response\nframe,rbw_hz,half_hz\n", len,
-                    set, width);
-          else
-            printf ("  analysis frames of %5zu, RBW %4.0f kHz: half power "
-                    "over %.1f kHz\n",
-                    len, set / 1e3, width / 1e3);
-          DP_CHECK_MSG ((fabs (width / set - 1.0) <= 0.05) == (c == 0),
-                        "a band's half-power width is its RBW, and not with "
-                        "frames too short for it");
         }
 
       /* The analysis window: a tone at the top carrier, half a bin off, has

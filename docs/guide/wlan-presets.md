@@ -5,16 +5,45 @@ description: "The eight 802.11 presets and every knob beside them, each with a p
 # 802.11 presets, knob by knob
 
 A preset is one number: `--wlan N`, the 20 MHz data rate in Mb/s. It picks the
-constellation and the code rate, and **everything else has a default**, so
-this is a whole 802.11a/g PPDU (a frame as the radio sends it):
+constellation and the code rate, and **everything else has a default**.
+
+!!! note "Does the first command ask for `--data`?"
+
+    If `wfmgen --type ofdm --wlan 54 -o ppdu.cf32` fails with
+    `give --data FIELD or --data-from-file PATH`, your doppler is older than
+    this page, and some of its commands and code won't run. To use them all,
+    build `main` from source. Follow
+    [Build from Source](../install/source.md), but leave `--branch` and the
+    version out of its `git clone` command, because they select a release.
+
+    In that older version, `--wlan N` doesn't supply the data, `--mac`
+    defaults to `none`, and Python's `Wlan(mbps=N)` doesn't exist. Giving the
+    settings yourself works in both:
+
+    ```sh
+    wfmgen --type ofdm --fs 20e6 --wlan 54 --mac fcs \
+           --data pn:768:15 --data-len 768 -o explicit.cf32
+    ```
+
+This renders one PPDU (a frame) in the 802.11a/g format:
 
 ```sh
 wfmgen --type ofdm --wlan 54 -o ppdu.cf32
 ```
 
-This guide turns one knob at a time and shows what changes. In Python, each
-knob is a keyword with the same name as the option (`--scrambler-init` is
-`scrambler_init`). The code blocks run in order and come from the example
+**The plots show what each knob does, not that the signal meets IEEE
+802.11.** See [what has been checked](wlan.md).
+
+This guide turns one knob at a time and shows what changes. In Python, most
+options are keywords with the same name, so `--scrambler-init` is
+`scrambler_init`. These are different:
+
+- `--off` is `off_samples`.
+- `data`, `mac_header` and `fill` take arrays of bits, not text.
+- `--data-from-file` has no keyword. Read the file and pass its bits as
+    `data`.
+
+The code blocks run in order and come from the example
 `wlan_presets_demo.py`, which also checks the results and draws every figure
 ([run it yourself](#reproduce-the-figures)). Start here:
 
@@ -38,7 +67,8 @@ knob is a keyword with the same name as the option (`--scrambler-init` is
 | [where and how strong](#scene)      | `--freq`, `--level`                                 | 0 Hz, 0 dBFS                           |
 
 Anything you leave out keeps its default. A combination that can't work is
-[refused with the reason](#refused), never adjusted.
+[refused, with the reason](#refused). An `--fs` of exactly `1` or `1e6` counts
+as left out, so it becomes the bandwidth.
 
 ## What a preset renders
 
@@ -81,7 +111,8 @@ coding bits, so it has less protection against errors. A denser constellation
 also needs a better SNR.
 
 A faster preset takes less time, but the 20 µs preamble and SIGNAL never get
-shorter. For short frames, they can take longer than the data:
+shorter. For a 100-octet PSDU at 54 Mb/s, they take longer than its 16 µs of
+Data. At 1000 octets, Data takes most of the time at every rate:
 
 ```python
 --8<-- "src/doppler/examples/wlan_presets_demo.py:airtime"
@@ -102,7 +133,9 @@ cmp preset.cf32 pair.cf32
 ## Payload: `--data` and `--data-len` { #payload }
 
 `--data-len` is each frame's payload **in bits** (a whole number of octets).
-The source is cut into frames of that length, and each becomes one PPDU. With
+The source is cut into frames of that length, and each becomes one PPDU.
+If the data doesn't fill the last frame, it is refused unless you give
+`--fill` to pad it. With
 `--mac none`, the payload is the PSDU. Otherwise, the
 [MAC option](#mac) adds to it. Either way, the PSDU is 1 to 4095 octets.
 
@@ -207,8 +240,9 @@ Blackman-Harris window in `spectrum()` is only for the *measurement*.
     plot shows how fast the error grows. The limit is `80 M`, one whole
     symbol.
 
-These plots show the shape of the spectrum. They **aren't a transmit mask
-test**. That needs each mask's own measurement settings.
+The spectrum uses 78.1 kHz bins, with a noise bandwidth of about 157 kHz. It
+**isn't a transmit mask test**, which needs each mask's own limits and
+measurement settings.
 
 ## Sample rate: `--fs` { #fs }
 
@@ -240,6 +274,9 @@ rate, and doubles the airtime:
 
 ![Spectra of the same frame at 20, 10 and 5 MHz](../assets/wlan_presets_bandwidth.png)
 
+All three use the same 156 kHz bins, with a noise bandwidth of about 313 kHz.
+That blurs the edges of the 5 MHz signal most, relative to its width.
+
 `--wlan` names a **20 MHz** rate, so it is refused at 10 and 5 MHz. Use the
 pair instead. `qam16` and `3/4` carry 36, 18 or 9 Mb/s:
 
@@ -261,7 +298,9 @@ frames gives three PPDUs and three gaps:
 
 If the source has noise, the noise runs through the gaps, as it would in a
 real channel. Without noise, the gaps are exactly zero. `--off` is different:
-it adds its gap after the **whole segment**, each time the segment plays.
+it adds its gap after the **whole segment**, each time the segment plays. It
+also follows `--gap-noise`, and `--gap-noise off` makes it zero. The gaps from
+`--gap` keep the source's noise.
 [`--repeats`](wfmgen/scenes.md) sets how many times that is.
 
 ## Noise: `--snr` { #snr }
@@ -288,9 +327,9 @@ on 52 of the 64 `M` subcarriers, but the noise is spread across all of them:
 SNR on a subcarrier = snr + 10 log10(64 M / 52)
 ```
 
-That adds 0.9 dB at `M` = 1. The example checks this at all three SNRs with
-the library's EVM meter, [`ber_evm_db`][doppler.ber.ber_evm_db]. That meter
-reads PSK, so the check uses the 12 Mb/s (QPSK) preset. At `M` = 4 it adds 6.9 dB, so **the same `--snr` is
+That adds 0.9 dB at `M` = 1 and 6.9 dB at `M` = 4. The example checks both, at
+all three SNRs, by comparing each noisy point with the same point without
+noise. So **the same `--snr` is
 an easier signal at a higher `fs`**. To keep the same noise on each
 subcarrier, lower `--snr` by `10 log10(M)` dB.
 
@@ -309,6 +348,10 @@ wide enough for all of them:
 
 ![Two channels 30 MHz apart, the second 20 dB lower](../assets/wlan_presets_channels.png)
 
+The spectrum uses 78.1 kHz bins. **Leave room for the skirts as well as the
+channels.** At `fs = 80e6`, the first channel's skirt wraps around and
+appears again near +40 MHz. At 160 MHz, it doesn't.
+
 Sources keep their own rates, payloads and windows. A segment has one `fs`,
 which must be a whole multiple of every OFDM source's bandwidth. It also has
 one noise floor. [Scenes](wfmgen/scenes.md) explains how the sources set it,
@@ -323,17 +366,18 @@ line it is an error, with a non-zero exit. The message says why:
 --8<-- "src/doppler/examples/wlan_presets_demo.py:refused"
 ```
 
-| This is refused                                  | Use instead                      |
-| ------------------------------------------------ | -------------------------------- |
-| `--wlan 7`                                       | one of the eight rates           |
-| `--wlan` with `--constellation` or `--code-rate` | one form or the other            |
-| `--constellation` or `--code-rate` alone         | both of them                     |
-| `--wlan` at 10 or 5 MHz                          | the pair                         |
-| `--fs 30e6` at 20 MHz                            | a whole multiple, such as `40e6` |
-| `--window` above `80 M`                          | a shorter window                 |
-| `--mac data` without `--mac-header`              | a 24- or 30-octet header         |
-| `--scrambler-init` above 127                     | 1 to 127, or 0                   |
-| `--snr-mode esno` or `ebno`                      | `fs` or `auto`                   |
+| This is refused                                  | Use instead                                 |
+| ------------------------------------------------ | ------------------------------------------- |
+| `--wlan 7`                                       | one of the eight rates                      |
+| `--wlan` with `--constellation` or `--code-rate` | one form or the other                       |
+| `--constellation` or `--code-rate` alone         | both of them                                |
+| `--wlan` at 10 or 5 MHz                          | the pair                                    |
+| `--fs 30e6` at 20 MHz                            | a whole multiple, such as `40e6`            |
+| `--window` above `80 M`                          | a shorter window                            |
+| `--mac data` without `--mac-header`              | a 24- or 30-octet header                    |
+| `--scrambler-init` above 127                     | 1 to 127, or 0                              |
+| `--snr-mode esno` or `ebno`                      | `fs` or `auto`                              |
+| data that doesn't fill its last frame            | `--fill`, or a `--data-len` that divides it |
 
 ## One PPDU without a scene: `Wlan`
 
@@ -363,8 +407,9 @@ assert np.allclose(one, same, atol=1e-5)
 ## Keep or repeat a run
 
 Write the scene with `--record`, then play it back with `--from-file`. The
-record holds the values that were used, not `auto`, so it doesn't depend on
-later defaults:
+record saves the rate, payload, MAC option, window, `fs`, SNR and seed. **An
+option it doesn't list uses the default of the version playing it back.**
+Here that includes `bandwidth`, `gap`, `level` and `scrambler_init`:
 
 ```sh
 wfmgen --type ofdm --wlan 54 --seed 7 --record scene.json -o a.cf32
@@ -381,8 +426,11 @@ IEEE 802.11. The [802.11 guide](wlan.md) and the
 ## Reproduce the figures
 
 ```sh
+pip install "doppler-dsp[examples]"   # matplotlib, once
 python -m doppler.examples.wlan_presets_demo
 ```
+
+This script also needs the newer doppler described in the note at the top.
 
 That writes all twelve figures to the current directory, after checking the
 results. From a checkout, run

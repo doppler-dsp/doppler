@@ -95,6 +95,9 @@
  *         timing_loop_noise --planned-verdict N  (the timing verdict over
  *                                          N runs, "rms unknown" a line on
  *                                          stdin)
+ *         timing_loop_noise --planned-levels  (the level-difference limit
+ *                                          on noiseless 60 s signals; no
+ *                                          timing figure is printed)
  *         timing_loop_noise --planned-check [--known-start]
  *                                         (short 4 dB runs, each judged as a
  *                                          planned one is; the timing verdict
@@ -1594,6 +1597,124 @@ p4_check (int known)
   return g_p4_bad ? 1 : 0;
 }
 
+/* `--planned-levels`: the level-difference limit assumes a rectangle whose
+   edge takes at most one sample's energy from a symbol. This asks the
+   channel's own clean signals, at a planned run's length, whether it holds:
+   the scored symbols' average against the preset one, in dB, for EVERY
+   first scored symbol a run could have (the valid-time limit and the
+   settling both excluded at their longest). The energies come from a
+   noiseless rs_run(), and nothing about its timing is read or printed. The
+   data are development seeds, none of the planned runs'. The control halves
+   the energy of the symbols left out, which the limit must refuse. */
+#define P4_NSYM 180000u /* 60 s at 3,000 symbols a second */
+
+static int
+p4_levels (void)
+{
+  static const double ppm[] = { 1.0, -1.0, 0.0 };
+  const size_t        want  = P4_NSYM + P4_OVER;
+  rs_rec_t            r     = { 0 };
+  r.e                       = (double *)malloc (want * sizeof *r.e);
+  r.es                      = (double *)malloc ((want + 40u) * sizeof *r.es);
+  if (!r.e || !r.es)
+    {
+      free (r.e);
+      free (r.es);
+      return 2;
+    }
+  int    bad = 0, held = 0;
+  double top = 0.0;
+  printf ("ppm,pad,front_o,data_seed,from_max,worst_diff_db,worst_from,"
+          "diff_tol_db,control_db,over\n");
+  for (size_t i = 0; i < sizeof ppm / sizeof *ppm; i++)
+    for (size_t o = 0; o < P4_D; o++)
+      {
+        p4_cfg_t c = { 0 };
+        c.ppm      = ppm[i];
+        c.o        = o;
+        c.pad      = o;
+        c.data     = 0x34644c766c730001ull + 16u * i + o;
+        size_t   chain;
+        rs_run_t q  = { 0 };
+        q.pulse     = RATESYNC_PULSE_IANDD;
+        q.sps       = P4_SPS;
+        q.m         = P4_M;
+        q.bn        = P4_BN;
+        q.detector  = RATESYNC_TED_DERIVATIVE;
+        q.indep     = c.data;
+        q.seeded    = 1;
+        q.source    = 2;
+        q.make      = rs_front_stimulus;
+        q.front_u   = P4_U;
+        q.front_d   = P4_D;
+        q.front_o   = c.o;
+        q.pad       = c.pad;
+        q.clock_ppm = c.ppm;
+        q.last      = P4_NSYM - 1u;
+        if (!p4_chain (&c, &chain) || !rs_run (&q, want, &r))
+          {
+            bad = 1;
+            continue;
+          }
+        const long   last   = (long)q.last;
+        const double within = P4_WITHIN + (double)c.pad + (double)chain;
+        const double tol = rs_level_tol_db (within / P4_SPS + P4_SETTLE + 1.0,
+                                            (double)P4_NSYM, P4_SPS);
+        const long   from_max
+            = (long)ceil (within / P4_SPS) + (long)P4_SETTLE + 1;
+        double sum = 0.0, worst = 0.0;
+        long   at = 0;
+        for (long k = last; k >= 0; k--)
+          {
+            sum += r.es[k];
+            if (k > from_max)
+              continue;
+            const double d
+                = 10.0 * log10 (sum / (double)(last - k + 1) / r.es_avg);
+            if (fabs (d) > fabs (worst))
+              {
+                worst = d;
+                at    = k;
+              }
+          }
+        /* the same figure as a planned run's score, at one start */
+        rs_level_t lv, half;
+        double     mine = 0.0;
+        for (long k = from_max; k <= last; k++)
+          mine += r.es[k];
+        mine /= (double)(last - from_max + 1);
+        int ok = rs_level (&r, from_max, last, &lv)
+                 && fabs (lv.avg - mine) <= 1e-9 * mine;
+        /* the control */
+        double total = r.es_avg * (double)P4_NSYM;
+        for (long k = 0; k < from_max; k++)
+          {
+            total -= 0.5 * r.es[k];
+            r.es[k] *= 0.5;
+          }
+        const double avg = r.es_avg;
+        r.es_avg         = total / (double)P4_NSYM;
+        ok &= rs_level (&r, from_max, last, &half)
+              && fabs (half.diff_db) > tol;
+        r.es_avg = avg;
+        bad |= !ok;
+        const int over = !(fabs (worst) <= tol);
+        held += !over;
+        top = fmax (top, fabs (worst) / tol);
+        printf ("%.1f,%zu,%zu,%" PRIu64 ",%ld,%.9f,%ld,%.9f,%.9f,%d\n", c.ppm,
+                c.pad, c.o, c.data, from_max, worst, at, tol,
+                ok ? half.diff_db : NAN, over);
+      }
+  free (r.e);
+  free (r.es);
+  const int all = (int)(sizeof ppm / sizeof *ppm * P4_D);
+  fprintf (stderr,
+           "%d of %d clean 60 s signals within the level limit; the worst "
+           "reaches %.3f of it%s\n",
+           held, all, top, bad ? "; a case or its control FAILED" : "");
+  return bad ? 2 : held == all ? 0 : 1;
+}
+
 int
 main (int argc, char **argv)
 {
@@ -1602,6 +1723,8 @@ main (int argc, char **argv)
     return p4_planned (argv + 2);
   if (argc == 3 && strcmp (argv[1], "--planned-verdict") == 0)
     return p4_verdict_stdin (strtoul (argv[2], NULL, 10));
+  if (argc == 2 && strcmp (argv[1], "--planned-levels") == 0)
+    return p4_levels ();
   if (argc > 1 && strcmp (argv[1], "--planned-check") == 0)
     return argc == 2                                             ? p4_check (0)
            : argc == 3 && strcmp (argv[2], "--known-start") == 0 ? p4_check (1)

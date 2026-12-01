@@ -781,8 +781,9 @@ test_derivative_refusals (void)
  * pins that read it: its create runs the converter's eye search, which an
  * instrumented build makes slow, and slowest at sps 8 (3.5 s under a thread
  * sanitizer against about 1 s at 4 and 16, #3491), so the reduced pins take
- * the cheaper plan and the full validator keeps 8/2. A shaped pulse drifted
- * is exact at any sps, and neither pin's rule names one. Every use starts from
+ * the cheaper plan and the full validator keeps 8/2. The drifted
+ * root-raised-cosine stimulus is exact at any sps, and no limit in either
+ * pin depends on the sps. Every use starts from
  * _rs_der_rrc(): the object is reset and checked against what it gave
  * untouched (its blob, then a fixed run's outputs and blob), then set to the
  * pin's bn. No pin leans on another's leftovers, and each runs alone or in any

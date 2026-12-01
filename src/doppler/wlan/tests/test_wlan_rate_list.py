@@ -55,6 +55,7 @@ SITES = {
     "objects/wlan.toml": OR,
     "docs/design/wlan.md": COMMA,
     "docs/guide/wlan.md": OR,
+    "docs/guide/wlan-presets.md": OR,
     "docs/guide/wfmgen/waveforms.md": OR,
 }
 #: Files that may say the list without being a declared site: what a

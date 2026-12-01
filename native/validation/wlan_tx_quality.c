@@ -1028,6 +1028,27 @@ constellation_controls (const ref_rate_t *R, double limit, const rx_t *q,
   free (k);
 }
 
+/* Is `x`, the last ppdu(), the PPDU of the object a caller makes from a rate
+   and M alone, byte for byte? `Wlan (mbps=N, oversample=M)` makes the same
+   one. CONTROL, with `state` another scrambler state: it isn't. This is the
+   library against itself, so it holds nothing to a standard. */
+static int
+object_renders (const ref_rate_t *R, unsigned m, const cf *x, size_t len,
+                unsigned state)
+{
+  dp_wlan_state_t *w = dp_wlan_create (WLAN_CONSTELLATION_AUTO, WLAN_CODE_AUTO,
+                                       R->mbps, WLAN_WINDOW_STANDARD, m);
+  cf              *y = malloc (len * sizeof *y);
+  if (!w || !y || dp_wlan_ppdu_max_out (w, PSDU_LEN) != len
+      || dp_wlan_ppdu_why (w, last_psdu, PSDU_LEN, state, y, len, NULL)
+             != (int64_t)len)
+    exit (2);
+  const int same = memcmp (x, y, len * sizeof *x) == 0;
+  free (y);
+  dp_wlan_destroy (w);
+  return same;
+}
+
 static void
 constellation_errors (int check)
 {
@@ -1055,6 +1076,16 @@ constellation_errors (int check)
                                 &len, &n_sym);
               ref_ppdu_t f = ref_ppdu (R, last_psdu, PSDU_LEN, last_state);
               REF_NEED (f.n_sym == n_sym && n0 == n_sym);
+              if (is == 0)
+                {
+                  DP_CHECK_MSG (object_renders (R, m, x, len, last_state),
+                                "the object renders the PPDU that is "
+                                "measured, exactly");
+                  DP_CHECK_MSG (
+                      !object_renders (R, m, x, len, last_state % 127u + 1u),
+                      "and with another scrambler state it "
+                      "doesn't");
+                }
               rx_t             q  = receive (x, m, n_sym, start, start);
               rx_t             q0 = receive (x0, m, n_sym, start, start);
               double _Complex *v  = known_pilots (1u + n_sym);

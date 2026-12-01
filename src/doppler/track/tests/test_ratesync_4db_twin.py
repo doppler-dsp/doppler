@@ -12,7 +12,10 @@ machine that makes the sweep: the sweep proves that itself, first.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import subprocess
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -24,12 +27,23 @@ from doppler.track.tests.characterization.ratesync_4db.characterize import (
     SIGNALS,
     ceiling_on,
     check_output,
+    check_sweep,
     complete,
+    csv_text,
     draw,
     plan,
     read_csv,
     seeds_apart,
+    verdict,
+    write_csv,
 )
+from doppler.track.tests.characterization.ratesync_4db.report import (
+    loss,
+    report,
+)
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 #: The harness's own seeds, for its short runs and its pairs (`p4_check()`).
 CHECK_SEEDS = [
@@ -102,6 +116,7 @@ def test_a_ceiling_counts_only_when_it_is_the_runs_own() -> None:
 
 def _output(run: dict[str, str], **change: str) -> str:
     row = {**run, "ran": "1", "held": "1", "rms": "0.01", "unknown": "0"}
+    row.update(at_4db="1", ber_symbols="1000")
     row.update(change)
     return ",".join(row) + "\n" + ",".join(row.values()) + "\n"
 
@@ -128,6 +143,8 @@ def test_a_run_counts_only_when_it_is_whole_and_its_own() -> None:
         (0, _output(ml, data_seed="1"), CAPPED),
         (0, _output(ml, id="other"), CAPPED),
         (0, _output(gardner), CAPPED),
+        (0, _output(ml, at_4db="0"), CAPPED),  # the level is off
+        (0, _output(ml, ber_symbols="0"), CAPPED),  # nothing counted
     ]
     for status, out, err in bad:
         assert check_output(ml, status, out, err)[0], (status, out)
@@ -191,3 +208,122 @@ def test_the_harness_uses_students_t(n: int) -> None:
     half = t * 1e-4 * (n / (n - 1)) ** 0.5 / n**0.5
     assert float(got["hi95"]) == pytest.approx((2e-4 + half) ** 0.5, rel=1e-6)
     assert float(got["lo95"]) == pytest.approx((2e-4 - half) ** 0.5, rel=1e-6)
+
+
+def _saved(folder: Path) -> list[dict[str, str]]:
+    """Make a saved sweep of made-up outputs, 8 signals, and return its rows.
+
+    It is what `sweep()` writes, so the checks of saved data and the report
+    can be held without a run.
+    """
+    planned = plan("twin", 8, 20_000)
+    (folder / "raw").mkdir(parents=True)
+    rows = []
+    for i, run in enumerate(planned):
+        made = {
+            "rms": f"{0.01 + 0.0001 * (i % 5):.5f}",
+            "slips": "0",
+            "lost": "0",
+            "missing": "0",
+            "valid_in": str(3200 + i),
+            "within": "32222",
+            "esn0_scored_db": "4.001",
+            "ber_errors": str(230 + i),
+        }
+        out = _output(run, **made)
+        (folder / "raw" / f"{run['id']}.out").write_text(out, encoding="utf-8")
+        (folder / "raw" / f"{run['id']}.err").write_text(
+            CAPPED, encoding="utf-8"
+        )
+        rows.append(check_output(run, 0, out, CAPPED)[1])
+    write_csv(folder / "runs.csv", rows)
+    write_csv(
+        folder / "status.csv",
+        [{"id": r["id"], "exit_status": "0", "failure": ""} for r in planned],
+    )
+    (folder / "front.txt").write_text("exit status 0\n", encoding="utf-8")
+    (folder / "verdict.csv").write_text(verdict(rows, 8)[1], encoding="utf-8")
+    build = {
+        "commit": "0" * 40,
+        "test": "twin",
+        "signals": 8,
+        "nsym": 20_000,
+        "machine": "none",
+        "compiler": "none",
+        "runs_sha256": hashlib.sha256(csv_text(planned).encode()).hexdigest(),
+    }
+    (folder / "build.json").write_text(json.dumps(build), encoding="utf-8")
+    return rows
+
+
+def _edit(folder: Path, name: str, old: str, new: str) -> None:
+    text = (folder / name).read_text(encoding="utf-8")
+    assert old in text, (name, old)
+    (folder / name).write_text(text.replace(old, new, 1), encoding="utf-8")
+
+
+def test_a_saved_sweep_agrees_with_itself(tmp_path: Path) -> None:
+    good = tmp_path / "good"
+    rows = _saved(good)
+    assert check_sweep(good) == []
+    first = rows[0]["id"]
+    edits = {
+        # a column the verdict doesn't read, so only the raw output tells
+        "a row that isn't raw's": ("runs.csv", ",3200,", ",3100,"),
+        "a failure not said": (f"raw/{first}.out", ",1,1,", ",1,0,"),
+        "a verdict not the harness's": ("verdict.csv", "PASS", "FAIL"),
+        "a list not planned": ("build.json", '"nsym": 20000', '"nsym": 9'),
+        "a front end that failed": ("front.txt", "status 0", "status 1"),
+    }
+    for i, (what, edit) in enumerate(edits.items()):
+        folder = tmp_path / str(i)
+        _saved(folder)
+        _edit(folder, *edit)
+        assert check_sweep(folder), what
+        assert report(folder) == 2, what
+        assert not (folder / "report").exists(), what
+    extra = tmp_path / "extra"
+    _saved(extra)
+    (extra / "raw" / "more.out").write_text("", encoding="utf-8")
+    assert check_sweep(extra)
+    assert check_sweep(tmp_path / "nothing")
+
+
+def test_the_report_says_what_it_must(tmp_path: Path) -> None:
+    pytest.importorskip("matplotlib")
+    folder = tmp_path / "s"
+    _saved(folder)
+    assert report(folder) == 0
+    text = (folder / "report" / "report.md").read_text(encoding="utf-8")
+    for needed in (
+        "against the provisional timing\n    reference",
+        "against the provisional timing reference",
+        "unchanging symbols are an\n    open limit",
+        "not proven settled",
+        "not certified",
+        "#3525",
+        "**PASS**",
+        "per 128-symbol block, not per run",
+        "A DEVELOPMENT folder",
+    ):
+        assert needed in text, needed
+    assert (folder / "report" / "rms.png").exists()
+    # never written over
+    assert report(folder) == 2
+
+
+def test_the_loss_is_the_error_counts() -> None:
+    def rows(errors: int) -> list[dict[str, str]]:
+        return [
+            {
+                "ber_errors": str(errors),
+                "ber_symbols": "100000",
+                "esn0_scored_db": "4.0",
+            }
+        ]
+
+    # 1,250 errors in 100,000 is the ideal receiver's rate at 4 dB
+    ideal, worse = loss(rows(1250)), loss(rows(2500))
+    assert abs(ideal["loss_db"]) < 0.02
+    assert ideal["low_db"] < ideal["loss_db"] < ideal["high_db"]
+    assert worse["loss_db"] > 0.8

@@ -245,6 +245,31 @@ int dp_rc_reader_output_model (const dp_rc_reader_t *r, size_t n_out,
 int dp_RateConverter_derivative_ted (const dp_RateConverter_state_t *s,
                                      double *zero, double *slope);
 
+/**
+ * @brief The derivative detector's mean error at stated places, from the
+ *        converter's tables: the curve dp_RateConverter_derivative_ted()
+ *        finds the zero and slope of.
+ *
+ * `e[i]` is the mean of `Re{ conj(c_u y) dy }` with the strobe `delta[i]`
+ * symbols past the symbol's center, on the same timeline, the same walk
+ * and the same averaging as dp_RateConverter_derivative_ted(): independent
+ * symbols of unit power, every neighbor the arm reaches counted, meaned
+ * over the arms and the places in them as a loop steered across them
+ * visits them. For a pin or a validator that holds a measured error curve
+ * to the tables.
+ *
+ * @param s      Must be non-NULL.
+ * @param n      How many places.
+ * @param delta  `n` places, in symbols.
+ * @param e      Receives `n` mean errors.
+ * @return DP_OK; DP_ERR_INVALID for a converter with no derivative tables;
+ *         DP_ERR_MEMORY.
+ */
+int dp_RateConverter_derivative_error (const dp_RateConverter_state_t *s,
+                                       size_t n, const double *delta,
+                                       double *e);
+
+
 #ifdef __cplusplus
 }
 #endif

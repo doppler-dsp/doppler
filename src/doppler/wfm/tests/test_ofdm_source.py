@@ -572,6 +572,39 @@ def _wlan(m: int, **kw) -> Wlan:
     return Wlan(constellation="qam16", code_rate="r34", oversample=m, **kw)
 
 
+@pytest.mark.parametrize("m", [1, 2, 4, 8])
+@pytest.mark.parametrize("mbps", RATES_MBPS)
+def test_every_face_is_wlans_ppdu_at_each_oversampling(mbps, m, tmp_path):
+    """Keywords, JSON and the CLI == ``Wlan.ppdu``, exactly, with the default
+    window.
+
+    The validation report's constellation error is measured on C's PPDU. It
+    is read as another face's only where this holds. It is the library
+    against itself, so it holds nothing to the standard. The control is
+    another rate's PPDU.
+    """
+
+    def ppdu(rate: int) -> np.ndarray:
+        w = Wlan(mbps=rate, oversample=m)
+        return w.ppdu(w.mpdu(OCTETS), 93)
+
+    want = ppdu(mbps)
+    other = ppdu(54 if mbps != 54 else 6)
+    given = {
+        "fs": m * FS,
+        "wlan": mbps,
+        "scrambler_init": 93,
+        "data": "pn:800:15",
+        "data_len": 800,
+    }
+    for got in _faces(given, tmp_path):
+        np.testing.assert_array_equal(got[: len(want)], want)
+        assert not np.any(got[len(want) :])
+        assert not np.array_equal(
+            got[320 * m : 480 * m], other[320 * m : 480 * m]
+        )
+
+
 @pytest.mark.parametrize(("fs", "m"), _RATES)
 def test_the_default_window_is_the_standards_100_ns(fs, m):
     """Unset is wlan's own default; ``window=0`` is wlan's rectangular PPDU."""

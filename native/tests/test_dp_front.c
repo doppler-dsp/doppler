@@ -13,6 +13,11 @@
  *      each of which must miss the bound: the wrong sign of the clock
  *      offset, no clock offset, a center one generator sample out, and
  *      another samples a symbol.
+ *      `--full`, which ctest doesn't run, adds the points inside the range:
+ *      -0.73, -0.31, +0.17 and +0.59 ppm, and a symbol in the middle of the
+ *      stream. Each is the same claim with the same controls. The centroid
+ *      covers every starting generator sample, so it covers every start on
+ *      one. These are the points tested, not every ppm or a finer start.
  *   3. Length: after 180,000 symbols the average's running sum reads
  *      silence as silence, to 1e-3 of the symbol amplitude. The symbols and
  *      the clock offset are there, so its rounding has had the whole
@@ -195,22 +200,32 @@ centroid (size_t k, int u, size_t d, size_t o0, size_t o1, int chan,
 }
 
 static void
-test_truth (void)
+test_truth (int full)
 {
   const struct
   {
     int    u;
     size_t d;
-  } rate[]           = { { 64, 8 }, { 60, 7 } };
-  const size_t ks[]  = { 40u, NSYM - 1u };
-  double       worst = 0.0;
+  } rate[]                        = { { 64, 8 }, { 60, 7 } };
+  static const double quick_ppm[] = { -1.0, 0.0, 1.0 };
+  static const double full_ppm[]
+      = { -1.0, -0.73, -0.31, 0.0, 0.17, 0.59, 1.0 };
+  static const size_t quick_k[] = { 40u, NSYM - 1u };
+  static const size_t full_k[]  = { 40u, NSYM / 2u, NSYM - 1u };
+  const double       *ppms      = full ? full_ppm : quick_ppm;
+  const size_t       *ks        = full ? full_k : quick_k;
+  const size_t        np        = full ? sizeof full_ppm / sizeof *full_ppm
+                                       : sizeof quick_ppm / sizeof *quick_ppm;
+  const size_t        nk        = full ? sizeof full_k / sizeof *full_k
+                                       : sizeof quick_k / sizeof *quick_k;
+  double              worst     = 0.0;
   for (size_t r = 0; r < 2; r++)
-    for (size_t ki = 0; ki < 2; ki++)
-      for (int p = -1; p <= 1; p++)
+    for (size_t ki = 0; ki < nk; ki++)
+      for (size_t pi = 0; pi < np; pi++)
         {
           const int    u = rate[r].u;
           const size_t d = rate[r].d, k = ks[ki], uz = (size_t)u;
-          const double ppm = (double)p;
+          const double ppm = ppms[pi];
           dp_doppler_channel_state_t *ch
               = dp_xnn (dp_doppler_channel_create ((double)u, 0.0, ppm, 0.0));
           const double c = centroid (k, u, d, 0, d, 1, ppm);
@@ -220,8 +235,8 @@ test_truth (void)
           if (e > worst)
             worst = e;
           if (e > TRUTH_BOUND)
-            DP_TEST_ERR ("  u %d d %zu k %zu ppm %+d: %.3e symbols\n", u, d, k,
-                         p, e);
+            DP_TEST_ERR ("  u %d d %zu k %zu ppm %+g: %.3e symbols\n", u, d, k,
+                         ppm, e);
           DP_CHECK (e <= TRUTH_BOUND);
 
           /* every starting sample names the same instant */
@@ -234,7 +249,7 @@ test_truth (void)
             }
 
           /* the controls, each the same claim with one thing wrong */
-          if (p != 0 && ki == 1)
+          if (ppm != 0.0 && ki + 1 == nk)
             {
               const double sg
                   = dp_front_center (k, uz, d, 0, 1, ch, -ppm) * (double)d;
@@ -250,8 +265,8 @@ test_truth (void)
           DP_CHECK (fabs (c - rt) / (double)u > TRUTH_BOUND);
           dp_doppler_channel_destroy (ch);
         }
-  printf ("  truth: worst error %.3e symbols (bound %.2e)\n", worst,
-          TRUTH_BOUND);
+  printf ("  truth: worst error %.3e symbols (bound %.2e), %zu points\n",
+          worst, TRUTH_BOUND, 2u * nk * np);
 
   /* 64 / 8 on one set of kept samples, through the channel and without it */
   for (int chan = 0; chan < 2; chan++)
@@ -331,10 +346,11 @@ test_length (void)
 }
 
 int
-main (void)
+main (int argc, char **argv)
 {
+  const int full = argc > 1 && strcmp (argv[1], "--full") == 0;
   test_blocks ();
-  test_truth ();
+  test_truth (full);
   test_length ();
   DP_TEST_END ("test_dp_front");
 }

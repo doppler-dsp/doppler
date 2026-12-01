@@ -9,7 +9,9 @@
  * The rows sweep the two knobs a caller actually chooses:
  *
  *   ted        the detector. Gardner needs the half-symbol strobe;
- *              the others differ in how many taps they touch per update
+ *              the others differ in how many taps they touch per update;
+ *              the derivative detector (#3491) also runs the converter's
+ *              derivative bank at every on-time strobe
  *   sps        samples per symbol. The loop runs per sample but updates
  *              per symbol, so a higher sps spreads the update cost over
  *              more samples and should read CHEAPER per sample -- the
@@ -67,12 +69,13 @@ main (void)
   printf ("block = %d samples, %d phases, span %d, %d rounds\n\n", BENCH_N,
           NUM_PHASES, SPAN, ITERATIONS);
 
-  const int         teds[2]  = { RATESYNC_TED_GARDNER, RATESYNC_TED_DTTL };
-  const char *const tname[2] = { "gardner", "dttl" };
+  const int teds[3]
+      = { RATESYNC_TED_GARDNER, RATESYNC_TED_DTTL, RATESYNC_TED_DERIVATIVE };
+  const char *const tname[3] = { "gardner", "dttl", "derivative" };
   const double      spss[2]  = { 4.0, 8.0 };
-  static double     t_st[2][2][ITERATIONS];
+  static double     t_st[3][2][ITERATIONS];
 
-  for (int d = 0; d < 2; d++)
+  for (int d = 0; d < 3; d++)
     for (int p = 0; p < 2; p++)
       {
         dp_ratesync_state_t *s
@@ -123,8 +126,10 @@ main (void)
 
   printf ("\n  Read the Msym/s column, not MSa/s, when sizing a link: the\n"
           "  loop runs per sample but delivers per symbol, so sps moves the\n"
-          "  two in opposite directions. dttl/gardner at sps=4 is %.2fx.\n",
-          min_sec (t_st[1][0], ITERATIONS) / min_sec (t_st[0][0], ITERATIONS));
+          "  two in opposite directions. dttl/gardner at sps=4 is %.2fx,\n"
+          "  derivative/gardner %.2fx.\n",
+          min_sec (t_st[1][0], ITERATIONS) / min_sec (t_st[0][0], ITERATIONS),
+          min_sec (t_st[2][0], ITERATIONS) / min_sec (t_st[0][0], ITERATIONS));
 
   (void)sink;
   free (x);

@@ -55,6 +55,8 @@
  * PAPR. Per Data symbol body (64 M samples): the fraction above 6, 8, 10 and
  * 12 dB with a Wilson 95% interval. Printed, not asserted.
  *
+ *   wlan_tx_quality --instrument  the estimator's own checks alone: spectra
+ *                                made here, and a tone. No PPDU.
  *   wlan_tx_quality              the full sweep, printed
  *   wlan_tx_quality --emit       the full sweep as CSV blocks
  *   wlan_tx_quality --check      the subset ctest runs (M = 4, w in {0, 8,
@@ -179,6 +181,269 @@ mask_levels (const dp_wlan_rate_t *r, unsigned m, unsigned w, unsigned ppdus,
   free (lin);
   dp_psd_kernel_free (&k);
   return out;
+}
+
+/* ── two published masks, over every offset ───────────────────────────────
+
+   ITU-R M.1450-4, figure 1, and ETSI TS 101 475 V1.3.1 (HIPERLAN/2),
+   5.8.2.2 and figure 18, draw one shape: straight lines in dB through 0 at
+   9 MHz, -20 at 11, -28 at 20 and -40 at 30, and flat past it, relative to
+   the highest level measured the same way. They differ in the resolution
+   bandwidth: 100 kHz and 1 MHz. Both ask for a 30 kHz video bandwidth,
+   which is NOT matched here: a mean of frames' power isn't a video filter,
+   and the resolution filter is a rectangle of bins, not an analyzer's. So a
+   margin below is this estimator's against a named mask. It is not a pass
+   of either document, nor anything about IEEE 802.11.
+
+   Two windows, and they aren't one another. The OFDM window is part of the
+   signal (dp_wlan_window_standard()). The ANALYSIS window is Hann, periodic,
+   and belongs to the estimator; analysis_checks() shows what it leaks. */
+typedef struct
+{
+  double *p; /* mean power a bin, DC at nfft / 2 */
+  size_t  nfft;
+  size_t  frames;
+  double  df; /* Hz a bin                          */
+} spec_t;
+
+static double
+public_mask_db (double f)
+{
+  static const double fx[4] = { 9e6, 11e6, 20e6, 30e6 };
+  static const double db[4] = { 0.0, -20.0, -28.0, -40.0 };
+  f                         = fabs (f);
+  if (f <= fx[0])
+    return db[0];
+  for (int i = 0; i < 3; i++)
+    if (f <= fx[i + 1])
+      return db[i] + (db[i + 1] - db[i]) * (f - fx[i]) / (fx[i + 1] - fx[i]);
+  return db[3];
+}
+
+static int
+spec_open (spec_t *s, dp_psd_kernel_t *k, unsigned m, int window)
+{
+  if (dp_psd_kernel_init (k, 512u * m, window, 0.0f, 8, 1.0) != DP_OK)
+    return 0;
+  s->nfft   = k->nfft;
+  s->frames = 0;
+  s->df     = 20e6 * m / (double)k->nfft;
+  s->p      = calloc (k->nfft, sizeof *s->p);
+  return s->p != NULL;
+}
+
+/* Frames of x[0 .. n), half overlapped, all of them inside it. */
+static void
+spec_add (spec_t *s, dp_psd_kernel_t *k, const cf *x, size_t n)
+{
+  float *lin = malloc (s->nfft * sizeof *lin);
+  if (!lin)
+    exit (2);
+  for (size_t a = 0; a + k->n <= n; a += k->n / 2u)
+    {
+      dp_psd_frame_linear (k, x + a, lin);
+      for (size_t i = 0; i < s->nfft; i++)
+        s->p[i] += lin[i];
+      s->frames++;
+    }
+  free (lin);
+}
+
+/* The least margin, in dB, under the mask with a resolution bandwidth of
+   `rbw` Hz, at every bin past +-9 MHz whose band is inside the spectrum, on
+   both sides; `*at` is where, Hz, and `*to` the highest offset judged. */
+static double
+mask_margin_db (const spec_t *s, double rbw, double *at, double *to)
+{
+  const long half = lround (0.5 * rbw / s->df), mid = (long)s->nfft / 2;
+  double    *band = malloc (s->nfft * sizeof *band);
+  double     sum = 0, peak = 0, worst = INFINITY;
+  if (!band)
+    exit (2);
+  /* band[c]: bins c - half .. c + half - 1 */
+  for (long i = 0; i < 2 * half; i++)
+    sum += s->p[i];
+  for (long c = half; c + half <= (long)s->nfft; c++)
+    {
+      band[c] = sum;
+      if (fabs ((double)(c - mid) * s->df) <= 9e6)
+        peak = fmax (peak, sum);
+      if (c + half < (long)s->nfft)
+        sum += s->p[c + half] - s->p[c - half];
+    }
+  *at = *to = 0;
+  for (long c = half; c + half <= (long)s->nfft; c++)
+    {
+      const double f = (double)(c - mid) * s->df;
+      if (fabs (f) <= 9e6)
+        continue;
+      *to             = fmax (*to, fabs (f));
+      const double lv = band[c] > 0 ? 10.0 * log10 (band[c] / peak) : -999.0;
+      if (public_mask_db (f) - lv < worst)
+        {
+          worst = public_mask_db (f) - lv;
+          *at   = f;
+        }
+    }
+  free (band);
+  return worst;
+}
+
+/* The bandwidth that holds 99% of the power (EN 300 328 V2.2.2, 4.3.2.7.2),
+   by leaving half a percent out on each side, which is our choice. */
+static double
+occupied_hz (const spec_t *s)
+{
+  double total = 0, run = 0;
+  size_t lo = 0, hi = s->nfft - 1;
+  for (size_t i = 0; i < s->nfft; i++)
+    total += s->p[i];
+  for (; run + s->p[lo] <= 0.005 * total; lo++)
+    run += s->p[lo];
+  for (run = 0; run + s->p[hi] <= 0.005 * total; hi--)
+    run += s->p[hi];
+  return (double)(hi - lo + 1) * s->df;
+}
+
+/* TS 101 475 V1.3.1, 5.8.2.3, HIPERLAN/2's: each of lines +-17 .. 26 within
+   +2 and -4 dB of the mean of lines +-1 .. 16. `pw` is each line's power,
+   index k + 26. */
+static int
+flat_ok (const double *pw)
+{
+  double mean = 0;
+  for (int k = 1; k <= 16; k++)
+    mean += (pw[26 + k] + pw[26 - k]) / 32.0;
+  for (int k = 17; k <= 26; k++)
+    for (int side = -1; side <= 1; side += 2)
+      {
+        const double d = 10.0 * log10 (pw[26 + side * k] / mean);
+        if (!(d <= 2.0 && d >= -4.0))
+          return 0;
+      }
+  return 1;
+}
+
+/* The instrument, before any PPDU. Spectra made here, whose answers are
+   known, and a tone through the same frames. None of it is a WLAN signal. */
+static void
+analysis_checks (void)
+{
+  static const double rbws[2] = { 100e3, 1e6 };
+  const unsigned      m       = 4;
+  for (int r = 0; r < 2; r++)
+    {
+      spec_t          s;
+      dp_psd_kernel_t k;
+      double          at, to;
+      if (!spec_open (&s, &k, m, DP_PSD_WINDOW_HANN))
+        exit (2);
+      const long mid  = (long)s.nfft / 2;
+      const long half = lround (0.5 * rbws[r] / s.df);
+
+      /* Flat in band, and one narrow line at an offset either side, on the
+         points and between them. Every band that holds it is judged at its
+         own center, so the line's limit is the lowest of theirs. 0.1 dB
+         under it is under, and 0.1 dB over it isn't. */
+      static const double fs_at[]
+          = { 9.8e6, 11e6, 15.5e6, 20e6, 25.2e6, 30e6, 36e6 };
+      for (size_t q = 0; q < sizeof fs_at / sizeof *fs_at; q++)
+        for (int side = -1; side <= 1; side += 2)
+          for (int over = 0; over <= 1; over++)
+            {
+              const long b   = side * lround (fs_at[q] / s.df);
+              double     lim = 0;
+              for (long c = b - half + 1; c <= b + half; c++)
+                if (fabs ((double)c * s.df) > 9e6)
+                  lim = fmin (lim, public_mask_db ((double)c * s.df));
+              /* in band to 8.3 MHz, so no band past 9.0 + 0.5 MHz has any
+                 of it but the first ones, whose limit is near 0 */
+              for (long c = -mid; c < mid; c++)
+                s.p[c + mid] = fabs ((double)c * s.df) < 8.3e6 ? 1.0 : 0.0;
+              s.p[b + mid] = (double)(2 * half)
+                             * pow (10.0, (lim + (over ? 0.1 : -0.1)) / 10.0);
+              const double got = mask_margin_db (&s, rbws[r], &at, &to);
+              DP_CHECK_MSG ((got < 0.0) == over,
+                            "a line just over the mask fails, and one just "
+                            "under doesn't");
+              DP_CHECK_MSG (!over || fabs (fabs (at) - fs_at[q]) <= rbws[r],
+                            "and it is found where it is");
+            }
+      DP_CHECK_MSG (to > 39e6 && to < 40e6, "M = 4 is judged to 40 MHz");
+
+      /* The analysis window: a tone at the top carrier, half a bin off, has
+         to read 10 dB under the lowest limit at every offset from 11 MHz.
+         CONTROL: no window (RECT) doesn't. */
+      static const int windows[2] = { DP_PSD_WINDOW_HANN, DP_PSD_WINDOW_RECT };
+      const size_t     n          = 4096u * m;
+      cf              *tone       = malloc (n * sizeof *tone);
+      if (!tone)
+        exit (2);
+      for (int w = 0; w < 2; w++)
+        {
+          spec_t          t;
+          dp_psd_kernel_t kt;
+          if (!spec_open (&t, &kt, m, windows[w]))
+            exit (2);
+          const double f = (26.0 * 312.5e3 + 0.5 * 20e6 / 512.0) / (20e6 * m);
+          for (size_t i = 0; i < n; i++)
+            tone[i] = (cf)cexp (2.0 * M_PI * f * (double)i * I);
+          spec_add (&t, &kt, tone, n);
+          double peak = 0, leak = 0;
+          for (long c = -mid + half; c + half <= mid; c++)
+            {
+              double band = 0;
+              for (long j = c - half; j < c + half; j++)
+                band += t.p[j + mid];
+              peak = fmax (peak, band);
+              if (fabs ((double)c * t.df) >= 11e6)
+                leak = fmax (leak, band);
+            }
+          const double db = 10.0 * log10 (leak / peak);
+          if (emit_csv)
+            printf ("%s%s,%.0f,%.1f\n",
+                    r || w ? "" : "# leakage\nwindow,rbw_hz,leak_db\n",
+                    w ? "rect" : "hann", rbws[r], db);
+          else
+            printf ("  analysis window %s, RBW %.0f kHz: a tone leaks "
+                    "%.1f dB at most from 11 MHz\n",
+                    w ? "RECT" : "HANN", rbws[r] / 1e3, db);
+          DP_CHECK_MSG ((db <= -50.0) == (w == 0),
+                        "Hann leaks 10 dB less than the lowest limit, and no "
+                        "window doesn't");
+          free (t.p);
+          dp_psd_kernel_free (&kt);
+        }
+      free (tone);
+
+      /* the 99% bandwidth of a flat band of 1000 bins is 990 of them */
+      for (long c = -mid; c < mid; c++)
+        s.p[c + mid] = c >= -500 && c < 500 ? 1.0 : 0.0;
+      DP_CHECK_MSG (fabs (occupied_hz (&s) / s.df - 990.0) <= 2.0,
+                    "99% of a flat band");
+      for (long c = -mid; c < mid; c++)
+        s.p[c + mid] = c >= -600 && c < 600 ? 1.0 : 0.0;
+      DP_CHECK_MSG (fabs (occupied_hz (&s) / s.df - 990.0) > 2.0,
+                    "control: a wider band is wider");
+      free (s.p);
+      dp_psd_kernel_free (&k);
+    }
+
+  /* flatness: each edge of +2 and -4 dB, on the first and last outer line of
+     each side, and an inner line isn't judged */
+  static const double edge[4] = { 1.9, 2.1, -3.9, -4.1 };
+  static const int    line[4] = { -26, -17, 17, 26 };
+  for (int e = 0; e < 4; e++)
+    for (int q = 0; q < 4; q++)
+      {
+        double pw[53];
+        for (int i = 0; i < 53; i++)
+          pw[i] = 1.0;
+        DP_CHECK (flat_ok (pw));
+        pw[26 + line[q]] = pow (10.0, edge[e] / 10.0);
+        DP_CHECK_MSG (flat_ok (pw) == (e % 2 == 0),
+                      "flatness just inside passes and just outside fails");
+      }
 }
 
 /* ── the EVM a window adds ──────────────────────────────────────────────── */
@@ -338,11 +603,17 @@ papr (const dp_wlan_rate_t *r, unsigned m, unsigned w, unsigned ppdus,
 int
 main (int argc, char **argv)
 {
-  int check = 0;
+  int check = 0, instrument = 0;
   for (int i = 1; i < argc; i++)
     {
+      instrument |= strcmp (argv[i], "--instrument") == 0;
       check |= strcmp (argv[i], "--check") == 0;
       emit_csv |= strcmp (argv[i], "--emit") == 0;
+    }
+  if (instrument)
+    {
+      analysis_checks ();
+      DP_TEST_END ("wlan_tx_quality --instrument");
     }
   const dp_wlan_rate_t r54   = { 6, WLAN_CODE_3_4 };
   const unsigned       ppdus = check ? 2u : 8u;

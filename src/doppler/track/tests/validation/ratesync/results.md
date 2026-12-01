@@ -93,7 +93,7 @@ The campaign's order is header first: enumerate what the header asserts, then as
 | C44 | a converter with no derivative bank is refused | C `test_derivative_refusals` (the bind and the error curve, each beside a converter that has the bank) |
 | C45 | a converter with no stable zero is refused | **ABSENT** — no plan the API accepts is known to reach it (#3521) |
 | C46 | create refuses m = 1 and an unknown detector, with no fallback to Gardner; Gardner stays the default | C `test_derivative_refusals` + Python `test_derivative_is_explicit_and_refused_where_it_cannot_run` |
-| C47 | it tracks random data where its tests run it, all at sps 8: the root-raised cosine at m 2, the rectangle, noiseless, at m 4 and 8 | C `test_derivative_settles_reduced`, `test_derivative_started_by_the_estimator`, `test_lifecycle` + `validate_ratesync_derivative_curve` |
+| C47 | it tracks random data where its tests run it: the root-raised cosine at m 2 (sps 8 in the validator, sps 4 in the reduced C pin), the rectangle, noiseless, at sps 8, m 4 and 8 | C `test_derivative_settles_reduced`, `test_derivative_started_by_the_estimator`, `test_lifecycle` + `validate_ratesync_derivative_curve` |
 | C48 | it does not start itself; RateSync's own start or a seed starts it (the header's example: the rectangle 3 samples late) | C `test_derivative_started_by_the_estimator` + the doctest |
 | C49 | RateSync accepts any even m for it; its tests run m 2, 4 and 8 | C `test_derivative_refusals` (m 2), `test_lifecycle` (m 4), `test_derivative_started_by_the_estimator` (m 8) |
 | C50 | it reads y, dy and cu at the strobe; the lock statistic reads the gate, as for the others | C `test_derivative_curve_reduced` (through push_pair) |

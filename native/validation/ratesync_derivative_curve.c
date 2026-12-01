@@ -9,7 +9,9 @@
  * on the root-raised cosine, too much for the instrumented suites. Reduced
  * copies stay in test_ratesync_core.c (test_derivative_curve_reduced,
  * test_derivative_settles_reduced), so the sanitizers, coverage and every
- * platform still run the detector's sign, slope and gain. These full
+ * platform still run the detector's sign, slope and gain; they read the
+ * root-raised cosine at sps 4, m 2, whose create is the cheaper one under
+ * a thread sanitizer, and these full checks keep it at 8/2. These full
  * versions run only in the `sweep validators` job: x86_64 Linux on the
  * pinned image.
  *

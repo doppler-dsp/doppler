@@ -64,6 +64,15 @@ The check cannot see a slip that is undone within one stretch, or anything in
 the first 500 symbols. It is one signal of random data: unchanging symbols
 are an open limit.
 
+## From C
+
+The same detector and start from C, on noiseless BPSK
+(`native/examples/ratesync_derivative_demo.c`):
+
+```c
+--8<-- "native/examples/ratesync_derivative_demo.c"
+```
+
 ## Reproduce
 
 ```sh

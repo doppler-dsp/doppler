@@ -312,9 +312,10 @@ RUFF_PATHS = .
 # versions); examples/*/docs/ is the docs stub `jm new` scaffolds for a nested
 # jm project, which `jm apply` recreates; src/doppler/.*/tests/validation/ holds
 # each object's results.md, written by that folder's own validate.py, so
-# reformatting it would drift against the next regeneration. vendor/ is not
-# ours.
-MD_EXCLUDE_RE = ^(vendor/|docs/c-api/|docs/example-projects/|docs/guide/wfmgen/options\.md$$|docs/benchmarks\.md$$|docs/.*/archive/|examples/[^/]+/docs/|src/doppler/(.*/)?tests/validation/)
+# reformatting it would drift against the next regeneration; a
+# characterization's sweeps/ is a saved run and its report, held byte for
+# byte. vendor/ is not ours.
+MD_EXCLUDE_RE = ^(vendor/|docs/c-api/|docs/example-projects/|docs/guide/wfmgen/options\.md$$|docs/benchmarks\.md$$|docs/.*/archive/|examples/[^/]+/docs/|src/doppler/(.*/)?tests/validation/|src/doppler/(.*/)?tests/characterization/.*/sweeps/)
 
 LINT_ruff        = $(RUFF) check --fix --unsafe-fixes $(RUFF_PATHS)
 LINT_ruff-format = $(RUFF) format $(RUFF_PATHS)

@@ -38,6 +38,10 @@ A run also fails if its level isn't 4 dB or its errors weren't counted.
 `check_sweep()` holds a saved folder to all of the above, and `report.py`
 renders one only if it does.
 
+`--bpsk` writes the simple case (`bpsk.py`): the loop's telemetry, symbol by
+symbol, on wfmgen's `bpsk`, into a new folder under `development/sweeps/`.
+It has no limit and is no part of the result.
+
 `--development` makes the same kind of folder from 8 short signals with
 their own seeds, under `development/sweeps/`. It is for the report's code,
 and is no part of the result.
@@ -482,6 +486,20 @@ def new_folder(commit: str, root: Path = SWEEPS) -> Path:
             return folder
 
 
+def bpsk_case(root: Path = DEVELOPMENT_SWEEPS) -> int:
+    """Write the simple BPSK case's CSVs into a new folder of `root`."""
+    # imported here: the sweep itself needs none of what it draws on
+    from doppler.track.tests.characterization.ratesync_4db import bpsk
+
+    n = 1
+    while (folder := root / f"bpsk-{n}").exists():
+        n += 1
+    folder.mkdir(parents=True)
+    bpsk.write(folder)
+    print(folder)
+    return 0
+
+
 def sweep(development: bool = False) -> int:
     """Make every run of the list and return 0 only when all of it holds."""
     test, signals, nsym = (
@@ -558,6 +576,8 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["--write-list"]:
         write_csv(RUNS, plan())
         sys.exit(0)
+    if sys.argv[1:] == ["--bpsk"]:
+        sys.exit(bpsk_case())
     if sys.argv[1:] == ["--development"]:
         sys.exit(sweep(development=True))
     sys.exit(sweep() if not sys.argv[1:] else 2)

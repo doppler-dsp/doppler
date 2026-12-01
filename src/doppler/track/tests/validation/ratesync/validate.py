@@ -2274,6 +2274,24 @@ def review(d: Data) -> None:
         "and another machine, toolchain or library build may give other "
         "numbers and bytes (#3527).",
     )
+    R.find(
+        "derivative_4db_timing",
+        "GAP",
+        "**the 0.0159 symbol timing claim at Es/N0 4 dB is not met** by the "
+        "derivative detector: rms 0.01616 symbol over 300 signals of 60 s, "
+        "one-sided 95% bounds 0.01604 to 0.01629, both above 0.0159; the "
+        "verdict is UNDECIDED rather than FAIL only because of B (3.18e-4), "
+        "against the provisional timing reference. Gardner at the same `bn` "
+        "reads 0.04168; the delivered bandwidth isn't measured (#3525), so "
+        "this is not a comparison at one bandwidth. Random data only; "
+        "unchanging symbols are an open limit (#3526). Scored after the "
+        "planned settling time, not proven settled. The per-signal figures "
+        "spread widest near 0 ppm clock error, cause not established "
+        "(#3530). One counted sweep, on commit 0217a3b6c; the figures and "
+        "labels are its "
+        "[report](../../characterization/ratesync_4db/sweeps/"
+        "0217a3b6c841-1/report/report.md).",
+    )
     R.md()
     R.table(
         ["finding", "verdict", "detail"],

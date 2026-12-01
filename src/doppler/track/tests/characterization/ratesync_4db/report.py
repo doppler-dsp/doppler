@@ -141,6 +141,82 @@ def _quartiles(values: list[float]) -> str:
     return f"{v[0]:.5f} | {mid:.5f} | {v[-1]:.5f}"
 
 
+def pooled_rms(rows: list[dict[str, str]]) -> float:
+    """Return the rms over signals, as the verdict takes it.
+
+    Examples
+    --------
+    >>> round(pooled_rms([{"rms": "0.01"}, {"rms": "0.02"}]), 5)
+    0.01581
+    """
+    return (sum(float(r["rms"]) ** 2 for r in rows) / len(rows)) ** 0.5
+
+
+def result(v: dict[str, str], by: dict[str, list[dict[str, str]]]) -> str:
+    """Return the result in words, from the saved rows and verdict alone.
+
+    Parameters
+    ----------
+    v : dict
+        `verdict.csv`'s row.
+    by : dict
+        Each detector's rows of `runs.csv`.
+
+    Returns
+    -------
+    str
+        The report's first section.
+    """
+    rms, lo, hi, b, limit = (
+        float(v[k]) for k in ("rms", "lo95", "hi95", "b", "limit")
+    )
+    verdict_ = v["verdict"]
+    claim = "is met" if verdict_ == "PASS" else "is not met"
+    where = ""
+    if lo > limit:
+        where = f" **Both bounds are above {limit:g}.**"
+        if verdict_ == "UNDECIDED":
+            where += (
+                f" The verdict is UNDECIDED rather than FAIL only because "
+                f"of B: the lower bound less B is {lo - b:.5f}."
+            )
+    out = [
+        "## Result",
+        "",
+        f"**The {limit:g} symbol claim {claim}** at Es/N0 4 dB. Derivative "
+        f"detector: rms {rms:.5f} symbol over {v['n']} signals, one-sided "
+        f"95% bounds {lo:.5f} to {hi:.5f}; verdict **{verdict_}**, against "
+        f"the provisional timing reference, B {b:g}.{where}",
+        "",
+        f"Gardner on the same signals at the same `bn`: rms "
+        f"{pooled_rms(by['gardner']):.5f} symbol (no verdict).",
+        "",
+        "| detector | rms, symbols | decision-error loss, dB (95%) | held | "
+        "slips | outputs out of tracking | latest valid, inputs (limit) |",
+        "| --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for d, r in by.items():
+        g = loss(r)
+        late = max(r, key=lambda x: int(x["valid_in"]))
+        out += [
+            f"| {d} | {pooled_rms(r):.5f} | {g['loss_db']:.4f} "
+            f"({g['low_db']:.4f} to {g['high_db']:.4f}) | "
+            f"{sum(x['held'] == '1' for x in r)} of {len(r)} | "
+            f"{sum(int(x['slips']) for x in r)} | "
+            f"{sum(int(x['lost']) for x in r)} | "
+            f"{late['valid_in']} ({late['within']}) |"
+        ]
+    out += [
+        "",
+        "Random data only; unchanging symbols are an open limit. Timing is "
+        "scored after the planned settling time, not proven settled. A "
+        "count of no slips can't see what the record doesn't hold (below). "
+        "The loss has no limit.",
+        "",
+    ]
+    return "\n".join(out)
+
+
 def text(folder: Path) -> str:
     """Return `report.md`'s text for a folder `check_sweep()` holds."""
     build = json.loads((folder / "build.json").read_text(encoding="utf-8"))
@@ -156,6 +232,13 @@ def text(folder: Path) -> str:
             "their own seeds, made to hold this report's code.",
             "",
         ]
+    out += [result(v, by)]
+    out += [
+        "_The Result section was added after the counted result was seen. It "
+        "only restates `runs.csv` and `verdict.csv`; the tables, labels and "
+        "figure below are made as they were at the sweep's commit._",
+        "",
+    ]
     out += [LABELS]
     out += [
         f"{build['signals']} signals of {build['nsym']} symbols, each run "

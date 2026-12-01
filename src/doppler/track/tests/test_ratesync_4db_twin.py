@@ -40,6 +40,7 @@ from doppler.track.tests.characterization.ratesync_4db.characterize import (
 from doppler.track.tests.characterization.ratesync_4db.report import (
     loss,
     report,
+    result,
 )
 
 if TYPE_CHECKING:
@@ -310,6 +311,47 @@ def test_the_report_says_what_it_must(tmp_path: Path) -> None:
     assert (folder / "report" / "rms.png").exists()
     # never written over
     assert report(folder) == 2
+
+
+def test_the_first_lines_say_whether_the_claim_is_met() -> None:
+    row = {
+        "rms": "0.0162",
+        "held": "1",
+        "slips": "0",
+        "lost": "0",
+        "valid_in": "3200",
+        "within": "32222",
+        "ber_errors": "1250",
+        "ber_symbols": "100000",
+        "esn0_scored_db": "4.0",
+    }
+    by = {"derivative": [row], "gardner": [row]}
+    v = {"n": "300", "b": "0.000318", "limit": "0.0159"}
+
+    def said(rms: float, lo: float, hi: float, verdict_: str) -> str:
+        return result(
+            {
+                **v,
+                "rms": str(rms),
+                "lo95": str(lo),
+                "hi95": str(hi),
+                "verdict": verdict_,
+            },
+            by,
+        )
+
+    undecided = said(0.01616, 0.01604, 0.01629, "UNDECIDED")
+    assert "claim is not met" in undecided
+    assert "Both bounds are above 0.0159" in undecided
+    assert "only because of B" in undecided
+    passed = said(0.0150, 0.0148, 0.0152, "PASS")
+    assert "claim is met" in passed
+    assert "Both bounds" not in passed
+    # a bound under the limit isn't said to be above it
+    assert "Both bounds" not in said(0.0159, 0.0158, 0.0160, "UNDECIDED")
+    failed = said(0.0200, 0.0198, 0.0202, "FAIL")
+    assert "Both bounds are above" in failed
+    assert "only because of B" not in failed
 
 
 def test_the_loss_is_the_error_counts() -> None:

@@ -1,0 +1,34 @@
+  ok   a run is held
+  ok   its level is 4 dB
+  ok   Gardner runs on the same signal
+  ok   a run is held
+  ok   its level is 4 dB
+  ok   a run is held
+  ok   its level is 4 dB
+  ok   a run is held
+  ok   its level is 4 dB
+  ok   a run is held
+  ok   its level is 4 dB
+  ok   a run is held
+  ok   its level is 4 dB
+  ok   a run is held
+  ok   its level is 4 dB
+  ok   a run is held
+  ok   its level is 4 dB
+  FAIL the timing error passes
+  ok   bad: the truth a symbol late isn't held
+  ok     and only the data shows it
+  ok   bad: a fade isn't held
+  ok     and it lost valid
+  ok   bad: 0.15 dB more noise isn't 4 dB
+  ok   the pairs' runs are held
+  ok   the pairs' good score passes
+  ok   bad: a steady offset fails
+  ok   bad: the wrong clock sign fails
+  ok   bad, edited: one output out of TRACKING isn't held
+  ok   bad, edited: a loss between two outputs isn't held
+  ok   put back, it is held
+  ok   bad, edited: valid one input late isn't held
+  ok   at the limit, it is held
+  ok   bad, edited: one missing output isn't held
+FAIL

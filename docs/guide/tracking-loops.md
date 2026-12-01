@@ -754,8 +754,8 @@ What a caller has to know before choosing it:
     (`configure_acquisition`) or `seed()` it near the eye; from far away it is
     not claimed to pull in.
 - **Where it is tested:** random data on the root-raised cosine at `m = 2`,
-    and the rectangle, noiseless, at `m = 4` and `8`. Nothing claims it
-    elsewhere, and nothing claims it tracks through long runs of unchanging
+    at 8 and 4 samples a symbol, and the rectangle, noiseless, at 8 samples
+    a symbol, `m = 4` and `8`. Nothing claims it elsewhere, and nothing claims it tracks through long runs of unchanging
     symbols ([#3526](https://github.com/doppler-dsp/doppler/issues/3526)).
 - **The bandwidth it delivers is not measured**
     ([#3525](https://github.com/doppler-dsp/doppler/issues/3525)): compare it

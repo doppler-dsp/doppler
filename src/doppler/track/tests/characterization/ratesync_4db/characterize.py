@@ -33,6 +33,14 @@ rectangle with a fractional samples a symbol, lock loss, and starts on
 noise alone: not run yet. Symbols that don't change, for long stretches,
 are not in the data, which is random.
 
+A run also fails if its level isn't 4 dB or its errors weren't counted.
+`check_sweep()` holds a saved folder to all of the above, and `report.py`
+renders one only if it does.
+
+`--development` makes the same kind of folder from 8 short signals with
+their own seeds, under `development/sweeps/`. It is for the report's code,
+and is no part of the result.
+
 Run it with `make validate-ratesync-4db-sweep`. It refuses to start without
 the estimator's 128-symbol threshold in the harness.
 """
@@ -63,6 +71,9 @@ GUARD = ROOT / "scripts" / "mem-guard.sh"
 #: 60 s at 3,000 symbols a second.
 NSYM = 180_000
 SIGNALS = 300
+#: What `--development` runs: its seeds' label, signals and length.
+DEVELOPMENT = ("development", 8, 20_000)
+DEVELOPMENT_SWEEPS = HERE / "development" / "sweeps"
 DETECTORS = ("derivative", "gardner")
 
 #: One run's limits, from a development run's cost (0.13 s and 24 MB), not
@@ -118,7 +129,9 @@ def draw(test: str, signal: int, what: str) -> int:
     return int.from_bytes(hashlib.sha256(label.encode()).digest()[:8], "big")
 
 
-def plan(test: str = "main", signals: int = SIGNALS) -> list[dict[str, str]]:
+def plan(
+    test: str = "main", signals: int = SIGNALS, nsym: int = NSYM
+) -> list[dict[str, str]]:
     """Return a test's runs, in order, as `runs.csv` has them.
 
     Parameters
@@ -127,6 +140,8 @@ def plan(test: str = "main", signals: int = SIGNALS) -> list[dict[str, str]]:
         The test whose seeds to draw.
     signals : int, optional
         How many signals; each has one run a detector.
+    nsym : int, optional
+        Each signal's length in symbols.
 
     Returns
     -------
@@ -144,7 +159,7 @@ def plan(test: str = "main", signals: int = SIGNALS) -> list[dict[str, str]]:
                 f"{2.0 * draw(test, s, 'ppm') / MASK - 1.0:.9f}",
                 draw(test, s, "pad") % 8,
                 draw(test, s, "front_o") % 8,
-                NSYM,
+                nsym,
                 "estimator",
             )
             rows.append(dict(zip(PLAN_COLUMNS, map(str, values))))
@@ -157,12 +172,18 @@ def read_csv(path: Path) -> list[dict[str, str]]:
         return list(csv.DictReader(f))
 
 
+def csv_text(rows: list[dict[str, str]]) -> str:
+    """Return rows as CSV text, with one set of columns, the first row's."""
+    f = io.StringIO()
+    w = csv.DictWriter(f, list(rows[0]), lineterminator="\n")
+    w.writeheader()
+    w.writerows(rows)
+    return f.getvalue()
+
+
 def write_csv(path: Path, rows: list[dict[str, str]]) -> None:
-    """Write rows with one set of columns, the first row's."""
-    with path.open("w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, list(rows[0]), lineterminator="\n")
-        w.writeheader()
-        w.writerows(rows)
+    """Write `csv_text()`'s rows to a file."""
+    path.write_text(csv_text(rows), encoding="utf-8", newline="")
 
 
 def seed_words(seed: int) -> set[int]:
@@ -250,6 +271,10 @@ def check_output(
         return "not this run's settings", row
     if row["ran"] != "1":
         return "incomplete", row
+    if row.get("at_4db") != "1":
+        return "its level isn't 4 dB", row
+    if not row.get("ber_symbols", "0").isdigit() or row["ber_symbols"] == "0":
+        return "its errors weren't counted", row
     if run["detector"] == "derivative" and (status != 0 or row["held"] != "1"):
         return "not held", row
     if status != 0:
@@ -274,7 +299,9 @@ def complete(
     return ""
 
 
-def verdict(rows: list[dict[str, str]]) -> tuple[int, str]:
+def verdict(
+    rows: list[dict[str, str]], signals: int = SIGNALS
+) -> tuple[int, str]:
     """Return the harness's timing verdict over the derivative's runs.
 
     Returns
@@ -284,7 +311,7 @@ def verdict(rows: list[dict[str, str]]) -> tuple[int, str]:
     """
     judged = [r for r in rows if r["detector"] == "derivative"]
     p = subprocess.run(
-        [str(HARNESS), "--planned-verdict", str(SIGNALS)],
+        [str(HARNESS), "--planned-verdict", str(signals)],
         input="".join(f"{r['rms']} {r['unknown']}\n" for r in judged),
         capture_output=True,
         text=True,
@@ -303,7 +330,71 @@ def git(*args: str) -> str:
     ).stdout.strip()
 
 
-def build_record(commit: str) -> dict[str, object]:
+def check_sweep(folder: Path) -> list[str]:
+    """Hold a saved sweep folder to its own list; return what doesn't hold.
+
+    It reads only the folder, but for the timing verdict, which the built
+    harness makes again from the saved rows. A run the sweep recorded as
+    failed is not a problem here; a record that doesn't say what the raw
+    output says is.
+
+    Parameters
+    ----------
+    folder : Path
+        A folder `sweep()` made.
+
+    Returns
+    -------
+    list of str
+        Empty when the saved records agree.
+    """
+    try:
+        build = json.loads((folder / "build.json").read_text(encoding="utf-8"))
+        planned = plan(build["test"], build["signals"], build["nsym"])
+        status = read_csv(folder / "status.csv")
+        rows = read_csv(folder / "runs.csv")
+        front = (folder / "front.txt").read_text(encoding="utf-8")
+    except (OSError, KeyError, ValueError) as e:
+        return [f"not a whole sweep folder: {e}"]
+    bad = []
+    if build["test"] == "main" and planned != read_csv(RUNS):
+        bad.append("its list isn't the committed one")
+    digest = hashlib.sha256(csv_text(planned).encode()).hexdigest()
+    if build["runs_sha256"] != digest:
+        bad.append("build.json's list isn't the one planned")
+    why = complete(planned, rows, status)
+    if why:
+        return [*bad, why]
+    raw = {p.name for p in (folder / "raw").iterdir()}
+    if raw != {f"{r['id']}.{e}" for r in planned for e in ("out", "err")}:
+        bad.append("raw/ isn't one output and one error file a run")
+    for run, line, row in zip(planned, status, rows):
+        try:
+            out = (folder / "raw" / f"{run['id']}.out").read_text(
+                encoding="utf-8"
+            )
+            err = (folder / "raw" / f"{run['id']}.err").read_text(
+                encoding="utf-8"
+            )
+        except OSError:
+            continue  # said above
+        why, raw_row = check_output(run, int(line["exit_status"]), out, err)
+        if why != line["failure"]:
+            bad.append(f"{run['id']}: status.csv doesn't say what raw/ does")
+        if raw_row != row:
+            bad.append(f"{run['id']}: runs.csv's row isn't raw/'s")
+    if not front.endswith("exit status 0\n"):
+        return [*bad, "the front end's truth didn't hold"]
+    _, text = verdict(rows, build["signals"])
+    saved = folder / "verdict.csv"
+    if not saved.exists() or saved.read_text(encoding="utf-8") != text:
+        bad.append("verdict.csv isn't the harness's verdict over runs.csv")
+    return bad
+
+
+def build_record(
+    commit: str, test: str, planned: list[dict[str, str]]
+) -> dict[str, object]:
     """Return what was built and how, with no machine's name or model."""
     keep = (
         "CMAKE_BUILD_TYPE",
@@ -328,6 +419,9 @@ def build_record(commit: str) -> dict[str, object]:
     cpu = Path("/proc/cpuinfo")
     return {
         "commit": commit,
+        "test": test,
+        "signals": len(planned) // len(DETECTORS),
+        "nsym": int(planned[0]["nsym"]),
         "machine": platform.machine(),
         "avx512": cpu.exists()
         and "avx512f" in cpu.read_text(encoding="utf-8"),
@@ -335,7 +429,7 @@ def build_record(commit: str) -> dict[str, object]:
         "cmake": cache,
         "python": platform.python_version(),
         "harness_sha256": hashlib.sha256(HARNESS.read_bytes()).hexdigest(),
-        "runs_sha256": hashlib.sha256(RUNS.read_bytes()).hexdigest(),
+        "runs_sha256": hashlib.sha256(csv_text(planned).encode()).hexdigest(),
         "time_limit_s": TIME_LIMIT_S,
         "memory_limit": MEMORY_LIMIT,
     }
@@ -357,11 +451,11 @@ def threshold_set() -> bool:
     return p.returncode == 2 and "threshold isn't set" not in p.stderr
 
 
-def new_folder(commit: str) -> Path:
+def new_folder(commit: str, root: Path = SWEEPS) -> Path:
     """Make and return this commit's next folder; it never reuses one."""
     n = 1
     while True:
-        folder = SWEEPS / f"{commit[:12]}-{n}"
+        folder = root / f"{commit[:12]}-{n}"
         try:
             (folder / "raw").mkdir(parents=True)
         except FileExistsError:
@@ -370,10 +464,14 @@ def new_folder(commit: str) -> Path:
             return folder
 
 
-def sweep() -> int:
+def sweep(development: bool = False) -> int:
     """Make every run of the list and return 0 only when all of it holds."""
-    planned = read_csv(RUNS)
-    if planned != plan():
+    test, signals, nsym = (
+        DEVELOPMENT if development else ("main", SIGNALS, NSYM)
+    )
+    root = DEVELOPMENT_SWEEPS if development else SWEEPS
+    planned = plan(test, signals, nsym) if development else read_csv(RUNS)
+    if not development and planned != plan():
         print("runs.csv isn't the planned list: nothing was run")
         return 2
     for binary in (HARNESS, FRONT):
@@ -391,9 +489,9 @@ def sweep() -> int:
         print(f"a run's own memory ceiling isn't proved: {why}")
         return 2
     commit = git("rev-parse", "HEAD")
-    folder = new_folder(commit)
+    folder = new_folder(commit, root)
     (folder / "build.json").write_text(
-        json.dumps(build_record(commit), indent=2) + "\n"
+        json.dumps(build_record(commit, test, planned), indent=2) + "\n"
     )
     failures = []
     front = subprocess.run(
@@ -428,7 +526,7 @@ def sweep() -> int:
     if why:
         failures.append(why)
     elif front.returncode == 0:
-        code, text = verdict(rows)
+        code, text = verdict(rows, signals)
         (folder / "verdict.csv").write_text(text)
         if code:
             failures.append("the timing error doesn't pass")
@@ -442,4 +540,6 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["--write-list"]:
         write_csv(RUNS, plan())
         sys.exit(0)
+    if sys.argv[1:] == ["--development"]:
+        sys.exit(sweep(development=True))
     sys.exit(sweep() if not sys.argv[1:] else 2)

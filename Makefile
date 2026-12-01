@@ -2038,7 +2038,7 @@ LOCAL_TARGETS = specan record-demo pool-record-write acq-surface-record \
                 issue-link-check bootstrap-cmd-check \
                 validate validate-py validate-c validate-check \
                 validate-async-receiver-sweep validate-async-pool-sweep validate-mpsk-receiver-pullin \
-                validate-ratesync-4db-sweep \
+                validate-ratesync-4db-sweep report-ratesync-4db \
                 validate-spellings-check \
                 test-sweep validation-time-baseline \
                 characterize characterization-check \
@@ -4088,7 +4088,12 @@ validate-mpsk-receiver-pullin: ## Re-run the MpskReceiver pull-in sweep into its
 # sweeps/. It refuses to start on a changed tree, or while the estimator's
 # 128-symbol threshold isn't set. It needs `make build` first.
 validate-ratesync-4db-sweep: ## Run RateSync's 4 dB sweep into a new folder of its records
-	$(UV) run python src/doppler/track/tests/characterization/ratesync_4db/characterize.py
+	$(UV) run python src/doppler/track/tests/characterization/ratesync_4db/characterize.py $(RATESYNC_4DB_ARGS)
+
+# The report of one saved sweep folder, written into a new report/ inside it.
+# It renders only a folder whose records agree (check_sweep()).
+report-ratesync-4db: ## Report a saved 4 dB sweep (SWEEP=<folder>)
+	$(UV) run python src/doppler/track/tests/characterization/ratesync_4db/report.py $(SWEEP)
 
 # Runs the real `validate-py` and `validate` with stub validators, so it runs
 # no real validator and no harness; see the script for how each case is

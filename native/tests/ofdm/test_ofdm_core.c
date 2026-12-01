@@ -209,6 +209,44 @@ dvb_worst (const cf *x, const cf *pts, uint32_t n, int kmax, uint32_t g,
   return worst;
 }
 
+/* Section 13's layout for the state's reject key, `v` one field changed (0 is
+   none). The window is 3 in all of them, so every blob has one size and only
+   the key can tell them apart. */
+#define N_VARY 22
+static dp_ofdm_state_t *
+vary_layout (int v)
+{
+  dp_ofdm_state_t *o       = dp_ofdm_create ();
+  const uint32_t   n       = v == 1 ? 16u : 8u;
+  uint8_t          map[16] = { 0 };
+  cf               gain[16], pol[3] = { 1.0f, -1.0f, 1.0f };
+  for (uint32_t i = 0; i < n; i++)
+    {
+      map[i]  = (uint8_t)(i != n / 2 && (i || v == 6));
+      gain[i] = v == 8 && i == 5 ? 2.0f : 1.0f;
+    }
+  if (v == 13)
+    pol[1] = 1.0f * I;
+  for (uint32_t c = 0; c < (v == 21 ? 3u : 2u); c++)
+    MUST (add_cls (o, n, map, n, v == 2 ? n - 1u : 0u, v == 3 ? 1u : 2u, 3u,
+                   v == 4 ? 2.0 : 1.0, gain, v == 7 ? 0u : n, v == 5 ? 3u : 2u,
+                   pol, v == 14 ? 3u : 2u)
+          == (int)c);
+  MUST (dp_ofdm_add_fixed (o, 0u, v == 9 ? 1u : 0u, v == 10 ? 2 : 3,
+                           v == 11 ? 2.0 : 1.0)
+        == 0);
+  if (v != 12)
+    MUST (dp_ofdm_add_fixed (o, 0u, 1u, -1, 2.0) == 0);
+  MUST (dp_ofdm_add_run (o, v == 15 ? 1u : 0u, v == 16 ? 5u : 4u,
+                         v == 17 ? 1u : OFDM_CP_DEFAULT, v == 18 ? 0u : 1u,
+                         v == 19 ? 1u : 0u)
+        == 0);
+  if (v == 20)
+    MUST (dp_ofdm_add_run (o, 0u, 1u, OFDM_CP_DEFAULT, 0u, 0u) == 1);
+  MUST (dp_ofdm_check (o) == 0);
+  return o;
+}
+
 int
 main (void)
 {
@@ -1516,6 +1554,227 @@ main (void)
                     "the 8-sample prefix");
       dp_ofdm_destroy (o);
     }
+
+  /* ── 13. Header claims no section above holds ───────────────────────────
+   * From the claim inventory of the whole header. Each has its wrong case. */
+
+  /* A body shorter than its transform is the transform's first samples, and
+   * its prefix is its own end. x[m] = j^m, of which the body is 1, j, -1.
+   * CONTROL: a prefix from the transform's end, -1, -j. */
+  {
+    const uint8_t    map4[4] = { 0, 0, 0, 1 };
+    const cf         one     = 1.0f;
+    const cf         want[5] = { I, -1.0f, 1.0f, I, -1.0f };
+    const cf         bad[2]  = { -1.0f, -I };
+    cf               out[5];
+    dp_ofdm_state_t *o = dp_ofdm_create ();
+    MUST (dp_ofdm_add_class (o, 4u, map4, 4u, 3u, 2u, 0u, 1.0, 1u) == 0);
+    MUST (dp_ofdm_add_run (o, 0u, 1u, OFDM_CP_DEFAULT, 0u, 0u) == 0);
+    DP_REQUIRE (dp_ofdm_modulate (o, &one, 1, out, 5) == 5);
+    for (int i = 0; i < 5; i++)
+      DP_CHECK_MSG (cabsf (out[i] - want[i]) < 1e-6f,
+                    "a body shorter than the transform, and its prefix");
+    DP_CHECK (cabsf (out[0] - bad[0]) > 1.0f
+              && cabsf (out[1] - bad[1]) > 1.0f);
+    dp_ofdm_destroy (o);
+  }
+
+  /* A polarity offset past the sequence wraps: element 5 of 3 is element 2.
+   * CONTROL: offset 4, element 1. */
+  {
+    const uint8_t  none8[8] = { 0 };
+    const cf       pol[3]   = { 1.0f, -1.0f, 2.0f * I };
+    const uint32_t off[3]   = { 5u, 2u, 4u };
+    cf             out[3][32];
+    for (int q = 0; q < 3; q++)
+      {
+        dp_ofdm_state_t *o       = dp_ofdm_create ();
+        const cf         none[1] = { 0 };
+        MUST (
+            add_cls (o, 8u, none8, 8u, 0u, 0u, 0u, 1.0, NULL, 0u, 1u, pol, 3u)
+            == 0);
+        MUST (dp_ofdm_add_fixed (o, 0u, OFDM_ALL_PHASES, 1, 1.0) == 0);
+        MUST (dp_ofdm_add_run (o, 0u, 4u, OFDM_CP_DEFAULT, off[q], 0u) == 0);
+        MUST (dp_ofdm_modulate (o, none, 0, out[q], 32) == 32);
+        dp_ofdm_destroy (o);
+      }
+    DP_CHECK_MSG (bit_equal (out[0], out[1], 32),
+                  "a polarity offset past the sequence wraps");
+    DP_CHECK (!bit_equal (out[0], out[2], 32));
+  }
+
+  /* A run's prefix may be the whole body: both halves are then the body.
+   * CONTROL: with a 4-sample prefix the first 4 aren't the body's first. */
+  for (uint32_t cp = 8; cp >= 4; cp -= 4)
+    {
+      cf               pts[6], out[16];
+      dp_ofdm_state_t *o = dp_ofdm_create ();
+      fill_points (pts, 6);
+      MUST (dp_ofdm_add_class (o, 8u, MAP8, 8u, 0u, 0u, 0u, 1.0, 1u) == 0);
+      DP_REQUIRE (dp_ofdm_add_run (o, 0u, 1u, cp, 0u, 0u) == 0);
+      DP_REQUIRE (dp_ofdm_modulate (o, pts, 6, out, 16) == 8u + cp);
+      DP_CHECK_MSG (bit_equal (out, out + cp, cp) == (cp == 8),
+                    "a run's prefix of the whole body");
+      dp_ofdm_destroy (o);
+    }
+
+  /* A window of the whole symbol, rendered: x[m] = j^m with a prefix of 2 is
+   * -1, -j, 1, j, -1, -j, all of it rising, then the transform's next six
+   * falling. CONTROL: the rise of a window of 5. */
+  {
+    const uint8_t    map4[4] = { 0, 0, 0, 1 };
+    const cf         one     = 1.0f;
+    const cf         x[4]    = { 1.0f, I, -1.0f, -I };
+    cf               out[6], tail[6];
+    double           off5 = 0;
+    dp_ofdm_state_t *o    = dp_ofdm_create ();
+    MUST (dp_ofdm_add_class (o, 4u, map4, 4u, 0u, 2u, 6u, 1.0, 1u) == 0);
+    MUST (dp_ofdm_add_run (o, 0u, 1u, OFDM_CP_DEFAULT, 0u, 0u) == 0);
+    DP_REQUIRE (dp_ofdm_modulate (o, &one, 1, out, 6) == 6);
+    DP_REQUIRE (dp_ofdm_finish (o, 6, tail, 6) == 6);
+    for (int j = 0; j < 6; j++)
+      {
+        const double s6 = sin (M_PI * (j + 0.5) / 12.0);
+        const double s5 = sin (M_PI * (j + 0.5) / 10.0);
+        const cf     v  = x[(j + 2) % 4];
+        DP_CHECK_MSG (cabsf (out[j] - v * (float)(s6 * s6)) < 1e-6f,
+                      "a window of the whole symbol rises over all of it");
+        DP_CHECK_MSG (cabsf (tail[j] - x[j % 4] * (float)(1.0 - s6 * s6))
+                          < 1e-6f,
+                      "and falls over as many samples past it");
+        off5 = fmax (off5, cabsf (out[j] - v * (float)(s5 * s5)));
+      }
+    DP_CHECK (off5 > 0.05);
+    dp_ofdm_destroy (o);
+  }
+
+  /* The map, the gains and the polarity are copied: changing the caller's
+   * arrays after each call changes nothing. CONTROL: a layout made from the
+   * changed arrays is another signal. */
+  {
+    cf out[3][32];
+    for (int q = 0; q < 3; q++)
+      {
+        uint8_t          map[8];
+        cf               gain[8], pol[2] = { 1.0f, -1.0f }, pts[12];
+        dp_ofdm_state_t *o = dp_ofdm_create ();
+        memcpy (map, MAP8, sizeof map);
+        for (int i = 0; i < 8; i++)
+          gain[i] = 1.0f;
+        fill_points (pts, 12);
+        if (q == 2)
+          {
+            map[1]  = OFDM_NULL;
+            map[0]  = OFDM_DATA;
+            gain[2] = 3.0f;
+            pol[1]  = I;
+          }
+        MUST (dp_ofdm_add_class (o, 8u, map, 8u, 0u, 2u, 0u, 1.0, 1u) == 0);
+        MUST (dp_ofdm_add_subcarrier_gain (o, 0u, gain, 8u) == 0);
+        MUST (dp_ofdm_add_polarity (o, 0u, pol, 2u) == 0);
+        MUST (dp_ofdm_add_fixed (o, 0u, OFDM_ALL_PHASES, 3, 1.0) == 0);
+        if (q == 1)
+          {
+            memset (map, 0, sizeof map);
+            memset (gain, 0, sizeof gain);
+            memset (pol, 0, sizeof pol);
+          }
+        MUST (dp_ofdm_add_run (o, 0u, 2u, OFDM_CP_DEFAULT, 0u, 0u) == 0);
+        DP_REQUIRE (dp_ofdm_modulate (o, pts, 10, out[q], 32) == 20);
+        dp_ofdm_destroy (o);
+      }
+    DP_CHECK_MSG (bit_equal (out[0], out[1], 20),
+                  "the map, the gains and the polarity are copied");
+    DP_CHECK (!bit_equal (out[0], out[2], 20));
+  }
+
+  /* Two fixed entries on one subcarrier in one phase are refused. CONTROL:
+   * in two phases they're accepted. */
+  for (uint32_t second = 0; second <= 1; second++)
+    {
+      dp_ofdm_state_t *o = dp_ofdm_create ();
+      MUST (dp_ofdm_add_class (o, 8u, MAP8, 8u, 0u, 0u, 0u, 1.0, 2u) == 0);
+      MUST (dp_ofdm_add_fixed (o, 0u, 0u, 2, 1.0) == 0);
+      MUST (dp_ofdm_add_fixed (o, 0u, second, 2, 1.0) == 0);
+      MUST (dp_ofdm_add_run (o, 0u, 1u, OFDM_CP_DEFAULT, 0u, 0u) == 0);
+      DP_CHECK_MSG ((dp_ofdm_check (o) < 0) == (second == 0),
+                    "two fixed entries on one subcarrier in one phase");
+      dp_ofdm_destroy (o);
+    }
+
+  /* modulate_max_out counts from where the render is. At the start the
+   * first symbol takes 5 points, and after it the next takes 4: so 4 and 5
+   * exchange places, each the other's control. */
+  {
+    dp_ofdm_state_t *o = make_layout (0u, 1.0);
+    cf               pts[5], out[10];
+    fill_points (pts, 5);
+    DP_CHECK (dp_ofdm_modulate_max_out (o, 4) == 0
+              && dp_ofdm_modulate_max_out (o, 5) == 10);
+    DP_REQUIRE (dp_ofdm_modulate (o, pts, 5, out, 10) == 10);
+    DP_CHECK_MSG (dp_ofdm_modulate_max_out (o, 4) == 10
+                      && dp_ofdm_modulate_max_out (o, 5) == 0,
+                  "modulate_max_out counts from the current position");
+    dp_ofdm_destroy (o);
+  }
+
+  /* The state's reject key covers every field of the layout: a blob made in
+   * one layout is refused by each that differs in one field. All the blobs
+   * have one size, so the size can't be what refuses. CONTROL: the layout
+   * with nothing changed accepts it. */
+  {
+    dp_ofdm_state_t *src = vary_layout (0);
+    cf               pts[8], out[16];
+    fill_points (pts, 8);
+    const size_t first = dp_ofdm_points_remaining (src) / 4u;
+    size_t       need  = 0;
+    for (size_t n = 1; n <= 8 && !need; n++)
+      if (dp_ofdm_modulate_max_out (src, n))
+        need = n;
+    DP_REQUIRE (first > 0 && need > 0);
+    MUST (dp_ofdm_modulate (src, pts, need, out, 16) > 0);
+    const size_t nb   = dp_ofdm_state_bytes (src);
+    void        *blob = malloc (nb);
+    MUST (blob != NULL);
+    dp_ofdm_get_state (src, blob);
+    for (int v = 0; v < N_VARY; v++)
+      {
+        dp_ofdm_state_t *dst    = vary_layout (v);
+        const int        before = dp_test_fails_;
+        DP_REQUIRE (dp_ofdm_state_bytes (dst) == nb);
+        DP_CHECK_MSG ((dp_ofdm_set_state (dst, blob) == DP_OK) == (v == 0),
+                      "a blob is refused by a layout that differs in one "
+                      "field, and accepted by its own");
+        if (dp_test_fails_ != before)
+          printf ("  layout variation %d\n", v);
+        dp_ofdm_destroy (dst);
+      }
+    free (blob);
+    dp_ofdm_destroy (src);
+  }
+
+  /* At an odd transform length the map's n_fft entries are k = -(n_fft / 2)
+   * to n_fft / 2 (integer division): 5 has -2 to 2, each of them placed.
+   * CONTROL: one past each end is refused, as a fixed entry. */
+  {
+    const uint8_t    map5[5] = { 1, 1, 1, 1, 1 };
+    cf               pts[5], out[5];
+    dp_ofdm_state_t *o = dp_ofdm_create ();
+    fill_points (pts, 5);
+    MUST (dp_ofdm_add_class (o, 5u, map5, 5u, 0u, 0u, 0u, 1.0, 1u) == 0);
+    MUST (dp_ofdm_add_run (o, 0u, 1u, OFDM_CP_DEFAULT, 0u, 0u) == 0);
+    DP_REQUIRE (dp_ofdm_modulate (o, pts, 5, out, 5) == 5);
+    for (int k = -2; k <= 2; k++)
+      DP_CHECK_MSG (
+          close_c (coef (out, 5u, k), (double _Complex)pts[k + 2], 4e-6),
+          "an odd length's subcarriers, both ends included");
+    DP_CHECK_MSG (dp_ofdm_add_fixed (o, 0u, 0u, 2, 1.0) == 0
+                      && dp_ofdm_add_fixed (o, 0u, 0u, -2, 1.0) == 0,
+                  "a fixed entry at each end of an odd length");
+    DP_CHECK (dp_ofdm_add_fixed (o, 0u, 0u, 3, 1.0) < 0
+              && dp_ofdm_add_fixed (o, 0u, 0u, -3, 1.0) < 0);
+    dp_ofdm_destroy (o);
+  }
 
   DP_TEST_END ("test_ofdm_core");
 }

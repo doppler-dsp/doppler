@@ -280,7 +280,8 @@ rectangular one, by asking.
 **What a default caller sees.** The symbol boundaries are cross-faded over
 `2 * M` samples and the PPDU is `2 * M` samples longer (`dp_wlan_ppdu_len`
 adds the window); at `M = 1` that is 2 samples. At 54 Mb/s and `M = 4` it
-is at least 7.9 dB under three reference levels, at 11, 20 and 30 MHz
+reads at least 7.9 dB under three reference levels, at 11, 20 and 30 MHz,
+relative to the measured in-band peak, which can read high
 (finding `default_window_fails_mask` in
 `src/doppler/wlan/tests/validation/wlan/results.md`), and the rectangular
 window is above the one at 30 MHz. Those levels aren't checked against the

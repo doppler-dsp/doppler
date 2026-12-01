@@ -40,7 +40,7 @@ The header's prose claims were mapped onto the C test before anything was measur
 | the map, the gains and the polarity are copied | C section 13 | changing the caller's arrays changes nothing; a layout built from different arrays renders another signal |
 | two fixed entries on one subcarrier in one phase are refused | C section 13 | the same two entries in two phases are accepted |
 | modulate_max_out counts from the render's current position | C section 13 | 4 and 5 points swap answers after the first symbol |
-| the state's reject key covers the whole layout | C section 13 | 22 layouts, each changed in one way and all with one blob size, refuse the blob; the unchanged layout accepts it |
+| the state's reject key, for two classes and two runs: each value has one other, so this isn't every value or byte, and n_fft, the counts and the gains' absence can't change alone | C section 13 | 106 layouts with one blob size refuse it: one value changed, for each class, run and map entry and for both parts of each gain, polarity element and fixed value, or more where a count can't change alone. The unchanged layout accepts it |
 | an odd transform length's subcarriers are -(n_fft / 2) to n_fft / 2 (integer division) | C section 13 | n_fft = 5: all five are placed, and fixed entries at -2 and 2 are accepted; -3 and 3 are refused |
 
 

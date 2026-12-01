@@ -1315,8 +1315,9 @@ wasn't. It is two comments on #3528, the
 (149 checks, on Linux x86_64) and its
 [follow-up](https://github.com/doppler-dsp/doppler/issues/3528#issuecomment-7316337418)
 (281, the first's 149 included, on a platform it doesn't name). Downstream
-ran them; we didn't. Their tests and report are outside this repository, and
-weren't committed there when they were recorded. The record says it is "not
+ran them; we didn't. Their tests and report are outside this
+repository. Both runs used test and report changes that weren't committed
+there yet. The record says it is "not
 full IEEE 802.11 or RF-transmitter certification". It covers that release
 and no other commit, so matching IEEE 802.11 isn't certified for this one,
 and the checks need to run again on a release commit.

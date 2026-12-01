@@ -1782,3 +1782,15 @@ name = "Feedforward symbol-timing estimate, from Python"
 unit = "sample"
 definition = "SymbolTimingEstimator.estimate on a 65,536-sample block at 4 samples per symbol, per input sample."
 samples = 1
+
+["c:ratesync::steps[derivative,sps=4]"]
+name = "RateSync, derivative timing detector, 4 samples a symbol"
+unit = "sample"
+definition = "RateSync with the opt-in derivative timing detector on the root-raised cosine at m 2, 1,024 phases, over a 65,536-sample modulated block; throughput counts input samples."
+samples = 1
+
+["c:ratesync::steps[derivative,sps=8]"]
+name = "RateSync, derivative timing detector, 8 samples a symbol"
+unit = "sample"
+definition = "RateSync with the opt-in derivative timing detector on the root-raised cosine at m 2, 1,024 phases, over a 65,536-sample modulated block; throughput counts input samples."
+samples = 1

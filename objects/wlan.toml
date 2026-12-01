@@ -54,11 +54,11 @@ doc = "The data rate at 20 MHz in Mb/s, as Table 17-6 prints it: 6, 9, 12, 18, 2
 [[wlan.init_params]]
 name = "window"
 type = "uint32_t"
-# WLAN_WINDOW_STANDARD (UINT32_MAX): the standard's transition, resolved by
+# WLAN_WINDOW_STANDARD (UINT32_MAX): the 100 ns default, resolved by
 # dp_wlan_window_resolve. jm 0.133.1 names the constant: default_raw
 # (just-makeit#2697).
 default_raw = "WLAN_WINDOW_STANDARD"
-doc = "The default is the standard's 100 ns transition, `2 * oversample` samples; 0 is no window. Otherwise the window length in samples at the OUTPUT rate, 0 to 80 times `oversample`: the cross-fade at each OFDM symbol boundary of the PPDUs `ppdu` renders. Above the `16 * oversample` guard interval the cross-fade reaches into the symbol body."
+doc = "The default is 100 ns, `2 * oversample` samples; 0 is no window. Otherwise the window length in samples at the OUTPUT rate, 0 to 80 times `oversample`: the cross-fade at each OFDM symbol boundary of the PPDUs `ppdu` renders. Above the `16 * oversample` guard interval the cross-fade reaches into the symbol body."
 
 [[wlan.init_params]]
 name = "oversample"

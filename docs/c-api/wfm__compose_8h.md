@@ -213,7 +213,7 @@ _Multi-segment waveform composer (Phase B)._ [More...](#detailed-description)
 | ---: | :--- |
 | define  | [**WFM\_NUM\_SAMPLES\_PLAIN**](wfm__compose_8h.md#define-wfm_num_samples_plain)  `((size\_t)1024)`<br>_A plain segment's on-time when its_ `num_samples` _is 0 and no source sets one: what_`--count` _, a scene and_`Segment` _default to._ |
 | define  | [**WFM\_SEGMENT\_FS\_DEFAULT**](wfm__compose_8h.md#define-wfm_segment_fs_default)  `1.0`<br>_A segment's sample rate when none is given, Hz: 1.0, every frequency normalised. The manifest default of_ `wfm_segment_t.fs` _(_`WFM_SEGMENT_DEFAULTS` _), named so the ofdm rule reads a name: for an ofdm source it reads as unset and becomes the bandwidth (_[_**dp\_wfm\_source\_ofdm\_defaults()**_](wfm__compose_8h.md#function-dp_wfm_source_ofdm_defaults) _). A test holds the two equal._ |
-| define  | [**WFM\_WINDOW\_UNSET**](wfm__compose_8h.md#define-wfm_window_unset)  `SIZE\_MAX`<br>_The_ `window` _of an ofdm source that nobody set: the standard's 100 ns transition,_`2 * fs / bandwidth` _samples._ |
+| define  | [**WFM\_WINDOW\_UNSET**](wfm__compose_8h.md#define-wfm_window_unset)  `SIZE\_MAX`<br>_The_ `window` _of an ofdm source that nobody set: the 100 ns default,_`2 * fs / bandwidth` _samples._ |
 
 ## Detailed Description
 
@@ -4391,7 +4391,7 @@ _A segment's sample rate when none is given, Hz: 1.0, every frequency normalised
 
 ### define WFM\_WINDOW\_UNSET 
 
-_The_ `window` _of an ofdm source that nobody set: the standard's 100 ns transition,_`2 * fs / bandwidth` _samples._
+_The_ `window` _of an ofdm source that nobody set: the 100 ns default,_`2 * fs / bandwidth` _samples._
 ```C++
 #define WFM_WINDOW_UNSET `SIZE_MAX`
 ```

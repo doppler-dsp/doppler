@@ -130,8 +130,8 @@ typedef enum
 } wfm_bitmod_t;
 
 /**
- * @brief The `window` of an ofdm source that nobody set: the standard's 100 ns
- *        transition, `2 * fs / bandwidth` samples.
+ * @brief The `window` of an ofdm source that nobody set: the 100 ns
+ *        default, `2 * fs / bandwidth` samples.
  *
  * It is the manifest default of `wfm_source_t.window`, so a source a face
  * builds starts unset, and `0` stays the explicit rectangular window (a C
@@ -496,9 +496,10 @@ typedef struct {
     size_t window; /**< For type=ofdm: the transition window in samples at
                             the output rate, 0 for none, at most 80 times fs
                             over bandwidth (the shortest OFDM symbol). Unset
-                            (WFM_WINDOW_UNSET, 2**64 - 1) is the standard's
-                            100 ns, 2 * fs / bandwidth samples; a scene or a
-                            record written from the source holds that count.
+                            (WFM_WINDOW_UNSET, 2**64 - 1) is the 100 ns
+                            default, 2 * fs / bandwidth samples; a scene or
+                            a record written from the source holds that
+                            count.
                             A Synth reads that count at its fs, so an
                             unset window reads 2, 4 or 8 at 1, 2 or 4 times
                             the bandwidth; at an fs with no oversampling the

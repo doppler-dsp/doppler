@@ -832,7 +832,8 @@ clock_ok (const wfm_source_t *s, double bandwidth, double us)
 
 /* The 20, 10 and 5 MHz clocks at all eight rates. At 10 MHz the preamble is
    32 us, SIGNAL 8 us and a Data symbol 8 us, and the N_DBPS are these
-   (printed in ETSI EN 302 663 V1.3.1, annex C, tables C.1 and C.2). At 20
+   (printed in ETSI EN 302 663 V1.3.1, annex C, tables C.1 and C.2, which
+   describes IEEE 802.11-2016, so it isn't independent of it). At 20
    and 5 MHz they are those times scaled by the clock, which no source here
    prints for 5 MHz. The samples can't show a wrong clock: they are the same
    at one M. CONTROL: each source against the next clock's times fails. */
@@ -1170,7 +1171,7 @@ test_the_mac_header_is_a_key (void)
 }
 
 /* The default window: a source nobody gave a window renders with the
-   standard's 100 ns transition, `2 * fs / bandwidth` samples, which is what
+   100 ns default, `2 * fs / bandwidth` samples, which is what
    wlan's own default gives at the same M; an explicit 0 stays rectangular. */
 static int
 test_the_default_window_is_the_standards_100_ns (void)

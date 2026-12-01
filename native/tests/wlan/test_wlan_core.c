@@ -18,10 +18,11 @@
  * recurrence, the BCC by its generators' impulse response, and the pilot
  * polarity by the 127 values ETSI TS 101 475 V1.3.1 prints, with a shift
  * register written here as a second check. That SIGNAL takes the first of
- * them is not checked. Section 13 runs all eight rates to the finished
- * samples against a chain written in this file. The comment above
- * ref_rate_t says which source prints each of its rules, and which of them
- * none does.
+ * them is not checked. Section 13 compares all eight rates with a
+ * chain written in this file: the bits, the points, and the samples of the
+ * L-STF, L-LTF, SIGNAL and Data at M = 1 and 2, with no window. The comment
+ * above ref_rate_t says which source prints each of its rules, and which of
+ * them none does.
  *
  * Sections:
  *   1. Rates: the counts the checked numbers give, and the symbol count
@@ -36,7 +37,8 @@
  *   10. Power, scale, oversampling, the window, the object and its refusals
  *   11. The scrambler's seed, for all 127 states
  *   12. The stages on the object, their refusals, and rate resolution
- *   13. All eight rates, to the finished samples, against a chain written here
+ *   13. All eight rates against a chain written here: the bits, the points,
+ *       and the samples of every field at M = 1 and 2 with no window
  */
 #include "doppler/dp_interleave.h"
 #include "doppler/mpsk/mpsk_core.h"
@@ -96,8 +98,11 @@ mask_from_sent (const char *const *sent, size_t n)
  *     sequences (5.7.1). Its 9/16 rate, P1 puncturing and bursts aren't
  *     802.11's and aren't used.
  *   - printed in Keysight 5988-3762, table 3.1.1 (p. 26), an application
- *     note: each 20 MHz rate's modulation, code rate, N_BPSC, N_CBPS and
- *     N_DBPS.
+ *     note that gives 802.11a's values, so it isn't independent of IEEE: each
+ * 20 MHz rate's modulation, code rate, N_BPSC, N_CBPS and N_DBPS.
+ *   - NOT INDEPENDENT OF IEEE: the next two repeat or describe its values.
+ *     ES 202 663 takes its rates from IEEE 802.11:2007. EN 302 663's annex
+ *     C is informative and describes IEEE 802.11-2016.
  *   - printed in ETSI ES 202 663 V1.1.0 (a FINAL DRAFT), table 3: the RATE
  *     bits, modulation, code rate and the rates at 20 and 10 MHz.
  *   - printed in ETSI EN 302 663 V1.3.1, annex C: the modulation, code rate,
@@ -111,9 +116,9 @@ mask_from_sent (const char *const *sent, size_t n)
  *     PSDU, and SIGNAL takes p_0. TS 101 475 gives one p_n to each payload
  *     symbol and has no SIGNAL field, so it can't show where SIGNAL is.
  *
- * A match with another standard supports a rule. It doesn't show that this
+ * A match with another document supports a rule. It doesn't show that this
  * library meets IEEE 802.11.
- * So it can't see a rule that this file and the library misread alike. */
+ * Nor can this chain see a rule that it and the library misread alike. */
 typedef struct
 {
   unsigned       bpsc;
@@ -124,7 +129,7 @@ typedef struct
   size_t         pad_max; /* the most any length pads, found by a
                              search over 1 to 4095 in section 13        */
   int      modulation;    /* 0 BPSK, 1 QPSK, 2 16-QAM, 3 64-QAM         */
-  unsigned cbps;          /* EN 302 663, table C.1                      */
+  unsigned cbps;          /* Keysight 5988-3762, table 3.1.1           */
   unsigned mbps, kbps10;  /* ES 202 663, table 3, at 20 and 10 MHz      */
 } ref_rate_t;
 
@@ -349,58 +354,207 @@ typedef struct
 static const ref_pilots_t REF_PILOTS
     = { { -21, -7, 7, 21 }, { 1, 1, 1, -1 }, 127, 0 };
 
-/* The subcarriers of SIGNAL and every Data symbol that aren't the
- * reference's, by a naive DFT in double of each symbol's last 64 samples:
- * pilots in `*bad_p`, and data and null ones in the return.
- *
- * The tolerance is 1e-5 of the l2 norm of the symbol's reference grid, set
- * before this was run. A 64-point float32 render is within 9.3e-6 of the
- * exact sum in relative l2 (test_ofdm_core.c, section 11), by Parseval no
- * subcarrier is out by more than that whole error, and the rest is above the
- * points' own rounding. Two 64-QAM points are 0.31 apart, against at most
- * 1.1e-4. */
-static size_t
-grid_errors (const float _Complex *x, const ref_ppdu_t *f,
-             const ref_pilots_t *pl, size_t *bad_p)
+/* S_B and S_C, k = -26 .. 26, as TS 101 475 V1.3.1, 5.7.1, prints them: S_B
+ * is this sign times (1 + j) sqrt (13/6), S_C is this. They are the L-STF's
+ * and the L-LTF's values (Eq. (17-6) and (17-8), checked by hand, #3109). */
+static const int ETSI_SB[53]
+    = { 0,  0, 1, 0, 0, 0, -1, 0, 0, 0, 1, 0, 0,  0, -1, 0, 0,  0,
+        -1, 0, 0, 0, 1, 0, 0,  0, 0, 0, 0, 0, -1, 0, 0,  0, -1, 0,
+        0,  0, 1, 0, 0, 0, 1,  0, 0, 0, 1, 0, 0,  0, 1,  0, 0 };
+static const int ETSI_SC[53]
+    = { 1,  1,  -1, -1, 1,  1, -1, 1,  -1, 1, 1,  1,  1,  1, 1,  -1, -1, 1,
+        1,  -1, 1,  -1, 1,  1, 1,  1,  0,  1, -1, -1, 1,  1, -1, 1,  -1, 1,
+        -1, -1, -1, -1, -1, 1, 1,  -1, -1, 1, -1, 1,  -1, 1, 1,  1,  1 };
+
+/* The most a subcarrier read from 64 M samples by bins_out() can be out by,
+ * as a share of the l2 norm of everything in the symbol. A symbol's render
+ * is within this share of the exact sum in relative l2, and by Parseval no
+ * one subcarrier is out by more than the whole error. With L = log2 (64 M)
+ * and u = 2^-24:
+ *   L eta / (1 - L eta)  the float32 transform (test_ofdm_core.c, section
+ *                        11, which derives eta)
+ *   + u                  the multiply by the scale
+ *   + u                  the scale, 1 / sqrt (52), made a float
+ *   + 2 u                a point's, or the L-STF value's, own rounding
+ * That is 9.41e-6 at M = 1 and 1.09e-5 at M = 2. The limits, set before they
+ * were first used, are 1e-5 and 1.2e-5. Two 64-QAM points are 0.31 apart,
+ * and the largest norm makes either limit at most 1.3e-4. */
+static double
+grid_bound (unsigned m)
 {
-  static double _Complex w[64];
-  size_t bad = 0;
-  for (int i = 0; i < 64; i++)
-    w[i] = cexp (-TWOPI * i / 64.0 * I);
-  *bad_p = 0;
-  for (size_t s = 0; s <= f->n_sym; s++)
+  const double u = ldexp (1.0, -24), mu = 20.0 * u;
+  const double g4  = 4.0 * u / (1.0 - 4.0 * u);
+  const double eta = mu + g4 * (sqrt (2.0) + mu);
+  const double el  = log2 (64.0 * m) * eta;
+  return el / (1.0 - el) + 4.0 * u;
+}
+
+static double
+grid_limit (unsigned m)
+{
+  return m == 1 ? 1e-5 : 1.2e-5;
+}
+
+/* All 64 M subcarriers of `body`, by a naive DFT in double over its 64 M
+ * samples, against `want` (index k + 32 M), at the scale 1 / sqrt (52) that
+ * holds at every M. `out[i]` is 1 for each that isn't; returns how many.
+ * M is 1 or 2. */
+enum
+{
+  GRID_MAX = 128
+};
+
+static size_t
+bins_out (const float _Complex *body, unsigned m, const double _Complex *want,
+          uint8_t *out)
+{
+  static double _Complex w[2][GRID_MAX];
+  static int made;
+  const int  n    = 64 * (int)m;
+  double     norm = 0;
+  size_t     bad  = 0;
+  if (!made)
+    for (int q = 0; q < 2; q++)
+      for (int i = 0; i < 64 << q; i++)
+        w[q][i] = cexp (-TWOPI * i / (double)(64 << q) * I);
+  made = 1;
+  for (int i = 0; i < n; i++)
+    norm += creal (want[i] * conj (want[i]));
+  for (int k = -n / 2; k < n / 2; k++)
     {
-      const float _Complex *body = x + 320 + 80 * s + 16;
-      const double p = ETSI_PN[(pl->first + s) % pl->period] == '-' ? -1 : 1;
-      double _Complex want[64] = { 0 };
-      uint8_t is_pilot[64]     = { 0 };
-      size_t  d                = 0;
-      double  norm             = 0;
-      for (int i = 0; i < 4; i++)
-        {
-          is_pilot[pl->k[i] + 32] = 1;
-          want[pl->k[i] + 32]     = pl->v[i] * p;
-        }
-      for (int k = -26; k <= 26; k++)
-        if (k && !is_pilot[k + 32])
-          want[k + 32] = f->pts[48 * s + d++];
-      for (int i = 0; i < 64; i++)
-        norm += creal (want[i] * conj (want[i]));
-      for (int k = -32; k < 32; k++)
-        {
-          double _Complex acc = 0;
-          for (int m = 0; m < 64; m++)
-            acc += (double _Complex)body[m] * w[(unsigned)(k * m) & 63u];
-          acc *= sqrt (52.0) / 64.0;
-          if (cabs (acc - want[k + 32]) <= 1e-5 * sqrt (norm))
-            continue;
-          if (is_pilot[k + 32])
-            ++*bad_p;
-          else
-            bad++;
-        }
+      double _Complex acc = 0;
+      for (int i = 0; i < n; i++)
+        acc += (double _Complex)body[i]
+               * w[m - 1][(unsigned)(k * i) & (unsigned)(n - 1)];
+      acc *= sqrt (52.0) / (double)n;
+      out[k + n / 2]
+          = cabs (acc - want[k + n / 2]) > grid_limit (m) * sqrt (norm);
+      bad += out[k + n / 2];
     }
   return bad;
+}
+
+/* Where subcarrier k's value is looked for: bin k, or bin 64 M + k when k is
+ * negative. `alias` is the wrong case, bin 64 + k whatever M is. Both give
+ * the same samples at every M-th instant, so only all 64 M samples tell
+ * them apart. */
+static int
+grid_at (int k, unsigned m, int alias)
+{
+  return (alias && k < 0 ? 64 + k : k) + 32 * (int)m;
+}
+
+/* The subcarriers of SIGNAL and every Data symbol of `x`, a PPDU at M with
+ * no window, that aren't the reference's: pilots in `*bad_p`, and data and
+ * null ones in the return. */
+static size_t
+grid_errors (const float _Complex *x, unsigned m, const ref_ppdu_t *f,
+             const ref_pilots_t *pl, int alias, size_t *bad_p)
+{
+  size_t bad = 0;
+  *bad_p     = 0;
+  for (size_t s = 0; s <= f->n_sym; s++)
+    {
+      const double p = ETSI_PN[(pl->first + s) % pl->period] == '-' ? -1 : 1;
+      double _Complex want[GRID_MAX] = { 0 };
+      uint8_t is_pilot[GRID_MAX]     = { 0 }, out[GRID_MAX];
+      size_t  d                      = 0;
+      for (int i = 0; i < 4; i++)
+        {
+          is_pilot[grid_at (pl->k[i], m, alias)] = 1;
+          want[grid_at (pl->k[i], m, alias)]     = pl->v[i] * p;
+        }
+      for (int k = -26; k <= 26; k++)
+        if (k && !is_pilot[grid_at (k, m, alias)])
+          want[grid_at (k, m, alias)] = f->pts[48 * s + d++];
+      bins_out (x + (size_t)m * (320 + 80 * s + 16), m, want, out);
+      for (unsigned i = 0; i < 64u * m; i++)
+        if (out[i] && is_pilot[i])
+          ++*bad_p;
+        else
+          bad += out[i];
+    }
+  return bad;
+}
+
+/* What a training field could be in place of its printed sequence. */
+enum
+{
+  TRAIN_PRINTED,
+  TRAIN_MIRRORED, /* k and -k exchanged           */
+  TRAIN_SCALED,   /* 1% over                      */
+  TRAIN_ALIAS     /* negative k at 64 + k (M > 1) */
+};
+
+/* The subcarriers of both 64 M-sample periods of the finished L-STF, or of
+ * the L-LTF's two long symbols (`ltf`), that aren't the printed sequence's. */
+static size_t
+training_errors (const float _Complex *x, unsigned m, int ltf, int how)
+{
+  size_t bad = 0;
+  for (size_t half = 0; half < 2; half++)
+    {
+      double _Complex want[GRID_MAX] = { 0 };
+      uint8_t out[GRID_MAX];
+      for (int k = -26; k <= 26; k++)
+        {
+          const int i = how == TRAIN_MIRRORED ? 26 - k : 26 + k;
+          const double _Complex v
+              = ltf ? ETSI_SC[i] : ETSI_SB[i] * sqrt (13.0 / 6.0) * (1 + I);
+          if (v != 0)
+            want[grid_at (k, m, how == TRAIN_ALIAS)]
+                = v * (how == TRAIN_SCALED ? 1.01 : 1.0);
+        }
+      bad += bins_out (x + (size_t)m * ((ltf ? 192 : 0) + 64 * half), m, want,
+                       out);
+    }
+  return bad;
+}
+
+/* A PPDU of `len` octets with no window, from its points to its samples,
+ * against the reference. Each failure names its check and prints the rate,
+ * length and M it was at. */
+static void
+check_samples (const ref_rate_t *R, const uint8_t *psdu, size_t len,
+               unsigned m)
+{
+  const dp_wlan_tables_t *T   = dp_wlan_tables_standard ();
+  const dp_wlan_rate_t    r   = { R->bpsc, R->code };
+  ref_ppdu_t              f   = ref_ppdu (R, psdu, len, 93);
+  const size_t            np  = 48 * (1 + f.n_sym);
+  const size_t            n   = m * (400 + 80 * f.n_sym);
+  float _Complex         *pts = calloc (np, sizeof *pts);
+  float _Complex         *x   = calloc (n, sizeof *x);
+  size_t                  bad_p;
+  int                     ok     = 1;
+  const int               before = dp_test_fails_;
+  NEED (pts && x);
+  DP_CHECK_MSG (dp_wlan_points (T, &r, psdu, len, 93, pts, np) == np,
+                "the points are made");
+  for (size_t i = 0; i < np; i++)
+    ok &= cabs ((double _Complex)pts[i] - f.pts[i]) < 1e-5;
+  DP_CHECK_MSG (ok, "every point of SIGNAL and Data");
+  DP_CHECK_MSG (dp_wlan_ppdu (T, &r, psdu, len, 93, 0, m, x, n) == n,
+                "the samples are made");
+  const size_t bad = grid_errors (x, m, &f, &REF_PILOTS, 0, &bad_p);
+  if (m == 1)
+    {
+      DP_CHECK_MSG (bad == 0, "every data and null subcarrier of the "
+                              "samples");
+      DP_CHECK_MSG (bad_p == 0, "every pilot of the samples");
+    }
+  else
+    DP_CHECK_MSG (bad + bad_p == 0,
+                  "all 128 bins of SIGNAL and Data at M = 2");
+  DP_CHECK_MSG (training_errors (x, m, 0, TRAIN_PRINTED) == 0,
+                "the finished L-STF against TS 101 475's S_B");
+  DP_CHECK_MSG (training_errors (x, m, 1, TRAIN_PRINTED) == 0,
+                "the finished L-LTF against TS 101 475's S_C");
+  if (dp_test_fails_ != before)
+    printf ("  at %u Mb/s, %zu octets, M = %u\n", R->mbps, len, m);
+  free (pts);
+  free (x);
+  ref_free (&f);
 }
 
 /* The standard's printed tables against `t`, each 1 when all of it agrees,
@@ -420,25 +574,16 @@ rate_bits_ok (const dp_wlan_tables_t *t)
   return ok;
 }
 
-/* Eq. (17-6) and (17-8), k = -26..26, as printed: the L-STF's sign of (1+j)
- * per tone, scaled by sqrt(13/6), and the L-LTF's +-1. */
+/* `t`'s two sequences against ETSI_SB and ETSI_SC. */
 static int
 training_ok (const dp_wlan_tables_t *t)
 {
-  static const int stf_sign[53]
-      = { 0,  0, 1, 0, 0, 0, -1, 0, 0, 0, 1, 0, 0,  0, -1, 0, 0,  0,
-          -1, 0, 0, 0, 1, 0, 0,  0, 0, 0, 0, 0, -1, 0, 0,  0, -1, 0,
-          0,  0, 1, 0, 0, 0, 1,  0, 0, 0, 1, 0, 0,  0, 1,  0, 0 };
-  static const int ltf_val[53]
-      = { 1,  1,  -1, -1, 1,  1, -1, 1,  -1, 1, 1,  1,  1,  1, 1,  -1, -1, 1,
-          1,  -1, 1,  -1, 1,  1, 1,  1,  0,  1, -1, -1, 1,  1, -1, 1,  -1, 1,
-          -1, -1, -1, -1, -1, 1, 1,  -1, -1, 1, -1, 1,  -1, 1, 1,  1,  1 };
   const double sq = sqrt (13.0 / 6.0);
   int          ok = 1;
   for (int i = 0; i < 53; i++)
-    ok &= fabs (crealf (t->stf[i]) - stf_sign[i] * sq) < 1e-6
-          && fabs (cimagf (t->stf[i]) - stf_sign[i] * sq) < 1e-6
-          && crealf (t->ltf[i]) == (float)ltf_val[i]
+    ok &= fabs (crealf (t->stf[i]) - ETSI_SB[i] * sq) < 1e-6
+          && fabs (cimagf (t->stf[i]) - ETSI_SB[i] * sq) < 1e-6
+          && crealf (t->ltf[i]) == (float)ETSI_SC[i]
           && cimagf (t->ltf[i]) == 0.0f;
   return ok;
 }
@@ -2172,7 +2317,7 @@ main (void)
 
   /* ── 10d'. The default window: WLAN_WINDOW_STANDARD ────────────────────
    * The header (WLAN_WINDOW_STANDARD, dp_wlan_window_resolve): the sentinel
-   * is the standard's 100 ns transition, `2 * M` samples; any other value is
+   * is the 100 ns default, `2 * M` samples; any other value is
    * returned as it came, so 0 stays the rectangular choice; the free
    * functions take counts and refuse the sentinel as out of range. */
   {
@@ -2399,12 +2544,18 @@ main (void)
         int         call; /* 0 signal, 1 data, 2 map, 3 points */
         size_t      n_in, room;
         const char *why;
+        const char *name; /* what a failure prints */
       } no[] = {
-        { 0, 100, 23, "the output buffer is shorter than the SIGNAL field" },
-        { 1, 0, 864, "the PSDU is 1 to 4095 octets" },
-        { 1, 4096, 864, "the PSDU is 1 to 4095 octets" },
-        { 2, 4, 0, "the output buffer is shorter than the points" },
-        { 3, 100, 335, "the output buffer is shorter than the points" },
+        { 0, 100, 23, "the output buffer is shorter than the SIGNAL field",
+          "signal_bits_why refuses a short buffer" },
+        { 1, 0, 864, "the PSDU is 1 to 4095 octets",
+          "data_bits_why refuses 0 octets" },
+        { 1, 4096, 864, "the PSDU is 1 to 4095 octets",
+          "data_bits_why refuses 4096 octets" },
+        { 2, 4, 0, "the output buffer is shorter than the points",
+          "map_why refuses a short buffer" },
+        { 3, 100, 335, "the output buffer is shorter than the points",
+          "points_why refuses a short buffer" },
       };
       for (size_t i = 0; i < sizeof no / sizeof *no; i++)
         {
@@ -2426,12 +2577,14 @@ main (void)
           else
             got = dp_wlan_points_why (w, psdu, no[i].n_in, 93, keptp,
                                       no[i].room, &why);
-          DP_CHECK_MSG (got == -1, no[i].why);
-          DP_CHECK_MSG (why && strcmp (why, no[i].why) == 0, no[i].why);
+          DP_CHECK_MSG (got == -1 && why && strcmp (why, no[i].why) == 0,
+                        no[i].name);
           for (size_t k = 0; k < sizeof kept; k++)
             ok &= kept[k] == 0xAB;
           for (size_t k = 0; k < np; k++)
             ok &= crealf (keptp[k]) == 123.0f && cimagf (keptp[k]) == 0.0f;
+          if (!ok)
+            printf ("  %s, but changes its output\n", no[i].name);
           DP_CHECK_MSG (ok, "a refusal leaves the output alone");
         }
       DP_CHECK (dp_wlan_map_why (w, four, 4, keptp, 1, &why) == 1);
@@ -2558,7 +2711,12 @@ main (void)
 
   /* ── 13. All eight rates against the reference chain ────────────────────
    * What the reference is, and which of its rules aren't checked, is above
-   * ref_rate_t. It isn't a check against a printed PPDU. */
+   * ref_rate_t. It isn't a check against a printed PPDU. There is no window
+   * anywhere here, so no sample is a mix of two symbols, every 64 M samples
+   * read are one symbol's plain transform, and a window is sections 8, 10c
+   * and 10e's. */
+  DP_CHECK (grid_bound (1) < grid_limit (1)
+            && grid_bound (2) < grid_limit (2));
   for (int q = 0; q < 8; q++)
     {
       const ref_rate_t       *R = &REF_RATES[q];
@@ -2671,10 +2829,18 @@ main (void)
           free (got);
           free (want);
           free (seq);
+          /* and the points and the samples of every field, at M = 1 */
+          check_samples (R, psdu, len, 1);
         }
 
-      /* the points, and the finished samples' every subcarrier. 6 Mb/s takes
-       * a PSDU long enough for the polarity to repeat twice. */
+      /* At M = 2 every one of the 128 bins, the ones that carry nothing
+       * included: at every other sample a value at 64 + k is the same as one
+       * at 128 + k, so M = 1 and the decimated PPDU of section 10c can't
+       * tell them apart. */
+      check_samples (R, psdu, 100, 2);
+
+      /* One more length, whose samples the CONTROLS are made from. 6 Mb/s
+       * takes a PSDU long enough for the polarity to repeat twice. */
       const size_t    len = q ? 100 : 800;
       ref_ppdu_t      f   = ref_ppdu (R, psdu, len, 93);
       const size_t    np  = 48 * (1 + f.n_sym);
@@ -2690,7 +2856,7 @@ main (void)
         ok &= cabs ((double _Complex)pts[i] - f.pts[i]) < 1e-5;
       DP_CHECK_MSG (ok, "every point of SIGNAL and Data");
       size_t bad_p;
-      DP_CHECK_MSG (grid_errors (x, &f, &REF_PILOTS, &bad_p) == 0,
+      DP_CHECK_MSG (grid_errors (x, 1, &f, &REF_PILOTS, 0, &bad_p) == 0,
                     "every data and null subcarrier of the samples");
       DP_CHECK_MSG (bad_p == 0, "every pilot of the samples");
 
@@ -2707,25 +2873,74 @@ main (void)
       DP_CHECK_MSG (cp16, "a 16-sample cyclic prefix");
       DP_CHECK (!cp8);
 
+      /* The training fields, at M = 1 and 2. CONTROLS for the comparison
+       * with the printed sequences: each field mirrored, 1% over its scale,
+       * and at M = 2 with its negative subcarriers at 64 + k; and that
+       * alias for SIGNAL and Data. */
+      for (unsigned m = 1; m <= 2; m++)
+        {
+          const size_t    nm = m * n, sm = m;
+          float _Complex *y = malloc (nm * sizeof *y);
+          NEED (y);
+          DP_CHECK (dp_wlan_ppdu (T, &r, psdu, len, 93, 0, m, y, nm) == nm);
+          DP_CHECK_MSG (training_errors (y, m, 0, TRAIN_PRINTED) == 0,
+                        "the finished L-STF against TS 101 475's S_B");
+          DP_CHECK_MSG (training_errors (y, m, 1, TRAIN_PRINTED) == 0,
+                        "the finished L-LTF against TS 101 475's S_C");
+          for (int ltf = 0; ltf < 2; ltf++)
+            for (int how = TRAIN_MIRRORED; how <= TRAIN_ALIAS; how++)
+              if (how != TRAIN_ALIAS || m > 1)
+                DP_CHECK_MSG (training_errors (y, m, ltf, how) > 0,
+                              "a wrong training sequence isn't accepted");
+          if (m > 1)
+            DP_CHECK_MSG (grid_errors (y, m, &f, &REF_PILOTS, 1, &bad_p) > 0
+                              && bad_p > 0,
+                          "an aliased subcarrier isn't accepted");
+
+          /* TS 101 475, 5.7.1: the L-LTF's prefix is the last 32 samples of
+           * a C, so the body's last quarter. CONTROL: its first isn't. */
+          const float _Complex *c = y + sm * 192;
+          DP_CHECK_MSG (memcmp (y + sm * 160, c + sm * 96, sm * 32 * sizeof *y)
+                            == 0,
+                        "the L-LTF's prefix is its body's last quarter");
+          DP_CHECK (memcmp (y + sm * 160, c, sm * 32 * sizeof *y) != 0);
+
+          /* OUR OWN RULE, which no source here prints: the L-STF is ten
+           * equal periods. TS 101 475's burst inverts its last short symbol,
+           * so it can't show this. Two samples are each within the bound of
+           * their own sum. CONTROL: that inverted last period. */
+          const double tol   = 2.0 * grid_limit (m) * sqrt (64.0 * sm);
+          int          equal = 1, inverted = 1;
+          for (size_t i = 0; i < sm * 144; i++)
+            equal &= close_c (y[i], y[i + sm * 16], tol);
+          for (size_t i = sm * 128; i < sm * 144; i++)
+            inverted &= close_c (-y[i], y[i + sm * 16], tol);
+          DP_CHECK_MSG (equal, "the L-STF's ten equal periods (our rule)");
+          DP_CHECK (!inverted);
+          free (y);
+        }
+
       /* CONTROLS, each the same comparison with one thing wrong. The
        * polarity from SIGNAL's neighbor, and of period 126, which only a
        * PPDU longer than that shows; the last pilot's sign; a pilot one
        * subcarrier over; and one data point, the last */
       ref_pilots_t pl = REF_PILOTS;
       pl.first        = 1;
-      DP_CHECK (grid_errors (x, &f, &pl, &bad_p) == 0 && bad_p > 0);
+      DP_CHECK (grid_errors (x, 1, &f, &pl, 0, &bad_p) == 0 && bad_p > 0);
       pl        = REF_PILOTS;
       pl.period = 126;
-      DP_CHECK (grid_errors (x, &f, &pl, &bad_p) == 0);
+      DP_CHECK (grid_errors (x, 1, &f, &pl, 0, &bad_p) == 0);
       DP_CHECK (q ? bad_p == 0 : bad_p > 0);
       pl      = REF_PILOTS;
       pl.v[3] = 1.0;
-      DP_CHECK (grid_errors (x, &f, &pl, &bad_p) == 0 && bad_p == 1 + f.n_sym);
+      DP_CHECK (grid_errors (x, 1, &f, &pl, 0, &bad_p) == 0
+                && bad_p == 1 + f.n_sym);
       pl      = REF_PILOTS;
       pl.k[3] = 22;
-      DP_CHECK (grid_errors (x, &f, &pl, &bad_p) > 0);
+      DP_CHECK (grid_errors (x, 1, &f, &pl, 0, &bad_p) > 0);
       f.pts[np - 1] = -f.pts[np - 1];
-      DP_CHECK (grid_errors (x, &f, &REF_PILOTS, &bad_p) == 1 && bad_p == 0);
+      DP_CHECK (grid_errors (x, 1, &f, &REF_PILOTS, 0, &bad_p) == 1
+                && bad_p == 0);
       free (pts);
       free (x);
       ref_free (&f);

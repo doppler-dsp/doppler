@@ -21,10 +21,13 @@ worked 16-QAM example and by a re-derivation of Eq. (17-16) and (17-17) for
 every index of all four pairs, which is the printed equation implemented a
 second time, not a printed table. The 127 pilot signs are held against the
 ones ETSI TS 101 475 V1.3.1, 5.6, prints; that the SIGNAL field takes the
-first is not checked. All eight rates are compared, to the finished samples,
-with a chain written in the test from published documents, none of them
-IEEE's: that supports the rules and doesn't show that the library meets IEEE
-802.11. The 5/6 code rate is Clause 19's and is not checked. Annex I.1's
+first is not checked. All eight rates are compared with a chain written in
+the test: every Data bit, every point, and the samples of the L-STF, L-LTF,
+SIGNAL and Data, with no window, at M = 1 (at the least and the most padding
+and at 1 and 4095 octets, among others) and at M = 2 (100 octets). None of
+the documents it uses is IEEE's, and some only repeat IEEE's values, so it
+supports the rules and doesn't show that the library meets IEEE 802.11. The
+5/6 code rate is Clause 19's and is not checked. Annex I.1's
 worked example, at 36 Mb/s, was run downstream, and the last public record is
 v0.84.0's pass; this tree holds none of Annex I's tables, so the example is
 not a test here
@@ -148,7 +151,7 @@ subcarriers with the rest of the grid zero, not resampled. `M = 1` is the PPDU
 above, bit for bit, and the signal at `M` is the same waveform sampled `M`
 times as finely (`x_M[M n] = x_1[n]` for the same scale, held to a tolerance
 in the unit test). `window` counts samples at the output rate, so the
-standard's 100 ns transition is `2 * M`, which is what a caller who gives no
+100 ns default (T_TR checked) is `2 * M`, which is what a caller who gives no
 window gets (`window = 0` is no window); it may be at most `80 * M` (an OFDM
 symbol, the modulator's limit), and above the `16 * M` guard interval the
 cross-fade reaches into the symbol body. Outside the 52 subcarriers the
@@ -164,7 +167,7 @@ from doppler.wlan import Wlan
 
 w = Wlan(constellation="qam16", code_rate="r34")  # 36 Mb/s at 20 MHz
 x = w.ppdu(np.arange(100, dtype=np.uint8), 93)
-# no window given: the standard's 100 ns transition, 2 samples at 20 MHz
+# no window given: the 100 ns default, 2 samples at 20 MHz
 assert w.window == 2
 assert x.shape == (160 + 160 + 80 + 80 * w.n_sym(100) + w.window,)
 w2 = Wlan(constellation="qam16", code_rate="r34", oversample=2)

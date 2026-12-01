@@ -81,7 +81,7 @@ extern "C"
 /** @brief The largest oversampling factor: a 20 MHz PPDU in a generator
  *         running at 2.56 GS/s, so a transform of at most 8192 points. */
 #define WLAN_OVERSAMPLE_MAX 128u
-/** @brief The window argument that means "the standard's 100 ns transition":
+/** @brief The window argument that means "the 100 ns default":
  *         dp_wlan_window_resolve() turns it into `2 * M` samples. A spelling
  *         of dp_wlan_create() only; every function below it takes a count of
  *         samples at the output rate, and refuses this value as out of range
@@ -246,16 +246,16 @@ typedef struct
  *                       object holds no clocking: the same PPDU played at 10
  *                       or 5 MHz carries @p mbps / 2 or / 4.
  * @param window         Window length in samples at the output rate, or
- *                       WLAN_WINDOW_STANDARD for the standard's 100 ns
- *                       transition (`2 * M` samples, see
+ *                       WLAN_WINDOW_STANDARD for the 100 ns
+ *                       default (`2 * M` samples, see
  *                       dp_wlan_window_resolve()); 0 is no window. A count
  *                       is 0 to
  *                       80 * @p oversample: the modulator takes no run whose
  *                       window is longer than an OFDM symbol of its class, and
  *                       the shortest is the SIGNAL and Data symbol of 80 * M
  *                       samples. Above the 16 * M guard interval the cross-fade
- *                       reaches into the symbol body; the standard's own
- *                       transition is 2 * M.
+ *                       reaches into the symbol body; the default
+ *                       is 2 * M.
  * @param oversample     `M`, 1 to WLAN_OVERSAMPLE_MAX: the output rate over
  *                       the 20 MHz clock (see dp_wlan_layout()).
  * @return Heap-allocated state, or NULL if the rate does not resolve, or an
@@ -280,8 +280,9 @@ dp_wlan_state_t *dp_wlan_create (int constellation, int code_rate,
 unsigned dp_wlan_n_bpsc (int constellation);
 
 /**
- * @brief The standard's 100 ns transition at an oversampling: `2 * M`
- *        samples (17.3.2.5).
+ * @brief The 100 ns default window's length at an oversampling: `2 * M`
+ *        samples. Of 17.3.2.5, only the transition time, T_TR, is checked,
+ *        and not the window's shape or position.
  *
  * The one definition of the rule. It is `static inline` so that wfmgen's
  * draw library, which links no DSP, calls it instead of keeping a copy;
@@ -300,8 +301,8 @@ dp_wlan_window_standard (uint32_t oversample)
  * @brief The window, in samples at the output rate, that a caller's
  *        @p window argument means at this oversampling.
  *
- * WLAN_WINDOW_STANDARD gives `2 * oversample`, the standard's 100 ns
- * transition (17.3.2.5); any other value is returned unchanged, so 0 stays
+ * WLAN_WINDOW_STANDARD gives `2 * oversample`, the 100 ns default
+ * (T_TR checked, 17.3.2.5); any other value is returned unchanged, so 0 stays
  * the explicit rectangular choice. The one place the default is defined:
  * dp_wlan_create() and the wfmgen source call it, and a caller who wants the
  * default for a call that takes a count (dp_wlan_layout(), dp_wlan_ppdu())

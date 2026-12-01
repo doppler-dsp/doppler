@@ -1001,6 +1001,161 @@ test_derivative_settles_reduced (void)
   return 0;
 }
 
+/* ratesync_settle_test.h's additions (#3491), each with the case that must
+ * fail: the noise seed and its overlap refusal, each output's place,
+ * symbol, decision and truth, the lifecycle state and valid, the damping,
+ * a noise-only run, the delivered Es/N0, and wfm_synth's BPSK with its
+ * grid checked. The harness's results with none of these set are
+ * unchanged, bit for bit: a driver hashing every record rs_run() fills, over
+ * twelve configurations, gives the same hashes compiled against the old
+ * header and the new one, and a damping of 0.7071 for 0.707 changes ten. */
+static int
+test_settle_harness_records (void)
+{
+  enum
+  {
+    N = 3000
+  };
+  static double        e[N], pos[N], e2[N];
+  static long          sym[N];
+  static signed char   dec[N], tru[N];
+  static unsigned char st[N], va[N];
+  rs_run_t             b = { 0 };
+  b.pulse                = RATESYNC_PULSE_IANDD;
+  b.sps                  = 8.0;
+  b.m                    = 8;
+  b.bn                   = 0.005;
+  b.seed                 = 7u;
+  b.detector             = RATESYNC_TED_DERIVATIVE;
+  rs_rec_t o             = { 0 };
+  o.e                    = e;
+
+  /* 1. seeds: a data seed with no bit in common with C makes `indep ^ C`
+     equal to `indep + C`, three state words shared: refused; a seed with
+     bits in common runs; an explicit noise seed a SplitMix step away is
+     refused, one with its own prefix runs */
+  rs_run_t r = b;
+  r.noisy    = 1;
+  r.esn0_db  = 4.0;
+  r.indep    = 2u;
+  DP_CHECK (rs_seeds_overlap (2u, 2u ^ 0x9e3779b97f4a7c15ull));
+  DP_CHECK (!rs_run (&r, 200, &o));
+  r.indep = 0x5eed000100000007ull;
+  DP_CHECK (rs_run (&r, 200, &o));
+  r.noise_seed = r.indep + 0x9e3779b97f4a7c15ull;
+  DP_CHECK (!rs_run (&r, 200, &o));
+  r.noise_seed = 0x5338000100000007ull;
+  DP_CHECK (!rs_seeds_overlap (r.indep, r.noise_seed));
+  DP_CHECK (rs_run (&r, 200, &o));
+
+  /* 2. place and symbol: seeded at the eye, output k reads symbol
+     sym[0] + k, at its place to within the loop's jitter (a symbol read
+     twice or skipped would show as a step other than 1, which the
+     wrapped error can't show). That `sym` names the transmitted symbol
+     read is item 3's: the decisions follow `truth` there and not the
+     neighbor's. */
+  r        = b;
+  r.seeded = 1;
+  o.pos    = pos;
+  o.sym    = sym;
+  DP_REQUIRE (rs_run (&r, N, &o));
+  const long s0      = sym[0];
+  int        in_step = 1;
+  for (size_t k = 0; k < N; k++)
+    in_step &= sym[k] == s0 + (long)k && fabs (pos[k] - (double)sym[k]) < 0.1;
+  DP_CHECK (in_step);
+
+  /* 3. decisions against the truth: at 20 dB they follow it once settled,
+     and not the next symbol's (the control: `sym` one off); with the
+     signal taken out they follow it about half the time */
+  r         = b;
+  r.seeded  = 1;
+  r.noisy   = 1;
+  r.esn0_db = 20.0;
+  r.indep   = 0x5eed000100000011ull;
+  o.dec     = dec;
+  o.truth   = tru;
+  DP_REQUIRE (rs_run (&r, N, &o));
+  size_t agree = 0, next = 0;
+  for (size_t k = 1000; k < N; k++)
+    {
+      agree += dec[k] == tru[k];
+      next += k + 1 < N && dec[k] == tru[k + 1];
+    }
+  DP_CHECK (agree == N - 1000);
+  DP_CHECK (next > 800 && next < 1200);
+  r.noise_only = 1;
+  DP_REQUIRE (rs_run (&r, N, &o));
+  agree = 0;
+  for (size_t k = 1000; k < N; k++)
+    agree += dec[k] == tru[k];
+  DP_CHECK (agree > 800 && agree < 1200);
+
+  /* 4. the delivered Es/N0 is the requested one; half a dB off is not */
+  r         = b;
+  r.noisy   = 1;
+  r.esn0_db = 4.0;
+  r.indep   = 0x5eed000100000013ull;
+  DP_REQUIRE (rs_run (&r, N, &o));
+  DP_CHECK (fabs (o.esn0_db - 4.0) < 0.1);
+  DP_CHECK (fabs (o.esn0_db - 4.5) > 0.1);
+
+  /* 5. state and valid: with the acquisition on, the first symbol is
+     emitted acquiring and later ones tracking, valid; with it off, the
+     first is tracking */
+  r             = b;
+  r.noisy       = 1;
+  r.esn0_db     = 10.0;
+  r.indep       = 0x5eed000100000017ull;
+  r.acq_symbols = 128;
+  r.acq_quality = 0.1;
+  o.state       = st;
+  o.valid       = va;
+  DP_REQUIRE (rs_run (&r, N, &o));
+  DP_CHECK (st[0] == RATESYNC_ACQUIRING && !va[0]);
+  DP_CHECK (st[N - 1] == RATESYNC_TRACKING && va[N - 1]);
+  r.acq_symbols = 0;
+  DP_REQUIRE (rs_run (&r, N, &o));
+  DP_CHECK (st[0] == RATESYNC_TRACKING);
+
+  /* 6. the damping reaches the loop: 1.0 runs another loop than 0.707 */
+  r        = b;
+  r.seeded = 1;
+  r.start  = 0.05;
+  o.e      = e2;
+  DP_REQUIRE (rs_run (&r, N, &o));
+  r.zeta = 1.0;
+  o.e    = e;
+  DP_REQUIRE (rs_run (&r, N, &o));
+  DP_CHECK (memcmp (e, e2, sizeof e) != 0);
+
+  /* 7. wfm_synth's BPSK: its samples are held on the sps grid from sample
+     0, and not from sample 1; the run on it reads every symbol once
+     settled */
+  {
+    dp_wfm_synth_state_t *w
+        = dp_wfm_synth_create (WFM_SYNTH_BPSK, 1.0, 0.0, WFM_SYNTH_SNR_CLEAN,
+                               0, 7u, 8, 15, 0, 0, 0.0);
+    DP_REQUIRE (w != NULL);
+    static float _Complex xs[8 * 512];
+    dp_wfm_synth_steps (w, xs, 8 * 512);
+    dp_wfm_synth_destroy (w);
+    DP_CHECK (rs_held_on_grid (xs, 8 * 512, 8, 0, 511));
+    DP_CHECK (!rs_held_on_grid (xs, 8 * 512, 8, 1, 511));
+  }
+  r        = b;
+  r.source = 1;
+  r.seeded = 1;
+  DP_REQUIRE (rs_run (&r, N, &o));
+  agree = 0;
+  for (size_t k = 1000; k < N; k++)
+    agree += dec[k] == tru[k];
+  DP_CHECK (agree == N - 1000);
+  r.tau = 0.125; /* refused: wfm_synth holds its edges on the grid */
+  DP_CHECK (!rs_run (&r, N, &o));
+  return 0;
+}
+
 static void
 test_dttl_detector (void)
 {
@@ -2842,6 +2997,7 @@ main (int argc, char **argv)
   (void)test_derivative_scale_is_the_tables ();
   (void)test_derivative_curve_reduced ();
   (void)test_derivative_settles_reduced ();
+  (void)test_settle_harness_records ();
   test_loop_without_the_object ();
   test_ctrl_scale_is_the_terminal_rate ();
   test_clipped_reports_overdrive ();

@@ -22,6 +22,7 @@
 #include "doppler/awgn/awgn_core.h"
 #include "doppler/ratesync/ratesync_core.h"
 #include "doppler/ratesync/ratesync_private.h"
+#include "doppler/wfm_synth/wfm_synth_core.h"
 #include "dp_rng_test.h"
 #include "dp_tx_test.h"
 
@@ -72,7 +73,47 @@ typedef struct
      derivative's create runs the converter's eye search, which a sweep of
      data patterns need not repeat. */
   dp_ratesync_state_t *reuse;
+  /* Non-zero: the noise's own dp_awgn seed, instead of `indep ^
+     0x9e3779b97f4a7c15`. Either way a pair whose generator states share a
+     word (rs_seeds_overlap()) is refused, not run. */
+  uint64_t noise_seed;
+  double   zeta;       /* the loop's damping; 0 is 0.707                  */
+  int      noise_only; /* 1: no signal, the noise alone (`noisy` set)     */
+  /* 0: dp_tx_make(); 1: wfm_synth's BPSK (a rectangle at a whole sps,
+     `tau` 0, its own PN data), its edges checked on the sps grid before
+     the run (rs_held_on_grid()). */
+  int source;
 } rs_run_t;
+
+/* dp_awgn seeds its four words by SplitMix64, which adds C =
+   0x9e3779b97f4a7c15 a draw: seeds a and b share 4 - |k| words when
+   b = a + k C, |k| <= 3. 1 when they do. (a ^ C is a + C exactly when
+   a & C is 0.) */
+static inline int
+rs_seeds_overlap (uint64_t a, uint64_t b)
+{
+  const uint64_t c = 0x9e3779b97f4a7c15ull, d = b - a;
+  for (int k = 1; k <= 3; k++)
+    if (d == (uint64_t)k * c || d == (uint64_t)0 - (uint64_t)k * c)
+      return 1;
+  return d == 0;
+}
+
+/* Whether `x` holds one value over each of `nsym` runs of `sps` samples
+   from sample `at`: a rectangle whose edges are on the sps grid there. */
+static inline int
+rs_held_on_grid (const float _Complex *x, size_t n, size_t sps, size_t at,
+                 size_t nsym)
+{
+  for (size_t k = 0; k < nsym; k++)
+    for (size_t j = 1; j < sps; j++)
+      {
+        const size_t i = at + k * sps + j;
+        if (i >= n || x[i] != x[at + k * sps])
+          return 0;
+      }
+  return 1;
+}
 
 /* What a run records, each pointer optional except `e`. */
 typedef struct
@@ -84,6 +125,19 @@ typedef struct
   long           locked_at;  /* first declaration, -1 none              */
   long           handoff_at; /* first closed-loop symbol after a seed   */
   double         handoff;    /* its error from its whole symbol         */
+  /* Each emitted symbol: where it is read against symbol 0's eye, in
+     symbols, not wrapped; the transmitted symbol it reads (that place
+     rounded); the decision, the sign of its real part; the transmitted
+     value there (+-1, 0 outside the record); the lifecycle state and
+     `valid` after it. */
+  double        *pos;
+  long          *sym;
+  signed char   *dec;
+  signed char   *truth;
+  unsigned char *state;
+  unsigned char *valid;
+  double         esn0_db; /* delivered: the signal's energy a symbol over
+                             the noise's power a sample, NAN noiseless   */
 } rs_rec_t;
 
 /* One run: the timing error of the first `want` symbols against the
@@ -98,7 +152,18 @@ rs_run (const rs_run_t *r, size_t want, rs_rec_t *o)
   o->locked_at  = -1;
   o->handoff_at = -1;
   o->handoff    = NAN;
+  o->esn0_db    = NAN;
   if (r->noisy && r->pulse != RATESYNC_PULSE_IANDD)
+    return 0;
+  if (r->noise_only && !r->noisy)
+    return 0;
+  if (r->source
+      && (r->source != 1 || r->pulse != RATESYNC_PULSE_IANDD || r->tau != 0.0
+          || r->sps != floor (r->sps) || r->sps < 2.0))
+    return 0;
+  const uint64_t noise_seed
+      = r->noise_seed ? r->noise_seed : r->indep ^ 0x9e3779b97f4a7c15ull;
+  if (r->noisy && r->indep && rs_seeds_overlap (r->indep, noise_seed))
     return 0;
   dp_tx_cfg_t c = dp_tx_defaults ();
   c.sps         = r->sps;
@@ -109,11 +174,35 @@ rs_run (const rs_run_t *r, size_t want, rs_rec_t *o)
   c.nsym        = want + 40u;
   if (r->pulse == RATESYNC_PULSE_IANDD)
     c.pulse = DP_TX_NRZ;
-  const double    eye  = dp_tx_center (&c, 0);
+  double          eye  = dp_tx_center (&c, 0);
   size_t          n    = 0;
   int8_t         *syms = (int8_t *)malloc (c.nsym);
-  float _Complex *x    = syms ? dp_tx_make (&c, syms, &n) : NULL;
-  int             ok   = x != NULL;
+  float _Complex *x    = NULL;
+  if (syms && r->source == 1)
+    {
+      /* wfm_synth's BPSK: symbol k held on [k sps, (k+1) sps), its value
+         read off the noiseless samples once the grid is checked */
+      const size_t          ns = (size_t)r->sps;
+      dp_wfm_synth_state_t *w
+          = dp_wfm_synth_create (WFM_SYNTH_BPSK, 1.0, 0.0, WFM_SYNTH_SNR_CLEAN,
+                                 0, r->seed, (int)ns, 15, 0, 0, 0.0);
+      n = c.nsym * ns;
+      x = w ? (float _Complex *)malloc (n * sizeof *x) : NULL;
+      if (x)
+        dp_wfm_synth_steps (w, x, n);
+      dp_wfm_synth_destroy (w);
+      if (x && !rs_held_on_grid (x, n, ns, 0, c.nsym))
+        {
+          free (x);
+          x = NULL;
+        }
+      for (size_t k = 0; x && k < c.nsym; k++)
+        syms[k] = crealf (x[k * ns]) < 0.0f ? -1 : 1;
+      eye = 0.5 * ((double)ns - 1.0);
+    }
+  else if (syms)
+    x = dp_tx_make (&c, syms, &n);
+  int ok = x != NULL;
   if (ok && r->indep)
     {
       /* each symbol's span of samples, from the eye: NRZ is the symbol's
@@ -140,6 +229,8 @@ rs_run (const rs_run_t *r, size_t want, rs_rec_t *o)
             ok = 0;
           x[i] *= (float)flip[k];
         }
+      for (size_t k = 0; ok && k < c.nsym; k++)
+        syms[k] = (int8_t)(syms[k] * flip[k]);
       free (flip);
       dp_awgn_destroy (g);
     }
@@ -149,11 +240,22 @@ rs_run (const rs_run_t *r, size_t want, rs_rec_t *o)
          carries energy sps in input samples, so sigma^2 = sps / gamma is
          the noise power a sample */
       const double sigma = sqrt (r->sps / pow (10.0, r->esn0_db / 10.0));
+      /* the delivered Es/N0, from what is added: the signal's energy over
+         its symbols, the noise's power a sample */
+      double es = 0.0, pn = 0.0;
+      for (size_t i = 0; i < n; i++)
+        {
+          if (r->noise_only)
+            x[i] = 0.0f;
+          es += (double)(crealf (x[i]) * crealf (x[i])
+                         + cimagf (x[i]) * cimagf (x[i]));
+        }
+      es /= (double)c.nsym;
       if (r->indep)
         {
           /* dp_awgn's amplitude is per component: power 2 a^2 */
-          dp_awgn_state_t *g = dp_awgn_create (
-              r->indep ^ 0x9e3779b97f4a7c15ull, (float)(sigma / sqrt (2.0)));
+          dp_awgn_state_t *g
+              = dp_awgn_create (noise_seed, (float)(sigma / sqrt (2.0)));
           ok = g != NULL;
           float _Complex v[256];
           for (size_t i = 0; ok && i < n; i += 256)
@@ -161,7 +263,11 @@ rs_run (const rs_run_t *r, size_t want, rs_rec_t *o)
               size_t want_n = n - i < 256 ? n - i : 256;
               size_t got    = dp_awgn_generate (g, want_n, v, 256);
               for (size_t k = 0; k < got; k++)
-                x[i + k] += v[k];
+                {
+                  x[i + k] += v[k];
+                  pn += (double)(crealf (v[k]) * crealf (v[k])
+                                 + cimagf (v[k]) * cimagf (v[k]));
+                }
             }
           dp_awgn_destroy (g);
         }
@@ -170,10 +276,16 @@ rs_run (const rs_run_t *r, size_t want, rs_rec_t *o)
           /* the suite's convention: noise stream seed ^ 0x9e3779b9 */
           uint32_t nst = r->seed ^ 0x9e3779b9u;
           for (size_t i = 0; i < n; i++)
-            x[i] += (float)sigma * dp_cgauss (&nst);
+            {
+              const float _Complex v = (float)sigma * dp_cgauss (&nst);
+              x[i] += v;
+              pn += (double)(crealf (v) * crealf (v)
+                             + cimagf (v) * cimagf (v));
+            }
         }
+      pn /= (double)n;
+      o->esn0_db = 10.0 * log10 (es / pn);
     }
-  free (syms);
   dp_ratesync_state_t *s = NULL;
   if (ok && r->reuse)
     {
@@ -182,7 +294,8 @@ rs_run (const rs_run_t *r, size_t want, rs_rec_t *o)
     }
   else if (ok)
     s = dp_ratesync_create (r->sps, r->pulse, c.beta, c.span, r->m, 1024,
-                            r->bn, 0.707, r->detector);
+                            r->bn, r->zeta > 0.0 ? r->zeta : 0.707,
+                            r->detector);
   double deriv_scale = 0.0;
   if (s && r->handover)
     {
@@ -210,8 +323,26 @@ rs_run (const rs_run_t *r, size_t want, rs_rec_t *o)
       float _Complex y;
       if (ratesync_step (s, x[i], &y))
         {
-          double d = (next + (double)k * per - eye) / r->sps;
+          double       d     = (next + (double)k * per - eye) / r->sps;
+          const double place = d;
           d -= floor (d + 0.5);
+          if (o->pos)
+            o->pos[ne] = place;
+          {
+            const double kk = floor (place + 0.5);
+            if (o->sym)
+              o->sym[ne] = (long)kk;
+            if (o->truth)
+              o->truth[ne] = (kk >= 0.0 && kk < (double)c.nsym)
+                                 ? (signed char)syms[(size_t)kk]
+                                 : 0;
+          }
+          if (o->dec)
+            o->dec[ne] = crealf (y) < 0.0f ? -1 : 1;
+          if (o->state)
+            o->state[ne] = (unsigned char)s->loop.state;
+          if (o->valid)
+            o->valid[ne] = (unsigned char)dp_ratesync_get_valid (s);
           if (ne)
             d -= floor (d - o->e[ne - 1] + 0.5);
           if (o->ted)
@@ -238,6 +369,7 @@ rs_run (const rs_run_t *r, size_t want, rs_rec_t *o)
         }
     }
   free (x);
+  free (syms);
   if (!r->reuse)
     dp_ratesync_destroy (s);
   return ok && ne == want;

@@ -1001,6 +1001,82 @@ test_derivative_settles_reduced (void)
   return 0;
 }
 
+/* Source 2's edge times, the short check (the 60 s proof is the sweep
+ * validator's): wfm_synth BPSK through doppler_channel at 0 and +-1 ppm,
+ * 4000 symbols, each edge between runs of 4 located by area and held to
+ * 0.00159 symbol, largest and mean, against the edge the stated ppm and
+ * delay predict. Each bad case must fail the same limit: the delay one
+ * sample late, the wrong sign, 0 ppm predicted for a +-1 ppm stream, and
+ * dp_tx's sample-and-hold at the drifted rate. Over 4000 symbols the
+ * fraction of a sample moves only 0.032 at 1 ppm, so this doesn't claim
+ * the whole sweep of positions the long proof covers. */
+static int
+test_source2_edges (void)
+{
+  enum
+  {
+    NSYM = 4000
+  };
+  const double  lim = 0.00159;
+  static int8_t syms[NSYM];
+  int           bad = 0;
+  for (int k = -1; k <= 1; k++)
+    {
+      const double    ppm = (double)k;
+      size_t          n   = 0;
+      double          eye = 0.0, per = 0.0, w = 0.0, m = 0.0;
+      float _Complex *y = rs_stimulus (2, 8, ppm, 0x5eed6001u, NSYM, NULL,
+                                       syms, &n, &eye, &per);
+      DP_CHECK (y != NULL);
+      if (!y)
+        return 1;
+      /* eye = (3.5 + D) / (1 + d): D back out for the edge formula. An
+         edge between runs of 4 comes about once in 2^7 symbols: some 31
+         here. */
+      const double D = eye * (1.0 + ppm * 1e-6) - 3.5;
+      DP_CHECK_MSG (fabs (D - 10.5) < 1e-12,
+                    "the channel's stated delay is 10.5 samples");
+      size_t ne = rs_edge_check (y, n, syms, NSYM, 8, ppm, D, 0, NSYM, &w, &m);
+      DP_CHECK_MSG (ne >= 20 && w <= lim && fabs (m) <= lim,
+                    "source 2's edges sit where the stated ppm puts them");
+      if (!(ne >= 20 && w <= lim && fabs (m) <= lim))
+        DP_TEST_ERR ("  %+g ppm: %zu edges, worst %.5f mean %+.5f\n", ppm, ne,
+                     w, m);
+      /* bad cases */
+      rs_edge_check (y, n, syms, NSYM, 8, ppm, D + 1.0, 0, NSYM, &w, &m);
+      bad += w > lim;
+      DP_CHECK_MSG (w > lim, "a delay one sample late fails");
+      if (k != 0)
+        {
+          rs_edge_check (y, n, syms, NSYM, 8, -ppm, D, 0, NSYM, &w, &m);
+          DP_CHECK_MSG (w > lim, "the wrong clock sign fails");
+          rs_edge_check (y, n, syms, NSYM, 8, 0.0, D, 0, NSYM, &w, &m);
+          DP_CHECK_MSG (w > lim,
+                        "0 ppm predicted for a drifting stream fails");
+        }
+      free (y);
+    }
+  {
+    /* sample-and-hold at the +1 ppm rate: no band-limiting, held edges */
+    dp_tx_cfg_t c     = dp_tx_defaults ();
+    c.pulse           = DP_TX_NRZ;
+    c.sps             = 8.0 / (1.0 + 1e-6);
+    c.span            = 1;
+    c.nsym            = NSYM;
+    c.seed            = 0x5eed6001u;
+    size_t          n = 0;
+    double          w = 0.0, m = 0.0;
+    float _Complex *h = dp_tx_make (&c, syms, &n);
+    DP_CHECK (h != NULL);
+    if (h)
+      rs_edge_check (h, n, syms, NSYM, 8, 1.0, 8.0, 0, NSYM, &w, &m);
+    DP_CHECK_MSG (h && w > lim, "sample-and-hold fails");
+    free (h);
+  }
+  (void)bad;
+  return 0;
+}
+
 /* ratesync_settle_test.h's additions (#3491), each with the case that must
  * fail: the noise seed and its overlap refusal, each output's place,
  * symbol, decision and truth, the lifecycle state and valid, the damping,
@@ -2998,6 +3074,7 @@ main (int argc, char **argv)
   (void)test_derivative_curve_reduced ();
   (void)test_derivative_settles_reduced ();
   (void)test_settle_harness_records ();
+  (void)test_source2_edges ();
   test_loop_without_the_object ();
   test_ctrl_scale_is_the_terminal_rate ();
   test_clipped_reports_overdrive ();

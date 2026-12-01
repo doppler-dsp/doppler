@@ -102,6 +102,7 @@ This inheritance list is sorted roughly, but not completely, alphabetically:
 * **struct** [**dp\_lockdet\_state\_t**](structdp__lockdet__state__t.md) _Lock-detector state (embeddable by value; pointer-free POD)._ 
 * **struct** [**dp\_loop\_filter\_state\_t**](structdp__loop__filter__state__t.md) _Second-order PI loop filter state (embeddable by value)._ 
 * **struct** [**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) _M-PSK receiver state._ 
+* **struct** [**dp\_mpsk\_shadow\_block\_t**](structdp__mpsk__shadow__block__t.md) _One logged block of the shadow timing estimator._ 
 * **struct** [**dp\_nco\_state\_t**](structdp__nco__state__t.md) _NCO state._ 
 * **struct** [**dp\_nprmeas\_state\_t**](structdp__nprmeas__state__t.md) _NPRMeasure state: owned window, FFT plan and one-sided power scratch._ 
 * **struct** [**dp\_ofdm\_state\_t**](structdp__ofdm__state__t.md) _Ofdm state: the layout (configuration) and the position in it (state)._ 

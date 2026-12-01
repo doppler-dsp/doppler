@@ -42,6 +42,7 @@ _M-PSK receiver state._ [More...](#detailed-description)
 |  [**mpsk\_rx\_loops\_t**](structmpsk__rx__loops__t.md) | [**l**](#variable-l)  <br> |
 |  [**dp\_ddcr\_state\_t**](ddcr__core_8h.md#typedef-dp_ddcr_state_t) \* | [**r**](#variable-r)  <br> |
 |  int | [**real**](#variable-real)  <br> |
+|  [**dp\_mpsk\_shadow\_t**](mpsk__receiver__core_8h.md#typedef-dp_mpsk_shadow_t) \* | [**shadow**](#variable-shadow)  <br> |
 
 
 
@@ -196,6 +197,23 @@ int dp_mpsk_receiver_state_t::real;
 
 0 = complex front end, 1 = real IF. 
  
+
+
+        
+
+<hr>
+
+
+
+### variable shadow 
+
+```C++
+dp_mpsk_shadow_t* dp_mpsk_receiver_state_t::shadow;
+```
+
+
+
+log-only timing estimator, or NULL (the default). It reads the post-LO sample and writes only its own log, so it is not in the state blob. 
 
 
         

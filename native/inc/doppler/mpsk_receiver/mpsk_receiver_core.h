@@ -198,6 +198,65 @@ extern "C"
 {
 #endif
 
+  /** @brief Why a shadow block closed. */
+  typedef enum
+  {
+    DP_MPSK_SHADOW_FULL = 0, /**< it reached its length                   */
+    DP_MPSK_SHADOW_RX_RESET, /**< cut by dp_mpsk_receiver_reset()         */
+    DP_MPSK_SHADOW_RESTORE,  /**< cut by dp_mpsk_receiver_set_state()     */
+    DP_MPSK_SHADOW_STOP      /**< cut by dp_mpsk_receiver_shadow_stop()   */
+  } dp_mpsk_shadow_end_t;
+
+  /**
+   * @brief One logged block of the shadow timing estimator.
+   *
+   * "Input" counts the receiver's input samples and "lo" the post-LO samples
+   * the estimator was handed, both from attach and both from 0. On the complex
+   * face they are the same count; on the real face the halfband gives one lo
+   * sample every second input. The values are the estimator's own, raw: no
+   * threshold is applied anywhere.
+   */
+  typedef struct
+  {
+    uint64_t rx_id;      /**< the caller's id, given at attach.             */
+    uint64_t acq_id;     /**< 0, and one more after each receiver reset.    */
+    uint64_t attempt_id; /**< 0, and one more after each estimator reset
+                              (a receiver reset or a state restore).        */
+    uint64_t block_id;   /**< running number, over dropped blocks too.      */
+    char     scene[32];  /**< the label in force at the block's last sample. */
+    uint64_t first_in;   /**< input index of the block's first input.       */
+    uint64_t n_in;       /**< inputs taken while it accumulated.            */
+    uint64_t first_lo;   /**< lo index of its first lo sample.              */
+    uint64_t n_lo;       /**< lo samples handed to the estimator.           */
+    uint64_t attempt_lo; /**< lo index of the attempt's first sample: the
+                              origin of the estimator's `eye`.              */
+    uint64_t in_hash;    /**< FNV-1a of those input samples' bytes.         */
+    uint64_t lo_hash;    /**< FNV-1a of those lo samples' bytes.            */
+    uint64_t nonfinite;  /**< lo samples with a NaN or infinite part.       */
+    double   symbols;    /**< estimator symbols in the block.               */
+    double   quality;    /**< the estimator's quality.                      */
+    double   tau;        /**< the estimator's tau.                          */
+    double   rate;       /**< its rate; meaningful when `has_rate`.         */
+    int      has_rate;   /**< 1 when a previous block gave `rate`.          */
+    double   power_sum;  /**< sum of |y|^2 over the converter outputs.      */
+    double   power;      /**< the estimator's mean power.                   */
+    double   eye;        /**< eye center on the lo index timeline,
+                              `attempt_lo + e.eye`; `attempt_lo` when the
+                              block has no power.                           */
+    int      end;        /**< a ::dp_mpsk_shadow_end_t.                     */
+    /* the receiver, read after the block's last input; for a cut block,
+       read just before the reset or restore */
+    double agc_gain_db; /**< front-end AGC gain.                            */
+    double norm_freq;   /**< carrier estimate, cycles an input sample.      */
+    double timing_ctrl; /**< the timing loop's rate control.                */
+    double lock;        /**< carrier lock statistic.                        */
+    int    locked;      /**< carrier lock flag.                             */
+    int    sync_locked; /**< timing lock flag.                              */
+  } dp_mpsk_shadow_block_t;
+
+  /** @brief A receiver's shadow estimator and its log. Opaque. */
+  typedef struct dp_mpsk_shadow dp_mpsk_shadow_t;
+
   /**
    * @brief M-PSK receiver state.
    *
@@ -225,7 +284,87 @@ extern "C"
     double centre_freq; /**< carrier center (cycles/sample), at the
                              receiver's INPUT rate on both faces: set by
                              create, moved by set_norm_freq(). */
+    dp_mpsk_shadow_t *shadow; /**< log-only timing estimator, or NULL (the
+                                   default). It reads the post-LO sample and
+                                   writes only its own log, so it is not in
+                                   the state blob. */
   } dp_mpsk_receiver_state_t;
+
+  /**
+   * @brief Take one input into the shadow estimator. Called by the step
+   *        functions; not for callers.
+   *
+   * @param s     Receiver with a shadow attached. Must be non-NULL.
+   * @param x     The input sample's bytes.
+   * @param size  Their count.
+   * @param lo    The post-LO sample this input produced; read only when
+   *              @p n_lo is 1.
+   * @param n_lo  Post-LO samples this input produced, 0 or 1.
+   */
+  void dp_mpsk_receiver_shadow_push (dp_mpsk_receiver_state_t *s,
+                                     const void *x, size_t size,
+                                     float _Complex lo, int n_lo);
+
+  /**
+   * @brief Attach a log-only timing estimator ("shadow mode").
+   *
+   * Builds dp_timing_est_create_matched() at the receiver's LO rate and runs
+   * it on every post-LO sample, one block of @p symbols symbols after
+   * another, as dp_ratesync_acquire_block() runs an attempt: the estimator is
+   * reset when an attempt starts and its clock then runs on from block to
+   * block. Every block is logged. Nothing it computes reaches the receiver:
+   * it never seeds, holds or steers a loop.
+   *
+   * A receiver reset or a successful state restore logs the block in progress
+   * and starts a new attempt. dp_mpsk_receiver_set_norm_freq() does not.
+   * Replaces a shadow already attached.
+   *
+   * @param s         Receiver. Must be non-NULL.
+   * @param pulse     MPSK_RX_PULSE_IANDD or MPSK_RX_PULSE_RRC, as at create.
+   * @param beta      Root-raised-cosine roll-off, as at create.
+   * @param span      Root-raised-cosine span, as at create.
+   * @param symbols   Block length in symbols; 1 or more.
+   * @param capacity  Blocks the log holds. Later blocks are counted, not
+   *                  stored, and the log is then incomplete.
+   * @param rx_id     Copied into every block.
+   * @return DP_OK; DP_ERR_INVALID for a zero length or capacity, or an LO
+   *         estimator that cannot be built (it needs an LO rate of 4 samples
+   *         a symbol or more); DP_ERR_MEMORY when the log cannot. The
+   *         receiver is unchanged on an error.
+   */
+  int dp_mpsk_receiver_shadow_attach (dp_mpsk_receiver_state_t *s, int pulse,
+                                      double beta, int span, size_t symbols,
+                                      size_t capacity, uint64_t rx_id);
+
+  /** @brief Detach and free the shadow and its log; nothing when none.
+   *  @param s  Receiver. Must be non-NULL. */
+  void dp_mpsk_receiver_shadow_detach (dp_mpsk_receiver_state_t *s);
+
+  /** @brief Label the blocks that end from here on.
+   *  @param s      Receiver with a shadow attached.
+   *  @param label  Up to 31 characters are kept. */
+  void dp_mpsk_receiver_shadow_scene (dp_mpsk_receiver_state_t *s,
+                                      const char *label);
+
+  /** @brief Log the block in progress as unfinished (end
+   *         DP_MPSK_SHADOW_STOP); call once when the input ends.
+   *  @param s  Receiver with a shadow attached. */
+  void dp_mpsk_receiver_shadow_stop (dp_mpsk_receiver_state_t *s);
+
+  /** @brief The logged blocks, oldest first.
+   *  @param s  Receiver with a shadow attached.
+   *  @param n  Receives their count.
+   *  @return The blocks, owned by the shadow. */
+  const dp_mpsk_shadow_block_t *
+  dp_mpsk_receiver_shadow_blocks (const dp_mpsk_receiver_state_t *s,
+                                  size_t *n);
+
+  /** @brief Blocks that did not fit the log. Nonzero means the run is
+   *         incomplete.
+   *  @param s  Receiver with a shadow attached.
+   *  @return Their count. */
+  uint64_t
+  dp_mpsk_receiver_shadow_dropped (const dp_mpsk_receiver_state_t *s);
 
   /**
    * @brief Create an M-PSK receiver.
@@ -595,10 +734,16 @@ extern "C"
                           float _Complex *y_out, int ted)
   {
     float _Complex ys[RATESYNC_FOLD_MAX];
-    size_t        n     = dp_ddc_execute_ctrl_push_tap2 (
+    float _Complex lo   = 0.0f;
+    int            n_lo = 0;
+    size_t         n    = dp_ddc_execute_ctrl_push_tap2 (
         s->fe.c, x, s->l.timing.ctrl, s->l.freq_ctrl, ys,
-        sizeof (ys) / sizeof (ys[0]), NULL, NULL, NULL, NULL);
-    return mpsk_rx_fold (&s->l, ys, n, y_out, ted);
+        sizeof (ys) / sizeof (ys[0]), s->shadow ? &lo : NULL, &n_lo, NULL,
+        NULL);
+    const int got = mpsk_rx_fold (&s->l, ys, n, y_out, ted);
+    if (JM_UNLIKELY (s->shadow != NULL))
+      dp_mpsk_receiver_shadow_push (s, &x, sizeof x, lo, n_lo);
+    return got;
   }
 
   /**
@@ -622,10 +767,16 @@ extern "C"
                                float _Complex *y_out, int ted)
   {
     float _Complex ys[RATESYNC_FOLD_MAX];
-    size_t        n     = dp_ddcr_execute_ctrl_push_tap2 (
+    float _Complex lo   = 0.0f;
+    int            n_lo = 0;
+    size_t         n    = dp_ddcr_execute_ctrl_push_tap2 (
         s->fe.r, x, s->l.timing.ctrl, s->l.freq_ctrl, ys,
-        sizeof (ys) / sizeof (ys[0]), NULL, NULL, NULL, NULL);
-    return mpsk_rx_fold (&s->l, ys, n, y_out, ted);
+        sizeof (ys) / sizeof (ys[0]), s->shadow ? &lo : NULL, &n_lo, NULL,
+        NULL);
+    const int got = mpsk_rx_fold (&s->l, ys, n, y_out, ted);
+    if (JM_UNLIKELY (s->shadow != NULL))
+      dp_mpsk_receiver_shadow_push (s, &x, sizeof x, lo, n_lo);
+    return got;
   }
 #endif /* !__cplusplus */
 

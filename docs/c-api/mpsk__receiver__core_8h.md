@@ -52,8 +52,15 @@ _Pulse-shaped M-PSK receiver: a tuned matched front end and two loops._ [More...
 | Type | Name |
 | ---: | :--- |
 | struct | [**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) <br>_M-PSK receiver state._  |
+| struct | [**dp\_mpsk\_shadow\_block\_t**](structdp__mpsk__shadow__block__t.md) <br>_One logged block of the shadow timing estimator._  |
 
 
+## Public Types
+
+| Type | Name |
+| ---: | :--- |
+| enum  | [**dp\_mpsk\_shadow\_end\_t**](#enum-dp_mpsk_shadow_end_t)  <br>_Why a shadow block closed._  |
+| typedef struct dp\_mpsk\_shadow | [**dp\_mpsk\_shadow\_t**](#typedef-dp_mpsk_shadow_t)  <br>_A receiver's shadow estimator and its log. Opaque._  |
 
 
 
@@ -114,6 +121,13 @@ _Pulse-shaped M-PSK receiver: a tuned matched front end and two loops._ [More...
 |  void | [**dp\_mpsk\_receiver\_set\_norm\_freq**](#function-dp_mpsk_receiver_set_norm_freq) ([**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* state, double val) <br>_Retune to_ `val` _cycles/sample: moves the LO centre there and zeroes the loop's residual estimate, so norm\_freq reads back exactly._ |
 |  int | [**dp\_mpsk\_receiver\_set\_state**](#function-dp_mpsk_receiver_set_state) ([**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* state, const void \* blob) <br>_Restore running state from a blob taken by_ [_**dp\_mpsk\_receiver\_get\_state()**_](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_get_state) _._ |
 |  int | [**dp\_mpsk\_receiver\_set\_telemetry**](#function-dp_mpsk_receiver_set_telemetry) ([**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* state, [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* tlm, const char \* prefix, uint32\_t decim) <br>_Attach (or detach) a telemetry context across the receiver. Registers the receiver's own "&lt;prefix&gt;.lock" probe (the carrier lock EMA), the carrier loop's "&lt;prefix&gt;.car.e" / ".freq" / ".nco" / ".locked", the decided symbol's "&lt;prefix&gt;.sym.i" / ".sym.q", and the symbol-timing loop's "&lt;prefix&gt;.sync.e" / ".ctrl" / ".rate" / ".lock" / ".locked" / ".mu"_  _thirteen probes emitted once per recovered symbol_ _then the front end's AGC under "&lt;prefix&gt;.agc" ("&lt;prefix&gt;.agc.gain\_db" and "&lt;prefix&gt;.agc.level\_db"; see_[_**dp\_agc\_set\_telemetry()**_](agc__core_8h.md#function-dp_agc_set_telemetry) _). Fifteen probes total, all thinned by_`decim` _. Passing NULL detaches everything._ |
+|  int | [**dp\_mpsk\_receiver\_shadow\_attach**](#function-dp_mpsk_receiver_shadow_attach) ([**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* s, int pulse, double beta, int span, size\_t symbols, size\_t capacity, uint64\_t rx\_id) <br>_Attach a log-only timing estimator ("shadow mode")._  |
+|  const [**dp\_mpsk\_shadow\_block\_t**](structdp__mpsk__shadow__block__t.md) \* | [**dp\_mpsk\_receiver\_shadow\_blocks**](#function-dp_mpsk_receiver_shadow_blocks) (const [**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* s, size\_t \* n) <br>_The logged blocks, oldest first._  |
+|  void | [**dp\_mpsk\_receiver\_shadow\_detach**](#function-dp_mpsk_receiver_shadow_detach) ([**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* s) <br>_Detach and free the shadow and its log; nothing when none._  |
+|  uint64\_t | [**dp\_mpsk\_receiver\_shadow\_dropped**](#function-dp_mpsk_receiver_shadow_dropped) (const [**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* s) <br>_Blocks that did not fit the log. Nonzero means the run is incomplete._  |
+|  void | [**dp\_mpsk\_receiver\_shadow\_push**](#function-dp_mpsk_receiver_shadow_push) ([**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* s, const void \* x, size\_t size, float \_Complex lo, int n\_lo) <br>_Take one input into the shadow estimator. Called by the step functions; not for callers._  |
+|  void | [**dp\_mpsk\_receiver\_shadow\_scene**](#function-dp_mpsk_receiver_shadow_scene) ([**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* s, const char \* label) <br>_Label the blocks that end from here on._  |
+|  void | [**dp\_mpsk\_receiver\_shadow\_stop**](#function-dp_mpsk_receiver_shadow_stop) ([**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* s) <br>_Log the block in progress as unfinished (end DP\_MPSK\_SHADOW\_STOP); call once when the input ends._  |
 |  size\_t | [**dp\_mpsk\_receiver\_state\_bytes**](#function-dp_mpsk_receiver_state_bytes) (const [**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* state) <br>_Size of this receiver's serialized state blob, in bytes._  |
 |  size\_t | [**dp\_mpsk\_receiver\_steps**](#function-dp_mpsk_receiver_steps) ([**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* state, const float \_Complex \* x, size\_t x\_len, float \_Complex \* out, size\_t max\_out) <br>_Demodulate a cf32 block and emit the recovered symbols._  |
 |  size\_t | [**dp\_mpsk\_receiver\_steps\_max\_out**](#function-dp_mpsk_receiver_steps_max_out) ([**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* state) <br>_Output-capacity hint for the generated binding's steps()._  |
@@ -307,6 +321,41 @@ dp_mpsk_receiver_destroy (rx);
 
 
     
+## Public Types Documentation
+
+
+
+
+### enum dp\_mpsk\_shadow\_end\_t 
+
+_Why a shadow block closed._ 
+```C++
+enum dp_mpsk_shadow_end_t {
+    DP_MPSK_SHADOW_FULL = 0,
+    DP_MPSK_SHADOW_RX_RESET,
+    DP_MPSK_SHADOW_RESTORE,
+    DP_MPSK_SHADOW_STOP
+};
+```
+
+
+
+
+<hr>
+
+
+
+### typedef dp\_mpsk\_shadow\_t 
+
+_A receiver's shadow estimator and its log. Opaque._ 
+```C++
+typedef struct dp_mpsk_shadow dp_mpsk_shadow_t;
+```
+
+
+
+
+<hr>
 ## Public Functions Documentation
 
 
@@ -1795,6 +1844,246 @@ True
 ```
  
 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_mpsk\_receiver\_shadow\_attach 
+
+_Attach a log-only timing estimator ("shadow mode")._ 
+```C++
+int dp_mpsk_receiver_shadow_attach (
+    dp_mpsk_receiver_state_t * s,
+    int pulse,
+    double beta,
+    int span,
+    size_t symbols,
+    size_t capacity,
+    uint64_t rx_id
+) 
+```
+
+
+
+Builds [**dp\_timing\_est\_create\_matched()**](timing__est__core_8h.md#function-dp_timing_est_create_matched) at the receiver's LO rate and runs it on every post-LO sample, one block of `symbols` symbols after another, as dp\_ratesync\_acquire\_block() runs an attempt: the estimator is reset when an attempt starts and its clock then runs on from block to block. Every block is logged. Nothing it computes reaches the receiver: it never seeds, holds or steers a loop.
+
+
+A receiver reset or a successful state restore logs the block in progress and starts a new attempt. [**dp\_mpsk\_receiver\_set\_norm\_freq()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_set_norm_freq) does not. Replaces a shadow already attached.
+
+
+
+
+**Parameters:**
+
+
+* `s` Receiver. Must be non-NULL. 
+* `pulse` MPSK\_RX\_PULSE\_IANDD or MPSK\_RX\_PULSE\_RRC, as at create. 
+* `beta` Root-raised-cosine roll-off, as at create. 
+* `span` Root-raised-cosine span, as at create. 
+* `symbols` Block length in symbols; 1 or more. 
+* `capacity` Blocks the log holds. Later blocks are counted, not stored, and the log is then incomplete. 
+* `rx_id` Copied into every block. 
+
+
+
+**Returns:**
+
+DP\_OK; DP\_ERR\_INVALID for a zero length or capacity, or an LO estimator that cannot be built (it needs an LO rate of 4 samples a symbol or more); DP\_ERR\_MEMORY when the log cannot. The receiver is unchanged on an error. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_mpsk\_receiver\_shadow\_blocks 
+
+_The logged blocks, oldest first._ 
+```C++
+const dp_mpsk_shadow_block_t * dp_mpsk_receiver_shadow_blocks (
+    const dp_mpsk_receiver_state_t * s,
+    size_t * n
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `s` Receiver with a shadow attached. 
+* `n` Receives their count. 
+
+
+
+**Returns:**
+
+The blocks, owned by the shadow. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_mpsk\_receiver\_shadow\_detach 
+
+_Detach and free the shadow and its log; nothing when none._ 
+```C++
+void dp_mpsk_receiver_shadow_detach (
+    dp_mpsk_receiver_state_t * s
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `s` Receiver. Must be non-NULL. 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_mpsk\_receiver\_shadow\_dropped 
+
+_Blocks that did not fit the log. Nonzero means the run is incomplete._ 
+```C++
+uint64_t dp_mpsk_receiver_shadow_dropped (
+    const dp_mpsk_receiver_state_t * s
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `s` Receiver with a shadow attached. 
+
+
+
+**Returns:**
+
+Their count. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_mpsk\_receiver\_shadow\_push 
+
+_Take one input into the shadow estimator. Called by the step functions; not for callers._ 
+```C++
+void dp_mpsk_receiver_shadow_push (
+    dp_mpsk_receiver_state_t * s,
+    const void * x,
+    size_t size,
+    float _Complex lo,
+    int n_lo
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `s` Receiver with a shadow attached. Must be non-NULL. 
+* `x` The input sample's bytes. 
+* `size` Their count. 
+* `lo` The post-LO sample this input produced; read only when `n_lo` is 1. 
+* `n_lo` Post-LO samples this input produced, 0 or 1. 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_mpsk\_receiver\_shadow\_scene 
+
+_Label the blocks that end from here on._ 
+```C++
+void dp_mpsk_receiver_shadow_scene (
+    dp_mpsk_receiver_state_t * s,
+    const char * label
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `s` Receiver with a shadow attached. 
+* `label` Up to 31 characters are kept. 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_mpsk\_receiver\_shadow\_stop 
+
+_Log the block in progress as unfinished (end DP\_MPSK\_SHADOW\_STOP); call once when the input ends._ 
+```C++
+void dp_mpsk_receiver_shadow_stop (
+    dp_mpsk_receiver_state_t * s
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `s` Receiver with a shadow attached. 
 
 
 

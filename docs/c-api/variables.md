@@ -58,6 +58,8 @@
 * **dp\_f64\_buffer\_state\_t** ([**f64\_buffer\_core.h**](f64__buffer__core_8h.md))
 * **dp\_i16\_buffer\_state\_t** ([**i16\_buffer\_core.h**](i16__buffer__core_8h.md))
 * **dp\_lo\_sin\_lut** ([**lo\_core.h**](lo__core_8h.md))
+* **dp\_mpsk\_shadow\_end\_t** ([**mpsk\_receiver\_core.h**](mpsk__receiver__core_8h.md))
+* **dp\_mpsk\_shadow\_t** ([**mpsk\_receiver\_core.h**](mpsk__receiver__core_8h.md))
 * **dp\_tlm\_sink\_t** ([**tlm\_sink.h**](tlm__sink_8h.md))
 * **dp\_wfm\_compose\_state\_t** ([**wfm\_compose.h**](wfm__compose_8h.md))
 * **dp\_wfm\_why\_count\_derived** ([**wfm\_compose.h**](wfm__compose_8h.md))

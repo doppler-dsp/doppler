@@ -31,6 +31,7 @@ typedef struct
   long   whole;       /* the last output's symbol less the one due there  */
   long   missing;     /* symbols to `last` that no output read            */
   long   unknown;     /* timed outputs whose readout isn't held           */
+  long   early;       /* before the first valid one, steps that aren't +1 */
   size_t n;           /* outputs in the timing error                      */
   double rms;         /* sqrt (mean e^2), symbols, its offset included    */
   double mean;        /* mean e: the steady offset                        */
@@ -47,7 +48,7 @@ static inline int
 rs_score (const rs_rec_t *r, size_t n, size_t settle, long last,
           double ctrl_max, rs_score_t *o)
 {
-  const rs_score_t none = { -1, 0, 0, 0, 0, 0, 0, NAN, NAN, NAN };
+  const rs_score_t none = { -1, 0, 0, 0, 0, 0, 0, 0, NAN, NAN, NAN };
   *o                    = none;
   size_t fv             = 0;
   while (fv < n && !r->valid[fv])
@@ -55,6 +56,8 @@ rs_score (const rs_rec_t *r, size_t n, size_t settle, long last,
   if (fv == n)
     return 0;
   o->first_valid = (long)fv;
+  for (size_t i = 1; i <= fv; i++)
+    o->early += r->sym[i] != r->sym[i - 1] + 1;
   double s = 0.0, ss = 0.0, worst = 0.0;
   long   top = r->sym[fv], read = 1;
   for (size_t i = fv; i < n; i++)
@@ -104,6 +107,114 @@ rs_score_held (const rs_score_t *o, const rs_rec_t *r, long within, long first)
          && r->valid_in <= within
          && (first < 0 || r->sym[o->first_valid] == first) && !r->lost_in
          && !o->lost && !o->slips && !o->missing;
+}
+
+/* The wrong decisions in the last `w` of `n` outputs, each against the
+   symbol its place says it read. It doesn't use the places' own error: a
+   readout a whole symbol out reads another symbol's data, and about half
+   are wrong. -1 when there are fewer than `w`. */
+static inline long
+rs_end_errors (const rs_rec_t *r, size_t n, size_t w)
+{
+  long bad = 0;
+  if (!w || n < w)
+    return -1;
+  for (size_t i = n - w; i < n; i++)
+    bad += r->dec[i] != r->truth[i];
+  return bad;
+}
+
+/* Whether the run ended on the symbol its place says: at most a quarter of
+   the last `w` decisions wrong, between a wrong symbol's half and the
+   received signal's few percent. */
+static inline int
+rs_end_held (const rs_rec_t *r, size_t n, size_t w)
+{
+  const long bad = rs_end_errors (r, n, w);
+  return bad >= 0 && 4u * (size_t)bad <= w;
+}
+
+/* The scored symbols' clean energy, against the average that set the
+   noise. Only reported or judged: nothing here moves the noise. */
+typedef struct
+{
+  double avg;     /* the scored symbols' average                      */
+  double lo, hi;  /* the least and most average of ten equal parts    */
+  double diff_db; /* `avg` over the preset range's average            */
+} rs_level_t;
+
+/* Over transmitted symbols `from` .. `last`, whose energies are `r->es`.
+   0 when there are fewer than ten. */
+static inline int
+rs_level (const rs_rec_t *r, long from, long last, rs_level_t *o)
+{
+  const rs_level_t none = { NAN, NAN, NAN, NAN };
+  *o                    = none;
+  if (!r->es || from < 0 || last - from + 1 < 10)
+    return 0;
+  const long n   = last - from + 1;
+  double     sum = 0.0;
+  for (int p = 0; p < 10; p++)
+    {
+      const long a = from + n * p / 10, b = from + n * (p + 1) / 10;
+      double     part = 0.0;
+      for (long k = a; k < b; k++)
+        part += r->es[k];
+      sum += part;
+      part /= (double)(b - a);
+      o->lo = p ? fmin (o->lo, part) : part;
+      o->hi = p ? fmax (o->hi, part) : part;
+    }
+  o->avg     = sum / (double)n;
+  o->diff_db = 10.0 * log10 (o->avg / r->es_avg);
+  return 1;
+}
+
+/* The most the two averages may differ by, in dB, with at most `out` of
+   the preset range's `n` symbols left out of the score. The preset average
+   is the scored and left-out ones' together, so the two differ by the
+   share left out times the difference of those averages; a rectangle's
+   edge takes at most one sample's energy from a symbol, so that is at
+   most 1 of at least `sps - 1`. */
+static inline double
+rs_level_tol_db (double out, double n, double sps)
+{
+  return 10.0 * log10 (1.0 + out / n / (sps - 1.0));
+}
+
+typedef enum
+{
+  RS_FAIL      = 0,
+  RS_PASS      = 1,
+  RS_UNDECIDED = 2
+} rs_verdict_t;
+
+/* The timing error over `n` signals, each one sample: its mean square
+   error `ms`, offset included. `lo` and `hi` are the one-sided 95% bounds
+   on the rms, from Student's t on the mean of `ms` (`t` is its 0.95
+   quantile at n - 1). Symbols inside a signal are related, signals aren't.
+   `b` is the most the truth and the readout can move an rms by (an error
+   of at most b moves an rms by at most b). Undecided when any timed
+   symbol's readout isn't held (`unknown`), or a value isn't finite. */
+static inline rs_verdict_t
+rs_verdict (const double *ms, size_t n, long unknown, double t, double b,
+            double limit, double *rms, double *lo, double *hi)
+{
+  double m = 0.0, v = 0.0;
+  *rms = *lo = *hi = NAN;
+  if (n < 2)
+    return RS_UNDECIDED;
+  for (size_t i = 0; i < n; i++)
+    m += ms[i] / (double)n;
+  for (size_t i = 0; i < n; i++)
+    v += (ms[i] - m) * (ms[i] - m) / (double)(n - 1u);
+  const double h = t * sqrt (v / (double)n);
+  *rms           = sqrt (m);
+  *lo            = sqrt (fmax (m - h, 0.0));
+  *hi            = sqrt (m + h);
+  if (unknown || !isfinite (*hi) || !isfinite (*lo))
+    return RS_UNDECIDED;
+  return *hi + b <= limit ? RS_PASS : *lo - b > limit ? RS_FAIL : RS_UNDECIDED;
 }
 
 #endif /* RATESYNC_SCORE_TEST_H */

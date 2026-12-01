@@ -231,6 +231,7 @@ typedef struct
      in them, which `state` and `valid` can't show (rs_watch()). */
   long valid_in; /* inputs taken when first valid, -1 never               */
   long lost_in;  /* inputs after that one at which it wasn't valid        */
+  long flips;    /* lock-flag changes, over the whole run                 */
 } rs_rec_t;
 
 /* One input's valid flag, `taken` inputs in. Valid is TRACKING, no seed
@@ -278,6 +279,7 @@ rs_run (const rs_run_t *r, size_t want, rs_rec_t *o)
   o->esn0_db    = NAN;
   o->valid_in   = -1;
   o->lost_in    = 0;
+  o->flips      = 0;
   o->es_avg     = NAN;
   if (r->noisy && r->pulse != RATESYNC_PULSE_IANDD)
     return 0;
@@ -458,6 +460,7 @@ rs_run (const rs_run_t *r, size_t want, rs_rec_t *o)
                                              r->acq_quality);
   size_t ne   = 0;
   double cmax = 0.0;
+  int    flag = s ? (int)s->loop.lock.locked : 0;
   for (size_t i = 0; s && i < n && ne < want; i++)
     {
       /* not fmax(), which drops a NAN */
@@ -468,6 +471,8 @@ rs_run (const rs_run_t *r, size_t want, rs_rec_t *o)
       float _Complex y;
       const int got = ratesync_step (s, x[i], &y);
       rs_watch (o, (long)i + 1, dp_ratesync_get_valid (s));
+      o->flips += flag != (int)s->loop.lock.locked;
+      flag = (int)s->loop.lock.locked;
       if (got)
         {
           if (o->ctrl)

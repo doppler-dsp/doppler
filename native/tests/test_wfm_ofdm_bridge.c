@@ -752,16 +752,13 @@ test_the_gap_carries_noise_at_the_noise_variance (void)
   return 0;
 }
 
-/* A resume mid-PPDU, in the second frame, continues byte for byte. */
+/* A resume at `cut`, `len` samples to a frame, continues byte for byte. */
 static int
-test_a_resume_mid_ppdu_continues (void)
+check_resume (const wfm_source_t *s, double fs, size_t len, size_t cut)
 {
-  wfm_source_t s   = source ();
-  s.scrambler_init = 0; /* drawn per PPDU, so the draw's frame index travels */
-  s.seed           = 5;
-  const size_t          cut = 880 + 333, n = 880 * 2 + 200;
-  dp_wfm_synth_state_t *a = dp_wfm_source_to_synth (&s, 20e6);
-  DP_REQUIRE (a);
+  const size_t          n = len * 2 + 200;
+  dp_wfm_synth_state_t *a = dp_wfm_source_to_synth (s, fs);
+  DP_REQUIRE (a && cut > len && cut < 2 * len);
   cf *want = malloc (n * sizeof *want);
   DP_REQUIRE (want);
   dp_wfm_synth_steps (a, want, cut);
@@ -770,20 +767,163 @@ test_a_resume_mid_ppdu_continues (void)
   DP_REQUIRE (blob);
   dp_wfm_synth_get_state (a, blob);
   dp_wfm_synth_steps (a, want + cut, n - cut);
-  dp_wfm_synth_state_t *b = dp_wfm_source_to_synth (&s, 20e6);
+  dp_wfm_synth_state_t *b = dp_wfm_source_to_synth (s, fs);
   DP_REQUIRE (b && dp_wfm_synth_set_state (b, blob) == DP_OK);
   cf *got = malloc ((n - cut) * sizeof *got);
   DP_REQUIRE (got);
   dp_wfm_synth_steps (b, got, n - cut);
   DP_CHECK (memcmp (got, want + cut, (n - cut) * sizeof *got) == 0);
-  /* control: the second PPDU is not the first (the scrambler was drawn anew,
-     from the frame index) */
-  DP_CHECK (memcmp (want, want + 880, 880 * sizeof *want) != 0);
+  /* controls: one sample late isn't the same samples, and the second PPDU
+     is not the first (the scrambler was drawn anew, from the frame index) */
+  DP_CHECK (memcmp (got, want + cut - 1, (n - cut) * sizeof *got) != 0);
+  DP_CHECK (memcmp (want, want + len, len * sizeof *want) != 0);
   free (want);
   free (got);
   free (blob);
   dp_wfm_synth_destroy (a);
   dp_wfm_synth_destroy (b);
+  return 0;
+}
+
+/* A resume in the second PPDU: at M = 1 with no window, and at M = 2 with
+   one, at 54 Mb/s, inside the transition into its first Data symbol. */
+static int
+test_a_resume_mid_ppdu_continues (void)
+{
+  wfm_source_t s   = source ();
+  s.scrambler_init = 0; /* drawn per PPDU, so the draw's frame index travels */
+  s.seed           = 5;
+  DP_CHECK (check_resume (&s, 20e6, 880, 880 + 333) == 0);
+  const dp_wlan_rate_t r54 = { 6u, WLAN_CODE_3_4 };
+  const size_t len = dp_wlan_ppdu_len (dp_wlan_rate_n_sym (&r54, 100), 8, 2);
+  s.wlan           = 54;
+  s.window         = 8;
+  DP_CHECK (check_resume (&s, 40e6, len, len + 2 * 400 + 3) == 0);
+  return 0;
+}
+
+/* Whether a source of one 100-octet PPDU, with no fs given, plays it at its
+   own bandwidth's clock, and at twice that with M = 2, in `us` each time:
+   the rate it names, its M, and how long its samples last at that rate. */
+static int
+clock_ok (const wfm_source_t *s, double bandwidth, double us)
+{
+  enum
+  {
+    N = 8000
+  };
+  int ok = dp_wfm_source_fs (s, 1.0) == bandwidth;
+  for (unsigned m = 1; m <= 2; m++)
+    {
+      /* M = 1 at the rate the source itself names */
+      const double fs = m == 1 ? dp_wfm_source_fs (s, 1.0) : 2.0 * bandwidth;
+      size_t       n  = N;
+      ok &= dp_wfm_source_oversample (s, fs, NULL) == m;
+      cf *x = render (s, fs, N);
+      if (!x)
+        return 0;
+      while (n && x[n - 1] == 0.0f)
+        n--; /* its one PPDU, and then silence */
+      free (x);
+      ok &= n < N && fabs ((double)n / fs * 1e6 - us) < 1e-6 * us;
+    }
+  return ok;
+}
+
+/* The 20, 10 and 5 MHz clocks at all eight rates. At 10 MHz the preamble is
+   32 us, SIGNAL 8 us and a Data symbol 8 us, and the N_DBPS are these
+   (printed in ETSI EN 302 663 V1.3.1, annex C, tables C.1 and C.2). At 20
+   and 5 MHz they are those times scaled by the clock, which no source here
+   prints for 5 MHz. The samples can't show a wrong clock: they are the same
+   at one M. CONTROL: each source against the next clock's times fails. */
+static int
+test_each_clock_plays_every_rate_in_its_own_time (void)
+{
+  static const struct
+  {
+    int            constellation;
+    dp_wlan_code_t code;
+    unsigned       dbps;
+  } rate[8] = { { 0, WLAN_CODE_1_2, 24 },  { 0, WLAN_CODE_3_4, 36 },
+                { 1, WLAN_CODE_1_2, 48 },  { 1, WLAN_CODE_3_4, 72 },
+                { 2, WLAN_CODE_1_2, 96 },  { 2, WLAN_CODE_3_4, 144 },
+                { 3, WLAN_CODE_2_3, 192 }, { 3, WLAN_CODE_3_4, 216 } };
+  static const double bw[3] = { 20e6, 10e6, 5e6 };
+  for (int i = 0; i < 8; i++)
+    {
+      size_t n_sym = 1;
+      while (n_sym * rate[i].dbps < 16 + 800 + 6)
+        n_sym++;
+      const double us10 = 32.0 + 8.0 + 8.0 * (double)n_sym;
+      for (int b = 0; b < 3; b++)
+        {
+          const double other = bw[(b + 1) % 3];
+          wfm_source_t s     = source ();
+          s.wlan             = 0;
+          s.constellation    = rate[i].constellation;
+          s.code_rate        = (int)rate[i].code;
+          s.bandwidth        = bw[b];
+          s.data.len         = 800; /* one PPDU */
+          DP_CHECK_MSG (clock_ok (&s, bw[b], us10 * 10e6 / bw[b]),
+                        "a rate at its bandwidth's clock");
+          DP_CHECK (!clock_ok (&s, other, us10 * 10e6 / other));
+          s.bandwidth = other;
+          DP_CHECK (!clock_ok (&s, bw[b], us10 * 10e6 / bw[b]));
+        }
+    }
+  return 0;
+}
+
+/* The longest PSDU, 4095 octets, as the source's octets and as 4091 and the
+   FCS, is the PPDU wlan builds from them: our own code against itself, so it
+   holds the length and the packing, not the content.
+   CONTROL: another last octet of the source's is another PPDU. */
+static int
+test_the_longest_psdu_renders (void)
+{
+  static uint8_t       lit[8 * WLAN_PSDU_MAX], oct[WLAN_PSDU_MAX];
+  const dp_wlan_rate_t r54 = { 6u, WLAN_CODE_3_4 };
+  for (size_t k = 0; k < WLAN_PSDU_MAX; k++)
+    {
+      oct[k] = (uint8_t)(k * 7u + k / 256u);
+      for (unsigned j = 0; j < 8u; j++)
+        lit[8u * k + j] = (oct[k] >> (7u - j)) & 1u;
+    }
+  for (int fcs = 0; fcs < 2; fcs++)
+    {
+      const size_t n_oct = WLAN_PSDU_MAX - (fcs ? 4u : 0u);
+      uint8_t      psdu[WLAN_PSDU_MAX];
+      wfm_source_t s = source ();
+      s.wlan         = 54;
+      s.mac          = fcs ? WLAN_MAC_FCS : WLAN_MAC_NONE;
+      s.data_len     = 8 * n_oct;
+      s.data         = (wfm_seq_t){ .kind = WFM_SEQ_LITERAL,
+                                    .len  = 8 * n_oct,
+                                    .bits = lit };
+      DP_REQUIRE (dp_wlan_mpdu ((dp_wlan_mac_t)s.mac, NULL, 0, oct, n_oct,
+                                psdu, sizeof psdu)
+                  == WLAN_PSDU_MAX);
+      const size_t len
+          = dp_wlan_ppdu_len (dp_wlan_rate_n_sym (&r54, WLAN_PSDU_MAX), 0, 1);
+      cf *want = malloc (len * sizeof *want);
+      DP_REQUIRE (want);
+      DP_REQUIRE (dp_wlan_ppdu (dp_wlan_tables_standard (), &r54, psdu,
+                                WLAN_PSDU_MAX, 93, 0, 1, want, len)
+                  == len);
+      DP_CHECK (dp_wfm_source_to_synth_error (&s, 20e6) == NULL);
+      cf    *got = render (&s, 20e6, len);
+      double e   = 0;
+      DP_REQUIRE (got);
+      DP_CHECK (rel_l2 (got, want, len, &e) < 1e-6 && e > 0.0);
+      free (got);
+      lit[8 * n_oct - 1] ^= 1u;
+      got = render (&s, 20e6, len);
+      DP_REQUIRE (got);
+      DP_CHECK (rel_l2 (got, want, len, &e) > 1e-3);
+      lit[8 * n_oct - 1] ^= 1u;
+      free (got);
+      free (want);
+    }
   return 0;
 }
 
@@ -1592,6 +1732,8 @@ main (void)
   rc |= test_the_frame_has_unit_power_over_its_useful_samples ();
   rc |= test_the_gap_carries_noise_at_the_noise_variance ();
   rc |= test_a_resume_mid_ppdu_continues ();
+  rc |= test_the_longest_psdu_renders ();
+  rc |= test_each_clock_plays_every_rate_in_its_own_time ();
   rc |= test_each_key_decides_a_restore_alone ();
   rc |= test_the_mac_header_is_a_key ();
   rc |= test_step_is_steps ();

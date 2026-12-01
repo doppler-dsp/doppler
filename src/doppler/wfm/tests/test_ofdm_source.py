@@ -12,9 +12,11 @@ The C side -- the render against ``wlan``, the keys, the range checks -- is
 These tests pin:
 
 - each refusal reaches every face with the same words;
-- one source renders the same samples from Python keywords, its own JSON
-  record and the CLI, and those samples are ``wlan``'s PPDU for the same
-  octets (the identity, not a second implementation of it).
+- at each of the eight rates, one source renders the same samples from
+  Python keywords, its own JSON record and the CLI, and those samples are
+  ``wlan``'s PPDU for the same octets (the identity, not a second
+  implementation of it, so it holds nothing to the standard);
+- leaving an option out is giving its default.
 """
 
 from __future__ import annotations
@@ -35,6 +37,16 @@ FS = 20e6
 #: significant (the order a data file's bytes and a hex Field unpack in).
 BITS = field_bits("pn:800:15")
 OCTETS = np.packbits(BITS).ravel()
+
+#: The data rates, read from the table (a pair with no row reads 0).
+RATES_MBPS = sorted(
+    {
+        Wlan(constellation=c, code_rate=r).rate_mbps
+        for c in ("bpsk", "qpsk", "qam16", "qam64")
+        for r in ("r12", "r23", "r34", "r56")
+    }
+    - {0}
+)
 
 _OK = {
     "type": "ofdm",
@@ -218,22 +230,32 @@ def test_the_engine_face_does_not_offer_the_type():
         _SynthEngine(type="ofdm", fs=FS)
 
 
-def _ppdu_from_wlan() -> np.ndarray:
+def _ppdu_from_wlan(mbps: int) -> np.ndarray:
     """What ``wlan`` builds from the same octets, by its own Python face:
     the source's default MAC appends the FCS, so its PSDU is ``mpdu``'s."""
-    w = Wlan(constellation="qam16", code_rate="r34")
+    w = Wlan(mbps=mbps)
     return w.ppdu(w.mpdu(OCTETS), 93)
 
 
-def test_one_source_on_every_face(tmp_path):
-    """Keywords == the JSON record == the CLI, and all are wlan's PPDU."""
-    want = _ppdu_from_wlan()
-    seg = {**_OK, "scrambler_init": 93}
+@pytest.mark.parametrize("mbps", RATES_MBPS)
+def test_one_source_on_every_face(mbps, tmp_path):
+    """Keywords == the JSON record == the CLI, and all are wlan's PPDU.
+
+    This is the library against itself at each rate: every face reaches one
+    renderer, so it holds the faces together and nothing to the standard.
+    """
+    assert len(RATES_MBPS) == 8
+    want = _ppdu_from_wlan(mbps)
+    seg = {**_OK, "wlan": mbps, "scrambler_init": 93}
     kw = _kwargs(seg)
     got = Synth(**kw).steps(len(want))
     np.testing.assert_allclose(got, want, atol=1e-5)
     # the source renders no more than the one PPDU its data holds
     assert not np.any(Synth(**kw).steps(len(want) + 40)[len(want) :])
+    # the control: another rate's PPDU isn't this one, in their first samples
+    # after the preamble, where each has its SIGNAL and first Data symbol
+    other = _ppdu_from_wlan(54 if mbps != 54 else 6)
+    assert not np.allclose(got[320:480], other[320:480], atol=1e-3)
 
     again = Composer.from_json(
         json.dumps({"version": 1, "segments": [seg]})
@@ -247,7 +269,7 @@ def test_one_source_on_every_face(tmp_path):
             "--fs",
             "20e6",
             "--wlan",
-            "36",
+            str(mbps),
             "--scrambler-init",
             "93",
             "--data",
@@ -340,6 +362,99 @@ def test_mac_data_is_header_body_and_fcs_on_every_face(tmp_path):
     )
     assert p.returncode == 0, p.stderr
     np.testing.assert_array_equal(np.fromfile(out, np.complex64), got)
+
+
+@pytest.mark.parametrize("bandwidth", [20e6, 10e6, 5e6])
+@pytest.mark.parametrize("mbps", RATES_MBPS)
+def test_each_clock_has_its_own_rate_and_duration(mbps, bandwidth, tmp_path):
+    """With no ``fs``, every face plays at the bandwidth, for the right time.
+
+    The 10 MHz times (32 us of preamble, 8 us of SIGNAL, 8 us a symbol) are
+    printed in ETSI EN 302 663 V1.3.1, table C.2; 20 and 5 MHz are those
+    scaled by the clock. The samples are the same at each clock, so they
+    can't show a wrong one. The control is the next clock's time.
+    """
+    w = Wlan(mbps=mbps)
+    by_pair = {
+        Wlan(constellation=c, code_rate=r).rate_mbps: (c, r)
+        for c in ("bpsk", "qpsk", "qam16", "qam64")
+        for r in ("r12", "r23", "r34")
+    }
+    constellation, code = by_pair[mbps]
+    seg = {
+        "type": "ofdm",
+        "constellation": constellation,
+        "code_rate": f"{code[1]}/{code[2]}",
+        "bandwidth": bandwidth,
+        "window": 0,
+        "mac": "none",
+        "data": "pn:800:15",
+        "data_len": 800,
+    }
+    microseconds = (32 + 8 + 8 * w.n_sym(100)) * 10e6 / bandwidth
+    assert Synth(**_kwargs(seg)).fs == bandwidth
+    scene = json.dumps({"version": 1, "segments": [seg]})
+    composed = Composer.from_json(scene).compose()
+
+    record = tmp_path / "record.json"
+    flags = ["--record", str(record)]
+    for k, v in seg.items():
+        flags += ["--" + k.replace("_", "-"), str(v)]
+    p, out = _cli(flags, tmp_path)
+    assert p.returncode == 0, p.stderr
+    fs = json.loads(record.read_text(encoding="utf-8"))["segments"][0]["fs"]
+    assert fs == bandwidth
+    wrong = {20e6: 10e6, 10e6: 5e6, 5e6: 20e6}[bandwidth]
+    for x in (composed, np.fromfile(out, np.complex64)):
+        assert len(x) / fs * 1e6 == pytest.approx(microseconds)
+        assert len(x) / wrong * 1e6 != pytest.approx(microseconds)
+
+
+#: option -> (what a bare ofdm source has, another value, what both need).
+#: With one, the source's other options stay at their defaults.
+_DEFAULTS = {
+    "wlan": (36, 54, {}),
+    "mac": ("fcs", "none", {}),
+    "data": ("pn:768:15", "pn:768:14", {"data_len": 768}),
+    "fs": (20e6, 40e6, {}),
+    "bandwidth": (20e6, 10e6, {"fs": 20e6}),
+    "window": (2, 0, {}),
+    # two PPDUs: after the last one, a gap is the silence that follows anyway
+    "gap": (0, 7, {"data": "pn:1536:15", "data_len": 768}),
+    "scrambler_init": (0, 93, {}),
+}
+
+
+@pytest.mark.parametrize("option", _DEFAULTS)
+def test_each_default_is_the_same_source_given_explicitly(option, tmp_path):
+    """Leaving an option out is giving its default, on every face.
+
+    The library against itself. The control is the same comparison with
+    another value of that one option, which is another signal.
+    """
+    default, other, also = _DEFAULTS[option]
+
+    def faces(given: dict) -> list[np.ndarray]:
+        seg = {"type": "ofdm", "seed": 5, **given}
+        flags = []
+        for k, v in seg.items():
+            flags += ["--" + k.replace("_", "-"), str(v)]
+        p, out = _cli(flags, tmp_path)
+        assert p.returncode == 0, p.stderr
+        scene = json.dumps({"version": 1, "segments": [seg]})
+        return [
+            Synth(**_kwargs(seg)).steps(1900),
+            Composer.from_json(scene).compose(),
+            np.fromfile(out, np.complex64),
+        ]
+
+    bare = faces(also)
+    given = faces({**also, option: default})
+    changed = faces({**also, option: other})
+    for left_out, explicit, control in zip(bare, given, changed):
+        assert len(left_out) >= 480  # the first Data symbol is in it
+        np.testing.assert_array_equal(left_out, explicit)
+        assert not np.array_equal(left_out, control)
 
 
 # --- the default window (#3190) -------------------------------------------

@@ -16,7 +16,12 @@
  * checked numbers, the field offsets of the layout, the chain's own
  * inverses, the CRC by its catalogue check value, the scrambler by its
  * recurrence, the BCC by its generators' impulse response, and the pilot
- * polarity by an independent recurrence.
+ * polarity by the 127 values ETSI TS 101 475 V1.3.1 prints, with a shift
+ * register written here as a second check. That SIGNAL takes the first of
+ * them is not checked. Section 13 runs all eight rates to the finished
+ * samples against a chain written in this file. The comment above
+ * ref_rate_t says which source prints each of its rules, and which of them
+ * none does.
  *
  * Sections:
  *   1. Rates: the counts the checked numbers give, and the symbol count
@@ -27,6 +32,11 @@
  *   6. Interleaving and mapping
  *   7. The points, and the refusals that change nothing
  *   8. The PPDU: lengths, periodicity, prefixes, pilots, the data tones
+ *   9. The standard's tables against their printed form
+ *   10. Power, scale, oversampling, the window, the object and its refusals
+ *   11. The scrambler's seed, for all 127 states
+ *   12. The stages on the object, their refusals, and rate resolution
+ *   13. All eight rates, to the finished samples, against a chain written here
  */
 #include "doppler/dp_interleave.h"
 #include "doppler/mpsk/mpsk_core.h"
@@ -70,6 +80,384 @@ mask_from_sent (const char *const *sent, size_t n)
   for (size_t q = 0; q < n; q++)
     m |= 1u << (2u * (unsigned)(sent[q][1] - '0') + (sent[q][0] == 'B'));
   return m;
+}
+
+/* ── The reference chain ─────────────────────────────────────────────────
+ * A PSDU to the 53 subcarriers of SIGNAL and of every Data symbol, written
+ * here from the rules, with none of the library's WLAN, scrambler,
+ * convolutional-code, interleaver or mapper code. Where each step comes from:
+ *
+ *   - printed in ETSI TS 101 475 V1.3.1 (HIPERLAN/2's physical layer):
+ *     x^7 + x^4 + 1 and a worked example (5.2); 133 then 171 from a zero
+ *     register, with six zero tail bits that aren't scrambled (5.3.1.1);
+ *     what 3/4 sends (5.3.2); both interleaver steps (5.4); the encodings
+ *     and K_MOD (5.5); the carriers each point goes on, the pilots' carriers
+ *     and signs, the 64 + 16 samples and the 127 p_n (5.6); the training
+ *     sequences (5.7.1). Its 9/16 rate, P1 puncturing and bursts aren't
+ *     802.11's and aren't used.
+ *   - printed in Keysight 5988-3762, table 3.1.1 (p. 26), an application
+ *     note: each 20 MHz rate's modulation, code rate, N_BPSC, N_CBPS and
+ *     N_DBPS.
+ *   - printed in ETSI ES 202 663 V1.1.0 (a FINAL DRAFT), table 3: the RATE
+ *     bits, modulation, code rate and the rates at 20 and 10 MHz.
+ *   - printed in ETSI EN 302 663 V1.3.1, annex C: the modulation, code rate,
+ *     N_CBPS and N_DBPS at 10 MHz (table C.1), and the fields' order and
+ *     sizes (figure C.1). 2/3 is only a code rate in all three: none says
+ *     which bit isn't sent.
+ *   - checked by hand against IEEE Std 802.11 (posted on #3109): the SIGNAL
+ *     field's bit order, and what 2/3 sends, which no source above prints.
+ *   - NOT CHECKED, our own reading: SERVICE is zeros, each octet goes least
+ *     significant bit first, SERVICE and the pad are scrambled with the
+ *     PSDU, and SIGNAL takes p_0. TS 101 475 gives one p_n to each payload
+ *     symbol and has no SIGNAL field, so it can't show where SIGNAL is.
+ *
+ * A match with another standard supports a rule. It doesn't show that this
+ * library meets IEEE 802.11.
+ * So it can't see a rule that this file and the library misread alike. */
+typedef struct
+{
+  unsigned       bpsc;
+  dp_wlan_code_t code;
+  unsigned       dbps;
+  const char    *rate;    /* R1 R2 R3 R4, Table 17-6                    */
+  size_t         len2;    /* the first PSDU length that pads by 2 bits  */
+  size_t         pad_max; /* the most any length pads, found by a
+                             search over 1 to 4095 in section 13        */
+  int      modulation;    /* 0 BPSK, 1 QPSK, 2 16-QAM, 3 64-QAM         */
+  unsigned cbps;          /* EN 302 663, table C.1                      */
+  unsigned mbps, kbps10;  /* ES 202 663, table 3, at 20 and 10 MHz      */
+} ref_rate_t;
+
+static const ref_rate_t REF_RATES[8] = {
+  { 1, WLAN_CODE_1_2, 24, "1101", 3, 18, 0, 48, 6, 3000 },
+  { 1, WLAN_CODE_3_4, 36, "1111", 6, 34, 0, 48, 9, 4500 },
+  { 2, WLAN_CODE_1_2, 48, "0101", 3, 42, 1, 96, 12, 6000 },
+  { 2, WLAN_CODE_3_4, 72, "0111", 6, 66, 1, 96, 18, 9000 },
+  { 4, WLAN_CODE_1_2, 96, "1001", 9, 90, 2, 192, 24, 12000 },
+  { 4, WLAN_CODE_3_4, 144, "1011", 15, 138, 2, 192, 36, 18000 },
+  { 6, WLAN_CODE_2_3, 192, "0001", 21, 186, 3, 288, 48, 24000 },
+  { 6, WLAN_CODE_3_4, 216, "0011", 24, 210, 3, 288, 54, 27000 },
+};
+
+/* p_0 .. p_126 as TS 101 475 V1.3.1, 5.6, prints them: + is 1, - is -1. */
+static const char ETSI_PN[]
+    = "++++---+----++-+--++-++-++++++-+++-++--+++-+---+-+--+--+++++--++"
+      "--+-+-++---++----+--+-++++-+-+-+-----+-++-+-+++--+---+++-------";
+
+/* The columns of `row` that aren't the library's for row `i` of its rate
+ * table, one bit each. Keysight 5988-3762, table 3.1.1 (p. 26), prints all
+ * but the last two at 20 MHz. EN 302 663, table C.1, prints the same
+ * modulation, code rate, N_CBPS and N_DBPS at 10 MHz. ES 202 663, table 3,
+ * prints the modulation, code rate, RATE bits and both rates. The rate at 10
+ * MHz is N_DBPS over the 8 us symbol of EN 302 663, annex C. */
+enum
+{
+  COL_MBPS,
+  COL_MODULATION,
+  COL_CODE,
+  COL_BPSC,
+  COL_CBPS,
+  COL_DBPS,
+  COL_RATE_BITS,
+  COL_KBPS10,
+  N_COLS
+};
+
+static unsigned
+rate_row_wrong (const ref_rate_t *row, size_t i)
+{
+  const dp_wlan_signal_rate_t *t
+      = &dp_wlan_tables_standard ()->signal_rates[i];
+  const dp_wlan_rate_t *r = &t->rate;
+  uint8_t               sig[WLAN_SIG_BITS];
+  unsigned              mbps = 0, bad = 0;
+  if (dp_wlan_signal_bits (dp_wlan_tables_standard (), r, 100, sig)
+      != WLAN_SIG_BITS)
+    return (1u << N_COLS) - 1u;
+  dp_wlan_mbps (dp_wlan_tables_standard (), r, &mbps);
+  bad |= (unsigned)(mbps != row->mbps) << COL_MBPS;
+  bad |= (unsigned)(dp_wlan_n_bpsc (row->modulation) != r->n_bpsc)
+         << COL_MODULATION;
+  bad |= (unsigned)(r->code != row->code) << COL_CODE;
+  bad |= (unsigned)(r->n_bpsc != row->bpsc) << COL_BPSC;
+  bad |= (unsigned)(dp_wlan_n_cbps (r) != row->cbps) << COL_CBPS;
+  bad |= (unsigned)(dp_wlan_n_dbps (r) != row->dbps) << COL_DBPS;
+  for (int b = 0; b < 4; b++)
+    if (sig[b] != (uint8_t)(row->rate[b] - '0'))
+      bad |= 1u << COL_RATE_BITS;
+  bad |= (unsigned)(dp_wlan_n_dbps (r) * 1000u != 8u * row->kbps10)
+         << COL_KBPS10;
+  return bad;
+}
+
+/* The register x1 .. x7 of x^7 + x^4 + 1, `state` with x1 its most
+ * significant bit: the output is x7 xor x4, and goes back in at x1. */
+static void
+ref_scramble (unsigned state, size_t n, uint8_t *out)
+{
+  uint8_t x[8];
+  for (int i = 1; i <= 7; i++)
+    x[i] = (uint8_t)((state >> (7 - i)) & 1u);
+  for (size_t k = 0; k < n; k++)
+    {
+      out[k] = x[7] ^ x[4];
+      for (int i = 7; i > 1; i--)
+        x[i] = x[i - 1];
+      x[1] = out[k];
+    }
+}
+
+/* The symbols a PSDU needs, by counting up. */
+static size_t
+ref_n_sym (const ref_rate_t *r, size_t len)
+{
+  size_t n = 1;
+  while (n * r->dbps < 16 + 8 * len + 6)
+    n++;
+  return n;
+}
+
+/* The Data field's n_sym * N_DBPS bits. */
+static void
+ref_data_bits (const ref_rate_t *r, const uint8_t *psdu, size_t len,
+               unsigned state, size_t n_sym, uint8_t *out)
+{
+  const size_t n = n_sym * r->dbps;
+  ref_scramble (state, n, out);
+  for (size_t i = 0; i < len; i++)
+    for (unsigned b = 0; b < 8; b++)
+      out[16 + 8 * i + b] ^= (uint8_t)((psdu[i] >> b) & 1u);
+  for (size_t i = 0; i < 6; i++)
+    out[16 + 8 * len + i] = 0;
+}
+
+/* One group's point, from the printed levels. B0 is bits[0]. */
+static double _Complex ref_point (unsigned bpsc, const uint8_t *b)
+{
+  static const int l16[4] = { -3, -1, 3, 1 }; /* 00 01 10 11 */
+  static const int l64[8] = { -7, -5, -1, -3, 7, 5, 1, 3 };
+  switch (bpsc)
+    {
+    case 1:
+      return b[0] ? 1 : -1;
+    case 2:
+      return ((b[0] ? 1 : -1) + (b[1] ? 1 : -1) * I) / sqrt (2.0);
+    case 4:
+      return (l16[2 * b[0] + b[1]] + l16[2 * b[2] + b[3]] * I) / sqrt (10.0);
+    default:
+      return (l64[4 * b[0] + 2 * b[1] + b[2]]
+              + l64[4 * b[3] + 2 * b[4] + b[5]] * I)
+             / sqrt (42.0);
+    }
+}
+
+/* A field's bits to its points: 133 and 171 over the newest bit and the six
+ * before it, the sent list, both permutations and the encoding. Returns the
+ * points written. */
+static size_t
+ref_points (unsigned bpsc, dp_wlan_code_t code, const uint8_t *in, size_t n,
+            double _Complex *out)
+{
+  /* which of A0 B0 A1 B1 A2 B2 is sent, and how many source bits repeat */
+  const char  *sent = code == WLAN_CODE_1_2   ? "11"
+                      : code == WLAN_CODE_2_3 ? "1110"
+                                              : "111001";
+  const size_t per = strlen (sent), cbps = 48u * bpsc;
+  uint8_t      sym[288], d[7]            = { 0 };
+  size_t       at = 0, got = 0;
+  for (size_t k = 0; k < n; k++)
+    {
+      for (int i = 6; i > 0; i--)
+        d[i] = d[i - 1];
+      d[0]                = in[k];
+      const uint8_t ab[2] = { d[0] ^ d[2] ^ d[3] ^ d[5] ^ d[6],
+                              d[0] ^ d[1] ^ d[2] ^ d[3] ^ d[6] };
+      for (size_t j = 0; j < 2; j++)
+        {
+          if (sent[(2 * k + j) % per] == '0')
+            continue;
+          const size_t i = (cbps / 16) * (at % 16) + at / 16;
+          sym[ref_perm2 (i, cbps, bpsc, 0)] = ab[j];
+          if (++at < cbps)
+            continue;
+          at = 0;
+          for (size_t q = 0; q < 48; q++)
+            out[got++] = ref_point (bpsc, sym + q * bpsc);
+        }
+    }
+  return got;
+}
+
+/* Everything a PPDU's SIGNAL (symbol 0) and Data symbols carry. */
+typedef struct
+{
+  size_t           n_sym; /* Data symbols                      */
+  uint8_t         *bits;  /* the Data field's                  */
+  double _Complex *pts;   /* 48 of SIGNAL, then 48 a Data one  */
+} ref_ppdu_t;
+
+/* A fixture that cannot be built stops the test (DP_REQUIRE returns int). */
+#define NEED(c)                                                               \
+  do                                                                          \
+    {                                                                         \
+      if (!(c))                                                               \
+        {                                                                     \
+          DP_TEST_ERR ("FAIL fixture: %s\n", #c);                             \
+          exit (1);                                                           \
+        }                                                                     \
+    }                                                                         \
+  while (0)
+
+static ref_ppdu_t
+ref_ppdu (const ref_rate_t *r, const uint8_t *psdu, size_t len, unsigned state)
+{
+  ref_ppdu_t f;
+  uint8_t    sig[24] = { 0 };
+  f.n_sym            = ref_n_sym (r, len);
+  f.bits             = malloc (f.n_sym * r->dbps);
+  f.pts              = malloc (48 * (1 + f.n_sym) * sizeof *f.pts);
+  NEED (f.bits && f.pts);
+  for (int i = 0; i < 4; i++)
+    sig[i] = (uint8_t)(r->rate[i] - '0');
+  for (int i = 0; i < 12; i++)
+    sig[5 + i] = (uint8_t)((len >> i) & 1u);
+  for (int i = 0; i < 17; i++)
+    sig[17] ^= sig[i];
+  NEED (ref_points (1, WLAN_CODE_1_2, sig, 24, f.pts) == 48);
+  ref_data_bits (r, psdu, len, state, f.n_sym, f.bits);
+  NEED (ref_points (r->bpsc, r->code, f.bits, f.n_sym * r->dbps, f.pts + 48)
+        == 48 * f.n_sym);
+  return f;
+}
+
+static void
+ref_free (ref_ppdu_t *f)
+{
+  free (f->bits);
+  free (f->pts);
+}
+
+/* The pilots a grid is compared with: their subcarriers and values, and the
+ * polarity's period and SIGNAL's place in it. */
+typedef struct
+{
+  int    k[4];
+  double v[4];
+  size_t period, first;
+} ref_pilots_t;
+
+static const ref_pilots_t REF_PILOTS
+    = { { -21, -7, 7, 21 }, { 1, 1, 1, -1 }, 127, 0 };
+
+/* The subcarriers of SIGNAL and every Data symbol that aren't the
+ * reference's, by a naive DFT in double of each symbol's last 64 samples:
+ * pilots in `*bad_p`, and data and null ones in the return.
+ *
+ * The tolerance is 1e-5 of the l2 norm of the symbol's reference grid, set
+ * before this was run. A 64-point float32 render is within 9.3e-6 of the
+ * exact sum in relative l2 (test_ofdm_core.c, section 11), by Parseval no
+ * subcarrier is out by more than that whole error, and the rest is above the
+ * points' own rounding. Two 64-QAM points are 0.31 apart, against at most
+ * 1.1e-4. */
+static size_t
+grid_errors (const float _Complex *x, const ref_ppdu_t *f,
+             const ref_pilots_t *pl, size_t *bad_p)
+{
+  static double _Complex w[64];
+  size_t bad = 0;
+  for (int i = 0; i < 64; i++)
+    w[i] = cexp (-TWOPI * i / 64.0 * I);
+  *bad_p = 0;
+  for (size_t s = 0; s <= f->n_sym; s++)
+    {
+      const float _Complex *body = x + 320 + 80 * s + 16;
+      const double p = ETSI_PN[(pl->first + s) % pl->period] == '-' ? -1 : 1;
+      double _Complex want[64] = { 0 };
+      uint8_t is_pilot[64]     = { 0 };
+      size_t  d                = 0;
+      double  norm             = 0;
+      for (int i = 0; i < 4; i++)
+        {
+          is_pilot[pl->k[i] + 32] = 1;
+          want[pl->k[i] + 32]     = pl->v[i] * p;
+        }
+      for (int k = -26; k <= 26; k++)
+        if (k && !is_pilot[k + 32])
+          want[k + 32] = f->pts[48 * s + d++];
+      for (int i = 0; i < 64; i++)
+        norm += creal (want[i] * conj (want[i]));
+      for (int k = -32; k < 32; k++)
+        {
+          double _Complex acc = 0;
+          for (int m = 0; m < 64; m++)
+            acc += (double _Complex)body[m] * w[(unsigned)(k * m) & 63u];
+          acc *= sqrt (52.0) / 64.0;
+          if (cabs (acc - want[k + 32]) <= 1e-5 * sqrt (norm))
+            continue;
+          if (is_pilot[k + 32])
+            ++*bad_p;
+          else
+            bad++;
+        }
+    }
+  return bad;
+}
+
+/* The standard's printed tables against `t`, each 1 when all of it agrees,
+ * so a table with one wrong value is the check's own control. */
+static int
+rate_bits_ok (const dp_wlan_tables_t *t)
+{
+  int ok = 1;
+  for (int i = 0; i < 8; i++)
+    {
+      const dp_wlan_rate_t r = { REF_RATES[i].bpsc, REF_RATES[i].code };
+      uint8_t              sig[WLAN_SIG_BITS];
+      ok &= dp_wlan_signal_bits (t, &r, 100, sig) == WLAN_SIG_BITS;
+      for (int b = 0; ok && b < 4; b++)
+        ok &= sig[b] == (uint8_t)(REF_RATES[i].rate[b] - '0');
+    }
+  return ok;
+}
+
+/* Eq. (17-6) and (17-8), k = -26..26, as printed: the L-STF's sign of (1+j)
+ * per tone, scaled by sqrt(13/6), and the L-LTF's +-1. */
+static int
+training_ok (const dp_wlan_tables_t *t)
+{
+  static const int stf_sign[53]
+      = { 0,  0, 1, 0, 0, 0, -1, 0, 0, 0, 1, 0, 0,  0, -1, 0, 0,  0,
+          -1, 0, 0, 0, 1, 0, 0,  0, 0, 0, 0, 0, -1, 0, 0,  0, -1, 0,
+          0,  0, 1, 0, 0, 0, 1,  0, 0, 0, 1, 0, 0,  0, 1,  0, 0 };
+  static const int ltf_val[53]
+      = { 1,  1,  -1, -1, 1,  1, -1, 1,  -1, 1, 1,  1,  1,  1, 1,  -1, -1, 1,
+          1,  -1, 1,  -1, 1,  1, 1,  1,  0,  1, -1, -1, 1,  1, -1, 1,  -1, 1,
+          -1, -1, -1, -1, -1, 1, 1,  -1, -1, 1, -1, 1,  -1, 1, 1,  1,  1 };
+  const double sq = sqrt (13.0 / 6.0);
+  int          ok = 1;
+  for (int i = 0; i < 53; i++)
+    ok &= fabs (crealf (t->stf[i]) - stf_sign[i] * sq) < 1e-6
+          && fabs (cimagf (t->stf[i]) - stf_sign[i] * sq) < 1e-6
+          && crealf (t->ltf[i]) == (float)ltf_val[i]
+          && cimagf (t->ltf[i]) == 0.0f;
+  return ok;
+}
+
+/* Figure 17-10, Tables 17-14 to 17-18: every group of `nb` bits. */
+static int
+encoding_ok (const dp_wlan_tables_t *t, unsigned nb)
+{
+  int ok = 1;
+  for (unsigned v = 0; v < 1u << nb; v++)
+    {
+      uint8_t bits[6];
+      float _Complex pt = 0;
+      for (unsigned b = 0; b < nb; b++)
+        bits[b] = (uint8_t)((v >> b) & 1u); /* B0 first */
+      ok &= dp_wlan_map (t, nb, bits, nb, &pt) == 1
+            && cabs ((double _Complex)pt - ref_point (nb, bits)) < 1e-5;
+    }
+  return ok;
 }
 
 /* ── Synthetic tables: NOT the standard's ────────────────────────────── */
@@ -338,18 +726,6 @@ pre_oversample_layout (dp_ofdm_state_t *o, const dp_wlan_tables_t *t,
   return dp_ofdm_check (o);
 }
 
-/* A fixture that cannot be built stops the test (DP_REQUIRE returns int). */
-#define NEED(c)                                                               \
-  do                                                                          \
-    {                                                                         \
-      if (!(c))                                                               \
-        {                                                                     \
-          DP_TEST_ERR ("FAIL fixture: %s\n", #c);                             \
-          exit (1);                                                           \
-        }                                                                     \
-    }                                                                         \
-  while (0)
-
 /* A PPDU through pre_oversample_layout(), as dp_wlan_ppdu() built it. */
 static float _Complex *
 render_pre (const dp_wlan_rate_t *r, size_t len, uint8_t state,
@@ -608,6 +984,13 @@ main (void)
     DP_CHECK (memcmp (out, want, sizeof want) == 0);
     for (int i = 14; i < 32; i++)
       DP_CHECK (out[i] == 0); /* then the register is empty */
+    {
+      /* CONTROL: 171 sent before 133 is not this response */
+      uint8_t swapped[14];
+      for (int i = 0; i < 14; i++)
+        swapped[i] = want[i ^ 1];
+      DP_CHECK (memcmp (out, swapped, sizeof swapped) != 0);
+    }
 
     /* the punctured stream is the unpunctured one with the deleted positions
      * removed: lengths, and the pattern, from the masks' meaning */
@@ -655,7 +1038,9 @@ main (void)
     DP_CHECK (c23.punct_mask == mask_from_sent (sent23, 3));
     DP_CHECK (c34.punct_mask == mask_from_sent (sent34, 4));
     /* CONTROL: a pattern that is not the printed one is not the mask */
+    static const char *const wrong23[] = { "A0", "B0", "B1" };
     DP_CHECK (c34.punct_mask != mask_from_sent (wrong34, 4));
+    DP_CHECK (c23.punct_mask != mask_from_sent (wrong23, 3));
   }
 
   /* 3 ── The scrambler ──────────────────────────────────────────────────── */
@@ -705,6 +1090,61 @@ main (void)
           }
         DP_CHECK (found);
       }
+    /* every state, both ways, against the register written above, which
+     * shares nothing with the library's: the checks above hold each sequence
+     * to its own first seven bits, so two states exchanged pass them.
+     * CONTROL: the next state's sequence is another one. */
+    for (unsigned s = 1; s < 128; s++)
+      {
+        uint8_t  a[260], b[260];
+        unsigned v = 0;
+        DP_CHECK (dp_wlan_scrambler_sequence ((uint8_t)s, 260, a) == 260);
+        ref_scramble (s, 260, b);
+        DP_CHECK_MSG (memcmp (a, b, 260) == 0, "a state's own sequence");
+        for (int i = 0; i < 7; i++)
+          v = (v << 1) | b[i];
+        DP_CHECK_MSG (dp_wlan_scrambler_state_from_sequence ((uint8_t)v) == s,
+                      "a sequence's own state");
+        ref_scramble (s % 127u + 1u, 260, b);
+        DP_CHECK (memcmp (a, b, 260) != 0);
+      }
+    /* TS 101 475 V1.3.1, 5.2's worked example. It writes the state X7 first,
+     * 1110100, so ours, X1 first, is 0010111: 23. CONTROL: read the other
+     * way it is 116, which doesn't give the printed output. */
+    {
+      static const char in[] = "10011101000", want[] = "00111110011";
+      for (int right = 0; right < 2; right++)
+        {
+          int same = 1;
+          DP_CHECK (dp_wlan_scrambler_sequence (right ? 23 : 116, 11, seq)
+                    == 11);
+          for (int i = 0; i < 11; i++)
+            same &= ((in[i] - '0') ^ seq[i]) == want[i] - '0';
+          DP_CHECK_MSG (same == right, "TS 101 475's scrambler example");
+        }
+    }
+    /* Its 127 p_n (5.6) are the all-ones state's sequence, 0 as +1, from the
+     * library and from the register above. CONTROL: another state's isn't. */
+    {
+      uint8_t a[127], b[127];
+      int     lib = 1, ref = 1, other = 1;
+      DP_CHECK (sizeof ETSI_PN == 127 + 1);
+      DP_CHECK (dp_wlan_scrambler_sequence (127, 127, a) == 127);
+      ref_scramble (127, 127, b);
+      for (int i = 0; i < 127; i++)
+        {
+          lib &= a[i] == (ETSI_PN[i] == '-');
+          ref &= b[i] == (ETSI_PN[i] == '-');
+        }
+      DP_CHECK_MSG (lib && ref, "the 127 printed p_n");
+      DP_CHECK (dp_wlan_scrambler_sequence (126, 127, a) == 127);
+      for (int i = 0; i < 127; i++)
+        other &= a[i] == (ETSI_PN[i] == '-');
+      DP_CHECK (!other);
+    }
+    /* CONTROL: Annex I's prefix isn't the next state's */
+    DP_CHECK (dp_wlan_scrambler_sequence (94, 11, seq) == 11);
+    DP_CHECK (memcmp (seq, first, 11) != 0);
     unsigned ones = 0;
     uint8_t  one[127];
     dp_wlan_scrambler_sequence (127, 127, one);
@@ -810,6 +1250,12 @@ main (void)
         DP_CHECK (parity == 0);   /* even parity over the first 17 */
         for (int i = 18; i < 24; i++)
           DP_CHECK (sig[i] == 0); /* tail */
+        /* CONTROL: LENGTH read most significant bit first is another length
+         * (none of these is its own reverse) */
+        unsigned msb = 0;
+        for (int i = 0; i < 12; i++)
+          msb = (msb << 1) | sig[5 + i];
+        DP_CHECK (msb != len);
       }
     DP_CHECK (dp_wlan_signal_bits (&t, &r, 0, sig) == 0);
     DP_CHECK (dp_wlan_signal_bits (&t, &r, WLAN_PSDU_MAX + 1, sig) == 0);
@@ -1046,10 +1492,9 @@ main (void)
       }
 
     /* the Data symbols, demodulated by a naive DFT: the pilots are the
-     * checked values times the polarity from an independent recurrence, and
-     * the data tones are the points the builder returns */
-    uint8_t seq[127];
-    dp_wlan_scrambler_sequence (127, 127, seq); /* the all-ones start */
+     * checked values times TS 101 475's printed p_n, SIGNAL's being p_0 by
+     * our own reading, and the data tones are the points the builder
+     * returns. Section 13 holds those points and the p_n past 127. */
     float _Complex pts[48 + 48 * 6];
     DP_REQUIRE (dp_wlan_points (&t, &r, psdu, 100, 93, pts, 48 + 48 * 6)
                 == 48 + 48 * 6);
@@ -1061,7 +1506,7 @@ main (void)
     for (size_t s = 0; s < 1 + n_sym; s++)
       {
         const float _Complex *body = x + 320 + 80 * s + 16;
-        const double          pol  = seq[s] ? -1.0 : 1.0;
+        const double          pol  = ETSI_PN[s] == '-' ? -1.0 : 1.0;
         size_t                di   = 0;
         for (int k = -26; k <= 26; k++)
           {
@@ -1103,25 +1548,18 @@ main (void)
   {
     const dp_wlan_tables_t *T = dp_wlan_tables_standard ();
 
-    /* Table 17-6: the RATE bits R1 R2 R3 R4 for each (N_BPSC, code). */
-    static const struct
-    {
-      unsigned       n_bpsc;
-      dp_wlan_code_t code;
-      const char    *bits;
-    } rate_rows[] = {
-      { 1, WLAN_CODE_1_2, "1101" }, { 1, WLAN_CODE_3_4, "1111" },
-      { 2, WLAN_CODE_1_2, "0101" }, { 2, WLAN_CODE_3_4, "0111" },
-      { 4, WLAN_CODE_1_2, "1001" }, { 4, WLAN_CODE_3_4, "1011" },
-      { 6, WLAN_CODE_2_3, "0001" }, { 6, WLAN_CODE_3_4, "0011" },
-    };
-    for (size_t i = 0; i < sizeof rate_rows / sizeof *rate_rows; i++)
+    /* Table 17-6: the RATE bits R1 R2 R3 R4 for each (N_BPSC, code).
+     * CONTROL: each rate's bits changed by one, alone */
+    DP_CHECK (rate_bits_ok (T));
+    for (int i = 0; i < 8; i++)
       {
-        dp_wlan_rate_t r = { rate_rows[i].n_bpsc, rate_rows[i].code };
-        uint8_t        sig[WLAN_SIG_BITS];
-        DP_CHECK (dp_wlan_signal_bits (T, &r, 100, sig) == WLAN_SIG_BITS);
-        for (int b = 0; b < 4; b++)
-          DP_CHECK (sig[b] == (uint8_t)(rate_rows[i].bits[b] - '0'));
+        dp_wlan_signal_rate_t rows[8];
+        dp_wlan_tables_t      bad = *T;
+        NEED (T->n_signal_rates == 8);
+        memcpy (rows, T->signal_rates, sizeof rows);
+        rows[i].bits ^= 1u;
+        bad.signal_rates = rows;
+        DP_CHECK (!rate_bits_ok (&bad));
       }
     /* A pair Clause 17 has no RATE for is refused, not guessed. */
     {
@@ -1131,29 +1569,47 @@ main (void)
       DP_CHECK (dp_wlan_signal_bits (T, &odd, 100, sig) == 0);
     }
 
-    /* Eq. (17-6) and (17-8), k = -26..26, as printed: the L-STF's sign of
-     * (1+j) per tone, scaled by sqrt(13/6), and the L-LTF's +-1. */
-    static const int stf_sign[53]
-        = { 0,  0, 1, 0, 0, 0, -1, 0, 0, 0, 1, 0, 0,  0, -1, 0, 0,  0,
-            -1, 0, 0, 0, 1, 0, 0,  0, 0, 0, 0, 0, -1, 0, 0,  0, -1, 0,
-            0,  0, 1, 0, 0, 0, 1,  0, 0, 0, 1, 0, 0,  0, 1,  0, 0 };
-    static const int ltf_val[53]
-        = { 1,  1,  -1, -1, 1,  1, -1, 1,  -1, 1, 1,  1,  1,  1, 1,  -1, -1, 1,
-            1,  -1, 1,  -1, 1,  1, 1,  1,  0,  1, -1, -1, 1,  1, -1, 1,  -1, 1,
-            -1, -1, -1, -1, -1, 1, 1,  -1, -1, 1, -1, 1,  -1, 1, 1,  1,  1 };
-    const double sq = sqrt (13.0 / 6.0);
+    /* Eq. (17-6) and (17-8). CONTROL: each tone that isn't zero negated,
+     * alone, in each field */
+    DP_CHECK (training_ok (T));
     for (int i = 0; i < 53; i++)
-      {
-        DP_CHECK (fabs (crealf (T->stf[i]) - stf_sign[i] * sq) < 1e-6);
-        DP_CHECK (fabs (cimagf (T->stf[i]) - stf_sign[i] * sq) < 1e-6);
-        DP_CHECK (crealf (T->ltf[i]) == (float)ltf_val[i]);
-        DP_CHECK (cimagf (T->ltf[i]) == 0.0f);
-      }
+      for (int ltf = 0; ltf < 2; ltf++)
+        {
+          const float _Complex *from = ltf ? T->ltf : T->stf;
+          float _Complex v[53];
+          dp_wlan_tables_t bad = *T;
+          memcpy (v, from, sizeof v);
+          if (v[i] == 0.0f)
+            continue;
+          v[i] = -v[i];
+          if (ltf)
+            bad.ltf = v;
+          else
+            bad.stf = v;
+          DP_CHECK (!training_ok (&bad));
+        }
     DP_CHECK (T->stf[26] == 0.0f && T->ltf[26] == 0.0f); /* DC */
     /* One scale for every field, this library's convention (unit mean power
        over the 52 occupied tones, #3148); not the standard's printed 1/64. */
     DP_CHECK (T->scale_stf == T->scale_ltf && T->scale_ltf == T->scale_data);
     DP_CHECK (fabs (T->scale_data - 1.0 / sqrt (52.0)) < 1e-15);
+
+    /* The first permutation, as TS 101 475 V1.3.1, 5.4, prints it, for every
+     * index of all four symbol lengths. CONTROL: rows and columns exchanged
+     * is another permutation. */
+    for (int nb = 1; nb <= 6; nb += nb == 1 ? 1 : 2)
+      {
+        const size_t n  = 48u * (size_t)nb;
+        int          ok = 1, swapped = 1;
+        for (size_t k = 0; k < n; k++)
+          {
+            const size_t i = (n / 16) * (k % 16) + k / 16;
+            ok &= dp_interleave_index (k, n / 16, 16) == i;
+            swapped &= dp_interleave_index (k, 16, n / 16) == i;
+          }
+        DP_CHECK_MSG (ok, "the first permutation");
+        DP_CHECK (!swapped);
+      }
 
     /* Eq. (17-16), (17-17): bijective on every Clause 17 (N_CBPS, N_BPSC),
      * the identity for BPSK (s = 1), and the standard's own worked example
@@ -1198,48 +1654,15 @@ main (void)
       DP_CHECK (differ > 0);
     }
 
-    /* Figure 17-10, Tables 17-14 to 17-18: the bit encodings as the
-     * standard prints them (B0 is the first bit of the group), each point
-     * d = (I + jQ) * K_MOD, against dp_wlan_map() through the relabels. */
-    static const int lv16[4] = { -3, -1, 3, 1 }; /* B0B1: 00 01 10 11 */
-    static const int lv64[8]
-        = { -7, -5, -1, -3, 7, 5, 1, 3 }; /* B0B1B2 as MSB-first */
+    /* Figure 17-10, Tables 17-14 to 17-18: every group's point.
+     * CONTROL: the library's own labels, which aren't the standard's */
     static const unsigned nbs[4] = { 1, 2, 4, 6 };
     for (int ni = 0; ni < 4; ni++)
       {
-        const unsigned nb       = nbs[ni];
-        const unsigned n_groups = 1u << nb;
-        for (unsigned v = 0; v < n_groups; v++)
-          {
-            uint8_t bits[6];
-            for (unsigned b = 0; b < nb; b++)
-              bits[b] = (uint8_t)((v >> b) & 1u); /* B0 first */
-            double li = 0, lq = 0, K = 1;
-            if (nb == 1)
-              li = bits[0] ? 1 : -1;
-            else if (nb == 2)
-              {
-                K  = 1 / sqrt (2.0);
-                li = bits[0] ? 1 : -1;
-                lq = bits[1] ? 1 : -1;
-              }
-            else if (nb == 4)
-              {
-                K  = 1 / sqrt (10.0);
-                li = lv16[bits[0] * 2 + bits[1]];
-                lq = lv16[bits[2] * 2 + bits[3]];
-              }
-            else
-              {
-                K  = 1 / sqrt (42.0);
-                li = lv64[bits[0] * 4 + bits[1] * 2 + bits[2]];
-                lq = lv64[bits[3] * 4 + bits[4] * 2 + bits[5]];
-              }
-            float _Complex pt;
-            DP_CHECK (dp_wlan_map (T, nb, bits, nb, &pt) == 1);
-            DP_CHECK (fabs (crealf (pt) - li * K) < 1e-5);
-            DP_CHECK (fabs (cimagf (pt) - lq * K) < 1e-5);
-          }
+        dp_wlan_tables_t own = *T;
+        own.relabel[nbs[ni]] = NULL;
+        DP_CHECK (encoding_ok (T, nbs[ni]));
+        DP_CHECK (!encoding_ok (&own, nbs[ni]));
       }
   }
 
@@ -1963,6 +2386,63 @@ main (void)
               == -1);
     DP_CHECK (strcmp (why, "the PSDU is 1 to 4095 octets") == 0);
 
+    /* Each remaining refusal says why and leaves the output alone; the
+     * accepted call that differs in that one argument is above, or below for
+     * the mapper. The capacities are 0 for a length no PSDU has. */
+    {
+      const size_t np = 48 + 48 * 6;
+      uint8_t      kept[6 * 144];
+      float _Complex keptp[48 + 48 * 6];
+      const uint8_t four[4] = { 0, 1, 1, 0 };
+      static const struct
+      {
+        int         call; /* 0 signal, 1 data, 2 map, 3 points */
+        size_t      n_in, room;
+        const char *why;
+      } no[] = {
+        { 0, 100, 23, "the output buffer is shorter than the SIGNAL field" },
+        { 1, 0, 864, "the PSDU is 1 to 4095 octets" },
+        { 1, 4096, 864, "the PSDU is 1 to 4095 octets" },
+        { 2, 4, 0, "the output buffer is shorter than the points" },
+        { 3, 100, 335, "the output buffer is shorter than the points" },
+      };
+      for (size_t i = 0; i < sizeof no / sizeof *no; i++)
+        {
+          int64_t got = 0;
+          int     ok  = 1;
+          memset (kept, 0xAB, sizeof kept);
+          for (size_t k = 0; k < np; k++)
+            keptp[k] = 123.0f;
+          why = NULL;
+          if (no[i].call == 0)
+            got = dp_wlan_signal_bits_why (w, no[i].n_in, kept, no[i].room,
+                                           &why);
+          else if (no[i].call == 1)
+            got = dp_wlan_data_bits_why (w, psdu, no[i].n_in, 93, kept,
+                                         no[i].room, &why);
+          else if (no[i].call == 2)
+            got = dp_wlan_map_why (w, four, no[i].n_in, keptp, no[i].room,
+                                   &why);
+          else
+            got = dp_wlan_points_why (w, psdu, no[i].n_in, 93, keptp,
+                                      no[i].room, &why);
+          DP_CHECK_MSG (got == -1, no[i].why);
+          DP_CHECK_MSG (why && strcmp (why, no[i].why) == 0, no[i].why);
+          for (size_t k = 0; k < sizeof kept; k++)
+            ok &= kept[k] == 0xAB;
+          for (size_t k = 0; k < np; k++)
+            ok &= crealf (keptp[k]) == 123.0f && cimagf (keptp[k]) == 0.0f;
+          DP_CHECK_MSG (ok, "a refusal leaves the output alone");
+        }
+      DP_CHECK (dp_wlan_map_why (w, four, 4, keptp, 1, &why) == 1);
+      DP_CHECK (dp_wlan_data_bits_max_out (w, 0) == 0
+                && dp_wlan_data_bits_max_out (w, 4096) == 0
+                && dp_wlan_data_bits_max_out (w, 4095) > 0);
+      DP_CHECK (dp_wlan_points_max_out (w, 0) == 0
+                && dp_wlan_points_max_out (w, 4096) == 0
+                && dp_wlan_points_max_out (w, 4095) > 0);
+    }
+
     uint8_t bits[16];
     for (size_t i = 0; i < 16; i++)
       bits[i] = (uint8_t)((i * 5 + 1) & 1);
@@ -2075,6 +2555,181 @@ main (void)
     DP_CHECK (dp_wlan_mac_resolve (WLAN_MAC_NONE) == WLAN_MAC_NONE);
     DP_CHECK (dp_wlan_mac_resolve (WLAN_MAC_DATA) == WLAN_MAC_DATA);
   }
+
+  /* ── 13. All eight rates against the reference chain ────────────────────
+   * What the reference is, and which of its rules aren't checked, is above
+   * ref_rate_t. It isn't a check against a printed PPDU. */
+  for (int q = 0; q < 8; q++)
+    {
+      const ref_rate_t       *R = &REF_RATES[q];
+      const dp_wlan_rate_t    r = { R->bpsc, R->code };
+      const dp_wlan_tables_t *T = dp_wlan_tables_standard ();
+      static uint8_t          psdu[WLAN_PSDU_MAX];
+      uint32_t                seed = 1700u + (uint32_t)q;
+      for (size_t i = 0; i < WLAN_PSDU_MAX; i++)
+        psdu[i] = (uint8_t)(dp_xs32 (&seed) >> 24);
+
+      /* its row of the printed tables. CONTROL: a wrong value in each
+       * column is seen in that column, and in no other */
+      DP_CHECK_MSG (rate_row_wrong (R, (size_t)q) == 0,
+                    "every column of its row in the printed rate tables");
+      for (int col = 0; col < N_COLS; col++)
+        {
+          ref_rate_t row = *R;
+          switch (col)
+            {
+            case COL_MBPS:
+              row.mbps++;
+              break;
+            case COL_MODULATION:
+              row.modulation = (row.modulation + 1) % 4;
+              break;
+            case COL_CODE:
+              row.code = WLAN_CODE_5_6;
+              break;
+            case COL_BPSC:
+              row.bpsc++;
+              break;
+            case COL_CBPS:
+              row.cbps++;
+              break;
+            case COL_DBPS:
+              row.dbps++;
+              break;
+            case COL_RATE_BITS:
+              row.rate = R->rate[0] == '1' ? "0000" : "1000";
+              break;
+            default:
+              row.kbps10++;
+            }
+          DP_CHECK_MSG (rate_row_wrong (&row, (size_t)q) == 1u << col,
+                        "a wrong value is seen in its own column");
+        }
+
+      /* the least and the most any length pads, and where: the typed edges
+       * are the ones there are. Nothing pads by 0: 22 + 8 L isn't a multiple
+       * of any N_DBPS */
+      size_t lo = SIZE_MAX, hi = 0, at_lo = 0, at_hi = 0;
+      for (size_t len = 1; len <= WLAN_PSDU_MAX; len++)
+        {
+          const size_t pad = (R->dbps - (22 + 8 * len) % R->dbps) % R->dbps;
+          if (pad < lo)
+            {
+              lo    = pad;
+              at_lo = len;
+            }
+          if (pad > hi)
+            {
+              hi    = pad;
+              at_hi = len;
+            }
+        }
+      DP_CHECK (lo == 2 && at_lo == R->len2 && hi == R->pad_max);
+
+      /* every bit at one octet, the least pad, an octet past it, the most
+       * pad, and the longest PSDU, its octets recovered by undoing the
+       * register. CONTROLS: one symbol fewer doesn't hold the field, another
+       * state's bits differ, and so do those of a PSDU with its last octet
+       * changed. */
+      const size_t lens[5] = { 1, R->len2, R->len2 + 1, at_hi, WLAN_PSDU_MAX };
+      for (int e = 0; e < 5; e++)
+        {
+          const size_t len = lens[e], ns = ref_n_sym (R, len);
+          const size_t n    = ns * R->dbps;
+          uint8_t     *got  = malloc (n);
+          uint8_t     *want = malloc (n);
+          uint8_t     *seq  = malloc (n);
+          int          ok   = 1;
+          NEED (got && want && seq);
+          DP_CHECK_MSG (dp_wlan_rate_n_sym (&r, len) == ns,
+                        "the symbol count at a padding edge");
+          DP_CHECK ((ns - 1) * R->dbps < 22 + 8 * len);
+          if (dp_wlan_data_bits (&r, psdu, len, 93, got, n) != n)
+            DP_RECORD_FAIL ();
+          else
+            {
+              ref_data_bits (R, psdu, len, 93, ns, want);
+              DP_CHECK_MSG (memcmp (got, want, n) == 0,
+                            "every bit of the Data field");
+              ref_scramble (93, n, seq);
+              for (size_t i = 0; i < len; i++)
+                {
+                  unsigned o = 0;
+                  for (size_t b = 0; b < 8; b++)
+                    o |= (unsigned)(got[16 + 8 * i + b] ^ seq[16 + 8 * i + b])
+                         << b;
+                  ok &= o == psdu[i];
+                }
+              DP_CHECK_MSG (ok, "every octet of the PSDU comes back");
+              ref_data_bits (R, psdu, len, 94, ns, want);
+              DP_CHECK (memcmp (got, want, n) != 0);
+              psdu[len - 1] ^= 0x80u;
+              ref_data_bits (R, psdu, len, 93, ns, want);
+              DP_CHECK (memcmp (got, want, n) != 0);
+              psdu[len - 1] ^= 0x80u;
+            }
+          free (got);
+          free (want);
+          free (seq);
+        }
+
+      /* the points, and the finished samples' every subcarrier. 6 Mb/s takes
+       * a PSDU long enough for the polarity to repeat twice. */
+      const size_t    len = q ? 100 : 800;
+      ref_ppdu_t      f   = ref_ppdu (R, psdu, len, 93);
+      const size_t    np  = 48 * (1 + f.n_sym);
+      const size_t    n   = 400 + 80 * f.n_sym;
+      float _Complex *pts = malloc (np * sizeof *pts);
+      float _Complex *x   = malloc (n * sizeof *x);
+      NEED (pts && x);
+      DP_CHECK (q || f.n_sym > 2 * 127);
+      DP_CHECK (dp_wlan_points (T, &r, psdu, len, 93, pts, np) == np);
+      DP_CHECK (dp_wlan_ppdu (T, &r, psdu, len, 93, 0, 1, x, n) == n);
+      int ok = 1;
+      for (size_t i = 0; i < np; i++)
+        ok &= cabs ((double _Complex)pts[i] - f.pts[i]) < 1e-5;
+      DP_CHECK_MSG (ok, "every point of SIGNAL and Data");
+      size_t bad_p;
+      DP_CHECK_MSG (grid_errors (x, &f, &REF_PILOTS, &bad_p) == 0,
+                    "every data and null subcarrier of the samples");
+      DP_CHECK_MSG (bad_p == 0, "every pilot of the samples");
+
+      /* every symbol is 80 samples, the first 16 a copy of its last 16
+       * (TS 101 475, 5.6). CONTROL: the 8-sample prefix it also allows would
+       * end the copy half way, and these aren't that. */
+      int cp16 = 1, cp8 = 1;
+      for (size_t sy = 0; sy <= f.n_sym; sy++)
+        {
+          const float _Complex *b = x + 320 + 80 * sy;
+          cp16 &= memcmp (b, b + 64, 16 * sizeof *b) == 0;
+          cp8 &= memcmp (b, b + 72, 8 * sizeof *b) == 0;
+        }
+      DP_CHECK_MSG (cp16, "a 16-sample cyclic prefix");
+      DP_CHECK (!cp8);
+
+      /* CONTROLS, each the same comparison with one thing wrong. The
+       * polarity from SIGNAL's neighbor, and of period 126, which only a
+       * PPDU longer than that shows; the last pilot's sign; a pilot one
+       * subcarrier over; and one data point, the last */
+      ref_pilots_t pl = REF_PILOTS;
+      pl.first        = 1;
+      DP_CHECK (grid_errors (x, &f, &pl, &bad_p) == 0 && bad_p > 0);
+      pl        = REF_PILOTS;
+      pl.period = 126;
+      DP_CHECK (grid_errors (x, &f, &pl, &bad_p) == 0);
+      DP_CHECK (q ? bad_p == 0 : bad_p > 0);
+      pl      = REF_PILOTS;
+      pl.v[3] = 1.0;
+      DP_CHECK (grid_errors (x, &f, &pl, &bad_p) == 0 && bad_p == 1 + f.n_sym);
+      pl      = REF_PILOTS;
+      pl.k[3] = 22;
+      DP_CHECK (grid_errors (x, &f, &pl, &bad_p) > 0);
+      f.pts[np - 1] = -f.pts[np - 1];
+      DP_CHECK (grid_errors (x, &f, &REF_PILOTS, &bad_p) == 1 && bad_p == 0);
+      free (pts);
+      free (x);
+      ref_free (&f);
+    }
 
   DP_TEST_END ("test_wlan_core");
 }

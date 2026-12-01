@@ -146,10 +146,15 @@ extern "C"
                                       optimum arms
                                       (docs/design/ratesync-timing.md §2,
                                       §9.2). Opt-in and not certified:
-                                      it tracks random data; it does not
-                                      start itself (start it near the
-                                      eye: its own start or a seed);
-                                      nothing claims it tracks through
+                                      it tracks random data where its
+                                      tests run it, all at 8 samples a
+                                      symbol (the root-raised cosine at
+                                      m 2; the rectangle, noiseless, at
+                                      m 4 and 8), and nothing claims it
+                                      elsewhere; it does not start
+                                      itself (start it near the eye: its
+                                      own start or a seed); nothing
+                                      claims it tracks through
                                       stretches of unchanging symbols. */
   };
 
@@ -850,8 +855,9 @@ extern "C"
    *  scaled to unit noise) and `cu` (the factor from `y` to the unit-noise
    *  arm): the three outputs of
    *  dp_RateConverter_execute_ctrl_push_pair(), whose arm index the loop
-   *  does not need. Any even m works for it (it reads only the strobe; the
-   *  lock statistic reads the gate, as for the others).
+   *  does not need. RateSync accepts any even m for it (it reads only the
+   *  strobe; the lock statistic reads the gate, as for the others); its
+   *  tests run m 2, 4 and 8 (see the enum).
    *
    *  @param s      Loop state. Must be non-NULL.
    *  @param y      One terminal-stage output.

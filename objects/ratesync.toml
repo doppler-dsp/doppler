@@ -29,6 +29,9 @@ depends_on = [
   # ratesync_settle_test.h's independent noise (rs_run_t::indep): the
   # tests' link only
   { name = "awgn", test_only = true },
+  # ratesync_settle_test.h's wfm_synth BPSK source (rs_run_t::source): the
+  # tests' link only
+  { name = "wfm_synth", test_only = true },
 ]
 serializable = "true"
 # A NULL create here means a parameter was out of range, not that the machine

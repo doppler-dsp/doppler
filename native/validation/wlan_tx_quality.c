@@ -71,6 +71,7 @@
 #include "dp_rng_test.h"
 #include "dp_stats_test.h"
 #include "dp_test.h"
+#include "dp_wlan_ref_test.h"
 
 #include <complex.h>
 #include <math.h>
@@ -84,20 +85,24 @@ typedef float _Complex cf;
 
 static int emit_csv;
 
+/* The PSDU and scrambler state of the last ppdu(), for the reference. */
+static uint8_t  last_psdu[PSDU_LEN];
+static unsigned last_state;
+
 /* One PPDU of PSDU_LEN seeded octets at rate r, window w, oversample m. */
 static cf *
 ppdu (const dp_wlan_rate_t *r, unsigned w, unsigned m, uint32_t seed,
       size_t *n_out, size_t *n_sym)
 {
-  static uint8_t psdu[PSDU_LEN];
   for (size_t i = 0; i < PSDU_LEN; i++)
-    psdu[i] = (uint8_t)(dp_xs32 (&seed) >> 24);
+    last_psdu[i] = (uint8_t)(dp_xs32 (&seed) >> 24);
+  last_state     = 1u + seed % 127u;
   *n_sym         = dp_wlan_rate_n_sym (r, PSDU_LEN);
   const size_t n = dp_wlan_ppdu_len (*n_sym, w, m);
   cf          *x = malloc (n * sizeof *x);
   if (!x
-      || dp_wlan_ppdu (dp_wlan_tables_standard (), r, psdu, PSDU_LEN,
-                       (uint8_t)(1u + seed % 127u), w, m, x, n)
+      || dp_wlan_ppdu (dp_wlan_tables_standard (), r, last_psdu, PSDU_LEN,
+                       (uint8_t)last_state, w, m, x, n)
              != n)
     {
       fprintf (stderr, "wlan_tx_quality: render refused (w %u, M %u)\n", w, m);
@@ -801,6 +806,294 @@ public_masks (int check, unsigned ppdus)
 
 /* ── the EVM a window adds ──────────────────────────────────────────────── */
 
+/* ── constellation error: the generator's share ───────────────────────────
+
+   From Keysight 5988-3762, an application note with 802.11a's values and not
+   IEEE's text: the limits (table 3.3.1, p. 36), an equalizer trained on the
+   long training symbol (p. 36), and the average power of the ideal points
+   actually sent (p. 35). A clean digital signal meets those limits easily.
+   So this is the generator's share of a transmitter's error, and no check
+   of a transmitter or of IEEE 802.11.
+
+   OURS, and from no source: two PPDUs of 4,095 octets (one with --check),
+   and every Data symbol. The points are known, from dp_wlan_ref_test.h's
+   chain, and never the nearest. The equalizer is one gain a line, from both
+   64 M blocks of the L-LTF at the Data's own FFT start. Nothing else is
+   corrected: no timing, frequency, phase or gain, and no pilot tracking,
+   because a correction can hide an error. Pilots have their own error.
+
+   One wrong point in thousands can't move an average to a limit. So every
+   SIGNAL and Data point must also be within a quarter of its constellation's
+   smallest spacing of its known point, and every pilot within a quarter of
+   the distance between +1 and -1. */
+static const double EVM_LIMIT_DB[8] = { -5, -8, -10, -13, -16, -19, -22, -25 };
+
+typedef struct
+{
+  size_t           n_pts, n_pil;
+  double _Complex *eq, *raw; /* 48 points a symbol, SIGNAL first */
+  double _Complex *pil;      /* 4 a symbol, equalized            */
+} rx_t;
+
+static int
+is_pilot_line (int k)
+{
+  for (int i = 0; i < 4; i++)
+    if (REF_PILOTS.k[i] == k)
+      return 1;
+  return 0;
+}
+
+/* The PPDU's points and pilots, each FFT `start` M samples into its symbol
+   and the training's `eq_start` M (the same, but for the timing control). */
+static rx_t
+receive (const cf *x, unsigned m, size_t n_sym, unsigned start,
+         unsigned eq_start)
+{
+  const size_t    nt = 64u * m, syms = 1u + n_sym;
+  const double    scale = sqrt (52.0) / (double)nt;
+  dp_fft_state_t *f     = dp_fft_create (nt, -1, 1);
+  cf             *X     = malloc (nt * sizeof *X);
+  double _Complex h[53] = { 0 };
+  rx_t q                = { 48u * syms, 4u * syms, NULL, NULL, NULL };
+  q.eq                  = malloc (q.n_pts * sizeof *q.eq);
+  q.raw                 = malloc (q.n_pts * sizeof *q.raw);
+  q.pil                 = malloc (q.n_pil * sizeof *q.pil);
+  if (!f || !X || !q.eq || !q.raw || !q.pil)
+    exit (2);
+  for (size_t half = 0; half < 2; half++)
+    {
+      dp_fft_execute_cf32 (f, x + m * (176u + eq_start + 64u * half), nt, X,
+                           nt);
+      for (int k = -26; k <= 26; k++)
+        if (k)
+          h[k + 26] += 0.5
+                       * (double _Complex)X[(size_t)((k + (int)nt) % (int)nt)]
+                       / ETSI_SC[k + 26];
+    }
+  for (size_t s = 0; s < syms; s++)
+    {
+      size_t d = 0, np = 0;
+      dp_fft_execute_cf32 (f, x + m * (320u + 80u * s + start), nt, X, nt);
+      for (int k = -26; k <= 26; k++)
+        if (k)
+          {
+            const double _Complex v
+                = (double _Complex)X[(size_t)((k + (int)nt) % (int)nt)];
+            if (is_pilot_line (k))
+              q.pil[4u * s + np++] = v / h[k + 26];
+            else
+              {
+                q.eq[48u * s + d]    = v / h[k + 26];
+                q.raw[48u * s + d++] = v * scale;
+              }
+          }
+    }
+  free (X);
+  dp_fft_destroy (f);
+  return q;
+}
+
+static void
+rx_free (rx_t *q)
+{
+  free (q->eq);
+  free (q->raw);
+  free (q->pil);
+}
+
+/* The error's power and the sent points' power, over n points. */
+typedef struct
+{
+  double e, p;
+} err_t;
+
+static void
+err_add (err_t *a, const double _Complex *y, const double _Complex *want,
+         size_t n)
+{
+  for (size_t i = 0; i < n; i++)
+    {
+      const double _Complex d = y[i] - want[i];
+      a->e += creal (d * conj (d));
+      a->p += creal (want[i] * conj (want[i]));
+    }
+}
+
+static double
+err_db (const err_t *a)
+{
+  return a->e > 0 ? 10.0 * log10 (a->e / a->p) : -999.0;
+}
+
+/* How many of n are further than `tol` from their known value. */
+static size_t
+n_far (const double _Complex *y, const double _Complex *want, size_t n,
+       double tol)
+{
+  size_t bad = 0;
+  for (size_t i = 0; i < n; i++)
+    bad += !(cabs (y[i] - want[i]) <= tol);
+  return bad;
+}
+
+/* The smallest spacing of a constellation of `bpsc` bits: 2 K_MOD. */
+static double
+spacing (unsigned bpsc)
+{
+  return 2.0
+         / sqrt (bpsc == 1   ? 1.0
+                 : bpsc == 2 ? 2.0
+                 : bpsc == 4 ? 10.0
+                             : 42.0);
+}
+
+/* SIGNAL's points are BPSK, and the Data's are the rate's. */
+static size_t
+points_far (const double _Complex *y, const double _Complex *want, size_t n,
+            unsigned bpsc)
+{
+  return n_far (y, want, 48, spacing (1) / 4.0)
+         + n_far (y + 48, want + 48, n - 48, spacing (bpsc) / 4.0);
+}
+
+/* Every pilot's known value, in the order receive() keeps them. */
+static double _Complex *
+known_pilots (size_t syms)
+{
+  double _Complex *v = malloc (4u * syms * sizeof *v);
+  if (!v)
+    exit (2);
+  for (size_t s = 0; s < syms; s++)
+    for (int i = 0; i < 4; i++)
+      v[4u * s + (size_t)i]
+          = REF_PILOTS.v[i]
+            * (ETSI_PN[(REF_PILOTS.first + s) % REF_PILOTS.period] == '-'
+                   ? -1.0
+                   : 1.0);
+  return v;
+}
+
+/* The wrong cases, for one PPDU, scored by the same functions. */
+static void
+constellation_controls (const ref_rate_t *R, double limit, const rx_t *q,
+                        const cf *x, unsigned m, size_t n_sym,
+                        const double _Complex *known, double _Complex *pilots)
+{
+  const size_t     n = q->n_pts;
+  double _Complex *y = malloc (n * sizeof *y);
+  double _Complex *k = malloc (n * sizeof *k);
+  if (!y || !k)
+    exit (2);
+
+  /* an error of one size and a random phase, 0.1 dB over the limit or under
+     it, as a share of the power sent */
+  for (int over = 0; over <= 1; over++)
+    {
+      err_t    sent = { 0, 0 }, a = { 0, 0 };
+      uint32_t seed = 4242u + R->mbps;
+      err_add (&sent, known + 48, known + 48, n - 48);
+      const double size
+          = sqrt (pow (10.0, (limit + (over ? 0.1 : -0.1)) / 10.0) * sent.p
+                  / (double)(n - 48));
+      for (size_t i = 0; i < n; i++)
+        y[i] = q->eq[i]
+               + size
+                     * cexp (2.0 * M_PI * (double)dp_xs32 (&seed)
+                             / 4294967296.0 * I);
+      err_add (&a, y + 48, known + 48, n - 48);
+      DP_CHECK_MSG ((err_db (&a) <= limit) == !over,
+                    "an error just under the limit passes, and one just "
+                    "over fails");
+    }
+
+  /* a receiver 8 M samples early, whose equalizer was trained on time */
+  rx_t  late = receive (x, m, n_sym, 8, 16);
+  err_t a    = { 0, 0 };
+  err_add (&a, late.eq + 48, known + 48, n - 48);
+  DP_CHECK_MSG (err_db (&a) > limit, "an uncorrected timing error fails");
+  rx_free (&late);
+
+  /* one known point replaced by its nearest neighbor, and one known pilot's
+     sign flipped, each in the last symbol */
+  memcpy (k, known, n * sizeof *k);
+  k[n - 1] += creal (k[n - 1]) > 0 ? -spacing (R->bpsc) : spacing (R->bpsc);
+  DP_CHECK_MSG (points_far (q->eq, k, n, R->bpsc) == 1,
+                "one wrong point is found");
+  pilots[q->n_pil - 1] = -pilots[q->n_pil - 1];
+  DP_CHECK_MSG (n_far (q->pil, pilots, q->n_pil, 0.5) == 1,
+                "one wrong pilot is found");
+  pilots[q->n_pil - 1] = -pilots[q->n_pil - 1];
+  free (y);
+  free (k);
+}
+
+static void
+constellation_errors (int check)
+{
+  static const unsigned ms[4]     = { 4, 1, 2, 8 };
+  static const unsigned starts[2] = { 16, 8 };
+  if (emit_csv)
+    printf ("# constellation\nmbps,m,start_m,points,limit_db,data_db,"
+            "unequalized_db,pilot_db,window_share,far_points,far_pilots\n");
+  for (int i = 0; i < 8; i++)
+    for (int im = 0; im < (check ? 1 : 4); im++)
+      for (int is = 0; is < (check ? 1 : 2); is++)
+        {
+          const ref_rate_t    *R = &REF_RATES[i];
+          const dp_wlan_rate_t r = { R->bpsc, R->code };
+          const unsigned       m = ms[im], start = starts[is];
+          const double         limit = EVM_LIMIT_DB[i];
+          err_t                data = { 0, 0 }, raw = { 0, 0 }, pil = { 0, 0 };
+          err_t                share   = { 0, 0 };
+          size_t               far_pts = 0, far_pil = 0, points = 0;
+          for (unsigned p = 0; p < (check ? 1u : 2u); p++)
+            {
+              size_t len, n_sym, len0, n0;
+              cf    *x0 = ppdu (&r, 0, m, 4000u + p, &len0, &n0);
+              cf    *x  = ppdu (&r, dp_wlan_window_standard (m), m, 4000u + p,
+                                &len, &n_sym);
+              ref_ppdu_t f = ref_ppdu (R, last_psdu, PSDU_LEN, last_state);
+              REF_NEED (f.n_sym == n_sym && n0 == n_sym);
+              rx_t             q  = receive (x, m, n_sym, start, start);
+              rx_t             q0 = receive (x0, m, n_sym, start, start);
+              double _Complex *v  = known_pilots (1u + n_sym);
+              err_add (&data, q.eq + 48, f.pts + 48, q.n_pts - 48);
+              err_add (&raw, q.raw + 48, f.pts + 48, q.n_pts - 48);
+              err_add (&pil, q.pil, v, q.n_pil);
+              err_add (&share, q.raw + 48, q0.raw + 48, q.n_pts - 48);
+              far_pts += points_far (q.eq, f.pts, q.n_pts, R->bpsc);
+              far_pil += n_far (q.pil, v, q.n_pil, 0.5);
+              points += q.n_pts - 48;
+              if (m == 4 && start == 16 && p == 0)
+                constellation_controls (R, limit, &q, x, m, n_sym, f.pts, v);
+              free (v);
+              rx_free (&q);
+              rx_free (&q0);
+              ref_free (&f);
+              free (x);
+              free (x0);
+            }
+          DP_CHECK_MSG (err_db (&data) <= limit,
+                        "the generator's error is under the named limit");
+          DP_CHECK_MSG (far_pts == 0, "every point is near its known point");
+          DP_CHECK_MSG (far_pil == 0, "every pilot is near its known value");
+          const double w = share.e / share.p;
+          if (emit_csv)
+            printf ("%u,%u,%u,%zu,%.0f,%.2f,%.2f,%.2f,%.3g,%zu,%zu\n", R->mbps,
+                    m, start, points, limit, err_db (&data), err_db (&raw),
+                    err_db (&pil), w, far_pts, far_pil);
+          else
+            printf ("  error %2u Mb/s M=%u start=%2uM, %6zu points: %7.2f dB "
+                    "(limit %3.0f), %7.2f unequalized%s, pilots %7.2f; the "
+                    "window's share %.3g\n",
+                    R->mbps, m, start, points, err_db (&data), limit,
+                    err_db (&raw),
+                    start == 16 ? "" : " (its delay is uncorrected)",
+                    err_db (&pil), w);
+        }
+}
+
 /* ── flatness of the long training symbol ─────────────────────────────────
 
    TS 101 475 V1.3.1, 5.8.2.3, is HIPERLAN/2's rule, and Keysight 5988-3762
@@ -1149,6 +1442,7 @@ main (int argc, char **argv)
   analysis_checks (!check);
   public_masks (check, ppdus);
   training_flatness (check);
+  constellation_errors (check);
 
   if (!check)
     {

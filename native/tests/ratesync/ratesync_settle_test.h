@@ -67,6 +67,11 @@ typedef struct
      drawn from dp_awgn (xoshiro256++, SplitMix64-seeded), both seeded from
      `indep`. */
   uint64_t indep;
+  /* Non-NULL: run on this object, reset (dp_ratesync_reset()) instead of
+     built, and kept; it must be the one rs_run() would build. An RRC
+     derivative's create runs the converter's eye search, which a sweep of
+     data patterns need not repeat. */
+  dp_ratesync_state_t *reuse;
 } rs_run_t;
 
 /* What a run records, each pointer optional except `e`. */
@@ -169,10 +174,15 @@ rs_run (const rs_run_t *r, size_t want, rs_rec_t *o)
         }
     }
   free (syms);
-  dp_ratesync_state_t *s
-      = ok ? dp_ratesync_create (r->sps, r->pulse, c.beta, c.span, r->m, 1024,
-                                 r->bn, 0.707, r->detector)
-           : NULL;
+  dp_ratesync_state_t *s = NULL;
+  if (ok && r->reuse)
+    {
+      s = r->reuse;
+      dp_ratesync_reset (s);
+    }
+  else if (ok)
+    s = dp_ratesync_create (r->sps, r->pulse, c.beta, c.span, r->m, 1024,
+                            r->bn, 0.707, r->detector);
   double deriv_scale = 0.0;
   if (s && r->handover)
     {
@@ -228,7 +238,8 @@ rs_run (const rs_run_t *r, size_t want, rs_rec_t *o)
         }
     }
   free (x);
-  dp_ratesync_destroy (s);
+  if (!r->reuse)
+    dp_ratesync_destroy (s);
   return ok && ne == want;
 }
 
@@ -303,6 +314,86 @@ rs_settle_measure (int pulse, double sps, size_t m, double tau, int seeds,
           sq[n] += (e[n] - end) * (e[n] - end);
         }
     }
+  r->start = sum[0] / seeds;
+  r->over  = 0;
+  r->worst = 0.0;
+  for (int n = r->from; n < RS_SETTLE_END; n++)
+    {
+      const double mean = sum[n] / seeds;
+      const double se   = sqrt (fabs (sq[n] / seeds - mean * mean) / seeds);
+      const double left = fabs (mean);
+      r->over += left > 0.02 * fabs (r->start) + RS_SETTLE_K * se;
+      if (left > r->worst)
+        r->worst = left;
+    }
+  return 1;
+}
+
+/* rs_settle_measure() for a stated detector, from a seed: the loop is
+   placed `start` symbols from the eye (dp_ratesync_seed()) rather than at
+   RateSync's own start, so the start can be put inside the detector's
+   linear range on a stimulus at a whole sps. The same measure, the same
+   bound and the same `from`, read from an object of that detector at the
+   defaults. `obj` non-NULL is that object, built as this would build it
+   and left reset by its caller, run and kept; NULL builds one. `from`
+   above 0 is where the bound starts instead of ceil(settle_time), for a
+   loop whose own settle time is the thing under test. Returns 1, or 0 when
+   a run came up short or the settle time isn't finite. */
+static inline int
+rs_settle_measure_seeded (int pulse, double sps, size_t m, double start,
+                          int detector, int seeds, dp_ratesync_state_t *obj,
+                          int from, rs_settle_t *r)
+{
+  static double e[RS_SETTLE_N], sum[RS_SETTLE_N], sq[RS_SETTLE_N];
+  memset (sum, 0, sizeof sum);
+  memset (sq, 0, sizeof sq);
+  dp_ratesync_state_t *s
+      = obj ? obj
+            : dp_ratesync_create (sps, pulse, 0.35, 8, m, 1024, 0.01, 0.707,
+                                  detector);
+  if (!s)
+    return 0;
+  const double st = dp_ratesync_get_settle_time (s);
+  if (from <= 0 && !(st < (double)RS_SETTLE_END))
+    {
+      if (!obj)
+        dp_ratesync_destroy (s);
+      return 0;
+    }
+  r->from = from > 0 ? from : (int)ceil (st);
+  int ok  = 1;
+  for (int k = 0; ok && k < seeds; k++)
+    {
+      rs_run_t q = { 0 };
+      q.reuse    = s;
+      q.pulse    = pulse;
+      q.sps      = sps;
+      q.m        = m;
+      q.bn       = 0.01;
+      q.seed     = 7u + 31u * (uint32_t)k;
+      q.detector = detector;
+      q.seeded   = 1;
+      q.start    = start;
+      rs_rec_t o = { 0 };
+      o.e        = e;
+      if (!rs_run (&q, RS_SETTLE_N, &o))
+        {
+          ok = 0;
+          break;
+        }
+      double end = 0.0;
+      for (int n = RS_SETTLE_END; n < RS_SETTLE_N; n++)
+        end += e[n] / RS_SETTLE_TAIL;
+      for (int n = 0; n < RS_SETTLE_N; n++)
+        {
+          sum[n] += e[n] - end;
+          sq[n] += (e[n] - end) * (e[n] - end);
+        }
+    }
+  if (!obj)
+    dp_ratesync_destroy (s);
+  if (!ok)
+    return 0;
   r->start = sum[0] / seeds;
   r->over  = 0;
   r->worst = 0.0;

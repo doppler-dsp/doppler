@@ -282,6 +282,18 @@ dp_gnu_compile_options(validate_ratesync_settle PRIVATE -O3)
 add_test(NAME validate_ratesync_settle
          COMMAND validate_ratesync_settle --check)
 
+# The derivative-bank detector against its tables: the open-loop curve and
+# the seeded settle (#3491). Reduced copies stay in test_ratesync_core.
+add_executable(validate_ratesync_derivative_curve
+               ${CMAKE_CURRENT_SOURCE_DIR}/ratesync_derivative_curve.c)
+target_include_directories(validate_ratesync_derivative_curve
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/tests)
+target_link_libraries(validate_ratesync_derivative_curve PRIVATE doppler_lib_static ${DP_MATH_LIBRARY})
+dp_gnu_compile_options(validate_ratesync_derivative_curve PRIVATE -O3)
+add_test(NAME validate_ratesync_derivative_curve
+         COMMAND validate_ratesync_derivative_curve --check)
+
 # Gardner and the derivative-bank detector closed around each planned
 # cascade: a model of what the second would do, before it is built.
 add_executable(validate_ratesync_loop_model

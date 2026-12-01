@@ -25,6 +25,7 @@ from doppler.track.tests.characterization.ratesync_4db.characterize import (
     PLAN_COLUMNS,
     RUNS,
     SIGNALS,
+    bpsk_case,
     ceiling_on,
     check_output,
     check_sweep,
@@ -371,3 +372,16 @@ def test_the_loss_is_the_error_counts() -> None:
     assert abs(ideal["loss_db"]) < 0.02
     assert ideal["low_db"] < ideal["loss_db"] < ideal["high_db"]
     assert worse["loss_db"] > 0.8
+
+
+def test_the_simple_case_is_written_into_a_new_folder(tmp_path: Path) -> None:
+    assert bpsk_case(tmp_path) == 0
+    assert bpsk_case(tmp_path) == 0  # a second folder, not the first again
+    one, two = tmp_path / "bpsk-1", tmp_path / "bpsk-2"
+    rows = read_csv(one / "bpsk_loop.csv")
+    assert {r["detector"] for r in rows} == {"derivative", "gardner"}
+    assert len({(r["esn0_db"], r["seed"]) for r in rows}) == 3
+    assert len(read_csv(one / "bpsk_input.csv")) == 3 * 12 * 8
+    assert (two / "bpsk_loop.csv").read_bytes() == (
+        one / "bpsk_loop.csv"
+    ).read_bytes()

@@ -274,6 +274,8 @@ test_recorded (void)
       bad += !(c[i] >= 0.0);
     }
   DP_CHECK (moved > M / 2 && !bad);
+  /* one declaration from unlocked and no drop: one change of the flag */
+  DP_CHECK (w.locked_at >= 0 && w.flips == 1);
   q.bn    = 0.0;
   q.start = 0.0;
   DP_CHECK (rs_run (&q, M, &w));
@@ -283,9 +285,129 @@ test_recorded (void)
   DP_CHECK (!moved);
 }
 
+/* Jumps before the first valid output are counted there and nowhere else. */
+static void
+test_early (void)
+{
+  rs_score_t o;
+  good ();
+  DP_CHECK (score (N, LAST, &o) && !o.early);
+  shift (FV - 10, 1.0);
+  (void)score (N, LAST + 1, &o);
+  DP_CHECK (o.early == 1 && !o.slips);
+  good ();
+  shift (FV + 10, 1.0);
+  (void)score (N, LAST + 1, &o);
+  DP_CHECK (!o.early && o.slips == 1);
+}
+
+/* The data says where the run ended. A readout one symbol out from its
+   first output has no slip and no error: only the data shows it. */
+static void
+test_end (void)
+{
+  static signed char dec[N], tru[N + 1];
+  uint32_t           g = 3u;
+  for (size_t i = 0; i <= N; i++)
+    tru[i] = (signed char)dp_bit (&g);
+  good ();
+  r.dec   = dec;
+  r.truth = tru;
+  for (size_t i = 0; i < N; i++)
+    dec[i] = tru[i];
+  DP_CHECK (rs_end_held (&r, N, 200) && !rs_end_errors (&r, N, 200));
+  r.truth = tru + 1;
+  DP_CHECK (!rs_end_held (&r, N, 200));
+  /* a quarter wrong is held, one more isn't; the rest of the run isn't
+     counted */
+  r.truth = tru;
+  for (size_t i = 0; i < 50; i++)
+    dec[N - 1 - i] = (signed char)-dec[N - 1 - i];
+  dec[0] = (signed char)-dec[0];
+  DP_CHECK (rs_end_held (&r, N, 200) && rs_end_errors (&r, N, 200) == 50);
+  dec[N - 51] = (signed char)-dec[N - 51];
+  DP_CHECK (!rs_end_held (&r, N, 200));
+  DP_CHECK (!rs_end_held (&r, 199, 200));
+}
+
+/* The scored average against the preset one. Leaving out the share the
+   limit was made for, at its worst, is on the limit; more is over it. */
+static void
+test_level (void)
+{
+  static double es[1000];
+  rs_rec_t      w = { 0 };
+  rs_level_t    o;
+  w.es = es;
+  for (int out = 100; out <= 200; out += 100)
+    {
+      double sum = 0.0;
+      for (int k = 0; k < 1000; k++)
+        sum += es[k] = k < out ? 8.0 : 7.0;
+      w.es_avg = sum / 1000.0;
+      DP_CHECK (rs_level (&w, out, 999, &o));
+      DP_CHECK_NEAR (o.avg, 7.0, 1e-12);
+      DP_CHECK_NEAR (o.diff_db, -rs_level_tol_db (out, 1000.0, 8.0), 1e-9);
+      DP_CHECK (
+          (fabs (o.diff_db) <= rs_level_tol_db (100.0, 1000.0, 8.0) + 1e-9)
+          == (out == 100));
+    }
+  /* a change in the run is in its range, where the average hides it */
+  for (int k = 0; k < 1000; k++)
+    es[k] = k < 500 ? 8.0 : 7.0;
+  w.es_avg = 7.5;
+  DP_CHECK (rs_level (&w, 0, 999, &o));
+  DP_CHECK_NEAR (o.diff_db, 0.0, 1e-12);
+  DP_CHECK (o.lo == 7.0 && o.hi == 8.0);
+  DP_CHECK (!rs_level (&w, 995, 999, &o));
+  DP_CHECK (!rs_level (&w, -1, 999, &o));
+}
+
+/* Each branch of the verdict, each beside the case just across from it. */
+static void
+test_verdict (void)
+{
+  const double lim = 0.0159, b = 3.18e-4, t = 1.8946; /* 7 degrees */
+  double       ms[8], rms, lo, hi;
+#define SAME(x)                                                               \
+  for (int i = 0; i < 8; i++)                                                 \
+  ms[i] = (x) * (x)
+#define VERDICT(unk) rs_verdict (ms, 8, unk, t, b, lim, &rms, &lo, &hi)
+  SAME (lim - b - 1e-7);
+  DP_CHECK (VERDICT (0) == RS_PASS);
+  DP_CHECK_NEAR (rms, lim - b - 1e-7, 1e-12);
+  DP_CHECK (VERDICT (1) == RS_UNDECIDED);
+  SAME (lim - b + 1e-7); /* passes without b */
+  DP_CHECK (VERDICT (0) == RS_UNDECIDED);
+  SAME (lim + b - 1e-7); /* fails without b */
+  DP_CHECK (VERDICT (0) == RS_UNDECIDED);
+  SAME (lim + b + 1e-7);
+  DP_CHECK (VERDICT (0) == RS_FAIL);
+  DP_CHECK (VERDICT (1) == RS_UNDECIDED);
+  /* signals that differ: the bounds by hand. Their mean passes, their
+     upper bound doesn't */
+  for (int i = 0; i < 8; i++)
+    ms[i] = (i % 2 ? 1.5 : 0.5) * 0.015 * 0.015;
+  const double h = t * sqrt (2.0 / 7.0) / sqrt (8.0);
+  DP_CHECK (VERDICT (0) == RS_UNDECIDED);
+  DP_CHECK_NEAR (rms, 0.015, 1e-12);
+  DP_CHECK_NEAR (hi, 0.015 * sqrt (1.0 + h), 1e-12);
+  DP_CHECK_NEAR (lo, 0.015 * sqrt (1.0 - h), 1e-12);
+  DP_CHECK (rms + b <= lim);
+  ms[3] = NAN;
+  DP_CHECK (VERDICT (0) == RS_UNDECIDED);
+  DP_CHECK (rs_verdict (ms, 1, 0, t, b, lim, &rms, &lo, &hi) == RS_UNDECIDED);
+#undef VERDICT
+#undef SAME
+}
+
 int
 main (void)
 {
+  test_early ();
+  test_end ();
+  test_level ();
+  test_verdict ();
   test_recorded ();
   test_watch ();
   test_readout_range ();

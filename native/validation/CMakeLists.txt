@@ -245,6 +245,10 @@ dp_gnu_compile_options(validate_timing_loop_noise PRIVATE -O3 -funroll-loops
                                                                -ffp-contract=off)
 add_test(NAME validate_timing_loop_noise
          COMMAND validate_timing_loop_noise --check)
+# The short 4 dB runs and their bad cases, judged as the planned runs are. It
+# fails until the estimator's 128-symbol threshold (P4_QUALITY) is set.
+add_test(NAME validate_timing_loop_noise_planned
+         COMMAND validate_timing_loop_noise --planned-check)
 
 # The rectangle as the matched bank sees it behind each planned cascade, and
 # the matched filter for that pulse and noise, beside the arms as built.

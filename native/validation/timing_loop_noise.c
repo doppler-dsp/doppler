@@ -89,6 +89,16 @@
  *                                          the loop filter's output, its
  *                                          integrator and the timing error
  *                                          at every symbol)
+ *         timing_loop_noise --planned ID DET DATA NOISE PPM PAD O NSYM START
+ *                                         (one RateSync run at Es/N0 4 dB:
+ *                                          "The 4 dB runs", below)
+ *         timing_loop_noise --planned-verdict N  (the timing verdict over
+ *                                          N runs, "rms unknown" a line on
+ *                                          stdin)
+ *         timing_loop_noise --planned-check [--known-start]
+ *                                         (short 4 dB runs, judged as the
+ *                                          planned ones are, and the bad
+ *                                          cases that must fail)
  */
 #include "doppler/dp_complex.h"
 #include "doppler/estimation/estimation_core.h"
@@ -96,6 +106,9 @@
 #include "doppler/symsync/symsync_core.h"
 #include "dp_rng_test.h"
 #include "dp_tx_test.h"
+#include "ratesync/ratesync_front_test.h"
+#include "ratesync/ratesync_score_test.h"
+#include <inttypes.h>
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -1022,10 +1035,559 @@ trace_all (const char *dir)
   return 0;
 }
 
+/* ── The 4 dB runs ───────────────────────────────────────────────────────
+
+   RateSync from its own start-up on the averaged rectangle
+   (ratesync_front_test.h), one run a process, judged by
+   ratesync_score_test.h. Every figure here was set before a run was made.
+   The characterization subject `ratesync_4db` commits the list of runs and
+   starts them; it decides nothing about one. */
+#define P4_SPS 8.0
+#define P4_U 64u
+#define P4_D 8u
+#define P4_M 8u
+#define P4_BN 0.005
+#define P4_ESN0_DB 4.0
+#define P4_ACQ 128u
+/* The estimate's quality that starts the loop: the frozen 128-symbol
+   threshold, which isn't set. Until it is, no run starts from the
+   estimator, and the check fails. */
+#define P4_QUALITY NAN
+/* Inputs to the first valid output, on top of the zeros before the stream
+   and the chain's own start-up (p4_chain()), each counted once: ten times
+   one clean attempt (3,222 inputs). A choice; it isn't derived. */
+#define P4_WITHIN 32220.0
+/* Symbols after the first valid output left out of the timing error: the
+   loop's design settling time, 518.982, rounded up. It isn't proof that a
+   run has settled. */
+#define P4_SETTLE 519u
+/* The controls test_ratesync_readout.c holds the readout's bound over, held
+   and changing at every symbol. The range was widened from 1e-2 to 0.1
+   after a development check found scored symbols outside 1e-2. 0.1 is a
+   choice, made before anyone looked at the |ctrl| sizes or timing errors
+   from that check. */
+#define P4_CTRL 0.1
+/* The limit on the rms timing error, symbols, and the most the truth and
+   the readout can move it by: 1.59e-4 each, a hundredth of the limit. */
+#define P4_LIMIT 0.0159
+#define P4_B 3.18e-4
+#define P4_END 1000u /* outputs whose decisions say where a run ended */
+/* Outputs past the last symbol a run must read: the first outputs read
+   before symbol 0, and a start can skip some. */
+#define P4_OVER 20u
+
+typedef struct
+{
+  const char *id;
+  int         det;
+  uint64_t    data, noise;
+  double      ppm;
+  size_t      pad, o, nsym;
+  int         known; /* 1: start at the eye, not from the estimator:
+                        development and bad cases, never a counted run */
+  double esn0_db;    /* what the noise is made at: P4_ESN0_DB, except in
+                        a bad case                                     */
+  float _Complex *(*make) (const struct rs_run_s *, size_t, const int8_t *,
+                           size_t *, double *, double *);
+} p4_cfg_t;
+
+typedef struct
+{
+  int        ran;    /* every output came                              */
+  int        held;   /* rs_score_held(), and the end by the data       */
+  int        at_4db; /* delivered at 4 dB, and the scored symbols too  */
+  size_t     chain;  /* the chain's own start-up, inputs */
+  double     within, level_tol, diff_tol, esn0_scored;
+  long       errors, end_errors, first_sym;
+  size_t     n; /* outputs up to the last required symbol         */
+  rs_score_t sc;
+  rs_level_t lv;
+  rs_rec_t   r; /* its arrays are the caller's to free (p4_free()) */
+} p4_out_t;
+
+static void
+p4_free (p4_out_t *o)
+{
+  free (o->r.e);
+  free (o->r.pos);
+  free (o->r.sym);
+  free (o->r.dec);
+  free (o->r.truth);
+  free (o->r.state);
+  free (o->r.valid);
+  free (o->r.ctrl);
+  free (o->r.es);
+}
+
+/* The chain's start-up ahead of RateSync, in its inputs: the channel's
+   delay and the average's, less the first kept sample, rounded up. The
+   average's fill is the same samples as its delay, so it isn't added. */
+static int
+p4_chain (const p4_cfg_t *c, size_t *chain)
+{
+  dp_doppler_channel_state_t *ch
+      = dp_doppler_channel_create ((double)P4_U, 0.0, c->ppm, 0.0);
+  if (!ch)
+    return 0;
+  *chain = (size_t)ceil ((dp_doppler_channel_get_delay_samples (ch)
+                          + 0.5 * (P4_D - 1.0) - (double)c->o)
+                         / (double)P4_D);
+  dp_doppler_channel_destroy (ch);
+  return 1;
+}
+
+/* Judge what `o->r` holds. A bad case calls it again after changing the
+   record. */
+static void
+p4_judge (const p4_cfg_t *c, p4_out_t *o)
+{
+  const long last = (long)c->nsym - 1;
+  o->within       = P4_WITHIN + (double)c->pad + (double)o->chain;
+  (void)rs_score (&o->r, o->n, P4_SETTLE, last, P4_CTRL, &o->sc);
+  o->end_errors = rs_end_errors (&o->r, o->n, P4_END);
+  o->held       = o->ran && rs_score_held (&o->sc, &o->r, (long)o->within, -1)
+                  && rs_end_held (&o->r, o->n, P4_END);
+  o->errors     = 0;
+  o->first_sym  = -1;
+  /* five standard deviations of a noise power measured over the inputs */
+  o->level_tol   = 5.0 * 10.0 / log (10.0) / sqrt ((double)c->nsym * P4_SPS);
+  o->diff_tol    = rs_level_tol_db (o->within / P4_SPS + P4_SETTLE + 1.0,
+                                    (double)c->nsym, P4_SPS);
+  o->esn0_scored = NAN;
+  o->at_4db      = 0;
+  rs_level (&o->r, -1, last, &o->lv);
+  if (!o->sc.n)
+    return;
+  const size_t from = (size_t)o->sc.first_valid + P4_SETTLE;
+  o->first_sym      = o->r.sym[from];
+  for (size_t i = from; i < o->n; i++)
+    o->errors += o->r.dec[i] != o->r.truth[i];
+  if (rs_level (&o->r, o->first_sym, last, &o->lv))
+    {
+      o->esn0_scored = o->r.esn0_db + o->lv.diff_db;
+      o->at_4db      = fabs (o->r.esn0_db - P4_ESN0_DB) <= o->level_tol
+                       && fabs (o->lv.diff_db) <= o->diff_tol;
+    }
+}
+
+/* Run it and judge it. 0 when it can't be run as asked. */
+static int
+p4_run (const p4_cfg_t *c, p4_out_t *o)
+{
+  const size_t want = c->nsym + P4_OVER;
+  memset (o, 0, sizeof *o);
+  if ((!c->known && !(P4_QUALITY > 0.0 && P4_QUALITY < 1.0))
+      || c->nsym < P4_END + P4_SETTLE || !c->data || !c->noise
+      || !p4_chain (c, &o->chain))
+    return 0;
+  rs_run_t q    = { 0 };
+  q.pulse       = RATESYNC_PULSE_IANDD;
+  q.sps         = P4_SPS;
+  q.m           = P4_M;
+  q.bn          = P4_BN;
+  q.detector    = c->det;
+  q.noisy       = 1;
+  q.esn0_db     = c->esn0_db;
+  q.indep       = c->data;
+  q.noise_seed  = c->noise;
+  q.seeded      = c->known;
+  q.acq_symbols = c->known ? 0u : P4_ACQ;
+  q.acq_quality = c->known ? 0.0 : P4_QUALITY;
+  q.source      = 2;
+  q.make        = c->make;
+  q.front_u     = P4_U;
+  q.front_d     = P4_D;
+  q.front_o     = c->o;
+  q.pad         = c->pad;
+  q.clock_ppm   = c->ppm;
+  q.last        = c->nsym - 1u;
+  o->r.e        = (double *)malloc (want * sizeof *o->r.e);
+  o->r.pos      = (double *)malloc (want * sizeof *o->r.pos);
+  o->r.sym      = (long *)malloc (want * sizeof *o->r.sym);
+  o->r.dec      = (signed char *)malloc (want);
+  o->r.truth    = (signed char *)malloc (want);
+  o->r.state    = (unsigned char *)malloc (want);
+  o->r.valid    = (unsigned char *)malloc (want);
+  o->r.ctrl     = (double *)malloc (want * sizeof *o->r.ctrl);
+  o->r.es       = (double *)malloc ((want + 40u) * sizeof *o->r.es);
+  if (!o->r.e || !o->r.pos || !o->r.sym || !o->r.dec || !o->r.truth
+      || !o->r.state || !o->r.valid || !o->r.ctrl || !o->r.es)
+    {
+      p4_free (o);
+      return 0;
+    }
+  o->ran = rs_run (&q, want, &o->r);
+  o->n   = o->ran ? want : 0;
+  while (o->n && o->r.sym[o->n - 1] > (long)q.last)
+    o->n--;
+  p4_judge (c, o);
+  return 1;
+}
+
+static void
+p4_header (void)
+{
+  printf ("id,detector,start,data_seed,noise_seed,ppm,pad,front_o,nsym,"
+          "quality,ran,held,at_4db,within,valid_in,lost_in,flag_changes,"
+          "first_valid,first_scored,early_steps,slips,lost,missing,whole,"
+          "unknown,n,rms,mean,worst,errors,end_errors,esn0_db,esn0_scored_db,"
+          "level_tol_db,es_preset,es_scored,es_lo,es_hi,diff_db,diff_tol_db"
+          "\n");
+}
+
+static void
+p4_row (const p4_cfg_t *c, const p4_out_t *o)
+{
+  printf ("%s,%s,%s,%" PRIu64 ",%" PRIu64 ",%.9f,%zu,%zu,%zu,%.17g,", c->id,
+          c->det == RATESYNC_TED_GARDNER ? "gardner" : "derivative",
+          c->known ? "known" : "estimator", c->data, c->noise, c->ppm, c->pad,
+          c->o, c->nsym, c->known ? NAN : P4_QUALITY);
+  printf ("%d,%d,%d,%.0f,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%zu,",
+          o->ran, o->held, o->at_4db, o->within, o->r.valid_in, o->r.lost_in,
+          o->r.flips, o->sc.first_valid, o->first_sym, o->sc.early,
+          o->sc.slips, o->sc.lost, o->sc.missing, o->sc.whole, o->sc.unknown,
+          o->sc.n);
+  printf ("%.17g,%.9g,%.9g,%ld,%ld,%.6f,%.6f,%.6f,%.9g,%.9g,%.9g,%.9g,"
+          "%.6f,%.6f\n",
+          o->sc.rms, o->sc.mean, o->sc.worst, o->errors, o->end_errors,
+          o->r.esn0_db, o->esn0_scored, o->level_tol, o->r.es_avg, o->lv.avg,
+          o->lv.lo, o->lv.hi, o->lv.diff_db, o->diff_tol);
+}
+
+/* `--planned`: one run, its header and its row. 0 when it was made and
+   held, 1 when it was made and wasn't, 2 when it can't be made as asked.
+   Only the derivative is judged by its exit status: Gardner's run is a
+   comparison, and is 0 when it was made. */
+static int
+p4_planned (char **a)
+{
+  char    *end[7];
+  p4_cfg_t c = { 0 };
+  c.id       = a[0];
+  c.det      = strcmp (a[1], "derivative") ? RATESYNC_TED_GARDNER
+                                           : RATESYNC_TED_DERIVATIVE;
+  if (c.det == RATESYNC_TED_GARDNER && strcmp (a[1], "gardner"))
+    return 2;
+  c.data  = strtoull (a[2], &end[0], 10);
+  c.noise = strtoull (a[3], &end[1], 10);
+  c.ppm   = strtod (a[4], &end[2]);
+  c.pad   = strtoul (a[5], &end[3], 10);
+  c.o     = strtoul (a[6], &end[4], 10);
+  c.nsym  = strtoul (a[7], &end[5], 10);
+  for (int i = 0; i < 6; i++)
+    if (*end[i] || end[i] == a[2 + i])
+      return 2;
+  c.known = !strcmp (a[8], "known");
+  if ((!c.known && strcmp (a[8], "estimator")) || !(fabs (c.ppm) <= 1.0))
+    return 2;
+  c.esn0_db = P4_ESN0_DB;
+  c.make    = rs_front_stimulus;
+  if (!c.known && !(P4_QUALITY > 0.0))
+    fprintf (stderr, "the 128-symbol threshold isn't set: no run\n");
+  p4_out_t o;
+  if (!p4_run (&c, &o))
+    return 2;
+  p4_header ();
+  p4_row (&c, &o);
+  const int bad = c.det == RATESYNC_TED_DERIVATIVE && !o.held;
+  p4_free (&o);
+  return bad ? 1 : 0;
+}
+
+/* Student's t at 0.95 and n - 1 degrees, for the two counts judged; NAN
+   for another. */
+static double
+p4_t (size_t n)
+{
+  return n == 300u ? 1.649966 : n == 8u ? 1.894579 : NAN;
+}
+
+static const char *
+p4_verdict (const char *what, const double *rms, size_t n, long unknown)
+{
+  static const char *const name[] = { "FAIL", "PASS", "UNDECIDED" };
+  double                   ms[300], m, lo, hi;
+  if (n > 300u)
+    return name[RS_UNDECIDED];
+  for (size_t i = 0; i < n; i++)
+    ms[i] = rms[i] * rms[i];
+  const rs_verdict_t v
+      = rs_verdict (ms, n, unknown, p4_t (n), P4_B, P4_LIMIT, &m, &lo, &hi);
+  printf ("case,n,unknown,rms,lo95,hi95,b,limit,verdict\n"
+          "%s,%zu,%ld,%.9g,%.9g,%.9g,%.9g,%.9g,%s\n",
+          what, n, unknown, m, lo, hi, P4_B, P4_LIMIT, name[v]);
+  return name[v];
+}
+
+/* `--planned-verdict N`: exactly N lines, or no verdict. */
+static int
+p4_verdict_stdin (size_t n)
+{
+  double rms[300], x;
+  long   unknown = 0, u;
+  size_t got     = 0;
+  while (scanf ("%lf %ld", &x, &u) == 2)
+    {
+      if (got < 300u)
+        rms[got] = x;
+      unknown += u;
+      got++;
+    }
+  if (!feof (stdin) || got != n || isnan (p4_t (n)))
+    {
+      fprintf (stderr, "%zu runs read, %zu asked for\n", got, n);
+      return 2;
+    }
+  const char *v = p4_verdict ("main", rms, n, unknown);
+  return !strcmp (v, "PASS") ? 0 : 1;
+}
+
+/* The bad cases' signals: the planned one, with its truth or itself wrong
+   in one way. */
+static float _Complex *
+p4_late_symbol (const struct rs_run_s *r, size_t nsym, const int8_t *syms,
+                size_t *n, double *eye, double *per)
+{
+  float _Complex *x = rs_front_stimulus (r, nsym, syms, n, eye, per);
+  *eye += *per;
+  return x;
+}
+
+/* No signal for a quarter of the run, from its middle. */
+static float _Complex *
+p4_fade (const struct rs_run_s *r, size_t nsym, const int8_t *syms, size_t *n,
+         double *eye, double *per)
+{
+  float _Complex *x = rs_front_stimulus (r, nsym, syms, n, eye, per);
+  for (size_t i = *n / 2u; x && i < *n / 2u + *n / 4u; i++)
+    x[i] = 0.0f;
+  return x;
+}
+
+#define P4_CHECK_N 8u
+#define P4_CHECK_NSYM 20000u
+
+/* The two timing faults are scored in pairs: one signal, scored as it is
+   and with one fault, at 10 dB so that the good score doesn't rest on how
+   close 4 dB is to the limit. It tests the scorer, and says nothing about
+   10 dB. Each fault is set from the limit. The offset is three times it: a
+   good score that passes has an rms under the limit, so the bad one's is
+   over twice it. The wrong clock sign moves a place by 2e-6 symbol a
+   symbol at 1 ppm, an rms of 2e-6 n / sqrt (3), which is three times the
+   limit from 41,309 symbols. */
+#define P4_PAIR_ESN0_DB 10.0
+#define P4_PAIR_NSYM 42000u
+#define P4_PAIR_OFFSET (3.0 * P4_LIMIT)
+
+static int g_p4_bad;
+
+static void
+p4_expect (const char *what, int ok)
+{
+  fprintf (stderr, "  %-4s %s\n", ok ? "ok" : "FAIL", what);
+  g_p4_bad += !ok;
+}
+
+/* `--planned-check`: short runs, judged as the planned ones are, then bad
+   cases that must each fail what names them. With `known`, only the start
+   from the eye, which isn't the planned runs' start. Without it, the check
+   needs the estimator's threshold, and fails until it is set. */
+static int
+p4_check (int known)
+{
+  static const double ppm[P4_CHECK_N]
+      = { 1.0, -1.0, 0.0, 0.5, -0.5, 1.0, -1.0, 0.25 };
+  double   rms[P4_CHECK_N];
+  long     unknown = 0;
+  p4_cfg_t c       = { 0 };
+  p4_out_t o;
+  if (!known && !(P4_QUALITY > 0.0 && P4_QUALITY < 1.0))
+    {
+      fprintf (stderr, "FAIL: the 128-symbol threshold isn't set\n");
+      return 1;
+    }
+  c.id      = "check";
+  c.nsym    = P4_CHECK_NSYM;
+  c.known   = known;
+  c.esn0_db = P4_ESN0_DB;
+  c.make    = rs_front_stimulus;
+  p4_header ();
+  for (size_t i = 0; i < P4_CHECK_N; i++)
+    for (int g = 0; g < 2; g++)
+      {
+        /* Gardner on the first signal only: it runs, and isn't judged */
+        if (g && i)
+          continue;
+        c.det         = g ? RATESYNC_TED_GARDNER : RATESYNC_TED_DERIVATIVE;
+        c.data        = 0x34644263686b0001ull + 2u * i;
+        c.noise       = 0x34644263686b1001ull + 2u * i;
+        c.ppm         = ppm[i];
+        c.pad         = i;
+        c.o           = (5u * i) % P4_D;
+        const int ran = p4_run (&c, &o);
+        p4_row (&c, &o);
+        if (g)
+          p4_expect ("Gardner runs on the same signal", ran && o.ran);
+        else
+          {
+            p4_expect ("a run is held", ran && o.held);
+            p4_expect ("its level is 4 dB", ran && o.at_4db);
+            rms[i] = o.sc.rms;
+            unknown += o.sc.unknown;
+          }
+        p4_free (&o);
+      }
+  p4_expect ("the timing error passes",
+             !strcmp (p4_verdict ("check", rms, P4_CHECK_N, unknown), "PASS"));
+
+  const struct
+  {
+    const char *what;
+    float _Complex *(*make) (const struct rs_run_s *, size_t, const int8_t *,
+                             size_t *, double *, double *);
+    double esn0_db;
+    int    by; /* 0: held, 1: the level */
+  } bad[] = {
+    { "bad: the truth a symbol late isn't held", p4_late_symbol, 4.0, 0 },
+    { "bad: a fade isn't held", p4_fade, 4.0, 0 },
+
+    { "bad: 0.15 dB more noise isn't 4 dB", rs_front_stimulus, 3.85, 1 },
+  };
+  c.det   = RATESYNC_TED_DERIVATIVE;
+  c.data  = 0x34644263686b0001ull;
+  c.noise = 0x34644263686b1001ull;
+  c.ppm   = 1.0;
+  c.pad = c.o = 0;
+  for (size_t b = 0; b < sizeof bad / sizeof *bad; b++)
+    {
+      c.make        = bad[b].make;
+      c.esn0_db     = bad[b].esn0_db;
+      const int ran = p4_run (&c, &o) && o.ran;
+      if (bad[b].by)
+        p4_expect (bad[b].what, ran && o.held && !o.at_4db);
+      else
+        p4_expect (bad[b].what, ran && !o.held);
+      if (bad[b].make == p4_fade)
+        p4_expect ("  and it lost valid", ran && o.r.lost_in > 0);
+      else if (bad[b].make == p4_late_symbol)
+        p4_expect ("  and only the data shows it",
+                   ran && !o.sc.slips && !o.sc.missing && !o.r.lost_in
+                       && !rs_end_held (&o.r, o.n, P4_END));
+      p4_free (&o);
+    }
+
+  /* the pairs: one run's places as they are, off the eye, and from a clock
+     of the wrong sign. Only the places change between the scores */
+  double good[P4_CHECK_N], off[P4_CHECK_N], sign[P4_CHECK_N];
+  long   u_good = 0, u_off = 0, u_sign = 0;
+  int    made = 1;
+  c.make      = rs_front_stimulus;
+  c.esn0_db   = P4_PAIR_ESN0_DB;
+  c.nsym      = P4_PAIR_NSYM;
+  for (size_t i = 0; i < P4_CHECK_N; i++)
+    {
+      c.data  = 0x3464427061690001ull + 2u * i;
+      c.noise = 0x3464427061691001ull + 2u * i;
+      c.ppm   = i % 2u ? -1.0 : 1.0;
+      c.pad   = i;
+      c.o     = (5u * i) % P4_D;
+      made &= p4_run (&c, &o) && o.held;
+      good[i] = o.sc.rms;
+      u_good += o.sc.unknown;
+      for (size_t k = 0; k < o.n; k++)
+        o.r.pos[k] += P4_PAIR_OFFSET;
+      p4_judge (&c, &o);
+      off[i] = o.sc.rms;
+      u_off += o.sc.unknown;
+      /* a place times the symbol period is the input instant, which the
+         fault leaves alone */
+      for (size_t k = 0; k < o.n; k++)
+        o.r.pos[k] = (o.r.pos[k] - P4_PAIR_OFFSET) * (1.0 - c.ppm * 1e-6)
+                     / (1.0 + c.ppm * 1e-6);
+      p4_judge (&c, &o);
+      sign[i] = o.sc.rms;
+      u_sign += o.sc.unknown;
+      p4_free (&o);
+    }
+  p4_expect ("the pairs' runs are held", made);
+  p4_expect (
+      "the pairs' good score passes",
+      !strcmp (p4_verdict ("pair_good", good, P4_CHECK_N, u_good), "PASS"));
+  p4_expect (
+      "bad: a steady offset fails",
+      !strcmp (p4_verdict ("pair_offset", off, P4_CHECK_N, u_off), "FAIL"));
+  p4_expect (
+      "bad: the wrong clock sign fails",
+      !strcmp (p4_verdict ("pair_sign", sign, P4_CHECK_N, u_sign), "FAIL"));
+
+  /* One good run's record, edited in one place at a time. These show that
+     the scorer refuses the edit, not that a run records the real thing:
+     the fade above is a real loss of valid, but a known start never leaves
+     TRACKING. */
+  c.make    = rs_front_stimulus;
+  c.esn0_db = P4_ESN0_DB;
+  c.nsym    = P4_CHECK_NSYM;
+  c.data    = 0x34644263686b0001ull;
+  c.noise   = 0x34644263686b1001ull;
+  c.ppm     = 1.0;
+  c.pad = c.o = 0;
+  if (!p4_run (&c, &o) || !o.held)
+    p4_expect ("the record to change is held", 0);
+  else
+    {
+      const size_t mid = o.n / 2u;
+      o.r.state[mid]   = RATESYNC_ACQUIRING;
+      p4_judge (&c, &o);
+      p4_expect ("bad, edited: one output out of TRACKING isn't held",
+                 !o.held);
+      o.r.state[mid] = RATESYNC_TRACKING;
+      o.r.lost_in    = 1;
+      p4_judge (&c, &o);
+      p4_expect ("bad, edited: a loss between two outputs isn't held",
+                 !o.held);
+      o.r.lost_in = 0;
+      p4_judge (&c, &o);
+      p4_expect ("put back, it is held", o.held);
+      const long in = o.r.valid_in;
+      o.r.valid_in  = (long)o.within + 1;
+      p4_judge (&c, &o);
+      p4_expect ("bad, edited: valid one input late isn't held", !o.held);
+      o.r.valid_in--;
+      p4_judge (&c, &o);
+      p4_expect ("at the limit, it is held", o.held);
+      o.r.valid_in = in;
+      for (size_t i = mid; i + 1u < o.n; i++)
+        {
+          o.r.pos[i]   = o.r.pos[i + 1u];
+          o.r.sym[i]   = o.r.sym[i + 1u];
+          o.r.dec[i]   = o.r.dec[i + 1u];
+          o.r.truth[i] = o.r.truth[i + 1u];
+        }
+      o.n--;
+      p4_judge (&c, &o);
+      p4_expect ("bad, edited: one missing output isn't held",
+                 !o.held && o.sc.missing == 1);
+    }
+  p4_free (&o);
+  fprintf (stderr, "%s\n", g_p4_bad ? "FAIL" : "PASS");
+  return g_p4_bad ? 1 : 0;
+}
+
 int
 main (int argc, char **argv)
 {
   g_say = stdout;
+  if (argc == 11 && strcmp (argv[1], "--planned") == 0)
+    return p4_planned (argv + 2);
+  if (argc == 3 && strcmp (argv[1], "--planned-verdict") == 0)
+    return p4_verdict_stdin (strtoul (argv[2], NULL, 10));
+  if (argc > 1 && strcmp (argv[1], "--planned-check") == 0)
+    return argc == 2                                             ? p4_check (0)
+           : argc == 3 && strcmp (argv[2], "--known-start") == 0 ? p4_check (1)
+                                                                 : 2;
+  /* a planned mode with the wrong arguments isn't another mode */
+  if (argc > 1 && strncmp (argv[1], "--planned", 9) == 0)
+    return 2;
   if (argc > 2 && strcmp (argv[1], "--sps") == 0)
     {
       g_sps = atof (argv[2]);

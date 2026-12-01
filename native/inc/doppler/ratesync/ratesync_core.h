@@ -1046,9 +1046,11 @@ extern "C"
    *
    * The workhorse behind ratesync_step()/dp_ratesync_steps(). Pushes one input
    * through the cascade at the current control deviation, which emits **up
-   * to two** terminal-stage outputs for that one input: `rate = m/sps <= 1`
-   * bounds it at two, and a terminal rate at or near 1.0 — what an integer
-   * `sps` plans — reaches that bound whenever the control has pushed the
+   * to ratesync_rate_bound(m)** terminal-stage outputs for that one input
+   * (2 at m 2, 4 at m 4 to 8): the nominal `rate = m/sps <= 1` gives at
+   * most two, and a steered rate, held at that bound on the converter,
+   * gives up to the bound; a terminal rate at or near 1.0 — what an integer
+   * `sps` plans — gives two whenever the control has pushed the
    * accumulator over. Taking only the first would permanently shift the
    * strobe parity, which is why the output buffer holds several and this
    * function drains all of them.

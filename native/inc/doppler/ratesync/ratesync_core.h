@@ -840,6 +840,28 @@ extern "C"
     return (double)b;
   }
 
+#ifndef __cplusplus
+  /* C only: the C99 complex library (dp_complex.h, "From C++"). */
+  /** @brief RATESYNC_TED_DERIVATIVE's raw error, Re{conj(cu y) dy}.
+   *
+   *  `on` is the on-time strobe's output and `dy` its derivative bank's at
+   *  the same arm; `cu` (the factor from `y` to the unit-noise arm) is a
+   *  table constant. Both `on` and `dy` carry the signal, so the error
+   *  goes as the amplitude squared, as Gardner's does: ted_scale, taken
+   *  from the tables at unit amplitude, divides out neither.
+   *
+   *  @param on  The on-time strobe's output.
+   *  @param dy  Its derivative bank's output at the same arm.
+   *  @param cu  The factor from `y` to the unit-noise arm.
+   *  @return The raw error, before ted_scale. */
+  JM_FORCEINLINE double
+  derivative_ted (float _Complex on, float _Complex dy, double cu)
+  {
+    return cu
+           * (double)(crealf (on) * crealf (dy) + cimagf (on) * cimagf (dy));
+  }
+#endif /* !__cplusplus */
+
   /** @brief Fold one terminal-stage output into the timing loop.
    *
    *  The whole of the loop's per-output work, and the reason the loop is a
@@ -874,20 +896,6 @@ extern "C"
 #ifndef __cplusplus
   /* C only: the body uses the C99 complex library, which C++ does not have
      (dp_complex.h, "From C++"). A C++ caller uses dp_ratesync_steps(). */
-
-  /** @brief RATESYNC_TED_DERIVATIVE's raw error, Re{conj(cu y) dy}.
-   *
-   *  `on` is the on-time strobe's output and `dy` its derivative bank's at
-   *  the same arm; `cu` (the factor from `y` to the unit-noise arm) is a
-   *  table constant. Both `on` and `dy` carry the signal, so the error
-   *  goes as the amplitude squared, as Gardner's does: ted_scale, taken
-   *  from the tables at unit amplitude, divides out neither. */
-  JM_FORCEINLINE double
-  derivative_ted (float _Complex on, float _Complex dy, double cu)
-  {
-    return cu
-           * (double)(crealf (on) * crealf (dy) + cimagf (on) * cimagf (dy));
-  }
 
   JM_FORCEINLINE JM_HOT int
   ratesync_loop_take_pair (ratesync_loop_t *s, float _Complex y,
@@ -1034,7 +1042,14 @@ extern "C"
   }
 
   /** @brief ratesync_loop_take_pair() for a detector that reads `y`
-   *         alone (RATESYNC_TED_GARDNER, RATESYNC_TED_DTTL). */
+   *         alone (RATESYNC_TED_GARDNER, RATESYNC_TED_DTTL).
+   *
+   *  @param s      Loop state. Must be non-NULL.
+   *  @param y      One terminal-stage output.
+   *  @param y_out  Receives the symbol when the return is 1.
+   *  @param ted    RATESYNC_TED_GARDNER or RATESYNC_TED_DTTL — pass a literal
+   *                for a specialised (branch-free) instantiation.
+   *  @return 1 if this output was an on-time strobe that produced a symbol. */
   JM_FORCEINLINE JM_HOT int
   ratesync_loop_take_output (ratesync_loop_t *s, float _Complex y,
                              float _Complex *y_out, int ted)

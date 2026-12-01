@@ -239,15 +239,18 @@ extern "C"
   }
 
 #ifndef __cplusplus
-  /* C only: the body uses the C99 complex library, which C++ does not have
-     (dp_complex.h, "From C++"). A C++ caller uses dp_ratesync_steps(). */
-
+  /* C only: the C99 complex library (dp_complex.h, "From C++"). */
   JM_FORCEINLINE double
   derivative_ted (float _Complex on, float _Complex dy, double cu)
   {
     return cu
            * (double)(crealf (on) * crealf (dy) + cimagf (on) * cimagf (dy));
   }
+#endif /* !__cplusplus */
+
+#ifndef __cplusplus
+  /* C only: the body uses the C99 complex library, which C++ does not have
+     (dp_complex.h, "From C++"). A C++ caller uses dp_ratesync_steps(). */
 
   JM_FORCEINLINE JM_HOT int
   ratesync_loop_take_pair (ratesync_loop_t *s, float _Complex y,

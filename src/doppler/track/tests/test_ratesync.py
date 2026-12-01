@@ -502,3 +502,28 @@ def test_acquisition_resumes_from_a_blob():
     ya, yb = np.array(a.steps(x[517:])), np.array(b.steps(x[517:]))
     assert ya.tobytes() == yb.tobytes()
     assert a.lifecycle == b.lifecycle == "tracking"
+
+
+def test_derivative_is_explicit_and_refused_where_it_cannot_run():
+    """``ted="derivative"`` is opt-in and never falls back to Gardner.
+
+    The default is Gardner, shown by behaviour: on one stream the default's
+    output is Gardner's, byte for byte, and the derivative detector's is
+    not (its converter is built on other arms, so the two differ from the
+    first strobe). A plan the detector cannot run on is refused at
+    construction (m = 1 has no transition and no derivative strobe), and an
+    unknown detector name is refused by the binding.
+    """
+    x = np.asarray(_tx(8.0, 0.2, nsym=600)[0], dtype=np.complex64)
+
+    def run(**kw: str) -> bytes:
+        rs = RateSync(sps=8.0, pulse="iandd", m=2, bn=0.01, **kw)
+        return np.asarray(rs.steps(x)).tobytes()
+
+    default, gardner = run(), run(ted="gardner")
+    assert default == gardner
+    assert run(ted="derivative") != gardner
+    with pytest.raises(ValueError):
+        RateSync(sps=8.0, pulse="iandd", m=1, ted="derivative")
+    with pytest.raises(ValueError):
+        RateSync(sps=8.0, m=2, ted="ml")

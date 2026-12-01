@@ -518,6 +518,14 @@ CASES: dict[str, tuple[Callable[[], Any], _Feed]] = {
         lambda: RateSync(sps=8.0, pulse="rrc", m=2, bn=0.01),
         _track_feed,
     ),
+    # The derivative detector: its converter is on the symbol-scaled optimum
+    # arms, so its blob is that converter's.
+    "RateSync (derivative)": (
+        lambda: RateSync(
+            sps=8.0, pulse="iandd", m=2, bn=0.01, ted="derivative"
+        ),
+        _track_feed,
+    ),
     "Despreader": (
         lambda: Despreader(code=_CODE, sps=2, periods_per_bit=1),
         _track_feed,

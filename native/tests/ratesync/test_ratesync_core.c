@@ -30,6 +30,7 @@
 #include "ratesync_settle_test.h" /* settle_time, measured; the sweep's too */
 
 #include "doppler/dp_complex.h"
+#include <float.h>
 #include <math.h>
 #include <signal.h>
 #include <stdio.h>
@@ -951,9 +952,18 @@ test_derivative_scale_is_the_tables (void)
   DP_REQUIRE (d != NULL && g != NULL);
   double zero = 0.0, k = 0.0;
   DP_REQUIRE (dp_RateConverter_derivative_ted (d->mf, &zero, &k) == DP_OK);
-  DP_CHECK (k < 0.0 && d->loop.ted_scale * k == 1.0);
-  /* the control */
-  DP_CHECK (g->loop.ted_scale * k != 1.0);
+  /* ted_scale is the bind's 1/k, one rounding (relative error at most
+     u = DBL_EPSILON / 2), and its product with k is a second; so
+     |ted_scale k - 1| <= 2u + u^2, about DBL_EPSILON. The product is not 1.0
+     exactly for every k in IEEE arithmetic (one ulp off on aarch64), and the
+     library's build and this test's may round 1/k differently, so the pin
+     allows 4 DBL_EPSILON: twice the two roundings' bound. A scale doubled,
+     halved or negated is off by a factor of 2 or a sign, far outside it. */
+  const double p = d->loop.ted_scale * k;
+  DP_CHECK (k < 0.0 && isfinite (k) && isfinite (d->loop.ted_scale));
+  DP_CHECK (fabs (p - 1.0) <= 4.0 * DBL_EPSILON);
+  /* the control: Gardner's scale is the pulse's own slope */
+  DP_CHECK (fabs (g->loop.ted_scale * k - 1.0) > 4.0 * DBL_EPSILON);
   dp_ratesync_destroy (d);
   dp_ratesync_destroy (g);
   return 0;

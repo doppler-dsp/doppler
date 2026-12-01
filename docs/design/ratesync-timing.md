@@ -866,13 +866,18 @@ object is in `TRACKING` from reset and never leaves it.
 | the seed in the loop: the count and the stretch  | `dp_ratesync_loop_seed()`                                      | `test_seed`, part 2                                        |
 | where the next output reads, steered or not      | `dp_resamp_get_ctrl_lead()`, `dp_ratesync_seed()`              | `test_seed`, parts 1 and 3                                 |
 | the estimator beside the loop, reset an attempt  | `dp_ratesync_acquire_push()`                                   | `test_lifecycle`, the eye over the 60 symbols after a seed |
-| the blob: the setting, the counts, the estimator | `dp_ratesync_get_state()`, version 3                           | `test_lifecycle`, the two splits and five refusals         |
+| the blob: the setting, the counts, the estimator | `dp_ratesync_get_state()`, version 4                           | `test_lifecycle`, the two splits and five refusals         |
 | `settle_time` with one attempt ahead of the loop | `dp_ratesync_get_settle_time()`                                | `test_lifecycle`                                           |
 
 `valid` is read after each symbol in C (`dp_ratesync_get_valid()`); a
 block call returns the symbols and the flag as of the last one. The
 receivers compose the loop without an estimator, so they are unchanged
-until each is re-certified on it (§9.6).
+until each is re-certified on it (§9.6). They also run Gardner only:
+`MpskReceiver` binds its loop with `RATESYNC_TED_GARDNER` and ignores
+`dp_ratesync_loop_bind_cascade()`'s return, which only the derivative
+detector can make an error (a plan whose detector has no slope). A
+receiver that connects the derivative detector has to handle that refusal,
+as `RateSync`'s create does.
 
 **Coasting is the signal present and the symbol clock not declared.**
 The state is `code_lock and carrier_lock and not symbol_lock`, entered

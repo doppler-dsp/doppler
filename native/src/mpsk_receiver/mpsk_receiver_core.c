@@ -422,13 +422,7 @@ mpsk_rx_create_impl (int real, int m, double sps, size_t m_out, int pulse,
   dp_mpsk_rx_loops_init (&rx->l, m, sps, real ? 0.5 * sps : sps, m_out,
                          bn_carrier, zeta, bn_timing, bn_agc_ratio,
                          RATESYNC_TED_GARDNER, lock_thresh, differential);
-  if (dp_ratesync_loop_bind_cascade (&rx->l.timing, mpsk_rx_fe_rc (rx))
-      != DP_OK)
-    {
-      /* the timing detector has no slope on this front end */
-      dp_mpsk_receiver_destroy (rx);
-      return NULL;
-    }
+  dp_ratesync_loop_bind_cascade (&rx->l.timing, mpsk_rx_fe_rc (rx));
 
   /* The front end levels itself so the TED's construct-time slope means what
      it says. A zero loop bandwidth leaves nothing to be slower than, so the

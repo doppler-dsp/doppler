@@ -731,6 +731,14 @@ test_derivative_refusals (void)
   DP_CHECK (sampled != NULL && !dp_RateConverter_has_derivative (sampled));
   dp_ratesync_loop_init (&l, 8.0, 2, 0.01, 0.707, RATESYNC_TED_DERIVATIVE);
   DP_CHECK (dp_ratesync_loop_bind_cascade (&l, sampled) == DP_ERR_INVALID);
+  /* and the tables' error curve refuses it too: there is no derivative
+     bank to read */
+  {
+    const double delta = 0.0;
+    double       e     = 1.0;
+    DP_CHECK (dp_RateConverter_derivative_error (sampled, 1, &delta, &e)
+              == DP_ERR_INVALID);
+  }
   /* the same converter is fine for Gardner, whose slope is the pulse's */
   dp_ratesync_loop_init (&l, 8.0, 2, 0.01, 0.707, RATESYNC_TED_GARDNER);
   DP_CHECK (dp_ratesync_loop_bind_cascade (&l, sampled) == DP_OK);
@@ -1088,13 +1096,13 @@ test_derivative_telemetry (void)
       DP_REQUIRE (s && t);
       if (attach)
         DP_CHECK (dp_ratesync_set_telemetry (s, t, "der", 1) == DP_OK);
-      const int id_e     = dp_tlm_probe_id (t, "der.e");
-      size_t    syms_out = 0;
-      for (size_t i = 0; i < n; i++)
-        {
-          float _Complex y;
-          syms_out += (size_t)ratesync_step (s, x[i], &y);
-        }
+      const int id_e = dp_tlm_probe_id (t, "der.e");
+      /* through dp_ratesync_steps(), the binding's path, in blocks */
+      static float _Complex y[NSYM + 64];
+      size_t syms_out = 0;
+      for (size_t i = 0; i < n; i += 256)
+        syms_out += dp_ratesync_steps (s, x + i, n - i < 256 ? n - i : 256,
+                                       y + syms_out, NSYM + 64 - syms_out);
       static dp_tlm_rec_t rec[1 << 15];
       const size_t        got  = dp_tlm_read (t, 1 << 15, rec, 1 << 15);
       size_t              ne   = 0;

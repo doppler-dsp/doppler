@@ -513,7 +513,13 @@ CLAIM_MAP: list[tuple[str, str, str]] = [
         "§12 NEW",
     ),
     ("C23", "the loop discards prime_taps + 1 outputs", "§8 NEW"),
-    ("C24", "one input can complete TWO terminal outputs", "§9 NEW"),
+    (
+        "C24",
+        "one input can complete more than one terminal output: up to "
+        "ratesync_rate_bound(m), 2 at m 2 and 4 at m 4 to 8, at most one "
+        "of them a strobe",
+        "§9 NEW",
+    ),
     (
         "C25",
         "`rate = m/sps <= 1` bounds an input at TWO terminal outputs",
@@ -609,6 +615,98 @@ CLAIM_MAP: list[tuple[str, str, str]] = [
         "the lock declares after n_up = verify_count(pfa, 1e-6) = 2 passing "
         "decisions and drops after n_down = verify_count(1 - pd, 1e-6) = 6",
         "C §21 NEW (#3133) + §2.4 (this report)",
+    ),
+    # The derivative detector (#3491), its claims in the header's own
+    # order; C tests named, since they carry no section number.
+    (
+        "C42",
+        "RATESYNC_TED_DERIVATIVE reads Re{conj(c_u y) dy} at the on-time "
+        "strobe, on the symbol-scaled optimum arms (RC_ARM_SYMBOL)",
+        "C `test_derivative_curve_reduced`, `test_derivative_refusals` "
+        "(the arms) + `validate_ratesync_derivative_curve` (the sweep job)",
+    ),
+    (
+        "C43",
+        "its slope is the converter's tables' (ted_scale = 1/k from "
+        "dp_RateConverter_derivative_ted())",
+        "C `test_derivative_scale_is_the_tables`",
+    ),
+    (
+        "C44",
+        "a converter with no derivative bank is refused",
+        "C `test_derivative_refusals` (the bind and the error curve, each "
+        "beside a converter that has the bank)",
+    ),
+    (
+        "C45",
+        "a converter with no stable zero is refused",
+        "**ABSENT** — no plan the API accepts is known to reach it (#3521)",
+    ),
+    (
+        "C46",
+        "create refuses m = 1 and an unknown detector, with no fallback to "
+        "Gardner; Gardner stays the default",
+        "C `test_derivative_refusals` + Python "
+        "`test_derivative_is_explicit_and_refused_where_it_cannot_run`",
+    ),
+    (
+        "C47",
+        "it tracks random data where its tests run it, all at sps 8: the "
+        "root-raised cosine at m 2, the rectangle, noiseless, at m 4 and 8",
+        "C `test_derivative_settles_reduced`, "
+        "`test_derivative_started_by_the_estimator`, `test_lifecycle` + "
+        "`validate_ratesync_derivative_curve`",
+    ),
+    (
+        "C48",
+        "it does not start itself; RateSync's own start or a seed starts it "
+        "(the header's example: the rectangle 3 samples late)",
+        "C `test_derivative_started_by_the_estimator` + the doctest",
+    ),
+    (
+        "C49",
+        "RateSync accepts any even m for it; its tests run m 2, 4 and 8",
+        "C `test_derivative_refusals` (m 2), `test_lifecycle` (m 4), "
+        "`test_derivative_started_by_the_estimator` (m 8)",
+    ),
+    (
+        "C50",
+        "it reads y, dy and cu at the strobe; the lock statistic reads the "
+        "gate, as for the others",
+        "C `test_derivative_curve_reduced` (through push_pair)",
+    ),
+    (
+        "C51",
+        "nothing claims it tracks through stretches of unchanging symbols",
+        "an open limit, not a claim (#3526)",
+    ),
+    (
+        "C52",
+        "that it settles faster than Gardner isn't shown",
+        "an open statement, not a claim (the design page, section 9.4)",
+    ),
+    (
+        "C53",
+        "its error carries A^2, as Gardner's does",
+        "C §20 `test_amplitude_law` (derivative_ted())",
+    ),
+    (
+        "C54",
+        "bn is set against the tables' slope, the same way as for the "
+        "others; the bandwidth the loop delivers is not measured",
+        "**UNMEASURED** — timing_loop_noise's bandwidth check fails on it "
+        "(#3525)",
+    ),
+    (
+        "C55",
+        "the detector is a reject key in the loop's blob (loop version 4)",
+        "C `test_loop_blob_detector_is_a_reject_key` + Python "
+        "`test_a_blob_restores_only_into_its_own_detector`",
+    ),
+    (
+        "C56",
+        "the six probes carry it; `e` is its normalized error",
+        "C `test_derivative_telemetry`",
     ),
 ]
 

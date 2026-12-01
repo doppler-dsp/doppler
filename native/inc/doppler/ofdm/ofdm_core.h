@@ -98,7 +98,7 @@ extern "C"
   typedef struct
   {
     uint32_t       phase; /**< Pattern phase, or OFDM_ALL_PHASES.          */
-    int32_t        k;     /**< Subcarrier, -n_fft/2 .. n_fft/2 - 1.        */
+    int32_t        k;     /**< Subcarrier, as dp_ofdm_add_fixed() takes it. */
     float _Complex value; /**< A pilot, a training value, a boosted pilot. */
   } ofdm_fixed_t;
 
@@ -354,7 +354,9 @@ extern "C"
    * @param class_index  An existing class.
    * @param phase        The pattern phase it belongs to, below the class's
    *                     `n_phase`, or OFDM_ALL_PHASES.
-   * @param k            Subcarrier, `-n_fft/2 .. n_fft/2 - 1`.
+   * @param k            Subcarrier, `-(n_fft/2) .. n_fft - n_fft/2 - 1` in
+   *                     integer division: up to `n_fft/2 - 1` at an even
+   *                     length, and `n_fft/2` at an odd one.
    * @param value        The value placed.
    * @return 0, or a negative value if refused.
    *

@@ -28,7 +28,8 @@ Each term is defined once here and used in this sense on this page and on
 [wlan](wlan.md).
 
 - **subcarrier**: one frequency bin of the transform, numbered `k` from
-    `-n_fft/2` to `n_fft/2 - 1` with 0 at the carrier. Never "tone" or
+    `-(n_fft/2)` to `n_fft - n_fft/2 - 1` (integer division, so up to
+    `n_fft/2` at an odd length) with 0 at the carrier. Never "tone" or
     "bin" on these pages; a standard's "26-tone RU" is its name, not a term.
 - **subcarrier spacing**: the sample rate divided by `n_fft`.
 - **OFDM symbol**: one inverse transform's output with its cyclic prefix.
@@ -151,7 +152,7 @@ are the proposed C declaration.
 ```c
 typedef struct {            /* one entry of a class's fixed pattern       */
   uint32_t phase;           /* pattern phase, or OFDM_ALL_PHASES          */
-  int32_t  k;               /* subcarrier, -n_fft/2 .. n_fft/2 - 1        */
+  int32_t  k;               /* subcarrier, -(n_fft/2) and up              */
   float _Complex value;     /* a pilot, a training value, a boosted pilot */
 } ofdm_fixed_t;
 

@@ -69,7 +69,7 @@ params = [
 
 [[ofdm.methods]]
 name = "add_fixed"
-doc = "Append one fixed entry to a class: a pilot, a training value, a boosted pilot. `phase` is the pattern phase it belongs to, or 2**32 - 1 (`OFDM_ALL_PHASES` in C) for every phase. `k` is the subcarrier, from `-n_fft/2` to `n_fft/2 - 1`. A fixed entry displaces data on its subcarrier in its phase, and is multiplied by the class's polarity element for the OFDM symbol."
+doc = "Append one fixed entry to a class: a pilot, a training value, a boosted pilot. `phase` is the pattern phase it belongs to, or 2**32 - 1 (`OFDM_ALL_PHASES` in C) for every phase. `k` is the subcarrier, from `-(n_fft/2)` to `n_fft - n_fft/2 - 1` in integer division: up to `n_fft/2 - 1` at an even length, and `n_fft/2` at an odd one. A fixed entry displaces data on its subcarrier in its phase, and is multiplied by the class's polarity element for the OFDM symbol."
 arg_type = "void"
 return_type = "int"
 status_return = true

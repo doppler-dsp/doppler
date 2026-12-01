@@ -267,7 +267,7 @@ A fixed entry displaces data on its subcarrier in its phase (when the map has da
 * `state` The modulator. 
 * `class_index` An existing class. 
 * `phase` The pattern phase it belongs to, below the class's `n_phase`, or OFDM\_ALL\_PHASES. 
-* `k` Subcarrier, `-n_fft/2 .. n_fft/2 - 1`. 
+* `k` Subcarrier, `-(n_fft/2) .. n_fft - n_fft/2 - 1` in integer division: up to `n_fft/2 - 1` at an even length, and `n_fft/2` at an odd one. 
 * `value` The value placed. 
 
 

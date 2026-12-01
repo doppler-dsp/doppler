@@ -18,14 +18,12 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from doppler.telemetry import Telemetry
-from doppler.track import RateSync
+from doppler.examples.ratesync_ted_demo import PROBES, SPS, recover
 from doppler.wfm import Synth
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-SPS = 8
 NSYM = 1200
 #: How late the loop starts, in symbols.
 START = 0.1
@@ -34,7 +32,6 @@ EYE = (SPS - 1) / 2
 #: (Es/N0 in dB, seed); 100 is wfmgen's "no noise".
 SIGNALS = ((100.0, 401), (4.0, 401), (4.0, 402))
 DETECTORS = ("derivative", "gardner")
-PROBES = ("e", "ctrl", "rate", "lock", "locked", "mu")
 
 
 def signal(esn0_db: float, seed: int) -> np.ndarray:
@@ -49,19 +46,13 @@ def signal(esn0_db: float, seed: int) -> np.ndarray:
 def loop(x: np.ndarray, detector: str) -> dict[str, np.ndarray]:
     """Run the loop over a signal; one value a symbol of each probe.
 
-    `soft` is the recovered symbol's real part, which the probes don't
-    have. A run whose telemetry isn't one record a symbol is refused.
+    The loop and its telemetry are the gallery example's `recover()`, which
+    has the main test's settings and refuses telemetry that isn't one record
+    a symbol. `soft` is the recovered symbol's real part, which the probes
+    don't have.
     """
-    rs = RateSync(sps=SPS, pulse="iandd", m=8, bn=0.005, ted=detector)
-    tlm = Telemetry(1 << 14)
-    rs.set_telemetry(tlm, "sync")
-    rs.seed(EYE + START * SPS)
-    soft = np.asarray(rs.steps(x)).real
-    got = tlm.read_dict()
-    out = {p: np.asarray(got[f"sync.{p}"]) for p in PROBES}
-    if any(len(v) != len(soft) for v in out.values()):
-        raise ValueError("the telemetry isn't one record a symbol")
-    return {"soft": soft, **out}
+    y, probes, _ = recover(x, EYE + START * SPS, detector)
+    return {"soft": y.real, **probes}
 
 
 def write(folder: Path) -> None:

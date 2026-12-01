@@ -88,7 +88,7 @@ def make_signal(nsym=NSYM, seed=1):
 # --8<-- [end:signal]
 
 # --8<-- [start:loop]
-PROBES = ("e", "ctrl", "rate", "lock", "locked")
+PROBES = ("e", "ctrl", "rate", "lock", "locked", "mu")
 
 
 def recover(x, center, ted):

@@ -1049,10 +1049,16 @@ trace_all (const char *dir)
 #define P4_BN 0.005
 #define P4_ESN0_DB 4.0
 #define P4_ACQ 128u
-/* The estimate's quality that starts the loop: the frozen 128-symbol
-   threshold, which isn't set. Until it is, no run starts from the
-   estimator, and the check fails. */
-#define P4_QUALITY NAN
+/* The estimate's quality that starts the loop, compared as
+   configure_acquisition()'s `quality`, with no conversion.
+   128-symbol start threshold: model-only false-start rate 1.0116 alpha_d by
+   importance sampling (seed 0x15A10003, 95% CI 1.0043 to 1.0189); the #3371
+   noise test has not run. It holds only for sps 8, the rectangle
+   (RATESYNC_PULSE_IANDD) and 128 symbols (P4_ACQ), with white circular
+   complex Gaussian noise at RateSync's input (rs_run() adds it after the
+   front end's average and decimation); alpha_d is a false-start probability
+   per 128-symbol block, not per run. */
+#define P4_QUALITY 0.100306
 /* Inputs to the first valid output, on top of the zeros before the stream
    and the chain's own start-up (p4_chain()), each counted once: ten times
    one clean attempt (3,222 inputs). A choice; it isn't derived. */

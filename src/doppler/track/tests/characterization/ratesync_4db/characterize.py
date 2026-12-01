@@ -33,8 +33,8 @@ rectangle with a fractional samples a symbol, lock loss, and starts on
 noise alone: not run yet. Symbols that don't change, for long stretches,
 are not in the data, which is random.
 
-Run it with `make validate-ratesync-4db-sweep`. It refuses to start until
-the estimator's 128-symbol threshold is set in the harness.
+Run it with `make validate-ratesync-4db-sweep`. It refuses to start without
+the estimator's 128-symbol threshold in the harness.
 """
 
 from __future__ import annotations

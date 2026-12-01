@@ -245,8 +245,7 @@ dp_gnu_compile_options(validate_timing_loop_noise PRIVATE -O3 -funroll-loops
                                                                -ffp-contract=off)
 add_test(NAME validate_timing_loop_noise
          COMMAND validate_timing_loop_noise --check)
-# The short 4 dB runs and their bad cases, judged as the planned runs are. It
-# fails until the estimator's 128-symbol threshold (P4_QUALITY) is set.
+# The short 4 dB runs and their bad cases, judged as the planned runs are.
 add_test(NAME validate_timing_loop_noise_planned
          COMMAND validate_timing_loop_noise --planned-check)
 

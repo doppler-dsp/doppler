@@ -2249,7 +2249,7 @@ JM_FORCEINLINE  JM_HOT int ratesync_step_ted (
 
 
 
-The workhorse behind [**ratesync\_step()**](ratesync__core_8h.md#function-ratesync_step)/dp\_ratesync\_steps(). Pushes one input through the cascade at the current control deviation, which emits **up to two** terminal-stage outputs for that one input: `rate = m/sps <= 1` bounds it at two, and a terminal rate at or near 1.0 — what an integer `sps` plans — reaches that bound whenever the control has pushed the accumulator over. Taking only the first would permanently shift the strobe parity, which is why the output buffer holds several and this function drains all of them.
+The workhorse behind [**ratesync\_step()**](ratesync__core_8h.md#function-ratesync_step)/dp\_ratesync\_steps(). Pushes one input through the cascade at the current control deviation, which emits **up to ratesync\_rate\_bound(m)** terminal-stage outputs for that one input (2 at m 2, 4 at m 4 to 8): the nominal `rate = m/sps <= 1` gives at most two, and a steered rate, held at that bound on the converter, gives up to the bound; a terminal rate at or near 1.0 — what an integer `sps` plans — gives two whenever the control has pushed the accumulator over. Taking only the first would permanently shift the strobe parity, which is why the output buffer holds several and this function drains all of them.
 
 
 Every m-th output is an on-time strobe and the output m/2 back is the transition gate. On a strobe the TED compares the two, the PI loop steers the next control, and the on-time sample is the recovered symbol. With m &gt;= 2 at most one strobe can fall among a single input's outputs, so returning one symbol per input is still correct.

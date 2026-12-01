@@ -1515,10 +1515,20 @@ static PyTypeObject RateSyncObjType = {
     "\n"
     "Examples\n"
     "--------\n"
-    "Create with defaults:\n"
-    "\n"
+    ">>> import numpy as np\n"
     ">>> from doppler.track import RateSync\n"
-    ">>> obj = RateSync()\n",
+    ">>> syms = np.where(np.random.default_rng(3).integers(0, 2, 4000) > 0,\n"
+    "...                 1.0, -1.0)\n"
+    ">>> x = np.concatenate([np.zeros(3), np.repeat(syms, 8)]).astype(\n"
+    "...     np.complex64)\n"
+    ">>> rs = RateSync(sps=8.0, pulse=\"iandd\", m=8, bn=0.005,\n"
+    "...               ted=\"derivative\")\n"
+    ">>> rs.configure_acquisition(128, 0.1)  # 128 symbols, quality 0.1\n"
+    ">>> y = np.array(rs.steps(x))\n"
+    ">>> rs.lifecycle, rs.valid\n"
+    "('tracking', True)\n"
+    ">>> bool(np.all(np.abs(y.real[-1000:]) > 0.9))  # read in the eye\n"
+    "True\n",
   .tp_methods = RateSyncObj_methods,
   .tp_getset  = RateSync_getset,
   .tp_new     = RateSyncObj_new,

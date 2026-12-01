@@ -349,8 +349,9 @@ wide enough for all of them:
 ![Two channels 30 MHz apart, the second 20 dB lower](../assets/wlan_presets_channels.png)
 
 The spectrum uses 78.1 kHz bins. **Leave room for the skirts as well as the
-channels.** At `fs = 80e6`, the first channel's skirt wraps around and
-appears again near +40 MHz. At 160 MHz, it doesn't.
+channels.** At `fs = 80e6`, the first channel's skirt wraps around, making a
+bump near +40 MHz. At 160 MHz there is no visible bump there. The skirt still
+wraps, but only faintly, near the edges of the plot at about -88 dB.
 
 Sources keep their own rates, payloads and windows. A segment has one `fs`,
 which must be a whole multiple of every OFDM source's bandwidth. It also has
@@ -409,7 +410,9 @@ assert np.allclose(one, same, atol=1e-5)
 Write the scene with `--record`, then play it back with `--from-file`. The
 record saves the rate, payload, MAC option, window, `fs`, SNR and seed. **An
 option it doesn't list uses the default of the version playing it back.**
-Here that includes `bandwidth`, `gap`, `level` and `scrambler_init`:
+Here that includes `bandwidth`, `gap`, `level` and `scrambler_init`. The
+record also saves `snr_mode` as `auto`, so that version decides what `auto`
+means:
 
 ```sh
 wfmgen --type ofdm --wlan 54 --seed 7 --record scene.json -o a.cf32
@@ -425,17 +428,26 @@ IEEE 802.11. The [802.11 guide](wlan.md) and the
 
 ## Reproduce the figures
 
+**Your doppler must include `wlan_presets_demo`.** If the note at the top
+applies to you, installing the current release won't add it. Build `main` as
+that note says, including the `make pyext` step. Then, from the checkout's
+root, use the checkout's own Python:
+
+```sh
+.venv/bin/python -m doppler.examples.wlan_presets_demo
+```
+
+If you installed a release that includes it, use:
+
 ```sh
 pip install "doppler-dsp[examples]"   # matplotlib, once
 python -m doppler.examples.wlan_presets_demo
 ```
 
-This script also needs the newer doppler described in the note at the top.
-
-That writes all twelve figures to the current directory, after checking the
-results. From a checkout, run
-`make gallery GALLERY_SCRIPTS=src/doppler/examples/wlan_presets_demo.py` to
-update the copies on this page.
+Both check the results, then write all twelve figures to the current
+directory. To update the copies on this page, run
+`make gallery GALLERY_SCRIPTS=src/doppler/examples/wlan_presets_demo.py` from
+a checkout.
 
 ## See also
 

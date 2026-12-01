@@ -2038,6 +2038,7 @@ LOCAL_TARGETS = specan record-demo pool-record-write acq-surface-record \
                 issue-link-check bootstrap-cmd-check \
                 validate validate-py validate-c validate-check \
                 validate-async-receiver-sweep validate-async-pool-sweep validate-mpsk-receiver-pullin \
+                validate-ratesync-4db-sweep \
                 validate-spellings-check \
                 test-sweep validation-time-baseline \
                 characterize characterization-check \
@@ -4081,6 +4082,13 @@ validate-async-pool-sweep: ## Re-run the AsyncDsssPool certification's full ghos
 # needs `make build` first.
 validate-mpsk-receiver-pullin: ## Re-run the MpskReceiver pull-in sweep into its data/, then its report
 	$(UV) run python src/doppler/track/tests/validation/mpsk_receiver/validate.py --pullin
+
+# RateSync's 4 dB runs (characterization/ratesync_4db): the front end's truth,
+# then 600 runs of 60 s, one process each, into a new folder under its
+# sweeps/. It refuses to start on a changed tree, or while the estimator's
+# 128-symbol threshold isn't set. It needs `make build` first.
+validate-ratesync-4db-sweep: ## Run RateSync's 4 dB sweep into a new folder of its records
+	$(UV) run python src/doppler/track/tests/characterization/ratesync_4db/characterize.py
 
 # Runs the real `validate-py` and `validate` with stub validators, so it runs
 # no real validator and no harness; see the script for how each case is

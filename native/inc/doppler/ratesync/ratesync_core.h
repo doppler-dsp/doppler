@@ -147,9 +147,10 @@ extern "C"
                                       (docs/design/ratesync-timing.md §2,
                                       §9.2). Opt-in and not certified:
                                       it tracks random data where its
-                                      tests run it, all at 8 samples a
-                                      symbol (the root-raised cosine at
-                                      m 2; the rectangle, noiseless, at
+                                      tests run it (the root-raised
+                                      cosine at m 2, at 8 and 4 samples
+                                      a symbol; the rectangle,
+                                      noiseless, at 8 samples a symbol,
                                       m 4 and 8), and nothing claims it
                                       elsewhere; it does not start
                                       itself (start it near the eye: its

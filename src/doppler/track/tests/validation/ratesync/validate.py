@@ -651,8 +651,9 @@ CLAIM_MAP: list[tuple[str, str, str]] = [
     ),
     (
         "C47",
-        "it tracks random data where its tests run it, all at sps 8: the "
-        "root-raised cosine at m 2, the rectangle, noiseless, at m 4 and 8",
+        "it tracks random data where its tests run it: the root-raised "
+        "cosine at m 2 (sps 8 in the validator, sps 4 in the reduced C "
+        "pin), the rectangle, noiseless, at sps 8, m 4 and 8",
         "C `test_derivative_settles_reduced`, "
         "`test_derivative_started_by_the_estimator`, `test_lifecycle` + "
         "`validate_ratesync_derivative_curve`",

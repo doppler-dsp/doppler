@@ -97,3 +97,7 @@ the vendored PFFFT (Pommier/FFTPACK, BSD) for the native single-precision SIMD
 path. The optional NATS stream component (`libdoppler_stream`) vendors
 `nats.c` (Apache-2.0) — it too is pure C99, so no C++ toolchain is needed
 anywhere in the build.
+
+## Authors
+
+Matthew T. Hunter, Ph.D. and [Claude Code](https://claude.ai/code)

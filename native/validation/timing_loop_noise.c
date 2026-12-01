@@ -96,9 +96,10 @@
  *                                          N runs, "rms unknown" a line on
  *                                          stdin)
  *         timing_loop_noise --planned-check [--known-start]
- *                                         (short 4 dB runs, judged as the
- *                                          planned ones are, and the bad
- *                                          cases that must fail)
+ *                                         (short 4 dB runs, each judged as a
+ *                                          planned one is; the timing verdict
+ *                                          only has to be other than FAIL;
+ *                                          and the bad cases that must fail)
  */
 #include "doppler/dp_complex.h"
 #include "doppler/estimation/estimation_core.h"
@@ -1443,8 +1444,22 @@ p4_check (int known)
           }
         p4_free (&o);
       }
-  p4_expect ("the timing error passes",
-             !strcmp (p4_verdict ("check", rms, P4_CHECK_N, unknown), "PASS"));
+  /* This is a regression gate, not the certification: P4_CHECK_N short
+     signals can't resolve a value near the limit, so it asks only that the
+     verdict isn't FAIL (lo - b <= limit). The 0.0159 verdict is the planned
+     sweep's. An unknown readout or a value that isn't finite reads as
+     UNDECIDED, so both are refused here by name. */
+  const char *timing = p4_verdict ("check", rms, P4_CHECK_N, unknown);
+  int         finite = 1;
+  fprintf (stderr, "  per-signal rms, symbols:");
+  for (size_t i = 0; i < P4_CHECK_N; i++)
+    {
+      fprintf (stderr, " %.5f", rms[i]);
+      finite &= isfinite (rms[i]) != 0;
+    }
+  fprintf (stderr, "\n");
+  p4_expect ("the timing error doesn't fail",
+             finite && !unknown && strcmp (timing, "FAIL"));
 
   const struct
   {

@@ -245,7 +245,9 @@ dp_gnu_compile_options(validate_timing_loop_noise PRIVATE -O3 -funroll-loops
                                                                -ffp-contract=off)
 add_test(NAME validate_timing_loop_noise
          COMMAND validate_timing_loop_noise --check)
-# The short 4 dB runs and their bad cases, judged as the planned runs are.
+# The short 4 dB runs and their bad cases. Each run is judged as a planned one
+# is; their timing verdict only has to be other than FAIL, because the 0.0159
+# verdict belongs to the 300-signal sweep.
 add_test(NAME validate_timing_loop_noise_planned
          COMMAND validate_timing_loop_noise --planned-check)
 

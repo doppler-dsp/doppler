@@ -10,9 +10,13 @@ description: "the derivative and Gardner timing detectors on one BPSK signal at 
 Es/N0 4 dB: with `ted="derivative"`, an opt-in detector that is not
 certified, and with `ted="gardner"`, at the same loop bandwidth `bn`.
 
-**The loop is told where to start.** It is seeded at the first symbol's true
-center, which a receiver does not know. This page shows tracking from there,
-not acquisition.
+**The loop starts itself** from the built-in feedforward estimator: 128
+symbols an attempt, repeated until an estimate's quality is 0.100306 or more,
+which then seeds the loop. That quality is set for this pulse, 8 samples a
+symbol, a 128-symbol block and white noise at RateSync's input. It bounds
+false starts per block, from a model; it has not been tested on noise.
+
+In the script below this is `recover()` with no `start`.
 
 ## The signal
 
@@ -48,7 +52,7 @@ does not say which detector is better.
 
 ## What the script checks
 
-Each detector must end tracking with its lock declared, and no stretch of 500
+Each detector must end tracking with its output valid, and no stretch of 500
 decisions may be more than a quarter wrong. A symbol gained or lost leaves
 every later stretch about half wrong.
 

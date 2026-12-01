@@ -12,13 +12,13 @@ kept. That leaves 8 samples a symbol, and a symbol edge that falls between
 them shares its sample, as it does behind a front end that integrates.
 :class:`doppler.source.AWGN` adds the noise.
 
-**The loop is told where to start.** It is seeded at the first symbol's
-true center (:meth:`doppler.track.RateSync.seed`), which a receiver does not
-know. The built-in estimator's start is not shown here: the quality it has
-to reach for these runs is not yet chosen.
+**The loop starts itself** from the built-in estimator
+(:meth:`doppler.track.RateSync.configure_acquisition`): 128 symbols an
+attempt, until an estimate is good enough to start from. Until then the loop
+is open.
 
 The script checks what a reader would look for, and exits non-zero if either
-detector fails it: it ends tracking with its lock declared, and no stretch of
+detector fails it: it ends tracking with its output valid, and no stretch of
 its decisions is wrong half the time, which is what a slipped symbol does.
 
 Run:  python -m doppler.examples.ratesync_ted_demo  [out.png]
@@ -48,6 +48,12 @@ ESN0_DB = 4.0
 CLOCK_PPM = 0.7
 M = 8  # RateSync's output samples a symbol
 BN = 0.005  # loop noise bandwidth, per symbol
+# The built-in estimator's start: it estimates over EST_SYMBOLS symbols,
+# again and again, until an estimate's quality is EST_QUALITY or more. The
+# quality is the one set for this pulse, this sps and this block length (see
+# P4_QUALITY in native/validation/timing_loop_noise.c for what it rests on).
+EST_SYMBOLS = 128
+EST_QUALITY = 0.100306
 
 
 def make_signal(nsym=NSYM, seed=1):
@@ -91,8 +97,12 @@ def make_signal(nsym=NSYM, seed=1):
 PROBES = ("e", "ctrl", "rate", "lock", "locked", "mu")
 
 
-def recover(x, center, ted):
+def recover(x, ted, start=None):
     """Run one detector over the signal.
+
+    With ``start`` None the loop starts itself, from the built-in estimator.
+    Otherwise it is told: ``start`` is a symbol center in input samples
+    (:meth:`doppler.track.RateSync.seed`).
 
     Returns the symbols, one telemetry record a symbol of each of
     ``PROBES``, and the object, for its state at the end.
@@ -100,7 +110,10 @@ def recover(x, center, ted):
     rs = RateSync(sps=SPS, pulse="iandd", m=M, bn=BN, ted=ted)
     tlm = Telemetry(1 << 17)
     rs.set_telemetry(tlm, "sync")
-    rs.seed(center)  # told: see the module's note
+    if start is None:
+        rs.configure_acquisition(EST_SYMBOLS, EST_QUALITY)
+    else:
+        rs.seed(start)
     y = np.asarray(rs.steps(x))
     got = tlm.read_dict()
     probes = {p: np.asarray(got[f"sync.{p}"]) for p in PROBES}
@@ -173,7 +186,7 @@ def figure(runs, out):
         axes[row, 0].set_ylabel(label)
     fig.suptitle(
         f"BPSK, Es/N0 {ESN0_DB:g} dB, clock {CLOCK_PPM:g} ppm fast, "
-        f"bn {BN:g}, started at the true symbol center"
+        f"bn {BN:g}, started by the built-in estimator"
     )
     fig.tight_layout()
     fig.savefig(out, dpi=110)
@@ -181,22 +194,22 @@ def figure(runs, out):
 
 def main():
     """Recover the signal both ways, check each, and draw them."""
-    x, syms, center = make_signal()
+    x, syms, _ = make_signal()
     runs = {}
     failed = False
     for ted in ("derivative", "gardner"):
-        y, probes, rs = recover(x, center, ted)
+        y, probes, rs = recover(x, ted)
         shares = stretch_errors(y, syms)
         ok = (
             rs.lifecycle == "tracking"
-            and rs.locked
+            and rs.valid
             and shares.max() < MOST_WRONG
         )
         failed = failed or not ok
         runs[ted] = (y, probes, rs, shares)
         print(
             f"{ted:10s} {len(y)} symbols, {rs.lifecycle}, "
-            f"locked {bool(rs.locked)}, wrong decisions in a stretch of "
+            f"valid {bool(rs.valid)}, wrong decisions in a stretch of "
             f"{WINDOW}: {shares.min():.3f} to {shares.max():.3f}"
             f"{'' if ok else '  FAILED'}"
         )

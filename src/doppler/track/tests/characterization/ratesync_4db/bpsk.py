@@ -51,7 +51,7 @@ def loop(x: np.ndarray, detector: str) -> dict[str, np.ndarray]:
     a symbol. `soft` is the recovered symbol's real part, which the probes
     don't have.
     """
-    y, probes, _ = recover(x, EYE + START * SPS, detector)
+    y, probes, _ = recover(x, detector, start=EYE + START * SPS)
     return {"soft": y.real, **probes}
 
 

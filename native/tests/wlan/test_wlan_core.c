@@ -112,9 +112,76 @@ rate_row_wrong (const ref_rate_t *row, size_t i)
   return bad;
 }
 
+static int
+close_c (float _Complex a, float _Complex b, double tol)
+{
+  return cabsf (a - b) <= tol;
+}
+
+/* SIGNAL's and each Data symbol's first `g` M samples against its last
+ * `g` M, exactly: with no window, a prefix is a copy. */
+static int
+cyclic_prefix_ok (const float _Complex *x, unsigned m, size_t n_sym, size_t g)
+{
+  int ok = 1;
+  for (size_t sy = 0; sy <= n_sym; sy++)
+    {
+      const float _Complex *b = x + m * (320 + 80 * sy);
+      ok &= memcmp (b, b + m * (80 - g), m * g * sizeof *b) == 0;
+    }
+  return ok;
+}
+
+/* The L-LTF's 32 M-sample prefix against the samples `from` M into its
+ * body, exactly. */
+static int
+ltf_prefix_ok (const float _Complex *x, unsigned m, size_t from)
+{
+  return memcmp (x + m * 160, x + m * (192 + from), m * 32 * sizeof *x) == 0;
+}
+
+/* Each of the L-STF's ten 16 M-sample periods against the next, the last
+ * times `last`. Two samples are each within the bound of their own sum. */
+static int
+stf_periods_ok (const float _Complex *x, unsigned m, float last)
+{
+  const double tol = 2.0 * grid_limit (m) * sqrt (64.0 * m);
+  int          ok  = 1;
+  for (size_t i = 0; i < m * 144; i++)
+    ok &= close_c (i < m * 128 ? x[i] : last * x[i], x[i + m * 16], tol);
+  return ok;
+}
+
+/* What the transforms don't read: the prefixes, and all ten of the L-STF's
+ * periods, with no window. */
+static void
+check_copies (const float _Complex *x, unsigned m, size_t n_sym)
+{
+  /* Every symbol is 80 M samples, the first 16 M a copy of its last 16 M
+   * (TS 101 475, 5.6). CONTROL: the 8-sample prefix it also allows would
+   * end the copy half way, and these aren't that. */
+  DP_CHECK_MSG (cyclic_prefix_ok (x, m, n_sym, 16),
+                "a 16-sample cyclic prefix");
+  DP_CHECK (!cyclic_prefix_ok (x, m, n_sym, 8));
+
+  /* TS 101 475, 5.7.1: the L-LTF's prefix is the last 32 samples of a C, so
+   * the body's last quarter. CONTROL: its first isn't. */
+  DP_CHECK_MSG (ltf_prefix_ok (x, m, 96),
+                "the L-LTF's prefix is its body's last quarter");
+  DP_CHECK (!ltf_prefix_ok (x, m, 0));
+
+  /* OUR OWN RULE, which no source here prints: the L-STF is ten equal
+   * periods. TS 101 475's burst inverts its last short symbol, so it can't
+   * show this. CONTROL: that inverted last period. */
+  DP_CHECK_MSG (stf_periods_ok (x, m, 1.0f),
+                "the L-STF's ten equal periods (our rule)");
+  DP_CHECK (!stf_periods_ok (x, m, -1.0f));
+}
+
 /* A PPDU of `len` octets with no window, from its points to its samples,
- * against the reference. Each failure names its check and prints the rate,
- * length and M it was at. */
+ * against the reference, and its prefixes and L-STF periods against its own
+ * samples. Each failure names its check and prints the rate, length and M it
+ * was at. */
 static void
 check_samples (const ref_rate_t *R, const uint8_t *psdu, size_t len,
                unsigned m)
@@ -151,6 +218,7 @@ check_samples (const ref_rate_t *R, const uint8_t *psdu, size_t len,
                 "the finished L-STF against TS 101 475's S_B");
   DP_CHECK_MSG (training_errors (x, m, 1, TRAIN_PRINTED, 0) == 0,
                 "the finished L-LTF against TS 101 475's S_C");
+  check_copies (x, m, f.n_sym);
   if (dp_test_fails_ != before)
     printf ("  at %u Mb/s, %zu octets, M = %u\n", R->mbps, len, m);
   free (pts);
@@ -280,12 +348,6 @@ recurrence (unsigned seq7, size_t n, uint8_t *out)
     out[i] = (uint8_t)((seq7 >> (6 - i)) & 1u);
   for (size_t i = 7; i < n; i++)
     out[i] = out[i - 7] ^ out[i - 4];
-}
-
-static int
-close_c (float _Complex a, float _Complex b, double tol)
-{
-  return cabsf (a - b) <= tol;
 }
 
 /* Worst |a[i] - gain * b[i]| over [first, first + len), relative to the
@@ -2434,7 +2496,8 @@ main (void)
           free (got);
           free (want);
           free (seq);
-          /* and the points and the samples of every field, at M = 1 */
+          /* and the points, every field's transform, the prefixes and the
+           * L-STF's periods, at M = 1 */
           check_samples (R, psdu, len, 1);
         }
 
@@ -2465,27 +2528,14 @@ main (void)
                     "every data and null subcarrier of the samples");
       DP_CHECK_MSG (bad_p == 0, "every pilot of the samples");
 
-      /* every symbol is 80 samples, the first 16 a copy of its last 16
-       * (TS 101 475, 5.6). CONTROL: the 8-sample prefix it also allows would
-       * end the copy half way, and these aren't that. */
-      int cp16 = 1, cp8 = 1;
-      for (size_t sy = 0; sy <= f.n_sym; sy++)
-        {
-          const float _Complex *b = x + 320 + 80 * sy;
-          cp16 &= memcmp (b, b + 64, 16 * sizeof *b) == 0;
-          cp8 &= memcmp (b, b + 72, 8 * sizeof *b) == 0;
-        }
-      DP_CHECK_MSG (cp16, "a 16-sample cyclic prefix");
-      DP_CHECK (!cp8);
-
       /* The training fields, at M = 1 and 2. CONTROLS for the comparison
        * with the printed sequences: each field mirrored, 1% over its scale,
        * and at M = 2 with its negative subcarriers at 64 + k; and that
        * alias for SIGNAL and Data. */
       for (unsigned m = 1; m <= 2; m++)
         {
-          const size_t    nm = m * n, sm = m;
-          float _Complex *y = malloc (nm * sizeof *y);
+          const size_t    nm = m * n;
+          float _Complex *y  = malloc (nm * sizeof *y);
           REF_NEED (y);
           DP_CHECK (dp_wlan_ppdu (T, &r, psdu, len, 93, 0, m, y, nm) == nm);
           DP_CHECK_MSG (training_errors (y, m, 0, TRAIN_PRINTED, 0) == 0,
@@ -2502,26 +2552,7 @@ main (void)
                               && bad_p > 0,
                           "an aliased subcarrier isn't accepted");
 
-          /* TS 101 475, 5.7.1: the L-LTF's prefix is the last 32 samples of
-           * a C, so the body's last quarter. CONTROL: its first isn't. */
-          const float _Complex *c = y + sm * 192;
-          DP_CHECK_MSG (memcmp (y + sm * 160, c + sm * 96, sm * 32 * sizeof *y)
-                            == 0,
-                        "the L-LTF's prefix is its body's last quarter");
-          DP_CHECK (memcmp (y + sm * 160, c, sm * 32 * sizeof *y) != 0);
-
-          /* OUR OWN RULE, which no source here prints: the L-STF is ten
-           * equal periods. TS 101 475's burst inverts its last short symbol,
-           * so it can't show this. Two samples are each within the bound of
-           * their own sum. CONTROL: that inverted last period. */
-          const double tol   = 2.0 * grid_limit (m) * sqrt (64.0 * sm);
-          int          equal = 1, inverted = 1;
-          for (size_t i = 0; i < sm * 144; i++)
-            equal &= close_c (y[i], y[i + sm * 16], tol);
-          for (size_t i = sm * 128; i < sm * 144; i++)
-            inverted &= close_c (-y[i], y[i + sm * 16], tol);
-          DP_CHECK_MSG (equal, "the L-STF's ten equal periods (our rule)");
-          DP_CHECK (!inverted);
+          check_copies (y, m, f.n_sym);
           free (y);
         }
 

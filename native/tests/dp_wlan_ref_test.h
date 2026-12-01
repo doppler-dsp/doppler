@@ -55,7 +55,7 @@ ref_perm2 (size_t i, size_t n_cbps, size_t n_bpsc, int flip)
  *     802.11's and aren't used.
  *   - printed in Keysight 5988-3762, table 3.1.1 (p. 26), an application
  *     note that gives 802.11a's values, so it isn't independent of IEEE: each
- * 20 MHz rate's modulation, code rate, N_BPSC, N_CBPS and N_DBPS.
+ *     20 MHz rate's modulation, code rate, N_BPSC, N_CBPS and N_DBPS.
  *   - NOT INDEPENDENT OF IEEE: the next two repeat or describe its values.
  *     ES 202 663 takes its rates from IEEE 802.11:2007. EN 302 663's annex
  *     C is informative and describes IEEE 802.11-2016.

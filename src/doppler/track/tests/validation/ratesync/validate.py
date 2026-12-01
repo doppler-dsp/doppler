@@ -733,6 +733,20 @@ def section_summary() -> None:
         "loop in the library, not two peers that can drift."
     )
     R.md()
+    R.md(
+        "The loop has three detectors. Gardner is the default and DTTL the "
+        'decision-directed one; the third, `ted="derivative"`, is '
+        "opt-in and not certified: it reads `Re{conj(c_u y) dy}` at the "
+        "on-time strobe, on the converter's symbol-scaled optimum arms and "
+        "their derivative bank, divided by its slope from the converter's "
+        "tables (the timing design page, section 9.2). The claims it adds "
+        "are C42 to C56 below. What it tests is RateSync standing alone: "
+        "it **doesn't cover AsyncDsssReceiver**, whose timing loop always "
+        "uses Gardner and can't run the derivative detector today; the "
+        "differences are tabled in the measurement record, and a later "
+        "receiver plan connects the two."
+    )
+    R.md()
     R.md("### Where the design lives — this report does not restate it")
     R.md()
     R.table(
@@ -755,6 +769,13 @@ def section_summary() -> None:
                 "[`docs/design/ratesync-timing.md`]"
                 "(../../../../../../docs/design/ratesync-timing.md)",
                 "the rationale (written off main, see the provenance note)",
+            ],
+            [
+                "[`docs/design/ratesync-timing-measurements.md`]"
+                "(../../../../../../docs/design/ratesync-timing-measurements.md)",
+                "the dated record behind it: the derivative detector's "
+                "prototype against Gardner, and its test point against the "
+                "loop inside AsyncDsssReceiver",
             ],
         ],
     )
@@ -2195,6 +2216,58 @@ def review(d: Data) -> None:
         "was unclamped from above, and a control past `m` put two strobes "
         "in one input, one of them lost "
         "([#3289](https://github.com/doppler-dsp/doppler/issues/3289)).",
+    )
+    # The derivative detector (#3491). Its findings come last so the
+    # earlier F numbers, which the C tests cite, keep their meaning.
+    R.find(
+        "derivative_bandwidth_unmeasured",
+        "GAP",
+        "the derivative detector's `bn` is set against its tables' slope, "
+        "the same way as for the other two, but the bandwidth its loop "
+        "then delivers is **not measured**. `timing_loop_noise`'s "
+        "bandwidth check, which holds `Bn / bn` to 1 +- 8% with the "
+        "detector noise measured open loop at the eye, fails on it in "
+        "development runs: about 1.06 to 1.19 on the root-raised cosine "
+        "and 2.2 to 3.8 on the sample-and-hold rectangle (sps 8, m 8, "
+        "damping 0.707). On that rectangle the detector's noise at the "
+        "exact eye is a sharp minimum, which fits the rectangle's excess; "
+        "the root-raised cosine's isn't explained. Two step-response "
+        "measurements of the delivered bandwidth failed their own tests. "
+        "So any comparison with Gardner is at the same `bn` setting, not "
+        "the same bandwidth, and nothing here says the derivative "
+        "detector beats Gardner at the same bandwidth (#3525).",
+    )
+    R.find(
+        "no_stable_zero_untested",
+        "GAP",
+        "two refusing branches of the derivative detector's slope have no "
+        "test: a converter whose tables give no stable zero (the header "
+        "claims RateSync's create refuses it), and the fallback when the "
+        "data eye isn't finite. No plan the public API accepts is known to "
+        "reach either; a scan of accepted plans found none, which is a "
+        "sample and not a proof. They are also the lines the coverage "
+        "gate counts as untested (#3521).",
+    )
+    R.find(
+        "derivative_unchanging_symbols",
+        "GAP",
+        "nothing claims the derivative detector tracks through stretches of "
+        "unchanging symbols: its error has no restoring zero while the "
+        "integration window sits inside a run, and every test here uses "
+        "random data (#3526).",
+    )
+    R.find(
+        "regeneration_rewrites_data",
+        "GAP",
+        "regenerating this report with the documented command on a clean "
+        "checkout of main rewrites its committed `data/bn_sweep.csv`, its "
+        "plot and printed figures on other machines (the sps-64 columns "
+        "by about 0.01 dB on one, every EVM column by up to 0.18 dB on "
+        "another), while `make validate-check` passes because it compares "
+        "structure. The cause is not established; until it is, this "
+        "section's numbers are those of the machine that committed them, "
+        "and another machine, toolchain or library build may give other "
+        "numbers and bytes (#3527).",
     )
     R.md()
     R.table(

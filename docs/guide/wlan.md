@@ -19,12 +19,17 @@ sequences, the constellation encodings and the 2/3 and 3/4 puncture masks
 against their printed form. The second interleaver permutation is held by its
 worked 16-QAM example and by a re-derivation of Eq. (17-16) and (17-17) for
 every index of all four pairs, which is the printed equation implemented a
-second time, not a printed table. The pilot polarity sequence is not held
-against a printed form. The 5/6 code rate is Clause 19's and is not
-checked. Annex I.1's worked example, stage by stage, is run against each
-release by the downstream conformance driver, and the release of 2026-11-19 passed it; this
-tree holds none of Annex I's tables, so the example is not a test here
-([#3148](https://github.com/doppler-dsp/doppler/issues/3148)).
+second time, not a printed table. The 127 pilot signs are held against the
+ones ETSI TS 101 475 V1.3.1, 5.6, prints; that the SIGNAL field takes the
+first is not checked. All eight rates are compared, to the finished samples,
+with a chain written in the test from published documents, none of them
+IEEE's: that supports the rules and doesn't show that the library meets IEEE
+802.11. The 5/6 code rate is Clause 19's and is not checked. Annex I.1's
+worked example, at 36 Mb/s, was run downstream, and the last public record is
+v0.84.0's pass; this tree holds none of Annex I's tables, so the example is
+not a test here
+([#3148](https://github.com/doppler-dsp/doppler/issues/3148)). The other
+seven rates have no whole-PPDU check against the standard.
 
 ## A rate
 
@@ -119,9 +124,10 @@ steps, in order, with the example that runs all of them:
     not one: a 16-QAM symbol's 48 points have a mean power of one only on
     average over the constellation, and the cyclic prefix repeats only the
     body's last 16 samples. The Data symbols are compared with the library's
-    own points, so that check holds the renderer to the mapper and not the
-    mapper to the standard (no test in this tree does; see the downstream
-    comparison below, #3148); the
+    own points, so that check holds the renderer to the mapper and nothing
+    more. The unit test holds the mapper to the encodings that TS 101 475
+    V1.3.1, 5.5, prints, and the samples to points made without it, at all
+    eight rates; the
     training fields' exact one holds the library to its own scale, unit mean
     power over the 52 occupied subcarriers. That is the library's convention,
     not the standard's: Annex I's printed time-domain samples are the same math
@@ -130,8 +136,7 @@ steps, in order, with the example that runs all of them:
     whose three scales are 1/64 renders the Annex's scaling. The chain was also
     compared downstream, outside this repository, against the Annex I.1
     worked example with that factor applied, time-domain stage included
-    (recorded on #3148); no test in this tree runs it. The pilot polarity
-    sequence is still not held in this tree.
+    (recorded on #3148); no test in this tree runs it.
 
 ```c
 --8<-- "native/examples/wlan_ppdu_demo.c"

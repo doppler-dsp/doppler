@@ -209,42 +209,153 @@ dvb_worst (const cf *x, const cf *pts, uint32_t n, int kmax, uint32_t g,
   return worst;
 }
 
-/* Section 13's layout for the state's reject key, `v` one field changed (0 is
-   none). The longest window is 3 in all of them, so every blob has one size
-   and only the key can tell them apart: 22 shortens the other class's. 9
-   changes a phase and keeps the sorted entries' order, which would change
-   the key by itself. */
-#define N_VARY 23
-static dp_ofdm_state_t *
-vary_layout (int v)
+/* Section 13's layouts for the state's reject key: two classes alike, each
+   with two fixed entries, and two runs of the first. */
+typedef struct
 {
-  dp_ofdm_state_t *o       = dp_ofdm_create ();
-  const uint32_t   n       = v == 1 ? 16u : 8u;
-  uint8_t          map[16] = { 0 };
-  cf               gain[16], pol[3] = { 1.0f, -1.0f, 1.0f };
-  for (uint32_t i = 0; i < n; i++)
+  uint32_t n, useful, cp, window, n_phase;
+  double   scale;
+  uint8_t  map[16];
+  cf       gain[16], pol[3], value[2];
+  uint32_t n_gain, n_pol, n_fixed, phase[2];
+  int32_t  k[2];
+} key_class_t;
+
+typedef struct
+{
+  key_class_t c[3];
+  uint32_t    n_cls, n_runs;
+  struct
+  {
+    uint32_t cls, count, cp, off, first;
+  } r[3];
+} key_layout_t;
+
+static void
+key_base (key_layout_t *q)
+{
+  memset (q, 0, sizeof *q);
+  q->n_cls  = 2;
+  q->n_runs = 2;
+  for (int c = 0; c < 3; c++)
     {
-      map[i]  = (uint8_t)(i != n / 2 && (i || v == 6));
-      gain[i] = v == 8 && i == 5 ? 2.0f : 1.0f;
+      key_class_t *p = &q->c[c];
+      p->n           = 8;
+      p->cp          = 2;
+      p->window      = 3;
+      p->n_phase     = 4;
+      p->scale       = 1.0;
+      p->n_gain      = 1;
+      p->n_pol       = 3;
+      p->n_fixed     = 2;
+      p->phase[1]    = 2;
+      p->k[0]        = 3;
+      p->k[1]        = -1;
+      p->value[0]    = 1.0f;
+      p->value[1]    = 2.0f;
+      memcpy (p->map, MAP8, sizeof MAP8);
+      for (int i = 0; i < 16; i++)
+        p->gain[i] = 1.0f;
+      for (int i = 0; i < 3; i++)
+        p->pol[i] = i == 1 ? -1.0f : 1.0f;
     }
-  if (v == 13)
-    pol[1] = 1.0f * I;
-  for (uint32_t c = 0; c < (v == 21 ? 3u : 2u); c++)
-    MUST (add_cls (o, n, map, n, v == 2 ? n - 1u : 0u, v == 3 ? 1u : 2u,
-                   v == 22 && c == 1 ? 2u : 3u, v == 4 ? 2.0 : 1.0, gain,
-                   v == 7 ? 0u : n, v == 5 ? 3u : 2u, pol, v == 14 ? 3u : 2u)
-          == (int)c);
-  MUST (dp_ofdm_add_fixed (o, 0u, 0u, v == 10 ? 2 : 3, v == 11 ? 2.0 : 1.0)
-        == 0);
-  if (v != 12)
-    MUST (dp_ofdm_add_fixed (o, 0u, v == 9 ? OFDM_ALL_PHASES : 1u, -1, 2.0)
-          == 0);
-  MUST (dp_ofdm_add_run (o, v == 15 ? 1u : 0u, v == 16 ? 5u : 4u,
-                         v == 17 ? 1u : OFDM_CP_DEFAULT, v == 18 ? 0u : 1u,
-                         v == 19 ? 1u : 0u)
-        == 0);
-  if (v == 20)
-    MUST (dp_ofdm_add_run (o, 0u, 1u, OFDM_CP_DEFAULT, 0u, 0u) == 1);
+  for (int r = 0; r < 3; r++)
+    {
+      q->r[r].count = r ? 2u : 4u;
+      q->r[r].cp    = OFDM_CP_DEFAULT;
+    }
+}
+
+/* Make change `v` to `q`, and name it in `what`: 0 if there isn't one. Each
+   value is changed alone, in each class and each run. The last changes move
+   more than one value: no count can change without the data it counts. */
+#define KEY_VARY(edit, ...)                                                   \
+  do                                                                          \
+    {                                                                         \
+      if (v-- == 0)                                                           \
+        {                                                                     \
+          edit;                                                               \
+          snprintf (what, size, __VA_ARGS__);                                 \
+          return 1;                                                           \
+        }                                                                     \
+    }                                                                         \
+  while (0)
+
+static int
+key_vary (key_layout_t *q, int v, char *what, size_t size)
+{
+  for (int c = 0; c < 2; c++)
+    {
+      key_class_t *p = &q->c[c];
+      KEY_VARY (p->useful = 7, "class %d useful", c);
+      KEY_VARY (p->cp = 1, "class %d prefix", c);
+      KEY_VARY (p->window = 2, "class %d window", c);
+      KEY_VARY (p->scale = 2.0, "class %d scale", c);
+      KEY_VARY (p->n_phase = 5, "class %d n_phase", c);
+      for (int i = 0; i < 8; i++)
+        KEY_VARY (p->map[i] ^= 1u, "class %d map %d", c, i);
+      for (int i = 0; i < 8; i++)
+        {
+          KEY_VARY (p->gain[i] += 1.0f, "class %d gain %d real", c, i);
+          KEY_VARY (p->gain[i] += 1.0f * I, "class %d gain %d imaginary", c,
+                    i);
+        }
+      for (int i = 0; i < 3; i++)
+        {
+          KEY_VARY (p->pol[i] += 1.0f, "class %d polarity %d real", c, i);
+          KEY_VARY (p->pol[i] += 1.0f * I, "class %d polarity %d imaginary", c,
+                    i);
+        }
+      for (int e = 0; e < 2; e++)
+        {
+          /* the entries are sorted by phase: 0 and 2 become 1 and 3, so
+             their order doesn't change */
+          KEY_VARY (p->phase[e]++, "class %d entry %d phase", c, e);
+          KEY_VARY (p->k[e]--, "class %d entry %d k", c, e);
+          KEY_VARY (p->value[e] += 1.0f, "class %d entry %d value real", c, e);
+          KEY_VARY (p->value[e] += 1.0f * I,
+                    "class %d entry %d value imaginary", c, e);
+        }
+    }
+  for (int r = 0; r < 2; r++)
+    {
+      KEY_VARY (q->r[r].cls = 1, "run %d class", r);
+      KEY_VARY (q->r[r].count++, "run %d count", r);
+      KEY_VARY (q->r[r].cp = 1, "run %d prefix", r);
+      KEY_VARY (q->r[r].off = 1, "run %d polarity offset", r);
+      KEY_VARY (q->r[r].first = 1, "run %d first phase", r);
+    }
+  for (int c = 0; c < 2; c++)
+    {
+      KEY_VARY (q->c[c].n = 16, "class %d n_fft", c);
+      KEY_VARY (q->c[c].n_gain = 0, "class %d without gains", c);
+      KEY_VARY (q->c[c].n_pol = 2, "class %d shorter polarity", c);
+      KEY_VARY (q->c[c].n_fixed = 1, "class %d one entry", c);
+    }
+  KEY_VARY (q->n_cls = 3, "one more class");
+  KEY_VARY (q->n_runs = 3, "one more run");
+  return 0;
+}
+
+static dp_ofdm_state_t *
+key_build (const key_layout_t *q)
+{
+  dp_ofdm_state_t *o = dp_ofdm_create ();
+  for (uint32_t c = 0; c < q->n_cls; c++)
+    {
+      const key_class_t *p = &q->c[c];
+      MUST (add_cls (o, p->n, p->map, p->n, p->useful, p->cp, p->window,
+                     p->scale, p->gain, p->n_gain ? p->n : 0u, p->n_phase,
+                     p->pol, p->n_pol)
+            == (int)c);
+      for (uint32_t e = 0; e < p->n_fixed; e++)
+        MUST (dp_ofdm_add_fixed (o, c, p->phase[e], p->k[e], p->value[e])
+              == 0);
+    }
+  for (uint32_t r = 0; r < q->n_runs; r++)
+    MUST (dp_ofdm_add_run (o, q->r[r].cls, q->r[r].count, q->r[r].cp,
+                           q->r[r].off, q->r[r].first)
+          == (int)r);
   MUST (dp_ofdm_check (o) == 0);
   return o;
 }
@@ -1720,37 +1831,42 @@ main (void)
     dp_ofdm_destroy (o);
   }
 
-  /* The state's reject key covers every field of the layout: a blob made in
-   * one layout is refused by each that differs in one field. All the blobs
-   * have one size, so the size can't be what refuses. CONTROL: the layout
-   * with nothing changed accepts it. */
+  /* A blob made in one layout is refused by each of 106 that differ from
+   * it: in one value, for each class, each run, every map entry, and both
+   * parts of every gain, polarity element and fixed value; or, for what
+   * can't change alone (n_fft, the counts, the gains' absence), in more than
+   * one. Each value has one other, so this isn't every value or byte. The
+   * blob is taken before the first symbol: no tail is held, and its position
+   * is in every layout. All the sizes are equal, so only the key can refuse
+   * it. CONTROL: the layout with nothing changed accepts it. */
   {
-    dp_ofdm_state_t *src = vary_layout (0);
-    cf               pts[8], out[16];
-    fill_points (pts, 8);
-    const size_t first = dp_ofdm_points_remaining (src) / 4u;
-    size_t       need  = 0;
-    for (size_t n = 1; n <= 8 && !need; n++)
-      if (dp_ofdm_modulate_max_out (src, n))
-        need = n;
-    DP_REQUIRE (first > 0 && need > 0);
-    MUST (dp_ofdm_modulate (src, pts, need, out, 16) > 0);
-    const size_t nb   = dp_ofdm_state_bytes (src);
-    void        *blob = malloc (nb);
+    key_layout_t q;
+    char         what[64];
+    int          n = 0;
+    key_base (&q);
+    dp_ofdm_state_t *src  = key_build (&q);
+    const size_t     nb   = dp_ofdm_state_bytes (src);
+    void            *blob = malloc (nb);
     MUST (blob != NULL);
     dp_ofdm_get_state (src, blob);
-    for (int v = 0; v < N_VARY; v++)
+    for (int v = -1;; v++)
       {
-        dp_ofdm_state_t *dst    = vary_layout (v);
+        key_base (&q);
+        snprintf (what, sizeof what, "nothing");
+        if (v >= 0 && !key_vary (&q, v, what, sizeof what))
+          break;
+        dp_ofdm_state_t *dst    = key_build (&q);
         const int        before = dp_test_fails_;
         DP_REQUIRE (dp_ofdm_state_bytes (dst) == nb);
-        DP_CHECK_MSG ((dp_ofdm_set_state (dst, blob) == DP_OK) == (v == 0),
+        DP_CHECK_MSG ((dp_ofdm_set_state (dst, blob) == DP_OK) == (v < 0),
                       "a blob is refused by a layout that differs in one "
-                      "field, and accepted by its own");
+                      "value, and accepted by its own");
         if (dp_test_fails_ != before)
-          printf ("  layout variation %d\n", v);
+          printf ("  layout with another %s\n", what);
+        n += v >= 0;
         dp_ofdm_destroy (dst);
       }
+    DP_CHECK_MSG (n == 106, "every change to the layout was made");
     free (blob);
     dp_ofdm_destroy (src);
   }

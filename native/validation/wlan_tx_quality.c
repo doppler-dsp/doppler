@@ -288,9 +288,10 @@ band_sums (const spec_t *s, long half)
    have it. A maximum over a noisy estimate reads high, which lowers every
    level and makes a margin look larger. So `by_mean` takes the mean power
    over +-8.125 MHz, the outermost carriers' centers, in the same bandwidth.
-   The true maximum can't be under the true mean, and the mean isn't a
-   maximum that was picked, so this margin is the stricter one. The dip at DC
-   is in the mean, and can only lower it. */
+   It isn't a maximum that was picked. Neither reference is always the
+   higher: a few narrow lines can put the mean above the highest band. A
+   PASS needs both, so adding this one can't turn a FAIL or an UNDECIDED into
+   a PASS. The dip at DC is in the mean, and can only lower it. */
 static double
 mask_margin_db (const spec_t *s, double rbw, int by_mean, double *at,
                 double *to)
@@ -674,6 +675,20 @@ analysis_checks (int every)
         DP_CHECK_MSG (flat_ok (pw) == (e % 2 == 0),
                       "flatness just inside passes and just outside fails");
       }
+
+  /* the verdict, either side of its 3 se for the peak and 6 se for the mean:
+     each case has only one margin near its limit, or both just over */
+  static const double ses[2] = { 0.05, 0.5 };
+  for (int q = 0; q < 2; q++)
+    {
+      const double se = ses[q];
+      DP_CHECK_MSG (mask_verdict (2.9 * se, 60.0 * se, se) == V_FAIL,
+                    "a peak margin just under 3 standard errors fails");
+      DP_CHECK_MSG (mask_verdict (3.1 * se, 5.9 * se, se) == V_UNDECIDED,
+                    "a mean margin just under 6 is undecided");
+      DP_CHECK_MSG (mask_verdict (3.1 * se, 6.1 * se, se) == V_PASS,
+                    "margins just over both pass");
+    }
 }
 
 /* What of each PPDU is measured. DATA is the claimed one: SIGNAL and Data,

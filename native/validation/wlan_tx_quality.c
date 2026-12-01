@@ -221,15 +221,21 @@ public_mask_db (double f)
 }
 
 static int
-spec_open (spec_t *s, dp_psd_kernel_t *k, unsigned m, int window)
+spec_open_n (spec_t *s, dp_psd_kernel_t *k, unsigned m, int window, size_t n)
 {
-  if (dp_psd_kernel_init (k, 512u * m, window, 0.0f, 8, 1.0) != DP_OK)
+  if (dp_psd_kernel_init (k, n, window, 0.0f, 8, 1.0) != DP_OK)
     return 0;
   s->nfft   = k->nfft;
   s->frames = 0;
   s->df     = 20e6 * m / (double)k->nfft;
   s->p      = calloc (k->nfft, sizeof *s->p);
   return s->p != NULL;
+}
+
+static int
+spec_open (spec_t *s, dp_psd_kernel_t *k, unsigned m, int window)
+{
+  return spec_open_n (s, k, m, window, 512u * m);
 }
 
 /* Frames of x[0 .. n), half overlapped, all of them inside it. */
@@ -249,28 +255,58 @@ spec_add (spec_t *s, dp_psd_kernel_t *k, const cf *x, size_t n)
   free (lin);
 }
 
-/* The least margin, in dB, under the mask with a resolution bandwidth of
-   `rbw` Hz, at every bin past +-9 MHz whose band is inside the spectrum, on
-   both sides; `*at` is where, Hz, and `*to` the highest offset judged. */
-static double
-mask_margin_db (const spec_t *s, double rbw, double *at, double *to)
+/* band[c], the power of bins c - half .. c + half - 1, for every c whose band
+   is inside the spectrum; 0 elsewhere. */
+static double *
+band_sums (const spec_t *s, long half)
 {
-  const long half = lround (0.5 * rbw / s->df), mid = (long)s->nfft / 2;
-  double    *band = malloc (s->nfft * sizeof *band);
-  double     sum = 0, peak = 0, worst = INFINITY;
+  double *band = calloc (s->nfft, sizeof *band);
+  double  sum  = 0;
   if (!band)
     exit (2);
-  /* band[c]: bins c - half .. c + half - 1 */
   for (long i = 0; i < 2 * half; i++)
     sum += s->p[i];
   for (long c = half; c + half <= (long)s->nfft; c++)
     {
       band[c] = sum;
-      if (fabs ((double)(c - mid) * s->df) <= 9e6)
-        peak = fmax (peak, sum);
       if (c + half < (long)s->nfft)
         sum += s->p[c + half] - s->p[c - half];
     }
+  return band;
+}
+
+/* The least margin, in dB, under the mask with a resolution bandwidth of
+   `rbw` Hz, at every bin past +-9 MHz whose band is inside the spectrum, on
+   both sides; `*at` is where, Hz, and `*to` the highest offset judged.
+
+   The reference is the highest band within +-9 MHz, as the two documents
+   have it. A maximum over a noisy estimate reads high, which lowers every
+   level and makes a margin look larger. So `by_mean` takes the mean power
+   over +-8.125 MHz, the outermost carriers' centers, in the same bandwidth.
+   The true maximum can't be under the true mean, and the mean isn't a
+   maximum that was picked, so this margin is the stricter one. The dip at DC
+   is in the mean, and can only lower it. */
+static double
+mask_margin_db (const spec_t *s, double rbw, int by_mean, double *at,
+                double *to)
+{
+  const long half = lround (0.5 * rbw / s->df), mid = (long)s->nfft / 2;
+  double    *band = band_sums (s, half);
+  double     ref = 0, mean = 0, worst = INFINITY;
+  size_t     n_mean = 0;
+  for (long c = half; c + half <= (long)s->nfft; c++)
+    {
+      const double f = fabs ((double)(c - mid) * s->df);
+      if (f <= 9e6)
+        ref = fmax (ref, band[c]);
+      if (f <= 26.0 * 312.5e3)
+        {
+          mean += s->p[c];
+          n_mean++;
+        }
+    }
+  if (by_mean)
+    ref = mean / (double)n_mean * (double)(2 * half);
   *at = *to = 0;
   for (long c = half; c + half <= (long)s->nfft; c++)
     {
@@ -278,7 +314,7 @@ mask_margin_db (const spec_t *s, double rbw, double *at, double *to)
       if (fabs (f) <= 9e6)
         continue;
       *to             = fmax (*to, fabs (f));
-      const double lv = band[c] > 0 ? 10.0 * log10 (band[c] / peak) : -999.0;
+      const double lv = band[c] > 0 ? 10.0 * log10 (band[c] / ref) : -999.0;
       if (public_mask_db (f) - lv < worst)
         {
           worst = public_mask_db (f) - lv;
@@ -287,6 +323,56 @@ mask_margin_db (const spec_t *s, double rbw, double *at, double *to)
     }
   free (band);
   return worst;
+}
+
+/* This estimator's comparison with a named mask, and not a pass of the
+   document that draws it. Each margin has to clear three standard errors.
+   `se` is one band's. The mean's is no larger, however its bins are
+   correlated, and whether the two are independent isn't known, so for the
+   mean they are added. A failure against the mean alone is UNDECIDED: the
+   peak's upward bias may be all that puts the levels under the mask. */
+typedef enum
+{
+  V_PASS,
+  V_UNDECIDED,
+  V_FAIL
+} verdict_t;
+
+static verdict_t
+mask_verdict (double peak_db, double mean_db, double se)
+{
+  if (!(peak_db >= 3.0 * se))
+    return V_FAIL;
+  return mean_db >= 3.0 * (se + se) ? V_PASS : V_UNDECIDED;
+}
+
+/* The mask's lowest value over the judged bands that hold bin `b`. */
+static double
+line_limit_db (const spec_t *s, long half, long b)
+{
+  const long mid = (long)s->nfft / 2;
+  double     lim = 0;
+  for (long c = b - half + 1; c <= b + half; c++)
+    if (fabs ((double)c * s->df) > 9e6 && c + mid >= half
+        && c + mid + half <= (long)s->nfft)
+      lim = fmin (lim, public_mask_db ((double)c * s->df));
+  return lim;
+}
+
+/* How many of the judged offsets read above 10 dB under the mask, relative
+   to the highest band: the rule for what one tone may leak. `thr[c]` is that
+   level as a power ratio, and 0 where nothing is judged. */
+static size_t
+leak_over (const spec_t *s, long half, const double *thr)
+{
+  double *band = band_sums (s, half), top = 0;
+  size_t  over = 0;
+  for (size_t c = 0; c < s->nfft; c++)
+    top = fmax (top, band[c]);
+  for (size_t c = 0; c < s->nfft; c++)
+    over += thr[c] > 0 && band[c] > thr[c] * top;
+  free (band);
+  return over;
 }
 
 /* The bandwidth that holds 99% of the power (EN 300 328 V2.2.2, 4.3.2.7.2),
@@ -324,10 +410,44 @@ flat_ok (const double *pw)
   return 1;
 }
 
+/* How wide a band of `rbw` Hz reads, at half power: a tone at DC, through
+   Hann frames of `n` samples, and how far the band's center moves before it
+   reads half. `*to` is the rectangle's realized width. */
+static double
+response_hz (unsigned m, size_t n, double rbw, double *to)
+{
+  spec_t          s;
+  dp_psd_kernel_t k;
+  cf             *one = malloc (2u * n * sizeof *one);
+  if (!one || !spec_open_n (&s, &k, m, DP_PSD_WINDOW_HANN, n))
+    exit (2);
+  for (size_t i = 0; i < 2u * n; i++)
+    one[i] = 1.0f;
+  spec_add (&s, &k, one, 2u * n);
+  const long half = lround (0.5 * rbw / s.df), mid = (long)s.nfft / 2;
+  double     top = 0, wide = 0;
+  for (int pass = 0; pass < 2; pass++)
+    for (long c = -mid + half; c + half <= mid; c++)
+      {
+        double band = 0;
+        for (long j = c - half; j < c + half; j++)
+          band += s.p[j + mid];
+        if (pass)
+          wide += band >= 0.5 * top ? s.df : 0.0;
+        else
+          top = fmax (top, band);
+      }
+  *to = 2.0 * (double)half * s.df;
+  free (s.p);
+  free (one);
+  dp_psd_kernel_free (&k);
+  return wide;
+}
+
 /* The instrument, before any PPDU. Spectra made here, whose answers are
    known, and a tone through the same frames. None of it is a WLAN signal. */
 static void
-analysis_checks (void)
+analysis_checks (int every)
 {
   static const double rbws[2] = { 100e3, 1e6 };
   const unsigned      m       = 4;
@@ -353,16 +473,14 @@ analysis_checks (void)
             {
               const long b   = side * lround (fs_at[q] / s.df);
               double     lim = 0;
-              for (long c = b - half + 1; c <= b + half; c++)
-                if (fabs ((double)c * s.df) > 9e6)
-                  lim = fmin (lim, public_mask_db ((double)c * s.df));
+              lim            = line_limit_db (&s, half, b);
               /* in band to 8.3 MHz, so no band past 9.0 + 0.5 MHz has any
                  of it but the first ones, whose limit is near 0 */
               for (long c = -mid; c < mid; c++)
                 s.p[c + mid] = fabs ((double)c * s.df) < 8.3e6 ? 1.0 : 0.0;
               s.p[b + mid] = (double)(2 * half)
                              * pow (10.0, (lim + (over ? 0.1 : -0.1)) / 10.0);
-              const double got = mask_margin_db (&s, rbws[r], &at, &to);
+              const double got = mask_margin_db (&s, rbws[r], 0, &at, &to);
               DP_CHECK_MSG ((got < 0.0) == over,
                             "a line just over the mask fails, and one just "
                             "under doesn't");
@@ -371,9 +489,96 @@ analysis_checks (void)
             }
       DP_CHECK_MSG (to > 39e6 && to < 40e6, "M = 4 is judged to 40 MHz");
 
+      /* The verdict. A line 2 dB over the mask fails. One high bin in band
+         then lifts the highest band by 4 dB, which hides the line from the
+         peak reference and not from the mean: UNDECIDED. The bin moves the
+         mean by less than 0.5 dB, so it can't change that check's result. */
+      for (int side = -1; side <= 1; side += 2)
+        {
+          const long   b   = side * lround (15.5e6 / s.df);
+          const double lim = line_limit_db (&s, half, b);
+          double       pk[2], mn[2];
+          for (long c = -mid; c < mid; c++)
+            s.p[c + mid] = fabs ((double)c * s.df) < 8.3e6 ? 1.0 : 0.0;
+          s.p[b + mid] = (double)(2 * half) * pow (10.0, (lim + 2.0) / 10.0);
+          for (int bin = 0; bin <= 1; bin++)
+            {
+              if (bin)
+                s.p[lround (3e6 / s.df) + mid]
+                    += (pow (10.0, 0.4) - 1.0) * (double)(2 * half);
+              pk[bin] = mask_margin_db (&s, rbws[r], 0, &at, &to);
+              mn[bin] = mask_margin_db (&s, rbws[r], 1, &at, &to);
+            }
+          DP_CHECK_MSG (mask_verdict (pk[0], mn[0], 0.1) == V_FAIL,
+                        "a line over the mask fails");
+          DP_CHECK_MSG (pk[1] >= 0.3
+                            && mask_verdict (pk[1], mn[1], 0.1) == V_UNDECIDED,
+                        "one high bin in band passes the peak reference, and "
+                        "the verdict is undecided");
+          DP_CHECK_MSG (mn[0] < 0.0 && mn[1] < 0.0 && mn[1] - mn[0] < 0.5,
+                        "and that bin doesn't move the mean enough to matter");
+        }
+
+      /* A band's width is its RBW only while the window's main lobe is
+         narrower than the rectangle: then half power falls on its edges. 5%
+         is our own limit. CONTROL: frames so short that the lobe is wider
+         than the RBW. */
+      const size_t short_n = r ? 16u * m : 128u * m;
+      double       set;
+      for (int c = 0; c < 2; c++)
+        {
+          const size_t len   = c ? short_n : 512u * m;
+          const double width = response_hz (m, len, rbws[r], &set);
+          if (emit_csv)
+            printf ("%s%zu,%.0f,%.0f\n",
+                    r || c ? "" : "# response\nframe,rbw_hz,half_hz\n", len,
+                    set, width);
+          else
+            printf ("  analysis frames of %5zu, RBW %4.0f kHz: half power "
+                    "over %.1f kHz\n",
+                    len, set / 1e3, width / 1e3);
+          DP_CHECK_MSG ((fabs (width / set - 1.0) <= 0.05) == (c == 0),
+                        "a band's half-power width is its RBW, and not with "
+                        "frames too short for it");
+        }
+
       /* The analysis window: a tone at the top carrier, half a bin off, has
-         to read 10 dB under the lowest limit at every offset from 11 MHz.
-         CONTROL: no window (RECT) doesn't. */
+         to read 10 dB under the lowest limit at every offset from 11 MHz,
+         CONTROL: no window (RECT) doesn't. It also has to read 10 dB
+         under the mask at every offset judged. That rule's wrong cases are
+         made here: one line 9 dB under the mask fails it, and one 11 dB
+         under doesn't. They test the comparison, and not that it refuses a
+         bad window. It is one tone, and not a bound on 52 together. */
+      double *thr = calloc (s.nfft, sizeof *thr);
+      if (!thr)
+        exit (2);
+      for (long c = -mid + half; c + half <= mid; c++)
+        if (fabs ((double)c * s.df) > 9e6)
+          thr[c + mid]
+              = pow (10.0, (public_mask_db ((double)c * s.df) - 10.0) / 10.0);
+      size_t wrong = 0, tried = 0;
+      for (long c = -mid; c < mid; c++)
+        s.p[c + mid] = 0.0;
+      s.p[lround (26.0 * 312.5e3 / s.df) + mid] = 1.0;
+      for (long b = -mid + half; b + half <= mid; b += every ? 1 : 64)
+        {
+          if (fabs ((double)b * s.df) <= 9e6)
+            continue;
+          const double lim = line_limit_db (&s, half, b);
+          for (int under = 9; under <= 11; under += 2)
+            {
+              s.p[b + mid] = pow (10.0, (lim - under) / 10.0);
+              wrong += (leak_over (&s, half, thr) > 0) != (under == 9);
+              tried++;
+            }
+          s.p[b + mid] = 0.0;
+        }
+      if (!emit_csv)
+        printf ("  leakage rule: %zu made lines, %zu judged wrongly\n", tried,
+                wrong);
+      DP_CHECK_MSG (tried > 100 && wrong == 0,
+                    "a line 9 dB under the mask fails the leakage rule, and "
+                    "one 11 dB under doesn't");
       static const int windows[2] = { DP_PSD_WINDOW_HANN, DP_PSD_WINDOW_RECT };
       const size_t     n          = 4096u * m;
       cf              *tone       = malloc (n * sizeof *tone);
@@ -389,7 +594,7 @@ analysis_checks (void)
           for (size_t i = 0; i < n; i++)
             tone[i] = (cf)cexp (2.0 * M_PI * f * (double)i * I);
           spec_add (&t, &kt, tone, n);
-          double peak = 0, leak = 0;
+          double peak = 0, leak = 0, room = INFINITY;
           for (long c = -mid + half; c + half <= mid; c++)
             {
               double band = 0;
@@ -399,22 +604,40 @@ analysis_checks (void)
               if (fabs ((double)c * t.df) >= 11e6)
                 leak = fmax (leak, band);
             }
+          for (long c = -mid + half; c + half <= mid; c++)
+            {
+              const double f_c  = (double)c * t.df;
+              double       band = 0;
+              if (fabs (f_c) <= 9e6)
+                continue;
+              for (long j = c - half; j < c + half; j++)
+                band += t.p[j + mid];
+              room = fmin (room,
+                           public_mask_db (f_c) - 10.0 * log10 (band / peak));
+            }
           const double db = 10.0 * log10 (leak / peak);
           if (emit_csv)
-            printf ("%s%s,%.0f,%.1f\n",
-                    r || w ? "" : "# leakage\nwindow,rbw_hz,leak_db\n",
-                    w ? "rect" : "hann", rbws[r], db);
+            printf ("%s%s,%.0f,%.1f,%.1f\n",
+                    r || w ? "" : "# leakage\nwindow,rbw_hz,leak_db,room_db\n",
+                    w ? "rect" : "hann", rbws[r], db, room);
           else
             printf ("  analysis window %s, RBW %.0f kHz: a tone leaks "
-                    "%.1f dB at most from 11 MHz\n",
-                    w ? "RECT" : "HANN", rbws[r] / 1e3, db);
+                    "%.1f dB at most from 11 MHz, and is %.1f dB or more "
+                    "under the mask past 9\n",
+                    w ? "RECT" : "HANN", rbws[r] / 1e3, db, room);
           DP_CHECK_MSG ((db <= -50.0) == (w == 0),
                         "Hann leaks 10 dB less than the lowest limit, and no "
                         "window doesn't");
+          /* No window meets this rule too, so it isn't the rule's wrong
+             case: only the -50 dB above refuses it, from 11 MHz. */
+          DP_CHECK_MSG (w || leak_over (&t, half, thr) == 0,
+                        "a tone through Hann reads 10 dB under the mask "
+                        "wherever it is judged");
           free (t.p);
           dp_psd_kernel_free (&kt);
         }
       free (tone);
+      free (thr);
 
       /* the 99% bandwidth of a flat band of 1000 bins is 990 of them */
       for (long c = -mid; c < mid; c++)
@@ -505,7 +728,7 @@ public_masks (int check, unsigned ppdus)
   static const char *const named[2] = { "ITU-R M.1450-4", "TS 101 475" };
   if (emit_csv)
     printf ("# public_mask\nmbps,m,window_m,span,source,rbw_hz,frames,se_db,"
-            "margin_db,at_hz,to_hz,occupied_hz\n");
+            "margin_db,mean_margin_db,verdict,at_hz,to_hz,occupied_hz\n");
   for (size_t i = 0; i < 8; i++)
     for (int im = 0; im < 4; im++)
       for (int iw = 0; iw < 2; iw++)
@@ -531,23 +754,35 @@ public_masks (int check, unsigned ppdus)
                               * sqrt ((1.0 + 2.0 / 36.0) / (double)s.frames);
             for (int r = 0; r < 2; r++)
               {
-                double       at, to;
-                const double margin = mask_margin_db (&s, rbws[r], &at, &to);
+                static const char *const said[]
+                    = { "PASS", "UNDECIDED", "FAIL" };
+                double       at, to, at_m, to_m;
+                const double margin
+                    = mask_margin_db (&s, rbws[r], 0, &at, &to);
+                const double by_mean
+                    = mask_margin_db (&s, rbws[r], 1, &at_m, &to_m);
+                /* A verdict needs all of the mask, so M >= 4, and it is
+                   of the claimed case alone. */
+                const char *verdict
+                    = m >= 4 && !iw && span == SPAN_DATA
+                          ? said[mask_verdict (margin, by_mean, se)]
+                          : "none";
                 const double realized
                     = 2.0 * (double)lround (0.5 * rbws[r] / s.df) * s.df;
                 if (emit_csv)
-                  printf ("%u,%u,%u,%s,%s,%.0f,%zu,%.3f,%.2f,%.0f,%.0f,"
-                          "%.0f\n",
+                  printf ("%u,%u,%u,%s,%s,%.0f,%zu,%.3f,%.2f,%.2f,%s,%.0f,"
+                          "%.0f,%.0f\n",
                           t->mbps, m, w / m, span_name[span], named[r],
-                          realized, s.frames, se, margin, at, to,
-                          occupied_hz (&s));
+                          realized, s.frames, se, margin, by_mean, verdict, at,
+                          to, occupied_hz (&s));
                 else
                   printf ("  %2u Mb/s M=%u w=%uM %-5s %-14s RBW %4.0f kHz: "
                           "margin %6.2f dB at %+6.2f MHz, to %5.2f MHz "
-                          "(se %.2f); 99%% in %.2f MHz\n",
+                          "(se %.2f), %6.2f by the mean: %s; 99%% in %.2f "
+                          "MHz\n",
                           t->mbps, m, w / m, span_name[span], named[r],
                           realized / 1e3, margin, at / 1e6, to / 1e6, se,
-                          occupied_hz (&s) / 1e6);
+                          by_mean, verdict, occupied_hz (&s) / 1e6);
                 /* A regression limit on this estimator's margin, and not a
                    pass of the source's mask. */
                 if (is && m == 4 && !iw && span == SPAN_DATA)
@@ -730,7 +965,7 @@ main (int argc, char **argv)
     }
   if (instrument)
     {
-      analysis_checks ();
+      analysis_checks (1);
       DP_TEST_END ("wlan_tx_quality --instrument");
     }
   const dp_wlan_rate_t r54   = { 6, WLAN_CODE_3_4 };
@@ -815,7 +1050,7 @@ main (int argc, char **argv)
           }
   }
 
-  analysis_checks ();
+  analysis_checks (!check);
   public_masks (check, ppdus);
 
   if (!check)

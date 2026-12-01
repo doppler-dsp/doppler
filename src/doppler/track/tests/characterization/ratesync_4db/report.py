@@ -5,8 +5,15 @@ isn't in it. `check_sweep()` has to hold the folder first; a folder whose
 records disagree is not rendered. The timing verdict is the harness's, from
 `verdict.csv`. No figure here has a limit of its own.
 
-Run it with `make report-ratesync-4db SWEEP=<folder>`. It writes into a new
-`report/` inside the folder, and refuses one that exists.
+Run it from a built checkout, with the interpreter named: left to itself,
+`uv` can pick one that has no wheel for a dependency.
+
+    export UV_PYTHON=3.14
+    make build && make pyext
+    make report-ratesync-4db SWEEP=<folder>
+
+It writes into a new `report/` inside the folder, and refuses one that
+exists.
 """
 
 from __future__ import annotations

@@ -26,6 +26,7 @@ folder each time
 
 One counted sweep, `ratesync_4db/sweeps/0217a3b6c841-1`, on commit
 `0217a3b6c`. Its [report](ratesync_4db/sweeps/0217a3b6c841-1/report/report.md)
+(made with `UV_PYTHON=3.14`; `report.py` gives the commands)
 has the figures and what they are worth: the 0.0159 symbol claim is not met
 (derivative rms 0.01616, 95% bounds 0.01604 to 0.01629, UNDECIDED against
 the provisional timing reference; Gardner 0.04168 at the same `bn`; random

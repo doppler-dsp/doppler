@@ -1,0 +1,445 @@
+"""RateSync's timing at Es/N0 4 dB: 300 new signals of 60 s, both detectors.
+
+**What is run.** `runs.csv` is the committed list, in order: each signal
+once with the derivative detector, which is what is judged, and once with
+Gardner, at the same loop bandwidth setting and started the same way, for
+comparison. Each signal has its own data, noise, clock error (uniform in
++-1 ppm) and starting position. `plan()` derives the list, and the fast
+twin holds the committed file to it.
+
+**Who decides.** The C harness (`native/validation/timing_loop_noise.c`,
+"The 4 dB runs") has every setting, limit and assertion. `--planned` makes
+and judges one run, and `--planned-verdict` judges the timing error over
+them. This script starts them and checks that every one is there. It holds
+no limit on a result.
+
+**How a run is made.** One process a run, one at a time, in the list's
+order, each under `scripts/mem-guard.sh` with its own memory ceiling and
+coreutils' `timeout`. Before any run the ceiling itself is proved by
+`prove_ceiling()`, and a run whose ceiling wasn't put on fails. A failed,
+missing, incomplete or extra run fails the sweep, which still goes on to
+the end of the list. Nothing is rerun, replaced or left out. The front
+end's truth (`test_dp_front --full`) is checked first, and without it
+there is no timing verdict.
+
+**What is kept.** A new folder under `sweeps/`, named by the commit and a
+number, never an old one: each run's output and error text in `raw/`,
+`runs.csv` (every row, in the list's order), `status.csv` (every run's exit
+status and whether it counts), `front.txt`, `verdict.csv` and `build.json`.
+The working tree must be clean, so the commit is what ran.
+
+**What it doesn't cover.** +-1 ppm held at its limits, 5, 7 and 10 dB, a
+rectangle with a fractional samples a symbol, lock loss, and starts on
+noise alone: not run yet. Symbols that don't change, for long stretches,
+are not in the data, which is random.
+
+Run it with `make validate-ratesync-4db-sweep`. It refuses to start until
+the estimator's 128-symbol threshold is set in the harness.
+"""
+
+from __future__ import annotations
+
+import csv
+import hashlib
+import io
+import json
+import os
+import platform
+import subprocess
+import sys
+from pathlib import Path
+
+from doppler.tests._repo import repo_root
+
+HERE = Path(__file__).resolve().parent
+ROOT = repo_root(__file__)
+RUNS = HERE / "runs.csv"
+SWEEPS = HERE / "sweeps"
+BUILD = ROOT / "build"
+HARNESS = BUILD / "native" / "validation" / "validate_timing_loop_noise"
+FRONT = BUILD / "test_dp_front"
+GUARD = ROOT / "scripts" / "mem-guard.sh"
+
+#: 60 s at 3,000 symbols a second.
+NSYM = 180_000
+SIGNALS = 300
+DETECTORS = ("derivative", "gardner")
+
+#: One run's limits, from a development run's cost (0.13 s and 24 MB), not
+#: from any result.
+TIME_LIMIT_S = 60
+MEMORY_LIMIT = "256M"
+
+#: `dp_awgn` adds this to its seed for each word of its state, so two seeds
+#: up to three of it apart share a word (`rs_seeds_overlap()`).
+SPLITMIX = 0x9E3779B97F4A7C15
+MASK = (1 << 64) - 1
+
+#: The columns of `runs.csv`, which are also `--planned`'s arguments.
+PLAN_COLUMNS = (
+    "id",
+    "detector",
+    "data_seed",
+    "noise_seed",
+    "ppm",
+    "pad",
+    "front_o",
+    "nsym",
+    "start",
+)
+
+
+def draw(test: str, signal: int, what: str) -> int:
+    """Return 64 bits for one thing of one signal of one test.
+
+    They are SHA-256 of a label, so each test has its own seeds and a test
+    added later can't move the ones before it.
+
+    Parameters
+    ----------
+    test : str
+        The test's name, such as ``"main"``.
+    signal : int
+        The signal's number in it.
+    what : str
+        What is drawn, such as ``"data"``.
+
+    Returns
+    -------
+    int
+        The draw, from 0 to 2**64 - 1.
+
+    Examples
+    --------
+    >>> draw("main", 0, "data") == draw("main", 0, "noise")
+    False
+    """
+    label = f"ratesync-4db/{test}/{signal}/{what}"
+    return int.from_bytes(hashlib.sha256(label.encode()).digest()[:8], "big")
+
+
+def plan(test: str = "main", signals: int = SIGNALS) -> list[dict[str, str]]:
+    """Return a test's runs, in order, as `runs.csv` has them.
+
+    Parameters
+    ----------
+    test : str, optional
+        The test whose seeds to draw.
+    signals : int, optional
+        How many signals; each has one run a detector.
+
+    Returns
+    -------
+    list of dict
+        One dict a run, keyed by `PLAN_COLUMNS`.
+    """
+    rows = []
+    for s in range(signals):
+        for det in DETECTORS:
+            values = (
+                f"{test}-{s:03d}-{det}",
+                det,
+                draw(test, s, "data"),
+                draw(test, s, "noise"),
+                f"{2.0 * draw(test, s, 'ppm') / MASK - 1.0:.9f}",
+                draw(test, s, "pad") % 8,
+                draw(test, s, "front_o") % 8,
+                NSYM,
+                "estimator",
+            )
+            rows.append(dict(zip(PLAN_COLUMNS, map(str, values))))
+    return rows
+
+
+def read_csv(path: Path) -> list[dict[str, str]]:
+    """Return a CSV file's rows, as text."""
+    with path.open(newline="", encoding="utf-8") as f:
+        return list(csv.DictReader(f))
+
+
+def write_csv(path: Path, rows: list[dict[str, str]]) -> None:
+    """Write rows with one set of columns, the first row's."""
+    with path.open("w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, list(rows[0]), lineterminator="\n")
+        w.writeheader()
+        w.writerows(rows)
+
+
+def seed_words(seed: int) -> set[int]:
+    """Return the four values `dp_awgn` makes its state's words from."""
+    return {(seed + k * SPLITMIX) & MASK for k in range(1, 5)}
+
+
+def seeds_apart(seeds: list[int]) -> bool:
+    """Say whether no two of the seeds give generators that share a word."""
+    words = [w for s in seeds for w in seed_words(s)]
+    return len(set(words)) == len(words)
+
+
+def guarded(
+    command: list[str], memory: str, seconds: int
+) -> tuple[int, str, str]:
+    """Run a command under its own memory ceiling and a time limit.
+
+    Returns
+    -------
+    tuple
+        Its exit status, its output and its error text. `timeout` makes
+        the status 124 when the command ran out of time. A death by signal
+        is 128 plus the signal, as a shell has it, so a kill, which is what
+        the memory ceiling does, is 137.
+    """
+    p = subprocess.run(
+        [str(GUARD), "timeout", "-k", "5", str(seconds), *command],
+        env={**os.environ, "MEM_GUARD": "1", "MEM_GUARD_MAX": memory},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    status = p.returncode if p.returncode >= 0 else 128 - p.returncode
+    return status, p.stdout, p.stderr
+
+
+def ceiling_on(stderr: str, memory: str) -> bool:
+    """Say whether `mem-guard.sh` put the command under its own ceiling."""
+    return (
+        f"capped at the lower of {memory} and" in stderr
+        and "unguarded" not in stderr
+        and "falling back" not in stderr
+    )
+
+
+def prove_ceiling() -> str:
+    """Prove that a command's own ceiling kills it; return "" or why not.
+
+    `mem-guard.sh` proves the ceiling every guarded command shares, not one
+    command's own. So the same job, touching 64 MiB, is run through it
+    twice: under its own 32 MiB it must be killed, and under a run's own
+    limit it must finish. Together they say the lower ceiling did it.
+    """
+    job = [sys.executable, "-c", "bytearray(b'x') * (64 << 20)"]
+    for memory, want in (("32M", 137), (MEMORY_LIMIT, 0)):
+        status, _, err = guarded(job, memory, TIME_LIMIT_S)
+        if not ceiling_on(err, memory):
+            return f"no {memory} ceiling was put on: {err.strip()}"
+        if status != want:
+            return f"under {memory} the job exited {status}, not {want}"
+    return ""
+
+
+def check_output(
+    run: dict[str, str], status: int, out: str, err: str
+) -> tuple[str, dict[str, str] | None]:
+    """Hold one run's output to the list: "" or why it fails, and its row.
+
+    The harness judged the run: an exit status of 0 says it was held, or,
+    for Gardner, that it was made. Here the output must be whole and be
+    that run's.
+    """
+    rows = list(csv.DictReader(io.StringIO(out)))
+    row = rows[0] if len(rows) == 1 else None
+    if row is not None and (None in row or None in row.values()):
+        row = None
+    if not ceiling_on(err, MEMORY_LIMIT):
+        return "no memory ceiling", row
+    if status not in (0, 1):
+        return f"exit status {status}", row
+    if row is None or not out.endswith("\n"):
+        return "not one whole row", None
+    if any(row.get(c) != run[c] for c in PLAN_COLUMNS):
+        return "not this run's settings", row
+    if row["ran"] != "1":
+        return "incomplete", row
+    if run["detector"] == "derivative" and (status != 0 or row["held"] != "1"):
+        return "not held", row
+    if status != 0:
+        return f"exit status {status}", row
+    return "", row
+
+
+def complete(
+    planned: list[dict[str, str]],
+    rows: list[dict[str, str]],
+    status: list[dict[str, str]],
+) -> str:
+    """Say why a sweep's records aren't the list's, or ""."""
+    ids = [r["id"] for r in planned]
+    if [r["id"] for r in status] != ids:
+        return "status.csv isn't one line a run, in the list's order"
+    if [r["id"] for r in rows] != ids:
+        return "runs.csv isn't one row a run, in the list's order"
+    for run, row in zip(planned, rows):
+        if any(row.get(c) != run[c] for c in PLAN_COLUMNS):
+            return f"{run['id']}: not the list's settings"
+    return ""
+
+
+def verdict(rows: list[dict[str, str]]) -> tuple[int, str]:
+    """Return the harness's timing verdict over the derivative's runs.
+
+    Returns
+    -------
+    tuple
+        The harness's exit status (0 only for a pass) and its CSV.
+    """
+    judged = [r for r in rows if r["detector"] == "derivative"]
+    p = subprocess.run(
+        [str(HARNESS), "--planned-verdict", str(SIGNALS)],
+        input="".join(f"{r['rms']} {r['unknown']}\n" for r in judged),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return p.returncode, p.stdout
+
+
+def git(*args: str) -> str:
+    """Return a git command's output in this checkout."""
+    return subprocess.run(
+        ["git", "-C", str(ROOT), *args],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+
+
+def build_record(commit: str) -> dict[str, object]:
+    """Return what was built and how, with no machine's name or model."""
+    keep = (
+        "CMAKE_BUILD_TYPE",
+        "CMAKE_C_FLAGS",
+        "CMAKE_C_FLAGS_RELEASE",
+        "CMAKE_C_COMPILER",
+    )
+    cache = {}
+    for line in (
+        (BUILD / "CMakeCache.txt").read_text(encoding="utf-8").splitlines()
+    ):
+        name, _, value = line.partition("=")
+        if name.partition(":")[0] in keep:
+            cache[name.partition(":")[0]] = value
+    compiler = subprocess.run(
+        [cache["CMAKE_C_COMPILER"], "--version"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.splitlines()[0]
+    cache["CMAKE_C_COMPILER"] = Path(cache["CMAKE_C_COMPILER"]).name
+    cpu = Path("/proc/cpuinfo")
+    return {
+        "commit": commit,
+        "machine": platform.machine(),
+        "avx512": cpu.exists()
+        and "avx512f" in cpu.read_text(encoding="utf-8"),
+        "compiler": compiler,
+        "cmake": cache,
+        "python": platform.python_version(),
+        "harness_sha256": hashlib.sha256(HARNESS.read_bytes()).hexdigest(),
+        "runs_sha256": hashlib.sha256(RUNS.read_bytes()).hexdigest(),
+        "time_limit_s": TIME_LIMIT_S,
+        "memory_limit": MEMORY_LIMIT,
+    }
+
+
+def threshold_set() -> bool:
+    """Say whether the harness has the estimator's threshold.
+
+    It is asked for a run too short to be made, so nothing is run: without
+    the threshold, that is what it says first.
+    """
+    short = {**plan("none", 1)[0], "nsym": "1"}
+    p = subprocess.run(
+        [str(HARNESS), "--planned", *(short[c] for c in PLAN_COLUMNS)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return p.returncode == 2 and "threshold isn't set" not in p.stderr
+
+
+def new_folder(commit: str) -> Path:
+    """Make and return this commit's next folder; it never reuses one."""
+    n = 1
+    while True:
+        folder = SWEEPS / f"{commit[:12]}-{n}"
+        try:
+            (folder / "raw").mkdir(parents=True)
+        except FileExistsError:
+            n += 1
+        else:
+            return folder
+
+
+def sweep() -> int:
+    """Make every run of the list and return 0 only when all of it holds."""
+    planned = read_csv(RUNS)
+    if planned != plan():
+        print("runs.csv isn't the planned list: nothing was run")
+        return 2
+    for binary in (HARNESS, FRONT):
+        if not binary.exists():
+            print(f"{binary} is not built -- run `make build` first")
+            return 2
+    if git("status", "--porcelain"):
+        print("the working tree isn't clean: nothing was run")
+        return 2
+    if not threshold_set():
+        print("the 128-symbol threshold isn't set: nothing was run")
+        return 2
+    why = prove_ceiling()
+    if why:
+        print(f"a run's own memory ceiling isn't proved: {why}")
+        return 2
+    commit = git("rev-parse", "HEAD")
+    folder = new_folder(commit)
+    (folder / "build.json").write_text(
+        json.dumps(build_record(commit), indent=2) + "\n"
+    )
+    failures = []
+    front = subprocess.run(
+        [str(FRONT), "--full"], capture_output=True, text=True, check=False
+    )
+    (folder / "front.txt").write_text(
+        f"{front.stdout}{front.stderr}exit status {front.returncode}\n"
+    )
+    if front.returncode:
+        failures.append("the front end's truth")
+    rows, status = [], []
+    for run in planned:
+        code, out, err = guarded(
+            [str(HARNESS), "--planned", *(run[c] for c in PLAN_COLUMNS)],
+            MEMORY_LIMIT,
+            TIME_LIMIT_S,
+        )
+        (folder / "raw" / f"{run['id']}.out").write_text(out)
+        (folder / "raw" / f"{run['id']}.err").write_text(err)
+        why, row = check_output(run, code, out, err)
+        status.append(
+            {"id": run["id"], "exit_status": str(code), "failure": why}
+        )
+        if row is not None:
+            rows.append(row)
+        if why:
+            failures.append(f"{run['id']}: {why}")
+    write_csv(folder / "status.csv", status)
+    if rows:
+        write_csv(folder / "runs.csv", rows)
+    why = complete(planned, rows, status)
+    if why:
+        failures.append(why)
+    elif front.returncode == 0:
+        code, text = verdict(rows)
+        (folder / "verdict.csv").write_text(text)
+        if code:
+            failures.append("the timing error doesn't pass")
+    print(f"{folder.relative_to(ROOT)}: {len(failures)} failure(s)")
+    for f in failures:
+        print(f"  {f}")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["--write-list"]:
+        write_csv(RUNS, plan())
+        sys.exit(0)
+    sys.exit(sweep() if not sys.argv[1:] else 2)

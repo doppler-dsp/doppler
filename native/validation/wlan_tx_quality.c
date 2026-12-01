@@ -446,6 +446,124 @@ analysis_checks (void)
       }
 }
 
+/* What of each PPDU is measured. DATA is the claimed one: SIGNAL and Data,
+   as they were rendered, every overlap in place, and neither of the burst's
+   ends, so it says nothing about how a burst turns on or off, or about the
+   preamble. BURST is all of it with silence either side, a comparison.
+   CUT is the bad case: DATA with each symbol's overlap taken out and the
+   rest joined, whose steps aren't in the signal. */
+enum
+{
+  SPAN_DATA,
+  SPAN_BURST,
+  SPAN_CUT,
+  N_SPANS
+};
+
+static void
+spec_ppdus (spec_t *s, dp_psd_kernel_t *k, const dp_wlan_rate_t *r, unsigned m,
+            unsigned w, unsigned ppdus, int span)
+{
+  for (unsigned p = 0; p < ppdus; p++)
+    {
+      size_t       len, n_sym;
+      cf          *x = ppdu (r, w, m, 1000u + p, &len, &n_sym);
+      const size_t a = (size_t)m * 320u, sym = (size_t)m * 80u;
+      if (span == SPAN_DATA)
+        spec_add (s, k, x + a, sym * (1u + n_sym));
+      else if (span == SPAN_BURST)
+        {
+          cf *y = calloc (len + 2u * k->n, sizeof *y);
+          if (!y)
+            exit (2);
+          memcpy (y + k->n, x, len * sizeof *x);
+          spec_add (s, k, y, len + 2u * k->n);
+          free (y);
+        }
+      else
+        {
+          const size_t keep = sym - dp_wlan_window_standard (m);
+          cf          *y    = malloc (keep * (1u + n_sym) * sizeof *y);
+          if (!y)
+            exit (2);
+          for (size_t q = 0; q <= n_sym; q++)
+            memcpy (y + keep * q, x + a + sym * q + (sym - keep),
+                    keep * sizeof *y);
+          spec_add (s, k, y, keep * (1u + n_sym));
+          free (y);
+        }
+      free (x);
+    }
+}
+
+static void
+public_masks (int check, unsigned ppdus)
+{
+  static const char *const span_name[N_SPANS] = { "data", "burst", "cut" };
+  static const unsigned    ms[4]              = { 4, 1, 2, 8 };
+  static const double      rbws[2]            = { 100e3, 1e6 };
+  static const char *const named[2] = { "ITU-R M.1450-4", "TS 101 475" };
+  if (emit_csv)
+    printf ("# public_mask\nmbps,m,window_m,span,source,rbw_hz,frames,se_db,"
+            "margin_db,at_hz,to_hz,occupied_hz\n");
+  for (size_t i = 0; i < 8; i++)
+    for (int im = 0; im < 4; im++)
+      for (int iw = 0; iw < 2; iw++)
+        for (int span = 0; span < N_SPANS; span++)
+          {
+            const dp_wlan_signal_rate_t *t
+                = &dp_wlan_tables_standard ()->signal_rates[i];
+            const unsigned m  = ms[im];
+            const int      is = t->mbps == 54;
+            /* 54 Mb/s: every M. The others: M = 4, claimed case alone. The
+               cut is of the default window's overlaps, so it needs them. */
+            if ((im && !is) || (!is && (iw || span != SPAN_DATA))
+                || (check && (!is || im || iw || span == SPAN_BURST))
+                || (span == SPAN_CUT && iw))
+              continue;
+            const unsigned  w = iw ? 0 : dp_wlan_window_standard (m);
+            spec_t          s;
+            dp_psd_kernel_t k;
+            if (!spec_open (&s, &k, m, DP_PSD_WINDOW_HANN))
+              exit (2);
+            spec_ppdus (&s, &k, &t->rate, m, w, ppdus, span);
+            const double se = 10.0 / log (10.0)
+                              * sqrt ((1.0 + 2.0 / 36.0) / (double)s.frames);
+            for (int r = 0; r < 2; r++)
+              {
+                double       at, to;
+                const double margin = mask_margin_db (&s, rbws[r], &at, &to);
+                const double realized
+                    = 2.0 * (double)lround (0.5 * rbws[r] / s.df) * s.df;
+                if (emit_csv)
+                  printf ("%u,%u,%u,%s,%s,%.0f,%zu,%.3f,%.2f,%.0f,%.0f,"
+                          "%.0f\n",
+                          t->mbps, m, w / m, span_name[span], named[r],
+                          realized, s.frames, se, margin, at, to,
+                          occupied_hz (&s));
+                else
+                  printf ("  %2u Mb/s M=%u w=%uM %-5s %-14s RBW %4.0f kHz: "
+                          "margin %6.2f dB at %+6.2f MHz, to %5.2f MHz "
+                          "(se %.2f); 99%% in %.2f MHz\n",
+                          t->mbps, m, w / m, span_name[span], named[r],
+                          realized / 1e3, margin, at / 1e6, to / 1e6, se,
+                          occupied_hz (&s) / 1e6);
+                /* A regression limit on this estimator's margin, and not a
+                   pass of the source's mask. */
+                if (is && m == 4 && !iw && span == SPAN_DATA)
+                  DP_CHECK_MSG (margin >= 3.0 * se,
+                                "the default window's margin under a named "
+                                "mask is at least three standard errors");
+                if (m >= 4 && span == SPAN_CUT)
+                  DP_CHECK_MSG (margin < 0.0,
+                                "control: with the overlaps cut out, the "
+                                "same span is over the mask");
+              }
+            free (s.p);
+            dp_psd_kernel_free (&k);
+          }
+}
+
 /* ── the EVM a window adds ──────────────────────────────────────────────── */
 
 typedef struct
@@ -696,6 +814,9 @@ main (int argc, char **argv)
                       q.peak_over_mean_db, q.level[0], q.level[1], q.level[2]);
           }
   }
+
+  analysis_checks ();
+  public_masks (check, ppdus);
 
   if (!check)
     {

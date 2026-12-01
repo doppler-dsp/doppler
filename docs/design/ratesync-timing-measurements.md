@@ -101,3 +101,34 @@ lower than Gardner's at every step from 2 to 20 dB and higher from 22 to
     checks and has no known bad case. The harness's normal `--check`, on
     Gardner, passed on the same build; it doesn't check the derivative
     detector or the sweep.
+
+## 9.2 The test point against the loop inside AsyncDsssReceiver (2026-12-01 UTC)
+
+**These results don't cover AsyncDsssReceiver.** Its timing loop always
+uses Gardner and can't run the derivative detector today. The standalone
+setup below is the one the derivative detector's tests use; it tests that
+setup, and nothing here certifies it or the receiver. Read from the code at
+#3491's head `5da1ea982`; a later receiver plan connects the two.
+
+| item                         | standalone test point                                                                                   | inside AsyncDsssReceiver (through MpskReceiver)                                                                                                                                                                                        |                      |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
+| detector                     | `RATESYNC_TED_DERIVATIVE` (`ratesync_core.h:144`)                                                       | `RATESYNC_TED_GARDNER`, fixed at the loop's init and at every step (`mpsk_receiver_core.c:422-424`, `:549-551`); MpskReceiver's create takes no detector                                                                               | different            |
+| what the detector reads      | the strobe, its derivative bank's output and `cu` (`ratesync_loop_take_pair`)                           | the front end passes NULL for the pair (`mpsk_receiver_core.h:597-600`) and `ratesync_loop_take_output` passes `dy = 0`, `cu = 0` (`ratesync_core.h:1054-1057`)                                                                        | different            |
+| pulse and arms               | the rectangle on the symbol-scaled optimum arms, `RC_ARM_SYMBOL`; the slope from the converter's tables | the rectangle through `dp_ddc_create_matched`, on sampled arms (`ddc_core.c:78-82`); Gardner's slope (`async_dsss_receiver_core.c:657-658`)                                                                                            | different            |
+| before the loop              | the stream straight into the matched filter                                                             | carrier wipe-off, the despreader's partials (default 4 a code period), a RateConverter up to `sps` times the symbol rate, then MpskReceiver's Ddc (`async_dsss_receiver_core.c:585-586`, `:631-632`, `:1283-1296`)                     | different            |
+| `sps`, `m`                   | 8, 8                                                                                                    | `sps` 8 at the 415 defaults (`ccsds_415.h:197`); `m` derived, 8 at `sps` 8 or more (`async_dsss_receiver_core.c:71-73`)                                                                                                                | same at the defaults |
+| `bn`, damping, normalization | 0.005, 0.707, a symbol an update                                                                        | `ASYNC_DSSS_RX_DEMOD_BN_TIMING` 0.005, `ASYNC_DSSS_RX_DEMOD_ZETA` 0.707 (`async_dsss_receiver_core.h:453-456`), the same loop init                                                                                                     | same                 |
+| level                        | unit symbol amplitude; RateSync has no AGC                                                              | an AGC in the cascade, `bn` 0.05 x 0.005 (`mpsk_receiver_core.c:443-447`), leveling signal plus noise                                                                                                                                  | different            |
+| start-up                     | RateSync's estimator, 128 symbols, seeds the loop                                                       | no acquisition and no seed: the loop starts from reset, tracking, after its fill; the chain is rebuilt at reset, a seed, the refine hand-over and `configure_chain_raw` (`async_dsss_receiver_core.c:2044`, `:2221`, `:2702`, `:2970`) | different            |
+| lock                         | `avgs` 133, threshold 0.311, `n_up` 2, `n_down` 6                                                       | the same defaults, not reconfigured                                                                                                                                                                                                    | same                 |
+| lifecycle and presence       | acquiring, tracking, coasting                                                                           | acquisition off, so always tracking; the lock is reported only                                                                                                                                                                         | not used             |
+| other                        | none                                                                                                    | the carrier loop (`bn` 0.01) acts on every strobe; the loop filter's telemetry is attached                                                                                                                                             | receiver only        |
+
+**Not found in the code:** the number of partials a symbol at the 415
+point (no constant gives it; about 4.2 is an outside estimate, not from the
+code), and the AGC's effect on the timing loop's gain at 4 dB.
+
+The pieces a later plan would use exist but aren't connected:
+`dp_ddc_execute_ctrl_push_pair` and `dp_ddcr_execute_ctrl_push_pair`
+(`ddc_core.h:542`, `ddcr_core.h:585`), and `dp_mpsk_rx_loops_init`'s
+detector argument (`mpsk_rx_loops.h:478`).

@@ -675,7 +675,12 @@ class Report:
 
     # ── front matter ─────────────────────────────────────────────────
     def executive(
-        self, title: str, takeaways: list[str], *, source: str | None = None
+        self,
+        title: str,
+        takeaways: list[str],
+        *,
+        source: str | None = None,
+        scope: str = "",
     ) -> None:
         """Render the executive summary: status, then what a reader needs.
 
@@ -695,6 +700,13 @@ class Report:
             would change a decision over — a number to design to, a
             failure mode to defend against, a limit of the evidence. Three
             to six; a list of twelve is the body of the report again.
+        source : str, optional
+            The sentence that says where the numbers come from.
+        scope : str, optional
+            What the status does NOT cover, as a whole sentence. It is
+            printed on the status line itself, straight after the derived
+            verdict, so "CERTIFIED" is never read without it. Empty, the
+            default, prints the verdict alone.
 
         Notes
         -----
@@ -752,7 +764,9 @@ class Report:
         self.head.append("")
         self.head.append("## Executive summary")
         self.head.append("")
-        self.head.append(f"- **Status.** {status}.")
+        self.head.append(
+            f"- **Status.** {status}." + (f" {scope}" if scope else "")
+        )
         self.head.append(
             f"- **Findings.** {len(self.findings)} recorded, {tail}."
         )

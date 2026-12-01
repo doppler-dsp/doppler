@@ -22,9 +22,11 @@
  * interleaver permutation is held by its worked 16-QAM example and by a
  * re-derivation of Eq. (17-16), (17-17) written in the test for every index
  * of all four Clause 17 pairs: that is the equation as posted on #3109, not a
- * printed table. The pilot polarity is not held against a printed form, nor
- * is the 5/6 mask (Clause 19). dp_wlan_tables_empty() is the same struct with nothing in it: a
- * builder that needs an empty entry refuses (returns 0 or -1) and changes
+ * printed table. The pilot polarity is held against the 127 values that ETSI
+ * TS 101 475 V1.3.1 (5.6) prints, which is not IEEE's text; that SIGNAL takes
+ * the first of them is not checked. The 5/6 mask (Clause 19) is not held
+ * against a printed form. dp_wlan_tables_empty() is the same struct with
+ * nothing in it: a builder that needs an empty entry refuses (returns 0 or -1) and changes
  * nothing, and the machinery tests run on SYNTHETIC tables that claim no
  * conformance. The tables are:
  *

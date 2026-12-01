@@ -136,13 +136,15 @@ def characterise(live, sweep, power) -> None:
     )
     R.md()
     R.md(
-        "802.11's relative constellation error limit at 54 Mb/s is -25 dB "
-        "(Table 17-19): the window alone uses it up near w = 24 M for the "
-        "late receiver and w = 12 M for the early one "
+        "-25 dB is Keysight 5988-3762's published 802.11a limit on relative "
+        "constellation error at 54 Mb/s (table 3.3.1, p. 36). It is a "
+        "transmitter's, and isn't checked against IEEE's text. The window "
+        "alone reaches that level near w = 24 M for the late receiver and "
+        "w = 12 M for the early one "
         f"({R.ref('window_cost_by_rx_timing')})."
     )
     R.md()
-    R.md("### 2.2 The transmit spectral mask (17.3.9.3)")
+    R.md("### 2.2 The spectrum at 11, 20 and 30 MHz")
     R.md()
     R.md(
         "A Welch average of periodic-Hann frames of 512 M samples, hop "
@@ -163,8 +165,8 @@ def characterise(live, sweep, power) -> None:
         "Predicted on paper before the run, from the expected PSD of the "
         "discrete symbol pulse, unwindowed, against the in-band peak: "
         "-24.9 / -32.4 / -35.2 dBr at M = 4 and -25.0 / -33.0 / -36.7 at "
-        "M = 8, failing -40 at 30 MHz; with the standard's 2 M transition "
-        "-27.5 / -55.0 / -68.9, passing."
+        "M = 8, above the -40 reference at 30 MHz; with the default 2 M "
+        "transition -27.5 / -55.0 / -68.9, below all three references."
     )
     R.md()
     R.table(
@@ -198,9 +200,12 @@ def characterise(live, sweep, power) -> None:
     )
     R.md()
     R.md(
-        "The mask is -20 / -28 / -40 dBr at 11 / 20 / 30 MHz. Unwindowed "
-        "fails the 30 MHz point at both M, which is the property of asking "
-        "for window 0; Wlan's default is the standard's 2 M "
+        "The reference levels are -20 / -28 / -40 dBr at 11 / 20 / 30 MHz. "
+        "They are not checked against IEEE's text, and three frequencies "
+        "aren't a whole mask: nothing here is a mask result, and the "
+        "levels between and past them aren't tested. Unwindowed is above "
+        "the 30 MHz reference at both M, which is the property of asking "
+        "for window 0; Wlan's default is 2 M samples, 100 ns "
         f"({R.ref('default_window_fails_mask')}). The in-band peak-to-mean "
         "reads above the 1.25 dB derived for this estimator "
         f"({R.ref('mask_peak_reference_biased')})."
@@ -279,10 +284,17 @@ def review() -> None:
     R.find(
         "wlan_inventory_pins_added",
         "FIXED",
-        "Reading `wlan_core.h` against `test_wlan_core.c` found 38 claims: "
-        "31 pinned (the eight Table 17-6 pairs and the refusal of the other "
-        "eight, oversampling 1 to 128, `ppdu_len`, the scrambler, every "
-        "`_why` sentence), 2 at literals and 5 absent. Added: the window "
+        "The first reading of `wlan_core.h` against `test_wlan_core.c` came "
+        "before the stage methods and the 36 Mb/s default. A second one, of "
+        "the header as it is, found claims no test held: the Data field's "
+        "points at six of the eight rates, 124 of the 127 scrambler states, "
+        "the symbol count at some rates' least and most padding, "
+        "a long PSDU's "
+        "content, the pilot signs past their repeat, and the stage methods' "
+        "short-buffer refusals. Nine deliberate bugs there passed every "
+        "WLAN, OFDM and wfmgen `ofdm` test. C sections 3, 12 and 13 hold "
+        "them now, each beside a wrong case. "
+        "The first reading added: the window "
         "reaches a symbol body only above 16 M (32 against 33 at M = 2, bit "
         "for bit), each argument refusal of `dp_wlan_layout` leaving the "
         "modulator untouched (six rows), and the QAM unit-power tolerance "
@@ -313,17 +325,19 @@ def review() -> None:
         "default_window_fails_mask",
         "FIXED",
         "`Wlan` rendered with no window by default, and an oversampled "
-        "PPDU then failed the transmit mask's 30 MHz point by 4.6 dB at "
-        "M = 4 and 3.1 dB at M = 8 (§2.2). The default is now the "
-        "standard's 2 M transition, which passes every point with 7.9 dB "
-        "to spare; `window=0`, by asking, still fails by those margins, as "
-        "a stated property of the rectangular choice. At M = 1 the mask "
-        "beyond 10 MHz is not representable at all. wfmgen's ofdm source "
+        "54 Mb/s PPDU was then above the -40 dBr reference at 30 MHz, by "
+        "4.6 dB at M = 4 and 3.1 dB at M = 8 (§2.2). The default is now a "
+        "100 ns transition, 2 M samples, which is 7.9 dB or more under the "
+        "three references; `window=0`, by asking, still exceeds the last by "
+        "those margins. The three references aren't checked against IEEE's "
+        "text and aren't the whole mask, so this isn't a mask result. Of "
+        "the window, only T_TR is checked: not its shape or position. At "
+        "M = 1 nothing past 10 MHz can be represented. wfmgen's ofdm source "
         "takes the same default: its samples equal `Wlan`'s at M = 1, 2 "
         "and 4 (`test_the_default_window_is_the_standards_100_ns` in "
         "`src/doppler/wfm/tests/test_ofdm_source.py`, and the C pin "
-        "`test_the_default_window_is_the_standards_100_ns`), so the mask "
-        "result carries over to it (#3190).",
+        "`test_the_default_window_is_the_standards_100_ns`), so §2.2's "
+        "levels are its levels too (#3190).",
     )
     R.find(
         "mask_peak_reference_biased",
@@ -345,18 +359,25 @@ def review() -> None:
         "the first sample past it; a receiver sampling 8 M early pays from "
         "w > 8 M. The header's sentence (above 16 M the cross-fade reaches "
         "the body) is the first case; §2.1 gives both, so a caller choosing "
-        "a window above the standard's 2 M can read its cost here.",
+        "a window above the default 2 M can read its cost here.",
     )
     R.find(
         "annex_i_not_transcribed",
         "GAP",
-        "Annex I's stage-by-stage example (the SIGNAL and Data bits, their "
-        "coded and interleaved forms, the subcarrier values and the time "
-        "samples), the FCS byte order over its PSDU, and the pilot polarity "
-        "against Eq. 17-25's printed values are not held: the text is not "
-        "transcribed in the tree. The PPDU is held against an in-build "
-        "oracle and the tables against their printed forms instead (C "
-        "sections 9, 10c). #3148.",
+        "Matching IEEE 802.11 is not established here. Annex I's example "
+        "isn't in the tree (#3148): its last public pass, downstream, is "
+        "v0.84.0's, and covers 36 Mb/s. The other seven rates have no "
+        "whole-PPDU check against the standard. C section 13 compares all "
+        "eight, to the finished samples, with a chain written in the test "
+        "from other published documents and, where none prints a rule, "
+        "from values checked by hand against IEEE (#3109). Its 127 pilot "
+        "signs are printed in ETSI TS 101 475 V1.3.1, 5.6, which has no "
+        "SIGNAL field: that SIGNAL takes the first is not checked. Nor are "
+        "the SERVICE bits' value, the order of an octet's bits, which bits "
+        "are scrambled, the window's shape and position, the spectral mask, "
+        "flatness, or the constellation error's limits and method in "
+        "IEEE's text, or the MAC header's layout. The missing checks are "
+        "in #3528.",
     )
     R.md()
 
@@ -387,8 +408,9 @@ def limits(live, power) -> None:
     m2 = next(r for r in live["mask"] if int(r["window_m"]) == 2)
     R.limit(
         m0["dbr_30"] - MASK_DB[2] >= 3 * m0["se_db"],
-        "unwindowed at M = 4 is above the -40 dBr point at 30 MHz by at "
-        "least three standard errors",
+        "54 Mb/s, M = 4, live check: unwindowed, the level at 30 MHz is "
+        "above -40 dBr by at least three standard errors (an unchecked "
+        "reference level, not a mask result)",
         by="wlan_tx_quality --check",
         control="the window-2M row",
         red="a window planted on the w = 0 render: red",
@@ -398,8 +420,10 @@ def limits(live, power) -> None:
             MASK_DB[i] - m2[f"dbr_{f}"] >= 3 * m2["se_db"]
             for i, f in enumerate(("11", "20", "30"))
         ),
-        "the standard's 2 M transition at M = 4 is under every mask point "
-        "by at least three standard errors",
+        "54 Mb/s, M = 4, live check: with the default 2 M window, the "
+        "levels at 11, 20 and 30 MHz are under -20, -28 and -40 dBr by at "
+        "least three standard errors (unchecked reference levels at three "
+        "frequencies, so not a pass of any mask)",
         by="wlan_tx_quality --check",
         control="the unwindowed row",
         red="the window silently dropped: red",
@@ -436,47 +460,92 @@ def build(write: bool = True) -> Report:
     R.md("### Claim coverage")
     R.md()
     R.md(
-        "Every prose claim of the header was mapped onto the C test before "
-        f"anything was measured ({R.ref('wlan_inventory_pins_added')}):"
+        "What holds each group of the header's claims "
+        f"({R.ref('wlan_inventory_pins_added')}). Each source is cited for "
+        "what it prints. A match with one of them supports a claim, and "
+        "doesn't show that the library meets IEEE 802.11:"
     )
     R.md()
     R.table(
-        ["claims", "where pinned", "proof"],
+        ["claims", "where held", "evidence, and the wrong case"],
         [
             [
-                "the standard's tables against their printed form (RATE "
-                "bits, L-STF, L-LTF, encodings, 2/3 and 3/4 masks); perm2 "
-                "re-derived",
-                "C section 9",
-                "a sign-flip and a wrong-mask control",
+                "RATE bits; L-STF and L-LTF; encodings and K_MOD; 3/4 "
+                "puncturing; both permutations",
+                "C sections 2, 9 and 13",
+                "printed in ETSI ES 202 663 V1.1.0 (a final draft), table "
+                "3 (RATE), and TS 101 475 V1.3.1, 5.3.2, 5.4, 5.5 and "
+                "5.7.1 (the rest); a wrong value in each table",
             ],
             [
-                "the eight Table 17-6 pairs, mbps both ways, the other "
-                "eight refused",
-                "C section 1",
-                "a 37 Mb/s control row",
+                "2/3 puncturing; the SIGNAL field's bit order",
+                "C sections 2, 5 and 13",
+                "checked by hand against IEEE (#3109); a wrong list, and "
+                "LENGTH read the other way",
             ],
             [
-                "the chain stage by stage: scrambler, FCS, SIGNAL and Data "
-                "bits, BCC, interleaver, mapper",
-                "C sections 2-7, 11",
-                "recurrences, catalogue CRC, inverses",
+                "the eight rates: modulation, code rate, N_BPSC, N_CBPS, "
+                "N_DBPS and Mb/s, both ways; the other eight refused",
+                "C sections 1 and 13",
+                "printed in Keysight 5988-3762, table 3.1.1 (p. 26), all "
+                "at 20 MHz; in EN 302 663 V1.3.1, table C.1, at 10 MHz "
+                "(not N_BPSC); in ES 202 663, table 3, the Mb/s at both; "
+                "a wrong value in each column",
             ],
             [
-                "the PPDU's layout, pilots, unit power, oversampling "
-                "x_M[Mn] = x_1[n], and window",
+                "the scrambler's 127 states, both ways",
+                "C sections 3 and 11",
+                "printed in TS 101 475, 5.2 (one example) and 5.6 (the "
+                "all-ones state); math for the rest, a register written "
+                "in the test; the next state's sequence",
+            ],
+            [
+                "the FCS",
+                "C section 4; `test_wlan_stages.py`",
+                "math: the CRC's catalogue value and zlib; a changed bit",
+            ],
+            [
+                "every Data bit, point, pilot and null subcarrier at all "
+                "eight rates, at the least and most padding, 1 to 4095 "
+                "octets",
+                "C section 13",
+                "printed values through a chain written in the test, and "
+                "a naive DFT; the pilots' p_n printed in TS 101 475, 5.6 "
+                "(SIGNAL's place in them not checked); a wrong state, "
+                "octet, point, pilot, sign, start and period",
+            ],
+            [
+                "the layout, unit power, oversampling x_M[Mn] = x_1[n], and "
+                "where a window reaches",
                 "C sections 8, 10, 10b, 10c, 10e",
-                "naive DFT; half-sample shift control",
+                "math; a half-sample shift, another scale, one sample "
+                "more of window",
             ],
             [
-                "the object's ranges and every `_why` sentence; layout "
-                "refusals leave the modulator untouched",
-                "C sections 10d, 10f",
-                "minimal pair per refusal",
+                "the object's ranges and refusals; a refusal leaves the "
+                "output, and the modulator, untouched",
+                "C sections 10d, 10f and 12",
+                "our own rules: one argument differs from a call that is "
+                "accepted",
             ],
             [
-                "Annex I stage by stage; pilot polarity in print",
-                "not held",
+                "wfmgen's `ofdm` source: 20, 10 and 5 MHz clocks at all "
+                "eight rates",
+                "`test_wfm_ofdm_bridge.c`; `test_ofdm_source.py`",
+                "10 MHz durations printed in EN 302 663, table C.2; 20 "
+                "and 5 MHz by scaling the clock; the next clock's time",
+            ],
+            [
+                "wfmgen and `Wlan` agree on every face and rate; defaults; "
+                "the longest PSDU; resume",
+                "the same two files",
+                "our own code only: it holds nothing to a standard; "
+                "another rate, value, octet or sample",
+            ],
+            [
+                "whole PPDUs against IEEE 802.11; SIGNAL's p_0; the rest of "
+                "the rules the finding lists",
+                "not checked here",
                 f"{R.ref('annex_i_not_transcribed')}",
             ],
         ],
@@ -489,6 +558,13 @@ def build(write: bool = True) -> Report:
 
     R.executive(
         "Wlan",
+        scope=(
+            "That covers the in-tree limits in section 4 only. "
+            "**Matching IEEE 802.11 is not certified**: Annex I isn't "
+            "tested here (its last public pass is v0.84.0's, at 36 Mb/s), "
+            "and the other seven rates and SIGNAL's pilot sign still need "
+            "independent checks."
+        ),
         source=(
             "Generated by `validate.py` in this folder. Sections 2.1 to 2.4 "
             "are measured in C by `native/validation/wlan_tx_quality.c`, "
@@ -497,20 +573,28 @@ def build(write: bool = True) -> Report:
             "Re-run to regenerate."
         ),
         takeaways=[
-            "**`Wlan`'s default window is the standard's 2 M and passes the "
-            "transmit mask** by 7.9 dB or more; `window=0`, by asking, reads "
-            "-35.4 dBr at 30 MHz against -40 at M = 4 "
+            "**`Wlan`'s default window is the 100 ns default, 2 M samples "
+            "(T_TR checked; its shape and position not).** At 54 Mb/s and "
+            "M = 4 it is 7.9 dB or more under three unchecked reference "
+            "levels (-20, -28 and -40 dBr at 11, 20 and 30 MHz); "
+            "`window=0`, by asking, reads -35.4 dBr at 30 MHz. Three "
+            "frequencies aren't a mask, so this isn't a mask result "
             f"({R.ref('default_window_fails_mask')}; wfmgen's ofdm source "
             "takes the same default).",
             "**A window is free up to the 16 M guard interval** for a "
             "receiver taking the last 64 M samples, exactly; past it the "
             "error grows to -25 dB near 24 M, and an early receiver pays "
             f"from 8 M ({R.ref('window_cost_by_rx_timing')}, §2.1).",
-            "**Every header claim is pinned in C beside a control**, and a "
-            "layout refused by its arguments leaves the modulator "
-            f"untouched ({R.ref('wlan_layout_window_refused_late')}).",
-            "**Conformance stops at the printed tables**: Annex I's worked "
-            "PPDU is not transcribed "
+            "**All eight rates are compared with a chain written in the "
+            "test**, every Data bit, point, pilot and null subcarrier, to "
+            "the finished samples (C section 13). The chain uses other "
+            "published documents' values, so it supports the rules and "
+            "doesn't show conformance "
+            f"({R.ref('wlan_inventory_pins_added')}).",
+            "**What isn't checked**: SIGNAL's place in the pilot signs, four "
+            "of the Data field's rules, the window's shape and position, "
+            "the mask, flatness, constellation error in IEEE's text, the "
+            "MAC header's layout, and whole PPDUs against the standard "
             f"({R.ref('annex_i_not_transcribed')}).",
         ],
     )

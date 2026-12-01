@@ -1078,13 +1078,16 @@ default. `--gap N` is `N` idle samples after each PPDU. A source with `--snr`
 puts its noise in the gap too, at the variance the PPDU carries, so a gap is
 a silent stretch of the channel and not a hole in it.
 
-The default window is what meets the 802.11 transmit mask when oversampled.
-Measured at `fs` = 80 MHz (`M` = 4): `--window 0` reads -35.4 dBr at 30 MHz
-against the mask's -40, and the default window of 2 `M` samples (8 there)
-passes every point; the measurement is in
+The default window is the 100 ns default (`T_TR` checked; its shape and
+position are not). It isn't proof that the signal meets the 802.11 transmit
+mask. Measured at 54 Mb/s and `fs` = 80 MHz (`M` = 4), at 11, 20 and 30 MHz
+only: `--window 0` reads -35.4 dBr at 30 MHz, above a reference of -40, and
+the default window of 2 `M` samples (8 there) is under the references at all
+three (-20, -28 and -40 dBr). The references aren't checked against the
+standard's text, and three frequencies aren't a whole mask; the measurement is in
 `src/doppler/wlan/tests/validation/wlan/results.md` (finding
-`default_window_fails_mask`). At 40 MHz the mask is representable to 20 MHz
-only, since 30 MHz is above Nyquist.
+`default_window_fails_mask`). At `fs` = 40 MHz nothing past 20 MHz can be represented, so the
+30 MHz level can't be measured there.
 
 ```sh
 wfmgen --type ofdm --fs 40e6 --bandwidth 20e6 --wlan 54 --gap 400 \

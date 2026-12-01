@@ -1,5 +1,5 @@
 ---
-description: "The IEEE 802.11 OFDM PHYs as presets over the general OFDM modulator, proposed: the minimal MAC, the coding chain, which existing objects each block composes, how a preset is proven once the standard's text is in hand, and wfmgen's ofdm waveform type"
+description: "The IEEE 802.11 OFDM PHYs as presets over the general OFDM modulator: the minimal MAC, the coding chain, which existing objects each block composes, how a preset is proven once the standard's text is in hand, and wfmgen's ofdm waveform type"
 ---
 
 # IEEE 802.11 OFDM PHYs, and wfmgen's `ofdm` type
@@ -13,8 +13,9 @@ its state and its proofs.*
 
     The 802.11 non-HT builders are built: `wlan` (C and Python) on the
     general modulator `ofdm` gives the rate table, the minimal MAC, the
-    coding chain, the layout and the PPDU. Not built: wfmgen's `ofdm`
-    waveform type (section 5) and the HT, VHT and HE flavors. "What exists, and what does not" in
+    coding chain, the layout and the PPDU. wfmgen's `ofdm` type is built, with
+    `--wlan N` (section 5), except for its `standard`, `layout`, `mcs` and
+    `gi` fields. Not built: those, and the HT, VHT and HE flavors. "What exists, and what does not" in
     section 4 says which blocks have a home today. Section 10 lists what
     is decided and what is open; sections 8 and 9 list what is not known.
 
@@ -27,9 +28,8 @@ its state and its proofs.*
     number section 9 does not mark checked.
 
     Annex I.1's worked example (the 100-octet PSDU at 36 Mb/s, every stage)
-    is run against each release by the downstream conformance driver, which
-    reports a failure as an issue in this repository; the release of
-    2026-11-19 passed it. The stage-by-stage comparison is recorded on
+    was run downstream, outside this repository. The last public record is
+    v0.84.0's pass. It covers that one rate. The comparison is recorded on
     [#3148](https://github.com/doppler-dsp/doppler/issues/3148). This tree holds the
     Annex I example in no test.
     What its own tests hold is listed in section 7.
@@ -120,9 +120,8 @@ symbol; `N_SYM` OFDM symbols in the Data field.
     primitive where a second user is plausible, and only otherwise inside
     the 802.11 component.
 1. **Bit-exact where the standard gives bits, to the printed precision
-    where it gives samples**, against the standard's own example, when the
-    text is in hand (section 7). Annex I is the anchor: the downstream
-    conformance driver runs it against each release (section 7).
+    where it gives samples**, against the standard's own example, when the text is in hand (section 7). Annex I is the anchor, and it is
+    run downstream (section 7).
 1. **0 dBFS is unit average power**, as for every wfmgen source. An
     802.11 PPDU's fields are normalized by the standard to equal power, so
     one scale factor serves the whole PPDU.
@@ -180,8 +179,9 @@ nothing more. A source's `mac` field selects one of three modes:
 - **The header** in `data` mode is given as raw octets (`mac_header`), or,
     as a convenience over the same octets, as the fields of a data frame's
     header: Frame Control, Duration/ID, three addresses and Sequence
-    Control, 24 octets. A header with more (a fourth address, QoS Control,
-    HT Control) is given as raw octets. Which form the first slice declares
+    Control, 24 octets. The C and Python builders take raw octets of any
+    length that fits; wfmgen takes 24 or 30 and refuses the rest. Neither
+    length is checked against the text (section 9). Which form the first slice declares
     is section 10's.
 - **The FCS** is the library's parametric CRC with the FCS's
     parameters (the catalogue's CRC-32/ISO-HDLC is the candidate; the
@@ -271,11 +271,12 @@ rectangular one, by asking.
 
 **What a default caller sees.** The symbol boundaries are cross-faded over
 `2 * M` samples and the PPDU is `2 * M` samples longer (`dp_wlan_ppdu_len`
-adds the window); at `M = 1` that is 2 samples. The transmit mask passes
-every point by at least 7.9 dB at `M = 4` (finding
-`default_window_fails_mask` in
-`src/doppler/wlan/tests/validation/wlan/results.md`), where the rectangular
-window fails the 30 MHz point. The tests that pin `M = 1` bit-identity
+adds the window); at `M = 1` that is 2 samples. At 54 Mb/s and `M = 4` it
+is at least 7.9 dB under three reference levels, at 11, 20 and 30 MHz
+(finding `default_window_fails_mask` in
+`src/doppler/wlan/tests/validation/wlan/results.md`), and the rectangular
+window is above the one at 30 MHz. Those levels aren't checked against the
+text, and three frequencies aren't a whole mask, so this isn't a mask result. The tests that pin `M = 1` bit-identity
 against a committed PPDU state `window = 0`.
 
 **The wfmgen face.** `wfm_source_t.window` is a `size_t` whose manifest
@@ -523,21 +524,20 @@ saying why.
 
 ### The faces
 
-Fields proposed on a source, all refused for any other type, in the one
-validator every face asks (`dp_wfm_source_to_synth_error`,
+Fields of a source, all refused for any other type, in the one validator every face asks (`dp_wfm_source_to_synth_error`,
 `wfm_synth_bridge.c`, which calls `dp_wfm_scene_error`):
 
 | field            | meaning                                                                                            |
 | ---------------- | -------------------------------------------------------------------------------------------------- |
-| `standard`       | `none` or a preset name; a preset fixes every field below that the standard fixes                  |
+| `standard`       | NOT BUILT. `none` or a preset name; a preset fixes every field below that the standard fixes       |
 | `bandwidth`      | channel bandwidth in Hz; the segment's `fs` is an integer multiple of it, or the source is refused |
 | `constellation`  | `bpsk`, `qpsk`, `qam16`, `qam64`, or `auto` (the default; "Zero config" below)                     |
 | `code_rate`      | `1/2`, `2/3`, `3/4`, `5/6`, or `auto`; a pair Table 17-4 does not list is refused                  |
 | `scrambler_init` | the 7-bit initial state; section 10                                                                |
-| `layout`         | `standard = none` only: the modulator's layout ([ofdm](ofdm.md), section 4)                        |
+| `layout`         | NOT BUILT. `standard = none` only: the modulator's layout ([ofdm](ofdm.md), section 4)             |
 | `mac`            | `none`, `fcs`, `data`, or `auto` (`fcs`): how the caller's octets become the PSDU (section 3)      |
 | `mac_header`     | `data` mode: the MAC header octets; a field form is section 10's                                   |
-| `mcs`, `gi`      | HT and later only; they arrive with section 6's rows 4 and 5                                       |
+| `mcs`, `gi`      | NOT BUILT. HT and later only; they arrive with section 6's rows 4 and 5                            |
 
 **A layout is a structure of arrays**, which the composer's source fields
 cannot hold as flat rows, so it follows the one precedent for a structured
@@ -620,7 +620,7 @@ before any C.
   "segments": [
     {
       "type": "ofdm", "fs": 20e6,
-      "standard": "802.11a", "bandwidth": 20e6,
+      "bandwidth": 20e6,
       "constellation": "qam16", "code_rate": "3/4",
       "data": "pn:800:15", "data_len": 800
     }
@@ -628,8 +628,7 @@ before any C.
 }
 ```
 
-`standard`, `bandwidth`, `constellation` and `code_rate` are proposals;
-every other key is today's. The caller's octets are the existing payload
+Every key here is built. The caller's octets are the existing payload
 data source, `data_len` bits per PPDU and one PPDU per frame, as a DSSS burst
 is one burst per frame; `mac` says what they are (section 3).
 
@@ -846,12 +845,13 @@ For each of the eight N, a source with `wlan = N` renders output
 byte-identical to the source spelled with its `constellation` and
 `code_rate`, same seed. That holds the expansion, not the content.
 
-The content of a PPDU is held in this tree by `test_wlan_core.c` section 10b,
-which runs the 36 Mb/s PPDU (16-QAM, 3/4) only, against the Annex I scaling.
-The other seven rates are held by the per-stage unit tests (the RATE bits, the
-puncture masks, the permutation, the constellation encodings) and by no
-whole-PPDU check; the downstream comparison recorded on #3148 is outside
-this repository.
+The content of a PPDU is held in this tree by `test_wlan_core.c` section 13,
+at all eight rates and to the finished samples, against a chain written in
+the test. The comment above `ref_rate_t` there says which published document
+prints each of its rules, and which rules aren't checked. None of those
+documents is IEEE 802.11, so it isn't a whole-PPDU check against the
+standard. The comparison recorded on #3148 is outside this repository, and
+covers 36 Mb/s.
 
 #### The 36 Mb/s PPDU
 
@@ -1123,8 +1123,9 @@ boundaries: each OFDM symbol is a burst of finite length, so its subcarriers
 carry sin(x)/x sidelobes falling as 1/f, and a window replaces the burst's edge
 with a raised-cosine one, whose sidelobes fall faster. The unit test shows the
 power at four out-of-band frequencies is lower with a window than without. The
-802.11 transmit spectral mask bounds the signal, and no preset claims the mask
-is met.
+802.11 transmit spectral mask bounds the signal. Nothing here shows that a
+PPDU meets it: the report's levels are at three frequencies, against
+reference levels that aren't checked against the text (section 9).
 
 **`window` at fs.** `window` is in samples at the output rate `fs`, not at the
 bandwidth clock. Every C function here counts output samples
@@ -1293,16 +1294,18 @@ own proofs are on [its page](ofdm.md) and need no standard. What follows
 holds a preset to a standard, and the tables are
 transcribed from the text (section 9).
 
-**What holds what.** Annex I.1's worked example is run against each release
-by the downstream conformance driver, and the release of 2026-11-19 passed it, every stage
-including the time-domain samples at the library's unit-power scale
+**What holds what.** Annex I.1's worked example was run downstream. The last
+public record is v0.84.0's pass, at every stage including the time-domain samples at the library's unit-power scale
 ([#3148](https://github.com/doppler-dsp/doppler/issues/3148)). The tree's
 own tests hold the RATE bits, both training sequences, the constellation
 encodings, the 2/3 and 3/4 puncture lists, the catalogue check value of the
 FCS, and the second permutation by its worked 16-QAM example and by a
 re-derivation of Eq. (17-16) and (17-17) for every index of all four pairs.
-The pilot polarity sequence and Tables I-17 and I-18 are not held in the
-tree. Where the tests pin only what is derivable (a layout's structure, the
+The 127 pilot signs are held against the ones ETSI TS 101 475 V1.3.1, 5.6,
+prints; that SIGNAL takes the first isn't checked, because that document has
+no SIGNAL field. Section 13 of the test runs all eight rates to the finished
+samples against a chain written from published documents, none of them IEEE's.
+Tables I-17 and I-18 are not held in the tree. Where the tests pin only what is derivable (a layout's structure, the
 lengths, the round trip of the coding chain's own inverses), they claim no
 conformance.
 
@@ -1395,6 +1398,13 @@ no conformance.
 | constellation bit encoding: BPSK, QPSK, 16-QAM, 64-QAM                                                                                                                                        | Figure 17-10, Tables 17-15 to 17-18                                        | checked; held as relabels of the library's maps (section 4)                                                                                                                                                                                                 |
 | L-STF and L-LTF sequences and the √(13/6) factor                                                                                                                                              | 17.3.3, Eq. (17-6), (17-8)                                                 | checked; the per-field scale is `1/√52`, unit average power, derived (goal 5)                                                                                                                                                                               |
 | window, `T_TR` about 100 ns                                                                                                                                                                   | 17.3.2.5                                                                   | checked                                                                                                                                                                                                                                                     |
+| window, its shape and where it is                                                                                                                                                             | 17.3.2.5                                                                   | unchecked                                                                                                                                                                                                                                                   |
+| pilot polarity `p_0` to `p_126`                                                                                                                                                               | Eq. (17-25)                                                                | unchecked. ETSI TS 101 475 V1.3.1, 5.6, prints the same 127 values the tests hold                                                                                                                                                                           |
+| SIGNAL takes `p_0`, and the first Data symbol `p_1`                                                                                                                                           | 17.3.5.10                                                                  | unchecked, and no document the tests use prints it                                                                                                                                                                                                          |
+| the 48 points fill the data subcarriers from -26 up                                                                                                                                           | 17.3.5.10                                                                  | unchecked. ETSI TS 101 475 V1.3.1, 5.6, prints the same order                                                                                                                                                                                               |
+| Data field: SERVICE, PSDU, tail, pad; 16 SERVICE bits and 6 tail bits                                                                                                                         | 17.3.5                                                                     | unchecked. ETSI EN 302 663 V1.3.1, figure C.1, prints the same order and sizes                                                                                                                                                                              |
+| Data field: SERVICE is zeros, each octet goes least significant bit first, and SERVICE and the pad are scrambled with the PSDU                                                                | 17.3.5                                                                     | unchecked, and no document the tests use prints it                                                                                                                                                                                                          |
+| Data field: each field coded from a zero register, six zero tail bits that aren't scrambled                                                                                                   | 17.3.5                                                                     | unchecked. ETSI TS 101 475 V1.3.1, 5.3.1.1, prints the same for HIPERLAN/2                                                                                                                                                                                  |
 | transmit mask corner points; flatness limits; relative constellation error limits                                                                                                             | 17.3.9.3, 17.3.9.7                                                         | unchecked                                                                                                                                                                                                                                                   |
 | Annex I example: 100 octets, 36 Mb/s                                                                                                                                                          | Annex I                                                                    | checked                                                                                                                                                                                                                                                     |
 | Annex I example: `SCRAMBLER_INITIAL_VALUE` 54                                                                                                                                                 | I.1.5.2                                                                    | checked; see the note below                                                                                                                                                                                                                                 |
@@ -1479,9 +1489,10 @@ drift.
 
 ### Open
 
-1. **The rows section 9 marks unchecked** (the MAC frame format, the mask
-    and accuracy limits). Annex I's stage-by-stage example is run against
-    each release by the downstream conformance driver (section 7); what the
+1. **The rows section 9 marks unchecked** (among them the MAC frame format, the mask and accuracy limits, the pilot
+    polarity and the Data field's rules), in
+    [#3528](https://github.com/doppler-dsp/doppler/issues/3528). Annex I's example was run
+    downstream; the last public record is v0.84.0's (section 7). What the
     tree holds itself is listed there, and no preset is certified by this
     page alone.
 

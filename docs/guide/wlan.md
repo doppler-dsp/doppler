@@ -27,12 +27,16 @@ SIGNAL and Data, with no window, at M = 1 (at the least and the most padding
 and at 1 and 4095 octets, among others) and at M = 2 (100 octets). None of
 the documents it uses is IEEE's, and some only repeat IEEE's values, so it
 supports the rules and doesn't show that the library meets IEEE 802.11. The
-5/6 code rate is Clause 19's and is not checked. Annex I.1's
-worked example, at 36 Mb/s, was run downstream, and the last public record is
-v0.84.0's pass; this tree holds none of Annex I's tables, so the example is
-not a test here
-([#3148](https://github.com/doppler-dsp/doppler/issues/3148)). The other
-seven rates have no whole-PPDU check against the standard.
+5/6 code rate is Clause 19's and is not checked. The maintainer reports
+(2026-12-01) that everything in the release named in the certification report
+(`src/doppler/wlan/tests/validation/wlan/results.md`) passed independent
+conformance testing. The cases, method and tolerances aren't recorded here.
+That covers that release and no change since, so matching IEEE 802.11 still
+isn't certified for this commit. An earlier result, v0.84.0's, is Annex I.1's
+worked example at 36 Mb/s, run downstream
+([#3148](https://github.com/doppler-dsp/doppler/issues/3148)). This tree holds
+none of Annex I's tables, so the example is not a test here. No whole-PPDU
+check against the standard is recorded here for the other seven rates.
 
 ## A rate
 

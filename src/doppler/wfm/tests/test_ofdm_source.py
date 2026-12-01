@@ -74,6 +74,11 @@ REFUSALS = {
         ["--code-rate", "3/4"],
         "is a spelling of constellation and code_rate",
     ),
+    "wlan-with-a-whole-pair": (
+        {**_OK, "constellation": "qam16", "code_rate": "3/4"},
+        ["--constellation", "qam16", "--code-rate", "3/4"],
+        "is a spelling of constellation and code_rate",
+    ),
     "constellation-alone": (
         {
             **{k: v for k, v in _OK.items() if k != "wlan"},
@@ -426,6 +431,24 @@ _DEFAULTS = {
 }
 
 
+def _faces(given: dict, tmp_path) -> list[np.ndarray]:
+    """An ofdm source with only ``given`` set, from keywords, JSON and the
+    command line, in that order."""
+    seg = {"type": "ofdm", **given}
+    flags = []
+    for k, v in seg.items():
+        flags += ["--" + k.replace("_", "-"), str(v)]
+    p, out = _cli(flags, tmp_path)
+    assert p.returncode == 0, p.stderr
+    scene = json.dumps({"version": 1, "segments": [seg]})
+    composed = Composer.from_json(scene).compose()
+    return [
+        Synth(**_kwargs(seg)).steps(len(composed)),
+        composed,
+        np.fromfile(out, np.complex64),
+    ]
+
+
 @pytest.mark.parametrize("option", _DEFAULTS)
 def test_each_default_is_the_same_source_given_explicitly(option, tmp_path):
     """Leaving an option out is giving its default, on every face.
@@ -436,18 +459,7 @@ def test_each_default_is_the_same_source_given_explicitly(option, tmp_path):
     default, other, also = _DEFAULTS[option]
 
     def faces(given: dict) -> list[np.ndarray]:
-        seg = {"type": "ofdm", "seed": 5, **given}
-        flags = []
-        for k, v in seg.items():
-            flags += ["--" + k.replace("_", "-"), str(v)]
-        p, out = _cli(flags, tmp_path)
-        assert p.returncode == 0, p.stderr
-        scene = json.dumps({"version": 1, "segments": [seg]})
-        return [
-            Synth(**_kwargs(seg)).steps(1900),
-            Composer.from_json(scene).compose(),
-            np.fromfile(out, np.complex64),
-        ]
+        return _faces({"seed": 5, **given}, tmp_path)
 
     bare = faces(also)
     given = faces({**also, option: default})
@@ -456,6 +468,93 @@ def test_each_default_is_the_same_source_given_explicitly(option, tmp_path):
         assert len(left_out) >= 480  # the first Data symbol is in it
         np.testing.assert_array_equal(left_out, explicit)
         assert not np.array_equal(left_out, control)
+
+
+#: each rate's pair, read from the table, in the source's spelling
+_PAIRS = {
+    w.rate_mbps: (c, f"{r[1]}/{r[2]}")
+    for c in ("bpsk", "qpsk", "qam16", "qam64")
+    for r in ("r12", "r23", "r34", "r56")
+    if (w := Wlan(constellation=c, code_rate=r)).rate_mbps
+}
+
+
+@pytest.mark.parametrize("mbps", RATES_MBPS)
+def test_a_preset_is_its_pair_and_every_default(mbps, tmp_path):
+    """``--wlan N`` is its pair, and its pair with every default given, on
+    every face, and through a record and a live ``wlan``.
+
+    The library against itself. ``test_wfm_ofdm_bridge.c`` compares each
+    preset's samples with a reference that isn't the library's. The controls
+    are the other rates, none of which is this preset.
+    """
+    constellation, code_rate = _PAIRS[mbps]
+    pair = {"constellation": constellation, "code_rate": code_rate}
+    every = {
+        **pair,
+        "mac": "fcs",
+        "data": "pn:768:15",
+        "data_len": 768,
+        "scrambler_init": 0,
+        "seed": 0,
+        "bandwidth": 20e6,
+        "fs": 20e6,
+        "window": 2,
+        "gap": 0,
+    }
+    preset = _faces({"wlan": mbps}, tmp_path)
+    same = [_faces(pair, tmp_path), _faces(every, tmp_path)]
+    if mbps == 36:
+        same.append(_faces({}, tmp_path))  # the bare source
+        same.append(_faces({"fs": FS}, tmp_path))
+    for faces in [preset, *same]:
+        for got in faces:
+            np.testing.assert_array_equal(got, preset[0])
+    for other in RATES_MBPS:
+        if other != mbps:
+            control = Synth(type="ofdm", wlan=other).steps(len(preset[0]))
+            assert not np.array_equal(control, preset[0])
+
+    # a record holds the preset, and composes to the same samples
+    made = Composer([Segment(type="ofdm", wlan=mbps)])
+    record = made.to_json()
+    assert json.loads(record)["segments"][0]["wlan"] == mbps
+    np.testing.assert_array_equal(
+        Composer.from_json(record).compose(), preset[0]
+    )
+    # and a live wlan is the preset, read back as its pair
+    live = Synth(type="ofdm")
+    live.wlan = mbps
+    assert (live.constellation, live.code_rate) == (constellation, code_rate)
+    np.testing.assert_array_equal(live.steps(len(preset[0])), preset[0])
+
+
+@pytest.mark.parametrize("bandwidth", [10e6, 5e6])
+@pytest.mark.parametrize("mbps", RATES_MBPS)
+def test_a_preset_is_refused_off_20_mhz(mbps, bandwidth, tmp_path):
+    """A preset names a rate at 20 MHz, so every face refuses it at 10 and 5
+    MHz. The control is its pair there, which every face accepts."""
+    seg = {"type": "ofdm", "wlan": mbps, "bandwidth": bandwidth}
+    words = "wlan is the data rate at 20 MHz"
+    with pytest.raises(ValueError, match=words):
+        Synth(**seg).steps(8)
+    with pytest.raises(ValueError, match=words):
+        Composer([Segment(**seg)])
+    with pytest.raises(ValueError, match=words):
+        Composer.from_json(json.dumps({"version": 1, "segments": [seg]}))
+    flags = ["--type", "ofdm", "--wlan", str(mbps)]
+    p, _ = _cli([*flags, "--bandwidth", str(bandwidth)], tmp_path)
+    assert p.returncode == 2 and words in p.stderr, p.stderr
+    constellation, code_rate = _PAIRS[mbps]
+    for x in _faces(
+        {
+            "constellation": constellation,
+            "code_rate": code_rate,
+            "bandwidth": bandwidth,
+        },
+        tmp_path,
+    ):
+        assert np.any(x)
 
 
 # --- the default window (#3190) -------------------------------------------

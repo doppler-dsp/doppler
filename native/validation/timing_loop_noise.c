@@ -609,6 +609,23 @@ bn_law (double kk)
   return (4.0 * kk * ZETA * ZETA + 1.0) / (4.0 * ZETA * ZETA + 1.0);
 }
 
+/* A closed-loop row against the law: 8% of it or four standard errors,
+   whichever is wider, and no excursion past half a symbol. `--check` holds
+   its rows to this on every detector. The full run holds its rows to it on
+   the derivative only: rows of the Gardner and DTTL full runs are outside
+   the limit, and their causes are doppler#3524's. */
+static double
+law_tol (double law, double rse)
+{
+  return fmax (0.08 * law, 4.0 * rse);
+}
+
+static int
+law_held (double ratio, double law, double rse, double max_dev)
+{
+  return fabs (ratio - law) <= law_tol (law, rse) && max_dev <= 0.5;
+}
+
 /* Every phase, on the object `g_obj` names. Returns the failure count, or
    -1 when a run could not be made. */
 static int
@@ -805,17 +822,14 @@ measure (int check)
                    "%s,%s,%.1f,%.5f,%.6e,%.6e,%.6f,%.6f,%.6f,%.6f,"
                    "%.6f\n",
                    obj, name[p], esn0_db[g], bns[b], o.var, o.var_se, ratio,
-                   rse, law, fmax (0.08 * law, 4.0 * rse), o.max_dev);
-            if (check)
+                   rse, law, law_tol (law, rse), o.max_dev);
+            if ((check || g_ted == RATESYNC_TED_DERIVATIVE)
+                && !law_held (ratio, law, rse, o.max_dev))
               {
-                double tol = fmax (0.08 * law, 4.0 * rse);
-                if (fabs (ratio - law) > tol || o.max_dev > 0.5)
-                  {
-                    say ("  FAIL: Bn/bn %.3f is outside %.3f +- %.3f, or "
-                         "the loop slipped\n",
-                         ratio, law, tol);
-                    fails++;
-                  }
+                say ("  FAIL: Bn/bn %.3f is outside %.3f +- %.3f, or "
+                     "the loop slipped\n",
+                     ratio, law, law_tol (law, rse));
+                fails++;
               }
           }
 

@@ -587,10 +587,27 @@ Heap-allocated state, or NULL if a parameter is out of range or allocation fails
 
 **Note:**
 
-Caller must call [**dp\_ratesync\_destroy()**](ratesync__core_8h.md#function-dp_ratesync_destroy) when done. 
+Caller must call [**dp\_ratesync\_destroy()**](ratesync__core_8h.md#function-dp_ratesync_destroy) when done.
 
 
-
+The derivative detector, started by the estimator (it does not start itself): a rectangle at 8 samples a symbol, 3 samples late. The acquisition's length and quality threshold are this example's own values, not defaults; a caller sizes its own. 
+```C++
+>>> import numpy as np
+>>> from doppler.track import RateSync
+>>> syms = np.where(np.random.default_rng(3).integers(0, 2, 4000) > 0,
+...                 1.0, -1.0)
+>>> x = np.concatenate([np.zeros(3), np.repeat(syms, 8)]).astype(
+...     np.complex64)
+>>> rs = RateSync(sps=8.0, pulse="iandd", m=8, bn=0.005,
+...               ted="derivative")
+>>> rs.configure_acquisition(128, 0.1)  # 128 symbols, quality 0.1
+>>> y = np.array(rs.steps(x))
+>>> rs.lifecycle, rs.valid
+('tracking', True)
+>>> bool(np.all(np.abs(y.real[-1000:]) > 0.9))  # read in the eye
+True
+```
+ 
 
 
         

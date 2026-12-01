@@ -2245,8 +2245,12 @@ def review(d: Data) -> None:
         "claims RateSync's create refuses it), and the fallback when the "
         "data eye isn't finite. No plan the public API accepts is known to "
         "reach either; a scan of accepted plans found none, which is a "
-        "sample and not a proof. They are also the lines the coverage "
-        "gate counts as untested (#3521).",
+        "sample and not a proof (#3521). They are some of the changed "
+        "lines the coverage gate counts as untested at #3491: "
+        "`RateConverter_core.c` 2738, 2747 and 2750-2752, and the create "
+        "refusal behind them, `ratesync_core.c` 589 and 592-595. The "
+        "gate's other eight are allocation-failure branches, "
+        "`RateConverter_core.c` 2730-2733 and 2776-2779.",
     )
     R.find(
         "derivative_unchanging_symbols",
@@ -2770,6 +2774,13 @@ def build(write: bool = True) -> Report:
     R.executive(
         "RateSync",
         [
+            "**What the certification covers.** The limits below are all "
+            "noiseless, and none covers the derivative detector "
+            '(`ted="derivative"`) or 4 dB: that detector is opt-in and '
+            "not certified, and its 4 dB tests haven't run yet "
+            f"({R.ref('derivative_bandwidth_unmeasured')} is open). The "
+            "report tests RateSync standing alone and doesn't cover "
+            "AsyncDsssReceiver, whose timing loop always uses Gardner.",
             '**`lock_stat` answers "is the eye open", not "is this '
             'configuration usable"** — it does not separate a '
             "correctly-scaled loop from a 32x under-driven one "

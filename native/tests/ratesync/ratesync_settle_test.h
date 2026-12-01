@@ -39,7 +39,7 @@
 
 /* One run's configuration. Zero-initialize and set what differs: a zero
    `esn0_db` is read as no noise only when `noisy` is 0. */
-typedef struct
+typedef struct rs_run_s
 {
   int      pulse;
   double   sps;
@@ -81,8 +81,22 @@ typedef struct
   int      noise_only; /* 1: no signal, the noise alone (`noisy` set)     */
   /* 0: dp_tx_make(); 1: wfm_synth's BPSK (a rectangle at a whole sps,
      `tau` 0, its own PN data), its edges checked on the sps grid before
-     the run (rs_held_on_grid()). */
+     the run (rs_held_on_grid()). 2: the averaged rectangle
+     (`make`, dp_front_test.h): wfm_synth's symbols at `front_u` samples each,
+     doppler_channel at `clock_ppm`, the mean of each `front_d` from sample
+     `front_o`, after `pad` zeros. `sps` must be front_u / front_d, and the
+     data is `indep`'s signs alone. Its noise is set from the clean average
+     energy of symbols 0 .. `last`, before any noise is made. */
   int source;
+  /* Source 2's maker, rs_front_stimulus() (ratesync_front_test.h). A
+     pointer, so only a caller of it links the channel and the average. */
+  float _Complex *(*make) (const struct rs_run_s *r, size_t nsym,
+                           const int8_t *syms, size_t *n, double *eye,
+                           double *per);
+  size_t front_u, front_d, front_o;
+  size_t pad;       /* zeros before the stream, in RateSync's inputs, 0-7 */
+  double clock_ppm; /* positive brings symbols earlier                    */
+  size_t last;      /* source 2: the last symbol the run must read        */
 } rs_run_t;
 
 /* dp_awgn seeds its four words by SplitMix64, which adds C =
@@ -155,6 +169,31 @@ rs_stimulus (int source, size_t sps, uint32_t seed, size_t nsym,
   return x;
 }
 
+/* The clean stream's average energy over symbols 0 .. `last`, and each
+   symbol's in `es` when non-NULL (`nsym` of them). A sample belongs to the
+   symbol whose center is nearest, so zeros and start-up are in none. */
+static inline double
+rs_clean_energy (const float _Complex *x, size_t n, double eye, double per,
+                 size_t nsym, size_t last, double *es)
+{
+  double sum = 0.0;
+  for (size_t k = 0; es && k < nsym; k++)
+    es[k] = 0.0;
+  for (size_t i = 0; i < n; i++)
+    {
+      const double kk = floor (((double)i - eye) / per + 0.5);
+      if (kk < 0.0 || kk >= (double)nsym)
+        continue;
+      const double p = (double)(crealf (x[i]) * crealf (x[i])
+                                + cimagf (x[i]) * cimagf (x[i]));
+      if (kk <= (double)last)
+        sum += p;
+      if (es)
+        es[(size_t)kk] += p;
+    }
+  return sum / (double)(last + 1u);
+}
+
 /* What a run records, each pointer optional except `e`. */
 typedef struct
 {
@@ -181,6 +220,13 @@ typedef struct
   /* The largest |control| of the inputs since the last symbol, this one's
      included: what the readout's rate was, NAN if any was. */
   double *ctrl;
+  /* Source 2, both from the clean stream: each transmitted symbol's energy
+     (its `want + 40` symbols), and symbols 0 .. `last`'s average, which
+     set the noise. A symbol's energy is over the samples nearest its
+     center. At a fractional sps their count changes from symbol to symbol,
+     so compare averages of many. */
+  double *es;
+  double  es_avg;
   /* Read after EVERY input, so a loss and return between two symbols is
      in them, which `state` and `valid` can't show (rs_watch()). */
   long valid_in; /* inputs taken when first valid, -1 never               */
@@ -232,11 +278,20 @@ rs_run (const rs_run_t *r, size_t want, rs_rec_t *o)
   o->esn0_db    = NAN;
   o->valid_in   = -1;
   o->lost_in    = 0;
+  o->es_avg     = NAN;
   if (r->noisy && r->pulse != RATESYNC_PULSE_IANDD)
     return 0;
   if (r->noise_only && !r->noisy)
     return 0;
-  if (r->source
+  const int front = r->source == 2;
+  if (front
+      && (!r->make || r->pulse != RATESYNC_PULSE_IANDD || r->tau != 0.0
+          || r->noise_only || !r->front_d || r->front_u < 2u * r->front_d
+          || r->front_o >= r->front_d || r->pad > 7u
+          || r->sps != (double)r->front_u / (double)r->front_d
+          || r->last >= want))
+    return 0;
+  if (r->source && !front
       && (r->source != 1 || r->pulse != RATESYNC_PULSE_IANDD || r->tau != 0.0
           || r->sps != floor (r->sps) || r->sps < 2.0))
     return 0;
@@ -275,10 +330,18 @@ rs_run (const rs_run_t *r, size_t want, rs_rec_t *o)
         }
       dp_awgn_destroy (g);
     }
-  if (syms && r->source)
+  if (syms && front && pflip)
+    {
+      memcpy (syms, pflip, c.nsym * sizeof *syms);
+      x = r->make (r, c.nsym, syms, &n, &eye, &symper);
+      if (x)
+        o->es_avg
+            = rs_clean_energy (x, n, eye, symper, c.nsym, r->last, o->es);
+    }
+  else if (syms && r->source && !front)
     x = rs_stimulus (r->source, (size_t)r->sps, r->seed, c.nsym, pflip, syms,
                      &n, &eye, &symper);
-  else if (syms)
+  else if (syms && !r->source)
     x = dp_tx_make (&c, syms, &n);
   free (pflip);
   int ok = x != NULL;
@@ -317,8 +380,10 @@ rs_run (const rs_run_t *r, size_t want, rs_rec_t *o)
     {
       /* complex AWGN at the stated Es/N0: a unit-amplitude NRZ symbol
          carries energy sps in input samples, so sigma^2 = sps / gamma is
-         the noise power a sample */
-      const double sigma = sqrt (r->sps / pow (10.0, r->esn0_db / 10.0));
+         the noise power a sample. Source 2's rectangle carries less, by
+         where its edges fall: its own clean average sets it */
+      const double sigma = sqrt ((front ? o->es_avg : r->sps)
+                                 / pow (10.0, r->esn0_db / 10.0));
       /* the delivered Es/N0, from what is added: the signal's energy over
          its symbols, the noise's power a sample */
       double es = 0.0, pn = 0.0;
@@ -329,7 +394,7 @@ rs_run (const rs_run_t *r, size_t want, rs_rec_t *o)
           es += (double)(crealf (x[i]) * crealf (x[i])
                          + cimagf (x[i]) * cimagf (x[i]));
         }
-      es /= (double)c.nsym;
+      es = front ? o->es_avg : es / (double)c.nsym;
       if (r->indep)
         {
           /* dp_awgn's amplitude is per component: power 2 a^2 */

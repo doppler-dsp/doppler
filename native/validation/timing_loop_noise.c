@@ -108,6 +108,7 @@
 #include "doppler/estimation/estimation_core.h"
 #include "doppler/ratesync/ratesync_core.h"
 #include "doppler/symsync/symsync_core.h"
+#include "dp_ber_test.h"
 #include "dp_rng_test.h"
 #include "dp_tx_test.h"
 #include "ratesync/ratesync_front_test.h"
@@ -1112,7 +1113,11 @@ typedef struct
   size_t     n; /* outputs up to the last required symbol         */
   rs_score_t sc;
   rs_level_t lv;
-  rs_rec_t   r; /* its arrays are the caller's to free (p4_free()) */
+  /* The decision errors as dp_ber_test.h's instrument counts them: its own
+     alignment, by correlation, and its marker symbols left out. Both 0 when
+     it can't align. */
+  unsigned long ber_errors, ber_symbols;
+  rs_rec_t      r; /* its arrays are the caller's to free (p4_free()) */
 } p4_out_t;
 
 static void
@@ -1127,6 +1132,7 @@ p4_free (p4_out_t *o)
   free (o->r.valid);
   free (o->r.ctrl);
   free (o->r.es);
+  free (o->r.sent);
 }
 
 /* The chain's start-up ahead of RateSync, in its inputs: the channel's
@@ -1144,6 +1150,33 @@ p4_chain (const p4_cfg_t *c, size_t *chain)
                          / (double)P4_D);
   dp_doppler_channel_destroy (ch);
   return 1;
+}
+
+/* Count the decision errors from output `from` on with the shipped error
+   instrument. It takes the decisions and the symbols sent, and finds where
+   one sits in the other itself: the places rs_score() reads are no part of
+   it. */
+static void
+p4_count (const p4_cfg_t *c, p4_out_t *o, size_t from)
+{
+  float _Complex *rx    = (float _Complex *)malloc (o->n * sizeof *rx);
+  uint8_t        *truth = (uint8_t *)malloc (c->nsym);
+  if (rx && truth)
+    {
+      for (size_t i = 0; i < o->n; i++)
+        rx[i] = (float)o->r.dec[i];
+      for (size_t k = 0; k < c->nsym; k++)
+        truth[k] = o->r.sent[k] < 0;
+      dp_ber_t b;
+      dp_ber_init (&b, 2, 0);
+      (void)dp_ber_measure (&b, rx, o->n, truth, c->nsym, o->r.esn0_db, from,
+                            1, NULL);
+      o->ber_errors  = b.errors;
+      o->ber_symbols = b.symbols;
+      dp_ber_free (&b);
+    }
+  free (truth);
+  free (rx);
 }
 
 /* Judge what `o->r` holds. A bad case calls it again after changing the
@@ -1165,6 +1198,8 @@ p4_judge (const p4_cfg_t *c, p4_out_t *o)
                                     (double)c->nsym, P4_SPS);
   o->esn0_scored = NAN;
   o->at_4db      = 0;
+  o->ber_errors  = 0;
+  o->ber_symbols = 0;
   rs_level (&o->r, -1, last, &o->lv);
   if (!o->sc.n)
     return;
@@ -1172,6 +1207,7 @@ p4_judge (const p4_cfg_t *c, p4_out_t *o)
   o->first_sym      = o->r.sym[from];
   for (size_t i = from; i < o->n; i++)
     o->errors += o->r.dec[i] != o->r.truth[i];
+  p4_count (c, o, from);
   if (rs_level (&o->r, o->first_sym, last, &o->lv))
     {
       o->esn0_scored = o->r.esn0_db + o->lv.diff_db;
@@ -1220,8 +1256,9 @@ p4_run (const p4_cfg_t *c, p4_out_t *o)
   o->r.valid    = (unsigned char *)malloc (want);
   o->r.ctrl     = (double *)malloc (want * sizeof *o->r.ctrl);
   o->r.es       = (double *)malloc ((want + 40u) * sizeof *o->r.es);
+  o->r.sent     = (signed char *)malloc (want + 40u);
   if (!o->r.e || !o->r.pos || !o->r.sym || !o->r.dec || !o->r.truth
-      || !o->r.state || !o->r.valid || !o->r.ctrl || !o->r.es)
+      || !o->r.state || !o->r.valid || !o->r.ctrl || !o->r.es || !o->r.sent)
     {
       p4_free (o);
       return 0;
@@ -1241,8 +1278,8 @@ p4_header (void)
           "quality,ran,held,at_4db,within,valid_in,lost_in,flag_changes,"
           "first_valid,first_scored,early_steps,slips,lost,missing,whole,"
           "unknown,n,rms,mean,worst,errors,end_errors,esn0_db,esn0_scored_db,"
-          "level_tol_db,es_preset,es_scored,es_lo,es_hi,diff_db,diff_tol_db"
-          "\n");
+          "level_tol_db,es_preset,es_scored,es_lo,es_hi,diff_db,diff_tol_db,"
+          "ber_errors,ber_symbols\n");
 }
 
 static void
@@ -1258,10 +1295,11 @@ p4_row (const p4_cfg_t *c, const p4_out_t *o)
           o->sc.slips, o->sc.lost, o->sc.missing, o->sc.whole, o->sc.unknown,
           o->sc.n);
   printf ("%.17g,%.9g,%.9g,%ld,%ld,%.6f,%.6f,%.6f,%.9g,%.9g,%.9g,%.9g,"
-          "%.6f,%.6f\n",
+          "%.6f,%.6f,%lu,%lu\n",
           o->sc.rms, o->sc.mean, o->sc.worst, o->errors, o->end_errors,
           o->r.esn0_db, o->esn0_scored, o->level_tol, o->r.es_avg, o->lv.avg,
-          o->lv.lo, o->lv.hi, o->lv.diff_db, o->diff_tol);
+          o->lv.lo, o->lv.hi, o->lv.diff_db, o->diff_tol, o->ber_errors,
+          o->ber_symbols);
 }
 
 /* `--planned`: one run, its header and its row. 0 when it was made and
@@ -1442,6 +1480,11 @@ p4_check (int known)
           {
             p4_expect ("a run is held", ran && o.held);
             p4_expect ("its level is 4 dB", ran && o.at_4db);
+            /* the instrument skips its marker, so it counts fewer symbols
+               and no more errors than the places' own count */
+            p4_expect ("its errors are counted",
+                       o.ber_symbols > 0u && o.ber_errors > 0u
+                           && o.ber_errors <= (unsigned long)o.errors);
             rms[i] = o.sc.rms;
             unknown += o.sc.unknown;
           }

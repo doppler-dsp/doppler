@@ -204,6 +204,10 @@ typedef struct
   long           locked_at;  /* first declaration, -1 none              */
   long           handoff_at; /* first closed-loop symbol after a seed   */
   double         handoff;    /* its error from its whole symbol         */
+  /* Every transmitted symbol (+-1), the run's `want + 40` of them, as
+     sent: what an error counter that finds its own alignment takes as its
+     truth. */
+  signed char *sent;
   /* Each emitted symbol: where it is read against symbol 0's eye, in
      symbols, not wrapped; the transmitted symbol it reads (that place
      rounded); the decision, the sign of its real part; the transmitted
@@ -523,6 +527,8 @@ rs_run (const rs_run_t *r, size_t want, rs_rec_t *o)
           o->e[ne++] = d;
         }
     }
+  if (o->sent && syms)
+    memcpy (o->sent, syms, c.nsym);
   free (x);
   free (syms);
   if (!r->reuse)

@@ -422,7 +422,9 @@ mpsk_rx_m_out_ok (double cap, size_t m_out, int strict)
  * loses that lock detector's `cnt`/`locked` pair and the `tracking` bit of
  * the flags word, so `have_prev_idx` moves down to bit 0. The surviving
  * `car_lock` detector is an indicator, not a discriminator switch. */
-#define MPSK_RX_LOOPS_STATE_VERSION 7u
+#define MPSK_RX_LOOPS_STATE_VERSION                                           \
+  8u /* v8: the timing loop's child carries its detector                   \
+        (RATESYNC_LOOP_STATE_VERSION 4) */
 
   size_t dp_mpsk_rx_loops_state_bytes (const mpsk_rx_loops_t *l);
   void dp_mpsk_rx_loops_get_state (const mpsk_rx_loops_t *l, void *blob);

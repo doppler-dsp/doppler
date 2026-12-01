@@ -170,7 +170,9 @@ extern "C"
  * (v0.48.0 - v0.73.0), and v0.74.0 shipped this pool as v2. Each version
  * of a magic names one layout, so this pool steps past every number the
  * magic has carried (#2569; scripts/check_state_versions.py). */
-#define ASYNC_DSSS_POOL_STATE_VERSION 8u /* v8: the carry is a group of
+#define ASYNC_DSSS_POOL_STATE_VERSION 9u /* v9: its receivers' blobs grew
+                                              (ASYNC_DSSS_RECEIVER_STATE_VERSION
+                                              25); v8: the carry is a group of
                                               periods, and its receivers'
                                               blobs carry the exclusions'
                                               and picks' samples (ADRX

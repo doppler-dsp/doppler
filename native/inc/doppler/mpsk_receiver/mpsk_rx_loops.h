@@ -787,7 +787,9 @@ mpsk_rx_m_out_ok (double cap, size_t m_out, int strict)
  * the flags word, so `have_prev_idx` moves down to bit 0. The surviving
  * `car_lock` detector is an indicator, not a discriminator switch. */
 /** State-blob layout version for the loops. */
-#define MPSK_RX_LOOPS_STATE_VERSION 7u
+#define MPSK_RX_LOOPS_STATE_VERSION                                           \
+  8u /* v8: the timing loop's child carries its detector                   \
+        (RATESYNC_LOOP_STATE_VERSION 4) */
 
   /** @brief Bytes dp_mpsk_rx_loops_get_state() writes.
    *  @param l  Loops. Must be non-NULL.

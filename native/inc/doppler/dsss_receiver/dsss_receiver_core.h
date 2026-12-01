@@ -714,7 +714,7 @@ extern "C"
   /** @brief Magic tag ("DSRX") stamped in a receiver state blob. */
 #define DSSS_RECEIVER_STATE_MAGIC DP_FOURCC ('D', 'S', 'R', 'X')
   /** @brief Layout version of the receiver state blob. */
-#define DSSS_RECEIVER_STATE_VERSION 6u /* v6: the held symbols' store (#2469); v5: the dll child grew (DLL v16 to
+#define DSSS_RECEIVER_STATE_VERSION 7u /* v7: the MpskReceiver child grew (MPSK_RECEIVER_STATE_VERSION 8); v6: the held symbols' store (#2469); v5: the dll child grew (DLL v16 to
                                            v18: the window sum, the rate
                                            table, the last look's terms); v4:
                                            the search child is the

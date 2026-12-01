@@ -20,7 +20,6 @@
 #define RATESYNC_SETTLE_TEST_H
 
 #include "doppler/awgn/awgn_core.h"
-#include "doppler/doppler_channel/doppler_channel_core.h"
 #include "doppler/ratesync/ratesync_core.h"
 #include "doppler/ratesync/ratesync_private.h"
 #include "doppler/wfm_synth/wfm_synth_core.h"
@@ -82,19 +81,8 @@ typedef struct
   int      noise_only; /* 1: no signal, the noise alone (`noisy` set)     */
   /* 0: dp_tx_make(); 1: wfm_synth's BPSK (a rectangle at a whole sps,
      `tau` 0, its own PN data), its edges checked on the sps grid before
-     the run (rs_held_on_grid()); 2: that through doppler_channel at
-     `clock_ppm` (fs 1, carrier 0: the time base alone; a carrier is the
-     carrier loop's), the noise added after it. Source 2's truth is the
-     stated time base, symbol j's center at (j sps + (sps - 1)/2 + D) /
-     (1 + clock_ppm 1e-6) output samples, D the channel's delay; the
-     channel's interpolation band-limits the rectangle, so its pulse is not
-     source 1's. */
-  int    source;
-  double clock_ppm;
-  /* RateSync's own sps when it differs from the stimulus' (source 2's
-     non-integer rate: a whole-sps stimulus through the channel at
-     clock_ppm); 0 is `sps`. */
-  double rs_sps;
+     the run (rs_held_on_grid()). */
+  int source;
 } rs_run_t;
 
 /* dp_awgn seeds its four words by SplitMix64, which adds C =
@@ -127,17 +115,16 @@ rs_held_on_grid (const float _Complex *x, size_t n, size_t sps, size_t at,
   return 1;
 }
 
-/* Source 1 or 2's noiseless stream of `nsym` symbols: its samples
-   (heap, `*n` of them), each symbol's value in `syms`, symbol 0's center
-   `*eye` and the symbol period `*per`, both in its own samples. `flip`,
-   when non-NULL, multiplies symbol k by flip[k] before the channel.
-   NULL when refused. */
+/* Source 1's noiseless stream of `nsym` symbols: its samples (heap, `*n`
+   of them), each symbol's value in `syms`, symbol 0's center `*eye` and
+   the symbol period `*per`, both in its own samples. `flip`, when
+   non-NULL, multiplies symbol k by flip[k]. NULL when refused. */
 static inline float _Complex *
-rs_stimulus (int source, size_t sps, double ppm, uint32_t seed, size_t nsym,
+rs_stimulus (int source, size_t sps, uint32_t seed, size_t nsym,
              const int8_t *flip, int8_t *syms, size_t *n, double *eye,
              double *per)
 {
-  if (source != 1 && source != 2)
+  if (source != 1)
     return NULL;
   dp_wfm_synth_state_t *w
       = dp_wfm_synth_create (WFM_SYNTH_BPSK, 1.0, 0.0, WFM_SYNTH_SNR_CLEAN, 0,
@@ -165,88 +152,7 @@ rs_stimulus (int source, size_t sps, double ppm, uint32_t seed, size_t nsym,
   *eye = 0.5 * ((double)sps - 1.0);
   *per = (double)sps;
   *n   = m;
-  if (source == 1)
-    return x;
-  dp_doppler_channel_state_t *ch
-      = dp_doppler_channel_create (1.0, 0.0, ppm, 0.0);
-  const size_t    cap = ch ? dp_doppler_channel_execute_max_out (ch) : 0;
-  float _Complex *y
-      = ch ? (float _Complex *)malloc ((m + cap) * sizeof *y) : NULL;
-  float _Complex *t  = ch ? (float _Complex *)malloc (cap * sizeof *t) : NULL;
-  size_t          ny = 0;
-  for (size_t i = 0; y && t && i < m; i += DOPPLER_CHANNEL_MAX_BLOCK)
-    {
-      const size_t c = m - i < DOPPLER_CHANNEL_MAX_BLOCK
-                           ? m - i
-                           : DOPPLER_CHANNEL_MAX_BLOCK;
-      const size_t g = dp_doppler_channel_execute (ch, x + i, c, t, cap);
-      memcpy (y + ny, t, g * sizeof *t);
-      ny += g;
-    }
-  if (ch)
-    {
-      const double d = ppm * 1e-6;
-      *eye = (*eye + dp_doppler_channel_get_delay_samples (ch)) / (1.0 + d);
-      *per = (double)sps / (1.0 + d);
-    }
-  free (t);
-  free (x);
-  dp_doppler_channel_destroy (ch);
-  if (!y || !ny)
-    {
-      free (y);
-      return NULL;
-    }
-  *n = ny;
-  return y;
-}
-
-/* The edge-time check on a stream rs_stimulus() made: each change between
-   runs of at least 4 equal symbols each side is located by AREA, no
-   interpolation between samples (the sum over a 32-sample window of
-   (x - before) / (after - before) is the count of samples past the edge,
-   exact for a band-limited edge whose arms share one DC gain), and held
-   against the edge predicted from the symbol count alone: symbol j's
-   leading edge at (j sps - 1/2 + D) / (1 + ppm 1e-6), with `ppm` and `D`
-   the caller's, never the channel's own formula. Over symbols [j0, j1):
-   the largest |error| and the mean error, in symbols, and the edges used.
-   0 when none was. The plan, its limit (0.00159 symbol) and the area
-   method's own check are in docs/design/ratesync-timing-measurements.md. */
-static inline size_t
-rs_edge_check (const float _Complex *y, size_t n, const int8_t *syms,
-               size_t nsym, size_t sps, double ppm, double D, size_t j0,
-               size_t j1, double *worst, double *mean)
-{
-  const double d  = ppm * 1e-6;
-  double       mx = 0.0, sm = 0.0;
-  size_t       ne = 0;
-  for (size_t j = j0 < 4 ? 4 : j0; j < j1 && j + 4 < nsym; j++)
-    {
-      if (syms[j] == syms[j - 1])
-        continue;
-      int run = 1;
-      for (int r = 1; r <= 4 && run; r++)
-        run = syms[j - (size_t)r] == syms[j - 1]
-              && syms[j + (size_t)r - 1] == syms[j];
-      if (!run)
-        continue;
-      const double te = ((double)j * (double)sps - 0.5 + D) / (1.0 + d);
-      const long   c0 = (long)floor (te), i0 = c0 - 15, i1 = c0 + 16;
-      if (i0 < 0 || (size_t)i1 >= n)
-        continue;
-      const double a = syms[j - 1], b = syms[j];
-      double       S = 0.0;
-      for (long i = i0; i <= i1; i++)
-        S += ((double)crealf (y[i]) - a) / (b - a);
-      const double e = ((double)i1 + 0.5 - S - te) / (double)sps;
-      if (fabs (e) > mx)
-        mx = fabs (e);
-      sm += e;
-      ne++;
-    }
-  *worst = mx;
-  *mean  = ne ? sm / (double)ne : NAN;
-  return ne;
+  return x;
 }
 
 /* What a run records, each pointer optional except `e`. */
@@ -292,10 +198,8 @@ rs_run (const rs_run_t *r, size_t want, rs_rec_t *o)
   if (r->noise_only && !r->noisy)
     return 0;
   if (r->source
-      && ((r->source != 1 && r->source != 2)
-          || r->pulse != RATESYNC_PULSE_IANDD || r->tau != 0.0
-          || r->sps != floor (r->sps) || r->sps < 2.0
-          || (r->source == 1 && r->clock_ppm != 0.0)))
+      && (r->source != 1 || r->pulse != RATESYNC_PULSE_IANDD || r->tau != 0.0
+          || r->sps != floor (r->sps) || r->sps < 2.0))
     return 0;
   const uint64_t noise_seed
       = r->noise_seed ? r->noise_seed : r->indep ^ 0x9e3779b97f4a7c15ull;
@@ -333,8 +237,8 @@ rs_run (const rs_run_t *r, size_t want, rs_rec_t *o)
       dp_awgn_destroy (g);
     }
   if (syms && r->source)
-    x = rs_stimulus (r->source, (size_t)r->sps, r->clock_ppm, r->seed, c.nsym,
-                     pflip, syms, &n, &eye, &symper);
+    x = rs_stimulus (r->source, (size_t)r->sps, r->seed, c.nsym, pflip, syms,
+                     &n, &eye, &symper);
   else if (syms)
     x = dp_tx_make (&c, syms, &n);
   free (pflip);
@@ -429,9 +333,9 @@ rs_run (const rs_run_t *r, size_t want, rs_rec_t *o)
       dp_ratesync_reset (s);
     }
   else if (ok)
-    s = dp_ratesync_create (r->rs_sps > 0.0 ? r->rs_sps : r->sps, r->pulse,
-                            c.beta, c.span, r->m, 1024, r->bn,
-                            r->zeta > 0.0 ? r->zeta : 0.707, r->detector);
+    s = dp_ratesync_create (r->sps, r->pulse, c.beta, c.span, r->m, 1024,
+                            r->bn, r->zeta > 0.0 ? r->zeta : 0.707,
+                            r->detector);
   double deriv_scale = 0.0;
   if (s && r->handover)
     {

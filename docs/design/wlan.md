@@ -122,14 +122,18 @@ symbol; `N_SYM` OFDM symbols in the Data field.
 1. **Bit-exact where the standard gives bits, to the printed precision
     where it gives samples**, against the standard's own example, when the text is in hand (section 7). Annex I is the anchor, and it is
     run downstream (section 7).
-1. **0 dBFS is unit average power**, as for every wfmgen source. An
-    802.11 PPDU's fields are normalized by the standard to equal power, so
-    one scale factor serves the whole PPDU.
+1. **0 dBFS is unit average power**, as for every wfmgen source. One scale
+    factor serves the whole PPDU, which takes 802.11's fields to be
+    normalized to equal power. That isn't checked against the text
+    (section 9).
 1. **Four faces, one engine**: C, the CLI, Python and the JSON scene render
     byte-identically, as [wfmgen](wfmgen.md) requires of every type.
 1. **The PHY, and a minimal MAC wrap.** The PHY in full, and the least MAC
     that makes a PPDU a frame a real receiver accepts: an MPDU built from a
     caller's header and body with its FCS (section 3, "The minimal MAC").
+    Nothing yet shows that a real receiver accepts one: it needs an
+    independent receiver
+    ([#3528](https://github.com/doppler-dsp/doppler/issues/3528)).
     No aggregation, no management or control frames, no encryption, no
     channel access timing.
 1. **One spatial stream. MIMO is out of scope, not deferred.** No more than
@@ -191,8 +195,9 @@ nothing more. A source's `mac` field selects one of three modes:
     body in `data` mode and the whole PSDU or MPDU in the other two. The
     PPDU's LENGTH is derived from the PSDU, never from a field.
 
-What a real receiver needs to accept the frame, and what this provides: a
-valid FCS over the MPDU, or the receiver discards it; a header whose Frame
+What we expect a real receiver to need before it accepts the frame, which
+nothing here has shown, and what this provides: a valid FCS over the MPDU,
+or the receiver discards it; a header whose Frame
 Control names a protocol version and a type and subtype the receiver knows,
 which the caller's header carries; an Address 1 the receiver is listening
 for, or any address to a receiver in monitor mode; and a L-SIG RATE and
@@ -243,8 +248,8 @@ mappings, which are tables the first slice does not build.
 
 ### The default window
 
-A caller who gives no window gets the standard's 100 ns transition
-(17.3.2.5), `2 * M` samples at the output rate; `window = 0` is the explicit
+A caller who gives no window gets the 100 ns default (T_TR checked,
+17.3.2.5), `2 * M` samples at the output rate; `window = 0` is the explicit
 rectangular choice, and any other value is a count of samples at the output
 rate, 0 to `80 * M`. The default must scale with `M` while `window` is a
 count, so the constructor's argument has one reserved value,
@@ -266,7 +271,7 @@ drift).
 **What the Python face shows.** The manifest declares the default as
 `default_raw = "WLAN_WINDOW_STANDARD"`, so the stub reads
 `window: int = ...` and the docstring `window : int, default WLAN_WINDOW_STANDARD`; the binding starts at the constant and passes it to
-create. An omitted keyword is the standard's window and `window=0` is the
+create. An omitted keyword is the default window and `window=0` is the
 rectangular one, by asking.
 
 **What a default caller sees.** The symbol boundaries are cross-faded over
@@ -846,10 +851,12 @@ byte-identical to the source spelled with its `constellation` and
 `code_rate`, same seed. That holds the expansion, not the content.
 
 The content of a PPDU is held in this tree by `test_wlan_core.c` section 13,
-at all eight rates and to the finished samples, against a chain written in
-the test. The comment above `ref_rate_t` there says which published document
-prints each of its rules, and which rules aren't checked. None of those
-documents is IEEE 802.11, so it isn't a whole-PPDU check against the
+at all eight rates, against a chain written in the test: every Data bit and
+point, and the samples of the L-STF, L-LTF, SIGNAL and Data, with no window,
+at M = 1 and, for one length, at M = 2. The comment above `ref_rate_t` there
+says which published document prints each of its rules, and which rules
+aren't checked. None of those documents is IEEE 802.11, and some only repeat
+its values, so it isn't a whole-PPDU check against the
 standard. The comparison recorded on #3148 is outside this repository, and
 covers 36 Mb/s.
 
@@ -1133,7 +1140,7 @@ bandwidth clock. Every C function here counts output samples
 output samples per class), so there is one unit throughout and nothing is
 converted. The transition time for a given `window` therefore shortens as `fs`
 rises: `window = 2` is 100 ns at `fs = 20 MHz` and 12.5 ns at 160 MHz. The
-standard's 100 ns transition (17.3.2.5) is `2 M` samples at `fs`. The help
+100 ns default (T_TR checked, 17.3.2.5) is `2 M` samples at `fs`. The help
 text for `window` on an `ofdm` source says samples at `fs`.
 
 **What the allocation is.** The layout's maps are heap arrays of `n_fft`
@@ -1303,8 +1310,11 @@ FCS, and the second permutation by its worked 16-QAM example and by a
 re-derivation of Eq. (17-16) and (17-17) for every index of all four pairs.
 The 127 pilot signs are held against the ones ETSI TS 101 475 V1.3.1, 5.6,
 prints; that SIGNAL takes the first isn't checked, because that document has
-no SIGNAL field. Section 13 of the test runs all eight rates to the finished
-samples against a chain written from published documents, none of them IEEE's.
+no SIGNAL field. Section 13 of the test compares all eight rates with a chain
+written from published documents: the samples of the L-STF, L-LTF, SIGNAL and
+Data, with no window, at M = 1 and, at 100 octets, M = 2. None of those
+documents is IEEE's. ES 202 663 and Keysight's note repeat its values, and EN
+302 663's annex C describes them, so those three aren't independent of it.
 Tables I-17 and I-18 are not held in the tree. Where the tests pin only what is derivable (a layout's structure, the
 lengths, the round trip of the coding chain's own inverses), they claim no
 conformance.
@@ -1313,9 +1323,11 @@ conformance.
     36 Mb/s and prints every intermediate: the PSDU, the SIGNAL bits, their
     coded and interleaved forms, the scrambled, coded, punctured and
     interleaved Data bits, the subcarrier values and the time samples of
-    each field. The downstream conformance driver compares each stage, bits
-    exactly and samples to the printed precision, against a fixture it
-    builds from the standard; this tree holds none of those tables, so a
+    each field. The comparison with them was made downstream, and its last
+    public record is v0.84.0's pass
+    ([#3148](https://github.com/doppler-dsp/doppler/issues/3148)), which
+    records no tolerance and covers no later commit. This tree holds none
+    of those tables, so a
     table produced by running the implementation never stands in for the
     text.
 1. **The tables Annex I does not exercise, literal by literal.** Annex I
@@ -1326,8 +1338,8 @@ conformance.
 1. **The FCS.** The CRC is pinned in the tree by its published catalogue
     check value (the nine ASCII digits `123456789` give `CBF43926` for
     CRC-32/ISO-HDLC), independent of this standard. The byte order on the
-    wire and the whole Annex I PSDU, FCS included, are held by the
-    downstream conformance driver's run of the example, not by a test here.
+    wire and the whole Annex I PSDU, FCS included, were part of v0.84.0's
+    downstream pass, and no test here has them.
 1. **Transmit-quality measurements with the library's tools**: the power
     spectrum against the transmit mask (17.3.9.3), spectral flatness
     (17.3.9.7.3), relative constellation error (17.3.9.7.4) and PAPR. A
@@ -1402,7 +1414,11 @@ no conformance.
 | pilot polarity `p_0` to `p_126`                                                                                                                                                               | Eq. (17-25)                                                                | unchecked. ETSI TS 101 475 V1.3.1, 5.6, prints the same 127 values the tests hold                                                                                                                                                                           |
 | SIGNAL takes `p_0`, and the first Data symbol `p_1`                                                                                                                                           | 17.3.5.10                                                                  | unchecked, and no document the tests use prints it                                                                                                                                                                                                          |
 | the 48 points fill the data subcarriers from -26 up                                                                                                                                           | 17.3.5.10                                                                  | unchecked. ETSI TS 101 475 V1.3.1, 5.6, prints the same order                                                                                                                                                                                               |
-| Data field: SERVICE, PSDU, tail, pad; 16 SERVICE bits and 6 tail bits                                                                                                                         | 17.3.5                                                                     | unchecked. ETSI EN 302 663 V1.3.1, figure C.1, prints the same order and sizes                                                                                                                                                                              |
+| Data field: SERVICE, PSDU, tail, pad; 16 SERVICE bits and 6 tail bits                                                                                                                         | 17.3.5                                                                     | unchecked. ETSI EN 302 663 V1.3.1, figure C.1, prints the same order and sizes, but that annex is informative and describes IEEE 802.11-2016, so it isn't independent of IEEE                                                                               |
+| SIGNAL isn't scrambled                                                                                                                                                                        | clause not looked up                                                       | unchecked, and no document the tests use prints it                                                                                                                                                                                                          |
+| the training fields' layout: the L-STF's ten equal periods, and the L-LTF's prefix and two symbols                                                                                            | clause not looked up                                                       | unchecked. ETSI TS 101 475 V1.3.1, 5.7.1, prints the L-LTF's. Its burst inverts its last short symbol, so the ten equal periods are our own rule                                                                                                            |
+| the fields have equal power                                                                                                                                                                   | clause not looked up                                                       | unchecked: goal 5 assumes it                                                                                                                                                                                                                                |
+| a real receiver accepts the frame                                                                                                                                                             | goal 7                                                                     | not shown: it needs an independent receiver                                                                                                                                                                                                                 |
 | Data field: SERVICE is zeros, each octet goes least significant bit first, and SERVICE and the pad are scrambled with the PSDU                                                                | 17.3.5                                                                     | unchecked, and no document the tests use prints it                                                                                                                                                                                                          |
 | Data field: each field coded from a zero register, six zero tail bits that aren't scrambled                                                                                                   | 17.3.5                                                                     | unchecked. ETSI TS 101 475 V1.3.1, 5.3.1.1, prints the same for HIPERLAN/2                                                                                                                                                                                  |
 | transmit mask corner points; flatness limits; relative constellation error limits                                                                                                             | 17.3.9.3, 17.3.9.7                                                         | unchecked                                                                                                                                                                                                                                                   |

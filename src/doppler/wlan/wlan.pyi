@@ -29,11 +29,11 @@ class Wlan:
         pair either the rate is 36 Mb/s. The object holds no clocking: the same
         PPDU played at 10 or 5 MHz carries the rate halved or quartered.
     window : int, default WLAN_WINDOW_STANDARD
-        The default is the standard's 100 ns transition, `2 * oversample`
-        samples; 0 is no window. Otherwise the window length in samples at the
-        OUTPUT rate, 0 to 80 times `oversample`: the cross-fade at each OFDM
-        symbol boundary of the PPDUs `ppdu` renders. Above the `16 *
-        oversample` guard interval the cross-fade reaches into the symbol body.
+        The default is 100 ns, `2 * oversample` samples; 0 is no window.
+        Otherwise the window length in samples at the OUTPUT rate, 0 to 80
+        times `oversample`: the cross-fade at each OFDM symbol boundary of the
+        PPDUs `ppdu` renders. Above the `16 * oversample` guard interval the
+        cross-fade reaches into the symbol body.
     oversample : int, default 1
         `M`, 1 to 128: the output rate over the 20 MHz clock. The PPDU is
         rendered by a transform `M` times longer, the same subcarriers, not

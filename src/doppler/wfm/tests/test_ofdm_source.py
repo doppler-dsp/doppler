@@ -370,7 +370,8 @@ def test_each_clock_has_its_own_rate_and_duration(mbps, bandwidth, tmp_path):
     """With no ``fs``, every face plays at the bandwidth, for the right time.
 
     The 10 MHz times (32 us of preamble, 8 us of SIGNAL, 8 us a symbol) are
-    printed in ETSI EN 302 663 V1.3.1, table C.2; 20 and 5 MHz are those
+    printed in ETSI EN 302 663 V1.3.1, table C.2, whose annex describes IEEE
+    802.11-2016, so it isn't independent of it; 20 and 5 MHz are those
     scaled by the clock. The samples are the same at each clock, so they
     can't show a wrong one. The control is the next clock's time.
     """
@@ -459,8 +460,8 @@ def test_each_default_is_the_same_source_given_explicitly(option, tmp_path):
 
 # --- the default window (#3190) -------------------------------------------
 #
-# A source nobody gave a window renders with the standard's 100 ns
-# transition, ``2 * fs / bandwidth`` samples, as ``Wlan``'s default is at the
+# A source nobody gave a window renders with the 100 ns default,
+# ``2 * fs / bandwidth`` samples, as ``Wlan``'s default is at the
 # same oversampling. ``window=0`` is the rectangular window, asked for. A
 # scene or a record holds the count the source rendered with, never the
 # absence, so it renders the same samples under any later default.

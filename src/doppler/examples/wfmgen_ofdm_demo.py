@@ -18,7 +18,7 @@ What it shows, in order:
 3. ``fs`` twice the bandwidth is a larger transform, not a resampler: with
    no window (``window=0``) every second sample is the 20 MHz PPDU's, and a
    ``gap`` after each PPDU is noise at the source's noise variance. The
-   source's default window is the standard's 100 ns, ``2 * fs / bandwidth``
+   source's default window is 100 ns, ``2 * fs / bandwidth``
    samples, as ``Wlan``'s is.
 
 Every claim is an explicit check that exits non-zero on failure.

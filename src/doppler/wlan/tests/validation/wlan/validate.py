@@ -368,16 +368,24 @@ def review() -> None:
         "isn't in the tree (#3148): its last public pass, downstream, is "
         "v0.84.0's, and covers 36 Mb/s. The other seven rates have no "
         "whole-PPDU check against the standard. C section 13 compares all "
-        "eight, to the finished samples, with a chain written in the test "
-        "from other published documents and, where none prints a rule, "
+        "eight with a chain written in the test: the Data bits, the points, "
+        "and the samples of the L-STF, L-LTF, SIGNAL and Data with no "
+        "window at M = 1, and at M = 2 for 100 octets. It uses other "
+        "published documents and, where none prints a rule, "
         "from values checked by hand against IEEE (#3109). Its 127 pilot "
         "signs are printed in ETSI TS 101 475 V1.3.1, 5.6, which has no "
-        "SIGNAL field: that SIGNAL takes the first is not checked. Nor are "
-        "the SERVICE bits' value, the order of an octet's bits, which bits "
-        "are scrambled, the window's shape and position, the spectral mask, "
-        "flatness, or the constellation error's limits and method in "
-        "IEEE's text, or the MAC header's layout. The missing checks are "
-        "in #3528.",
+        "SIGNAL field: that SIGNAL takes the first is not checked. ES "
+        "202 663 takes its rates from IEEE 802.11:2007, EN 302 663's "
+        "informative annex C describes IEEE 802.11-2016, and Keysight's "
+        "note gives 802.11a's values: they aren't independent of IEEE. "
+        "Nor are these checked: that SIGNAL isn't scrambled, the training "
+        "fields' layout (the L-STF's ten equal periods are our own rule), "
+        "that the fields have equal power, that a real receiver accepts a "
+        "frame, the SERVICE bits' value, the order of an octet's bits, "
+        "which bits are scrambled, the window's shape and position, the "
+        "spectral mask, flatness, or the constellation error's limits and "
+        "method in IEEE's text, or the MAC header's layout. The missing "
+        "checks found so far are in #3528.",
     )
     R.md()
 
@@ -473,9 +481,10 @@ def build(write: bool = True) -> Report:
                 "RATE bits; L-STF and L-LTF; encodings and K_MOD; 3/4 "
                 "puncturing; both permutations",
                 "C sections 2, 9 and 13",
-                "printed in ETSI ES 202 663 V1.1.0 (a final draft), table "
-                "3 (RATE), and TS 101 475 V1.3.1, 5.3.2, 5.4, 5.5 and "
-                "5.7.1 (the rest); a wrong value in each table",
+                "printed in ETSI TS 101 475 V1.3.1, 5.3.2, 5.4, 5.5 and "
+                "5.7.1, but for RATE: ES 202 663 V1.1.0 (a final draft), "
+                "table 3, which repeats IEEE 802.11:2007's rates, so it "
+                "isn't independent of IEEE; a wrong value in each table",
             ],
             [
                 "2/3 puncturing; the SIGNAL field's bit order",
@@ -487,10 +496,12 @@ def build(write: bool = True) -> Report:
                 "the eight rates: modulation, code rate, N_BPSC, N_CBPS, "
                 "N_DBPS and Mb/s, both ways; the other eight refused",
                 "C sections 1 and 13",
-                "printed in Keysight 5988-3762, table 3.1.1 (p. 26), all "
+                "printed, and none of it independent of IEEE: in Keysight "
+                "5988-3762, table 3.1.1 (p. 26), 802.11a's values, all "
                 "at 20 MHz; in EN 302 663 V1.3.1, table C.1, at 10 MHz "
-                "(not N_BPSC); in ES 202 663, table 3, the Mb/s at both; "
-                "a wrong value in each column",
+                "(not N_BPSC), in an informative annex on IEEE "
+                "802.11-2016; in ES 202 663, table 3, the Mb/s at both, "
+                "from IEEE 802.11:2007; a wrong value in each column",
             ],
             [
                 "the scrambler's 127 states, both ways",
@@ -505,14 +516,34 @@ def build(write: bool = True) -> Report:
                 "math: the CRC's catalogue value and zlib; a changed bit",
             ],
             [
-                "every Data bit, point, pilot and null subcarrier at all "
-                "eight rates, at the least and most padding, 1 to 4095 "
-                "octets",
+                "at each of the eight rates, with no window at M = 1: "
+                "every Data bit and octet, at 1 octet, the least padding, "
+                "one octet more, the most padding, and 4095 octets; and "
+                "at those lengths and at 100 octets (800 at 6 Mb/s), "
+                "every point, pilot, data and null subcarrier of SIGNAL "
+                "and Data, and every subcarrier of both training fields",
                 "C section 13",
                 "printed values through a chain written in the test, and "
                 "a naive DFT; the pilots' p_n printed in TS 101 475, 5.6 "
-                "(SIGNAL's place in them not checked); a wrong state, "
-                "octet, point, pilot, sign, start and period",
+                "(SIGNAL's place in them not checked), and S_B and S_C "
+                "in 5.7.1; a wrong state, octet, point, pilot, sign, "
+                "start and period, and each training field mirrored "
+                "and 1% over its scale",
+            ],
+            [
+                "at each of the eight rates, with no window at M = 2 and "
+                "100 octets: all 128 bins of SIGNAL, Data and both "
+                "training fields, the empty ones too",
+                "C section 13",
+                "the same; each field with its negative subcarriers at "
+                "64 + k in place of 128 + k",
+            ],
+            [
+                "the L-LTF's prefix; the L-STF's ten equal periods",
+                "C section 13, at M = 1 and 2",
+                "printed in TS 101 475, 5.7.1 (the prefix); our own rule "
+                "(the ten periods, which 5.7.1's burst doesn't have); "
+                "another part of the body, and the last period inverted",
             ],
             [
                 "the layout, unit power, oversampling x_M[Mn] = x_1[n], and "
@@ -532,7 +563,8 @@ def build(write: bool = True) -> Report:
                 "wfmgen's `ofdm` source: 20, 10 and 5 MHz clocks at all "
                 "eight rates",
                 "`test_wfm_ofdm_bridge.c`; `test_ofdm_source.py`",
-                "10 MHz durations printed in EN 302 663, table C.2; 20 "
+                "10 MHz durations printed in EN 302 663, table C.2 "
+                "(not independent of IEEE); 20 "
                 "and 5 MHz by scaling the clock; the next clock's time",
             ],
             [
@@ -561,9 +593,10 @@ def build(write: bool = True) -> Report:
         scope=(
             "That covers the in-tree limits in section 4 only. "
             "**Matching IEEE 802.11 is not certified**: Annex I isn't "
-            "tested here (its last public pass is v0.84.0's, at 36 Mb/s), "
-            "and the other seven rates and SIGNAL's pilot sign still need "
-            "independent checks."
+            "tested here. Its last public pass, v0.84.0's at 36 Mb/s, "
+            "doesn't cover this commit at any rate. "
+            f"See {R.ref('annex_i_not_transcribed')} and #3528 for the rest "
+            "of what isn't checked."
         ),
         source=(
             "Generated by `validate.py` in this folder. Sections 2.1 to 2.4 "
@@ -586,15 +619,19 @@ def build(write: bool = True) -> Report:
             "error grows to -25 dB near 24 M, and an early receiver pays "
             f"from 8 M ({R.ref('window_cost_by_rx_timing')}, §2.1).",
             "**All eight rates are compared with a chain written in the "
-            "test**, every Data bit, point, pilot and null subcarrier, to "
-            "the finished samples (C section 13). The chain uses other "
-            "published documents' values, so it supports the rules and "
-            "doesn't show conformance "
+            "test**: the Data bits, the points, and the samples of the "
+            "L-STF, L-LTF, SIGNAL and Data, with no window, at M = 1 "
+            "and, at 100 octets, M = 2 (C section 13). Its values are "
+            "from published documents that aren't IEEE's, and some only "
+            "repeat IEEE's, so it supports the rules and doesn't show "
+            "conformance "
             f"({R.ref('wlan_inventory_pins_added')}).",
-            "**What isn't checked**: SIGNAL's place in the pilot signs, four "
-            "of the Data field's rules, the window's shape and position, "
-            "the mask, flatness, constellation error in IEEE's text, the "
-            "MAC header's layout, and whole PPDUs against the standard "
+            "**Not checked, among others**: that SIGNAL isn't scrambled, "
+            "its place in the pilot signs, the Data field's rules, the "
+            "training fields' layout and equal power, the window's "
+            "shape and position, the mask, whether a real receiver "
+            "accepts a frame, and whole PPDUs against the standard. "
+            "More are in #3528 "
             f"({R.ref('annex_i_not_transcribed')}).",
         ],
     )

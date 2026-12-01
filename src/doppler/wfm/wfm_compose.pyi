@@ -271,8 +271,8 @@ class Synth:
     window : int, default WFM_WINDOW_UNSET
         For type=ofdm: the transition window in samples at the output rate, 0
         for none, at most 80 times fs over bandwidth (the shortest OFDM
-        symbol). Unset (WFM_WINDOW_UNSET, 2**64 - 1) is the standard's 100 ns,
-        2 * fs / bandwidth samples; a scene or a record written from the source
+        symbol). Unset (WFM_WINDOW_UNSET, 2**64 - 1) is the 100 ns default, 2 *
+        fs / bandwidth samples; a scene or a record written from the source
         holds that count. A Synth reads that count at its fs, so an unset
         window reads 2, 4 or 8 at 1, 2 or 4 times the bandwidth; at an fs with
         no oversampling the read is WFM_WINDOW_UNSET, 2**64 - 1, which the
@@ -782,8 +782,8 @@ class Segment:
     window : int, default WFM_WINDOW_UNSET
         For type=ofdm: the transition window in samples at the output rate, 0
         for none, at most 80 times fs over bandwidth (the shortest OFDM
-        symbol). Unset (WFM_WINDOW_UNSET, 2**64 - 1) is the standard's 100 ns,
-        2 * fs / bandwidth samples; a scene or a record written from the source
+        symbol). Unset (WFM_WINDOW_UNSET, 2**64 - 1) is the 100 ns default, 2 *
+        fs / bandwidth samples; a scene or a record written from the source
         holds that count. A Synth reads that count at its fs, so an unset
         window reads 2, 4 or 8 at 1, 2 or 4 times the bandwidth; at an fs with
         no oversampling the read is WFM_WINDOW_UNSET, 2**64 - 1, which the

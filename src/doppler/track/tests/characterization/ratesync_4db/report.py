@@ -112,10 +112,10 @@ def loss(rows: list[dict[str, str]]) -> dict[str, float]:
 
     Examples
     --------
-    >>> row = {"ber_errors": "1250", "ber_symbols": "100000"}
+    >>> row = {"ber_errors": "2500", "ber_symbols": "100000"}
     >>> got = loss([{**row, "esn0_scored_db": "4.0"}])
     >>> got["rate"], round(got["loss_db"], 2)
-    (0.0125, 0.01)
+    (0.025, 1.17)
     """
     errors = sum(int(r["ber_errors"]) for r in rows)
     symbols = sum(int(r["ber_symbols"]) for r in rows)

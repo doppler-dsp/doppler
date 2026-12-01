@@ -28,11 +28,16 @@ its state and its proofs.*
     number section 9 does not mark checked.
 
     Annex I.1's worked example (the 100-octet PSDU at 36 Mb/s, every stage)
-    was run downstream, outside this repository. The last public record is
-    v0.84.0's pass. It covers that one rate. The comparison is recorded on
-    [#3148](https://github.com/doppler-dsp/doppler/issues/3148). This tree holds the
-    Annex I example in no test.
-    What its own tests hold is listed in section 7.
+    was run downstream, outside this repository. Its recorded pass is
+    v0.84.0's, an earlier result for that one rate, on
+    [#3148](https://github.com/doppler-dsp/doppler/issues/3148).
+    The maintainer reports (2026-12-01) that everything in the release named
+    in the certification report
+    (`src/doppler/wlan/tests/validation/wlan/results.md`) passed independent
+    conformance testing. The cases, method and tolerances aren't recorded
+    here. That covers that release and no change since, so matching IEEE
+    802.11 still isn't certified for this commit. This tree holds the Annex I
+    example in no test. What its own tests hold is listed in section 7.
 
 wfmgen gains one waveform type, `ofdm`. It is a caller of the general OFDM
 modulator; the IEEE 802.11 OFDM PHYs are layouts that `wlan` builds for it.
@@ -853,12 +858,12 @@ byte-identical to the source spelled with its `constellation` and
 The content of a PPDU is held in this tree by `test_wlan_core.c` section 13,
 at all eight rates, against a chain written in the test: every Data bit and
 point, and the samples of the L-STF, L-LTF, SIGNAL and Data, with no window,
-at M = 1 and, for one length, at M = 2. The comment above `ref_rate_t` there
-says which published document prints each of its rules, and which rules
-aren't checked. None of those documents is IEEE 802.11, and some only repeat
-its values, so it isn't a whole-PPDU check against the
-standard. The comparison recorded on #3148 is outside this repository, and
-covers 36 Mb/s.
+at M = 1 and, for one length, at M = 2. The comment above `ref_rate_t` in
+`native/tests/dp_wlan_ref_test.h` says which published document prints each of
+its rules, and which rules aren't checked. None of those documents is IEEE
+802.11, and some only repeat its values, so it isn't a whole-PPDU check
+against the standard. The comparison recorded on #3148 is outside this
+repository, and covers 36 Mb/s.
 
 #### The 36 Mb/s PPDU
 
@@ -1301,10 +1306,16 @@ own proofs are on [its page](ofdm.md) and need no standard. What follows
 holds a preset to a standard, and the tables are
 transcribed from the text (section 9).
 
-**What holds what.** Annex I.1's worked example was run downstream. The last
-public record is v0.84.0's pass, at every stage including the time-domain samples at the library's unit-power scale
-([#3148](https://github.com/doppler-dsp/doppler/issues/3148)). The tree's
-own tests hold the RATE bits, both training sequences, the constellation
+**What holds what.** The maintainer reports (2026-12-01) that everything in
+the release named in the certification report
+(`src/doppler/wlan/tests/validation/wlan/results.md`) passed independent
+conformance testing. The cases, method and tolerances aren't recorded here.
+That covers that release and no change since, so matching IEEE 802.11 still
+isn't certified for this commit. An earlier result, v0.84.0's, is Annex I.1's
+worked example, which was run downstream and passed at every stage, including
+the time-domain samples at the library's unit-power scale
+([#3148](https://github.com/doppler-dsp/doppler/issues/3148)). The tree's own
+tests hold the RATE bits, both training sequences, the constellation
 encodings, the 2/3 and 3/4 puncture lists, the catalogue check value of the
 FCS, and the second permutation by its worked 16-QAM example and by a
 re-derivation of Eq. (17-16) and (17-17) for every index of all four pairs.
@@ -1315,21 +1326,24 @@ written from published documents: the samples of the L-STF, L-LTF, SIGNAL and
 Data, with no window, at M = 1 and, at 100 octets, M = 2. None of those
 documents is IEEE's. ES 202 663 and Keysight's note repeat its values, and EN
 302 663's annex C describes them, so those three aren't independent of it.
-Tables I-17 and I-18 are not held in the tree. Where the tests pin only what is derivable (a layout's structure, the
-lengths, the round trip of the coding chain's own inverses), they claim no
-conformance.
+Tables I-17 and I-18 are not held in the tree. Where the tests pin only what
+is derivable (a layout's structure, the lengths, the round trip of the coding
+chain's own inverses), they claim no conformance.
 
 1. **Annex I, stage by stage.** Annex I encodes one 100-octet PSDU at
     36 Mb/s and prints every intermediate: the PSDU, the SIGNAL bits, their
     coded and interleaved forms, the scrambled, coded, punctured and
     interleaved Data bits, the subcarrier values and the time samples of
-    each field. The comparison with them was made downstream, and its last
-    public record is v0.84.0's pass
-    ([#3148](https://github.com/doppler-dsp/doppler/issues/3148)), which
-    records no tolerance and covers no later commit. This tree holds none
-    of those tables, so a
-    table produced by running the implementation never stands in for the
-    text.
+    each field. The maintainer reports (2026-12-01) that everything in the
+    release named in the certification report
+    (`src/doppler/wlan/tests/validation/wlan/results.md`) passed independent
+    conformance testing. The cases, method and tolerances aren't recorded
+    here. That covers that release and no change since, so matching IEEE
+    802.11 still isn't certified for this commit. An earlier result, v0.84.0's
+    ([#3148](https://github.com/doppler-dsp/doppler/issues/3148)), compared
+    these stages downstream. It records no tolerance and covers no later
+    commit. This tree holds none of those tables, so a table produced by
+    running the implementation never stands in for the text.
 1. **The tables Annex I does not exercise, literal by literal.** Annex I
     covers one rate: 16-QAM at 3/4. The BPSK, QPSK and 64-QAM maps
     (Tables 17-15 to 17-18), the 2/3 puncture pattern (Figure 17-9), the
@@ -1339,7 +1353,13 @@ conformance.
     check value (the nine ASCII digits `123456789` give `CBF43926` for
     CRC-32/ISO-HDLC), independent of this standard. The byte order on the
     wire and the whole Annex I PSDU, FCS included, were part of v0.84.0's
-    downstream pass, and no test here has them.
+    earlier downstream pass, which records no tolerance. The maintainer
+    reports (2026-12-01) that everything in the release named in the
+    certification report (`src/doppler/wlan/tests/validation/wlan/results.md`)
+    passed independent conformance testing. The cases, method and tolerances
+    aren't recorded here. That covers that release and no change since, so
+    matching IEEE 802.11 still isn't certified for this commit. No test here
+    has Annex I's PSDU.
 1. **Transmit-quality measurements with the library's tools**: the power
     spectrum against the transmit mask (17.3.9.3), spectral flatness
     (17.3.9.7.3), relative constellation error (17.3.9.7.4) and PAPR. A
@@ -1391,6 +1411,13 @@ Each row says whether the number is checked against the text of IEEE Std
 page refers to. A row marked unchecked is from memory: a builder that
 writes it into code labels it unverified, and a test that holds it claims
 no conformance.
+
+The maintainer reports (2026-12-01) that everything in the release named in
+the certification report (`src/doppler/wlan/tests/validation/wlan/results.md`)
+passed independent conformance testing. The cases, method and tolerances
+aren't recorded here. So no row below changes because of it. That covers that
+release and no change since, so matching IEEE 802.11 still isn't certified for
+this commit.
 
 | number                                                                                                                                                                                        | cited as                                                                   | against the text                                                                                                                                                                                                                                            |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1507,10 +1534,15 @@ drift.
 
 1. **The rows section 9 marks unchecked** (among them the MAC frame format, the mask and accuracy limits, the pilot
     polarity and the Data field's rules), in
-    [#3528](https://github.com/doppler-dsp/doppler/issues/3528). Annex I's example was run
-    downstream; the last public record is v0.84.0's (section 7). What the
-    tree holds itself is listed there, and no preset is certified by this
-    page alone.
+    [#3528](https://github.com/doppler-dsp/doppler/issues/3528). The
+    maintainer reports (2026-12-01) that everything in the release named in
+    the certification report
+    (`src/doppler/wlan/tests/validation/wlan/results.md`) passed independent
+    conformance testing. The cases, method and tolerances aren't recorded
+    here. That covers that release and no change since, so matching IEEE
+    802.11 still isn't certified for this commit. Annex I's example has an
+    earlier recorded pass, v0.84.0's (section 7). What the tree holds itself
+    is listed there, and no preset is certified by this page alone.
 
 1. **What anchors HT, VHT and HE.** Unknown 3 in section 8: no printed
     waveform exists for them.

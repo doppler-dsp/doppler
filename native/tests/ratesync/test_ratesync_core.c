@@ -1001,6 +1001,70 @@ test_derivative_settles_reduced (void)
   return 0;
 }
 
+/* The header's example for the derivative detector, in C: a rectangle at
+ * 8 samples a symbol (wfm_synth's BPSK, its grid checked), 3 samples late,
+ * started by the estimator (128 symbols, quality 0.1, the example's own
+ * values), reaches tracking and valid and reads its last 1000 symbols in
+ * the eye, |y| > 0.9. The control is the same stream with the estimator
+ * off and the loop held (bn 1e-9): its strobe stays 3 samples off, where
+ * the integrate-and-dump reads 1 - 2(3/8) = 0.25 at a symbol change, so
+ * the eye check must fail. */
+static void
+test_derivative_started_by_the_estimator (void)
+{
+  enum
+  {
+    NSYM = 4000,
+    LATE = 3
+  };
+  static int8_t syms[NSYM];
+  static float _Complex y[NSYM + 64];
+  size_t          n   = 0;
+  double          eye = 0.0, per = 0.0;
+  float _Complex *s0
+      = rs_stimulus (1, 8, 0.0, 3u, NSYM, NULL, syms, &n, &eye, &per);
+  float _Complex *x = s0 ? calloc (n + LATE, sizeof *x) : NULL;
+  DP_CHECK (x != NULL);
+  if (!x)
+    {
+      free (s0);
+      return;
+    }
+  memcpy (x + LATE, s0, n * sizeof *x);
+  free (s0);
+  for (int control = 0; control <= 1; control++)
+    {
+      dp_ratesync_state_t *s = dp_ratesync_create (
+          8.0, RATESYNC_PULSE_IANDD, 0.35, 8, 8, 1024, control ? 1e-9 : 0.005,
+          0.707, RATESYNC_TED_DERIVATIVE);
+      DP_CHECK (s != NULL);
+      if (!s)
+        break;
+      if (!control)
+        DP_CHECK (dp_ratesync_configure_acquisition (s, 128, 0.1) == DP_OK);
+      size_t k = 0;
+      for (size_t i = 0; i < n + LATE; i += 256)
+        k += dp_ratesync_steps (s, x + i,
+                                n + LATE - i < 256 ? n + LATE - i : 256, y + k,
+                                NSYM + 64 - k);
+      size_t low = 0;
+      for (size_t j = k > 1000 ? k - 1000 : 0; j < k; j++)
+        low += fabsf (crealf (y[j])) <= 0.9f;
+      const int ok = k >= 1000 && low == 0
+                     && dp_ratesync_get_lifecycle (s) == RATESYNC_TRACKING
+                     && dp_ratesync_get_valid (s);
+      printf ("  derivative from the estimator%s: %zu symbols, %zu of the "
+              "last 1000 at |y| <= 0.9\n",
+              control ? " (control: estimator off, loop held)" : "", k, low);
+      DP_CHECK_MSG (control ? !ok : ok,
+                    control ? "a strobe left 3 samples off fails the eye"
+                            : "started by the estimator, it tracks in the "
+                              "eye");
+      dp_ratesync_destroy (s);
+    }
+  free (x);
+}
+
 /* Source 2's edge times, the short check (the 60 s proof is the sweep
  * validator's): wfm_synth BPSK through doppler_channel at 0 and +-1 ppm,
  * 4000 symbols, each edge between runs of 4 located by area and held to
@@ -3080,6 +3144,7 @@ main (int argc, char **argv)
   (void)test_derivative_settles_reduced ();
   (void)test_settle_harness_records ();
   (void)test_source2_edges ();
+  test_derivative_started_by_the_estimator ();
   test_loop_without_the_object ();
   test_ctrl_scale_is_the_terminal_rate ();
   test_clipped_reports_overdrive ();

@@ -309,6 +309,8 @@ def test_the_report_says_what_it_must(tmp_path: Path) -> None:
     ):
         assert needed in text, needed
     assert (folder / "report" / "rms.png").exists()
+    # what was seen in the counted result is said of no other folder
+    assert "Cause not established" not in text
     # never written over
     assert report(folder) == 2
 

@@ -153,24 +153,30 @@ noisy = {
 }
 # --8<-- [end:snr]
 
+
 # --8<-- [start:channels]
-FS = 160e6  # wide enough that the skirts don't wrap around
-channels = Composer(
-    [
-        Segment.sum(
-            Synth(type="ofdm", fs=FS, freq=-15e6, wlan=54, **long_psdu),
-            Synth(
-                type="ofdm",
-                fs=FS,
-                freq=15e6,
-                wlan=54,
-                level=-20.0,  # dB below the first
-                **long_psdu,
-            ),
-            fs=FS,
-        )
-    ]
-).compose()
+def two_channels(fs):
+    """Two channels 30 MHz apart, the second 20 dB lower."""
+    return Composer(
+        [
+            Segment.sum(
+                Synth(type="ofdm", fs=fs, freq=-15e6, wlan=54, **long_psdu),
+                Synth(
+                    type="ofdm",
+                    fs=fs,
+                    freq=15e6,
+                    wlan=54,
+                    level=-20.0,  # dB below the first
+                    **long_psdu,
+                ),
+                fs=fs,
+            )
+        ]
+    ).compose()
+
+
+FS = 160e6  # leaves room for the skirts, not only the channels
+channels = two_channels(FS)
 # --8<-- [end:channels]
 
 
@@ -488,11 +494,22 @@ def check_channels():
         f"the second channel is {level[0] - level[1]:.1f} dB down",
         abs(level[0] - level[1] - 20) < 0.5,
     )
-    # A skirt that wraps around would rise again toward the edge.
-    skirt = [np.median(db[np.abs(f - c) < 1]) for c in (35, 45, 60, 75)]
+    # The same 78 kHz bins at each rate. 320 MHz has the most room, so it is
+    # the reference. At 80 MHz the first channel's skirt wraps to +39 MHz.
+    near_39 = {}
+    for fs, n in ((80e6, 1024), (FS, 2048), (320e6, 4096)):
+        x = channels if fs == FS else two_channels(fs)
+        f, db = spectrum(x, fs, n)
+        band = db[np.abs(f - 39) < 0.5]
+        check(f"fs {fs / 1e6:g} MHz has bins near +39 MHz", len(band) > 5)
+        near_39[fs] = np.median(band)
     check(
-        "the upper skirt keeps falling to the edge",
-        all(a > b - 3 for a, b in zip(skirt, skirt[1:])),
+        f"near +39 MHz, the figure's {near_39[FS]:.1f} dB matches 320 MHz",
+        abs(near_39[FS] - near_39[320e6]) < 1,
+    )
+    check(
+        f"and the wrapped 80 MHz scene, at {near_39[80e6]:.1f} dB, doesn't",
+        near_39[80e6] - near_39[320e6] > 10,
     )
 
 
@@ -514,6 +531,24 @@ def check_refused():
     check("every row is refused", reasons.keys() == SAYS.keys())
     for what, words in SAYS.items():
         check(f"refused for its own reason: {what}", words in reasons[what])
+
+
+def check_fill():
+    # 150 octets at 100 a frame: the second frame is half data, half fill
+    x = render(
+        wlan=36,
+        data=octets(150),
+        data_len=800,
+        fill=np.zeros(8, np.uint8),
+        scrambler_init=93,
+    )
+    half = len(x) // 2
+    first = with_crc(bytes(range(100)))
+    second = with_crc(bytes(range(100, 150)) + bytes(50))
+    check(
+        "fill pads the last frame, and only the last",
+        is_ppdu(x[:half], first, 93) and is_ppdu(x[half:], second, 93),
+    )
 
 
 def check_short_frame():
@@ -888,6 +923,7 @@ def main():
     check_snr(clean, drawn)
     check_channels()
     check_refused()
+    check_fill()
     check_short_frame()
 
     from doppler.examples._extra import require

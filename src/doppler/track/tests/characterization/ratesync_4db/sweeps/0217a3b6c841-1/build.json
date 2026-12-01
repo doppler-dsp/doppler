@@ -1,0 +1,20 @@
+{
+  "commit": "0217a3b6c8414d25b7e1abc3e57b9753d5101f1d",
+  "test": "main",
+  "signals": 300,
+  "nsym": 180000,
+  "machine": "x86_64",
+  "avx512": true,
+  "compiler": "cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
+  "cmake": {
+    "CMAKE_BUILD_TYPE": "Release",
+    "CMAKE_C_COMPILER": "cc",
+    "CMAKE_C_FLAGS": "",
+    "CMAKE_C_FLAGS_RELEASE": "-O3 -DNDEBUG"
+  },
+  "python": "3.14.4",
+  "harness_sha256": "b4c7437011514061819138065b4435ae96f197f554f713ca425a11e90196cc7a",
+  "runs_sha256": "b506a299f3f494530e3658889b683ad1b6e0cea30e1473ed1da2f8827ebec251",
+  "time_limit_s": 60,
+  "memory_limit": "256M"
+}

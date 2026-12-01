@@ -1,0 +1,5 @@
+  truth: worst error 1.379e-04 symbols (bound 1.59e-04), 42 points
+  length: 180000 symbols, -1 ppm, silence reads 7.055e-05 (bound 1e-03)
+  length: 180000 symbols, +1 ppm, silence reads 2.508e-05 (bound 1e-03)
+test_dp_front PASSED
+exit status 0

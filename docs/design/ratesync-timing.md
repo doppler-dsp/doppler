@@ -794,7 +794,12 @@ that counts a steady offset.
 
 - **The lead at equal delivered bandwidth.** The prototype compares the
     two at the same `bn` setting; neither loop's delivered bandwidth was
-    measured.
+    measured. The derivative loop's still isn't: `timing_loop_noise`'s
+    bandwidth check fails on it, and two step-response measurements of it
+    failed their own tests
+    ([#3525](https://github.com/doppler-dsp/doppler/issues/3525)). So its
+    lower variance may come in part from a different bandwidth, and
+    nothing here says it leads at the same bandwidth.
 - **The floor's cause.** At the stated `bn` it is expected to be the data
     pattern's own noise: with no noise, a random-data window still leaves
     the derivative's error a variance near the eye. Both detectors have a

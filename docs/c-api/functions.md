@@ -200,6 +200,7 @@
 * **dp\_RateConverter\_stage\_label** ([**RateConverter\_core.h**](RateConverter__core_8h.md))
 * **dp\_RateConverter\_stages\_value** ([**RateConverter\_core.h**](RateConverter__core_8h.md))
 * **dp\_RateConverter\_state\_bytes** ([**RateConverter\_core.h**](RateConverter__core_8h.md))
+* **dp\_RateConverter\_derivative\_error** ([**RateConverter\_private.h**](RateConverter__private_8h.md))
 * **dp\_RateConverter\_derivative\_ted** ([**RateConverter\_private.h**](RateConverter__private_8h.md))
 * **dp\_RateConverter\_get\_lone\_eye** ([**RateConverter\_private.h**](RateConverter__private_8h.md))
 * **dp\_RateConverter\_output\_model** ([**RateConverter\_private.h**](RateConverter__private_8h.md))

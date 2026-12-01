@@ -144,7 +144,13 @@ extern "C"
     RATESYNC_TED_DERIVATIVE = 2  /**< derivative bank: Re{conj(c_u y) dy}
                                       on the on-time strobe, on the
                                       optimum arms
-                                      (docs/design/ratesync-timing.md §2) */
+                                      (docs/design/ratesync-timing.md §2,
+                                      §9.2). Opt-in and not certified:
+                                      it tracks random data; it does not
+                                      start itself (start it near the
+                                      eye: its own start or a seed);
+                                      nothing claims it tracks through
+                                      stretches of unchanging symbols. */
   };
 
   /**
@@ -256,7 +262,7 @@ extern "C"
     const resamp_state_t *term;
     double bn;         /**< loop noise bandwidth (retained).              */
     double zeta;       /**< damping factor (retained).                    */
-    int    ted;        /**< RATESYNC_TED_GARDNER / _DTTL.                 */
+    int    ted;        /**< RATESYNC_TED_GARDNER / _DTTL / _DERIVATIVE.   */
     /** Reciprocal of the detector's own slope against this pulse
      *  (dp_symsync_ted_slope()), computed once by
      *  dp_ratesync_loop_bind_cascade(). The hot path MULTIPLIES by it: a
@@ -360,7 +366,10 @@ extern "C"
    * @param m     Terminal outputs per symbol; even, 2..RATESYNC_MAX_M.
    * @param bn    Loop noise bandwidth, normalised to the symbol rate.
    * @param zeta  Damping factor.
-   * @param ted   RATESYNC_TED_GARDNER or RATESYNC_TED_DTTL.
+   * @param ted   RATESYNC_TED_GARDNER, RATESYNC_TED_DTTL or
+   *              RATESYNC_TED_DERIVATIVE (whose slope
+   *              dp_ratesync_loop_bind_cascade() takes from the
+   *              converter's tables).
    */
   void dp_ratesync_loop_init (ratesync_loop_t *l, double sps, size_t m, double bn,
                            double zeta, int ted);
@@ -705,8 +714,14 @@ extern "C"
  *                    quarter-amplitude stream runs a Gardner loop at 1/16
  *                    of `bn`.
    * @param zeta        Damping factor (1.0 = critical; 0.707 usual).
-   * @param ted         RATESYNC_TED_GARDNER (blind) or RATESYNC_TED_DTTL
-   *                    (decision-directed; BPSK/QPSK only).
+   * @param ted         RATESYNC_TED_GARDNER (blind; the bindings' default),
+   *                    RATESYNC_TED_DTTL (decision-directed; BPSK/QPSK
+   *                    only) or RATESYNC_TED_DERIVATIVE (opt-in, not
+   *                    certified: the converter is built on its
+   *                    symbol-scaled optimum arms, RC_ARM_SYMBOL, and the
+   *                    detector's slope comes from its tables; a plan
+   *                    whose detector has no slope is refused, NULL, with
+   *                    no fallback to Gardner; see the enum).
    * @return Heap-allocated state, or NULL if a parameter is out of range or
    *         allocation fails.
    * @note Caller must call dp_ratesync_destroy() when done.
@@ -1007,8 +1022,9 @@ extern "C"
    * @param s      State. Must be non-NULL.
    * @param x      One input sample.
    * @param y_out  Receives the symbol when the return is 1.
-   * @param ted    RATESYNC_TED_GARDNER or RATESYNC_TED_DTTL — pass a literal
-   *               for a specialised (branch-free) instantiation.
+   * @param ted    RATESYNC_TED_GARDNER, RATESYNC_TED_DTTL or
+   *               RATESYNC_TED_DERIVATIVE — pass a literal for a specialised
+   *               (branch-free) instantiation.
    * @return 1 if a symbol was emitted (into @p y_out), 0 otherwise.
    */
 #ifndef __cplusplus
@@ -1198,9 +1214,9 @@ extern "C"
    *  sinusoid, has less gain and the loop takes longer: from this symbol
    *  on, up to 4.5% of a 0.37 symbol start is left, and up to 9.1% of
    *  0.44. On the rectangle the Gardner loop
-   *  settles more slowly than this figure, and is what the derivative
-   *  detector replaces (docs/design/ratesync-timing.md section 9.2;
-   *  doppler#3377 is the baseline). One run does not show any of this:
+   *  settles more slowly than this figure (doppler#3377 is the baseline);
+   *  that the derivative detector settles faster isn't shown
+   *  (docs/design/ratesync-timing.md section 9.4). One run does not show any of this:
    *  Gardner's data jitter on a shaped stream is larger than 2%.
    *
    *  Example (Python):

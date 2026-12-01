@@ -2764,6 +2764,26 @@ dp_RateConverter_derivative_ted (const dp_RateConverter_state_t *s,
   return isfinite (k) ? DP_OK : DP_ERR_INVALID;
 }
 
+int
+dp_RateConverter_derivative_error (const dp_RateConverter_state_t *s, size_t n,
+                                   const double *delta, double *e)
+{
+  dp_rc_reader_t w = { 0 };
+  if (dp_rc_reader_open (s, 0, &w) != DP_OK)
+    return DP_ERR_INVALID;
+  double *q = dp_mallocn (w.rs->num_taps, sizeof *q);
+  if (!q)
+    {
+      dp_rc_reader_close (&w);
+      return DP_ERR_MEMORY;
+    }
+  for (size_t i = 0; i < n; i++)
+    e[i] = rc_eye_error (&w, delta[i], q);
+  free (q);
+  dp_rc_reader_close (&w);
+  return DP_OK;
+}
+
 size_t
 dp_RateConverter_execute_ctrl_push (dp_RateConverter_state_t *s,
                                     float _Complex x, double ctrl,

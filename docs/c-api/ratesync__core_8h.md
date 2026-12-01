@@ -574,7 +574,7 @@ eye open", which even a badly mis-levelled loop eventually manages, so it declar
 * `num_phases` Matched-filter arms; power of two (1024 is a good default). Sets the fractional-timing resolution to `1/num_phases` of an output period. 
 * `bn` Loop noise bandwidth, normalised to the symbol rate, of the closed loop given a unit-slope detector (see LoopFilter). The detector is normalised by its own slope against the pulse, which makes the slope 1 at UNIT symbol amplitude only: Gardner's goes as the amplitude squared and DTTL's as the amplitude, so a quarter-amplitude stream runs a Gardner loop at 1/16 of `bn`. 
 * `zeta` Damping factor (1.0 = critical; 0.707 usual). 
-* `ted` RATESYNC\_TED\_GARDNER (blind) or RATESYNC\_TED\_DTTL (decision-directed; BPSK/QPSK only). 
+* `ted` RATESYNC\_TED\_GARDNER (blind; the bindings' default), RATESYNC\_TED\_DTTL (decision-directed; BPSK/QPSK only) or RATESYNC\_TED\_DERIVATIVE (opt-in, not certified: the converter is built on its symbol-scaled optimum arms, RC\_ARM\_SYMBOL, and the detector's slope comes from its tables; a plan whose detector has no slope is refused, NULL, with no fallback to Gardner; see the enum). 
 
 
 
@@ -912,7 +912,7 @@ double dp_ratesync_get_settle_time (
 The timing loop's own figure, [**dp\_ratesync\_loop\_settle\_time()**](ratesync__core_8h.md#function-dp_ratesync_loop_settle_time): the time the closed loop takes to bring a starting timing error under 2% of itself, from the bandwidth and damping in use, 2.59 / bn symbols at the default damping. It is known at construction and follows configure(). `locked` says a statistic crossed a threshold, which happens while the timing is still moving; this says when it has stopped. With the acquisition on ([**dp\_ratesync\_configure\_acquisition()**](ratesync__core_8h.md#function-dp_ratesync_configure_acquisition)) one attempt is added ahead of it: the estimator's lead-in, the block, and the two symbols a seed keeps the loop open.
 
 
-It is a linear loop's figure, so it holds for a starting error inside the detector's near-linear range: on the RRC with Gardner, 0.25 symbol or less (measured at 4 samples a symbol, bn 0.01, damping 0.707), where the mean error over data patterns is under 2% of the start (plus five standard errors of that mean) from this symbol on (test\_ratesync\_core.c, `test_settle_time_from_an_offset`; the figures that follow are printed by native/validation/ratesync\_settle.c). Further out the S-curve, a sinusoid, has less gain and the loop takes longer: from this symbol on, up to 4.5% of a 0.37 symbol start is left, and up to 9.1% of 0.44. On the rectangle the Gardner loop settles more slowly than this figure, and is what the derivative detector replaces (docs/design/ratesync-timing.md section 9.2; doppler#3377 is the baseline). One run does not show any of this: Gardner's data jitter on a shaped stream is larger than 2%.
+It is a linear loop's figure, so it holds for a starting error inside the detector's near-linear range: on the RRC with Gardner, 0.25 symbol or less (measured at 4 samples a symbol, bn 0.01, damping 0.707), where the mean error over data patterns is under 2% of the start (plus five standard errors of that mean) from this symbol on (test\_ratesync\_core.c, `test_settle_time_from_an_offset`; the figures that follow are printed by native/validation/ratesync\_settle.c). Further out the S-curve, a sinusoid, has less gain and the loop takes longer: from this symbol on, up to 4.5% of a 0.37 symbol start is left, and up to 9.1% of 0.44. On the rectangle the Gardner loop settles more slowly than this figure (doppler#3377 is the baseline); that the derivative detector settles faster isn't shown (docs/design/ratesync-timing.md section 9.4). One run does not show any of this: Gardner's data jitter on a shaped stream is larger than 2%.
 
 
 Example (Python): 
@@ -1265,7 +1265,7 @@ Sets the loop filter (update period = one symbol, so `bn` is normalised to the s
 * `m` Terminal outputs per symbol; even, 2..RATESYNC\_MAX\_M. 
 * `bn` Loop noise bandwidth, normalised to the symbol rate. 
 * `zeta` Damping factor. 
-* `ted` RATESYNC\_TED\_GARDNER or RATESYNC\_TED\_DTTL. 
+* `ted` RATESYNC\_TED\_GARDNER, RATESYNC\_TED\_DTTL or RATESYNC\_TED\_DERIVATIVE (whose slope [**dp\_ratesync\_loop\_bind\_cascade()**](ratesync__core_8h.md#function-dp_ratesync_loop_bind_cascade) takes from the converter's tables). 
 
 
 
@@ -2228,7 +2228,7 @@ Passing a literal `ted` lets the force-inlined body constant-fold the detector b
 * `s` State. Must be non-NULL. 
 * `x` One input sample. 
 * `y_out` Receives the symbol when the return is 1. 
-* `ted` RATESYNC\_TED\_GARDNER or RATESYNC\_TED\_DTTL — pass a literal for a specialised (branch-free) instantiation. 
+* `ted` RATESYNC\_TED\_GARDNER, RATESYNC\_TED\_DTTL or RATESYNC\_TED\_DERIVATIVE — pass a literal for a specialised (branch-free) instantiation. 
 
 
 

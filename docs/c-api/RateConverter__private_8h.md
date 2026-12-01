@@ -60,6 +60,7 @@ _A matched RateConverter's sizing internals: the lone-symbol eye and the outputs
 
 | Type | Name |
 | ---: | :--- |
+|  int | [**dp\_RateConverter\_derivative\_error**](#function-dp_rateconverter_derivative_error) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s, size\_t n, const double \* delta, double \* e) <br>_The derivative detector's mean error at stated places, from the converter's tables: the curve_ [_**dp\_RateConverter\_derivative\_ted()**_](RateConverter__private_8h.md#function-dp_rateconverter_derivative_ted) _finds the zero and slope of._ |
 |  int | [**dp\_RateConverter\_derivative\_ted**](#function-dp_rateconverter_derivative_ted) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s, double \* zero, double \* slope) <br>_The derivative detector's zero and slope at lock, from the converter's tables: what RATESYNC\_TED\_DERIVATIVE divides by._  |
 |  double | [**dp\_RateConverter\_get\_lone\_eye**](#function-dp_rateconverter_get_lone_eye) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>[_**dp\_RateConverter\_get\_data\_eye()**_](RateConverter__core_8h.md#function-dp_rateconverter_get_data_eye) _for a lone symbol: the same sum with no neighbor._ |
 |  int | [**dp\_RateConverter\_output\_model**](#function-dp_rateconverter_output_model) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s, size\_t n\_out, const double \* at, const int \* deriv, double phase, int n0, size\_t n\_sym, double \* resp, double \* cov, uint32\_t \* arm, double \* es) <br>_The converter's outputs as a linear map of the symbols and the noise, from its tables: what a timing detector's statistics are computed from (docs/design/ratesync-timing.md, 9.4)._  |
@@ -103,6 +104,49 @@ Kept out of [**RateConverter\_core.h**](RateConverter__core_8h.md) because no ca
     
 ## Public Functions Documentation
 
+
+
+
+### function dp\_RateConverter\_derivative\_error 
+
+_The derivative detector's mean error at stated places, from the converter's tables: the curve_ [_**dp\_RateConverter\_derivative\_ted()**_](RateConverter__private_8h.md#function-dp_rateconverter_derivative_ted) _finds the zero and slope of._
+```C++
+int dp_RateConverter_derivative_error (
+    const dp_RateConverter_state_t * s,
+    size_t n,
+    const double * delta,
+    double * e
+) 
+```
+
+
+
+`e[i]` is the mean of `Re{ conj(c_u y) dy }` with the strobe `delta[i]` symbols past the symbol's center, on the same timeline, the same walk and the same averaging as [**dp\_RateConverter\_derivative\_ted()**](RateConverter__private_8h.md#function-dp_rateconverter_derivative_ted): independent symbols of unit power, every neighbor the arm reaches counted, meaned over the arms and the places in them as a loop steered across them visits them. For a pin or a validator that holds a measured error curve to the tables.
+
+
+
+
+**Parameters:**
+
+
+* `s` Must be non-NULL. 
+* `n` How many places. 
+* `delta` `n` places, in symbols. 
+* `e` Receives `n` mean errors. 
+
+
+
+**Returns:**
+
+DP\_OK; DP\_ERR\_INVALID for a converter with no derivative tables; DP\_ERR\_MEMORY. 
+
+
+
+
+
+        
+
+<hr>
 
 
 

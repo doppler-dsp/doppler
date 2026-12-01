@@ -8,6 +8,7 @@ description: "Render an OFDM signal of any structure from a layout of classes an
 constellation points into baseband samples for any OFDM signal a **layout**
 can describe, and it names no standard: a standard's preset is a layout that
 something else builds, and wfmgen's `ofdm` waveform type is one more caller.
+For the 802.11 presets, start with the [preset guide](wlan-presets.md).
 [The design page](../design/ofdm.md) says why the layout has the shape it has.
 
 A layout is a list of **classes**, each one kind of OFDM symbol, and a list of

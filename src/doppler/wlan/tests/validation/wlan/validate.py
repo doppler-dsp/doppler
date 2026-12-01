@@ -356,8 +356,15 @@ def review() -> None:
         "reads 1.58 dB at K = 368 and 1.97 dB at K = 92. The excess is the "
         "upward bias of a maximum taken over a noisy estimate, and it "
         "scales as the noise does: 0.72 dB at K = 92 and 0.33 dB at "
-        "K = 368, a ratio of 2.2 against sqrt (4) = 2. The reference reads "
-        "high, so every dBr level is conservative by about that much.",
+        "K = 368, a ratio of 2.2 against sqrt (4) = 2. A level is "
+        "`10 log10 (band / peak)`, so a peak that reads high lowers "
+        "every dBr level by about that much. That makes a result under a "
+        "limit look better, and one over a limit look worse. The default "
+        "window is 7.9 dB or more under the references, far more than the "
+        "bias. For `window=0`, which has to be above the -40 dBr "
+        "reference, the bias makes that harder to show. Taking the higher "
+        "of the two sides pushes the other way, and nothing here shows "
+        "that the two cancel.",
     )
     R.find(
         "window_cost_by_rx_timing",

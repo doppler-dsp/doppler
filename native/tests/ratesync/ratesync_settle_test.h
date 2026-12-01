@@ -180,6 +180,25 @@ typedef struct
                              the noise's power a sample, NAN noiseless   */
 } rs_rec_t;
 
+/* Where the next on-time output is read, on the input's timeline, and in
+   `ahead` how many outputs come before it. Call it BEFORE ratesync_step():
+   it is the returned symbol's when that step returns one, whether the
+   symbol is the first output of that input or the fourth.
+
+   dp_ratesync_next_read() is the next output's, whose interval the stage
+   has already set. Each one after it takes the control this input is given,
+   which is one value for all of them (ratesync_step_ted()), held at the
+   converter's limit. `test_ratesync_readout.c` holds it against a slow
+   tone's phase, for a symbol that is each of the four. */
+static inline double
+rs_strobe_read (const dp_ratesync_state_t *s, size_t *ahead)
+{
+  const ratesync_loop_t *l = &s->loop;
+  const double rate = fmin (l->term_rate + l->ctrl, s->mf->ctrl_rate_max);
+  *ahead            = (l->m - l->out_count % l->m) % l->m;
+  return dp_ratesync_next_read (s) + (double)*ahead * (s->decim / rate);
+}
+
 /* One run: the timing error of the first `want` symbols against the
    stimulus' eye (dp_tx_center(), a rectangle being sample-and-hold,
    doppler#3473), read where the terminal stage reads each on-time output
@@ -355,15 +374,12 @@ rs_run (const rs_run_t *r, size_t want, rs_rec_t *o)
   size_t ne = 0;
   for (size_t i = 0; s && i < n && ne < want; i++)
     {
-      const ratesync_loop_t *l    = &s->loop;
-      const double           next = dp_ratesync_next_read (s);
-      /* one output period, and how many outputs ahead the next strobe is */
-      const double per = s->decim / (l->term_rate + l->ctrl);
-      const size_t k   = (l->m - l->out_count % l->m) % l->m;
+      size_t       ahead;
+      const double at = rs_strobe_read (s, &ahead);
       float _Complex y;
       if (ratesync_step (s, x[i], &y))
         {
-          double       d     = (next + (double)k * per - eye) / symper;
+          double       d     = (at - eye) / symper;
           const double place = d;
           d -= floor (d + 0.5);
           if (o->pos)

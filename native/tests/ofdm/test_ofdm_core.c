@@ -122,6 +122,93 @@ bit_equal (const cf *a, const cf *b, size_t n)
   return memcmp (a, b, n * sizeof *a) == 0;
 }
 
+/* ── An outside example of a layout ──────────────────────────────────────
+ * The signal equation and the scattered pilots of ETSI EN 300 744 V1.6.2
+ * (DVB-T), written here with none of the modulator's code: 1705 carriers at
+ * 2048 points or 6817 at 8192, k' = k - Kmax/2, with a guard of 1/4 to 1/32
+ * of the body ahead of it (4.4, table 5); scattered pilots on carriers
+ * 3 (l mod 4) + 12 p, at 4/3 * 2 (1/2 - w_k) (4.5.3); w_k from eleven ones,
+ * its feedback from stages 9 and 11 (figure 10: the 13 bits it prints fit
+ * stages 2 and 11 as well, so they can't tell them apart). It is a layout to
+ * test with and not a DVB-T signal: the continual pilots, TPS, frames and
+ * coding aren't here. The values show what the modulator can place. */
+#define DVB_MAX 6817
+static uint8_t dvb_w[DVB_MAX];
+
+static void
+dvb_signs (void)
+{
+  for (int k = 0; k < DVB_MAX; k++)
+    dvb_w[k] = k < 11 ? 1 : dvb_w[k - 11] ^ dvb_w[k - 9];
+}
+
+/* What a wrong modulator would do, one way at a time. */
+typedef struct
+{
+  int phase; /* added to l: another pattern                     */
+  int sign;  /* 1: the last pilot's sign is wrong               */
+  int guard; /* added to the guard, in samples                  */
+  int boost; /* 1: the pilots aren't boosted                    */
+} dvb_wrong_t;
+
+/* The worst |difference| of `x`, symbols of n + g samples, from the signal
+ * equation over some samples of each, as a share of the tolerance. */
+static double
+dvb_worst (const cf *x, const cf *pts, uint32_t n, int kmax, uint32_t g,
+           unsigned first, unsigned n_sym, double scale, dvb_wrong_t w)
+{
+  static double _Complex tw[8192];
+  static cf    c[DVB_MAX];
+  const double u = ldexp (1.0, -24), mu = 20.0 * u;
+  const double g4    = 4.0 * u / (1.0 - 4.0 * u);
+  const double eta   = mu + g4 * (sqrt (2.0) + mu);
+  const double el    = log2 ((double)n) * eta;
+  double       worst = 0;
+  size_t       d     = 0;
+  for (uint32_t i = 0; i < n; i++)
+    tw[i] = cexp (I * TWO_PI * i / n);
+  for (unsigned l = 0; l < n_sym; l++)
+    {
+      const unsigned at    = 3u * ((first + l + (unsigned)w.phase) % 4u);
+      double         power = 0;
+      int            last  = -1;
+      for (int k = 0; k <= kmax; k++)
+        if ((unsigned)k % 12u == at)
+          {
+            c[k] = (float)((w.boost ? 1.0 : 4.0 / 3.0) * 2.0
+                           * (0.5 - dvb_w[k]));
+            last = k;
+          }
+        else
+          c[k] = pts[d++];
+      if (w.sign)
+        c[last] = -c[last];
+      for (int k = 0; k <= kmax; k++)
+        power += creal (c[k] * conjf (c[k]));
+      /* the tolerance: the transform's bound (above, at this length) on the
+       * whole body's error, which no one sample's can exceed */
+      const double tol
+          = (el / (1.0 - el) + 2.0 * u) * scale * sqrt ((double)n * power);
+      const cf      *sym = x + (size_t)l * (n + g);
+      const uint32_t t_of[16]
+          = { 0,     1,         g / 2,     g - 1,         g,         g + 1,
+              g + 7, g + n / 8, g + n / 3, g + n / 2 + 1, g + n / 2, n - 1,
+              n,     n + 1,     n + g - 2, n + g - 1 };
+      for (int q = 0; q < 16; q++)
+        {
+          /* t - guard, in samples of the body, either side of 0 */
+          const long m
+              = (long)t_of[q] - (long)g - (long)w.guard + 4L * (long)n;
+          double _Complex y = 0;
+          for (int k = 0; k <= kmax; k++)
+            y += c[k] * tw[(size_t)((long)(k - kmax / 2 + (int)n) * m) % n];
+          worst = fmax (worst, cabs ((double _Complex)sym[t_of[q]] - scale * y)
+                                   / tol);
+        }
+    }
+  return worst;
+}
+
 int
 main (void)
 {
@@ -1333,6 +1420,102 @@ main (void)
                   "a 64-point render is within the derived float32 bound");
     DP_CHECK_MSG (err[1] > tol64, "control: a 1e-3 grid error is not");
   }
+
+  /* ── 12. An outside example: DVB-T's carriers, guards and pilots ────────
+   * One class and four runs, one for each guard, each starting at another
+   * phase of the 4-symbol pattern and running five symbols, so it repeats.
+   * CONTROLS: the next phase's pattern, the last pilot's sign, a guard one
+   * sample longer, and pilots that aren't boosted. Each must be out. */
+  dvb_signs ();
+  {
+    /* 4.5.2's figure prints the start of w_k */
+    static const char start[] = "1111111111100";
+    int               same    = 1;
+    for (int i = 0; i < 13; i++)
+      same &= dvb_w[i] == start[i] - '0';
+    DP_CHECK (same);
+  }
+  for (int mode = 0; mode < 2; mode++)
+    {
+      const uint32_t n     = mode ? 8192u : 2048u;
+      const int      kmax  = mode ? 6816 : 1704;
+      const double   scale = 1.0 / sqrt ((double)(kmax + 1));
+      uint8_t       *map   = calloc (n, 1);
+      MUST (map != NULL);
+      for (int k = 0; k <= kmax; k++)
+        map[k - kmax / 2 + (int)n / 2] = 1;
+      dp_ofdm_state_t *o = dp_ofdm_create ();
+      MUST (dp_ofdm_add_class (o, n, map, n, 0u, 0u, 0u, scale, 4u) == 0);
+      for (uint32_t ph = 0; ph < 4; ph++)
+        for (int k = (int)(3u * ph); k <= kmax; k += 12)
+          MUST (dp_ofdm_add_fixed (o, 0u, ph, k - kmax / 2,
+                                   4.0 / 3.0 * 2.0 * (0.5 - dvb_w[k]))
+                == 0);
+      for (uint32_t r = 0; r < 4; r++)
+        MUST (dp_ofdm_add_run (o, 0u, 5u, n >> (2u + r), 0u, r) == (int)r);
+      const size_t n_pts = dp_ofdm_points_remaining (o);
+      const size_t n_out = dp_ofdm_modulate_max_out (o, n_pts);
+      cf          *pts   = malloc (n_pts * sizeof *pts);
+      cf          *out   = malloc (n_out * sizeof *out);
+      MUST (pts && out && n_pts > 0);
+      uint32_t st = 744u + (uint32_t)mode;
+      for (size_t i = 0; i < n_pts; i++)
+        {
+          const uint32_t b = dp_xs32 (&st);
+          pts[i] = (float)sqrt (0.5)
+                   * ((b & 1u ? 1.0f : -1.0f) + (b & 2u ? 1.0f : -1.0f) * I);
+        }
+      MUST (dp_ofdm_modulate (o, pts, n_pts, out, n_out) == n_out);
+
+      size_t at = 0, used = 0;
+      for (uint32_t r = 0; r < 4; r++)
+        {
+          const uint32_t           g        = n >> (2u + r);
+          static const dvb_wrong_t ok       = { 0, 0, 0, 0 };
+          static const dvb_wrong_t wrong[4] = {
+            { 1, 0, 0, 0 }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 }, { 0, 0, 0, 1 }
+          };
+          /* the five symbols' data: every carrier without a pilot */
+          size_t need = 0;
+          for (unsigned l = 0; l < 5; l++)
+            need += (size_t)(kmax + 1)
+                    - (size_t)((kmax - (int)(3u * ((r + l) % 4u))) / 12 + 1);
+          DP_CHECK_MSG (
+              dvb_worst (out + at, pts + used, n, kmax, g, r, 5u, scale, ok)
+                  <= 1.0,
+              "DVB-T's carriers, guard and pilots");
+          for (int q = 0; q < 4; q++)
+            DP_CHECK_MSG (dvb_worst (out + at, pts + used, n, kmax, g, r, 5u,
+                                     scale, wrong[q])
+                              > 10.0,
+                          "a wrong pattern, sign, guard or boost is out");
+          at += 5u * (size_t)(n + g);
+          used += need;
+        }
+      DP_CHECK (at == n_out && used == n_pts);
+      dp_ofdm_destroy (o);
+      free (map);
+      free (pts);
+      free (out);
+    }
+
+  /* TS 101 475 V1.3.1, 5.6 and table 6: the optional prefix is 8 samples of
+   * the 64, a 72-sample symbol. CONTROL: the 16-sample one isn't. */
+  for (uint32_t cp = 8; cp <= 16; cp += 8)
+    {
+      uint8_t map64[64];
+      cf      pts[64], out[80];
+      memset (map64, 1, sizeof map64);
+      fill_points (pts, 64);
+      dp_ofdm_state_t *o = dp_ofdm_create ();
+      MUST (dp_ofdm_add_class (o, 64u, map64, 64u, 0u, cp, 0u, 0.125, 1u)
+            == 0);
+      MUST (dp_ofdm_add_run (o, 0u, 1u, OFDM_CP_DEFAULT, 0u, 0u) == 0);
+      const size_t got = dp_ofdm_modulate (o, pts, 64, out, 80);
+      DP_CHECK_MSG ((got == 72 && bit_equal (out, out + 64, 8)) == (cp == 8),
+                    "the 8-sample prefix");
+      dp_ofdm_destroy (o);
+    }
 
   DP_TEST_END ("test_ofdm_core");
 }

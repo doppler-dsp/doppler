@@ -21,9 +21,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#ifndef TWOPI
-#define TWOPI 6.283185307179586
-#endif
+#define REF_TWOPI 6.283185307179586
 
 /* Eq. (17-16) and (17-17) as posted on #3109, written here with no code of
  * the library's: the second interleaver permutation,
@@ -214,7 +212,7 @@ typedef struct
 } ref_ppdu_t;
 
 /* A fixture that cannot be built stops the test (DP_REQUIRE returns int). */
-#define NEED(c)                                                               \
+#define REF_NEED(c)                                                           \
   do                                                                          \
     {                                                                         \
       if (!(c))                                                               \
@@ -233,17 +231,18 @@ ref_ppdu (const ref_rate_t *r, const uint8_t *psdu, size_t len, unsigned state)
   f.n_sym            = ref_n_sym (r, len);
   f.bits             = malloc (f.n_sym * r->dbps);
   f.pts              = malloc (48 * (1 + f.n_sym) * sizeof *f.pts);
-  NEED (f.bits && f.pts);
+  REF_NEED (f.bits && f.pts);
   for (int i = 0; i < 4; i++)
     sig[i] = (uint8_t)(r->rate[i] - '0');
   for (int i = 0; i < 12; i++)
     sig[5 + i] = (uint8_t)((len >> i) & 1u);
   for (int i = 0; i < 17; i++)
     sig[17] ^= sig[i];
-  NEED (ref_points (1, WLAN_CODE_1_2, sig, 24, f.pts) == 48);
+  REF_NEED (ref_points (1, WLAN_CODE_1_2, sig, 24, f.pts) == 48);
   ref_data_bits (r, psdu, len, state, f.n_sym, f.bits);
-  NEED (ref_points (r->bpsc, r->code, f.bits, f.n_sym * r->dbps, f.pts + 48)
-        == 48 * f.n_sym);
+  REF_NEED (
+      ref_points (r->bpsc, r->code, f.bits, f.n_sym * r->dbps, f.pts + 48)
+      == 48 * f.n_sym);
   return f;
 }
 
@@ -328,7 +327,7 @@ bins_out (const float _Complex *body, unsigned m, const double _Complex *want,
   if (!made)
     for (int q = 0; q < 2; q++)
       for (int i = 0; i < 64 << q; i++)
-        w[q][i] = cexp (-TWOPI * i / (double)(64 << q) * I);
+        w[q][i] = cexp (-REF_TWOPI * i / (double)(64 << q) * I);
   made = 1;
   for (int i = 0; i < n; i++)
     norm += creal (want[i] * conj (want[i]));

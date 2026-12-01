@@ -129,7 +129,7 @@ check_samples (const ref_rate_t *R, const uint8_t *psdu, size_t len,
   size_t                  bad_p;
   int                     ok     = 1;
   const int               before = dp_test_fails_;
-  NEED (pts && x);
+  REF_NEED (pts && x);
   DP_CHECK_MSG (dp_wlan_points (T, &r, psdu, len, 93, pts, np) == np,
                 "the points are made");
   for (size_t i = 0; i < np; i++)
@@ -486,13 +486,13 @@ render_pre (const dp_wlan_rate_t *r, size_t len, uint8_t state,
   *n                            = 160 + 160 + 80 + 80 * n_sym + window;
   float _Complex *pts           = malloc (n_pts * sizeof *pts);
   float _Complex *x             = malloc (*n * sizeof *x);
-  NEED (pts != NULL && x != NULL);
-  NEED (dp_wlan_points (t, r, psdu, len, state, pts, n_pts) == n_pts);
+  REF_NEED (pts != NULL && x != NULL);
+  REF_NEED (dp_wlan_points (t, r, psdu, len, state, pts, n_pts) == n_pts);
   dp_ofdm_state_t *o = dp_ofdm_create ();
-  NEED (pre_oversample_layout (o, t, n_sym, window) == 0);
+  REF_NEED (pre_oversample_layout (o, t, n_sym, window) == 0);
   const size_t a = dp_ofdm_modulate (o, pts, n_pts, x, *n);
-  NEED (a > 0);
-  NEED (a + dp_ofdm_finish (o, o->tail_len, x + a, *n - a) == *n);
+  REF_NEED (a > 0);
+  REF_NEED (a + dp_ofdm_finish (o, o->tail_len, x + a, *n - a) == *n);
   dp_ofdm_destroy (o);
   free (pts);
   return x;
@@ -1262,7 +1262,7 @@ main (void)
           {
             float _Complex acc = 0.0f;
             for (int m = 0; m < 64; m++)
-              acc += body[m] * cexpf ((float)(-TWOPI * k * m / 64.0) * I);
+              acc += body[m] * cexpf ((float)(-REF_TWOPI * k * m / 64.0) * I);
             acc /= (float)(64.0 * t.scale_data);
             int ip = -1;
             for (int i = 0; i < 4; i++)
@@ -1305,7 +1305,7 @@ main (void)
       {
         dp_wlan_signal_rate_t rows[8];
         dp_wlan_tables_t      bad = *T;
-        NEED (T->n_signal_rates == 8);
+        REF_NEED (T->n_signal_rates == 8);
         memcpy (rows, T->signal_rates, sizeof rows);
         rows[i].bits ^= 1u;
         bad.signal_rates = rows;
@@ -2031,16 +2031,16 @@ main (void)
       { "NULL tables", 1, 1, 0, 1 },
     };
     dp_ofdm_state_t *fresh = dp_ofdm_create ();
-    NEED (dp_wlan_layout (fresh, std, 1, 0, 1) == 0);
+    REF_NEED (dp_wlan_layout (fresh, std, 1, 0, 1) == 0);
     const size_t    n_pts = dp_ofdm_points_remaining (fresh);
     const size_t    n_out = dp_ofdm_modulate_max_out (fresh, n_pts);
     float _Complex *pts   = malloc (n_pts * sizeof *pts);
     float _Complex *want  = malloc (n_out * sizeof *want);
     float _Complex *got   = malloc (n_out * sizeof *got);
-    NEED (pts && want && got && n_out > 0);
+    REF_NEED (pts && want && got && n_out > 0);
     for (size_t i = 0; i < n_pts; i++)
       pts[i] = (i & 1) ? 1.0f : -1.0f;
-    NEED (dp_ofdm_modulate (fresh, pts, n_pts, want, n_out) == n_out);
+    REF_NEED (dp_ofdm_modulate (fresh, pts, n_pts, want, n_out) == n_out);
     for (size_t i = 0; i < sizeof bad / sizeof *bad; i++)
       {
         dp_ofdm_state_t *o = dp_ofdm_create ();
@@ -2403,7 +2403,7 @@ main (void)
           uint8_t     *want = malloc (n);
           uint8_t     *seq  = malloc (n);
           int          ok   = 1;
-          NEED (got && want && seq);
+          REF_NEED (got && want && seq);
           DP_CHECK_MSG (dp_wlan_rate_n_sym (&r, len) == ns,
                         "the symbol count at a padding edge");
           DP_CHECK ((ns - 1) * R->dbps < 22 + 8 * len);
@@ -2452,7 +2452,7 @@ main (void)
       const size_t    n   = 400 + 80 * f.n_sym;
       float _Complex *pts = malloc (np * sizeof *pts);
       float _Complex *x   = malloc (n * sizeof *x);
-      NEED (pts && x);
+      REF_NEED (pts && x);
       DP_CHECK (q || f.n_sym > 2 * 127);
       DP_CHECK (dp_wlan_points (T, &r, psdu, len, 93, pts, np) == np);
       DP_CHECK (dp_wlan_ppdu (T, &r, psdu, len, 93, 0, 1, x, n) == n);
@@ -2486,7 +2486,7 @@ main (void)
         {
           const size_t    nm = m * n, sm = m;
           float _Complex *y = malloc (nm * sizeof *y);
-          NEED (y);
+          REF_NEED (y);
           DP_CHECK (dp_wlan_ppdu (T, &r, psdu, len, 93, 0, m, y, nm) == nm);
           DP_CHECK_MSG (training_errors (y, m, 0, TRAIN_PRINTED, 0) == 0,
                         "the finished L-STF against TS 101 475's S_B");

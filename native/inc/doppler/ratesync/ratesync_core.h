@@ -709,8 +709,9 @@ extern "C"
  *                    of the closed loop given a unit-slope detector (see
  *                    LoopFilter). The detector is normalised by its own
  *                    slope against the pulse, which makes the slope 1 at
- *                    UNIT symbol amplitude only: Gardner's goes as the
- *                    amplitude squared and DTTL's as the amplitude, so a
+ *                    UNIT symbol amplitude only: Gardner's and the
+ *                    derivative detector's go as the amplitude squared
+ *                    and DTTL's as the amplitude, so a
  *                    quarter-amplitude stream runs a Gardner loop at 1/16
  *                    of `bn`.
    * @param zeta        Damping factor (1.0 = critical; 0.707 usual).
@@ -865,6 +866,21 @@ extern "C"
 #ifndef __cplusplus
   /* C only: the body uses the C99 complex library, which C++ does not have
      (dp_complex.h, "From C++"). A C++ caller uses dp_ratesync_steps(). */
+
+  /** @brief RATESYNC_TED_DERIVATIVE's raw error, Re{conj(cu y) dy}.
+   *
+   *  `on` is the on-time strobe's output and `dy` its derivative bank's at
+   *  the same arm; `cu` (the factor from `y` to the unit-noise arm) is a
+   *  table constant. Both `on` and `dy` carry the signal, so the error
+   *  goes as the amplitude squared, as Gardner's does: ted_scale, taken
+   *  from the tables at unit amplitude, divides out neither. */
+  JM_FORCEINLINE double
+  derivative_ted (float _Complex on, float _Complex dy, double cu)
+  {
+    return cu
+           * (double)(crealf (on) * crealf (dy) + cimagf (on) * cimagf (dy));
+  }
+
   JM_FORCEINLINE JM_HOT int
   ratesync_loop_take_pair (ratesync_loop_t *s, float _Complex y,
                            float _Complex dy, double cu, float _Complex *y_out,
@@ -922,8 +938,7 @@ extern "C"
     if (ted == RATESYNC_TED_DERIVATIVE)
       /* the on-time strobe alone: c_u y is the unit-noise arm, dy its
          derivative bank, both at the arm the strobe read */
-      num = cu
-            * (double)(crealf (on) * crealf (dy) + cimagf (on) * cimagf (dy));
+      num = derivative_ted (on, dy, cu);
     else if (ted == RATESYNC_TED_DTTL)
       num = dttl_ted (mid, on, s->prev_on);
     else

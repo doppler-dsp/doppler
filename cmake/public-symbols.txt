@@ -19,6 +19,7 @@ conv_next_state function
 conv_states function
 costas_update function
 costas_wipeoff function
+derivative_ted function
 dll_accumulate function
 dll_chip_sign function
 dll_held_command function

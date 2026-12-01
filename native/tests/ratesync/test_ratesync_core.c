@@ -1995,6 +1995,8 @@ test_sps_equals_m_boundary (void)
  *   - gardner_ted's raw output carries `A^2` -- both factors are signal.
  *   - dttl_ted's carries `A^1` -- only `mid` is signal, the transition term
  *     being a difference of hard-decision SIGNS and so amplitude-free.
+ *   - derivative_ted's carries `A^2` -- the strobe and its derivative bank
+ *     are both signal; `cu` is a table constant.
  *   - ted_scale is `1 / dp_symsync_ted_slope(ted, pulse, beta, span)`, a
  *     construct-time constant computed at `A = 1`, which therefore divides
  *     out NEITHER amplitude.
@@ -2037,6 +2039,15 @@ test_amplitude_law (void)
          the hard decisions are unchanged by a positive scale, so only
          `mid` carries the amplitude through. */
       DP_CHECK (fabs (dA - (double)a * d1) <= 1e-5 * fabs ((double)a * d1));
+
+      /* The derivative detector: on-time output, derivative-bank output,
+         and the table constant cu, which a level change doesn't touch. */
+      const float _Complex on = 0.81f + 0.12f * I, dy = -0.43f + 0.27f * I;
+      const double cu = 1.7;
+      double       v1 = derivative_ted (on, dy, cu);
+      double       vA = derivative_ted (a * on, a * dy, cu);
+      DP_CHECK (fabs (v1) > 1e-6);
+      DP_CHECK (fabs (vA - a2 * v1) <= 1e-5 * fabs (a2 * v1));
 
       /* And the two laws are genuinely different, which is the whole
          point: at any scale but unity the ratio between them moves. */

@@ -3227,9 +3227,9 @@ class RateSync:
         Loop noise bandwidth, normalised to the symbol rate, of the closed loop
         given a unit-slope detector (see LoopFilter). The detector is
         normalised by its own slope against the pulse, which makes the slope 1
-        at UNIT symbol amplitude only: Gardner's goes as the amplitude squared
-        and DTTL's as the amplitude, so a quarter-amplitude stream runs a
-        Gardner loop at 1/16 of `bn`.
+        at UNIT symbol amplitude only: Gardner's and the derivative detector's
+        go as the amplitude squared and DTTL's as the amplitude, so a
+        quarter-amplitude stream runs a Gardner loop at 1/16 of `bn`.
     zeta : float, default 0.707
         Damping factor (1.0 = critical; 0.707 usual).
     ted : Literal["gardner", "dttl", "derivative"], default "gardner"

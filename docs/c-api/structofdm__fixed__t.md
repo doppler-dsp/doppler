@@ -96,8 +96,7 @@ int32_t ofdm_fixed_t::k;
 
 
 
-Subcarrier, -n\_fft/2 .. n\_fft/2 - 1. 
- 
+Subcarrier, as [**dp\_ofdm\_add\_fixed()**](ofdm__core_8h.md#function-dp_ofdm_add_fixed) takes it. 
 
 
         

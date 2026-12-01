@@ -1252,8 +1252,8 @@ presets expand to the same `layout`. The bridge refuses:
 - a layout whose run names a class that does not exist, whose
     `subcarrier_map` or `subcarrier_gain` is not `n_fft` long, whose `useful`
     is zero past the default, whose fixed entry names a subcarrier outside
-    `-n_fft/2 .. n_fft/2 - 1`, whose `n_phase` is zero, or whose
-    `n_polarity` is zero while `polarity` is set;
+    `-(n_fft/2) .. n_fft - n_fft/2 - 1` (integer division), whose `n_phase`
+    is zero, or whose `n_polarity` is zero while `polarity` is set;
 - a layout with no OFDM symbol that takes data when the source supplies
     data, and a data source that supplies fewer points than the layout's
     data count.

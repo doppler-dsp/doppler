@@ -722,6 +722,9 @@ eye is wide open. And check `clipped` at least once against real input — the
 cascade inherits its CIC's input bound (4.0 as built), and overdriving it costs ~25 dB
 with a perfectly healthy lock.
 
+The [two-detector gallery page](../gallery/ratesync-ted.md) shows the loop's
+telemetry on one noisy BPSK signal, with `ted="derivative"` and Gardner.
+
 From C the lifecycle is create, feed, read the lock, destroy. This is
 `native/examples/ratesync_demo.c`, which recovers a rectangular-pulse
 stream and checks its own eye:

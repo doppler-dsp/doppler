@@ -2775,6 +2775,7 @@ GALLERY_SCRIPTS := \
     src/doppler/examples/mpsk_telemetry_capture_demo.py \
     src/doppler/examples/rate_converter_demo.py \
     src/doppler/examples/ratesync_demo.py \
+    src/doppler/examples/ratesync_ted_demo.py \
     src/doppler/examples/ddc_fn_demo.py \
     src/doppler/examples/ddc_fn_scaling.py \
     src/doppler/examples/adc_demo.py \

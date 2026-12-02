@@ -9,7 +9,8 @@ description: "IEEE 802.11 non-HT OFDM builders: a rate, the minimal MAC with its
 samples and names no standard; `wlan` turns an 802.11 rate and a PSDU into the
 layout and the points it takes. It is a table of PPDU formats and a builder
 from a format and a frame body, so the rules about what goes in each field are
-written once, and a caller builds a frame without knowing them.
+written once, and a caller builds a frame without knowing them. For the
+802.11 presets from wfmgen, start with the [preset guide](wlan-presets.md).
 
 **What is held, and what is not.** Every number the design page
 ([`docs/design/wlan.md`](../design/wlan.md)) marks checked against the text of

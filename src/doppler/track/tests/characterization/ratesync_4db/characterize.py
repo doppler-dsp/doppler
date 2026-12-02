@@ -62,15 +62,17 @@ import subprocess
 import sys
 from pathlib import Path
 
-from doppler.tests._repo import repo_root
+from doppler.tests._repo import build_dir, exe, repo_root
 
 HERE = Path(__file__).resolve().parent
 ROOT = repo_root(__file__)
 RUNS = HERE / "runs.csv"
 SWEEPS = HERE / "sweeps"
-BUILD = ROOT / "build"
-HARNESS = BUILD / "native" / "validation" / "validate_timing_loop_noise"
-FRONT = BUILD / "test_dp_front"
+# $DOPPLER_BUILD_DIR when set (the coverage job builds only build-cov),
+# else <repo>/build.
+BUILD = build_dir(__file__)
+HARNESS = exe(BUILD / "native" / "validation" / "validate_timing_loop_noise")
+FRONT = exe(BUILD / "test_dp_front")
 GUARD = ROOT / "scripts" / "mem-guard.sh"
 
 #: 60 s at 3,000 symbols a second.
@@ -188,7 +190,10 @@ def csv_text(rows: list[dict[str, str]]) -> str:
 
 def write_csv(path: Path, rows: list[dict[str, str]]) -> None:
     """Write `csv_text()`'s rows to a file."""
-    path.write_text(csv_text(rows), encoding="utf-8", newline="")
+    # open(), not write_text(): its `newline` is Python 3.10 and later, and
+    # the floor is 3.9.
+    with path.open("w", encoding="utf-8", newline="") as f:
+        f.write(csv_text(rows))
 
 
 def seed_words(seed: int) -> set[int]:

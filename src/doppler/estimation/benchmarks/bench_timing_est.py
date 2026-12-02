@@ -39,6 +39,6 @@ def test_bench_estimate_64k(benchmark, block):
     # No stats when the suite runs with benchmarks disabled (one untimed
     # call): the estimate above is still asserted, only the rate is skipped.
     if benchmark.stats:
-        benchmark.extra_info["MSa/s"] = round(
+        benchmark.extra_info["MSa_s"] = round(
             BLOCK_64K / benchmark.stats["mean"] / 1e6, 1
         )

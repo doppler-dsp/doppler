@@ -13,6 +13,558 @@ ______________________________________________________________________
 
 ## [Unreleased]
 
+## [0.88.0] - 2026-12-02
+
+### Breaking
+
+- **`dp_dll_steps_max_out` and `Dll.steps_max_out` take the input length, and return the true bound.** `dp_dll_steps_max_out (state, x_len)` and `Dll.steps_max_out(n)` return `segments x min(n, floor(2 n / P) + 1)` partials, `P` the code period in samples; the old zero-argument form returned 0 and its header said prompts never outnumber input samples, which is false at `segments` above 1: a one-sample call that completes a carried period at `segments` 4 emits four partials, and `Dll.steps` sized its buffer at the call's length, so it kept one and dropped three without a word. `Dll.steps` now sizes from the bound (an `out=` buffer must hold it, or it raises) (`dp_dll_steps` still stops at `max_out`, memory-safe). Loop behaviour does not change. ([#3283](https://github.com/doppler-dsp/doppler/issues/3283), [#3282](https://github.com/doppler-dsp/doppler/issues/3282))
+
+- **`dsss_receiver_core.h` and `async_dsss_receiver_core.h` no longer
+    include `ber_core.h`.** Neither receiver uses the BER library; it was
+    only their tests' link. Code that called `dp_ber_*` through one of
+    these headers alone now includes `doppler/ber/ber_core.h` itself
+    ([#3396](https://github.com/doppler-dsp/doppler/issues/3396)).
+
+- **`AsyncDsssReceiver` and `DsssReceiver` size `out` from the call's
+    length.** `dp_async_dsss_receiver_steps_max_out(state, x_len)` and
+    `dp_dsss_receiver_steps_max_out(state, x_len)` (Python:
+    `steps_max_out(n)`) return the symbols held plus the most a call of
+    `x_len` samples can produce, a true bound in place of the 0 that meant
+    "use `x_len`". Their blobs gain the held symbols' store: async v24,
+    DSSS v6 (#2469).
+
+- **`PolynomialPhaseEstimator` and `PolynomialPhaseEstimate` moved from
+    `doppler.dsss` to the new `doppler.estimation`.** The module holds the
+    feedforward estimators (a block in, one estimate out, no loop):
+    carrier phase, frequency and frequency rate, and symbol timing
+    (`SymbolTimingEstimator`, `MatchedSymbolTimingEstimator`). Change the
+    import; the classes and the C API (`dp_ppe_*`) are unchanged.
+
+- **`mpsk_receiver_core.h` no longer includes `boxcar_core.h`.** The
+    receiver dropped its boxcar when the Costas arm went (gh-768), and
+    the include outlived it. Code that called `dp_boxcar_*` through this
+    header alone now includes `doppler/boxcar/boxcar_core.h` itself.
+
+- **Four more public headers drop an include their object never used.**
+    `mpsk_receiver_core.h`, `ratesync_core.h` and `async_dsss_pool_core.h`
+    no longer include `ber_core.h`, and `dsss_receiver_core.h` no longer
+    includes `snr_core.h`: each was a test's link only, now `test_only`.
+    Code that called `dp_ber_*` or `dp_snr_*` through one of them includes
+    `doppler/ber/ber_core.h` or `doppler/snr/snr_core.h` itself
+    ([#3429](https://github.com/doppler-dsp/doppler/issues/3429)).
+
+- **802.11 zero config is 36 Mb/s on every face.** `Wlan()` and bare
+    `wfmgen --type ofdm` (were 24 and 6 Mb/s) are 16-QAM 3/4 with the FCS on
+    96 octets of PN15; `Wlan(mbps=N)` is new. A rate is given whole: half a
+    pair is refused where it is written, as in
+    `Synth(type="ofdm", constellation="bpsk")`. Older 6 Mb/s ofdm records
+    read as 36, one-field 9, 12 and 24 Mb/s records are refused,
+    `mac = none` gains the FCS, and a segment's ofdm sources at the default
+    fs must share one bandwidth. C: `dp_wlan_create`, `_why`, `params_why`
+    take `mbps` after `code_rate`
+    ([#3269](https://github.com/doppler-dsp/doppler/issues/3269)).
+
+### Added
+
+- **AsyncDsssPool has a C example.** `native/examples/async_dsss_pool_demo.c`
+    is the C twin of `async_dsss_pool_demo.py`: three receivers, four
+    emitters that come and go, the same seeds and the same printed lines,
+    held by the twin test
+    ([#3268](https://github.com/doppler-dsp/doppler/issues/3268)).
+
+- **AsyncDsssPool has its certification report.** Every claim in the pool's
+    header is mapped to the C test that pins it, the ghost harness's full
+    sweep is committed and rendered, and the limits run on every push
+    (`src/doppler/dsss/tests/validation/async_dsss_pool/results.md`,
+    [#3267](https://github.com/doppler-dsp/doppler/issues/3267)).
+
+- **One 415.1-B-1 stimulus period, assembled in one call.**
+    `dp_ccsds_415_period()` (`doppler/ccsds/ccsds_415_frame.h`) returns the
+    gap, the acquisition and start sequences and one TC frame around a given
+    data field, or its length alone; the rpm-consumer example sends its
+    stimulus through it, and the certification's realistic draw is built on
+    it ([#3359](https://github.com/doppler-dsp/doppler/issues/3359)).
+
+- **The 415.1-B-1 scene as one record from Python.**
+    `doppler.ccsds.ccsds415_scene(fc, spc, start_hz)` returns a
+    `Ccsds415Scene` holding the chip rate, the rate converter's ratio, and
+    the Doppler's start and rate in ppm, bit for bit `dp_ccsds_415_scene()`'s
+    (a by-value module record, just-makeit 0.138.0's #2755). The spec demo's
+    Python twin reads it in place of the literals it typed.
+
+- **`dp_RateConverter_get_memory()`: when a converter's output stops
+    depending on how it started.** The number of inputs after create or
+    reset until an output carries nothing but the input, summed from each
+    stage, so a caller that measures the output knows how many outputs to
+    skip, including a CIC plan's startup burst
+    ([#3365](https://github.com/doppler-dsp/doppler/issues/3365)).
+
+- **A matched plan's response, derived.** `dp_RateConverter_response()` writes
+    each output's filter on the input (halfbands, CIC, compensator and the
+    bank's arm, composed at the input rate) and the input index it ends at,
+    from the stages' definitions and with nothing run through the converter.
+    It is what the noise at the output, and so a threshold on a statistic of
+    it, is derived from. C only.
+
+- **`doppler.correlation.correlator_same_code_phase`, the one
+    same-signal key.** `dp_correlator_same_code_phase()` says whether two
+    code phases are one signal: within `DP_CORRELATOR_SAME_PHASE_CHIPS` (one
+    chip), circularly. The receivers pick and the pools duplicate test call
+    it, and now so can a caller
+    ([#3401](https://github.com/doppler-dsp/doppler/issues/3401)).
+
+- **`Ddc` and `Ddcr` can build their matched filter on the optimum arms
+    and return the derivative pair (C).**
+    `dp_ddc_create_matched_scaled()` and `dp_ddcr_create_matched_scaled()`
+    take the arm kind. `dp_ddc_execute_ctrl_push_pair()` and
+    `dp_ddcr_execute_ctrl_push_pair()` return each output's derivative,
+    arm and unit-noise factor, which a derivative-bank timing detector
+    reads. `dp_ddc_has_derivative()` and `dp_ddcr_has_derivative()` say
+    whether the tables are present. Each call passes through to
+    RateConverter's own pair. The Python face is #3450.
+
+- **`MatchedSymbolTimingEstimator`: the feedforward timing estimate with
+    its own matched filter.** Give it the pulse and the input's samples
+    per symbol (any real number from 4 up) and hand it unfiltered samples:
+    it decimates to 4 samples a symbol through a matched converter, skips
+    that converter's start, and estimates. Every `TimingEstimate` now also
+    carries `eye`, the eye center as a sample index into the samples
+    handed over. See
+    [the guide](docs/guide/tracking-loops.md#symboltimingestimator-timing-from-one-block-with-no-loop).
+
+- **The pass table is printed.** The pull-in validator prints each in-scope pass (carrier, altitude, maximum elevation, duration, peak and mask range, worst 30 s level change) and the three level spreads, from `dp_s415_pass_table()`. Groundwork for the pool constellation scene (#3263).
+
+- `dp_RateConverter_get_data_eye()`: where an optimum bank's output power peaks on random data, past the instant the group delay names, computed from its tables for both pulses ([RateSync timing, §9.1](docs/design/ratesync-timing.md))
+
+- **`RateSync` acquires, tracks and coasts.** `configure_acquisition(symbols,   quality)` turns on a feedforward timing estimate that seeds the loop, so
+    the time to a closed loop is a count; `seed(eye, rate)` is the same
+    hand-over for a caller that already has the timing. `lifecycle` reads
+    `"acquiring"`, `"tracking"` or `"coasting"`, `valid` is the flag beside
+    each symbol, and `presence` says where a lost lock goes. Off by default:
+    with no acquisition configured the object is as it was. The state blob
+    is version 3 ([design](docs/design/ratesync-timing.md), #3371 for what
+    is left).
+
+- Measured which arms a derivative timing detector should read behind each plan: the optimum rectangle arms stay, and the ISI-aware arm is not built ([RateSync timing, §9.1](docs/design/ratesync-timing.md))
+
+- **AsyncDsssReceiver's status record publishes all five lock flags.** Beside
+    `locked` and `code_locked`, `status()` (and `AsyncDsssPool.status()`)
+    now carries `carrier_locked`, `demod_carrier_locked` and `sync_locked`,
+    so a downstream program opens the error-rate window the certification
+    record scores in without reading private state. The window itself is a
+    public function, `dp_ber_lock_all()` in `doppler/ber/ber_core.h`: the
+    latest of N flags sustained. `MpskReceiver` gains `sync_locked`, its
+    timing lock decision beside `locked`
+    ([#3350](https://github.com/doppler-dsp/doppler/issues/3350)).
+
+- **A matched rectangle can be built on its optimum arms.**
+    `MatchedRateConverter(arms="symbol")` or `arms="unit_noise"`
+    (`dp_RateConverter_create_matched_scaled()` with `RC_ARM_SYMBOL` or
+    `RC_ARM_UNIT_NOISE` in C) solves each arm from the converter's own
+    response ahead of it, and the group delay reads the arms' designed
+    position. The default, `arms="sampled"`, is unchanged
+    ([design](docs/design/ratesync-timing.md)).
+
+- **A matched converter's derivative bank is readable beside each output.**
+    `dp_RateConverter_execute_ctrl_push_pair()` returns each output's
+    derivative-bank value `dy`, its arm and the factor `cu` to the unit-noise
+    arm, the three things the derivative-bank timing detector reads.
+    `dp_resamp_set_dbank()` gives a Resampler that second bank. C only for
+    now ([#3423](https://github.com/doppler-dsp/doppler/issues/3423);
+    [#3359](https://github.com/doppler-dsp/doppler/issues/3359)).
+
+- **`Resampler` takes a second bank and returns the paired output.**
+    `Resampler(rate, bank=..., dbank=...)` attaches an optional second bank
+    of the first's shape. `execute_ctrl_pair(x, ctrl)` returns
+    `(y, dy, arm)`: the output, the second bank's value read at the same
+    arm over the same delay line, and that arm's index. This is what the
+    derivative-bank timing detector reads (ratesync-timing.md §9.1).
+
+- **A retired word stays out of the docs prose.** `make retired-words-check` (in `make lint` and the commit hook's docs invariants) reads the two tables under the "Retired words" heading of `docs/design/vocabulary.md` and fails a page that uses a scripted retired phrase, naming the page and line, the phrase and its "use instead"; fences, code spans, generated regions, `*-measurements.md` and `docs/c-api` are not prose, and the second table reads `docs/design/*.md` only. The 246 existing uses are listed in `scripts/.retired-words-exempt` as `<page> <count> <phrase>`, exact both ways, so the list can only shrink. Header doc comments and `objects/*.toml` are not scanned yet ([#3277](https://github.com/doppler-dsp/doppler/issues/3277)).
+
+- **The 415.1-B-1 C++ example sends TC frames and reads them back.** The
+    [rpm-consumer/ccsds-415](docs/example-projects/rpm-consumer/ccsds-415.md)
+    example's emitter sends the design page's §1.4 period. Each period
+    carries one CCSDS TC transfer frame, and the library describes and
+    assembles it. A reader with no truth finds each frame by its
+    acquisition and start sequences, reads its header back by name and
+    checks its CRC. Both binaries check that every frame sent was read and
+    that each CRC verdict agrees with the truth. Across a whole-symbol
+    slip in the receiver (#3349), the frames are still read, and the slip
+    is reported. The TUI gains a frames panel.
+
+- **The 415.1-B-1 receiver, from C++, linked from the RPM.** The
+    [rpm-consumer/ccsds-415](docs/example-projects/rpm-consumer/ccsds-415.md)
+    example builds against the installed `-devel` RPM. It runs the receiver
+    at both specified carriers and checks lock, BER and the telemetry
+    capture. It has a batch binary and an FTXUI live view; on the reference
+    box, the receiver's processing time per sample is under 6% of the
+    sample period. CI holds it with `make rpm-consumer-check`, and the
+    Fedora package-smoke leg (#3344).
+
+- **A matched root-raised cosine gets `c` and the derivative arms.** On an
+    optimum kind (`RC_ARM_SYMBOL`, `RC_ARM_UNIT_NOISE`) it keeps its
+    sampled bank and carries, per arm, the factor to the unit-noise arm and
+    that arm's derivative in the timing, as the rectangle does; the default
+    sampled arms have neither
+    ([design](docs/design/ratesync-timing.md)).
+
+- **`DsssReceiver` reports `settle_time` too.** The symbols a track emits
+    before its demodulator's timing and carrier loops have settled, 778.5,
+    where a steady-state measurement may start.
+
+- **`settle_time`: when a loop's output has settled, read from the object.**
+    `RateSync`, `MpskReceiver` (and its BPSK and real-input flavors) and
+    `AsyncDsssReceiver` (and `Ccsds415Receiver`) report the symbols they emit
+    before their loops have settled, from the bandwidths and damping in use:
+    2.59 / bn at damping 0.707, the timing and carrier loops' figures added.
+    A lock flag declares while the loops are still moving; this is where a
+    steady-state measurement may start. In C,
+    `dp_loop_filter_settle_time()` is the primitive
+    ([loop filter](docs/design/loop-filter.md)).
+
+- **`SymbolTimingEstimator`: symbol timing from one block, with no loop.**
+    A feedforward estimate (Oerder and Meyr) of where the eye center sits,
+    the symbol rate's error between two blocks and a quality figure, for
+    any real number of samples per symbol above 2 and with a carrier
+    offset present. Acquisition then takes the block's length whatever
+    the starting timing. See
+    [the guide](docs/guide/tracking-loops.md#symboltimingestimator-timing-from-one-block-with-no-loop),
+    which has the numbers to size a block by.
+
+- **The modified Cramér-Rao bound on symbol timing.**
+    `doppler.estimation.timing_mcrb()` (`dp_timing_mcrb()` in C) gives the
+    least variance of any unbiased timing estimate, for the rectangle and
+    the root-raised cosine as the receiver samples them. The estimator's
+    validator holds every row at or above it, and
+    [a gallery page](docs/gallery/timing-mcrb.md) draws
+    `SymbolTimingEstimator`'s error against it.
+
+- **A live `Synth`'s ofdm rate stays whole.** Setting `constellation` or
+    `code_rate` beside an `auto` other fixes the other at its read; either
+    set to `auto` returns both; a half beside `wlan`, and `wlan` beside a
+    given pair, are refused. C: `dp_wfm_source_set_constellation`,
+    `_set_code_rate`, `_set_wlan`
+    ([#3287](https://github.com/doppler-dsp/doppler/issues/3287)).
+
+- **A guide to the 802.11 presets, with a plot for each knob.** "802.11
+    presets, knob by knob" (`docs/guide/wlan-presets.md`) covers the rate,
+    payload, MAC, scrambler, window, sample rate, bandwidth, gaps, noise,
+    frequency and level. Its figures and checks come from
+    `wlan_presets_demo.py`.
+
+### Changed
+
+- **The BER meter's marker guard is held at 8PSK, its noise and its phase
+    convention both.** Each was written for any M-PSK order and pinned only
+    for BPSK. Now a placement scan holds the phase difference at 8PSK, and a
+    runner-up stretch holds the per-complex-symbol noise term there; each
+    fails if its convention falls back to BPSK's
+    ([#3387](https://github.com/doppler-dsp/doppler/issues/3387)).
+
+- **A CIC uses its whole register, and its word is a setting.** `precision`
+    16, 32 or 64 (the default: every bit left after the pipeline's gain)
+    with `headroom_bits` above unity: full scale is now **4.0**, not 2.0,
+    and the step 7e-12 at `R = 64`, not 6e-5. `precision = 16` is the old
+    filter. `CIC_PAPR_HEADROOM` is gone ([budget](docs/design/cic.md)).
+
+- **A Debug build aborts when the Dll's output bound is wrong.** An emission
+    `dp_dll_steps` refuses while `max_out` is at least
+    `dp_dll_steps_max_out()` and the code rate has stayed within twice nominal
+    now asserts. That case can only be a wrong bound: a capacity below the
+    bound is the caller's, and a rate past the headroom is outside what the
+    bound assumes. Release builds are unchanged
+    ([dll_core.h](native/inc/doppler/dll/dll_core.h), #3282).
+
+- **`test_dp_air`'s unrendered first-chip cases build 44 scenes instead of
+    1,320.** Each of the 22 cases moves one scene's start time and checks its
+    last start against a new scene. Every start time and sample is kept (#3504).
+
+- **The scene can set and carry a carrier and level track.** `dp_air_test.h` gains a set time, a track of carrier offset and level rendered through the channel's profile path, and its truth. The carrier is exact to the track and within the channel's 2^-32 resampler step of the realised one. The ALONE arm prints the carrier report's error, the scorer's resolution, at Es/N0 4 and 5 dB.
+
+- **The continuous DSSS receivers never drop a symbol.** A call whose
+    symbols do not fit `out` holds the rest and delivers them first on the
+    next call; a call takes its input only when they fit, and the new
+    `consumed` property says whether it did. A call that completes a carried
+    code period at several symbols a period lost all but one through the
+    binding: 3,996 symbols one sample a call against 114,870 in one call on
+    #2469's 127-chip, 250 ksym/s capture. Sized from `steps_max_out(x_len)`,
+    as the binding is, nothing is held
+    ([dsss_receiver_core.h](native/inc/doppler/dsss_receiver/dsss_receiver_core.h)).
+
+- **The DSSS receiver tests measure their error rate instead of searching
+    for it.** `dp_dsss_test.h`'s `dp_dsss_sync_ber()` aligns once with the BER
+    meter's sync and scores there, and returns no rate for a link it cannot
+    align. It replaces the best-lag search `dp_dsss_best_ber()`, whose two
+    budget-window exemptions are gone
+    ([#3396](https://github.com/doppler-dsp/doppler/issues/3396)).
+
+- **just-makeit pin 0.137.0 → 0.139.1.** `HalfbandDecimatorQ15.execute()`
+    refuses an interleaved `int16` input whose length is odd with a
+    `ValueError`, where it dropped the last element
+    ([just-makeit#1999](https://github.com/just-buildit/just-makeit/issues/1999));
+    a `Synth` or `Segment` re-`__init__` that refuses one argument leaves
+    every field as it was, where it kept the arguments parsed before the
+    bad one: the constructor parses into a copy and commits it whole
+    ([just-makeit#2878](https://github.com/just-buildit/just-makeit/issues/2878)).
+
+- **just-makeit pin 0.139.1 → 0.140.0.** Setting any scalar field on a
+    `Synth` now drops its generator. If you assign a field after
+    `steps()`, the samples restart under the new value, as from a fresh
+    synth (gh-2758). `wfm_compose`'s setters wait for a GIL-free call on
+    the same object to finish before they apply (gh-2272). An empty 2-D
+    array init param now means absent (gh-2945), as in `CarrierAcq`'s
+    `psd_template` and the wfm and wlan frame bindings. A manifest that
+    lists an object with no table is refused (gh-2927).
+
+- **`ofdm` and `wlan` have new checks against published sources, and `Ofdm`'s
+    documentation gives the right subcarrier range at odd lengths.** `ofdm`'s
+    tests add layouts from EN 300 744 and TS 101 475. `wlan`'s report adds
+    measured spectra against ITU and ETSI masks, training-field flatness and
+    the generator's share of the constellation error. It says what each
+    covers, and none certifies a match with any standard. The library's
+    output is unchanged. `add_fixed`'s error message still gives the wrong
+    range ([#3533](https://github.com/doppler-dsp/doppler/issues/3533)).
+
+- **`AsyncDsssPool`'s and `AsyncDsssReceiver`'s header claims are pinned
+    in C, or corrected where they said more than the code does** (#3267).
+    No behavior changes; the corrected sentences are listed in #3384.
+
+- **`AsyncDsssPool`'s rows follow a grid changed through
+    `dp_async_dsss_pool_receiver()`, now pinned.** A push sizes every row
+    from the largest receiver store, read at the push; a C test puts one
+    receiver on a finer grid and checks the rows cover its store (#3405).
+
+- **A Debug build asserts the steered-rate bound's premise.** RateSync and
+    MpskReceiver bind their loop to a converter whose steered rate is held
+    at `ratesync_rate_bound()`; the nominal terminal rate must sit under
+    it, so only a loop transient meets the clamp. A Debug build now aborts
+    at create on a geometry that breaks that, instead of tracking at the
+    bound; every geometry either object accepts holds it (measured: at most
+    0.71 of the bound)
+    ([#3408](https://github.com/doppler-dsp/doppler/issues/3408)).
+
+- **The estimator seed's loop-level pieces are shared.** RateSync's conversion from an eye center to the timing loop's seed, and its acquisition's estimator block, are now private loop-level calls, so a second owner of the loop seeds by the same code. RateSync's output, state and blob are unchanged byte for byte ([RateSync timing, §9.3](docs/design/ratesync-timing.md)).
+
+- **The output model and the eyes of a matched RateConverter no longer
+    rebuild their tables on every call.** A private reader builds the stages'
+    response, the root-raised cosine's pulse table and the noise table once
+    for a group of output-model reads, and refuses a read once the converter
+    has changed. The one-call functions give the same bytes as before, and
+    create and `set_rate()` are unchanged
+    ([#3514](https://github.com/doppler-dsp/doppler/issues/3514)).
+
+- **CI holds where `settle_time` does not apply.** The validator's `--check`
+    now asserts the header's two claims outside its range: a start of 0.44
+    symbol, and the rectangle, take longer than the figure.
+
+- **`settle_time` says where it holds.** An RRC start of 0.25 symbol or
+    less, now checked against `RateSync` itself; further out, and with the
+    Gardner detector on the rectangle, the loop takes longer
+    ([#3377](https://github.com/doppler-dsp/doppler/issues/3377)).
+
+- **The 415.1-B-1 spec demo scores its decode from the settled point.** Both
+    faces of `async_dsss_receiver_spec_demo` start the BER, EVM and M2M4
+    window the receiver's `settle_time` into the track (779 symbols), or at
+    the sustained symbol lock if that is later, so the errors made while the
+    timing pulls in are not counted as the decode's
+    ([gallery](docs/gallery/async-dsss-receiver-spec.md)).
+
+- **`wlan`'s tests compare all eight rates, and wfmgen's presets, with a
+    reference chain of their own, and its report says what isn't checked.**
+    Matching IEEE 802.11 isn't certified, and no page says any more that the
+    default window meets the transmit mask. The library's output is
+    unchanged. What is missing is in
+    [#3528](https://github.com/doppler-dsp/doppler/issues/3528).
+
+### Fixed
+
+- **`dp_air_truth()` names the symbol the generator sends on that chip.** It was up to a chip early, and off the air for the first chip's first half sample. The signal doesn't change. The received position still drifts ([#3499](https://github.com/doppler-dsp/doppler/issues/3499)). ([#3498](https://github.com/doppler-dsp/doppler/issues/3498))
+
+- **apt now rides out a mirror outage, and a failed index fetch fails the
+    update.** `Acquire::Retries` is derived from an observed outage floor
+    of 104 s: 8 retries at apt's 30 s backoff cap cover 121 s. The old
+    value of 3 was apt's own default and covered 7 s. The new
+    `APT::Update::Error-Mode=any` stops `apt-get update` exiting 0 with a
+    `W:` line. Buster's apt 1.8 has neither feature, so
+    `Dockerfile.glibc228` runs its update in a bounded loop that reads the
+    same values. `make lint-apt-stall` holds the derivation, both lists
+    and every literal copy (#3452).
+
+- **The BER meter no longer refuses a perfect link at its alignment.** The
+    test harness's marker placement (`dp_ber_marker_place()`) accepted a
+    stretch of truth whose noiseless replay aligned at lag 0, and a stretch
+    next to a code-only run could then refuse a link with every decision
+    right (#3131: 256 of 256, 0.63 dB short). It now requires the sync to
+    clear at every true lag the search allows, with the received symbols'
+    measured noise and the peak at the sync's own false-alarm quantile, and
+    takes the received symbols as an argument. Over a 415.1-B-1 frame at 10
+    dB the old placement lost 6 starts in 1,000, the new one none.
+
+- **`make ci-run` gives CI's verdict from a git worktree too.** A
+    worktree's `.git` names the repo's git dir by a host path the container
+    did not have, so git failed inside it and the leak check misread
+    gitignored build files as leaks. The container now mounts that dir.
+
+- **`make ci-run` reproduces the CI gates that call uv.** The pinned CI
+    image has no uv (CI's jobs install it in a step before make), so
+    `make ci-run TARGET=warnings-check` died on `uv: not found` before
+    compiling. `ci-run` now installs the pinned uv inside the container
+    first, and `make ci-run-check` holds that in the `docker` job
+    ([#3433](https://github.com/doppler-dsp/doppler/issues/3433)).
+
+- **A CIC starts from silence.** Its first outputs after create or reset
+    read near negative full scale, for any input, silence included: the
+    offset that makes its samples non-negative was carried through the
+    filter. It is now taken off before the filter and put back after it,
+    still with no signed register. Outputs past the first three are bit for
+    bit what they were; a NaN sample is taken as over the bound and raises
+    `clipped`. The state blob is version 4.
+
+- **`dp_RateConverter_get_group_delay()` answers for every plan.** It
+    returned NaN for any plan with a halfband or a CIC, and for a matched
+    plan of one stage it returned the plain resampler's figure, which is
+    not the matched bank's (50.0 input samples where a tone measures 41.0
+    at rate 0.8 on a root-raised cosine). It is now the sum of each
+    stage's own delay, with the matched bank's read from its taps, and
+    `dp_hbdecim_get_group_delay()` and `dp_cic_get_group_delay()` are the
+    stages' own
+    ([#3119](https://github.com/doppler-dsp/doppler/issues/3119)).
+
+- **A DDC mixes a sample the same way on every path.** Compiled with fused
+    multiply-adds (ARM, or x86 built for the host), the block form, the
+    one-sample push form and the frequency port could mix the same sample
+    to different last bits; a 16-bit CIC used to round that away. The mix
+    is now computed without contraction, and unvectorised under clang
+    ([why](native/src/ddc/ddc_extra.cmake)).
+
+- **Every `apt-get` in a container fails a stalled mirror fast and
+    retries.** Neither a docker build nor a `docker run` reads the host's
+    apt stall config, so one refused mirror connection failed a whole
+    image build or package smoke. The Makefile declares the timeout and
+    retries once; Dockerfiles take them as `APT_OPTS`, container scripts
+    write them as a drop-in, and `make lint-apt-stall` holds both.
+
+- **Test harnesses ask `dp_tx_center()` where a symbol is centered.**
+    `dp_tx_test.h` said every pulse is centered at its timing origin. For
+    the rectangle (NRZ), that origin is the leading edge, and the center
+    is `(sps * rate - 1) / 2` samples later. The helper is the one home
+    for this: two harnesses had carried their own correction, and now
+    call it, with byte-identical results (#3473).
+
+- **The DSSS receiver tests' BER helper searches every lag the data
+    holds** (#3391). Its ±250 span read a locked 40 dB-Hz link as 0.45:
+    the first output carries payload symbol 746 to 788 there. One shared
+    copy now serves both receiver tests.
+
+- **The Python examples run on arm64 in CI.** They ran on x86_64 only,
+    so `mpsk_receiver_demo.py`'s lock check, which failed on aarch64
+    before the rectangle bank's dead zone was removed, went unseen by CI.
+    The arm64 job now runs `make test-examples-python`
+    ([#3358](https://github.com/doppler-dsp/doppler/issues/3358)).
+
+- **A timing loop's control can no longer put two symbols in one input.**
+    `RateSync` and `MpskReceiver` hold the steered rate of their converter
+    at `rate + ctrl <= m`, the most that keeps one on-time strobe per
+    input. Before, a control past `m` (an acquisition transient) put two
+    strobes in one input and `step()`'s single symbol overwrote one. The
+    bound is a new `RateConverter` field, `ctrl_rate_max`, off (`+INFINITY`)
+    unless an owner sets it, so no other converter changes. Tracking never
+    reaches it (#3289).
+
+- **No pipe in doppler's own shell feeds a reader that stops early.**
+    Under pipefail, `producer | grep -q` or `| head` fails by timing, and
+    a `!` in front inverts it, so a check or an `if` could decide wrongly.
+    The 24 such pipes now drain their input, and `make lint` runs the
+    vendored `pipefail-readers.py` over every tracked shell file
+    ([#3389](https://github.com/doppler-dsp/doppler/issues/3389)).
+
+- **The AsyncDsssPool demo names a holder by the pool's own key.** Both
+    twins counted an emitter's holder within 1.5 chips, against the pool's
+    one chip, so a search false alarm 1.5 chips from A read as A held twice
+    and the demo failed at A's first epoch 91. The pool released it by
+    design; the demo now passes at every first epoch from 85 to 95
+    ([#3401](https://github.com/doppler-dsp/doppler/issues/3401)).
+
+- **The pool's ghost harness no longer fails a draw the pool got right.**
+    Its SECOND arm waited for an idle receiver the pool's own search had
+    already put on the second emitter, and failed 20 of 200 full-sweep draws
+    as "receiver 0 never tracked A" while both receivers held their own
+    emitter. Those draws are now scored, and `--check` pins one
+    ([#3267](https://github.com/doppler-dsp/doppler/issues/3267)).
+
+- **`AsyncDsssPool` sizes each receiver's row from the receiver's own
+    bound, and checks that every call took its period.** A row holds a
+    push's calls times the most one call of a code period can produce (the
+    receiver's `steps_max_out()` at a code period), in place of the pool's
+    own rule, which was about a code period of samples in symbols for every
+    call: measured, the most one call returns across the pool's tests is 2
+    symbols against a bound of 61. A Debug build aborts on a refused period
+    rather than leaving it unfed (#3398).
+
+- **A build tree follows its interpreter.** `make pyext` and the downstream
+    example configure with `-U '_Python3_*'`, so CMake probes the interpreter
+    again each time. A venv rebuilt on another Python keeps its path, and a
+    configured tree went on building extensions for the old version, which
+    the new one could not import.
+
+- **`dp_RateConverter_response()` refuses on a failed allocation.** It
+    aborted the process; it now returns `DP_ERR_MEMORY`, and
+    `dp_RateConverter_response_len()` returns 0.
+
+- **The RateSync state test builds clean under gcc 13 on arm64.** Its
+    two output symbols are initialized where they are declared, so gcc
+    13's `-Wmaybe-uninitialized` no longer fires on a read the step's own
+    return value guards (`test_ratesync_core.c`).
+
+- **A timing loop on the rectangular pulse sees the whole timing error.**
+    The matched converter's rectangle bank sampled a hard-edged rectangle,
+    so its arms were identical across one input interval and `RateSync`
+    (the DSSS and M-PSK receivers' timing loop) could not steer inside it:
+    no lock at all at 2 input samples per symbol, twice the predicted
+    timing error at 4. The edge taps now carry the fraction, and the loop
+    matches the linear model at 2, 4 and 8
+    ([#3362](https://github.com/doppler-dsp/doppler/issues/3362)).
+
+- **`doppler-specan` peaks read the right frequency across the span.**
+    `SpecanEngine` scaled a peak by the span, which is one bin narrower than
+    the display it was found in, so a peak at offset `f` read `-f / bins`
+    off: 2.2 kHz at 900 kHz in a 1.875 MHz span, and nothing at the center.
+    It now uses the bin-to-Hz mapping `specan_core.h` documents. The docs
+    page's recorded demo now labels its frequency axis from the span, not
+    `fs_out`, which had placed its 100 kHz tone at 128 kHz.
+
+- **`doppler-specan --web` keeps up with a live stream.** It read one block
+    per frame it drew, 0.123 MSa/s at full span. On an x86 laptop, a
+    synthetic 2.4 MSa/s stream was 19.0 s behind after 20 s, and memory grew
+    4.4 MB/s. Both displays now share one loop that never waits for drawing:
+    they show the newest frame and drop the rest. Every page sees the same
+    stream, and settings change only between steps. `POST /tune` now answers
+    once its change is applied, or says it wasn't if the server is stopping.
+    SIGTERM closes the source, unless a read is still running. A step error
+    that keeps repeating is logged once a minute. See
+    [the design page](docs/design/specan.md).
+
+- **The symbol-timing estimator's benchmark records its rate as samples
+    per second.** It wrote its rate under `MSa/s`, a key the benchmark
+    report does not read, so its row read as time per call and contradicted
+    its label.
+
+- **The sweep spot-check timing gate reads each row against its run's
+    speed.** A runner that runs the whole sweep slower is no longer read
+    as a regression in its smallest rows. `check_validation_times`
+    divides each row's ratio by the run's median ratio, and the run's
+    speed is printed. `validate_mpsk_receiver_ber`'s entry is raised to
+    the cost it has had since its pull-in transient rows were added
+    (#3447).
+
+- **Eight validator checks that could pass on nothing now each need a
+    witness or a population.** The receiver's BER, loss, release and
+    pull-in checks, near-far's deep row (which ran in no CI job before),
+    and the pool's FORCED, SECOND and ALONE arms. Each is shown red under
+    the sabotage it names
+    ([#3410](https://github.com/doppler-dsp/doppler/issues/3410)).
+
 ## [0.87.0] - 2026-11-24
 
 ### Added
@@ -20158,5 +20710,6 @@ ______________________________________________________________________
 [0.85.0]: https://github.com/doppler-dsp/doppler/compare/v0.84.0...v0.85.0
 [0.86.0]: https://github.com/doppler-dsp/doppler/compare/v0.85.0...v0.86.0
 [0.87.0]: https://github.com/doppler-dsp/doppler/compare/v0.86.0...v0.87.0
+[0.88.0]: https://github.com/doppler-dsp/doppler/compare/v0.87.0...v0.88.0
 [0.9.0]: https://github.com/doppler-dsp/doppler/compare/v0.8.0...v0.9.0
-[unreleased]: https://github.com/doppler-dsp/doppler/compare/v0.87.0...HEAD
+[unreleased]: https://github.com/doppler-dsp/doppler/compare/v0.88.0...HEAD

@@ -14,7 +14,7 @@ project(doppler_ccsds_415 CXX)
 # Static only: doppler::doppler-static carries what the archive needs (libm,
 # Threads), so the link line names nothing else.
 # <!-- doc-version:start -->
-find_package(doppler 0.87.0 REQUIRED)
+find_package(doppler 0.88.0 REQUIRED)
 # <!-- doc-version:end -->
 
 set(CMAKE_CXX_STANDARD 17)

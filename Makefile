@@ -4891,6 +4891,12 @@ endif
 
 # Linux-only: both inspect ELF with objdump/nm/ldd. The link smoke below is
 # the cross-platform one.
+# Per-sample bodies that must inline into their callers. Each is reached once
+# per input sample; left a function of its own, its call is the cost. v0.88.0
+# shipped rc_push_impl out of line and the M-PSK receiver ran 17% slower
+# (doppler#3544). Both are marked JM_FORCEINLINE; this holds the mark.
+HOT_INLINE_RE := rc_push_impl|ctrl_push_impl
+
 abi-check: ## Verify the built libraries are portable and C++-free (Linux)
 	@fail=0; \
 	 echo "=== portable SIMD (no leaked AVX2/AVX-512) ==="; \
@@ -4915,6 +4921,15 @@ abi-check: ## Verify the built libraries are portable and C++-free (Linux)
 	   || ldd $(BUILD_DIR)/libdoppler_stream.so 2>/dev/null | grep -qi 'libstdc++'; then \
 	     echo "  FAIL: a dynamic libstdc++ dependency"; fail=1; \
 	 else echo "  OK — C++-free everywhere; links -lm only."; fi; \
+	 echo "=== per-sample bodies inlined (doppler#3544) ==="; \
+	 bad=$$(nm $(BUILD_DIR)/libdoppler.a 2>/dev/null \
+	       | awk '$$2 ~ /^[tT]$$/ {print $$3}' \
+	       | grep -x -E '$(HOT_INLINE_RE)' | sort -u || true); \
+	 if [ -n "$$bad" ]; then \
+	     echo "  FAIL: a per-sample body is a function of its own:" $$bad; \
+	     echo "        a call per input sample cost the M-PSK receiver 17%"; \
+	     fail=1; \
+	 else echo "  OK — the per-sample push bodies are inlined into their callers."; fi; \
 	 echo "=== versioned SONAME (libdoppler.so.MAJOR.MINOR, doppler#1407) ==="; \
 	 want=$$($(VERSION_SITES_CMD) --read CMakeLists.txt | cut -d. -f1,2); \
 	 for lib in libdoppler libdoppler_stream; do \

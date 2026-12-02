@@ -1,1 +1,0 @@
-- `dp_RateConverter_get_data_eye()`: where an optimum bank's output power peaks on random data, past the instant the group delay names, computed from its tables for both pulses ([RateSync timing, §9.1](docs/design/ratesync-timing.md))

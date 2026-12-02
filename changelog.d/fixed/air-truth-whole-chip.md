@@ -1,1 +1,0 @@
-- **`dp_air_truth()` names the symbol the generator sends on that chip.** It was up to a chip early, and off the air for the first chip's first half sample. The signal doesn't change. The received position still drifts ([#3499](https://github.com/doppler-dsp/doppler/issues/3499)). ([#3498](https://github.com/doppler-dsp/doppler/issues/3498))

@@ -4,7 +4,19 @@
 
 ## Get the code
 
-This project is new since the latest release, so no release carries it yet; the next one will, and this section will then fetch it from there. Until then its files are the tabs [at the bottom of this page](#the-files).
+The files are listed [at the bottom of this page](#the-files). The tabs there show the project on the development branch; this fetches the project's folder from the latest release, which can differ from them until the next release:
+
+<!-- doc-version:start -->
+
+<!-- docs-snippet: no-exec=downloads the release tarball; the clean-container walk (tests/install) runs it for real -->
+```sh
+curl -fsSL https://github.com/doppler-dsp/doppler/archive/refs/tags/v0.88.0.tar.gz \
+  | tar -xz --strip-components=3 doppler-0.88.0/example-projects/rpm-consumer/ccsds-415
+```
+
+Or browse [`example-projects/rpm-consumer/ccsds-415/`](https://github.com/doppler-dsp/doppler/tree/v0.88.0/example-projects/rpm-consumer/ccsds-415).
+
+<!-- doc-version:end -->
 
 --8<-- "example-projects/rpm-consumer/ccsds-415/README.md:body"
 

@@ -620,20 +620,13 @@ def run_trial(
         return rec
     # max(budget, timing lock, carrier lock) is the standard policy, and
     # every term in it is about PHASE. None covers the time to slew out the
-    # CLOCK offset this sweep seeds, which is far slower -- measured 12.7x
-    # the 5/Bn budget. While the rate is still wrong the receiver emits at
-    # slightly the wrong cadence, so the rx-to-truth lag MOVES, and BerMeter
-    # scores a detected lag verbatim: the window then reads right at its
-    # start and wrong after it. That is an SER of 0.48 on a receiver whose
-    # settled SER is 0, and it looks exactly like a false lock. doppler#1060.
-    # max(budget, timing lock, carrier lock) is the standard policy, and
-    # every term in it is about PHASE. None covers the time to slew out the
-    # CLOCK offset this sweep seeds, which is far slower -- measured 12.7x
-    # the 5/Bn budget. While the rate is still wrong the receiver emits at
-    # slightly the wrong cadence, so the rx-to-truth lag MOVES, and BerMeter
-    # scores a detected lag verbatim: the window then reads right at its
-    # start and wrong after it. That is an SER of 0.48 on a receiver whose
-    # settled SER is 0, and it looks exactly like a false lock. doppler#1060.
+    # CLOCK offset this sweep seeds, which is far slower -- 12.7x the 5/Bn
+    # budget when #1060 measured it. While the rate is still wrong the
+    # receiver emits at slightly the wrong cadence, so the rx-to-truth lag
+    # MOVES, and BerMeter scores a detected lag verbatim: the window then
+    # reads right at its start and wrong after it. That is an SER of 0.48
+    # on a receiver whose settled SER is 0, and it looks exactly like a
+    # false lock. doppler#1060.
     r_settled = rate_settled(pr)
     if r_settled is None:
         # The rate never stopped moving inside this record, so there is no

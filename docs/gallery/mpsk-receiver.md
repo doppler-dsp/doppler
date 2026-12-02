@@ -193,28 +193,31 @@ order. The whole chain is derived, none of it picked:
 | `σ_H0`    | 0.1132 | `sqrt(½·α/(2−α))`, analytic — measured **0.1132** |
 | `0.5`     | 4.42 σ | per-look Pfa = `Q(4.42)` = **5.0e-6**             |
 
-Measured on noise only, 200 trials × 4000 symbols, against that analytic
-`σ_H0`:
+Measured on noise only, 200 trials × 4000 symbols at each order, against
+that analytic `σ_H0`, by `python -m doppler.examples.mpsk_lock_noise_demo`,
+which asserts the mean and the spread:
 
-| M    | noise mean | noise σ    | max seen | over 0.5 |
-| ---- | ---------- | ---------- | -------- | -------- |
-| BPSK | +0.006     | **0.1133** | +0.342   | 0 / 200  |
-| QPSK | +0.004     | **0.1071** | +0.292   | 0 / 200  |
-| 8PSK | −0.009     | **0.1138** | +0.358   | 0 / 200  |
+| M    | noise mean | noise σ    | max seen | trials over `lock_thresh` |
+| ---- | ---------- | ---------- | -------- | ------------------------- |
+| BPSK | +0.001     | **0.1137** | +0.512   | 1 / 200                   |
+| QPSK | +0.000     | **0.1131** | +0.497   | 0 / 200                   |
+| 8PSK | −0.000     | **0.1132** | +0.523   | 2 / 200                   |
 
-and end to end, over 100 noise-only runs of 20 000 symbols each, the
-verify-counted decision on that statistic went high **0/100 times at every
-order** — peak lock 0.371 / 0.467 / 0.376 against the 0.5 threshold. (That run
-read the flag through the handover's detector, which no longer exists; it was
-initialised from the same thresholds and counts as the surviving `locked`, so
-the number describes the detector rather than the flag it was read from.)
+A single look over the threshold is expected: the 200 trials hold 760,000
+looks at a per-look Pfa of 5e-6. What the verify count buys is that the
+**flag** does not follow one look. Over 100 noise-only runs of 20,000
+symbols each, `locked` went high **0/100 times at every order**, with peak
+lock 0.481 / 0.503 / 0.512 against the 0.4999 threshold.
 
 !!! note "What the limiter bought"
 
     Without it the statistic is unbounded and its H0 variance depends on M, so the
     *same* `lock_thresh = 0.5` was 4.4 σ at BPSK, 0.9 σ at QPSK and 0.02 σ at 8PSK
     — one number meaning three different Pfas, one of them meaningless.
-    Detectability `d' = (μ_H1 − μ_H0)/σ_H0` at Es/N0 = 10 / 20 dB, raw → limited:
+    Detectability `d' = (μ_H1 − μ_H0)/σ_H0` at Es/N0 = 10 / 20 dB, raw → limited,
+    a dated record: measured on 2026-07-27 at c607a3ec5, when the receiver was
+    rebuilt on the polyphase cascade. The raw statistic no longer exists, so
+    the comparison cannot be re-run:
 
     | M    | raw         | limited         |
     | ---- | ----------- | --------------- |

@@ -39,6 +39,7 @@ bench-docs`). The entry points here are those targets' and:
 from __future__ import annotations
 
 import argparse
+import ast
 import glob
 import json
 import os
@@ -231,13 +232,24 @@ def published_machine_problems(root: str = ".") -> list:
     ... )
     >>> [p.split(": ", 1)[1] for p in published_machine_problems(str(r))]
     ['machine_info records node, which a published set leaves out']
+    >>> (r / PUBLISHED / "v0.89.0rc1").mkdir()
+    >>> [p.split(": ", 1)[1] for p in published_machine_problems(str(r))]
+    ... # doctest: +NORMALIZE_WHITESPACE
+    ['machine_info records node, which a published set leaves out',
+     'not a vX.Y.Z set, so it cannot be held to the hostname rule']
     """
     bad = []
     for d in sorted(Path(root, PUBLISHED).glob("v*")):
-        try:
-            ver = tuple(int(x) for x in d.name[1:].split("."))
-        except ValueError:
+        m = re.fullmatch(r"v(\d+)\.(\d+)\.(\d+)", d.name)
+        if m is None:
+            # A set the ratchet cannot place is refused, not skipped: a
+            # skip would let ``v0.89.0rc1`` carry a hostname unseen.
+            bad.append(
+                f"{d.relative_to(root)}: not a vX.Y.Z set, so it cannot "
+                "be held to the hostname rule"
+            )
             continue
+        ver = tuple(int(x) for x in m.groups())
         if ver <= LAST_SET_WITH_NODE:
             continue
         for f in sorted(d.glob("*.json")):
@@ -968,65 +980,109 @@ def _py_rate(bench: dict):
     return None
 
 
-#: Where a Python benchmark's ``extra_info`` keys are read from (#3540).
-_EXTRA_INFO_KEY = re.compile(
-    r"extra_info\[\s*(?:(['\"])(.*?)\1|([^\]]*))\s*\]"
-)
-#: A key shaped like a rate: millions of something per second.
-_RATE_SHAPED = re.compile(r"^M[A-Za-z]*[_/]s$|/s$")
+#: A key shaped like a rate: anything per second (#3540).
+_RATE_SHAPED = re.compile(r"(?:_|/|per_)s$")
+
+
+def _extra_info_keys(tree: ast.AST):
+    """``(line, key or None)`` for every key a module writes into a
+    pytest-benchmark ``extra_info``: a subscript, ``update(...)`` (a dict
+    literal or keywords) and ``setdefault(...)``. ``None`` is a key that is
+    not a string literal."""
+
+    def is_extra(n):
+        return (isinstance(n, ast.Attribute) and n.attr == "extra_info") or (
+            isinstance(n, ast.Name) and n.id == "extra_info"
+        )
+
+    def lit(n):
+        if isinstance(n, ast.Constant) and isinstance(n.value, str):
+            return n.value
+        return None
+
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Subscript) and is_extra(n.value):
+            yield n.lineno, lit(n.slice)
+        elif (
+            isinstance(n, ast.Call)
+            and isinstance(n.func, ast.Attribute)
+            and is_extra(n.func.value)
+        ):
+            if n.func.attr == "setdefault" and n.args:
+                yield n.lineno, lit(n.args[0])
+            elif n.func.attr == "update":
+                for a in n.args:
+                    if isinstance(a, ast.Dict):
+                        for k in a.keys:
+                            yield n.lineno, None if k is None else lit(k)
+                    else:
+                        yield n.lineno, None
+                for kw in n.keywords:
+                    yield n.lineno, kw.arg
 
 
 def rate_key_problems(src: str = "src") -> list:
-    r"""Every Python benchmark ``extra_info`` key that names a rate
-    ``_py_rate`` cannot read (#3540).
+    r"""Every key a Python benchmark writes into ``extra_info`` that names
+    a rate ``_py_rate`` cannot read (#3540).
 
     A Python row's unit comes from the ``extra_info`` key its benchmark
     writes, looked up in ``PY_RATE_KEYS``. A key that is not in the table
     reads as no rate at all, so the row falls back to time per call and is
     found only when a release's ``make bench-docs`` holds the row to its
     label: v0.88.0's ``bench_timing_est.py`` wrote ``"MSa/s"`` and its
-    two-hour measurement had to be redone. This reads the benchmark
-    sources instead, so a pull request that adds such a key fails ``make
-    lint`` without measuring anything. A key is refused when it is shaped
-    like a rate (``M<thing>_s`` or anything ending ``/s``) and is not in
+    two-hour measurement had to be redone. This reads the sources instead,
+    so a pull request that adds such a key fails ``make lint`` without
+    measuring anything.
+
+    Every ``.py`` under a ``benchmarks/`` directory is parsed, helpers
+    included, and every key it writes is found by walking the syntax tree:
+    a subscript (on any line layout), ``update`` with a dict literal or
+    keywords, and ``setdefault``. A key is refused when it is shaped like a
+    rate (it ends ``_s``, ``/s`` or ``per_s``) and is not in
     ``PY_RATE_KEYS``, and when it is not a string literal, because then no
-    reader can check it. Keys that are not rates (``us_per_frame``,
-    ``N``, ``grid``) are left alone.
+    reader can check it. Keys that are not rates (``us_per_frame``, ``N``,
+    ``grid``) are left alone.
 
     >>> import tempfile, pathlib as pl
-    >>> d = pl.Path(tempfile.mkdtemp())
+    >>> d = pl.Path(tempfile.mkdtemp()) / "benchmarks"
+    >>> d.mkdir()
     >>> _ = (d / "bench_x.py").write_text(
     ...     'benchmark.extra_info["MSa_s"] = 1\n'
     ...     'benchmark.extra_info["us_per_frame"] = 2\n'
     ... )
-    >>> rate_key_problems(str(d))
+    >>> rate_key_problems(str(d.parent))
     []
-    >>> _ = (d / "bench_y.py").write_text('b.extra_info["MSa/s"] = 1\n')
-    >>> [p.split(": ", 1)[1] for p in rate_key_problems(str(d))]
-    ['extra_info["MSa/s"] is not a rate bench_report reads (PY_RATE_KEYS)']
-    >>> _ = (d / "bench_y.py").write_text("b.extra_info[k] = 1\n")
-    >>> [p.split(": ", 1)[1] for p in rate_key_problems(str(d))]
-    ['extra_info[k] is not a string literal, so its unit cannot be checked']
+    >>> _ = (d / "helper.py").write_text(
+    ...     'b.extra_info[\n    "MSa/s"\n] = 1\n'
+    ...     'b.extra_info.update({"sym_s": 1}, Gbit_s=2)\n'
+    ...     "b.extra_info.setdefault(k, 1)\n"
+    ... )
+    >>> for p in rate_key_problems(str(d.parent)):
+    ...     print(p.split("helper.py:", 1)[1])
+    1: extra_info["MSa/s"] is not a rate bench_report reads (PY_RATE_KEYS)
+    4: extra_info["sym_s"] is not a rate bench_report reads (PY_RATE_KEYS)
+    4: extra_info["Gbit_s"] is not a rate bench_report reads (PY_RATE_KEYS)
+    5: an extra_info key that is not a string literal cannot be checked
     """
     known = {k for k, _ in PY_RATE_KEYS}
     bad = []
-    for f in sorted(Path(src).rglob("bench_*.py")):
-        for n, line in enumerate(
-            f.read_text(encoding="utf-8").splitlines(), 1
-        ):
-            for m in _EXTRA_INFO_KEY.finditer(line):
-                key, expr = m.group(2), m.group(3)
-                where = f"{f}:{n}"
-                if key is None:
-                    bad.append(
-                        f"{where}: extra_info[{expr.strip()}] is not a string "
-                        "literal, so its unit cannot be checked"
-                    )
-                elif _RATE_SHAPED.search(key) and key not in known:
-                    bad.append(
-                        f'{where}: extra_info["{key}"] is not a rate '
-                        "bench_report reads (PY_RATE_KEYS)"
-                    )
+    files = sorted(
+        f for f in Path(src).rglob("*.py") if "benchmarks" in f.parts
+    )
+    for f in files:
+        tree = ast.parse(f.read_text(encoding="utf-8"), filename=str(f))
+        for n, key in _extra_info_keys(tree):
+            where = f"{f}:{n}"
+            if key is None:
+                bad.append(
+                    f"{where}: an extra_info key that is not a string "
+                    "literal cannot be checked"
+                )
+            elif _RATE_SHAPED.search(key) and key not in known:
+                bad.append(
+                    f'{where}: extra_info["{key}"] is not a rate '
+                    "bench_report reads (PY_RATE_KEYS)"
+                )
     return bad
 
 

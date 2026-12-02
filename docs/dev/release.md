@@ -171,8 +171,11 @@ a label written, not an exempt line -- the exempt list only shrinks -- and
 it should already have one: a new row is labelled in the PR that adds it,
 where the gate holds the label as pending until a release measures the
 row. CI holds that at PR time for every row a PR leg measures
-(`make bench-labels-pr-check`, #2390). A row no PR leg runs, a Python
-row's unit, and a mistyped pending label are the exceptions
+(`make bench-labels-pr-check`, #2390). A Python row's unit is held there
+too, from its source: `make lint` refuses a benchmark whose rate key is
+not one the report reads (`bench_report.py --check-publish`,
+[#3540](https://github.com/doppler-dsp/doppler/issues/3540)). A row no PR
+leg runs and a mistyped pending label are the exceptions
 ([#3039](https://github.com/doppler-dsp/doppler/issues/3039)), and this is
 where those first show. A label the new set was measured with but that names no row it
 recorded is reported as dead: a retired row, or a mistyped ID.

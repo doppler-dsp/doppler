@@ -4895,8 +4895,11 @@ endif
 # Per-sample bodies that must inline into their callers. Each is reached once
 # per input sample; left a function of its own, its call is the cost. v0.88.0
 # shipped rc_push_impl out of line and the M-PSK receiver ran 17% slower
-# (doppler#3544). Both are marked JM_FORCEINLINE; this holds the mark.
-HOT_INLINE_RE := rc_push_impl|ctrl_push_impl
+# (doppler#3544). It is marked JM_FORCEINLINE; this holds the mark, and
+# HOT_INLINE_SEEN, its public caller, must be in the archive, so a
+# missing or unreadable archive fails rather than reading as clean.
+HOT_INLINE_RE := rc_push_impl
+HOT_INLINE_SEEN := dp_RateConverter_execute_ctrl_push_tap
 
 abi-check: ## Verify the built libraries are portable and C++-free (Linux)
 	@fail=0; \
@@ -4923,14 +4926,22 @@ abi-check: ## Verify the built libraries are portable and C++-free (Linux)
 	     echo "  FAIL: a dynamic libstdc++ dependency"; fail=1; \
 	 else echo "  OK — C++-free everywhere; links -lm only."; fi; \
 	 echo "=== per-sample bodies inlined (doppler#3544) ==="; \
-	 bad=$$(nm $(BUILD_DIR)/libdoppler.a 2>/dev/null \
-	       | awk '$$2 ~ /^[tT]$$/ {print $$3}' \
-	       | grep -x -E '$(HOT_INLINE_RE)' | sort -u || true); \
-	 if [ -n "$$bad" ]; then \
-	     echo "  FAIL: a per-sample body is a function of its own:" $$bad; \
-	     echo "        a call per input sample cost the M-PSK receiver 17%"; \
+	 syms=$$(nm $(BUILD_DIR)/libdoppler.a 2>/dev/null) \
+	     || { echo "  FAIL: nm could not read $(BUILD_DIR)/libdoppler.a"; syms=; fail=1; }; \
+	 if ! printf "%s\n" "$$syms" \
+	      | grep -q -E ' T $(HOT_INLINE_SEEN)$$'; then \
+	     echo "  FAIL: no $(HOT_INLINE_SEEN) in the archive, so the check saw nothing"; \
 	     fail=1; \
-	 else echo "  OK — the per-sample push bodies are inlined into their callers."; fi; \
+	 else \
+	     bad=$$(printf "%s\n" "$$syms" \
+	           | awk '$$2 ~ /^[tT]$$/ {print $$3}' \
+	           | grep -E '^($(HOT_INLINE_RE))(\.|$$)' | sort -u || true); \
+	     if [ -n "$$bad" ]; then \
+	         echo "  FAIL: a per-sample body is a function of its own:" $$bad; \
+	         echo "        a call per input sample cost the M-PSK receiver 17%"; \
+	         fail=1; \
+	     else echo "  OK — the per-sample push body is inlined into its callers."; fi; \
+	 fi; \
 	 echo "=== versioned SONAME (libdoppler.so.MAJOR.MINOR, doppler#1407) ==="; \
 	 want=$$($(VERSION_SITES_CMD) --read CMakeLists.txt | cut -d. -f1,2); \
 	 for lib in libdoppler libdoppler_stream; do \

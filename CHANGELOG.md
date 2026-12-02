@@ -375,7 +375,14 @@ ______________________________________________________________________
     Matching IEEE 802.11 isn't certified, and no page says any more that the
     default window meets the transmit mask. The library's output is
     unchanged. What is missing is in
-    [#3528](https://github.com/doppler-dsp/doppler/issues/3528).
+    [#3528](https://github.com/doppler-dsp/doppler/issues/3528). The
+    downstream record covers v0.87.0 only; this release has not been
+    tested downstream.
+
+- **The M-PSK receiver's headline benchmark is 17–19% slower than
+    v0.87.0's.** 52.4 MSa/s portable and 50.6 native at 4 samples per
+    symbol, from 64.8 and 61.2. The cause is not yet traced
+    ([#3544](https://github.com/doppler-dsp/doppler/issues/3544)).
 
 ### Fixed
 

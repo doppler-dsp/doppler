@@ -2265,9 +2265,9 @@ endif
 BENCH_LABELS_BASE ?= origin/main
 bench-coverage-check: ## Verify every tested component has a benchmark that runs
 	@$(UV) run python scripts/check_bench_coverage.py
+	@$(UV) run python scripts/bench_report.py --check-publish
 	@$(UV) run python scripts/bench_report.py --check-labels \
 	    --base $(BENCH_LABELS_BASE)
-	@$(UV) run python scripts/bench_report.py --check-publish
 
 # On `lint` rather than `drift-check`, because drift-check structurally
 # CANNOT see this: a `_kwlist` lives in the wrapper body of a sacred

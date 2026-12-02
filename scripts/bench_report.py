@@ -184,6 +184,73 @@ def _readfile(path):
         return ""
 
 
+#: ``machine_info`` keys a published snapshot leaves out (#3545). Both the
+#: pytest-benchmark and the jm_bench.h writers record the measuring
+#: machine's hostname as ``node``; the page needs the CPU, compiler, flags
+#: and kernel, which the set keeps, and a hostname is a machine's name in a
+#: public file.
+UNPUBLISHED_MACHINE_KEYS = ("node",)
+#: The last published set that still carries one. Sets are never edited
+#: after they are published, so the ones up to this version keep theirs;
+#: every later set is held to having none.
+LAST_SET_WITH_NODE = (0, 88, 0)
+
+
+def publishable(snapshot: dict) -> dict:
+    """``snapshot`` without the ``machine_info`` keys a published set
+    leaves out; both publish paths write what this returns.
+
+    >>> publishable({"machine_info": {"node": "box", "cpu": "x"}})
+    {'machine_info': {'cpu': 'x'}}
+    >>> publishable({"benchmarks": []})
+    {'benchmarks': []}
+    """
+    mi = snapshot.get("machine_info")
+    if isinstance(mi, dict):
+        snapshot["machine_info"] = {
+            k: v for k, v in mi.items() if k not in UNPUBLISHED_MACHINE_KEYS
+        }
+    return snapshot
+
+
+def published_machine_problems(root: str = ".") -> list:
+    """Every published set after ``LAST_SET_WITH_NODE`` whose snapshot
+    still records a key ``UNPUBLISHED_MACHINE_KEYS`` names (#3545).
+
+    >>> import tempfile, pathlib as pl
+    >>> r = pl.Path(tempfile.mkdtemp())
+    >>> for v, mi in (("v0.88.0", {"node": "a"}), ("v0.89.0", {})):
+    ...     d = r / PUBLISHED / v
+    ...     d.mkdir(parents=True)
+    ...     snap = json.dumps({"machine_info": mi})
+    ...     _ = (d / "native.json").write_text(snap)
+    >>> published_machine_problems(str(r))
+    []
+    >>> _ = (r / PUBLISHED / "v0.89.0" / "native.json").write_text(
+    ...     json.dumps({"machine_info": {"node": "a"}})
+    ... )
+    >>> [p.split(": ", 1)[1] for p in published_machine_problems(str(r))]
+    ['machine_info records node, which a published set leaves out']
+    """
+    bad = []
+    for d in sorted(Path(root, PUBLISHED).glob("v*")):
+        try:
+            ver = tuple(int(x) for x in d.name[1:].split("."))
+        except ValueError:
+            continue
+        if ver <= LAST_SET_WITH_NODE:
+            continue
+        for f in sorted(d.glob("*.json")):
+            mi = json.loads(f.read_text(encoding="utf-8")).get("machine_info")
+            for k in UNPUBLISHED_MACHINE_KEYS:
+                if isinstance(mi, dict) and k in mi:
+                    bad.append(
+                        f"{f.relative_to(root)}: machine_info records {k}, "
+                        "which a published set leaves out"
+                    )
+    return bad
+
+
 def collect_meta(
     machine, compiler, flags, commit, measured_at, pinned_cpus=None
 ):
@@ -524,7 +591,7 @@ def cmd_publish(version, build) -> int:
             data.get("datetime", ""),
         )
         with open(os.path.join(dst, out_name), "w") as fh:
-            json.dump(data, fh, indent=1)
+            json.dump(publishable(data), fh, indent=1)
             fh.write("\n")
     print(f"published {ver}/{build}  [{compiler}; {flags}]")
     return 0
@@ -899,6 +966,68 @@ def _py_rate(bench: dict):
         if isinstance(v, (int, float)) and v > 0:
             return float(v), unit
     return None
+
+
+#: Where a Python benchmark's ``extra_info`` keys are read from (#3540).
+_EXTRA_INFO_KEY = re.compile(
+    r"extra_info\[\s*(?:(['\"])(.*?)\1|([^\]]*))\s*\]"
+)
+#: A key shaped like a rate: millions of something per second.
+_RATE_SHAPED = re.compile(r"^M[A-Za-z]*[_/]s$|/s$")
+
+
+def rate_key_problems(src: str = "src") -> list:
+    r"""Every Python benchmark ``extra_info`` key that names a rate
+    ``_py_rate`` cannot read (#3540).
+
+    A Python row's unit comes from the ``extra_info`` key its benchmark
+    writes, looked up in ``PY_RATE_KEYS``. A key that is not in the table
+    reads as no rate at all, so the row falls back to time per call and is
+    found only when a release's ``make bench-docs`` holds the row to its
+    label: v0.88.0's ``bench_timing_est.py`` wrote ``"MSa/s"`` and its
+    two-hour measurement had to be redone. This reads the benchmark
+    sources instead, so a pull request that adds such a key fails ``make
+    lint`` without measuring anything. A key is refused when it is shaped
+    like a rate (``M<thing>_s`` or anything ending ``/s``) and is not in
+    ``PY_RATE_KEYS``, and when it is not a string literal, because then no
+    reader can check it. Keys that are not rates (``us_per_frame``,
+    ``N``, ``grid``) are left alone.
+
+    >>> import tempfile, pathlib as pl
+    >>> d = pl.Path(tempfile.mkdtemp())
+    >>> _ = (d / "bench_x.py").write_text(
+    ...     'benchmark.extra_info["MSa_s"] = 1\n'
+    ...     'benchmark.extra_info["us_per_frame"] = 2\n'
+    ... )
+    >>> rate_key_problems(str(d))
+    []
+    >>> _ = (d / "bench_y.py").write_text('b.extra_info["MSa/s"] = 1\n')
+    >>> [p.split(": ", 1)[1] for p in rate_key_problems(str(d))]
+    ['extra_info["MSa/s"] is not a rate bench_report reads (PY_RATE_KEYS)']
+    >>> _ = (d / "bench_y.py").write_text("b.extra_info[k] = 1\n")
+    >>> [p.split(": ", 1)[1] for p in rate_key_problems(str(d))]
+    ['extra_info[k] is not a string literal, so its unit cannot be checked']
+    """
+    known = {k for k, _ in PY_RATE_KEYS}
+    bad = []
+    for f in sorted(Path(src).rglob("bench_*.py")):
+        for n, line in enumerate(
+            f.read_text(encoding="utf-8").splitlines(), 1
+        ):
+            for m in _EXTRA_INFO_KEY.finditer(line):
+                key, expr = m.group(2), m.group(3)
+                where = f"{f}:{n}"
+                if key is None:
+                    bad.append(
+                        f"{where}: extra_info[{expr.strip()}] is not a string "
+                        "literal, so its unit cannot be checked"
+                    )
+                elif _RATE_SHAPED.search(key) and key not in known:
+                    bad.append(
+                        f'{where}: extra_info["{key}"] is not a rate '
+                        "bench_report reads (PY_RATE_KEYS)"
+                    )
+    return bad
 
 
 def seconds_per_unit(suite: str, bench: dict):
@@ -2156,7 +2285,25 @@ def main() -> int:
         "request's CI measured) is labelled or exempt, with a unit its "
         "label agrees with",
     )
+    p.add_argument(
+        "--check-publish",
+        action="store_true",
+        help="fail on a Python bench rate key bench_report cannot read "
+        "(#3540), or a published set that records the machine's "
+        "hostname (#3545)",
+    )
     a = p.parse_args()
+    if a.check_publish:
+        bad = rate_key_problems("src") + published_machine_problems(".")
+        for b in bad:
+            print(f"bench-publish: {b}")
+        if not bad:
+            print(
+                "bench-publish: every Python rate key is one the report "
+                "reads, and no set after "
+                f"v{'.'.join(map(str, LAST_SET_WITH_NODE))} names its machine"
+            )
+        return 1 if bad else 0
     if a.check_pr_rows:
         bad, n = pr_row_problems(".", a.check_pr_rows)
         for b in bad:

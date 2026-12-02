@@ -16,6 +16,7 @@
 
 #include "doppler/RateConverter/RateConverter_core.h"
 #include "doppler/RateConverter/RateConverter_private.h"
+#include "doppler/jm_perf.h" /* JM_FORCEINLINE */
 
 #include "doppler/cic/cic_core.h"
 #include "doppler/fir/fir_core.h"
@@ -2099,7 +2100,7 @@ dp_RateConverter_execute_ctrl (dp_RateConverter_state_t *s,
    read and each output's factor to the unit-noise arm is looked up. A
    converter with no derivative table, or no fractional tail, writes 0 to
    dout and cu (and arm 0): a detector that reads them gets no error. */
-static size_t
+JM_FORCEINLINE static size_t
 rc_push_impl (dp_RateConverter_state_t *s, float _Complex x, double ctrl,
               float _Complex *out, float _Complex *dout, uint32_t *arm,
               double *cu, size_t max_out, float _Complex *pre_out, int *n_pre)

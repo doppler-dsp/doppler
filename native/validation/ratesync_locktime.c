@@ -308,6 +308,9 @@ lt_row (int r, int *set, int *acq, int *dfi)
 #define LT_STEADY0 3000000000ull
 #define LT_S1_0 5000000000ull
 #define LT_S2_0 6000000000ull
+/* The re-registered S2 (plan v3.3): its records start on the draws' grid and
+   draw df and acquisition like a draw does. */
+#define LT_S2B_0 7000000000ull
 #define LT_PER_SET 300000ull
 
 static uint64_t
@@ -414,9 +417,15 @@ steady_mode (int set, long n)
           cnt ? sqrt (sum2 / (double)cnt - m * m) : 0.0, cnt);
 }
 
-/* --band SET WHICH FIRST N STEADY: records of a locked loop at df 0, which =
-   1 (S1) or 2 (S2): each prints the peak |centered error - steady| over its
-   scored range and the sum of squares (for the noiseless band's rms). */
+/* --band SET WHICH FIRST N STEADY: records of a loop, 2 R outputs long, the
+   first R (12 / bn) discarded. Each prints the peak |centered error - steady|
+   over the scored range R + W/2 .. 2 R - W/2 and the sum of squares.
+   which = 1 (S1), 2 (S2 as first run) and 3 (S2 re-registered): 1 and 2 are
+   df 0, seeded at the eye and already locked; 3 starts like a draw: on the
+   draws' start grid, df drawn uniformly from the offsets the setting locks
+   at (the 7 of the rows; 0, +-0.1, +-0.25 bn for the derivative, which does
+   not lock at +-0.5 bn; df 0 for the RRC) and acquisition off or on (the
+   rectangle). Its line carries the df index, acquisition and grid point. */
 static void
 band_mode (int set, int which, long first, long n, double steady)
 {
@@ -424,12 +433,30 @@ band_mode (int set, int which, long first, long n, double steady)
   double         *cs = (double *)malloc ((2u * LT_RECORD + 1u) * sizeof *cs);
   for (long k = first; cs && k < first + n; k++)
     {
+      const uint64_t base
+          = (which == 1   ? LT_S1_0
+             : which == 2 ? LT_S2_0
+                          : LT_S2B_0)
+            + 3ull * ((uint64_t)set * LT_PER_SET + (uint64_t)k);
       lt_cfg_t c;
-      lt_cfg (s,
-              (which == 1 ? LT_S1_0 : LT_S2_0)
-                  + 3ull * ((uint64_t)set * LT_PER_SET + (uint64_t)k),
-              2u * LT_RECORD, &c);
-      c.seeded = 1;
+      lt_cfg (s, base, 2u * LT_RECORD, &c);
+      int dfi = 0, acq = 0, g = -1;
+      if (which == 3)
+        {
+          double start;
+          lt_start (s, base + 2u, &g, &start, &c);
+          const uint64_t h = lt_mix (base + 2u);
+          if (!s->rrc)
+            {
+              const unsigned nd = s->det == RATESYNC_TED_DERIVATIVE ? 5u : 7u;
+              dfi               = (int)((h >> 8) % nd);
+              acq               = (int)((h >> 40) & 1u);
+            }
+          c.acq = acq;
+          c.ppm = lt_df[dfi] * LT_BN * 1e6;
+        }
+      else
+        c.seeded = 1;
       lt_out_t o;
       if (!lt_run (&c, &o))
         continue;
@@ -439,8 +466,11 @@ band_mode (int set, int which, long first, long n, double steady)
         lt_score (o.r.e, 2u * LT_RECORD, LT_RECORD + LT_W / 2,
                   2u * LT_RECORD - LT_W / 2, steady, 1e30, cs, &peak, &last,
                   &sumsq);
-      printf ("band,%s,%d,%ld,%d,%.7f,%.9g\n", s->name, which, k, o.ran, peak,
+      printf ("band,%s,%d,%ld,%d,%.7f,%.9g", s->name, which, k, o.ran, peak,
               sumsq);
+      if (which == 3)
+        printf (",%d,%d,%d", dfi, acq, g);
+      printf ("\n");
       lt_free (&o);
     }
   free (cs);

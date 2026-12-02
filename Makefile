@@ -4099,6 +4099,10 @@ validate-ratesync-4db-sweep: ## Run RateSync's 4 dB sweep into a new folder of i
 validate-ratesync-locktime: ## Run RateSync's lock-time characterization into a new folder
 	$(UV) run python src/doppler/track/tests/characterization/ratesync_locktime/characterize.py $(RATESYNC_LOCKTIME_ARGS)
 
+# The report of one saved lock-time sweep folder, into a new report/ inside it.
+report-ratesync-locktime: ## Report a saved lock-time sweep (SWEEP=<folder>)
+	$(UV) run python src/doppler/track/tests/characterization/ratesync_locktime/report.py $(SWEEP)
+
 # The report of one saved sweep folder, written into a new report/ inside it.
 # It renders only a folder whose records agree (check_sweep()).
 report-ratesync-4db: ## Report a saved 4 dB sweep (SWEEP=<folder>)

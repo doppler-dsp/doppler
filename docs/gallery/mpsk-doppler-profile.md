@@ -44,11 +44,12 @@ as $1/\omega_n^2$, the maximum trackable rate goes as $b_n^2$.
 The bottom panel is the decision that actually matters. Acquisition sits an
 order of magnitude inside the classical `5/bn` settling budget at every
 bandwidth, and is **repeatable per configuration** — the seed-to-seed spread is
-a few percent.
+about ten percent.
 
 But it is **not a clean 1/bn law**, and the page says so because the tidy
-version is tempting and wrong. Measured across five seeds, `bn = 0.01` comes
-out *bimodal* (140/140/139/57/57) and the trend is not monotonic. The lock
+version is tempting and wrong. Measured across five seeds, it stops falling past
+`bn = 0.02` (77/66/67/70/61 symbols there, 73/70/71/67/66 at `bn = 0.04`), so
+the trend is not monotonic. The lock
 detector has its own dynamics — an EMA at `CARRIER_NDA_LOCK_ALPHA = 0.05` and a
 verify count in each direction — which puts a floor under the loop's settling
 and makes declaration a threshold crossing rather than a settling time.
@@ -68,9 +69,9 @@ rx.lock_time  # symbols to the FIRST lock declaration, or -1 if never
 `rx.car.nco` is the command that actually drives the LO: `integ + kp*e`.
 `rx.car.freq` is the **integrator alone** — the frequency *memory* — and on a
 ramp the two differ by exactly the
-proportional term. Measured on the ramp up: the sum lags by 4.4e-06
+proportional term. Measured on the ramp up: the sum lags by 4.2e-06
 cycles/sample against a 1.0e-03 excursion, the integrator by 3.3e-05, a factor
-of 7.5.
+of 7.9.
 
 Publishing only the integrator made a correctly-tracking loop look like it was
 lagging, which is why the sum is now a probe in its own right.

@@ -143,7 +143,7 @@ def test_bench_steps_warm(benchmark):
     )
     _decodes(np.concatenate(syms), bits, len(syms) * BLOCK_64K, "warm")
     if benchmark.stats:
-        benchmark.extra_info["sym_s"] = (
-            BLOCK_64K / TSYM / benchmark.stats["min"]
+        benchmark.extra_info["Msym_s"] = (
+            BLOCK_64K / TSYM / benchmark.stats["min"] / 1e6
         )
     _rate(benchmark, BLOCK_64K)

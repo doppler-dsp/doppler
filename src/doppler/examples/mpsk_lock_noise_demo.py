@@ -20,7 +20,7 @@ telemetry probes (``rx.lock``, ``rx.car.locked``) and its defaults at
   * **The flag.** 100 runs of 20,000 symbols at each M: how many ever
     declared ``locked``, and the highest statistic seen.
 
-It asserts the mean is zero, the spread is ``sigma_H0`` within 3%, and the
+It asserts the mean is zero, the spread is ``sigma_H0`` within 1.5%, and the
 flag never goes high on noise. The numbers it prints are the ones the
 M-PSK receiver's gallery page quotes.
 
@@ -80,7 +80,10 @@ def main() -> None:
             f"{over}/200 (lock_thresh {thr:.4f})"
         )
         assert abs(v.mean()) < 0.01, f"M={m}: noise mean {v.mean():+.4f}"
-        assert abs(v.std() / SIGMA_H0 - 1) < 0.03, (
+        # 1.5% is three times the estimate's own sampling error (760,000
+        # looks, about 19,500 independent at N_eff = 39): a 5% change in
+        # the EMA's alpha moves sigma 2.5% and fails here.
+        assert abs(v.std() / SIGMA_H0 - 1) < 0.015, (
             f"M={m}: noise sigma {v.std():.4f} against {SIGMA_H0:.4f}"
         )
 

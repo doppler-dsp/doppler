@@ -215,8 +215,9 @@ lock 0.481 / 0.503 / 0.512 against the 0.4999 threshold.
     *same* `lock_thresh = 0.5` was 4.4 σ at BPSK, 0.9 σ at QPSK and 0.02 σ at 8PSK
     — one number meaning three different Pfas, one of them meaningless.
     Detectability `d' = (μ_H1 − μ_H0)/σ_H0` at Es/N0 = 10 / 20 dB, raw → limited,
-    a dated record: measured on 2026-07-27 at c607a3ec5, when the receiver was
-    rebuilt on the polyphase cascade. The raw statistic no longer exists, so
+    a dated record: first published on 2026-07-27 in c607a3ec5, when the
+    receiver was rebuilt on the polyphase cascade; the run behind it is not
+    in the repository. The raw statistic no longer exists, so
     the comparison cannot be re-run:
 
     | M    | raw         | limited         |

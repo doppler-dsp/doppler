@@ -50,6 +50,7 @@ from bench_report import (
     fastest_cpus,
     machine_not_ready,
     missing_components,
+    publishable,
 )
 from check_bench_commits import verdict
 
@@ -587,7 +588,7 @@ def main() -> int:
                 pinned_cpus=cpus,
             )
             with open(os.path.join(dst, name), "w") as fh:
-                json.dump(merged, fh, indent=1)
+                json.dump(publishable(merged), fh, indent=1)
                 fh.write("\n")
         print(f"published {ver}/{b}  [{compiler}; {flags}]")
 

@@ -1,0 +1,562 @@
+/**
+ * @file ratesync_locktime.c
+ * @brief RateSync's lock time under a clock-rate offset: characterization.
+ *
+ * A CHARACTERIZATION program, not a check: it has no add_test, no budget row
+ * and asserts nothing about a lock time. What it measures, and how each
+ * number is defined, is the reviewed lock-time plan (v3.2), written before
+ * any run.
+ *
+ * Stage 1 (this file's `--pair` and `--time`): the rate-offset mode is proved
+ * before any draw is counted.
+ *
+ *  --pair  The clock-sign pair check at -2500 and +2500 ppm (df = -/+ 0.5 bn
+ *          at bn 0.005), noiseless, both detectors. The right clock sign
+ *          must leave the late-run error with no ramp; a scorer built on the
+ *          wrong sign must show the ramp 2 df a symbol. The existing pair
+ *          check (timing_loop_noise.c) proves the sign at 1 ppm only.
+ *  --time N  N discarded draws of the 4 dB rectangle with the acquisition on,
+ *          to measure the seconds one draw costs. Nothing it prints is a
+ *          lock time.
+ *
+ * Usage:  validate_ratesync_locktime --pair | --time N
+ */
+#include "doppler/dp_complex.h"
+#include "doppler/ratesync/ratesync_core.h"
+#include "doppler/symsync/symsync_core.h"
+#include "dp_rng_test.h"
+#include "dp_test.h"
+#include "dp_tx_test.h"
+#include "ratesync/ratesync_front_test.h"
+
+#include <inttypes.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+/* The MVP setting (the 4 dB harness's own): rectangle, 8 samples a symbol
+   from 64 per symbol averaged by 8, eight arms. */
+#define LT_SPS 8.0
+#define LT_U 64u
+#define LT_D 8u
+#define LT_M 8u
+#define LT_BN 0.005
+#define LT_ACQ 128u
+#define LT_QUALITY 0.100306 /* timing_loop_noise.c's P4_QUALITY */
+#define LT_ESN0_DB 4.0
+/* One record: 12 / bn symbols, plus the first outputs a start skips. */
+#define LT_RECORD 2400u
+#define LT_OVER 20u
+
+typedef struct
+{
+  int      det;
+  int      noisy;
+  double   esn0_db;
+  uint64_t data, noise;
+  double   ppm; /* the clock offset, df * 1e6                  */
+  size_t   pad, o;
+  int      acq; /* 1: the 128-symbol estimator start as shipped */
+  size_t   nsym;
+  int      seeded; /* 1: start at the eye, already locked: a band record */
+  int      rrc;    /* 1: the root-raised cosine at sps 4, m 2, noiseless */
+  double   tau;    /* RRC: the start, symbols, a multiple of 1/4         */
+  uint32_t mls;    /* RRC: the stimulus' MLS phase                       */
+} lt_cfg_t;
+
+typedef struct
+{
+  int      ran;
+  size_t   n;
+  rs_rec_t r;
+  double   cmax; /* the largest |control| any symbol saw */
+} lt_out_t;
+
+static void
+lt_free (lt_out_t *o)
+{
+  free (o->r.e);
+  free (o->r.pos);
+  free (o->r.sym);
+  free (o->r.dec);
+  free (o->r.truth);
+  free (o->r.state);
+  free (o->r.valid);
+  free (o->r.ctrl);
+  free (o->r.es);
+  free (o->r.sent);
+}
+
+/* One draw, run through rs_run() as the 4 dB harness runs it. 0 when it
+   cannot be run as asked. */
+static int
+lt_run (const lt_cfg_t *c, lt_out_t *o)
+{
+  const size_t want = c->nsym + LT_OVER;
+  memset (o, 0, sizeof *o);
+  rs_run_t q    = { 0 };
+  q.pulse       = c->rrc ? RATESYNC_PULSE_RRC : RATESYNC_PULSE_IANDD;
+  q.sps         = c->rrc ? 4.0 : LT_SPS;
+  q.m           = c->rrc ? 2u : LT_M;
+  q.bn          = LT_BN;
+  q.detector    = c->det;
+  q.seeded      = c->seeded;
+  q.acq_symbols = c->acq ? LT_ACQ : 0u;
+  q.acq_quality = c->acq ? LT_QUALITY : 0.0;
+  if (c->rrc)
+    {
+      /* dp_tx_make(): its data is ONE 15-bit MLS, so draws from different
+         seeds are shifts of the same 32767 symbols and overlap. Noiseless,
+         df 0, whole samples only. */
+      q.tau  = c->tau;
+      q.seed = c->mls;
+    }
+  else
+    {
+      q.noisy      = c->noisy;
+      q.esn0_db    = c->esn0_db;
+      q.indep      = c->data;
+      q.noise_seed = c->noise;
+      q.source     = 2;
+      q.make       = rs_front_stimulus;
+      q.front_u    = LT_U;
+      q.front_d    = LT_D;
+      q.front_o    = c->o;
+      q.pad        = c->pad;
+      q.clock_ppm  = c->ppm;
+      q.last       = c->nsym - 1u;
+    }
+  o->r.e     = (double *)malloc (want * sizeof *o->r.e);
+  o->r.pos   = (double *)malloc (want * sizeof *o->r.pos);
+  o->r.sym   = (long *)malloc (want * sizeof *o->r.sym);
+  o->r.dec   = (signed char *)malloc (want);
+  o->r.truth = (signed char *)malloc (want);
+  o->r.state = (unsigned char *)malloc (want);
+  o->r.valid = (unsigned char *)malloc (want);
+  o->r.ctrl  = (double *)malloc (want * sizeof *o->r.ctrl);
+  o->r.es    = (double *)malloc ((want + 40u) * sizeof *o->r.es);
+  o->r.sent  = (signed char *)malloc (want + 40u);
+  if (!o->r.e || !o->r.pos || !o->r.sym || !o->r.dec || !o->r.truth
+      || !o->r.state || !o->r.valid || !o->r.ctrl || !o->r.es || !o->r.sent)
+    {
+      lt_free (o);
+      return 0;
+    }
+  o->ran = rs_run (&q, want, &o->r);
+  o->n   = o->ran ? want : 0;
+  for (size_t i = 0; i < o->n; i++)
+    if (!(fabs (o->r.ctrl[i]) <= o->cmax))
+      o->cmax = isnan (o->cmax) ? o->cmax : fabs (o->r.ctrl[i]);
+  return 1;
+}
+
+/* Least-squares slope of y against the index over [a, b). */
+static double
+lt_slope (const double *y, size_t a, size_t b)
+{
+  const double n  = (double)(b - a);
+  double       sx = 0.0, sy = 0.0, sxx = 0.0, sxy = 0.0;
+  for (size_t i = a; i < b; i++)
+    {
+      const double x = (double)i;
+      sx += x;
+      sy += y[i];
+      sxx += x * x;
+      sxy += x * y[i];
+    }
+  return (n * sxy - sx * sy) / (n * sxx - sx * sx);
+}
+
+/* The pair check, one detector, one sign of df. The right clock sign leaves
+   the late half of the error with no ramp. A scorer that takes the clock as
+   the other sign reads the stream's symbols at the wrong period: its error
+   is the right one less 2 df a symbol (timing_loop_noise.c does the same to
+   its positions). Bounds are fractions of that ramp, not fitted. */
+static void
+pair (int det, double ppm, int asserted)
+{
+  lt_cfg_t c = { 0 };
+  c.det      = det;
+  c.data     = 20250101u;
+  c.ppm      = ppm;
+  c.nsym     = LT_RECORD;
+  lt_out_t  o;
+  const int ok = lt_run (&c, &o);
+  DP_CHECK (ok && o.ran);
+  if (!ok || !o.ran)
+    {
+      if (ok)
+        lt_free (&o);
+      return;
+    }
+  const double df    = ppm * 1e-6;
+  const size_t half  = o.n / 2;
+  double      *wrong = (double *)malloc (o.n * sizeof *wrong);
+  DP_CHECK (wrong != NULL);
+  for (size_t i = 0; wrong && i < o.n; i++)
+    {
+      /* the position the other sign's period puts this output at, less its
+         symbol */
+      const double pw = o.r.pos[i] * (1.0 - ppm * 1e-6) / (1.0 + ppm * 1e-6);
+      wrong[i]        = pw - (double)o.r.sym[i];
+    }
+  const double s_right = lt_slope (o.r.e, half, o.n);
+  const double s_wrong = wrong ? lt_slope (wrong, half, o.n) : 0.0;
+  const double ramp    = 2.0 * df;
+  printf ("pair det %d ppm %+.0f: late-run slope right sign %+.3e, wrong "
+          "sign %+.3e, the ramp 2df %+.3e; peak |ctrl| %.4g\n",
+          det, ppm, s_right, s_wrong, ramp, o.cmax);
+  /* The right sign leaves a twentieth of the ramp or less; the wrong sign
+     shows nine tenths of it or more. */
+  if (asserted)
+    {
+      DP_CHECK (fabs (s_right) <= 0.05 * fabs (ramp));
+      DP_CHECK (fabs (s_wrong - (-ramp)) <= 0.1 * fabs (ramp)
+                || fabs (s_wrong - ramp) <= 0.1 * fabs (ramp));
+    }
+  free (wrong);
+  lt_free (&o);
+}
+
+/* N discarded 4 dB draws, acquisition on, from the reserved-free seeds
+   used for nothing else; the seconds one costs. */
+static void
+timing (long n)
+{
+  struct timespec t0, t1;
+  DP_CHECK (clock_gettime (CLOCK_MONOTONIC, &t0) == 0);
+  long ran = 0;
+  for (long k = 0; k < n; k++)
+    {
+      lt_cfg_t c = { 0 };
+      c.det      = RATESYNC_TED_DERIVATIVE;
+      c.noisy    = 1;
+      c.esn0_db  = LT_ESN0_DB;
+      c.data     = 7000000u + 3u * (uint64_t)k;
+      c.noise    = 7000000u + 3u * (uint64_t)k + 1u;
+      c.ppm      = 1250.0;
+      c.pad      = (size_t)(k % 8);
+      c.o        = (size_t)((k / 8) % 8);
+      c.acq      = 1;
+      c.nsym     = LT_RECORD;
+      lt_out_t o;
+      if (lt_run (&c, &o))
+        {
+          ran += o.ran;
+          lt_free (&o);
+        }
+    }
+  DP_CHECK (clock_gettime (CLOCK_MONOTONIC, &t1) == 0);
+  const double s = (double)(t1.tv_sec - t0.tv_sec)
+                   + 1e-9 * (double)(t1.tv_nsec - t0.tv_nsec);
+  printf ("time: %ld of %ld draws ran, %.3f s, %.4f s a draw (discarded)\n",
+          ran, n, s, n ? s / (double)n : 0.0);
+  DP_CHECK (ran == n);
+}
+
+/* ---- the characterization runs ------------------------------------------ */
+
+#define LT_W 200u /* the smoothing window, 1 / bn symbols */
+#define LT_SETS 6
+#define LT_ROWS 58
+
+typedef struct
+{
+  const char *name;
+  int         rrc, det, noisy;
+} lt_set_t;
+
+static const lt_set_t lt_set[LT_SETS] = {
+  { "rect-gardner-clean", 0, RATESYNC_TED_GARDNER, 0 },
+  { "rect-gardner-4dB", 0, RATESYNC_TED_GARDNER, 1 },
+  { "rect-deriv-clean", 0, RATESYNC_TED_DERIVATIVE, 0 },
+  { "rect-deriv-4dB", 0, RATESYNC_TED_DERIVATIVE, 1 },
+  { "rrc-gardner-clean", 1, RATESYNC_TED_GARDNER, 0 },
+  { "rrc-deriv-clean", 1, RATESYNC_TED_DERIVATIVE, 0 },
+};
+
+/* df in units of bn, by index: 0, +-0.1, +-0.25, +-0.5 */
+static const double lt_df[7] = { 0.0, 0.1, -0.1, 0.25, -0.25, 0.5, -0.5 };
+
+/* Row r: 56 rectangle rows (4 sets x acquisition off/on x 7 offsets), then
+   the two RRC rows at df 0. */
+static void
+lt_row (int r, int *set, int *acq, int *dfi)
+{
+  if (r < 56)
+    {
+      *set = r / 14;
+      *acq = (r % 14) / 7;
+      *dfi = r % 7;
+    }
+  else
+    {
+      *set = 4 + (r - 56);
+      *acq = 0;
+      *dfi = 0;
+    }
+}
+
+/* The seed rule, written down before any run (README.md beside the data):
+   a draw's data seed is DRAW0 + 3 (row N + k), its noise seed one more, its
+   offset seed two more; the band sets and the steady state have their own
+   disjoint ranges. None is in 1730600001 .. 1730600400. */
+#define LT_N_PER_ROW 10000u
+#define LT_DRAW0 2000000000ull
+#define LT_STEADY0 3000000000ull
+#define LT_S1_0 5000000000ull
+#define LT_S2_0 6000000000ull
+#define LT_PER_SET 300000ull
+
+static uint64_t
+lt_mix (uint64_t x)
+{
+  x += 0x9e3779b97f4a7c15ull;
+  x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ull;
+  x = (x ^ (x >> 27)) * 0x94d049bb133111ebull;
+  return x ^ (x >> 31);
+}
+
+/* The start offset of draw (row, k): on a 64-point grid of 1/64 symbol over
+   one symbol (rectangle), 4 points of 1/4 (RRC), with the grid point
+   returned; `start` is that point wrapped to [-0.5, 0.5), -0.5 included. */
+static void
+lt_start (const lt_set_t *s, uint64_t offs, int *g, double *start, lt_cfg_t *c)
+{
+  const int pts  = s->rrc ? 4 : 64;
+  *g             = (int)(lt_mix (offs) % (uint64_t)pts);
+  const double f = (double)*g / (double)pts;
+  *start         = f < 0.5 ? f : f - 1.0;
+  if (s->rrc)
+    c->tau = f;
+  else
+    {
+      c->pad = (size_t)(*g / 8);
+      c->o   = (size_t)(*g % 8);
+    }
+}
+
+/* Centered mean of e - steady over [n - W/2, n + W/2) for n in [from, to],
+   its peak |.| and the last n where |.| > band (-1 none). cs is scratch of
+   nout + 1. */
+static void
+lt_score (const double *e, size_t nout, size_t from, size_t to, double steady,
+          double band, double *cs, double *peak, long *last, double *sumsq)
+{
+  cs[0] = 0.0;
+  for (size_t i = 0; i < nout; i++)
+    cs[i + 1] = cs[i] + (e[i] - steady);
+  *peak  = 0.0;
+  *last  = -1;
+  *sumsq = 0.0;
+  for (size_t n = from; n <= to; n++)
+    {
+      const double s = (cs[n + LT_W / 2] - cs[n - LT_W / 2]) / (double)LT_W;
+      const double a = fabs (s);
+      if (a > *peak)
+        *peak = a;
+      if (a > band)
+        *last = (long)n;
+      *sumsq += s * s;
+    }
+}
+
+/* A configuration for a setting and its draw seeds. */
+static void
+lt_cfg (const lt_set_t *s, uint64_t base, size_t nsym, lt_cfg_t *c)
+{
+  memset (c, 0, sizeof *c);
+  c->det     = s->det;
+  c->noisy   = s->noisy;
+  c->esn0_db = LT_ESN0_DB;
+  c->data    = base;
+  c->noise   = base + 1u;
+  c->nsym    = nsym;
+  c->rrc     = s->rrc;
+  c->mls     = (uint32_t)(1u + base % 32766u);
+}
+
+/* --steady SET N: the noiseless locked mean of the setting's detector and
+   pulse: N seeded df-0 records of 2 R, the first R discarded, the mean of
+   the next R's centered range. */
+static void
+steady_mode (int set, long n)
+{
+  const lt_set_t *s   = &lt_set[set];
+  double          sum = 0.0, sum2 = 0.0;
+  long            cnt = 0;
+  double         *cs  = (double *)malloc ((2u * LT_RECORD + 1u) * sizeof *cs);
+  for (long k = 0; cs && k < n; k++)
+    {
+      lt_cfg_t c;
+      lt_cfg (s, LT_STEADY0 + 3ull * (uint64_t)(set * 1000 + k),
+              2u * LT_RECORD, &c);
+      c.noisy  = 0;
+      c.seeded = 1;
+      lt_out_t o;
+      if (!lt_run (&c, &o))
+        continue;
+      if (o.ran)
+        for (size_t i = LT_RECORD + LT_W / 2; i < 2u * LT_RECORD - LT_W / 2;
+             i++)
+          {
+            sum += o.r.e[i];
+            sum2 += o.r.e[i] * o.r.e[i];
+            cnt++;
+          }
+      lt_free (&o);
+    }
+  free (cs);
+  const double m = cnt ? sum / (double)cnt : 0.0;
+  printf ("steady,%s,%ld,%.9f,%.9f,%ld\n", s->name, n, m,
+          cnt ? sqrt (sum2 / (double)cnt - m * m) : 0.0, cnt);
+}
+
+/* --band SET WHICH FIRST N STEADY: records of a locked loop at df 0, which =
+   1 (S1) or 2 (S2): each prints the peak |centered error - steady| over its
+   scored range and the sum of squares (for the noiseless band's rms). */
+static void
+band_mode (int set, int which, long first, long n, double steady)
+{
+  const lt_set_t *s  = &lt_set[set];
+  double         *cs = (double *)malloc ((2u * LT_RECORD + 1u) * sizeof *cs);
+  for (long k = first; cs && k < first + n; k++)
+    {
+      lt_cfg_t c;
+      lt_cfg (s,
+              (which == 1 ? LT_S1_0 : LT_S2_0)
+                  + 3ull * ((uint64_t)set * LT_PER_SET + (uint64_t)k),
+              2u * LT_RECORD, &c);
+      c.seeded = 1;
+      lt_out_t o;
+      if (!lt_run (&c, &o))
+        continue;
+      double peak = NAN, sumsq = NAN;
+      long   last;
+      if (o.ran)
+        lt_score (o.r.e, 2u * LT_RECORD, LT_RECORD + LT_W / 2,
+                  2u * LT_RECORD - LT_W / 2, steady, 1e30, cs, &peak, &last,
+                  &sumsq);
+      printf ("band,%s,%d,%ld,%d,%.7f,%.9g\n", s->name, which, k, o.ran, peak,
+              sumsq);
+      lt_free (&o);
+    }
+  free (cs);
+}
+
+/* --draws ROW FIRST N STEADY BAND: the lock time of draws FIRST .. FIRST+N-1
+   of a row. `last` is the last scored symbol outside +-BAND (-1: none, so
+   settled by the first scored symbol); the settle symbol is last + 1. */
+static void
+draws_mode (int row, long first, long n, double steady, double band)
+{
+  int set, acq, dfi;
+  lt_row (row, &set, &acq, &dfi);
+  const lt_set_t *s  = &lt_set[set];
+  double         *cs = (double *)malloc ((LT_RECORD + 1u) * sizeof *cs);
+  for (long k = first; cs && k < first + n; k++)
+    {
+      const uint64_t base
+          = LT_DRAW0 + 3ull * ((uint64_t)row * LT_N_PER_ROW + (uint64_t)k);
+      lt_cfg_t c;
+      lt_cfg (s, base, LT_RECORD, &c);
+      int    g;
+      double start;
+      lt_start (s, base + 2u, &g, &start, &c);
+      c.acq = acq;
+      c.ppm = lt_df[dfi] * LT_BN * 1e6;
+      lt_out_t o;
+      if (!lt_run (&c, &o))
+        {
+          printf ("%d,%ld,%d,nan,-2,nan,-1\n", row, k, g);
+          continue;
+        }
+      double peak = NAN, sumsq;
+      long   last = -2;
+      if (o.ran)
+        lt_score (o.r.e, LT_RECORD, LT_W / 2, LT_RECORD - LT_W / 2, steady,
+                  band, cs, &peak, &last, &sumsq);
+      printf ("%d,%ld,%d,%.5f,%ld,%.5f,%ld\n", row, k, g, peak, last, o.cmax,
+              o.r.handoff_at);
+      lt_free (&o);
+    }
+  free (cs);
+}
+
+/* The error every 200 outputs of one noiseless run, to see what a loop
+   does at an offset; development, prints no verdict. */
+static void
+trace (int det, double ppm)
+{
+  lt_cfg_t c = { 0 };
+  c.det      = det;
+  c.data     = 20250101u;
+  c.ppm      = ppm;
+  c.nsym     = LT_RECORD;
+  lt_out_t o;
+  if (!lt_run (&c, &o))
+    return;
+  printf ("trace det %d ppm %+.0f (ran %d):", det, ppm, o.ran);
+  for (size_t i = 0; i < o.n; i += 200)
+    printf (" %zu:%+.4f/%.4f", i, o.r.e[i], o.r.ctrl[i]);
+  printf ("\n");
+  lt_free (&o);
+}
+
+int
+main (int argc, char **argv)
+{
+  if (argc > 1 && !strcmp (argv[1], "--header"))
+    {
+      printf ("row,k,grid,peak,last,cmax,handoff\n");
+      return 0;
+    }
+  if (argc > 3 && !strcmp (argv[1], "--steady"))
+    {
+      steady_mode (atoi (argv[2]), strtol (argv[3], NULL, 10));
+      return 0;
+    }
+  if (argc > 6 && !strcmp (argv[1], "--band"))
+    {
+      band_mode (atoi (argv[2]), atoi (argv[3]), strtol (argv[4], NULL, 10),
+                 strtol (argv[5], NULL, 10), strtod (argv[6], NULL));
+      return 0;
+    }
+  if (argc > 6 && !strcmp (argv[1], "--draws"))
+    {
+      draws_mode (atoi (argv[2]), strtol (argv[3], NULL, 10),
+                  strtol (argv[4], NULL, 10), strtod (argv[5], NULL),
+                  strtod (argv[6], NULL));
+      return 0;
+    }
+  if (argc > 3 && !strcmp (argv[1], "--trace"))
+    {
+      trace (atoi (argv[2]), strtod (argv[3], NULL));
+      return 0;
+    }
+  if (argc > 1 && !strcmp (argv[1], "--pair"))
+    {
+      /* Gardner holds both signs of +-2500 ppm. The derivative loop does
+         not pull in at 2500 ppm (its error ramps at df a symbol over the
+         whole record, a result for the 0.5 bn rows): its sign is proved at
+         +-1250 ppm, and its +-2500 ppm is printed, not asserted. */
+      static const double big[] = { -2500.0, 2500.0 };
+      static const double mid[] = { -1250.0, 1250.0 };
+      for (size_t i = 0; i < 2; i++)
+        {
+          pair (RATESYNC_TED_GARDNER, big[i], 1);
+          pair (RATESYNC_TED_DERIVATIVE, mid[i], 1);
+          pair (RATESYNC_TED_DERIVATIVE, big[i], 0);
+        }
+    }
+  else if (argc > 2 && !strcmp (argv[1], "--time"))
+    timing (strtol (argv[2], NULL, 10));
+  else
+    {
+      fprintf (stderr, "usage: %s --pair | --time N\n", argv[0]);
+      return 2;
+    }
+  DP_TEST_END ("validate_ratesync_locktime");
+}

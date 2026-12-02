@@ -7,11 +7,12 @@ run deliberately and never per push. What the category is and what a fast
 twin does and does not cover is the package docstring's:
 [`__init__.py`](__init__.py).
 
-| subject                                                        | what it answers                                                                                              | run                                | fast twin                   |
-| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------- | --------------------------- |
-| [`pull_in/characterize.py`](pull_in/characterize.py)           | how far out `MpskReceiver`'s carrier and timing loops acquire                                                | `make characterize`                | `test_pull_in_stress.py`    |
-| [`ted_low_snr/characterize.py`](ted_low_snr/characterize.py)   | Gardner or DTTL in `RateSync`, on the specification's gapped rectangular BPSK at Es/N0 = 3 dB                | `make characterize`                | `test_ted_low_snr_twin.py`  |
-| [`ratesync_4db/characterize.py`](ratesync_4db/characterize.py) | `RateSync`'s timing error at Es/N0 4 dB, the derivative detector with Gardner beside it, 300 signals of 60 s | `make validate-ratesync-4db-sweep` | `test_ratesync_4db_twin.py` |
+| subject                                                                  | what it answers                                                                                              | run                                | fast twin                   |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ | ---------------------------------- | --------------------------- |
+| [`pull_in/characterize.py`](pull_in/characterize.py)                     | how far out `MpskReceiver`'s carrier and timing loops acquire                                                | `make characterize`                | `test_pull_in_stress.py`    |
+| [`ted_low_snr/characterize.py`](ted_low_snr/characterize.py)             | Gardner or DTTL in `RateSync`, on the specification's gapped rectangular BPSK at Es/N0 = 3 dB                | `make characterize`                | `test_ted_low_snr_twin.py`  |
+| [`ratesync_4db/characterize.py`](ratesync_4db/characterize.py)           | `RateSync`'s timing error at Es/N0 4 dB, the derivative detector with Gardner beside it, 300 signals of 60 s | `make validate-ratesync-4db-sweep` | `test_ratesync_4db_twin.py` |
+| [`ratesync_locktime/characterize.py`](ratesync_locktime/characterize.py) | `RateSync`'s lock time under a clock-rate offset: its distribution, both detectors, noiseless and at 4 dB    |                                    |                             |
 
 `make characterize CHARACTERIZATIONS=<its script>` runs one subject alone.
 The sweeps are seeded: a rerun at the same commit prints the same numbers.

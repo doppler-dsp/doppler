@@ -4092,6 +4092,13 @@ validate-mpsk-receiver-pullin: ## Re-run the MpskReceiver pull-in sweep into its
 validate-ratesync-4db-sweep: ## Run RateSync's 4 dB sweep into a new folder of its records
 	$(UV) run python src/doppler/track/tests/characterization/ratesync_4db/characterize.py $(RATESYNC_4DB_ARGS)
 
+# The lock time under a clock-rate offset: its stages (steady state, the band
+# sets S1 and S2, the draws) into a new folder under sweeps/, from a clean
+# tree, each piece on `nice` and at most three at once. A stage that fails
+# stops the run. No limit is held on a lock time. Needs `make build` first.
+validate-ratesync-locktime: ## Run RateSync's lock-time characterization into a new folder
+	$(UV) run python src/doppler/track/tests/characterization/ratesync_locktime/characterize.py $(RATESYNC_LOCKTIME_ARGS)
+
 # The report of one saved sweep folder, written into a new report/ inside it.
 # It renders only a folder whose records agree (check_sweep()).
 report-ratesync-4db: ## Report a saved 4 dB sweep (SWEEP=<folder>)

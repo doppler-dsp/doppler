@@ -251,6 +251,19 @@ add_test(NAME validate_timing_loop_noise
 add_test(NAME validate_timing_loop_noise_planned
          COMMAND validate_timing_loop_noise --planned-check)
 
+# The lock time under a clock-rate offset: a characterization. An executable
+# only, deliberately without an add_test: no CI sweep runs it and it has no
+# time-budget row until a limit is chosen from its numbers.
+add_executable(validate_ratesync_locktime
+               ${CMAKE_CURRENT_SOURCE_DIR}/ratesync_locktime.c)
+target_include_directories(validate_ratesync_locktime
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/tests)
+target_link_libraries(validate_ratesync_locktime PRIVATE doppler_lib_static ${DP_MATH_LIBRARY})
+dp_gnu_compile_options(validate_ratesync_locktime PRIVATE -O3 -funroll-loops
+                                                               -fno-fast-math
+                                                               -ffp-contract=off)
+
 # The rectangle as the matched bank sees it behind each planned cascade, and
 # the matched filter for that pulse and noise, beside the arms as built.
 add_executable(validate_ratesync_pulse_model

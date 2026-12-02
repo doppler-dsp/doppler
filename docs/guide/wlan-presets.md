@@ -301,7 +301,8 @@ real channel. Without noise, the gaps are exactly zero. `--off` is different:
 it adds its gap after the **whole segment**, each time the segment plays. It
 also follows `--gap-noise`, and `--gap-noise off` makes it zero. The gaps from
 `--gap` keep the source's noise.
-[`--repeats`](wfmgen/scenes.md) sets how many times that is.
+[`--repeats`](wfmgen/scenes.md#burst-trains-repeats) sets how many times
+the segment plays.
 
 ## Noise: `--snr` { #snr }
 

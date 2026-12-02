@@ -1033,7 +1033,8 @@ number of octets, and the first bit of each eight is the octet's most
 significant, the order a data file's bytes and a hex Field unpack in, so
 `--data-from-file psdu.bin` sends the PSDU in the file and `--data 0x0802...`
 the octets it spells. A source ends when its data does, as every data source
-does.
+does. For the eight `--wlan` presets and every knob beside them, each with a
+plot, start with the [preset guide](../wlan-presets.md).
 
 With nothing else given, `--type ofdm` is a whole PPDU: 36 Mb/s (16-QAM at
 3/4), a payload of 96 octets of PN15 with its FCS appended (a 100-octet

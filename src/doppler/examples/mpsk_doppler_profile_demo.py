@@ -191,10 +191,11 @@ def main(out_path: str = "mpsk_doppler_profile_demo.png") -> None:
         + ", ".join(f"{b}->{t}" for b, t in zip(BN_GRID, lock_times))
     )
     # NOT asserted: a clean 1/bn law. Measured across seeds it is not one —
-    # bn=0.01 comes out bimodal (140/140/139/57/57) and the trend is not
-    # monotonic, because the lock detector's own EMA (alpha=0.05) and its
-    # verify counts put a floor and a threshold-crossing structure on top of
-    # the loop's settling. What IS true is the bound, and the direction.
+    # lock_time stops falling past bn=0.02 (77/66/67/70/61 there, 73/70/71/
+    # 67/66 at bn=0.04, seeds 0-4) and the trend is not monotonic, because
+    # the lock detector's own EMA (alpha=0.05) and its verify counts put a
+    # floor and a threshold-crossing structure on top of the loop's
+    # settling. What IS true is the bound, and the direction.
     assert lock_times[-1] < lock_times[0], (
         "a 20x wider loop should still acquire faster overall"
     )

@@ -76,5 +76,6 @@ The same detector and start from C, on noiseless BPSK
 ## Reproduce
 
 ```sh
+pip install "doppler-dsp[examples]"   # matplotlib, once
 python -m doppler.examples.ratesync_ted_demo
 ```

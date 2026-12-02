@@ -140,7 +140,9 @@ held (const char *what, int ted, double c, int how, double bound,
       long place[4])
 {
   static const char *const kind[] = { "held ", "drawn", "ends " };
-  seen_t                   o;
+  /* run() fills it only when the object is built, and it is read either
+     way */
+  seen_t o = { 0 };
   DP_CHECK (run (ted, c, how, &o));
   printf ("  %-10s %s ctrl %+7.4f: worst %.3e inputs (bound %.3e); 1st..4th "
           "%ld %ld %ld %ld\n",

@@ -50,7 +50,7 @@
 typedef struct
 {
   dp_doppler_channel_state_t *ch;  /**< borrowed; NULL: no channel        */
-  dp_boxcar_state_t           bx;  /**< the average, unused when !avg     */
+  dp_boxcar_state_t           bx;  /**< the average, never stepped !avg   */
   size_t                      d;   /**< generator samples a kept sample   */
   size_t                      o;   /**< the first kept sample             */
   size_t                      j;   /**< samples past the channel so far   */
@@ -72,8 +72,9 @@ dp_front_init (dp_front_t *f, dp_doppler_channel_state_t *ch, size_t d,
   f->bad = 0;
   if (ch)
     dp_doppler_channel_reset (ch);
-  if (avg)
-    dp_boxcar_init (&f->bx, d, 1.0);
+  /* set either way: a state left unset with no average is never stepped,
+     but the compiler can't tell, and warns */
+  dp_boxcar_init (&f->bx, avg ? d : 1u, 1.0);
 }
 
 /**

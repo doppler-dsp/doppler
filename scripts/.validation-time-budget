@@ -79,6 +79,7 @@ validate_acq_rate_pd_pfa               12.9  # MEASURED: 12.92 s in CI's sweep j
 validate_ratesync_scurve                22.1
 validate_ratesync_partial_scurve         1.2  # NEW (#3364): the open-loop S-curve of the DSSS demodulator's stream on both rectangle banks; 0.54 s on the dev box, times the pinned image's 2.35 against it, until CI's sweep job measures it
 validate_timing_loop_noise              10.3  # NEW (#3364): CI's sweep job on 41387e34f (run 45750016474, job 139675326280): 10.3 s
+validate_timing_loop_noise_planned       2.1  # NEW (#3491): CI's sweep job on b64fb64db (run 46675887089): 2.1 s
 validate_timing_est_noise                8.2  # NEW (#3364): CI's sweep job on 41387e34f (run 45750016474, job 139675326280): 8.2 s
 validate_ratesync_arm_choice            53.7  # NEW (#3442, #3459): the arm candidates' BER, both pulses' eyes through the converter and the seed; CI's sweep job on 6f20c3d12 (run 46336372243, job 141577604445): 53.74 s
 validate_ratesync_loop_model             0.1  # NEW (#3364): CI's sweep job on 41387e34f (run 45750016474, job 139675326280): 0.0 s, recorded at the 0.1 s floor

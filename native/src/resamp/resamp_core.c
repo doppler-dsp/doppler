@@ -1,5 +1,4 @@
 #include "doppler/resamp/resamp_core.h"
-#include "doppler/jm_perf.h" /* JM_FORCEINLINE */
 #include "doppler/nco/nco_core.h"
 #include "doppler/resample/resample_core.h"
 #include <math.h>
@@ -750,7 +749,7 @@ dp_resamp_execute (resamp_state_t *s, const float _Complex *in, size_t num_in,
  * Only the real part of ctrl[] is used.
  */
 
-JM_FORCEINLINE static size_t
+static inline size_t
 ctrl_push_impl (resamp_state_t *s, float _Complex x, double ctrl,
                 float _Complex *out, size_t max_out, double *pos,
                 size_t call_idx, int *took, float _Complex *dout,

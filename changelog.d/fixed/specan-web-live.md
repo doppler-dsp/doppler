@@ -1,5 +1,5 @@
 - **`doppler-specan --web` keeps up with a live stream.** It read one block
-    per frame it drew, 0.123 MSa/s at full span. On yoga-mini (x86), a
+    per frame it drew, 0.123 MSa/s at full span. On an x86 laptop, a
     synthetic 2.4 MSa/s stream was 19.0 s behind after 20 s, and memory grew
     4.4 MB/s. Both displays now share one loop that never waits for drawing:
     they show the newest frame and drop the rest. Every page sees the same

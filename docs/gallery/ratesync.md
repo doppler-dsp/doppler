@@ -53,7 +53,7 @@ seeds each:
 ```
 
 and asserts every mean lands within **0.15 dB** of the ideal. It prints the
-three rows it checked; on the run behind this page they read −10.24 / −15.13
+three rows it checked; on the run behind this page they read −10.31 / −15.09
 / −20.01 dB against −10.31 / −15.10 / −20.03 dB.
 
 So the fused matched filter **is on the bound**, within 0.15 dB of a perfect

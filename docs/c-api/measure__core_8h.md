@@ -30,12 +30,18 @@ _Measure module — shared result structs and module-level helpers._ [More...](#
 
 | Type | Name |
 | ---: | :--- |
+| struct | [**dp\_loop\_bn\_t**](structdp__loop__bn__t.md) <br>_What_ [_**dp\_loop\_bn()**_](measure__core_8h.md#function-dp_loop_bn) _reads: one-sided Bn T, its 95% interval, and the quantities a reader needs to judge it._ |
 | struct | [**imd\_meas\_t**](structimd__meas__t.md) <br>_Two-tone intermodulation result (IMD2/IMD3/TOI)._  |
 | struct | [**npr\_meas\_t**](structnpr__meas__t.md) <br>_Noise Power Ratio (notched-noise loading) result._  |
 | struct | [**time\_stats\_t**](structtime__stats__t.md) <br>_Time-domain capture statistics (AC-coupled crest/PAPR)._  |
 | struct | [**tone\_meas\_t**](structtone__meas__t.md) <br>_Single-tone dynamic-measurement bag._  |
 
 
+## Public Types
+
+| Type | Name |
+| ---: | :--- |
+| enum  | [**measure\_\_core\_8h\_1adf764cbdea00d65edcd07bb9953ad2b7**](#enum-measure__core_8h_1adf764cbdea00d65edcd07bb9953ad2b7)  <br>[_**dp\_loop\_bn\_t::status**_](structdp__loop__bn__t.md#variable-status) _._ |
 
 
 
@@ -61,6 +67,8 @@ _Measure module — shared result structs and module-level helpers._ [More...](#
 | Type | Name |
 | ---: | :--- |
 |  double | [**dp\_coherent\_freq**](#function-dp_coherent_freq) (double fs, double f\_target, size\_t N) <br>_Nearest leakage-free coherent test frequency._  |
+|  [**dp\_loop\_bn\_t**](structdp__loop__bn__t.md) | [**dp\_loop\_bn**](#function-dp_loop_bn) (const double \* x, const double \* y, size\_t records, size\_t n, size\_t L, size\_t transient) <br>_The delivered noise bandwidth Bn T of ANY tracking loop that can be driven and read._  |
+|  void | [**dp\_loop\_multisine**](#function-dp_loop_multisine) (double \* x, size\_t n, size\_t L, const double \* amp) <br>_Fill_ `x` _(n samples) with the L-periodic multisine of amplitude_`amp[k - 1]` _at bin k = 1 .. L/2 and Schroeder phases._ |
 |  size\_t | [**dp\_measure\_min\_samples**](#function-dp_measure_min_samples) (double fs, double target\_rbw, size\_t bits, double dynamic\_range\_db, int complex\_input) <br>_Samples needed to reach a target resolution bandwidth._  |
 |  double | [**dp\_measure\_proc\_gain**](#function-dp_measure_proc_gain) (size\_t nfft) <br>_FFT processing gain in dB: 10\*log10(nfft / 2)._  |
 |  size\_t | [**dp\_measure\_rec\_nfft**](#function-dp_measure_rec_nfft) (size\_t n, size\_t pad) <br>_Recommended zero-padded transform length: next\_pow\_two(n \* max(pad, 1))._  |
@@ -101,6 +109,7 @@ _Measure module — shared result structs and module-level helpers._ [More...](#
 
 | Type | Name |
 | ---: | :--- |
+| define  | [**DP\_LOOP\_BN\_DECADES**](measure__core_8h.md#define-dp_loop_bn_decades)  `6`<br>_Decades of bin index a result's shares are reported over (bins 1-9, 10-99, ..., 10^5 and up)._  |
 | define  | [**MEASURE\_DR\_DEFAULT\_DB**](measure__core_8h.md#define-measure_dr_default_db)  `120.0`<br>_Dynamic-range target (dB) when neither_ `bits` _nor an explicit override is given (general DUT): deep enough for ~19-bit measurements. The fallback of measure\_resolve\_dr()._ |
 | define  | [**MEASURE\_DR\_MARGIN\_DB**](measure__core_8h.md#define-measure_dr_margin_db)  `12.0`<br>_Sidelobe headroom (dB) below the ideal converter SNR._  |
 | define  | [**MEASURE\_PAD**](measure__core_8h.md#define-measure_pad)  `2u`<br>_Zero-pad factor every measurement object hands its PSD core: nfft = next\_pow\_two(n \* MEASURE\_PAD), so a capture of n samples is transformed at no less than twice its own length._  |
@@ -113,6 +122,27 @@ The `doppler.measure` objects (ToneMeasure, …) each own a window + FFT and ana
 
 
     
+## Public Types Documentation
+
+
+
+
+### enum measure\_\_core\_8h\_1adf764cbdea00d65edcd07bb9953ad2b7 
+
+[_**dp\_loop\_bn\_t::status**_](structdp__loop__bn__t.md#variable-status) _._
+```C++
+enum measure__core_8h_1adf764cbdea00d65edcd07bb9953ad2b7 {
+    DP_LOOP_BN_OK = 0,
+    DP_LOOP_BN_ARGS = 1,
+    DP_LOOP_BN_SHORT = 2,
+    DP_LOOP_BN_FEW = 3
+};
+```
+
+
+
+
+<hr>
 ## Public Functions Documentation
 
 
@@ -154,6 +184,79 @@ The coherent frequency J \* fs / N (Hz), or 0 if N &lt; 2 or fs &lt;= 0.
 
 
 
+
+
+        
+
+<hr>
+
+
+
+### function dp\_loop\_bn 
+
+_The delivered noise bandwidth Bn T of ANY tracking loop that can be driven and read._ 
+```C++
+dp_loop_bn_t dp_loop_bn (
+    const double * x,
+    const double * y,
+    size_t records,
+    size_t n,
+    size_t L,
+    size_t transient
+) 
+```
+
+
+
+The loop is driven by a timing modulation `x` (symbols) that is periodic in `L`, one period per segment, with energy at EVERY bin 1 .. L/2 (see [**dp\_loop\_multisine()**](measure__core_8h.md#function-dp_loop_multisine)), and its tracked timing `y` is read, `records` independent records of `n` samples each (`y[s * n + i]`; independent data and noise seeds). The first `transient` samples of each record are discarded (use 10 / bn); the rest is `M = (n - transient) / L` segments. The closed-loop transfer function is H = Y / X, and with H(0) = 1 (a type-2 loop; known, never estimated)  (the trapezoid on bins 0 .. L/2, bin L/2 at half weight: spectrally accurate for the smooth periodic \|H\|^2 of a discrete loop, where the rectangle rule misses by \|H(0)\|^2 / (2 L)). Per record the complex H\_s,k = Y\_s,k / X\_k is averaged over its segments; across records  is unbiased because the records are independent. The knowledge the caller keeps: the loop must be linear at the drive's amplitude (measure at A and 2A and compare), and `L` at least 10 / bn.
+
+
+Reads nothing of the loop: a RateSync loop, a symbol synchronizer, a DLL or a simulated filter all go through the same arrays.
+
+
+
+
+**Parameters:**
+
+
+* `x` Drive, `n` samples, periodic in `L`. 
+* `y` Readings, `records * n` samples. 
+* `records` S, at least 3 (10 or more for a useful interval). 
+* `n` Samples per record. 
+* `L` Segment length, even, at least 8. 
+* `transient` Samples discarded at the start of each record. 
+
+
+
+**Returns:**
+
+The result by value; `status` says whether `bn` is a number. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_loop\_multisine 
+
+_Fill_ `x` _(n samples) with the L-periodic multisine of amplitude_`amp[k - 1]` _at bin k = 1 .. L/2 and Schroeder phases._
+```C++
+void dp_loop_multisine (
+    double * x,
+    size_t n,
+    size_t L,
+    const double * amp
+) 
+```
+
+
+
+Phases phi\_k = -2 pi sum\_{j&lt;k} (k - j) p\_j, p\_j = A\_j^2 / sum A^2: a low crest factor. The Nyquist bin's phase is forced to 0 (a real cosine there is only cos(pi n)), its amplitude used as is. Writes nothing for a NULL, an odd or short `L`, or an all-zero `amp`. 
 
 
         
@@ -358,6 +461,20 @@ Dynamic-range / sidelobe-attenuation target in dB.
 ## Macro Definition Documentation
 
 
+
+
+
+### define DP\_LOOP\_BN\_DECADES 
+
+_Decades of bin index a result's shares are reported over (bins 1-9, 10-99, ..., 10^5 and up)._ 
+```C++
+#define DP_LOOP_BN_DECADES `6`
+```
+
+
+
+
+<hr>
 
 
 

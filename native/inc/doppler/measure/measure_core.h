@@ -227,6 +227,101 @@ double dp_measure_proc_gain(size_t nfft);
  */
 double dp_coherent_freq(double fs, double f_target, size_t N);
 
+/* ── the delivered noise bandwidth of a tracking loop ─────────────────────── */
+
+/** @brief Decades of bin index a result's shares are reported over (bins
+ *  1-9, 10-99, ..., 10^5 and up). */
+#define DP_LOOP_BN_DECADES 6
+
+/** @brief dp_loop_bn_t::status. */
+enum
+{
+  DP_LOOP_BN_OK = 0,    /**< a number, with its interval                    */
+  DP_LOOP_BN_ARGS = 1,  /**< a NULL, an odd or short L, an unexcited bin    */
+  DP_LOOP_BN_SHORT = 2, /**< n < transient + L: not one segment             */
+  DP_LOOP_BN_FEW = 3    /**< fewer than 3 records: no jackknife             */
+};
+
+/**
+ * @brief What dp_loop_bn() reads: one-sided Bn T, its 95% interval, and the
+ *        quantities a reader needs to judge it.
+ *
+ * `bn` is in cycles per symbol (per sample of the arrays), the convention of
+ * a loop's own `bn` (dp_loop_filter_init(), dp_ratesync_create()): the
+ * one-sided integral of |H(f)|^2 over frequencies 0 to 1/2. `lo`/`hi` are the 95%
+ * interval, a leave-one-record-out jackknife of the estimator, t on
+ * `records - 1` degrees of freedom, centred on `bn`. `h_low`/`phase_low` are
+ * the mean H at bins 1-3 (magnitude and phase, radians). `decade_share` is
+ * the share of `bn` from each decade of bin index. `neg_bins` counts bins
+ * whose bias-corrected |H|^2 came out negative: they are summed as they
+ * are, never clipped to 0 (clipping biases `bn` up). `r1` is the lag-1
+ * correlation of the per-segment estimates, a diagnostic only.
+ */
+typedef struct
+{
+  double bn;                                /**< one-sided Bn T, cycles/symbol */
+  double lo, hi;                            /**< 95% interval                  */
+  double se;                                /**< jackknife standard error      */
+  double dof;                               /**< records - 1                   */
+  size_t records, segments;                 /**< S, and M per record           */
+  size_t neg_bins;                          /**< negative |H|^2 bins           */
+  double h_low[3], phase_low[3];            /**< H at bins 1-3                 */
+  double decade_share[DP_LOOP_BN_DECADES];  /**< share of bn per decade        */
+  double r1;                                /**< lag-1 correlation (diag.)     */
+  int    status;                            /**< DP_LOOP_BN_*                  */
+} dp_loop_bn_t;
+
+/**
+ * @brief The delivered noise bandwidth Bn T of ANY tracking loop that can be
+ *        driven and read.
+ *
+ * The loop is driven by a timing modulation `x` (symbols) that is periodic
+ * in `L`, one period per segment, with energy at EVERY bin 1 .. L/2 (see
+ * dp_loop_multisine()), and its tracked timing `y` is read, `records`
+ * independent records of `n` samples each (`y[s * n + i]`; independent
+ * data and noise seeds). The first `transient` samples of each record are
+ * discarded (use 10 / bn); the rest is `M = (n - transient) / L` segments.
+ * The closed-loop transfer function is H = Y / X, and with H(0) = 1 (a
+ * type-2 loop; known, never estimated)
+ *
+ *     Bn T = (1/L) [ 1/2 + sum_{k=1}^{L/2-1} |H_k|^2 + 1/2 |H_{L/2}|^2 ]
+ *
+ * (the trapezoid on bins 0 .. L/2, bin L/2 at half weight: spectrally
+ * accurate for the smooth periodic |H|^2 of a discrete loop, where the
+ * rectangle rule misses by |H(0)|^2 / (2 L)). Per record the complex
+ * H_s,k = Y_s,k / X_k is averaged over its segments; across records
+ *
+ *     |H_k|^2 = | mean_s H_s,k |^2 - var_s (H_s,k) / S
+ *
+ * is unbiased because the records are independent. The knowledge the
+ * caller keeps: the loop must be linear at the drive's amplitude (measure at
+ * A and 2A and compare), and `L` at least 10 / bn.
+ *
+ * Reads nothing of the loop: a RateSync loop, a symbol synchronizer, a DLL
+ * or a simulated filter all go through the same arrays.
+ *
+ * @param x          Drive, `n` samples, periodic in `L`.
+ * @param y          Readings, `records * n` samples.
+ * @param records    S, at least 3 (10 or more for a useful interval).
+ * @param n          Samples per record.
+ * @param L          Segment length, even, at least 8.
+ * @param transient  Samples discarded at the start of each record.
+ * @return The result by value; `status` says whether `bn` is a number.
+ */
+dp_loop_bn_t dp_loop_bn(const double *x, const double *y, size_t records,
+                        size_t n, size_t L, size_t transient);
+
+/**
+ * @brief Fill `x` (n samples) with the L-periodic multisine of amplitude
+ *        `amp[k - 1]` at bin k = 1 .. L/2 and Schroeder phases.
+ *
+ * Phases phi_k = -2 pi sum_{j<k} (k - j) p_j, p_j = A_j^2 / sum A^2: a low
+ * crest factor. The Nyquist bin's phase is forced to 0 (a real cosine there
+ * is only cos(pi n)), its amplitude used as is. Writes nothing for a NULL,
+ * an odd or short `L`, or an all-zero `amp`.
+ */
+void dp_loop_multisine(double *x, size_t n, size_t L, const double *amp);
+
 #ifdef __cplusplus
 }
 #endif

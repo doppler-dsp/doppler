@@ -55,8 +55,8 @@ _RateSync — symbol-timing recovery on a matched-filter rate cascade._ [More...
 
 | Type | Name |
 | ---: | :--- |
-| enum  | [**ratesync\_\_core\_8h\_1a0411cd49bb5b71852cecd93bcbf0ca2d**](#enum-ratesync__core_8h_1a0411cd49bb5b71852cecd93bcbf0ca2d)  <br>_Matched-filter pulse shape._  |
-| enum  | [**ratesync\_\_core\_8h\_1a726ca809ffd3d67ab4b8476646f26635**](#enum-ratesync__core_8h_1a726ca809ffd3d67ab4b8476646f26635)  <br>_Timing-error-detector selection for dp\_ratesync\_state\_t::ted._  |
+| enum  | [**ratesync\_\_core\_8h\_1a0411cd49bb5b71852cecd93bcbf0ca2d**](#enum-ratesync__core_8h_1a0411cd49bb5b71852cecd93bcbf0ca2d)  <br>_Timing-error-detector selection for dp\_ratesync\_state\_t::ted._  |
+| enum  | [**ratesync\_\_core\_8h\_1abed82baf7f470b522273a3e37c24c600**](#enum-ratesync__core_8h_1abed82baf7f470b522273a3e37c24c600)  <br>_Matched-filter pulse shape._  |
 | enum  | [**ratesync\_lifecycle\_t**](#enum-ratesync_lifecycle_t)  <br> |
 
 
@@ -254,9 +254,27 @@ dp_ratesync_destroy (rx);
 
 ### enum ratesync\_\_core\_8h\_1a0411cd49bb5b71852cecd93bcbf0ca2d 
 
-_Matched-filter pulse shape._ 
+_Timing-error-detector selection for dp\_ratesync\_state\_t::ted._ 
 ```C++
 enum ratesync__core_8h_1a0411cd49bb5b71852cecd93bcbf0ca2d {
+    RATESYNC_TED_GARDNER = 0,
+    RATESYNC_TED_DTTL = 1,
+    RATESYNC_TED_DERIVATIVE = 2
+};
+```
+
+
+
+
+<hr>
+
+
+
+### enum ratesync\_\_core\_8h\_1abed82baf7f470b522273a3e37c24c600 
+
+_Matched-filter pulse shape._ 
+```C++
+enum ratesync__core_8h_1abed82baf7f470b522273a3e37c24c600 {
     RATESYNC_PULSE_IANDD = RC_PULSE_IANDD,
     RATESYNC_PULSE_RRC = RC_PULSE_RRC
 };
@@ -268,24 +286,6 @@ Aliases of the cascade's own vocabulary (`rc_pulse_t`) so one set of names cover
 
 
         
-
-<hr>
-
-
-
-### enum ratesync\_\_core\_8h\_1a726ca809ffd3d67ab4b8476646f26635 
-
-_Timing-error-detector selection for dp\_ratesync\_state\_t::ted._ 
-```C++
-enum ratesync__core_8h_1a726ca809ffd3d67ab4b8476646f26635 {
-    RATESYNC_TED_GARDNER = 0,
-    RATESYNC_TED_DTTL = 1,
-    RATESYNC_TED_DERIVATIVE = 2
-};
-```
-
-
-
 
 <hr>
 

@@ -100,6 +100,7 @@ This inheritance list is sorted roughly, but not completely, alphabetically:
 * **struct** [**dp\_lo\_state\_t**](structdp__lo__state__t.md) _LO state._ 
 * **struct** [**dp\_lockdet\_rule\_t**](structdp__lockdet__rule__t.md) _A lock detector's RULE: its levels and verify counts, without its running count or decision._ 
 * **struct** [**dp\_lockdet\_state\_t**](structdp__lockdet__state__t.md) _Lock-detector state (embeddable by value; pointer-free POD)._ 
+* **struct** [**dp\_loop\_bn\_t**](structdp__loop__bn__t.md) _What_ [_**dp\_loop\_bn()**_](measure__core_8h.md#function-dp_loop_bn) _reads: one-sided Bn T, its 95% interval, and the quantities a reader needs to judge it._
 * **struct** [**dp\_loop\_filter\_state\_t**](structdp__loop__filter__state__t.md) _Second-order PI loop filter state (embeddable by value)._ 
 * **struct** [**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) _M-PSK receiver state._ 
 * **struct** [**dp\_nco\_state\_t**](structdp__nco__state__t.md) _NCO state._ 

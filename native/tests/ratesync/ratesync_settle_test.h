@@ -224,6 +224,13 @@ typedef struct
   /* The largest |control| of the inputs since the last symbol, this one's
      included: what the readout's rate was, NAN if any was. */
   double *ctrl;
+  /* Optional (NULL: not recorded): the loop filter's output at each emitted
+     symbol, signed, as a fraction of the terminal stage's rate in ppm
+     (`loop.ctrl / loop.term_rate * 1e6`, the proportional-plus-integral
+     output scaled the way the loop applies it). After the input that emitted
+     the symbol has been stepped. A caller that does not ask leaves it
+     NULL: every record is zero-initialized by its owner. */
+  double *ctrl_now;
   /* Source 2, both from the clean stream: each transmitted symbol's energy
      (its `want + 40` symbols), and symbols 0 .. `last`'s average, which
      set the noise. A symbol's energy is over the samples nearest its
@@ -481,6 +488,8 @@ rs_run (const rs_run_t *r, size_t want, rs_rec_t *o)
         {
           if (o->ctrl)
             o->ctrl[ne] = cmax;
+          if (o->ctrl_now)
+            o->ctrl_now[ne] = s->loop.ctrl / s->loop.term_rate * 1e6;
           cmax               = 0.0;
           double       d     = (at - eye) / symper;
           const double place = d;

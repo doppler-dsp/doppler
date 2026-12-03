@@ -670,7 +670,188 @@ def figures(
     plt.close(fig)
 
 
-def text(folder: Path, rows: dict[int, list[Draw]]) -> str:
+def load_envelope(folder: Path) -> dict[str, object] | None:
+    """Return the saved envelope pass (envelope.py), or None if not run."""
+    p = folder / "envelope" / "envelope.json"
+    if not p.exists():
+        return None
+    return json.loads(p.read_text(encoding="utf-8"))  # type: ignore[no-any-return]
+
+
+def row_curves(
+    env: dict[str, object], row: int
+) -> dict[str, list[float] | int | None]:
+    """Return a row's count, mean, min and max over ALL draws and the means
+    of its two groups (settled, every other draw), per output."""
+    rows = env["rows"]  # type: ignore[index]
+    g = [rows.get(f"{row}/{i}") for i in (0, 1)]  # type: ignore[attr-defined]
+    n = [x["count"] if x else 0 for x in g]
+    tot = sum(n)
+    out: dict[str, list[float] | int | None] = {"n": tot}
+    pts = len(next(x["sum"] for x in g if x and x["count"]))
+    out["mean"] = [
+        sum(x["sum"][i] for x in g if x and x["count"]) / tot
+        for i in range(pts)
+    ]
+    out["min"] = [
+        min(x["min"][i] for x in g if x and x["count"]) for i in range(pts)
+    ]
+    out["max"] = [
+        max(x["max"][i] for x in g if x and x["count"]) for i in range(pts)
+    ]
+    for i in (0, 1):
+        x = g[i]
+        out[f"mean{i}"] = (
+            [v / x["count"] for v in x["sum"]] if x and x["count"] else None
+        )
+        out[f"n{i}"] = n[i]
+    return out
+
+
+def envelope_figures(
+    out: Path, env: dict[str, object]
+) -> list[tuple[str, float, float, float, int]]:
+    """Draw the loop filter output means and extremes (acquisition off, on).
+
+    Two figures per acquisition state, because a draw's per-symbol output
+    scatters over tens of thousands of ppm (the data pattern, and the noise
+    at 4 dB) while the loop's own mean is a few thousand: the MEANS figure is
+    zoomed on the clock offset, the EXTREMES figure shows the full range.
+
+    Returns, per row, the plateau check as (label, the mean of the last 400
+    outputs in ppm, the clock offset in ppm, 0.0, the draws).
+    """
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    colors = {
+        "rect-gardner-clean": "#1f77b4",
+        "rect-gardner-4dB": "#6baed6",
+        "rect-deriv-clean": "#d62728",
+        "rect-deriv-4dB": "#fb9a99",
+    }
+    plateau: list[tuple[str, float, float, float, int]] = []
+    ylab = (
+        "loop filter output (proportional + integral),\nppm of the symbol rate"
+    )
+    for acq in (0, 1):
+        for mode in ("means", "extremes"):
+            fig, axes = plt.subplots(2, 4, figsize=(16, 7.5), sharex=True)
+            for di, ax in zip(range(7), axes.flat):
+                dfp = DF[di] * BN * 1e6
+                for r in range(56):
+                    s, a, d = row_key(r)
+                    if a != acq or d != di:
+                        continue
+                    c = row_curves(env, r)
+                    if not c["n"]:
+                        continue
+                    xs = list(range(len(c["mean"])))  # type: ignore[arg-type]
+                    col = colors[SETS[s]]
+                    if mode == "extremes":
+                        ax.fill_between(
+                            xs,
+                            c["min"],  # type: ignore[arg-type]
+                            c["max"],  # type: ignore[arg-type]
+                            color=col,
+                            alpha=0.25,
+                            lw=0,
+                            label=SETS[s],
+                        )
+                    else:
+                        ax.plot(
+                            xs,
+                            c["mean"],  # type: ignore[arg-type]
+                            color=col,
+                            lw=1.2,
+                            label=SETS[s],
+                        )
+                        if abs(DF[d]) >= 0.25:
+                            for i, ls in ((0, "--"), (1, ":")):
+                                m = c[f"mean{i}"]
+                                if m is not None and c[f"n{i}"] >= 100:  # type: ignore[operator]
+                                    ax.plot(
+                                        xs,
+                                        m,  # type: ignore[arg-type]
+                                        color=col,
+                                        lw=0.8,
+                                        ls=ls,
+                                    )
+                    if mode == "means":
+                        late = c["mean"][-400:]  # type: ignore[index]
+                        plateau.append(
+                            (
+                                label(r),
+                                sum(late) / len(late),
+                                dfp,
+                                0.0,
+                                int(c["n"]),  # type: ignore[arg-type]
+                            )
+                        )
+                ax.axhline(dfp, color="k", lw=0.7, ls="-.")
+                if mode == "means":
+                    half = max(2500.0, 2.5 * abs(dfp))
+                    ax.set_ylim(dfp - half, dfp + half)
+                ax.set_title(
+                    f"df {DF[di]:+.2f} bn = {dfp:+.0f} ppm", fontsize=9
+                )
+                ax.set_xlabel("symbols from the first input", fontsize=8)
+                sec = ax.secondary_xaxis(
+                    "top", functions=(lambda x: x * BN, lambda x: x / BN)
+                )
+                sec.set_xlabel("units of 1/bn", fontsize=7)
+            axes.flat[7].axis("off")
+            axes.flat[0].set_ylabel(ylab)
+            axes.flat[0].legend(fontsize=6, loc="best")
+            what = (
+                "mean over the draws (line); at |df| >= 0.25 bn, dashed: "
+                "mean of the settled draws, dotted: of the other draws "
+                "(drawn when at least 100)"
+                if mode == "means"
+                else "min and max of the draws at each output (the "
+                "extremes of 10,000 draws: they widen with n and are not "
+                "bounds)"
+            )
+            fig.suptitle(
+                "RateSync loop filter output, acquisition "
+                f"{'on' if acq else 'off'}: {what}. Chain-dotted: the clock "
+                "offset.",
+                fontsize=8,
+            )
+            fig.tight_layout()
+            kind = "output" if mode == "means" else "extremes"
+            fig.savefig(
+                out / f"loop_filter_{kind}_acq_{'on' if acq else 'off'}.png",
+                dpi=110,
+            )
+            plt.close(fig)
+    return plateau
+
+
+def plateau_table(
+    plateau: list[tuple[str, float, float, float, int]],
+) -> list[str]:
+    """Return the plateau check: the late mean against the clock offset."""
+    out = [
+        "| row | draws | mean of the last 400 outputs, ppm | clock offset "
+        "df, ppm | difference, ppm |",
+        "| --- | --- | --- | --- | --- |",
+    ]
+    for lab, late, df, _, n in plateau:
+        out.append(
+            f"| {lab} | {n} | {late:+.1f} | {df:+.0f} | {late - df:+.1f} |"
+        )
+    return out
+
+
+def text(
+    folder: Path,
+    rows: dict[int, list[Draw]],
+    plateau: list[tuple[str, float, float, float, int]] | None = None,
+    env: dict[str, object] | None = None,
+) -> str:
     """Return the report's markdown."""
     build = json.loads((folder / "build.json").read_text(encoding="utf-8"))
     btable, band_of, depth = band_table(folder)
@@ -825,6 +1006,49 @@ def text(folder: Path, rows: dict[int, list[Draw]]) -> str:
         *acquisition_table(rows),
         "",
     ]
+    if env and plateau:
+        lines += [
+            "## Loop filter output",
+            "",
+            "The loop filter output (proportional + integral), `loop.ctrl / "
+            "term_rate`, in ppm of the symbol rate, at each emitted symbol, "
+            f"for the {env['same_draws']} rectangle draws re-run by "  # type: ignore[index]
+            "`envelope.py`: the SAME draws (seeds, code path), proved the "
+            "same because every re-run draw line equals `draws.csv` byte "
+            "for byte. The line is the mean over all draws at that output, "
+            "the band the minimum and maximum: **the extremes of "
+            f"{DRAWS_PER_ROW} draws, which widen with n and are not "
+            "bounds.** The plateau of the output equals the clock offset "
+            "(chain-dotted line): once the loop has settled, its integrator "
+            "carries the rate offset. At |df| >= 0.25 bn the dashed line is "
+            "the mean over the settled draws and the dotted line over every "
+            "other draw (censored or unresolved), so a mean that hides two "
+            "populations (slipped against not, a derivative that never "
+            "pulls in) shows. A mean of a single realization per draw is "
+            "not the loop's response to anything but its own start.",
+            "",
+            "![loop filter output, acquisition off]"
+            "(loop_filter_output_acq_off.png)",
+            "",
+            "![loop filter output, acquisition on]"
+            "(loop_filter_output_acq_on.png)",
+            "",
+            "The same draws' per-symbol extremes, full scale (the data "
+            "pattern and, at 4 dB, the noise scatter the output over tens "
+            "of thousands of ppm; the means above are a few thousand):",
+            "",
+            "![extremes, acquisition off](loop_filter_extremes_acq_off.png)",
+            "",
+            "![extremes, acquisition on](loop_filter_extremes_acq_on.png)",
+            "",
+            "Plateau check: the mean of the loop filter output over the last "
+            "400 outputs against the clock offset, per row (4 dB rows carry "
+            "the noise's own scatter; the mean of a diverged draw is "
+            "included).",
+            "",
+            *plateau_table(plateau),
+            "",
+        ]
     return "\n".join(lines)
 
 
@@ -845,7 +1069,11 @@ def report(folder: Path) -> int:
     rows = load(folder)
     _, band_of, _ = band_table(folder)
     figures(out, rows, band_of)
-    (out / "report.md").write_text(text(folder, rows), encoding="utf-8")
+    env = load_envelope(folder)
+    plateau = envelope_figures(out, env) if env else []
+    (out / "report.md").write_text(
+        text(folder, rows, plateau, env), encoding="utf-8"
+    )
     print(out / "report.md")
     return 0
 

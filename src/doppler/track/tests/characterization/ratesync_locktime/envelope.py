@@ -40,12 +40,19 @@ def setting_of(row: int) -> int:
     return row // 14
 
 
-def jobs(folder: Path, build: dict[str, object]) -> list[list[str]]:
+def acq_on(row: int) -> bool:
+    """Whether a rectangle row starts with the acquisition (the C table)."""
+    return (row % 14) // 7 == 1
+
+
+def jobs(
+    folder: Path, build: dict[str, object], rows: list[int] | None = None
+) -> list[list[str]]:
     """Return the harness arguments, one piece per chunk of draws of a row."""
     steady = build["steady"]
     bands = build["bands"]
     out = []
-    for row in range(ROWS_RECT):
+    for row in rows if rows is not None else range(ROWS_RECT):
         name = SETS[setting_of(row)]
         for first, n in chunks(0, DRAWS_PER_ROW, CHUNK):
             out.append(
@@ -67,12 +74,14 @@ def merge(
     """Split the program's output into draw lines and merged envelopes.
 
     Returns ({"row,k": the draw line}, {(row, group): {count, min, max,
-    sum}}).
+    sum}}). The lifecycle lines (`fb,...`) are read by `lifecycle()`.
     """
     draws: dict[str, str] = {}
     env: dict[tuple[int, int], dict[str, object]] = {}
     for text in outs:
         for line in text.splitlines():
+            if line.startswith("fb,"):
+                continue
             if line.startswith("env"):
                 kind, row, group, *rest = line.split(",")
                 e = env.setdefault(
@@ -99,7 +108,37 @@ def merge(
     return draws, env
 
 
-def same_draws(folder: Path, draws: dict[str, str]) -> list[str]:
+def lifecycle(outs: list[str]) -> dict[str, dict[str, object]]:
+    """Return, per row, the fallback histogram and the false-lock counts.
+
+    A line is `fb,row,k,fallbacks,locked at the end,unsettled`. A FALSE LOCK
+    is the lock flag up at the record's end on a draw that did not settle
+    (unresolved or censored). Per row: n, the histogram of TRACKING ->
+    ACQUIRING fallbacks, `unsettled`, and `false_lock`.
+    """
+    rows: dict[str, dict[str, object]] = {}
+    for text in outs:
+        for line in text.splitlines():
+            if not line.startswith("fb,"):
+                continue
+            _, row, _, falls, locked, unsettled = line.split(",")
+            r = rows.setdefault(
+                row,
+                {"n": 0, "hist": {}, "unsettled": 0, "false_lock": 0},
+            )
+            r["n"] = int(r["n"]) + 1  # type: ignore[call-overload]
+            h = r["hist"]
+            h[falls] = h.get(falls, 0) + 1  # type: ignore[attr-defined]
+            r["unsettled"] = int(r["unsettled"]) + int(unsettled)  # type: ignore[call-overload]
+            r["false_lock"] = int(r["false_lock"]) + (
+                int(locked) and int(unsettled)
+            )  # type: ignore[call-overload]
+    return rows
+
+
+def same_draws(
+    folder: Path, draws: dict[str, str], only: set[int] | None = None
+) -> list[str]:
     """Return how the re-run draw lines differ from draws.csv (none: same)."""
     bad: list[str] = []
     seen = 0
@@ -108,7 +147,9 @@ def same_draws(folder: Path, draws: dict[str, str]) -> list[str]:
         for line in fh:
             line = line.rstrip("\n")
             f = line.split(",")
-            if int(f[0]) >= ROWS_RECT:
+            if int(f[0]) >= ROWS_RECT or (
+                only is not None and int(f[0]) not in only
+            ):
                 continue
             seen += 1
             got = draws.get(f"{f[0]},{f[1]}")
@@ -117,6 +158,45 @@ def same_draws(folder: Path, draws: dict[str, str]) -> list[str]:
     if seen != len(draws):
         bad.append(f"{seen} saved draws against {len(draws)} re-run")
     return bad
+
+
+def run_lifecycle(folder: Path) -> int:
+    """Re-run the acquisition-on rows for the lifecycle counts.
+
+    The same draws (proved against draws.csv byte for byte, those rows only),
+    no new seeds; writes `envelope/lifecycle.json` beside the envelopes.
+    """
+    out = folder / "envelope" / "lifecycle.json"
+    if out.exists():
+        print(f"{out} exists: never written over")
+        return 2
+    build = json.loads((folder / "build.json").read_text(encoding="utf-8"))
+    rows = [r for r in range(ROWS_RECT) if acq_on(r)]
+    outs, bad = run_all(jobs(folder, build, rows))
+    if bad:
+        print("; ".join(bad))
+        return 2
+    draws, _ = merge(outs)
+    diff = same_draws(folder, draws, set(rows))
+    if diff:
+        print(f"NOT the same draws: {len(diff)} differences, nothing saved")
+        for d in diff[:10]:
+            print(f"  {d}")
+        return 2
+    out.parent.mkdir(exist_ok=True)
+    out.write_text(
+        json.dumps(
+            {
+                "commit": build["commit"],
+                "same_draws": len(draws),
+                "rows": lifecycle(outs),
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    print(f"{len(draws)} draw lines equal draws.csv; saved {out}")
+    return 0
 
 
 def envelope(folder: Path) -> int:
@@ -163,7 +243,9 @@ def envelope(folder: Path) -> int:
 
 
 if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[2] == "--lifecycle":
+        sys.exit(run_lifecycle(Path(sys.argv[1]).resolve()))
     if len(sys.argv) != 2:
-        print("usage: envelope.py <sweep folder>")
+        print("usage: envelope.py <sweep folder> [--lifecycle]")
         sys.exit(2)
     sys.exit(envelope(Path(sys.argv[1]).resolve()))

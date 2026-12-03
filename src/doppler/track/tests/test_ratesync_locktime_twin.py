@@ -255,3 +255,20 @@ def test_the_envelope_merge_takes_extremes_and_sums() -> None:
     e = env[(0, 0)]
     assert e["count"] == 3
     assert (e["min"], e["max"], e["sum"]) == ([0, 5], [3, 12], [6, 21])
+
+
+def test_the_lifecycle_counts_fallbacks_and_false_locks() -> None:
+    from doppler.track.tests.characterization.ratesync_locktime import (
+        envelope as ev,
+    )
+
+    text = (
+        "fb,7,0,0,1,0\n"  # settled, locked: no false lock
+        "fb,7,1,2,1,1\n"  # did not settle, lock flag up: a FALSE LOCK
+        "fb,7,2,0,0,1\n"  # did not settle, flag down: not a false lock
+        "fb,7,3,1,1,0\n"  # settled after one fallback
+    )
+    r = ev.lifecycle([text])["7"]
+    assert r["n"] == 4
+    assert r["hist"] == {"0": 2, "2": 1, "1": 1}
+    assert (r["unsettled"], r["false_lock"]) == (2, 1)

@@ -65,6 +65,7 @@ typedef struct
   double   tau;       /* RRC: the start, symbols, a multiple of 1/4         */
   uint32_t mls;       /* RRC: the stimulus' MLS phase                       */
   int      want_ctrl; /* 1: also record the loop filter output (ctrl_now) */
+  dp_ratesync_state_t *reuse; /* non-NULL: run on this loop (rs_run reuse) */
 } lt_cfg_t;
 
 typedef struct
@@ -87,6 +88,7 @@ lt_free (lt_out_t *o)
   free (o->r.valid);
   free (o->r.ctrl);
   free (o->r.ctrl_now);
+  free (o->r.lflag);
   free (o->r.es);
   free (o->r.sent);
 }
@@ -123,6 +125,7 @@ lt_run (const lt_cfg_t *c, lt_out_t *o)
   q.bn          = LT_BN;
   q.detector    = c->det;
   q.seeded      = c->seeded;
+  q.reuse       = c->reuse;
   q.acq_symbols = c->acq ? LT_ACQ : 0u;
   q.acq_quality = c->acq ? LT_QUALITY : 0.0;
   if (c->rrc)
@@ -157,12 +160,15 @@ lt_run (const lt_cfg_t *c, lt_out_t *o)
   o->r.valid = (unsigned char *)malloc (want);
   o->r.ctrl  = (double *)malloc (want * sizeof *o->r.ctrl);
   if (c->want_ctrl)
-    o->r.ctrl_now = (double *)malloc (want * sizeof *o->r.ctrl_now);
+    {
+      o->r.ctrl_now = (double *)malloc (want * sizeof *o->r.ctrl_now);
+      o->r.lflag    = (unsigned char *)malloc (want);
+    }
   o->r.es   = (double *)malloc ((want + 40u) * sizeof *o->r.es);
   o->r.sent = (signed char *)malloc (want + 40u);
   if (!o->r.e || !o->r.pos || !o->r.sym || !o->r.dec || !o->r.truth
       || !o->r.state || !o->r.valid || !o->r.ctrl || !o->r.es || !o->r.sent
-      || (c->want_ctrl && !o->r.ctrl_now))
+      || (c->want_ctrl && (!o->r.ctrl_now || !o->r.lflag)))
     {
       lt_free (o);
       return 0;
@@ -665,6 +671,17 @@ envelope_mode (int row, long first, long n, double steady, double band)
         continue;
       const long t = d.last == -1 ? (long)(LT_W / 2) : d.last + 1;
       const int  g = (d.resid <= band && t <= 2000) ? 0 : 1;
+      /* the lifecycle: how often the loop fell from tracking back to
+         acquiring, and whether the lock flag was up at the record's end;
+         `fb,ROW,K,FALLBACKS,LOCKED_AT_END,UNSETTLED` */
+      {
+        long falls = 0;
+        for (size_t i = 1; i < LT_RECORD; i++)
+          falls += o.r.state[i - 1] == RATESYNC_TRACKING
+                   && o.r.state[i] == RATESYNC_ACQUIRING;
+        printf ("fb,%d,%ld,%ld,%d,%d\n", row, k, falls,
+                (int)o.r.lflag[LT_RECORD - 1], g);
+      }
       cnt[g]++;
       for (size_t i = 0; i < LT_RECORD; i++)
         {
@@ -697,6 +714,95 @@ envelope_mode (int row, long first, long n, double steady, double band)
       free (sm[g]);
     }
   free (cs);
+}
+
+/* --trace-draw ROW K STEADY BAND [DET]: one draw of the counted rows,
+   reproduced from its seeds (the --draws path) on a loop the shipped
+   telemetry is attached to, and everything printed as lines for a plot:
+   the draw's own scored line (equal to draws.csv's when DET is not given),
+   the library's probes (e, ctrl, rate, lock, locked, mu, and the filter's
+   prop and integ) per recovered symbol, and the harness's scored error and
+   loop state. DET (0 Gardner, 1 derivative) swaps the detector and keeps
+   everything else: the seed, the start, df and acquisition. */
+static void
+trace_draw (int row, long k, double steady, double band, int det)
+{
+  int set, acq, dfi;
+  lt_row (row, &set, &acq, &dfi);
+  const lt_set_t *st = &lt_set[set];
+  const uint64_t  base
+      = LT_DRAW0 + 3ull * ((uint64_t)row * LT_N_PER_ROW + (uint64_t)k);
+  lt_cfg_t c;
+  lt_cfg (st, base, LT_RECORD, &c);
+  int    g;
+  double start;
+  lt_start (st, base + 2u, &g, &start, &c);
+  c.acq       = acq;
+  c.ppm       = lt_df[dfi] * LT_BN * 1e6;
+  c.want_ctrl = 1;
+  if (det >= 0)
+    c.det = det ? RATESYNC_TED_DERIVATIVE : RATESYNC_TED_GARDNER;
+  dp_ratesync_state_t *s = dp_ratesync_create (
+      LT_SPS, RATESYNC_PULSE_IANDD, 0.35, 8, LT_M, 1024, LT_BN, 0.707, c.det);
+  dp_tlm_t *t = dp_tlm_create (1u << 16);
+  DP_CHECK (s && t);
+  if (!s || !t)
+    return;
+  DP_CHECK (dp_ratesync_set_telemetry (s, t, "rs", 1) == DP_OK);
+  DP_CHECK (dp_ratesync_loop_set_filter_telemetry (&s->loop, t, "rs", 1)
+            == DP_OK);
+  c.reuse = s;
+  lt_out_t o;
+  DP_CHECK (lt_run (&c, &o) && o.ran);
+  double    *cs = (double *)malloc ((LT_RECORD + 1u) * sizeof *cs);
+  lt_draw_t  d  = { 0 };
+  double     sumsq;
+  long       f, kf;
+  double     resid;
+  const long eye = lt_eye (o.r.e, LT_RECORD, steady, &resid);
+  lt_score (o.r.e, LT_RECORD, LT_W / 2, LT_RECORD - LT_W / 2, steady, band,
+            eye, cs, &d.peak, &d.last, &sumsq, &f, &kf);
+  d.grid      = g;
+  d.cmax      = o.cmax;
+  d.handoff   = o.r.handoff_at;
+  d.eye       = eye;
+  d.first     = f;
+  d.eye_first = kf;
+  d.resid     = resid;
+  draw_print (row, k, &d);
+  printf ("meta,row,%d,k,%ld,det,%d,seed,%" PRIu64 ",grid,%d,start_label,%.6f,"
+          "e0,%.6f,df_ppm,%.1f,acq,%d,steady,%.9g,band,%.9g,eye,%ld,"
+          "resid,%.6f,term_rate,%.9g,bn,%g,handoff,%ld\n",
+          row, k, (int)c.det, base, g, start, o.r.e[0], c.ppm, acq, steady,
+          band, eye, resid, s->loop.term_rate, LT_BN, o.r.handoff_at);
+  static dp_tlm_rec_t      rec[1u << 16];
+  const size_t             got = dp_tlm_read (t, 1u << 16, rec, 1u << 16);
+  static const char *const names[]
+      = { "rs.e",      "rs.ctrl", "rs.rate", "rs.lock",
+          "rs.locked", "rs.mu",   "rs.prop", "rs.integ" };
+  for (size_t w = 0; w < sizeof names / sizeof *names; w++)
+    {
+      const int id = dp_tlm_probe_id (t, names[w]);
+      printf ("trace,%s", names[w]);
+      for (size_t j = 0; j < got; j++)
+        if ((int)rec[j].probe == id)
+          printf (",%.7g", (double)rec[j].value);
+      printf ("\n");
+    }
+  printf ("trace,herr");
+  for (size_t i = 0; i < LT_RECORD; i++)
+    printf (",%.6f", o.r.e[i]);
+  printf ("\ntrace,state");
+  for (size_t i = 0; i < LT_RECORD; i++)
+    printf (",%d", (int)o.r.state[i]);
+  printf ("\ntrace,ctrl_now");
+  for (size_t i = 0; i < LT_RECORD; i++)
+    printf (",%.7g", o.r.ctrl_now ? o.r.ctrl_now[i] : 0.0);
+  printf ("\n");
+  free (cs);
+  lt_free (&o);
+  dp_tlm_destroy (t);
+  dp_ratesync_destroy (s);
 }
 
 /* The error every 200 outputs of one noiseless run, to see what a loop
@@ -781,6 +887,13 @@ main (int argc, char **argv)
     {
       band_mode (atoi (argv[2]), atoi (argv[3]), strtol (argv[4], NULL, 10),
                  strtol (argv[5], NULL, 10), strtod (argv[6], NULL));
+      return 0;
+    }
+  if (argc > 5 && !strcmp (argv[1], "--trace-draw"))
+    {
+      trace_draw (atoi (argv[2]), strtol (argv[3], NULL, 10),
+                  strtod (argv[4], NULL), strtod (argv[5], NULL),
+                  argc > 6 ? atoi (argv[6]) : -1);
       return 0;
     }
   if (argc > 6 && !strcmp (argv[1], "--envelope"))

@@ -60,10 +60,11 @@ typedef struct
   size_t   pad, o;
   int      acq; /* 1: the 128-symbol estimator start as shipped */
   size_t   nsym;
-  int      seeded; /* 1: start at the eye, already locked: a band record */
-  int      rrc;    /* 1: the root-raised cosine at sps 4, m 2, noiseless */
-  double   tau;    /* RRC: the start, symbols, a multiple of 1/4         */
-  uint32_t mls;    /* RRC: the stimulus' MLS phase                       */
+  int      seeded;    /* 1: start at the eye, already locked: a band record */
+  int      rrc;       /* 1: the root-raised cosine at sps 4, m 2, noiseless */
+  double   tau;       /* RRC: the start, symbols, a multiple of 1/4         */
+  uint32_t mls;       /* RRC: the stimulus' MLS phase                       */
+  int      want_ctrl; /* 1: also record the loop filter output (ctrl_now) */
 } lt_cfg_t;
 
 typedef struct
@@ -85,6 +86,7 @@ lt_free (lt_out_t *o)
   free (o->r.state);
   free (o->r.valid);
   free (o->r.ctrl);
+  free (o->r.ctrl_now);
   free (o->r.es);
   free (o->r.sent);
 }
@@ -154,10 +156,13 @@ lt_run (const lt_cfg_t *c, lt_out_t *o)
   o->r.state = (unsigned char *)malloc (want);
   o->r.valid = (unsigned char *)malloc (want);
   o->r.ctrl  = (double *)malloc (want * sizeof *o->r.ctrl);
-  o->r.es    = (double *)malloc ((want + 40u) * sizeof *o->r.es);
-  o->r.sent  = (signed char *)malloc (want + 40u);
+  if (c->want_ctrl)
+    o->r.ctrl_now = (double *)malloc (want * sizeof *o->r.ctrl_now);
+  o->r.es   = (double *)malloc ((want + 40u) * sizeof *o->r.es);
+  o->r.sent = (signed char *)malloc (want + 40u);
   if (!o->r.e || !o->r.pos || !o->r.sym || !o->r.dec || !o->r.truth
-      || !o->r.state || !o->r.valid || !o->r.ctrl || !o->r.es || !o->r.sent)
+      || !o->r.state || !o->r.valid || !o->r.ctrl || !o->r.es || !o->r.sent
+      || (c->want_ctrl && !o->r.ctrl_now))
     {
       lt_free (o);
       return 0;
@@ -524,6 +529,79 @@ band_mode (int set, int which, long first, long n, double steady)
   free (cs);
 }
 
+/* One draw's scored line (plan v3.4); see draws_mode(). */
+typedef struct
+{
+  double peak, cmax, resid;
+  long   last, first, eye_first, eye, handoff;
+  int    grid;
+} lt_draw_t;
+
+/* Run and score draw k of row `row` (seeds from seed0 + 3 (row stride + k)).
+   Returns 1 when the draw ran (o is then the caller's to free), else 0 with
+   d->last -2 (did not run) or -3 (the record limit), nothing to free. */
+static int
+draw_one (int row, long k, double steady, double band, uint64_t seed0,
+          uint64_t stride, int want_ctrl, double *cs, lt_out_t *o,
+          lt_draw_t *d)
+{
+  int set, acq, dfi;
+  lt_row (row, &set, &acq, &dfi);
+  const lt_set_t *s    = &lt_set[set];
+  const uint64_t  base = seed0 + 3ull * ((uint64_t)row * stride + (uint64_t)k);
+  lt_cfg_t        c;
+  lt_cfg (s, base, LT_RECORD, &c);
+  double start;
+  lt_start (s, base + 2u, &d->grid, &start, &c);
+  c.acq       = acq;
+  c.ppm       = lt_df[dfi] * LT_BN * 1e6;
+  c.want_ctrl = want_ctrl;
+  d->peak = d->cmax = d->resid = NAN;
+  d->last                      = -2;
+  d->first                     = -1;
+  d->eye_first = d->eye = 0;
+  d->handoff            = -1;
+  if (!lt_slack_ok (&c, LT_RECORD + LT_OVER))
+    {
+      d->last = -3;
+      return 0;
+    }
+  if (!lt_run (&c, o))
+    return 0;
+  double sumsq;
+  long   f = -1, kf = 0, eye = 0, last = -2;
+  double peak = NAN, resid = NAN;
+  if (o->ran)
+    {
+      eye = lt_eye (o->r.e, LT_RECORD, steady, &resid);
+      lt_score (o->r.e, LT_RECORD, LT_W / 2, LT_RECORD - LT_W / 2, steady,
+                band, eye, cs, &peak, &last, &sumsq, &f, &kf);
+    }
+  d->peak      = peak;
+  d->last      = last;
+  d->cmax      = o->cmax;
+  d->handoff   = o->r.handoff_at;
+  d->eye       = eye;
+  d->first     = f;
+  d->eye_first = kf;
+  d->resid     = resid;
+  return 1;
+}
+
+static void
+draw_print (int row, long k, const lt_draw_t *d)
+{
+  if (d->last == -3 || d->last == -2)
+    {
+      printf ("%d,%ld,%d,nan,%ld,nan,-1,0,-1,0,nan\n", row, k, d->grid,
+              d->last);
+      return;
+    }
+  printf ("%d,%ld,%d,%.5f,%ld,%.5f,%ld,%ld,%ld,%ld,%.5f\n", row, k, d->grid,
+          d->peak, d->last, d->cmax, d->handoff, d->eye, d->first,
+          d->eye_first, d->resid);
+}
+
 /* --draws ROW FIRST N STEADY BAND: the lock time of draws FIRST .. FIRST+N-1
    of a row (seeds from SEED0; the counted draws' base unless --probe).
    `eye` is the whole symbol the record settled on (net slip when not 0);
@@ -532,50 +610,91 @@ band_mode (int set, int which, long first, long n, double steady)
    would pass the stimulus' slack, "record limit"); the settle symbol is
    last + 1. `first` is the first output from which the smoothed error stays
    within BAND of ONE whole symbol for D = W = 200 outputs (-1 never) and
-   `eye_first` that eye: a draw with eye_first != eye slipped
-   after it first entered. `resid` is how far the tail mean is from its eye;
-   a draw whose resid exceeds BAND is unresolved (the report's rule). */
+   `eye_first` that eye: a draw with eye_first != eye slipped after it first
+   settled. `resid` is how far the tail mean is from its eye; a draw whose
+   resid exceeds BAND is unresolved (the report's rule). */
 static void
 draws_mode (int row, long first, long n, double steady, double band,
             uint64_t seed0, uint64_t row_stride)
 {
-  int set, acq, dfi;
-  lt_row (row, &set, &acq, &dfi);
-  const lt_set_t *s  = &lt_set[set];
-  double         *cs = (double *)malloc ((LT_RECORD + 1u) * sizeof *cs);
+  double *cs = (double *)malloc ((LT_RECORD + 1u) * sizeof *cs);
   for (long k = first; cs && k < first + n; k++)
     {
-      const uint64_t base
-          = seed0 + 3ull * ((uint64_t)row * row_stride + (uint64_t)k);
-      lt_cfg_t c;
-      lt_cfg (s, base, LT_RECORD, &c);
-      int    g;
-      double start;
-      lt_start (s, base + 2u, &g, &start, &c);
-      c.acq = acq;
-      c.ppm = lt_df[dfi] * LT_BN * 1e6;
-      lt_out_t o;
-      if (!lt_slack_ok (&c, LT_RECORD + LT_OVER))
+      lt_out_t  o;
+      lt_draw_t d;
+      const int ran
+          = draw_one (row, k, steady, band, seed0, row_stride, 0, cs, &o, &d);
+      draw_print (row, k, &d);
+      if (ran)
+        lt_free (&o);
+    }
+  free (cs);
+}
+
+/* --envelope ROW FIRST N STEADY BAND: the SAME draws as --draws (the same
+   function, seeds and scoring) printed the same way, then per output index
+   the count, minimum, maximum and sum of the loop filter output (ctrl_now,
+   ppm) in two groups: 0 the draws that settled (resolved, settle within
+   10 / bn), 1 every other draw that ran. The lines `envcount`, `envmin`,
+   `envmax`, `envsum` follow the draw lines. */
+static void
+envelope_mode (int row, long first, long n, double steady, double band)
+{
+  double *cs = (double *)malloc ((LT_RECORD + 1u) * sizeof *cs);
+  double *mn[2], *mx[2], *sm[2];
+  long    cnt[2] = { 0, 0 };
+  for (int g = 0; g < 2; g++)
+    {
+      mn[g] = (double *)malloc (LT_RECORD * sizeof (double));
+      mx[g] = (double *)malloc (LT_RECORD * sizeof (double));
+      sm[g] = (double *)calloc (LT_RECORD, sizeof (double));
+      for (size_t i = 0; mn[g] && mx[g] && i < LT_RECORD; i++)
         {
-          printf ("%d,%ld,%d,nan,-3,nan,-1,0,-1,0,nan\n", row, k, g);
-          continue;
+          mn[g][i] = INFINITY;
+          mx[g][i] = -INFINITY;
         }
-      if (!lt_run (&c, &o))
+    }
+  for (long k = first; cs && k < first + n; k++)
+    {
+      lt_out_t  o;
+      lt_draw_t d;
+      const int ran = draw_one (row, k, steady, band, LT_DRAW0, LT_N_PER_ROW,
+                                1, cs, &o, &d);
+      draw_print (row, k, &d);
+      if (!ran)
+        continue;
+      const long t = d.last == -1 ? (long)(LT_W / 2) : d.last + 1;
+      const int  g = (d.resid <= band && t <= 2000) ? 0 : 1;
+      cnt[g]++;
+      for (size_t i = 0; i < LT_RECORD; i++)
         {
-          printf ("%d,%ld,%d,nan,-2,nan,-1,0,-1,0,nan\n", row, k, g);
-          continue;
+          const double v = o.r.ctrl_now[i];
+          if (v < mn[g][i])
+            mn[g][i] = v;
+          if (v > mx[g][i])
+            mx[g][i] = v;
+          sm[g][i] += v;
         }
-      double peak = NAN, sumsq, resid = NAN;
-      long   last = -2, f = -1, kf = 0, eye = 0;
-      if (o.ran)
-        {
-          eye = lt_eye (o.r.e, LT_RECORD, steady, &resid);
-          lt_score (o.r.e, LT_RECORD, LT_W / 2, LT_RECORD - LT_W / 2, steady,
-                    band, eye, cs, &peak, &last, &sumsq, &f, &kf);
-        }
-      printf ("%d,%ld,%d,%.5f,%ld,%.5f,%ld,%ld,%ld,%ld,%.5f\n", row, k, g,
-              peak, last, o.cmax, o.r.handoff_at, eye, f, kf, resid);
       lt_free (&o);
+    }
+  static const char *const what[] = { "envmin", "envmax", "envsum" };
+  for (int g = 0; g < 2; g++)
+    {
+      printf ("envcount,%d,%d,%ld\n", row, g, cnt[g]);
+      double *v[3] = { mn[g], mx[g], sm[g] };
+      for (int w = 0; w < 3; w++)
+        {
+          printf ("%s,%d,%d", what[w], row, g);
+          for (size_t i = 0; i < LT_RECORD; i++)
+            printf (",%.7g", v[w][i]);
+          printf ("\n");
+        }
+    }
+  for (int g = 0; g < 2; g++)
+    {
+      free (mn[g]);
+      free (mx[g]);
+      free (sm[g]);
     }
   free (cs);
 }
@@ -603,6 +722,51 @@ trace (int det, double ppm)
 int
 main (int argc, char **argv)
 {
+  /* Development only: the first output's error of the RRC at each of the
+     four start points, both detectors, to see where `tau` puts the loop's
+     first strobe against the eye (not a counted run). */
+  /* Development only, the rectangle's: the first output's error at grid
+     points of the draws' start grid, against the label `lt_start` gives. */
+  if (argc > 1 && !strcmp (argv[1], "--rect-start"))
+    {
+      for (int g = 0; g < 64; g += 4)
+        {
+          lt_cfg_t c = { 0 };
+          c.det      = RATESYNC_TED_GARDNER;
+          c.data     = 12345u;
+          c.nsym     = 400;
+          c.pad      = (size_t)(g / 8);
+          c.o        = (size_t)(g % 8);
+          lt_out_t o;
+          if (lt_run (&c, &o) && o.ran)
+            printf ("rect grid %2d: label %+.4f e[0] %+.4f\n", g,
+                    g / 64.0 < 0.5 ? g / 64.0 : g / 64.0 - 1.0, o.r.e[0]);
+          lt_free (&o);
+        }
+      return 0;
+    }
+  if (argc > 1 && !strcmp (argv[1], "--rrc-start"))
+    {
+      for (int det = 0; det < 2; det++)
+        for (int g = 0; g < 4; g++)
+          for (uint32_t m = 1; m <= 3; m++)
+            {
+              lt_cfg_t c = { 0 };
+              c.det  = det ? RATESYNC_TED_DERIVATIVE : RATESYNC_TED_GARDNER;
+              c.rrc  = 1;
+              c.tau  = g / 4.0;
+              c.mls  = m * 1000u;
+              c.nsym = 400;
+              lt_out_t o;
+              if (lt_run (&c, &o) && o.ran)
+                printf ("rrc det %d grid %d (tau %.2f) mls %u: e[0] %+.4f "
+                        "e[1] %+.4f e[399] %+.4f\n",
+                        det, g, c.tau, m * 1000u, o.r.e[0], o.r.e[1],
+                        o.r.e[399]);
+              lt_free (&o);
+            }
+      return 0;
+    }
   if (argc > 1 && !strcmp (argv[1], "--header"))
     {
       printf ("row,k,grid,peak,last,cmax,handoff,eye,first,eye_first,resid\n");
@@ -617,6 +781,13 @@ main (int argc, char **argv)
     {
       band_mode (atoi (argv[2]), atoi (argv[3]), strtol (argv[4], NULL, 10),
                  strtol (argv[5], NULL, 10), strtod (argv[6], NULL));
+      return 0;
+    }
+  if (argc > 6 && !strcmp (argv[1], "--envelope"))
+    {
+      envelope_mode (atoi (argv[2]), strtol (argv[3], NULL, 10),
+                     strtol (argv[4], NULL, 10), strtod (argv[5], NULL),
+                     strtod (argv[6], NULL));
       return 0;
     }
   if (argc > 6 && !strcmp (argv[1], "--draws"))

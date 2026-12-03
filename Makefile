@@ -4103,6 +4103,11 @@ validate-ratesync-locktime: ## Run RateSync's lock-time characterization into a 
 report-ratesync-locktime: ## Report a saved lock-time sweep (SWEEP=<folder>)
 	$(UV) run python src/doppler/track/tests/characterization/ratesync_locktime/report.py $(SWEEP)
 
+# The SAME draws of a saved lock-time sweep, re-run to keep the loop filter
+# output; refuses unless every draw line equals draws.csv byte for byte.
+envelope-ratesync-locktime: ## Re-run a saved lock-time sweep's draws for the loop filter output (SWEEP=<folder>)
+	$(UV) run python src/doppler/track/tests/characterization/ratesync_locktime/envelope.py $(SWEEP)
+
 # The report of one saved sweep folder, written into a new report/ inside it.
 # It renders only a folder whose records agree (check_sweep()).
 report-ratesync-4db: ## Report a saved 4 dB sweep (SWEEP=<folder>)

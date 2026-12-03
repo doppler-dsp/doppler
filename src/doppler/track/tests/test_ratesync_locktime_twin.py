@@ -141,6 +141,14 @@ def test_the_report_statistics_match_known_values() -> None:
     assert rp.quantile_ranks(101, 0.5)[0] == 51
 
 
+def _draw(last: int, eye: int = 0, first: int = 100, ef: int = 0, resid=0.0):
+    from doppler.track.tests.characterization.ratesync_locktime.report import (
+        Draw,
+    )
+
+    return Draw(0, 0, last, eye, first, ef, resid, -1)
+
+
 def test_a_draw_with_no_exit_settled_by_the_first_scored_output() -> None:
     from doppler.track.tests.characterization.ratesync_locktime import (
         report as rp,
@@ -148,10 +156,52 @@ def test_a_draw_with_no_exit_settled_by_the_first_scored_output() -> None:
 
     assert rp.settle(-1) == 100
     assert rp.settle(0) == 1
-    draws = [(k, 0, -1) for k in range(5)] + [(5, 0, 2500), (6, 0, -2)]
-    s = rp.stats(draws)
-    assert (s["settled"], s["censored"], s["unresolved"]) == (5, 1, 1)
-    assert s["mean"] is None  # something is censored: no mean
+    draws = [_draw(-1) for _ in range(5)] + [
+        _draw(2500),  # censored: settled later than 10/bn
+        _draw(-2),  # did not run: unresolved
+        _draw(-3),  # the record limit
+        _draw(500, resid=0.5),  # a tail far from its eye: unresolved
+    ]
+    s = rp.stats(draws, 0.01)
+    assert (s["settled"], s["censored"], s["unresolved"], s["limit"]) == (
+        5,
+        1,
+        2,
+        1,
+    )
+    assert s["mean"] is None  # something did not settle: no mean
+
+
+def test_slips_separate_pull_in_from_after_the_first_dwell() -> None:
+    from doppler.track.tests.characterization.ratesync_locktime import (
+        report as rp,
+    )
+
+    draws = [
+        _draw(300),  # no slip
+        _draw(300, eye=1, ef=1),  # slipped during pull-in: first dwell on 1
+        _draw(300, eye=1, ef=0),  # settled on 0, then slipped: the finding
+        _draw(300, first=-1),  # settled without a dwell
+        _draw(5000, eye=1, ef=1),  # censored: not counted among settled
+    ]
+    c = rp.slips(draws, 0.01)
+    assert c == {
+        "settled": 4,
+        "net": 2,
+        "pull_in": 1,
+        "after": 1,
+        "no_dwell": 1,
+    }
+
+
+def test_the_one_sided_bound_matches_the_known_value() -> None:
+    from doppler.track.tests.characterization.ratesync_locktime import (
+        report as rp,
+    )
+
+    # 2 exits in 50,000: the 95% one-sided upper bound 4.744 / 50,000
+    assert rp.cp_upper(2, 50_000) == pytest.approx(1.26e-4, rel=0.02)
+    assert rp.cp_upper(1, 50_000) == pytest.approx(9.5e-5, rel=0.02)
 
 
 def test_a_reuse_refuses_steady_lines_that_differ(tmp_path) -> None:
@@ -168,3 +218,40 @@ def test_a_reuse_refuses_steady_lines_that_differ(tmp_path) -> None:
         src / "raw" / "band_s1.csv"
     ).read_bytes()
     assert rec["reused"]["steady_sha256"]  # type: ignore[index]
+
+
+def test_the_envelope_proof_refuses_a_draw_that_differs(tmp_path) -> None:
+    from doppler.track.tests.characterization.ratesync_locktime import (
+        envelope as ev,
+    )
+
+    (tmp_path / "draws.csv").write_text(
+        "row,k,grid,peak,last,cmax,handoff,eye,first,eye_first,resid\n"
+        "0,0,5,0.1,200,0.2,136,0,100,0,0.001\n"
+        "0,1,6,0.1,300,0.2,136,0,100,0,0.001\n"
+        "56,0,1,0.1,300,0.2,136,0,100,0,0.001\n"
+    )
+    same = {
+        "0,0": "0,0,5,0.1,200,0.2,136,0,100,0,0.001",
+        "0,1": "0,1,6,0.1,300,0.2,136,0,100,0,0.001",
+    }
+    assert ev.same_draws(tmp_path, same) == []
+    other = dict(same, **{"0,1": "0,1,6,0.1,301,0.2,136,0,100,0,0.001"})
+    assert len(ev.same_draws(tmp_path, other)) == 1  # one byte differs
+    assert len(ev.same_draws(tmp_path, {"0,0": same["0,0"]})) >= 1  # short
+
+
+def test_the_envelope_merge_takes_extremes_and_sums() -> None:
+    from doppler.track.tests.characterization.ratesync_locktime import (
+        envelope as ev,
+    )
+
+    a = "0,0,1,0.1,5,0.2,136,0,100,0,0.0\nenvcount,0,0,2\n"
+    a += "envmin,0,0,1,5\nenvmax,0,0,3,9\nenvsum,0,0,4,14\n"
+    b = "0,1,1,0.1,5,0.2,136,0,100,0,0.0\nenvcount,0,0,1\n"
+    b += "envmin,0,0,0,7\nenvmax,0,0,2,12\nenvsum,0,0,2,7\n"
+    draws, env = ev.merge([a, b])
+    assert sorted(draws) == ["0,0", "0,1"]
+    e = env[(0, 0)]
+    assert e["count"] == 3
+    assert (e["min"], e["max"], e["sum"]) == ([0, 5], [3, 12], [6, 21])

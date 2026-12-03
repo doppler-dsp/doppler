@@ -34,6 +34,7 @@ first dwell is DWELL outputs inside the band of one eye.
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 import math
 import sys
@@ -45,6 +46,7 @@ from doppler.track.tests.characterization.ratesync_locktime.characterize import 
     CENSOR_AT,
     DRAWS_PER_ROW,
     ROWS,
+    SEED_BASES,
     SETS,
     WINDOW,
 )
@@ -670,6 +672,95 @@ def figures(
     plt.close(fig)
 
 
+#: The first counted run, which stopped at S2 (its folder is not kept): the
+#: 5 rms band of a noiseless setting failed rect-deriv-clean. From its saved
+#: build.json (commit b95d9ce7103e, 2026-12-02).
+STOPPED_RUN = {
+    "commit": "b95d9ce7103e",
+    "s2_exits": {
+        "rect-gardner-clean": 0,
+        "rect-gardner-4dB": 1,
+        "rect-deriv-clean": 2,
+        "rect-deriv-4dB": 0,
+        "rrc-gardner-clean": 0,
+        "rrc-deriv-clean": 0,
+    },
+}
+
+
+def sha256_of(path: Path) -> str:
+    """Return the file's sha256, in 1 MiB reads."""
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def reproduce_section(folder: Path, build: dict[str, object]) -> list[str]:
+    """Return how to reproduce the data this report is drawn from.
+
+    The data is not kept: it regenerates from the program's seeds. The
+    hashes are those of the files this report read, so a rerun can be
+    compared with them.
+    """
+    files = [
+        ("draws.csv", folder / "draws.csv"),
+        ("raw/steady.csv", folder / "raw" / "steady.csv"),
+        ("raw/band_s1.csv", folder / "raw" / "band_s1.csv"),
+        ("raw/band_s2.csv", folder / "raw" / "band_s2.csv"),
+        ("bands.csv", folder / "bands.csv"),
+    ]
+    seeds = ", ".join(f"{k} {v:,}" for k, v in SEED_BASES.items())
+    reused = build.get("reused", {})
+    lines = [
+        "## Reproduce",
+        "",
+        "Only this report is kept. Every number regenerates from the C "
+        "program's seeds:",
+        "",
+        f"- commit `{build['commit']}` ({build['arch']}); "
+        f"`make validate-ratesync-locktime` runs steady, S1, S2 and the "
+        "draws into a new folder under `sweeps/`. This run reused the "
+        f"steady and S1 files of an earlier run (commit "
+        f"`{str(reused.get('commit', ''))[:12]}`, whose S1 does not depend "
+        "on the band rule); `make validate-ratesync-locktime "
+        'RATESYNC_LOCKTIME_ARGS="--reuse <that folder>"` is the command, '
+        "and the 400 records per setting it re-runs byte for byte prove the "
+        "reuse. Rerunning without `--reuse` regenerates S1 from the same "
+        "seeds.",
+        f"- seed bases: {seeds}; each stage's seeds step by 3 per record, "
+        "and none is in 1,730,600,001 to 1,730,600,400.",
+        "- this report: `make report-ratesync-locktime SWEEP=<folder>`; the "
+        "loop filter output plots: `make envelope-ratesync-locktime "
+        'SWEEP=<folder>` (and `SWEEP="<folder> --lifecycle"`), which '
+        "re-run the same draws and refuse unless every draw line equals "
+        "`draws.csv` byte for byte; one draw's telemetry: "
+        "`trace.py <folder> <row> <draw>`.",
+        "- sha256 of the data this report was drawn from:",
+        "",
+    ]
+    for name, path in files:
+        if path.exists():
+            lines.append(f"    - `{name}` `{sha256_of(path)}`")
+    lines += [
+        "",
+        f"The first run (commit `{STOPPED_RUN['commit']}`) took `5 x rms` for "
+        "a noiseless setting's band and STOPPED at S2: rect-deriv-clean had "
+        f"{STOPPED_RUN['s2_exits']['rect-deriv-clean']} exits in 50,000 "  # type: ignore[index]
+        "records (limit 1); the other settings had "
+        + ", ".join(
+            f"{k} {v}"
+            for k, v in STOPPED_RUN["s2_exits"].items()  # type: ignore[attr-defined]
+            if k != "rect-deriv-clean"
+        )
+        + ". No draws were run. Its folder is not kept; it is the reason "
+        "for the band rule used here.",
+        "",
+    ]
+    return lines
+
+
 def load_envelope(folder: Path) -> dict[str, object] | None:
     """Return the saved envelope pass (envelope.py), or None if not run."""
     p = folder / "envelope" / "envelope.json"
@@ -1104,6 +1195,7 @@ def text(
             *lifecycle_table(life),
             "",
         ]
+    lines += reproduce_section(folder, build)
     return "\n".join(lines)
 
 

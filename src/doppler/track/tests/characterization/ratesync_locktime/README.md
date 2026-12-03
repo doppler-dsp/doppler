@@ -67,3 +67,10 @@ record would pass the stimulus' fixed 64-sample slack (record limit), which
 is counted, never run, and never stops a sweep. If a setting fails S2 its
 row says so, with the Clopper-Pearson upper bound as its false-late rate,
 and its survival is read only down to ten times that bound.
+
+## The kept result
+
+`results/report.md` and its images are the report of the counted run (the
+data is not kept: the report's "Reproduce" section names the commit, the
+commands, the seed bases and the sha256 of the data it was drawn from).
+Regenerate with `make report-ratesync-locktime SWEEP=<folder>`.

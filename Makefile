@@ -2040,6 +2040,8 @@ LOCAL_TARGETS = specan record-demo pool-record-write acq-surface-record \
                 validate validate-py validate-c validate-check \
                 validate-async-receiver-sweep validate-async-pool-sweep validate-mpsk-receiver-pullin \
                 validate-ratesync-4db-sweep report-ratesync-4db \
+                validate-ratesync-locktime report-ratesync-locktime \
+                envelope-ratesync-locktime \
                 validate-spellings-check \
                 test-sweep validation-time-baseline \
                 characterize characterization-check \

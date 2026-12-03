@@ -267,13 +267,15 @@ def reuse_stage(
     value says what differed. `steady_now` is the new program's steady lines
     (run by the caller, one string per setting).
     """
-    names = ("steady.csv", "band_s1.csv")
-    old = {n: (src / "raw" / n).read_bytes() for n in names}
+    # the two files, named through the folder that holds them
+    src_raw = src / "raw"
+    names = ("steady", "band_s1")
+    old = {n: (src_raw / f"{n}.csv").read_bytes() for n in names}
     for n in names:
-        (raw / n).write_bytes(old[n])
+        (raw / f"{n}.csv").write_bytes(old[n])
     shas = {n: hashlib.sha256(old[n]).hexdigest() for n in names}
     if any(
-        hashlib.sha256((raw / n).read_bytes()).hexdigest() != shas[n]
+        hashlib.sha256((raw / f"{n}.csv").read_bytes()).hexdigest() != shas[n]
         for n in names
     ):
         return "", "", "a copy differs from the source file"
@@ -281,8 +283,8 @@ def reuse_stage(
     record["reused"] = {
         "from": src.name,
         "commit": meta["commit"],
-        "steady_sha256": shas["steady.csv"],
-        "band_s1_sha256": shas["band_s1.csv"],
+        "steady_sha256": shas["steady"],
+        "band_s1_sha256": shas["band_s1"],
         "rerun_records_per_setting": REUSE_CHECK,
     }
     steady_text, s1_text = (old[n].decode("utf-8") for n in names)

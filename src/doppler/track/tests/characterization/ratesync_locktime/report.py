@@ -705,11 +705,11 @@ def reproduce_section(folder: Path, build: dict[str, object]) -> list[str]:
     compared with them.
     """
     files = [
-        ("draws.csv", folder / "draws.csv"),
-        ("raw/steady.csv", folder / "raw" / "steady.csv"),
-        ("raw/band_s1.csv", folder / "raw" / "band_s1.csv"),
-        ("raw/band_s2.csv", folder / "raw" / "band_s2.csv"),
-        ("bands.csv", folder / "bands.csv"),
+        folder / "draws.csv",
+        folder / "raw" / "steady.csv",
+        folder / "raw" / "band_s1.csv",
+        folder / "raw" / "band_s2.csv",
+        folder / "bands.csv",
     ]
     seeds = ", ".join(f"{k} {v:,}" for k, v in SEED_BASES.items())
     reused = build.get("reused", {})
@@ -740,8 +740,9 @@ def reproduce_section(folder: Path, build: dict[str, object]) -> list[str]:
         "- sha256 of the data this report was drawn from:",
         "",
     ]
-    for name, path in files:
+    for path in files:
         if path.exists():
+            name = path.relative_to(folder).as_posix()
             lines.append(f"    - `{name}` `{sha256_of(path)}`")
     lines += [
         "",

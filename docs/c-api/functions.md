@@ -1467,6 +1467,8 @@
 * **dp\_loop\_filter\_steps** ([**loop\_filter\_core.h**](loop__filter__core_8h.md))
 * **dp\_loop\_filter\_wn** ([**loop\_filter\_core.h**](loop__filter__core_8h.md))
 * **dp\_coherent\_freq** ([**measure\_core.h**](measure__core_8h.md))
+* **dp\_loop\_bn** ([**measure\_core.h**](measure__core_8h.md))
+* **dp\_loop\_multisine** ([**measure\_core.h**](measure__core_8h.md))
 * **dp\_measure\_min\_samples** ([**measure\_core.h**](measure__core_8h.md))
 * **dp\_measure\_proc\_gain** ([**measure\_core.h**](measure__core_8h.md))
 * **dp\_measure\_rec\_nfft** ([**measure\_core.h**](measure__core_8h.md))

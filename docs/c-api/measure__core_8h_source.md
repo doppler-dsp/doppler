@@ -121,6 +121,37 @@ double dp_measure_proc_gain(size_t nfft);
 
 double dp_coherent_freq(double fs, double f_target, size_t N);
 
+/* ── the delivered noise bandwidth of a tracking loop ─────────────────────── */
+
+#define DP_LOOP_BN_DECADES 6
+
+enum
+{
+  DP_LOOP_BN_OK = 0,    
+  DP_LOOP_BN_ARGS = 1,  
+  DP_LOOP_BN_SHORT = 2, 
+  DP_LOOP_BN_FEW = 3    
+};
+
+typedef struct
+{
+  double bn;                                
+  double lo, hi;                            
+  double se;                                
+  double dof;                               
+  size_t records, segments;                 
+  size_t neg_bins;                          
+  double h_low[3], phase_low[3];            
+  double decade_share[DP_LOOP_BN_DECADES];  
+  double r1;                                
+  int    status;                            
+} dp_loop_bn_t;
+
+dp_loop_bn_t dp_loop_bn(const double *x, const double *y, size_t records,
+                        size_t n, size_t L, size_t transient);
+
+void dp_loop_multisine(double *x, size_t n, size_t L, const double *amp);
+
 #ifdef __cplusplus
 }
 #endif

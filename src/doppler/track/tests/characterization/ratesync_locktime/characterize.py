@@ -114,6 +114,7 @@ SEED_BASES = {
     "LT_S1_0": 5_000_000_000,
     "LT_S2_0": 6_000_000_000,
     "LT_S2B_0": 7_000_000_000,
+    "LT_PROBE_0": 7_006_300_000,
 }
 PER_SET = 300_000
 RESERVED = (1_730_600_001, 1_730_600_400)
@@ -178,6 +179,9 @@ def seed_ranges() -> list[tuple[int, int]]:
     ):
         base = SEED_BASES[key]
         spans.append((base, base + 3 * (len(SETS) * PER_SET + n + 2)))
+    # --probe (development): up to row 57 of stride 1e6 and 1e6 draws a row
+    probe = SEED_BASES["LT_PROBE_0"]
+    spans.append((probe, probe + 3 * (58 * 1_000_000 + 2)))
     return spans
 
 

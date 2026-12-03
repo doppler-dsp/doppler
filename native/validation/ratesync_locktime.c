@@ -276,7 +276,8 @@ timing (long n)
 
 /* ---- the characterization runs ------------------------------------------ */
 
-#define LT_W 200u /* the smoothing window, 1 / bn symbols */
+#define LT_W 200u        /* the smoothing window, 1 / bn symbols */
+#define LT_D_SETTLE LT_W /* the dwell that makes a settle: W outputs */
 #define LT_SETS 6
 #define LT_ROWS 58
 
@@ -329,6 +330,8 @@ lt_row (int r, int *set, int *acq, int *dfi)
 /* The re-registered S2 (plan v3.3): its records start on the draws' grid and
    draw df and acquisition like a draw does. */
 #define LT_S2B_0 7000000000ull
+/* Development probes only (--probe): above every counted stage's span. */
+#define LT_PROBE_0 7006300000ull
 #define LT_PER_SET 300000ull
 
 static uint64_t
@@ -377,9 +380,12 @@ lt_eye (const double *e, size_t n, double steady, double *resid)
 }
 
 /* Centered mean of e - steady over [n - W/2, n + W/2) for n in [from, to],
-   less the eye k: its peak |.|, the last n where |.| > band (-1 none), the
-   first n where the smoothed error is within band of ANY whole symbol (-1
-   none) and the eye nearest it there. cs is scratch of nout + 1. */
+   less the eye k: its peak |.|, the last n where |.| > band (-1 none), and
+   the first n at which the loop SETTLED on some eye j: the smoothed error
+   stays within band of j for D = W consecutive outputs from n (-1 none; the
+   dwell must end inside the scored range) and that eye. Without a dwell a
+   record passing an eye while it pulls in, or ramping at a rate offset,
+   would count as having entered. cs is scratch of nout + 1. */
 static void
 lt_score (const double *e, size_t nout, size_t from, size_t to, double steady,
           double band, long k, double *cs, double *peak, long *last,
@@ -388,11 +394,13 @@ lt_score (const double *e, size_t nout, size_t from, size_t to, double steady,
   cs[0] = 0.0;
   for (size_t i = 0; i < nout; i++)
     cs[i + 1] = cs[i] + (e[i] - steady);
-  *peak   = 0.0;
-  *last   = -1;
-  *sumsq  = 0.0;
-  *first  = -1;
-  *kfirst = 0;
+  *peak      = 0.0;
+  *last      = -1;
+  *sumsq     = 0.0;
+  *first     = -1;
+  *kfirst    = 0;
+  long   run = 0, run_eye = 0;
+  size_t run_from = from;
   for (size_t n = from; n <= to; n++)
     {
       const double raw = (cs[n + LT_W / 2] - cs[n - LT_W / 2]) / (double)LT_W;
@@ -403,10 +411,21 @@ lt_score (const double *e, size_t nout, size_t from, size_t to, double steady,
       if (a > band)
         *last = (long)n;
       *sumsq += s * s;
-      if (*first < 0 && fabs (raw - (double)lround (raw)) <= band)
+      const long j = lround (raw);
+      if (fabs (raw - (double)j) <= band && run > 0 && j == run_eye)
+        run++;
+      else if (fabs (raw - (double)j) <= band)
         {
-          *first  = (long)n;
-          *kfirst = lround (raw);
+          run      = 1;
+          run_eye  = j;
+          run_from = n;
+        }
+      else
+        run = 0;
+      if (*first < 0 && run >= (long)LT_D_SETTLE)
+        {
+          *first  = (long)run_from;
+          *kfirst = run_eye;
         }
     }
 }
@@ -511,8 +530,9 @@ band_mode (int set, int which, long first, long n, double steady)
    `last` is the last scored output outside +-BAND of that eye (-1: none, so
    settled by the first scored output; -2: it did not run; -3: the record
    would pass the stimulus' slack, "record limit"); the settle symbol is
-   last + 1. `first` is the first scored output within BAND of ANY eye (-1
-   never) and `eye_first` that eye: a draw with eye_first != eye slipped
+   last + 1. `first` is the first output from which the smoothed error stays
+   within BAND of ONE whole symbol for D = W = 200 outputs (-1 never) and
+   `eye_first` that eye: a draw with eye_first != eye slipped
    after it first entered. `resid` is how far the tail mean is from its eye;
    a draw whose resid exceeds BAND is unresolved (the report's rule). */
 static void
@@ -612,8 +632,7 @@ main (int argc, char **argv)
     {
       draws_mode (atoi (argv[2]), strtol (argv[3], NULL, 10),
                   strtol (argv[4], NULL, 10), strtod (argv[5], NULL),
-                  strtod (argv[6], NULL), LT_S2B_0 + 3ull * 6ull * LT_PER_SET,
-                  1000000ull);
+                  strtod (argv[6], NULL), LT_PROBE_0, 1000000ull);
       return 0;
     }
   if (argc > 3 && !strcmp (argv[1], "--trace"))

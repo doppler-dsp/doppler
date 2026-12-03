@@ -830,6 +830,44 @@ def envelope_figures(
     return plateau
 
 
+def load_lifecycle(folder: Path) -> dict[str, object] | None:
+    """Return the lifecycle pass (envelope.py --lifecycle), or None."""
+    p = folder / "envelope" / "lifecycle.json"
+    if not p.exists():
+        return None
+    return json.loads(p.read_text(encoding="utf-8"))  # type: ignore[no-any-return]
+
+
+def lifecycle_table(life: dict[str, object]) -> list[str]:
+    """Return per acquisition-on row: the fallback counts and the false lock.
+
+    A fallback is a TRACKING -> ACQUIRING transition (the lifecycle's own
+    loss-of-lock fallback, then a second handoff). A FALSE LOCK is the lock
+    flag up at the record's end on a draw that did not settle (unresolved or
+    censored): the lock detector reporting a lock the timing error does not
+    have.
+    """
+    out = [
+        "| row | draws | fallbacks: 0 | 1 | 2 | 3 or more | did not settle "
+        "| false lock, of all draws [Wilson 95%] "
+        "| false lock, of the unsettled |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    rows = life["rows"]  # type: ignore[index]
+    for r in sorted(int(k) for k in rows):  # type: ignore[attr-defined]
+        e = rows[str(r)]  # type: ignore[index]
+        h = e["hist"]
+        n = int(e["n"])
+        more = sum(v for k, v in h.items() if int(k) >= 3)
+        un, fl = int(e["unsettled"]), int(e["false_lock"])
+        out.append(
+            f"| {label(r)} | {n} | {h.get('0', 0)} | {h.get('1', 0)} | "
+            f"{h.get('2', 0)} | {more} | {un} | {fraction(fl, n)} | "
+            f"{fraction(fl, un) if un else 'n/a'} |"
+        )
+    return out
+
+
 def plateau_table(
     plateau: list[tuple[str, float, float, float, int]],
 ) -> list[str]:
@@ -851,6 +889,7 @@ def text(
     rows: dict[int, list[Draw]],
     plateau: list[tuple[str, float, float, float, int]] | None = None,
     env: dict[str, object] | None = None,
+    life: dict[str, object] | None = None,
 ) -> str:
     """Return the report's markdown."""
     build = json.loads((folder / "build.json").read_text(encoding="utf-8"))
@@ -1049,6 +1088,22 @@ def text(
             *plateau_table(plateau),
             "",
         ]
+    if life:
+        lines += [
+            "## Lifecycle: fallbacks and false lock",
+            "",
+            "Per acquisition-on row (the lifecycle only falls back there), "
+            f"from the same {life['same_draws']} draws re-run by "  # type: ignore[index]
+            "`envelope.py --lifecycle` and proved equal to `draws.csv` byte "
+            "for byte. A fallback is the loop leaving TRACKING for "
+            "ACQUIRING and handing off again. A false lock is the lock "
+            "flag up at the end of the record on a draw that did not "
+            "settle: a finding about the lock detector, not about the "
+            "draws' timing.",
+            "",
+            *lifecycle_table(life),
+            "",
+        ]
     return "\n".join(lines)
 
 
@@ -1072,7 +1127,8 @@ def report(folder: Path) -> int:
     env = load_envelope(folder)
     plateau = envelope_figures(out, env) if env else []
     (out / "report.md").write_text(
-        text(folder, rows, plateau, env), encoding="utf-8"
+        text(folder, rows, plateau, env, load_lifecycle(folder)),
+        encoding="utf-8",
     )
     print(out / "report.md")
     return 0

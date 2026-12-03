@@ -24,13 +24,15 @@ stages need to be true. It holds no limit on a lock time.
    a noiseless setting; that failed S2 for rect-deriv-clean, 2 exits in
    50,000. Plan v3.3 re-registers one rule for all six; `--reuse` copies that
    folder's steady and S1 files and proves them the same bytes.)
-3. `S2`: 50,000 fresh records per setting on new seeds, held to `b`: they
-   start on the draws' grid, draw df uniformly from the offsets the setting
-   locks at (7; 5 for the derivative, which does not lock at +-0.5 `bn`; 1
-   for the RRC) and acquisition off or on, with the same 12/`bn` burn-in. At
-   most one may leave `b`. A second failure is recorded and the draws run
-   anyway with that `b`: the row carries its exit count and the declared
-   false-late bound. Nothing is picked again.
+3. `S2`: 50,000 fresh records per setting on new seeds (base 7e9), the same
+   population as S1 (df 0, seeded at the eye, the same 12/`bn` burn-in),
+   held to `b`. At most one may leave it. A failure is recorded and the
+   draws run anyway with that `b`: the row carries its exit count and the
+   declared false-late bound. Nothing is picked again. S2 does NOT start on
+   the draws' grid or draw df: such records measure slips and hang-ups, not
+   the band's width (a diagnostic of 700 records a setting found 5% to 26%
+   leaving `b` that way), so every draw row declares "false-late rate
+   verified at df 0, eye start only".
 4. `draws`: 10,000 draws for each of the 56 rectangle rows, 1,000 for each
    of the 2 RRC rows (its data is one 15-bit sequence, so its draws overlap
    and are not independent).

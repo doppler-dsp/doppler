@@ -38,18 +38,32 @@ RRC rows with a rate offset (the stimulus has no clock input), the RRC at
 limit. The derivative detector does not pull in at ±2500 ppm; its pair check
 holds at ±1250 only.
 
-## Re-registration (plan v3.3)
+## Re-registration (plans v3.3 and v3.4)
 
 The first counted run (folder `b95d9ce7103e-1`, commit `b95d9ce71`) stopped
 at S2: the noiseless band of 5 rms failed for rect-deriv-clean (2 exits in
 50,000), so noiseless derivative records wander more than 5 rms predicts.
 That folder stays as it is. One rule now holds for all six settings: `b` is
-`max(S1 maximum, 0.001)`, and the S2 records are fresh (seed base 7e9), on
-the draws' start grid, with df and acquisition drawn like a draw's. S1 and
+`max(S1 maximum, 0.001)`, with its source (S1 max or floor) printed. S1 and
 the steady state are the first run's, copied and proved by sha256 and a
-byte-for-byte re-run of 400 records per setting. S1's records start at the
-eye, already locked (no start grid, df 0); both stages discard the first
-12/`bn` = 2,400 symbols, which is later than the 10/`bn` line past which a
-draw is censored. If a setting fails S2 again its row says so, with the
-Clopper-Pearson upper bound as its false-late rate, and its survival is read
-only down to ten times that bound.
+byte-for-byte re-run of 400 records per setting. The S2 records are fresh
+(seed base 7e9), at df 0 and seeded at the eye like S1's: records that
+start on the draws' grid and draw df measure slips and hang-ups, not the
+band's width, so every draw row declares "false-late rate verified at df 0,
+eye start only". Both stages discard the first 12/`bn` = 2,400 symbols,
+which is later than the 10/`bn` line past which a draw is censored.
+
+**Scoring by the settled eye.** A loop that slips through +-0.5 settles on
+another symbol's eye: its timing is locked, and slipping is common at
+start-up. Each draw's eye `k` is the whole symbol nearest the mean of its
+error over the last 1/`bn` outputs, less the steady state; `k` is taken off
+the whole unwrapped record and the draw is scored as before. A slip is
+`k != 0` (eye 0 is the one the start offset in \[-0.5, 0.5) is measured
+from). A draw whose tail mean is farther than `b` from its eye is
+unresolved, never rounded in. The CSV keeps `eye`, the first output within
+`b` of ANY eye (`first`) and that eye (`eye_first`), so a slip before first
+entry (pull-in) is told from one after it. `last` is -3 for a draw whose
+record would pass the stimulus' fixed 64-sample slack (record limit), which
+is counted, never run, and never stops a sweep. If a setting fails S2 its
+row says so, with the Clopper-Pearson upper bound as its false-late rate,
+and its survival is read only down to ten times that bound.

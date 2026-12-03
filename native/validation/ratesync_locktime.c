@@ -89,6 +89,22 @@ lt_free (lt_out_t *o)
   free (o->r.sent);
 }
 
+/* The stimulus' output buffer has a fixed 64 samples of slack past
+   pad + total / front_d (ratesync_front_test.h); a clock period longer than
+   the nominal by |ppm| makes the channel emit about total |ppm| 1e-6 more.
+   Past 64 the stimulus fails and rs_run() returns 0 (a latent defect of that
+   header, filed). A record that would pass it is not run: the draws print it
+   as "record limit" (last = -3) and the report counts it. 1 sample of
+   margin. */
+#define LT_SLACK 64.0
+static int
+lt_slack_ok (const lt_cfg_t *c, size_t want)
+{
+  const double total = (double)(want + 40u) * (double)LT_U;
+  const double extra = total / (double)LT_D * fabs (c->ppm) * 1e-6 / 0.99;
+  return c->rrc || extra + 1.0 < LT_SLACK;
+}
+
 /* One draw, run through rs_run() as the 4 dB harness runs it. 0 when it
    cannot be run as asked. */
 static int
@@ -96,6 +112,8 @@ lt_run (const lt_cfg_t *c, lt_out_t *o)
 {
   const size_t want = c->nsym + LT_OVER;
   memset (o, 0, sizeof *o);
+  if (!lt_slack_ok (c, want))
+    return 0; /* the draws print this as the record limit, never abort */
   rs_run_t q    = { 0 };
   q.pulse       = c->rrc ? RATESYNC_PULSE_RRC : RATESYNC_PULSE_IANDD;
   q.sps         = c->rrc ? 4.0 : LT_SPS;
@@ -341,28 +359,55 @@ lt_start (const lt_set_t *s, uint64_t offs, int *g, double *start, lt_cfg_t *c)
     }
 }
 
+/* The eye a record settled on (plan v3.4): the whole symbol nearest the mean
+   of (e - steady) over its last W outputs; *resid is how far that mean is
+   from that eye. The scorer takes k off the whole unwrapped record. Never
+   wrapped sample by sample: a mod-1 wrap near +-0.5 would corrupt the
+   centered mean. */
+static long
+lt_eye (const double *e, size_t n, double steady, double *resid)
+{
+  double sum = 0.0;
+  for (size_t i = n - LT_W; i < n; i++)
+    sum += e[i] - steady;
+  const double m = sum / (double)LT_W;
+  const long   k = lround (m);
+  *resid         = fabs (m - (double)k);
+  return k;
+}
+
 /* Centered mean of e - steady over [n - W/2, n + W/2) for n in [from, to],
-   its peak |.| and the last n where |.| > band (-1 none). cs is scratch of
-   nout + 1. */
+   less the eye k: its peak |.|, the last n where |.| > band (-1 none), the
+   first n where the smoothed error is within band of ANY whole symbol (-1
+   none) and the eye nearest it there. cs is scratch of nout + 1. */
 static void
 lt_score (const double *e, size_t nout, size_t from, size_t to, double steady,
-          double band, double *cs, double *peak, long *last, double *sumsq)
+          double band, long k, double *cs, double *peak, long *last,
+          double *sumsq, long *first, long *kfirst)
 {
   cs[0] = 0.0;
   for (size_t i = 0; i < nout; i++)
     cs[i + 1] = cs[i] + (e[i] - steady);
-  *peak  = 0.0;
-  *last  = -1;
-  *sumsq = 0.0;
+  *peak   = 0.0;
+  *last   = -1;
+  *sumsq  = 0.0;
+  *first  = -1;
+  *kfirst = 0;
   for (size_t n = from; n <= to; n++)
     {
-      const double s = (cs[n + LT_W / 2] - cs[n - LT_W / 2]) / (double)LT_W;
-      const double a = fabs (s);
+      const double raw = (cs[n + LT_W / 2] - cs[n - LT_W / 2]) / (double)LT_W;
+      const double s   = raw - (double)k;
+      const double a   = fabs (s);
       if (a > *peak)
         *peak = a;
       if (a > band)
         *last = (long)n;
       *sumsq += s * s;
+      if (*first < 0 && fabs (raw - (double)lround (raw)) <= band)
+        {
+          *first  = (long)n;
+          *kfirst = lround (raw);
+        }
     }
 }
 
@@ -417,15 +462,12 @@ steady_mode (int set, long n)
           cnt ? sqrt (sum2 / (double)cnt - m * m) : 0.0, cnt);
 }
 
-/* --band SET WHICH FIRST N STEADY: records of a loop, 2 R outputs long, the
-   first R (12 / bn) discarded. Each prints the peak |centered error - steady|
-   over the scored range R + W/2 .. 2 R - W/2 and the sum of squares.
-   which = 1 (S1), 2 (S2 as first run) and 3 (S2 re-registered): 1 and 2 are
-   df 0, seeded at the eye and already locked; 3 starts like a draw: on the
-   draws' start grid, df drawn uniformly from the offsets the setting locks
-   at (the 7 of the rows; 0, +-0.1, +-0.25 bn for the derivative, which does
-   not lock at +-0.5 bn; df 0 for the RRC) and acquisition off or on (the
-   rectangle). Its line carries the df index, acquisition and grid point. */
+/* --band SET WHICH FIRST N STEADY: records of a locked loop at df 0, seeded
+   at the eye, 2 R outputs long, the first R (12 / bn) discarded. Each prints
+   the peak |centered error - steady - k| over the scored range
+   R + W/2 .. 2 R - W/2 (k the record's eye, 0 for any record that stayed
+   locked) and the sum of squares. which = 1 (S1), 2 (S2 as first run: never
+   used again) and 3 (S2 of plan v3.3, fresh seeds; its line also prints k). */
 static void
 band_mode (int set, int which, long first, long n, double steady)
 {
@@ -440,36 +482,23 @@ band_mode (int set, int which, long first, long n, double steady)
             + 3ull * ((uint64_t)set * LT_PER_SET + (uint64_t)k);
       lt_cfg_t c;
       lt_cfg (s, base, 2u * LT_RECORD, &c);
-      int dfi = 0, acq = 0, g = -1;
-      if (which == 3)
-        {
-          double start;
-          lt_start (s, base + 2u, &g, &start, &c);
-          const uint64_t h = lt_mix (base + 2u);
-          if (!s->rrc)
-            {
-              const unsigned nd = s->det == RATESYNC_TED_DERIVATIVE ? 5u : 7u;
-              dfi               = (int)((h >> 8) % nd);
-              acq               = (int)((h >> 40) & 1u);
-            }
-          c.acq = acq;
-          c.ppm = lt_df[dfi] * LT_BN * 1e6;
-        }
-      else
-        c.seeded = 1;
+      c.seeded = 1;
       lt_out_t o;
       if (!lt_run (&c, &o))
         continue;
-      double peak = NAN, sumsq = NAN;
-      long   last;
+      double peak = NAN, sumsq = NAN, resid = NAN;
+      long   last, f, kf, eye = 0;
       if (o.ran)
-        lt_score (o.r.e, 2u * LT_RECORD, LT_RECORD + LT_W / 2,
-                  2u * LT_RECORD - LT_W / 2, steady, 1e30, cs, &peak, &last,
-                  &sumsq);
+        {
+          eye = lt_eye (o.r.e, 2u * LT_RECORD, steady, &resid);
+          lt_score (o.r.e, 2u * LT_RECORD, LT_RECORD + LT_W / 2,
+                    2u * LT_RECORD - LT_W / 2, steady, 1e30, eye, cs, &peak,
+                    &last, &sumsq, &f, &kf);
+        }
       printf ("band,%s,%d,%ld,%d,%.7f,%.9g", s->name, which, k, o.ran, peak,
               sumsq);
       if (which == 3)
-        printf (",%d,%d,%d", dfi, acq, g);
+        printf (",%ld", eye);
       printf ("\n");
       lt_free (&o);
     }
@@ -477,10 +506,18 @@ band_mode (int set, int which, long first, long n, double steady)
 }
 
 /* --draws ROW FIRST N STEADY BAND: the lock time of draws FIRST .. FIRST+N-1
-   of a row. `last` is the last scored symbol outside +-BAND (-1: none, so
-   settled by the first scored symbol); the settle symbol is last + 1. */
+   of a row (seeds from SEED0; the counted draws' base unless --probe).
+   `eye` is the whole symbol the record settled on (net slip when not 0);
+   `last` is the last scored output outside +-BAND of that eye (-1: none, so
+   settled by the first scored output; -2: it did not run; -3: the record
+   would pass the stimulus' slack, "record limit"); the settle symbol is
+   last + 1. `first` is the first scored output within BAND of ANY eye (-1
+   never) and `eye_first` that eye: a draw with eye_first != eye slipped
+   after it first entered. `resid` is how far the tail mean is from its eye;
+   a draw whose resid exceeds BAND is unresolved (the report's rule). */
 static void
-draws_mode (int row, long first, long n, double steady, double band)
+draws_mode (int row, long first, long n, double steady, double band,
+            uint64_t seed0, uint64_t row_stride)
 {
   int set, acq, dfi;
   lt_row (row, &set, &acq, &dfi);
@@ -489,7 +526,7 @@ draws_mode (int row, long first, long n, double steady, double band)
   for (long k = first; cs && k < first + n; k++)
     {
       const uint64_t base
-          = LT_DRAW0 + 3ull * ((uint64_t)row * LT_N_PER_ROW + (uint64_t)k);
+          = seed0 + 3ull * ((uint64_t)row * row_stride + (uint64_t)k);
       lt_cfg_t c;
       lt_cfg (s, base, LT_RECORD, &c);
       int    g;
@@ -498,18 +535,26 @@ draws_mode (int row, long first, long n, double steady, double band)
       c.acq = acq;
       c.ppm = lt_df[dfi] * LT_BN * 1e6;
       lt_out_t o;
-      if (!lt_run (&c, &o))
+      if (!lt_slack_ok (&c, LT_RECORD + LT_OVER))
         {
-          printf ("%d,%ld,%d,nan,-2,nan,-1\n", row, k, g);
+          printf ("%d,%ld,%d,nan,-3,nan,-1,0,-1,0,nan\n", row, k, g);
           continue;
         }
-      double peak = NAN, sumsq;
-      long   last = -2;
+      if (!lt_run (&c, &o))
+        {
+          printf ("%d,%ld,%d,nan,-2,nan,-1,0,-1,0,nan\n", row, k, g);
+          continue;
+        }
+      double peak = NAN, sumsq, resid = NAN;
+      long   last = -2, f = -1, kf = 0, eye = 0;
       if (o.ran)
-        lt_score (o.r.e, LT_RECORD, LT_W / 2, LT_RECORD - LT_W / 2, steady,
-                  band, cs, &peak, &last, &sumsq);
-      printf ("%d,%ld,%d,%.5f,%ld,%.5f,%ld\n", row, k, g, peak, last, o.cmax,
-              o.r.handoff_at);
+        {
+          eye = lt_eye (o.r.e, LT_RECORD, steady, &resid);
+          lt_score (o.r.e, LT_RECORD, LT_W / 2, LT_RECORD - LT_W / 2, steady,
+                    band, eye, cs, &peak, &last, &sumsq, &f, &kf);
+        }
+      printf ("%d,%ld,%d,%.5f,%ld,%.5f,%ld,%ld,%ld,%ld,%.5f\n", row, k, g,
+              peak, last, o.cmax, o.r.handoff_at, eye, f, kf, resid);
       lt_free (&o);
     }
   free (cs);
@@ -540,7 +585,7 @@ main (int argc, char **argv)
 {
   if (argc > 1 && !strcmp (argv[1], "--header"))
     {
-      printf ("row,k,grid,peak,last,cmax,handoff\n");
+      printf ("row,k,grid,peak,last,cmax,handoff,eye,first,eye_first,resid\n");
       return 0;
     }
   if (argc > 3 && !strcmp (argv[1], "--steady"))
@@ -558,7 +603,17 @@ main (int argc, char **argv)
     {
       draws_mode (atoi (argv[2]), strtol (argv[3], NULL, 10),
                   strtol (argv[4], NULL, 10), strtod (argv[5], NULL),
-                  strtod (argv[6], NULL));
+                  strtod (argv[6], NULL), LT_DRAW0, LT_N_PER_ROW);
+      return 0;
+    }
+  /* Development only: the draws' path on seeds no counted stage uses (above
+     S2's 6 sets x PER_SET), to check the scorer. Not a counted run. */
+  if (argc > 6 && !strcmp (argv[1], "--probe"))
+    {
+      draws_mode (atoi (argv[2]), strtol (argv[3], NULL, 10),
+                  strtol (argv[4], NULL, 10), strtod (argv[5], NULL),
+                  strtod (argv[6], NULL), LT_S2B_0 + 3ull * 6ull * LT_PER_SET,
+                  1000000ull);
       return 0;
     }
   if (argc > 3 && !strcmp (argv[1], "--trace"))

@@ -1261,6 +1261,7 @@ dp_loop_filter_step function
 dp_loop_filter_steps function
 dp_loop_filter_wn function
 dp_loop_multisine function
+dp_loop_multisine_phases function
 dp_magnitude_db_cf32 function
 dp_magnitude_db_cf64 function
 dp_marcum_q function

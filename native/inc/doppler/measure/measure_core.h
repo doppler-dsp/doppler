@@ -322,6 +322,24 @@ dp_loop_bn_t dp_loop_bn(const double *x, const double *y, size_t records,
  */
 void dp_loop_multisine(double *x, size_t n, size_t L, const double *amp);
 
+/**
+ * @brief The Schroeder phases dp_loop_multisine() uses, so a caller can
+ *        evaluate the same drive at other times (a continuous-time stimulus).
+ *
+ * `phi[0 .. L/2]` (bin 0 is zero), radians: bin k's cosine is
+ * `amp[k - 1] cos(2 pi k t / L + phi[k])`. The one home of the rule.
+ * Schroeder's low crest factor holds for the waveform whose tone powers are
+ * the weights the phases are built from: `power[k - 1]` when given (NULL:
+ * `amp[k - 1]^2`, the drive itself). A caller whose constraint is on the
+ * DERIVATIVE of the drive (a timing modulation applied as a clock-rate
+ * profile) passes the derivative's powers `(2 pi f_k amp[k - 1])^2`.
+ *
+ * @return DP_LOOP_BN_OK, or DP_LOOP_BN_ARGS for a NULL, an odd or short `L`,
+ *         or an all-zero `amp`.
+ */
+int dp_loop_multisine_phases(double *phi, size_t L, const double *amp,
+                             const double *power);
+
 #ifdef __cplusplus
 }
 #endif

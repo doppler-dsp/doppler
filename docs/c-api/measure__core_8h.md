@@ -69,6 +69,7 @@ _Measure module — shared result structs and module-level helpers._ [More...](#
 |  double | [**dp\_coherent\_freq**](#function-dp_coherent_freq) (double fs, double f\_target, size\_t N) <br>_Nearest leakage-free coherent test frequency._  |
 |  [**dp\_loop\_bn\_t**](structdp__loop__bn__t.md) | [**dp\_loop\_bn**](#function-dp_loop_bn) (const double \* x, const double \* y, size\_t records, size\_t n, size\_t L, size\_t transient) <br>_The delivered noise bandwidth Bn T of ANY tracking loop that can be driven and read._  |
 |  void | [**dp\_loop\_multisine**](#function-dp_loop_multisine) (double \* x, size\_t n, size\_t L, const double \* amp) <br>_Fill_ `x` _(n samples) with the L-periodic multisine of amplitude_`amp[k - 1]` _at bin k = 1 .. L/2 and Schroeder phases._ |
+|  int | [**dp\_loop\_multisine\_phases**](#function-dp_loop_multisine_phases) (double \* phi, size\_t L, const double \* amp, const double \* power) <br>_The Schroeder phases_ [_**dp\_loop\_multisine()**_](measure__core_8h.md#function-dp_loop_multisine) _uses, so a caller can evaluate the same drive at other times (a continuous-time stimulus)._ |
 |  size\_t | [**dp\_measure\_min\_samples**](#function-dp_measure_min_samples) (double fs, double target\_rbw, size\_t bits, double dynamic\_range\_db, int complex\_input) <br>_Samples needed to reach a target resolution bandwidth._  |
 |  double | [**dp\_measure\_proc\_gain**](#function-dp_measure_proc_gain) (size\_t nfft) <br>_FFT processing gain in dB: 10\*log10(nfft / 2)._  |
 |  size\_t | [**dp\_measure\_rec\_nfft**](#function-dp_measure_rec_nfft) (size\_t n, size\_t pad) <br>_Recommended zero-padded transform length: next\_pow\_two(n \* max(pad, 1))._  |
@@ -257,6 +258,39 @@ void dp_loop_multisine (
 
 
 Phases phi\_k = -2 pi sum\_{j&lt;k} (k - j) p\_j, p\_j = A\_j^2 / sum A^2: a low crest factor. The Nyquist bin's phase is forced to 0 (a real cosine there is only cos(pi n)), its amplitude used as is. Writes nothing for a NULL, an odd or short `L`, or an all-zero `amp`. 
+
+
+        
+
+<hr>
+
+
+
+### function dp\_loop\_multisine\_phases 
+
+_The Schroeder phases_ [_**dp\_loop\_multisine()**_](measure__core_8h.md#function-dp_loop_multisine) _uses, so a caller can evaluate the same drive at other times (a continuous-time stimulus)._
+```C++
+int dp_loop_multisine_phases (
+    double * phi,
+    size_t L,
+    const double * amp,
+    const double * power
+) 
+```
+
+
+
+`phi[0 .. L/2]` (bin 0 is zero), radians: bin k's cosine is `amp[k - 1] cos(2 pi k t / L + phi[k])`. The one home of the rule. Schroeder's low crest factor holds for the waveform whose tone powers are the weights the phases are built from: `power[k - 1]` when given (NULL: `amp[k - 1]^2`, the drive itself). A caller whose constraint is on the DERIVATIVE of the drive (a timing modulation applied as a clock-rate profile) passes the derivative's powers `(2 pi f_k amp[k - 1])^2`.
+
+
+
+
+**Returns:**
+
+DP\_LOOP\_BN\_OK, or DP\_LOOP\_BN\_ARGS for a NULL, an odd or short `L`, or an all-zero `amp`. 
+
+
+
 
 
         

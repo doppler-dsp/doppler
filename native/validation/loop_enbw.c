@@ -2399,7 +2399,7 @@ diag (const char *runs, const char *sweep)
           nd);
   for (int v = 0; v < NV; v++)
     {
-      double ms = 0, dv[ND];
+      double ms = 0, dv[ND] = { 0 };
       for (int d = 0; d < nd; d++)
         {
           ms += mine[v][d] * mine[v][d];

@@ -1252,6 +1252,7 @@ dp_loop_filter_embedded_ok function
 dp_loop_filter_fll_bn_ok function
 dp_loop_filter_get_state function
 dp_loop_filter_init function
+dp_loop_filter_noise_bandwidth function
 dp_loop_filter_params_ok function
 dp_loop_filter_reset function
 dp_loop_filter_set_state function

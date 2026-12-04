@@ -40,8 +40,10 @@
  *            +-0.1 symbol), and the S2 seed range's maximum beside the
  *            probe base.
  */
+#include "doppler/RateConverter/RateConverter_private.h"
 #include "doppler/doppler_channel/doppler_channel_core.h"
 #include "doppler/ratesync/ratesync_core.h"
+#include "doppler/ratesync/ratesync_private.h"
 #include "dp_rng_test.h"
 #include "dp_test.h"
 #include "dp_tx_test.h"
@@ -736,9 +738,265 @@ pilot (void)
     }
 }
 
+/* ---- step 0: the analytic S-curve against the measured one, per pad ---- */
+
+enum
+{
+  AN_NB = 76 /* measured bins of 1/128 symbol over +-0.3 (0.6 * 128 = 76.8) */
+};
+
+/* OLS slope of y(t) over the points within +-w of 0 (NAN under 3 points) */
+static double
+curve_k (const double *t, const double *y, size_t n, double w)
+{
+  double sx = 0, sy = 0, sxx = 0, sxy = 0, c = 0;
+  for (size_t i = 0; i < n; i++)
+    if (fabs (t[i]) <= w && !isnan (y[i]))
+      {
+        sx += t[i];
+        sy += y[i];
+        sxx += t[i] * t[i];
+        sxy += t[i] * y[i];
+        c += 1.0;
+      }
+  return c >= 3.0 ? (c * sxy - sx * sy) / (c * sxx - sx * sx) : NAN;
+}
+
+/* Gardner's analytic curve from the REAL cascade's isolated-symbol response:
+   the symbol is `amp` high for 8 inputs, shifted by q = 0 .. 7 inputs, read at
+   the strobes; g sampled at 1/8 symbol, peak at 0. */
+static int
+gardner_pulse (dp_ratesync_state_t *s, double amp, double *g, int *half)
+{
+  enum
+  {
+    NS = 400,
+    NI = NS * 8,
+    GN = 80
+  };
+  static float _Complex x[NI];
+  static double gx[8 * 40], gy[8 * 40];
+  size_t        np   = 0;
+  double        best = 0.0, bx = 0.0;
+  for (int q = 0; q < 8; q++)
+    {
+      dp_ratesync_reset (s);
+      memset (x, 0, sizeof x);
+      for (int j = 0; j < 8; j++)
+        x[1600 + q + j] = (float)amp;
+      long n = 0;
+      for (int i = 0; i < NI; i++)
+        {
+          float _Complex y;
+          if (ratesync_step (s, x[i], &y))
+            {
+              if (fabs (crealf (y)) > 1e-9 && np < 8 * 40)
+                {
+                  gx[np] = (double)n - q / 8.0;
+                  gy[np] = crealf (y);
+                  if (gy[np] > best)
+                    {
+                      best = gy[np];
+                      bx   = gx[np];
+                    }
+                  np++;
+                }
+              n++;
+            }
+        }
+    }
+  /* bin to 1/8 symbol about the peak */
+  for (int i = 0; i < GN; i++)
+    g[i] = 0.0;
+  for (size_t i = 0; i < np; i++)
+    {
+      const int b = (int)lround ((gx[i] - bx) * 8.0) + GN / 2;
+      if (b >= 0 && b < GN)
+        g[b] = gy[i];
+    }
+  *half = GN / 2;
+  return np > 0;
+}
+
+static double
+g_at (const double *g, int half, double u)
+{
+  const double v = u * 8.0 + (double)half;
+  const int    i = (int)floor (v);
+  if (i < 0 || i + 1 >= 2 * half)
+    return 0.0;
+  const double f = v - (double)i;
+  return g[i] * (1.0 - f) + g[i + 1] * f;
+}
+
+static void
+analytic (void)
+{
+  enum
+  {
+    NA = 154,
+    NR = 40
+  };
+  /* amplitude at RateSync's input: the front stimulus with every symbol +1 */
+  rs_run_t q = { 0 };
+  q.front_u  = P_U;
+  q.front_d  = P_D;
+  int8_t ones[200];
+  memset (ones, 1, sizeof ones);
+  size_t          n = 0;
+  double          eye, per;
+  float _Complex *x = rs_front_stimulus (&q, 200, ones, &n, &eye, &per);
+  DP_CHECK (x != NULL);
+  double a1 = 0, a2 = 0;
+  size_t c = 0;
+  for (size_t i = n / 4; i < 3 * n / 4; i++)
+    {
+      const double m = cabsf (x[i]);
+      a1 += m;
+      a2 += m * m;
+      c++;
+    }
+  free (x);
+  const double A = a1 / (double)c;
+  printf ("amplitude at RateSync's input (all +1 symbols): mean |x| %.5f, "
+          "mean |x|^2 %.5f (A^2 = %.5f)\n",
+          A, a2 / (double)c, A * A);
+  dp_ratesync_state_t *sd
+      = dp_ratesync_create (P_SPS, RATESYNC_PULSE_IANDD, 0.35, 8, P_M, 1024,
+                            0.0, 0.707, RATESYNC_TED_DERIVATIVE);
+  dp_ratesync_state_t *sg
+      = dp_ratesync_create (P_SPS, RATESYNC_PULSE_IANDD, 0.35, 8, P_M, 1024,
+                            0.0, 0.707, RATESYNC_TED_GARDNER);
+  DP_CHECK (sd && sg);
+  double tz, ts;
+  DP_CHECK (dp_RateConverter_derivative_ted (sd->mf, &tz, &ts) == DP_OK);
+  printf ("tables: derivative zero %+.5f symbol, slope %.5g; ted_scale "
+          "derivative %.6g Gardner %.6g\n",
+          tz, ts, sd->loop.ted_scale, sg->loop.ted_scale);
+  /* analytic derivative at 1/256 over +-0.3 */
+  double at[NA], ed[NA], eg[NA], gp[80];
+  int    half;
+  for (int i = 0; i < NA; i++)
+    at[i] = -0.3 + 0.6 * (double)i / (NA - 1);
+  DP_CHECK (dp_RateConverter_derivative_error (sd->mf, NA, at, ed) == DP_OK);
+  for (int i = 0; i < NA; i++)
+    ed[i] *= sd->loop.ted_scale;
+  /* Gardner: unit amplitude (the pulse response at amp 1) */
+  DP_CHECK (gardner_pulse (sg, 1.0, gp, &half));
+  for (int i = 0; i < NA; i++)
+    {
+      double e = 0.0;
+      for (int k = -4; k <= 4; k++)
+        e += g_at (gp, half, at[i] - 0.5 - k)
+             * (g_at (gp, half, at[i] - k) - g_at (gp, half, at[i] - 1.0 - k));
+      eg[i] = e * sg->loop.ted_scale;
+    }
+  printf ("Gardner pulse response g at 1/8 symbol about its peak:");
+  for (int i = -12; i <= 12; i++)
+    printf (" %.4f", gp[half + i]);
+  printf ("\n");
+  /* measured, per pad and pooled */
+  double mb[8][AN_NB], mn[8][AN_NB], gb[AN_NB], gn[AN_NB], gmb[8][AN_NB],
+      gmn[8][AN_NB];
+  memset (mb, 0, sizeof mb);
+  memset (mn, 0, sizeof mn);
+  memset (gmb, 0, sizeof gmb);
+  memset (gmn, 0, sizeof gmn);
+  (void)gb;
+  (void)gn;
+  for (int det = 0; det <= 2; det += 2)
+    for (int pad = 0; pad < 8; pad++)
+      for (size_t k = 0; k < NR; k++)
+        {
+          slide_t sl;
+          if (!slide_run (
+                  det, 0, 5000.0, (size_t)pad,
+                  8000800000ull
+                      + 3ull * ((uint64_t)(pad + 8 * (det / 2)) * 1000 + k),
+                  &sl))
+            continue;
+          for (size_t i = PL_K0 + 50u; i < sl.n; i++)
+            {
+              const double t = sl.e[i] - floor (sl.e[i] + 0.5);
+              const int    b = (int)floor ((t + 0.3) * 128.0);
+              if (b >= 0 && b < AN_NB)
+                {
+                  if (det)
+                    {
+                      mb[pad][b] += sl.ted[i];
+                      mn[pad][b] += 1.0;
+                    }
+                  else
+                    {
+                      gmb[pad][b] += sl.ted[i];
+                      gmn[pad][b] += 1.0;
+                    }
+                }
+            }
+          free (sl.e);
+          free (sl.ted);
+        }
+  const double w[6] = { 0.02, 0.04, 0.06, 0.10, 0.12, 0.14 };
+  for (int det = 0; det <= 2; det += 2)
+    {
+      const char   *name    = det ? "derivative" : "Gardner";
+      const double *an      = det ? ed : eg;
+      double (*bsum)[AN_NB] = det ? mb : gmb;
+      double (*bcnt)[AN_NB] = det ? mn : gmn;
+      printf ("== %s: K(w) over |t| <= w for w = 0.02 0.04 0.06 0.10 0.12 "
+              "0.14\n",
+              name);
+      printf ("  analytic, unit amplitude:");
+      for (int i = 0; i < 6; i++)
+        printf (" %.3f", curve_k (at, an, NA, w[i]));
+      printf ("\n  analytic x A^2          :");
+      for (int i = 0; i < 6; i++)
+        printf (" %.3f", A * A * curve_k (at, an, NA, w[i]));
+      printf ("\n");
+      for (int pad = -1; pad < 8; pad++)
+        {
+          double t[AN_NB], y[AN_NB];
+          for (int b = 0; b < AN_NB; b++)
+            {
+              double sm = 0, cn = 0;
+              for (int p2 = 0; p2 < 8; p2++)
+                if (pad < 0 || p2 == pad)
+                  {
+                    sm += bsum[p2][b];
+                    cn += bcnt[p2][b];
+                  }
+              t[b] = ((double)b + 0.5) / 128.0 - 0.3;
+              y[b] = cn > 0 ? sm / cn : NAN;
+            }
+          if (pad < 0)
+            printf ("  measured pad-pooled     :");
+          else
+            printf ("  measured pad %d          :", pad);
+          for (int i = 0; i < 6; i++)
+            printf (" %.3f", curve_k (t, y, AN_NB, w[i]));
+          /* the spike: the point-to-point slope near 0 */
+          printf ("   | y at t = -0.03 .. +0.03 step 1/128:");
+          for (int b = AN_NB / 2 - 4; b <= AN_NB / 2 + 4; b++)
+            printf (" %+.3f", y[b]);
+          printf ("\n");
+        }
+      printf ("  analytic y at t = -0.03 .. +0.03 (1/256 grid, every 2nd):");
+      for (int i = NA / 2 - 8; i <= NA / 2 + 8; i += 2)
+        printf (" %+.3f", an[i]);
+      printf ("\n");
+    }
+  dp_ratesync_destroy (sd);
+  dp_ratesync_destroy (sg);
+}
+
 int
 main (int argc, char **argv)
 {
+  if (argc >= 2 && !strcmp (argv[1], "--analytic"))
+    {
+      analytic ();
+      DP_TEST_END ("loop_enbw");
+    }
   if (argc >= 2 && !strcmp (argv[1], "--pilot"))
     {
       pilot ();

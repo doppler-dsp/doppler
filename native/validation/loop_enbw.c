@@ -2218,6 +2218,390 @@ twin_job (int det, double esn0, int phase)
           hw, kp, khw, pld, plw, n02 / ntot, dmax);
 }
 
+/* ---- the K_eff stage (design file: K_eff RULE and RULE v2, amended) ------
+ */
+
+#define KE_NB 8192 /* grid bins over the symbol (-0.5, 0.5] */
+#define KE_NJR 64  /* density records */
+#define KE_NJO 12000
+#define KE_SCORED 5000 /* scored outputs per slide record: 2 whole passes */
+#define KE_BN 0.005
+#define KE_ZETA 0.707
+
+/* the Gaussian-kernel density p and its derivative dp on the KE_NB grid from
+   per-record histograms `cnt` (KE_NJR x KE_NB) of the records in `pick`
+   (indices, n of them), bandwidth h (symbols) */
+static void
+ke_density (const int *cnt, const int *pick, int n, double h, double *p,
+            double *dp)
+{
+  static double c[KE_NB];
+  const double  dx  = 1.0 / KE_NB;
+  double        tot = 0;
+  for (int b = 0; b < KE_NB; b++)
+    c[b] = 0;
+  for (int i = 0; i < n; i++)
+    for (int b = 0; b < KE_NB; b++)
+      c[b] += cnt[pick[i] * KE_NB + b];
+  for (int b = 0; b < KE_NB; b++)
+    tot += c[b];
+  const int    taps = (int)ceil (6.0 * h / dx);
+  const double g0   = 1.0 / (h * sqrt (2.0 * 3.14159265358979323846));
+  for (int b = 0; b < KE_NB; b++)
+    {
+      p[b]  = 0;
+      dp[b] = 0;
+    }
+  for (int k = 0; k < KE_NB; k++)
+    if (c[k] > 0)
+      for (int t = -taps; t <= taps; t++)
+        {
+          const int b = k + t;
+          if (b < 0 || b >= KE_NB)
+            continue;
+          const double x = t * dx;
+          const double g = g0 * exp (-0.5 * x * x / (h * h));
+          p[b] += c[k] * g;
+          dp[b] += c[k] * (-x / (h * h)) * g;
+        }
+  for (int b = 0; b < KE_NB; b++)
+    {
+      p[b] /= tot;
+      dp[b] /= tot;
+    }
+}
+
+static inline int
+ke_bin (double e)
+{
+  int b = (int)floor ((e + 0.5) * KE_NB);
+  return b < 0 ? 0 : (b >= KE_NB ? KE_NB - 1 : b);
+}
+
+static void
+keff_cell (int det, double esn0, int fo, double sw0, double sigma)
+{
+  g_esn0           = esn0;
+  const int    ei  = esn0 > 5.0;
+  const int    jb  = (det == RATESYNC_TED_GARDNER) ? 1 : 0;
+  const double se  = 0.03 / 1.96;
+  const double rec = 2.0 * sw0
+                     / (4.0 * sqrt (3.14159265358979323846) * sigma * sigma
+                        * sigma * se * se)
+                     / (double)KE_SCORED;
+  int          nrs = (int)ceil (rec);
+  if (nrs < 16)
+    nrs = 16;
+  if (nrs % 2)
+    nrs++;
+  DP_CHECK (nrs < 100000);
+  const double pred_hw
+      = 1.96
+        * sqrt (2.0 * sw0
+                / (4.0 * sqrt (3.14159265358979323846) * sigma * sigma * sigma
+                   * ((double)nrs * KE_SCORED)));
+  printf (
+      "KEFF %s %.0f dB front_o %s: S-curve records %d x %d outputs (sized: "
+      "S_w(0) %.5f, sigma %.5f -> predicted K_eff half-width %.4f), "
+      "density records %d x %d\n",
+      jb ? "Gardner" : "derivative", esn0, fo < 0 ? "pooled" : "fixed", nrs,
+      KE_SCORED, sw0, sigma, pred_hw, KE_NJR, KE_NJO - (int)PL_K0);
+  if (fo >= 0)
+    printf ("  front_o %d\n", fo);
+  /* seeds: 8.004e9 + 3 (((ei * 8 + fo') * 2 + kind) * 100,000 + rec), fo' =
+     the front_o (0 for pooled), kind 0 the S-curve, 1 the density */
+  const int fo0 = fo < 0 ? 0 : fo;
+  /* the density: closed noisy loops */
+  static int    cnt[KE_NJR * KE_NB];
+  static double jbuf[KE_NJR][KE_NJO];
+  int           jn = 0;
+  double        jm = 0, jv = 0, jk4 = 0;
+  memset (cnt, 0, sizeof cnt);
+  for (int k = 0; k < KE_NJR; k++)
+    {
+      const int      f  = fo < 0 ? k % 8 : fo;
+      const int      pd = fo < 0 ? (k / 8) % 8 : k % 8;
+      const uint64_t sd
+          = 8004000000ull
+            + 3ull
+                  * ((uint64_t)(((ei * 8 + fo0) * 2 + 1)) * 100000u
+                     + (uint64_t)k);
+      slide_t s;
+      DP_CHECK (slide_run_cfg (det, 1, 0.0, (size_t)pd, (size_t)f, sd, KE_BN,
+                               KE_NJO, &s));
+      for (size_t i = PL_K0; i < s.n; i++)
+        {
+          const double j     = s.e[i] - floor (s.e[i] + 0.5);
+          jbuf[k][i - PL_K0] = j;
+          cnt[k * KE_NB + ke_bin (j)]++;
+          jm += j;
+          jn++;
+        }
+      tw_free (&s);
+    }
+  const int nj = KE_NJO - (int)PL_K0;
+  jm /= jn;
+  for (int k = 0; k < KE_NJR; k++)
+    for (int i = 0; i < nj; i++)
+      {
+        const double d = jbuf[k][i] - jm;
+        jv += d * d;
+        jk4 += d * d * d * d;
+      }
+  jv /= jn;
+  jk4 /= jn;
+  const double sdj = sqrt (jv);
+  printf ("  closed noisy loop: mean j %+.5f, sd %.5f (sized sigma %.5f), "
+          "excess kurtosis %.2f\n",
+          jm, sdj, sigma, jk4 / (jv * jv) - 3.0);
+  static double p[KE_NB], dp[KE_NB], ph[KE_NB], dph[KE_NB];
+  int           all[KE_NJR];
+  for (int k = 0; k < KE_NJR; k++)
+    all[k] = k;
+  const double h = fmax (0.25 * sdj, 0.0005);
+  ke_density (cnt, all, KE_NJR, h, p, dp);
+  ke_density (cnt, all, KE_NJR, 0.5 * h, ph, dph);
+  double pmax = 0, pend = 0;
+  for (int b = 0; b < KE_NB; b++)
+    {
+      if (p[b] > pmax)
+        pmax = p[b];
+      const double t = ((double)b + 0.5) / KE_NB - 0.5;
+      if (fabs (t) >= 0.49 && p[b] > pend)
+        pend = p[b];
+    }
+  printf ("  kernel h %.5f; boundary: max p at |tau| >= 0.49 is %.2e of the "
+          "peak%s\n",
+          h, pend / pmax, pend / pmax > 1e-3 ? "  FLAG (boundary term)" : "");
+  /* the S-curve slide records, +- 400 ppm alternating */
+  static double *ted_[2000], *e_[2000];
+  int            sign_[2000];
+  DP_CHECK (nrs <= 2000);
+  for (int k = 0; k < nrs; k++)
+    {
+      const int    f  = fo < 0 ? k % 8 : fo;
+      const int    pd = fo < 0 ? (k / 8) % 8 : k % 8;
+      const double r  = (k % 2) ? -400.0 : 400.0;
+      sign_[k]        = (k % 2) ? -1 : 1;
+      const uint64_t sd
+          = 8004000000ull
+            + 3ull
+                  * ((uint64_t)(((ei * 8 + fo0) * 2 + 0)) * 100000u
+                     + (uint64_t)k);
+      slide_t s;
+      DP_CHECK (slide_run_g (det, 1, r, (size_t)pd, (size_t)f, P_U, P_D, sd,
+                             0.0, PL_K0 + KE_SCORED, &s));
+      ted_[k] = (double *)malloc (KE_SCORED * sizeof (double));
+      e_[k]   = (double *)malloc (KE_SCORED * sizeof (double));
+      DP_CHECK (ted_[k] && e_[k]);
+      for (int i = 0; i < KE_SCORED; i++)
+        {
+          ted_[k][i] = s.ted[PL_K0 + (size_t)i];
+          e_[k][i]
+              = s.e[PL_K0 + (size_t)i] - floor (s.e[PL_K0 + (size_t)i] + 0.5);
+        }
+      /* whole passes: the unwrapped drift over the scored outputs */
+      const double drift = fabs (s.e[PL_K0 + KE_SCORED - 1u] - s.e[PL_K0]);
+      DP_CHECK (fabs (drift * (KE_SCORED / (KE_SCORED - 1.0)) - 2.0) < 0.01);
+      tw_free (&s);
+    }
+  /* K_eff = - mean (s_i p'(e_i)) per sign, averaged */
+  double ksum[2] = { 0, 0 }, kn[2] = { 0, 0 };
+  for (int k = 0; k < nrs; k++)
+    {
+      const int q = sign_[k] > 0 ? 0 : 1;
+      for (int i = 0; i < KE_SCORED; i++)
+        ksum[q] += ted_[k][i] * dp[ke_bin (e_[k][i])];
+      kn[q] += KE_SCORED;
+    }
+  const double kp_ = -ksum[0] / kn[0], km_ = -ksum[1] / kn[1];
+  const double keff = 0.5 * (kp_ + km_);
+  double       kh = 0, khn = 0;
+  for (int k = 0; k < nrs; k++)
+    for (int i = 0; i < KE_SCORED; i++)
+      kh += ted_[k][i] * dph[ke_bin (e_[k][i])];
+  khn                  = (double)nrs * KE_SCORED;
+  const double keff_h2 = -kh / khn;
+  /* the MMSE gain E_p[j S] / E_p[j^2], sample-wise: mean (s (e - m) p (e)) /
+   * var */
+  double mm = 0, mn = 0;
+  for (int k = 0; k < nrs; k++)
+    for (int i = 0; i < KE_SCORED; i++)
+      {
+        mm += ted_[k][i] * (e_[k][i] - jm) * p[ke_bin (e_[k][i])];
+        mn += 1.0;
+      }
+  const double kmmse = (mm / mn) / jv;
+  /* the bootstrap: S-curve records (within each sign) and density records
+     resampled independently */
+  enum
+  {
+    BS = 400
+  };
+  static double kb[BS], dpb[KE_NB], pb[KE_NB];
+  static int    pick[KE_NJR];
+  uint64_t      rs = 0x9E3779B97F4A7C15ull;
+  static double rec_sum[2000];
+  for (int b = 0; b < BS; b++)
+    {
+      for (int i = 0; i < KE_NJR; i++)
+        pick[i] = (int)(dp_xs64 (&rs) % KE_NJR);
+      ke_density (cnt, pick, KE_NJR, h, pb, dpb);
+      for (int k = 0; k < nrs; k++)
+        {
+          double a = 0;
+          for (int i = 0; i < KE_SCORED; i++)
+            a += ted_[k][i] * dpb[ke_bin (e_[k][i])];
+          rec_sum[k] = a;
+        }
+      double kq[2];
+      for (int q = 0; q < 2; q++)
+        {
+          int    idx[2000], m = 0;
+          double a = 0;
+          for (int k = 0; k < nrs; k++)
+            if ((sign_[k] > 0) == (q == 0))
+              idx[m++] = k;
+          for (int i = 0; i < m; i++)
+            a += rec_sum[idx[dp_xs64 (&rs) % (uint64_t)m]];
+          kq[q] = -a / ((double)m * KE_SCORED);
+        }
+      kb[b] = 0.5 * (kq[0] + kq[1]);
+    }
+  for (int a = 1; a < BS; a++)
+    for (int b = a; b > 0 && kb[b] < kb[b - 1]; b--)
+      {
+        const double t = kb[b];
+        kb[b]          = kb[b - 1];
+        kb[b - 1]      = t;
+      }
+  const double klo = kb[(int)(0.025 * BS)], khi = kb[(int)(0.975 * BS) - 1];
+  printf ("  K_eff = %.4f [%.4f, %.4f] (bootstrap 95%%, half-width %.4f, "
+          "predicted %.4f; target 0.03: %s); per sign: +400 ppm %.4f, -400 "
+          "ppm %.4f\n",
+          keff, klo, khi, 0.5 * (khi - klo), pred_hw,
+          0.5 * (khi - klo) <= 0.03 ? "reached" : "NOT RESOLVED", kp_, km_);
+  printf ("  MMSE gain E[jS]/E[j^2] %.4f (K_eff - MMSE %+.4f%s); K_eff at h/2 "
+          "%.4f (change %+.4f%s)\n",
+          kmmse, keff - kmmse,
+          fabs (keff - kmmse) > 0.5 * (khi - klo) ? ", NOT DECISIVE" : "",
+          keff_h2, keff_h2 - keff,
+          fabs (keff_h2 - keff) > 0.25 * (khi - klo)
+              ? ", the kernel shapes the answer"
+              : "");
+  /* display: the 1/128-bin S-curve (both signs pooled), its zero crossings,
+     and var (u) / var (K j) */
+  enum
+  {
+    DB = 128
+  };
+  double sb[DB] = { 0 }, nb[DB] = { 0 };
+  double sbs[2][DB] = { { 0 } }, nbs[2][DB] = { { 0 } };
+  for (int k = 0; k < nrs; k++)
+    for (int i = 0; i < KE_SCORED; i++)
+      {
+        int b = (int)floor ((e_[k][i] + 0.5) * DB);
+        b     = b < 0 ? 0 : (b >= DB ? DB - 1 : b);
+        sb[b] += ted_[k][i];
+        nb[b] += 1;
+        sbs[sign_[k] > 0 ? 0 : 1][b] += ted_[k][i];
+        nbs[sign_[k] > 0 ? 0 : 1][b] += 1;
+      }
+  double z[3];
+  for (int q = 0; q < 3; q++)
+    {
+      z[q] = NAN;
+      for (int b = DB / 2 - 4; b < DB / 2 + 3; b++)
+        {
+          const double a = q < 2 ? sbs[q][b] / nbs[q][b] : sb[b] / nb[b];
+          const double c2
+              = q < 2 ? sbs[q][b + 1] / nbs[q][b + 1] : sb[b + 1] / nb[b + 1];
+          if (a <= 0.0 && c2 > 0.0 && isnan (z[q]))
+            z[q] = ((b + 0.5) / DB - 0.5) + (-a / (c2 - a)) / DB;
+        }
+    }
+  printf (
+      "  zero crossings (the S-curve against the true error): +400 ppm "
+      "%+.4f, -400 ppm %+.4f (half their difference, the lag shift, %+.4f), "
+      "averaged %+.4f; closed-loop mean %+.4f; z0 - m %+.4f%s\n",
+      z[0], z[1], 0.5 * (z[0] - z[1]), z[2], jm, z[2] - jm,
+      fabs (z[2] - jm) > 0.002 ? "  NOT ALIGNED (flag)" : "");
+  double mu = 0, vu = 0, wsum = 0;
+  for (int b = 0; b < DB; b++)
+    {
+      const double t = ((double)b + 0.5) / DB - 0.5;
+      const double w = p[ke_bin (t)];
+      const double u = sb[b] / nb[b] - keff * (t - jm);
+      mu += w * u;
+      wsum += w;
+    }
+  mu /= wsum;
+  for (int b = 0; b < DB; b++)
+    {
+      const double t = ((double)b + 0.5) / DB - 0.5;
+      const double w = p[ke_bin (t)];
+      const double u = sb[b] / nb[b] - keff * (t - jm);
+      vu += w * (u - mu) * (u - mu);
+    }
+  vu /= wsum;
+  printf ("  residual u = S(j) - K_eff j: var(u) / var(K_eff j) = %.3f (from "
+          "the same S-curve and density, a description)\n",
+          vu / (keff * keff * jv));
+  printf ("  S-curve display (1/128 bins, tau = -0.06 .. +0.06 every 2nd):");
+  for (int b = DB / 2 - 8; b <= DB / 2 + 7; b += 2)
+    printf (" %+.3f", sb[b] / nb[b]);
+  printf ("\n");
+  /* the comparison inputs: Bn(K_eff, d) of the library's own function */
+  printf ("  Bn(K_eff, d)/bn at d = 0, 0.5, 1 (K_eff, then its interval ends "
+          "%.4f, %.4f):",
+          klo, khi);
+  for (int q = 0; q < 3; q++)
+    {
+      const double d = 0.5 * q;
+      printf (
+          " d %.1f: %.4f [%.4f, %.4f]", d,
+          dp_loop_filter_delivered_bandwidth (KE_BN, KE_ZETA, keff, d) / KE_BN,
+          dp_loop_filter_delivered_bandwidth (KE_BN, KE_ZETA,
+                                              klo > 0 ? klo : 1e-3, d)
+              / KE_BN,
+          dp_loop_filter_delivered_bandwidth (KE_BN, KE_ZETA, khi, d) / KE_BN);
+    }
+  printf ("\n");
+  printf ("KEFFLINE,%s,%.0f,%d,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f\n",
+          jb ? "G" : "D", esn0, fo, keff, klo, khi, kmmse, keff_h2, z[2], jm);
+  /* noiseless K(w) beside, a description: 16 records each sign */
+  {
+    double       kw[3] = { 0, 0, 0 }, kc = 0;
+    const double ws[3] = { 0.02, 0.04, 0.10 };
+    for (int k = 0; k < 16; k++)
+      {
+        const int      f  = fo < 0 ? k % 8 : fo;
+        const int      pd = fo < 0 ? (k / 8) % 8 : k % 8;
+        const uint64_t sd
+            = 8004000000ull
+              + 3ull
+                    * ((uint64_t)(((ei * 8 + fo0) * 2 + 0)) * 100000u + 99000u
+                       + (uint64_t)k);
+        slide_t s;
+        DP_CHECK (slide_run_g (det, 0, (k % 2) ? -400.0 : 400.0, (size_t)pd,
+                               (size_t)f, P_U, P_D, sd, 0.0, PL_K0 + KE_SCORED,
+                               &s));
+        for (int g = 0; g < 3; g++)
+          kw[g] += raw_k (&s, ws[g]);
+        kc += 1;
+        tw_free (&s);
+      }
+    printf ("  noiseless detector K(w) at w = 0.02, 0.04, 0.10 (16 records): "
+            "%.3f %.3f %.3f\n",
+            kw[0] / kc, kw[1] / kc, kw[2] / kc);
+  }
+  for (int k = 0; k < nrs; k++)
+    {
+      free (ted_[k]);
+      free (e_[k]);
+    }
+}
+
 /* ---- the derivative 4 dB reconciliation (ml-architect): which difference
    between the loop-jitter run and the counted 4 dB sweep moves the rms ---- */
 
@@ -2453,6 +2837,13 @@ main (int argc, char **argv)
   if (argc >= 4 && !strcmp (argv[1], "--diag"))
     {
       diag (argv[2], argv[3]);
+      DP_TEST_END ("loop_enbw");
+    }
+  if (argc >= 7 && !strcmp (argv[1], "--keff"))
+    {
+      keff_cell (
+          atoi (argv[2]) ? RATESYNC_TED_GARDNER : RATESYNC_TED_DERIVATIVE,
+          atof (argv[3]), atoi (argv[4]), atof (argv[5]), atof (argv[6]));
       DP_TEST_END ("loop_enbw");
     }
   if (argc >= 5 && !strcmp (argv[1], "--twin"))

@@ -253,35 +253,51 @@ done:
   return r;
 }
 
+/* The Schroeder phases of the multisine: phi_k = -2 pi sum_{j<k} (k - j) p_j
+   with p_j = A_j^2 / sum A^2, by the running sums; the Nyquist bin's phase is
+   forced to 0 (a real cosine there is only cos(pi n)). phi[0] is 0. */
+int
+dp_loop_multisine_phases (double *phi, size_t L, const double *amp,
+                          const double *power)
+{
+  if (!phi || !amp || L < 8 || (L & 1u))
+    return DP_LOOP_BN_ARGS;
+  const size_t half = L / 2;
+  double       tot  = 0.0;
+  for (size_t k = 1; k <= half; k++)
+    tot += power ? power[k - 1] : amp[k - 1] * amp[k - 1];
+  if (!(tot > 0.0))
+    return DP_LOOP_BN_ARGS;
+  const double two_pi = 2.0 * acos (-1.0);
+  double       sum_p = 0.0, sum_jp = 0.0;
+  phi[0] = 0.0;
+  for (size_t k = 1; k <= half; k++)
+    {
+      phi[k]          = -two_pi * ((double)k * sum_p - sum_jp);
+      const double pk = (power ? power[k - 1] : amp[k - 1] * amp[k - 1]) / tot;
+      sum_p += pk;
+      sum_jp += (double)k * pk;
+    }
+  phi[half] = 0.0;
+  return DP_LOOP_BN_OK;
+}
+
 /* One period of the Schroeder-phased multisine, tiled to n samples. The
-   amplitude of bin k is amp[k - 1] for k = 1 .. L/2; Schroeder's phases
-   phi_k = -2 pi sum_{j<k} (k - j) p_j with p_j = A_j^2 / sum A^2 give a low
-   crest factor; the Nyquist bin's phase is forced to 0 (a real cosine there
-   is only cos(pi n)). */
+   amplitude of bin k is amp[k - 1] for k = 1 .. L/2 (phases above). */
 void
 dp_loop_multisine (double *x, size_t n, size_t L, const double *amp)
 {
   if (!x || !amp || L < 8 || (L & 1u))
     return;
   const size_t half = L / 2;
-  double       tot  = 0.0;
-  for (size_t k = 1; k <= half; k++)
-    tot += amp[k - 1] * amp[k - 1];
-  if (tot <= 0.0)
-    return;
-  double      *phi    = dp_xcalloc (half + 1, sizeof *phi);
+  double      *phi  = dp_xcalloc (half + 1, sizeof *phi);
+  if (dp_loop_multisine_phases (phi, L, amp, NULL) != DP_LOOP_BN_OK)
+    {
+      free (phi);
+      return;
+    }
   double      *per    = dp_xcalloc (L, sizeof *per);
   const double two_pi = 2.0 * acos (-1.0);
-  /* phi_k = -2 pi sum_{j=1}^{k-1} (k - j) p_j, by the running sums */
-  double sum_p = 0.0, sum_jp = 0.0;
-  for (size_t k = 1; k <= half; k++)
-    {
-      phi[k]          = -two_pi * ((double)k * sum_p - sum_jp);
-      const double pk = amp[k - 1] * amp[k - 1] / tot;
-      sum_p += pk;
-      sum_jp += (double)k * pk;
-    }
-  phi[half] = 0.0;
   for (size_t i = 0; i < L; i++)
     {
       double v = 0.0;

@@ -264,6 +264,17 @@ dp_gnu_compile_options(validate_ratesync_locktime PRIVATE -O3 -funroll-loops
                                                                -fno-fast-math
                                                                -ffp-contract=off)
 
+# The delivered noise bandwidth of a timing loop (#3525): the stimulus proofs
+# and the loop rows. An executable only, deliberately without an add_test.
+add_executable(validate_loop_enbw
+               ${CMAKE_CURRENT_SOURCE_DIR}/loop_enbw.c)
+target_include_directories(validate_loop_enbw
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/tests)
+target_link_libraries(validate_loop_enbw PRIVATE doppler_lib_static ${DP_MATH_LIBRARY})
+dp_gnu_compile_options(validate_loop_enbw PRIVATE -O3 -fno-fast-math
+                                                      -ffp-contract=off)
+
 # The rectangle as the matched bank sees it behind each planned cascade, and
 # the matched filter for that pulse and noise, beside the arms as built.
 add_executable(validate_ratesync_pulse_model

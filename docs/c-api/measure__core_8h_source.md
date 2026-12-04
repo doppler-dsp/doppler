@@ -152,6 +152,9 @@ dp_loop_bn_t dp_loop_bn(const double *x, const double *y, size_t records,
 
 void dp_loop_multisine(double *x, size_t n, size_t L, const double *amp);
 
+int dp_loop_multisine_phases(double *phi, size_t L, const double *amp,
+                             const double *power);
+
 #ifdef __cplusplus
 }
 #endif

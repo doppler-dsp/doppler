@@ -880,6 +880,21 @@ analytic (void)
     NA = 154,
     NR = 40
   };
+  /* the seeds 8000800000 + 3 ((pad + 8 (det / 2)) * 1000 + k) are all
+     distinct only for det in {0, 2}, pad < 8, k < NR < 1000 */
+  DP_CHECK (NR < 1000);
+  {
+    uint64_t last = 0;
+    for (int d2 = 0; d2 <= 2; d2 += 2)
+      for (int pd = 0; pd < 8; pd++)
+        for (uint64_t k = 0; k < NR; k++)
+          {
+            const uint64_t sd2
+                = 3ull * ((uint64_t)(pd + 8 * (d2 / 2)) * 1000 + k);
+            DP_CHECK (sd2 >= last);
+            last = sd2 + 1;
+          }
+  }
   /* amplitude at RateSync's input: the front stimulus with every symbol +1 */
   rs_run_t q = { 0 };
   q.front_u  = P_U;

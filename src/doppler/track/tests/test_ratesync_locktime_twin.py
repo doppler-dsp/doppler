@@ -15,10 +15,10 @@ a real record.
 from __future__ import annotations
 
 import re
-from pathlib import Path
 
 import pytest
 
+from doppler.tests._repo import repo_root
 from doppler.track.tests.characterization.ratesync_locktime.characterize import (  # noqa: E501
     CLEAN,
     DRAWS_PER_ROW,
@@ -39,12 +39,7 @@ from doppler.track.tests.characterization.ratesync_locktime.characterize import 
     seeds_apart,
 )
 
-C = (
-    Path(__file__).resolve().parents[4]
-    / "native"
-    / "validation"
-    / "ratesync_locktime.c"
-)
+C = repo_root(__file__) / "native" / "validation" / "ratesync_locktime.c"
 
 
 def line(ok: str, peak: float, sumsq: float = 1.0) -> list[str]:

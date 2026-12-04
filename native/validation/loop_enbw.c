@@ -829,6 +829,49 @@ g_at (const double *g, int half, double u)
   return g[i] * (1.0 - f) + g[i + 1] * f;
 }
 
+/* OLS slope of the raw samples within |t| <= w (t the wrapped true error) */
+static double
+raw_k (const slide_t *s, double w)
+{
+  double sx = 0, sy = 0, sxx = 0, sxy = 0, c = 0;
+  for (size_t i = PL_K0 + 50u; i < s->n; i++)
+    {
+      const double t = s->e[i] - floor (s->e[i] + 0.5);
+      if (fabs (t) <= w)
+        {
+          sx += t;
+          sy += s->ted[i];
+          sxx += t * t;
+          sxy += t * s->ted[i];
+          c += 1.0;
+        }
+    }
+  return c >= 3.0 ? (c * sxy - sx * sy) / (c * sxx - sx * sx) : NAN;
+}
+
+/* mean and 95% half-width (t, record as the unit) of v[0 .. n) */
+static void
+mean_hw (const double *v, size_t n, double *m, double *hw)
+{
+  double s = 0, q = 0;
+  size_t c = 0;
+  for (size_t i = 0; i < n; i++)
+    if (!isnan (v[i]))
+      {
+        s += v[i];
+        c++;
+      }
+  *m  = c ? s / (double)c : NAN;
+  *hw = NAN;
+  if (c > 2)
+    {
+      for (size_t i = 0; i < n; i++)
+        if (!isnan (v[i]))
+          q += (v[i] - *m) * (v[i] - *m);
+      *hw = t95n (c - 1) * sqrt (q / (double)(c - 1) / (double)c);
+    }
+}
+
 static void
 analytic (void)
 {
@@ -902,6 +945,8 @@ analytic (void)
   memset (mn, 0, sizeof mn);
   memset (gmb, 0, sizeof gmb);
   memset (gmn, 0, sizeof gmn);
+  static double       kr[2][8][NR][6];
+  static const double wk[6] = { 0.02, 0.04, 0.06, 0.10, 0.12, 0.14 };
   (void)gb;
   (void)gn;
   for (int det = 0; det <= 2; det += 2)
@@ -933,6 +978,8 @@ analytic (void)
                     }
                 }
             }
+          for (int g = 0; g < 6; g++)
+            kr[det / 2][pad][k][g] = raw_k (&sl, wk[g]);
           free (sl.e);
           free (sl.ted);
         }
@@ -980,6 +1027,49 @@ analytic (void)
             printf (" %+.3f", y[b]);
           printf ("\n");
         }
+      {
+        printf ("  record-unit K(w) +- 95%% half-width, and D = K(0.02) - "
+                "K(0.04), pad-pooled then per pad (analytic x A^2 beside):\n");
+        const double ka[6] = { A * A * curve_k (at, an, NA, w[0]),
+                               A * A * curve_k (at, an, NA, w[1]),
+                               A * A * curve_k (at, an, NA, w[2]),
+                               A * A * curve_k (at, an, NA, w[3]),
+                               A * A * curve_k (at, an, NA, w[4]),
+                               A * A * curve_k (at, an, NA, w[5]) };
+        for (int pad = -1; pad < 8; pad++)
+          {
+            double v[6][8 * NR], d[8 * NR];
+            size_t n_ = 0;
+            for (int p2 = 0; p2 < 8; p2++)
+              if (pad < 0 || p2 == pad)
+                for (size_t k = 0; k < NR; k++)
+                  {
+                    for (int g = 0; g < 6; g++)
+                      v[g][n_] = kr[det / 2][p2][k][g];
+                    d[n_] = v[0][n_] - v[1][n_];
+                    n_++;
+                  }
+            if (pad < 0)
+              printf ("   pooled :");
+            else
+              printf ("   pad %d  :", pad);
+            for (int g = 0; g < 6; g++)
+              {
+                double m, hw;
+                mean_hw (v[g], n_, &m, &hw);
+                printf (" %.3f+-%.3f", m, hw);
+              }
+            double m, hw;
+            mean_hw (d, n_, &m, &hw);
+            printf ("   D %+.3f+-%.3f  spike %s\n", m, hw,
+                    (m - hw > 0.0 && m >= 0.10) ? "PRESENT" : "absent");
+          }
+        printf ("   analytic x A^2:");
+        for (int g = 0; g < 6; g++)
+          printf (" %.3f      ", ka[g]);
+        printf ("   D %+.3f  spike %s\n", ka[0] - ka[1],
+                (ka[0] - ka[1] >= 0.10) ? "PRESENT" : "absent");
+      }
       printf ("  analytic y at t = -0.03 .. +0.03 (1/256 grid, every 2nd):");
       for (int i = NA / 2 - 8; i <= NA / 2 + 8; i += 2)
         printf (" %+.3f", an[i]);

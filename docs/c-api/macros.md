@@ -288,6 +288,8 @@
 * **DSSS\_RX\_DEMOD\_ZETA** ([**dsss\_receiver\_core.h**](dsss__receiver__core_8h.md))
 * **DP\_LOOP\_FILTER\_SETTLE\_EPS** ([**loop\_filter\_core.h**](loop__filter__core_8h.md))
 * **DP\_LOOP\_BN\_DECADES** ([**measure\_core.h**](measure__core_8h.md))
+* **DP\_LOOP\_BN\_TWIN\_BIAS\_80** ([**measure\_core.h**](measure__core_8h.md))
+* **DP\_LOOP\_BN\_TWIN\_SYSTEMATIC** ([**measure\_core.h**](measure__core_8h.md))
 * **DP\_WFM\_PLAN\_WHY\_ARRAY\_LEN** ([**wfm\_plan.h**](wfm__plan_8h.md))
 * **DP\_WFM\_PLAN\_WHY\_ENABLE** ([**wfm\_plan.h**](wfm__plan_8h.md))
 * **DP\_WFM\_PLAN\_WHY\_NOT\_OBJECT** ([**wfm\_plan.h**](wfm__plan_8h.md))

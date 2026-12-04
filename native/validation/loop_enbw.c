@@ -49,7 +49,7 @@
 #include "dp_rng_test.h"
 #include "dp_test.h"
 #include "dp_tx_test.h"
-#include "lbn_exact.h"
+#include "lbn_exact_test.h"
 #include "ratesync/ratesync_front_test.h"
 #include "ratesync/ratesync_score_test.h"
 
@@ -1378,10 +1378,7 @@ static uint64_t ph_rng = 0x9E3779B97F4A7C15ull;
 static uint64_t
 ph_next (void)
 {
-  ph_rng ^= ph_rng << 13;
-  ph_rng ^= ph_rng >> 7;
-  ph_rng ^= ph_rng << 17;
-  return ph_rng;
+  return dp_xs64 (&ph_rng); /* the same (13, 7, 17) step as before */
 }
 
 /* the per-phase mean of v with its unadjusted and Bonferroni half-widths */

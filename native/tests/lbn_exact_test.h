@@ -1,6 +1,6 @@
-/* lbn_exact.h -- the exact noise bandwidth of the discrete second-order loop
- * with an open-loop gain K and a delay of d symbols (d may be fractional: the
- * delay enters as the phase factor u^d, magnitude 1).
+/* lbn_exact_test.h -- the exact noise bandwidth of the discrete second-order
+ * loop with an open-loop gain K and a delay of d symbols (d may be fractional:
+ * the delay enters as the phase factor u^d, magnitude 1).
  *
  *     L(u) = K u^(1 + d) [kp (1 - u) + ki] / (1 - u)^2,   H = L / (1 + L),
  *     u = exp (-j 2 pi f),   Bn T = integral of |H|^2 over f in [0, 1/2]
@@ -8,8 +8,8 @@
  * (the loop-filter route of loop_filter_noise_bw.c, which this is the one
  * home of: K = 1, d = 0 there). kp, ki are dp_loop_filter_init()'s.
  */
-#ifndef LBN_EXACT_H
-#define LBN_EXACT_H
+#ifndef LBN_EXACT_TEST_H
+#define LBN_EXACT_TEST_H
 
 #include <complex.h>
 #include <math.h>
@@ -35,4 +35,4 @@ lbn_exact (double kp, double ki, double K, double d)
   return acc * df;
 }
 
-#endif /* LBN_EXACT_H */
+#endif /* LBN_EXACT_TEST_H */

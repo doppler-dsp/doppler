@@ -166,6 +166,11 @@ double dp_loop_bn_t::h_low[3];
 
 
 
+\|H\| at bins 1-3 
+ 
+
+
+        
 
 <hr>
 
@@ -179,7 +184,7 @@ double dp_loop_bn_t::hi;
 
 
 
-95% interval 
+95% interval, high 
  
 
 
@@ -197,6 +202,11 @@ double dp_loop_bn_t::lo;
 
 
 
+95% interval, low 
+ 
+
+
+        
 
 <hr>
 
@@ -228,7 +238,7 @@ double dp_loop_bn_t::phase_low[3];
 
 
 
-H at bins 1-3 
+arg H at bins 1-3, radians 
  
 
 
@@ -264,6 +274,11 @@ size_t dp_loop_bn_t::records;
 
 
 
+S, the records 
+ 
+
+
+        
 
 <hr>
 
@@ -295,7 +310,7 @@ size_t dp_loop_bn_t::segments;
 
 
 
-S, and M per record 
+M, the segments per record 
  
 
 

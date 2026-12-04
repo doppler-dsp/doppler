@@ -112,6 +112,7 @@
 * [**dp\_lockdet\_rule\_t**](structdp__lockdet__rule__t.md)
 * [**dp\_lockdet\_state\_t**](structdp__lockdet__state__t.md)
 * [**dp\_loop\_bn\_t**](structdp__loop__bn__t.md)
+* [**dp\_loop\_bn\_twin\_t**](structdp__loop__bn__twin__t.md)
 * [**dp\_loop\_filter\_state\_t**](structdp__loop__filter__state__t.md)
 * [**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md)
 * [**dp\_nco\_state\_t**](structdp__nco__state__t.md)

@@ -76,7 +76,7 @@
  */
 #include "doppler/dp_complex.h"
 #include "doppler/loop_filter/loop_filter_core.h"
-#include "lbn_exact.h"
+#include "lbn_exact_test.h"
 #include <math.h>
 #include <stdio.h>
 #include <string.h>

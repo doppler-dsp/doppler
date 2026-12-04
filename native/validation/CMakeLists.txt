@@ -372,7 +372,8 @@ add_test(NAME validate_mpsk_diff_penalty
 add_executable(validate_loop_filter_noise_bw
                ${CMAKE_CURRENT_SOURCE_DIR}/loop_filter_noise_bw.c)
 target_include_directories(validate_loop_filter_noise_bw
-                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc)
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/tests)
 target_link_libraries(validate_loop_filter_noise_bw PRIVATE doppler_lib_static ${DP_MATH_LIBRARY})
 # -ffp-contract=off: the measurement IS an accumulated integrator, so a fused
 # multiply-add inside dp_loop_filter_step moves the last bits of a sum taken over

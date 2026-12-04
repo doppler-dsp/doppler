@@ -1244,6 +1244,7 @@ dp_lockdet_state_ok function
 dp_lockdet_step function
 dp_lockdet_steps function
 dp_loop_bn function
+dp_loop_bn_twin function
 dp_loop_filter_configure function
 dp_loop_filter_create function
 dp_loop_filter_destroy function

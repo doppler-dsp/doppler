@@ -40,7 +40,7 @@ _The wfm field surface table: every source and segment field a non-Python face r
 
 | Type | Name |
 | ---: | :--- |
-| enum  | [**wfm\_\_surface\_8h\_1ac36f475ca5b446f4fde4c9b90bec77c8**](#enum-wfm__surface_8h_1ac36f475ca5b446f4fde4c9b90bec77c8)  <br> |
+| enum  | [**wfm\_\_surface\_8h\_1a05589fbab0657f08285ebdfe93f5ec9e**](#enum-wfm__surface_8h_1a05589fbab0657f08285ebdfe93f5ec9e)  <br> |
 | enum  | [**wfm\_json\_level\_t**](#enum-wfm_json_level_t)  <br> |
 | enum  | [**wfm\_surf\_owner\_t**](#enum-wfm_surf_owner_t)  <br> |
 | enum  | [**wfm\_sv\_kind\_t**](#enum-wfm_sv_kind_t)  <br> |
@@ -146,10 +146,10 @@ Do not edit. One row per wfm source or segment field that a face other than Pyth
 
 
 
-### enum wfm\_\_surface\_8h\_1ac36f475ca5b446f4fde4c9b90bec77c8 
+### enum wfm\_\_surface\_8h\_1a05589fbab0657f08285ebdfe93f5ec9e 
 
 ```C++
-enum wfm__surface_8h_1ac36f475ca5b446f4fde4c9b90bec77c8 {
+enum wfm__surface_8h_1a05589fbab0657f08285ebdfe93f5ec9e {
     WFM_SURFACE_source_type,
     WFM_SURFACE_source_freq,
     WFM_SURFACE_source_snr,

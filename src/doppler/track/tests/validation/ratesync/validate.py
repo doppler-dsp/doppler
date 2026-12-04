@@ -513,7 +513,13 @@ CLAIM_MAP: list[tuple[str, str, str]] = [
         "§12 NEW",
     ),
     ("C23", "the loop discards prime_taps + 1 outputs", "§8 NEW"),
-    ("C24", "one input can complete TWO terminal outputs", "§9 NEW"),
+    (
+        "C24",
+        "one input can complete more than one terminal output: up to "
+        "ratesync_rate_bound(m), 2 at m 2 and 4 at m 4 to 8, at most one "
+        "of them a strobe",
+        "§9 NEW",
+    ),
     (
         "C25",
         "`rate = m/sps <= 1` bounds an input at TWO terminal outputs",
@@ -610,6 +616,99 @@ CLAIM_MAP: list[tuple[str, str, str]] = [
         "decisions and drops after n_down = verify_count(1 - pd, 1e-6) = 6",
         "C §21 NEW (#3133) + §2.4 (this report)",
     ),
+    # The derivative detector (#3491), its claims in the header's own
+    # order; C tests named, since they carry no section number.
+    (
+        "C42",
+        "RATESYNC_TED_DERIVATIVE reads Re{conj(c_u y) dy} at the on-time "
+        "strobe, on the symbol-scaled optimum arms (RC_ARM_SYMBOL)",
+        "C `test_derivative_curve_reduced`, `test_derivative_refusals` "
+        "(the arms) + `validate_ratesync_derivative_curve` (the sweep job)",
+    ),
+    (
+        "C43",
+        "its slope is the converter's tables' (ted_scale = 1/k from "
+        "dp_RateConverter_derivative_ted())",
+        "C `test_derivative_scale_is_the_tables`",
+    ),
+    (
+        "C44",
+        "a converter with no derivative bank is refused",
+        "C `test_derivative_refusals` (the bind and the error curve, each "
+        "beside a converter that has the bank)",
+    ),
+    (
+        "C45",
+        "a converter with no stable zero is refused",
+        "**ABSENT** — no plan the API accepts is known to reach it (#3521)",
+    ),
+    (
+        "C46",
+        "create refuses m = 1 and an unknown detector, with no fallback to "
+        "Gardner; Gardner stays the default",
+        "C `test_derivative_refusals` + Python "
+        "`test_derivative_is_explicit_and_refused_where_it_cannot_run`",
+    ),
+    (
+        "C47",
+        "it tracks random data where its tests run it: the root-raised "
+        "cosine at m 2 (sps 8 in the validator, sps 4 in the reduced C "
+        "pin), the rectangle, noiseless, at sps 8, m 4 and 8",
+        "C `test_derivative_settles_reduced`, "
+        "`test_derivative_started_by_the_estimator`, `test_lifecycle` + "
+        "`validate_ratesync_derivative_curve`",
+    ),
+    (
+        "C48",
+        "it does not start itself; RateSync's own start or a seed starts it "
+        "(the header's example: the rectangle 3 samples late)",
+        "C `test_derivative_started_by_the_estimator` + the doctest",
+    ),
+    (
+        "C49",
+        "RateSync accepts any even m for it; its tests run m 2, 4 and 8",
+        "C `test_derivative_refusals` (m 2), `test_lifecycle` (m 4), "
+        "`test_derivative_started_by_the_estimator` (m 8)",
+    ),
+    (
+        "C50",
+        "it reads y, dy and cu at the strobe; the lock statistic reads the "
+        "gate, as for the others",
+        "C `test_derivative_curve_reduced` (through push_pair)",
+    ),
+    (
+        "C51",
+        "nothing claims it tracks through stretches of unchanging symbols",
+        "an open limit, not a claim (#3526)",
+    ),
+    (
+        "C52",
+        "that it settles faster than Gardner isn't shown",
+        "an open statement, not a claim (the design page, section 9.4)",
+    ),
+    (
+        "C53",
+        "its error carries A^2, as Gardner's does",
+        "C §20 `test_amplitude_law` (derivative_ted())",
+    ),
+    (
+        "C54",
+        "bn is set against the tables' slope, the same way as for the "
+        "others; the bandwidth the loop delivers is not measured",
+        "**UNMEASURED** — timing_loop_noise's bandwidth check fails on it "
+        "(#3525)",
+    ),
+    (
+        "C55",
+        "the detector is a reject key in the loop's blob (loop version 4)",
+        "C `test_loop_blob_detector_is_a_reject_key` + Python "
+        "`test_a_blob_restores_only_into_its_own_detector`",
+    ),
+    (
+        "C56",
+        "the six probes carry it; `e` is its normalized error",
+        "C `test_derivative_telemetry`",
+    ),
 ]
 
 
@@ -635,6 +734,20 @@ def section_summary() -> None:
         "loop in the library, not two peers that can drift."
     )
     R.md()
+    R.md(
+        "The loop has three detectors. Gardner is the default and DTTL the "
+        'decision-directed one; the third, `ted="derivative"`, is '
+        "opt-in and not certified: it reads `Re{conj(c_u y) dy}` at the "
+        "on-time strobe, on the converter's symbol-scaled optimum arms and "
+        "their derivative bank, divided by its slope from the converter's "
+        "tables (the timing design page, section 9.2). The claims it adds "
+        "are C42 to C56 below. What it tests is RateSync standing alone: "
+        "it **doesn't cover AsyncDsssReceiver**, whose timing loop always "
+        "uses Gardner and can't run the derivative detector today; the "
+        "differences are tabled in the measurement record, and a later "
+        "receiver plan connects the two."
+    )
+    R.md()
     R.md("### Where the design lives — this report does not restate it")
     R.md()
     R.table(
@@ -657,6 +770,13 @@ def section_summary() -> None:
                 "[`docs/design/ratesync-timing.md`]"
                 "(../../../../../../docs/design/ratesync-timing.md)",
                 "the rationale (written off main, see the provenance note)",
+            ],
+            [
+                "[`docs/design/ratesync-timing-measurements.md`]"
+                "(../../../../../../docs/design/ratesync-timing-measurements.md)",
+                "the dated record behind it: the derivative detector's "
+                "prototype against Gardner, and its test point against the "
+                "loop inside AsyncDsssReceiver",
             ],
         ],
     )
@@ -2098,6 +2218,80 @@ def review(d: Data) -> None:
         "in one input, one of them lost "
         "([#3289](https://github.com/doppler-dsp/doppler/issues/3289)).",
     )
+    # The derivative detector (#3491). Its findings come last so the
+    # earlier F numbers, which the C tests cite, keep their meaning.
+    R.find(
+        "derivative_bandwidth_unmeasured",
+        "GAP",
+        "the derivative detector's `bn` is set against its tables' slope, "
+        "the same way as for the other two, but the bandwidth its loop "
+        "then delivers is **not measured**. `timing_loop_noise`'s "
+        "bandwidth check, which holds `Bn / bn` to 1 +- 8% with the "
+        "detector noise measured open loop at the eye, fails on it in "
+        "development runs: about 1.06 to 1.19 on the root-raised cosine "
+        "and 2.2 to 3.8 on the sample-and-hold rectangle (sps 8, m 8, "
+        "damping 0.707). On that rectangle the detector's noise at the "
+        "exact eye is a sharp minimum, which fits the rectangle's excess; "
+        "the root-raised cosine's isn't explained. Two step-response "
+        "measurements of the delivered bandwidth failed their own tests. "
+        "So any comparison with Gardner is at the same `bn` setting, not "
+        "the same bandwidth, and nothing here says the derivative "
+        "detector beats Gardner at the same bandwidth (#3525).",
+    )
+    R.find(
+        "no_stable_zero_untested",
+        "GAP",
+        "two refusing branches of the derivative detector's slope have no "
+        "test: a converter whose tables give no stable zero (the header "
+        "claims RateSync's create refuses it), and the fallback when the "
+        "data eye isn't finite. No plan the public API accepts is known to "
+        "reach either; a scan of accepted plans found none, which is a "
+        "sample and not a proof (#3521). They are some of the changed "
+        "lines the coverage gate counts as untested at #3491: "
+        "`RateConverter_core.c` 2738, 2747 and 2750-2752, and the create "
+        "refusal behind them, `ratesync_core.c` 589 and 592-595. The "
+        "gate's other eight are allocation-failure branches, "
+        "`RateConverter_core.c` 2730-2733 and 2776-2779.",
+    )
+    R.find(
+        "derivative_unchanging_symbols",
+        "GAP",
+        "nothing claims the derivative detector tracks through stretches of "
+        "unchanging symbols: its error has no restoring zero while the "
+        "integration window sits inside a run, and every test here uses "
+        "random data (#3526).",
+    )
+    R.find(
+        "regeneration_rewrites_data",
+        "GAP",
+        "regenerating this report with the documented command on a clean "
+        "checkout of main rewrites its committed `data/bn_sweep.csv`, its "
+        "plot and printed figures on other machines (the sps-64 columns "
+        "by about 0.01 dB on one, every EVM column by up to 0.18 dB on "
+        "another), while `make validate-check` passes because it compares "
+        "structure. The cause is not established; until it is, this "
+        "section's numbers are those of the machine that committed them, "
+        "and another machine, toolchain or library build may give other "
+        "numbers and bytes (#3527).",
+    )
+    R.find(
+        "derivative_4db_timing",
+        "GAP",
+        "**the 0.0159 symbol timing claim at Es/N0 4 dB is not met** by the "
+        "derivative detector: rms 0.01616 symbol over 300 signals of 60 s, "
+        "one-sided 95% bounds 0.01604 to 0.01629, both above 0.0159; the "
+        "verdict is UNDECIDED rather than FAIL only because of B (3.18e-4), "
+        "against the provisional timing reference. Gardner at the same `bn` "
+        "reads 0.04168; the delivered bandwidth isn't measured (#3525), so "
+        "this is not a comparison at one bandwidth. Random data only; "
+        "unchanging symbols are an open limit (#3526). Scored after the "
+        "planned settling time, not proven settled. The per-signal figures "
+        "spread widest near 0 ppm clock error, cause not established "
+        "(#3530). One counted sweep, on commit 0217a3b6c; the figures and "
+        "labels are its "
+        "[report](../../characterization/ratesync_4db/sweeps/"
+        "0217a3b6c841-1/report/report.md).",
+    )
     R.md()
     R.table(
         ["finding", "verdict", "detail"],
@@ -2599,6 +2793,13 @@ def build(write: bool = True) -> Report:
     R.executive(
         "RateSync",
         [
+            "**What the certification covers.** The limits below are all "
+            "noiseless, and none covers the derivative detector "
+            '(`ted="derivative"`) or 4 dB: that detector is opt-in and '
+            "not certified, and its 4 dB tests haven't run yet "
+            f"({R.ref('derivative_bandwidth_unmeasured')} is open). The "
+            "report tests RateSync standing alone and doesn't cover "
+            "AsyncDsssReceiver, whose timing loop always uses Gardner.",
             '**`lock_stat` answers "is the eye open", not "is this '
             'configuration usable"** — it does not separate a '
             "correctly-scaled loop from a 32x under-driven one "

@@ -73,6 +73,13 @@ status_return = true
 params = [{ name = "bn", type = "double" }, { name = "zeta", type = "double" }, { name = "t", type = "double" }]
 
 [[loop_filter.methods]]
+name = "noise_bandwidth"
+doc = "The noise bandwidth this loop delivers for a detector of slope `k` (1 = nominal) and a delay of `delay` updates: the discrete loop's own transfer function integrated over 0 to 1/2, in `bn`'s units (cycles per sample). A little above `bn` at k = 1, delay = 0; `(2 k + 1) / 3 * bn` is the closed form at zeta 0.707. NaN outside the domain (k <= 0, delay < 0)."
+arg_type = "void"
+return_type = "double"
+params = [{ name = "k", type = "double", default = "1.0" }, { name = "delay", type = "double", default = "0.0" }]
+
+[[loop_filter.methods]]
 name = "reset"
 doc = "Zero the integrator; keep the configured gains."
 arg_type = "void"

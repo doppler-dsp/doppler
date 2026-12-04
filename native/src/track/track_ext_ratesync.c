@@ -141,11 +141,14 @@ RateSyncObj_init (RateSyncObject *self, PyObject *args, PyObject *kwds)
     ted = 0;
   else if (strcmp (ted_str, "dttl") == 0)
     ted = 1;
+  else if (strcmp (ted_str, "derivative") == 0)
+    ted = 2;
   else
     {
-      PyErr_Format (PyExc_ValueError,
-                    "ted must be one of \"gardner\", \"dttl\", got '%s'",
-                    ted_str);
+      PyErr_Format (
+          PyExc_ValueError,
+          "ted must be one of \"gardner\", \"dttl\", \"derivative\", got '%s'",
+          ted_str);
       return -1;
     }
   self->handle = dp_ratesync_create (sps, pulse, beta, span, m, num_phases, bn,
@@ -156,7 +159,8 @@ RateSyncObj_init (RateSyncObject *self, PyObject *args, PyObject *kwds)
                        "RateSync: invalid parameter (need sps >= m, 0 <= "
                        "beta <= 1, span >= 1, m even in [2, 8], num_phases a "
                        "power of two >= 2, bn >= 0 and zeta > 0 both finite, "
-                       "whose loop gains come out finite)");
+                       "whose loop gains come out finite; ted=\"derivative\" "
+                       "also needs a plan whose detector has a slope)");
       return -1;
     }
   return 0;
@@ -993,9 +997,10 @@ static PyMethodDef RateSyncObj_methods[] = {
     "arm its accumulator selects IS the fractional timing delay, so one dot "
     "product does the rate conversion, the matched filtering and the "
     "interpolation. Every m-th output is an on-time strobe and the output m/2 "
-    "back is the transition gate; a Gardner or DTTL detector drives a PI loop "
-    "that steers the terminal stage's control port. State carries across "
-    "calls, so contiguous blocks give the same symbols as one large block.\n"
+    "back is the transition gate; a Gardner, DTTL or derivative detector "
+    "drives a PI loop that steers the terminal stage's control port. State "
+    "carries across calls, so contiguous blocks give the same symbols as one "
+    "large block.\n"
     "\n"
     "ratesync_step() in a loop, with the TED specialised per detector; state\n"
     "carries across calls, so contiguous blocks give the same symbols as one\n"
@@ -1463,21 +1468,40 @@ static PyTypeObject RateSyncObjType = {
     "    given a unit-slope detector (see LoopFilter). The detector is\n"
     "    normalised by its own slope against the pulse, which makes the slope "
     "1\n"
-    "    at UNIT symbol amplitude only: Gardner's goes as the amplitude "
-    "squared\n"
-    "    and DTTL's as the amplitude, so a quarter-amplitude stream runs a\n"
-    "    Gardner loop at 1/16 of `bn`.\n"
+    "    at UNIT symbol amplitude only: Gardner's and the derivative "
+    "detector's\n"
+    "    go as the amplitude squared and DTTL's as the amplitude, so a\n"
+    "    quarter-amplitude stream runs a Gardner loop at 1/16 of `bn`.\n"
     "zeta : float, default 0.707\n"
     "    Damping factor (1.0 = critical; 0.707 usual).\n"
-    "ted : Literal[\"gardner\", \"dttl\"], default \"gardner\"\n"
-    "    Timing-error detector: \"gardner\" (blind, works for any "
-    "constellation)\n"
-    "    or \"dttl\" (decision-directed sign-sign Data Transition Tracking "
-    "Loop;\n"
-    "    lower self-noise near lock but degrades faster at low SNR. "
-    "BPSK/QPSK\n"
-    "    only -- invalid for 8PSK/QAM).\n"
-    "    One of ``\"gardner\"``, ``\"dttl\"``.\n"
+    "ted : Literal[\"gardner\", \"dttl\", \"derivative\"], default "
+    "\"gardner\"\n"
+    "    Timing-error detector: \"gardner\" (the default; blind, works for "
+    "any\n"
+    "    constellation), \"dttl\" (decision-directed sign-sign Data "
+    "Transition\n"
+    "    Tracking Loop; lower self-noise near lock but degrades faster at "
+    "low\n"
+    "    SNR. BPSK/QPSK only -- invalid for 8PSK/QAM) or \"derivative\" "
+    "(opt-in,\n"
+    "    not certified: Re{conj(c_u y) dy} on the converter's derivative bank "
+    "at\n"
+    "    the on-time strobe, on the symbol-scaled optimum arms instead of "
+    "the\n"
+    "    sampled arms, divided by its slope from the converter's tables, so "
+    "bn\n"
+    "    is set the same way as for the other two; the bandwidth the loop "
+    "then\n"
+    "    delivers is not measured, #3525). A plan whose derivative detector "
+    "has\n"
+    "    no slope is refused; nothing falls back to Gardner. It does not "
+    "start\n"
+    "    itself: it starts from RateSync's own start or a seed, and pulls in\n"
+    "    only from near the eye. Nothing claims it tracks through stretches "
+    "of\n"
+    "    unchanging symbols. See docs/design/ratesync-timing.md, section "
+    "9.2.\n"
+    "    One of ``\"gardner\"``, ``\"dttl\"``, ``\"derivative\"``.\n"
     "\n"
     "Raises\n"
     "------\n"
@@ -1487,14 +1511,26 @@ static PyTypeObject RateSyncObjType = {
     "8],\n"
     "    num_phases a power of two >= 2, bn >= 0 and zeta > 0 both finite, "
     "whose\n"
-    "    loop gains come out finite)``.\n"
+    "    loop gains come out finite; ted=\"derivative\" also needs a plan "
+    "whose\n"
+    "    detector has a slope)``.\n"
     "\n"
     "Examples\n"
     "--------\n"
-    "Create with defaults:\n"
-    "\n"
+    ">>> import numpy as np\n"
     ">>> from doppler.track import RateSync\n"
-    ">>> obj = RateSync()\n",
+    ">>> syms = np.where(np.random.default_rng(3).integers(0, 2, 4000) > 0,\n"
+    "...                 1.0, -1.0)\n"
+    ">>> x = np.concatenate([np.zeros(3), np.repeat(syms, 8)]).astype(\n"
+    "...     np.complex64)\n"
+    ">>> rs = RateSync(sps=8.0, pulse=\"iandd\", m=8, bn=0.005,\n"
+    "...               ted=\"derivative\")\n"
+    ">>> rs.configure_acquisition(128, 0.1)  # 128 symbols, quality 0.1\n"
+    ">>> y = np.array(rs.steps(x))\n"
+    ">>> rs.lifecycle, rs.valid\n"
+    "('tracking', True)\n"
+    ">>> bool(np.all(np.abs(y.real[-1000:]) > 0.9))  # read in the eye\n"
+    "True\n",
   .tp_methods = RateSyncObj_methods,
   .tp_getset  = RateSync_getset,
   .tp_new     = RateSyncObj_new,

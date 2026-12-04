@@ -52,6 +52,13 @@ target_link_libraries(test_ratesync_core
     detection_core
     timing_est_core
     pn_core
+    awgn_core
+    wfm_synth_core
+    lo_core
+    wfm_dsp_core
+    wfm_frame_core
+    cvt_core
+    gold_core
     ${JM_MATH_LIBRARY})
 target_include_directories(test_ratesync_core
                            PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
@@ -80,6 +87,13 @@ target_link_libraries(bench_ratesync_core
     detection_core
     timing_est_core
     pn_core
+    awgn_core
+    wfm_synth_core
+    lo_core
+    wfm_dsp_core
+    wfm_frame_core
+    cvt_core
+    gold_core
     ${JM_MATH_LIBRARY})
 target_include_directories(
   bench_ratesync_core PRIVATE ${CMAKE_SOURCE_DIR}/native/inc

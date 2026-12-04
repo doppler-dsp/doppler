@@ -37,8 +37,9 @@ extern "C"
 
   enum
   {
-    RATESYNC_TED_GARDNER = 0, 
-    RATESYNC_TED_DTTL    = 1  
+    RATESYNC_TED_GARDNER    = 0, 
+    RATESYNC_TED_DTTL       = 1, 
+    RATESYNC_TED_DERIVATIVE = 2  
   };
 
   enum
@@ -149,8 +150,8 @@ extern "C"
   void dp_ratesync_loop_set_cascade (ratesync_loop_t *l, double term_rate,
                                   size_t prime_taps);
 
-  void dp_ratesync_loop_bind_cascade (ratesync_loop_t             *l,
-                                   const dp_RateConverter_state_t *rc);
+  int dp_ratesync_loop_bind_cascade (ratesync_loop_t                *l,
+                                     const dp_RateConverter_state_t *rc);
 
   void dp_ratesync_loop_reset (ratesync_loop_t *l);
 
@@ -189,11 +190,13 @@ extern "C"
   void dp_ratesync_loop_tlm_flush (const ratesync_loop_t *l);
 
 /* ── Serializable state — the loop alone (nested by every owner) ───────────
- * Envelope, this loop's running scalars, then the loop filter's own
- * self-validating sub-blob. Config (sps/m/term_rate/prime_taps/bn/zeta/ted)
- * is restored by the owner's create() and never packed. */
+ * Envelope, the detector (a reject key), this loop's running scalars, then
+ * the loop filter's own self-validating sub-blob. The rest of the config
+ * (sps/m/term_rate/prime_taps/bn/zeta) is restored by the owner's create()
+ * and never packed. */
 #define RATESYNC_LOOP_STATE_MAGIC DP_FOURCC ('R', 'S', 'L', 'P')
-#define RATESYNC_LOOP_STATE_VERSION 3u /* v3: the lifecycle (state,
+#define RATESYNC_LOOP_STATE_VERSION 4u /* v4: the detector (ted), a reject
+                                        * key; v3: the lifecycle (state,
                                         * presence, had_lock, miss_run,
                                         * seed_left); v2: the TED
                                         * normaliser is a construct-time
@@ -236,11 +239,23 @@ extern "C"
   }
 
 #ifndef __cplusplus
+  /* C only: the C99 complex library (dp_complex.h, "From C++"). */
+  JM_FORCEINLINE double
+  derivative_ted (float _Complex on, float _Complex dy, double cu)
+  {
+    return cu
+           * (double)(crealf (on) * crealf (dy) + cimagf (on) * cimagf (dy));
+  }
+#endif /* !__cplusplus */
+
+#ifndef __cplusplus
   /* C only: the body uses the C99 complex library, which C++ does not have
      (dp_complex.h, "From C++"). A C++ caller uses dp_ratesync_steps(). */
+
   JM_FORCEINLINE JM_HOT int
-  ratesync_loop_take_output (ratesync_loop_t *s, float _Complex y,
-                             float _Complex *y_out, int ted)
+  ratesync_loop_take_pair (ratesync_loop_t *s, float _Complex y,
+                           float _Complex dy, double cu, float _Complex *y_out,
+                           int ted)
   {
     /* Newest-first ring: ring[0] is this output, ring[m/2] the gate. */
     const size_t half = s->m >> 1;
@@ -291,7 +306,11 @@ extern "C"
       }
 
     double num;
-    if (ted == RATESYNC_TED_DTTL)
+    if (ted == RATESYNC_TED_DERIVATIVE)
+      /* the on-time strobe alone: c_u y is the unit-noise arm, dy its
+         derivative bank, both at the arm the strobe read */
+      num = derivative_ted (on, dy, cu);
+    else if (ted == RATESYNC_TED_DTTL)
       num = dttl_ted (mid, on, s->prev_on);
     else
       num = gardner_ted (mid, on - s->prev_on);
@@ -376,6 +395,13 @@ extern "C"
     *y_out     = on;
     return 1;
   }
+
+  JM_FORCEINLINE JM_HOT int
+  ratesync_loop_take_output (ratesync_loop_t *s, float _Complex y,
+                             float _Complex *y_out, int ted)
+  {
+    return ratesync_loop_take_pair (s, y, 0.0f, 0.0, y_out, ted);
+  }
 #endif /* !__cplusplus */
 
 #ifndef __cplusplus
@@ -401,16 +427,33 @@ extern "C"
        an acquisition transient steered past it is held there. */
     float _Complex ys[RATESYNC_FOLD_MAX];
     int            n_pre = 0;
-    size_t         n     = dp_RateConverter_execute_ctrl_push_tap (
-        s->mf, x, s->loop.ctrl, ys, sizeof (ys) / sizeof (ys[0]), NULL,
-        &n_pre);
-    /* Where the stream is, for a seed: the inputs taken and the ones the
-       terminal stage has been handed (dp_ratesync_seed()). */
-    s->in_count++;
-    s->term_in += (uint64_t)n_pre;
-    int emitted = 0;
-    for (size_t oi = 0; oi < n; oi++)
-      emitted |= ratesync_loop_take_output (&s->loop, ys[oi], y_out, ted);
+    int            emitted = 0;
+    if (ted == RATESYNC_TED_DERIVATIVE)
+      {
+        float _Complex dys[RATESYNC_FOLD_MAX];
+        uint32_t       arms[RATESYNC_FOLD_MAX];
+        double         cus[RATESYNC_FOLD_MAX];
+        size_t         n = dp_RateConverter_execute_ctrl_push_pair (
+            s->mf, x, s->loop.ctrl, ys, dys, arms, cus,
+            sizeof (ys) / sizeof (ys[0]), NULL, &n_pre);
+        s->in_count++;
+        s->term_in += (uint64_t)n_pre;
+        for (size_t oi = 0; oi < n; oi++)
+          emitted |= ratesync_loop_take_pair (&s->loop, ys[oi], dys[oi],
+                                              cus[oi], y_out, ted);
+      }
+    else
+      {
+        size_t n = dp_RateConverter_execute_ctrl_push_tap (
+            s->mf, x, s->loop.ctrl, ys, sizeof (ys) / sizeof (ys[0]), NULL,
+            &n_pre);
+        /* Where the stream is, for a seed: the inputs taken and the ones
+           the terminal stage has been handed (dp_ratesync_seed()). */
+        s->in_count++;
+        s->term_in += (uint64_t)n_pre;
+        for (size_t oi = 0; oi < n; oi++)
+          emitted |= ratesync_loop_take_output (&s->loop, ys[oi], y_out, ted);
+      }
     if (JM_UNLIKELY (s->loop.state != RATESYNC_TRACKING))
       dp_ratesync_acquire_push (s, x);
     return emitted;
@@ -483,7 +526,7 @@ extern "C"
  * scalars of its own; config (sps/pulse/beta/span/m/num_phases/bn/zeta/ted) is
  * restored by create() and never packed. */
 #define RATESYNC_STATE_MAGIC DP_FOURCC ('R', 'A', 'T', 'S')
-#define RATESYNC_STATE_VERSION 3u /* v3: the acquisition (its two settings, the stream counts, the estimator's child blob); v2: running state moved into the loop */
+#define RATESYNC_STATE_VERSION 4u /* v4: the loop child carries its detector (RATESYNC_LOOP_STATE_VERSION 4); v3: the acquisition (its two settings, the stream counts, the estimator's child blob); v2: running state moved into the loop */
 
   size_t dp_ratesync_state_bytes (const dp_ratesync_state_t *state);
   void dp_ratesync_get_state (const dp_ratesync_state_t *state, void *blob);

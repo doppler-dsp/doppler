@@ -552,8 +552,6 @@ add_subdirectory(native/src/gold)
 add_subdirectory(native/src/wfm_synth)
 target_sources(doppler_lib PRIVATE $<TARGET_OBJECTS:wfm_dsp_core>)
 target_sources(doppler_lib_static PRIVATE $<TARGET_OBJECTS:wfm_dsp_core>)
-target_sources(doppler_lib PRIVATE $<TARGET_OBJECTS:wfm_synth_core>)
-target_sources(doppler_lib_static PRIVATE $<TARGET_OBJECTS:wfm_synth_core>)
 add_subdirectory(native/src/pn)
 add_subdirectory(native/src/mpsk_receiver)
 add_subdirectory(native/src/carrier_nda)
@@ -561,6 +559,8 @@ add_subdirectory(native/src/carrier_mpsk)
 target_sources(doppler_lib PRIVATE $<TARGET_OBJECTS:carrier_mpsk_core>)
 target_sources(doppler_lib_static PRIVATE $<TARGET_OBJECTS:carrier_mpsk_core>)
 add_subdirectory(native/src/ratesync)
+target_sources(doppler_lib PRIVATE $<TARGET_OBJECTS:wfm_synth_core>)
+target_sources(doppler_lib_static PRIVATE $<TARGET_OBJECTS:wfm_synth_core>)
 target_sources(doppler_lib PRIVATE $<TARGET_OBJECTS:ratesync_core>)
 target_sources(doppler_lib_static PRIVATE $<TARGET_OBJECTS:ratesync_core>)
 add_subdirectory(native/src/symsync)
@@ -1393,6 +1393,55 @@ target_include_directories(test_dp_tx
                                    ${CMAKE_SOURCE_DIR}/native/tests)
 target_compile_options(test_dp_tx PRIVATE -O2)
 add_test(NAME test_dp_tx COMMAND test_dp_tx)
+
+# native/tests/dp_front_test.h is the averaged front end two timing harnesses
+# take their stimulus and its truth from. Its blocks are held to the whole
+# stream byte for byte, and its closed-form symbol centers to a lone symbol's
+# centroid at both ends of a 60 s stream, with no receiver in either.
+add_executable(test_dp_front native/tests/test_dp_front.c)
+target_link_libraries(test_dp_front PRIVATE doppler_lib_static ${DP_MATH_LIBRARY})
+target_include_directories(test_dp_front
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/tests)
+target_compile_options(test_dp_front PRIVATE -O2)
+add_test(NAME test_dp_front COMMAND test_dp_front)
+
+# Where the shared RateSync instrument says a symbol was read, against a slow
+# tone's phase, for a symbol that is the first to the fourth output of one
+# input.
+add_executable(test_ratesync_readout
+               native/tests/ratesync/test_ratesync_readout.c)
+target_link_libraries(test_ratesync_readout
+                      PRIVATE doppler_lib_static ${DP_MATH_LIBRARY})
+target_include_directories(test_ratesync_readout
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/tests)
+target_compile_options(test_ratesync_readout PRIVATE -O2)
+add_test(NAME test_ratesync_readout COMMAND test_ratesync_readout)
+
+# One RateSync run's verdict from its record, on records built by hand: each
+# bad one must fail, by the field that names it.
+add_executable(test_ratesync_score
+               native/tests/ratesync/test_ratesync_score.c)
+target_link_libraries(test_ratesync_score
+                      PRIVATE doppler_lib_static ${DP_MATH_LIBRARY})
+target_include_directories(test_ratesync_score
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/tests)
+target_compile_options(test_ratesync_score PRIVATE -O2)
+add_test(NAME test_ratesync_score COMMAND test_ratesync_score)
+
+# The RateSync instrument's averaged rectangle: its noise level, its symbols
+# and what it refuses.
+add_executable(test_ratesync_signal
+               native/tests/ratesync/test_ratesync_signal.c)
+target_link_libraries(test_ratesync_signal
+                      PRIVATE doppler_lib_static ${DP_MATH_LIBRARY})
+target_include_directories(test_ratesync_signal
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/tests)
+target_compile_options(test_ratesync_signal PRIVATE -O2)
+add_test(NAME test_ratesync_signal COMMAND test_ratesync_signal)
 
 # native/tests/dp_sym_test.h is the truth-free symbol-quality layer five test
 # files score every receiver through. It is thin -- most entries forward to

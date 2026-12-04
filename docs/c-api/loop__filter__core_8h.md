@@ -61,11 +61,13 @@ _Second-order proportional-integral loop filter — the shared engine of every t
 | ---: | :--- |
 |  int | [**dp\_loop\_filter\_configure**](#function-dp_loop_filter_configure) ([**dp\_loop\_filter\_state\_t**](structdp__loop__filter__state__t.md) \* state, double bn, double zeta, double t) <br>_Retune the loop gains_ `kp` _/_`ki` _for a new (bn, zeta, t) without disturbing the integrator._ |
 |  [**dp\_loop\_filter\_state\_t**](structdp__loop__filter__state__t.md) \* | [**dp\_loop\_filter\_create**](#function-dp_loop_filter_create) (double bn, double zeta, double t) <br>_Create a second-order loop filter whose closed loop has noise bandwidth_ `bn` _, for a loop whose rest has unit gain._ |
+|  double | [**dp\_loop\_filter\_delivered\_bandwidth**](#function-dp_loop_filter_delivered_bandwidth) (double bn, double zeta, double k, double delay) <br>_The noise bandwidth a loop of detector gain_ `k` _and a delay of_`delay` _updates delivers, from the discrete loop's own transfer function._ |
 |  void | [**dp\_loop\_filter\_destroy**](#function-dp_loop_filter_destroy) ([**dp\_loop\_filter\_state\_t**](structdp__loop__filter__state__t.md) \* state) <br>_Destroy a loop\_filter instance and release all memory._  |
 |  int | [**dp\_loop\_filter\_embedded\_ok**](#function-dp_loop_filter_embedded_ok) (const [**dp\_loop\_filter\_state\_t**](structdp__loop__filter__state__t.md) \* s) <br>_Whether a filter EMBEDDED by value is one its owner could hold: the all-zero struct of an embedding not yet seeded, or one_ [_**dp\_loop\_filter\_state\_ok()**_](loop__filter__core_8h.md#function-dp_loop_filter_state_ok) _accepts._ |
 |  int | [**dp\_loop\_filter\_fll\_bn\_ok**](#function-dp_loop_filter_fll_bn_ok) (double bn\_fll) <br>_The domain of a first-order FLL-assist bandwidth:_ `bn_fll >= 0` _with a finite gain_`4 * bn_fll` _._ |
 |  void | [**dp\_loop\_filter\_get\_state**](#function-dp_loop_filter_get_state) (const [**dp\_loop\_filter\_state\_t**](structdp__loop__filter__state__t.md) \* state, void \* blob) <br>_Serialize the loop state into_ `blob` _. Writes the whole struct: gains, integrator, bn, zeta and t._ |
 |  void | [**dp\_loop\_filter\_init**](#function-dp_loop_filter_init) ([**dp\_loop\_filter\_state\_t**](structdp__loop__filter__state__t.md) \* state, double bn, double zeta, double t) <br>_Initialise a loop filter in place (no allocation)._  |
+|  double | [**dp\_loop\_filter\_noise\_bandwidth**](#function-dp_loop_filter_noise_bandwidth) (const [**dp\_loop\_filter\_state\_t**](structdp__loop__filter__state__t.md) \* s, double k, double delay) <br>[_**dp\_loop\_filter\_delivered\_bandwidth()**_](loop__filter__core_8h.md#function-dp_loop_filter_delivered_bandwidth) _of THIS filter: its own_`bn` _and_`zeta` _, in_`bn` _'s own units._ |
 |  int | [**dp\_loop\_filter\_params\_ok**](#function-dp_loop_filter_params_ok) (double bn, double zeta, double t) <br>_The domain the loop's gains are defined on:_ `bn >= 0` _,_`zeta > 0` _,_`t > 0` _, all three finite, and gains that come out finite._ |
 |  void | [**dp\_loop\_filter\_reset**](#function-dp_loop_filter_reset) ([**dp\_loop\_filter\_state\_t**](structdp__loop__filter__state__t.md) \* state) <br>_Zero the integrator memory while keeping the configured gains._  |
 |  int | [**dp\_loop\_filter\_set\_state**](#function-dp_loop_filter_set_state) ([**dp\_loop\_filter\_state\_t**](structdp__loop__filter__state__t.md) \* state, const void \* blob) <br>_Restore state; DP\_OK, or DP\_ERR\_INVALID if the blob is refused. The envelope (magic, version, endianness, size) is checked, then the payload is decoded into a temporary and accepted only when_ [_**dp\_loop\_filter\_state\_ok()**_](loop__filter__core_8h.md#function-dp_loop_filter_state_ok) _accepts it_ _the gains, bn, zeta and t that create() would refuse are refused (doppler#2641). The integrator is not checked: a NaN in it is garbage in (doppler#2128). An accepted payload is copied over the whole struct._ |
@@ -285,6 +287,55 @@ Caller must call [**dp\_loop\_filter\_destroy()**](loop__filter__core_8h.md#func
 
 
 
+### function dp\_loop\_filter\_delivered\_bandwidth 
+
+_The noise bandwidth a loop of detector gain_ `k` _and a delay of_`delay` _updates delivers, from the discrete loop's own transfer function._
+```C++
+double dp_loop_filter_delivered_bandwidth (
+    double bn,
+    double zeta,
+    double k,
+    double delay
+) 
+```
+
+
+
+The loop is the filter of [**dp\_loop\_filter\_init()**](loop__filter__core_8h.md#function-dp_loop_filter_init) (with `t = 1`: `bn` is normalized to the UPDATE rate), a detector whose small-signal slope is `k` (the nominal gain is 1), an oscillator that integrates the control, and a delay of `delay` updates between the oscillator and the detector. With `u = exp(-j 2 pi f)`, the filter's gains `kp`, `ki`,  At `k = 1`, `delay = 0` this is the number loop\_filter\_noise\_bw.c checks against the loop's own impulse response (Parseval), and it exceeds `bn` by the fractional `16 zeta^2 / (4 zeta^2 + 1)^2 * bn`. A smaller `k` narrows the loop: at `zeta = 0.707` the continuous-loop closed form is `Bn / bn = (2 k + 1) / 3`. A fractional `delay` enters as the phase factor `u^delay` (magnitude 1): it is not a simulable half-update delay, it is the loop's response to one.
+
+
+What it assumes: the loop is stable (it is, for the gains of any `bn*t` this library builds, up to `k` of a few and `delay` of a few updates), and linear. A loop the detector's slope makes nonlinear has no single `k:` [**dp\_loop\_bn\_twin()**](measure__core_8h.md#function-dp_loop_bn_twin) measures what such a loop delivers.
+
+
+The integral is a trapezoid on `ceil (100 / bn)` points (at least 4096), so the grid resolves the loop's own bandwidth and the answer is exact to better than 1e-6 of itself.
+
+
+
+
+**Parameters:**
+
+
+* `bn` Loop noise bandwidth, normalized cycles/update, &gt; 0. 
+* `zeta` Damping factor, &gt; 0. 
+* `k` Detector slope (1 = nominal), &gt; 0. 
+* `delay` Delay in updates, &gt;= 0. 
+
+
+
+**Returns:**
+
+The delivered one-sided noise bandwidth, cycles/update; NaN for an argument outside the domain. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_loop\_filter\_destroy 
 
 _Destroy a loop\_filter instance and release all memory._ 
@@ -444,6 +495,59 @@ Computes `kp` / `ki` from the loop noise bandwidth `bn` (normalized, cycles/samp
 * `bn` Loop noise bandwidth, normalized cycles/sample (&gt;= 0). 
 * `zeta` Damping factor (typically 0.707), &gt; 0. 
 * `t` Update period in samples (&gt; 0). 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_loop\_filter\_noise\_bandwidth 
+
+[_**dp\_loop\_filter\_delivered\_bandwidth()**_](loop__filter__core_8h.md#function-dp_loop_filter_delivered_bandwidth) _of THIS filter: its own_`bn` _and_`zeta` _, in_`bn` _'s own units._
+```C++
+double dp_loop_filter_noise_bandwidth (
+    const dp_loop_filter_state_t * s,
+    double k,
+    double delay
+) 
+```
+
+
+
+The loop is the one the state describes (update period `t`): the answer is the delivered one-sided noise bandwidth in cycles per SAMPLE, the unit of `bn`, so at `k = 1`, `delay = 0` it is a little above `s->bn`. One line over the free function; there is no second copy of the formula.
+
+
+
+```C++
+>>> from doppler.track import LoopFilter
+>>> lf = LoopFilter(bn=0.005, zeta=0.707, t=1.0)
+>>> round(lf.noise_bandwidth() / 0.005, 3)   # a little wider than bn
+1.004
+>>> round(lf.noise_bandwidth(k=0.8), 6)      # a detector at 0.8 of nominal
+0.004348
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `s` The filter. Non-NULL. 
+* `k` Detector slope (1 = nominal), &gt; 0. 
+* `delay` Delay in updates, &gt;= 0. 
+
+
+
+**Returns:**
+
+The delivered noise bandwidth, cycles/sample; NaN outside the domain. 
+
 
 
 

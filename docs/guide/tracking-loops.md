@@ -722,6 +722,9 @@ eye is wide open. And check `clipped` at least once against real input — the
 cascade inherits its CIC's input bound (4.0 as built), and overdriving it costs ~25 dB
 with a perfectly healthy lock.
 
+The [two-detector gallery page](../gallery/ratesync-ted.md) shows the loop's
+telemetry on one noisy BPSK signal, with `ted="derivative"` and Gardner.
+
 From C the lifecycle is create, feed, read the lock, destroy. This is
 `native/examples/ratesync_demo.c`, which recovers a rectangular-pulse
 stream and checks its own eye:
@@ -734,6 +737,37 @@ Both pulses lock at every `m`. With `pulse="iandd"` a small `m` costs
 error-vector magnitude, not lock: it is largest at `m = 2`, smaller at
 `m = 4` and gone at `m = 6` and `8` on a noiseless stream at 8 samples a
 symbol. The RRC reads the same at every `m`.
+
+### The derivative detector (opt-in, not certified)
+
+`ted="derivative"` swaps Gardner for a detector that reads the converter's own
+derivative bank at the on-time strobe, `Re{conj(c_u y) dy}`, and divides it by
+its slope from the converter's tables, so `bn` is set the same way as for the
+other two detectors. Gardner stays the default.
+
+```python
+from doppler.track import RateSync
+
+rx_sync = RateSync(sps=8.0, pulse="iandd", m=8, bn=0.005, ted="derivative")
+```
+
+What a caller has to know before choosing it:
+
+- **It does not start itself.** Configure the acquisition
+    (`configure_acquisition`) or `seed()` it near the eye; from far away it is
+    not claimed to pull in.
+- **Where it is tested:** random data on the root-raised cosine at `m = 2`,
+    at 8 and 4 samples a symbol, and the rectangle, noiseless, at 8 samples
+    a symbol, `m = 4` and `8`. Nothing claims it elsewhere, and nothing claims it tracks through long runs of unchanging
+    symbols ([#3526](https://github.com/doppler-dsp/doppler/issues/3526)).
+- **The bandwidth it delivers is not measured**
+    ([#3525](https://github.com/doppler-dsp/doppler/issues/3525)): compare it
+    with Gardner only at the same `bn`, and do not read its lower jitter as a
+    better detector at the same bandwidth.
+- **Its error goes as the amplitude squared**, as Gardner's does; its
+    settings assume unit symbol amplitude.
+- A plan whose tables have no stable zero is **refused at create**; there is
+    no fallback to Gardner.
 
 `SymbolSync` remains the answer when the matched filter is one this family does
 not build, or when the front end is already at a small integer `sps` and a

@@ -77,6 +77,89 @@ check_wn (double bn, double zeta, double t)
 }
 
 /**
+ * @brief dp_loop_filter_delivered_bandwidth() against the loop's own impulse
+ *        response (Parseval), which shares nothing with the function but the
+ *        gains.
+ *
+ * The loop e[n] = K (x[n] - phi[n - d]); phi[n+1] = phi[n] + step (e[n])
+ * driven by a unit impulse has phi = h, the closed-loop impulse response H
+ * (the detector gain K scales the error, not the input), so
+ * Bn = 0.5 sum h^2 exactly (integer d: 0, 1, 2). Checked at K = 1, 0.8, 0.5
+ * and d = 0, 1, 2, two dampings and two bandwidths, to 1e-4 (the sum's own
+ * truncation). Known values: K = 1, d = 0 at bn 0.005 is bn times
+ * 1 + 16 zeta^2 / (4 zeta^2 + 1)^2 bn (the header's law); a half-gain loop is
+ * the closed form (2 K + 1) / 3 bn within 3%. The domain: NaN outside it.
+ * Sabotage, each red here: K dropped, the delay dropped, `u^(1 + d)` taken as
+ * `u^d`, the 1/2 of the one-sided integral dropped.
+ */
+static void
+test_noise_bandwidth (void)
+{
+  const double bns[] = { 0.005, 0.02 }, zs[] = { 0.707, 1.5 };
+  const double ks[] = { 1.0, 0.8, 0.5 };
+  const int    ds[] = { 0, 1, 2 };
+  for (size_t a = 0; a < 2; a++)
+    for (size_t b = 0; b < 2; b++)
+      for (size_t c = 0; c < 3; c++)
+        for (size_t d = 0; d < 3; d++)
+          {
+            dp_loop_filter_state_t lf = { 0 };
+            dp_loop_filter_init (&lf, bns[a], zs[b], 1.0);
+            enum
+            {
+              NN = 400000
+            };
+            static double h[NN];
+            double        phi = 0.0, sum2 = 0.0;
+            for (int n = 0; n < NN; n++)
+              {
+                h[n] = phi;
+                sum2 += phi * phi;
+                const double fb = (n >= ds[d]) ? h[n - ds[d]] : 0.0;
+                const double e  = ks[c] * ((n == 0 ? 1.0 : 0.0) - fb);
+                phi += dp_loop_filter_step (&lf, e);
+              }
+            const double got = dp_loop_filter_delivered_bandwidth (
+                bns[a], zs[b], ks[c], (double)ds[d]);
+            DP_CHECK (fabs (got / (0.5 * sum2) - 1.0) < 1e-4);
+          }
+  /* known values */
+  const double z   = 0.707;
+  const double law = 1.0 + 16.0 * z * z / pow (4.0 * z * z + 1.0, 2.0) * 0.005;
+  DP_CHECK (fabs (dp_loop_filter_delivered_bandwidth (0.005, z, 1.0, 0.0)
+                      / 0.005 / law
+                  - 1.0)
+            < 5e-5);
+  DP_CHECK_NEAR (dp_loop_filter_delivered_bandwidth (0.005, z, 0.8, 0.0),
+                 0.004348, 2e-6);
+  DP_CHECK (fabs (dp_loop_filter_delivered_bandwidth (0.005, z, 0.5, 0.0)
+                      / 0.005 / ((2.0 * 0.5 + 1.0) / 3.0)
+                  - 1.0)
+            < 0.03);
+  /* the delay widens it a little and is monotone */
+  DP_CHECK (dp_loop_filter_delivered_bandwidth (0.005, z, 0.8, 0.5)
+            > dp_loop_filter_delivered_bandwidth (0.005, z, 0.8, 0.0));
+  DP_CHECK (dp_loop_filter_delivered_bandwidth (0.005, z, 0.8, 1.0)
+            > dp_loop_filter_delivered_bandwidth (0.005, z, 0.8, 0.5));
+  /* the object's own form: its bn and zeta, in bn's units (t = 4 here) */
+  {
+    dp_loop_filter_state_t lf = { 0 };
+    dp_loop_filter_init (&lf, 0.002, z, 4.0);
+    DP_CHECK (
+        fabs (dp_loop_filter_noise_bandwidth (&lf, 0.8, 1.0)
+              - dp_loop_filter_delivered_bandwidth (0.008, z, 0.8, 1.0) / 4.0)
+        < 1e-15);
+    DP_CHECK (isnan (dp_loop_filter_noise_bandwidth (&lf, 0.0, 0.0)));
+  }
+  /* the domain */
+  DP_CHECK (isnan (dp_loop_filter_delivered_bandwidth (0.0, z, 1.0, 0.0)));
+  DP_CHECK (isnan (dp_loop_filter_delivered_bandwidth (0.005, 0.0, 1.0, 0.0)));
+  DP_CHECK (isnan (dp_loop_filter_delivered_bandwidth (0.005, z, 0.0, 0.0)));
+  DP_CHECK (isnan (dp_loop_filter_delivered_bandwidth (0.005, z, 1.0, -1.0)));
+  DP_CHECK (isnan (dp_loop_filter_delivered_bandwidth (NAN, z, 1.0, 0.0)));
+}
+
+/**
  * @brief dp_loop_filter_settle_time() against the loop itself.
  *
  * The filter closed around a unit-gain integrator, given a phase step of 1:
@@ -622,6 +705,7 @@ main (void)
   }
 
   test_settle_time ();
+  test_noise_bandwidth ();
 
   DP_TEST_END ("test_loop_filter_core");
 }

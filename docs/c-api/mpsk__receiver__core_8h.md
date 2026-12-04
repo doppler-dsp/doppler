@@ -153,7 +153,7 @@ _Pulse-shaped M-PSK receiver: a tuned matched front end and two loops._ [More...
 | Type | Name |
 | ---: | :--- |
 | define  | [**MPSK\_RECEIVER\_R\_STATE\_MAGIC**](mpsk__receiver__core_8h.md#define-mpsk_receiver_r_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('M', 'P', 'S', 'R')`<br> |
-| define  | [**MPSK\_RECEIVER\_R\_STATE\_VERSION**](mpsk__receiver__core_8h.md#define-mpsk_receiver_r_state_version)  `3u /\* v3: packs the carrier centre \*/`<br> |
+| define  | [**MPSK\_RECEIVER\_R\_STATE\_VERSION**](mpsk__receiver__core_8h.md#define-mpsk_receiver_r_state_version)  `/* multi line expression */`<br> |
 | define  | [**MPSK\_RECEIVER\_STATE\_MAGIC**](mpsk__receiver__core_8h.md#define-mpsk_receiver_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('M', 'P', 'S', 'K')`<br> |
 | define  | [**MPSK\_RECEIVER\_STATE\_VERSION**](mpsk__receiver__core_8h.md#define-mpsk_receiver_state_version)  `/* multi line expression */`<br> |
 
@@ -2156,7 +2156,7 @@ State-blob envelope magic for the real-IF face ("MPSR"); a blob from one face is
 ### define MPSK\_RECEIVER\_R\_STATE\_VERSION 
 
 ```C++
-#define MPSK_RECEIVER_R_STATE_VERSION `3u /* v3: packs the carrier centre */`
+#define MPSK_RECEIVER_R_STATE_VERSION `/* multi line expression */`
 ```
 
 

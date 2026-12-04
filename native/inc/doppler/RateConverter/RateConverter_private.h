@@ -216,6 +216,60 @@ int dp_rc_reader_output_model (const dp_rc_reader_t *r, size_t n_out,
                                double *resp, double *cov, uint32_t *arm,
                                double *es);
 
+/**
+ * @brief The derivative detector's zero and slope at lock, from the
+ *        converter's tables: what RATESYNC_TED_DERIVATIVE divides by.
+ *
+ * The detector reads `e = Re{ conj(c_u y) dy }` on an on-time strobe:
+ * `c_u y` the unit-noise arm and `dy` its derivative bank
+ * (dp_RateConverter_execute_ctrl_push_pair()). For independent symbols of
+ * unit power, its mean is a function of `delta`, how many symbols the
+ * strobe reads past the symbol's center on the timeline
+ * dp_RateConverter_get_data_eye() uses (an output's `at` in
+ * dp_RateConverter_output_model()), averaged over the arms and the places in them as a loop steered
+ * across them visits them, with every neighbor the arm reaches counted.
+ * `*zero` is where that mean is 0, found from the data eye
+ * (dp_RateConverter_get_data_eye()); `*slope` is its derivative there, in
+ * error per symbol of delta. A stable zero has a negative slope: a strobe
+ * late of the symbol reads a negative error.
+ *
+ * Computed per call from the tables, as the data eye is: read once, when
+ * a detector is built.
+ *
+ * @param s      Must be non-NULL.
+ * @param zero   Receives the zero, in symbols; may be NULL.
+ * @param slope  Receives the slope there; may be NULL.
+ * @return DP_OK; DP_ERR_INVALID for a converter with no derivative tables
+ *         or no stable zero near the data eye; DP_ERR_MEMORY.
+ */
+int dp_RateConverter_derivative_ted (const dp_RateConverter_state_t *s,
+                                     double *zero, double *slope);
+
+/**
+ * @brief The derivative detector's mean error at stated places, from the
+ *        converter's tables: the curve dp_RateConverter_derivative_ted()
+ *        finds the zero and slope of.
+ *
+ * `e[i]` is the mean of `Re{ conj(c_u y) dy }` with the strobe `delta[i]`
+ * symbols past the symbol's center, on the same timeline, the same walk
+ * and the same averaging as dp_RateConverter_derivative_ted(): independent
+ * symbols of unit power, every neighbor the arm reaches counted, meaned
+ * over the arms and the places in them as a loop steered across them
+ * visits them. For a pin or a validator that holds a measured error curve
+ * to the tables.
+ *
+ * @param s      Must be non-NULL.
+ * @param n      How many places.
+ * @param delta  `n` places, in symbols.
+ * @param e      Receives `n` mean errors.
+ * @return DP_OK; DP_ERR_INVALID for a converter with no derivative tables;
+ *         DP_ERR_MEMORY.
+ */
+int dp_RateConverter_derivative_error (const dp_RateConverter_state_t *s,
+                                       size_t n, const double *delta,
+                                       double *e);
+
+
 #ifdef __cplusplus
 }
 #endif

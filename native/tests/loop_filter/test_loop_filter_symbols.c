@@ -23,6 +23,7 @@ __attribute__((used))
 #endif
 #endif
 const jm_any_fn jm_bound_symbols_loop_filter[] = {
+    (jm_any_fn)dp_loop_filter_noise_bandwidth,
     (jm_any_fn)dp_loop_filter_create,
     (jm_any_fn)dp_loop_filter_destroy,
     (jm_any_fn)dp_loop_filter_configure,

@@ -202,6 +202,44 @@ class LoopFilter:
 
         """
 
+    def noise_bandwidth(self, k: float = 1.0, delay: float = 0.0) -> float:
+        """The noise bandwidth this loop delivers for a detector of slope `k`
+        (1 = nominal) and a delay of `delay` updates: the discrete loop's own
+        transfer function integrated over 0 to 1/2, in `bn`'s units (cycles per
+        sample). A little above `bn` at k = 1, delay = 0; `(2 k + 1) / 3 * bn`
+        is the closed form at zeta 0.707. NaN outside the domain (k <= 0, delay
+        < 0).
+
+        The loop is the one the state describes (update period `t`): the answer
+        is the delivered one-sided noise bandwidth in cycles per SAMPLE, the
+        unit of `bn`, so at `k = 1`, `delay = 0` it is a little above `s->bn`.
+        One line over the free function; there is no second copy of the
+        formula.
+
+        Parameters
+        ----------
+        k : float, default 1.0
+            Detector slope (1 = nominal), > 0.
+        delay : float, default 0.0
+            Delay in updates, >= 0.
+
+        Returns
+        -------
+        float
+            The delivered noise bandwidth, cycles/sample; NaN outside the
+            domain.
+
+        Examples
+        --------
+        >>> from doppler.track import LoopFilter
+        >>> lf = LoopFilter(bn=0.005, zeta=0.707, t=1.0)
+        >>> round(lf.noise_bandwidth() / 0.005, 3)   # a little wider than bn
+        1.004
+        >>> round(lf.noise_bandwidth(k=0.8), 6)      # a detector at 0.8 of nominal
+        0.004348
+
+        """
+
     def reset(self) -> None:
         """Zero the integrator; keep the configured gains.
 
@@ -3227,17 +3265,26 @@ class RateSync:
         Loop noise bandwidth, normalised to the symbol rate, of the closed loop
         given a unit-slope detector (see LoopFilter). The detector is
         normalised by its own slope against the pulse, which makes the slope 1
-        at UNIT symbol amplitude only: Gardner's goes as the amplitude squared
-        and DTTL's as the amplitude, so a quarter-amplitude stream runs a
-        Gardner loop at 1/16 of `bn`.
+        at UNIT symbol amplitude only: Gardner's and the derivative detector's
+        go as the amplitude squared and DTTL's as the amplitude, so a
+        quarter-amplitude stream runs a Gardner loop at 1/16 of `bn`.
     zeta : float, default 0.707
         Damping factor (1.0 = critical; 0.707 usual).
-    ted : Literal["gardner", "dttl"], default "gardner"
-        Timing-error detector: "gardner" (blind, works for any constellation)
-        or "dttl" (decision-directed sign-sign Data Transition Tracking Loop;
-        lower self-noise near lock but degrades faster at low SNR. BPSK/QPSK
-        only -- invalid for 8PSK/QAM).
-        One of ``"gardner"``, ``"dttl"``.
+    ted : Literal["gardner", "dttl", "derivative"], default "gardner"
+        Timing-error detector: "gardner" (the default; blind, works for any
+        constellation), "dttl" (decision-directed sign-sign Data Transition
+        Tracking Loop; lower self-noise near lock but degrades faster at low
+        SNR. BPSK/QPSK only -- invalid for 8PSK/QAM) or "derivative" (opt-in,
+        not certified: Re{conj(c_u y) dy} on the converter's derivative bank at
+        the on-time strobe, on the symbol-scaled optimum arms instead of the
+        sampled arms, divided by its slope from the converter's tables, so bn
+        is set the same way as for the other two; the bandwidth the loop then
+        delivers is not measured, #3525). A plan whose derivative detector has
+        no slope is refused; nothing falls back to Gardner. It does not start
+        itself: it starts from RateSync's own start or a seed, and pulls in
+        only from near the eye. Nothing claims it tracks through stretches of
+        unchanging symbols. See docs/design/ratesync-timing.md, section 9.2.
+        One of ``"gardner"``, ``"dttl"``, ``"derivative"``.
 
     Raises
     ------
@@ -3245,14 +3292,25 @@ class RateSync:
         If construction fails. The exception message is ``RateSync: invalid
         parameter (need sps >= m, 0 <= beta <= 1, span >= 1, m even in [2, 8],
         num_phases a power of two >= 2, bn >= 0 and zeta > 0 both finite, whose
-        loop gains come out finite)``.
+        loop gains come out finite; ted="derivative" also needs a plan whose
+        detector has a slope)``.
 
     Examples
     --------
-    Create with defaults:
-
+    >>> import numpy as np
     >>> from doppler.track import RateSync
-    >>> obj = RateSync()
+    >>> syms = np.where(np.random.default_rng(3).integers(0, 2, 4000) > 0,
+    ...                 1.0, -1.0)
+    >>> x = np.concatenate([np.zeros(3), np.repeat(syms, 8)]).astype(
+    ...     np.complex64)
+    >>> rs = RateSync(sps=8.0, pulse="iandd", m=8, bn=0.005,
+    ...               ted="derivative")
+    >>> rs.configure_acquisition(128, 0.1)  # 128 symbols, quality 0.1
+    >>> y = np.array(rs.steps(x))
+    >>> rs.lifecycle, rs.valid
+    ('tracking', True)
+    >>> bool(np.all(np.abs(y.real[-1000:]) > 0.9))  # read in the eye
+    True
 
     """
 
@@ -3266,7 +3324,7 @@ class RateSync:
         num_phases: int = 1024,
         bn: float = 0.01,
         zeta: float = 0.707,
-        ted: Literal["gardner", "dttl"] = "gardner",
+        ted: Literal["gardner", "dttl", "derivative"] = "gardner",
     ) -> None: ...
     def steps(
         self,
@@ -3278,10 +3336,10 @@ class RateSync:
         arm its accumulator selects IS the fractional timing delay, so one dot
         product does the rate conversion, the matched filtering and the
         interpolation. Every m-th output is an on-time strobe and the output
-        m/2 back is the transition gate; a Gardner or DTTL detector drives a PI
-        loop that steers the terminal stage's control port. State carries
-        across calls, so contiguous blocks give the same symbols as one large
-        block.
+        m/2 back is the transition gate; a Gardner, DTTL or derivative detector
+        drives a PI loop that steers the terminal stage's control port. State
+        carries across calls, so contiguous blocks give the same symbols as one
+        large block.
 
         ratesync_step() in a loop, with the TED specialised per detector; state
         carries across calls, so contiguous blocks give the same symbols as one

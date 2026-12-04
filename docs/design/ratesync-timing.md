@@ -38,6 +38,28 @@ The design bargain that shapes everything on this page:
 
 Everything else follows from taking that seriously.
 
+**Who uses it, and how.** A caller hands RateSync complex baseband samples
+at any rate a few or more samples a symbol, and gets one symbol a symbol
+period back. A C caller can read `valid` after each symbol and use a
+symbol once `valid` is up for it; a block call returns its symbols and the
+flag as of the last one, so that flag describes the last symbol, not each
+of them. RateSync stands alone, and the same loop sits inside
+`MpskReceiver` and, through it, the DSSS receivers (section 3).
+
+**What it aims for.** At the operating point a caller states, a timing
+error of a 20 dB loop SNR or better (section 9.4, and
+[symsync.md](symsync.md#6-the-loop-snr-rule-and-the-bandwidth-it-gives)'s
+rule), counted as a variance with any steady offset stated beside it, and
+no slip once `valid` is up. Which of these the derivative detector meets
+isn't shown yet (section 9.2).
+
+**The general object.** The caller, or a preset that names one, sets the
+rate, the pulse, `sps`, `m`, `bn`, the Es/N0 it designs for, the
+estimator and the detector. A standard's numbers (CCSDS 415.1 is one) are
+one such configuration, not the object's shape. The plan (section 2) and
+the shared parts (the converter, the loop filter, the estimator) are the
+same for every one.
+
 ______________________________________________________________________
 
 ## 2. Why fuse the matched filter and the interpolator
@@ -526,7 +548,7 @@ follow from them, and the header states the result once it is built:
 
 | question                              | decision                                                                                                     |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| detectors                             | the derivative-bank detector is the default; Gardner and DTTL stay selectable                                |
+| detectors                             | Gardner is the default; the derivative-bank detector and DTTL are opt-in                                     |
 | acquisition                           | a feedforward estimate off the bank by default, and a seed call for a consumer that already knows the timing |
 | input with no stage ahead of the bank | each sample is the waveform's average over its own interval                                                  |
 | the cascade's response                | derived from the stage definitions at construction, never measured through the signal path                   |
@@ -643,10 +665,10 @@ costs Gardner 2.3 dB (section 2). The root-raised cosine keeps its sampled
 arms under every kind (its band already fits the grid); an optimum kind
 puts `c` and `dh` beside them, `c_u = 1 / sqrt(b_u' R b_u)` for the arm
 `b_u` in the bank, and `dh_u` the difference of the unit-noise arms `c_u b_u`
-1/64 of a bank sample either side. RateSync stays on
-Gardner and the sampled arms until the derivative detector lands, which
-moves its least-input default to the derivative detector on the optimum
-arms.
+1/64 of a bank sample either side. RateSync's default is
+Gardner on the sampled arms. The derivative detector on the optimum arms
+is opt-in; certifying it doesn't change the default, and any later change
+of default is its own decision.
 
 **What is built, for the pair.** The matched converter attaches `dh` to its
 terminal Resampler as a second bank of the first's shape
@@ -671,17 +693,150 @@ refuse, since refusing would drop the input. Pinned by
 
 ### 9.2 The detectors
 
-| `ted`                               | error                         | outputs per symbol it needs | on                         |
-| ----------------------------------- | ----------------------------- | --------------------------- | -------------------------- |
-| `RATESYNC_TED_DERIVATIVE` (default) | `Re{ conj(y) dy }`            | 1                           | the optimum `h`, `dh`, `c` |
-| `RATESYNC_TED_GARDNER`              | `Re{ conj(mid) (on - prev) }` | 2                           | the sampled arms           |
-| `RATESYNC_TED_DTTL`                 | sign-sign                     | 2                           | the sampled arms           |
+| `ted`                            | error                         | outputs per symbol it needs | on                         |
+| -------------------------------- | ----------------------------- | --------------------------- | -------------------------- |
+| `RATESYNC_TED_DERIVATIVE`        | `Re{ conj(c y) dy }`          | 1                           | the optimum `h`, `dh`, `c` |
+| `RATESYNC_TED_GARDNER` (default) | `Re{ conj(mid) (on - prev) }` | 2                           | the sampled arms           |
+| `RATESYNC_TED_DTTL`              | sign-sign                     | 2                           | the sampled arms           |
 
 Each is divided by its slope at lock for random data, computed at
 construction from the tables (not measured, not fitted), so `bn` is the
 closed loop's one-sided noise bandwidth as a fraction of the symbol rate
 for any of them. `m` is even for all three: the derivative detector reads
 one output a symbol, and `m = 1` is refused (section 9.1).
+
+Gardner is the default. The derivative detector is opt-in, and it isn't
+certified: what follows says what it is and where it falls short, and
+which parts are derived, which only modeled, and which still open.
+
+#### What the derivative detector reads, symbol by symbol
+
+**What it is.** With `u_t = c_t h_t` the unit-noise arm at timing
+hypothesis `t` and `s` the bank's window,
+
+```text
+e = Re{ conj(u_t' s) (du_t/dt)' s } = (1/2) d/dt |u_t' s|^2
+```
+
+the slope, in the timing hypothesis, of the unit-noise arm's output
+power. Its mean over independent symbols of unit power is what the tables
+compute (`dp_RateConverter_derivative_ted()`, `rc_eye_error`), averaged
+over the arms and the places in them. For symbols `a_n` it is a quadratic
+form,
+
+```text
+E[e | a] = sum_n sum_k a_n a_k M_nk,    M_nk = Re{ conj(u' q_n) (du/dt)' q_k }
+```
+
+with `q_n` the window's response to symbol `n`. Independent symbols keep
+the diagonal, `sum_n M_nn`, which is zero at the eye with the slope the
+loop divides by. The off-diagonal terms are the data pattern's, zero on
+average.
+
+**With no change between symbols, the error isn't zero.** A window that
+holds one symbol's value throughout (a run, or a symbol whose neighbors
+equal it) is flat, `s = a 1`, and then
+
+```text
+e = (1/2) d/dt (u_t' 1)^2    times a^2
+```
+
+the slope of the unit-noise arm's DC gain. That gain,
+`u_t' 1 = c_t (h_t' 1)`, varies with where the symbol's edge falls among
+the input samples: both the unit-noise scale `c_t` and the arm's own DC
+gain do, and neither has been shown to dominate. The tables don't show it
+because they assume independent symbols and so keep only the diagonal
+terms `M_nn`; a flat window is all of `M_nk`, the off-diagonal terms
+included. (Separately,
+the slope averaged over the arms is zero, since the gain is periodic in
+the input sample.) On a stream whose edges hold one place among the input
+samples (a whole number of samples a symbol, or a slow clock), it pushes
+the timing toward points tied to the input grid, up to half an input
+sample from the eye. Gardner's error is zero on such a window, since `on`
+equals `prev`.
+
+**Its slope depends on where the edge falls.** At one edge position the
+random-data curve isn't the tables' average, and neither is its slope: the
+loop runs at `bn_eff = (4 K zeta^2 + 1) / (4 zeta^2 + 1) * bn` for the
+slope `K` at that position (the contract in `loop_filter_core.h`), not at
+`bn`.
+
+**Unchanging symbols are an open limit.** Nothing here claims the
+detector tracks through them: the flat-window error above is not removed,
+and a fix is not designed. It needs an issue before the detector lands.
+
+**Where it can start.** At one edge position the random-data curve has
+stable zeros away from the eye, and a loop started beyond the eye's basin
+settles at one of them. Local models show this; their numbers can't be
+reproduced from the tree yet, so none is given here. The detector can't
+start itself, so a stream it tracks is started by the estimator (section
+9.3), and the estimator's start has to fall inside the eye's basin. That
+isn't shown yet: phase 7's start-up tests are to show it.
+
+**Why build it: against Gardner, on random data.** At the same `bn`
+setting, the derivative detector's timing variance on random data is
+9.28 +- 0.07 dB below Gardner's at 4 dB Es/N0. In 2 dB steps it is lower
+than Gardner's at every step from 2 to 20 dB and higher from 22 to 30 dB,
+where the derivative's levels off and Gardner's keeps falling; 0 dB isn't
+compared, because Gardner slipped there. That is a throwaway local
+prototype: the rectangle at 8 samples a symbol, `m` 8, nominal `bn` 0.005,
+both loops started aligned on the same data and noise, 8 runs of 100,000
+symbols a point. Its table, method and limits are in the
+[measurement record, section 9.2](ratesync-timing-measurements.md#92-the-derivative-detector-against-gardner-on-random-data-2026-12-01-utc).
+It isn't committed and it certifies nothing. The limit the detector is
+held to is section 6's of
+[symsync.md](symsync.md#6-the-loop-snr-rule-and-the-bandwidth-it-gives):
+a 20 dB loop SNR, 0.0159 symbol rms. The prototype's variance is about
+each run's mean, so it doesn't show whether the detector meets a limit
+that counts a steady offset.
+
+**What is measured now** (the derivative detector at 4 dB, the rectangle at
+8 samples a symbol, `m` 8, nominal `bn` 0.005; the numbers and their commands
+are on [the noise-bandwidth page](loop-enbw.md), the runs in
+[its record](loop-enbw-measurements.md)):
+
+- **The noiseless floor, by edge phase.** The closed-loop rms about the eye with
+    no noise is 0.00460, 0.00527, 0.01088, 0.00466, 0.00269, 0.00110, 0.00117 and
+    0.00265 at the front end's start positions 0 to 7 (`front_o`, the edge's
+    fraction of an input sample, one eighth each): a tenfold range, not one
+    number. Gardner's is 0.00014 to 0.00024. Whether it is the data pattern's own
+    noise, scaling with `bn`, is not checked.
+- **The edge-phase dependence at 4 dB.** The rms about the eye runs 0.01277 to
+    0.02118 by the same start position (max - min 0.0083, 95% [0.0071, 0.0095];
+    p = 1.5e-26 against no effect; the whole-sample start shows none). The
+    counted sweep's 0.016164 is the average over phases, which a clock
+    drifting at 1 ppm sweeps through. A receiver whose clock is exact, or very
+    slow, sits at one phase for a long time.
+- **The delivered bandwidth, by edge phase.** From a noisy loop and its
+    noiseless twin, 0.61 to 1.02 of `bn` at 4 dB (average 0.805), 0.53 to 1.02
+    at 7 dB, Gardner 0.91. It is below the bandwidth of a linear loop at the
+    jitter-averaged gain at phases 0, 3, 4 and 7, by 0.25 to 0.4 `bn`, with a
+    large nonlinear residual. The cause is open
+    ([#3562](https://github.com/doppler-dsp/doppler/issues/3562)).
+- **The lead at equal delivered bandwidth.** At 4 dB Gardner's rms is 0.0417 at
+    0.91 of `bn`; the derivative's, averaged over phases, 0.0158 at 0.81. Scaling
+    the variance by the ratio of the delivered bandwidths (a first-order scaling
+    that assumes the variance goes with `Bn`) puts the derivative's at about
+    0.0168: the lead holds at equal bandwidth, about 2.5 times.
+- **The 0.0159 limit, at the worst phase.** Judged at every edge phase (an exact
+    clock holds one), the claim FAILS at the grid points on both front ends
+    tried: the worst phase reads 0.02118 [0.0191, 0.0231] (64/8, start position
+    3; positions 2 and 3 fail), and a front end with sixteen phases fails
+    independently (0.02054). The phase average passes (0.016164). The maximum
+    between the grid points is not covered: the 64/8 front end has only whole
+    start positions, and the sixteen-phase one is a different front end.
+
+**What isn't known yet.**
+
+- **The steady offset.** The prototype's variance is about each run's
+    mean, so an offset isn't in it.
+- **Start-up**, above: the estimator's start inside the eye's basin.
+- **Unchanging symbols**, above: an open limit.
+
+**The timing reference.** These offsets are measured from the eye as the
+API reports it now (`dp_RateConverter_get_data_eye()`, the strobe at a
+symbol's center), not from the integration window's start. Which
+reference certification uses is open.
 
 ### 9.3 Acquisition, then tracking
 
@@ -731,13 +886,18 @@ object is in `TRACKING` from reset and never leaves it.
 | the seed in the loop: the count and the stretch  | `dp_ratesync_loop_seed()`                                      | `test_seed`, part 2                                        |
 | where the next output reads, steered or not      | `dp_resamp_get_ctrl_lead()`, `dp_ratesync_seed()`              | `test_seed`, parts 1 and 3                                 |
 | the estimator beside the loop, reset an attempt  | `dp_ratesync_acquire_push()`                                   | `test_lifecycle`, the eye over the 60 symbols after a seed |
-| the blob: the setting, the counts, the estimator | `dp_ratesync_get_state()`, version 3                           | `test_lifecycle`, the two splits and five refusals         |
+| the blob: the setting, the counts, the estimator | `dp_ratesync_get_state()`, version 4                           | `test_lifecycle`, the two splits and five refusals         |
 | `settle_time` with one attempt ahead of the loop | `dp_ratesync_get_settle_time()`                                | `test_lifecycle`                                           |
 
 `valid` is read after each symbol in C (`dp_ratesync_get_valid()`); a
 block call returns the symbols and the flag as of the last one. The
 receivers compose the loop without an estimator, so they are unchanged
-until each is re-certified on it (§9.6).
+until each is re-certified on it (§9.6). They also run Gardner only:
+`MpskReceiver` binds its loop with `RATESYNC_TED_GARDNER` and ignores
+`dp_ratesync_loop_bind_cascade()`'s return, which only the derivative
+detector can make an error (a plan whose detector has no slope). A
+receiver that connects the derivative detector has to handle that refusal,
+as `RateSync`'s create does.
 
 **Coasting is the signal present and the symbol clock not declared.**
 The state is `code_lock and carrier_lock and not symbol_lock`, entered
@@ -781,11 +941,12 @@ What the states leave to what already exists:
     stretch.
 - **A stretch with no transitions.** It gives the detector nothing, and
     a run shorter than `n_down` decisions never leaves `TRACKING`.
-    Gardner's error is zero in the mean through one. The derivative
-    detector's is not, and that is the detector's to fix (the error is
-    taken on a transition), since it acts long before a state could
-    change. A longer one, with the code and the carrier still locked, is
-    a coast.
+    Gardner's error is zero through one. The derivative detector's is not
+    (section 9.2: on a flat window it is the slope of the arm's DC gain,
+    tied to the input grid). It is an open limit (section 9.2), with an
+    issue before the detector lands; nothing claims the detector tracks
+    through it. A longer stretch, with
+    the code and the carrier still locked, is a coast.
 
 `TRACKING` leaves on `n_down` missed decisions in a row whether or not
 lock was ever declared; only a lock that had declared can leave it for
@@ -898,7 +1059,9 @@ figure            F = S_e(0) / Kd^2, from the tables, printed by a helper
 
 and a helper returns the `bn` that gives a stated loop SNR (20 dB by
 rule) at a stated Es/N0, so the least input is the Es/N0 the link is
-designed for.
+designed for. Whether `F`, from the tables, includes the data pattern's
+term isn't shown, so for the derivative detector (section 9.2) the formula
+and the helper are unproved where the floor matters.
 
 `settle_time` is where the output may be measured from: the symbols the
 loop emits before its timing error is under 2% of where it started,
@@ -907,8 +1070,9 @@ loop emits before its timing error is under 2% of where it started,
 It is a linear loop's figure: it holds for an RRC start of 0.25 symbol or
 less (`test_settle_time_from_an_offset`), and a start further out takes
 longer. On the rectangle the Gardner loop settles more slowly than the
-figure, which is what the derivative detector of section 9.2 replaces
-([#3377](https://github.com/doppler-dsp/doppler/issues/3377) is the baseline).
+figure ([#3377](https://github.com/doppler-dsp/doppler/issues/3377) is the
+baseline); that the derivative detector of section 9.2 settles faster
+isn't shown.
 The lock flag declares before that, on a statistic that crossed a
 threshold, so a window opened at the flag holds the pull-in. `MpskReceiver`,
 `AsyncDsssReceiver` and `DsssReceiver` report the timing and carrier loops'
@@ -919,7 +1083,7 @@ the loop: the estimator's lead-in, the block, and the seed's two symbols.
 
 |               | today                                                                        | finalized                                                                                                                                                                                                          |
 | ------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| create        | `sps, pulse, beta, span, m, num_phases, bn, zeta, ted`                       | the same arguments; `ted` gains `DERIVATIVE` and it is the default of the least-input constructor                                                                                                                  |
+| create        | `sps, pulse, beta, span, m, num_phases, bn, zeta, ted`                       | the same arguments; `ted` gains `DERIVATIVE`, opt-in; Gardner stays the default                                                                                                                                    |
 | `m`           | even, 2 or more                                                              | the same: `m = 1` stays refused at create (section 9.1)                                                                                                                                                            |
 | new           |                                                                              | a seed call (timing, rate); the acquisition's setting; the presence input; the state, readable by name; `valid` beside each symbol; the figure at a stated Es/N0; the `bn` for a stated loop SNR at a stated Es/N0 |
 | new object    |                                                                              | the feedforward timing estimator, composed here                                                                                                                                                                    |

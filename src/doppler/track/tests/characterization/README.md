@@ -7,15 +7,31 @@ run deliberately and never per push. What the category is and what a fast
 twin does and does not cover is the package docstring's:
 [`__init__.py`](__init__.py).
 
-| subject                                                      | what it answers                                                                               | run                 | fast twin                  |
-| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------- | ------------------- | -------------------------- |
-| [`pull_in/characterize.py`](pull_in/characterize.py)         | how far out `MpskReceiver`'s carrier and timing loops acquire                                 | `make characterize` | `test_pull_in_stress.py`   |
-| [`ted_low_snr/characterize.py`](ted_low_snr/characterize.py) | Gardner or DTTL in `RateSync`, on the specification's gapped rectangular BPSK at Es/N0 = 3 dB | `make characterize` | `test_ted_low_snr_twin.py` |
+| subject                                                                  | what it answers                                                                                              | run                                | fast twin                   |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ | ---------------------------------- | --------------------------- |
+| [`pull_in/characterize.py`](pull_in/characterize.py)                     | how far out `MpskReceiver`'s carrier and timing loops acquire                                                | `make characterize`                | `test_pull_in_stress.py`    |
+| [`ted_low_snr/characterize.py`](ted_low_snr/characterize.py)             | Gardner or DTTL in `RateSync`, on the specification's gapped rectangular BPSK at Es/N0 = 3 dB                | `make characterize`                | `test_ted_low_snr_twin.py`  |
+| [`ratesync_4db/characterize.py`](ratesync_4db/characterize.py)           | `RateSync`'s timing error at Es/N0 4 dB, the derivative detector with Gardner beside it, 300 signals of 60 s | `make validate-ratesync-4db-sweep` | `test_ratesync_4db_twin.py` |
+| [`ratesync_locktime/characterize.py`](ratesync_locktime/characterize.py) | `RateSync`'s lock time under a clock-rate offset: its distribution, both detectors, noiseless and at 4 dB    |                                    |                             |
 
 `make characterize CHARACTERIZATIONS=<its script>` runs one subject alone.
 The sweeps are seeded: a rerun at the same commit prints the same numbers.
 
+`make characterize` runs `ratesync_4db` too, and its sweep makes a new
+folder each time
+([#3531](https://github.com/doppler-dsp/doppler/issues/3531)).
+
 ## Results
+
+### `ratesync_4db/characterize.py`
+
+One counted sweep, `ratesync_4db/sweeps/0217a3b6c841-1`, on commit
+`0217a3b6c`. Its [report](ratesync_4db/sweeps/0217a3b6c841-1/report/report.md)
+(made with `UV_PYTHON=3.14`; `report.py` gives the commands)
+has the figures and what they are worth: the 0.0159 symbol claim is not met
+(derivative rms 0.01616, 95% bounds 0.01604 to 0.01629, UNDECIDED against
+the provisional timing reference; Gardner 0.04168 at the same `bn`; random
+data only).
 
 ### `ted_low_snr/characterize.py`
 

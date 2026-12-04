@@ -312,9 +312,10 @@ RUFF_PATHS = .
 # versions); examples/*/docs/ is the docs stub `jm new` scaffolds for a nested
 # jm project, which `jm apply` recreates; src/doppler/.*/tests/validation/ holds
 # each object's results.md, written by that folder's own validate.py, so
-# reformatting it would drift against the next regeneration. vendor/ is not
-# ours.
-MD_EXCLUDE_RE = ^(vendor/|docs/c-api/|docs/example-projects/|docs/guide/wfmgen/options\.md$$|docs/benchmarks\.md$$|docs/.*/archive/|examples/[^/]+/docs/|src/doppler/(.*/)?tests/validation/)
+# reformatting it would drift against the next regeneration; a
+# characterization's sweeps/ is a saved run and its report, held byte for
+# byte. vendor/ is not ours.
+MD_EXCLUDE_RE = ^(vendor/|docs/c-api/|docs/example-projects/|docs/guide/wfmgen/options\.md$$|docs/benchmarks\.md$$|docs/.*/archive/|examples/[^/]+/docs/|src/doppler/(.*/)?tests/validation/|src/doppler/(.*/)?tests/characterization/.*/sweeps/)
 
 LINT_ruff        = $(RUFF) check --fix --unsafe-fixes $(RUFF_PATHS)
 LINT_ruff-format = $(RUFF) format $(RUFF_PATHS)
@@ -2038,6 +2039,9 @@ LOCAL_TARGETS = specan record-demo pool-record-write acq-surface-record \
                 issue-link-check bootstrap-cmd-check \
                 validate validate-py validate-c validate-check \
                 validate-async-receiver-sweep validate-async-pool-sweep validate-mpsk-receiver-pullin \
+                validate-ratesync-4db-sweep report-ratesync-4db \
+                validate-ratesync-locktime report-ratesync-locktime \
+                envelope-ratesync-locktime \
                 validate-spellings-check \
                 test-sweep validation-time-baseline \
                 characterize characterization-check \
@@ -2775,6 +2779,7 @@ GALLERY_SCRIPTS := \
     src/doppler/examples/mpsk_telemetry_capture_demo.py \
     src/doppler/examples/rate_converter_demo.py \
     src/doppler/examples/ratesync_demo.py \
+    src/doppler/examples/ratesync_ted_demo.py \
     src/doppler/examples/ddc_fn_demo.py \
     src/doppler/examples/ddc_fn_scaling.py \
     src/doppler/examples/adc_demo.py \
@@ -4082,6 +4087,34 @@ validate-async-pool-sweep: ## Re-run the AsyncDsssPool certification's full ghos
 # needs `make build` first.
 validate-mpsk-receiver-pullin: ## Re-run the MpskReceiver pull-in sweep into its data/, then its report
 	$(UV) run python src/doppler/track/tests/validation/mpsk_receiver/validate.py --pullin
+
+# RateSync's 4 dB runs (characterization/ratesync_4db): the front end's truth,
+# then 600 runs of 60 s, one process each, into a new folder under its
+# sweeps/. It refuses to start on a changed tree, or while the estimator's
+# 128-symbol threshold isn't set. It needs `make build` first.
+validate-ratesync-4db-sweep: ## Run RateSync's 4 dB sweep into a new folder of its records
+	$(UV) run python src/doppler/track/tests/characterization/ratesync_4db/characterize.py $(RATESYNC_4DB_ARGS)
+
+# The lock time under a clock-rate offset: its stages (steady state, the band
+# sets S1 and S2, the draws) into a new folder under sweeps/, from a clean
+# tree, each piece on `nice` and at most three at once. A stage that fails
+# stops the run. No limit is held on a lock time. Needs `make build` first.
+validate-ratesync-locktime: ## Run RateSync's lock-time characterization into a new folder
+	$(UV) run python src/doppler/track/tests/characterization/ratesync_locktime/characterize.py $(RATESYNC_LOCKTIME_ARGS)
+
+# The report of one saved lock-time sweep folder, into a new report/ inside it.
+report-ratesync-locktime: ## Report a saved lock-time sweep (SWEEP=<folder>)
+	$(UV) run python src/doppler/track/tests/characterization/ratesync_locktime/report.py $(SWEEP)
+
+# The SAME draws of a saved lock-time sweep, re-run to keep the loop filter
+# output; refuses unless every draw line equals draws.csv byte for byte.
+envelope-ratesync-locktime: ## Re-run a saved lock-time sweep's draws for the loop filter output (SWEEP=<folder>)
+	$(UV) run python src/doppler/track/tests/characterization/ratesync_locktime/envelope.py $(SWEEP)
+
+# The report of one saved sweep folder, written into a new report/ inside it.
+# It renders only a folder whose records agree (check_sweep()).
+report-ratesync-4db: ## Report a saved 4 dB sweep (SWEEP=<folder>)
+	$(UV) run python src/doppler/track/tests/characterization/ratesync_4db/report.py $(SWEEP)
 
 # Runs the real `validate-py` and `validate` with stub validators, so it runs
 # no real validator and no harness; see the script for how each case is

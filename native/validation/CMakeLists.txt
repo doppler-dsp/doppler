@@ -216,6 +216,20 @@ dp_gnu_compile_options(validate_ratesync_seed PRIVATE -O3
 add_test(NAME validate_ratesync_seed
          COMMAND validate_ratesync_seed --check)
 
+# Development runs for the derivative-bank detector's start-up (doppler#3491):
+# built so their tables regenerate from the commit, and deliberately not a
+# test; nothing here is certification evidence.
+add_executable(validate_ratesync_derivative_startup
+               ${CMAKE_CURRENT_SOURCE_DIR}/ratesync_derivative_startup.c)
+target_include_directories(validate_ratesync_derivative_startup
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/tests)
+target_link_libraries(validate_ratesync_derivative_startup
+                      PRIVATE doppler_lib_static ${DP_MATH_LIBRARY})
+dp_gnu_compile_options(validate_ratesync_derivative_startup PRIVATE -O3
+                                               -fno-fast-math
+                                               -ffp-contract=off)
+
 # The timing detector's noise spectrum and the closed loop's timing error,
 # against docs/design/symsync.md section 5. Same flags as ratesync_scurve:
 # the statistics are sums of products, and a fused multiply-add would move
@@ -231,6 +245,35 @@ dp_gnu_compile_options(validate_timing_loop_noise PRIVATE -O3 -funroll-loops
                                                                -ffp-contract=off)
 add_test(NAME validate_timing_loop_noise
          COMMAND validate_timing_loop_noise --check)
+# The short 4 dB runs and their bad cases. Each run is judged as a planned one
+# is; their timing verdict only has to be other than FAIL, because the 0.0159
+# verdict belongs to the 300-signal sweep.
+add_test(NAME validate_timing_loop_noise_planned
+         COMMAND validate_timing_loop_noise --planned-check)
+
+# The lock time under a clock-rate offset: a characterization. An executable
+# only, deliberately without an add_test: no CI sweep runs it and it has no
+# time-budget row until a limit is chosen from its numbers.
+add_executable(validate_ratesync_locktime
+               ${CMAKE_CURRENT_SOURCE_DIR}/ratesync_locktime.c)
+target_include_directories(validate_ratesync_locktime
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/tests)
+target_link_libraries(validate_ratesync_locktime PRIVATE doppler_lib_static ${DP_MATH_LIBRARY})
+dp_gnu_compile_options(validate_ratesync_locktime PRIVATE -O3 -funroll-loops
+                                                               -fno-fast-math
+                                                               -ffp-contract=off)
+
+# The delivered noise bandwidth of a timing loop (#3525): the stimulus proofs
+# and the loop rows. An executable only, deliberately without an add_test.
+add_executable(validate_loop_enbw
+               ${CMAKE_CURRENT_SOURCE_DIR}/loop_enbw.c)
+target_include_directories(validate_loop_enbw
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/tests)
+target_link_libraries(validate_loop_enbw PRIVATE doppler_lib_static ${DP_MATH_LIBRARY})
+dp_gnu_compile_options(validate_loop_enbw PRIVATE -O3 -fno-fast-math
+                                                      -ffp-contract=off)
 
 # The rectangle as the matched bank sees it behind each planned cascade, and
 # the matched filter for that pulse and noise, beside the arms as built.
@@ -267,6 +310,18 @@ target_link_libraries(validate_ratesync_settle PRIVATE doppler_lib_static ${DP_M
 dp_gnu_compile_options(validate_ratesync_settle PRIVATE -O3)
 add_test(NAME validate_ratesync_settle
          COMMAND validate_ratesync_settle --check)
+
+# The derivative-bank detector against its tables: the open-loop curve and
+# the seeded settle (#3491). Reduced copies stay in test_ratesync_core.
+add_executable(validate_ratesync_derivative_curve
+               ${CMAKE_CURRENT_SOURCE_DIR}/ratesync_derivative_curve.c)
+target_include_directories(validate_ratesync_derivative_curve
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/tests)
+target_link_libraries(validate_ratesync_derivative_curve PRIVATE doppler_lib_static ${DP_MATH_LIBRARY})
+dp_gnu_compile_options(validate_ratesync_derivative_curve PRIVATE -O3)
+add_test(NAME validate_ratesync_derivative_curve
+         COMMAND validate_ratesync_derivative_curve --check)
 
 # Gardner and the derivative-bank detector closed around each planned
 # cascade: a model of what the second would do, before it is built.

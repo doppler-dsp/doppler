@@ -121,6 +121,77 @@ double dp_measure_proc_gain(size_t nfft);
 
 double dp_coherent_freq(double fs, double f_target, size_t N);
 
+/* ── the delivered noise bandwidth of a tracking loop ─────────────────────── */
+
+#define DP_LOOP_BN_DECADES 6
+
+enum
+{
+  DP_LOOP_BN_OK = 0,    
+  DP_LOOP_BN_ARGS = 1,  
+  DP_LOOP_BN_SHORT = 2, 
+  DP_LOOP_BN_FEW = 3    
+};
+
+typedef struct
+{
+  double bn;                                
+  double lo;                                
+  double hi;                                
+  double se;                                
+  double dof;                               
+  size_t records;                           
+  size_t segments;                          
+  size_t neg_bins;                          
+  double h_low[3];                          
+  double phase_low[3];                      
+  double decade_share[DP_LOOP_BN_DECADES];  
+  double r1;                                
+  int    status;                            
+} dp_loop_bn_t;
+
+dp_loop_bn_t dp_loop_bn(const double *x, const double *y, size_t records,
+                        size_t n, size_t L, size_t transient);
+
+/* ── the delivered noise bandwidth from a twin pair of loops ──────────────── */
+
+typedef struct
+{
+  double bn;                 
+  double lo;                 
+  double hi;                 
+  double se;                 
+  double var_d;              
+  double s_d;                
+  double s_d_half;           
+  double s_w;                
+  double s_w_half;           
+  double k_pair;             
+  double k_pair_lo;          
+  double k_pair_hi;          
+  size_t batch;              
+  size_t w_batch;            
+  size_t batches;            
+  size_t records;            
+  int    plateau;            
+  int    plateau_w;          
+  int    status;             
+} dp_loop_bn_twin_t;
+
+#define DP_LOOP_BN_TWIN_SYSTEMATIC 0.016
+
+#define DP_LOOP_BN_TWIN_BIAS_80 0.006
+
+dp_loop_bn_twin_t dp_loop_bn_twin(const double *d, size_t records, size_t n,
+                                  size_t batch, const double *w,
+                                  size_t w_records, size_t w_n,
+                                  size_t w_batch);
+
+void dp_loop_multisine(double *x, size_t n, size_t L, const double *amp);
+
+int dp_loop_multisine_phases(double *phi, size_t L, const double *amp,
+                             const double *power);
+
 #ifdef __cplusplus
 }
 #endif

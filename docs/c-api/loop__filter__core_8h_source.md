@@ -39,6 +39,12 @@ extern "C"
 
   double dp_loop_filter_settle_time (double bn, double zeta, double eps);
 
+  double dp_loop_filter_delivered_bandwidth (double bn, double zeta, double k,
+                                         double delay);
+
+  double dp_loop_filter_noise_bandwidth (const dp_loop_filter_state_t *s,
+                                         double k, double delay);
+
   int dp_loop_filter_params_ok(double bn, double zeta, double t);
 
   int dp_loop_filter_fll_bn_ok(double bn_fll);

@@ -55,8 +55,8 @@ _RateSync — symbol-timing recovery on a matched-filter rate cascade._ [More...
 
 | Type | Name |
 | ---: | :--- |
-| enum  | [**ratesync\_\_core\_8h\_1a0411cd49bb5b71852cecd93bcbf0ca2d**](#enum-ratesync__core_8h_1a0411cd49bb5b71852cecd93bcbf0ca2d)  <br>_Matched-filter pulse shape._  |
-| enum  | [**ratesync\_\_core\_8h\_1a726ca809ffd3d67ab4b8476646f26635**](#enum-ratesync__core_8h_1a726ca809ffd3d67ab4b8476646f26635)  <br>_Timing-error-detector selection for dp\_ratesync\_state\_t::ted._  |
+| enum  | [**ratesync\_\_core\_8h\_1a0411cd49bb5b71852cecd93bcbf0ca2d**](#enum-ratesync__core_8h_1a0411cd49bb5b71852cecd93bcbf0ca2d)  <br>_Timing-error-detector selection for dp\_ratesync\_state\_t::ted._  |
+| enum  | [**ratesync\_\_core\_8h\_1abed82baf7f470b522273a3e37c24c600**](#enum-ratesync__core_8h_1abed82baf7f470b522273a3e37c24c600)  <br>_Matched-filter pulse shape._  |
 | enum  | [**ratesync\_lifecycle\_t**](#enum-ratesync_lifecycle_t)  <br> |
 
 
@@ -82,6 +82,7 @@ _RateSync — symbol-timing recovery on a matched-filter rate cascade._ [More...
 
 | Type | Name |
 | ---: | :--- |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) double | [**derivative\_ted**](#function-derivative_ted) (float \_Complex on, float \_Complex dy, double cu) <br>_RATESYNC\_TED\_DERIVATIVE's raw error, Re{conj(cu y) dy}._  |
 |  void | [**dp\_ratesync\_acquire\_push**](#function-dp_ratesync_acquire_push) ([**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* state, float \_Complex x) <br>_Hand one input to the estimator while the loop is not tracking, and seed the loop from the block that passes._  |
 |  int | [**dp\_ratesync\_configure**](#function-dp_ratesync_configure) ([**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* state, double bn, double zeta) <br>_Recompute the loop gains for a new bandwidth/damping, keeping the timing estimate._  |
 |  int | [**dp\_ratesync\_configure\_acquisition**](#function-dp_ratesync_configure_acquisition) ([**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* state, size\_t symbols, double quality) <br>_Turn the built-in acquisition on, or off._  |
@@ -100,7 +101,7 @@ _RateSync — symbol-timing recovery on a matched-filter rate cascade._ [More...
 |  void | [**dp\_ratesync\_get\_state**](#function-dp_ratesync_get_state) (const [**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* state, void \* blob) <br>_Serialize the mutable state into_ `blob` _._ |
 |  double | [**dp\_ratesync\_get\_timing\_error**](#function-dp_ratesync_get_timing_error) (const [**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* state) <br>_Last normalised TED error — the loop stress._  |
 |  int | [**dp\_ratesync\_get\_valid**](#function-dp_ratesync_get_valid) (const [**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* state) <br>_Is the symbol just emitted valid?_  |
-|  void | [**dp\_ratesync\_loop\_bind\_cascade**](#function-dp_ratesync_loop_bind_cascade) ([**ratesync\_loop\_t**](structratesync__loop__t.md) \* l, const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* rc) <br>_Read that geometry straight off a cascade._  |
+|  int | [**dp\_ratesync\_loop\_bind\_cascade**](#function-dp_ratesync_loop_bind_cascade) ([**ratesync\_loop\_t**](structratesync__loop__t.md) \* l, const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* rc) <br>_Read that geometry straight off a cascade._  |
 |  int | [**dp\_ratesync\_loop\_configure**](#function-dp_ratesync_loop_configure) ([**ratesync\_loop\_t**](structratesync__loop__t.md) \* l, double bn, double zeta) <br>_Retune the loop; preserves the integrator (and so the lock)._  |
 |  void | [**dp\_ratesync\_loop\_configure\_lock\_raw**](#function-dp_ratesync_loop_configure_lock_raw) ([**ratesync\_loop\_t**](structratesync__loop__t.md) \* l, size\_t avgs, double up\_thresh, double down\_thresh, uint32\_t n\_up, uint32\_t n\_down) <br>_Set the lock detector's geometry; see_ [_**dp\_ratesync\_configure\_lock\_raw()**_](ratesync__core_8h.md#function-dp_ratesync_configure_lock_raw) _, which forwards here._ |
 |  void | [**dp\_ratesync\_loop\_decide**](#function-dp_ratesync_loop_decide) ([**ratesync\_loop\_t**](structratesync__loop__t.md) \* l, int was, int now) <br>_A lock decision's consequence for the state; called from_ [_**ratesync\_loop\_take\_output()**_](ratesync__core_8h.md#function-ratesync_loop_take_output) _on a loop whose owner acquires._ |
@@ -128,7 +129,8 @@ _RateSync — symbol-timing recovery on a matched-filter rate cascade._ [More...
 |  size\_t | [**dp\_ratesync\_steps**](#function-dp_ratesync_steps) ([**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* state, const float \_Complex \* x, size\_t x\_len, float \_Complex \* out, size\_t max\_out) <br>_Recover symbols from a block of oversampled cf32 baseband._  |
 |  size\_t | [**dp\_ratesync\_steps\_max\_out**](#function-dp_ratesync_steps_max_out) ([**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* state) <br>_Output-buffer hint for the generated binding; 0 means "the input
 length is already a safe bound" — with_ `sps >= m >= 2` _a block can never yield more symbols than it has samples (mirrors symsync)._ |
-|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) int | [**ratesync\_loop\_take\_output**](#function-ratesync_loop_take_output) ([**ratesync\_loop\_t**](structratesync__loop__t.md) \* s, float \_Complex y, float \_Complex \* y\_out, int ted) <br>_Fold one terminal-stage output into the timing loop._  |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) int | [**ratesync\_loop\_take\_output**](#function-ratesync_loop_take_output) ([**ratesync\_loop\_t**](structratesync__loop__t.md) \* s, float \_Complex y, float \_Complex \* y\_out, int ted) <br>[_**ratesync\_loop\_take\_pair()**_](ratesync__core_8h.md#function-ratesync_loop_take_pair) _for a detector that reads_`y` _alone (RATESYNC\_TED\_GARDNER, RATESYNC\_TED\_DTTL)._ |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) int | [**ratesync\_loop\_take\_pair**](#function-ratesync_loop_take_pair) ([**ratesync\_loop\_t**](structratesync__loop__t.md) \* s, float \_Complex y, float \_Complex dy, double cu, float \_Complex \* y\_out, int ted) <br>_Fold one terminal-stage output into the timing loop._  |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) int | [**ratesync\_step**](#function-ratesync_step) ([**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* s, float \_Complex x, float \_Complex \* y\_out) <br>_Per-input timing step (the inline composition API)._  |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) int | [**ratesync\_step\_ted**](#function-ratesync_step_ted) ([**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* s, float \_Complex x, float \_Complex \* y\_out, int ted) <br>_Per-input timing step with the TED selection as a parameter._  |
 
@@ -178,7 +180,7 @@ budget), n\_down = dp\_det\_verify\_count(1 - RATESYNC\_LOCK\_PD, budget). 1e-6 
 | define  | [**RATESYNC\_LOOP\_STATE\_VERSION**](ratesync__core_8h.md#define-ratesync_loop_state_version)  `/* multi line expression */`<br>_Timing-loop blob layout version._  |
 | define  | [**RATESYNC\_MAX\_M**](ratesync__core_8h.md#define-ratesync_max_m)  `8`<br> |
 | define  | [**RATESYNC\_STATE\_MAGIC**](ratesync__core_8h.md#define-ratesync_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('R', 'A', 'T', 'S')`<br>_State-blob magic for RateSync (FourCC "RATS")._  |
-| define  | [**RATESYNC\_STATE\_VERSION**](ratesync__core_8h.md#define-ratesync_state_version)  `3u /\* v3: the acquisition (its two settings, the stream counts, the estimator's child blob); v2: running state moved into the loop \*/`<br>_RateSync blob layout version._  |
+| define  | [**RATESYNC\_STATE\_VERSION**](ratesync__core_8h.md#define-ratesync_state_version)  `4u /\* v4: the loop child carries its detector ([**RATESYNC\_LOOP\_STATE\_VERSION**](ratesync__core_8h.md#define-ratesync_loop_state_version) 4); v3: the acquisition (its two settings, the stream counts, the estimator's child blob); v2: running state moved into the loop \*/`<br>_RateSync blob layout version._  |
 
 ## Detailed Description
 
@@ -252,9 +254,27 @@ dp_ratesync_destroy (rx);
 
 ### enum ratesync\_\_core\_8h\_1a0411cd49bb5b71852cecd93bcbf0ca2d 
 
-_Matched-filter pulse shape._ 
+_Timing-error-detector selection for dp\_ratesync\_state\_t::ted._ 
 ```C++
 enum ratesync__core_8h_1a0411cd49bb5b71852cecd93bcbf0ca2d {
+    RATESYNC_TED_GARDNER = 0,
+    RATESYNC_TED_DTTL = 1,
+    RATESYNC_TED_DERIVATIVE = 2
+};
+```
+
+
+
+
+<hr>
+
+
+
+### enum ratesync\_\_core\_8h\_1abed82baf7f470b522273a3e37c24c600 
+
+_Matched-filter pulse shape._ 
+```C++
+enum ratesync__core_8h_1abed82baf7f470b522273a3e37c24c600 {
     RATESYNC_PULSE_IANDD = RC_PULSE_IANDD,
     RATESYNC_PULSE_RRC = RC_PULSE_RRC
 };
@@ -266,23 +286,6 @@ Aliases of the cascade's own vocabulary (`rc_pulse_t`) so one set of names cover
 
 
         
-
-<hr>
-
-
-
-### enum ratesync\_\_core\_8h\_1a726ca809ffd3d67ab4b8476646f26635 
-
-_Timing-error-detector selection for dp\_ratesync\_state\_t::ted._ 
-```C++
-enum ratesync__core_8h_1a726ca809ffd3d67ab4b8476646f26635 {
-    RATESYNC_TED_GARDNER = 0,
-    RATESYNC_TED_DTTL = 1
-};
-```
-
-
-
 
 <hr>
 
@@ -309,6 +312,47 @@ then tracking"). A loop with no estimator beside it ([**dp\_ratesync\_loop\_set\
 <hr>
 ## Public Functions Documentation
 
+
+
+
+### function derivative\_ted 
+
+_RATESYNC\_TED\_DERIVATIVE's raw error, Re{conj(cu y) dy}._ 
+```C++
+JM_FORCEINLINE double derivative_ted (
+    float _Complex on,
+    float _Complex dy,
+    double cu
+) 
+```
+
+
+
+`on` is the on-time strobe's output and `dy` its derivative bank's at the same arm; `cu` (the factor from `y` to the unit-noise arm) is a table constant. Both `on` and `dy` carry the signal, so the error goes as the amplitude squared, as Gardner's does: ted\_scale, taken from the tables at unit amplitude, divides out neither.
+
+
+
+
+**Parameters:**
+
+
+* `on` The on-time strobe's output. 
+* `dy` Its derivative bank's output at the same arm. 
+* `cu` The factor from `y` to the unit-noise arm. 
+
+
+
+**Returns:**
+
+The raw error, before ted\_scale. 
+
+
+
+
+
+        
+
+<hr>
 
 
 
@@ -570,9 +614,9 @@ eye open", which even a badly mis-levelled loop eventually manages, so it declar
 * `span` One-sided RRC span in symbols (ignored for the rectangle, whose support is always one symbol). 
 * `m` Terminal outputs per symbol: even, `2 <= m <= RATESYNC_MAX_M`. Gardner needs the half-symbol gate, so m must be even and at least 2. The oversampled stream is a by-product, not an extra cost. Both pulses lock at every m. With RATESYNC\_PULSE\_IANDD a small m costs EVM, not lock: on a noiseless NRZ stream at 8 samples a symbol the error vector is largest at m = 2, smaller at m = 4 and gone at m = 6 and 8; report §2.7 sweeps it. The RRC reads the same at every m. 
 * `num_phases` Matched-filter arms; power of two (1024 is a good default). Sets the fractional-timing resolution to `1/num_phases` of an output period. 
-* `bn` Loop noise bandwidth, normalised to the symbol rate, of the closed loop given a unit-slope detector (see LoopFilter). The detector is normalised by its own slope against the pulse, which makes the slope 1 at UNIT symbol amplitude only: Gardner's goes as the amplitude squared and DTTL's as the amplitude, so a quarter-amplitude stream runs a Gardner loop at 1/16 of `bn`. 
+* `bn` Loop noise bandwidth, normalised to the symbol rate, of the closed loop given a unit-slope detector (see LoopFilter). The detector is normalised by its own slope against the pulse, which makes the slope 1 at UNIT symbol amplitude only: Gardner's and the derivative detector's go as the amplitude squared and DTTL's as the amplitude, so a quarter-amplitude stream runs a Gardner loop at 1/16 of `bn`. 
 * `zeta` Damping factor (1.0 = critical; 0.707 usual). 
-* `ted` RATESYNC\_TED\_GARDNER (blind) or RATESYNC\_TED\_DTTL (decision-directed; BPSK/QPSK only). 
+* `ted` RATESYNC\_TED\_GARDNER (blind; the bindings' default), RATESYNC\_TED\_DTTL (decision-directed; BPSK/QPSK only) or RATESYNC\_TED\_DERIVATIVE (opt-in, not certified: the converter is built on its symbol-scaled optimum arms, RC\_ARM\_SYMBOL, and the detector's slope comes from its tables; a plan whose detector has no slope is refused, NULL, with no fallback to Gardner; see the enum). 
 
 
 
@@ -585,10 +629,27 @@ Heap-allocated state, or NULL if a parameter is out of range or allocation fails
 
 **Note:**
 
-Caller must call [**dp\_ratesync\_destroy()**](ratesync__core_8h.md#function-dp_ratesync_destroy) when done. 
+Caller must call [**dp\_ratesync\_destroy()**](ratesync__core_8h.md#function-dp_ratesync_destroy) when done.
 
 
-
+The derivative detector, started by the estimator (it does not start itself): a rectangle at 8 samples a symbol, 3 samples late. The acquisition's length and quality threshold are this example's own values, not defaults; a caller sizes its own. 
+```C++
+>>> import numpy as np
+>>> from doppler.track import RateSync
+>>> syms = np.where(np.random.default_rng(3).integers(0, 2, 4000) > 0,
+...                 1.0, -1.0)
+>>> x = np.concatenate([np.zeros(3), np.repeat(syms, 8)]).astype(
+...     np.complex64)
+>>> rs = RateSync(sps=8.0, pulse="iandd", m=8, bn=0.005,
+...               ted="derivative")
+>>> rs.configure_acquisition(128, 0.1)  # 128 symbols, quality 0.1
+>>> y = np.array(rs.steps(x))
+>>> rs.lifecycle, rs.valid
+('tracking', True)
+>>> bool(np.all(np.abs(y.real[-1000:]) > 0.9))  # read in the eye
+True
+```
+ 
 
 
         
@@ -910,7 +971,7 @@ double dp_ratesync_get_settle_time (
 The timing loop's own figure, [**dp\_ratesync\_loop\_settle\_time()**](ratesync__core_8h.md#function-dp_ratesync_loop_settle_time): the time the closed loop takes to bring a starting timing error under 2% of itself, from the bandwidth and damping in use, 2.59 / bn symbols at the default damping. It is known at construction and follows configure(). `locked` says a statistic crossed a threshold, which happens while the timing is still moving; this says when it has stopped. With the acquisition on ([**dp\_ratesync\_configure\_acquisition()**](ratesync__core_8h.md#function-dp_ratesync_configure_acquisition)) one attempt is added ahead of it: the estimator's lead-in, the block, and the two symbols a seed keeps the loop open.
 
 
-It is a linear loop's figure, so it holds for a starting error inside the detector's near-linear range: on the RRC with Gardner, 0.25 symbol or less (measured at 4 samples a symbol, bn 0.01, damping 0.707), where the mean error over data patterns is under 2% of the start (plus five standard errors of that mean) from this symbol on (test\_ratesync\_core.c, `test_settle_time_from_an_offset`; the figures that follow are printed by native/validation/ratesync\_settle.c). Further out the S-curve, a sinusoid, has less gain and the loop takes longer: from this symbol on, up to 4.5% of a 0.37 symbol start is left, and up to 9.1% of 0.44. On the rectangle the Gardner loop settles more slowly than this figure, and is what the derivative detector replaces (docs/design/ratesync-timing.md section 9.2; doppler#3377 is the baseline). One run does not show any of this: Gardner's data jitter on a shaped stream is larger than 2%.
+It is a linear loop's figure, so it holds for a starting error inside the detector's near-linear range: on the RRC with Gardner, 0.25 symbol or less (measured at 4 samples a symbol, bn 0.01, damping 0.707), where the mean error over data patterns is under 2% of the start (plus five standard errors of that mean) from this symbol on (test\_ratesync\_core.c, `test_settle_time_from_an_offset`; the figures that follow are printed by native/validation/ratesync\_settle.c). Further out the S-curve, a sinusoid, has less gain and the loop takes longer: from this symbol on, up to 4.5% of a 0.37 symbol start is left, and up to 9.1% of 0.44. On the rectangle the Gardner loop settles more slowly than this figure (doppler#3377 is the baseline); that the derivative detector settles faster isn't shown (docs/design/ratesync-timing.md section 9.4). One run does not show any of this: Gardner's data jitter on a shaped stream is larger than 2%.
 
 
 Example (Python): 
@@ -1055,7 +1116,7 @@ The lock flag, while the loop is tracking and no seed is in progress. With no ac
 
 _Read that geometry straight off a cascade._ 
 ```C++
-void dp_ratesync_loop_bind_cascade (
+int dp_ratesync_loop_bind_cascade (
     ratesync_loop_t * l,
     const dp_RateConverter_state_t * rc
 ) 
@@ -1069,6 +1130,9 @@ Walks `rc` to its terminal stage and forwards its rate and tap count to [**dp\_r
 The terminal stage's nominal rate must be under the steered-rate bound of `rc` (`ctrl_rate_max`, which the owner sets to ratesync\_rate\_bound() before binding): only a loop transient may meet the clamp, never the steady state. A Debug build asserts it here, at each owner's create (doppler#3408); every geometry RateSync and MpskReceiver accept holds it, because both refuse an interpolating terminal stage.
 
 
+The detector's slope is computed here, from `rc`. For RATESYNC\_TED\_DERIVATIVE it is the converter's tables' ([**dp\_RateConverter\_derivative\_ted()**](RateConverter__private_8h.md#function-dp_rateconverter_derivative_ted)), and a converter that cannot give one (no derivative bank, or no stable zero) is refused: a loop left at an unnormalized slope would run at a bandwidth nobody asked for, so the owner's create fails instead.
+
+
 
 
 **Parameters:**
@@ -1076,6 +1140,13 @@ The terminal stage's nominal rate must be under the steered-rate bound of `rc` (
 
 * `l` Must be non-NULL. 
 * `rc` The cascade whose terminal stage the loop steers. 
+
+
+
+**Returns:**
+
+DP\_OK, or DP\_ERR\_INVALID when the detector's slope cannot be computed from `rc` (the loop is then not to be used). 
+
 
 
 
@@ -1253,7 +1324,7 @@ Sets the loop filter (update period = one symbol, so `bn` is normalised to the s
 * `m` Terminal outputs per symbol; even, 2..RATESYNC\_MAX\_M. 
 * `bn` Loop noise bandwidth, normalised to the symbol rate. 
 * `zeta` Damping factor. 
-* `ted` RATESYNC\_TED\_GARDNER or RATESYNC\_TED\_DTTL. 
+* `ted` RATESYNC\_TED\_GARDNER, RATESYNC\_TED\_DTTL or RATESYNC\_TED\_DERIVATIVE (whose slope [**dp\_ratesync\_loop\_bind\_cascade()**](ratesync__core_8h.md#function-dp_ratesync_loop_bind_cascade) takes from the converter's tables). 
 
 
 
@@ -2077,7 +2148,7 @@ size_t dp_ratesync_steps_max_out (
 
 ### function ratesync\_loop\_take\_output 
 
-_Fold one terminal-stage output into the timing loop._ 
+[_**ratesync\_loop\_take\_pair()**_](ratesync__core_8h.md#function-ratesync_loop_take_pair) _for a detector that reads_`y` _alone (RATESYNC\_TED\_GARDNER, RATESYNC\_TED\_DTTL)._
 ```C++
 JM_FORCEINLINE  JM_HOT int ratesync_loop_take_output (
     ratesync_loop_t * s,
@@ -2089,9 +2160,6 @@ JM_FORCEINLINE  JM_HOT int ratesync_loop_take_output (
 
 
 
-The whole of the loop's per-output work, and the reason the loop is a struct of its own: it never touches the cascade, so a receiver that owns its cascade inside a DDC drives this with exactly the same call RateSync makes.
-
-
 
 
 **Parameters:**
@@ -2101,6 +2169,56 @@ The whole of the loop's per-output work, and the reason the loop is a struct of 
 * `y` One terminal-stage output. 
 * `y_out` Receives the symbol when the return is 1. 
 * `ted` RATESYNC\_TED\_GARDNER or RATESYNC\_TED\_DTTL — pass a literal for a specialised (branch-free) instantiation. 
+
+
+
+**Returns:**
+
+1 if this output was an on-time strobe that produced a symbol. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function ratesync\_loop\_take\_pair 
+
+_Fold one terminal-stage output into the timing loop._ 
+```C++
+JM_FORCEINLINE  JM_HOT int ratesync_loop_take_pair (
+    ratesync_loop_t * s,
+    float _Complex y,
+    float _Complex dy,
+    double cu,
+    float _Complex * y_out,
+    int ted
+) 
+```
+
+
+
+The whole of the loop's per-output work, and the reason the loop is a struct of its own: it never touches the cascade, so a receiver that owns its cascade inside a DDC drives this with exactly the same call RateSync makes.
+
+
+What each detector reads, so an owner driving the loop from its own cascade (MpskReceiver through its Ddc/Ddcr) knows what to pass: Gardner and DTTL read `y` alone, every output, and the strobe phase is the loop's own count (an output m/2 before the on-time strobe is the gate). RATESYNC\_TED\_DERIVATIVE reads, at the on-time strobe, `y`, `dy` (at the same arm, a central difference quotient, per symbol of timing, of the unit-noise arm about its designed place, with each side scaled to unit noise) and `cu` (the factor from `y` to the unit-noise arm): the three outputs of [**dp\_RateConverter\_execute\_ctrl\_push\_pair()**](RateConverter__core_8h.md#function-dp_rateconverter_execute_ctrl_push_pair), whose arm index the loop does not need. RateSync accepts any even m for it (it reads only the strobe; the lock statistic reads the gate, as for the others); its tests run m 2, 4 and 8 (see the enum).
+
+
+
+
+**Parameters:**
+
+
+* `s` Loop state. Must be non-NULL. 
+* `y` One terminal-stage output. 
+* `dy` Its difference quotient of the unit-noise arm (as above); read by RATESYNC\_TED\_DERIVATIVE only. 
+* `cu` Its factor to the unit-noise arm; read by RATESYNC\_TED\_DERIVATIVE only. 
+* `y_out` Receives the symbol when the return is 1. 
+* `ted` A RATESYNC\_TED\_\* — pass a literal for a specialised (branch-free) instantiation. 
 
 
 
@@ -2173,7 +2291,7 @@ JM_FORCEINLINE  JM_HOT int ratesync_step_ted (
 
 
 
-The workhorse behind [**ratesync\_step()**](ratesync__core_8h.md#function-ratesync_step)/dp\_ratesync\_steps(). Pushes one input through the cascade at the current control deviation, which emits **up to two** terminal-stage outputs for that one input: `rate = m/sps <= 1` bounds it at two, and a terminal rate at or near 1.0 — what an integer `sps` plans — reaches that bound whenever the control has pushed the accumulator over. Taking only the first would permanently shift the strobe parity, which is why the output buffer holds several and this function drains all of them.
+The workhorse behind [**ratesync\_step()**](ratesync__core_8h.md#function-ratesync_step)/dp\_ratesync\_steps(). Pushes one input through the cascade at the current control deviation, which emits **up to ratesync\_rate\_bound(m)** terminal-stage outputs for that one input (2 at m 2, 4 at m 4 to 8): the nominal `rate = m/sps <= 1` gives at most two, and a steered rate, held at that bound on the converter, gives up to the bound; a terminal rate at or near 1.0 — what an integer `sps` plans — gives two whenever the control has pushed the accumulator over. Taking only the first would permanently shift the strobe parity, which is why the output buffer holds several and this function drains all of them.
 
 
 Every m-th output is an on-time strobe and the output m/2 back is the transition gate. On a strobe the TED compares the two, the PI loop steers the next control, and the on-time sample is the recovered symbol. With m &gt;= 2 at most one strobe can fall among a single input's outputs, so returning one symbol per input is still correct.
@@ -2190,7 +2308,7 @@ Passing a literal `ted` lets the force-inlined body constant-fold the detector b
 * `s` State. Must be non-NULL. 
 * `x` One input sample. 
 * `y_out` Receives the symbol when the return is 1. 
-* `ted` RATESYNC\_TED\_GARDNER or RATESYNC\_TED\_DTTL — pass a literal for a specialised (branch-free) instantiation. 
+* `ted` RATESYNC\_TED\_GARDNER, RATESYNC\_TED\_DTTL or RATESYNC\_TED\_DERIVATIVE — pass a literal for a specialised (branch-free) instantiation. 
 
 
 
@@ -2423,7 +2541,7 @@ _State-blob magic for RateSync (FourCC "RATS")._
 
 _RateSync blob layout version._ 
 ```C++
-#define RATESYNC_STATE_VERSION `3u /* v3: the acquisition (its two settings, the stream counts, the estimator's child blob); v2: running state moved into the loop */`
+#define RATESYNC_STATE_VERSION `4u /* v4: the loop child carries its detector ( RATESYNC_LOOP_STATE_VERSION 4); v3: the acquisition (its two settings, the stream counts, the estimator's child blob); v2: running state moved into the loop */`
 ```
 
 

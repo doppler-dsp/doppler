@@ -453,9 +453,81 @@ cubic_fit (const double *t, const double *y, size_t n, double *a, double *c1,
   *c3 = v[2];
 }
 
+/* The window rule (design rev 4.2, corrected): K(w) = the OLS slope of the RAW
+   samples (t = the wrapped true error, y = the detector output) within
+   |t - t0| <= w, pooled over the `records` records; the reference is the
+   smallest w on {0.02 .. 0.30, step 0.02} holding at least 200 samples a
+   record; the window is the largest w with |K(w) / K(ref) - 1| <= 0.005.
+   Returns 0 and no window when no w holds 200 samples a record (the first
+   pilot run kept a default window when its reference was NaN and so never
+   applied the rule: a refusal is loud, never a default). kw gets every K(w)
+   (NaN where under 3 samples), *wref the reference. */
+static int
+window_rule (const double *t, const double *y, size_t n, size_t records,
+             double t0, double *w, double *wref, double *kw, size_t *ng)
+{
+  double kref = NAN;
+  *w          = 0.0;
+  *wref       = 0.0;
+  *ng         = 0;
+  for (double cand = 0.02; cand < 0.305; cand += 0.02)
+    {
+      double sx = 0, sy = 0, sxx = 0, sxy = 0, c = 0;
+      for (size_t i = 0; i < n; i++)
+        if (fabs (t[i] - t0) <= cand)
+          {
+            sx += t[i];
+            sy += y[i];
+            sxx += t[i] * t[i];
+            sxy += t[i] * y[i];
+            c += 1.0;
+          }
+      kw[*ng] = c >= 3.0 ? (c * sxy - sx * sy) / (c * sxx - sx * sx) : NAN;
+      if (isnan (kref) && c >= 200.0 * (double)records)
+        {
+          kref  = kw[*ng];
+          *wref = cand;
+        }
+      if (!isnan (kref) && fabs (kw[*ng] / kref - 1.0) <= 0.005)
+        *w = cand;
+      (*ng)++;
+    }
+  return !isnan (kref);
+}
+
+/* the guard's own test: an exact line takes the window to 0.30 with its
+   reference where 200 samples a record first fit; data too sparse for any w
+   to hold 200 samples a record is REFUSED, no window kept */
+static void
+window_rule_selftest (void)
+{
+  enum
+  {
+    N = 4000
+  };
+  static double t[N], y[N];
+  double        w, wref, kw[16];
+  size_t        ng;
+  for (size_t i = 0; i < N; i++)
+    {
+      t[i] = -0.5 + (double)i / (double)N;
+      y[i] = 0.9 * t[i];
+    }
+  /* 4000 samples over a symbol: 200 inside +-w from w = 0.025 -> 0.04 */
+  DP_CHECK (window_rule (t, y, N, 1, 0.0, &w, &wref, kw, &ng) == 1);
+  DP_CHECK (fabs (w - 0.30) < 1e-9 && fabs (wref - 0.04) < 1e-9);
+  DP_CHECK (fabs (kw[1] - 0.9) < 1e-9);
+  DP_CHECK (window_rule (t, y, N, 100, 0.0, &w, &wref, kw, &ng) == 0);
+  DP_CHECK (w == 0.0 && wref == 0.0);
+  printf ("window rule self-test: a line reaches w = 0.30 with its reference "
+          "at 0.04; 100 records of 4,000 samples are refused (no window "
+          "kept)\n");
+}
+
 static void
 pilot (void)
 {
+  window_rule_selftest ();
   const double rates[4] = { 400.0, -400.0, 5000.0, -5000.0 };
   uint64_t     row      = 0;
   for (int det = RATESYNC_TED_GARDNER; det <= RATESYNC_TED_DERIVATIVE;
@@ -476,7 +548,10 @@ pilot (void)
       double w = 0.30;
       for (int ri = 0; ri < 4; ri++)
         {
-          double bs[NB] = { 0 }, bn_[NB] = { 0 };
+          double  bs[NB] = { 0 }, bn_[NB] = { 0 };
+          double *rt = (double *)malloc (PL_S * 4000u * sizeof *rt);
+          double *ry = (double *)malloc (PL_S * 4000u * sizeof *ry);
+          size_t  nr = 0, nrec = 0;
           for (size_t k = 0; k < PL_S; k++)
             {
               slide_t s;
@@ -497,7 +572,10 @@ pilot (void)
                     b = NB - 1;
                   bs[b] += s.ted[i];
                   bn_[b] += 1.0;
+                  rt[nr]   = t;
+                  ry[nr++] = s.ted[i];
                 }
+              nrec++;
               free (s.e);
               free (s.ted);
             }
@@ -522,27 +600,13 @@ pilot (void)
                 t0 = tt[i] - yy[i] * (tt[i + 1] - tt[i]) / (yy[i + 1] - yy[i]);
                 break;
               }
-          double kw[16], kref = 0.0, wr = 0.02;
-          size_t ng = 0;
-          for (double cand = 0.02; cand < 0.305; cand += 0.02)
-            {
-              double sx = 0, sy = 0, sxx = 0, sxy = 0, n = 0;
-              for (size_t i = 0; i < nn; i++)
-                if (fabs (tt[i] - t0) <= cand)
-                  {
-                    sx += tt[i];
-                    sy += yy[i];
-                    sxx += tt[i] * tt[i];
-                    sxy += tt[i] * yy[i];
-                    n += 1.0;
-                  }
-              kw[ng] = n > 2 ? (n * sxy - sx * sy) / (n * sxx - sx * sx) : NAN;
-              if (ng == 0)
-                kref = kw[0];
-              if (fabs (kw[ng] / kref - 1.0) <= 0.005)
-                wr = cand;
-              ng++;
-            }
+          double kw[16], wr;
+          size_t ng;
+          double wref;
+          DP_CHECK (window_rule (rt, ry, nr, nrec, t0, &wr, &wref, kw, &ng)
+                    == 1);
+          free (rt);
+          free (ry);
           /* the cubic, as a description, with its residual rms */
           double ct[NB], cy[NB];
           size_t cn = 0;
@@ -566,10 +630,11 @@ pilot (void)
               name, rates[ri], t0);
           for (size_t g = 0; g < ng; g++)
             printf (" %.3f", kw[g]);
-          printf ("\n   window by the rule w = %.2f; cubic (description): a "
+          printf ("\n   reference w %.2f; window by the rule w = %.2f; cubic "
+                  "(description): a "
                   "%+.4f c1 %.4f c3 %+.4f, residual rms %.4f over |t| <= "
                   "0.3\n",
-                  wr, a, c1, c3, sqrt (rr / (double)cn));
+                  wref, wr, a, c1, c3, sqrt (rr / (double)cn));
           if (wr < w)
             w = wr;
         }

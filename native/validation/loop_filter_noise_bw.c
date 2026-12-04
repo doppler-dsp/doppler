@@ -76,6 +76,7 @@
  */
 #include "doppler/dp_complex.h"
 #include "doppler/loop_filter/loop_filter_core.h"
+#include "lbn_exact.h"
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -125,20 +126,7 @@ bn_spectral (double bn, double zeta, double t)
   memset (&lf, 0, sizeof lf);
   dp_loop_filter_init (&lf, bn, zeta, t);
 
-  const size_t M   = 1u << 20;
-  const double df  = 0.5 / (double)M;
-  double       acc = 0.0;
-
-  for (size_t i = 0; i <= M; i++)
-    {
-      double         f  = 0.5 * (double)i / (double)M;
-      double complex u  = cexp (-I * TWOPI * f);
-      double complex fw = lf.kp * (1.0 - u) + lf.ki; /* the PI numerator  */
-      double complex H  = u * fw / ((1.0 - u) * (1.0 - u) + u * fw);
-      double         m2 = creal (H) * creal (H) + cimag (H) * cimag (H);
-      acc += ((i == 0 || i == M) ? 0.5 : 1.0) * m2;
-    }
-  return acc * df;
+  return lbn_exact (lf.kp, lf.ki, 1.0, 0.0);
 }
 
 int

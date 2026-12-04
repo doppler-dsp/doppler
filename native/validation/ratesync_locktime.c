@@ -24,6 +24,7 @@
 #include "doppler/dp_complex.h"
 #include "doppler/ratesync/ratesync_core.h"
 #include "doppler/symsync/symsync_core.h"
+#include "doppler/timing/timing_core.h"
 #include "dp_rng_test.h"
 #include "dp_test.h"
 #include "dp_tx_test.h"
@@ -254,9 +255,8 @@ pair (int det, double ppm, int asserted)
 static void
 timing (long n)
 {
-  struct timespec t0, t1;
-  DP_CHECK (clock_gettime (CLOCK_MONOTONIC, &t0) == 0);
-  long ran = 0;
+  const uint64_t t0  = dp_mono_ns ();
+  long           ran = 0;
   for (long k = 0; k < n; k++)
     {
       lt_cfg_t c = { 0 };
@@ -277,9 +277,7 @@ timing (long n)
           lt_free (&o);
         }
     }
-  DP_CHECK (clock_gettime (CLOCK_MONOTONIC, &t1) == 0);
-  const double s = (double)(t1.tv_sec - t0.tv_sec)
-                   + 1e-9 * (double)(t1.tv_nsec - t0.tv_nsec);
+  const double s = 1e-9 * (double)(dp_mono_ns () - t0);
   printf ("time: %ld of %ld draws ran, %.3f s, %.4f s a draw (discarded)\n",
           ran, n, s, n ? s / (double)n : 0.0);
   DP_CHECK (ran == n);

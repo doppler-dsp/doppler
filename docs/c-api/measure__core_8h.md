@@ -290,7 +290,7 @@ main (void)
   enum { R = 20, N = 40000 };
   static double         d[R * N];
   static float _Complex g[N];
-  dp_loop_filter_state_t lf;
+  dp_loop_filter_state_t lf = { 0 };
   dp_loop_filter_init (&lf, 0.02, 0.707, 1.0);
   for (int r = 0; r < R; r++)
     {

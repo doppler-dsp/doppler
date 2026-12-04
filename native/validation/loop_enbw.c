@@ -315,8 +315,8 @@ typedef struct
 /* One open-loop slide: bn 0, seeded true timing and +r, exact-rate stimulus,
    acquisition off; `pad` the stimulus' start position (0-7). */
 static int
-slide_run_cfg (int det, int noisy, double r_ppm, size_t pad, uint64_t indep,
-               double bn, size_t nsym_in, slide_t *out)
+slide_run_cfg (int det, int noisy, double r_ppm, size_t pad, size_t front_o,
+               uint64_t indep, double bn, size_t nsym_in, slide_t *out)
 {
   const size_t nsym
       = nsym_in ? nsym_in : (fabs (r_ppm) > 5000.0 ? 3900u : P_NSYM);
@@ -338,6 +338,7 @@ slide_run_cfg (int det, int noisy, double r_ppm, size_t pad, uint64_t indep,
   q.front_u         = P_U;
   q.front_d         = P_D;
   q.pad             = pad;
+  q.front_o         = front_o;
   q.last            = nsym - 1u;
   rs_rec_t o;
   memset (&o, 0, sizeof o);
@@ -385,7 +386,7 @@ static int
 slide_run (int det, int noisy, double r_ppm, size_t pad, uint64_t indep,
            slide_t *out)
 {
-  return slide_run_cfg (det, noisy, r_ppm, pad, indep, 0.0, 0, out);
+  return slide_run_cfg (det, noisy, r_ppm, pad, 0, indep, 0.0, 0, out);
 }
 
 static double
@@ -1139,7 +1140,7 @@ jitter (void)
      it, or the same seeds re-run, sample-wise); 1/256 is display only */
   enum
   {
-    NREC = 100,
+    NREC = 128,
     NOUT = 12000,
     NBH  = 4096
   };
@@ -1158,12 +1159,14 @@ jitter (void)
       double l1n = 0, l1d = 0, tot_all = 0, tot_ok = 0;
       size_t nr = 0, nslip_rec = 0, jumps_all = 0;
       char   which[256] = "";
+      double pss[8][8] = { { 0 } }, pnn[8][8] = { { 0 } };
       for (int k = 0; k < NREC; k++)
         {
           slide_t s;
           if (!slide_run_cfg (
-                  det, noisy, 0.0, (size_t)(k % 8),
-                  8000900000ull + 3ull * ((uint64_t)row * 1000 + (uint64_t)k),
+                  det, noisy, 0.0, (size_t)(k % 8), (size_t)((k / 8) % 8),
+                  8000900000ull
+                      + 3ull * ((uint64_t)(4 + row) * 1000 + (uint64_t)k),
                   0.005, NOUT, &s))
             {
               printf ("row %d record %d DID NOT RUN\n", row, k);
@@ -1194,6 +1197,8 @@ jitter (void)
               b     = b < 0 ? 0 : (b >= NBH ? NBH - 1 : b);
               h_all[b] += 1.0;
               tot_all += 1.0;
+              pss[k % 8][(k / 8) % 8] += j0 * j0;
+              pnn[k % 8][(k / 8) % 8] += 1.0;
               if (!jumps)
                 {
                   h_ok[b] += 1.0;
@@ -1233,6 +1238,32 @@ jitter (void)
           for (int q = 0; q < 16; q++)
             sm += h_all[b * 16 + q];
           printf (" %.4f", sm / tot_all);
+        }
+      printf ("\n");
+      printf ("  rms about the eye by pad (rows) and front_o (columns), 2 "
+              "records a cell:\n");
+      for (int pd = 0; pd < 8; pd++)
+        {
+          double a = 0, n = 0;
+          printf ("   pad %d:", pd);
+          for (int fo = 0; fo < 8; fo++)
+            {
+              printf (" %.5f", sqrt (pss[pd][fo] / pnn[pd][fo]));
+              a += pss[pd][fo];
+              n += pnn[pd][fo];
+            }
+          printf ("   | pad pooled %.5f\n", sqrt (a / n));
+        }
+      printf ("   front_o pooled:");
+      for (int fo = 0; fo < 8; fo++)
+        {
+          double a = 0, n = 0;
+          for (int pd = 0; pd < 8; pd++)
+            {
+              a += pss[pd][fo];
+              n += pnn[pd][fo];
+            }
+          printf (" %.5f", sqrt (a / n));
         }
       printf ("\n");
     }
@@ -1449,7 +1480,7 @@ diag (const char *runs, const char *sweep)
   for (int k = 0; k < 100; k++)
     {
       slide_t s;
-      if (!slide_run_cfg (RATESYNC_TED_DERIVATIVE, 1, 0.0, (size_t)(k % 8),
+      if (!slide_run_cfg (RATESYNC_TED_DERIVATIVE, 1, 0.0, (size_t)(k % 8), 0,
                           8000900000ull + 3ull * (3000ull + (uint64_t)k),
                           0.005, 12000, &s))
         continue;

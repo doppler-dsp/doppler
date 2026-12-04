@@ -2374,9 +2374,9 @@ keff_cell (int det, double esn0, int fo, double sw0, double sigma)
           "peak%s\n",
           h, pend / pmax, pend / pmax > 1e-3 ? "  FLAG (boundary term)" : "");
   /* the S-curve slide records, +- 400 ppm alternating */
-  static double *ted_[2000], *e_[2000];
-  int            sign_[2000];
-  DP_CHECK (nrs <= 2000);
+  static double *ted_[4000], *e_[4000];
+  int            sign_[4000];
+  DP_CHECK (nrs <= 4000);
   for (int k = 0; k < nrs; k++)
     {
       const int    f  = fo < 0 ? k % 8 : fo;
@@ -2441,7 +2441,7 @@ keff_cell (int det, double esn0, int fo, double sw0, double sigma)
   static double kb[BS], dpb[KE_NB], pb[KE_NB];
   static int    pick[KE_NJR];
   uint64_t      rs = 0x9E3779B97F4A7C15ull;
-  static double rec_sum[2000];
+  static double rec_sum[4000];
   for (int b = 0; b < BS; b++)
     {
       for (int i = 0; i < KE_NJR; i++)
@@ -2457,7 +2457,7 @@ keff_cell (int det, double esn0, int fo, double sw0, double sigma)
       double kq[2];
       for (int q = 0; q < 2; q++)
         {
-          int    idx[2000], m = 0;
+          int    idx[4000], m = 0;
           double a = 0;
           for (int k = 0; k < nrs; k++)
             if ((sign_[k] > 0) == (q == 0))

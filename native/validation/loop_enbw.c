@@ -314,16 +314,17 @@ typedef struct
 /* One open-loop slide: bn 0, seeded true timing and +r, exact-rate stimulus,
    acquisition off; `pad` the stimulus' start position (0-7). */
 static int
-slide_run (int det, int noisy, double r_ppm, size_t pad, uint64_t indep,
-           slide_t *out)
+slide_run_cfg (int det, int noisy, double r_ppm, size_t pad, uint64_t indep,
+               double bn, size_t nsym_in, slide_t *out)
 {
-  const size_t nsym = fabs (r_ppm) > 5000.0 ? 3900u : P_NSYM;
+  const size_t nsym
+      = nsym_in ? nsym_in : (fabs (r_ppm) > 5000.0 ? 3900u : P_NSYM);
   const size_t want = nsym + 20u;
   rs_run_t     q    = { 0 };
   q.pulse           = RATESYNC_PULSE_IANDD;
   q.sps             = P_SPS;
   q.m               = P_M;
-  q.bn              = 0.0;
+  q.bn              = bn;
   q.detector        = det;
   q.seeded          = 1;
   q.seed_rate       = r_ppm * 1e-6;
@@ -377,6 +378,13 @@ slide_run (int det, int noisy, double r_ppm, size_t pad, uint64_t indep,
       free (o.ted);
     }
   return ran;
+}
+
+static int
+slide_run (int det, int noisy, double r_ppm, size_t pad, uint64_t indep,
+           slide_t *out)
+{
+  return slide_run_cfg (det, noisy, r_ppm, pad, indep, 0.0, 0, out);
 }
 
 static double
@@ -1094,9 +1102,149 @@ analytic (void)
   dp_ratesync_destroy (sg);
 }
 
+/* ---- rule (1): the closed-loop timing jitter per row -------------------- */
+
+static void
+jitter_report (const char *label, const double *h, double tot, int nbh)
+{
+  /* from a histogram of j over [-0.5, 0.5) in nbh bins */
+  double m = 0, v = 0, k4 = 0, acc = 0, q1 = NAN, q999 = NAN;
+  for (int b = 0; b < nbh; b++)
+    m += h[b] * (((double)b + 0.5) / nbh - 0.5);
+  m /= tot;
+  for (int b = 0; b < nbh; b++)
+    {
+      const double j = ((double)b + 0.5) / nbh - 0.5 - m;
+      v += h[b] * j * j;
+      k4 += h[b] * j * j * j * j;
+      acc += h[b] / tot;
+      if (isnan (q1) && acc >= 0.01)
+        q1 = ((double)b + 0.5) / nbh - 0.5;
+      if (isnan (q999) && acc >= 0.999)
+        q999 = ((double)b + 0.5) / nbh - 0.5;
+    }
+  v /= tot;
+  k4 /= tot;
+  printf ("  %s: %.0f outputs; mean j %+.5f (about the eye), rms about the "
+          "mean %.5f, excess kurtosis %.2f, 1%% / 99.9%% quantiles %+.4f / "
+          "%+.4f\n",
+          label, tot, m, sqrt (v), k4 / (v * v) - 3.0, q1, q999);
+}
+
+static void
+jitter (void)
+{
+  /* the density is kept at 1/4096 symbol (the K_eff smoothing later reads
+     it, or the same seeds re-run, sample-wise); 1/256 is display only */
+  enum
+  {
+    NREC = 100,
+    NOUT = 12000,
+    NBH  = 4096
+  };
+  static double       rms_rec[NREC];
+  static double       h_all[NBH], h_ok[NBH];
+  static const double ref[4]
+      = { 0.00014, 0.0042, 0.0417, 0.01616 }; /* G clean, D clean, G 4 dB,
+                                                 D 4 dB: the counted sweeps */
+  for (int row = 0; row < 4; row++)
+    {
+      const int det
+          = (row & 1) ? RATESYNC_TED_DERIVATIVE : RATESYNC_TED_GARDNER;
+      const int noisy = row >> 1;
+      memset (h_all, 0, sizeof h_all);
+      memset (h_ok, 0, sizeof h_ok);
+      double l1n = 0, l1d = 0, tot_all = 0, tot_ok = 0;
+      size_t nr = 0, nslip_rec = 0, jumps_all = 0;
+      char   which[256] = "";
+      for (int k = 0; k < NREC; k++)
+        {
+          slide_t s;
+          if (!slide_run_cfg (
+                  det, noisy, 0.0, (size_t)(k % 8),
+                  8000900000ull + 3ull * ((uint64_t)row * 1000 + (uint64_t)k),
+                  0.005, NOUT, &s))
+            {
+              printf ("row %d record %d DID NOT RUN\n", row, k);
+              continue;
+            }
+          /* whole-symbol jumps of the unwrapped error after the discard */
+          size_t jumps = 0;
+          for (size_t i = PL_K0 + 1u; i < s.n; i++)
+            jumps += floor (s.e[i] + 0.5) != floor (s.e[i - 1u] + 0.5);
+          double m = 0, c = 0;
+          for (size_t i = PL_K0; i < s.n; i++)
+            {
+              m += s.e[i] - floor (s.e[i] + 0.5);
+              c += 1.0;
+            }
+          m /= c;
+          double v = 0, prev = 0;
+          for (size_t i = PL_K0; i < s.n; i++)
+            {
+              const double j0 = s.e[i] - floor (s.e[i] + 0.5);
+              const double j  = j0 - m;
+              v += j * j;
+              if (i > PL_K0)
+                l1n += j * prev;
+              l1d += j * j;
+              prev  = j;
+              int b = (int)floor ((j0 + 0.5) * NBH);
+              b     = b < 0 ? 0 : (b >= NBH ? NBH - 1 : b);
+              h_all[b] += 1.0;
+              tot_all += 1.0;
+              if (!jumps)
+                {
+                  h_ok[b] += 1.0;
+                  tot_ok += 1.0;
+                }
+            }
+          rms_rec[nr++] = sqrt (v / c);
+          if (jumps)
+            {
+              nslip_rec++;
+              jumps_all += jumps;
+              if (strlen (which) < 200)
+                snprintf (which + strlen (which), 40, " %d(%zu)", k, jumps);
+            }
+          free (s.e);
+          free (s.ted);
+        }
+      double mr, hw;
+      mean_hw (rms_rec, nr, &mr, &hw);
+      printf ("%s %s: %zu records x %d outputs; per-record rms %.5f +- %.5f "
+              "(95%% t), lag-1 %.3f; reference (counted sweeps) rms %.5f%s\n",
+              det == RATESYNC_TED_GARDNER ? "Gardner   " : "derivative",
+              noisy ? "4 dB " : "clean", nr, NOUT - (int)PL_K0, mr, hw,
+              l1n / l1d, ref[row],
+              row == 1 ? " (+ a 0.0018 mean offset)" : "");
+      printf ("  whole-symbol jumps after the discard: %zu in %zu records "
+              "(records with any:%s)\n",
+              jumps_all, nslip_rec, nslip_rec ? which : " none");
+      jitter_report ("density, all records", h_all, tot_all, NBH);
+      if (nslip_rec)
+        jitter_report ("density, slip-free records", h_ok, tot_ok, NBH);
+      printf ("  display (1/256 bins, share), j = -0.04 .. +0.04 every 4th "
+              "bin:");
+      for (int b = 128 - 10; b <= 128 + 10; b += 4)
+        {
+          double sm = 0;
+          for (int q = 0; q < 16; q++)
+            sm += h_all[b * 16 + q];
+          printf (" %.4f", sm / tot_all);
+        }
+      printf ("\n");
+    }
+}
+
 int
 main (int argc, char **argv)
 {
+  if (argc >= 2 && !strcmp (argv[1], "--jitter"))
+    {
+      jitter ();
+      DP_TEST_END ("loop_enbw");
+    }
   if (argc >= 2 && !strcmp (argv[1], "--analytic"))
     {
       analytic ();

@@ -1449,31 +1449,44 @@ ph_report (const char *label, const double *r, const int *ph, const int *pd,
   ph_group (r, ph, n, P, 0, m, sd, cn);
   const double tb = (P == 8) ? T15_8 : T15_16;
   printf ("%s: %d records, %d phases x %d\n", label, n, P, n / P);
-  printf ("  phase  mean rms-about-eye  +-95%% (unadj)  +-95%% family-wise "
-          "(Bonferroni)  verdict vs %.4f (B %.2e)\n",
+  printf ("  deciding statistic (V3): the MVP's pooled rms = sqrt(mean of "
+          "per-record mean-squares about the eye), family-wise interval on "
+          "the mean-square then square-rooted; limit %.4f, B %.2e.\n"
+          "  phase  pooled rms [family-wise lo, hi]   mean of per-record "
+          "rms +-95%% (unadj, NOT deciding)   verdict\n",
           PH_LIMIT, PH_B);
-  int anyfail = 0, allpass = 1, worst = 0;
+  int    anyfail = 0, allpass = 1, worst = 0;
+  double wr = -1;
   for (int k = 0; k < P; k++)
     {
-      const double se = sd[k] / sqrt (cn[k]);
-      const double hu = T15_1 * se, hb = tb * se;
-      const char  *vd
-          = (m[k] + hb + PH_B <= PH_LIMIT)
-                ? "PASS"
-                : ((m[k] - hb - PH_B > PH_LIMIT) ? "FAIL" : "UNDECIDED");
-      if (!strcmp (vd, "FAIL"))
+      double ms[64];
+      int    c = 0;
+      for (int i = 0; i < n; i++)
+        if (ph[i] == k)
+          ms[c++] = r[i] * r[i];
+      double             rm, lo, hi;
+      const rs_verdict_t v
+          = rs_verdict (ms, (size_t)c, 0, tb, PH_B, PH_LIMIT, &rm, &lo, &hi);
+      const char *vd
+          = v == RS_PASS ? "PASS" : (v == RS_FAIL ? "FAIL" : "UNDECIDED");
+      if (v == RS_FAIL)
         anyfail = 1;
-      if (strcmp (vd, "PASS"))
+      if (v != RS_PASS)
         allpass = 0;
-      if (m[k] > m[worst])
-        worst = k;
-      printf ("  %2d     %.5f             %.5f         %.5f"
-              "                    %s\n",
-              k, m[k], hu, hb, verdict ? vd : "(not judged)");
+      if (rm > wr)
+        {
+          wr    = rm;
+          worst = k;
+        }
+      printf ("  %2d     %.5f [%.5f, %.5f]            %.5f +- %.5f"
+              "                          %s\n",
+              k, rm, lo, hi, m[k], T15_1 * sd[k] / sqrt (cn[k]),
+              verdict ? vd : "(not judged)");
     }
   if (verdict)
-    printf ("  WORST PHASE %d (mean %.5f); family verdict: %s\n", worst,
-            m[worst], anyfail ? "FAIL" : (allpass ? "PASS" : "UNDECIDED"));
+    printf ("  WORST PHASE %d (pooled rms %.5f); family verdict over the "
+            "grid points only (V5): %s\n",
+            worst, wr, anyfail ? "FAIL" : (allpass ? "PASS" : "UNDECIDED"));
   double F, p;
   anova (r, ph, n, P, &F, &p);
   printf ("  front_o effect: one-way ANOVA F(%d,%d) = %.3f, p = %.3g\n", P - 1,
@@ -1572,6 +1585,54 @@ ph_report (const char *label, const double *r, const int *ph, const int *pd,
 /* the finer-phase check: odd points against the linear (circular) mean of the
    even neighbours, in units of the combined 95% interval (t 2.131 at 15 dof
    for each, a stated simplification) */
+/* the pooled rms per phase and its standard error (delta method) */
+static void
+ph_col (const double *r, const int *ph, int n, int P, double *rm, double *se)
+{
+  for (int k = 0; k < P; k++)
+    {
+      double s = 0, q = 0, c = 0;
+      for (int i = 0; i < n; i++)
+        if (ph[i] == k)
+          {
+            s += r[i] * r[i];
+            c += 1;
+          }
+      s /= c;
+      for (int i = 0; i < n; i++)
+        if (ph[i] == k)
+          q += (r[i] * r[i] - s) * (r[i] * r[i] - s);
+      rm[k] = sqrt (s);
+      se[k] = sqrt (q / (c - 1.0) / c) / (2.0 * rm[k]);
+    }
+}
+
+/* V4: the 16-grid's even phases against the same row's 8-grid columns */
+static int
+ph_v4 (const char *label, const double *rm8, const double *se8,
+       const double *rm16, const double *se16)
+{
+  int bad = 0;
+  printf ("%s: V4, even phases of the 16-grid against the 8-grid columns "
+          "(pooled rms, combined 95%%, t 2.131 each):\n",
+          label);
+  for (int j = 0; j < 8; j++)
+    {
+      const double hw
+          = T15_1 * sqrt (se8[j] * se8[j] + se16[2 * j] * se16[2 * j]);
+      const int o = fabs (rm16[2 * j] - rm8[j]) > hw;
+      bad += o;
+      printf ("  8-grid %d vs 16-grid %2d: %.5f vs %.5f  diff %+.5f +-%.5f "
+              "%s\n",
+              j, 2 * j, rm8[j], rm16[2 * j], rm16[2 * j] - rm8[j], hw,
+              o ? "DIFFERENT" : "within");
+    }
+  printf ("  V4: %s\n", bad ? "FAILS: a different front end; the 16-grid is "
+                              "reported, not merged into the verdict"
+                            : "holds");
+  return bad;
+}
+
 static void
 ph_interp (const char *label, const double *r, const int *ph, int n)
 {
@@ -1612,6 +1673,7 @@ phases (void)
   static int         ph[256], pd[256];
   static const char *nm[4] = { "Gardner clean", "derivative clean",
                                "Gardner 4 dB", "derivative 4 dB" };
+  static double      rm8[4][8], se8[4][8];
   printf ("=== (1) rule (1) v3: per-column statistics on the v2 rows "
           "(deterministic re-run, same seeds) ===\n");
   for (int row = 0; row < 4; row++)
@@ -1621,6 +1683,7 @@ phases (void)
       const int bad = ph_run (det, row >> 1, row, 0, 128, r, ph, pd);
       printf ("%s did-not-run %d\n", nm[row], bad);
       ph_report (nm[row], r, ph, pd, 128, 8, 0, row == 3);
+      ph_col (r, ph, 128, 8, rm8[row], se8[row]);
     }
   printf ("=== (2) finer phase: front 128/16, front_o 0..15, 16 records a "
           "phase ===\n");
@@ -1631,6 +1694,9 @@ phases (void)
       printf ("%s did-not-run %d\n", nm[1 + 2 * row], bad);
       ph_report (nm[1 + 2 * row], r, ph, pd, 256, 16, 1, row == 1);
       ph_interp (nm[1 + 2 * row], r, ph, 256);
+      double rm16[16], se16[16];
+      ph_col (r, ph, 256, 16, rm16, se16);
+      ph_v4 (nm[1 + 2 * row], rm8[1 + 2 * row], se8[1 + 2 * row], rm16, se16);
     }
 }
 

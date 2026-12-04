@@ -28,9 +28,24 @@
  *                  every point (the interpolation bound), printed with its
  *                  maximum and the quadratic term's delay over the record.
  *            A failed point is reported; no rerun with other numbers.
+ *
+ * `--probe` : UNSCORED (design rev 4.2, stage 1). The loop, built with bn 0
+ *            (the shipped "does not steer"), is seeded with the true timing
+ *            and a rate offset +-r from an EXACT-rate stimulus, acquisition
+ *            off, and its timing slides through the eye. Prints: whether bn 0
+ *            builds, the loop's kp and ki, ctrl_rate_max against the largest
+ *            rate the slide commands, max |ctrl - ctrl_0| (the loop stays
+ *            open), the realized slide against r, the passes through the eye,
+ *            the detector's zero-crossing shift and slope (a raw OLS in
+ *            +-0.1 symbol), and the S2 seed range's maximum beside the
+ *            probe base.
  */
 #include "doppler/doppler_channel/doppler_channel_core.h"
+#include "doppler/ratesync/ratesync_core.h"
+#include "dp_rng_test.h"
 #include "dp_test.h"
+#include "dp_tx_test.h"
+#include "ratesync/ratesync_front_test.h"
 
 #include <complex.h>
 #include <math.h>
@@ -123,12 +138,174 @@ one_rate (double p, const float _Complex *in, double *ppm, float _Complex *out,
   return ok;
 }
 
+/* the lock-time program's front end (ratesync_locktime.c): sps 8 = 64 / 8 */
+#define P_SPS 8.0
+#define P_U 64u
+#define P_D 8u
+#define P_M 8u
+#define P_NSYM 6000u
+#define P_S2B 7000000000ull
+#define P_PER_SET 300000ull
+#define P_PROBE0 7006300000ull
+
+static void
+probe_one (double r_ppm, int det)
+{
+  dp_ratesync_state_t *s = dp_ratesync_create (
+      P_SPS, RATESYNC_PULSE_IANDD, 0.35, 8, P_M, 1024, 0.0, 0.707, det);
+  printf ("probe: r %+.0f ppm: dp_ratesync_create(bn 0) %s\n", r_ppm,
+          s ? "built" : "REFUSED");
+  if (!s)
+    return;
+  printf ("  loop filter: kp %.3g ki %.3g bn %.3g; ctrl_rate_max %.6g, "
+          "term_rate %.6g\n",
+          s->loop.lf.kp, s->loop.lf.ki, s->loop.bn, s->mf->ctrl_rate_max,
+          s->loop.term_rate);
+  /* a slower clock emits fewer outputs from the same stream (it is
+     sized want + 40 symbols): 3,900 at -10,000 ppm, else 6,000 */
+  const size_t nsym = fabs (r_ppm) > 5000.0 ? 3900u : P_NSYM;
+  const size_t want = nsym + 20u;
+  rs_run_t     q    = { 0 };
+  q.pulse           = RATESYNC_PULSE_IANDD;
+  q.sps             = P_SPS;
+  q.m               = P_M;
+  q.bn              = 0.0;
+  q.detector        = det;
+  q.seeded          = 1;
+  q.start           = 0.0;
+  q.seed_rate       = r_ppm * 1e-6;
+  q.reuse           = s;
+  q.indep           = P_PROBE0;
+  q.source          = 2;
+  q.make            = rs_front_stimulus;
+  q.front_u         = P_U;
+  q.front_d         = P_D;
+  q.last            = nsym - 1u;
+  rs_rec_t o;
+  memset (&o, 0, sizeof o);
+  o.e        = (double *)calloc (want, sizeof *o.e);
+  o.ted      = (double *)calloc (want, sizeof *o.ted);
+  o.pos      = (double *)calloc (want, sizeof *o.pos);
+  o.sym      = (long *)calloc (want, sizeof *o.sym);
+  o.dec      = (signed char *)calloc (want, 1);
+  o.truth    = (signed char *)calloc (want, 1);
+  o.state    = (unsigned char *)calloc (want, 1);
+  o.valid    = (unsigned char *)calloc (want, 1);
+  o.ctrl     = (double *)calloc (want, sizeof *o.ctrl);
+  o.ctrl_now = (double *)calloc (want, sizeof *o.ctrl_now);
+  o.es       = (double *)calloc (want + 40u, sizeof *o.es);
+  o.sent     = (signed char *)calloc (want + 40u, 1);
+  DP_CHECK (o.e && o.ted && o.ctrl_now && o.es && o.sent);
+  const int ran = rs_run (&q, want, &o);
+  printf ("  rs_run: %s\n", ran ? "ran" : "DID NOT RUN");
+  if (ran)
+    {
+      /* the 10 / bn_nominal outputs after the seed are discarded (the
+         seed's handoff transient; `valid` needs a lock declaration, which a
+         fast slide never makes, so it is not the cut) */
+      const size_t k0 = 2000u;
+      double       c0 = o.ctrl_now[k0], dmax = 0.0, cmax = 0.0;
+      for (size_t i = k0; i < want; i++)
+        {
+          if (fabs (o.ctrl_now[i] - c0) > dmax)
+            dmax = fabs (o.ctrl_now[i] - c0);
+          if (fabs (o.ctrl_now[i]) > cmax)
+            cmax = fabs (o.ctrl_now[i]);
+        }
+      const double rate_hi = s->loop.term_rate * (1.0 + cmax * 1e-6);
+      printf (
+          "  first scored output %zu; ctrl_0 %+.3f ppm; max |ctrl - ctrl_0| "
+          "%.3e ppm (open if ~0); largest |ctrl| %.3f ppm; term_rate "
+          "x (1 + that) = %.6g = %.3f of ctrl_rate_max\n",
+          k0, c0, dmax, cmax, rate_hi, rate_hi / s->mf->ctrl_rate_max);
+      /* the slide: e against the output index, from the first valid one */
+      const size_t a = k0 + 50u, b = nsym;
+      double       sx = 0, sy = 0, sxx = 0, sxy = 0;
+      for (size_t i = a; i < b; i++)
+        {
+          sx += (double)i;
+          sy += o.e[i];
+          sxx += (double)i * (double)i;
+          sxy += (double)i * o.e[i];
+        }
+      const double n  = (double)(b - a);
+      const double sl = (n * sxy - sx * sy) / (n * sxx - sx * sx);
+      printf (
+          "  slide: e drifts %+.3f ppm of a symbol a symbol (seeded %+.0f); "
+          "e %+.4f -> %+.4f: %.2f passes through the eye\n",
+          1e6 * sl, r_ppm, o.e[a], o.e[b - 1], fabs (o.e[b - 1] - o.e[a]));
+      /* the detector against the true error: raw OLS in +-0.1 symbol of the
+         nearest eye, and the zero-crossing as where that line meets 0 */
+      double tx = 0, ty = 0, txx = 0, txy = 0, tn = 0;
+      for (size_t i = a; i < b; i++)
+        {
+          const double w = o.e[i] - floor (o.e[i] + 0.5);
+          if (fabs (w) <= 0.1)
+            {
+              tx += w;
+              ty += o.ted[i];
+              txx += w * w;
+              txy += w * o.ted[i];
+              tn += 1.0;
+            }
+        }
+      const double ks = (tn * txy - tx * ty) / (tn * txx - tx * tx);
+      const double ic = (ty - ks * tx) / tn;
+      printf ("  detector in +-0.1 symbol (%0.f outputs): slope K %.4f, "
+              "zero crossing at e = %+.5f symbol (shift / drift per output "
+              "= %+.2f outputs)\n",
+              tn, ks, -ic / ks, (-ic / ks) / sl);
+    }
+  free (o.e);
+  free (o.ted);
+  free (o.pos);
+  free (o.sym);
+  free (o.dec);
+  free (o.truth);
+  free (o.state);
+  free (o.valid);
+  free (o.ctrl);
+  free (o.ctrl_now);
+  free (o.es);
+  free (o.sent);
+  dp_ratesync_destroy (s);
+}
+
+static void
+probe (void)
+{
+  /* the S2 range's actual maximum seed: base + 3 (set * per_set + k), 6
+     sets, k up to 50,000 draws, +2 for the noise and start seeds */
+  const uint64_t s2max = P_S2B + 3ull * (5ull * P_PER_SET + 50000ull) + 2ull;
+  printf ("probe seeds: S2B's largest seed %llu; the probe base %llu; gap "
+          "%llu; the S-curve base 8,000,000,000\n",
+          (unsigned long long)s2max, (unsigned long long)P_PROBE0,
+          (unsigned long long)(P_PROBE0 - s2max));
+  for (int det = RATESYNC_TED_GARDNER; det <= RATESYNC_TED_DERIVATIVE;
+       det += 2)
+    {
+      printf ("== detector %s\n",
+              det == RATESYNC_TED_GARDNER ? "Gardner" : "derivative");
+      probe_one (400.0, det);
+      probe_one (-400.0, det);
+      probe_one (5000.0, det);
+      probe_one (-5000.0, det);
+      probe_one (10000.0, det);
+      probe_one (-10000.0, det);
+    }
+}
+
 int
 main (int argc, char **argv)
 {
+  if (argc >= 2 && !strcmp (argv[1], "--probe"))
+    {
+      probe ();
+      DP_TEST_END ("loop_enbw");
+    }
   if (argc < 2 || strcmp (argv[1], "--rates"))
     {
-      fprintf (stderr, "usage: %s --rates\n", argv[0]);
+      fprintf (stderr, "usage: %s --rates | --probe\n", argv[0]);
       return 2;
     }
   const double    two_pi = 2.0 * acos (-1.0);

@@ -97,6 +97,9 @@ typedef struct rs_run_s
   size_t pad;       /* zeros before the stream, in RateSync's inputs, 0-7 */
   double clock_ppm; /* positive brings symbols earlier                    */
   size_t last;      /* source 2: the last symbol the run must read        */
+  /* A seeded run's clock-rate offset, `sps / true_sps - 1` (symbols a symbol;
+     0: the nominal clock), the `rate` of dp_ratesync_seed(). */
+  double seed_rate;
 } rs_run_t;
 
 /* dp_awgn seeds its four words by SplitMix64, which adds C =
@@ -465,7 +468,7 @@ rs_run (const rs_run_t *r, size_t want, rs_rec_t *o)
   /* the seed places the loop at any fraction (the stimulus moves only by
      whole samples); otherwise RateSync's own start */
   if (s && r->seeded)
-    (void)dp_ratesync_seed (s, eye + r->start * r->sps, 0.0);
+    (void)dp_ratesync_seed (s, eye + r->start * r->sps, r->seed_rate);
   if (s && r->acq_symbols)
     (void)dp_ratesync_configure_acquisition (s, r->acq_symbols,
                                              r->acq_quality);

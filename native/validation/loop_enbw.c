@@ -48,6 +48,7 @@
 #include "dp_test.h"
 #include "dp_tx_test.h"
 #include "ratesync/ratesync_front_test.h"
+#include "ratesync/ratesync_score_test.h"
 
 #include <complex.h>
 #include <math.h>
@@ -1237,9 +1238,243 @@ jitter (void)
     }
 }
 
+/* ---- the derivative 4 dB reconciliation (ml-architect): which difference
+   between the loop-jitter run and the counted 4 dB sweep moves the rms ---- */
+
+typedef struct
+{
+  uint64_t data, noise;
+  double   ppm;
+  size_t   pad, o, nsym, settle;
+  int      seeded; /* 1: true timing at the start, acquisition off */
+} dg_cfg_t;
+
+/* The counted sweep's run (timing_loop_noise.c, p4_run) as `c` states it,
+   scored by rs_score() as it scores: the rms about the eye, offset included.
+ */
+static int
+dg_run (const dg_cfg_t *c, double *rms, double *mean)
+{
+  const size_t want = c->nsym + 20u;
+  rs_run_t     q    = { 0 };
+  q.pulse           = RATESYNC_PULSE_IANDD;
+  q.sps             = P_SPS;
+  q.m               = P_M;
+  q.bn              = 0.005;
+  q.detector        = RATESYNC_TED_DERIVATIVE;
+  q.noisy           = 1;
+  q.esn0_db         = 4.0;
+  q.indep           = c->data;
+  q.noise_seed      = c->noise;
+  q.seeded          = c->seeded;
+  q.acq_symbols     = c->seeded ? 0u : 128u;
+  q.acq_quality     = c->seeded ? 0.0 : 0.100306;
+  q.source          = 2;
+  q.make            = rs_front_stimulus;
+  q.front_u         = P_U;
+  q.front_d         = P_D;
+  q.front_o         = c->o;
+  q.pad             = c->pad;
+  q.clock_ppm       = c->ppm;
+  q.last            = c->nsym - 1u;
+  rs_rec_t r;
+  memset (&r, 0, sizeof r);
+  r.e           = (double *)malloc (want * sizeof *r.e);
+  r.pos         = (double *)malloc (want * sizeof *r.pos);
+  r.sym         = (long *)malloc (want * sizeof *r.sym);
+  r.dec         = (signed char *)malloc (want);
+  r.truth       = (signed char *)malloc (want);
+  r.state       = (unsigned char *)malloc (want);
+  r.valid       = (unsigned char *)malloc (want);
+  r.ctrl        = (double *)malloc (want * sizeof *r.ctrl);
+  r.es          = (double *)malloc ((want + 40u) * sizeof *r.es);
+  r.sent        = (signed char *)malloc (want + 40u);
+  const int ran = rs_run (&q, want, &r);
+  size_t    n   = ran ? want : 0;
+  while (n && r.sym[n - 1] > (long)q.last)
+    n--;
+  rs_score_t sc;
+  int        ok = ran && rs_score (&r, n, c->settle, (long)q.last, 0.1, &sc);
+  *rms          = ok ? sc.rms : NAN;
+  *mean         = ok ? sc.mean : NAN;
+  free (r.e);
+  free (r.pos);
+  free (r.sym);
+  free (r.dec);
+  free (r.truth);
+  free (r.state);
+  free (r.valid);
+  free (r.ctrl);
+  free (r.es);
+  free (r.sent);
+  return ok;
+}
+
+static char *
+dg_field (char *line, int idx)
+{
+  /* the idx-th comma-separated field of `line`, in a static buffer */
+  static char buf[256];
+  int         f = 0;
+  const char *p = line;
+  while (f < idx && *p)
+    f += *p++ == ',';
+  size_t n = 0;
+  while (*p && *p != ',' && *p != '\n' && n < 255)
+    buf[n++] = *p++;
+  buf[n] = 0;
+  return buf;
+}
+
+static void
+diag (const char *runs, const char *sweep)
+{
+  enum
+  {
+    ND = 12,
+    NV = 6
+  };
+  static const char *vname[NV]
+      = { "V0 as counted",         "V1 clock ppm -> 0",
+          "V2 seeded true timing", "V3 12,000 symbols, settle 2000",
+          "V4 pad k%8, front_o 0", "V5 all four" };
+  FILE *f = fopen (runs, "r");
+  FILE *g = fopen (sweep, "r");
+  DP_CHECK (f && g);
+  char line[1024], hdr[1024];
+  DP_CHECK (fgets (hdr, sizeof hdr, g));
+  int irms = -1;
+  for (int i = 0; i < 60; i++)
+    {
+      char *fl = dg_field (hdr, i);
+      if (!*fl)
+        break;
+      if (!strcmp (fl, "rms"))
+        irms = i;
+    }
+  DP_CHECK (irms > 0);
+  DP_CHECK (fgets (line, sizeof line, f)); /* header */
+  double   mine[NV][ND], mean_[NV][ND], saved[ND];
+  dg_cfg_t base[ND];
+  int      nd = 0;
+  while (nd < ND && fgets (line, sizeof line, f))
+    {
+      if (strcmp (dg_field (line, 1), "derivative"))
+        continue;
+      char id[256];
+      snprintf (id, sizeof id, "%s", dg_field (line, 0));
+      base[nd].data   = strtoull (dg_field (line, 2), NULL, 10);
+      base[nd].noise  = strtoull (dg_field (line, 3), NULL, 10);
+      base[nd].ppm    = atof (dg_field (line, 4));
+      base[nd].pad    = (size_t)atoi (dg_field (line, 5));
+      base[nd].o      = (size_t)atoi (dg_field (line, 6));
+      base[nd].nsym   = (size_t)atoi (dg_field (line, 7));
+      base[nd].settle = 519u;
+      base[nd].seeded = 0;
+      saved[nd]       = NAN;
+      rewind (g);
+      DP_CHECK (fgets (hdr, sizeof hdr, g));
+      while (fgets (hdr, sizeof hdr, g))
+        if (!strncmp (hdr, id, strlen (id)) && hdr[strlen (id)] == ',')
+          saved[nd] = atof (dg_field (hdr, irms));
+      nd++;
+    }
+  fclose (f);
+  fclose (g);
+  for (int d = 0; d < nd; d++)
+    for (int v = 0; v < NV; v++)
+      {
+        dg_cfg_t c = base[d];
+        if (v == 1 || v == 5)
+          c.ppm = 0.0;
+        if (v == 2 || v == 5)
+          c.seeded = 1;
+        if (v == 3 || v == 5)
+          {
+            c.nsym   = 12000u;
+            c.settle = 2000u;
+          }
+        if (v == 4 || v == 5)
+          {
+            c.pad = (size_t)(d % 8);
+            c.o   = 0;
+          }
+        if (!dg_run (&c, &mine[v][d], &mean_[v][d]))
+          mine[v][d] = mean_[v][d] = NAN;
+      }
+  printf ("draw  saved rms (counted sweep)");
+  for (int v = 0; v < NV; v++)
+    printf ("  %s", vname[v]);
+  printf ("\n");
+  for (int d = 0; d < nd; d++)
+    {
+      printf ("%4d  %.9f", d, saved[d]);
+      for (int v = 0; v < NV; v++)
+        printf ("  %.6f(%+.4f)", mine[v][d], mean_[v][d]);
+      printf ("\n");
+    }
+  /* the pooled rms (root of the mean square) and the paired difference of
+     each variant from V0, with its 95% t half-width over the draws */
+  printf ("pooled rms (root of mean square over %d draws), and paired "
+          "difference from V0 +- 95%% t half-width:\n",
+          nd);
+  for (int v = 0; v < NV; v++)
+    {
+      double ms = 0, dv[ND];
+      for (int d = 0; d < nd; d++)
+        {
+          ms += mine[v][d] * mine[v][d];
+          dv[d] = mine[v][d] - mine[0][d];
+        }
+      double m, hw;
+      mean_hw (dv, (size_t)nd, &m, &hw);
+      printf ("  %-32s %.6f   diff %+.6f +- %.6f%s\n", vname[v],
+              sqrt (ms / nd), m, hw,
+              v == 0 ? "" : (fabs (m) > hw ? "   (resolved)" : ""));
+    }
+  double ss = 0, worst = 0;
+  for (int d = 0; d < nd; d++)
+    {
+      ss += saved[d] * saved[d];
+      worst = fmax (worst, fabs (mine[0][d] - saved[d]));
+    }
+  printf ("  counted sweep, same %d draws: %.6f; V0 against it, worst "
+          "|difference| %.2e\n",
+          nd, sqrt (ss / nd), worst);
+  /* (a) the jitter row's per-pad rms (derivative 4 dB, the jitter run's
+     seeds): are some start positions larger? */
+  printf ("jitter run, derivative 4 dB, rms about the eye by pad "
+          "(100 records, k %% 8):\n ");
+  double pr[8] = { 0 }, pn[8] = { 0 };
+  for (int k = 0; k < 100; k++)
+    {
+      slide_t s;
+      if (!slide_run_cfg (RATESYNC_TED_DERIVATIVE, 1, 0.0, (size_t)(k % 8),
+                          8000900000ull + 3ull * (3000ull + (uint64_t)k),
+                          0.005, 12000, &s))
+        continue;
+      for (size_t i = PL_K0; i < s.n; i++)
+        {
+          const double j = s.e[i] - floor (s.e[i] + 0.5);
+          pr[k % 8] += j * j;
+          pn[k % 8] += 1.0;
+        }
+      free (s.e);
+      free (s.ted);
+    }
+  for (int p = 0; p < 8; p++)
+    printf (" pad %d %.5f", p, sqrt (pr[p] / pn[p]));
+  printf ("\n");
+}
+
 int
 main (int argc, char **argv)
 {
+  if (argc >= 4 && !strcmp (argv[1], "--diag"))
+    {
+      diag (argv[2], argv[3]);
+      DP_TEST_END ("loop_enbw");
+    }
   if (argc >= 2 && !strcmp (argv[1], "--jitter"))
     {
       jitter ();

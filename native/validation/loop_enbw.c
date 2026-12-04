@@ -41,6 +41,7 @@
  *            probe base.
  */
 #include "doppler/RateConverter/RateConverter_private.h"
+#include "doppler/awgn/awgn_core.h"
 #include "doppler/doppler_channel/doppler_channel_core.h"
 #include "doppler/loop_filter/loop_filter_core.h"
 #include "doppler/ratesync/ratesync_core.h"
@@ -1797,14 +1798,27 @@ kat_case (int ma, int dly, int sab, int quiet)
   static double kpr[R];
   for (int r = 0; r < R; r++)
     {
-      uint32_t st = 0x1234567u + 7919u * (uint32_t)(r + 1)
-                    + 104729u * (uint32_t)(ma * 2 + dly);
+      /* the library's own noise generator (dp_awgn: xoshiro256++, SplitMix64-
+         seeded, period 2^256), one stream per (case, record): the real part
+         of each sample is N(0, 1). Seeds differ by construction. */
+      dp_awgn_state_t *ag = dp_awgn_create (
+          8003000000ull
+              + 3ull * ((uint64_t)(ma * 2 + dly) * 1000u + (uint64_t)r),
+          1.0f);
+      DP_CHECK (ag != NULL);
       memset (&lf, 0, sizeof lf);
       dp_loop_filter_init (&lf, bn, zeta, 1.0);
       double phi = 0, phi1 = 0, gprev = 0;
+      float _Complex gv[4096];
+      size_t gi = 4096;
       for (int n = -DISC; n < N; n++)
         {
-          const double g  = dp_gauss (&st);
+          if (gi == 4096)
+            {
+              DP_CHECK (dp_awgn_generate (ag, 4096, gv, 4096) == 4096);
+              gi = 0;
+            }
+          const double g  = (double)crealf (gv[gi++]);
           const double wn = ma ? g + theta * gprev : g;
           gprev           = g;
           const double e  = wn - K * (dly ? phi1 : phi);
@@ -1816,6 +1830,7 @@ kat_case (int ma, int dly, int sab, int quiet)
               w[n] = wn;
             }
         }
+      dp_awgn_destroy (ag);
       double m = 0, v = 0, mw = 0, vv = 0;
       for (int n = 0; n < N; n++)
         {
@@ -1835,12 +1850,55 @@ kat_case (int ma, int dly, int sab, int quiet)
           Sw[j][r] = kat_bm (w, N, sl[j]);
         }
     }
+  /* the EXACT expected batch-means value E[S_b] = sum_{|k| < b} (1 - |k| / b)
+     gamma_d (k), gamma_d from the exact loop's impulse response (the loop
+     filter itself, w = a unit impulse), for the white or MA(1) input */
+  static double ES[4];
+  {
+    enum
+    {
+      LH = 40000,
+      KM = 16000
+    };
+    static double h[LH], h2[LH], gam[KM];
+    memset (&lf, 0, sizeof lf);
+    dp_loop_filter_init (&lf, bn, zeta, 1.0);
+    double phi = 0, phi1 = 0;
+    for (int n = 0; n < LH; n++)
+      {
+        const double e = (n == 0 ? 1.0 : 0.0) - K * (dly ? phi1 : phi);
+        phi1           = phi;
+        phi += dp_loop_filter_step (&lf, e);
+        h[n] = phi;
+      }
+    for (int n = 0; n < LH; n++)
+      h2[n] = ma ? h[n] + theta * (n ? h[n - 1] : 0.0) : h[n];
+    for (int k = 0; k < KM; k++)
+      {
+        double g = 0;
+        for (int n = 0; n + k < LH; n++)
+          g += h2[n] * h2[n + k];
+        gam[k] = g;
+      }
+    for (int j = 0; j < 4; j++)
+      {
+        double e = gam[0];
+        for (size_t k = 1; k < bl[j]; k++)
+          e += 2.0 * (1.0 - (double)k / (double)bl[j]) * gam[k];
+        ES[j] = e;
+      }
+  }
   int ok = 1;
   if (!quiet)
     printf ("KAT %s, delay %d, K %.2f, bn %.4f: exact Bn T %.6f (bn x %.5f); "
             "S_w(0) true %.4f\n",
             ma ? "MA(1) theta 0.5" : "white", dly, K, bn, bn_ex, bn_ex / bn,
             sw_true);
+  if (!quiet)
+    printf ("  estimator: batch means of each record, the mean of the batch "
+            "means removed per record, divisor nb - 1; var(d), var(w) about "
+            "the record mean, divisor N - 1; noise: dp_awgn, one stream per "
+            "record\n");
   /* plateau (design point 2 and M1): the long batches for d, the short ones
      for w; adjacent estimates and |S(longest) - S(next)| <= 2% of S */
   int plateau = 1;
@@ -1851,9 +1909,14 @@ kat_case (int ma, int dly, int sab, int quiet)
       double m2, h2;
       kat_mh (Sw[j], R, &m2, &h2);
       if (!quiet)
-        printf ("  batch %5zu (%3.0f/bn): S_d(0) %.5g +- %.2g | batch %3zu: "
-                "S_w(0) %.5f +- %.2g\n",
-                bl[j], bl[j] * bn, m, h, sl[j], m2, h2);
+        printf ("  batch %5zu (%3.0f/bn): S_d(0) %.5g +- %.2g, exact E[S_b] "
+                "%.5g (diff %+.2f%%) | batch %3zu: S_w(0) %.5f +- %.2g, exact "
+                "E[S_b] %.5f\n",
+                bl[j], bl[j] * bn, m, h, ES[j], 100.0 * (m / ES[j] - 1.0),
+                sl[j], m2, h2,
+                ma ? (1 + theta * theta)
+                         + 2.0 * theta * (1.0 - 1.0 / (double)sl[j])
+                   : 1.0);
     }
   {
     double a, b, c, e;

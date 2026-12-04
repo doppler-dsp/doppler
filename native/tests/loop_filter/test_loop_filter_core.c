@@ -77,7 +77,7 @@ check_wn (double bn, double zeta, double t)
 }
 
 /**
- * @brief dp_loop_filter_noise_bandwidth() against the loop's own impulse
+ * @brief dp_loop_filter_delivered_bandwidth() against the loop's own impulse
  *        response (Parseval), which shares nothing with the function but the
  *        gains.
  *
@@ -119,34 +119,44 @@ test_noise_bandwidth (void)
                 const double e  = ks[c] * ((n == 0 ? 1.0 : 0.0) - fb);
                 phi += dp_loop_filter_step (&lf, e);
               }
-            const double got = dp_loop_filter_noise_bandwidth (
+            const double got = dp_loop_filter_delivered_bandwidth (
                 bns[a], zs[b], ks[c], (double)ds[d]);
             DP_CHECK (fabs (got / (0.5 * sum2) - 1.0) < 1e-4);
           }
   /* known values */
   const double z   = 0.707;
   const double law = 1.0 + 16.0 * z * z / pow (4.0 * z * z + 1.0, 2.0) * 0.005;
-  DP_CHECK (
-      fabs (dp_loop_filter_noise_bandwidth (0.005, z, 1.0, 0.0) / 0.005 / law
-            - 1.0)
-      < 5e-5);
-  DP_CHECK_NEAR (dp_loop_filter_noise_bandwidth (0.005, z, 0.8, 0.0), 0.004348,
-                 2e-6);
-  DP_CHECK (fabs (dp_loop_filter_noise_bandwidth (0.005, z, 0.5, 0.0) / 0.005
-                      / ((2.0 * 0.5 + 1.0) / 3.0)
+  DP_CHECK (fabs (dp_loop_filter_delivered_bandwidth (0.005, z, 1.0, 0.0)
+                      / 0.005 / law
+                  - 1.0)
+            < 5e-5);
+  DP_CHECK_NEAR (dp_loop_filter_delivered_bandwidth (0.005, z, 0.8, 0.0),
+                 0.004348, 2e-6);
+  DP_CHECK (fabs (dp_loop_filter_delivered_bandwidth (0.005, z, 0.5, 0.0)
+                      / 0.005 / ((2.0 * 0.5 + 1.0) / 3.0)
                   - 1.0)
             < 0.03);
   /* the delay widens it a little and is monotone */
-  DP_CHECK (dp_loop_filter_noise_bandwidth (0.005, z, 0.8, 0.5)
-            > dp_loop_filter_noise_bandwidth (0.005, z, 0.8, 0.0));
-  DP_CHECK (dp_loop_filter_noise_bandwidth (0.005, z, 0.8, 1.0)
-            > dp_loop_filter_noise_bandwidth (0.005, z, 0.8, 0.5));
+  DP_CHECK (dp_loop_filter_delivered_bandwidth (0.005, z, 0.8, 0.5)
+            > dp_loop_filter_delivered_bandwidth (0.005, z, 0.8, 0.0));
+  DP_CHECK (dp_loop_filter_delivered_bandwidth (0.005, z, 0.8, 1.0)
+            > dp_loop_filter_delivered_bandwidth (0.005, z, 0.8, 0.5));
+  /* the object's own form: its bn and zeta, in bn's units (t = 4 here) */
+  {
+    dp_loop_filter_state_t lf = { 0 };
+    dp_loop_filter_init (&lf, 0.002, z, 4.0);
+    DP_CHECK (
+        fabs (dp_loop_filter_noise_bandwidth (&lf, 0.8, 1.0)
+              - dp_loop_filter_delivered_bandwidth (0.008, z, 0.8, 1.0) / 4.0)
+        < 1e-15);
+    DP_CHECK (isnan (dp_loop_filter_noise_bandwidth (&lf, 0.0, 0.0)));
+  }
   /* the domain */
-  DP_CHECK (isnan (dp_loop_filter_noise_bandwidth (0.0, z, 1.0, 0.0)));
-  DP_CHECK (isnan (dp_loop_filter_noise_bandwidth (0.005, 0.0, 1.0, 0.0)));
-  DP_CHECK (isnan (dp_loop_filter_noise_bandwidth (0.005, z, 0.0, 0.0)));
-  DP_CHECK (isnan (dp_loop_filter_noise_bandwidth (0.005, z, 1.0, -1.0)));
-  DP_CHECK (isnan (dp_loop_filter_noise_bandwidth (NAN, z, 1.0, 0.0)));
+  DP_CHECK (isnan (dp_loop_filter_delivered_bandwidth (0.0, z, 1.0, 0.0)));
+  DP_CHECK (isnan (dp_loop_filter_delivered_bandwidth (0.005, 0.0, 1.0, 0.0)));
+  DP_CHECK (isnan (dp_loop_filter_delivered_bandwidth (0.005, z, 0.0, 0.0)));
+  DP_CHECK (isnan (dp_loop_filter_delivered_bandwidth (0.005, z, 1.0, -1.0)));
+  DP_CHECK (isnan (dp_loop_filter_delivered_bandwidth (NAN, z, 1.0, 0.0)));
 }
 
 /**

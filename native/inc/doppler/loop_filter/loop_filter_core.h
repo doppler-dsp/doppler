@@ -223,8 +223,35 @@ extern "C"
    * @return       The delivered one-sided noise bandwidth, cycles/update;
    *               NaN for an argument outside the domain.
    */
-  double dp_loop_filter_noise_bandwidth (double bn, double zeta, double k,
+  double dp_loop_filter_delivered_bandwidth (double bn, double zeta, double k,
                                          double delay);
+
+  /**
+   * @brief dp_loop_filter_delivered_bandwidth() of THIS filter: its own `bn`
+   *        and `zeta`, in `bn`'s own units.
+   *
+   * The loop is the one the state describes (update period `t`): the answer
+   * is the delivered one-sided noise bandwidth in cycles per SAMPLE, the unit
+   * of `bn`, so at `k = 1`, `delay = 0` it is a little above `s->bn`. One line
+   * over the free function; there is no second copy of the formula.
+   *
+   * @code
+   * >>> from doppler.track import LoopFilter
+   * >>> lf = LoopFilter(bn=0.005, zeta=0.707, t=1.0)
+   * >>> round(lf.noise_bandwidth() / 0.005, 3)   # a little wider than bn
+   * 1.004
+   * >>> round(lf.noise_bandwidth(k=0.8), 6)      # a detector at 0.8 of nominal
+   * 0.004348
+   * @endcode
+   *
+   * @param s      The filter. Non-NULL.
+   * @param k      Detector slope (1 = nominal), > 0.
+   * @param delay  Delay in updates, >= 0.
+   * @return       The delivered noise bandwidth, cycles/sample; NaN outside
+   *               the domain.
+   */
+  double dp_loop_filter_noise_bandwidth (const dp_loop_filter_state_t *s,
+                                         double k, double delay);
 
   /**
    * @brief The domain the loop's gains are defined on: `bn >= 0`,

@@ -1452,6 +1452,7 @@
 * **dp\_lockdet\_steps** ([**lockdet\_core.h**](lockdet__core_8h.md))
 * **dp\_loop\_filter\_configure** ([**loop\_filter\_core.h**](loop__filter__core_8h.md))
 * **dp\_loop\_filter\_create** ([**loop\_filter\_core.h**](loop__filter__core_8h.md))
+* **dp\_loop\_filter\_delivered\_bandwidth** ([**loop\_filter\_core.h**](loop__filter__core_8h.md))
 * **dp\_loop\_filter\_destroy** ([**loop\_filter\_core.h**](loop__filter__core_8h.md))
 * **dp\_loop\_filter\_embedded\_ok** ([**loop\_filter\_core.h**](loop__filter__core_8h.md))
 * **dp\_loop\_filter\_fll\_bn\_ok** ([**loop\_filter\_core.h**](loop__filter__core_8h.md))

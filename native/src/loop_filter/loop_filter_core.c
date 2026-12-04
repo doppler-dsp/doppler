@@ -45,7 +45,8 @@ lf_step_error (double t, double zeta, double wn)
 }
 
 double
-dp_loop_filter_noise_bandwidth (double bn, double zeta, double k, double delay)
+dp_loop_filter_delivered_bandwidth (double bn, double zeta, double k,
+                                    double delay)
 {
   if (!(bn > 0.0) || !(zeta > 0.0) || !(k > 0.0) || !(delay >= 0.0)
       || !isfinite (bn) || !isfinite (zeta) || !isfinite (k)
@@ -72,6 +73,14 @@ dp_loop_filter_noise_bandwidth (double bn, double zeta, double k, double delay)
              * (creal (H) * creal (H) + cimag (H) * cimag (H));
     }
   return acc * 0.5 / (double)M;
+}
+
+double
+dp_loop_filter_noise_bandwidth (const dp_loop_filter_state_t *s, double k,
+                                double delay)
+{
+  return dp_loop_filter_delivered_bandwidth (s->bn * s->t, s->zeta, k, delay)
+         / s->t;
 }
 
 double

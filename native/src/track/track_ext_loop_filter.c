@@ -202,6 +202,29 @@ LoopFilterObj_configure (LoopFilterObject *self, PyObject *args,
 }
 
 static PyObject *
+LoopFilterObj_noise_bandwidth (LoopFilterObject *self, PyObject *args,
+                               PyObject *kwds)
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  static char *_kwlist[] = { "k", "delay", NULL };
+  double       k         = 1.0;
+  double       delay     = 0.0;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "|dd", _kwlist, &k, &delay))
+    return NULL;
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  double y = dp_loop_filter_noise_bandwidth (self->handle, k, delay);
+  return PyFloat_FromDouble (y);
+}
+
+static PyObject *
 LoopFilterObj_reset (LoopFilterObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
@@ -518,6 +541,45 @@ static PyMethodDef LoopFilterObj_methods[] = {
     "True\n"
     ">>> round(lf.kp, 6)                  # proportional gain rose\n"
     "0.124728\n" },
+  { "noise_bandwidth", (PyCFunction)(void *)LoopFilterObj_noise_bandwidth,
+    METH_VARARGS | METH_KEYWORDS,
+    "noise_bandwidth(k, delay) -> float\n"
+    "\n"
+    "The noise bandwidth this loop delivers for a detector of slope `k` (1 = "
+    "nominal) and a delay of `delay` updates: the discrete loop's own "
+    "transfer function integrated over 0 to 1/2, in `bn`'s units (cycles per "
+    "sample). A little above `bn` at k = 1, delay = 0; `(2 k + 1) / 3 * bn` "
+    "is the closed form at zeta 0.707. NaN outside the domain (k <= 0, delay "
+    "< 0).\n"
+    "\n"
+    "The loop is the one the state describes (update period `t`): the answer\n"
+    "is the delivered one-sided noise bandwidth in cycles per SAMPLE, the\n"
+    "unit of `bn`, so at `k = 1`, `delay = 0` it is a little above `s->bn`.\n"
+    "One line over the free function; there is no second copy of the\n"
+    "formula.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "k : float, default 1.0\n"
+    "    Detector slope (1 = nominal), > 0.\n"
+    "delay : float, default 0.0\n"
+    "    Delay in updates, >= 0.\n"
+    "\n"
+    "Returns\n"
+    "-------\n"
+    "float\n"
+    "    The delivered noise bandwidth, cycles/sample; NaN outside the\n"
+    "    domain.\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> from doppler.track import LoopFilter\n"
+    ">>> lf = LoopFilter(bn=0.005, zeta=0.707, t=1.0)\n"
+    ">>> round(lf.noise_bandwidth() / 0.005, 3)   # a little wider than bn\n"
+    "1.004\n"
+    ">>> round(lf.noise_bandwidth(k=0.8), 6)      # a detector at 0.8 of "
+    "nominal\n"
+    "0.004348\n" },
   { "reset", (PyCFunction)LoopFilterObj_reset, METH_NOARGS,
     "reset() -> None\n"
     "\n"

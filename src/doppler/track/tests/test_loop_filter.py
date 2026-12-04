@@ -121,3 +121,36 @@ def test_set_state_refuses_a_non_finite_payload(field):
     with pytest.raises(ValueError):
         lf.set_state(forged)
     assert lf.get_state() == before
+
+
+def _bn_numeric(bn, zeta, k, delay, t=1.0):
+    """The loop's H(u) route, written independently of the C: the trapezoid
+    on 0 .. 1/2 of |L / (1 + L)|^2, L = k u^(1+delay) (kp (1-u) + ki)/(1-u)^2,
+    with the gains read from the filter itself."""
+    lf = LoopFilter(bn, zeta, t)
+    f = np.linspace(0.0, 0.5, 200001)
+    u = np.exp(-2j * np.pi * f)
+    n = k * np.exp(-2j * np.pi * f * delay) * u * (lf.kp * (1 - u) + lf.ki)
+    h = n / ((1 - u) ** 2 + n)
+    m2 = np.abs(h) ** 2
+    return float(np.trapezoid(m2, f)) / t
+
+
+@pytest.mark.parametrize("k,delay", [(1.0, 0.0), (0.8, 0.0), (0.5, 1.0)])
+def test_noise_bandwidth_matches_the_transfer_function(k, delay):
+    """noise_bandwidth() is the loop's own H(u) integral (an independent
+    numpy trapezoid, gains read from the object), to 1e-6 relative."""
+    lf = LoopFilter(0.005, 0.707, 1.0)
+    want = _bn_numeric(0.005, 0.707, k, delay)
+    assert lf.noise_bandwidth(k, delay) == pytest.approx(want, rel=1e-6)
+
+
+def test_noise_bandwidth_in_bn_units_and_domain():
+    """Cycles per sample for an update period t (a loop of t = 4 reads
+    its own bn's units); a non-positive k or negative delay is NaN."""
+    lf = LoopFilter(0.002, 0.707, 4.0)
+    assert lf.noise_bandwidth() == pytest.approx(
+        _bn_numeric(0.002, 0.707, 1.0, 0.0, 4.0), rel=1e-6
+    )
+    assert np.isnan(lf.noise_bandwidth(0.0, 0.0))
+    assert np.isnan(lf.noise_bandwidth(1.0, -1.0))

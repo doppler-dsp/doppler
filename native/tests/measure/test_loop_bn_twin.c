@@ -124,7 +124,7 @@ main (void)
         double vw;
         make (ma, dly, c, d, w, &vw);
         const double ex
-            = dp_loop_filter_noise_bandwidth (BN, ZETA, K, (double)dly);
+            = dp_loop_filter_delivered_bandwidth (BN, ZETA, K, (double)dly);
         const dp_loop_bn_twin_t t
             = dp_loop_bn_twin (d, RECORDS, N, BATCH, w, WREC, WN, 0);
         const double hw = 0.5 * (t.hi - t.lo);

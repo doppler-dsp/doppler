@@ -122,7 +122,7 @@ static double
 bn_spectral (double bn, double zeta, double t)
 {
   /* the library's own function (loop_filter_core.h): the H(u) route */
-  return dp_loop_filter_noise_bandwidth (bn * t, zeta, 1.0, 0.0);
+  return dp_loop_filter_delivered_bandwidth (bn * t, zeta, 1.0, 0.0);
 }
 
 int

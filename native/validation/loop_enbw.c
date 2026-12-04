@@ -42,11 +42,13 @@
  */
 #include "doppler/RateConverter/RateConverter_private.h"
 #include "doppler/doppler_channel/doppler_channel_core.h"
+#include "doppler/loop_filter/loop_filter_core.h"
 #include "doppler/ratesync/ratesync_core.h"
 #include "doppler/ratesync/ratesync_private.h"
 #include "dp_rng_test.h"
 #include "dp_test.h"
 #include "dp_tx_test.h"
+#include "lbn_exact.h"
 #include "ratesync/ratesync_front_test.h"
 #include "ratesync/ratesync_score_test.h"
 
@@ -1700,6 +1702,234 @@ phases (void)
     }
 }
 
+/* ---- the twin-loop estimator chain's known-answer test (design file:
+   TWIN-LOOP DESIGN v2, point 4; ml-reviewer M2, M3, M4) ------------------ */
+
+/* Student t (two-sided 95%) for large dof, as dp_loop_bn's */
+static double
+kt95 (double dof)
+{
+  return 1.960 + 2.4 / dof;
+}
+
+/* batch-means estimate of the long-run variance (the two-sided density at f
+   = 0, per symbol) of x[0 .. n), batch length b: b x the sample variance of
+   the batch means */
+static double
+kat_bm (const double *x, size_t n, size_t b)
+{
+  const size_t  nb = n / b;
+  double        m = 0, q = 0, mean_all = 0;
+  static double bm[100000];
+  for (size_t k = 0; k < nb; k++)
+    {
+      double s = 0;
+      for (size_t i = 0; i < b; i++)
+        s += x[k * b + i];
+      bm[k] = s / (double)b;
+      mean_all += bm[k] / (double)nb;
+    }
+  (void)m;
+  for (size_t k = 0; k < nb; k++)
+    q += (bm[k] - mean_all) * (bm[k] - mean_all);
+  return (double)b * q / (double)(nb - 1u);
+}
+
+/* mean and 95% half-width of v[0 .. R) (records the unit) */
+static void
+kat_mh (const double *v, int R, double *m, double *hw)
+{
+  double s = 0, q = 0;
+  for (int i = 0; i < R; i++)
+    s += v[i];
+  *m = s / R;
+  for (int i = 0; i < R; i++)
+    q += (v[i] - *m) * (v[i] - *m);
+  *hw = kt95 (R - 1) * sqrt (q / (R - 1.0) / R);
+}
+
+/* jackknife 95% half-width of f = c * mean(a) / mean(b) over records */
+static double
+kat_jk (const double *a, const double *b, int R, double c, double *est)
+{
+  double sa = 0, sb = 0;
+  for (int i = 0; i < R; i++)
+    {
+      sa += a[i];
+      sb += b[i];
+    }
+  *est      = c * sa / sb;
+  double jm = 0, jv[512];
+  for (int i = 0; i < R; i++)
+    {
+      jv[i] = c * (sa - a[i]) / (sb - b[i]);
+      jm += jv[i] / R;
+    }
+  double ss = 0;
+  for (int i = 0; i < R; i++)
+    ss += (jv[i] - jm) * (jv[i] - jm);
+  return kt95 (R - 1.0) * sqrt ((R - 1.0) / R * ss);
+}
+
+/* One case: the real loop filter with NO detector, e[n] = w[n] - K phi[n-d],
+   w white (ma = 0) or MA(1) with theta 0.5, S_w(0) known; return 1 when every
+   check holds. `sab` 0: none; 1: Bn without the 1/2 (factor 2 sabotage);
+   2: K_pair from var(w) instead of S_w(0). */
+static int
+kat_case (int ma, int dly, int sab, int quiet)
+{
+  enum
+  {
+    R    = 200,
+    N    = 3200000,
+    DISC = 2000
+  };
+  static const size_t    bl[4] = { 2000, 4000, 8000, 16000 }; /* 10..80 / bn */
+  static const size_t    sl[4] = { 64, 128, 256, 512 };
+  const double           K = 0.8, theta = 0.5, bn = 0.005, zeta = 0.707;
+  dp_loop_filter_state_t lf;
+  memset (&lf, 0, sizeof lf);
+  dp_loop_filter_init (&lf, bn, zeta, 1.0);
+  const double  bn_ex   = lbn_exact (lf.kp, lf.ki, K, (double)dly);
+  const double  sw_true = ma ? (1 + theta) * (1 + theta) : 1.0;
+  static double d[N], w[N];
+  static double vd[R], Sd[4][R], Sw[4][R], vw[R];
+  static double kpr[R];
+  for (int r = 0; r < R; r++)
+    {
+      uint32_t st = 0x1234567u + 7919u * (uint32_t)(r + 1)
+                    + 104729u * (uint32_t)(ma * 2 + dly);
+      memset (&lf, 0, sizeof lf);
+      dp_loop_filter_init (&lf, bn, zeta, 1.0);
+      double phi = 0, phi1 = 0, gprev = 0;
+      for (int n = -DISC; n < N; n++)
+        {
+          const double g  = dp_gauss (&st);
+          const double wn = ma ? g + theta * gprev : g;
+          gprev           = g;
+          const double e  = wn - K * (dly ? phi1 : phi);
+          phi1            = phi;
+          phi += dp_loop_filter_step (&lf, e);
+          if (n >= 0)
+            {
+              d[n] = phi;
+              w[n] = wn;
+            }
+        }
+      double m = 0, v = 0, mw = 0, vv = 0;
+      for (int n = 0; n < N; n++)
+        {
+          m += d[n] / N;
+          mw += w[n] / N;
+        }
+      for (int n = 0; n < N; n++)
+        {
+          v += (d[n] - m) * (d[n] - m);
+          vv += (w[n] - mw) * (w[n] - mw);
+        }
+      vd[r] = v / (N - 1.0);
+      vw[r] = vv / (N - 1.0);
+      for (int j = 0; j < 4; j++)
+        {
+          Sd[j][r] = kat_bm (d, N, bl[j]);
+          Sw[j][r] = kat_bm (w, N, sl[j]);
+        }
+    }
+  int ok = 1;
+  if (!quiet)
+    printf ("KAT %s, delay %d, K %.2f, bn %.4f: exact Bn T %.6f (bn x %.5f); "
+            "S_w(0) true %.4f\n",
+            ma ? "MA(1) theta 0.5" : "white", dly, K, bn, bn_ex, bn_ex / bn,
+            sw_true);
+  /* plateau (design point 2 and M1): the long batches for d, the short ones
+     for w; adjacent estimates and |S(longest) - S(next)| <= 2% of S */
+  int plateau = 1;
+  for (int j = 0; j < 4; j++)
+    {
+      double m, h;
+      kat_mh (Sd[j], R, &m, &h);
+      double m2, h2;
+      kat_mh (Sw[j], R, &m2, &h2);
+      if (!quiet)
+        printf ("  batch %5zu (%3.0f/bn): S_d(0) %.5g +- %.2g | batch %3zu: "
+                "S_w(0) %.5f +- %.2g\n",
+                bl[j], bl[j] * bn, m, h, sl[j], m2, h2);
+    }
+  {
+    double a, b, c, e;
+    kat_mh (Sd[3], R, &a, &b);
+    kat_mh (Sd[2], R, &c, &e);
+    const int pd = fabs (a - c) <= 0.02 * a;
+    kat_mh (Sw[3], R, &a, &b);
+    kat_mh (Sw[2], R, &c, &e);
+    const int pw = fabs (a - c) <= 0.02 * a;
+    plateau      = pd && pw;
+    if (!quiet)
+      printf ("  plateau (|S(longest) - S(next)| <= 2%%): S_d %s, S_w %s\n",
+              pd ? "yes" : "NO", pw ? "yes" : "NO");
+  }
+  /* Bn = var(d) / (2 S_d(0)) (M4: no K in it) */
+  double       est;
+  const double hw  = kat_jk (vd, Sd[3], R, sab == 1 ? 1.0 : 0.5, &est);
+  const int    in  = bn_ex >= est - hw && bn_ex <= est + hw;
+  const int    nar = hw <= 0.02 * est;
+  if (!quiet)
+    printf ("  Bn T = var(d) / (2 S_d(0)) = %.6f +- %.6f (%.2f%%): exact %s "
+            "the interval, half-width %s 2%%\n",
+            est, hw, 100 * hw / est, in ? "inside" : "OUTSIDE",
+            nar ? "<=" : ">");
+  /* K_pair = sqrt (S_w(0) / S_d(0)): from S_w(0) (batch means), or the
+     sabotage's var(w) */
+  for (int r = 0; r < R; r++)
+    kpr[r] = (sab == 2) ? vw[r] : Sw[3][r];
+  double k2, hk;
+  hk                  = kat_jk (kpr, Sd[3], R, 1.0, &k2);
+  const double kp_est = sqrt (k2), kp_hw = 0.5 * hk / sqrt (k2);
+  const int    kin  = K >= kp_est - kp_hw && K <= kp_est + kp_hw;
+  const int    knar = kp_hw <= 0.02 * kp_est;
+  if (!quiet)
+    printf ("  K_pair = sqrt (%s / S_d(0)) = %.5f +- %.5f (%.2f%%): known K "
+            "%.2f %s the interval, half-width %s 2%%\n",
+            sab == 2 ? "var(w)" : "S_w(0)", kp_est, kp_hw,
+            100 * kp_hw / kp_est, K, kin ? "inside" : "OUTSIDE",
+            knar ? "<=" : ">");
+  ok = in && nar && kin && knar && plateau;
+  if (!quiet)
+    printf ("  %s\n", ok ? "PASS" : "FAIL");
+  return ok;
+}
+
+static void
+kat (void)
+{
+  {
+    dp_loop_filter_state_t lf;
+    memset (&lf, 0, sizeof lf);
+    dp_loop_filter_init (&lf, 0.005, 0.707, 1.0);
+    printf ("exact Bn T (K 0.8) at d = 0, 0.5, 1: %.6f %.6f %.6f (d = 0.5 is "
+            "a phase factor, not simulated)\n",
+            lbn_exact (lf.kp, lf.ki, 0.8, 0.0),
+            lbn_exact (lf.kp, lf.ki, 0.8, 0.5),
+            lbn_exact (lf.kp, lf.ki, 0.8, 1.0));
+  }
+  int res[4];
+  int c = 0;
+  for (int ma = 0; ma < 2; ma++)
+    for (int dly = 0; dly < 2; dly++)
+      res[c++] = kat_case (ma, dly, 0, 0);
+  printf ("KAT (white/MA(1) x d 0/1): %s\n",
+          (res[0] && res[1] && res[2] && res[3]) ? "ALL PASS"
+                                                 : "NOT ALL "
+                                                   "PASS");
+  printf ("sabotage 1 (Bn without the 1/2): must be RED\n");
+  const int s1 = kat_case (0, 0, 1, 0);
+  printf ("sabotage 2 (S_w from var(w), MA(1)): must be RED\n");
+  const int s2 = kat_case (1, 0, 2, 0);
+  printf ("sabotages red: %s, %s\n", s1 ? "NO (1 stayed green)" : "yes",
+          s2 ? "NO (2 stayed green)" : "yes");
+  DP_CHECK (!s1 && !s2);
+}
+
 /* ---- the derivative 4 dB reconciliation (ml-architect): which difference
    between the loop-jitter run and the counted 4 dB sweep moves the rms ---- */
 
@@ -1935,6 +2165,11 @@ main (int argc, char **argv)
   if (argc >= 4 && !strcmp (argv[1], "--diag"))
     {
       diag (argv[2], argv[3]);
+      DP_TEST_END ("loop_enbw");
+    }
+  if (argc >= 2 && !strcmp (argv[1], "--kat"))
+    {
+      kat ();
       DP_TEST_END ("loop_enbw");
     }
   if (argc >= 2 && !strcmp (argv[1], "--phases"))

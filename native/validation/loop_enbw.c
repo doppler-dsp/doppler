@@ -1790,7 +1790,7 @@ kat_case (int ma, int dly, int sab, int quiet)
   memset (&lf, 0, sizeof lf);
   dp_loop_filter_init (&lf, bn, zeta, 1.0);
   const double bn_ex
-      = dp_loop_filter_noise_bandwidth (0.005, 0.707, K, (double)dly);
+      = dp_loop_filter_delivered_bandwidth (0.005, 0.707, K, (double)dly);
   const double  sw_true = ma ? (1 + theta) * (1 + theta) : 1.0;
   static double d[N], w[N];
   static double vd[R], Sd[4][R], Sw[4][R], vw[R];
@@ -1970,9 +1970,9 @@ kat (void)
     dp_loop_filter_init (&lf, 0.005, 0.707, 1.0);
     printf ("exact Bn T (K 0.8) at d = 0, 0.5, 1: %.6f %.6f %.6f (d = 0.5 is "
             "a phase factor, not simulated)\n",
-            dp_loop_filter_noise_bandwidth (0.005, 0.707, 0.8, 0.0),
-            dp_loop_filter_noise_bandwidth (0.005, 0.707, 0.8, 0.5),
-            dp_loop_filter_noise_bandwidth (0.005, 0.707, 0.8, 1.0));
+            dp_loop_filter_delivered_bandwidth (0.005, 0.707, 0.8, 0.0),
+            dp_loop_filter_delivered_bandwidth (0.005, 0.707, 0.8, 0.5),
+            dp_loop_filter_delivered_bandwidth (0.005, 0.707, 0.8, 1.0));
   }
   int res[4];
   int c = 0;
@@ -2178,12 +2178,12 @@ twin_job (int det, double esn0, int phase)
           sqrt (khw * khw + TW_SYST * TW_SYST * kp * kp));
   printf ("  exact Bn T(K_pair, d) at d = 0, 0.5, 1: %.6f %.6f %.6f (bn x "
           "%.4f %.4f %.4f)\n",
-          dp_loop_filter_noise_bandwidth (0.005, 0.707, kp, 0.0),
-          dp_loop_filter_noise_bandwidth (0.005, 0.707, kp, 0.5),
-          dp_loop_filter_noise_bandwidth (0.005, 0.707, kp, 1.0),
-          dp_loop_filter_noise_bandwidth (0.005, 0.707, kp, 0.0) / bn,
-          dp_loop_filter_noise_bandwidth (0.005, 0.707, kp, 0.5) / bn,
-          dp_loop_filter_noise_bandwidth (0.005, 0.707, kp, 1.0) / bn);
+          dp_loop_filter_delivered_bandwidth (0.005, 0.707, kp, 0.0),
+          dp_loop_filter_delivered_bandwidth (0.005, 0.707, kp, 0.5),
+          dp_loop_filter_delivered_bandwidth (0.005, 0.707, kp, 1.0),
+          dp_loop_filter_delivered_bandwidth (0.005, 0.707, kp, 0.0) / bn,
+          dp_loop_filter_delivered_bandwidth (0.005, 0.707, kp, 0.5) / bn,
+          dp_loop_filter_delivered_bandwidth (0.005, 0.707, kp, 1.0) / bn);
   /* whiteness: lags and S_w(f) / S_w(0) from lags <= 8 */
   double rm[9], rh[9];
   for (int l = 0; l <= 8; l++)

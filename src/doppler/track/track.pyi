@@ -202,6 +202,44 @@ class LoopFilter:
 
         """
 
+    def noise_bandwidth(self, k: float = 1.0, delay: float = 0.0) -> float:
+        """The noise bandwidth this loop delivers for a detector of slope `k`
+        (1 = nominal) and a delay of `delay` updates: the discrete loop's own
+        transfer function integrated over 0 to 1/2, in `bn`'s units (cycles per
+        sample). A little above `bn` at k = 1, delay = 0; `(2 k + 1) / 3 * bn`
+        is the closed form at zeta 0.707. NaN outside the domain (k <= 0, delay
+        < 0).
+
+        The loop is the one the state describes (update period `t`): the answer
+        is the delivered one-sided noise bandwidth in cycles per SAMPLE, the
+        unit of `bn`, so at `k = 1`, `delay = 0` it is a little above `s->bn`.
+        One line over the free function; there is no second copy of the
+        formula.
+
+        Parameters
+        ----------
+        k : float, default 1.0
+            Detector slope (1 = nominal), > 0.
+        delay : float, default 0.0
+            Delay in updates, >= 0.
+
+        Returns
+        -------
+        float
+            The delivered noise bandwidth, cycles/sample; NaN outside the
+            domain.
+
+        Examples
+        --------
+        >>> from doppler.track import LoopFilter
+        >>> lf = LoopFilter(bn=0.005, zeta=0.707, t=1.0)
+        >>> round(lf.noise_bandwidth() / 0.005, 3)   # a little wider than bn
+        1.004
+        >>> round(lf.noise_bandwidth(k=0.8), 6)      # a detector at 0.8 of nominal
+        0.004348
+
+        """
+
     def reset(self) -> None:
         """Zero the integrator; keep the configured gains.
 

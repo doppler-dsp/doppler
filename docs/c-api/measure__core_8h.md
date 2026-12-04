@@ -276,11 +276,41 @@ MEASURED PROPERTIES (run `validate_loop_enbw --kat`): on a known loop (the real 
 
 
 ```C++
-// d: records * n timing differences, w: open-pair detector differences
-dp_loop_bn_twin_t t = dp_loop_bn_twin (d, records, n, 0, w, wrecords, wn, 0);
-if (t.status == DP_LOOP_BN_OK && t.plateau)
-  printf ("Bn T = %.5f [%.5f, %.5f] (+- 1.6%% systematic)\n", t.bn, t.lo,
-          t.hi);
+#include <doppler/awgn/awgn_core.h>
+#include <doppler/loop_filter/loop_filter_core.h>
+#include <doppler/measure/measure_core.h>
+#include <stdio.h>
+
+// A known loop: the library's filter, detector gain 0.8, driven by white
+// detector noise (the timing difference of a noisy loop and its twin is
+// this loop's response to the noise alone). 20 records of 40,000 symbols.
+int
+main (void)
+{
+  enum { R = 20, N = 40000 };
+  static double         d[R * N];
+  static float _Complex g[N];
+  dp_loop_filter_state_t lf;
+  dp_loop_filter_init (&lf, 0.02, 0.707, 1.0);
+  for (int r = 0; r < R; r++)
+    {
+      dp_awgn_state_t *a = dp_awgn_create (100 + r, 1.0f);
+      dp_awgn_generate (a, N, g, N);
+      double phi = 0.0;
+      lf.integ   = 0.0;
+      for (int i = 0; i < N; i++)
+        {
+          phi += dp_loop_filter_step (&lf, (double)crealf (g[i]) - 0.8 * phi);
+          d[(size_t)r * N + i] = phi;
+        }
+      dp_awgn_destroy (a);
+    }
+  // batch 0: n / 10 = 4000 symbols = 80 / bn
+  dp_loop_bn_twin_t t = dp_loop_bn_twin (d, R, N, 0, NULL, 0, 0, 0);
+  printf ("Bn T = %.5f [%.5f, %.5f], exact %.5f\n", t.bn, t.lo, t.hi,
+          dp_loop_filter_delivered_bandwidth (0.02, 0.707, 0.8, 0.0));
+  return t.status == DP_LOOP_BN_OK && t.bn > 0.0 ? 0 : 1;
+}
 ```
 
 

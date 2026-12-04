@@ -315,8 +315,9 @@ typedef struct
 /* One open-loop slide: bn 0, seeded true timing and +r, exact-rate stimulus,
    acquisition off; `pad` the stimulus' start position (0-7). */
 static int
-slide_run_cfg (int det, int noisy, double r_ppm, size_t pad, size_t front_o,
-               uint64_t indep, double bn, size_t nsym_in, slide_t *out)
+slide_run_g (int det, int noisy, double r_ppm, size_t pad, size_t front_o,
+             size_t fu, size_t fd, uint64_t indep, double bn, size_t nsym_in,
+             slide_t *out)
 {
   const size_t nsym
       = nsym_in ? nsym_in : (fabs (r_ppm) > 5000.0 ? 3900u : P_NSYM);
@@ -335,8 +336,8 @@ slide_run_cfg (int det, int noisy, double r_ppm, size_t pad, size_t front_o,
   q.noise_seed      = indep + 1u;
   q.source          = 2;
   q.make            = rs_front_stimulus;
-  q.front_u         = P_U;
-  q.front_d         = P_D;
+  q.front_u         = fu;
+  q.front_d         = fd;
   q.pad             = pad;
   q.front_o         = front_o;
   q.last            = nsym - 1u;
@@ -380,6 +381,14 @@ slide_run_cfg (int det, int noisy, double r_ppm, size_t pad, size_t front_o,
       free (o.ted);
     }
   return ran;
+}
+
+static int
+slide_run_cfg (int det, int noisy, double r_ppm, size_t pad, size_t front_o,
+               uint64_t indep, double bn, size_t nsym_in, slide_t *out)
+{
+  return slide_run_g (det, noisy, r_ppm, pad, front_o, P_U, P_D, indep, bn,
+                      nsym_in, out);
 }
 
 static int
@@ -1269,6 +1278,362 @@ jitter (void)
     }
 }
 
+/* ---- rule (1) v3 and check (2): per-phase jitter, the effect as a number,
+   the worst-phase verdict (design file: VERDICT RULE and its Bonferroni
+   amendment) ------------------------------------------------------------ */
+
+#define PH_LIMIT 0.0159
+#define PH_B 3.18e-4
+/* Student t quantiles at 15 dof (16 records a phase): unadjusted two-sided
+   95%; Bonferroni 1 - 0.05/P per phase for P = 8 and 16. Computed by
+   integrating the t density (not tabulated). */
+#define T15_1 2.131450
+#define T15_8 3.177104
+#define T15_16 3.515129
+
+/* regularized incomplete beta (continued fraction, Lentz) */
+static double
+betacf (double a, double b, double x)
+{
+  const double tiny = 1e-300;
+  double       qab = a + b, qap = a + 1.0, qam = a - 1.0, c = 1.0;
+  double       d = 1.0 - qab * x / qap;
+  if (fabs (d) < tiny)
+    d = tiny;
+  d        = 1.0 / d;
+  double h = d;
+  for (int m = 1; m <= 300; m++)
+    {
+      const int m2 = 2 * m;
+      double    aa = m * (b - m) * x / ((qam + m2) * (a + m2));
+      d            = 1.0 + aa * d;
+      if (fabs (d) < tiny)
+        d = tiny;
+      c = 1.0 + aa / c;
+      if (fabs (c) < tiny)
+        c = tiny;
+      d = 1.0 / d;
+      h *= d * c;
+      aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2));
+      d  = 1.0 + aa * d;
+      if (fabs (d) < tiny)
+        d = tiny;
+      c = 1.0 + aa / c;
+      if (fabs (c) < tiny)
+        c = tiny;
+      d                = 1.0 / d;
+      const double del = d * c;
+      h *= del;
+      if (fabs (del - 1.0) < 1e-14)
+        break;
+    }
+  return h;
+}
+
+static double
+ibeta (double a, double b, double x)
+{
+  if (x <= 0.0)
+    return 0.0;
+  if (x >= 1.0)
+    return 1.0;
+  const double bt = exp (lgamma (a + b) - lgamma (a) - lgamma (b) + a * log (x)
+                         + b * log (1.0 - x));
+  if (x < (a + 1.0) / (a + b + 2.0))
+    return bt * betacf (a, b, x) / a;
+  return 1.0 - bt * betacf (b, a, 1.0 - x) / b;
+}
+
+/* one-way ANOVA over groups g (0 .. G-1) of v: F and its p-value */
+static void
+anova (const double *v, const int *g, int n, int G, double *F, double *p)
+{
+  double gm[64] = { 0 }, gn[64] = { 0 }, tot = 0;
+  for (int i = 0; i < n; i++)
+    {
+      gm[g[i]] += v[i];
+      gn[g[i]] += 1.0;
+      tot += v[i];
+    }
+  tot /= n;
+  double ssb = 0, ssw = 0;
+  for (int k = 0; k < G; k++)
+    {
+      gm[k] /= gn[k];
+      ssb += gn[k] * (gm[k] - tot) * (gm[k] - tot);
+    }
+  for (int i = 0; i < n; i++)
+    ssw += (v[i] - gm[g[i]]) * (v[i] - gm[g[i]]);
+  const double d1 = G - 1, d2 = n - G;
+  *F = (ssb / d1) / (ssw / d2);
+  *p = ibeta (d2 / 2.0, d1 / 2.0, d2 / (d2 + d1 * *F));
+}
+
+static uint64_t ph_rng = 0x9E3779B97F4A7C15ull;
+static uint64_t
+ph_next (void)
+{
+  ph_rng ^= ph_rng << 13;
+  ph_rng ^= ph_rng >> 7;
+  ph_rng ^= ph_rng << 17;
+  return ph_rng;
+}
+
+/* the per-phase mean of v with its unadjusted and Bonferroni half-widths */
+static void
+ph_group (const double *v, const int *g, int n, int G, double tb, double *m,
+          double *sd, double *cnt)
+{
+  for (int k = 0; k < G; k++)
+    m[k] = sd[k] = cnt[k] = 0;
+  for (int i = 0; i < n; i++)
+    {
+      m[g[i]] += v[i];
+      cnt[g[i]] += 1;
+    }
+  for (int k = 0; k < G; k++)
+    m[k] /= cnt[k];
+  for (int i = 0; i < n; i++)
+    sd[g[i]] += (v[i] - m[g[i]]) * (v[i] - m[g[i]]);
+  for (int k = 0; k < G; k++)
+    sd[k] = sqrt (sd[k] / (cnt[k] - 1.0));
+  (void)tb;
+}
+
+/* mode 0: the v2 jitter rows' draw (64-position grid, 128 records, front 64/8,
+   phase = (k / 8) % 8, pad = k % 8, seeds 8.0009e9 + 3 ((4 + row) 1000 + k));
+   mode 1: the finer grid (front 128/16, 16 phases x 16 records, phase = k /
+   16, pad = k % 8, seeds 8.0009e9 + 3 ((8 + row) 1000 + k)). */
+static int
+ph_run (int det, int noisy, int row, int mode, int nrec, double *rms_eye,
+        int *phase, int *pad_of)
+{
+  int bad = 0;
+  for (int k = 0; k < nrec; k++)
+    {
+      const int ph = mode ? k / 16 : (k / 8) % 8;
+      const int pd = k % 8;
+      phase[k]     = ph;
+      pad_of[k]    = pd;
+      const uint64_t sd
+          = 8000900000ull
+            + 3ull * ((uint64_t)((mode ? 8 : 4) + row) * 1000 + (uint64_t)k);
+      slide_t s;
+      if (!slide_run_g (det, noisy, 0.0, (size_t)pd, (size_t)ph,
+                        mode ? 128u : P_U, mode ? 16u : P_D, sd, 0.005, 12000,
+                        &s))
+        {
+          rms_eye[k] = NAN;
+          bad++;
+          continue;
+        }
+      double v = 0, c = 0;
+      for (size_t i = PL_K0; i < s.n; i++)
+        {
+          const double j0 = s.e[i] - floor (s.e[i] + 0.5);
+          v += j0 * j0;
+          c += 1;
+        }
+      rms_eye[k] = sqrt (v / c);
+      free (s.e);
+      free (s.ted);
+    }
+  return bad;
+}
+
+static void
+ph_report (const char *label, const double *r, const int *ph, const int *pd,
+           int n, int P, int mode, int verdict)
+{
+  double m[16], sd[16], cn[16];
+  ph_group (r, ph, n, P, 0, m, sd, cn);
+  const double tb = (P == 8) ? T15_8 : T15_16;
+  printf ("%s: %d records, %d phases x %d\n", label, n, P, n / P);
+  printf ("  phase  mean rms-about-eye  +-95%% (unadj)  +-95%% family-wise "
+          "(Bonferroni)  verdict vs %.4f (B %.2e)\n",
+          PH_LIMIT, PH_B);
+  int anyfail = 0, allpass = 1, worst = 0;
+  for (int k = 0; k < P; k++)
+    {
+      const double se = sd[k] / sqrt (cn[k]);
+      const double hu = T15_1 * se, hb = tb * se;
+      const char  *vd
+          = (m[k] + hb + PH_B <= PH_LIMIT)
+                ? "PASS"
+                : ((m[k] - hb - PH_B > PH_LIMIT) ? "FAIL" : "UNDECIDED");
+      if (!strcmp (vd, "FAIL"))
+        anyfail = 1;
+      if (strcmp (vd, "PASS"))
+        allpass = 0;
+      if (m[k] > m[worst])
+        worst = k;
+      printf ("  %2d     %.5f             %.5f         %.5f"
+              "                    %s\n",
+              k, m[k], hu, hb, verdict ? vd : "(not judged)");
+    }
+  if (verdict)
+    printf ("  WORST PHASE %d (mean %.5f); family verdict: %s\n", worst,
+            m[worst], anyfail ? "FAIL" : (allpass ? "PASS" : "UNDECIDED"));
+  double F, p;
+  anova (r, ph, n, P, &F, &p);
+  printf ("  front_o effect: one-way ANOVA F(%d,%d) = %.3f, p = %.3g\n", P - 1,
+          n - P, F, p);
+  /* bootstrap max - min of the phase means, 2000 resamples inside each phase,
+     fixed seed */
+  ph_rng = 0x9E3779B97F4A7C15ull;
+  static double bs[2000];
+  for (int b = 0; b < 2000; b++)
+    {
+      double mx = -1e9, mn = 1e9;
+      for (int k = 0; k < P; k++)
+        {
+          double s = 0;
+          int    c = 0;
+          int    idx[64], ni = 0;
+          for (int i = 0; i < n; i++)
+            if (ph[i] == k)
+              idx[ni++] = i;
+          for (c = 0; c < ni; c++)
+            s += r[idx[ph_next () % (uint64_t)ni]];
+          s /= ni;
+          if (s > mx)
+            mx = s;
+          if (s < mn)
+            mn = s;
+        }
+      bs[b] = mx - mn;
+    }
+  for (int a = 1; a < 2000; a++)
+    for (int b = a; b > 0 && bs[b] < bs[b - 1]; b--)
+      {
+        const double t = bs[b];
+        bs[b]          = bs[b - 1];
+        bs[b - 1]      = t;
+      }
+  double mxm = -1e9, mnm = 1e9;
+  for (int k = 0; k < P; k++)
+    {
+      if (m[k] > mxm)
+        mxm = m[k];
+      if (m[k] < mnm)
+        mnm = m[k];
+    }
+  printf ("  max - min of the phase means %.5f, bootstrap 95%% [%.5f, %.5f] "
+          "(2000 resamples; the max-min of noisy means is biased up)\n",
+          mxm - mnm, bs[50], bs[1949]);
+  if (mode == 0)
+    {
+      /* pad as the control, and the across-pad correlation of the 8 front_o
+         cell means (2 records a cell) */
+      anova (r, pd, n, 8, &F, &p);
+      printf ("  pad (control): one-way ANOVA F(7,%d) = %.3f, p = %.3g\n",
+              n - 8, F, p);
+      double cell[8][8], cc[8][8] = { { 0 } };
+      memset (cell, 0, sizeof cell);
+      for (int i = 0; i < n; i++)
+        {
+          cell[pd[i]][ph[i]] += r[i];
+          cc[pd[i]][ph[i]] += 1;
+        }
+      for (int a = 0; a < 8; a++)
+        for (int b = 0; b < 8; b++)
+          cell[a][b] /= cc[a][b];
+      double lo = 9, hi = -9, sum = 0;
+      int    np = 0;
+      for (int a = 0; a < 8; a++)
+        for (int b = a + 1; b < 8; b++)
+          {
+            double ma = 0, mb = 0, sa = 0, sb = 0, sab = 0;
+            for (int k = 0; k < 8; k++)
+              {
+                ma += cell[a][k] / 8;
+                mb += cell[b][k] / 8;
+              }
+            for (int k = 0; k < 8; k++)
+              {
+                sa += (cell[a][k] - ma) * (cell[a][k] - ma);
+                sb += (cell[b][k] - mb) * (cell[b][k] - mb);
+                sab += (cell[a][k] - ma) * (cell[b][k] - mb);
+              }
+            const double c = sab / sqrt (sa * sb);
+            if (c < lo)
+              lo = c;
+            if (c > hi)
+              hi = c;
+            sum += c;
+            np++;
+          }
+      printf ("  across-pad correlation of the 8 front_o cell means (28 pad "
+              "pairs): mean %.3f, range [%.3f, %.3f]\n",
+              sum / np, lo, hi);
+    }
+}
+
+/* the finer-phase check: odd points against the linear (circular) mean of the
+   even neighbours, in units of the combined 95% interval (t 2.131 at 15 dof
+   for each, a stated simplification) */
+static void
+ph_interp (const char *label, const double *r, const int *ph, int n)
+{
+  double m[16], sd[16], cn[16];
+  ph_group (r, ph, n, 16, 0, m, sd, cn);
+  int off = 0;
+  printf ("%s: odd phases against the mean of their even neighbours:\n",
+          label);
+  for (int k = 1; k < 16; k += 2)
+    {
+      const int    a = k - 1, b = (k + 1) % 16;
+      const double pred = 0.5 * (m[a] + m[b]);
+      const double se2
+          = sd[k] * sd[k] / cn[k]
+            + 0.25 * (sd[a] * sd[a] / cn[a] + sd[b] * sd[b] / cn[b]);
+      const double hw = T15_1 * sqrt (se2);
+      const int    o  = fabs (m[k] - pred) > hw;
+      off += o;
+      printf ("  phase %2d: %.5f vs interpolated %.5f  diff %+.5f  +-%.5f  "
+              "%s\n",
+              k, m[k], pred, m[k] - pred, hw, o ? "OFF" : "within");
+    }
+  printf ("  %d of 8 odd phases off the interpolation: 8 phases %s\n", off,
+          off ? "NOT enough for this row (finer grid)"
+              : "enough for this row");
+}
+
+static void
+phases (void)
+{
+  /* seed ranges: mode 0 rows 4..7, mode 1 rows 8, 9 (k < 256 < 1000):
+     distinct from each other and from v1's rows 0..3 */
+  /* self-test of the p-value: I_0.4(2, 3) = 0.5248 and I_0.5(0.5, 0.5) =
+     0.5 (closed forms) */
+  DP_CHECK (fabs (ibeta (2.0, 3.0, 0.4) - 0.5248) < 1e-9);
+  DP_CHECK (fabs (ibeta (0.5, 0.5, 0.5) - 0.5) < 1e-9);
+  static double      r[256];
+  static int         ph[256], pd[256];
+  static const char *nm[4] = { "Gardner clean", "derivative clean",
+                               "Gardner 4 dB", "derivative 4 dB" };
+  printf ("=== (1) rule (1) v3: per-column statistics on the v2 rows "
+          "(deterministic re-run, same seeds) ===\n");
+  for (int row = 0; row < 4; row++)
+    {
+      const int det
+          = (row & 1) ? RATESYNC_TED_DERIVATIVE : RATESYNC_TED_GARDNER;
+      const int bad = ph_run (det, row >> 1, row, 0, 128, r, ph, pd);
+      printf ("%s did-not-run %d\n", nm[row], bad);
+      ph_report (nm[row], r, ph, pd, 128, 8, 0, row == 3);
+    }
+  printf ("=== (2) finer phase: front 128/16, front_o 0..15, 16 records a "
+          "phase ===\n");
+  for (int row = 0; row < 2; row++)
+    {
+      const int bad
+          = ph_run (RATESYNC_TED_DERIVATIVE, row, row, 1, 256, r, ph, pd);
+      printf ("%s did-not-run %d\n", nm[1 + 2 * row], bad);
+      ph_report (nm[1 + 2 * row], r, ph, pd, 256, 16, 1, row == 1);
+      ph_interp (nm[1 + 2 * row], r, ph, 256);
+    }
+}
+
 /* ---- the derivative 4 dB reconciliation (ml-architect): which difference
    between the loop-jitter run and the counted 4 dB sweep moves the rms ---- */
 
@@ -1504,6 +1869,11 @@ main (int argc, char **argv)
   if (argc >= 4 && !strcmp (argv[1], "--diag"))
     {
       diag (argv[2], argv[3]);
+      DP_TEST_END ("loop_enbw");
+    }
+  if (argc >= 2 && !strcmp (argv[1], "--phases"))
+    {
+      phases ();
       DP_TEST_END ("loop_enbw");
     }
   if (argc >= 2 && !strcmp (argv[1], "--jitter"))

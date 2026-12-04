@@ -81,7 +81,7 @@ measure (double bn, double amp, double sigma, uint64_t seed, double *kp_out,
   for (int k = 0; k < L / 2; k++)
     a[k] = amp;
   dp_loop_multisine (x, n, L, a);
-  dp_loop_filter_state_t lf;
+  dp_loop_filter_state_t lf = { 0 }; /* init leaves integ alone */
   dp_loop_filter_init (&lf, bn, 0.707, 1.0);
   *kp_out = lf.kp;
   *ki_out = lf.ki;
@@ -89,6 +89,7 @@ measure (double bn, double amp, double sigma, uint64_t seed, double *kp_out,
     {
       uint64_t st = seed + 977u * (uint64_t)s;
       dp_loop_filter_init (&lf, bn, 0.707, 1.0);
+      lf.integ   = 0.0; /* every record starts from rest */
       double phi = 0.0;
       for (size_t i = 0; i < n; i++)
         {
@@ -147,10 +148,11 @@ main (void)
     for (int k = 0; k < L / 2; k++)
       a[k] = amp;
     dp_loop_multisine (x, n, L, a);
-    dp_loop_filter_state_t lf;
+    dp_loop_filter_state_t lf = { 0 };
     for (int s = 0; s < 3; s++)
       {
         dp_loop_filter_init (&lf, 0.005, 0.707, 1.0);
+        lf.integ   = 0.0;
         double phi = 0.0;
         for (size_t i = 0; i < n; i++)
           {

@@ -790,24 +790,44 @@ a 20 dB loop SNR, 0.0159 symbol rms. The prototype's variance is about
 each run's mean, so it doesn't show whether the detector meets a limit
 that counts a steady offset.
 
+**What is measured now** (the derivative detector at 4 dB, the rectangle at
+8 samples a symbol, `m` 8, nominal `bn` 0.005; the numbers and their commands
+are on [the noise-bandwidth page](loop-enbw.md), the runs in
+[its record](loop-enbw-measurements.md)):
+
+- **The noiseless floor, by edge phase.** The closed-loop rms about the eye with
+    no noise is 0.00460, 0.00527, 0.01088, 0.00466, 0.00269, 0.00110, 0.00117 and
+    0.00265 at the front end's start positions 0 to 7 (`front_o`, the edge's
+    fraction of an input sample, one eighth each): a tenfold range, not one
+    number. Gardner's is 0.00014 to 0.00024. Whether it is the data pattern's own
+    noise, scaling with `bn`, is not checked.
+- **The edge-phase dependence at 4 dB.** The rms about the eye runs 0.01277 to
+    0.02118 by the same start position (max - min 0.0083, 95% [0.0071, 0.0095];
+    p = 1.5e-26 against no effect; the whole-sample start shows none). The
+    counted sweep's 0.016164 is the average over phases, which a clock
+    drifting at 1 ppm sweeps through. A receiver whose clock is exact, or very
+    slow, sits at one phase for a long time.
+- **The delivered bandwidth, by edge phase.** From a noisy loop and its
+    noiseless twin, 0.61 to 1.02 of `bn` at 4 dB (average 0.805), 0.53 to 1.02
+    at 7 dB, Gardner 0.91. It is below the bandwidth of a linear loop at the
+    jitter-averaged gain at phases 0, 3, 4 and 7, by 0.25 to 0.4 `bn`, with a
+    large nonlinear residual. The cause is open
+    ([#3562](https://github.com/doppler-dsp/doppler/issues/3562)).
+- **The lead at equal delivered bandwidth.** At 4 dB Gardner's rms is 0.0417 at
+    0.91 of `bn`; the derivative's, averaged over phases, 0.0158 at 0.81. Scaling
+    the variance by the ratio of the delivered bandwidths (a first-order scaling
+    that assumes the variance goes with `Bn`) puts the derivative's at about
+    0.0168: the lead holds at equal bandwidth, about 2.5 times.
+- **The 0.0159 limit, at the worst phase.** Judged at every edge phase (an exact
+    clock holds one), the claim FAILS at the grid points on both front ends
+    tried: the worst phase reads 0.02118 [0.0191, 0.0231] (64/8, start position
+    3; positions 2 and 3 fail), and a front end with sixteen phases fails
+    independently (0.02054). The phase average passes (0.016164). The maximum
+    between the grid points is not covered: the 64/8 front end has only whole
+    start positions, and the sixteen-phase one is a different front end.
+
 **What isn't known yet.**
 
-- **The lead at equal delivered bandwidth.** The prototype compares the
-    two at the same `bn` setting; neither loop's delivered bandwidth was
-    measured. The derivative loop's still isn't: `timing_loop_noise`'s
-    bandwidth check fails on it, and two step-response measurements of it
-    failed their own tests
-    ([#3525](https://github.com/doppler-dsp/doppler/issues/3525)). So its
-    lower variance may come in part from a different bandwidth, and
-    nothing here says it leads at the same bandwidth.
-- **The floor's cause.** At the stated `bn` it is expected to be the data
-    pattern's own noise: with no noise, a random-data window still leaves
-    the derivative's error a variance near the eye. Both detectors have a
-    pattern floor; on a rectangle at a whole number of samples a symbol
-    Gardner's is expected to be lower, since its pattern variance is zero
-    at the eye itself, though not off it, where the loop's jitter keeps the
-    strobe. A floor scales with `bn`. A noiseless closed-loop run hasn't
-    checked this, and the floor's value isn't derived from the tables.
 - **The steady offset.** The prototype's variance is about each run's
     mean, so an offset isn't in it.
 - **Start-up**, above: the estimator's start inside the eye's basin.

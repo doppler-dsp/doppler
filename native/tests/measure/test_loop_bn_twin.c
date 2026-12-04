@@ -61,15 +61,20 @@ seed_of (int c, int r)
   return st;
 }
 
+/* `integ0` is the integrator every record starts from: dp_loop_filter_init()
+   does NOT touch it, so a state on the stack holds whatever was there (on the
+   CI runner, NaN: every result came out NaN). 0.0 is the loop; NAN is the
+   negative control that proves the checks below see a bad start. */
 static void
-make (int ma, int dly, int c, double *d, double *w, double *vw)
+make (int ma, int dly, int c, double integ0, double *d, double *w, double *vw)
 {
-  dp_loop_filter_state_t lf;
+  dp_loop_filter_state_t lf = { 0 };
   double                 sw = 0.0, nw = 0.0;
   for (int r = 0; r < RECORDS; r++)
     {
       uint64_t st = seed_of (c, r);
       dp_loop_filter_init (&lf, BN, ZETA, 1.0);
+      lf.integ   = integ0;
       double phi = 0.0, phi1 = 0.0, gp = 0.0;
       for (int i = -DISC; i < N; i++)
         {
@@ -114,15 +119,13 @@ inside (double x, double c, double hw, double rel)
 int
 main (void)
 {
-  static double          d[(size_t)RECORDS * N], w[(size_t)WREC * WN];
-  dp_loop_filter_state_t lf;
-  dp_loop_filter_init (&lf, BN, ZETA, 1.0);
-  int c = 0;
+  static double d[(size_t)RECORDS * N], w[(size_t)WREC * WN];
+  int           c = 0;
   for (int ma = 0; ma < 2; ma++)
     for (int dly = 0; dly < 2; dly++)
       {
         double vw;
-        make (ma, dly, c, d, w, &vw);
+        make (ma, dly, c, 0.0, d, w, &vw);
         const double ex
             = dp_loop_filter_delivered_bandwidth (BN, ZETA, K, (double)dly);
         const dp_loop_bn_twin_t t
@@ -134,6 +137,8 @@ main (void)
                 100.0 * hw / t.bn, t.plateau, t.plateau_w, t.k_pair,
                 t.k_pair_lo, t.k_pair_hi, t.batch, t.w_batch);
         DP_CHECK (t.status == DP_LOOP_BN_OK);
+        DP_CHECK (isfinite (t.bn) && isfinite (t.lo) && isfinite (t.hi)
+                  && isfinite (t.k_pair));
         DP_CHECK (t.batch == BATCH && t.records == RECORDS);
         DP_CHECK (inside (ex, t.bn, hw, DP_LOOP_BN_TWIN_SYSTEMATIC));
         DP_CHECK (inside (K, t.k_pair, 0.5 * (t.k_pair_hi - t.k_pair_lo),
@@ -161,6 +166,16 @@ main (void)
         DP_CHECK (isnan (s.k_pair));
         c++;
       }
+  /* the control: a NaN integrator at the start of every record (an
+     uninitialised state) gives a NaN result, which the finite check above
+     would catch */
+  {
+    double vw;
+    make (0, 0, 0, NAN, d, w, &vw);
+    const dp_loop_bn_twin_t t
+        = dp_loop_bn_twin (d, RECORDS, N, BATCH, w, WREC, WN, 0);
+    DP_CHECK (!isfinite (t.bn));
+  }
   /* refusals */
   DP_CHECK (dp_loop_bn_twin (NULL, RECORDS, N, 0, NULL, 0, 0, 0).status
             == DP_LOOP_BN_ARGS);

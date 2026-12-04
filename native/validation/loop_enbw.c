@@ -295,9 +295,390 @@ probe (void)
     }
 }
 
+/* ---- the pilot (design rev 4.2, stage 2): characterization, no pass/fail */
+
+#define PL_K0 2000u /* outputs discarded after the seed: 10 / bn_nominal */
+#define PL_S 40u
+#define PL_BASE 8000000000ull
+
+typedef struct
+{
+  size_t  n;
+  double *e;     /* true timing error, symbols, unwrapped        */
+  double *ted;   /* the detector output (after ted_scale)        */
+  double  dctrl; /* max |ctrl - ctrl_0|, ppm                   */
+} slide_t;
+
+/* One open-loop slide: bn 0, seeded true timing and +r, exact-rate stimulus,
+   acquisition off; `pad` the stimulus' start position (0-7). */
+static int
+slide_run (int det, int noisy, double r_ppm, size_t pad, uint64_t indep,
+           slide_t *out)
+{
+  const size_t nsym = fabs (r_ppm) > 5000.0 ? 3900u : P_NSYM;
+  const size_t want = nsym + 20u;
+  rs_run_t     q    = { 0 };
+  q.pulse           = RATESYNC_PULSE_IANDD;
+  q.sps             = P_SPS;
+  q.m               = P_M;
+  q.bn              = 0.0;
+  q.detector        = det;
+  q.seeded          = 1;
+  q.seed_rate       = r_ppm * 1e-6;
+  q.indep           = indep;
+  q.noisy           = noisy;
+  q.esn0_db         = 4.0;
+  q.noise_seed      = indep + 1u;
+  q.source          = 2;
+  q.make            = rs_front_stimulus;
+  q.front_u         = P_U;
+  q.front_d         = P_D;
+  q.pad             = pad;
+  q.last            = nsym - 1u;
+  rs_rec_t o;
+  memset (&o, 0, sizeof o);
+  o.e            = (double *)calloc (want, sizeof *o.e);
+  o.ted          = (double *)calloc (want, sizeof *o.ted);
+  o.pos          = (double *)calloc (want, sizeof *o.pos);
+  o.sym          = (long *)calloc (want, sizeof *o.sym);
+  o.dec          = (signed char *)calloc (want, 1);
+  o.truth        = (signed char *)calloc (want, 1);
+  o.state        = (unsigned char *)calloc (want, 1);
+  o.valid        = (unsigned char *)calloc (want, 1);
+  o.ctrl         = (double *)calloc (want, sizeof *o.ctrl);
+  o.ctrl_now     = (double *)calloc (want, sizeof *o.ctrl_now);
+  o.es           = (double *)calloc (want + 40u, sizeof *o.es);
+  o.sent         = (signed char *)calloc (want + 40u, 1);
+  const int ran  = rs_run (&q, want, &o);
+  double    dmax = 0.0;
+  if (ran)
+    for (size_t i = PL_K0; i < nsym; i++)
+      if (fabs (o.ctrl_now[i] - o.ctrl_now[PL_K0]) > dmax)
+        dmax = fabs (o.ctrl_now[i] - o.ctrl_now[PL_K0]);
+  out->n     = nsym;
+  out->e     = o.e;
+  out->ted   = o.ted;
+  out->dctrl = dmax;
+  free (o.pos);
+  free (o.sym);
+  free (o.dec);
+  free (o.truth);
+  free (o.state);
+  free (o.valid);
+  free (o.ctrl);
+  free (o.ctrl_now);
+  free (o.es);
+  free (o.sent);
+  if (!ran)
+    {
+      free (o.e);
+      free (o.ted);
+    }
+  return ran;
+}
+
+static double
+t95n (size_t dof)
+{
+  return 1.960 + 2.4 / (double)dof + 2.0 / ((double)dof * (double)dof);
+}
+
+/* OLS of ted on the wrapped true error within +-w; the slope K, the zero
+   crossing, and the drift of e per output (for the shift in outputs). */
+static int
+slide_k (const slide_t *s, double w, double *k, double *zero, double *drift)
+{
+  double sx = 0, sy = 0, sxx = 0, sxy = 0, n = 0;
+  double ix = 0, iy = 0, ixx = 0, ixy = 0, in = 0;
+  for (size_t i = PL_K0 + 50u; i < s->n; i++)
+    {
+      const double t = s->e[i] - floor (s->e[i] + 0.5);
+      if (fabs (t) <= w)
+        {
+          sx += t;
+          sy += s->ted[i];
+          sxx += t * t;
+          sxy += t * s->ted[i];
+          n += 1.0;
+        }
+      ix += (double)i;
+      iy += s->e[i];
+      ixx += (double)i * (double)i;
+      ixy += (double)i * s->e[i];
+      in += 1.0;
+    }
+  if (n < 20.0)
+    return 0;
+  *k     = (n * sxy - sx * sy) / (n * sxx - sx * sx);
+  *zero  = -((sy - *k * sx) / n) / *k;
+  *drift = (in * ixy - ix * iy) / (in * ixx - ix * ix);
+  return 1;
+}
+
+/* least squares for a + c1 t + c3 t^3 over the bins; 3x3 normal equations */
+static void
+cubic_fit (const double *t, const double *y, size_t n, double *a, double *c1,
+           double *c3)
+{
+  double A[3][4] = { { 0 } };
+  for (size_t i = 0; i < n; i++)
+    {
+      const double b[3] = { 1.0, t[i], t[i] * t[i] * t[i] };
+      for (int p = 0; p < 3; p++)
+        {
+          for (int q = 0; q < 3; q++)
+            A[p][q] += b[p] * b[q];
+          A[p][3] += b[p] * y[i];
+        }
+    }
+  for (int p = 0; p < 3; p++)
+    {
+      for (int q = p + 1; q < 3; q++)
+        {
+          const double f = A[q][p] / A[p][p];
+          for (int c = p; c < 4; c++)
+            A[q][c] -= f * A[p][c];
+        }
+    }
+  double v[3];
+  for (int p = 2; p >= 0; p--)
+    {
+      double r = A[p][3];
+      for (int q = p + 1; q < 3; q++)
+        r -= A[p][q] * v[q];
+      v[p] = r / A[p][p];
+    }
+  *a  = v[0];
+  *c1 = v[1];
+  *c3 = v[2];
+}
+
+static void
+pilot (void)
+{
+  const double rates[4] = { 400.0, -400.0, 5000.0, -5000.0 };
+  uint64_t     row      = 0;
+  for (int det = RATESYNC_TED_GARDNER; det <= RATESYNC_TED_DERIVATIVE;
+       det += 2)
+    {
+      const char *name
+          = det == RATESYNC_TED_GARDNER ? "Gardner" : "derivative";
+      /* (a) the noiseless shape, PER RATE and sign: bin means over the
+         records. Model-free window: K(w) = the OLS slope of the bin means
+         over |t - t0| <= w about the zero crossing t0; w = the largest on
+         the grid with |K(w) / K(0.02) - 1| <= 0.005, the smallest over the
+         four shapes. The cubic a + c1 t + c3 t^3 (+ c2 t^2) is a printed
+         description only, with its residual over |t| <= 0.3. */
+      enum
+      {
+        NB = 64
+      };
+      double w = 0.30;
+      for (int ri = 0; ri < 4; ri++)
+        {
+          double bs[NB] = { 0 }, bn_[NB] = { 0 };
+          for (size_t k = 0; k < PL_S; k++)
+            {
+              slide_t s;
+              if (!slide_run (det, 0, rates[ri], 0,
+                              PL_BASE + 3ull * (row * 1000 + k), &s))
+                {
+                  printf ("%s clean r %+.0f record %zu DID NOT RUN\n", name,
+                          rates[ri], k);
+                  continue;
+                }
+              for (size_t i = PL_K0 + 50u; i < s.n; i++)
+                {
+                  const double t = s.e[i] - floor (s.e[i] + 0.5);
+                  int          b = (int)floor ((t + 0.5) * NB);
+                  if (b < 0)
+                    b = 0;
+                  if (b >= NB)
+                    b = NB - 1;
+                  bs[b] += s.ted[i];
+                  bn_[b] += 1.0;
+                }
+              free (s.e);
+              free (s.ted);
+            }
+          row++;
+          double tt[NB], yy[NB];
+          size_t nn = 0;
+          for (int b = 0; b < NB; b++)
+            {
+              const double t = ((double)b + 0.5) / NB - 0.5;
+              if (bn_[b] > 0)
+                {
+                  tt[nn] = t;
+                  yy[nn] = bs[b] / bn_[b];
+                  nn++;
+                }
+            }
+          /* zero crossing: the sign change nearest t = 0, interpolated */
+          double t0 = 0.0;
+          for (size_t i = 0; i + 1 < nn; i++)
+            if (fabs (tt[i]) < 0.15 && yy[i] <= 0.0 && yy[i + 1] > 0.0)
+              {
+                t0 = tt[i] - yy[i] * (tt[i + 1] - tt[i]) / (yy[i + 1] - yy[i]);
+                break;
+              }
+          double kw[16], kref = 0.0, wr = 0.02;
+          size_t ng = 0;
+          for (double cand = 0.02; cand < 0.305; cand += 0.02)
+            {
+              double sx = 0, sy = 0, sxx = 0, sxy = 0, n = 0;
+              for (size_t i = 0; i < nn; i++)
+                if (fabs (tt[i] - t0) <= cand)
+                  {
+                    sx += tt[i];
+                    sy += yy[i];
+                    sxx += tt[i] * tt[i];
+                    sxy += tt[i] * yy[i];
+                    n += 1.0;
+                  }
+              kw[ng] = n > 2 ? (n * sxy - sx * sy) / (n * sxx - sx * sx) : NAN;
+              if (ng == 0)
+                kref = kw[0];
+              if (fabs (kw[ng] / kref - 1.0) <= 0.005)
+                wr = cand;
+              ng++;
+            }
+          /* the cubic, as a description, with its residual rms */
+          double ct[NB], cy[NB];
+          size_t cn = 0;
+          for (size_t i = 0; i < nn; i++)
+            if (fabs (tt[i]) <= 0.3)
+              {
+                ct[cn]   = tt[i];
+                cy[cn++] = yy[i];
+              }
+          double a, c1, c3;
+          cubic_fit (ct, cy, cn, &a, &c1, &c3);
+          double rr = 0.0;
+          for (size_t i = 0; i < cn; i++)
+            {
+              const double f = a + c1 * ct[i] + c3 * ct[i] * ct[i] * ct[i];
+              rr += (cy[i] - f) * (cy[i] - f);
+            }
+          printf (
+              "== %s noiseless shape r %+.0f: zero crossing t0 %+.5f; K(w) "
+              "about t0, w = 0.02 .. 0.30 step 0.02:",
+              name, rates[ri], t0);
+          for (size_t g = 0; g < ng; g++)
+            printf (" %.3f", kw[g]);
+          printf ("\n   window by the rule w = %.2f; cubic (description): a "
+                  "%+.4f c1 %.4f c3 %+.4f, residual rms %.4f over |t| <= "
+                  "0.3\n",
+                  wr, a, c1, c3, sqrt (rr / (double)cn));
+          if (wr < w)
+            w = wr;
+        }
+      printf ("  window for %s = %.2f (the smallest over the four shapes)\n",
+              name, w);
+      /* (b) (c) K per record, each row */
+      for (int noisy = 0; noisy <= 1; noisy++)
+        for (int ri = 0; ri < 4; ri++)
+          {
+            double ks[PL_S], zs[PL_S];
+            size_t m  = 0;
+            double dc = 0.0;
+            for (size_t k = 0; k < PL_S; k++)
+              {
+                slide_t s;
+                if (!slide_run (det, noisy, rates[ri], 0,
+                                PL_BASE
+                                    + 3ull
+                                          * ((row + 100u * (uint64_t)noisy
+                                              + (uint64_t)ri)
+                                                 * 1000
+                                             + k),
+                                &s))
+                  continue;
+                double kk, zero, drift;
+                if (slide_k (&s, w, &kk, &zero, &drift))
+                  {
+                    ks[m] = kk;
+                    zs[m] = zero / drift; /* outputs */
+                    m++;
+                  }
+                if (s.dctrl > dc)
+                  dc = s.dctrl;
+                free (s.e);
+                free (s.ted);
+              }
+            double mk = 0, mz = 0;
+            for (size_t i = 0; i < m; i++)
+              {
+                mk += ks[i];
+                mz += zs[i];
+              }
+            mk /= (double)m;
+            mz /= (double)m;
+            double vk = 0, vz = 0;
+            for (size_t i = 0; i < m; i++)
+              {
+                vk += (ks[i] - mk) * (ks[i] - mk);
+                vz += (zs[i] - mz) * (zs[i] - mz);
+              }
+            const double sk = sqrt (vk / (double)(m - 1));
+            const double sz = sqrt (vz / (double)(m - 1));
+            const double t  = t95n (m - 1);
+            double       S  = 2.0;
+            for (int it = 0; it < 20; it++)
+              {
+                const double tt2 = t95n ((size_t)ceil (S) - 1u);
+                S                = ceil (pow (tt2 * sk / (0.015 * mk), 2.0));
+                if (S < 3.0)
+                  S = 3.0;
+              }
+            printf ("%s %s r %+6.0f: %zu records, K %.4f +- %.4f (t 95%%), "
+                    "sd %.4f; zero shift %+.2f +- %.2f outputs (sd %.2f); "
+                    "S for 1.5%% = %.0f; max|ctrl-ctrl0| %.1e ppm\n",
+                    name, noisy ? "4 dB " : "clean", rates[ri], m, mk,
+                    t * sk / sqrt ((double)m), sk, mz,
+                    t * sz / sqrt ((double)m), sz, S, dc);
+          }
+      row += 8;
+    }
+  /* (d) the derivative at +5000 clean, per stimulus start position */
+  for (size_t pad = 0; pad < 8; pad++)
+    {
+      double ks[PL_S];
+      size_t m = 0;
+      for (size_t k = 0; k < PL_S; k++)
+        {
+          slide_t s;
+          if (!slide_run (RATESYNC_TED_DERIVATIVE, 0, 5000.0, pad,
+                          PL_BASE + 3ull * ((5000u + pad) * 1000 + k), &s))
+            continue;
+          double kk, zero, drift;
+          if (slide_k (&s, 0.1, &kk, &zero, &drift))
+            ks[m++] = kk;
+          free (s.e);
+          free (s.ted);
+        }
+      double mk = 0;
+      for (size_t i = 0; i < m; i++)
+        mk += ks[i];
+      mk /= (double)m;
+      double vk = 0;
+      for (size_t i = 0; i < m; i++)
+        vk += (ks[i] - mk) * (ks[i] - mk);
+      printf ("derivative clean +5000, start position (pad) %zu: %zu records, "
+              "K %.4f +- %.4f (window +-0.1 for the position check)\n",
+              pad, m, mk,
+              t95n (m - 1) * sqrt (vk / (double)(m - 1) / (double)m));
+    }
+}
+
 int
 main (int argc, char **argv)
 {
+  if (argc >= 2 && !strcmp (argv[1], "--pilot"))
+    {
+      pilot ();
+      DP_TEST_END ("loop_enbw");
+    }
   if (argc >= 2 && !strcmp (argv[1], "--probe"))
     {
       probe ();

@@ -315,6 +315,8 @@ typedef struct
   double  dctrl; /* max |ctrl - ctrl_0|, ppm                   */
 } slide_t;
 
+static double g_esn0 = 4.0; /* the Es/N0 of a noisy slide_run_g, dB */
+
 /* One open-loop slide: bn 0, seeded true timing and +r, exact-rate stimulus,
    acquisition off; `pad` the stimulus' start position (0-7). */
 static int
@@ -335,7 +337,7 @@ slide_run_g (int det, int noisy, double r_ppm, size_t pad, size_t front_o,
   q.seed_rate       = r_ppm * 1e-6;
   q.indep           = indep;
   q.noisy           = noisy;
-  q.esn0_db         = 4.0;
+  q.esn0_db         = g_esn0;
   q.noise_seed      = indep + 1u;
   q.source          = 2;
   q.make            = rs_front_stimulus;
@@ -1760,7 +1762,7 @@ kat_jk (const double *a, const double *b, int R, double c, double *est)
       sb += b[i];
     }
   *est      = c * sa / sb;
-  double jm = 0, jv[512];
+  double jm = 0, jv[2048];
   for (int i = 0; i < R; i++)
     {
       jv[i] = c * (sa - a[i]) / (sb - b[i]);
@@ -1991,6 +1993,231 @@ kat (void)
   printf ("sabotages red: %s, %s\n", s1 ? "NO (1 stayed green)" : "yes",
           s2 ? "NO (2 stayed green)" : "yes");
   DP_CHECK (!s1 && !s2);
+}
+
+/* ---- the twin-loop run (design file: TWIN-LOOP DESIGN v2 and the declared
+   parameters of the detector run, as amended) --------------------------- */
+
+#define TW_NCLOSED 890
+#define TW_NOPEN 80
+#define TW_SYST 0.016 /* the KAT's worst |S_d - truth| / truth at 80/bn */
+
+static void
+tw_free (slide_t *s)
+{
+  free (s->e);
+  free (s->ted);
+}
+
+static void
+twin_job (int det, double esn0, int phase)
+{
+  g_esn0                    = esn0;
+  static const size_t bl[4] = { 2000, 4000, 8000, 16000 };
+  static const size_t sl[4] = { 64, 128, 256, 512 };
+  enum
+  {
+    NSC = 160000, /* scored closed outputs: 10 batches of 80/bn */
+    NSO = 99840   /* scored open outputs: 195 batches of 512     */
+  };
+  const int              ei = esn0 > 5.0;
+  const double           bn = 0.005;
+  dp_loop_filter_state_t lf;
+  memset (&lf, 0, sizeof lf);
+  dp_loop_filter_init (&lf, bn, 0.707, 1.0);
+  static double vd[1024], Sd[4][1024], Sw[4][1024], rho[9][1024];
+  int           nc = 0, no = 0, excl = 0;
+  double        n02 = 0, n05 = 0, ntot = 0, dmax = 0;
+  const int     jb = (det == RATESYNC_TED_GARDNER ? 1 : 0);
+  /* seeds: 8.002e9 + 3 (((jb * 2 + ei) * 8 + phase) * 100000 + rec), open
+     records at rec + 50000; every one a distinct word by construction
+     (rec < 50000) */
+  const int ph0 = phase < 0 ? 0 : phase;
+  for (int k = 0; k < TW_NCLOSED; k++)
+    {
+      const int      fo = phase < 0 ? k % 8 : phase;
+      const int      pd = phase < 0 ? (k / 8) % 8 : k % 8;
+      const uint64_t sd
+          = 8002000000ull
+            + 3ull
+                  * ((uint64_t)(((jb * 2 + ei) * 8 + ph0)) * 100000u
+                     + (uint64_t)k);
+      slide_t a, c;
+      if (!slide_run_cfg (det, 1, 0.0, (size_t)pd, (size_t)fo, sd, bn,
+                          NSC + PL_K0, &a))
+        {
+          excl++;
+          continue;
+        }
+      if (!slide_run_cfg (det, 0, 0.0, (size_t)pd, (size_t)fo, sd, bn,
+                          NSC + PL_K0, &c))
+        {
+          tw_free (&a);
+          excl++;
+          continue;
+        }
+      int slip = 0;
+      for (size_t i = PL_K0 + 1u; i < a.n; i++)
+        if (floor (a.e[i] + 0.5) != floor (a.e[i - 1u] + 0.5)
+            || floor (c.e[i] + 0.5) != floor (c.e[i - 1u] + 0.5))
+          slip = 1;
+      if (slip)
+        {
+          excl++;
+          tw_free (&a);
+          tw_free (&c);
+          continue;
+        }
+      static double d[NSC];
+      double        m = 0;
+      for (int i = 0; i < NSC; i++)
+        {
+          d[i] = a.e[PL_K0 + i] - c.e[PL_K0 + i];
+          m += d[i] / NSC;
+          if (fabs (d[i]) > dmax)
+            dmax = fabs (d[i]);
+          n02 += fabs (d[i]) > 0.02;
+          n05 += fabs (d[i]) > 0.05;
+          ntot += 1;
+        }
+      double v = 0;
+      for (int i = 0; i < NSC; i++)
+        v += (d[i] - m) * (d[i] - m);
+      vd[nc] = v / (NSC - 1.0);
+      for (int j = 0; j < 4; j++)
+        Sd[j][nc] = kat_bm (d, NSC, bl[j]);
+      nc++;
+      tw_free (&a);
+      tw_free (&c);
+    }
+  /* the open pair: w = ted_noisy - ted_clean at the eye */
+  for (int k = 0; k < TW_NOPEN; k++)
+    {
+      const int      fo = phase < 0 ? k % 8 : phase;
+      const int      pd = phase < 0 ? (k / 8) % 8 : k % 8;
+      const uint64_t sd
+          = 8002000000ull
+            + 3ull
+                  * ((uint64_t)(((jb * 2 + ei) * 8 + ph0)) * 100000u + 50000u
+                     + (uint64_t)k);
+      slide_t a, c;
+      if (!slide_run_cfg (det, 1, 0.0, (size_t)pd, (size_t)fo, sd, 0.0,
+                          NSO + PL_K0, &a))
+        continue;
+      if (!slide_run_cfg (det, 0, 0.0, (size_t)pd, (size_t)fo, sd, 0.0,
+                          NSO + PL_K0, &c))
+        {
+          tw_free (&a);
+          continue;
+        }
+      static double w[NSO];
+      double        m = 0;
+      for (int i = 0; i < NSO; i++)
+        {
+          w[i] = a.ted[PL_K0 + i] - c.ted[PL_K0 + i];
+          m += w[i] / NSO;
+        }
+      double g0 = 0;
+      for (int i = 0; i < NSO; i++)
+        {
+          w[i] -= m;
+          g0 += w[i] * w[i];
+        }
+      for (int l = 0; l <= 8; l++)
+        {
+          double g = 0;
+          for (int i = 0; i + l < NSO; i++)
+            g += w[i] * w[i + l];
+          rho[l][no] = g / g0;
+        }
+      for (int j = 0; j < 4; j++)
+        Sw[j][no] = kat_bm (w, NSO, sl[j]);
+      no++;
+      tw_free (&a);
+      tw_free (&c);
+    }
+  printf ("TWIN %s %.0f dB front_o %s: closed pairs %d run, %d excluded "
+          "(%.2f%%: whole-symbol jump or did not run); open pairs %d\n",
+          det == RATESYNC_TED_GARDNER ? "Gardner" : "derivative", esn0,
+          phase < 0 ? "pooled (record mod 8)" : "fixed", nc, excl,
+          100.0 * excl / TW_NCLOSED, no);
+  if (nc < 30 || no < 10)
+    {
+      printf ("  NOT RESOLVED: too few pairs\n");
+      return;
+    }
+  if (phase >= 0)
+    printf ("  front_o %d\n", phase);
+  double sdm[4], sdh[4], swm[4], swh[4];
+  for (int j = 0; j < 4; j++)
+    {
+      kat_mh (Sd[j], nc, &sdm[j], &sdh[j]);
+      kat_mh (Sw[j], no, &swm[j], &swh[j]);
+      printf ("  batch %5zu (%3.0f/bn): S_d(0) %.6g +- %.2g | batch %3zu: "
+              "S_w(0) %.6g +- %.2g\n",
+              bl[j], bl[j] * bn, sdm[j], sdh[j], sl[j], swm[j], swh[j]);
+    }
+  const int pld = fabs (sdm[3] - sdm[2]) <= 0.02 * sdm[2];
+  const int plw = fabs (swm[3] - swm[2]) <= 0.02 * swm[2];
+  printf ("  plateau (|S(longest) - S(next)| <= 2%%): S_d %s, S_w %s\n",
+          pld ? "yes" : "NO (S_d NOT RESOLVED)",
+          plw ? "yes" : "NO (S_w NOT RESOLVED)");
+  double       est;
+  const double hw   = kat_jk (vd, Sd[3], nc, 0.5, &est);
+  const double sys  = TW_SYST * est;
+  const double comb = sqrt (hw * hw + sys * sys);
+  printf ("  Bn T = var(d) / (2 S_d(0)) = %.6f (bn x %.4f): statistical +- "
+          "%.6f (%.2f%%), systematic +- %.6f (1.6%%, the KAT), combined +- "
+          "%.6f (%.2f%%); the estimator's own bias at 80/bn is +0.6%% on S_d "
+          "(Bn low by that), not corrected\n",
+          est, est / bn, hw, 100 * hw / est, sys, comb, 100 * comb / est);
+  const double kp  = sqrt (swm[3] / sdm[3]);
+  const double rel = sqrt ((swh[3] / swm[3]) * (swh[3] / swm[3])
+                           + (sdh[3] / sdm[3]) * (sdh[3] / sdm[3]));
+  const double khw = 0.5 * kp * rel;
+  printf ("  K_pair = sqrt (S_w(0) / S_d(0)) = %.5f: statistical +- %.5f, "
+          "systematic +- %.5f, combined +- %.5f\n",
+          kp, khw, TW_SYST * kp,
+          sqrt (khw * khw + TW_SYST * TW_SYST * kp * kp));
+  printf ("  exact Bn T(K_pair, d) at d = 0, 0.5, 1: %.6f %.6f %.6f (bn x "
+          "%.4f %.4f %.4f)\n",
+          lbn_exact (lf.kp, lf.ki, kp, 0.0), lbn_exact (lf.kp, lf.ki, kp, 0.5),
+          lbn_exact (lf.kp, lf.ki, kp, 1.0),
+          lbn_exact (lf.kp, lf.ki, kp, 0.0) / bn,
+          lbn_exact (lf.kp, lf.ki, kp, 0.5) / bn,
+          lbn_exact (lf.kp, lf.ki, kp, 1.0) / bn);
+  /* whiteness: lags and S_w(f) / S_w(0) from lags <= 8 */
+  double rm[9], rh[9];
+  for (int l = 0; l <= 8; l++)
+    kat_mh (rho[l], no, &rm[l], &rh[l]);
+  printf ("  w autocorrelation lag 0..8 (mean +- 95%%):");
+  for (int l = 0; l <= 8; l++)
+    printf (" %.4f+-%.4f", rm[l], rh[l]);
+  printf ("\n");
+  double s0 = 1;
+  for (int l = 1; l <= 8; l++)
+    s0 += 2.0 * rm[l];
+  printf ("  S_w(f) / S_w(0) from lags <= 8 at f = 0, bn, 2bn, 5bn:");
+  int flat = 1;
+  for (int q = 0; q < 4; q++)
+    {
+      static const double mult[4] = { 0, 1, 2, 5 };
+      const double        f       = mult[q] * bn;
+      double              s       = 1;
+      for (int l = 1; l <= 8; l++)
+        s += 2.0 * rm[l] * cos (2.0 * 3.14159265358979323846 * f * l);
+      printf (" %.4f", s / s0);
+      if (fabs (s / s0 - 1.0) > 0.01)
+        flat = 0;
+    }
+  printf ("   (S_w(0) from lags %.4f of var(w); flat within 1%%: %s)\n", s0,
+          flat ? "yes" : "NO");
+  printf (
+      "  fraction of outputs |d| > 0.02: %.4f, > 0.05: %.5f; max |d| %.4f\n",
+      n02 / ntot, n05 / ntot, dmax);
+  printf ("TWINLINE,%s,%.0f,%d,%d,%d,%.7f,%.7f,%.5f,%.5f,%d,%d,%.4f,%.5f\n",
+          det == RATESYNC_TED_GARDNER ? "G" : "D", esn0, phase, nc, excl, est,
+          hw, kp, khw, pld, plw, n02 / ntot, dmax);
 }
 
 /* ---- the derivative 4 dB reconciliation (ml-architect): which difference
@@ -2228,6 +2455,13 @@ main (int argc, char **argv)
   if (argc >= 4 && !strcmp (argv[1], "--diag"))
     {
       diag (argv[2], argv[3]);
+      DP_TEST_END ("loop_enbw");
+    }
+  if (argc >= 5 && !strcmp (argv[1], "--twin"))
+    {
+      twin_job (atoi (argv[2]) ? RATESYNC_TED_GARDNER
+                               : RATESYNC_TED_DERIVATIVE,
+                atof (argv[3]), atoi (argv[4]));
       DP_TEST_END ("loop_enbw");
     }
   if (argc >= 2 && !strcmp (argv[1], "--kat"))

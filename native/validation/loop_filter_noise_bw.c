@@ -76,7 +76,6 @@
  */
 #include "doppler/dp_complex.h"
 #include "doppler/loop_filter/loop_filter_core.h"
-#include "lbn_exact_test.h"
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -122,11 +121,8 @@ bn_parseval (double bn, double zeta, double t, double *tail)
 static double
 bn_spectral (double bn, double zeta, double t)
 {
-  dp_loop_filter_state_t lf;
-  memset (&lf, 0, sizeof lf);
-  dp_loop_filter_init (&lf, bn, zeta, t);
-
-  return lbn_exact (lf.kp, lf.ki, 1.0, 0.0);
+  /* the library's own function (loop_filter_core.h): the H(u) route */
+  return dp_loop_filter_noise_bandwidth (bn * t, zeta, 1.0, 0.0);
 }
 
 int

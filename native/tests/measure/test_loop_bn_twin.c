@@ -34,7 +34,6 @@
 #include "doppler/measure/measure_core.h"
 #include "dp_rng_test.h"
 #include "dp_test.h"
-#include "lbn_exact_test.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -124,7 +123,8 @@ main (void)
       {
         double vw;
         make (ma, dly, c, d, w, &vw);
-        const double            ex = lbn_exact (lf.kp, lf.ki, K, (double)dly);
+        const double ex
+            = dp_loop_filter_noise_bandwidth (BN, ZETA, K, (double)dly);
         const dp_loop_bn_twin_t t
             = dp_loop_bn_twin (d, RECORDS, N, BATCH, w, WREC, WN, 0);
         const double hw = 0.5 * (t.hi - t.lo);

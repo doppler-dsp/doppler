@@ -1,7 +1,9 @@
 #include "doppler/loop_filter/loop_filter_core.h"
+#include <complex.h>
 #include <float.h>
 #include <math.h>
 #include <stdlib.h>
+#include <string.h>
 
 double
 dp_loop_filter_wn (double bn, double zeta)
@@ -40,6 +42,36 @@ lf_step_error (double t, double zeta, double wn)
   const double r  = wn * sqrt (-d);
   const double p1 = zeta * wn + r, p2 = zeta * wn - r;
   return (p1 * exp (-p1 * t) - p2 * exp (-p2 * t)) / (p1 - p2);
+}
+
+double
+dp_loop_filter_noise_bandwidth (double bn, double zeta, double k, double delay)
+{
+  if (!(bn > 0.0) || !(zeta > 0.0) || !(k > 0.0) || !(delay >= 0.0)
+      || !isfinite (bn) || !isfinite (zeta) || !isfinite (k)
+      || !isfinite (delay))
+    return NAN;
+  dp_loop_filter_state_t lf;
+  memset (&lf, 0, sizeof lf);
+  dp_loop_filter_init (&lf, bn, zeta, 1.0);
+  size_t M = (size_t)ceil (100.0 / bn);
+  if (M < 4096u)
+    M = 4096u;
+  if (M > (1u << 22))
+    M = 1u << 22;
+  const double w2  = 2.0 * acos (-1.0);
+  double       acc = 0.0;
+  for (size_t i = 0; i <= M; i++)
+    {
+      const double         f = 0.5 * (double)i / (double)M;
+      const double complex u = cexp (-I * w2 * f);
+      const double complex N
+          = k * cexp (-I * w2 * f * delay) * u * (lf.kp * (1.0 - u) + lf.ki);
+      const double complex H = N / ((1.0 - u) * (1.0 - u) + N);
+      acc += ((i == 0 || i == M) ? 0.5 : 1.0)
+             * (creal (H) * creal (H) + cimag (H) * cimag (H));
+    }
+  return acc * 0.5 / (double)M;
 }
 
 double

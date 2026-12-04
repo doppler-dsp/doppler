@@ -184,6 +184,49 @@ extern "C"
   double dp_loop_filter_settle_time (double bn, double zeta, double eps);
 
   /**
+   * @brief The noise bandwidth a loop of detector gain @p k and a delay of
+   *        @p delay updates delivers, from the discrete loop's own transfer
+   *        function.
+   *
+   * The loop is the filter of dp_loop_filter_init() (with `t = 1`: @p bn is
+   * normalized to the UPDATE rate), a detector whose small-signal slope is
+   * @p k (the nominal gain is 1), an oscillator that integrates the control,
+   * and a delay of @p delay updates between the oscillator and the detector.
+   * With `u = exp(-j 2 pi f)`, the filter's gains `kp`, `ki`,
+   *
+   *     L(u) = k u^(1 + delay) [kp (1 - u) + ki] / (1 - u)^2,   H = L / (1 + L),
+   *
+   *     Bn = integral of |H(f)|^2 over f in [0, 1/2]   (one-sided,
+   *                                                     cycles per update).
+   *
+   * At `k = 1`, `delay = 0` this is the number loop_filter_noise_bw.c checks
+   * against the loop's own impulse response (Parseval), and it exceeds
+   * @p bn by the fractional `16 zeta^2 / (4 zeta^2 + 1)^2 * bn`. A smaller
+   * @p k narrows the loop: at `zeta = 0.707` the continuous-loop closed form
+   * is `Bn / bn = (2 k + 1) / 3`. A fractional @p delay enters as the phase
+   * factor `u^delay` (magnitude 1): it is not a simulable half-update delay,
+   * it is the loop's response to one.
+   *
+   * What it assumes: the loop is stable (it is, for the gains of any `bn*t`
+   * this library builds, up to `k` of a few and `delay` of a few updates),
+   * and linear. A loop the detector's slope makes nonlinear has no single
+   * @p k: dp_loop_bn_twin() measures what such a loop delivers.
+   *
+   * The integral is a trapezoid on `ceil (100 / bn)` points (at least 4096),
+   * so the grid resolves the loop's own bandwidth and the answer is exact
+   * to better than 1e-6 of itself.
+   *
+   * @param bn     Loop noise bandwidth, normalized cycles/update, > 0.
+   * @param zeta   Damping factor, > 0.
+   * @param k      Detector slope (1 = nominal), > 0.
+   * @param delay  Delay in updates, >= 0.
+   * @return       The delivered one-sided noise bandwidth, cycles/update;
+   *               NaN for an argument outside the domain.
+   */
+  double dp_loop_filter_noise_bandwidth (double bn, double zeta, double k,
+                                         double delay);
+
+  /**
    * @brief The domain the loop's gains are defined on: `bn >= 0`,
    *        `zeta > 0`, `t > 0`, all three finite, and gains that come out
    *        finite.

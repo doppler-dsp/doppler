@@ -216,7 +216,14 @@ def test_the_pin_reaches_the_probe_that_creates_the_venv(
     env = {
         k: v
         for k, v in os.environ.items()
-        if k not in ("UV_PYTHON", "PYTHON_EXECUTABLE", "MAKEFLAGS")
+        # JUST_BUILDIT_PYTHON and PYTHON_EXECUTABLE each skip the probe.
+        if k
+        not in (
+            "UV_PYTHON",
+            "PYTHON_EXECUTABLE",
+            "JUST_BUILDIT_PYTHON",
+            "MAKEFLAGS",
+        )
     }
     r = subprocess.run(
         ["make", "-s", "-p", "print-uv-python", f"UV={fake}"],

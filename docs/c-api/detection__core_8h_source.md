@@ -148,13 +148,12 @@ typedef struct
 #define DP_DET_TRANS_GAP 0
 #define DP_DET_TRANS_DATA 1
 
-int dp_det_size_onmid (double mean, double var, double pfa, double pd,
-                       double budget, dp_det_onmid_t *out);
+dp_det_onmid_t dp_det_size_onmid (double mean, double var, double pfa,
+                                  double pd, double budget);
 
 double dp_det_transition_tail (size_t B, double pe, uint32_t k, int model);
 
-int dp_det_transition_threshold (size_t B, double pe, double target,
-                                 uint32_t *k_out, double *miss);
+int dp_det_transition_threshold(size_t B, double pe, double target, uint32_t *k, double *miss);
 
 #ifdef __cplusplus
 }

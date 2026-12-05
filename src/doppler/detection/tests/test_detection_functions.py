@@ -272,3 +272,37 @@ class TestDetectionFunctions(unittest.TestCase):
             self.skipTest(f"the kernel refused the synthetic arguments: {e}")
         else:
             self.assertIsInstance(result, float)
+
+    def test_det_size_onmid_contract(self):
+        try:
+            result = module.det_size_onmid(
+                mean=1.0,
+                var=1.0,
+                pfa=1.0,
+                pd=1.0,
+                budget=1.0,
+            )
+        except (ValueError, RuntimeError, OverflowError) as e:
+            self.skipTest(f"the kernel refused the synthetic arguments: {e}")
+        else:
+            self.assertIsInstance(result, module.DetOnmid)
+
+    def test_det_transition_tail_contract(self):
+        try:
+            result = module.det_transition_tail(B=1, pe=1.0, k=1, model=1)
+        except (ValueError, RuntimeError, OverflowError) as e:
+            self.skipTest(f"the kernel refused the synthetic arguments: {e}")
+        else:
+            self.assertIsInstance(result, float)
+
+    def test_det_transition_threshold_contract(self):
+        try:
+            result = module.det_transition_threshold(B=1, pe=1.0, target=1.0)
+        except (ValueError, RuntimeError, OverflowError) as e:
+            self.skipTest(f"the kernel refused the synthetic arguments: {e}")
+        else:
+            self.assertIsInstance(result, tuple)
+            self.assertEqual(len(result), 2)
+            self.assertIsInstance(result[0], int)
+            self.assertNotIsInstance(result[0], bool)
+            self.assertIsInstance(result[1], float)

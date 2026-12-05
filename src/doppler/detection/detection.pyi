@@ -45,6 +45,39 @@ class SyncHit(tuple[int, int, int, int]):
         """
 
 @final
+class DetOnmid(tuple[int, float, int, int]):
+    """A two-sample lock's sizing: avgs (looks per block), threshold
+    (block-mean), n_up and n_down (consecutive blocks to declare and to drop).
+
+    Attributes
+    ----------
+    avgs : int
+        looks (symbols) per block
+    threshold : float
+        block-mean threshold
+    n_up : int
+        consecutive blocks over threshold to declare
+    n_down : int
+        consecutive blocks under threshold to drop
+    """
+
+    @property
+    def avgs(self) -> int:
+        """looks (symbols) per block"""
+
+    @property
+    def threshold(self) -> float:
+        """block-mean threshold"""
+
+    @property
+    def n_up(self) -> int:
+        """consecutive blocks over threshold to declare"""
+
+    @property
+    def n_down(self) -> int:
+        """consecutive blocks under threshold to drop"""
+
+@final
 class LockDet:
     """LockDet component.
 
@@ -1569,5 +1602,144 @@ def det_pd_cfar(
     0.3299
     >>> round(det_pd_cfar(0.3, 64, eta, 1e12, 0.0, 0.0), 4)   # k -> inf
     0.4285
+
+    """
+
+def det_size_onmid(
+    mean: float,
+    var: float,
+    pfa: float,
+    pd: float,
+    budget: float,
+) -> DetOnmid:
+    """>>> from doppler.detection import det_size_onmid
+    >>> z = det_size_onmid(0.462, 0.914, 1e-3, 0.99, 1e-6)
+    >>> z.avgs, (z.n_up, z.n_down)
+    (126, (2, 3))
+    >>> det_size_onmid(0.0, 0.914, 1e-3, 0.99, 1e-6).avgs
+    0
+
+    Sizes the block with dp_det_dwell_gauss(mean, var, pd, pfa), the
+    threshold with dp_det_threshold_gauss(mean, pd, pfa), and the verify
+    counts with dp_det_verify_count(pfa, budget) (up) and
+    dp_det_verify_count(1 - pd, budget) (down). The caller supplies the
+    measured moments of its own statistic; `var` is the H0 long-run
+    variance S(0), not the per-symbol variance, because consecutive symbols
+    overlap by half a symbol.
+
+    Parameters
+    ----------
+    mean : float
+        H1 mean of the per-symbol statistic at the operating point.
+    var : float
+        H0 long-run variance S(0) = γ0 + 2γ1 of the block mean's sum (the
+        per-symbol variance, plus twice its lag-1 covariance).
+    pfa : float
+        Per-block false-alarm target, in (0, 1).
+    pd : float
+        Per-block detection target, in (pfa, 1).
+    budget : float
+        Per-decision false-transition budget, in (0, 1).
+
+    Returns
+    -------
+    DetOnmid
+        The sizing. A refusal returns avgs == 0, the same as the other
+        sizers: a refused operating point is never given a plausible block.
+        Refused for a mean or variance that is not positive, a pfa or pd
+        outside its range, a budget outside (0, 1), or a block below one
+        look.
+
+    Examples
+    --------
+    // Rectangle (I&D), 3.37 dB: H1 mean 0.462, S(0) 0.914, pd 0.99.
+    dp_det_onmid_t z = dp_det_size_onmid (0.462, 0.914, 1e-3, 0.99, 1e-6);
+    // z.avgs == 126, z.threshold ~= 0.2636, z.n_up == 2, z.n_down == 3
+
+    """
+
+def det_transition_tail(B: int, pe: float, k: int, model: int) -> float:
+    """>>> from doppler.detection import det_transition_tail
+    >>> f"{det_transition_tail(126, 0.019, 19, 0):.2e}"
+    '8.46e-05'
+    >>> det_transition_tail(126, 0.019, 200, 0)
+    -1.0
+
+    The hold counts N_c, the number of adjacent decision pairs (B − 1 of
+    them) whose decisions differ. Under DP_DET_TRANS_GAP (constant truth,
+    decisions with iid errors of probability `pe`) N_c is computed exactly
+    by a two-state dynamic programme over the error state, because the
+    flips come in pairs and are not independent: this returns P(N_c >= k),
+    the probability that a gap block would be counted as data (the false
+    update). Under DP_DET_TRANS_DATA (fair iid data) each adjacent pair
+    differs with probability one half independently of the errors, so N_c
+    is Binomial(B − 1, 1/2) and this returns P(N_c < k), the probability
+    that a data block would be held (the miss).
+
+    Parameters
+    ----------
+    B : int
+        Decisions in the block, 2 to 4096.
+    pe : float
+        Decision error probability, in from 0 to 1 inclusive.
+    k : int
+        Transition threshold, in from 0 to B − 1 inclusive.
+    model : int
+        DP_DET_TRANS_GAP or DP_DET_TRANS_DATA.
+
+    Returns
+    -------
+    float
+        The tail probability in from 0 to 1 inclusive, or -1 for an
+        argument out of range.
+
+    Examples
+    --------
+    // The pinned point: B = 126, Pe = 1.9e-2, k = 19.
+    double g = dp_det_transition_tail (126, 0.019, 19, DP_DET_TRANS_GAP);
+    // g ~= 8.46e-5: a gap block reaches 19 transitions with that probability.
+
+    """
+
+def det_transition_threshold(
+    B: int,
+    pe: float,
+    target: float,
+) -> tuple[int, float]:
+    """>>> from doppler.detection import det_transition_threshold
+    >>> k, _miss = det_transition_threshold(126, 0.019, 1e-4)
+    >>> k
+    19
+
+    Returns the smallest k with P(N_c >= k) <= target under the gap model
+    AND P(N_c < k) <= target under the data model, so a data block is
+    almost never held and a gap block almost never updates. If no k meets
+    both, the function returns DP_ERR_INVALID and `miss` receives the
+    smallest achievable max(gap tail, data miss), so the caller sees the
+    shortfall.
+
+    Parameters
+    ----------
+    B : int
+        Decisions in the block, 2 to 4096.
+    pe : float
+        Decision error probability, in from 0 to 1 inclusive.
+    target : float
+        Target probability, in (0, 1).
+
+    Returns
+    -------
+    tuple[int, float]
+        DP_OK, or DP_ERR_INVALID.
+
+        A tuple of the out parameters, in order:
+
+        k : int
+        miss : float
+
+    Examples
+    --------
+    uint32_t k; double miss;
+    dp_det_transition_threshold (126, 0.019, 1e-4, &k, &miss); // k == 19
 
     """

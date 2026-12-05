@@ -929,19 +929,20 @@ typedef struct
  * @param pfa    Per-block false-alarm target, in (0, 1).
  * @param pd     Per-block detection target, in (pfa, 1).
  * @param budget Per-decision false-transition budget, in (0, 1).
- * @param out    Receives the sizing on success.
- * @return DP_OK, or DP_ERR_INVALID for an out-of-range argument or a block
- *         size below one.
+ * @return The sizing. A refusal returns avgs == 0, the same as the other
+ *         sizers: a refused operating point is never given a plausible
+ *         block. Refused for a mean or variance that is not positive, a pfa
+ *         or pd outside its range, a budget outside (0, 1), or a block below
+ *         one look.
  *
  * @code
- * dp_det_onmid_t z;
  * // Rectangle (I&D), 3.37 dB: H1 mean 0.462, S(0) 0.914, pd 0.99.
- * dp_det_size_onmid (0.462, 0.914, 1e-3, 0.99, 1e-6, &z);
+ * dp_det_onmid_t z = dp_det_size_onmid (0.462, 0.914, 1e-3, 0.99, 1e-6);
  * // z.avgs == 126, z.threshold ~= 0.2636, z.n_up == 2, z.n_down == 3
  * @endcode
  */
-int dp_det_size_onmid (double mean, double var, double pfa, double pd,
-                       double budget, dp_det_onmid_t *out);
+dp_det_onmid_t dp_det_size_onmid (double mean, double var, double pfa,
+                                  double pd, double budget);
 
 /**
  * @brief Tail of the decision-transition count in a block of `B` decisions.
@@ -983,7 +984,7 @@ double dp_det_transition_tail (size_t B, double pe, uint32_t k, int model);
  * @param B      Decisions in the block, 2 to 4096.
  * @param pe     Decision error probability, in from 0 to 1 inclusive.
  * @param target Target probability, in (0, 1).
- * @param k_out  Receives the threshold on success.
+ * @param k
  * @param miss   Receives max(gap tail, data miss) at the threshold on
  *               success, or the smallest achievable on failure (may be
  *               NULL).
@@ -994,8 +995,7 @@ double dp_det_transition_tail (size_t B, double pe, uint32_t k, int model);
  * dp_det_transition_threshold (126, 0.019, 1e-4, &k, &miss); // k == 19
  * @endcode
  */
-int dp_det_transition_threshold (size_t B, double pe, double target,
-                                 uint32_t *k_out, double *miss);
+int dp_det_transition_threshold(size_t B, double pe, double target, uint32_t *k, double *miss);
 
 #ifdef __cplusplus
 }

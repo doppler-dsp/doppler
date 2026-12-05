@@ -33,6 +33,7 @@
 #include "dp_air_test.h"
 #include "dp_dsss_test.h" /* dp_dsss_gold_1023 */
 #include "dp_edge_test.h"
+#include "dp_rng_test.h"
 #include "dp_s415_test.h"
 #include "dp_test.h"
 #include <stdio.h>
@@ -1133,6 +1134,93 @@ check_stored_rate (const uint8_t *code)
   DP_CHECK_MSG (total > 0, "a moved stored rate changed a symbol");
 }
 
+/* The track's segment search (dp_air_track_seg) against the linear scan it
+   replaced, which is kept here verbatim as the reference: dp_air_track_f()
+   and dp_air_track_lvl() must return the SAME BITS as the scan's versions at
+   every knot, a hair either side of each, the middle of each segment, before
+   the first and past the last, and at a quarter of a million random times, on
+   a 2,000-knot track. They are all the scene calls, so a stream rendered
+   through them is the same stream. Sabotage, each red: the comparison `>=`
+   made `>` (a time exactly on a knot lands in the segment before it), and
+   the search's upper end one knot short. */
+static double
+ref_track_f (const dp_air_track_t *k, double t)
+{
+  if (t >= k->t[k->n - 1])
+    return k->f_hz[k->n - 1];
+  size_t j = 0;
+  while (j + 1 < k->n && t >= k->t[j + 1])
+    j++;
+  const double w = (t - k->t[j]) / (k->t[j + 1] - k->t[j]);
+  return k->f_hz[j] + w * (k->f_hz[j + 1] - k->f_hz[j]);
+}
+
+static double
+ref_track_lvl (const dp_air_track_t *k, double t)
+{
+  if (t >= k->t[k->n - 1])
+    return k->lvl_db[k->n - 1];
+  size_t j = 0;
+  while (j + 1 < k->n && t >= k->t[j + 1])
+    j++;
+  const double w = (t - k->t[j]) / (k->t[j + 1] - k->t[j]);
+  return k->lvl_db[j] + w * (k->lvl_db[j + 1] - k->lvl_db[j]);
+}
+
+static int
+same_bits (double a, double b)
+{
+  return memcmp (&a, &b, sizeof a) == 0;
+}
+
+static void
+test_track_segment (void)
+{
+  enum
+  {
+    NK = 2000
+  };
+  static double t[NK], f[NK], l[NK];
+  uint64_t      st = 0x9E3779B97F4A7C15ull;
+  double        at = 0.0;
+  for (int i = 0; i < NK; i++)
+    {
+      at += 0.001 + 0.04 * dp_uni64 (&st);
+      t[i] = at;
+      f[i] = 4000.0 * (dp_uni64 (&st) - 0.5);
+      l[i] = 6.0 * (dp_uni64 (&st) - 0.5);
+    }
+  dp_air_track_t k   = { t, f, l, NK };
+  size_t         bad = 0, calls = 0;
+#define CHECK_AT(x)                                                           \
+  do                                                                          \
+    {                                                                         \
+      const double q = (x);                                                   \
+      bad += !same_bits (dp_air_track_f (&k, q), ref_track_f (&k, q));        \
+      bad += !same_bits (dp_air_track_lvl (&k, q), ref_track_lvl (&k, q));    \
+      calls++;                                                                \
+    }                                                                         \
+  while (0)
+  CHECK_AT (-1.0);
+  CHECK_AT (t[NK - 1] + 1.0);
+  for (int i = 0; i < NK; i++)
+    {
+      CHECK_AT (t[i]);
+      CHECK_AT (nextafter (t[i], -INFINITY));
+      CHECK_AT (nextafter (t[i], INFINITY));
+      if (i + 1 < NK)
+        CHECK_AT (0.5 * (t[i] + t[i + 1]));
+    }
+  for (int i = 0; i < 250000; i++)
+    CHECK_AT (dp_uni64 (&st) * (t[NK - 1] + 0.1));
+#undef CHECK_AT
+  printf ("  track segment search: %zu times, %zu bit differences from the "
+          "scan\n",
+          calls, bad);
+  DP_CHECK_MSG (bad == 0,
+                "the segment search returns the scan's bits at every time");
+}
+
 int
 main (void)
 {
@@ -1141,6 +1229,8 @@ main (void)
   const size_t    n = 1u << 20;
   float _Complex *x = malloc (n * sizeof *x);
   DP_REQUIRE (x != NULL);
+
+  test_track_segment ();
 
   /* 0. The point the header states is the one the design page tabulates;
      the retired 3.069 Mcps point fails the same predicate. */

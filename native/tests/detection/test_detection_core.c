@@ -5,6 +5,7 @@
 #include <limits.h>
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 #define CLOSE(a, b, tol) (fabs ((a) - (b)) < (tol))
 
@@ -119,6 +120,63 @@ test_ratio_sizing (void)
     DP_CHECK (dp_det_ratio_block_len (3.18e8, 0.0, 1e-3, 0.99, 64) == 2);
   }
   DP_CHECK (isnan (dp_det_ratio_threshold (0.0, 31)));
+  return 0;
+}
+
+/* ── The two-sample lock sizer and the transition hold (D9 §12 row 1) ──────
+ * Pins: the rectangle at 3.37 dB (H1 mean 0.462, H0 S(0) 0.914, pd 0.99)
+ * gives B = 126, threshold 0.2636, n_up 2, n_down 3. Symsync's convention
+ * (mean 0.440, S(0) 1.3426, pd 0.9) gives its 133 and 0.311. The hold's
+ * gap tail at B = 126, Pe = 0.019 is 8.46e-5 at k = 19 and 3.9e-4 at k = 18,
+ * so the smallest k at target 1e-4 is 19. Sabotage: the tail under
+ * independent flips, 2 Pe (1 - Pe) per pair, gives 2.2e-7 at k = 19 and a
+ * smaller threshold, which the k = 19 assertion refuses. ─────────────── */
+static int
+test_onmid_sizer (void)
+{
+  dp_det_onmid_t z;
+  DP_CHECK (dp_det_size_onmid (0.462, 0.914, 1e-3, 0.99, 1e-6, &z) == DP_OK);
+  DP_CHECK (z.avgs == 126);
+  DP_CHECK (CLOSE (z.threshold, 0.2636, 2e-4));
+  DP_CHECK (z.n_up == 2 && z.n_down == 3);
+
+  DP_CHECK (dp_det_size_onmid (0.440, 1.3426, 1e-3, 0.9, 1e-6, &z) == DP_OK);
+  DP_CHECK (z.avgs == 133);
+  DP_CHECK (CLOSE (z.threshold, 0.311, 1e-3));
+
+  /* Refusals: out-of-range arguments are not sized. */
+  DP_CHECK (dp_det_size_onmid (0.0, 0.914, 1e-3, 0.99, 1e-6, &z)
+            == DP_ERR_INVALID);
+  DP_CHECK (dp_det_size_onmid (0.462, 0.914, 0.99, 0.5, 1e-6, &z)
+            == DP_ERR_INVALID);
+  DP_CHECK (dp_det_size_onmid (0.462, 0.914, 1e-3, 0.99, 1e-6, NULL)
+            == DP_ERR_INVALID);
+  return 0;
+}
+
+static int
+test_transition_hold (void)
+{
+  DP_CHECK (CLOSE (dp_det_transition_tail (126, 0.019, 19, DP_DET_TRANS_GAP),
+                   8.46e-5, 2e-7));
+  DP_CHECK (CLOSE (dp_det_transition_tail (126, 0.019, 18, DP_DET_TRANS_GAP),
+                   3.918e-4, 5e-7));
+  /* Data: a fair block is almost never held. */
+  DP_CHECK (dp_det_transition_tail (126, 0.019, 19, DP_DET_TRANS_DATA)
+            < 1e-12);
+
+  uint32_t k    = 0;
+  double   miss = 0.0;
+  DP_CHECK (dp_det_transition_threshold (126, 0.019, 1e-4, &k, &miss)
+            == DP_OK);
+  DP_CHECK (k == 19);
+  /* Unreachable target: no k meets both sides; the miss is reported. */
+  DP_CHECK (dp_det_transition_threshold (4, 0.4, 1e-12, &k, &miss)
+            == DP_ERR_INVALID);
+  DP_CHECK (miss > 0.0);
+  /* Argument range. */
+  DP_CHECK (dp_det_transition_tail (1, 0.019, 1, DP_DET_TRANS_GAP) < 0.0);
+  DP_CHECK (dp_det_transition_tail (126, 0.019, 200, DP_DET_TRANS_GAP) < 0.0);
   return 0;
 }
 
@@ -910,6 +968,8 @@ main (void)
   }
 
   DP_CHECK (test_ratio_sizing () == 0);
+  DP_CHECK (test_onmid_sizer () == 0);
+  DP_CHECK (test_transition_hold () == 0);
 
   DP_TEST_END ("test_detection_core");
 }

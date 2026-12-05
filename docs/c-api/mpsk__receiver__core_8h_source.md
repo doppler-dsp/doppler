@@ -90,7 +90,7 @@ extern "C"
     size_t        n     = dp_ddc_execute_ctrl_push_tap2 (
         s->fe.c, x, s->l.timing.ctrl, s->l.freq_ctrl, ys,
         sizeof (ys) / sizeof (ys[0]), NULL, NULL, NULL, NULL);
-    return mpsk_rx_fold (&s->l, ys, n, y_out, ted);
+    return mpsk_rx_fold (&s->l, ys, n, y_out, ted, NULL, NULL);
   }
 
   JM_FORCEINLINE JM_HOT int
@@ -101,7 +101,7 @@ extern "C"
     size_t        n     = dp_ddcr_execute_ctrl_push_tap2 (
         s->fe.r, x, s->l.timing.ctrl, s->l.freq_ctrl, ys,
         sizeof (ys) / sizeof (ys[0]), NULL, NULL, NULL, NULL);
-    return mpsk_rx_fold (&s->l, ys, n, y_out, ted);
+    return mpsk_rx_fold (&s->l, ys, n, y_out, ted, NULL, NULL);
   }
 #endif /* !__cplusplus */
 

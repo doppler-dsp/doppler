@@ -540,20 +540,50 @@ dp_mpsk_receiver_reset (dp_mpsk_receiver_state_t *state)
  * telemetry hoist, its own capacity guard and its own comment about both. */
 JM_FORCEINLINE static int
 mpsk_rx_step_at (dp_mpsk_receiver_state_t *s, const void *x, size_t i,
-                 float _Complex *y, int real)
+                 float _Complex *y, int real, double *t, double decim,
+                 double gd)
 {
-  return real ? mpsk_receiver_step_real_ted (s, ((const float *)x)[i], y,
-                                             RATESYNC_TED_GARDNER)
-              : mpsk_receiver_step_ted (s, ((const float _Complex *)x)[i], y,
+  /* `t` is NULL on the real face: its R2C stage has no place to report
+     yet, and no entry asks it for one (#3564). */
+  if (real)
+    return mpsk_receiver_step_real_ted (s, ((const float *)x)[i], y,
                                         RATESYNC_TED_GARDNER);
+  if (!t)
+    return mpsk_receiver_step_ted (s, ((const float _Complex *)x)[i], y,
+                                   RATESYNC_TED_GARDNER);
+  /* mpsk_receiver_step_ted() with each output's place kept (doppler#3177):
+     the same push (the tap form's, through the one ddc_push_impl) and the
+     one fold, so the symbol is the same bit for bit. The strobe's time is
+     the emitted output's place on this sample's input clock. */
+  float _Complex ys[RATESYNC_FOLD_MAX];
+  double       pos[RATESYNC_FOLD_MAX];
+  double       p = NAN;
+  const size_t n = dp__ddc_execute_ctrl_push_pos (
+      s->fe.c, ((const float _Complex *)x)[i], s->l.timing.ctrl,
+      s->l.freq_ctrl, ys, pos, RATESYNC_FOLD_MAX);
+  const int took
+      = mpsk_rx_fold (&s->l, ys, n, y, RATESYNC_TED_GARDNER, pos, &p);
+  *t = (double)i + dp__RateConverter_pos_to_input (p, decim, gd);
+  return took;
 }
 
 JM_FORCEINLINE static size_t
 mpsk_rx_steps_impl (dp_mpsk_receiver_state_t *state, const void *x,
                     size_t x_len, float _Complex *out, size_t max_out,
-                    int real)
+                    int real, double *at)
 {
   size_t emitted = 0;
+  /* With `at` (a literal NULL from every public entry, so all of this folds
+     away there): the conversion's two constants, read once a call -- neither
+     moves while the cascade's plan stands, and nothing in a call re-plans
+     it. */
+  double decim = 0.0, gd = 0.0;
+  if (at && !real)
+    {
+      const dp_RateConverter_state_t *rc = mpsk_rx_fe_rc (state);
+      decim                              = dp__RateConverter_pre_decim (rc);
+      gd = dp_RateConverter_get_group_delay (rc);
+    }
   /* Telemetry hoisted to loop entry (attach is setup-time only): the detached
      loop carries no call site, so the compiler keeps the hot loop state in
      registers — an extern call per iteration forces everything to memory
@@ -563,8 +593,15 @@ mpsk_rx_steps_impl (dp_mpsk_receiver_state_t *state, const void *x,
       for (size_t i = 0; i < x_len; i++)
         {
           float _Complex y = 0.0f; /* written when the step returns 1 */
-          if (mpsk_rx_step_at (state, x, i, &y, real) && emitted < max_out)
-            out[emitted++] = y;
+          double t         = 0.0;
+          if (mpsk_rx_step_at (state, x, i, &y, real, at ? &t : NULL, decim,
+                               gd)
+              && emitted < max_out)
+            {
+              if (at)
+                at[emitted] = t;
+              out[emitted++] = y;
+            }
         }
     }
   else
@@ -572,10 +609,16 @@ mpsk_rx_steps_impl (dp_mpsk_receiver_state_t *state, const void *x,
       for (size_t i = 0; i < x_len; i++)
         {
           float _Complex y = 0.0f; /* written when the step returns 1 */
-          if (mpsk_rx_step_at (state, x, i, &y, real))
+          double t         = 0.0;
+          if (mpsk_rx_step_at (state, x, i, &y, real, at ? &t : NULL, decim,
+                               gd))
             {
               if (emitted < max_out)
-                out[emitted++] = y;
+                {
+                  if (at)
+                    at[emitted] = t;
+                  out[emitted++] = y;
+                }
               dp_mpsk_rx_tlm_flush (&state->l, y);
             }
         }
@@ -593,7 +636,7 @@ mpsk_rx_bits_impl (dp_mpsk_receiver_state_t *state, const void *x,
   for (size_t i = 0; i < x_len; i++)
     {
       float _Complex y;
-      if (!mpsk_rx_step_at (state, x, i, &y, real))
+      if (!mpsk_rx_step_at (state, x, i, &y, real, NULL, 0.0, 0.0))
         continue;
       if (state->l.tlm.ctx)
         dp_mpsk_rx_tlm_flush (&state->l, y);
@@ -617,7 +660,7 @@ dp_mpsk_receiver_steps (dp_mpsk_receiver_state_t *state,
                         const float _Complex *x, size_t x_len,
                         float _Complex *out, size_t max_out)
 {
-  return mpsk_rx_steps_impl (state, x, x_len, out, max_out, 0);
+  return mpsk_rx_steps_impl (state, x, x_len, out, max_out, 0, NULL);
 }
 
 size_t
@@ -625,54 +668,9 @@ dp__mpsk_receiver_steps_at (dp_mpsk_receiver_state_t *state,
                             const float _Complex *x, size_t x_len,
                             float _Complex *out, double *at, size_t max_out)
 {
-  if (state->real)
-    {
-      /* The real face's R2C stage has no place to report yet: its symbols,
-         and no times. */
-      const size_t n = dp_mpsk_receiver_steps (state, x, x_len, out, max_out);
-      for (size_t k = 0; k < n; k++)
-        at[k] = NAN;
-      return n;
-    }
-  /* The conversion's two constants, read once a call: neither moves while
-     the cascade's plan stands, and nothing in a call re-plans it. */
-  const dp_RateConverter_state_t *rc    = mpsk_rx_fe_rc (state);
-  const double                    decim = dp__RateConverter_pre_decim (rc);
-  const double                    gd = dp_RateConverter_get_group_delay (rc);
-  size_t                          emitted = 0;
-  for (size_t i = 0; i < x_len; i++)
-    {
-      /* mpsk_receiver_step_ted() and its fold, with the place of each
-         output kept: the same push (the tap form's, through the one
-         ddc_push_impl), the same outputs in the same order into the same
-         loops, so the symbols are steps()'s bit for bit. */
-      float _Complex ys[RATESYNC_FOLD_MAX];
-      double       pos[RATESYNC_FOLD_MAX];
-      const size_t n = dp__ddc_execute_ctrl_push_pos (
-          state->fe.c, x[i], state->l.timing.ctrl, state->l.freq_ctrl, ys, pos,
-          RATESYNC_FOLD_MAX);
-      float _Complex y = 0.0f;
-      int    took      = 0;
-      double t         = NAN;
-      for (size_t oi = 0; oi < n; oi++)
-        if (mpsk_rx_take_output (&state->l, ys[oi], &y, RATESYNC_TED_GARDNER))
-          {
-            took = 1;
-            t    = (double)i
-                   + dp__RateConverter_pos_to_input (pos[oi], decim, gd);
-          }
-      if (!took)
-        continue;
-      if (emitted < max_out)
-        {
-          out[emitted] = y;
-          at[emitted]  = t;
-          emitted++;
-        }
-      if (state->l.tlm.ctx)
-        dp_mpsk_rx_tlm_flush (&state->l, y);
-    }
-  return emitted;
+  /* dp_mpsk_receiver_steps() with `at`: the one body, so the symbols and the
+     loops' telemetry are its own. */
+  return mpsk_rx_steps_impl (state, x, x_len, out, max_out, 0, at);
 }
 
 size_t
@@ -686,7 +684,7 @@ size_t
 dp_mpsk_receiver_steps_real (dp_mpsk_receiver_state_t *state, const float *x,
                              size_t x_len, float _Complex *out, size_t max_out)
 {
-  return mpsk_rx_steps_impl (state, x, x_len, out, max_out, 1);
+  return mpsk_rx_steps_impl (state, x, x_len, out, max_out, 1, NULL);
 }
 
 size_t

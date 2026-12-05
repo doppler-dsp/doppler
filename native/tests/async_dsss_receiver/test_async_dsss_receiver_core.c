@@ -7590,8 +7590,9 @@ typedef struct
 {
   size_t          n;         /* locked symbols scored */
   double          mean, rms; /* circular, symbols */
-  size_t          n_nan;     /* locked symbols the probe left NaN */
-  size_t          n_syms;    /* every symbol emitted while measuring */
+  double          se; /* the mean's standard error, symbols: 10 batch means */
+  size_t          n_nan;  /* locked symbols the probe left NaN */
+  size_t          n_syms; /* every symbol emitted while measuring */
   float _Complex *syms;
   dp_tlm_rec_t   *recs; /* every record of the run, in order */
   size_t          n_recs;
@@ -7766,6 +7767,30 @@ _sym_t_run (const sym_t_scene_t *sc, int attach, int keep, sym_t_run_t *r)
       se += d * d;
     }
   r->rms = r->n ? sqrt (se / (double)r->n) : NAN;
+  /* The mean's standard error from 10 batch means: the strobe's error is
+     the timing loop's, correlated over its 1/bn ~ 200 symbols, so the
+     symbols are not independent and sigma/sqrt(n) would flatter it. */
+  enum
+  {
+    N_BATCH = 10
+  };
+  const size_t per = r->n / N_BATCH;
+  double       bm[N_BATCH], bsum = 0.0, bss = 0.0;
+  for (int b = 0; per && b < N_BATCH; b++)
+    {
+      double c = 0.0, sn = 0.0;
+      for (size_t i = (size_t)b * per; i < (size_t)(b + 1) * per; i++)
+        {
+          c += cos (2.0 * M_PI * ps[i]);
+          sn += sin (2.0 * M_PI * ps[i]);
+        }
+      double d = atan2 (sn, c) / (2.0 * M_PI) - r->mean;
+      bm[b]    = d - floor (d + 0.5);
+      bsum += bm[b];
+    }
+  for (int b = 0; per && b < N_BATCH; b++)
+    bss += (bm[b] - bsum / N_BATCH) * (bm[b] - bsum / N_BATCH);
+  r->se = per ? sqrt (bss / (N_BATCH - 1) / N_BATCH) : NAN;
   if (r->mean < 0.0)
     r->mean += 1.0;
   free (ps);
@@ -7820,15 +7845,24 @@ _test_sym_t_on_the_truth (void)
     {
       sym_t_run_t r;
       DP_REQUIRE (_sym_t_run (&rows[i], 1, 0, &r) == 0);
-      printf ("  sym.t, %s: %zu locked symbols, mean %.5f, rms %.5f symbol "
-              "(%zu NaN)\n",
-              what[i], r.n, r.mean, r.rms, r.n_nan);
+      const double spsym = DP_CCSDS_415_FS / DP_CCSDS_415_SYM;
+      printf ("  sym.t, %s: %zu locked symbols, mean %.5f (%+.2f samples, "
+              "se %.2f, gate +-1), rms %.5f symbol (%zu NaN)\n",
+              what[i], r.n, r.mean, (r.mean - 0.5) * spsym, r.se * spsym,
+              r.rms, r.n_nan);
       if (i < 3)
         {
           DP_REQUIRE_MSG (r.n > 1000, "the scene gives a population");
           DP_CHECK_MSG (r.rms < rms_max, what[i]);
-          /* The content of an I&D symbol is its centre. One input sample is
-             1 / 3,667 symbol here, and the mean is held to it. */
+          /* Why 0.5. The demodulator's pulse is MPSK_RX_PULSE_IANDD, which
+             is RC_PULSE_IANDD, so the I&D window's own delay (the matched
+             terminal's bank_delay + 1) is inside
+             dp_RateConverter_get_group_delay(): the tick less G is the
+             window's CENTRE. An on-time strobe's window spans one symbol,
+             so its content sits half a symbol past the symbol's start, and
+             the truth's p reads 0.5. One input sample is 1 / 3,667 symbol
+             here, and the mean is held to it; the printed se (batch means)
+             is the scale of its own noise. */
           DP_CHECK_MSG (fabs (r.mean - 0.5) < mean_tol, what[i]);
           DP_CHECK_MSG (r.n_nan == 0, "every locked symbol is placed");
         }

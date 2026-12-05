@@ -150,6 +150,23 @@ CMAKE       := cmake
 # Not a `$(error)`: standard.mk's _std_require expands PYEXT_CMD and
 # COVERAGE_CMD at parse time, so an error there would stop `make lint` and
 # every other target on the same box, not just the ones that need Python.
+#
+# The interpreter every `uv sync`/`uv run` here builds its venv on: the NEWEST
+# SUPPORTED Python, derived from pyproject.toml's classifiers by
+# scripts/python_versions.py --dev, never typed (doppler#3303). Without it uv
+# takes the newest interpreter on the box, which may be one the lock has no
+# wheels for (3.15 against pillow 12.2.0, #3049), and a fresh checkout or
+# worktree fails to set up. Read once, at parse time (`:=`), and only when
+# the caller has not set UV_PYTHON: CI's legs set it per leg through
+# setup-uv, and `UV_PYTHON=3.12 make ...` still picks another by hand. It
+# sits ABOVE the probe below because the probe's `uv run` creates the venv
+# when there is none, and the probe names it on its own command line as
+# well, since make before 4.4 does not export to $(shell).
+ifeq ($(origin UV_PYTHON),undefined)
+UV_PYTHON := $(shell python3 scripts/python_versions.py --dev)
+endif
+export UV_PYTHON
+_PY_UV_ENV := $(if $(UV_PYTHON),UV_PYTHON=$(UV_PYTHON) )
 _PY_UV := $(or $(UV),uv)
 ifneq ($(JUST_BUILDIT_PYTHON),)
 PYTHON_EXECUTABLE := $(JUST_BUILDIT_PYTHON)
@@ -157,7 +174,7 @@ else ifeq ($(origin PYTHON_EXECUTABLE),undefined)
 ifeq ($(shell command -v $(_PY_UV) 2>/dev/null),)
 PYTHON_EXECUTABLE := $(shell command -v python3 2>/dev/null)
 else
-_PY_PROBE := $(shell out=$$($(_PY_UV) run python -c \
+_PY_PROBE := $(shell out=$$($(_PY_UV_ENV)$(_PY_UV) run python -c \
     'import sys; print(sys.executable)' 2>/dev/null) && echo "ok $$out")
 ifeq ($(firstword $(_PY_PROBE)),ok)
 PYTHON_EXECUTABLE := $(wordlist 2,$(words $(_PY_PROBE)),$(_PY_PROBE))
@@ -165,8 +182,8 @@ else
 PYTHON_EXECUTABLE :=
 # uv's error line, not a `warning:` printed ahead of it; the first line of
 # any kind when uv says nothing starting `error`.
-_PY_ERROR := $(or $(shell out=$$($(_PY_UV) run python -c pass 2>&1 \
-    >/dev/null); printf '%s\n' "$$out" | grep -m1 '^error' \
+_PY_ERROR := $(or $(shell out=$$($(_PY_UV_ENV)$(_PY_UV) run python \
+    -c pass 2>&1 >/dev/null); printf '%s\n' "$$out" | grep -m1 '^error' \
     || printf '%s\n' "$$out" | head -n 1),`$(_PY_UV) run python` failed)
 endif
 endif
@@ -2028,7 +2045,7 @@ LOCAL_TARGETS = specan record-demo pool-record-write acq-surface-record \
                 release-freshness-check \
                 print-jm-version print-stock-registry stock-registry \
                 print-uv-version \
-                print-python-matrix print-python-primary lock \
+                print-python-matrix print-python-primary print-uv-python lock \
                 nats-up nats-down nats-purge \
                 docs-relink docs-drift-check drift-check changelog-check \
                 release-notes-size-check workflow-syntax-check \
@@ -3920,6 +3937,9 @@ print-python-matrix: ## Print the supported Pythons as JSON (ci.yml and release.
 
 print-python-primary: ## Print the primary Python leg, the floor (ci.yml reads it here)
 	@python3 scripts/python_versions.py --primary
+
+print-uv-python: ## Print the interpreter uv builds the dev venv on (UV_PYTHON)
+	@echo "$(UV_PYTHON)"
 
 lock: ## Re-lock uv.lock with the pinned uv (LOCK_CMD, the one spelling)
 	$(LOCK_CMD)

@@ -19,6 +19,15 @@ Modes
     coverage run). CI's ``classify`` step emits it as an output and every
     such step compares ``matrix.python-version`` against that output, so no
     step names a version.
+``--dev``
+    Print the DEVELOPMENT interpreter, as a bare version string: the newest
+    classifier, which every make target that syncs a venv asks uv for
+    (doppler#3303). ``requires-python`` alone lets uv take the newest
+    interpreter on the box, which may be one the package does not support
+    and the lock has no wheels for (3.15 against pillow 12.2.0, #3049), so a
+    fresh checkout or worktree failed to set up. The Makefile reads this
+    once and exports it as ``UV_PYTHON`` unless the environment already sets
+    one, which is how CI's legs keep their own interpreter.
 (no argument)
     The gate. Exit 1 unless the lowest classifier equals the
     ``requires-python`` floor and every classifier satisfies every
@@ -147,6 +156,29 @@ def primary(project: dict) -> str | None:
     """
     versions = classifier_versions(project)
     return versions[0] if versions else None
+
+
+def dev(project: dict) -> str | None:
+    """The development interpreter: the newest supported version.
+
+    The newest classifier, not the newest interpreter installed: a version
+    the classifiers do not list is one the lock may have no wheels for.
+    Returns ``None`` when there is no classifier.
+
+    Examples
+    --------
+    >>> dev(
+    ...     {
+    ...         "classifiers": [
+    ...             "Programming Language :: Python :: 3.14",
+    ...             "Programming Language :: Python :: 3.9",
+    ...         ]
+    ...     }
+    ... )
+    '3.14'
+    """
+    versions = classifier_versions(project)
+    return versions[-1] if versions else None
 
 
 def check(project: dict) -> list[str]:
@@ -300,6 +332,7 @@ def main(argv: list[str] | None = None) -> int:
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--matrix", action="store_true")
     mode.add_argument("--primary", action="store_true")
+    mode.add_argument("--dev", action="store_true")
     ap.add_argument("--pyproject", type=Path, default=ROOT / "pyproject.toml")
     ap.add_argument("--release", type=Path, default=RELEASE_YML)
     args = ap.parse_args(argv)
@@ -315,6 +348,12 @@ def main(argv: list[str] | None = None) -> int:
         if lead is None:
             return 1
         print(lead)
+        return 0
+    if args.dev:
+        newest = dev(project)
+        if newest is None:
+            return 1
+        print(newest)
         return 0
     errors = check(project)
     release = args.release.read_text(encoding="utf-8")

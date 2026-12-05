@@ -10,6 +10,7 @@ declare, so it fails if the gate cannot see it.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import textwrap
@@ -154,6 +155,57 @@ def test_the_primary_follows_the_classifiers(tmp_path: Path) -> None:
     r = _run(tmp_path, ">=3.13", ["3.13", "3.14"], "--primary")
     assert r.returncode == 0, r.stderr
     assert r.stdout == "3.13\n"
+
+
+def test_the_dev_interpreter_is_the_newest_classifier(
+    tmp_path: Path,
+) -> None:
+    """Newest by version, not as text ("3.9" > "3.14" as strings)."""
+    r = _run(tmp_path, ">=3.9", ["3.9", "3.14", "3.10"], "--dev")
+    assert r.returncode == 0, r.stderr
+    assert r.stdout == "3.14\n"
+
+
+def _make_uv_python(env_python: str | None) -> str:
+    """What the Makefile hands uv, with UV_PYTHON set or not by the caller."""
+    env = {k: v for k, v in os.environ.items() if k != "UV_PYTHON"}
+    env.pop("MAKEFLAGS", None)
+    # Skips the Makefile's parse-time `uv run` probe, which would otherwise
+    # rebuild this checkout's venv on env_python under the running suite.
+    env["PYTHON_EXECUTABLE"] = sys.executable
+    if env_python is not None:
+        env["UV_PYTHON"] = env_python
+    r = subprocess.run(
+        ["make", "-s", "print-uv-python"],
+        cwd=REPO,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert r.returncode == 0, r.stderr
+    return r.stdout.strip()
+
+
+def test_make_pins_uv_to_the_dev_interpreter() -> None:
+    """doppler#3303: with no UV_PYTHON from the caller, every uv sync in the
+    Makefile builds its venv on the newest classifier, never on whatever
+    newer interpreter the box has (3.15 had no pillow wheel, #3049). Fails
+    if the Makefile's pin is removed: uv's choice then reaches it as ''."""
+    r = subprocess.run(
+        [sys.executable, str(SCRIPT), "--dev"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert r.returncode == 0, r.stderr
+    assert _make_uv_python(None) == r.stdout.strip()
+
+
+def test_a_callers_uv_python_wins() -> None:
+    """CI's legs set UV_PYTHON per leg through setup-uv; the pin must not
+    override it, or every leg would test the newest classifier."""
+    assert _make_uv_python("3.9") == "3.9"
 
 
 # ── release.yml's build lists, both directions (doppler#1964) ───────────────

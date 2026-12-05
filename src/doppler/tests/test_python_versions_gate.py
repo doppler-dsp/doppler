@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from doppler.tests._platform import posix_only
 from doppler.tests._repo import repo_root
 
 if TYPE_CHECKING:
@@ -202,6 +203,26 @@ def test_the_dev_interpreter_keeps_a_supported_venv(
     assert r.stdout == f"{kept}\n"
 
 
+def test_a_stdlib_venv_is_read_too(tmp_path: Path) -> None:
+    """`python -m venv` writes `version =`, not uv's `version_info =`; read
+    as no venv, it would be named 3.14 and rebuilt."""
+    venv = tmp_path / "venv"
+    venv.mkdir()
+    (venv / "pyvenv.cfg").write_text(
+        "home = /x\nversion = 3.10.4\n", encoding="utf-8"
+    )
+    r = _run(
+        tmp_path,
+        ">=3.9",
+        ["3.9", "3.10", "3.14"],
+        "--dev",
+        "--venv",
+        str(venv),
+    )
+    assert r.returncode == 0, r.stderr
+    assert r.stdout == "3.10\n"
+
+
 def test_a_bare_environment_make_keeps_the_venvs_python(
     tmp_path: Path,
 ) -> None:
@@ -264,6 +285,7 @@ def test_make_pins_uv_to_the_dev_interpreter() -> None:
     assert _make_uv_python(None) == r.stdout.strip()
 
 
+@posix_only("execs a #!/bin/sh fake uv; Windows' make finds none to run")
 def test_the_pin_reaches_the_probe_that_creates_the_venv(
     tmp_path: Path,
 ) -> None:

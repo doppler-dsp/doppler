@@ -169,6 +169,11 @@ def venv_version(venv: Path) -> str | None:
 
     Examples
     --------
+    >>> import tempfile
+    >>> with tempfile.TemporaryDirectory() as d:
+    ...     _ = (Path(d) / "pyvenv.cfg").write_text("version = 3.12.3\\n")
+    ...     venv_version(Path(d))
+    '3.12'
     >>> venv_version(Path("/nonexistent")) is None
     True
     """
@@ -176,7 +181,8 @@ def venv_version(venv: Path) -> str | None:
         text = (venv / "pyvenv.cfg").read_text(encoding="utf-8")
     except OSError:
         return None
-    m = re.search(r"^version_info\s*=\s*(\d+\.\d+)", text, re.M)
+    # uv writes version_info; the stdlib's `python -m venv` writes version.
+    m = re.search(r"^version(?:_info)?\s*=\s*(\d+\.\d+)", text, re.M)
     return m.group(1) if m else None
 
 

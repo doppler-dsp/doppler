@@ -202,6 +202,46 @@ def test_make_pins_uv_to_the_dev_interpreter() -> None:
     assert _make_uv_python(None) == r.stdout.strip()
 
 
+def test_the_pin_reaches_the_probe_that_creates_the_venv(
+    tmp_path: Path,
+) -> None:
+    """The Makefile's parse-time interpreter probe runs `uv run python`,
+    which CREATES the venv when there is none, so the pin must be set before
+    it and passed to it. A fake uv answers with the UV_PYTHON it was given,
+    and PYTHON_EXECUTABLE reads that back: '/fake/py-' (empty) if the pin is
+    moved below the probe. The real venv is never touched."""
+    fake = tmp_path / "uv"
+    fake.write_text('#!/bin/sh\necho "/fake/py-$UV_PYTHON"\n')
+    fake.chmod(0o755)
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k not in ("UV_PYTHON", "PYTHON_EXECUTABLE", "MAKEFLAGS")
+    }
+    r = subprocess.run(
+        ["make", "-s", "-p", "print-uv-python", f"UV={fake}"],
+        cwd=REPO,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert r.returncode == 0, r.stderr
+    probed = [
+        line.split(":=", 1)[1].strip()
+        for line in r.stdout.splitlines()
+        if line.startswith("PYTHON_EXECUTABLE :=")
+    ]
+    dev = subprocess.run(
+        [sys.executable, str(SCRIPT), "--dev"],
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout.strip()
+    assert dev
+    assert probed == [f"/fake/py-{dev}"]
+
+
 def test_a_callers_uv_python_wins() -> None:
     """CI's legs set UV_PYTHON per leg through setup-uv; the pin must not
     override it, or every leg would test the newest classifier."""

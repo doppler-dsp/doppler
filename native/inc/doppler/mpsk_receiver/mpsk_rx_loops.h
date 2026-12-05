@@ -699,6 +699,10 @@ mpsk_rx_m_out_ok (double cap, size_t m_out, int strict)
    * @param y_out  Receives the recovered symbol when the return is 1.
    * @param ted    RATESYNC_TED_GARDNER or RATESYNC_TED_DTTL — pass a literal
    *               for a specialised (branch-free) instantiation.
+   * @param pos    NULL, or each output's place, parallel to @p ys (the
+   *               strobe-time probe's, doppler#3177). Pass NULL as a literal
+   *               and the bookkeeping folds away.
+   * @param pos_out  With @p pos: receives the emitted symbol's `pos[oi]`.
    * @return 1 if a symbol was emitted (into @p y_out), 0 otherwise.
    */
 #ifndef __cplusplus
@@ -706,11 +710,17 @@ mpsk_rx_m_out_ok (double cap, size_t m_out, int strict)
      C++"). A C++ caller uses dp_mpsk_receiver_steps(). */
   JM_FORCEINLINE JM_HOT int
   mpsk_rx_fold (mpsk_rx_loops_t *l, const float _Complex *ys, size_t n,
-                float _Complex *y_out, int ted)
+                float _Complex *y_out, int ted, const double *pos,
+                double *pos_out)
   {
     int emitted = 0;
     for (size_t oi = 0; oi < n; oi++)
-      emitted |= mpsk_rx_take_output (l, ys[oi], y_out, ted);
+      {
+        const int took = mpsk_rx_take_output (l, ys[oi], y_out, ted);
+        if (pos && took)
+          *pos_out = pos[oi];
+        emitted |= took;
+      }
     return emitted;
   }
 #endif /* !__cplusplus */

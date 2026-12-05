@@ -110,13 +110,13 @@ size_t dp__mpsk_receiver_steps_at (
 
 
 
-The symbols, and everything the call does to the loops and their telemetry, are [**dp\_mpsk\_receiver\_steps()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_steps)'s bit for bit: the same push, the same outputs folded into the same loops in the same order. `_test_sym_t_changes_nothing` (test\_async\_dsss\_receiver\_core.c) holds that on the complex face, through the one caller: its symbols and records are byte-identical with and without this path.
+The symbols, and everything the call does to the loops and their telemetry, are [**dp\_mpsk\_receiver\_steps()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_steps)'s bit for bit: both are the one steps body, this with its `at` and steps() with a literal NULL, through the same push and the one fold. `_test_sym_t_changes_nothing` (test\_async\_dsss\_receiver\_core.c) holds that through the one caller: its symbols and records are byte-identical with and without this path.
 
 
 Beside each `out[k]`, `at[k]` is the input-sample time of its strobe's CONTENT, relative to `x`[0]: the terminal resampler's tick (its newest loaded sample plus the accumulator's fraction), carried through the decimation ahead of it, less the cascade's group delay (dp\_\_RateConverter\_pos\_to\_input()). So it is where in the input stream the decided symbol's energy sits, not when it was computed, and it moves with everything the timing loop has steered. An I&D symbol's content is its centre: a strobe on time reads half a symbol past the symbol's first sample.
 
 
-The real face ([**dp\_mpsk\_receiver\_create\_real()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_create_real)) has an R2C stage this does not place yet: it runs steps() and writes NaN to every `at[k]`.
+The complex face only, as [**dp\_mpsk\_receiver\_steps()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_steps): the real face ([**dp\_mpsk\_receiver\_create\_real()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_create_real), [**dp\_mpsk\_receiver\_steps\_real()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_steps_real)) has an R2C stage this does not place yet (doppler#3564).
 
 
 

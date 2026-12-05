@@ -559,8 +559,12 @@ jobs:
 
       # `make wheel-smoke` builds the throwaway venv with uv (a make target,
       # not the old inline step), so uv must be on PATH — setup-python alone is
-      # not enough.
+      # not enough. python-version sets UV_PYTHON, which the venv honors: left
+      # unset, the Makefile pins it to the newest classifier (doppler#3303) and
+      # the cp312 wheel below would meet a venv it cannot install into.
       - uses: ./.github/actions/setup-uv
+        with:
+          python-version: '3.12'
 
       - name: Download the cp312 wheel
         uses: actions/download-artifact@v8

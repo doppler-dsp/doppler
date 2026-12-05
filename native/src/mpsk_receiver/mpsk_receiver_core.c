@@ -19,6 +19,9 @@
  * rates, why the symbol rather than the filter input is rotated) live there.
  */
 #include "doppler/mpsk_receiver/mpsk_receiver_core.h"
+#include "doppler/RateConverter/RateConverter_private.h"
+#include "doppler/ddc/ddc_private.h"
+#include "doppler/mpsk_receiver/mpsk_receiver_private.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -615,6 +618,61 @@ dp_mpsk_receiver_steps (dp_mpsk_receiver_state_t *state,
                         float _Complex *out, size_t max_out)
 {
   return mpsk_rx_steps_impl (state, x, x_len, out, max_out, 0);
+}
+
+size_t
+dp__mpsk_receiver_steps_at (dp_mpsk_receiver_state_t *state,
+                            const float _Complex *x, size_t x_len,
+                            float _Complex *out, double *at, size_t max_out)
+{
+  if (state->real)
+    {
+      /* The real face's R2C stage has no place to report yet: its symbols,
+         and no times. */
+      const size_t n = dp_mpsk_receiver_steps (state, x, x_len, out, max_out);
+      for (size_t k = 0; k < n; k++)
+        at[k] = NAN;
+      return n;
+    }
+  /* The conversion's two constants, read once a call: neither moves while
+     the cascade's plan stands, and nothing in a call re-plans it. */
+  const dp_RateConverter_state_t *rc    = mpsk_rx_fe_rc (state);
+  const double                    decim = dp__RateConverter_pre_decim (rc);
+  const double                    gd = dp_RateConverter_get_group_delay (rc);
+  size_t                          emitted = 0;
+  for (size_t i = 0; i < x_len; i++)
+    {
+      /* mpsk_receiver_step_ted() and its fold, with the place of each
+         output kept: the same push (the tap form's, through the one
+         ddc_push_impl), the same outputs in the same order into the same
+         loops, so the symbols are steps()'s bit for bit. */
+      float _Complex ys[RATESYNC_FOLD_MAX];
+      double       pos[RATESYNC_FOLD_MAX];
+      const size_t n = dp__ddc_execute_ctrl_push_pos (
+          state->fe.c, x[i], state->l.timing.ctrl, state->l.freq_ctrl, ys, pos,
+          RATESYNC_FOLD_MAX);
+      float _Complex y = 0.0f;
+      int    took      = 0;
+      double t         = NAN;
+      for (size_t oi = 0; oi < n; oi++)
+        if (mpsk_rx_take_output (&state->l, ys[oi], &y, RATESYNC_TED_GARDNER))
+          {
+            took = 1;
+            t    = (double)i
+                   + dp__RateConverter_pos_to_input (pos[oi], decim, gd);
+          }
+      if (!took)
+        continue;
+      if (emitted < max_out)
+        {
+          out[emitted] = y;
+          at[emitted]  = t;
+          emitted++;
+        }
+      if (state->l.tlm.ctx)
+        dp_mpsk_rx_tlm_flush (&state->l, y);
+    }
+  return emitted;
 }
 
 size_t

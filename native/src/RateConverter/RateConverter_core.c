@@ -2103,7 +2103,8 @@ dp_RateConverter_execute_ctrl (dp_RateConverter_state_t *s,
 JM_FORCEINLINE static size_t
 rc_push_impl (dp_RateConverter_state_t *s, float _Complex x, double ctrl,
               float _Complex *out, float _Complex *dout, uint32_t *arm,
-              double *cu, size_t max_out, float _Complex *pre_out, int *n_pre)
+              double *cu, size_t max_out, float _Complex *pre_out, int *n_pre,
+              double *pos)
 {
   if (n_pre)
     *n_pre = 0;
@@ -2139,6 +2140,11 @@ rc_push_impl (dp_RateConverter_state_t *s, float _Complex x, double ctrl,
           s->stage_types[last], s->stage_ptrs[last], &cur, 1, out, max_out);
       for (size_t j = 0; dout && j < m; j++)
         dout[j] = 0.0f, arm[j] = 0u, cu[j] = 0.0;
+      /* An integer stage emits on the input that completes it: one whole
+         terminal-input interval behind, as a resampler's tick with no
+         fraction (dp__RateConverter_pos_to_input()). */
+      for (size_t j = 0; pos && j < m; j++)
+        pos[j] = -1.0;
       return m;
     }
   /* Same tap, same arithmetic, same order as the block form above — which is
@@ -2152,6 +2158,9 @@ rc_push_impl (dp_RateConverter_state_t *s, float _Complex x, double ctrl,
   if (n_pre)
     *n_pre = 1;
   resamp_state_t *term = (resamp_state_t *)s->stage_ptrs[last];
+  if (pos) /* the tap form, with each tick's place (doppler#3177) */
+    return dp_resamp_execute_ctrl_push_pos (
+        term, cur, rc_bound_ctrl (s, term, ctrl), out, pos, max_out);
   if (!dout)
     return dp_resamp_execute_ctrl_push (
         term, cur, rc_bound_ctrl (s, term, ctrl), out, max_out);
@@ -2172,7 +2181,7 @@ dp_RateConverter_execute_ctrl_push_tap (dp_RateConverter_state_t *s,
                                         float _Complex *pre_out, int *n_pre)
 {
   return rc_push_impl (s, x, ctrl, out, NULL, NULL, NULL, max_out, pre_out,
-                       n_pre);
+                       n_pre, NULL);
 }
 
 size_t
@@ -2183,8 +2192,36 @@ dp_RateConverter_execute_ctrl_push_pair (dp_RateConverter_state_t *s,
                                          double *cu, size_t max_out,
                                          float _Complex *pre_out, int *n_pre)
 {
-  return rc_push_impl (s, x, ctrl, out, dout, arm, cu, max_out, pre_out,
-                       n_pre);
+  return rc_push_impl (s, x, ctrl, out, dout, arm, cu, max_out, pre_out, n_pre,
+                       NULL);
+}
+
+size_t
+dp__RateConverter_execute_ctrl_push_pos (dp_RateConverter_state_t *s,
+                                         float _Complex x, double ctrl,
+                                         float _Complex *out, double *pos,
+                                         size_t max_out)
+{
+  return rc_push_impl (s, x, ctrl, out, NULL, NULL, NULL, max_out, NULL, NULL,
+                       pos);
+}
+
+double
+dp__RateConverter_pre_decim (const dp_RateConverter_state_t *s)
+{
+  /* The inputs one terminal-stage input stands for: the product of the
+     integer stages ahead of it, the same walk get_group_delay() takes. A
+     plan with no fractional tail has no terminal resampler, and its last
+     stage counts too: its outputs are the ticks. */
+  double d    = 1.0;
+  int    last = s->n_stages - 1;
+  if (last >= 0 && s->stage_types[last] != RC_STAGE_RESAMP)
+    last = s->n_stages;
+  for (int i = 0; i < last; i++)
+    d *= s->stage_types[i] == RC_STAGE_HB
+             ? 2.0
+             : (double)((const rc_cic_stage_t *)s->stage_ptrs[i])->R;
+  return d;
 }
 
 int

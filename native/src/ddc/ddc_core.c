@@ -20,6 +20,8 @@
  */
 #include "doppler/ddc/ddc_core.h"
 #include "doppler/RateConverter/RateConverter_core.h"
+#include "doppler/RateConverter/RateConverter_private.h"
+#include "doppler/ddc/ddc_private.h"
 #include "doppler/lo/lo_core.h"
 
 #include "doppler/dp_complex.h"
@@ -236,13 +238,16 @@ ddc_push_impl (dp_ddc_state_t *s, float _Complex x, double rate_ctrl,
                double freq_ctrl, float _Complex *out, float _Complex *dout,
                uint32_t *arm, double *cu, size_t max_out,
                float _Complex *lo_out, int *n_lo, float _Complex *pre_out,
-               int *n_pre)
+               int *n_pre, double *pos)
 {
   float _Complex z = x * lo_step_ctrl (s->lo, freq_ctrl);
   if (lo_out)
     *lo_out = z;
   if (n_lo)
     *n_lo = 1; /* a complex front end mixes every input it is given */
+  if (pos)     /* the tap form, with each output's place (doppler#3177) */
+    return dp__RateConverter_execute_ctrl_push_pos (s->rc, z, rate_ctrl, out,
+                                                    pos, max_out);
   if (dout)
     return dp_RateConverter_execute_ctrl_push_pair (
         s->rc, z, rate_ctrl, out, dout, arm, cu, max_out, pre_out, n_pre);
@@ -258,7 +263,17 @@ dp_ddc_execute_ctrl_push_tap2 (dp_ddc_state_t *s, float _Complex x,
                                float _Complex *pre_out, int *n_pre)
 {
   return ddc_push_impl (s, x, rate_ctrl, freq_ctrl, out, NULL, NULL, NULL,
-                        max_out, lo_out, n_lo, pre_out, n_pre);
+                        max_out, lo_out, n_lo, pre_out, n_pre, NULL);
+}
+
+size_t
+dp__ddc_execute_ctrl_push_pos (dp_ddc_state_t *s, float _Complex x,
+                               double rate_ctrl, double freq_ctrl,
+                               float _Complex *out, double *pos,
+                               size_t max_out)
+{
+  return ddc_push_impl (s, x, rate_ctrl, freq_ctrl, out, NULL, NULL, NULL,
+                        max_out, NULL, NULL, NULL, NULL, pos);
 }
 
 size_t
@@ -270,7 +285,7 @@ dp_ddc_execute_ctrl_push_pair (dp_ddc_state_t *s, float _Complex x,
                                float _Complex *pre_out, int *n_pre)
 {
   return ddc_push_impl (s, x, rate_ctrl, freq_ctrl, out, dout, arm, cu,
-                        max_out, lo_out, n_lo, pre_out, n_pre);
+                        max_out, lo_out, n_lo, pre_out, n_pre, NULL);
 }
 
 int

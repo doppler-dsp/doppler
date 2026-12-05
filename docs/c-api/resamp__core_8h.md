@@ -69,6 +69,7 @@ _Continuously-variable polyphase resampler for CF32 IQ._ [More...](#detailed-des
 |  size\_t | [**dp\_resamp\_execute\_ctrl\_pos**](#function-dp_resamp_execute_ctrl_pos) ([**resamp\_state\_t**](structresamp__state__t.md) \* state, const float \_Complex \* in, const double \* ctrl, size\_t num\_in, float \_Complex \* out, double \* pos, size\_t max\_out) <br>[_**dp\_resamp\_execute\_ctrl()**_](resamp__core_8h.md#function-dp_resamp_execute_ctrl) _, also reporting where each output sits on the input timeline._ |
 |  size\_t | [**dp\_resamp\_execute\_ctrl\_push**](#function-dp_resamp_execute_ctrl_push) ([**resamp\_state\_t**](structresamp__state__t.md) \* state, float \_Complex x, double ctrl, float \_Complex \* out, size\_t max\_out) <br>_Push one input at an instantaneous rate deviation; emit any outputs._  |
 |  size\_t | [**dp\_resamp\_execute\_ctrl\_push\_pair**](#function-dp_resamp_execute_ctrl_push_pair) ([**resamp\_state\_t**](structresamp__state__t.md) \* state, float \_Complex x, double ctrl, float \_Complex \* out, float \_Complex \* dout, uint32\_t \* arm, size\_t max\_out) <br>[_**dp\_resamp\_execute\_ctrl\_push()**_](resamp__core_8h.md#function-dp_resamp_execute_ctrl_push) _, also returning each output's second-bank value and the arm both were read at._ |
+|  size\_t | [**dp\_resamp\_execute\_ctrl\_push\_pos**](#function-dp_resamp_execute_ctrl_push_pos) ([**resamp\_state\_t**](structresamp__state__t.md) \* state, float \_Complex x, double ctrl, float \_Complex \* out, double \* pos, size\_t max\_out) <br>[_**dp\_resamp\_execute\_ctrl\_push()**_](resamp__core_8h.md#function-dp_resamp_execute_ctrl_push) _, also returning where each output sits on the input timeline._ |
 |  double | [**dp\_resamp\_get\_ctrl\_acc**](#function-dp_resamp_get_ctrl_acc) (const [**resamp\_state\_t**](structresamp__state__t.md) \* state) <br>_The control accumulator's fractional phase, in [0, 1)._  |
 |  double | [**dp\_resamp\_get\_ctrl\_lead**](#function-dp_resamp_get_ctrl_lead) (const [**resamp\_state\_t**](structresamp__state__t.md) \* state) <br>_Where the next steered output sits, in input intervals past the newest input the delay line holds._  |
 |  double | [**dp\_resamp\_get\_delay**](#function-dp_resamp_get_delay) (const [**resamp\_state\_t**](structresamp__state__t.md) \* state) <br>_Group delay of the interpolating structure, in INPUT samples._  |
@@ -633,6 +634,56 @@ size_t dp_resamp_execute_ctrl_push_pair (
 * `dout` Second-bank values, parallel to `out`; may be NULL. 
 * `arm` Arm indices, parallel to `out`; may be NULL. 
 * `max_out` Capacity of `out`, `dout` and `arm`. 
+
+
+
+**Returns:**
+
+Number of outputs emitted. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_resamp\_execute\_ctrl\_push\_pos 
+
+[_**dp\_resamp\_execute\_ctrl\_push()**_](resamp__core_8h.md#function-dp_resamp_execute_ctrl_push) _, also returning where each output sits on the input timeline._
+```C++
+size_t dp_resamp_execute_ctrl_push_pos (
+    resamp_state_t * state,
+    float _Complex x,
+    double ctrl,
+    float _Complex * out,
+    double * pos,
+    size_t max_out
+) 
+```
+
+
+
+`out` is bit for bit what [**dp\_resamp\_execute\_ctrl\_push()**](resamp__core_8h.md#function-dp_resamp_execute_ctrl_push) returns from the same state and input: the same accumulator and the same loads. Beside each `out[j]`, `pos[j]` is its position in input samples relative to `x`, the sample this call offers: the newest sample under the taps when the tick fired, plus the accumulator's fraction of an interval past it. An output is formed before the offered sample loads, so the newest sample under the taps is the previous call's: `pos[j]` is the accumulator's fraction less one, in `[-1, 0)`, whenever no interval is still owed. It is [**dp\_resamp\_execute\_ctrl\_pos()**](resamp__core_8h.md#function-dp_resamp_execute_ctrl_pos)'s `pos` for a call of one input, and the group delay is not in it, as there.
+
+
+What it is for: a timing loop's strobe placed on its input clock (doppler#3177). A caller who counts the samples it has offered adds that count to `pos[j]`.
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+* `x` One input sample. 
+* `ctrl` As [**dp\_resamp\_execute\_ctrl\_push()**](resamp__core_8h.md#function-dp_resamp_execute_ctrl_push). 
+* `out` Output samples. 
+* `pos` Output positions, parallel to `out`. Must be non-NULL. 
+* `max_out` Capacity of `out` and `pos`. 
 
 
 

@@ -451,6 +451,38 @@ extern "C"
                                    double ctrl, float _Complex *out,
                                    size_t max_out);
 
+  /**
+   * @brief dp_resamp_execute_ctrl_push(), also returning where each output
+   *        sits on the input timeline.
+   *
+   * `out` is bit for bit what dp_resamp_execute_ctrl_push() returns from
+   * the same state and input: the same accumulator and the same loads.
+   * Beside each `out[j]`, `pos[j]` is its position in input samples
+   * relative to @p x, the sample this call offers: the newest sample under
+   * the taps when the tick fired, plus the accumulator's fraction of an
+   * interval past it. An output is formed before the offered sample loads,
+   * so the newest sample under the taps is the previous call's: `pos[j]`
+   * is the accumulator's fraction less one, in `[-1, 0)`, whenever no
+   * interval is still owed. It is dp_resamp_execute_ctrl_pos()'s `pos` for
+   * a call of one input, and the group delay is not in it, as there.
+   *
+   * What it is for: a timing loop's strobe placed on its input clock
+   * (doppler#3177). A caller who counts the samples it has offered adds
+   * that count to `pos[j]`.
+   *
+   * @param state    Must be non-NULL.
+   * @param x        One input sample.
+   * @param ctrl     As dp_resamp_execute_ctrl_push().
+   * @param out      Output samples.
+   * @param pos      Output positions, parallel to @p out. Must be non-NULL.
+   * @param max_out  Capacity of @p out and @p pos.
+   * @return Number of outputs emitted.
+   */
+  size_t dp_resamp_execute_ctrl_push_pos (resamp_state_t *state,
+                                          float _Complex x, double ctrl,
+                                          float _Complex *out, double *pos,
+                                          size_t max_out);
+
   /* ------------------------------------------------------------------
    * The paired output: a second bank read at the same arm
    * ------------------------------------------------------------------ */

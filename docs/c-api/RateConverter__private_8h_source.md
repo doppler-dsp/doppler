@@ -73,6 +73,19 @@ int dp_rc_reader_output_model (const dp_rc_reader_t *r, size_t n_out,
                                double *resp, double *cov, uint32_t *arm,
                                double *es);
 
+size_t dp__RateConverter_execute_ctrl_push_pos (dp_RateConverter_state_t *s,
+                                                float _Complex x, double ctrl,
+                                                float _Complex *out,
+                                                double *pos, size_t max_out);
+
+double dp__RateConverter_pre_decim (const dp_RateConverter_state_t *s);
+
+static inline double
+dp__RateConverter_pos_to_input (double pos, double decim, double gd)
+{
+  return decim * pos + 1.0 - gd;
+}
+
 #ifdef __cplusplus
 }
 #endif

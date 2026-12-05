@@ -41,6 +41,7 @@ _Composed receiver state._ [More...](#detailed-description)
 |  double | [**bn\_carrier**](#variable-bn_carrier)  <br> |
 |  uint64\_t | [**both\_down\_samples**](#variable-both_down_samples)  <br> |
 |  [**dp\_carrier\_acq\_state\_t**](structdp__carrier__acq__state__t.md) \* | [**ca**](#variable-ca)  <br> |
+|  uint64\_t | [**call\_in0**](#variable-call_in0)  <br> |
 |  [**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) | [**car**](#variable-car)  <br> |
 |  uint32\_t | [**car\_blk**](#variable-car_blk)  <br> |
 |  float \_Complex \* | [**car\_carry\_buf**](#variable-car_carry_buf)  <br> |
@@ -95,6 +96,13 @@ _Composed receiver state._ [More...](#detailed-description)
 |  double | [**pick\_phase**](#variable-pick_phase)  <br> |
 |  size\_t | [**pick\_want**](#variable-pick_want)  <br> |
 |  bool | [**pooled**](#variable-pooled)  <br> |
+|  size\_t | [**pt\_cap**](#variable-pt_cap)  <br> |
+|  uint64\_t | [**pt\_n**](#variable-pt_n)  <br> |
+|  double | [**pt\_rc\_gd**](#variable-pt_rc_gd)  <br> |
+|  uint64\_t | [**pt\_rc\_out**](#variable-pt_rc_out)  <br> |
+|  double \* | [**pt\_ring**](#variable-pt_ring)  <br> |
+|  int | [**pt\_valid**](#variable-pt_valid)  <br> |
+|  double | [**pt\_wrap\_t**](#variable-pt_wrap_t)  <br> |
 |  size\_t | [**rank**](#variable-rank)  <br> |
 |  [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* | [**rc**](#variable-rc)  <br> |
 |  bool | [**reacquire**](#variable-reacquire)  <br> |
@@ -143,6 +151,9 @@ _Composed receiver state._ [More...](#detailed-description)
 |  float \_Complex \* | [**steps\_buf**](#variable-steps_buf)  <br> |
 |  size\_t | [**steps\_cap**](#variable-steps_cap)  <br> |
 |  [**dp\_lockdet\_state\_t**](structdp__lockdet__state__t.md) | [**sym\_lockdet**](#variable-sym_lockdet)  <br> |
+|  double \* | [**sym\_t\_buf**](#variable-sym_t_buf)  <br> |
+|  size\_t | [**sym\_t\_cap**](#variable-sym_t_cap)  <br> |
+|  int | [**sym\_t\_off**](#variable-sym_t_off)  <br> |
 |  double | [**symbol\_rate**](#variable-symbol_rate)  <br> |
 |  [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* | [**tlm**](#variable-tlm)  <br> |
 |  int32\_t | [**tlm\_cn0**](#variable-tlm_cn0)  <br> |
@@ -165,6 +176,7 @@ _Composed receiver state._ [More...](#detailed-description)
 |  int32\_t | [**tlm\_sym\_lock**](#variable-tlm_sym_lock)  <br> |
 |  int32\_t | [**tlm\_sym\_locked**](#variable-tlm_sym_locked)  <br> |
 |  int32\_t | [**tlm\_sym\_num**](#variable-tlm_sym_num)  <br> |
+|  int32\_t | [**tlm\_sym\_t**](#variable-tlm_sym_t)  <br> |
 |  float \_Complex \* | [**track\_dll\_out\_buf**](#variable-track_dll_out_buf)  <br> |
 |  size\_t | [**track\_dll\_out\_cap**](#variable-track_dll_out_cap)  <br> |
 |  float \_Complex \* | [**track\_rc\_out\_buf**](#variable-track_rc_out_buf)  <br> |
@@ -305,6 +317,24 @@ dp_carrier_acq_state_t* dp_async_dsss_receiver_state_t::ca;
 
 
 Owned CarrierAcquisition refining the Doppler. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable call\_in0 
+
+```C++
+uint64_t dp_async_dsss_receiver_state_t::call_in0;
+```
+
+
+
+The steps() call's first sample, absolute: the record's stamp, by the convention every once-a-call probe here keeps. 
  
 
 
@@ -1270,6 +1300,130 @@ set\_pooled(): not holding means idle, not searching (§6 of the design page).
 
 
 
+### variable pt\_cap 
+
+```C++
+size_t dp_async_dsss_receiver_state_t::pt_cap;
+```
+
+
+
+Ring length, a power of two, from the chain's delays at build. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable pt\_n 
+
+```C++
+uint64_t dp_async_dsss_receiver_state_t::pt_n;
+```
+
+
+
+Partials the Dll has emitted since the build. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable pt\_rc\_gd 
+
+```C++
+double dp_async_dsss_receiver_state_t::pt_rc_gd;
+```
+
+
+
+The rate converter's group delay, partials. 
+
+
+        
+
+<hr>
+
+
+
+### variable pt\_rc\_out 
+
+```C++
+uint64_t dp_async_dsss_receiver_state_t::pt_rc_out;
+```
+
+
+
+Rate-converter outputs since the build. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable pt\_ring 
+
+```C++
+double* dp_async_dsss_receiver_state_t::pt_ring;
+```
+
+
+
+Owned: each partial's centre, an input- sample time; indexed by partial mod pt\_cap. 
+
+
+        
+
+<hr>
+
+
+
+### variable pt\_valid 
+
+```C++
+int dp_async_dsss_receiver_state_t::pt_valid;
+```
+
+
+
+0 after set\_state(): the counts above do not name this chain's stream. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable pt\_wrap\_t 
+
+```C++
+double dp_async_dsss_receiver_state_t::pt_wrap_t;
+```
+
+
+
+Input-sample time of the code NCO's last wrap: the start of the epoch in progress. NaN until one is seen. 
+ 
+
+
+        
+
+<hr>
+
+
+
 ### variable rank 
 
 ```C++
@@ -2123,6 +2277,60 @@ Hysteretic symbol-lock declare over lock\_metric.
 
 
 
+### variable sym\_t\_buf 
+
+```C++
+double* dp_async_dsss_receiver_state_t::sym_t_buf;
+```
+
+
+
+Owned, per call: each symbol's time. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable sym\_t\_cap 
+
+```C++
+size_t dp_async_dsss_receiver_state_t::sym_t_cap;
+```
+
+
+
+Its capacity; grow-only. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable sym\_t\_off 
+
+```C++
+int dp_async_dsss_receiver_state_t::sym_t_off;
+```
+
+
+
+Test hook (dp\_\_async\_dsss\_receiver\_sym\_t\_off): 1 keeps the probe registered and silent. 
+ 
+
+
+        
+
+<hr>
+
+
+
 ### variable symbol\_rate 
 
 ```C++
@@ -2507,6 +2715,24 @@ int32_t dp_async_dsss_receiver_state_t::tlm_sym_num;
 
 
 "&lt;prefix&gt;.sym.num" id, -1 detached. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable tlm\_sym\_t 
+
+```C++
+int32_t dp_async_dsss_receiver_state_t::tlm_sym_t;
+```
+
+
+
+"&lt;prefix&gt;.sym.t" id, -1 detached. 
  
 
 

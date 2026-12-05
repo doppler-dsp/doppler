@@ -821,6 +821,7 @@ dp_det_q_inv function
 dp_det_ratio_block_len function
 dp_det_ratio_pd function
 dp_det_ratio_threshold function
+dp_det_size_onmid function
 dp_det_snr function
 dp_det_snr_power function
 dp_det_snr_to_cn0 function
@@ -829,6 +830,8 @@ dp_det_threshold_f function
 dp_det_threshold_gauss function
 dp_det_threshold_noncoherent function
 dp_det_threshold_power function
+dp_det_transition_tail function
+dp_det_transition_threshold function
 dp_det_verify_count function
 dp_det_verify_delay function
 dp_dll_configure function

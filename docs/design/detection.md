@@ -336,7 +336,43 @@ reading that sentence today is being told something the sweep contradicts.
 
 ______________________________________________________________________
 
-## 8. Related pages
+## 8. The two-sample lock, and the hold's transition count
+
+A lock statistic built from an on-time sample and a mid-sample transition
+sample has one per-symbol value, `2(|on|² − |mid|²)/(|on|² + |mid|² + ε)`,
+averaged over a block. Its block has the same sizing as any ratio-of-sums lock, so
+`dp_det_size_onmid()` reuses the Gaussian block dwell, threshold and verify
+counts rather than restating them. The caller supplies the moments it has
+measured for its own pulse and operating point: the H1 mean, and the H0
+long-run variance `S(0) = γ₀ + 2γ₁`, which is not the per-symbol variance
+because consecutive symbols overlap by half a symbol.
+
+The two pinned points are `test_detection_core.c`'s: the rectangle I&D at
+3.37 dB (mean 0.462, `S(0)` 0.914, `pd` 0.99) gives a block of 126 looks, a
+threshold of 0.2636, two blocks up and three down; symsync's convention (mean
+0.440, `S(0)` 1.3426, `pd` 0.9) gives 133 looks and a threshold of 0.311.
+
+The hold counts the transitions `N_c` between adjacent decisions in a block of
+`B`. Under a constant truth with iid decision errors of probability `Pe`, the
+flips come in pairs and are not independent, so the tail is computed exactly
+by a two-state dynamic programme over the error state:
+`dp_det_transition_tail()` gives `P(N_c ≥ k)` for that gap law, and
+`P(N_c < k)` for fair iid data, where `N_c` is Binomial(`B − 1`, ½).
+`dp_det_transition_threshold()` returns the smallest `k` whose gap tail and
+data miss are both under the target. At `B = 126`, `Pe = 0.019` the gap tail
+is `8.46×10⁻⁵` at `k = 19`, and a target of `10⁻⁴` selects `k = 19`.
+
+The tail models whichever decision stream it is fed. Coherent,
+carrier-corrected decisions follow the Markov law above; differential
+decisions have their own law, about `2Pe` at the floor, and need their own
+pinned tail. Feeding one law's threshold to the other stream is the error
+this section exists to prevent.
+
+The sizer's validity range is not yet pinned. At `B = 33` the rectangle's
+false-alarm rate misses its target, so the floor lies between 33 and 126; the
+measured floor and its refusal are the open part of D9.
+
+## 9. Related pages
 
 - [Lock Detection](lock-detect.md) — the decision rule these numbers feed
 - [DSSS Acquisition](acq-surface.md) — the largest consumer, and where

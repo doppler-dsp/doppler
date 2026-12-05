@@ -257,6 +257,8 @@
 * **DELAY\_STATE\_VERSION** ([**delay\_core.h**](delay__core_8h.md))
 * **DESPREADER\_STATE\_MAGIC** ([**despreader\_core.h**](despreader__core_8h.md))
 * **DESPREADER\_STATE\_VERSION** ([**despreader\_core.h**](despreader__core_8h.md))
+* **DP\_DET\_TRANS\_DATA** ([**detection\_core.h**](detection__core_8h.md))
+* **DP\_DET\_TRANS\_GAP** ([**detection\_core.h**](detection__core_8h.md))
 * **DLL\_AID\_MAX\_PERIOD** ([**dll\_core.h**](dll__core_8h.md))
 * **DLL\_DISC\_CLAMP** ([**dll\_core.h**](dll__core_8h.md))
 * **DLL\_EPS** ([**dll\_core.h**](dll__core_8h.md))

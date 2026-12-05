@@ -12,6 +12,10 @@
 #ifndef DP_DETECTION_CORE_H
 #define DP_DETECTION_CORE_H
 
+#include <stddef.h>
+#include <stdint.h>
+#include "doppler/clib_common.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -120,6 +124,37 @@ double dp_det_snr_to_cn0(double snr, double fs);
 
 double dp_det_pd_cfar(double snr, int dwell, double threshold, double k,
                    double leak, double leak_cells);
+
+
+/* ── Two-sample on/mid lock sizer and the hold's transition statistic ──────
+ * Any loop that strobes an on-time sample and one transition (mid) sample
+ * forms the per-symbol lock statistic 2(|on|²−|mid|²)/(|on|²+|mid|²+ε) and
+ * block-averages it. The sizer below takes that statistic's measured H1 mean
+ * and H0 long-run variance S(0) = γ0 + 2γ1 (the half-symbol overlap), and
+ * returns the block size, threshold and verify counts. It reuses the Gaussian
+ * sizing above; it reimplements none of it. The moments are inputs because
+ * they are measured per (pulse, β, sps, M, Es/N0, noise model); the table that
+ * holds them is a separate, pinned object.
+ */
+
+typedef struct
+{
+  size_t   avgs;      
+  double   threshold; 
+  uint32_t n_up;      
+  uint32_t n_down;    
+} dp_det_onmid_t;
+
+#define DP_DET_TRANS_GAP 0
+#define DP_DET_TRANS_DATA 1
+
+int dp_det_size_onmid (double mean, double var, double pfa, double pd,
+                       double budget, dp_det_onmid_t *out);
+
+double dp_det_transition_tail (size_t B, double pe, uint32_t k, int model);
+
+int dp_det_transition_threshold (size_t B, double pe, double target,
+                                 uint32_t *k_out, double *miss);
 
 #ifdef __cplusplus
 }

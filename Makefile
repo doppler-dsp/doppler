@@ -151,19 +151,24 @@ CMAKE       := cmake
 # COVERAGE_CMD at parse time, so an error there would stop `make lint` and
 # every other target on the same box, not just the ones that need Python.
 #
-# The interpreter every `uv sync`/`uv run` here builds its venv on: the NEWEST
-# SUPPORTED Python, derived from pyproject.toml's classifiers by
-# scripts/python_versions.py --dev, never typed (doppler#3303). Without it uv
-# takes the newest interpreter on the box, which may be one the lock has no
-# wheels for (3.15 against pillow 12.2.0, #3049), and a fresh checkout or
-# worktree fails to set up. Read once, at parse time (`:=`), and only when
-# the caller has not set UV_PYTHON: CI's legs set it per leg through
-# setup-uv, and `UV_PYTHON=3.12 make ...` still picks another by hand. It
-# sits ABOVE the probe below because the probe's `uv run` creates the venv
-# when there is none, and the probe names it on its own command line as
-# well, since make before 4.4 does not export to $(shell).
+# The interpreter every `uv sync`/`uv run` here builds its venv on, derived
+# by scripts/python_versions.py --dev from pyproject.toml's classifiers and
+# never typed (doppler#3303): the venv's own Python when it is a supported
+# one, else the NEWEST SUPPORTED. Without it uv takes the newest interpreter
+# on the box, which may be one the lock has no wheels for (3.15 against
+# pillow 12.2.0, #3049), and a fresh checkout or worktree fails to set up.
+# A supported venv is kept because naming another Python makes uv REBUILD
+# it: a bare-environment `make` (test_make_env_budget.py's) did that to a
+# CI leg's 3.12 venv under the suite still running on it. Read once, at
+# parse time (`:=`), and only when the caller has not set UV_PYTHON: CI's
+# legs set it per leg through setup-uv, and `UV_PYTHON=3.12 make ...` still
+# picks another by hand. It sits ABOVE the probe below because the probe's
+# `uv run` creates the venv when there is none, and the probe names it on
+# its own command line as well, since make before 4.4 does not export to
+# $(shell).
 ifeq ($(origin UV_PYTHON),undefined)
-UV_PYTHON := $(shell python3 scripts/python_versions.py --dev)
+UV_PYTHON := $(shell python3 scripts/python_versions.py --dev \
+    --venv "$(or $(UV_PROJECT_ENVIRONMENT),.venv)")
 endif
 export UV_PYTHON
 _PY_UV_ENV := $(if $(UV_PYTHON),UV_PYTHON=$(UV_PYTHON) )

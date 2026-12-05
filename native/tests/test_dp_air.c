@@ -1173,6 +1173,43 @@ same_bits (double a, double b)
   return memcmp (&a, &b, sizeof a) == 0;
 }
 
+/* Both functions at one time, the bits compared. */
+static size_t
+track_differs_at (const dp_air_track_t *k, double q)
+{
+  return (size_t)!same_bits (dp_air_track_f (k, q), ref_track_f (k, q))
+         + (size_t)!same_bits (dp_air_track_lvl (k, q), ref_track_lvl (k, q));
+}
+
+/* Every time the search could be asked about on one track; the number of
+   times is added to *calls, the bit differences returned. */
+static size_t
+track_identity (const dp_air_track_t *k, uint64_t *st, size_t randoms,
+                size_t *calls)
+{
+  size_t bad = track_differs_at (k, -1.0)
+               + track_differs_at (k, k->t[k->n - 1] + 1.0);
+  *calls += 2;
+  for (size_t i = 0; i < k->n; i++)
+    {
+      bad += track_differs_at (k, k->t[i]);
+      bad += track_differs_at (k, nextafter (k->t[i], -INFINITY));
+      bad += track_differs_at (k, nextafter (k->t[i], INFINITY));
+      *calls += 3;
+      if (i + 1 < k->n)
+        {
+          bad += track_differs_at (k, 0.5 * (k->t[i] + k->t[i + 1]));
+          *calls += 1;
+        }
+    }
+  for (size_t i = 0; i < randoms; i++)
+    {
+      bad += track_differs_at (k, dp_uni64 (st) * (k->t[k->n - 1] + 0.1));
+      *calls += 1;
+    }
+  return bad;
+}
+
 static void
 test_track_segment (void)
 {
@@ -1181,39 +1218,24 @@ test_track_segment (void)
     NK = 2000
   };
   static double t[NK], f[NK], l[NK];
-  uint64_t      st = 0x9E3779B97F4A7C15ull;
-  double        at = 0.0;
-  for (int i = 0; i < NK; i++)
+  uint64_t      st    = 0x9E3779B97F4A7C15ull;
+  size_t        calls = 0, bad = 0;
+  /* the smallest shapes callers use (2 and 3 knots) and a pass's (2,000) */
+  static const size_t shapes[] = { 2, 3, NK };
+  for (size_t s = 0; s < sizeof shapes / sizeof shapes[0]; s++)
     {
-      at += 0.001 + 0.04 * dp_uni64 (&st);
-      t[i] = at;
-      f[i] = 4000.0 * (dp_uni64 (&st) - 0.5);
-      l[i] = 6.0 * (dp_uni64 (&st) - 0.5);
+      double at = 0.0;
+      for (size_t i = 0; i < shapes[s]; i++)
+        {
+          at += 0.001 + 0.04 * dp_uni64 (&st);
+          t[i] = at;
+          f[i] = 4000.0 * (dp_uni64 (&st) - 0.5);
+          l[i] = 6.0 * (dp_uni64 (&st) - 0.5);
+        }
+      dp_air_track_t k = { t, f, l, shapes[s] };
+      bad += track_identity (&k, &st, shapes[s] == NK ? 250000u : 20000u,
+                             &calls);
     }
-  dp_air_track_t k   = { t, f, l, NK };
-  size_t         bad = 0, calls = 0;
-#define CHECK_AT(x)                                                           \
-  do                                                                          \
-    {                                                                         \
-      const double q = (x);                                                   \
-      bad += !same_bits (dp_air_track_f (&k, q), ref_track_f (&k, q));        \
-      bad += !same_bits (dp_air_track_lvl (&k, q), ref_track_lvl (&k, q));    \
-      calls++;                                                                \
-    }                                                                         \
-  while (0)
-  CHECK_AT (-1.0);
-  CHECK_AT (t[NK - 1] + 1.0);
-  for (int i = 0; i < NK; i++)
-    {
-      CHECK_AT (t[i]);
-      CHECK_AT (nextafter (t[i], -INFINITY));
-      CHECK_AT (nextafter (t[i], INFINITY));
-      if (i + 1 < NK)
-        CHECK_AT (0.5 * (t[i] + t[i + 1]));
-    }
-  for (int i = 0; i < 250000; i++)
-    CHECK_AT (dp_uni64 (&st) * (t[NK - 1] + 0.1));
-#undef CHECK_AT
   printf ("  track segment search: %zu times, %zu bit differences from the "
           "scan\n",
           calls, bad);

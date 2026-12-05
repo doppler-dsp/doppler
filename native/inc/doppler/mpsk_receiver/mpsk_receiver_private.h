@@ -25,11 +25,11 @@ extern "C"
  *        strobe sits on the input clock.
  *
  * The symbols, and everything the call does to the loops and their
- * telemetry, are dp_mpsk_receiver_steps()'s bit for bit: the same push, the
- * same outputs folded into the same loops in the same order.
- * `_test_sym_t_changes_nothing` (test_async_dsss_receiver_core.c) holds
- * that on the complex face, through the one caller: its symbols and records
- * are byte-identical with and without this path.
+ * telemetry, are dp_mpsk_receiver_steps()'s bit for bit: both are the one
+ * steps body, this with its `at` and steps() with a literal NULL, through
+ * the same push and the one fold. `_test_sym_t_changes_nothing`
+ * (test_async_dsss_receiver_core.c) holds that through the one caller: its
+ * symbols and records are byte-identical with and without this path.
  *
  * Beside each `out[k]`, `at[k]` is the input-sample time of its strobe's
  * CONTENT, relative to @p x[0]: the terminal resampler's tick (its newest
@@ -41,8 +41,9 @@ extern "C"
  * its centre: a strobe on time reads half a symbol past the symbol's first
  * sample.
  *
- * The real face (dp_mpsk_receiver_create_real()) has an R2C stage this does
- * not place yet: it runs steps() and writes NaN to every `at[k]`.
+ * The complex face only, as dp_mpsk_receiver_steps(): the real face
+ * (dp_mpsk_receiver_create_real(), dp_mpsk_receiver_steps_real()) has an R2C
+ * stage this does not place yet (doppler#3564).
  *
  * @param state    Must be non-NULL.
  * @param x        Input samples.

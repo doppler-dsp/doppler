@@ -18,6 +18,7 @@ if _sys.platform == "win32" and hasattr(_os, "add_dll_directory"):
 del _os, _sys
 
 from .detection import (  # noqa: E402
+    DetOnmid,
     LockDet,
     SyncFinder,
     SyncHit,
@@ -36,6 +37,7 @@ from .detection import (  # noqa: E402
     det_ratio_block_len,
     det_ratio_pd,
     det_ratio_threshold,
+    det_size_onmid,
     det_snr,
     det_snr_power,
     det_snr_to_cn0,
@@ -44,6 +46,8 @@ from .detection import (  # noqa: E402
     det_threshold_gauss,
     det_threshold_noncoherent,
     det_threshold_power,
+    det_transition_tail,
+    det_transition_threshold,
     det_verify_count,
     det_verify_delay,
     marcum_q,
@@ -79,4 +83,8 @@ __all__ = [
     "det_ratio_block_len",
     "det_ratio_pd",
     "det_ratio_threshold",
+    "DetOnmid",
+    "det_size_onmid",
+    "det_transition_tail",
+    "det_transition_threshold",
 ]

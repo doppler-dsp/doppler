@@ -134,23 +134,20 @@ test_ratio_sizing (void)
 static int
 test_onmid_sizer (void)
 {
-  dp_det_onmid_t z;
-  DP_CHECK (dp_det_size_onmid (0.462, 0.914, 1e-3, 0.99, 1e-6, &z) == DP_OK);
+  dp_det_onmid_t z = dp_det_size_onmid (0.462, 0.914, 1e-3, 0.99, 1e-6);
   DP_CHECK (z.avgs == 126);
   DP_CHECK (CLOSE (z.threshold, 0.2636, 2e-4));
   DP_CHECK (z.n_up == 2 && z.n_down == 3);
 
-  DP_CHECK (dp_det_size_onmid (0.440, 1.3426, 1e-3, 0.9, 1e-6, &z) == DP_OK);
+  z = dp_det_size_onmid (0.440, 1.3426, 1e-3, 0.9, 1e-6);
   DP_CHECK (z.avgs == 133);
   DP_CHECK (CLOSE (z.threshold, 0.311, 1e-3));
 
-  /* Refusals: out-of-range arguments are not sized. */
-  DP_CHECK (dp_det_size_onmid (0.0, 0.914, 1e-3, 0.99, 1e-6, &z)
-            == DP_ERR_INVALID);
-  DP_CHECK (dp_det_size_onmid (0.462, 0.914, 0.99, 0.5, 1e-6, &z)
-            == DP_ERR_INVALID);
-  DP_CHECK (dp_det_size_onmid (0.462, 0.914, 1e-3, 0.99, 1e-6, NULL)
-            == DP_ERR_INVALID);
+  /* Refusals: out-of-range arguments are not sized, and say so with
+   * avgs == 0. */
+  DP_CHECK (dp_det_size_onmid (0.0, 0.914, 1e-3, 0.99, 1e-6).avgs == 0);
+  DP_CHECK (dp_det_size_onmid (0.462, 0.914, 0.99, 0.5, 1e-6).avgs == 0);
+  DP_CHECK (dp_det_size_onmid (0.462, 0.914, 1e-3, 0.99, 1.5).avgs == 0);
   return 0;
 }
 
@@ -174,6 +171,47 @@ test_transition_hold (void)
   DP_CHECK (dp_det_transition_threshold (4, 0.4, 1e-12, &k, &miss)
             == DP_ERR_INVALID);
   DP_CHECK (miss > 0.0);
+  /* The bisection must agree with a scan over every k on the public tails:
+   * the smallest k meeting both sides, and the minimal worst-side miss on
+   * refusal. The grid spans small and paper-sized blocks, and both regimes
+   * of the target. */
+  {
+    static const size_t Bs[]  = { 2, 4, 33, 126 };
+    static const double Pes[] = { 0.019, 0.1, 0.4 };
+    static const double Ts[]  = { 1e-4, 1e-2, 1e-12 };
+    for (size_t i = 0; i < sizeof Bs / sizeof Bs[0]; i++)
+      for (size_t j = 0; j < sizeof Pes / sizeof Pes[0]; j++)
+        for (size_t q = 0; q < sizeof Ts / sizeof Ts[0]; q++)
+          {
+            size_t B  = Bs[i];
+            double pe = Pes[j], t = Ts[q];
+            int    want_k    = -1;
+            double want_miss = 2.0;
+            for (uint32_t k = 0; k < B; k++)
+              {
+                double f = dp_det_transition_tail (B, pe, k, DP_DET_TRANS_GAP);
+                double g
+                    = dp_det_transition_tail (B, pe, k, DP_DET_TRANS_DATA);
+                double worst = f > g ? f : g;
+                if (want_k < 0 && f <= t && g <= t)
+                  want_k = (int)k;
+                if (worst < want_miss)
+                  want_miss = worst;
+              }
+            uint32_t got_k    = 0;
+            double   got_miss = -1.0;
+            int rc = dp_det_transition_threshold (B, pe, t, &got_k, &got_miss);
+            if (want_k >= 0)
+              {
+                DP_CHECK (rc == DP_OK && (int)got_k == want_k);
+              }
+            else
+              {
+                DP_CHECK (rc == DP_ERR_INVALID);
+                DP_CHECK (CLOSE (got_miss, want_miss, 1e-12));
+              }
+          }
+  }
   /* Argument range. */
   DP_CHECK (dp_det_transition_tail (1, 0.019, 1, DP_DET_TRANS_GAP) < 0.0);
   DP_CHECK (dp_det_transition_tail (126, 0.019, 200, DP_DET_TRANS_GAP) < 0.0);

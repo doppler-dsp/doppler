@@ -74,7 +74,7 @@ _Detection-theory utilities for the amplitude-ratio test statistic._ [More...](#
 |  int | [**dp\_det\_ratio\_block\_len**](#function-dp_det_ratio_block_len) (double gamma, double phase\_var, double pfa, double pd, int max\_n) <br>_The least block whose ratio of sums detects with probability_ `pd` _at its exact threshold for_`pfa` _._ |
 |  double | [**dp\_det\_ratio\_pd**](#function-dp_det_ratio_pd) (int n, double pfa, double gamma, double phase\_var) <br>_The probability that a block's ratio of sums exceeds its threshold under signal, exact for a Gaussian phase jitter._  |
 |  double | [**dp\_det\_ratio\_threshold**](#function-dp_det_ratio_threshold) (double pfa, int n) <br>_The threshold on a block's ratio of sums_ `R = sum(I^2 - Q^2) / sum(I^2 + Q^2)` _at a false-alarm rate, exact on noise._ |
-|  int | [**dp\_det\_size\_onmid**](#function-dp_det_size_onmid) (double mean, double var, double pfa, double pd, double budget, [**dp\_det\_onmid\_t**](structdp__det__onmid__t.md) \* out) <br>_Size a two-sample (on-time and mid) block lock._  |
+|  [**dp\_det\_onmid\_t**](structdp__det__onmid__t.md) | [**dp\_det\_size\_onmid**](#function-dp_det_size_onmid) (double mean, double var, double pfa, double pd, double budget) <br>_Size a two-sample (on-time and mid) block lock._  |
 |  double | [**dp\_det\_snr**](#function-dp_det_snr) (int dwell, double pd\_min, double pfa) <br>_Minimum per-sample amplitude SNR achieving Pd &gt;= pd\_min._  |
 |  double | [**dp\_det\_snr\_power**](#function-dp_det_snr_power) (int dwell, double pd\_min, double pfa) <br>_Minimum per-sample power SNR achieving Pd &gt;= pd\_min._  |
 |  double | [**dp\_det\_snr\_to\_cn0**](#function-dp_det_snr_to_cn0) (double snr, double fs) <br>_The C/N0, dB-Hz, of a per-sample amplitude SNR at a sample rate: the inverse of_ [_**dp\_det\_cn0\_to\_snr()**_](detection__core_8h.md#function-dp_det_cn0_to_snr) _._ |
@@ -84,7 +84,7 @@ _Detection-theory utilities for the amplitude-ratio test statistic._ [More...](#
 |  double | [**dp\_det\_threshold\_noncoherent**](#function-dp_det_threshold_noncoherent) (double pfa, int n\_noncoh) <br>_CFAR threshold eta\_nc for a non-coherent detector of n\_noncoh looks._  |
 |  double | [**dp\_det\_threshold\_power**](#function-dp_det_threshold_power) (double pfa) <br>_Power threshold p from Pfa for the power detector._  |
 |  double | [**dp\_det\_transition\_tail**](#function-dp_det_transition_tail) (size\_t B, double pe, uint32\_t k, int model) <br>_Tail of the decision-transition count in a block of_ `B` _decisions._ |
-|  int | [**dp\_det\_transition\_threshold**](#function-dp_det_transition_threshold) (size\_t B, double pe, double target, uint32\_t \* k\_out, double \* miss) <br>_Smallest transition threshold meeting a false-update target._  |
+|  int | [**dp\_det\_transition\_threshold**](#function-dp_det_transition_threshold) (size\_t B, double pe, double target, uint32\_t \* k, double \* miss) <br>_Smallest transition threshold meeting a false-update target._  |
 |  int | [**dp\_det\_verify\_count**](#function-dp_det_verify_count) (double p\_look, double p\_target) <br>_Verify count: consecutive looks needed to compound to a budget._  |
 |  double | [**dp\_det\_verify\_delay**](#function-dp_det_verify_delay) (double p\_look, int n) <br>_Expected looks until a run of n consecutive successes completes._  |
 |  double | [**dp\_marcum\_q**](#function-dp_marcum_q) (int m, double a, double b) <br>_Marcum Q function Q\_M(a, b) for integer M &gt;= 1._  |
@@ -962,13 +962,12 @@ The threshold on R, in (-1, 1): positive for `pfa` under 1/2 (the F point is abo
 
 _Size a two-sample (on-time and mid) block lock._ 
 ```C++
-int dp_det_size_onmid (
+dp_det_onmid_t dp_det_size_onmid (
     double mean,
     double var,
     double pfa,
     double pd,
-    double budget,
-    dp_det_onmid_t * out
+    double budget
 ) 
 ```
 
@@ -987,20 +986,18 @@ Sizes the block with dp\_det\_dwell\_gauss(mean, var, pd, pfa), the threshold wi
 * `pfa` Per-block false-alarm target, in (0, 1). 
 * `pd` Per-block detection target, in (pfa, 1). 
 * `budget` Per-decision false-transition budget, in (0, 1). 
-* `out` Receives the sizing on success. 
 
 
 
 **Returns:**
 
-DP\_OK, or DP\_ERR\_INVALID for an out-of-range argument or a block size below one.
+The sizing. A refusal returns avgs == 0, the same as the other sizers: a refused operating point is never given a plausible block. Refused for a mean or variance that is not positive, a pfa or pd outside its range, a budget outside (0, 1), or a block below one look.
 
 
 
 ```C++
-dp_det_onmid_t z;
 // Rectangle (I&D), 3.37 dB: H1 mean 0.462, S(0) 0.914, pd 0.99.
-dp_det_size_onmid (0.462, 0.914, 1e-3, 0.99, 1e-6, &z);
+dp_det_onmid_t z = dp_det_size_onmid (0.462, 0.914, 1e-3, 0.99, 1e-6);
 // z.avgs == 126, z.threshold ~= 0.2636, z.n_up == 2, z.n_down == 3
 ```
  
@@ -1460,7 +1457,7 @@ int dp_det_transition_threshold (
     size_t B,
     double pe,
     double target,
-    uint32_t * k_out,
+    uint32_t * k,
     double * miss
 ) 
 ```
@@ -1478,7 +1475,7 @@ Returns the smallest k with P(N\_c &gt;= k) &lt;= target under the gap model AND
 * `B` Decisions in the block, 2 to 4096. 
 * `pe` Decision error probability, in from 0 to 1 inclusive. 
 * `target` Target probability, in (0, 1). 
-* `k_out` Receives the threshold on success. 
+* `k` 
 * `miss` Receives max(gap tail, data miss) at the threshold on success, or the smallest achievable on failure (may be NULL). 
 
 

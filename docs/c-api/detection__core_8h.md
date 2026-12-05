@@ -1479,7 +1479,7 @@ Returns the smallest k with P(N\_c &gt;= k) &lt;= target under the gap model AND
 * `pe` Decision error probability, in from 0 to 1 inclusive. 
 * `target` Target probability, in (0, 1). 
 * `k_out` Receives the threshold on success. 
-* `miss` Receives the achievable miss on failure (may be NULL). 
+* `miss` Receives max(gap tail, data miss) at the threshold on success, or the smallest achievable on failure (may be NULL). 
 
 
 

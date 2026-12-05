@@ -984,7 +984,9 @@ double dp_det_transition_tail (size_t B, double pe, uint32_t k, int model);
  * @param pe     Decision error probability, in from 0 to 1 inclusive.
  * @param target Target probability, in (0, 1).
  * @param k_out  Receives the threshold on success.
- * @param miss   Receives the achievable miss on failure (may be NULL).
+ * @param miss   Receives max(gap tail, data miss) at the threshold on
+ *               success, or the smallest achievable on failure (may be
+ *               NULL).
  * @return DP_OK, or DP_ERR_INVALID.
  *
  * @code

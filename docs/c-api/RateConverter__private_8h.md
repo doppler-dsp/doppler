@@ -62,11 +62,18 @@ _A matched RateConverter's sizing internals: the lone-symbol eye and the outputs
 | ---: | :--- |
 |  double | [**dp\_RateConverter\_get\_lone\_eye**](#function-dp_rateconverter_get_lone_eye) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>[_**dp\_RateConverter\_get\_data\_eye()**_](RateConverter__core_8h.md#function-dp_rateconverter_get_data_eye) _for a lone symbol: the same sum with no neighbor._ |
 |  int | [**dp\_RateConverter\_output\_model**](#function-dp_rateconverter_output_model) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s, size\_t n\_out, const double \* at, const int \* deriv, double phase, int n0, size\_t n\_sym, double \* resp, double \* cov, uint32\_t \* arm, double \* es) <br>_The converter's outputs as a linear map of the symbols and the noise, from its tables: what a timing detector's statistics are computed from (docs/design/ratesync-timing.md, 9.4)._  |
+|  size\_t | [**dp\_\_RateConverter\_execute\_ctrl\_push\_pos**](#function-dp__rateconverter_execute_ctrl_push_pos) ([**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s, float \_Complex x, double ctrl, float \_Complex \* out, double \* pos, size\_t max\_out) <br>[_**dp\_RateConverter\_execute\_ctrl\_push\_tap()**_](RateConverter__core_8h.md#function-dp_rateconverter_execute_ctrl_push_tap) _with no taps, also returning where each output sits on the terminal stage's input._ |
+|  double | [**dp\_\_RateConverter\_pre\_decim**](#function-dp__rateconverter_pre_decim) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_The converter inputs one terminal-stage input stands for: the decimation of the integer stages ahead of the terminal resampler, or of the whole plan when it has no fractional tail._  |
 |  void | [**dp\_rc\_reader\_close**](#function-dp_rc_reader_close) ([**dp\_rc\_reader\_t**](structdp__rc__reader__t.md) \* r) <br>_Release what a reader holds and zero it. A NULL, zeroed or closed reader is a no-op; closing twice is safe._  |
 |  int | [**dp\_rc\_reader\_open**](#function-dp_rc_reader_open) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s, int with\_noise, [**dp\_rc\_reader\_t**](structdp__rc__reader__t.md) \* r) <br>_Open a reader on a matched converter with derivative tables._  |
 |  int | [**dp\_rc\_reader\_output\_model**](#function-dp_rc_reader_output_model) (const [**dp\_rc\_reader\_t**](structdp__rc__reader__t.md) \* r, size\_t n\_out, const double \* at, const int \* deriv, double phase, int n0, size\_t n\_sym, double \* resp, double \* cov, uint32\_t \* arm, double \* es) <br>[_**dp\_RateConverter\_output\_model()**_](RateConverter__private_8h.md#function-dp_rateconverter_output_model) _from an open reader._ |
 
 
+## Public Static Functions
+
+| Type | Name |
+| ---: | :--- |
+|  double | [**dp\_\_RateConverter\_pos\_to\_input**](#function-dp__rateconverter_pos_to_input) (double pos, double decim, double gd) <br>_A_ [_**dp\_\_RateConverter\_execute\_ctrl\_push\_pos()**_](RateConverter__private_8h.md#function-dp__rateconverter_execute_ctrl_push_pos) _place on the converter's own input clock, where the output's CONTENT sits._ |
 
 
 
@@ -202,6 +209,90 @@ DP\_OK; DP\_ERR\_INVALID for a bad argument or a converter with no derivative ta
 
 
 
+### function dp\_\_RateConverter\_execute\_ctrl\_push\_pos 
+
+[_**dp\_RateConverter\_execute\_ctrl\_push\_tap()**_](RateConverter__core_8h.md#function-dp_rateconverter_execute_ctrl_push_tap) _with no taps, also returning where each output sits on the terminal stage's input._
+```C++
+size_t dp__RateConverter_execute_ctrl_push_pos (
+    dp_RateConverter_state_t * s,
+    float _Complex x,
+    double ctrl,
+    float _Complex * out,
+    double * pos,
+    size_t max_out
+) 
+```
+
+
+
+`out` is bit for bit the tap form's from the same state and input. `pos[j]` is [**dp\_resamp\_execute\_ctrl\_push\_pos()**](resamp__core_8h.md#function-dp_resamp_execute_ctrl_push_pos)'s for the terminal stage: the tick's place in terminal-stage inputs, relative to the one this call offers it, group delay not included. A call whose sample the integer stages swallow emits nothing and writes nothing. A plan with no fractional tail reports -1: its last stage emits on the input that completes it.
+
+
+dp\_\_RateConverter\_pos\_to\_input() turns it into the converter's own input clock. Kept private: its caller is MpskReceiver's strobe time (doppler#3177), and the place it names is only as good as the group delay that converts it.
+
+
+
+
+**Parameters:**
+
+
+* `s` State. Must be non-NULL. 
+* `x` One input sample. 
+* `ctrl` As [**dp\_RateConverter\_execute\_ctrl\_push\_tap()**](RateConverter__core_8h.md#function-dp_rateconverter_execute_ctrl_push_tap). 
+* `out` Terminal outputs. 
+* `pos` Their places, parallel to `out`. Must be non-NULL. 
+* `max_out` Capacity of `out` and `pos`. 
+
+
+
+**Returns:**
+
+Number of outputs written. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_\_RateConverter\_pre\_decim 
+
+_The converter inputs one terminal-stage input stands for: the decimation of the integer stages ahead of the terminal resampler, or of the whole plan when it has no fractional tail._ 
+```C++
+double dp__RateConverter_pre_decim (
+    const dp_RateConverter_state_t * s
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `s` State. Must be non-NULL. 
+
+
+
+**Returns:**
+
+The decimation, &gt;= 1. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_rc\_reader\_close 
 
 _Release what a reader holds and zero it. A NULL, zeroed or closed reader is a no-op; closing twice is safe._ 
@@ -313,6 +404,49 @@ The same arguments, checks, outputs and bytes, `r` in place of the converter. Th
 **Returns:**
 
 DP\_OK; DP\_ERR\_INVALID for a bad argument, a reader that is closed, not current or opened without the noise table; DP\_ERR\_MEMORY when its scratch is refused, with nothing written. 
+
+
+
+
+
+        
+
+<hr>
+## Public Static Functions Documentation
+
+
+
+
+### function dp\_\_RateConverter\_pos\_to\_input 
+
+_A_ [_**dp\_\_RateConverter\_execute\_ctrl\_push\_pos()**_](RateConverter__private_8h.md#function-dp__rateconverter_execute_ctrl_push_pos) _place on the converter's own input clock, where the output's CONTENT sits._
+```C++
+static inline double dp__RateConverter_pos_to_input (
+    double pos,
+    double decim,
+    double gd
+) 
+```
+
+
+
+`D pos + 1 - G`, relative to the input the call offered, with `D` the decimation ahead of the terminal stage ([**dp\_\_RateConverter\_pre\_decim()**](RateConverter__private_8h.md#function-dp__rateconverter_pre_decim)) and `G` the group delay ([**dp\_RateConverter\_get\_group\_delay()**](RateConverter__core_8h.md#function-dp_rateconverter_get_group_delay)). On an unsteered stream this is the converter's own contract: output `k` of a fresh stream carries the input at `k / rate - G`, which test\_RateConverter\_core.c holds output by output. Steered, it moves by what the steering has accumulated, which is the point.
+
+
+
+
+**Parameters:**
+
+
+* `pos` A place from [**dp\_\_RateConverter\_execute\_ctrl\_push\_pos()**](RateConverter__private_8h.md#function-dp__rateconverter_execute_ctrl_push_pos). 
+* `decim` [**dp\_\_RateConverter\_pre\_decim()**](RateConverter__private_8h.md#function-dp__rateconverter_pre_decim), read once. 
+* `gd` [**dp\_RateConverter\_get\_group\_delay()**](RateConverter__core_8h.md#function-dp_rateconverter_get_group_delay), read once. 
+
+
+
+**Returns:**
+
+The content's input-sample time, relative to the offered input. 
 
 
 

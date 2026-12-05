@@ -357,6 +357,26 @@ typedef enum
     size_t          refine_hist_cap;  
     size_t          refine_hist_len;  
     size_t          refine_hist_head; 
+    /* The strobe-time probe, "<prefix>.sym.t" (doppler#3177): each emitted
+     * symbol's strobe on the INPUT clock. Three maps compose it: the Dll's
+     * partials placed between the code NCO's wraps (pt_ring), the rate
+     * converter's own output-to-input contract (pt_rc_out counts its
+     * outputs), and MpskReceiver's strobe on its input
+     * (dp__mpsk_receiver_steps_at()). Telemetry scratch: never in a blob, so
+     * a set_state() leaves pt_valid 0 and the probe reads NaN until the
+     * next seed rebuilds the chain. Rebuilt with the chain. */
+    int32_t  tlm_sym_t;   
+    double  *pt_ring;     
+    size_t   pt_cap;      
+    uint64_t pt_n;        
+    uint64_t pt_rc_out;   
+    double   pt_wrap_t;   
+    double   pt_rc_gd;    
+    int      pt_valid;    
+    int      sym_t_off;   
+    double  *sym_t_buf;   
+    size_t   sym_t_cap;   
+    uint64_t call_in0;    
   } dp_async_dsss_receiver_state_t;
 
   dp_async_dsss_receiver_state_t *dp_async_dsss_receiver_create (

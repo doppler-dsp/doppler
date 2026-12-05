@@ -135,6 +135,11 @@ extern "C"
                                    double ctrl, float _Complex *out,
                                    size_t max_out);
 
+  size_t dp_resamp_execute_ctrl_push_pos (resamp_state_t *state,
+                                          float _Complex x, double ctrl,
+                                          float _Complex *out, double *pos,
+                                          size_t max_out);
+
   /* ------------------------------------------------------------------
    * The paired output: a second bank read at the same arm
    * ------------------------------------------------------------------ */

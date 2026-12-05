@@ -906,6 +906,36 @@ typedef enum
     size_t          refine_hist_cap;  /**< Config: derived at create.   */
     size_t          refine_hist_len;  /**< Running: samples held.       */
     size_t          refine_hist_head; /**< Running: the next write.     */
+
+    /* The strobe-time probe, "<prefix>.sym.t" (doppler#3177): each emitted
+     * symbol's strobe on the INPUT clock. Three maps compose it: the Dll's
+     * partials placed between the code NCO's wraps (pt_ring), the rate
+     * converter's own output-to-input contract (pt_rc_out counts its
+     * outputs), and MpskReceiver's strobe on its input
+     * (dp__mpsk_receiver_steps_at()). Telemetry scratch: never in a blob, so
+     * a set_state() leaves pt_valid 0 and the probe reads NaN until the
+     * next seed rebuilds the chain. Rebuilt with the chain. */
+    int32_t  tlm_sym_t;   /**< "<prefix>.sym.t" id, -1 detached.          */
+    double  *pt_ring;     /**< Owned: each partial's centre, an input-
+                               sample time; indexed by partial mod pt_cap. */
+    size_t   pt_cap;      /**< Ring length, a power of two, from the
+                               chain's delays at build.                   */
+    uint64_t pt_n;        /**< Partials the Dll has emitted since the
+                               build.                                     */
+    uint64_t pt_rc_out;   /**< Rate-converter outputs since the build.    */
+    double   pt_wrap_t;   /**< Input-sample time of the code NCO's last
+                               wrap: the start of the epoch in progress.
+                               NaN until one is seen.                     */
+    double   pt_rc_gd;    /**< The rate converter's group delay, partials. */
+    int      pt_valid;    /**< 0 after set_state(): the counts above do not
+                               name this chain's stream.                  */
+    int      sym_t_off;   /**< Test hook (dp__async_dsss_receiver_sym_t_off):
+                               1 keeps the probe registered and silent.   */
+    double  *sym_t_buf;   /**< Owned, per call: each symbol's time.       */
+    size_t   sym_t_cap;   /**< Its capacity; grow-only.                   */
+    uint64_t call_in0;    /**< The steps() call's first sample, absolute:
+                               the record's stamp, by the convention every
+                               once-a-call probe here keeps.              */
   } dp_async_dsss_receiver_state_t;
 
   /**
@@ -1304,6 +1334,22 @@ typedef enum
    *   users act on, once per emitted symbol; "<prefix>.sym.num" and
    *   "<prefix>.sym.den", the metric's two EMAs (their ratio is
    *   ".sym.lock"), on the same symbols;
+   * - "<prefix>.sym.t" -- where each emitted symbol's strobe sits on the
+   *   INPUT clock, once per emitted symbol beside ".sym.lock": the record's
+   *   stamp is the call's first sample (as every once-a-call probe here),
+   *   and the value the samples past it, so the time is `n + value` and
+   *   reads negative by the chain's delay. It names the symbol's CONTENT --
+   *   an I&D symbol's centre -- through the demodulator's strobe, the rate
+   *   converter's group delay and the code loop's partials placed between
+   *   its NCO's wraps, so it follows everything the code and timing loops
+   *   steer. On a noiseless scene it is on the sent symbols to under 0.002
+   *   symbol rms and its mean to one input sample
+   *   (test_async_dsss_receiver_core.c, `_test_sym_t_on_the_truth`).
+   *   Read-only: the symbols and every other record are the same attached
+   *   or not. Not in the blob: after dp_async_dsss_receiver_set_state() it
+   *   reads NaN until the next seed rebuilds the chain, as does a symbol
+   *   from the first code period after a build, before the code NCO has
+   *   wrapped twice to place its partials between;
    * - "<prefix>.ref" -- the refine's estimator, the data template's
    *   (dp_carrier_acq_set_telemetry(): ".stat", ".thr", ".hz", ".n",
    *   ".ready"), once per tested block while refining.
@@ -1373,7 +1419,7 @@ typedef enum
    * ['rx.car.e', 'rx.car.freq', 'rx.car.lock', 'rx.car.locked', 'rx.car.nco', 'rx.code.e', 'rx.code.lock', 'rx.code.locked', 'rx.code.nco', 'rx.code.offset_pwr', 'rx.code.prompt_amp', 'rx.code.rate', 'rx.code.steer.aid', 'rx.code.steer.ctrl', 'rx.code.steer.e', 'rx.code.steer.integ', 'rx.code.steer.prop']
    * >>> sorted(p for p in tlm.probe_names if p.startswith(("rx.s", "rx.h",
    * ...                                                    "rx.refu")))
-   * ['rx.had_lock', 'rx.handover_hz', 'rx.ho_src', 'rx.hold', 'rx.refused', 'rx.state', 'rx.sym.den', 'rx.sym.lock', 'rx.sym.locked', 'rx.sym.num']
+   * ['rx.had_lock', 'rx.handover_hz', 'rx.ho_src', 'rx.hold', 'rx.refused', 'rx.state', 'rx.sym.den', 'rx.sym.lock', 'rx.sym.locked', 'rx.sym.num', 'rx.sym.t']
    * >>> sorted(p for p in tlm.probe_names if p.startswith(("rx.ph", "rx.cn")))
    * ['rx.cn0', 'rx.phase.car', 'rx.phase.code']
    * >>> sorted(p for p in tlm.probe_names if p.startswith("rx.ref"))

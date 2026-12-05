@@ -1221,6 +1221,14 @@ estimate measures worse than the search's ([the record](async-dsss-receiver-meas
 - **Telemetry** is attached on demand: `set_telemetry` in
     `async_dsss_receiver_core.h`. Telemetry is single-producer, so each
     receiver steps on one thread with its own context (§8).
+    `<prefix>.sym.t` places each emitted symbol's strobe on the input
+    clock ([#3177](https://github.com/doppler-dsp/doppler/issues/3177)):
+    the demodulator's strobe, back through the rate converter's group
+    delay, then between the code loop's partials, each placed between its
+    NCO's wraps. It is what a timing-loop measurement compares against the
+    scene's truth; the header states its contract and
+    `_test_sym_t_on_the_truth` holds it (0.002 symbol rms, the mean to one
+    input sample, noiseless). It is read-only, and not in the blob.
 - **What it costs**: tracking is the published row
     `async_dsss_receiver::steps[track,sf=1023,3.069Mcps]` in
     [the benchmarks](../benchmarks.md), at the 3.069 Mcps point, and searching
@@ -1671,8 +1679,8 @@ the carrier, and only a residual reaches it.
 - **Timing:** `RateSync`'s Gardner loop at bn
     `ASYNC_DSSS_RX_DEMOD_BN_TIMING` (0.005 a symbol). Its detector's noise
     at the floor is not derived, so this bandwidth is not sized by §1.3's
-    rule; measuring it needs the strobe's input-sample time as telemetry
-    ([#3177](https://github.com/doppler-dsp/doppler/issues/3177)).
+    rule. The strobe's input-sample time is the telemetry probe
+    `<prefix>.sym.t` (§4.1), which is what that measurement reads.
 - Both are `MpskReceiver`'s create arguments, passed by the track-chain
     build; neither has a setter on this receiver.
 

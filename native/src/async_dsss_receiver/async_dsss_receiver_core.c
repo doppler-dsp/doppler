@@ -4,6 +4,7 @@
 #include "doppler/detection/detection_core.h"
 #include "doppler/dsss_receiver/sym_hold_private.h"
 #include "doppler/loop_filter/loop_filter_core.h"
+#include "doppler/mpsk_receiver/mpsk_receiver_private.h"
 #include "doppler/state_filter/state_filter_core.h"
 #include "doppler/util/util_core.h"
 #include <assert.h>
@@ -739,7 +740,7 @@ adr_tlm_attach (dp_async_dsss_receiver_state_t *s)
       cn0[DP_TLM_NAME_MAX], ho_src[DP_TLM_NAME_MAX], had_lock[DP_TLM_NAME_MAX],
       coast[DP_TLM_NAME_MAX], hold[DP_TLM_NAME_MAX], release[DP_TLM_NAME_MAX],
       fine_hz[DP_TLM_NAME_MAX], fine_snr[DP_TLM_NAME_MAX],
-      fine_n[DP_TLM_NAME_MAX];
+      fine_n[DP_TLM_NAME_MAX], sym_t[DP_TLM_NAME_MAX];
   if (dp_tlm_name_join (car, p, "car") != DP_OK
       || dp_tlm_name_join (code, p, "code") != DP_OK
       || dp_tlm_name_join (rc, p, "rc") != DP_OK
@@ -765,7 +766,8 @@ adr_tlm_attach (dp_async_dsss_receiver_state_t *s)
       || dp_tlm_name_join (release, p, "release") != DP_OK
       || dp_tlm_name_join (fine_hz, p, "ref_fine.hz") != DP_OK
       || dp_tlm_name_join (fine_snr, p, "ref_fine.snr_db") != DP_OK
-      || dp_tlm_name_join (fine_n, p, "ref_fine.n") != DP_OK)
+      || dp_tlm_name_join (fine_n, p, "ref_fine.n") != DP_OK
+      || dp_tlm_name_join (sym_t, p, "sym.t") != DP_OK)
     return DP_ERR_INVALID;
   /* The searcher first: it is the one child whose attach allocates (a
      scratch context of its own, checked before it registers anything), so
@@ -853,6 +855,14 @@ adr_tlm_attach (dp_async_dsss_receiver_state_t *s)
       if (s->tlm_fine_hz < 0 || s->tlm_fine_snr < 0 || s->tlm_fine_n < 0)
         r = DP_ERR_INVALID;
     }
+  /* Each emitted symbol's strobe on the input clock (doppler#3177).
+     Registered last, so every probe before it keeps the id it had. */
+  if (r == DP_OK)
+    {
+      s->tlm_sym_t = dp_tlm_probe (t, sym_t, d);
+      if (s->tlm_sym_t < 0)
+        r = DP_ERR_INVALID;
+    }
   return r;
 }
 
@@ -877,6 +887,7 @@ adr_tlm_detach (dp_async_dsss_receiver_state_t *s)
   s->tlm_ho_src = s->tlm_cn0 = s->tlm_phase_car = s->tlm_phase_code = -1;
   s->tlm_had_lock = s->tlm_coast = s->tlm_hold = s->tlm_release = -1;
   s->tlm_fine_hz = s->tlm_fine_snr = s->tlm_fine_n = -1;
+  s->tlm_sym_t                                     = -1;
 }
 
 /* Size the track chain's per-period scratch for the chain just built. One
@@ -901,6 +912,132 @@ adr_size_track_scratch (dp_async_dsss_receiver_state_t *s)
       s->track_rc_out_buf = dp_xmallocn (need_rc, sizeof *s->track_rc_out_buf);
       s->track_rc_out_cap = need_rc;
     }
+}
+
+/* ── The strobe-time probe (doppler#3177) ──────────────────────────────────
+ *
+ * "<prefix>.sym.t" is each emitted symbol's strobe on the receiver's INPUT
+ * clock: where in the pushed samples the decided symbol's energy sits. The
+ * demodulator's own probes place its strobe only on its terminal stage's
+ * clock, which leaves out the code loop and the stream between them, so
+ * three maps are composed here, each the one its stage owns:
+ *
+ * 1. MpskReceiver's strobe on ITS input (dp__mpsk_receiver_steps_at()):
+ *    the terminal resampler's tick, less its cascade's group delay;
+ * 2. the rate converter between the Dll and the demodulator, which nothing
+ *    steers, so its output k carries partial k / rate - G (its own
+ *    contract, dp_RateConverter_get_group_delay());
+ * 3. the Dll's partials on the input clock. Partial j of an epoch spans
+ *    chips j to j + 1 segments of the code period that ends at the code
+ *    NCO's wrap, so its centre sits (j + 0.5) / w of the way from the wrap
+ *    before to that wrap. A wrap's time is read off the NCO's phase before
+ *    and after each period, linear in between: the loop steers the rate by
+ *    parts per million a period, so the line is good to far under a sample.
+ *    This is the map that carries the code loop's own error onto the input
+ *    clock -- the reason the probe exists.
+ *
+ * Every map only reads. Nothing here steers, and the symbols are the
+ * chain's either way (test_async_dsss_receiver_core.c holds both). */
+
+/* Size the ring and start the maps for the chain just built. The ring must
+   reach back as far as a strobe's content can lie behind the newest
+   partial: the converter's group delay and count lag, the demodulator's
+   group delay carried back through the converter's rate, two of its
+   symbols, and two epochs of batching (an epoch's partials arrive at once,
+   at its close). */
+static void
+adr_strobe_build (dp_async_dsss_receiver_state_t *s)
+{
+  const double rate  = s->rc->rate;
+  const double rc_gd = dp_RateConverter_get_group_delay (s->rc);
+  const double rx_gd = dp_RateConverter_get_group_delay (s->rx->fe.c->rc);
+  const double need  = rc_gd + dp_RateConverter_get_count_lag (s->rc)
+                       + (rx_gd + 2.0 * (double)s->sps) / rate
+                       + 2.0 * (double)s->segments + 16.0;
+  size_t       cap   = 64;
+  while ((double)cap < need)
+    cap <<= 1;
+  if (s->pt_cap != cap)
+    {
+      free (s->pt_ring);
+      s->pt_ring = dp_xmallocn (cap, sizeof *s->pt_ring);
+      s->pt_cap  = cap;
+    }
+  s->pt_n      = 0;
+  s->pt_rc_out = 0;
+  s->pt_wrap_t = NAN;
+  s->pt_rc_gd  = rc_gd;
+  s->pt_valid  = 1;
+}
+
+/* Place the partials one period's Dll call emitted (map 3). @p t0 is the
+   period's first sample on the input clock, @p ph0 and @p ph1 the code
+   NCO's phase there and at the sample after the period. A period holds
+   one wrap, or none or two as the code clock slides past the period grid;
+   each epoch the call closed ends at one of them, in order. A count that
+   does not match (a move across the wrap, which re-times an epoch) places
+   those partials as NaN, never as a guess. */
+static void
+adr_strobe_partials (dp_async_dsss_receiver_state_t *s, double t0, double ph0,
+                     double ph1, size_t n_out)
+{
+  const double L = (double)s->code_len;
+  /* The advance over the period, unwrapped: about one code length, so a
+     difference within half a code of it is the one that happened. */
+  const double d   = dp_fmod_pos (ph1 - ph0, L);
+  const double adv = d < 0.5 * L ? d + L : d;
+  double       wraps[3];
+  size_t       n_wraps = 0;
+  for (double c = L; c <= ph0 + adv && n_wraps < 3; c += L)
+    if (c > ph0)
+      wraps[n_wraps++] = t0 + (double)s->tsamps * (c - ph0) / adv;
+  const size_t w = s->segments;
+  if (n_out % w == 0 && n_out / w == n_wraps)
+    for (size_t e = 0; e < n_wraps; e++)
+      {
+        const double start = s->pt_wrap_t, end = wraps[e];
+        for (size_t j = 0; j < w; j++)
+          s->pt_ring[s->pt_n++ & (s->pt_cap - 1)]
+              = start + ((double)j + 0.5) / (double)w * (end - start);
+        s->pt_wrap_t = end;
+      }
+  else
+    {
+      for (size_t k = 0; k < n_out; k++)
+        s->pt_ring[s->pt_n++ & (s->pt_cap - 1)] = NAN;
+      if (n_wraps)
+        s->pt_wrap_t = wraps[n_wraps - 1];
+    }
+}
+
+/* The input-sample time of a strobe whose content sits at @p m on the
+   demodulator's input (the converter's output count since the build,
+   fractional): back through the converter (map 2), then between the
+   partials (map 3). NaN when the partials it falls between are not in the
+   ring, or were placed as NaN. */
+static double
+adr_strobe_time (const dp_async_dsss_receiver_state_t *s, double m)
+{
+  if (!s->pt_valid || !isfinite (m))
+    return NAN;
+  const double p = m / s->rc->rate - s->pt_rc_gd;
+  if (!(p >= 0.0))
+    return NAN;
+  const double   f  = floor (p);
+  const uint64_t j0 = (uint64_t)f;
+  if (j0 + 1 >= s->pt_n || s->pt_n - j0 > s->pt_cap)
+    return NAN;
+  const double a = s->pt_ring[j0 & (s->pt_cap - 1)];
+  const double b = s->pt_ring[(j0 + 1) & (s->pt_cap - 1)];
+  return a + (p - f) * (b - a);
+}
+
+/* Whether this call does the probe's per-symbol work: attached, and not
+   silenced by the test hook. */
+static int
+adr_strobe_on (const dp_async_dsss_receiver_state_t *s)
+{
+  return s->tlm && s->tlm_sym_t >= 0 && !s->sym_t_off;
 }
 
 static void
@@ -930,6 +1067,7 @@ adr_rebuild_track_chain (dp_async_dsss_receiver_state_t *s, double chip_phase,
   s->n             = n;
   s->car_carry_len = 0;
   adr_size_track_scratch (s);
+  adr_strobe_build (s);
   adr_reset_lock (s); /* fresh symbol-lock per pass */
   /* The rebuilt loops report under the names the old ones did, so the
      attachment -- and every probe id -- survives the seed. Same names, so
@@ -1178,8 +1316,8 @@ adr_process_refine (dp_async_dsss_receiver_state_t *s, const float _Complex *x,
  * max_out), and the count is returned. */
 static size_t
 adr_track_period (dp_async_dsss_receiver_state_t *s,
-                  const float _Complex *period, float _Complex *dll_out,
-                  size_t max_out)
+                  const float _Complex *period, double t0,
+                  float _Complex *dll_out, size_t max_out)
 {
   /* The coast (#1271). Once locked in this stint, BOTH flags down means
      the emitter is gone or faded, and both loops hold what they settled
@@ -1233,8 +1371,10 @@ adr_track_period (dp_async_dsss_receiver_state_t *s,
     }
   for (size_t i = 0; i < s->tsamps; i++)
     s->car_wiped_buf[i] = carrier_nda_wipeoff (&s->car, period[i]);
-  size_t n_out
+  const double ph0 = dp_dll_get_code_phase (s->dll);
+  size_t       n_out
       = dp_dll_steps (s->dll, s->car_wiped_buf, s->tsamps, dll_out, max_out);
+  adr_strobe_partials (s, t0, ph0, dp_dll_get_code_phase (s->dll), n_out);
   /* The Dll emits nothing until an epoch closes, then that epoch's dumps
      (or, with one segment, one output), so n_out > 0 is exactly "a new
      window sum exists" (dll_core.c's epoch close). A block that closes two
@@ -1285,16 +1425,26 @@ adr_track_period (dp_async_dsss_receiver_state_t *s,
  * Returns the symbols written. */
 static size_t
 adr_track_period_chain (dp_async_dsss_receiver_state_t *s,
-                        const float _Complex *period, float _Complex *out,
-                        size_t max_out)
+                        const float _Complex *period, double t0,
+                        float _Complex *out, double *at, size_t max_out)
 {
-  size_t n_dll = adr_track_period (s, period, s->track_dll_out_buf,
+  size_t n_dll = adr_track_period (s, period, t0, s->track_dll_out_buf,
                                    s->track_dll_out_cap);
   size_t n_rc
       = dp_RateConverter_execute (s->rc, s->track_dll_out_buf, n_dll,
                                   s->track_rc_out_buf, s->track_rc_out_cap);
-  return dp_mpsk_receiver_steps (s->rx, s->track_rc_out_buf, n_rc, out,
-                                 max_out);
+  const uint64_t m0 = s->pt_rc_out;
+  s->pt_rc_out += n_rc;
+  if (!at)
+    return dp_mpsk_receiver_steps (s->rx, s->track_rc_out_buf, n_rc, out,
+                                   max_out);
+  /* The same symbols, with each strobe's place on the demodulator's input
+     (map 1), carried onto the receiver's (maps 2 and 3). */
+  const size_t n = dp__mpsk_receiver_steps_at (s->rx, s->track_rc_out_buf,
+                                               n_rc, out, at, max_out);
+  for (size_t k = 0; k < n; k++)
+    at[k] = adr_strobe_time (s, (double)m0 + at[k]);
+  return n;
 }
 
 static size_t
@@ -1303,25 +1453,42 @@ adr_track_chain (dp_async_dsss_receiver_state_t *s, const float _Complex *x,
 {
   size_t emitted = 0;
   size_t pos     = 0;
+  /* x[0] on the input clock: every tail this runs on ends where the call's
+     input does (adr_steps_call()). */
+  const double x0 = (double)(s->samples_in - x_len);
+  double      *at = NULL;
+  if (adr_strobe_on (s))
+    {
+      if (s->sym_t_cap < max_out)
+        {
+          free (s->sym_t_buf);
+          s->sym_t_buf = dp_xmallocn (max_out, sizeof *s->sym_t_buf);
+          s->sym_t_cap = max_out;
+        }
+      at = s->sym_t_buf;
+    }
 
   if (s->car_carry_len > 0)
     {
-      size_t need = s->tsamps - s->car_carry_len;
-      size_t take = (need <= x_len) ? need : x_len;
+      size_t       need = s->tsamps - s->car_carry_len;
+      size_t       take = (need <= x_len) ? need : x_len;
+      const double t0   = x0 - (double)s->car_carry_len;
       memcpy (s->car_carry_buf + s->car_carry_len, x, take * sizeof (*x));
       s->car_carry_len += take;
       pos = take;
       if (s->car_carry_len < s->tsamps)
         return 0;
-      emitted += adr_track_period_chain (s, s->car_carry_buf, out + emitted,
-                                         max_out - emitted);
+      emitted += adr_track_period_chain (
+          s, s->car_carry_buf, t0, out + emitted, at ? at + emitted : NULL,
+          max_out - emitted);
       s->car_carry_len = 0;
     }
 
   while (pos + s->tsamps <= x_len)
     {
-      emitted += adr_track_period_chain (s, x + pos, out + emitted,
-                                         max_out - emitted);
+      emitted += adr_track_period_chain (
+          s, x + pos, x0 + (double)pos, out + emitted,
+          at ? at + emitted : NULL, max_out - emitted);
       pos += s->tsamps;
     }
 
@@ -1355,6 +1522,10 @@ adr_track_chain (dp_async_dsss_receiver_state_t *s, const float _Complex *x,
           dp_tlm_emit (s->tlm, s->tlm_sym_num, s->lock_num);
           dp_tlm_emit (s->tlm, s->tlm_sym_den, s->lock_den);
         }
+      /* The strobe's time, as an offset from the record's stamp: the
+         stamp carries the absolute index, the float only what is left. */
+      if (at)
+        dp_tlm_emit (s->tlm, s->tlm_sym_t, at[i] - (double)s->call_in0);
     }
   return emitted;
 }
@@ -1710,6 +1881,7 @@ dp_async_dsss_receiver_create (
 
   dp_async_dsss_receiver_state_t *obj = dp_xcalloc (1, sizeof (*obj));
   obj->tlm_sym_lock = obj->tlm_sym_locked = -1; /* detached */
+  obj->tlm_sym_t                          = -1;
   obj->tlm_sym_num = obj->tlm_sym_den = -1;
   obj->tlm_state = obj->tlm_handover = obj->tlm_refused = -1;
   obj->tlm_fine_hz = obj->tlm_fine_snr = obj->tlm_fine_n = -1;
@@ -1941,6 +2113,7 @@ dp_async_dsss_receiver_create (
   obj->n             = adr_m_out (sps);
   obj->car_carry_len = 0; /* both placeholder builds share this buffer */
   adr_size_track_scratch (obj);
+  adr_strobe_build (obj);
 
   obj->seed_chip_phase     = 0.0;
   obj->seed_doppler_hz_est = 0.0;
@@ -2025,6 +2198,8 @@ dp_async_dsss_receiver_destroy (dp_async_dsss_receiver_state_t *state)
   free (state->srch_buf);
   free (state->srch_hist);
   free (state->refine_hist);
+  free (state->pt_ring);
+  free (state->sym_t_buf);
   free (state->fine_buf);
   dp_ppe_destroy (state->fine_ppe);
   free (state->code);
@@ -2723,6 +2898,7 @@ adr_steps_call (dp_async_dsss_receiver_state_t *state, const float _Complex *x,
   /* Counted up front: every tail adr_steps() recurses on ends where this
      call's input ends, so a tail of t samples starts at samples_in - t. */
   state->samples_in += x_len;
+  state->call_in0 = state->samples_in - x_len;
   /* The loops' NCO phases at this call's first sample, before it runs:
      the chain still holds car_carry_len samples it has not wiped, so the
      first new sample is that many past the NCOs' next one. */
@@ -3528,5 +3704,8 @@ dp_async_dsss_receiver_set_state (dp_async_dsss_receiver_state_t *s,
   memcpy (s->pick_at, extra.pick_at, sizeof s->pick_at);
   s->excl_at = extra.excl_at;
   s->ho_src  = (int)extra.ho_src;
+  /* The strobe probe's maps count from the chain's build, which the blob
+     does not carry: silent (NaN) until the next seed rebuilds it. */
+  s->pt_valid = 0;
   return DP_OK;
 }

@@ -889,6 +889,14 @@ dp_resamp_execute_ctrl_push (resamp_state_t *s, float _Complex x, double ctrl,
 }
 
 size_t
+dp_resamp_execute_ctrl_push_pos (resamp_state_t *s, float _Complex x,
+                                 double ctrl, float _Complex *out, double *pos,
+                                 size_t max_out)
+{
+  return ctrl_push_impl (s, x, ctrl, out, max_out, pos, 0, NULL, NULL, NULL);
+}
+
+size_t
 dp_resamp_execute_ctrl_push_pair (resamp_state_t *s, float _Complex x,
                                   double ctrl, float _Complex *out,
                                   float _Complex *dout, uint32_t *arm,

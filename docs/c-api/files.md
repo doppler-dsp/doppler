@@ -114,6 +114,7 @@ Here is a list of all files with brief descriptions:
                 * **file** [**cvt\_core.h**](cvt__core_8h.md) _Cvt module — public C API._     
             * **dir** [**ddc**](dir_4a67ebc391a3fd8e8259ec0993c7169b.md)     
                 * **file** [**ddc\_core.h**](ddc__core_8h.md) _Digital Down-Converter — composes LO + RateConverter cascade._     
+                * **file** [**ddc\_private.h**](ddc__private_8h.md) _A DDC's push with each output's place on the cascade's input._     
             * **dir** [**ddcr**](dir_18bb1adfae8df578c1da0090bbf10ccf.md)     
                 * **file** [**ddcr\_core.h**](ddcr__core_8h.md) _Real-input Digital Down-Converter — halfband R2C + LO + cascade._     
             * **dir** [**delay**](dir_e9520af345bba2408e131802acc7e37b.md)     
@@ -217,6 +218,7 @@ Here is a list of all files with brief descriptions:
                 * **file** [**mpsk\_core.h**](mpsk__core_8h.md) _M-PSK constellation: Gray-coded map / demap for BPSK, QPSK, 8PSK._     
             * **dir** [**mpsk\_receiver**](dir_7dd9db0064eee02f2344cc7ae60c611e.md)     
                 * **file** [**mpsk\_receiver\_core.h**](mpsk__receiver__core_8h.md) _Pulse-shaped M-PSK receiver: a tuned matched front end and two loops._     
+                * **file** [**mpsk\_receiver\_private.h**](mpsk__receiver__private_8h.md) _MpskReceiver's steps() with each symbol's strobe time._     
                 * **file** [**mpsk\_rx\_loops.h**](mpsk__rx__loops_8h.md) _The two loops an M-PSK receiver closes, independent of its front end._     
             * **dir** [**nco**](dir_64d3c3497a73d925321234bd516bd8bf.md)     
                 * **file** [**nco\_core.h**](nco__core_8h.md) _Phase-accumulator NCO, and the one float-&gt;integer boundary everything that steers one has to pass through._     

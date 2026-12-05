@@ -62,6 +62,11 @@ _A receiver's roles inside an AsyncDsssPool: pooled (idle until seeded) and sear
 |  size\_t | [**dp\_async\_dsss\_receiver\_take\_picks**](#function-dp_async_dsss_receiver_take_picks) ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state, double \* chip\_phase, double \* doppler\_hz, double \* cn0\_dbhz, size\_t max) <br>_Take a search-only receiver's waiting picks, in the order their dwells found them (each dwell's strongest first), and clear them._  |
 
 
+## Public Static Functions
+
+| Type | Name |
+| ---: | :--- |
+|  void | [**dp\_\_async\_dsss\_receiver\_sym\_t\_off**](#function-dp__async_dsss_receiver_sym_t_off) ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* s, int off) <br>_Silence the strobe-time probe ("&lt;prefix&gt;.sym.t") and stop its per-symbol work, keeping it registered: a test's control._  |
 
 
 
@@ -247,6 +252,40 @@ A pick waits until taken. Taken calls after the one that found it, its phase is 
 
 The picks written, at most `max`; any past it are dropped. 
 
+
+
+
+
+        
+
+<hr>
+## Public Static Functions Documentation
+
+
+
+
+### function dp\_\_async\_dsss\_receiver\_sym\_t\_off 
+
+_Silence the strobe-time probe ("&lt;prefix&gt;.sym.t") and stop its per-symbol work, keeping it registered: a test's control._ 
+```C++
+static inline void dp__async_dsss_receiver_sym_t_off (
+    dp_async_dsss_receiver_state_t * s,
+    int off
+) 
+```
+
+
+
+With `off` set, the receiver runs the chain exactly as with no attachment of this probe  [**dp\_mpsk\_receiver\_steps()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_steps), not the at form  and emits no ".sym.t" record, while every other probe keeps its id. So a test compares the other records with the probe live and silent, record for record (test\_async\_dsss\_receiver\_core.c). Never set by a caller.
+
+
+
+
+**Parameters:**
+
+
+* `s` Must be non-NULL. 
+* `off` 1 to silence, 0 to restore. 
 
 
 

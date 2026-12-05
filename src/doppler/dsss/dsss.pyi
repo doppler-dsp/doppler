@@ -3073,6 +3073,22 @@ class AsyncDsssReceiver:
           on, once per emitted symbol; "<prefix>.sym.num" and
           "<prefix>.sym.den", the metric's two EMAs (their ratio is
           ".sym.lock"), on the same symbols;
+        - "<prefix>.sym.t" -- where each emitted symbol's strobe sits on the
+          INPUT clock, once per emitted symbol beside ".sym.lock": the record's
+          stamp is the call's first sample (as every once-a-call probe here),
+          and the value the samples past it, so the time is `n + value` and
+          reads negative by the chain's delay. It names the symbol's CONTENT --
+          an I&D symbol's centre -- through the demodulator's strobe, the rate
+          converter's group delay and the code loop's partials placed between
+          its NCO's wraps, so it follows everything the code and timing loops
+          steer. On a noiseless scene it is on the sent symbols to under 0.002
+          symbol rms and its mean to one input sample
+          (test_async_dsss_receiver_core.c, `_test_sym_t_on_the_truth`).
+          Read-only: the symbols and every other record are the same attached
+          or not. Not in the blob: after dp_async_dsss_receiver_set_state() it
+          reads NaN until the next seed rebuilds the chain, as does a symbol
+          from the first code period after a build, before the code NCO has
+          wrapped twice to place its partials between;
         - "<prefix>.ref" -- the refine's estimator, the data template's
           (dp_carrier_acq_set_telemetry(): ".stat", ".thr", ".hz", ".n",
           ".ready"), once per tested block while refining.
@@ -3150,7 +3166,7 @@ class AsyncDsssReceiver:
         ['rx.car.e', 'rx.car.freq', 'rx.car.lock', 'rx.car.locked', 'rx.car.nco', 'rx.code.e', 'rx.code.lock', 'rx.code.locked', 'rx.code.nco', 'rx.code.offset_pwr', 'rx.code.prompt_amp', 'rx.code.rate', 'rx.code.steer.aid', 'rx.code.steer.ctrl', 'rx.code.steer.e', 'rx.code.steer.integ', 'rx.code.steer.prop']
         >>> sorted(p for p in tlm.probe_names if p.startswith(("rx.s", "rx.h",
         ...                                                    "rx.refu")))
-        ['rx.had_lock', 'rx.handover_hz', 'rx.ho_src', 'rx.hold', 'rx.refused', 'rx.state', 'rx.sym.den', 'rx.sym.lock', 'rx.sym.locked', 'rx.sym.num']
+        ['rx.had_lock', 'rx.handover_hz', 'rx.ho_src', 'rx.hold', 'rx.refused', 'rx.state', 'rx.sym.den', 'rx.sym.lock', 'rx.sym.locked', 'rx.sym.num', 'rx.sym.t']
         >>> sorted(p for p in tlm.probe_names if p.startswith(("rx.ph", "rx.cn")))
         ['rx.cn0', 'rx.phase.car', 'rx.phase.code']
         >>> sorted(p for p in tlm.probe_names if p.startswith("rx.ref"))
@@ -4246,6 +4262,22 @@ class Ccsds415Receiver:
           on, once per emitted symbol; "<prefix>.sym.num" and
           "<prefix>.sym.den", the metric's two EMAs (their ratio is
           ".sym.lock"), on the same symbols;
+        - "<prefix>.sym.t" -- where each emitted symbol's strobe sits on the
+          INPUT clock, once per emitted symbol beside ".sym.lock": the record's
+          stamp is the call's first sample (as every once-a-call probe here),
+          and the value the samples past it, so the time is `n + value` and
+          reads negative by the chain's delay. It names the symbol's CONTENT --
+          an I&D symbol's centre -- through the demodulator's strobe, the rate
+          converter's group delay and the code loop's partials placed between
+          its NCO's wraps, so it follows everything the code and timing loops
+          steer. On a noiseless scene it is on the sent symbols to under 0.002
+          symbol rms and its mean to one input sample
+          (test_async_dsss_receiver_core.c, `_test_sym_t_on_the_truth`).
+          Read-only: the symbols and every other record are the same attached
+          or not. Not in the blob: after dp_async_dsss_receiver_set_state() it
+          reads NaN until the next seed rebuilds the chain, as does a symbol
+          from the first code period after a build, before the code NCO has
+          wrapped twice to place its partials between;
         - "<prefix>.ref" -- the refine's estimator, the data template's
           (dp_carrier_acq_set_telemetry(): ".stat", ".thr", ".hz", ".n",
           ".ready"), once per tested block while refining.
@@ -4323,7 +4355,7 @@ class Ccsds415Receiver:
         ['rx.car.e', 'rx.car.freq', 'rx.car.lock', 'rx.car.locked', 'rx.car.nco', 'rx.code.e', 'rx.code.lock', 'rx.code.locked', 'rx.code.nco', 'rx.code.offset_pwr', 'rx.code.prompt_amp', 'rx.code.rate', 'rx.code.steer.aid', 'rx.code.steer.ctrl', 'rx.code.steer.e', 'rx.code.steer.integ', 'rx.code.steer.prop']
         >>> sorted(p for p in tlm.probe_names if p.startswith(("rx.s", "rx.h",
         ...                                                    "rx.refu")))
-        ['rx.had_lock', 'rx.handover_hz', 'rx.ho_src', 'rx.hold', 'rx.refused', 'rx.state', 'rx.sym.den', 'rx.sym.lock', 'rx.sym.locked', 'rx.sym.num']
+        ['rx.had_lock', 'rx.handover_hz', 'rx.ho_src', 'rx.hold', 'rx.refused', 'rx.state', 'rx.sym.den', 'rx.sym.lock', 'rx.sym.locked', 'rx.sym.num', 'rx.sym.t']
         >>> sorted(p for p in tlm.probe_names if p.startswith(("rx.ph", "rx.cn")))
         ['rx.cn0', 'rx.phase.car', 'rx.phase.code']
         >>> sorted(p for p in tlm.probe_names if p.startswith("rx.ref"))

@@ -1551,6 +1551,7 @@ dp_resamp_execute_ctrl_pair function
 dp_resamp_execute_ctrl_pos function
 dp_resamp_execute_ctrl_push function
 dp_resamp_execute_ctrl_push_pair function
+dp_resamp_execute_ctrl_push_pos function
 dp_resamp_get_ctrl_acc function
 dp_resamp_get_ctrl_lead function
 dp_resamp_get_delay function

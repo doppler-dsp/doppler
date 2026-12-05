@@ -109,6 +109,25 @@ size_t dp_async_dsss_receiver_take_picks (
 int dp__async_dsss_receiver_refine_decided (
     const dp_async_dsss_receiver_state_t *state);
 
+/**
+ * @brief Silence the strobe-time probe ("<prefix>.sym.t") and stop its
+ *        per-symbol work, keeping it registered: a test's control.
+ *
+ * With @p off set, the receiver runs the chain exactly as with no
+ * attachment of this probe -- dp_mpsk_receiver_steps(), not the at form --
+ * and emits no ".sym.t" record, while every other probe keeps its id. So a
+ * test compares the other records with the probe live and silent, record
+ * for record (test_async_dsss_receiver_core.c). Never set by a caller.
+ *
+ * @param s    Must be non-NULL.
+ * @param off  1 to silence, 0 to restore.
+ */
+static inline void
+dp__async_dsss_receiver_sym_t_off (dp_async_dsss_receiver_state_t *s, int off)
+{
+  s->sym_t_off = off != 0;
+}
+
 #ifdef __cplusplus
 }
 #endif

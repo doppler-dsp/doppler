@@ -216,6 +216,68 @@ int dp_rc_reader_output_model (const dp_rc_reader_t *r, size_t n_out,
                                double *resp, double *cov, uint32_t *arm,
                                double *es);
 
+/**
+ * @brief dp_RateConverter_execute_ctrl_push_tap() with no taps, also
+ *        returning where each output sits on the terminal stage's input.
+ *
+ * `out` is bit for bit the tap form's from the same state and input.
+ * `pos[j]` is dp_resamp_execute_ctrl_push_pos()'s for the terminal stage:
+ * the tick's place in terminal-stage inputs, relative to the one this call
+ * offers it, group delay not included. A call whose sample the integer
+ * stages swallow emits nothing and writes nothing. A plan with no
+ * fractional tail reports -1: its last stage emits on the input that
+ * completes it.
+ *
+ * dp__RateConverter_pos_to_input() turns it into the converter's own input
+ * clock. Kept private: its caller is MpskReceiver's strobe time
+ * (doppler#3177), and the place it names is only as good as the group
+ * delay that converts it.
+ *
+ * @param s        State. Must be non-NULL.
+ * @param x        One input sample.
+ * @param ctrl     As dp_RateConverter_execute_ctrl_push_tap().
+ * @param out      Terminal outputs.
+ * @param pos      Their places, parallel to @p out. Must be non-NULL.
+ * @param max_out  Capacity of @p out and @p pos.
+ * @return Number of outputs written.
+ */
+size_t dp__RateConverter_execute_ctrl_push_pos (dp_RateConverter_state_t *s,
+                                                float _Complex x, double ctrl,
+                                                float _Complex *out,
+                                                double *pos, size_t max_out);
+
+/**
+ * @brief The converter inputs one terminal-stage input stands for: the
+ *        decimation of the integer stages ahead of the terminal resampler,
+ *        or of the whole plan when it has no fractional tail.
+ * @param s  State. Must be non-NULL.
+ * @return The decimation, >= 1.
+ */
+double dp__RateConverter_pre_decim (const dp_RateConverter_state_t *s);
+
+/**
+ * @brief A dp__RateConverter_execute_ctrl_push_pos() place on the
+ *        converter's own input clock, where the output's CONTENT sits.
+ *
+ * `D pos + 1 - G`, relative to the input the call offered, with `D` the
+ * decimation ahead of the terminal stage (dp__RateConverter_pre_decim())
+ * and `G` the group delay (dp_RateConverter_get_group_delay()). On an
+ * unsteered stream this is the converter's own contract: output `k` of a
+ * fresh stream carries the input at `k / rate - G`, which
+ * test_RateConverter_core.c holds output by output. Steered, it moves by
+ * what the steering has accumulated, which is the point.
+ *
+ * @param pos    A place from dp__RateConverter_execute_ctrl_push_pos().
+ * @param decim  dp__RateConverter_pre_decim(), read once.
+ * @param gd     dp_RateConverter_get_group_delay(), read once.
+ * @return The content's input-sample time, relative to the offered input.
+ */
+static inline double
+dp__RateConverter_pos_to_input (double pos, double decim, double gd)
+{
+  return decim * pos + 1.0 - gd;
+}
+
 #ifdef __cplusplus
 }
 #endif

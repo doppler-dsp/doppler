@@ -409,9 +409,11 @@ varcheck (size_t N)
       double pred = gam[0];
       for (size_t k = 1; k <= LAGS && k < B; k++)
         pred += 2.0 * (1.0 - (double)k / (double)B) * gam[k];
-      double se = Bvar * sqrt (2.0 / (double)nb);
-      double sk = 0.0, kx = 0.0;
-      if (B == 33 || B == 160)
+      double    se = Bvar * sqrt (2.0 / (double)nb);
+      double    sk = 0.0, kx = 0.0, kse = 0.0;
+      const int kurt_here
+          = B == 8 || B == 16 || B == 33 || B == 64 || B == 100 || B == 160;
+      if (kurt_here)
         {
           /* Central third and fourth moments from the raw power sums. */
           double m3 = s3 / (double)nb - 3.0 * mu * s2 / (double)nb
@@ -421,14 +423,17 @@ varcheck (size_t N)
                       - 3.0 * mu * mu * mu * mu;
           sk        = m3 / pow (var, 1.5);
           kx        = m4 / (var * var) - 3.0;
+          /* Standard error of the sample excess kurtosis, the usual
+           * sqrt(24 / n) for n blocks, so a noisy B can be read as one. */
+          kse = sqrt (24.0 / (double)nb);
         }
       if (B <= 8 || B == 16 || B == 33 || B % 16 == 0 || B == 160)
         printf ("%5zu  %10.5f  %.5f  %10.5f  %+9.5f\n", B, Bvar, se, pred,
                 Bvar - pred);
-      if (B == 33 || B == 160)
+      if (kurt_here)
         printf ("#  block mean at B = %zu: skewness %+.4f, excess kurtosis "
-                "%+.4f\n",
-                B, sk, kx);
+                "%+.4f (se %.4f)\n",
+                B, sk, kx, kse);
     }
   free (x);
   free (s);

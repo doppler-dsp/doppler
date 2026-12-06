@@ -350,6 +350,82 @@ run_grid (size_t T, int nB, const size_t *Bs, const moments_t *m)
   return 0;
 }
 
+/* Variance and shape of the H0 block mean, from one contiguous H0 stream of
+ * N terms: B * Var(block mean) for every B = 1..160 against the finite-block
+ * prediction sum_{|k|<B} (1 - |k|/B) gamma_k, and the skewness of the block
+ * mean at B = 33 and 160. The gamma table is pooled over the whole stream. */
+static void
+varcheck (size_t N)
+{
+  double *x = malloc (sizeof (double) * N);
+  if (!x)
+    abort ();
+  rsrc_t  g0 = { 99u, 123457u, 0.0 };
+  double *s  = malloc (sizeof (double) * KCH);
+  if (!s)
+    abort ();
+  for (size_t done = 0; done < N; done += KCH)
+    {
+      chunk_stats (&g0, s);
+      for (int i = 0; i < KCH && done + (size_t)i < N; i++)
+        x[done + (size_t)i] = s[i];
+    }
+  double m = 0.0;
+  for (size_t i = 0; i < N; i++)
+    m += x[i];
+  m /= (double)N;
+  double gam[LAGS + 1];
+  for (int k = 0; k <= LAGS; k++)
+    {
+      double acc = 0.0;
+      for (size_t i = 0; i + (size_t)k < N; i++)
+        acc += (x[i] - m) * (x[i + (size_t)k] - m);
+      gam[k] = acc / (double)(N - (size_t)k);
+    }
+  printf ("# H0 stream N=%zu, mean %+.5f\n", N, m);
+  printf ("# gamma_k, k = 0..%d:", LAGS);
+  for (int k = 0; k <= LAGS; k++)
+    printf (" %+.5f", gam[k]);
+  printf ("\n");
+  printf ("#   B   B*Var(meas)   se      predicted   meas-pred   skew\n");
+  for (size_t B = 1; B <= 160; B++)
+    {
+      size_t nb = N / B;
+      double s1 = 0.0, s2 = 0.0, s3 = 0.0;
+      for (size_t b = 0; b < nb; b++)
+        {
+          double bmean = 0.0;
+          for (size_t i = 0; i < B; i++)
+            bmean += x[b * B + i];
+          bmean /= (double)B;
+          s1 += bmean;
+          s2 += bmean * bmean;
+          s3 += bmean * bmean * bmean;
+        }
+      double mu   = s1 / (double)nb;
+      double var  = s2 / (double)nb - mu * mu;
+      double Bvar = (double)B * var;
+      double pred = gam[0];
+      for (size_t k = 1; k <= LAGS && k < B; k++)
+        pred += 2.0 * (1.0 - (double)k / (double)B) * gam[k];
+      double se = Bvar * sqrt (2.0 / (double)nb);
+      double sk = 0.0;
+      if (B == 33 || B == 160)
+        {
+          double m3 = s3 / (double)nb - 3.0 * mu * s2 / (double)nb
+                      + 2.0 * mu * mu * mu;
+          sk        = m3 / pow (var, 1.5);
+        }
+      if (B <= 8 || B == 16 || B == 33 || B % 16 == 0 || B == 160)
+        printf ("%5zu  %10.5f  %.5f  %10.5f  %+9.5f\n", B, Bvar, se, pred,
+                Bvar - pred);
+      if (B == 33 || B == 160)
+        printf ("#  skewness of the block mean at B = %zu: %+.4f\n", B, sk);
+    }
+  free (x);
+  free (s);
+}
+
 int
 main (int argc, char **argv)
 {
@@ -370,6 +446,12 @@ main (int argc, char **argv)
       print_moments (&m);
       return run_grid ((size_t)strtoull (argv[2], NULL, 10), nB, Bs, &m);
     }
-  fprintf (stderr, "usage: detection_rrc moments N | grid T B...\n");
+  if (argc >= 3 && strcmp (argv[1], "varcheck") == 0)
+    {
+      varcheck ((size_t)strtoull (argv[2], NULL, 10));
+      return 0;
+    }
+  fprintf (stderr,
+           "usage: detection_rrc moments N | grid T B... | varcheck N\n");
   return 2;
 }

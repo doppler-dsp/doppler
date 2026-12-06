@@ -220,44 +220,77 @@ class LockDet:
 
         """
 
-    def configure_hold(self, hold_n: int, hold_k: int) -> None:
-        """Set the hold: drop a live lock when a block of hold_n looks flips at
-        least hold_k times. hold_n = 0 turns it off; the hold is off by
-        default.
+    def configure_hold(self, hold_k: int) -> None:
+        """Set the hold threshold: a look whose transition count is below
+        hold_k freezes the decision. hold_k = 0 turns the hold off; it is off
+        by default.
 
-        The hold is the block-level transition check the sizing in
-        docs/design/detection.md §8 prices. Looks are grouped into blocks of
-        hold_n. Within a block, every change of decision between adjacent looks
-        is a flip. At the block's end, a lock still held after at least hold_k
-        flips is dropped (the decision goes to 0 and the verify run clears); a
-        block with fewer flips leaves the decision alone. Flips are counted
-        only between looks of one block, so the gap across a block edge is not
-        a flip.
+        The hold is D9 row 4 (docs/design/lock-detect.md section 8). A look is
+        a block of symbols; the owner counts the decision transitions inside
+        that block from its own carrier-corrected decisions and passes the
+        count with the look to dp_lockdet_step_held(). A block with fewer than
+        hold_k transitions carries no timing information (a preamble with no
+        transitions), so the look neither declares nor drops. The sizing of
+        hold_k is dp_det_transition_threshold(), in the detection module.
 
-        The hold is OFF by default: dp_lockdet_init() leaves it off, and a
-        detector with hold_n = 0 steps exactly as it did before the hold
-        existed. Pass `hold_n = 0` to switch it off again.
-
-        The current decision survives this call, and the block restarts. The
-        hold is part of the state, so it round-trips through get_state and
+        Off by default: dp_lockdet_init() leaves it off, and hold_k = 0
+        switches it off again. A detector with the hold off steps exactly as
+        before, whatever count the owner passes. The threshold survives a
+        re-tune, and it is state, so it round-trips through get_state and
         set_state.
 
         Parameters
         ----------
-        hold_n : int
-            Block length in looks; 0 turns the hold off.
         hold_k : int
-            Flips that drop the lock; clamped to >= 1. Take it from
-            dp_det_transition_threshold() for the false-drop and data-miss
-            targets the caller needs.
+            Transitions a block needs before its look may update the decision;
+            0 turns the hold off.
 
         Examples
         --------
         >>> from doppler.detection import LockDet
         >>> d = LockDet(up_thresh=1.5, down_thresh=1.2, n_up=1, n_down=1)
-        >>> d.configure_hold(4, 2)        # a block of 4 looks, 2 flips drop
-        >>> d.steps([2.0, 0.0, 2.0, 2.0]).tolist()  # the 4th look drops it
-        [1, 0, 1, 0]
+        >>> d.configure_hold(19)           # a block needs 19 transitions
+        >>> d.step_held(2.0, 3)            # 3 transitions: frozen, still unlocked
+        0
+        >>> d.step_held(2.0, 25)           # 25 transitions: updates, declares
+        1
+
+        """
+
+    def step_held(self, x: float, n_c: int) -> int:
+        """Feed one look and its transition count n_c (the owner's count of
+        decision transitions in the look's block); below hold_k the decision is
+        frozen.
+
+        With the hold off (dp_lockdet_configure_hold() at 0), or with n_c at or
+        above it, this is dp_lockdet_step(). Below it the look is a block with
+        too few decision transitions to carry timing information, and the
+        decision neither declares nor drops: it returns the current decision
+        and the verify run does not advance. The metric is not read then, so a
+        NaN in a frozen look does not count as a miss.
+
+        Parameters
+        ----------
+        x : float
+            Lock metric for this look.
+        n_c : int
+            Decision transitions inside this look's block, counted by the owner
+            from its own decisions.
+
+        Returns
+        -------
+        int
+            Decision after this look (1 = locked, 0 = not).
+
+        Examples
+        --------
+        >>> from doppler.detection import LockDet
+        >>> d = LockDet(up_thresh=1.5, down_thresh=1.2, n_up=1, n_down=1)
+        >>> d.configure_hold(19)
+        >>> d.step_held(2.0, 3)
+        0
+        >>> d.step_held(2.0, 25)
+        1
 
         """
 
@@ -352,12 +385,10 @@ class LockDet:
         """consecutive misses required to drop (>= 1)."""
 
     @property
-    def hold_n(self) -> int:
-        """Hold block length in looks; 0 means the hold is off."""
-
-    @property
     def hold_k(self) -> int:
-        """Decision flips within a block that drop a live lock."""
+        """Transitions a look's block needs before its look may update the
+        decision; 0 means the hold is off.
+        """
 
     @property
     def cnt(self) -> int:

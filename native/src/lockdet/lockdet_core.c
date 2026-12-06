@@ -16,10 +16,7 @@ dp_lockdet_init (dp_lockdet_state_t *state, double up_thresh,
   state->n_down      = n_down ? n_down : 1;
   /* The hold is part of the rule, and an init that names no hold leaves it
    * off: a state a caller never configured cannot carry one by accident. */
-  state->hold_n     = 0;
-  state->hold_k     = 0;
-  state->hold_i     = 0;
-  state->hold_flips = 0;
+  state->hold_k = 0;
 }
 
 dp_lockdet_state_t *
@@ -45,36 +42,26 @@ dp_lockdet_configure (dp_lockdet_state_t *state, double up_thresh,
                       double down_thresh, uint32_t n_up, uint32_t n_down)
 {
   /* A re-tune of the thresholds must not switch the hold off, so its
-   * configuration is carried across the init that resets it. */
-  uint32_t hold_n = state->hold_n;
-  uint32_t hold_k = state->hold_k;
+   * threshold is carried across the init that resets it. */
+  uint64_t hold_k = state->hold_k;
   dp_lockdet_init (state, up_thresh, down_thresh, n_up, n_down);
-  state->hold_n = hold_n;
   state->hold_k = hold_k;
   /* A live lock survives a re-tune, but the in-flight verify run was
    * counted against the old thresholds — restart it under the new ones. */
-  state->cnt        = 0;
-  state->hold_i     = 0;
-  state->hold_flips = 0;
+  state->cnt = 0;
 }
 
 void
-dp_lockdet_configure_hold (dp_lockdet_state_t *state, uint32_t hold_n,
-                           uint32_t hold_k)
+dp_lockdet_configure_hold (dp_lockdet_state_t *state, uint32_t hold_k)
 {
-  state->hold_n     = hold_n;
-  state->hold_k     = hold_n ? (hold_k ? hold_k : 1) : 0;
-  state->hold_i     = 0;
-  state->hold_flips = 0;
+  state->hold_k = hold_k;
 }
 
 void
 dp_lockdet_reset (dp_lockdet_state_t *state)
 {
-  state->cnt        = 0;
-  state->locked     = 0;
-  state->hold_i     = 0;
-  state->hold_flips = 0;
+  state->cnt    = 0;
+  state->locked = 0;
 }
 
 /* Serializable state, packed field by field. The struct is not snapshotted
@@ -84,9 +71,10 @@ dp_lockdet_reset (dp_lockdet_state_t *state)
  * in declaration order, and set_state decodes into a temporary, checks it
  * (dp_lockdet_state_ok) and commits only then. */
 
-/* The payload: two doubles, then eight 32-bit fields (signed fields travel
- * as their 32-bit image). */
-#define LOCKDET_PAYLOAD_BYTES (2 * sizeof (double) + 8 * sizeof (uint32_t))
+/* The payload: two doubles, four 32-bit fields (the signed lock flag travels
+ * as its 32-bit image), then the 64-bit hold threshold. */
+#define LOCKDET_PAYLOAD_BYTES                                                 \
+  (2 * sizeof (double) + 4 * sizeof (uint32_t) + sizeof (uint64_t))
 
 size_t
 dp_lockdet_state_bytes (const dp_lockdet_state_t *s)
@@ -107,10 +95,7 @@ dp_lockdet_get_state (const dp_lockdet_state_t *s, void *blob)
   dp_w_u32 (&w, s->n_down);
   dp_w_u32 (&w, s->cnt);
   dp_w_u32 (&w, (uint32_t)s->locked);
-  dp_w_u32 (&w, s->hold_n);
-  dp_w_u32 (&w, s->hold_k);
-  dp_w_u32 (&w, s->hold_i);
-  dp_w_u32 (&w, s->hold_flips);
+  dp_w_u64 (&w, s->hold_k);
 }
 
 int
@@ -131,10 +116,7 @@ dp_lockdet_set_state (dp_lockdet_state_t *s, const void *blob)
   c.n_down      = dp_r_u32 (&r);
   c.cnt         = dp_r_u32 (&r);
   c.locked      = (int)dp_r_u32 (&r);
-  c.hold_n      = dp_r_u32 (&r);
-  c.hold_k      = dp_r_u32 (&r);
-  c.hold_i      = dp_r_u32 (&r);
-  c.hold_flips  = dp_r_u32 (&r);
+  c.hold_k      = dp_r_u64 (&r);
   if (!dp_lockdet_state_ok (&c))
     return DP_ERR_INVALID;
   *s = c;

@@ -30,15 +30,12 @@ extern "C"
     uint32_t n_down;    
     uint32_t cnt;       
     int locked;         
-    /* The hold (off when hold_n == 0; see dp_lockdet_configure_hold()).
-     * A block of hold_n looks counts the decision flips inside it; at the
-     * block's end a live lock is dropped if the flips reached hold_k. The
-     * previous decision is not stored: it is `locked` as it stood before
-     * the look being stepped. */
-    uint32_t hold_n;     
-    uint32_t hold_k;     
-    uint32_t hold_i;     
-    uint32_t hold_flips; 
+    /* The hold (D9 row 4, docs/design/lock-detect.md section 8). Off when
+     * hold_k == 0. The owner passes each look's transition count to
+     * dp_lockdet_step_held(); a look whose count is below hold_k freezes
+     * the decision. 64-bit so the struct has no tail padding for a
+     * whole-struct copy to carry. */
+    uint64_t hold_k;    
   } dp_lockdet_state_t;
 
   JM_FORCEINLINE int
@@ -46,13 +43,7 @@ extern "C"
   {
     if (s->locked != 0 && s->locked != 1)
       return 0;
-    if (s->hold_n == 0)
-      return s->hold_i == 0 && s->hold_flips == 0;
-    /* A block closes at hold_n looks, so a live block is short of it, and
-     * its flips are between its own looks: at most hold_i - 1 of them. */
-    if (s->hold_i >= s->hold_n)
-      return 0;
-    return s->hold_flips <= (s->hold_i ? s->hold_i - 1 : 0);
+    return 1;
   }
 
   typedef struct
@@ -85,8 +76,7 @@ extern "C"
   void dp_lockdet_configure(dp_lockdet_state_t *state, double up_thresh,
                          double down_thresh, uint32_t n_up, uint32_t n_down);
 
-  void dp_lockdet_configure_hold(dp_lockdet_state_t *state, uint32_t hold_n,
-                                 uint32_t hold_k);
+  void dp_lockdet_configure_hold(dp_lockdet_state_t *state, uint32_t hold_k);
 
   void dp_lockdet_reset(dp_lockdet_state_t *state);
 
@@ -104,8 +94,6 @@ extern "C"
   JM_FORCEINLINE JM_HOT int
   dp_lockdet_step (dp_lockdet_state_t *state, double x)
   {
-    /* The decision the caller last saw, which a flip is read against. */
-    const int prev = state->locked;
 
     /* An unknown lock is not a lock. Send a non-finite look to the floor
        through the SHARED primitive rather than encoding the policy here:
@@ -149,26 +137,15 @@ extern "C"
           state->cnt = 0;
       }
 
-    /* The hold, off unless a block length was set. A look after the first
-       of its block that changes the decision is a flip; the block closes at
-       hold_n looks, and a lock still held then with enough flips is
-       dropped. */
-    if (state->hold_n)
-      {
-        if (state->hold_i && state->locked != prev)
-          state->hold_flips++;
-        if (++state->hold_i >= state->hold_n)
-          {
-            if (state->locked && state->hold_flips >= state->hold_k)
-              {
-                state->locked = 0;
-                state->cnt    = 0;
-              }
-            state->hold_i     = 0;
-            state->hold_flips = 0;
-          }
-      }
     return state->locked;
+  }
+
+  JM_FORCEINLINE JM_HOT int
+  dp_lockdet_step_held (dp_lockdet_state_t *state, double x, uint32_t n_c)
+  {
+    if (state->hold_k && n_c < state->hold_k)
+      return state->locked;
+    return dp_lockdet_step (state, x);
   }
 
   void dp_lockdet_steps (dp_lockdet_state_t *state, const double *x, int *out,

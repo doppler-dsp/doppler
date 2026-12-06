@@ -330,6 +330,10 @@ The table is printed by the harness commands in the header of this section. The 
 
 ![Figure 2 — lock sizer validity: measured over target against B, both one-sided, with the 1.2 limit. Printed by `make validate-py VALIDATORS=src/doppler/detection/tests/validation/detection/validate.py`.](sizer_validity.png)
 
+![Figure 1 — the block-mean PDF at B = 126: H0 noise only and H1 random data, against the sizer's Gaussian (S(0)/B variance), with the threshold and the Pfa and Pd areas shaded. Printed by `native/validation/detection_onmid hist 126 2000000`, then `make validate-py VALIDATORS=src/doppler/detection/tests/validation/detection/validate.py`.](sizer_pdf_B126.png)
+
+![Figure 3 — the transition count of a gap block at B = 126: the exact two-state tail against Monte Carlo at Pe = 0.019 and at the ceiling 0.0238, with k = 19 marked. Printed by `native/validation/detection_onmid transition 126 5000000 0.019 0.0238`, then the same validator.](sizer_transition_B126.png)
+
 **Symsync's wander, measured.**
 
 - H0 noise-only: mean of replicate means -0.00021 (se 0.00021); S(0) short-lag 1.33031; low-frequency 1.68108 (se 0.16853).

@@ -1,0 +1,15 @@
+H0 noise-only     R=200 L=200000
+  mean of replicate means -0.00021 (se 0.00021)
+  S(0) short-lag  (mean of g0+2g1 per replicate) 1.33031
+  S(0) low-freq   (L x var of replicate means)    1.68108 (se 0.16853)
+  replicate means: min -0.0116  q05 -0.0055  q25 -0.0016  med +0.0002  q75 +0.0017  q95 +0.0038  max +0.0062
+H1 TOTAL 10dB     R=200 L=200000
+  mean of replicate means +0.56100 (se 0.00016)
+  S(0) short-lag  (mean of g0+2g1 per replicate) 0.70022
+  S(0) low-freq   (L x var of replicate means)    1.02841 (se 0.10310)
+  replicate means: min +0.5555  q05 +0.5571  q25 +0.5596  med +0.5610  q75 +0.5624  q95 +0.5649  max +0.5675
+H1 PERRAIL 10dB   R=200 L=200000
+  mean of replicate means +0.44937 (se 0.00023)
+  S(0) short-lag  (mean of g0+2g1 per replicate) 0.77385
+  S(0) low-freq   (L x var of replicate means)    2.16313 (se 0.21686)
+  replicate means: min +0.4401  q05 +0.4444  q25 +0.4473  med +0.4494  q75 +0.4515  q95 +0.4548  max +0.4598

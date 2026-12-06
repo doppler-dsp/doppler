@@ -171,7 +171,8 @@ extern "C"
                           int set_rate);
 
 
-  void dp_ratesync_loop_decide (ratesync_loop_t *l, int was, int now);
+  void dp_ratesync_loop_decide (ratesync_loop_t *l, int was, int now,
+                                int frozen);
 
   static inline int
   dp_ratesync_loop_valid (const ratesync_loop_t *l)
@@ -183,7 +184,7 @@ extern "C"
 
   int dp_ratesync_loop_configure (ratesync_loop_t *l, double bn, double zeta);
 
-  int dp_ratesync_loop_lock_step (ratesync_loop_t *l);
+  int dp_ratesync_loop_lock_step (ratesync_loop_t *l, int *frozen);
 
   int dp_ratesync_loop_note_decision (ratesync_loop_t *l, int d);
 
@@ -382,9 +383,10 @@ extern "C"
       {
         s->lock_stat  = s->lock_sum / (double)s->avgs;
         const int was = s->lock.locked;
-        const int now = dp_ratesync_loop_lock_step (s);
+        int       frozen = 0;
+        const int now    = dp_ratesync_loop_lock_step (s, &frozen);
         if (JM_UNLIKELY (s->acquires))
-          dp_ratesync_loop_decide (s, was, now);
+          dp_ratesync_loop_decide (s, was, now, frozen);
       }
 
     s->prev_on = on;

@@ -234,8 +234,12 @@ dp_ratesync_loop_set_presence (ratesync_loop_t *l, int present)
 }
 
 void
-dp_ratesync_loop_decide (ratesync_loop_t *l, int was, int now)
+dp_ratesync_loop_decide (ratesync_loop_t *l, int was, int now, int frozen)
 {
+  /* A frozen look neither declares nor drops (D9 section 12 row 4), so it
+     leaves the miss run and the loop alone, whatever the lock says. */
+  if (frozen)
+    return;
   if (now)
     {
       l->had_lock = 1;
@@ -329,7 +333,7 @@ dp_ratesync_loop_configure_lock_raw (ratesync_loop_t *l, size_t avgs,
 }
 
 int
-dp_ratesync_loop_lock_step (ratesync_loop_t *l)
+dp_ratesync_loop_lock_step (ratesync_loop_t *l, int *frozen)
 {
   /* The window is full when it holds exactly one block of decisions: then
      its transitions are the block's count, one symbol behind the metric. A
@@ -338,14 +342,20 @@ dp_ratesync_loop_lock_step (ratesync_loop_t *l)
      hold reads "unknown" as not freezing). With the hold off, step_held is
      the plain step, so the close is one path whatever the mode. */
   const int full = (l->dec_n == l->avgs);
-  const int now  = full ? dp_lockdet_step_held (&l->lock, l->lock_stat,
-                                                (uint32_t)l->dec_trans)
-                        : dp_lockdet_step (&l->lock, l->lock_stat);
-  l->lock_sum    = 0.0;
-  l->lock_count  = 0;
-  l->dec_prev    = -1;
-  l->dec_trans   = 0;
-  l->dec_n       = 0;
+  /* The same test dp_lockdet_step_held() makes, asked once here so the
+     caller learns it: a frozen look is not a miss, and decide() must know. */
+  const int hold
+      = full && l->lock.hold_k && (uint64_t)l->dec_trans < l->lock.hold_k;
+  const int now = full ? dp_lockdet_step_held (&l->lock, l->lock_stat,
+                                               (uint32_t)l->dec_trans)
+                       : dp_lockdet_step (&l->lock, l->lock_stat);
+  if (frozen)
+    *frozen = hold;
+  l->lock_sum   = 0.0;
+  l->lock_count = 0;
+  l->dec_prev   = -1;
+  l->dec_trans  = 0;
+  l->dec_n      = 0;
   return now;
 }
 

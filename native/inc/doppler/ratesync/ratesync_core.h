@@ -480,10 +480,16 @@ extern "C"
 
   /** @brief A lock decision's consequence for the state; called from
    *         ratesync_loop_take_output() on a loop whose owner acquires.
-   *  @param l    Must be non-NULL.
-   *  @param was  The lock flag before the decision.
-   *  @param now  The lock flag after it. */
-  void dp_ratesync_loop_decide (ratesync_loop_t *l, int was, int now);
+   *
+   *  A frozen look (D9 section 12 row 4) neither declares nor drops the lock,
+   *  so it does nothing here: it must not count as a miss while acquiring,
+   *  because a gap would then reset the loop filter that the hold protects.
+   *  @param l       Must be non-NULL.
+   *  @param was     The lock flag before the decision.
+   *  @param now     The lock flag after it.
+   *  @param frozen  Nonzero when the look was frozen (lock_step's @p frozen). */
+  void dp_ratesync_loop_decide (ratesync_loop_t *l, int was, int now,
+                                int frozen);
 
   /** @brief Is the symbol just emitted valid: the loop tracking, no seed in
    *         progress and the lock declared. On a loop whose owner does not
@@ -532,10 +538,13 @@ extern "C"
    * the look takes the plain step, so an owner that never notes decisions
    * keeps the lock it had before the hold existed.
    *
-   * @param l  Must be non-NULL; `lock_stat` must already hold the block.
+   * @param l       Must be non-NULL; `lock_stat` must already hold the block.
+   * @param frozen  If non-NULL, set to 1 when the look was frozen by the hold
+   *                 (the window was full and short of hold_k), else 0. The
+   *                 caller passes it to dp_ratesync_loop_decide().
    * @return The decision after this look (1 = locked).
    */
-  int dp_ratesync_loop_lock_step (ratesync_loop_t *l);
+  int dp_ratesync_loop_lock_step (ratesync_loop_t *l, int *frozen);
 
   /** @brief Record one carrier-corrected decision in the lock window.
    *
@@ -972,9 +981,10 @@ extern "C"
       {
         s->lock_stat  = s->lock_sum / (double)s->avgs;
         const int was = s->lock.locked;
-        const int now = dp_ratesync_loop_lock_step (s);
+        int       frozen = 0;
+        const int now    = dp_ratesync_loop_lock_step (s, &frozen);
         if (JM_UNLIKELY (s->acquires))
-          dp_ratesync_loop_decide (s, was, now);
+          dp_ratesync_loop_decide (s, was, now, frozen);
       }
 
     s->prev_on = on;

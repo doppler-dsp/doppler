@@ -982,7 +982,7 @@ Sizes the block with dp\_det\_dwell\_gauss(mean, var, pd, pfa), the threshold wi
 
 
 * `mean` H1 mean of the per-symbol statistic at the operating point. 
-* `var` H0 long-run variance S(0) = Σₖ γₖ of the block mean's sum (the per-symbol variance plus twice each lag's covariance). 
+* `var` H0 long-run variance S(0) = Σₖ γₖ of the block mean's sum (the per-symbol variance plus twice each lag's covariance). Deviation: for strongly anti-correlated terms (RRC 0.35, lag-1 correlation -0.23 of the variance) the block mean's variance at small B is S(0) - (2/B) sum k gamma\_k, above S(0), so the sizer understates Pfa there (1.39e-3 at B = 33 against 1e-3). Pass the S(0) of the block you expect; the exact correction needs gamma\_k as an input (#3571). 
 * `pfa` Per-block false-alarm target, in (0, 1). 
 * `pd` Per-block detection target, in (pfa, 1). 
 * `budget` Per-decision false-transition budget, in (0, 1). 

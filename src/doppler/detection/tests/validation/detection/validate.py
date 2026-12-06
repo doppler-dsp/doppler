@@ -1152,6 +1152,20 @@ def review(d: Data) -> None:
         "that `det_q_inv` is signed — so a caller who clamps its negative "
         "branch, which reads as defensive, halves every dwell it sizes.",
     )
+    R.find(
+        "rrc_finite_block_variance",
+        "CONFIRMED",
+        "On the RRC key (matched filter, beta 0.35, 10 dB) the sizer "
+        "understates Pfa: 1.39e-3 at B = 33, interval [1.28, 1.51]e-3; the "
+        "95% upper bound is above 1.2 for B = 2 to 160 and about 1 from "
+        "B = 320. The cause is the block mean's variance at finite B, "
+        "B Var = S(0) - (2/B) sum k gamma_k, which sits above S(0) because "
+        "the RRC lags are strongly negative (gamma_1/gamma_0 = -0.23). The "
+        "tail is Gaussian (block-mean skew -0.004 at B = 33 and 160). The "
+        "sizer never sees the pulse, so it cannot refuse by pulse; an exact "
+        "correction needs gamma_k as an input, which no RRC caller passes "
+        "today. Open: [#3571](https://github.com/doppler-dsp/doppler/issues/3571).",
+    )
 
 
 # ── 4. limits ─────────────────────────────────────────────────────────
@@ -1545,6 +1559,11 @@ def _sec_sizer() -> None:
         _sizer_transition_figure()
 
 
+#: The RRC key's measured B = 33 Pfa-ratio band (the 95% interval), pinned so
+#: that a change in the harness moves this limit visibly rather than silently.
+RRC_B33_LO, RRC_B33_HI = 1.275, 1.505
+
+
 def _sec_sizer_rrc() -> None:
     """The RRC key (matched filter, beta 0.35): moments, sizer, the t(B) grid.
 
@@ -1576,6 +1595,23 @@ def _sec_sizer_rrc() -> None:
         "the D9 pin."
     )
     R.md()
+    b33 = next(r for r in rows if int(r["B"]) == 33)
+    tail = _sizer_grid(HERE / "data" / "sizer_rrc_tail.txt")["iid"]
+    R.limit(
+        RRC_B33_LO <= b33["pfa"] <= RRC_B33_HI,
+        f"the RRC key's Pfa ratio at B = 33 stays in its measured band "
+        f"[{RRC_B33_LO}, {RRC_B33_HI}] ({R.ref('rrc_finite_block_variance')}"
+        f", #3571; the sizer understates Pfa there, by the finite-block "
+        f"variance)",
+    )
+    R.limit(
+        max(r["pfa_hi"] for r in tail) <= SIZER_LIMIT,
+        f"the RRC key's Pfa, one-sided: every 95% upper bound for B = "
+        f"{int(min(r['B'] for r in tail))}..{int(max(r['B'] for r in tail))}"
+        f" is at most {SIZER_LIMIT} × target (worst "
+        f"{max(r['pfa_hi'] for r in tail):.3f}); the bound is above that for "
+        f"B = 2..160 ({R.ref('rrc_finite_block_variance')}, #3571)",
+    )
     R.md(
         "The one-sided 95% upper bound on the Pfa ratio is above `1.2` at "
         f"{len(over)} of {len(rows)} grid points, from B = {min(over)} to "
@@ -1866,6 +1902,12 @@ def build(write: bool = True) -> Report:
             "`INT_MAX` for a look that can never compound, all in bounded "
             "time. A `NaN` threshold never fires; the `0.0` some returned "
             "before #1513 fired on every sample (§2.7).",
+            "**For strongly anti-correlated terms, pass the S(0) of the block "
+            "you expect.** The two-sample sizer takes the long-run variance; "
+            "for RRC 0.35 the lag-1 correlation is `-0.23` of the variance, "
+            "so a small block is noisier than S(0)/B and Pfa comes out about "
+            f"1.4x at B = 33 ({R.ref('rrc_finite_block_variance')}, #3571). "
+            "The I&D pulse is unaffected.",
         ],
     )
     R.summary(

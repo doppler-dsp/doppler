@@ -20,6 +20,7 @@ The split is deliberate and the report says which numbers came from which.
 
 from __future__ import annotations
 
+import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -1288,6 +1289,300 @@ def limits(d: Data) -> None:
 # ── build ─────────────────────────────────────────────────────────────
 
 
+# ── 3. the two-sample lock sizer ──────────────────────────────────────
+#
+# `dp_det_size_onmid()` sizes a block-mean lock from a mean and an S(0), and
+# the claim is that its Gaussian threshold delivers the target false-alarm
+# and miss rates. The measurements come from two harnesses in
+# native/validation/, whose raw stdout is committed under data/sizer_*.txt:
+#
+#   detection_onmid grid 1000000 1 2 3 4 8 12 16 28 33 48 63 80 100 126 160
+#   detection_onmid moments 20000000
+#   validate_symsync_lock grid 200 2000 1 2 4 8 16 33 64 100 133 160
+#   validate_symsync_lock moments 200 200000
+#   validate_symsync_lock wander 200 200000
+#
+# The I&D model has no feedback loop, so its grid pools blocks over one
+# stream. The symsync loop wanders under noise, so its grid pools blocks over
+# independent replicates, and its CI comes from the spread of the replicate
+# ratios. A ratio is one-sided: only the upper 95% bound can break the 1.2
+# limit, because a conservative sizer is not invalid.
+
+SIZER_LIMIT = 1.2
+_SIZER_ROW = re.compile(
+    r"^\s*(\d+)\s+([+-]?[\d.]+)\s+([\d.e+-]+)\s+([\d.]+) \[([\d.]+),([\d.]+)\]"
+    r"\s+([+-]?[\d.]+)\s+([\d.]+)\s+([\d.]+) \[([\d.]+),([\d.]+)\]"
+)
+
+
+def _sizer_grid(path: Path) -> dict[str, list[dict[str, float]]]:
+    """Parse one grid's stdout into rows, keyed by H1 convention.
+
+    The I&D grid has no convention header, so its rows land under ``iid``.
+    """
+    out: dict[str, list[dict[str, float]]] = {}
+    conv = "iid"
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if "TOTAL H1" in line:
+            conv = "TOTAL"
+        elif "PER-RAIL H1" in line:
+            conv = "PER-RAIL"
+        m = _SIZER_ROW.match(line)
+        if m:
+            out.setdefault(conv, []).append(
+                {
+                    "B": float(m.group(1)),
+                    "pfa": float(m.group(4)),
+                    "pfa_lo": float(m.group(5)),
+                    "pfa_hi": float(m.group(6)),
+                    "miss": float(m.group(9)),
+                    "miss_lo": float(m.group(10)),
+                    "miss_hi": float(m.group(11)),
+                }
+            )
+    return out
+
+
+def _sizer_moments(path: Path) -> dict[str, dict[str, str]]:
+    """The moments block of ``validate_symsync_lock moments``, by name."""
+    out: dict[str, dict[str, str]] = {}
+    name = ""
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.startswith("H0") or line.startswith("H1"):
+            name = line.split("  ")[0].strip()
+            out[name] = {}
+        elif name and "mean of replicate means" in line:
+            out[name]["mean"] = line.split("means")[1].strip()
+        elif name and "short-lag" in line:
+            out[name]["short"] = line.split(")")[-1].strip()
+        elif name and "low-freq" in line:
+            out[name]["low"] = line.split("means)")[-1].strip()
+    return out
+
+
+def _ratio(row: dict[str, float] | None, k: str, lo: str, hi: str) -> str:
+    """One table cell: a point ratio and its 95% interval, or a dash."""
+    if row is None:
+        return "—"
+    return f"{row[k]:.3f} [{row[lo]:.3f}, {row[hi]:.3f}]"
+
+
+def _sec_sizer() -> None:
+    iid = _sizer_grid(HERE / "data" / "sizer_iid_grid.txt")["iid"]
+    sym = _sizer_grid(HERE / "data" / "sizer_symsync_grid.txt")
+    mom = _sizer_moments(HERE / "data" / "sizer_symsync_moments.txt")
+    wander = (HERE / "data" / "sizer_symsync_wander.txt").read_text(
+        encoding="utf-8"
+    )
+    fit = re.search(r"S_short\s+([\d.]+)\s+sigma_w\^2\s+([\d.e-]+)", wander)
+    assert fit is not None, "wander fit line missing from data/"
+    # The table's own se column, for a weighted fit: unweighted OLS hides
+    # how much the slope's sign depends on the short-B points.
+    tab = np.array(
+        [
+            [float(m.group(1)), float(m.group(2)), float(m.group(3))]
+            for m in re.finditer(
+                r"^\s*(\d+)\s+([\d.]+)\s+([\d.]+)\s*$", wander, re.M
+            )
+        ]
+    )
+    x, y, e = tab[:, 0], tab[:, 1], tab[:, 2]
+    X = np.vstack([np.ones_like(x), x]).T
+    W = np.diag(1.0 / e**2)
+    cov = np.linalg.inv(X.T @ W @ X)
+    beta = cov @ X.T @ W @ y
+    chi2 = float((((y - X @ beta) / e) ** 2).sum() / (len(x) - 2))
+
+    R.md("## 3. The two-sample lock sizer — `dp_det_size_onmid`")
+    R.md()
+    R.md(
+        "The sizer's Gaussian threshold must deliver the target Pfa "
+        "(`10⁻³`) and miss (`1 − pd`) at every block length it can be asked "
+        "for. Two models are measured: the I&D model, with the sizer's own "
+        "mean and S(0) (`0.462`, `0.914`, `pd 0.99`), and symsync's key "
+        "(`0.440`, `1.3426`, `pd 0.9`). Both are one-sided: the 95% upper "
+        "bound is the limit, at `1.2`."
+    )
+    R.md()
+    R.md(
+        "The table is printed by the harness commands in the header of "
+        "this section. The I&D rows pool 10⁶ blocks over one stream; the "
+        "symsync rows pool 2000 blocks over each of 200 independent "
+        "replicates, and their CI is from the spread of the replicate "
+        "ratios."
+    )
+    R.md()
+    rows = []
+    for r in iid:
+        B = int(r["B"])
+        srow = next((x for x in sym["TOTAL"] if int(x["B"]) == B), None)
+        prow = next((x for x in sym["PER-RAIL"] if int(x["B"]) == B), None)
+        rows.append(
+            [
+                str(B),
+                _ratio(r, "pfa", "pfa_lo", "pfa_hi"),
+                _ratio(r, "miss", "miss_lo", "miss_hi"),
+                _ratio(srow, "pfa", "pfa_lo", "pfa_hi"),
+                _ratio(srow, "miss", "miss_lo", "miss_hi"),
+                _ratio(prow, "miss", "miss_lo", "miss_hi"),
+            ]
+        )
+    R.table(
+        [
+            "B",
+            "I&D Pfa ratio [95%]",
+            "I&D miss ratio [95%]",
+            "symsync Pfa ratio [95%]",
+            "symsync miss, TOTAL [95%]",
+            "symsync miss, PER-RAIL [95%]",
+        ],
+        rows,
+    )
+    R.md(
+        "![Figure 2 — lock sizer validity: measured over target against "
+        "B, both one-sided, with the 1.2 limit. Printed by "
+        "`make validate-py VALIDATORS=src/doppler/detection/tests/"
+        "validation/detection/validate.py`.](sizer_validity.png)"
+    )
+    R.md()
+    R.md("**Symsync's wander, measured.**")
+    R.md()
+    for name in ("H0 noise-only", "H1 TOTAL 10dB", "H1 PERRAIL 10dB"):
+        if name in mom:
+            R.md(
+                f"- {name}: mean of replicate means {mom[name]['mean']}; "
+                f"S(0) short-lag {mom[name]['short']}; low-frequency "
+                f"{mom[name]['low']}."
+            )
+    R.md()
+    R.md(
+        "The B-line fit, `B·Var(block mean) = S_short + σ_w²·B`, has "
+        f"intercept S_short {fit.group(1)} (weighted: {beta[0]:.4f} ± "
+        f"{np.sqrt(cov[0, 0]):.4f}) and slope σ_w² {fit.group(2)} "
+        f"(weighted: {beta[1]:.1e} ± {np.sqrt(cov[1, 1]):.1e}, "
+        f"χ²/dof {chi2:.1f}, so the replicate errors are understated). "
+        "The slope is not resolved at `B ≤ 160`. The low-frequency S(0) "
+        "is not resolved on this grid; see the symsync issue."
+    )
+    R.md()
+
+    # One-sided limits: every upper bound below the 1.2 line.
+    iid_pfa_hi = max(r["pfa_hi"] for r in iid)
+    iid_miss_hi = max(r["miss_hi"] for r in iid)
+    sym_pfa_hi = max(r["pfa_hi"] for r in sym["TOTAL"])
+    sym_miss_hi_t = max(r["miss_hi"] for r in sym["TOTAL"])
+    sym_miss_hi_p = max(r["miss_hi"] for r in sym["PER-RAIL"])
+    R.limit(
+        iid_pfa_hi <= SIZER_LIMIT,
+        f"the I&D sizer's Pfa, one-sided: every 95% upper bound for "
+        f"B = {int(iid[0]['B'])}..{int(iid[-1]['B'])} is at most "
+        f"{SIZER_LIMIT} × target (worst {iid_pfa_hi:.3f})",
+    )
+    R.limit(
+        iid_miss_hi <= SIZER_LIMIT,
+        f"the I&D sizer's miss, one-sided: every 95% upper bound is at most "
+        f"{SIZER_LIMIT} × target (worst {iid_miss_hi:.3f})",
+    )
+    R.limit(
+        sym_pfa_hi <= SIZER_LIMIT,
+        f"symsync's key, Pfa one-sided: every 95% upper bound over the "
+        f"replicate CI is at most {SIZER_LIMIT} × target (worst "
+        f"{sym_pfa_hi:.3f}, B = 160)",
+    )
+    R.limit(
+        sym_miss_hi_t <= SIZER_LIMIT,
+        f"symsync's key, miss under TOTAL H1, one-sided: worst upper bound "
+        f"{sym_miss_hi_t:.3f}",
+    )
+    R.limit(
+        sym_miss_hi_p <= SIZER_LIMIT,
+        f"symsync's key, miss under PER-RAIL H1, one-sided: worst upper "
+        f"bound {sym_miss_hi_p:.3f}",
+    )
+    R.md()
+
+    if R.write:
+        _sizer_figure(iid, sym)
+
+
+def _sizer_figure(
+    iid: list[dict[str, float]], sym: dict[str, list[dict[str, float]]]
+) -> None:
+    """Figure 2: measured over target against B, with the 1.2 line."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    fig, (ax_fa, ax_ms) = plt.subplots(1, 2, figsize=(10, 4), sharex=True)
+    series = [
+        (ax_fa, "I&D Pfa", iid, "pfa", "pfa_lo", "pfa_hi", "C0", "o"),
+        (
+            ax_fa,
+            "symsync Pfa",
+            sym["TOTAL"],
+            "pfa",
+            "pfa_lo",
+            "pfa_hi",
+            "C1",
+            "s",
+        ),
+        (ax_ms, "I&D miss", iid, "miss", "miss_lo", "miss_hi", "C0", "o"),
+        (
+            ax_ms,
+            "symsync miss, TOTAL",
+            sym["TOTAL"],
+            "miss",
+            "miss_lo",
+            "miss_hi",
+            "C1",
+            "s",
+        ),
+        (
+            ax_ms,
+            "symsync miss, PER-RAIL",
+            sym["PER-RAIL"],
+            "miss",
+            "miss_lo",
+            "miss_hi",
+            "C2",
+            "^",
+        ),
+    ]
+    for ax, label, rows, k, lo, hi, color, marker in series:
+        x = [r["B"] for r in rows]
+        y = [r[k] for r in rows]
+        yerr = [
+            [r[k] - r[lo] for r in rows],
+            [r[hi] - r[k] for r in rows],
+        ]
+        ax.errorbar(
+            x,
+            y,
+            yerr=yerr,
+            fmt=marker + "-",
+            color=color,
+            capsize=2,
+            label=label,
+            markersize=4,
+        )
+    for ax, title in (
+        (ax_fa, "false alarm: measured / target"),
+        (ax_ms, "miss: measured / target"),
+    ):
+        ax.axhline(SIZER_LIMIT, color="k", ls="--", lw=1)
+        ax.axhline(1.0, color="0.6", ls=":", lw=1)
+        ax.set_xlabel("block length B (symbols)")
+        ax.set_title(title)
+        ax.set_ylim(0, 1.5)
+        ax.legend(fontsize=8)
+    ax_fa.set_ylabel("ratio, point with 95% CI")
+    fig.suptitle("Lock sizer validity: the dashed line is the 1.2 limit")
+    fig.tight_layout()
+    fig.savefig(HERE / "sizer_validity.png", dpi=110)
+    plt.close(fig)
+
+
 def build(write: bool = True) -> Report:
     global R
     R = Report(write=write)
@@ -1296,6 +1591,7 @@ def build(write: bool = True) -> Report:
     section_object()
     d = characterise()
     review(d)
+    _sec_sizer()
     limits(d)
     R.executive(
         "detection",

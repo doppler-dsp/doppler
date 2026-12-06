@@ -76,7 +76,7 @@ listed the moment its folder exists. There is no list here to update.
 | [The ring buffer](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/buffer/tests/validation/buffer/results.md)               | `buffer`      | 34/34  | 8        | 1 — F8                     |
 | [Interleaver](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/coding/tests/validation/interleaver/results.md)              | `coding`      | 20/20  | 8        | 2 — F7, F8                 |
 | [The correlator](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/correlation/tests/validation/correlator/results.md)       | `correlation` | 83/83  | 25       | 3 — F14, F15, F16          |
-| [detection](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/detection/tests/validation/detection/results.md)               | `detection`   | 24/24  | 6        | 1 — F5                     |
+| [detection](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/detection/tests/validation/detection/results.md)               | `detection`   | 29/29  | 6        | 1 — F5                     |
 | [LockDet](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/detection/tests/validation/lockdet/results.md)                   | `detection`   | 22/22  | 6        | none                       |
 | [AsyncDsssPool](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/dsss/tests/validation/async_dsss_pool/results.md)          | `dsss`        | 21/21  | 10       | 5 — F2, F4, F5, F6, F7     |
 | [AsyncDsssReceiver](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md)  | `dsss`        | 4/4    | 6        | 3 — F2, F3, F4             |

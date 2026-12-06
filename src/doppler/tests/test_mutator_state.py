@@ -674,6 +674,9 @@ def _scalar_candidates(t: str, current: Any = None) -> list[Any]:
         x = int(current) if current is not None else 0
         base = [x + 1, 2 * x if x else 2, x + 3, 1, 2, 3, 4, 8]
         base += [16, 32, 64]  # a width in bits
+        base += [0]  # a flag or an off switch: 0 is a value of its own
+        if current is None:  # a method has no current value to exclude
+            return [v for v in dict.fromkeys(base) if v >= 0]
         return [v for v in dict.fromkeys(base) if v != x and v >= 0]
     return []
 

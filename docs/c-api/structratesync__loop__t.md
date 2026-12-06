@@ -40,6 +40,9 @@ _The symbol-timing loop, independent of what feeds it._ [More...](#detailed-desc
 |  size\_t | [**avgs**](#variable-avgs)  <br> |
 |  double | [**bn**](#variable-bn)  <br> |
 |  double | [**ctrl**](#variable-ctrl)  <br> |
+|  size\_t | [**dec\_n**](#variable-dec_n)  <br> |
+|  int | [**dec\_prev**](#variable-dec_prev)  <br> |
+|  size\_t | [**dec\_trans**](#variable-dec_trans)  <br> |
 |  int | [**had\_lock**](#variable-had_lock)  <br> |
 |  int | [**have\_prev**](#variable-have_prev)  <br> |
 |  double | [**last\_error**](#variable-last_error)  <br> |
@@ -192,6 +195,60 @@ double ratesync_loop_t::ctrl;
 
 
 per-input rate deviation now applied. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable dec\_n 
+
+```C++
+size_t ratesync_loop_t::dec_n;
+```
+
+
+
+decisions noted in this window. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable dec\_prev 
+
+```C++
+int ratesync_loop_t::dec_prev;
+```
+
+
+
+last decision in this window; -1 = none yet. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable dec\_trans 
+
+```C++
+size_t ratesync_loop_t::dec_trans;
+```
+
+
+
+transitions between the window's decisions. 
  
 
 

@@ -113,6 +113,15 @@ extern "C"
     size_t lock_count;    
     size_t avgs;          
     double lock_stat;     
+    /* The decision window the hold's count reads (D9 §12 row 4). The owner
+     * notes each carrier-corrected decision as it makes it; a window is the
+     * decisions noted since the last close, so at a close it holds the
+     * decisions of the look before the block's last symbol: the count lags
+     * its metric block by one symbol, a declared deviation. Reset at every
+     * close and wherever the lock block restarts. */
+    int    dec_prev;  
+    size_t dec_trans; 
+    size_t dec_n;     
     dp_lockdet_state_t lock; 
     ratesync_tlm_t tlm; 
   } ratesync_loop_t;
@@ -174,6 +183,12 @@ extern "C"
 
   int dp_ratesync_loop_configure (ratesync_loop_t *l, double bn, double zeta);
 
+  int dp_ratesync_loop_lock_step (ratesync_loop_t *l);
+
+  int dp_ratesync_loop_note_decision (ratesync_loop_t *l, int d);
+
+  void dp_ratesync_loop_configure_hold (ratesync_loop_t *l, uint32_t hold_k);
+
   void dp_ratesync_loop_configure_lock_raw (ratesync_loop_t *l, size_t avgs,
                                          double up_thresh, double down_thresh,
                                          uint32_t n_up, uint32_t n_down);
@@ -193,7 +208,9 @@ extern "C"
  * self-validating sub-blob. Config (sps/m/term_rate/prime_taps/bn/zeta/ted)
  * is restored by the owner's create() and never packed. */
 #define RATESYNC_LOOP_STATE_MAGIC DP_FOURCC ('R', 'S', 'L', 'P')
-#define RATESYNC_LOOP_STATE_VERSION 3u /* v3: the lifecycle (state,
+#define RATESYNC_LOOP_STATE_VERSION 4u /* v4: the lock window (dec_prev,
+                                        * dec_trans, dec_n) and the hold
+                                        * threshold; v3: the lifecycle (state,
                                         * presence, had_lock, miss_run,
                                         * seed_left); v2: the TED
                                         * normaliser is a construct-time
@@ -365,9 +382,7 @@ extern "C"
       {
         s->lock_stat  = s->lock_sum / (double)s->avgs;
         const int was = s->lock.locked;
-        const int now = dp_lockdet_step (&s->lock, s->lock_stat);
-        s->lock_sum   = 0.0;
-        s->lock_count = 0;
+        const int now = dp_ratesync_loop_lock_step (s);
         if (JM_UNLIKELY (s->acquires))
           dp_ratesync_loop_decide (s, was, now);
       }
@@ -472,6 +487,10 @@ extern "C"
   void dp_ratesync_configure_lock_raw (dp_ratesync_state_t *state, size_t avgs,
                                     double up_thresh, double down_thresh,
                                     uint32_t n_up, uint32_t n_down);
+
+  int dp_ratesync_note_decision (dp_ratesync_state_t *state, int d);
+
+  void dp_ratesync_configure_hold (dp_ratesync_state_t *state, uint32_t hold_k);
 
   int dp_ratesync_set_telemetry (dp_ratesync_state_t *state, dp_tlm_t *tlm,
                               const char *prefix, uint32_t decim);

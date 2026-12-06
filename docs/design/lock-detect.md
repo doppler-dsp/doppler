@@ -272,10 +272,20 @@ This is the D9 rule, defined in the implementation plan table of
 - **It is state.** `hold_k` is a mutator value, so it is in the blob
     (`docs/design/state-serialization.md`, "What goes in the blob"). Nothing else
     about the hold is running state: `n_c` arrives with each look.
-- **Owners.** This PR adds the hold to the detector only. No owner calls
-    `dp_lockdet_step_held` yet. RateSync and symsync are the first callers
-    (row 4); when they call it, their own state carries the owner-side count and
-    their versions bump in that PR.
+- **The count lags its block by one symbol.** This is the declared deviation
+    from the aligned count. The lock block closes at the look that completes
+    it, before that look's decision exists, so the owner's window at a close is
+    the decisions noted since the previous close: the metric block shifted back
+    one symbol. Its transitions differ from the metric block's own by at most
+    one, since the two windows share their interior pairs and differ in one
+    end pair each (`test_ratesync_core`, §17). The threshold is unchanged,
+    because the window still holds `B - 1` pairs.
+- **Unknown reads as not freezing.** A window that is not exactly `B`
+    decisions long (none noted, or too few or too many) has no count, and the
+    look takes the plain step. An owner that never notes decisions keeps the
+    lock it had before the hold existed.
+- **Owners.** RateSync is the first caller (`dp_ratesync_note_decision`); it
+    carries the window and `hold_k` in its blob. symsync is not yet a caller.
 
 What is not measured here: how often a real receiver's blocks fall below `k`.
 That depends on the carrier residual, and it is the owner's measurement.

@@ -105,10 +105,10 @@ _RateSync — symbol-timing recovery on a matched-filter rate cascade._ [More...
 |  int | [**dp\_ratesync\_loop\_configure**](#function-dp_ratesync_loop_configure) ([**ratesync\_loop\_t**](structratesync__loop__t.md) \* l, double bn, double zeta) <br>_Retune the loop; preserves the integrator (and so the lock)._  |
 |  void | [**dp\_ratesync\_loop\_configure\_hold**](#function-dp_ratesync_loop_configure_hold) ([**ratesync\_loop\_t**](structratesync__loop__t.md) \* l, uint32\_t hold\_k) <br>_Set the hold threshold on the lock detector; see_ [_**dp\_ratesync\_configure\_hold()**_](ratesync__core_8h.md#function-dp_ratesync_configure_hold) _, which forwards here._ |
 |  void | [**dp\_ratesync\_loop\_configure\_lock\_raw**](#function-dp_ratesync_loop_configure_lock_raw) ([**ratesync\_loop\_t**](structratesync__loop__t.md) \* l, size\_t avgs, double up\_thresh, double down\_thresh, uint32\_t n\_up, uint32\_t n\_down) <br>_Set the lock detector's geometry; see_ [_**dp\_ratesync\_configure\_lock\_raw()**_](ratesync__core_8h.md#function-dp_ratesync_configure_lock_raw) _, which forwards here._ |
-|  void | [**dp\_ratesync\_loop\_decide**](#function-dp_ratesync_loop_decide) ([**ratesync\_loop\_t**](structratesync__loop__t.md) \* l, int was, int now) <br>_A lock decision's consequence for the state; called from_ [_**ratesync\_loop\_take\_output()**_](ratesync__core_8h.md#function-ratesync_loop_take_output) _on a loop whose owner acquires._ |
+|  void | [**dp\_ratesync\_loop\_decide**](#function-dp_ratesync_loop_decide) ([**ratesync\_loop\_t**](structratesync__loop__t.md) \* l, int was, int now, int frozen) <br>_A lock decision's consequence for the state; called from_ [_**ratesync\_loop\_take\_output()**_](ratesync__core_8h.md#function-ratesync_loop_take_output) _on a loop whose owner acquires._ |
 |  void | [**dp\_ratesync\_loop\_get\_state**](#function-dp_ratesync_loop_get_state) (const [**ratesync\_loop\_t**](structratesync__loop__t.md) \* l, void \* blob) <br>_Serialize the loop's mutable state into_ `blob` _._ |
 |  void | [**dp\_ratesync\_loop\_init**](#function-dp_ratesync_loop_init) ([**ratesync\_loop\_t**](structratesync__loop__t.md) \* l, double sps, size\_t m, double bn, double zeta, int ted) <br>_Initialise a standalone timing loop._  |
-|  int | [**dp\_ratesync\_loop\_lock\_step**](#function-dp_ratesync_loop_lock_step) ([**ratesync\_loop\_t**](structratesync__loop__t.md) \* l) <br>_Close the lock block: step the detector on the block's statistic, held by the decision window's count, then reset the block and the window._  |
+|  int | [**dp\_ratesync\_loop\_lock\_step**](#function-dp_ratesync_loop_lock_step) ([**ratesync\_loop\_t**](structratesync__loop__t.md) \* l, int \* frozen) <br>_Close the lock block: step the detector on the block's statistic, held by the decision window's count, then reset the block and the window._  |
 |  int | [**dp\_ratesync\_loop\_note\_decision**](#function-dp_ratesync_loop_note_decision) ([**ratesync\_loop\_t**](structratesync__loop__t.md) \* l, int d) <br>_Record one carrier-corrected decision in the lock window._  |
 |  void | [**dp\_ratesync\_loop\_reset**](#function-dp_ratesync_loop_reset) ([**ratesync\_loop\_t**](structratesync__loop__t.md) \* l) <br>_Re-seed the loop: integrator, strobe ring, lock detector and the prime countdown. Configuration and cascade geometry are kept._  |
 |  int | [**dp\_ratesync\_loop\_seed**](#function-dp_ratesync_loop_seed) ([**ratesync\_loop\_t**](structratesync__loop__t.md) \* l, double ahead, double rate, int set\_rate) <br>_Seed the loop: say where the symbol clock is and close on it._  |
@@ -1244,13 +1244,14 @@ _A lock decision's consequence for the state; called from_ [_**ratesync\_loop\_t
 void dp_ratesync_loop_decide (
     ratesync_loop_t * l,
     int was,
-    int now
+    int now,
+    int frozen
 ) 
 ```
 
 
 
-
+A frozen look (D9 section 12 row 4) neither declares nor drops the lock, so it does nothing here: it must not count as a miss while acquiring, because a gap would then reset the loop filter that the hold protects. 
 
 **Parameters:**
 
@@ -1258,6 +1259,7 @@ void dp_ratesync_loop_decide (
 * `l` Must be non-NULL. 
 * `was` The lock flag before the decision. 
 * `now` The lock flag after it. 
+* `frozen` Nonzero when the look was frozen (lock\_step's `frozen`). 
 
 
 
@@ -1342,7 +1344,8 @@ Sets the loop filter (update period = one symbol, so `bn` is normalised to the s
 _Close the lock block: step the detector on the block's statistic, held by the decision window's count, then reset the block and the window._ 
 ```C++
 int dp_ratesync_loop_lock_step (
-    ratesync_loop_t * l
+    ratesync_loop_t * l,
+    int * frozen
 ) 
 ```
 
@@ -1357,6 +1360,7 @@ The only close in the loop. Called once per block, at the look that completes it
 
 
 * `l` Must be non-NULL; `lock_stat` must already hold the block. 
+* `frozen` If non-NULL, set to 1 when the look was frozen by the hold (the window was full and short of hold\_k), else 0. The caller passes it to [**dp\_ratesync\_loop\_decide()**](ratesync__core_8h.md#function-dp_ratesync_loop_decide). 
 
 
 

@@ -2520,7 +2520,7 @@ _drive_looks (ratesync_loop_t *l, size_t B, const int *d, size_t n,
           if (n_out)
             n_out[c] = l->dec_n;
           l->lock_stat  = stat[c];
-          const int now = dp_ratesync_loop_lock_step (l);
+          const int now = dp_ratesync_loop_lock_step (l, NULL);
           if (locked_out)
             locked_out[c] = now;
           c++;
@@ -2653,7 +2653,7 @@ test_hold_unknown_count_is_the_plain_step (void)
       if ((k + 1) % B == 0)
         {
           short_.lock_stat = stat[c_short];
-          ls[c_short++]    = dp_ratesync_loop_lock_step (&short_);
+          ls[c_short++]    = dp_ratesync_loop_lock_step (&short_, NULL);
           continue;
         }
       dp_ratesync_loop_note_decision (&short_, d[k]);
@@ -2746,6 +2746,55 @@ test_hold_survives_a_regeometry (void)
   DP_CHECK (l.dec_n == 0 && l.dec_trans == 0 && l.dec_prev == -1);
 }
 
+/* A frozen look is not a miss while acquiring. A gap, a full window with no
+   transitions and lock_stat at zero, is frozen with the hold on: decide()
+   leaves the miss run and the loop filter alone. The same gap with the hold
+   off is a miss, and with n_down = 1 it leaves acquisition, which resets the
+   loop filter the hold exists to protect. */
+static void
+test_hold_frozen_look_does_not_leave_acquisition (void)
+{
+  enum
+  {
+    B = 8
+  };
+  ratesync_loop_t on, off;
+  dp_ratesync_loop_init (&on, 8.0, 2, 0.01, 0.707, RATESYNC_TED_GARDNER);
+  dp_ratesync_loop_configure_lock_raw (&on, B, 0.5, 0.4, 1, 1);
+  dp_ratesync_loop_configure_hold (&on, 5);
+  dp_ratesync_loop_init (&off, 8.0, 2, 0.01, 0.707, RATESYNC_TED_GARDNER);
+  dp_ratesync_loop_configure_lock_raw (&off, B, 0.5, 0.4, 1, 1);
+
+  on.lf.integ      = 0.3;
+  off.lf.integ     = 0.3;
+  const int state0 = on.state;
+
+  for (size_t j = 0; j < B; j++)
+    {
+      dp_ratesync_loop_note_decision (&on, 0);
+      dp_ratesync_loop_note_decision (&off, 0);
+    }
+
+  on.lock_stat  = 0.0;
+  off.lock_stat = 0.0;
+
+  int       frozen = 0;
+  const int was    = on.lock.locked;
+  const int now    = dp_ratesync_loop_lock_step (&on, &frozen);
+  DP_CHECK (frozen == 1 && now == 0);
+  dp_ratesync_loop_decide (&on, was, now, frozen);
+  DP_CHECK (on.state == state0);
+  DP_CHECK (on.miss_run == 0);
+  DP_CHECK (on.lf.integ == 0.3);
+
+  int       frozen_off = 0;
+  const int now_off    = dp_ratesync_loop_lock_step (&off, &frozen_off);
+  DP_CHECK (frozen_off == 0 && now_off == 0);
+  dp_ratesync_loop_decide (&off, 0, now_off, frozen_off);
+  DP_CHECK (off.state == RATESYNC_ACQUIRING);
+  DP_CHECK (off.lf.integ != 0.3);
+}
+
 int
 main (int argc, char **argv)
 {
@@ -2787,6 +2836,7 @@ main (int argc, char **argv)
   test_hold_unknown_count_is_the_plain_step ();
   test_hold_window_state_roundtrip_and_refusals ();
   test_hold_survives_a_regeometry ();
+  test_hold_frozen_look_does_not_leave_acquisition ();
 
   DP_TEST_END ("test_ratesync_core");
 }

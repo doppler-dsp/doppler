@@ -5,6 +5,7 @@
 #include <limits.h>
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 #define CLOSE(a, b, tol) (fabs ((a) - (b)) < (tol))
 
@@ -119,6 +120,149 @@ test_ratio_sizing (void)
     DP_CHECK (dp_det_ratio_block_len (3.18e8, 0.0, 1e-3, 0.99, 64) == 2);
   }
   DP_CHECK (isnan (dp_det_ratio_threshold (0.0, 31)));
+  return 0;
+}
+
+/* ── The two-sample lock sizer and the transition hold (D9 §12 row 1) ──────
+ * Pins: the rectangle at 3.37 dB (H1 mean 0.462, H0 S(0) 0.914, pd 0.99)
+ * gives B = 126, threshold 0.2636, n_up 2, n_down 3. Symsync's convention
+ * (mean 0.440, S(0) 1.3426, pd 0.9) gives its 133 and 0.311. The hold's
+ * gap tail at B = 126, Pe = 0.019 is 8.46e-5 at k = 19 and 3.9e-4 at k = 18.
+ * The design's target is alpha = 5e-4 (measurements log, D9 §12): the
+ * smallest k meeting it at Pe = 0.019 is 17, and k = 19 is the choice whose
+ * Pe ceiling, the largest Pe with tail(19) <= alpha, sits at 0.02378. The
+ * pins are the design's own rule, not a target chosen for the test.
+ * Sabotage: the tail under independent flips, 2 Pe (1 - Pe) per pair, gives
+ * a far smaller tail and a smaller threshold, which the alpha pin refuses. ─
+ */
+static int
+test_onmid_sizer (void)
+{
+  dp_det_onmid_t z = dp_det_size_onmid (0.462, 0.914, 1e-3, 0.99, 1e-6);
+  DP_CHECK (z.avgs == 126);
+  DP_CHECK (CLOSE (z.threshold, 0.2636, 2e-4));
+  DP_CHECK (z.n_up == 2 && z.n_down == 3);
+
+  z = dp_det_size_onmid (0.440, 1.3426, 1e-3, 0.9, 1e-6);
+  DP_CHECK (z.avgs == 133);
+  DP_CHECK (CLOSE (z.threshold, 0.311, 1e-3));
+
+  /* Refusals: out-of-range arguments are not sized, and say so with
+   * avgs == 0. */
+  DP_CHECK (dp_det_size_onmid (0.0, 0.914, 1e-3, 0.99, 1e-6).avgs == 0);
+  DP_CHECK (dp_det_size_onmid (0.462, 0.914, 0.99, 0.5, 1e-6).avgs == 0);
+  DP_CHECK (dp_det_size_onmid (0.462, 0.914, 1e-3, 0.99, 1.5).avgs == 0);
+  return 0;
+}
+
+/* Independent of the DP: enumerate every error pattern of B decisions,
+ * weight each by pe^errors (1 - pe)^(B - errors), and count its adjacent
+ * flips. That is the exact gap law the DP computes, with no shared code.
+ * B <= 14 keeps 2^B small; the DP and the enumeration agree to rounding. */
+static int
+test_transition_enumeration (void)
+{
+  static const size_t Bs[]  = { 2, 3, 5, 8, 12, 14 };
+  static const double pes[] = { 0.019, 0.1, 0.4 };
+  for (size_t bi = 0; bi < sizeof Bs / sizeof Bs[0]; bi++)
+    for (size_t pi = 0; pi < sizeof pes / sizeof pes[0]; pi++)
+      {
+        size_t B         = Bs[bi];
+        double pe        = pes[pi];
+        double tail[16]  = { 0 }; /* tail[k] = P(N_c >= k), k < B */
+        double count[16] = { 0 };
+        for (unsigned long m = 0; m < (1ul << B); m++)
+          {
+            int    e  = __builtin_popcountl (m);
+            double pr = 1.0;
+            for (int i = 0; i < e; i++)
+              pr *= pe;
+            for (size_t i = 0; i < B - (size_t)e; i++)
+              pr *= 1.0 - pe;
+            unsigned long flips = (m ^ (m >> 1)) & ((1ul << (B - 1)) - 1);
+            count[__builtin_popcountl (flips)] += pr;
+          }
+        for (size_t k = B; k-- > 0;)
+          tail[k] = count[k] + (k + 1 < B ? tail[k + 1] : 0.0);
+        for (size_t k = 0; k < B; k++)
+          DP_CHECK (CLOSE (
+              dp_det_transition_tail (B, pe, (uint32_t)k, DP_DET_TRANS_GAP),
+              tail[k], 1e-12));
+      }
+  return 0;
+}
+
+static int
+test_transition_hold (void)
+{
+  DP_CHECK (CLOSE (dp_det_transition_tail (126, 0.019, 19, DP_DET_TRANS_GAP),
+                   8.46e-5, 2e-7));
+  DP_CHECK (CLOSE (dp_det_transition_tail (126, 0.019, 18, DP_DET_TRANS_GAP),
+                   3.918e-4, 5e-7));
+  /* Data: a fair block is almost never held. */
+  DP_CHECK (dp_det_transition_tail (126, 0.019, 19, DP_DET_TRANS_DATA)
+            < 1e-12);
+
+  uint32_t k    = 0;
+  double   miss = 0.0;
+  /* The design's rule at alpha = 5e-4: the smallest k at Pe = 0.019 is 17,
+   * and k = 19 is the choice whose ceiling is 0.02378 (the largest Pe at
+   * which tail(19) still meets alpha). The bracket pins the ceiling. */
+  DP_CHECK (dp_det_transition_threshold (126, 0.019, 5e-4, &k, &miss)
+            == DP_OK);
+  DP_CHECK (k == 17);
+  DP_CHECK (dp_det_transition_tail (126, 0.02377, 19, DP_DET_TRANS_GAP)
+            <= 5e-4);
+  DP_CHECK (dp_det_transition_tail (126, 0.02379, 19, DP_DET_TRANS_GAP)
+            > 5e-4);
+  /* Unreachable target: no k meets both sides; the miss is reported. */
+  DP_CHECK (dp_det_transition_threshold (4, 0.4, 1e-12, &k, &miss)
+            == DP_ERR_INVALID);
+  DP_CHECK (miss > 0.0);
+  /* The bisection must agree with a scan over every k on the public tails:
+   * the smallest k meeting both sides, and the minimal worst-side miss on
+   * refusal. The grid spans small and paper-sized blocks, and both regimes
+   * of the target. */
+  {
+    static const size_t Bs[]  = { 2, 4, 33, 126 };
+    static const double Pes[] = { 0.019, 0.1, 0.4 };
+    static const double Ts[]  = { 1e-4, 1e-2, 1e-12 };
+    for (size_t i = 0; i < sizeof Bs / sizeof Bs[0]; i++)
+      for (size_t j = 0; j < sizeof Pes / sizeof Pes[0]; j++)
+        for (size_t q = 0; q < sizeof Ts / sizeof Ts[0]; q++)
+          {
+            size_t B  = Bs[i];
+            double pe = Pes[j], t = Ts[q];
+            int    want_k    = -1;
+            double want_miss = 2.0;
+            for (uint32_t k = 0; k < B; k++)
+              {
+                double f = dp_det_transition_tail (B, pe, k, DP_DET_TRANS_GAP);
+                double g
+                    = dp_det_transition_tail (B, pe, k, DP_DET_TRANS_DATA);
+                double worst = f > g ? f : g;
+                if (want_k < 0 && f <= t && g <= t)
+                  want_k = (int)k;
+                if (worst < want_miss)
+                  want_miss = worst;
+              }
+            uint32_t got_k    = 0;
+            double   got_miss = -1.0;
+            int rc = dp_det_transition_threshold (B, pe, t, &got_k, &got_miss);
+            if (want_k >= 0)
+              {
+                DP_CHECK (rc == DP_OK && (int)got_k == want_k);
+              }
+            else
+              {
+                DP_CHECK (rc == DP_ERR_INVALID);
+                DP_CHECK (CLOSE (got_miss, want_miss, 1e-12));
+              }
+          }
+  }
+  /* Argument range. */
+  DP_CHECK (dp_det_transition_tail (1, 0.019, 1, DP_DET_TRANS_GAP) < 0.0);
+  DP_CHECK (dp_det_transition_tail (126, 0.019, 200, DP_DET_TRANS_GAP) < 0.0);
   return 0;
 }
 
@@ -910,6 +1054,9 @@ main (void)
   }
 
   DP_CHECK (test_ratio_sizing () == 0);
+  DP_CHECK (test_onmid_sizer () == 0);
+  DP_CHECK (test_transition_enumeration () == 0);
+  DP_CHECK (test_transition_hold () == 0);
 
   DP_TEST_END ("test_detection_core");
 }

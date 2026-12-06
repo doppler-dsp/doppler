@@ -971,3 +971,21 @@ target_include_directories(validate_wfm_synth_ofdm_noise
 target_link_libraries(validate_wfm_synth_ofdm_noise PRIVATE doppler_lib_static ${DP_MATH_LIBRARY})
 add_test(NAME validate_wfm_synth_ofdm_noise
          COMMAND validate_wfm_synth_ofdm_noise --check)
+
+# D9 §12 row 7: the two-sample on/mid lock statistic's moments and block-mean
+# validity grid (run on purpose with `grid T` / `moments N`; the --check run
+# is the CTest gate).
+add_executable(detection_onmid ${CMAKE_CURRENT_SOURCE_DIR}/detection_onmid.c)
+target_include_directories(detection_onmid
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/tests)
+target_link_libraries(detection_onmid PRIVATE doppler_lib_static ${DP_MATH_LIBRARY})
+add_test(NAME detection_onmid COMMAND detection_onmid --check)
+
+# The RRC matched-filter key of the same sizer (D9 §12 row 7): run on purpose
+# for the validity table, not a CTest gate.
+add_executable(detection_rrc ${CMAKE_CURRENT_SOURCE_DIR}/detection_rrc.c)
+target_include_directories(detection_rrc
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/tests)
+target_link_libraries(detection_rrc PRIVATE doppler_lib_static ${DP_MATH_LIBRARY})

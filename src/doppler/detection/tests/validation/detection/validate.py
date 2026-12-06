@@ -20,6 +20,7 @@ The split is deliberate and the report says which numbers came from which.
 
 from __future__ import annotations
 
+import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -1151,6 +1152,25 @@ def review(d: Data) -> None:
         "that `det_q_inv` is signed — so a caller who clamps its negative "
         "branch, which reads as defensive, halves every dwell it sizes.",
     )
+    R.find(
+        "rrc_finite_block_variance",
+        "CONFIRMED",
+        "On the RRC key (matched filter, beta 0.35, 10 dB) the sizer "
+        "understates Pfa at small B: 1.39e-3 at B = 33, interval "
+        "[1.28, 1.51]e-3; the 95% upper bound is above 1.2 for B = 2 to 160 "
+        "and about 1 from B = 320. Two causes contribute, and this report "
+        "does not split them. (i) The block mean's variance at finite B, "
+        "B Var = S(0) - (2/B) sum k gamma_k, sits above S(0) because the RRC "
+        "lags are strongly negative (gamma_1/gamma_0 = -0.23); at the "
+        "measured variance a Gaussian predicts 1.24 at B = 33. (ii) A "
+        "heavier-than-Gaussian tail of the block mean at small B: the "
+        "measured excess kurtosis is +0.08 at B = 33, and its first "
+        "Edgeworth term alone gives 1.49 there. Skew is -0.004, which rules "
+        "out asymmetry and nothing more. The sizer never sees the pulse, so "
+        "it cannot refuse by pulse, and the fix needs the caller's pulse "
+        "statistics. Open: "
+        "[#3571](https://github.com/doppler-dsp/doppler/issues/3571).",
+    )
 
 
 # ── 4. limits ─────────────────────────────────────────────────────────
@@ -1288,6 +1308,668 @@ def limits(d: Data) -> None:
 # ── build ─────────────────────────────────────────────────────────────
 
 
+# ── 3. the two-sample lock sizer ──────────────────────────────────────
+#
+# `dp_det_size_onmid()` sizes a block-mean lock from a mean and an S(0), and
+# the claim is that its Gaussian threshold delivers the target false-alarm
+# and miss rates. The measurements come from two harnesses in
+# native/validation/, whose raw stdout is committed under data/sizer_*.txt:
+#
+#   detection_onmid grid 1000000 1 2 3 4 8 12 16 28 33 48 63 80 100 126 160
+#   detection_onmid moments 20000000
+#   validate_symsync_lock grid 200 2000 1 2 4 8 16 33 64 100 133 160
+#   validate_symsync_lock moments 200 200000
+#   validate_symsync_lock wander 200 200000
+#
+# The I&D model has no feedback loop, so its grid pools blocks over one
+# stream. The symsync loop wanders under noise, so its grid pools blocks over
+# independent replicates, and its CI comes from the spread of the replicate
+# ratios. A ratio is one-sided: only the upper 95% bound can break the 1.2
+# limit, because a conservative sizer is not invalid.
+
+SIZER_LIMIT = 1.2
+_SIZER_ROW = re.compile(
+    r"^\s*(\d+)\s+([+-]?[\d.]+)\s+([\d.e+-]+)\s+([\d.]+) \[([\d.]+),([\d.]+)\]"
+    r"\s+([+-]?[\d.]+)\s+([\d.]+)\s+([\d.]+) \[([\d.]+),([\d.]+)\]"
+)
+
+
+def _sizer_grid(path: Path) -> dict[str, list[dict[str, float]]]:
+    """Parse one grid's stdout into rows, keyed by H1 convention.
+
+    The I&D grid has no convention header, so its rows land under ``iid``.
+    """
+    out: dict[str, list[dict[str, float]]] = {}
+    conv = "iid"
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if "TOTAL H1" in line:
+            conv = "TOTAL"
+        elif "PER-RAIL H1" in line:
+            conv = "PER-RAIL"
+        m = _SIZER_ROW.match(line)
+        if m:
+            out.setdefault(conv, []).append(
+                {
+                    "B": float(m.group(1)),
+                    "pfa": float(m.group(4)),
+                    "pfa_lo": float(m.group(5)),
+                    "pfa_hi": float(m.group(6)),
+                    "miss": float(m.group(9)),
+                    "miss_lo": float(m.group(10)),
+                    "miss_hi": float(m.group(11)),
+                }
+            )
+    return out
+
+
+def _sizer_moments(path: Path) -> dict[str, dict[str, str]]:
+    """The moments block of ``validate_symsync_lock moments``, by name."""
+    out: dict[str, dict[str, str]] = {}
+    name = ""
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.startswith("H0") or line.startswith("H1"):
+            name = line.split("  ")[0].strip()
+            out[name] = {}
+        elif name and "mean of replicate means" in line:
+            out[name]["mean"] = line.split("means")[1].strip()
+        elif name and "short-lag" in line:
+            out[name]["short"] = line.split(")")[-1].strip()
+        elif name and "low-freq" in line:
+            out[name]["low"] = line.split("means)")[-1].strip()
+    return out
+
+
+def _ratio(row: dict[str, float] | None, k: str, lo: str, hi: str) -> str:
+    """One table cell: a point ratio and its 95% interval, or a dash."""
+    if row is None:
+        return "—"
+    return f"{row[k]:.3f} [{row[lo]:.3f}, {row[hi]:.3f}]"
+
+
+def _sec_sizer() -> None:
+    iid = _sizer_grid(HERE / "data" / "sizer_iid_grid.txt")["iid"]
+    sym = _sizer_grid(HERE / "data" / "sizer_symsync_grid.txt")
+    mom = _sizer_moments(HERE / "data" / "sizer_symsync_moments.txt")
+    wander = (HERE / "data" / "sizer_symsync_wander.txt").read_text(
+        encoding="utf-8"
+    )
+    fit = re.search(r"S_short\s+([\d.]+)\s+sigma_w\^2\s+([\d.e-]+)", wander)
+    assert fit is not None, "wander fit line missing from data/"
+    # The table's own se column, for a weighted fit: unweighted OLS hides
+    # how much the slope's sign depends on the short-B points.
+    tab = np.array(
+        [
+            [float(m.group(1)), float(m.group(2)), float(m.group(3))]
+            for m in re.finditer(
+                r"^\s*(\d+)\s+([\d.]+)\s+([\d.]+)\s*$", wander, re.M
+            )
+        ]
+    )
+    x, y, e = tab[:, 0], tab[:, 1], tab[:, 2]
+    X = np.vstack([np.ones_like(x), x]).T
+    W = np.diag(1.0 / e**2)
+    cov = np.linalg.inv(X.T @ W @ X)
+    beta = cov @ X.T @ W @ y
+    chi2 = float((((y - X @ beta) / e) ** 2).sum() / (len(x) - 2))
+
+    R.md("## 3. The two-sample lock sizer — `dp_det_size_onmid`")
+    R.md()
+    R.md(
+        "The sizer's Gaussian threshold must deliver the target Pfa "
+        "(`10⁻³`) and miss (`1 − pd`) at every block length it can be asked "
+        "for. Two models are measured: the I&D model, with the sizer's own "
+        "mean and S(0) (`0.462`, `0.914`, `pd 0.99`), and symsync's key "
+        "(`0.440`, `1.3426`, `pd 0.9`). Both are one-sided: the 95% upper "
+        "bound is the limit, at `1.2`."
+    )
+    R.md()
+    R.md(
+        "The grids do not call the sizer. They measure the Gaussian tails "
+        "directly, at `t0(B) = z(pfa)·√(S0/B)` for Pfa and "
+        "`t1(B) = μ + z(pd)·√(S0/B)` for miss, with `z` from "
+        "`dp_det_q_inv`. That is a bound on the sizer, not a run of it. "
+        "The sizer's one threshold is `μ·z(pfa)/(z(pfa) − z(pd))`, which "
+        "equals `t0(n*)` at the real-valued dwell `n*`, and `B = ⌈n*⌉ ≥ n*`. "
+        "So `t0(B) ≤ threshold ≤ t1(B)` at every `B` the sizer returns, "
+        "and the measured upper bounds on the tails at `t0(B)` and `t1(B)` "
+        "bound the sizer's Pfa and miss from above."
+    )
+    R.md()
+    R.md(
+        "The table is printed by the harness commands in the header of "
+        "this section. The I&D rows pool 10⁶ blocks over one stream; the "
+        "symsync rows pool 2000 blocks over each of 200 independent "
+        "replicates, and their CI is from the spread of the replicate "
+        "ratios."
+    )
+    R.md()
+    rows = []
+    for r in iid:
+        B = int(r["B"])
+        srow = next((x for x in sym["TOTAL"] if int(x["B"]) == B), None)
+        prow = next((x for x in sym["PER-RAIL"] if int(x["B"]) == B), None)
+        rows.append(
+            [
+                str(B),
+                _ratio(r, "pfa", "pfa_lo", "pfa_hi"),
+                _ratio(r, "miss", "miss_lo", "miss_hi"),
+                _ratio(srow, "pfa", "pfa_lo", "pfa_hi"),
+                _ratio(srow, "miss", "miss_lo", "miss_hi"),
+                _ratio(prow, "miss", "miss_lo", "miss_hi"),
+            ]
+        )
+    R.table(
+        [
+            "B",
+            "I&D Pfa ratio [95%]",
+            "I&D miss ratio [95%]",
+            "symsync Pfa ratio [95%]",
+            "symsync miss, TOTAL [95%]",
+            "symsync miss, PER-RAIL [95%]",
+        ],
+        rows,
+    )
+    R.md(
+        "![Figure 2 — lock sizer validity: measured over target against "
+        "B, both one-sided, with the 1.2 limit. Printed by "
+        "`make validate-py VALIDATORS=src/doppler/detection/tests/"
+        "validation/detection/validate.py`.](sizer_validity.png)"
+    )
+    R.md()
+    R.md(
+        "![Figure 1 — the block-mean PDF at B = 126: H0 noise only and H1 "
+        "random data, against the analytic Gaussians (H0; H1 with its own "
+        "S(0)/B; and the sizer's model with the H0 variance), with the "
+        "threshold and the Pfa and Pd areas shaded. The sizer sizes Pd with "
+        "the H0 variance, so it is conservative. Printed by "
+        "`native/validation/detection_onmid hist 126 2000000`, then "
+        "`make validate-py VALIDATORS=src/doppler/detection/tests/"
+        "validation/detection/validate.py`.](sizer_pdf_B126.png)"
+    )
+    R.md()
+    R.md(
+        "![Figure 3 — the transition count of a gap block at B = 126: the "
+        "exact two-state tail against Monte Carlo at Pe = 0.019 and at the "
+        "ceiling 0.02378, with k = 19 and the design's alpha line marked "
+        "(read from the design page). Printed by "
+        "`native/validation/detection_onmid transition 126 5000000 0.019 "
+        "0.02378`, then the same validator.](sizer_transition_B126.png)"
+    )
+    R.md()
+    R.md("**Symsync's wander, measured.**")
+    R.md()
+    for name in ("H0 noise-only", "H1 TOTAL 10dB", "H1 PERRAIL 10dB"):
+        if name in mom:
+            R.md(
+                f"- {name}: mean of replicate means {mom[name]['mean']}; "
+                f"S(0) short-lag {mom[name]['short']}; low-frequency "
+                f"{mom[name]['low']}."
+            )
+    R.md()
+    R.md(
+        "The B-line fit, `B·Var(block mean) = S_short + σ_w²·B`, has "
+        f"intercept S_short {fit.group(1)} (weighted: {beta[0]:.4f} ± "
+        f"{np.sqrt(cov[0, 0]):.4f}) and slope σ_w² {fit.group(2)} "
+        f"(weighted: {beta[1]:.1e} ± {np.sqrt(cov[1, 1]):.1e}, "
+        f"χ²/dof {chi2:.1f}, so the replicate errors are understated). "
+        "The slope is not resolved at `B ≤ 160`. The low-frequency S(0) "
+        "is not resolved on this grid; see the symsync issue."
+    )
+    R.md()
+
+    # One-sided limits: every upper bound below the 1.2 line.
+    iid_pfa_hi = max(r["pfa_hi"] for r in iid)
+    iid_miss_hi = max(r["miss_hi"] for r in iid)
+    sym_pfa_hi = max(r["pfa_hi"] for r in sym["TOTAL"])
+    sym_miss_hi_t = max(r["miss_hi"] for r in sym["TOTAL"])
+    sym_miss_hi_p = max(r["miss_hi"] for r in sym["PER-RAIL"])
+    R.limit(
+        iid_pfa_hi <= SIZER_LIMIT,
+        f"the I&D Gaussian Pfa at t0(B) bounds the sizer's Pfa, one-sided: "
+        f"every 95% upper bound for "
+        f"B = {int(iid[0]['B'])}..{int(iid[-1]['B'])} is at most "
+        f"{SIZER_LIMIT} × target (worst {iid_pfa_hi:.3f})",
+    )
+    R.limit(
+        iid_miss_hi <= SIZER_LIMIT,
+        f"the I&D Gaussian miss at t1(B) bounds the sizer's miss, one-sided: "
+        f"every 95% upper bound is at most "
+        f"{SIZER_LIMIT} × target (worst {iid_miss_hi:.3f})",
+    )
+    R.limit(
+        sym_pfa_hi <= SIZER_LIMIT,
+        f"symsync's key, Pfa one-sided: every 95% upper bound over the "
+        f"replicate CI is at most {SIZER_LIMIT} × target (worst "
+        f"{sym_pfa_hi:.3f}, B = 160)",
+    )
+    R.limit(
+        sym_miss_hi_t <= SIZER_LIMIT,
+        f"symsync's key, miss under TOTAL H1, one-sided: worst upper bound "
+        f"{sym_miss_hi_t:.3f}",
+    )
+    R.limit(
+        sym_miss_hi_p <= SIZER_LIMIT,
+        f"symsync's key, miss under PER-RAIL H1, one-sided: worst upper "
+        f"bound {sym_miss_hi_p:.3f}",
+    )
+    R.md()
+    _sec_sizer_rrc()
+    R.md()
+
+    if R.write:
+        _sizer_figure(
+            iid, sym, _sizer_grid(HERE / "data" / "sizer_rrc_grid.txt")["iid"]
+        )
+        _sizer_pdf_figure()
+        _sizer_transition_figure()
+
+
+#: The RRC key's measured B = 33 Pfa-ratio band (the 95% interval), pinned so
+#: that a change in the harness moves this limit visibly rather than silently.
+RRC_B33_LO, RRC_B33_HI = 1.275, 1.505
+
+
+def _gauss_ratio(
+    B: int, var_b: float, s0: float, kurtosis: float | None = None
+) -> float:
+    """Pfa ratio of a block-mean threshold under a Gaussian at ``var_b``.
+
+    The threshold is the sizer's ``z(pfa) sqrt(S0 / B)``, and the block mean
+    is taken to have variance ``var_b / B`` (the measured ``B·Var``). With
+    ``kurtosis``, the first Edgeworth term adds ``phi(z) (kappa4/24) He3(z)``
+    to the Gaussian tail, which is the first correction for a symmetric but
+    heavy-tailed mean.
+
+    >>> round(_gauss_ratio(33, 0.5616, 0.5387), 2)
+    1.24
+    """
+    from math import erfc, exp, pi, sqrt
+
+    z = 3.0902323 * sqrt(s0 / var_b)
+    tail = 0.5 * erfc(z / sqrt(2.0))
+    if kurtosis is not None:
+        tail += (
+            exp(-z * z / 2.0)
+            / sqrt(2.0 * pi)
+            * kurtosis
+            / 24.0
+            * (z**3 - 3.0 * z)
+        )
+    return tail / 1e-3
+
+
+def _sec_sizer_rrc() -> None:
+    """The RRC key (matched filter, beta 0.35): moments, sizer, the t(B) grid.
+
+    The statistic is the library's RRC pulse at 10 dB in the matched-filter
+    convention the sizer's noise model states; the harness is
+    native/validation/detection_rrc.c. Its moments and the sizer's own B and
+    threshold come from the grid file's header, and the grid rows are the
+    same t0(B) / t1(B) as the I&D key's. The limits here are pins on what was
+    measured (see the two RRC limits below), not certifications: the measured
+    bound is above 1.2 for B = 2 to 160, and that is stated in the finding
+    `rrc_finite_block_variance`.
+    """
+    path = HERE / "data" / "sizer_rrc_grid.txt"
+    text = path.read_text(encoding="utf-8")
+    rows = _sizer_grid(path)["iid"]
+    mean = re.search(r"# H1 mean ([\d.]+) \(se ([\d.]+)\)", text)
+    s0 = re.search(r"# H0 S\(0\) (?:replicate )?([\d.]+) \(se ([\d.]+)", text)
+    sizer = re.search(r"# sizer .*?\): B (\d+), threshold ([\d.]+)", text)
+    assert mean and s0 and sizer, "RRC moments or sizer line missing"
+    over = [int(r["B"]) for r in rows if r["pfa_hi"] > SIZER_LIMIT]
+    worst = max(r["pfa_hi"] for r in rows)
+    R.md(
+        "### The RRC key — `β = 0.35`, matched filter, 10 dB\n\n"
+        "Printed by `detection_rrc grid 400000 1 2 3 4 8 12 16 28 33 48 63 "
+        "80 100 126 160` (`data/sizer_rrc_grid.txt`), and the tail by "
+        "`detection_rrc grid 200000 320 640 1280` "
+        "(`data/sizer_rrc_tail.txt`). "
+        "The grid's RNG seeds depend on each B's position in that list, so "
+        "a different list reproduces each B with different draws. "
+        "`detection_rrc` is run on purpose and is not a CTest gate. "
+        "RRC is a selectable pulse of `MpskReceiver` (β = 0.35, span 8 by "
+        "default); its default pulse is the I&D one. The moments, measured by "
+        "`detection_rrc` over 4 × 10⁶ symbols: H1 mean "
+        f"`{mean.group(1)}` (se {mean.group(2)}), and H0 `S(0) = Σₖ γₖ` "
+        f"`{s0.group(1)}` (se {s0.group(2)}). The sizer, fed those moments, "
+        f"returns `B = {sizer.group(1)}` and threshold `{sizer.group(2)}`, "
+        "the D9 pin."
+    )
+    R.md()
+    b33 = next(r for r in rows if int(r["B"]) == 33)
+    tail = _sizer_grid(HERE / "data" / "sizer_rrc_tail.txt")["iid"]
+    R.limit(
+        RRC_B33_LO <= b33["pfa"] <= RRC_B33_HI,
+        f"the RRC key's Pfa ratio at B = 33 stays in its measured band "
+        f"[{RRC_B33_LO}, {RRC_B33_HI}] ({R.ref('rrc_finite_block_variance')}"
+        f", #3571). The band is pinned to the measured interval; it goes red "
+        f"only when the data is regenerated, since detection_rrc is run on "
+        f"purpose and is not a CTest gate",
+    )
+    R.limit(
+        max(r["pfa_hi"] for r in tail) <= SIZER_LIMIT,
+        f"the RRC key's Pfa, one-sided: every 95% upper bound for B = "
+        f"{int(min(r['B'] for r in tail))}..{int(max(r['B'] for r in tail))}"
+        f" is at most {SIZER_LIMIT} × target (worst "
+        f"{max(r['pfa_hi'] for r in tail):.3f}); the bound is above that for "
+        f"B = 2..160 ({R.ref('rrc_finite_block_variance')}, #3571)",
+    )
+    R.md(
+        "The one-sided 95% upper bound on the Pfa ratio is above `1.2` at "
+        f"{len(over)} of {len(rows)} grid points, from B = {min(over)} to "
+        f"B = {max(over)}, and its worst value is `{worst:.2f}`. So the "
+        "Gaussian sizing under-states Pfa for this pulse at every block "
+        "length measured, not from a floor upward. The sizer's `S(0)/B` form "
+        "also omits the finite-block term `2Σₖ k·γₖ/B²`, which accounts for "
+        "part of the excess at small B (about 1.18 at B = 33); it does not "
+        "account for all of it. The decision, whether the sizer refuses "
+        "below some B for this pulse or takes the finite-block term, is open "
+        "and is not in this table's limits."
+    )
+    R.md()
+    table = []
+    for r in rows:
+        table.append(
+            [
+                str(int(r["B"])),
+                _ratio(r, "pfa", "pfa_lo", "pfa_hi"),
+                _ratio(r, "miss", "miss_lo", "miss_hi"),
+            ]
+        )
+    R.table(["B", "RRC Pfa ratio [95%]", "RRC miss ratio [95%]"], table)
+    R.md()
+    R.md(
+        "The two causes, from the variance check's own numbers. A "
+        "Gaussian at the measured block variance `B·Var` "
+        "(`data/sizer_rrc_varcheck.txt`) gives the second column. The "
+        "third adds the first Edgeworth term from the measured excess "
+        "kurtosis, at the B values the grid also measures (8, 16, 33 and "
+        "160; the check prints 64 and 100 as well, but the grid has no "
+        "row there). Each kurtosis carries the standard error the check "
+        "prints beside it, `sqrt(24/n)`: 0.031 at B = 160, so the third "
+        "column is only as precise as that. The B = 160 kurtosis, 0.088, "
+        "is the noisiest point. Against the measured intervals, the two- "
+        "term column falls inside them at B = 8 (2.45 in [2.31, 2.62]) "
+        "and B = 16 (1.78 in [1.60, 1.86]), reaches the upper edge at B = "
+        "33 (1.49 against [1.28, 1.51]), and lies above the interval at B "
+        "= 160 (1.42 against [1.03, 1.24]), where the kurtosis is least "
+        "precise. So the two causes together reproduce the small-B "
+        "excess; neither alone does, and the split between them is not "
+        "measured."
+    )
+    R.md()
+    vc_text = (HERE / "data" / "sizer_rrc_varcheck.txt").read_text(
+        encoding="utf-8"
+    )
+    varB = {
+        int(m.group(1)): float(m.group(2))
+        for m in re.finditer(
+            r"^\s*(\d+)\s+([\d.]+)\s+[\d.]+\s+[\d.]+\s+[+-][\d.]+\s*$",
+            vc_text,
+            re.M,
+        )
+    }
+    kurt = {
+        int(m.group(1)): float(m.group(2))
+        for m in re.finditer(
+            r"block mean at B = (\d+): skewness [+-][\d.]+, excess kurtosis "
+            r"([+-][\d.]+)",
+            vc_text,
+        )
+    }
+    S0 = float(s0.group(1))
+    cmp_rows = []
+    for r in rows:
+        B = int(r["B"])
+        if B not in varB or B not in (8, 16, 33, 48, 64, 160):
+            continue
+        g = _gauss_ratio(B, varB[B], S0)
+        e = _gauss_ratio(B, varB[B], S0, kurt[B]) if B in kurt else None
+        cmp_rows.append(
+            [
+                str(B),
+                _ratio(r, "pfa", "pfa_lo", "pfa_hi"),
+                f"{g:.2f}",
+                "—" if e is None else f"{e:.2f}",
+            ]
+        )
+    R.table(
+        [
+            "B",
+            "RRC Pfa ratio [95%] (measured)",
+            "Gaussian at measured variance",
+            "+ first Edgeworth term",
+        ],
+        cmp_rows,
+    )
+
+
+def _sizer_figure(
+    iid: list[dict[str, float]],
+    sym: dict[str, list[dict[str, float]]],
+    rrc: list[dict[str, float]],
+) -> None:
+    """Figure 2: measured over target against B, with the 1.2 line."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    fig, (ax_fa, ax_ms) = plt.subplots(1, 2, figsize=(10, 4), sharex=True)
+    series = [
+        (ax_fa, "I&D Pfa", iid, "pfa", "pfa_lo", "pfa_hi", "C0", "o"),
+        (
+            ax_fa,
+            "symsync Pfa",
+            sym["TOTAL"],
+            "pfa",
+            "pfa_lo",
+            "pfa_hi",
+            "C1",
+            "s",
+        ),
+        (ax_fa, "RRC Pfa", rrc, "pfa", "pfa_lo", "pfa_hi", "C2", "D"),
+        (ax_ms, "I&D miss", iid, "miss", "miss_lo", "miss_hi", "C0", "o"),
+        (ax_ms, "RRC miss", rrc, "miss", "miss_lo", "miss_hi", "C2", "D"),
+        (
+            ax_ms,
+            "symsync miss, TOTAL",
+            sym["TOTAL"],
+            "miss",
+            "miss_lo",
+            "miss_hi",
+            "C1",
+            "s",
+        ),
+        (
+            ax_ms,
+            "symsync miss, PER-RAIL",
+            sym["PER-RAIL"],
+            "miss",
+            "miss_lo",
+            "miss_hi",
+            "C2",
+            "^",
+        ),
+    ]
+    for ax, label, rows, k, lo, hi, color, marker in series:
+        x = [r["B"] for r in rows]
+        y = [r[k] for r in rows]
+        yerr = [
+            [r[k] - r[lo] for r in rows],
+            [r[hi] - r[k] for r in rows],
+        ]
+        ax.errorbar(
+            x,
+            y,
+            yerr=yerr,
+            fmt=marker + "-",
+            color=color,
+            capsize=2,
+            label=label,
+            markersize=4,
+        )
+    for ax, title in (
+        (ax_fa, "false alarm: measured / target"),
+        (ax_ms, "miss: measured / target"),
+    ):
+        ax.axhline(SIZER_LIMIT, color="k", ls="--", lw=1)
+        ax.axhline(1.0, color="0.6", ls=":", lw=1)
+        ax.set_xlabel("block length B (symbols)")
+        ax.set_title(title)
+        ax.set_ylim(0, 1.5)
+        ax.legend(fontsize=8)
+    ax_fa.set_ylabel("ratio, point with 95% CI")
+    fig.suptitle("Lock sizer validity: the dashed line is the 1.2 limit")
+    fig.tight_layout()
+    fig.savefig(HERE / "sizer_validity.png", dpi=110)
+    plt.close(fig)
+
+
+DESIGN_PAGE = (
+    HERE.parents[5] / "docs" / "design" / "async-dsss-receiver-measurements.md"
+)
+
+
+def _design_alpha() -> float:
+    """The gap-block false-update target, read from the design page.
+
+    The design states it once, as ``α = m × 10⁻ᵉ`` beside "a false update on
+    a gap block". Parsing that sentence keeps the figure's line and the
+    design's target from drifting apart.
+    """
+    text = DESIGN_PAGE.read_text(encoding="utf-8")
+    pat = (
+        r"false update on a gap block of at most `α = ([\d.]+) × 10⁻"
+        r"([⁰¹²³⁴⁵⁶⁷⁸⁹]+)`"
+    )
+    m = re.search(pat, text)
+    assert m is not None, "gap-block alpha not found in the design page"
+    sup = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789")
+    return float(m.group(1)) * 10.0 ** -int(m.group(2).translate(sup))
+
+
+def _sizer_pdf_figure() -> None:
+    """Figure 1: the block-mean PDF at B = 126 against the sizer's Gaussian."""
+    import math
+
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    lines = (HERE / "data" / "sizer_hist_B126.txt").read_text(encoding="utf-8")
+    thr = float(re.search(r"threshold=([\d.]+)", lines).group(1))
+    n = int(re.search(r"N=(\d+)", lines).group(1))
+    rows = [
+        (float(a), int(b), int(c))
+        for a, b, c in re.findall(r"^(-?[\d.]+) (\d+) (\d+)$", lines, re.M)
+    ]
+    x = np.array([r[0] for r in rows]) + 0.005
+    h0 = np.array([r[1] for r in rows]) / (n * 0.01)
+    h1 = np.array([r[2] for r in rows]) / (n * 0.01)
+    # The sizer's Gaussian: S(0)/B variance, the H0 S(0) it is sized with.
+    sd = math.sqrt(0.914 / 126.0)
+
+    def pdf(mu: float, v: np.ndarray) -> np.ndarray:
+        return np.exp(-0.5 * ((v - mu) / sd) ** 2) / (
+            sd * math.sqrt(2 * math.pi)
+        )
+
+    # H1's own variance, from the I&D moments record (S(0) of the random-data
+    # statistic), the analytic curve that should overlay the histogram.
+    mom = (HERE / "data" / "sizer_iid_moments.txt").read_text(encoding="utf-8")
+    s1 = float(re.search(r"H1 random .*?S\(0\)\s+([\d.]+)", mom).group(1))
+    sd1 = math.sqrt(s1 / 126.0)
+
+    def pdf_sd(mu: float, sigma: float, v: np.ndarray) -> np.ndarray:
+        return np.exp(-0.5 * ((v - mu) / sigma) ** 2) / (
+            sigma * math.sqrt(2 * math.pi)
+        )
+
+    g0 = pdf(0.0, x)
+    sizer_g1 = pdf(0.462, x)
+    h1_g1 = pdf_sd(0.462, sd1, x)
+    fig, (lin, log) = plt.subplots(1, 2, figsize=(10, 4))
+    for ax in (lin, log):
+        ax.step(x, h0, where="mid", color="C0", label="H0 noise only")
+        ax.step(x, h1, where="mid", color="C1", label="H1 random data")
+        ax.plot(x, g0, "C0--", lw=1, label="Gaussian, H0")
+        ax.plot(
+            x, sizer_g1, "C1:", lw=1.2, label="sizer's model (H0 variance)"
+        )
+        ax.plot(x, h1_g1, "C1-", lw=1.5, label="Gaussian, H1 (S(0) 0.696)")
+        ax.axvline(thr, color="k", lw=1)
+        keep = x > thr
+        ax.fill_between(x[keep], g0[keep], color="C0", alpha=0.3)
+        ax.fill_between(x[keep], sizer_g1[keep], color="C1", alpha=0.3)
+        ax.set_xlim(-0.35, 0.95)
+        ax.set_xlabel("block mean of the statistic, B = 126")
+    lin.set_ylabel("density")
+    lin.set_title("linear")
+    log.set_yscale("log")
+    log.set_ylim(1e-4, 10)
+    log.set_title("log: the tail")
+    log.set_ylabel("density (log)")
+    lin.legend(fontsize=7)
+    fig.suptitle(f"Block-mean PDF, B = 126; threshold {thr:.4f} (dark line)")
+    fig.tight_layout()
+    fig.savefig(HERE / "sizer_pdf_B126.png", dpi=110)
+    plt.close(fig)
+
+
+def _sizer_transition_figure() -> None:
+    """Figure 3: the gap block's transition tail, exact against Monte Carlo."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    from doppler.detection import det_transition_tail
+
+    B = 126
+    lines = (HERE / "data" / "sizer_transition_B126.txt").read_text(
+        encoding="utf-8"
+    )
+    n = int(re.search(r"N=(\d+)", lines).group(1))
+    counts: dict[float, list[int]] = {}
+    for m in re.finditer(r"^([\d.]+) (\d+) (\d+)$", lines, re.M):
+        pe = float(m.group(1))
+        counts.setdefault(pe, [0] * B)[int(m.group(2))] = int(m.group(3))
+    fig, ax = plt.subplots(figsize=(7, 4.5))
+    ks = np.arange(0, 61)
+    for color, pe in zip(("C0", "C3"), sorted(counts)):
+        exact = np.array([det_transition_tail(B, pe, int(k), 0) for k in ks])
+        c = np.array(counts[pe])
+        mc = np.array([c[int(k) :].sum() / n for k in ks])
+        ax.plot(ks, exact, "-", color=color, label=f"exact, Pe = {pe:.5f}")
+        ax.plot(
+            ks, mc, "o", color=color, ms=4, label=f"Monte Carlo, Pe = {pe:.5f}"
+        )
+    ax.axvline(19, color="k", lw=1, ls=":")
+    alpha = _design_alpha()
+    ax.axhline(alpha, color="0.4", lw=1, ls="--")
+    mant, expo = f"{alpha:.0e}".split("e")
+    ax.text(
+        0,
+        alpha * 1.4,
+        f"alpha = {mant} × 10$^{{{int(expo)}}}$",
+        fontsize=8,
+        color="0.3",
+    )
+    ax.text(20, 0.2, "k = 19", fontsize=8)
+    ax.set_yscale("log")
+    ax.set_ylim(1e-7, 1)
+    ax.set_xlabel("transition threshold k (adjacent flips in a gap block)")
+    ax.set_ylabel("P(N_c >= k), a gap block counted as data")
+    ax.set_title("Transition count of a gap block, B = 126")
+    ax.legend(fontsize=7)
+    fig.tight_layout()
+    fig.savefig(HERE / "sizer_transition_B126.png", dpi=110)
+    plt.close(fig)
+
+
 def build(write: bool = True) -> Report:
     global R
     R = Report(write=write)
@@ -1296,6 +1978,7 @@ def build(write: bool = True) -> Report:
     section_object()
     d = characterise()
     review(d)
+    _sec_sizer()
     limits(d)
     R.executive(
         "detection",
@@ -1327,6 +2010,11 @@ def build(write: bool = True) -> Report:
             "`INT_MAX` for a look that can never compound, all in bounded "
             "time. A `NaN` threshold never fires; the `0.0` some returned "
             "before #1513 fired on every sample (§2.7).",
+            "**On strongly anti-correlated terms the sizer understates Pfa "
+            "at small B.** RRC 0.35 at B = 33 measures 1.39x the target, "
+            f"and the cause is both the finite-block variance and a tail "
+            f"heavier than Gaussian ({R.ref('rrc_finite_block_variance')}, "
+            "#3571). The I&D pulse is unaffected.",
         ],
     )
     R.summary(

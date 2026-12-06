@@ -26,6 +26,10 @@
 #ifndef DP_DETECTION_CORE_H
 #define DP_DETECTION_CORE_H
 
+#include <stddef.h>
+#include <stdint.h>
+#include "doppler/clib_common.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -882,6 +886,132 @@ double dp_det_snr_to_cn0(double snr, double fs);
  */
 double dp_det_pd_cfar(double snr, int dwell, double threshold, double k,
                    double leak, double leak_cells);
+
+
+/* ── Two-sample on/mid lock sizer and the hold's transition statistic ──────
+ * Any loop that strobes an on-time sample and one transition (mid) sample
+ * forms the per-symbol lock statistic 2(|on|²−|mid|²)/(|on|²+|mid|²+ε) and
+ * block-averages it. The sizer below takes that statistic's measured H1 mean
+ * and H0 long-run variance S(0) = Σₖ γₖ (every lag's autocovariance, the
+ * sum that sets the block mean's variance), and returns the block size, threshold and verify counts. It reuses the Gaussian
+ * sizing above; it reimplements none of it. The moments are inputs because
+ * they are measured per (pulse, β, sps, M, Es/N0, noise model); the table that
+ * holds them is a separate, pinned object.
+ */
+
+/** @brief Block lock sizing for one operating point (see dp_det_size_onmid()). */
+typedef struct
+{
+  size_t   avgs;      /**< looks (symbols) per block                        */
+  double   threshold; /**< block-mean threshold                             */
+  uint32_t n_up;      /**< consecutive blocks over threshold to declare     */
+  uint32_t n_down;    /**< consecutive blocks under threshold to drop       */
+} dp_det_onmid_t;
+
+/** Transition-count model: constant truth (the gap). */
+#define DP_DET_TRANS_GAP 0
+/** Transition-count model: fair iid data (the data block's hold miss). */
+#define DP_DET_TRANS_DATA 1
+
+/**
+ * @brief Size a two-sample (on-time and mid) block lock.
+ *
+ * Sizes the block with dp_det_dwell_gauss(mean, var, pd, pfa), the threshold
+ * with dp_det_threshold_gauss(mean, pd, pfa), and the verify counts with
+ * dp_det_verify_count(pfa, budget) (up) and dp_det_verify_count(1 - pd,
+ * budget) (down). The caller supplies the measured moments of its own
+ * statistic; `var` is the H0 long-run variance S(0) = Σₖ γₖ, not the
+ * per-symbol variance γ0, because the block mean's variance is the sum of
+ * every lag's covariance. For the half-symbol-overlap rectangle only lag 1 is
+ * non-zero, so S(0) = γ0 + 2γ1 there; a pulse with more overlap (RRC has
+ * γ2 != 0) needs the full sum.
+ *
+ * @param mean   H1 mean of the per-symbol statistic at the operating point.
+ * @param var    H0 long-run variance S(0) = Σₖ γₖ of the block mean's sum
+ *               (the per-symbol variance plus twice each lag's covariance).
+ *               Deviation: on strongly anti-correlated terms (RRC 0.35) the
+ *               sizer understates Pfa at small B: 1.39e-3 at B = 33 against
+ *               1e-3. The cause is the finite-block variance and a tail
+ *               heavier than Gaussian, and the split is not measured here
+ *               (#3571).
+ * @param pfa    Per-block false-alarm target, in (0, 1).
+ * @param pd     Per-block detection target, in (pfa, 1).
+ * @param budget Per-decision false-transition budget, in (0, 1).
+ * @return The sizing. A refusal returns avgs == 0, the same as the other
+ *         sizers: a refused operating point is never given a plausible
+ *         block. Refused for a mean or variance that is not positive, a pfa
+ *         or pd outside its range, a budget outside (0, 1), or a block below
+ *         one look.
+ *
+ * @code
+ * >>> from doppler.detection import det_size_onmid
+ * >>> z = det_size_onmid(0.462, 0.914, 1e-3, 0.99, 1e-6)
+ * >>> z.avgs, (z.n_up, z.n_down)
+ * (126, (2, 3))
+ * >>> det_size_onmid(0.0, 0.914, 1e-3, 0.99, 1e-6).avgs
+ * 0
+ * @endcode
+ */
+dp_det_onmid_t dp_det_size_onmid (double mean, double var, double pfa,
+                                  double pd, double budget);
+
+/**
+ * @brief Tail of the decision-transition count in a block of `B` decisions.
+ *
+ * The hold counts N_c, the number of adjacent decision pairs (B − 1 of them)
+ * whose decisions differ. Under DP_DET_TRANS_GAP (constant truth, decisions
+ * with iid errors of probability `pe`) N_c is computed exactly by a two-state
+ * dynamic programme over the error state, because the flips come in pairs
+ * and are not independent: this returns P(N_c >= k), the probability that a
+ * gap block would be counted as data (the false update). Under
+ * DP_DET_TRANS_DATA (fair iid data) each adjacent pair differs with
+ * probability one half independently of the errors, so N_c is
+ * Binomial(B − 1, 1/2) and this returns P(N_c < k), the probability that a
+ * data block would be held (the miss).
+ *
+ * @param B     Decisions in the block, 2 to 4096.
+ * @param pe    Decision error probability, in from 0 to 1 inclusive.
+ * @param k     Transition threshold, in from 0 to B − 1 inclusive.
+ * @param model DP_DET_TRANS_GAP or DP_DET_TRANS_DATA.
+ * @return The tail probability in from 0 to 1 inclusive, or -1 for an argument out of range.
+ *
+ * @code
+ * >>> from doppler.detection import det_transition_tail
+ * >>> f"{det_transition_tail(126, 0.019, 19, 0):.2e}"
+ * '8.46e-05'
+ * >>> det_transition_tail(126, 0.019, 200, 0)
+ * -1.0
+ * @endcode
+ */
+double dp_det_transition_tail (size_t B, double pe, uint32_t k, int model);
+
+/**
+ * @brief Smallest transition threshold meeting a false-update target.
+ *
+ * Returns the smallest k with P(N_c >= k) <= target under the gap model AND
+ * P(N_c < k) <= target under the data model, so a data block is almost never
+ * held and a gap block almost never updates. If no k meets both, the function
+ * returns DP_ERR_INVALID and `miss` receives the smallest achievable
+ * max(gap tail, data miss), so the caller sees the shortfall.
+ *
+ * @param B      Decisions in the block, 2 to 4096.
+ * @param pe     Decision error probability, in from 0 to 1 inclusive.
+ * @param target Target probability, in (0, 1).
+ * @param k_out Receives the smallest k meeting both sides on success (may be
+ *              NULL on failure).
+ * @param miss   Receives max(gap tail, data miss) at the threshold on
+ *               success, or the smallest achievable on failure (may be
+ *               NULL).
+ * @return DP_OK, or DP_ERR_INVALID.
+ *
+ * @code
+ * >>> from doppler.detection import det_transition_threshold
+ * >>> k, _miss = det_transition_threshold(126, 0.019, 5e-4)
+ * >>> k
+ * 17
+ * @endcode
+ */
+int dp_det_transition_threshold(size_t B, double pe, double target, uint32_t *k_out, double *miss);
 
 #ifdef __cplusplus
 }

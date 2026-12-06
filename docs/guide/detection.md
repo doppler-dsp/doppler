@@ -267,3 +267,41 @@ that can report that a BPSK carrier locked 180 degrees out. Downstream cannot
 — see
 [the frame-description page](wfmgen/python.md#acquiring-one-where-a-received-frame-starts)
 for why an outer code is blind to a global complement.
+
+## Two-sample lock sizing
+
+A lock that strobes on-time plus one mid-sample transition sample averages a
+per-symbol statistic over a block. `dp_det_size_onmid()` sizes that block from
+the H1 mean and the H0 long-run variance you measured for your pulse, and
+returns the block length, threshold and the up and down counts. Its
+transition companion sizes the hold: the smallest count `k` of decision
+transitions in a block that keeps a false update and a missed hold under a
+target.
+
+```c
+#include <assert.h>
+#include <stdint.h>
+
+#include "doppler/detection/detection_core.h"
+
+int main (void)
+{
+  /* Rectangle I&D at 3.37 dB: mean 0.462, S(0) 0.914, pd 0.99, pfa 1e-3,
+   * a false-transition budget of 1e-6. */
+  dp_det_onmid_t z = dp_det_size_onmid (0.462, 0.914, 1e-3, 0.99, 1e-6);
+  assert (z.avgs == 126 && z.n_up == 2 && z.n_down == 3);
+
+  /* A block of 126 decisions at Pe = 0.019, the design's alpha = 5e-4. */
+  uint32_t k;
+  double miss;
+  assert (dp_det_transition_threshold (126, 0.019, 5e-4, &k, &miss) == DP_OK);
+  assert (k == 17);
+  return 0;
+}
+```
+
+The sizer refuses a mean or variance that is not positive, a `pfa` or `pd`
+outside its range, and a budget outside (0, 1), and says so by returning
+`avgs == 0`. The caller's moments are the input, so measure them for the
+pulse you transmit. The transition threshold returns `DP_ERR_INVALID` when no
+`k` meets the target, with the best achievable miss in `miss`.

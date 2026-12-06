@@ -554,6 +554,168 @@ _bind_det_pd_cfar (PyObject *self, PyObject *args, PyObject *kwds)
       dp_det_pd_cfar (snr, dwell, threshold, k, leak, leak_cells));
 }
 
+static PyStructSequence_Field _jm_fnrec_det_size_onmid_fields[] = {
+  { "avgs", "looks (symbols) per block" },
+  { "threshold", "block-mean threshold" },
+  { "n_up", "consecutive blocks over threshold to declare" },
+  { "n_down", "consecutive blocks under threshold to drop" },
+  { NULL, NULL },
+};
+static PyStructSequence_Desc _jm_fnrec_det_size_onmid_desc = {
+  "doppler.detection.DetOnmid",
+  "A two-sample on-time and mid lock's sizing, one record per operating "
+  "point. The block is `avgs` looks, each a per-symbol statistic averaged "
+  "over the block; `threshold` is the block mean the lock compares against. A "
+  "block over threshold counts toward a declare and a block under it toward a "
+  "drop: `n_up` consecutive blocks over declare the lock, and `n_down` "
+  "consecutive blocks under drop it. A refused operating point returns avgs "
+  "== 0 with the other fields zero.",
+  _jm_fnrec_det_size_onmid_fields, 4
+};
+static PyTypeObject *_jm_fnrec_det_size_onmid_type = NULL;
+static PyObject *
+_bind_det_size_onmid (PyObject *self, PyObject *args, PyObject *kwds)
+{
+  (void)self;
+  static char *_kwlist[] = { "mean", "var", "pfa", "pd", "budget", NULL };
+  double       mean      = 0.0;
+  double       var       = 0.0;
+  double       pfa       = 0.0;
+  double       pd        = 0.0;
+  double       budget    = 0.0;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "ddddd", _kwlist, &mean, &var,
+                                    &pfa, &pd, &budget))
+    return NULL;
+  if (!_jm_fnrec_det_size_onmid_type)
+    {
+      _jm_fnrec_det_size_onmid_type
+          = PyStructSequence_NewType (&_jm_fnrec_det_size_onmid_desc);
+      if (!_jm_fnrec_det_size_onmid_type)
+        {
+          return NULL;
+        }
+    }
+  dp_det_onmid_t _r = dp_det_size_onmid (mean, var, pfa, pd, budget);
+  PyObject      *_o = PyStructSequence_New (_jm_fnrec_det_size_onmid_type);
+  if (!_o)
+    return NULL;
+  PyStructSequence_SET_ITEM (
+      _o, 0, PyLong_FromUnsignedLongLong ((unsigned long long)_r.avgs));
+  PyStructSequence_SET_ITEM (_o, 1, PyFloat_FromDouble (_r.threshold));
+  PyStructSequence_SET_ITEM (_o, 2,
+                             PyLong_FromUnsignedLong ((unsigned long)_r.n_up));
+  PyStructSequence_SET_ITEM (
+      _o, 3, PyLong_FromUnsignedLong ((unsigned long)_r.n_down));
+  return _o;
+}
+
+static PyObject *
+_bind_det_transition_tail (PyObject *self, PyObject *args, PyObject *kwds)
+{
+  (void)self;
+  static char       *_kwlist[] = { "B", "pe", "k", "model", NULL };
+  PyObject          *B_obj     = NULL;
+  unsigned long long B_raw     = 0ULL;
+  double             pe        = 0.0;
+  long long          k_raw     = 0LL;
+  int                model     = 0;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "OdLi", _kwlist, &B_obj, &pe,
+                                    &k_raw, &model))
+    return NULL;
+  if (B_obj != NULL)
+    {
+      PyObject *_ix = PyNumber_Index (B_obj);
+      if (_ix == NULL)
+        {
+          return NULL;
+        }
+      B_raw = PyLong_AsUnsignedLongLong (_ix);
+      if ((B_raw == (unsigned long long)-1 && PyErr_Occurred ())
+          || B_raw > (unsigned long long)SIZE_MAX)
+        {
+          PyErr_Format (PyExc_OverflowError,
+                        "B: %S is out of range for size_t [0, %llu]", _ix,
+                        (unsigned long long)SIZE_MAX);
+          Py_DECREF (_ix);
+          return NULL;
+        }
+      Py_DECREF (_ix);
+    }
+  size_t B = (size_t)B_raw;
+  if (k_raw < 0 || k_raw > (long long)UINT32_MAX)
+    {
+      PyErr_Format (PyExc_OverflowError,
+                    "k: %lld is out of range for uint32_t [%lld, %lld]",
+                    (long long)k_raw, (long long)0, (long long)UINT32_MAX);
+      return NULL;
+    }
+  uint32_t k = (uint32_t)k_raw;
+  return PyFloat_FromDouble (dp_det_transition_tail (B, pe, k, model));
+}
+
+static PyObject *
+_bind_det_transition_threshold (PyObject *self, PyObject *args, PyObject *kwds)
+{
+  (void)self;
+  static char       *_kwlist[] = { "B", "pe", "target", NULL };
+  PyObject          *B_obj     = NULL;
+  unsigned long long B_raw     = 0ULL;
+  double             pe        = 0.0;
+  double             target    = 0.0;
+  uint32_t           k_out     = 0U;
+  double             miss      = 0.0;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "Odd", _kwlist, &B_obj, &pe,
+                                    &target))
+    return NULL;
+  if (B_obj != NULL)
+    {
+      PyObject *_ix = PyNumber_Index (B_obj);
+      if (_ix == NULL)
+        {
+          return NULL;
+        }
+      B_raw = PyLong_AsUnsignedLongLong (_ix);
+      if ((B_raw == (unsigned long long)-1 && PyErr_Occurred ())
+          || B_raw > (unsigned long long)SIZE_MAX)
+        {
+          PyErr_Format (PyExc_OverflowError,
+                        "B: %S is out of range for size_t [0, %llu]", _ix,
+                        (unsigned long long)SIZE_MAX);
+          Py_DECREF (_ix);
+          return NULL;
+        }
+      Py_DECREF (_ix);
+    }
+  size_t B   = (size_t)B_raw;
+  int    _rc = dp_det_transition_threshold (B, pe, target, &k_out, &miss);
+  if (_rc != 0)
+    {
+      PyErr_Format (PyExc_RuntimeError,
+                    "dp_det_transition_threshold failed (rc=%d)", (int)_rc);
+      return NULL;
+    }
+  PyObject *_jm_outs = PyTuple_New (2);
+  if (!_jm_outs)
+    {
+      return NULL;
+    }
+  PyObject *_jm_out0 = PyLong_FromUnsignedLong ((unsigned long)k_out);
+  if (!_jm_out0)
+    {
+      Py_DECREF (_jm_outs);
+      return NULL;
+    }
+  PyTuple_SET_ITEM (_jm_outs, 0, _jm_out0);
+  PyObject *_jm_out1 = PyFloat_FromDouble (miss);
+  if (!_jm_out1)
+    {
+      Py_DECREF (_jm_outs);
+      return NULL;
+    }
+  PyTuple_SET_ITEM (_jm_outs, 1, _jm_out1);
+  return _jm_outs;
+}
+
 /* ======================================================== */
 /* Module                                                    */
 /* ======================================================== */
@@ -1523,6 +1685,132 @@ static PyMethodDef detection_module_methods[] = {
     "0.3299\n"
     ">>> round(det_pd_cfar(0.3, 64, eta, 1e12, 0.0, 0.0), 4)   # k -> inf\n"
     "0.4285\n" },
+  { "det_size_onmid", (PyCFunction)(void *)_bind_det_size_onmid,
+    METH_VARARGS | METH_KEYWORDS,
+    "Size a two-sample (on-time and mid) block lock.\n"
+    "\n"
+    "Sizes the block with dp_det_dwell_gauss(mean, var, pd, pfa), the\n"
+    "threshold with dp_det_threshold_gauss(mean, pd, pfa), and the verify\n"
+    "counts with dp_det_verify_count(pfa, budget) (up) and\n"
+    "dp_det_verify_count(1 - pd, budget) (down). The caller supplies the\n"
+    "measured moments of its own statistic; `var` is the H0 long-run\n"
+    "variance S(0) = Σₖ γₖ, not the per-symbol variance γ0, because the\n"
+    "block mean's variance is the sum of every lag's covariance. For the\n"
+    "half-symbol-overlap rectangle only lag 1 is non-zero, so S(0) = γ0 +\n"
+    "2γ1 there; a pulse with more overlap (RRC has γ2 != 0) needs the full\n"
+    "sum.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "mean : float\n"
+    "    H1 mean of the per-symbol statistic at the operating point.\n"
+    "var : float\n"
+    "    H0 long-run variance S(0) = Σₖ γₖ of the block mean's sum (the\n"
+    "    per-symbol variance plus twice each lag's covariance). Deviation:\n"
+    "    on strongly anti-correlated terms (RRC 0.35) the sizer understates\n"
+    "    Pfa at small B: 1.39e-3 at B = 33 against 1e-3. The cause is the\n"
+    "    finite-block variance and a tail heavier than Gaussian, and the\n"
+    "    split is not measured here (#3571).\n"
+    "pfa : float\n"
+    "    Per-block false-alarm target, in (0, 1).\n"
+    "pd : float\n"
+    "    Per-block detection target, in (pfa, 1).\n"
+    "budget : float\n"
+    "    Per-decision false-transition budget, in (0, 1).\n"
+    "\n"
+    "Returns\n"
+    "-------\n"
+    "DetOnmid\n"
+    "    The sizing. A refusal returns avgs == 0, the same as the other\n"
+    "    sizers: a refused operating point is never given a plausible block.\n"
+    "    Refused for a mean or variance that is not positive, a pfa or pd\n"
+    "    outside its range, a budget outside (0, 1), or a block below one\n"
+    "    look.\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> from doppler.detection import det_size_onmid\n"
+    ">>> z = det_size_onmid(0.462, 0.914, 1e-3, 0.99, 1e-6)\n"
+    ">>> z.avgs, (z.n_up, z.n_down)\n"
+    "(126, (2, 3))\n"
+    ">>> det_size_onmid(0.0, 0.914, 1e-3, 0.99, 1e-6).avgs\n"
+    "0\n" },
+  { "det_transition_tail", (PyCFunction)(void *)_bind_det_transition_tail,
+    METH_VARARGS | METH_KEYWORDS,
+    "Tail of the decision-transition count in a block of `B` decisions.\n"
+    "\n"
+    "The hold counts N_c, the number of adjacent decision pairs (B − 1 of\n"
+    "them) whose decisions differ. Under DP_DET_TRANS_GAP (constant truth,\n"
+    "decisions with iid errors of probability `pe`) N_c is computed exactly\n"
+    "by a two-state dynamic programme over the error state, because the\n"
+    "flips come in pairs and are not independent: this returns P(N_c >= k),\n"
+    "the probability that a gap block would be counted as data (the false\n"
+    "update). Under DP_DET_TRANS_DATA (fair iid data) each adjacent pair\n"
+    "differs with probability one half independently of the errors, so N_c\n"
+    "is Binomial(B − 1, 1/2) and this returns P(N_c < k), the probability\n"
+    "that a data block would be held (the miss).\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "B : int\n"
+    "    Decisions in the block, 2 to 4096.\n"
+    "pe : float\n"
+    "    Decision error probability, in from 0 to 1 inclusive.\n"
+    "k : int\n"
+    "    Transition threshold, in from 0 to B − 1 inclusive.\n"
+    "model : int\n"
+    "    DP_DET_TRANS_GAP or DP_DET_TRANS_DATA.\n"
+    "\n"
+    "Returns\n"
+    "-------\n"
+    "float\n"
+    "    The tail probability in from 0 to 1 inclusive, or -1 for an\n"
+    "    argument out of range.\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> from doppler.detection import det_transition_tail\n"
+    ">>> f\"{det_transition_tail(126, 0.019, 19, 0):.2e}\"\n"
+    "'8.46e-05'\n"
+    ">>> det_transition_tail(126, 0.019, 200, 0)\n"
+    "-1.0\n" },
+  { "det_transition_threshold",
+    (PyCFunction)(void *)_bind_det_transition_threshold,
+    METH_VARARGS | METH_KEYWORDS,
+    "Smallest transition threshold meeting a false-update target.\n"
+    "\n"
+    "Returns the smallest k with P(N_c >= k) <= target under the gap model\n"
+    "AND P(N_c < k) <= target under the data model, so a data block is\n"
+    "almost never held and a gap block almost never updates. If no k meets\n"
+    "both, the function returns DP_ERR_INVALID and `miss` receives the\n"
+    "smallest achievable max(gap tail, data miss), so the caller sees the\n"
+    "shortfall.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "B : int\n"
+    "    Decisions in the block, 2 to 4096.\n"
+    "pe : float\n"
+    "    Decision error probability, in from 0 to 1 inclusive.\n"
+    "target : float\n"
+    "    Target probability, in (0, 1).\n"
+    "\n"
+    "Returns\n"
+    "-------\n"
+    "tuple[int, float]\n"
+    "    DP_OK, or DP_ERR_INVALID.\n"
+    "\n"
+    "    A tuple of the out parameters, in order:\n"
+    "\n"
+    "    k_out : int\n"
+    "    miss : float\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> from doppler.detection import det_transition_threshold\n"
+    ">>> k, _miss = det_transition_threshold(126, 0.019, 5e-4)\n"
+    ">>> k\n"
+    "17\n" },
   { NULL, NULL, 0, NULL }
 };
 
@@ -1558,6 +1846,13 @@ PyInit_detection (void)
       if (!SyncFinderObj_find_type)
         return NULL;
     }
+  if (!_jm_fnrec_det_size_onmid_type)
+    {
+      _jm_fnrec_det_size_onmid_type
+          = PyStructSequence_NewType (&_jm_fnrec_det_size_onmid_desc);
+      if (!_jm_fnrec_det_size_onmid_type)
+        return NULL;
+    }
   PyObject *m = PyModule_Create (&detection_moduledef);
   if (!m)
     return NULL;
@@ -1579,6 +1874,14 @@ PyInit_detection (void)
       < 0)
     {
       Py_DECREF (SyncFinderObj_find_type);
+      Py_DECREF (m);
+      return NULL;
+    }
+  if (PyModule_AddObject (m, "DetOnmid",
+                          (PyObject *)_jm_fnrec_det_size_onmid_type)
+      < 0)
+    {
+      Py_DECREF (_jm_fnrec_det_size_onmid_type);
       Py_DECREF (m);
       return NULL;
     }

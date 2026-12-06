@@ -69,6 +69,7 @@ This inheritance list is sorted roughly, but not completely, alphabetically:
 * **struct** [**dp\_crc\_t**](structdp__crc__t.md) _A CRC model: width, polynomial, initial register, output reflection, output XOR and input reflection._ 
 * **struct** [**dp\_delay\_state\_t**](structdp__delay__state__t.md) _Delay state._ 
 * **struct** [**dp\_despreader\_state\_t**](structdp__despreader__state__t.md) _Despreader state._ 
+* **struct** [**dp\_det\_onmid\_t**](structdp__det__onmid__t.md) _Block lock sizing for one operating point (see_ [_**dp\_det\_size\_onmid()**_](detection__core_8h.md#function-dp_det_size_onmid) _)._
 * **struct** [**dp\_dll\_state\_t**](structdp__dll__state__t.md) _DLL state._ 
 * **struct** [**dp\_doppler\_channel\_state\_t**](structdp__doppler__channel__state__t.md) _DopplerChannel state._ 
 * **struct** [**dp\_dsss\_burst\_receiver\_state\_t**](structdp__dsss__burst__receiver__state__t.md) _DsssBurstReceiver state._ 

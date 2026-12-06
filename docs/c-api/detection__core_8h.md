@@ -10,6 +10,9 @@
 
 _Detection-theory utilities for the amplitude-ratio test statistic._ [More...](#detailed-description)
 
+* `#include <stddef.h>`
+* `#include <stdint.h>`
+* `#include "doppler/clib_common.h"`
 
 
 
@@ -25,6 +28,11 @@ _Detection-theory utilities for the amplitude-ratio test statistic._ [More...](#
 
 
 
+## Classes
+
+| Type | Name |
+| ---: | :--- |
+| struct | [**dp\_det\_onmid\_t**](structdp__det__onmid__t.md) <br>_Block lock sizing for one operating point (see_ [_**dp\_det\_size\_onmid()**_](detection__core_8h.md#function-dp_det_size_onmid) _)._ |
 
 
 
@@ -66,6 +74,7 @@ _Detection-theory utilities for the amplitude-ratio test statistic._ [More...](#
 |  int | [**dp\_det\_ratio\_block\_len**](#function-dp_det_ratio_block_len) (double gamma, double phase\_var, double pfa, double pd, int max\_n) <br>_The least block whose ratio of sums detects with probability_ `pd` _at its exact threshold for_`pfa` _._ |
 |  double | [**dp\_det\_ratio\_pd**](#function-dp_det_ratio_pd) (int n, double pfa, double gamma, double phase\_var) <br>_The probability that a block's ratio of sums exceeds its threshold under signal, exact for a Gaussian phase jitter._  |
 |  double | [**dp\_det\_ratio\_threshold**](#function-dp_det_ratio_threshold) (double pfa, int n) <br>_The threshold on a block's ratio of sums_ `R = sum(I^2 - Q^2) / sum(I^2 + Q^2)` _at a false-alarm rate, exact on noise._ |
+|  [**dp\_det\_onmid\_t**](structdp__det__onmid__t.md) | [**dp\_det\_size\_onmid**](#function-dp_det_size_onmid) (double mean, double var, double pfa, double pd, double budget) <br>_Size a two-sample (on-time and mid) block lock._  |
 |  double | [**dp\_det\_snr**](#function-dp_det_snr) (int dwell, double pd\_min, double pfa) <br>_Minimum per-sample amplitude SNR achieving Pd &gt;= pd\_min._  |
 |  double | [**dp\_det\_snr\_power**](#function-dp_det_snr_power) (int dwell, double pd\_min, double pfa) <br>_Minimum per-sample power SNR achieving Pd &gt;= pd\_min._  |
 |  double | [**dp\_det\_snr\_to\_cn0**](#function-dp_det_snr_to_cn0) (double snr, double fs) <br>_The C/N0, dB-Hz, of a per-sample amplitude SNR at a sample rate: the inverse of_ [_**dp\_det\_cn0\_to\_snr()**_](detection__core_8h.md#function-dp_det_cn0_to_snr) _._ |
@@ -74,6 +83,8 @@ _Detection-theory utilities for the amplitude-ratio test statistic._ [More...](#
 |  double | [**dp\_det\_threshold\_gauss**](#function-dp_det_threshold_gauss) (double mean, double pd, double pfa) <br>_Declare threshold for a Gaussian statistic sized by det\_dwell\_gauss._  |
 |  double | [**dp\_det\_threshold\_noncoherent**](#function-dp_det_threshold_noncoherent) (double pfa, int n\_noncoh) <br>_CFAR threshold eta\_nc for a non-coherent detector of n\_noncoh looks._  |
 |  double | [**dp\_det\_threshold\_power**](#function-dp_det_threshold_power) (double pfa) <br>_Power threshold p from Pfa for the power detector._  |
+|  double | [**dp\_det\_transition\_tail**](#function-dp_det_transition_tail) (size\_t B, double pe, uint32\_t k, int model) <br>_Tail of the decision-transition count in a block of_ `B` _decisions._ |
+|  int | [**dp\_det\_transition\_threshold**](#function-dp_det_transition_threshold) (size\_t B, double pe, double target, uint32\_t \* k\_out, double \* miss) <br>_Smallest transition threshold meeting a false-update target._  |
 |  int | [**dp\_det\_verify\_count**](#function-dp_det_verify_count) (double p\_look, double p\_target) <br>_Verify count: consecutive looks needed to compound to a budget._  |
 |  double | [**dp\_det\_verify\_delay**](#function-dp_det_verify_delay) (double p\_look, int n) <br>_Expected looks until a run of n consecutive successes completes._  |
 |  double | [**dp\_marcum\_q**](#function-dp_marcum_q) (int m, double a, double b) <br>_Marcum Q function Q\_M(a, b) for integer M &gt;= 1._  |
@@ -104,6 +115,12 @@ _Detection-theory utilities for the amplitude-ratio test statistic._ [More...](#
 
 
 
+## Macros
+
+| Type | Name |
+| ---: | :--- |
+| define  | [**DP\_DET\_TRANS\_DATA**](detection__core_8h.md#define-dp_det_trans_data)  `1`<br> |
+| define  | [**DP\_DET\_TRANS\_GAP**](detection__core_8h.md#define-dp_det_trans_gap)  `0`<br> |
 
 ## Detailed Description
 
@@ -941,6 +958,60 @@ The threshold on R, in (-1, 1): positive for `pfa` under 1/2 (the F point is abo
 
 
 
+### function dp\_det\_size\_onmid 
+
+_Size a two-sample (on-time and mid) block lock._ 
+```C++
+dp_det_onmid_t dp_det_size_onmid (
+    double mean,
+    double var,
+    double pfa,
+    double pd,
+    double budget
+) 
+```
+
+
+
+Sizes the block with dp\_det\_dwell\_gauss(mean, var, pd, pfa), the threshold with dp\_det\_threshold\_gauss(mean, pd, pfa), and the verify counts with dp\_det\_verify\_count(pfa, budget) (up) and dp\_det\_verify\_count(1 - pd, budget) (down). The caller supplies the measured moments of its own statistic; `var` is the H0 long-run variance S(0) = Σₖ γₖ, not the per-symbol variance γ0, because the block mean's variance is the sum of every lag's covariance. For the half-symbol-overlap rectangle only lag 1 is non-zero, so S(0) = γ0 + 2γ1 there; a pulse with more overlap (RRC has γ2 != 0) needs the full sum.
+
+
+
+
+**Parameters:**
+
+
+* `mean` H1 mean of the per-symbol statistic at the operating point. 
+* `var` H0 long-run variance S(0) = Σₖ γₖ of the block mean's sum (the per-symbol variance plus twice each lag's covariance). Deviation: on strongly anti-correlated terms (RRC 0.35) the sizer understates Pfa at small B: 1.39e-3 at B = 33 against 1e-3. The cause is the finite-block variance and a tail heavier than Gaussian, and the split is not measured here (#3571). 
+* `pfa` Per-block false-alarm target, in (0, 1). 
+* `pd` Per-block detection target, in (pfa, 1). 
+* `budget` Per-decision false-transition budget, in (0, 1). 
+
+
+
+**Returns:**
+
+The sizing. A refusal returns avgs == 0, the same as the other sizers: a refused operating point is never given a plausible block. Refused for a mean or variance that is not positive, a pfa or pd outside its range, a budget outside (0, 1), or a block below one look.
+
+
+
+```C++
+>>> from doppler.detection import det_size_onmid
+>>> z = det_size_onmid(0.462, 0.914, 1e-3, 0.99, 1e-6)
+>>> z.avgs, (z.n_up, z.n_down)
+(126, (2, 3))
+>>> det_size_onmid(0.0, 0.914, 1e-3, 0.99, 1e-6).avgs
+0
+```
+ 
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_det\_snr 
 
 _Minimum per-sample amplitude SNR achieving Pd &gt;= pd\_min._ 
@@ -1332,6 +1403,109 @@ Threshold p &gt; 0; NaN for `pfa` outside (0, 1).
 
 
 
+### function dp\_det\_transition\_tail 
+
+_Tail of the decision-transition count in a block of_ `B` _decisions._
+```C++
+double dp_det_transition_tail (
+    size_t B,
+    double pe,
+    uint32_t k,
+    int model
+) 
+```
+
+
+
+The hold counts N\_c, the number of adjacent decision pairs (B − 1 of them) whose decisions differ. Under DP\_DET\_TRANS\_GAP (constant truth, decisions with iid errors of probability `pe`) N\_c is computed exactly by a two-state dynamic programme over the error state, because the flips come in pairs and are not independent: this returns P(N\_c &gt;= k), the probability that a gap block would be counted as data (the false update). Under DP\_DET\_TRANS\_DATA (fair iid data) each adjacent pair differs with probability one half independently of the errors, so N\_c is Binomial(B − 1, 1/2) and this returns P(N\_c &lt; k), the probability that a data block would be held (the miss).
+
+
+
+
+**Parameters:**
+
+
+* `B` Decisions in the block, 2 to 4096. 
+* `pe` Decision error probability, in from 0 to 1 inclusive. 
+* `k` Transition threshold, in from 0 to B − 1 inclusive. 
+* `model` DP\_DET\_TRANS\_GAP or DP\_DET\_TRANS\_DATA. 
+
+
+
+**Returns:**
+
+The tail probability in from 0 to 1 inclusive, or -1 for an argument out of range.
+
+
+
+```C++
+>>> from doppler.detection import det_transition_tail
+>>> f"{det_transition_tail(126, 0.019, 19, 0):.2e}"
+'8.46e-05'
+>>> det_transition_tail(126, 0.019, 200, 0)
+-1.0
+```
+ 
+
+
+        
+
+<hr>
+
+
+
+### function dp\_det\_transition\_threshold 
+
+_Smallest transition threshold meeting a false-update target._ 
+```C++
+int dp_det_transition_threshold (
+    size_t B,
+    double pe,
+    double target,
+    uint32_t * k_out,
+    double * miss
+) 
+```
+
+
+
+Returns the smallest k with P(N\_c &gt;= k) &lt;= target under the gap model AND P(N\_c &lt; k) &lt;= target under the data model, so a data block is almost never held and a gap block almost never updates. If no k meets both, the function returns DP\_ERR\_INVALID and `miss` receives the smallest achievable max(gap tail, data miss), so the caller sees the shortfall.
+
+
+
+
+**Parameters:**
+
+
+* `B` Decisions in the block, 2 to 4096. 
+* `pe` Decision error probability, in from 0 to 1 inclusive. 
+* `target` Target probability, in (0, 1). 
+* `k_out` Receives the smallest k meeting both sides on success (may be NULL on failure). 
+* `miss` Receives max(gap tail, data miss) at the threshold on success, or the smallest achievable on failure (may be NULL). 
+
+
+
+**Returns:**
+
+DP\_OK, or DP\_ERR\_INVALID.
+
+
+
+```C++
+>>> from doppler.detection import det_transition_threshold
+>>> k, _miss = det_transition_threshold(126, 0.019, 5e-4)
+>>> k
+17
+```
+ 
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_det\_verify\_count 
 
 _Verify count: consecutive looks needed to compound to a budget._ 
@@ -1511,6 +1685,43 @@ Q\_M(a, b) in &#91;0, 1&#93;.
 0.91811
 ```
  
+
+
+        
+
+<hr>
+## Macro Definition Documentation
+
+
+
+
+
+### define DP\_DET\_TRANS\_DATA 
+
+```C++
+#define DP_DET_TRANS_DATA `1`
+```
+
+
+
+Transition-count model: fair iid data (the data block's hold miss). 
+
+
+        
+
+<hr>
+
+
+
+### define DP\_DET\_TRANS\_GAP 
+
+```C++
+#define DP_DET_TRANS_GAP `0`
+```
+
+
+
+Transition-count model: constant truth (the gap). 
 
 
         

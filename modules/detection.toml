@@ -425,3 +425,50 @@ type = "double"
 [[module.detection.functions.params]]
 name = "leak_cells"
 type = "double"
+
+# D9 (#3569): the two-sample lock sizer, the decision-transition tail, and the
+# hold's threshold. The sizer returns its sizing as ONE record by value (single
+# + record_name); a refusal is avgs == 0. The threshold's k and miss are scalar
+# out-params, returned as a tuple after the status check.
+[[module.detection.functions]]
+name = "det_size_onmid"
+return_type = "dp_det_onmid_t"
+single = true
+record_name = "DetOnmid"
+record_module = "doppler.detection"
+record_doc = """A two-sample on-time and mid lock's sizing, one record per operating point. The block is `avgs` looks, each a per-symbol statistic averaged over the block; `threshold` is the block mean the lock compares against. A block over threshold counts toward a declare and a block under it toward a drop: `n_up` consecutive blocks over declare the lock, and `n_down` consecutive blocks under drop it. A refused operating point returns avgs == 0 with the other fields zero."""
+result_fields = [
+    { name = "avgs", type = "size_t" },
+    { name = "threshold", type = "double" },
+    { name = "n_up", type = "uint32_t" },
+    { name = "n_down", type = "uint32_t" },
+]
+params = [
+    { name = "mean", type = "double" },
+    { name = "var", type = "double" },
+    { name = "pfa", type = "double" },
+    { name = "pd", type = "double" },
+    { name = "budget", type = "double" },
+]
+
+[[module.detection.functions]]
+name = "det_transition_tail"
+return_type = "double"
+params = [
+    { name = "B", type = "size_t" },
+    { name = "pe", type = "double" },
+    { name = "k", type = "uint32_t" },
+    { name = "model", type = "int" },
+]
+
+[[module.detection.functions]]
+name = "det_transition_threshold"
+return_type = "int"
+check_return = true
+params = [
+    { name = "B", type = "size_t" },
+    { name = "pe", type = "double" },
+    { name = "target", type = "double" },
+    { name = "k_out", type = "uint32_t", out = true },
+    { name = "miss", type = "double", out = true },
+]

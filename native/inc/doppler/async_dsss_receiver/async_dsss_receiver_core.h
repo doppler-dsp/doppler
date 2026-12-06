@@ -1807,6 +1807,32 @@ typedef enum
   int dp_async_dsss_receiver_get_lost (const dp_async_dsss_receiver_state_t *state);
 
   /**
+   * @brief Set the lock hold's threshold on the receiver's timing loop; see
+   *        dp_mpsk_receiver_configure_hold(), which this forwards to.
+   *
+   * The receiver's symbols are BPSK sign decisions, so a nonzero threshold is
+   * accepted only at M = 2; at any other M it is refused (the M > 2 sizing is
+   * #3578). 0 turns the hold off.
+   *
+   * @param state   Must be non-NULL.
+   * @param hold_k  Transitions a block needs before its look may update the
+   *                lock; 0 = off.
+   * @return DP_OK, or DP_ERR_INVALID (nonzero threshold, M != 2).
+   * @code
+   * >>> import numpy as np
+   * >>> from doppler.dsss import AsyncDsssReceiver
+   * >>> from doppler.wfm import Gold
+   * >>> code = np.asarray(Gold().generate(1023)).astype(np.uint8)
+   * >>> rx = AsyncDsssReceiver(code, chip_rate=3.069e6, symbol_rate=2700.0,
+   * ...                        sample_rate=6.138e6, doppler_uncertainty=500.0)
+   * >>> rx.configure_hold(19)                    # BPSK sign decisions
+   * >>> rx.configure_hold(0)                     # back to the plain lock
+   * @endcode
+   */
+  int dp_async_dsss_receiver_configure_hold (
+      dp_async_dsss_receiver_state_t *state, uint32_t hold_k);
+
+  /**
    * @brief Pin the embedded search's grid directly.
    * Forwards to `dp_correlator_configure_search_raw()` -- the escape hatch under
    * this object's `symbol_rate`-driven auto-sizing, for a power user who
@@ -2473,7 +2499,7 @@ typedef enum
 /** @brief Envelope magic ("ADRX") identifying an AsyncDsssReceiver blob. */
 #define ASYNC_DSSS_RECEIVER_STATE_MAGIC DP_FOURCC ('A', 'D', 'R', 'X')
 /** @brief Layout version of the AsyncDsssReceiver blob (history below). */
-#define ASYNC_DSSS_RECEIVER_STATE_VERSION 24u /* v24: the held symbols' store (#2469); v23: the fine hand-over's buffer and count (ho_src 3); v22: the pre-despread carrier loop is carrier_nda ('CNDA' children for car and car_held); v21: the squared-stream refine estimator reverted, its fields gone (79fa50cfe); v20: no threads, the search's own blob carries set_threads()'s request (#3055); v19: the squared-stream refine estimator (§4.7); v18: the exclusions' and picks' samples; v17: the refine hand-over's ring (#2974); v16: the search child is the correlator's search flavor ('CORL', #2752 3.4b); v15: pooled, search-only picks; v14: the search resampler and its origin; v13: rank, exclusions; v12: samples_in, the dwell alignment, threads; v11: no cell mode; v10: the dll children grew (output level, #2495); v9: refine_min_blocks; v8: refused_hits; v7: no hand-off flavor; v6: the cell pull-in */
+#define ASYNC_DSSS_RECEIVER_STATE_VERSION 25u /* v25: the timing loop packs the lock hold's window and threshold (through its MPSK child); v24: the held symbols' store (#2469); v23: the fine hand-over's buffer and count (ho_src 3); v22: the pre-despread carrier loop is carrier_nda ('CNDA' children for car and car_held); v21: the squared-stream refine estimator reverted, its fields gone (79fa50cfe); v20: no threads, the search's own blob carries set_threads()'s request (#3055); v19: the squared-stream refine estimator (§4.7); v18: the exclusions' and picks' samples; v17: the refine hand-over's ring (#2974); v16: the search child is the correlator's search flavor ('CORL', #2752 3.4b); v15: pooled, search-only picks; v14: the search resampler and its origin; v13: rank, exclusions; v12: samples_in, the dwell alignment, threads; v11: no cell mode; v10: the dll children grew (output level, #2495); v9: refine_min_blocks; v8: refused_hits; v7: no hand-off flavor; v6: the cell pull-in */
 
   /**
    * @brief Size in bytes of the blob dp_async_dsss_receiver_get_state()

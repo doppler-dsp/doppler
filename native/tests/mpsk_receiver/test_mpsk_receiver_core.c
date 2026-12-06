@@ -2451,5 +2451,21 @@ main (void)
     free (sidx);
   }
 
+  /* The lock hold is BPSK-only: a nonzero threshold at M != 2 is refused
+     before anything is written, and zero is accepted at every M. The
+     refusal returns first, so the threshold it refuses stays what it was. */
+  {
+    dp_mpsk_receiver_state_t *q = RX (4, SPS, M_OUT, 0, 0.01, 0.5, 0.0);
+    DP_REQUIRE (q != NULL);
+    DP_CHECK (dp_mpsk_receiver_configure_hold (q, 19) == DP_ERR_INVALID);
+    DP_CHECK (dp_mpsk_receiver_configure_hold (q, 0) == DP_OK);
+    dp_mpsk_receiver_destroy (q);
+
+    dp_mpsk_receiver_state_t *b = RX (2, SPS, M_OUT, 0, 0.01, 0.5, 0.0);
+    DP_REQUIRE (b != NULL);
+    DP_CHECK (dp_mpsk_receiver_configure_hold (b, 19) == DP_OK);
+    dp_mpsk_receiver_destroy (b);
+  }
+
   DP_TEST_END ("test_mpsk_receiver_core");
 }

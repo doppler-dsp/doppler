@@ -940,6 +940,43 @@ extern "C"
   double dp_mpsk_receiver_get_last_error (const dp_mpsk_receiver_state_t *state);
 
   /**
+   * @brief Set the lock hold's threshold on the timing loop (D9 §12 row 4).
+   *
+   * The hold freezes the timing lock on a block whose decisions have fewer
+   * than @p hold_k transitions. Its sizing is BPSK only: k is derived for
+   * B-1 sign pairs at transition probability one half. A QPSK count (per
+   * rail) and an 8PSK count are different sizings that nobody has derived, so
+   * the hold is refused for any M other than 2 rather than counting one rail's
+   * sign as if it were the whole symbol. The refusal is the general object's
+   * stated next step, not a gap: the per-rail count and its k for M > 2 are
+   * #3578.
+   *
+   * 0 turns the hold off and is accepted at every M. The threshold survives a
+   * re-geometry, and it is state: it round-trips through get_state and
+   * set_state.
+   *
+   * @param state   Must be non-NULL.
+   * @param hold_k  Transitions a block needs before its look may update the
+   *                lock; 0 = off.
+   * @return DP_OK, or DP_ERR_INVALID for a nonzero @p hold_k on a receiver
+   *         whose M is not 2, leaving the threshold unchanged.
+   * @code
+   * >>> from doppler.track import MpskReceiver
+   * >>> rx = MpskReceiver(m=2, sps=8, m_out=4)
+   * >>> rx.configure_hold(19)                    # BPSK: accepted
+   * >>> rx.configure_hold(0)                     # off: accepted at any M
+   * >>> q = MpskReceiver(m=4, sps=8, m_out=4)
+   * >>> try:
+   * ...     q.configure_hold(19)
+   * ... except ValueError:
+   * ...     print("refused: BPSK only")
+   * refused: BPSK only
+   * @endcode
+   */
+  int dp_mpsk_receiver_configure_hold (dp_mpsk_receiver_state_t *state,
+                                       uint32_t hold_k);
+
+  /**
    * @brief Attach (or detach) a telemetry context across the receiver.
    * Registers the receiver's own "<prefix>.lock" probe (the carrier lock
    * EMA), the carrier loop's "<prefix>.car.e" / ".freq" / ".nco" / ".locked",
@@ -1128,8 +1165,10 @@ extern "C"
 /** State-blob envelope magic for the complex-input face ("MPSK"). */
 #define MPSK_RECEIVER_STATE_MAGIC DP_FOURCC ('M', 'P', 'S', 'K')
 /** State-blob layout version for the complex-input face. */
-#define MPSK_RECEIVER_STATE_VERSION 7u /* v5: rebuilt on the matched DDC;
-                                          v7: packs the carrier centre */
+#define MPSK_RECEIVER_STATE_VERSION 8u /* v5: rebuilt on the matched DDC;
+                                          v7: packs the carrier centre;
+                                          v8: the timing loop packs the lock
+                                          hold's window and threshold */
 /** State-blob envelope magic for the real-IF face ("MPSR"); a blob from one
  *  face is refused by the other at the envelope. */
 #define MPSK_RECEIVER_R_STATE_MAGIC DP_FOURCC ('M', 'P', 'S', 'R')

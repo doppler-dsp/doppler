@@ -758,3 +758,18 @@ def test_settle_time_is_the_demodulators():
     # with (test_async_dsss_receiver_core.c), known before a sample is fed.
     rx = _new_receiver(40.0)
     assert rx.settle_time == pytest.approx(778.47, abs=0.01)
+
+
+def test_configure_hold_reaches_the_timing_loop_through_the_blob():
+    """The async receiver's hold setter forwards to its MPSK child.
+
+    The receiver's symbols are BPSK, so the hold is accepted there. The
+    threshold is state: setting it changes the blob, which is how a resumed
+    receiver keeps the same hold. A setter that dropped the call would leave
+    the two blobs equal.
+    """
+    a = _new_receiver(45.0)
+    b = _new_receiver(45.0)
+    a.configure_hold(0)
+    b.configure_hold(19)
+    assert a.get_state() != b.get_state()

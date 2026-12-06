@@ -3497,8 +3497,13 @@ class RateSync:
         Parameters
         ----------
         d : int
-            The decision: 0 or 1. Any other value is refused, and the window is
-            left as it was.
+            One bit of the symbol: 0 or 1. Any other value is refused, and the
+            window is left as it was. For an M-ary owner the bit is the one the
+            owner names (BPSK, the only sized case, has one bit, its sign). The
+            transition threshold's Pe is then THAT BIT's error rate, not the
+            symbol error rate: a whole-symbol decision would break the one-half
+            model, since an adjacent pair of M-ary symbols differs with
+            probability 1 - 1/M, not 1/2.
 
         Raises
         ------
@@ -4933,6 +4938,59 @@ class MpskReceiver:
         agc: int = 1,
         bn_agc_ratio: float = 0.0,
     ) -> None: ...
+    def configure_hold(self, hold_k: int) -> None:
+        """Set the lock hold's threshold on the timing loop: a block whose
+        decisions have fewer than hold_k sign transitions freezes the lock. Off
+        by default (0). Sized for BPSK only; a nonzero threshold at M != 2
+        raises ValueError. The threshold is state and survives a re-geometry.
+
+        The hold freezes the timing lock on a block whose decisions have fewer
+        than hold_k transitions. Its sizing is BPSK only: k is derived for B-1
+        sign pairs at transition probability one half. A QPSK count (per rail)
+        and an 8PSK count are different sizings that nobody has derived, so the
+        hold is refused for any M other than 2 rather than counting one rail's
+        sign as if it were the whole symbol. The refusal is the general
+        object's stated next step, not a gap: the per-rail count and its k for
+        M > 2 are #3578.
+
+        0 turns the hold off and is accepted at every M. The threshold survives
+        a re-geometry, and it is state: it round-trips through get_state and
+        set_state.
+
+        Parameters
+        ----------
+        hold_k : int
+            Transitions a block needs before its look may update the lock; 0 =
+            off.
+
+        Raises
+        ------
+        ValueError
+            If the C call returns ``DP_ERR_INVALID``. The exception message is
+            ``configure_hold: the lock hold is sized for BPSK only (k counts
+            sign transitions of one symbol at transition probability 1/2). A
+            nonzero threshold needs M = 2; QPSK per-rail and M > 2 counts are
+            not derived yet (#3578). 0 turns it off.``.
+        ValueError
+            If the C call returns any other non-zero status. The exception
+            message is ``configure_hold failed``, with the return code appended
+            (gh-869).
+
+        Examples
+        --------
+        >>> from doppler.track import MpskReceiver
+        >>> rx = MpskReceiver(m=2, sps=8, m_out=4)
+        >>> rx.configure_hold(19)                    # BPSK: accepted
+        >>> rx.configure_hold(0)                     # off: accepted at any M
+        >>> q = MpskReceiver(m=4, sps=8, m_out=4)
+        >>> try:
+        ...     q.configure_hold(19)
+        ... except ValueError:
+        ...     print("refused: BPSK only")
+        refused: BPSK only
+
+        """
+
     def set_telemetry(
         self,
         tlm: object | None,
@@ -5533,6 +5591,59 @@ class BpskReceiver:
         differential: int = 0,
         agc: int = 1,
     ) -> None: ...
+    def configure_hold(self, hold_k: int) -> None:
+        """Set the lock hold's threshold on the timing loop: a block whose
+        decisions have fewer than hold_k sign transitions freezes the lock. Off
+        by default (0). Sized for BPSK only; a nonzero threshold at M != 2
+        raises ValueError. The threshold is state and survives a re-geometry.
+
+        The hold freezes the timing lock on a block whose decisions have fewer
+        than hold_k transitions. Its sizing is BPSK only: k is derived for B-1
+        sign pairs at transition probability one half. A QPSK count (per rail)
+        and an 8PSK count are different sizings that nobody has derived, so the
+        hold is refused for any M other than 2 rather than counting one rail's
+        sign as if it were the whole symbol. The refusal is the general
+        object's stated next step, not a gap: the per-rail count and its k for
+        M > 2 are #3578.
+
+        0 turns the hold off and is accepted at every M. The threshold survives
+        a re-geometry, and it is state: it round-trips through get_state and
+        set_state.
+
+        Parameters
+        ----------
+        hold_k : int
+            Transitions a block needs before its look may update the lock; 0 =
+            off.
+
+        Raises
+        ------
+        ValueError
+            If the C call returns ``DP_ERR_INVALID``. The exception message is
+            ``configure_hold: the lock hold is sized for BPSK only (k counts
+            sign transitions of one symbol at transition probability 1/2). A
+            nonzero threshold needs M = 2; QPSK per-rail and M > 2 counts are
+            not derived yet (#3578). 0 turns it off.``.
+        ValueError
+            If the C call returns any other non-zero status. The exception
+            message is ``configure_hold failed``, with the return code appended
+            (gh-869).
+
+        Examples
+        --------
+        >>> from doppler.track import MpskReceiver
+        >>> rx = MpskReceiver(m=2, sps=8, m_out=4)
+        >>> rx.configure_hold(19)                    # BPSK: accepted
+        >>> rx.configure_hold(0)                     # off: accepted at any M
+        >>> q = MpskReceiver(m=4, sps=8, m_out=4)
+        >>> try:
+        ...     q.configure_hold(19)
+        ... except ValueError:
+        ...     print("refused: BPSK only")
+        refused: BPSK only
+
+        """
+
     def set_telemetry(
         self,
         tlm: object | None,
@@ -6206,6 +6317,59 @@ class MpskReceiverR:
         agc: int = 1,
         bn_agc_ratio: float = 0.0,
     ) -> None: ...
+    def configure_hold(self, hold_k: int) -> None:
+        """Set the lock hold's threshold on the timing loop: a block whose
+        decisions have fewer than hold_k sign transitions freezes the lock. Off
+        by default (0). Sized for BPSK only; a nonzero threshold at M != 2
+        raises ValueError. The threshold is state and survives a re-geometry.
+
+        The hold freezes the timing lock on a block whose decisions have fewer
+        than hold_k transitions. Its sizing is BPSK only: k is derived for B-1
+        sign pairs at transition probability one half. A QPSK count (per rail)
+        and an 8PSK count are different sizings that nobody has derived, so the
+        hold is refused for any M other than 2 rather than counting one rail's
+        sign as if it were the whole symbol. The refusal is the general
+        object's stated next step, not a gap: the per-rail count and its k for
+        M > 2 are #3578.
+
+        0 turns the hold off and is accepted at every M. The threshold survives
+        a re-geometry, and it is state: it round-trips through get_state and
+        set_state.
+
+        Parameters
+        ----------
+        hold_k : int
+            Transitions a block needs before its look may update the lock; 0 =
+            off.
+
+        Raises
+        ------
+        ValueError
+            If the C call returns ``DP_ERR_INVALID``. The exception message is
+            ``configure_hold: the lock hold is sized for BPSK only (k counts
+            sign transitions of one symbol at transition probability 1/2). A
+            nonzero threshold needs M = 2; QPSK per-rail and M > 2 counts are
+            not derived yet (#3578). 0 turns it off.``.
+        ValueError
+            If the C call returns any other non-zero status. The exception
+            message is ``configure_hold failed``, with the return code appended
+            (gh-869).
+
+        Examples
+        --------
+        >>> from doppler.track import MpskReceiver
+        >>> rx = MpskReceiver(m=2, sps=8, m_out=4)
+        >>> rx.configure_hold(19)                    # BPSK: accepted
+        >>> rx.configure_hold(0)                     # off: accepted at any M
+        >>> q = MpskReceiver(m=4, sps=8, m_out=4)
+        >>> try:
+        ...     q.configure_hold(19)
+        ... except ValueError:
+        ...     print("refused: BPSK only")
+        refused: BPSK only
+
+        """
+
     def set_telemetry(
         self,
         tlm: object | None,

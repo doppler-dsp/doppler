@@ -2953,6 +2953,13 @@ dp_async_dsss_receiver_steps (dp_async_dsss_receiver_state_t *state,
 }
 
 int
+dp_async_dsss_receiver_configure_hold (dp_async_dsss_receiver_state_t *state,
+                                       uint32_t                        hold_k)
+{
+  return dp_mpsk_receiver_configure_hold (state->rx, hold_k);
+}
+
+int
 dp_async_dsss_receiver_configure_search_raw (
     dp_async_dsss_receiver_state_t *state, size_t doppler_bins,
     size_t n_noncoh)

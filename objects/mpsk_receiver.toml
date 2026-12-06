@@ -176,6 +176,19 @@ doc = "Gain the front-end AGC is applying, in dB; 0.0 when `agc=0`. The diagnost
 # attach (the carrier AGC's gain probe went with the carrier AGC). None
 # detaches everything; the int status binds -> None / ValueError.
 [[mpsk_receiver.methods]]
+name = "configure_hold"
+doc = "Set the lock hold's threshold on the timing loop: a block whose decisions have fewer than hold_k sign transitions freezes the lock. Off by default (0). Sized for BPSK only; a nonzero threshold at M != 2 raises ValueError. The threshold is state and survives a re-geometry."
+arg_type = "void"
+return_type = "int"
+status_return = true
+status_errors = [
+  { status = "DP_ERR_INVALID", error = "ValueError", message = "configure_hold: the lock hold is sized for BPSK only (k counts sign transitions of one symbol at transition probability 1/2). A nonzero threshold needs M = 2; QPSK per-rail and M > 2 counts are not derived yet (#3578). 0 turns it off." },
+]
+params = [
+  { name = "hold_k", type = "uint32_t" },
+]
+
+[[mpsk_receiver.methods]]
 name = "set_telemetry"
 arg_type = "void"
 return_type = "int"

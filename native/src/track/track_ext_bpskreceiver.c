@@ -101,6 +101,58 @@ BpskReceiverObj_init (BpskReceiverObject *self, PyObject *args, PyObject *kwds)
 }
 
 static PyObject *
+BpskReceiverObj_configure_hold (BpskReceiverObject *self, PyObject *args,
+                                PyObject *kwds)
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  static char *_kwlist[]  = { "hold_k", NULL };
+  long long    hold_k_raw = 0LL;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "L", _kwlist, &hold_k_raw))
+    return NULL;
+  if (hold_k_raw < 0 || hold_k_raw > (long long)UINT32_MAX)
+    {
+      PyErr_Format (PyExc_OverflowError,
+                    "hold_k: %lld is out of range for uint32_t [%lld, %lld]",
+                    (long long)hold_k_raw, (long long)0,
+                    (long long)UINT32_MAX);
+      return NULL;
+    }
+  uint32_t hold_k = (uint32_t)hold_k_raw;
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  int _rc = dp_mpsk_receiver_configure_hold (self->handle, hold_k);
+  if (_rc != 0)
+    {
+      switch (_rc)
+        {
+        case DP_ERR_INVALID:
+          PyErr_SetString (
+              PyExc_ValueError,
+              "configure_hold: the lock hold is sized for BPSK only (k counts "
+              "sign "
+              "transitions of one symbol at transition probability 1/2). A "
+              "nonzero "
+              "threshold needs M = 2; QPSK per-rail and M > 2 counts are not "
+              "derived yet (#3578). 0 turns it off.");
+          return NULL;
+        default:
+          break;
+        }
+      PyErr_Format (PyExc_ValueError, "%s (rc=%lld)", "configure_hold failed",
+                    (long long)_rc);
+      return NULL;
+    }
+  Py_RETURN_NONE;
+}
+
+static PyObject *
 BpskReceiverObj_set_telemetry (BpskReceiverObject *self, PyObject *args,
                                PyObject *kwds)
 {
@@ -1047,6 +1099,59 @@ BpskReceiverObj_exit (BpskReceiverObject *self, PyObject *args)
 
 static PyMethodDef BpskReceiverObj_methods[] = {
 
+  { "configure_hold", (PyCFunction)(void *)BpskReceiverObj_configure_hold,
+    METH_VARARGS | METH_KEYWORDS,
+    "configure_hold(hold_k) -> None\n"
+    "\n"
+    "Set the lock hold's threshold on the timing loop: a block whose "
+    "decisions have fewer than hold_k sign transitions freezes the lock. Off "
+    "by default (0). Sized for BPSK only; a nonzero threshold at M != 2 "
+    "raises ValueError. The threshold is state and survives a re-geometry.\n"
+    "\n"
+    "The hold freezes the timing lock on a block whose decisions have fewer\n"
+    "than hold_k transitions. Its sizing is BPSK only: k is derived for B-1\n"
+    "sign pairs at transition probability one half. A QPSK count (per rail)\n"
+    "and an 8PSK count are different sizings that nobody has derived, so the\n"
+    "hold is refused for any M other than 2 rather than counting one rail's\n"
+    "sign as if it were the whole symbol. The refusal is the general\n"
+    "object's stated next step, not a gap: the per-rail count and its k for\n"
+    "M > 2 are #3578.\n"
+    "\n"
+    "0 turns the hold off and is accepted at every M. The threshold survives\n"
+    "a re-geometry, and it is state: it round-trips through get_state and\n"
+    "set_state.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "hold_k : int\n"
+    "    Transitions a block needs before its look may update the lock; 0 =\n"
+    "    off.\n"
+    "\n"
+    "Raises\n"
+    "------\n"
+    "ValueError\n"
+    "    If the C call returns ``DP_ERR_INVALID``. The exception message is\n"
+    "    ``configure_hold: the lock hold is sized for BPSK only (k counts\n"
+    "    sign transitions of one symbol at transition probability 1/2). A\n"
+    "    nonzero threshold needs M = 2; QPSK per-rail and M > 2 counts are\n"
+    "    not derived yet (#3578). 0 turns it off.``.\n"
+    "ValueError\n"
+    "    If the C call returns any other non-zero status. The exception\n"
+    "    message is ``configure_hold failed``, with the return code appended\n"
+    "    (gh-869).\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> from doppler.track import MpskReceiver\n"
+    ">>> rx = MpskReceiver(m=2, sps=8, m_out=4)\n"
+    ">>> rx.configure_hold(19)                    # BPSK: accepted\n"
+    ">>> rx.configure_hold(0)                     # off: accepted at any M\n"
+    ">>> q = MpskReceiver(m=4, sps=8, m_out=4)\n"
+    ">>> try:\n"
+    "...     q.configure_hold(19)\n"
+    "... except ValueError:\n"
+    "...     print(\"refused: BPSK only\")\n"
+    "refused: BPSK only\n" },
   { "set_telemetry", (PyCFunction)(void *)BpskReceiverObj_set_telemetry,
     METH_VARARGS | METH_KEYWORDS,
     "set_telemetry(tlm, prefix, decim) -> None\n"

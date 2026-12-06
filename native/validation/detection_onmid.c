@@ -274,6 +274,89 @@ run_grid (size_t T, uint32_t seed, int nB, const size_t *Bs)
   return 0;
 }
 
+/* Figure 1's data: block means of B = `B` terms, H0 (noise only) and H1
+ * (random data at the sizer's SNR), counted into 0.01-wide bins over
+ * [-0.6, 1.0), with the exceedance counts above the sizer's threshold. The
+ * output is counts, not samples, so the committed file stays small. */
+static void
+run_hist (size_t B, size_t N)
+{
+  const int      nb = 160;
+  const double   lo = -0.6, w = 0.01;
+  dp_det_onmid_t z   = dp_det_size_onmid (0.462, 0.914, 1e-3, 0.99, 1e-6);
+  unsigned long *h0  = calloc ((size_t)nb, sizeof *h0);
+  unsigned long *h1  = calloc ((size_t)nb, sizeof *h1);
+  size_t         ex0 = 0, ex1 = 0;
+  source_t       g0, g1;
+  source_init (&g0, 101u, 0.0, 0);
+  source_init (&g1, 202u, A_of_snr (), 0);
+  for (size_t n = 0; n < N; n++)
+    {
+      double m0 = 0, m1 = 0;
+      for (size_t k = 0; k < B; k++)
+        {
+          m0 += next_term (&g0);
+          m1 += next_term (&g1);
+        }
+      m0 /= (double)B;
+      m1 /= (double)B;
+      int b0 = (int)floor ((m0 - lo) / w);
+      int b1 = (int)floor ((m1 - lo) / w);
+      if (b0 < 0)
+        b0 = 0;
+      if (b0 >= nb)
+        b0 = nb - 1;
+      if (b1 < 0)
+        b1 = 0;
+      if (b1 >= nb)
+        b1 = nb - 1;
+      h0[b0]++;
+      h1[b1]++;
+      if (m0 > z.threshold)
+        ex0++;
+      if (m1 > z.threshold)
+        ex1++;
+    }
+  printf ("# hist B=%zu N=%zu threshold=%.6f avgs=%zu\n", B, N, z.threshold,
+          z.avgs);
+  printf ("# exceed_H0 %zu exceed_H1 %zu\n", ex0, ex1);
+  printf ("# lo h0 h1\n");
+  for (int i = 0; i < nb; i++)
+    printf ("%.2f %lu %lu\n", lo + i * w, h0[i], h1[i]);
+  free (h0);
+  free (h1);
+}
+
+/* Figure 3's data: the transition count of iid decision errors. Each block
+ * draws B errors at probability pe and counts adjacent flips; the output is
+ * the count histogram per pe, which the exact gap tail is compared with. */
+static void
+run_transition (size_t B, size_t N, const double *pes, int npe)
+{
+  uint32_t st = 303u;
+  printf ("# transition B=%zu N=%zu\n", B, N);
+  printf ("# pe k count\n");
+  for (int j = 0; j < npe; j++)
+    {
+      size_t *c = calloc (B, sizeof *c);
+      for (size_t n = 0; n < N; n++)
+        {
+          int    prev = dp_uni (&st) < pes[j];
+          size_t f    = 0;
+          for (size_t i = 1; i < B; i++)
+            {
+              int cur = dp_uni (&st) < pes[j];
+              f += (cur != prev);
+              prev = cur;
+            }
+          c[f]++;
+        }
+      for (size_t k = 0; k < B; k++)
+        printf ("%.6f %zu %zu\n", pes[j], k, c[k]);
+      free (c);
+    }
+}
+
 int
 main (int argc, char **argv)
 {
@@ -303,6 +386,22 @@ main (int argc, char **argv)
       ok       = ok && r > 0.7 && r < 1.3;
       printf ("detection_onmid --check: %s\n", ok ? "OK" : "FAIL");
       return ok ? 0 : 1;
+    }
+  if (argc >= 4 && strcmp (argv[1], "hist") == 0)
+    {
+      run_hist ((size_t)strtoull (argv[2], NULL, 10),
+                (size_t)strtoull (argv[3], NULL, 10));
+      return 0;
+    }
+  if (argc >= 4 && strcmp (argv[1], "transition") == 0)
+    {
+      double pes[16];
+      int    npe = 0;
+      for (int i = 4; i < argc && npe < 16; i++)
+        pes[npe++] = strtod (argv[i], NULL);
+      run_transition ((size_t)strtoull (argv[2], NULL, 10),
+                      (size_t)strtoull (argv[3], NULL, 10), pes, npe);
+      return 0;
     }
   if (argc >= 3 && strcmp (argv[1], "moments") == 0)
     return run_moments ((size_t)strtoull (argv[2], NULL, 10), 7u);

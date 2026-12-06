@@ -1445,6 +1445,23 @@ def _sec_sizer() -> None:
         "validation/detection/validate.py`.](sizer_validity.png)"
     )
     R.md()
+    R.md(
+        "![Figure 1 — the block-mean PDF at B = 126: H0 noise only and H1 "
+        "random data, against the sizer's Gaussian (S(0)/B variance), with "
+        "the threshold and the Pfa and Pd areas shaded. Printed by "
+        "`native/validation/detection_onmid hist 126 2000000`, then "
+        "`make validate-py VALIDATORS=src/doppler/detection/tests/"
+        "validation/detection/validate.py`.](sizer_pdf_B126.png)"
+    )
+    R.md()
+    R.md(
+        "![Figure 3 — the transition count of a gap block at B = 126: the "
+        "exact two-state tail against Monte Carlo at Pe = 0.019 and at the "
+        "ceiling 0.0238, with k = 19 marked. Printed by "
+        "`native/validation/detection_onmid transition 126 5000000 0.019 "
+        "0.0238`, then the same validator.](sizer_transition_B126.png)"
+    )
+    R.md()
     R.md("**Symsync's wander, measured.**")
     R.md()
     for name in ("H0 noise-only", "H1 TOTAL 10dB", "H1 PERRAIL 10dB"):
@@ -1503,6 +1520,8 @@ def _sec_sizer() -> None:
 
     if R.write:
         _sizer_figure(iid, sym)
+        _sizer_pdf_figure()
+        _sizer_transition_figure()
 
 
 def _sizer_figure(
@@ -1580,6 +1599,103 @@ def _sizer_figure(
     fig.suptitle("Lock sizer validity: the dashed line is the 1.2 limit")
     fig.tight_layout()
     fig.savefig(HERE / "sizer_validity.png", dpi=110)
+    plt.close(fig)
+
+
+def _sizer_pdf_figure() -> None:
+    """Figure 1: the block-mean PDF at B = 126 against the sizer's Gaussian."""
+    import math
+
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    lines = (HERE / "data" / "sizer_hist_B126.txt").read_text(encoding="utf-8")
+    thr = float(re.search(r"threshold=([\d.]+)", lines).group(1))
+    n = int(re.search(r"N=(\d+)", lines).group(1))
+    rows = [
+        (float(a), int(b), int(c))
+        for a, b, c in re.findall(r"^(-?[\d.]+) (\d+) (\d+)$", lines, re.M)
+    ]
+    x = np.array([r[0] for r in rows]) + 0.005
+    h0 = np.array([r[1] for r in rows]) / (n * 0.01)
+    h1 = np.array([r[2] for r in rows]) / (n * 0.01)
+    # The sizer's Gaussian: S(0)/B variance, the H0 S(0) it is sized with.
+    sd = math.sqrt(0.914 / 126.0)
+
+    def pdf(mu: float, v: np.ndarray) -> np.ndarray:
+        return np.exp(-0.5 * ((v - mu) / sd) ** 2) / (
+            sd * math.sqrt(2 * math.pi)
+        )
+
+    g0 = pdf(0.0, x)
+    g1 = pdf(0.462, x)
+    fig, (lin, log) = plt.subplots(1, 2, figsize=(10, 4))
+    for ax in (lin, log):
+        ax.step(x, h0, where="mid", color="C0", label="H0 noise only")
+        ax.step(x, h1, where="mid", color="C1", label="H1 random data")
+        ax.plot(x, g0, "C0--", lw=1, label="Gaussian, H0")
+        ax.plot(x, g1, "C1--", lw=1, label="Gaussian, H1")
+        ax.axvline(thr, color="k", lw=1)
+        keep = x > thr
+        ax.fill_between(x[keep], g0[keep], color="C0", alpha=0.3)
+        ax.fill_between(x[keep], g1[keep], color="C1", alpha=0.3)
+        ax.set_xlim(-0.35, 0.95)
+        ax.set_xlabel("block mean of the statistic, B = 126")
+    lin.set_ylabel("density")
+    lin.set_title("linear")
+    log.set_yscale("log")
+    log.set_ylim(1e-4, 10)
+    log.set_title("log: the tail")
+    log.set_ylabel("density (log)")
+    lin.legend(fontsize=7)
+    fig.suptitle(f"Block-mean PDF, B = 126; threshold {thr:.4f} (dark line)")
+    fig.tight_layout()
+    fig.savefig(HERE / "sizer_pdf_B126.png", dpi=110)
+    plt.close(fig)
+
+
+def _sizer_transition_figure() -> None:
+    """Figure 3: the gap block's transition tail, exact against Monte Carlo."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    from doppler.detection import det_transition_tail
+
+    B = 126
+    lines = (HERE / "data" / "sizer_transition_B126.txt").read_text(
+        encoding="utf-8"
+    )
+    n = int(re.search(r"N=(\d+)", lines).group(1))
+    counts: dict[float, list[int]] = {}
+    for m in re.finditer(r"^([\d.]+) (\d+) (\d+)$", lines, re.M):
+        pe = float(m.group(1))
+        counts.setdefault(pe, [0] * B)[int(m.group(2))] = int(m.group(3))
+    fig, ax = plt.subplots(figsize=(7, 4.5))
+    ks = np.arange(0, 61)
+    for color, pe in zip(("C0", "C3"), sorted(counts)):
+        exact = np.array([det_transition_tail(B, pe, int(k), 0) for k in ks])
+        c = np.array(counts[pe])
+        mc = np.array([c[int(k) :].sum() / n for k in ks])
+        ax.plot(ks, exact, "-", color=color, label=f"exact, Pe = {pe:.4f}")
+        ax.plot(
+            ks, mc, "o", color=color, ms=4, label=f"Monte Carlo, Pe = {pe:.4f}"
+        )
+    ax.axvline(19, color="k", lw=1, ls=":")
+    ax.axhline(1e-4, color="0.4", lw=1, ls="--")
+    ax.text(20, 0.2, "k = 19", fontsize=8)
+    ax.text(0, 1.3e-4, "target 1e-4", fontsize=8, color="0.3")
+    ax.set_yscale("log")
+    ax.set_ylim(1e-7, 1)
+    ax.set_xlabel("transition threshold k (adjacent flips in a gap block)")
+    ax.set_ylabel("P(N_c >= k), a gap block counted as data")
+    ax.set_title("Transition count of a gap block, B = 126")
+    ax.legend(fontsize=7)
+    fig.tight_layout()
+    fig.savefig(HERE / "sizer_transition_B126.png", dpi=110)
     plt.close(fig)
 
 

@@ -76,6 +76,8 @@ validate_acq_template_pd                2.0  # prices the CFAR reference (dopple
 validate_capture_dwell_pd               2.7  # prices the CFAR reference (doppler#1501): ~2x per construction
 validate_acq_rate_pd                   24.0  # MEASURED: 23.97 s in CI's sweep job 127004305376 (#2843 at ce814c01d), the rate search on the one delay-Doppler map (#2831); 93.07 s before it, in job 116442895466 (#2347 at 1469638d2)
 validate_acq_rate_pd_pfa               12.9  # MEASURED: 12.92 s in CI's sweep job 127004305376 (#2843 at ce814c01d), on the one map (#2831); 51.87 s before it, in job 116442895466 (#2347)
+payload_ber_mapping_clean                3.2  # MEASURED: 3.2 s in CI's sweep job 146275773801 (run 47710786922, PR #3581 at 487743c22)
+payload_ber_mapping_slip                 3.1  # MEASURED: 3.1 s in CI's sweep job 146275773801 (run 47710786922, PR #3581 at 487743c22)
 validate_ratesync_scurve                22.1
 validate_ratesync_partial_scurve         1.2  # NEW (#3364): the open-loop S-curve of the DSSS demodulator's stream on both rectangle banks; 0.54 s on the dev box, times the pinned image's 2.35 against it, until CI's sweep job measures it
 validate_timing_loop_noise              10.3  # NEW (#3364): CI's sweep job on 41387e34f (run 45750016474, job 139675326280): 10.3 s

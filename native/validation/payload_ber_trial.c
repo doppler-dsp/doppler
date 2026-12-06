@@ -126,13 +126,14 @@ main (int argc, char **argv)
                        "(an unstamped row is not citable)\n");
       return 2;
     }
-  char host[256] = "unknown";
-  gethostname (host, sizeof host - 1);
-  const double   fc        = arg_or (argc, argv, "--fc", 2.2) * 1e9;
-  const double   esn0      = arg_or (argc, argv, "--esn0", 4.0);
-  const uint32_t seed      = (uint32_t)arg_or (argc, argv, "--seed", 970000);
-  const double   secs      = arg_or (argc, argv, "--secs", 5.0);
-  const double   t0        = arg_or (argc, argv, "--t0", 1.333333333);
+  /* The box is named by the caller (LT_HOST): gethostname() is POSIX and the
+     Windows build compiles this file too. */
+  const char    *host = getenv ("LT_HOST") ? getenv ("LT_HOST") : "unknown";
+  const double   fc   = arg_or (argc, argv, "--fc", 2.2) * 1e9;
+  const double   esn0 = arg_or (argc, argv, "--esn0", 4.0);
+  const uint32_t seed = (uint32_t)arg_or (argc, argv, "--seed", 970000);
+  const double   secs = arg_or (argc, argv, "--secs", 5.0);
+  const double   t0   = arg_or (argc, argv, "--t0", 1.333333333);
   const int      noiseless = has_flag (argc, argv, "--noiseless");
   const long     slip      = (long)arg_or (argc, argv, "--slip", -1.0);
 

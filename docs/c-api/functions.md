@@ -1456,6 +1456,7 @@
 * **dp\_lockdet\_state\_bytes** ([**lockdet\_core.h**](lockdet__core_8h.md))
 * **dp\_lockdet\_state\_ok** ([**lockdet\_core.h**](lockdet__core_8h.md))
 * **dp\_lockdet\_step** ([**lockdet\_core.h**](lockdet__core_8h.md))
+* **dp\_lockdet\_step\_held** ([**lockdet\_core.h**](lockdet__core_8h.md))
 * **dp\_lockdet\_steps** ([**lockdet\_core.h**](lockdet__core_8h.md))
 * **dp\_loop\_filter\_configure** ([**loop\_filter\_core.h**](loop__filter__core_8h.md))
 * **dp\_loop\_filter\_create** ([**loop\_filter\_core.h**](loop__filter__core_8h.md))

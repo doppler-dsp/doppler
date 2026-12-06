@@ -148,7 +148,7 @@ void dp_costas_tlm_flush(const dp_costas_state_t *s);
  * Pointer-free POD struct (embedded NCO + loop filter + I&D accumulators), so
  * a whole-struct snapshot resumes the loop exactly. */
 #define COSTAS_STATE_MAGIC DP_FOURCC('C', 'S', 'T', 'S')
-#define COSTAS_STATE_VERSION 4u /* v4: sf + order */
+#define COSTAS_STATE_VERSION 5u /* v5: its lock detector's layout (lockdet v2: the hold threshold, field-wise); v4: sf + order */
 
 size_t dp_costas_state_bytes(const dp_costas_state_t *state);
 void dp_costas_get_state(const dp_costas_state_t *state, void *blob);

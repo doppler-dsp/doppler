@@ -113,42 +113,39 @@ def test_destroy():
 
 
 def test_hold_is_off_by_default():
-    # A detector built with no hold steps exactly as it did before the hold
-    # existed: the same 2, 0, 2, 2 that the hold drops ends locked here.
+    # Off, the transition count is ignored: step_held is the plain step.
     obj = LockDet(1.5, 1.2, 1, 1)
-    assert (obj.hold_n, obj.hold_k) == (0, 0)
-    assert obj.steps(np.array([2.0, 0.0, 2.0, 2.0])).tolist() == [1, 0, 1, 1]
+    assert obj.hold_k == 0
+    assert obj.step_held(2.0, 0) == 1
 
 
-def test_hold_drops_a_lock_whose_block_flips_too_often():
-    # Block of 4 looks with 2 flips: the 4th look closes the block, the lock
-    # is still held with enough flips, so it drops and reports 0.
+def test_hold_freezes_a_look_below_its_threshold():
+    # D9 row 4: a look with fewer transitions than hold_k neither declares
+    # nor drops; at the threshold the look updates.
     obj = LockDet(1.5, 1.2, 1, 1)
-    obj.configure_hold(4, 2)
-    assert (obj.hold_n, obj.hold_k) == (4, 2)
-    assert obj.steps(np.array([2.0, 0.0, 2.0, 2.0])).tolist() == [1, 0, 1, 0]
+    obj.configure_hold(19)
+    assert obj.hold_k == 19
+    assert obj.step_held(2.0, 18) == 0
+    assert obj.step_held(2.0, 19) == 1
+    assert obj.step_held(0.0, 18) == 1  # frozen: no drop
+    assert obj.step_held(0.0, 19) == 0  # at the threshold: drops
 
 
-def test_hold_survives_a_retune_and_switches_off():
+def test_hold_retune_keeps_it_and_zero_switches_it_off():
     obj = LockDet(1.5, 1.2, 1, 1)
-    obj.configure_hold(4, 2)
+    obj.configure_hold(19)
     obj.configure(2.5, 2.0, 2, 2)
-    assert (obj.hold_n, obj.hold_k) == (4, 2)
-    obj.configure_hold(0, 2)
-    assert (obj.hold_n, obj.hold_k) == (0, 0)
+    assert obj.hold_k == 19
+    obj.configure_hold(0)
+    assert obj.hold_k == 0
 
 
-def test_hold_round_trips_mid_block():
-    # The hold's block counters travel in the blob: a detector restored in
-    # the middle of a block carries on exactly as the original would.
-    x = np.array([2.0, 0.0, 2.0, 2.0, 0.0, 2.0, 2.0, 0.0])
-    ref = LockDet(1.5, 1.2, 1, 1)
-    ref.configure_hold(3, 2)
-    expect = ref.steps(x).tolist()
-
+def test_hold_round_trips_its_threshold():
+    # The threshold is state: a restored detector freezes as the original.
     src = LockDet(1.5, 1.2, 1, 1)
-    src.configure_hold(3, 2)
-    head = src.steps(x[:4]).tolist()
+    src.configure_hold(19)
     dst = LockDet(1.5, 1.2, 1, 1)
     dst.set_state(src.get_state())
-    assert head + dst.steps(x[4:]).tolist() == expect
+    assert dst.hold_k == 19
+    assert dst.step_held(2.0, 3) == 0
+    assert dst.step_held(2.0, 19) == 1

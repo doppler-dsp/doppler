@@ -42,12 +42,20 @@ params = [
 
 [[lockdet.methods]]
 name = "configure_hold"
-doc = "Set the hold: drop a live lock when a block of hold_n looks flips at least hold_k times. hold_n = 0 turns it off; the hold is off by default."
+doc = "Set the hold threshold: a look whose transition count is below hold_k freezes the decision. hold_k = 0 turns the hold off; it is off by default."
 arg_type = "void"
 return_type = "void"
 params = [
-  { name = "hold_n", type = "uint32_t" },
-  { name = "hold_k", type = "uint32_t" },
+  { name = "hold_k", type = "uint64_t" },
+]
+
+[[lockdet.methods]]
+name = "step_held"
+doc = "Feed one look and its transition count n_c (the owner's count of decision transitions in the look's block); below hold_k the decision is frozen."
+arg_type = "double"
+return_type = "int"
+params = [
+  { name = "n_c", type = "uint32_t" },
 ]
 
 [[lockdet.methods]]
@@ -79,16 +87,10 @@ type = "uint32_t"
 field = true
 
 [[lockdet.properties]]
-name = "hold_n"
-type = "uint32_t"
-field = true
-doc = "Hold block length in looks; 0 means the hold is off."
-
-[[lockdet.properties]]
 name = "hold_k"
-type = "uint32_t"
+type = "uint64_t"
 field = true
-doc = "Decision flips within a block that drop a live lock."
+doc = "Transitions a look's block needs before its look may update the decision; 0 means the hold is off."
 
 [[lockdet.properties]]
 name = "cnt"

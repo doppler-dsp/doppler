@@ -308,7 +308,9 @@ static void
 grid_report (size_t R, size_t Tper, int nB, const size_t *Bs, int perrail)
 {
   const double mu = 0.440, S0 = 1.3426, pfa = 1e-3, pd = 0.9;
-  const double z_fa = 3.0902323, z_det = -1.2815516;
+  /* Quantiles from the shared primitive: H0 tail at Q^-1(pfa), H1 at
+   * Q^-1(pd) < 0. */
+  const double z_fa = dp_det_q_inv (1e-3), z_det = dp_det_q_inv (0.9);
   long        *fa  = calloc ((size_t)nB * R, sizeof *fa);
   long        *det = calloc ((size_t)nB * R, sizeof *det);
   for (size_t r = 0; r < R; r++)

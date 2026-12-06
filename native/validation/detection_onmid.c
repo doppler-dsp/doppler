@@ -206,7 +206,7 @@ run_moments (size_t N, uint32_t seed)
 static double
 pfa_ratio (size_t B, size_t T, double S0_thr, uint32_t seed)
 {
-  const double pfa = 1e-3, z_fa = 3.0902323;
+  const double pfa = 1e-3, z_fa = dp_det_q_inv (pfa);
   double       t0 = z_fa * sqrt (S0_thr / (double)B);
   source_t     g;
   source_init (&g, seed, 0.0, 0);
@@ -232,8 +232,9 @@ static int
 run_grid (size_t T, uint32_t seed, int nB, const size_t *Bs)
 {
   const double mu = 0.462, S0 = 0.914, pfa = 1e-3, pd = 0.99;
-  const double z_fa  = 3.0902323,
-               z_det = -2.3263479; /* Phi^-1 of 1-pfa, 1-pd */
+  /* The quantiles come from the shared primitive, not typed literals: the
+   * H0 tail is at z_fa = Q^-1(pfa), the H1 tail at z_det = Q^-1(pd) < 0. */
+  const double z_fa = dp_det_q_inv (pfa), z_det = dp_det_q_inv (pd);
   printf ("target pfa %g, pd %g; mu %.3f, S(0) %.3f (sizer's H0 variance)\n",
           pfa, pd, mu, S0);
   printf ("   B   t0(B)    Pfa_meas     ratio [95%%]          "

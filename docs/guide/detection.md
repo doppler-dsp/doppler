@@ -291,11 +291,11 @@ int main (void)
   dp_det_onmid_t z = dp_det_size_onmid (0.462, 0.914, 1e-3, 0.99, 1e-6);
   assert (z.avgs == 126 && z.n_up == 2 && z.n_down == 3);
 
-  /* A block of 126 decisions at Pe = 0.019, target 1e-4. */
+  /* A block of 126 decisions at Pe = 0.019, the design's alpha = 5e-4. */
   uint32_t k;
   double miss;
-  assert (dp_det_transition_threshold (126, 0.019, 1e-4, &k, &miss) == DP_OK);
-  assert (k == 19);
+  assert (dp_det_transition_threshold (126, 0.019, 5e-4, &k, &miss) == DP_OK);
+  assert (k == 17);
   return 0;
 }
 ```

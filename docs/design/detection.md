@@ -344,8 +344,10 @@ averaged over a block. Its block has the same sizing as any ratio-of-sums lock, 
 `dp_det_size_onmid()` reuses the Gaussian block dwell, threshold and verify
 counts rather than restating them. The caller supplies the moments it has
 measured for its own pulse and operating point: the H1 mean, and the H0
-long-run variance `S(0) = γ₀ + 2γ₁`, which is not the per-symbol variance
-because consecutive symbols overlap by half a symbol.
+long-run variance `S(0) = Σₖ γₖ`, the sum of every lag's autocovariance, which
+is not the per-symbol variance `γ₀`. For the half-symbol-overlap rectangle only
+lag 1 is non-zero, so `S(0) = γ₀ + 2γ₁` there; an RRC pulse has `γ₂ ≠ 0` and
+needs the full sum.
 
 The two pinned points are `test_detection_core.c`'s: the rectangle I&D at
 3.37 dB (mean 0.462, `S(0)` 0.914, `pd` 0.99) gives a block of 126 looks, a
@@ -360,7 +362,9 @@ by a two-state dynamic programme over the error state:
 `P(N_c < k)` for fair iid data, where `N_c` is Binomial(`B − 1`, ½).
 `dp_det_transition_threshold()` returns the smallest `k` whose gap tail and
 data miss are both under the target. At `B = 126`, `Pe = 0.019` the gap tail
-is `8.46×10⁻⁵` at `k = 19`, and a target of `10⁻⁴` selects `k = 19`.
+is `8.46×10⁻⁵` at `k = 19`. The design's target is `α = 5×10⁻⁴`, which selects
+`k = 17` at this `Pe`; `k = 19` is the choice whose `Pe` ceiling, the largest
+`Pe` at which its tail still meets `α`, is `0.02378`.
 
 The tail models whichever decision stream it is fed. Coherent,
 carrier-corrected decisions follow the Markov law above; differential
@@ -377,8 +381,9 @@ point ratio is at most 1.04, and every 95% upper bound is at most 1.10
 sizer is conservative for Pd by about 3×: its H1 S(0) is 0.697, against the
 H0 S(0) of 0.914 that it is sized with, so its miss ratio is 0.30–0.37 from
 `B = 3` up. No floor was found on this grid. An earlier reading, that the
-rectangle misses its Pfa at `B = 33` by 1.5×, did not reproduce: the S(0) and
-the threshold were re-measured and the ratio at `B = 33` is 0.99.
+RRC 0.35 at 10 dB misses its Pfa at `B = 33` by 1.5×, and that is still
+unmeasured: the I&D grid holds only the rectangle key, whose `B = 33` ratio is
+0.99, so it neither confirms nor refutes the RRC row.
 
 The symsync key (mean 0.440, S(0) 1.3426) also has no floor on `B = 1..160`.
 At `B ≤ 160` the block variance is the short-lag S(0) (fit intercept 1.334;

@@ -1405,6 +1405,18 @@ def _sec_sizer() -> None:
     )
     R.md()
     R.md(
+        "The grids do not call the sizer. They measure the Gaussian tails "
+        "directly, at `t0(B) = z(pfa)·√(S0/B)` for Pfa and "
+        "`t1(B) = μ + z(pd)·√(S0/B)` for miss, with `z` from "
+        "`dp_det_q_inv`. That is a bound on the sizer, not a run of it. "
+        "The sizer's one threshold is `μ·z(pfa)/(z(pfa) − z(pd))`, which "
+        "equals `t0(n*)` at the real-valued dwell `n*`, and `B = ⌈n*⌉ ≥ n*`. "
+        "So `t0(B) ≤ threshold ≤ t1(B)` at every `B` the sizer returns, "
+        "and the measured upper bounds on the tails at `t0(B)` and `t1(B)` "
+        "bound the sizer's Pfa and miss from above."
+    )
+    R.md()
+    R.md(
         "The table is printed by the harness commands in the header of "
         "this section. The I&D rows pool 10⁶ blocks over one stream; the "
         "symsync rows pool 2000 blocks over each of 200 independent "
@@ -1459,10 +1471,10 @@ def _sec_sizer() -> None:
     R.md(
         "![Figure 3 — the transition count of a gap block at B = 126: the "
         "exact two-state tail against Monte Carlo at Pe = 0.019 and at the "
-        "ceiling 0.0238, with k = 19 and the design's alpha line marked "
+        "ceiling 0.02378, with k = 19 and the design's alpha line marked "
         "(read from the design page). Printed by "
         "`native/validation/detection_onmid transition 126 5000000 0.019 "
-        "0.0238`, then the same validator.](sizer_transition_B126.png)"
+        "0.02378`, then the same validator.](sizer_transition_B126.png)"
     )
     R.md()
     R.md("**Symsync's wander, measured.**")
@@ -1494,13 +1506,15 @@ def _sec_sizer() -> None:
     sym_miss_hi_p = max(r["miss_hi"] for r in sym["PER-RAIL"])
     R.limit(
         iid_pfa_hi <= SIZER_LIMIT,
-        f"the I&D sizer's Pfa, one-sided: every 95% upper bound for "
+        f"the I&D Gaussian Pfa at t0(B) bounds the sizer's Pfa, one-sided: "
+        f"every 95% upper bound for "
         f"B = {int(iid[0]['B'])}..{int(iid[-1]['B'])} is at most "
         f"{SIZER_LIMIT} × target (worst {iid_pfa_hi:.3f})",
     )
     R.limit(
         iid_miss_hi <= SIZER_LIMIT,
-        f"the I&D sizer's miss, one-sided: every 95% upper bound is at most "
+        f"the I&D Gaussian miss at t1(B) bounds the sizer's miss, one-sided: "
+        f"every 95% upper bound is at most "
         f"{SIZER_LIMIT} × target (worst {iid_miss_hi:.3f})",
     )
     R.limit(
@@ -1721,9 +1735,9 @@ def _sizer_transition_figure() -> None:
         exact = np.array([det_transition_tail(B, pe, int(k), 0) for k in ks])
         c = np.array(counts[pe])
         mc = np.array([c[int(k) :].sum() / n for k in ks])
-        ax.plot(ks, exact, "-", color=color, label=f"exact, Pe = {pe:.4f}")
+        ax.plot(ks, exact, "-", color=color, label=f"exact, Pe = {pe:.5f}")
         ax.plot(
-            ks, mc, "o", color=color, ms=4, label=f"Monte Carlo, Pe = {pe:.4f}"
+            ks, mc, "o", color=color, ms=4, label=f"Monte Carlo, Pe = {pe:.5f}"
         )
     ax.axvline(19, color="k", lw=1, ls=":")
     alpha = _design_alpha()

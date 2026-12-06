@@ -1694,16 +1694,19 @@ static PyMethodDef detection_module_methods[] = {
     "counts with dp_det_verify_count(pfa, budget) (up) and\n"
     "dp_det_verify_count(1 - pd, budget) (down). The caller supplies the\n"
     "measured moments of its own statistic; `var` is the H0 long-run\n"
-    "variance S(0), not the per-symbol variance, because consecutive symbols\n"
-    "overlap by half a symbol.\n"
+    "variance S(0) = Σₖ γₖ, not the per-symbol variance γ0, because the\n"
+    "block mean's variance is the sum of every lag's covariance. For the\n"
+    "half-symbol-overlap rectangle only lag 1 is non-zero, so S(0) = γ0 +\n"
+    "2γ1 there; a pulse with more overlap (RRC has γ2 != 0) needs the full\n"
+    "sum.\n"
     "\n"
     "Parameters\n"
     "----------\n"
     "mean : float\n"
     "    H1 mean of the per-symbol statistic at the operating point.\n"
     "var : float\n"
-    "    H0 long-run variance S(0) = γ0 + 2γ1 of the block mean's sum (the\n"
-    "    per-symbol variance, plus twice its lag-1 covariance).\n"
+    "    H0 long-run variance S(0) = Σₖ γₖ of the block mean's sum (the\n"
+    "    per-symbol variance plus twice each lag's covariance).\n"
     "pfa : float\n"
     "    Per-block false-alarm target, in (0, 1).\n"
     "pd : float\n"
@@ -1801,9 +1804,9 @@ static PyMethodDef detection_module_methods[] = {
     "Examples\n"
     "--------\n"
     ">>> from doppler.detection import det_transition_threshold\n"
-    ">>> k, _miss = det_transition_threshold(126, 0.019, 1e-4)\n"
+    ">>> k, _miss = det_transition_threshold(126, 0.019, 5e-4)\n"
     ">>> k\n"
-    "19\n" },
+    "17\n" },
   { NULL, NULL, 0, NULL }
 };
 

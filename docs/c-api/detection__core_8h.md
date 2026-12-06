@@ -973,7 +973,7 @@ dp_det_onmid_t dp_det_size_onmid (
 
 
 
-Sizes the block with dp\_det\_dwell\_gauss(mean, var, pd, pfa), the threshold with dp\_det\_threshold\_gauss(mean, pd, pfa), and the verify counts with dp\_det\_verify\_count(pfa, budget) (up) and dp\_det\_verify\_count(1 - pd, budget) (down). The caller supplies the measured moments of its own statistic; `var` is the H0 long-run variance S(0), not the per-symbol variance, because consecutive symbols overlap by half a symbol.
+Sizes the block with dp\_det\_dwell\_gauss(mean, var, pd, pfa), the threshold with dp\_det\_threshold\_gauss(mean, pd, pfa), and the verify counts with dp\_det\_verify\_count(pfa, budget) (up) and dp\_det\_verify\_count(1 - pd, budget) (down). The caller supplies the measured moments of its own statistic; `var` is the H0 long-run variance S(0) = Σₖ γₖ, not the per-symbol variance γ0, because the block mean's variance is the sum of every lag's covariance. For the half-symbol-overlap rectangle only lag 1 is non-zero, so S(0) = γ0 + 2γ1 there; a pulse with more overlap (RRC has γ2 != 0) needs the full sum.
 
 
 
@@ -982,7 +982,7 @@ Sizes the block with dp\_det\_dwell\_gauss(mean, var, pd, pfa), the threshold wi
 
 
 * `mean` H1 mean of the per-symbol statistic at the operating point. 
-* `var` H0 long-run variance S(0) = γ0 + 2γ1 of the block mean's sum (the per-symbol variance, plus twice its lag-1 covariance). 
+* `var` H0 long-run variance S(0) = Σₖ γₖ of the block mean's sum (the per-symbol variance plus twice each lag's covariance). 
 * `pfa` Per-block false-alarm target, in (0, 1). 
 * `pd` Per-block detection target, in (pfa, 1). 
 * `budget` Per-decision false-transition budget, in (0, 1). 
@@ -1480,7 +1480,7 @@ Returns the smallest k with P(N\_c &gt;= k) &lt;= target under the gap model AND
 * `B` Decisions in the block, 2 to 4096. 
 * `pe` Decision error probability, in from 0 to 1 inclusive. 
 * `target` Target probability, in (0, 1). 
-* `k_out` 
+* `k_out` Receives the smallest k meeting both sides on success (may be NULL on failure). 
 * `miss` Receives max(gap tail, data miss) at the threshold on success, or the smallest achievable on failure (may be NULL). 
 
 
@@ -1493,9 +1493,9 @@ DP\_OK, or DP\_ERR\_INVALID.
 
 ```C++
 >>> from doppler.detection import det_transition_threshold
->>> k, _miss = det_transition_threshold(126, 0.019, 1e-4)
+>>> k, _miss = det_transition_threshold(126, 0.019, 5e-4)
 >>> k
-19
+17
 ```
  
 

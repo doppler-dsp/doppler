@@ -38,6 +38,7 @@ _Lock-detector state (embeddable by value; pointer-free POD)._
 | ---: | :--- |
 |  uint32\_t | [**cnt**](#variable-cnt)  <br> |
 |  double | [**down\_thresh**](#variable-down_thresh)  <br> |
+|  uint64\_t | [**hold\_k**](#variable-hold_k)  <br> |
 |  int | [**locked**](#variable-locked)  <br> |
 |  uint32\_t | [**n\_down**](#variable-n_down)  <br> |
 |  uint32\_t | [**n\_up**](#variable-n_up)  <br> |
@@ -119,6 +120,23 @@ double dp_lockdet_state_t::down_thresh;
 
 drop side: miss when metric &lt; down\_thresh. 
  
+
+
+        
+
+<hr>
+
+
+
+### variable hold\_k 
+
+```C++
+uint64_t dp_lockdet_state_t::hold_k;
+```
+
+
+
+transitions a look needs to update; 0 = off. 
 
 
         

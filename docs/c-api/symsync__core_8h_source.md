@@ -246,7 +246,7 @@ extern "C"
  * (all POD) + scalar timing state — a whole-struct snapshot. */
 #define SYMSYNC_STATE_MAGIC DP_FOURCC ('S', 'Y', 'N', 'C')
 #define SYMSYNC_STATE_VERSION                                                 \
-  5u /* v5: block-averaged lock_signal statistic (avgs/lock_sum/lock_count)   \
+  6u /* v6: its lock detector's layout (lockdet v2); v5: block-averaged lock_signal statistic (avgs/lock_sum/lock_count)   \
       */
   size_t dp_symsync_state_bytes (const dp_symsync_state_t *state);
   void   dp_symsync_get_state (const dp_symsync_state_t *state, void *blob);

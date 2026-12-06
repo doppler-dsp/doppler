@@ -132,7 +132,7 @@ _Costas carrier-tracking loop (integer-NCO de-rotation + PI loop)._ [More...](#d
 | define  | [**COSTAS\_EPS**](costas__core_8h.md#define-costas_eps)  `1e-12f`<br>_Numerical guard added to \|P\| in the discriminator and lock metric so a zero prompt cannot divide by zero (not tunable)._  |
 | define  | [**COSTAS\_LOCK\_ALPHA**](costas__core_8h.md#define-costas_lock_alpha)  `0.1`<br>_EMA smoothing factor (per symbol) for the \|Re P\|/\|P\| lock metric, the input to the lock detector._  |
 | define  | [**COSTAS\_STATE\_MAGIC**](costas__core_8h.md#define-costas_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc)('C', 'S', 'T', 'S')`<br>_State-blob magic for the Costas loop (FourCC "CSTS")._  |
-| define  | [**COSTAS\_STATE\_VERSION**](costas__core_8h.md#define-costas_state_version)  `4u /\* v4: sf + order \*/`<br>_State-blob layout version (v4 added the third-order filter and the active order; v3 the lockdet decision rule)._  |
+| define  | [**COSTAS\_STATE\_VERSION**](costas__core_8h.md#define-costas_state_version)  `5u /\* v5: its lock detector's layout (lockdet v2: the hold threshold, field-wise); v4: sf + order \*/`<br>_State-blob layout version (v4 added the third-order filter and the active order; v3 the lockdet decision rule)._  |
 
 ## Detailed Description
 
@@ -1437,7 +1437,7 @@ _State-blob magic for the Costas loop (FourCC "CSTS")._
 
 _State-blob layout version (v4 added the third-order filter and the active order; v3 the lockdet decision rule)._ 
 ```C++
-#define COSTAS_STATE_VERSION `4u /* v4: sf + order */`
+#define COSTAS_STATE_VERSION `5u /* v5: its lock detector's layout (lockdet v2: the hold threshold, field-wise); v4: sf + order */`
 ```
 
 

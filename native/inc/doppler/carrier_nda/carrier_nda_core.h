@@ -1033,7 +1033,7 @@ carrier_nda_loop_error (double pe)
 #define CARRIER_NDA_STATE_MAGIC DP_FOURCC ('C', 'N', 'D', 'A')
 /** @brief State-blob layout version (v6: the composer's options). */
 #define CARRIER_NDA_STATE_VERSION                                             \
-  6u /* v6: the update period, the denominator, the block lock and their     \
+  7u /* v7: its lock detector's layout (lockdet v2); v6: the update period, the denominator, the block lock and their     \
         running sums; v5: the arm AGC is gone -- carrier_nda_disc            \
         normalises by its own |z|^M (gh-657) */
 

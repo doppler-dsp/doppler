@@ -30,12 +30,20 @@ extern "C"
     uint32_t n_down;    
     uint32_t cnt;       
     int locked;         
+    /* The hold (D9 row 4, docs/design/lock-detect.md section 8). Off when
+     * hold_k == 0. The owner passes each look's transition count to
+     * dp_lockdet_step_held(); a look whose count is below hold_k freezes
+     * the decision. 64-bit so the struct has no tail padding for a
+     * whole-struct copy to carry. */
+    uint64_t hold_k;    
   } dp_lockdet_state_t;
 
   JM_FORCEINLINE int
   dp_lockdet_state_ok (const dp_lockdet_state_t *s)
   {
-    return s->locked == 0 || s->locked == 1;
+    if (s->locked != 0 && s->locked != 1)
+      return 0;
+    return 1;
   }
 
   typedef struct
@@ -68,6 +76,8 @@ extern "C"
   void dp_lockdet_configure(dp_lockdet_state_t *state, double up_thresh,
                          double down_thresh, uint32_t n_up, uint32_t n_down);
 
+  void dp_lockdet_configure_hold(dp_lockdet_state_t *state, uint32_t hold_k);
+
   void dp_lockdet_reset(dp_lockdet_state_t *state);
 
   /* ── Serializable state (standard bytes interface; see dp_state.h) ────────
@@ -75,7 +85,7 @@ extern "C"
    * in-flight verify run resume exactly.
    */
 #define LOCKDET_STATE_MAGIC DP_FOURCC('L', 'K', 'D', 'T')
-#define LOCKDET_STATE_VERSION 1u
+#define LOCKDET_STATE_VERSION 2u
 
   size_t dp_lockdet_state_bytes(const dp_lockdet_state_t *state);
   void dp_lockdet_get_state(const dp_lockdet_state_t *state, void *blob);
@@ -84,6 +94,7 @@ extern "C"
   JM_FORCEINLINE JM_HOT int
   dp_lockdet_step (dp_lockdet_state_t *state, double x)
   {
+
     /* An unknown lock is not a lock. Send a non-finite look to the floor
        through the SHARED primitive rather than encoding the policy here:
        saturate()'s own documentation names a lock statistic as the caller
@@ -125,7 +136,16 @@ extern "C"
         else
           state->cnt = 0;
       }
+
     return state->locked;
+  }
+
+  JM_FORCEINLINE JM_HOT int
+  dp_lockdet_step_held (dp_lockdet_state_t *state, double x, uint32_t n_c)
+  {
+    if (state->hold_k && n_c < state->hold_k)
+      return state->locked;
+    return dp_lockdet_step (state, x);
   }
 
   void dp_lockdet_steps (dp_lockdet_state_t *state, const double *x, int *out,

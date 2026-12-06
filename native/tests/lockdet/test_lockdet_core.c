@@ -5,7 +5,13 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+
+/* Byte offsets of fields in the blob's payload, after the envelope: the
+ * payload is two doubles then 32-bit fields in declaration order. */
+#define LKD_BLOB_LOCKED (2 * sizeof (double) + 3 * sizeof (uint32_t))
+#define LKD_BLOB_HOLD_K (2 * sizeof (double) + 4 * sizeof (uint32_t))
 
 int
 main (void)
@@ -115,7 +121,7 @@ main (void)
   {
     dp_lockdet_state_t *a = dp_lockdet_create (1.5, 1.2, 3, 2);
     DP_CHECK (dp_lockdet_step (a, 2.0) == 0); /* cnt = 1 of 3, mid-declare */
-    unsigned char blob[64];
+    unsigned char blob[256];
     DP_CHECK (dp_lockdet_state_bytes (a) <= sizeof blob);
     dp_lockdet_get_state (a, blob);
     int ref1 = dp_lockdet_step (a, 2.0);
@@ -258,7 +264,8 @@ main (void)
   {
     dp_lockdet_state_t *src = dp_lockdet_create (1.5, 1.2, 3, 2);
     (void)dp_lockdet_step (src, 2.0);
-    unsigned char blob[64];
+    unsigned char *blob = malloc (dp_lockdet_state_bytes (src));
+    DP_CHECK (blob != NULL);
     dp_lockdet_get_state (src, blob);
 
     dp_lockdet_state_t *dst = dp_lockdet_create (99.0, 98.0, 7, 9);
@@ -267,6 +274,7 @@ main (void)
     DP_CHECK (dst->n_up == 3 && dst->n_down == 2);
     dp_lockdet_destroy (src);
     dp_lockdet_destroy (dst);
+    free (blob);
   }
 
   /* ---------------------------------------------------------------- *
@@ -276,9 +284,8 @@ main (void)
     /* step() stores only 0 or 1. */
     dp_lockdet_state_t *d = dp_lockdet_create (1.5, 1.2, 2, 3);
     DP_CHECK (d != NULL);
-    const size_t lk
-        = sizeof (dp_state_hdr_t) + offsetof (dp_lockdet_state_t, locked);
-    const int bad_locked[] = { 7, -1, 2 };
+    const size_t lk           = sizeof (dp_state_hdr_t) + LKD_BLOB_LOCKED;
+    const int    bad_locked[] = { 7, -1, 2 };
     for (size_t i = 0; i < sizeof bad_locked / sizeof *bad_locked; i++)
       DP_STATE_FORGE_TEST (dp_lockdet, d, LOCKDET_STATE_MAGIC,
                            LOCKDET_STATE_VERSION, lk, &bad_locked[i],
@@ -293,6 +300,122 @@ main (void)
     dp_lockdet_get_state (&zero, blob);
     DP_CHECK (dp_lockdet_set_state (d, blob) == DP_OK);
     dp_lockdet_destroy (d);
+  }
+
+  /* ---------------------------------------------------------------- *
+   * D9 row 4: a look whose transition count is below the hold is frozen
+   * (docs/design/lock-detect.md section 8). Thresholds 1.5 / 1.2, one look
+   * declares and one drops.
+   * ---------------------------------------------------------------- */
+  {
+    dp_lockdet_state_t h;
+    memset (&h, 0, sizeof h);
+    dp_lockdet_init (&h, 1.5, 1.2, 1, 1);
+    DP_CHECK (h.hold_k == 0); /* init leaves the hold off */
+
+    /* Off: the count is ignored, so this is the plain step. */
+    DP_CHECK (dp_lockdet_step_held (&h, 2.0, 0) == 1);
+    dp_lockdet_reset (&h);
+    DP_CHECK (dp_lockdet_step_held (&h, 2.0, 3) == 1);
+    dp_lockdet_reset (&h);
+
+    /* On at 19. Below it, a look neither declares nor drops. */
+    dp_lockdet_configure_hold (&h, 19);
+    DP_CHECK (h.hold_k == 19);
+    DP_CHECK (dp_lockdet_step_held (&h, 2.0, 18)
+              == 0); /* frozen: no declare */
+    DP_CHECK (h.cnt == 0 && h.locked == 0);
+    /* At the threshold the look updates: it declares. */
+    DP_CHECK (dp_lockdet_step_held (&h, 2.0, 19) == 1);
+    /* Locked: a miss below the threshold does not drop. */
+    DP_CHECK (dp_lockdet_step_held (&h, 0.0, 18) == 1);
+    DP_CHECK (h.cnt == 0 && h.locked == 1);
+    /* At the threshold the same miss drops. */
+    DP_CHECK (dp_lockdet_step_held (&h, 0.0, 19) == 0);
+    /* Above the threshold it updates like any look. */
+    DP_CHECK (dp_lockdet_step_held (&h, 2.0, 40) == 1); /* a hit declares */
+    DP_CHECK (h.locked == 1);
+  }
+
+  {
+    /* A frozen look is neither a hit nor a miss: a verify run in progress
+       survives it. With n_up = 2, a hit, a frozen look, then a hit declares.
+     */
+    dp_lockdet_state_t h;
+    memset (&h, 0, sizeof h);
+    dp_lockdet_init (&h, 1.5, 1.2, 2, 1);
+    dp_lockdet_configure_hold (&h, 19);
+    DP_CHECK (dp_lockdet_step_held (&h, 2.0, 19) == 0);
+    DP_CHECK (h.cnt == 1);
+    DP_CHECK (dp_lockdet_step_held (&h, 0.0, 3) == 0); /* frozen */
+    DP_CHECK (h.cnt == 1);
+    DP_CHECK (dp_lockdet_step_held (&h, 2.0, 19) == 1);
+
+    /* The metric is not read on a frozen look, so NaN there is no miss:
+       the decision and the run are exactly what they were. */
+    dp_lockdet_reset (&h);
+    DP_CHECK (dp_lockdet_step_held (&h, 2.0, 19) == 0);
+    DP_CHECK (dp_lockdet_step_held (&h, NAN, 3) == 0);
+    DP_CHECK (h.cnt == 1);
+  }
+
+  {
+    /* The hold threshold is state: it round-trips, and a restored detector
+       freezes exactly as the original does. */
+    dp_lockdet_state_t src, dst;
+    memset (&src, 0, sizeof src);
+    memset (&dst, 0, sizeof dst);
+    dp_lockdet_init (&src, 1.5, 1.2, 1, 1);
+    dp_lockdet_configure_hold (&src, 19);
+    unsigned char *blob = malloc (dp_lockdet_state_bytes (&src));
+    DP_CHECK (blob != NULL);
+    dp_lockdet_get_state (&src, blob);
+    dp_lockdet_init (&dst, 1.5, 1.2, 1, 1);
+    DP_CHECK (dp_lockdet_set_state (&dst, blob) == DP_OK);
+    DP_CHECK (dst.hold_k == 19);
+    DP_CHECK (dp_lockdet_step_held (&dst, 2.0, 3) == 0);
+    DP_CHECK (dp_lockdet_step_held (&dst, 2.0, 19) == 1);
+    free (blob);
+  }
+
+  /* A re-tune keeps the hold; configure_hold(0) switches it off. */
+  {
+    dp_lockdet_state_t h;
+    memset (&h, 0, sizeof h);
+    dp_lockdet_init (&h, 1.5, 1.2, 1, 1);
+    dp_lockdet_configure_hold (&h, 19);
+    dp_lockdet_configure (&h, 2.5, 2.0, 2, 2);
+    DP_CHECK (h.hold_k == 19);
+    dp_lockdet_configure_hold (&h, 0);
+    DP_CHECK (h.hold_k == 0);
+  }
+
+  /* A blob is a function of the detector, not of its memory. Two states
+   * built equal but over different filler bytes (their padding, if any,
+   * differs) must give the same blob. A whole-struct snapshot fails this as
+   * soon as the struct has a hole. */
+  {
+    dp_lockdet_state_t a, b;
+    memset (&a, 0xAA, sizeof a);
+    memset (&b, 0x55, sizeof b);
+    dp_lockdet_init (&a, 1.5, 1.2, 2, 3);
+    dp_lockdet_init (&b, 1.5, 1.2, 2, 3);
+    /* init() leaves cnt and locked alone: reset() sets them, so the two
+       states are equal in every field before any byte is compared. */
+    dp_lockdet_reset (&a);
+    dp_lockdet_reset (&b);
+    dp_lockdet_configure_hold (&a, 19);
+    dp_lockdet_configure_hold (&b, 19);
+    unsigned char *ba = malloc (dp_lockdet_state_bytes (&a));
+    unsigned char *bb = malloc (dp_lockdet_state_bytes (&b));
+    DP_CHECK (ba != NULL && bb != NULL);
+    memset (ba, 0xCC, dp_lockdet_state_bytes (&a));
+    memset (bb, 0x33, dp_lockdet_state_bytes (&b));
+    dp_lockdet_get_state (&a, ba);
+    dp_lockdet_get_state (&b, bb);
+    DP_CHECK (memcmp (ba, bb, dp_lockdet_state_bytes (&a)) == 0);
+    free (ba);
+    free (bb);
   }
 
   DP_TEST_END ("test_lockdet_core");

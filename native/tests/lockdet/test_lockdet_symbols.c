@@ -26,6 +26,7 @@ const jm_any_fn jm_bound_symbols_lockdet[] = {
     (jm_any_fn)dp_lockdet_create,
     (jm_any_fn)dp_lockdet_destroy,
     (jm_any_fn)dp_lockdet_configure,
+    (jm_any_fn)dp_lockdet_configure_hold,
     (jm_any_fn)dp_lockdet_reset,
     (jm_any_fn)dp_lockdet_state_bytes,
     (jm_any_fn)dp_lockdet_get_state,

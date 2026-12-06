@@ -236,3 +236,46 @@ statistic whose *object* had never been through validation — is closed on the
 NDA side: `CarrierNda` and the MPSK receivers are both certified, alongside
 `ratesync`, the timing half. `Costas` and `carrier_mpsk` remain, and are the
 reason to keep reading this row rather than assuming it.
+
+______________________________________________________________________
+
+## 8. The hold: a look with too few transitions is frozen
+
+Some looks carry no timing information. A block of data whose decisions do
+not change, a preamble of one symbol value, is a look the timing statistic
+cannot use. The hold freezes the lock decision on exactly those looks: a
+look whose block has fewer than `k` decision transitions neither declares
+nor drops, and it leaves the verify run as it found it.
+
+This is the D9 rule, defined in the implementation plan table of
+[async-dsss-receiver-measurements.md](async-dsss-receiver-measurements.md)
+(its row 4), and it is not a rule about the lock decision itself.
+
+- **The input is the owner's count.** A look is one block of symbols. The
+    owner counts `N_c`, the number of transitions among the block's adjacent
+    data decisions, from its own carrier-corrected decisions, and passes it
+    with the look: `dp_lockdet_step_held(state, metric, n_c)`. The detector does
+    not count transitions, so it needs no running count and no block state.
+- **The rule.** With the hold on (`hold_k > 0`) and `n_c < hold_k`, the look
+    returns the current decision and changes nothing: not the verify run, not
+    the lock. At or above `hold_k` it is the plain step. The metric is not read
+    on a frozen look.
+- **The threshold is the sizer's.** `hold_k` is set with
+    `dp_lockdet_configure_hold()`. Its value comes from
+    `dp_det_transition_threshold()` (the transition tail, detection §8): `k = 19`
+    at the design's `P_e` ceiling, or `k = 17` at the target `α = 5 × 10⁻⁴`. The
+    Monte Carlo pin of the tail, and the sabotage that treats flips as
+    independent, live with that function, not here.
+- **Off by default.** `hold_k = 0`, the initial state. `dp_lockdet_init` leaves
+    it off, and a detector with the hold off steps exactly as before, whatever
+    count is passed.
+- **It is state.** `hold_k` is a mutator value, so it is in the blob
+    (`docs/design/state-serialization.md`, "What goes in the blob"). Nothing else
+    about the hold is running state: `n_c` arrives with each look.
+- **Owners.** This PR adds the hold to the detector only. No owner calls
+    `dp_lockdet_step_held` yet. RateSync and symsync are the first callers
+    (row 4); when they call it, their own state carries the owner-side count and
+    their versions bump in that PR.
+
+What is not measured here: how often a real receiver's blocks fall below `k`.
+That depends on the carrier residual, and it is the owner's measurement.

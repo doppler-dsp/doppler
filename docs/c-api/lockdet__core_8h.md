@@ -63,6 +63,7 @@ _Portable lock detector — level + time hysteresis over any scalar lock metric,
 | Type | Name |
 | ---: | :--- |
 |  void | [**dp\_lockdet\_configure**](#function-dp_lockdet_configure) ([**dp\_lockdet\_state\_t**](structdp__lockdet__state__t.md) \* state, double up\_thresh, double down\_thresh, uint32\_t n\_up, uint32\_t n\_down) <br>_Re-tune thresholds and verify counts; preserve the decision._  |
+|  void | [**dp\_lockdet\_configure\_hold**](#function-dp_lockdet_configure_hold) ([**dp\_lockdet\_state\_t**](structdp__lockdet__state__t.md) \* state, uint32\_t hold\_k) <br>_Set the hold: freeze the decision on a look whose transition count is below_ `hold_k` _._ |
 |  [**dp\_lockdet\_state\_t**](structdp__lockdet__state__t.md) \* | [**dp\_lockdet\_create**](#function-dp_lockdet_create) (double up\_thresh, double down\_thresh, uint32\_t n\_up, uint32\_t n\_down) <br>_Create a lockdet instance._  |
 |  void | [**dp\_lockdet\_destroy**](#function-dp_lockdet_destroy) ([**dp\_lockdet\_state\_t**](structdp__lockdet__state__t.md) \* state) <br>_Destroy a lockdet instance and release all memory._  |
 |  void | [**dp\_lockdet\_get\_state**](#function-dp_lockdet_get_state) (const [**dp\_lockdet\_state\_t**](structdp__lockdet__state__t.md) \* state, void \* blob) <br>_Serialize the detector state into_ `blob` _._ |
@@ -73,6 +74,7 @@ _Portable lock detector — level + time hysteresis over any scalar lock metric,
 |  size\_t | [**dp\_lockdet\_state\_bytes**](#function-dp_lockdet_state_bytes) (const [**dp\_lockdet\_state\_t**](structdp__lockdet__state__t.md) \* state) <br>_Serialized-state byte size._  |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) int | [**dp\_lockdet\_state\_ok**](#function-dp_lockdet_state_ok) (const [**dp\_lockdet\_state\_t**](structdp__lockdet__state__t.md) \* s) <br>_A lock-detector state a blob may carry: a decision that is 0 or 1._  |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) int | [**dp\_lockdet\_step**](#function-dp_lockdet_step) ([**dp\_lockdet\_state\_t**](structdp__lockdet__state__t.md) \* state, double x) <br>_Feed one look of the lock metric; return the current decision._  |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) int | [**dp\_lockdet\_step\_held**](#function-dp_lockdet_step_held) ([**dp\_lockdet\_state\_t**](structdp__lockdet__state__t.md) \* state, double x, uint32\_t n\_c) <br>_Feed one look and its transition count; the decision freezes when the count is below the hold._  |
 |  void | [**dp\_lockdet\_steps**](#function-dp_lockdet_steps) ([**dp\_lockdet\_state\_t**](structdp__lockdet__state__t.md) \* state, const double \* x, int \* out, size\_t n) <br>_Run a block of lock-metric looks through the detector. Applies_ [_**dp\_lockdet\_step()**_](lockdet__core_8h.md#function-dp_lockdet_step) _to each look in turn, so the decision flag and the in-flight verify run carry across the block exactly as they would look by look — a signal can be processed in frames of any size with no seam._ |
 
 
@@ -106,7 +108,7 @@ _Portable lock detector — level + time hysteresis over any scalar lock metric,
 | Type | Name |
 | ---: | :--- |
 | define  | [**LOCKDET\_STATE\_MAGIC**](lockdet__core_8h.md#define-lockdet_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc)('L', 'K', 'D', 'T')`<br>_State-blob magic for the lock detector (FourCC "LKDT")._  |
-| define  | [**LOCKDET\_STATE\_VERSION**](lockdet__core_8h.md#define-lockdet_state_version)  `1u`<br>_State-blob layout version for the lock detector._  |
+| define  | [**LOCKDET\_STATE\_VERSION**](lockdet__core_8h.md#define-lockdet_state_version)  `2u`<br>_State-blob layout version for the lock detector._  |
 
 ## Detailed Description
 
@@ -181,6 +183,51 @@ The current `locked` flag survives (a live lock is not dropped by a re-tune); th
 >>> d.up_thresh          # thresholds re-tuned in place
 3.0
 >>> d.step(4.0)          # a single hit now declares (n_up=1)
+1
+```
+ 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_lockdet\_configure\_hold 
+
+_Set the hold: freeze the decision on a look whose transition count is below_ `hold_k` _._
+```C++
+void dp_lockdet_configure_hold (
+    dp_lockdet_state_t * state,
+    uint32_t hold_k
+) 
+```
+
+
+
+The hold is D9 row 4 (docs/design/lock-detect.md section 8). A look is a block of symbols; the owner counts the decision transitions inside that block from its own carrier-corrected decisions and passes the count with the look to [**dp\_lockdet\_step\_held()**](lockdet__core_8h.md#function-dp_lockdet_step_held). A block with fewer than `hold_k` transitions carries no timing information (a preamble with no transitions), so the look neither declares nor drops. The sizing of `hold_k` is [**dp\_det\_transition\_threshold()**](detection__core_8h.md#function-dp_det_transition_threshold), in the detection module.
+
+
+Off by default: [**dp\_lockdet\_init()**](lockdet__core_8h.md#function-dp_lockdet_init) leaves it off, and `hold_k` = 0 switches it off again. A detector with the hold off steps exactly as before, whatever count the owner passes. The threshold survives a re-tune, and it is state, so it round-trips through get\_state and set\_state.
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+* `hold_k` Transitions a block needs before its look may update the decision; 0 turns the hold off. 
+```C++
+>>> from doppler.detection import LockDet
+>>> d = LockDet(up_thresh=1.5, down_thresh=1.2, n_up=1, n_down=1)
+>>> d.configure_hold(19)           # a block needs 19 transitions
+>>> d.step_held(2.0, 3)            # 3 transitions: frozen, still unlocked
+0
+>>> d.step_held(2.0, 25)           # 25 transitions: updates, declares
 1
 ```
  
@@ -280,7 +327,7 @@ void dp_lockdet_get_state (
 
 
 
-A whole-struct snapshot: thresholds, run lengths, the verify-run counter and the lock flag.
+Every field, packed in declaration order: thresholds, run lengths, the verify-run counter, the lock flag and the hold. Padding is never copied, so equal detectors give equal blobs whatever their memory held.
 
 
 
@@ -431,7 +478,7 @@ int dp_lockdet_set_state (
 
 
 
-The envelope is validated and the payload decoded into a temporary and checked (dp\_lockdet\_state\_ok) first; on rejection `state` is untouched. Being a whole-struct snapshot, it also restores the sender's thresholds and run lengths.
+The envelope is validated and the payload decoded into a temporary and checked (dp\_lockdet\_state\_ok) first; on rejection `state` is untouched. It also restores the sender's thresholds, run lengths and hold.
 
 
 
@@ -582,6 +629,57 @@ Decision after this look (1 = locked, 0 = not).
 
 
 
+### function dp\_lockdet\_step\_held 
+
+_Feed one look and its transition count; the decision freezes when the count is below the hold._ 
+```C++
+JM_FORCEINLINE  JM_HOT int dp_lockdet_step_held (
+    dp_lockdet_state_t * state,
+    double x,
+    uint32_t n_c
+) 
+```
+
+
+
+With the hold off ([**dp\_lockdet\_configure\_hold()**](lockdet__core_8h.md#function-dp_lockdet_configure_hold) at 0), or with `n_c` at or above it, this is [**dp\_lockdet\_step()**](lockdet__core_8h.md#function-dp_lockdet_step). Below it the look is a block with too few decision transitions to carry timing information, and the decision neither declares nor drops: it returns the current decision and the verify run does not advance. The metric is not read then, so a NaN in a frozen look does not count as a miss.
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+* `x` Lock metric for this look. 
+* `n_c` Decision transitions inside this look's block, counted by the owner from its own decisions. 
+
+
+
+**Returns:**
+
+Decision after this look (1 = locked, 0 = not).
+
+
+
+```C++
+>>> from doppler.detection import LockDet
+>>> d = LockDet(up_thresh=1.5, down_thresh=1.2, n_up=1, n_down=1)
+>>> d.configure_hold(19)
+>>> d.step_held(2.0, 3)
+0
+>>> d.step_held(2.0, 25)
+1
+```
+ 
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_lockdet\_steps 
 
 _Run a block of lock-metric looks through the detector. Applies_ [_**dp\_lockdet\_step()**_](lockdet__core_8h.md#function-dp_lockdet_step) _to each look in turn, so the decision flag and the in-flight verify run carry across the block exactly as they would look by look — a signal can be processed in frames of any size with no seam._
@@ -645,7 +743,7 @@ _State-blob magic for the lock detector (FourCC "LKDT")._
 
 _State-blob layout version for the lock detector._ 
 ```C++
-#define LOCKDET_STATE_VERSION `1u`
+#define LOCKDET_STATE_VERSION `2u`
 ```
 
 

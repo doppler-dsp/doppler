@@ -84,6 +84,12 @@ extern "C"
     uint32_t n_down;    /**< consecutive misses required to drop (>= 1).  */
     uint32_t cnt;       /**< running consecutive-look verify counter.     */
     int locked;         /**< current decision (1 = locked).               */
+    /* The hold (D9 row 4, docs/design/lock-detect.md section 8). Off when
+     * hold_k == 0. The owner passes each look's transition count to
+     * dp_lockdet_step_held(); a look whose count is below hold_k freezes
+     * the decision. 64-bit so the struct has no tail padding for a
+     * whole-struct copy to carry. */
+    uint64_t hold_k;    /**< transitions a look needs to update; 0 = off. */
   } dp_lockdet_state_t;
 
   /**
@@ -105,7 +111,9 @@ extern "C"
   JM_FORCEINLINE int
   dp_lockdet_state_ok (const dp_lockdet_state_t *s)
   {
-    return s->locked == 0 || s->locked == 1;
+    if (s->locked != 0 && s->locked != 1)
+      return 0;
+    return 1;
   }
 
   /**
@@ -217,6 +225,40 @@ extern "C"
                          double down_thresh, uint32_t n_up, uint32_t n_down);
 
   /**
+   * @brief Set the hold: freeze the decision on a look whose transition
+   *        count is below @p hold_k.
+   *
+   * The hold is D9 row 4 (docs/design/lock-detect.md section 8). A look is a
+   * block of symbols; the owner counts the decision transitions inside that
+   * block from its own carrier-corrected decisions and passes the count with
+   * the look to dp_lockdet_step_held(). A block with fewer than @p hold_k
+   * transitions carries no timing information (a preamble with no
+   * transitions), so the look neither declares nor drops. The sizing of
+   * @p hold_k is dp_det_transition_threshold(), in the detection module.
+   *
+   * Off by default: dp_lockdet_init() leaves it off, and @p hold_k = 0
+   * switches it off again. A detector with the hold off steps exactly as
+   * before, whatever count the owner passes. The threshold survives a
+   * re-tune, and it is state, so it round-trips through get_state and
+   * set_state.
+   *
+   * @param state    Must be non-NULL.
+   * @param hold_k   Transitions a block needs before its look may update the
+   *                 decision; 0 turns the hold off.
+   * @code
+   * >>> from doppler.detection import LockDet
+   * >>> d = LockDet(up_thresh=1.5, down_thresh=1.2, n_up=1, n_down=1)
+   * >>> d.configure_hold(19)           # a block needs 19 transitions
+   * >>> d.step_held(2.0, 3)            # 3 transitions: frozen, still unlocked
+   * 0
+   * >>> d.step_held(2.0, 25)           # 25 transitions: updates, declares
+   * 1
+   *
+   * @endcode
+   */
+  void dp_lockdet_configure_hold(dp_lockdet_state_t *state, uint32_t hold_k);
+
+  /**
    * @brief Drop the lock and clear the verify counter; keep the config.
    * Returns the detector to the unlocked state with an empty verify run, as if
    * freshly constructed with the same thresholds. Call it at a segment boundary
@@ -242,7 +284,7 @@ extern "C"
 /** @brief State-blob magic for the lock detector (FourCC "LKDT"). */
 #define LOCKDET_STATE_MAGIC DP_FOURCC('L', 'K', 'D', 'T')
 /** @brief State-blob layout version for the lock detector. */
-#define LOCKDET_STATE_VERSION 1u
+#define LOCKDET_STATE_VERSION 2u
 
   /**
    * @brief Serialized-state byte size.
@@ -253,8 +295,9 @@ extern "C"
   /**
    * @brief Serialize the detector state into @p blob.
    *
-   * A whole-struct snapshot: thresholds, run lengths, the verify-run
-   * counter and the lock flag.
+   * Every field, packed in declaration order: thresholds, run lengths, the
+   * verify-run counter, the lock flag and the hold. Padding is never copied,
+   * so equal detectors give equal blobs whatever their memory held.
    *
    * @param state  Must be non-NULL.
    * @param blob   Caller-owned buffer of at least dp_lockdet_state_bytes()
@@ -266,8 +309,7 @@ extern "C"
    *
    * The envelope is validated and the payload decoded into a temporary and
    * checked (dp_lockdet_state_ok) first; on rejection @p state is untouched.
-   * Being a whole-struct snapshot, it also restores the sender's
-   * thresholds and run lengths.
+   * It also restores the sender's thresholds, run lengths and hold.
    *
    * @param state  Must be non-NULL.
    * @param blob   Blob from dp_lockdet_get_state().
@@ -311,6 +353,7 @@ extern "C"
   JM_FORCEINLINE JM_HOT int
   dp_lockdet_step (dp_lockdet_state_t *state, double x)
   {
+
     /* An unknown lock is not a lock. Send a non-finite look to the floor
        through the SHARED primitive rather than encoding the policy here:
        saturate()'s own documentation names a lock statistic as the caller
@@ -352,7 +395,44 @@ extern "C"
         else
           state->cnt = 0;
       }
+
     return state->locked;
+  }
+
+  /**
+   * @brief Feed one look and its transition count; the decision freezes
+   *        when the count is below the hold.
+   *
+   * With the hold off (dp_lockdet_configure_hold() at 0), or with
+   * @p n_c at or above it, this is dp_lockdet_step(). Below it the look is
+   * a block with too few decision transitions to carry timing information,
+   * and the decision neither declares nor drops: it returns the current
+   * decision and the verify run does not advance. The metric is not read
+   * then, so a NaN in a frozen look does not count as a miss.
+   *
+   * @param state  Must be non-NULL.
+   * @param x      Lock metric for this look.
+   * @param n_c    Decision transitions inside this look's block, counted by
+   *               the owner from its own decisions.
+   * @return Decision after this look (1 = locked, 0 = not).
+   *
+   * @code
+   * >>> from doppler.detection import LockDet
+   * >>> d = LockDet(up_thresh=1.5, down_thresh=1.2, n_up=1, n_down=1)
+   * >>> d.configure_hold(19)
+   * >>> d.step_held(2.0, 3)
+   * 0
+   * >>> d.step_held(2.0, 25)
+   * 1
+   *
+   * @endcode
+   */
+  JM_FORCEINLINE JM_HOT int
+  dp_lockdet_step_held (dp_lockdet_state_t *state, double x, uint32_t n_c)
+  {
+    if (state->hold_k && n_c < state->hold_k)
+      return state->locked;
+    return dp_lockdet_step (state, x);
   }
 
   /**

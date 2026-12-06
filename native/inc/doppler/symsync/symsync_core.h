@@ -739,7 +739,7 @@ extern "C"
 #define SYMSYNC_STATE_MAGIC DP_FOURCC ('S', 'Y', 'N', 'C')
 /** @brief State-blob layout version; set_state() rejects any other. */
 #define SYMSYNC_STATE_VERSION                                                 \
-  5u /* v5: block-averaged lock_signal statistic (avgs/lock_sum/lock_count)   \
+  6u /* v6: its lock detector's layout (lockdet v2); v5: block-averaged lock_signal statistic (avgs/lock_sum/lock_count)   \
       */
   /**
    * @brief Size in bytes of this object's state blob.

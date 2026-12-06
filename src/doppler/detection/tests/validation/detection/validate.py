@@ -1447,8 +1447,10 @@ def _sec_sizer() -> None:
     R.md()
     R.md(
         "![Figure 1 — the block-mean PDF at B = 126: H0 noise only and H1 "
-        "random data, against the sizer's Gaussian (S(0)/B variance), with "
-        "the threshold and the Pfa and Pd areas shaded. Printed by "
+        "random data, against the analytic Gaussians (H0; H1 with its own "
+        "S(0)/B; and the sizer's model with the H0 variance), with the "
+        "threshold and the Pfa and Pd areas shaded. The sizer sizes Pd with "
+        "the H0 variance, so it is conservative. Printed by "
         "`native/validation/detection_onmid hist 126 2000000`, then "
         "`make validate-py VALIDATORS=src/doppler/detection/tests/"
         "validation/detection/validate.py`.](sizer_pdf_B126.png)"
@@ -1457,7 +1459,8 @@ def _sec_sizer() -> None:
     R.md(
         "![Figure 3 — the transition count of a gap block at B = 126: the "
         "exact two-state tail against Monte Carlo at Pe = 0.019 and at the "
-        "ceiling 0.0238, with k = 19 marked. Printed by "
+        "ceiling 0.0238, with k = 19 and the design's alpha line marked "
+        "(read from the design page). Printed by "
         "`native/validation/detection_onmid transition 126 5000000 0.019 "
         "0.0238`, then the same validator.](sizer_transition_B126.png)"
     )
@@ -1602,6 +1605,29 @@ def _sizer_figure(
     plt.close(fig)
 
 
+DESIGN_PAGE = (
+    HERE.parents[5] / "docs" / "design" / "async-dsss-receiver-measurements.md"
+)
+
+
+def _design_alpha() -> float:
+    """The gap-block false-update target, read from the design page.
+
+    The design states it once, as ``α = m × 10⁻ᵉ`` beside "a false update on
+    a gap block". Parsing that sentence keeps the figure's line and the
+    design's target from drifting apart.
+    """
+    text = DESIGN_PAGE.read_text(encoding="utf-8")
+    pat = (
+        r"false update on a gap block of at most `α = ([\d.]+) × 10⁻"
+        r"([⁰¹²³⁴⁵⁶⁷⁸⁹]+)`"
+    )
+    m = re.search(pat, text)
+    assert m is not None, "gap-block alpha not found in the design page"
+    sup = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789")
+    return float(m.group(1)) * 10.0 ** -int(m.group(2).translate(sup))
+
+
 def _sizer_pdf_figure() -> None:
     """Figure 1: the block-mean PDF at B = 126 against the sizer's Gaussian."""
     import math
@@ -1629,18 +1655,33 @@ def _sizer_pdf_figure() -> None:
             sd * math.sqrt(2 * math.pi)
         )
 
+    # H1's own variance, from the I&D moments record (S(0) of the random-data
+    # statistic), the analytic curve that should overlay the histogram.
+    mom = (HERE / "data" / "sizer_iid_moments.txt").read_text(encoding="utf-8")
+    s1 = float(re.search(r"H1 random .*?S\(0\)\s+([\d.]+)", mom).group(1))
+    sd1 = math.sqrt(s1 / 126.0)
+
+    def pdf_sd(mu: float, sigma: float, v: np.ndarray) -> np.ndarray:
+        return np.exp(-0.5 * ((v - mu) / sigma) ** 2) / (
+            sigma * math.sqrt(2 * math.pi)
+        )
+
     g0 = pdf(0.0, x)
-    g1 = pdf(0.462, x)
+    sizer_g1 = pdf(0.462, x)
+    h1_g1 = pdf_sd(0.462, sd1, x)
     fig, (lin, log) = plt.subplots(1, 2, figsize=(10, 4))
     for ax in (lin, log):
         ax.step(x, h0, where="mid", color="C0", label="H0 noise only")
         ax.step(x, h1, where="mid", color="C1", label="H1 random data")
         ax.plot(x, g0, "C0--", lw=1, label="Gaussian, H0")
-        ax.plot(x, g1, "C1--", lw=1, label="Gaussian, H1")
+        ax.plot(
+            x, sizer_g1, "C1:", lw=1.2, label="sizer's model (H0 variance)"
+        )
+        ax.plot(x, h1_g1, "C1-", lw=1.5, label="Gaussian, H1 (S(0) 0.696)")
         ax.axvline(thr, color="k", lw=1)
         keep = x > thr
         ax.fill_between(x[keep], g0[keep], color="C0", alpha=0.3)
-        ax.fill_between(x[keep], g1[keep], color="C1", alpha=0.3)
+        ax.fill_between(x[keep], sizer_g1[keep], color="C1", alpha=0.3)
         ax.set_xlim(-0.35, 0.95)
         ax.set_xlabel("block mean of the statistic, B = 126")
     lin.set_ylabel("density")
@@ -1685,9 +1726,17 @@ def _sizer_transition_figure() -> None:
             ks, mc, "o", color=color, ms=4, label=f"Monte Carlo, Pe = {pe:.4f}"
         )
     ax.axvline(19, color="k", lw=1, ls=":")
-    ax.axhline(1e-4, color="0.4", lw=1, ls="--")
+    alpha = _design_alpha()
+    ax.axhline(alpha, color="0.4", lw=1, ls="--")
+    mant, expo = f"{alpha:.0e}".split("e")
+    ax.text(
+        0,
+        alpha * 1.4,
+        f"alpha = {mant} × 10$^{{{int(expo)}}}$",
+        fontsize=8,
+        color="0.3",
+    )
     ax.text(20, 0.2, "k = 19", fontsize=8)
-    ax.text(0, 1.3e-4, "target 1e-4", fontsize=8, color="0.3")
     ax.set_yscale("log")
     ax.set_ylim(1e-7, 1)
     ax.set_xlabel("transition threshold k (adjacent flips in a gap block)")

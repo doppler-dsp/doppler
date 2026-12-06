@@ -373,12 +373,12 @@ The one-sided 95% upper bound on the Pfa ratio is above `1.2` at 14 of 15 grid p
 | 160 | 1.133 [1.028, 1.237] | 0.988 [0.979, 0.998] |
 
 
-The two causes, from the variance check's own numbers. A Gaussian at the measured block variance `B·Var` (`data/sizer_rrc_varcheck.txt`) gives the second column. The third adds the first Edgeworth term from the measured excess kurtosis, where the check printed one (B = 33 and 160). Neither column is a fit, and neither is certified: the kurtosis is a sample value, and the third column over-predicts at B = 160, where the measured value is 1.13. Read together, the two bracket the measured excess at B = 33, and that is as far as the data goes.
+The two causes, from the variance check's own numbers. A Gaussian at  the measured block variance `B·Var` (`data/sizer_rrc_varcheck.txt`)  gives the second column. The third adds the first Edgeworth term from  the measured excess kurtosis, wherever the check printed one (B = 8,  16, 33, 64 and 160). Each kurtosis carries the standard error the  check prints beside it, `sqrt(24/n)`: 0.031 at B = 160, so the third  column is only as precise as that. The B = 160 kurtosis, 0.088, is the noisiest point. Against the measured intervals, the two-term column  falls inside them at B = 8 (2.45 in [2.31, 2.62]) and B = 16 (1.78 in  [1.60, 1.86]), reaches the upper edge at B = 33 (1.49 against [1.28,  1.51]), and lies above the interval at B = 160 (1.42 against [1.03,  1.24]), where the kurtosis is least precise. So the two causes  together reproduce the small-B excess; neither alone does, and the  split between them is not measured.
 
 | B | RRC Pfa ratio [95%] (measured) | Gaussian at measured variance | + first Edgeworth term |
 |---|---|---|---|
-| 8 | 2.468 [2.314, 2.621] | 1.89 | — |
-| 16 | 1.733 [1.604, 1.861] | 1.42 | — |
+| 8 | 2.468 [2.314, 2.621] | 1.89 | 2.45 |
+| 16 | 1.733 [1.604, 1.861] | 1.42 | 1.78 |
 | 33 | 1.390 [1.275, 1.505] | 1.24 | 1.49 |
 | 48 | 1.323 [1.210, 1.435] | 1.23 | — |
 | 160 | 1.133 [1.028, 1.237] | 1.15 | 1.42 |

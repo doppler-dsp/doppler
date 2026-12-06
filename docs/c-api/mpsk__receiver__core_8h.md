@@ -82,6 +82,7 @@ _Pulse-shaped M-PSK receiver: a tuned matched front end and two loops._ [More...
 |  size\_t | [**dp\_mpsk\_receiver\_bits\_max\_out**](#function-dp_mpsk_receiver_bits_max_out) ([**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* state, size\_t x\_len) <br>_Output capacity bits() needs for an_ `x_len-sample` _block._ |
 |  size\_t | [**dp\_mpsk\_receiver\_bits\_real**](#function-dp_mpsk_receiver_bits_real) ([**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* state, const float \* x, size\_t x\_len, uint8\_t \* out, size\_t max\_out) <br>_Demodulate a real f32 block and emit hard Gray-coded bits._  |
 |  size\_t | [**dp\_mpsk\_receiver\_bits\_real\_max\_out**](#function-dp_mpsk_receiver_bits_real_max_out) ([**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* state) <br>_Output-capacity hint for the generated binding's bits\_real()._  |
+|  int | [**dp\_mpsk\_receiver\_configure\_hold**](#function-dp_mpsk_receiver_configure_hold) ([**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* state, uint32\_t hold\_k) <br>_Set the lock hold's threshold on the timing loop (D9 §12 row 4)._  |
 |  [**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* | [**dp\_mpsk\_receiver\_create**](#function-dp_mpsk_receiver_create) (int m, double sps, size\_t m\_out, int pulse, double rrc\_beta, int rrc\_span, double bn\_carrier, double zeta, double bn\_timing, double lock\_thresh, double init\_norm\_freq, int differential, size\_t num\_phases, int agc, double bn\_agc\_ratio) <br>_Create an M-PSK receiver._  |
 |  [**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* | [**dp\_mpsk\_receiver\_create\_bpsk**](#function-dp_mpsk_receiver_create_bpsk) (double sample\_rate\_hz, double symbol\_rate\_hz, double carrier\_freq\_hz, int pulse, double rrc\_beta, int rrc\_span, double bn\_carrier, double bn\_timing, int differential, int agc) <br>_A BPSK receiver stated in the units a caller actually holds: Hz._  |
 |  [**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* | [**dp\_mpsk\_receiver\_create\_real**](#function-dp_mpsk_receiver_create_real) (int m, double sps, size\_t m\_out, int pulse, double rrc\_beta, int rrc\_span, double bn\_carrier, double zeta, double bn\_timing, double lock\_thresh, double init\_norm\_freq, int differential, size\_t num\_phases, int agc, double bn\_agc\_ratio) <br>_Create the same receiver behind an R2C halfband: a real IF in._  |
@@ -506,6 +507,61 @@ bound": `sps > 2 * m_out >= 4`, so a block yields at most `x_len / 4` symbols of
 **Returns:**
 
 0. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_mpsk\_receiver\_configure\_hold 
+
+_Set the lock hold's threshold on the timing loop (D9 §12 row 4)._ 
+```C++
+int dp_mpsk_receiver_configure_hold (
+    dp_mpsk_receiver_state_t * state,
+    uint32_t hold_k
+) 
+```
+
+
+
+The hold freezes the timing lock on a block whose decisions have fewer than `hold_k` transitions. Its sizing is BPSK only: k is derived for B-1 sign pairs at transition probability one half. A QPSK count (per rail) and an 8PSK count are different sizings that nobody has derived, so the hold is refused for any M other than 2 rather than counting one rail's sign as if it were the whole symbol. The refusal is the general object's stated next step, not a gap: the per-rail count and its k for M &gt; 2 are #3578.
+
+
+0 turns the hold off and is accepted at every M. The threshold survives a re-geometry, and it is state: it round-trips through get\_state and set\_state.
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+* `hold_k` Transitions a block needs before its look may update the lock; 0 = off. 
+
+
+
+**Returns:**
+
+DP\_OK, or DP\_ERR\_INVALID for a nonzero `hold_k` on a receiver whose M is not 2, leaving the threshold unchanged. 
+```C++
+>>> from doppler.track import MpskReceiver
+>>> rx = MpskReceiver(m=2, sps=8, m_out=4)
+>>> rx.configure_hold(19)                    # BPSK: accepted
+>>> rx.configure_hold(0)                     # off: accepted at any M
+>>> q = MpskReceiver(m=4, sps=8, m_out=4)
+>>> try:
+...     q.configure_hold(19)
+... except ValueError:
+...     print("refused: BPSK only")
+refused: BPSK only
+```
+ 
 
 
 

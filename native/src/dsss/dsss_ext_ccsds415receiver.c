@@ -454,6 +454,56 @@ Ccsds415ReceiverObj_status (Ccsds415ReceiverObject *self,
 }
 
 static PyObject *
+Ccsds415ReceiverObj_configure_hold (Ccsds415ReceiverObject *self,
+                                    PyObject *args, PyObject *kwds)
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  static char *_kwlist[]  = { "hold_k", NULL };
+  long long    hold_k_raw = 0LL;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "L", _kwlist, &hold_k_raw))
+    return NULL;
+  if (hold_k_raw < 0 || hold_k_raw > (long long)UINT32_MAX)
+    {
+      PyErr_Format (PyExc_OverflowError,
+                    "hold_k: %lld is out of range for uint32_t [%lld, %lld]",
+                    (long long)hold_k_raw, (long long)0,
+                    (long long)UINT32_MAX);
+      return NULL;
+    }
+  uint32_t hold_k = (uint32_t)hold_k_raw;
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  int _rc = dp_async_dsss_receiver_configure_hold (self->handle, hold_k);
+  if (_rc != 0)
+    {
+      switch (_rc)
+        {
+        case DP_ERR_INVALID:
+          PyErr_SetString (
+              PyExc_ValueError,
+              "configure_hold: the lock hold is sized for BPSK only; a "
+              "nonzero "
+              "threshold needs M = 2. QPSK per-rail and M > 2 counts are not "
+              "derived yet (#3578). 0 turns it off.");
+          return NULL;
+        default:
+          break;
+        }
+      PyErr_Format (PyExc_ValueError, "%s (rc=%lld)", "configure_hold failed",
+                    (long long)_rc);
+      return NULL;
+    }
+  Py_RETURN_NONE;
+}
+
+static PyObject *
 Ccsds415ReceiverObj_configure_search_raw (Ccsds415ReceiverObject *self,
                                           PyObject *args, PyObject *kwds)
 {
@@ -1835,6 +1885,50 @@ static PyMethodDef Ccsds415ReceiverObj_methods[] = {
     ">>> _ = rx.steps(np.zeros(2046, np.complex64))\n"
     ">>> rx.status().state_samples                             # since seed\n"
     "2046\n" },
+  { "configure_hold", (PyCFunction)(void *)Ccsds415ReceiverObj_configure_hold,
+    METH_VARARGS | METH_KEYWORDS,
+    "configure_hold(hold_k) -> None\n"
+    "\n"
+    "Set the lock hold's threshold on the receiver's timing loop: a block "
+    "whose decisions have fewer than hold_k sign transitions freezes the "
+    "lock. Off by default (0). The receiver's symbols are BPSK, so a nonzero "
+    "threshold is accepted only at M = 2; at another M it raises ValueError. "
+    "Sized for BPSK sign transitions (D9 §12 row 4).\n"
+    "\n"
+    "The receiver's symbols are BPSK sign decisions, so a nonzero threshold\n"
+    "is accepted only at M = 2; at any other M it is refused (the M > 2\n"
+    "sizing is #3578). 0 turns the hold off.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "hold_k : int\n"
+    "    Transitions a block needs before its look may update the lock; 0 =\n"
+    "    off.\n"
+    "\n"
+    "Raises\n"
+    "------\n"
+    "ValueError\n"
+    "    If the C call returns ``DP_ERR_INVALID``. The exception message is\n"
+    "    ``configure_hold: the lock hold is sized for BPSK only; a nonzero\n"
+    "    threshold needs M = 2. QPSK per-rail and M > 2 counts are not\n"
+    "    derived yet (#3578). 0 turns it off.``.\n"
+    "ValueError\n"
+    "    If the C call returns any other non-zero status. The exception\n"
+    "    message is ``configure_hold failed``, with the return code appended\n"
+    "    (gh-869).\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> import numpy as np\n"
+    ">>> from doppler.dsss import AsyncDsssReceiver\n"
+    ">>> from doppler.wfm import Gold\n"
+    ">>> code = np.asarray(Gold().generate(1023)).astype(np.uint8)\n"
+    ">>> rx = AsyncDsssReceiver(code, chip_rate=3.069e6, symbol_rate=2700.0,\n"
+    "...                        sample_rate=6.138e6, "
+    "doppler_uncertainty=500.0)\n"
+    ">>> rx.configure_hold(19)                    # BPSK sign decisions\n"
+    ">>> rx.configure_hold(0)                     # back to the plain "
+    "lock\n" },
   { "configure_search_raw",
     (PyCFunction)(void *)Ccsds415ReceiverObj_configure_search_raw,
     METH_VARARGS | METH_KEYWORDS,

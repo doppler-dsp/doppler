@@ -767,6 +767,19 @@ dp_mpsk_receiver_set_norm_freq (dp_mpsk_receiver_state_t *state, double val)
   dp_mpsk_rx_set_freq_est (&state->l, 0.0);
 }
 
+int
+dp_mpsk_receiver_configure_hold (dp_mpsk_receiver_state_t *state,
+                                 uint32_t                  hold_k)
+{
+  /* Off is always accepted. A threshold is refused unless the receiver is
+     BPSK: the sizing of k is for sign transitions of one symbol, and nothing
+     else has been derived (see the header). */
+  if (hold_k != 0 && state->l.m != 2)
+    return DP_ERR_INVALID;
+  dp_ratesync_loop_configure_hold (&state->l.timing, hold_k);
+  return DP_OK;
+}
+
 double
 dp_mpsk_receiver_get_lock (const dp_mpsk_receiver_state_t *state)
 {

@@ -677,6 +677,20 @@ mpsk_rx_m_out_ok (double cap, size_t m_out, int strict)
        discriminator above still sees the unrotated stream it locks. */
     float _Complex y_rot = on * l->sym_rot;
 
+    /* The lock hold's decision window (D9 §12 row 4) is fed here, after the
+       timing loop has closed any block on this look: the window holds the
+       decisions noted since the previous close, so it lags its block by one
+       symbol. The decision is the COHERENT, carrier-corrected BPSK sign,
+       whatever the demap, because the hold's law is for coherent decisions.
+       Only BPSK is sized, and the hold is off by default, so with no hold this
+       is skipped and the default path does not change. */
+    if (l->timing.lock.hold_k && l->m == 2)
+      {
+        float _Complex ahat;
+        const unsigned label = mpsk_slice (y_rot, 2, &ahat);
+        dp_ratesync_loop_note_decision (&l->timing, (int)(label & 1u));
+      }
+
     l->sym_count++;
     *sym = y_rot;
     return 1;
@@ -795,9 +809,11 @@ mpsk_rx_m_out_ok (double cap, size_t m_out, int strict)
  * v7: the acquisition/tracking handover is gone (doppler#877) -- the blob
  * loses that lock detector's `cnt`/`locked` pair and the `tracking` bit of
  * the flags word, so `have_prev_idx` moves down to bit 0. The surviving
- * `car_lock` detector is an indicator, not a discriminator switch. */
+ * `car_lock` detector is an indicator, not a discriminator switch.
+ * v8: the timing loop (RateSync) packs the lock hold's decision window and
+ * its threshold; the blob grows by the child's own fields. */
 /** State-blob layout version for the loops. */
-#define MPSK_RX_LOOPS_STATE_VERSION 7u
+#define MPSK_RX_LOOPS_STATE_VERSION 8u
 
   /** @brief Bytes dp_mpsk_rx_loops_get_state() writes.
    *  @param l  Loops. Must be non-NULL.

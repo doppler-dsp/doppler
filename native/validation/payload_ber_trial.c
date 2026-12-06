@@ -116,6 +116,18 @@ agree (const dp_air_t *air, const float *sgn, size_t n_out, size_t j0,
 int
 main (int argc, char **argv)
 {
+  /* Provenance (plan §10): a row without the harness and build SHAs is not
+     citable, so the trial refuses to run rather than print one. */
+  const char *h_sha = getenv ("LT_HARNESS_SHA");
+  const char *b_sha = getenv ("LT_BUILD_SHA");
+  if (!h_sha || !b_sha)
+    {
+      fprintf (stderr, "refused: set LT_HARNESS_SHA and LT_BUILD_SHA "
+                       "(an unstamped row is not citable)\n");
+      return 2;
+    }
+  char host[256] = "unknown";
+  gethostname (host, sizeof host - 1);
   const double   fc        = arg_or (argc, argv, "--fc", 2.2) * 1e9;
   const double   esn0      = arg_or (argc, argv, "--esn0", 4.0);
   const uint32_t seed      = (uint32_t)arg_or (argc, argv, "--seed", 970000);
@@ -236,17 +248,23 @@ main (int argc, char **argv)
       = chip_rate * (f0 * secs + rate * secs * secs / 2.0) / fc;
   const double Pb = dp_ber_theory_ser (2, pow (10.0, esn0 / 10.0));
 
-  printf ("# harness=%s build=%s fc_ghz=%.1f esn0_db=%.1f seed=%u "
+  printf ("# harness=%s build=%s host=%s argv=\"", h_sha, b_sha, host);
+  for (int i = 0; i < argc; i++)
+    printf ("%s%s", i ? " " : "", argv[i]);
+  printf ("\" fc_ghz=%.1f esn0_db=%.1f seed=%u "
           "f0_hz=%.3f rate_hz_s=%.4f frame_off=%zu noise_seed=%u "
           "noiseless=%d slip=%ld t0_s=%.6f secs=%.1f drift_chips=%.3f "
           "lag_lock=%ld has_lag=%d t_sync_s=%.4f\n",
-          getenv ("LT_HARNESS_SHA") ? getenv ("LT_HARNESS_SHA") : "unset",
-          getenv ("LT_BUILD_SHA") ? getenv ("LT_BUILD_SHA") : "unset",
           fc / 1e9, esn0, seed, f0, rate, frame_off, 8807u + seed, noiseless,
           slip, t0, secs, drift_chips, L, has_L, t_sync);
   printf ("frame,t_start_s,scored,reason,n_payload_bits,n_errors,"
-          "n_err_complement,longest_error_run,floor_n_pb,sync_flag_frac,"
+          "n_err_complement,longest_error_run,floor_n_mapped_pb,"
+          "sync_flag_frac,"
           "lag_frame,lag_flag,n_mapped\n");
+
+  /* Accumulators for the mapping assertions (--assert-clean, --assert-slip).
+   */
+  size_t a_err = 0, a_flag = 0, a_burst = 0, a_burst_flag = 0;
 
   for (long k = 0;; k++)
     {
@@ -268,7 +286,7 @@ main (int argc, char **argv)
             break;
           if (dp_air_frame_class (&air, 0, n) != 0)
             {
-              run = 0; /* code-only: not scored, and it breaks no run */
+              run = 0; /* code-only: not scored; the run restarts here */
               continue;
             }
           n_pb++;
@@ -342,18 +360,45 @@ main (int argc, char **argv)
           lag_flag = lag_frame != L;
         }
       const double frac = out_n ? (double)lock_n / (double)out_n : NAN;
+      if (scored)
+        {
+          a_err += n_err;
+          a_flag += lag_flag;
+          if (n_err * 4 > n_map)
+            { /* a burst: more than a quarter of the frame's bits wrong */
+              a_burst++;
+              a_burst_flag += lag_flag;
+            }
+        }
       printf ("%ld,%.6f,%d,%s,%zu,%zu,%zu,%zu,%.6g,%.4f,%ld,%d,%zu\n", k,
               t_start, scored, reason, n_pb, n_err, n_map - n_err, run_max,
-              (double)n_pb * Pb, frac, lag_frame, lag_flag, n_map);
+              (double)n_map * Pb, frac, lag_frame, lag_flag, n_map);
       if (s1 == UINT64_MAX)
         break;
     }
 
+  /* The mapping gates (plan §4). The clean trial must score zero errors and
+     flag no scored frame; the slipped trial must show bursts, every burst
+     frame flagged. */
+  int fail = 0;
+  if (has_flag (argc, argv, "--assert-clean") && (a_err || a_flag))
+    {
+      fprintf (stderr, "ASSERT clean: errors=%zu flagged=%zu\n", a_err,
+               a_flag);
+      fail = 1;
+    }
+  if (has_flag (argc, argv, "--assert-slip")
+      && !(a_burst > 0 && a_burst == a_burst_flag && a_err > 0))
+    {
+      fprintf (stderr, "ASSERT slip: errors=%zu bursts=%zu flagged=%zu\n",
+               a_err, a_burst, a_burst_flag);
+      fail = 1;
+    }
   fprintf (stderr,
            "trial seed=%u fc=%.1f esn0=%.1f lag=%ld sync=%.3f "
            "agree=%.0f outputs=%zu\n",
            seed, fc / 1e9, esn0, L, t_sync, best, n_out);
   dp_async_dsss_receiver_destroy (rx);
   dp_air_free (&air);
-  return 0;
+  return fail;
 }

@@ -46,8 +46,13 @@ class SyncHit(tuple[int, int, int, int]):
 
 @final
 class DetOnmid(tuple[int, float, int, int]):
-    """A two-sample lock's sizing: avgs (looks per block), threshold
-    (block-mean), n_up and n_down (consecutive blocks to declare and to drop).
+    """A two-sample on-time and mid lock's sizing, one record per operating
+    point. The block is `avgs` looks, each a per-symbol statistic averaged over
+    the block; `threshold` is the block mean the lock compares against. A block
+    over threshold counts toward a declare and a block under it toward a drop:
+    `n_up` consecutive blocks over declare the lock, and `n_down` consecutive
+    blocks under drop it. A refused operating point returns avgs == 0 with the
+    other fields zero.
 
     Attributes
     ----------
@@ -1612,12 +1617,7 @@ def det_size_onmid(
     pd: float,
     budget: float,
 ) -> DetOnmid:
-    """>>> from doppler.detection import det_size_onmid
-    >>> z = det_size_onmid(0.462, 0.914, 1e-3, 0.99, 1e-6)
-    >>> z.avgs, (z.n_up, z.n_down)
-    (126, (2, 3))
-    >>> det_size_onmid(0.0, 0.914, 1e-3, 0.99, 1e-6).avgs
-    0
+    """Size a two-sample (on-time and mid) block lock.
 
     Sizes the block with dp_det_dwell_gauss(mean, var, pd, pfa), the
     threshold with dp_det_threshold_gauss(mean, pd, pfa), and the verify
@@ -1652,18 +1652,17 @@ def det_size_onmid(
 
     Examples
     --------
-    // Rectangle (I&D), 3.37 dB: H1 mean 0.462, S(0) 0.914, pd 0.99.
-    dp_det_onmid_t z = dp_det_size_onmid (0.462, 0.914, 1e-3, 0.99, 1e-6);
-    // z.avgs == 126, z.threshold ~= 0.2636, z.n_up == 2, z.n_down == 3
+    >>> from doppler.detection import det_size_onmid
+    >>> z = det_size_onmid(0.462, 0.914, 1e-3, 0.99, 1e-6)
+    >>> z.avgs, (z.n_up, z.n_down)
+    (126, (2, 3))
+    >>> det_size_onmid(0.0, 0.914, 1e-3, 0.99, 1e-6).avgs
+    0
 
     """
 
 def det_transition_tail(B: int, pe: float, k: int, model: int) -> float:
-    """>>> from doppler.detection import det_transition_tail
-    >>> f"{det_transition_tail(126, 0.019, 19, 0):.2e}"
-    '8.46e-05'
-    >>> det_transition_tail(126, 0.019, 200, 0)
-    -1.0
+    """Tail of the decision-transition count in a block of `B` decisions.
 
     The hold counts N_c, the number of adjacent decision pairs (B − 1 of
     them) whose decisions differ. Under DP_DET_TRANS_GAP (constant truth,
@@ -1695,9 +1694,11 @@ def det_transition_tail(B: int, pe: float, k: int, model: int) -> float:
 
     Examples
     --------
-    // The pinned point: B = 126, Pe = 1.9e-2, k = 19.
-    double g = dp_det_transition_tail (126, 0.019, 19, DP_DET_TRANS_GAP);
-    // g ~= 8.46e-5: a gap block reaches 19 transitions with that probability.
+    >>> from doppler.detection import det_transition_tail
+    >>> f"{det_transition_tail(126, 0.019, 19, 0):.2e}"
+    '8.46e-05'
+    >>> det_transition_tail(126, 0.019, 200, 0)
+    -1.0
 
     """
 
@@ -1706,10 +1707,7 @@ def det_transition_threshold(
     pe: float,
     target: float,
 ) -> tuple[int, float]:
-    """>>> from doppler.detection import det_transition_threshold
-    >>> k, _miss = det_transition_threshold(126, 0.019, 1e-4)
-    >>> k
-    19
+    """Smallest transition threshold meeting a false-update target.
 
     Returns the smallest k with P(N_c >= k) <= target under the gap model
     AND P(N_c < k) <= target under the data model, so a data block is
@@ -1734,12 +1732,14 @@ def det_transition_threshold(
 
         A tuple of the out parameters, in order:
 
-        k : int
+        k_out : int
         miss : float
 
     Examples
     --------
-    uint32_t k; double miss;
-    dp_det_transition_threshold (126, 0.019, 1e-4, &k, &miss); // k == 19
+    >>> from doppler.detection import det_transition_threshold
+    >>> k, _miss = det_transition_threshold(126, 0.019, 1e-4)
+    >>> k
+    19
 
     """

@@ -563,8 +563,13 @@ static PyStructSequence_Field _jm_fnrec_det_size_onmid_fields[] = {
 };
 static PyStructSequence_Desc _jm_fnrec_det_size_onmid_desc = {
   "doppler.detection.DetOnmid",
-  "A two-sample lock's sizing: avgs (looks per block), threshold "
-  "(block-mean), n_up and n_down (consecutive blocks to declare and to drop).",
+  "A two-sample on-time and mid lock's sizing, one record per operating "
+  "point. The block is `avgs` looks, each a per-symbol statistic averaged "
+  "over the block; `threshold` is the block mean the lock compares against. A "
+  "block over threshold counts toward a declare and a block under it toward a "
+  "drop: `n_up` consecutive blocks over declare the lock, and `n_down` "
+  "consecutive blocks under drop it. A refused operating point returns avgs "
+  "== 0 with the other fields zero.",
   _jm_fnrec_det_size_onmid_fields, 4
 };
 static PyTypeObject *_jm_fnrec_det_size_onmid_type = NULL;
@@ -657,7 +662,7 @@ _bind_det_transition_threshold (PyObject *self, PyObject *args, PyObject *kwds)
   unsigned long long B_raw     = 0ULL;
   double             pe        = 0.0;
   double             target    = 0.0;
-  uint32_t           k         = 0U;
+  uint32_t           k_out     = 0U;
   double             miss      = 0.0;
   if (!PyArg_ParseTupleAndKeywords (args, kwds, "Odd", _kwlist, &B_obj, &pe,
                                     &target))
@@ -682,7 +687,7 @@ _bind_det_transition_threshold (PyObject *self, PyObject *args, PyObject *kwds)
       Py_DECREF (_ix);
     }
   size_t B   = (size_t)B_raw;
-  int    _rc = dp_det_transition_threshold (B, pe, target, &k, &miss);
+  int    _rc = dp_det_transition_threshold (B, pe, target, &k_out, &miss);
   if (_rc != 0)
     {
       PyErr_Format (PyExc_RuntimeError,
@@ -694,7 +699,7 @@ _bind_det_transition_threshold (PyObject *self, PyObject *args, PyObject *kwds)
     {
       return NULL;
     }
-  PyObject *_jm_out0 = PyLong_FromUnsignedLong ((unsigned long)k);
+  PyObject *_jm_out0 = PyLong_FromUnsignedLong ((unsigned long)k_out);
   if (!_jm_out0)
     {
       Py_DECREF (_jm_outs);
@@ -1682,12 +1687,7 @@ static PyMethodDef detection_module_methods[] = {
     "0.4285\n" },
   { "det_size_onmid", (PyCFunction)(void *)_bind_det_size_onmid,
     METH_VARARGS | METH_KEYWORDS,
-    ">>> from doppler.detection import det_size_onmid\n"
-    ">>> z = det_size_onmid(0.462, 0.914, 1e-3, 0.99, 1e-6)\n"
-    ">>> z.avgs, (z.n_up, z.n_down)\n"
-    "(126, (2, 3))\n"
-    ">>> det_size_onmid(0.0, 0.914, 1e-3, 0.99, 1e-6).avgs\n"
-    "0\n"
+    "Size a two-sample (on-time and mid) block lock.\n"
     "\n"
     "Sizes the block with dp_det_dwell_gauss(mean, var, pd, pfa), the\n"
     "threshold with dp_det_threshold_gauss(mean, pd, pfa), and the verify\n"
@@ -1722,16 +1722,15 @@ static PyMethodDef detection_module_methods[] = {
     "\n"
     "Examples\n"
     "--------\n"
-    "// Rectangle (I&D), 3.37 dB: H1 mean 0.462, S(0) 0.914, pd 0.99.\n"
-    "dp_det_onmid_t z = dp_det_size_onmid (0.462, 0.914, 1e-3, 0.99, 1e-6);\n"
-    "// z.avgs == 126, z.threshold ~= 0.2636, z.n_up == 2, z.n_down == 3\n" },
+    ">>> from doppler.detection import det_size_onmid\n"
+    ">>> z = det_size_onmid(0.462, 0.914, 1e-3, 0.99, 1e-6)\n"
+    ">>> z.avgs, (z.n_up, z.n_down)\n"
+    "(126, (2, 3))\n"
+    ">>> det_size_onmid(0.0, 0.914, 1e-3, 0.99, 1e-6).avgs\n"
+    "0\n" },
   { "det_transition_tail", (PyCFunction)(void *)_bind_det_transition_tail,
     METH_VARARGS | METH_KEYWORDS,
-    ">>> from doppler.detection import det_transition_tail\n"
-    ">>> f\"{det_transition_tail(126, 0.019, 19, 0):.2e}\"\n"
-    "'8.46e-05'\n"
-    ">>> det_transition_tail(126, 0.019, 200, 0)\n"
-    "-1.0\n"
+    "Tail of the decision-transition count in a block of `B` decisions.\n"
     "\n"
     "The hold counts N_c, the number of adjacent decision pairs (B − 1 of\n"
     "them) whose decisions differ. Under DP_DET_TRANS_GAP (constant truth,\n"
@@ -1763,17 +1762,15 @@ static PyMethodDef detection_module_methods[] = {
     "\n"
     "Examples\n"
     "--------\n"
-    "// The pinned point: B = 126, Pe = 1.9e-2, k = 19.\n"
-    "double g = dp_det_transition_tail (126, 0.019, 19, DP_DET_TRANS_GAP);\n"
-    "// g ~= 8.46e-5: a gap block reaches 19 transitions with that "
-    "probability.\n" },
+    ">>> from doppler.detection import det_transition_tail\n"
+    ">>> f\"{det_transition_tail(126, 0.019, 19, 0):.2e}\"\n"
+    "'8.46e-05'\n"
+    ">>> det_transition_tail(126, 0.019, 200, 0)\n"
+    "-1.0\n" },
   { "det_transition_threshold",
     (PyCFunction)(void *)_bind_det_transition_threshold,
     METH_VARARGS | METH_KEYWORDS,
-    ">>> from doppler.detection import det_transition_threshold\n"
-    ">>> k, _miss = det_transition_threshold(126, 0.019, 1e-4)\n"
-    ">>> k\n"
-    "19\n"
+    "Smallest transition threshold meeting a false-update target.\n"
     "\n"
     "Returns the smallest k with P(N_c >= k) <= target under the gap model\n"
     "AND P(N_c < k) <= target under the data model, so a data block is\n"
@@ -1798,13 +1795,14 @@ static PyMethodDef detection_module_methods[] = {
     "\n"
     "    A tuple of the out parameters, in order:\n"
     "\n"
-    "    k : int\n"
+    "    k_out : int\n"
     "    miss : float\n"
     "\n"
     "Examples\n"
     "--------\n"
-    "uint32_t k; double miss;\n"
-    "dp_det_transition_threshold (126, 0.019, 1e-4, &k, &miss); // k == "
+    ">>> from doppler.detection import det_transition_threshold\n"
+    ">>> k, _miss = det_transition_threshold(126, 0.019, 1e-4)\n"
+    ">>> k\n"
     "19\n" },
   { NULL, NULL, 0, NULL }
 };

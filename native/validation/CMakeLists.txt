@@ -658,6 +658,20 @@ dp_gnu_compile_options(validate_async_dsss_receiver_pullin
                        PRIVATE -O3 -funroll-loops)
 add_test(NAME validate_async_dsss_receiver_pullin
          COMMAND validate_async_dsss_receiver_pullin --check)
+
+# The payload-bit BER trial of PLAN_dttl_ber_5s.md (rev 2): one trial per
+# call, the per-frame record on stdout. Built beside the pull-in it shares
+# its scene and receiver helpers with.
+add_executable(validate_payload_ber_trial
+               ${CMAKE_CURRENT_SOURCE_DIR}/payload_ber_trial.c)
+target_include_directories(validate_payload_ber_trial
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/tests
+                                   ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(validate_payload_ber_trial
+                      PRIVATE doppler_lib_static ${DP_MATH_LIBRARY})
+dp_gnu_compile_options(validate_payload_ber_trial
+                       PRIVATE -O3 -funroll-loops)
 # `--telemetry DIR --draw ...`: one draw's capture, the receiver's probes
 # with the scene's truth beside them and the lock rules, the report's
 # figures' source. A short window of a 2 s draw, so the capture path and

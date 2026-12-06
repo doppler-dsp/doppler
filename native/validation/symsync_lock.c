@@ -38,7 +38,6 @@
 #include "doppler/dp_complex.h"
 #include "doppler/symsync/symsync_core.h"
 #include "dp_rng_test.h"
-#include "dp_test.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>

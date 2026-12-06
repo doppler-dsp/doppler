@@ -153,7 +153,7 @@ dp_det_onmid_t dp_det_size_onmid (double mean, double var, double pfa,
 
 double dp_det_transition_tail (size_t B, double pe, uint32_t k, int model);
 
-int dp_det_transition_threshold(size_t B, double pe, double target, uint32_t *k, double *miss);
+int dp_det_transition_threshold(size_t B, double pe, double target, uint32_t *k_out, double *miss);
 
 #ifdef __cplusplus
 }

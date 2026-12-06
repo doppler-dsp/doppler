@@ -433,18 +433,10 @@ type = "double"
 [[module.detection.functions]]
 name = "det_size_onmid"
 return_type = "dp_det_onmid_t"
-doc = """
->>> from doppler.detection import det_size_onmid
->>> z = det_size_onmid(0.462, 0.914, 1e-3, 0.99, 1e-6)
->>> z.avgs, (z.n_up, z.n_down)
-(126, (2, 3))
->>> det_size_onmid(0.0, 0.914, 1e-3, 0.99, 1e-6).avgs
-0
-"""
 single = true
 record_name = "DetOnmid"
 record_module = "doppler.detection"
-record_doc = "A two-sample lock's sizing: avgs (looks per block), threshold (block-mean), n_up and n_down (consecutive blocks to declare and to drop)."
+record_doc = """A two-sample on-time and mid lock's sizing, one record per operating point. The block is `avgs` looks, each a per-symbol statistic averaged over the block; `threshold` is the block mean the lock compares against. A block over threshold counts toward a declare and a block under it toward a drop: `n_up` consecutive blocks over declare the lock, and `n_down` consecutive blocks under drop it. A refused operating point returns avgs == 0 with the other fields zero."""
 result_fields = [
     { name = "avgs", type = "size_t" },
     { name = "threshold", type = "double" },
@@ -462,13 +454,6 @@ params = [
 [[module.detection.functions]]
 name = "det_transition_tail"
 return_type = "double"
-doc = """
->>> from doppler.detection import det_transition_tail
->>> f"{det_transition_tail(126, 0.019, 19, 0):.2e}"
-'8.46e-05'
->>> det_transition_tail(126, 0.019, 200, 0)
--1.0
-"""
 params = [
     { name = "B", type = "size_t" },
     { name = "pe", type = "double" },
@@ -479,17 +464,11 @@ params = [
 [[module.detection.functions]]
 name = "det_transition_threshold"
 return_type = "int"
-doc = """
->>> from doppler.detection import det_transition_threshold
->>> k, _miss = det_transition_threshold(126, 0.019, 1e-4)
->>> k
-19
-"""
 check_return = true
 params = [
     { name = "B", type = "size_t" },
     { name = "pe", type = "double" },
     { name = "target", type = "double" },
-    { name = "k", type = "uint32_t", out = true },
+    { name = "k_out", type = "uint32_t", out = true },
     { name = "miss", type = "double", out = true },
 ]

@@ -936,9 +936,12 @@ typedef struct
  *         one look.
  *
  * @code
- * // Rectangle (I&D), 3.37 dB: H1 mean 0.462, S(0) 0.914, pd 0.99.
- * dp_det_onmid_t z = dp_det_size_onmid (0.462, 0.914, 1e-3, 0.99, 1e-6);
- * // z.avgs == 126, z.threshold ~= 0.2636, z.n_up == 2, z.n_down == 3
+ * >>> from doppler.detection import det_size_onmid
+ * >>> z = det_size_onmid(0.462, 0.914, 1e-3, 0.99, 1e-6)
+ * >>> z.avgs, (z.n_up, z.n_down)
+ * (126, (2, 3))
+ * >>> det_size_onmid(0.0, 0.914, 1e-3, 0.99, 1e-6).avgs
+ * 0
  * @endcode
  */
 dp_det_onmid_t dp_det_size_onmid (double mean, double var, double pfa,
@@ -965,9 +968,11 @@ dp_det_onmid_t dp_det_size_onmid (double mean, double var, double pfa,
  * @return The tail probability in from 0 to 1 inclusive, or -1 for an argument out of range.
  *
  * @code
- * // The pinned point: B = 126, Pe = 1.9e-2, k = 19.
- * double g = dp_det_transition_tail (126, 0.019, 19, DP_DET_TRANS_GAP);
- * // g ~= 8.46e-5: a gap block reaches 19 transitions with that probability.
+ * >>> from doppler.detection import det_transition_tail
+ * >>> f"{det_transition_tail(126, 0.019, 19, 0):.2e}"
+ * '8.46e-05'
+ * >>> det_transition_tail(126, 0.019, 200, 0)
+ * -1.0
  * @endcode
  */
 double dp_det_transition_tail (size_t B, double pe, uint32_t k, int model);
@@ -984,18 +989,20 @@ double dp_det_transition_tail (size_t B, double pe, uint32_t k, int model);
  * @param B      Decisions in the block, 2 to 4096.
  * @param pe     Decision error probability, in from 0 to 1 inclusive.
  * @param target Target probability, in (0, 1).
- * @param k
+ * @param k_out
  * @param miss   Receives max(gap tail, data miss) at the threshold on
  *               success, or the smallest achievable on failure (may be
  *               NULL).
  * @return DP_OK, or DP_ERR_INVALID.
  *
  * @code
- * uint32_t k; double miss;
- * dp_det_transition_threshold (126, 0.019, 1e-4, &k, &miss); // k == 19
+ * >>> from doppler.detection import det_transition_threshold
+ * >>> k, _miss = det_transition_threshold(126, 0.019, 1e-4)
+ * >>> k
+ * 19
  * @endcode
  */
-int dp_det_transition_threshold(size_t B, double pe, double target, uint32_t *k, double *miss);
+int dp_det_transition_threshold(size_t B, double pe, double target, uint32_t *k_out, double *miss);
 
 #ifdef __cplusplus
 }

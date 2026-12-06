@@ -84,7 +84,7 @@ _Detection-theory utilities for the amplitude-ratio test statistic._ [More...](#
 |  double | [**dp\_det\_threshold\_noncoherent**](#function-dp_det_threshold_noncoherent) (double pfa, int n\_noncoh) <br>_CFAR threshold eta\_nc for a non-coherent detector of n\_noncoh looks._  |
 |  double | [**dp\_det\_threshold\_power**](#function-dp_det_threshold_power) (double pfa) <br>_Power threshold p from Pfa for the power detector._  |
 |  double | [**dp\_det\_transition\_tail**](#function-dp_det_transition_tail) (size\_t B, double pe, uint32\_t k, int model) <br>_Tail of the decision-transition count in a block of_ `B` _decisions._ |
-|  int | [**dp\_det\_transition\_threshold**](#function-dp_det_transition_threshold) (size\_t B, double pe, double target, uint32\_t \* k, double \* miss) <br>_Smallest transition threshold meeting a false-update target._  |
+|  int | [**dp\_det\_transition\_threshold**](#function-dp_det_transition_threshold) (size\_t B, double pe, double target, uint32\_t \* k\_out, double \* miss) <br>_Smallest transition threshold meeting a false-update target._  |
 |  int | [**dp\_det\_verify\_count**](#function-dp_det_verify_count) (double p\_look, double p\_target) <br>_Verify count: consecutive looks needed to compound to a budget._  |
 |  double | [**dp\_det\_verify\_delay**](#function-dp_det_verify_delay) (double p\_look, int n) <br>_Expected looks until a run of n consecutive successes completes._  |
 |  double | [**dp\_marcum\_q**](#function-dp_marcum_q) (int m, double a, double b) <br>_Marcum Q function Q\_M(a, b) for integer M &gt;= 1._  |
@@ -996,9 +996,12 @@ The sizing. A refusal returns avgs == 0, the same as the other sizers: a refused
 
 
 ```C++
-// Rectangle (I&D), 3.37 dB: H1 mean 0.462, S(0) 0.914, pd 0.99.
-dp_det_onmid_t z = dp_det_size_onmid (0.462, 0.914, 1e-3, 0.99, 1e-6);
-// z.avgs == 126, z.threshold ~= 0.2636, z.n_up == 2, z.n_down == 3
+>>> from doppler.detection import det_size_onmid
+>>> z = det_size_onmid(0.462, 0.914, 1e-3, 0.99, 1e-6)
+>>> z.avgs, (z.n_up, z.n_down)
+(126, (2, 3))
+>>> det_size_onmid(0.0, 0.914, 1e-3, 0.99, 1e-6).avgs
+0
 ```
  
 
@@ -1436,9 +1439,11 @@ The tail probability in from 0 to 1 inclusive, or -1 for an argument out of rang
 
 
 ```C++
-// The pinned point: B = 126, Pe = 1.9e-2, k = 19.
-double g = dp_det_transition_tail (126, 0.019, 19, DP_DET_TRANS_GAP);
-// g ~= 8.46e-5: a gap block reaches 19 transitions with that probability.
+>>> from doppler.detection import det_transition_tail
+>>> f"{det_transition_tail(126, 0.019, 19, 0):.2e}"
+'8.46e-05'
+>>> det_transition_tail(126, 0.019, 200, 0)
+-1.0
 ```
  
 
@@ -1457,7 +1462,7 @@ int dp_det_transition_threshold (
     size_t B,
     double pe,
     double target,
-    uint32_t * k,
+    uint32_t * k_out,
     double * miss
 ) 
 ```
@@ -1475,7 +1480,7 @@ Returns the smallest k with P(N\_c &gt;= k) &lt;= target under the gap model AND
 * `B` Decisions in the block, 2 to 4096. 
 * `pe` Decision error probability, in from 0 to 1 inclusive. 
 * `target` Target probability, in (0, 1). 
-* `k` 
+* `k_out` 
 * `miss` Receives max(gap tail, data miss) at the threshold on success, or the smallest achievable on failure (may be NULL). 
 
 
@@ -1487,8 +1492,10 @@ DP\_OK, or DP\_ERR\_INVALID.
 
 
 ```C++
-uint32_t k; double miss;
-dp_det_transition_threshold (126, 0.019, 1e-4, &k, &miss); // k == 19
+>>> from doppler.detection import det_transition_threshold
+>>> k, _miss = det_transition_threshold(126, 0.019, 1e-4)
+>>> k
+19
 ```
  
 

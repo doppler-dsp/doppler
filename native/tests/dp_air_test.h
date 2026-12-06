@@ -681,4 +681,41 @@ dp_air_symbol_bit (const dp_air_t *a, int i, long n)
   return p < e->n_bits ? (int)(e->bits[p] != 0) : -1;
 }
 
+/**
+ * Receive sample at which symbol `n` of emitter `i`'s air timeline is centred:
+ * the bisection of dp_air_truth()'s tx_chips against the symbol's centre chip,
+ * counted from the emitter's air start (skip_chips). Moved here from the
+ * insitu validator so one copy serves every harness; `hi` bounds the search.
+ */
+static inline double
+dp_air_symbol_centre (const dp_air_t *a, long n, double cps, uint64_t hi)
+{
+  const double target = a->skip_chips[0] + ((double)n + 0.5) * cps;
+  uint64_t     lo     = 0;
+  while (lo < hi)
+    {
+      const uint64_t mid = lo + (hi - lo) / 2u;
+      /* NaN before the emitter starts is before every symbol */
+      if (!(dp_air_truth (a, 0, mid).tx_chips >= target))
+        lo = mid + 1u;
+      else
+        hi = mid;
+    }
+  return (double)lo;
+}
+
+/**
+ * 1 when symbol `n` (counted from its frame's start, as dp_air_truth()'s
+ * symbol is) is a code-only symbol of emitter `i`, else 0. Reads the emitter's
+ * own frame layout, so the gap class is the scenario's, not the receiver's.
+ */
+static inline int
+dp_air_frame_class (const dp_air_t *a, int i, long n)
+{
+  const dp_air_emitter_t *e = &a->em[i];
+  if (!e->frame_sym || n < 0)
+    return 0;
+  return (size_t)n % e->frame_sym < e->code_only_sym;
+}
+
 #endif /* DP_AIR_TEST_H */

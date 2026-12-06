@@ -1857,7 +1857,7 @@ The owner calls this once per output symbol, after the step that emitted it. Wit
 
 
 * `state` Must be non-NULL. 
-* `d` The decision: 0 or 1. Any other value is refused, and the window is left as it was. 
+* `d` One bit of the symbol: 0 or 1. Any other value is refused, and the window is left as it was. For an M-ary owner the bit is the one the owner names (BPSK, the only sized case, has one bit, its sign). The transition threshold's Pe is then THAT BIT's error rate, not the symbol error rate: a whole-symbol decision would break the one-half model, since an adjacent pair of M-ary symbols differs with probability 1 - 1/M, not 1/2. 
 
 
 

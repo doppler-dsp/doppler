@@ -138,6 +138,9 @@ extern "C"
       const dp_mpsk_receiver_state_t *state);
   double dp_mpsk_receiver_get_last_error (const dp_mpsk_receiver_state_t *state);
 
+  int dp_mpsk_receiver_configure_hold (dp_mpsk_receiver_state_t *state,
+                                       uint32_t hold_k);
+
   int dp_mpsk_receiver_set_telemetry (dp_mpsk_receiver_state_t *state, dp_tlm_t *tlm,
                                    const char *prefix, uint32_t decim);
   double dp_mpsk_receiver_get_timing_rate (const dp_mpsk_receiver_state_t *state);
@@ -183,8 +186,10 @@ extern "C"
  * The layouts are otherwise identical, which is why one triplet serves both.
  */
 #define MPSK_RECEIVER_STATE_MAGIC DP_FOURCC ('M', 'P', 'S', 'K')
-#define MPSK_RECEIVER_STATE_VERSION 7u /* v5: rebuilt on the matched DDC;
-                                          v7: packs the carrier centre */
+#define MPSK_RECEIVER_STATE_VERSION 8u /* v5: rebuilt on the matched DDC;
+                                          v7: packs the carrier centre;
+                                          v8: the timing loop packs the lock
+                                          hold's window and threshold */
 #define MPSK_RECEIVER_R_STATE_MAGIC DP_FOURCC ('M', 'P', 'S', 'R')
 #define MPSK_RECEIVER_R_STATE_VERSION 3u /* v3: packs the carrier centre */
   size_t dp_mpsk_receiver_state_bytes (const dp_mpsk_receiver_state_t *state);

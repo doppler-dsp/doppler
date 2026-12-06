@@ -2749,6 +2749,48 @@ class AsyncDsssReceiver:
 
         """
 
+    def configure_hold(self, hold_k: int) -> None:
+        """Set the lock hold's threshold on the receiver's timing loop: a block
+        whose decisions have fewer than hold_k sign transitions freezes the
+        lock. Off by default (0). The receiver's symbols are BPSK, so a nonzero
+        threshold is accepted only at M = 2; at another M it raises ValueError.
+        Sized for BPSK sign transitions (D9 §12 row 4).
+
+        The receiver's symbols are BPSK sign decisions, so a nonzero threshold
+        is accepted only at M = 2; at any other M it is refused (the M > 2
+        sizing is #3578). 0 turns the hold off.
+
+        Parameters
+        ----------
+        hold_k : int
+            Transitions a block needs before its look may update the lock; 0 =
+            off.
+
+        Raises
+        ------
+        ValueError
+            If the C call returns ``DP_ERR_INVALID``. The exception message is
+            ``configure_hold: the lock hold is sized for BPSK only; a nonzero
+            threshold needs M = 2. QPSK per-rail and M > 2 counts are not
+            derived yet (#3578). 0 turns it off.``.
+        ValueError
+            If the C call returns any other non-zero status. The exception
+            message is ``configure_hold failed``, with the return code appended
+            (gh-869).
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from doppler.dsss import AsyncDsssReceiver
+        >>> from doppler.wfm import Gold
+        >>> code = np.asarray(Gold().generate(1023)).astype(np.uint8)
+        >>> rx = AsyncDsssReceiver(code, chip_rate=3.069e6, symbol_rate=2700.0,
+        ...                        sample_rate=6.138e6, doppler_uncertainty=500.0)
+        >>> rx.configure_hold(19)                    # BPSK sign decisions
+        >>> rx.configure_hold(0)                     # back to the plain lock
+
+        """
+
     def configure_search_raw(self, doppler_bins: int, n_noncoh: int) -> None:
         """Pin the embedded search's grid directly. Forwards to
         `dp_correlator_configure_search_raw()` -- the escape hatch under this
@@ -3935,6 +3977,48 @@ class Ccsds415Receiver:
         >>> _ = rx.steps(np.zeros(2046, np.complex64))
         >>> rx.status().state_samples                             # since seed
         2046
+
+        """
+
+    def configure_hold(self, hold_k: int) -> None:
+        """Set the lock hold's threshold on the receiver's timing loop: a block
+        whose decisions have fewer than hold_k sign transitions freezes the
+        lock. Off by default (0). The receiver's symbols are BPSK, so a nonzero
+        threshold is accepted only at M = 2; at another M it raises ValueError.
+        Sized for BPSK sign transitions (D9 §12 row 4).
+
+        The receiver's symbols are BPSK sign decisions, so a nonzero threshold
+        is accepted only at M = 2; at any other M it is refused (the M > 2
+        sizing is #3578). 0 turns the hold off.
+
+        Parameters
+        ----------
+        hold_k : int
+            Transitions a block needs before its look may update the lock; 0 =
+            off.
+
+        Raises
+        ------
+        ValueError
+            If the C call returns ``DP_ERR_INVALID``. The exception message is
+            ``configure_hold: the lock hold is sized for BPSK only; a nonzero
+            threshold needs M = 2. QPSK per-rail and M > 2 counts are not
+            derived yet (#3578). 0 turns it off.``.
+        ValueError
+            If the C call returns any other non-zero status. The exception
+            message is ``configure_hold failed``, with the return code appended
+            (gh-869).
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from doppler.dsss import AsyncDsssReceiver
+        >>> from doppler.wfm import Gold
+        >>> code = np.asarray(Gold().generate(1023)).astype(np.uint8)
+        >>> rx = AsyncDsssReceiver(code, chip_rate=3.069e6, symbol_rate=2700.0,
+        ...                        sample_rate=6.138e6, doppler_uncertainty=500.0)
+        >>> rx.configure_hold(19)                    # BPSK sign decisions
+        >>> rx.configure_hold(0)                     # back to the plain lock
 
         """
 

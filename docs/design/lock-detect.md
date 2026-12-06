@@ -272,6 +272,12 @@ This is the D9 rule, defined in the implementation plan table of
 - **It is state.** `hold_k` is a mutator value, so it is in the blob
     (`docs/design/state-serialization.md`, "What goes in the blob"). Nothing else
     about the hold is running state: `n_c` arrives with each look.
+- **The decision is one bit, and Pe is that bit's error rate.** The window
+    counts transitions of one bit per symbol. For BPSK that is the sign, and
+    Pe in `dp_det_transition_threshold` is the BPSK symbol error rate. An
+    M-ary owner that fed the whole symbol would break the one-half model: an
+    adjacent pair of M-ary symbols differs with probability `1 - 1/M`. Any
+    later M-ary owner must name its bit and take Pe as that bit's error rate.
 - **The count lags its block by one symbol.** This is the declared deviation
     from the aligned count. The lock block closes at the look that completes
     it, before that look's decision exists, so the owner's window at a close is

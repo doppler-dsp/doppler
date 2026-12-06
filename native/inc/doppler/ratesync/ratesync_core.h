@@ -1438,8 +1438,14 @@ extern "C"
    * dp_ratesync_loop_note_decision().
    *
    * @param state  Must be non-NULL.
-   * @param d      The decision: 0 or 1. Any other value is refused, and the
-   *               window is left as it was.
+   * @param d      One bit of the symbol: 0 or 1. Any other value is refused,
+   *               and the window is left as it was. For an M-ary owner the
+   *               bit is the one the owner names (BPSK, the only sized case,
+   *               has one bit, its sign). The transition threshold's Pe is
+   *               then THAT BIT's error rate, not the symbol error rate: a
+   *               whole-symbol decision would break the one-half model, since
+   *               an adjacent pair of M-ary symbols differs with probability
+   *               1 - 1/M, not 1/2.
    * @return DP_OK, or DP_ERR_INVALID.
    * @code
    * >>> from doppler.track import RateSync

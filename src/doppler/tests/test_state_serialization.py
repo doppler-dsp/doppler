@@ -88,6 +88,7 @@ from doppler.resample import (
 from doppler.source import AWGN, LO, NCO
 from doppler.spectral import PSD, Spectrogram
 from doppler.track import (
+    BpskReceiver,
     CarrierMpsk,
     CarrierNda,
     Costas,
@@ -571,10 +572,24 @@ CASES: dict[str, tuple[Callable[[], Any], _Feed]] = {
         )[1],
     ),
     "MpskReceiver": (lambda: MpskReceiver(m=4, sps=8, m_out=4), _track_feed),
+    # The lock hold is BPSK-only (it refuses any nonzero threshold at M != 2),
+    # so the probe needs a BPSK row to see the threshold move the blob.
+    "MpskReceiver-bpsk": (
+        lambda: MpskReceiver(m=2, sps=8, m_out=4),
+        _track_feed,
+    ),
+    "BpskReceiver": (
+        lambda: BpskReceiver(sample_rate_hz=8000.0, symbol_rate_hz=1000.0),
+        _track_feed,
+    ),
     # sps > 2*m_out for the real twin: the cascade behind its R2C halfband
     # runs at twice the overall rate, and Ddcr needs that below 0.5.
     "MpskReceiverR": (
         lambda: MpskReceiverR(m=4, sps=16, m_out=4),
+        lambda o, x: o.steps(x.real.astype(np.float32)),
+    ),
+    "MpskReceiverR-bpsk": (
+        lambda: MpskReceiverR(m=2, sps=16, m_out=4),
         lambda o, x: o.steps(x.real.astype(np.float32)),
     ),
     # Generators ignore the segment values, emitting len(seg) samples.

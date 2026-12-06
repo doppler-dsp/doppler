@@ -329,6 +329,19 @@ record_doc = "AsyncDsssReceiver's status record: state (0 searching, 1 refining,
 record_module = "doppler.dsss"
 
 [[async_dsss_receiver.methods]]
+name = "configure_hold"
+doc = "Set the lock hold's threshold on the receiver's timing loop: a block whose decisions have fewer than hold_k sign transitions freezes the lock. Off by default (0). The receiver's symbols are BPSK, so a nonzero threshold is accepted only at M = 2; at another M it raises ValueError. Sized for BPSK sign transitions (D9 §12 row 4)."
+arg_type = "void"
+return_type = "int"
+status_return = true
+status_errors = [
+  { status = "DP_ERR_INVALID", error = "ValueError", message = "configure_hold: the lock hold is sized for BPSK only; a nonzero threshold needs M = 2. QPSK per-rail and M > 2 counts are not derived yet (#3578). 0 turns it off." },
+]
+params = [
+  { name = "hold_k", type = "uint32_t" },
+]
+
+[[async_dsss_receiver.methods]]
 name = "configure_search_raw"
 arg_type = "void"
 return_type = "int"

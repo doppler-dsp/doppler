@@ -672,6 +672,19 @@ target_link_libraries(validate_payload_ber_trial
                       PRIVATE doppler_lib_static ${DP_MATH_LIBRARY})
 dp_gnu_compile_options(validate_payload_ber_trial
                        PRIVATE -O3 -funroll-loops)
+
+# The mapping proof as a gate (plan §4): noiseless seed 970000 at 10 dB. The
+# clean mapping must score zero errors and flag nothing; a one-symbol slip at
+# output 4000 (after T0) must show as a burst, every burst frame flagged. The
+# provenance variables are set for the test, never for a citable row.
+add_test(NAME payload_ber_mapping_clean
+         COMMAND validate_payload_ber_trial --fc 2.2 --seed 970000
+                 --esn0 10 --noiseless --assert-clean)
+add_test(NAME payload_ber_mapping_slip
+         COMMAND validate_payload_ber_trial --fc 2.2 --seed 970000
+                 --esn0 10 --noiseless --slip 4000 --assert-slip)
+set_tests_properties(payload_ber_mapping_clean payload_ber_mapping_slip
+    PROPERTIES ENVIRONMENT "LT_HARNESS_SHA=ctest;LT_BUILD_SHA=ctest")
 # `--telemetry DIR --draw ...`: one draw's capture, the receiver's probes
 # with the scene's truth beside them and the lock rules, the report's
 # figures' source. A short window of a 2 s draw, so the capture path and

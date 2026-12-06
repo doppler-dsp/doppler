@@ -5,7 +5,14 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+
+/* Byte offsets of fields in the blob's payload, after the envelope: the
+ * payload is two doubles then 32-bit fields in declaration order. */
+#define LKD_BLOB_LOCKED (2 * sizeof (double) + 3 * sizeof (uint32_t))
+#define LKD_BLOB_HOLD_I (2 * sizeof (double) + 6 * sizeof (uint32_t))
+#define LKD_BLOB_HOLD_FLIPS (2 * sizeof (double) + 7 * sizeof (uint32_t))
 
 int
 main (void)
@@ -115,7 +122,7 @@ main (void)
   {
     dp_lockdet_state_t *a = dp_lockdet_create (1.5, 1.2, 3, 2);
     DP_CHECK (dp_lockdet_step (a, 2.0) == 0); /* cnt = 1 of 3, mid-declare */
-    unsigned char blob[64];
+    unsigned char blob[256];
     DP_CHECK (dp_lockdet_state_bytes (a) <= sizeof blob);
     dp_lockdet_get_state (a, blob);
     int ref1 = dp_lockdet_step (a, 2.0);
@@ -258,7 +265,8 @@ main (void)
   {
     dp_lockdet_state_t *src = dp_lockdet_create (1.5, 1.2, 3, 2);
     (void)dp_lockdet_step (src, 2.0);
-    unsigned char blob[64];
+    unsigned char *blob = malloc (dp_lockdet_state_bytes (src));
+    DP_CHECK (blob != NULL);
     dp_lockdet_get_state (src, blob);
 
     dp_lockdet_state_t *dst = dp_lockdet_create (99.0, 98.0, 7, 9);
@@ -267,6 +275,7 @@ main (void)
     DP_CHECK (dst->n_up == 3 && dst->n_down == 2);
     dp_lockdet_destroy (src);
     dp_lockdet_destroy (dst);
+    free (blob);
   }
 
   /* ---------------------------------------------------------------- *
@@ -276,9 +285,8 @@ main (void)
     /* step() stores only 0 or 1. */
     dp_lockdet_state_t *d = dp_lockdet_create (1.5, 1.2, 2, 3);
     DP_CHECK (d != NULL);
-    const size_t lk
-        = sizeof (dp_state_hdr_t) + offsetof (dp_lockdet_state_t, locked);
-    const int bad_locked[] = { 7, -1, 2 };
+    const size_t lk           = sizeof (dp_state_hdr_t) + LKD_BLOB_LOCKED;
+    const int    bad_locked[] = { 7, -1, 2 };
     for (size_t i = 0; i < sizeof bad_locked / sizeof *bad_locked; i++)
       DP_STATE_FORGE_TEST (dp_lockdet, d, LOCKDET_STATE_MAGIC,
                            LOCKDET_STATE_VERSION, lk, &bad_locked[i],
@@ -293,6 +301,156 @@ main (void)
     dp_lockdet_get_state (&zero, blob);
     DP_CHECK (dp_lockdet_set_state (d, blob) == DP_OK);
     dp_lockdet_destroy (d);
+  }
+
+  /* ---------------------------------------------------------------- *
+   * The hold: off by default, and a block that flips too often drops a
+   * live lock. Thresholds 1.5 / 1.2, one look declares and one drops, so a
+   * metric alternating 2, 0 flips the decision on every look.
+   * ---------------------------------------------------------------- */
+  {
+    /* init() leaves the hold off, even over a state that carried one. */
+    dp_lockdet_state_t h;
+    memset (&h, 0, sizeof h);
+    h.hold_n = 9;
+    h.hold_k = 9;
+    dp_lockdet_init (&h, 1.5, 1.2, 1, 1);
+    DP_CHECK (h.hold_n == 0 && h.hold_k == 0);
+
+    /* Off (the default): 2, 0, 2, 2 ends locked. */
+    dp_lockdet_init (&h, 1.5, 1.2, 1, 1);
+    double seq[] = { 2.0, 0.0, 2.0, 2.0 };
+    DP_CHECK (dp_lockdet_step (&h, seq[0]) == 1);
+    DP_CHECK (dp_lockdet_step (&h, seq[1]) == 0);
+    DP_CHECK (dp_lockdet_step (&h, seq[2]) == 1);
+    DP_CHECK (dp_lockdet_step (&h, seq[3]) == 1);
+
+    /* A block of 4 with 2 flips: the same 2, 0, 2, 2 drops at the block's
+       end, when the decision has been 1, 0, 1, 1 with two flips. */
+    memset (&h, 0, sizeof h);
+    dp_lockdet_init (&h, 1.5, 1.2, 1, 1);
+    dp_lockdet_configure_hold (&h, 4, 2);
+    DP_CHECK (dp_lockdet_step (&h, seq[0]) == 1);
+    DP_CHECK (dp_lockdet_step (&h, seq[1]) == 0);
+    DP_CHECK (dp_lockdet_step (&h, seq[2]) == 1);
+    DP_CHECK (h.hold_flips == 2 && h.hold_i == 3);
+    DP_CHECK (dp_lockdet_step (&h, seq[3]) == 0); /* dropped at block end */
+    DP_CHECK (h.locked == 0 && h.hold_i == 0 && h.hold_flips == 0);
+
+    /* The same look sequence with k = 3: two flips are too few. */
+    memset (&h, 0, sizeof h);
+    dp_lockdet_init (&h, 1.5, 1.2, 1, 1);
+    dp_lockdet_configure_hold (&h, 4, 3);
+    for (int i = 0; i < 3; i++)
+      (void)dp_lockdet_step (&h, seq[i]);
+    DP_CHECK (dp_lockdet_step (&h, seq[3]) == 1); /* kept */
+
+    /* A block that ends unlocked is not dropped; its counters restart. */
+    memset (&h, 0, sizeof h);
+    dp_lockdet_init (&h, 1.5, 1.2, 1, 1);
+    dp_lockdet_configure_hold (&h, 4, 1);
+    (void)dp_lockdet_step (&h, 2.0); /* locked */
+    (void)dp_lockdet_step (&h, 0.0); /* unlocked */
+    (void)dp_lockdet_step (&h, 2.0); /* locked */
+    (void)dp_lockdet_step (&h, 0.0); /* unlocked at the block's end */
+    DP_CHECK (h.locked == 0 && h.hold_i == 0 && h.hold_flips == 0);
+
+    /* Flips are counted within a block only: the first look of a block
+       reads no flip against the last decision of the one before it. */
+    memset (&h, 0, sizeof h);
+    dp_lockdet_init (&h, 1.5, 1.2, 1, 1);
+    dp_lockdet_configure_hold (&h, 2, 1);
+    (void)dp_lockdet_step (&h, 2.0);
+    (void)dp_lockdet_step (&h, 2.0); /* block ends locked, no flips */
+    DP_CHECK (h.locked == 1 && h.hold_i == 0);
+    DP_CHECK (dp_lockdet_step (&h, 0.0) == 0); /* the flip crosses blocks */
+    DP_CHECK (h.hold_i == 1 && h.hold_flips == 0);
+
+    /* Resume mid-block: the hold's counters travel with the state, so a
+       split run equals one run, decision for decision. */
+    {
+      double long_seq[12]
+          = { 2.0, 0.0, 2.0, 2.0, 0.0, 2.0, 2.0, 0.0, 0.0, 2.0, 0.0, 2.0 };
+      dp_lockdet_state_t one, split;
+      int                a[12] = { 0 }, b[12] = { 0 };
+      memset (&one, 0, sizeof one);
+      dp_lockdet_init (&one, 1.5, 1.2, 1, 1);
+      memset (&split, 0, sizeof split);
+      dp_lockdet_init (&split, 1.5, 1.2, 1, 1);
+      dp_lockdet_configure_hold (&one, 3, 2);
+      dp_lockdet_configure_hold (&split, 3, 2);
+      dp_lockdet_steps (&one, long_seq, a, 12);
+      dp_lockdet_steps (&split, long_seq, b, 4); /* split mid-block */
+      unsigned char *blob = malloc (dp_lockdet_state_bytes (&split));
+      DP_CHECK (blob != NULL);
+      dp_lockdet_get_state (&split, blob);
+      dp_lockdet_state_t resumed;
+      dp_lockdet_init (&resumed, 0.0, 0.0, 1, 1);
+      DP_CHECK (dp_lockdet_set_state (&resumed, blob) == DP_OK);
+      dp_lockdet_steps (&resumed, long_seq + 4, b + 4, 8);
+      for (size_t i = 0; i < 12; i++)
+        DP_CHECK (a[i] == b[i]);
+      DP_CHECK (one.hold_flips == resumed.hold_flips
+                && one.hold_i == resumed.hold_i);
+      free (blob);
+    }
+
+    /* A re-tune keeps the hold; configure_hold(0) switches it off. */
+    memset (&h, 0, sizeof h);
+    dp_lockdet_init (&h, 1.5, 1.2, 1, 1);
+    dp_lockdet_configure_hold (&h, 4, 2);
+    dp_lockdet_configure (&h, 2.5, 2.0, 2, 2);
+    DP_CHECK (h.hold_n == 4 && h.hold_k == 2);
+    dp_lockdet_configure_hold (&h, 0, 2);
+    DP_CHECK (h.hold_n == 0 && h.hold_k == 0);
+
+    /* k = 0 is clamped to 1: a block with no flip keeps its lock. */
+    dp_lockdet_configure_hold (&h, 2, 0);
+    DP_CHECK (h.hold_k == 1);
+
+    /* A forged hold is refused: flips beyond the block so far, a block
+       that is already full, and a previous decision that is not 0 or 1. */
+    {
+      dp_lockdet_state_t *f = dp_lockdet_create (1.5, 1.2, 1, 1);
+      dp_lockdet_configure_hold (f, 4, 2);
+      /* hold_i 4 closes a block of 4, so a live block is never that full. */
+      const int two = 2, four = 4;
+      DP_STATE_FORGE_TEST (
+          dp_lockdet, f, LOCKDET_STATE_MAGIC, LOCKDET_STATE_VERSION,
+          sizeof (dp_state_hdr_t) + LKD_BLOB_HOLD_FLIPS, &two, sizeof two);
+      DP_STATE_FORGE_TEST (
+          dp_lockdet, f, LOCKDET_STATE_MAGIC, LOCKDET_STATE_VERSION,
+          sizeof (dp_state_hdr_t) + LKD_BLOB_HOLD_I, &four, sizeof four);
+      dp_lockdet_destroy (f);
+    }
+  }
+
+  /* A blob is a function of the detector, not of its memory. Two states
+   * built equal but over different filler bytes (their padding, if any,
+   * differs) must give the same blob. A whole-struct snapshot fails this as
+   * soon as the struct has a hole. */
+  {
+    dp_lockdet_state_t a, b;
+    memset (&a, 0xAA, sizeof a);
+    memset (&b, 0x55, sizeof b);
+    dp_lockdet_init (&a, 1.5, 1.2, 2, 3);
+    dp_lockdet_init (&b, 1.5, 1.2, 2, 3);
+    /* init() leaves cnt and locked alone: reset() sets them, so the two
+       states are equal in every field before any byte is compared. */
+    dp_lockdet_reset (&a);
+    dp_lockdet_reset (&b);
+    dp_lockdet_configure_hold (&a, 4, 2);
+    dp_lockdet_configure_hold (&b, 4, 2);
+    unsigned char *ba = malloc (dp_lockdet_state_bytes (&a));
+    unsigned char *bb = malloc (dp_lockdet_state_bytes (&b));
+    DP_CHECK (ba != NULL && bb != NULL);
+    memset (ba, 0xCC, dp_lockdet_state_bytes (&a));
+    memset (bb, 0x33, dp_lockdet_state_bytes (&b));
+    dp_lockdet_get_state (&a, ba);
+    dp_lockdet_get_state (&b, bb);
+    DP_CHECK (memcmp (ba, bb, dp_lockdet_state_bytes (&a)) == 0);
+    free (ba);
+    free (bb);
   }
 
   DP_TEST_END ("test_lockdet_core");

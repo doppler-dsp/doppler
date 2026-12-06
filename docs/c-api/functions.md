@@ -1445,6 +1445,7 @@
 * **dp\_lo\_steps\_ctrl\_max\_out** ([**lo\_core.h**](lo__core_8h.md))
 * **dp\_lo\_steps\_max\_out** ([**lo\_core.h**](lo__core_8h.md))
 * **dp\_lockdet\_configure** ([**lockdet\_core.h**](lockdet__core_8h.md))
+* **dp\_lockdet\_configure\_hold** ([**lockdet\_core.h**](lockdet__core_8h.md))
 * **dp\_lockdet\_create** ([**lockdet\_core.h**](lockdet__core_8h.md))
 * **dp\_lockdet\_destroy** ([**lockdet\_core.h**](lockdet__core_8h.md))
 * **dp\_lockdet\_get\_state** ([**lockdet\_core.h**](lockdet__core_8h.md))

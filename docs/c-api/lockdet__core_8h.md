@@ -63,6 +63,7 @@ _Portable lock detector — level + time hysteresis over any scalar lock metric,
 | Type | Name |
 | ---: | :--- |
 |  void | [**dp\_lockdet\_configure**](#function-dp_lockdet_configure) ([**dp\_lockdet\_state\_t**](structdp__lockdet__state__t.md) \* state, double up\_thresh, double down\_thresh, uint32\_t n\_up, uint32\_t n\_down) <br>_Re-tune thresholds and verify counts; preserve the decision._  |
+|  void | [**dp\_lockdet\_configure\_hold**](#function-dp_lockdet_configure_hold) ([**dp\_lockdet\_state\_t**](structdp__lockdet__state__t.md) \* state, uint32\_t hold\_n, uint32\_t hold\_k) <br>_Set the hold: drop a live lock when a block of looks flips too often._  |
 |  [**dp\_lockdet\_state\_t**](structdp__lockdet__state__t.md) \* | [**dp\_lockdet\_create**](#function-dp_lockdet_create) (double up\_thresh, double down\_thresh, uint32\_t n\_up, uint32\_t n\_down) <br>_Create a lockdet instance._  |
 |  void | [**dp\_lockdet\_destroy**](#function-dp_lockdet_destroy) ([**dp\_lockdet\_state\_t**](structdp__lockdet__state__t.md) \* state) <br>_Destroy a lockdet instance and release all memory._  |
 |  void | [**dp\_lockdet\_get\_state**](#function-dp_lockdet_get_state) (const [**dp\_lockdet\_state\_t**](structdp__lockdet__state__t.md) \* state, void \* blob) <br>_Serialize the detector state into_ `blob` _._ |
@@ -106,7 +107,7 @@ _Portable lock detector — level + time hysteresis over any scalar lock metric,
 | Type | Name |
 | ---: | :--- |
 | define  | [**LOCKDET\_STATE\_MAGIC**](lockdet__core_8h.md#define-lockdet_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc)('L', 'K', 'D', 'T')`<br>_State-blob magic for the lock detector (FourCC "LKDT")._  |
-| define  | [**LOCKDET\_STATE\_VERSION**](lockdet__core_8h.md#define-lockdet_state_version)  `1u`<br>_State-blob layout version for the lock detector._  |
+| define  | [**LOCKDET\_STATE\_VERSION**](lockdet__core_8h.md#define-lockdet_state_version)  `2u`<br>_State-blob layout version for the lock detector._  |
 
 ## Detailed Description
 
@@ -182,6 +183,54 @@ The current `locked` flag survives (a live lock is not dropped by a re-tune); th
 3.0
 >>> d.step(4.0)          # a single hit now declares (n_up=1)
 1
+```
+ 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_lockdet\_configure\_hold 
+
+_Set the hold: drop a live lock when a block of looks flips too often._ 
+```C++
+void dp_lockdet_configure_hold (
+    dp_lockdet_state_t * state,
+    uint32_t hold_n,
+    uint32_t hold_k
+) 
+```
+
+
+
+The hold is the block-level transition check the sizing in docs/design/detection.md §8 prices. Looks are grouped into blocks of `hold_n`. Within a block, every change of decision between adjacent looks is a flip. At the block's end, a lock still held after at least `hold_k` flips is dropped (the decision goes to 0 and the verify run clears); a block with fewer flips leaves the decision alone. Flips are counted only between looks of one block, so the gap across a block edge is not a flip.
+
+
+The hold is OFF by default: [**dp\_lockdet\_init()**](lockdet__core_8h.md#function-dp_lockdet_init) leaves it off, and a detector with `hold_n` = 0 steps exactly as it did before the hold existed. Pass `hold_n = 0` to switch it off again.
+
+
+The current decision survives this call, and the block restarts. The hold is part of the state, so it round-trips through get\_state and set\_state.
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+* `hold_n` Block length in looks; 0 turns the hold off. 
+* `hold_k` Flips that drop the lock; clamped to &gt;= 1. Take it from [**dp\_det\_transition\_threshold()**](detection__core_8h.md#function-dp_det_transition_threshold) for the false-drop and data-miss targets the caller needs. 
+```C++
+>>> from doppler.detection import LockDet
+>>> d = LockDet(up_thresh=1.5, down_thresh=1.2, n_up=1, n_down=1)
+>>> d.configure_hold(4, 2)        # a block of 4 looks, 2 flips drop
+>>> d.steps([2.0, 0.0, 2.0, 2.0]).tolist()  # the 4th look drops it
+[1, 0, 1, 0]
 ```
  
 
@@ -280,7 +329,7 @@ void dp_lockdet_get_state (
 
 
 
-A whole-struct snapshot: thresholds, run lengths, the verify-run counter and the lock flag.
+Every field, packed in declaration order: thresholds, run lengths, the verify-run counter, the lock flag and the hold. Padding is never copied, so equal detectors give equal blobs whatever their memory held.
 
 
 
@@ -431,7 +480,7 @@ int dp_lockdet_set_state (
 
 
 
-The envelope is validated and the payload decoded into a temporary and checked (dp\_lockdet\_state\_ok) first; on rejection `state` is untouched. Being a whole-struct snapshot, it also restores the sender's thresholds and run lengths.
+The envelope is validated and the payload decoded into a temporary and checked (dp\_lockdet\_state\_ok) first; on rejection `state` is untouched. It also restores the sender's thresholds, run lengths and hold.
 
 
 
@@ -645,7 +694,7 @@ _State-blob magic for the lock detector (FourCC "LKDT")._
 
 _State-blob layout version for the lock detector._ 
 ```C++
-#define LOCKDET_STATE_VERSION `1u`
+#define LOCKDET_STATE_VERSION `2u`
 ```
 
 

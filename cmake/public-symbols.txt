@@ -1234,6 +1234,7 @@ dp_lo_steps_ctrl function
 dp_lo_steps_ctrl_max_out function
 dp_lo_steps_max_out function
 dp_lockdet_configure function
+dp_lockdet_configure_hold function
 dp_lockdet_create function
 dp_lockdet_destroy function
 dp_lockdet_get_state function

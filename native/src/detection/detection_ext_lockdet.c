@@ -229,6 +229,47 @@ LockDetObj_configure (LockDetObject *self, PyObject *args, PyObject *kwds)
 }
 
 static PyObject *
+LockDetObj_configure_hold (LockDetObject *self, PyObject *args, PyObject *kwds)
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  static char *_kwlist[]  = { "hold_n", "hold_k", NULL };
+  long long    hold_n_raw = 0LL;
+  long long    hold_k_raw = 0LL;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "LL", _kwlist, &hold_n_raw,
+                                    &hold_k_raw))
+    return NULL;
+  if (hold_n_raw < 0 || hold_n_raw > (long long)UINT32_MAX)
+    {
+      PyErr_Format (PyExc_OverflowError,
+                    "hold_n: %lld is out of range for uint32_t [%lld, %lld]",
+                    (long long)hold_n_raw, (long long)0,
+                    (long long)UINT32_MAX);
+      return NULL;
+    }
+  uint32_t hold_n = (uint32_t)hold_n_raw;
+  if (hold_k_raw < 0 || hold_k_raw > (long long)UINT32_MAX)
+    {
+      PyErr_Format (PyExc_OverflowError,
+                    "hold_k: %lld is out of range for uint32_t [%lld, %lld]",
+                    (long long)hold_k_raw, (long long)0,
+                    (long long)UINT32_MAX);
+      return NULL;
+    }
+  uint32_t hold_k = (uint32_t)hold_k_raw;
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  dp_lockdet_configure_hold (self->handle, hold_n, hold_k);
+  Py_RETURN_NONE;
+}
+
+static PyObject *
 LockDetObj_reset (LockDetObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
@@ -378,6 +419,26 @@ LockDet_getprop_n_down (LockDetObject *self, void *Py_UNUSED (closure))
   return PyLong_FromUnsignedLong ((unsigned long)self->handle->n_down);
 }
 static PyObject *
+LockDet_getprop_hold_n (LockDetObject *self, void *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyLong_FromUnsignedLong ((unsigned long)self->handle->hold_n);
+}
+static PyObject *
+LockDet_getprop_hold_k (LockDetObject *self, void *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyLong_FromUnsignedLong ((unsigned long)self->handle->hold_k);
+}
+static PyObject *
 LockDet_getprop_cnt (LockDetObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
@@ -409,6 +470,10 @@ static PyGetSetDef LockDet_getset[]
           "consecutive hits required to declare (>= 1).\n", NULL },
         { "n_down", (getter)LockDet_getprop_n_down, NULL,
           "consecutive misses required to drop (>= 1).\n", NULL },
+        { "hold_n", (getter)LockDet_getprop_hold_n, NULL,
+          "Hold block length in looks; 0 means the hold is off.\n", NULL },
+        { "hold_k", (getter)LockDet_getprop_hold_k, NULL,
+          "Decision flips within a block that drop a live lock.\n", NULL },
         { "cnt", (getter)LockDet_getprop_cnt, NULL,
           "Running consecutive-look verify counter: hits toward a declare "
           "while unlocked, misses toward a drop while locked.\n",
@@ -546,6 +611,47 @@ static PyMethodDef LockDetObj_methods[] = {
     "3.0\n"
     ">>> d.step(4.0)          # a single hit now declares (n_up=1)\n"
     "1\n" },
+  { "configure_hold", (PyCFunction)(void *)LockDetObj_configure_hold,
+    METH_VARARGS | METH_KEYWORDS,
+    "configure_hold(hold_n, hold_k) -> None\n"
+    "\n"
+    "Set the hold: drop a live lock when a block of hold_n looks flips at "
+    "least hold_k times. hold_n = 0 turns it off; the hold is off by "
+    "default.\n"
+    "\n"
+    "The hold is the block-level transition check the sizing in\n"
+    "docs/design/detection.md §8 prices. Looks are grouped into blocks of\n"
+    "hold_n. Within a block, every change of decision between adjacent looks\n"
+    "is a flip. At the block's end, a lock still held after at least hold_k\n"
+    "flips is dropped (the decision goes to 0 and the verify run clears); a\n"
+    "block with fewer flips leaves the decision alone. Flips are counted\n"
+    "only between looks of one block, so the gap across a block edge is not\n"
+    "a flip.\n"
+    "\n"
+    "The hold is OFF by default: dp_lockdet_init() leaves it off, and a\n"
+    "detector with hold_n = 0 steps exactly as it did before the hold\n"
+    "existed. Pass `hold_n = 0` to switch it off again.\n"
+    "\n"
+    "The current decision survives this call, and the block restarts. The\n"
+    "hold is part of the state, so it round-trips through get_state and\n"
+    "set_state.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "hold_n : int\n"
+    "    Block length in looks; 0 turns the hold off.\n"
+    "hold_k : int\n"
+    "    Flips that drop the lock; clamped to >= 1. Take it from\n"
+    "    dp_det_transition_threshold() for the false-drop and data-miss\n"
+    "    targets the caller needs.\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> from doppler.detection import LockDet\n"
+    ">>> d = LockDet(up_thresh=1.5, down_thresh=1.2, n_up=1, n_down=1)\n"
+    ">>> d.configure_hold(4, 2)        # a block of 4 looks, 2 flips drop\n"
+    ">>> d.steps([2.0, 0.0, 2.0, 2.0]).tolist()  # the 4th look drops it\n"
+    "[1, 0, 1, 0]\n" },
   { "reset", (PyCFunction)LockDetObj_reset, METH_NOARGS,
     "reset() -> None\n"
     "\n"

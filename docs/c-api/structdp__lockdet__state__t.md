@@ -38,6 +38,10 @@ _Lock-detector state (embeddable by value; pointer-free POD)._
 | ---: | :--- |
 |  uint32\_t | [**cnt**](#variable-cnt)  <br> |
 |  double | [**down\_thresh**](#variable-down_thresh)  <br> |
+|  uint32\_t | [**hold\_flips**](#variable-hold_flips)  <br> |
+|  uint32\_t | [**hold\_i**](#variable-hold_i)  <br> |
+|  uint32\_t | [**hold\_k**](#variable-hold_k)  <br> |
+|  uint32\_t | [**hold\_n**](#variable-hold_n)  <br> |
 |  int | [**locked**](#variable-locked)  <br> |
 |  uint32\_t | [**n\_down**](#variable-n_down)  <br> |
 |  uint32\_t | [**n\_up**](#variable-n_up)  <br> |
@@ -118,6 +122,77 @@ double dp_lockdet_state_t::down_thresh;
 
 
 drop side: miss when metric &lt; down\_thresh. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable hold\_flips 
+
+```C++
+uint32_t dp_lockdet_state_t::hold_flips;
+```
+
+
+
+decision flips so far in the current block. 
+
+
+        
+
+<hr>
+
+
+
+### variable hold\_i 
+
+```C++
+uint32_t dp_lockdet_state_t::hold_i;
+```
+
+
+
+looks into the current block. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable hold\_k 
+
+```C++
+uint32_t dp_lockdet_state_t::hold_k;
+```
+
+
+
+drop when a block flips this many times. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable hold\_n 
+
+```C++
+uint32_t dp_lockdet_state_t::hold_n;
+```
+
+
+
+block length in looks; 0 = hold off. 
  
 
 

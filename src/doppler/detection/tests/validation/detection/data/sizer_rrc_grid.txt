@@ -1,4 +1,6 @@
 # H1 mean 0.56187 (se 0.00036)
+# H0 mean +0.00043
+# H0 B*Var(block mean): B=16 0.57738, B=64 0.55487
 # H0 S(0) replicate 0.53873 (se 0.00215); sum_k gamma_k 0.53873
 # H0 gamma_0 +1.08661
 # H0 gamma_1 -0.25394

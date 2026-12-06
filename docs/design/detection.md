@@ -347,12 +347,11 @@ measured for its own pulse and operating point: the H1 mean, and the H0
 long-run variance `S(0) = Σₖ γₖ`, the sum of every lag's autocovariance, which
 is not the per-symbol variance `γ₀`. For the half-symbol-overlap rectangle only
 lag 1 is non-zero, so `S(0) = γ₀ + 2γ₁` there; an RRC pulse has `γ₂ ≠ 0` and
-needs the full sum. A deviation is declared where a caller reads it: for
-strongly anti-correlated terms the block mean's variance at small `B` is
-`S(0) − (2/B) Σ k γₖ`, which is above `S(0)`, so the sizer understates Pfa
-there. The RRC key is the case measured (§8 below); the exact correction, and
-the fix for when an RRC caller arrives, are in
-[#3571](https://github.com/doppler-dsp/doppler/issues/3571).
+needs the full sum. A deviation is declared where a caller reads it: on
+strongly anti-correlated terms the sizer understates Pfa at small `B`. The RRC
+key is the case measured (§8 below). The cause is both the finite-block
+variance and a tail heavier than Gaussian, and the split is not measured;
+[#3571](https://github.com/doppler-dsp/doppler/issues/3571) tracks both.
 
 The two pinned points are `test_detection_core.c`'s: the rectangle I&D at
 3.37 dB (mean 0.462, `S(0)` 0.914, `pd` 0.99) gives a block of 126 looks, a

@@ -391,7 +391,7 @@ varcheck (size_t N)
   for (size_t B = 1; B <= 160; B++)
     {
       size_t nb = N / B;
-      double s1 = 0.0, s2 = 0.0, s3 = 0.0;
+      double s1 = 0.0, s2 = 0.0, s3 = 0.0, s4 = 0.0;
       for (size_t b = 0; b < nb; b++)
         {
           double bmean = 0.0;
@@ -401,6 +401,7 @@ varcheck (size_t N)
           s1 += bmean;
           s2 += bmean * bmean;
           s3 += bmean * bmean * bmean;
+          s4 += bmean * bmean * bmean * bmean;
         }
       double mu   = s1 / (double)nb;
       double var  = s2 / (double)nb - mu * mu;
@@ -409,18 +410,25 @@ varcheck (size_t N)
       for (size_t k = 1; k <= LAGS && k < B; k++)
         pred += 2.0 * (1.0 - (double)k / (double)B) * gam[k];
       double se = Bvar * sqrt (2.0 / (double)nb);
-      double sk = 0.0;
+      double sk = 0.0, kx = 0.0;
       if (B == 33 || B == 160)
         {
+          /* Central third and fourth moments from the raw power sums. */
           double m3 = s3 / (double)nb - 3.0 * mu * s2 / (double)nb
                       + 2.0 * mu * mu * mu;
+          double m4 = s4 / (double)nb - 4.0 * mu * s3 / (double)nb
+                      + 6.0 * mu * mu * s2 / (double)nb
+                      - 3.0 * mu * mu * mu * mu;
           sk        = m3 / pow (var, 1.5);
+          kx        = m4 / (var * var) - 3.0;
         }
       if (B <= 8 || B == 16 || B == 33 || B % 16 == 0 || B == 160)
         printf ("%5zu  %10.5f  %.5f  %10.5f  %+9.5f\n", B, Bvar, se, pred,
                 Bvar - pred);
       if (B == 33 || B == 160)
-        printf ("#  skewness of the block mean at B = %zu: %+.4f\n", B, sk);
+        printf ("#  block mean at B = %zu: skewness %+.4f, excess kurtosis "
+                "%+.4f\n",
+                B, sk, kx);
     }
   free (x);
   free (s);

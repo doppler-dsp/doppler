@@ -1156,15 +1156,20 @@ def review(d: Data) -> None:
         "rrc_finite_block_variance",
         "CONFIRMED",
         "On the RRC key (matched filter, beta 0.35, 10 dB) the sizer "
-        "understates Pfa: 1.39e-3 at B = 33, interval [1.28, 1.51]e-3; the "
-        "95% upper bound is above 1.2 for B = 2 to 160 and about 1 from "
-        "B = 320. The cause is the block mean's variance at finite B, "
-        "B Var = S(0) - (2/B) sum k gamma_k, which sits above S(0) because "
-        "the RRC lags are strongly negative (gamma_1/gamma_0 = -0.23). The "
-        "tail is Gaussian (block-mean skew -0.004 at B = 33 and 160). The "
-        "sizer never sees the pulse, so it cannot refuse by pulse; an exact "
-        "correction needs gamma_k as an input, which no RRC caller passes "
-        "today. Open: [#3571](https://github.com/doppler-dsp/doppler/issues/3571).",
+        "understates Pfa at small B: 1.39e-3 at B = 33, interval "
+        "[1.28, 1.51]e-3; the 95% upper bound is above 1.2 for B = 2 to 160 "
+        "and about 1 from B = 320. Two causes contribute, and this report "
+        "does not split them. (i) The block mean's variance at finite B, "
+        "B Var = S(0) - (2/B) sum k gamma_k, sits above S(0) because the RRC "
+        "lags are strongly negative (gamma_1/gamma_0 = -0.23); at the "
+        "measured variance a Gaussian predicts 1.24 at B = 33. (ii) A "
+        "heavier-than-Gaussian tail of the block mean at small B: the "
+        "measured excess kurtosis is +0.08 at B = 33, and its first "
+        "Edgeworth term alone gives 1.49 there. Skew is -0.004, which rules "
+        "out asymmetry and nothing more. The sizer never sees the pulse, so "
+        "it cannot refuse by pulse, and the fix needs the caller's pulse "
+        "statistics. Open: "
+        "[#3571](https://github.com/doppler-dsp/doppler/issues/3571).",
     )
 
 
@@ -1564,6 +1569,35 @@ def _sec_sizer() -> None:
 RRC_B33_LO, RRC_B33_HI = 1.275, 1.505
 
 
+def _gauss_ratio(
+    B: int, var_b: float, s0: float, kurtosis: float | None = None
+) -> float:
+    """Pfa ratio of a block-mean threshold under a Gaussian at ``var_b``.
+
+    The threshold is the sizer's ``z(pfa) sqrt(S0 / B)``, and the block mean
+    is taken to have variance ``var_b / B`` (the measured ``B·Var``). With
+    ``kurtosis``, the first Edgeworth term adds ``phi(z) (kappa4/24) He3(z)``
+    to the Gaussian tail, which is the first correction for a symmetric but
+    heavy-tailed mean.
+
+    >>> round(_gauss_ratio(33, 0.5616, 0.5387), 2)
+    1.24
+    """
+    from math import erfc, exp, pi, sqrt
+
+    z = 3.0902323 * sqrt(s0 / var_b)
+    tail = 0.5 * erfc(z / sqrt(2.0))
+    if kurtosis is not None:
+        tail += (
+            exp(-z * z / 2.0)
+            / sqrt(2.0 * pi)
+            * kurtosis
+            / 24.0
+            * (z**3 - 3.0 * z)
+        )
+    return tail / 1e-3
+
+
 def _sec_sizer_rrc() -> None:
     """The RRC key (matched filter, beta 0.35): moments, sizer, the t(B) grid.
 
@@ -1571,9 +1605,10 @@ def _sec_sizer_rrc() -> None:
     convention the sizer's noise model states; the harness is
     native/validation/detection_rrc.c. Its moments and the sizer's own B and
     threshold come from the grid file's header, and the grid rows are the
-    same t0(B) / t1(B) as the I&D key's. Nothing here is a limit yet: the
-    measured bound is above 1.2 at every B on the grid, and what the sizer
-    does about that is a decision, not a validator's.
+    same t0(B) / t1(B) as the I&D key's. The limits here are pins on what was
+    measured (see the two RRC limits below), not certifications: the measured
+    bound is above 1.2 for B = 2 to 160, and that is stated in the finding
+    `rrc_finite_block_variance`.
     """
     path = HERE / "data" / "sizer_rrc_grid.txt"
     text = path.read_text(encoding="utf-8")
@@ -1586,6 +1621,13 @@ def _sec_sizer_rrc() -> None:
     worst = max(r["pfa_hi"] for r in rows)
     R.md(
         "### The RRC key — `β = 0.35`, matched filter, 10 dB\n\n"
+        "Printed by `detection_rrc grid 400000 1 2 3 4 8 12 16 28 33 48 63 "
+        "80 100 126 160` (`data/sizer_rrc_grid.txt`), and the tail by "
+        "`detection_rrc grid 200000 320 640 1280` "
+        "(`data/sizer_rrc_tail.txt`). "
+        "The grid's RNG seeds depend on each B's position in that list, so "
+        "a different list reproduces each B with different draws. "
+        "`detection_rrc` is run on purpose and is not a CTest gate. "
         "RRC is a selectable pulse of `MpskReceiver` (β = 0.35, span 8 by "
         "default); its default pulse is the I&D one. The moments, measured by "
         "`detection_rrc` over 4 × 10⁶ symbols: H1 mean "
@@ -1601,8 +1643,9 @@ def _sec_sizer_rrc() -> None:
         RRC_B33_LO <= b33["pfa"] <= RRC_B33_HI,
         f"the RRC key's Pfa ratio at B = 33 stays in its measured band "
         f"[{RRC_B33_LO}, {RRC_B33_HI}] ({R.ref('rrc_finite_block_variance')}"
-        f", #3571; the sizer understates Pfa there, by the finite-block "
-        f"variance)",
+        f", #3571). The band is pinned to the measured interval; it goes red "
+        f"only when the data is regenerated, since detection_rrc is run on "
+        f"purpose and is not a CTest gate",
     )
     R.limit(
         max(r["pfa_hi"] for r in tail) <= SIZER_LIMIT,
@@ -1635,6 +1678,63 @@ def _sec_sizer_rrc() -> None:
             ]
         )
     R.table(["B", "RRC Pfa ratio [95%]", "RRC miss ratio [95%]"], table)
+    R.md()
+    R.md(
+        "The two causes, from the variance check's own numbers. A Gaussian at "
+        "the measured block variance `B·Var` (`data/sizer_rrc_varcheck.txt`) "
+        "gives the second column. The third adds the first Edgeworth term "
+        "from the measured excess kurtosis, where the check printed one (B = "
+        "33 and 160). Neither column is a fit, and neither is certified: the "
+        "kurtosis is a sample value, and the third column over-predicts at "
+        "B = 160, where the measured value is 1.13. Read together, the two "
+        "bracket the measured excess at B = 33, and that is as far as the "
+        "data goes."
+    )
+    R.md()
+    vc_text = (HERE / "data" / "sizer_rrc_varcheck.txt").read_text(
+        encoding="utf-8"
+    )
+    varB = {
+        int(m.group(1)): float(m.group(2))
+        for m in re.finditer(
+            r"^\s*(\d+)\s+([\d.]+)\s+[\d.]+\s+[\d.]+\s+[+-][\d.]+\s*$",
+            vc_text,
+            re.M,
+        )
+    }
+    kurt = {
+        int(m.group(1)): float(m.group(2))
+        for m in re.finditer(
+            r"block mean at B = (\d+): skewness [+-][\d.]+, excess kurtosis "
+            r"([+-][\d.]+)",
+            vc_text,
+        )
+    }
+    S0 = float(s0.group(1))
+    cmp_rows = []
+    for r in rows:
+        B = int(r["B"])
+        if B not in varB or B not in (8, 16, 33, 48, 64, 160):
+            continue
+        g = _gauss_ratio(B, varB[B], S0)
+        e = _gauss_ratio(B, varB[B], S0, kurt[B]) if B in kurt else None
+        cmp_rows.append(
+            [
+                str(B),
+                _ratio(r, "pfa", "pfa_lo", "pfa_hi"),
+                f"{g:.2f}",
+                "—" if e is None else f"{e:.2f}",
+            ]
+        )
+    R.table(
+        [
+            "B",
+            "RRC Pfa ratio [95%] (measured)",
+            "Gaussian at measured variance",
+            "+ first Edgeworth term",
+        ],
+        cmp_rows,
+    )
 
 
 def _sizer_figure(
@@ -1902,12 +2002,11 @@ def build(write: bool = True) -> Report:
             "`INT_MAX` for a look that can never compound, all in bounded "
             "time. A `NaN` threshold never fires; the `0.0` some returned "
             "before #1513 fired on every sample (§2.7).",
-            "**For strongly anti-correlated terms, pass the S(0) of the block "
-            "you expect.** The two-sample sizer takes the long-run variance; "
-            "for RRC 0.35 the lag-1 correlation is `-0.23` of the variance, "
-            "so a small block is noisier than S(0)/B and Pfa comes out about "
-            f"1.4x at B = 33 ({R.ref('rrc_finite_block_variance')}, #3571). "
-            "The I&D pulse is unaffected.",
+            "**On strongly anti-correlated terms the sizer understates Pfa "
+            "at small B.** RRC 0.35 at B = 33 measures 1.39x the target, "
+            f"and the cause is both the finite-block variance and a tail "
+            f"heavier than Gaussian ({R.ref('rrc_finite_block_variance')}, "
+            "#3571). The I&D pulse is unaffected.",
         ],
     )
     R.summary(

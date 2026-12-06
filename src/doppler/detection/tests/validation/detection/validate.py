@@ -1534,15 +1534,77 @@ def _sec_sizer() -> None:
         f"bound {sym_miss_hi_p:.3f}",
     )
     R.md()
+    _sec_sizer_rrc()
+    R.md()
 
     if R.write:
-        _sizer_figure(iid, sym)
+        _sizer_figure(
+            iid, sym, _sizer_grid(HERE / "data" / "sizer_rrc_grid.txt")["iid"]
+        )
         _sizer_pdf_figure()
         _sizer_transition_figure()
 
 
+def _sec_sizer_rrc() -> None:
+    """The RRC key (matched filter, beta 0.35): moments, sizer, the t(B) grid.
+
+    The statistic is the library's RRC pulse at 10 dB in the matched-filter
+    convention the sizer's noise model states; the harness is
+    native/validation/detection_rrc.c. Its moments and the sizer's own B and
+    threshold come from the grid file's header, and the grid rows are the
+    same t0(B) / t1(B) as the I&D key's. Nothing here is a limit yet: the
+    measured bound is above 1.2 at every B on the grid, and what the sizer
+    does about that is a decision, not a validator's.
+    """
+    path = HERE / "data" / "sizer_rrc_grid.txt"
+    text = path.read_text(encoding="utf-8")
+    rows = _sizer_grid(path)["iid"]
+    mean = re.search(r"# H1 mean ([\d.]+) \(se ([\d.]+)\)", text)
+    s0 = re.search(r"# H0 S\(0\) (?:replicate )?([\d.]+) \(se ([\d.]+)", text)
+    sizer = re.search(r"# sizer .*?\): B (\d+), threshold ([\d.]+)", text)
+    assert mean and s0 and sizer, "RRC moments or sizer line missing"
+    over = [int(r["B"]) for r in rows if r["pfa_hi"] > SIZER_LIMIT]
+    worst = max(r["pfa_hi"] for r in rows)
+    R.md(
+        "### The RRC key — `β = 0.35`, matched filter, 10 dB\n\n"
+        "RRC is a selectable pulse of `MpskReceiver` (β = 0.35, span 8 by "
+        "default); its default pulse is the I&D one. The moments, measured by "
+        "`detection_rrc` over 4 × 10⁶ symbols: H1 mean "
+        f"`{mean.group(1)}` (se {mean.group(2)}), and H0 `S(0) = Σₖ γₖ` "
+        f"`{s0.group(1)}` (se {s0.group(2)}). The sizer, fed those moments, "
+        f"returns `B = {sizer.group(1)}` and threshold `{sizer.group(2)}`, "
+        "the D9 pin."
+    )
+    R.md()
+    R.md(
+        "The one-sided 95% upper bound on the Pfa ratio is above `1.2` at "
+        f"{len(over)} of {len(rows)} grid points, from B = {min(over)} to "
+        f"B = {max(over)}, and its worst value is `{worst:.2f}`. So the "
+        "Gaussian sizing under-states Pfa for this pulse at every block "
+        "length measured, not from a floor upward. The sizer's `S(0)/B` form "
+        "also omits the finite-block term `2Σₖ k·γₖ/B²`, which accounts for "
+        "part of the excess at small B (about 1.18 at B = 33); it does not "
+        "account for all of it. The decision, whether the sizer refuses "
+        "below some B for this pulse or takes the finite-block term, is open "
+        "and is not in this table's limits."
+    )
+    R.md()
+    table = []
+    for r in rows:
+        table.append(
+            [
+                str(int(r["B"])),
+                _ratio(r, "pfa", "pfa_lo", "pfa_hi"),
+                _ratio(r, "miss", "miss_lo", "miss_hi"),
+            ]
+        )
+    R.table(["B", "RRC Pfa ratio [95%]", "RRC miss ratio [95%]"], table)
+
+
 def _sizer_figure(
-    iid: list[dict[str, float]], sym: dict[str, list[dict[str, float]]]
+    iid: list[dict[str, float]],
+    sym: dict[str, list[dict[str, float]]],
+    rrc: list[dict[str, float]],
 ) -> None:
     """Figure 2: measured over target against B, with the 1.2 line."""
     import matplotlib
@@ -1563,7 +1625,9 @@ def _sizer_figure(
             "C1",
             "s",
         ),
+        (ax_fa, "RRC Pfa", rrc, "pfa", "pfa_lo", "pfa_hi", "C2", "D"),
         (ax_ms, "I&D miss", iid, "miss", "miss_lo", "miss_hi", "C0", "o"),
+        (ax_ms, "RRC miss", rrc, "miss", "miss_lo", "miss_hi", "C2", "D"),
         (
             ax_ms,
             "symsync miss, TOTAL",

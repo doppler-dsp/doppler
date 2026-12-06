@@ -381,9 +381,10 @@ point ratio is at most 1.04, and every 95% upper bound is at most 1.10
 sizer is conservative for Pd by about 3×: its H1 S(0) is 0.697, against the
 H0 S(0) of 0.914 that it is sized with, so its miss ratio is 0.30–0.37 from
 `B = 3` up. No floor was found on this grid. An earlier reading, that the
-RRC 0.35 at 10 dB misses its Pfa at `B = 33` by 1.5×, and that is still
-unmeasured: the I&D grid holds only the rectangle key, whose `B = 33` ratio is
-0.99, so it neither confirms nor refutes the RRC row.
+the RRC 0.35 key at 10 dB (matched filter) is measured too, and it is above
+the 1.2 bound at every grid point from `B = 2` to `160`: its Pfa ratio is 1.39
+at `B = 33` (`[1.28, 1.51]`), so the Gaussian sizing under-states Pfa for that
+pulse. What the sizer does about it is open; see the measurements log.
 
 The symsync key (mean 0.440, S(0) 1.3426) also has no floor on `B = 1..160`.
 At `B ≤ 160` the block variance is the short-lag S(0) (fit intercept 1.334;

@@ -130,8 +130,8 @@ double dp_det_pd_cfar(double snr, int dwell, double threshold, double k,
  * Any loop that strobes an on-time sample and one transition (mid) sample
  * forms the per-symbol lock statistic 2(|on|²−|mid|²)/(|on|²+|mid|²+ε) and
  * block-averages it. The sizer below takes that statistic's measured H1 mean
- * and H0 long-run variance S(0) = γ0 + 2γ1 (the half-symbol overlap), and
- * returns the block size, threshold and verify counts. It reuses the Gaussian
+ * and H0 long-run variance S(0) = Σₖ γₖ (every lag's autocovariance, the
+ * sum that sets the block mean's variance), and returns the block size, threshold and verify counts. It reuses the Gaussian
  * sizing above; it reimplements none of it. The moments are inputs because
  * they are measured per (pulse, β, sps, M, Es/N0, noise model); the table that
  * holds them is a separate, pinned object.

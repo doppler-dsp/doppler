@@ -2,7 +2,8 @@
 
 The values are the C pins in ``native/tests/detection/test_detection_core.c``
 (D9 §12 row 1): the rectangle at 3.37 dB sizes to 126 looks, and a block of
-126 decisions at ``Pe = 0.019`` holds at ``k = 19`` for a target of ``1e-4``.
+126 decisions at ``Pe = 0.019`` meets the design's ``alpha = 5e-4`` at
+``k = 17``, and ``k = 19`` is the choice whose Pe ceiling is ``0.02378``.
 A refused operating point comes back as ``avgs == 0``, never a block.
 """
 
@@ -38,9 +39,14 @@ class TestTransitionHold(unittest.TestCase):
     def test_data_block_is_almost_never_held(self):
         self.assertLess(det_transition_tail(126, 0.019, 19, DATA), 1e-12)
 
-    def test_threshold_is_19_at_target_1e_minus_4(self):
-        k, _miss = det_transition_threshold(126, 0.019, 1e-4)
-        self.assertEqual(k, 19)
+    def test_threshold_at_the_designs_alpha(self):
+        k, _miss = det_transition_threshold(126, 0.019, 5e-4)
+        self.assertEqual(k, 17)
+
+    def test_k19_ceiling_is_the_design_pe(self):
+        # The largest Pe at which tail(19) still meets alpha: 0.02378.
+        self.assertLessEqual(det_transition_tail(126, 0.02377, 19, GAP), 5e-4)
+        self.assertGreater(det_transition_tail(126, 0.02379, 19, GAP), 5e-4)
 
     def test_unreachable_target_raises_rather_than_returning_a_k(self):
         with self.assertRaises(RuntimeError):

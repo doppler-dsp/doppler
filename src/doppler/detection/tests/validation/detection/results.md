@@ -308,6 +308,8 @@ These size a detector once, at startup, from numbers a config file supplied — 
 
 The sizer's Gaussian threshold must deliver the target Pfa (`10⁻³`) and miss (`1 − pd`) at every block length it can be asked for. Two models are measured: the I&D model, with the sizer's own mean and S(0) (`0.462`, `0.914`, `pd 0.99`), and symsync's key (`0.440`, `1.3426`, `pd 0.9`). Both are one-sided: the 95% upper bound is the limit, at `1.2`.
 
+The grids do not call the sizer. They measure the Gaussian tails directly, at `t0(B) = z(pfa)·√(S0/B)` for Pfa and `t1(B) = μ + z(pd)·√(S0/B)` for miss, with `z` from `dp_det_q_inv`. That is a bound on the sizer, not a run of it. The sizer's one threshold is `μ·z(pfa)/(z(pfa) − z(pd))`, which equals `t0(n*)` at the real-valued dwell `n*`, and `B = ⌈n*⌉ ≥ n*`. So `t0(B) ≤ threshold ≤ t1(B)` at every `B` the sizer returns, and the measured upper bounds on the tails at `t0(B)` and `t1(B)` bound the sizer's Pfa and miss from above.
+
 The table is printed by the harness commands in the header of this section. The I&D rows pool 10⁶ blocks over one stream; the symsync rows pool 2000 blocks over each of 200 independent replicates, and their CI is from the spread of the replicate ratios.
 
 | B | I&D Pfa ratio [95%] | I&D miss ratio [95%] | symsync Pfa ratio [95%] | symsync miss, TOTAL [95%] | symsync miss, PER-RAIL [95%] |
@@ -332,7 +334,7 @@ The table is printed by the harness commands in the header of this section. The 
 
 ![Figure 1 — the block-mean PDF at B = 126: H0 noise only and H1 random data, against the analytic Gaussians (H0; H1 with its own S(0)/B; and the sizer's model with the H0 variance), with the threshold and the Pfa and Pd areas shaded. The sizer sizes Pd with the H0 variance, so it is conservative. Printed by `native/validation/detection_onmid hist 126 2000000`, then `make validate-py VALIDATORS=src/doppler/detection/tests/validation/detection/validate.py`.](sizer_pdf_B126.png)
 
-![Figure 3 — the transition count of a gap block at B = 126: the exact two-state tail against Monte Carlo at Pe = 0.019 and at the ceiling 0.0238, with k = 19 and the design's alpha line marked (read from the design page). Printed by `native/validation/detection_onmid transition 126 5000000 0.019 0.0238`, then the same validator.](sizer_transition_B126.png)
+![Figure 3 — the transition count of a gap block at B = 126: the exact two-state tail against Monte Carlo at Pe = 0.019 and at the ceiling 0.02378, with k = 19 and the design's alpha line marked (read from the design page). Printed by `native/validation/detection_onmid transition 126 5000000 0.019 0.02378`, then the same validator.](sizer_transition_B126.png)
 
 **Symsync's wander, measured.**
 
@@ -350,8 +352,8 @@ Claims a caller may rely on. A failure here is a regression, not a new finding. 
 
 | verdict | claim |
 |---|---|
-| PASS | the I&D sizer's Pfa, one-sided: every 95% upper bound for B = 1..160 is at most 1.2 × target (worst 1.099) |
-| PASS | the I&D sizer's miss, one-sided: every 95% upper bound is at most 1.2 × target (worst 1.055) |
+| PASS | the I&D Gaussian Pfa at t0(B) bounds the sizer's Pfa, one-sided: every 95% upper bound for B = 1..160 is at most 1.2 × target (worst 1.099) |
+| PASS | the I&D Gaussian miss at t1(B) bounds the sizer's miss, one-sided: every 95% upper bound is at most 1.2 × target (worst 1.055) |
 | PASS | symsync's key, Pfa one-sided: every 95% upper bound over the replicate CI is at most 1.2 × target (worst 1.191, B = 160) |
 | PASS | symsync's key, miss under TOTAL H1, one-sided: worst upper bound 0.670 |
 | PASS | symsync's key, miss under PER-RAIL H1, one-sided: worst upper bound 0.995 |

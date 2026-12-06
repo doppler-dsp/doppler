@@ -1624,16 +1624,19 @@ def det_size_onmid(
     counts with dp_det_verify_count(pfa, budget) (up) and
     dp_det_verify_count(1 - pd, budget) (down). The caller supplies the
     measured moments of its own statistic; `var` is the H0 long-run
-    variance S(0), not the per-symbol variance, because consecutive symbols
-    overlap by half a symbol.
+    variance S(0) = Σₖ γₖ, not the per-symbol variance γ0, because the
+    block mean's variance is the sum of every lag's covariance. For the
+    half-symbol-overlap rectangle only lag 1 is non-zero, so S(0) = γ0 +
+    2γ1 there; a pulse with more overlap (RRC has γ2 != 0) needs the full
+    sum.
 
     Parameters
     ----------
     mean : float
         H1 mean of the per-symbol statistic at the operating point.
     var : float
-        H0 long-run variance S(0) = γ0 + 2γ1 of the block mean's sum (the
-        per-symbol variance, plus twice its lag-1 covariance).
+        H0 long-run variance S(0) = Σₖ γₖ of the block mean's sum (the
+        per-symbol variance plus twice each lag's covariance).
     pfa : float
         Per-block false-alarm target, in (0, 1).
     pd : float
@@ -1738,8 +1741,8 @@ def det_transition_threshold(
     Examples
     --------
     >>> from doppler.detection import det_transition_threshold
-    >>> k, _miss = det_transition_threshold(126, 0.019, 1e-4)
+    >>> k, _miss = det_transition_threshold(126, 0.019, 5e-4)
     >>> k
-    19
+    17
 
     """

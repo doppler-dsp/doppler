@@ -127,10 +127,14 @@ test_ratio_sizing (void)
  * Pins: the rectangle at 3.37 dB (H1 mean 0.462, H0 S(0) 0.914, pd 0.99)
  * gives B = 126, threshold 0.2636, n_up 2, n_down 3. Symsync's convention
  * (mean 0.440, S(0) 1.3426, pd 0.9) gives its 133 and 0.311. The hold's
- * gap tail at B = 126, Pe = 0.019 is 8.46e-5 at k = 19 and 3.9e-4 at k = 18,
- * so the smallest k at target 1e-4 is 19. Sabotage: the tail under
- * independent flips, 2 Pe (1 - Pe) per pair, gives 2.2e-7 at k = 19 and a
- * smaller threshold, which the k = 19 assertion refuses. ─────────────── */
+ * gap tail at B = 126, Pe = 0.019 is 8.46e-5 at k = 19 and 3.9e-4 at k = 18.
+ * The design's target is alpha = 5e-4 (measurements log, D9 §12): the
+ * smallest k meeting it at Pe = 0.019 is 17, and k = 19 is the choice whose
+ * Pe ceiling, the largest Pe with tail(19) <= alpha, sits at 0.02378. The
+ * pins are the design's own rule, not a target chosen for the test.
+ * Sabotage: the tail under independent flips, 2 Pe (1 - Pe) per pair, gives
+ * a far smaller tail and a smaller threshold, which the alpha pin refuses. ─
+ */
 static int
 test_onmid_sizer (void)
 {
@@ -151,6 +155,43 @@ test_onmid_sizer (void)
   return 0;
 }
 
+/* Independent of the DP: enumerate every error pattern of B decisions,
+ * weight each by pe^errors (1 - pe)^(B - errors), and count its adjacent
+ * flips. That is the exact gap law the DP computes, with no shared code.
+ * B <= 14 keeps 2^B small; the DP and the enumeration agree to rounding. */
+static int
+test_transition_enumeration (void)
+{
+  static const size_t Bs[]  = { 2, 3, 5, 8, 12, 14 };
+  static const double pes[] = { 0.019, 0.1, 0.4 };
+  for (size_t bi = 0; bi < sizeof Bs / sizeof Bs[0]; bi++)
+    for (size_t pi = 0; pi < sizeof pes / sizeof pes[0]; pi++)
+      {
+        size_t B         = Bs[bi];
+        double pe        = pes[pi];
+        double tail[16]  = { 0 }; /* tail[k] = P(N_c >= k), k < B */
+        double count[16] = { 0 };
+        for (unsigned long m = 0; m < (1ul << B); m++)
+          {
+            int    e  = __builtin_popcountl (m);
+            double pr = 1.0;
+            for (int i = 0; i < e; i++)
+              pr *= pe;
+            for (size_t i = 0; i < B - (size_t)e; i++)
+              pr *= 1.0 - pe;
+            unsigned long flips = (m ^ (m >> 1)) & ((1ul << (B - 1)) - 1);
+            count[__builtin_popcountl (flips)] += pr;
+          }
+        for (size_t k = B; k-- > 0;)
+          tail[k] = count[k] + (k + 1 < B ? tail[k + 1] : 0.0);
+        for (size_t k = 0; k < B; k++)
+          DP_CHECK (CLOSE (
+              dp_det_transition_tail (B, pe, (uint32_t)k, DP_DET_TRANS_GAP),
+              tail[k], 1e-12));
+      }
+  return 0;
+}
+
 static int
 test_transition_hold (void)
 {
@@ -164,9 +205,16 @@ test_transition_hold (void)
 
   uint32_t k    = 0;
   double   miss = 0.0;
-  DP_CHECK (dp_det_transition_threshold (126, 0.019, 1e-4, &k, &miss)
+  /* The design's rule at alpha = 5e-4: the smallest k at Pe = 0.019 is 17,
+   * and k = 19 is the choice whose ceiling is 0.02378 (the largest Pe at
+   * which tail(19) still meets alpha). The bracket pins the ceiling. */
+  DP_CHECK (dp_det_transition_threshold (126, 0.019, 5e-4, &k, &miss)
             == DP_OK);
-  DP_CHECK (k == 19);
+  DP_CHECK (k == 17);
+  DP_CHECK (dp_det_transition_tail (126, 0.02377, 19, DP_DET_TRANS_GAP)
+            <= 5e-4);
+  DP_CHECK (dp_det_transition_tail (126, 0.02379, 19, DP_DET_TRANS_GAP)
+            > 5e-4);
   /* Unreachable target: no k meets both sides; the miss is reported. */
   DP_CHECK (dp_det_transition_threshold (4, 0.4, 1e-12, &k, &miss)
             == DP_ERR_INVALID);
@@ -1007,6 +1055,7 @@ main (void)
 
   DP_CHECK (test_ratio_sizing () == 0);
   DP_CHECK (test_onmid_sizer () == 0);
+  DP_CHECK (test_transition_enumeration () == 0);
   DP_CHECK (test_transition_hold () == 0);
 
   DP_TEST_END ("test_detection_core");

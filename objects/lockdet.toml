@@ -41,6 +41,16 @@ params = [
 ]
 
 [[lockdet.methods]]
+name = "configure_hold"
+doc = "Set the hold: drop a live lock when a block of hold_n looks flips at least hold_k times. hold_n = 0 turns it off; the hold is off by default."
+arg_type = "void"
+return_type = "void"
+params = [
+  { name = "hold_n", type = "uint32_t" },
+  { name = "hold_k", type = "uint32_t" },
+]
+
+[[lockdet.methods]]
 name = "reset"
 doc = "Drop the lock and clear the verify counter; keep the config."
 arg_type = "void"
@@ -67,6 +77,18 @@ field = true
 name = "n_down"
 type = "uint32_t"
 field = true
+
+[[lockdet.properties]]
+name = "hold_n"
+type = "uint32_t"
+field = true
+doc = "Hold block length in looks; 0 means the hold is off."
+
+[[lockdet.properties]]
+name = "hold_k"
+type = "uint32_t"
+field = true
+doc = "Decision flips within a block that drop a live lock."
 
 [[lockdet.properties]]
 name = "cnt"

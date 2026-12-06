@@ -220,6 +220,47 @@ class LockDet:
 
         """
 
+    def configure_hold(self, hold_n: int, hold_k: int) -> None:
+        """Set the hold: drop a live lock when a block of hold_n looks flips at
+        least hold_k times. hold_n = 0 turns it off; the hold is off by
+        default.
+
+        The hold is the block-level transition check the sizing in
+        docs/design/detection.md §8 prices. Looks are grouped into blocks of
+        hold_n. Within a block, every change of decision between adjacent looks
+        is a flip. At the block's end, a lock still held after at least hold_k
+        flips is dropped (the decision goes to 0 and the verify run clears); a
+        block with fewer flips leaves the decision alone. Flips are counted
+        only between looks of one block, so the gap across a block edge is not
+        a flip.
+
+        The hold is OFF by default: dp_lockdet_init() leaves it off, and a
+        detector with hold_n = 0 steps exactly as it did before the hold
+        existed. Pass `hold_n = 0` to switch it off again.
+
+        The current decision survives this call, and the block restarts. The
+        hold is part of the state, so it round-trips through get_state and
+        set_state.
+
+        Parameters
+        ----------
+        hold_n : int
+            Block length in looks; 0 turns the hold off.
+        hold_k : int
+            Flips that drop the lock; clamped to >= 1. Take it from
+            dp_det_transition_threshold() for the false-drop and data-miss
+            targets the caller needs.
+
+        Examples
+        --------
+        >>> from doppler.detection import LockDet
+        >>> d = LockDet(up_thresh=1.5, down_thresh=1.2, n_up=1, n_down=1)
+        >>> d.configure_hold(4, 2)        # a block of 4 looks, 2 flips drop
+        >>> d.steps([2.0, 0.0, 2.0, 2.0]).tolist()  # the 4th look drops it
+        [1, 0, 1, 0]
+
+        """
+
     def reset(self) -> None:
         """Drop the lock and clear the verify counter; keep the config.
 
@@ -309,6 +350,14 @@ class LockDet:
     @property
     def n_down(self) -> int:
         """consecutive misses required to drop (>= 1)."""
+
+    @property
+    def hold_n(self) -> int:
+        """Hold block length in looks; 0 means the hold is off."""
+
+    @property
+    def hold_k(self) -> int:
+        """Decision flips within a block that drop a live lock."""
 
     @property
     def cnt(self) -> int:

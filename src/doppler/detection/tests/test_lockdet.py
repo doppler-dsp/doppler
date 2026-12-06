@@ -110,3 +110,45 @@ def test_destroy():
     obj.destroy()
     with pytest.raises(RuntimeError, match="destroyed"):
         obj.step(1.0)
+
+
+def test_hold_is_off_by_default():
+    # A detector built with no hold steps exactly as it did before the hold
+    # existed: the same 2, 0, 2, 2 that the hold drops ends locked here.
+    obj = LockDet(1.5, 1.2, 1, 1)
+    assert (obj.hold_n, obj.hold_k) == (0, 0)
+    assert obj.steps(np.array([2.0, 0.0, 2.0, 2.0])).tolist() == [1, 0, 1, 1]
+
+
+def test_hold_drops_a_lock_whose_block_flips_too_often():
+    # Block of 4 looks with 2 flips: the 4th look closes the block, the lock
+    # is still held with enough flips, so it drops and reports 0.
+    obj = LockDet(1.5, 1.2, 1, 1)
+    obj.configure_hold(4, 2)
+    assert (obj.hold_n, obj.hold_k) == (4, 2)
+    assert obj.steps(np.array([2.0, 0.0, 2.0, 2.0])).tolist() == [1, 0, 1, 0]
+
+
+def test_hold_survives_a_retune_and_switches_off():
+    obj = LockDet(1.5, 1.2, 1, 1)
+    obj.configure_hold(4, 2)
+    obj.configure(2.5, 2.0, 2, 2)
+    assert (obj.hold_n, obj.hold_k) == (4, 2)
+    obj.configure_hold(0, 2)
+    assert (obj.hold_n, obj.hold_k) == (0, 0)
+
+
+def test_hold_round_trips_mid_block():
+    # The hold's block counters travel in the blob: a detector restored in
+    # the middle of a block carries on exactly as the original would.
+    x = np.array([2.0, 0.0, 2.0, 2.0, 0.0, 2.0, 2.0, 0.0])
+    ref = LockDet(1.5, 1.2, 1, 1)
+    ref.configure_hold(3, 2)
+    expect = ref.steps(x).tolist()
+
+    src = LockDet(1.5, 1.2, 1, 1)
+    src.configure_hold(3, 2)
+    head = src.steps(x[:4]).tolist()
+    dst = LockDet(1.5, 1.2, 1, 1)
+    dst.set_state(src.get_state())
+    assert head + dst.steps(x[4:]).tolist() == expect

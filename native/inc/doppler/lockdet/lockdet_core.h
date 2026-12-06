@@ -84,6 +84,15 @@ extern "C"
     uint32_t n_down;    /**< consecutive misses required to drop (>= 1).  */
     uint32_t cnt;       /**< running consecutive-look verify counter.     */
     int locked;         /**< current decision (1 = locked).               */
+    /* The hold (off when hold_n == 0; see dp_lockdet_configure_hold()).
+     * A block of hold_n looks counts the decision flips inside it; at the
+     * block's end a live lock is dropped if the flips reached hold_k. The
+     * previous decision is not stored: it is `locked` as it stood before
+     * the look being stepped. */
+    uint32_t hold_n;     /**< block length in looks; 0 = hold off.        */
+    uint32_t hold_k;     /**< drop when a block flips this many times.    */
+    uint32_t hold_i;     /**< looks into the current block.               */
+    uint32_t hold_flips; /**< decision flips so far in the current block. */
   } dp_lockdet_state_t;
 
   /**
@@ -105,7 +114,15 @@ extern "C"
   JM_FORCEINLINE int
   dp_lockdet_state_ok (const dp_lockdet_state_t *s)
   {
-    return s->locked == 0 || s->locked == 1;
+    if (s->locked != 0 && s->locked != 1)
+      return 0;
+    if (s->hold_n == 0)
+      return s->hold_i == 0 && s->hold_flips == 0;
+    /* A block closes at hold_n looks, so a live block is short of it, and
+     * its flips are between its own looks: at most hold_i - 1 of them. */
+    if (s->hold_i >= s->hold_n)
+      return 0;
+    return s->hold_flips <= (s->hold_i ? s->hold_i - 1 : 0);
   }
 
   /**
@@ -217,6 +234,44 @@ extern "C"
                          double down_thresh, uint32_t n_up, uint32_t n_down);
 
   /**
+   * @brief Set the hold: drop a live lock when a block of looks flips too
+   *        often.
+   *
+   * The hold is the block-level transition check the sizing in
+   * docs/design/detection.md §8 prices. Looks are grouped into blocks of
+   * @p hold_n. Within a block, every change of decision between adjacent
+   * looks is a flip. At the block's end, a lock still held after at least
+   * @p hold_k flips is dropped (the decision goes to 0 and the verify run
+   * clears); a block with fewer flips leaves the decision alone. Flips are
+   * counted only between looks of one block, so the gap across a block edge
+   * is not a flip.
+   *
+   * The hold is OFF by default: dp_lockdet_init() leaves it off, and a
+   * detector with @p hold_n = 0 steps exactly as it did before the hold
+   * existed. Pass `hold_n = 0` to switch it off again.
+   *
+   * The current decision survives this call, and the block restarts. The
+   * hold is part of the state, so it round-trips through get_state and
+   * set_state.
+   *
+   * @param state    Must be non-NULL.
+   * @param hold_n   Block length in looks; 0 turns the hold off.
+   * @param hold_k   Flips that drop the lock; clamped to >= 1. Take it from
+   *                 dp_det_transition_threshold() for the false-drop and
+   *                 data-miss targets the caller needs.
+   * @code
+   * >>> from doppler.detection import LockDet
+   * >>> d = LockDet(up_thresh=1.5, down_thresh=1.2, n_up=1, n_down=1)
+   * >>> d.configure_hold(4, 2)        # a block of 4 looks, 2 flips drop
+   * >>> d.steps([2.0, 0.0, 2.0, 2.0]).tolist()  # the 4th look drops it
+   * [1, 0, 1, 0]
+   *
+   * @endcode
+   */
+  void dp_lockdet_configure_hold(dp_lockdet_state_t *state, uint32_t hold_n,
+                                 uint32_t hold_k);
+
+  /**
    * @brief Drop the lock and clear the verify counter; keep the config.
    * Returns the detector to the unlocked state with an empty verify run, as if
    * freshly constructed with the same thresholds. Call it at a segment boundary
@@ -242,7 +297,7 @@ extern "C"
 /** @brief State-blob magic for the lock detector (FourCC "LKDT"). */
 #define LOCKDET_STATE_MAGIC DP_FOURCC('L', 'K', 'D', 'T')
 /** @brief State-blob layout version for the lock detector. */
-#define LOCKDET_STATE_VERSION 1u
+#define LOCKDET_STATE_VERSION 2u
 
   /**
    * @brief Serialized-state byte size.
@@ -253,8 +308,9 @@ extern "C"
   /**
    * @brief Serialize the detector state into @p blob.
    *
-   * A whole-struct snapshot: thresholds, run lengths, the verify-run
-   * counter and the lock flag.
+   * Every field, packed in declaration order: thresholds, run lengths, the
+   * verify-run counter, the lock flag and the hold. Padding is never copied,
+   * so equal detectors give equal blobs whatever their memory held.
    *
    * @param state  Must be non-NULL.
    * @param blob   Caller-owned buffer of at least dp_lockdet_state_bytes()
@@ -266,8 +322,7 @@ extern "C"
    *
    * The envelope is validated and the payload decoded into a temporary and
    * checked (dp_lockdet_state_ok) first; on rejection @p state is untouched.
-   * Being a whole-struct snapshot, it also restores the sender's
-   * thresholds and run lengths.
+   * It also restores the sender's thresholds, run lengths and hold.
    *
    * @param state  Must be non-NULL.
    * @param blob   Blob from dp_lockdet_get_state().
@@ -311,6 +366,9 @@ extern "C"
   JM_FORCEINLINE JM_HOT int
   dp_lockdet_step (dp_lockdet_state_t *state, double x)
   {
+    /* The decision the caller last saw, which a flip is read against. */
+    const int prev = state->locked;
+
     /* An unknown lock is not a lock. Send a non-finite look to the floor
        through the SHARED primitive rather than encoding the policy here:
        saturate()'s own documentation names a lock statistic as the caller
@@ -351,6 +409,26 @@ extern "C"
           }
         else
           state->cnt = 0;
+      }
+
+    /* The hold, off unless a block length was set. A look after the first
+       of its block that changes the decision is a flip; the block closes at
+       hold_n looks, and a lock still held then with enough flips is
+       dropped. */
+    if (state->hold_n)
+      {
+        if (state->hold_i && state->locked != prev)
+          state->hold_flips++;
+        if (++state->hold_i >= state->hold_n)
+          {
+            if (state->locked && state->hold_flips >= state->hold_k)
+              {
+                state->locked = 0;
+                state->cnt    = 0;
+              }
+            state->hold_i     = 0;
+            state->hold_flips = 0;
+          }
       }
     return state->locked;
   }

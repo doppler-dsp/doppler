@@ -236,3 +236,35 @@ statistic whose *object* had never been through validation — is closed on the
 NDA side: `CarrierNda` and the MPSK receivers are both certified, alongside
 `ratesync`, the timing half. `Costas` and `carrier_mpsk` remain, and are the
 reason to keep reading this row rather than assuming it.
+
+______________________________________________________________________
+
+## 8. The hold: a block that flips too often drops the lock
+
+The verify counts decide each decision from consecutive looks. They do not
+see a decision that changes too often across a longer stretch, which a
+decision stream can do when its truth is not constant. The hold is a second
+check at the block level: looks come in blocks of `hold_n`, and a lock still
+held at a block's end after `hold_k` or more decision flips inside that block
+is dropped.
+
+- **The statistic** is the number of decision flips between adjacent looks of
+    one block, `N_c`. Flips are counted only inside a block, so the gap across a
+    block edge is not one.
+- **The threshold** `hold_k` comes from the caller, not from this object. The
+    sizing is [detection §8](detection.md#8-the-two-sample-lock-and-the-holds-transition-count):
+    `dp_det_transition_threshold()` returns the smallest `k` whose false-drop tail
+    under a constant truth and whose data miss on fair random decisions are both
+    under the target. The object only counts and compares.
+- **Off by default.** `hold_n = 0`, the initial state, steps exactly as the
+    detector did before the hold existed. `dp_lockdet_init` leaves the hold off,
+    so an embedder cannot pick one up by accident.
+- **A re-tune keeps it.** `configure` changes thresholds and verify counts, not
+    the hold, and `configure_hold(0, …)` switches it off again.
+- **It is state.** The block counters and the last decision are in the blob, so
+    a detector restored mid-block carries on exactly as the original would.
+
+What is not measured here: the hold's own operating point on a real receiver.
+The tail and the miss are the exact law for the decision model in §8 of the
+detection page; a stream whose decisions are correlated across looks in some
+other way needs its own pinned tail, as that page says.

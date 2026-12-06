@@ -85,6 +85,7 @@ _RateSync — symbol-timing recovery on a matched-filter rate cascade._ [More...
 |  void | [**dp\_ratesync\_acquire\_push**](#function-dp_ratesync_acquire_push) ([**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* state, float \_Complex x) <br>_Hand one input to the estimator while the loop is not tracking, and seed the loop from the block that passes._  |
 |  int | [**dp\_ratesync\_configure**](#function-dp_ratesync_configure) ([**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* state, double bn, double zeta) <br>_Recompute the loop gains for a new bandwidth/damping, keeping the timing estimate._  |
 |  int | [**dp\_ratesync\_configure\_acquisition**](#function-dp_ratesync_configure_acquisition) ([**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* state, size\_t symbols, double quality) <br>_Turn the built-in acquisition on, or off._  |
+|  void | [**dp\_ratesync\_configure\_hold**](#function-dp_ratesync_configure_hold) ([**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* state, uint32\_t hold\_k) <br>_Set the lock's hold threshold (D9 §12 row 4)._  |
 |  void | [**dp\_ratesync\_configure\_lock\_raw**](#function-dp_ratesync_configure_lock_raw) ([**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* state, size\_t avgs, double up\_thresh, double down\_thresh, uint32\_t n\_up, uint32\_t n\_down) <br>_Set the lock detector's geometry directly._  |
 |  [**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* | [**dp\_ratesync\_create**](#function-dp_ratesync_create) (double sps, int pulse, double beta, size\_t span, size\_t m, size\_t num\_phases, double bn, double zeta, int ted) <br>_Create a RateSync instance._  |
 |  void | [**dp\_ratesync\_destroy**](#function-dp_ratesync_destroy) ([**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* state) <br>_Destroy a RateSync instance and release all memory._  |
@@ -102,10 +103,13 @@ _RateSync — symbol-timing recovery on a matched-filter rate cascade._ [More...
 |  int | [**dp\_ratesync\_get\_valid**](#function-dp_ratesync_get_valid) (const [**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* state) <br>_Is the symbol just emitted valid?_  |
 |  void | [**dp\_ratesync\_loop\_bind\_cascade**](#function-dp_ratesync_loop_bind_cascade) ([**ratesync\_loop\_t**](structratesync__loop__t.md) \* l, const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* rc) <br>_Read that geometry straight off a cascade._  |
 |  int | [**dp\_ratesync\_loop\_configure**](#function-dp_ratesync_loop_configure) ([**ratesync\_loop\_t**](structratesync__loop__t.md) \* l, double bn, double zeta) <br>_Retune the loop; preserves the integrator (and so the lock)._  |
+|  void | [**dp\_ratesync\_loop\_configure\_hold**](#function-dp_ratesync_loop_configure_hold) ([**ratesync\_loop\_t**](structratesync__loop__t.md) \* l, uint32\_t hold\_k) <br>_Set the hold threshold on the lock detector; see_ [_**dp\_ratesync\_configure\_hold()**_](ratesync__core_8h.md#function-dp_ratesync_configure_hold) _, which forwards here._ |
 |  void | [**dp\_ratesync\_loop\_configure\_lock\_raw**](#function-dp_ratesync_loop_configure_lock_raw) ([**ratesync\_loop\_t**](structratesync__loop__t.md) \* l, size\_t avgs, double up\_thresh, double down\_thresh, uint32\_t n\_up, uint32\_t n\_down) <br>_Set the lock detector's geometry; see_ [_**dp\_ratesync\_configure\_lock\_raw()**_](ratesync__core_8h.md#function-dp_ratesync_configure_lock_raw) _, which forwards here._ |
-|  void | [**dp\_ratesync\_loop\_decide**](#function-dp_ratesync_loop_decide) ([**ratesync\_loop\_t**](structratesync__loop__t.md) \* l, int was, int now) <br>_A lock decision's consequence for the state; called from_ [_**ratesync\_loop\_take\_output()**_](ratesync__core_8h.md#function-ratesync_loop_take_output) _on a loop whose owner acquires._ |
+|  void | [**dp\_ratesync\_loop\_decide**](#function-dp_ratesync_loop_decide) ([**ratesync\_loop\_t**](structratesync__loop__t.md) \* l, int was, int now, int frozen) <br>_A lock decision's consequence for the state; called from_ [_**ratesync\_loop\_take\_output()**_](ratesync__core_8h.md#function-ratesync_loop_take_output) _on a loop whose owner acquires._ |
 |  void | [**dp\_ratesync\_loop\_get\_state**](#function-dp_ratesync_loop_get_state) (const [**ratesync\_loop\_t**](structratesync__loop__t.md) \* l, void \* blob) <br>_Serialize the loop's mutable state into_ `blob` _._ |
 |  void | [**dp\_ratesync\_loop\_init**](#function-dp_ratesync_loop_init) ([**ratesync\_loop\_t**](structratesync__loop__t.md) \* l, double sps, size\_t m, double bn, double zeta, int ted) <br>_Initialise a standalone timing loop._  |
+|  int | [**dp\_ratesync\_loop\_lock\_step**](#function-dp_ratesync_loop_lock_step) ([**ratesync\_loop\_t**](structratesync__loop__t.md) \* l, int \* frozen) <br>_Close the lock block: step the detector on the block's statistic, held by the decision window's count, then reset the block and the window._  |
+|  int | [**dp\_ratesync\_loop\_note\_decision**](#function-dp_ratesync_loop_note_decision) ([**ratesync\_loop\_t**](structratesync__loop__t.md) \* l, int d) <br>_Record one carrier-corrected decision in the lock window._  |
 |  void | [**dp\_ratesync\_loop\_reset**](#function-dp_ratesync_loop_reset) ([**ratesync\_loop\_t**](structratesync__loop__t.md) \* l) <br>_Re-seed the loop: integrator, strobe ring, lock detector and the prime countdown. Configuration and cascade geometry are kept._  |
 |  int | [**dp\_ratesync\_loop\_seed**](#function-dp_ratesync_loop_seed) ([**ratesync\_loop\_t**](structratesync__loop__t.md) \* l, double ahead, double rate, int set\_rate) <br>_Seed the loop: say where the symbol clock is and close on it._  |
 |  void | [**dp\_ratesync\_loop\_set\_acquisition**](#function-dp_ratesync_loop_set_acquisition) ([**ratesync\_loop\_t**](structratesync__loop__t.md) \* l, int on) <br>_Say whether the loop's owner acquires for it._  |
@@ -118,6 +122,7 @@ _RateSync — symbol-timing recovery on a matched-filter rate cascade._ [More...
 |  size\_t | [**dp\_ratesync\_loop\_state\_bytes**](#function-dp_ratesync_loop_state_bytes) (const [**ratesync\_loop\_t**](structratesync__loop__t.md) \* l) <br>_Bytes_ [_**dp\_ratesync\_loop\_get\_state()**_](ratesync__core_8h.md#function-dp_ratesync_loop_get_state) _writes (envelope + payload + the loop filter's child blob)._ |
 |  void | [**dp\_ratesync\_loop\_tlm\_flush**](#function-dp_ratesync_loop_tlm_flush) (const [**ratesync\_loop\_t**](structratesync__loop__t.md) \* l) <br>_Emit the timing loop's telemetry for the symbol just recovered._  |
 |  int | [**dp\_ratesync\_m\_ok**](#function-dp_ratesync_m_ok) (size\_t m) <br>_The domain of_ `m` _, the terminal outputs per symbol: even, and_`2 <= m <= RATESYNC_MAX_M` _._ |
+|  int | [**dp\_ratesync\_note\_decision**](#function-dp_ratesync_note_decision) ([**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* state, int d) <br>_Note one carrier-corrected decision for the lock's hold count._  |
 |  void | [**dp\_ratesync\_reset**](#function-dp_ratesync_reset) ([**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* state) <br>_Reset to the post-create state: the cascade, the loop integrator, the lock detector, the strobe ring and the prime countdown._  |
 |  int | [**dp\_ratesync\_seed**](#function-dp_ratesync_seed) ([**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* state, double eye, double rate) <br>_Seed the loop from a timing a caller already has._  |
 |  int | [**dp\_ratesync\_set\_bn**](#function-dp_ratesync_set_bn) ([**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* state, double val) <br>_Retune bn at the current zeta, through_ [_**dp\_ratesync\_configure()**_](ratesync__core_8h.md#function-dp_ratesync_configure) _._ |
@@ -454,6 +459,45 @@ DP\_OK, or DP\_ERR\_INVALID with nothing changed: `quality` out of range, or an 
 ```
  
 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_ratesync\_configure\_hold 
+
+_Set the lock's hold threshold (D9 §12 row 4)._ 
+```C++
+void dp_ratesync_configure_hold (
+    dp_ratesync_state_t * state,
+    uint32_t hold_k
+) 
+```
+
+
+
+A block whose decision window has fewer than `hold_k` transitions freezes the lock: it neither declares nor drops. Off by default; 0 turns it off. The configured lock geometry does not touch it: a call to [**dp\_ratesync\_configure\_lock\_raw()**](ratesync__core_8h.md#function-dp_ratesync_configure_lock_raw) keeps the threshold.
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+* `hold_k` Transitions a window needs; 0 = off. 
+```C++
+>>> from doppler.track import RateSync
+>>> rs = RateSync(sps=8.0, pulse="rrc", beta=0.35, span=8, m=4)
+>>> rs.configure_hold(19)          # a window needs 19 transitions
+>>> rs.configure_hold(0)           # back to the plain lock
+```
+ 
 
 
 
@@ -1127,6 +1171,35 @@ DP\_OK, or DP\_ERR\_INVALID when (`bn`, `zeta`) is refused.
 
 
 
+### function dp\_ratesync\_loop\_configure\_hold 
+
+_Set the hold threshold on the lock detector; see_ [_**dp\_ratesync\_configure\_hold()**_](ratesync__core_8h.md#function-dp_ratesync_configure_hold) _, which forwards here._
+```C++
+void dp_ratesync_loop_configure_hold (
+    ratesync_loop_t * l,
+    uint32_t hold_k
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `l` Must be non-NULL. 
+* `hold_k` Transitions a window needs before its look may update the decision; 0 turns the hold off. 
+
+
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_ratesync\_loop\_configure\_lock\_raw 
 
 _Set the lock detector's geometry; see_ [_**dp\_ratesync\_configure\_lock\_raw()**_](ratesync__core_8h.md#function-dp_ratesync_configure_lock_raw) _, which forwards here._
@@ -1171,13 +1244,14 @@ _A lock decision's consequence for the state; called from_ [_**ratesync\_loop\_t
 void dp_ratesync_loop_decide (
     ratesync_loop_t * l,
     int was,
-    int now
+    int now,
+    int frozen
 ) 
 ```
 
 
 
-
+A frozen look (D9 section 12 row 4) neither declares nor drops the lock, so it does nothing here: it must not count as a miss while acquiring, because a gap would then reset the loop filter that the hold protects. 
 
 **Parameters:**
 
@@ -1185,6 +1259,7 @@ void dp_ratesync_loop_decide (
 * `l` Must be non-NULL. 
 * `was` The lock flag before the decision. 
 * `now` The lock flag after it. 
+* `frozen` Nonzero when the look was frozen (lock\_step's `frozen`). 
 
 
 
@@ -1254,6 +1329,84 @@ Sets the loop filter (update period = one symbol, so `bn` is normalised to the s
 * `bn` Loop noise bandwidth, normalised to the symbol rate. 
 * `zeta` Damping factor. 
 * `ted` RATESYNC\_TED\_GARDNER or RATESYNC\_TED\_DTTL. 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_ratesync\_loop\_lock\_step 
+
+_Close the lock block: step the detector on the block's statistic, held by the decision window's count, then reset the block and the window._ 
+```C++
+int dp_ratesync_loop_lock_step (
+    ratesync_loop_t * l,
+    int * frozen
+) 
+```
+
+
+
+The only close in the loop. Called once per block, at the look that completes it, whether or not the hold is on. The count it passes is the window's transitions, valid only when the window holds exactly `avgs` decisions; otherwise (no decisions noted, or the owner's count is off) the look takes the plain step, so an owner that never notes decisions keeps the lock it had before the hold existed.
+
+
+
+
+**Parameters:**
+
+
+* `l` Must be non-NULL; `lock_stat` must already hold the block. 
+* `frozen` If non-NULL, set to 1 when the look was frozen by the hold (the window was full and short of hold\_k), else 0. The caller passes it to [**dp\_ratesync\_loop\_decide()**](ratesync__core_8h.md#function-dp_ratesync_loop_decide). 
+
+
+
+**Returns:**
+
+The decision after this look (1 = locked). 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_ratesync\_loop\_note\_decision 
+
+_Record one carrier-corrected decision in the lock window._ 
+```C++
+int dp_ratesync_loop_note_decision (
+    ratesync_loop_t * l,
+    int d
+) 
+```
+
+
+
+Called once per output symbol, in the order the symbols are emitted and after the step that emitted them. A transition is counted between this decision and the previous one in the same window.
+
+
+
+
+**Parameters:**
+
+
+* `l` Must be non-NULL. 
+* `d` The decision: 0 or 1. 
+
+
+
+**Returns:**
+
+DP\_OK, or DP\_ERR\_INVALID for any other value, which changes nothing: a value that is not a decision is refused, not folded into one. 
+
 
 
 
@@ -1672,6 +1825,52 @@ The ONE predicate. Gardner needs the half-symbol gate, so `m` is even and at lea
 **Returns:**
 
 1 inside the domain, 0 outside it. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_ratesync\_note\_decision 
+
+_Note one carrier-corrected decision for the lock's hold count._ 
+```C++
+int dp_ratesync_note_decision (
+    dp_ratesync_state_t * state,
+    int d
+) 
+```
+
+
+
+The owner calls this once per output symbol, after the step that emitted it. Without the decisions the hold cannot count, and the lock takes the plain step, exactly as before the hold existed. See [**dp\_ratesync\_loop\_note\_decision()**](ratesync__core_8h.md#function-dp_ratesync_loop_note_decision).
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+* `d` The decision: 0 or 1. Any other value is refused, and the window is left as it was. 
+
+
+
+**Returns:**
+
+DP\_OK, or DP\_ERR\_INVALID. 
+```C++
+>>> from doppler.track import RateSync
+>>> rs = RateSync(sps=8.0, pulse="rrc", beta=0.35, span=8, m=4)
+>>> rs.note_decision(1)            # one carrier-corrected decision
+>>> rs.note_decision(0)            # a transition inside the window
+```
+ 
 
 
 

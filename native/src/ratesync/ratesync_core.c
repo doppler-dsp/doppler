@@ -166,6 +166,9 @@ dp_ratesync_loop_reset (ratesync_loop_t *l)
   l->lock_sum   = 0.0;
   l->lock_count = 0;
   l->lock_stat  = 0.0;
+  l->dec_prev   = -1;
+  l->dec_trans  = 0;
+  l->dec_n      = 0;
   dp_lockdet_reset (&l->lock);
   l->state     = l->acquires ? RATESYNC_ACQUIRING : RATESYNC_TRACKING;
   l->present   = 0;
@@ -196,6 +199,9 @@ loop_leave (ratesync_loop_t *l, int state)
   l->seed_left  = 0;
   l->lock_sum   = 0.0;
   l->lock_count = 0;
+  l->dec_prev   = -1;
+  l->dec_trans  = 0;
+  l->dec_n      = 0;
   l->last_error = 0.0;
   dp_lockdet_reset (&l->lock);
   if (state == RATESYNC_ACQUIRING)
@@ -228,8 +234,12 @@ dp_ratesync_loop_set_presence (ratesync_loop_t *l, int present)
 }
 
 void
-dp_ratesync_loop_decide (ratesync_loop_t *l, int was, int now)
+dp_ratesync_loop_decide (ratesync_loop_t *l, int was, int now, int frozen)
 {
+  /* A frozen look neither declares nor drops (D9 section 12 row 4), so it
+     leaves the miss run and the loop alone, whatever the lock says. */
+  if (frozen)
+    return;
   if (now)
     {
       l->had_lock = 1;
@@ -276,6 +286,9 @@ dp_ratesync_loop_seed (ratesync_loop_t *l, double ahead, double rate,
   l->miss_run    = 0;
   l->lock_sum    = 0.0;
   l->lock_count  = 0;
+  l->dec_prev    = -1;
+  l->dec_trans   = 0;
+  l->dec_n       = 0;
   l->last_error  = 0.0;
   dp_lockdet_reset (&l->lock);
   return DP_OK;
@@ -303,13 +316,70 @@ dp_ratesync_loop_configure_lock_raw (ratesync_loop_t *l, size_t avgs,
                                      uint32_t n_up, uint32_t n_down)
 {
   l->avgs = avgs < 1u ? 1u : avgs;
+  /* init() switches the hold off; the threshold is a setting of its own
+     (dp_ratesync_configure_hold), so a re-geometry keeps it. */
+  const uint32_t hold_k = (uint32_t)l->lock.hold_k;
   dp_lockdet_init (&l->lock, up_thresh, down_thresh, n_up, n_down);
-  /* Drop the in-flight block and the decision: the next call must be made
-     from looks gathered entirely under the new geometry. */
+  dp_lockdet_configure_hold (&l->lock, hold_k);
+  /* Drop the in-flight block, its window and the decision: the next call
+     must be made from looks gathered entirely under the new geometry. */
   l->lock_sum   = 0.0;
   l->lock_count = 0;
   l->lock_stat  = 0.0;
+  l->dec_prev   = -1;
+  l->dec_trans  = 0;
+  l->dec_n      = 0;
   dp_lockdet_reset (&l->lock);
+}
+
+int
+dp_ratesync_loop_lock_step (ratesync_loop_t *l, int *frozen)
+{
+  /* The window is full when it holds exactly one block of decisions: then
+     its transitions are the block's count, one symbol behind the metric. A
+     window that is not full (the owner never noted, or noted too few or too
+     many) has no count, so the look takes the plain step (D9 §12 row 4: the
+     hold reads "unknown" as not freezing). With the hold off, step_held is
+     the plain step, so the close is one path whatever the mode. */
+  const int full = (l->dec_n == l->avgs);
+  /* The same test dp_lockdet_step_held() makes, asked once here so the
+     caller learns it: a frozen look is not a miss, and decide() must know. */
+  const int hold
+      = full && l->lock.hold_k && (uint64_t)l->dec_trans < l->lock.hold_k;
+  const int now = full ? dp_lockdet_step_held (&l->lock, l->lock_stat,
+                                               (uint32_t)l->dec_trans)
+                       : dp_lockdet_step (&l->lock, l->lock_stat);
+  if (frozen)
+    *frozen = hold;
+  l->lock_sum   = 0.0;
+  l->lock_count = 0;
+  l->dec_prev   = -1;
+  l->dec_trans  = 0;
+  l->dec_n      = 0;
+  return now;
+}
+
+int
+dp_ratesync_loop_note_decision (ratesync_loop_t *l, int d)
+{
+  /* A value that is not a decision is refused. Folding it into 1 would make
+     two different calls leave one state, and the gate that asks whether the
+     value travels could not tell them apart. */
+  if (d != 0 && d != 1)
+    return DP_ERR_INVALID;
+  /* A transition is between two decisions of the same window; the first
+     decision of a window has no predecessor in it. */
+  if (l->dec_prev >= 0 && d != l->dec_prev)
+    l->dec_trans++;
+  l->dec_prev = d;
+  l->dec_n++;
+  return DP_OK;
+}
+
+void
+dp_ratesync_loop_configure_hold (ratesync_loop_t *l, uint32_t hold_k)
+{
+  dp_lockdet_configure_hold (&l->lock, hold_k);
 }
 
 void
@@ -411,6 +481,8 @@ dp_ratesync_loop_state_bytes (const ratesync_loop_t *l)
          + (RATESYNC_MAX_M / 2 + 1 + 1)
                * sizeof (float _Complex) /* ring+prev */
          + sizeof (uint32_t) * 2         /* lockdet cnt, locked */
+         + 4 * sizeof (uint64_t)         /* window: dec_prev, dec_trans,
+                                            dec_n; the hold threshold */
          + dp_loop_filter_state_bytes (&l->lf);
 }
 
@@ -439,6 +511,10 @@ dp_ratesync_loop_get_state (const ratesync_loop_t *l, void *blob)
   dp_w_bytes (&w, &l->prev_on, sizeof (l->prev_on));
   dp_w_u32 (&w, l->lock.cnt);
   dp_w_u32 (&w, (uint32_t)l->lock.locked);
+  dp_w_u64 (&w, (uint64_t)(int64_t)l->dec_prev);
+  dp_w_u64 (&w, (uint64_t)l->dec_trans);
+  dp_w_u64 (&w, (uint64_t)l->dec_n);
+  dp_w_u64 (&w, (uint64_t)l->lock.hold_k);
   dp_loop_filter_get_state (&l->lf, (char *)blob + w.off);
 }
 
@@ -486,9 +562,24 @@ dp_ratesync_loop_set_state (ratesync_loop_t *l, const void *blob)
   n.lock_count = (size_t)dp_r_u64 (&r);
   dp_r_bytes (&r, n.ring, sizeof (n.ring));
   dp_r_bytes (&r, &n.prev_on, sizeof (n.prev_on));
-  n.lock.cnt    = dp_r_u32 (&r);
-  n.lock.locked = (int)dp_r_u32 (&r);
-  rc = dp_loop_filter_set_state (&l->lf, (const char *)blob + r.off);
+  n.lock.cnt           = dp_r_u32 (&r);
+  n.lock.locked        = (int)dp_r_u32 (&r);
+  const int64_t  dprev = (int64_t)dp_r_u64 (&r);
+  const uint64_t dtr   = dp_r_u64 (&r);
+  const uint64_t dn    = dp_r_u64 (&r);
+  n.lock.hold_k        = dp_r_u64 (&r);
+  /* The window is empty (no sign, no transitions) or holds decisions (a
+     sign, and at most dn - 1 transitions among them). A blob that says
+     otherwise is refused before the child is touched. */
+  if (dn == 0 ? (dprev != -1 || dtr != 0)
+              : (dprev < 0 || dprev > 1 || dtr > dn - 1u))
+    return DP_ERR_INVALID;
+  if (!dp_lockdet_state_ok (&n.lock))
+    return DP_ERR_INVALID;
+  n.dec_prev  = (int)dprev;
+  n.dec_trans = (size_t)dtr;
+  n.dec_n     = (size_t)dn;
+  rc          = dp_loop_filter_set_state (&l->lf, (const char *)blob + r.off);
   if (rc != DP_OK)
     return rc;
   n.lf = l->lf;
@@ -807,6 +898,18 @@ dp_ratesync_configure_lock_raw (dp_ratesync_state_t *state, size_t avgs,
 {
   dp_ratesync_loop_configure_lock_raw (&state->loop, avgs, up_thresh,
                                        down_thresh, n_up, n_down);
+}
+
+int
+dp_ratesync_note_decision (dp_ratesync_state_t *state, int d)
+{
+  return dp_ratesync_loop_note_decision (&state->loop, d);
+}
+
+void
+dp_ratesync_configure_hold (dp_ratesync_state_t *state, uint32_t hold_k)
+{
+  dp_ratesync_loop_configure_hold (&state->loop, hold_k);
 }
 
 int

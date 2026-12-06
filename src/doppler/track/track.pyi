@@ -3478,6 +3478,68 @@ class RateSync:
 
         """
 
+    def note_decision(self, d: int) -> None:
+        """Record one carrier-corrected decision (0 or 1) for the lock's hold
+        count (D9 section 12 row 4). Call once per output symbol, after the
+        step that emitted it. The lock block closes on the look before the
+        decision is noted, so the count it reads lags its metric block by one
+        symbol: the transitions among the last avgs decisions noted since the
+        previous close. With no decisions noted, or a window that is not
+        exactly avgs long, the count is unknown and the lock takes the plain
+        step. Raises ValueError, changing nothing, for a value other than 0 or
+        1.
+
+        The owner calls this once per output symbol, after the step that
+        emitted it. Without the decisions the hold cannot count, and the lock
+        takes the plain step, exactly as before the hold existed. See
+        dp_ratesync_loop_note_decision().
+
+        Parameters
+        ----------
+        d : int
+            The decision: 0 or 1. Any other value is refused, and the window is
+            left as it was.
+
+        Raises
+        ------
+        ValueError
+            If the C call returns a non-zero status. The exception message is
+            ``note_decision failed``, with the return code appended (gh-869).
+
+        Examples
+        --------
+        >>> from doppler.track import RateSync
+        >>> rs = RateSync(sps=8.0, pulse="rrc", beta=0.35, span=8, m=4)
+        >>> rs.note_decision(1)            # one carrier-corrected decision
+        >>> rs.note_decision(0)            # a transition inside the window
+
+        """
+
+    def configure_hold(self, hold_k: int) -> None:
+        """Set the lock's hold threshold: a block whose decision window has
+        fewer than hold_k transitions freezes the lock, neither declaring nor
+        dropping it. Off by default (0). Re-tuning the lock geometry keeps the
+        threshold.
+
+        A block whose decision window has fewer than hold_k transitions freezes
+        the lock: it neither declares nor drops. Off by default; 0 turns it
+        off. The configured lock geometry does not touch it: a call to
+        dp_ratesync_configure_lock_raw() keeps the threshold.
+
+        Parameters
+        ----------
+        hold_k : int
+            Transitions a window needs; 0 = off.
+
+        Examples
+        --------
+        >>> from doppler.track import RateSync
+        >>> rs = RateSync(sps=8.0, pulse="rrc", beta=0.35, span=8, m=4)
+        >>> rs.configure_hold(19)          # a window needs 19 transitions
+        >>> rs.configure_hold(0)           # back to the plain lock
+
+        """
+
     def configure_acquisition(self, symbols: int, quality: float) -> None:
         """Turn the built-in acquisition on (symbols > 0) or off (0). On, the
         object estimates the symbol timing feedforward over `symbols` symbols

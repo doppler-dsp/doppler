@@ -345,6 +345,31 @@ The table is printed by the harness commands in the header of this section. The 
 The B-line fit, `B·Var(block mean) = S_short + σ_w²·B`, has intercept S_short 1.33398 (weighted: 1.3359 ± 0.0003) and slope σ_w² 0.000044 (weighted: 1.9e-05 ± 1.3e-05, χ²/dof 4.3, so the replicate errors are understated). The slope is not resolved at `B ≤ 160`. The low-frequency S(0) is not resolved on this grid; see the symsync issue.
 
 
+### The RRC key — `β = 0.35`, matched filter, 10 dB
+
+RRC is a selectable pulse of `MpskReceiver` (β = 0.35, span 8 by default); its default pulse is the I&D one. The moments, measured by `detection_rrc` over 4 × 10⁶ symbols: H1 mean `0.56187` (se 0.00036), and H0 `S(0) = Σₖ γₖ` `0.53873` (se 0.00215). The sizer, fed those moments, returns `B = 33` and threshold `0.39717`, the D9 pin.
+
+The one-sided 95% upper bound on the Pfa ratio is above `1.2` at 14 of 15 grid points, from B = 2 to B = 160, and its worst value is `6.10`. So the Gaussian sizing under-states Pfa for this pulse at every block length measured, not from a floor upward. The sizer's `S(0)/B` form also omits the finite-block term `2Σₖ k·γₖ/B²`, which accounts for part of the excess at small B (about 1.18 at B = 33); it does not account for all of it. The decision, whether the sizer refuses below some B for this pulse or takes the finite-block term, is open and is not in this table's limits.
+
+| B | RRC Pfa ratio [95%] | RRC miss ratio [95%] |
+|---|---|---|
+| 1 | 0.000 [0.000, 0.000] | 2.631 [2.617, 2.644] |
+| 2 | 5.863 [5.626, 6.099] | 1.587 [1.576, 1.599] |
+| 3 | 4.558 [4.349, 4.766] | 1.348 [1.338, 1.359] |
+| 4 | 3.645 [3.458, 3.832] | 1.166 [1.156, 1.176] |
+| 8 | 2.468 [2.314, 2.621] | 1.003 [0.994, 1.012] |
+| 12 | 1.943 [1.806, 2.079] | 0.965 [0.956, 0.974] |
+| 16 | 1.733 [1.604, 1.861] | 0.961 [0.952, 0.970] |
+| 28 | 1.433 [1.315, 1.550] | 0.960 [0.951, 0.969] |
+| 33 | 1.390 [1.275, 1.505] | 0.963 [0.954, 0.973] |
+| 48 | 1.323 [1.210, 1.435] | 0.968 [0.959, 0.978] |
+| 63 | 1.137 [1.033, 1.242] | 0.976 [0.967, 0.985] |
+| 80 | 1.258 [1.148, 1.367] | 0.975 [0.966, 0.984] |
+| 100 | 1.315 [1.203, 1.427] | 0.982 [0.973, 0.991] |
+| 126 | 1.185 [1.078, 1.292] | 0.983 [0.974, 0.992] |
+| 160 | 1.133 [1.028, 1.237] | 0.988 [0.979, 0.998] |
+
+
 ## 4. Limits — the certified envelope
 
 Claims a caller may rely on. A failure here is a regression, not a new finding. Every one is asserted by `src/doppler/detection/tests/test_validation_limits.py`.

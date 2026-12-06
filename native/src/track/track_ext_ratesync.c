@@ -546,6 +546,65 @@ RateSyncObj_configure_lock_raw (RateSyncObject *self, PyObject *args,
 }
 
 static PyObject *
+RateSyncObj_note_decision (RateSyncObject *self, PyObject *args,
+                           PyObject *kwds)
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  static char *_kwlist[] = { "d", NULL };
+  int          d         = 0;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "i", _kwlist, &d))
+    return NULL;
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  int _rc = dp_ratesync_note_decision (self->handle, d);
+  if (_rc != 0)
+    {
+      PyErr_Format (PyExc_ValueError, "%s (rc=%lld)", "note_decision failed",
+                    (long long)_rc);
+      return NULL;
+    }
+  Py_RETURN_NONE;
+}
+
+static PyObject *
+RateSyncObj_configure_hold (RateSyncObject *self, PyObject *args,
+                            PyObject *kwds)
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  static char *_kwlist[]  = { "hold_k", NULL };
+  long long    hold_k_raw = 0LL;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "L", _kwlist, &hold_k_raw))
+    return NULL;
+  if (hold_k_raw < 0 || hold_k_raw > (long long)UINT32_MAX)
+    {
+      PyErr_Format (PyExc_OverflowError,
+                    "hold_k: %lld is out of range for uint32_t [%lld, %lld]",
+                    (long long)hold_k_raw, (long long)0,
+                    (long long)UINT32_MAX);
+      return NULL;
+    }
+  uint32_t hold_k = (uint32_t)hold_k_raw;
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  dp_ratesync_configure_hold (self->handle, hold_k);
+  Py_RETURN_NONE;
+}
+
+static PyObject *
 RateSyncObj_configure_acquisition (RateSyncObject *self, PyObject *args,
                                    PyObject *kwds)
 {
@@ -1179,6 +1238,67 @@ static PyMethodDef RateSyncObj_methods[] = {
     "False\n"
     ">>> rs.lock_stat                 # the in-flight block was cleared\n"
     "0.0\n" },
+  { "note_decision", (PyCFunction)(void *)RateSyncObj_note_decision,
+    METH_VARARGS | METH_KEYWORDS,
+    "note_decision(d) -> None\n"
+    "\n"
+    "Record one carrier-corrected decision (0 or 1) for the lock's hold count "
+    "(D9 section 12 row 4). Call once per output symbol, after the step that "
+    "emitted it. The lock block closes on the look before the decision is "
+    "noted, so the count it reads lags its metric block by one symbol: the "
+    "transitions among the last avgs decisions noted since the previous "
+    "close. With no decisions noted, or a window that is not exactly avgs "
+    "long, the count is unknown and the lock takes the plain step. Raises "
+    "ValueError, changing nothing, for a value other than 0 or 1.\n"
+    "\n"
+    "The owner calls this once per output symbol, after the step that\n"
+    "emitted it. Without the decisions the hold cannot count, and the lock\n"
+    "takes the plain step, exactly as before the hold existed. See\n"
+    "dp_ratesync_loop_note_decision().\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "d : int\n"
+    "    The decision: 0 or 1. Any other value is refused, and the window is\n"
+    "    left as it was.\n"
+    "\n"
+    "Raises\n"
+    "------\n"
+    "ValueError\n"
+    "    If the C call returns a non-zero status. The exception message is\n"
+    "    ``note_decision failed``, with the return code appended (gh-869).\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> from doppler.track import RateSync\n"
+    ">>> rs = RateSync(sps=8.0, pulse=\"rrc\", beta=0.35, span=8, m=4)\n"
+    ">>> rs.note_decision(1)            # one carrier-corrected decision\n"
+    ">>> rs.note_decision(0)            # a transition inside the window\n" },
+  { "configure_hold", (PyCFunction)(void *)RateSyncObj_configure_hold,
+    METH_VARARGS | METH_KEYWORDS,
+    "configure_hold(hold_k) -> None\n"
+    "\n"
+    "Set the lock's hold threshold: a block whose decision window has fewer "
+    "than hold_k transitions freezes the lock, neither declaring nor dropping "
+    "it. Off by default (0). Re-tuning the lock geometry keeps the "
+    "threshold.\n"
+    "\n"
+    "A block whose decision window has fewer than hold_k transitions freezes\n"
+    "the lock: it neither declares nor drops. Off by default; 0 turns it\n"
+    "off. The configured lock geometry does not touch it: a call to\n"
+    "dp_ratesync_configure_lock_raw() keeps the threshold.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "hold_k : int\n"
+    "    Transitions a window needs; 0 = off.\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> from doppler.track import RateSync\n"
+    ">>> rs = RateSync(sps=8.0, pulse=\"rrc\", beta=0.35, span=8, m=4)\n"
+    ">>> rs.configure_hold(19)          # a window needs 19 transitions\n"
+    ">>> rs.configure_hold(0)           # back to the plain lock\n" },
   { "configure_acquisition",
     (PyCFunction)(void *)RateSyncObj_configure_acquisition,
     METH_VARARGS | METH_KEYWORDS,

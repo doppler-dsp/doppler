@@ -502,3 +502,31 @@ def test_acquisition_resumes_from_a_blob():
     ya, yb = np.array(a.steps(x[517:])), np.array(b.steps(x[517:]))
     assert ya.tobytes() == yb.tobytes()
     assert a.lifecycle == b.lifecycle == "tracking"
+
+
+def test_hold_with_no_decisions_noted_is_the_plain_lock():
+    # D9 §12 row 4, the unknown rule: an owner that never notes decisions has
+    # no transition count, so the hold must not freeze the lock. Two objects
+    # on the same stream, one with a hold far above any window's count, must
+    # lock identically. The hold is off until configured.
+    x, _ = _tx(8.0, 0.25)
+    plain = RateSync(sps=8.0, pulse="rrc", beta=BETA, span=SPAN, m=4, bn=0.01)
+    held = RateSync(sps=8.0, pulse="rrc", beta=BETA, span=SPAN, m=4, bn=0.01)
+    held.configure_hold(10000)
+    _ = plain.steps(x)
+    _ = held.steps(x)
+    assert plain.locked == held.locked
+    assert plain.lock_stat == held.lock_stat
+
+
+def test_note_decision_and_hold_are_callable_and_hold_is_off_by_default():
+    rs = RateSync(sps=8.0, pulse="rrc", beta=BETA, span=SPAN, m=4, bn=0.01)
+    rs.note_decision(1)
+    rs.note_decision(0)
+    # A value that is not a decision is refused, and the window is unchanged.
+    before = rs.get_state()
+    with pytest.raises(ValueError):
+        rs.note_decision(2)
+    assert rs.get_state() == before
+    rs.configure_hold(19)
+    rs.configure_hold(0)

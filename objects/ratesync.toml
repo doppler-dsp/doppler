@@ -133,6 +133,25 @@ params = [
 ]
 
 [[ratesync.methods]]
+name = "note_decision"
+doc = "Record one carrier-corrected decision (0 or 1) for the lock's hold count (D9 section 12 row 4). Call once per output symbol, after the step that emitted it. The lock block closes on the look before the decision is noted, so the count it reads lags its metric block by one symbol: the transitions among the last avgs decisions noted since the previous close. With no decisions noted, or a window that is not exactly avgs long, the count is unknown and the lock takes the plain step. Raises ValueError, changing nothing, for a value other than 0 or 1."
+arg_type = "void"
+return_type = "int"
+status_return = true
+params = [
+  { name = "d", type = "int" },
+]
+
+[[ratesync.methods]]
+name = "configure_hold"
+doc = "Set the lock's hold threshold: a block whose decision window has fewer than hold_k transitions freezes the lock, neither declaring nor dropping it. Off by default (0). Re-tuning the lock geometry keeps the threshold."
+arg_type = "void"
+return_type = "void"
+params = [
+  { name = "hold_k", type = "uint32_t" },
+]
+
+[[ratesync.methods]]
 name = "configure_acquisition"
 doc = "Turn the built-in acquisition on (symbols > 0) or off (0). On, the object estimates the symbol timing feedforward over `symbols` symbols on a matched filter of its own, repeats until an estimate's quality is `quality` or more, and seeds the loop with it, so the time to a closed loop is a count. A declared lock that drops starts it again. Raises ValueError, changing nothing, for a quality outside (0, 1) or an sps under 4."
 arg_type = "void"

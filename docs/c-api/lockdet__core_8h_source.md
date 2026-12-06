@@ -43,6 +43,11 @@ extern "C"
   {
     if (s->locked != 0 && s->locked != 1)
       return 0;
+    /* configure_hold takes a uint32_t, so no mutator can set more: a blob
+     * that carries more is forged (#2022: a restored mutator value meets its
+     * own predicate). */
+    if (s->hold_k > UINT32_MAX)
+      return 0;
     return 1;
   }
 

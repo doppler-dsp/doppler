@@ -390,6 +390,26 @@ main (void)
     DP_CHECK (h.hold_k == 0);
   }
 
+  /* A forged hold threshold above uint32_t is refused: no configure_hold can
+     set it, so the blob never carried it. The detector is left as it was. */
+  {
+    dp_lockdet_state_t f, g;
+    memset (&f, 0, sizeof f);
+    dp_lockdet_init (&f, 1.5, 1.2, 1, 1);
+    dp_lockdet_configure_hold (&f, 19);
+    unsigned char *fb = malloc (dp_lockdet_state_bytes (&f));
+    DP_CHECK (fb != NULL);
+    dp_lockdet_get_state (&f, fb);
+    f.hold_k = (uint64_t)UINT32_MAX + 1u;
+    dp_lockdet_get_state (&f, fb);
+    memset (&g, 0, sizeof g);
+    dp_lockdet_init (&g, 1.5, 1.2, 1, 1);
+    dp_lockdet_configure_hold (&g, 7);
+    DP_CHECK (dp_lockdet_set_state (&g, fb) == DP_ERR_INVALID);
+    DP_CHECK (g.hold_k == 7);
+    free (fb);
+  }
+
   /* A blob is a function of the detector, not of its memory. Two states
    * built equal but over different filler bytes (their padding, if any,
    * differs) must give the same blob. A whole-struct snapshot fails this as

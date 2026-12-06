@@ -44,6 +44,8 @@ const jm_any_fn jm_bound_symbols_ratesync[] = {
     (jm_any_fn)dp_ratesync_set_presence,
     (jm_any_fn)dp_ratesync_get_clipped,
     (jm_any_fn)dp_ratesync_configure_lock_raw,
+    (jm_any_fn)dp_ratesync_note_decision,
+    (jm_any_fn)dp_ratesync_configure_hold,
     (jm_any_fn)dp_ratesync_set_telemetry,
     (jm_any_fn)dp_ratesync_state_bytes,
     (jm_any_fn)dp_ratesync_get_state,

@@ -2480,6 +2480,272 @@ _abort_mode (const char *which)
 #endif
 }
 
+/* ── §17 — the hold's count: window, lag, unknown, freeze, state ───────────
+ *
+ * D9 §12 row 4 with the ruling's lag (docs/design/lock-detect.md §8). The
+ * owner notes one carrier-corrected decision per look, AFTER the look that
+ * emits it. The lock block closes at the look that completes it, before that
+ * look's decision is noted. So at close c the window holds the decisions
+ * noted since close c-1: indices [(c-1)B-1, cB-2] for a block of B looks,
+ * which is the metric block [(c-1)B, cB-1] shifted back by one symbol.
+ *
+ * Looks are 0-based: look k closes a block when (k+1) % B == 0.  */
+
+/* Transitions among decisions d[first..last], inclusive. */
+static size_t
+_window_transitions (const int *d, size_t first, size_t last)
+{
+  size_t t = 0;
+  for (size_t i = first; i < last; i++)
+    t += (d[i] != d[i + 1]) ? 1u : 0u;
+  return t;
+}
+
+/* Drive n looks: close the block at each (k+1) % B == 0 with stat[c], then
+   note d[k] when the owner notes (note != 0). Records the decision after each
+   close in locked_out and the window's count and size before each close in
+   trans_out / n_out (either may be NULL). */
+static void
+_drive_looks (ratesync_loop_t *l, size_t B, const int *d, size_t n,
+              const double *stat, int note, int *locked_out, size_t *trans_out,
+              size_t *n_out)
+{
+  size_t c = 0;
+  for (size_t k = 0; k < n; k++)
+    {
+      if ((k + 1) % B == 0)
+        {
+          if (trans_out)
+            trans_out[c] = l->dec_trans;
+          if (n_out)
+            n_out[c] = l->dec_n;
+          l->lock_stat  = stat[c];
+          const int now = dp_ratesync_loop_lock_step (l);
+          if (locked_out)
+            locked_out[c] = now;
+          c++;
+        }
+      if (note)
+        dp_ratesync_loop_note_decision (l, d[k]);
+    }
+}
+
+/* The window's count is the transitions among the B decisions noted since the
+   previous close, exactly; and it differs from the metric block's own count by
+   at most one transition, because the two windows share their interior pairs
+   and differ only in their end pairs, one each. Gap, then data: the boundary
+   falls inside a window, so the lag is exercised where it matters most. */
+static void
+test_hold_window_lags_the_metric_by_one_symbol (void)
+{
+  enum
+  {
+    B      = 8,
+    CLOSES = 6
+  };
+  int d[CLOSES * B];
+  for (size_t k = 0; k < CLOSES * B; k++)
+    d[k] = (k < 3 * B) ? 0 : (int)((k * 5u + k / 3u) & 1u); /* gap, data */
+  double stat[CLOSES] = { 0 };
+  size_t trans[CLOSES], nn[CLOSES];
+
+  ratesync_loop_t l;
+  dp_ratesync_loop_init (&l, 8.0, 2, 0.01, 0.707, RATESYNC_TED_GARDNER);
+  dp_ratesync_loop_configure_lock_raw (&l, B, 0.5, 0.4, 1, 1);
+  _drive_looks (&l, B, d, CLOSES * B, stat, 1, NULL, trans, nn);
+
+  /* Close 1 has B-1 decisions (no predecessor window): unknown. */
+  DP_CHECK (nn[0] == B - 1);
+  size_t max_gap = 0;
+  for (size_t c = 2; c <= CLOSES; c++)
+    {
+      const size_t first = (c - 1) * B - 1, last = c * B - 2;
+      const size_t want = _window_transitions (d, first, last);
+      DP_CHECK (nn[c - 1] == B);
+      DP_CHECK (trans[c - 1] == want);
+      const size_t aligned = _window_transitions (d, (c - 1) * B, c * B - 1);
+      const size_t diff    = want > aligned ? want - aligned : aligned - want;
+      if (diff > max_gap)
+        max_gap = diff;
+    }
+  DP_CHECK (max_gap <= 1u); /* the bound the ruling asks for, pinned */
+}
+
+/* A block whose window has fewer than hold_k transitions freezes the lock; at
+   hold_k it updates. Both directions, both at the boundary: the window of
+   close c is d[(c-1)B-1 .. cB-2]. Windows: zeros (0 transitions, frozen),
+   0,1,0,1,0,1,1,1 (5 transitions = hold_k, updates), ones (0, frozen), a
+   4-transition window (frozen), and a 5-transition window again. */
+static void
+test_hold_freezes_below_k_and_updates_at_k (void)
+{
+  enum
+  {
+    B      = 8,
+    CLOSES = 6
+  };
+  const int  P5[B]       = { 0, 1, 0, 1, 0, 1, 1, 1 }; /* 5 transitions */
+  const int  P4[B]       = { 0, 1, 0, 1, 0, 0, 0, 0 }; /* 4 transitions */
+  const int  P0[B]       = { 0, 0, 0, 0, 0, 0, 0, 0 }; /* 0 transitions */
+  const int  P1[B]       = { 1, 1, 1, 1, 1, 1, 1, 1 }; /* 0 transitions */
+  const int *win[CLOSES] = { P0, P0, P5, P1, P4, P5 }; /* window of close c */
+
+  int d[CLOSES * B] = { 0 };
+  /* Prefix of B-1 decisions (close 1's window is short), then the windows. */
+  for (size_t c = 2; c <= CLOSES; c++)
+    for (size_t j = 0; j < B; j++)
+      d[(c - 1) * B - 1 + j] = win[c - 1][j];
+
+  /* stat per close: close 1 misses; close 2 would declare; close 3 would
+     declare; close 4 and 5 would drop; close 6 would drop. */
+  const double stat[CLOSES] = { 0.0, 1.0, 1.0, 0.0, 0.0, 0.0 };
+  /* Expected decision after each close: frozen where the window is short of
+     hold_k, updated at or above it. */
+  const int want[CLOSES] = { 0, 0, 1, 1, 1, 0 };
+
+  ratesync_loop_t l;
+  dp_ratesync_loop_init (&l, 8.0, 2, 0.01, 0.707, RATESYNC_TED_GARDNER);
+  dp_ratesync_loop_configure_lock_raw (&l, B, 0.5, 0.4, 1, 1);
+  dp_ratesync_loop_configure_hold (&l, 5);
+  DP_CHECK (l.lock.hold_k == 5);
+
+  int locked[CLOSES];
+  _drive_looks (&l, B, d, CLOSES * B, stat, 1, locked, NULL, NULL);
+  for (size_t c = 0; c < CLOSES; c++)
+    DP_CHECK (locked[c] == want[c]);
+}
+
+/* With no decisions noted, or one short of a block, the window has no count:
+   the look takes the plain step, so the lock is what it is with no hold at
+   all, however high hold_k is set. */
+static void
+test_hold_unknown_count_is_the_plain_step (void)
+{
+  enum
+  {
+    B      = 8,
+    CLOSES = 4
+  };
+  const double stat[CLOSES] = { 1.0, 1.0, 0.0, 0.0 };
+  int          d[CLOSES * B];
+  for (size_t k = 0; k < CLOSES * B; k++)
+    d[k] = (int)(k & 1u); /* alternating: many transitions, if counted */
+
+  ratesync_loop_t plain, none, short_;
+  dp_ratesync_loop_init (&plain, 8.0, 2, 0.01, 0.707, RATESYNC_TED_GARDNER);
+  dp_ratesync_loop_init (&none, 8.0, 2, 0.01, 0.707, RATESYNC_TED_GARDNER);
+  dp_ratesync_loop_init (&short_, 8.0, 2, 0.01, 0.707, RATESYNC_TED_GARDNER);
+  dp_ratesync_loop_configure_lock_raw (&plain, B, 0.5, 0.4, 1, 1);
+  dp_ratesync_loop_configure_lock_raw (&none, B, 0.5, 0.4, 1, 1);
+  dp_ratesync_loop_configure_lock_raw (&short_, B, 0.5, 0.4, 1, 1);
+  dp_ratesync_loop_configure_hold (&none, 1000u);
+  dp_ratesync_loop_configure_hold (&short_, 1000u);
+
+  int lp[CLOSES], ln[CLOSES], ls[CLOSES];
+  _drive_looks (&plain, B, d, CLOSES * B, stat, 0, lp, NULL, NULL);
+  /* none: the owner never notes. */
+  _drive_looks (&none, B, d, CLOSES * B, stat, 0, ln, NULL, NULL);
+  /* short_: notes every look but the one that closes a block, so each
+     window holds B-1 decisions: one short, so unknown. */
+  size_t c_short = 0;
+  for (size_t k = 0; k < CLOSES * B; k++)
+    {
+      if ((k + 1) % B == 0)
+        {
+          short_.lock_stat = stat[c_short];
+          ls[c_short++]    = dp_ratesync_loop_lock_step (&short_);
+          continue;
+        }
+      dp_ratesync_loop_note_decision (&short_, d[k]);
+    }
+  for (size_t c = 0; c < CLOSES; c++)
+    {
+      DP_CHECK (ln[c] == lp[c]);
+      DP_CHECK (ls[c] == lp[c]);
+    }
+  DP_CHECK (lp[0] == 1 && lp[1] == 1 && lp[2] == 0 && lp[3] == 0);
+}
+
+/* The window is state. A mid-window round trip resumes exactly, and a window
+   the loop could not have reached is refused with the loop unchanged. */
+static void
+test_hold_window_state_roundtrip_and_refusals (void)
+{
+  ratesync_loop_t a, b;
+  dp_ratesync_loop_init (&a, 8.0, 2, 0.01, 0.707, RATESYNC_TED_GARDNER);
+  dp_ratesync_loop_init (&b, 8.0, 2, 0.01, 0.707, RATESYNC_TED_GARDNER);
+  dp_ratesync_loop_configure_lock_raw (&a, 8, 0.5, 0.4, 1, 1);
+  dp_ratesync_loop_configure_hold (&a, 5);
+  a.lock.locked = 1;
+  dp_ratesync_loop_note_decision (&a, 0);
+  dp_ratesync_loop_note_decision (&a, 1);
+  dp_ratesync_loop_note_decision (&a, 1);
+  DP_CHECK (a.dec_n == 3 && a.dec_trans == 1 && a.dec_prev == 1);
+
+  unsigned char *blob = malloc (dp_ratesync_loop_state_bytes (&a));
+  DP_CHECK (blob != NULL);
+  dp_ratesync_loop_get_state (&a, blob);
+  DP_CHECK (dp_ratesync_loop_set_state (&b, blob) == DP_OK);
+  DP_CHECK (b.dec_n == 3 && b.dec_trans == 1 && b.dec_prev == 1);
+  DP_CHECK (b.lock.hold_k == 5);
+
+  /* A value that is not a decision is refused, and the window is unchanged. */
+  const size_t n_before = a.dec_n, t_before = a.dec_trans;
+  DP_CHECK (dp_ratesync_loop_note_decision (&a, 2) == DP_ERR_INVALID);
+  DP_CHECK (a.dec_n == n_before && a.dec_trans == t_before && a.dec_prev == 1);
+
+  /* Both continue from the same window: the same count at the next close. */
+  dp_ratesync_loop_note_decision (&a, 0);
+  dp_ratesync_loop_note_decision (&b, 0);
+  DP_CHECK (a.dec_trans == b.dec_trans && a.dec_trans == 2);
+
+  /* Refusals, each on a blob the loop could not have produced. The loop is
+     left as it was. */
+  ratesync_loop_t c;
+  dp_ratesync_loop_init (&c, 8.0, 2, 0.01, 0.707, RATESYNC_TED_GARDNER);
+  dp_ratesync_loop_configure_lock_raw (&c, 8, 0.5, 0.4, 1, 1);
+  ratesync_loop_t forged = c;
+  forged.dec_n           = 3;
+  forged.dec_prev        = 1;
+  forged.dec_trans
+      = 3; /* three transitions among three decisions: at most 2 */
+  unsigned char *fb = malloc (dp_ratesync_loop_state_bytes (&c));
+  DP_CHECK (fb != NULL);
+  dp_ratesync_loop_get_state (&forged, fb);
+  const ratesync_loop_t before = c;
+  DP_CHECK (dp_ratesync_loop_set_state (&c, fb) == DP_ERR_INVALID);
+  DP_CHECK (c.dec_n == before.dec_n && c.dec_trans == before.dec_trans);
+
+  forged.dec_n     = 0;
+  forged.dec_prev  = 1; /* a sign with no decisions */
+  forged.dec_trans = 0;
+  dp_ratesync_loop_get_state (&forged, fb);
+  DP_CHECK (dp_ratesync_loop_set_state (&c, fb) == DP_ERR_INVALID);
+
+  forged.dec_n     = 2;
+  forged.dec_prev  = 7; /* not a decision */
+  forged.dec_trans = 0;
+  dp_ratesync_loop_get_state (&forged, fb);
+  DP_CHECK (dp_ratesync_loop_set_state (&c, fb) == DP_ERR_INVALID);
+
+  free (blob);
+  free (fb);
+}
+
+/* Changing the lock's geometry keeps the hold threshold; the window restarts.
+ */
+static void
+test_hold_survives_a_regeometry (void)
+{
+  ratesync_loop_t l;
+  dp_ratesync_loop_init (&l, 8.0, 2, 0.01, 0.707, RATESYNC_TED_GARDNER);
+  dp_ratesync_loop_configure_hold (&l, 19);
+  dp_ratesync_loop_note_decision (&l, 0);
+  dp_ratesync_loop_configure_lock_raw (&l, 126, 0.3, 0.2, 2, 3);
+  DP_CHECK (l.lock.hold_k == 19);
+  DP_CHECK (l.dec_n == 0 && l.dec_trans == 0 && l.dec_prev == -1);
+}
+
 int
 main (int argc, char **argv)
 {
@@ -2516,6 +2782,11 @@ main (int argc, char **argv)
   test_seed_eye_direct ();
   test_acquisition_places_the_strobe ();
   test_lifecycle ();
+  test_hold_window_lags_the_metric_by_one_symbol ();
+  test_hold_freezes_below_k_and_updates_at_k ();
+  test_hold_unknown_count_is_the_plain_step ();
+  test_hold_window_state_roundtrip_and_refusals ();
+  test_hold_survives_a_regeometry ();
 
   DP_TEST_END ("test_ratesync_core");
 }

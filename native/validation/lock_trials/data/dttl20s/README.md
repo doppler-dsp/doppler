@@ -18,8 +18,10 @@ trials sync after it at 4 dB (#3591).
 
 ### Command
 
-The same as the run below, at eba4d0ee9. The table is summarized at
-75393995d, whose second table splits the lost frames at each trial's sync.
+The same as the run below, at eba4d0ee9. Both tables are printed by the
+summarizer at 17cb53f07, the commit that adds the verdict: from the
+per-frame records by the first command, and the second table from this
+directory's CSV by `--judge`.
 Its MANIFESTs are `MANIFEST-eba4d0ee9-*`. Seed 980000 at 10 dB reads
 `c01581b19629d357` on both boxes. The per-trial CSV was rewritten from the
 same per-frame records to add the verdict's columns (`t0_s`,
@@ -91,8 +93,9 @@ Its MANIFESTs are `MANIFEST-e7400a980-*`. Seed 980000's record is
 byte-identical on both boxes at 4, 6, 8 and 10 dB. Its per-trial CSV was
 rewritten with the verdict's columns like the run above; sha256
 `dfe77e0e687a2435b0ada1bf30aa53a143e1b50096a042698d9ed25a32b7f416`.
-`summarize_payload_ber.py --judge payload_ber_e7400a980.csv` prints the
-second table below.
+`summarize_payload_ber.py --judge payload_ber_e7400a980.csv`, at
+17cb53f07, prints the second table below; the first is from that run's
+own summary.
 
 ### Summary
 

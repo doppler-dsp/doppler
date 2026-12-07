@@ -3604,7 +3604,7 @@ Derived, at span 126 and Pe 0.019. The figures below are printed by python3 scri
 Longest transition-free window the code-only reference detector scans, in decisions. configure\_reference() scans min(window\_len, this).
 
 
-Why 126 and not the 275-symbol window: the span is the detection's latency, and the statistic is only as strong as the decisions it counts. A 126-decision span declares a window 126 symbols into the 275 of a 415 frame, leaving 149 code-only symbols of the frame's polarity to be resolved before the payload starts. A longer span would detect later and no more reliably at the design point; the threshold above sets the reliability. 
+Why 126 and not the 275-symbol window: the span is the detection's latency ceiling, and the statistic is only as strong as the decisions it counts. A window is declared as soon as its transitions fall under the threshold, so it can land before the span is full: in the 415 capture at 2.2 GHz it lands 85 symbols into the 275 code-only symbols, the ring then holding 37 data symbols of the frame before. It can never land later than 126 symbols into the gap, a ring that is all gap. A longer span would detect no earlier at the design point and no more reliably; the threshold above sets the reliability. 
 
 
         

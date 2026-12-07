@@ -1,4 +1,47 @@
-# Payload BER, 20 s, the run on e7400a980 (2026-12-07)
+# Payload BER, 20 s
+
+Two 400-trial runs of #3584's payload-BER trial: seeds 980000-980049 on
+swiftgo-ai9465 and 980050-980099 on cachyos-x8664-ai465, GCC 16.2.1, every
+seed at 4, 6, 8 and 10 dB, one undisturbed arm.
+
+## The run on eba4d0ee9 (2026-12-07)
+
+The rerun after f805f51f8. It loses 4 frames at 4 dB and none elsewhere.
+All four start before their trial's own sync, so none is lost after sync:
+980010, 980032, 980043 and 980070, each one's first scored frame. Never
+synced, no output, never declared and inverted after the declaration are 0
+at every Es/N0. Whether a frame before sync counts as lost is with the
+owner: T0 = 1.333 s does not bound sync on the 415.1 period (8 of 100
+trials sync after it at 4 dB). The plan's T0 section gives the reason.
+
+### Command
+
+The same as the run below, at eba4d0ee9. The table is summarized at
+75393995d, whose second table splits the lost frames at each trial's sync.
+Its MANIFESTs are `MANIFEST-eba4d0ee9-*`. Seed 980000 at 10 dB reads
+`c01581b19629d357` on both boxes.
+
+```text
+summarize_payload_ber.py --per-trial payload_ber_eba4d0ee9.csv OUT_swiftgo OUT_cachyos
+```
+
+### Summary
+
+| Es/N0 dB | trials | frames | delivered | ber_deliv [CI]                | start =0 obs/exp | start \<=2 obs/exp | bits    | errors | BER [95% CI]                  | theory   | ber_delivered | no_out | never | slipped | gap_drift rms / max | inv after decl | undeclared | pre-decl deliv/sent | t_decl max s | loss dB [CI]      | acq [CI]                     | first_N [CI]                  | rest [CI]                     | pre-T0 err/bits | t_sync median s |
+| -------- | ------ | ------ | --------- | ----------------------------- | ---------------- | ------------------ | ------- | ------ | ----------------------------- | -------- | ------------- | ------ | ----- | ------- | ------------------- | -------------- | ---------- | ------------------- | ------------ | ----------------- | ---------------------------- | ----------------------------- | ----------------------------- | --------------- | --------------- |
+| 4        | 100    | 1116   | 1112      | 0.021 [0.0209, 0.0211]        | 801/794.7        | 1106/1111.3        | 4554232 | 100049 | 0.022 [0.021, 0.0233]         | 0.0125   | 0.0217        | 0      | 0     | 0       | 0.0864 / 0.313      | 0              | 0          | 0/4                 | 4.452        | 0.93 [0.85, 1.03] | 0.037 [0.0339, 0.0408]       | 0.0226 [0.0194, 0.0265]       | 0.022 [0.021, 0.0233]         | 10850/449215    | 0.591           |
+| 6        | 100    | 1116   | 1116      | 0.00513 [0.00506, 0.00519]    | 1040/1028.1      | 1116/1115.9        | 4554232 | 23360  | 0.00513 [0.00506, 0.00519]    | 0.00239  | 0.00513       | 0      | 0     | 0       | 0.0745 / 0.279      | 0              | 0          | 0/0                 | 2.967        | 0.82 [0.81, 0.84] | 0.00927 [0.00876, 0.00978]   | 0.00491 [0.00443, 0.0054]     | 0.00513 [0.00507, 0.0052]     | 3395/510371     | 0.384           |
+| 8        | 100    | 1116   | 1116      | 0.00064 [0.000617, 0.000663]  | 1106/1104.7      | 1116/1116.0        | 4554232 | 2914   | 0.00064 [0.000616, 0.000663]  | 0.000191 | 0.00064       | 0      | 0     | 0       | 0.0637 / 0.224      | 0              | 0          | 0/0                 | 2.967        | 0.85 [0.82, 0.88] | 0.00138 [0.00117, 0.0016]    | 0.000607 [0.000436, 0.000791] | 0.00064 [0.000616, 0.000664]  | 853/532749      | 0.336           |
+| 10       | 100    | 1116   | 1116      | 2.96e-05 [2.53e-05, 3.41e-05] | 1116/1115.5      | 1116/1116.0        | 4554232 | 135    | 2.96e-05 [2.52e-05, 3.42e-05] | 3.87e-06 | 2.96e-05      | 0      | 0     | 0       | 0.0551 / 0.204      | 0              | 0          | 0/0                 | 2.967        | 0.94 [0.85, 1.01] | 5.6e-05 [2.11e-05, 9.66e-05] | 6.07e-05 [1.49e-05, 0.000123] | 2.92e-05 [2.49e-05, 3.37e-05] | 375/534635      | 0.331           |
+
+| Es/N0 dB | lost | lost before sync | seeds                          | lost after sync | t_sync p50 / p95 / max s | synced after T0 | declared after T0 |
+| -------- | ---- | ---------------- | ------------------------------ | --------------- | ------------------------ | --------------- | ----------------- |
+| 4        | 4    | 4                | 980010, 980032, 980043, 980070 | 0               | 0.591 / 1.460 / 2.075    | 8               | 59                |
+| 6        | 0    | 0                | -                              | 0               | 0.384 / 0.670 / 0.935    | 0               | 42                |
+| 8        | 0    | 0                | -                              | 0               | 0.336 / 0.397 / 0.432    | 0               | 40                |
+| 10       | 0    | 0                | -                              | 0               | 0.331 / 0.388 / 0.404    | 0               | 40                |
+
+## The run on e7400a980 (2026-12-07)
 
 **Not the acceptance record.** This is the first 400-trial run at #3584's
 e7400a980, kept as measured. It found two defects, and it fails the merge
@@ -20,7 +63,7 @@ condition (lost frames 0) at every Es/N0:
     #3582, so this predates the train. How a frame before sync is scored is
     the owner's call.
 
-## Command
+### Command
 
 On each box, at e7400a980, with `LT_HOST`, `LT_HARNESS_SHA` and
 `LT_BUILD_SHA` set to the box and the commit:
@@ -31,10 +74,10 @@ SECS=20 native/validation/lock_trials/run_payload_ber_shard.sh OUT 980050 980099
 summarize_payload_ber.py --per-trial payload_ber_e7400a980.csv OUT_swiftgo OUT_cachyos
 ```
 
-The two MANIFESTs are beside this page. Seed 980000's record is
+Its MANIFESTs are `MANIFEST-e7400a980-*`. Seed 980000's record is
 byte-identical on both boxes at 4, 6, 8 and 10 dB.
 
-## Summary
+### Summary
 
 | Es/N0 dB | trials | frames | delivered | ber_deliv [CI]                | start =0 obs/exp | start \<=2 obs/exp | bits    | errors | BER [95% CI]              | theory   | ber_delivered | no_out | never | slipped | gap_drift rms / max | inv after decl | undeclared | pre-decl deliv/sent | t_decl max s | loss dB [CI]      | acq [CI]                  | first_N [CI]              | rest [CI]                 | pre-T0 err/bits | t_sync median s |
 | -------- | ------ | ------ | --------- | ----------------------------- | ---------------- | ------------------ | ------- | ------ | ------------------------- | -------- | ------------- | ------ | ----- | ------- | ------------------- | -------------- | ---------- | ------------------- | ------------ | ----------------- | ------------------------- | ------------------------- | ------------------------- | --------------- | --------------- |

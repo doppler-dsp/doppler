@@ -72,8 +72,10 @@ what is left IF #3580 resolves polarity on every trial):
   payload extracted" (plan §3). Each scored frame is read at its own lag,
   tracked from the last placed frame's (a flywheel on the truth, the
   meter's one declared deviation); it is delivered when its payload, read
-  in the trial's orientation with undelivered bits as errors, is under the
-  sound bound. ``ber_deliv`` is over delivered frames, with its interval.
+  in the trial's orientation with undelivered bits as errors, holds at most
+  its own bound k(n), the record's ``loss_bound`` (the trial's
+  PBT_FALSE_LOSS says how it is set). ``ber_deliv`` is over delivered
+  frames, with its interval; frames less delivered are the lost frames.
 * ``start =0``, ``start <=2``: the 16-bit start sequence read at each scored
   frame's lag, exact and within 2 bit errors, observed against the
   binomial's expectation at each trial's own ``ber_deliv``. Finding a

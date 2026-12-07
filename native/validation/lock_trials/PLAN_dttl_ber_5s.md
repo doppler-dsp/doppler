@@ -81,9 +81,20 @@ pull-in validator's waveform, not on 415.1 periods, and on
 rx.demod.sync.locked, not the trial's `dp_async_dsss_receiver_get_locked`.
 On the builder frame at 4 dB, 8 of 100 trials sync after it (p95 1.46 s,
 max 2.08 s; the run at e7400a980, `data/dttl20s/`), with DTTL and with
-Gardner alike. The summary therefore splits the lost frames at each trial's
-own sync (`summarize_payload_ber.py`, its second table). How a frame
-before sync is scored is the owner's decision.
+Gardner alike (the eight seeds' sync times agree within 13 ms). The
+follow-up is #3591.
+
+**The acceptance rule changed after the first data** (owner decision,
+12-07): scoring opens at the later of T0 and the trial's own sync, and a
+frame that starts before the receiver has synced is not lost. The
+reason is the run at eba4d0ee9: it lost 4 frames at 4 dB (seeds 980010,
+980032, 980043 and 980070), each its trial's first scored frame, and all
+four start before that trial's sync. None is lost after sync. At 4 dB,
+sync is at 0.591 / 1.460 / 2.075 s (p50 / p95 / max), and 8 of 100
+trials sync after T0. The verdict is code: `summarize_payload_ber.py`
+prints it in its second table, beside the count under T0 alone, and
+exits 1 on FAIL. `--judge` gives the same table from the committed
+per-trial CSV.
 
 A frame is SCORED only if it is complete (amendment B):
 
@@ -190,10 +201,13 @@ it back), and it is measured directly:
     a tenth of a long payload misaligned (`payload_ber_mapping_late_slip`:
     about 14 %, 554 errors against 11). Slipped and `gap_drift` are diagnostics, not verdicts.
 
-- **The acceptance is three zeros at every Es/N0**: never-synced trials 0,
-    post-T0 `no_output` frames 0 (a frame with no output at all is not
-    scored, so it is neither sent nor lost in the frames count, and the
-    summary's `no_out` column is what holds it), and lost frames 0, which
+- **The acceptance is five zeros at every Es/N0**, with each trial's
+    scoring opened at the later of T0 and its own sync (§3): never-synced
+    trials 0 (such a trial has no scoring window, and it fails rather than
+    passing on zero frames), `no_output` frames after sync 0 (a frame with
+    no output at all is not scored, so it is neither sent nor lost in the
+    frames count), no trial that never declares, no frame inverted after
+    the declaration (§6), and lost frames after sync 0, which
     is the expectation with the bound's false-loss tail (1e-7 a frame,
     under 4.4e-4 over the run's ~4,400 frames). A nonzero lost count is a finding: each lost frame is printed
     on its trial's stderr (`lost:` with seed, period, start time, lag and
@@ -264,8 +278,8 @@ convention of this plan.
     trial that never declares, is read in either polarity, as a deframer
     searching for its marker in both until polarity is known would. It is
     delivered if either reading holds k(n).
-- The merge condition adds two zeros at every Es/N0: no frame inverted
-    after the declaration, and no trial that never declares. The summary
+- Two of the acceptance's zeros (§3) are here: no frame inverted after
+    the declaration, and no trial that never declares. The summary
     also counts the pre-declaration frames and gives the latest declaration
     against T0; when every declaration precedes T0 that column is all
     zeros, and the summary says so.
@@ -293,6 +307,16 @@ at one bit a symbol):
 - 4 dB: Pb ~ 1.25e-2 (uncoded BPSK at 4 dB)
 - 10 dB: Pb ~ 3.9e-6 (Q(sqrt(20)))
     A dB-for-linear mistake would show as a value wildly off these.
+
+A second table holds the acceptance (§3). It lists the lost frames under
+T0 alone, then splits them at each trial's sync, with the seeds of those
+before it. It also gives sync's p50 / p95 / max, the trials synced and
+declared after T0, the `no_output` frames after sync, the trials never
+synced, and each level's verdict. The verdict names every nonzero count,
+one `FAIL` line each, and the summary exits 1 on FAIL. Four pins hold the
+rule in `test_summarize_payload_ber.py`: a frame lost before sync passes;
+one lost after sync fails; a trial that syncs and then goes silent fails;
+and a trial that never syncs fails, though it scores no frame.
 
 ## 8. Trial length against the question (item 5, amendment B)
 
@@ -346,6 +370,7 @@ length, TRIAL_ARGS for an arm); the trial refuses without them, and refuses
 an `--fc` other than 2.2 or 2.8 GHz. Each shard writes a MANIFEST naming its
 box, compiler, commit, seeds and arguments. Shards from two boxes pool only
 after one seed's record is byte-identical on both. `summarize_payload_ber.py DIR...`
-prints the table and refuses records that mix harness, build, T0 or trial
-length, or repeat a (seed, dB) pair. The citable run is on the assembled
+prints both tables and the verdict, and refuses records that mix harness, build, T0 or trial
+length, or repeat a (seed, dB) pair. `--judge FILE` prints the second
+table and the verdict from a committed per-trial CSV. The citable run is on the assembled
 train's head.

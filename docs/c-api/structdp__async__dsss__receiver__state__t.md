@@ -113,6 +113,7 @@ _Composed receiver state._ [More...](#detailed-description)
 |  size\_t | [**ref\_len**](#variable-ref_len)  <br> |
 |  int | [**ref\_pol**](#variable-ref_pol)  <br> |
 |  size\_t | [**ref\_span**](#variable-ref_span)  <br> |
+|  size\_t | [**ref\_trans**](#variable-ref_trans)  <br> |
 |  size\_t | [**ref\_win**](#variable-ref_win)  <br> |
 |  bool | [**refine**](#variable-refine)  <br> |
 |  double | [**refine\_design\_margin\_db**](#variable-refine_design_margin_db)  <br> |
@@ -1601,6 +1602,24 @@ size_t dp_async_dsss_receiver_state_t::ref_span;
 
 
 Config: min(window\_len, REF\_SPAN), the decisions scanned. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable ref\_trans 
+
+```C++
+size_t dp_async_dsss_receiver_state_t::ref_trans;
+```
+
+
+
+Running: adjacent decision pairs that differ among the live entries. Derived from the ring on set\_state(). 
  
 
 

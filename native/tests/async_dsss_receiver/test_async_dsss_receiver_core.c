@@ -7936,8 +7936,8 @@ _test_sym_t_changes_nothing (void)
  * the first 275 symbols code-only (bit 0) and then a payload. The carrier's
  * start is set by negating the whole signal, which is the pi ambiguity the
  * receiver must resolve. The stream is run UNSEEDED through the 415 view
- * and scored with dp_dsss_sync_ber(), a marker alignment on truth with the
- * error rate read raw, never as min(e, 1 - e).
+ * and scored raw, never as min(e, 1 - e): dp_dsss_sync_ber() cannot score
+ * it, since its marker de-rotates the very inversion under test.
  *
  * `window` is configure_reference()'s argument (0 = off), `sign` is +1 or
  * -1 on the signal. Returns the raw BER, and reports the receiver's

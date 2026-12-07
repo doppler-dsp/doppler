@@ -96,6 +96,7 @@ struct FrameStats
 struct Result
 {
   double lock_s = NAN;   // arrival to the five lock flags sustained
+  double decl_s = NAN;   // arrival to the polarity declaration
   double esn0_db = NAN;  // the Es/N0 run
   double ber = NAN;      // over the locked stream
   double ber_lo = NAN, ber_hi = NAN; // its exact interval (the meter's)

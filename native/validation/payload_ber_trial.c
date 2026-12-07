@@ -25,6 +25,8 @@
 #include "async_dsss_receiver_common.h"
 #include "doppler/async_dsss_receiver/async_dsss_receiver_core.h"
 #include "doppler/ber/ber_core.h"
+#include "doppler/loop_filter/loop_filter_core.h"
+#include "doppler/mpsk_receiver/mpsk_receiver_core.h"
 #include "dp_air_test.h"
 #include "dp_dsss_test.h"
 #include "dp_s415_test.h"
@@ -47,6 +49,21 @@
 #define PBT_LAG_MAX 20000L
 #define PBT_LAG_WIN 3000u /* outputs in the lock-time search: 1 s */
 #define PBT_LAG_LOCAL 4L  /* per-frame lag search half-width */
+/* The disturbed-gap case (--gap-kick D): the demodulator's timing
+   integrator is offset over truth symbols [PBT_KICK_ON, PBT_KICK_OFF) of
+   each frame's code-only opening, inside the 275 symbols with no data
+   transitions, so the DTTL makes no correction while it is on. The margins
+   keep the window inside the gap for the receiver's own delay. */
+#define PBT_KICK_ON 20L
+#define PBT_KICK_OFF 255L
+/* The recovery verdicts (--assert-recovery, --assert-kick) compare the first
+   N payload symbols' error rate with the rest of the frame's, over a 20 s
+   gate trial at 4 dB: about 55 scored frames, so about 3,200 first-N bits
+   and 70 errors at Pb ~ 0.02, a ratio standard deviation near 0.12. A
+   position effect is called at 1.5, about four deviations above no effect.
+   Measured on that trial's neighbors (seeds 980003-980007, 2026-12-06):
+   1.01 to 1.27 undisturbed, 1.95 to 2.6 with a 0.3-symbol gap kick. */
+#define PBT_POS_RATIO 1.5
 
 static double
 arg_or (int argc, char **argv, const char *name, double dflt)
@@ -128,14 +145,41 @@ main (int argc, char **argv)
     }
   /* The box is named by the caller (LT_HOST): gethostname() is POSIX and the
      Windows build compiles this file too. */
-  const char    *host = getenv ("LT_HOST") ? getenv ("LT_HOST") : "unknown";
-  const double   fc   = arg_or (argc, argv, "--fc", 2.2) * 1e9;
-  const double   esn0 = arg_or (argc, argv, "--esn0", 4.0);
-  const uint32_t seed = (uint32_t)arg_or (argc, argv, "--seed", 970000);
-  const double   secs = arg_or (argc, argv, "--secs", 5.0);
-  const double   t0   = arg_or (argc, argv, "--t0", 1.333333333);
+  const char *host = getenv ("LT_HOST");
+  if (!host)
+    {
+      fprintf (stderr, "refused: set LT_HOST (a row must name its box)\n");
+      return 2;
+    }
+  /* The plan's carriers are the two FC points, nothing between (plan §1).
+     Within 1 Hz, since the argument is decimal GHz. */
+  const double fc = arg_or (argc, argv, "--fc", 2.2) * 1e9;
+  if (fabs (fc - DP_CCSDS_415_FC_LO) > 1.0
+      && fabs (fc - DP_CCSDS_415_FC_HI) > 1.0)
+    {
+      fprintf (stderr,
+               "refused: --fc %g GHz; the plan's carriers are %g and %g\n",
+               fc / 1e9, DP_CCSDS_415_FC_LO / 1e9, DP_CCSDS_415_FC_HI / 1e9);
+      return 2;
+    }
+  const double   esn0      = arg_or (argc, argv, "--esn0", 4.0);
+  const uint32_t seed      = (uint32_t)arg_or (argc, argv, "--seed", 970000);
+  const double   secs      = arg_or (argc, argv, "--secs", 5.0);
+  const double   t0        = arg_or (argc, argv, "--t0", 1.333333333);
   const int      noiseless = has_flag (argc, argv, "--noiseless");
   const long     slip      = (long)arg_or (argc, argv, "--slip", -1.0);
+  const double   kick_syms = arg_or (argc, argv, "--gap-kick", 0.0);
+  /* The integrator is a fractional rate (ctrl = integ * R, ratesync_core.c),
+     so an offset d held over the window drifts the timing by d symbols per
+     symbol: D symbols over the window is d = D / window. */
+  const double kick = kick_syms / (double)(PBT_KICK_OFF - PBT_KICK_ON);
+  /* N: one decay time of the demodulator's timing loop, from the library's
+     settle time at a 1/e tolerance (symbols, since the bn is
+     symbol-normalized). The full 2 % settle (778.5 symbols) outlasts the
+     725-symbol payload, so it cannot split a frame; a residual left by the
+     gap is largest inside the first decay time. */
+  const size_t first_n = (size_t)ceil (dp_loop_filter_settle_time (
+      ASYNC_DSSS_RX_DEMOD_BN_TIMING, ASYNC_DSSS_RX_DEMOD_ZETA, exp (-1.0)));
 
   uint8_t code[PBT_SF];
   dp_dsss_gold_1023 (code);
@@ -179,8 +223,36 @@ main (int argc, char **argv)
   size_t         n_out  = 0;
   long           sync_blk = -1;
 
+  /* The kick windows, as receive samples: frame k's window opens at truth
+     symbol k * FRAME + PBT_KICK_ON and closes at + PBT_KICK_OFF. Applied at
+     block granularity (a block is about 1.1 symbols). */
+  long kick_k  = 0;
+  int  kick_in = 0;
   for (size_t b = 0; b < n_blk; b++)
     {
+      if (kick != 0.0 && rx->rx)
+        {
+          const uint64_t n0 = (uint64_t)b * PBT_PUSH;
+          const long     fk = kick_k * (long)PBT_FRAME;
+          const uint64_t on
+              = sample_of_symbol (&air, fk + PBT_KICK_ON, n_samp);
+          const uint64_t off
+              = sample_of_symbol (&air, fk + PBT_KICK_OFF, n_samp);
+          if (!kick_in && on != UINT64_MAX && n0 >= on
+              && (double)on / DP_CCSDS_415_FS >= t0)
+            {
+              rx->rx->l.timing.lf.integ += kick;
+              kick_in = 1;
+            }
+          if (kick_in && off != UINT64_MAX && n0 >= off)
+            {
+              rx->rx->l.timing.lf.integ -= kick;
+              kick_in = 0;
+              kick_k++;
+            }
+          else if (!kick_in && on != UINT64_MAX && n0 >= on)
+            kick_k++; /* a pre-T0 frame: no kick */
+        }
       DP_REQUIRE (dp_air_next (&air, x, PBT_PUSH));
       const size_t got = dp_async_dsss_receiver_steps (
           rx, x, PBT_PUSH, out + n_out, cap - n_out);
@@ -255,17 +327,22 @@ main (int argc, char **argv)
   printf ("\" fc_ghz=%.1f esn0_db=%.1f seed=%u "
           "f0_hz=%.3f rate_hz_s=%.4f frame_off=%zu noise_seed=%u "
           "noiseless=%d slip=%ld t0_s=%.6f secs=%.1f drift_chips=%.3f "
-          "lag_lock=%ld has_lag=%d t_sync_s=%.4f\n",
+          "lag_lock=%ld has_lag=%d t_sync_s=%.4f first_n=%zu "
+          "gap_kick_syms=%.4f\n",
           fc / 1e9, esn0, seed, f0, rate, frame_off, 8807u + seed, noiseless,
-          slip, t0, secs, drift_chips, L, has_L, t_sync);
+          slip, t0, secs, drift_chips, L, has_L, t_sync, first_n, kick_syms);
   printf ("frame,t_start_s,scored,reason,n_payload_bits,n_errors,"
           "n_err_complement,longest_error_run,floor_n_mapped_pb,"
           "sync_flag_frac,"
-          "lag_frame,lag_flag,n_mapped\n");
+          "lag_frame,lag_flag,n_mapped,n_first_bits,n_first_errors,"
+          "n_first_mapped\n");
 
   /* Accumulators for the mapping assertions (--assert-clean, --assert-slip).
    */
   size_t a_err = 0, a_flag = 0, a_burst = 0, a_burst_flag = 0;
+  /* The recovery verdicts' sums over scored frames: all delivered bits and
+     errors, and the first-N subset of each. */
+  size_t r_map = 0, r_err = 0, r_fmap = 0, r_ferr = 0;
 
   for (long k = 0;; k++)
     {
@@ -280,6 +357,7 @@ main (int argc, char **argv)
 
       /* The frame's payload symbols, and what the receiver mapped to them. */
       size_t n_pb = 0, n_err = 0, n_map = 0, run = 0, run_max = 0;
+      size_t f_pb = 0, f_err = 0, f_map = 0; /* the first N payload symbols */
       for (long q = 0; q < (long)PBT_FRAME; q++)
         {
           const long n = k * (long)PBT_FRAME + q;
@@ -290,18 +368,22 @@ main (int argc, char **argv)
               run = 0; /* code-only: not scored; the run restarts here */
               continue;
             }
+          const int first = n_pb < first_n;
           n_pb++;
+          f_pb += first;
           if (sym_s[n] == 0.0f)
             {
               run = 0; /* no output for this symbol */
               continue;
             }
           n_map++;
+          f_map += first;
           const int bit = dp_air_symbol_bit (&air, 0, n) > 0;
           const int got = sym_s[n] > 0.0f;
           if (bit != got)
             {
               n_err++;
+              f_err += first;
               run++;
               if (run > run_max)
                 run_max = run;
@@ -365,15 +447,21 @@ main (int argc, char **argv)
         {
           a_err += n_err;
           a_flag += lag_flag;
+          r_map += n_map;
+          r_err += n_err;
+          r_fmap += f_map;
+          r_ferr += f_err;
           if (n_err * 4 > n_map)
             { /* a burst: more than a quarter of the frame's bits wrong */
               a_burst++;
               a_burst_flag += lag_flag;
             }
         }
-      printf ("%ld,%.6f,%d,%s,%zu,%zu,%zu,%zu,%.6g,%.4f,%ld,%d,%zu\n", k,
-              t_start, scored, reason, n_pb, n_err, n_map - n_err, run_max,
-              (double)n_map * Pb, frac, lag_frame, lag_flag, n_map);
+      printf ("%ld,%.6f,%d,%s,%zu,%zu,%zu,%zu,%.6g,%.4f,%ld,%d,%zu,%zu,%zu,"
+              "%zu\n",
+              k, t_start, scored, reason, n_pb, n_err, n_map - n_err, run_max,
+              (double)n_map * Pb, frac, lag_frame, lag_flag, n_map, f_pb,
+              f_err, f_map);
       if (s1 == UINT64_MAX)
         break;
     }
@@ -395,6 +483,33 @@ main (int argc, char **argv)
                a_err, a_burst, a_burst_flag);
       fail = 1;
     }
+  /* The recovery verdicts (plan §3, amendment D): the first N payload
+     symbols after the gap against the rest of the frame, in the trial's own
+     orientation (an inverted trial is read complemented). */
+  if (r_err * 2 > r_map)
+    {
+      r_err  = r_map - r_err;
+      r_ferr = r_fmap - r_ferr;
+    }
+  const double p_first = r_fmap ? (double)r_ferr / (double)r_fmap : NAN;
+  const double p_rest
+      = r_map > r_fmap ? (double)(r_err - r_ferr) / (double)(r_map - r_fmap)
+                       : NAN;
+  if (has_flag (argc, argv, "--assert-recovery")
+      && !(p_first <= PBT_POS_RATIO * p_rest))
+    {
+      fprintf (stderr, "ASSERT recovery: first-%zu %.4g rest %.4g\n", first_n,
+               p_first, p_rest);
+      fail = 1;
+    }
+  if (has_flag (argc, argv, "--assert-kick")
+      && !(p_first > PBT_POS_RATIO * p_rest))
+    {
+      fprintf (stderr, "ASSERT kick: first-%zu %.4g rest %.4g\n", first_n,
+               p_first, p_rest);
+      fail = 1;
+    }
+  fprintf (stderr, "first-%zu %.4g rest %.4g\n", first_n, p_first, p_rest);
   fprintf (stderr,
            "trial seed=%u fc=%.1f esn0=%.1f lag=%ld sync=%.3f "
            "agree=%.0f outputs=%zu\n",

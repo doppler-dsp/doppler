@@ -173,19 +173,19 @@ processing time per sample against the sample period, 90.9 ns at 11 MSa/s,
 and their ratio both as what it is and as what it means. The slowest chunk
 is the one that searches or hands over.
 
-An example, not a claim: on 2026-11-24, on an AMD Ryzen AI 7 445 (one
-thread, a Release build of this tree linked against the build's
+An example, not a claim: on 2026-12-07, on an AMD Ryzen AI 9 465 w/ Radeon
+880M (one thread, a Release build of this tree linked against the build's
 `libdoppler.a`), it printed
 
 ```text
-ccsds415-2.2GHz: locked 0.26 s after arrival (allocation 20 s); BER 3.5e-05 (1 errors in 28952 bits; 99% interval 1.7e-07 to 1.8e-04)
-  the bound at Es/N0 10.0 dB less the allowed 1.13 dB: 4.3e-05; the loss this rate implies: 1.01 dB
-  processing time per sample 5.1 ns, sample period 90.9 ns: 5.7% of the sample period (17.7 times faster than real time); slowest chunk 4072.4 ns a sample; 26989 chunks of 4096
-  frames: 4 of the 4 sent in the locked stream read; CRC passed 3, failed 1; 0 verdicts the truth contradicts
-ccsds415-2.8GHz: locked 0.28 s after arrival (allocation 20 s); BER 0.0e+00 (0 errors in 28894 bits; 99% interval 0.0e+00 to 1.6e-04)
+ccsds415-2.2GHz: locked 0.34 s after arrival (allocation 20 s); polarity declared 1.55 s after arrival; BER 4.0e-05 (1 errors in 25089 bits; 99% interval 2.0e-07 to 2.1e-04)
+  the bound at Es/N0 10.0 dB less the allowed 1.13 dB: 4.3e-05; the loss this rate implies: 1.09 dB
+  processing time per sample 3.7 ns, sample period 90.9 ns: 4.0% of the sample period (24.7 times faster than real time); slowest chunk 2299.9 ns a sample; 26989 chunks of 4096
+  frames: 3 of the 3 sent in the locked stream read; CRC passed 2, failed 1; 0 verdicts the truth contradicts
+ccsds415-2.8GHz: locked 0.36 s after arrival (allocation 20 s); polarity declared 1.55 s after arrival; BER 0.0e+00 (0 errors in 25088 bits; 99% interval 0.0e+00 to 1.8e-04)
   the bound at Es/N0 10.0 dB less the allowed 1.13 dB: 4.3e-05; the loss this rate implies: none measurable (no errors)
-  processing time per sample 4.8 ns, sample period 90.9 ns: 5.2% of the sample period (19.1 times faster than real time); slowest chunk 2491.4 ns a sample; 26989 chunks of 4096
-  frames: 4 of the 4 sent in the locked stream read; CRC passed 4, failed 0; 0 verdicts the truth contradicts
+  processing time per sample 3.7 ns, sample period 90.9 ns: 4.0% of the sample period (24.7 times faster than real time); slowest chunk 1669.8 ns a sample; 26989 chunks of 4096
+  frames: 3 of the 3 sent in the locked stream read; CRC passed 3, failed 0; 0 verdicts the truth contradicts
 OK
 ```
 

@@ -1,10 +1,16 @@
 """Summarize the payload-BER sweep: one table row per SNR (plan §7).
 
 usage: summarize_payload_ber.py [--per-trial FILE] DIR [DIR ...]
+       summarize_payload_ber.py --judge FILE
+
+Exits 0 when the run passes the acceptance (below, "The verdict"), 1 when
+it fails.
 
 ``--per-trial FILE`` also writes one CSV row per trial (seed, SNR, carrier
 and that trial's columns below), the form the run's records are committed
-in.
+in. It carries every count the verdict reads, so the verdict is
+reproducible from the committed file alone: ``--judge FILE`` reads one
+back and prints the second table and the verdict from it.
 
 Reads every ``s<seed>_e<dB>.csv`` per-frame record that
 ``validate_payload_ber_trial`` wrote (one per trial and SNR) and prints one
@@ -31,8 +37,8 @@ trial records when (``t_decl_s``, the record's header). A scored frame that
 starts after the declaration is read as delivered: inverted, it is lost,
 and the record's ``inverted`` column says so. One that starts before it is
 read in either polarity, as a deframer searching for its marker in both
-would (``pre_decl``). The merge condition is ``inv after decl`` 0 and
-``undeclared`` 0 at every Es/N0.
+would (``pre_decl``). Both counts below are part of the verdict ("The
+verdict").
 
 * ``inv after decl``: scored frames after the declaration that read
   inverted. The receiver's fault; must be 0.
@@ -60,6 +66,30 @@ split by the trial's own ``t_sync_s``:
   interpolation; ``synced after T0`` counts the trials whose sync is later
   than the record's T0.
 * ``declared after T0``: trials whose declaration is later than T0.
+
+The verdict
+-----------
+The acceptance (owner decision, 12-07) opens each trial's scoring at
+max(T0, that trial's ``t_sync_s``): a frame that starts before the
+receiver has synced is acquisition, not a lost frame. ``lost`` is kept
+beside it, the count under T0 alone. A level PASSES when every one of
+these is 0, and the second table's ``verdict`` column names the ones that
+are not:
+
+* ``lost after sync``: scored frames not delivered that start at or after
+  the trial's sync.
+* ``no output after sync``: ``no_output`` frames that start at or after
+  the trial's sync. A no_output frame is not ``scored``, so it is neither
+  sent nor lost in the frames count: a trial that syncs and then goes
+  silent shows here, not in ``lost after sync``.
+* ``never synced``: trials that never synced. Such a trial has no scoring
+  window at all, so it scores no frame; it fails here rather than passing
+  on zero frames.
+* ``undeclared`` and ``inv after decl``, as above.
+
+A record set without the delivered or declaration columns cannot be judged
+and fails. The last line, ``verdict: PASS`` or ``verdict: FAIL``, is over
+every level, and the exit status follows it.
 
 Diagnostics beside the headline, all read as delivered:
 
@@ -184,6 +214,11 @@ def read_trial(path: str) -> tuple[dict[str, str], dict[str, float]] | None:
             t["bits"] += nb
             t["undelivered"] += nb - nm
             t["no_out"] += reason == "no_output"
+            # A NaN t_sync (never synced) compares false, so every frame
+            # of such a trial falls after sync: the side that fails.
+            t["no_out_after_sync"] += reason == "no_output" and not (
+                float(r["t_start_s"]) < t["t_sync"]
+            )
             t["f_bits"] += fb
             t["f_undelivered"] += fb - fm
             t["f_err"] += fe
@@ -200,6 +235,8 @@ def read_trial(path: str) -> tuple[dict[str, str], dict[str, float]] | None:
                 t["pre_decl"] += pre
                 t["pre_decl_deliv"] += pre and r["delivered"] == "1"
                 t["inv_after"] += r["inverted"] == "1"
+            # Same NaN rule: a never-synced trial's lost frames are all
+            # after sync.
             if r["delivered"] != "1" and float(r["t_start_s"]) < t["t_sync"]:
                 t["lost_pre_sync"] += 1
             if r["delivered"] == "1":
@@ -310,7 +347,6 @@ def summarize(dirs: list[str]) -> dict[int, dict[str, float]]:
             [t["dl_err"] for t in ts], [t["dl_bits"] for t in ts], db + 6000
         )
         d_bits = sum(t["d_bits"] for t in ts)
-        ok = [t["t_sync"] for t in ts if not math.isnan(t["t_sync"])]
         decl = [t["t_decl"] for t in ts if not math.isnan(t["t_decl"])]
         out[db] = {
             "trials": len(ts),
@@ -323,9 +359,6 @@ def summarize(dirs: list[str]) -> dict[int, dict[str, float]]:
             if d_bits
             else math.nan,
             "no_out": sum(t["no_out"] for t in ts),
-            "never": sum(
-                not t["has_lag"] or math.isnan(t["t_sync"]) for t in ts
-            ),
             "slipped": (
                 str(sum(t["slips"] > 0 for t in ts))
                 if all(t["has_slips"] for t in ts)
@@ -338,8 +371,6 @@ def summarize(dirs: list[str]) -> dict[int, dict[str, float]]:
                 else "-"
             ),
             "deliv_ok": all(t["has_deliv"] for t in ts),
-            "sent": sum(t["sent"] for t in ts),
-            "deliv": sum(t["deliv"] for t in ts),
             "ber_deliv": bd,
             "bd_lo": bd_lo,
             "bd_hi": bd_hi,
@@ -350,8 +381,6 @@ def summarize(dirs: list[str]) -> dict[int, dict[str, float]]:
             "st2": sum(t["st2"] for t in ts if t["dl_bits"]),
             "st2_exp": sum(t["st2_exp"] for t in ts if t["dl_bits"]),
             "decl_ok": all(t["has_decl"] for t in ts),
-            "inv_after": sum(t["inv_after"] for t in ts),
-            "undeclared": sum(math.isnan(t["t_decl"]) for t in ts),
             "pre_decl": sum(t["pre_decl"] for t in ts),
             "pre_decl_deliv": sum(t["pre_decl_deliv"] for t in ts),
             "t_decl_max": max(decl) if decl else math.nan,
@@ -372,17 +401,27 @@ def summarize(dirs: list[str]) -> dict[int, dict[str, float]]:
             "acq": a,
             "acq_lo": a_lo,
             "acq_hi": a_hi,
-            "t_sync_med": float(np.median(ok)) if ok else math.nan,
-            "t_sync_p95": float(np.percentile(ok, 95)) if ok else math.nan,
-            "t_sync_max": max(ok) if ok else math.nan,
-            "sync_after_t0": sum(t["t_sync"] > t["t0"] for t in ts),
-            "decl_after_t0": sum(t["t_decl"] > t["t0"] for t in ts),
-            "lost_pre_sync": sum(t["lost_pre_sync"] for t in ts),
-            "pre_sync_seeds": sorted(
-                int(t["seed"]) for t in ts if t["lost_pre_sync"]
-            ),
-        }
+        } | sync_fields(ts)
+    for r in out.values():
+        r["fails"] = verdict(r)
     return out
+
+
+def verdict(r: dict) -> list[str]:
+    """The acceptance's nonzero counts at one level; empty means PASS.
+
+    Scoring opens at max(T0, the trial's sync), so a frame lost before sync
+    does not count; a trial that never synced always does."""
+    if not (r["deliv_ok"] and r["decl_ok"]):
+        return ["record cannot be judged"]
+    counts = {
+        "lost after sync": r["sent"] - r["deliv"] - r["lost_pre_sync"],
+        "no output after sync": r["no_out_after_sync"],
+        "never synced": r["never"],
+        "undeclared": r["undeclared"],
+        "inv after decl": r["inv_after"],
+    }
+    return [f"{k} {int(v)}" for k, v in counts.items() if v]
 
 
 def write_per_trial(path: str, dirs: list[str]) -> None:
@@ -392,6 +431,8 @@ def write_per_trial(path: str, dirs: list[str]) -> None:
         "delivered", "delivered_bits", "delivered_errors", "start_exact",
         "start_exact_expect", "start_within2", "start_within2_expect",
         "slips", "gap_drift_rms", "pre_decl", "inverted_after_decl",
+        "t0_s", "lost_before_sync", "no_output", "no_output_after_sync",
+        "has_lag",
     ]  # fmt: skip
     with open(path, "w", newline="") as f:
         w = csv.writer(f)
@@ -422,11 +463,102 @@ def write_per_trial(path: str, dirs: list[str]) -> None:
                         f"{gd:.4f}",
                         int(t["pre_decl"]),
                         int(t["inv_after"]),
+                        t["t0"],
+                        int(t["lost_pre_sync"]),
+                        int(t["no_out"]),
+                        int(t["no_out_after_sync"]),
+                        int(t["has_lag"]),
                     ]
                 )
 
 
-def main(args: list[str]) -> None:
+def sync_fields(ts: list[dict[str, float]]) -> dict[str, object]:
+    """The second table's fields over one level's trials.
+
+    Each trial is a dict with ``seed``, ``t_sync``, ``t_decl``, ``t0``,
+    ``has_lag``, ``sent``, ``deliv``, ``lost_pre_sync``,
+    ``no_out_after_sync`` and ``inv_after``: read_trial's form, or one
+    per-trial row read back by judge."""
+    ok = [t["t_sync"] for t in ts if not math.isnan(t["t_sync"])]
+    return {
+        "sent": sum(t["sent"] for t in ts),
+        "deliv": sum(t["deliv"] for t in ts),
+        "never": sum(not t["has_lag"] or math.isnan(t["t_sync"]) for t in ts),
+        "undeclared": sum(math.isnan(t["t_decl"]) for t in ts),
+        "inv_after": sum(t["inv_after"] for t in ts),
+        "t_sync_med": float(np.median(ok)) if ok else math.nan,
+        "t_sync_p95": float(np.percentile(ok, 95)) if ok else math.nan,
+        "t_sync_max": max(ok) if ok else math.nan,
+        "sync_after_t0": sum(t["t_sync"] > t["t0"] for t in ts),
+        "decl_after_t0": sum(t["t_decl"] > t["t0"] for t in ts),
+        "lost_pre_sync": sum(t["lost_pre_sync"] for t in ts),
+        "no_out_after_sync": sum(t["no_out_after_sync"] for t in ts),
+        "pre_sync_seeds": sorted(
+            int(t["seed"]) for t in ts if t["lost_pre_sync"]
+        ),
+    }
+
+
+def judge(path: str) -> dict[int, dict]:
+    """The second table's fields per level, from a per-trial CSV."""
+    by_db: dict[int, list[dict[str, float]]] = defaultdict(list)
+    with open(path, newline="") as f:
+        for c in csv.DictReader(f):
+            by_db[int(c["esn0_db"])].append(
+                {
+                    "seed": int(c["seed"]),
+                    "t_sync": float(c["t_sync_s"]),
+                    "t_decl": float(c["t_decl_s"]),
+                    "t0": float(c["t0_s"]),
+                    "has_lag": int(c["has_lag"]),
+                    "sent": int(c["frames"]),
+                    "deliv": int(c["delivered"]),
+                    "lost_pre_sync": int(c["lost_before_sync"]),
+                    "no_out_after_sync": int(c["no_output_after_sync"]),
+                    "inv_after": int(c["inverted_after_decl"]),
+                }
+            )
+    out = {}
+    for db, ts in sorted(by_db.items()):
+        r = sync_fields(ts) | {"deliv_ok": True, "decl_ok": True}
+        r["fails"] = verdict(r)
+        out[db] = r
+    return out
+
+
+def print_sync_table(rows: dict[int, dict]) -> int:
+    """Print the second table and the verdict; return the exit status."""
+    print(
+        "| Es/N0 dB | lost | lost before sync | seeds | lost after sync "
+        "| t_sync p50 / p95 / max s | synced after T0 | declared after T0 "
+        "| no output after sync | never synced | verdict |"
+    )
+    print("|" + "---|" * 11)
+    for db, r in rows.items():
+        lost = int(r["sent"] - r["deliv"])
+        pre = int(r["lost_pre_sync"])
+        seeds = ", ".join(str(s) for s in r["pre_sync_seeds"]) or "-"
+        print(
+            f"| {db} | {lost} | {pre} | {seeds} | {lost - pre} "
+            f"| {r['t_sync_med']:.3f} / {r['t_sync_p95']:.3f} / "
+            f"{r['t_sync_max']:.3f} "
+            f"| {int(r['sync_after_t0'])} | {int(r['decl_after_t0'])} "
+            f"| {int(r['no_out_after_sync'])} | {r['never']} "
+            f"| {'FAIL: ' + '; '.join(r['fails']) if r['fails'] else 'PASS'} |"
+        )
+    failed = not rows or any(r["fails"] for r in rows.values())
+    print()
+    for db, r in rows.items():
+        for f in r["fails"]:
+            print(f"FAIL {db} dB: {f}")
+    print(f"verdict: {'FAIL' if failed else 'PASS'}")
+    return int(failed)
+
+
+def main(args: list[str]) -> int:
+    """Print both tables and the verdict; return the exit status."""
+    if args[:1] == ["--judge"]:
+        return print_sync_table(judge(args[1]))
     dirs = args
     if args[:1] == ["--per-trial"]:
         write_per_trial(args[1], args[2:])
@@ -479,25 +611,11 @@ def main(args: list[str]) -> None:
             f"| {r['t_sync_med']:.3f} |"
         )
     print()
-    print(
-        "| Es/N0 dB | lost | lost before sync | seeds | lost after sync "
-        "| t_sync p50 / p95 / max s | synced after T0 | declared after T0 |"
-    )
-    print("|" + "---|" * 8)
-    for db, r in rows.items():
-        lost = int(r["sent"] - r["deliv"])
-        pre = int(r["lost_pre_sync"])
-        seeds = ", ".join(str(s) for s in r["pre_sync_seeds"]) or "-"
-        print(
-            f"| {db} | {lost} | {pre} | {seeds} | {lost - pre} "
-            f"| {r['t_sync_med']:.3f} / {r['t_sync_p95']:.3f} / "
-            f"{r['t_sync_max']:.3f} "
-            f"| {int(r['sync_after_t0'])} | {int(r['decl_after_t0'])} |"
-        )
+    return print_sync_table(rows)
 
 
 if __name__ == "__main__":
     try:
-        main(sys.argv[1:])
+        sys.exit(main(sys.argv[1:]))
     except RefusedError as e:
         sys.exit(f"refused: {e}")

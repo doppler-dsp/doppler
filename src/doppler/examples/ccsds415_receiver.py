@@ -64,6 +64,9 @@ for fc in (2.2e9, 2.8e9):
         "doppler_rate": 11.0,
     }
     full = AsyncDsssReceiver(CODE, **point)
+    # The 415 view resolves the pi ambiguity from its own code-only window,
+    # on by default; the full receiver takes the same window to be one state.
+    full.configure_reference(window_len=275)
     assert Ccsds415Receiver(CODE, carrier_freq_hz=fc).get_state() == (
         full.get_state()
     ), fc

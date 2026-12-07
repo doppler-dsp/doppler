@@ -1310,6 +1310,42 @@ AsyncDsssReceiver_getprop_consumed (AsyncDsssReceiverObject *self,
       (unsigned long long)dp_async_dsss_receiver_get_consumed (self->handle));
 }
 static PyObject *
+AsyncDsssReceiver_getprop_window_len (AsyncDsssReceiverObject *self,
+                                      void *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyLong_FromUnsignedLongLong ((
+      unsigned long long)dp_async_dsss_receiver_get_window_len (self->handle));
+}
+static PyObject *
+AsyncDsssReceiver_getprop_polarity_known (AsyncDsssReceiverObject *self,
+                                          void *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyLong_FromLong (
+      (long)dp_async_dsss_receiver_get_polarity_known (self->handle));
+}
+static PyObject *
+AsyncDsssReceiver_getprop_polarity (AsyncDsssReceiverObject *self,
+                                    void *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyLong_FromLong (
+      (long)dp_async_dsss_receiver_get_polarity (self->handle));
+}
+static PyObject *
 AsyncDsssReceiver_getprop_rank (AsyncDsssReceiverObject *self,
                                 void                    *Py_UNUSED (closure))
 {
@@ -1649,6 +1685,18 @@ static PyGetSetDef AsyncDsssReceiver_getset[] = {
   { "consumed", (getter)AsyncDsssReceiver_getprop_consumed, NULL,
     "Inputs the last dp_async_dsss_receiver_steps() call took: its x_len, or "
     "0 when it held its input back.\n",
+    NULL },
+  { "window_len", (getter)AsyncDsssReceiver_getprop_window_len, NULL,
+    "The code-only reference's window: the `window_len` the last "
+    "dp_async_dsss_receiver_configure_reference() took, 0 when off.\n",
+    NULL },
+  { "polarity_known", (getter)AsyncDsssReceiver_getprop_polarity_known, NULL,
+    "Whether the code-only reference has found its window, so the outputs are "
+    "polarity-corrected.\n",
+    NULL },
+  { "polarity", (getter)AsyncDsssReceiver_getprop_polarity, NULL,
+    "The polarity the outputs are flipped by: +1, or -1 when the window "
+    "summed negative.\n",
     NULL },
   { "rank", (getter)AsyncDsssReceiver_getprop_rank, NULL,
     "Which surviving peak of a dwell the search takes; 0 = the strongest. Set "

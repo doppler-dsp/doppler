@@ -1542,6 +1542,46 @@ typedef enum
       const dp_async_dsss_receiver_state_t *state);
 
   /**
+   * @brief The code-only reference's window: the `window_len` the last
+   *        dp_async_dsss_receiver_configure_reference() took, 0 when off.
+   *
+   * In the blob (a reject key), so a restore reads back the window it was
+   * saved with.
+   *
+   * @param state  Must be non-NULL.
+   * @return Code-only symbols at a frame's start; 0 when the reference is
+   *         off.
+   */
+  size_t dp_async_dsss_receiver_get_window_len (
+      const dp_async_dsss_receiver_state_t *state);
+
+  /**
+   * @brief Whether the code-only reference has found its window, so the
+   *        outputs are polarity-corrected.
+   *
+   * Before the first window the outputs are not flipped, and this reads 0.
+   * It stays 1 once found: a later detection re-sets the polarity, it does
+   * not clear the flag.
+   *
+   * @param state  Must be non-NULL.
+   * @return 1 once a window has been found, else 0.
+   */
+  int dp_async_dsss_receiver_get_polarity_known (
+      const dp_async_dsss_receiver_state_t *state);
+
+  /**
+   * @brief The polarity the outputs are flipped by: +1, or -1 when the
+   *        window summed negative.
+   *
+   * Reads +1 before any window is found, when nothing is flipped.
+   *
+   * @param state  Must be non-NULL.
+   * @return +1 or -1.
+   */
+  int dp_async_dsss_receiver_get_polarity (
+      const dp_async_dsss_receiver_state_t *state);
+
+  /**
    * @brief Stream raw cf32 samples; emit demodulated symbols once tracking.
    *
    * **No symbol is dropped** while the code loop stays within its rate

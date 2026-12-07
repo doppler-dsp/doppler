@@ -2390,6 +2390,27 @@ dp_async_dsss_receiver_get_consumed (
   return state->consumed;
 }
 
+size_t
+dp_async_dsss_receiver_get_window_len (
+    const dp_async_dsss_receiver_state_t *state)
+{
+  return state->ref_win;
+}
+
+int
+dp_async_dsss_receiver_get_polarity_known (
+    const dp_async_dsss_receiver_state_t *state)
+{
+  return state->ref_known;
+}
+
+int
+dp_async_dsss_receiver_get_polarity (
+    const dp_async_dsss_receiver_state_t *state)
+{
+  return state->ref_pol;
+}
+
 int
 dp_async_dsss_receiver_seed_ok (const dp_async_dsss_receiver_state_t *state,
                                 double chip_phase, double doppler_hz_est)

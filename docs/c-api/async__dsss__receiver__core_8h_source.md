@@ -426,6 +426,15 @@ typedef enum
   size_t dp_async_dsss_receiver_get_consumed (
       const dp_async_dsss_receiver_state_t *state);
 
+  size_t dp_async_dsss_receiver_get_window_len (
+      const dp_async_dsss_receiver_state_t *state);
+
+  int dp_async_dsss_receiver_get_polarity_known (
+      const dp_async_dsss_receiver_state_t *state);
+
+  int dp_async_dsss_receiver_get_polarity (
+      const dp_async_dsss_receiver_state_t *state);
+
   size_t dp_async_dsss_receiver_steps (dp_async_dsss_receiver_state_t *state,
                                     const float _Complex *x, size_t x_len,
                                     float _Complex *out, size_t max_out);

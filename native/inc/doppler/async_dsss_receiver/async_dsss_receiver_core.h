@@ -458,18 +458,15 @@ extern "C"
 #define ASYNC_DSSS_RX_DEMOD_LOCK_THRESH 0.3
 
 /** Longest transition-free window the code-only reference detector scans,
- *  in decisions. configure_reference() scans min(window_len, this). The
- *  reason for 126 is the detection's latency: the statistic is only as
- *  strong as the decisions it counts, so the span bounds how many symbols
- *  into the window the detection lands. It does not bound reliability,
- *  which the threshold above sets. */
+ *  in decisions. configure_reference() scans min(window_len, this).
  *
  *  Why 126 and not the 275-symbol window: the span is the detection's
- *  LATENCY, and the statistic is only as strong as the decisions it counts.
+ *  latency, and the statistic is only as strong as the decisions it counts.
  *  A 126-decision span declares a window 126 symbols into the 275 of a 415
  *  frame, leaving 149 code-only symbols of the frame's polarity to be
  *  resolved before the payload starts. A longer span would detect later and
- *  no more reliably at the design point. */
+ *  no more reliably at the design point; the threshold above sets the
+ *  reliability. */
 #define ASYNC_DSSS_RX_REF_SPAN 126u
 /** Decision error probability the reference threshold is sized at.
  *

@@ -1,10 +1,13 @@
 /*
  * payload_ber_trial.c -- one trial of the payload-bit BER plan
- * (native/validation/lock_trials/PLAN_dttl_ber_5s.md, rev 2).
+ * (native/validation/lock_trials/PLAN_dttl_ber_5s.md, rev 4).
  *
  * One trial per call: --fc GHZ --esn0 DB --seed S [--secs 5] [--t0 1.333]
- * [--noiseless] [--slip K]. Prints the per-frame record as CSV on stdout
- * (a provenance comment line first) and a one-line summary on stderr.
+ * [--noiseless] [--slip K] [--no-acq] [--gap-kick D [--kick-periods N]]
+ * [--tau-trace FILE]. Prints the per-frame record as CSV on stdout (a
+ * provenance comment line first) and its summary on stderr: the frames
+ * delivered, the recovery verdict and the gap drift. Gates: --assert-clean,
+ * --assert-lost N, --assert-verdict NAME, --assert-slips N.
  *
  * The channel draw comes from the seed ALONE, so trial k has the same draw at
  * every SNR (plan §1, §2): f0 uniform +/-DP_CCSDS_415_SPAN_HZ, rate magnitude
@@ -27,10 +30,12 @@
  * recorded beside them. Each period's layout is checked against the bits it
  * carries, and a period whose TC frame cannot be placed whole is refused.
  * A frame is scored only if it is complete and starts at or after T0.
- * Receiver output j maps to truth symbol j + L, with ONE lag L fixed at lock
- * by a full-range search over the first second of output. A frame whose own
- * best lag differs from L is flagged. Bits are scored as delivered (the sign
- * of the real part); the complement's error count is recorded beside them.
+ * Receiver output j maps to truth symbol j + L. L at lock comes from a
+ * full-range search over the first second of output; each frame is then
+ * read at its own lag, tracked from the last placed frame's (PBT_LAG_LOCAL
+ * says why, and that it is the meter's one declared deviation). A frame
+ * whose lag moved is flagged. Bits are scored as delivered (the sign of the
+ * real part); the complement's error count is recorded beside them.
  */
 #include "async_dsss_receiver_common.h"
 #include "doppler/async_dsss_receiver/async_dsss_receiver_core.h"
@@ -67,7 +72,23 @@ enum
    symbols covers a 5 s trial with room to spare. */
 #define PBT_LAG_MAX 20000L
 #define PBT_LAG_WIN 3000u /* outputs in the lock-time search: 1 s */
-#define PBT_LAG_LOCAL 4L  /* per-frame lag search half-width */
+/* The frame alignment (plan §3), the meter's one declared deviation: each
+   frame is scored at its OWN lag, searched within +-PBT_LAG_LOCAL symbols
+   of the last placed frame's lag, a flywheel on the truth. Where a frame
+   starts is given rather than found, because finding the 16-bit start
+   sequence at 4 dB is that marker's detection rate, not this receiver's
+   (exact on (1 - Pb)^16 = 72 % of frames at Pb 0.02). A frame is placed
+   when its payload's error rate at the best lag in the window, undelivered
+   bits counted as errors, is under the sound bound (PBT_SOUND_DB); a scored
+   frame that is not placed is LOST, and the flywheel keeps the last placed
+   lag. The window: the lag moves only by a whole-symbol slip, and over the
+   400 scored periods of the kick grid (seeds 980003-980007, kicks 0 to 0.3,
+   with and without the acquisition sequence, plan §3) no period moved by
+   more than one symbol net; +-4 is four times that. Pinned by
+   payload_ber_slip_count (a slip in the gap: every frame delivered) and
+   payload_ber_mapping_slip (a slip mid-payload: that frame lost, the rest
+   delivered). */
+#define PBT_LAG_LOCAL 4L
 /* The disturbed-gap case (--gap-kick D): the demodulator's timing
    integrator is offset over truth symbols [PBT_KICK_ON, PBT_KICK_OFF) of
    each period's gap, inside the 275 symbols with no data
@@ -484,23 +505,20 @@ main (int argc, char **argv)
           }
       }
 
-  /* Truth symbol -> output sign, through the fixed lag. 0: no output mapped.
-   */
-  float *sym_s = dp_xmalloc ((size_t)n_sym * sizeof *sym_s);
-  for (long n = 0; n < n_sym; n++)
-    sym_s[n] = 0.0f;
-  if (has_L)
-    for (size_t j = 0; j < n_out; j++)
-      {
-        const long n = (long)j + L;
-        if (n >= 0 && n < n_sym)
-          sym_s[n] = sgn[j];
-      }
+  /* The trial's orientation, from the sign of the agreement at lock: a
+     frame is read in it, so a frame's error rate past one half is its
+     errors, not its complement's. */
+  const int inv = has_L
+                  && agree (&air, cls, n_sym, sgn, n_out, j_lock,
+                            j_lock + PBT_LAG_WIN, L)
+                         < 0.0;
 
   const double chip_rate = dp_ccsds_415_chip_rate (fc);
   const double drift_chips
       = chip_rate * (f0 * secs + rate * secs * secs / 2.0) / fc;
   const double Pb = dp_ber_theory_ser (2, pow (10.0, esn0 / 10.0));
+  const double p_sound
+      = dp_ber_theory_ser (2, pow (10.0, (esn0 - PBT_SOUND_DB) / 10.0));
 
   printf ("# harness=%s build=%s host=%s argv=\"", h_sha, b_sha, host);
   for (int i = 0; i < argc; i++)
@@ -519,11 +537,12 @@ main (int argc, char **argv)
           "sync_flag_frac,"
           "lag_frame,lag_flag,n_mapped,n_first_bits,n_first_errors,"
           "n_first_mapped,octets,period_len,n_acq_bits,n_acq_errors,"
-          "n_acq_mapped,n_slips,slip_net,gap_drift\n");
+          "n_acq_mapped,n_slips,slip_net,gap_drift,delivered,payload_errors,"
+          "start_errors\n");
 
-  /* Accumulators for the mapping assertions (--assert-clean, --assert-slip).
+  /* Accumulators for the clean mapping's assertion (--assert-clean).
    */
-  size_t a_err = 0, a_flag = 0, a_burst = 0, a_burst_flag = 0;
+  size_t a_err = 0, a_flag = 0;
   /* The recovery verdicts' sums over scored frames: all delivered bits and
      errors, and the first-N subset of each. */
   size_t r_map = 0, r_err = 0, r_fmap = 0, r_ferr = 0;
@@ -531,6 +550,12 @@ main (int argc, char **argv)
      their net (each step of 0 adds a symbol, each step of 2 drops one). */
   size_t r_slips = 0;
   long   r_net   = 0;
+  /* Frames: scored, delivered, the delivered frames' payload bits and
+     errors (in the trial's orientation, undelivered bits errors), and the
+     start sequence read at each scored frame's lag: exact, within 2. */
+  size_t d_sent = 0, d_deliv = 0, d_bits = 0, d_err = 0;
+  size_t d_st0 = 0, d_st2 = 0;
+  long   L_prev  = L; /* the flywheel: the last placed frame's lag */
   size_t r_gd_n  = 0; /* scored gaps with a drift, its sum of squares, */
   double r_gd_ss = 0.0, r_gd_max = 0.0; /* and its largest magnitude */
 
@@ -546,21 +571,70 @@ main (int argc, char **argv)
       const double   t_end
           = s1 == UINT64_MAX ? NAN : (double)s1 / DP_CCSDS_415_FS;
 
+      /* The frame's own lag, searched about the flywheel's, from the
+         outputs that fall in its symbols, and the lock flag's fraction over
+         those outputs. */
+      size_t lf_j0 = 0, lf_j1 = 0, lock_n = 0, out_n = 0;
+      for (size_t j = 0; has_L && j < n_out; j++)
+        {
+          const long n = (long)j + L_prev;
+          if (n < p0 || n >= p1)
+            continue;
+          if (out_n == 0)
+            lf_j0 = j;
+          lf_j1 = j + 1;
+          out_n++;
+          lock_n += lock_j[j];
+        }
+      long lag_frame = L_prev;
+      int  lag_flag  = 0;
+      if (out_n > 0)
+        {
+          double bestf = -1.0;
+          for (long c = L_prev - PBT_LAG_LOCAL; c <= L_prev + PBT_LAG_LOCAL;
+               c++)
+            {
+              const double a = fabs (
+                  agree (&air, cls, n_sym, sgn, n_out, lf_j0, lf_j1, c));
+              if (a > bestf)
+                {
+                  bestf     = a;
+                  lag_frame = c;
+                }
+            }
+          lag_flag = lag_frame != L_prev;
+        }
+        /* The output sign for truth symbol n at the frame's lag; 0: none. */
+#define PBT_SIGN(n)                                                           \
+  (has_L && (n) - lag_frame >= 0 && (size_t)((n) - lag_frame) < n_out         \
+       ? sgn[(n) - lag_frame]                                                 \
+       : 0.0f)
       /* The period's TC-frame symbols, and what the receiver mapped to them;
          its acquisition sequence's beside them. */
       size_t n_pb = 0, n_err = 0, n_map = 0, run = 0, run_max = 0;
       size_t f_pb = 0, f_err = 0, f_map = 0; /* the first N TC symbols */
       size_t q_pb = 0, q_err = 0, q_map = 0; /* the acquisition sequence */
+      size_t g_pb = 0, g_err = 0, g_map = 0; /* the start sequence */
       for (long n = p0; n < p1 && n < n_sym; n++)
         {
           if (cls[n] == PBT_ACQ)
             {
               q_pb++;
-              if (sym_s[n] != 0.0f)
+              if (PBT_SIGN (n) != 0.0f)
                 {
                   q_map++;
                   q_err += (dp_air_symbol_bit (&air, 0, n) > 0)
-                           != (sym_s[n] > 0.0f);
+                           != (PBT_SIGN (n) > 0.0f);
+                }
+            }
+          if (cls[n] == PBT_START)
+            {
+              g_pb++;
+              if (PBT_SIGN (n) != 0.0f)
+                {
+                  g_map++;
+                  g_err += (dp_air_symbol_bit (&air, 0, n) > 0)
+                           != (PBT_SIGN (n) > 0.0f);
                 }
             }
           if (cls[n] != PBT_TC)
@@ -571,7 +645,7 @@ main (int argc, char **argv)
           const int first = n_pb < first_n;
           n_pb++;
           f_pb += first;
-          if (sym_s[n] == 0.0f)
+          if (PBT_SIGN (n) == 0.0f)
             {
               run = 0; /* no output for this symbol */
               continue;
@@ -579,7 +653,7 @@ main (int argc, char **argv)
           n_map++;
           f_map += first;
           const int bit = dp_air_symbol_bit (&air, 0, n) > 0;
-          const int got = sym_s[n] < 0.0f; /* 1 - 2b: negative is bit 1 */
+          const int got = PBT_SIGN (n) < 0.0f; /* 1 - 2b: negative is bit 1 */
           if (bit != got)
             {
               n_err++;
@@ -611,37 +685,15 @@ main (int argc, char **argv)
           reason = "no_output";
         }
 
-      /* The frame's own lag, from the outputs that fall in its symbols, and
-         the lock flag's fraction over those outputs. */
-      size_t lf_j0 = 0, lf_j1 = 0, lock_n = 0, out_n = 0;
-      for (size_t j = 0; has_L && j < n_out; j++)
-        {
-          const long n = (long)j + L;
-          if (n < p0 || n >= p1)
-            continue;
-          if (out_n == 0)
-            lf_j0 = j;
-          lf_j1 = j + 1;
-          out_n++;
-          lock_n += lock_j[j];
-        }
-      long lag_frame = L;
-      int  lag_flag  = 0;
-      if (out_n > 0)
-        {
-          double bestf = -1.0;
-          for (long c = L - PBT_LAG_LOCAL; c <= L + PBT_LAG_LOCAL; c++)
-            {
-              const double a = fabs (
-                  agree (&air, cls, n_sym, sgn, n_out, lf_j0, lf_j1, c));
-              if (a > bestf)
-                {
-                  bestf     = a;
-                  lag_frame = c;
-                }
-            }
-          lag_flag = lag_frame != L;
-        }
+#undef PBT_SIGN
+      /* Placed: the payload, read in the trial's orientation with its
+         undelivered bits as errors, under the sound bound. */
+      const size_t e_o    = (inv ? n_map - n_err : n_err) + (n_pb - n_map);
+      const int    placed = n_pb > 0 && (double)e_o <= p_sound * (double)n_pb;
+      const int    deliv  = scored && placed;
+      const size_t g_o    = (inv ? g_map - g_err : g_err) + (g_pb - g_map);
+      if (placed)
+        L_prev = lag_frame;
       const double frac    = out_n ? (double)lock_n / (double)out_n : NAN;
       size_t       n_slips = 0;
       long         net     = 0;
@@ -678,6 +730,15 @@ main (int argc, char **argv)
               if (fabs (gap_drift) > r_gd_max)
                 r_gd_max = fabs (gap_drift);
             }
+          d_sent++;
+          d_deliv += deliv;
+          if (deliv)
+            {
+              d_bits += n_pb;
+              d_err += e_o;
+            }
+          d_st0 += g_o == 0;
+          d_st2 += g_o <= 2;
           r_slips += n_slips;
           r_net += net;
           a_err += n_err;
@@ -686,37 +747,24 @@ main (int argc, char **argv)
           r_err += n_err;
           r_fmap += f_map;
           r_ferr += f_err;
-          if (n_err * 4 > n_map)
-            { /* a burst: more than a quarter of the frame's bits wrong */
-              a_burst++;
-              a_burst_flag += lag_flag;
-            }
         }
       printf ("%ld,%.6f,%d,%s,%zu,%zu,%zu,%zu,%.6g,%.4f,%ld,%d,%zu,%zu,%zu,"
-              "%zu,%zu,%zu,%zu,%zu,%zu,%zu,%ld,%.4f\n",
+              "%zu,%zu,%zu,%zu,%zu,%zu,%zu,%ld,%.4f,%d,%zu,%zu\n",
               k, t_start, scored, reason, n_pb, n_err, n_map - n_err, run_max,
               (double)n_map * Pb, frac, lag_frame, lag_flag, n_map, f_pb,
               f_err, f_map, pd.octets[k], pd.period_len[k], q_pb, q_err, q_map,
-              n_slips, net, gap_drift);
+              n_slips, net, gap_drift, deliv, e_o, g_o);
       if (s1 == UINT64_MAX)
         break;
     }
 
-  /* The mapping gates (plan §4). The clean trial must score zero errors and
-     flag no scored frame; the slipped trial must show bursts, every burst
-     frame flagged. */
+  /* The clean mapping's gate (plan §4): zero errors and no scored frame's
+     lag moved. A slip's gate is --assert-lost, below. */
   int fail = 0;
   if (has_flag (argc, argv, "--assert-clean") && (a_err || a_flag))
     {
       fprintf (stderr, "ASSERT clean: errors=%zu flagged=%zu\n", a_err,
                a_flag);
-      fail = 1;
-    }
-  if (has_flag (argc, argv, "--assert-slip")
-      && !(a_burst > 0 && a_burst == a_burst_flag && a_err > 0))
-    {
-      fprintf (stderr, "ASSERT slip: errors=%zu bursts=%zu flagged=%zu\n",
-               a_err, a_burst, a_burst_flag);
       fail = 1;
     }
   /* The recovery verdicts (plan §3, amendment D): the first N payload
@@ -731,8 +779,6 @@ main (int argc, char **argv)
   const double p_rest
       = r_map > r_fmap ? (double)(r_err - r_ferr) / (double)(r_map - r_fmap)
                        : NAN;
-  const double p_sound
-      = dp_ber_theory_ser (2, pow (10.0, (esn0 - PBT_SOUND_DB) / 10.0));
   const int verdict = r_slips                                ? 3
                       : !(p_rest <= p_sound)                 ? 2
                       : !(p_first <= PBT_POS_RATIO * p_rest) ? 1
@@ -742,6 +788,39 @@ main (int argc, char **argv)
            "(sound under %.4g)\n",
            pbt_verdicts[verdict], r_slips, r_net, first_n, p_first, p_rest,
            p_sound);
+  /* The frames delivered (plan §3): the owner's "sync word found, payload
+     extracted", at the frame's own lag. The start sequence read there is
+     set beside what its 16 bits give at the delivered frames' own error
+     rate p: exact on (1 - p)^16 of frames, within 2 on the binomial's
+     first three terms. A shortfall against that is the receiver's. */
+  const double p_d = d_bits ? (double)d_err / (double)d_bits : NAN;
+  double       b2 = 0.0, b0 = 0.0, c = 1.0;
+  for (unsigned e = 0; e <= 2u; e++)
+    {
+      const double t
+          = c * pow (p_d, (double)e)
+            * pow (1.0 - p_d, (double)(DP_CCSDS_415_START_BITS - e));
+      b0 += e == 0 ? t : 0.0;
+      b2 += t;
+      c = c * (double)(DP_CCSDS_415_START_BITS - e) / (double)(e + 1u);
+    }
+  fprintf (stderr,
+           "frames: sent %zu, delivered %zu, lost %zu, ber over delivered "
+           "%.4g; start sequence exact %zu (expect %.1f), within 2 %zu "
+           "(expect %.1f)\n",
+           d_sent, d_deliv, d_sent - d_deliv, p_d, d_st0, b0 * (double)d_sent,
+           d_st2, b2 * (double)d_sent);
+  /* --assert-lost N: scored frames not delivered. Its pins are a slip in
+     the gap (every frame delivered) and a slip mid-payload (that frame
+     lost, the rest delivered). */
+  for (int i = 1; i + 1 < argc; i++)
+    if (strcmp (argv[i], "--assert-lost") == 0
+        && d_sent - d_deliv != (size_t)strtoul (argv[i + 1], NULL, 10))
+      {
+        fprintf (stderr, "ASSERT lost: %s, read %zu of %zu\n", argv[i + 1],
+                 d_sent - d_deliv, d_sent);
+        fail = 1;
+      }
   fprintf (stderr, "gap drift: rms %.4g, max %.4g symbol over %zu gaps\n",
            r_gd_n ? sqrt (r_gd_ss / (double)r_gd_n) : NAN, r_gd_max, r_gd_n);
   for (int i = 1; i + 1 < argc; i++)

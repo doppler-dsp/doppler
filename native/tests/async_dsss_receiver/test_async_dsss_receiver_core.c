@@ -8091,7 +8091,7 @@ _ref_run (const uint8_t *code, const uint8_t *bits, size_t n_sym, double sign,
                           : 0;
   double      *dsym = malloc (n_sym * sizeof *dsym);
   for (size_t i = 0; i < n_sym; i++)
-    dsym[i] = 2.0 * (double)bits[i] - 1.0; /* the output: bit 1 positive */
+    dsym[i] = 1.0 - 2.0 * (double)bits[i]; /* the library's 1 - 2b */
   double ber = NAN;
   if (k_det && k_det < n_out && base + k_det < n_sym)
     ber = _ref_raw_ber (syms + k_det, n_out - k_det, dsym + base + k_det,
@@ -8334,11 +8334,11 @@ _test_reference_pi_flip_survives_a_split (void)
 /* The bound the header states: a run of identical decisions at least span
  * long is taken for a window. A payload of all ones has no window in it, and
  * a receiver that holds a window takes it for one: its outputs are flipped
- * from the detection on, so nearly every output after it reads -1, whichever
- * way the carrier locked. A caller that configured no window is not flipped,
- * and there the outputs keep their raw sign. The seed is one whose raw
- * outputs read positive, so a flip is visible: unflipped they would read
- * mostly positive, flipped mostly negative. */
+ * from the detection on, so nearly every output after it reads +1, whichever
+ * way the carrier locked (all ones is bit 1, which reads -1 under 1 - 2b).
+ * A caller that configured no window is not flipped, and there the outputs
+ * keep their raw sign. The seed is one whose raw outputs read negative, so a
+ * flip is visible: unflipped they would read mostly negative. */
 static int
 _test_reference_run_of_ones_is_taken_for_a_window (void)
 {
@@ -8352,9 +8352,9 @@ _test_reference_run_of_ones_is_taken_for_a_window (void)
   size_t          pre = 0, tot = 0;
   uint32_t        seed = 0x51ced00du;
   double          sgn  = 1.0; /* the carrier sign the seed's outputs read by */
-  int             raw_pos = 0;
-  for (uint32_t sd = 0x51ced00du; sd < 0x51ced00du + 4u && !raw_pos; sd++)
-    for (int sp = 0; sp < 2 && !raw_pos; sp++)
+  int             raw_neg = 0;
+  for (uint32_t sd = 0x51ced00du; sd < 0x51ced00du + 4u && !raw_neg; sd++)
+    for (int sp = 0; sp < 2 && !raw_neg; sp++)
       {
         seed = sd;
         sgn  = sp ? -1.0 : 1.0;
@@ -8365,14 +8365,14 @@ _test_reference_run_of_ones_is_taken_for_a_window (void)
         dp_async_dsss_receiver_state_t *rx = _ref_rx_make (code);
         DP_REQUIRE (rx != NULL);
         const size_t n   = _ref_feed (rx, x, 0, tot, out, tot);
-        size_t       pos = 0;
+        size_t       neg = 0;
         for (size_t k = 0; k < n; k++)
-          pos += crealf (out[k]) > 0.0f;
-        raw_pos = n > 0 && pos * 10 >= n * 9; /* raw outputs mostly positive */
+          neg += crealf (out[k]) < 0.0f;
+        raw_neg = n > 0 && neg * 10 >= n * 9; /* raw outputs mostly negative */
         dp_async_dsss_receiver_destroy (rx);
         free (x);
       }
-  DP_REQUIRE (raw_pos);
+  DP_REQUIRE (raw_neg);
 
   for (int on = 0; on < 2; on++)
     {
@@ -8397,11 +8397,11 @@ _test_reference_run_of_ones_is_taken_for_a_window (void)
         }
       if (on)
         {
-          size_t neg_after = 0;
+          size_t pos_after = 0;
           DP_CHECK (k_det > 0 && k_det < n_all);
           for (size_t k = k_det; k < n_all; k++)
-            neg_after += crealf (out[k]) < 0.0f;
-          DP_CHECK (n_all > k_det && neg_after * 10 >= (n_all - k_det) * 9);
+            pos_after += crealf (out[k]) > 0.0f;
+          DP_CHECK (n_all > k_det && pos_after * 10 >= (n_all - k_det) * 9);
         }
       else
         {

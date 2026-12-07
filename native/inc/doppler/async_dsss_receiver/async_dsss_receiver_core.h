@@ -2232,13 +2232,12 @@ typedef enum
    * `min(window_len, 126)` symbols are counted for transitions, and a count
    * below the threshold sized by dp_det_transition_threshold() at a
    * decision error of 0.019 and a 5e-4 target declares a window. The
-   * polarity is the negative of the sign of the summed real parts over that
-   * same span, and the receiver's outputs from there on are multiplied by
-   * it. The window is data bit 0 and an output of bit 1 reads positive, so
-   * a window that sums positive is an inverted lock and is flipped back; an
-   * upright lock reads its window negative and is left alone. It is
-   * recomputed at every detection and held in between, so `polarity_known`
-   * is false, and outputs unflipped, until the first window is found.
+   * polarity is the sign of the summed real parts over that same span, and
+   * the receiver's outputs from there on are multiplied by it. The window is
+   * data bit 0, which the library's 1 - 2b map reads +1, so a window that
+   * sums negative is an inverted lock. It is recomputed at every detection
+   * and held in between, so `polarity_known` is false, and outputs
+   * unflipped, until the first window is found.
    *
    * A decision is one output of the receiver, which emits one output per
    * symbol.

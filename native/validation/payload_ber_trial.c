@@ -112,7 +112,8 @@ sample_of_symbol (const dp_air_t *air, long target, uint64_t n_max)
 }
 
 /* Agreement of outputs [j0, j1) with the truth's payload bits at lag L: the
-   sum of sign(out_j) * (+1 for bit 1, -1 for bit 0), over payload symbols
+   sum of sign(out_j) * (+1 for bit 0, -1 for bit 1: the library's 1 - 2b,
+   the convention of dp_bin_to_nrz), over payload symbols
    only. dp_air_symbol_bit returns 0 or 1 for a payload symbol and 0 for a
    code-only one, which dp_air_frame_class separates. */
 static double
@@ -125,7 +126,7 @@ agree (const dp_air_t *air, const float *sgn, size_t n_out, size_t j0,
       const long n = (long)j + L;
       if (n < 0 || dp_air_frame_class (air, 0, n) != 0)
         continue;
-      acc += (double)sgn[j] * (dp_air_symbol_bit (air, 0, n) > 0 ? 1.0 : -1.0);
+      acc += (double)sgn[j] * (dp_air_symbol_bit (air, 0, n) > 0 ? -1.0 : 1.0);
     }
   return acc;
 }
@@ -379,7 +380,7 @@ main (int argc, char **argv)
           n_map++;
           f_map += first;
           const int bit = dp_air_symbol_bit (&air, 0, n) > 0;
-          const int got = sym_s[n] > 0.0f;
+          const int got = sym_s[n] < 0.0f; /* 1 - 2b: negative is bit 1 */
           if (bit != got)
             {
               n_err++;

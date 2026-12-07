@@ -578,7 +578,12 @@ A frame opens with `window_len` code-only symbols (the code alone, data bit 0), 
 A decision is one output of the receiver, which emits one output per symbol.
 
 
-Bound, stated not hidden: a run of at least `window` identical decisions (idle fill, unrandomised data) has the same zero transitions as the code window, so it is declared as one, and the polarity it sets is the sign of that run. It holds until the next window is declared; a true window re-declares it within one frame. Random payload has about half its pairs transitioning, far above the threshold, and never declares. The 415 payload's randomisation is not checked here, so a constant run is a bounded, not an excluded, case. Gating the declaration on the frame position is the fix if a run of that length can occur (issue to be filed).
+The bound. The receiver knows only "a data-free window of N symbols", so it cannot tell a code window from payload with the same run, and it does not try: any run of identical decisions at least `span` long is taken as a window. Three cases follow from that.
+* A run of zeros is harmless: it has the sign the gap has, so the polarity it sets is the one the frame had.
+* A run of ones of at least `span` decisions inverts the output until the next window is declared.
+* Random payload has about half its pairs transitioning, far above the threshold, and never declares. The span is the design choice that sets how long a run it takes, so it is measured, not argued. Gating the declaration on the frame position was considered and refused: it needs the frame period, which varies with the data length and the user's framing, and it would tie the receiver to one frame layout.
+
+
 
 
 

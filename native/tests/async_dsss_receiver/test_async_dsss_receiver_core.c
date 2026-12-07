@@ -8495,7 +8495,7 @@ _test_reference_second_detection_resets_the_sign (void)
 static int
 _test_reference_a_low_lock_keeps_the_polarity (void)
 {
-  const size_t sf = 1023, step = 1023 * 2, n_sym = 600, silence = 60000;
+  const size_t sf = 1023, step = 1023 * 2, n_sym = 600, silence = 600000;
   const size_t window = DP_CCSDS_415_CODE_ONLY_SYM;
   uint8_t     *code   = malloc (sf);
   dp_dsss_gold_1023 (code);
@@ -8508,11 +8508,16 @@ _test_reference_a_low_lock_keeps_the_polarity (void)
   DP_REQUIRE (dp_async_dsss_receiver_configure_reference (rx, window)
               == DP_OK);
 
-  const size_t    cap         = tot + silence + step;
-  float _Complex *out         = malloc (cap * sizeof *out);
-  float _Complex *z           = calloc (silence, sizeof *z);
-  size_t          n           = 0;
-  int             locked_seen = 0, dropped = 0;
+  const size_t    cap = tot + silence + step;
+  float _Complex *out = malloc (cap * sizeof *out);
+  /* Noise alone at the design C/N0: no carrier, so the locks fall. About
+     100 ms at this rate, past the measured worst dropout. */
+  float _Complex *z  = calloc (silence, sizeof *z);
+  const double    fs = dp_ccsds_415_chip_rate (DP_CCSDS_415_FC_HI) * 2.0;
+  dp_dsss_add_awgn (z, silence, fs,
+                    dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB), 0x5c1u);
+  size_t n           = 0;
+  int    locked_seen = 0, dropped = 0;
 
   /* The signal, chunk by chunk, until the window resolves; the lock must
      have been up at some point, or the stretch below proves nothing. */

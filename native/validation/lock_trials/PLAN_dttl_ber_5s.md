@@ -1,8 +1,12 @@
-# DTTL payload-bit errors per frame, 5 s trials, 4/6/8/10 dB (plan, rev 3)
+# DTTL frames delivered and payload-bit errors, 20 s trials, 4/6/8/10 dB (plan, rev 4)
 
-Status: rev 3, amendment D folded in (12-06). Not citable until the run is
-on a pushed build with DTTL as the declared detector (3b-ii) and polarity
-resolved (#3580). DTTL only: the Gardner arm is dropped by owner direction
+Status: rev 4 (12-07). The acceptance is frames delivered, by owner
+direction (12-07): "slips that don't affect the payload - i.e. sync-word
+found, payload extracted - don't matter". The run is ONE arm, undisturbed,
+20 s trials (owner-approved for this run, sharded across two boxes); the
+file keeps its rev 1 name. Not citable until the run is on the assembled
+train's head (#3582, #3583, #3584): DTTL as the declared detector and
+polarity resolved. DTTL only: the Gardner arm is dropped by owner direction
 (12-06). Harness: `payload_ber_trial.c`, summary:
 `lock_trials/summarize_payload_ber.py`, launcher:
 `lock_trials/run_payload_ber_shard.sh`.
@@ -152,23 +156,46 @@ it back), and it is measured directly:
     | 0.2 symbol | 4 recovered, 1 slipped (980006) | 5 slipped                                       |
     | 0.3 symbol | 5 slipped                       | 5 slipped                                       |
 
-    The gates' seed reads 0.66 and 2.1, first N over rest. Two findings
-    beyond the gates: without the acquisition sequence, seed 980006 slips
-    with no kick at all; and at 0.3 symbol with it, two seeds slip in pairs
-    that net to zero with the rest of the frame under the sound bound,
-    which the precedence calls slipped. The 400-trial run carries the
-    slipped column; a kicked arm at 0.2 and 0.3 symbol runs beside it.
+    The gates' seed reads 0.66 and 2.1, first N over rest. The kick gates
+    are the recovery meter's failing case and nothing more: the run has no
+    kicked arm. Undisturbed, the link itself puts 0.09 symbol rms and up to
+    0.28 on the loop across a gap at 4 dB (the `gap_drift` column, D9 §3).
+
+- **Frames delivered (rev 4, the acceptance).** Per scored frame, the owner's
+    "sync word found, payload extracted": the frame is read at its own lag
+    (§4) and DELIVERED when its payload's error rate, in the trial's
+    orientation with undelivered bits as errors, is under the sound bound.
+    A scored frame not delivered is LOST. The run reports frames sent,
+    delivered, the error rate over delivered frames, and the start sequence
+    read at each frame's lag (exact, within 2 bit errors) against the
+    binomial's expectation at the trial's own delivered rate. A slip in the
+    gap or the dot pattern costs no frame; a slip inside a frame's payload
+    loses that frame. Slipped and `gap_drift` are diagnostics, not verdicts.
 
 ## 4. Mapping (defined, not left to the receiver)
 
-- Truth symbol index s maps to a receiver output index s + lag, where lag is
-    fixed per trial at lock.
-- Per frame, the lag the frame would choose is also recorded. A frame whose
-    lag differs from the lock lag is flagged, so a slip shows as a burst and is
-    never silently re-aligned.
-- Mapping proof: the whole-frame decision check on ONE noiseless trial must
-    PASS on the clean mapping and FAIL on the same trial with a one-symbol slip
-    injected. One passing trial proves nothing without the failing one.
+- Truth symbol index s maps to a receiver output index s + lag. The lag at
+    lock comes from a search over the first second after sync.
+- Each frame is read at its OWN lag: the best within +-4 symbols of the
+    last placed frame's lag, a flywheel on the truth. A frame is placed
+    when its payload is under the sound bound at that lag; the flywheel
+    keeps the last placed lag across a lost frame. A frame whose lag moved
+    is flagged (`lag_flag`).
+- **The one declared deviation**: where a frame starts is given, not found.
+    A user's frame sync searches for the 16-bit start sequence, and at 4 dB
+    that marker alone is found exact on (1 - Pb)^16 = 72 % of frames; a
+    blind search cannot hold a 1e-3 false-frame rate over even 64 bits
+    (`SyncFinder.max_errors_for`). Searching would measure the marker, not
+    this receiver; the start sequence's read is reported beside the
+    expectation instead (§3).
+- The window: the lag moves only by a whole-symbol slip, and no scored
+    period of the kick grid (400, kicks 0 to 0.3) moved by more than one
+    symbol net; +-4 is four times that.
+- Mapping proofs, each with its failing case: the clean noiseless trial
+    scores zero errors and moves no lag (`payload_ber_mapping_clean`); one
+    output dropped mid-payload loses that frame and the next is delivered
+    (`payload_ber_mapping_slip`); a whole-symbol slip in a gap loses no
+    frame (`payload_ber_slip_count`).
 
 ## 5. Per-frame record (the raw data; the decision metric)
 
@@ -180,7 +207,10 @@ a trial carried), n_acq_bits, n_acq_errors, n_acq_mapped, longest_error_run,
 sync_flag_frac, floor_n_Pb (n_payload_bits times Pb at the
 measured Es/N0, from dp_ber_theory_ser), lag_lock, lag_frame, lag_flag,
 err_if_complemented, polarity_resolved, drift_chips, sync_time_s, noise_seed,
-channel draw (f0, rate, fc, frame_off), box, build SHA, harness SHA, command.
+channel draw (f0, rate, fc, frame_off), box, build SHA, harness SHA, command;
+and (rev 4) n_slips, slip_net and gap_drift from the strobe trace,
+delivered, payload_errors (in the trial's orientation, undelivered bits
+errors) and start_errors (the start sequence at the frame's lag).
 
 The complement column shows whether the bits scored better inverted, so an
 inverted lock reads as an inversion and not as noise (item 2).
@@ -194,6 +224,10 @@ Whether the receiver resolves polarity at all is to be measured in the
 first runs and stated; until then the plan makes no claim.
 
 ## 7. Summary per SNR (a summary, not the raw record)
+
+First (rev 4): frames sent, delivered, the error rate over delivered frames
+with its interval, and the start sequence's exact and within-2 reads
+against their expectation. Then:
 
 Errors, bits, BER with a 95% interval, next to the theory BER. The
 interval is a cluster bootstrap over TRIALS (10,000 resamples, ratio of
@@ -219,17 +253,18 @@ at one bit a symbol):
 
 ## 8. Trial length against the question (item 5, amendment B)
 
-Each trial: 5 s draw. A period averages 4,547 symbols (1.52 s) and 4,128
-scored TC bits, and its length varies, so the number of complete post-T0
-periods a trial holds varies too:
+Each trial: 20 s draw (rev 4; 5 s before). A period averages 4,547 symbols
+(1.52 s) and 4,128 scored TC bits, and its length varies, so the number of
+complete post-T0 periods a trial holds varies too. Estimated from those
+averages, not measured; the run's own `frames` column is the measurement:
 
-- Periods after T0 = 1.333 s that end by 5 s: about 1.4 on average.
-- Scored bits per trial: about 5,800; per SNR, 100 trials, about 580,000.
-- First-N bits per trial: about 80, against about 590 on the 1000-symbol
-    frame, so the first-N interval is about 2.7 times wider at equal trials.
+- Periods after T0 = 1.333 s that end by 20 s: about 11 on average
+    ((20 - 1.333) / 1.52, less the one the trial end cuts off).
+- Scored bits per trial: about 45,000; per SNR, 100 trials, about 4.5
+    million.
+- First-N bits per trial: about 650.
 
-This sizes the BER: at 10 dB (about 3.9e-6) that is about 2 errors, so the
-10 dB interval is wide.
+This sizes the BER: at 10 dB (about 3.9e-6) that is about 18 errors.
 
 This does NOT size a grace period. With zero drop events in about 400 s, the
 95% upper bound on a drop rate is about 3/400 = 7.5e-3 per second. A grace
@@ -254,6 +289,14 @@ that ran. Runs on the exp build are labelled NOT CITABLE.
 
 ## Launch
 
+One arm, undisturbed: seeds 980000-980049 on swiftgo-ai9465 and
+980050-980099 on cachyos-x8664-ai465, both GCC 16.2.1, `SECS=20`, no
+TRIAL_ARGS, each box running nothing else. Before the shards: one seed run
+on both boxes, its record byte-identical. The committed record is one CSV
+row per trial (`summarize_payload_ber.py --per-trial FILE`), the two
+MANIFESTs, the command and the summary table, under
+`lock_trials/data/dttl20s/`; the per-period records stay on the boxes.
+
 Each box runs `run_payload_ber_shard.sh OUTDIR FIRST LAST` over its seed
 range, with LT_HOST, LT_HARNESS_SHA and LT_BUILD_SHA set (SECS for the trial
 length, TRIAL_ARGS for an arm); the trial refuses without them, and refuses
@@ -261,5 +304,5 @@ an `--fc` other than 2.2 or 2.8 GHz. Each shard writes a MANIFEST naming its
 box, compiler, commit, seeds and arguments. Shards from two boxes pool only
 after one seed's record is byte-identical on both. `summarize_payload_ber.py DIR...`
 prints the table and refuses records that mix harness, build, T0 or trial
-length, or repeat a (seed, dB) pair. The citable run waits for 3b-ii and
-#3580 on a pushed build.
+length, or repeat a (seed, dB) pair. The citable run is on the assembled
+train's head.

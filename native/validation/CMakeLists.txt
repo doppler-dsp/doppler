@@ -673,16 +673,19 @@ target_link_libraries(validate_payload_ber_trial
 dp_gnu_compile_options(validate_payload_ber_trial
                        PRIVATE -O3 -funroll-loops)
 
-# The mapping proof as a gate (plan §4): noiseless seed 970000 at 10 dB. The
-# clean mapping must score zero errors and flag nothing; a one-symbol slip at
-# output 4000 (after T0) must show as a burst, every burst frame flagged. The
-# provenance variables are set for the test, never for a citable row.
+# The mapping proof as a gate (plan §4), noiseless at 10 dB: the clean
+# mapping must score zero errors and move no frame's lag. The frames-delivered
+# meter's failing case: one output dropped mid-payload of seed 980004's
+# second scored frame (output 13400, about halfway through its 8,419
+# symbols) loses that frame, and the flywheel delivers the next. The provenance variables
+# are set for the test, never for a citable row.
 add_test(NAME payload_ber_mapping_clean
          COMMAND validate_payload_ber_trial --fc 2.2 --seed 970000
                  --esn0 10 --noiseless --assert-clean)
 add_test(NAME payload_ber_mapping_slip
-         COMMAND validate_payload_ber_trial --fc 2.2 --seed 970000
-                 --esn0 10 --noiseless --slip 4000 --assert-slip)
+         COMMAND validate_payload_ber_trial --fc 2.2 --seed 980004
+                 --esn0 10 --secs 10 --noiseless --slip 13400
+                 --assert-lost 1)
 # The recovery gates (plan §3, amendment D), on the four verdicts:
 # slipped (any whole-symbol slip in a scored period, from the strobe trace),
 # destroyed (the rest of the TC frames over the sound bound), degraded (the
@@ -703,11 +706,12 @@ add_test(NAME payload_ber_gap_kick
                  --assert-verdict degraded)
 # The slip count's pin: one period's gap pushed a whole symbol reads as one
 # slip, and the same trial undisturbed as none. 10 dB, so no slip of the
-# loop's own can enter the count.
+# loop's own can enter the count. A slip in the gap costs no frame: the
+# meter delivers every one.
 add_test(NAME payload_ber_slip_count
          COMMAND validate_payload_ber_trial --fc 2.2 --seed 980004
                  --esn0 10 --secs 10 --gap-kick 1 --kick-periods 1
-                 --assert-slips 1)
+                 --assert-slips 1 --assert-lost 0)
 add_test(NAME payload_ber_slip_none
          COMMAND validate_payload_ber_trial --fc 2.2 --seed 980004
                  --esn0 10 --secs 10 --assert-slips 0)

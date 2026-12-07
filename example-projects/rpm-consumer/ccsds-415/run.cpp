@@ -995,6 +995,9 @@ Run::finish ()
            + std::to_string (stim_.at[hit]) + " has its gap to "
            + std::to_string (gap_end));
   }
+  const auto in_window = [&] (long at, size_t len) {
+    return at >= lo && at + static_cast<long> (len) <= static_cast<long> (syms_.size ());
+  };
  = [&] (long at, size_t len) {
     return at >= lo && at + static_cast<long> (len) <= static_cast<long> (syms_.size ());
   };

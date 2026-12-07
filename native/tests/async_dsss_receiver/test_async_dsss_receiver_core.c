@@ -7115,6 +7115,17 @@ _test_ring_blob_rejects (void)
   const uint16_t v16 = 16u;
   memcpy (blob + offsetof (dp_state_hdr_t, version), &v16, sizeof v16);
   DP_CHECK (dp_async_dsss_receiver_set_state (rx, blob) == DP_ERR_INVALID);
+
+  /* A v25 blob, its timing loop Gardner's, is refused: v26's child packs
+     the detector. Restored to v26, the same blob is accepted, so the
+     version alone is what refuses it. */
+  dp_async_dsss_receiver_get_state (rx, blob);
+  const uint16_t v25 = 25u;
+  memcpy (blob + offsetof (dp_state_hdr_t, version), &v25, sizeof v25);
+  DP_CHECK (dp_async_dsss_receiver_set_state (rx, blob) == DP_ERR_INVALID);
+  const uint16_t v26 = ASYNC_DSSS_RECEIVER_STATE_VERSION;
+  memcpy (blob + offsetof (dp_state_hdr_t, version), &v26, sizeof v26);
+  DP_CHECK (dp_async_dsss_receiver_set_state (rx, blob) == DP_OK);
   free (blob);
   dp_async_dsss_receiver_destroy (rx);
   free (x);

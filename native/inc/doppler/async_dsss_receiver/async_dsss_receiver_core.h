@@ -458,7 +458,11 @@ extern "C"
 #define ASYNC_DSSS_RX_DEMOD_LOCK_THRESH 0.3
 
 /** Longest transition-free window the code-only reference detector scans,
- *  decisions. configure_reference() scans min(window_len, this).
+ *  in decisions. configure_reference() scans min(window_len, this). The
+ *  reason for 126 is the detection's latency: the statistic is only as
+ *  strong as the decisions it counts, so the span bounds how many symbols
+ *  into the window the detection lands. It does not bound reliability,
+ *  which the threshold above sets. */
  *
  *  Why 126 and not the 275-symbol window: the span is the detection's
  *  LATENCY, and the statistic is only as strong as the decisions it counts.
@@ -487,10 +491,16 @@ extern "C"
  *  is held to are printed by the two dp_det_transition_tail() calls above. */
 #define ASYNC_DSSS_RX_REF_TARGET 5e-4
 /** The fraction of a window's total magnitude its summed real parts must
- *  reach before a window is declared: |sum| >= 0.5 * sum |re|. A ring that
- *  cancels (equal parts of each sign) or is silent therefore never declares,
- *  whatever its transition count. Declared, not fitted: the pin is a silent
- *  input and a balanced one, both refused, and an upright one, accepted. */
+ *  reach before a window is declared: |sum| >= 0.5 * sum |re|.
+ *
+ *  Derived, at span 126 and Pe 0.019 (printed by
+ *  scripts/derive_ref_sign_fraction.py). A true window's sign fraction sits
+ *  near 1 - 2 Pe = 0.96; the probability it falls under 0.5 is 1.2e-26, so
+ *  the fraction never refuses a true window. A random-data ring that passes
+ *  the transition test exceeds 0.5 with probability 2.2e-2, so the fraction
+ *  refuses 98% of the rings the transition count alone would declare; the
+ *  false declaration rate per ring is 3.8e-20. A silent or balanced ring
+ *  therefore never declares, whatever its transition count. */
 #define ASYNC_DSSS_RX_REF_SIGN_FRAC 0.5
 
 /** Default floor on the refine's dwell, blocks: the floor dwell of

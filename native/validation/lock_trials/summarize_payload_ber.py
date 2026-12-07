@@ -60,6 +60,10 @@ what is left IF #3580 resolves polarity on every trial):
   emitted twice or skipped). A slip misaligns every later symbol, so it
   shows in the BER too, but this says which trials. "-" for records
   written before the column existed.
+* ``gap_drift``: rms and largest magnitude, in symbols, of how far the
+  strobe moved across each scored period's code-only gap (the record's
+  ``gap_drift`` column): what the timing loop carries across a stretch
+  with no transitions. "-" for records written before the column existed.
 * ``theory``: uncoded BPSK Pb at the trial's Es/N0, from the record's own
   ``floor_n_mapped_pb`` column (dp_ber_theory_ser).
 
@@ -137,6 +141,11 @@ def read_trial(path: str) -> tuple[dict[str, str], dict[str, float]] | None:
             t["a_comp"] += am - ae
         if reason == "scored":
             t["slips"] += int(r.get("n_slips") or 0)
+            gd = float(r.get("gap_drift") or "nan")
+            if not math.isnan(gd):
+                t["gd_n"] += 1
+                t["gd_ss"] += gd * gd
+                t["gd_max"] = max(t["gd_max"], abs(gd))
             t["d_bits"] += nm
             t["d_err"] += ne
             t["d_comp"] += nc
@@ -274,6 +283,12 @@ def summarize(dirs: list[str]) -> dict[int, dict[str, float]]:
                 if all(t["has_slips"] for t in ts)
                 else "-"
             ),
+            "gap_drift": (
+                f"{math.sqrt(sum(t['gd_ss'] for t in ts) / gd_n):.3g}"
+                f" / {max(t['gd_max'] for t in ts):.3g}"
+                if (gd_n := sum(t["gd_n"] for t in ts))
+                else "-"
+            ),
             "inv": cls.count("inverted"),
             "amb": cls.count("ambiguous"),
             "ber_noninv": n,
@@ -311,19 +326,21 @@ def main(dirs: list[str]) -> None:
     rows = summarize(dirs)
     print(
         "| Es/N0 dB | trials | bits | errors | BER [95% CI] | theory "
-        "| ber_delivered | no_out | never | slipped | inv | amb "
+        "| ber_delivered | no_out | never | slipped | gap_drift rms / max "
+        "| inv | amb "
         "| ber_noninv [CI] "
         "| loss dB [CI] "
         "| ber_inv_c [CI] | acq [CI] | first_N [CI] | rest [CI] "
         "| pre-T0 err/bits | t_sync median s |"
     )
-    print("|" + "---|" * 20)
+    print("|" + "---|" * 21)
     for db, r in rows.items():
         print(
             f"| {db} | {r['trials']} | {int(r['bits'])} | {int(r['errors'])} "
             f"| {r['ber']:.3g} [{r['ci_lo']:.3g}, {r['ci_hi']:.3g}] "
             f"| {r['theory']:.3g} | {r['ber_delivered']:.3g} "
             f"| {int(r['no_out'])} | {r['never']} | {r['slipped']} "
+            f"| {r['gap_drift']} "
             f"| {r['inv']} | {r['amb']} "
             f"| {r['ber_noninv']:.3g} [{r['noninv_lo']:.3g}, "
             f"{r['noninv_hi']:.3g}] "

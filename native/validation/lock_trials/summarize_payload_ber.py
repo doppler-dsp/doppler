@@ -45,6 +45,22 @@ would (``pre_decl``). The merge condition is ``inv after decl`` 0 and
 
 Records written before the declaration was recorded print "-" in these.
 
+Sync
+----
+A second table sets the lost frames beside the receiver's sync time. T0
+opens the scoring for every trial alike; it does not bound sync on the
+415.1 period, where a 4 dB trial can sync after it. So the lost frames are
+split by the trial's own ``t_sync_s``:
+
+* ``lost``: scored frames not delivered, the rule as coded (T0).
+* ``lost before sync``: of those, frames that start before the trial's
+  ``t_sync_s``, with their seeds.
+* ``lost after sync``: the difference.
+* ``t_sync p50 / p95 / max``: over the synced trials, percentiles by linear
+  interpolation; ``synced after T0`` counts the trials whose sync is later
+  than the record's T0.
+* ``declared after T0``: trials whose declaration is later than T0.
+
 Diagnostics beside the headline, all read as delivered:
 
 * ``loss``: the implementation loss the headline implies (dB of Es/N0 the
@@ -151,6 +167,7 @@ def read_trial(path: str) -> tuple[dict[str, str], dict[str, float]] | None:
     t["fc"] = float(meta.get("fc_ghz", "nan"))
     t["t_sync"] = float(meta.get("t_sync_s", "nan"))
     t["has_lag"] = int(meta.get("has_lag", "0"))
+    t["t0"] = float(meta.get("t0_s", "nan"))
     for r in rows:
         nb, ne = int(r["n_payload_bits"]), int(r["n_errors"])
         nm, nc = int(r["n_mapped"]), int(r["n_err_complement"])
@@ -183,6 +200,8 @@ def read_trial(path: str) -> tuple[dict[str, str], dict[str, float]] | None:
                 t["pre_decl"] += pre
                 t["pre_decl_deliv"] += pre and r["delivered"] == "1"
                 t["inv_after"] += r["inverted"] == "1"
+            if r["delivered"] != "1" and float(r["t_start_s"]) < t["t_sync"]:
+                t["lost_pre_sync"] += 1
             if r["delivered"] == "1":
                 t["deliv"] += 1
                 t["dl_bits"] += nb
@@ -354,6 +373,14 @@ def summarize(dirs: list[str]) -> dict[int, dict[str, float]]:
             "acq_lo": a_lo,
             "acq_hi": a_hi,
             "t_sync_med": float(np.median(ok)) if ok else math.nan,
+            "t_sync_p95": float(np.percentile(ok, 95)) if ok else math.nan,
+            "t_sync_max": max(ok) if ok else math.nan,
+            "sync_after_t0": sum(t["t_sync"] > t["t0"] for t in ts),
+            "decl_after_t0": sum(t["t_decl"] > t["t0"] for t in ts),
+            "lost_pre_sync": sum(t["lost_pre_sync"] for t in ts),
+            "pre_sync_seeds": sorted(
+                int(t["seed"]) for t in ts if t["lost_pre_sync"]
+            ),
         }
     return out
 
@@ -450,6 +477,22 @@ def main(args: list[str]) -> None:
             f"| {r['rest']:.3g} [{r['rest_lo']:.3g}, {r['rest_hi']:.3g}] "
             f"| {int(r['pre_err'])}/{int(r['pre_bits'])} "
             f"| {r['t_sync_med']:.3f} |"
+        )
+    print()
+    print(
+        "| Es/N0 dB | lost | lost before sync | seeds | lost after sync "
+        "| t_sync p50 / p95 / max s | synced after T0 | declared after T0 |"
+    )
+    print("|" + "---|" * 8)
+    for db, r in rows.items():
+        lost = int(r["sent"] - r["deliv"])
+        pre = int(r["lost_pre_sync"])
+        seeds = ", ".join(str(s) for s in r["pre_sync_seeds"]) or "-"
+        print(
+            f"| {db} | {lost} | {pre} | {seeds} | {lost - pre} "
+            f"| {r['t_sync_med']:.3f} / {r['t_sync_p95']:.3f} / "
+            f"{r['t_sync_max']:.3f} "
+            f"| {int(r['sync_after_t0'])} | {int(r['decl_after_t0'])} |"
         )
 
 

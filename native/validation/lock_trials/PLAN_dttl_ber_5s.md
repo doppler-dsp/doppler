@@ -76,6 +76,15 @@ first-sync time, the `first_up_s` of rx.demod.sync.locked:
     frames = 1.333 s. The provisional DTTL sweep (seeds 980000-099, 12-06)
     had no trial sync after T0: the latest sync was well inside it.
 
+T0 does not bound sync on the 415.1 period. It was measured on the
+pull-in validator's waveform, not on 415.1 periods, and on
+rx.demod.sync.locked, not the trial's `dp_async_dsss_receiver_get_locked`.
+On the builder frame at 4 dB, 8 of 100 trials sync after it (p95 1.46 s,
+max 2.08 s; the run at e7400a980, `data/dttl20s/`), with DTTL and with
+Gardner alike. The summary therefore splits the lost frames at each trial's
+own sync (`summarize_payload_ber.py`, its second table). How a frame
+before sync is scored is the owner's decision.
+
 A frame is SCORED only if it is complete (amendment B):
 
 - truth start >= T0 AND truth end \<= trial end (5 s).

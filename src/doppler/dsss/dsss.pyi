@@ -2856,7 +2856,25 @@ class AsyncDsssReceiver:
         unflipped, until the first window is found.
 
         A decision is one output of the receiver, which emits one output per
-        symbol. A stream with no window never flips.
+        symbol.
+
+        The bound. The receiver knows only "a data-free window of N symbols",
+        so it cannot tell a code window from payload with the same run, and it
+        does not try: any run of identical decisions at least `span` long is
+        taken as a window. Three cases follow from that.
+
+        - A run of zeros is harmless: it has the sign the gap has, so the
+          polarity it sets is the one the frame had.
+        - A run of ones of at least `span` decisions inverts the output until
+          the next window is declared.
+        - Random payload has about half its pairs transitioning, far above the
+          threshold, and never declares.
+
+        The span is the design choice that sets how long a run it takes, so it
+        is measured, not argued. Gating the declaration on the frame position
+        was considered and refused: it needs the frame period, which varies
+        with the data length and the user's framing, and it would tie the
+        receiver to one frame layout.
 
         Parameters
         ----------
@@ -4090,7 +4108,25 @@ class Ccsds415Receiver:
         unflipped, until the first window is found.
 
         A decision is one output of the receiver, which emits one output per
-        symbol. A stream with no window never flips.
+        symbol.
+
+        The bound. The receiver knows only "a data-free window of N symbols",
+        so it cannot tell a code window from payload with the same run, and it
+        does not try: any run of identical decisions at least `span` long is
+        taken as a window. Three cases follow from that.
+
+        - A run of zeros is harmless: it has the sign the gap has, so the
+          polarity it sets is the one the frame had.
+        - A run of ones of at least `span` decisions inverts the output until
+          the next window is declared.
+        - Random payload has about half its pairs transitioning, far above the
+          threshold, and never declares.
+
+        The span is the design choice that sets how long a run it takes, so it
+        is measured, not argued. Gating the declaration on the frame position
+        was considered and refused: it needs the frame period, which varies
+        with the data length and the user's framing, and it would tie the
+        receiver to one frame layout.
 
         Parameters
         ----------

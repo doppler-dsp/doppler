@@ -343,4 +343,156 @@ def test_sync_split(capsys: pytest.CaptureFixture[str]) -> None:
     # linear interpolation at (3 - 1) * 0.95 = 1.9: 0.5 + 0.9 * 1.5
     assert r["t_sync_p95"] == pytest.approx(1.85)
     out = capsys.readouterr().out
-    assert "| 4 | 2 | 1 | 1 | 1 | 0.500 / 1.850 / 2.000 | 1 | 1 |" in out
+    assert (
+        "| 4 | 2 | 1 | 1 | 1 | 0.500 / 1.850 / 2.000 | 1 | 1 | 0 | 0 "
+        "| FAIL: lost after sync 1 |" in out
+    )
+
+
+def _judge(
+    trials: dict, capsys: pytest.CaptureFixture[str]
+) -> tuple[int, str, list[dict[str, str]]]:
+    """Write `trials` (seed -> (t_sync, t_decl, has_lag, frames)) as
+    declared records, run the summary, and return its exit status, its
+    output and the per-trial CSV. Each frame is (reason, delivered,
+    t_start)."""
+    hdr = HDR.rstrip("\n") + ",pre_decl,inverted\n"
+    with tempfile.TemporaryDirectory() as d:
+        for seed, (t_sync, t_decl, has_lag, frames) in trials.items():
+            body = "".join(
+                row(k, reason, 0 if dv else 300, 725, 725 if reason ==
+                    "scored" else 0, deliv=(dv, 0 if dv else 300, 0),
+                    t_start=ts).rstrip("\n") + ",0,0\n"
+                for k, (reason, dv, ts) in enumerate(frames, 4)
+            )  # fmt: skip
+            head = meta(seed, 4, t_sync, has_lag).rstrip("\n")
+            with open(os.path.join(d, f"s{seed}_e4.csv"), "w") as f:
+                f.write(head + f" t_decl_s={t_decl}\n" + hdr + body)
+        per = os.path.join(d, "trials.csv")
+        status = spb.main(["--per-trial", per, d])
+        with open(per) as f:
+            rows = list(csv.DictReader(f))
+    return status, capsys.readouterr().out, rows
+
+
+# A trial that syncs at 2.0 s, after T0, and delivers every frame after.
+LATE = ("2.0", "2.2", 1, [("scored", 1, 2.5), ("scored", 1, 2.8)])
+
+
+def test_verdict_passes_a_frame_lost_before_sync(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Owner, 12-07: scoring opens at max(T0, the trial's sync). A frame
+    starting at 1.7 s, after T0 and before the 2.0 s sync, is lost under T0
+    and does not fail the verdict. Failing case: count it, and this is
+    red (test_verdict_fails_a_frame_lost_after_sync is the other side)."""
+    t_sync, t_decl, has_lag, frames = LATE
+    status, out, rows = _judge(
+        {1: (t_sync, t_decl, has_lag, [("scored", 0, 1.7), *frames])},
+        capsys,
+    )
+    assert "| 4 | 1 | 1 | 1 | 0 |" in out  # lost 1, all of it before sync
+    assert out.rstrip().endswith("verdict: PASS")
+    assert status == 0
+    assert rows[0]["lost_before_sync"] == "1"
+    assert rows[0]["t0_s"] == "1.333333"
+
+
+def test_verdict_fails_a_frame_lost_after_sync(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The same trial, its frame lost at 3.0 s, after its sync: FAIL, one
+    line naming it, exit 1."""
+    t_sync, t_decl, has_lag, frames = LATE
+    status, out, rows = _judge(
+        {1: (t_sync, t_decl, has_lag, [*frames, ("scored", 0, 3.0)])},
+        capsys,
+    )
+    assert "FAIL 4 dB: lost after sync 1\n" in out
+    assert out.rstrip().endswith("verdict: FAIL")
+    assert status == 1
+    assert rows[0]["lost_before_sync"] == "0"
+
+
+def test_verdict_fails_a_trial_that_syncs_then_goes_silent(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A no_output frame is not scored, so it is not lost: a trial that
+    syncs and then delivers nothing shows lost after sync 0. It fails on
+    its no_output frame after sync, and one before sync does not count."""
+    t_sync, t_decl, has_lag, frames = LATE
+    status, out, rows = _judge(
+        {
+            1: (
+                t_sync,
+                t_decl,
+                has_lag,
+                [("no_output", 0, 1.7), *frames, ("no_output", 0, 3.0)],
+            )
+        },
+        capsys,
+    )
+    assert "FAIL 4 dB: no output after sync 1\n" in out
+    assert "lost after sync" not in out.split("verdict:")[0].split("FAIL 4")[1]
+    assert status == 1
+    assert (rows[0]["no_output"], rows[0]["no_output_after_sync"]) == (
+        "2",
+        "1",
+    )
+
+
+def test_verdict_fails_a_trial_that_never_synced(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A trial that never syncs has no scoring window, so it scores no
+    frame at all: zero lost, zero no_output. It must fail as never
+    synced, not pass on zero frames. Beside it, one sound trial, so the
+    level has frames to read."""
+    status, out, _ = _judge(
+        {1: LATE, 2: ("-nan", "-nan", 0, [("truncated", 0, 4.9)])},
+        capsys,
+    )
+    assert "FAIL 4 dB: never synced 1\n" in out
+    assert "FAIL 4 dB: lost after sync" not in out
+    assert "FAIL 4 dB: no output after sync" not in out
+    assert out.rstrip().endswith("verdict: FAIL")
+    assert status == 1
+
+
+def test_judge_reads_the_verdict_back_from_the_per_trial_csv(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """--judge on the per-trial CSV prints the same second table and
+    verdict as the per-frame records it was written from: the committed
+    file alone reproduces the acceptance. The set covers each verdict
+    term: a frame lost before sync, one after, a no_output frame after
+    sync and a trial that never synced."""
+    t_sync, t_decl, has_lag, frames = LATE
+    trials = {
+        1: (t_sync, t_decl, has_lag, [("scored", 0, 1.7), *frames]),
+        2: ("0.5", "0.9", 1, [("scored", 0, 3.0), ("no_output", 0, 3.3)]),
+        3: ("-nan", "-nan", 0, [("truncated", 0, 4.9)]),
+    }
+    status, out, _ = _judge(trials, capsys)
+    hdr = HDR.rstrip("\n") + ",pre_decl,inverted\n"
+    with tempfile.TemporaryDirectory() as d:
+        per = os.path.join(d, "trials.csv")
+        for seed, (ts, td, hl, frs) in trials.items():
+            body = "".join(
+                row(k, reason, 0 if dv else 300, 725, 725 if reason ==
+                    "scored" else 0, deliv=(dv, 0 if dv else 300, 0),
+                    t_start=t).rstrip("\n") + ",0,0\n"
+                for k, (reason, dv, t) in enumerate(frs, 4)
+            )  # fmt: skip
+            with open(os.path.join(d, f"s{seed}_e4.csv"), "w") as f:
+                f.write(
+                    meta(seed, 4, ts, hl).rstrip("\n")
+                    + f" t_decl_s={td}\n"
+                    + hdr
+                    + body
+                )
+        spb.write_per_trial(per, [d])
+        assert spb.main(["--judge", per]) == status == 1
+    back = capsys.readouterr().out
+    assert back == out.split("\n\n", 1)[1]
+    assert "FAIL: lost after sync 1; no output after sync 1; never " in back

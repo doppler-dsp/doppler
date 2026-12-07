@@ -8473,7 +8473,7 @@ _test_reference_run_of_ones_is_taken_for_a_window (void)
   uint8_t *ones = malloc (n_sym);
   memset (ones, 1, n_sym);
 
-  float _Complex *out = malloc (0);
+  float _Complex *out = NULL;
   size_t          pre = 0, tot = 0;
   uint32_t        seed = 0x51ced00du;
   double          sgn  = 1.0; /* the carrier sign the seed's outputs read by */

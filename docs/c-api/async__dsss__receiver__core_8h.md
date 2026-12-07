@@ -3622,7 +3622,7 @@ Derived from the committed floor: BPSK decision error at the 415 floor Es/N0 of 
 The fraction of a window's total magnitude its summed real parts must reach before a window is declared: \|sum\| &gt;= 0.5 \* sum \|re\|.
 
 
-Derived, at span 126 and Pe 0.019 (printed by scripts/derive\_ref\_sign\_fraction.py). A true window's sign fraction sits near 1 - 2 Pe = 0.96; the probability it falls under 0.5 is 1.2e-26, so the fraction never refuses a true window. A random-data ring that passes the transition test exceeds 0.5 with probability 2.2e-2, so the fraction refuses 98% of the rings the transition count alone would declare; the false declaration rate per ring is 3.8e-20. A silent or balanced ring therefore never declares, whatever its transition count. 
+Derived, at span 126 and Pe 0.019. The figures below are printed by python3 scripts/derive\_ref\_sign\_fraction.py (the 1.203e-26, 2.228e-02 and 3.812e-20 lines). A true window's sign fraction sits near 1 - 2 Pe = 0.96; the probability it falls under 0.5 is 1.2e-26, so the fraction never refuses a true window. A random-data ring that passes the transition test exceeds 0.5 with probability 2.2e-2, so the fraction refuses 98% of the rings the transition count alone would declare; the false declaration rate per ring is 3.8e-20. A silent or balanced ring therefore never declares, whatever its transition count. 
 
 
         

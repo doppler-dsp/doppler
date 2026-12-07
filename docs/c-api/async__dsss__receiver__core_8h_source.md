@@ -115,13 +115,6 @@ extern "C"
 #define ASYNC_DSSS_RX_DEMOD_BN_TIMING 0.005
 #define ASYNC_DSSS_RX_DEMOD_LOCK_THRESH 0.3
 
- *
- *  Why 126 and not the 275-symbol window: the span is the detection's
- *  LATENCY, and the statistic is only as strong as the decisions it counts.
- *  A 126-decision span declares a window 126 symbols into the 275 of a 415
- *  frame, leaving 149 code-only symbols of the frame's polarity to be
- *  resolved before the payload starts. A longer span would detect later and
- *  no more reliably at the design point. */
 #define ASYNC_DSSS_RX_REF_SPAN 126u
 #define ASYNC_DSSS_RX_REF_PE 0.019
 #define ASYNC_DSSS_RX_REF_TARGET 5e-4

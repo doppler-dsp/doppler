@@ -7,6 +7,13 @@ resolved (#3580). DTTL only: the Gardner arm is dropped by owner direction
 `lock_trials/summarize_payload_ber.py`, launcher:
 `lock_trials/run_payload_ber_shard.sh`.
 
+**The trial's frame.** It is a 275-symbol gap and 725 random payload
+symbols, with no acquisition or start sequence and no TC frame, so its
+first-N figure is an upper bound on the recovery error of a real 415 period,
+whose 128-symbol dot pattern precedes every frame. The link's data is
+coded, so every figure here is the channel-symbol error rate the decoder
+sees, not a delivered-data BER.
+
 ## 1. Channel parameters (drawn per trial from the trial RNG)
 
 | parameter              | range                                            | source                                                        |

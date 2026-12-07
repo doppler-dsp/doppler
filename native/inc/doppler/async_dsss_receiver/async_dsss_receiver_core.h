@@ -173,9 +173,13 @@ extern "C"
    * called) reads only its seed frequency and update length.
    *
    * 0.04 is the widest bandwidth this loop has been designed and measured
-   * at. It binds only when the design C/N0 puts the loop-SNR rule above it;
-   * at the 415.1-B-1 point the rule gives 0.00992 (2.2 GHz) and 0.00745
-   * (2.8 GHz), about 21 dB loop SNR at 4 dB Es/N0. No ramp in the use case
+   * at. It binds only when the design C/N0 puts the loop-SNR rule above it.
+   * At the 415.1-B-1 floor the rule (20 dB counting the squaring loss, a
+   * phase variance of 1/200 rad^2) gives 0.00993 (2.2 GHz) and 0.00744
+   * (2.8 GHz), dp_async_dsss_receiver_carrier_bn(). The measured phase
+   * variance there is 0.00525 to 0.00527 rad^2 at 2.2 GHz and 0.00516 to
+   * 0.00517 at 2.8 GHz, about 4.1 degrees rms (`# carrier_lock`'s
+   * phase_var_meas). No ramp in the use case
    * needs the cap: the frequency ramp the receiver meets is
    * DP_CCSDS_415_R_ENV_HZ_S (11 Hz/s), whose lag at the rule's bandwidth is
    * 1.16 and 1.27 degrees, and 2.15 and 2.80 at the pass model's peak

@@ -64,16 +64,18 @@ def row(
     slips: int = 0,
     drift: float = 0.0,
     deliv: tuple[int, int, int] = (0, 0, 0),
+    t_start: float = 0.0,
 ) -> str:
     """One frame; `first` and `acq` are (bits, errors, mapped) of its first
     N and of its acquisition sequence, `slips` its strobe trace's slips,
-    `deliv` (delivered, payload errors, start-sequence errors)."""
+    `deliv` (delivered, payload errors, start-sequence errors), `t_start`
+    its start time in seconds."""
     scored = int(reason == "scored")
     fb, fe, fm = first
     ab, ae, am = acq
     dv, pe, se = deliv
     return (
-        f"{k},0,{scored},{reason},725,{ne},{nc},0,1.0,1,0,0,{nm},"
+        f"{k},{t_start},{scored},{reason},725,{ne},{nc},0,1.0,1,0,0,{nm},"
         f"{fb},{fe},{fm},68,1144,{ab},{ae},{am},{slips},{slips},{drift},"
         f"{dv},{pe},{se}\n"
     )
@@ -303,3 +305,42 @@ def test_polarity_counts() -> None:
     assert r["t_decl_max"] == 1.5
     assert [p["inverted_after_decl"] for p in per] == ["0", "0", "1", "0"]
     assert [p["pre_decl"] for p in per] == ["0", "1", "0", "1"]
+
+
+def test_sync_split(capsys: pytest.CaptureFixture[str]) -> None:
+    """Lost frames split at each trial's own sync: one lost before sync,
+    one after, with sync and declaration counted against T0."""
+    hdr = HDR.rstrip("\n") + ",pre_decl,inverted\n"
+
+    def m(seed: int, t_sync: str, t_decl: str) -> str:
+        return meta(seed, 4, t_sync, 1).rstrip("\n") + f" t_decl_s={t_decl}\n"
+
+    def fr(k: int, deliv: int, t_start: float) -> str:
+        ne = 0 if deliv else 300
+        return (
+            row(k, "scored", ne, 725 - ne, 725, deliv=(deliv, ne, 0),
+                t_start=t_start).rstrip("\n")
+            + ",0,0\n"
+        )  # fmt: skip
+
+    trials = {
+        # syncs after T0; its first scored frame starts before sync
+        1: (m(1, "2.0", "2.2"), [fr(4, 0, 1.7), fr(5, 1, 2.5)]),
+        # synced early; a frame lost well after sync
+        2: (m(2, "0.5", "0.9"), [fr(4, 1, 1.5), fr(5, 0, 3.0)]),
+        3: (m(3, "0.4", "0.9"), [fr(4, 1, 1.4)]),
+    }
+    with tempfile.TemporaryDirectory() as d:
+        for seed, (mm, rows) in trials.items():
+            with open(os.path.join(d, f"s{seed}_e4.csv"), "w") as f:
+                f.write(mm + hdr + "".join(rows))
+        r = spb.summarize([d])[4]
+        spb.main([d])
+    assert int(r["sent"] - r["deliv"]) == 2
+    assert (r["lost_pre_sync"], r["pre_sync_seeds"]) == (1, [1])
+    assert (r["sync_after_t0"], r["decl_after_t0"]) == (1, 1)
+    assert r["t_sync_max"] == 2.0
+    # linear interpolation at (3 - 1) * 0.95 = 1.9: 0.5 + 0.9 * 1.5
+    assert r["t_sync_p95"] == pytest.approx(1.85)
+    out = capsys.readouterr().out
+    assert "| 4 | 2 | 1 | 1 | 1 | 0.500 / 1.850 / 2.000 | 1 | 1 |" in out

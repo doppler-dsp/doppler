@@ -354,6 +354,7 @@
 * **dp\_async\_dsss\_receiver\_carrier\_phase\_var** ([**async\_dsss\_receiver\_core.h**](async__dsss__receiver__core_8h.md))
 * **dp\_async\_dsss\_receiver\_configure\_chain\_raw** ([**async\_dsss\_receiver\_core.h**](async__dsss__receiver__core_8h.md))
 * **dp\_async\_dsss\_receiver\_configure\_lock\_raw** ([**async\_dsss\_receiver\_core.h**](async__dsss__receiver__core_8h.md))
+* **dp\_async\_dsss\_receiver\_configure\_reference** ([**async\_dsss\_receiver\_core.h**](async__dsss__receiver__core_8h.md))
 * **dp\_async\_dsss\_receiver\_configure\_search\_raw** ([**async\_dsss\_receiver\_core.h**](async__dsss__receiver__core_8h.md))
 * **dp\_async\_dsss\_receiver\_create** ([**async\_dsss\_receiver\_core.h**](async__dsss__receiver__core_8h.md))
 * **dp\_async\_dsss\_receiver\_create\_ccsds415** ([**async\_dsss\_receiver\_core.h**](async__dsss__receiver__core_8h.md))

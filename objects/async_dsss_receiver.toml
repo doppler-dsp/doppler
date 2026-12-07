@@ -352,6 +352,15 @@ params = [
 ]
 
 [[async_dsss_receiver.methods]]
+name = "configure_reference"
+arg_type = "void"
+return_type = "int"
+status_return = true
+params = [
+    { name = "window_len", type = "size_t" },
+]
+
+[[async_dsss_receiver.methods]]
 name = "configure_lock_raw"
 arg_type = "void"
 return_type = "void"

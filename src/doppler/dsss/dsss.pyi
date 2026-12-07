@@ -2840,6 +2840,51 @@ class AsyncDsssReceiver:
 
         """
 
+    def configure_reference(self, window_len: int) -> None:
+        """Resolve the 180 degree ambiguity from a known code-only window.
+
+        A frame opens with `window_len` code-only symbols (the code alone, data
+        bit 0), whose truth the receiver knows. The carrier can lock at either
+        0 or pi, so the demodulated payload may arrive inverted. This finds the
+        window in the output: the decisions of the most recent `min(window_len,
+        126)` symbols are counted for transitions, and a count below the
+        threshold sized by dp_det_transition_threshold() at a decision error of
+        0.019 and a 5e-4 target declares a window. The polarity is the sign of
+        the summed real parts over that same span, and the receiver's outputs
+        from there on are flipped by it. It is recomputed at every detection
+        and held in between, so `polarity_known` is false, and outputs
+        unflipped, until the first window is found.
+
+        A decision is one output of the receiver, which emits one output per
+        symbol. A stream with no window never flips.
+
+        Parameters
+        ----------
+        window_len : int
+            Code-only symbols at a frame's start: 0 switches the reference off
+            (the default); otherwise 2 or more. The 415 frame passes
+            DP_CCSDS_415_CODE_ONLY_SYM.
+
+        Raises
+        ------
+        ValueError
+            If the C call returns a non-zero status. The exception message is
+            ``configure_reference failed``, with the return code appended
+            (gh-869).
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from doppler.dsss import AsyncDsssReceiver
+        >>> from doppler.wfm import Gold
+        >>> code = np.asarray(Gold().generate(1023)).astype(np.uint8)
+        >>> rx = AsyncDsssReceiver(code, chip_rate=3.069e6, symbol_rate=2700.0,
+        ...                        sample_rate=6.138e6, doppler_uncertainty=500.0)
+        >>> rx.configure_reference(window_len=275)  # the 415 frame's window
+        >>> rx.configure_reference(window_len=0)    # and off again
+
+        """
+
     def configure_lock_raw(
         self,
         up_thresh: float,
@@ -4026,6 +4071,51 @@ class Ccsds415Receiver:
         >>> rx.set_refine_min_blocks(12)
         >>> rx.refine_min_blocks
         12
+
+        """
+
+    def configure_reference(self, window_len: int) -> None:
+        """Resolve the 180 degree ambiguity from a known code-only window.
+
+        A frame opens with `window_len` code-only symbols (the code alone, data
+        bit 0), whose truth the receiver knows. The carrier can lock at either
+        0 or pi, so the demodulated payload may arrive inverted. This finds the
+        window in the output: the decisions of the most recent `min(window_len,
+        126)` symbols are counted for transitions, and a count below the
+        threshold sized by dp_det_transition_threshold() at a decision error of
+        0.019 and a 5e-4 target declares a window. The polarity is the sign of
+        the summed real parts over that same span, and the receiver's outputs
+        from there on are flipped by it. It is recomputed at every detection
+        and held in between, so `polarity_known` is false, and outputs
+        unflipped, until the first window is found.
+
+        A decision is one output of the receiver, which emits one output per
+        symbol. A stream with no window never flips.
+
+        Parameters
+        ----------
+        window_len : int
+            Code-only symbols at a frame's start: 0 switches the reference off
+            (the default); otherwise 2 or more. The 415 frame passes
+            DP_CCSDS_415_CODE_ONLY_SYM.
+
+        Raises
+        ------
+        ValueError
+            If the C call returns a non-zero status. The exception message is
+            ``configure_reference failed``, with the return code appended
+            (gh-869).
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from doppler.dsss import AsyncDsssReceiver
+        >>> from doppler.wfm import Gold
+        >>> code = np.asarray(Gold().generate(1023)).astype(np.uint8)
+        >>> rx = AsyncDsssReceiver(code, chip_rate=3.069e6, symbol_rate=2700.0,
+        ...                        sample_rate=6.138e6, doppler_uncertainty=500.0)
+        >>> rx.configure_reference(window_len=275)  # the 415 frame's window
+        >>> rx.configure_reference(window_len=0)    # and off again
 
         """
 

@@ -2289,7 +2289,10 @@ class AsyncDsssReceiver:
         number of samples (dp_correlator_search_period()); a fractional period
         is resampled, for the search alone, to a power of two.
     m : int, default 2
-        PSK order, 2/4/8; default 2 (BPSK).
+        PSK order, 2 (BPSK, the default) or 4 (QPSK). 8 is refused (returns
+        NULL): the demodulator's timing loop is decision-directed (DTTL), which
+        decides each rail by its sign, the nearest decision for BPSK and QPSK
+        but not for 8PSK.
     cn0_dbhz : float, default 55.0
         Design C/N0, dB-Hz; default 55.0 -- feeds BOTH the embedded search's
         own sizing AND (derated by `refine_design_margin_db`)

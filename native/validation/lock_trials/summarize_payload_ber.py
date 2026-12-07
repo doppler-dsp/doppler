@@ -1,6 +1,10 @@
 """Summarize the payload-BER sweep: one table row per SNR (plan §7).
 
-usage: summarize_payload_ber.py DIR [DIR ...]
+usage: summarize_payload_ber.py [--per-trial FILE] DIR [DIR ...]
+
+``--per-trial FILE`` also writes one CSV row per trial (seed, SNR, carrier
+and that trial's columns below), the form the run's records are committed
+in.
 
 Reads every ``s<seed>_e<dB>.csv`` per-frame record that
 ``validate_payload_ber_trial`` wrote (one per trial and SNR) and prints one
@@ -64,6 +68,17 @@ what is left IF #3580 resolves polarity on every trial):
   strobe moved across each scored period's code-only gap (the record's
   ``gap_drift`` column): what the timing loop carries across a stretch
   with no transitions. "-" for records written before the column existed.
+* ``frames``, ``delivered``, ``ber_deliv``: the owner's "sync word found,
+  payload extracted" (plan §3). Each scored frame is read at its own lag,
+  tracked from the last placed frame's (a flywheel on the truth, the
+  meter's one declared deviation); it is delivered when its payload, read
+  in the trial's orientation with undelivered bits as errors, is under the
+  sound bound. ``ber_deliv`` is over delivered frames, with its interval.
+* ``start =0``, ``start <=2``: the 16-bit start sequence read at each scored
+  frame's lag, exact and within 2 bit errors, observed against the
+  binomial's expectation at each trial's own ``ber_deliv``. Finding a
+  16-bit marker at the floor is the marker's rate, not the receiver's; a
+  shortfall against the expectation is the receiver's.
 * ``theory``: uncoded BPSK Pb at the trial's Es/N0, from the record's own
   ``floor_n_mapped_pb`` column (dp_ber_theory_ser).
 
@@ -102,6 +117,9 @@ class RefusedError(ValueError):
     """The record set cannot be summed into one table."""
 
 
+START_BITS = 16  # DP_CCSDS_415_START_BITS, the start sequence's length
+
+
 def read_trial(path: str) -> tuple[dict[str, str], dict[str, float]] | None:
     """Return one trial's provenance and totals, or None if empty/refused."""
     with open(path) as f:
@@ -113,6 +131,9 @@ def read_trial(path: str) -> tuple[dict[str, str], dict[str, float]] | None:
         rows = list(reader)
     t: dict[str, float] = defaultdict(float)
     t["has_slips"] = "n_slips" in (reader.fieldnames or [])
+    t["has_deliv"] = "delivered" in (reader.fieldnames or [])
+    t["seed"] = int(meta.get("seed", "-1"))
+    t["fc"] = float(meta.get("fc_ghz", "nan"))
     t["t_sync"] = float(meta.get("t_sync_s", "nan"))
     t["has_lag"] = int(meta.get("has_lag", "0"))
     for r in rows:
@@ -139,6 +160,15 @@ def read_trial(path: str) -> tuple[dict[str, str], dict[str, float]] | None:
             t["a_undelivered"] += ab - am
             t["a_err"] += ae
             t["a_comp"] += am - ae
+        if reason == "scored" and t["has_deliv"]:
+            t["sent"] += 1
+            se = int(r["start_errors"])
+            t["st0"] += se == 0
+            t["st2"] += se <= 2
+            if r["delivered"] == "1":
+                t["deliv"] += 1
+                t["dl_bits"] += nb
+                t["dl_err"] += int(r["payload_errors"])
         if reason == "scored":
             t["slips"] += int(r.get("n_slips") or 0)
             gd = float(r.get("gap_drift") or "nan")
@@ -155,6 +185,15 @@ def read_trial(path: str) -> tuple[dict[str, str], dict[str, float]] | None:
             t["pre_err"] += ne
             t["pre_comp"] += nc
     t["err"] = t["d_err"] + t["undelivered"]
+    # The start sequence's expectation at this trial's own delivered error
+    # rate: P(at most k of its 16 bits wrong), times the frames sent.
+    p = t["dl_err"] / t["dl_bits"] if t["dl_bits"] else math.nan
+    terms = [
+        math.comb(START_BITS, k) * p**k * (1 - p) ** (START_BITS - k)
+        for k in range(3)
+    ]
+    t["st0_exp"] = t["sent"] * terms[0]
+    t["st2_exp"] = t["sent"] * sum(terms)
     return meta, t
 
 
@@ -262,6 +301,9 @@ def summarize(dirs: list[str]) -> dict[int, dict[str, float]]:
             db + 5000,
         )
         rr, r_lo, r_hi = ratio_ci(re_, rb, db + 4000)
+        bd, bd_lo, bd_hi = ratio_ci(
+            [t["dl_err"] for t in ts], [t["dl_bits"] for t in ts], db + 6000
+        )
         d_bits = sum(t["d_bits"] for t in ts)
         ok = [t["t_sync"] for t in ts if not math.isnan(t["t_sync"])]
         out[db] = {
@@ -289,6 +331,18 @@ def summarize(dirs: list[str]) -> dict[int, dict[str, float]]:
                 if (gd_n := sum(t["gd_n"] for t in ts))
                 else "-"
             ),
+            "deliv_ok": all(t["has_deliv"] for t in ts),
+            "sent": sum(t["sent"] for t in ts),
+            "deliv": sum(t["deliv"] for t in ts),
+            "ber_deliv": bd,
+            "bd_lo": bd_lo,
+            "bd_hi": bd_hi,
+            # Observed and expected over the same trials: those with a
+            # delivered frame, the ones a delivered error rate exists for.
+            "st0": sum(t["st0"] for t in ts if t["dl_bits"]),
+            "st0_exp": sum(t["st0_exp"] for t in ts if t["dl_bits"]),
+            "st2": sum(t["st2"] for t in ts if t["dl_bits"]),
+            "st2_exp": sum(t["st2_exp"] for t in ts if t["dl_bits"]),
             "inv": cls.count("inverted"),
             "amb": cls.count("ambiguous"),
             "ber_noninv": n,
@@ -322,10 +376,55 @@ def summarize(dirs: list[str]) -> dict[int, dict[str, float]]:
     return out
 
 
-def main(dirs: list[str]) -> None:
+def write_per_trial(path: str, dirs: list[str]) -> None:
+    """One CSV row per trial: the committed form of a run's records."""
+    cols = [
+        "seed", "esn0_db", "fc_ghz", "class", "t_sync_s", "frames",
+        "delivered", "delivered_bits", "delivered_errors", "start_exact",
+        "start_exact_expect", "start_within2", "start_within2_expect",
+        "slips", "gap_drift_rms",
+    ]  # fmt: skip
+    with open(path, "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(cols)
+        for db, ts in sorted(load(dirs).items()):
+            for t in sorted(ts, key=lambda t: t["seed"]):
+                gd = (
+                    math.sqrt(t["gd_ss"] / t["gd_n"])
+                    if t["gd_n"]
+                    else math.nan
+                )
+                w.writerow(
+                    [
+                        int(t["seed"]),
+                        db,
+                        t["fc"],
+                        classify(t),
+                        t["t_sync"],
+                        int(t["sent"]),
+                        int(t["deliv"]),
+                        int(t["dl_bits"]),
+                        int(t["dl_err"]),
+                        int(t["st0"]),
+                        f"{t['st0_exp']:.2f}",
+                        int(t["st2"]),
+                        f"{t['st2_exp']:.2f}",
+                        int(t["slips"]),
+                        f"{gd:.4f}",
+                    ]
+                )
+
+
+def main(args: list[str]) -> None:
+    dirs = args
+    if args[:1] == ["--per-trial"]:
+        write_per_trial(args[1], args[2:])
+        dirs = args[2:]
     rows = summarize(dirs)
     print(
-        "| Es/N0 dB | trials | bits | errors | BER [95% CI] | theory "
+        "| Es/N0 dB | trials | frames | delivered | ber_deliv [CI] "
+        "| start =0 obs/exp | start <=2 obs/exp "
+        "| bits | errors | BER [95% CI] | theory "
         "| ber_delivered | no_out | never | slipped | gap_drift rms / max "
         "| inv | amb "
         "| ber_noninv [CI] "
@@ -333,10 +432,22 @@ def main(dirs: list[str]) -> None:
         "| ber_inv_c [CI] | acq [CI] | first_N [CI] | rest [CI] "
         "| pre-T0 err/bits | t_sync median s |"
     )
-    print("|" + "---|" * 21)
+    print("|" + "---|" * 26)
     for db, r in rows.items():
+        if r["deliv_ok"]:
+            fr = (
+                f"| {int(r['sent'])} | {int(r['deliv'])} "
+                f"| {r['ber_deliv']:.3g} [{r['bd_lo']:.3g}, "
+                f"{r['bd_hi']:.3g}] "
+                f"| {int(r['st0'])}/{r['st0_exp']:.1f} "
+                f"| {int(r['st2'])}/{r['st2_exp']:.1f} "
+            )
+        else:
+            fr = "| - | - | - | - | - "
         print(
-            f"| {db} | {r['trials']} | {int(r['bits'])} | {int(r['errors'])} "
+            f"| {db} | {r['trials']} "
+            + fr
+            + f"| {int(r['bits'])} | {int(r['errors'])} "
             f"| {r['ber']:.3g} [{r['ci_lo']:.3g}, {r['ci_hi']:.3g}] "
             f"| {r['theory']:.3g} | {r['ber_delivered']:.3g} "
             f"| {int(r['no_out'])} | {r['never']} | {r['slipped']} "

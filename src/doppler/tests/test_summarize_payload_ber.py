@@ -9,6 +9,7 @@ turns it red.
 
 from __future__ import annotations
 
+import csv
 import importlib.util
 import math
 import os
@@ -39,7 +40,8 @@ HDR = (
     "frame,t_start_s,scored,reason,n_payload_bits,n_errors,n_err_complement,"
     "longest_error_run,floor_n_mapped_pb,sync_flag_frac,lag_frame,lag_flag,"
     "n_mapped,n_first_bits,n_first_errors,n_first_mapped,octets,period_len,"
-    "n_acq_bits,n_acq_errors,n_acq_mapped,n_slips,slip_net,gap_drift\n"
+    "n_acq_bits,n_acq_errors,n_acq_mapped,n_slips,slip_net,gap_drift,"
+    "delivered,payload_errors,start_errors\n"
 )
 
 
@@ -61,15 +63,19 @@ def row(
     acq: tuple[int, int, int] = (0, 0, 0),
     slips: int = 0,
     drift: float = 0.0,
+    deliv: tuple[int, int, int] = (0, 0, 0),
 ) -> str:
     """One frame; `first` and `acq` are (bits, errors, mapped) of its first
-    N and of its acquisition sequence, `slips` its strobe trace's slips."""
+    N and of its acquisition sequence, `slips` its strobe trace's slips,
+    `deliv` (delivered, payload errors, start-sequence errors)."""
     scored = int(reason == "scored")
     fb, fe, fm = first
     ab, ae, am = acq
+    dv, pe, se = deliv
     return (
         f"{k},0,{scored},{reason},725,{ne},{nc},0,1.0,1,0,0,{nm},"
-        f"{fb},{fe},{fm},68,1144,{ab},{ae},{am},{slips},{slips},{drift}\n"
+        f"{fb},{fe},{fm},68,1144,{ab},{ae},{am},{slips},{slips},{drift},"
+        f"{dv},{pe},{se}\n"
     )
 
 
@@ -84,8 +90,30 @@ TRIALS = {
         meta(1, 4, "0.5", 1),
         [
             row(0, "pre-T0", 3, 722, 725),
-            row(4, "scored", 0, 725, 725, (59, 0, 59), (128, 1, 128), 0, 0.3),
-            row(5, "scored", 10, 690, 700, (59, 8, 50), (128, 2, 120), 2),
+            row(
+                4,
+                "scored",
+                0,
+                725,
+                725,
+                (59, 0, 59),
+                (128, 1, 128),
+                0,
+                0.3,
+                (1, 0, 0),
+            ),
+            row(
+                5,
+                "scored",
+                10,
+                690,
+                700,
+                (59, 8, 50),
+                (128, 2, 120),
+                2,
+                0.0,
+                (0, 35, 3),
+            ),
             row(6, "no_output", 0, 0, 0, (59, 0, 0), (128, 0, 0)),
             row(7, "truncated", 0, 0, 0),
         ],
@@ -98,7 +126,16 @@ TRIALS = {
         meta(3, 4, "0.4", 1),
         [
             row(0, "pre-T0", 720, 5, 725, slips=1, drift=-0.9),
-            row(4, "scored", 700, 25, 725, (59, 57, 59), (128, 126, 128)),
+            row(
+                4,
+                "scored",
+                700,
+                25,
+                725,
+                (59, 57, 59),
+                (128, 126, 128),
+                deliv=(1, 25, 2),
+            ),
         ],
     ),
     4: (
@@ -150,6 +187,20 @@ def test_headline_counts_every_undelivered_bit() -> None:
     # Gap drift over scored gaps only: 0.3 on one of 4, zero on the rest;
     # seed 3's -0.9 is in its pre-T0 frame and stays out.
     assert r["gap_drift"] == "0.15 / 0.3"
+    # Frames: the four scored frames are sent (a no_output frame is not);
+    # seed 1's second is lost. Delivered: seed 1's first (0 of 725) and
+    # seed 3's (25 of 725, its orientation). Seed 4's is not delivered.
+    assert (r["sent"], r["deliv"]) == (4, 2)
+    assert r["ber_deliv"] == 25 / (725 + 725)
+    # Start sequence, over the trials with a delivered frame (seeds 1, 3):
+    # errors 0, 3 and 2 -> exact 1, within 2 two. Seed 4's exact read is
+    # left out with its expectation.
+    assert (r["st0"], r["st2"]) == (1, 2)
+    # Expectation at each trial's own delivered rate: seed 1 at 0 for its
+    # two frames; seed 3 at 25/725 for one; seed 4 has none delivered and
+    # is left out of the expectation.
+    p = 25 / 725
+    assert math.isclose(r["st0_exp"], 2 + (1 - p) ** 16)
 
 
 def test_a_record_before_the_builder_frame_has_no_acq() -> None:
@@ -162,6 +213,7 @@ def test_a_record_before_the_builder_frame_has_no_acq() -> None:
     assert math.isnan(r["acq"]) and r["first"] == 0.0
     assert r["slipped"] == "-"
     assert r["gap_drift"] == "-"
+    assert not r["deliv_ok"]
 
 
 def test_refuses_mixed_provenance_and_duplicates() -> None:
@@ -198,3 +250,20 @@ def test_interval_is_over_trials() -> None:
     assert ber == pytest.approx(0.1)
     assert lo == 0.0
     assert hi > 0.2
+
+
+def test_per_trial_writes_one_row_a_trial() -> None:
+    with tempfile.TemporaryDirectory() as d:
+        write(d, TRIALS)
+        out = os.path.join(d, "trials.csv")
+        spb.write_per_trial(out, [d])
+        with open(out) as f:
+            rows = list(csv.DictReader(f))
+    assert [r["seed"] for r in rows] == ["1", "2", "3", "4"]
+    one = rows[0]
+    assert (one["frames"], one["delivered"], one["start_exact"]) == (
+        "2",
+        "1",
+        "1",
+    )
+    assert one["start_exact_expect"] == "2.00"

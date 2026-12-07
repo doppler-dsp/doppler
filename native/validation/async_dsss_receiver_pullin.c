@@ -137,10 +137,17 @@
  * dp_loop_filter_init's gains): the detector's
  * slope at that level (a Monte Carlo of the error the receiver forms, on
  * the shipped awgn), the delivered bandwidth at that slope and at the
- * delays the lag instrument measured, the loop SNR in the rule's
- * convention and on the squared phase with the slope referred (reported,
- * not designed to), and the ramp's lag. Before it, `# pass` (the use
- * case's dynamics) and `# search` (the acquisition's dwell); after it,
+ * delays the lag instrument measured, two loop SNRs (reported, not
+ * designed to), and the ramp's lag. `lsnr_rule_db` is `rho / (2 bn)`: the
+ * rule's form without its squaring loss, so it reads 10 log10(1/S_L) above
+ * the rule's 20 dB at the floor (20.8 against 20.0 at 2.2 GHz). `lsnr_sq_db`
+ * is `k^2 rho S_L / (4 bn_delivered)`: 1 / the variance of the doubled
+ * phase 2 phi, the process an M = 2 loop tracks, which is four times the
+ * phase's. It is the rule's form less 3 dB, with the measured slope k and
+ * the delivered bandwidth referred. The rule's 20 dB is a phase variance of
+ * 1/200 rad^2; `# carrier_lock`'s phase_var_meas is the measured one. Before
+ * it, `# pass` (the use case's dynamics) and `# search` (the acquisition's
+ * dwell); after it,
  * `# carrier_lock`: the carrier lock's count at the floor (34 at 2.2 GHz,
  * 43 at 2.8 GHz at 4 segments, pinned) and, read off carrier_nda built
  * from the receiver's own loop and closed with one update of transport

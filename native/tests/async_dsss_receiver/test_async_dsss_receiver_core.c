@@ -1849,7 +1849,9 @@ _test_lost_after_switch_off (void)
  * measured on this capture, during which the clock already counts), and
  * well inside the 300-symbol constant stretch, so a flag that fell there
  * would release the receiver. It must track to the end and never reach
- * searching or lost, and decode.
+ * searching or lost, and decode. The same run holds the detector choice:
+ * the timing loop must stand still through the constant runs, which DTTL
+ * does and Gardner does not.
  *
  * Its failing case: point the clock at the demodulator's sync lock
  * (dp_mpsk_receiver_get_sync_locked(s->rx)) and the receiver resets inside
@@ -1876,12 +1878,33 @@ _test_release_clock_ignores_constant_runs (void)
 
   float _Complex *syms    = malloc (n * sizeof *syms);
   size_t          n_out   = 0;
-  int             tracked = 0, released = 0;
+  int             tracked = 0, released = 0, locked = 0;
+  size_t          n_strobed = 0, n_still = 0;
+  double          integ = 0.0;
   for (size_t pos = 0; pos < n; pos += te)
     {
-      const size_t k = n - pos < te ? n - pos : te;
-      n_out += dp_async_dsss_receiver_steps (rx, x + pos, k, syms + n_out,
-                                             n - n_out);
+      const size_t k   = n - pos < te ? n - pos : te;
+      const size_t got = dp_async_dsss_receiver_steps (
+          rx, x + pos, k, syms + n_out, n - n_out);
+      n_out += got;
+      /* The timing loop's integrator, read once a call after the symbol
+         lock: a call that strobed a symbol and left it bit-for-bit
+         unchanged had a timing error of exactly zero. */
+      if (locked && rx->rx)
+        {
+          const double g = rx->rx->l.timing.lf.integ;
+          if (got)
+            {
+              n_strobed++;
+              n_still += g == integ;
+            }
+          integ = g;
+        }
+      else if (dp_async_dsss_receiver_get_locked (rx) && rx->rx)
+        {
+          locked = 1;
+          integ  = rx->rx->l.timing.lf.integ;
+        }
       const int st = dp_async_dsss_receiver_status (rx).state;
       if (st == ASYNC_DSSS_RX_TRACKING)
         tracked = 1;
@@ -1894,6 +1917,13 @@ _test_release_clock_ignores_constant_runs (void)
   DP_CHECK (dp_async_dsss_receiver_get_tracking (rx) == 1);
   DP_CHECK (n_out > n_sym / 2);
   DP_CHECK (dp_dsss_sync_ber (syms, n_out, data, n_sym + 4) < 0.05);
+  /* The demodulator times on DTTL: its error is exactly zero on equal
+     decisions, so the timing loop holds still across a constant run.
+     Gardner's error is noise there, never exactly zero. Measured on this
+     capture: 1076 of 2313 strobed calls left the integrator unchanged under
+     DTTL, and 0 of 2313 under Gardner. A quarter is far from both. */
+  DP_CHECK (n_strobed > n_sym / 2);
+  DP_CHECK (4 * n_still >= n_strobed);
 
   free (syms);
   free (x);

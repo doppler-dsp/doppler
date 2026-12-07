@@ -30,8 +30,7 @@ errors a point --
 in section 2.6,
 `data/loss_sweep.txt` -- the loss by stage at 5 and 8 dB -- in section 2.7,
 and `data/pullin_windows.txt` -- the errors in the demodulator's timing
-pull-in after each hand-over, on the corrected rectangle bank and on the
-arms before it (doppler#3364) -- in section 2.8.
+pull-in after each hand-over -- in section 2.8.
 The loss harness asserts its own gates in ctest (`--check`); this report
 renders its sweep and asserts nothing on it. The findings and the executive
 summary quote them, computed from those files, never typed.
@@ -52,6 +51,7 @@ gate.
 from __future__ import annotations
 
 import csv
+import platform
 import statistics
 import subprocess
 import sys
@@ -66,8 +66,10 @@ DATA = HERE / "data"
 SWEEP = DATA / "sweep.txt"
 BER_SWEEP = DATA / "ber_sweep.txt"
 LOSS_SWEEP = DATA / "loss_sweep.txt"
+# Where and on what the full sweeps ran: `--sweep` writes it, the report
+# names it, so a regenerated report carries its machine and commit.
+SWEEP_PROVENANCE = DATA / "sweep_provenance.txt"
 PULLIN_WINDOWS = DATA / "pullin_windows.txt"
-PARTIAL_SCURVE = DATA / "partial_scurve.txt"
 ROOT = repo_root(__file__)
 HARNESS = exe(
     build_dir(__file__) / "native/validation/validate_async_dsss_receiver_lock"
@@ -318,34 +320,7 @@ def _pullin_windows() -> dict[str, dict[str, list[list[int]]]]:
     return out
 
 
-def _partial_scurve() -> dict[tuple[str, str], dict[str, float]]:
-    """The rows of `data/partial_scurve.txt`, by (case, bank).
-
-    The file is `validate_ratesync_partial_scurve`'s output: a header line
-    beginning `case` names the columns, and each row after it is one case
-    (`ideal8sps`, `2.2GHz`, `2.8GHz`) on one bank (`corrected`, `sampled`).
-    Returns ``{(case, bank): {column: value}}`` for the numeric columns.
-    """
-    if not PARTIAL_SCURVE.exists():
-        raise SystemExit(
-            "async_dsss_receiver: data/partial_scurve.txt is missing -- run "
-            "validate_ratesync_partial_scurve into it"
-        )
-    cols: list[str] = []
-    out: dict[tuple[str, str], dict[str, float]] = {}
-    for line in PARTIAL_SCURVE.read_text(encoding="utf-8").splitlines():
-        f = line.split()
-        if f[:2] == ["case", "bank"]:
-            cols = f
-        elif cols and len(f) == len(cols):
-            out[(f[0], f[1])] = {c: float(v) for c, v in zip(cols[2:], f[2:])}
-    return out
-
-
-def section_pullin(
-    pw: dict[str, dict[str, list[list[int]]]],
-    sc: dict[tuple[str, str], dict[str, float]],
-) -> None:
+def section_pullin(pw: dict[str, dict[str, list[list[int]]]]) -> None:
     W = 25  # the run's --windows
     R.md(
         "### 2.8 Errors while the timing pulls in (`data/pullin_windows.txt`)"
@@ -357,21 +332,17 @@ def section_pullin(
         f"errors in each window of {W} symbols from the hand-over, summed "
         "over the draws that aligned. Sections 2.5 and 2.6 score from the "
         "settled point, hundreds of symbols later, so these errors are in "
-        "neither. The two banks are the matched rectangle arms weighted by "
-        "the share of each input interval inside the symbol (doppler#3362, "
-        "the bank as built) and the arms before it, sampled, run from the "
-        "same harness with that one line changed (doppler#3364)."
+        "neither."
     )
     R.md()
     rows = []
-    for bank, by_fc in pw.items():
+    for _bank, by_fc in pw.items():
         for fc, draws in sorted(by_fc.items()):
             n = max(len(d) for d in draws)
             tot = [sum(d[k] for d in draws if k < len(d)) for k in range(n)]
             last = max((k for k in range(n) if tot[k]), default=-1)
             rows.append(
                 [
-                    bank,
                     f"{fc} GHz",
                     f"{len(draws)}",
                     " ".join(str(t) for t in tot[: last + 2]),
@@ -381,7 +352,6 @@ def section_pullin(
             )
     R.table(
         [
-            "bank",
             "carrier",
             "draws",
             f"errors a {W}-symbol window, summed",
@@ -391,41 +361,16 @@ def section_pullin(
         rows,
     )
     R.md()
-    tot = {(r[0], r[1]): int(r[4]) for r in rows}  # (bank, carrier) -> errors
-    ratio = [
-        tot[("coverage", c)] / tot[("sampled", c)]
-        for c in ("2.2 GHz", "2.8 GHz")
-        if ("coverage", c) in tot and tot[("sampled", c)]
-    ]
     R.md(
-        "The demodulator pulls its timing in after every hand-over on both "
-        "banks, over a few hundred symbols, and the errors it makes doing so "
-        "are not in the pooled rate. The span is about the same on both; "
-        "the corrected bank makes "
-        + " and ".join(f"{q:.1f}" for q in ratio)
-        + " times as many errors in it, at 2.2 and 2.8 GHz. Why is "
-        "measured by `native/validation/ratesync_partial_scurve.c` "
-        "(`data/partial_scurve.txt`), the open-loop S-curve on this "
-        "stream: the corrected bank's slope over 1/32 of a symbol about "
-        "the stable zero is "
+        "The demodulator pulls its timing in after every hand-over, and the "
+        "errors it makes doing so are not in the pooled rate: "
         + " and ".join(
-            f"{sc[(c, 'corrected')]['@1/32']:.2f}"
-            for c in ("2.2GHz", "2.8GHz")
+            f"{r[3]} over {r[1]} draws at {r[0]}, the last by symbol {r[4]}"
+            for r in rows
         )
-        + " of the gain `bn` is designed for (the partials' composite is "
-        "not the ideal triangle `ted_scale` assumes), while the sampled "
-        "arms' staircase gives "
-        + " and ".join(
-            f"{sc[(c, 'sampled')]['@1/32']:.2f}" for c in ("2.2GHz", "2.8GHz")
-        )
-        + " times it over 1/32 and "
-        + " and ".join(
-            f"{sc[(c, 'sampled')]['@.01']:.1f}" for c in ("2.2GHz", "2.8GHz")
-        )
-        + " over 0.01, so the old loop snapped in over the last stretch. "
-        "A feedforward "
-        "timing estimate at the hand-over is the design meant to remove "
-        "the transient (`docs/design/ratesync-timing.md` section 9.3)."
+        + ". A feedforward timing estimate at the hand-over is the design "
+        "meant to remove the transient (`docs/design/ratesync-timing.md` "
+        "section 9.3)."
     )
     R.md()
 
@@ -1081,7 +1026,7 @@ def build(write: bool = True) -> Report:
         _plot_ber(bsw["ber"])
     characterise(d, sw, bsw)
     section_loss(lsw)
-    section_pullin(_pullin_windows(), _partial_scurve())
+    section_pullin(_pullin_windows())
     review(sw, bsw)
     limits(d, sw)
     R.executive("AsyncDsssReceiver", _takeaways(sw, bsw))
@@ -1097,12 +1042,17 @@ def build(write: bool = True) -> Report:
         "-- the three harnesses' full sweeps; `data/window_comparison.txt` "
         "-- the error-rate harness's `--window-comparison`, both carrier "
         "windows paired at the 4 dB floor, the measurement the owner's "
-        "ruling on the code-period window rests on; "
-        "`data/pullin_windows.txt` -- the pull-in harness's `--windows 25`, "
-        "on the corrected rectangle bank and on the sampled arms before it; "
-        "`data/partial_scurve.txt` -- `validate_ratesync_partial_scurve`, "
-        "the open-loop S-curve the demodulator's timing loop sees on the "
-        "partials, both banks"
+        "decision on the code-period window rests on (measured with the "
+        "Gardner timing detector, before DTTL); "
+        "`data/pullin_windows.txt` -- the pull-in harness's `--windows 25` "
+        "on the bank as built. "
+        + (
+            "The full sweeps ran on "
+            + SWEEP_PROVENANCE.read_text(encoding="utf-8").strip()
+            + " (`data/sweep_provenance.txt`)."
+            if SWEEP_PROVENANCE.exists()
+            else ""
+        )
     )
     R.emit(HERE / "results.md")
     return R
@@ -1115,4 +1065,13 @@ if __name__ == "__main__":
         SWEEP.write_text(_run(["--emit"]), encoding="utf-8")
         BER_SWEEP.write_text(_run(["--emit"], BER_HARNESS), encoding="utf-8")
         LOSS_SWEEP.write_text(_run(["--emit"], LOSS_HARNESS), encoding="utf-8")
+        sha = subprocess.run(
+            ["git", "rev-parse", "--short=9", "HEAD"],
+            capture_output=True,
+            text=True,
+            cwd=HERE,
+        ).stdout.strip()
+        SWEEP_PROVENANCE.write_text(
+            f"{platform.node()} at {sha}\n", encoding="utf-8"
+        )
     sys.exit(cli(build, HERE))

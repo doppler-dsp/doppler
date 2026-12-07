@@ -1,0 +1,4 @@
+host=swiftgo-ai9465 harness=e7400a98037a95bac7591e3f39443bdd78a5e989 build=e7400a98037a95bac7591e3f39443bdd78a5e989
+seeds=980000..980049 secs=20 trial_args=
+cc=/usr/bin/cc cc (GCC) 16.2.1 20261122
+uname=Linux 7.3.7-2-cachyos x86_64

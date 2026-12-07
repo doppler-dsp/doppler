@@ -2851,7 +2851,7 @@ _Layout version of the AsyncDsssReceiver blob (history below)._
 The widest bandwidth the pre-despread carrier loop takes, per update (a code period): the receiver's own is [**dp\_async\_dsss\_receiver\_carrier\_bn()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_carrier_bn) at its design C/N0, which is this value wherever the loop-SNR rule allows it and narrower where it does not. The refine stage's frozen carrier (a Costas whose update is never called) reads only its seed frequency and update length.
 
 
-0.04 is the widest the loop has been designed at: tracking the specification's 500 Hz/s ramp with a per-period Type-II loop needs the bandwidth to keep the velocity lag (~ramp/omega\_n^2) small, and at the design C/N0's rule the loop is narrower. bn is the closed loop's noise bandwidth (carrier\_nda divides out its detector's slope, #3224). No FLL. 
+0.04 is the widest bandwidth this loop has been designed and measured at. It binds only when the design C/N0 puts the loop-SNR rule above it; at the 415.1-B-1 point the rule gives 0.00992 (2.2 GHz) and 0.00745 (2.8 GHz), about 21 dB loop SNR at 4 dB Es/N0. No ramp in the use case needs the cap: the frequency ramp the receiver meets is DP\_CCSDS\_415\_R\_ENV\_HZ\_S (11 Hz/s), whose lag at the rule's bandwidth is 1.16 and 1.27 degrees, and 2.15 and 2.80 at the pass model's peak rates, so the loop is noise-limited (validate\_async\_dsss\_receiver\_pullin design prints all of these). The 500 Hz/s of docs/design/async-dsss-receiver.md is the pool's sizing point's rate bound, which sizes the search engine's coherent depth, not this loop. bn is the closed loop's noise bandwidth (carrier\_nda divides out its detector's slope, #3224). No FLL. 
 
 
         

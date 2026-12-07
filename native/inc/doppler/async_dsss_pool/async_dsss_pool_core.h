@@ -283,7 +283,10 @@ extern "C"
    * @param sample_rate  The rate of the samples pushed, Hz: any ratio to
    *                     chip_rate of at least one, or 0 for two samples a
    *                     chip (AsyncDsssReceiver's).
-   * @param m            PSK order.
+   * @param m            PSK order: 2 or 4. 8 is refused, as by
+   *                     dp_async_dsss_receiver_create(): its DTTL timing
+   *                     decides each rail by its sign, which is not the
+   *                     8PSK decision.
    * @param cn0_dbhz     Design C/N0, dB-Hz.
    * @param pfa          Search false-alarm probability.
    * @param pd           Search detection probability.

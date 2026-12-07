@@ -290,9 +290,11 @@ What follows, by reasoning:
     two rates, 142 Hz: almost every epoch holds a transition, and where it
     falls moves slowly.
 - **Symbol timing.** The timing detector must hold through the gap,
-    hundreds of symbols with no transition. It is Gardner, in
-    `MpskReceiver`; the DTTL ties with it (
-    [PR #3087](https://github.com/doppler-dsp/doppler/pull/3087)).
+    hundreds of symbols with no transition. It is DTTL, in `MpskReceiver`,
+    from create: its error is exactly zero on equal decisions, so the loop
+    carries its state through the gap and the next frame's acquisition
+    sequence pulls it back
+    ([measurements D9 §3](async-dsss-receiver-measurements.md)).
 
 **The edge of the search's roll.** ±1,500 Hz is inside one epoch's span,
 `±1/(2·T_E)`, at both carrier ends, so the search runs one roll (§2.3).
@@ -1676,10 +1678,12 @@ the carrier, and only a residual reaches it.
 - **Carrier:** bn `ASYNC_DSSS_RX_DEMOD_BN_CARRIER` (0.01 a symbol), ζ
     `ASYNC_DSSS_RX_DEMOD_ZETA` (0.707). Its loop SNR by §1.3's form at the
     floor is `Es/N0 − 10 log10(2 bn)` = 21 dB.
-- **Timing:** `RateSync`'s Gardner loop at bn
-    `ASYNC_DSSS_RX_DEMOD_BN_TIMING` (0.005 a symbol). Its detector's noise
-    at the floor is not derived, so this bandwidth is not sized by §1.3's
-    rule. The strobe's input-sample time is the telemetry probe
+- **Timing:** `RateSync`'s DTTL loop at bn
+    `ASYNC_DSSS_RX_DEMOD_BN_TIMING` (0.005 a symbol). The value was chosen
+    on steady-state EVM with the Gardner detector and is not re-derived for
+    DTTL, whose gain and noise differ. Its detector's noise at the floor is
+    not derived, so this bandwidth is not sized by §1.3's rule; the
+    payload-BER acceptance sweep is the first evidence of what it gives. The strobe's input-sample time is the telemetry probe
     `<prefix>.sym.t` (§4.1), which is what that measurement reads.
 - Both are `MpskReceiver`'s create arguments, passed by the track-chain
     build; neither has a setter on this receiver.
@@ -2707,12 +2711,19 @@ the rule counts coming back restarts it. `lost_confirm_s = 0`, the
 default, disables the clock; `reacquire` refuses a
 confirm time under one input sample. Size it past the longest fade the
 link must ride, and with `reacquire` past the pull-in to symbol lock.
+Neither flag the rule reads depends on data transitions: the symbol lock is
+a power-weighted `cos 2φ` of the symbols, a carrier-phase lock, and the code
+lock is the Dll's. So a transition-free stretch of any length, such as each
+frame's code-only opening, does not run the clock. The demodulator's own
+sync lock (RateSync's), which does read transitions, is report-only on this
+receiver.
 Pinned by
 `native/tests/async_dsss_receiver/test_async_dsss_receiver_core.c`
 (`_test_lost_after_switch_off`, `_test_reacquire_after_switch_off`,
 `_test_reacquire_is_symbol_lock_alone`,
 `_test_reacquire_clock_restarts_on_lock`,
-`_test_a_handoff_that_never_locks_is_released`).
+`_test_a_handoff_that_never_locks_is_released`,
+`_test_release_clock_ignores_constant_runs`).
 
 The drop times after a switch-off, the flags through a fade and through a
 phase step are the record's §12.3. CI's

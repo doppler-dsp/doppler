@@ -172,12 +172,19 @@ extern "C"
    * not. The refine stage's frozen carrier (a Costas whose update is never
    * called) reads only its seed frequency and update length.
    *
-   * 0.04 is the widest the loop has been designed at: tracking the
-   * specification's 500 Hz/s ramp with a per-period Type-II loop needs the
-   * bandwidth to keep the velocity lag (~ramp/omega_n^2) small, and at the
-   * design C/N0's rule the loop is narrower. bn is the closed loop's noise
-   * bandwidth (carrier_nda divides out its detector's slope, #3224). No
-   * FLL. */
+   * 0.04 is the widest bandwidth this loop has been designed and measured
+   * at. It binds only when the design C/N0 puts the loop-SNR rule above it;
+   * at the 415.1-B-1 point the rule gives 0.00992 (2.2 GHz) and 0.00745
+   * (2.8 GHz), about 21 dB loop SNR at 4 dB Es/N0. No ramp in the use case
+   * needs the cap: the frequency ramp the receiver meets is
+   * DP_CCSDS_415_R_ENV_HZ_S (11 Hz/s), whose lag at the rule's bandwidth is
+   * 1.16 and 1.27 degrees, and 2.15 and 2.80 at the pass model's peak
+   * rates, so the loop is noise-limited (validate_async_dsss_receiver_pullin
+   * --design prints all of these). The 500 Hz/s of
+   * docs/design/async-dsss-receiver.md is the pool's sizing point's rate
+   * bound, which sizes the search engine's coherent depth, not this loop.
+   * bn is the closed loop's noise bandwidth (carrier_nda divides out its
+   * detector's slope, #3224). No FLL. */
 #define ASYNC_DSSS_RX_BN_CARRIER 0.04
 /** The pre-despread carrier loop's least loop SNR at the design C/N0, dB
  *  (async-dsss-receiver.md §1.3): `rho S_L / (2 bn)` with `rho = C/N0 T`
@@ -439,8 +446,8 @@ extern "C"
 #define ASYNC_DSSS_RX_REFINE_DLL_SPACING 0.5
   /* The demodulator, MpskReceiver, as the track chain builds it: its
    * carrier loop's bn (symbol-rate normalised) and damping, its timing
-   * loop's bn (chosen on steady-state EVM, see the build site in
-   * async_dsss_receiver_core.c), its lock threshold, and MpskReceiver's
+   * loop's bn (see the build site in async_dsss_receiver_core.c), its lock
+   * threshold, and MpskReceiver's
    * default RRC arguments, which the integrate-and-dump pulse does not
    * read. Named once so a harness that builds the same demodulator alone
    * (native/validation/async_dsss_receiver_loss.c) cannot drift from it. */

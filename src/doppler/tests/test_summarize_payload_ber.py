@@ -83,8 +83,11 @@ def row(
 #   unmapped symbols and 10 delivered errors; one no_output frame.
 #   errors = 0 + (10 + 25) + 725 = 760 of 2175 bits.
 # seed 2: never synced. Two no_output frames, all 1450 bits errors.
-# seed 3: inverted. One scored frame, 700 errors (25 complemented).
-# seed 4: ambiguous, BER 0.4 on delivered bits; must stay out of `inv`.
+# seed 3: its one scored frame reads inverted: 700 errors (25
+#   complemented), delivered in the record (a pre-declaration frame).
+# seed 4: BER 0.4 on delivered bits, not delivered.
+# The records carry no declaration (the form before it was recorded), so
+# its columns are absent; test_polarity_counts covers them.
 TRIALS = {
     1: (
         meta(1, 4, "0.5", 1),
@@ -161,26 +164,22 @@ def test_headline_counts_every_undelivered_bit() -> None:
     assert r["ber_delivered"] == (10 + 700 + 290) / (725 + 700 + 725 + 725)
     assert r["no_out"] == 3
     assert r["never"] == 1
-    assert (r["inv"], r["amb"]) == (1, 2)
-    # ber_noninv keeps the ambiguous and never-synced trials.
-    assert r["ber_noninv"] == (760 + 1450 + 290) / (2175 + 1450 + 725)
-    # The inverted trial complemented: 25 errors, nothing undelivered.
-    assert r["ber_inv_c"] == 25 / 725
-    # pre-T0 is complemented only on inverted trials: seed 1 (upright)
-    # gives its 3 delivered errors, seed 3 (inverted) its 5 complemented.
+    assert not r["decl_ok"]
+    # pre-T0, each frame in either polarity: seed 1's frame its 3 errors,
+    # seed 3's its 5 complemented.
     assert (r["pre_err"], r["pre_bits"]) == (3 + 5, 1450)
-    # first N, each trial in its own orientation, undelivered bits errors:
-    # seed 1: 0 + (8 + 9) + 59; seed 2: 2 x 59; seed 3 (inverted): 59 - 57;
-    # seed 4: 20. The rest is each trial's oriented total minus its first.
-    first_err = 76 + 118 + 2 + 20
+    # first N, as delivered, undelivered bits errors: seed 1: 0 + (8 + 9) +
+    # 59; seed 2: 2 x 59; seed 3: 57; seed 4: 20. The rest is each trial's
+    # total minus its first.
+    first_err = 76 + 118 + 57 + 20
     first_bits = 3 * 59 + 2 * 59 + 59 + 59
     assert r["first"] == first_err / first_bits
-    assert r["rest"] == (760 + 1450 + 25 + 290 - first_err) / (
+    assert r["rest"] == (760 + 1450 + 700 + 290 - first_err) / (
         5075 - first_bits
     )
     # The acquisition sequence, read the same way: seed 1: 1 + (2 + 8) +
-    # 128; seed 2: 2 x 128; seed 3 (inverted): 128 - 126; seed 4: 30.
-    assert r["acq"] == (139 + 256 + 2 + 30) / (3 * 128 + 2 * 128 + 128 + 128)
+    # 128; seed 2: 2 x 128; seed 3: 126; seed 4: 30.
+    assert r["acq"] == (139 + 256 + 126 + 30) / (3 * 128 + 2 * 128 + 128 + 128)
     # Slipped trials: seed 1 slips in a scored frame; seed 3's slip is in
     # its pre-T0 frame, acquisition, and does not count.
     assert r["slipped"] == "1"
@@ -189,7 +188,7 @@ def test_headline_counts_every_undelivered_bit() -> None:
     assert r["gap_drift"] == "0.15 / 0.3"
     # Frames: the four scored frames are sent (a no_output frame is not);
     # seed 1's second is lost. Delivered: seed 1's first (0 of 725) and
-    # seed 3's (25 of 725, its orientation). Seed 4's is not delivered.
+    # seed 3's (25 of 725, as its record reads it). Seed 4's is not.
     assert (r["sent"], r["deliv"]) == (4, 2)
     assert r["ber_deliv"] == 25 / (725 + 725)
     # Start sequence, over the trials with a delivered frame (seeds 1, 3):
@@ -267,3 +266,40 @@ def test_per_trial_writes_one_row_a_trial() -> None:
         "1",
     )
     assert one["start_exact_expect"] == "2.00"
+
+
+def test_polarity_counts() -> None:
+    """The declaration's columns: a frame inverted after it, a trial that
+    never declares, a pre-declaration frame and the latest declaration."""
+    hdr = HDR.rstrip("\n") + ",pre_decl,inverted\n"
+
+    def m(seed: int, t_decl: str) -> str:
+        return meta(seed, 4, "0.5", 1).rstrip("\n") + f" t_decl_s={t_decl}\n"
+
+    def fr(k: int, ne: int, nc: int, deliv: int, pre: int, inv: int) -> str:
+        return (
+            row(k, "scored", ne, nc, 725, deliv=(deliv, ne, 0)).rstrip("\n")
+            + f",{pre},{inv}\n"
+        )
+
+    trials = {
+        1: (m(1, "0.9"), [fr(4, 0, 725, 1, 0, 0)]),  # upright, delivered
+        2: (m(2, "1.5"), [fr(4, 725, 0, 1, 1, 0)]),  # pre-decl, inverted
+        3: (m(3, "0.9"), [fr(4, 725, 0, 0, 0, 1)]),  # inverted after decl
+        4: (m(4, "-nan"), [fr(4, 0, 725, 1, 1, 0)]),  # never declares
+    }
+    with tempfile.TemporaryDirectory() as d:
+        for seed, (mm, rows) in trials.items():
+            with open(os.path.join(d, f"s{seed}_e4.csv"), "w") as f:
+                f.write(mm + hdr + "".join(rows))
+        r = spb.summarize([d])[4]
+        out = os.path.join(d, "trials.csv")
+        spb.write_per_trial(out, [d])
+        with open(out) as f:
+            per = list(csv.DictReader(f))
+    assert r["decl_ok"]
+    assert (r["inv_after"], r["undeclared"]) == (1, 1)
+    assert (r["pre_decl_deliv"], r["pre_decl"]) == (2, 2)
+    assert r["t_decl_max"] == 1.5
+    assert [p["inverted_after_decl"] for p in per] == ["0", "0", "1", "0"]
+    assert [p["pre_decl"] for p in per] == ["0", "1", "0", "1"]

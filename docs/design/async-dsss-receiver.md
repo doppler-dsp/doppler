@@ -2070,9 +2070,9 @@ mis-read as a window. That is the case the all-ones pin exercises, and it is
 a stated bound, not a guarantee.
 
 **What the reference does not do.** It does not gate on lock flags, and it
-does not read the carrier loop. A low lock flag cannot discard a resolved
-polarity: no pin yet checks that, and it is declared in the card walk of
-the pull request.
+does not read the carrier loop. A low lock flag does not discard a resolved
+polarity: a silent stretch that drops the symbol lock leaves `polarity` and
+`polarity_known` as they were (`_test_reference_a_low_lock_keeps_the_polarity`).
 
 ## 5. The pool: N receivers, one search
 

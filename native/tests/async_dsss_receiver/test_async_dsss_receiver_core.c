@@ -8486,6 +8486,68 @@ _test_reference_second_detection_resets_the_sign (void)
   return 0;
 }
 
+/* A low lock flag does not discard a resolved polarity. The window resolves
+ * on an inverted stream of constant data (all zeros, so every decision is
+ * the same bit), then a silent stretch drops the symbol lock. The polarity
+ * and its known flag must hold through the drop: the reference is not
+ * gated on the lock, by construction. Sabotage: clear ref_known whenever
+ * the lock reads low; the known flag then falls and the pin is red. */
+static int
+_test_reference_a_low_lock_keeps_the_polarity (void)
+{
+  const size_t sf = 1023, step = 1023 * 2, n_sym = 600, silence = 60000;
+  const size_t window = DP_CCSDS_415_CODE_ONLY_SYM;
+  uint8_t     *code   = malloc (sf);
+  dp_dsss_gold_1023 (code);
+  uint8_t        *bits = calloc (n_sym, 1);
+  size_t          pre = 0, tot = 0;
+  float _Complex *x
+      = _ref_signal (code, bits, n_sym, -1.0, 0x10c4u, &pre, &tot);
+  dp_async_dsss_receiver_state_t *rx = _ref_rx_make (code);
+  DP_REQUIRE (rx != NULL);
+  DP_REQUIRE (dp_async_dsss_receiver_configure_reference (rx, window)
+              == DP_OK);
+
+  const size_t    cap         = tot + silence + step;
+  float _Complex *out         = malloc (cap * sizeof *out);
+  float _Complex *z           = calloc (silence, sizeof *z);
+  size_t          n           = 0;
+  int             locked_seen = 0, dropped = 0;
+
+  /* The signal, chunk by chunk, until the window resolves; the lock must
+     have been up at some point, or the stretch below proves nothing. */
+  for (size_t pos = 0;
+       pos < tot && !dp_async_dsss_receiver_get_polarity_known (rx);
+       pos += step)
+    {
+      const size_t take = pos + step <= tot ? step : tot - pos;
+      n += dp_async_dsss_receiver_steps (rx, x + pos, take, out + n, cap - n);
+      locked_seen |= dp_async_dsss_receiver_get_locked (rx) != 0;
+    }
+  DP_REQUIRE (dp_async_dsss_receiver_get_polarity_known (rx) == 1);
+  DP_REQUIRE (dp_async_dsss_receiver_get_polarity (rx) == -1);
+  DP_REQUIRE (locked_seen);
+
+  /* The silent stretch: the symbol lock must fall, and the polarity hold. */
+  for (size_t pos = 0; pos < silence; pos += step)
+    {
+      const size_t take = pos + step <= silence ? step : silence - pos;
+      n += dp_async_dsss_receiver_steps (rx, z + pos, take, out + n, cap - n);
+      dropped |= dp_async_dsss_receiver_get_locked (rx) == 0;
+      DP_CHECK (dp_async_dsss_receiver_get_polarity_known (rx) == 1);
+      DP_CHECK (dp_async_dsss_receiver_get_polarity (rx) == -1);
+    }
+  DP_CHECK (dropped);
+
+  dp_async_dsss_receiver_destroy (rx);
+  free (out);
+  free (z);
+  free (x);
+  free (bits);
+  free (code);
+  return 0;
+}
+
 int
 main (void)
 {
@@ -8495,6 +8557,7 @@ main (void)
   DP_CHECK (_test_reference_pi_flip_survives_a_split () == 0);
   DP_CHECK (_test_reference_run_of_ones_is_taken_for_a_window () == 0);
   DP_CHECK (_test_reference_second_detection_resets_the_sign () == 0);
+  DP_CHECK (_test_reference_a_low_lock_keeps_the_polarity () == 0);
   DP_CHECK (_test_the_ccsds415_view_is_the_point () == 0);
   DP_CHECK (_test_seed_domain () == 0);
   DP_CHECK (_test_forged_residual_refused () == 0);

@@ -40,6 +40,7 @@
 #include "async_dsss_receiver_common.h"
 #include "doppler/async_dsss_receiver/async_dsss_receiver_core.h"
 #include "doppler/ber/ber_core.h"
+#include "doppler/detection/detection_core.h"
 #include "doppler/dp_tlm/dp_tlm_core.h"
 #include "doppler/loop_filter/loop_filter_core.h"
 #include "doppler/mpsk_receiver/mpsk_receiver_core.h"
@@ -78,8 +79,8 @@ enum
    starts is given rather than found, because finding the 16-bit start
    sequence at 4 dB is that marker's detection rate, not this receiver's
    (exact on (1 - Pb)^16 = 72 % of frames at Pb 0.02). A frame is placed
-   when its payload's error rate at the best lag in the window, undelivered
-   bits counted as errors, is under the sound bound (PBT_SOUND_DB); a scored
+   when its payload's errors at the best lag in the window, undelivered bits
+   counted as errors, are at most PBT_FRAME_LOST_FRAC of its bits; a scored
    frame that is not placed is LOST, and the flywheel keeps the last placed
    lag. The window: the lag moves only by a whole-symbol slip, and over the
    400 scored periods of the kick grid (seeds 980003-980007, kicks 0 to 0.3,
@@ -89,6 +90,22 @@ enum
    payload_ber_mapping_slip (a slip mid-payload: that frame lost, the rest
    delivered). */
 #define PBT_LAG_LOCAL 4L
+/* The per-frame placement bound, set by the error it must catch: a frame
+   read in place scores the channel's rate, one read off its place scores
+   one half. It is a different statistic from PBT_SOUND_DB's pooled rate,
+   and the two stay separate constants. Between them, from the binomial at
+   the shortest TC frame the builder emits (header 40 + one data octet 8 +
+   FECF 16 = 64 bits, ccsds_415_frame.h's table): a sound frame at the
+   sound bound's rate (0.0375 at 4 dB, above the 0.022 the receiver
+   delivers) exceeds 0.2 x 64 = 12 errors with probability 6.3e-7 (a false
+   loss), and a frame read off its place holds 12 or fewer with 2.3e-7 (a
+   missed loss). Both fall steeply with length (1e-18 at 200 bits), so over
+   the run's ~4,400 scored frames the expected false and missed losses are
+   each under 3e-3. The trial prints both tails at its own Es/N0 on its
+   "frame bound" line. A slip partway through a frame leaves the part
+   before it read off its place, so it loses its frame when that part is
+   over 2 x 0.2 = 40 % of the payload; a slip mid-payload leaves 50 %. */
+#define PBT_FRAME_LOST_FRAC 0.2
 /* The disturbed-gap case (--gap-kick D): the demodulator's timing
    integrator is offset over truth symbols [PBT_KICK_ON, PBT_KICK_OFF) of
    each period's gap, inside the 275 symbols with no data
@@ -176,6 +193,21 @@ sample_of_symbol (const dp_air_t *air, long target, uint64_t n_max)
         lo = mid + 1;
     }
   return lo;
+}
+
+/* P(X > k) for X ~ Binomial(n, p), its terms in log space (dp_lgamma) so a
+   long frame does not overflow the coefficient. The false-loss tail of
+   PBT_FRAME_LOST_FRAC; the missed-loss tail at p = 1/2 is the library's,
+   dp_det_transition_tail (DP_DET_TRANS_DATA), which has no general p. */
+static double
+pbt_binom_upper (size_t n, double p, size_t k)
+{
+  double acc = 0.0;
+  for (size_t i = k + 1; i <= n; i++)
+    acc += exp (dp_lgamma ((double)n + 1.0) - dp_lgamma ((double)i + 1.0)
+                - dp_lgamma ((double)(n - i) + 1.0) + (double)i * log (p)
+                + (double)(n - i) * log1p (-p));
+  return acc;
 }
 
 /* Agreement of outputs [j0, j1) with the truth's bits at lag L: the sum of
@@ -687,11 +719,13 @@ main (int argc, char **argv)
 
 #undef PBT_SIGN
       /* Placed: the payload, read in the trial's orientation with its
-         undelivered bits as errors, under the sound bound. */
-      const size_t e_o    = (inv ? n_map - n_err : n_err) + (n_pb - n_map);
-      const int    placed = n_pb > 0 && (double)e_o <= p_sound * (double)n_pb;
-      const int    deliv  = scored && placed;
-      const size_t g_o    = (inv ? g_map - g_err : g_err) + (g_pb - g_map);
+         undelivered bits as errors, within PBT_FRAME_LOST_FRAC. */
+      const size_t e_o = (inv ? n_map - n_err : n_err) + (n_pb - n_map);
+      const int    placed
+          = n_pb > 0
+            && e_o <= (size_t)floor (PBT_FRAME_LOST_FRAC * (double)n_pb);
+      const int    deliv = scored && placed;
+      const size_t g_o   = (inv ? g_map - g_err : g_err) + (g_pb - g_map);
       if (placed)
         L_prev = lag_frame;
       const double frac    = out_n ? (double)lock_n / (double)out_n : NAN;
@@ -721,6 +755,12 @@ main (int argc, char **argv)
           }
       const double gap_drift
           = j_gs < 0 ? NAN : st_ph[j_ge] - st_ph[j_gs] - (double)(j_ge - j_gs);
+      if (scored && !placed)
+        fprintf (
+            stderr,
+            "lost: seed %u period %ld t_start %.3f s, lag %ld (moved %d), "
+            "%zu errors of %zu bits, slips %zu (net %+ld)\n",
+            seed, k, t_start, lag_frame, lag_flag, e_o, n_pb, n_slips, net);
       if (scored)
         {
           if (isfinite (gap_drift))
@@ -810,6 +850,19 @@ main (int argc, char **argv)
            "(expect %.1f)\n",
            d_sent, d_deliv, d_sent - d_deliv, p_d, d_st0, b0 * (double)d_sent,
            d_st2, b2 * (double)d_sent);
+  {
+    /* The per-frame bound's two tails at this trial's Es/N0, on the
+       shortest TC frame (PBT_FRAME_LOST_FRAC says why these). */
+    const size_t n_min = DP_CCSDS_415_HEADER_BITS + 8u * DP_CCSDS_415_DATA_MIN
+                         + 16u; /* the FECF */
+    const size_t k_min = (size_t)floor (PBT_FRAME_LOST_FRAC * (double)n_min);
+    fprintf (stderr,
+             "frame bound: %zu of %zu bits; false loss %.2g at %.4g, missed "
+             "loss %.2g at 0.5\n",
+             k_min, n_min, pbt_binom_upper (n_min, p_sound, k_min), p_sound,
+             dp_det_transition_tail (n_min + 1u, 0.0, (uint32_t)k_min + 1u,
+                                     DP_DET_TRANS_DATA));
+  }
   /* --assert-lost N: scored frames not delivered. Its pins are a slip in
      the gap (every frame delivered) and a slip mid-payload (that frame
      lost, the rest delivered). */

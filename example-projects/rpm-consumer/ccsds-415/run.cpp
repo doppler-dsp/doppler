@@ -916,12 +916,20 @@ Run::finish ()
          "code-only window passed");
   const int64_t lo = std::max<int64_t> (lock_lo,
                                         static_cast<int64_t> (decl_to_));
-  size_t at = 0;
-  while (emitted_[at] <= static_cast<size_t> (lo))
-    at++;
-  r.lock_s = (static_cast<double> (at + 1) * o_.chunk
-              - static_cast<double> (Scene::lead_in ()))
-             / DP_CCSDS_415_FS;
+  // The time a symbol index is reached, in seconds from the arrival: the
+  // chunk that emitted it, less the lead-in before the signal.
+  const auto arrival_s = [&] (size_t index) {
+    size_t c = 0;
+    while (emitted_[c] <= index)
+      c++;
+    return (static_cast<double> (c + 1) * o_.chunk
+            - static_cast<double> (Scene::lead_in ()))
+           / DP_CCSDS_415_FS;
+  };
+  r.lock_s = arrival_s (static_cast<size_t> (lock_lo));
+  // The declaration's last symbol: decl_to_ is one past it, and one past the
+  // last emitted symbol would be past every chunk.
+  r.decl_s = arrival_s (decl_to_ - 1);
   Owned<dp_ber_meter_state_t, dp_ber_meter_destroy> meter (
       dp_ber_meter_create (2, 0, 0.0));
   check (meter != nullptr, "the BER meter opens");
@@ -1215,11 +1223,11 @@ report (const std::string &name, const Result &r, size_t chunk)
   // more than the loss fails once the bits scored show it.
   const double bound
       = dp_ber_theory_ber (2, std::pow (10.0, (r.esn0_db - LOSS_DB) / 10.0));
-  std::printf ("%s: locked %.2f s after arrival (allocation %.0f s); BER "
-               "%.1e (%zu errors in %zu bits; %.0f%% interval %.1e to "
-               "%.1e)\n",
-               name.c_str (), r.lock_s, DP_CCSDS_415_LOCK_S, r.ber, r.errors,
-               r.bits, 100.0 * r.conf, r.ber_lo, r.ber_hi);
+  std::printf ("%s: locked %.2f s after arrival (allocation %.0f s); "
+               "polarity declared %.2f s after arrival; BER %.1e (%zu errors "
+               "in %zu bits; %.0f%% interval %.1e to %.1e)\n",
+               name.c_str (), r.lock_s, DP_CCSDS_415_LOCK_S, r.decl_s, r.ber,
+               r.errors, r.bits, 100.0 * r.conf, r.ber_lo, r.ber_hi);
   // The loss the rate implies: the Es/N0 the bound needs for it, less the
   // Es/N0 run. None with no errors, which no finite Es/N0 gives.
   const double needs = dp_ber_esn0_db_for_ser (2, r.ber);

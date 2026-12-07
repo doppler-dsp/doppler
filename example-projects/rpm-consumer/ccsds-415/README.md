@@ -102,8 +102,13 @@ count.
 
 1. the lock is sustained within the point's lock allocation, 20 s from
     arrival (`DP_CCSDS_415_LOCK_S`);
-1. the BER over the locked stream, scored against the stimulus that was
-    sent (`dp_ber_meter`), is not shown to be worse
+1. the polarity is declared: the receiver finds a code-only window after
+    lock (§4.13 of the design page), and the declaration lies in a
+    code-only gap of the stimulus, not in a frame. Until then the polarity
+    is unknown, so the scored stream and the frame verdicts open at the
+    declaration, never before it;
+1. the BER over the locked stream, from the declaration on, scored against
+    the stimulus that was sent (`dp_ber_meter`), is not shown to be worse
     than the BPSK bound at the Es/N0 run less 1.13 dB: it fails when the
     meter's exact 99% interval (`dp_ber_confidence()`) lies wholly above
     `dp_ber_theory_ber()` there. 1.13 dB is the worst settled loss the

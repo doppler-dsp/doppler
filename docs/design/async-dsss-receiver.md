@@ -2069,6 +2069,26 @@ identical decisions can pass the transition test; the payload is then
 mis-read as a window. That is the case the all-ones pin exercises, and it is
 a stated bound, not a guarantee.
 
+**Where the first declaration lands (measured).** In the rpm consumer's
+415 capture at 2.2 GHz, the first passing push is the ring of outputs
+3779 to 3904: 126 raw decisions, 37 of them the tail of period 0's data and
+89 the code-only gap of period 1, with 16 transitions (under 17) and a sum
+fraction of 0.69. The ring holds the raw outputs one to one, so the output
+index is the decision index with no delay, and 37 is the count: an earlier
+estimate of 41 used a step-start index that is up to four symbols early.
+The declaring step starts at output 3901 and includes 3904. The edge falls 85 symbols
+into the gap (stimulus 4648 to 4651, 190 symbols before the payload); at
+2.8 GHz it is 86 into the gap. The rule re-declares on later pushes that
+still pass, and the first one fixes the edge.
+
+The tail is not transition-free: its 37 symbols carry 16 transitions. The
+1.7e-18 pass rate in the derivation above is for a ring of random data. A
+ring that holds part of a code-only gap is not random, because the gap adds
+no transitions, so it passes once its data part has fewer than 17. That is
+the intent: the gap is what the detector finds. The consumer checks that the
+declaration lies in a code-only gap of the stimulus, and fails if it lies in
+a frame.
+
 **What the reference does not do.** It does not gate on lock flags, and it
 does not read the carrier loop. A low lock flag does not discard a resolved
 polarity: a silent stretch that drops the symbol lock leaves `polarity` and

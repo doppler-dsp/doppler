@@ -217,6 +217,9 @@ private:
   static constexpr size_t N_LOCK_FLAGS = 5;
   std::array<std::vector<uint8_t>, N_LOCK_FLAGS> flags_;
   std::vector<size_t> emitted_;
+  // The outputs of the step in which the receiver first reports its polarity
+  // known: the declaration lies in [decl_from_, decl_to_). Unset until then.
+  size_t decl_from_ = SIZE_MAX, decl_to_ = 0;
   async_dsss_receiver_status_t st_{};
   uint64_t n_ = 0, total_ns_ = 0;
   double last_ns_ = 0.0, worst_ns_ = 0.0;

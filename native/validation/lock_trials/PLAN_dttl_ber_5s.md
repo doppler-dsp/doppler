@@ -164,25 +164,29 @@ it back), and it is measured directly:
 - **Frames delivered (rev 4, the acceptance).** Per scored frame, the owner's
     "sync word found, payload extracted": the frame is read at its own lag
     (§4) and DELIVERED when its payload, in the trial's orientation with
-    undelivered bits as errors, holds at most 20 % errors
-    (`PBT_FRAME_LOST_FRAC`, a per-frame bound between a sound frame's rate
-    and one half, from the binomial at the shortest TC frame: false loss
-    6.3e-7, missed loss 2.3e-7 a frame, each trial printing both on its
-    `frame bound` line). It is a different statistic from the pooled sound
+    undelivered bits as errors, holds at most k(n) errors: the frame's own
+    bound from its length n, the smallest count a sound frame at the sound
+    bound's rate exceeds with probability under `PBT_FALSE_LOSS` (1e-7). At
+    4 dB that is 13 of 64 bits, 72 of 1,000 and 401 of 8,192; a frame read
+    off its place holds k(n) or fewer with 9.4e-7 at 64 bits and under
+    1e-189 from 1,000. Each trial prints n, k(n) and both tails for the
+    shortest and longest TC frame on its `frame bound` lines, and each
+    frame's k(n) in its record (`loss_bound`). It is a different statistic from the pooled sound
     bound the recovery verdict uses. A scored frame not delivered is LOST.
     The run reports frames sent, delivered, the error rate over delivered
     frames, and the start sequence read at each frame's lag (exact, within
     2 bit errors) against the binomial's expectation at the trial's own
     delivered rate. A slip in the gap or the dot pattern costs no frame; a
-    slip inside a payload loses that frame when it leaves over 40 % of it
-    misaligned. Slipped and `gap_drift` are diagnostics, not verdicts.
+    slip inside a payload loses that frame once it leaves more than about
+    a tenth of a long payload misaligned (`payload_ber_mapping_late_slip`:
+    about 14 %, 554 errors against 11). Slipped and `gap_drift` are diagnostics, not verdicts.
 
 - **The acceptance is three zeros at every Es/N0**: never-synced trials 0,
     post-T0 `no_output` frames 0 (a frame with no output at all is not
     scored, so it is neither sent nor lost in the frames count, and the
     summary's `no_out` column is what holds it), and lost frames 0, which
-    is the expectation with the bound's false-loss tail (under 3e-3 over
-    the run). A nonzero lost count is a finding: each lost frame is printed
+    is the expectation with the bound's false-loss tail (1e-7 a frame,
+    under 4.4e-4 over the run's ~4,400 frames). A nonzero lost count is a finding: each lost frame is printed
     on its trial's stderr (`lost:` with seed, period, start time, lag and
     whether it moved, errors of bits, slips and their net), and its record
     row carries the same columns, so it is read, not rerun.

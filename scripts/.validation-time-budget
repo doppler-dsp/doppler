@@ -78,6 +78,7 @@ validate_acq_rate_pd                   24.0  # MEASURED: 23.97 s in CI's sweep j
 validate_acq_rate_pd_pfa               12.9  # MEASURED: 12.92 s in CI's sweep job 127004305376 (#2843 at ce814c01d), on the one map (#2831); 51.87 s before it, in job 116442895466 (#2347)
 payload_ber_mapping_clean                3.2  # MEASURED: 3.2 s in CI's sweep job 146275773801 (run 47710786922, PR #3581 at 487743c22)
 payload_ber_mapping_slip                 4.0  # MOVED: a 10 s trial now (a mid-payload slip losing one frame, seed 980004); the 10 s slip pins run 4.0 s on cachyos-x8664-ai465, until CI's sweep job measures it
+payload_ber_mapping_late_slip            4.0  # NEW: a late slip loses its frame (seed 980004, 10 s); the 10 s slip pins run 4.0 s on cachyos-x8664-ai465, until CI's sweep job measures it
 payload_ber_recovery                    10.6  # MEASURED: 10.6 s in CI's sweep job 146331914336 (run 47728313047, PR #3581 at f3dbe0f2a) on the gap-only frame; the builder frame with the strobe trace runs 7.9 s on cachyos-x8664-ai465, until CI's sweep job measures it
 payload_ber_gap_kick                    10.7  # MEASURED: 10.7 s in CI's sweep job 146331914336 (run 47728313047, PR #3581 at f3dbe0f2a) on the gap-only frame; the builder frame with the strobe trace runs 7.9 s on cachyos-x8664-ai465, until CI's sweep job measures it
 payload_ber_slip_count                   4.0  # NEW: the strobe trace's forced slip; 4.0 s on cachyos-x8664-ai465, until CI's sweep job measures it

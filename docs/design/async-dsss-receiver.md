@@ -2079,7 +2079,9 @@ estimate of 41 used a step-start index that is up to four symbols early.
 The declaring step starts at output 3901 and includes 3904. The edge falls 85 symbols
 into the gap (stimulus 4648 to 4651, 190 symbols before the payload); at
 2.8 GHz it is 86 into the gap. The rule re-declares on later pushes that
-still pass, and the first one fixes the edge.
+still pass, and the first one fixes the edge. The declaration lands as soon
+as the ring's transitions fall under the threshold, so it can come before
+the ring is all gap; 126 symbols into the gap is the latest it can land.
 
 The tail is not transition-free: its 37 symbols carry 16 transitions. The
 1.7e-18 pass rate in the derivation above is for a ring of random data. A

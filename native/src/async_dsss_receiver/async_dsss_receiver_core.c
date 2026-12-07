@@ -2158,6 +2158,7 @@ dp_async_dsss_receiver_create (
   obj->ref_head  = 0;
   obj->ref_pol   = 1;
   obj->ref_known = 0;
+  obj->ref_trans = 0;
   obj->steps_buf = NULL;
   obj->steps_cap = 0;
   obj->consumed  = 0;
@@ -2187,6 +2188,19 @@ dp_async_dsss_receiver_create_ccsds415 (const uint8_t *code, size_t code_len,
       a.lost_confirm_s, a.reacquire, a.code_only_s, a.doppler_rate, a.refine);
   if (!s && why)
     *why = "dp_async_dsss_receiver_create() refused the point's arguments";
+  /* The 415 view knows its own code-only window, so it resolves the pi
+     ambiguity by default (owner ruling #2664); the knob stays for callers
+     that build a receiver directly. */
+  if (s
+      && dp_async_dsss_receiver_configure_reference (
+             s, DP_CCSDS_415_CODE_ONLY_SYM)
+             != DP_OK)
+    {
+      dp_async_dsss_receiver_destroy (s);
+      if (why)
+        *why = "configure_reference() refused the 415 window";
+      return NULL;
+    }
   return s;
 }
 
@@ -2245,6 +2259,7 @@ dp_async_dsss_receiver_reset (dp_async_dsss_receiver_state_t *state)
   state->ref_head  = 0;
   state->ref_pol   = 1;
   state->ref_known = 0;
+  state->ref_trans = 0;
 }
 
 int
@@ -2961,41 +2976,72 @@ adr_steps_call_cb (void *ctx, const float _Complex *x, size_t x_len,
 
 /* The code-only reference's decision ring. It keeps the RAW outputs, before
    any flip, so the window's sign is the receiver's own and not the flip's. */
+/* A decision is the sign of the real part: BPSK's two symbols on one axis. */
+static int
+adr_ref_dec (float _Complex v)
+{
+  return crealf (v) >= 0.0f;
+}
+
+/* Append one raw output and keep ref_trans, the count of adjacent pairs
+   whose decisions differ among the ring's live entries, exact in integers.
+   Once the ring is full the oldest entry leaves first, with its pair to the
+   next one; the new entry then pairs with the newest live one. */
 static void
 adr_ref_push (dp_async_dsss_receiver_state_t *s, float _Complex v)
 {
+  const size_t W = s->ref_span;
+  if (s->ref_len == W)
+    s->ref_trans -= adr_ref_dec (s->ref_buf[s->ref_head])
+                    != adr_ref_dec (s->ref_buf[(s->ref_head + 1) % W]);
+  if (s->ref_len > 0)
+    s->ref_trans += adr_ref_dec (s->ref_buf[(s->ref_head + W - 1) % W])
+                    != adr_ref_dec (v);
   s->ref_buf[s->ref_head] = v;
-  s->ref_head             = (s->ref_head + 1) % s->ref_span;
-  if (s->ref_len < s->ref_span)
+  s->ref_head             = (s->ref_head + 1) % W;
+  if (s->ref_len < W)
     s->ref_len++;
 }
 
-/* Is the ring a transition-free window? Count the adjacent pairs whose hard
-   decisions differ (a constant truth has few, however the carrier sits);
-   below the threshold, the window's real parts summed set the polarity. A
-   full ring is read oldest first: the next write is the oldest entry. */
+/* Declare a window when the ring is full, its transitions are below the
+   threshold (an O(1) test on the running count), and its summed real parts
+   carry at least ASYNC_DSSS_RX_REF_SIGN_FRAC of their total magnitude. The
+   sum is taken exactly, over the ring oldest first, and only on a candidate,
+   so a silent or cancelling ring is refused with no float drift to decide
+   it. The polarity is the sign of that sum. */
 static void
 adr_ref_detect (dp_async_dsss_receiver_state_t *s)
 {
-  if (s->ref_len < s->ref_span)
+  if (s->ref_len < s->ref_span || s->ref_trans >= s->ref_k)
     return;
-  size_t trans = 0;
-  float  sum   = 0.0f;
+  double sum = 0.0, total = 0.0;
   for (size_t i = 0; i < s->ref_span; i++)
     {
-      const size_t j = (s->ref_head + i) % s->ref_span;
-      sum += crealf (s->ref_buf[j]);
-      if (i + 1 < s->ref_span)
-        {
-          const size_t j2 = (j + 1) % s->ref_span;
-          trans += (crealf (s->ref_buf[j]) >= 0.0f)
-                   != (crealf (s->ref_buf[j2]) >= 0.0f);
-        }
+      const double re
+          = (double)crealf (s->ref_buf[(s->ref_head + i) % s->ref_span]);
+      sum += re;
+      total += fabs (re);
     }
-  if (trans >= s->ref_k)
+  if (!(total > 0.0)
+      || fabs (sum) < (double)ASYNC_DSSS_RX_REF_SIGN_FRAC * total)
     return;
-  s->ref_pol   = sum < 0.0f ? -1 : 1;
+  s->ref_pol   = sum < 0.0 ? -1 : 1;
   s->ref_known = 1;
+}
+
+/* The running transition count of a ring with `len` live entries, from its
+   positional contents: what push() maintains, recomputed on set_state(). */
+static size_t
+adr_ref_trans_of (const dp_async_dsss_receiver_state_t *s)
+{
+  const size_t W = s->ref_span, len = s->ref_len;
+  size_t       n = 0;
+  if (len < 2)
+    return 0;
+  for (size_t i = 0; i + 1 < len; i++)
+    n += adr_ref_dec (s->ref_buf[(s->ref_head + W - len + i) % W])
+         != adr_ref_dec (s->ref_buf[(s->ref_head + W - len + i + 1) % W]);
+  return n;
 }
 
 /* The outputs of one call, in order. The receiver emits one output per
@@ -3034,6 +3080,7 @@ dp_async_dsss_receiver_configure_reference (
       state->ref_head  = 0;
       state->ref_pol   = 1;
       state->ref_known = 0;
+      state->ref_trans = 0;
       return DP_OK;
     }
   const size_t span = window_len < ASYNC_DSSS_RX_REF_SPAN
@@ -3055,6 +3102,7 @@ dp_async_dsss_receiver_configure_reference (
   state->ref_head  = 0;
   state->ref_pol   = 1;
   state->ref_known = 0;
+  state->ref_trans = 0;
   return DP_OK;
 }
 
@@ -3809,6 +3857,7 @@ dp_async_dsss_receiver_set_state (dp_async_dsss_receiver_state_t *s,
   s->ref_head            = (size_t)extra.ref_head;
   s->ref_pol             = (int)extra.ref_pol;
   s->ref_known           = (int)extra.ref_known;
+  s->ref_trans           = adr_ref_trans_of (s);
   s->hold_len            = (size_t)extra.hold_len;
   s->fine_n              = (size_t)extra.fine_n;
   s->refine_hist_len     = (size_t)extra.refine_hist_len;

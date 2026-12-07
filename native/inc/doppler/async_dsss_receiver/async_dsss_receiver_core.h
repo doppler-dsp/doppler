@@ -458,12 +458,40 @@ extern "C"
 #define ASYNC_DSSS_RX_DEMOD_LOCK_THRESH 0.3
 
 /** Longest transition-free window the code-only reference detector scans,
- *  decisions. configure_reference() scans min(window_len, this). */
+ *  decisions. configure_reference() scans min(window_len, this).
+ *
+ *  Why 126 and not the 275-symbol window: the span is the detection's
+ *  LATENCY, and the statistic is only as strong as the decisions it counts.
+ *  A 126-decision span declares a window 126 symbols into the 275 of a 415
+ *  frame, leaving 149 code-only symbols of the frame's polarity to be
+ *  resolved before the payload starts. The value is inherited from the D9
+ *  design's hold block; it is kept because that latency argument, not the
+ *  hold, is what still holds. A longer span would detect later and no more
+ *  reliably at the design point. */
 #define ASYNC_DSSS_RX_REF_SPAN 126u
-/** Decision error probability the reference threshold is sized at. */
+/** Decision error probability the reference threshold is sized at.
+ *
+ *  Measured, not fitted: the upright trials at the 415 floor's 4 dB read a
+ *  decision error of 0.019 to 0.024 in the provisional payload-BER sweep
+ *  (the lower end is used). The two error rates at the threshold are
+ *  printed by `dp_det_transition_tail(126, 0.019, 17, 0)` (false update)
+ *  and `dp_det_transition_tail(126, 0.019, 17, 1)` (miss). Above this error the
+ *  transition count of a true window grows, so the window is MISSED (the
+ *  reference stays unresolved), not falsely declared: the false update's
+ *  tail falls only as the threshold rises. */
 #define ASYNC_DSSS_RX_REF_PE 0.019
-/** Target false-update and miss probability of the reference threshold. */
+/** Target false-update and miss probability of the reference threshold.
+ *
+ *  Declared, not derived: a per-window budget of 5e-4 on each side. At
+ *  span 126 and Pe 0.019 it gives the threshold 17; the two error rates it
+ *  is held to are printed by the two dp_det_transition_tail() calls above. */
 #define ASYNC_DSSS_RX_REF_TARGET 5e-4
+/** The fraction of a window's total magnitude its summed real parts must
+ *  reach before a window is declared: |sum| >= 0.5 * sum |re|. A ring that
+ *  cancels (equal parts of each sign) or is silent therefore never declares,
+ *  whatever its transition count. Declared, not fitted: the pin is a silent
+ *  input and a balanced one, both refused, and an upright one, accepted. */
+#define ASYNC_DSSS_RX_REF_SIGN_FRAC 0.5
 
 /** Default floor on the refine's dwell, blocks: the floor dwell of
  *  docs/design/async-dsss-receiver-measurements.md §12.10 (77 Hz of
@@ -960,6 +988,9 @@ typedef enum
     int             ref_pol;   /**< Running: +1, or -1 when the window
                                     summed negative (the flip applied).   */
     int             ref_known; /**< Running: 1 once a window has been found.*/
+    size_t          ref_trans; /**< Running: adjacent decision pairs that
+                                    differ among the live entries. Derived
+                                    from the ring on set_state().          */
   } dp_async_dsss_receiver_state_t;
 
   /**
@@ -2167,7 +2198,18 @@ typedef enum
    * is false, and outputs unflipped, until the first window is found.
    *
    * A decision is one output of the receiver, which emits one output per
-   * symbol. A stream with no window never flips.
+   * symbol.
+   *
+   * Bound, stated not hidden: a run of at least `window` identical decisions
+   * (idle fill, unrandomised data) has the same zero transitions as the code
+   * window, so it is declared as one, and the polarity it sets is the sign
+   * of that run. It holds until the next window is declared; a true window
+   * re-declares it within one frame. Random payload has about half its
+   * pairs transitioning, far above the threshold, and never declares. The
+   * 415 payload's randomisation is not checked here, so a constant run is a
+   * bounded, not an excluded, case. Gating the declaration on the frame
+   * position is the fix if a run of that length can occur (issue to be
+   * filed).
    *
    * @code
    * >>> import numpy as np

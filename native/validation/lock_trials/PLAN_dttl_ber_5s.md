@@ -254,9 +254,12 @@ that ran. Runs on the exp build are labelled NOT CITABLE.
 
 ## Launch
 
-Each box runs `run_payload_ber_shard.sh OUTDIR SEED...` with LT_HOST,
-LT_HARNESS_SHA and LT_BUILD_SHA set; the trial refuses without them, and
-refuses an `--fc` other than 2.2 or 2.8 GHz. `summarize_payload_ber.py DIR...`
+Each box runs `run_payload_ber_shard.sh OUTDIR FIRST LAST` over its seed
+range, with LT_HOST, LT_HARNESS_SHA and LT_BUILD_SHA set (SECS for the trial
+length, TRIAL_ARGS for an arm); the trial refuses without them, and refuses
+an `--fc` other than 2.2 or 2.8 GHz. Each shard writes a MANIFEST naming its
+box, compiler, commit, seeds and arguments. Shards from two boxes pool only
+after one seed's record is byte-identical on both. `summarize_payload_ber.py DIR...`
 prints the table and refuses records that mix harness, build, T0 or trial
 length, or repeat a (seed, dB) pair. The citable run waits for 3b-ii and
 #3580 on a pushed build.

@@ -1,7 +1,16 @@
 /**
  * @file ratesync_partial_scurve.c
- * @brief Validation: the open-loop Gardner S-curve the async DSSS receiver's
- *        timing loop sees, for the rectangle bank as built and as it was.
+ * @brief Validation: the open-loop Gardner S-curve on the async DSSS
+ *        receiver's partial stream, for the rectangle bank as built and as
+ *        it was.
+ *
+ * The async receiver's demodulator times on DTTL now (doppler#3079), so this
+ * is no longer the loop it runs, and its report no longer renders these
+ * rows. What still earns the ctest row is `--check`: Gardner's normalised
+ * slope on the ideal rectangle through the corrected bank reads 1, the
+ * normalisation the public MpskReceiver's IANDD configuration runs on, and
+ * a row validate_ratesync_scurve's `--check` subset does not hold (its
+ * rectangle rows are full-sweep only).
  *
  * The async DSSS receiver (adr_build_track_chain) hands its demodulator a
  * stream of code-period PARTIALS -- `segments` integrate-and-dumps per code

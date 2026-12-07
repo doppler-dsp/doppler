@@ -85,7 +85,6 @@
 
 ## f
 
-* **frame** ([**async\_dsss\_receiver\_core.h**](async__dsss__receiver__core_8h.md))
 * **farrow\_\_core\_8h\_1a06fc87d81c62e9abb8790b6e5713c55b** ([**farrow\_core.h**](farrow__core_8h.md))
 * **FTYPE\_NAMES** ([**wfm\_names.h**](wfm__names_8h.md))
 
@@ -163,7 +162,6 @@
 
 ## w
 
-* **window** ([**async\_dsss\_receiver\_core.h**](async__dsss__receiver__core_8h.md))
 * **wfm\_\_compose\_8h\_1abc5c98fcc1211af2b80116dd6e0a035d** ([**wfm\_compose.h**](wfm__compose_8h.md))
 * **wfm\_bitmod\_t** ([**wfm\_compose.h**](wfm__compose_8h.md))
 * **wfm\_doppler\_lifetime\_t** ([**wfm\_compose.h**](wfm__compose_8h.md))

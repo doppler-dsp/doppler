@@ -2145,9 +2145,19 @@ dp_async_dsss_receiver_create (
   }
   /* The store holds what one call of a code period can produce, so a call of
      up to a period always consumes, even into one slot (#2469). */
-  obj->hold_len  = 0;
-  obj->hold_cap  = adr_chain_bound (obj, obj->tsamps);
-  obj->hold_buf  = dp_xmallocn (obj->hold_cap, sizeof *obj->hold_buf);
+  obj->hold_len = 0;
+  obj->hold_cap = adr_chain_bound (obj, obj->tsamps);
+  obj->hold_buf = dp_xmallocn (obj->hold_cap, sizeof *obj->hold_buf);
+  /* The code-only reference is off until configure_reference() turns it
+     on (ref_span 0 means no ring and no flip). */
+  obj->ref_win   = 0;
+  obj->ref_span  = 0;
+  obj->ref_k     = 0;
+  obj->ref_buf   = NULL;
+  obj->ref_len   = 0;
+  obj->ref_head  = 0;
+  obj->ref_pol   = 1;
+  obj->ref_known = 0;
   obj->steps_buf = NULL;
   obj->steps_cap = 0;
   obj->consumed  = 0;
@@ -2192,6 +2202,7 @@ dp_async_dsss_receiver_destroy (dp_async_dsss_receiver_state_t *state)
   free (state->car_wiped_buf);
   free (state->car_carry_buf);
   free (state->hold_buf);
+  free (state->ref_buf);
   free (state->steps_buf);
   dp_correlator_destroy (state->acq);
   dp_resamp_destroy (state->srch_rs);
@@ -2227,6 +2238,13 @@ dp_async_dsss_receiver_reset (dp_async_dsss_receiver_state_t *state)
   /* reset() discards held symbols, as it discards the carry */
   state->hold_len = 0;
   state->consumed = 0;
+  /* A new stream: the reference's window and its polarity start over, and
+     the symbol phase restarts with the stream's first output. The window
+     length stays (configuration). */
+  state->ref_len   = 0;
+  state->ref_head  = 0;
+  state->ref_pol   = 1;
+  state->ref_known = 0;
 }
 
 int
@@ -2941,15 +2959,116 @@ adr_steps_call_cb (void *ctx, const float _Complex *x, size_t x_len,
   return adr_steps_call (ctx, x, x_len, out, max_out);
 }
 
+/* The code-only reference's decision ring. It keeps the RAW outputs, before
+   any flip, so the window's sign is the receiver's own and not the flip's. */
+static void
+adr_ref_push (dp_async_dsss_receiver_state_t *s, float _Complex v)
+{
+  s->ref_buf[s->ref_head] = v;
+  s->ref_head             = (s->ref_head + 1) % s->ref_span;
+  if (s->ref_len < s->ref_span)
+    s->ref_len++;
+}
+
+/* Is the ring a transition-free window? Count the adjacent pairs whose hard
+   decisions differ (a constant truth has few, however the carrier sits);
+   below the threshold, the window's real parts summed set the polarity. A
+   full ring is read oldest first: the next write is the oldest entry. */
+static void
+adr_ref_detect (dp_async_dsss_receiver_state_t *s)
+{
+  if (s->ref_len < s->ref_span)
+    return;
+  size_t trans = 0;
+  float  sum   = 0.0f;
+  for (size_t i = 0; i < s->ref_span; i++)
+    {
+      const size_t j = (s->ref_head + i) % s->ref_span;
+      sum += crealf (s->ref_buf[j]);
+      if (i + 1 < s->ref_span)
+        {
+          const size_t j2 = (j + 1) % s->ref_span;
+          trans += (crealf (s->ref_buf[j]) >= 0.0f)
+                   != (crealf (s->ref_buf[j2]) >= 0.0f);
+        }
+    }
+  if (trans >= s->ref_k)
+    return;
+  s->ref_pol   = sum < 0.0f ? -1 : 1;
+  s->ref_known = 1;
+}
+
+/* The outputs of one call, in order. The receiver emits one output per
+   symbol (measured: a 4275-symbol record gives 3879 outputs once locked), so
+   each output is a decision. A flip is applied once a window has been
+   found, to every output from that detection on. */
+static void
+adr_ref_apply (dp_async_dsss_receiver_state_t *s, float _Complex *out,
+               size_t n_out)
+{
+  if (!s->ref_span)
+    return;
+  for (size_t k = 0; k < n_out; k++)
+    {
+      adr_ref_push (s, out[k]);
+      adr_ref_detect (s);
+      if (s->ref_known && s->ref_pol < 0)
+        out[k] = -out[k];
+    }
+}
+
+int
+dp_async_dsss_receiver_configure_reference (
+    dp_async_dsss_receiver_state_t *state, size_t window_len)
+{
+  if (window_len == 1)
+    return DP_ERR_INVALID;
+  if (window_len == 0)
+    {
+      free (state->ref_buf);
+      state->ref_buf   = NULL;
+      state->ref_win   = 0;
+      state->ref_span  = 0;
+      state->ref_k     = 0;
+      state->ref_len   = 0;
+      state->ref_head  = 0;
+      state->ref_pol   = 1;
+      state->ref_known = 0;
+      return DP_OK;
+    }
+  const size_t span = window_len < ASYNC_DSSS_RX_REF_SPAN
+                          ? window_len
+                          : (size_t)ASYNC_DSSS_RX_REF_SPAN;
+  uint32_t     k    = 0;
+  if (dp_det_transition_threshold (span, ASYNC_DSSS_RX_REF_PE,
+                                   ASYNC_DSSS_RX_REF_TARGET, &k, NULL)
+      != DP_OK)
+    return DP_ERR_INVALID;
+  /* The threshold above refused before anything changed, so the old ring
+     is released only here, once the new one is in hand. */
+  free (state->ref_buf);
+  state->ref_buf   = dp_xcallocn (span, 1, sizeof *state->ref_buf);
+  state->ref_win   = window_len;
+  state->ref_span  = span;
+  state->ref_k     = (size_t)k;
+  state->ref_len   = 0;
+  state->ref_head  = 0;
+  state->ref_pol   = 1;
+  state->ref_known = 0;
+  return DP_OK;
+}
+
 size_t
 dp_async_dsss_receiver_steps (dp_async_dsss_receiver_state_t *state,
                               const float _Complex *x, size_t x_len,
                               float _Complex *out, size_t max_out)
 {
-  return dp_sym_hold_steps (state->hold_buf, &state->hold_len, state->hold_cap,
-                            &state->steps_buf, &state->steps_cap,
-                            &state->consumed, adr_steps_bound (state, x_len),
-                            adr_steps_call_cb, state, x, x_len, out, max_out);
+  const size_t n = dp_sym_hold_steps (
+      state->hold_buf, &state->hold_len, state->hold_cap, &state->steps_buf,
+      &state->steps_cap, &state->consumed, adr_steps_bound (state, x_len),
+      adr_steps_call_cb, state, x, x_len, out, max_out);
+  adr_ref_apply (state, out, n);
+  return n;
 }
 
 int
@@ -3399,7 +3518,8 @@ dp_async_dsss_receiver_state_bytes (const dp_async_dsss_receiver_state_t *s)
          + s->tsamps * sizeof (float _Complex)
          + s->refine_hist_cap * sizeof (float _Complex)
          + s->fine_cap * sizeof (float _Complex)
-         + s->hold_cap * sizeof (float _Complex);
+         + s->hold_cap * sizeof (float _Complex)
+         + s->ref_span * sizeof (float _Complex);
 }
 
 void
@@ -3454,6 +3574,11 @@ dp_async_dsss_receiver_get_state (const dp_async_dsss_receiver_state_t *s,
   memcpy (extra.pick_phase, s->pick_phase, sizeof extra.pick_phase);
   memcpy (extra.pick_doppler, s->pick_doppler, sizeof extra.pick_doppler);
   memcpy (extra.pick_cn0, s->pick_cn0, sizeof extra.pick_cn0);
+  extra.ref_win   = (uint64_t)s->ref_win;
+  extra.ref_len   = (uint64_t)s->ref_len;
+  extra.ref_head  = (uint64_t)s->ref_head;
+  extra.ref_pol   = (int64_t)s->ref_pol;
+  extra.ref_known = (uint64_t)(s->ref_known != 0);
   dp_w_bytes (&_w, &extra, sizeof extra);
   DP_W_CHILD (&_w, dp_correlator, s->acq);
   DP_W_CHILD (&_w, dp_costas, &s->car_frozen);
@@ -3493,6 +3618,9 @@ dp_async_dsss_receiver_get_state (const dp_async_dsss_receiver_state_t *s,
   /* The held symbols, oldest first, then zeros. */
   dp_w_cf32 (&_w, s->hold_buf, s->hold_len);
   dp_w_zeros (&_w, (s->hold_cap - s->hold_len) * sizeof (float _Complex));
+  /* The reference ring, positionally, as its head indexes it. */
+  if (s->ref_span)
+    dp_w_cf32 (&_w, s->ref_buf, s->ref_span);
 }
 
 /* Is c the carrier loop create() builds for s (adr_build_track_chain)? The
@@ -3553,6 +3681,16 @@ dp_async_dsss_receiver_set_state (dp_async_dsss_receiver_state_t *s,
       || extra.refine_hist_cap != (uint64_t)s->refine_hist_cap
       || extra.hold_cap != (uint64_t)s->hold_cap
       || extra.hold_len > extra.hold_cap
+      /* The reference: its window is a layout key, its phase counts the
+         receiver's own symbol, its polarity is +-1, and a window is only
+         found on a full ring. Off means nothing is held. */
+      || extra.ref_win != (uint64_t)s->ref_win
+      || extra.ref_len > (uint64_t)s->ref_span
+      || (s->ref_span ? extra.ref_head >= (uint64_t)s->ref_span
+                      : extra.ref_head != 0)
+      || (extra.ref_pol != 1 && extra.ref_pol != -1) || extra.ref_known > 1
+      || (extra.ref_known && extra.ref_len < (uint64_t)s->ref_span)
+      || (!s->ref_span && (extra.ref_known || extra.ref_pol != 1))
       || extra.refine_hist_len
              != (extra.refine_samples_fed < extra.refine_hist_cap
                      ? extra.refine_samples_fed
@@ -3665,6 +3803,12 @@ dp_async_dsss_receiver_set_state (dp_async_dsss_receiver_state_t *s,
   if (s->fine_cap)
     dp_r_cf32 (&_r, s->fine_buf, s->fine_cap);
   dp_r_cf32 (&_r, s->hold_buf, s->hold_cap);
+  if (s->ref_span)
+    dp_r_cf32 (&_r, s->ref_buf, s->ref_span);
+  s->ref_len             = (size_t)extra.ref_len;
+  s->ref_head            = (size_t)extra.ref_head;
+  s->ref_pol             = (int)extra.ref_pol;
+  s->ref_known           = (int)extra.ref_known;
   s->hold_len            = (size_t)extra.hold_len;
   s->fine_n              = (size_t)extra.fine_n;
   s->refine_hist_len     = (size_t)extra.refine_hist_len;

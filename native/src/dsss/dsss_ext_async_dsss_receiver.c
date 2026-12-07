@@ -802,6 +802,56 @@ AsyncDsssReceiverObj_set_refine_min_blocks (AsyncDsssReceiverObject *self,
 }
 
 static PyObject *
+AsyncDsssReceiverObj_configure_reference (AsyncDsssReceiverObject *self,
+                                          PyObject *args, PyObject *kwds)
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  static char       *_kwlist[]      = { "window_len", NULL };
+  PyObject          *window_len_obj = NULL;
+  unsigned long long window_len_raw = 0ULL;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "O", _kwlist, &window_len_obj))
+    return NULL;
+  if (window_len_obj != NULL)
+    {
+      PyObject *_ix = PyNumber_Index (window_len_obj);
+      if (_ix == NULL)
+        {
+          return NULL;
+        }
+      window_len_raw = PyLong_AsUnsignedLongLong (_ix);
+      if ((window_len_raw == (unsigned long long)-1 && PyErr_Occurred ())
+          || window_len_raw > (unsigned long long)SIZE_MAX)
+        {
+          PyErr_Format (PyExc_OverflowError,
+                        "window_len: %S is out of range for size_t [0, %llu]",
+                        _ix, (unsigned long long)SIZE_MAX);
+          Py_DECREF (_ix);
+          return NULL;
+        }
+      Py_DECREF (_ix);
+    }
+  size_t window_len = (size_t)window_len_raw;
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  int _rc
+      = dp_async_dsss_receiver_configure_reference (self->handle, window_len);
+  if (_rc != 0)
+    {
+      PyErr_Format (PyExc_ValueError, "%s (rc=%lld)",
+                    "configure_reference failed", (long long)_rc);
+      return NULL;
+    }
+  Py_RETURN_NONE;
+}
+
+static PyObject *
 AsyncDsssReceiverObj_configure_lock_raw (AsyncDsssReceiverObject *self,
                                          PyObject *args, PyObject *kwds)
 {
@@ -2135,6 +2185,53 @@ static PyMethodDef AsyncDsssReceiverObj_methods[] = {
     ">>> rx.set_refine_min_blocks(12)\n"
     ">>> rx.refine_min_blocks\n"
     "12\n" },
+  { "configure_reference",
+    (PyCFunction)(void *)AsyncDsssReceiverObj_configure_reference,
+    METH_VARARGS | METH_KEYWORDS,
+    "configure_reference(window_len) -> None\n"
+    "\n"
+    "Resolve the 180 degree ambiguity from a known code-only window.\n"
+    "\n"
+    "A frame opens with `window_len` code-only symbols (the code alone, data\n"
+    "bit 0), whose truth the receiver knows. The carrier can lock at either\n"
+    "0 or pi, so the demodulated payload may arrive inverted. This finds the\n"
+    "window in the output: the decisions of the most recent `min(window_len,\n"
+    "126)` symbols are counted for transitions, and a count below the\n"
+    "threshold sized by dp_det_transition_threshold() at a decision error of\n"
+    "0.019 and a 5e-4 target declares a window. The polarity is the sign of\n"
+    "the summed real parts over that same span, and the receiver's outputs\n"
+    "from there on are flipped by it. It is recomputed at every detection\n"
+    "and held in between, so `polarity_known` is false, and outputs\n"
+    "unflipped, until the first window is found.\n"
+    "\n"
+    "A decision is one output of the receiver, which emits one output per\n"
+    "symbol. A stream with no window never flips.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "window_len : int\n"
+    "    Code-only symbols at a frame's start: 0 switches the reference off\n"
+    "    (the default); otherwise 2 or more. The 415 frame passes\n"
+    "    DP_CCSDS_415_CODE_ONLY_SYM.\n"
+    "\n"
+    "Raises\n"
+    "------\n"
+    "ValueError\n"
+    "    If the C call returns a non-zero status. The exception message is\n"
+    "    ``configure_reference failed``, with the return code appended\n"
+    "    (gh-869).\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> import numpy as np\n"
+    ">>> from doppler.dsss import AsyncDsssReceiver\n"
+    ">>> from doppler.wfm import Gold\n"
+    ">>> code = np.asarray(Gold().generate(1023)).astype(np.uint8)\n"
+    ">>> rx = AsyncDsssReceiver(code, chip_rate=3.069e6, symbol_rate=2700.0,\n"
+    "...                        sample_rate=6.138e6, "
+    "doppler_uncertainty=500.0)\n"
+    ">>> rx.configure_reference(window_len=275)  # the 415 frame's window\n"
+    ">>> rx.configure_reference(window_len=0)    # and off again\n" },
   { "configure_lock_raw",
     (PyCFunction)(void *)AsyncDsssReceiverObj_configure_lock_raw,
     METH_VARARGS | METH_KEYWORDS,

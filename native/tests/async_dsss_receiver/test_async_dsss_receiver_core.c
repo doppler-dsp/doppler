@@ -7930,10 +7930,218 @@ _test_sym_t_changes_nothing (void)
   return 0;
 }
 
+/* configure_reference() (v25): the 180 degree ambiguity is resolved from the
+ * code-only window that opens every 415 frame. A stream is built as the
+ * floor's: the 415 chips at the floor Es/N0 behind a silent lead-in, with
+ * the first 275 symbols code-only (bit 0) and then a payload. The carrier's
+ * start is set by negating the whole signal, which is the pi ambiguity the
+ * receiver must resolve. The stream is run UNSEEDED through the 415 view
+ * and scored with dp_dsss_sync_ber(), a marker alignment on truth with the
+ * error rate read raw, never as min(e, 1 - e).
+ *
+ * `window` is configure_reference()'s argument (0 = off), `sign` is +1 or
+ * -1 on the signal. Returns the raw BER, and reports the receiver's
+ * detection (ref_known) and the polarity it applied (ref_pol). */
+/* Raw BER of hard BPSK decisions against truth, at the lag where they
+ * correlate most strongly in MAGNITUDE. The sign is not searched: an
+ * inverted stream scores its raw error count, about 1 - BER. The shipped
+ * dp_dsss_sync_ber() cannot score this: its marker resolves the absolute
+ * constellation rotation and de-rotates by it, so it absorbs a pi
+ * inversion and reads the same either way. */
+static double
+_ref_raw_ber (const float _Complex *syms, size_t n, const double *truth,
+              size_t n_truth)
+{
+  const long span   = 40;
+  long       best   = 0;
+  double     best_m = -1.0;
+  for (long L = -span; L <= span; L++)
+    {
+      double acc = 0.0;
+      size_t cnt = 0;
+      for (size_t j = 0; j < n; j++)
+        {
+          const long t = (long)j + L;
+          if (t < 0 || (size_t)t >= n_truth)
+            continue;
+          acc += (crealf (syms[j]) >= 0.0f ? 1.0 : -1.0) * truth[t];
+          cnt++;
+        }
+      const double m = cnt ? fabs (acc) / (double)cnt : 0.0;
+      if (m > best_m)
+        {
+          best_m = m;
+          best   = L;
+        }
+    }
+  size_t err = 0, cnt = 0;
+  for (size_t j = 0; j < n; j++)
+    {
+      const long t = (long)j + best;
+      if (t < 0 || (size_t)t >= n_truth)
+        continue;
+      err += (crealf (syms[j]) >= 0.0f ? 1.0 : -1.0) != truth[t];
+      cnt++;
+    }
+  return cnt ? (double)err / (double)cnt : NAN;
+}
+
+static double
+_ref_run (const uint8_t *code, const uint8_t *bits, size_t n_sym, double sign,
+          size_t window, uint32_t seed, int *known, int *pol)
+{
+  const size_t sf = 1023, spc = 2;
+  const double chip = dp_ccsds_415_chip_rate (DP_CCSDS_415_FC_HI);
+  const double cps  = chip / (double)DP_CCSDS_415_SYM;
+  const double fs   = chip * (double)spc;
+  const double cn0  = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB);
+
+  size_t   n_chips = (size_t)((double)n_sym * cps) + 2 * sf;
+  uint8_t *chips   = malloc (n_chips);
+  dp_wfm_cont_dsss_chips (code, sf, bits, n_sym, cps, n_chips, chips);
+  const size_t    pre = sf * spc * 5 + 3;
+  const size_t    n   = n_chips * spc;
+  const size_t    tot = pre + n;
+  float _Complex *x   = calloc (tot, sizeof *x);
+  dp_dsss_add_awgn (x, tot, fs, cn0, seed);
+  for (size_t i = 0; i < n; i++)
+    x[pre + i] += (float)(sign * (1.0 - 2.0 * (double)chips[i / spc]));
+
+  /* The floor test's construction: a 100 Hz search span, which acquires in
+     about two seconds. The 415 view's ~20 s acquisition budget is the lock
+     test's, not this one's. The carrier is unseeded: the search finds it. */
+  dp_async_dsss_receiver_state_t *rx = dp_async_dsss_receiver_create (
+      code, sf, chip, DP_CCSDS_415_SYM, fs, 2, cn0, 1e-3, 0.9, 100.0, 4, 8, 0,
+      0.5, 4, 14.0, 64, 8, false, 100000, 0.0, 0.0, false, 0.0, 0.0, true);
+  DP_REQUIRE (rx != NULL);
+  DP_REQUIRE (dp_async_dsss_receiver_configure_reference (rx, window)
+              == DP_OK);
+
+  /* The receiver emits from its lock on, which lands inside the first
+     frame's window; the window it can use is the next frame's. So the score
+     starts at the output where the window was found, and the truth is the
+     floor test's: output j is truth symbol base + j, base from the first
+     output's sample (the record's own timing). */
+  float _Complex *syms  = malloc (tot * sizeof *syms);
+  size_t          n_out = 0, k_det = 0, first_pos = 0;
+  int             seen = 0;
+  for (size_t pos = 0; pos < tot; pos += sf * spc)
+    {
+      const size_t take = pos + sf * spc <= tot ? sf * spc : tot - pos;
+      const size_t k    = dp_async_dsss_receiver_steps (
+          rx, x + pos, take, syms + n_out, tot - n_out);
+      if (k && !seen)
+        {
+          seen      = 1;
+          first_pos = pos + take;
+        }
+      n_out += k;
+      if (!k_det && rx->ref_known)
+        k_det = n_out;
+    }
+  const size_t base = first_pos > pre
+                          ? (size_t)((double)(first_pos - pre) / (cps * spc))
+                          : 0;
+  double      *dsym = malloc (n_sym * sizeof *dsym);
+  for (size_t i = 0; i < n_sym; i++)
+    dsym[i] = 1.0 - 2.0 * (double)bits[i];
+  double ber = NAN;
+  if (k_det && k_det < n_out && base + k_det < n_sym)
+    ber = _ref_raw_ber (syms + k_det, n_out - k_det, dsym + base + k_det,
+                        n_sym - base - k_det);
+
+  *known = rx->ref_known;
+  *pol   = rx->ref_pol;
+  dp_async_dsss_receiver_destroy (rx);
+  free (dsym);
+  free (syms);
+  free (x);
+  free (chips);
+  return ber;
+}
+
+static int
+_test_reference_resolves_the_inverted_start (void)
+{
+  /* Three frames: each opens with its code-only window (bit 0) and then a
+     payload. The receiver locks in frame 1 and can use frame 2's window. */
+  const size_t sf = 1023, n_code = DP_CCSDS_415_CODE_ONLY_SYM, n_pay = 2000,
+               frame = n_code + n_pay, n_frames = 3, n_sym = frame * n_frames;
+  uint8_t     *code = malloc (sf);
+  dp_dsss_gold_1023 (code);
+
+  uint8_t *bits = malloc (n_sym);
+  uint8_t *pay  = malloc (n_sym);
+  uint32_t st   = 0x9e3779b9u;
+  for (size_t i = 0; i < n_sym; i++)
+    pay[i] = (uint8_t)(dp_xs32 (&st) & 1u);
+  for (size_t i = 0; i < n_sym; i++)
+    bits[i] = i % frame < n_code ? 0 : pay[i]; /* the code alone, then data */
+
+  /* The emitter's side (dp_air): its code-only symbols are 0, and its first
+     payload bit is the symbol after the window. The receiver is pinned to
+     the emitter, not to the bits this test builds. */
+  {
+    const double     cn0 = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB);
+    dp_air_emitter_t e
+        = dp_s415_emitter (code, DP_CCSDS_415_FC_HI, 0.0, 0.0, cn0, 0.0, 41u);
+    e.bits   = pay;
+    e.n_bits = n_pay;
+    dp_air_t air;
+    DP_REQUIRE (dp_air_init (&air, &e, 1, DP_CCSDS_415_FS, cn0, 4242u, 4096));
+    for (size_t i = 0; i < n_code; i++)
+      DP_CHECK (dp_air_symbol_bit (&air, 0, (long)i) == 0);
+    DP_CHECK (dp_air_symbol_bit (&air, 0, (long)n_code) == (int)pay[0]);
+    dp_air_free (&air);
+  }
+
+  /* A start-and-seed sweep. The carrier's lock point, 0 or pi, is set by the
+     noise, so no fixed seed is a reliable inverted start: the sweep must
+     SEE both polarities before the flip is credited. Every run must
+     resolve (raw BER under 5%, delivered sign correct) and every run must
+     find its window. The sabotages are caught here: a never-flip leaves the
+     inverted runs scoring about 0.98, an always-flip the upright ones. */
+  int n_pos = 0, n_neg = 0;
+  for (uint32_t seed = 0x51ced00du; seed < 0x51ced00du + 4u; seed++)
+    for (int s = 0; s < 2; s++)
+      {
+        const double sign  = s ? -1.0 : 1.0;
+        int          known = 0, pol = 0;
+        const double ber
+            = _ref_run (code, bits, n_sym, sign, DP_CCSDS_415_CODE_ONLY_SYM,
+                        seed, &known, &pol);
+        DP_CHECK (known == 1);
+        DP_CHECK (ber < 0.05);
+        if (pol < 0)
+          n_neg++;
+        else
+          n_pos++;
+      }
+  printf ("  code-only reference sweep: %d runs with an upright lock, %d "
+          "inverted; every run resolved\n",
+          n_pos, n_neg);
+  DP_CHECK (n_pos > 0 && n_neg > 0); /* both polarities exercised */
+
+  /* A stream with no code-only window never detects one, so it never
+     flips: random data over the same receiver. */
+  for (size_t i = 0; i < n_sym; i++)
+    bits[i] = (uint8_t)(dp_xs32 (&st) & 1u);
+  int k_none = 0, p_none = 0;
+  (void)_ref_run (code, bits, n_sym, -1.0, DP_CCSDS_415_CODE_ONLY_SYM,
+                  0x51ced00du, &k_none, &p_none);
+  DP_CHECK (k_none == 0 && p_none == 1);
+
+  free (pay);
+  free (bits);
+  free (code);
+  return 0;
+}
+
 int
 main (void)
 {
   (void)_test_arg_validation ();
+  DP_CHECK (_test_reference_resolves_the_inverted_start () == 0);
   DP_CHECK (_test_the_ccsds415_view_is_the_point () == 0);
   DP_CHECK (_test_seed_domain () == 0);
   DP_CHECK (_test_forged_residual_refused () == 0);

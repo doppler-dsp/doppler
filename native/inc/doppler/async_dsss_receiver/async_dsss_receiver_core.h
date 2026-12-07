@@ -457,6 +457,14 @@ extern "C"
   /** MpskReceiver's carrier lock threshold. */
 #define ASYNC_DSSS_RX_DEMOD_LOCK_THRESH 0.3
 
+/** Longest transition-free window the code-only reference detector scans,
+ *  decisions. configure_reference() scans min(window_len, this). */
+#define ASYNC_DSSS_RX_REF_SPAN 126u
+/** Decision error probability the reference threshold is sized at. */
+#define ASYNC_DSSS_RX_REF_PE 0.019
+/** Target false-update and miss probability of the reference threshold. */
+#define ASYNC_DSSS_RX_REF_TARGET 5e-4
+
 /** Default floor on the refine's dwell, blocks: the floor dwell of
  *  docs/design/async-dsss-receiver-measurements.md §12.10 (77 Hz of
  *  estimate noise at 45 dB-Hz); see
@@ -936,6 +944,22 @@ typedef enum
     uint64_t call_in0;    /**< The steps() call's first sample, absolute:
                                the record's stamp, by the convention every
                                once-a-call probe here keeps.              */
+
+    /* The code-only reference (configure_reference(), v25). Applied to the
+     * wrapper's output, so held and tracked symbols are both covered. Last
+     * in the struct, so every field above keeps its offset. */
+    size_t          ref_win;   /**< Config: window_len, 0 = off (a reject
+                                    key in the blob).                     */
+    size_t          ref_span;  /**< Config: min(window_len, REF_SPAN), the
+                                    decisions scanned.                    */
+    size_t          ref_k;     /**< Config: transition threshold at
+                                    ref_span.                             */
+    float _Complex *ref_buf;   /**< Owned ring of ref_span raw outputs.   */
+    size_t          ref_len;   /**< Running: ring entries filled.         */
+    size_t          ref_head;  /**< Running: next write.                  */
+    int             ref_pol;   /**< Running: +1, or -1 when the window
+                                    summed negative (the flip applied).   */
+    int             ref_known; /**< Running: 1 once a window has been found.*/
   } dp_async_dsss_receiver_state_t;
 
   /**
@@ -2128,6 +2152,45 @@ typedef enum
       uint32_t n_down);
 
   /**
+   * @brief Resolve the 180 degree ambiguity from a known code-only window.
+   *
+   * A frame opens with `window_len` code-only symbols (the code alone,
+   * data bit 0), whose truth the receiver knows. The carrier can lock at
+   * either 0 or pi, so the demodulated payload may arrive inverted. This
+   * finds the window in the output: the decisions of the most recent
+   * `min(window_len, 126)` symbols are counted for transitions, and a count
+   * below the threshold sized by dp_det_transition_threshold() at a
+   * decision error of 0.019 and a 5e-4 target declares a window. The
+   * polarity is the sign of the summed real parts over that same span, and
+   * the receiver's outputs from there on are flipped by it. It is
+   * recomputed at every detection and held in between, so `polarity_known`
+   * is false, and outputs unflipped, until the first window is found.
+   *
+   * A decision is one output of the receiver, which emits one output per
+   * symbol. A stream with no window never flips.
+   *
+   * @code
+   * >>> import numpy as np
+   * >>> from doppler.dsss import AsyncDsssReceiver
+   * >>> from doppler.wfm import Gold
+   * >>> code = np.asarray(Gold().generate(1023)).astype(np.uint8)
+   * >>> rx = AsyncDsssReceiver(code, chip_rate=3.069e6, symbol_rate=2700.0,
+   * ...                        sample_rate=6.138e6, doppler_uncertainty=500.0)
+   * >>> rx.configure_reference(window_len=275)  # the 415 frame's window
+   * >>> rx.configure_reference(window_len=0)    # and off again
+   * @endcode
+   *
+   * @param state       Must be non-NULL.
+   * @param window_len  Code-only symbols at a frame's start: 0 switches the
+   *                    reference off (the default); otherwise 2 or more.
+   *                    The 415 frame passes DP_CCSDS_415_CODE_ONLY_SYM.
+   * @return `DP_OK`, or `DP_ERR_INVALID` for a window of 1 or a threshold
+   *         no transition count meets (nothing is changed then).
+   */
+  int dp_async_dsss_receiver_configure_reference (
+      dp_async_dsss_receiver_state_t *state, size_t window_len);
+
+  /**
    * @brief Pin the live-tracking despread/resample/demod grid directly.
    * The escape hatch for the composition-specific knob: `segments` (the
    * live Dll's tracking parameter) and `sps`/`n` (MpskReceiver's samples
@@ -2468,12 +2531,18 @@ typedef enum
                             hold_cap symbols. */
     uint64_t hold_len; /**< v24: symbols held, at most hold_cap; the rest
                             of the store packed as zeros. */
+    uint64_t ref_win;   /**< v25: layout key, configure_reference()'s
+                             window_len; must match the receiver.         */
+    uint64_t ref_len;   /**< v25: ring entries filled, at most ref_span.   */
+    uint64_t ref_head;  /**< v25: the ring's next write.                   */
+    int64_t  ref_pol;   /**< v25: +1 or -1.                                */
+    uint64_t ref_known; /**< v25: 1 once a window has been found.          */
   } async_dsss_receiver_extra_t;
 
 /** @brief Envelope magic ("ADRX") identifying an AsyncDsssReceiver blob. */
 #define ASYNC_DSSS_RECEIVER_STATE_MAGIC DP_FOURCC ('A', 'D', 'R', 'X')
 /** @brief Layout version of the AsyncDsssReceiver blob (history below). */
-#define ASYNC_DSSS_RECEIVER_STATE_VERSION 24u /* v24: the held symbols' store (#2469); v23: the fine hand-over's buffer and count (ho_src 3); v22: the pre-despread carrier loop is carrier_nda ('CNDA' children for car and car_held); v21: the squared-stream refine estimator reverted, its fields gone (79fa50cfe); v20: no threads, the search's own blob carries set_threads()'s request (#3055); v19: the squared-stream refine estimator (§4.7); v18: the exclusions' and picks' samples; v17: the refine hand-over's ring (#2974); v16: the search child is the correlator's search flavor ('CORL', #2752 3.4b); v15: pooled, search-only picks; v14: the search resampler and its origin; v13: rank, exclusions; v12: samples_in, the dwell alignment, threads; v11: no cell mode; v10: the dll children grew (output level, #2495); v9: refine_min_blocks; v8: refused_hits; v7: no hand-off flavor; v6: the cell pull-in */
+#define ASYNC_DSSS_RECEIVER_STATE_VERSION 25u /* v25: the code-only reference's window, ring, phase and polarity (configure_reference); v24: the held symbols' store (#2469); v23: the fine hand-over's buffer and count (ho_src 3); v22: the pre-despread carrier loop is carrier_nda ('CNDA' children for car and car_held); v21: the squared-stream refine estimator reverted, its fields gone (79fa50cfe); v20: no threads, the search's own blob carries set_threads()'s request (#3055); v19: the squared-stream refine estimator (§4.7); v18: the exclusions' and picks' samples; v17: the refine hand-over's ring (#2974); v16: the search child is the correlator's search flavor ('CORL', #2752 3.4b); v15: pooled, search-only picks; v14: the search resampler and its origin; v13: rank, exclusions; v12: samples_in, the dwell alignment, threads; v11: no cell mode; v10: the dll children grew (output level, #2495); v9: refine_min_blocks; v8: refused_hits; v7: no hand-off flavor; v6: the cell pull-in */
 
   /**
    * @brief Size in bytes of the blob dp_async_dsss_receiver_get_state()

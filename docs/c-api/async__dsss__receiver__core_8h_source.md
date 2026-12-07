@@ -115,6 +115,10 @@ extern "C"
 #define ASYNC_DSSS_RX_DEMOD_BN_TIMING 0.005
 #define ASYNC_DSSS_RX_DEMOD_LOCK_THRESH 0.3
 
+#define ASYNC_DSSS_RX_REF_SPAN 126u
+#define ASYNC_DSSS_RX_REF_PE 0.019
+#define ASYNC_DSSS_RX_REF_TARGET 5e-4
+
 #define ASYNC_DSSS_RX_REFINE_MIN_BLOCKS 7u
 
 #define ASYNC_DSSS_RX_MAX_PEAKS 16u
@@ -377,6 +381,17 @@ typedef enum
     double  *sym_t_buf;   
     size_t   sym_t_cap;   
     uint64_t call_in0;    
+    /* The code-only reference (configure_reference(), v25). Applied to the
+     * wrapper's output, so held and tracked symbols are both covered. Last
+     * in the struct, so every field above keeps its offset. */
+    size_t          ref_win;   
+    size_t          ref_span;  
+    size_t          ref_k;     
+    float _Complex *ref_buf;   
+    size_t          ref_len;   
+    size_t          ref_head;  
+    int             ref_pol;   
+    int             ref_known; 
   } dp_async_dsss_receiver_state_t;
 
   dp_async_dsss_receiver_state_t *dp_async_dsss_receiver_create (
@@ -484,6 +499,9 @@ typedef enum
       dp_async_dsss_receiver_state_t *state, double up_thresh,
       double down_thresh, size_t n_looks, double alpha, uint32_t n_up,
       uint32_t n_down);
+
+  int dp_async_dsss_receiver_configure_reference (
+      dp_async_dsss_receiver_state_t *state, size_t window_len);
 
   int dp_async_dsss_receiver_configure_chain_raw (
       dp_async_dsss_receiver_state_t *state, size_t segments, size_t sps,
@@ -593,10 +611,15 @@ typedef enum
     uint64_t fine_n; 
     uint64_t hold_cap; 
     uint64_t hold_len; 
+    uint64_t ref_win;   
+    uint64_t ref_len;   
+    uint64_t ref_head;  
+    int64_t  ref_pol;   
+    uint64_t ref_known; 
   } async_dsss_receiver_extra_t;
 
 #define ASYNC_DSSS_RECEIVER_STATE_MAGIC DP_FOURCC ('A', 'D', 'R', 'X')
-#define ASYNC_DSSS_RECEIVER_STATE_VERSION 24u /* v24: the held symbols' store (#2469); v23: the fine hand-over's buffer and count (ho_src 3); v22: the pre-despread carrier loop is carrier_nda ('CNDA' children for car and car_held); v21: the squared-stream refine estimator reverted, its fields gone (79fa50cfe); v20: no threads, the search's own blob carries set_threads()'s request (#3055); v19: the squared-stream refine estimator (§4.7); v18: the exclusions' and picks' samples; v17: the refine hand-over's ring (#2974); v16: the search child is the correlator's search flavor ('CORL', #2752 3.4b); v15: pooled, search-only picks; v14: the search resampler and its origin; v13: rank, exclusions; v12: samples_in, the dwell alignment, threads; v11: no cell mode; v10: the dll children grew (output level, #2495); v9: refine_min_blocks; v8: refused_hits; v7: no hand-off flavor; v6: the cell pull-in */
+#define ASYNC_DSSS_RECEIVER_STATE_VERSION 25u /* v25: the code-only reference's window, ring, phase and polarity (configure_reference); v24: the held symbols' store (#2469); v23: the fine hand-over's buffer and count (ho_src 3); v22: the pre-despread carrier loop is carrier_nda ('CNDA' children for car and car_held); v21: the squared-stream refine estimator reverted, its fields gone (79fa50cfe); v20: no threads, the search's own blob carries set_threads()'s request (#3055); v19: the squared-stream refine estimator (§4.7); v18: the exclusions' and picks' samples; v17: the refine hand-over's ring (#2974); v16: the search child is the correlator's search flavor ('CORL', #2752 3.4b); v15: pooled, search-only picks; v14: the search resampler and its origin; v13: rank, exclusions; v12: samples_in, the dwell alignment, threads; v11: no cell mode; v10: the dll children grew (output level, #2495); v9: refine_min_blocks; v8: refused_hits; v7: no hand-off flavor; v6: the cell pull-in */
 
   size_t dp_async_dsss_receiver_state_bytes (
       const dp_async_dsss_receiver_state_t *state);

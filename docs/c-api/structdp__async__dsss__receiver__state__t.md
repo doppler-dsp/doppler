@@ -106,6 +106,14 @@ _Composed receiver state._ [More...](#detailed-description)
 |  size\_t | [**rank**](#variable-rank)  <br> |
 |  [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* | [**rc**](#variable-rc)  <br> |
 |  bool | [**reacquire**](#variable-reacquire)  <br> |
+|  float \_Complex \* | [**ref\_buf**](#variable-ref_buf)  <br> |
+|  size\_t | [**ref\_head**](#variable-ref_head)  <br> |
+|  size\_t | [**ref\_k**](#variable-ref_k)  <br> |
+|  int | [**ref\_known**](#variable-ref_known)  <br> |
+|  size\_t | [**ref\_len**](#variable-ref_len)  <br> |
+|  int | [**ref\_pol**](#variable-ref_pol)  <br> |
+|  size\_t | [**ref\_span**](#variable-ref_span)  <br> |
+|  size\_t | [**ref\_win**](#variable-ref_win)  <br> |
 |  bool | [**refine**](#variable-refine)  <br> |
 |  double | [**refine\_design\_margin\_db**](#variable-refine_design_margin_db)  <br> |
 |  [**dp\_dll\_state\_t**](structdp__dll__state__t.md) \* | [**refine\_dll**](#variable-refine_dll)  <br> |
@@ -1469,6 +1477,149 @@ bool dp_async_dsss_receiver_state_t::reacquire;
 
 
 Config: release on symbol lock alone and reset to searching, never lost (see [**dp\_async\_dsss\_receiver\_create()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_create)). 
+
+
+        
+
+<hr>
+
+
+
+### variable ref\_buf 
+
+```C++
+float _Complex* dp_async_dsss_receiver_state_t::ref_buf;
+```
+
+
+
+Owned ring of ref\_span raw outputs. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable ref\_head 
+
+```C++
+size_t dp_async_dsss_receiver_state_t::ref_head;
+```
+
+
+
+Running: next write. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable ref\_k 
+
+```C++
+size_t dp_async_dsss_receiver_state_t::ref_k;
+```
+
+
+
+Config: transition threshold at ref\_span. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable ref\_known 
+
+```C++
+int dp_async_dsss_receiver_state_t::ref_known;
+```
+
+
+
+Running: 1 once a window has been found. 
+
+
+        
+
+<hr>
+
+
+
+### variable ref\_len 
+
+```C++
+size_t dp_async_dsss_receiver_state_t::ref_len;
+```
+
+
+
+Running: ring entries filled. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable ref\_pol 
+
+```C++
+int dp_async_dsss_receiver_state_t::ref_pol;
+```
+
+
+
+Running: +1, or -1 when the window summed negative (the flip applied). 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable ref\_span 
+
+```C++
+size_t dp_async_dsss_receiver_state_t::ref_span;
+```
+
+
+
+Config: min(window\_len, REF\_SPAN), the decisions scanned. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable ref\_win 
+
+```C++
+size_t dp_async_dsss_receiver_state_t::ref_win;
+```
+
+
+
+Config: window\_len, 0 = off (a reject key in the blob). 
+ 
 
 
         

@@ -62,7 +62,7 @@ size_t dp__mpsk_receiver_steps_at (dp_mpsk_receiver_state_t *state,
  * @brief dp_mpsk_receiver_create() with the timing detector chosen.
  *
  * The public creates build the Gardner detector, and the public face has no
- * `ted` by decision (3b-ii, 2026-12-06): its one DTTL user is
+ * `ted`: its one DTTL user is
  * AsyncDsssReceiver, which passes RATESYNC_TED_DTTL here and exposes no
  * knob of its own, and a knob nobody is asked to turn is not built. Adding
  * it is a trailing `ted` init param on BOTH flavors' tomls
@@ -75,11 +75,25 @@ size_t dp__mpsk_receiver_steps_at (dp_mpsk_receiver_state_t *state,
  * timing loop's state blob as a reject key: a blob from a receiver on the
  * other detector is refused by set_state().
  *
- * @param ted  RATESYNC_TED_GARDNER or RATESYNC_TED_DTTL; anything else is
- *             refused (returns NULL).
+ * @param m               As dp_mpsk_receiver_create(); 8 is refused with
+ *                        RATESYNC_TED_DTTL.
+ * @param sps             As dp_mpsk_receiver_create().
+ * @param m_out           As dp_mpsk_receiver_create().
+ * @param pulse           As dp_mpsk_receiver_create().
+ * @param rrc_beta        As dp_mpsk_receiver_create().
+ * @param rrc_span        As dp_mpsk_receiver_create().
+ * @param bn_carrier      As dp_mpsk_receiver_create().
+ * @param zeta            As dp_mpsk_receiver_create().
+ * @param bn_timing       As dp_mpsk_receiver_create().
+ * @param lock_thresh     As dp_mpsk_receiver_create().
+ * @param init_norm_freq  As dp_mpsk_receiver_create().
+ * @param differential    As dp_mpsk_receiver_create().
+ * @param num_phases      As dp_mpsk_receiver_create().
+ * @param agc             As dp_mpsk_receiver_create().
+ * @param bn_agc_ratio    As dp_mpsk_receiver_create().
+ * @param ted             RATESYNC_TED_GARDNER or RATESYNC_TED_DTTL;
+ *                        anything else is refused (returns NULL).
  * @return As dp_mpsk_receiver_create(), or NULL on a refusal above.
- *
- * Every other parameter is dp_mpsk_receiver_create()'s.
  */
 dp_mpsk_receiver_state_t *dp__mpsk_receiver_create_ted (
     int m, double sps, size_t m_out, int pulse, double rrc_beta,

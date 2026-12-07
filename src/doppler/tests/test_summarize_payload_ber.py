@@ -108,6 +108,8 @@ def test_headline_counts_every_undelivered_bit() -> None:
         r = spb.summarize([d])[4]
     assert r["bits"] == 2175 + 1450 + 725 + 725
     assert r["errors"] == 760 + 1450 + 700 + 290
+    # rev 2's reading: delivered errors over delivered bits, scored frames.
+    assert r["ber_delivered"] == (10 + 700 + 290) / (725 + 700 + 725 + 725)
     assert r["no_out"] == 3
     assert r["never"] == 1
     assert (r["inv"], r["amb"]) == (1, 2)

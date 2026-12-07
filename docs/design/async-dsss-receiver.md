@@ -2031,6 +2031,49 @@ at 4 and 5 dB locks inside it (agreed;
     `--no-emitter` (the emitter 400 dB under the noise) asserts that no flag
     sustains; `--expect-broken` with the carrier loop opened (`--bn-carrier 0`), and `--carrier-null`, assert that no draw works.
 
+### 4.13 The code-only reference: the polarity from the window
+
+A carrier lock is known only up to a half turn: the loop can settle on the
+upright constellation or on its negative. The 415 frame opens with a
+code-only window, bits of data 0 with no payload behind them, so the
+receiver has a known bit pattern to read its own lock against.
+
+**The rule.** `configure_reference(window_len)` keeps the most recent
+`min(window_len, 126)` raw outputs in a ring. A window is declared when the
+ring is full, its transition count is below the threshold from
+`dp_det_transition_threshold` at Pe 0.019 and target 5e-4, and the summed
+real parts carry at least half their total magnitude
+(`ASYNC_DSSS_RX_REF_SIGN_FRAC`). Its polarity is the sign of that sum, and
+every output from the declaring sample on is multiplied by it.
+
+**The convention.** The library maps bit `b` to `1 - 2b` (`dp_bin_to_nrz`,
+`mpsk_core.h`): bit 0 is +1, bit 1 is -1. The code-only window is bit 0, so
+an upright lock reads it positive, and a window that sums negative is an
+inverted lock. The payload harness scores under the same map.
+
+**The window contract.** Every window of 43 or more is taken; 1 is always
+refused; a window is refused when no transition count meets the target at
+its span. Windows below 43 are whatever the threshold returns and carry no
+promise. The 415 frame passes `DP_CCSDS_415_CODE_ONLY_SYM` (275).
+
+**Before the first window.** `polarity_known` is 0 and `polarity` is +1.
+Outputs are not flipped; the ones already emitted are not revised when a
+window later appears. A window that is too short for its threshold, or one
+whose sum is below the sign fraction, declares nothing, and the receiver
+keeps the previous answer.
+
+**Between windows.** Each later window that passes the same test replaces
+the polarity. A window that disagrees with the earlier one changes the sign
+mid-stream: `polarity_known` stays 1 and `polarity` changes. A run of
+identical decisions can pass the transition test; the payload is then
+mis-read as a window. That is the case the all-ones pin exercises, and it is
+a stated bound, not a guarantee.
+
+**What the reference does not do.** It does not gate on lock flags, and it
+does not read the carrier loop. A low lock flag cannot discard a resolved
+polarity: no pin yet checks that, and it is declared in the card walk of
+the pull request.
+
 ## 5. The pool: N receivers, one search
 
 `AsyncDsssPool` (`native/inc/doppler/async_dsss_pool/async_dsss_pool_core.h`)

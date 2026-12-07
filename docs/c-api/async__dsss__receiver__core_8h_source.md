@@ -118,6 +118,7 @@ extern "C"
 #define ASYNC_DSSS_RX_REF_SPAN 126u
 #define ASYNC_DSSS_RX_REF_PE 0.019
 #define ASYNC_DSSS_RX_REF_TARGET 5e-4
+#define ASYNC_DSSS_RX_REF_SIGN_FRAC 0.5
 
 #define ASYNC_DSSS_RX_REFINE_MIN_BLOCKS 7u
 
@@ -392,6 +393,7 @@ typedef enum
     size_t          ref_head;  
     int             ref_pol;   
     int             ref_known; 
+    size_t          ref_trans; 
   } dp_async_dsss_receiver_state_t;
 
   dp_async_dsss_receiver_state_t *dp_async_dsss_receiver_create (

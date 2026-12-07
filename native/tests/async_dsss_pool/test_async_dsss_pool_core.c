@@ -2648,13 +2648,13 @@ _test_refine_passes_through (void)
    doppler#2551). What frees it then is the loss release: the ghost, on a
    -24 dB sidelobe of a 60 dB-Hz A, frees when both its flags stay down for
    lost_confirm_s. Whether a draw's ghost drops both flags long enough is a
-   rate, not a property of the scene: over seeds 1-40 the loss release
-   frees 28 under gcc Release and 28 under clang Debug, and seed 2, the
-   draw this test once pinned, is held under Windows clang. So the test
-   walks seeds from 1. On EVERY seed it visits, the fine hand-over takes
-   the seed to A's own carrier and neither the ghost nor the duplicate
-   rule releases it (true on all 80 of those runs). It stops at the first
-   seed the loss release frees, which must come within GHOST_SEEDS.
+   rate, not a property of the scene (the census and the walk's length
+   are GHOST_SEEDS's), and seed 2, the draw this test once pinned, is
+   held under Windows clang. So the test walks seeds from 1. On EVERY
+   seed it visits, the fine hand-over takes the seed to A's own carrier
+   and neither the ghost nor the duplicate rule releases it. It stops at
+   the first seed the loss release frees, which must come within
+   GHOST_SEEDS.
    Sabotage: lost_confirm_s past the allocation -> no seed is freed, red.
 
    Not asserted: that a ghost which keeps a flag up is HELD. That is the

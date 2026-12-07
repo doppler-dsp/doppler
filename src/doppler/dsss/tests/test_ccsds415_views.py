@@ -62,6 +62,10 @@ def test_the_receiver_view_is_the_full_receiver_at_the_point(code, fc, refine):
         code, carrier_freq_hz=fc, lost_confirm_s=0.4, refine=refine
     )
     full = AsyncDsssReceiver(code, **_point(fc, refine))
+    # The view resolves the pi ambiguity from its own code-only window, on by
+    # default; the full receiver is given the same window, so the blobs are
+    # the same state. Left off, the blobs differ in the ring's size.
+    full.configure_reference(window_len=CODE_ONLY)
     assert v.get_state() == full.get_state()
 
 

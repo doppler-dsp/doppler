@@ -63,6 +63,11 @@ _The receiver's own fields in its state blob, after the envelope and before the 
 |  uint64\_t | [**pick\_want**](#variable-pick_want)  <br> |
 |  uint64\_t | [**pooled**](#variable-pooled)  <br> |
 |  uint64\_t | [**rank**](#variable-rank)  <br> |
+|  uint64\_t | [**ref\_head**](#variable-ref_head)  <br> |
+|  uint64\_t | [**ref\_known**](#variable-ref_known)  <br> |
+|  uint64\_t | [**ref\_len**](#variable-ref_len)  <br> |
+|  int64\_t | [**ref\_pol**](#variable-ref_pol)  <br> |
+|  uint64\_t | [**ref\_win**](#variable-ref_win)  <br> |
 |  uint64\_t | [**refine\_hist\_cap**](#variable-refine_hist_cap)  <br> |
 |  uint64\_t | [**refine\_hist\_len**](#variable-refine_hist_len)  <br> |
 |  uint64\_t | [**refine\_min\_blocks**](#variable-refine_min_blocks)  <br> |
@@ -603,6 +608,96 @@ uint64_t async_dsss_receiver_extra_t::rank;
 
 
 v13: set\_rank()'s value (#2022). 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable ref\_head 
+
+```C++
+uint64_t async_dsss_receiver_extra_t::ref_head;
+```
+
+
+
+v25: the ring's next write. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable ref\_known 
+
+```C++
+uint64_t async_dsss_receiver_extra_t::ref_known;
+```
+
+
+
+v25: 1 once a window has been found. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable ref\_len 
+
+```C++
+uint64_t async_dsss_receiver_extra_t::ref_len;
+```
+
+
+
+v25: ring entries filled, at most ref\_span. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable ref\_pol 
+
+```C++
+int64_t async_dsss_receiver_extra_t::ref_pol;
+```
+
+
+
+v25: +1 or -1. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable ref\_win 
+
+```C++
+uint64_t async_dsss_receiver_extra_t::ref_win;
+```
+
+
+
+v25: layout key, configure\_reference()'s window\_len; must match the receiver. 
  
 
 

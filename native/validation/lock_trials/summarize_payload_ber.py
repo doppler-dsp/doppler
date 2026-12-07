@@ -42,6 +42,12 @@ what is left IF #3580 resolves polarity on every trial):
   trials complemented, so the column shows acquisition and not polarity.
 * ``no_out``, ``never``, ``inv``, ``amb``: counts of post-T0 no-output
   frames, never-synced trials, inverted and ambiguous trials.
+* ``first_N``, ``rest``: the error rate of the first N payload symbols
+  after each frame's code-only gap (N in the record's header, one decay
+  time of the timing loop) and of the rest of the frame, each with its
+  interval. Every trial counts, read in its own orientation (an inverted
+  trial complemented), undelivered bits still errors. Matt's recovery
+  criterion is that the first is no worse than the rest.
 * ``theory``: uncoded BPSK Pb at the trial's Es/N0, from the record's own
   ``floor_n_mapped_pb`` column (dp_ber_theory_ser).
 
@@ -95,10 +101,19 @@ def read_trial(path: str) -> tuple[dict[str, str], dict[str, float]] | None:
         nb, ne = int(r["n_payload_bits"]), int(r["n_errors"])
         nm, nc = int(r["n_mapped"]), int(r["n_err_complement"])
         reason = r["reason"]
+        # The first N payload symbols after the gap (plan amendment D);
+        # absent from records written before the column existed.
+        fb = int(r.get("n_first_bits") or 0)
+        fe = int(r.get("n_first_errors") or 0)
+        fm = int(r.get("n_first_mapped") or 0)
         if reason in ("scored", "no_output"):
             t["bits"] += nb
             t["undelivered"] += nb - nm
             t["no_out"] += reason == "no_output"
+            t["f_bits"] += fb
+            t["f_undelivered"] += fb - fm
+            t["f_err"] += fe
+            t["f_comp"] += fm - fe
         if reason == "scored":
             t["d_bits"] += nm
             t["d_err"] += ne
@@ -193,6 +208,20 @@ def summarize(dirs: list[str]) -> dict[int, dict[str, float]]:
             [t["bits"] for t in iv],
             db + 2000,
         )
+        fe, fb, re_, rb = [], [], [], []
+        for t, k in zip(ts, cls):
+            e_all = (t["d_comp"] if k == "inverted" else t["d_err"]) + t[
+                "undelivered"
+            ]
+            e_f = (t["f_comp"] if k == "inverted" else t["f_err"]) + t[
+                "f_undelivered"
+            ]
+            fe.append(e_f)
+            fb.append(t["f_bits"])
+            re_.append(e_all - e_f)
+            rb.append(t["bits"] - t["f_bits"])
+        f, f_lo, f_hi = ratio_ci(fe, fb, db + 3000)
+        rr, r_lo, r_hi = ratio_ci(re_, rb, db + 4000)
         d_bits = sum(t["d_bits"] for t in ts)
         ok = [t["t_sync"] for t in ts if not math.isnan(t["t_sync"])]
         out[db] = {
@@ -225,6 +254,12 @@ def summarize(dirs: list[str]) -> dict[int, dict[str, float]]:
                 for t, k in zip(ts, cls)
             ),
             "pre_bits": sum(t["pre_bits"] for t in ts),
+            "first": f,
+            "first_lo": f_lo,
+            "first_hi": f_hi,
+            "rest": rr,
+            "rest_lo": r_lo,
+            "rest_hi": r_hi,
             "t_sync_med": float(np.median(ok)) if ok else math.nan,
         }
     return out
@@ -235,9 +270,10 @@ def main(dirs: list[str]) -> None:
     print(
         "| Es/N0 dB | trials | bits | errors | BER [95% CI] | theory "
         "| no_out | never | inv | amb | ber_noninv [CI] | loss dB [CI] "
-        "| ber_inv_c [CI] | pre-T0 err/bits | t_sync median s |"
+        "| ber_inv_c [CI] | first_N [CI] | rest [CI] | pre-T0 err/bits "
+        "| t_sync median s |"
     )
-    print("|" + "---|" * 15)
+    print("|" + "---|" * 17)
     for db, r in rows.items():
         print(
             f"| {db} | {r['trials']} | {int(r['bits'])} | {int(r['errors'])} "
@@ -249,6 +285,8 @@ def main(dirs: list[str]) -> None:
             f"| {r['loss']:.2f} [{r['loss_lo']:.2f}, {r['loss_hi']:.2f}] "
             f"| {r['ber_inv_c']:.3g} [{r['inv_c_lo']:.3g}, "
             f"{r['inv_c_hi']:.3g}] "
+            f"| {r['first']:.3g} [{r['first_lo']:.3g}, {r['first_hi']:.3g}] "
+            f"| {r['rest']:.3g} [{r['rest_lo']:.3g}, {r['rest_hi']:.3g}] "
             f"| {int(r['pre_err'])}/{int(r['pre_bits'])} "
             f"| {r['t_sync_med']:.3f} |"
         )

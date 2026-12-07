@@ -10,9 +10,11 @@ turns it red.
 from __future__ import annotations
 
 import importlib.util
+import math
 import os
 import sys
 import tempfile
+from statistics import NormalDist
 
 import pytest
 
@@ -36,7 +38,7 @@ _spec.loader.exec_module(spb)
 HDR = (
     "frame,t_start_s,scored,reason,n_payload_bits,n_errors,n_err_complement,"
     "longest_error_run,floor_n_mapped_pb,sync_flag_frac,lag_frame,lag_flag,"
-    "n_mapped\n"
+    "n_mapped,n_first_bits,n_first_errors,n_first_mapped\n"
 )
 
 
@@ -48,9 +50,21 @@ def meta(seed: int, db: int, t_sync: str, has_lag: int) -> str:
     )
 
 
-def row(k: int, reason: str, ne: int, nc: int, nm: int) -> str:
+def row(
+    k: int,
+    reason: str,
+    ne: int,
+    nc: int,
+    nm: int,
+    first: tuple[int, int, int] = (0, 0, 0),
+) -> str:
+    """One frame; `first` is (bits, errors, mapped) of its first N."""
     scored = int(reason == "scored")
-    return f"{k},0,{scored},{reason},725,{ne},{nc},0,1.0,1,0,0,{nm}\n"
+    fb, fe, fm = first
+    return (
+        f"{k},0,{scored},{reason},725,{ne},{nc},0,1.0,1,0,0,{nm},"
+        f"{fb},{fe},{fm}\n"
+    )
 
 
 # seed 1: upright. One clean scored frame; one scored frame with 25
@@ -64,15 +78,21 @@ TRIALS = {
         meta(1, 4, "0.5", 1),
         [
             row(0, "pre-T0", 3, 722, 725),
-            row(4, "scored", 0, 725, 725),
-            row(5, "scored", 10, 690, 700),
-            row(6, "no_output", 0, 0, 0),
+            row(4, "scored", 0, 725, 725, (59, 0, 59)),
+            row(5, "scored", 10, 690, 700, (59, 8, 50)),
+            row(6, "no_output", 0, 0, 0, (59, 0, 0)),
             row(7, "truncated", 0, 0, 0),
         ],
     ),
-    2: (meta(2, 4, "-nan", 0), [row(4, "no_output", 0, 0, 0)] * 2),
-    3: (meta(3, 4, "0.4", 1), [row(4, "scored", 700, 25, 725)]),
-    4: (meta(4, 4, "0.6", 1), [row(4, "scored", 290, 435, 725)]),
+    2: (meta(2, 4, "-nan", 0), [row(4, "no_output", 0, 0, 0, (59, 0, 0))] * 2),
+    3: (
+        meta(3, 4, "0.4", 1),
+        [
+            row(0, "pre-T0", 720, 5, 725),
+            row(4, "scored", 700, 25, 725, (59, 57, 59)),
+        ],
+    ),
+    4: (meta(4, 4, "0.6", 1), [row(4, "scored", 290, 435, 725, (59, 20, 59))]),
 }
 
 
@@ -95,8 +115,18 @@ def test_headline_counts_every_undelivered_bit() -> None:
     assert r["ber_noninv"] == (760 + 1450 + 290) / (2175 + 1450 + 725)
     # The inverted trial complemented: 25 errors, nothing undelivered.
     assert r["ber_inv_c"] == 25 / 725
-    # pre-T0 is complemented only on inverted trials (seed 1 is upright).
-    assert (r["pre_err"], r["pre_bits"]) == (3, 725)
+    # pre-T0 is complemented only on inverted trials: seed 1 (upright)
+    # gives its 3 delivered errors, seed 3 (inverted) its 5 complemented.
+    assert (r["pre_err"], r["pre_bits"]) == (3 + 5, 1450)
+    # first N, each trial in its own orientation, undelivered bits errors:
+    # seed 1: 0 + (8 + 9) + 59; seed 2: 2 x 59; seed 3 (inverted): 59 - 57;
+    # seed 4: 20. The rest is each trial's oriented total minus its first.
+    first_err = 76 + 118 + 2 + 20
+    first_bits = 3 * 59 + 2 * 59 + 59 + 59
+    assert r["first"] == first_err / first_bits
+    assert r["rest"] == (760 + 1450 + 25 + 290 - first_err) / (
+        5075 - first_bits
+    )
 
 
 def test_refuses_mixed_provenance_and_duplicates() -> None:
@@ -113,3 +143,23 @@ def test_refuses_mixed_provenance_and_duplicates() -> None:
         os.remove(os.path.join(b, "s1_e4.csv"))
         with pytest.raises(spb.RefusedError, match="differs"):
             spb.summarize([a, b])
+
+
+def test_loss_is_the_theory_curves_distance() -> None:
+    """Theory Pb at 3 dB, read as a run at 4 dB, is 1.00 dB of loss."""
+    pb_3db = NormalDist().cdf(-math.sqrt(2.0 * 10.0**0.3))
+    assert spb.loss_db(4.0, pb_3db) == pytest.approx(1.0, abs=1e-9)
+    assert math.isnan(spb.loss_db(4.0, 0.0))
+    assert math.isnan(spb.loss_db(4.0, 0.5))
+
+
+def test_interval_is_over_trials() -> None:
+    """Identical trials give a zero-width interval at the ratio of sums;
+    one heavy trial among light ones widens it to cover both."""
+    assert spb.ratio_ci([2] * 5, [100] * 5, 0) == pytest.approx(
+        (0.02, 0.02, 0.02)
+    )
+    ber, lo, hi = spb.ratio_ci([0] * 9 + [100], [100] * 10, 0)
+    assert ber == pytest.approx(0.1)
+    assert lo == 0.0
+    assert hi > 0.2

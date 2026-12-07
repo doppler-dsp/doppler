@@ -683,8 +683,20 @@ add_test(NAME payload_ber_mapping_clean
 add_test(NAME payload_ber_mapping_slip
          COMMAND validate_payload_ber_trial --fc 2.2 --seed 970000
                  --esn0 10 --noiseless --slip 4000 --assert-slip)
+# The recovery gates (plan §3, amendment D): the first N payload symbols
+# after each frame's code-only gap against the rest of the frame. The
+# undisturbed trial must show no position effect; the same trial with the
+# timing loop pushed 0.3 symbols during each gap must show one, so the
+# column can see a bad recovery.
+add_test(NAME payload_ber_recovery
+         COMMAND validate_payload_ber_trial --fc 2.2 --seed 980006
+                 --esn0 4 --secs 20 --assert-recovery)
+add_test(NAME payload_ber_gap_kick
+         COMMAND validate_payload_ber_trial --fc 2.2 --seed 980006
+                 --esn0 4 --secs 20 --gap-kick 0.3 --assert-kick)
 set_tests_properties(payload_ber_mapping_clean payload_ber_mapping_slip
-    PROPERTIES ENVIRONMENT "LT_HARNESS_SHA=ctest;LT_BUILD_SHA=ctest")
+                     payload_ber_recovery payload_ber_gap_kick
+    PROPERTIES ENVIRONMENT "LT_HARNESS_SHA=ctest;LT_BUILD_SHA=ctest;LT_HOST=ctest")
 # `--telemetry DIR --draw ...`: one draw's capture, the receiver's probes
 # with the scene's truth beside them and the lock rules, the report's
 # figures' source. A short window of a 2 s draw, so the capture path and

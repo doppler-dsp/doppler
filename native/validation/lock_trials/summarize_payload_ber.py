@@ -50,6 +50,11 @@ what is left IF #3580 resolves polarity on every trial):
   interval. Every trial counts, read in its own orientation (an inverted
   trial complemented), undelivered bits still errors. Matt's recovery
   criterion is that the first is no worse than the rest.
+* ``acq``: the error rate over each scored frame's acquisition sequence,
+  the 128 dot-pattern symbols before its start sequence, read the same
+  way. Its truth is known and it is where the timing re-converges after the
+  gap, so it shows the pull-back itself. Empty (nan) for records written
+  before the builder frame, which had no acquisition sequence.
 * ``theory``: uncoded BPSK Pb at the trial's Es/N0, from the record's own
   ``floor_n_mapped_pb`` column (dp_ber_theory_ser).
 
@@ -108,6 +113,9 @@ def read_trial(path: str) -> tuple[dict[str, str], dict[str, float]] | None:
         fb = int(r.get("n_first_bits") or 0)
         fe = int(r.get("n_first_errors") or 0)
         fm = int(r.get("n_first_mapped") or 0)
+        ab = int(r.get("n_acq_bits") or 0)
+        ae = int(r.get("n_acq_errors") or 0)
+        am = int(r.get("n_acq_mapped") or 0)
         if reason in ("scored", "no_output"):
             t["bits"] += nb
             t["undelivered"] += nb - nm
@@ -116,6 +124,10 @@ def read_trial(path: str) -> tuple[dict[str, str], dict[str, float]] | None:
             t["f_undelivered"] += fb - fm
             t["f_err"] += fe
             t["f_comp"] += fm - fe
+            t["a_bits"] += ab
+            t["a_undelivered"] += ab - am
+            t["a_err"] += ae
+            t["a_comp"] += am - ae
         if reason == "scored":
             t["d_bits"] += nm
             t["d_err"] += ne
@@ -223,6 +235,15 @@ def summarize(dirs: list[str]) -> dict[int, dict[str, float]]:
             re_.append(e_all - e_f)
             rb.append(t["bits"] - t["f_bits"])
         f, f_lo, f_hi = ratio_ci(fe, fb, db + 3000)
+        a, a_lo, a_hi = ratio_ci(
+            [
+                (t["a_comp"] if k == "inverted" else t["a_err"])
+                + t["a_undelivered"]
+                for t, k in zip(ts, cls)
+            ],
+            [t["a_bits"] for t in ts],
+            db + 5000,
+        )
         rr, r_lo, r_hi = ratio_ci(re_, rb, db + 4000)
         d_bits = sum(t["d_bits"] for t in ts)
         ok = [t["t_sync"] for t in ts if not math.isnan(t["t_sync"])]
@@ -265,6 +286,9 @@ def summarize(dirs: list[str]) -> dict[int, dict[str, float]]:
             "rest": rr,
             "rest_lo": r_lo,
             "rest_hi": r_hi,
+            "acq": a,
+            "acq_lo": a_lo,
+            "acq_hi": a_hi,
             "t_sync_med": float(np.median(ok)) if ok else math.nan,
         }
     return out
@@ -276,10 +300,10 @@ def main(dirs: list[str]) -> None:
         "| Es/N0 dB | trials | bits | errors | BER [95% CI] | theory "
         "| ber_delivered | no_out | never | inv | amb | ber_noninv [CI] "
         "| loss dB [CI] "
-        "| ber_inv_c [CI] | first_N [CI] | rest [CI] | pre-T0 err/bits "
-        "| t_sync median s |"
+        "| ber_inv_c [CI] | acq [CI] | first_N [CI] | rest [CI] "
+        "| pre-T0 err/bits | t_sync median s |"
     )
-    print("|" + "---|" * 18)
+    print("|" + "---|" * 19)
     for db, r in rows.items():
         print(
             f"| {db} | {r['trials']} | {int(r['bits'])} | {int(r['errors'])} "
@@ -292,6 +316,7 @@ def main(dirs: list[str]) -> None:
             f"| {r['loss']:.2f} [{r['loss_lo']:.2f}, {r['loss_hi']:.2f}] "
             f"| {r['ber_inv_c']:.3g} [{r['inv_c_lo']:.3g}, "
             f"{r['inv_c_hi']:.3g}] "
+            f"| {r['acq']:.3g} [{r['acq_lo']:.3g}, {r['acq_hi']:.3g}] "
             f"| {r['first']:.3g} [{r['first_lo']:.3g}, {r['first_hi']:.3g}] "
             f"| {r['rest']:.3g} [{r['rest_lo']:.3g}, {r['rest_hi']:.3g}] "
             f"| {int(r['pre_err'])}/{int(r['pre_bits'])} "

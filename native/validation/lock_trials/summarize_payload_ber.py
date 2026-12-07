@@ -1,0 +1,261 @@
+"""Summarize the payload-BER sweep: one table row per SNR (plan §7).
+
+usage: summarize_payload_ber.py DIR [DIR ...]
+
+Reads every ``s<seed>_e<dB>.csv`` per-frame record that
+``validate_payload_ber_trial`` wrote (one per trial and SNR) and prints one
+row per SNR. It refuses records that mix harness, build, T0 or trial length,
+and a (seed, dB) pair that appears twice: summing those would be silent.
+
+The headline (plan §3, amendment D)
+-----------------------------------
+The scored set is every COMPLETE frame whose truth start is at or after T0
+(frames ``scored`` or ``no_output`` in the record). Within it, every payload
+bit counts. A bit the receiver delivered is scored as delivered (raw, no
+sign correction, per the #2664 ruling). A bit it did NOT deliver counts as
+an error: in a whole ``no_output`` frame, and in any symbol of a scored
+frame that had no output mapped to it. So a trial that never syncs
+contributes all of its post-T0 payload bits as errors. A lost frame is the
+worst payload outcome and the headline must show it, not drop it.
+
+Pre-T0 frames are acquisition, not tracking: they stay out of the headline.
+
+Each trial is classed by its delivered bits in scored frames:
+
+* ``upright``: delivered BER below 0.25.
+* ``inverted``: complemented BER below 0.25 (until #3580 the receiver
+  makes no polarity decision, so about half the trials land here).
+* ``ambiguous``: anything else, including a trial that delivered nothing.
+  An ambiguous trial is NOT inverted: a broken trial near BER 0.5 must not
+  be able to leave the diagnostic by being called a sign flip.
+
+Diagnostics beside the headline (none of them is "modulo sign"; each says
+what is left IF #3580 resolves polarity on every trial):
+
+* ``ber_noninv``: the headline over every trial that is not inverted, with
+  its interval, and the implementation loss it implies (dB of Es/N0 the
+  theory curve needs to reach that BER, subtracted from the run's Es/N0).
+* ``ber_inv_c``: the inverted trials with their delivered bits complemented
+  (undelivered bits still errors). Agreement with ``ber_noninv`` is the
+  evidence that an inversion is a pure sign and nothing else.
+* ``pre_T0``: the acquisition frames' delivered errors, with inverted
+  trials complemented, so the column shows acquisition and not polarity.
+* ``no_out``, ``never``, ``inv``, ``amb``: counts of post-T0 no-output
+  frames, never-synced trials, inverted and ambiguous trials.
+* ``theory``: uncoded BPSK Pb at the trial's Es/N0, from the record's own
+  ``floor_n_mapped_pb`` column (dp_ber_theory_ser).
+
+The interval
+------------
+Errors cluster inside a trial (an inverted trial is ~100% errors, a slip is
+a burst), so a binomial or Wilson interval over bits is far too narrow. The
+95% interval is a cluster bootstrap over TRIALS: resample the trials with
+replacement and take the ratio of summed errors to summed bits, 10000
+times, then the 2.5th and 97.5th percentiles. The generator is seeded, so
+the table is reproducible. A loss interval is the BER interval mapped
+through the theory curve.
+"""
+
+from __future__ import annotations
+
+import csv
+import glob
+import math
+import os
+import re
+import sys
+from collections import defaultdict
+from statistics import NormalDist
+
+import numpy as np
+
+NAME = re.compile(r"s(\d+)_e(\d+)\.csv$")
+B = 10000
+CLASS_EDGE = 0.25
+# Keys of the provenance line that must agree across every record.
+SAME = ("harness", "build", "t0_s", "secs")
+
+
+class RefusedError(ValueError):
+    """The record set cannot be summed into one table."""
+
+
+def read_trial(path: str) -> tuple[dict[str, str], dict[str, float]] | None:
+    """Return one trial's provenance and totals, or None if empty/refused."""
+    with open(path) as f:
+        head = f.readline()
+        if not head.startswith("#"):
+            return None
+        meta = dict(re.findall(r'(\w+)=("[^"]*"|\S+)', head))
+        rows = list(csv.DictReader(f))
+    t: dict[str, float] = defaultdict(float)
+    t["t_sync"] = float(meta.get("t_sync_s", "nan"))
+    t["has_lag"] = int(meta.get("has_lag", "0"))
+    for r in rows:
+        nb, ne = int(r["n_payload_bits"]), int(r["n_errors"])
+        nm, nc = int(r["n_mapped"]), int(r["n_err_complement"])
+        reason = r["reason"]
+        if reason in ("scored", "no_output"):
+            t["bits"] += nb
+            t["undelivered"] += nb - nm
+            t["no_out"] += reason == "no_output"
+        if reason == "scored":
+            t["d_bits"] += nm
+            t["d_err"] += ne
+            t["d_comp"] += nc
+            t["pb_n"] += float(r["floor_n_mapped_pb"])
+        if reason == "pre-T0":
+            t["pre_bits"] += nm
+            t["pre_err"] += ne
+            t["pre_comp"] += nc
+    t["err"] = t["d_err"] + t["undelivered"]
+    return meta, t
+
+
+def classify(t: dict[str, float]) -> str:
+    """upright, inverted or ambiguous, from the delivered scored bits."""
+    if t["d_bits"] == 0:
+        return "ambiguous"
+    if t["d_err"] / t["d_bits"] < CLASS_EDGE:
+        return "upright"
+    if t["d_comp"] / t["d_bits"] < CLASS_EDGE:
+        return "inverted"
+    return "ambiguous"
+
+
+def ratio_ci(err: list[float], bits: list[float], seed: int) -> tuple:
+    """Ratio of sums and its 95% cluster-bootstrap interval over trials."""
+    e, b = np.asarray(err, float), np.asarray(bits, float)
+    if len(e) == 0 or b.sum() == 0:
+        return math.nan, math.nan, math.nan
+    rng = np.random.default_rng(seed)
+    idx = rng.integers(0, len(e), size=(B, len(e)))
+    r = e[idx].sum(1) / np.maximum(b[idx].sum(1), 1)
+    return (
+        float(e.sum() / b.sum()),
+        float(np.percentile(r, 2.5)),
+        float(np.percentile(r, 97.5)),
+    )
+
+
+def loss_db(esn0_db: float, ber: float) -> float:
+    """Es/N0 (dB) lost against uncoded BPSK theory at this BER."""
+    if not 0.0 < ber < 0.5:
+        return math.nan
+    q = NormalDist().inv_cdf(1.0 - ber)
+    return esn0_db - 10.0 * math.log10(q * q / 2.0)
+
+
+def load(dirs: list[str]) -> dict[int, list[dict[str, float]]]:
+    """Read every record under DIRs, refusing a set that cannot be summed."""
+    by_snr: dict[int, list[dict[str, float]]] = defaultdict(list)
+    seen: set[tuple[int, int]] = set()
+    ref: dict[str, str] | None = None
+    for d in dirs:
+        for p in sorted(glob.glob(os.path.join(d, "s*_e*.csv"))):
+            m = NAME.search(p)
+            if not m:
+                continue
+            key = (int(m.group(1)), int(m.group(2)))
+            if key in seen:
+                raise RefusedError(
+                    f"seed {key[0]} at {key[1]} dB appears twice"
+                )
+            seen.add(key)
+            got = read_trial(p)
+            if got is None:
+                raise RefusedError(f"{p}: empty or refused; read its .err")
+            meta, t = got
+            sub = {k: meta.get(k, "") for k in SAME}
+            if ref is None:
+                ref = sub
+            elif sub != ref:
+                raise RefusedError(f"{p}: {sub} differs from {ref}")
+            by_snr[key[1]].append(t)
+    return by_snr
+
+
+def summarize(dirs: list[str]) -> dict[int, dict[str, float]]:
+    """One dict of table fields per SNR (dB)."""
+    out = {}
+    for db, ts in sorted(load(dirs).items()):
+        cls = [classify(t) for t in ts]
+        ni = [t for t, c in zip(ts, cls) if c != "inverted"]
+        iv = [t for t, c in zip(ts, cls) if c == "inverted"]
+        ber, lo, hi = ratio_ci(
+            [t["err"] for t in ts], [t["bits"] for t in ts], db
+        )
+        n, n_lo, n_hi = ratio_ci(
+            [t["err"] for t in ni], [t["bits"] for t in ni], db + 1000
+        )
+        c, c_lo, c_hi = ratio_ci(
+            [t["d_comp"] + t["undelivered"] for t in iv],
+            [t["bits"] for t in iv],
+            db + 2000,
+        )
+        d_bits = sum(t["d_bits"] for t in ts)
+        ok = [t["t_sync"] for t in ts if not math.isnan(t["t_sync"])]
+        out[db] = {
+            "trials": len(ts),
+            "bits": sum(t["bits"] for t in ts),
+            "errors": sum(t["err"] for t in ts),
+            "ber": ber,
+            "ci_lo": lo,
+            "ci_hi": hi,
+            "theory": sum(t["pb_n"] for t in ts) / d_bits
+            if d_bits
+            else math.nan,
+            "no_out": sum(t["no_out"] for t in ts),
+            "never": sum(
+                not t["has_lag"] or math.isnan(t["t_sync"]) for t in ts
+            ),
+            "inv": cls.count("inverted"),
+            "amb": cls.count("ambiguous"),
+            "ber_noninv": n,
+            "noninv_lo": n_lo,
+            "noninv_hi": n_hi,
+            "loss": loss_db(db, n),
+            "loss_lo": loss_db(db, n_lo),
+            "loss_hi": loss_db(db, n_hi),
+            "ber_inv_c": c,
+            "inv_c_lo": c_lo,
+            "inv_c_hi": c_hi,
+            "pre_err": sum(
+                t["pre_comp"] if k == "inverted" else t["pre_err"]
+                for t, k in zip(ts, cls)
+            ),
+            "pre_bits": sum(t["pre_bits"] for t in ts),
+            "t_sync_med": float(np.median(ok)) if ok else math.nan,
+        }
+    return out
+
+
+def main(dirs: list[str]) -> None:
+    rows = summarize(dirs)
+    print(
+        "| Es/N0 dB | trials | bits | errors | BER [95% CI] | theory "
+        "| no_out | never | inv | amb | ber_noninv [CI] | loss dB [CI] "
+        "| ber_inv_c [CI] | pre-T0 err/bits | t_sync median s |"
+    )
+    print("|" + "---|" * 15)
+    for db, r in rows.items():
+        print(
+            f"| {db} | {r['trials']} | {int(r['bits'])} | {int(r['errors'])} "
+            f"| {r['ber']:.3g} [{r['ci_lo']:.3g}, {r['ci_hi']:.3g}] "
+            f"| {r['theory']:.3g} | {int(r['no_out'])} | {r['never']} "
+            f"| {r['inv']} | {r['amb']} "
+            f"| {r['ber_noninv']:.3g} [{r['noninv_lo']:.3g}, "
+            f"{r['noninv_hi']:.3g}] "
+            f"| {r['loss']:.2f} [{r['loss_lo']:.2f}, {r['loss_hi']:.2f}] "
+            f"| {r['ber_inv_c']:.3g} [{r['inv_c_lo']:.3g}, "
+            f"{r['inv_c_hi']:.3g}] "
+            f"| {int(r['pre_err'])}/{int(r['pre_bits'])} "
+            f"| {r['t_sync_med']:.3f} |"
+        )
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1:])
+    except RefusedError as e:
+        sys.exit(f"refused: {e}")

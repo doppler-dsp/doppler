@@ -118,23 +118,46 @@ it back), and it is measured directly:
     the loop re-converges after the gap, so its column shows the pull-back
     itself. The criterion holds when the first N is no worse than the rest.
 
+- A trial's recovery is one of four verdicts, in precedence order:
+
+    - **slipped**: a whole-symbol slip in a scored period. The count is the
+        receiver's strobe-time probe `rx.sym.t` read against the truth
+        (`n_slips`, `slip_net` per period; `--tau-trace FILE` writes the
+        trace): consecutive strobes in consecutive transmitted symbols, a
+        step of 0 a symbol emitted twice, a step of 2 one skipped. A slip
+        wins over everything, a pair that nets to zero included: the
+        symbols between are lost.
+    - **destroyed**: the rest of the TC frames over the sound bound, the
+        BPSK bound 2 dB below the trial's Es/N0 (the certified receiver sits
+        0.60 to 0.77 dB from it).
+    - **degraded**: the first N symbols over 1.5 times the rest.
+    - **recovered**: none of these.
+
 - The gates, on one 20 s, 4 dB trial at 2.2 GHz (seed 980004), with the
     timing integrator offset over symbols 20-255 of each post-T0 period's
-    gap by a drift of 0.2 symbol the DTTL cannot see (`--gap-kick 0.2`):
-    `payload_ber_recovery` (first-N / rest \<= 1.5) and its failing case
+    gap by a drift of 0.1 symbol the DTTL cannot see (`--gap-kick 0.1`):
+    `payload_ber_recovery` asserts recovered, and its failing case
     `payload_ber_gap_kick`, the same trial with the acquisition sequence
-    sent as zeros (`--no-acq`, first-N / rest > 1.5). Measured on seeds
-    980003-007 (`validate_payload_ber_trial --fc 2.2 --esn0 4 --secs 20   --gap-kick D [--no-acq]`, 2026-12-06):
+    sent as zeros (`--no-acq`), asserts degraded. The slip count's own pin:
+    one period's gap pushed a whole symbol (`--gap-kick 1 --kick-periods   1`, 10 dB) reads one slip, and the same trial undisturbed none
+    (`payload_ber_slip_count`, `payload_ber_slip_none`).
 
-    | gap kick   | with the acquisition sequence | without it                   |
-    | ---------- | ----------------------------- | ---------------------------- |
-    | 0          | 0.35 to 0.88                  | 0.91 to 1.43                 |
-    | 0.1 symbol | 0.58 to 0.95                  | 0.96 to 1.75, one seed slips |
-    | 0.2 symbol | 0.55 to 1.21, no slip         | 2.1 to 3.1, two seeds slip   |
+- Measured on the DTTL build, seeds 980003-007
+    (`validate_payload_ber_trial --fc 2.2 --esn0 4 --secs 20 --gap-kick D   [--no-acq]`, cachyos-x8664-ai465, 2026-12-07), verdicts of five:
 
-    The gates' seed reads 0.71 and 2.31. A kick of 0.25 symbol or more
-    slips a whole symbol on some seeds with the dot pattern too, which no
-    timing loop undoes.
+    | gap kick   | with the acquisition sequence   | without it                                      |
+    | ---------- | ------------------------------- | ----------------------------------------------- |
+    | 0          | 5 recovered                     | 3 recovered, 1 degraded, 1 slipped (980006)     |
+    | 0.1 symbol | 5 recovered (0.56 to 0.93)      | 1 recovered, 3 degraded (1.5 to 2.1), 1 slipped |
+    | 0.2 symbol | 4 recovered, 1 slipped (980006) | 5 slipped                                       |
+    | 0.3 symbol | 5 slipped                       | 5 slipped                                       |
+
+    The gates' seed reads 0.66 and 2.1, first N over rest. Two findings
+    beyond the gates: without the acquisition sequence, seed 980006 slips
+    with no kick at all; and at 0.3 symbol with it, two seeds slip in pairs
+    that net to zero with the rest of the frame under the sound bound,
+    which the precedence calls slipped. The 400-trial run carries the
+    slipped column; a kicked arm at 0.2 and 0.3 symbol runs beside it.
 
 ## 4. Mapping (defined, not left to the receiver)
 

@@ -3445,7 +3445,7 @@ Default floor on the refine's dwell, blocks: the floor dwell of docs/design/asyn
 Decision error probability the reference threshold is sized at.
 
 
-Measured, not fitted: the upright trials at the 415 floor's 4 dB read a decision error of 0.019 to 0.024 in the provisional payload-BER sweep (the lower end is used). The two error rates at the threshold are printed by `dp_det_transition_tail(126, 0.019, 17, 0)` (false update) and `dp_det_transition_tail(126, 0.019, 17, 1)` (miss). Above this error the transition count of a true window grows, so the window is MISSED (the reference stays unresolved), not falsely declared: the false update's tail falls only as the threshold rises. 
+Derived from the committed floor: BPSK decision error at the 415 floor Es/N0 of 4 dB (linear 10^0.4) is Q(sqrt(2 \* 10^0.4)) = 0.0125, the coherent theory that dp\_ber\_theory\_ser(2, 10^0.4) returns. The value is that theory times 1.5, a declared margin for implementation loss, giving 0.019. A higher true error grows the transition count of a true window, so the window is MISSED (the reference stays unresolved), not falsely declared. The rates at the threshold are printed by `dp_det_transition_tail(126, 0.019, 17, 0)` (false update) and `dp_det_transition_tail(126, 0.019, 17, 1)` (miss). Their values at the upper end, 0.024, are owed to the design page, which is not yet written. 
 
 
         
@@ -3482,7 +3482,7 @@ The fraction of a window's total magnitude its summed real parts must reach befo
 Longest transition-free window the code-only reference detector scans, decisions. configure\_reference() scans min(window\_len, this).
 
 
-Why 126 and not the 275-symbol window: the span is the detection's LATENCY, and the statistic is only as strong as the decisions it counts. A 126-decision span declares a window 126 symbols into the 275 of a 415 frame, leaving 149 code-only symbols of the frame's polarity to be resolved before the payload starts. The value is inherited from the D9 design's hold block; it is kept because that latency argument, not the hold, is what still holds. A longer span would detect later and no more reliably at the design point. 
+Why 126 and not the 275-symbol window: the span is the detection's LATENCY, and the statistic is only as strong as the decisions it counts. A 126-decision span declares a window 126 symbols into the 275 of a 415 frame, leaving 149 code-only symbols of the frame's polarity to be resolved before the payload starts. A longer span would detect later and no more reliably at the design point. 
 
 
         

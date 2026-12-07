@@ -1530,6 +1530,7 @@
 * **dp\_mpsk\_receiver\_steps\_max\_out** ([**mpsk\_receiver\_core.h**](mpsk__receiver__core_8h.md))
 * **dp\_mpsk\_receiver\_steps\_real** ([**mpsk\_receiver\_core.h**](mpsk__receiver__core_8h.md))
 * **dp\_mpsk\_receiver\_steps\_real\_max\_out** ([**mpsk\_receiver\_core.h**](mpsk__receiver__core_8h.md))
+* **dp\_\_mpsk\_receiver\_create\_ted** ([**mpsk\_receiver\_private.h**](mpsk__receiver__private_8h.md))
 * **dp\_\_mpsk\_receiver\_steps\_at** ([**mpsk\_receiver\_private.h**](mpsk__receiver__private_8h.md))
 * **dp\_mpsk\_rx\_config\_carrier** ([**mpsk\_rx\_loops.h**](mpsk__rx__loops_8h.md))
 * **dp\_mpsk\_rx\_freq\_est** ([**mpsk\_rx\_loops.h**](mpsk__rx__loops_8h.md))

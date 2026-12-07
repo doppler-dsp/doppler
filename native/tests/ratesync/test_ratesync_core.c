@@ -2480,6 +2480,42 @@ _abort_mode (const char *which)
 #endif
 }
 
+/* ── DTTL's error is a decision difference, zero when nothing moved ───────
+ *
+ * dttl_ted's transition term is `sign(y) - sign(prev)` on each rail, so a
+ * pair of EQUAL decisions contributes exactly 0 whatever the soft values
+ * are, and a transition contributes `mid * (+/-2)` per rail. That zero is
+ * what makes DTTL's bandwidth a transition-density figure (1/2 on random
+ * data) and not a soft-noise one. Exact `==` is intended: the claim is that
+ * the error IS zero on equal decisions, not that it is small. The sabotage
+ * that must turn this red is a soft difference in place of the decisions,
+ * which is nonzero on a symbol that did not move. */
+static void
+test_dttl_zero_on_equal_decisions (void)
+{
+  const float         mid_re = 0.37f, mid_im = -0.21f;
+  const float complex mid = mid_re + mid_im * I;
+
+  /* Equal decisions on both rails with soft values of different
+     magnitude: the error is exactly zero, for every pair. */
+  const float complex same_pairs[][2] = {
+    { 0.9f + 0.6f * I, 0.2f + 0.1f * I },
+    { 0.3f + 0.7f * I, 0.7f + 0.2f * I },
+    { -0.8f - 0.1f * I, -0.1f - 0.5f * I },
+    { -0.2f - 0.6f * I, -0.6f - 0.4f * I },
+  };
+  for (size_t i = 0; i < sizeof same_pairs / sizeof same_pairs[0]; i++)
+    DP_CHECK (dttl_ted (mid, same_pairs[i][0], same_pairs[i][1]) == 0.0);
+
+  /* A transition on the real rail only: the error is the real part of mid
+     times the two-unit step, and nothing else. */
+  const float complex on_t = 0.8f + 0.5f * I;
+  const float complex pv_t = -0.6f + 0.5f * I;
+  const double        d_t  = dttl_ted (mid, on_t, pv_t);
+  DP_CHECK (d_t != 0.0);
+  DP_CHECK (fabs (d_t - 2.0 * (double)mid_re) < 1e-6);
+}
+
 int
 main (int argc, char **argv)
 {
@@ -2509,6 +2545,7 @@ main (int argc, char **argv)
   test_max_out ();
   test_sps_equals_m_boundary ();
   test_amplitude_law ();
+  test_dttl_zero_on_equal_decisions ();
   test_lock_time_hysteresis ();
   test_settle_time ();
   test_settle_time_from_an_offset ();

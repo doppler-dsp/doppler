@@ -400,8 +400,8 @@ dp_ratesync_loop_set_telemetry (ratesync_loop_t *l, dp_tlm_t *tlm,
   5 /* ctrl, last_error, rate_est, lock_sum, lock_stat                        \
      */
 #define DP_RS_U64S                                                            \
-  9 /* have_prev, prime_left, out_count, ring_n, state, present, had_lock,    \
-       miss_run, seed_left */
+  10 /* ted, have_prev, prime_left, out_count, ring_n, state, present,        \
+        had_lock, miss_run, seed_left */
 
 size_t
 dp_ratesync_loop_state_bytes (const ratesync_loop_t *l)
@@ -420,6 +420,10 @@ dp_ratesync_loop_get_state (const ratesync_loop_t *l, void *blob)
   const size_t total = dp_ratesync_loop_state_bytes (l);
   dp_writer_t  w     = dp_writer_init (blob, total);
   dp_w_hdr (&w, RATESYNC_LOOP_STATE_MAGIC, RATESYNC_LOOP_STATE_VERSION, total);
+  /* The detector is a reject key: construct-time config that changes what
+     every other field means (an error from the other detector, a loop
+     state settled under it), so it is packed to be checked, not restored. */
+  dp_w_u64 (&w, (uint64_t)l->ted);
   dp_w_f64 (&w, l->ctrl);
   dp_w_f64 (&w, l->last_error);
   dp_w_f64 (&w, l->rate_est);
@@ -460,6 +464,8 @@ dp_ratesync_loop_set_state (ratesync_loop_t *l, const void *blob)
   ratesync_loop_t n = *l;
   dp_reader_t     r = dp_reader_init (blob, total);
   r.off             = sizeof (dp_state_hdr_t);
+  if (dp_r_u64 (&r) != (uint64_t)l->ted)
+    return DP_ERR_INVALID; /* a blob from the other detector's loop */
   n.ctrl            = dp_r_f64 (&r);
   n.last_error      = dp_r_f64 (&r);
   n.rate_est        = dp_r_f64 (&r);

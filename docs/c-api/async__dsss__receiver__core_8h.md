@@ -97,7 +97,6 @@ _Composed continuous DSSS receiver: Acquisition -&gt; hand-off -&gt; CarrierAcqu
 |  double | [**dp\_async\_dsss\_receiver\_carrier\_phase\_var**](#function-dp_async_dsss_receiver_carrier_phase_var) (double cn0\_dbhz, double chip\_rate, size\_t code\_len, size\_t segments) <br>_The pre-despread carrier loop's phase variance at a design C/N0, the one the carrier lock is sized at._  |
 |  int | [**dp\_async\_dsss\_receiver\_configure\_chain\_raw**](#function-dp_async_dsss_receiver_configure_chain_raw) ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state, size\_t segments, size\_t sps, int n) <br>_Pin the live-tracking despread/resample/demod grid directly. The escape hatch for the composition-specific knob:_ `segments` _(the live Dll's tracking parameter) and_`sps` _/_`n` _(MpskReceiver's samples and terminal outputs per symbol) are independently overridable, still bridged by a freshly-sized_`RateConverter` _and never coupled to each other. While searching/refining it re-pins the grid used to build the next tracking chain; once tracking it rebuilds_`dll` _/_`rc` _/_`rx` _in place, allocating every replacement before adopting it, and re-seeds the rebuilt chain from the whole carrier_ _loop 1 plus loop 2's integrator, the sum status() reports_ _so a retune keeps the signal it was tracking._ |
 |  void | [**dp\_async\_dsss\_receiver\_configure\_lock\_raw**](#function-dp_async_dsss_receiver_configure_lock_raw) ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state, double up\_thresh, double down\_thresh, size\_t n\_looks, double alpha, uint32\_t n\_up, uint32\_t n\_down) <br>_Re-tune the live-tracking Dll's code-lock detector directly. Forwards to_ `dp_dll_configure_lock_raw()` _on the live tracking Dll (the one behind_`get_code_locked()` _), NOT the refine-stage collection Dll. It retunes the Dll the receiver holds now; every chain build (a seed, the hand-over, reset() or configure\_chain\_raw()) replaces that Dll with a freshly sized one, so call it once tracking. The detector is the hysteretic lockdet over the DLL's per-N-look CFAR statistic — the levels and verify counts trade declare latency against false-alarm rate._ |
-|  int | [**dp\_async\_dsss\_receiver\_configure\_reference**](#function-dp_async_dsss_receiver_configure_reference) ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state, size\_t window\_len) <br>_Resolve the 180 degree ambiguity from a known code-only window._  |
 |  int | [**dp\_async\_dsss\_receiver\_configure\_search\_raw**](#function-dp_async_dsss_receiver_configure_search_raw) ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state, size\_t doppler\_bins, size\_t n\_noncoh) <br>_Pin the embedded search's grid directly. Forwards to_ `dp_correlator_configure_search_raw()` __ _the escape hatch under this object's_`symbol_rate` _-driven auto-sizing, for a power user who wants a specific_`(doppler_bins, n_noncoh)` _. The pin replaces the whole auto-sized grid, the window-tiled search included. Only meaningful while searching; the search does not run again until the next_`reset()` _._ |
 |  [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* | [**dp\_async\_dsss\_receiver\_create**](#function-dp_async_dsss_receiver_create) (const uint8\_t \* code, size\_t code\_len, double chip\_rate, double symbol\_rate, double sample\_rate, int m, double cn0\_dbhz, double pfa, double pd, double doppler\_uncertainty, size\_t segments, size\_t sps, int differential, double refine\_max\_error\_db, size\_t refine\_samples\_per\_symbol, double refine\_design\_margin\_db, size\_t refine\_n\_fft, size\_t refine\_zero\_pad, bool refine\_sequential, size\_t refine\_max\_n\_blocks, double carrier\_freq\_hz, double lost\_confirm\_s, bool reacquire, double code\_only\_s, double doppler\_rate, bool refine) <br>_Create an AsyncDsssReceiver in the searching state._  |
 |  [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* | [**dp\_async\_dsss\_receiver\_create\_ccsds415**](#function-dp_async_dsss_receiver_create_ccsds415) (const uint8\_t \* code, size\_t code\_len, double carrier\_freq\_hz, double lost\_confirm\_s, bool refine, const char \*\* why) <br>_The receiver at the CCSDS 415.1-B-1 specification point (_ [_**doppler/ccsds/ccsds\_415.h**_](ccsds__415_8h.md) _): the_`Ccsds415Receiver` _view._ |
@@ -129,8 +128,6 @@ despreading" lock, de-chattered by up/down hysteresis._  |
 |  size\_t | [**dp\_async\_dsss\_receiver\_get\_n\_exclusions**](#function-dp_async_dsss_receiver_get_n_exclusions) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_Code phases set\_exclusions() holds._  |
 |  double | [**dp\_async\_dsss\_receiver\_get\_nco\_freq**](#function-dp_async_dsss_receiver_get_nco_freq) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_The MpskReceiver's carrier NCO command, its loop filter's whole output, cycles/sample at its input rate (_ `sps * symbol_rate` _). Its mean tracks a Doppler ramp with no lag (unlike get\_norm\_freq()); its variance is the carrier loop's stress._ |
 |  double | [**dp\_async\_dsss\_receiver\_get\_norm\_freq**](#function-dp_async_dsss_receiver_get_norm_freq) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_The post-despread carrier the MpskReceiver tracks: its centre plus its loop's integrator, cycles/sample at its input rate (_ `sps * symbol_rate` _). Lags a Doppler ramp by the Type-II ramp error._ |
-|  int | [**dp\_async\_dsss\_receiver\_get\_polarity**](#function-dp_async_dsss_receiver_get_polarity) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_The polarity the outputs are flipped by: +1, or -1 when the window summed negative._  |
-|  int | [**dp\_async\_dsss\_receiver\_get\_polarity\_known**](#function-dp_async_dsss_receiver_get_polarity_known) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_Whether the code-only reference has found its window, so the outputs are polarity-corrected._  |
 |  size\_t | [**dp\_async\_dsss\_receiver\_get\_rank**](#function-dp_async_dsss_receiver_get_rank) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_Which surviving peak of a dwell the search takes; 0 = the strongest. Set with_ [_**dp\_async\_dsss\_receiver\_set\_rank()**_](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_set_rank) _._ |
 |  int | [**dp\_async\_dsss\_receiver\_get\_refining**](#function-dp_async_dsss_receiver_get_refining) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_1 while refining: the CarrierAcquisition dwell; 0 in every other state._  |
 |  size\_t | [**dp\_async\_dsss\_receiver\_get\_segments**](#function-dp_async_dsss_receiver_get_segments) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_The live-tracking Dll's partial correlations per code period._  |
@@ -140,7 +137,6 @@ despreading" lock, de-chattered by up/down hysteresis._  |
 |  [**dp\_lockdet\_rule\_t**](structdp__lockdet__rule__t.md) | [**dp\_async\_dsss\_receiver\_get\_sym\_lock\_rule**](#function-dp_async_dsss_receiver_get_sym_lock_rule) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_The rules behind the receiver's five lock decisions, each its levels and verify counts (_ [_**dp\_lockdet\_rule\_t**_](structdp__lockdet__rule__t.md) _), for a caller that draws a lock statistic beside the line it is decided against._ |
 |  int | [**dp\_async\_dsss\_receiver\_get\_threads**](#function-dp_async_dsss_receiver_get_threads) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_Workers the searcher runs, the calling thread included; 1 = serial. Set with_ [_**dp\_async\_dsss\_receiver\_set\_threads()**_](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_set_threads) _._ |
 |  int | [**dp\_async\_dsss\_receiver\_get\_tracking**](#function-dp_async_dsss_receiver_get_tracking) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_1 once the live tracking chain is built and demodulating; 0 in every other state._  |
-|  size\_t | [**dp\_async\_dsss\_receiver\_get\_window\_len**](#function-dp_async_dsss_receiver_get_window_len) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_The code-only reference's window: the_ `window_len` _the last_[_**dp\_async\_dsss\_receiver\_configure\_reference()**_](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_configure_reference) _took, 0 when off._ |
 |  void | [**dp\_async\_dsss\_receiver\_reset**](#function-dp_async_dsss_receiver_reset) ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_Return to the searching state. Resets the embedded search and rebuilds the refine-stage chain and the live tracking chain back to their placeholder seed (phase 0, no Doppler). A receiver that has locked cannot be "reset back to tracking the same signal," only back to searching_  _every object's reset() semantics in this codebase._ |
 |  int | [**dp\_async\_dsss\_receiver\_seed**](#function-dp_async_dsss_receiver_seed) ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state, double chip\_phase, double doppler\_hz\_est, double cn0\_dbhz\_est) <br>_Take a detection from outside and start refining from it._  |
 |  int | [**dp\_async\_dsss\_receiver\_seed\_ok**](#function-dp_async_dsss_receiver_seed_ok) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state, double chip\_phase, double doppler\_hz\_est) <br>_The seed domain: whether_ `(chip_phase, doppler_hz_est)` _is one_[_**dp\_async\_dsss\_receiver\_seed()**_](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_seed) _accepts, and one a live receiver can hold._ |
@@ -186,7 +182,7 @@ despreading" lock, de-chattered by up/down hysteresis._  |
 | Type | Name |
 | ---: | :--- |
 | define  | [**ASYNC\_DSSS\_RECEIVER\_STATE\_MAGIC**](async__dsss__receiver__core_8h.md#define-async_dsss_receiver_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('A', 'D', 'R', 'X')`<br>_Envelope magic ("ADRX") identifying an AsyncDsssReceiver blob._  |
-| define  | [**ASYNC\_DSSS\_RECEIVER\_STATE\_VERSION**](async__dsss__receiver__core_8h.md#define-async_dsss_receiver_state_version)  `25u /\* v25: the code-only reference's window, ring, phase and polarity (configure\_reference); v24: the held symbols' store (#2469); v23: the fine hand-over's buffer and count (ho\_src 3); v22: the pre-despread carrier loop is carrier\_nda ('CNDA' children for car and car\_held); v21: the squared-stream refine estimator reverted, its fields gone (79fa50cfe); v20: no threads, the search's own blob carries set\_threads()'s request (#3055); v19: the squared-stream refine estimator (§4.7); v18: the exclusions' and picks' samples; v17: the refine hand-over's ring (#2974); v16: the search child is the correlator's search flavor ('CORL', #2752 3.4b); v15: pooled, search-only picks; v14: the search resampler and its origin; v13: rank, exclusions; v12: samples\_in, the dwell alignment, threads; v11: no cell mode; v10: the dll children grew (output level, #2495); v9: refine\_min\_blocks; v8: refused\_hits; v7: no hand-off flavor; v6: the cell pull-in \*/`<br>_Layout version of the AsyncDsssReceiver blob (history below)._  |
+| define  | [**ASYNC\_DSSS\_RECEIVER\_STATE\_VERSION**](async__dsss__receiver__core_8h.md#define-async_dsss_receiver_state_version)  `25u /\* v25: the demodulator's timing loop is DTTL, its detector packed as a reject key; v24: the held symbols' store (#2469); v23: the fine hand-over's buffer and count (ho\_src 3); v22: the pre-despread carrier loop is carrier\_nda ('CNDA' children for car and car\_held); v21: the squared-stream refine estimator reverted, its fields gone (79fa50cfe); v20: no threads, the search's own blob carries set\_threads()'s request (#3055); v19: the squared-stream refine estimator (§4.7); v18: the exclusions' and picks' samples; v17: the refine hand-over's ring (#2974); v16: the search child is the correlator's search flavor ('CORL', #2752 3.4b); v15: pooled, search-only picks; v14: the search resampler and its origin; v13: rank, exclusions; v12: samples\_in, the dwell alignment, threads; v11: no cell mode; v10: the dll children grew (output level, #2495); v9: refine\_min\_blocks; v8: refused\_hits; v7: no hand-off flavor; v6: the cell pull-in \*/`<br>_Layout version of the AsyncDsssReceiver blob (history below)._  |
 | define  | [**ASYNC\_DSSS\_RX\_BN\_CARRIER**](async__dsss__receiver__core_8h.md#define-async_dsss_rx_bn_carrier)  `0.04`<br> |
 | define  | [**ASYNC\_DSSS\_RX\_CARRIER\_LOOP\_SNR\_DB**](async__dsss__receiver__core_8h.md#define-async_dsss_rx_carrier_loop_snr_db)  `20.0`<br> |
 | define  | [**ASYNC\_DSSS\_RX\_CARRIER\_PULLIN\_HZ**](async__dsss__receiver__core_8h.md#define-async_dsss_rx_carrier_pullin_hz) (bn, chip\_rate, code\_len) `((bn) \* (chip\_rate) / (2.0 \* (double)(code\_len)))`<br> |
@@ -218,10 +214,6 @@ despreading" lock, de-chattered by up/down hysteresis._  |
 | define  | [**ASYNC\_DSSS\_RX\_NO\_REFINE\_MIN\_BINS**](async__dsss__receiver__core_8h.md#define-async_dsss_rx_no_refine_min_bins) (bn) `((size\_t)ceil (1.0 / (bn) - 1e-9))`<br> |
 | define  | [**ASYNC\_DSSS\_RX\_REFINE\_DLL\_SPACING**](async__dsss__receiver__core_8h.md#define-async_dsss_rx_refine_dll_spacing)  `0.5`<br> |
 | define  | [**ASYNC\_DSSS\_RX\_REFINE\_MIN\_BLOCKS**](async__dsss__receiver__core_8h.md#define-async_dsss_rx_refine_min_blocks)  `7u`<br> |
-| define  | [**ASYNC\_DSSS\_RX\_REF\_PE**](async__dsss__receiver__core_8h.md#define-async_dsss_rx_ref_pe)  `0.019`<br> |
-| define  | [**ASYNC\_DSSS\_RX\_REF\_SIGN\_FRAC**](async__dsss__receiver__core_8h.md#define-async_dsss_rx_ref_sign_frac)  `0.5`<br> |
-| define  | [**ASYNC\_DSSS\_RX\_REF\_SPAN**](async__dsss__receiver__core_8h.md#define-async_dsss_rx_ref_span)  `126u`<br> |
-| define  | [**ASYNC\_DSSS\_RX\_REF\_TARGET**](async__dsss__receiver__core_8h.md#define-async_dsss_rx_ref_target)  `5e-4`<br> |
 
 ## Detailed Description
 
@@ -563,70 +555,6 @@ The rule this replaces is sized when the chain is built, from rates the applicat
 
 
 
-### function dp\_async\_dsss\_receiver\_configure\_reference 
-
-_Resolve the 180 degree ambiguity from a known code-only window._ 
-```C++
-int dp_async_dsss_receiver_configure_reference (
-    dp_async_dsss_receiver_state_t * state,
-    size_t window_len
-) 
-```
-
-
-
-A frame opens with `window_len` code-only symbols (the code alone, data bit 0), whose truth the receiver knows. The carrier can lock at either 0 or pi, so the demodulated payload may arrive inverted. This finds the window in the output: the decisions of the most recent `min(window_len, 126)` symbols are counted for transitions, and a count below the threshold sized by [**dp\_det\_transition\_threshold()**](detection__core_8h.md#function-dp_det_transition_threshold) at a decision error of 0.019 and a 5e-4 target declares a window. The polarity is the sign of the summed real parts over that same span, and the receiver's outputs from there on are multiplied by it. The window is data bit 0, which the library's 1 - 2b map reads +1, so a window that sums negative is an inverted lock. It is recomputed at every detection and held in between, so `polarity_known` is false, and outputs unflipped, until the first window is found.
-
-
-A decision is one output of the receiver, which emits one output per symbol.
-
-
-The bound. The receiver knows only "a data-free window of N symbols", so it cannot tell a code window from payload with the same run, and it does not try: any run of identical decisions at least `span` long is taken as a window. Three cases follow from that.
-* A run of zeros is harmless: it reads as the gap does, so the polarity it sets is the one the frame had.
-* A run of ones of at least `span` decisions inverts the output until the next window is declared.
-* Random payload has about half its pairs transitioning, far above the threshold, and never declares. The span is the design choice that sets how long a run it takes, so it is measured, not argued. Gating the declaration on the frame position was considered and refused: it needs the frame period, which varies with the data length and the user's framing, and it would tie the receiver to one frame layout.
-
-
-
-
-
-```C++
->>> import numpy as np
->>> from doppler.dsss import AsyncDsssReceiver
->>> from doppler.wfm import Gold
->>> code = np.asarray(Gold().generate(1023)).astype(np.uint8)
->>> rx = AsyncDsssReceiver(code, chip_rate=3.069e6, symbol_rate=2700.0,
-...                        sample_rate=6.138e6, doppler_uncertainty=500.0)
->>> rx.configure_reference(window_len=275)  # the 415 frame's window
->>> rx.configure_reference(window_len=0)    # and off again
-```
-
-
-
-
-
-**Parameters:**
-
-
-* `state` Must be non-NULL. 
-* `window_len` Code-only symbols at a frame's start: 0 switches the reference off (the default). Otherwise the window is refused when no transition count meets the target at its span, min(window\_len, 126). Every window of 43 or more is taken, and 1 is always refused; the windows below 43 are the threshold's answer and are not a contract. The 415 frame passes DP\_CCSDS\_415\_CODE\_ONLY\_SYM (275). 
-
-
-
-**Returns:**
-
-`DP_OK`, or `DP_ERR_INVALID` for a refused window (nothing is changed then, and window\_len keeps its last accepted value). 
-
-
-
-
-
-        
-
-<hr>
-
-
-
 ### function dp\_async\_dsss\_receiver\_configure\_search\_raw 
 
 _Pin the embedded search's grid directly. Forwards to_ `dp_correlator_configure_search_raw()` __ _the escape hatch under this object's_`symbol_rate` _-driven auto-sizing, for a power user who wants a specific_`(doppler_bins, n_noncoh)` _. The pin replaces the whole auto-sized grid, the window-tiled search included. Only meaningful while searching; the search does not run again until the next_`reset()` _._
@@ -726,7 +654,7 @@ Only `code`/`chip_rate`/`symbol_rate` describe the signal itself. The `refine_*`
 * `chip_rate` Chip rate, Hz. 
 * `symbol_rate` Data-symbol rate, Hz: finite, &gt; 0, at most `chip_rate`, and at most 2^20 Dll partials per symbol at `segments`. 
 * `sample_rate` The rate of the samples pushed, Hz: any ratio to `chip_rate` of at least one, or 0 for two samples a chip (the default). Refine and tracking run at this rate. The search runs at it too when one code period is a whole number of samples ([**dp\_correlator\_search\_period()**](correlator__core_8h.md#function-dp_correlator_search_period)); a fractional period is resampled, for the search alone, to a power of two. 
-* `m` PSK order, 2/4/8; default 2 (BPSK). 
+* `m` PSK order, 2 (BPSK, the default) or 4 (QPSK). 8 is refused (returns NULL): the demodulator's timing loop is decision-directed (DTTL), which decides each rail by its sign, the nearest decision for BPSK and QPSK but not for 8PSK (owner scope 2026-12-05: BPSK, maybe QPSK). 
 * `cn0_dbhz` Design C/N0, dB-Hz; default 55.0  feeds BOTH the embedded search's own sizing AND (derated by `refine_design_margin_db`) CarrierAcquisition's `design_snr`. 
 * `pfa` Acquisition false-alarm target; default 1e-3. Also CarrierAcquisition's own `pfa`. 
 * `pd` Acquisition detection-probability target; default 0.9. Also CarrierAcquisition's own `pd`. 
@@ -1827,80 +1755,6 @@ Carrier frequency, cycles/sample at sps \* symbol\_rate.
 
 
 
-### function dp\_async\_dsss\_receiver\_get\_polarity 
-
-_The polarity the outputs are flipped by: +1, or -1 when the window summed negative._ 
-```C++
-int dp_async_dsss_receiver_get_polarity (
-    const dp_async_dsss_receiver_state_t * state
-) 
-```
-
-
-
-Reads +1 before any window is found, when nothing is flipped.
-
-
-
-
-**Parameters:**
-
-
-* `state` Must be non-NULL. 
-
-
-
-**Returns:**
-
-+1 or -1. 
-
-
-
-
-
-        
-
-<hr>
-
-
-
-### function dp\_async\_dsss\_receiver\_get\_polarity\_known 
-
-_Whether the code-only reference has found its window, so the outputs are polarity-corrected._ 
-```C++
-int dp_async_dsss_receiver_get_polarity_known (
-    const dp_async_dsss_receiver_state_t * state
-) 
-```
-
-
-
-Before the first window the outputs are not flipped, and this reads 0. It stays 1 once found: a later detection re-sets the polarity, it does not clear the flag.
-
-
-
-
-**Parameters:**
-
-
-* `state` Must be non-NULL. 
-
-
-
-**Returns:**
-
-1 once a window has been found, else 0. 
-
-
-
-
-
-        
-
-<hr>
-
-
-
 ### function dp\_async\_dsss\_receiver\_get\_rank 
 
 _Which surviving peak of a dwell the search takes; 0 = the strongest. Set with_ [_**dp\_async\_dsss\_receiver\_set\_rank()**_](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_set_rank) _._
@@ -2203,43 +2057,6 @@ int dp_async_dsss_receiver_get_tracking (
 **Returns:**
 
 1 in the tracking state, else 0. 
-
-
-
-
-
-        
-
-<hr>
-
-
-
-### function dp\_async\_dsss\_receiver\_get\_window\_len 
-
-_The code-only reference's window: the_ `window_len` _the last_[_**dp\_async\_dsss\_receiver\_configure\_reference()**_](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_configure_reference) _took, 0 when off._
-```C++
-size_t dp_async_dsss_receiver_get_window_len (
-    const dp_async_dsss_receiver_state_t * state
-) 
-```
-
-
-
-In the blob (a reject key), so a restore reads back the window it was saved with.
-
-
-
-
-**Parameters:**
-
-
-* `state` Must be non-NULL. 
-
-
-
-**Returns:**
-
-Code-only symbols at a frame's start; 0 when the reference is off. 
 
 
 
@@ -3013,7 +2830,7 @@ _Envelope magic ("ADRX") identifying an AsyncDsssReceiver blob._
 
 _Layout version of the AsyncDsssReceiver blob (history below)._ 
 ```C++
-#define ASYNC_DSSS_RECEIVER_STATE_VERSION `25u /* v25: the code-only reference's window, ring, phase and polarity (configure_reference); v24: the held symbols' store (#2469); v23: the fine hand-over's buffer and count (ho_src 3); v22: the pre-despread carrier loop is carrier_nda ('CNDA' children for car and car_held); v21: the squared-stream refine estimator reverted, its fields gone (79fa50cfe); v20: no threads, the search's own blob carries set_threads()'s request (#3055); v19: the squared-stream refine estimator (§4.7); v18: the exclusions' and picks' samples; v17: the refine hand-over's ring (#2974); v16: the search child is the correlator's search flavor ('CORL', #2752 3.4b); v15: pooled, search-only picks; v14: the search resampler and its origin; v13: rank, exclusions; v12: samples_in, the dwell alignment, threads; v11: no cell mode; v10: the dll children grew (output level, #2495); v9: refine_min_blocks; v8: refused_hits; v7: no hand-off flavor; v6: the cell pull-in */`
+#define ASYNC_DSSS_RECEIVER_STATE_VERSION `25u /* v25: the demodulator's timing loop is DTTL, its detector packed as a reject key; v24: the held symbols' store (#2469); v23: the fine hand-over's buffer and count (ho_src 3); v22: the pre-despread carrier loop is carrier_nda ('CNDA' children for car and car_held); v21: the squared-stream refine estimator reverted, its fields gone (79fa50cfe); v20: no threads, the search's own blob carries set_threads()'s request (#3055); v19: the squared-stream refine estimator (§4.7); v18: the exclusions' and picks' samples; v17: the refine hand-over's ring (#2974); v16: the search child is the correlator's search flavor ('CORL', #2752 3.4b); v15: pooled, search-only picks; v14: the search resampler and its origin; v13: rank, exclusions; v12: samples_in, the dwell alignment, threads; v11: no cell mode; v10: the dll children grew (output level, #2495); v9: refine_min_blocks; v8: refused_hits; v7: no hand-off flavor; v6: the cell pull-in */`
 ```
 
 
@@ -3545,86 +3362,6 @@ The refine-stage collection Dll's early-late spacing, chips.
 
 
 Default floor on the refine's dwell, blocks: the floor dwell of docs/design/async-dsss-receiver-measurements.md §12.10 (77 Hz of estimate noise at 45 dB-Hz); see [**dp\_async\_dsss\_receiver\_set\_refine\_min\_blocks()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_set_refine_min_blocks). 
-
-
-        
-
-<hr>
-
-
-
-### define ASYNC\_DSSS\_RX\_REF\_PE 
-
-```C++
-#define ASYNC_DSSS_RX_REF_PE `0.019`
-```
-
-
-
-Decision error probability the reference threshold is sized at.
-
-
-Derived from the committed floor: BPSK decision error at the 415 floor Es/N0 of 4 dB (linear 10^0.4) is Q(sqrt(2 \* 10^0.4)) = 0.0125, the coherent theory that dp\_ber\_theory\_ser(2, 10^0.4) returns. The value is that theory times 1.5, a declared margin for implementation loss, giving 0.019. A higher true error grows the transition count of a true window, so the window is MISSED (the reference stays unresolved), not falsely declared. The rates at the threshold are printed by `dp_det_transition_tail(126, 0.019, 17, 0)` (false update) and `dp_det_transition_tail(126, 0.019, 17, 1)` (miss). Their values at the upper end, 0.024, are owed to the design page, which is not yet written. 
-
-
-        
-
-<hr>
-
-
-
-### define ASYNC\_DSSS\_RX\_REF\_SIGN\_FRAC 
-
-```C++
-#define ASYNC_DSSS_RX_REF_SIGN_FRAC `0.5`
-```
-
-
-
-The fraction of a window's total magnitude its summed real parts must reach before a window is declared: \|sum\| &gt;= 0.5 \* sum \|re\|.
-
-
-Derived, at span 126 and Pe 0.019. The figures below are printed by python3 scripts/derive\_ref\_sign\_fraction.py (the 1.203e-26, 2.228e-02 and 3.812e-20 lines). A true window's sign fraction sits near 1 - 2 Pe = 0.96; the probability it falls under 0.5 is 1.2e-26, so the fraction never refuses a true window. A random-data ring that passes the transition test exceeds 0.5 with probability 2.2e-2, so the fraction refuses 98% of the rings the transition count alone would declare; the false declaration rate per ring is 3.8e-20. A silent or balanced ring therefore never declares, whatever its transition count. 
-
-
-        
-
-<hr>
-
-
-
-### define ASYNC\_DSSS\_RX\_REF\_SPAN 
-
-```C++
-#define ASYNC_DSSS_RX_REF_SPAN `126u`
-```
-
-
-
-Longest transition-free window the code-only reference detector scans, in decisions. configure\_reference() scans min(window\_len, this).
-
-
-Why 126 and not the 275-symbol window: the span is the detection's latency ceiling, and the statistic is only as strong as the decisions it counts. A window is declared as soon as its transitions fall under the threshold, so it can land before the span is full: in the 415 capture at 2.2 GHz it lands 85 symbols into the 275 code-only symbols, the ring then holding 37 data symbols of the frame before. It can never land later than 126 symbols into the gap, a ring that is all gap. A longer span would detect no earlier at the design point and no more reliably; the threshold above sets the reliability. 
-
-
-        
-
-<hr>
-
-
-
-### define ASYNC\_DSSS\_RX\_REF\_TARGET 
-
-```C++
-#define ASYNC_DSSS_RX_REF_TARGET `5e-4`
-```
-
-
-
-Target false-update and miss probability of the reference threshold.
-
-
-Declared, not derived: a per-window budget of 5e-4 on each side. At span 126 and Pe 0.019 it gives the threshold 17; the two error rates it is held to are printed by the two [**dp\_det\_transition\_tail()**](detection__core_8h.md#function-dp_det_transition_tail) calls above. 
 
 
         

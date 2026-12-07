@@ -3460,6 +3460,24 @@ class AsyncDsssReceiver:
         """
 
     @property
+    def window_len(self) -> int:
+        """The code-only reference's window: the `window_len` the last
+        dp_async_dsss_receiver_configure_reference() took, 0 when off.
+        """
+
+    @property
+    def polarity_known(self) -> int:
+        """Whether the code-only reference has found its window, so the outputs
+        are polarity-corrected.
+        """
+
+    @property
+    def polarity(self) -> int:
+        """The polarity the outputs are flipped by: +1, or -1 when the window
+        summed negative.
+        """
+
+    @property
     def rank(self) -> int:
         """Which surviving peak of a dwell the search takes; 0 = the strongest.
         Set with dp_async_dsss_receiver_set_rank().
@@ -4709,6 +4727,24 @@ class Ccsds415Receiver:
     def consumed(self) -> int:
         """Inputs the last dp_async_dsss_receiver_steps() call took: its x_len,
         or 0 when it held its input back.
+        """
+
+    @property
+    def window_len(self) -> int:
+        """The code-only reference's window: the `window_len` the last
+        dp_async_dsss_receiver_configure_reference() took, 0 when off.
+        """
+
+    @property
+    def polarity_known(self) -> int:
+        """Whether the code-only reference has found its window, so the outputs
+        are polarity-corrected.
+        """
+
+    @property
+    def polarity(self) -> int:
+        """The polarity the outputs are flipped by: +1, or -1 when the window
+        summed negative.
         """
 
     @property

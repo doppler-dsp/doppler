@@ -197,9 +197,9 @@ it back), and it is measured directly:
     lock comes from a search over the first second after sync.
 - Each frame is read at its OWN lag: the best within +-4 symbols of the
     last placed frame's lag, a flywheel on the truth. A frame is placed
-    when its payload is under the sound bound at that lag; the flywheel
-    keeps the last placed lag across a lost frame. A frame whose lag moved
-    is flagged (`lag_flag`).
+    when its payload holds at most its own k(n) errors at that lag (§3);
+    the flywheel keeps the last placed lag across a lost frame. A frame
+    whose lag moved is flagged (`lag_flag`).
 - **The one declared deviation**: where a frame starts is given, not found.
     A user's frame sync searches for the 16-bit start sequence, and at 4 dB
     that marker alone is found exact on (1 - Pb)^16 = 72 % of frames; a

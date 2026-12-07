@@ -40,6 +40,8 @@ what is left IF #3580 resolves polarity on every trial):
   evidence that an inversion is a pure sign and nothing else.
 * ``pre_T0``: the acquisition frames' delivered errors, with inverted
   trials complemented, so the column shows acquisition and not polarity.
+* ``ber_delivered``: plan rev 2's reading, delivered bits in scored frames
+  only, as delivered. It equals the headline while nothing is undelivered.
 * ``no_out``, ``never``, ``inv``, ``amb``: counts of post-T0 no-output
   frames, never-synced trials, inverted and ambiguous trials.
 * ``first_N``, ``rest``: the error rate of the first N payload symbols
@@ -254,6 +256,9 @@ def summarize(dirs: list[str]) -> dict[int, dict[str, float]]:
                 for t, k in zip(ts, cls)
             ),
             "pre_bits": sum(t["pre_bits"] for t in ts),
+            "ber_delivered": (
+                sum(t["d_err"] for t in ts) / d_bits if d_bits else math.nan
+            ),
             "first": f,
             "first_lo": f_lo,
             "first_hi": f_hi,
@@ -269,16 +274,18 @@ def main(dirs: list[str]) -> None:
     rows = summarize(dirs)
     print(
         "| Es/N0 dB | trials | bits | errors | BER [95% CI] | theory "
-        "| no_out | never | inv | amb | ber_noninv [CI] | loss dB [CI] "
+        "| ber_delivered | no_out | never | inv | amb | ber_noninv [CI] "
+        "| loss dB [CI] "
         "| ber_inv_c [CI] | first_N [CI] | rest [CI] | pre-T0 err/bits "
         "| t_sync median s |"
     )
-    print("|" + "---|" * 17)
+    print("|" + "---|" * 18)
     for db, r in rows.items():
         print(
             f"| {db} | {r['trials']} | {int(r['bits'])} | {int(r['errors'])} "
             f"| {r['ber']:.3g} [{r['ci_lo']:.3g}, {r['ci_hi']:.3g}] "
-            f"| {r['theory']:.3g} | {int(r['no_out'])} | {r['never']} "
+            f"| {r['theory']:.3g} | {r['ber_delivered']:.3g} "
+            f"| {int(r['no_out'])} | {r['never']} "
             f"| {r['inv']} | {r['amb']} "
             f"| {r['ber_noninv']:.3g} [{r['noninv_lo']:.3g}, "
             f"{r['noninv_hi']:.3g}] "

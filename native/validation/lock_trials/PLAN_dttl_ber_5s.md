@@ -194,7 +194,12 @@ it back), and it is measured directly:
 ## 4. Mapping (defined, not left to the receiver)
 
 - Truth symbol index s maps to a receiver output index s + lag. The lag at
-    lock comes from a search over the first second after sync.
+    lock comes from a search over the first second after sync, on the
+    agreement's magnitude taken on each side of the polarity declaration
+    and summed: outputs that start inverted and turn upright at the
+    declaration would otherwise cancel at the true lag
+    (`payload_ber_polarity_window`). Each frame's own search splits the same
+    way.
 - Each frame is read at its OWN lag: the best within +-4 symbols of the
     last placed frame's lag, a flywheel on the truth. A frame is placed
     when its payload holds at most its own k(n) errors at that lag (§3);

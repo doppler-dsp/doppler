@@ -260,6 +260,23 @@ agree (const dp_air_t *air, const uint8_t *cls, long n_sym, const float *sgn,
   return acc;
 }
 
+/* |agreement| of outputs [j0, j1) at lag L, taken on each side of the
+   polarity declaration at output pol_j and summed. The receiver's outputs
+   before the declaration may read inverted and after it upright, so one
+   signed sum over a window holding the declaration cancels at the true lag,
+   and a wrong lag wins the search. With no declaration in [j0, j1) it is
+   |agree| over the whole window. */
+static double
+agree_split (const dp_air_t *air, const uint8_t *cls, long n_sym,
+             const float *sgn, size_t n_out, size_t j0, size_t j1, long L,
+             size_t pol_j)
+{
+  if (pol_j <= j0 || pol_j >= j1)
+    return fabs (agree (air, cls, n_sym, sgn, n_out, j0, j1, L));
+  return fabs (agree (air, cls, n_sym, sgn, n_out, j0, pol_j, L))
+         + fabs (agree (air, cls, n_sym, sgn, n_out, pol_j, j1, L));
+}
+
 int
 main (int argc, char **argv)
 {
@@ -564,9 +581,11 @@ main (int argc, char **argv)
         pol_j--;
     }
 
-  /* The lock-time lag L: the best |agreement| over the first second of outputs
-     after the receiver locks, searched over the full range. Fixed for the
-     trial (plan §4). With no lock there is no L and no scored frame. */
+  /* The lock-time lag L: the best agreement over the first second of
+     outputs after the receiver locks, searched over the full range, its
+     magnitude taken on each side of the polarity declaration (agree_split).
+     Fixed for the trial (plan §4). With no lock there is no L and no scored
+     frame. */
   size_t j_lock = 0;
   while (j_lock < n_out && !lock_j[j_lock])
     j_lock++;
@@ -576,8 +595,8 @@ main (int argc, char **argv)
   if (j_lock < n_out)
     for (long c = -PBT_LAG_MAX; c <= PBT_LAG_MAX; c++)
       {
-        const double a = fabs (agree (&air, cls, n_sym, sgn, n_out, j_lock,
-                                      j_lock + PBT_LAG_WIN, c));
+        const double a = agree_split (&air, cls, n_sym, sgn, n_out, j_lock,
+                                      j_lock + PBT_LAG_WIN, c, pol_j);
         if (a > best)
           {
             best  = a;
@@ -586,13 +605,17 @@ main (int argc, char **argv)
           }
       }
 
-  /* The agreement's sign at lock: negative when the receiver's outputs
-     start inverted, before its polarity declaration. Not an orientation:
-     the payload is read as delivered. It is the premise the pin on a trial
-     that starts inverted asserts (--assert-inverted-at-lock). */
-  const double agree_lock = has_L ? agree (&air, cls, n_sym, sgn, n_out,
-                                           j_lock, j_lock + PBT_LAG_WIN, L)
-                                  : 0.0;
+  /* The agreement's sign at lock, over the window's outputs before the
+     polarity declaration: negative when the receiver's outputs start
+     inverted. Not an orientation: the payload is read as delivered. It is
+     the premise the pins on a trial that starts inverted assert
+     (--assert-inverted-at-lock). */
+  const size_t lock_end = pol_j > j_lock && pol_j < j_lock + PBT_LAG_WIN
+                              ? pol_j
+                              : j_lock + PBT_LAG_WIN;
+  const double agree_lock
+      = has_L ? agree (&air, cls, n_sym, sgn, n_out, j_lock, lock_end, L)
+              : 0.0;
 
   const double chip_rate = dp_ccsds_415_chip_rate (fc);
   const double drift_chips
@@ -679,8 +702,8 @@ main (int argc, char **argv)
           for (long c = L_prev - PBT_LAG_LOCAL; c <= L_prev + PBT_LAG_LOCAL;
                c++)
             {
-              const double a = fabs (
-                  agree (&air, cls, n_sym, sgn, n_out, lf_j0, lf_j1, c));
+              const double a = agree_split (&air, cls, n_sym, sgn, n_out,
+                                            lf_j0, lf_j1, c, pol_j);
               if (a > bestf)
                 {
                   bestf     = a;

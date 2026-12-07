@@ -998,9 +998,6 @@ Run::finish ()
   const auto in_window = [&] (long at, size_t len) {
     return at >= lo && at + static_cast<long> (len) <= static_cast<long> (syms_.size ());
   };
- = [&] (long at, size_t len) {
-    return at >= lo && at + static_cast<long> (len) <= static_cast<long> (syms_.size ());
-  };
   for (size_t i = 0; i < stim_.at.size (); i++)
     if (in_window (static_cast<long> (stim_.at[i]) - lag, stim_.len[i]))
       r.frames_sent++;

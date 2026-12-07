@@ -80,6 +80,16 @@ BER_HARNESS = exe(
 LOSS_HARNESS = exe(
     build_dir(__file__) / "native/validation/validate_async_dsss_receiver_loss"
 )
+PULLIN_HARNESS = exe(
+    build_dir(__file__)
+    / "native/validation/validate_async_dsss_receiver_pullin"
+)
+#: Section 2.8's run, one per carrier: 16 static draws of 3 s at 10 dB, the
+#: symbol errors in each 25-symbol window from the hand-over.
+PULLIN_ARGS = [
+    "--esn0", "10", "--rate", "0", "--draws", "16", "--secs", "3",
+    "--windows", "25",
+]  # fmt: skip
 
 R = Report()
 
@@ -294,10 +304,11 @@ def section_loss(lsw: Blocks) -> None:
 def _pullin_windows() -> dict[str, dict[str, list[list[int]]]]:
     """The `# windows` rows of `data/pullin_windows.txt`, by bank and carrier.
 
-    The file is two runs of `validate_async_dsss_receiver_pullin --windows`,
-    each opened by a `# bank <name>: <how it was built>` line; every row
-    after it is one draw: `# windows fc <GHz> ... w <W>: e0 e1 ...`, the
-    symbol errors in consecutive windows of W symbols from the hand-over.
+    `--sweep` writes it: one `# bank <name>: <the command, commit and
+    box>` line, then one row per draw of
+    `validate_async_dsss_receiver_pullin --windows` at both carriers:
+    `# windows fc <GHz> ... w <W>: e0 e1 ...`, the symbol errors in
+    consecutive windows of W symbols from the hand-over.
     Returns ``{bank: {carrier: [draw's window counts, ...]}}``.
     """
     if not PULLIN_WINDOWS.exists():
@@ -1071,6 +1082,22 @@ if __name__ == "__main__":
             text=True,
             cwd=HERE,
         ).stdout.strip()
+        # Section 2.8's file: the harness's `# windows` rows for both
+        # carriers, under the one `# bank` line _pullin_windows() keys on.
+        rows = [
+            line
+            for fc in ("2.2", "2.8")
+            for line in _run(
+                ["--fc", fc, *PULLIN_ARGS], PULLIN_HARNESS
+            ).splitlines()
+            if line.startswith("# windows ")
+        ]
+        PULLIN_WINDOWS.write_text(
+            "# bank coverage: validate_async_dsss_receiver_pullin --fc "
+            f"{{2.2,2.8}} {' '.join(PULLIN_ARGS)}, at {sha} on "
+            f"{platform.node()}\n" + "\n".join(rows) + "\n",
+            encoding="utf-8",
+        )
         SWEEP_PROVENANCE.write_text(
             f"{platform.node()} at {sha}\n", encoding="utf-8"
         )

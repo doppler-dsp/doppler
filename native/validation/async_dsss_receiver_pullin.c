@@ -462,8 +462,10 @@ static double pi_bn_car = NAN;
 static int pi_check      = 0;
 static int pi_no_emitter = 0;
 /* --windows W: the errors per W symbols from the declared lock, a draw (the
-   header's `--windows`); 0 is off. */
-#define PI_WINDOWS_N 20u
+   header's `--windows`); 0 is off. 60 windows of 25 symbols watch 1,500
+   symbols: at 2.8 GHz, 10 dB, the pull-in still makes errors in the 20th
+   window, where a watch of 20 stopped. */
+#define PI_WINDOWS_N 60u
 static size_t pi_windows       = 0;
 static int    pi_expect_broken = 0;
 /* --carrier-null (async-dsss-receiver-measurements.md §4.11, proposal ii): at

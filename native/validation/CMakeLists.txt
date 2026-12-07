@@ -677,7 +677,10 @@ dp_gnu_compile_options(validate_payload_ber_trial
 # mapping must score zero errors and move no frame's lag. The frames-delivered
 # meter's failing case: one output dropped mid-payload of seed 980004's
 # second scored frame (output 13400, about halfway through its 8,419
-# symbols) loses that frame, and the flywheel delivers the next. The provenance variables
+# symbols) loses that frame, and the flywheel delivers the next. A late
+# slip, about 85 % through the same payload (output 16544, 554 errors
+# against its k(n) of 11), loses it too: a fixed fraction of the payload
+# would have called it delivered. The provenance variables
 # are set for the test, never for a citable row.
 add_test(NAME payload_ber_mapping_clean
          COMMAND validate_payload_ber_trial --fc 2.2 --seed 970000
@@ -685,6 +688,10 @@ add_test(NAME payload_ber_mapping_clean
 add_test(NAME payload_ber_mapping_slip
          COMMAND validate_payload_ber_trial --fc 2.2 --seed 980004
                  --esn0 10 --secs 10 --noiseless --slip 13400
+                 --assert-lost 1)
+add_test(NAME payload_ber_mapping_late_slip
+         COMMAND validate_payload_ber_trial --fc 2.2 --seed 980004
+                 --esn0 10 --secs 10 --noiseless --slip 16544
                  --assert-lost 1)
 # The recovery gates (plan §3, amendment D), on the four verdicts:
 # slipped (any whole-symbol slip in a scored period, from the strobe trace),
@@ -716,6 +723,7 @@ add_test(NAME payload_ber_slip_none
          COMMAND validate_payload_ber_trial --fc 2.2 --seed 980004
                  --esn0 10 --secs 10 --assert-slips 0)
 set_tests_properties(payload_ber_mapping_clean payload_ber_mapping_slip
+                     payload_ber_mapping_late_slip
                      payload_ber_recovery payload_ber_gap_kick
                      payload_ber_slip_count payload_ber_slip_none
     PROPERTIES ENVIRONMENT "LT_HARNESS_SHA=ctest;LT_BUILD_SHA=ctest;LT_HOST=ctest")

@@ -118,7 +118,7 @@ it back), and it is measured directly:
 
 - The summary prints the acquisition sequence's error rate, the first-N
     rate and the rest of the frame's, each with an interval over trials,
-    every trial in its own orientation. The acquisition sequence is where
+    each read as delivered (§6). The acquisition sequence is where
     the loop re-converges after the gap, so its column shows the pull-back
     itself. The criterion holds when the first N is no worse than the rest.
 
@@ -163,8 +163,8 @@ it back), and it is measured directly:
 
 - **Frames delivered (rev 4, the acceptance).** Per scored frame, the owner's
     "sync word found, payload extracted": the frame is read at its own lag
-    (§4) and DELIVERED when its payload, in the trial's orientation with
-    undelivered bits as errors, holds at most k(n) errors: the frame's own
+    (§4) and DELIVERED when its payload, read as §6 says with undelivered
+    bits as errors, holds at most k(n) errors: the frame's own
     bound from its length n, the smallest count a sound frame at the sound
     bound's rate exceeds with probability under `PBT_FALSE_LOSS` (1e-7). At
     4 dB that is 13 of 64 bits, 72 of 1,000 and 401 of 8,192; a frame read
@@ -228,19 +228,37 @@ measured Es/N0, from dp_ber_theory_ser), lag_lock, lag_frame, lag_flag,
 err_if_complemented, polarity_resolved, drift_chips, sync_time_s, noise_seed,
 channel draw (f0, rate, fc, frame_off), box, build SHA, harness SHA, command;
 and (rev 4) n_slips, slip_net and gap_drift from the strobe trace,
-delivered, payload_errors (in the trial's orientation, undelivered bits
-errors) and start_errors (the start sequence at the frame's lag).
+delivered, payload_errors (read as §6 says, undelivered bits errors),
+start_errors (the start sequence at the frame's lag), pre_decl and
+inverted (§6); the header carries t_decl_s and agree_lock.
 
 The complement column shows whether the bits scored better inverted, so an
 inverted lock reads as an inversion and not as noise (item 2).
 
 ## 6. Polarity (item 2)
 
-Score the bits AS DELIVERED. The receiver's own polarity resolution is what
-downstream gets, so a 180 degree lock counts as errors. The complement is
-recorded per frame. "Modulo BPSK sign" is NOT the convention of this plan.
-Whether the receiver resolves polarity at all is to be measured in the
-first runs and stated; until then the plan makes no claim.
+The receiver resolves its own polarity: the code-only reference declares
+it in a frame's code-only gap (#3582), and the trial records when
+(`t_decl_s`). The bits are scored AS DELIVERED from the declaration on, so a
+180 degree output after it counts as errors. "Modulo BPSK sign" is NOT the
+convention of this plan.
+
+- A scored frame that starts after the declaration is read as delivered.
+    Inverted, it is LOST, and its `inverted` column is 1: the receiver's
+    fault, which the run must show never happens.
+- A scored frame that starts before the declaration (`pre_decl`), or in a
+    trial that never declares, is read in either polarity, as a deframer
+    searching for its marker in both until polarity is known would. It is
+    delivered if either reading holds k(n).
+- The merge condition adds two zeros at every Es/N0: no frame inverted
+    after the declaration, and no trial that never declares. The summary
+    also counts the pre-declaration frames and gives the latest declaration
+    against T0; when every declaration precedes T0 that column is all
+    zeros, and the summary says so.
+- Before the declaration the outputs carry whatever polarity the carrier
+    loop locked to. `agree_lock` (the header) is its sign over the first
+    second after lock, the premise of the pin on a trial that starts
+    inverted; it orients nothing.
 
 ## 7. Summary per SNR (a summary, not the raw record)
 
@@ -250,17 +268,9 @@ against their expectation. Then:
 
 Errors, bits, BER with a 95% interval, next to the theory BER. The
 interval is a cluster bootstrap over TRIALS (10,000 resamples, ratio of
-sums, seeded): errors cluster within a trial (an inverted trial is ~100%
+sums, seeded): errors cluster within a trial (a lost frame is a block of
 errors, a slip is a burst), so an interval over bits or frames would be far
 too narrow.
-
-Until #3580 resolves polarity, about half the trials lock inverted. A trial
-is called inverted only when its complemented BER is below 0.25; anything
-else that is not upright is `ambiguous` and is never treated as a sign flip.
-The diagnostics `ber_noninv` (the headline over trials not inverted, with
-the implementation loss it implies) and `ber_inv_c` (inverted trials
-complemented) say what is left once polarity is resolved; neither is a
-"modulo sign" score.
 
 Theory: dp_ber_theory_ser takes Es/N0 LINEAR, not dB (a known trap in this
 tree). Pin it: esn0_lin = 10^(dB/10). Sanity values for BPSK (Eb/N0 = Es/N0

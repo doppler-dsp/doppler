@@ -693,6 +693,27 @@ add_test(NAME payload_ber_mapping_late_slip
          COMMAND validate_payload_ber_trial --fc 2.2 --seed 980004
                  --esn0 10 --secs 10 --noiseless --slip 16544
                  --assert-lost 1)
+# The receiver resolves its own polarity (the code-only reference), so a
+# frame that starts after its declaration is read as delivered and one that
+# starts before it is read in either polarity, as a deframer searching both
+# would. Seed 980002 starts inverted (its agreement at lock is negative,
+# asserted) and declares at 0.94 s, before T0: its scored frame is read
+# upright and delivered. The failing case is an orientation taken at lock,
+# which loses it. The same trial with the reference off never declares:
+# its frame is read before the declaration (asserted), inverted, and
+# delivered only in either polarity; read upright, it is lost. A frame whose
+# start sequence precedes a late declaration did not occur in seeds
+# 980000-980030 at 10 dB: the receiver declares in the first scored
+# frame's own gap.
+add_test(NAME payload_ber_polarity_declared
+         COMMAND validate_payload_ber_trial --fc 2.2 --seed 980002
+                 --esn0 10 --secs 4 --noiseless --assert-inverted-at-lock
+                 --assert-lost 0)
+add_test(NAME payload_ber_polarity_pre_decl
+         COMMAND validate_payload_ber_trial --fc 2.2 --seed 980002
+                 --esn0 10 --secs 4 --noiseless --no-reference
+                 --assert-inverted-at-lock --assert-pre-decl 1
+                 --assert-lost 0)
 # The recovery gates (plan §3, amendment D), on the four verdicts:
 # slipped (any whole-symbol slip in a scored period, from the strobe trace),
 # destroyed (the rest of the TC frames over the sound bound), degraded (the
@@ -724,6 +745,8 @@ add_test(NAME payload_ber_slip_none
                  --esn0 10 --secs 10 --assert-slips 0)
 set_tests_properties(payload_ber_mapping_clean payload_ber_mapping_slip
                      payload_ber_mapping_late_slip
+                     payload_ber_polarity_declared
+                     payload_ber_polarity_pre_decl
                      payload_ber_recovery payload_ber_gap_kick
                      payload_ber_slip_count payload_ber_slip_none
     PROPERTIES ENVIRONMENT "LT_HARNESS_SHA=ctest;LT_BUILD_SHA=ctest;LT_HOST=ctest")

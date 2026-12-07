@@ -24,35 +24,45 @@ worst payload outcome and the headline must show it, not drop it.
 
 Pre-T0 frames are acquisition, not tracking: they stay out of the headline.
 
-Each trial is classed by its delivered bits in scored frames:
+The polarity
+------------
+The receiver resolves its own polarity (the code-only reference), and the
+trial records when (``t_decl_s``, the record's header). A scored frame that
+starts after the declaration is read as delivered: inverted, it is lost,
+and the record's ``inverted`` column says so. One that starts before it is
+read in either polarity, as a deframer searching for its marker in both
+would (``pre_decl``). The merge condition is ``inv after decl`` 0 and
+``undeclared`` 0 at every Es/N0.
 
-* ``upright``: delivered BER below 0.25.
-* ``inverted``: complemented BER below 0.25 (until #3580 the receiver
-  makes no polarity decision, so about half the trials land here).
-* ``ambiguous``: anything else, including a trial that delivered nothing.
-  An ambiguous trial is NOT inverted: a broken trial near BER 0.5 must not
-  be able to leave the diagnostic by being called a sign flip.
+* ``inv after decl``: scored frames after the declaration that read
+  inverted. The receiver's fault; must be 0.
+* ``undeclared``: trials whose receiver never declared its polarity
+  (including one that never synced). Must be 0.
+* ``pre-decl``: scored frames read before the declaration, delivered of
+  sent. All zeros when every declaration precedes T0.
+* ``t_decl max``: the latest declaration over the declared trials, against
+  the record's T0.
 
-Diagnostics beside the headline (none of them is "modulo sign"; each says
-what is left IF #3580 resolves polarity on every trial):
+Records written before the declaration was recorded print "-" in these.
 
-* ``ber_noninv``: the headline over every trial that is not inverted, with
-  its interval, and the implementation loss it implies (dB of Es/N0 the
-  theory curve needs to reach that BER, subtracted from the run's Es/N0).
-* ``ber_inv_c``: the inverted trials with their delivered bits complemented
-  (undelivered bits still errors). Agreement with ``ber_noninv`` is the
-  evidence that an inversion is a pure sign and nothing else.
-* ``pre_T0``: the acquisition frames' delivered errors, with inverted
-  trials complemented, so the column shows acquisition and not polarity.
+Diagnostics beside the headline, all read as delivered:
+
+* ``loss``: the implementation loss the headline implies (dB of Es/N0 the
+  theory curve needs to reach that BER, subtracted from the run's Es/N0),
+  with its interval. Not the receiver's citable loss: that needs the
+  channel's calibration (#3586).
+* ``pre_T0``: the acquisition frames' delivered errors, each frame read in
+  either polarity: it may precede the declaration, and the column shows
+  acquisition, not polarity.
 * ``ber_delivered``: plan rev 2's reading, delivered bits in scored frames
   only, as delivered. It equals the headline while nothing is undelivered.
-* ``no_out``, ``never``, ``inv``, ``amb``: counts of post-T0 no-output
-  frames, never-synced trials, inverted and ambiguous trials.
+* ``no_out``, ``never``: counts of post-T0 no-output frames and of
+  never-synced trials.
 * ``first_N``, ``rest``: the error rate of the first N payload symbols
   after each frame's code-only gap (N in the record's header, one decay
   time of the timing loop) and of the rest of the frame, each with its
-  interval. Every trial counts, read in its own orientation (an inverted
-  trial complemented), undelivered bits still errors. Matt's recovery
+  interval. Every trial counts, read as delivered, undelivered bits still
+  errors. Matt's recovery
   criterion is that the first is no worse than the rest.
 * ``acq``: the error rate over each scored frame's acquisition sequence,
   the 128 dot-pattern symbols before its start sequence, read the same
@@ -72,8 +82,8 @@ what is left IF #3580 resolves polarity on every trial):
   payload extracted" (plan §3). Each scored frame is read at its own lag,
   tracked from the last placed frame's (a flywheel on the truth, the
   meter's one declared deviation); it is delivered when its payload, read
-  in the trial's orientation with undelivered bits as errors, holds at most
-  its own bound k(n), the record's ``loss_bound`` (the trial's
+  as above with undelivered bits as errors, holds at most its own bound
+  k(n), the record's ``loss_bound`` (the trial's
   PBT_FALSE_LOSS says how it is set). ``ber_deliv`` is over delivered
   frames, with its interval; frames less delivered are the lost frames.
 * ``start =0``, ``start <=2``: the 16-bit start sequence read at each scored
@@ -86,8 +96,8 @@ what is left IF #3580 resolves polarity on every trial):
 
 The interval
 ------------
-Errors cluster inside a trial (an inverted trial is ~100% errors, a slip is
-a burst), so a binomial or Wilson interval over bits is far too narrow. The
+Errors cluster inside a trial (a lost frame is a block of errors, a slip
+is a burst), so a binomial or Wilson interval over bits is far too narrow. The
 95% interval is a cluster bootstrap over TRIALS: resample the trials with
 replacement and take the ratio of summed errors to summed bits, 10000
 times, then the 2.5th and 97.5th percentiles. The generator is seeded, so
@@ -110,7 +120,6 @@ import numpy as np
 
 NAME = re.compile(r"s(\d+)_e(\d+)\.csv$")
 B = 10000
-CLASS_EDGE = 0.25
 # Keys of the provenance line that must agree across every record.
 SAME = ("harness", "build", "t0_s", "secs")
 
@@ -134,6 +143,10 @@ def read_trial(path: str) -> tuple[dict[str, str], dict[str, float]] | None:
     t: dict[str, float] = defaultdict(float)
     t["has_slips"] = "n_slips" in (reader.fieldnames or [])
     t["has_deliv"] = "delivered" in (reader.fieldnames or [])
+    t["has_decl"] = (
+        "pre_decl" in (reader.fieldnames or []) and "t_decl_s" in meta
+    )
+    t["t_decl"] = float(meta.get("t_decl_s", "nan"))
     t["seed"] = int(meta.get("seed", "-1"))
     t["fc"] = float(meta.get("fc_ghz", "nan"))
     t["t_sync"] = float(meta.get("t_sync_s", "nan"))
@@ -157,16 +170,19 @@ def read_trial(path: str) -> tuple[dict[str, str], dict[str, float]] | None:
             t["f_bits"] += fb
             t["f_undelivered"] += fb - fm
             t["f_err"] += fe
-            t["f_comp"] += fm - fe
             t["a_bits"] += ab
             t["a_undelivered"] += ab - am
             t["a_err"] += ae
-            t["a_comp"] += am - ae
         if reason == "scored" and t["has_deliv"]:
             t["sent"] += 1
             se = int(r["start_errors"])
             t["st0"] += se == 0
             t["st2"] += se <= 2
+            if t["has_decl"]:
+                pre = r["pre_decl"] == "1"
+                t["pre_decl"] += pre
+                t["pre_decl_deliv"] += pre and r["delivered"] == "1"
+                t["inv_after"] += r["inverted"] == "1"
             if r["delivered"] == "1":
                 t["deliv"] += 1
                 t["dl_bits"] += nb
@@ -180,12 +196,10 @@ def read_trial(path: str) -> tuple[dict[str, str], dict[str, float]] | None:
                 t["gd_max"] = max(t["gd_max"], abs(gd))
             t["d_bits"] += nm
             t["d_err"] += ne
-            t["d_comp"] += nc
             t["pb_n"] += float(r["floor_n_mapped_pb"])
         if reason == "pre-T0":
             t["pre_bits"] += nm
-            t["pre_err"] += ne
-            t["pre_comp"] += nc
+            t["pre_err"] += min(ne, nc)
     t["err"] = t["d_err"] + t["undelivered"]
     # The start sequence's expectation at this trial's own delivered error
     # rate: P(at most k of its 16 bits wrong), times the frames sent.
@@ -197,17 +211,6 @@ def read_trial(path: str) -> tuple[dict[str, str], dict[str, float]] | None:
     t["st0_exp"] = t["sent"] * terms[0]
     t["st2_exp"] = t["sent"] * sum(terms)
     return meta, t
-
-
-def classify(t: dict[str, float]) -> str:
-    """upright, inverted or ambiguous, from the delivered scored bits."""
-    if t["d_bits"] == 0:
-        return "ambiguous"
-    if t["d_err"] / t["d_bits"] < CLASS_EDGE:
-        return "upright"
-    if t["d_comp"] / t["d_bits"] < CLASS_EDGE:
-        return "inverted"
-    return "ambiguous"
 
 
 def ratio_ci(err: list[float], bits: list[float], seed: int) -> tuple:
@@ -266,39 +269,20 @@ def summarize(dirs: list[str]) -> dict[int, dict[str, float]]:
     """One dict of table fields per SNR (dB)."""
     out = {}
     for db, ts in sorted(load(dirs).items()):
-        cls = [classify(t) for t in ts]
-        ni = [t for t, c in zip(ts, cls) if c != "inverted"]
-        iv = [t for t, c in zip(ts, cls) if c == "inverted"]
         ber, lo, hi = ratio_ci(
             [t["err"] for t in ts], [t["bits"] for t in ts], db
         )
-        n, n_lo, n_hi = ratio_ci(
-            [t["err"] for t in ni], [t["bits"] for t in ni], db + 1000
-        )
-        c, c_lo, c_hi = ratio_ci(
-            [t["d_comp"] + t["undelivered"] for t in iv],
-            [t["bits"] for t in iv],
-            db + 2000,
-        )
         fe, fb, re_, rb = [], [], [], []
-        for t, k in zip(ts, cls):
-            e_all = (t["d_comp"] if k == "inverted" else t["d_err"]) + t[
-                "undelivered"
-            ]
-            e_f = (t["f_comp"] if k == "inverted" else t["f_err"]) + t[
-                "f_undelivered"
-            ]
+        for t in ts:
+            e_all = t["d_err"] + t["undelivered"]
+            e_f = t["f_err"] + t["f_undelivered"]
             fe.append(e_f)
             fb.append(t["f_bits"])
             re_.append(e_all - e_f)
             rb.append(t["bits"] - t["f_bits"])
         f, f_lo, f_hi = ratio_ci(fe, fb, db + 3000)
         a, a_lo, a_hi = ratio_ci(
-            [
-                (t["a_comp"] if k == "inverted" else t["a_err"])
-                + t["a_undelivered"]
-                for t, k in zip(ts, cls)
-            ],
+            [t["a_err"] + t["a_undelivered"] for t in ts],
             [t["a_bits"] for t in ts],
             db + 5000,
         )
@@ -308,6 +292,7 @@ def summarize(dirs: list[str]) -> dict[int, dict[str, float]]:
         )
         d_bits = sum(t["d_bits"] for t in ts)
         ok = [t["t_sync"] for t in ts if not math.isnan(t["t_sync"])]
+        decl = [t["t_decl"] for t in ts if not math.isnan(t["t_decl"])]
         out[db] = {
             "trials": len(ts),
             "bits": sum(t["bits"] for t in ts),
@@ -345,21 +330,16 @@ def summarize(dirs: list[str]) -> dict[int, dict[str, float]]:
             "st0_exp": sum(t["st0_exp"] for t in ts if t["dl_bits"]),
             "st2": sum(t["st2"] for t in ts if t["dl_bits"]),
             "st2_exp": sum(t["st2_exp"] for t in ts if t["dl_bits"]),
-            "inv": cls.count("inverted"),
-            "amb": cls.count("ambiguous"),
-            "ber_noninv": n,
-            "noninv_lo": n_lo,
-            "noninv_hi": n_hi,
-            "loss": loss_db(db, n),
-            "loss_lo": loss_db(db, n_lo),
-            "loss_hi": loss_db(db, n_hi),
-            "ber_inv_c": c,
-            "inv_c_lo": c_lo,
-            "inv_c_hi": c_hi,
-            "pre_err": sum(
-                t["pre_comp"] if k == "inverted" else t["pre_err"]
-                for t, k in zip(ts, cls)
-            ),
+            "decl_ok": all(t["has_decl"] for t in ts),
+            "inv_after": sum(t["inv_after"] for t in ts),
+            "undeclared": sum(math.isnan(t["t_decl"]) for t in ts),
+            "pre_decl": sum(t["pre_decl"] for t in ts),
+            "pre_decl_deliv": sum(t["pre_decl_deliv"] for t in ts),
+            "t_decl_max": max(decl) if decl else math.nan,
+            "loss": loss_db(db, ber),
+            "loss_lo": loss_db(db, lo),
+            "loss_hi": loss_db(db, hi),
+            "pre_err": sum(t["pre_err"] for t in ts),
             "pre_bits": sum(t["pre_bits"] for t in ts),
             "ber_delivered": (
                 sum(t["d_err"] for t in ts) / d_bits if d_bits else math.nan
@@ -381,10 +361,10 @@ def summarize(dirs: list[str]) -> dict[int, dict[str, float]]:
 def write_per_trial(path: str, dirs: list[str]) -> None:
     """One CSV row per trial: the committed form of a run's records."""
     cols = [
-        "seed", "esn0_db", "fc_ghz", "class", "t_sync_s", "frames",
+        "seed", "esn0_db", "fc_ghz", "t_sync_s", "t_decl_s", "frames",
         "delivered", "delivered_bits", "delivered_errors", "start_exact",
         "start_exact_expect", "start_within2", "start_within2_expect",
-        "slips", "gap_drift_rms",
+        "slips", "gap_drift_rms", "pre_decl", "inverted_after_decl",
     ]  # fmt: skip
     with open(path, "w", newline="") as f:
         w = csv.writer(f)
@@ -401,8 +381,8 @@ def write_per_trial(path: str, dirs: list[str]) -> None:
                         int(t["seed"]),
                         db,
                         t["fc"],
-                        classify(t),
                         t["t_sync"],
+                        t["t_decl"],
                         int(t["sent"]),
                         int(t["deliv"]),
                         int(t["dl_bits"]),
@@ -413,6 +393,8 @@ def write_per_trial(path: str, dirs: list[str]) -> None:
                         f"{t['st2_exp']:.2f}",
                         int(t["slips"]),
                         f"{gd:.4f}",
+                        int(t["pre_decl"]),
+                        int(t["inv_after"]),
                     ]
                 )
 
@@ -428,10 +410,9 @@ def main(args: list[str]) -> None:
         "| start =0 obs/exp | start <=2 obs/exp "
         "| bits | errors | BER [95% CI] | theory "
         "| ber_delivered | no_out | never | slipped | gap_drift rms / max "
-        "| inv | amb "
-        "| ber_noninv [CI] "
-        "| loss dB [CI] "
-        "| ber_inv_c [CI] | acq [CI] | first_N [CI] | rest [CI] "
+        "| inv after decl | undeclared | pre-decl deliv/sent "
+        "| t_decl max s | loss dB [CI] "
+        "| acq [CI] | first_N [CI] | rest [CI] "
         "| pre-T0 err/bits | t_sync median s |"
     )
     print("|" + "---|" * 26)
@@ -446,6 +427,14 @@ def main(args: list[str]) -> None:
             )
         else:
             fr = "| - | - | - | - | - "
+        if r["decl_ok"]:
+            dc = (
+                f"| {int(r['inv_after'])} | {int(r['undeclared'])} "
+                f"| {int(r['pre_decl_deliv'])}/{int(r['pre_decl'])} "
+                f"| {r['t_decl_max']:.3f} "
+            )
+        else:
+            dc = "| - | - | - | - "
         print(
             f"| {db} | {r['trials']} "
             + fr
@@ -454,12 +443,8 @@ def main(args: list[str]) -> None:
             f"| {r['theory']:.3g} | {r['ber_delivered']:.3g} "
             f"| {int(r['no_out'])} | {r['never']} | {r['slipped']} "
             f"| {r['gap_drift']} "
-            f"| {r['inv']} | {r['amb']} "
-            f"| {r['ber_noninv']:.3g} [{r['noninv_lo']:.3g}, "
-            f"{r['noninv_hi']:.3g}] "
-            f"| {r['loss']:.2f} [{r['loss_lo']:.2f}, {r['loss_hi']:.2f}] "
-            f"| {r['ber_inv_c']:.3g} [{r['inv_c_lo']:.3g}, "
-            f"{r['inv_c_hi']:.3g}] "
+            + dc
+            + f"| {r['loss']:.2f} [{r['loss_lo']:.2f}, {r['loss_hi']:.2f}] "
             f"| {r['acq']:.3g} [{r['acq_lo']:.3g}, {r['acq_hi']:.3g}] "
             f"| {r['first']:.3g} [{r['first_lo']:.3g}, {r['first_hi']:.3g}] "
             f"| {r['rest']:.3g} [{r['rest_lo']:.3g}, {r['rest_hi']:.3g}] "

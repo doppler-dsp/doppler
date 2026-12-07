@@ -34,6 +34,7 @@
  */
 #include "doppler/dp_complex.h"
 #include "doppler/mpsk_receiver/mpsk_receiver_core.h"
+#include "doppler/mpsk_receiver/mpsk_receiver_private.h"
 #include "dp_rng_test.h"
 #include "dp_state_test.h"
 #include "dp_sym_test.h"
@@ -250,6 +251,77 @@ RXR (int m, double sps, size_t m_out, int pulse, double bn_carrier,
   return dp_mpsk_receiver_create_real (
       m, sps, m_out, pulse, 0.35, 8, bn_carrier, 0.707, 0.01, lock_thresh,
       init_norm_freq, 0, MPSK_RX_NUM_PHASES, 1, MPSK_RX_AGC_BW_RATIO);
+}
+
+/* The timing detector a receiver is built with (dp__mpsk_receiver_create_ted,
+ * the async receiver's path; the public creates build Gardner).
+ *
+ * - Refusals: a detector that is neither, and DTTL at m = 8, whose per-rail
+ *   sign is not the 8PSK decision. Gardner at m = 8 still builds: the
+ *   refusal is DTTL's, not the order's.
+ * - DTTL at m = 2 and m = 4 builds and demodulates: m = 4 at 20 dB settles
+ *   to a symbol error rate under 1 %, as Gardner does on the same capture.
+ * - The detector is a reject key in the timing loop's sub-blob: a Gardner
+ *   blob into a DTTL receiver is refused, and the reverse, and a blob from
+ *   the same detector is accepted. A blob from before the bump is refused by
+ *   its envelope's version, not read.
+ *
+ * Sabotage: drop the m = 8 check -> the first block red; refuse m = 4 too ->
+ * the second block red; stop checking the packed detector -> the third
+ * block red. */
+static int
+_test_ted_choice (const float _Complex *tx, int *idx)
+{
+#define TED_RX(m, ted)                                                        \
+  dp__mpsk_receiver_create_ted (                                              \
+      (m), SPS, M_OUT, MPSK_RX_PULSE_IANDD, 0.35, 8, 0.01, 0.707, 0.01, 0.0,  \
+      0.0, 0, MPSK_RX_NUM_PHASES, 1, MPSK_RX_AGC_BW_RATIO, (ted))
+  DP_CHECK (TED_RX (2, 7) == NULL);
+  DP_CHECK (TED_RX (8, RATESYNC_TED_DTTL) == NULL);
+  dp_mpsk_receiver_state_t *g8 = TED_RX (8, RATESYNC_TED_GARDNER);
+  DP_CHECK (g8 != NULL);
+  dp_mpsk_receiver_destroy (g8);
+
+  float _Complex *out = malloc (NSYM * sizeof *out);
+  DP_REQUIRE (out != NULL);
+  make_mpsk ((float _Complex *)tx, idx, 4, 0.0, 20.0, 4242u);
+  for (int t = 0; t < 2; t++)
+    {
+      const int ted = t ? RATESYNC_TED_DTTL : RATESYNC_TED_GARDNER;
+      dp_mpsk_receiver_state_t *rx = TED_RX (4, ted);
+      DP_REQUIRE (rx != NULL);
+      size_t n = dp_mpsk_receiver_steps (rx, tx, NSAMP, out, NSYM);
+      DP_CHECK (tail_ser (out, n, idx, 4, phi0_for (4), 2000) < 0.01);
+      dp_mpsk_receiver_destroy (rx);
+    }
+  free (out);
+
+  dp_mpsk_receiver_state_t *g  = TED_RX (2, RATESYNC_TED_GARDNER);
+  dp_mpsk_receiver_state_t *d  = TED_RX (2, RATESYNC_TED_DTTL);
+  dp_mpsk_receiver_state_t *d2 = TED_RX (2, RATESYNC_TED_DTTL);
+  DP_REQUIRE (g != NULL && d != NULL && d2 != NULL);
+  const size_t nb = dp_mpsk_receiver_state_bytes (g);
+  DP_CHECK (nb == dp_mpsk_receiver_state_bytes (d));
+  uint8_t *bg = malloc (nb), *bd = malloc (nb);
+  DP_REQUIRE (bg != NULL && bd != NULL);
+  dp_mpsk_receiver_get_state (g, bg);
+  dp_mpsk_receiver_get_state (d, bd);
+  DP_CHECK (dp_mpsk_receiver_set_state (d, bg) == DP_ERR_INVALID);
+  DP_CHECK (dp_mpsk_receiver_set_state (g, bd) == DP_ERR_INVALID);
+  DP_CHECK (dp_mpsk_receiver_set_state (d2, bd) == DP_OK);
+  dp_state_hdr_t h;
+  memcpy (&h, bg, sizeof h);
+  DP_CHECK (h.version == MPSK_RECEIVER_STATE_VERSION);
+  h.version = (uint16_t)(MPSK_RECEIVER_STATE_VERSION - 1u);
+  memcpy (bg, &h, sizeof h);
+  DP_CHECK (dp_mpsk_receiver_set_state (g, bg) == DP_ERR_INVALID);
+  free (bg);
+  free (bd);
+  dp_mpsk_receiver_destroy (g);
+  dp_mpsk_receiver_destroy (d);
+  dp_mpsk_receiver_destroy (d2);
+#undef TED_RX
+  return 0;
 }
 
 int
@@ -796,6 +868,7 @@ main (void)
     dp_mpsk_receiver_destroy (rx);
   }
 
+  (void)_test_ted_choice (tx, idx);
   free (tx);
   free (idx);
   free (out);

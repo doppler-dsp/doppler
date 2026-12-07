@@ -26,6 +26,12 @@ size_t dp__mpsk_receiver_steps_at (dp_mpsk_receiver_state_t *state,
                                    float _Complex *out, double *at,
                                    size_t max_out);
 
+dp_mpsk_receiver_state_t *dp__mpsk_receiver_create_ted (
+    int m, double sps, size_t m_out, int pulse, double rrc_beta,
+    int rrc_span, double bn_carrier, double zeta, double bn_timing,
+    double lock_thresh, double init_norm_freq, int differential,
+    size_t num_phases, int agc, double bn_agc_ratio, int ted);
+
 #ifdef __cplusplus
 }
 #endif

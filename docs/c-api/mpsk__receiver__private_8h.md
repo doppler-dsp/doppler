@@ -53,6 +53,7 @@ _MpskReceiver's steps() with each symbol's strobe time._ [More...](#detailed-des
 
 | Type | Name |
 | ---: | :--- |
+|  [**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* | [**dp\_\_mpsk\_receiver\_create\_ted**](#function-dp__mpsk_receiver_create_ted) (int m, double sps, size\_t m\_out, int pulse, double rrc\_beta, int rrc\_span, double bn\_carrier, double zeta, double bn\_timing, double lock\_thresh, double init\_norm\_freq, int differential, size\_t num\_phases, int agc, double bn\_agc\_ratio, int ted) <br>[_**dp\_mpsk\_receiver\_create()**_](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_create) _with the timing detector chosen._ |
 |  size\_t | [**dp\_\_mpsk\_receiver\_steps\_at**](#function-dp__mpsk_receiver_steps_at) ([**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* state, const float \_Complex \* x, size\_t x\_len, float \_Complex \* out, double \* at, size\_t max\_out) <br>[_**dp\_mpsk\_receiver\_steps()**_](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_steps) _, also returning where each symbol's strobe sits on the input clock._ |
 
 
@@ -91,6 +92,61 @@ Kept out of [**mpsk\_receiver\_core.h**](mpsk__receiver__core_8h.md) because its
     
 ## Public Functions Documentation
 
+
+
+
+### function dp\_\_mpsk\_receiver\_create\_ted 
+
+[_**dp\_mpsk\_receiver\_create()**_](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_create) _with the timing detector chosen._
+```C++
+dp_mpsk_receiver_state_t * dp__mpsk_receiver_create_ted (
+    int m,
+    double sps,
+    size_t m_out,
+    int pulse,
+    double rrc_beta,
+    int rrc_span,
+    double bn_carrier,
+    double zeta,
+    double bn_timing,
+    double lock_thresh,
+    double init_norm_freq,
+    int differential,
+    size_t num_phases,
+    int agc,
+    double bn_agc_ratio,
+    int ted
+) 
+```
+
+
+
+The public creates build the Gardner detector, and the public face has no `ted` by decision (3b-ii, 2026-12-06): its one DTTL user is AsyncDsssReceiver, which passes RATESYNC\_TED\_DTTL here and exposes no knob of its own, and a knob nobody is asked to turn is not built. Adding it is a trailing `ted` init param on BOTH flavors' tomls (objects/mpsk\_receiver.toml and the real flavor's), so the two faces stay one declaration.
+
+
+DTTL decides each rail by its sign: the nearest decision for BPSK and QPSK, so `m` = 2 and `m` = 4 are built with it, and not for 8PSK, so DTTL at `m` = 8 is refused (returns NULL). The detector is packed in the timing loop's state blob as a reject key: a blob from a receiver on the other detector is refused by set\_state().
+
+
+
+
+**Parameters:**
+
+
+* `ted` RATESYNC\_TED\_GARDNER or RATESYNC\_TED\_DTTL; anything else is refused (returns NULL). 
+
+
+
+**Returns:**
+
+As [**dp\_mpsk\_receiver\_create()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_create), or NULL on a refusal above.
+
+
+Every other parameter is [**dp\_mpsk\_receiver\_create()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_create)'s. 
+
+
+        
+
+<hr>
 
 
 

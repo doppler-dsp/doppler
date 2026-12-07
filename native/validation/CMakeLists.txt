@@ -683,17 +683,18 @@ add_test(NAME payload_ber_mapping_clean
 add_test(NAME payload_ber_mapping_slip
          COMMAND validate_payload_ber_trial --fc 2.2 --seed 970000
                  --esn0 10 --noiseless --slip 4000 --assert-slip)
-# The recovery gates (plan §3, amendment D): the first N payload symbols
-# after each frame's code-only gap against the rest of the frame. The
-# undisturbed trial must show no position effect; the same trial with the
-# timing loop pushed 0.3 symbols during each gap must show one, so the
-# column can see a bad recovery.
+# The recovery gates (plan §3, amendment D): the first N symbols of each
+# period's TC frame against the rest of it, with the timing loop pushed 0.2
+# symbols during each gap. With the period's acquisition sequence, the dot
+# pattern must pull the loop back before the frame: no position effect.
+# The same trial with the acquisition sequence sent as zeros (--no-acq) must
+# show one, so the column can see a recovery that does not happen.
 add_test(NAME payload_ber_recovery
-         COMMAND validate_payload_ber_trial --fc 2.2 --seed 980006
-                 --esn0 4 --secs 20 --assert-recovery)
+         COMMAND validate_payload_ber_trial --fc 2.2 --seed 980004
+                 --esn0 4 --secs 20 --gap-kick 0.2 --assert-recovery)
 add_test(NAME payload_ber_gap_kick
-         COMMAND validate_payload_ber_trial --fc 2.2 --seed 980006
-                 --esn0 4 --secs 20 --gap-kick 0.3 --assert-kick)
+         COMMAND validate_payload_ber_trial --fc 2.2 --seed 980004
+                 --esn0 4 --secs 20 --gap-kick 0.2 --no-acq --assert-kick)
 set_tests_properties(payload_ber_mapping_clean payload_ber_mapping_slip
                      payload_ber_recovery payload_ber_gap_kick
     PROPERTIES ENVIRONMENT "LT_HARNESS_SHA=ctest;LT_BUILD_SHA=ctest;LT_HOST=ctest")

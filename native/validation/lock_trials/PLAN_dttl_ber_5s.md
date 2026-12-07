@@ -7,22 +7,32 @@ resolved (#3580). DTTL only: the Gardner arm is dropped by owner direction
 `lock_trials/summarize_payload_ber.py`, launcher:
 `lock_trials/run_payload_ber_shard.sh`.
 
-**The trial's frame.** It is a 275-symbol gap and 725 random payload
-symbols, with no acquisition or start sequence and no TC frame, so its
-first-N figure is an upper bound on the recovery error of a real 415 period,
-whose 128-symbol dot pattern precedes every frame. The link's data is
-coded, so every figure here is the channel-symbol error rate the decoder
-sees, not a delivered-data BER.
+**The trial's frame.** It is the 415.1-B-1 period a user sends, built by
+`dp_ccsds_415_period()`: the 275-symbol gap, the 128-symbol acquisition
+sequence (the dot pattern), the 16-bit start sequence, then one TC transfer
+frame of 1 to 1,017 data octets, its length and data drawn per period from
+the seed (`dp_s415_draw_period()`, the realistic draw's own streams). A
+period runs 1,315 to 8,451 symbols, 4,547 on average (1.52 s). The scored
+bits are the TC frame's, header, data field and FECF; the gap, acquisition
+and start sequences are not scored. The link's data is coded, so every
+figure here is the channel-symbol error rate the decoder sees, not a
+delivered-data BER.
+
+Records written before the builder frame (the provisional sweep, seeds
+980000-099, and the 3b-ii acceptance run) scored a 1000-symbol frame of
+275 gap symbols and 725 random ones, with no acquisition sequence. Their
+first-N figure measures coasting through the gap with nothing to pull the
+loop back before the data, and is not this plan's frame.
 
 ## 1. Channel parameters (drawn per trial from the trial RNG)
 
-| parameter              | range                                            | source                                                        |
-| ---------------------- | ------------------------------------------------ | ------------------------------------------------------------- |
-| Doppler offset f0      | uniform, +/-1500 Hz                              | DP_CCSDS_415_SPAN_HZ, native/inc/doppler/ccsds/ccsds_415.h:77 |
-| Doppler rate magnitude | uniform, [0, 11] Hz/s                            | DP_CCSDS_415_R_ENV_HZ_S, ccsds_415.h:83                       |
-| Doppler rate sign      | +/- equal probability                            | trial RNG                                                     |
-| Carrier fc             | 2.2 or 2.8 GHz, 50/50                            | block design                                                  |
-| Start offset           | frame_off uniform 0..999 symbols, chip-quantised | native/tests/dp_air_test.h:337                                |
+| parameter              | range                                                   | source                                                        |
+| ---------------------- | ------------------------------------------------------- | ------------------------------------------------------------- |
+| Doppler offset f0      | uniform, +/-1500 Hz                                     | DP_CCSDS_415_SPAN_HZ, native/inc/doppler/ccsds/ccsds_415.h:77 |
+| Doppler rate magnitude | uniform, [0, 11] Hz/s                                   | DP_CCSDS_415_R_ENV_HZ_S, ccsds_415.h:83                       |
+| Doppler rate sign      | +/- equal probability                                   | trial RNG                                                     |
+| Carrier fc             | 2.2 or 2.8 GHz, 50/50                                   | block design                                                  |
+| Start offset           | frame_off uniform over the first period, chip-quantised | native/tests/dp_air_test.h:337                                |
 
 Clock offset: no separate parameter. The Doppler channel scales every clock
 by 1 + d(t), with d = f0/fc (doppler_channel_core.h:178-180), and the carrier
@@ -90,29 +100,41 @@ overstate the receiver. Rev 2's reading (delivered bits in scored frames)
 stays beside it as `ber_delivered`.
 
 Pre-T0 frames are acquisition, not tracking, and stay out of the headline.
-Inside a frame nothing is trimmed: the first payload symbols after the
-code-only gap count like any other. That is the owner's recovery criterion
+Inside a frame nothing is trimmed: the TC frame's first symbols count like
+any other. That is the owner's recovery criterion
 (12-06: the loop carries its state through the gap, which has no
 transitions and so no timing feedback, and the next frame's opening pulls
 it back), and it is measured directly:
 
 - Per frame, the record holds the bits, errors and mapped count of the
-    first N payload symbols. N is one decay time of the demodulator's timing
-    loop: `dp_loop_filter_settle_time(bn, zeta, 1/e)` at
-    ASYNC_DSSS_RX_DEMOD_BN_TIMING and \_ZETA, 59 symbols. The full 2 % settle
-    (778.5 symbols) is longer than the 725-symbol payload and cannot split a
-    frame.
-- The summary prints the first-N error rate beside the rest of the frame's,
-    each with an interval over trials, every trial in its own orientation.
-    The criterion holds when the first is no worse than the rest.
-- Its failing case: `--gap-kick D` offsets the timing integrator over
-    truth symbols 20-255 of each post-T0 frame's opening, a drift of D
-    symbols the DTTL cannot see. Two gates hold it on one 20 s, 4 dB trial
-    (seed 980006): `payload_ber_recovery` (undisturbed, first-N / rest
-    \<= 1.5) and `payload_ber_gap_kick` (D = 0.3, first-N / rest > 1.5).
-    Measured on seeds 980003-007: 1.01 to 1.27 undisturbed, 1.95 to 2.6
-    disturbed. One disturbed trial in five lost the whole trial instead
-    (BER near 0.5 throughout).
+    first N symbols of its TC frame, and of its acquisition sequence. N is
+    one decay time of the demodulator's timing loop:
+    `dp_loop_filter_settle_time(bn, zeta, 1/e)` at
+    ASYNC_DSSS_RX_DEMOD_BN_TIMING and \_ZETA, 59 symbols.
+
+- The summary prints the acquisition sequence's error rate, the first-N
+    rate and the rest of the frame's, each with an interval over trials,
+    every trial in its own orientation. The acquisition sequence is where
+    the loop re-converges after the gap, so its column shows the pull-back
+    itself. The criterion holds when the first N is no worse than the rest.
+
+- The gates, on one 20 s, 4 dB trial at 2.2 GHz (seed 980004), with the
+    timing integrator offset over symbols 20-255 of each post-T0 period's
+    gap by a drift of 0.2 symbol the DTTL cannot see (`--gap-kick 0.2`):
+    `payload_ber_recovery` (first-N / rest \<= 1.5) and its failing case
+    `payload_ber_gap_kick`, the same trial with the acquisition sequence
+    sent as zeros (`--no-acq`, first-N / rest > 1.5). Measured on seeds
+    980003-007 (`validate_payload_ber_trial --fc 2.2 --esn0 4 --secs 20   --gap-kick D [--no-acq]`, 2026-12-06):
+
+    | gap kick   | with the acquisition sequence | without it                   |
+    | ---------- | ----------------------------- | ---------------------------- |
+    | 0          | 0.35 to 0.88                  | 0.91 to 1.43                 |
+    | 0.1 symbol | 0.58 to 0.95                  | 0.96 to 1.75, one seed slips |
+    | 0.2 symbol | 0.55 to 1.21, no slip         | 2.1 to 3.1, two seeds slip   |
+
+    The gates' seed reads 0.71 and 2.31. A kick of 0.25 symbol or more
+    slips a whole symbol on some seeds with the dot pattern too, which no
+    timing loop undoes.
 
 ## 4. Mapping (defined, not left to the receiver)
 
@@ -127,9 +149,12 @@ it back), and it is measured directly:
 
 ## 5. Per-frame record (the raw data; the decision metric)
 
-One row per frame, per trial, per SNR:
-trial, snr_db, frame, t_start_s, scored (0/1), reason, n_payload_bits,
-n_errors, n_first_bits, n_first_errors, n_first_mapped, longest_error_run, sync_flag_frac, floor_n_Pb (n_payload_bits times Pb at the
+One row per frame (period), per trial, per SNR:
+trial, snr_db, frame, t_start_s, scored (0/1), reason, n_payload_bits (the
+TC frame's bits), n_errors, n_first_bits, n_first_errors, n_first_mapped,
+octets and period_len (so the record holds how many periods of each length
+a trial carried), n_acq_bits, n_acq_errors, n_acq_mapped, longest_error_run,
+sync_flag_frac, floor_n_Pb (n_payload_bits times Pb at the
 measured Es/N0, from dp_ber_theory_ser), lag_lock, lag_frame, lag_flag,
 err_if_complemented, polarity_resolved, drift_chips, sync_time_s, noise_seed,
 channel draw (f0, rate, fc, frame_off), box, build SHA, harness SHA, command.
@@ -171,16 +196,16 @@ at one bit a symbol):
 
 ## 8. Trial length against the question (item 5, amendment B)
 
-Each trial: 5 s draw. Frames are 1000 symbols at 3000 sym/s = 0.333 s, and
-the start offset shifts the frame grid per trial, so the number of complete
-post-T0 frames per trial is about 10, not a fixed count:
+Each trial: 5 s draw. A period averages 4,547 symbols (1.52 s) and 4,128
+scored TC bits, and its length varies, so the number of complete post-T0
+periods a trial holds varies too:
 
-- Frames after T0 = 1.333 s that end by 5 s: about 10 on average.
-- Payload symbols per frame: 1000 - 275 = 725.
-- Payload bits per trial: about 10 x 725 = about 7,250.
-- Per SNR: 100 trials, about 725,000 payload bits.
+- Periods after T0 = 1.333 s that end by 5 s: about 1.4 on average.
+- Scored bits per trial: about 5,800; per SNR, 100 trials, about 580,000.
+- First-N bits per trial: about 80, against about 590 on the 1000-symbol
+    frame, so the first-N interval is about 2.7 times wider at equal trials.
 
-This sizes the BER: at 10 dB (about 3.9e-6) that is about 3 errors, so the
+This sizes the BER: at 10 dB (about 3.9e-6) that is about 2 errors, so the
 10 dB interval is wide.
 
 This does NOT size a grace period. With zero drop events in about 400 s, the

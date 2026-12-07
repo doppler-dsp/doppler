@@ -72,7 +72,11 @@ enum
    integrator is offset over truth symbols [PBT_KICK_ON, PBT_KICK_OFF) of
    each period's gap, inside the 275 symbols with no data
    transitions, so the DTTL makes no correction while it is on. The margins
-   keep the window inside the gap for the receiver's own delay. */
+   keep the window inside the gap for the receiver's own delay. D is the
+   strobe's net displacement by the gap's end, in symbols, per gap: the
+   offset is D / (PBT_KICK_OFF - PBT_KICK_ON) a symbol, and the record's
+   gap_drift column reads it back one for one. The loop pulls it in after
+   the gap, so it does not add up across periods. */
 #define PBT_KICK_ON 20L
 #define PBT_KICK_OFF 255L
 /* The recovery verdicts compare the first N TC-frame symbols' error rate
@@ -82,7 +86,13 @@ enum
    Measured on DTTL, seeds 980003-980007 at 2.2 GHz (plan §3): with a
    0.1-symbol gap kick, first N over rest is 0.56 to 0.93 with the
    acquisition sequence; without it (--no-acq) three seeds read 1.5 to 2.1,
-   one slips and one reads 1.15. The gates run seed 980004: 0.66 and 2.1. */
+   one slips and one reads 1.15. The gates' seed and kick were chosen for
+   the position effect: 0.1 symbol is the largest kick that slips no seed
+   with the dot pattern (at 0.2, 980006 slips; at 0.3 all five), and seed
+   980004 is one of the two whose failing case clears 1.5 furthest, 2.11
+   (980005 ties). 980003, 980005, 980006 and 980007 read 0.70, 0.56, 0.65
+   and 0.93 with the sequence, and 1.52, 2.11, a slip and 1.15 without;
+   980004 reads 0.66 and 2.11. */
 #define PBT_POS_RATIO 1.5
 /* The recovery verdict's "rest sound" bound: the rest of the TC frames'
    error rate against the BPSK bound PBT_SOUND_DB below the trial's Es/N0
@@ -353,6 +363,7 @@ main (int argc, char **argv)
   const double  cps    = dp_ccsds_415_chip_rate (fc) / DP_CCSDS_415_SYM;
   long         *st_sym = dp_xmalloc (cap * sizeof *st_sym);
   int          *st_dq  = dp_xmalloc (cap * sizeof *st_dq);
+  double       *st_ph  = dp_xmalloc (cap * sizeof *st_ph);
   size_t        n_st   = 0;
   long          q_prev = LONG_MIN;
   const char   *tpath  = NULL;
@@ -420,6 +431,7 @@ main (int argc, char **argv)
           const long     q  = (long)floor (ph);
           st_sym[n_st]      = truth_sym (&air, k);
           st_dq[n_st]       = q_prev == LONG_MIN ? 1 : (int)(q - q_prev);
+          st_ph[n_st]       = ph;
           q_prev            = q;
           if (trace)
             fprintf (trace, "%.6f %ld %.4f %d\n", T / DP_CCSDS_415_FS,
@@ -507,7 +519,7 @@ main (int argc, char **argv)
           "sync_flag_frac,"
           "lag_frame,lag_flag,n_mapped,n_first_bits,n_first_errors,"
           "n_first_mapped,octets,period_len,n_acq_bits,n_acq_errors,"
-          "n_acq_mapped,n_slips,slip_net\n");
+          "n_acq_mapped,n_slips,slip_net,gap_drift\n");
 
   /* Accumulators for the mapping assertions (--assert-clean, --assert-slip).
    */
@@ -519,6 +531,8 @@ main (int argc, char **argv)
      their net (each step of 0 adds a symbol, each step of 2 drops one). */
   size_t r_slips = 0;
   long   r_net   = 0;
+  size_t r_gd_n  = 0; /* scored gaps with a drift, its sum of squares, */
+  double r_gd_ss = 0.0, r_gd_max = 0.0; /* and its largest magnitude */
 
   for (long k = 0; k < (long)pd.n_periods; k++)
     {
@@ -637,8 +651,33 @@ main (int argc, char **argv)
             n_slips++;
             net += 1 - st_dq[j];
           }
+      /* The gap's drift: how far the strobe moves against the symbols
+         across the period's code-only gap, in symbols, from its first
+         gap strobe to its last: the truth phase's advance less the strobes
+         emitted between. The gap has no transition, so this is what the
+         loop carries across it: its rate estimate's error and the symbol
+         clock's own motion over the gap, plus the kick when there is one.
+         A slip inside the gap adds its whole symbol. */
+      long j_gs = -1, j_ge = -1;
+      for (size_t j = 0; j < n_st; j++)
+        if (st_sym[j] >= p0 && st_sym[j] < p1 && st_sym[j] < n_sym
+            && cls[st_sym[j]] == PBT_GAP)
+          {
+            if (j_gs < 0)
+              j_gs = (long)j;
+            j_ge = (long)j;
+          }
+      const double gap_drift
+          = j_gs < 0 ? NAN : st_ph[j_ge] - st_ph[j_gs] - (double)(j_ge - j_gs);
       if (scored)
         {
+          if (isfinite (gap_drift))
+            {
+              r_gd_n++;
+              r_gd_ss += gap_drift * gap_drift;
+              if (fabs (gap_drift) > r_gd_max)
+                r_gd_max = fabs (gap_drift);
+            }
           r_slips += n_slips;
           r_net += net;
           a_err += n_err;
@@ -654,11 +693,11 @@ main (int argc, char **argv)
             }
         }
       printf ("%ld,%.6f,%d,%s,%zu,%zu,%zu,%zu,%.6g,%.4f,%ld,%d,%zu,%zu,%zu,"
-              "%zu,%zu,%zu,%zu,%zu,%zu,%zu,%ld\n",
+              "%zu,%zu,%zu,%zu,%zu,%zu,%zu,%ld,%.4f\n",
               k, t_start, scored, reason, n_pb, n_err, n_map - n_err, run_max,
               (double)n_map * Pb, frac, lag_frame, lag_flag, n_map, f_pb,
               f_err, f_map, pd.octets[k], pd.period_len[k], q_pb, q_err, q_map,
-              n_slips, net);
+              n_slips, net, gap_drift);
       if (s1 == UINT64_MAX)
         break;
     }
@@ -703,6 +742,8 @@ main (int argc, char **argv)
            "(sound under %.4g)\n",
            pbt_verdicts[verdict], r_slips, r_net, first_n, p_first, p_rest,
            p_sound);
+  fprintf (stderr, "gap drift: rms %.4g, max %.4g symbol over %zu gaps\n",
+           r_gd_n ? sqrt (r_gd_ss / (double)r_gd_n) : NAN, r_gd_max, r_gd_n);
   for (int i = 1; i + 1 < argc; i++)
     if (strcmp (argv[i], "--assert-verdict") == 0
         && strcmp (argv[i + 1], pbt_verdicts[verdict]) != 0)
@@ -733,6 +774,7 @@ main (int argc, char **argv)
   free (recs);
   free (st_sym);
   free (st_dq);
+  free (st_ph);
   dp_air_free (&air);
   dp_s415_draw_free (&pd);
   free (cls);

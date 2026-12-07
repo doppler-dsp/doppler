@@ -128,11 +128,11 @@ The cut alone, against K: ideal sums at known timing, the same bursts. A partial
 
 | carrier | draws | errors a 25-symbol window, summed | errors | last error by symbol |
 |---|---|---|---|---|
-| 2.2 GHz | 16 | 42 11 1 0 0 0 0 0 0 2 1 0 | 57 | 275 |
-| 2.8 GHz | 16 | 33 15 10 15 17 10 13 21 8 11 5 5 3 1 1 0 0 0 1 9 | 178 | 500 |
+| 2.2 GHz | 16 | 42 11 1 0 0 0 0 0 0 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 2 0 | 59 | 625 |
+| 2.8 GHz | 16 | 33 15 10 15 17 10 13 21 8 11 5 5 3 1 1 0 0 0 1 9 1 4 1 0 | 184 | 575 |
 
 
-The demodulator pulls its timing in after every hand-over, and the errors it makes doing so are not in the pooled rate: 57 over 16 draws at 2.2 GHz, the last by symbol 275 and 178 over 16 draws at 2.8 GHz, the last by symbol 500. A feedforward timing estimate at the hand-over is the design meant to remove the transient (`docs/design/ratesync-timing.md` section 9.3).
+The demodulator pulls its timing in after every hand-over, and the errors it makes doing so are not in the pooled rate: 59 over 16 draws at 2.2 GHz, the last by symbol 625 and 184 over 16 draws at 2.8 GHz, the last by symbol 575. A feedforward timing estimate at the hand-over is the design meant to remove the transient (`docs/design/ratesync-timing.md` section 9.3).
 
 ## 3. Review — findings, with verdicts
 
@@ -165,4 +165,4 @@ The 3.069 Mcps point's arrival, EVM, dropout and false-lock limits retired with 
 
 - **6 findings**, 3 of them gaps or confirmed defects: F2, F3, F4
 - **4/4 limits** hold
-- Raw run: `data/dropout.csv`, `data/ramp.csv`, `data/code_lock.csv` and `data/code_lock_terms.csv` (the lock harness; the last two are the code lock's statistic against the detection model and its signal and noise terms, #3134), `data/ber.csv`, `data/burst.csv` and `data/spec.csv` (the error-rate harness) -- the two harnesses' `--check --emit` blocks; `data/sweep.txt`, `data/ber_sweep.txt` and `data/loss_sweep.txt` -- the three harnesses' full sweeps; `data/window_comparison.txt` -- the error-rate harness's `--window-comparison`, both carrier windows paired at the 4 dB floor, the measurement the owner's decision on the code-period window rests on (measured with the Gardner timing detector, before DTTL); `data/pullin_windows.txt` -- the pull-in harness's `--windows 25` on the bank as built. The full sweeps ran on swiftgo-ai9465 at 3034d2d3e (`data/sweep_provenance.txt`).
+- Raw run: `data/dropout.csv`, `data/ramp.csv`, `data/code_lock.csv` and `data/code_lock_terms.csv` (the lock harness; the last two are the code lock's statistic against the detection model and its signal and noise terms, #3134), `data/ber.csv`, `data/burst.csv` and `data/spec.csv` (the error-rate harness) -- the two harnesses' `--check --emit` blocks; `data/sweep.txt`, `data/ber_sweep.txt` and `data/loss_sweep.txt` -- the three harnesses' full sweeps; `data/window_comparison.txt` -- the error-rate harness's `--window-comparison`, both carrier windows paired at the 4 dB floor, the measurement the owner's decision on the code-period window rests on (measured with the Gardner timing detector, before DTTL); `data/pullin_windows.txt` -- the pull-in harness's `--windows 25` on the bank as built. The full sweeps ran on swiftgo-ai9465 at 215086d6a (`data/sweep_provenance.txt`).

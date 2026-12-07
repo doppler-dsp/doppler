@@ -55,6 +55,11 @@ what is left IF #3580 resolves polarity on every trial):
   way. Its truth is known and it is where the timing re-converges after the
   gap, so it shows the pull-back itself. Empty (nan) for records written
   before the builder frame, which had no acquisition sequence.
+* ``slipped``: the trials with a whole-symbol slip in a scored frame, from
+  the record's ``n_slips`` column (the strobe trace: a symbol the receiver
+  emitted twice or skipped). A slip misaligns every later symbol, so it
+  shows in the BER too, but this says which trials. "-" for records
+  written before the column existed.
 * ``theory``: uncoded BPSK Pb at the trial's Es/N0, from the record's own
   ``floor_n_mapped_pb`` column (dp_ber_theory_ser).
 
@@ -100,8 +105,10 @@ def read_trial(path: str) -> tuple[dict[str, str], dict[str, float]] | None:
         if not head.startswith("#"):
             return None
         meta = dict(re.findall(r'(\w+)=("[^"]*"|\S+)', head))
-        rows = list(csv.DictReader(f))
+        reader = csv.DictReader(f)
+        rows = list(reader)
     t: dict[str, float] = defaultdict(float)
+    t["has_slips"] = "n_slips" in (reader.fieldnames or [])
     t["t_sync"] = float(meta.get("t_sync_s", "nan"))
     t["has_lag"] = int(meta.get("has_lag", "0"))
     for r in rows:
@@ -129,6 +136,7 @@ def read_trial(path: str) -> tuple[dict[str, str], dict[str, float]] | None:
             t["a_err"] += ae
             t["a_comp"] += am - ae
         if reason == "scored":
+            t["slips"] += int(r.get("n_slips") or 0)
             t["d_bits"] += nm
             t["d_err"] += ne
             t["d_comp"] += nc
@@ -261,6 +269,11 @@ def summarize(dirs: list[str]) -> dict[int, dict[str, float]]:
             "never": sum(
                 not t["has_lag"] or math.isnan(t["t_sync"]) for t in ts
             ),
+            "slipped": (
+                str(sum(t["slips"] > 0 for t in ts))
+                if all(t["has_slips"] for t in ts)
+                else "-"
+            ),
             "inv": cls.count("inverted"),
             "amb": cls.count("ambiguous"),
             "ber_noninv": n,
@@ -298,18 +311,19 @@ def main(dirs: list[str]) -> None:
     rows = summarize(dirs)
     print(
         "| Es/N0 dB | trials | bits | errors | BER [95% CI] | theory "
-        "| ber_delivered | no_out | never | inv | amb | ber_noninv [CI] "
+        "| ber_delivered | no_out | never | slipped | inv | amb "
+        "| ber_noninv [CI] "
         "| loss dB [CI] "
         "| ber_inv_c [CI] | acq [CI] | first_N [CI] | rest [CI] "
         "| pre-T0 err/bits | t_sync median s |"
     )
-    print("|" + "---|" * 19)
+    print("|" + "---|" * 20)
     for db, r in rows.items():
         print(
             f"| {db} | {r['trials']} | {int(r['bits'])} | {int(r['errors'])} "
             f"| {r['ber']:.3g} [{r['ci_lo']:.3g}, {r['ci_hi']:.3g}] "
             f"| {r['theory']:.3g} | {r['ber_delivered']:.3g} "
-            f"| {int(r['no_out'])} | {r['never']} "
+            f"| {int(r['no_out'])} | {r['never']} | {r['slipped']} "
             f"| {r['inv']} | {r['amb']} "
             f"| {r['ber_noninv']:.3g} [{r['noninv_lo']:.3g}, "
             f"{r['noninv_hi']:.3g}] "

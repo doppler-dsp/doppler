@@ -1,9 +1,11 @@
-# DTTL payload-bit errors per frame, 5 s trials, 4/6/8/10 dB (plan, rev 2)
+# DTTL payload-bit errors per frame, 5 s trials, 4/6/8/10 dB (plan, rev 3)
 
-Status: DRAFT, revised for ml-reviewer's ten points. Not citable.
-DTTL only. The Gardner arm is dropped by owner direction (12-06): the
-receiver to ship is DTTL. Runs only on the exp build until 3b-ii builds.
-Harness: harness/lock-trials-main. The C per-trial mode is NOT YET WRITTEN.
+Status: rev 3, amendment D folded in (12-06). Not citable until the run is
+on a pushed build with DTTL as the declared detector (3b-ii) and polarity
+resolved (#3580). DTTL only: the Gardner arm is dropped by owner direction
+(12-06). Harness: `payload_ber_trial.c`, summary:
+`lock_trials/summarize_payload_ber.py`, launcher:
+`lock_trials/run_payload_ber_shard.sh`.
 
 ## 1. Channel parameters (drawn per trial from the trial RNG)
 
@@ -50,8 +52,8 @@ first-sync time, the `first_up_s` of rx.demod.sync.locked:
 - sha256 dttl5s/2p8/lock_trials_dttl5-2p8.csv = 02149939087d840c6312bc5be2273ce56189bd3d06565404b999488fa3219f66
 - command: v = first_up_s of rx.demod.sync.locked over both CSVs (100 rows,
     non-empty); p95 by linear interpolation at (n-1)\*0.95 -> 1.167 s; T0 = 4
-    frames = 1.333 s. Expect about 5% of 4 dB trials to sync after T0, hence
-    post-T0 no_output frames in the summary.
+    frames = 1.333 s. The provisional DTTL sweep (seeds 980000-099, 12-06)
+    had no trial sync after T0: the latest sync was well inside it.
 
 A frame is SCORED only if it is complete (amendment B):
 
@@ -64,11 +66,46 @@ After T0 (amendment C), the receiver's sync flag does not choose the set:
     mapped to it is scored, whatever its sync flag says.
 - sync_flag_frac is recorded per frame: the fraction of the frame's symbols
     with rx.demod.sync.locked high. It is a column, not a filter.
-- A frame with NO mapped output is unscored with reason "no_output". It is
-    never written as errors = 0.
+- A frame with NO mapped output has reason "no_output". It is never
+    written as errors = 0, and the headline counts its payload bits as
+    errors (amendment D).
 - Pre-T0 frames are unscored with reason "pre-T0".
 - Sync time per trial is recorded beside the set. Trials that never sync are
     counted, and kept in the CSV.
+
+**Amendment D (12-06): the headline.** The headline set is every complete
+post-T0 frame, `scored` or `no_output`. Every payload bit in it counts: a
+delivered bit is scored as delivered, and a bit with no output mapped to it
+(a no_output frame, or a gap inside a scored frame) is an error. A trial
+that never syncs therefore contributes all its post-T0 bits as errors. A
+lost frame is the worst payload outcome, and a BER that left it out would
+overstate the receiver. Rev 2's reading (delivered bits in scored frames)
+stays beside it as `ber_delivered`.
+
+Pre-T0 frames are acquisition, not tracking, and stay out of the headline.
+Inside a frame nothing is trimmed: the first payload symbols after the
+code-only gap count like any other. That is the owner's recovery criterion
+(12-06: the loop carries its state through the gap, which has no
+transitions and so no timing feedback, and the next frame's opening pulls
+it back), and it is measured directly:
+
+- Per frame, the record holds the bits, errors and mapped count of the
+    first N payload symbols. N is one decay time of the demodulator's timing
+    loop: `dp_loop_filter_settle_time(bn, zeta, 1/e)` at
+    ASYNC_DSSS_RX_DEMOD_BN_TIMING and \_ZETA, 59 symbols. The full 2 % settle
+    (778.5 symbols) is longer than the 725-symbol payload and cannot split a
+    frame.
+- The summary prints the first-N error rate beside the rest of the frame's,
+    each with an interval over trials, every trial in its own orientation.
+    The criterion holds when the first is no worse than the rest.
+- Its failing case: `--gap-kick D` offsets the timing integrator over
+    truth symbols 20-255 of each post-T0 frame's opening, a drift of D
+    symbols the DTTL cannot see. Two gates hold it on one 20 s, 4 dB trial
+    (seed 980006): `payload_ber_recovery` (undisturbed, first-N / rest
+    \<= 1.5) and `payload_ber_gap_kick` (D = 0.3, first-N / rest > 1.5).
+    Measured on seeds 980003-007: 1.01 to 1.27 undisturbed, 1.95 to 2.6
+    disturbed. One disturbed trial in five lost the whole trial instead
+    (BER near 0.5 throughout).
 
 ## 4. Mapping (defined, not left to the receiver)
 
@@ -85,7 +122,7 @@ After T0 (amendment C), the receiver's sync flag does not choose the set:
 
 One row per frame, per trial, per SNR:
 trial, snr_db, frame, t_start_s, scored (0/1), reason, n_payload_bits,
-n_errors, longest_error_run, sync_flag_frac, floor_n_Pb (n_payload_bits times Pb at the
+n_errors, n_first_bits, n_first_errors, n_first_mapped, longest_error_run, sync_flag_frac, floor_n_Pb (n_payload_bits times Pb at the
 measured Es/N0, from dp_ber_theory_ser), lag_lock, lag_frame, lag_flag,
 err_if_complemented, polarity_resolved, drift_chips, sync_time_s, noise_seed,
 channel draw (f0, rate, fc, frame_off), box, build SHA, harness SHA, command.
@@ -103,7 +140,19 @@ first runs and stated; until then the plan makes no claim.
 
 ## 7. Summary per SNR (a summary, not the raw record)
 
-Errors, bits, BER with a 95% interval over frames, next to the theory BER.
+Errors, bits, BER with a 95% interval, next to the theory BER. The
+interval is a cluster bootstrap over TRIALS (10,000 resamples, ratio of
+sums, seeded): errors cluster within a trial (an inverted trial is ~100%
+errors, a slip is a burst), so an interval over bits or frames would be far
+too narrow.
+
+Until #3580 resolves polarity, about half the trials lock inverted. A trial
+is called inverted only when its complemented BER is below 0.25; anything
+else that is not upright is `ambiguous` and is never treated as a sign flip.
+The diagnostics `ber_noninv` (the headline over trials not inverted, with
+the implementation loss it implies) and `ber_inv_c` (inverted trials
+complemented) say what is left once polarity is resolved; neither is a
+"modulo sign" score.
 
 Theory: dp_ber_theory_ser takes Es/N0 LINEAR, not dB (a known trap in this
 tree). Pin it: esn0_lin = 10^(dB/10). Sanity values for BPSK (Eb/N0 = Es/N0
@@ -150,6 +199,9 @@ that ran. Runs on the exp build are labelled NOT CITABLE.
 
 ## Launch
 
-Blocked on: (1) the C per-trial mode, not written; (2) 3b-ii, not built;
-(3) ml-reviewer check of the mode's SHA against this plan (the reviewer has
-cleared the plan at rev 2 with amendments A-C folded in here).
+Each box runs `run_payload_ber_shard.sh OUTDIR SEED...` with LT_HOST,
+LT_HARNESS_SHA and LT_BUILD_SHA set; the trial refuses without them, and
+refuses an `--fc` other than 2.2 or 2.8 GHz. `summarize_payload_ber.py DIR...`
+prints the table and refuses records that mix harness, build, T0 or trial
+length, or repeat a (seed, dB) pair. The citable run waits for 3b-ii and
+#3580 on a pushed build.

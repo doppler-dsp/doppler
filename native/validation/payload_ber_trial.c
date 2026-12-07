@@ -35,6 +35,7 @@
 #include "async_dsss_receiver_common.h"
 #include "doppler/async_dsss_receiver/async_dsss_receiver_core.h"
 #include "doppler/ber/ber_core.h"
+#include "doppler/dp_tlm/dp_tlm_core.h"
 #include "doppler/loop_filter/loop_filter_core.h"
 #include "doppler/mpsk_receiver/mpsk_receiver_core.h"
 #include "dp_air_test.h"
@@ -42,6 +43,7 @@
 #include "dp_s415_test.h"
 #include "dp_test.h"
 #include <complex.h>
+#include <limits.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -73,18 +75,31 @@ enum
    keep the window inside the gap for the receiver's own delay. */
 #define PBT_KICK_ON 20L
 #define PBT_KICK_OFF 255L
-/* The recovery verdicts (--assert-recovery, --assert-kick) compare the first
-   N TC-frame symbols' error rate with the rest of the frame's, over a 20 s
-   gate trial at 4 dB: about 10 scored periods, so about 600 first-N bits
-   and 12 errors at Pb ~ 0.02, a ratio standard deviation near 0.3. A
-   position effect is called at 1.5. Measured on seeds 980003-980007 at 2.2
-   GHz (2026-12-06), first-N / rest with a 0.2-symbol gap kick: 0.55 to 1.21
-   with the acquisition sequence and no slip; 2.1 to 3.1 without it
-   (--no-acq) on the three seeds that did not slip. The gates run seed
-   980004: 0.71 and 2.31. A kick of 0.25 symbol or more slips a whole symbol
-   on some seeds with or without the dot pattern, which no timing loop
-   undoes, so the kick stays at 0.2. */
+/* The recovery verdicts compare the first N TC-frame symbols' error rate
+   with the rest of the frame's, over a 20 s gate trial at 4 dB: about 10
+   scored periods, so about 600 first-N bits and 12 errors at Pb ~ 0.02, a
+   ratio standard deviation near 0.3. A position effect is called at 1.5.
+   Measured on DTTL, seeds 980003-980007 at 2.2 GHz (plan §3): with a
+   0.1-symbol gap kick, first N over rest is 0.56 to 0.93 with the
+   acquisition sequence; without it (--no-acq) three seeds read 1.5 to 2.1,
+   one slips and one reads 1.15. The gates run seed 980004: 0.66 and 2.1. */
 #define PBT_POS_RATIO 1.5
+/* The recovery verdict's "rest sound" bound: the rest of the TC frames'
+   error rate against the BPSK bound PBT_SOUND_DB below the trial's Es/N0
+   (the theory floor_n_mapped_pb is read from, moved by that much). The
+   certified receiver sits 0.60 to 0.77 dB from the bound once settled
+   (src/doppler/dsss/tests/validation/async_dsss_receiver/results.md,
+   section 2.6), so 2 dB clears it with room, and a frame read one symbol
+   off scores about 0.5, far over it at every Es/N0 of the plan. */
+#define PBT_SOUND_DB 2.0
+
+/* The four verdicts of a trial's recovery (plan §3), in precedence order:
+   a whole-symbol slip in a scored period wins over everything (a symbol
+   the receiver added or dropped misaligns every later one, and a pair that
+   nets to zero still loses the symbols between); then a rest of frame over
+   the sound bound; then an opening worse than the rest; else recovered. */
+static const char *const pbt_verdicts[]
+    = { "recovered", "degraded", "destroyed", "slipped" };
 
 static double
 arg_or (int argc, char **argv, const char *name, double dflt)
@@ -195,6 +210,11 @@ main (int argc, char **argv)
      so an offset d held over the window drifts the timing by d symbols per
      symbol: D symbols over the window is d = D / window. */
   const double kick = kick_syms / (double)(PBT_KICK_OFF - PBT_KICK_ON);
+  /* --kick-periods N: kick only the first N post-T0 periods (0: every
+     one). One period at a whole symbol is the slip count's forced case. */
+  const size_t kick_periods
+      = (size_t)arg_or (argc, argv, "--kick-periods", 0.0);
+  size_t kicked = 0;
   /* N: one decay time of the demodulator's timing loop, from the library's
      settle time at a 1/e tolerance (symbols, since the bn is
      symbol-normalized). The full 2 % settle (778.5 symbols) outlasts the
@@ -312,6 +332,35 @@ main (int argc, char **argv)
   const uint64_t n_samp = (uint64_t)(secs * DP_CCSDS_415_FS);
   const size_t   n_blk  = (size_t)(n_samp / PBT_PUSH);
   const size_t   cap    = (size_t)(secs * DP_CCSDS_415_SYM) + 4096;
+
+  /* The strobe trace, the slip count's source: the receiver's "rx.sym.t"
+     probe places each emitted symbol's strobe on the input clock (pinned to
+     the truth by test_async_dsss_receiver_core.c, _test_sym_t_on_the_truth,
+     and changing nothing it reports beside, _test_sym_t_changes_nothing).
+     Through the truth's transmitted chip count that is a position in
+     transmitted symbols: on time, the strobe sits mid-symbol. Consecutive
+     strobes land in consecutive symbols; a step of 0 is a symbol emitted
+     twice, a step of 2 a symbol skipped, and either is a slip. Each strobe
+     keeps its step and its symbol in the trial's numbering, which assigns
+     it to a period. --tau-trace FILE writes the trace: time, symbol,
+     position within it (0.5 on time) and step. */
+  dp_tlm_t *tlm = dp_tlm_create (1u << 16);
+  DP_REQUIRE (
+      tlm && dp_async_dsss_receiver_set_telemetry (rx, tlm, "rx", 1) == DP_OK);
+  const int id_t = dp_tlm_probe_id (tlm, "rx.sym.t");
+  DP_REQUIRE (id_t >= 0);
+  dp_tlm_rec_t *recs   = dp_xmalloc ((1u << 16) * sizeof *recs);
+  const double  cps    = dp_ccsds_415_chip_rate (fc) / DP_CCSDS_415_SYM;
+  long         *st_sym = dp_xmalloc (cap * sizeof *st_sym);
+  int          *st_dq  = dp_xmalloc (cap * sizeof *st_dq);
+  size_t        n_st   = 0;
+  long          q_prev = LONG_MIN;
+  const char   *tpath  = NULL;
+  for (int i = 1; i + 1 < argc; i++)
+    if (strcmp (argv[i], "--tau-trace") == 0)
+      tpath = argv[i + 1];
+  FILE *trace = tpath ? fopen (tpath, "w") : NULL;
+  DP_REQUIRE (!tpath || trace);
   float complex *x      = dp_xmalloc (PBT_PUSH * sizeof *x);
   float complex *out    = dp_xmalloc (cap * sizeof *out);
   uint8_t       *lock_j = dp_xmalloc (cap); /* the lock flag at each output */
@@ -334,10 +383,12 @@ main (int argc, char **argv)
           const uint64_t off
               = sample_of_symbol (&air, fk + PBT_KICK_OFF, n_samp);
           if (!kick_in && on != UINT64_MAX && n0 >= on
-              && (double)on / DP_CCSDS_415_FS >= t0)
+              && (double)on / DP_CCSDS_415_FS >= t0
+              && (!kick_periods || kicked < kick_periods))
             {
               rx->rx->l.timing.lf.integ += kick;
               kick_in = 1;
+              kicked++;
             }
           if (kick_in && off != UINT64_MAX && n0 >= off)
             {
@@ -348,9 +399,33 @@ main (int argc, char **argv)
           else if (!kick_in && on != UINT64_MAX && n0 >= on)
             kick_k++; /* a pre-T0 frame: no kick */
         }
+      dp_tlm_set_now (tlm, air.n_out);
       DP_REQUIRE (dp_air_next (&air, x, PBT_PUSH));
       const size_t got = dp_async_dsss_receiver_steps (
           rx, x, PBT_PUSH, out + n_out, cap - n_out);
+      const size_t ng = dp_tlm_read (tlm, 1u << 16, recs, 1u << 16);
+      for (size_t j = 0; j < ng && n_st < cap; j++)
+        {
+          if ((int)recs[j].probe != id_t)
+            continue;
+          const double T = (double)recs[j].n + (double)recs[j].value;
+          if (!isfinite (T) || T < 0.0)
+            continue; /* no chain to place it on: before the first seed */
+          /* tx_chips at a fractional sample: the line between the samples
+             either side, as _test_sym_t_on_the_truth reads it. */
+          const uint64_t k  = (uint64_t)floor (T);
+          const double   c0 = dp_air_truth (&air, 0, k).tx_chips;
+          const double   c1 = dp_air_truth (&air, 0, k + 1).tx_chips;
+          const double   ph = (c0 + (T - (double)k) * (c1 - c0)) / cps;
+          const long     q  = (long)floor (ph);
+          st_sym[n_st]      = truth_sym (&air, k);
+          st_dq[n_st]       = q_prev == LONG_MIN ? 1 : (int)(q - q_prev);
+          q_prev            = q;
+          if (trace)
+            fprintf (trace, "%.6f %ld %.4f %d\n", T / DP_CCSDS_415_FS,
+                     st_sym[n_st], ph - (double)q, st_dq[n_st]);
+          n_st++;
+        }
       const int locked = dp_async_dsss_receiver_get_locked (rx) != 0;
       if (locked && sync_blk < 0)
         sync_blk = (long)b;
@@ -422,16 +497,17 @@ main (int argc, char **argv)
           "f0_hz=%.3f rate_hz_s=%.4f frame_off=%zu noise_seed=%u "
           "noiseless=%d slip=%ld t0_s=%.6f secs=%.1f drift_chips=%.3f "
           "lag_lock=%ld has_lag=%d t_sync_s=%.4f first_n=%zu "
-          "gap_kick_syms=%.4f frame=builder n_periods=%zu no_acq=%d\n",
+          "gap_kick_syms=%.4f kick_periods=%zu frame=builder n_periods=%zu "
+          "no_acq=%d\n",
           fc / 1e9, esn0, seed, f0, rate, frame_off, 8807u + seed, noiseless,
           slip, t0, secs, drift_chips, L, has_L, t_sync, first_n, kick_syms,
-          pd.n_periods, has_flag (argc, argv, "--no-acq"));
+          kick_periods, pd.n_periods, has_flag (argc, argv, "--no-acq"));
   printf ("frame,t_start_s,scored,reason,n_payload_bits,n_errors,"
           "n_err_complement,longest_error_run,floor_n_mapped_pb,"
           "sync_flag_frac,"
           "lag_frame,lag_flag,n_mapped,n_first_bits,n_first_errors,"
           "n_first_mapped,octets,period_len,n_acq_bits,n_acq_errors,"
-          "n_acq_mapped\n");
+          "n_acq_mapped,n_slips,slip_net\n");
 
   /* Accumulators for the mapping assertions (--assert-clean, --assert-slip).
    */
@@ -439,6 +515,10 @@ main (int argc, char **argv)
   /* The recovery verdicts' sums over scored frames: all delivered bits and
      errors, and the first-N subset of each. */
   size_t r_map = 0, r_err = 0, r_fmap = 0, r_ferr = 0;
+  /* Slips in scored periods: the count of strobe steps other than 1, and
+     their net (each step of 0 adds a symbol, each step of 2 drops one). */
+  size_t r_slips = 0;
+  long   r_net   = 0;
 
   for (long k = 0; k < (long)pd.n_periods; k++)
     {
@@ -548,9 +628,19 @@ main (int argc, char **argv)
             }
           lag_flag = lag_frame != L;
         }
-      const double frac = out_n ? (double)lock_n / (double)out_n : NAN;
+      const double frac    = out_n ? (double)lock_n / (double)out_n : NAN;
+      size_t       n_slips = 0;
+      long         net     = 0;
+      for (size_t j = 0; j < n_st; j++)
+        if (st_sym[j] >= p0 && st_sym[j] < p1 && st_dq[j] != 1)
+          {
+            n_slips++;
+            net += 1 - st_dq[j];
+          }
       if (scored)
         {
+          r_slips += n_slips;
+          r_net += net;
           a_err += n_err;
           a_flag += lag_flag;
           r_map += n_map;
@@ -564,11 +654,11 @@ main (int argc, char **argv)
             }
         }
       printf ("%ld,%.6f,%d,%s,%zu,%zu,%zu,%zu,%.6g,%.4f,%ld,%d,%zu,%zu,%zu,"
-              "%zu,%zu,%zu,%zu,%zu,%zu\n",
+              "%zu,%zu,%zu,%zu,%zu,%zu,%zu,%ld\n",
               k, t_start, scored, reason, n_pb, n_err, n_map - n_err, run_max,
               (double)n_map * Pb, frac, lag_frame, lag_flag, n_map, f_pb,
-              f_err, f_map, pd.octets[k], pd.period_len[k], q_pb, q_err,
-              q_map);
+              f_err, f_map, pd.octets[k], pd.period_len[k], q_pb, q_err, q_map,
+              n_slips, net);
       if (s1 == UINT64_MAX)
         break;
     }
@@ -602,26 +692,47 @@ main (int argc, char **argv)
   const double p_rest
       = r_map > r_fmap ? (double)(r_err - r_ferr) / (double)(r_map - r_fmap)
                        : NAN;
-  if (has_flag (argc, argv, "--assert-recovery")
-      && !(p_first <= PBT_POS_RATIO * p_rest))
-    {
-      fprintf (stderr, "ASSERT recovery: first-%zu %.4g rest %.4g\n", first_n,
-               p_first, p_rest);
-      fail = 1;
-    }
-  if (has_flag (argc, argv, "--assert-kick")
-      && !(p_first > PBT_POS_RATIO * p_rest))
-    {
-      fprintf (stderr, "ASSERT kick: first-%zu %.4g rest %.4g\n", first_n,
-               p_first, p_rest);
-      fail = 1;
-    }
+  const double p_sound
+      = dp_ber_theory_ser (2, pow (10.0, (esn0 - PBT_SOUND_DB) / 10.0));
+  const int verdict = r_slips                                ? 3
+                      : !(p_rest <= p_sound)                 ? 2
+                      : !(p_first <= PBT_POS_RATIO * p_rest) ? 1
+                                                             : 0;
+  fprintf (stderr,
+           "verdict %s: slips %zu (net %+ld), first-%zu %.4g, rest %.4g "
+           "(sound under %.4g)\n",
+           pbt_verdicts[verdict], r_slips, r_net, first_n, p_first, p_rest,
+           p_sound);
+  for (int i = 1; i + 1 < argc; i++)
+    if (strcmp (argv[i], "--assert-verdict") == 0
+        && strcmp (argv[i + 1], pbt_verdicts[verdict]) != 0)
+      {
+        fprintf (stderr, "ASSERT verdict: %s, read %s\n", argv[i + 1],
+                 pbt_verdicts[verdict]);
+        fail = 1;
+      }
+  /* --assert-slips N: the trace's slip count in scored periods. Its pin is
+     a forced slip (--gap-kick 1 --kick-periods 1) reading as one, and the
+     same trial undisturbed reading none. */
+  for (int i = 1; i + 1 < argc; i++)
+    if (strcmp (argv[i], "--assert-slips") == 0
+        && r_slips != (size_t)strtoul (argv[i + 1], NULL, 10))
+      {
+        fprintf (stderr, "ASSERT slips: %s, read %zu\n", argv[i + 1], r_slips);
+        fail = 1;
+      }
   fprintf (stderr, "first-%zu %.4g rest %.4g\n", first_n, p_first, p_rest);
   fprintf (stderr,
            "trial seed=%u fc=%.1f esn0=%.1f lag=%ld sync=%.3f "
            "agree=%.0f outputs=%zu\n",
            seed, fc / 1e9, esn0, L, t_sync, best, n_out);
+  if (trace)
+    fclose (trace);
   dp_async_dsss_receiver_destroy (rx);
+  dp_tlm_destroy (tlm);
+  free (recs);
+  free (st_sym);
+  free (st_dq);
   dp_air_free (&air);
   dp_s415_draw_free (&pd);
   free (cls);

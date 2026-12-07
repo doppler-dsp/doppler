@@ -39,7 +39,7 @@ HDR = (
     "frame,t_start_s,scored,reason,n_payload_bits,n_errors,n_err_complement,"
     "longest_error_run,floor_n_mapped_pb,sync_flag_frac,lag_frame,lag_flag,"
     "n_mapped,n_first_bits,n_first_errors,n_first_mapped,octets,period_len,"
-    "n_acq_bits,n_acq_errors,n_acq_mapped\n"
+    "n_acq_bits,n_acq_errors,n_acq_mapped,n_slips,slip_net\n"
 )
 
 
@@ -59,15 +59,16 @@ def row(
     nm: int,
     first: tuple[int, int, int] = (0, 0, 0),
     acq: tuple[int, int, int] = (0, 0, 0),
+    slips: int = 0,
 ) -> str:
     """One frame; `first` and `acq` are (bits, errors, mapped) of its first
-    N and of its acquisition sequence."""
+    N and of its acquisition sequence, `slips` its strobe trace's slips."""
     scored = int(reason == "scored")
     fb, fe, fm = first
     ab, ae, am = acq
     return (
         f"{k},0,{scored},{reason},725,{ne},{nc},0,1.0,1,0,0,{nm},"
-        f"{fb},{fe},{fm},68,1144,{ab},{ae},{am}\n"
+        f"{fb},{fe},{fm},68,1144,{ab},{ae},{am},{slips},{slips}\n"
     )
 
 
@@ -83,7 +84,7 @@ TRIALS = {
         [
             row(0, "pre-T0", 3, 722, 725),
             row(4, "scored", 0, 725, 725, (59, 0, 59), (128, 1, 128)),
-            row(5, "scored", 10, 690, 700, (59, 8, 50), (128, 2, 120)),
+            row(5, "scored", 10, 690, 700, (59, 8, 50), (128, 2, 120), 2),
             row(6, "no_output", 0, 0, 0, (59, 0, 0), (128, 0, 0)),
             row(7, "truncated", 0, 0, 0),
         ],
@@ -95,7 +96,7 @@ TRIALS = {
     3: (
         meta(3, 4, "0.4", 1),
         [
-            row(0, "pre-T0", 720, 5, 725),
+            row(0, "pre-T0", 720, 5, 725, slips=1),
             row(4, "scored", 700, 25, 725, (59, 57, 59), (128, 126, 128)),
         ],
     ),
@@ -142,6 +143,9 @@ def test_headline_counts_every_undelivered_bit() -> None:
     # The acquisition sequence, read the same way: seed 1: 1 + (2 + 8) +
     # 128; seed 2: 2 x 128; seed 3 (inverted): 128 - 126; seed 4: 30.
     assert r["acq"] == (139 + 256 + 2 + 30) / (3 * 128 + 2 * 128 + 128 + 128)
+    # Slipped trials: seed 1 slips in a scored frame; seed 3's slip is in
+    # its pre-T0 frame, acquisition, and does not count.
+    assert r["slipped"] == "1"
 
 
 def test_a_record_before_the_builder_frame_has_no_acq() -> None:
@@ -152,6 +156,7 @@ def test_a_record_before_the_builder_frame_has_no_acq() -> None:
             f.write("4,0,1,scored,725,0,725,0,1.0,1,0,0,725,59,0,59\n")
         r = spb.summarize([d])[4]
     assert math.isnan(r["acq"]) and r["first"] == 0.0
+    assert r["slipped"] == "-"
 
 
 def test_refuses_mixed_provenance_and_duplicates() -> None:

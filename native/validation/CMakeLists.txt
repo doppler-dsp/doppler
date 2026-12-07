@@ -683,20 +683,37 @@ add_test(NAME payload_ber_mapping_clean
 add_test(NAME payload_ber_mapping_slip
          COMMAND validate_payload_ber_trial --fc 2.2 --seed 970000
                  --esn0 10 --noiseless --slip 4000 --assert-slip)
-# The recovery gates (plan §3, amendment D): the first N symbols of each
-# period's TC frame against the rest of it, with the timing loop pushed 0.2
-# symbols during each gap. With the period's acquisition sequence, the dot
-# pattern must pull the loop back before the frame: no position effect.
-# The same trial with the acquisition sequence sent as zeros (--no-acq) must
-# show one, so the column can see a recovery that does not happen.
+# The recovery gates (plan §3, amendment D), on the four verdicts:
+# slipped (any whole-symbol slip in a scored period, from the strobe trace),
+# destroyed (the rest of the TC frames over the sound bound), degraded (the
+# first N symbols over 1.5 times the rest), else recovered. The timing loop
+# is pushed 0.1 symbol during each gap. With the period's acquisition
+# sequence the dot pattern pulls it back: recovered. The same trial with
+# the sequence sent as zeros (--no-acq) is the failing case: degraded.
+# Measured on DTTL, seeds 980003-980007 (plan §3): at 0.1 symbol all five
+# recover with the dot pattern, and without it three degrade, one slips
+# and one recovers; seed 980004 reads 0.66 and 2.1, first N over rest.
 add_test(NAME payload_ber_recovery
          COMMAND validate_payload_ber_trial --fc 2.2 --seed 980004
-                 --esn0 4 --secs 20 --gap-kick 0.2 --assert-recovery)
+                 --esn0 4 --secs 20 --gap-kick 0.1
+                 --assert-verdict recovered)
 add_test(NAME payload_ber_gap_kick
          COMMAND validate_payload_ber_trial --fc 2.2 --seed 980004
-                 --esn0 4 --secs 20 --gap-kick 0.2 --no-acq --assert-kick)
+                 --esn0 4 --secs 20 --gap-kick 0.1 --no-acq
+                 --assert-verdict degraded)
+# The slip count's pin: one period's gap pushed a whole symbol reads as one
+# slip, and the same trial undisturbed as none. 10 dB, so no slip of the
+# loop's own can enter the count.
+add_test(NAME payload_ber_slip_count
+         COMMAND validate_payload_ber_trial --fc 2.2 --seed 980004
+                 --esn0 10 --secs 10 --gap-kick 1 --kick-periods 1
+                 --assert-slips 1)
+add_test(NAME payload_ber_slip_none
+         COMMAND validate_payload_ber_trial --fc 2.2 --seed 980004
+                 --esn0 10 --secs 10 --assert-slips 0)
 set_tests_properties(payload_ber_mapping_clean payload_ber_mapping_slip
                      payload_ber_recovery payload_ber_gap_kick
+                     payload_ber_slip_count payload_ber_slip_none
     PROPERTIES ENVIRONMENT "LT_HARNESS_SHA=ctest;LT_BUILD_SHA=ctest;LT_HOST=ctest")
 # `--telemetry DIR --draw ...`: one draw's capture, the receiver's probes
 # with the scene's truth beside them and the lock rules, the report's

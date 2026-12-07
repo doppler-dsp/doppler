@@ -655,12 +655,18 @@ adr_build_track_chain (dp_async_dsss_receiver_state_t *s, double chip_phase,
   /* `n` is inside dp_ratesync_m_ok(): create() derives it
      (mpsk_rx_derive_m_out) and configure_chain_raw() refuses outside it, so
      this create is never refused on `n` (doppler#2421). */
-  dp_mpsk_receiver_state_t *rx = dp_xnn (dp_mpsk_receiver_create (
+  /* Decision-directed timing (DTTL) from create, no handover
+     (async-dsss-receiver-measurements.md D9 §3): this loop runs after the
+     despread, behind the pre-despread carrier loop, so its decisions are
+     good from its first symbols. m = 8 never reaches here: create()
+     refuses it, since DTTL's per-rail sign is not the 8PSK decision. */
+  dp_mpsk_receiver_state_t *rx = dp_xnn (dp__mpsk_receiver_create_ted (
       s->m, (double)sps, (size_t)n, MPSK_RX_PULSE_IANDD,
       ASYNC_DSSS_RX_DEMOD_RRC_BETA, ASYNC_DSSS_RX_DEMOD_RRC_SPAN,
       ASYNC_DSSS_RX_DEMOD_BN_CARRIER, ASYNC_DSSS_RX_DEMOD_ZETA,
       ASYNC_DSSS_RX_DEMOD_BN_TIMING, ASYNC_DSSS_RX_DEMOD_LOCK_THRESH, 0.0,
-      s->differential, MPSK_RX_NUM_PHASES, 1, MPSK_RX_AGC_BW_RATIO));
+      s->differential, MPSK_RX_NUM_PHASES, 1, MPSK_RX_AGC_BW_RATIO,
+      RATESYNC_TED_DTTL));
 
   /* Per-CODE-PERIOD cadence (tsamps = one whole period), matching
    * dsss_receiver_core.c's own mechanism -- NOT once per dp_dll_steps()
@@ -1798,7 +1804,7 @@ dp_async_dsss_receiver_create (
   const double spc = sample_rate / chip_rate;
   if (!code || code_len < 1 || !(chip_rate > 0.0 && isfinite (chip_rate))
       || !(symbol_rate > 0.0 && isfinite (symbol_rate)) || !(spc >= 1.0)
-      || (m != 2 && m != 4 && m != 8) || refine_samples_per_symbol < 1
+      || (m != 2 && m != 4) || refine_samples_per_symbol < 1
       || refine_n_fft < 1 || refine_zero_pad < 1
       || !dp_correlator_carrier_freq_ok (carrier_freq_hz,
                                          chip_rate * (double)spc)

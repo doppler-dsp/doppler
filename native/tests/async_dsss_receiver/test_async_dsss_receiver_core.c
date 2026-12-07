@@ -171,7 +171,23 @@ _test_arg_validation (void)
                                            55.0, 1e-3, 0.9, 100.0, 4, 8, 0,
                                            0.5, 4, 14.0, 64, 8, false, 100000,
                                            0.0, 0.0, false, 0.0, 0.0, true)
-            == NULL); /* m not in {2,4,8} */
+            == NULL); /* m not in {2,4} */
+  /* m = 8 is refused: the demodulator's timing loop is DTTL, whose per-rail
+     sign is not the 8PSK decision. m = 4 (QPSK) builds. Sabotage: accept
+     m = 8 at create -> the first check red. */
+  DP_CHECK (dp_async_dsss_receiver_create (CODE7, 7, 1e6, 1e3, 2.0 * 1e6, 8,
+                                           55.0, 1e-3, 0.9, 100.0, 4, 8, 0,
+                                           0.5, 4, 14.0, 64, 8, false, 100000,
+                                           0.0, 0.0, false, 0.0, 0.0, true)
+            == NULL);
+  {
+    dp_async_dsss_receiver_state_t *q = dp_async_dsss_receiver_create (
+        CODE7, 7, 1e6, 1e3, 2.0 * 1e6, 4, 55.0, 1e-3, 0.9, 100.0, 4, 8, 0, 0.5,
+        4, 14.0, 64, 8, false, 100000, 0.0, 0.0, false, 0.0, 0.0, true);
+    DP_CHECK (q != NULL);
+    if (q)
+      dp_async_dsss_receiver_destroy (q);
+  }
   DP_CHECK (dp_async_dsss_receiver_create (CODE7, 7, 1e6, 1e3, 2.0 * 1e6, 2,
                                            55.0, 1e-3, 0.9, 100.0, 0, 8, 0,
                                            0.5, 4, 14.0, 64, 8, false, 100000,
@@ -1818,6 +1834,74 @@ _test_lost_after_switch_off (void)
  * whole difference. And reacquire with no confirm interval is refused at
  * create: its release is the only way back to searching. Sabotage: enter lost
  * instead of resetting -> phase 2 red; never release -> phase 2 red. */
+/* The release clock across stretches with no data transitions
+ * (async-dsss-receiver.md section 10). The clock reads the symbol lock (a
+ * power-weighted cos 2 phi, a carrier-phase lock) and, without reacquire,
+ * the Dll's code lock: neither depends on data transitions, so a run of
+ * equal symbols cannot trip it. The flag that does depend on them --
+ * RateSync's sync lock inside the demodulator, which reads no timing
+ * information off a constant run -- is report-only here.
+ *
+ * Frames of 400 symbols whose first 300 are +1, so three quarters of the
+ * stream after lock has no transition; reacquire on, and a confirm time of
+ * four lock dwells (ASYNC_DSSS_RX_LOCK_DWELL, 120 symbols): longer than the
+ * symbol lock's own rise after tracking starts (one dwell, 31.5 symbols
+ * measured on this capture, during which the clock already counts), and
+ * well inside the 300-symbol constant stretch, so a flag that fell there
+ * would release the receiver. It must track to the end and never reach
+ * searching or lost, and decode.
+ *
+ * Its failing case: point the clock at the demodulator's sync lock
+ * (dp_mpsk_receiver_get_sync_locked(s->rx)) and the receiver resets inside
+ * the first constant stretch -> this goes red. */
+static int
+_test_release_clock_ignores_constant_runs (void)
+{
+  const size_t sf = 7, spc = 4;
+  const double fs       = 1.0e6 * (double)spc;
+  const double sym_rate = 35714.29;
+  const double tsym     = fs / sym_rate;
+  const size_t te       = sf * spc;
+  const size_t n_sym    = 2400;
+  const double cn0      = 70.0;
+
+  float _Complex *x;
+  size_t          n;
+  double         *data;
+  dp_dsss_windowed_capture (CODE7, sf, spc, fs, tsym, 0.0, cn0, n_sym,
+                            te * 5 + 3, 11, 300, 400, &x, &n, &data);
+  dp_async_dsss_receiver_state_t *rx = _searching_rx (
+      cn0, sym_rate, 4.0 * (double)ASYNC_DSSS_RX_LOCK_DWELL / sym_rate, true);
+  DP_REQUIRE (rx != NULL);
+
+  float _Complex *syms    = malloc (n * sizeof *syms);
+  size_t          n_out   = 0;
+  int             tracked = 0, released = 0;
+  for (size_t pos = 0; pos < n; pos += te)
+    {
+      const size_t k = n - pos < te ? n - pos : te;
+      n_out += dp_async_dsss_receiver_steps (rx, x + pos, k, syms + n_out,
+                                             n - n_out);
+      const int st = dp_async_dsss_receiver_status (rx).state;
+      if (st == ASYNC_DSSS_RX_TRACKING)
+        tracked = 1;
+      else if (tracked
+               && (st == ASYNC_DSSS_RX_SEARCHING || st == ASYNC_DSSS_RX_LOST))
+        released = 1;
+    }
+  DP_CHECK (tracked == 1);
+  DP_CHECK (released == 0);
+  DP_CHECK (dp_async_dsss_receiver_get_tracking (rx) == 1);
+  DP_CHECK (n_out > n_sym / 2);
+  DP_CHECK (dp_dsss_sync_ber (syms, n_out, data, n_sym + 4) < 0.05);
+
+  free (syms);
+  free (x);
+  free (data);
+  dp_async_dsss_receiver_destroy (rx);
+  return 0;
+}
+
 static int
 _test_reacquire_after_switch_off (void)
 {
@@ -8586,6 +8670,7 @@ main (void)
   (void)_test_seed_on_searching_flavor ();
   (void)_test_lost_after_switch_off ();
   (void)_test_reacquire_after_switch_off ();
+  (void)_test_release_clock_ignores_constant_runs ();
   (void)_test_reacquire_is_symbol_lock_alone ();
   DP_CHECK (_test_coast_runs_on_the_integrator () == 0);
   DP_CHECK (_test_carrier_config_is_a_reject_key () == 0);

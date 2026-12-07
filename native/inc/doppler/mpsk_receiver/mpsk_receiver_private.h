@@ -58,6 +58,35 @@ size_t dp__mpsk_receiver_steps_at (dp_mpsk_receiver_state_t *state,
                                    float _Complex *out, double *at,
                                    size_t max_out);
 
+/**
+ * @brief dp_mpsk_receiver_create() with the timing detector chosen.
+ *
+ * The public creates build the Gardner detector, and the public face has no
+ * `ted` by decision (3b-ii, 2026-12-06): its one DTTL user is
+ * AsyncDsssReceiver, which passes RATESYNC_TED_DTTL here and exposes no
+ * knob of its own, and a knob nobody is asked to turn is not built. Adding
+ * it is a trailing `ted` init param on BOTH flavors' tomls
+ * (objects/mpsk_receiver.toml and the real flavor's), so the two faces stay
+ * one declaration.
+ *
+ * DTTL decides each rail by its sign: the nearest decision for BPSK and
+ * QPSK, so @p m = 2 and @p m = 4 are built with it, and not for 8PSK, so
+ * DTTL at @p m = 8 is refused (returns NULL). The detector is packed in the
+ * timing loop's state blob as a reject key: a blob from a receiver on the
+ * other detector is refused by set_state().
+ *
+ * @param ted  RATESYNC_TED_GARDNER or RATESYNC_TED_DTTL; anything else is
+ *             refused (returns NULL).
+ * @return As dp_mpsk_receiver_create(), or NULL on a refusal above.
+ *
+ * Every other parameter is dp_mpsk_receiver_create()'s.
+ */
+dp_mpsk_receiver_state_t *dp__mpsk_receiver_create_ted (
+    int m, double sps, size_t m_out, int pulse, double rrc_beta,
+    int rrc_span, double bn_carrier, double zeta, double bn_timing,
+    double lock_thresh, double init_norm_freq, int differential,
+    size_t num_phases, int agc, double bn_agc_ratio, int ted);
+
 #ifdef __cplusplus
 }
 #endif

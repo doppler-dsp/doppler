@@ -569,12 +569,16 @@ extern "C"
 
 /* ── Serializable state — the loop alone (nested by every owner) ───────────
  * Envelope, this loop's running scalars, then the loop filter's own
- * self-validating sub-blob. Config (sps/m/term_rate/prime_taps/bn/zeta/ted)
- * is restored by the owner's create() and never packed. */
+ * self-validating sub-blob. Config (sps/m/term_rate/prime_taps/bn/zeta) is
+ * restored by the owner's create() and never packed. The detector (ted) is
+ * packed as a reject key: a blob from a loop on the other detector is
+ * refused, because every running field was settled under that detector. */
 /** @brief State-blob magic for the timing loop (FourCC "RSLP"). */
 #define RATESYNC_LOOP_STATE_MAGIC DP_FOURCC ('R', 'S', 'L', 'P')
 /** @brief Timing-loop blob layout version. */
-#define RATESYNC_LOOP_STATE_VERSION 3u /* v3: the lifecycle (state,
+#define RATESYNC_LOOP_STATE_VERSION 4u /* v4: the detector (ted), packed
+                                        * as a reject key; v3: the
+                                        * lifecycle (state,
                                         * presence, had_lock, miss_run,
                                         * seed_left); v2: the TED
                                         * normaliser is a construct-time
@@ -1422,7 +1426,7 @@ extern "C"
 /** @brief State-blob magic for RateSync (FourCC "RATS"). */
 #define RATESYNC_STATE_MAGIC DP_FOURCC ('R', 'A', 'T', 'S')
 /** @brief RateSync blob layout version. */
-#define RATESYNC_STATE_VERSION 3u /* v3: the acquisition (its two settings, the stream counts, the estimator's child blob); v2: running state moved into the loop */
+#define RATESYNC_STATE_VERSION 4u /* v4: the loop's child packs its detector as a reject key; v3: the acquisition (its two settings, the stream counts, the estimator's child blob); v2: running state moved into the loop */
 
   /** @brief Bytes dp_ratesync_get_state() writes (envelope + payload + child).
    *  @param state  Must be non-NULL.

@@ -665,6 +665,10 @@ main (int argc, char **argv)
           lag_flag = lag_frame != L_prev;
         }
         /* The output sign for truth symbol n at the frame's lag; 0: none. */
+/* The bit an output's sign decides, under the library's 1 - 2b (the
+   convention of dp_bin_to_nrz and of agree()): negative is bit 1. Every
+   sequence the trial scores reads its bits through this one mapping. */
+#define PBT_BIT_OF(x) ((x) < 0.0f)
 #define PBT_SIGN(n)                                                           \
   (has_L && (n) - lag_frame >= 0 && (size_t)((n) - lag_frame) < n_out         \
        ? sgn[(n) - lag_frame]                                                 \
@@ -684,7 +688,7 @@ main (int argc, char **argv)
                 {
                   q_map++;
                   q_err += (dp_air_symbol_bit (&air, 0, n) > 0)
-                           != (PBT_SIGN (n) > 0.0f);
+                           != PBT_BIT_OF (PBT_SIGN (n));
                 }
             }
           if (cls[n] == PBT_START)
@@ -694,7 +698,7 @@ main (int argc, char **argv)
                 {
                   g_map++;
                   g_err += (dp_air_symbol_bit (&air, 0, n) > 0)
-                           != (PBT_SIGN (n) > 0.0f);
+                           != PBT_BIT_OF (PBT_SIGN (n));
                 }
             }
           if (cls[n] != PBT_TC)
@@ -713,7 +717,7 @@ main (int argc, char **argv)
           n_map++;
           f_map += first;
           const int bit = dp_air_symbol_bit (&air, 0, n) > 0;
-          const int got = PBT_SIGN (n) < 0.0f; /* 1 - 2b: negative is bit 1 */
+          const int got = PBT_BIT_OF (PBT_SIGN (n));
           if (bit != got)
             {
               n_err++;
@@ -746,6 +750,7 @@ main (int argc, char **argv)
         }
 
 #undef PBT_SIGN
+#undef PBT_BIT_OF
       /* Placed: the payload, read in the trial's orientation with its
          undelivered bits as errors, within its own k(n). */
       const size_t e_o = (inv ? n_map - n_err : n_err) + (n_pb - n_map);

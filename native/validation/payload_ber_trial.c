@@ -4,10 +4,12 @@
  *
  * One trial per call: --fc GHZ --esn0 DB --seed S [--secs 5] [--t0 1.333]
  * [--noiseless] [--slip K] [--no-acq] [--gap-kick D [--kick-periods N]]
+ * [--no-reference]
  * [--tau-trace FILE]. Prints the per-frame record as CSV on stdout (a
  * provenance comment line first) and its summary on stderr: the frames
  * delivered, the recovery verdict and the gap drift. Gates: --assert-clean,
- * --assert-lost N, --assert-verdict NAME, --assert-slips N.
+ * --assert-lost N, --assert-verdict NAME, --assert-slips N,
+ * --assert-inverted-at-lock, --assert-pre-decl N.
  *
  * The channel draw comes from the seed ALONE, so trial k has the same draw at
  * every SNR (plan §1, §2): f0 uniform +/-DP_CCSDS_415_SPAN_HZ, rate magnitude
@@ -419,6 +421,11 @@ main (int argc, char **argv)
 
   dp_async_dsss_receiver_state_t *rx = dp_s415_rx (code, fc, true);
   DP_REQUIRE (rx != NULL);
+  /* --no-reference: the code-only reference off, as a receiver nobody
+     configured has it. It never declares its polarity, so every frame is
+     read before the declaration: the pin on that rule. */
+  if (has_flag (argc, argv, "--no-reference"))
+    DP_REQUIRE (dp_async_dsss_receiver_configure_reference (rx, 0) == DP_OK);
 
   const uint64_t n_samp = (uint64_t)(secs * DP_CCSDS_415_FS);
   const size_t   n_blk  = (size_t)(n_samp / PBT_PUSH);
@@ -458,6 +465,11 @@ main (int argc, char **argv)
   uint8_t       *lock_j = dp_xmalloc (cap); /* the lock flag at each output */
   size_t         n_out  = 0;
   long           sync_blk = -1;
+  /* The polarity declaration (the code-only reference): the first output
+     index after the steps call in which the receiver's polarity became
+     known, and that call's block. SIZE_MAX / -1: it never declared. */
+  size_t pol_j   = SIZE_MAX;
+  long   pol_blk = -1;
 
   /* The kick windows, as receive samples: period k's window opens at its
      first symbol + PBT_KICK_ON and closes at + PBT_KICK_OFF, inside its gap.
@@ -522,6 +534,11 @@ main (int argc, char **argv)
       const int locked = dp_async_dsss_receiver_get_locked (rx) != 0;
       if (locked && sync_blk < 0)
         sync_blk = (long)b;
+      if (pol_blk < 0 && dp_async_dsss_receiver_get_polarity_known (rx))
+        {
+          pol_blk = (long)b;
+          pol_j   = n_out + got;
+        }
       for (size_t k = 0; k < got; k++)
         lock_j[n_out + k] = (uint8_t)locked;
       n_out += got;
@@ -529,6 +546,8 @@ main (int argc, char **argv)
   const double t_sync
       = sync_blk < 0 ? NAN
                      : (double)(sync_blk + 1) * PBT_PUSH / DP_CCSDS_415_FS;
+  const double t_decl
+      = pol_blk < 0 ? NAN : (double)(pol_blk + 1) * PBT_PUSH / DP_CCSDS_415_FS;
 
   /* The outputs as signs of the BPSK real part, scored as delivered (plan §6).
      The slip proof drops output `slip`, so every later output shifts by one.
@@ -541,6 +560,8 @@ main (int argc, char **argv)
       memmove (sgn + slip, sgn + slip + 1, (n_out - slip - 1) * sizeof *sgn);
       memmove (lock_j + slip, lock_j + slip + 1, n_out - slip - 1);
       n_out--;
+      if (pol_j != SIZE_MAX && (size_t)slip < pol_j)
+        pol_j--;
     }
 
   /* The lock-time lag L: the best |agreement| over the first second of outputs
@@ -565,13 +586,13 @@ main (int argc, char **argv)
           }
       }
 
-  /* The trial's orientation, from the sign of the agreement at lock: a
-     frame is read in it, so a frame's error rate past one half is its
-     errors, not its complement's. */
-  const int inv = has_L
-                  && agree (&air, cls, n_sym, sgn, n_out, j_lock,
-                            j_lock + PBT_LAG_WIN, L)
-                         < 0.0;
+  /* The agreement's sign at lock: negative when the receiver's outputs
+     start inverted, before its polarity declaration. Not an orientation:
+     the payload is read as delivered. It is the premise the pin on a trial
+     that starts inverted asserts (--assert-inverted-at-lock). */
+  const double agree_lock = has_L ? agree (&air, cls, n_sym, sgn, n_out,
+                                           j_lock, j_lock + PBT_LAG_WIN, L)
+                                  : 0.0;
 
   const double chip_rate = dp_ccsds_415_chip_rate (fc);
   const double drift_chips
@@ -588,17 +609,18 @@ main (int argc, char **argv)
           "noiseless=%d slip=%ld t0_s=%.6f secs=%.1f drift_chips=%.3f "
           "lag_lock=%ld has_lag=%d t_sync_s=%.4f first_n=%zu "
           "gap_kick_syms=%.4f kick_periods=%zu frame=builder n_periods=%zu "
-          "no_acq=%d\n",
+          "no_acq=%d t_decl_s=%.4f agree_lock=%.0f\n",
           fc / 1e9, esn0, seed, f0, rate, frame_off, 8807u + seed, noiseless,
           slip, t0, secs, drift_chips, L, has_L, t_sync, first_n, kick_syms,
-          kick_periods, pd.n_periods, has_flag (argc, argv, "--no-acq"));
+          kick_periods, pd.n_periods, has_flag (argc, argv, "--no-acq"),
+          t_decl, agree_lock);
   printf ("frame,t_start_s,scored,reason,n_payload_bits,n_errors,"
           "n_err_complement,longest_error_run,floor_n_mapped_pb,"
           "sync_flag_frac,"
           "lag_frame,lag_flag,n_mapped,n_first_bits,n_first_errors,"
           "n_first_mapped,octets,period_len,n_acq_bits,n_acq_errors,"
           "n_acq_mapped,n_slips,slip_net,gap_drift,delivered,payload_errors,"
-          "loss_bound,start_errors\n");
+          "loss_bound,start_errors,pre_decl,inverted\n");
 
   /* Accumulators for the clean mapping's assertion (--assert-clean).
    */
@@ -611,10 +633,13 @@ main (int argc, char **argv)
   size_t r_slips = 0;
   long   r_net   = 0;
   /* Frames: scored, delivered, the delivered frames' payload bits and
-     errors (in the trial's orientation, undelivered bits errors), and the
+     errors (as delivered, undelivered bits errors), and the
      start sequence read at each scored frame's lag: exact, within 2. */
   size_t d_sent = 0, d_deliv = 0, d_bits = 0, d_err = 0;
   size_t d_st0 = 0, d_st2 = 0;
+  /* Scored frames read before the declaration, those delivered, and those
+     after it that read inverted (the receiver's fault: must be 0). */
+  size_t d_pre = 0, d_pre_deliv = 0, d_inv = 0;
   long   L_prev  = L; /* the flywheel: the last placed frame's lag */
   size_t r_gd_n  = 0; /* scored gaps with a drift, its sum of squares, */
   double r_gd_ss = 0.0, r_gd_max = 0.0; /* and its largest magnitude */
@@ -679,6 +704,7 @@ main (int argc, char **argv)
       size_t f_pb = 0, f_err = 0, f_map = 0; /* the first N TC symbols */
       size_t q_pb = 0, q_err = 0, q_map = 0; /* the acquisition sequence */
       size_t g_pb = 0, g_err = 0, g_map = 0; /* the start sequence */
+      size_t g_j0 = SIZE_MAX; /* the start sequence's first output */
       for (long n = p0; n < p1 && n < n_sym; n++)
         {
           if (cls[n] == PBT_ACQ)
@@ -696,6 +722,8 @@ main (int argc, char **argv)
               g_pb++;
               if (PBT_SIGN (n) != 0.0f)
                 {
+                  if (g_j0 == SIZE_MAX)
+                    g_j0 = (size_t)(n - lag_frame);
                   g_map++;
                   g_err += (dp_air_symbol_bit (&air, 0, n) > 0)
                            != PBT_BIT_OF (PBT_SIGN (n));
@@ -751,15 +779,29 @@ main (int argc, char **argv)
 
 #undef PBT_SIGN
 #undef PBT_BIT_OF
-      /* Placed: the payload, read in the trial's orientation with its
-         undelivered bits as errors, within its own k(n). */
-      const size_t e_o = (inv ? n_map - n_err : n_err) + (n_pb - n_map);
+      /* Placed: the payload, its undelivered bits errors, within its own
+         k(n). The receiver resolves its own polarity (the code-only
+         reference, which declares in a period's gap), so a frame whose
+         start sequence is read after the declaration is read as delivered:
+         inverted, it is lost, and `inverted` says so. One whose start
+         sequence is read before it (or in a trial that never declares) is
+         read in either polarity, as a deframer searching for its marker in
+         both until polarity is known would: `pre_decl`. With no start
+         sequence delivered, the frame's first output decides. */
+      const size_t j_dec    = g_j0 != SIZE_MAX ? g_j0 : lf_j0;
+      const int    pre_decl = out_n > 0 && j_dec < pol_j;
+      const size_t e_up     = n_err + (n_pb - n_map);
+      const size_t e_inv    = (n_map - n_err) + (n_pb - n_map);
+      const size_t e_o      = pre_decl && e_inv < e_up ? e_inv : e_up;
       double       ub_n;
       const size_t k_n
           = n_pb ? pbt_loss_bound (n_pb, p_sound, PBT_FALSE_LOSS, &ub_n) : 0;
-      const int    placed = n_pb > 0 && e_o <= k_n;
-      const int    deliv  = scored && placed;
-      const size_t g_o    = (inv ? g_map - g_err : g_err) + (g_pb - g_map);
+      const int    placed   = n_pb > 0 && e_o <= k_n;
+      const int    deliv    = scored && placed;
+      const int    inverted = scored && !pre_decl && !placed && e_inv <= k_n;
+      const size_t g_o      = pre_decl && e_inv < e_up
+                                  ? (g_map - g_err) + (g_pb - g_map)
+                                  : g_err + (g_pb - g_map);
       if (placed)
         L_prev = lag_frame;
       const double frac    = out_n ? (double)lock_n / (double)out_n : NAN;
@@ -807,6 +849,9 @@ main (int argc, char **argv)
             }
           d_sent++;
           d_deliv += deliv;
+          d_pre += pre_decl;
+          d_pre_deliv += pre_decl && deliv;
+          d_inv += inverted;
           if (deliv)
             {
               d_bits += n_pb;
@@ -824,11 +869,12 @@ main (int argc, char **argv)
           r_ferr += f_err;
         }
       printf ("%ld,%.6f,%d,%s,%zu,%zu,%zu,%zu,%.6g,%.4f,%ld,%d,%zu,%zu,%zu,"
-              "%zu,%zu,%zu,%zu,%zu,%zu,%zu,%ld,%.4f,%d,%zu,%zu,%zu\n",
+              "%zu,%zu,%zu,%zu,%zu,%zu,%zu,%ld,%.4f,%d,%zu,%zu,%zu,%d,%d\n",
               k, t_start, scored, reason, n_pb, n_err, n_map - n_err, run_max,
               (double)n_map * Pb, frac, lag_frame, lag_flag, n_map, f_pb,
               f_err, f_map, pd.octets[k], pd.period_len[k], q_pb, q_err, q_map,
-              n_slips, net, gap_drift, deliv, e_o, k_n, g_o);
+              n_slips, net, gap_drift, deliv, e_o, k_n, g_o, pre_decl,
+              inverted);
       if (s1 == UINT64_MAX)
         break;
     }
@@ -885,6 +931,10 @@ main (int argc, char **argv)
            "(expect %.1f)\n",
            d_sent, d_deliv, d_sent - d_deliv, p_d, d_st0, b0 * (double)d_sent,
            d_st2, b2 * (double)d_sent);
+  fprintf (stderr,
+           "polarity: declared at %.3f s (T0 %.3f s); pre-declaration frames "
+           "%zu, %zu delivered; inverted after the declaration %zu\n",
+           t_decl, t0, d_pre, d_pre_deliv, d_inv);
   /* The per-frame bound at this trial's Es/N0 for the shortest and the
      longest TC frame: n, k(n) and both tails (PBT_FALSE_LOSS says why). */
   for (int e = 0; e < 2; e++)
@@ -911,6 +961,26 @@ main (int argc, char **argv)
                  d_sent - d_deliv, d_sent);
         fail = 1;
       }
+  /* --assert-pre-decl N: scored frames read before the declaration, the
+     premise of the pin on a trial that declares after T0. */
+  for (int i = 1; i + 1 < argc; i++)
+    if (strcmp (argv[i], "--assert-pre-decl") == 0
+        && d_pre != (size_t)strtoul (argv[i + 1], NULL, 10))
+      {
+        fprintf (stderr, "ASSERT pre-decl: %s, read %zu\n", argv[i + 1],
+                 d_pre);
+        fail = 1;
+      }
+  /* --assert-inverted-at-lock: the premise of the pin on a trial whose
+     outputs start inverted, so the pin cannot pass on a trial that no
+     longer does. */
+  if (has_flag (argc, argv, "--assert-inverted-at-lock")
+      && !(agree_lock < 0.0))
+    {
+      fprintf (stderr, "ASSERT inverted at lock: agreement %.0f\n",
+               agree_lock);
+      fail = 1;
+    }
   fprintf (stderr, "gap drift: rms %.4g, max %.4g symbol over %zu gaps\n",
            r_gd_n ? sqrt (r_gd_ss / (double)r_gd_n) : NAN, r_gd_max, r_gd_n);
   for (int i = 1; i + 1 < argc; i++)

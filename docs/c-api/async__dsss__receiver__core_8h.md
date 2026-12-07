@@ -575,14 +575,14 @@ int dp_async_dsss_receiver_configure_reference (
 
 
 
-A frame opens with `window_len` code-only symbols (the code alone, data bit 0), whose truth the receiver knows. The carrier can lock at either 0 or pi, so the demodulated payload may arrive inverted. This finds the window in the output: the decisions of the most recent `min(window_len, 126)` symbols are counted for transitions, and a count below the threshold sized by [**dp\_det\_transition\_threshold()**](detection__core_8h.md#function-dp_det_transition_threshold) at a decision error of 0.019 and a 5e-4 target declares a window. The polarity is the sign of the summed real parts over that same span, and the receiver's outputs from there on are flipped by it. It is recomputed at every detection and held in between, so `polarity_known` is false, and outputs unflipped, until the first window is found.
+A frame opens with `window_len` code-only symbols (the code alone, data bit 0), whose truth the receiver knows. The carrier can lock at either 0 or pi, so the demodulated payload may arrive inverted. This finds the window in the output: the decisions of the most recent `min(window_len, 126)` symbols are counted for transitions, and a count below the threshold sized by [**dp\_det\_transition\_threshold()**](detection__core_8h.md#function-dp_det_transition_threshold) at a decision error of 0.019 and a 5e-4 target declares a window. The polarity is the negative of the sign of the summed real parts over that same span, and the receiver's outputs from there on are multiplied by it. The window is data bit 0 and an output of bit 1 reads positive, so a window that sums positive is an inverted lock and is flipped back; an upright lock reads its window negative and is left alone. It is recomputed at every detection and held in between, so `polarity_known` is false, and outputs unflipped, until the first window is found.
 
 
 A decision is one output of the receiver, which emits one output per symbol.
 
 
 The bound. The receiver knows only "a data-free window of N symbols", so it cannot tell a code window from payload with the same run, and it does not try: any run of identical decisions at least `span` long is taken as a window. Three cases follow from that.
-* A run of zeros is harmless: it has the sign the gap has, so the polarity it sets is the one the frame had.
+* A run of zeros is harmless: it reads as the gap does, so the polarity it sets is the one the frame had.
 * A run of ones of at least `span` decisions inverts the output until the next window is declared.
 * Random payload has about half its pairs transitioning, far above the threshold, and never declares. The span is the design choice that sets how long a run it takes, so it is measured, not argued. Gating the declaration on the frame position was considered and refused: it needs the frame period, which varies with the data length and the user's framing, and it would tie the receiver to one frame layout.
 
@@ -609,7 +609,7 @@ The bound. The receiver knows only "a data-free window of N symbols", so it cann
 
 
 * `state` Must be non-NULL. 
-* `window_len` Code-only symbols at a frame's start: 0 switches the reference off (the default). Otherwise the window must pass the transition threshold at its span, min(window\_len, 126), so not every value is taken: 1 is refused, and so is any window below 38. Above that, 40 and 42 are refused too, because no transition count meets the target at those spans, and 38, 39, 41 and 43 to 69 are taken. The 415 frame passes DP\_CCSDS\_415\_CODE\_ONLY\_SYM (275). 
+* `window_len` Code-only symbols at a frame's start: 0 switches the reference off (the default). Otherwise the window is refused when no transition count meets the target at its span, min(window\_len, 126). Every window of 43 or more is taken, and 1 is always refused; the windows below 43 are the threshold's answer and are not a contract. The 415 frame passes DP\_CCSDS\_415\_CODE\_ONLY\_SYM (275). 
 
 
 

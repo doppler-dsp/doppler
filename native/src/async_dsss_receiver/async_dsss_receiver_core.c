@@ -3029,7 +3029,15 @@ adr_ref_push (dp_async_dsss_receiver_state_t *s, float _Complex v)
    carry at least ASYNC_DSSS_RX_REF_SIGN_FRAC of their total magnitude. The
    sum is taken exactly, over the ring oldest first, and only on a candidate,
    so a silent or cancelling ring is refused with no float drift to decide
-   it. The polarity is the sign of that sum. */
+   it.
+
+   The polarity is the NEGATIVE of that sum's sign. The code-only window is
+   data bit 0, and the output convention is bit 1 positive (the payload
+   harness's agreement: sign(out) times +1 for bit 1). A window that sums
+   positive is therefore an inverted lock, and the flip that restores the
+   convention is -1. The first version took the sign itself, which made a
+   correct upright lock (window negative) flip the whole stream: the
+   payload_ber_mapping_clean trial read 7250 of 7250 bits wrong. */
 static void
 adr_ref_detect (dp_async_dsss_receiver_state_t *s)
 {
@@ -3046,7 +3054,7 @@ adr_ref_detect (dp_async_dsss_receiver_state_t *s)
   if (!(total > 0.0)
       || fabs (sum) < (double)ASYNC_DSSS_RX_REF_SIGN_FRAC * total)
     return;
-  s->ref_pol   = sum < 0.0 ? -1 : 1;
+  s->ref_pol   = sum < 0.0 ? 1 : -1;
   s->ref_known = 1;
 }
 

@@ -461,12 +461,14 @@ extern "C"
  *  in decisions. configure_reference() scans min(window_len, this).
  *
  *  Why 126 and not the 275-symbol window: the span is the detection's
- *  latency, and the statistic is only as strong as the decisions it counts.
- *  A 126-decision span declares a window 126 symbols into the 275 of a 415
- *  frame, leaving 149 code-only symbols of the frame's polarity to be
- *  resolved before the payload starts. A longer span would detect later and
- *  no more reliably at the design point; the threshold above sets the
- *  reliability. */
+ *  latency ceiling, and the statistic is only as strong as the decisions it
+ *  counts. A window is declared as soon as its transitions fall under the
+ *  threshold, so it can land before the span is full: in the 415 capture at
+ *  2.2 GHz it lands 85 symbols into the 275 code-only symbols, the ring then
+ *  holding 37 data symbols of the frame before. It can never land later than
+ *  126 symbols into the gap, a ring that is all gap. A longer span would
+ *  detect no earlier at the design point and no more reliably; the threshold
+ *  above sets the reliability. */
 #define ASYNC_DSSS_RX_REF_SPAN 126u
 /** Decision error probability the reference threshold is sized at.
  *

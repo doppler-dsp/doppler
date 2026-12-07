@@ -248,7 +248,7 @@ Every parameter after `n_receivers` and before `threads` is [**dp\_async\_dsss\_
 * `chip_rate` Chip rate, Hz. 
 * `symbol_rate` Symbol rate, Hz. 
 * `sample_rate` The rate of the samples pushed, Hz: any ratio to chip\_rate of at least one, or 0 for two samples a chip (AsyncDsssReceiver's). 
-* `m` PSK order. 
+* `m` PSK order: 2 or 4. 8 is refused, as by [**dp\_async\_dsss\_receiver\_create()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_create): its DTTL timing decides each rail by its sign, which is not the 8PSK decision. 
 * `cn0_dbhz` Design C/N0, dB-Hz. 
 * `pfa` Search false-alarm probability. 
 * `pd` Search detection probability. 

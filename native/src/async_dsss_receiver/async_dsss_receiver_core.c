@@ -646,12 +646,12 @@ adr_build_track_chain (dp_async_dsss_receiver_state_t *s, double chip_phase,
    * double-counts and can alias past Nyquist at large offsets, far
    * outside MpskReceiver's own carrier_nda pull-in range. */
   /* ASYNC_DSSS_RX_DEMOD_BN_TIMING 0.005, matching dsss_receiver_core.c's
-     own dsss_rx_build_chain -- see the measurement table there. Short
-     version: the rebuild's timing
-     loop steers RateSync's accumulator rather than a Farrow interpolator, 0.01
-     is too wide for that on a despread stream, and the value is chosen on
-     steady-state EVM rather than BER (BPSK's BER saturates first, and the
-     BER-optimal 0.001 is ~8 dB worse in EVM). */
+     own dsss_rx_build_chain. The value was chosen there on steady-state EVM
+     with the Gardner detector (see the measurement table there). It is not
+     re-derived for DTTL, whose detector gain and noise differ: what 0.005
+     means under DTTL is an open measurement, and the payload-BER acceptance
+     sweep (async-dsss-receiver-measurements.md D9 §3) is its first
+     evidence. */
   /* `n` is inside dp_ratesync_m_ok(): create() derives it
      (mpsk_rx_derive_m_out) and configure_chain_raw() refuses outside it, so
      this create is never refused on `n` (doppler#2421). */

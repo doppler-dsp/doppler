@@ -493,8 +493,10 @@ extern "C"
 /** The fraction of a window's total magnitude its summed real parts must
  *  reach before a window is declared: |sum| >= 0.5 * sum |re|.
  *
- *  Derived, at span 126 and Pe 0.019 (printed by
- *  scripts/derive_ref_sign_fraction.py). A true window's sign fraction sits
+ *  Derived, at span 126 and Pe 0.019. The figures below are printed by
+ *      python3 scripts/derive_ref_sign_fraction.py
+ *  (the 1.203e-26, 2.228e-02 and 3.812e-20 lines). A true window's sign
+ *  fraction sits
  *  near 1 - 2 Pe = 0.96; the probability it falls under 0.5 is 1.2e-26, so
  *  the fraction never refuses a true window. A random-data ring that passes
  *  the transition test exceeds 0.5 with probability 2.2e-2, so the fraction

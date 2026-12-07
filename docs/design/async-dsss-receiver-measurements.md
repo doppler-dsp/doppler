@@ -2403,7 +2403,9 @@ It stays printed, and there is no run for it yet.
     | 8 dB  | 9.49e-4 [6.95e-4, 1.22e-3] | 6.62e-4 [6.01e-4, 7.27e-4] | 1.43           |
     | 10 dB | 1.69e-5 [0, 5.08e-5]       | 3.0e-5 [1.8e-5, 4.35e-5]   | too few errors |
 
-    So the recovery criterion is not met on a frame without an acquisition sequence: coasting through 275 symbols costs about 0.5 dB of Es/N0 over the first decay time at 4 dB when nothing pulls the loop back before the data. On the 415.1 period a user sends, the gap is followed by the 128-symbol dot pattern; on five 20 s trials at 4 dB the first 59 symbols of its TC frame are no worse than the rest (ratio 0.35 to 0.88), and with the dot pattern sent as zeros they are (0.91 to 1.43; [#3584](https://github.com/doppler-dsp/doppler/pull/3584)). Whether "no hold, no special treatment" holds as it stands is decided by the 400-trial run on that frame.
+    So the recovery criterion is not met on a frame without an acquisition sequence: coasting through 275 symbols costs about 0.5 dB of Es/N0 over the first decay time at 4 dB when nothing pulls the loop back before the data. On the 415.1 period a user sends, the gap is followed by the 128-symbol dot pattern; whether that pattern pulls the loop back, and whether "no hold, no special treatment" holds as it stands, is decided by the 400-trial run on that frame ([#3584](https://github.com/doppler-dsp/doppler/pull/3584)).
+
+- **A whole-symbol slip is reported by nothing.** With the timing integrator offset by 0.3 symbol over the gap of each frame without an acquisition sequence (`validate_payload_ber_trial --fc 2.2 --seed 980006 --esn0 4 --secs 20 --gap-kick 0.3`), the demodulator emits an extra symbol seven times in 20 s, read from the strobe-time probe `rx.sym.t` against the truth; the sync flag reads locked throughout, because the symbol lock's statistic (cos 2φ) is the same one symbol later.
 
 - **Interface.** `dp__mpsk_receiver_create_ted()` (`mpsk_receiver_private.h`) takes the detector; the async receiver passes `RATESYNC_TED_DTTL`. MpskReceiver's public creates build Gardner and have no `ted` by decision: a knob nobody is asked to turn is not built.
 

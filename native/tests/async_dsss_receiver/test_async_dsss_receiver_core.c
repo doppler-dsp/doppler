@@ -8016,6 +8016,10 @@ _ref_run (const uint8_t *code, const uint8_t *bits, size_t n_sym, double sign,
   DP_REQUIRE (rx != NULL);
   DP_REQUIRE (dp_async_dsss_receiver_configure_reference (rx, window)
               == DP_OK);
+  /* Before any symbol: the window reads back, and nothing is found yet. */
+  DP_CHECK (dp_async_dsss_receiver_get_window_len (rx) == window);
+  DP_CHECK (dp_async_dsss_receiver_get_polarity_known (rx) == 0);
+  DP_CHECK (dp_async_dsss_receiver_get_polarity (rx) == 1);
 
   /* The receiver emits from its lock on, which lands inside the first
      frame's window; the window it can use is the next frame's. So the score
@@ -8036,7 +8040,7 @@ _ref_run (const uint8_t *code, const uint8_t *bits, size_t n_sym, double sign,
           first_pos = pos + take;
         }
       n_out += k;
-      if (!k_det && rx->ref_known)
+      if (!k_det && dp_async_dsss_receiver_get_polarity_known (rx))
         k_det = n_out;
     }
   const size_t base = first_pos > pre
@@ -8050,8 +8054,10 @@ _ref_run (const uint8_t *code, const uint8_t *bits, size_t n_sym, double sign,
     ber = _ref_raw_ber (syms + k_det, n_out - k_det, dsym + base + k_det,
                         n_sym - base - k_det);
 
-  *known = rx->ref_known;
-  *pol   = rx->ref_pol;
+  /* Read through the getters: the stream's end, so a window found in
+     frame 1 that frame 2's window re-sets reads as the last detection. */
+  *known = dp_async_dsss_receiver_get_polarity_known (rx);
+  *pol   = dp_async_dsss_receiver_get_polarity (rx);
   dp_async_dsss_receiver_destroy (rx);
   free (dsym);
   free (syms);
@@ -8137,11 +8143,60 @@ _test_reference_resolves_the_inverted_start (void)
   return 0;
 }
 
+/* The reference's readback (the three getters over configure_reference()'s
+ * state). The window reads back what was taken, a refused window changes
+ * nothing, and 0 turns it off. The accepted windows are measured, not
+ * derived: dp_det_transition_threshold has no count meeting the target at
+ * some spans, so acceptance is not an interval. Windows 2..69 accepted are
+ * 38, 39, 41 and 43..69; 40 and 42 are refused, as is everything below 38.
+ * The stream cases of the inverted-start test pin polarity_known and
+ * polarity, and this one pins what the header states about the window. */
+static int
+_test_reference_readback (void)
+{
+  const size_t sf   = 1023;
+  uint8_t     *code = malloc (sf);
+  dp_dsss_gold_1023 (code);
+  const double chip = dp_ccsds_415_chip_rate (DP_CCSDS_415_FC_HI);
+  const double fs   = chip * 2.0;
+  const double cn0  = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB);
+  dp_async_dsss_receiver_state_t *rx = dp_async_dsss_receiver_create (
+      code, sf, chip, DP_CCSDS_415_SYM, fs, 2, cn0, 1e-3, 0.9, 100.0, 4, 8, 0,
+      0.5, 4, 14.0, 64, 8, false, 100000, 0.0, 0.0, false, 0.0, 0.0, true);
+  DP_REQUIRE (rx != NULL);
+
+  DP_CHECK (dp_async_dsss_receiver_get_window_len (rx) == 0);
+  DP_CHECK (dp_async_dsss_receiver_configure_reference (rx, 275) == DP_OK);
+  DP_CHECK (dp_async_dsss_receiver_get_window_len (rx) == 275);
+  DP_CHECK (dp_async_dsss_receiver_configure_reference (rx, 1)
+            == DP_ERR_INVALID);
+  DP_CHECK (dp_async_dsss_receiver_get_window_len (rx) == 275);
+  DP_CHECK (dp_async_dsss_receiver_configure_reference (rx, 0) == DP_OK);
+  DP_CHECK (dp_async_dsss_receiver_get_window_len (rx) == 0);
+  DP_CHECK (dp_async_dsss_receiver_get_polarity_known (rx) == 0);
+  DP_CHECK (dp_async_dsss_receiver_get_polarity (rx) == 1);
+
+  /* The accepted windows, 2..69: every value the header's rule decides. */
+  for (size_t w = 2; w < 70; w++)
+    {
+      const int refused = (w < 38 || w == 40 || w == 42);
+      const int got     = dp_async_dsss_receiver_configure_reference (rx, w);
+      DP_CHECK ((got == DP_OK) == !refused);
+    }
+  DP_CHECK (dp_async_dsss_receiver_configure_reference (rx, 126) == DP_OK);
+  DP_CHECK (dp_async_dsss_receiver_get_window_len (rx) == 126);
+
+  dp_async_dsss_receiver_destroy (rx);
+  free (code);
+  return 0;
+}
+
 int
 main (void)
 {
   (void)_test_arg_validation ();
   DP_CHECK (_test_reference_resolves_the_inverted_start () == 0);
+  DP_CHECK (_test_reference_readback () == 0);
   DP_CHECK (_test_the_ccsds415_view_is_the_point () == 0);
   DP_CHECK (_test_seed_domain () == 0);
   DP_CHECK (_test_forged_residual_refused () == 0);

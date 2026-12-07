@@ -609,13 +609,13 @@ The bound. The receiver knows only "a data-free window of N symbols", so it cann
 
 
 * `state` Must be non-NULL. 
-* `window_len` Code-only symbols at a frame's start: 0 switches the reference off (the default); otherwise 2 or more. The 415 frame passes DP\_CCSDS\_415\_CODE\_ONLY\_SYM. 
+* `window_len` Code-only symbols at a frame's start: 0 switches the reference off (the default). Otherwise the window must pass the transition threshold at its span, min(window\_len, 126), so not every value is taken: 1 is refused, and so is any window below 38. Above that, 40 and 42 are refused too, because no transition count meets the target at those spans, and 38, 39, 41 and 43 to 69 are taken. The 415 frame passes DP\_CCSDS\_415\_CODE\_ONLY\_SYM (275). 
 
 
 
 **Returns:**
 
-`DP_OK`, or `DP_ERR_INVALID` for a window of 1 or a threshold no transition count meets (nothing is changed then). 
+`DP_OK`, or `DP_ERR_INVALID` for a refused window (nothing is changed then, and window\_len keeps its last accepted value). 
 
 
 

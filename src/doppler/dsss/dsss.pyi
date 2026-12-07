@@ -2880,8 +2880,12 @@ class AsyncDsssReceiver:
         ----------
         window_len : int
             Code-only symbols at a frame's start: 0 switches the reference off
-            (the default); otherwise 2 or more. The 415 frame passes
-            DP_CCSDS_415_CODE_ONLY_SYM.
+            (the default). Otherwise the window must pass the transition
+            threshold at its span, min(window_len, 126), so not every value is
+            taken: 1 is refused, and so is any window below 38. Above that, 40
+            and 42 are refused too, because no transition count meets the
+            target at those spans, and 38, 39, 41 and 43 to 69 are taken. The
+            415 frame passes DP_CCSDS_415_CODE_ONLY_SYM (275).
 
         Raises
         ------
@@ -4150,8 +4154,12 @@ class Ccsds415Receiver:
         ----------
         window_len : int
             Code-only symbols at a frame's start: 0 switches the reference off
-            (the default); otherwise 2 or more. The 415 frame passes
-            DP_CCSDS_415_CODE_ONLY_SYM.
+            (the default). Otherwise the window must pass the transition
+            threshold at its span, min(window_len, 126), so not every value is
+            taken: 1 is refused, and so is any window below 38. Above that, 40
+            and 42 are refused too, because no transition count meets the
+            target at those spans, and 38, 39, 41 and 43 to 69 are taken. The
+            415 frame passes DP_CCSDS_415_CODE_ONLY_SYM (275).
 
         Raises
         ------

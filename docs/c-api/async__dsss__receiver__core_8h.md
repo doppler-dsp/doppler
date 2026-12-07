@@ -654,7 +654,7 @@ Only `code`/`chip_rate`/`symbol_rate` describe the signal itself. The `refine_*`
 * `chip_rate` Chip rate, Hz. 
 * `symbol_rate` Data-symbol rate, Hz: finite, &gt; 0, at most `chip_rate`, and at most 2^20 Dll partials per symbol at `segments`. 
 * `sample_rate` The rate of the samples pushed, Hz: any ratio to `chip_rate` of at least one, or 0 for two samples a chip (the default). Refine and tracking run at this rate. The search runs at it too when one code period is a whole number of samples ([**dp\_correlator\_search\_period()**](correlator__core_8h.md#function-dp_correlator_search_period)); a fractional period is resampled, for the search alone, to a power of two. 
-* `m` PSK order, 2 (BPSK, the default) or 4 (QPSK). 8 is refused (returns NULL): the demodulator's timing loop is decision-directed (DTTL), which decides each rail by its sign, the nearest decision for BPSK and QPSK but not for 8PSK (owner scope 2026-12-05: BPSK, maybe QPSK). 
+* `m` PSK order, 2 (BPSK, the default) or 4 (QPSK). 8 is refused (returns NULL): the demodulator's timing loop is decision-directed (DTTL), which decides each rail by its sign, the nearest decision for BPSK and QPSK but not for 8PSK. 
 * `cn0_dbhz` Design C/N0, dB-Hz; default 55.0  feeds BOTH the embedded search's own sizing AND (derated by `refine_design_margin_db`) CarrierAcquisition's `design_snr`. 
 * `pfa` Acquisition false-alarm target; default 1e-3. Also CarrierAcquisition's own `pfa`. 
 * `pd` Acquisition detection-probability target; default 0.9. Also CarrierAcquisition's own `pd`. 

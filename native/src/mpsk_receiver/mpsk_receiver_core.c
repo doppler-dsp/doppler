@@ -344,8 +344,7 @@ mpsk_rx_create_impl (int real, int m, double sps, size_t m_out, int pulse,
     return NULL;
   /* DTTL decides each rail by its sign. That is the nearest decision for
      BPSK and QPSK and not for 8PSK, so the decision-directed error is wrong
-     at m = 8 (async-dsss-receiver-measurements.md D9 §1; owner scope
-     2026-12-05: BPSK, maybe QPSK). */
+     at m = 8 (async-dsss-receiver-measurements.md D9 §1). */
   if (ted == RATESYNC_TED_DTTL && m == 8)
     return NULL;
   if (pulse != MPSK_RX_PULSE_IANDD && pulse != MPSK_RX_PULSE_RRC)

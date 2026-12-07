@@ -1038,9 +1038,7 @@ typedef enum
    *                                   loop is decision-directed (DTTL),
    *                                   which decides each rail by its
    *                                   sign, the nearest decision for
-   *                                   BPSK and QPSK but not for 8PSK
-   *                                   (owner scope 2026-12-05: BPSK,
-   *                                   maybe QPSK).
+   *                                   BPSK and QPSK but not for 8PSK.
    * @param cn0_dbhz                   Design C/N0, dB-Hz; default 55.0 --
    *                                   feeds BOTH the embedded search's
    *                                   own sizing AND (derated by

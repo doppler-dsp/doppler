@@ -121,7 +121,7 @@ dp_mpsk_receiver_state_t * dp__mpsk_receiver_create_ted (
 
 
 
-The public creates build the Gardner detector, and the public face has no `ted` by decision (3b-ii, 2026-12-06): its one DTTL user is AsyncDsssReceiver, which passes RATESYNC\_TED\_DTTL here and exposes no knob of its own, and a knob nobody is asked to turn is not built. Adding it is a trailing `ted` init param on BOTH flavors' tomls (objects/mpsk\_receiver.toml and the real flavor's), so the two faces stay one declaration.
+The public creates build the Gardner detector, and the public face has no `ted`: its one DTTL user is AsyncDsssReceiver, which passes RATESYNC\_TED\_DTTL here and exposes no knob of its own, and a knob nobody is asked to turn is not built. Adding it is a trailing `ted` init param on BOTH flavors' tomls (objects/mpsk\_receiver.toml and the real flavor's), so the two faces stay one declaration.
 
 
 DTTL decides each rail by its sign: the nearest decision for BPSK and QPSK, so `m` = 2 and `m` = 4 are built with it, and not for 8PSK, so DTTL at `m` = 8 is refused (returns NULL). The detector is packed in the timing loop's state blob as a reject key: a blob from a receiver on the other detector is refused by set\_state().
@@ -132,16 +132,31 @@ DTTL decides each rail by its sign: the nearest decision for BPSK and QPSK, so `
 **Parameters:**
 
 
+* `m` As [**dp\_mpsk\_receiver\_create()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_create); 8 is refused with RATESYNC\_TED\_DTTL. 
+* `sps` As [**dp\_mpsk\_receiver\_create()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_create). 
+* `m_out` As [**dp\_mpsk\_receiver\_create()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_create). 
+* `pulse` As [**dp\_mpsk\_receiver\_create()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_create). 
+* `rrc_beta` As [**dp\_mpsk\_receiver\_create()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_create). 
+* `rrc_span` As [**dp\_mpsk\_receiver\_create()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_create). 
+* `bn_carrier` As [**dp\_mpsk\_receiver\_create()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_create). 
+* `zeta` As [**dp\_mpsk\_receiver\_create()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_create). 
+* `bn_timing` As [**dp\_mpsk\_receiver\_create()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_create). 
+* `lock_thresh` As [**dp\_mpsk\_receiver\_create()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_create). 
+* `init_norm_freq` As [**dp\_mpsk\_receiver\_create()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_create). 
+* `differential` As [**dp\_mpsk\_receiver\_create()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_create). 
+* `num_phases` As [**dp\_mpsk\_receiver\_create()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_create). 
+* `agc` As [**dp\_mpsk\_receiver\_create()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_create). 
+* `bn_agc_ratio` As [**dp\_mpsk\_receiver\_create()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_create). 
 * `ted` RATESYNC\_TED\_GARDNER or RATESYNC\_TED\_DTTL; anything else is refused (returns NULL). 
 
 
 
 **Returns:**
 
-As [**dp\_mpsk\_receiver\_create()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_create), or NULL on a refusal above.
+As [**dp\_mpsk\_receiver\_create()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_create), or NULL on a refusal above. 
 
 
-Every other parameter is [**dp\_mpsk\_receiver\_create()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_create)'s. 
+
 
 
         

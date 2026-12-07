@@ -2391,7 +2391,20 @@ It stays printed, and there is no run for it yet.
 **3. DTTL from create, no handover.**
 
 - **The loop runs DTTL from its first symbol.** The demodulator's timing loop sits after the despread, behind the pre-despread carrier loop (loop 1), which removes the carrier before any symbol reaches it. So the decisions DTTL reads are good from the demodulator's first symbols, and a Gardner acquisition stage with a handover would be a second detector and a run-time switch that buy nothing here.
-- **Evidence.** 400 trials, 100 at each of 4, 6, 8 and 10 dB, 5 s each, every channel parameter drawn within §1 of `native/validation/lock_trials/PLAN_dttl_ber_5s.md`, seeds 980000 to 980099, DTTL from create: every trial synced, none after T0 = 1.333 s, the median sync time was 0.33 to 0.42 s, and no frame was lost (`validate_payload_ber_trial` per trial, `native/validation/lock_trials/summarize_payload_ber.py` over the records). Those records came from an experimental build; the acceptance on the shipped build is the same sweep, with never-synced = 0, lost frames = 0 and the 4 dB sync time's 95th percentile under T0.
+
+- **Evidence.** 400 trials, 100 at each of 4, 6, 8 and 10 dB, 5 s each, every channel parameter drawn within §1 of `native/validation/lock_trials/PLAN_dttl_ber_5s.md`, seeds 980000 to 980099, DTTL from create: every trial synced, none after T0 = 1.333 s, the median sync time was 0.33 to 0.42 s, and no frame was lost (`validate_payload_ber_trial` per trial, `native/validation/lock_trials/summarize_payload_ber.py` over the records). The same 400 trials on the shipped build (3034d2d3e, swiftgo-ai9465) give per-trial records byte-identical to them: never-synced 0 and lost frames 0 at every Es/N0, and the sync time's 95th percentile 0.584 s at 4 dB (maximum 0.635 s), 0.500, 0.409 and 0.389 s at 6, 8 and 10 dB, all under T0.
+
+- **Recovery after the gap, measured.** That run's frame is a 275-symbol gap and 725 random symbols, with no acquisition sequence. On it the first 59 symbols after the gap are worse than the rest of the frame, and at 4 and 6 dB the intervals do not overlap:
+
+    | Es/N0 | first 59 [95% CI]          | rest [95% CI]              | ratio          |
+    | ----- | -------------------------- | -------------------------- | -------------- |
+    | 4 dB  | 0.0277 [0.0261, 0.0294]    | 0.0216 [0.0213, 0.0219]    | 1.28           |
+    | 6 dB  | 0.00695 [0.0062, 0.00769]  | 0.00536 [0.0052, 0.00553]  | 1.30           |
+    | 8 dB  | 9.49e-4 [6.95e-4, 1.22e-3] | 6.62e-4 [6.01e-4, 7.27e-4] | 1.43           |
+    | 10 dB | 1.69e-5 [0, 5.08e-5]       | 3.0e-5 [1.8e-5, 4.35e-5]   | too few errors |
+
+    So the recovery criterion is not met on a frame without an acquisition sequence: coasting through 275 symbols costs about 0.5 dB of Es/N0 over the first decay time at 4 dB when nothing pulls the loop back before the data. On the 415.1 period a user sends, the gap is followed by the 128-symbol dot pattern; on five 20 s trials at 4 dB the first 59 symbols of its TC frame are no worse than the rest (ratio 0.35 to 0.88), and with the dot pattern sent as zeros they are (0.91 to 1.43; [#3584](https://github.com/doppler-dsp/doppler/pull/3584)). Whether "no hold, no special treatment" holds as it stands is decided by the 400-trial run on that frame.
+
 - **Interface.** `dp__mpsk_receiver_create_ted()` (`mpsk_receiver_private.h`) takes the detector; the async receiver passes `RATESYNC_TED_DTTL`. MpskReceiver's public creates build Gardner and have no `ted` by decision: a knob nobody is asked to turn is not built.
 
 **4. The gap: no timing information, and DTTL's error is sparse there.**
@@ -2439,7 +2452,7 @@ It stays printed, and there is no run for it yet.
 
 - **Correction, recorded as ml-reviewer's:** QPSK's "0.5" in the review was `E|mid|²`, misread as the ratio. The H1 mean is `2/3` at every M for iid data, as §5's first bullet has it.
 
-- **No hold.** A transition-free stretch carries no timing information, so a detector that reads transitions (this statistic, and the DTTL error itself) has nothing to say there. The loop needs no special case for it: DTTL's error is zero on equal decisions (§4), so the loop carries its state through the stretch, and the next frame's acquisition sequence (128 alternating symbols) pulls it back before the frame. A dip of this statistic inside the stretch is expected, and nothing on this receiver acts on it.
+- **No hold.** A transition-free stretch carries no timing information, so a detector that reads transitions (this statistic, and the DTTL error itself) has nothing to say there. The loop needs no special case for it: DTTL's error is zero on equal decisions (§4), so the loop carries its state through the stretch, and the next frame's acquisition sequence (128 alternating symbols) pulls it back before the frame. §3 gives what is measured of that pull-back so far, and the run that decides it. A dip of this statistic inside the stretch is expected, and nothing on this receiver acts on it.
 
 - **What acts on a lock flag here.** The release clock (`async-dsss-receiver.md` §10) reads the symbol lock, a power-weighted `cos 2φ` (a carrier-phase lock), and, without reacquire, the Dll's code lock. Neither depends on data transitions, so a transition-free stretch cannot release the receiver at any confirm time. RateSync's sync lock, the statistic above, is report-only on this receiver. Pinned: `_test_release_clock_ignores_constant_runs` in `test_async_dsss_receiver_core.c`, with frames 300 of 400 symbols constant and reacquire on; pointing the clock at the sync lock turns it red.
 

@@ -1,33 +1,33 @@
-# bank coverage: validate_async_dsss_receiver_pullin --fc {2.2,2.8} --esn0 10 --rate 0 --draws 16 --secs 3 --windows 25, at 3034d2d3e (DTTL timing) on swiftgo-ai9465
-# windows fc 2.2 esn0 10 rate 0 seed 1 lock_sym 266 h0 0 w 25: 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-# windows fc 2.2 esn0 10 rate 0 seed 2 lock_sym 665 h0 0 w 25: 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-# windows fc 2.2 esn0 10 rate 0 seed 3 lock_sym 266 h0 0 w 25: 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-# windows fc 2.2 esn0 10 rate 0 seed 4 lock_sym 532 h0 0 w 25: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-# windows fc 2.2 esn0 10 rate 0 seed 5 lock_sym 266 h0 0 w 25: 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-# windows fc 2.2 esn0 10 rate 0 seed 6 lock_sym 266 h0 0 w 25: 1 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0
-# windows fc 2.2 esn0 10 rate 0 seed 7 lock_sym 266 h0 0 w 25: 8 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-# windows fc 2.2 esn0 10 rate 0 seed 8 lock_sym 931 h0 0 w 25: 4 3 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-# windows fc 2.2 esn0 10 rate 0 seed 9 lock_sym 532 h0 0 w 25: 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-# windows fc 2.2 esn0 10 rate 0 seed 10 lock_sym 532 h0 0 w 25: 8 8 0 0 0 0 0 0 0 1 1 0 0 0 0 0 0 0 0 0
-# windows fc 2.2 esn0 10 rate 0 seed 11 lock_sym 399 h0 0 w 25: 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-# windows fc 2.2 esn0 10 rate 0 seed 12 lock_sym 266 h0 0 w 25: 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-# windows fc 2.2 esn0 10 rate 0 seed 13 lock_sym 400 h0 0 w 25: 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-# windows fc 2.2 esn0 10 rate 0 seed 14 lock_sym 266 h0 0 w 25: 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-# windows fc 2.2 esn0 10 rate 0 seed 15 lock_sym 266 h0 0 w 25: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-# windows fc 2.2 esn0 10 rate 0 seed 16 lock_sym 266 h0 0 w 25: 8 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-# windows fc 2.8 esn0 10 rate 0 seed 1 lock_sym 532 h0 0 w 25: 1 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0
-# windows fc 2.8 esn0 10 rate 0 seed 2 lock_sym 399 h0 0 w 25: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-# windows fc 2.8 esn0 10 rate 0 seed 3 lock_sym 665 h0 0 w 25: 3 0 0 0 0 0 0 4 5 10 5 5 3 1 1 0 0 0 0 0
-# windows fc 2.8 esn0 10 rate 0 seed 4 lock_sym 798 h0 0 w 25: 5 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 4
-# windows fc 2.8 esn0 10 rate 0 seed 5 lock_sym 266 h0 0 w 25: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-# windows fc 2.8 esn0 10 rate 0 seed 6 lock_sym 798 h0 0 w 25: 13 14 9 15 17 9 12 15 2 0 0 0 0 0 0 0 0 0 0 5
-# windows fc 2.8 esn0 10 rate 0 seed 7 lock_sym 266 h0 0 w 25: 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-# windows fc 2.8 esn0 10 rate 0 seed 8 lock_sym 532 h0 0 w 25: 0 0 0 0 0 0 1 2 1 0 0 0 0 0 0 0 0 0 0 0
-# windows fc 2.8 esn0 10 rate 0 seed 9 lock_sym 267 h0 0 w 25: 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-# windows fc 2.8 esn0 10 rate 0 seed 10 lock_sym 665 h0 0 w 25: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-# windows fc 2.8 esn0 10 rate 0 seed 11 lock_sym 533 h0 0 w 25: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-# windows fc 2.8 esn0 10 rate 0 seed 12 lock_sym 399 h0 0 w 25: 1 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-# windows fc 2.8 esn0 10 rate 0 seed 13 lock_sym 266 h0 0 w 25: 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-# windows fc 2.8 esn0 10 rate 0 seed 14 lock_sym 931 h0 0 w 25: 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-# windows fc 2.8 esn0 10 rate 0 seed 15 lock_sym 798 h0 0 w 25: 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-# windows fc 2.8 esn0 10 rate 0 seed 16 lock_sym 266 h0 0 w 25: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+# bank coverage: validate_async_dsss_receiver_pullin --fc {2.2,2.8} --esn0 10 --rate 0 --draws 16 --secs 3 --windows 25, at 215086d6a on swiftgo-ai9465
+# windows fc 2.2 esn0 10 rate 0 seed 1 lock_sym 266 h0 0 w 25: 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+# windows fc 2.2 esn0 10 rate 0 seed 2 lock_sym 665 h0 0 w 25: 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+# windows fc 2.2 esn0 10 rate 0 seed 3 lock_sym 266 h0 0 w 25: 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+# windows fc 2.2 esn0 10 rate 0 seed 4 lock_sym 532 h0 0 w 25: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+# windows fc 2.2 esn0 10 rate 0 seed 5 lock_sym 266 h0 0 w 25: 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+# windows fc 2.2 esn0 10 rate 0 seed 6 lock_sym 266 h0 0 w 25: 1 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+# windows fc 2.2 esn0 10 rate 0 seed 7 lock_sym 266 h0 0 w 25: 8 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+# windows fc 2.2 esn0 10 rate 0 seed 8 lock_sym 931 h0 0 w 25: 4 3 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+# windows fc 2.2 esn0 10 rate 0 seed 9 lock_sym 532 h0 0 w 25: 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+# windows fc 2.2 esn0 10 rate 0 seed 10 lock_sym 532 h0 0 w 25: 8 8 0 0 0 0 0 0 0 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+# windows fc 2.2 esn0 10 rate 0 seed 11 lock_sym 399 h0 0 w 25: 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+# windows fc 2.2 esn0 10 rate 0 seed 12 lock_sym 266 h0 0 w 25: 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+# windows fc 2.2 esn0 10 rate 0 seed 13 lock_sym 400 h0 0 w 25: 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+# windows fc 2.2 esn0 10 rate 0 seed 14 lock_sym 266 h0 0 w 25: 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+# windows fc 2.2 esn0 10 rate 0 seed 15 lock_sym 266 h0 0 w 25: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+# windows fc 2.2 esn0 10 rate 0 seed 16 lock_sym 266 h0 0 w 25: 8 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+# windows fc 2.8 esn0 10 rate 0 seed 1 lock_sym 532 h0 0 w 25: 1 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+# windows fc 2.8 esn0 10 rate 0 seed 2 lock_sym 399 h0 0 w 25: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+# windows fc 2.8 esn0 10 rate 0 seed 3 lock_sym 665 h0 0 w 25: 3 0 0 0 0 0 0 4 5 10 5 5 3 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+# windows fc 2.8 esn0 10 rate 0 seed 4 lock_sym 798 h0 0 w 25: 5 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 4 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+# windows fc 2.8 esn0 10 rate 0 seed 5 lock_sym 266 h0 0 w 25: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+# windows fc 2.8 esn0 10 rate 0 seed 6 lock_sym 798 h0 0 w 25: 13 14 9 15 17 9 12 15 2 0 0 0 0 0 0 0 0 0 0 5 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+# windows fc 2.8 esn0 10 rate 0 seed 7 lock_sym 266 h0 0 w 25: 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+# windows fc 2.8 esn0 10 rate 0 seed 8 lock_sym 532 h0 0 w 25: 0 0 0 0 0 0 1 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+# windows fc 2.8 esn0 10 rate 0 seed 9 lock_sym 267 h0 0 w 25: 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+# windows fc 2.8 esn0 10 rate 0 seed 10 lock_sym 665 h0 0 w 25: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+# windows fc 2.8 esn0 10 rate 0 seed 11 lock_sym 533 h0 0 w 25: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+# windows fc 2.8 esn0 10 rate 0 seed 12 lock_sym 399 h0 0 w 25: 1 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+# windows fc 2.8 esn0 10 rate 0 seed 13 lock_sym 266 h0 0 w 25: 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+# windows fc 2.8 esn0 10 rate 0 seed 14 lock_sym 931 h0 0 w 25: 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 3 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+# windows fc 2.8 esn0 10 rate 0 seed 15 lock_sym 798 h0 0 w 25: 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+# windows fc 2.8 esn0 10 rate 0 seed 16 lock_sym 266 h0 0 w 25: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0

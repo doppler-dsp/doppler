@@ -4083,10 +4083,11 @@ validate-py: ## Regenerate the Python validation reports only (VALIDATORS=<valid
 	    $(UV) run python $$v || exit 1; \
 	 done
 
-# The AsyncDsssReceiver certification commits its two full sweeps as
-# data/sweep.txt (lock and EVM, about 45 s) and data/ber_sweep.txt (the error
-# rate against the BPSK bound, about 30 s) and renders them, never re-running
-# them on a push. This re-runs both on purpose, after the receiver, a harness
+# The AsyncDsssReceiver certification commits its full sweeps as
+# data/sweep.txt (lock and EVM), data/ber_sweep.txt (the error rate against
+# the BPSK bound), data/loss_sweep.txt and data/pullin_windows.txt, and
+# renders them, never re-running them on a push: 2770 s in all on
+# swiftgo-ai9465, 20 cores, 2026-12-07, most of it the lock harness. This re-runs both on purpose, after the receiver, a harness
 # or the toolchain changes, then the report. It needs `make build` first: the
 # sweeps are the C harnesses'.
 validate-async-receiver-sweep: ## Re-run the AsyncDsssReceiver certification's full sweeps into its data/, then its report
@@ -4094,8 +4095,8 @@ validate-async-receiver-sweep: ## Re-run the AsyncDsssReceiver certification's f
 
 # The AsyncDsssPool certification commits its full ghost sweep as
 # data/forced.csv, data/second.csv and data/alone.csv (twenty draws a cell,
-# both carriers; about 4 minutes in 8 shards) and renders them, never
-# re-running them on a push. This re-runs it on purpose, after the pool, the
+# both carriers; 502 s in 8 shards on swiftgo-ai9465, 20 cores,
+# 2026-12-07) and renders them, never re-running them on a push. This re-runs it on purpose, after the pool, the
 # receiver, the harness or the toolchain changes, then the report. It needs
 # `make build` first: the sweep is the C harness's.
 validate-async-pool-sweep: ## Re-run the AsyncDsssPool certification's full ghost sweep into its data/, then its report

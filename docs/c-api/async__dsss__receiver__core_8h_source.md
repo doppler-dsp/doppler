@@ -103,8 +103,8 @@ extern "C"
 #define ASYNC_DSSS_RX_REFINE_DLL_SPACING 0.5
   /* The demodulator, MpskReceiver, as the track chain builds it: its
    * carrier loop's bn (symbol-rate normalised) and damping, its timing
-   * loop's bn (chosen on steady-state EVM, see the build site in
-   * async_dsss_receiver_core.c), its lock threshold, and MpskReceiver's
+   * loop's bn (see the build site in async_dsss_receiver_core.c), its lock
+   * threshold, and MpskReceiver's
    * default RRC arguments, which the integrate-and-dump pulse does not
    * read. Named once so a harness that builds the same demodulator alone
    * (native/validation/async_dsss_receiver_loss.c) cannot drift from it. */

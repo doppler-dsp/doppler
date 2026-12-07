@@ -5005,7 +5005,9 @@ class AsyncDsssPool:
         The rate of the samples pushed, Hz: any ratio to chip_rate of at least
         one, or 0 for two samples a chip (AsyncDsssReceiver's).
     m : int, default 2
-        PSK order.
+        PSK order: 2 or 4. 8 is refused, as by dp_async_dsss_receiver_create():
+        its DTTL timing decides each rail by its sign, which is not the 8PSK
+        decision.
     cn0_dbhz : float, default 55.0
         Design C/N0, dB-Hz.
     pfa : float, default 1e-3

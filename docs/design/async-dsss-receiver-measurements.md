@@ -2370,9 +2370,9 @@ On paper.
 
 It stays printed, and there is no run for it yet.
 
-### D9, the timing loop on DTTL and the sync lock for it (proposed, not built; design only, 2026-12-05)
+### D9, the timing loop on DTTL and the sync lock for it
 
-**Status.** Design for review. ml-reviewer clears the math before any code. Nothing here is built, run or pinned. The receiver is BPSK, maybe QPSK (owner scope, 2026-12-05). Floor numbers are BPSK; QPSK appears only where it costs nothing.
+**Status.** The timing loop is built: the async receiver's demodulator runs DTTL from create (§3), with the m = 8 refusal (§1) and the detector packed in the state blob as a reject key. The sync-lock sizing (§5) is design: RateSync's sync lock is report-only on this receiver, so nothing acts on it yet. The receiver is BPSK, maybe QPSK (owner scope, 2026-12-05). Floor numbers are BPSK; QPSK appears only where it costs nothing.
 
 **1. The timing detector: DTTL, the standard choice.**
 
@@ -2388,12 +2388,11 @@ It stays printed, and there is no run for it yet.
 - **Carrier phase.** The decisions come after the front-end carrier loop, so the gain also carries the carrier's residual phase `φ`: the decision is right for `|φ| < π/2` for BPSK, and the slope averages over `φ`. The prediction uses `φ`'s rms as the receiver measures it (`rx.phase.car` against truth), not zero phase.
 - **Pull-in range, BPSK, noiseless.** The rectangle's I&D gives the on-sample `a_k(1 − |e|) + a_{k±1}|e|`, whose sign is `a_k` for `|e| < ½` symbol. The decision and the error's sign are right for `|e| < 0.499` symbol (computed; pinned in C with a sabotage on the decision threshold).
 
-**3. Run from the start or after the flags: after the flags, the standard practice.**
+**3. DTTL from create, no handover.**
 
-- **DTTL from the start is wrong.** Before carrier lock the decisions are wrong for `|φ| > 90°` (BPSK), so the DD error's sign is wrong and the loop walks away from the symbol.
-- **So the standard practice is what this design takes.** Acquisition, and tracking on the sampled-arm Gardner (today's `RATESYNC_TED_GARDNER`, which needs no decisions), until the carrier and code flags are up; then DTTL. The gate is the flags the receiver already has.
-- **The handover is derived as necessary, and its value is measured (#877).** A DD carrier handover moved 99 % of the recovered symbols and changed the symbol error rate by a factor 0.9999 (t = 0.28): it bought nothing. The timing handover's prediction to test is the strobe timing error's sd after the handover against before, at the floor. If the prediction fails, DTTL is not adopted and the loop stays on Gardner.
-- **Plumbing.** `ted` stays a create argument for the pre-lock detector. The handover needs a setter for `ted` on the RateSync loop, which RateSync does not have yet. The handover changes `ted` at run time, so `ted` is a mutator's value: it goes in the blob (`state-serialization.md`, "What goes in the blob", #2022), and `set_state` restores it. The create-time arm and bank stay reject keys. `test_mutator_state.py` covers the mutator.
+- **The loop runs DTTL from its first symbol.** The demodulator's timing loop sits after the despread, behind the pre-despread carrier loop (loop 1), which removes the carrier before any symbol reaches it. So the decisions DTTL reads are good from the demodulator's first symbols, and a Gardner acquisition stage with a handover would be a second detector and a run-time switch that buy nothing here.
+- **Evidence.** 400 trials, 100 at each of 4, 6, 8 and 10 dB, 5 s each, every channel parameter drawn within §1 of `native/validation/lock_trials/PLAN_dttl_ber_5s.md`, seeds 980000 to 980099, DTTL from create: every trial synced, none after T0 = 1.333 s, the median sync time was 0.33 to 0.42 s, and no frame was lost (`validate_payload_ber_trial` per trial, `native/validation/lock_trials/summarize_payload_ber.py` over the records). Those records came from an experimental build; the acceptance on the shipped build is the same sweep, with never-synced = 0, lost frames = 0 and the 4 dB sync time's 95th percentile under T0.
+- **Interface.** `dp__mpsk_receiver_create_ted()` (`mpsk_receiver_private.h`) takes the detector; the async receiver passes `RATESYNC_TED_DTTL`. MpskReceiver's public creates build Gardner and have no `ted` by decision: a knob nobody is asked to turn is not built.
 
 **4. The gap: no timing information, and DTTL's error is sparse there.**
 
@@ -2402,7 +2401,7 @@ It stays printed, and there is no run for it yet.
 - Gardner's in-gap error is noise-driven on every symbol.
 - **Prediction (refutable).** The end-of-gap rms timing error under DTTL is far below Gardner's. It is predicted from the integrator state at the gap's start and the in-gap decision-error rate, with the machinery the in-situ rule's M1 uses. Refuted if DTTL's end-of-gap rms is not far below Gardner's. The criterion is written before the run, and the stimulus caveat stands: fixed 275-in-1,000 window, i.i.d. data, static offset.
 
-**5. The sync lock: the statistic, the hold, and the H0 both ways.**
+**5. The sync lock: the statistic and the H0 both ways.**
 
 - **Statistic.** The per-symbol term `2(|on|² − |mid|²) / (|on|² + |mid|²)`, averaged over the block (RateSync's mean of per-symbol ratios, not a ratio of sums: §5 below). The lock flag is not the timing error, so DTTL does not change it.
 
@@ -2438,30 +2437,11 @@ It stays printed, and there is no run for it yet.
 
 - **The signal-present, timing-unlocked H0, by the band.** The noiseless `μ(e)` of §5's table (BPSK, random data, `e` in symbols from the symbol centre) crosses the threshold 0.2637 at `|e| ≈ 0.165`. The flag is designed to read "locked" for `|e|` up to that edge. At `|e| = 0.25`, where the noiseless mean is zero, the per-decision probability of crossing the threshold is the false-lock figure: `P(block mean ≥ 0.2637 | mean 0)`, which is `9.8 × 10⁻⁴` with the H0 variance and `2.0 × 10⁻⁴` with the H1 variance. **These are Gaussian and use the noise variance at the decision, not the offset's own; the offset Monte Carlo that pins them is open.**
 
-- **The hold, from the block's own decisions (no frame or gap detector), at `B = 126`.** The hold counts `N_c = #{k : d_k ≠ d_{k−1}}` over the block's `B − 1` adjacent pairs, inside the block only. A block edge's transition, between the previous block's last decision and this block's first, is not counted; the next block's count does not see it. Decisions are `d_k = a_k ⊕ e_k`, with `e_k` iid Bernoulli(`P_e`). In a gap `a_k` is constant, so `N_c = #{k : e_k ≠ e_{k−1}}`: an isolated error makes two flips, so flips come in pairs. The count is exact from the two-state dynamic programme in `~/rs-lock-explore-2026-12-05/hold_gate/flips_core.py`. The independent binomial is not used: it ignores the pairing and overstates the tail.
-
-- **Straddling blocks may hold.** A block that straddles a gap edge has a count between the gap and data cases, so the hold may or may not vote on it. That is intended: thin evidence holds. A hold at a gap edge is not a miss against the 1e-6 data-block target, which applies to blocks wholly data.
-
-- **`k = 19`, the architect's choice, with its Pe ceiling as the condition.** The targets are a false update on a gap block of at most `α = 5 × 10⁻⁴`, and a data-block miss of at most `10⁻⁶`. The smallest `k` meeting `α` at the predicted `P_e = 1.90 × 10⁻²` is `k = 17` (`4.43 × 10⁻⁴`), but its margin is thin: it meets `α` only up to `P_e = 1.93 × 10⁻²`, 1.7 % above the prediction, and the prediction rests on the unmeasured 5.6° carrier residual. A target met only at a predicted point is not met. So **`k = 19`**: `P(N_c ≥ 19 | gap) = 8.46 × 10⁻⁵` at `P_e = 1.90 × 10⁻²` and `7.11 × 10⁻⁵` at the ideal `1.86 × 10⁻²`, and it meets `α` up to a **`P_e` ceiling of `2.38 × 10⁻²`**. The data side is negligible (`N_c` has mean 63 at `B = 126`).
-
-- **The condition.** The gate holds at `k = 19` while the measured carrier residual `rx.phase.car` gives a `P_e` below the ceiling. The ceiling is re-checked when `rx.phase.car` is measured; a measured `P_e` above `2.38 × 10⁻²` means the gate is not sized for the receiver and must be re-derived.
-
-- **Parity.** Flips pair, so `N_c` is mostly even: the step from `k = 17` to `18` is small, and `18` is not a new threshold. `19` is the next pair step above `17`; `k = 18` is not taken on purpose.
-
-- **Monte Carlo pin, `B = 126`, `k = 19`, `P_e = 1.90 × 10⁻²`, 10⁷ blocks each (`~/rs-lock-explore-2026-12-05/hold_gate/mc_hold.py`, seed 20261210):**
-
-    | block             | Monte Carlo              | 95 % interval       | exact Markov | target     |
-    | ----------------- | ------------------------ | ------------------- | ------------ | ---------- |
-    | gap, false update | 8.730 × 10⁻⁵ (873 / 10⁷) | [8.16, 9.33] × 10⁻⁵ | 8.462 × 10⁻⁵ | ≤ 5 × 10⁻⁴ |
-    | data, miss        | 0 (0 / 10⁷)              | [0, 3.7 × 10⁻⁷]     | ≈ 0          | ≤ 10⁻⁶     |
-
-    The exact figure lies inside the gap interval.
-
-- **Pin in the implementation plan.** The Monte Carlo above becomes a C test in the implementation phase: the false-update and miss rates at `k = 19`, `B = 126`, against the exact Markov figures, at a fixed seed and a stated interval. A sabotage (independent flips, or `k = 17`) must turn it red. The primitive that computes it is specified in §5's scope below, not here.
-
 - **Correction, recorded as ml-reviewer's:** QPSK's "0.5" in the review was `E|mid|²`, misread as the ratio. The H1 mean is `2/3` at every M for iid data, as §5's first bullet has it.
 
-- **Order of the gates.** A timing-unlocked block has random decisions, so its `N_c` looks like a data block and passes the hold. The sync statistic then decides. The hold asks whether there is transition content; the statistic asks whether the timing is right.
+- **No hold.** A transition-free stretch carries no timing information, so a detector that reads transitions (this statistic, and the DTTL error itself) has nothing to say there. The loop needs no special case for it: DTTL's error is zero on equal decisions (§4), so the loop carries its state through the stretch, and the next frame's acquisition sequence (128 alternating symbols) pulls it back before the frame. A dip of this statistic inside the stretch is expected, and nothing on this receiver acts on it.
+
+- **What acts on a lock flag here.** The release clock (`async-dsss-receiver.md` §10) reads the symbol lock, a power-weighted `cos 2φ` (a carrier-phase lock), and, without reacquire, the Dll's code lock. Neither depends on data transitions, so a transition-free stretch cannot release the receiver at any confirm time. RateSync's sync lock, the statistic above, is report-only on this receiver. Pinned: `_test_release_clock_ignores_constant_runs` in `test_async_dsss_receiver_core.c`, with frames 300 of 400 symbols constant and reacquire on; pointing the clock at the sync lock turns it red.
 
 - **H0, both ways.**
 
@@ -2489,7 +2469,6 @@ It stays printed, and there is no run for it yet.
 - DTTL's slope factor against Monte Carlo at 3.37, 4 and 10 dB, BPSK, with QPSK where it costs nothing.
 - The noiseless pull-in: decisions right for `|e| < ½`, pinned in C with a sabotage on the decision threshold.
 - The H1 mean `2p/(2 − p)` at `p = 0, 0.27, 0.5, 1`, and 2/3 at random data for QPSK.
-- A gap block in a constant run never votes; the sabotage counts it as a miss and the test goes red.
 - The ρ = ½ H0 quantile by Monte Carlo at Pfa 10⁻³, with a fixed seed.
 - The `m = 8` refusal, with its sabotage.
 - The end-of-gap rms prediction (§4), with the refutation criterion written first.

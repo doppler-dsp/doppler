@@ -37,7 +37,7 @@ renders its sweep and asserts nothing on it. The findings and the executive
 summary quote them, computed from those files, never typed.
 `make validate-async-receiver-sweep` refreshes all three on purpose.
 
-**Scope: BPSK.** The receiver accepts m = 2, 4 or 8; the owner scoped this
+**Scope: BPSK.** The receiver accepts m = 2 or 4; the owner scoped this
 certification to BPSK (2026-10-19), and the test library spreads BPSK only,
 so m = 4 and 8 are not certified here.
 

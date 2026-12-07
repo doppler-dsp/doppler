@@ -2407,6 +2407,17 @@ It stays printed, and there is no run for it yet.
 
 - **A whole-symbol slip is reported by nothing.** With the timing integrator offset by 0.3 symbol over the gap of each frame without an acquisition sequence (`validate_payload_ber_trial --fc 2.2 --seed 980006 --esn0 4 --secs 20 --gap-kick 0.3`), the demodulator emits an extra symbol seven times in 20 s, read from the strobe-time probe `rx.sym.t` against the truth; the sync flag reads locked throughout, because the symbol lock's statistic (cos 2φ) is the same one symbol later.
 
+- **What the gap puts on the timing loop.** Across a 275-symbol code-only gap the DTTL sees no transitions, so the strobe carries the loop's rate error for the whole gap. Measured undisturbed on the 415.1 period with its dot pattern, as the strobe's displacement across each scored gap in symbols (`run_payload_ber_shard.sh OUT 980000 980039` with `SECS=20`, then `summarize_payload_ber.py OUT`, the `gap_drift` column; dfdd279fa on cachyos-x8664-ai465, 20 seeds a carrier):
+
+    | Es/N0 | 2.2 GHz, rms / max | 2.8 GHz, rms / max |
+    | ----- | ------------------ | ------------------ |
+    | 4 dB  | 0.090 / 0.283      | 0.087 / 0.241      |
+    | 6 dB  | 0.077 / 0.230      | 0.072 / 0.211      |
+    | 8 dB  | 0.069 / 0.192      | 0.062 / 0.202      |
+    | 10 dB | 0.060 / 0.181      | 0.054 / 0.184      |
+
+    The symbol clock's own motion over a gap is not in it: R_env (11 Hz/s) over 275 symbols moves the strobe 6.3e-8 symbol at 2.2 GHz. In those 160 trials nothing slipped, and at 4 dB 38 of 40 recovered after the gap and 2 were degraded (first 59 over 1.5 times the rest).
+
 - **Interface.** `dp__mpsk_receiver_create_ted()` (`mpsk_receiver_private.h`) takes the detector; the async receiver passes `RATESYNC_TED_DTTL`. MpskReceiver's public creates build Gardner and have no `ted` by decision: a knob nobody is asked to turn is not built.
 
 **4. The gap: no timing information, and DTTL's error is sparse there.**

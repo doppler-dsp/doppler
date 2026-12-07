@@ -714,6 +714,16 @@ add_test(NAME payload_ber_polarity_pre_decl
                  --esn0 10 --secs 4 --noiseless --no-reference
                  --assert-inverted-at-lock --assert-pre-decl 1
                  --assert-lost 0)
+# The lock-time lag is searched over the first second after lock. Seed
+# 980021 at 2.8 GHz starts inverted and declares upright 0.47 s into that
+# second, so one signed sum over the window cancels at the true lag and a
+# wrong one wins; the lag search takes the agreement's magnitude on each
+# side of the declaration (agree_split). The failing case is the one sum:
+# lag 1421, its scored frame lost at 1404 errors of 1880.
+add_test(NAME payload_ber_polarity_window
+         COMMAND validate_payload_ber_trial --fc 2.8 --seed 980021 --esn0 10
+                 --secs 5 --noiseless --assert-inverted-at-lock
+                 --assert-lost 0)
 # The recovery gates (plan §3, amendment D), on the four verdicts:
 # slipped (any whole-symbol slip in a scored period, from the strobe trace),
 # destroyed (the rest of the TC frames over the sound bound), degraded (the
@@ -747,6 +757,7 @@ set_tests_properties(payload_ber_mapping_clean payload_ber_mapping_slip
                      payload_ber_mapping_late_slip
                      payload_ber_polarity_declared
                      payload_ber_polarity_pre_decl
+                     payload_ber_polarity_window
                      payload_ber_recovery payload_ber_gap_kick
                      payload_ber_slip_count payload_ber_slip_none
     PROPERTIES ENVIRONMENT "LT_HARNESS_SHA=ctest;LT_BUILD_SHA=ctest;LT_HOST=ctest")

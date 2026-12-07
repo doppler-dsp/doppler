@@ -2269,10 +2269,16 @@ typedef enum
    *
    * @param state       Must be non-NULL.
    * @param window_len  Code-only symbols at a frame's start: 0 switches the
-   *                    reference off (the default); otherwise 2 or more.
-   *                    The 415 frame passes DP_CCSDS_415_CODE_ONLY_SYM.
-   * @return `DP_OK`, or `DP_ERR_INVALID` for a window of 1 or a threshold
-   *         no transition count meets (nothing is changed then).
+   *                    reference off (the default). Otherwise the window
+   *                    must pass the transition threshold at its span,
+   *                    min(window_len, 126), so not every value is taken:
+   *                    1 is refused, and so is any window below 38. Above
+   *                    that, 40 and 42 are refused too, because no transition
+   *                    count meets the target at those spans, and 38, 39, 41
+   *                    and 43 to 69 are taken. The 415 frame passes
+   *                    DP_CCSDS_415_CODE_ONLY_SYM (275).
+   * @return `DP_OK`, or `DP_ERR_INVALID` for a refused window (nothing is
+   *         changed then, and window_len keeps its last accepted value).
    */
   int dp_async_dsss_receiver_configure_reference (
       dp_async_dsss_receiver_state_t *state, size_t window_len);

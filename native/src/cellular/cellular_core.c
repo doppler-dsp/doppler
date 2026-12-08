@@ -140,10 +140,11 @@ lte_grid (grid_t *g, uint32_t n_rb, uint32_t cell_id, uint32_t cs)
         put (g, sync_sym[s], i, edge ? CELLULAR_RE_FIXED : CELLULAR_RE_STANDIN,
              0.0f);
       }
-  /* Reserved zeros: a control symbol at a subframe's start leaves CRS port
-     1's elements empty, and PBCH skips ports 0..3's (symbols 0 and 1 of
-     slot 1): k mod 3 = v_shift mod 3 covers both v = 0 and v = 3. Port 0's
-     own are overwritten by its pilot below. */
+  /* Reserved zeros, as a subcarrier class: every i with i mod 3 = v_shift
+     mod 3 on a subframe's first control symbol, and on PBCH's symbols 0
+     and 1 of slot 1. That class is every CRS position at v = 0 and v = 3
+     (6.10.1.2), so it covers ports 0 to 3 at once. Port 0's elements in
+     it are overwritten by its pilot below; the rest stay zero. */
   for (uint32_t i = 0; i < n_occ; i++)
     if (i % 3u == vshift % 3u)
       {

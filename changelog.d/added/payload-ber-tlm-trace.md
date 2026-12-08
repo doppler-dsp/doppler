@@ -1,0 +1,1 @@
+- `payload_ber_trial --tlm-trace FILE` files every telemetry record the receiver delivers, through `dp_tlm_capture`, with the lock rules it decides by in `FILE-rules`; `scripts/plot_capture.py` plots it, and `--vline-stagger` and `--panel-in` keep close marks and a tall all-probes figure readable.

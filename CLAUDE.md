@@ -36,6 +36,10 @@ principles, copied from between the page's markers:
 1. **It just works with the least input.** Every knob stays, behind that.
 1. **A deviation is declared.** Skipping a row is allowed; skipping it
     silently is not.
+1. **An unexplained event is instrumented first.** One run with every
+    probe captured and plotted, and a probe added where the plots leave a
+    gap. Then it is explained, or filed as a non-blocking issue with what
+    was measured, and the work moves on.
 
 <!-- spine-principles:end -->
 

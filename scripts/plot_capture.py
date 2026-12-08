@@ -277,6 +277,15 @@ def main(argv=None):
         "time stay readable (default 1: one row)",
     )
     ap.add_argument(
+        "--panel-in",
+        type=float,
+        default=1.9,
+        metavar="IN",
+        help="the height of one panel, inches (default 1.9). An all-probes "
+        "figure of 69 panels at 1.05 in is 7,966 px at 110 dpi, under the "
+        "8,000 px a side that a chat accepts",
+    )
+    ap.add_argument(
         "--caption", metavar="TEXT", help="one caption under the figure"
     )
     ap.add_argument(
@@ -394,7 +403,7 @@ def main(argv=None):
     fig, axes = plt.subplots(
         len(names),
         1,
-        figsize=(10, 1.9 * len(names)),
+        figsize=(10, args.panel_in * len(names)),
         sharex=True,
         squeeze=False,
     )

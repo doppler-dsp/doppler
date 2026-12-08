@@ -1,5 +1,5 @@
 /*
- * test_wfm_core.c — the wfm module's eleven free functions.
+ * test_wfm_core.c — the wfm module's free functions.
  *
  * The constellation maps, the link-budget conversions, the CRC, the two
  * pulse shapes and the DSSS spreader. Several of these are the kind of
@@ -16,9 +16,11 @@
  */
 #include "doppler/dp_complex.h"
 #include "doppler/wfm/wfm_core.h"
+#include "doppler/wfm/wfm_dsp.h"
 #include "dp_test.h"
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 int
@@ -240,6 +242,108 @@ main (void)
           acc += out[s * sf + c] * (code[c] ? -1.0f : 1.0f);
         DP_CHECK (cabsf (acc / (float)sf - syms[s]) < 1e-6f);
       }
+  }
+
+  /* ── zadoff_chu: CAZAC at both parities, the LTE PSS, the phase ──── */
+  {
+    /* Zero periodic autocorrelation at every nonzero lag, which is what a
+       preamble is for. Both parities, because the definition differs: an
+       odd length takes n (n + 1), an even one n^2. The control is the odd
+       formula at an even length, which is NOT CAZAC, so the assertion can
+       fail. */
+    static const uint32_t roots[4][2]
+        = { { 25, 63 }, { 29, 63 }, { 34, 63 }, { 3, 128 } };
+    for (int r = 0; r < 4; r++)
+      {
+        const uint32_t u = roots[r][0], n_zc = roots[r][1];
+        float _Complex zc[128], wrong[128];
+        DP_REQUIRE (dp_wfm_zadoff_chu (u, n_zc, zc, 128, NULL) == n_zc);
+        double worst = 0.0, worst_wrong = 0.0;
+        for (uint32_t n = 0; n < n_zc; n++)
+          {
+            DP_CHECK (fabsf (cabsf (zc[n]) - 1.0f) < 1e-6f);
+            wrong[n] = (float _Complex)cexp (-I * M_PI * u * (double)n
+                                             * (double)(n + 1) / n_zc);
+          }
+        for (uint32_t lag = 1; lag < n_zc; lag++)
+          {
+            double _Complex a = 0.0, b = 0.0;
+            for (uint32_t n = 0; n < n_zc; n++)
+              {
+                a += zc[(n + lag) % n_zc] * conjf (zc[n]);
+                b += wrong[(n + lag) % n_zc] * conjf (wrong[n]);
+              }
+            worst       = fmax (worst, cabs (a) / n_zc);
+            worst_wrong = fmax (worst_wrong, cabs (b) / n_zc);
+          }
+        DP_CHECK (worst < 1e-5);
+        if (n_zc % 2 == 0) /* the control: n (n + 1) at an even length */
+          DP_CHECK (worst_wrong > 0.1);
+      }
+
+    /* The LTE primary sync signal as TS 36.211 6.11.1.1 prints it, in two
+       segments, IS the length-63 sequence with index 31 removed. */
+    float _Complex zc[63];
+    DP_REQUIRE (dp_wfm_zadoff_chu (29, 63, zc, 63, NULL) == 63);
+    double pss_err = 0.0;
+    for (int n = 0; n < 62; n++)
+      {
+        const double m
+            = n < 31 ? (double)n * (n + 1) : (double)(n + 1) * (n + 2);
+        const double _Complex d = cexp (-I * M_PI * 29.0 * m / 63.0);
+        pss_err = fmax (pss_err, cabs (zc[n < 31 ? n : n + 1] - d));
+      }
+    DP_CHECK (pss_err < 1e-6);
+
+    /* The phase holds at the end of a long sequence. Near a length of
+       2**20 the ratio of neighbors must be exp(-j pi u (2n + 2) / N) (odd
+       length), a small angle the reference computes exactly. The control is
+       the step of the next index, 2n + 4: about 4e-5 rad away, which the
+       1e-6 tolerance must reject. */
+    {
+      const uint32_t  N   = 1048573u; /* prime */
+      const uint32_t  u   = 7u;
+      float _Complex *big = malloc (N * sizeof *big);
+      DP_REQUIRE (big != NULL);
+      DP_REQUIRE (dp_wfm_zadoff_chu (u, N, big, N, NULL) == N);
+      double err = 0.0, err_wrong = 0.0;
+      for (uint32_t n = N - 64; n < N - 1; n++)
+        {
+          const double _Complex step
+              = cexp (-I * M_PI * u * (double)(2 * (uint64_t)n + 2) / N);
+          err = fmax (err, cabs ((double _Complex)big[n + 1]
+                                 - (double _Complex)big[n] * step));
+          const double _Complex step_wrong
+              = cexp (-I * M_PI * u * (double)(2 * (uint64_t)n + 4) / N);
+          err_wrong = fmax (err_wrong,
+                            cabs ((double _Complex)big[n + 1]
+                                  - (double _Complex)big[n] * step_wrong));
+        }
+      free (big);
+      DP_CHECK (err < 1e-6);
+      DP_CHECK (err_wrong > 1e-5);
+    }
+
+    /* Each refusal, by its reason; sizing refuses what rendering does. */
+    const char *why = NULL;
+    DP_CHECK (dp_wfm_zadoff_chu (25, 63, NULL, 0, NULL) == 63);
+    DP_CHECK (dp_wfm_zadoff_chu (0, 63, NULL, 0, &why) == 0 && why);
+    why = NULL;
+    /* 64 is coprime to 63, so only the root's bound refuses it */
+    DP_CHECK (dp_wfm_zadoff_chu (64, 63, NULL, 0, &why) == 0 && why
+              && strstr (why, "root is"));
+    why = NULL;
+    DP_CHECK (dp_wfm_zadoff_chu (21, 63, NULL, 0, &why) == 0 && why
+              && strstr (why, "factor"));
+    DP_CHECK (dp_wfm_zadoff_chu (1, 1, NULL, 0, NULL) == 0);
+    DP_CHECK (dp_wfm_zadoff_chu (1, WFM_ZADOFF_CHU_MAX + 1u, NULL, 0, NULL)
+              == 0);
+    DP_CHECK (dp_wfm_zadoff_chu (1, WFM_ZADOFF_CHU_MAX, NULL, 0, NULL)
+              == WFM_ZADOFF_CHU_MAX);
+    why = NULL;
+    DP_CHECK (dp_wfm_zadoff_chu (25, 63, zc, 62, &why) == 0 && why
+              && strstr (why, "output"));
+    DP_CHECK (dp_wfm_zadoff_chu (1, 2, zc, 2, NULL) == 2); /* the floor */
   }
 
   DP_TEST_END ("test_wfm_core");

@@ -63,6 +63,7 @@ from .wfm import (  # noqa: E402
     rrc_taps,
     wfm_awgn_amplitude,
     wfm_ebno_to_snr_db,
+    zadoff_chu,
 )
 from .wfm_reader import (  # noqa: E402
     ENDIAN,
@@ -131,4 +132,5 @@ __all__ = [
     "STAGE_CONV",
     "STAGE_INTERLEAVE",
     "STAGE_USER",
+    "zadoff_chu",
 ]

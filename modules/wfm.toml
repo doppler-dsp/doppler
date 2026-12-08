@@ -140,6 +140,24 @@ name = "spec"
 type = "const char *"
 
 [[module.wfm.functions]]
+name = "zadoff_chu"
+doc = "A Zadoff-Chu sequence: exp(-j pi u n (n + c) / n_zc) for n = 0 .. n_zc - 1, c = 1 at an odd length and 0 at an even one (3GPP's definition, TS 36.211 6.11.1.1). Unit magnitude, and zero periodic autocorrelation at every nonzero lag when u is coprime to n_zc. A root of 0, at least n_zc, or sharing a factor with it, and a length under 2 or over 2**20, raise ValueError with the reason. The LTE primary sync signal is the length-63 sequence with index 31 removed: np.delete(zadoff_chu(25, 63), 31)."
+return_type = "size_t"
+out_type = "float _Complex"
+variable_output = true
+out_size = "dp_wfm_zadoff_chu(u, n_zc, NULL, 0, NULL)"
+check_return = true
+why = true
+
+[[module.wfm.functions.params]]
+name = "u"
+type = "uint32_t"
+
+[[module.wfm.functions.params]]
+name = "n_zc"
+type = "uint32_t"
+
+[[module.wfm.functions]]
 name = "rrc_taps"
 doc = "Root-raised-cosine pulse-shaping taps (2*span*sps+1 unit-energy real float32 taps)."
 out_type = "float"

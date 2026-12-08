@@ -43,10 +43,10 @@ samples into a stream with a 1.5 kHz carrier offset, at 52 dB-Hz:
 ```python
 import numpy as np
 from doppler.acquire import BurstCapture
+from doppler.wfm import zadoff_chu
 
 fs = 1.0e6
-k = np.arange(127)
-zc = np.exp(-1j * np.pi * 5 * k * (k + 1) / 127).astype(np.complex64)
+zc = zadoff_chu(5, 127)                  # root 5, length 127
 
 # The scene: preamble x 8, then 2000 samples of payload, 300 samples in.
 rng = np.random.default_rng(1)
@@ -95,11 +95,11 @@ families at 127 samples:
 
 ```python
 from doppler.cvt import bin_to_nrz
-from doppler.wfm import PN, mls_poly
+from doppler.wfm import PN, mls_poly, zadoff_chu
 
 N = 127
 k = np.arange(N)
-zadoff_chu = np.exp(-1j * np.pi * 5 * k * (k + 1) / N).astype(np.complex64)
+zc = zadoff_chu(5, N)
 chirp = np.exp(1j * np.pi * k**2 / N).astype(np.complex64)
 qpsk = np.exp(1j * (np.pi / 2 * rng.integers(0, 4, N) + np.pi / 4)
               ).astype(np.complex64)
@@ -111,7 +111,7 @@ nrz = np.zeros(N, np.float32)
 bin_to_nrz(chips, nrz)
 pn = nrz.astype(np.complex64)
 
-for p in (zadoff_chu, chirp, qpsk, pn):
+for p in (zc, chirp, qpsk, pn):
     assert p.dtype == np.complex64 and p.size == N
 ```
 
@@ -131,7 +131,7 @@ relative to the peak) alongside the depth it chose:
 
 ```pycon
 >>> from doppler.correlation import Correlator
->>> for name, p in (("Zadoff-Chu", zadoff_chu), ("m-sequence (PN)", pn),
+>>> for name, p in (("Zadoff-Chu", zc), ("m-sequence (PN)", pn),
 ...                 ("chirp", chirp), ("random QPSK", qpsk)):
 ...     a = Correlator(p, framing="burst", reps=8, sample_rate=1e6,
 ...                    cn0_dbhz=54)
@@ -285,7 +285,7 @@ The Zadoff-Chu preamble above (`reps=8`, 1 MS/s):
 >>> for cn0 in (55, 52, 47):
 ...     with warnings.catch_warnings():
 ...         warnings.simplefilter("ignore")   # 47 dB-Hz warns: under-powered
-...         a = Correlator(zadoff_chu, framing="burst", reps=8,
+...         a = Correlator(zc, framing="burst", reps=8,
 ...                        sample_rate=1e6, cn0_dbhz=cn0)
 ...     print(f"{cn0} dB-Hz: depth {a.doppler_bins}, "
 ...           f"{a.doppler_res_hz:.0f} Hz, pd_burst {a.pd_burst:.2f}, "

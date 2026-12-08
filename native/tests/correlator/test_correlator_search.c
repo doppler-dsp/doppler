@@ -22,6 +22,7 @@
 #include "doppler/dp_complex.h"
 #include "doppler/dp_tlm/dp_tlm_core.h"
 #include "doppler/gold/gold_core.h"
+#include "doppler/wfm/wfm_dsp.h"
 #include "dp_chunk_inv.h"
 #include "dp_preamble_test.h"
 #include "dp_rng_test.h"
@@ -2596,9 +2597,7 @@ _acq_template_check (void)
       N = 127
     };
     float _Complex zc[N];
-    for (size_t k = 0; k < N; k++)
-      zc[k] = (float _Complex)cexp (-I * M_PI * 5.0 * (double)k
-                                    * (double)(k + 1) / (double)N);
+    DP_CHECK (dp_wfm_zadoff_chu (5, N, zc, N, NULL) == N);
     dp_correlator_state_t *a = dp_correlator_create_burst (
         zc, N, reps, fs, DP_CORRELATOR_CN0_NONE, 0.0, 1e-3, 0.9, 0, 0.0, 1);
     DP_REQUIRE (a != NULL);
@@ -2628,9 +2627,7 @@ _acq_template_check (void)
       N = 128
     };
     float _Complex zc[N];
-    for (size_t k = 0; k < N; k++)
-      zc[k] = (float _Complex)cexp (-I * M_PI * 3.0 * (double)(k * k)
-                                    / (double)N);
+    DP_CHECK (dp_wfm_zadoff_chu (3, N, zc, N, NULL) == N);
     dp_correlator_state_t *a = dp_correlator_create_burst (
         zc, N, reps, fs, DP_CORRELATOR_CN0_NONE, 0.0, 1e-3, 0.9, 0, 0.0, 1);
     DP_REQUIRE (a != NULL);
@@ -2777,9 +2774,7 @@ _acq_burst_pd_check (void)
 {
   const size_t n = 127, reps = 8;
   static float _Complex zc[127];
-  for (size_t k = 0; k < n; k++)
-    zc[k] = (float _Complex)cexp (-I * M_PI * 5.0 * (double)k * (double)(k + 1)
-                                  / (double)n);
+  DP_CHECK (dp_wfm_zadoff_chu (5, n, zc, n, NULL) == n);
 
   /* Pinned at every depth: the by-construction ordering. */
   {
@@ -4102,9 +4097,7 @@ main (void)
       x[i] = cosf (0.3f * (float)i) + I * sinf (0.7f * (float)i);
     dp_correlator_state_t *pairs[4][2];
     float _Complex zc[31];
-    for (size_t i = 0; i < 31; i++)
-      zc[i] = (float _Complex)cexp (-I * M_PI * 5.0 * (double)i
-                                    * (double)(i + 1) / 31.0);
+    DP_CHECK (dp_wfm_zadoff_chu (5, 31, zc, 31, NULL) == 31);
     for (int k = 0; k < 2; k++)
       {
         pairs[3][k] = dp_correlator_create_burst (zc, 31, 8, 1.0e6, 50.0, 0.0,
@@ -5602,9 +5595,7 @@ main (void)
   {
     float _Complex zc[31], qpsk[64];
     uint32_t st = 1470u;
-    for (size_t i = 0; i < 31; i++)
-      zc[i] = (float _Complex)cexp (-I * M_PI * 5.0 * (double)i
-                                    * (double)(i + 1) / 31.0);
+    DP_CHECK (dp_wfm_zadoff_chu (5, 31, zc, 31, NULL) == 31);
     for (size_t i = 0; i < 64; i++)
       qpsk[i] = (float _Complex)cexp (I * M_PI / 2.0
                                       * (double)(dp_xs32 (&st) >> 30));

@@ -306,6 +306,62 @@ size_t dp_wfm_cont_dsss_chips(const uint8_t *code, size_t code_len,
                            double chips_per_symbol, size_t n_chips,
                            uint8_t *out);
 
+/** @brief The longest sequence dp_wfm_zadoff_chu() builds: 2^20. 3GPP's
+ *  longest is 1151 (an NR random-access preamble). */
+#define WFM_ZADOFF_CHU_MAX 1048576u
+
+/**
+ * @brief A Zadoff-Chu sequence of root @p u and length @p n_zc.
+ *
+ * `out[n] = exp(-j pi u n (n + c) / n_zc)` for `n = 0 .. n_zc - 1`, with
+ * `c = 1` at an odd length and `c = 0` at an even one: the definition 3GPP
+ * uses for the LTE primary synchronization signal (TS 36.211 6.11.1.1, an
+ * odd length of 63) and for random-access and sounding preambles. Every
+ * element has unit magnitude, and with @p u coprime to @p n_zc the periodic
+ * autocorrelation is zero at every nonzero lag (a CAZAC sequence), which is
+ * why it serves as a preamble and a synchronization signal.
+ *
+ * The LTE PSS is this sequence at length 63 with the middle element (index
+ * 31, which would fall on the DC subcarrier) removed; the removal is the
+ * caller's, so the function stays the general sequence. A cyclic shift is
+ * the caller's too (`out[(n + v) % n_zc]`).
+ *
+ * @param u        the root, `1 .. n_zc - 1`, coprime to @p n_zc.
+ * @param n_zc     the length, `2 .. WFM_ZADOFF_CHU_MAX`.
+ * @param out      receives @p n_zc elements; NULL to size only.
+ * @param max_out  capacity of @p out in elements; ignored when @p out is
+ *                 NULL.
+ * @param why      optional; on a refusal, the reason as a static string.
+ * @return @p n_zc, or 0 on a refusal: a length under 2 or over
+ *         WFM_ZADOFF_CHU_MAX; a root of 0, of at least @p n_zc, or sharing
+ *         a factor with it; or an output smaller than @p n_zc. Sizing and
+ *         rendering refuse the same arguments.
+ *
+ * @code
+ * #include <complex.h>
+ * #include <math.h>
+ * #include <doppler/wfm/wfm_dsp.h>
+ *
+ * int
+ * main (void)
+ * {
+ *   // LTE PSS root 25 at length 63
+ *   float _Complex zc[63];
+ *   if (dp_wfm_zadoff_chu (25, 63, zc, 63, NULL) != 63)
+ *     return 1;
+ *   // zero periodic autocorrelation at lag 1, unit magnitude
+ *   float _Complex acc = 0;
+ *   for (int n = 0; n < 63; n++)
+ *     acc += zc[(n + 1) % 63] * conjf (zc[n]);
+ *   // a root sharing a factor with the length (21 and 63) is refused
+ *   return cabsf (acc) > 1e-4f || fabsf (cabsf (zc[40]) - 1.0f) > 1e-6f
+ *          || dp_wfm_zadoff_chu (21, 63, zc, 63, NULL) != 0;
+ * }
+ * @endcode
+ */
+size_t dp_wfm_zadoff_chu(uint32_t u, uint32_t n_zc, float _Complex *out,
+                         size_t max_out, const char **why);
+
 #ifdef __cplusplus
 }
 #endif

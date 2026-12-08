@@ -259,27 +259,32 @@ The characterization (spectrum, PAPR, EVM) is
 ## 8. Standard-fixed numbers, and where each was read
 
 The editions are TS 36.211 V19.3.0, TS 36.101 V20.1.0, TS 38.211 V19.5.0,
-TS 38.101-1 V20.1.0 and TS 38.213 Release 19. No test vector is used: each
-row is pinned by the object's C test, which cites the row's clause.
+TS 38.101-1 V20.1.0 and TS 38.213 Release 19. No test vector is used.
+#3590's reporter read every row from the archive's Word files, the
+equations from their rendered previews. **In `~/refs`** says what a local
+check can confirm. The text extraction there carries prose and plain
+tables, but not the embedded equations, and 38.213 is not there at all. A
+row marked anything other than "text" rests on #3590's reading until the
+object's C test, written in PR 2, pins it and cites its clause.
 
-| number                                                                                                      | clause                       |
-| ----------------------------------------------------------------------------------------------------------- | ---------------------------- |
-| `c(n)`: Nc = 1600, both recurrences, `x1` init, `c_init = sum x2(i) 2^i`                                    | 36.211 7.2; 38.211 5.2.1     |
-| CRS `r(m)`, `c_init`, mapping, `v`, `v_shift`, `m'`                                                         | 36.211 6.10.1.1-2            |
-| N_RB^min,DL = 6, N_RB^max,DL = 110                                                                          | 36.211 6.2.1                 |
-| LTE PSS roots 25/29/34, two segments, position, reserved REs                                                | 36.211 6.11.1                |
-| LTE PBCH position                                                                                           | 36.211 6.6.4                 |
-| LTE DC not occupied                                                                                         | 36.211 6.12                  |
-| LTE CP 160/144 at 2048                                                                                      | 36.211 Table 6.12-1          |
-| LTE N_RB 6/15/25/50/75/100 at 1.4/3/5/10/15/20 MHz                                                          | 36.101 Table 5.6-1           |
-| DM-RS `c_init`, type 1 mapping                                                                              | 38.211 7.4.1.1               |
-| NR PSS m-sequence and shift                                                                                 | 38.211 7.4.2.2.1             |
-| SS/PBCH block layout                                                                                        | 38.211 Table 7.4.3.1-1       |
-| SSB Case A first symbols 2, 8                                                                               | 38.213 4.1                   |
-| NR DC occupied                                                                                              | 38.211 5.3.1                 |
-| N_u = 2048 kappa 2^-mu; N_CP = 144 kappa 2^-mu + 16 kappa at l = 0 or 7 2^mu, else 144 kappa 2^-mu (normal) | 38.211 5.3.1                 |
-| NR N_RB at 15 kHz: 15/25/35/52/79/106/133/160/188/216/242/270 at 3/5/7/10/15/20/25/30/35/40/45/50 MHz       | 38.101-1 Table 5.3.2-1       |
-| Control region sizes (LTE 2, NR 1)                                                                          | a choice, not the standard's |
+| number                                                                                                      | clause                       | in `~/refs`                                                         |
+| ----------------------------------------------------------------------------------------------------------- | ---------------------------- | ------------------------------------------------------------------- |
+| `c(n)`: Nc = 1600, both recurrences, `x1` init, `c_init = sum x2(i) 2^i`                                    | 36.211 7.2; 38.211 5.2.1     | Nc in 38.211's text; recurrences: equation; not in the text         |
+| CRS `r(m)`, `c_init`, mapping, `v`, `v_shift`, `m'`                                                         | 36.211 6.10.1.1-2            | equation; not in the text                                           |
+| N_RB^min,DL = 6, N_RB^max,DL = 110                                                                          | 36.211 6.2.1                 | equation; not in the text                                           |
+| LTE PSS roots 25/29/34, two segments, position, reserved REs                                                | 36.211 6.11.1                | roots: text (Table 6.11.1.1-1); the rest: equation; not in the text |
+| LTE PBCH position                                                                                           | 36.211 6.6.4                 | equation; not in the text                                           |
+| LTE DC not occupied                                                                                         | 36.211 6.12                  | equation; not in the text                                           |
+| LTE CP 160/144 at 2048                                                                                      | 36.211 Table 6.12-1          | table cells are embedded; not in the text                           |
+| LTE N_RB 6/15/25/50/75/100 at 1.4/3/5/10/15/20 MHz                                                          | 36.101 Table 5.6-1           | text                                                                |
+| DM-RS `c_init`, type 1 mapping                                                                              | 38.211 7.4.1.1               | equation; not in the text                                           |
+| NR PSS m-sequence and shift                                                                                 | 38.211 7.4.2.2.1             | equation; not in the text                                           |
+| SS/PBCH block layout                                                                                        | 38.211 Table 7.4.3.1-1       | 4 symbols: text; the table's cells: equation; not in the text       |
+| SSB Case A first symbols 2, 8                                                                               | 38.213 4.1                   | **not in `~/refs`**                                                 |
+| NR DC occupied                                                                                              | 38.211 5.3.1                 | equation; not in the text                                           |
+| N_u = 2048 kappa 2^-mu; N_CP = 144 kappa 2^-mu + 16 kappa at l = 0 or 7 2^mu, else 144 kappa 2^-mu (normal) | 38.211 5.3.1                 | equation; not in the text                                           |
+| NR N_RB at 15 kHz: 15/25/35/52/79/106/133/160/188/216/242/270 at 3/5/7/10/15/20/25/30/35/40/45/50 MHz       | 38.101-1 Table 5.3.2-1       | text                                                                |
+| Control region sizes (LTE 2, NR 1)                                                                          | a choice, not the standard's | n/a                                                                 |
 
 ## 9. Unknowns
 
@@ -309,8 +314,7 @@ row is pinned by the object's C test, which cites the row's clause.
 
 ### Open
 
-1. Whether NR's `n_rb` widens past the RF table's 15..270 (section 8's last
-    row).
+None beyond section 9's unknowns.
 
 ## 11. The work, in order
 

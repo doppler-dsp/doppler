@@ -533,6 +533,15 @@ dttl_rows (const double *g, size_t d, size_t first, const resamp_state_t *rs,
           const double bound = gi ? 1.0 / (4.0 * nb * gam) : NAN;
           char         lab[16];
           snprintf (lab, sizeof lab, gi ? "%.0f dB" : "none", esn0_db[gi]);
+          /* What the figure must obey, with no tolerance: it is finite,
+             and with noise it is at or above the bound 1/(4 N gamma). It
+             catches an estimator that reports better than the bound
+             allows (a slope it divides by too large, a noise spectrum
+             too small). The digits themselves are not held: doppler#3605. */
+          DP_CHECK (isfinite (f) && isfinite (kd[i]) && f >= 0.0);
+          if (gi)
+            DP_CHECK_MSG (f >= bound,
+                          "the timing figure is at or above its bound");
           printf ("  %-6s  %-19s  %8.4f  %8.4f  %10.3e  %11.4e  %11.4e  "
                   "%+7.2f  %8.4f\n",
                   lab, name[i], kd[i], fabs (kd[i]) / k[i], s0[di[i]], f,
@@ -613,7 +622,7 @@ run_plan (plan_t pl, int check)
   if (!check && rs->num_taps <= MAXT && s / d == 4 && d >= 4)
     DP_CHECK (detectors (g, d, first, rs, s) == 0);
   for (size_t i = 0; i < sizeof dttl_plans / sizeof *dttl_plans; i++)
-    if (!check && rs->num_taps <= MAXT && dttl_plans[i].sps == pl.sps
+    if (rs->num_taps <= MAXT && dttl_plans[i].sps == pl.sps
         && dttl_plans[i].m == pl.m)
       DP_CHECK (dttl_rows (g, d, first, rs, s) == 0);
   dp_RateConverter_destroy (rc);
@@ -628,8 +637,9 @@ main (int argc, char **argv)
     { 4.0, 4 },  { 8.0, 8 },  { 8.0, 4 },  { 8.0, 2 },  { 16.0, 8 },
     { 16.0, 4 }, { 16.0, 2 }, { 64.0, 8 }, { 64.0, 4 }, { 64.0, 2 },
   };
-  static const plan_t few[] = { { 8.0, 8 }, { 8.0, 2 }, { 64.0, 2 } };
-  const plan_t       *pl    = check ? few : all;
+  static const plan_t few[]
+      = { { 8.0, 8 }, { 4.0, 4 }, { 8.0, 2 }, { 64.0, 2 } };
+  const plan_t *pl = check ? few : all;
   size_t n = check ? sizeof few / sizeof *few : sizeof all / sizeof *all;
   printf ("The rectangle through each planned cascade: an arm's loss "
           "against an ideal\nintegrate-and-dump at the input, and its "

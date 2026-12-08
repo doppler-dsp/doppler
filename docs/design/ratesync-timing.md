@@ -191,7 +191,11 @@ DTTL (the library's `dttl_ted`) on the built arm with nothing ahead of the
 bank: 8 samples per symbol in and 8 out at the general create's default,
 and 4 in and 4 out at the 415.1-B-1 point (`dp_ccsds_415_rx()`).
 `validate_ratesync_pulse_model` measures it at each the same way, keyed by
-`sps` (40,000 symbols by 4 seeds a row). The model's input is the
+`sps` (40,000 symbols by 4 seeds a row). The rows below are the full run's
+(`build/native/validation/validate_ratesync_pulse_model`, no arguments).
+CTest's `--check` runs the same rows at both plans and holds each figure at
+or above its bound; nothing holds the digits themselves
+([#3605](https://github.com/doppler-dsp/doppler/issues/3605)). The model's input is the
 rectangle in white noise at `sps` samples per symbol:
 
 | sps | Es/N0 | DTTL: `S_e(0)/Kd^2` | rms at `bn = 0.005`, symbols | in-phase rail alone: `S_e(0)/Kd^2` | the bound, `N = sps` | DTTL against the bound |

@@ -72,65 +72,96 @@ accumulate, a few lines. No library object despreads by a truth given per
 sample, and one is not built for this: the genie exists only where the truth
 does, in the harness.
 
-### What it should read
+### What it reads
 
-The front end's band keeps 0.953 of the correlation in amplitude at 2.2 GHz
-and 0.913 at 2.8 GHz: 0.42 and 0.79 dB in power. That is derived from
-`test_dp_air.c`'s despread check, not measured in noise. The noise is white
-at the receive rate and the replica's power is unchanged, so the genie's
-loss against theory is expected at those values. A genie that reads far from
-them is examined before anything is built on it.
+The front end's band keeps a fraction ρ of the correlation, and the genie's
+loss against theory is the band's, 20 log10 (1 / ρ). The noise is white at
+the receive rate and the replica's power is the same, so nothing else
+enters.
 
-WIP, 2026-12-08, to be settled before landing: on the trial's air the
-genie measures the band's correlation noiselessly at 0.9576 (2.2 GHz) and
-0.9197 (2.8 GHz), 0.376 and 0.727 dB. `test_dp_air.c` item 6 prints 0.9529
-and 0.9134 today. Its own statistic, the mean of |sum| over count per
-symbol, reads 0.9576 and 0.9197 on the trial's air. So the two despreaders
-agree, and the difference is the stimulus: the test renders
-`dp_s415_emitter()`'s default (PRBS data, the fixed code-only window, no
-Doppler) over 284 symbols, and the trial renders 415.1 periods.
+On the trial's air ρ is not one number. The drawn Doppler slides the chips
+across the sampling grid, and ρ cycles with it. Noiseless, on seed 980000,
+in 64-symbol means, it runs between 0.9529 and 0.9624 at 2.2 GHz and
+between 0.9133 and 0.9262 at 2.8 GHz, with a period of about 1,090 symbols.
+That cycle is the whole of the sums' noiseless spread, 0.36 % and 0.50 % of
+the mean. Two other candidates carry almost none of it:
 
-The genie and the receiver also share the symbol edges. A chip's band
-spreads it across the edge, so the samples there carry a little of both
-symbols. That is about one chip of 1072, and it is in the noiseless spread.
+- the symbol's edges: the mean over symbols with no, one or two data
+    transitions beside them differs by 0.03 %;
+- the stretch of code a symbol covers: its chip-transition density
+    correlates with its ρ at r = −0.06 and −0.16.
 
-### Its cost, and the interpolation
+A trial's ρ is its average over the cycle: 0.9572 to 0.9596 at 2.2 GHz and
+0.9192 to 0.9202 at 2.8 GHz over the seeds read, so each pin takes its own
+seed's. With the Doppler set to zero the phase holds still at the floor,
+0.952931 and 0.913427. Those are `test_dp_air.c` item 6's 0.9529 and 0.9134,
+whose emitter has no Doppler, so the two despreaders agree. The trial prints
+ρ on its `genie:` line. The cycle, its floor and the two candidates were
+read with temporary edits to the trial that are not committed. They are a
+record of where the spread comes from, not a claim anything runs.
 
-Calling the truth and `sin`/`cos` on every sample doubles a trial's run
-time. The truth is smooth across a 4096-sample block: the code phase is
-linear to the channel's dilation, and the carrier's curvature over a block,
-`rate Δt² / 2`, is 7.6e-7 cycle at the 415.1 envelope's 11 Hz/s
-(`DP_CCSDS_415_R_ENV_HZ_S`). So the genie
-reads the truth at each block's two ends, interpolates the code phase and
-the carrier phase between them, and steps the carrier by a phasor. It is
-proven against the per-sample form on a seed set: every decision identical,
-every sum within a stated tolerance.
+### The interpolation
+
+Calling the truth and a `sin`/`cos` on every sample doubles a trial's run
+time. The truth is smooth across a 4096-sample block, so the genie reads it
+at the block's two ends and interpolates between them
+(`pbt_genie_block()`):
+
+- the transmitted chip count linearly, its symbol by the synth's own clock
+    (`dp_air_chip_symbol_from()`), and its place in the code stepped from the
+    last chip's;
+- the carrier by a phasor stepped at the block's mean frequency. Linear
+    across a block, the phase is off by at most `rate h² / 8`, 1.9e-7 cycle
+    (1.2e-6 rad) at `DP_CCSDS_415_R_ENV_HZ_S`.
+
+The per-sample form stays as the definition, and `--genie-check` runs both.
+On the band pin's seed every decision is identical, and the largest sum
+differs by 5.75e-7 of the mean. The interpolated genie adds 12 % to a trial
+(2.13 to 2.38 s on swiftgo at 5 s, 7.89 to 8.84 s at 20 s).
 
 ### The record, and the summary
 
-Per frame, the record gains the genie's errors over the TC frame's bits
-(`genie_errors`). Every complete frame after T0 is read by the genie,
-whether or not the receiver synced. The summary adds, per Es/N0:
+Per frame, the record carries the genie's errors over the TC frame's bits
+(`genie_errors`), whether or not the receiver synced. The summary's third
+table gives, per Es/N0 (`summarize_payload_ber.py`, "The genie"):
 
-- the genie's BER over the scored frames, with its cluster-bootstrap
+- the genie's BER over the headline's set, with its cluster-bootstrap
     interval over trials;
 - its loss against theory, in dB, with its interval: the channel's
     calibration;
-- the receiver's loss against the genie: the receiver's own, the cited
-    figure once the run is on the final receiver (#3586 part 2, with #3585).
+- the receiver's loss against the genie's on the delivered frames' bits,
+    with one bootstrap for both: the receiver's own. It is the cited figure
+    once the run is on the final receiver (#3586 part 2, with #3585).
 
 ### Pins
 
-- **Noiseless, every decision right.** A noiseless 5 s trial at 10 dB:
-    zero genie errors, and the quadrature sum is a stated fraction of the
-    in-phase one. Failing cases: the chip read one chip late, and the
-    carrier de-rotated the wrong way. Each must go red.
-- **The band's loss, in noise.** A seeded trial at 4 dB per carrier: the
-    genie's loss against theory, from its own mean and spread, sits within
-    the estimator's interval of the derived 0.42 and 0.79 dB. Failing case:
-    the replica's chip sign flipped on half the code.
-- **The interpolation.** The interpolated genie and the per-sample one agree
-    on a seed (the check above), as a test.
+The genie rides on runs the trial already makes, except one. Each failing
+case below was run and goes red.
+
+- **Noiseless, every decision right** (`--assert-genie-clean`, on
+    `payload_ber_mapping_clean` at 2.2 GHz and `payload_ber_polarity_window`
+    at 2.8 GHz): zero errors, and the quadrature's rms under
+    `PBT_GENIE_TOL`, 1e-3, of the mean. It reads 7.0e-7 and 1.8e-7. Failing
+    cases: the chip read one late (every bit wrong); the carrier conjugated
+    (half wrong); the carrier off by 0.01 cycle (no error, quadrature
+    0.063).
+- **The band's loss, in noise** (`--assert-genie-loss L`, at 4 dB, on
+    `payload_ber_recovery` at 2.2 GHz and the new `payload_ber_genie_band` at
+    2.8 GHz). The pin reads `mean² / (2 sd²)` over the TC symbols of every
+    complete frame from T0. It holds that within 3σ of L, the band's loss
+    from the seed's own noiseless ρ: 0.376 dB (980004) and 0.731 dB
+    (980045). The pin's σ is the delta method's,
+    `(10 / ln 10) √(4 / (n R0) + 2 / n)`, at the `R0 = 2 · 10^((Es/N0 − L)   / 10)` the claim predicts. At the R read, a broken genie (R near 0) has
+    no bound on its σ and passes. Read: 0.353 dB (3σ 0.106) and 0.775 dB
+    (3σ 0.240). Failing case: the emitter 0.83 dB under its stated C/N0,
+    the noise amplitude 1.1 times what the Es/N0 says, which reads 1.179
+    and 1.603 dB.
+- **The interpolation** (`--genie-check`, on `payload_ber_genie_band`):
+    one decision on every symbol, and every sum within `PBT_GENIE_TOL` of
+    the mean. The tolerance admits the phase bound above and one sample
+    landing on the neighboring chip at a chip edge (two samples of about
+    3,667, 5.5e-4). Failing case: the chip count's slope across the block
+    dropped.
 
 ## 3. The timing-error meter
 
@@ -153,11 +184,12 @@ bias, and it is reported apart from the variance.
 
 - **The loop's prediction.** A loop of noise bandwidth `bn` has timing
     variance `2 bn S_e(0) / Kd²` (`ratesync-timing.md` §9.4), with the
-    detector's figure `F = S_e(0) / Kd²` at the Es/N0. DTTL's `F` is not
-    tabulated. It is measured open loop as the Gardner and derivative rows
-    were (`validate_ratesync_pulse_model`), or taken from Simon and Lindsey's
-    closed form for the DTTL on the rectangle. Which one is an open choice
-    (below).
+    detector's figure `F = S_e(0) / Kd²` at the Es/N0. DTTL's `F` is
+    measured open loop on the shipped cascade, as the Gardner and
+    derivative rows were (`validate_ratesync_pulse_model`), in a row keyed
+    by `sps` and measured at 8. Simon and Lindsey's closed form for the DTTL
+    sits beside it as the ideal integrate-and-dump reference, not as the
+    prediction.
 - **The bound.** For a rectangle band-limited to `N` samples a symbol the
     figure's bound is `1 / (4 N γ)` (`ratesync-timing.md`), so the variance's
     is `bn / (2 N γ)`, with `N` = 8 at the demodulator's `sps`.
@@ -167,11 +199,10 @@ command that printed it. It gates nothing.
 
 ## 4. Unknowns
 
-- **The genie's loss in noise.** Derived at 0.42 and 0.79 dB; measured by
-    the first run.
-- **DTTL's figure `F`** at the receiver's `sps` and Es/N0: measured open
-    loop, or the closed form. Without it, the prediction is not drawn.
+- **DTTL's figure `F`** at the receiver's `sps` and Es/N0, measured open
+    loop. Until then the prediction is not drawn.
 - **The strobe's bias.** Whether the on-time strobe sits at 0.5 or off it
     by a fixed amount (the cascade's delay).
-- **The trial's run time** with the interpolated genie, against the
-    budgeted rows (`scripts/.validation-time-budget`).
+- **The genie's loss over many draws.** The pins read one seed a carrier;
+    the 400-trial run's third table reads it over the Doppler draws (#3586
+    part 2).

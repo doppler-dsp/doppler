@@ -42,7 +42,19 @@
  *   - the error rate through dp_ber_test.h: aligned on a marker of the
  *     payload placed by dp_ber_marker_place(), checked for a slip at the
  *     end, scored from the settled point; EVM and the M2M4 SNR from
- *     dp_sym_test.h over the same window.
+ *     dp_sym_test.h over the same window. The marker's sync takes the
+ *     stream's sense there, either one, and every scored symbol is read
+ *     under it. With the code-only reference on (the 415 view's default),
+ *     the receiver flips its outputs at its first polarity declaration, so
+ *     the marker is placed from the later of the lock and the declaration
+ *     (rx_note_declaration(), the payload trial's rule too); placed before
+ *     it, a correct stream read as inverted after it (#3602). From the
+ *     declaration the sync must read the transmitted bits' own sense
+ *     (`inverted` otherwise), and a draw that never declares fails
+ *     (`undeclared`); with the reference off the lock is the reference.
+ *     `# decl` prints, a cell, the declaration less the lock, median and
+ *     worst: symbols delivered locked in an unresolved sense, not
+ *     asserted.
  * A draw WORKS when both flags are sustained, neither changes after, and
  * it is not a false lock.
  *
@@ -312,6 +324,18 @@ typedef struct
                           truth: what end_resid_hz would read if it
                           took get_doppler_hz() (the --check margin) */
   int false_lock, aligned, slipped, end_unsynced, works, data_ended;
+  /* The polarity rule the draw was scored under (#3602): with the
+     code-only reference on (ref_on), from the receiver's declaration
+     (scored_from_decl), the first output from which
+     dp_async_dsss_receiver_get_polarity_known() reads 1 (decl_sym, at
+     t_decl_s, the end of the call it was read after); with it off, or on
+     and never declared (undeclared), from the lock. inverted: scored from
+     the declaration, the start's sync reads the symbols against the
+     transmitted bits' own sense inverted -- the declared polarity is
+     wrong. */
+  int    ref_on, scored_from_decl, undeclared, inverted;
+  size_t decl_sym;
+  double t_decl_s;
   /* The error-rate window (async-dsss-receiver.md, "The error-rate
      window"): it opens at the latest of the five flags' sustained times,
      t_lock_s (NAN: one never sustained, or not inside DP_CCSDS_415_LOCK_S of
@@ -859,6 +883,34 @@ pi_end_controls (const float complex *syms, size_t ns, const uint8_t *truth,
       DP_CHECK_MSG (u || sl, "control: a slip where its path looks is "
                              "refused");
     }
+  /* A half-cycle turn after the polarity declaration (#3602): the stream
+     negated from where each path looks to its end, as a turn the receiver
+     made in the data would leave it. The scoring's reference is the
+     declared stream at the start marker, so each path must refuse it:
+     the end sync reads the opposite phase (a slip), and the fallback's
+     tail blocks read nearly every symbol wrong. */
+  for (int force = 0; force < 2; force++)
+    {
+      const long at_l
+          = force ? (long)(ns - PI_END_TAIL / 2) : win - (long)PI_END_BLK;
+      if (t_end == SIZE_MAX || at_l <= 0 || (size_t)at_l >= ns - 1)
+        {
+          DP_CHECK_MSG (0, "the control's turn lies inside the stream");
+          break;
+        }
+      const size_t at = (size_t)at_l;
+      memcpy (f, syms, ns * sizeof *f);
+      for (size_t i = at; i < ns; i++)
+        f[i] = -f[i];
+      pi_end_verdict (f, ns, truth, n_truth, mk, sy, esn0, force, &u, &sl,
+                      &te);
+      printf ("  end verdict's failing cases: a half-cycle turn %zu before "
+              "the end, end sync %s: %s (tail errors %lu)\n",
+              ns - at, force ? "forced off" : "as it is",
+              u || sl ? "refused" : "accepted", te);
+      DP_CHECK_MSG (u || sl, "control: a half-cycle turn after the "
+                             "declaration is refused (#3602)");
+    }
   free (f);
 }
 
@@ -961,7 +1013,8 @@ pi_works (const draw_t *d)
          && !d->end_unsynced && d->car_tog == 0 && d->dem_tog == 0
          && d->syn_tog == 0 && !isnan (d->t_car_s) && !isnan (d->t_demod_s)
          && !isnan (d->t_sync_s) && d->car_up_end && d->dem_up_end
-         && d->syn_up_end && d->lock20 && d->aligned;
+         && d->syn_up_end && d->lock20 && d->aligned && !d->undeclared
+         && !d->inverted;
 }
 
 static int
@@ -1033,7 +1086,11 @@ run_draw (const uint8_t *code, double fc, double esn0, double rate_mag,
   float complex *syms   = dp_xmalloc (ocap * sizeof *syms);
   float complex *tmp    = dp_xmalloc (ocap * sizeof *tmp);
   size_t         ns = 0, first_in = SIZE_MAX;
-  d->ho_err_hz   = NAN;
+  /* The current track's declaration (rx_note_declaration()), and the
+     block it was read after. */
+  size_t decl_sym = SIZE_MAX;
+  long   decl_blk = -1;
+  d->ho_err_hz    = NAN;
   d->fine_err_hz = d->fine_snr_db = NAN;
   d->t_car_s                      = NAN;
   d->t_pull_s                     = NAN;
@@ -1274,6 +1331,8 @@ run_draw (const uint8_t *code, double fc, double esn0, double rate_mag,
         { /* only the current track's symbols are scored */
           ns       = 0;
           first_in = SIZE_MAX;
+          decl_sym = SIZE_MAX;
+          decl_blk = -1;
         }
       else
         {
@@ -1288,6 +1347,8 @@ run_draw (const uint8_t *code, double fc, double esn0, double rate_mag,
                                &lv_n, &lv_ok, &lv_mk, &lv_sy, &lv_acc,
                                &lv_scored, &lv_next, tlm, id_lag, id_cnt);
             }
+          if (rx_note_declaration (rx, &decl_sym, ns))
+            decl_blk = (long)b;
         }
       /* The five flags, through the one reader every harness at the point
          uses (dp_s415_lock_flags(), all down unless tracking). */
@@ -1789,6 +1850,25 @@ run_draw (const uint8_t *code, double fc, double esn0, double rate_mag,
      symbol carried it, from the window's start to the draw's end. The
      meter aligns once, there; a failure is the verdict unaligned_lock. */
   d->evm_db = d->m2m4_db = NAN;
+  /* Where the scoring takes its reference (#3602). With the code-only
+     reference on, the receiver resolves its own polarity at its first
+     declaration and flips its outputs from there, so a marker placed
+     before it reads the unresolved sense and counts the resolved stream
+     after it as inverted. The start marker is therefore placed from the
+     later of the lock and the declaration; a draw with the reference on
+     that never declares is scored from the lock and fails (undeclared).
+     With the reference off the receiver never flips, and the lock is the
+     reference as before. */
+  d->ref_on           = dp_async_dsss_receiver_get_window_len (rx) > 0;
+  d->decl_sym         = decl_sym;
+  d->t_decl_s         = decl_blk < 0 ? NAN : (double)(decl_blk + 1) * blk_s;
+  d->scored_from_decl = d->ref_on && decl_sym != SIZE_MAX;
+  d->undeclared = d->ref_on && lock_sym != SIZE_MAX && !d->scored_from_decl;
+  d->inverted   = 0;
+  const size_t from_sym
+      = d->scored_from_decl && lock_sym != SIZE_MAX && decl_sym > lock_sym
+            ? decl_sym
+            : lock_sym;
   if (lock_sym != SIZE_MAX && rx->state == ASYNC_DSSS_RX_TRACKING
       && first_in != SIZE_MAX)
     {
@@ -1804,11 +1884,11 @@ run_draw (const uint8_t *code, double fc, double esn0, double rate_mag,
           truth[i]      = (uint8_t)(bit > 0);
         }
       const size_t guard = (size_t)DP_BER_LAG_SPAN + DP_BER_SYNC_SYMS;
-      if (lock_sym + 2 * guard + 500 < ns)
+      if (from_sym + 2 * guard + 500 < ns)
         {
           dp_ber_marker_t mk = { NULL, DP_BER_SYNC_SYMS, 0, 0, 0 };
           size_t          at = dp_ber_marker_place (
-              truth, n_truth, syms, ns, 2, lock_sym + DP_BER_LAG_SPAN, 0,
+              truth, n_truth, syms, ns, 2, from_sym + DP_BER_LAG_SPAN, 0,
               DP_BER_LAG_SPAN, DP_BER_SYNC_PFA, 1);
           mk.t0            = at == SIZE_MAX ? n_truth : at;
           dp_ber_sync_t sy = dp_ber_sync (syms, ns, truth, n_truth, &mk, 2,
@@ -1817,6 +1897,10 @@ run_draw (const uint8_t *code, double fc, double esn0, double rate_mag,
             {
               d->aligned        = 1;
               d->unaligned_lock = 0;
+              /* The resolver's promise: from its declaration the symbols
+                 read the transmitted bits' own sense, the start's sync
+                 phase near 0 (a 1 - 2b map). Near pi it declared wrong. */
+              d->inverted = d->scored_from_decl && cos (sy.phase) < 0.0;
               /* A slip is a different alignment at the end; an end the
                  sync cannot place is judged on its tail under the start's
                  alignment (pi_end_verdict). */
@@ -1831,9 +1915,9 @@ run_draw (const uint8_t *code, double fc, double esn0, double rate_mag,
                   pi_end_controls (syms, ns, truth, n_truth, &mk, &sy, esn0,
                                    d->slipped, d->end_unsynced);
               const long   lo_e = (long)(mk.t0 + mk.n) - sy.lag;
-              const size_t lo   = (lo_e > 0 && (size_t)lo_e > lock_sym)
+              const size_t lo   = (lo_e > 0 && (size_t)lo_e > from_sym)
                                       ? (size_t)lo_e
-                                      : lock_sym;
+                                      : from_sym;
               dp_ber_t     acc;
               dp_ber_init (&acc, 2, ULONG_MAX);
               dp_ber_score (&acc, syms, lo, ns, truth, n_truth, &mk, &sy);
@@ -2070,7 +2154,8 @@ run_draw (const uint8_t *code, double fc, double esn0, double rate_mag,
   "base_half_spacing_chip,bn_car,win_natural_frac,"                           \
   "t_car_s,pulled_in,t_pull_s,t_demod_s,t_sync_s,t_lock_s,lock20,"            \
   "unaligned_lock,edge_hz,budget_s,early_lock,fine_err_hz,fine_snr_db,"       \
-  "fine_n,slips_pre,slips_post,net_rev_post,post_s\n"
+  "fine_n,slips_pre,slips_post,net_rev_post,post_s,ref_on,"                   \
+  "scored_from_decl,t_decl_s,undeclared,inverted\n"
 
 static void
 emit_row (const draw_t *d, uint32_t seed)
@@ -2085,7 +2170,7 @@ emit_row (const draw_t *d, uint32_t seed)
       "%.3f,%.3f,%.3f,"
       "%.3f,%.4f,%.2f,%.2f,%.4f,%.4f,%.4f,"
       "%.4f,%d,%.4f,%.4f,%.4f,%.4f,%d,%d,%.2f,%.4f,%d,%.3f,%.2f,%zu,%zu,%zu,"
-      "%ld,%.3f\n",
+      "%ld,%.3f,%d,%d,%.4f,%d,%d\n",
       d->fc / 1e9, d->esn0, d->rate, seed, d->f0, d->frame_off, d->ho_err_hz,
       d->ho_src, d->seed_err_hz, d->seed_code_chip, d->seed_t_s,
       d->ho_code_chip, d->ho_age_s, d->t_track_s, d->t_sym_s, d->t_code_s,
@@ -2106,7 +2191,8 @@ emit_row (const draw_t *d, uint32_t seed)
       d->t_car_s, d->pulled_in, d->t_pull_s, d->t_demod_s, d->t_sync_s,
       d->t_lock_s, d->lock20, d->unaligned_lock, d->edge_hz, d->budget_s,
       d->early_lock, d->fine_err_hz, d->fine_snr_db, d->fine_n, d->slips_pre,
-      d->slips_post, d->net_rev_post, d->post_s);
+      d->slips_post, d->net_rev_post, d->post_s, d->ref_on,
+      d->scored_from_decl, d->t_decl_s, d->undeclared, d->inverted);
 }
 
 static int
@@ -2170,6 +2256,29 @@ print_cell (const draw_t *ds, size_t n)
   printf ("    hand-over: fine %zu of %zu; slipped after lock: fine %zu, "
           "fallback %zu\n",
           n_fine, n, slip_fine, slip - slip_fine);
+  /* The stretch between the lock and the polarity declaration (#3602):
+     the receiver reports locked and delivers symbols in a sense it has
+     not yet resolved. Printed for the contract's owner, not asserted. */
+  double dt[PI_DRAWS * 4];
+  size_t ndt = 0, from_decl = 0, undecl = 0, inv = 0, ref_on = 0;
+  for (size_t i = 0; i < n; i++)
+    {
+      ref_on += (size_t)ds[i].ref_on;
+      from_decl += (size_t)ds[i].scored_from_decl;
+      undecl += (size_t)ds[i].undeclared;
+      inv += (size_t)ds[i].inverted;
+      if (ds[i].scored_from_decl && ds[i].lock20
+          && ndt < sizeof dt / sizeof *dt)
+        dt[ndt++] = ds[i].t_decl_s - ds[i].t_lock_s;
+    }
+  qsort (dt, ndt, sizeof *dt, cmp_dbl);
+  printf ("# decl fc %.1f esn0 %g rate %g: reference on %zu of %zu; scored "
+          "from the declaration %zu, from the lock %zu; undeclared %zu; "
+          "inverted after the declaration %zu; declaration less lock over "
+          "%zu draws: median %.4f s, worst %.4f s\n",
+          ds[0].fc / 1e9, ds[0].esn0, fabs (ds[0].rate), ref_on, n, from_decl,
+          n - from_decl, undecl, inv, ndt, ndt ? dt[ndt / 2] : NAN,
+          ndt ? dt[ndt - 1] : NAN);
 }
 
 /* 415.1-B-1 §7.4.1 in every cell. Its form depends on what the cell's
@@ -2231,6 +2340,12 @@ check_cell (const draw_t *ds, size_t n)
       DP_CHECK_MSG (!pi_works (&unal), "a link the meter cannot align at its "
                                        "lock does not work");
       DP_CHECK_MSG (ds[i].aligned, "and aligns at the start");
+      DP_CHECK_MSG (!ds[i].undeclared,
+                    "with the code-only reference on, it declares its "
+                    "polarity inside its window (#3602)");
+      DP_CHECK_MSG (!ds[i].inverted,
+                    "and from the declaration its symbols agree with the "
+                    "transmitted bits (#3602)");
       DP_CHECK_MSG (!ds[i].slipped, "and holds that alignment to the end "
                                     "marker, about 0.2 s before the end "
                                     "(doppler#3294)");

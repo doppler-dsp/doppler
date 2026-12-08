@@ -687,10 +687,14 @@ dp_gnu_compile_options(validate_payload_ber_trial
 # at both carriers: every decision right and its quadrature under
 # PBT_GENIE_TOL of its mean (--assert-genie-clean). Its failing cases: the
 # chip read one late, the carrier conjugated, the carrier off by 0.01
-# cycle (errors 0, quadrature 0.063).
+# cycle (errors 0, quadrature 0.063). The timing-error meter's zero rides
+# on the same run (--assert-timing-rms): noiseless, the strobes sit at
+# mid-symbol within 0.002 symbol rms. Its failing cases: the on-time
+# reference one bank sample late, and the half not taken off.
 add_test(NAME payload_ber_mapping_clean
          COMMAND validate_payload_ber_trial --fc 2.2 --seed 970000
-                 --esn0 10 --noiseless --assert-clean --assert-genie-clean)
+                 --esn0 10 --noiseless --assert-clean --assert-genie-clean
+                 --assert-timing-rms 0.002)
 add_test(NAME payload_ber_mapping_slip
          COMMAND validate_payload_ber_trial --fc 2.2 --seed 980004
                  --esn0 10 --secs 10 --noiseless --slip 13400

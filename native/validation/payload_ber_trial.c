@@ -1169,18 +1169,26 @@ main (int argc, char **argv)
       fail = 1;
     }
   /* --assert-genie-loss L: the loss within 3 sigma of L, the band's own,
-     20 log10 (1 / rho) from a noiseless run: the air's noise is at its
-     stated Es/N0 behind the band. */
+     20 log10 (1 / rho) from the seed's noiseless run: the air's noise is at
+     its stated Es/N0 behind the band. Sigma is the statistic's spread if
+     that holds, at the R it predicts, R0 = 2 10^((Es/N0 - L) / 10), not at
+     the R read: a broken genie reads R near 0, where the delta method's
+     sigma grows without bound and would pass anything. */
   for (int i = 1; i + 1 < argc; i++)
     if (strcmp (argv[i], "--assert-genie-loss") == 0)
       {
-        const double L = strtod (argv[i + 1], NULL);
-        if (!(fabs (ge_loss - L) <= 3.0 * ge_sigma))
+        const double L  = strtod (argv[i + 1], NULL);
+        const double R0 = 2.0 * pow (10.0, (esn0 - L) / 10.0);
+        const double s0
+            = 10.0 / log (10.0)
+              * sqrt (4.0 / ((double)ge_n * R0) + 2.0 / (double)ge_n);
+        fprintf (stderr,
+                 "genie loss: %.3f dB against %.3f, 3 sigma %.3f "
+                 "(n %zu, R0 %.4g)\n",
+                 ge_loss, L, 3.0 * s0, ge_n, R0);
+        if (!(ge_n > 0 && fabs (ge_loss - L) <= 3.0 * s0))
           {
-            fprintf (stderr,
-                     "ASSERT genie loss: %.3f dB, read %.3f "
-                     "(3 sigma %.3f; n %zu, R %.4g)\n",
-                     L, ge_loss, 3.0 * ge_sigma, ge_n, ge_R);
+            fprintf (stderr, "ASSERT genie loss\n");
             fail = 1;
           }
       }

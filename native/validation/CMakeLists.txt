@@ -746,8 +746,8 @@ add_test(NAME payload_ber_polarity_window
 # band's own loss, 20 log10 (1 / rho) with rho from this seed noiseless,
 # 0.957610 (0.376 dB; the trial's "genie:" line with --noiseless added).
 # The gap kick moves the receiver, not the genie. Measured: 0.353 dB,
-# sigma 0.035 dB. The failing case: the air's noise amplitude times 1.1,
-# 0.83 dB.
+# sigma 0.035 dB. The failing case: the emitter 0.83 dB under its stated
+# C/N0, the noise amplitude 1.1 times what the Es/N0 says.
 add_test(NAME payload_ber_recovery
          COMMAND validate_payload_ber_trial --fc 2.2 --seed 980004
                  --esn0 4 --secs 20 --gap-kick 0.1

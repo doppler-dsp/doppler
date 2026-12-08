@@ -237,12 +237,14 @@ align_at (const float complex *rx, size_t n, const uint8_t *truth,
    over. `start` is what the harness hands the placement. */
 static void
 marker_trace (const char *rule, const float complex *syms, size_t n,
-              const uint8_t *truth, size_t n_truth, size_t start)
+              const uint8_t *truth, size_t n_truth, size_t start,
+              const size_t *blk_of)
 {
-  const size_t step = DP_BER_SYNC_SYMS / 2;
-  const size_t took = dp_ber_marker_place (truth, n_truth, syms, n, 2, start,
-                                           DP_BER_SYNC_SYMS, DP_BER_LAG_SPAN,
-                                           DP_BER_SYNC_PFA, 1);
+  const double s_blk = (double)PUSH / DP_CCSDS_415_FS;
+  const size_t step  = DP_BER_SYNC_SYMS / 2;
+  const size_t took  = dp_ber_marker_place (truth, n_truth, syms, n, 2, start,
+                                            DP_BER_SYNC_SYMS, DP_BER_LAG_SPAN,
+                                            DP_BER_SYNC_PFA, 1);
   printf ("# marker %s start %zu took %ld\n", rule, start,
           took == SIZE_MAX ? -1L : (long)took);
   for (size_t c = start; c <= took && c + DP_BER_SYNC_SYMS <= n_truth;
@@ -254,6 +256,28 @@ marker_trace (const char *rule, const float complex *syms, size_t n,
       dp_ber_marker_t mk = { NULL, DP_BER_SYNC_SYMS, c, 0, 0 };
       dp_ber_sync_t   sy = dp_ber_sync (syms, n, truth, n_truth, &mk, 2,
                                         DP_BER_LAG_SPAN, DP_BER_SYNC_PFA);
+      /* What the candidate spans: its truth's zeros (a code-only symbol's
+         truth is 0, dp_air_symbol_bit()) and, at the sync's lag, the
+         received symbols' signs over the same stretch, in receiver
+         symbols and seconds. */
+      size_t zeros = 0, pos = 0, got = 0;
+      for (size_t j = 0; j < DP_BER_SYNC_SYMS; j++)
+        {
+          zeros += truth[c + j] == 0;
+          const long r = (long)(c + j) - sy.lag;
+          if (r >= 0 && (size_t)r < n)
+            {
+              pos += crealf (syms[r]) > 0.0f;
+              got++;
+            }
+        }
+      const long r0 = (long)c - sy.lag, r1 = r0 + DP_BER_SYNC_SYMS;
+      printf ("# marker %s cand %zu rx %ld..%ld t_s %.6f..%.6f truth_zeros "
+              "%zu of %u rx_pos %zu of %zu\n",
+              rule, c, r0, r1,
+              r0 >= 0 && (size_t)r0 < n ? (double)blk_of[r0] * s_blk : NAN,
+              r1 >= 0 && (size_t)r1 < n ? (double)blk_of[r1] * s_blk : NAN,
+              zeros, DP_BER_SYNC_SYMS, pos, got);
       printf ("# marker %s cand %zu placed %d sync_ok %d lag %ld stat %.2f "
               "thr %.2f margin_db %.2f runner_db %.2f phase_deg %.1f why %s\n",
               rule, c, here == c, sy.ok, sy.lag, sy.stat, sy.threshold,
@@ -553,9 +577,35 @@ run_burst (const uint8_t *code, double fc, double esn0_db, uint32_t seed,
       if (g_burst && out->lock20)
         {
           marker_trace ("lock", syms, n, truth, n_truth,
-                        out->lock_at + DP_BER_LAG_SPAN);
+                        out->lock_at + DP_BER_LAG_SPAN, blk_of);
           marker_trace ("decl", syms, n, truth, n_truth,
-                        from_sym + DP_BER_LAG_SPAN);
+                        from_sym + DP_BER_LAG_SPAN, blk_of);
+          /* The code-only windows: the truth's zero runs of at least 100
+             (i.i.d. data bits do not run that long), in receiver symbols
+             at the start's lag. */
+          dp_ber_marker_t mk0;
+          const long      lg = align_at (syms, n, truth, n_truth,
+                                         from_sym + DP_BER_LAG_SPAN, 1, &mk0)
+                                   .lag;
+          const double    s_blk = (double)PUSH / DP_CCSDS_415_FS;
+          for (size_t i = 0; i < n_truth;)
+            {
+              size_t j = i;
+              while (j < n_truth && truth[j] == 0)
+                j++;
+              if (j - i >= 100)
+                {
+                  const long a = (long)i - lg, b = (long)j - lg;
+                  printf ("# codeonly truth %zu..%zu rx %ld..%ld t_s "
+                          "%.6f..%.6f\n",
+                          i, j, a, b,
+                          a >= 0 && (size_t)a < n ? (double)blk_of[a] * s_blk
+                                                  : NAN,
+                          b >= 0 && (size_t)b < n ? (double)blk_of[b] * s_blk
+                                                  : NAN);
+                }
+              i = j > i ? j : i + 1;
+            }
         }
       if (out->lock20 && from_sym + 2 * guard + 500 < hi)
         {

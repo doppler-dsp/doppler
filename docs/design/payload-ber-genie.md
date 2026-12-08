@@ -81,6 +81,15 @@ at the receive rate and the replica's power is unchanged, so the genie's
 loss against theory is expected at those values. A genie that reads far from
 them is examined before anything is built on it.
 
+WIP, 2026-12-08, to be settled before landing: on the trial's air the
+genie measures the band's correlation noiselessly at 0.9576 (2.2 GHz) and
+0.9197 (2.8 GHz), 0.376 and 0.727 dB. `test_dp_air.c` item 6 prints 0.9529
+and 0.9134 today. Its own statistic, the mean of |sum| over count per
+symbol, reads 0.9576 and 0.9197 on the trial's air. So the two despreaders
+agree, and the difference is the stimulus: the test renders
+`dp_s415_emitter()`'s default (PRBS data, the fixed code-only window, no
+Doppler) over 284 symbols, and the trial renders 415.1 periods.
+
 The genie and the receiver also share the symbol edges. A chip's band
 spreads it across the edge, so the samples there carry a little of both
 symbols. That is about one chip of 1072, and it is in the noiseless spread.

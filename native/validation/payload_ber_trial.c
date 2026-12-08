@@ -44,6 +44,7 @@
 #include "doppler/ber/ber_core.h"
 #include "doppler/dp_tlm/dp_tlm_core.h"
 #include "doppler/loop_filter/loop_filter_core.h"
+#include "doppler/mpsk/mpsk_core.h"
 #include "doppler/mpsk_receiver/mpsk_receiver_core.h"
 #include "dp_air_test.h"
 #include "dp_dsss_test.h"
@@ -142,6 +143,16 @@ enum
    section 2.6), so 2 dB clears it with room, and a frame read one symbol
    off scores about 0.5, far over it at every Es/N0 of the plan. */
 #define PBT_SOUND_DB 2.0
+/* The genie's tolerance, a fraction of its mean sum, for what the truth's
+   interpolation may leave: the carrier's phase, linear across a block,
+   is off by at most rate h^2 / 8 = 1.9e-7 cycle (1.2e-6 rad) at
+   DP_CCSDS_415_R_ENV_HZ_S, which moves the quadrature by that fraction;
+   and a sample within the chip count's rounding of a chip edge may land on
+   the other chip, moving its symbol's sum by two samples of about 3,667,
+   5.5e-4. 1e-3 admits both. What it refuses, the noiseless pin's failing
+   cases: the carrier off by 0.01 cycle (0.063), conjugated, or the chip
+   read one late (about 1 or more). */
+#define PBT_GENIE_TOL 1e-3
 
 /* The four verdicts of a trial's recovery (plan §3), in precedence order:
    a whole-symbol slip in a scored period wins over everything (a symbol
@@ -195,6 +206,67 @@ sample_of_symbol (const dp_air_t *air, long target, uint64_t n_max)
         lo = mid + 1;
     }
   return lo;
+}
+
+/* The genie (docs/design/payload-ber-genie.md): receive samples
+   [k0, k0 + n) despread by the truth's chip under 1 - 2c, de-rotated by the
+   truth's carrier phase and added into their truth symbol's sums, gy (in
+   phase) and gq (quadrature). Its decision is mpsk_bpsk_bit() on gy.
+   `exact` reads dp_air_truth() at every sample: the genie's definition, at
+   twice a trial's cost. Otherwise the truth is read at the block's two ends
+   and interpolated between them: the transmitted chip count linearly, the
+   carrier by a phasor stepped at the block's mean frequency. Over a block
+   the chip count is linear to the channel's dilation, and the carrier's
+   curvature, rate dt^2 / 2, is 7.6e-7 cycle at DP_CCSDS_415_R_ENV_HZ_S.
+   --genie-check runs both and holds them to one decision on every symbol.
+   The symbol is the synth's own clock, dp_air_chip_symbol_from() on the
+   whole chip, as dp_air_truth() reads it, started from the last one's. */
+static void
+pbt_genie_block (const dp_air_t *air, const float complex *x, size_t n,
+                 uint64_t k0, const uint8_t *code, long n_sym, double *gy,
+                 double *gq, int exact)
+{
+  const double         cps  = air->syn[0]->chips_per_symbol;
+  const double         skip = air->skip_chips[0];
+  const dp_air_truth_t a    = dp_air_truth (air, 0, k0);
+  const dp_air_truth_t b    = dp_air_truth (air, 0, k0 + n);
+  const double         dtx  = (b.tx_chips - a.tx_chips) / (double)n;
+  const double complex step
+      = cexp (-2.0 * M_PI * I * (b.car_cycles - a.car_cycles) / (double)n);
+  double complex lo
+      = cexp (-2.0 * M_PI * I * (a.car_cycles - floor (a.car_cycles)));
+  int64_t chip = -1, sym = -1;
+  size_t  ci = 0; /* chip's place in the code */
+  for (size_t i = 0; i < n; i++, lo *= step)
+    {
+      double         tx  = a.tx_chips + (double)i * dtx;
+      double complex rot = lo;
+      if (exact)
+        {
+          const dp_air_truth_t t = dp_air_truth (air, 0, k0 + i);
+          tx                     = t.tx_chips;
+          rot = cexp (-2.0 * M_PI * I * (t.car_cycles - floor (t.car_cycles)));
+        }
+      if (!(tx >= skip))
+        continue; /* before the first chip */
+      const int64_t c = (int64_t)tx;
+      if (c != chip)
+        {
+          /* the place in the code: fmod's, as dp_air_truth()'s code_chips,
+             stepped from the last chip's when it is the next one */
+          ci  = c == chip + 1 && chip >= 0 ? (ci + 1u == PBT_SF ? 0u : ci + 1u)
+                                           : (size_t)fmod (tx, (double)PBT_SF);
+          sym = dp_air_chip_symbol_from (
+              c, cps, sym >= 0 ? sym : (int64_t)((double)c / cps));
+          chip = c;
+        }
+      if (sym < 0 || sym >= n_sym)
+        continue;
+      const double complex v  = (double complex)x[i] * rot;
+      const double         cv = code[ci] ? -1.0 : 1.0;
+      gy[sym] += cv * creal (v);
+      gq[sym] += cv * cimag (v);
+    }
 }
 
 /* The Binomial(n, p) probability of exactly i, in log space (dp_lgamma) so
@@ -487,6 +559,14 @@ main (int argc, char **argv)
      known, and that call's block. SIZE_MAX / -1: it never declared. */
   size_t pol_j   = SIZE_MAX;
   long   pol_blk = -1;
+  /* The genie's sums per truth symbol (pbt_genie_block), and with
+     --genie-check the per-sample form's beside them. */
+  const int genie_check = has_flag (argc, argv, "--genie-check");
+  double   *gy          = calloc ((size_t)n_sym, sizeof *gy);
+  double   *gq          = calloc ((size_t)n_sym, sizeof *gq);
+  double   *gy_x = genie_check ? calloc ((size_t)n_sym, sizeof *gy_x) : NULL;
+  double   *gq_x = genie_check ? calloc ((size_t)n_sym, sizeof *gq_x) : NULL;
+  DP_REQUIRE (gy && gq && (!genie_check || (gy_x && gq_x)));
 
   /* The kick windows, as receive samples: period k's window opens at its
      first symbol + PBT_KICK_ON and closes at + PBT_KICK_OFF, inside its gap.
@@ -522,6 +602,11 @@ main (int argc, char **argv)
         }
       dp_tlm_set_now (tlm, air.n_out);
       DP_REQUIRE (dp_air_next (&air, x, PBT_PUSH));
+      pbt_genie_block (&air, x, PBT_PUSH, air.n_out - PBT_PUSH, code, n_sym,
+                       gy, gq, 0);
+      if (genie_check)
+        pbt_genie_block (&air, x, PBT_PUSH, air.n_out - PBT_PUSH, code, n_sym,
+                         gy_x, gq_x, 1);
       const size_t got = dp_async_dsss_receiver_steps (
           rx, x, PBT_PUSH, out + n_out, cap - n_out);
       const size_t ng = dp_tlm_read (tlm, 1u << 16, recs, 1u << 16);
@@ -643,7 +728,7 @@ main (int argc, char **argv)
           "lag_frame,lag_flag,n_mapped,n_first_bits,n_first_errors,"
           "n_first_mapped,octets,period_len,n_acq_bits,n_acq_errors,"
           "n_acq_mapped,n_slips,slip_net,gap_drift,delivered,payload_errors,"
-          "loss_bound,start_errors,pre_decl,inverted\n");
+          "loss_bound,start_errors,pre_decl,inverted,genie_errors\n");
 
   /* Accumulators for the clean mapping's assertion (--assert-clean).
    */
@@ -666,6 +751,11 @@ main (int argc, char **argv)
   long   L_prev  = L; /* the flywheel: the last placed frame's lag */
   size_t r_gd_n  = 0; /* scored gaps with a drift, its sum of squares, */
   double r_gd_ss = 0.0, r_gd_max = 0.0; /* and its largest magnitude */
+  /* The genie over every complete frame from T0, the band pin's set: its
+     errors and bits, and the moments of its in-phase sum, sign-corrected
+     by the truth (v), and of its quadrature sum. */
+  size_t ge_err = 0, ge_n = 0;
+  double ge_s1 = 0.0, ge_s2 = 0.0, ge_q2 = 0.0;
 
   for (long k = 0; k < (long)pd.n_periods; k++)
     {
@@ -728,6 +818,13 @@ main (int argc, char **argv)
       size_t q_pb = 0, q_err = 0, q_map = 0; /* the acquisition sequence */
       size_t g_pb = 0, g_err = 0, g_map = 0; /* the start sequence */
       size_t g_j0 = SIZE_MAX; /* the start sequence's first output */
+      /* The genie's errors over the TC frame: every symbol, delivered or
+         not, decided by mpsk_bpsk_bit() on its in-phase sum. */
+      size_t genie_e = 0;
+      for (long n = p0; n < p1 && n < n_sym; n++)
+        if (cls[n] == PBT_TC)
+          genie_e
+              += mpsk_bpsk_bit (gy[n]) != (dp_air_symbol_bit (&air, 0, n) > 0);
       for (long n = p0; n < p1 && n < n_sym; n++)
         {
           if (cls[n] == PBT_ACQ)
@@ -861,6 +958,18 @@ main (int argc, char **argv)
             "%zu errors of %zu bits (bound %zu), slips %zu (net %+ld)\n",
             seed, k, t_start, lag_frame, lag_flag, e_o, n_pb, k_n, n_slips,
             net);
+      if (isfinite (t_end) && t_end <= secs + 1e-9 && t_start >= t0)
+        for (long n = p0; n < p1 && n < n_sym; n++)
+          if (cls[n] == PBT_TC)
+            {
+              const int    bit = dp_air_symbol_bit (&air, 0, n) > 0;
+              const double v   = bit ? -gy[n] : gy[n];
+              ge_err += mpsk_bpsk_bit (gy[n]) != bit;
+              ge_n++;
+              ge_s1 += v;
+              ge_s2 += v * v;
+              ge_q2 += gq[n] * gq[n];
+            }
       if (scored)
         {
           if (isfinite (gap_drift))
@@ -891,13 +1000,13 @@ main (int argc, char **argv)
           r_fmap += f_map;
           r_ferr += f_err;
         }
-      printf ("%ld,%.6f,%d,%s,%zu,%zu,%zu,%zu,%.6g,%.4f,%ld,%d,%zu,%zu,%zu,"
-              "%zu,%zu,%zu,%zu,%zu,%zu,%zu,%ld,%.4f,%d,%zu,%zu,%zu,%d,%d\n",
-              k, t_start, scored, reason, n_pb, n_err, n_map - n_err, run_max,
-              (double)n_map * Pb, frac, lag_frame, lag_flag, n_map, f_pb,
-              f_err, f_map, pd.octets[k], pd.period_len[k], q_pb, q_err, q_map,
-              n_slips, net, gap_drift, deliv, e_o, k_n, g_o, pre_decl,
-              inverted);
+      printf (
+          "%ld,%.6f,%d,%s,%zu,%zu,%zu,%zu,%.6g,%.4f,%ld,%d,%zu,%zu,%zu,"
+          "%zu,%zu,%zu,%zu,%zu,%zu,%zu,%ld,%.4f,%d,%zu,%zu,%zu,%d,%d,%zu\n",
+          k, t_start, scored, reason, n_pb, n_err, n_map - n_err, run_max,
+          (double)n_map * Pb, frac, lag_frame, lag_flag, n_map, f_pb, f_err,
+          f_map, pd.octets[k], pd.period_len[k], q_pb, q_err, q_map, n_slips,
+          net, gap_drift, deliv, e_o, k_n, g_o, pre_decl, inverted, genie_e);
       if (s1 == UINT64_MAX)
         break;
     }
@@ -1025,6 +1134,82 @@ main (int argc, char **argv)
         fail = 1;
       }
   fprintf (stderr, "first-%zu %.4g rest %.4g\n", first_n, p_first, p_rest);
+  /* The genie's report (docs/design/payload-ber-genie.md), over every
+     complete frame from T0: its errors against theory; rho, the band's
+     correlation, its mean sum over the ideal one (amplitude times samples
+     a symbol); the quadrature's rms over the mean; and the loss its mean
+     and spread imply, mean^2 / (2 sd^2) against Es/N0, with sigma by the
+     delta method on its own n and R = mean^2 / sd^2:
+     (10 / ln 10) sqrt (4 / (n R) + 2 / n). */
+  const double ge_m    = ge_n ? ge_s1 / (double)ge_n : NAN;
+  const double ge_var  = ge_n ? ge_s2 / (double)ge_n - ge_m * ge_m : NAN;
+  const double ge_R    = ge_m * ge_m / ge_var;
+  const double ge_loss = esn0 - 10.0 * log10 (ge_R / 2.0);
+  const double ge_sigma
+      = 10.0 / log (10.0)
+        * sqrt (4.0 / ((double)ge_n * ge_R) + 2.0 / (double)ge_n);
+  const double ge_rho
+      = ge_m / ((double)air.amp[0] * DP_CCSDS_415_FS / DP_CCSDS_415_SYM);
+  const double ge_qr = ge_n ? sqrt (ge_q2 / (double)ge_n) / ge_m : NAN;
+  fprintf (stderr,
+           "genie: %zu errors of %zu bits (theory %.4g); rho %.6f, "
+           "quadrature %.3g of the mean; loss %.3f dB, sigma %.3f dB "
+           "(n %zu, R %.4g)\n",
+           ge_err, ge_n, Pb, ge_rho, ge_qr, ge_loss, ge_sigma, ge_n, ge_R);
+  /* --assert-genie-clean: noiseless, every decision right and the
+     quadrature's rms under PBT_GENIE_TOL of the mean: the truth's chip and
+     carrier are the air's. */
+  if (has_flag (argc, argv, "--assert-genie-clean")
+      && !(ge_n > 0 && ge_err == 0 && ge_qr < PBT_GENIE_TOL))
+    {
+      fprintf (stderr,
+               "ASSERT genie clean: %zu errors of %zu, quadrature "
+               "%.3g\n",
+               ge_err, ge_n, ge_qr);
+      fail = 1;
+    }
+  /* --assert-genie-loss L: the loss within 3 sigma of L, the band's own,
+     20 log10 (1 / rho) from a noiseless run: the air's noise is at its
+     stated Es/N0 behind the band. */
+  for (int i = 1; i + 1 < argc; i++)
+    if (strcmp (argv[i], "--assert-genie-loss") == 0)
+      {
+        const double L = strtod (argv[i + 1], NULL);
+        if (!(fabs (ge_loss - L) <= 3.0 * ge_sigma))
+          {
+            fprintf (stderr,
+                     "ASSERT genie loss: %.3f dB, read %.3f "
+                     "(3 sigma %.3f; n %zu, R %.4g)\n",
+                     L, ge_loss, 3.0 * ge_sigma, ge_n, ge_R);
+            fail = 1;
+          }
+      }
+  /* --genie-check: the interpolated genie against the per-sample one, on
+     every symbol the run sent: one decision, and the sums within
+     PBT_GENIE_TOL of the mean sum. */
+  if (genie_check)
+    {
+      size_t diff = 0, nn = 0;
+      double dmax = 0.0;
+      for (long n = 0; n < n_sym; n++)
+        if (gy_x[n] != 0.0)
+          {
+            nn++;
+            diff += mpsk_bpsk_bit (gy[n]) != mpsk_bpsk_bit (gy_x[n]);
+            const double d
+                = fmax (fabs (gy[n] - gy_x[n]), fabs (gq[n] - gq_x[n]));
+            dmax = fmax (dmax, d);
+          }
+      fprintf (stderr,
+               "genie check: %zu symbols, %zu decisions differ, "
+               "largest sum difference %.3g of the mean\n",
+               nn, diff, dmax / ge_m);
+      if (!(nn > 0 && diff == 0 && dmax / ge_m < PBT_GENIE_TOL))
+        {
+          fprintf (stderr, "ASSERT genie check\n");
+          fail = 1;
+        }
+    }
   fprintf (stderr,
            "trial seed=%u fc=%.1f esn0=%.1f lag=%ld sync=%.3f "
            "agree=%.0f outputs=%zu\n",
@@ -1040,5 +1225,9 @@ main (int argc, char **argv)
   dp_air_free (&air);
   dp_s415_draw_free (&pd);
   free (cls);
+  free (gy);
+  free (gq);
+  free (gy_x);
+  free (gq_x);
   return fail;
 }

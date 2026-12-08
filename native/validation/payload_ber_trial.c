@@ -396,44 +396,6 @@ pbt_strobes_take (pbt_strobes_t *s, const dp_tlm_rec_t *recs, size_t ng)
     }
 }
 
-/* The lock rules the receiver decides by, read from the receiver at the end
-   of the trial, beside a --tlm-trace capture as <path>-rules. The capture's
-   sidecar has no field for them, so they are their own file. */
-static int
-pbt_rules_write (const dp_async_dsss_receiver_state_t *rx, const char *path)
-{
-  const size_t n    = strlen (path) + 7;
-  char        *name = dp_xmalloc (n);
-  (void)snprintf (name, n, "%s-rules", path);
-  FILE *f = fopen (name, "w");
-  if (!f)
-    {
-      free (name);
-      return 1;
-    }
-  const struct
-  {
-    const char       *rule;
-    const char       *probe;
-    dp_lockdet_rule_t r;
-  } rows[] = {
-    { "sym", "rx.sym.lock", dp_async_dsss_receiver_get_sym_lock_rule (rx) },
-    { "car", "rx.car.lock", dp_async_dsss_receiver_get_car_lock_rule (rx) },
-    { "code", "rx.code.lock", dp_async_dsss_receiver_get_code_lock_rule (rx) },
-    { "demod", "rx.demod.lock",
-      dp_async_dsss_receiver_get_demod_lock_rule (rx) },
-    { "demod_sync", "rx.demod.sync.lock",
-      dp_async_dsss_receiver_get_demod_sync_lock_rule (rx) },
-  };
-  (void)fprintf (f, "rule,probe,up_thresh,down_thresh,n_up,n_down\n");
-  for (size_t i = 0; i < sizeof rows / sizeof rows[0]; i++)
-    (void)fprintf (f, "%s,%s,%.17g,%.17g,%u,%u\n", rows[i].rule, rows[i].probe,
-                   rows[i].r.up_thresh, rows[i].r.down_thresh, rows[i].r.n_up,
-                   rows[i].r.n_down);
-  free (name);
-  return fclose (f) == 0 ? 0 : 1;
-}
-
 int
 main (int argc, char **argv)
 {
@@ -728,8 +690,7 @@ main (int argc, char **argv)
     }
   if (tcap)
     {
-      DP_REQUIRE (dp_tlm_capture_close (tcap) == DP_OK);
-      dp_tlm_capture_destroy (tcap);
+      DP_REQUIRE (rx_tlm_capture_finish (tcap, rx, tlm_path, NULL) == 0);
       tcap     = NULL;
       FILE *tf = fopen (tlm_path, "rb");
       DP_REQUIRE (tf != NULL);
@@ -737,7 +698,6 @@ main (int argc, char **argv)
       while ((got_r = fread (recs, sizeof *recs, 1u << 16, tf)) > 0)
         pbt_strobes_take (&sb, recs, got_r);
       DP_REQUIRE (fclose (tf) == 0);
-      DP_REQUIRE (pbt_rules_write (rx, tlm_path) == 0);
     }
   const double t_sync
       = sync_blk < 0 ? NAN

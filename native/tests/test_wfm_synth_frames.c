@@ -1622,6 +1622,27 @@ test_the_overlap_is_a_key_and_its_tail_travels (void)
   dp_wfm_synth_state_t *d = make_synth (&rc, &sc);
   DP_CHECK (dp_wfm_synth_set_state (c, blob) == DP_ERR_INVALID);
   DP_CHECK (dp_wfm_synth_set_state (d, blob) == DP_ERR_INVALID);
+  /* and the other direction: a blob with no overlap into an overlapped
+     synth */
+  float _Complex y[250];
+  dp_wfm_synth_steps (d, y, 250);
+  const size_t dbytes = dp_wfm_synth_state_bytes (d);
+  void        *dblob  = malloc (dbytes);
+  DP_REQUIRE (dblob != NULL);
+  dp_wfm_synth_get_state (d, dblob);
+  DP_CHECK (dp_wfm_synth_set_state (c, dblob) == DP_ERR_INVALID);
+  /* the overlap is written as a key, after the header and 108 bytes of
+     fields (dp_wfm_synth_get_state): clobbered, the blob is refused by a
+     synth of its own configuration, whose envelope size it still matches */
+  const size_t ov_at = sizeof (dp_state_hdr_t) + 108u;
+  uint64_t     ov_in;
+  memcpy (&ov_in, (unsigned char *)blob + ov_at, sizeof ov_in);
+  DP_CHECK (ov_in == OV); /* the control: the offset is the overlap's */
+  DP_CHECK (dp_wfm_synth_set_state (b, blob) == DP_OK);
+  const uint64_t ov_bad = OV - 1;
+  memcpy ((unsigned char *)blob + ov_at, &ov_bad, sizeof ov_bad);
+  DP_CHECK (dp_wfm_synth_set_state (b, blob) == DP_ERR_INVALID);
+  free (dblob);
   dp_wfm_synth_destroy (a);
   dp_wfm_synth_destroy (b);
   dp_wfm_synth_destroy (c);

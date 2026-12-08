@@ -40,12 +40,12 @@ that reach it. This page is that object.
 
 ## 1. Who calls it
 
-| caller | calls | wants |
-|---|---|---|
-| a test or a scene that needs an LTE or NR carrier | `wfmgen --type ofdm --standard lte --bandwidth 10e6` | a loaded carrier at a known level, for a receiver, a spectrum, a coexistence study |
-| the same, aggregated | several sources with `freq`, summed | carriers on one capture; on one 15 kHz raster when their spacing must hold (section 6) |
-| Python | `doppler.cellular.Downlink(standard="nr", n_rb=106)` | a radio frame's samples, or its constellation points in layout order |
-| C | `dp_cellular_create`, `dp_cellular_frame` | the same with no Python in the process |
+| caller                                            | calls                                                | wants                                                                                  |
+| ------------------------------------------------- | ---------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| a test or a scene that needs an LTE or NR carrier | `wfmgen --type ofdm --standard lte --bandwidth 10e6` | a loaded carrier at a known level, for a receiver, a spectrum, a coexistence study     |
+| the same, aggregated                              | several sources with `freq`, summed                  | carriers on one capture; on one 15 kHz raster when their spacing must hold (section 6) |
+| Python                                            | `doppler.cellular.Downlink(standard="nr", n_rb=106)` | a radio frame's samples, or its constellation points in layout order                   |
+| C                                                 | `dp_cellular_create`, `dp_cellular_frame`            | the same with no Python in the process                                                 |
 
 ## 2. Design goals
 
@@ -55,6 +55,9 @@ that reach it. This page is that object.
 1. **The standard's numbers are tables and arguments.** Positions, roots,
     prefix lengths and RB counts come from section 8's rows, each with its
     clause. LTE and NR are two values of one argument, not two objects.
+    Where the standards differ in shape rather than in number, the
+    difference is code, one function per standard, and section 3 lists
+    each one.
 1. **The least input works.** `standard="lte"` alone renders a 20 MHz
     carrier at 30.72 MHz. Every knob in section 5 stays, behind that.
 1. **What is not modeled is said, and still occupies its resource
@@ -80,11 +83,27 @@ configuration and the bits. It takes one line in
 `scripts/.serializable-stateless`. The renderer that plays it continuously
 does hold state (section 6).
 
-**Why one object and not `Lte` and `Nr`.** The two standards differ in
-constructor numbers only (the DC rule, the reference signal, the sync
-signal), and one table row says which. #3590 option C rejected composites:
-a composite earns its place by owning a coding chain, and the first slice
-codes nothing.
+**Why one object and not `Lte` and `Nr`.** Both standards build the same
+thing, a layout of one class and 140 runs onto an `Ofdm`, from the same
+arguments. #3590 option C rejected composites: a composite earns its place
+by owning a coding chain, and the first slice codes nothing. What differs
+between the standards divides into numbers, which are table rows, and
+shapes, which are code:
+
+| difference                         | LTE                                                   | NR                                                   | kind                            |
+| ---------------------------------- | ----------------------------------------------------- | ---------------------------------------------------- | ------------------------------- |
+| RB range, bandwidth to `n_rb`      | 6..110, 36.101                                        | 15..270, 38.101-1                                    | table row                       |
+| cell id range                      | 0..503                                                | 0..1007                                              | table row                       |
+| control symbols, default and limit | 2, 3                                                  | 1, 3                                                 | table row                       |
+| DC subcarrier                      | not occupied                                          | occupied                                             | table row, a flag               |
+| prefix schedule at 15 kHz          | 160 on symbols 0 and 7 of a subframe, 144 elsewhere   | the same                                             | one schedule serves both        |
+| reference signal                   | CRS: 2 symbols a slot, `k = 6m + shift`, its `c_init` | DM-RS: 1 symbol a slot, `k = 4n + 2k'`, its `c_init` | code: a placement function each |
+| primary sync                       | Zadoff-Chu, two segments around DC                    | m-sequence of 127                                    | code: a generator each          |
+| sync placement                     | PSS alone, subframes 0 and 5                          | an SS/PBCH block, 4 symbols by 240                   | code: a placement function each |
+
+Slots are 7 symbols in LTE and 14 in NR at 15 kHz. The layout counts
+symbols in the radio frame (0..139), so the slot length enters only the
+two reference-signal functions, as their `l` and `n_s`.
 
 ## 4. The layout
 
@@ -92,16 +111,16 @@ One class, `n_fft` = `fs / 15 kHz`, `n_phase` = 140 (a radio frame), and 140
 runs of one OFDM symbol each, so every symbol has its own prefix. The scale
 is `1 / sqrt(occupied subcarriers)`: unit power over the occupied band.
 
-| | LTE (TS 36.211) | NR (TS 38.211) |
-|---|---|---|
-| occupied subcarriers | `12 n_rb` around DC, **DC not occupied** (6.12) | `12 n_rb`, **DC occupied** (5.3.1) |
-| cyclic prefix, `n_fft` = 2048 | 160 on symbol 0 of each slot, 144 on 1..6 (Table 6.12-1) | 160 on symbols 0 and 7 of a subframe, 144 elsewhere (5.3.1) |
-| reference signal | CRS port 0: `k = 6m + (v + v_shift) mod 6`, symbols 0 and 4 of each slot, v = 0 / 3, v_shift = cell id mod 6; value `r(m')`, `m' = m + 110 - n_rb` (6.10.1) | DM-RS type 1, one port, CDM group 0: `k = 4n + 2k'`, symbol 2 of each slot (5.3.1's `l` counted in the slot); value `r(2n + k')` (7.4.1.1) |
-| its sequence | `c(n)` with `c_init = 2^10 (7(n_s + 1) + l + 1)(2 N_ID + 1) + 2 N_ID + 1` | `c(n)` with `c_init = (2^17 (14 n_s + l + 1)(2 N_ID + 1) + 2 N_ID) mod 2^31` |
-| primary sync | Zadoff-Chu length 63 less index 31, root 25 / 29 / 34 for cell id mod 3; symbol 6 of subframes 0 and 5; 5 zero REs each side (6.11.1) | m-sequence of 127, shift `43 (cell id mod 3)`; symbol 0 of the SS/PBCH block, subcarriers 56..182 of its 240 (7.4.2.2, Table 7.4.3.1-1) |
-| SS/PBCH block | none | one per radio frame, at symbol 2 of slot 0 (Case A's first candidate, 38.213 4.1), centered |
-| stand-ins | control region (`control_symbols`, default 2, symbols 0.. of each subframe), SSS, PBCH (subframe 0, slot 1, symbols 0..3, 72 subcarriers) | CORESET (`control_symbols`, default 1), SSS, PBCH, with the block's zero REs |
-| everything else | PDSCH: payload at `constellation` | PDSCH: payload at `constellation`, including DM-RS symbols' odd subcarriers |
+|                               | LTE (TS 36.211)                                                                                                                                             | NR (TS 38.211)                                                                                                                                                                                                           |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| occupied subcarriers          | `12 n_rb` around DC, **DC not occupied** (6.12)                                                                                                             | `12 n_rb`, **DC occupied** (5.3.1)                                                                                                                                                                                       |
+| cyclic prefix, `n_fft` = 2048 | 160 on symbol 0 of each slot, 144 on 1..6 (Table 6.12-1)                                                                                                    | 160 on symbols 0 and 7 of a subframe, 144 elsewhere (5.3.1)                                                                                                                                                              |
+| reference signal              | CRS port 0: `k = 6m + (v + v_shift) mod 6`, symbols 0 and 4 of each slot, v = 0 / 3, v_shift = cell id mod 6; value `r(m')`, `m' = m + 110 - n_rb` (6.10.1) | DM-RS type 1, one port, CDM group 0: `k = 4n + 2k'`, symbol `l0 = 2` of each slot and no other (mapping type A, `dmrs-TypeA-Position = pos2`, `dmrs-AdditionalPosition = pos0`; 7.4.1.1.2); value `r(2n + k')` (7.4.1.1) |
+| its sequence                  | `c(n)` with `c_init = 2^10 (7(n_s + 1) + l + 1)(2 N_ID + 1) + 2 N_ID + 1`                                                                                   | `c(n)` with `c_init = (2^17 (14 n_s + l + 1)(2 N_ID + 1) + 2 N_ID) mod 2^31`                                                                                                                                             |
+| primary sync                  | Zadoff-Chu length 63 less index 31, root 25 / 29 / 34 for cell id mod 3; symbol 6 of subframes 0 and 5; 5 zero REs each side (6.11.1)                       | m-sequence of 127, shift `43 (cell id mod 3)`; symbol 0 of the SS/PBCH block, subcarriers 56..182 of its 240 (7.4.2.2, Table 7.4.3.1-1)                                                                                  |
+| SS/PBCH block                 | none                                                                                                                                                        | one per radio frame, at symbol 2 of slot 0 (Case A's first candidate, 38.213 4.1), centered; how many and how often is a choice (below)                                                                                  |
+| stand-ins                     | control region (`control_symbols`, default 2, symbols 0.. of each subframe), SSS, PBCH (subframe 0, slot 1, symbols 0..3, 72 subcarriers)                   | CORESET (`control_symbols`, default 1), SSS, PBCH, with the block's zero REs                                                                                                                                             |
+| everything else               | PDSCH: payload at `constellation`                                                                                                                           | PDSCH: payload at `constellation`, including DM-RS symbols' odd subcarriers                                                                                                                                              |
 
 Later entries take precedence: a pilot overwrites a stand-in, the sync block
 overwrites both. **Payload consumption order is the modulator's:** symbol by
@@ -116,6 +135,15 @@ block is centered rather than placed by its subcarrier offset. NR uses
 NR's SSS and PBCH are stand-ins. Each is
 [#3613](https://github.com/doppler-dsp/doppler/issues/3613).
 
+**Choices the standard leaves to higher layers, declared.** NR sets these
+by RRC parameters (TS 38.331), and this object fixes them:
+`dmrs-TypeA-Position = pos2` and `dmrs-AdditionalPosition = pos0`, so one
+DM-RS symbol a slot at `l0 = 2`; and one SS/PBCH block a radio frame, the
+first Case A candidate, where `ssb-PositionsInBurst` and
+`ssb-periodicityServingCell` choose how many candidates carry a block and
+how often the burst repeats. Making any of them an argument is
+[#3613](https://github.com/doppler-dsp/doppler/issues/3613).
+
 **Sample rate.** `n_fft` must be a multiple of 128, so that 144 and 160
 scale to whole samples (`144 n_fft / 2048 = 9 n_fft / 128`), and at least
 the occupied count. The default is the smallest power of two that holds the
@@ -125,31 +153,32 @@ accepted when given.
 
 ## 5. The object
 
-`native/inc/doppler/cellular/cellular_core.h`, module `doppler.cellular`.
+Module `doppler.cellular`; its C header, `cellular_core.h`, is PR 2's
+(section 11).
 
 ```text
 Downlink(standard="lte", n_rb=100, cell_id=0, constellation="qam64",
          n_fft=0, control_symbols=0, window=0)
 ```
 
-| argument | meaning | refused |
-|---|---|---|
-| `standard` | `lte` or `nr` | anything else |
-| `n_rb` | resource blocks | LTE outside 6..110 (36.211 6.2.1); NR outside 15..270, the 15 kHz row of 38.101-1 Table 5.3.2-1 |
-| `cell_id` | N_ID^cell | LTE above 503, NR above 1007 |
-| `constellation` | `qpsk`, `qam16`, `qam64`, `qam256` | others |
-| `n_fft` | 0 derives section 4's default | not a multiple of 128, or under the occupied count |
-| `control_symbols` | 0 is the standard's default (LTE 2, NR 1) | LTE above 3, NR above 3 |
-| `window` | samples, as `Ofdm`'s | above the shortest prefix |
+| argument          | meaning                                   | refused                                                                                         |
+| ----------------- | ----------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `standard`        | `lte` or `nr`                             | anything else                                                                                   |
+| `n_rb`            | resource blocks                           | LTE outside 6..110 (36.211 6.2.1); NR outside 15..270, the 15 kHz row of 38.101-1 Table 5.3.2-1 |
+| `cell_id`         | N_ID^cell                                 | LTE above 503, NR above 1007                                                                    |
+| `constellation`   | `qpsk`, `qam16`, `qam64`, `qam256`        | others                                                                                          |
+| `n_fft`           | 0 derives section 4's default             | not a multiple of 128, or under the occupied count                                              |
+| `control_symbols` | 0 is the standard's default (LTE 2, NR 1) | LTE above 3, NR above 3                                                                         |
+| `window`          | samples, as `Ofdm`'s                      | above the shortest prefix                                                                       |
 
-| member | C | returns |
-|---|---|---|
-| `data_bits` | `dp_cellular_data_bits` | payload bits a radio frame takes |
-| `frame_len` | `dp_cellular_frame_len` | samples in a radio frame, `fs * 10 ms` |
-| `fs` | `dp_cellular_fs` | `n_fft * 15 kHz` |
-| `points(bits)` | `dp_cellular_points` | the frame's points, layout order, fixed entries included |
-| `frame(bits)` | `dp_cellular_frame` | the radio frame's samples |
-| (C only) | `dp_cellular_layout(o, s)` | builds the layout onto a caller's `Ofdm` |
+| member         | C                          | returns                                                  |
+| -------------- | -------------------------- | -------------------------------------------------------- |
+| `data_bits`    | `dp_cellular_data_bits`    | payload bits a radio frame takes                         |
+| `frame_len`    | `dp_cellular_frame_len`    | samples in a radio frame, `fs * 10 ms`                   |
+| `fs`           | `dp_cellular_fs`           | `n_fft * 15 kHz`                                         |
+| `points(bits)` | `dp_cellular_points`       | the frame's points, layout order, fixed entries included |
+| `frame(bits)`  | `dp_cellular_frame`        | the radio frame's samples                                |
+| (C only)       | `dp_cellular_layout(o, s)` | builds the layout onto a caller's `Ofdm`                 |
 
 **The 3GPP pseudo-random sequence** `c(n)` (36.211 7.2, 38.211 5.2.1,
 printed identically) is a `Gold` of two length-31 registers with the first
@@ -169,11 +198,31 @@ refused. `fs` gives `n_fft`; its default is section 4's. The 802.11
 letters and `standard = none` with a `layout` are #3175's, and arrive as
 more values of the same field.
 
-**A downlink is continuous**, where a PPDU is a burst. The renderer keeps
-one `Ofdm` for the source's life, so the window tail runs from one radio
-frame into the next, and its state blob is the renderer's triplet. One
-frame of the data source is one radio frame: `data_len` defaults to
-`data_bits`, and another value is refused.
+**A downlink is continuous**, where a PPDU is a burst. One frame of the
+data source is one radio frame: `data_len` defaults to `data_bits`, and
+another value is refused.
+
+**A window changes the frames renderer's contract.** Today a renderer is a
+pure function of its configuration, the frame's bits and its index
+(`wfm_synth_frame_fn` in `wfm_synth_core.h`): its state triplet carries
+configuration only, `dp_wfm_synth_set_state` compares that sub-blob byte
+for byte and never calls the triplet's `set_state`, and `ofdm`'s renderer
+zero-fills each frame past its PPDU. With `window = 0` a radio frame ends
+on a symbol boundary and the contract holds as it is. A window's tail
+crosses into the next radio frame, so the renderer holds running state, the
+tail of the frame before, and the contract widens to carry it:
+
+- the triplet's bytes become configuration then running state; the synth
+    compares the configuration and restores the running state through the
+    triplet's `set_state`;
+- a re-render from `set_state` adds the restored tail, so the frame in play
+    is the one an unsplit run produced;
+- a renderer that declares no running state keeps today's contract, so
+    `ofdm`'s 802.11 path and every other frames source are unchanged.
+
+PR 3 implements that change in `wfm_synth`, with its pins: a split at a
+radio-frame boundary resumes bit for bit with a window, and a blob whose
+configuration differs is still refused.
 
 Refused beside `lte` or `nr`: `wlan`, `code_rate`, `scrambler_init`, `mac`,
 `mac_header`, `bpsk`, and every field section 5 of [wlan](wlan.md) refuses
@@ -196,8 +245,8 @@ C first, each pin with its control and its sabotage, before the Python face
     `points_remaining` equal to the data REs.
 - CRS positions at two cells a v_shift apart; DM-RS at `k = 4n`; the DC
     rule at both standards.
-- PSS: LTE against 36.211's two-segment form (already pinned in
-    `test_wfm_core.c`), NR against the recurrence.
+- PSS: LTE against 36.211's two-segment form (pinned in
+    `test_wfm_core.c` by PR 1), NR against the recurrence.
 - A round trip of a frame at zero symbol errors, by the transform run
     backwards.
 - The prefix schedule: a radio frame is `fs * 10 ms` samples exactly.
@@ -209,32 +258,28 @@ The characterization (spectrum, PAPR, EVM) is
 
 ## 8. Standard-fixed numbers, and where each was read
 
-Read from the 3GPP archive's Word files. Equations are embedded objects in
-those files and were read from their rendered previews. No test vector was
-used. **Read by** says whose reading a row rests on: #3590's reporter, from
-36.211, 38.211 and 38.213 Release 19 (`-j30`); or this page, from TS 36.211
-V19.3.0, TS 36.101 V20.1.0, TS 38.211 V19.5.0 and TS 38.101-1 V20.1.0. A
-row read once is read again when the object's pin for it is written.
+The editions are TS 36.211 V19.3.0, TS 36.101 V20.1.0, TS 38.211 V19.5.0,
+TS 38.101-1 V20.1.0 and TS 38.213 Release 19. No test vector is used: each
+row is pinned by the object's C test, which cites the row's clause.
 
-| number | clause | read by |
-|---|---|---|
-| `c(n)`: Nc = 1600, both recurrences, `x1` init, `c_init = sum x2(i) 2^i` | 36.211 7.2; 38.211 5.2.1 | #3590, identical in both |
-| CRS `r(m)`, `c_init`, mapping, `v`, `v_shift`, `m'` | 36.211 6.10.1.1-2 | #3590 |
-| N_RB^min,DL = 6, N_RB^max,DL = 110 | 36.211 6.2.1 | this page |
-| LTE PSS roots 25/29/34, two segments, position, reserved REs | 36.211 6.11.1 | #3590 |
-| LTE PBCH position | 36.211 6.6.4 | #3590 |
-| LTE DC not occupied | 36.211 6.12 | #3590 |
-| LTE CP 160/144 at 2048 | 36.211 Table 6.12-1 | #3590 |
-| LTE N_RB 6/15/25/50/75/100 at 1.4/3/5/10/15/20 MHz | 36.101 Table 5.6-1 | this page |
-| DM-RS `c_init`, type 1 mapping | 38.211 7.4.1.1 | #3590 |
-| NR PSS m-sequence and shift | 38.211 7.4.2.2.1 | #3590 |
-| SS/PBCH block layout | 38.211 Table 7.4.3.1-1 | #3590 |
-| SSB Case A first symbols 2, 8 | 38.213 4.1 | #3590 |
-| NR DC occupied | 38.211 5.3.1 | #3590 |
-| N_u = 2048 kappa 2^-mu; N_CP = 144 kappa 2^-mu + 16 kappa at l = 0 or 7 2^mu, else 144 kappa 2^-mu (normal) | 38.211 5.3.1 | this page |
-| NR N_RB at 15 kHz: 15/25/35/52/79/106/133/160/188/216/242/270 at 3/5/7/10/15/20/25/30/35/40/45/50 MHz | 38.101-1 Table 5.3.2-1 | this page |
-| Control region sizes (LTE 2, NR 1) | | a choice, not the standard's |
-| NR `n_rb` beyond 15..270: 38.211 4.4.2 defers it to `carrierBandwidth` (TS 38.331) | 38.211 4.4.2 | **not read**: the range is bounded by the table above until it is |
+| number                                                                                                      | clause                       |
+| ----------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| `c(n)`: Nc = 1600, both recurrences, `x1` init, `c_init = sum x2(i) 2^i`                                    | 36.211 7.2; 38.211 5.2.1     |
+| CRS `r(m)`, `c_init`, mapping, `v`, `v_shift`, `m'`                                                         | 36.211 6.10.1.1-2            |
+| N_RB^min,DL = 6, N_RB^max,DL = 110                                                                          | 36.211 6.2.1                 |
+| LTE PSS roots 25/29/34, two segments, position, reserved REs                                                | 36.211 6.11.1                |
+| LTE PBCH position                                                                                           | 36.211 6.6.4                 |
+| LTE DC not occupied                                                                                         | 36.211 6.12                  |
+| LTE CP 160/144 at 2048                                                                                      | 36.211 Table 6.12-1          |
+| LTE N_RB 6/15/25/50/75/100 at 1.4/3/5/10/15/20 MHz                                                          | 36.101 Table 5.6-1           |
+| DM-RS `c_init`, type 1 mapping                                                                              | 38.211 7.4.1.1               |
+| NR PSS m-sequence and shift                                                                                 | 38.211 7.4.2.2.1             |
+| SS/PBCH block layout                                                                                        | 38.211 Table 7.4.3.1-1       |
+| SSB Case A first symbols 2, 8                                                                               | 38.213 4.1                   |
+| NR DC occupied                                                                                              | 38.211 5.3.1                 |
+| N_u = 2048 kappa 2^-mu; N_CP = 144 kappa 2^-mu + 16 kappa at l = 0 or 7 2^mu, else 144 kappa 2^-mu (normal) | 38.211 5.3.1                 |
+| NR N_RB at 15 kHz: 15/25/35/52/79/106/133/160/188/216/242/270 at 3/5/7/10/15/20/25/30/35/40/45/50 MHz       | 38.101-1 Table 5.3.2-1       |
+| Control region sizes (LTE 2, NR 1)                                                                          | a choice, not the standard's |
 
 ## 9. Unknowns
 
@@ -245,6 +290,9 @@ row read once is read again when the object's pin for it is written.
     the characterization shows what a window buys.
 1. **PAPR per constellation** after the window, and the headroom a scene
     needs.
+1. **NR `n_rb` past 15..270.** 38.211 4.4.2 defers the carrier's size to
+    `carrierBandwidth` (TS 38.331), which has not been read; until it is,
+    the range is the 15 kHz row of 38.101-1 Table 5.3.2-1.
 
 ## 10. Decisions
 
@@ -266,13 +314,13 @@ row read once is read again when the object's pin for it is written.
 
 ## 11. The work, in order
 
-| PR | what | phases |
-|---|---|---|
-| 0 | this page | why |
-| 1 | `zadoff_chu` in `wfm`, the twenty private copies retired | declare to bind |
-| 2 | the `cellular` module: `Downlink` (layout, points, frame), `Gold3gpp`, `dp_cellular_rs_sequence` | declare, implement, pin, bind |
-| 3 | wfmgen's presets, the continuous renderer, its state | bind, instrument |
-| 4 | example rebuilt from #3590's reproducer, guide section, gallery decision | user story, land |
+| PR  | what                                                                                             | phases                           |
+| --- | ------------------------------------------------------------------------------------------------ | -------------------------------- |
+| 0   | this page                                                                                        | why                              |
+| 1   | `zadoff_chu` in `wfm`, the twenty private copies retired                                         | declare to bind                  |
+| 2   | the `cellular` module: `Downlink` (layout, points, frame), `Gold3gpp`, `dp_cellular_rs_sequence` | declare, implement, pin, bind    |
+| 3   | wfmgen's presets; the frames renderer's contract widened to running state (section 6)            | implement, pin, bind, instrument |
+| 4   | example rebuilt from #3590's reproducer, guide section, gallery decision                         | user story, land                 |
 
 2 needs 1; 3 needs 2. `Gold3gpp` rides with `Downlink` because jm's
 `create_core` names an object of the view's module that links the parent,

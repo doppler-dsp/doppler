@@ -333,6 +333,11 @@ main (void)
     DP_CHECK (dp_wfm_zadoff_chu (64, 63, NULL, 0, &why) == 0 && why
               && strstr (why, "root is"));
     why = NULL;
+    /* u = n_zc shares every factor with the length too; the bound is what
+       names it, so `u > n_zc` in place of `u >= n_zc` reads "factor" here */
+    DP_CHECK (dp_wfm_zadoff_chu (63, 63, NULL, 0, &why) == 0 && why
+              && strstr (why, "root is"));
+    why = NULL;
     DP_CHECK (dp_wfm_zadoff_chu (21, 63, NULL, 0, &why) == 0 && why
               && strstr (why, "factor"));
     DP_CHECK (dp_wfm_zadoff_chu (1, 1, NULL, 0, NULL) == 0);

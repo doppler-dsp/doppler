@@ -14,6 +14,7 @@
 
 #include "doppler/clib_common.h"
 #include "doppler/wfm/wfm_frame.h" /* dp_wfm_field_bits, field_bits()'s size */
+#include "doppler/wfm/wfm_dsp.h" /* dp_wfm_zadoff_chu, zadoff_chu()'s size */
 
 #ifdef __cplusplus
 extern "C" {
@@ -36,6 +37,7 @@ void dp_rrc_h(const double *t, size_t t_len, double *out, double beta);
 void dp_rc_h(const double *t, size_t t_len, double *out, double beta);
 size_t dp_field_bits(const char * spec, uint8_t *out, const char **why);
 void dp__sweep_ends(double fs, double f_mid, double rate, size_t n, double center, double *out);
+size_t dp_zadoff_chu(uint32_t u, uint32_t n_zc, float _Complex *out, const char **why);
 #ifdef __cplusplus
 }
 #endif

@@ -1659,8 +1659,8 @@ class Correlator:
         >>> h = b.push(np.tile(np.roll(s0, 17), 24))[0]
         >>> int(h["row"]), int(h["col"])     # (Doppler bin, delay in samples)
         (0, 17)
-        >>> k = np.arange(127)
-        >>> zc = np.exp(-1j * np.pi * 5 * k * (k + 1) / 127).astype(np.complex64)
+        >>> from doppler.wfm import zadoff_chu
+        >>> zc = zadoff_chu(5, 127)
         >>> z = Correlator(zc, framing="burst", reps=8, sample_rate=1.0)
         >>> z.code_bins                      # samples a repetition
         127

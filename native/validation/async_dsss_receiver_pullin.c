@@ -1929,19 +1929,63 @@ run_draw (const uint8_t *code, double fc, double esn0, double rate_mag,
                   for (size_t b = 0; b < n_blk && h0 == SIZE_MAX; b++)
                     if (s_gen[b] == gen && s_end[b] != SIZE_MAX)
                       h0 = s_end[b];
+                  /* Scored from the declaration, the stretch before it
+                     carries a sense the receiver has not resolved: it is
+                     read in ONE sense for the whole stretch, the one with
+                     the fewer errors over it, as a deframer searching for
+                     its marker in both would (the payload trial's
+                     pre_decl), and every symbol from the declaration in
+                     the declared sense. One sense a stretch, not a
+                     minimum a window, which would cap each window at
+                     half and fold real timing errors down. pre_sense:
+                     "up" the declared sense, "inv" its opposite, "none"
+                     no stretch (scored from the lock, or a declaration
+                     at or before the hand-over). */
+                  dp_ber_sync_t sy_pre    = sy;
+                  const char   *pre_sense = "none";
+                  const size_t  pre_end
+                      = d->scored_from_decl && h0 != SIZE_MAX && decl_sym > h0
+                            ? (decl_sym < ns ? decl_sym : ns)
+                            : 0;
+                  if (pre_end)
+                    {
+                      dp_ber_sync_t sy_inv = sy;
+                      sy_inv.phase         = sy.phase + M_PI;
+                      dp_ber_t eu, ei;
+                      dp_ber_init (&eu, 2, ULONG_MAX);
+                      dp_ber_init (&ei, 2, ULONG_MAX);
+                      dp_ber_score (&eu, syms, h0, pre_end, truth, n_truth,
+                                    &mk, &sy);
+                      dp_ber_score (&ei, syms, h0, pre_end, truth, n_truth,
+                                    &mk, &sy_inv);
+                      if (ei.errors < eu.errors)
+                        sy_pre = sy_inv;
+                      pre_sense = ei.errors < eu.errors ? "inv" : "up";
+                      dp_ber_free (&eu);
+                      dp_ber_free (&ei);
+                    }
                   printf ("# windows fc %.1f esn0 %g rate %g seed %u "
-                          "lock_sym %zu h0 %zu w %zu:",
+                          "lock_sym %zu h0 %zu decl_sym %zu pre_sense %s "
+                          "w %zu:",
                           fc / 1e9, esn0, rate_mag, (unsigned)seed, lock_sym,
-                          h0, pi_windows);
+                          h0, pre_end, pre_sense, pi_windows);
                   for (size_t k = 0; h0 != SIZE_MAX && k < PI_WINDOWS_N; k++)
                     {
                       const size_t a = h0 + k * pi_windows;
                       if (a + pi_windows > ns)
                         break;
-                      dp_ber_t w;
+                      const size_t z   = a + pi_windows;
+                      const size_t cut = pre_end < a   ? a
+                                         : pre_end > z ? z
+                                                       : pre_end;
+                      dp_ber_t     w;
                       dp_ber_init (&w, 2, ULONG_MAX);
-                      dp_ber_score (&w, syms, a, a + pi_windows, truth,
-                                    n_truth, &mk, &sy);
+                      if (cut > a)
+                        dp_ber_score (&w, syms, a, cut, truth, n_truth, &mk,
+                                      &sy_pre);
+                      if (z > cut)
+                        dp_ber_score (&w, syms, cut, z, truth, n_truth, &mk,
+                                      &sy);
                       printf (" %lu", (unsigned long)w.errors);
                       dp_ber_free (&w);
                     }

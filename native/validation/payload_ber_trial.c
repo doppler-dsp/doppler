@@ -728,7 +728,8 @@ main (int argc, char **argv)
           "lag_frame,lag_flag,n_mapped,n_first_bits,n_first_errors,"
           "n_first_mapped,octets,period_len,n_acq_bits,n_acq_errors,"
           "n_acq_mapped,n_slips,slip_net,gap_drift,delivered,payload_errors,"
-          "loss_bound,start_errors,pre_decl,inverted,genie_errors\n");
+          "loss_bound,start_errors,pre_decl,inverted,genie_errors,tau_n,"
+          "tau_sum,tau_ss\n");
 
   /* Accumulators for the clean mapping's assertion (--assert-clean).
    */
@@ -755,6 +756,10 @@ main (int argc, char **argv)
      errors and bits, and the moments of its in-phase sum, sign-corrected
      by the truth (v), and of its quadrature sum. */
   size_t ge_err = 0, ge_n = 0;
+  /* The timing-error meter over the trial (docs/design/payload-ber-genie.md
+     section 3): strobes, their sum and sum of squares. */
+  size_t tm_n  = 0;
+  double tm_s1 = 0.0, tm_s2 = 0.0;
   double ge_s1 = 0.0, ge_s2 = 0.0, ge_q2 = 0.0;
 
   for (long k = 0; k < (long)pd.n_periods; k++)
@@ -951,6 +956,24 @@ main (int argc, char **argv)
           }
       const double gap_drift
           = j_gs < 0 ? NAN : st_ph[j_ge] - st_ph[j_gs] - (double)(j_ge - j_gs);
+      /* The timing error (docs/design/payload-ber-genie.md section 3): each
+         strobe's place within its transmitted symbol less one half, in
+         symbols, read in the TC frame's and the acquisition sequence's
+         symbols, where the data turns, of a scored frame that starts after
+         the trial's sync. The gap has no transition to steer on, and
+         gap_drift reads it. */
+      size_t tau_n  = 0;
+      double tau_s1 = 0.0, tau_s2 = 0.0;
+      if (scored && !(t_start < t_sync))
+        for (size_t j = 0; j < n_st; j++)
+          if (st_sym[j] >= p0 && st_sym[j] < p1 && st_sym[j] < n_sym
+              && (cls[st_sym[j]] == PBT_TC || cls[st_sym[j]] == PBT_ACQ))
+            {
+              const double tau = st_ph[j] - floor (st_ph[j]) - 0.5;
+              tau_n++;
+              tau_s1 += tau;
+              tau_s2 += tau * tau;
+            }
       if (scored && !placed)
         fprintf (
             stderr,
@@ -981,6 +1004,9 @@ main (int argc, char **argv)
             }
           d_sent++;
           d_deliv += deliv;
+          tm_n += tau_n;
+          tm_s1 += tau_s1;
+          tm_s2 += tau_s2;
           d_pre += pre_decl;
           d_pre_deliv += pre_decl && deliv;
           d_inv += inverted;
@@ -1002,11 +1028,13 @@ main (int argc, char **argv)
         }
       printf (
           "%ld,%.6f,%d,%s,%zu,%zu,%zu,%zu,%.6g,%.4f,%ld,%d,%zu,%zu,%zu,"
-          "%zu,%zu,%zu,%zu,%zu,%zu,%zu,%ld,%.4f,%d,%zu,%zu,%zu,%d,%d,%zu\n",
+          "%zu,%zu,%zu,%zu,%zu,%zu,%zu,%ld,%.4f,%d,%zu,%zu,%zu,%d,%d,%zu,%zu,"
+          "%.9g,%.9g\n",
           k, t_start, scored, reason, n_pb, n_err, n_map - n_err, run_max,
           (double)n_map * Pb, frac, lag_frame, lag_flag, n_map, f_pb, f_err,
           f_map, pd.octets[k], pd.period_len[k], q_pb, q_err, q_map, n_slips,
-          net, gap_drift, deliv, e_o, k_n, g_o, pre_decl, inverted, genie_e);
+          net, gap_drift, deliv, e_o, k_n, g_o, pre_decl, inverted, genie_e,
+          tau_n, tau_s1, tau_s2);
       if (s1 == UINT64_MAX)
         break;
     }
@@ -1134,6 +1162,33 @@ main (int argc, char **argv)
         fail = 1;
       }
   fprintf (stderr, "first-%zu %.4g rest %.4g\n", first_n, p_first, p_rest);
+  /* The meter's report: the bias (the mean) and the spread about it. */
+  {
+    const double m = tm_n ? tm_s1 / (double)tm_n : NAN;
+    fprintf (stderr,
+             "timing: %zu strobes after sync, bias %.5f symbol, sd %.5f "
+             "symbol\n",
+             tm_n, m, tm_n ? sqrt (tm_s2 / (double)tm_n - m * m) : NAN);
+    /* --assert-timing-rms R: the strobes' rms about mid-symbol under R
+       symbol, the meter's zero. Noiseless, the loop's own jitter is
+       0.0005 symbol and its bias under 0.0007 (seeds 980000-980007, 5 s),
+       so 0.002 holds it. What it refuses: an on-time reference off by one
+       bank sample, 1/8 symbol, or the half not taken off (0.5). */
+    for (int i = 1; i + 1 < argc; i++)
+      if (strcmp (argv[i], "--assert-timing-rms") == 0)
+        {
+          const double r   = strtod (argv[i + 1], NULL);
+          const double rms = tm_n ? sqrt (tm_s2 / (double)tm_n) : NAN;
+          if (!(rms < r))
+            {
+              fprintf (stderr,
+                       "ASSERT timing rms: under %g, read %.5f over "
+                       "%zu strobes\n",
+                       r, rms, tm_n);
+              fail = 1;
+            }
+        }
+  }
   /* The genie's report (docs/design/payload-ber-genie.md), over every
      complete frame from T0: its errors against theory; rho, the band's
      correlation, its mean sum over the ideal one (amplitude times samples

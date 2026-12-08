@@ -513,10 +513,7 @@ size_t dp_ccsds_415_rx_t::sps;
 
 
 
-
-* 
-
-
+4: m\_out follows at 4. 
 
 
         

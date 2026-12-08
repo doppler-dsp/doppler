@@ -7670,6 +7670,9 @@ _test_the_ccsds415_view_is_the_point (void)
                 code, DP_CCSDS_415_SF, fcs[f], 0.4, refine, NULL);
         DP_REQUIRE (v);
         dp_s415_rx_is_the_table (v, &a);
+        /* The demodulator's m_out follows the point's sps 4 at 4
+           (mpsk_rx_derive_m_out()): no table field carries it. */
+        DP_CHECK_MSG (v->n == 4, "m_out is 4 at the point's sps 4");
         dp_async_dsss_receiver_destroy (v);
       }
   /* The carrier window, each edge from both sides: inside builds, outside
@@ -7687,6 +7690,88 @@ _test_the_ccsds415_view_is_the_point (void)
                           "the code must be 1,023 chips"));
   DP_CHECK (_refused_for (code, DP_CCSDS_415_SF, DP_CCSDS_415_FC_LO, -1.0,
                           "lost_confirm_s must be >= 0"));
+  return 0;
+}
+
+/* Whether a set_state refusal left @p rx as it was: its blob now is
+   byte-identical to @p before, a blob taken before the refusal. */
+static int
+_blob_unchanged (const dp_async_dsss_receiver_state_t *rx, const void *before,
+                 size_t bytes)
+{
+  void *now = malloc (bytes);
+  DP_REQUIRE (now);
+  dp_async_dsss_receiver_get_state (rx, now);
+  const int same = memcmp (now, before, bytes) == 0;
+  free (now);
+  return same;
+}
+
+/* The point's blob against another sps: refused both ways, each receiver
+   left as it was.
+
+   A real pair: the view at sps 4 and the same table built at sps 8, the
+   point's before #3585. Measured, the blobs are 2,504,272 and 2,505,720
+   bytes, so DP_SET_OPEN's size check refuses each, before the extra block
+   is read.
+
+   That leaves the extra block's own layout keys, sps and n (m_out), with
+   no real pair that reaches them: every pair measured differs in size.
+   So each is forged: a valid blob of the receiver's own size with only
+   that field rewritten, refused, the receiver untouched, the pattern the
+   seeded round trip uses for extra.state. Sabotage: drop the sps or the n
+   comparison in set_state() -> its forged case goes red, and the real pair
+   stays green, since size still refuses it. */
+static int
+_test_the_ccsds415_blob_refuses_another_sps (void)
+{
+  uint8_t code[DP_CCSDS_415_SF];
+  dp_dsss_gold_1023 (code);
+  dp_ccsds_415_rx_t a;
+  DP_REQUIRE (dp_ccsds_415_rx (&a, DP_CCSDS_415_SF, DP_CCSDS_415_FC_LO, 0.0,
+                               true, NULL)
+              == 0);
+  DP_REQUIRE (a.sps == 4);
+  dp_async_dsss_receiver_state_t *v = dp_async_dsss_receiver_create_ccsds415 (
+      code, DP_CCSDS_415_SF, DP_CCSDS_415_FC_LO, 0.0, true, NULL);
+  dp_async_dsss_receiver_state_t *w = dp_async_dsss_receiver_create (
+      code, DP_CCSDS_415_SF, a.chip_rate, a.symbol_rate, a.sample_rate, a.m,
+      a.cn0_dbhz, a.pfa, a.pd, a.doppler_uncertainty, a.segments, 8,
+      a.differential, a.refine_max_error_db, a.refine_samples_per_symbol,
+      a.refine_design_margin_db, a.refine_n_fft, a.refine_zero_pad,
+      a.refine_sequential, a.refine_max_n_blocks, a.carrier_freq_hz,
+      a.lost_confirm_s, a.reacquire, a.code_only_s, a.doppler_rate, a.refine);
+  DP_REQUIRE (v && w);
+  const size_t nv = dp_async_dsss_receiver_state_bytes (v);
+  const size_t nw = dp_async_dsss_receiver_state_bytes (w);
+  DP_CHECK (nv != nw); /* sps sizes the blob: refused on size */
+  void *bv = malloc (nv), *bw = malloc (nw);
+  DP_REQUIRE (bv && bw);
+  dp_async_dsss_receiver_get_state (v, bv);
+  dp_async_dsss_receiver_get_state (w, bw);
+  DP_CHECK (dp_async_dsss_receiver_set_state (v, bw) == DP_ERR_INVALID);
+  DP_CHECK (dp_async_dsss_receiver_set_state (w, bv) == DP_ERR_INVALID);
+  DP_CHECK (_blob_unchanged (v, bv, nv));
+  DP_CHECK (_blob_unchanged (w, bw, nw));
+
+  /* The forged cases, on v's own blob: sps 8 for 4, then n 8 for 4. */
+  async_dsss_receiver_extra_t *ex
+      = (async_dsss_receiver_extra_t *)((char *)bv + sizeof (dp_state_hdr_t));
+  DP_CHECK (ex->sps == 4 && ex->n == 4);
+  for (int k = 0; k < 2; k++)
+    {
+      uint64_t *field = k == 0 ? &ex->sps : &ex->n;
+      *field          = 8;
+      DP_CHECK_MSG (dp_async_dsss_receiver_set_state (v, bv) == DP_ERR_INVALID,
+                    k == 0 ? "a forged extra.sps is refused"
+                           : "a forged extra.n is refused");
+      *field = 4;
+      DP_CHECK (_blob_unchanged (v, bv, nv));
+    }
+  free (bv);
+  free (bw);
+  dp_async_dsss_receiver_destroy (v);
+  dp_async_dsss_receiver_destroy (w);
   return 0;
 }
 
@@ -8689,6 +8774,7 @@ main (void)
   DP_CHECK (_test_reference_second_detection_resets_the_sign () == 0);
   DP_CHECK (_test_reference_a_low_lock_keeps_the_polarity () == 0);
   DP_CHECK (_test_the_ccsds415_view_is_the_point () == 0);
+  DP_CHECK (_test_the_ccsds415_blob_refuses_another_sps () == 0);
   DP_CHECK (_test_seed_domain () == 0);
   DP_CHECK (_test_forged_residual_refused () == 0);
   DP_CHECK (_test_handover_holds_the_refined_doppler_to_the_domain () == 0);

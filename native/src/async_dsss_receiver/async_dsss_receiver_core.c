@@ -679,7 +679,8 @@ adr_build_track_chain (dp_async_dsss_receiver_state_t *s, double chip_phase,
   /* carrier_nda at M = 2 through its composition API: the receiver wipes
      each sample (carrier_nda_wipeoff) and hands it the Dll's window sum
      once a period (carrier_nda_update), so its update period is the
-     period's samples, and its arm (sps 8, n 1) is never stepped. The unit
+     period's samples, and its arm (sps 8, n 1) is never stepped: that 8
+     shapes the unused arm, not the demodulator's sps. The unit
      denominator divides the error by the window sum's signal power,
      averaged at ASYNC_DSSS_RX_CAR_DEN_ALPHA less the Dll's window noise,
      clamped below at the design point's share (car_gamma). The lock is the

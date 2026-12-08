@@ -494,7 +494,9 @@ dp_s415_emitter (const uint8_t *code, double fc, double f0, double rate,
 /** The test's own expectation of dp_ccsds_415_rx()'s table, typed here
  *  once: the point's numbers from ccsds_415.h, and for the rest the
  *  receiver binding's defaults (objects/async_dsss_receiver.toml), which
- *  the table claims to equal. A wrong value written inside the table
+ *  the table claims to equal. sps is the point's own: 4, where the
+ *  binding's default is 8 (docs/design/async-dsss-receiver.md, section
+ *  3.4). A wrong value written inside the table
  *  itself fails here, where a view-equals-table check cannot see it. */
 static inline void
 dp_s415_table_is_expected (const dp_ccsds_415_rx_t *a, double fc,
@@ -510,7 +512,7 @@ dp_s415_table_is_expected (const dp_ccsds_415_rx_t *a, double fc,
   S415_EXPECT (pd, 0.9);
   S415_EXPECT (doppler_uncertainty, 1500.0);
   S415_EXPECT (segments, 4u);
-  S415_EXPECT (sps, 8u);
+  S415_EXPECT (sps, 4u);
   S415_EXPECT (differential, 0);
   S415_EXPECT (refine_max_error_db, 0.5);
   S415_EXPECT (refine_samples_per_symbol, 4u);

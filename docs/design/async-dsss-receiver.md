@@ -859,6 +859,17 @@ nothing else; a demodulator's `sps` is chosen for its own reasons, and
 `round(K·T_sym/T_epoch)` lands on an integer makes a perfectly good `Dll`
 tuning look downstream-broken.
 
+**At the 415.1-B-1 point the demodulator runs at `sps` 4**, set by
+`dp_ccsds_415_rx()`, and its `m_out` follows at 4
+(`mpsk_rx_derive_m_out()`). A symbol carries 4.19 to 5.33 partials there
+(§4.10's table), so 4 samples a symbol is close to the rate the despreader
+delivers. The timing is clean at 4: noiseless, over 32 fractional phases,
+DTTL's worst bias is 0.00024 symbol, against the 0.008 criterion
+([the measurements page, D9](async-dsss-receiver-measurements.md#d9-the-timing-loop-on-dttl-and-the-sync-lock-for-it)).
+The general create's default stays 8; the point's 4 is its own. The state
+blob carries `sps` and `m_out` as layout keys, so a blob from an `sps` 8
+receiver is refused (`_test_the_ccsds415_blob_refuses_another_sps`).
+
 ### 3.5 Code lock reuses acquisition's own statistic
 
 A tracking channel must always answer *am I locked?*, so the DLL carries an

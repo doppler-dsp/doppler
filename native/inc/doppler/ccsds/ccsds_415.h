@@ -194,7 +194,7 @@ typedef struct
   double pd;          /**< 0.9. */
   double doppler_uncertainty;       /**< DP_CCSDS_415_SPAN_HZ. */
   size_t segments;                  /**< 4. */
-  size_t sps;                       /**< 8. */
+  size_t sps;                       /**< 4: m_out follows at 4. */
   int    differential;              /**< 0: coherent demap. */
   double refine_max_error_db;       /**< 0.5. */
   size_t refine_samples_per_symbol; /**< 4. */

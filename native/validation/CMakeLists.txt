@@ -689,12 +689,16 @@ dp_gnu_compile_options(validate_payload_ber_trial
 # chip read one late, the carrier conjugated, the carrier off by 0.01
 # cycle (errors 0, quadrature 0.063). The timing-error meter's zero rides
 # on the same run (--assert-timing-rms): noiseless, the strobes sit at
-# mid-symbol within 0.002 symbol rms. Its failing cases: the on-time
-# reference one bank sample late, and the half not taken off.
+# mid-symbol within 0.008 symbol rms, the timing bias budget (b <= 0.008,
+# half the 0.0159 verdict limit; async-dsss-receiver-measurements.md, D9).
+# In situ the bias is a curve over the symbol edge's sub-sample place, its
+# peak 0.0054 symbol at sps 4 and 0.0009 at sps 8 (timing_bias_sweep.py);
+# this run reads 0.0036. Its failing cases: the on-time reference one bank
+# sample late (a quarter symbol at sps 4), and the half not taken off.
 add_test(NAME payload_ber_mapping_clean
          COMMAND validate_payload_ber_trial --fc 2.2 --seed 970000
                  --esn0 10 --noiseless --assert-clean --assert-genie-clean
-                 --assert-timing-rms 0.002)
+                 --assert-timing-rms 0.008)
 add_test(NAME payload_ber_mapping_slip
          COMMAND validate_payload_ber_trial --fc 2.2 --seed 980004
                  --esn0 10 --secs 10 --noiseless --slip 13400

@@ -4,7 +4,7 @@
  *
  * One trial per call: --fc GHZ --esn0 DB --seed S [--secs 5] [--t0 1.333]
  * [--noiseless] [--slip K] [--no-acq] [--gap-kick D [--kick-periods N]]
- * [--no-reference]
+ * [--no-reference] [--sym-ppm P]
  * [--tau-trace FILE]. Prints the per-frame record as CSV on stdout (a
  * provenance comment line first) and its summary on stderr: the frames
  * delivered, the recovery verdict and the gap drift. Gates: --assert-clean,
@@ -504,6 +504,16 @@ main (int argc, char **argv)
   e.frame_off     = frame_off;
   e.bits          = pd.bits;
   e.n_bits        = pd.n_bits;
+  /* --sym-ppm P: the emitter's symbol clock P ppm off the code's. The
+     symbols then slide against the demodulator's sample grid, which the
+     code sets, at P 1e-6 x DP_CCSDS_415_SYM x sps samples a second, so one
+     noiseless trial walks the symbol edge through every sub-sample
+     position: the in-situ phase sweep of the timing bias
+     (docs/design/async-dsss-receiver-measurements.md, D9). 0, the
+     default, is the standard's clock and leaves the trial as it was. */
+  const double sym_ppm = arg_or (argc, argv, "--sym-ppm", 0.0);
+  if (sym_ppm != 0.0)
+    e.sym_rate = DP_CCSDS_415_SYM * (1.0 + sym_ppm * 1e-6);
   dp_air_t air;
   DP_REQUIRE (dp_air_init (&air, &e, 1, DP_CCSDS_415_FS, noiseless ? NAN : cn0,
                            8807u + seed, PBT_PUSH));
@@ -530,20 +540,28 @@ main (int argc, char **argv)
      twice, a step of 2 a symbol skipped, and either is a slip. Each strobe
      keeps its step and its symbol in the trial's numbering, which assigns
      it to a period. --tau-trace FILE writes the trace: time, symbol,
-     position within it (0.5 on time) and step. */
+     position within it (0.5 on time), step, and the symbol's class (0 gap,
+     1 acquisition sequence, 2 start sequence, 3 TC frame; -1 past the
+     draw). */
   dp_tlm_t *tlm = dp_tlm_create (1u << 16);
   DP_REQUIRE (
       tlm && dp_async_dsss_receiver_set_telemetry (rx, tlm, "rx", 1) == DP_OK);
   const int id_t = dp_tlm_probe_id (tlm, "rx.sym.t");
   DP_REQUIRE (id_t >= 0);
-  dp_tlm_rec_t *recs   = dp_xmalloc ((1u << 16) * sizeof *recs);
-  const double  cps    = dp_ccsds_415_chip_rate (fc) / DP_CCSDS_415_SYM;
-  long         *st_sym = dp_xmalloc (cap * sizeof *st_sym);
-  int          *st_dq  = dp_xmalloc (cap * sizeof *st_dq);
-  double       *st_ph  = dp_xmalloc (cap * sizeof *st_ph);
-  size_t        n_st   = 0;
-  long          q_prev = LONG_MIN;
-  const char   *tpath  = NULL;
+  dp_tlm_rec_t *recs = dp_xmalloc ((1u << 16) * sizeof *recs);
+  /* Chips a symbol at the emitter's clock: the standard's, slowed by
+     --sym-ppm. Scaled only when it is given, so the default trial reads
+     bit for bit as it did (a divide by 1.0 is not folded away under the
+     build's floating-point flags). */
+  double cps = dp_ccsds_415_chip_rate (fc) / DP_CCSDS_415_SYM;
+  if (sym_ppm != 0.0)
+    cps /= 1.0 + sym_ppm * 1e-6;
+  long       *st_sym = dp_xmalloc (cap * sizeof *st_sym);
+  int        *st_dq  = dp_xmalloc (cap * sizeof *st_dq);
+  double     *st_ph  = dp_xmalloc (cap * sizeof *st_ph);
+  size_t      n_st   = 0;
+  long        q_prev = LONG_MIN;
+  const char *tpath  = NULL;
   for (int i = 1; i + 1 < argc; i++)
     if (strcmp (argv[i], "--tau-trace") == 0)
       tpath = argv[i + 1];
@@ -629,8 +647,11 @@ main (int argc, char **argv)
           st_ph[n_st]       = ph;
           q_prev            = q;
           if (trace)
-            fprintf (trace, "%.6f %ld %.4f %d\n", T / DP_CCSDS_415_FS,
-                     st_sym[n_st], ph - (double)q, st_dq[n_st]);
+            fprintf (trace, "%.6f %ld %.6f %d %d\n", T / DP_CCSDS_415_FS,
+                     st_sym[n_st], ph - (double)q, st_dq[n_st],
+                     st_sym[n_st] >= 0 && st_sym[n_st] < n_sym
+                         ? (int)cls[st_sym[n_st]]
+                         : -1);
           n_st++;
         }
       const int locked = dp_async_dsss_receiver_get_locked (rx) != 0;

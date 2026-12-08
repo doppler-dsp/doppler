@@ -863,8 +863,11 @@ tuning look downstream-broken.
 `dp_ccsds_415_rx()`, and its `m_out` follows at 4
 (`mpsk_rx_derive_m_out()`). A symbol carries 4.19 to 5.33 partials there
 (§4.10's table), so 4 samples a symbol is close to the rate the despreader
-delivers. The timing is clean at 4: noiseless, over 32 fractional phases,
-DTTL's worst bias is 0.00024 symbol, against the 0.008 criterion
+delivers. The timing's bias is inside its 0.008-symbol budget at 4, though
+it is larger than at 8. Noiseless, it is a curve over where the symbol
+edge falls between samples. On a box-decimated rectangle its worst is
+0.00024 symbol. In the receiver on the band-limited stimulus its peak is
+0.0054 at sps 4 against 0.0009 at sps 8
 ([the measurements page, D9](async-dsss-receiver-measurements.md#d9-the-timing-loop-on-dttl-and-the-sync-lock-for-it)).
 The general create's default stays 8; the point's 4 is its own. The state
 blob carries `sps` and `m_out` as layout keys, so a blob from an `sps` 8

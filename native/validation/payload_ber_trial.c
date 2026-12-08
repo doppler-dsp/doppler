@@ -4,13 +4,12 @@
  *
  * One trial per call: --fc GHZ --esn0 DB --seed S [--secs 5] [--t0 1.333]
  * [--noiseless] [--slip K] [--no-acq] [--gap-kick D [--kick-periods N]]
- * [--no-reference]
- * [--tau-trace FILE] [--tlm-trace FILE]. Prints the per-frame record as
- * CSV on stdout (a
- * provenance comment line first) and its summary on stderr: the frames
- * delivered, the recovery verdict and the gap drift. Gates: --assert-clean,
- * --assert-lost N, --assert-verdict NAME, --assert-slips N,
- * --assert-inverted-at-lock, --assert-pre-decl N.
+ * [--no-reference] [--tau-trace FILE] [--tlm-trace FILE]. Prints the
+ * per-frame record as CSV on stdout (a provenance comment line first) and
+ * its summary on stderr: the frames delivered, the recovery verdict and the
+ * gap drift. Gates: --assert-clean, --assert-lost N,
+ * --assert-verdict NAME, --assert-slips N, --assert-inverted-at-lock,
+ * --assert-pre-decl N.
  *
  * The channel draw comes from the seed ALONE, so trial k has the same draw at
  * every SNR (plan §1, §2): f0 uniform +/-DP_CCSDS_415_SPAN_HZ, rate magnitude
@@ -408,7 +407,10 @@ pbt_rules_write (const dp_async_dsss_receiver_state_t *rx, const char *path)
   (void)snprintf (name, n, "%s-rules", path);
   FILE *f = fopen (name, "w");
   if (!f)
-    return 1;
+    {
+      free (name);
+      return 1;
+    }
   const struct
   {
     const char       *rule;

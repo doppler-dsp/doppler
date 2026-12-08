@@ -1696,6 +1696,19 @@ dp_wfm_source_set_wlan (wfm_source_t *src, int wlan)
 }
 
 const char *
+dp_wfm_source_set_standard (wfm_source_t *src, int standard)
+{
+  wfm_source_t next = *src;
+  next.standard     = standard;
+  /* Into lte or nr, an ofdm source's code rate returns to auto: an lte or
+     nr carrier is uncoded, and the half the constellation setter fixed to
+     keep the 802.11 pair whole was never the caller's. */
+  if (src->type == WFM_SYNTH_FRAMES && wfcell_is (&next) && !wfcell_is (src))
+    next.code_rate = WLAN_CODE_AUTO;
+  return wfofdm_commit (src, &next, NULL);
+}
+
+const char *
 dp_wfm_source_set_bandwidth (wfm_source_t *src, double bandwidth)
 {
   wfm_source_t next = *src;
@@ -1746,8 +1759,14 @@ cellular_source_error (const wfm_source_t *src)
   if (src->wlan)
     return "wlan is an 802.11 data rate: an lte or nr carrier is spelled "
            "by constellation and bandwidth, so drop wlan";
-  if (src->code_rate != WLAN_CODE_AUTO || src->scrambler_init
-      || src->mac != WLAN_MAC_AUTO || src->mac_header.len || src->gap)
+  /* Not given is auto (a face's default) or 0 (a C source that skipped
+     the defaults: 1/2 and none, which a carrier with no code and no MAC has
+     no use for), as on every other type; constellation's 0 is bpsk, which
+     dp_cellular_create refuses in its own words. */
+  if ((src->code_rate != WLAN_CODE_AUTO && src->code_rate != WLAN_CODE_1_2)
+      || src->scrambler_init
+      || (src->mac != WLAN_MAC_AUTO && src->mac != WLAN_MAC_NONE)
+      || src->mac_header.len || src->gap)
     return "code_rate, scrambler_init, mac, mac_header and gap are "
            "802.11's: an lte or nr downlink is uncoded, has no MAC and no "
            "gap, so drop them";

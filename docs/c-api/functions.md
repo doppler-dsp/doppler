@@ -2004,6 +2004,7 @@
 * **dp\_wfm\_source\_set\_bandwidth** ([**wfm\_compose.h**](wfm__compose_8h.md), [**wfm\_compose\_bridge.h**](wfm__compose__bridge_8h.md))
 * **dp\_wfm\_source\_set\_code\_rate** ([**wfm\_compose.h**](wfm__compose_8h.md), [**wfm\_compose\_bridge.h**](wfm__compose__bridge_8h.md))
 * **dp\_wfm\_source\_set\_constellation** ([**wfm\_compose.h**](wfm__compose_8h.md), [**wfm\_compose\_bridge.h**](wfm__compose__bridge_8h.md))
+* **dp\_wfm\_source\_set\_standard** ([**wfm\_compose.h**](wfm__compose_8h.md), [**wfm\_compose\_bridge.h**](wfm__compose__bridge_8h.md))
 * **dp\_wfm\_source\_set\_type** ([**wfm\_compose.h**](wfm__compose_8h.md), [**wfm\_compose\_bridge.h**](wfm__compose__bridge_8h.md))
 * **dp\_wfm\_source\_set\_wlan** ([**wfm\_compose.h**](wfm__compose_8h.md), [**wfm\_compose\_bridge.h**](wfm__compose__bridge_8h.md))
 * **dp\_wfm\_source\_sync\_refuse\_text** ([**wfm\_compose.h**](wfm__compose_8h.md), [**wfm\_compose\_bridge.h**](wfm__compose__bridge_8h.md))

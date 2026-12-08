@@ -162,6 +162,7 @@ _Multi-segment waveform composer (Phase B)._ [More...](#detailed-description)
 |  const char \* | [**dp\_wfm\_source\_set\_bandwidth**](#function-dp_wfm_source_set_bandwidth) ([**wfm\_source\_t**](structwfm__source__t.md) \* src, double bandwidth) <br>_Set a source's_ `bandwidth` _: the_`set_fn` _behind a Synth's and a Segment's_`bandwidth` _._ |
 |  const char \* | [**dp\_wfm\_source\_set\_code\_rate**](#function-dp_wfm_source_set_code_rate) ([**wfm\_source\_t**](structwfm__source__t.md) \* src, int code\_rate) <br>_Set an ofdm source's code\_rate so its rate pair stays whole: the_ `set_fn` _behind a Synth's and a Segment's_`code_rate` _, the mirror of_[_**dp\_wfm\_source\_set\_constellation()**_](wfm__compose_8h.md#function-dp_wfm_source_set_constellation) _, whose table is the rule._ |
 |  const char \* | [**dp\_wfm\_source\_set\_constellation**](#function-dp_wfm_source_set_constellation) ([**wfm\_source\_t**](structwfm__source__t.md) \* src, int constellation) <br>_Set an ofdm source's constellation so its rate pair stays whole: the_ `set_fn` _behind a Synth's and a Segment's_`constellation` _._ |
+|  const char \* | [**dp\_wfm\_source\_set\_standard**](#function-dp_wfm_source_set_standard) ([**wfm\_source\_t**](structwfm__source__t.md) \* src, int standard) <br>_Set a source's_ `standard` _: the_`set_fn` _behind a Synth's_`standard` _._ |
 |  const char \* | [**dp\_wfm\_source\_set\_type**](#function-dp_wfm_source_set_type) ([**wfm\_source\_t**](structwfm__source__t.md) \* src, int type) <br>_Set a source's_ `type` _: the_`set_fn` _behind a Synth's and a Segment's_`type` _._ |
 |  const char \* | [**dp\_wfm\_source\_set\_wlan**](#function-dp_wfm_source_set_wlan) ([**wfm\_source\_t**](structwfm__source__t.md) \* src, int wlan) <br>_Set an ofdm source's_ `wlan` _, the rate's second spelling: the_`set_fn` _behind a Synth's and a Segment's_`wlan` _._ |
 |  size\_t | [**dp\_wfm\_source\_sync\_refuse\_text**](#function-dp_wfm_source_sync_refuse_text) (const char \* text, uint8\_t \* out, size\_t max\_out, const char \*\* why) <br>_Refuse text for the retired_ `sync=` _: a sync word is a field of the frame description._ |
@@ -3743,6 +3744,42 @@ dp_wfm_source_set_constellation (&s, 0);              // bpsk
 // s.constellation == 0, s.code_rate == WLAN_CODE_3_4: fixed at its read
 ```
  
+
+
+        
+
+<hr>
+
+
+
+### function dp\_wfm\_source\_set\_standard 
+
+_Set a source's_ `standard` _: the_`set_fn` _behind a Synth's_`standard` _._
+```C++
+const char * dp_wfm_source_set_standard (
+    wfm_source_t * src,
+    int standard
+) 
+```
+
+
+
+Moving an ofdm source from 802.11 to lte or nr returns its `code_rate` to auto: the carrier is uncoded, and the half [**dp\_wfm\_source\_set\_constellation()**](wfm__compose_8h.md#function-dp_wfm_source_set_constellation) fixed to keep the 802.11 pair whole was never the caller's. The constellation stays. Moving back to 802.11 is refused, the struct untouched, when [**dp\_wfm\_source\_rate\_why()**](wfm__compose_8h.md#function-dp_wfm_source_rate_why) refuses the source it would leave, as half a pair. On any other type the value is written. 
+
+**Parameters:**
+
+
+* `src` The source. 
+* `standard` An ofdm\_standard index: 0 auto, 1 lte, 2 nr. 
+
+
+
+**Returns:**
+
+NULL after writing, or a static sentence with `src` untouched. 
+
+
+
 
 
         

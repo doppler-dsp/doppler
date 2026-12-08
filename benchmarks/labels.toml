@@ -1653,6 +1653,48 @@ definition = "One Wlan.n_sym call for a 1500-octet PSDU: the arithmetic plus the
 domain = "call"
 count = 1
 
+["py:cellular::test_bench_frame[lte100]"]
+name = "LTE 20 MHz radio frame, from Python"
+unit = "call"
+definition = "One Downlink.frame call: a 10 ms LTE radio frame at 100 resource blocks and 64-QAM (307,200 samples at 30.72 MHz) from its 865,344 payload bits, through the binding, which allocates the output; read in payload bits per second."
+domain = "bit"
+count = 865344
+
+["py:cellular::test_bench_frame[nr106]"]
+name = "NR 20 MHz radio frame, from Python"
+unit = "call"
+definition = "One Downlink.frame call: a 10 ms NR radio frame at 15 kHz, 106 resource blocks and 64-QAM (307,200 samples at 30.72 MHz) from its 975,806 payload bits, through the binding, which allocates the output; read in payload bits per second."
+domain = "bit"
+count = 975806
+
+["py:cellular::test_bench_points[lte100]"]
+name = "LTE 20 MHz radio frame's points, from Python"
+unit = "call"
+definition = "One Downlink.points call: the 157,800 constellation points of an LTE radio frame at 100 resource blocks and 64-QAM, mapped from its 865,344 payload bits by 3GPP's mapper, without the modulator; read in payload bits per second."
+domain = "bit"
+count = 865344
+
+["py:cellular::test_bench_points[nr106]"]
+name = "NR 20 MHz radio frame's points, from Python"
+unit = "call"
+definition = "One Downlink.points call: the 171,583 constellation points of an NR radio frame at 106 resource blocks and 64-QAM, mapped from its 975,806 payload bits by 3GPP's mapper, without the modulator; read in payload bits per second."
+domain = "bit"
+count = 975806
+
+["py:cellular::test_bench_create"]
+name = "Cellular downlink setup, from Python"
+unit = "call"
+definition = "Constructing one Downlink at NR's 20 MHz carrier (106 resource blocks): building the radio frame's layout onto its Ofdm, paid once per object."
+domain = "call"
+count = 1
+
+["py:cellular::test_bench_gold3gpp_generate"]
+name = "3GPP Gold sequence, 64k bits, from Python"
+unit = "call"
+definition = "One Gold3gpp.generate call for 65,536 bits of the length-31 Gold sequence c(n) (TS 38.211 5.2.1), through the binding, which allocates the output; read in bits per second."
+domain = "bit"
+count = 65536
+
 ["c:state_filter::step"]
 name = "Third-order state filter, one update at a time"
 unit = "sample"

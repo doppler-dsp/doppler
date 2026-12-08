@@ -50,6 +50,7 @@
 #include "doppler/RateConverter/RateConverter_core.h"
 #include "doppler/dp_complex.h"
 #include "doppler/resamp/resamp_core.h"
+#include "doppler/symsync/symsync_core.h" /* dttl_ted, dp_symsync_ted_slope */
 #include "dp_rng_test.h"
 #include "dp_test.h"
 #include "ratesync_model.h"
@@ -193,7 +194,10 @@ evaluate (const double *g, size_t d, size_t first, const resamp_state_t *rs,
 
 #define NSYM 40000 /* symbols a run                         */
 #define BLK 256    /* symbols a block mean                  */
-#define NDET 3     /* gardner built, gardner optimum, derivative */
+/* gardner built, gardner optimum, derivative, dttl built, and dttl's
+   in-phase rail alone */
+#define NDET 5
+#define NPUB 3 /* the detectors the bank-grid-4 table prints */
 
 typedef struct
 {
@@ -368,9 +372,18 @@ det_run (const double *g, size_t d, size_t first, const arms_t *A, size_t s,
           mb += A->b[t] * sj[jb - hf - (long)t];
         }
       double e[NDET];
-      e[0]   = creal (conj (mb) * (yb - prev_b));
-      e[1]   = creal (conj (mo) * (y - prev_o));
-      e[2]   = creal (conj (y) * dy);
+      e[0] = creal (conj (mb) * (yb - prev_b));
+      /* DTTL as RateSync runs it: the library's own detector on the built
+         arm's mid, on-time and previous on-time strobes. */
+      e[3] = dttl_ted ((float _Complex)mb, (float _Complex)yb,
+                       (float _Complex)prev_b);
+      /* A diagnostic, not a library detector: the same with the
+         quadrature rail's term dropped. For BPSK that rail carries only
+         noise and its decisions. */
+      e[4] = dttl_ted ((float _Complex)creal (mb), (float _Complex)creal (yb),
+                       (float _Complex)creal (prev_b));
+      e[1] = creal (conj (mo) * (y - prev_o));
+      e[2] = creal (conj (y) * dy);
       prev_o = y;
       prev_b = yb;
       if (k == 16)
@@ -417,7 +430,7 @@ detectors (const double *g, size_t d, size_t first, const resamp_state_t *rs,
   DP_REQUIRE (det_run (g, d, first, &A, s, -1, 0.0, 7u, &lo) == 0);
   DP_REQUIRE (det_run (g, d, first, &A, s, +1, 0.0, 7u, &hi) == 0);
   double kd[NDET];
-  for (int i = 0; i < NDET; i++)
+  for (int i = 0; i < NPUB; i++)
     kd[i] = (hi.mean[i] - lo.mean[i]) / (2.0 / (double)s);
   printf ("  detectors, open loop at the eye center (%d symbols a run, "
           "slope from +-1/%zu symbol):\n",
@@ -437,10 +450,10 @@ detectors (const double *g, size_t d, size_t first, const resamp_state_t *rs,
         {
           det_run_t r;
           DP_REQUIRE (det_run (g, d, first, &A, s, 0, n0, 11u + sd, &r) == 0);
-          for (int i = 0; i < NDET; i++)
+          for (int i = 0; i < NPUB; i++)
             s0[i] += r.s0[i] / NSEED;
         }
-      for (int i = 0; i < NDET; i++)
+      for (int i = 0; i < NPUB; i++)
         {
           double fig = s0[i] / (kd[i] * kd[i]);
           double ref = s0[0] / (kd[0] * kd[0]);
@@ -451,6 +464,79 @@ detectors (const double *g, size_t d, size_t first, const resamp_state_t *rs,
             snprintf (lab, sizeof lab, "none");
           printf ("  %-6s  %-21s  %9.4f  %10.3e  %12.3e  %+.2f\n", lab,
                   name[i], kd[i], s0[i], fig, db10 (fig / ref));
+        }
+    }
+  return 0;
+}
+
+/* ── DTTL at the receiver's plans ─────────────────────────────────────────
+ *
+ * AsyncDsssReceiver runs RateSync's DTTL on the built arm (its
+ * demodulator's create). Its figure F = S_e(0) / Kd^2, measured as the
+ * table above measures Gardner's, gives the closed loop's timing variance
+ * 2 bn F symbols^2. Keyed by sps: one row set for each (sps, m) the
+ * receiver builds, measured where it is listed. Beside it: the slope the
+ * loop divides by, dp_symsync_ted_slope(), since 2 bn F holds only when
+ * that is the measured Kd; the bound for the rectangle at N bank samples
+ * a symbol, 1 / (4 N gamma); and the rms 2 bn F gives at the receiver's
+ * bn. Gardner on the same arm is printed beside it. The model's input is
+ * the rectangle in white noise at sps samples a symbol.
+ */
+static const plan_t dttl_plans[] = { { 8.0, 8 } };
+#define DTTL_BN 0.005 /* ASYNC_DSSS_RX_DEMOD_BN_TIMING */
+
+static int
+dttl_rows (const double *g, size_t d, size_t first, const resamp_state_t *rs,
+           size_t s)
+{
+  arms_t A;
+  DP_REQUIRE (build_arms (g, d, first, rs, s, &A) == 0);
+  det_run_t lo, hi;
+  DP_REQUIRE (det_run (g, d, first, &A, s, -1, 0.0, 7u, &lo) == 0);
+  DP_REQUIRE (det_run (g, d, first, &A, s, +1, 0.0, 7u, &hi) == 0);
+  static const int   di[3] = { 3, 4, 0 };
+  static const char *name[3]
+      = { "dttl, built arm", "dttl, in-phase only", "gardner, built arm" };
+  const double k[3] = {
+    dp_symsync_ted_slope (SYMSYNC_TED_DTTL, SYMSYNC_PULSE_IANDD, 0.0, 8),
+    dp_symsync_ted_slope (SYMSYNC_TED_DTTL, SYMSYNC_PULSE_IANDD, 0.0, 8),
+    dp_symsync_ted_slope (SYMSYNC_TED_GARDNER, SYMSYNC_PULSE_IANDD, 0.0, 8),
+  };
+  double kd[3];
+  for (int i = 0; i < 3; i++)
+    kd[i] = (hi.mean[di[i]] - lo.mean[di[i]]) / (2.0 / (double)s);
+  const double nb = (double)A.m4; /* bank samples a symbol: the bound's N */
+  printf ("  DTTL at the receiver's plan, open loop at the eye center (%d "
+          "symbols by 4 seeds a row, slope from +-1/%zu symbol; bound "
+          "1/(4 N gamma), N %.0f; rms at bn %.3f):\n",
+          NSYM, s, nb, DTTL_BN);
+  printf ("  %-6s  %-19s  %8s  %8s  %10s  %11s  %11s  %8s  %8s\n", "Es/N0",
+          "detector", "Kd", "Kd/slope", "S_e(0)", "F", "bound", "F/bound",
+          "rms sym");
+  static const double esn0_db[5] = { 0.0, 4.0, 6.0, 8.0, 10.0 };
+  for (int gi = 0; gi < 5; gi++)
+    {
+      const double gam      = pow (10.0, esn0_db[gi] / 10.0);
+      const double n0       = gi ? (double)s / gam : 0.0;
+      double       s0[NDET] = { 0 };
+      for (uint32_t sd = 0; sd < 4; sd++)
+        {
+          det_run_t r;
+          DP_REQUIRE (det_run (g, d, first, &A, s, 0, n0, 11u + sd, &r) == 0);
+          for (int i = 0; i < NDET; i++)
+            s0[i] += r.s0[i] / 4.0;
+        }
+      for (int i = 0; i < 3; i++)
+        {
+          const double f     = s0[di[i]] / (kd[i] * kd[i]);
+          const double bound = gi ? 1.0 / (4.0 * nb * gam) : NAN;
+          char         lab[16];
+          snprintf (lab, sizeof lab, gi ? "%.0f dB" : "none", esn0_db[gi]);
+          printf ("  %-6s  %-19s  %8.4f  %8.4f  %10.3e  %11.4e  %11.4e  "
+                  "%+7.2f  %8.4f\n",
+                  lab, name[i], kd[i], fabs (kd[i]) / k[i], s0[di[i]], f,
+                  bound, gi ? db10 (f / bound) : NAN,
+                  sqrt (2.0 * DTTL_BN * f));
         }
     }
   return 0;
@@ -525,6 +611,10 @@ run_plan (plan_t pl, int check)
      input is fine enough to move an edge by a small step. */
   if (!check && rs->num_taps <= MAXT && s / d == 4 && d >= 4)
     DP_CHECK (detectors (g, d, first, rs, s) == 0);
+  for (size_t i = 0; i < sizeof dttl_plans / sizeof *dttl_plans; i++)
+    if (!check && rs->num_taps <= MAXT && dttl_plans[i].sps == pl.sps
+        && dttl_plans[i].m == pl.m)
+      DP_CHECK (dttl_rows (g, d, first, rs, s) == 0);
   dp_RateConverter_destroy (rc);
   return 0;
 }

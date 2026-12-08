@@ -109,4 +109,25 @@ blocks_for (size_t samples)
   return (samples + TE - 1) / TE;
 }
 
+/* The stream index of the receiver's polarity declaration (the code-only
+   reference, dp_async_dsss_receiver_configure_reference()), polled once a
+   call: the first time dp_async_dsss_receiver_get_polarity_known() reads 1
+   after a call, `*decl` takes `n_out`, the outputs delivered through that
+   call, and the poll returns 1. The declaration falls on an output inside
+   that call, so `n_out` bounds it from above by at most the call's outputs,
+   and every output from `n_out` on carries the declared polarity. `*decl`
+   is SIZE_MAX until then, and the caller resets it to SIZE_MAX to watch a
+   new stream. Shared by the harnesses that score from the declaration
+   (payload_ber_trial.c, async_dsss_receiver_pullin.c), so "where the
+   receiver's polarity is known" is one rule in both. */
+static inline int
+rx_note_declaration (const dp_async_dsss_receiver_state_t *rx, size_t *decl,
+                     size_t n_out)
+{
+  if (*decl != SIZE_MAX || !dp_async_dsss_receiver_get_polarity_known (rx))
+    return 0;
+  *decl = n_out;
+  return 1;
+}
+
 #endif /* ASYNC_DSSS_RECEIVER_COMMON_H */

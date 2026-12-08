@@ -2512,7 +2512,7 @@ It stays printed, and there is no run for it yet.
 
 **Open.** (a) CLOSED (owner, 2026-12-05): the gain is nominal, so no deviation is declared. (b) The handover's gain, a measurement with its prediction in §3. (c) The sync band's edge (§5), and the offset Monte Carlo that pins the false-lock figure at the μ zero. (d) D8 redone on the DTTL loop, with the timing loss measured.
 
-**10. The demodulator's samples per symbol (`sps`), derived.** `ccsds_415.c:104` sets `.sps = 8` and the header says "default 8". `docs/design/async-dsss-receiver.md` §3.4 says only that a demodulator's `sps` is chosen for its own reasons. This section gives the reasons.
+**10. The demodulator's samples per symbol (`sps`), derived.** `ccsds_415.c:104` sets `.sps = 4`; the receiver's general default stays 8. `docs/design/async-dsss-receiver.md` §3.4 states the choice; this section gives the reasons.
 
 - **What DTTL needs.** The error reads the on-time strobe, the mid-symbol gate and the previous strobe. The mid-symbol gate needs a sample half a symbol from the on-time one, so the demodulator's grid needs at least two samples per symbol. Two is the classical DTTL: on and mid, with no more. An even `sps` is required for the mid to sit on the grid, and `RateSync` refuses an odd `m` for the same reason (`ratesync_core.c`, the M-refusal).
 

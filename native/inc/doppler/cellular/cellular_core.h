@@ -42,7 +42,7 @@
  * | reference | CRS port 0, symbols 0 and 4 of each slot (36.211 6.10.1) | DM-RS type 1, CDM group 0, symbol 2 of each slot (38.211 7.4.1.1) |
  * | sync | PSS, symbol 6 of slots 0 and 10, Zadoff-Chu (6.11.1) | SS/PBCH block at symbols 2..5, centered: PSS m-sequence, SSS, PBCH (7.4.2.2, 7.4.3.1) |
  * | stand-ins | control (`control_symbols` of each subframe), SSS (symbol 5 of slots 0 and 10), PBCH (slot 1, symbols 0..3, 72 subcarriers) | CORESET (`control_symbols` of each slot), SSS and PBCH |
- * | reserved zeros | 5 each side of PSS and SSS; CRS ports 1..3 inside PBCH and port 1 in the control region | the block's unused elements |
+ * | reserved zeros | 5 each side of PSS and SSS; `i % 3 == v_shift % 3` on PBCH's first two symbols and each subframe's first control symbol | the block's unused elements |
  *
  * The numbers each standard fixes, and which choices the object makes for
  * higher layers (NR's `dmrs-TypeA-Position = pos2`, one SS/PBCH block a

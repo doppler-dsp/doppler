@@ -485,11 +485,6 @@ tier = 4
 title = "AsyncDsssReceiver: one telemetry attach should forward to the embedded Acquisition"
 status = "open"
 
-[issue.1242]
-tier = 5
-title = "just-makeit.toml carries a stale \"NOT adopting c_style\" block eleven lines below `c_style = \"clang-format\"`"
-status = "open"
-
 [issue.1269]
 tier = 3
 title = "AsyncDsssReceiver builds its refine and track chains on every seed and hand-over \u2014 the pool's \"sized once at create\" holds for the pool, not its receivers"
@@ -509,11 +504,6 @@ status = "open"
 tier = 0
 title = "async_dsss_receiver: the carrier slips cycles at 40 dB-Hz in both flavours, and decodes at 1% between them"
 status = "open"
-
-[issue.1294]
-tier = 4
-title = "wfm: the compose Synth and the Plan's DSSS source have no per-frame code-only window; only _SynthEngine.set_dsss_window has it"
-status = "in review ([#2528](https://github.com/doppler-dsp/doppler/pull/2528))"
 
 [issue.1299]
 tier = 5
@@ -1087,12 +1077,6 @@ title = "acc_f32/acc_cf64: add2d and madd2d are private copies of steps and madd
 status = "open"
 why = "acc_f32/acc_cf64 add2d and madd2d are private copies that miss the SIMD path (4.4x)"
 
-[issue.1982]
-tier = 1
-title = "Release and CI-image container builds pull stock FROMs inside BuildKit, so #1979's pre-pull cannot reach them"
-status = "open"
-why = "Release and CI-image container builds cannot retry a rate-limited FROM pull"
-
 [issue.1983]
 tier = 4
 title = "MpskReceiver(agc=0) refuses a prefix every probe it registers fits, on its disabled AGC's names, and leaves dead slots"
@@ -1225,11 +1209,6 @@ tier = 5
 title = "Makefile:1674 says gen-c-api-check runs via docs-invariants; it runs only as its own pre-commit hook"
 status = "open"
 
-[issue.2053]
-tier = 2
-title = "psd: windows are symmetric (N-1), not the periodic form spectral estimation uses -- Hann n=2 is zero, -82 dBc leakage, BH ENBW 2.036"
-status = "in review ([#2140](https://github.com/doppler-dsp/doppler/pull/2140))"
-
 [issue.2054]
 tier = 5
 title = "ring gate blind spots, burst_capture's plain resets, and one acq drain helper (#2042 leftovers)"
@@ -1240,11 +1219,6 @@ tier = 0
 title = "adopt just-makeit#2187: a buffer's destroy() must not unmap under its live views (#2016 item 4)"
 status = "open"
 
-[issue.2059]
-tier = 1
-title = "validation reports: _self_check resolves \u00a7N.M but never F<n> -- a renumbered finding silently re-points every citation"
-status = "in review ([#2147](https://github.com/doppler-dsp/doppler/pull/2147))"
-
 [issue.2063]
 tier = 0
 title = "stream: Pull.close() during a GIL-free recv() tears down the context under the fetch (#2016's class, receive path)"
@@ -1254,11 +1228,6 @@ status = "open"
 tier = 5
 title = "package-linux: the builder image's dnf failure is discarded (docker build -q >/dev/null), and dnf has no retry"
 status = "open"
-
-[issue.2074]
-tier = 3
-title = "PSD's dB conversion is 70-83% of a frame: decide on a cheaper conversion or a power-first default (Spectrogram U3)"
-status = "in review ([#2117](https://github.com/doppler-dsp/doppler/pull/2117))"
 
 [issue.2077]
 tier = 1
@@ -1313,11 +1282,6 @@ status = "open"
 [issue.2094]
 tier = 3
 title = "PSD must blaze: the per-frame fold on the SIMD accumulate path, measured against the FFT"
-status = "open"
-
-[issue.2095]
-tier = 0
-title = "_SynthEngine.set_wtype(PN|BPSK|QPSK) on an engine created otherwise segfaults on the next step"
 status = "open"
 
 [issue.2104]
@@ -1564,12 +1528,6 @@ title = "drift-check: a jm_*.h that jm stops rendering or skips passes the vendo
 status = "open"
 why = "drift-check passes a jm_*.h that jm stops rendering or skips"
 
-[issue.2390]
-tier = 1
-title = "bench: the label gate cannot see a PR's own new or changed rows"
-status = "open"
-why = "the label gate sees only the last release's rows, not a PR's own"
-
 [issue.2394]
 tier = 2
 title = "bench: revisit pinning the published run to the 4 performance cores of a 10-core box"
@@ -1696,12 +1654,6 @@ title = "AsyncDsssReceiver certification: the claim inventory (167 claims; 55 ab
 status = "open"
 why = "the certification's claim inventory: 55 claims absent, 4 contradictions"
 
-[issue.2469]
-tier = 0
-title = "AsyncDsssReceiver.steps() silently drops symbols when a call completes a carried code period"
-status = "open"
-why = "steps() silently drops symbols when a call completes a carried period"
-
 [issue.2471]
 tier = 4
 title = "AsyncDsssReceiver: the differential argument is inert (steps() returns soft symbols; the demap is in MpskReceiver's bits())"
@@ -1806,12 +1758,6 @@ title = "wfm scene: a boolean key given as a number (\"code_only\": 1) is silent
 status = "open"
 why = "a scene's \"code_only\": 1 is silently read as false, as #2291's bare casts were accepted"
 
-[issue.2529]
-tier = 0
-title = "AsyncDsssReceiver: a wrong-phase track of a real signal never releases"
-status = "open"
-why = "a receiver seeded on a wrong code phase of a real signal tracks it and never releases"
-
 [issue.2530]
 tier = 4
 title = "acq peak list: the Doppler-offset sidelobe rule lives in one consumer, not the list"
@@ -1829,9 +1775,3 @@ tier = 1
 title = "ci: a red scheduled workflow reaches no one; issues.yml's failure notices go to github-merge-queue[bot], so the tier map drifted 12 days unseen"
 status = "open"
 why = "the reconcile's red reached no one for 12 days: GitHub sends the scheduled run's notice to github-merge-queue[bot]"
-
-[issue.2535]
-tier = 5
-title = "package-linux discards dnf's output, so the nightly's 2026-10-21 red cannot say why (same checkout green on re-run)"
-status = "open"
-why = "harness: a CI job's red that discards the reason; its own failure said only 'exit code: 1'"

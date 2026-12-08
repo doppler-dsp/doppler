@@ -188,9 +188,12 @@ core, because `dp_qam_map`'s labels are not 3GPP's. The rows the C test pins
 are worked by hand from 5.1's equations. Reading them against 36.211's
 printed tables is [#3615](https://github.com/doppler-dsp/doppler/issues/3615).
 Each stand-in (the control region, PBCH and SSS) takes 2 bits as QPSK, so it
-carries payload at unit power. LTE reserves the elements of CRS ports 1 to 3
-in the control symbols and PBCH as zeros, as a one-port carrier with a
-four-port PBCH would. NR reserves the 17 guard elements in the block's third
+carries payload at unit power. LTE reserves one subcarrier class as zeros:
+every subcarrier with `i mod 3 = v_shift mod 3`, on each subframe's first
+control symbol and on PBCH's symbols 0 and 1 of slot 1. That class is every
+CRS position at `v = 0` and `v = 3`, so it holds ports 0 to 3's elements
+(port 0's carry its pilot), as a one-port carrier with a four-port PBCH
+would. NR reserves the 17 guard elements in the block's third
 symbol.
 
 **The 3GPP pseudo-random sequence** `c(n)` (36.211 7.2, 38.211 5.2.1,
@@ -342,6 +345,12 @@ None beyond section 9's unknowns.
 | 2   | the `cellular` module: `Downlink` (layout, points, frame), `Gold3gpp`, `dp_cellular_rs_sequence` | declare, implement, pin, bind    |
 | 3   | wfmgen's presets; the frames renderer's contract widened to running state (section 6)            | implement, pin, bind, instrument |
 | 4   | example rebuilt from #3590's reproducer, guide section, gallery decision                         | user story, land                 |
+
+PR 2 skips Explore and Certify for `Downlink`: the layouts' spectrum, PAPR
+and EVM characterization, and certification against the printed tables
+and conformance tools, are
+[#3615](https://github.com/doppler-dsp/doppler/issues/3615)
+(`scripts/.spine-gaps`).
 
 2 needs 1; 3 needs 2. `Gold3gpp` rides with `Downlink` because jm's
 `create_core` names an object of the view's module that links the parent,

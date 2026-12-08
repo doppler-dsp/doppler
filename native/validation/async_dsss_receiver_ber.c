@@ -229,6 +229,39 @@ align_at (const float complex *rx, size_t n, const uint8_t *truth,
                       DP_BER_SYNC_PFA);
 }
 
+/* --burst's marker trace (#3629): dp_ber_marker_place()'s candidates from
+   `start`, in its own steps (half a marker, later), up to the one it takes.
+   Each candidate is put to the placement itself (does it take this start?)
+   and to the sync it would give on the received symbols (statistic,
+   threshold, runner-up, phase), so the line says why a start was passed
+   over. `start` is what the harness hands the placement. */
+static void
+marker_trace (const char *rule, const float complex *syms, size_t n,
+              const uint8_t *truth, size_t n_truth, size_t start)
+{
+  const size_t step = DP_BER_SYNC_SYMS / 2;
+  const size_t took = dp_ber_marker_place (truth, n_truth, syms, n, 2, start,
+                                           DP_BER_SYNC_SYMS, DP_BER_LAG_SPAN,
+                                           DP_BER_SYNC_PFA, 1);
+  printf ("# marker %s start %zu took %ld\n", rule, start,
+          took == SIZE_MAX ? -1L : (long)took);
+  for (size_t c = start; c <= took && c + DP_BER_SYNC_SYMS <= n_truth;
+       c += step)
+    {
+      const size_t here = dp_ber_marker_place (
+          truth, n_truth, syms, n, 2, c, DP_BER_SYNC_SYMS, DP_BER_LAG_SPAN,
+          DP_BER_SYNC_PFA, 1);
+      dp_ber_marker_t mk = { NULL, DP_BER_SYNC_SYMS, c, 0, 0 };
+      dp_ber_sync_t   sy = dp_ber_sync (syms, n, truth, n_truth, &mk, 2,
+                                        DP_BER_LAG_SPAN, DP_BER_SYNC_PFA);
+      printf ("# marker %s cand %zu placed %d sync_ok %d lag %ld stat %.2f "
+              "thr %.2f margin_db %.2f runner_db %.2f phase_deg %.1f why %s\n",
+              rule, c, here == c, sy.ok, sy.lag, sy.stat, sy.threshold,
+              sy.margin_db, sy.runner_db, sy.phase * 180.0 / M_PI,
+              sy.why ? sy.why : "-");
+    }
+}
+
 /* --burst's reading (doppler#3629): where the scored stream's sense
    departs from the start marker's. Each symbol from the start marker's first
    to the window's end is scored alone against the start alignment, the
@@ -517,6 +550,13 @@ run_burst (const uint8_t *code, double fc, double esn0_db, uint32_t seed,
                                   : out->lock_at;
       if (out->lock20)
         out->unaligned_lock = 1;
+      if (g_burst && out->lock20)
+        {
+          marker_trace ("lock", syms, n, truth, n_truth,
+                        out->lock_at + DP_BER_LAG_SPAN);
+          marker_trace ("decl", syms, n, truth, n_truth,
+                        from_sym + DP_BER_LAG_SPAN);
+        }
       if (out->lock20 && from_sym + 2 * guard + 500 < hi)
         {
           /* The meter aligns once, at the window's start. */

@@ -196,6 +196,17 @@ typedef struct
   double        lock_frac; /* scored symbols with symbol lock up        */
   unsigned long errors;    /* this burst's errors in the window         */
   unsigned long scored;    /* and the symbols scored                    */
+  /* The polarity declaration (the code-only reference, #3629): the
+     receiver flips its outputs from its first declaration, so the window
+     is aligned from the later of the lock and the declaration, as
+     #3623's pull-in cell is. decl_sym: the output count before the
+     declaring call (rx_note_declaration()), -1 never. scored_from_decl:
+     the reference is on and it declared; undeclared: the reference is on,
+     the burst settled and it never declared (aligned from the lock);
+     inverted: aligned from the declaration and the start's sync phase
+     reads near pi, so the receiver declared the wrong sense. */
+  long decl_sym;
+  int  scored_from_decl, undeclared, inverted;
 } burst_t;
 
 /* The detected alignment over a marker of `truth` at `t0`, or at the first
@@ -420,12 +431,8 @@ run_burst (const uint8_t *code, double fc, double esn0_db, uint32_t seed,
           out->handover_err_hz = dp_async_dsss_receiver_get_doppler_hz (rx)
                                  - dp_air_truth (&air, 0, first_in).car_hz;
         }
-      if (decl_sym == SIZE_MAX
-          && dp_async_dsss_receiver_get_polarity_known (rx))
-        {
-          decl_sym = n;
-          decl_blk = b;
-        }
+      if (rx_note_declaration (rx, &decl_sym, n))
+        decl_blk = b;
       for (size_t j = 0; j < k; j++)
         blk_of[n + j] = b;
       n += k;
@@ -456,6 +463,10 @@ run_burst (const uint8_t *code, double fc, double esn0_db, uint32_t seed,
   out->lag                         = 0;
   out->lock_frac                   = NAN;
   out->errors = out->scored = 0;
+  const int ref_on          = dp_async_dsss_receiver_get_window_len (rx) > 0;
+  out->decl_sym             = decl_sym == SIZE_MAX ? -1L : (long)decl_sym;
+  out->scored_from_decl     = ref_on && decl_sym != SIZE_MAX;
+  out->undeclared = out->inverted = 0;
 
   if (n >= MIN_OUT && rx->rx && first_in != SIZE_MAX)
     {
@@ -496,28 +507,41 @@ run_burst (const uint8_t *code, double fc, double esn0_db, uint32_t seed,
       const size_t   hi
           = out->lock_at + score_syms < n ? out->lock_at + score_syms : n;
       dp_ber_marker_t mk, mk_end;
+      /* The window opens at the later of the lock and the declaration: a
+         marker before the declaration reads the sense the receiver is
+         about to flip, and counts every symbol after the flip wrong (burst
+         7 at 2.2 GHz and 7 dB, #3629). The window's end stays where the
+         lock puts it, so a later declaration scores fewer symbols. */
+      const size_t from_sym = out->scored_from_decl && decl_sym > out->lock_at
+                                  ? decl_sym
+                                  : out->lock_at;
       if (out->lock20)
         out->unaligned_lock = 1;
-      if (out->lock20 && out->lock_at + 2 * guard + 500 < hi)
+      if (out->lock20 && from_sym + 2 * guard + 500 < hi)
         {
           /* The meter aligns once, at the window's start. */
           dp_ber_sync_t sy = align_at (syms, n, truth, n_truth,
-                                       out->lock_at + DP_BER_LAG_SPAN, 1, &mk);
+                                       from_sym + DP_BER_LAG_SPAN, 1, &mk);
           if (sy.ok)
             {
               dp_ber_sync_t end   = align_at (syms, n, truth, n_truth,
                                               hi - guard, -1, &mk_end);
               out->settled        = 1;
               out->unaligned_lock = 0;
-              out->lag            = sy.lag;
-              out->slip_kind      = !end.ok                            ? 3
-                                    : end.lag != sy.lag                ? 1
-                                    : cos (end.phase - sy.phase) < 0.0 ? 2
-                                                                       : 0;
-              out->slipped        = out->slip_kind != 0;
-              long e0l            = (long)(mk.t0 + mk.n) - sy.lag;
-              out->lo = (e0l > 0 && (size_t)e0l > out->lock_at) ? (size_t)e0l
-                                                                : out->lock_at;
+              out->undeclared     = ref_on && !out->scored_from_decl;
+              /* The resolver's promise: from its declaration the symbols
+                 read the transmitted bits' own sense, the start's sync
+                 phase near 0 (a 1 - 2b map). Near pi it declared wrong. */
+              out->inverted  = out->scored_from_decl && cos (sy.phase) < 0.0;
+              out->lag       = sy.lag;
+              out->slip_kind = !end.ok                            ? 3
+                               : end.lag != sy.lag                ? 1
+                               : cos (end.phase - sy.phase) < 0.0 ? 2
+                                                                  : 0;
+              out->slipped   = out->slip_kind != 0;
+              long e0l       = (long)(mk.t0 + mk.n) - sy.lag;
+              out->lo = (e0l > 0 && (size_t)e0l > from_sym) ? (size_t)e0l
+                                                            : from_sym;
               out->hi = hi;
               /* A burst that slipped is counted and kept out of the
                  point's tally: past the slip every symbol is a coin toss,
@@ -925,11 +949,12 @@ static void
 burst_row (double fc, double es, uint32_t s, const burst_t *bu)
 {
   printf ("%.1f,%.1f,%u,%.1f,%.2f,%.1f,%zu,%zu,%zu,%zu,%d,%d,%d,"
-          "%ld,%.4f,%lu,%lu,%d,%d,%d\n",
+          "%ld,%.4f,%lu,%lu,%d,%d,%d,%ld,%d,%d,%d\n",
           fc / 1e9, es, s, bu->carrier_hz, bu->t_track_ms, bu->handover_err_hz,
           bu->n_out, bu->lock_at, bu->lo, bu->hi, bu->settled, bu->slipped,
           bu->slip_kind, bu->lag, bu->lock_frac, bu->errors, bu->scored,
-          bu->lock20, bu->unaligned_lock, bu->early_lock);
+          bu->lock20, bu->unaligned_lock, bu->early_lock, bu->decl_sym,
+          bu->scored_from_decl, bu->undeclared, bu->inverted);
 }
 
 int
@@ -980,11 +1005,33 @@ main (int argc, char **argv)
       return 0;
     }
 
+  /* The regression pin for #3629: burst 7 at 2.2 GHz and 7 dB declares
+     its polarity after its lock (symbol 991, lock 531), so a window aligned
+     from the lock reads the unresolved sense and counts every symbol after
+     the declaration wrong (14,516 of 14,600 at c629acf6b). Aligned from the
+     declaration it reads the transmitted sense and does not slip. */
+  if (check)
+    {
+      dp_ber_t      acc;
+      dp_ber_sync_t last;
+      burst_t       bu;
+      dp_ber_init (&acc, 2, DP_BER_TARGET_ERRORS);
+      DP_REQUIRE (
+          run_burst (code, DP_CCSDS_415_FC_LO, 7.0, 7, &acc, &bu, &last) == 0);
+      dp_ber_free (&acc);
+      DP_CHECK_MSG (bu.scored_from_decl && bu.decl_sym > (long)bu.lock_at,
+                    "the pin's premise: burst 7 at 2.2 GHz and 7 dB declares "
+                    "its polarity after its lock (#3629)");
+      DP_CHECK_MSG (bu.settled && !bu.inverted && !bu.slipped,
+                    "burst 7 at 2.2 GHz and 7 dB, read from its declaration, "
+                    "reads the transmitted sense to its end (#3629)");
+    }
   if (emit)
     printf (
         "# burst\nfc_ghz,esn0_db,seed,carrier_hz,t_track_ms,"
         "handover_err_hz,n_out,lock_at,lo,hi,settled,slipped,slip_kind,lag,"
-        "lock_frac,errors,scored,lock20,unaligned_lock,early_lock\n");
+        "lock_frac,errors,scored,lock20,unaligned_lock,early_lock,decl_sym,"
+        "scored_from_decl,undeclared,inverted\n");
   else
     printf ("AsyncDsssReceiver BER vs the BPSK bound at 415.1-B-1: "
             "Gold-%u, %.0f sym/s, %.1f s bursts, %lu errors a point; the "
@@ -1011,6 +1058,7 @@ main (int argc, char **argv)
         dp_ber_init (&acc, 2, DP_BER_TARGET_ERRORS);
         n_bursts[q] = n_unsettled[q] = n_slipped[q] = n_inside[q] = 0;
         n_handed[q]                                               = 0;
+        size_t n_undeclared = 0, n_inverted = 0;
         for (uint32_t s = 1; !dp_ber_enough (&acc) && s <= MAX_BURSTS; s++)
           {
             burst_t bu;
@@ -1018,6 +1066,8 @@ main (int argc, char **argv)
             n_bursts[q]++;
             n_unsettled[q] += !bu.settled;
             n_slipped[q] += (size_t)bu.slipped;
+            n_undeclared += (size_t)bu.undeclared;
+            n_inverted += (size_t)bu.inverted;
             /* Unsettled though handed over inside the reliable pull-in --
                or with no hand-over at all (NaN fails the `>`). */
             n_inside[q]
@@ -1082,6 +1132,14 @@ main (int argc, char **argv)
         if (check)
           DP_CHECK_MSG (n_slipped[q] == 0,
                         "at the regression point no burst slips");
+        /* The receiver resolves its own polarity, and the window is read
+           from its declaration (#3629): every settled burst declared, and
+           none declared the wrong sense. */
+        DP_CHECK_MSG (n_undeclared == 0,
+                      "every settled burst declared its polarity (#3629)");
+        DP_CHECK_MSG (n_inverted == 0,
+                      "from its declaration every settled burst reads the "
+                      "transmitted sense (#3629)");
         /* The settle claim's population: without it, a refine that hands
            every burst over outside the pull-in leaves n_inside at 0 and the
            claim green under the defect it exists for. At the regression

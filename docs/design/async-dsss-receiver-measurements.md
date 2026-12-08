@@ -2418,6 +2418,17 @@ It stays printed, and there is no run for it yet.
 
     The symbol clock's own motion over a gap is not in it: R_env (11 Hz/s) over 275 symbols moves the strobe 6.3e-8 symbol at 2.2 GHz. In those 160 trials nothing slipped, and at 4 dB 38 of 40 recovered after the gap and 2 were degraded (first 59 over 1.5 times the rest).
 
+- **The timing jitter is what DTTL's figure predicts.** The timing-error meter (`payload-ber-genie.md` §3) reads each strobe's place in its transmitted symbol less one half, over the TC and acquisition symbols of scored frames after sync. On 8 trials of 5 s, seeds 980000 to 980007 (even seeds at 2.2 GHz, odd at 2.8), with 980005 having no scored frame after sync in 5 s (`validate_payload_ber_trial --secs 5` per trial, then `summarize_payload_ber.py`'s timing table; b87af6f0e on swiftgo-ai9465), the spread within trials matches `2 bn S_e(0) / Kd²` from DTTL's open-loop figure at `bn` 0.005 (`ratesync-timing.md`, "DTTL at the receiver's plan") to within 1 %:
+
+    | Es/N0 | strobes | sd within trials, symbols | predicted | trials' bias, least / most |
+    | ----- | ------- | ------------------------- | --------- | -------------------------- |
+    | 4 dB  | 39,328  | 0.0429                    | 0.0434    | −0.0106 / +0.0144          |
+    | 6 dB  | 39,328  | 0.0343                    | 0.0341    | −0.0118 / +0.0079          |
+    | 8 dB  | 39,328  | 0.0267                    | 0.0269    | −0.0093 / +0.0077          |
+    | 10 dB | 39,328  | 0.0213                    | 0.0214    | −0.0057 / +0.0064          |
+
+    Noiseless, the same trials read 0.0005 symbol of spread and a bias under 0.0007; `payload_ber_mapping_clean` pins that zero at 0.002 symbol rms. DTTL sits 11.7 to 11.8 dB above the bound `1/(4 N γ)` at N = 8, and half its figure is the quadrature rail's noise, which BPSK does not need (`ratesync-timing.md`). This is evidence, not a gate, and 7 trials a level do not resolve the bias from the loop's slow wander.
+
 - **Interface.** `dp__mpsk_receiver_create_ted()` (`mpsk_receiver_private.h`) takes the detector; the async receiver passes `RATESYNC_TED_DTTL`. MpskReceiver's public creates build Gardner and have no `ted` by decision: a knob nobody is asked to turn is not built.
 
 **4. The gap: no timing information, and DTTL's error is sparse there.**

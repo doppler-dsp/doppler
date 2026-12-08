@@ -94,6 +94,11 @@ size_t dp_wfm_cont_dsss_chips(const uint8_t *code, size_t code_len,
                            double chips_per_symbol, size_t n_chips,
                            uint8_t *out);
 
+#define WFM_ZADOFF_CHU_MAX 1048576u
+
+size_t dp_wfm_zadoff_chu(uint32_t u, uint32_t n_zc, float _Complex *out,
+                         size_t max_out, const char **why);
+
 #ifdef __cplusplus
 }
 #endif

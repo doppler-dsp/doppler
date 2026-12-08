@@ -309,8 +309,8 @@ A carrier that sweeps caps the coherent depth at its rate; searching
 Doppler-rate hypotheses compensates it, and buys the depth back:
 
 >>> import warnings
->>> k = np.arange(127)
->>> zc = np.exp(-1j * np.pi * 5 * k * (k + 1) / 127).astype(np.complex64)
+>>> from doppler.wfm import zadoff_chu
+>>> zc = zadoff_chu(5, 127)
 >>> def make(**kw):
 ...     with warnings.catch_warnings():
 ...         warnings.simplefilter("ignore")   # under-powered, below

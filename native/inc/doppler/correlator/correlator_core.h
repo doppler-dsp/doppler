@@ -2003,8 +2003,8 @@ dp_correlator_state_t *dp_correlator_create_detector_1d (
  * >>> h = b.push(np.tile(np.roll(s0, 17), 24))[0]
  * >>> int(h["row"]), int(h["col"])     # (Doppler bin, delay in samples)
  * (0, 17)
- * >>> k = np.arange(127)
- * >>> zc = np.exp(-1j * np.pi * 5 * k * (k + 1) / 127).astype(np.complex64)
+ * >>> from doppler.wfm import zadoff_chu
+ * >>> zc = zadoff_chu(5, 127)
  * >>> z = Correlator(zc, framing="burst", reps=8, sample_rate=1.0)
  * >>> z.code_bins                      # samples a repetition
  * 127
@@ -2554,13 +2554,22 @@ int dp_correlator_state_check (const dp_correlator_state_t *state,
  *         @p rate_hypotheses above DP_CORRELATOR_RATE_HYPS_MAX, or 0 or above 1
  *         with `doppler_rate == 0`) / allocation failure.
  * @code
- * // 127-sample Zadoff-Chu preamble at 1 MS/s, up to 8 repetitions
- * float _Complex zc[127];
- * for (int k = 0; k < 127; k++)
- *   zc[k] = cexpf (-I * (float)(M_PI * 5.0 * k * (k + 1) / 127.0));
- * dp_correlator_state_t *a = dp_correlator_create_burst (zc, 127, 8, 1.0e6, 50.0, 0.0, 1e-3,
- *                                    0.9, 0, 0.0, 1);
- * dp_correlator_destroy (a);
+ * #include <doppler/wfm/wfm_dsp.h>
+ *
+ * int
+ * main (void)
+ * {
+ *   // 127-sample Zadoff-Chu preamble at 1 MS/s, up to 8 repetitions
+ *   float _Complex zc[127];
+ *   if (dp_wfm_zadoff_chu (5, 127, zc, 127, NULL) != 127)
+ *     return 1;
+ *   dp_correlator_state_t *a = dp_correlator_create_burst (
+ *       zc, 127, 8, 1.0e6, 50.0, 0.0, 1e-3, 0.9, 0, 0.0, 1);
+ *   if (!a)
+ *     return 1;
+ *   dp_correlator_destroy (a);
+ *   return 0;
+ * }
  * @endcode
  */
 dp_correlator_state_t *dp_correlator_create_burst (const float _Complex *tmpl, size_t n,
@@ -3770,8 +3779,8 @@ dp_correlator_bin_doppler_hz (const dp_correlator_state_t *state, size_t doppler
  * >>> a = Correlator(pre, framing="burst", reps=4, sample_rate=4.0e6, cn0_dbhz=61.0)
  * >>> round(a.psl_db, 2)          # an m-sequence: 1/31
  * -29.83
- * >>> k = np.arange(127)
- * >>> zc = np.exp(-1j * np.pi * 5 * k * (k + 1) / 127).astype(np.complex64)
+ * >>> from doppler.wfm import zadoff_chu
+ * >>> zc = zadoff_chu(5, 127)
  * >>> Correlator(zc, framing="burst", reps=8, sample_rate=1.0e6, cn0_dbhz=53.0).psl_db
  * -inf
  *

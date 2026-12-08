@@ -60,6 +60,7 @@ _DSSS spreading + root-raised-cosine pulse shaping (Phase B)._ [More...](#detail
 |  void | [**dp\_wfm\_polyphase\_bank**](#function-dp_wfm_polyphase_bank) (const float \* proto, size\_t proto\_len, size\_t num\_phases, size\_t num\_taps, float \* bank) <br>_Deal an arbitrary FIR prototype into a polyphase interpolation bank._  |
 |  void | [**dp\_wfm\_rrc\_polyphase\_bank**](#function-dp_wfm_rrc_polyphase_bank) (double beta, int sps, int span, float \* bank) <br>_Decompose the RRC pulse shape into a polyphase interpolation bank._  |
 |  void | [**dp\_wfm\_rrc\_taps**](#function-dp_wfm_rrc_taps) (double beta, int sps, int span, float \* taps) <br>_Fill_ `taps` _with a unit-energy root-raised-cosine impulse response._ |
+|  size\_t | [**dp\_wfm\_zadoff\_chu**](#function-dp_wfm_zadoff_chu) (uint32\_t u, uint32\_t n\_zc, float \_Complex \* out, size\_t max\_out, const char \*\* why) <br>_A Zadoff-Chu sequence of root_ `u` _and length_`n_zc` _._ |
 
 
 ## Public Static Functions
@@ -101,6 +102,7 @@ _DSSS spreading + root-raised-cosine pulse shaping (Phase B)._ [More...](#detail
 | Type | Name |
 | ---: | :--- |
 | define  | [**M\_PI**](wfm__dsp_8h.md#define-m_pi)  `3.14159265358979323846`<br>_pi, defined here only when &lt;math.h&gt; does not provide it._  |
+| define  | [**WFM\_ZADOFF\_CHU\_MAX**](wfm__dsp_8h.md#define-wfm_zadoff_chu_max)  `1048576u`<br>_The longest sequence_ [_**dp\_wfm\_zadoff\_chu()**_](wfm__dsp_8h.md#function-dp_wfm_zadoff_chu) _builds: 2^20. 3GPP's longest is 1151 (an NR random-access preamble)._ |
 
 ## Detailed Description
 
@@ -389,6 +391,76 @@ Length is `wfm_rrc_ntaps(sps, span)`; the response is symmetric about the centre
         
 
 <hr>
+
+
+
+### function dp\_wfm\_zadoff\_chu 
+
+_A Zadoff-Chu sequence of root_ `u` _and length_`n_zc` _._
+```C++
+size_t dp_wfm_zadoff_chu (
+    uint32_t u,
+    uint32_t n_zc,
+    float _Complex * out,
+    size_t max_out,
+    const char ** why
+) 
+```
+
+
+
+`out[n] = exp(-j pi u n (n + c) / n_zc)` for `n = 0 .. n_zc - 1`, with `c = 1` at an odd length and `c = 0` at an even one: the definition 3GPP uses for the LTE primary synchronization signal (TS 36.211 6.11.1.1, an odd length of 63) and for random-access and sounding preambles. Every element has unit magnitude, and with `u` coprime to `n_zc` the periodic autocorrelation is zero at every nonzero lag (a CAZAC sequence), which is why it serves as a preamble and a synchronization signal.
+
+
+The LTE PSS is this sequence at length 63 with the middle element (index 31, which would fall on the DC subcarrier) removed; the removal is the caller's, so the function stays the general sequence. A cyclic shift is the caller's too (`out[(n + v) % n_zc]`).
+
+
+
+
+**Parameters:**
+
+
+* `u` the root, `1 .. n_zc - 1`, coprime to `n_zc`. 
+* `n_zc` the length, `2 .. WFM_ZADOFF_CHU_MAX`. 
+* `out` receives `n_zc` elements; NULL to size only. 
+* `max_out` capacity of `out` in elements; ignored when `out` is NULL. 
+* `why` optional; on a refusal, the reason as a static string. 
+
+
+
+**Returns:**
+
+`n_zc`, or 0 on a refusal: a length under 2 or over WFM\_ZADOFF\_CHU\_MAX; a root of 0, of at least `n_zc`, or sharing a factor with it; or an output smaller than `n_zc`. Sizing and rendering refuse the same arguments.
+
+
+
+```C++
+#include <complex.h>
+#include <math.h>
+#include <doppler/wfm/wfm_dsp.h>
+
+int
+main (void)
+{
+  // LTE PSS root 25 at length 63
+  float _Complex zc[63];
+  if (dp_wfm_zadoff_chu (25, 63, zc, 63, NULL) != 63)
+    return 1;
+  // zero periodic autocorrelation at lag 1, unit magnitude
+  float _Complex acc = 0;
+  for (int n = 0; n < 63; n++)
+    acc += zc[(n + 1) % 63] * conjf (zc[n]);
+  // a root sharing a factor with the length (21 and 63) is refused
+  return cabsf (acc) > 1e-4f || fabsf (cabsf (zc[40]) - 1.0f) > 1e-6f
+         || dp_wfm_zadoff_chu (21, 63, zc, 63, NULL) != 0;
+}
+```
+ 
+
+
+        
+
+<hr>
 ## Public Static Functions Documentation
 
 
@@ -570,6 +642,20 @@ static inline size_t wfm_rrc_ntaps (
 _pi, defined here only when &lt;math.h&gt; does not provide it._ 
 ```C++
 #define M_PI `3.14159265358979323846`
+```
+
+
+
+
+<hr>
+
+
+
+### define WFM\_ZADOFF\_CHU\_MAX 
+
+_The longest sequence_ [_**dp\_wfm\_zadoff\_chu()**_](wfm__dsp_8h.md#function-dp_wfm_zadoff_chu) _builds: 2^20. 3GPP's longest is 1151 (an NR random-access preamble)._
+```C++
+#define WFM_ZADOFF_CHU_MAX `1048576u`
 ```
 
 

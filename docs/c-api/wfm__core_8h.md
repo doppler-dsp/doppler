@@ -12,6 +12,7 @@ _Wfmgen module — public C API._
 
 * `#include "doppler/clib_common.h"`
 * `#include "doppler/wfm/wfm_frame.h"`
+* `#include "doppler/wfm/wfm_dsp.h"`
 
 
 
@@ -65,6 +66,7 @@ _Wfmgen module — public C API._
 |  void | [**dp\_rrc\_taps**](#function-dp_rrc_taps) (double beta, int sps, int span, float \* out) <br>_Unit-energy root-raised-cosine pulse-shaping taps._  |
 |  float | [**dp\_wfm\_awgn\_amplitude**](#function-dp_wfm_awgn_amplitude) (float snr\_db, float signal\_power) <br>_Compute the per-component AWGN amplitude for a target SNR. The AWGN engine uses equal-power I and Q noise: complex noise power is 2 \* amplitude². This function inverts that relationship for a given_ `signal_power` _and_`snr_db` _(measured over the full sample-rate bandwidth): amplitude = sqrt(signal\_power / (2 \* 10^(snr\_db / 10))). Pass the result directly to_`dp_awgn_create` _to get the exact noise level that corresponds to the requested SNR._ |
 |  float | [**dp\_wfm\_ebno\_to\_snr\_db**](#function-dp_wfm_ebno_to_snr_db) (float ebno\_db, int bits\_per\_symbol, float samples\_per\_symbol) <br>_Convert Eb/No (dB) to SNR (dB) over the full sample-rate band. Digital communication systems are typically specified in Eb/No; doppler uses an fs-band SNR internally. The conversion is: SNR\_fs = Eb/No + 10 log10(bits\_per\_symbol) - 10 log10(samples\_per\_symbol) For BPSK (bits\_per\_symbol=1, sps=8) at Eb/No=10 dB this gives ~0.97 dB. For QPSK (bits\_per\_symbol=2, sps=8) at Eb/No=10 dB this gives ~3.98 dB._  |
+|  size\_t | [**dp\_zadoff\_chu**](#function-dp_zadoff_chu) (uint32\_t u, uint32\_t n\_zc, float \_Complex \* out, const char \*\* why) <br>_A Zadoff-Chu sequence of root_ `u` _and length_`n_zc` _._ |
 
 
 
@@ -595,6 +597,69 @@ SNR in dB measured over the full sample-rate bandwidth.
 
 
 
+
+
+        
+
+<hr>
+
+
+
+### function dp\_zadoff\_chu 
+
+_A Zadoff-Chu sequence of root_ `u` _and length_`n_zc` _._
+```C++
+size_t dp_zadoff_chu (
+    uint32_t u,
+    uint32_t n_zc,
+    float _Complex * out,
+    const char ** why
+) 
+```
+
+
+
+The wfm-namespace door to [**dp\_wfm\_zadoff\_chu**](wfm__dsp_8h.md#function-dp_wfm_zadoff_chu), with the output sized to fit. Two public names for one function, because jm binds a module function through a symbol of its own name and signature: this one is the binding's, and C callers use the kernel, which takes a capacity. The sequence is `exp(-j pi u n (n + c) / n_zc)`, `c = 1` at an odd length and 0 at an even one, as 3GPP defines it (TS 36.211 6.11.1.1). Unit magnitude, and zero periodic autocorrelation at every nonzero lag when `u` is coprime to `n_zc`.
+
+
+
+
+**Parameters:**
+
+
+* `u` the root, 1 to `n_zc - 1`, coprime to `n_zc`. 
+* `n_zc` the length, 2 to 2\*\*20. 
+* `out` receives `n_zc` elements; sized by `dp_wfm_zadoff_chu (u, n_zc, NULL, 0, NULL)`. 
+* `why` optional; the refusal as a static sentence, which the binding raises as the ValueError's message. 
+
+
+
+**Returns:**
+
+`n_zc`, or 0 on a refusal (the binding raises).
+
+
+
+```C++
+>>> import numpy as np
+>>> from doppler.wfm import zadoff_chu
+>>> zc = zadoff_chu(25, 63)                  # LTE PSS root 25
+>>> zc.dtype, len(zc)
+(dtype('complex64'), 63)
+>>> bool(np.allclose(np.abs(zc), 1))
+True
+>>> lag1 = np.vdot(zc, np.roll(zc, -1)) / 63  # periodic autocorrelation
+>>> bool(abs(lag1) < 1e-6)
+True
+>>> pss = np.delete(zc, 31)                  # the 62 subcarriers, DC dropped
+>>> len(pss)
+62
+>>> zadoff_chu(21, 63)
+Traceback (most recent call last):
+    ...
+ValueError: the root shares a factor with the length
+```
+ 
 
 
         

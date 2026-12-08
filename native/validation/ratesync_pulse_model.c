@@ -475,14 +475,15 @@ detectors (const double *g, size_t d, size_t first, const resamp_state_t *rs,
  * demodulator's create). Its figure F = S_e(0) / Kd^2, measured as the
  * table above measures Gardner's, gives the closed loop's timing variance
  * 2 bn F symbols^2. Keyed by sps: one row set for each (sps, m) the
- * receiver builds, measured where it is listed. Beside it: the slope the
+ * receiver builds, measured where it is listed: (8, 8) is the general
+ * create's default, (4, 4) the 415.1-B-1 point's. Beside it: the slope the
  * loop divides by, dp_symsync_ted_slope(), since 2 bn F holds only when
  * that is the measured Kd; the bound for the rectangle at N bank samples
  * a symbol, 1 / (4 N gamma); and the rms 2 bn F gives at the receiver's
  * bn. Gardner on the same arm is printed beside it. The model's input is
  * the rectangle in white noise at sps samples a symbol.
  */
-static const plan_t dttl_plans[] = { { 8.0, 8 } };
+static const plan_t dttl_plans[] = { { 8.0, 8 }, { 4.0, 4 } };
 #define DTTL_BN 0.005 /* ASYNC_DSSS_RX_DEMOD_BN_TIMING */
 
 static int
@@ -506,7 +507,7 @@ dttl_rows (const double *g, size_t d, size_t first, const resamp_state_t *rs,
   for (int i = 0; i < 3; i++)
     kd[i] = (hi.mean[di[i]] - lo.mean[di[i]]) / (2.0 / (double)s);
   const double nb = (double)A.m4; /* bank samples a symbol: the bound's N */
-  printf ("  DTTL at the receiver's plan, open loop at the eye center (%d "
+  printf ("  DTTL at this plan, open loop at the eye center (%d "
           "symbols by 4 seeds a row, slope from +-1/%zu symbol; bound "
           "1/(4 N gamma), N %.0f; rms at bn %.3f):\n",
           NSYM, s, nb, DTTL_BN);
@@ -624,8 +625,8 @@ main (int argc, char **argv)
 {
   int                 check = argc > 1 && strcmp (argv[1], "--check") == 0;
   static const plan_t all[] = {
-    { 8.0, 8 },  { 8.0, 4 },  { 8.0, 2 },  { 16.0, 8 }, { 16.0, 4 },
-    { 16.0, 2 }, { 64.0, 8 }, { 64.0, 4 }, { 64.0, 2 },
+    { 4.0, 4 },  { 8.0, 8 },  { 8.0, 4 },  { 8.0, 2 },  { 16.0, 8 },
+    { 16.0, 4 }, { 16.0, 2 }, { 64.0, 8 }, { 64.0, 4 }, { 64.0, 2 },
   };
   static const plan_t few[] = { { 8.0, 8 }, { 8.0, 2 }, { 64.0, 2 } };
   const plan_t       *pl    = check ? few : all;

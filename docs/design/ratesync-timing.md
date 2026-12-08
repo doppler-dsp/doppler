@@ -186,31 +186,41 @@ center on the measured cascade, at a bank grid of 4 samples per symbol
     arm. The optimum arm is matched to the symbol at its center, which is
     not what the half-symbol strobe wants.
 
-**DTTL at the receiver's plan.** `AsyncDsssReceiver` runs RateSync's
-DTTL (the library's `dttl_ted`) on the built arm at 8 samples per symbol
-in and 8 out, nothing ahead of the bank. `validate_ratesync_pulse_model`
-measures it there the same way, keyed by `sps` (40,000 symbols by 4 seeds a
-row). The model's input is the rectangle in white noise at 8 samples per
-symbol:
+**DTTL at the receiver's plans.** `AsyncDsssReceiver` runs RateSync's
+DTTL (the library's `dttl_ted`) on the built arm with nothing ahead of the
+bank: 8 samples per symbol in and 8 out at the general create's default,
+and 4 in and 4 out at the 415.1-B-1 point (`dp_ccsds_415_rx()`).
+`validate_ratesync_pulse_model` measures it at each the same way, keyed by
+`sps` (40,000 symbols by 4 seeds a row). The model's input is the
+rectangle in white noise at `sps` samples per symbol:
 
-| Es/N0 | DTTL: `S_e(0)/Kd^2` | rms at `bn = 0.005`, symbols | in-phase rail alone: `S_e(0)/Kd^2` | the bound, `N = 8` | DTTL against the bound |
-| ----- | ------------------- | ---------------------------- | ---------------------------------- | ------------------ | ---------------------- |
-| 4 dB  | 0.1883              | 0.0434                       | 0.0954                             | 0.0124             | +11.8 dB               |
-| 6 dB  | 0.1165              | 0.0341                       | 0.0590                             | 0.0078             | +11.7 dB               |
-| 8 dB  | 0.0725              | 0.0269                       | 0.0360                             | 0.0050             | +11.7 dB               |
-| 10 dB | 0.0459              | 0.0214                       | 0.0227                             | 0.0031             | +11.7 dB               |
+| sps | Es/N0 | DTTL: `S_e(0)/Kd^2` | rms at `bn = 0.005`, symbols | in-phase rail alone: `S_e(0)/Kd^2` | the bound, `N = sps` | DTTL against the bound |
+| --- | ----- | ------------------- | ---------------------------- | ---------------------------------- | -------------------- | ---------------------- |
+| 8   | 4 dB  | 0.1883              | 0.0434                       | 0.0954                             | 0.0124               | +11.8 dB               |
+| 8   | 6 dB  | 0.1165              | 0.0341                       | 0.0590                             | 0.0078               | +11.7 dB               |
+| 8   | 8 dB  | 0.0725              | 0.0269                       | 0.0360                             | 0.0050               | +11.7 dB               |
+| 8   | 10 dB | 0.0459              | 0.0214                       | 0.0227                             | 0.0031               | +11.7 dB               |
+| 4   | 4 dB  | 0.1730              | 0.0416                       | 0.0946                             | 0.0249               | +8.4 dB                |
+| 4   | 6 dB  | 0.1111              | 0.0333                       | 0.0616                             | 0.0157               | +8.5 dB                |
+| 4   | 8 dB  | 0.0692              | 0.0263                       | 0.0383                             | 0.0099               | +8.4 dB                |
+| 4   | 10 dB | 0.0436              | 0.0209                       | 0.0242                             | 0.0063               | +8.4 dB                |
 
-- **The loop's slope is DTTL's measured one.** Kd is −2.0055, 1.0027
-    times `dp_symsync_ted_slope()`'s, so `2 * bn * S_e(0) / Kd^2` is the
-    closed loop's prediction.
+- **The loop's slope is DTTL's measured one**, at both: Kd is −2.0055,
+    1.0027 times `dp_symsync_ted_slope()`'s, so `2 * bn * S_e(0) / Kd^2`
+    is the closed loop's prediction.
+- **At 4 samples the figure is within 0.4 dB of 8's** (0.1730 against
+    0.1883 at 4 dB). The bound halves with `N`, so DTTL sits 3.4 dB
+    nearer it.
 - **Half of DTTL's noise is the quadrature rail's.** `dttl_ted` sums
     both rails' terms, and for BPSK the quadrature rail carries only noise
     and decisions on noise. With that term dropped, a diagnostic that is
-    not a library detector, the figure halves at every level (−2.95 to
-    −3.05 dB). Open in [#3598](https://github.com/doppler-dsp/doppler/issues/3598).
-- **Gardner on the same arm** reads 0.3267 at 4 dB. Its slope is 0.7535
-    times the one the loop divides by, so at this plan the loop runs
-    Gardner below its stated `bn`. Open in [#3598](https://github.com/doppler-dsp/doppler/issues/3598).
+    not a library detector, the figure falls by 2.95 to 3.05 dB at 8, about
+    half, and by 2.56 to 2.62 dB at 4. Open in [#3598](https://github.com/doppler-dsp/doppler/issues/3598).
+- **Gardner on the same arm** reads 0.3267 at 4 dB at 8 samples, and
+    0.7290 at 4. Its slope is 0.7535 times the one the loop divides by at
+    8, and 0.5024 at 4, where the ±1-sample step the slope is read over is
+    a quarter symbol; either way the loop runs Gardner below its stated
+    `bn`. Open in [#3598](https://github.com/doppler-dsp/doppler/issues/3598).
 
 **The arm's scale is part of the detector.** The energy an arm's window
 keeps of the pulse, `q'R^-1 q`, changes with where the edge falls on the

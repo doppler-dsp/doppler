@@ -185,15 +185,17 @@ bias, and it is reported apart from the variance.
 - **The loop's prediction.** A loop of noise bandwidth `bn` has timing
     variance `2 bn S_e(0) / Kd²` (`ratesync-timing.md` §9.4), with the
     detector's figure `F = S_e(0) / Kd²` at the Es/N0. DTTL's `F` is
-    measured open loop on the receiver's plan (sps 8, m 8) by
+    measured open loop at each plan the receiver builds by
     `validate_ratesync_pulse_model`, in rows keyed by `sps`
-    (`ratesync-timing.md`, "DTTL at the receiver's plan"). At `bn` 0.005
-    it predicts an rms of 0.0434, 0.0341, 0.0269 and 0.0214 symbol at 4, 6,
-    8 and 10 dB. The loop divides by DTTL's measured slope (Kd/slope
-    1.0027), so that is the loop's own prediction. The model's input is the
-    rectangle in white noise at 8 samples a symbol. The receiver's
-    demodulator input is the DLL's partials resampled to 8 a symbol, so
-    the meter also says how close that model is.
+    (`ratesync-timing.md`, "DTTL at the receiver's plans"). At `bn` 0.005
+    it predicts an rms of 0.0416, 0.0333, 0.0263 and 0.0209 symbol at 4, 6,
+    8 and 10 dB at the 415.1-B-1 point's (sps 4, m 4), and 0.0434, 0.0341,
+    0.0269 and 0.0214 at (sps 8, m 8). The loop divides by DTTL's measured
+    slope (Kd/slope 1.0027 at both), so that is the loop's own prediction.
+    The model's input is the rectangle in white noise at `sps` samples a
+    symbol. The receiver's demodulator input is the DLL's partials
+    resampled to `sps` a symbol, so the meter also says how close that
+    model is.
 - **The bound.** For a rectangle band-limited to `N` samples a symbol the
     figure's bound is `1 / (4 N γ)` (`ratesync-timing.md`), so the variance's
     is `bn / (2 N γ)`, with `N` = 8 at the demodulator's `sps`.

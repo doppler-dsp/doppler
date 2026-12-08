@@ -43,6 +43,10 @@ One screen. Everything below it on this page is the reference behind a row.
 1. **It just works with the least input.** Every knob stays, behind that.
 1. **A deviation is declared.** Skipping a row is allowed; skipping it
     silently is not.
+1. **An unexplained event is instrumented first.** One run with every
+    probe captured and plotted, and a probe added where the plots leave a
+    gap. Then it is explained, or filed as a non-blocking issue with what
+    was measured, and the work moves on.
 
 **The phases.** In this order, for every object:
 
@@ -465,6 +469,34 @@ wholly inside the preamble and well above the design point, so the +23 dB rows
 are asserted (95% of at least 40 such hits) and the design-point rows, which
 read 30% to 66%, are printed and not claimed. A row that measures the contract
 beats a prose caveat that nothing runs.
+
+**When a run surprises you, look before you count.** An event nothing
+explains -- a late lock, one trial far from the rest, a rate that moved -- gets
+an instrumented run as its first step, not more statistics on the records that
+already exist. Summary rows say when a thing happened; only the probes say
+which stage was waiting. The order:
+
+1. **Reproduce it.** Pick one case from the tail and confirm the run prints
+    the recorded numbers before reading anything else.
+1. **Capture everything.** Attach telemetry and file every record with
+    `dp_tlm_capture`; plot every probe on one time axis with
+    `scripts/plot_capture.py`, each lock statistic against the threshold read
+    from the object's own getter, and the signal's known events marked on the
+    axis. A panel left out because it looked dull is the one that was needed.
+1. **Add a probe only where the plots leave a gap**, by
+    [phase 6](#6-instrument), and say which gap it closes.
+1. **Stop.** When the look explains the event, write what was measured and
+    what is inferred, and turn the open question into a measurement an issue
+    can close on. When a reasonable effort does not explain it and the event
+    is rare, file it as a non-blocking issue with the plots' reading, and
+    move on. An investigation with no closing condition is not diligence.
+
+One look is of one draw: it says which stage to measure, and it is not itself
+the measurement. The 4 dB late syncs of
+[#3591](https://github.com/doppler-dsp/doppler/issues/3591) were read as loop
+pull-in from their summary rows; one 5 s capture showed the loops locking
+0.05 s after they started, and the search under its gate for the 1.78 s before
+that.
 
 "Deliberately" is the whole point of both rows: neither runs on a push. What
 CI gets from this phase is the `--check` subset and the fast tests you write

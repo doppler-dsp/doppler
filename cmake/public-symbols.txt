@@ -2082,6 +2082,7 @@ dp_wfm_writer_peak function
 dp_wfm_writer_set_gain function
 dp_wfm_writer_track_clipping function
 dp_wfm_writer_write function
+dp_wfm_zadoff_chu function
 dp_wlan_bcc function
 dp_wlan_create function
 dp_wlan_create_why function
@@ -2126,6 +2127,7 @@ dp_wlan_tables_empty function
 dp_wlan_tables_standard function
 dp_wlan_window_resolve function
 dp_write_blue_header function
+dp_zadoff_chu function
 dttl_ted function
 farrow_eval function
 farrow_init function

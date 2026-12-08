@@ -140,6 +140,29 @@ Diagnostics beside the headline, all read as delivered:
 * ``theory``: uncoded BPSK Pb at the trial's Es/N0, from the record's own
   ``floor_n_mapped_pb`` column (dp_ber_theory_ser).
 
+The genie
+---------
+A third table reads the genie (docs/design/payload-ber-genie.md): the
+trial's own received samples despread on the truth's chip and carrier,
+summed over the truth's symbols and decided, with nothing estimated. The
+record's ``genie_errors`` column is its errors over each frame's TC bits,
+delivered or not.
+
+* ``genie BER``: over the headline's set (every complete frame from T0),
+  with its interval. The channel as the receiver gets it: the band and the
+  noise, with no loop, lag or polarity.
+* ``genie loss``: that BER against the theory curve, the channel's
+  calibration. Expected near the band's own loss, 0.38 dB at 2.2 GHz and
+  0.73 at 2.8 (the trial's band pins).
+* ``rx / genie``: the BER of each on the DELIVERED frames' bits, the same
+  bits read by both.
+* ``rx - genie``: the receiver's loss against the genie's on those bits, in
+  dB, with its interval from one bootstrap over trials for both. This is
+  the receiver's own loss, with the channel common to both. It covers
+  delivered frames only; a lost frame is in the verdict, not here.
+
+Records written before the column existed print "-".
+
 The interval
 ------------
 Errors cluster inside a trial (a lost frame is a block of errors, a slip
@@ -198,6 +221,7 @@ def read_trial(path: str) -> tuple[dict[str, str], dict[str, float]] | None:
     t["t_sync"] = float(meta.get("t_sync_s", "nan"))
     t["has_lag"] = int(meta.get("has_lag", "0"))
     t["t0"] = float(meta.get("t0_s", "nan"))
+    t["has_genie"] = "genie_errors" in (reader.fieldnames or [])
     for r in rows:
         nb, ne = int(r["n_payload_bits"]), int(r["n_errors"])
         nm, nc = int(r["n_mapped"]), int(r["n_err_complement"])
@@ -211,6 +235,9 @@ def read_trial(path: str) -> tuple[dict[str, str], dict[str, float]] | None:
         ae = int(r.get("n_acq_errors") or 0)
         am = int(r.get("n_acq_mapped") or 0)
         if reason in ("scored", "no_output"):
+            if t["has_genie"]:
+                t["g_bits"] += nb
+                t["g_err"] += int(r["genie_errors"])
             t["bits"] += nb
             t["undelivered"] += nb - nm
             t["no_out"] += reason == "no_output"
@@ -243,6 +270,8 @@ def read_trial(path: str) -> tuple[dict[str, str], dict[str, float]] | None:
                 t["deliv"] += 1
                 t["dl_bits"] += nb
                 t["dl_err"] += int(r["payload_errors"])
+                if t["has_genie"]:
+                    t["dg_err"] += int(r["genie_errors"])
         if reason == "scored":
             t["slips"] += int(r.get("n_slips") or 0)
             gd = float(r.get("gap_drift") or "nan")
@@ -290,6 +319,93 @@ def loss_db(esn0_db: float, ber: float) -> float:
         return math.nan
     q = NormalDist().inv_cdf(1.0 - ber)
     return esn0_db - 10.0 * math.log10(q * q / 2.0)
+
+
+def loss_gap_ci(
+    e_rx: list[float],
+    e_g: list[float],
+    bits: list[float],
+    esn0_db: float,
+    seed: int,
+) -> tuple:
+    """Receiver's loss less the genie's on the same bits, and its 95%
+    interval: one cluster bootstrap over trials resamples both, so the
+    channel they share cancels in each draw."""
+    a, g, b = (np.asarray(v, float) for v in (e_rx, e_g, bits))
+    if len(b) == 0 or b.sum() == 0:
+        return math.nan, math.nan, math.nan
+    rng = np.random.default_rng(seed)
+    idx = rng.integers(0, len(b), size=(B, len(b)))
+    nb = np.maximum(b[idx].sum(1), 1)
+    gap = [
+        loss_db(esn0_db, x) - loss_db(esn0_db, y)
+        for x, y in zip(a[idx].sum(1) / nb, g[idx].sum(1) / nb)
+    ]
+    return (
+        loss_db(esn0_db, a.sum() / b.sum())
+        - loss_db(esn0_db, g.sum() / b.sum()),
+        float(np.nanpercentile(gap, 2.5)),
+        float(np.nanpercentile(gap, 97.5)),
+    )
+
+
+def genie_fields(db: int, ts: list[dict[str, float]]) -> dict[str, object]:
+    """The third table's fields over one level's trials."""
+    if not all(t["has_genie"] for t in ts):
+        return {"genie_ok": False}
+    g, g_lo, g_hi = ratio_ci(
+        [t["g_err"] for t in ts], [t["g_bits"] for t in ts], db + 7000
+    )
+    gap, gap_lo, gap_hi = loss_gap_ci(
+        [t["dl_err"] for t in ts],
+        [t["dg_err"] for t in ts],
+        [t["dl_bits"] for t in ts],
+        db,
+        db + 8000,
+    )
+    dl_bits = sum(t["dl_bits"] for t in ts)
+    return {
+        "genie_ok": True,
+        "genie": g,
+        "genie_lo": g_lo,
+        "genie_hi": g_hi,
+        "genie_loss": loss_db(db, g),
+        "genie_loss_lo": loss_db(db, g_lo),
+        "genie_loss_hi": loss_db(db, g_hi),
+        "dl_bits_all": dl_bits,
+        "rx_on_dl": sum(t["dl_err"] for t in ts) / dl_bits
+        if dl_bits
+        else math.nan,
+        "genie_on_dl": sum(t["dg_err"] for t in ts) / dl_bits
+        if dl_bits
+        else math.nan,
+        "gap": gap,
+        "gap_lo": gap_lo,
+        "gap_hi": gap_hi,
+    }
+
+
+def print_genie_table(rows: dict[int, dict]) -> None:
+    """Print the genie's table (module docstring, "The genie")."""
+    print(
+        "| Es/N0 dB | genie BER [95% CI] | genie loss dB [CI] "
+        "| delivered bits | rx / genie BER on them | rx - genie dB [CI] |"
+    )
+    print("|" + "---|" * 6)
+    for db, r in rows.items():
+        if not r["genie_ok"]:
+            print(f"| {db} | - | - | - | - | - |")
+            continue
+        print(
+            f"| {db} | {r['genie']:.3g} [{r['genie_lo']:.3g}, "
+            f"{r['genie_hi']:.3g}] "
+            f"| {r['genie_loss']:.2f} [{r['genie_loss_lo']:.2f}, "
+            f"{r['genie_loss_hi']:.2f}] "
+            f"| {int(r['dl_bits_all'])} "
+            f"| {r['rx_on_dl']:.3g} / {r['genie_on_dl']:.3g} "
+            f"| {r['gap']:.2f} [{r['gap_lo']:.2f}, {r['gap_hi']:.2f}] |"
+        )
+    print()
 
 
 def load(dirs: list[str]) -> dict[int, list[dict[str, float]]]:
@@ -348,60 +464,66 @@ def summarize(dirs: list[str]) -> dict[int, dict[str, float]]:
         )
         d_bits = sum(t["d_bits"] for t in ts)
         decl = [t["t_decl"] for t in ts if not math.isnan(t["t_decl"])]
-        out[db] = {
-            "trials": len(ts),
-            "bits": sum(t["bits"] for t in ts),
-            "errors": sum(t["err"] for t in ts),
-            "ber": ber,
-            "ci_lo": lo,
-            "ci_hi": hi,
-            "theory": sum(t["pb_n"] for t in ts) / d_bits
-            if d_bits
-            else math.nan,
-            "no_out": sum(t["no_out"] for t in ts),
-            "slipped": (
-                str(sum(t["slips"] > 0 for t in ts))
-                if all(t["has_slips"] for t in ts)
-                else "-"
-            ),
-            "gap_drift": (
-                f"{math.sqrt(sum(t['gd_ss'] for t in ts) / gd_n):.3g}"
-                f" / {max(t['gd_max'] for t in ts):.3g}"
-                if (gd_n := sum(t["gd_n"] for t in ts))
-                else "-"
-            ),
-            "deliv_ok": all(t["has_deliv"] for t in ts),
-            "ber_deliv": bd,
-            "bd_lo": bd_lo,
-            "bd_hi": bd_hi,
-            # Observed and expected over the same trials: those with a
-            # delivered frame, the ones a delivered error rate exists for.
-            "st0": sum(t["st0"] for t in ts if t["dl_bits"]),
-            "st0_exp": sum(t["st0_exp"] for t in ts if t["dl_bits"]),
-            "st2": sum(t["st2"] for t in ts if t["dl_bits"]),
-            "st2_exp": sum(t["st2_exp"] for t in ts if t["dl_bits"]),
-            "decl_ok": all(t["has_decl"] for t in ts),
-            "pre_decl": sum(t["pre_decl"] for t in ts),
-            "pre_decl_deliv": sum(t["pre_decl_deliv"] for t in ts),
-            "t_decl_max": max(decl) if decl else math.nan,
-            "loss": loss_db(db, ber),
-            "loss_lo": loss_db(db, lo),
-            "loss_hi": loss_db(db, hi),
-            "pre_err": sum(t["pre_err"] for t in ts),
-            "pre_bits": sum(t["pre_bits"] for t in ts),
-            "ber_delivered": (
-                sum(t["d_err"] for t in ts) / d_bits if d_bits else math.nan
-            ),
-            "first": f,
-            "first_lo": f_lo,
-            "first_hi": f_hi,
-            "rest": rr,
-            "rest_lo": r_lo,
-            "rest_hi": r_hi,
-            "acq": a,
-            "acq_lo": a_lo,
-            "acq_hi": a_hi,
-        } | sync_fields(ts)
+        out[db] = (
+            {
+                "trials": len(ts),
+                "bits": sum(t["bits"] for t in ts),
+                "errors": sum(t["err"] for t in ts),
+                "ber": ber,
+                "ci_lo": lo,
+                "ci_hi": hi,
+                "theory": sum(t["pb_n"] for t in ts) / d_bits
+                if d_bits
+                else math.nan,
+                "no_out": sum(t["no_out"] for t in ts),
+                "slipped": (
+                    str(sum(t["slips"] > 0 for t in ts))
+                    if all(t["has_slips"] for t in ts)
+                    else "-"
+                ),
+                "gap_drift": (
+                    f"{math.sqrt(sum(t['gd_ss'] for t in ts) / gd_n):.3g}"
+                    f" / {max(t['gd_max'] for t in ts):.3g}"
+                    if (gd_n := sum(t["gd_n"] for t in ts))
+                    else "-"
+                ),
+                "deliv_ok": all(t["has_deliv"] for t in ts),
+                "ber_deliv": bd,
+                "bd_lo": bd_lo,
+                "bd_hi": bd_hi,
+                # Observed and expected over the same trials: those with a
+                # delivered frame, the ones a delivered error rate exists for.
+                "st0": sum(t["st0"] for t in ts if t["dl_bits"]),
+                "st0_exp": sum(t["st0_exp"] for t in ts if t["dl_bits"]),
+                "st2": sum(t["st2"] for t in ts if t["dl_bits"]),
+                "st2_exp": sum(t["st2_exp"] for t in ts if t["dl_bits"]),
+                "decl_ok": all(t["has_decl"] for t in ts),
+                "pre_decl": sum(t["pre_decl"] for t in ts),
+                "pre_decl_deliv": sum(t["pre_decl_deliv"] for t in ts),
+                "t_decl_max": max(decl) if decl else math.nan,
+                "loss": loss_db(db, ber),
+                "loss_lo": loss_db(db, lo),
+                "loss_hi": loss_db(db, hi),
+                "pre_err": sum(t["pre_err"] for t in ts),
+                "pre_bits": sum(t["pre_bits"] for t in ts),
+                "ber_delivered": (
+                    sum(t["d_err"] for t in ts) / d_bits
+                    if d_bits
+                    else math.nan
+                ),
+                "first": f,
+                "first_lo": f_lo,
+                "first_hi": f_hi,
+                "rest": rr,
+                "rest_lo": r_lo,
+                "rest_hi": r_hi,
+                "acq": a,
+                "acq_lo": a_lo,
+                "acq_hi": a_hi,
+            }
+            | sync_fields(ts)
+            | genie_fields(db, ts)
+        )
     for r in out.values():
         r["fails"] = verdict(r)
     return out
@@ -432,7 +554,7 @@ def write_per_trial(path: str, dirs: list[str]) -> None:
         "start_exact_expect", "start_within2", "start_within2_expect",
         "slips", "gap_drift_rms", "pre_decl", "inverted_after_decl",
         "t0_s", "lost_before_sync", "no_output", "no_output_after_sync",
-        "has_lag",
+        "has_lag", "genie_bits", "genie_errors", "genie_delivered_errors",
     ]  # fmt: skip
     with open(path, "w", newline="") as f:
         w = csv.writer(f)
@@ -468,6 +590,15 @@ def write_per_trial(path: str, dirs: list[str]) -> None:
                         int(t["no_out"]),
                         int(t["no_out_after_sync"]),
                         int(t["has_lag"]),
+                        *(
+                            [
+                                int(t["g_bits"]),
+                                int(t["g_err"]),
+                                int(t["dg_err"]),
+                            ]
+                            if t["has_genie"]
+                            else ["", "", ""]
+                        ),
                     ]
                 )
 
@@ -611,6 +742,7 @@ def main(args: list[str]) -> int:
             f"| {r['t_sync_med']:.3f} |"
         )
     print()
+    print_genie_table(rows)
     return print_sync_table(rows)
 
 

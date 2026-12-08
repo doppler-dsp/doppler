@@ -494,5 +494,61 @@ def test_judge_reads_the_verdict_back_from_the_per_trial_csv(
         spb.write_per_trial(per, [d])
         assert spb.main(["--judge", per]) == status == 1
     back = capsys.readouterr().out
-    assert back == out.split("\n\n", 1)[1]
+    assert back == out[out.index("| Es/N0 dB | lost |") :]
     assert "FAIL: lost after sync 1; no output after sync 1; never " in back
+
+
+def test_genie_table(capsys: pytest.CaptureFixture[str]) -> None:
+    """The genie's rows: its BER over every complete frame from T0, the
+    receiver against it on the delivered frames' bits alone. Counting the
+    genie on delivered frames only (22 of 1450), or setting the receiver's
+    headline against it (with the no_output frame's 725 bits as errors),
+    gives other numbers."""
+    hdr = HDR.rstrip("\n") + ",genie_errors\n"
+
+    def fr(k: int, reason: str, deliv: int, rx: int, genie: int) -> str:
+        nm = 725 if reason == "scored" else 0
+        return (
+            row(k, reason, rx, nm - rx, nm, deliv=(deliv, rx, 0)).rstrip("\n")
+            + f",{genie}\n"
+        )
+
+    trials = {
+        1: [fr(4, "scored", 1, 20, 10), fr(5, "no_output", 0, 0, 9)],
+        2: [fr(4, "scored", 1, 30, 12), fr(5, "truncated", 0, 0, 99)],
+    }
+    with tempfile.TemporaryDirectory() as d:
+        for seed, rows in trials.items():
+            with open(os.path.join(d, f"s{seed}_e4.csv"), "w") as f:
+                f.write(meta(seed, 4, "0.5", 1) + hdr + "".join(rows))
+        r = spb.summarize([d])[4]
+        spb.print_genie_table({4: r})
+        out = os.path.join(d, "trials.csv")
+        spb.write_per_trial(out, [d])
+        with open(out) as f:
+            per = list(csv.DictReader(f))
+    assert r["genie_ok"]
+    assert r["genie"] == pytest.approx(31 / 2175)
+    assert r["genie_loss"] == pytest.approx(spb.loss_db(4, 31 / 2175))
+    assert (r["rx_on_dl"], r["genie_on_dl"]) == (50 / 1450, 22 / 1450)
+    assert r["gap"] == pytest.approx(
+        spb.loss_db(4, 50 / 1450) - spb.loss_db(4, 22 / 1450)
+    )
+    assert r["gap_lo"] <= r["gap"] <= r["gap_hi"]
+    assert [
+        (p["genie_bits"], p["genie_errors"], p["genie_delivered_errors"])
+        for p in per
+    ] == [("1450", "19", "10"), ("725", "12", "12")]
+    assert f"| 4 | {31 / 2175:.3g} [" in capsys.readouterr().out
+
+
+def test_genie_table_without_the_column(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A record set from before the genie prints "-", never a zero."""
+    with tempfile.TemporaryDirectory() as d:
+        write(d, TRIALS)
+        r = spb.summarize([d])[4]
+    assert not r["genie_ok"]
+    spb.print_genie_table({4: r})
+    assert "| 4 | - | - | - | - | - |" in capsys.readouterr().out

@@ -431,10 +431,16 @@ closed_loop (const model_t *m, const stream_t *st, int det, double bn,
   dp_loop_filter_init (&lf, bn, ZETA, 1.0);
   double tau           = st->t0 + (double)k0 * st->s + off * m->s;
   double _Complex prev = 0.0;
-  double  sum = 0.0, sum2 = 0.0, first_err = 0.0;
-  size_t  cnt = 0;
-  double *err = malloc (nrun * sizeof *err);
+  double sum = 0.0, sum2 = 0.0, first_err = 0.0;
+  size_t cnt = 0;
   memset (o, 0, sizeof *o);
+  /* No symbols, no measurement: the result stays zeroed. Below, the end of
+     the run is err[nrun - 1], which exists only when nrun > 0. Stating that
+     here, not just trusting the callers, lets gcc 16 see the read is in
+     bounds (-Wmaybe-uninitialized, #3588). */
+  if (nrun == 0)
+    return;
+  double *err = malloc (nrun * sizeof *err);
   if (!err)
     return;
   for (size_t i = 0; i < nrun; i++)

@@ -163,6 +163,22 @@ delivered or not.
 
 Records written before the column existed print "-".
 
+The timing error
+----------------
+A fourth table reads the timing-error meter
+(docs/design/payload-ber-genie.md, section 3): each strobe's place in its
+transmitted symbol less one half, in the TC and acquisition symbols of the
+scored frames that start after the trial's sync (the record's ``tau_n``,
+``tau_sum`` and ``tau_ss``).
+
+* ``strobes``: the strobes read, over the trials that have any.
+* ``sd within trials``: the spread about each trial's own mean, pooled
+  over strobes. This is what the loop's ``2 bn S_e(0) / Kd^2`` predicts.
+* ``bias``: the trials' means, least and greatest. A 5 s trial's mean
+  carries the loop's slow wander, so they scatter about zero.
+
+Records written before the columns existed print "-".
+
 The interval
 ------------
 Errors cluster inside a trial (a lost frame is a block of errors, a slip
@@ -222,6 +238,7 @@ def read_trial(path: str) -> tuple[dict[str, str], dict[str, float]] | None:
     t["has_lag"] = int(meta.get("has_lag", "0"))
     t["t0"] = float(meta.get("t0_s", "nan"))
     t["has_genie"] = "genie_errors" in (reader.fieldnames or [])
+    t["has_tau"] = "tau_n" in (reader.fieldnames or [])
     for r in rows:
         nb, ne = int(r["n_payload_bits"]), int(r["n_errors"])
         nm, nc = int(r["n_mapped"]), int(r["n_err_complement"])
@@ -273,6 +290,10 @@ def read_trial(path: str) -> tuple[dict[str, str], dict[str, float]] | None:
                 if t["has_genie"]:
                     t["dg_err"] += int(r["genie_errors"])
         if reason == "scored":
+            if t["has_tau"]:
+                t["tau_n"] += int(r["tau_n"])
+                t["tau_s1"] += float(r["tau_sum"])
+                t["tau_s2"] += float(r["tau_ss"])
             t["slips"] += int(r.get("n_slips") or 0)
             gd = float(r.get("gap_drift") or "nan")
             if not math.isnan(gd):
@@ -383,6 +404,44 @@ def genie_fields(db: int, ts: list[dict[str, float]]) -> dict[str, object]:
         "gap_lo": gap_lo,
         "gap_hi": gap_hi,
     }
+
+
+def timing_fields(ts: list[dict[str, float]]) -> dict[str, object]:
+    """The fourth table's fields over one level's trials."""
+    if not all(t["has_tau"] for t in ts):
+        return {"tau_ok": False}
+    rd = [t for t in ts if t["tau_n"]]
+    n = sum(t["tau_n"] for t in rd)
+    # each trial's spread about its own mean, as a sum of squares
+    within = sum(t["tau_s2"] - t["tau_s1"] ** 2 / t["tau_n"] for t in rd)
+    bias = [t["tau_s1"] / t["tau_n"] for t in rd]
+    return {
+        "tau_ok": True,
+        "tau_n": n,
+        "tau_trials": len(rd),
+        "tau_sd": math.sqrt(within / n) if n else math.nan,
+        "tau_bias_lo": min(bias) if bias else math.nan,
+        "tau_bias_hi": max(bias) if bias else math.nan,
+    }
+
+
+def print_timing_table(rows: dict[int, dict]) -> None:
+    """Print the meter's table (module docstring, "The timing error")."""
+    print(
+        "| Es/N0 dB | trials | strobes | sd within trials "
+        "| bias, least / most |"
+    )
+    print("|" + "---|" * 5)
+    for db, r in rows.items():
+        if not r["tau_ok"]:
+            print(f"| {db} | - | - | - | - |")
+            continue
+        print(
+            f"| {db} | {r['tau_trials']} | {int(r['tau_n'])} "
+            f"| {r['tau_sd']:.4f} "
+            f"| {r['tau_bias_lo']:+.4f} / {r['tau_bias_hi']:+.4f} |"
+        )
+    print()
 
 
 def print_genie_table(rows: dict[int, dict]) -> None:
@@ -523,6 +582,7 @@ def summarize(dirs: list[str]) -> dict[int, dict[str, float]]:
             }
             | sync_fields(ts)
             | genie_fields(db, ts)
+            | timing_fields(ts)
         )
     for r in out.values():
         r["fails"] = verdict(r)
@@ -555,6 +615,7 @@ def write_per_trial(path: str, dirs: list[str]) -> None:
         "slips", "gap_drift_rms", "pre_decl", "inverted_after_decl",
         "t0_s", "lost_before_sync", "no_output", "no_output_after_sync",
         "has_lag", "genie_bits", "genie_errors", "genie_delivered_errors",
+        "tau_n", "tau_sum", "tau_ss",
     ]  # fmt: skip
     with open(path, "w", newline="") as f:
         w = csv.writer(f)
@@ -597,6 +658,15 @@ def write_per_trial(path: str, dirs: list[str]) -> None:
                                 int(t["dg_err"]),
                             ]
                             if t["has_genie"]
+                            else ["", "", ""]
+                        ),
+                        *(
+                            [
+                                int(t["tau_n"]),
+                                f"{t['tau_s1']:.9g}",
+                                f"{t['tau_s2']:.9g}",
+                            ]
+                            if t["has_tau"]
                             else ["", "", ""]
                         ),
                     ]
@@ -743,6 +813,7 @@ def main(args: list[str]) -> int:
         )
     print()
     print_genie_table(rows)
+    print_timing_table(rows)
     return print_sync_table(rows)
 
 

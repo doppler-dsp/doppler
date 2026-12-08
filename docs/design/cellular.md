@@ -317,7 +317,7 @@ row is pinned by the object's C test, which cites the row's clause.
 | PR  | what                                                                                             | phases                           |
 | --- | ------------------------------------------------------------------------------------------------ | -------------------------------- |
 | 0   | this page                                                                                        | why                              |
-| 1   | `zadoff_chu` in `wfm`, the twenty private copies retired                                         | declare to bind                  |
+| 1   | `zadoff_chu` in `wfm`, every private copy retired                                                | declare to bind                  |
 | 2   | the `cellular` module: `Downlink` (layout, points, frame), `Gold3gpp`, `dp_cellular_rs_sequence` | declare, implement, pin, bind    |
 | 3   | wfmgen's presets; the frames renderer's contract widened to running state (section 6)            | implement, pin, bind, instrument |
 | 4   | example rebuilt from #3590's reproducer, guide section, gallery decision                         | user story, land                 |

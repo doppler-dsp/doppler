@@ -228,3 +228,25 @@ def test_vline_stagger_draws_a_figure(tmp_path: Path) -> None:
         == 0
     )
     assert out.stat().st_size > 0
+
+
+def test_panel_height_sets_the_figure_height(tmp_path: Path) -> None:
+    """--panel-in sets each panel's height: 69 panels at 1.05 in fit 8,000 px
+    at 110 dpi, the most a chat takes a side."""
+    cap = _capture(tmp_path)
+    out = tmp_path / "tall.png"
+    assert (
+        plot_capture.main(
+            [str(cap), "--time", "--panel-in", "1.05", "-o", str(out)]
+        )
+        == 0
+    )
+    from pathlib import Path
+
+    from PIL import Image
+
+    meta = json.loads(Path(f"{cap}-meta").read_text(encoding="utf-8"))
+    n = len(meta["probes"])
+    with Image.open(out) as im:
+        # Panels plus the margins tight_layout adds: within 5 percent.
+        assert abs(im.size[1] - n * 1.05 * 110) <= 0.05 * n * 1.05 * 110

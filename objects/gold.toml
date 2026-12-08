@@ -41,3 +41,18 @@ variable_output = true
 # Kernel is told its write limit (jm gh-138): an under-reporting max_out
 # truncates the emission instead of overrunning `out`.
 pass_capacity = true
+
+# The 3GPP pseudo-random sequence c(n) (TS 36.211 7.2, TS 38.211 5.2.1):
+# two length-31 registers, the first 1600 outputs discarded. Its
+# constructor lives in the cellular module's core (create_core), so
+# gold_core.h names no standard (docs/design/cellular.md section 5).
+[[gold.views]]
+class_name = "Gold3gpp"
+module = "cellular"
+create_core = "cellular"
+create_fn = "dp_cellular_gold_create"
+create_error = "ValueError"
+create_error_message = "c_init is 0 to 2**31 - 1"
+init_params = [
+  { name = "c_init", type = "uint32_t", default = "0", doc = "The standard's c_init, 0 to 2**31 - 1: the second register's initial value, x2(i) at 2**i." },
+]

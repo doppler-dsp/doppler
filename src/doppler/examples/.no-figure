@@ -6,6 +6,7 @@
 # This is a decision, not a debt: it may grow when a new example has
 # nothing worth plotting. Undecided examples sit in docs/.user-docs-exempt.
 coarse_doppler_bank_demo.py: prints the bank geometry and one detection; the bank's figures are on the burst-bank design page
+cellular_downlink_demo.py: checks a symbol's grid and the CRS by transforming the frame back and prints the numbers; the spectrum, PAPR and EVM figures belong to the layouts' characterization (#3615)
 custom_block_demo.py: builds the argv a CLI pipeline spawns; there is no signal to draw
 halfband_r2c_demo.py: prints the tone it shifted and the mirror it rejected; the resampling guide has the figures
 ofdm_demo.py: checks the grid by transforming the signal back and prints the numbers; the spectrum and EVM figures belong to the modulator's characterization (#3117)

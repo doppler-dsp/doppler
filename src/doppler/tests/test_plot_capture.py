@@ -17,15 +17,12 @@ from __future__ import annotations
 
 import json
 import sys
-from typing import TYPE_CHECKING
+from pathlib import Path
 
 import numpy as np
 import pytest
 
 from doppler.tests._repo import repo_root
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 sys.path.insert(0, str(repo_root(__file__) / "scripts"))
 
@@ -241,8 +238,6 @@ def test_panel_height_sets_the_figure_height(tmp_path: Path) -> None:
         )
         == 0
     )
-    from pathlib import Path
-
     from PIL import Image
 
     meta = json.loads(Path(f"{cap}-meta").read_text(encoding="utf-8"))

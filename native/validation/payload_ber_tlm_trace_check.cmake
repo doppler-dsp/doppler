@@ -62,6 +62,8 @@ file(READ "${WORK}/on.tlm-meta" meta)
 if(NOT meta MATCHES "\"dropped\": 0,")
   message(FATAL_ERROR "the capture dropped records: ${meta}")
 endif()
-# A passing run leaves nothing behind: the scratch files go with it.
-file(REMOVE_RECURSE "${WORK}")
+# A passing run leaves nothing behind: its files go, and the directory stays,
+# since it is the test's working directory and configure made it.
+file(GLOB leftovers "${WORK}/*")
+file(REMOVE ${leftovers})
 message(STATUS "--tlm-trace: CSV, tau trace and capture agree")

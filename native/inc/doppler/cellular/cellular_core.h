@@ -236,7 +236,9 @@ uint32_t dp_cellular_n_rb_for_bandwidth(int standard, double bandwidth);
  *
  * @param standard  CELLULAR_LTE or CELLULAR_NR; another is read as NR.
  * @param n_rb      Resource blocks, already resolved (not 0).
- * @return The default `n_fft`: 2048 at 100 or 106 blocks, 128 at LTE's 6.
+ * @return The default `n_fft`: 2048 at 100 or 106 blocks, 128 at LTE's 6;
+ *         0 when no 32-bit power of two holds them (`n_rb` past
+ *         178,956,970).
  */
 uint32_t dp_cellular_n_fft_default(int standard, uint32_t n_rb);
 

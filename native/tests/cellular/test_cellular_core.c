@@ -790,10 +790,22 @@ test_the_bandwidth_tables (void)
     }
 }
 
+/* A block count no 32-bit power of two holds returns 0 rather than doubling
+   past 2^31 to 0 and looping; the largest one that fits is 2^31. */
+static void
+test_the_default_transform_is_bounded (void)
+{
+  DP_CHECK (dp_cellular_n_fft_default (CELLULAR_NR, 178956970u)
+            == 2147483648u);
+  DP_CHECK (dp_cellular_n_fft_default (CELLULAR_NR, 178956971u) == 0u);
+  DP_CHECK (dp_cellular_n_fft_default (CELLULAR_LTE, UINT32_MAX) == 0u);
+}
+
 int
 main (void)
 {
   test_the_bandwidth_tables ();
+  test_the_default_transform_is_bounded ();
   test_gold3gpp ();
   test_rs_sequence ();
   test_mapper ();

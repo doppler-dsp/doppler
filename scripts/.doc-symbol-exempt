@@ -34,3 +34,15 @@ docs/design/io-termination.md dp_source_t
 docs/design/rx-frame-description.md dp_burst_demod_create
 docs/design/rx-frame-description.md dp_burst_demod_set_sync
 docs/design/rx-frame-description.md dp_dsss_burst_receiver_create
+# Proposed, not built: the cellular object's C surface (docs/design/cellular.md
+# section 5, #3590). The PR that builds each name deletes its line here; the
+# gate fails it until it does.
+docs/design/cellular.md dp_cellular_create
+docs/design/cellular.md dp_cellular_data_bits
+docs/design/cellular.md dp_cellular_frame
+docs/design/cellular.md dp_cellular_frame_len
+docs/design/cellular.md dp_cellular_fs
+docs/design/cellular.md dp_cellular_gold_create
+docs/design/cellular.md dp_cellular_layout
+docs/design/cellular.md dp_cellular_points
+docs/design/cellular.md dp_cellular_rs_sequence

@@ -2,7 +2,8 @@
 
 Two 400-trial runs of #3584's payload-BER trial: seeds 980000-980049 on
 swiftgo-ai9465 and 980050-980099 on cachyos-x8664-ai465, GCC 16.2.1, every
-seed at 4, 6, 8 and 10 dB, one undisturbed arm.
+seed at 4, 6, 8 and 10 dB, one undisturbed arm. Both ran the receiver at
+sps 8, the 415.1-B-1 point's before #3585.
 
 ## The run on eba4d0ee9 (2026-12-07)
 

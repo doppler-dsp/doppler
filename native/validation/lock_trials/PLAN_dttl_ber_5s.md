@@ -58,7 +58,7 @@ less noise. The noise seed is recorded on every row.
 ## 3. Scored set (defined from the truth, not the receiver)
 
 T0 is MEASURED, not proposed (reviewer amendment A). The 5 s DTTL lock-up
-runs at 4 dB (the worst row, both carriers, seeds 970000-099) give the
+runs at 4 dB (the receiver at sps 8) (the worst row, both carriers, seeds 970000-099) give the
 first-sync time, the `first_up_s` of rx.demod.sync.locked:
 
 - 95th percentile over the 100 trials: 1.167 s (linear interpolation).

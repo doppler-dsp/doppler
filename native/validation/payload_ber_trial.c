@@ -371,10 +371,15 @@ main (int argc, char **argv)
       return 2;
     }
   /* The plan's carriers are the two FC points, nothing between (plan §1).
-     Within 1 Hz, since the argument is decimal GHz. */
-  const double fc = arg_or (argc, argv, "--fc", 2.2) * 1e9;
+     Within 1 Hz, since the argument is decimal GHz. The phase sweep
+     (--sym-ppm, below) is a diagnostic, not a plan row, and takes any
+     carrier of the point's range between them. */
+  const double fc      = arg_or (argc, argv, "--fc", 2.2) * 1e9;
+  const double sym_ppm = arg_or (argc, argv, "--sym-ppm", 0.0);
+  const int    in_band
+      = fc >= DP_CCSDS_415_FC_LO - 1.0 && fc <= DP_CCSDS_415_FC_HI + 1.0;
   if (fabs (fc - DP_CCSDS_415_FC_LO) > 1.0
-      && fabs (fc - DP_CCSDS_415_FC_HI) > 1.0)
+      && fabs (fc - DP_CCSDS_415_FC_HI) > 1.0 && !(sym_ppm != 0.0 && in_band))
     {
       fprintf (stderr,
                "refused: --fc %g GHz; the plan's carriers are %g and %g\n",
@@ -511,7 +516,6 @@ main (int argc, char **argv)
      position: the in-situ phase sweep of the timing bias
      (docs/design/async-dsss-receiver-measurements.md, D9). 0, the
      default, is the standard's clock and leaves the trial as it was. */
-  const double sym_ppm = arg_or (argc, argv, "--sym-ppm", 0.0);
   if (sym_ppm != 0.0)
     e.sym_rate = DP_CCSDS_415_SYM * (1.0 + sym_ppm * 1e-6);
   dp_air_t air;

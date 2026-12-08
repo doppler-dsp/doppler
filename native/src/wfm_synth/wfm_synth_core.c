@@ -53,6 +53,8 @@ dp_wfm_synth_create (int type, double fs, double freq, double snr,
   obj->symbols      = NULL;
   obj->n_symbols    = 0;
   obj->sym_read_idx = 0;
+  obj->n_overlap    = 0;
+  obj->carry        = NULL;
 
   /* LO carrier only when there is a frequency offset: at freq 0 the carrier
    * is the constant 1, so mixing is a no-op and is skipped entirely (a
@@ -342,6 +344,9 @@ dp_wfm_synth_attach_frames (dp_wfm_synth_state_t *state, wfm_synth_frame_fn fn,
     state->frames_free (state->frames_user);
   free (state->bits);
   free (state->symbols);
+  free (state->carry);
+  state->carry        = NULL;
+  state->n_overlap    = 0; /* a new renderer sets its own */
   state->bits         = bits;
   state->n_bits       = n_bits;
   state->bit_idx      = 0;
@@ -368,6 +373,28 @@ dp_wfm_synth_attach_frames_state (dp_wfm_synth_state_t           *state,
   if (!state->frames)
     return -1;
   state->frames_state = ops;
+  return 0;
+}
+
+int
+dp_wfm_synth_attach_frames_overlap (dp_wfm_synth_state_t *state,
+                                    size_t                n_overlap)
+{
+  if (!state->frames || state->frames_done != 0
+      || n_overlap > state->n_symbols)
+    return -1;
+  /* The frame and its tail, zeroed: the first frame's carry is the zeros
+     past the frame, so nothing is added to it. Both are at most 2^25
+     samples (the frame's cap, twice). */
+  float _Complex *syms
+      = dp_xcalloc (state->n_symbols + n_overlap, sizeof *syms);
+  float _Complex *carry
+      = n_overlap ? dp_xcalloc (n_overlap, sizeof *carry) : NULL;
+  free (state->symbols);
+  free (state->carry);
+  state->symbols   = syms;
+  state->carry     = carry;
+  state->n_overlap = n_overlap;
   return 0;
 }
 
@@ -419,7 +446,8 @@ dp_wfm_synth_state_refusal (const dp_wfm_synth_state_t *state)
      needs the renderer and the bit source that made it: with either detached
      mid-frame the blob would be refused by its own synth. */
   if (state->wtype == WFM_SYNTH_FRAMES
-      && state->sym_read_idx < state->n_symbols
+      && (state->sym_read_idx < state->n_symbols
+          || (state->n_overlap && state->frames_done && !state->data_ended))
       && (!state->frames || !state->refill))
     return "the synth has a frame in play but no renderer or no bit source "
            "to re-render it from, so the frame cannot be carried";
@@ -570,6 +598,7 @@ dp_wfm_synth_destroy (dp_wfm_synth_state_t *state)
     state->frames_free (state->frames_user);
   free (state->bits);
   free (state->symbols);
+  free (state->carry);
   free (state->code);
   if (state->lo)
     dp_lo_destroy (state->lo);
@@ -682,6 +711,7 @@ dp_wfm_synth_state_bytes (const dp_wfm_synth_state_t *s)
              + sizeof (uint64_t)                         /* frames_done  */
              + sizeof (uint8_t)                          /* refused      */
              + 2 * sizeof (uint64_t)                     /* n_bits, n_out */
+             + s->n_overlap * sizeof (float _Complex)    /* carry        */
              + 7;                                        /* presence     */
   if (s->fir)
     b += dp_fir_state_bytes (s->fir);
@@ -730,6 +760,11 @@ dp_wfm_synth_get_state (const dp_wfm_synth_state_t *s, void *blob)
      the blob, so the bit count is a key of its own. */
   dp_w_u64 (&_w, s->wtype == WFM_SYNTH_FRAMES ? (uint64_t)s->n_bits : 0u);
   dp_w_u64 (&_w, s->wtype == WFM_SYNTH_FRAMES ? (uint64_t)s->n_symbols : 0u);
+  /* the tail in the frame in play: running state. Its length is the
+     overlap's, so a blob from another overlap has another size, which the
+     envelope refuses before any field is read. */
+  if (s->n_overlap)
+    dp_w_f32 (&_w, (const float *)s->carry, 2 * s->n_overlap);
   uint8_t pres[7]
       = { s->fir != NULL,         s->shaper != NULL, s->lo != NULL,
           s->awgn != NULL,        s->pn != NULL,     s->refill != NULL,
@@ -836,6 +871,11 @@ dp_wfm_synth_set_state (dp_wfm_synth_state_t *s, const void *blob)
   dp_r_bytes (&_r, &refused, 1);
   const uint64_t blob_n_bits = dp_r_u64 (&_r);
   const uint64_t blob_n_out  = dp_r_u64 (&_r);
+  /* the tail in the frame in play, read ahead and committed with the frame */
+  const void *blob_carry
+      = s->n_overlap
+            ? dp_r_reserve (&_r, s->n_overlap * sizeof (float _Complex))
+            : NULL;
   uint8_t pres[7] = { 0 }; /* dp_r_bytes writes nothing on an errored reader */
   dp_r_bytes (&_r, pres, 7);
   /* A frames synth's cursor stops at n_symbols, so it ranges 0..n_symbols; the
@@ -850,6 +890,7 @@ dp_wfm_synth_set_state (dp_wfm_synth_state_t *s, const void *blob)
       || (fr && data_ended && sym_read_idx < s->n_symbols)
       || blob_n_bits != (fr ? (uint64_t)s->n_bits : 0u)
       || blob_n_out != (fr ? (uint64_t)s->n_symbols : 0u)
+      || (s->n_overlap && !blob_carry)
       || (!fr && (frames_done != 0 || refused != 0)) || refused > 1
       || (refused && !data_ended)
       || !dp_wfm_synth_sym_pos_ok (sym_pos, s->nsps)
@@ -921,7 +962,10 @@ dp_wfm_synth_set_state (dp_wfm_synth_state_t *s, const void *blob)
       if (bad || a.err || (s->refill && (!fbits || !rsub))
           || (s->frames_state && !csub))
         return DP_ERR_INVALID;
-      if (sym_read_idx < s->n_symbols)
+      /* With an overlap a spent frame is re-rendered too: its tail is what
+         the next frame adds, and only a render of it gives the tail. */
+      if (sym_read_idx < s->n_symbols
+          || (s->n_overlap && frames_done && !data_ended))
         {
           /* The frame in play is re-rendered from the blob's bits, so both
              the renderer and the bit source's bits must exist HERE: a
@@ -931,14 +975,27 @@ dp_wfm_synth_set_state (dp_wfm_synth_state_t *s, const void *blob)
              with no bits. */
           if (!s->frames || !fbits)
             return DP_ERR_INVALID;
-          scratch = dp_mallocn (s->n_symbols, sizeof *scratch);
+          const size_t nr = s->n_symbols + s->n_overlap;
+          scratch         = dp_mallocn (nr, sizeof *scratch);
           if (!scratch
               || s->frames (s->frames_user, frames_done - 1u, fbits, s->n_bits,
-                            scratch, s->n_symbols)
+                            scratch, nr)
                      != 0)
             {
               free (scratch);
               return DP_ERR_INVALID;
+            }
+          /* the frame in play as it played: its own samples plus the tail
+             the frame before left (the blob's) */
+          if (s->n_overlap)
+            {
+              const unsigned char *cb = blob_carry;
+              for (size_t k = 0; k < s->n_overlap; k++)
+                {
+                  float _Complex v;
+                  memcpy (&v, cb + k * sizeof v, sizeof v);
+                  scratch[k] += v;
+                }
             }
         }
       /* The children restore next, and the bit source after them: a child's
@@ -980,9 +1037,12 @@ dp_wfm_synth_set_state (dp_wfm_synth_state_t *s, const void *blob)
         memcpy (s->bits, fbits, s->n_bits);
       if (scratch)
         {
-          memcpy (s->symbols, scratch, s->n_symbols * sizeof *scratch);
+          memcpy (s->symbols, scratch,
+                  (s->n_symbols + s->n_overlap) * sizeof *scratch);
           free (scratch);
         }
+      if (s->n_overlap)
+        memcpy (s->carry, blob_carry, s->n_overlap * sizeof *s->carry);
     }
   s->frames_done       = frames_done;
   s->refused           = refused;

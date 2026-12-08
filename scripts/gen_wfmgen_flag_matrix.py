@@ -314,6 +314,31 @@ def cases() -> list[tuple[str, list[str]]]:
         # defaults, so the record shows what each resolved to (36 Mb/s,
         # fcs, pn:768:15, 20e6), never "auto"
         ("ofdm_zero_config", ["--type", "ofdm"]),
+        # ---- ofdm lte/nr: one radio frame per frame of the data source.
+        # Every cellular flag, at qam256 and with a window, so the overlap
+        # the synth adds at a frame's seam is in the bytes ----
+        (
+            "ofdm_lte",
+            [
+                "--type",
+                "ofdm",
+                "--standard",
+                "lte",
+                "--bandwidth",
+                "1.4e6",
+                "--cell-id",
+                "7",
+                "--control-symbols",
+                "3",
+                "--constellation",
+                "qam256",
+                "--window",
+                "4",
+            ],
+        ),
+        # zero config at nr: fs, n_rb, the constellation and the payload
+        # resolve, and the record shows each
+        ("ofdm_nr_zero_config", ["--type", "ofdm", "--standard", "nr"]),
         # ---- waveform types, and the signal params each one resolves ----
         (
             "tone",

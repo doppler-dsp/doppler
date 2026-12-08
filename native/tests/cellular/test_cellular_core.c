@@ -630,6 +630,90 @@ test_frame (int standard)
   return 0;
 }
 
+/* ── 7. Frames back to back: the tail carried over the seam ─────────── */
+static int
+test_frame_tail (int standard)
+{
+  const uint32_t       w = 6u;
+  dp_cellular_state_t *a = dp_cellular_create (
+      standard, 24u, 3u, CELLULAR_QAM16, 0u, 0u, w, NULL);
+  dp_cellular_state_t *two = dp_cellular_create (
+      standard, 24u, 3u, CELLULAR_QAM16, 0u, 0u, w, NULL);
+  DP_REQUIRE (a && two);
+  const size_t fl = a->frame_len, np = a->n_points;
+  /* The reference: one Ofdm over two radio frames, the second's runs added
+     as the core adds the first's (a long prefix, then six short, per 7
+     symbols), so both frames are modulated in one pass with the window
+     overlap-added at the seam as at any symbol boundary. */
+  const uint32_t cp_long = 5u * a->n_fft / 64u;
+  for (uint32_t l = 0; l < CELLULAR_N_SYM; l += 7u)
+    {
+      /* add_run returns the run's index */
+      DP_REQUIRE (dp_ofdm_add_run (two->ofdm, 0u, 1u, cp_long, 0u, l) >= 0);
+      DP_REQUIRE (
+          dp_ofdm_add_run (two->ofdm, 0u, 6u, OFDM_CP_DEFAULT, 0u, l + 1u)
+          >= 0);
+    }
+  uint8_t        *bits = malloc (2 * a->data_bits);
+  float _Complex *pts  = malloc (2 * np * sizeof *pts);
+  float _Complex *ref  = malloc ((2 * fl + w) * sizeof *ref);
+  float _Complex *fa   = malloc ((fl + w) * sizeof *fa);
+  float _Complex *fb   = malloc ((fl + w) * sizeof *fb);
+  DP_REQUIRE (bits && pts && ref && fa && fb);
+  uint32_t rng = 0x1234u;
+  for (size_t j = 0; j < 2 * a->data_bits; j++)
+    bits[j] = (uint8_t)(dp_xs32 (&rng) & 1u);
+  for (int f = 0; f < 2; f++)
+    DP_REQUIRE (dp_cellular_points (a, bits + f * a->data_bits, a->data_bits,
+                                    pts + f * np, np, NULL)
+                == (int64_t)np);
+  dp_ofdm_reset (two->ofdm);
+  DP_REQUIRE (dp_ofdm_modulate (two->ofdm, pts, 2 * np, ref, 2 * fl)
+              == 2 * fl);
+  DP_REQUIRE (dp_ofdm_finish (two->ofdm, w, ref + 2 * fl, w) == w);
+
+  DP_CHECK (dp_cellular_frame_tail (a, bits, a->data_bits, fa, fl + w, NULL)
+            == (int64_t)(fl + w));
+  DP_CHECK (dp_cellular_frame_tail (a, bits + a->data_bits, a->data_bits, fb,
+                                    fl + w, NULL)
+            == (int64_t)(fl + w));
+  /* frame B with A's tail added onto its start, B's own tail after it */
+  double seam = 0.0, alone = 0.0, body = 0.0, tail = 0.0;
+  for (size_t k = 0; k < fl; k++)
+    {
+      body                   = worse (body, cabsf (fa[k] - ref[k]));
+      const float _Complex b = fb[k] + (k < w ? fa[fl + k] : 0.0f);
+      seam                   = worse (seam, cabsf (b - ref[fl + k]));
+      /* Control: B without A's tail misses the reference at the seam. */
+      if (k < w)
+        alone = worse (alone, cabsf (fb[k] - ref[fl + k]));
+    }
+  for (size_t k = 0; k < w; k++)
+    tail = worse (tail, cabsf (fb[fl + k] - ref[2 * fl + k]));
+  DP_CHECK (body < 1e-5);
+  DP_CHECK (seam < 1e-5);
+  DP_CHECK (tail < 1e-5);
+  DP_CHECK (alone > 1e-3);
+  /* dp_cellular_frame is the same frame, its tail dropped */
+  DP_CHECK (dp_cellular_frame (a, bits, a->data_bits, fb, fl, NULL)
+            == (int64_t)fl);
+  DP_CHECK (memcmp (fa, fb, fl * sizeof *fa) == 0);
+  /* the capacity names the tail */
+  const char *why = NULL;
+  DP_CHECK (
+      dp_cellular_frame_tail (a, bits, a->data_bits, fa, fl + w - 1u, &why)
+          == -1
+      && why && strstr (why, "window"));
+  free (bits);
+  free (pts);
+  free (ref);
+  free (fa);
+  free (fb);
+  dp_cellular_destroy (a);
+  dp_cellular_destroy (two);
+  return 0;
+}
+
 int
 main (void)
 {
@@ -640,5 +724,7 @@ main (void)
   test_counts ();
   test_frame (CELLULAR_LTE);
   test_frame (CELLULAR_NR);
+  test_frame_tail (CELLULAR_LTE);
+  test_frame_tail (CELLULAR_NR);
   DP_TEST_END ("test_cellular_core");
 }

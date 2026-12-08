@@ -237,6 +237,66 @@ nr_grid (grid_t *g, uint32_t cell_id, uint32_t cs)
     }
 }
 
+/* The bins a transform needs to hold the occupied subcarriers: LTE's top
+   subcarrier is +6 n_rb, which needs n_fft / 2 above it; NR's is
+   6 n_rb - 1. */
+static uint32_t
+cell_n_fft_need (int standard, uint32_t n_rb)
+{
+  return standard == CELLULAR_LTE ? 12u * n_rb + 2u : 12u * n_rb;
+}
+
+uint32_t
+dp_cellular_n_fft_default (int standard, uint32_t n_rb)
+{
+  const uint32_t need  = cell_n_fft_need (standard, n_rb);
+  uint32_t       n_fft = 128u;
+  while (n_fft < need)
+    n_fft *= 2u;
+  return n_fft;
+}
+
+/* (bandwidth in Hz, n_rb) rows: TS 36.101 Table 5.6-1, and TS 38.101-1
+   Table 5.3.2-1's 15 kHz row from 5 MHz (docs/design/cellular.md,
+   section 8). */
+typedef struct
+{
+  double   bw;
+  uint32_t n_rb;
+} cell_bw_row_t;
+
+static const cell_bw_row_t CELL_LTE_BW[]
+    = { { 1.4e6, 6u }, { 3e6, 15u },  { 5e6, 25u },
+        { 10e6, 50u }, { 15e6, 75u }, { 20e6, 100u } };
+
+static const cell_bw_row_t CELL_NR_BW[]
+    = { { 5e6, 25u },   { 7e6, 35u },   { 10e6, 52u },  { 15e6, 79u },
+        { 20e6, 106u }, { 25e6, 133u }, { 30e6, 160u }, { 35e6, 188u },
+        { 40e6, 216u }, { 45e6, 242u }, { 50e6, 270u } };
+
+uint32_t
+dp_cellular_n_rb_for_bandwidth (int standard, double bandwidth)
+{
+  const cell_bw_row_t *t;
+  size_t               n;
+  if (standard == CELLULAR_LTE)
+    {
+      t = CELL_LTE_BW;
+      n = sizeof CELL_LTE_BW / sizeof *CELL_LTE_BW;
+    }
+  else if (standard == CELLULAR_NR)
+    {
+      t = CELL_NR_BW;
+      n = sizeof CELL_NR_BW / sizeof *CELL_NR_BW;
+    }
+  else
+    return 0u;
+  for (size_t k = 0; k < n; k++)
+    if (t[k].bw == bandwidth)
+      return t[k].n_rb;
+  return 0u;
+}
+
 dp_cellular_state_t *
 dp_cellular_create (int standard, uint32_t n_rb, uint32_t cell_id,
                     int constellation, uint32_t n_fft,
@@ -261,15 +321,9 @@ dp_cellular_create (int standard, uint32_t n_rb, uint32_t cell_id,
     bad = "constellation is qpsk, qam16, qam64 or qam256";
   else if (!bad && control_symbols > 3u)
     bad = "control_symbols is 1 to 3, or 0 for the standard's";
-  /* LTE's top subcarrier is +6 n_rb, which needs n_fft / 2 above it;
-     NR's is 6 n_rb - 1. */
-  const uint32_t need = lte ? 12u * n_rb + 2u : 12u * n_rb;
+  const uint32_t need = cell_n_fft_need (standard, n_rb);
   if (!bad && n_fft == 0u)
-    {
-      n_fft = 128u;
-      while (n_fft < need)
-        n_fft *= 2u;
-    }
+    n_fft = dp_cellular_n_fft_default (standard, n_rb);
   else if (!bad
            && (n_fft % 128u != 0u || n_fft < need || n_fft > OFDM_N_FFT_MAX))
     bad = "n_fft is a multiple of 128, at most 65536, that holds the "
@@ -435,4 +489,29 @@ dp_cellular_frame (dp_cellular_state_t *state, const uint8_t *in, size_t n_in,
   dp_ofdm_reset (state->ofdm);
   return dp_ofdm_modulate_why (state->ofdm, state->pts, state->n_points, out,
                                max_out, why);
+}
+
+int64_t
+dp_cellular_frame_tail (dp_cellular_state_t *state, const uint8_t *in,
+                        size_t n_in, float _Complex *out, size_t max_out,
+                        const char **why)
+{
+  const size_t w = state->window;
+  if (max_out < state->frame_len + w)
+    {
+      if (why)
+        *why = "the output is smaller than frame_len + window";
+      return -1;
+    }
+  const int64_t n = dp_cellular_frame (state, in, n_in, out, max_out, why);
+  if (n < 0)
+    return -1;
+  /* every class has the one window, so the tail held is exactly w long */
+  if (w && dp_ofdm_finish (state->ofdm, w, out + n, w) != w)
+    {
+      if (why)
+        *why = "the modulator held no window tail";
+      return -1;
+    }
+  return n + (int64_t)w;
 }

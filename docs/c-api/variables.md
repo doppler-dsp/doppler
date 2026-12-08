@@ -121,6 +121,7 @@
 * **OFDM\_CODE\_RATE\_NAMES** ([**wfm\_names.h**](wfm__names_8h.md))
 * **OFDM\_CONSTELLATION\_NAMES** ([**wfm\_names.h**](wfm__names_8h.md))
 * **OFDM\_MAC\_NAMES** ([**wfm\_names.h**](wfm__names_8h.md))
+* **OFDM\_STANDARD\_NAMES** ([**wfm\_names.h**](wfm__names_8h.md))
 
 
 ## p

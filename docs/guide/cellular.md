@@ -49,6 +49,13 @@ reference signal on the frame's first symbol:
 --8<-- "src/doppler/examples/cellular_downlink_demo.py:crs"
 ```
 
+## A continuous carrier
+
+`Downlink.frame` renders one radio frame on its own. For frames back to
+back, as one carrier with each window's tail carried across the seam, use
+the waveform generator's `ofdm` source with `standard="lte"` or `"nr"`:
+see [LTE and NR downlinks](wfmgen/waveforms.md#cellular).
+
 ## Refusals
 
 A configuration the standard does not allow raises `ValueError` naming the

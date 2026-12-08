@@ -209,6 +209,10 @@ dp_wfm_source_window (const wfm_source_t *src, double fs)
      type renders with none, whatever its fs and bandwidth are. */
   if (src->type != WFM_SYNTH_FRAMES)
     return 0;
+  /* An lte or nr source (standard not auto) has no window unless one is
+     given: no 3GPP clause sets one (docs/design/cellular.md, section 9). */
+  if (src->standard)
+    return 0;
   /* The standard's count at the source's oversampling, by wlan's own rule
      (the inline both share);
      a rate with no oversampling has none, and the unset value is left for

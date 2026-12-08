@@ -198,6 +198,49 @@ typedef struct {
 dp_cellular_state_t *dp_cellular_create(int standard, uint32_t n_rb, uint32_t cell_id, int constellation, uint32_t n_fft, uint32_t control_symbols, uint32_t window, const char **why);
 
 /**
+ * @brief The resource blocks a standard's carrier of @p bandwidth occupies
+ *        at 15 kHz, read from the standard's table. C only: the waveform
+ *        generator's `ofdm` source picks `n_rb` by it.
+ *
+ * LTE is TS 36.101 Table 5.6-1: 1.4, 3, 5, 10, 15 and 20 MHz are 6, 15, 25,
+ * 50, 75 and 100. NR is the 15 kHz row of TS 38.101-1 Table 5.3.2-1 from
+ * 5 MHz: 5, 7, 10, 15, 20, 25, 30, 35, 40, 45 and 50 MHz are 25, 35, 52, 79,
+ * 106, 133, 160, 188, 216, 242 and 270. The table's 3 MHz, 15 blocks, is
+ * left out: the 20-block SS/PBCH block does not fit it, and
+ * dp_cellular_create() refuses it.
+ *
+ * @param standard   CELLULAR_LTE or CELLULAR_NR.
+ * @param bandwidth  The channel bandwidth in Hz, exactly a table's value.
+ * @return The resource blocks, or 0 when the table has no such bandwidth
+ *         or @p standard is neither.
+ *
+ * @code
+ * #include <doppler/cellular/cellular_core.h>
+ *
+ * int
+ * main (void)
+ * {
+ *   return dp_cellular_n_rb_for_bandwidth (CELLULAR_LTE, 1.4e6) != 6u
+ *          || dp_cellular_n_rb_for_bandwidth (CELLULAR_NR, 20e6) != 106u
+ *          || dp_cellular_n_rb_for_bandwidth (CELLULAR_NR, 3e6) != 0u;
+ * }
+ * @endcode
+ */
+uint32_t dp_cellular_n_rb_for_bandwidth(int standard, double bandwidth);
+
+/**
+ * @brief The transform length dp_cellular_create() takes when given
+ *        `n_fft = 0`: the smallest power of two, at least 128, that holds
+ *        the occupied subcarriers (above `12 n_rb` for LTE, whose DC is
+ *        empty; `12 n_rb` for NR). C only.
+ *
+ * @param standard  CELLULAR_LTE or CELLULAR_NR; another is read as NR.
+ * @param n_rb      Resource blocks, already resolved (not 0).
+ * @return The default `n_fft`: 2048 at 100 or 106 blocks, 128 at LTE's 6.
+ */
+uint32_t dp_cellular_n_fft_default(int standard, uint32_t n_rb);
+
+/**
  * @brief Destroy a Downlink and release its layout.
  * @param state  May be NULL.
  */
@@ -267,8 +310,8 @@ size_t dp_cellular_frame_max_out(dp_cellular_state_t *state, size_t n_in);
  * layout from its first symbol: `frame_len` samples at `fs`, unit mean
  * power over the occupied band. Each call is one frame on its own, so a
  * window rises from silence at its start and the tail past its end is
- * dropped; playing frames back to back with the window carried across is
- * the wfmgen renderer's (docs/design/cellular.md section 6).
+ * dropped. dp_cellular_frame_tail() keeps it, for frames played back to
+ * back.
  *
  * @param state    Must be non-NULL.
  * @param in       `data_bits` payload bits, one an element, each 0 or 1.
@@ -291,6 +334,56 @@ size_t dp_cellular_frame_max_out(dp_cellular_state_t *state, size_t n_in);
  * @endcode
  */
 int64_t dp_cellular_frame(dp_cellular_state_t *state, const uint8_t *in, size_t n_in, float _Complex *out, size_t max_out, const char **why);
+
+/**
+ * @brief Render one radio frame and the window's tail past its end.
+ *
+ * As dp_cellular_frame(), then `window` samples more: the last symbol's
+ * window continued past the frame. Added onto the first `window` samples of
+ * the next frame, which rise from silence, it gives the overlap-add an
+ * unbroken carrier has at every symbol boundary, so radio frames rendered
+ * one by one and summed at their seams are one continuous downlink. The
+ * waveform generator's renderer plays frames this way
+ * (dp_wfm_synth_attach_frames_overlap()). C only: a Python caller wanting a
+ * continuous carrier uses the waveform generator.
+ *
+ * @param state    Must be non-NULL.
+ * @param in       `data_bits` payload bits, one an element, each 0 or 1.
+ * @param n_in     Must be `data_bits`.
+ * @param out      Receives `frame_len + window` samples; with a window of 0
+ *                 the frame alone.
+ * @param max_out  Capacity of @p out; at least `frame_len + window`.
+ * @param why      Set to a static reason on refusal; may be NULL.
+ * @return `frame_len + window`, or -1 on a refusal.
+ *
+ * @code
+ * #include <doppler/cellular/cellular_core.h>
+ * #include <stdlib.h>
+ *
+ * int
+ * main (void)
+ * {
+ *   // 1.4 MHz LTE with a 4-sample window
+ *   dp_cellular_state_t *d = dp_cellular_create (
+ *       CELLULAR_LTE, 6u, 0u, CELLULAR_QPSK, 0u, 0u, 4u, NULL);
+ *   if (!d)
+ *     return 1;
+ *   uint8_t        *bits = dp_xcalloc (d->data_bits, 1);
+ *   float _Complex *x    = dp_xmallocn (d->frame_len + 4u, sizeof *x);
+ *   int64_t n = dp_cellular_frame_tail (d, bits, d->data_bits, x,
+ *                                       d->frame_len + 4u, NULL);
+ *   // the tail is the window's fall: not silent
+ *   int bad = n != (int64_t)(d->frame_len + 4u) || x[d->frame_len] == 0.0f;
+ *   free (bits);
+ *   free (x);
+ *   dp_cellular_destroy (d);
+ *   return bad;
+ * }
+ * @endcode
+ */
+int64_t dp_cellular_frame_tail(dp_cellular_state_t *state, const uint8_t *in,
+                               size_t n_in, float _Complex *out,
+                               size_t max_out, const char **why);
 
 /**
  * @brief 3GPP's QPSK reference sequence `r(m)` for a `c_init`.

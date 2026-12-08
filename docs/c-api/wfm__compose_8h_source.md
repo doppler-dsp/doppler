@@ -152,6 +152,9 @@ typedef struct {
     int mac; 
     size_t gap; 
     double bandwidth; 
+    int standard; 
+    int cell_id; 
+    int control_symbols; 
     wfm_seq_t mac_header; 
 } wfm_source_t;
 

@@ -117,6 +117,9 @@ enum
   WFM_SURFACE_source_mac,
   WFM_SURFACE_source_gap,
   WFM_SURFACE_source_bandwidth,
+  WFM_SURFACE_source_standard,
+  WFM_SURFACE_source_cell_id,
+  WFM_SURFACE_source_control_symbols,
   WFM_SURFACE_source_mac_header,
   WFM_SURFACE_segment_fs,
   WFM_SURFACE_segment_num_samples,
@@ -562,6 +565,44 @@ static const wfm_surface_row_t WFM_SURFACE[WFM_SURFACE_N] = {
     .when_row = WFM_SURFACE_source_type,
     .when_value = 9,
   },
+  [WFM_SURFACE_source_standard] = {
+    .name = "standard",
+    .cli = "--standard",
+    .owner = WFM_SURF_SOURCE,
+    .kind = WFM_SV_CHOICE,
+    .off = offsetof (wfm_source_t, standard),
+    .choices = OFDM_STANDARD_NAMES,
+    .n_choices = (int)(sizeof OFDM_STANDARD_NAMES / sizeof *OFDM_STANDARD_NAMES),
+    .json = "standard",
+    .json_omit = 1,
+    .has_when = 1,
+    .when_row = WFM_SURFACE_source_type,
+    .when_value = 9,
+  },
+  [WFM_SURFACE_source_cell_id] = {
+    .name = "cell_id",
+    .cli = "--cell-id",
+    .owner = WFM_SURF_SOURCE,
+    .kind = WFM_SV_INT,
+    .off = offsetof (wfm_source_t, cell_id),
+    .json = "cell_id",
+    .json_omit = 1,
+    .has_when = 1,
+    .when_row = WFM_SURFACE_source_type,
+    .when_value = 9,
+  },
+  [WFM_SURFACE_source_control_symbols] = {
+    .name = "control_symbols",
+    .cli = "--control-symbols",
+    .owner = WFM_SURF_SOURCE,
+    .kind = WFM_SV_INT,
+    .off = offsetof (wfm_source_t, control_symbols),
+    .json = "control_symbols",
+    .json_omit = 1,
+    .has_when = 1,
+    .when_row = WFM_SURFACE_source_type,
+    .when_value = 9,
+  },
   [WFM_SURFACE_source_mac_header] = {
     .name = "mac_header",
     .cli = "--mac-header",
@@ -841,7 +882,8 @@ wfm_surface_row_is_set (const wfm_surface_row_t *r,
   "                  For type=ofdm: the subcarrier constellation, one of bpsk,\n" \
   "                  qpsk, qam16, qam64; the pair with code_rate must be a row of\n" \
   "                  the standard's rate table, and is given whole or not at all.\n" \
-  "                  One of: bpsk | qpsk | qam16 | qam64 | auto. (default auto)\n" \
+  "                  One of: bpsk | qpsk | qam16 | qam64 | auto | qam256.\n" \
+  "                  (default auto)\n" \
   "  --code-rate R   For type=ofdm: the convolutional code rate, one of 1/2, 2/3,\n" \
   "                  3/4, 5/6; given with constellation, or neither is. One of:\n" \
   "                  1/2 | 2/3 | 3/4 | 5/6 | auto. (default auto)\n" \
@@ -858,6 +900,16 @@ wfm_surface_row_is_set (const wfm_surface_row_t *r,
   "                  (default 0)\n" \
   "  --bandwidth HZ  For type=ofdm: the channel bandwidth in Hz, 20e6, 10e6 or 5e6\n" \
   "                  for 802.11a/g/p/j; 0 is 20e6, the default. (default 20e6)\n" \
+  "  --standard S    For type=ofdm: the layout its frames are. One of: auto | lte\n" \
+  "                  | nr. (default auto)\n" \
+  "  --cell-id N     For type=ofdm with standard lte or nr: N_ID^cell, LTE 0 to\n" \
+  "                  503, NR 0 to 1007; it selects the reference signal and the\n" \
+  "                  primary sync signal's root. (default 0)\n" \
+  "  --control-symbols N\n" \
+  "                  For type=ofdm with standard lte or nr: OFDM symbols of\n" \
+  "                  control region at the start of each subframe (LTE) or slot\n" \
+  "                  (NR), 1 to 3, carried as QPSK stand-ins; 0 (the default) is\n" \
+  "                  LTE's 2 or NR's 1. (default 0)\n" \
   "  --mac-header FIELD\n" \
   "                  For type=ofdm with mac=data: the MAC header, 24 or 30 octets\n" \
   "                  (a data frame's header).\n"
@@ -893,10 +945,12 @@ static const char *const WFM_JSON_KEYS_INLINE_SEGMENT[] = {
   "background",
   "bandwidth",
   "carrier_hz",
+  "cell_id",
   "code_only",
   "code_only_symbols",
   "code_rate",
   "constellation",
+  "control_symbols",
   "data",
   "data_code",
   "data_from_file",
@@ -933,6 +987,7 @@ static const char *const WFM_JSON_KEYS_INLINE_SEGMENT[] = {
   "snr_mode",
   "span",
   "sps",
+  "standard",
   "symbol_rate",
   "symbols",
   "type",
@@ -957,10 +1012,12 @@ static const char *const WFM_JSON_KEYS_SOURCE[] = {
   "background",
   "bandwidth",
   "carrier_hz",
+  "cell_id",
   "code_only",
   "code_only_symbols",
   "code_rate",
   "constellation",
+  "control_symbols",
   "data",
   "data_code",
   "data_from_file",
@@ -991,6 +1048,7 @@ static const char *const WFM_JSON_KEYS_SOURCE[] = {
   "snr_mode",
   "span",
   "sps",
+  "standard",
   "symbol_rate",
   "symbols",
   "type",

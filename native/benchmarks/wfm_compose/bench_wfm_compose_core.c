@@ -30,9 +30,11 @@
  * so the boundary is as visible as it can be. Against a dearer waveform
  * the absolute boundary cost is the same and its share is smaller.
  */
+#include "doppler/cellular/cellular_core.h" /* the lte/nr rows' data_bits */
 #include "doppler/dp_complex.h"
 #include "doppler/wfm/wfm_compose.h"
-#include "doppler/wlan/wlan_core.h" /* WLAN_*_AUTO: the ofdm rows' pair */
+#include "doppler/wfm/wfm_defaults.h" /* WFM_SOURCE_DEFAULTS */
+#include "doppler/wlan/wlan_core.h"   /* WLAN_*_AUTO: the ofdm rows' pair */
 #include "dp_bench.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -91,6 +93,68 @@ bench_ofdm (jm_bench_t *bench, const char *name, int wlan, double fs,
       t[r] = jm_bench_elapsed_sec (t0, jm_bench_now_ns ());
     }
   dp_bench_record (bench, name, t, ITERATIONS, TOTAL, "sample");
+  dp_wfm_compose_destroy (c);
+}
+
+/* What an lte or nr ofdm source costs per output sample: Downlink radio
+   frames at 64-QAM, the standard's default fs for the bandwidth, pulled
+   through the composer in PULL-sample blocks. A round is ONE radio frame,
+   not TOTAL: the synth renders a frame whole when it needs the next, and a
+   frame (307,200 samples at 20 MHz) is longer than TOTAL, so a TOTAL round
+   crossing no frame boundary renders nothing and the minimum over rounds
+   times a copy (it read 0.4 ns a sample). From the warm-up on, each round
+   starts on a frame boundary and renders exactly one frame. The data is a
+   PN15 Field of whole radio frames, sized from the Downlink's own
+   data_bits, so no round runs it dry. A window adds the frame's tail and
+   the synth's add of it onto the next (the seam). */
+static void
+bench_cell (jm_bench_t *bench, const char *name, int standard, double bw,
+            size_t window, float _Complex *out)
+{
+  static double        t[ITERATIONS];
+  dp_cellular_state_t *d = dp_cellular_create (
+      standard, dp_cellular_n_rb_for_bandwidth (standard, bw), 0u,
+      CELLULAR_QAM64, 0u, 0u, (uint32_t)window, NULL);
+  if (!d)
+    {
+      fprintf (stderr, "cellular create failed (%s)\n", name);
+      exit (1);
+    }
+  const size_t frames = (size_t)ITERATIONS + 2u; /* the warm-up, a spare */
+  const size_t len    = d->frame_len;
+  wfm_source_t src    = WFM_SOURCE_DEFAULTS;
+  src.type            = WFM_SYNTH_FRAMES;
+  src.snr             = 100.0;
+  src.standard        = standard + 1; /* ofdm_standard: auto first */
+  src.bandwidth       = bw;
+  src.window          = window;
+  src.data            = (wfm_seq_t){
+    .kind = WFM_SEQ_PN, .len = frames * d->data_bits, .reg_bits = 15, .seed = 1
+  };
+  const double fs = d->fs;
+  dp_cellular_destroy (d);
+  wfm_segment_t           seg = { .sources = &src, .n_sources = 1, .fs = fs };
+  dp_wfm_compose_state_t *c   = dp_wfm_compose_create (&seg, 1, 0, 1);
+  if (!c)
+    {
+      fprintf (stderr, "cellular compose create failed (%s): %s\n", name,
+               dp_wfm_scene_error (&seg, 1, 0, 1));
+      exit (1);
+    }
+  /* a frame need not be whole PULL blocks (150 n_fft samples), so the last
+     pull of each frame is its remainder */
+  for (size_t done = 0; done < len; done += PULL) /* warm up: one frame */
+    (void)dp_wfm_compose_execute (c, out,
+                                  len - done < PULL ? len - done : PULL);
+  for (int r = 0; r < ITERATIONS; r++)
+    {
+      const uint64_t t0 = jm_bench_now_ns ();
+      for (size_t done = 0; done < len; done += PULL)
+        (void)dp_wfm_compose_execute (c, out,
+                                      len - done < PULL ? len - done : PULL);
+      t[r] = jm_bench_elapsed_sec (t0, jm_bench_now_ns ());
+    }
+  dp_bench_record (bench, name, t, ITERATIONS, len, "sample");
   dp_wfm_compose_destroy (c);
 }
 
@@ -196,6 +260,9 @@ main (void)
   bench_ofdm (&_bench, "ofdm[6 Mb/s,M=1]", 6, 20e6, out);
   bench_ofdm (&_bench, "ofdm[54 Mb/s,M=1]", 54, 20e6, out);
   bench_ofdm (&_bench, "ofdm[54 Mb/s,M=2]", 54, 40e6, out);
+  bench_cell (&_bench, "ofdm[lte,20 MHz]", CELLULAR_LTE, 20e6, 0u, out);
+  bench_cell (&_bench, "ofdm[nr,20 MHz]", CELLULAR_NR, 20e6, 0u, out);
+  bench_cell (&_bench, "ofdm[nr,20 MHz,window=8]", CELLULAR_NR, 20e6, 8u, out);
 
   for (int c = 0; c < N_CFG; c++)
     dp_wfm_compose_destroy (comp[c]);

@@ -161,6 +161,12 @@ typedef struct {
     const wfm_synth_refill_state_t *frames_state; 
     uint64_t frames_done; 
     uint8_t refused;      
+    /* type=frames with an overlap (dp_wfm_synth_attach_frames_overlap): `symbols`
+       holds n_symbols + n_overlap samples, the frame in play then its tail,
+       and `carry` the tail of the frame before, already added onto the
+       frame in play's first n_overlap samples. */
+    size_t n_overlap;      
+    float _Complex *carry; 
 } dp_wfm_synth_state_t;
 
 JM_FORCEINLINE int
@@ -213,12 +219,17 @@ wfm_synth_frame_ahead(dp_wfm_synth_state_t *s)
         s->data_ended = 1;
         return 0;
     }
+    /* the tail the frame before left, before the render overwrites it */
+    for (size_t k = 0; k < s->n_overlap; k++)
+        s->carry[k] = s->symbols[s->n_symbols + k];
     if (s->frames(s->frames_user, s->frames_done, s->bits, s->n_bits,
-                  s->symbols, s->n_symbols) != 0) {
+                  s->symbols, s->n_symbols + s->n_overlap) != 0) {
         s->data_ended = 1;
         s->refused    = 1;
         return 0;
     }
+    for (size_t k = 0; k < s->n_overlap; k++)
+        s->symbols[k] += s->carry[k];
     s->frames_done++;
     s->sym_read_idx = 0;
     return 1;
@@ -386,6 +397,9 @@ int dp_wfm_synth_attach_frames(dp_wfm_synth_state_t *state, wfm_synth_frame_fn f
 
 int dp_wfm_synth_attach_frames_state(dp_wfm_synth_state_t *state,
                                   const wfm_synth_refill_state_t *ops);
+
+int dp_wfm_synth_attach_frames_overlap(dp_wfm_synth_state_t *state,
+                                    size_t n_overlap);
 
 int dp_wfm_synth_frames_refused(const dp_wfm_synth_state_t *state);
 
@@ -601,7 +615,7 @@ void dp_wfm_synth_set_cur_im(dp_wfm_synth_state_t *state, float val);
  * bits are config restored by create, but a PULLED frame is state: with a
  * refill the blob carries it and nests the refill's own sub-blob. */
 #define WFM_SYNTH_STATE_MAGIC DP_FOURCC ('W','F','M','S')
-#define WFM_SYNTH_STATE_VERSION 7u
+#define WFM_SYNTH_STATE_VERSION 8u
 size_t dp_wfm_synth_state_bytes (const dp_wfm_synth_state_t *state);
 void dp_wfm_synth_get_state (const dp_wfm_synth_state_t *state, void *blob);
 int dp_wfm_synth_set_state (dp_wfm_synth_state_t *state, const void *blob);

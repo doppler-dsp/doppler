@@ -57,6 +57,10 @@ typedef struct {
 
 dp_cellular_state_t *dp_cellular_create(int standard, uint32_t n_rb, uint32_t cell_id, int constellation, uint32_t n_fft, uint32_t control_symbols, uint32_t window, const char **why);
 
+uint32_t dp_cellular_n_rb_for_bandwidth(int standard, double bandwidth);
+
+uint32_t dp_cellular_n_fft_default(int standard, uint32_t n_rb);
+
 void dp_cellular_destroy(dp_cellular_state_t *state);
 
 void dp_cellular_reset(dp_cellular_state_t *state);
@@ -68,6 +72,10 @@ int64_t dp_cellular_points(dp_cellular_state_t *state, const uint8_t *in, size_t
 size_t dp_cellular_frame_max_out(dp_cellular_state_t *state, size_t n_in);
 
 int64_t dp_cellular_frame(dp_cellular_state_t *state, const uint8_t *in, size_t n_in, float _Complex *out, size_t max_out, const char **why);
+
+int64_t dp_cellular_frame_tail(dp_cellular_state_t *state, const uint8_t *in,
+                               size_t n_in, float _Complex *out,
+                               size_t max_out, const char **why);
 
 size_t dp_cellular_rs_sequence(uint32_t c_init, float _Complex *out, size_t n);
 

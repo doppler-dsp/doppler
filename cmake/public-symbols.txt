@@ -530,7 +530,10 @@ dp_cellular_create function
 dp_cellular_destroy function
 dp_cellular_frame function
 dp_cellular_frame_max_out function
+dp_cellular_frame_tail function
 dp_cellular_gold_create function
+dp_cellular_n_fft_default function
+dp_cellular_n_rb_for_bandwidth function
 dp_cellular_points function
 dp_cellular_points_max_out function
 dp_cellular_reset function
@@ -2029,6 +2032,7 @@ dp_wfm_stream_sink_set_gain function
 dp_wfm_stream_sink_track_clipping function
 dp_wfm_synth_attach_data function
 dp_wfm_synth_attach_frames function
+dp_wfm_synth_attach_frames_overlap function
 dp_wfm_synth_attach_frames_state function
 dp_wfm_synth_create function
 dp_wfm_synth_data_ended function

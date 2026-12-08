@@ -97,6 +97,10 @@ VALUE = {
 #: row's `json_when`).
 _OFDM = ["--fs", "20e6", "--data", "pn:800:15", "--data-len", "800"]
 
+#: What an lte or nr row needs: a bandwidth with a small carrier (1.4 MHz,
+#: 1.92 MHz, one 19,200-sample radio frame).
+_CELL = ["--bandwidth", "1.4e6"]
+
 #: Flags a row needs beside its own for the run to be buildable at all.
 EXTRA = {
     "wlan": _OFDM,
@@ -111,6 +115,12 @@ EXTRA = {
     "gap": _OFDM,
     "bandwidth": _OFDM,
     "mac_header": [*_OFDM, "--mac", "data"],
+    # lte and nr: the smallest carrier, whose fs and one radio frame of
+    # data are the defaults; a cell and a control region are an lte or nr
+    # carrier's, so those rows bring the standard
+    "standard": _CELL,
+    "cell_id": [*_CELL, "--standard", "lte"],
+    "control_symbols": [*_CELL, "--standard", "lte"],
     "modulation": ["--type", "bits", "--data", "1011"],
     "symbol_rate": ["--data-code", "1011"],
     # A payload is written for a source that carries one; a preamble or a
@@ -181,6 +191,10 @@ NO_COUNT = {
     "gap",
     "bandwidth",
     "mac_header",
+    # lte and nr: one radio frame of the default data sets the length.
+    "standard",
+    "cell_id",
+    "control_symbols",
 }
 
 #: Rows this test cannot drive, each with the reason.

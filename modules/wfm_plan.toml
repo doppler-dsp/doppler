@@ -24,10 +24,14 @@ link = true
 [[module.wfm_plan.depends_on]]
 name = "wfm_compose"
 link = true
-# wfm_compose_core renders ofdm sources through wlan, so every module that
-# links it links wlan and wlan's own dependencies (jm does not walk them).
+# wfm_compose_core renders ofdm sources through wlan and cellular, so every
+# module that links it links both and their own dependencies (jm does not
+# walk them).
 [[module.wfm_plan.depends_on]]
 name = "wlan"
+link = true
+[[module.wfm_plan.depends_on]]
+name = "cellular"
 link = true
 [[module.wfm_plan.depends_on]]
 name = "ofdm"

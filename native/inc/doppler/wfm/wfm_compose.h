@@ -524,6 +524,33 @@ typedef struct {
                             transform. Set on a live ofdm source whose rate
                             wlan spells, a bandwidth other than 20 MHz is
                             refused at once. */
+    int standard; /**< For type=ofdm: the layout its frames are. auto (the
+                            default) is 802.11's PPDUs. lte (TS 36.211) and nr
+                            (TS 38.211, 15 kHz, normal prefix) are a continuous
+                            downlink carrier, one frame of the data source a 10
+                            ms radio frame of data_bits bits
+                            (doppler.cellular.Downlink): data_len is that
+                            count, and another is refused; constellation is
+                            qpsk, qam16, qam64 or qam256, auto qam64; bandwidth
+                            picks the resource blocks from the standard's
+                            table, LTE 1.4e6, 3e6, 5e6, 10e6, 15e6 or 20e6 (6
+                            to 100), NR 5e6, 7e6, 10e6 and every 5e6 to 50e6
+                            (25 to 270); fs is n_fft * 15 kHz, n_fft a multiple
+                            of 128 holding them, and unset it is the smallest
+                            power of two that does (30.72 MHz at 20 MHz);
+                            window unset is none. Refused beside wlan,
+                            code_rate, scrambler_init, mac, mac_header, gap and
+                            bpsk. With no data source it sends one radio frame
+                            of the PN15 m-sequence. */
+    int cell_id; /**< For type=ofdm with standard lte or nr: N_ID^cell,
+                            LTE 0 to 503, NR 0 to 1007; it selects the
+                            reference signal and the primary sync signal's
+                            root. Refused on any other source but 0. */
+    int control_symbols; /**< For type=ofdm with standard lte or nr: OFDM symbols
+                            of control region at the start of each subframe
+                            (LTE) or slot (NR), 1 to 3, carried as QPSK
+                            stand-ins; 0 (the default) is LTE's 2 or NR's 1.
+                            Refused on any other source but 0. */
     wfm_seq_t mac_header; /**< For type=ofdm with mac=data: the MAC header, 24 or
                             30 octets (a data frame's header). A Field of whole
                             octets on the command line and in a scene, where a

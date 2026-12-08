@@ -1,0 +1,190 @@
+"""The ``ofdm`` source's lte and nr standards on every face.
+
+``standard = "lte"`` or ``"nr"`` sends one radio frame of a
+``doppler.cellular.Downlink`` per frame of a data source
+(``docs/design/cellular.md``, section 6). The C side -- the seam a window
+spills across, the resume, the keys, every range -- is
+``native/tests/test_wfm_ofdm_bridge.c``. These tests pin:
+
+- one source renders the same samples from Python keywords, its own JSON
+  record and the CLI, and those samples are the Downlink's frame for the
+  same bits (the identity, not a second implementation);
+- each refusal is one sentence on the scene, a Synth, a Composer and the
+  CLI;
+- an unset option reads back what it resolved to, never ``auto``.
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+
+import numpy as np
+import pytest
+
+from doppler.cellular import Downlink
+from doppler.wfm import Composer, Segment, Synth, cli, field_bits
+
+#: The smallest carriers: LTE 1.4 MHz (6 RB, 1.92 MHz, 19,200-sample frames)
+#: and NR 5 MHz (25 RB, 7.68 MHz, 76,800-sample frames).
+CARRIERS = {
+    "lte": ({"standard": "lte", "bandwidth": 1.4e6}, {"n_rb": 6}),
+    "nr": ({"standard": "nr", "bandwidth": 5e6}, {"n_rb": 25}),
+}
+
+
+def _cli(args: list[str], tmp_path):
+    out = tmp_path / "out.cf32"
+    p = subprocess.run(
+        [cli._runnable(), *args, "--output", str(out)],
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    return p, out
+
+
+def _flags(seg: dict) -> list[str]:
+    """A scene segment's keys as wfmgen flags."""
+    out: list[str] = []
+    for k, v in seg.items():
+        out += [
+            f"--{k.replace('_', '-')}",
+            repr(v) if isinstance(v, float) else str(v),
+        ]
+    return out
+
+
+@pytest.mark.parametrize("name", CARRIERS)
+def test_the_zero_config_source_is_the_downlinks_frame_on_every_face(
+    name, tmp_path
+):
+    """Keywords == the JSON record == the CLI == Downlink.frame of PN15.
+
+    Nothing but the standard and the bandwidth is given: fs, n_rb, the
+    constellation (64-QAM) and the data (one radio frame of the PN15
+    m-sequence) are the defaults.
+    """
+    src, dl = CARRIERS[name]
+    d = Downlink(standard=src["standard"], **dl)
+    want = d.frame(field_bits(f"pn:{d.data_bits}:15"))
+
+    s = Synth(type="ofdm", snr=100.0, **src)
+    assert s.fs == d.fs
+    got = s.steps(d.frame_len)
+    np.testing.assert_array_equal(got, want)
+    # one frame of data, then silence
+    assert not np.any(s.steps(64))
+
+    seg = {"type": "ofdm", "snr": 100.0, **src}
+    again = Composer.from_json(
+        json.dumps({"version": 1, "segments": [seg]})
+    ).compose()
+    np.testing.assert_array_equal(again[: d.frame_len], want)
+
+    p, out = _cli(_flags(seg), tmp_path)
+    assert p.returncode == 0, p.stderr
+    np.testing.assert_array_equal(
+        np.fromfile(out, np.complex64)[: d.frame_len], want
+    )
+    # the control: another cell is another frame
+    other = Synth(type="ofdm", snr=100.0, cell_id=1, **src).steps(d.frame_len)
+    assert not np.array_equal(other, want)
+
+
+def test_every_field_reaches_the_frame():
+    """cell_id, control_symbols, qam256 and a window, given: the first
+    frame is the Downlink's with the same arguments (its window rises from
+    silence and its tail is the next frame's, which the C test pins)."""
+    d = Downlink(
+        standard="lte",
+        n_rb=6,
+        cell_id=7,
+        constellation="qam256",
+        control_symbols=3,
+        window=4,
+    )
+    bits = field_bits(f"pn:{2 * d.data_bits}:15")
+    s = Synth(
+        type="ofdm",
+        snr=100.0,
+        standard="lte",
+        bandwidth=1.4e6,
+        cell_id=7,
+        constellation="qam256",
+        control_symbols=3,
+        window=4,
+        data=bits,
+    )
+    got = s.steps(d.frame_len)
+    np.testing.assert_array_equal(got, d.frame(bits[: d.data_bits]))
+    assert s.constellation == "qam256"
+
+
+def test_an_unset_option_reads_what_it_resolved_to():
+    s = Synth(type="ofdm", standard="nr")
+    assert s.fs == 30.72e6  # n_fft 2048 at 106 RB, the default 20 MHz
+    assert s.constellation == "qam64"
+    assert s.window == 0
+    # no code, no MAC: what was given, auto
+    assert s.code_rate == "auto"
+    assert s.mac == "auto"
+    # an 802.11 source still resolves its own (the control)
+    w = Synth(type="ofdm")
+    assert (w.constellation, w.code_rate, w.mac) == ("qam16", "3/4", "fcs")
+
+
+_OK = {"type": "ofdm", "standard": "lte", "bandwidth": 1.4e6}
+
+#: name -> (the scene segment, the words every face's sentence carries).
+REFUSALS = {
+    "wlan": ({**_OK, "wlan": 36}, "wlan is an 802.11 data rate"),
+    "code-rate": ({**_OK, "code_rate": "3/4"}, "are 802.11's"),
+    "scrambler-init": ({**_OK, "scrambler_init": 5}, "are 802.11's"),
+    "mac": ({**_OK, "mac": "fcs"}, "are 802.11's"),
+    "gap": ({**_OK, "gap": 10}, "are 802.11's"),
+    "bpsk": ({**_OK, "constellation": "bpsk"}, "(bpsk is 802.11's)"),
+    "lte-bandwidth": ({**_OK, "bandwidth": 2e6}, "for lte (TS 36.101"),
+    "nr-at-3-mhz": (
+        {**_OK, "standard": "nr", "bandwidth": 3e6},
+        "cannot hold the SS/PBCH block",
+    ),
+    "cell-id": ({**_OK, "cell_id": 504}, "cell_id is 0 to 503 for lte"),
+    "control-symbols": (
+        {**_OK, "control_symbols": 4},
+        "control_symbols is 1 to 3",
+    ),
+    "data-len": ({**_OK, "data_len": 8}, "one radio frame of data_bits"),
+    "fs": ({**_OK, "fs": 2e6}, "fs is n_fft * 15 kHz"),
+    "window": ({**_OK, "window": 10}, "no longer than the shorter prefix"),
+    "cell-at-802.11": (
+        {"type": "ofdm", "cell_id": 1},
+        "are an lte or nr carrier's",
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    ("seg", "words"), REFUSALS.values(), ids=REFUSALS.keys()
+)
+def test_every_face_refuses_with_one_sentence(seg, words, tmp_path):
+    with pytest.raises(ValueError) as scene:
+        Composer.from_json(json.dumps({"version": 1, "segments": [seg]}))
+    why = str(scene.value)
+    assert words in why, why
+    with pytest.raises(ValueError) as synth:
+        Synth(**seg).steps(8)
+    assert str(synth.value) == why
+    with pytest.raises(ValueError) as comp:
+        Composer([Segment(**seg)])
+    assert str(comp.value) == why
+    p, _ = _cli(_flags(seg), tmp_path)
+    assert p.returncode == 2, p.stderr
+    assert f"error: {why}" in p.stderr, p.stderr
+
+
+def test_a_cellular_field_on_another_type_is_refused():
+    with pytest.raises(ValueError, match="are fields of an ofdm source"):
+        Synth(type="tone", standard="lte").steps(8)
+    # the control: a tone with neither is a tone
+    assert len(Synth(type="tone").steps(8)) == 8

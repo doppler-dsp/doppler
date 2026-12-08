@@ -225,16 +225,26 @@ typedef struct {
  * any difference, and never calls the triplet's set_state, so a refusal leaves
  * the renderer as it was.
  *
+ * **A frame that spills into the next** (an OFDM window's tail past a
+ * continuous carrier's frame boundary) stays a pure function: the synth is
+ * given the spill's length with dp_wfm_synth_attach_frames_overlap(), the
+ * renderer then writes @p n_out = the frame's samples plus that many more,
+ * and the synth adds those last samples onto the start of the next frame.
+ * The tail is the synth's running state, carried in its blob, so a restore
+ * reproduces the frame an unsplit run produced.
+ *
  * @param user    The pointer given to dp_wfm_synth_attach_frames().
  * @param frame   The index of the frame being rendered: 0 for the first frame
  *                the callback renders. (The blob holds the count rendered.)
  * @param bits    The frame's @p n_bits bits, each 0 or 1.
  * @param n_bits  Their count, fixed at install.
- * @param out     Receives exactly @p n_out samples. Unit mean power is this
+ * @param out     Receives exactly @p n_out samples: the frame's, then its
+ *                overlap's, if one is set. Unit mean power is this
  *                function's contract: the carrier and the noise are applied
  *                after it, and a frame's idle gap, if it has one, is zeros at
  *                its end, which the power does not count.
- * @param n_out   The samples one frame occupies, fixed at install.
+ * @param n_out   The samples one frame occupies plus the overlap, fixed at
+ *                install.
  * @return 0 for a frame rendered, non-zero for a frame refused. A refusal ends
  *         the data as a refill's end does (`data_ended` latches, the output is
  *         silence from then on), and dp_wfm_synth_frames_refused() says it was
@@ -347,6 +357,13 @@ typedef struct {
                                frame is in play */
     uint8_t refused;      /**< running: 1 when the data ended by the renderer
                                refusing a frame (data_ended is 1 too) */
+    /* type=frames with an overlap (dp_wfm_synth_attach_frames_overlap): `symbols`
+       holds n_symbols + n_overlap samples, the frame in play then its tail,
+       and `carry` the tail of the frame before, already added onto the
+       frame in play's first n_overlap samples. */
+    size_t n_overlap;      /**< config: samples a frame spills into the next */
+    float _Complex *carry; /**< running: the previous frame's tail, in the
+                                frame in play (n_overlap samples) */
 } dp_wfm_synth_state_t;
 
 /**
@@ -446,12 +463,17 @@ wfm_synth_frame_ahead(dp_wfm_synth_state_t *s)
         s->data_ended = 1;
         return 0;
     }
+    /* the tail the frame before left, before the render overwrites it */
+    for (size_t k = 0; k < s->n_overlap; k++)
+        s->carry[k] = s->symbols[s->n_symbols + k];
     if (s->frames(s->frames_user, s->frames_done, s->bits, s->n_bits,
-                  s->symbols, s->n_symbols) != 0) {
+                  s->symbols, s->n_symbols + s->n_overlap) != 0) {
         s->data_ended = 1;
         s->refused    = 1;
         return 0;
     }
+    for (size_t k = 0; k < s->n_overlap; k++)
+        s->symbols[k] += s->carry[k];
     s->frames_done++;
     s->sym_read_idx = 0;
     return 1;
@@ -995,6 +1017,69 @@ int dp_wfm_synth_attach_frames(dp_wfm_synth_state_t *state, wfm_synth_frame_fn f
  */
 int dp_wfm_synth_attach_frames_state(dp_wfm_synth_state_t *state,
                                   const wfm_synth_refill_state_t *ops);
+
+/**
+ * @brief Let each frame spill @p n_overlap samples into the next.
+ *
+ * For a continuous signal whose frames overlap at their boundary, as an OFDM
+ * window's tail does. The renderer then writes its frame's @p n_out samples
+ * (dp_wfm_synth_attach_frames()) followed by @p n_overlap more, and the
+ * synth adds those onto the first @p n_overlap samples of the next frame, so
+ * the stream is the sum an unsplit render would give. The first frame has
+ * nothing added; the last frame's tail is never played. The tail is running
+ * state in the synth's blob, and a restore with a frame drawn re-renders it,
+ * so a split anywhere resumes bit for bit.
+ *
+ * @code
+ * #include <doppler/wfm_synth/wfm_synth_core.h>
+ * #include <string.h>
+ *
+ * // Each frame is 4 samples of 1, then a 2-sample tail of 0.5.
+ * static int
+ * ramp (void *u, uint64_t f, const uint8_t *b, size_t nb,
+ *       float _Complex *out, size_t n)
+ * {
+ *   (void)u; (void)f; (void)b; (void)nb;
+ *   for (size_t k = 0; k < n; k++)
+ *     out[k] = k < 4 ? 1.0f : 0.5f;
+ *   return 0;
+ * }
+ *
+ * static int
+ * ones (void *u, uint8_t *bits, size_t n)
+ * {
+ *   (void)u;
+ *   memset (bits, 1, n);
+ *   return 0;
+ * }
+ *
+ * int
+ * main (void)
+ * {
+ *   // clean (SNR 100 dB or more adds no noise), no carrier
+ *   dp_wfm_synth_state_t *s = dp_wfm_synth_create (
+ *       WFM_SYNTH_FRAMES, 1e6, 0.0, 100.0, 0, 1, 1, 7, 0, 0, 0.0);
+ *   dp_wfm_synth_attach_frames (s, ramp, NULL, NULL, 1, 4);
+ *   dp_wfm_synth_attach_frames_overlap (s, 2);
+ *   dp_wfm_synth_set_refill (s, ones, NULL, NULL);
+ *   float _Complex x[8];
+ *   dp_wfm_synth_steps (s, x, 8);
+ *   // the second frame starts 1.5, 1.5: its own 1 plus the first's tail
+ *   int bad = x[3] != 1.0f || x[4] != 1.5f || x[5] != 1.5f || x[6] != 1.0f;
+ *   dp_wfm_synth_destroy (s);
+ *   return bad;
+ * }
+ * @endcode
+ *
+ * @param state      a WFM_SYNTH_FRAMES synth with a renderer attached and no
+ *                   frame drawn yet.
+ * @param n_overlap  samples a frame spills, 0 (none, the default) to the
+ *                   frame's length.
+ * @return 0, or -1 with no renderer, a frame already drawn, or @p n_overlap
+ *         past the frame's length.
+ */
+int dp_wfm_synth_attach_frames_overlap(dp_wfm_synth_state_t *state,
+                                    size_t n_overlap);
 
 /**
  * @brief Whether the data ended by the renderer refusing a frame.
@@ -1711,8 +1796,12 @@ void dp_wfm_synth_set_cur_im(dp_wfm_synth_state_t *state, float val);
    payload word, set_wtype's value (#2095); a v5 blob is shorter, so its
    length refuses it as well as its version. v7: + frames_done, refused and
    n_out (the frame length), and a presence byte for the frame renderer's triplet with its sub-blob (a v6
-   blob is shorter, so its length refuses it as well as its version). */
-#define WFM_SYNTH_STATE_VERSION 7u
+   blob is shorter, so its length refuses it as well as its version). v8: +
+   the tail carried into the frame in play, n_overlap samples
+   (dp_wfm_synth_attach_frames_overlap): a blob from another overlap has
+   another length, which refuses it (a v7 blob refuses by its version, and
+   by its length when it had an overlap, which v7 could not). */
+#define WFM_SYNTH_STATE_VERSION 8u
 /**
  * @brief Size of this synth's serialized state blob.
  *

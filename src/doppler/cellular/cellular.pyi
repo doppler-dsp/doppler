@@ -152,8 +152,8 @@ class Downlink:
         the layout from its first symbol: `frame_len` samples at `fs`, unit
         mean power over the occupied band. Each call is one frame on its own,
         so a window rises from silence at its start and the tail past its end
-        is dropped; playing frames back to back with the window carried across
-        is the wfmgen renderer's (docs/design/cellular.md section 6).
+        is dropped. dp_cellular_frame_tail() keeps it, for frames played back
+        to back.
 
         Parameters
         ----------

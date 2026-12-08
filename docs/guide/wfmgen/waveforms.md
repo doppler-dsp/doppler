@@ -1137,6 +1137,50 @@ and holds them to `Wlan.ppdu` of the same octets, the FCS computed with
 --8<-- "src/doppler/examples/wfmgen_ofdm_demo.py:ofdm"
 ```
 
+### LTE and NR downlinks: `--standard` { #cellular }
+
+`--standard lte` or `--standard nr` makes the source a continuous downlink
+carrier: one 10 ms radio frame of a [`Downlink`](../cellular.md) per frame
+of the data source, back to back. The standard picks the numbers from its
+own tables. `--bandwidth` picks the resource blocks (LTE 1.4, 3, 5, 10, 15
+or 20 MHz; NR 5, 7, 10, or 15 to 50 MHz in 5 MHz steps), and `--fs` is
+`n_fft` times 15 kHz, by default the smallest power of two that holds the
+carrier (30.72 MHz at 20 MHz). `--constellation` is `qpsk`, `qam16`,
+`qam64` (the default) or `qam256`; `--cell-id` and `--control-symbols`
+are the Downlink's own. With nothing else given, the source is one radio
+frame of the PN15 m-sequence at 20 MHz:
+
+```sh
+wfmgen --type ofdm --standard lte -o lte.cf32
+wfmgen --type ofdm --standard lte --bandwidth 10e6 --control-symbols 3 \
+       -o lte-pdcch.cf32
+wfmgen --type ofdm --standard nr --bandwidth 5e6 --cell-id 17 \
+       --constellation qam256 -o nr.cf32
+```
+
+A frame's payload is its `data_bits`, so `--data-len` is that count or
+left out, and a longer data source is more frames. A `--window` is the
+cross-fade at each OFDM symbol boundary; the window's tail past a radio
+frame is added onto the next one, so the frames join as one carrier. The
+802.11 fields (`--wlan`, `--code-rate`, `--scrambler-init`, `--mac`,
+`--mac-header`, `--gap`) and `bpsk` are refused beside a standard, and
+`--cell-id` and `--control-symbols` without one.
+
+From Python, a source is the Downlink's frame, sample for sample:
+
+```pycon
+>>> import numpy as np
+>>> from doppler.cellular import Downlink
+>>> from doppler.wfm import Synth, field_bits
+>>> s = Synth(type="ofdm", standard="lte", bandwidth=1.4e6, snr=100.0)
+>>> s.fs, s.constellation
+(1920000.0, 'qam64')
+>>> d = Downlink(standard="lte", n_rb=6)
+>>> x = s.steps(d.frame_len)
+>>> bool(np.array_equal(x, d.frame(field_bits(f"pn:{d.data_bits}:15"))))
+True
+```
+
 ## Coded frames — `--frame FILE`
 
 A **coded** frame is a description, and `--frame FILE` is how `wfmgen` takes

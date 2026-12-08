@@ -552,3 +552,51 @@ def test_genie_table_without_the_column(
     assert not r["genie_ok"]
     spb.print_genie_table({4: r})
     assert "| 4 | - | - | - | - | - |" in capsys.readouterr().out
+
+
+def test_timing_table(capsys: pytest.CaptureFixture[str]) -> None:
+    """The meter's rows: the spread about each trial's own mean, pooled
+    over strobes, from scored frames only. Pooling about zero reads
+    sqrt(0.2 / 6), counting the no_output frame's strobes reads another
+    number, and a trial with no strobes is not a trial of the table."""
+    hdr = HDR.rstrip("\n") + ",genie_errors,tau_n,tau_sum,tau_ss\n"
+
+    def fr(k: int, reason: str, n: int, s1: float, s2: float) -> str:
+        nm = 725 if reason == "scored" else 0
+        return row(k, reason, 0, nm, nm).rstrip("\n") + f",0,{n},{s1},{s2}\n"
+
+    trials = {
+        1: [fr(4, "scored", 4, 0.2, 0.1)],
+        2: [fr(4, "scored", 2, -0.2, 0.1), fr(5, "no_output", 50, 5, 9)],
+        3: [fr(4, "scored", 0, 0, 0)],
+    }
+    with tempfile.TemporaryDirectory() as d:
+        for seed, rows in trials.items():
+            with open(os.path.join(d, f"s{seed}_e4.csv"), "w") as f:
+                f.write(meta(seed, 4, "0.5", 1) + hdr + "".join(rows))
+        r = spb.summarize([d])[4]
+        out = os.path.join(d, "trials.csv")
+        spb.write_per_trial(out, [d])
+        with open(out) as f:
+            per = list(csv.DictReader(f))
+    assert r["tau_ok"]
+    assert (r["tau_trials"], r["tau_n"]) == (2, 6)
+    assert r["tau_sd"] == pytest.approx(math.sqrt(0.17 / 6))
+    assert (r["tau_bias_lo"], r["tau_bias_hi"]) == pytest.approx((-0.1, 0.05))
+    assert [p["tau_n"] for p in per] == ["4", "2", "0"]
+    spb.print_timing_table({4: r})
+    assert "| 4 | 2 | 6 | 0.1683 | -0.1000 / +0.0500 |" in (
+        capsys.readouterr().out
+    )
+
+
+def test_timing_table_without_the_columns(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A record set from before the meter prints "-", never a zero."""
+    with tempfile.TemporaryDirectory() as d:
+        write(d, TRIALS)
+        r = spb.summarize([d])[4]
+    assert not r["tau_ok"]
+    spb.print_timing_table({4: r})
+    assert "| 4 | - | - | - | - |" in capsys.readouterr().out

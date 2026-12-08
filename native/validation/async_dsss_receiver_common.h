@@ -112,21 +112,36 @@ blocks_for (size_t samples)
 /* The stream index of the receiver's polarity declaration (the code-only
    reference, dp_async_dsss_receiver_configure_reference()), polled once a
    call: the first time dp_async_dsss_receiver_get_polarity_known() reads 1
-   after a call, `*decl` takes `n_out`, the outputs delivered through that
-   call, and the poll returns 1. The declaration falls on an output inside
-   that call, so `n_out` bounds it from above by at most the call's outputs,
-   and every output from `n_out` on carries the declared polarity. `*decl`
-   is SIZE_MAX until then, and the caller resets it to SIZE_MAX to watch a
-   new stream. Shared by the harnesses that score from the declaration
+   after a call, `*decl` takes `n_before`, the outputs delivered BEFORE that
+   call, and the poll returns 1. `*decl` is SIZE_MAX until then, and the
+   caller resets it to SIZE_MAX to watch a new stream.
+
+   Why the call's start. The receiver flips the output that completes its
+   window and every output after it, inside the call that declares
+   (adr_ref_apply: push, detect, then flip the same output), so outputs of
+   that call are already corrected. The end of the call would read them in
+   the old sense: one error a symbol the call carried before the end, which
+   is what 2.2 GHz seed 6 (one output) and 2.8 GHz seed 12 (two) showed at
+   10 dB in the pull-in cell (#3602).
+
+   The bound. An exact index is not available to a caller: the getter is
+   read once a call, and neither configure_reference nor
+   get_polarity_known names the output the flip starts at. When the window
+   completes at an output after the call's first, the outputs before it in
+   that call are counted as declared while still unflipped: one-sided, at
+   most (outputs in the call - 1), at most one at a 4096-sample push and
+   3000 sym/s. The exact index is #3622.
+
+   Shared by the harnesses that score from the declaration
    (payload_ber_trial.c, async_dsss_receiver_pullin.c), so "where the
    receiver's polarity is known" is one rule in both. */
 static inline int
 rx_note_declaration (const dp_async_dsss_receiver_state_t *rx, size_t *decl,
-                     size_t n_out)
+                     size_t n_before)
 {
   if (*decl != SIZE_MAX || !dp_async_dsss_receiver_get_polarity_known (rx))
     return 0;
-  *decl = n_out;
+  *decl = n_before;
   return 1;
 }
 

@@ -5,7 +5,8 @@
  * One trial per call: --fc GHZ --esn0 DB --seed S [--secs 5] [--t0 1.333]
  * [--noiseless] [--slip K] [--no-acq] [--gap-kick D [--kick-periods N]]
  * [--no-reference]
- * [--tau-trace FILE]. Prints the per-frame record as CSV on stdout (a
+ * [--tau-trace FILE] [--tlm-trace FILE]. Prints the per-frame record as
+ * CSV on stdout (a
  * provenance comment line first) and its summary on stderr: the frames
  * delivered, the recovery verdict and the gap drift. Gates: --assert-clean,
  * --assert-lost N, --assert-verdict NAME, --assert-slips N,
@@ -43,6 +44,7 @@
 #include "doppler/async_dsss_receiver/async_dsss_receiver_core.h"
 #include "doppler/ber/ber_core.h"
 #include "doppler/dp_tlm/dp_tlm_core.h"
+#include "doppler/dp_tlm_capture/dp_tlm_capture_core.h"
 #include "doppler/loop_filter/loop_filter_core.h"
 #include "doppler/mpsk/mpsk_core.h"
 #include "doppler/mpsk_receiver/mpsk_receiver_core.h"
@@ -349,6 +351,87 @@ agree_split (const dp_air_t *air, const uint8_t *cls, long n_sym,
          + fabs (agree (air, cls, n_sym, sgn, n_out, pol_j, j1, L));
 }
 
+/* The strobe trace, placed on the truth: one rx.sym.t record becomes one
+   strobe (time, symbol, phase within it, step). The per-block read and the
+   end-of-run read of a --tlm-trace capture both feed this one function, so
+   the two paths cannot drift. */
+typedef struct
+{
+  const dp_air_t *air;
+  int             id_t;
+  double          cps;
+  long           *sym;
+  int            *dq;
+  double         *ph;
+  size_t          n;
+  size_t          cap;
+  long            q_prev;
+  FILE           *trace;
+} pbt_strobes_t;
+
+static void
+pbt_strobes_take (pbt_strobes_t *s, const dp_tlm_rec_t *recs, size_t ng)
+{
+  for (size_t j = 0; j < ng && s->n < s->cap; j++)
+    {
+      if ((int)recs[j].probe != s->id_t)
+        continue;
+      const double T = (double)recs[j].n + (double)recs[j].value;
+      if (!isfinite (T) || T < 0.0)
+        continue; /* no chain to place it on: before the first seed */
+      /* tx_chips at a fractional sample: the line between the samples
+         either side, as _test_sym_t_on_the_truth reads it. */
+      const uint64_t k  = (uint64_t)floor (T);
+      const double   c0 = dp_air_truth (s->air, 0, k).tx_chips;
+      const double   c1 = dp_air_truth (s->air, 0, k + 1).tx_chips;
+      const double   ph = (c0 + (T - (double)k) * (c1 - c0)) / s->cps;
+      const long     q  = (long)floor (ph);
+      s->sym[s->n]      = truth_sym (s->air, k);
+      s->dq[s->n]       = s->q_prev == LONG_MIN ? 1 : (int)(q - s->q_prev);
+      s->ph[s->n]       = ph;
+      s->q_prev         = q;
+      if (s->trace)
+        fprintf (s->trace, "%.6f %ld %.4f %d\n", T / DP_CCSDS_415_FS,
+                 s->sym[s->n], ph - (double)q, s->dq[s->n]);
+      s->n++;
+    }
+}
+
+/* The lock rules the receiver decides by, read from the receiver at the end
+   of the trial, beside a --tlm-trace capture as <path>-rules. The capture's
+   sidecar has no field for them, so they are their own file. */
+static int
+pbt_rules_write (const dp_async_dsss_receiver_state_t *rx, const char *path)
+{
+  const size_t n    = strlen (path) + 7;
+  char        *name = dp_xmalloc (n);
+  (void)snprintf (name, n, "%s-rules", path);
+  FILE *f = fopen (name, "w");
+  if (!f)
+    return 1;
+  const struct
+  {
+    const char       *rule;
+    const char       *probe;
+    dp_lockdet_rule_t r;
+  } rows[] = {
+    { "sym", "rx.sym.lock", dp_async_dsss_receiver_get_sym_lock_rule (rx) },
+    { "car", "rx.car.lock", dp_async_dsss_receiver_get_car_lock_rule (rx) },
+    { "code", "rx.code.lock", dp_async_dsss_receiver_get_code_lock_rule (rx) },
+    { "demod", "rx.demod.lock",
+      dp_async_dsss_receiver_get_demod_lock_rule (rx) },
+    { "demod_sync", "rx.demod.sync.lock",
+      dp_async_dsss_receiver_get_demod_sync_lock_rule (rx) },
+  };
+  (void)fprintf (f, "rule,probe,up_thresh,down_thresh,n_up,n_down\n");
+  for (size_t i = 0; i < sizeof rows / sizeof rows[0]; i++)
+    (void)fprintf (f, "%s,%s,%.17g,%.17g,%u,%u\n", rows[i].rule, rows[i].probe,
+                   rows[i].r.up_thresh, rows[i].r.down_thresh, rows[i].r.n_up,
+                   rows[i].r.n_down);
+  free (name);
+  return fclose (f) == 0 ? 0 : 1;
+}
+
 int
 main (int argc, char **argv)
 {
@@ -536,19 +619,35 @@ main (int argc, char **argv)
       tlm && dp_async_dsss_receiver_set_telemetry (rx, tlm, "rx", 1) == DP_OK);
   const int id_t = dp_tlm_probe_id (tlm, "rx.sym.t");
   DP_REQUIRE (id_t >= 0);
+  /* --tlm-trace: every record the receiver delivers, filed by the
+     capture (scripts/plot_capture.py reads it). The trial's own
+     get_locked is an emitted probe, so the plot shows it on the same
+     axis. The ring is drained at each block boundary, so the strobes
+     are placed from the filed records at the end of the run. */
+  const char *tlm_path = NULL;
+  for (int i = 1; i + 1 < argc; i++)
+    if (strcmp (argv[i], "--tlm-trace") == 0)
+      tlm_path = argv[i + 1];
+  const int id_gl = tlm_path ? dp_tlm_probe (tlm, "trial.get_locked", 1) : -1;
+  DP_REQUIRE (!tlm_path || id_gl >= 0);
+  dp_sample_clock_t clk;
+  dp_sample_clock_init (&clk, DP_CCSDS_415_FS, 0);
+  dp_tlm_capture_t *tcap
+      = tlm_path ? dp_tlm_capture_open (tlm, PBT_PUSH, tlm_path, &clk) : NULL;
+  DP_REQUIRE (!tlm_path || tcap != NULL);
   dp_tlm_rec_t *recs   = dp_xmalloc ((1u << 16) * sizeof *recs);
   const double  cps    = dp_ccsds_415_chip_rate (fc) / DP_CCSDS_415_SYM;
   long         *st_sym = dp_xmalloc (cap * sizeof *st_sym);
   int          *st_dq  = dp_xmalloc (cap * sizeof *st_dq);
   double       *st_ph  = dp_xmalloc (cap * sizeof *st_ph);
-  size_t        n_st   = 0;
-  long          q_prev = LONG_MIN;
   const char   *tpath  = NULL;
   for (int i = 1; i + 1 < argc; i++)
     if (strcmp (argv[i], "--tau-trace") == 0)
       tpath = argv[i + 1];
   FILE *trace = tpath ? fopen (tpath, "w") : NULL;
   DP_REQUIRE (!tpath || trace);
+  pbt_strobes_t sb
+      = { &air, id_t, cps, st_sym, st_dq, st_ph, 0, cap, LONG_MIN, trace };
   float complex *x      = dp_xmalloc (PBT_PUSH * sizeof *x);
   float complex *out    = dp_xmalloc (cap * sizeof *out);
   uint8_t       *lock_j = dp_xmalloc (cap); /* the lock flag at each output */
@@ -609,31 +708,12 @@ main (int argc, char **argv)
                          gy_x, gq_x, 1);
       const size_t got = dp_async_dsss_receiver_steps (
           rx, x, PBT_PUSH, out + n_out, cap - n_out);
-      const size_t ng = dp_tlm_read (tlm, 1u << 16, recs, 1u << 16);
-      for (size_t j = 0; j < ng && n_st < cap; j++)
-        {
-          if ((int)recs[j].probe != id_t)
-            continue;
-          const double T = (double)recs[j].n + (double)recs[j].value;
-          if (!isfinite (T) || T < 0.0)
-            continue; /* no chain to place it on: before the first seed */
-          /* tx_chips at a fractional sample: the line between the samples
-             either side, as _test_sym_t_on_the_truth reads it. */
-          const uint64_t k  = (uint64_t)floor (T);
-          const double   c0 = dp_air_truth (&air, 0, k).tx_chips;
-          const double   c1 = dp_air_truth (&air, 0, k + 1).tx_chips;
-          const double   ph = (c0 + (T - (double)k) * (c1 - c0)) / cps;
-          const long     q  = (long)floor (ph);
-          st_sym[n_st]      = truth_sym (&air, k);
-          st_dq[n_st]       = q_prev == LONG_MIN ? 1 : (int)(q - q_prev);
-          st_ph[n_st]       = ph;
-          q_prev            = q;
-          if (trace)
-            fprintf (trace, "%.6f %ld %.4f %d\n", T / DP_CCSDS_415_FS,
-                     st_sym[n_st], ph - (double)q, st_dq[n_st]);
-          n_st++;
-        }
+      if (!tcap)
+        pbt_strobes_take (&sb, recs,
+                          dp_tlm_read (tlm, 1u << 16, recs, 1u << 16));
       const int locked = dp_async_dsss_receiver_get_locked (rx) != 0;
+      if (tlm_path)
+        dp_tlm_emit (tlm, id_gl, (double)locked);
       if (locked && sync_blk < 0)
         sync_blk = (long)b;
       if (pol_blk < 0 && dp_async_dsss_receiver_get_polarity_known (rx))
@@ -644,6 +724,17 @@ main (int argc, char **argv)
       for (size_t k = 0; k < got; k++)
         lock_j[n_out + k] = (uint8_t)locked;
       n_out += got;
+    }
+  if (tcap)
+    {
+      DP_REQUIRE (dp_tlm_capture_close (tcap) == DP_OK);
+      FILE *tf = fopen (tlm_path, "rb");
+      DP_REQUIRE (tf != NULL);
+      size_t got_r;
+      while ((got_r = fread (recs, sizeof *recs, 1u << 16, tf)) > 0)
+        pbt_strobes_take (&sb, recs, got_r);
+      DP_REQUIRE (fclose (tf) == 0);
+      DP_REQUIRE (pbt_rules_write (rx, tlm_path) == 0);
     }
   const double t_sync
       = sync_blk < 0 ? NAN
@@ -932,7 +1023,7 @@ main (int argc, char **argv)
       const double frac    = out_n ? (double)lock_n / (double)out_n : NAN;
       size_t       n_slips = 0;
       long         net     = 0;
-      for (size_t j = 0; j < n_st; j++)
+      for (size_t j = 0; j < sb.n; j++)
         if (st_sym[j] >= p0 && st_sym[j] < p1 && st_dq[j] != 1)
           {
             n_slips++;
@@ -946,7 +1037,7 @@ main (int argc, char **argv)
          clock's own motion over the gap, plus the kick when there is one.
          A slip inside the gap adds its whole symbol. */
       long j_gs = -1, j_ge = -1;
-      for (size_t j = 0; j < n_st; j++)
+      for (size_t j = 0; j < sb.n; j++)
         if (st_sym[j] >= p0 && st_sym[j] < p1 && st_sym[j] < n_sym
             && cls[st_sym[j]] == PBT_GAP)
           {
@@ -965,7 +1056,7 @@ main (int argc, char **argv)
       size_t tau_n  = 0;
       double tau_s1 = 0.0, tau_s2 = 0.0;
       if (scored && !(t_start < t_sync))
-        for (size_t j = 0; j < n_st; j++)
+        for (size_t j = 0; j < sb.n; j++)
           if (st_sym[j] >= p0 && st_sym[j] < p1 && st_sym[j] < n_sym
               && (cls[st_sym[j]] == PBT_TC || cls[st_sym[j]] == PBT_ACQ))
             {

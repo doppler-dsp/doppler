@@ -269,13 +269,14 @@ row read once is read again when the object's pin for it is written.
 | PR | what | phases |
 |---|---|---|
 | 0 | this page | why |
-| 1a | `zadoff_chu` in `wfm`, the twenty private copies retired | declare to bind |
-| 1b | the `cellular` module: `Gold3gpp` and `dp_cellular_rs_sequence` | declare to bind |
-| 2 | `Downlink`: layout, points, frame | implement, pin, bind |
+| 1 | `zadoff_chu` in `wfm`, the twenty private copies retired | declare to bind |
+| 2 | the `cellular` module: `Downlink` (layout, points, frame), `Gold3gpp`, `dp_cellular_rs_sequence` | declare, implement, pin, bind |
 | 3 | wfmgen's presets, the continuous renderer, its state | bind, instrument |
 | 4 | example rebuilt from #3590's reproducer, guide section, gallery decision | user story, land |
 
-1a and 1b are independent; 2 needs both; 3 needs 2.
+2 needs 1; 3 needs 2. `Gold3gpp` rides with `Downlink` because jm's
+`create_core` names an object of the view's module that links the parent,
+and `Downlink` is the first such object.
 
 ## Related
 

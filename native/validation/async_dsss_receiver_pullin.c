@@ -461,6 +461,19 @@ static double pi_bn_car = NAN;
    is a failure, not a print (check_cell). */
 static int pi_check      = 0;
 static int pi_no_emitter = 0;
+/* The time of stream symbol `i` of generation `gen` on the capture's clock:
+   the stamp of the block whose call emitted it, s_end[] being each block's
+   running symbol count. NaN when no block of the generation reached it. */
+static double
+pi_sym_time (const size_t *s_end, const uint32_t *s_gen, uint32_t gen,
+             size_t n_blk, size_t i, double blk_s)
+{
+  for (size_t b = 0; b < n_blk; b++)
+    if (s_gen[b] == gen && s_end[b] != SIZE_MAX && s_end[b] > i)
+      return (double)b * blk_s;
+  return NAN;
+}
+
 /* --windows W: the errors per W symbols from the declared lock, a draw (the
    header's `--windows`); 0 is off. 60 windows of 25 symbols watch 1,500
    symbols: at 2.8 GHz, 10 dB, the pull-in still makes errors in the 20th
@@ -708,6 +721,12 @@ pi_live_align (const dp_air_t *air, size_t first_in, double secs,
    stream carried 6 errors in 178,175 symbols. */
 #define PI_END_TAIL 1000u
 #define PI_END_BLK 100u
+/* The last call's end marker, for `--windows`' `# markers` line: its first
+   symbol in the stream (the marker's truth start less the end's lag), and
+   whether the end synced there; -1 when it placed none. */
+static long   pi_end_rx_at    = -1;
+static int    pi_end_rx_ok    = 0;
+static double pi_end_rx_phase = NAN;
 static void
 pi_end_verdict (const float complex *syms, size_t ns, const uint8_t *truth,
                 size_t n_truth, const dp_ber_marker_t *mk,
@@ -724,7 +743,10 @@ pi_end_verdict (const float complex *syms, size_t ns, const uint8_t *truth,
                                    DP_BER_LAG_SPAN, DP_BER_SYNC_PFA);
   if (force_unsync)
     end.ok = 0;
-  *tail_err = 0;
+  pi_end_rx_at    = at_end == SIZE_MAX ? -1 : (long)at_end - end.lag;
+  pi_end_rx_ok    = end.ok;
+  pi_end_rx_phase = end.phase;
+  *tail_err       = 0;
   if (end.ok)
     {
       *unsynced = 0;
@@ -1801,6 +1823,9 @@ run_draw (const uint8_t *code, double fc, double esn0, double rate_mag,
               unsigned long tail_err;
               pi_end_verdict (syms, ns, truth, n_truth, &mk, &sy, esn0, 0,
                               &d->end_unsynced, &d->slipped, &tail_err);
+              const long   end_rx_at    = pi_end_rx_at;
+              const int    end_rx_ok    = pi_end_rx_ok;
+              const double end_rx_phase = pi_end_rx_phase;
               if (!pi_no_emitter && !pi_expect_broken)
                 if (!d->slipped && !d->end_unsynced)
                   pi_end_controls (syms, ns, truth, n_truth, &mk, &sy, esn0,
@@ -1835,6 +1860,84 @@ run_draw (const uint8_t *code, double fc, double esn0, double rate_mag,
                                     n_truth, &mk, &sy);
                       printf (" %lu", (unsigned long)w.errors);
                       dp_ber_free (&w);
+                    }
+                  printf ("\n");
+                  /* The same windows and events on the capture's clock: a
+                     symbol's time is the stamp of the call that emitted it
+                     (block b's first sample, b PI_PUSH / fs), the stamp
+                     the receiver's own once-a-call probes carry. */
+                  /* The same windows against the truth's own sense: the
+                     start's lag with no rotation, so a symbol is right
+                     when it reads the library's 1 - 2b map of its bit. The
+                     scoring above de-rotates by the start marker's phase,
+                     which takes either sense there. */
+                  dp_ber_sync_t sy0 = sy;
+                  sy0.phase         = 0.0;
+                  printf ("# abs_windows seed %u:", (unsigned)seed);
+                  for (size_t k = 0; h0 != SIZE_MAX && k < PI_WINDOWS_N; k++)
+                    {
+                      const size_t a = h0 + k * pi_windows;
+                      if (a + pi_windows > ns)
+                        break;
+                      dp_ber_t w;
+                      dp_ber_init (&w, 2, ULONG_MAX);
+                      dp_ber_score (&w, syms, a, a + pi_windows, truth,
+                                    n_truth, &mk, &sy0);
+                      printf (" %lu", (unsigned long)w.errors);
+                      dp_ber_free (&w);
+                    }
+                  printf ("\n");
+                  printf ("# windows_t seed %u:", (unsigned)seed);
+                  for (size_t k = 0; h0 != SIZE_MAX && k < PI_WINDOWS_N; k++)
+                    {
+                      const size_t a = h0 + k * pi_windows;
+                      if (a + pi_windows > ns)
+                        break;
+                      printf (" %.4f", pi_sym_time (s_end, s_gen, gen, n_blk,
+                                                    a, blk_s));
+                    }
+                  printf ("\n");
+                  const long st_rx = (long)mk.t0 - sy.lag;
+                  printf (
+                      "# markers seed %u: lock_s %.4f start_sym %ld "
+                      "start_s %.4f end_sym %ld end_s %.4f end_ok %d "
+                      "end_slipped %d pol_k %zu pol_sign_frac %g "
+                      "start_phase_deg %.1f end_phase_deg %.1f\n",
+                      (unsigned)seed, d->t_lock_s, st_rx,
+                      pi_sym_time (s_end, s_gen, gen, n_blk, (size_t)st_rx,
+                                   blk_s),
+                      end_rx_at,
+                      end_rx_at < 0 ? NAN
+                                    : pi_sym_time (s_end, s_gen, gen, n_blk,
+                                                   (size_t)end_rx_at, blk_s),
+                      end_rx_ok, d->slipped, rx->ref_k,
+                      (double)ASYNC_DSSS_RX_REF_SIGN_FRAC,
+                      sy.phase * 180.0 / M_PI, end_rx_phase * 180.0 / M_PI);
+                  /* The code-only windows as the stream carries them:
+                     syms[i] is air symbol base + i + lag, code-only when
+                     its frame position is under the window's length. */
+                  printf ("# code_windows_t seed %u:", (unsigned)seed);
+                  for (size_t i = 0; i < ns;)
+                    {
+                      const long q = base + (long)i + sy.lag;
+                      if (q < 0
+                          || q % DP_CCSDS_415_FRAME_SYM
+                                 >= DP_CCSDS_415_CODE_ONLY_SYM)
+                        {
+                          i++;
+                          continue;
+                        }
+                      const size_t i0 = i;
+                      while (i < ns
+                             && (base + (long)i + sy.lag)
+                                        % DP_CCSDS_415_FRAME_SYM
+                                    < DP_CCSDS_415_CODE_ONLY_SYM)
+                        i++;
+                      printf (
+                          " %.4f-%.4f",
+                          pi_sym_time (s_end, s_gen, gen, n_blk, i0, blk_s),
+                          pi_sym_time (s_end, s_gen, gen, n_blk, i - 1,
+                                       blk_s));
                     }
                   printf ("\n");
                 }

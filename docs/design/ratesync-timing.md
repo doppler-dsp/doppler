@@ -207,10 +207,10 @@ symbol:
     both rails' terms, and for BPSK the quadrature rail carries only noise
     and decisions on noise. With that term dropped, a diagnostic that is
     not a library detector, the figure halves at every level (−2.95 to
-    −3.05 dB).
+    −3.05 dB). Open in [#3598](https://github.com/doppler-dsp/doppler/issues/3598).
 - **Gardner on the same arm** reads 0.3267 at 4 dB. Its slope is 0.7535
     times the one the loop divides by, so at this plan the loop runs
-    Gardner below its stated `bn`.
+    Gardner below its stated `bn`. Open in [#3598](https://github.com/doppler-dsp/doppler/issues/3598).
 
 **The arm's scale is part of the detector.** The energy an arm's window
 keeps of the pulse, `q'R^-1 q`, changes with where the edge falls on the

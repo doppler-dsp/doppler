@@ -186,6 +186,32 @@ center on the measured cascade, at a bank grid of 4 samples per symbol
     arm. The optimum arm is matched to the symbol at its center, which is
     not what the half-symbol strobe wants.
 
+**DTTL at the receiver's plan.** `AsyncDsssReceiver` runs RateSync's
+DTTL (the library's `dttl_ted`) on the built arm at 8 samples per symbol
+in and 8 out, nothing ahead of the bank. `validate_ratesync_pulse_model`
+measures it there the same way, keyed by `sps` (40,000 symbols by 4 seeds a
+row). The model's input is the rectangle in white noise at 8 samples per
+symbol:
+
+| Es/N0 | DTTL: `S_e(0)/Kd^2` | rms at `bn = 0.005`, symbols | in-phase rail alone: `S_e(0)/Kd^2` | the bound, `N = 8` | DTTL against the bound |
+| ----- | ------------------- | ---------------------------- | ---------------------------------- | ------------------ | ---------------------- |
+| 4 dB  | 0.1883              | 0.0434                       | 0.0954                             | 0.0124             | +11.8 dB               |
+| 6 dB  | 0.1165              | 0.0341                       | 0.0590                             | 0.0078             | +11.7 dB               |
+| 8 dB  | 0.0725              | 0.0269                       | 0.0360                             | 0.0050             | +11.7 dB               |
+| 10 dB | 0.0459              | 0.0214                       | 0.0227                             | 0.0031             | +11.7 dB               |
+
+- **The loop's slope is DTTL's measured one.** Kd is −2.0055, 1.0027
+    times `dp_symsync_ted_slope()`'s, so `2 * bn * S_e(0) / Kd^2` is the
+    closed loop's prediction.
+- **Half of DTTL's noise is the quadrature rail's.** `dttl_ted` sums
+    both rails' terms, and for BPSK the quadrature rail carries only noise
+    and decisions on noise. With that term dropped, a diagnostic that is
+    not a library detector, the figure halves at every level (−2.95 to
+    −3.05 dB).
+- **Gardner on the same arm** reads 0.3267 at 4 dB. Its slope is 0.7535
+    times the one the loop divides by, so at this plan the loop runs
+    Gardner below its stated `bn`.
+
 **The arm's scale is part of the detector.** The energy an arm's window
 keeps of the pulse, `q'R^-1 q`, changes with where the edge falls on the
 bank's grid. `|y|^2` peaks at the true timing only when the arm is scaled

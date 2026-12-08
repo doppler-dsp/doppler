@@ -1041,6 +1041,13 @@ dp_wfm_synth_set_state (dp_wfm_synth_state_t *s, const void *blob)
                   (s->n_symbols + s->n_overlap) * sizeof *scratch);
           free (scratch);
         }
+      else if (s->n_overlap)
+        /* Nothing re-rendered: no frame has played (the blob is from before
+           the first step) or the data has ended, and in either the tail is
+           zero (wfm_synth_frames_end). What this synth's own last frame left
+           is not the blob's, and the next frame would add it. */
+        memset (s->symbols + s->n_symbols, 0,
+                s->n_overlap * sizeof *s->symbols);
       if (s->n_overlap)
         memcpy (s->carry, blob_carry, s->n_overlap * sizeof *s->carry);
     }

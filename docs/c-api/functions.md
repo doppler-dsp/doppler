@@ -2388,6 +2388,7 @@
 * **wfm\_synth\_bps** ([**wfm\_synth\_core.h**](wfm__synth__core_8h.md))
 * **wfm\_synth\_cont\_dsss\_chip** ([**wfm\_synth\_core.h**](wfm__synth__core_8h.md))
 * **wfm\_synth\_frame\_ahead** ([**wfm\_synth\_core.h**](wfm__synth__core_8h.md))
+* **wfm\_synth\_frames\_end** ([**wfm\_synth\_core.h**](wfm__synth__core_8h.md))
 * **wfm\_synth\_mls\_poly** ([**wfm\_synth\_core.h**](wfm__synth__core_8h.md))
 * **wfm\_synth\_next\_symbol** ([**wfm\_synth\_core.h**](wfm__synth__core_8h.md))
 * **wfm\_synth\_shape** ([**wfm\_synth\_core.h**](wfm__synth__core_8h.md))

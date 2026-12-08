@@ -440,6 +440,27 @@ wfm_synth_bit_next(dp_wfm_synth_state_t *s, unsigned *bit)
  * @param s  a type=frames synth.
  * @return 1 if a sample remains (the cursor at it), or 0: the data has ended.
  */
+/**
+ * @brief Latch the end of a frames synth's data, and drop the tail.
+ *
+ * Silence follows the end, so the spent frame's tail is never played, and a
+ * source attached again starts its first frame as the synth's first frame
+ * starts: with no tail. The spent frame's bits may be gone (a source writes
+ * its end over them), so a tail kept past the end could not be re-rendered
+ * from a blob; none is kept, in a straight run or a restored one.
+ *
+ * @param s        a type=frames synth.
+ * @param refused  1 if the renderer refused the frame, else 0.
+ */
+JM_FORCEINLINE void
+wfm_synth_frames_end(dp_wfm_synth_state_t *s, uint8_t refused)
+{
+    s->data_ended = 1;
+    s->refused    = refused;
+    for (size_t k = 0; k < s->n_overlap; k++)
+        s->symbols[s->n_symbols + k] = 0.0f;
+}
+
 JM_FORCEINLINE int
 wfm_synth_frame_ahead(dp_wfm_synth_state_t *s)
 {
@@ -448,7 +469,7 @@ wfm_synth_frame_ahead(dp_wfm_synth_state_t *s)
     if (s->data_ended)
         return 0;
     if (!s->frames || !s->refill) {
-        s->data_ended = 1;
+        wfm_synth_frames_end(s, 0);
         return 0;
     }
     const int ended = s->refill(s->refill_user, s->bits, s->n_bits) != 0;
@@ -460,7 +481,7 @@ wfm_synth_frame_ahead(dp_wfm_synth_state_t *s)
     for (size_t k = 0; k < s->n_bits; k++)
         s->bits[k] = s->bits[k] ? 1u : 0u;
     if (ended) {
-        s->data_ended = 1;
+        wfm_synth_frames_end(s, 0);
         return 0;
     }
     /* the tail the frame before left, before the render overwrites it */
@@ -468,8 +489,7 @@ wfm_synth_frame_ahead(dp_wfm_synth_state_t *s)
         s->carry[k] = s->symbols[s->n_symbols + k];
     if (s->frames(s->frames_user, s->frames_done, s->bits, s->n_bits,
                   s->symbols, s->n_symbols + s->n_overlap) != 0) {
-        s->data_ended = 1;
-        s->refused    = 1;
+        wfm_synth_frames_end(s, 1);
         return 0;
     }
     for (size_t k = 0; k < s->n_overlap; k++)

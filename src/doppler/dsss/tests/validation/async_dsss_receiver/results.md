@@ -128,11 +128,11 @@ The cut alone, against K: ideal sums at known timing, the same bursts. A partial
 
 | carrier | draws | errors a 25-symbol window, summed | errors | last error by symbol |
 |---|---|---|---|---|
-| 2.2 GHz | 16 | 42 11 1 0 0 0 0 0 0 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 2 0 | 59 | 625 |
-| 2.8 GHz | 16 | 33 15 10 15 17 10 13 21 8 11 5 5 3 1 1 0 0 0 1 9 1 4 1 0 | 184 | 575 |
+| 2.2 GHz | 16 | 41 11 1 0 0 0 0 0 0 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 2 0 | 58 | 625 |
+| 2.8 GHz | 16 | 33 15 10 15 17 10 13 21 8 11 5 5 3 1 1 1 0 0 1 9 1 5 1 0 | 186 | 575 |
 
 
-The demodulator pulls its timing in after every hand-over, and the errors it makes doing so are not in the pooled rate: 59 over 16 draws at 2.2 GHz, the last by symbol 625 and 184 over 16 draws at 2.8 GHz, the last by symbol 575. A feedforward timing estimate at the hand-over is the design meant to remove the transient (`docs/design/ratesync-timing.md` section 9.3).
+The demodulator pulls its timing in after every hand-over, and the errors it makes doing so are not in the pooled rate: 58 over 16 draws at 2.2 GHz, the last by symbol 625 and 186 over 16 draws at 2.8 GHz, the last by symbol 575. A feedforward timing estimate at the hand-over is the design meant to remove the transient (`docs/design/ratesync-timing.md` section 9.3).
 
 ## 3. Review — findings, with verdicts
 

@@ -1486,13 +1486,22 @@ The count is config, not running state, and it is a reject key of the state blob
 
 Heap-allocated state, or NULL on bad arguments (including a `rate_hypotheses` above DP\_CORRELATOR\_RATE\_HYPS\_MAX, or 0 or above 1 with `doppler_rate == 0`) / allocation failure. 
 ```C++
-// 127-sample Zadoff-Chu preamble at 1 MS/s, up to 8 repetitions
-float _Complex zc[127];
-for (int k = 0; k < 127; k++)
-  zc[k] = cexpf (-I * (float)(M_PI * 5.0 * k * (k + 1) / 127.0));
-dp_correlator_state_t *a = dp_correlator_create_burst (zc, 127, 8, 1.0e6, 50.0, 0.0, 1e-3,
-                                   0.9, 0, 0.0, 1);
-dp_correlator_destroy (a);
+#include <doppler/wfm/wfm_dsp.h>
+
+int
+main (void)
+{
+  // 127-sample Zadoff-Chu preamble at 1 MS/s, up to 8 repetitions
+  float _Complex zc[127];
+  if (dp_wfm_zadoff_chu (5, 127, zc, 127, NULL) != 127)
+    return 1;
+  dp_correlator_state_t *a = dp_correlator_create_burst (
+      zc, 127, 8, 1.0e6, 50.0, 0.0, 1e-3, 0.9, 0, 0.0, 1);
+  if (!a)
+    return 1;
+  dp_correlator_destroy (a);
+  return 0;
+}
 ```
  
 
@@ -4718,8 +4727,8 @@ Peak sidelobe level in dB (&lt;= 0), or -INFINITY.
 >>> a = Correlator(pre, framing="burst", reps=4, sample_rate=4.0e6, cn0_dbhz=61.0)
 >>> round(a.psl_db, 2)          # an m-sequence: 1/31
 -29.83
->>> k = np.arange(127)
->>> zc = np.exp(-1j * np.pi * 5 * k * (k + 1) / 127).astype(np.complex64)
+>>> from doppler.wfm import zadoff_chu
+>>> zc = zadoff_chu(5, 127)
 >>> Correlator(zc, framing="burst", reps=8, sample_rate=1.0e6, cn0_dbhz=53.0).psl_db
 -inf
 ```
@@ -4802,8 +4811,8 @@ delay; any repeated preamble works, a Zadoff-Chu sequence included:
 >>> h = b.push(np.tile(np.roll(s0, 17), 24))[0]
 >>> int(h["row"]), int(h["col"])     # (Doppler bin, delay in samples)
 (0, 17)
->>> k = np.arange(127)
->>> zc = np.exp(-1j * np.pi * 5 * k * (k + 1) / 127).astype(np.complex64)
+>>> from doppler.wfm import zadoff_chu
+>>> zc = zadoff_chu(5, 127)
 >>> z = Correlator(zc, framing="burst", reps=8, sample_rate=1.0)
 >>> z.code_bins                      # samples a repetition
 127

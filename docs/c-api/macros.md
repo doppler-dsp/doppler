@@ -561,6 +561,7 @@
 * **WFM\_DATA\_STATE\_VERSION** ([**wfm\_data.h**](wfm__data_8h.md))
 * **WFM\_SEGMENT\_DEFAULTS** ([**wfm\_defaults.h**](wfm__defaults_8h.md))
 * **WFM\_SOURCE\_DEFAULTS** ([**wfm\_defaults.h**](wfm__defaults_8h.md))
+* **WFM\_ZADOFF\_CHU\_MAX** ([**wfm\_dsp.h**](wfm__dsp_8h.md))
 * **WFM\_FIELD\_MAX\_BITS** ([**wfm\_frame.h**](wfm__frame_8h.md))
 * **WFM\_FRAME\_CRC\_BITS** ([**wfm\_frame.h**](wfm__frame_8h.md))
 * **WFM\_FRAME\_MAX\_FIELDS** ([**wfm\_frame.h**](wfm__frame_8h.md))

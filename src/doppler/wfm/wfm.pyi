@@ -3760,10 +3760,13 @@ def zadoff_chu(u: int, n_zc: int) -> NDArray[np.complex64]:
     sequence with index 31 removed: np.delete(zadoff_chu(25, 63), 31).
 
     The wfm-namespace door to dp_wfm_zadoff_chu, with the output sized to
-    fit: `exp(-j pi u n (n + c) / n_zc)`, `c = 1` at an odd length and 0 at
-    an even one, as 3GPP defines it (TS 36.211 6.11.1.1). Unit magnitude,
-    and zero periodic autocorrelation at every nonzero lag when u is
-    coprime to n_zc.
+    fit. Two public names for one function, because jm binds a module
+    function through a symbol of its own name and signature: this one is
+    the binding's, and C callers use the kernel, which takes a capacity.
+    The sequence is `exp(-j pi u n (n + c) / n_zc)`, `c = 1` at an odd
+    length and 0 at an even one, as 3GPP defines it (TS 36.211 6.11.1.1).
+    Unit magnitude, and zero periodic autocorrelation at every nonzero lag
+    when u is coprime to n_zc.
 
     Parameters
     ----------

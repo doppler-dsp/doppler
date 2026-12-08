@@ -71,6 +71,7 @@
 #include "doppler/async_dsss_pool/async_dsss_pool_core.h"
 #include "doppler/doppler_channel/doppler_channel_core.h"
 #include "doppler/dp_complex.h"
+#include "doppler/dp_tlm/dp_tlm_core.h"
 #include "dp_air_test.h"
 #include "dp_ber_test.h"
 #include "dp_dsss_test.h"
@@ -95,6 +96,15 @@
 #define MIN_OUT 1000u /* fewer symbols out than this cannot settle      */
 #define PUSH 4096u    /* the feed block, samples                          */
 #define OUT_CAP 256u  /* symbols a push may emit: about 1.1 at 415.1    */
+
+/* --burst FC ESN0 SEED: one burst, its grid row and where it turned
+   (doppler#3629). g_burst turns the per-burst reading on; g_tlm_path, set
+   by --tlm-trace, files every record the receiver delivers, as
+   payload_ber_trial's --tlm-trace does, with the per-500-symbol error count
+   as the probe ber.err500. */
+static int         g_burst    = 0;
+static const char *g_tlm_path = NULL;
+#define ERR_STRIP 500u /* symbols a ber.err500 record counts over          */
 
 /* What the error rate is held to, and what is only printed (#3134, the
    three kinds of row):
@@ -208,6 +218,93 @@ align_at (const float complex *rx, size_t n, const uint8_t *truth,
                       DP_BER_SYNC_PFA);
 }
 
+/* --burst's reading (doppler#3629): where the scored stream's sense
+   departs from the start marker's. Each symbol from the start marker's first
+   to the window's end is scored alone against the start alignment, the
+   marker's own symbols included (a copy of the marker placed past the truth
+   excludes nothing); the departure is the split that maximizes the symbols
+   right before it plus the symbols wrong after it. Prints the instants as
+   symbols and as seconds (the start of the call that emitted them), and
+   with a capture files the window's errors per ERR_STRIP symbols, scored as
+   the burst row scores them, as ber.err500 at each strip's last symbol. */
+static void
+burst_turn (const float complex *syms, const size_t *blk_of, size_t n,
+            const uint8_t *truth, size_t n_truth, const dp_ber_marker_t *mk,
+            const dp_ber_sync_t *sy, const dp_ber_marker_t *mk_end,
+            const dp_ber_sync_t *end, const burst_t *out, size_t decl_sym,
+            size_t decl_blk, dp_tlm_t *tlm, int id_err)
+{
+  (void)decl_blk;
+  const double    s_blk = (double)PUSH / DP_CCSDS_415_FS;
+  const long      s0l   = (long)mk->t0 - sy->lag;
+  const size_t    s0    = s0l > 0 ? (size_t)s0l : 0;
+  const size_t    hi    = out->hi;
+  dp_ber_marker_t open  = *mk;
+  open.t0               = n_truth; /* past the truth: excludes nothing */
+  unsigned char *wrong  = dp_xmalloc (hi > s0 ? hi - s0 : 1);
+  dp_ber_t       one;
+  dp_ber_init (&one, 2, ULONG_MAX);
+  size_t nw = 0;
+  for (size_t i = s0; i < hi; i++)
+    {
+      const unsigned long e = one.errors, sc = one.symbols;
+      dp_ber_score (&one, syms, i, i + 1, truth, n_truth, &open, sy);
+      wrong[i - s0] = (unsigned char)(one.symbols > sc && one.errors > e);
+      nw += wrong[i - s0];
+    }
+  dp_ber_free (&one);
+  /* right before k + wrong from k: start at k = s0 (all wrong count). */
+  size_t best = s0, right_before = 0, wrong_after = nw;
+  size_t best_score = nw, best_rb = 0;
+  for (size_t k = s0; k < hi; k++)
+    {
+      right_before += !wrong[k - s0];
+      wrong_after -= wrong[k - s0];
+      if (right_before + wrong_after > best_score)
+        {
+          best_score = right_before + wrong_after;
+          best       = k + 1;
+          best_rb    = right_before;
+        }
+    }
+  const long e0 = (long)mk_end->t0 - end->lag;
+  printf ("# turn lock_at %zu t_s %.6f\n", out->lock_at,
+          (double)blk_of[out->lock_at] * s_blk);
+  printf ("# turn start_marker %zu..%zu t_s %.6f lag %ld\n", s0, s0 + mk->n,
+          (double)blk_of[s0] * s_blk, sy->lag);
+  printf ("# turn end_marker %ld t_s %.6f lag %ld phase_turn_deg %.1f\n", e0,
+          e0 >= 0 && (size_t)e0 < n ? (double)blk_of[e0] * s_blk : NAN,
+          end->lag, (end->phase - sy->phase) * 180.0 / M_PI);
+  printf ("# turn scored %zu..%zu departure %zu t_s %.6f right_before %zu "
+          "of %zu wrong_after %zu of %zu\n",
+          out->lo, hi, best, best < n ? (double)blk_of[best] * s_blk : NAN,
+          best_rb, best - s0, best_score - best_rb, hi - best);
+  if (decl_sym != SIZE_MAX)
+    printf ("# turn departure_minus_decl %ld symbols\n",
+            (long)best - (long)decl_sym);
+  /* The strip, scored as the row is: the start marker, the alignment, and
+     the window [lo, hi). */
+  unsigned long sum = 0;
+  for (size_t a = out->lo; a < hi; a += ERR_STRIP)
+    {
+      const size_t b = a + ERR_STRIP < hi ? a + ERR_STRIP : hi;
+      dp_ber_t     s;
+      dp_ber_init (&s, 2, ULONG_MAX);
+      dp_ber_score (&s, syms, a, b, truth, n_truth, mk, sy);
+      sum += s.errors;
+      printf ("# strip %zu..%zu errors %lu of %lu\n", a, b, s.errors,
+              s.symbols);
+      if (tlm)
+        {
+          dp_tlm_set_now (tlm, (uint64_t)(blk_of[b - 1] + 1) * PUSH);
+          dp_tlm_emit (tlm, id_err, (double)s.errors);
+        }
+      dp_ber_free (&s);
+    }
+  printf ("# strip sum %lu (row %lu)\n", sum, out->errors);
+  free (wrong);
+}
+
 /* One burst at carrier `fc` and `esn0_db`: the 415.1 scene
    (native/tests/dp_air_test.h -- the shipped synth sending the harness's
    own i.i.d. bits in the 275-in-1,000 frame, the front end's converter to
@@ -247,10 +344,33 @@ run_burst (const uint8_t *code, double fc, double esn0_db, uint32_t seed,
     bits[i] = (uint8_t)(dp_air_symbol_bit (&air, 0, (long)i) > 0);
   dp_async_dsss_receiver_state_t *rx = dp_s415_rx (code, fc, true);
   DP_REQUIRE (rx != NULL);
+  dp_tlm_t         *tlm    = NULL;
+  dp_tlm_capture_t *tcap   = NULL;
+  int               id_err = -1;
+  /* The capture keeps a pointer to its clock, so it lives as long as the
+     capture does. */
+  dp_sample_clock_t clk;
+  if (g_tlm_path)
+    {
+      tlm = dp_tlm_create (1u << 16);
+      DP_REQUIRE (tlm
+                  && dp_async_dsss_receiver_set_telemetry (rx, tlm, "rx", 1)
+                         == DP_OK);
+      id_err = dp_tlm_probe (tlm, "ber.err500", 1);
+      DP_REQUIRE (id_err >= 0);
+      dp_sample_clock_init (&clk, DP_CCSDS_415_FS, 0);
+      tcap = dp_tlm_capture_open (tlm, PUSH, g_tlm_path, &clk);
+      DP_REQUIRE (tcap != NULL);
+    }
+  /* The declaration: the output count before the call in which the
+     receiver's polarity became known (#3623's rx_note_declaration()), and
+     that call's block. */
+  size_t decl_sym = SIZE_MAX, decl_blk = SIZE_MAX;
 
-  const size_t   ocap = (size_t)(BURST_S * DP_CCSDS_415_SYM) + 64 + OUT_CAP;
-  float complex *blk  = dp_xmalloc (PUSH * sizeof *blk);
-  float complex *syms = dp_xmalloc (ocap * sizeof *syms);
+  const size_t   ocap   = (size_t)(BURST_S * DP_CCSDS_415_SYM) + 64 + OUT_CAP;
+  float complex *blk    = dp_xmalloc (PUSH * sizeof *blk);
+  float complex *syms   = dp_xmalloc (ocap * sizeof *syms);
+  size_t        *blk_of = dp_xmalloc (ocap * sizeof *blk_of);
   /* The five lock flags, one a symbol (dp_s415_lock_flags()'s order). */
   unsigned char *fl[DP_S415_N_FLAGS];
   for (int k = 0; k < DP_S415_N_FLAGS; k++)
@@ -273,6 +393,8 @@ run_burst (const uint8_t *code, double fc, double esn0_db, uint32_t seed,
          it can. */
       if (stop_at == SIZE_MAX && b >= lock_blk)
         break;
+      if (tlm)
+        dp_tlm_set_now (tlm, air.n_out);
       DP_REQUIRE (dp_air_next (&air, blk, PUSH));
       size_t room = ocap - n;
       size_t k    = dp_async_dsss_receiver_steps (
@@ -298,6 +420,14 @@ run_burst (const uint8_t *code, double fc, double esn0_db, uint32_t seed,
           out->handover_err_hz = dp_async_dsss_receiver_get_doppler_hz (rx)
                                  - dp_air_truth (&air, 0, first_in).car_hz;
         }
+      if (decl_sym == SIZE_MAX
+          && dp_async_dsss_receiver_get_polarity_known (rx))
+        {
+          decl_sym = n;
+          decl_blk = b;
+        }
+      for (size_t j = 0; j < k; j++)
+        blk_of[n + j] = b;
       n += k;
       if (stop_at == SIZE_MAX)
         {
@@ -414,12 +544,32 @@ run_burst (const uint8_t *code, double fc, double esn0_db, uint32_t seed,
               out->lock_frac = (double)upn / (double)(out->hi - out->lo);
               if (!out->slipped)
                 *last = sy;
+              if (g_burst)
+                burst_turn (syms, blk_of, n, truth, n_truth, &mk, &sy, &mk_end,
+                            &end, out, decl_sym, decl_blk, tlm, id_err);
             }
         }
     }
 
+  if (g_burst)
+    {
+      const double s_blk = (double)PUSH / DP_CCSDS_415_FS;
+      printf ("# turn decl_sym %ld decl_t_s %.6f\n",
+              decl_sym == SIZE_MAX ? -1L : (long)decl_sym,
+              decl_blk == SIZE_MAX ? NAN : (double)decl_blk * s_blk);
+    }
+  if (tcap)
+    {
+      uint64_t dropped = 0;
+      DP_REQUIRE (rx_tlm_capture_finish (tcap, rx, g_tlm_path, &dropped) == 0);
+      printf ("# tlm %s dropped %llu ring_dropped %llu\n", g_tlm_path,
+              (unsigned long long)dropped,
+              (unsigned long long)dp_tlm_dropped (tlm));
+      dp_tlm_destroy (tlm);
+    }
   for (int k = 0; k < DP_S415_N_FLAGS; k++)
     free (fl[k]);
+  free (blk_of);
   free (syms);
   free (blk);
   free (bits);
@@ -770,10 +920,24 @@ spec_rows (const uint8_t *code, int check, int emit)
   return 0;
 }
 
+/* One burst's row of the # burst block. */
+static void
+burst_row (double fc, double es, uint32_t s, const burst_t *bu)
+{
+  printf ("%.1f,%.1f,%u,%.1f,%.2f,%.1f,%zu,%zu,%zu,%zu,%d,%d,%d,"
+          "%ld,%.4f,%lu,%lu,%d,%d,%d\n",
+          fc / 1e9, es, s, bu->carrier_hz, bu->t_track_ms, bu->handover_err_hz,
+          bu->n_out, bu->lock_at, bu->lo, bu->hi, bu->settled, bu->slipped,
+          bu->slip_kind, bu->lag, bu->lock_frac, bu->errors, bu->scored,
+          bu->lock20, bu->unaligned_lock, bu->early_lock);
+}
+
 int
 main (int argc, char **argv)
 {
-  int check = 0, emit = 0, spec_only = 0;
+  int      check = 0, emit = 0, spec_only = 0;
+  double   b_fc = 0.0, b_es = 0.0;
+  uint32_t b_seed = 0;
   for (int i = 1; i < argc; i++)
     {
       check |= strcmp (argv[i], "--check") == 0;
@@ -781,6 +945,15 @@ main (int argc, char **argv)
       spec_only |= strcmp (argv[i], "--spec-only") == 0;
       if (strcmp (argv[i], "--spc") == 0 && i + 1 < argc)
         spec_spc = (unsigned)strtoul (argv[++i], NULL, 10);
+      if (strcmp (argv[i], "--tlm-trace") == 0 && i + 1 < argc)
+        g_tlm_path = argv[++i];
+      if (strcmp (argv[i], "--burst") == 0 && i + 3 < argc)
+        {
+          g_burst = 1;
+          b_fc    = strtod (argv[++i], NULL) * 1e9;
+          b_es    = strtod (argv[++i], NULL);
+          b_seed  = (uint32_t)strtoul (argv[++i], NULL, 10);
+        }
     }
   uint8_t code[DP_CCSDS_415_SF];
   dp_dsss_gold_1023 (code);
@@ -794,6 +967,18 @@ main (int argc, char **argv)
       DP_TEST_END ("validate_async_dsss_receiver_ber --spec-only");
     }
   const double replica_db = replica_loss_db (code, DP_CCSDS_415_SF);
+  DP_REQUIRE (!g_tlm_path || g_burst);
+  if (g_burst)
+    {
+      dp_ber_t      acc;
+      dp_ber_sync_t last;
+      burst_t       bu;
+      dp_ber_init (&acc, 2, DP_BER_TARGET_ERRORS);
+      DP_REQUIRE (run_burst (code, b_fc, b_es, b_seed, &acc, &bu, &last) == 0);
+      burst_row (b_fc, b_es, b_seed, &bu);
+      dp_ber_free (&acc);
+      return 0;
+    }
 
   if (emit)
     printf (
@@ -849,13 +1034,7 @@ main (int argc, char **argv)
                 hi  = bu.hi;
               }
             if (emit)
-              printf ("%.1f,%.1f,%u,%.1f,%.2f,%.1f,%zu,%zu,%zu,%zu,%d,%d,%d,"
-                      "%ld,%.4f,%lu,%lu,%d,%d,%d\n",
-                      fc / 1e9, es, s, bu.carrier_hz, bu.t_track_ms,
-                      bu.handover_err_hz, bu.n_out, bu.lock_at, bu.lo, bu.hi,
-                      bu.settled, bu.slipped, bu.slip_kind, bu.lag,
-                      bu.lock_frac, bu.errors, bu.scored, bu.lock20,
-                      bu.unaligned_lock, bu.early_lock);
+              burst_row (fc, es, s, &bu);
             else
               printf ("  %.1f GHz %4.1f dB seed %3u: carrier %+7.1f Hz, "
                       "track %7.1f ms, hand-over %+6.1f Hz off, lock at "

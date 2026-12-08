@@ -560,6 +560,8 @@ main (int argc, char **argv)
                    "refused: period %zu (%zu octets) does not carry the "
                    "layout its TC frame is placed by\n",
                    k, pd.octets[k]);
+          free (cls);
+          dp_s415_draw_free (&pd);
           return 2;
         }
       for (size_t q = 0; q < len; q++)
@@ -730,6 +732,8 @@ main (int argc, char **argv)
   if (tcap)
     {
       DP_REQUIRE (dp_tlm_capture_close (tcap) == DP_OK);
+      dp_tlm_capture_destroy (tcap);
+      tcap     = NULL;
       FILE *tf = fopen (tlm_path, "rb");
       DP_REQUIRE (tf != NULL);
       size_t got_r;
@@ -1385,5 +1389,9 @@ main (int argc, char **argv)
   free (gq);
   free (gy_x);
   free (gq_x);
+  free (x);
+  free (out);
+  free (lock_j);
+  free (sgn);
   return fail;
 }

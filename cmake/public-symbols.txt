@@ -2205,6 +2205,7 @@ wfm_synth_bit_symbol function
 wfm_synth_bps function
 wfm_synth_cont_dsss_chip function
 wfm_synth_frame_ahead function
+wfm_synth_frames_end function
 wfm_synth_mls_poly function
 wfm_synth_next_symbol function
 wfm_synth_shape function

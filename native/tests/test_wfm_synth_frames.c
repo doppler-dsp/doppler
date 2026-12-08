@@ -1630,6 +1630,87 @@ test_the_overlap_is_a_key_and_its_tail_travels (void)
   return 0;
 }
 
+/* A blob restored into a synth that has already played: the tail the
+   synth's own last frame left is not the blob's, so it must not reach the
+   blob's next frame. The blob is taken before the first step, so nothing
+   is re-rendered on restore, and only the commit can clear the tail. */
+static int
+test_a_restore_into_a_played_synth_leaves_no_stale_tail (void)
+{
+  rend_t                r      = { .key = 7, .refuse_at = -1 };
+  bit_src_t             src    = { .counter = 0 };
+  dp_wfm_synth_state_t *s      = make_synth_ov (&r, &src, OV);
+  const size_t          nbytes = dp_wfm_synth_state_bytes (s);
+  void                 *blob   = malloc (nbytes);
+  DP_REQUIRE (blob != NULL);
+  dp_wfm_synth_get_state (s, blob);
+  float _Complex x[350];
+  dp_wfm_synth_steps (s, x, 250);
+  /* Control: the played synth holds a tail, the thing the restore must not
+     carry into frame 0. */
+  double tail = 0.0;
+  for (size_t k = 0; k < OV; k++)
+    tail = fmax (tail, cabsf (s->symbols[N_OUT + k]));
+  DP_CHECK (tail > 0.01);
+  DP_REQUIRE (dp_wfm_synth_set_state (s, blob) == DP_OK);
+  dp_wfm_synth_steps (s, x, 350);
+  int same = 1;
+  for (size_t t = 0; t < 350; t++)
+    same &= x[t] == expect_ov (t, OV, 7);
+  DP_CHECK (same);
+  free (blob);
+  dp_wfm_synth_destroy (s);
+  return 0;
+}
+
+/* The data ends at a frame boundary, and a source is attached again: the
+   next frame starts as the first one does, with no tail, whether the synth
+   ran straight through or was restored at the end into a synth that had
+   played. The spent frame's bits are not in the blob once the source wrote
+   its end over them, so a carried tail could not be re-rendered; none is
+   carried in either run. */
+static int
+test_a_source_attached_after_the_end_starts_with_no_tail (void)
+{
+  rend_t                ra = { .key = 7, .refuse_at = -1 }, rb = ra;
+  bit_src_t             sa = { .end_after = 2 }, sb = sa;
+  dp_wfm_synth_state_t *a = make_synth_ov (&ra, &sa, OV);
+  dp_wfm_synth_state_t *b = make_synth_ov (&rb, &sb, OV);
+  float _Complex x[300], y[N_OUT];
+  dp_wfm_synth_steps (a, x, 300); /* two frames, then silence */
+  /* b has played frame 0 only, so the tail it holds is frame 0's, not the
+     frame 1 tail a holds: a tail kept by either run shows as a difference */
+  dp_wfm_synth_steps (b, x, 50);
+  const size_t nbytes = dp_wfm_synth_state_bytes (a);
+  void        *blob   = malloc (nbytes);
+  DP_REQUIRE (blob != NULL);
+  dp_wfm_synth_get_state (a, blob);
+  DP_REQUIRE (dp_wfm_synth_set_state (b, blob) == DP_OK);
+  /* the same source, from where the ended one stopped, on both */
+  bit_src_t na = { .counter = 2 * N_BITS, .draws = 2 }, nb = na;
+  DP_REQUIRE (dp_wfm_synth_set_refill (a, src_refill, &na, NULL) == 0);
+  DP_REQUIRE (dp_wfm_synth_set_refill (b, src_refill, &nb, NULL) == 0);
+  dp_wfm_synth_steps (a, x, N_OUT);
+  dp_wfm_synth_steps (b, y, N_OUT);
+  int    same = 1, alone = 1;
+  double moved = 0.0;
+  for (size_t i = 0; i < N_OUT; i++)
+    {
+      same &= x[i] == y[i];
+      /* frame 2 as it renders alone: no tail added */
+      alone &= x[i] == expect_ov (2 * N_OUT + i, 0, 7);
+      /* Control: frame 1's tail, had it been added, moves the samples */
+      moved = fmax (moved, cabsf (x[i] - expect_ov (2 * N_OUT + i, OV, 7)));
+    }
+  DP_CHECK (same);
+  DP_CHECK (alone);
+  DP_CHECK (moved > 0.01);
+  free (blob);
+  dp_wfm_synth_destroy (a);
+  dp_wfm_synth_destroy (b);
+  return 0;
+}
+
 static int
 test_the_overlap_setter_refuses_what_it_cannot_honor (void)
 {
@@ -1698,6 +1779,8 @@ main (void)
   rc |= test_an_overlapped_split_resumes_bit_exactly ();
   rc |= test_the_overlap_is_a_key_and_its_tail_travels ();
   rc |= test_the_overlap_setter_refuses_what_it_cannot_honor ();
+  rc |= test_a_restore_into_a_played_synth_leaves_no_stale_tail ();
+  rc |= test_a_source_attached_after_the_end_starts_with_no_tail ();
   if (rc)
     return 1;
   DP_TEST_END ("wfm_synth_frames");

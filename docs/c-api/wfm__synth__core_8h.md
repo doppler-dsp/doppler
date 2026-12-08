@@ -120,7 +120,8 @@ _Synth component API._ [More...](#detailed-description)
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) float \_Complex | [**wfm\_synth\_bit\_symbol**](#function-wfm_synth_bit_symbol) ([**dp\_wfm\_synth\_state\_t**](structdp__wfm__synth__state__t.md) \* s) <br>_Next symbol from the user bit pattern — one mapping, every M._  |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) int | [**wfm\_synth\_bps**](#function-wfm_synth_bps) (int type) <br>_Bits carried by one symbol of_ `type` _— the_`bps` _an Eb/No needs._ |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) float | [**wfm\_synth\_cont\_dsss\_chip**](#function-wfm_synth_cont_dsss_chip) ([**dp\_wfm\_synth\_state\_t**](structdp__wfm__synth__state__t.md) \* s) <br>_One continuous-DSSS chip:_ `code[n % n_code] ^ data` _, as a BPSK sign._ |
-|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) int | [**wfm\_synth\_frame\_ahead**](#function-wfm_synth_frame_ahead) ([**dp\_wfm\_synth\_state\_t**](structdp__wfm__synth__state__t.md) \* s) <br>_Whether the frames synth has a sample to play, drawing the next frame lazily when the one in play is spent._  |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) int | [**wfm\_synth\_frame\_ahead**](#function-wfm_synth_frame_ahead) ([**dp\_wfm\_synth\_state\_t**](structdp__wfm__synth__state__t.md) \* s) <br> |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) void | [**wfm\_synth\_frames\_end**](#function-wfm_synth_frames_end) ([**dp\_wfm\_synth\_state\_t**](structdp__wfm__synth__state__t.md) \* s, uint8\_t refused) <br>_Whether the frames synth has a sample to play, drawing the next frame lazily when the one in play is spent._  |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) uint64\_t | [**wfm\_synth\_mls\_poly**](#function-wfm_synth_mls_poly) (uint32\_t n) <br>_The MLS primitive polynomial table — pn's, reached by its old name._  |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) float \_Complex | [**wfm\_synth\_next\_symbol**](#function-wfm_synth_next_symbol) ([**dp\_wfm\_synth\_state\_t**](structdp__wfm__synth__state__t.md) \* s) <br>_Pull the next constellation symbol from the active shaped source._  |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) void | [**wfm\_synth\_shape**](#function-wfm_synth_shape) ([**dp\_wfm\_synth\_state\_t**](structdp__wfm__synth__state__t.md) \* s, float \_Complex \* out, size\_t m, float \_Complex \* syms) <br>_Produce_ `m` _polyphase-shaped baseband samples into_`out` _._ |
@@ -2111,10 +2112,26 @@ The chip as a BPSK level: +1.0f for `code ^ data == 0`, -1.0f for 1, or 0.0f (si
 
 ### function wfm\_synth\_frame\_ahead 
 
-_Whether the frames synth has a sample to play, drawing the next frame lazily when the one in play is spent._ 
 ```C++
 JM_FORCEINLINE int wfm_synth_frame_ahead (
     dp_wfm_synth_state_t * s
+) 
+```
+
+
+
+
+<hr>
+
+
+
+### function wfm\_synth\_frames\_end 
+
+_Whether the frames synth has a sample to play, drawing the next frame lazily when the one in play is spent._ 
+```C++
+JM_FORCEINLINE void wfm_synth_frames_end (
+    dp_wfm_synth_state_t * s,
+    uint8_t refused
 ) 
 ```
 
@@ -2134,8 +2151,22 @@ The sibling of [**wfm\_synth\_bit\_ahead()**](wfm__synth__core_8h.md#function-wf
 
 **Returns:**
 
-1 if a sample remains (the cursor at it), or 0: the data has ended. 
+1 if a sample remains (the cursor at it), or 0: the data has ended.
 
+
+Latch the end of a frames synth's data, and drop the tail.
+
+
+Silence follows the end, so the spent frame's tail is never played, and a source attached again starts its first frame as the synth's first frame starts: with no tail. The spent frame's bits may be gone (a source writes its end over them), so a tail kept past the end could not be re-rendered from a blob; none is kept, in a straight run or a restored one.
+
+
+
+
+**Parameters:**
+
+
+* `s` a type=frames synth. 
+* `refused` 1 if the renderer refused the frame, else 0. 
 
 
 

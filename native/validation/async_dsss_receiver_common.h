@@ -114,7 +114,9 @@ blocks_for (size_t samples)
    call: the first time dp_async_dsss_receiver_get_polarity_known() reads 1
    after a call, `*decl` takes `n_before`, the outputs delivered BEFORE that
    call, and the poll returns 1. `*decl` is SIZE_MAX until then, and the
-   caller resets it to SIZE_MAX to watch a new stream.
+   caller resets it to SIZE_MAX to watch a new stream: a new track follows
+   dp_async_dsss_receiver_reset(), which clears polarity_known (pinned by
+   neither a test nor the getter's doc yet: #3624).
 
    Why the call's start. The receiver flips the output that completes its
    window and every output after it, inside the call that declares

@@ -714,9 +714,86 @@ test_frame_tail (int standard)
   return 0;
 }
 
+/* Every row of both bandwidth tables, as the TS prints it, and the
+   bandwidths neither holds:
+   - LTE: TS 36.101 V20.1.0 (~/refs/3gpp/36101-k10), Table 5.6-1,
+     N_RB 6/15/25/50/75/100 at 1.4/3/5/10/15/20 MHz.
+   - NR: TS 38.101-1 V20.1.0 (~/refs/3gpp/38101-1-k10), Table 5.3.2-1, the
+     15 kHz row, 25/35/52/79/106/133/160/188/216/242/270 at
+     5/7/10/15/20/25/30/35/40/45/50 MHz. Its 3 MHz entry (15) is read as
+     not held: 15 blocks cannot carry the 20-block SS/PBCH block. Above
+     50 MHz the row is N/A.
+   The default transform beside each is the smallest power of two, at least
+   128, above 12 n_rb (LTE, DC empty) or at 12 n_rb (NR). */
+static void
+test_the_bandwidth_tables (void)
+{
+  static const struct
+  {
+    int      std;
+    double   bw;
+    uint32_t n_rb, n_fft;
+  } row[] = {
+    { CELLULAR_LTE, 1.4e6, 6u, 128u },  { CELLULAR_LTE, 3e6, 15u, 256u },
+    { CELLULAR_LTE, 5e6, 25u, 512u },   { CELLULAR_LTE, 10e6, 50u, 1024u },
+    { CELLULAR_LTE, 15e6, 75u, 1024u }, { CELLULAR_LTE, 20e6, 100u, 2048u },
+    { CELLULAR_NR, 5e6, 25u, 512u },    { CELLULAR_NR, 7e6, 35u, 512u },
+    { CELLULAR_NR, 10e6, 52u, 1024u },  { CELLULAR_NR, 15e6, 79u, 1024u },
+    { CELLULAR_NR, 20e6, 106u, 2048u }, { CELLULAR_NR, 25e6, 133u, 2048u },
+    { CELLULAR_NR, 30e6, 160u, 2048u }, { CELLULAR_NR, 35e6, 188u, 4096u },
+    { CELLULAR_NR, 40e6, 216u, 4096u }, { CELLULAR_NR, 45e6, 242u, 4096u },
+    { CELLULAR_NR, 50e6, 270u, 4096u },
+  };
+  for (size_t k = 0; k < sizeof row / sizeof *row; k++)
+    {
+      const uint32_t n_rb
+          = dp_cellular_n_rb_for_bandwidth (row[k].std, row[k].bw);
+      if (n_rb != row[k].n_rb)
+        DP_TEST_ERR ("std %d at %g Hz: n_rb %u, want %u", row[k].std,
+                     row[k].bw, n_rb, row[k].n_rb);
+      DP_CHECK (n_rb == row[k].n_rb);
+      const uint32_t n_fft = dp_cellular_n_fft_default (row[k].std, n_rb);
+      if (n_fft != row[k].n_fft)
+        DP_TEST_ERR ("std %d at %u RB: n_fft %u, want %u", row[k].std, n_rb,
+                     n_fft, row[k].n_fft);
+      DP_CHECK (n_fft == row[k].n_fft);
+    }
+  /* bandwidths neither table holds: another standard's, between rows, past
+     the last, NR's 3 MHz and 60 MHz, none, negative, and a standard that is
+     neither */
+  static const struct
+  {
+    int    std;
+    double bw;
+  } off[] = {
+    { CELLULAR_LTE, 7e6 },
+    { CELLULAR_LTE, 2e6 },
+    { CELLULAR_LTE, 25e6 },
+    { CELLULAR_LTE, 0.0 },
+    { CELLULAR_LTE, -5e6 },
+    { CELLULAR_NR, 1.4e6 },
+    { CELLULAR_NR, 3e6 },
+    { CELLULAR_NR, 12e6 },
+    { CELLULAR_NR, 60e6 },
+    { CELLULAR_NR, 0.0 },
+    { 2, 20e6 },
+    { -1, 20e6 },
+  };
+  for (size_t k = 0; k < sizeof off / sizeof *off; k++)
+    {
+      const uint32_t n_rb
+          = dp_cellular_n_rb_for_bandwidth (off[k].std, off[k].bw);
+      if (n_rb != 0u)
+        DP_TEST_ERR ("std %d at %g Hz: n_rb %u, want 0", off[k].std, off[k].bw,
+                     n_rb);
+      DP_CHECK (n_rb == 0u);
+    }
+}
+
 int
 main (void)
 {
+  test_the_bandwidth_tables ();
   test_gold3gpp ();
   test_rs_sequence ();
   test_mapper ();

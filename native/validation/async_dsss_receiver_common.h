@@ -29,11 +29,15 @@
 #include "doppler/async_dsss_receiver/async_dsss_receiver_core.h"
 #include "doppler/awgn/awgn_core.h"
 #include "doppler/clib_common.h"
+#include "doppler/dp_tlm_capture/dp_tlm_capture_core.h"
 #include "dp_rng_test.h"
 #include <math.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 #define SF 1023u
 #define SPC 2u
@@ -145,6 +149,59 @@ rx_note_declaration (const dp_async_dsss_receiver_state_t *rx, size_t *decl,
     return 0;
   *decl = n_before;
   return 1;
+}
+
+/* The lock rules the receiver decides by, read from the receiver at the end
+   of a run, beside a --tlm-trace capture as <path>-rules. The capture's
+   sidecar has no field for them, so they are their own file. */
+static inline int
+rx_tlm_rules_write (const dp_async_dsss_receiver_state_t *rx, const char *path)
+{
+  const size_t n    = strlen (path) + 7;
+  char        *name = dp_xmalloc (n);
+  (void)snprintf (name, n, "%s-rules", path);
+  FILE *f = fopen (name, "w");
+  if (!f)
+    {
+      free (name);
+      return 1;
+    }
+  const struct
+  {
+    const char       *rule;
+    const char       *probe;
+    dp_lockdet_rule_t r;
+  } rows[] = {
+    { "sym", "rx.sym.lock", dp_async_dsss_receiver_get_sym_lock_rule (rx) },
+    { "car", "rx.car.lock", dp_async_dsss_receiver_get_car_lock_rule (rx) },
+    { "code", "rx.code.lock", dp_async_dsss_receiver_get_code_lock_rule (rx) },
+    { "demod", "rx.demod.lock",
+      dp_async_dsss_receiver_get_demod_lock_rule (rx) },
+    { "demod_sync", "rx.demod.sync.lock",
+      dp_async_dsss_receiver_get_demod_sync_lock_rule (rx) },
+  };
+  (void)fprintf (f, "rule,probe,up_thresh,down_thresh,n_up,n_down\n");
+  for (size_t i = 0; i < sizeof rows / sizeof rows[0]; i++)
+    (void)fprintf (f, "%s,%s,%.17g,%.17g,%u,%u\n", rows[i].rule, rows[i].probe,
+                   rows[i].r.up_thresh, rows[i].r.down_thresh, rows[i].r.n_up,
+                   rows[i].r.n_down);
+  free (name);
+  return fclose (f) == 0 ? 0 : 1;
+}
+
+/* A --tlm-trace capture's end: close it (DP_OK means nothing was lost),
+   destroy it and write the lock rules beside it as <path>-rules. Returns 0
+   when all three succeed; the records the ring dropped go to *dropped. */
+static inline int
+rx_tlm_capture_finish (dp_tlm_capture_t                     *cap,
+                       const dp_async_dsss_receiver_state_t *rx,
+                       const char *path, uint64_t *dropped)
+{
+  const int rc = dp_tlm_capture_close (cap);
+  if (dropped)
+    *dropped = dp_tlm_capture_dropped (cap);
+  dp_tlm_capture_destroy (cap);
+  return rc == DP_OK && rx_tlm_rules_write (rx, path) == 0 ? 0 : 1;
 }
 
 #endif /* ASYNC_DSSS_RECEIVER_COMMON_H */

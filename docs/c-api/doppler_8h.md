@@ -24,6 +24,7 @@
 * `#include "doppler/f32_buffer/f32_buffer_core.h"`
 * `#include "doppler/f64_buffer/f64_buffer_core.h"`
 * `#include "doppler/i16_buffer/i16_buffer_core.h"`
+* `#include "doppler/cellular/cellular_core.h"`
 * `#include "doppler/conv_enc/conv_enc_core.h"`
 * `#include "doppler/viterbi/viterbi_core.h"`
 * `#include "doppler/rs_codec/rs_codec_core.h"`

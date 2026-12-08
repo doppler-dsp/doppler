@@ -95,6 +95,8 @@ Here is a list of all files with brief descriptions:
                 * **file** [**ccsds\_tm.h**](ccsds__tm_8h.md) _CCSDS TM channel coding — the transforms a transfer frame passes through on its way to symbols._     
                 * **file** [**ccsds\_tm\_frame.h**](ccsds__tm__frame_8h.md) _The CCSDS frame assembler — where the ASM goes, and the one place the stages' disagreements about what they cover become visible._     
                 * **file** [**ccsds\_tm\_rs.h**](ccsds__tm__rs_8h.md) _CCSDS Reed-Solomon (255,223) — the outer code as a CONFIGURATION, and the conventions that only a published value catches._     
+            * **dir** [**cellular**](dir_feb6daa47ccb71b2314a3b4965a71c8d.md)     
+                * **file** [**cellular\_core.h**](cellular__core_8h.md) _LTE and NR downlink carriers as layouts over the OFDM modulator, and 3GPP's pseudo-random sequence._     
             * **dir** [**cic**](dir_b18ea702eaae2e8004fd6583c8b1e641.md)     
                 * **file** [**cic\_core.h**](cic__core_8h.md) _CIC decimation filter — CIC\_N stages, one-sample combs, an integer pipeline in CIC\_REG\_BITS-bit registers._     
             * **dir** [**coding**](dir_69d8a89cba5242a3dfe9624bc2e7c6f6.md)     

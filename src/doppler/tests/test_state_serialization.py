@@ -46,6 +46,7 @@ from doppler.acquire import (
 from doppler.agc import AGC
 from doppler.analyzer import Specan
 from doppler.arith import AccQ8, AccQ15
+from doppler.cellular import Gold3gpp
 from doppler.coding import ConvEncoder, Viterbi
 from doppler.correlation import Correlator
 from doppler.cvt import (
@@ -590,6 +591,16 @@ CASES: dict[str, tuple[Callable[[], Any], _Feed]] = {
     ),
     "Gold": (
         lambda: Gold(),
+        lambda o, seg: np.array(o.generate(len(seg))),
+    ),
+    # c_init = 0 holds register B at zero for good (gold's set_state admits
+    # it from a zero seed); 247819 is a CRS c_init (cellular_core.h).
+    "Gold3gpp (c_init=0)": (
+        lambda: Gold3gpp(c_init=0),
+        lambda o, seg: np.array(o.generate(len(seg))),
+    ),
+    "Gold3gpp": (
+        lambda: Gold3gpp(c_init=247819),
         lambda o, seg: np.array(o.generate(len(seg))),
     ),
     # Tracking loops — carrier loops take complex baseband; LoopFilter takes a

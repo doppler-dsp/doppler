@@ -1,0 +1,141 @@
+# cellular -- LTE and NR downlink carriers as layouts over Ofdm.
+#
+# docs/design/cellular.md is the plan: one object, Downlink, with the
+# standard an argument; it builds a radio frame's layout onto an Ofdm, as
+# dp_wlan_layout does, and maps bits to the points it takes. Stateless: a
+# pure function of its configuration and the bits, so no state blob.
+[cellular]
+arg_type = "void"
+return_type = "void"
+mutable = "false"
+no_state = "true"
+no_step = "true"
+class_name = "Downlink"
+create_error = "ValueError"
+create_fn = "dp_cellular_create"
+# the sentence names the argument that failed
+create_why = true
+create_error_message = "the Downlink is refused"
+depends_on = [
+    { name = "ofdm", link = true },
+    { name = "gold", link = true },
+    { name = "pn", link = true },
+    { name = "fft", link = true },
+    # the C test's control: the library's QAM labels are not 3GPP's
+    { name = "mpsk", test_only = true },
+]
+fragment = "generated"
+
+[[cellular.init_params]]
+name = "standard"
+type = "string_enum:lte,nr"
+default = "lte"
+doc = "`lte` (TS 36.211) or `nr` (TS 38.211, 15 kHz, normal prefix)."
+
+[[cellular.init_params]]
+name = "n_rb"
+type = "uint32_t"
+default = "0"
+doc = "Resource blocks the carrier occupies: LTE 6 to 110; NR 20 to 270, from the first carrier its 20-block SS/PBCH block fits. 0 (the default) is the standard's 20 MHz carrier, 100 for LTE and 106 for NR."
+
+[[cellular.init_params]]
+name = "cell_id"
+type = "uint32_t"
+default = "0"
+doc = "N_ID^cell: LTE 0 to 503, NR 0 to 1007. Selects the reference signal's sequence and shift and the primary sync signal's root."
+
+[[cellular.init_params]]
+name = "constellation"
+type = "string_enum:qpsk,qam16,qam64,qam256"
+default = "qam64"
+doc = "The payload's constellation, the same on every resource block."
+
+[[cellular.init_params]]
+name = "n_fft"
+type = "uint32_t"
+default = "0"
+doc = "The transform length; the sample rate is `n_fft * 15 kHz`. A multiple of 128 holding the occupied subcarriers. 0 (the default) is the smallest power of two that holds them: 2048 (30.72 MHz) at 100 or 106 resource blocks."
+
+[[cellular.init_params]]
+name = "control_symbols"
+type = "uint32_t"
+default = "0"
+doc = "OFDM symbols of control region at the start of each subframe, carried as QPSK stand-ins: 1 to 3. 0 (the default) is LTE's 2 or NR's 1."
+
+[[cellular.init_params]]
+name = "window"
+type = "uint32_t"
+default = "0"
+doc = "The cross-fade at each OFDM symbol boundary in samples, as `Ofdm`'s; no longer than the shortest prefix. 0 (the default) is none."
+
+[[cellular.methods]]
+name = "points"
+doc = "A radio frame's points in the order its layout takes them, symbol by symbol and by ascending subcarrier, fixed entries excluded: the points `Ofdm` modulates. From `data_bits` payload bits, one an element. Refuses with `ValueError` naming why."
+arg_type = "uint8_t"
+return_type = "float _Complex"
+fn = "dp_cellular_points"
+why = true
+error = "ValueError"
+error_message = "the payload is not data_bits bits of 0 and 1"
+max_out_fn = "dp_cellular_points_max_out"
+variable_output = true
+pass_capacity = true
+count_type = "int64_t"
+error_negative = true
+
+[[cellular.methods]]
+name = "frame"
+doc = "A radio frame's samples, `frame_len` complex64 at `fs`, from `data_bits` payload bits (one per element). Refuses with `ValueError` naming why."
+arg_type = "uint8_t"
+return_type = "float _Complex"
+fn = "dp_cellular_frame"
+why = true
+error = "ValueError"
+error_message = "the payload is not data_bits bits of 0 and 1"
+max_out_fn = "dp_cellular_frame_max_out"
+variable_output = true
+pass_capacity = true
+count_type = "int64_t"
+error_negative = true
+
+[[cellular.properties]]
+name = "data_bits"
+type = "size_t"
+field = true
+doc = "Payload bits a radio frame takes: every resource element that is not a reference or sync signal, at the constellation's bits, and stand-ins at QPSK's 2."
+
+[[cellular.properties]]
+name = "frame_len"
+type = "size_t"
+field = true
+doc = "Samples in a radio frame, `fs * 10 ms`."
+
+[[cellular.properties]]
+name = "fs"
+type = "double"
+field = true
+doc = "The sample rate in Hz, `n_fft * 15 kHz`."
+
+[[cellular.properties]]
+name = "n_rb"
+type = "uint32_t"
+field = true
+doc = "Resource blocks, the default resolved: 100 for LTE and 106 for NR when 0 was given."
+
+[[cellular.properties]]
+name = "n_fft"
+type = "uint32_t"
+field = true
+doc = "The transform length, the default resolved: the smallest power of two, at least 128, that holds the occupied subcarriers when 0 was given."
+
+[[cellular.properties]]
+name = "control_symbols"
+type = "uint32_t"
+field = true
+doc = "The control region's OFDM symbols, the default resolved: LTE's 2 or NR's 1 when 0 was given."
+
+[[cellular.properties]]
+name = "n_points"
+type = "size_t"
+field = true
+doc = "Points a radio frame takes, the length `points` returns: the payload and stand-in resource elements."

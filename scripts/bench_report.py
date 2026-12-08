@@ -702,6 +702,7 @@ MODULE_FAMILY = {
     "mpsk": "wfm",
     "ofdm": "wfm",
     "wlan": "wfm",
+    "cellular": "wfm",
     "impairment": "wfm",
     "cvt": "data",
     "accumulator": "data",

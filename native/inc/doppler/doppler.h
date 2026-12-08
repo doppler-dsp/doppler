@@ -52,6 +52,8 @@
 
 #include "doppler/i16_buffer/i16_buffer_core.h"
 
+#include "doppler/cellular/cellular_core.h"
+
 #include "doppler/conv_enc/conv_enc_core.h"
 
 #include "doppler/viterbi/viterbi_core.h"

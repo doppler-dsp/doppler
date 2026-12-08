@@ -98,3 +98,6 @@ i16_buffer
 # no mutator, and every builder is a pure function of its arguments: nothing
 # runs between calls, so there is nothing to checkpoint.
 wlan
+# LTE/NR downlink builder -- a pure function of its configuration and the
+# bits: each frame() starts its Ofdm at the radio frame's first symbol.
+cellular

@@ -1653,6 +1653,41 @@ definition = "One Wlan.n_sym call for a 1500-octet PSDU: the arithmetic plus the
 domain = "call"
 count = 1
 
+["c:cellular::frame[lte,100rb]"]
+name = "LTE 20 MHz radio frame"
+unit = "frame"
+definition = "dp_cellular_frame: one 10 ms LTE radio frame at 100 resource blocks and 64-QAM (307,200 samples at 30.72 MHz), the points mapped from 865,344 payload bits and modulated through the layout; read in payload bits per second."
+domain = "bit"
+count = 865344
+
+["c:cellular::frame[nr,106rb]"]
+name = "NR 20 MHz radio frame"
+unit = "frame"
+definition = "dp_cellular_frame: one 10 ms NR radio frame at 15 kHz, 106 resource blocks and 64-QAM (307,200 samples at 30.72 MHz), the points mapped from 975,806 payload bits and modulated through the layout; read in payload bits per second."
+domain = "bit"
+count = 975806
+
+["c:cellular::frame[nr,270rb]"]
+name = "NR 50 MHz radio frame, 256-QAM"
+unit = "frame"
+definition = "dp_cellular_frame: one 10 ms NR radio frame at 15 kHz, 270 resource blocks and 256-QAM (614,400 samples at 61.44 MHz), the points mapped from 3,299,486 payload bits and modulated through the layout; read in payload bits per second."
+domain = "bit"
+count = 3299486
+
+["c:cellular::points[nr,106rb]"]
+name = "NR 20 MHz radio frame's points"
+unit = "frame"
+definition = "dp_cellular_points: the 171,583 constellation points of an NR radio frame at 106 resource blocks and 64-QAM, mapped from 975,806 payload bits by 3GPP's mapper, without the modulator; read in payload bits per second."
+domain = "bit"
+count = 975806
+
+["c:cellular::create[nr,106rb]"]
+name = "Cellular downlink setup"
+unit = "create"
+definition = "dp_cellular_create then dp_cellular_destroy at NR's 20 MHz carrier (106 resource blocks): the grid, the reference and sync sequences and the Ofdm's fixed entries built, paid once per object."
+domain = "call"
+count = 1
+
 ["py:cellular::test_bench_frame[lte100]"]
 name = "LTE 20 MHz radio frame, from Python"
 unit = "call"

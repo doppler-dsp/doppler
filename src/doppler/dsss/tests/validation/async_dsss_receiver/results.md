@@ -84,12 +84,12 @@ The dropout over more draws, committed and rendered, never re-run on a push: up 
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 2.2 GHz | 4 dB | 0 of 1 (0.00 to 0.79) | 1.83e-02 | 1.56e-02 to 2.14e-02 | 1.25e-02 | 0.60 dB (0.34 to 0.88) | 0.39 dB (replica), remainder unattributed | 1 of 1 | 14,601 | +0.35 dB | 3.57 dB |
 | 2.2 GHz | 5 dB | 0 of 2 (0.00 to 0.66) | 9.66e-03 | 8.27e-03 to 1.12e-02 | 5.95e-03 | 0.63 dB (0.42 to 0.84) | 0.39 dB (replica), remainder unattributed | 2 of 2 | 29,202 | +0.49 dB | 4.50 dB |
-| 2.2 GHz | 6 dB | 0 of 3 (0.00 to 0.56) | 4.64e-03 | 3.86e-03 to 5.55e-03 | 2.39e-03 | 0.70 dB (0.50 to 0.92) | 0.39 dB (replica), remainder unattributed | 3 of 3 | 43,546 | +0.55 dB | 5.44 dB |
-| 2.2 GHz | 7 dB | 0 of 8 (0.00 to 0.32) | 1.75e-03 | 1.46e-03 to 2.09e-03 | 7.73e-04 | 0.70 dB (0.54 to 0.87) | 0.39 dB (replica), remainder unattributed | 8 of 8 | 115,909 | +0.59 dB | 6.42 dB |
+| 2.2 GHz | 6 dB | 0 of 3 (0.00 to 0.56) | 4.62e-03 | 3.84e-03 to 5.53e-03 | 2.39e-03 | 0.70 dB (0.49 to 0.91) | 0.39 dB (replica), remainder unattributed | 3 of 3 | 43,519 | +0.55 dB | 5.44 dB |
+| 2.2 GHz | 7 dB | 0 of 8 (0.00 to 0.32) | 1.74e-03 | 1.45e-03 to 2.08e-03 | 7.73e-04 | 0.70 dB (0.53 to 0.87) | 0.39 dB (replica), remainder unattributed | 8 of 8 | 115,385 | +0.59 dB | 6.43 dB |
 | 2.8 GHz | 4 dB | 0 of 1 (0.00 to 0.79) | 2.01e-02 | 1.73e-02 to 2.33e-02 | 1.25e-02 | 0.77 dB (0.51 to 1.04) | 0.39 dB (replica), remainder unattributed | 1 of 1 | 14,474 | +0.50 dB | 3.31 dB |
-| 2.8 GHz | 5 dB | 0 of 2 (0.00 to 0.66) | 9.97e-03 | 8.56e-03 to 1.16e-02 | 5.95e-03 | 0.67 dB (0.46 to 0.89) | 0.39 dB (replica), remainder unattributed | 2 of 2 | 29,076 | +0.52 dB | 4.44 dB |
-| 2.8 GHz | 6 dB | 0 of 4 (0.00 to 0.49) | 4.40e-03 | 3.73e-03 to 5.16e-03 | 2.39e-03 | 0.64 dB (0.46 to 0.83) | 0.39 dB (replica), remainder unattributed | 4 of 4 | 57,767 | +0.56 dB | 5.47 dB |
-| 2.8 GHz | 7 dB | 0 of 9 (0.00 to 0.30) | 1.71e-03 | 1.44e-03 to 2.03e-03 | 7.73e-04 | 0.68 dB (0.52 to 0.84) | 0.39 dB (replica), remainder unattributed | 9 of 9 | 129,881 | +0.58 dB | 6.48 dB |
+| 2.8 GHz | 5 dB | 0 of 2 (0.00 to 0.66) | 9.90e-03 | 8.49e-03 to 1.15e-02 | 5.95e-03 | 0.66 dB (0.45 to 0.88) | 0.39 dB (replica), remainder unattributed | 2 of 2 | 28,983 | +0.52 dB | 4.44 dB |
+| 2.8 GHz | 6 dB | 0 of 4 (0.00 to 0.49) | 4.44e-03 | 3.77e-03 to 5.20e-03 | 2.39e-03 | 0.66 dB (0.47 to 0.84) | 0.39 dB (replica), remainder unattributed | 4 of 4 | 57,674 | +0.56 dB | 5.47 dB |
+| 2.8 GHz | 7 dB | 0 of 9 (0.00 to 0.30) | 1.70e-03 | 1.43e-03 to 2.02e-03 | 7.73e-04 | 0.68 dB (0.52 to 0.84) | 0.39 dB (replica), remainder unattributed | 9 of 9 | 129,752 | +0.58 dB | 6.47 dB |
 
 
 ![BER against the bound](ber.png)
@@ -155,8 +155,8 @@ The 3.069 Mcps point's arrival, EVM, dropout and false-lock limits retired with 
 
 | verdict | claim |
 |---|---|
-| PASS | [2.8 GHz 7 dB] the error rate is a result: settled, aligned, 223 errors, and its EVM, M2M4 and theory cross-checks agree |
-| PASS | [2.8 GHz 7 dB] the error rate is not below the BPSK bound (its interval's upper limit, 2.03e-03, reaches 7.73e-04) |
+| PASS | [2.8 GHz 7 dB] the error rate is a result: settled, aligned, 222 errors, and its EVM, M2M4 and theory cross-checks agree |
+| PASS | [2.8 GHz 7 dB] the error rate is not below the BPSK bound (its interval's upper limit, 2.02e-03, reaches 7.73e-04) |
 | PASS | [2.8 GHz 7 dB] no burst slipped: each ends aligned as it started (a link works only with no slip and its end in sync, the owner's rule) |
 | PASS | [2.8 GHz 7 dB] every one of 9 bursts is handed over inside the carrier loop's reliable pull-in, 30 Hz, and none fails to settle |
 
@@ -165,4 +165,4 @@ The 3.069 Mcps point's arrival, EVM, dropout and false-lock limits retired with 
 
 - **6 findings**, 3 of them gaps or confirmed defects: F2, F3, F4
 - **4/4 limits** hold
-- Raw run: `data/dropout.csv`, `data/ramp.csv`, `data/code_lock.csv` and `data/code_lock_terms.csv` (the lock harness; the last two are the code lock's statistic against the detection model and its signal and noise terms, #3134), `data/ber.csv`, `data/burst.csv` and `data/spec.csv` (the error-rate harness) -- the two harnesses' `--check --emit` blocks; `data/sweep.txt`, `data/ber_sweep.txt` and `data/loss_sweep.txt` -- the three harnesses' full sweeps; `data/window_comparison.txt` -- the error-rate harness's `--window-comparison`, both carrier windows paired at the 4 dB floor, the measurement the owner's decision on the code-period window rests on (measured with the Gardner timing detector, before DTTL); `data/pullin_windows.txt` -- the pull-in harness's `--windows 25` on the bank as built. The full sweeps ran on swiftgo-ai9465 at 215086d6a (`data/sweep_provenance.txt`).
+- Raw run: `data/dropout.csv`, `data/ramp.csv`, `data/code_lock.csv` and `data/code_lock_terms.csv` (the lock harness; the last two are the code lock's statistic against the detection model and its signal and noise terms, #3134), `data/ber.csv`, `data/burst.csv` and `data/spec.csv` (the error-rate harness) -- the two harnesses' `--check --emit` blocks; `data/sweep.txt`, `data/ber_sweep.txt` and `data/loss_sweep.txt` -- the three harnesses' full sweeps; `data/window_comparison.txt` -- the error-rate harness's `--window-comparison`, both carrier windows paired at the 4 dB floor, the measurement the owner's decision on the code-period window rests on (measured with the Gardner timing detector, before DTTL); `data/pullin_windows.txt` -- the pull-in harness's `--windows 25` on the bank as built. The full sweeps ran on swiftgo-ai9465 at d2f6956d8 (`data/sweep_provenance.txt`).

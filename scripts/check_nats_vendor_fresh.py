@@ -40,7 +40,9 @@ Linux only: CI runs it on the Linux legs, and the symlinked-compiler seed
 is a POSIX construction. It skips elsewhere, saying so.
 
 Usage:  python3 scripts/check_nats_vendor_fresh.py --build-dir DIR
-            [--protect DIR] [--root DIR] [--cmake CMAKE]
+            [--protect DIR] [--root DIR] [--cmake CMAKE] [--require-premise]
+CI passes --require-premise (make NATS_REQUIRE_PREMISE=1): a cmake that keeps
+the -D then fails the job instead of printing "premise absent" and passing.
 """
 
 from __future__ import annotations
@@ -157,6 +159,16 @@ def seed(cmake: str, root: Path, into: Path, cc: Path) -> None:
         raise SystemExit("nats-vendor-fresh: could not seed a vendor cache")
 
 
+def gate_result(build_rc: int, wrong: dict[str, tuple[str, str]]) -> int:
+    """0 only when the vendor build succeeded and kept every option.
+
+    A lost option fails the gate whatever the premise says: the premise
+    decides whether the stale state was made, never whether the options
+    held. Split out so the tests pin this decision directly.
+    """
+    return 0 if build_rc == 0 and not wrong else 1
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--build-dir", type=Path, required=True)
@@ -165,6 +177,10 @@ def main() -> int:
     # a throwaway tree, so a refusal can be proven without risking this one.
     ap.add_argument("--root", type=Path, default=ROOT)
     ap.add_argument("--cmake", default="cmake")
+    # CI passes this. Without it, a cmake that keeps the -D is a printed
+    # fact; with it, that same fact fails the job, so a runner whose cmake
+    # upgrade makes the gate vacuous turns CI red instead of staying green.
+    ap.add_argument("--require-premise", action="store_true")
     a = ap.parse_args()
 
     if not sys.platform.startswith("linux"):
@@ -187,13 +203,25 @@ def main() -> int:
         shutil.rmtree(build)  # ours: marked, inside the repo, unprotected
     (build / "alias").mkdir(parents=True)
     (build / MARKER).write_text("made by check_nats_vendor_fresh.py\n")
+    try:
+        return _check(a, build, cc, want)
+    finally:
+        # Every exit path, a failed seed or build included: the tree left
+        # behind made make coverage fail on it (#3587).
+        shutil.rmtree(build, ignore_errors=True)
+
+
+def _check(
+    a: argparse.Namespace, build: Path, cc: Path, want: dict[str, str]
+) -> int:
+    """The gate's work, inside the scratch dir `main` removes afterwards."""
     alias = build / "alias" / cc.name
     alias.symlink_to(cc.resolve())
 
     # 2. The positive control: does THIS cmake drop options on a compiler
     # change? Same seed, then the real path plus a sentinel.
     seed(a.cmake, a.root, build / "control", alias)
-    subprocess.run(
+    control_run = subprocess.run(
         [
             a.cmake,
             "-S",
@@ -209,16 +237,54 @@ def main() -> int:
         text=True,
     )
     control = build / "control" / "CMakeCache.txt"
-    kept = SENTINEL in cache_values(
-        control.read_text(encoding="utf-8") if control.exists() else ""
+    # The control reached the compiler change only if its cache now names the
+    # compiler it was configured with. Configure can exit 1 on that very
+    # change: cmake deletes the cache, re-runs configure WITHOUT the -D
+    # values, and the defaults it falls back on (TLS, streaming) can fail
+    # (CI's image has no OpenSSL). So the exit code does not decide. The
+    # cache does: a cache that names the new compiler and lacks the sentinel
+    # is the stale state itself, reproduced (#3603, measured on CI's image).
+    cache = (
+        cache_values(control.read_text(encoding="utf-8"))
+        if control.exists()
+        else {}
     )
-    if kept:
+    if cache.get("CMAKE_C_COMPILER") != str(cc):
         print(
-            "nats-vendor-fresh: premise not reproduced -- this cmake kept a "
-            "-D across a compiler change, so the stale state #1936 needs "
-            "was not made and the check below would prove nothing"
+            "nats-vendor-fresh: the positive control never reached the "
+            f"compiler change (cmake exit {control_run.returncode}, no cache "
+            "naming the compiler), so the premise is unknown"
         )
         return 1
+    if SENTINEL in cache:
+        # A cmake that KEEPS the -D has no defect to reproduce: the stale
+        # state #1936 describes cannot be made on it. It must also configure,
+        # since a sentinel kept beside a failed configure is not a fact.
+        if control_run.returncode != 0:
+            print(
+                "nats-vendor-fresh: the positive control kept the sentinel "
+                f"but exited {control_run.returncode}, so the premise is "
+                "unknown"
+            )
+            return 1
+        print(
+            "nats-vendor-fresh: premise absent -- this cmake keeps a -D "
+            "across a compiler change, so the stale state (#1936) is not "
+            "made here; the options are still checked below"
+        )
+        if a.require_premise:
+            print(
+                "nats-vendor-fresh: --require-premise: failing, because a "
+                "gate that cannot make its defect proves nothing on this "
+                "cmake (#3587). Pin cmake, or retire the gate as a decision"
+            )
+            return 1
+    else:
+        print(
+            "nats-vendor-fresh: premise reproduced -- this cmake dropped a -D "
+            "across a compiler change (control exit "
+            f"{control_run.returncode}), so the stale state (#1936) is made"
+        )
 
     # 1 and 3. The stale vendor cache, then the real build. `-o
     # compile_commands.json`: the root link is not this gate's to re-point.
@@ -248,12 +314,11 @@ def main() -> int:
         for k, v in want.items()
         if have.get(k) != v
     }
-    if run.returncode == 0 and not wrong:
+    if gate_result(run.returncode, wrong) == 0:
         print(
             "nats-vendor-fresh: after a compiler change the vendor kept all "
-            f"{len(want)} of doppler's options (premise reproduced first)"
+            f"{len(want)} of doppler's options"
         )
-        shutil.rmtree(build)
         return 0
     print(
         "nats-vendor-fresh: the vendored nats.c lost doppler's options "

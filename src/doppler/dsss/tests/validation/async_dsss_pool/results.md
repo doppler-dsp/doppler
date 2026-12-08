@@ -59,7 +59,7 @@ Two header figures are a measurement rather than a test claim: the group size, A
 
 A 60 dB-Hz emitter A; once receiver 0 tracks it with code lock, receiver 1 is seeded by hand on A's 167-chip Gold sidelobe and on A's carrier plus k image spacings, then run 10 s with `lost_confirm_s` 2.0. Each draw ends released by the ghost rule, freed by the loss release, or held. `on an image` counts the draws whose ghost ended a whole nonzero number of spacings off A (within the harness's 40 Hz), where the rule can act; the fine hand-over carries the rest to A's own carrier, k = 0 (the design page, section 8.2).
 
-**The record is one machine's sample**, taken on aarch64 (Qualcomm, WSL2), GCC 15.2.0, Release, DOPPLER_NATIVE off. FORCED's scene is chaotic in floating point: on x86_64 the same sweep ends 40 of these 200 draws differently, while every limit in section 4 holds on both machines (#3409). So each count below is this machine's, and its interval, not its exact value, is what carries over. No limit reads a FORCED per-draw outcome.
+**The record is one machine's sample**, taken on x86_64 (AMD Ryzen AI 9 465, swiftgo-ai9465), GCC 16.2.1, Release, DOPPLER_NATIVE off. FORCED's scene is chaotic in floating point: on x86_64 the same sweep ends 40 of these 200 draws differently, while every limit in section 4 holds on both machines (#3409). So each count below is this machine's, and its interval, not its exact value, is what carries over. No limit reads a FORCED per-draw outcome.
 
 | GHz | k | released by the ghost rule | freed as lost | held | on an image |
 |---|---|---|---|---|---|

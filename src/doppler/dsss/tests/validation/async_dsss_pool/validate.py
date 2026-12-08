@@ -79,7 +79,8 @@ RECORD = ("forced", "second", "alone")
 #: a property of the pool (doppler#3409: on x86_64 the same sweep flips 40 of
 #: 200 FORCED endings, and every limit holds on both).
 RECORD_BOX = (
-    "aarch64 (Qualcomm, WSL2), GCC 15.2.0, Release, DOPPLER_NATIVE off"
+    "x86_64 (AMD Ryzen AI 9 465, swiftgo-ai9465), GCC 16.2.1, Release, "
+    "DOPPLER_NATIVE off"
 )
 
 #: The harness's image tolerance, Hz (`GH_IMAGE_TOL_HZ`): the ghost rule's

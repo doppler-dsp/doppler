@@ -474,6 +474,71 @@ _bind_field_bits (PyObject *self, PyObject *args, PyObject *kwds)
 }
 
 static PyObject *
+_bind_zadoff_chu (PyObject *self, PyObject *args, PyObject *kwds)
+{
+  (void)self;
+  static char *_kwlist[] = { "u", "n_zc", NULL };
+  long long    u_raw     = 0LL;
+  long long    n_zc_raw  = 0LL;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "LL", _kwlist, &u_raw,
+                                    &n_zc_raw))
+    return NULL;
+  if (u_raw < 0 || u_raw > (long long)UINT32_MAX)
+    {
+      PyErr_Format (PyExc_OverflowError,
+                    "u: %lld is out of range for uint32_t [%lld, %lld]",
+                    (long long)u_raw, (long long)0, (long long)UINT32_MAX);
+      return NULL;
+    }
+  uint32_t u = (uint32_t)u_raw;
+  if (n_zc_raw < 0 || n_zc_raw > (long long)UINT32_MAX)
+    {
+      PyErr_Format (PyExc_OverflowError,
+                    "n_zc: %lld is out of range for uint32_t [%lld, %lld]",
+                    (long long)n_zc_raw, (long long)0, (long long)UINT32_MAX);
+      return NULL;
+    }
+  uint32_t n_zc      = (uint32_t)n_zc_raw;
+  size_t   _dim_need = (size_t)(dp_wfm_zadoff_chu (u, n_zc, NULL, 0, NULL));
+  if (_dim_need > (size_t)NPY_MAX_INTP)
+    {
+      PyErr_Format (PyExc_OverflowError,
+                    "zadoff_chu: output of %zu elements is too large",
+                    _dim_need);
+      return NULL;
+    }
+  npy_intp  _dim = (npy_intp)_dim_need;
+  PyObject *_out = PyArray_EMPTY (1, &_dim, NPY_COMPLEX64, 0);
+  if (!_out)
+    {
+      return NULL;
+    }
+  const char *_why = NULL;
+  size_t      _n   = (size_t)dp_zadoff_chu (
+      u, n_zc, (float _Complex *)PyArray_DATA ((PyArrayObject *)_out), &_why);
+  if (_n == 0)
+    {
+      Py_DECREF (_out);
+      if (_why)
+        PyErr_SetString (PyExc_ValueError, _why);
+      else
+        PyErr_SetString (PyExc_RuntimeError,
+                         "dp_zadoff_chu failed (returned 0)");
+      return NULL;
+    }
+  if ((size_t)(_n) > (size_t)(_dim))
+    {
+      Py_DECREF (_out);
+      PyErr_Format (PyExc_RuntimeError,
+                    "zadoff_chu: wrote %zu elements into a buffer of %zu",
+                    (size_t)(_n), (size_t)(_dim));
+      return NULL;
+    }
+  PyArray_DIMS ((PyArrayObject *)_out)[0] = (npy_intp)_n;
+  return _out;
+}
+
+static PyObject *
 _bind_rrc_taps (PyObject *self, PyObject *args, PyObject *kwds)
 {
   (void)self;
@@ -844,6 +909,55 @@ static PyMethodDef wfm_module_methods[] = {
     "Traceback (most recent call last):\n"
     "    ...\n"
     "ValueError: LEN, the output length in bits, must be a number > 0\n" },
+  { "zadoff_chu", (PyCFunction)(void *)_bind_zadoff_chu,
+    METH_VARARGS | METH_KEYWORDS,
+    "A Zadoff-Chu sequence: exp(-j pi u n (n + c) / n_zc) for n = 0 .. n_zc - "
+    "1, c = 1 at an odd length and 0 at an even one (3GPP's definition, TS "
+    "36.211 6.11.1.1). Unit magnitude, and zero periodic autocorrelation at "
+    "every nonzero lag when u is coprime to n_zc. A root of 0, at least n_zc, "
+    "or sharing a factor with it, and a length under 2 or over 2**20, raise "
+    "ValueError with the reason. The LTE primary sync signal is the length-63 "
+    "sequence with index 31 removed: np.delete(zadoff_chu(25, 63), 31).\n"
+    "\n"
+    "The wfm-namespace door to dp_wfm_zadoff_chu, with the output sized to\n"
+    "fit: `exp(-j pi u n (n + c) / n_zc)`, `c = 1` at an odd length and 0 at\n"
+    "an even one, as 3GPP defines it (TS 36.211 6.11.1.1). Unit magnitude,\n"
+    "and zero periodic autocorrelation at every nonzero lag when u is\n"
+    "coprime to n_zc.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "u : int\n"
+    "    the root, 1 to `n_zc - 1`, coprime to n_zc.\n"
+    "n_zc : int\n"
+    "    the length, 2 to 2**20.\n"
+    "\n"
+    "Returns\n"
+    "-------\n"
+    "NDArray[np.complex64]\n"
+    "    n_zc, or 0 on a refusal (the binding raises).\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> import numpy as np\n"
+    ">>> from doppler.wfm import zadoff_chu\n"
+    ">>> zc = zadoff_chu(25, 63)                  # LTE PSS root 25\n"
+    ">>> zc.dtype, len(zc)\n"
+    "(dtype('complex64'), 63)\n"
+    ">>> bool(np.allclose(np.abs(zc), 1))\n"
+    "True\n"
+    ">>> lag1 = np.vdot(zc, np.roll(zc, -1)) / 63  # periodic "
+    "autocorrelation\n"
+    ">>> bool(abs(lag1) < 1e-6)\n"
+    "True\n"
+    ">>> pss = np.delete(zc, 31)                  # the 62 subcarriers, DC "
+    "dropped\n"
+    ">>> len(pss)\n"
+    "62\n"
+    ">>> zadoff_chu(21, 63)\n"
+    "Traceback (most recent call last):\n"
+    "    ...\n"
+    "ValueError: the root shares a factor with the length\n" },
   { "rrc_taps", (PyCFunction)(void *)_bind_rrc_taps,
     METH_VARARGS | METH_KEYWORDS,
     "Root-raised-cosine pulse-shaping taps (2*span*sps+1 unit-energy real "

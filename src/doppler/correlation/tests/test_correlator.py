@@ -25,7 +25,7 @@ import pytest
 from doppler.correlation import Correlator
 from doppler.tests._oom import linux_only, run_capped
 from doppler.tests._repo import repo_root
-from doppler.wfm import PN, mls_poly
+from doppler.wfm import PN, mls_poly, zadoff_chu
 
 if sys.version_info >= (3, 11):
     import tomllib
@@ -34,8 +34,7 @@ else:
 
 _CHIPS = np.asarray(PN(poly=mls_poly(5), seed=1, length=5).generate(31))
 _NRZ = np.where(_CHIPS & 1, -1, 1).astype(np.complex64)
-_K = np.arange(127)
-_ZC = np.exp(-1j * np.pi * 5 * _K * (_K + 1) / 127).astype(np.complex64)
+_ZC = zadoff_chu(5, 127)
 
 
 def _build(flavor: str) -> Correlator:

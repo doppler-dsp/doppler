@@ -3750,6 +3750,55 @@ def field_bits(spec: str) -> NDArray[np.uint8]:
 
     """
 
+def zadoff_chu(u: int, n_zc: int) -> NDArray[np.complex64]:
+    """A Zadoff-Chu sequence: exp(-j pi u n (n + c) / n_zc) for n = 0 .. n_zc -
+    1, c = 1 at an odd length and 0 at an even one (3GPP's definition, TS
+    36.211 6.11.1.1). Unit magnitude, and zero periodic autocorrelation at
+    every nonzero lag when u is coprime to n_zc. A root of 0, at least n_zc, or
+    sharing a factor with it, and a length under 2 or over 2**20, raise
+    ValueError with the reason. The LTE primary sync signal is the length-63
+    sequence with index 31 removed: np.delete(zadoff_chu(25, 63), 31).
+
+    The wfm-namespace door to dp_wfm_zadoff_chu, with the output sized to
+    fit: `exp(-j pi u n (n + c) / n_zc)`, `c = 1` at an odd length and 0 at
+    an even one, as 3GPP defines it (TS 36.211 6.11.1.1). Unit magnitude,
+    and zero periodic autocorrelation at every nonzero lag when u is
+    coprime to n_zc.
+
+    Parameters
+    ----------
+    u : int
+        the root, 1 to `n_zc - 1`, coprime to n_zc.
+    n_zc : int
+        the length, 2 to 2**20.
+
+    Returns
+    -------
+    NDArray[np.complex64]
+        n_zc, or 0 on a refusal (the binding raises).
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from doppler.wfm import zadoff_chu
+    >>> zc = zadoff_chu(25, 63)                  # LTE PSS root 25
+    >>> zc.dtype, len(zc)
+    (dtype('complex64'), 63)
+    >>> bool(np.allclose(np.abs(zc), 1))
+    True
+    >>> lag1 = np.vdot(zc, np.roll(zc, -1)) / 63  # periodic autocorrelation
+    >>> bool(abs(lag1) < 1e-6)
+    True
+    >>> pss = np.delete(zc, 31)                  # the 62 subcarriers, DC dropped
+    >>> len(pss)
+    62
+    >>> zadoff_chu(21, 63)
+    Traceback (most recent call last):
+        ...
+    ValueError: the root shares a factor with the length
+
+    """
+
 def rrc_taps(beta: float, sps: int, span: int) -> NDArray[np.float32]:
     """Root-raised-cosine pulse-shaping taps (2*span*sps+1 unit-energy real
     float32 taps).

@@ -142,3 +142,50 @@ dp_wfm_cont_dsss_chips (const uint8_t *code, size_t code_len,
     }
   return n_chips;
 }
+
+/* Greatest common divisor, for the root's coprimality. */
+static uint32_t
+zc_gcd (uint32_t a, uint32_t b)
+{
+  while (b)
+    {
+      const uint32_t t = a % b;
+      a                = b;
+      b                = t;
+    }
+  return a;
+}
+
+size_t
+dp_wfm_zadoff_chu (uint32_t u, uint32_t n_zc, float _Complex *out,
+                   size_t max_out, const char **why)
+{
+  const char *bad = NULL;
+  if (n_zc < 2 || n_zc > WFM_ZADOFF_CHU_MAX)
+    bad = "the length is 2 to 2**20";
+  else if (u == 0 || u >= n_zc)
+    bad = "the root is 1 to the length less one";
+  else if (zc_gcd (u, n_zc) != 1)
+    bad = "the root shares a factor with the length";
+  else if (out && max_out < n_zc)
+    bad = "the output is smaller than the length";
+  if (bad)
+    {
+      if (why)
+        *why = bad;
+      return 0;
+    }
+  if (!out)
+    return n_zc;
+  /* The exponent u n (n + c) is under 2**60 at the longest length, so it
+     is exact in 64 bits; it is taken modulo 2 n_zc, where the phase
+     -pi m / n_zc repeats, so cexp sees an angle under 2 pi. */
+  const uint64_t two_n = 2u * (uint64_t)n_zc;
+  const uint64_t c     = n_zc & 1u;
+  for (uint64_t n = 0; n < n_zc; n++)
+    {
+      const uint64_t m = (n * (n + c) * u) % two_n;
+      out[n] = (float _Complex)cexp (-I * M_PI * (double)m / (double)n_zc);
+    }
+  return n_zc;
+}

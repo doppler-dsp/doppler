@@ -710,9 +710,9 @@ dp_wfm_synth_state_bytes (const dp_wfm_synth_state_t *s)
              + 2 * sizeof (uint64_t)                     /* dsss window  */
              + sizeof (uint64_t)                         /* frames_done  */
              + sizeof (uint8_t)                          /* refused      */
-             + 2 * sizeof (uint64_t)                     /* n_bits, n_out */
-             + s->n_overlap * sizeof (float _Complex)    /* carry        */
-             + 7;                                        /* presence     */
+             + 3 * sizeof (uint64_t) /* n_bits, n_out, n_overlap */
+             + s->n_overlap * sizeof (float _Complex) /* carry        */
+             + 7;                                     /* presence     */
   if (s->fir)
     b += dp_fir_state_bytes (s->fir);
   if (s->shaper)
@@ -760,9 +760,9 @@ dp_wfm_synth_get_state (const dp_wfm_synth_state_t *s, void *blob)
      the blob, so the bit count is a key of its own. */
   dp_w_u64 (&_w, s->wtype == WFM_SYNTH_FRAMES ? (uint64_t)s->n_bits : 0u);
   dp_w_u64 (&_w, s->wtype == WFM_SYNTH_FRAMES ? (uint64_t)s->n_symbols : 0u);
-  /* the tail in the frame in play: running state. Its length is the
-     overlap's, so a blob from another overlap has another size, which the
-     envelope refuses before any field is read. */
+  /* the overlap: config that sizes the blob, so a key of its own */
+  dp_w_u64 (&_w, (uint64_t)s->n_overlap);
+  /* the tail in the frame in play: running state, n_overlap samples */
   if (s->n_overlap)
     dp_w_f32 (&_w, (const float *)s->carry, 2 * s->n_overlap);
   uint8_t pres[7]
@@ -871,6 +871,7 @@ dp_wfm_synth_set_state (dp_wfm_synth_state_t *s, const void *blob)
   dp_r_bytes (&_r, &refused, 1);
   const uint64_t blob_n_bits = dp_r_u64 (&_r);
   const uint64_t blob_n_out  = dp_r_u64 (&_r);
+  const uint64_t blob_n_ov   = dp_r_u64 (&_r);
   /* the tail in the frame in play, read ahead and committed with the frame */
   const void *blob_carry
       = s->n_overlap
@@ -890,7 +891,7 @@ dp_wfm_synth_set_state (dp_wfm_synth_state_t *s, const void *blob)
       || (fr && data_ended && sym_read_idx < s->n_symbols)
       || blob_n_bits != (fr ? (uint64_t)s->n_bits : 0u)
       || blob_n_out != (fr ? (uint64_t)s->n_symbols : 0u)
-      || (s->n_overlap && !blob_carry)
+      || blob_n_ov != (uint64_t)s->n_overlap || (s->n_overlap && !blob_carry)
       || (!fr && (frames_done != 0 || refused != 0)) || refused > 1
       || (refused && !data_ended)
       || !dp_wfm_synth_sym_pos_ok (sym_pos, s->nsps)

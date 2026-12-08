@@ -549,7 +549,7 @@ uint32_t dp_cellular_n_fft_default (
 
 **Returns:**
 
-The default `n_fft`: 2048 at 100 or 106 blocks, 128 at LTE's 6. 
+The default `n_fft`: 2048 at 100 or 106 blocks, 128 at LTE's 6; 0 when no 32-bit power of two holds them (`n_rb` past 178,956,970). 
 
 
 

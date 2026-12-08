@@ -240,20 +240,24 @@ nr_grid (grid_t *g, uint32_t cell_id, uint32_t cs)
 /* The bins a transform needs to hold the occupied subcarriers: LTE's top
    subcarrier is +6 n_rb, which needs n_fft / 2 above it; NR's is
    6 n_rb - 1. */
-static uint32_t
+static uint64_t
 cell_n_fft_need (int standard, uint32_t n_rb)
 {
-  return standard == CELLULAR_LTE ? 12u * n_rb + 2u : 12u * n_rb;
+  return standard == CELLULAR_LTE ? 12u * (uint64_t)n_rb + 2u
+                                  : 12u * (uint64_t)n_rb;
 }
 
 uint32_t
 dp_cellular_n_fft_default (int standard, uint32_t n_rb)
 {
-  const uint32_t need  = cell_n_fft_need (standard, n_rb);
-  uint32_t       n_fft = 128u;
+  const uint64_t need  = cell_n_fft_need (standard, n_rb);
+  uint64_t       n_fft = 128u;
   while (n_fft < need)
     n_fft *= 2u;
-  return n_fft;
+  /* 2^31 is the largest power of two a uint32_t holds; a block count past
+     it has no default transform (none is built near it: dp_cellular_create
+     refuses n_rb past 110 or 270 first). */
+  return n_fft > ((uint64_t)1 << 31) ? 0u : (uint32_t)n_fft;
 }
 
 /* (bandwidth in Hz, n_rb) rows: TS 36.101 V20.1.0 Table 5.6-1, and
@@ -322,7 +326,7 @@ dp_cellular_create (int standard, uint32_t n_rb, uint32_t cell_id,
     bad = "constellation is qpsk, qam16, qam64 or qam256";
   else if (!bad && control_symbols > 3u)
     bad = "control_symbols is 1 to 3, or 0 for the standard's";
-  const uint32_t need = cell_n_fft_need (standard, n_rb);
+  const uint64_t need = cell_n_fft_need (standard, n_rb);
   if (!bad && n_fft == 0u)
     n_fft = dp_cellular_n_fft_default (standard, n_rb);
   else if (!bad

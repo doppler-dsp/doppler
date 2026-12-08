@@ -1173,7 +1173,8 @@ GATES_CI_EXTRA = issues-check
 NATS_FRESH_DIR = build-nats-fresh
 nats-vendor-fresh-check: ## Prove the vendored nats.c keeps its options after a compiler change
 	@python3 scripts/check_nats_vendor_fresh.py \
-	    --build-dir $(NATS_FRESH_DIR) --protect $(BUILD_DIR) --cmake "$(CMAKE)"
+	    --build-dir $(NATS_FRESH_DIR) --protect $(BUILD_DIR) --cmake "$(CMAKE)" \
+	    $(if $(NATS_REQUIRE_PREMISE),--require-premise)
 
 # Compile through ccache when it is installed, and silently not when it is
 # not: bootstrap.toml lists it, but a checkout predating that, or a box

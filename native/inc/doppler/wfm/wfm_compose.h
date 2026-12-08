@@ -541,7 +541,11 @@ typedef struct {
                             window unset is none. Refused beside wlan,
                             code_rate, scrambler_init, mac, mac_header, gap and
                             bpsk. With no data source it sends one radio frame
-                            of the PN15 m-sequence. */
+                            of the PN15 m-sequence. Set on a live ofdm source,
+                            moving to lte or nr returns code_rate to auto (the
+                            carrier is uncoded), and moving back to auto is
+                            refused while the constellation is given without a
+                            code_rate (dp_wfm_source_set_standard). */
     int cell_id; /**< For type=ofdm with standard lte or nr: N_ID^cell,
                             LTE 0 to 503, NR 0 to 1007; it selects the
                             reference signal and the primary sync signal's
@@ -1320,6 +1324,22 @@ const char *dp_wfm_source_set_type(wfm_source_t *src, int type);
  * @return NULL after writing, or a static sentence with @p src untouched.
  */
 const char *dp_wfm_source_set_bandwidth(wfm_source_t *src, double bandwidth);
+
+/**
+ * @brief Set a source's `standard`: the `set_fn` behind a Synth's
+ *        `standard`.
+ *
+ * Moving an ofdm source from 802.11 to lte or nr returns its `code_rate` to
+ * auto: the carrier is uncoded, and the half dp_wfm_source_set_constellation()
+ * fixed to keep the 802.11 pair whole was never the caller's. The
+ * constellation stays. Moving back to 802.11 is refused, the struct
+ * untouched, when dp_wfm_source_rate_why() refuses the source it would
+ * leave, as half a pair. On any other type the value is written.
+ * @param src       The source.
+ * @param standard  An ofdm_standard index: 0 auto, 1 lte, 2 nr.
+ * @return NULL after writing, or a static sentence with @p src untouched.
+ */
+const char *dp_wfm_source_set_standard(wfm_source_t *src, int standard);
 
 /**
  * @brief Why a source's rate fields would be refused when it builds, by

@@ -267,6 +267,8 @@ const char *dp_wfm_source_set_type(wfm_source_t *src, int type);
 
 const char *dp_wfm_source_set_bandwidth(wfm_source_t *src, double bandwidth);
 
+const char *dp_wfm_source_set_standard(wfm_source_t *src, int standard);
+
 const char *dp_wfm_source_rate_why(const wfm_source_t *src);
 
 int dp_wfm_source_mac(const wfm_source_t *src, double fs);

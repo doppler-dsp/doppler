@@ -188,3 +188,21 @@ def test_a_cellular_field_on_another_type_is_refused():
         Synth(type="tone", standard="lte").steps(8)
     # the control: a tone with neither is a tone
     assert len(Synth(type="tone").steps(8)) == 8
+
+
+def test_a_standard_set_after_a_constellation_builds():
+    """A live ofdm Synth given a constellation fixes its code rate beside it
+    (the 802.11 pair stays whole); set to lte, that half returns to auto,
+    so the carrier builds with the constellation kept."""
+    s = Synth(type="ofdm", snr=100.0, bandwidth=1.4e6)
+    s.constellation = "qam16"
+    # the control: the setter fixed the code rate, which lte refuses
+    assert s.code_rate == "3/4"
+    s.standard = "lte"
+    assert s.code_rate == "auto"
+    assert s.constellation == "qam16"
+    d = Downlink(standard="lte", n_rb=6, constellation="qam16")
+    got = s.steps(d.frame_len)
+    np.testing.assert_array_equal(
+        got, d.frame(field_bits(f"pn:{d.data_bits}:15"))
+    )

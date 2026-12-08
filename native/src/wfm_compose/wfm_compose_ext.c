@@ -4062,23 +4062,18 @@ Synth_set_standard (SynthObject *self, PyObject *value, void *closure)
                     "invalid standard '%s' (choices: auto, lte, nr)", s);
       return -1;
     }
-  wfm_source_t _jm_copy = self->src;
-  _jm_copy.standard     = _i;
-  {
-    const char *_chk = dp_wfm_source_rate_why (&_jm_copy);
-    if (_chk)
-      {
-        PyErr_SetString (PyExc_ValueError, _chk);
-        return -1;
-      }
-  }
   /* gh-2272: a GIL-free call may still be running on this
      object; new ones are refused from here, so wait for those. */
   if (jm_inflight_wait (&self->_jm_inflight) < 0)
     {
       return -1;
     }
-  self->src = _jm_copy;
+  const char *_why = dp_wfm_source_set_standard (&self->src, _i);
+  if (_why)
+    {
+      PyErr_SetString (PyExc_ValueError, _why);
+      return -1;
+    }
   if (self->_gen)
     {
       dp_wfm_synth_destroy (self->_gen);

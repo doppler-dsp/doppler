@@ -2233,6 +2233,71 @@ test_cell_the_cell_is_a_key (void)
   return 0;
 }
 
+/* The least a C caller gives: a zeroed source with a type and a standard.
+   code_rate 0 and mac 0 are 1/2 and none, which an lte or nr carrier has no
+   use for, so they read as not given, as on every other type. constellation
+   0 is bpsk, which an lte or nr carrier cannot carry, so that one is refused
+   by its own sentence; given auto, the source builds. */
+static int
+test_cell_a_zeroed_source_needs_only_its_constellation (void)
+{
+  wfm_source_t s;
+  memset (&s, 0, sizeof s);
+  s.type          = WFM_SYNTH_FRAMES;
+  s.standard      = CELLULAR_LTE + 1;
+  s.bandwidth     = 1.4e6;
+  const char *why = dp_wfm_source_to_synth_error (&s, 1.0);
+  if (!why || !strstr (why, "(bpsk is 802.11's)"))
+    DP_TEST_ERR ("zeroed: got \"%s\"", why ? why : "(accepted)");
+  DP_CHECK (why && strstr (why, "(bpsk is 802.11's)"));
+  s.constellation = WLAN_CONSTELLATION_AUTO;
+  why             = dp_wfm_source_to_synth_error (&s, 1.0);
+  if (why)
+    DP_TEST_ERR ("zeroed, constellation auto: got \"%s\"", why);
+  DP_CHECK (why == NULL);
+  dp_wfm_synth_state_t *g = dp_wfm_source_to_synth (&s, 1.0);
+  DP_CHECK (g != NULL);
+  dp_wfm_synth_destroy (g);
+  /* control: a code rate other than 0 is still 802.11's, and refused */
+  s.code_rate = WLAN_CODE_3_4;
+  why         = dp_wfm_source_to_synth_error (&s, 1.0);
+  DP_CHECK (why && strstr (why, "are 802.11's"));
+  return 0;
+}
+
+/* A live ofdm source given a constellation has its code rate fixed beside
+   it (the pair stays whole); moved to lte or nr, that half is 802.11's and
+   returns to auto, so the source builds. The constellation stays. */
+static int
+test_cell_a_standard_set_after_a_constellation_builds (void)
+{
+  wfm_source_t s = WFM_SOURCE_DEFAULTS;
+  s.type         = WFM_SYNTH_FRAMES;
+  s.snr          = 100.0;
+  s.bandwidth    = 1.4e6;
+  DP_REQUIRE (dp_wfm_source_set_constellation (&s, 2) == NULL); /* qam16 */
+  /* control: the setter fixed the code rate, which lte refuses */
+  DP_CHECK (s.code_rate != WLAN_CODE_AUTO);
+  wfm_source_t direct = s;
+  direct.standard     = CELLULAR_LTE + 1;
+  const char *why     = dp_wfm_source_to_synth_error (&direct, 1.0);
+  DP_CHECK (why && strstr (why, "are 802.11's"));
+  DP_CHECK (dp_wfm_source_set_standard (&s, CELLULAR_LTE + 1) == NULL);
+  DP_CHECK (s.standard == CELLULAR_LTE + 1);
+  DP_CHECK (s.code_rate == WLAN_CODE_AUTO);
+  DP_CHECK (s.constellation == 2);
+  why = dp_wfm_source_to_synth_error (&s, 1.0);
+  if (why)
+    DP_TEST_ERR ("set_standard lte: got \"%s\"", why);
+  DP_CHECK (why == NULL);
+  /* back to 802.11: qam16 with code rate auto is half a pair, refused with
+     the struct untouched */
+  why = dp_wfm_source_set_standard (&s, 0);
+  DP_CHECK (why != NULL);
+  DP_CHECK (s.standard == CELLULAR_LTE + 1);
+  return 0;
+}
+
 int
 main (void)
 {
@@ -2268,6 +2333,8 @@ main (void)
   rc |= test_cell_defaults_resolve ();
   rc |= test_cell_each_refusal_names_its_field ();
   rc |= test_cell_a_resume_across_the_seam_continues ();
+  rc |= test_cell_a_zeroed_source_needs_only_its_constellation ();
+  rc |= test_cell_a_standard_set_after_a_constellation_builds ();
   rc |= test_cell_the_cell_is_a_key ();
   if (rc)
     return 1;

@@ -119,6 +119,11 @@ const char *dp_wfm_source_set_code_rate(wfm_source_t *, int);
  * untouched (set_fn, gh-2753). */
 const char *dp_wfm_source_set_bandwidth(wfm_source_t *, double);
 
+/* Write source field `standard` and any sibling it fixes: NULL after
+ * writing, or a static sentence raised as ValueError with the struct
+ * untouched (set_fn, gh-2753). */
+const char *dp_wfm_source_set_standard(wfm_source_t *, int);
+
 #ifdef __cplusplus
 }
 #endif

@@ -74,6 +74,7 @@
 |  const char \* | [**dp\_wfm\_source\_set\_bandwidth**](#function-dp_wfm_source_set_bandwidth) ([**wfm\_source\_t**](structwfm__source__t.md) \*, double) <br> |
 |  const char \* | [**dp\_wfm\_source\_set\_code\_rate**](#function-dp_wfm_source_set_code_rate) ([**wfm\_source\_t**](structwfm__source__t.md) \*, int) <br> |
 |  const char \* | [**dp\_wfm\_source\_set\_constellation**](#function-dp_wfm_source_set_constellation) ([**wfm\_source\_t**](structwfm__source__t.md) \*, int) <br> |
+|  const char \* | [**dp\_wfm\_source\_set\_standard**](#function-dp_wfm_source_set_standard) ([**wfm\_source\_t**](structwfm__source__t.md) \*, int) <br> |
 |  const char \* | [**dp\_wfm\_source\_set\_type**](#function-dp_wfm_source_set_type) ([**wfm\_source\_t**](structwfm__source__t.md) \*, int) <br> |
 |  const char \* | [**dp\_wfm\_source\_set\_wlan**](#function-dp_wfm_source_set_wlan) ([**wfm\_source\_t**](structwfm__source__t.md) \*, int) <br> |
 |  size\_t | [**dp\_wfm\_source\_sync\_refuse\_text**](#function-dp_wfm_source_sync_refuse_text) (const char \*, uint8\_t \*, size\_t, const char \*\*) <br> |
@@ -431,6 +432,22 @@ const char * dp_wfm_source_set_code_rate (
 
 ```C++
 const char * dp_wfm_source_set_constellation (
+    wfm_source_t *,
+    int
+) 
+```
+
+
+
+
+<hr>
+
+
+
+### function dp\_wfm\_source\_set\_standard 
+
+```C++
+const char * dp_wfm_source_set_standard (
     wfm_source_t *,
     int
 ) 

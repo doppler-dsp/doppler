@@ -720,7 +720,7 @@ main (int argc, char **argv)
         dp_tlm_emit (tlm, id_gl, (double)locked);
       if (locked && sync_blk < 0)
         sync_blk = (long)b;
-      if (rx_note_declaration (rx, &pol_j, n_out + got))
+      if (rx_note_declaration (rx, &pol_j, n_out))
         pol_blk = (long)b;
       for (size_t k = 0; k < got; k++)
         lock_j[n_out + k] = (uint8_t)locked;

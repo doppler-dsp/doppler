@@ -1336,6 +1336,7 @@ run_draw (const uint8_t *code, double fc, double esn0, double rate_mag,
         }
       else
         {
+          const size_t ns_before = ns;
           if (got && first_in == SIZE_MAX)
             first_in = (b + 1) * PI_PUSH;
           if (ns + got <= ocap)
@@ -1347,7 +1348,7 @@ run_draw (const uint8_t *code, double fc, double esn0, double rate_mag,
                                &lv_n, &lv_ok, &lv_mk, &lv_sy, &lv_acc,
                                &lv_scored, &lv_next, tlm, id_lag, id_cnt);
             }
-          if (rx_note_declaration (rx, &decl_sym, ns))
+          if (rx_note_declaration (rx, &decl_sym, ns_before))
             decl_blk = (long)b;
         }
       /* The five flags, through the one reader every harness at the point

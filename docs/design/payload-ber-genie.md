@@ -119,7 +119,7 @@ On the band pin's seed every decision is identical, and the largest sum
 differs by 5.75e-7 of the mean. The interpolated genie adds 12 % to a trial
 (2.13 to 2.38 s on swiftgo at 5 s, 7.89 to 8.84 s at 20 s).
 
-### The record, and the summary
+### What each trial writes, and the summary
 
 Per frame, the record carries the genie's errors over the TC frame's bits
 (`genie_errors`), whether or not the receiver synced. The summary's third

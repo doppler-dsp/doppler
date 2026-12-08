@@ -256,9 +256,10 @@ dp_cellular_n_fft_default (int standard, uint32_t n_rb)
   return n_fft;
 }
 
-/* (bandwidth in Hz, n_rb) rows: TS 36.101 Table 5.6-1, and TS 38.101-1
-   Table 5.3.2-1's 15 kHz row from 5 MHz (docs/design/cellular.md,
-   section 8). */
+/* (bandwidth in Hz, n_rb) rows: TS 36.101 V20.1.0 Table 5.6-1, and
+   TS 38.101-1 V20.1.0 Table 5.3.2-1's 15 kHz row from 5 MHz
+   (docs/design/cellular.md, section 8); every row is pinned by
+   test_the_bandwidth_tables in native/tests/cellular. */
 typedef struct
 {
   double   bw;

@@ -463,6 +463,8 @@
 * **NCO\_ADD\_OVF** ([**nco\_core.h**](nco__core_8h.md))
 * **NCO\_STATE\_MAGIC** ([**nco\_core.h**](nco__core_8h.md))
 * **NCO\_STATE\_VERSION** ([**nco\_core.h**](nco__core_8h.md))
+* **N\_OFDM\_CONSTELLATIONS** ([**wfm\_names.h**](wfm__names_8h.md))
+* **N\_OFDM\_STANDARDS** ([**wfm\_names.h**](wfm__names_8h.md))
 * **N\_STAGE\_KINDS** ([**wfm\_names.h**](wfm__names_8h.md))
 * **N\_STYPES** ([**wfm\_names.h**](wfm__names_8h.md))
 * **N\_TYPES** ([**wfm\_names.h**](wfm__names_8h.md))
@@ -479,6 +481,7 @@
 * **OFDM\_N\_PHASE\_MAX** ([**ofdm\_core.h**](ofdm__core_8h.md))
 * **OFDM\_STATE\_MAGIC** ([**ofdm\_core.h**](ofdm__core_8h.md))
 * **OFDM\_STATE\_VERSION** ([**ofdm\_core.h**](ofdm__core_8h.md))
+* **OFDM\_CONSTELLATION\_AUTO** ([**wfm\_names.h**](wfm__names_8h.md))
 
 
 ## p

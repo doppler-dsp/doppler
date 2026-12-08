@@ -232,10 +232,22 @@ values = ["per_instance", "persist"]
 # (WLAN_CONSTELLATION_AUTO, WLAN_CODE_AUTO, WLAN_MAC_AUTO): it is accepted on
 # input and never written, since a record and a read-back hold the resolved
 # value. An index is a position in the list, not a modulation order, so a
-# later constellation is appended after `auto`.
+# later constellation is appended after `auto`: qam256 (5) is LTE's and NR's
+# (docs/design/cellular.md, section 6), which wlan does not build.
 [[enum]]
 name = "ofdm_constellation"
-values = ["bpsk", "qpsk", "qam16", "qam64", "auto"]
+values = ["bpsk", "qpsk", "qam16", "qam64", "auto", "qam256"]
+
+# The `ofdm` source's standard: which layout its frames are. lte and nr are
+# a radio frame of dp_cellular_create()'s carrier (docs/design/cellular.md,
+# section 6); `auto` is "not given", the 802.11 PPDU path. auto is FIRST
+# here, unlike the tables above, which gained it after their values: a C
+# source that skipped the defaults reads 0, and 0 must stay the path every
+# such source rendered before. An index less one is CELLULAR_LTE /
+# CELLULAR_NR, held by a _Static_assert in wfm_synth_bridge.c.
+[[enum]]
+name = "ofdm_standard"
+values = ["auto", "lte", "nr"]
 
 [[enum]]
 name = "ofdm_code_rate"

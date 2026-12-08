@@ -8,6 +8,7 @@ target_link_libraries(wfm_plan PRIVATE
     doppler_channel_core
     wfm_compose_core
     wlan_core
+    cellular_core
     ofdm_core
     fft_core
     mpsk_core

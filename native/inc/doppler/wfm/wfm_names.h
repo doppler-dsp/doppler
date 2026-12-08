@@ -80,9 +80,23 @@ static const char *const STAGE_KIND_NAMES[]
    constellation names to dp_wlan_n_bpsc. A reorder here fails that test.
    `auto`, last in each, is WLAN_CONSTELLATION_AUTO / WLAN_CODE_AUTO /
    WLAN_MAC_AUTO: "not given", read and written as the resolved value.
-   SSOT: enum=ofdm_constellation */
+   qam256, after auto, is the cellular standards' alone (wlan builds none).
+   SSOT: enum=ofdm_constellation, count=N_OFDM_CONSTELLATIONS */
 static const char *const OFDM_CONSTELLATION_NAMES[]
-    = { "bpsk", "qpsk", "qam16", "qam64", "auto" };
+    = { "bpsk", "qpsk", "qam16", "qam64", "auto", "qam256" };
+/** Entries in OFDM_CONSTELLATION_NAMES. */
+#define N_OFDM_CONSTELLATIONS 6
+/** OFDM_CONSTELLATION_NAMES' "auto", which no record holds. */
+#define OFDM_CONSTELLATION_AUTO 4
+
+/* The `ofdm` source's layout. auto is FIRST, 0, so a C source that skipped
+   the defaults keeps the 802.11 path; lte and nr are CELLULAR_LTE + 1 and
+   CELLULAR_NR + 1, which wfm_synth_bridge.c holds (cellular_core.h is not
+   in scope here) and test_wfm_ofdm_bridge.c holds name by name.
+   SSOT: enum=ofdm_standard, count=N_OFDM_STANDARDS */
+static const char *const OFDM_STANDARD_NAMES[] = { "auto", "lte", "nr" };
+/** Entries in OFDM_STANDARD_NAMES. */
+#define N_OFDM_STANDARDS 3
 
 /* SSOT: enum=ofdm_code_rate */
 static const char *const OFDM_CODE_RATE_NAMES[]

@@ -7,6 +7,7 @@ Python3_add_library(wfm_compose MODULE WITH_SOABI wfm_compose_ext.c)
 target_link_libraries(wfm_compose PRIVATE
     dp_interrupt_guard_core
     wlan_core
+    cellular_core
     ofdm_core
     fft_core
     mpsk_core

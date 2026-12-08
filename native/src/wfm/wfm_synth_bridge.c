@@ -12,12 +12,14 @@
  * to the composed path.
  */
 #include <limits.h> /* UINT_MAX: a negative wlan is no rate */
+#include <math.h>   /* floor, fabs: an lte or nr fs is n_fft * 15 kHz */
 #include <stdlib.h>
 #include <string.h>
 
 #include "doppler/ccsds_tm/ccsds_tm_frame.h" /* the kernels its coded stages run */
-#include "doppler/dp_hash64.h"               /* the per-PPDU scrambler draw */
-#include "doppler/wfm/wfm_compose.h"         /* wfm_source_t */
+#include "doppler/cellular/cellular_core.h" /* the ofdm type's lte and nr */
+#include "doppler/dp_hash64.h"              /* the per-PPDU scrambler draw */
+#include "doppler/wfm/wfm_compose.h"        /* wfm_source_t */
 #include "doppler/wfm/wfm_dsp.h"   /* wfm_rrc_ntaps / dp_wfm_rrc_taps */
 #include "doppler/wfm/wfm_frame.h" /* the frame descriptor both faces now read */
 #include "doppler/wfm/wfm_surface.h" /* the exclusions every face refuses */
@@ -195,11 +197,16 @@ data_field (const wfm_frame_desc_t *d)
 /* Bits per frame of a data source on the COMMON frame: `data_len`, or 0 to
    take a finite source whole. 0 back means none could be decided -- stdin
    with no data_len, or a file that cannot be opened. */
+static size_t wfcell_data_bits (const wfm_source_t *src);
+
 static size_t
 common_data_len (const wfm_source_t *src)
 {
   if (src->data_len)
     return src->data_len;
+  /* an lte or nr frame is one radio frame, whatever the source's length */
+  if (src->type == WFM_SYNTH_FRAMES && src->standard)
+    return wfcell_data_bits (src);
   if (src->data.len)
     return src->data.len;
   return (size_t)dp_wfm_data_length_bits (NULL, src->data_from_file);
@@ -1205,8 +1212,17 @@ _Static_assert (WLAN_MAC_NONE == 0 && WLAN_MAC_FCS == 1 && WLAN_MAC_DATA == 2
                     && WLAN_MAC_AUTO == 3,
                 "OFDM_MAC_NAMES is indexed by dp_wlan_mac_t");
 _Static_assert (WLAN_CODE_AUTO == 4 && WLAN_CONSTELLATION_AUTO == 4,
-                "auto is the last name in OFDM_CODE_RATE_NAMES and "
-                "OFDM_CONSTELLATION_NAMES");
+                "auto is the last name in OFDM_CODE_RATE_NAMES and the "
+                "fifth in OFDM_CONSTELLATION_NAMES");
+
+/* ofdm_standard's values: auto 0, then dp_cellular's standards plus one. */
+#define WFOFDM_STD_AUTO 0
+#define WFOFDM_STD_LTE (CELLULAR_LTE + 1)
+#define WFOFDM_STD_NR (CELLULAR_NR + 1)
+_Static_assert (WFOFDM_STD_LTE == 1 && WFOFDM_STD_NR == 2,
+                "OFDM_STANDARD_NAMES is auto, lte, nr");
+/* OFDM_CONSTELLATION_NAMES' qam256, appended after auto. */
+#define WFOFDM_QAM256 (WLAN_CONSTELLATION_AUTO + 1)
 
 /* A data frame's longest header: 24 octets, or 30 with the fourth address. */
 #define WFOFDM_HDR_MAX 30u
@@ -1253,7 +1269,8 @@ wfofdm_pair (const wfm_source_t *src, int *c, int *r)
   if (why)
     return why;
   if (!dp_wlan_n_bpsc (*c))
-    return "constellation is one of bpsk, qpsk, qam16 or qam64";
+    return "constellation is one of bpsk, qpsk, qam16 or qam64 for 802.11 "
+           "(qam256 is lte's and nr's)";
   if (*r < 0 || *r > 3)
     return "code_rate is one of 1/2, 2/3, 3/4 or 5/6";
   return NULL;
@@ -1273,6 +1290,157 @@ wfofdm_resolve_pair (const wfm_source_t *src, int *c, int *r)
                                src->wlan < 0 ? UINT_MAX : (unsigned)src->wlan);
 }
 
+/* ---- lte and nr: a radio frame of dp_cellular's carrier ----------------
+
+   An ofdm source with a standard is a Downlink's radio frame per data frame
+   (docs/design/cellular.md, section 6). The standard's numbers are
+   cellular's: bandwidth picks n_rb from its table, fs gives n_fft, and
+   dp_cellular_create() refuses what it does not build, in its own words.
+   Nothing here restates a layout rule. */
+
+static int
+wfcell_is (const wfm_source_t *src)
+{
+  return src->type == WFM_SYNTH_FRAMES && src->standard != WFOFDM_STD_AUTO;
+}
+
+/* The CELLULAR_* constellation of an ofdm_constellation index, auto being
+   the Downlink's own default, 64-QAM; -1 for bpsk or no value. */
+static int
+wfcell_constellation (int c)
+{
+  switch (c)
+    {
+    case 1: /* qpsk */
+      return CELLULAR_QPSK;
+    case 2: /* qam16 */
+      return CELLULAR_QAM16;
+    case 3: /* qam64 */
+    case WLAN_CONSTELLATION_AUTO:
+      return CELLULAR_QAM64;
+    case WFOFDM_QAM256:
+      return CELLULAR_QAM256;
+    default:
+      return -1;
+    }
+}
+
+/* The read-back of an lte or nr constellation: auto is 64-QAM's index. */
+static int
+wfcell_read_constellation (const wfm_source_t *src)
+{
+  return src->constellation == WLAN_CONSTELLATION_AUTO ? 3
+                                                       : src->constellation;
+}
+
+/* The resource blocks the source's bandwidth names, 0 when the table has
+   none (or the standard is no value). */
+static uint32_t
+wfcell_n_rb (const wfm_source_t *src)
+{
+  if (src->standard != WFOFDM_STD_LTE && src->standard != WFOFDM_STD_NR)
+    return 0u;
+  return dp_cellular_n_rb_for_bandwidth (src->standard - 1,
+                                         dp_wfm_source_bandwidth (src));
+}
+
+/* The Downlink the source names at n_fft and window (n_fft 0: the
+   standard's default), or NULL with *why. */
+static dp_cellular_state_t *
+wfcell_create (const wfm_source_t *src, uint32_t n_fft, uint32_t window,
+               const char **why)
+{
+  const char *bad = NULL;
+  if (src->standard != WFOFDM_STD_LTE && src->standard != WFOFDM_STD_NR)
+    bad = "standard is auto, lte or nr";
+  else if (src->bandwidth < 0.0)
+    bad = "bandwidth is a channel bandwidth in Hz, not negative";
+  else if (!wfcell_n_rb (src))
+    bad = src->standard == WFOFDM_STD_LTE
+              ? "bandwidth is 1.4e6, 3e6, 5e6, 10e6, 15e6 or 20e6 Hz for "
+                "lte (TS 36.101 Table 5.6-1)"
+              : "bandwidth is 5e6, 7e6, 10e6 or a multiple of 5e6 to 50e6 "
+                "Hz for nr (the 15 kHz row of TS 38.101-1 Table 5.3.2-1; "
+                "3 MHz's 15 resource blocks cannot hold the SS/PBCH block)";
+  else if (wfcell_constellation (src->constellation) < 0)
+    bad = "constellation is qpsk, qam16, qam64 or qam256 for lte and nr "
+          "(bpsk is 802.11's)";
+  if (bad)
+    {
+      *why = bad;
+      return NULL;
+    }
+  /* A negative cell_id or control_symbols is out of range as a uint32_t
+     too, so dp_cellular_create refuses it in its own words. */
+  return dp_cellular_create (src->standard - 1, wfcell_n_rb (src),
+                             (uint32_t)src->cell_id,
+                             wfcell_constellation (src->constellation), n_fft,
+                             (uint32_t)src->control_symbols, window, why);
+}
+
+/* data_bits of the source's radio frame, 0 when it does not build. */
+static size_t
+wfcell_data_bits (const wfm_source_t *src)
+{
+  const char          *why = NULL;
+  dp_cellular_state_t *d   = wfcell_create (src, 0u, 0u, &why);
+  const size_t         n   = d ? d->data_bits : 0u;
+  dp_cellular_destroy (d);
+  return n;
+}
+
+/* The default fs of an lte or nr source, n_fft's default times 15 kHz;
+   0 when its bandwidth names no carrier. */
+static double
+wfcell_default_fs (const wfm_source_t *src)
+{
+  const uint32_t n_rb = wfcell_n_rb (src);
+  return n_rb ? 15e3
+                    * (double)dp_cellular_n_fft_default (src->standard - 1,
+                                                         n_rb)
+              : 0.0;
+}
+
+/* n_fft = fs / 15 kHz, which must be whole; dp_cellular_create rules on
+   the value. */
+static const char *
+wfcell_n_fft (double fs, uint32_t *n_fft)
+{
+  const double r = fs / 15e3;
+  const double m = floor (r + 0.5);
+  if (!(fs > 0.0) || fabs (r - m) > 1e-9 * m || m < 1.0
+      || m > (double)OFDM_N_FFT_MAX)
+    return "fs is n_fft * 15 kHz for lte and nr, n_fft a multiple of 128 "
+           "that holds the occupied subcarriers: 1.92e6 Hz a step of 128";
+  *n_fft = (uint32_t)m;
+  return NULL;
+}
+
+/* The Downlink an lte or nr source renders with at fs, or NULL with *why:
+   the rules that need a rate. */
+static dp_cellular_state_t *
+wfcell_at_fs (const wfm_source_t *src, double fs, const char **why)
+{
+  uint32_t    n_fft;
+  const char *bad = wfcell_n_fft (fs, &n_fft);
+  if (!bad && dp_wfm_source_window (src, fs) > UINT32_MAX)
+    bad = "window is no longer than the shorter prefix, 144 n_fft / 2048";
+  if (bad)
+    {
+      *why = bad;
+      return NULL;
+    }
+  dp_cellular_state_t *d = wfcell_create (
+      src, n_fft, (uint32_t)dp_wfm_source_window (src, fs), why);
+  if (d && d->frame_len + d->window > WFM_SYNTH_FRAME_MAX)
+    {
+      dp_cellular_destroy (d);
+      *why = "a radio frame and its window are at most 2^24 samples";
+      return NULL;
+    }
+  return d;
+}
+
 const char *
 dp_wfm_source_ofdm_defaults (const wfm_source_t *src, double fs,
                              wfm_source_t *out, double *fs_out)
@@ -1282,6 +1450,38 @@ dp_wfm_source_ofdm_defaults (const wfm_source_t *src, double fs,
     *fs_out = fs;
   if (src->type != WFM_SYNTH_FRAMES)
     return NULL;
+  if (wfcell_is (src))
+    {
+      /* the constellation resolved; one radio frame of data, and of the
+         PN15 m-sequence when no source is given (data_len is the frame's,
+         never another). A frame can hold more bits than a Field may
+         (WFM_FIELD_MAX_BITS), so the data is at most one period and the
+         fill is that period: tiled from its first bit, it continues the
+         sequence, and a record of the source reads back within bounds. */
+      const char          *bad = NULL;
+      dp_cellular_state_t *d   = wfcell_create (src, 0u, 0u, &bad);
+      if (!d)
+        return bad;
+      out->constellation = wfcell_read_constellation (src);
+      if (!src->data_len)
+        out->data_len = d->data_bits;
+      if (!has_data (src))
+        {
+          const size_t period = 32767u; /* 2^15 - 1 */
+          out->data = (wfm_seq_t){ .kind = WFM_SEQ_PN,
+                                   .len  = d->data_bits < period ? d->data_bits
+                                                                 : period,
+                                   .reg_bits = 15u };
+          if (d->data_bits > period)
+            out->fill = (wfm_seq_t){ .kind     = WFM_SEQ_PN,
+                                     .len      = period,
+                                     .reg_bits = 15u };
+        }
+      dp_cellular_destroy (d);
+      if (fs_out)
+        *fs_out = dp_wfm_source_fs (src, fs);
+      return NULL;
+    }
   int         c, r;
   const char *why = wfofdm_resolve_pair (src, &c, &r);
   if (why)
@@ -1317,7 +1517,17 @@ dp_wfm_source_fs (const wfm_source_t *src, double fs)
 {
   if (src->type == WFM_SYNTH_FRAMES
       && (fs == WFM_SEGMENT_FS_DEFAULT || fs == WFM_SYNTH_FS_DEFAULT))
-    return dp_wfm_source_bandwidth (src);
+    {
+      /* lte and nr: n_fft's default times 15 kHz, a multiple of 1.92e6, so
+         neither default is ever one; a bandwidth with no carrier leaves fs
+         as given, for the bandwidth's own refusal */
+      if (wfcell_is (src))
+        {
+          const double d = wfcell_default_fs (src);
+          return d > 0.0 ? d : fs;
+        }
+      return dp_wfm_source_bandwidth (src);
+    }
   return fs;
 }
 
@@ -1359,6 +1569,8 @@ dp_wfm_source_constellation (const wfm_source_t *src, double fs)
   (void)fs;
   if (src->type != WFM_SYNTH_FRAMES)
     return src->constellation;
+  if (wfcell_is (src))
+    return wfcell_read_constellation (src);
   int c, r;
   wfofdm_read_pair (src, &c, &r);
   return c;
@@ -1368,7 +1580,8 @@ int
 dp_wfm_source_code_rate (const wfm_source_t *src, double fs)
 {
   (void)fs;
-  if (src->type != WFM_SYNTH_FRAMES)
+  /* an lte or nr source has no code: it reads back what was given */
+  if (src->type != WFM_SYNTH_FRAMES || wfcell_is (src))
     return src->code_rate;
   int c, r;
   wfofdm_read_pair (src, &c, &r);
@@ -1397,7 +1610,9 @@ dp_wfm_source_code_rate (const wfm_source_t *src, double fs)
 static const char *
 wfofdm_rate_why (const wfm_source_t *src, const char *beside)
 {
-  if (src->type != WFM_SYNTH_FRAMES)
+  /* an lte or nr source has no rate pair: its fields are refused, if at
+     all, when it builds */
+  if (src->type != WFM_SYNTH_FRAMES || wfcell_is (src))
     return NULL;
   if (beside && src->wlan != 0
       && (src->constellation != WLAN_CONSTELLATION_AUTO
@@ -1442,8 +1657,8 @@ wfofdm_set_half (wfm_source_t *src, int is_c, int v)
   int         *other    = is_c ? &next.code_rate : &next.constellation;
   const int    mine_au  = is_c ? WLAN_CONSTELLATION_AUTO : WLAN_CODE_AUTO;
   const int    other_au = is_c ? WLAN_CODE_AUTO : WLAN_CONSTELLATION_AUTO;
-  if (src->type != WFM_SYNTH_FRAMES)
-    *mine = v;
+  if (src->type != WFM_SYNTH_FRAMES || wfcell_is (src))
+    *mine = v; /* no pair to keep whole */
   else if (v == mine_au)
     {
       /* auto is the pair's, not a half's: both return to it */
@@ -1500,10 +1715,55 @@ int
 dp_wfm_source_mac (const wfm_source_t *src, double fs)
 {
   (void)fs;
-  if (src->type != WFM_SYNTH_FRAMES)
+  if (src->type != WFM_SYNTH_FRAMES || wfcell_is (src))
     return src->mac;
   const int m = src->mac;
   return m == WLAN_MAC_NONE || m == WLAN_MAC_DATA ? m : (int)WLAN_MAC_FCS;
+}
+
+/* The rules every ofdm source keeps, whatever its standard. */
+static const char *
+ofdm_common_error (const wfm_source_t *src)
+{
+  if (src->snr_mode == 2 || src->snr_mode == 3)
+    return "snr_mode ebno and esno are refused for ofdm: its noise is "
+           "referred to the signal power in the full band (auto or fs)";
+  if (src->sps > 1 || src->pulse != 0 || src->symbol_rate > 0.0 || src->symbols
+      || src->data_code.len || src->acq_code.len || src->frame)
+    return "ofdm renders finished samples: sps, pulse, symbols, "
+           "symbol_rate, data_code, acq_code and frame describe a "
+           "symbol-rate stream or a frame the PHY builds itself";
+  return NULL;
+}
+
+/* The rules of an lte or nr source that need no sample rate: 802.11's
+   fields refused, then the carrier dp_cellular_create() builds at the
+   standard's n_fft (fs is dp_wfm_ofdm_fs_error's), then one radio frame of
+   data a frame. */
+static const char *
+cellular_source_error (const wfm_source_t *src)
+{
+  if (src->wlan)
+    return "wlan is an 802.11 data rate: an lte or nr carrier is spelled "
+           "by constellation and bandwidth, so drop wlan";
+  if (src->code_rate != WLAN_CODE_AUTO || src->scrambler_init
+      || src->mac != WLAN_MAC_AUTO || src->mac_header.len || src->gap)
+    return "code_rate, scrambler_init, mac, mac_header and gap are "
+           "802.11's: an lte or nr downlink is uncoded, has no MAC and no "
+           "gap, so drop them";
+  const char *common = ofdm_common_error (src);
+  if (common)
+    return common;
+  const char          *why = NULL;
+  dp_cellular_state_t *d   = wfcell_create (src, 0u, 0u, &why);
+  if (!d)
+    return why;
+  const size_t bits = d->data_bits;
+  dp_cellular_destroy (d);
+  if (src->data_len && src->data_len != bits)
+    return "an lte or nr frame is one radio frame of data_bits payload "
+           "bits: give data_len 0, which is that count";
+  return NULL;
 }
 
 /* The rules of an ofdm source that need no sample rate. */
@@ -1525,12 +1785,19 @@ ofdm_source_error (const wfm_source_t *given)
           || (src->window && src->window != WFM_WINDOW_UNSET)
           || (src->mac && src->mac != WLAN_MAC_AUTO) || src->gap
           || src->mac_header.len
-          || (src->bandwidth != 0.0 && src->bandwidth != 20e6))
+          || (src->bandwidth != 0.0 && src->bandwidth != 20e6) || src->standard
+          || src->cell_id || src->control_symbols)
         return "constellation, code_rate, scrambler_init, window, mac, "
-               "mac_header, gap and bandwidth are fields of an ofdm source: "
-               "give type ofdm, or drop them";
+               "mac_header, gap, bandwidth, standard, cell_id and "
+               "control_symbols are fields of an ofdm source: give type "
+               "ofdm, or drop them";
       return NULL;
     }
+  if (wfcell_is (given))
+    return cellular_source_error (given);
+  if (given->cell_id || given->control_symbols)
+    return "cell_id and control_symbols are an lte or nr carrier's: give "
+           "standard lte or nr, or drop them";
   /* The rate's own rules, the one check every setter writes through. */
   const char *rate = wfofdm_rate_why (given, NULL);
   if (rate)
@@ -1585,14 +1852,9 @@ ofdm_source_error (const wfm_source_t *given)
       && dp_wfm_seq_bits (&src->mac_header, hbits, src->mac_header.len)
              != src->mac_header.len)
     return "mac_header is a Field that does not build: check its generator";
-  if (src->snr_mode == 2 || src->snr_mode == 3)
-    return "snr_mode ebno and esno are refused for ofdm: its noise is "
-           "referred to the signal power in the full band (auto or fs)";
-  if (src->sps > 1 || src->pulse != 0 || src->symbol_rate > 0.0 || src->symbols
-      || src->data_code.len || src->acq_code.len || src->frame)
-    return "ofdm renders finished samples: sps, pulse, symbols, "
-           "symbol_rate, data_code, acq_code and frame describe a "
-           "symbol-rate stream or a frame the PHY builds itself";
+  const char *common = ofdm_common_error (src);
+  if (common)
+    return common;
   if (!has_data (src))
     return "an ofdm source sends a data source's octets as PSDUs: give "
            "--data FIELD or --data-from-file PATH";
@@ -1646,6 +1908,13 @@ dp_wfm_ofdm_fs_error (const wfm_source_t *src, double fs)
 {
   if (src->type != WFM_SYNTH_FRAMES || ofdm_source_error (src))
     return NULL; /* not ofdm, or already refused at its own rules */
+  if (wfcell_is (src))
+    {
+      const char          *why = NULL;
+      dp_cellular_state_t *d   = wfcell_at_fs (src, fs, &why);
+      dp_cellular_destroy (d);
+      return why;
+    }
   wfofdm_geom_t g;
   return wfofdm_geom (src, fs, &g);
 }
@@ -1737,6 +2006,119 @@ wfofdm_get_state (const void *u, void *blob)
 static const wfm_synth_refill_state_t wfofdm_state_ops
     = { wfofdm_state_bytes, wfofdm_get_state, NULL, NULL };
 
+/* The pull every ofdm renderer is fed by: the data source's frames, one a
+   frame of n_bits, copied as drawn (no description to assemble), then the
+   renderer's configuration triplet. The synth owns the renderer already. */
+static int
+ofdm_attach_pull (dp_wfm_synth_state_t *syn, const wfm_source_t *src,
+                  size_t n_bits, const wfm_synth_refill_state_t *ops)
+{
+  wfm_data_src_t *ds
+      = dp_wfm_data_create_seq (src->data_from_file ? NULL : &src->data,
+                                src->data_from_file, n_bits, &src->fill, NULL);
+  if (!ds)
+    return -1;
+  data_pull_t *p = dp_xcalloc (1, sizeof *p);
+  p->src         = ds;
+  p->pacing      = WFM_DATA_UNPACED;
+  p->reps        = 1u;
+  p->chunk_bits  = n_bits;
+  p->chunk       = dp_xcalloc (n_bits, 1);
+  p->raw         = 1;
+  /* A frames synth with its renderer installed takes a refill. */
+  (void)dp_wfm_synth_set_refill (syn, data_pull_refill, p, data_pull_free);
+  (void)dp_wfm_synth_set_refill_state (syn, &data_pull_state);
+  return dp_wfm_synth_attach_frames_state (syn, ops);
+}
+
+/* The lte or nr renderer: a radio frame and its window's tail, a pure
+   function of the Downlink and the bits. The tail is the synth's to add
+   onto the next frame (dp_wfm_synth_attach_frames_overlap), so the renderer
+   holds no running state and its triplet is configuration alone
+   (docs/design/cellular.md, section 6). */
+typedef struct
+{
+  dp_cellular_state_t *d;
+} wfcell_render_t;
+
+static int
+wfcell_frame (void *u, uint64_t frame, const uint8_t *bits, size_t n_bits,
+              float _Complex *out, size_t n_out)
+{
+  (void)frame; /* every radio frame has the one layout */
+  const wfcell_render_t *r = u;
+  /* The geometry was validated at attach, so a frame is rendered; a
+     refusal is the synth's to report. */
+  return dp_cellular_frame_tail (r->d, bits, n_bits, out, n_out, NULL)
+         != (int64_t)n_out;
+}
+
+static void
+wfcell_free (void *u)
+{
+  wfcell_render_t *r = u;
+  dp_cellular_destroy (r->d);
+  free (r);
+}
+
+/* The renderer's configuration, as bytes: the reject keys. The frame's bit
+   count and length, and the overlap, are the synth's own keys; what else
+   decides a frame's samples is the Downlink's resolved arguments, every
+   one, since two cells or two constellations can share both counts. */
+#define WFCL_STATE_MAGIC DP_FOURCC ('W', 'F', 'C', 'L')
+#define WFCL_STATE_VERSION 1u
+#define WFCL_STATE_BYTES (sizeof (dp_state_hdr_t) + 7u * 4u)
+
+static size_t
+wfcell_state_bytes (const void *u)
+{
+  (void)u;
+  return WFCL_STATE_BYTES;
+}
+
+static void
+wfcell_get_state (const void *u, void *blob)
+{
+  const dp_cellular_state_t *d = ((const wfcell_render_t *)u)->d;
+  DP_GET_OPEN (WFCL_STATE_MAGIC, WFCL_STATE_VERSION, WFCL_STATE_BYTES);
+  dp_w_u32 (&_w, (uint32_t)d->standard);
+  dp_w_u32 (&_w, d->n_rb);
+  dp_w_u32 (&_w, d->cell_id);
+  dp_w_u32 (&_w, (uint32_t)d->constellation);
+  dp_w_u32 (&_w, d->n_fft);
+  dp_w_u32 (&_w, d->control_symbols);
+  dp_w_u32 (&_w, d->window);
+}
+
+/* As wfofdm's: compared, never set. */
+static const wfm_synth_refill_state_t wfcell_state_ops
+    = { wfcell_state_bytes, wfcell_get_state, NULL, NULL };
+
+static int
+wfcell_attach (dp_wfm_synth_state_t *syn, const wfm_source_t *src, double fs)
+{
+  const char          *why = NULL;
+  dp_cellular_state_t *d
+      = ofdm_source_error (src) ? NULL : wfcell_at_fs (src, fs, &why);
+  if (!d)
+    return -1;
+  wfcell_render_t *r  = dp_xcalloc (1, sizeof *r);
+  r->d                = d;
+  const size_t n_bits = d->data_bits, window = d->window;
+  if (dp_wfm_synth_attach_frames (syn, wfcell_frame, r, wfcell_free, n_bits,
+                                  d->frame_len)
+      != 0)
+    {
+      wfcell_free (r);
+      return -1;
+    }
+  /* From here the synth owns the renderer. A window's tail spills into the
+     next radio frame, and the synth adds it there. */
+  if (dp_wfm_synth_attach_frames_overlap (syn, window) != 0)
+    return -1;
+  return ofdm_attach_pull (syn, src, n_bits, &wfcell_state_ops);
+}
+
 int
 dp_wfm_source_attach_ofdm (dp_wfm_synth_state_t *syn, const wfm_source_t *src,
                            double fs, uint32_t seed)
@@ -1749,6 +2131,8 @@ dp_wfm_source_attach_ofdm (dp_wfm_synth_state_t *syn, const wfm_source_t *src,
      source with data must pass the validator, which refuses none. */
   if (!has_data (src))
     return 0;
+  if (wfcell_is (src))
+    return wfcell_attach (syn, src, fs);
   wfofdm_geom_t g;
   if (ofdm_source_error (src) || wfofdm_geom (src, fs, &g))
     return -1;
@@ -1784,24 +2168,8 @@ dp_wfm_source_attach_ofdm (dp_wfm_synth_state_t *syn, const wfm_source_t *src,
       wfofdm_free (r);
       return -1;
     }
-  /* From here the synth owns the renderer. The pull is the data source's
-     frames, one per PPDU, copied as drawn (no description to assemble). */
-  wfm_data_src_t *ds = dp_wfm_data_create_seq (
-      src->data_from_file ? NULL : &src->data, src->data_from_file, g.n_bits,
-      &src->fill, NULL);
-  if (!ds)
-    return -1;
-  data_pull_t *p = dp_xcalloc (1, sizeof *p);
-  p->src         = ds;
-  p->pacing      = WFM_DATA_UNPACED;
-  p->reps        = 1u;
-  p->chunk_bits  = g.n_bits;
-  p->chunk       = dp_xcalloc (g.n_bits, 1);
-  p->raw         = 1;
-  /* A frames synth with its renderer installed takes a refill. */
-  (void)dp_wfm_synth_set_refill (syn, data_pull_refill, p, data_pull_free);
-  (void)dp_wfm_synth_set_refill_state (syn, &data_pull_state);
-  return dp_wfm_synth_attach_frames_state (syn, &wfofdm_state_ops);
+  /* From here the synth owns the renderer. */
+  return ofdm_attach_pull (syn, src, g.n_bits, &wfofdm_state_ops);
 }
 
 int
@@ -1844,6 +2212,17 @@ dp_wfm_source_data_samples (const wfm_source_t *src, double fs,
       if (!(cps >= 1.0))
         return 0;
       return dp_wfm_dsss_cont_edge (data_symbol_end (src, frames), cps) * sps;
+    }
+  if (wfcell_is (src))
+    {
+      /* A frame is one radio frame, frame_len samples: a window's tail is
+         added onto the next frame, not appended. */
+      const char          *why = NULL;
+      dp_cellular_state_t *d
+          = ofdm_source_error (src) ? NULL : wfcell_at_fs (src, fs, &why);
+      const uint64_t n = d ? frames * d->frame_len : 0u;
+      dp_cellular_destroy (d);
+      return n;
     }
   if (src->type == WFM_SYNTH_FRAMES)
     {

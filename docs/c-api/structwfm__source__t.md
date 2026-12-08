@@ -41,9 +41,11 @@ _One additive source within a segment: a_ `synth` _config + its level._[More...]
 |  int | [**background**](#variable-background)  <br> |
 |  double | [**bandwidth**](#variable-bandwidth)  <br> |
 |  double | [**carrier\_hz**](#variable-carrier_hz)  <br> |
+|  int | [**cell\_id**](#variable-cell_id)  <br> |
 |  size\_t | [**code\_only\_symbols**](#variable-code_only_symbols)  <br> |
 |  int | [**code\_rate**](#variable-code_rate)  <br> |
 |  int | [**constellation**](#variable-constellation)  <br> |
+|  int | [**control\_symbols**](#variable-control_symbols)  <br> |
 |  [**wfm\_seq\_t**](structwfm__seq__t.md) | [**data**](#variable-data)  <br> |
 |  [**wfm\_seq\_t**](structwfm__seq__t.md) | [**data\_code**](#variable-data_code)  <br> |
 |  const char \* | [**data\_from\_file**](#variable-data_from_file)  <br> |
@@ -86,6 +88,7 @@ _One additive source within a segment: a_ `synth` _config + its level._[More...]
 |  int | [**snr\_mode**](#variable-snr_mode)  <br> |
 |  size\_t | [**span**](#variable-span)  <br> |
 |  int | [**sps**](#variable-sps)  <br> |
+|  int | [**standard**](#variable-standard)  <br> |
 |  double | [**symbol\_rate**](#variable-symbol_rate)  <br> |
 |  float \_Complex \* | [**symbols**](#variable-symbols)  <br> |
 |  int | [**type**](#variable-type)  <br> |
@@ -235,6 +238,23 @@ RF carrier in Hz that the ppm figures are referred to. It gives the coherent car
 
 
 
+### variable cell\_id 
+
+```C++
+int wfm_source_t::cell_id;
+```
+
+
+
+For type=ofdm with standard lte or nr: N\_ID^cell, LTE 0 to 503, NR 0 to 1007; it selects the reference signal and the primary sync signal's root. Refused on any other source but 0. 
+
+
+        
+
+<hr>
+
+
+
 ### variable code\_only\_symbols 
 
 ```C++
@@ -278,6 +298,23 @@ int wfm_source_t::constellation;
 
 
 For type=ofdm: the subcarrier constellation, one of bpsk, qpsk, qam16, qam64; the pair with code\_rate must be a row of the standard's rate table, and is given whole or not at all. auto (the default) is the pair wlan names, or with no wlan the 36 Mb/s pair, qam16 and 3/4 (18 or 9 Mb/s at a 10 or 5 MHz bandwidth). A Synth reads, and a record holds, the resolved value, never auto. Set on a live ofdm source, the pair stays whole: with code\_rate auto, code\_rate is fixed at the value it read; auto returns both halves to auto; beside wlan it is refused; a pair the table lacks is written and refused when the source builds (dp\_wfm\_source\_set\_constellation). On any other type it reads back what was given, auto unless set. 
+
+
+        
+
+<hr>
+
+
+
+### variable control\_symbols 
+
+```C++
+int wfm_source_t::control_symbols;
+```
+
+
+
+For type=ofdm with standard lte or nr: OFDM symbols of control region at the start of each subframe (LTE) or slot (NR), 1 to 3, carried as QPSK stand-ins; 0 (the default) is LTE's 2 or NR's 1. Refused on any other source but 0. 
 
 
         
@@ -992,6 +1029,23 @@ int wfm_source_t::sps;
 
 
 Samples per symbol (PSK) or per chip (PN): the oversampling factor. Unused by noise, which records it as 0. 
+
+
+        
+
+<hr>
+
+
+
+### variable standard 
+
+```C++
+int wfm_source_t::standard;
+```
+
+
+
+For type=ofdm: the layout its frames are. auto (the default) is 802.11's PPDUs. lte (TS 36.211) and nr (TS 38.211, 15 kHz, normal prefix) are a continuous downlink carrier, one frame of the data source a 10 ms radio frame of data\_bits bits (doppler.cellular.Downlink): data\_len is that count, and another is refused; constellation is qpsk, qam16, qam64 or qam256, auto qam64; bandwidth picks the resource blocks from the standard's table, LTE 1.4e6, 3e6, 5e6, 10e6, 15e6 or 20e6 (6 to 100), NR 5e6, 7e6, 10e6 and every 5e6 to 50e6 (25 to 270); fs is n\_fft \* 15 kHz, n\_fft a multiple of 128 holding them, and unset it is the smallest power of two that does (30.72 MHz at 20 MHz); window unset is none. Refused beside wlan, code\_rate, scrambler\_init, mac, mac\_header, gap and bpsk. With no data source it sends one radio frame of the PN15 m-sequence. 
 
 
         

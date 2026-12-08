@@ -46,8 +46,9 @@ _The one C home for the waveform enum name tables._ [More...](#detailed-descript
 |  const char \*const | [**LFSR\_NAMES**](#variable-lfsr_names)   = `{ "galois", "fibonacci" }`<br> |
 |  const char \*const | [**MODE\_NAMES**](#variable-mode_names)   = `{ "auto", "fs", "ebno", "esno" }`<br> |
 |  const char \*const | [**OFDM\_CODE\_RATE\_NAMES**](#variable-ofdm_code_rate_names)   = `{ "1/2", "2/3", "3/4", "5/6", "auto" }`<br> |
-|  const char \*const | [**OFDM\_CONSTELLATION\_NAMES**](#variable-ofdm_constellation_names)   = `{ "bpsk", "qpsk", "qam16", "qam64", "auto" }`<br> |
+|  const char \*const | [**OFDM\_CONSTELLATION\_NAMES**](#variable-ofdm_constellation_names)   = `{ "bpsk", "qpsk", "qam16", "qam64", "auto", "qam256" }`<br> |
 |  const char \*const | [**OFDM\_MAC\_NAMES**](#variable-ofdm_mac_names)   = `{ "none", "fcs", "data", "auto" }`<br> |
+|  const char \*const | [**OFDM\_STANDARD\_NAMES**](#variable-ofdm_standard_names)   = `{ "auto", "lte", "nr" }`<br> |
 |  const char \*const | [**PULSE\_NAMES**](#variable-pulse_names)   = `{ "rect", "rrc" }`<br> |
 |  const char \*const | [**SEED\_ADVANCE\_NAMES**](#variable-seed_advance_names)   = `{ "none", "noise", "all" }`<br> |
 |  const char \*const | [**SEQ\_KIND\_NAMES**](#variable-seq_kind_names)   = `{ "literal", "pn", "gold", "dotted", "data" }`<br> |
@@ -99,9 +100,12 @@ _The one C home for the waveform enum name tables._ [More...](#detailed-descript
 
 | Type | Name |
 | ---: | :--- |
+| define  | [**N\_OFDM\_CONSTELLATIONS**](wfm__names_8h.md#define-n_ofdm_constellations)  `6`<br> |
+| define  | [**N\_OFDM\_STANDARDS**](wfm__names_8h.md#define-n_ofdm_standards)  `3`<br> |
 | define  | [**N\_STAGE\_KINDS**](wfm__names_8h.md#define-n_stage_kinds)  `5`<br> |
 | define  | [**N\_STYPES**](wfm__names_8h.md#define-n_stypes)  `10`<br> |
 | define  | [**N\_TYPES**](wfm__names_8h.md#define-n_types)  `10`<br> |
+| define  | [**OFDM\_CONSTELLATION\_AUTO**](wfm__names_8h.md#define-ofdm_constellation_auto)  `4`<br> |
 
 ## Detailed Description
 
@@ -261,6 +265,19 @@ const char* const OFDM_MAC_NAMES[];
 
 
 
+### variable OFDM\_STANDARD\_NAMES 
+
+```C++
+const char* const OFDM_STANDARD_NAMES[];
+```
+
+
+
+
+<hr>
+
+
+
 ### variable PULSE\_NAMES 
 
 ```C++
@@ -342,6 +359,40 @@ const char* const TYPE_NAMES[];
 
 
 
+### define N\_OFDM\_CONSTELLATIONS 
+
+```C++
+#define N_OFDM_CONSTELLATIONS `6`
+```
+
+
+
+Entries in OFDM\_CONSTELLATION\_NAMES. 
+
+
+        
+
+<hr>
+
+
+
+### define N\_OFDM\_STANDARDS 
+
+```C++
+#define N_OFDM_STANDARDS `3`
+```
+
+
+
+Entries in OFDM\_STANDARD\_NAMES. 
+
+
+        
+
+<hr>
+
+
+
 ### define N\_STAGE\_KINDS 
 
 ```C++
@@ -385,6 +436,23 @@ Entries in STYPE\_NAMES.
 
 
 Entries in TYPE\_NAMES. 
+
+
+        
+
+<hr>
+
+
+
+### define OFDM\_CONSTELLATION\_AUTO 
+
+```C++
+#define OFDM_CONSTELLATION_AUTO `4`
+```
+
+
+
+OFDM\_CONSTELLATION\_NAMES' "auto", which no record holds. 
 
 
         

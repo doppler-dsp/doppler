@@ -79,6 +79,7 @@ _Synth component API._ [More...](#detailed-description)
 | Type | Name |
 | ---: | :--- |
 |  int | [**dp\_wfm\_synth\_attach\_frames**](#function-dp_wfm_synth_attach_frames) ([**dp\_wfm\_synth\_state\_t**](structdp__wfm__synth__state__t.md) \* state, [**wfm\_synth\_frame\_fn**](wfm__synth__core_8h.md#typedef-wfm_synth_frame_fn) fn, void \* user, void(\*)(void \*) free\_user, size\_t n\_bits, size\_t n\_out) <br>_Install a frame renderer on a WFM\_SYNTH\_FRAMES synth._  |
+|  int | [**dp\_wfm\_synth\_attach\_frames\_overlap**](#function-dp_wfm_synth_attach_frames_overlap) ([**dp\_wfm\_synth\_state\_t**](structdp__wfm__synth__state__t.md) \* state, size\_t n\_overlap) <br>_Let each frame spill_ `n_overlap` _samples into the next._ |
 |  int | [**dp\_wfm\_synth\_attach\_frames\_state**](#function-dp_wfm_synth_attach_frames_state) ([**dp\_wfm\_synth\_state\_t**](structdp__wfm__synth__state__t.md) \* state, const [**wfm\_synth\_refill\_state\_t**](structwfm__synth__refill__state__t.md) \* ops) <br>_Give the installed renderer its state triplet._  |
 |  [**dp\_wfm\_synth\_state\_t**](structdp__wfm__synth__state__t.md) \* | [**dp\_wfm\_synth\_create**](#function-dp_wfm_synth_create) (int type, double fs, double freq, double snr, int snr\_mode, uint32\_t seed, int sps, int pn\_length, uint64\_t pn\_poly, int lfsr, double f\_end) <br>_Allocate and configure a waveform synthesiser. The synthesiser combines a local oscillator (LO), optional AWGN, and an optional PN LFSR into a single streaming source. One call to_ [_**dp\_wfm\_synth\_step()**_](wfm__synth__core_8h.md#function-dp_wfm_synth_step) _or_[_**dp\_wfm\_synth\_steps()**_](wfm__synth__core_8h.md#function-dp_wfm_synth_steps) _advances all sub-components in lock-step. SNR &gt;= WFM\_SYNTH\_SNR\_CLEAN (100 dB) skips AWGN entirely — clean waveforms pay no noise overhead. When_`snr_mode` _is "auto" the library picks the natural reference: Es/No for modulated types (BPSK, QPSK), fs-band SNR for tone/noise/PN._ |
 |  int | [**dp\_wfm\_synth\_data\_ended**](#function-dp_wfm_synth_data_ended) (const [**dp\_wfm\_synth\_state\_t**](structdp__wfm__synth__state__t.md) \* state) <br>_Whether the synth's data has ended._  |
@@ -161,7 +162,7 @@ _Synth component API._ [More...](#detailed-description)
 | define  | [**WFM\_SYNTH\_FS\_DEFAULT**](wfm__synth__core_8h.md#define-wfm_synth_fs_default)  `1e6`<br> |
 | define  | [**WFM\_SYNTH\_SNR\_CLEAN**](wfm__synth__core_8h.md#define-wfm_synth_snr_clean)  `100.0`<br> |
 | define  | [**WFM\_SYNTH\_STATE\_MAGIC**](wfm__synth__core_8h.md#define-wfm_synth_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('W','F','M','S')`<br> |
-| define  | [**WFM\_SYNTH\_STATE\_VERSION**](wfm__synth__core_8h.md#define-wfm_synth_state_version)  `7u`<br> |
+| define  | [**WFM\_SYNTH\_STATE\_VERSION**](wfm__synth__core_8h.md#define-wfm_synth_state_version)  `8u`<br> |
 
 ## Detailed Description
 
@@ -248,6 +249,9 @@ Called by the synth when it needs the next frame (see [**dp\_wfm\_synth\_attach\
 A callback that carries configuration (a seed, a window, a rate) attaches a [**wfm\_synth\_refill\_state\_t**](structwfm__synth__refill__state__t.md) through [**dp\_wfm\_synth\_attach\_frames\_state()**](wfm__synth__core_8h.md#function-dp_wfm_synth_attach_frames_state) whose get\_state writes that configuration: without it a blob restored into a source with another configuration re-renders a different frame and nothing refuses. The triplet's bytes are configuration, never running state (a callback has none beyond `frame`): [**dp\_wfm\_synth\_set\_state()**](wfm__synth__core_8h.md#function-dp_wfm_synth_set_state) compares the blob's sub-blob byte for byte with the live renderer's get\_state and refuses any difference, and never calls the triplet's set\_state, so a refusal leaves the renderer as it was.
 
 
+**A frame that spills into the next** (an OFDM window's tail past a continuous carrier's frame boundary) stays a pure function: the synth is given the spill's length with [**dp\_wfm\_synth\_attach\_frames\_overlap()**](wfm__synth__core_8h.md#function-dp_wfm_synth_attach_frames_overlap), the renderer then writes `n_out` = the frame's samples plus that many more, and the synth adds those last samples onto the start of the next frame. The tail is the synth's running state, carried in its blob, so a restore reproduces the frame an unsplit run produced.
+
+
 
 
 **Parameters:**
@@ -257,8 +261,8 @@ A callback that carries configuration (a seed, a window, a rate) attaches a [**w
 * `frame` The index of the frame being rendered: 0 for the first frame the callback renders. (The blob holds the count rendered.) 
 * `bits` The frame's `n_bits` bits, each 0 or 1. 
 * `n_bits` Their count, fixed at install. 
-* `out` Receives exactly `n_out` samples. Unit mean power is this function's contract: the carrier and the noise are applied after it, and a frame's idle gap, if it has one, is zeros at its end, which the power does not count. 
-* `n_out` The samples one frame occupies, fixed at install. 
+* `out` Receives exactly `n_out` samples: the frame's, then its overlap's, if one is set. Unit mean power is this function's contract: the carrier and the noise are applied after it, and a frame's idle gap, if it has one, is zeros at its end, which the power does not count. 
+* `n_out` The samples one frame occupies plus the overlap, fixed at install. 
 
 
 
@@ -344,6 +348,89 @@ The renderer is given bits of 0 and 1 only, and the synth's bits are 0 or 1 alwa
 **Returns:**
 
 0, or -1 if the synth is not WFM\_SYNTH\_FRAMES, `n_bits` is 0, `n_out` is outside its range or an allocation fails. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_wfm\_synth\_attach\_frames\_overlap 
+
+_Let each frame spill_ `n_overlap` _samples into the next._
+```C++
+int dp_wfm_synth_attach_frames_overlap (
+    dp_wfm_synth_state_t * state,
+    size_t n_overlap
+) 
+```
+
+
+
+For a continuous signal whose frames overlap at their boundary, as an OFDM window's tail does. The renderer then writes its frame's `n_out` samples ([**dp\_wfm\_synth\_attach\_frames()**](wfm__synth__core_8h.md#function-dp_wfm_synth_attach_frames)) followed by `n_overlap` more, and the synth adds those onto the first `n_overlap` samples of the next frame, so the stream is the sum an unsplit render would give. The first frame has nothing added; the last frame's tail is never played. The tail is running state in the synth's blob, and a restore with a frame drawn re-renders it, so a split anywhere resumes bit for bit.
+
+
+
+```C++
+#include <doppler/wfm_synth/wfm_synth_core.h>
+#include <string.h>
+
+// Each frame is 4 samples of 1, then a 2-sample tail of 0.5.
+static int
+ramp (void *u, uint64_t f, const uint8_t *b, size_t nb,
+      float _Complex *out, size_t n)
+{
+  (void)u; (void)f; (void)b; (void)nb;
+  for (size_t k = 0; k < n; k++)
+    out[k] = k < 4 ? 1.0f : 0.5f;
+  return 0;
+}
+
+static int
+ones (void *u, uint8_t *bits, size_t n)
+{
+  (void)u;
+  memset (bits, 1, n);
+  return 0;
+}
+
+int
+main (void)
+{
+  // clean (SNR 100 dB or more adds no noise), no carrier
+  dp_wfm_synth_state_t *s = dp_wfm_synth_create (
+      WFM_SYNTH_FRAMES, 1e6, 0.0, 100.0, 0, 1, 1, 7, 0, 0, 0.0);
+  dp_wfm_synth_attach_frames (s, ramp, NULL, NULL, 1, 4);
+  dp_wfm_synth_attach_frames_overlap (s, 2);
+  dp_wfm_synth_set_refill (s, ones, NULL, NULL);
+  float _Complex x[8];
+  dp_wfm_synth_steps (s, x, 8);
+  // the second frame starts 1.5, 1.5: its own 1 plus the first's tail
+  int bad = x[3] != 1.0f || x[4] != 1.5f || x[5] != 1.5f || x[6] != 1.0f;
+  dp_wfm_synth_destroy (s);
+  return bad;
+}
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `state` a WFM\_SYNTH\_FRAMES synth with a renderer attached and no frame drawn yet. 
+* `n_overlap` samples a frame spills, 0 (none, the default) to the frame's length. 
+
+
+
+**Returns:**
+
+0, or -1 with no renderer, a frame already drawn, or `n_overlap` past the frame's length. 
 
 
 
@@ -2344,7 +2431,7 @@ Magic of a synth state blob's envelope ("WFMS").
 ### define WFM\_SYNTH\_STATE\_VERSION 
 
 ```C++
-#define WFM_SYNTH_STATE_VERSION `7u`
+#define WFM_SYNTH_STATE_VERSION `8u`
 ```
 
 
@@ -2352,7 +2439,7 @@ Magic of a synth state blob's envelope ("WFMS").
 Layout version of the synth state blob; any other version is refused.
 
 
-v2: + continuous-DSSS chip/symbol clocks; v3: + data\_ended, the pulled frame and the refill's sub-blob (doppler#1681); v4: the embedded AWGN blob is v2, which carries its seed and amplitude, so the synth blob grew (#2084). A v3 blob is refused by its version (a clean one has the same length, so the version alone refuses it; a noisy one is also refused by its length). v5: + the DSSS window (code\_only\_symbols, frame\_symbols), dp\_wfm\_synth\_set\_dsss\_window's value (#2022); a v4 blob is shorter, so its length refuses it as well as its version. v6: + wtype, the first payload word, set\_wtype's value (#2095); a v5 blob is shorter, so its length refuses it as well as its version. v7: + frames\_done, refused and n\_out (the frame length), and a presence byte for the frame renderer's triplet with its sub-blob (a v6 blob is shorter, so its length refuses it as well as its version). 
+v2: + continuous-DSSS chip/symbol clocks; v3: + data\_ended, the pulled frame and the refill's sub-blob (doppler#1681); v4: the embedded AWGN blob is v2, which carries its seed and amplitude, so the synth blob grew (#2084). A v3 blob is refused by its version (a clean one has the same length, so the version alone refuses it; a noisy one is also refused by its length). v5: + the DSSS window (code\_only\_symbols, frame\_symbols), dp\_wfm\_synth\_set\_dsss\_window's value (#2022); a v4 blob is shorter, so its length refuses it as well as its version. v6: + wtype, the first payload word, set\_wtype's value (#2095); a v5 blob is shorter, so its length refuses it as well as its version. v7: + frames\_done, refused and n\_out (the frame length), and a presence byte for the frame renderer's triplet with its sub-blob (a v6 blob is shorter, so its length refuses it as well as its version). v8: + the tail carried into the frame in play, n\_overlap samples (dp\_wfm\_synth\_attach\_frames\_overlap): a blob from another overlap has another length, which refuses it (a v7 blob refuses by its version, and by its length when it had an overlap, which v7 could not). 
 
 
         

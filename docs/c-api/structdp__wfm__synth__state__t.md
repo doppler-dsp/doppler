@@ -40,6 +40,7 @@ _Synth state: one streaming waveform source._ [More...](#detailed-description)
 |  size\_t | [**bit\_idx**](#variable-bit_idx)  <br> |
 |  int | [**bit\_mod**](#variable-bit_mod)  <br> |
 |  uint8\_t \* | [**bits**](#variable-bits)  <br> |
+|  float \_Complex \* | [**carry**](#variable-carry)  <br> |
 |  uint64\_t | [**chip\_n**](#variable-chip_n)  <br> |
 |  double | [**chips\_per\_symbol**](#variable-chips_per_symbol)  <br> |
 |  double | [**chirp\_f0**](#variable-chirp_f0)  <br> |
@@ -65,6 +66,7 @@ _Synth state: one streaming waveform source._ [More...](#detailed-description)
 |  [**dp\_lo\_state\_t**](structdp__lo__state__t.md) \* | [**lo**](#variable-lo)  <br> |
 |  size\_t | [**n\_bits**](#variable-n_bits)  <br> |
 |  size\_t | [**n\_code**](#variable-n_code)  <br> |
+|  size\_t | [**n\_overlap**](#variable-n_overlap)  <br> |
 |  size\_t | [**n\_symbols**](#variable-n_symbols)  <br> |
 |  uint64\_t | [**next\_edge**](#variable-next_edge)  <br> |
 |  int | [**nsps**](#variable-nsps)  <br> |
@@ -197,6 +199,23 @@ uint8_t* dp_wfm_synth_state_t::bits;
 
 
 pattern buffer (0/1 per byte), owned: the bits pattern, a dsss burst's chips, or a continuous dsss payload; a refill rewrites it with each frame 
+
+
+        
+
+<hr>
+
+
+
+### variable carry 
+
+```C++
+float _Complex* dp_wfm_synth_state_t::carry;
+```
+
+
+
+running: the previous frame's tail, in the frame in play (n\_overlap samples) 
 
 
         
@@ -622,6 +641,23 @@ size_t dp_wfm_synth_state_t::n_code;
 
 
 config: spreading code length in chips 
+
+
+        
+
+<hr>
+
+
+
+### variable n\_overlap 
+
+```C++
+size_t dp_wfm_synth_state_t::n_overlap;
+```
+
+
+
+config: samples a frame spills into the next 
 
 
         

@@ -2909,6 +2909,65 @@
     },
     "stderr": ""
   },
+  "ofdm_lte": {
+    "argv": [
+      "--type",
+      "ofdm",
+      "--standard",
+      "lte",
+      "--bandwidth",
+      "1.4e6",
+      "--cell-id",
+      "7",
+      "--control-symbols",
+      "3",
+      "--constellation",
+      "qam256",
+      "--window",
+      "4"
+    ],
+    "exit": 0,
+    "outputs": {
+      "sink.bin": {
+        "bytes": 153600
+      }
+    },
+    "record": {
+      "continuous": false,
+      "repeat": false,
+      "segments": [
+        {
+          "bandwidth": 1400000,
+          "cell_id": 7,
+          "constellation": "qam256",
+          "control_symbols": 3,
+          "data": "pn:32767:15",
+          "data_len": 60536,
+          "data_sent": {
+            "bits": 32767,
+            "frames": 1,
+            "idle_frames": 0,
+            "pad_bits": 27769
+          },
+          "fill": "pn:32767:15",
+          "freq": 0,
+          "fs": 1920000,
+          "lfsr": "galois",
+          "off_samples": 0,
+          "pn_length": 15,
+          "pn_poly": 0,
+          "seed": 0,
+          "snr": 100,
+          "snr_mode": "auto",
+          "sps": 1,
+          "standard": "lte",
+          "type": "ofdm",
+          "window": 4
+        }
+      ],
+      "version": 1
+    }
+  },
   "ofdm_mac_data": {
     "argv": [
       "--type",
@@ -2963,6 +3022,52 @@
           "type": "ofdm",
           "window": 2,
           "wlan": 36
+        }
+      ],
+      "version": 1
+    }
+  },
+  "ofdm_nr_zero_config": {
+    "argv": [
+      "--type",
+      "ofdm",
+      "--standard",
+      "nr"
+    ],
+    "exit": 0,
+    "outputs": {
+      "sink.bin": {
+        "bytes": 2457600
+      }
+    },
+    "record": {
+      "continuous": false,
+      "repeat": false,
+      "segments": [
+        {
+          "constellation": "qam64",
+          "data": "pn:32767:15",
+          "data_len": 975806,
+          "data_sent": {
+            "bits": 32767,
+            "frames": 1,
+            "idle_frames": 0,
+            "pad_bits": 943039
+          },
+          "fill": "pn:32767:15",
+          "freq": 0,
+          "fs": 30720000,
+          "lfsr": "galois",
+          "off_samples": 0,
+          "pn_length": 15,
+          "pn_poly": 0,
+          "seed": 0,
+          "snr": 100,
+          "snr_mode": "auto",
+          "sps": 1,
+          "standard": "nr",
+          "type": "ofdm",
+          "window": 0
         }
       ],
       "version": 1

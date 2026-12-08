@@ -1165,11 +1165,26 @@ dp_wfm_sigmf_meta_json_ex (int sample_type, int endian, double fs, double fc,
            record under its own spelling. The idle gap is noise, not signal. */
         if (src->type == WFM_SYNTH_FRAMES)
           {
+            /* lte or nr: the standard, its cell and control region,
+               beside the constellation below (it has no code rate) */
+            if (src->standard > 0 && src->standard < N_OFDM_STANDARDS)
+              {
+                cJSON_AddStringToObject (a, "wfmgen:standard",
+                                         OFDM_STANDARD_NAMES[src->standard]);
+                cJSON_AddNumberToObject (a, "wfmgen:cell_id",
+                                         (double)src->cell_id);
+                cJSON_AddNumberToObject (a, "wfmgen:control_symbols",
+                                         (double)src->control_symbols);
+              }
             if (src->wlan)
               cJSON_AddNumberToObject (a, "wfmgen:wlan", (double)src->wlan);
             else
               {
-                if (src->constellation >= 0 && src->constellation < 4)
+                /* every name but auto, which a record never holds: qam256
+                   follows it */
+                if (src->constellation >= 0
+                    && src->constellation < N_OFDM_CONSTELLATIONS
+                    && src->constellation != OFDM_CONSTELLATION_AUTO)
                   cJSON_AddStringToObject (
                       a, "wfmgen:constellation",
                       OFDM_CONSTELLATION_NAMES[src->constellation]);

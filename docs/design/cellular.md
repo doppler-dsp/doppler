@@ -206,49 +206,52 @@ the 1600 steps, so `reset()` returns to `c(0)`. The QPSK reference sequence
 
 ## 6. wfmgen's presets
 
-The `ofdm` source gains `standard` (`auto`, `lte`, `nr`; `auto` is today's
+The `ofdm` source gains `standard` (`auto`, `lte`, `nr`; `auto` is the
 802.11 path), `cell_id` and `control_symbols`, and `qam256` joins
-`constellation`. `bandwidth` selects `n_rb` from section 8's tables, so the
-standard's numbers arrive as a table: a bandwidth the table lacks is
-refused. `fs` gives `n_fft`; its default is section 4's. The 802.11
+`constellation`, after `auto`. `auto` is the first value of `standard`, not
+the last as in the tables that gained it later: a C source that skips the
+defaults reads 0, and 0 stays the path every such source rendered before.
+`bandwidth` selects `n_rb` from section 8's tables
+(`dp_cellular_n_rb_for_bandwidth`), so the standard's numbers arrive as a
+table: a bandwidth the table lacks is refused, and NR's 3 MHz with it.
+`fs` gives `n_fft = fs / 15 kHz`, whole or refused; unset, it is the
+default `n_fft` (`dp_cellular_n_fft_default`, which `dp_cellular_create`
+calls) times 15 kHz. An unset `window` is none (section 9). The 802.11
 letters and `standard = none` with a `layout` are #3175's, and arrive as
 more values of the same field.
 
 **A downlink is continuous**, where a PPDU is a burst. One frame of the
 data source is one radio frame: `data_len` defaults to `data_bits`, and
-another value is refused.
+another value is refused. With no data source the frame is the PN15
+m-sequence, spelled as one period with that period as the fill, so a
+record of the source stays inside a Field's bound at any carrier.
 
-**A window changes the frames renderer's contract.** Today a renderer is a
-pure function of its configuration, the frame's bits and its index
-(`wfm_synth_frame_fn` in `wfm_synth_core.h`): its state triplet carries
-configuration only, `dp_wfm_synth_set_state` compares that sub-blob byte
-for byte and never calls the triplet's `set_state`, and `ofdm`'s renderer
-zero-fills each frame past its PPDU. With `window = 0` a radio frame ends
-on a symbol boundary and the contract holds as it is. A window's tail
-crosses into the next radio frame, so the renderer holds running state, the
-tail of the frame before, and the contract widens to carry it:
-
-- the triplet's bytes become configuration then running state; the synth
-    compares the configuration and restores the running state through the
-    triplet's `set_state`;
-- a re-render from `set_state` adds the restored tail, so the frame in play
-    is the one an unsplit run produced;
-- a renderer that declares no running state keeps today's contract, so
-    `ofdm`'s 802.11 path and every other frames source are unchanged.
-
-PR 3 implements that change in `wfm_synth`, with its pins: a split at a
-radio-frame boundary resumes bit for bit with a window, and a blob whose
-configuration differs is still refused.
+**The renderer stays pure; the synth owns the tail.** A window's tail
+crosses into the next radio frame. Rather than give the renderer running
+state, the renderer writes the frame and its tail
+(`dp_cellular_frame_tail`), and the synth, told the tail's length by
+`dp_wfm_synth_attach_frames_overlap`, adds it onto the next frame and carries
+it in its own blob. So `wfm_synth_frame_fn`'s contract is unchanged: a
+pure function of configuration, bits and index, whose triplet carries
+configuration only, compared byte for byte and never set. The renderer's
+keys are the Downlink's resolved arguments, every one, since two cells
+share a bit count and a frame length; the overlap is the synth's key.
+`test_wfm_ofdm_bridge.c` pins the seam (the generator's samples are the
+Downlink's frames summed at it, bit for bit), a resume just past and just
+before a seam, and a blob from another cell refused.
 
 Refused beside `lte` or `nr`: `wlan`, `code_rate`, `scrambler_init`, `mac`,
-`mac_header`, `bpsk`, and every field section 5 of [wlan](wlan.md) refuses
-for `ofdm`.
+`mac_header`, `gap`, `bpsk`, and every field section 5 of [wlan](wlan.md)
+refuses for `ofdm`. `cell_id` and `control_symbols` are refused on any
+other source.
 
 **Aggregation** is `freq` per source and a sum with `fs` on it. Carriers
 whose subcarriers must stay orthogonal sit on one 15 kHz raster: the
 measured cost of half a subcarrier off it was -92 dB to -40 dB worst-user
-EVM (#3590). The source reads back `subcarrier_spacing`; a single carrier
-has no raster, so nothing refuses an offset.
+EVM (#3590). Every lte and nr carrier is 15 kHz, so the raster is that
+constant; a source that reads back its `subcarrier_spacing` is
+[#3630](https://github.com/doppler-dsp/doppler/issues/3630). A single
+carrier has no raster, so nothing refuses an offset.
 
 ## 7. How it is proven
 
@@ -343,7 +346,7 @@ None beyond section 9's unknowns.
 | 0   | this page                                                                                        | why                              |
 | 1   | `zadoff_chu` in `wfm`, every private copy retired                                                | declare to bind                  |
 | 2   | the `cellular` module: `Downlink` (layout, points, frame), `Gold3gpp`, `dp_cellular_rs_sequence` | declare, implement, pin, bind    |
-| 3   | wfmgen's presets; the frames renderer's contract widened to running state (section 6)            | implement, pin, bind, instrument |
+| 3   | wfmgen's presets; the synth carries a frame's overlap, the renderer stays pure (section 6)       | implement, pin, bind, instrument |
 | 4   | example rebuilt from #3590's reproducer, guide section, gallery decision                         | user story, land                 |
 
 PR 2 skips Explore and Certify for `Downlink`: the layouts' spectrum, PAPR

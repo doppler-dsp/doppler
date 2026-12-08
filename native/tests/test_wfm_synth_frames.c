@@ -1488,6 +1488,178 @@ test_a_restore_without_the_renderer_or_the_bits (void)
   return 0;
 }
 
+/* ── A frame that spills into the next (dp_wfm_synth_attach_frames_overlap) ──
+ */
+
+enum
+{
+  OV = 12 /* the overlap the tests use: below N_OUT, above 1 */
+};
+
+static dp_wfm_synth_state_t *
+make_synth_ov (rend_t *r, bit_src_t *src, size_t ov)
+{
+  dp_wfm_synth_state_t *s = make_synth (r, src);
+  NEED (dp_wfm_synth_attach_frames_overlap (s, ov) == 0);
+  return s;
+}
+
+/* Sample t of the stream an overlapped synth plays, from the fixtures alone:
+   frame f's own sample, plus the tail frame f - 1 rendered past N_OUT when t
+   falls in the first `ov` samples of a frame after the first. */
+static float _Complex expect_ov (size_t t, size_t ov, uint32_t key)
+{
+  const size_t f = t / N_OUT, i = t % N_OUT;
+  uint8_t      bits[N_BITS];
+  float _Complex frame[N_OUT + N_OUT];
+  rend_t r = { .key = key, .refuse_at = -1 };
+  for (size_t k = 0; k < N_BITS; k++)
+    bits[k] = src_bit (f * N_BITS + k);
+  render (&r, f, bits, N_BITS, frame, N_OUT + ov);
+  float _Complex v = frame[i];
+  if (f > 0 && i < ov)
+    {
+      for (size_t k = 0; k < N_BITS; k++)
+        bits[k] = src_bit ((f - 1) * N_BITS + k);
+      render (&r, f - 1, bits, N_BITS, frame, N_OUT + ov);
+      v += frame[N_OUT + i];
+    }
+  return v;
+}
+
+static int
+test_an_overlap_adds_each_tail_onto_the_next_frame (void)
+{
+  rend_t                r   = { .key = 7, .refuse_at = -1 };
+  bit_src_t             src = { .counter = 0 };
+  dp_wfm_synth_state_t *s   = make_synth_ov (&r, &src, OV);
+  float _Complex x[350];
+  dp_wfm_synth_steps (s, x, 350);
+  int    same  = 1;
+  double moved = 0.0;
+  for (size_t t = 0; t < 350; t++)
+    {
+      same &= x[t] == expect_ov (t, OV, 7);
+      /* Control: the stream with no overlap differs exactly where a tail
+         lands, so the comparison above can fail. */
+      moved = fmax (moved, cabsf (x[t] - expect_ov (t, 0, 7)));
+    }
+  DP_CHECK (same);
+  DP_CHECK (moved > 0.01);
+  /* the renderer was asked for its frame and its tail */
+  DP_CHECK (r.calls == 4);
+  dp_wfm_synth_destroy (s);
+  return 0;
+}
+
+/* As split_resumes_end, with both synths overlapped by `ov`. */
+static int
+split_resumes_ov (size_t n_before, size_t n_after, uint64_t end_after,
+                  size_t ov)
+{
+  rend_t                ra = { .key = 7, .refuse_at = -1 }, rb = ra;
+  bit_src_t             sa = { .end_after = end_after }, sb = sa;
+  dp_wfm_synth_state_t *a = make_synth_ov (&ra, &sa, ov);
+  dp_wfm_synth_state_t *b = make_synth_ov (&rb, &sb, ov);
+  float _Complex       *x = malloc ((n_before + n_after) * sizeof *x);
+  float _Complex       *y = malloc (n_after * sizeof *y);
+  DP_REQUIRE (x && y);
+  dp_wfm_synth_steps (a, x, n_before);
+  const size_t nbytes = dp_wfm_synth_state_bytes (a);
+  DP_REQUIRE (nbytes > 0);
+  void *blob  = malloc (nbytes);
+  void *blob2 = malloc (nbytes);
+  DP_REQUIRE (blob && blob2);
+  dp_wfm_synth_get_state (a, blob);
+  DP_REQUIRE (dp_wfm_synth_set_state (b, blob) == DP_OK);
+  dp_wfm_synth_steps (a, x + n_before, n_after);
+  dp_wfm_synth_steps (b, y, n_after);
+  const int same = memcmp (x + n_before, y, n_after * sizeof *y) == 0;
+  dp_wfm_synth_get_state (a, blob);
+  dp_wfm_synth_get_state (b, blob2);
+  const int same_blob = memcmp (blob, blob2, nbytes) == 0;
+  free (blob);
+  free (blob2);
+  free (x);
+  free (y);
+  dp_wfm_synth_destroy (a);
+  dp_wfm_synth_destroy (b);
+  return same && same_blob;
+}
+
+static int
+test_an_overlapped_split_resumes_bit_exactly (void)
+{
+  /* before the first sample; inside frame 0; exactly at a frame boundary,
+     the frame spent and its tail not yet added (only a re-render of the
+     spent frame gives it); inside the tail frame 1 was given; past it */
+  const size_t at[] = { 0, 37, 100, 100 + OV / 2, 100 + OV, 250, 299, 300 };
+  for (size_t k = 0; k < sizeof at / sizeof at[0]; k++)
+    DP_CHECK (split_resumes_ov (at[k], 330, 0, OV));
+  /* the source ends at a frame boundary: nothing re-renders, nothing plays */
+  DP_CHECK (split_resumes_ov (300, 50, 3, OV));
+  /* an overlap as long as the frame */
+  DP_CHECK (split_resumes_ov (150, 330, 0, N_OUT));
+  return 0;
+}
+
+static int
+test_the_overlap_is_a_key_and_its_tail_travels (void)
+{
+  rend_t                ra = { .key = 7, .refuse_at = -1 }, rb = ra, rc = ra;
+  bit_src_t             sa = { .counter = 0 }, sb = sa, sc = sa;
+  dp_wfm_synth_state_t *a = make_synth_ov (&ra, &sa, OV);
+  dp_wfm_synth_state_t *b = make_synth_ov (&rb, &sb, OV);
+  float _Complex x[250];
+  dp_wfm_synth_steps (a, x, 250);
+  DP_STATE_ROUNDTRIP_TEST (dp_wfm_synth, a, b);
+  const size_t nbytes = dp_wfm_synth_state_bytes (a);
+  void        *blob   = malloc (nbytes);
+  DP_REQUIRE (blob != NULL);
+  dp_wfm_synth_get_state (a, blob);
+  /* another overlap, and none, refuse the blob */
+  dp_wfm_synth_state_t *c = make_synth_ov (&rc, &sc, OV - 1);
+  dp_wfm_synth_state_t *d = make_synth (&rc, &sc);
+  DP_CHECK (dp_wfm_synth_set_state (c, blob) == DP_ERR_INVALID);
+  DP_CHECK (dp_wfm_synth_set_state (d, blob) == DP_ERR_INVALID);
+  dp_wfm_synth_destroy (a);
+  dp_wfm_synth_destroy (b);
+  dp_wfm_synth_destroy (c);
+  dp_wfm_synth_destroy (d);
+  free (blob);
+  return 0;
+}
+
+static int
+test_the_overlap_setter_refuses_what_it_cannot_honor (void)
+{
+  rend_t                r   = { .key = 7, .refuse_at = -1 };
+  bit_src_t             src = { .counter = 0 };
+  dp_wfm_synth_state_t *s = dp_wfm_synth_create (WFM_SYNTH_FRAMES, 1e6, 0.0,
+                                                 200.0, 0, 1, 1, 7, 0, 0, 0.0);
+  DP_REQUIRE (s != NULL);
+  /* no renderer */
+  DP_CHECK (dp_wfm_synth_attach_frames_overlap (s, 4) == -1);
+  DP_REQUIRE (dp_wfm_synth_attach_frames (s, render, &r, NULL, N_BITS, N_OUT)
+              == 0);
+  /* past the frame's length; the frame's length itself is accepted */
+  DP_CHECK (dp_wfm_synth_attach_frames_overlap (s, N_OUT + 1) == -1);
+  DP_CHECK (dp_wfm_synth_attach_frames_overlap (s, N_OUT) == 0);
+  DP_CHECK (dp_wfm_synth_attach_frames_overlap (s, OV) == 0);
+  DP_REQUIRE (dp_wfm_synth_set_refill (s, src_refill, &src, NULL) == 0);
+  float _Complex x[10];
+  dp_wfm_synth_steps (s, x, 10);
+  /* a frame drawn: its tail is already in the next frame's making */
+  DP_CHECK (dp_wfm_synth_attach_frames_overlap (s, 2) == -1);
+  DP_CHECK (s->n_overlap == OV);
+  /* a renderer attached anew has none */
+  DP_REQUIRE (dp_wfm_synth_attach_frames (s, render, &r, NULL, N_BITS, N_OUT)
+              == 0);
+  DP_CHECK (s->n_overlap == 0);
+  dp_wfm_synth_destroy (s);
+  return 0;
+}
+
 int
 main (void)
 {
@@ -1522,6 +1694,10 @@ main (void)
   rc |= test_a_restore_never_writes_the_renderer ();
   rc |= test_the_restore_edges ();
   rc |= test_a_restore_without_the_renderer_or_the_bits ();
+  rc |= test_an_overlap_adds_each_tail_onto_the_next_frame ();
+  rc |= test_an_overlapped_split_resumes_bit_exactly ();
+  rc |= test_the_overlap_is_a_key_and_its_tail_travels ();
+  rc |= test_the_overlap_setter_refuses_what_it_cannot_honor ();
   if (rc)
     return 1;
   DP_TEST_END ("wfm_synth_frames");

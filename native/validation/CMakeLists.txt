@@ -682,9 +682,15 @@ dp_gnu_compile_options(validate_payload_ber_trial
 # against its k(n) of 11), loses it too: a fixed fraction of the payload
 # would have called it delivered. The provenance variables
 # are set for the test, never for a citable row.
+#
+# The genie (docs/design/payload-ber-genie.md) rides on the noiseless pins
+# at both carriers: every decision right and its quadrature under
+# PBT_GENIE_TOL of its mean (--assert-genie-clean). Its failing cases: the
+# chip read one late, the carrier conjugated, the carrier off by 0.01
+# cycle (errors 0, quadrature 0.063).
 add_test(NAME payload_ber_mapping_clean
          COMMAND validate_payload_ber_trial --fc 2.2 --seed 970000
-                 --esn0 10 --noiseless --assert-clean)
+                 --esn0 10 --noiseless --assert-clean --assert-genie-clean)
 add_test(NAME payload_ber_mapping_slip
          COMMAND validate_payload_ber_trial --fc 2.2 --seed 980004
                  --esn0 10 --secs 10 --noiseless --slip 13400
@@ -723,7 +729,7 @@ add_test(NAME payload_ber_polarity_pre_decl
 add_test(NAME payload_ber_polarity_window
          COMMAND validate_payload_ber_trial --fc 2.8 --seed 980021 --esn0 10
                  --secs 5 --noiseless --assert-inverted-at-lock
-                 --assert-lost 0)
+                 --assert-lost 0 --assert-genie-clean)
 # The recovery gates (plan §3, amendment D), on the four verdicts:
 # slipped (any whole-symbol slip in a scored period, from the strobe trace),
 # destroyed (the rest of the TC frames over the sound bound), degraded (the
@@ -734,10 +740,18 @@ add_test(NAME payload_ber_polarity_window
 # Measured on DTTL, seeds 980003-980007 (plan §3): at 0.1 symbol all five
 # recover with the dot pattern, and without it three degrade, one slips
 # and one recovers; seed 980004 reads 0.66 and 2.1, first N over rest.
+#
+# The same run holds the genie's band loss at 2.2 GHz
+# (--assert-genie-loss): its mean^2 / (2 sd^2) within 3 sigma of the
+# band's own loss, 20 log10 (1 / rho) with rho from this seed noiseless,
+# 0.957610 (0.376 dB; the trial's "genie:" line with --noiseless added).
+# The gap kick moves the receiver, not the genie. Measured: 0.353 dB,
+# sigma 0.035 dB. The failing case: the air's noise amplitude times 1.1,
+# 0.83 dB.
 add_test(NAME payload_ber_recovery
          COMMAND validate_payload_ber_trial --fc 2.2 --seed 980004
                  --esn0 4 --secs 20 --gap-kick 0.1
-                 --assert-verdict recovered)
+                 --assert-verdict recovered --assert-genie-loss 0.376)
 add_test(NAME payload_ber_gap_kick
          COMMAND validate_payload_ber_trial --fc 2.2 --seed 980004
                  --esn0 4 --secs 20 --gap-kick 0.1 --no-acq
@@ -753,6 +767,16 @@ add_test(NAME payload_ber_slip_count
 add_test(NAME payload_ber_slip_none
          COMMAND validate_payload_ber_trial --fc 2.2 --seed 980004
                  --esn0 10 --secs 10 --assert-slips 0)
+# The genie's band loss at 2.8 GHz, as at 2.2 GHz in payload_ber_recovery:
+# rho noiseless on this seed 0.919229 (0.731 dB); measured 0.775 dB, sigma
+# 0.080 dB. Seed 980045 gives the most complete frames of 980000-980047 in
+# 5 s (8,672 bits). The same run holds the interpolated genie to the
+# per-sample one (--genie-check): one decision on every symbol, the sums
+# within PBT_GENIE_TOL. Its failing case: the chip count's slope across
+# the block dropped.
+add_test(NAME payload_ber_genie_band
+         COMMAND validate_payload_ber_trial --fc 2.8 --seed 980045
+                 --esn0 4 --secs 5 --genie-check --assert-genie-loss 0.731)
 set_tests_properties(payload_ber_mapping_clean payload_ber_mapping_slip
                      payload_ber_mapping_late_slip
                      payload_ber_polarity_declared
@@ -760,6 +784,7 @@ set_tests_properties(payload_ber_mapping_clean payload_ber_mapping_slip
                      payload_ber_polarity_window
                      payload_ber_recovery payload_ber_gap_kick
                      payload_ber_slip_count payload_ber_slip_none
+                     payload_ber_genie_band
     PROPERTIES ENVIRONMENT "LT_HARNESS_SHA=ctest;LT_BUILD_SHA=ctest;LT_HOST=ctest")
 # `--telemetry DIR --draw ...`: one draw's capture, the receiver's probes
 # with the scene's truth beside them and the lock rules, the report's

@@ -86,6 +86,7 @@ payload_ber_recovery                    18.2  # MEASURED: 18.23 s in CI's sweep 
 payload_ber_gap_kick                    17.9  # MEASURED: 17.90 s in CI's sweep job 146638449705 (run 47821804419, PR #3584 at a7ebe3033), the strobe trace and per-frame scoring included
 payload_ber_slip_count                   9.0  # MEASURED: 8.97 s in CI's sweep job 146638449705 (run 47821804419, PR #3584 at a7ebe3033), the strobe trace and per-frame scoring included
 payload_ber_slip_none                    8.9  # MEASURED: 8.87 s in CI's sweep job 146638449705 (run 47821804419, PR #3584 at a7ebe3033), the strobe trace and per-frame scoring included
+payload_ber_genie_band                  10.6  # MEASURED: 4.61 s on swiftgo-ai9465 (GCC 16.2.1, the trial alone with --genie-check at 857da308e plus the interpolated genie), times 2.3, CI's ratio over swiftgo on the payload_ber rows (recovery 18.2 / 7.86 s); re-record from CI's sweep job
 validate_ratesync_scurve                22.1
 validate_ratesync_partial_scurve         1.2  # NEW (#3364): the open-loop S-curve of the DSSS demodulator's stream on both rectangle banks; 0.54 s on the dev box, times the pinned image's 2.35 against it, until CI's sweep job measures it
 validate_timing_loop_noise              10.3  # NEW (#3364): CI's sweep job on 41387e34f (run 45750016474, job 139675326280): 10.3 s

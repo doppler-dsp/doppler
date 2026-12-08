@@ -100,7 +100,7 @@ from doppler.track import (
     StateFilter,
     SymbolSync,
 )
-from doppler.wfm import PN, Gold, _SynthEngine
+from doppler.wfm import PN, Gold, _SynthEngine, zadoff_chu
 
 # A short 0/1 spreading code for the code-tracking compositions.
 _CODE = (np.arange(31, dtype=np.uint8) & 1).astype(np.uint8)
@@ -120,9 +120,7 @@ _NRZ31 = np.where(_CODE31 & 1, -1, 1).astype(np.complex64)
 # A COMPLEX preamble, Zadoff-Chu root 5 over 31 samples: the burst engines
 # take any preamble by its samples (doppler#1470), and until these entries
 # every round trip in the tree built them from a +-1 code.
-_ZC31 = np.exp(
-    -1j * np.pi * 5 * np.arange(31) * (np.arange(31) + 1) / 31
-).astype(np.complex64)
+_ZC31 = zadoff_chu(5, 31)
 # CCSDS 131.0-B-3 section 3's inner code, as Viterbi takes it.
 _CCSDS_POLY = np.array([0o171, 0o133], dtype=np.uint32)
 

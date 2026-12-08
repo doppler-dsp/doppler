@@ -93,6 +93,7 @@
 #include "doppler/awgn/awgn_core.h"
 #include "doppler/burst_capture/burst_capture_core.h"
 #include "doppler/dp_complex.h"
+#include "doppler/wfm/wfm_dsp.h"
 #include "dp_preamble_test.h"
 #include "dp_rng_test.h"
 #include "dp_test.h"
@@ -114,11 +115,9 @@
 static float _Complex ZC[N];
 
 static void
-zadoff_chu (void)
+fill_zc (void)
 {
-  for (size_t k = 0; k < N; k++)
-    ZC[k] = (float _Complex)cexp (-I * M_PI * 5.0 * (double)k * (double)(k + 1)
-                                  / (double)N);
+  DP_CHECK (dp_wfm_zadoff_chu (5, N, ZC, N, NULL) == N);
 }
 
 static dp_burst_capture_state_t *
@@ -298,7 +297,7 @@ main (int argc, char **argv)
   const int check  = (argc > 1 && strcmp (argv[1], "--check") == 0);
   const int emit   = (argc > 1 && strcmp (argv[1], "--emit") == 0);
   const int trials = check || emit ? EMIT_TRIALS : 1000;
-  zadoff_chu ();
+  fill_zc ();
   if (emit)
     printf ("# capture %u,%u,%u,%d,%g\n"
             "target,depth,cn0,dwell,pred,eng,eng_se,meas,se,wrong\n",

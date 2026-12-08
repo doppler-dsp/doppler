@@ -12,7 +12,7 @@ import pytest
 
 from doppler.acquire import BurstCapture, PersistentBurstCapture
 from doppler.acquire.tests._preamble import code_preamble
-from doppler.wfm import PN, rotate
+from doppler.wfm import PN, rotate, zadoff_chu
 
 ACQ_SF, DATA_SF, REPS, SPC = 31, 8, 4, 4
 PAYLOAD_SYMS = 61
@@ -567,8 +567,7 @@ def test_psl_db_is_the_engines_on_every_class(tmp_path):
     """
     from doppler.correlation import Correlator
 
-    k = np.arange(127)
-    zc = np.exp(-1j * np.pi * 5 * k * (k + 1) / 127).astype(np.complex64)
+    zc = zadoff_chu(5, 127)
     rng = np.random.default_rng(1470)
     qpsk = np.exp(1j * np.pi / 2 * rng.integers(0, 4, 96)).astype(np.complex64)
     for i, pre in enumerate((zc, qpsk)):
@@ -588,8 +587,7 @@ def test_psl_db_is_the_engines_on_every_class(tmp_path):
 
 
 def _zc(n=127):
-    k = np.arange(n)
-    return np.exp(-1j * np.pi * 5 * k * (k + 1) / n).astype(np.complex64)
+    return zadoff_chu(5, n)
 
 
 def _sweeping_burst(pre, reps, payload, at, total, f_mid, rate, sigma, seed):

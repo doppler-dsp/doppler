@@ -16,6 +16,7 @@
 #include "doppler/burst_capture/burst_capture_core.h"
 #include "doppler/pn/pn_core.h"
 
+#include "doppler/wfm/wfm_dsp.h"
 #include "dp_chunk_inv.h"
 #include "dp_preamble_test.h"
 #include "dp_rng_test.h"
@@ -2764,11 +2765,9 @@ test_doppler_rate_caps_the_depth (void)
 #define ZC_BURST (ZC_REPS * ZC_N + ZC_PAYLOAD)
 
 static void
-zadoff_chu (float _Complex *zc)
+fill_zc (float _Complex *zc)
 {
-  for (size_t k = 0; k < ZC_N; k++)
-    zc[k] = (float _Complex)cexp (-I * M_PI * 5.0 * (double)k * (double)(k + 1)
-                                  / (double)ZC_N);
+  DP_CHECK (dp_wfm_zadoff_chu (5, ZC_N, zc, ZC_N, NULL) == ZC_N);
 }
 
 /** Noise, then one ZC burst at @p at: ZC_REPS periods and a QPSK payload,
@@ -2778,7 +2777,7 @@ build_zc_capture (float _Complex *cap, size_t n_cap, size_t at, double f,
                   uint32_t seed)
 {
   float _Complex zc[ZC_N];
-  zadoff_chu (zc);
+  fill_zc (zc);
   uint32_t st = seed;
   for (size_t i = 0; i < n_cap; i++)
     {
@@ -2801,7 +2800,7 @@ static dp_burst_capture_state_t *
 make_zc (double doppler_rate)
 {
   float _Complex zc[ZC_N];
-  zadoff_chu (zc);
+  fill_zc (zc);
   /* pfa 1e-6: at 1e-3 the engine's known ~1.5x over-delivery (acq's
      finding `pfa_over_delivered`)
      puts a false capture in ~6% of these 39-frame streams, measured over
@@ -2893,7 +2892,7 @@ test_backed_captures_a_zadoff_chu_burst (void)
   scratch_path (path, sizeof path, "tmpl");
   remove (path);
   float _Complex zc[ZC_N];
-  zadoff_chu (zc);
+  fill_zc (zc);
   dp_burst_capture_state_t *s = dp_burst_capture_create_backed (
       path, zc, ZC_N, ZC_BURST, ZC_REPS, 1.0, DP_CORRELATOR_CN0_NONE, 0.0,
       1e-6, 0.9, 0, 0.0, 1);
@@ -2937,9 +2936,7 @@ test_refine_wraps_its_doppler_cells (void)
     RZ = 8
   };
   static float _Complex zc[NZ];
-  for (size_t k = 0; k < NZ; k++)
-    zc[k] = (float _Complex)cexp (-I * M_PI * 5.0 * (double)k * (double)(k + 1)
-                                  / (double)NZ);
+  DP_CHECK (dp_wfm_zadoff_chu (5, NZ, zc, NZ, NULL) == NZ);
   const size_t              burst = RZ * NZ + 400, at = 3 * NZ + 17;
   dp_burst_capture_state_t *s = dp_burst_capture_create (
       zc, NZ, burst, RZ, 1.0, 0.0, 0.0, 1e-3, 0.9, 0, 0.0, 1);
@@ -2999,9 +2996,7 @@ test_refine_scores_every_detected_phase (void)
     RZ = 8
   };
   static float _Complex zc[NZ];
-  for (size_t k = 0; k < NZ; k++)
-    zc[k] = (float _Complex)cexp (-I * M_PI * 5.0 * (double)k * (double)(k + 1)
-                                  / (double)NZ);
+  DP_CHECK (dp_wfm_zadoff_chu (5, NZ, zc, NZ, NULL) == NZ);
   const size_t burst = RZ * NZ + 400;
   const double fr[]  = { 0.95, -0.95, 0.97, -0.97, 0.99, -0.99 };
   const size_t ats[] = { 3 * NZ + 17, 4 * NZ + 90, 5 * NZ + 51 };
@@ -3150,9 +3145,7 @@ test_a_sweeping_carrier_is_compensated (void)
   };
   const double rate = 9.0e-7, sweep = 8.0e-7, f_mid = 5.0e-4;
   float _Complex zc[NP];
-  for (size_t k = 0; k < NP; k++)
-    zc[k] = (float _Complex)cexp (-I * M_PI * 5.0 * (double)k * (double)(k + 1)
-                                  / (double)NP);
+  DP_CHECK (dp_wfm_zadoff_chu (5, NP, zc, NP, NULL) == NP);
 
   /* Refusals: a count out of range, or hypotheses (auto included) over a
      span of nothing. 0 is auto: with a span it builds, and the capture
@@ -3362,9 +3355,7 @@ rg_stream (float _Complex *x, size_t len, size_t at, double sweep,
            double snr_db, int ri, int ai)
 {
   float _Complex zc[RG_NP];
-  for (size_t k = 0; k < RG_NP; k++)
-    zc[k] = (float _Complex)cexp (-I * M_PI * 5.0 * (double)k * (double)(k + 1)
-                                  / (double)RG_NP);
+  DP_CHECK (dp_wfm_zadoff_chu (5, RG_NP, zc, RG_NP, NULL) == RG_NP);
   memset (x, 0, len * sizeof *x);
   uint32_t st = 7u + (uint32_t)(ri * 31 + ai);
   for (size_t i = 0; i < RG_BURST; i++)
@@ -3435,9 +3426,7 @@ static int
 test_refine_widens_its_cells_by_the_rate (void)
 {
   float _Complex zc[RG_NP];
-  for (size_t k = 0; k < RG_NP; k++)
-    zc[k] = (float _Complex)cexp (-I * M_PI * 5.0 * (double)k * (double)(k + 1)
-                                  / (double)RG_NP);
+  DP_CHECK (dp_wfm_zadoff_chu (5, RG_NP, zc, RG_NP, NULL) == RG_NP);
   const double              span = 9.0e-7;
   dp_burst_capture_state_t *s    = dp_burst_capture_create (
       zc, RG_NP, RG_BURST, RG_RP, 1.0, -15.0, 0.0, 1e-3, 0.9, 0, span, 5);
@@ -3482,9 +3471,7 @@ static int
 test_refine_searches_a_denser_rate_grid (void)
 {
   float _Complex zc[RG_NP];
-  for (size_t k = 0; k < RG_NP; k++)
-    zc[k] = (float _Complex)cexp (-I * M_PI * 5.0 * (double)k * (double)(k + 1)
-                                  / (double)RG_NP);
+  DP_CHECK (dp_wfm_zadoff_chu (5, RG_NP, zc, RG_NP, NULL) == RG_NP);
   dp_burst_capture_state_t *s = dp_burst_capture_create (
       zc, RG_NP, RG_BURST, RG_RP, 1.0, -13.0, 0.0, 1e-3, 0.9, 0, 9.0e-7, 2);
   DP_REQUIRE (s != NULL);
@@ -3531,9 +3518,7 @@ test_each_event_carries_refines_rate (void)
   };
   const double span = 9.0e-7;
   float _Complex zc[NP];
-  for (size_t k = 0; k < NP; k++)
-    zc[k] = (float _Complex)cexp (-I * M_PI * 5.0 * (double)k * (double)(k + 1)
-                                  / (double)NP);
+  DP_CHECK (dp_wfm_zadoff_chu (5, NP, zc, NP, NULL) == NP);
   dp_burst_capture_state_t *s = dp_burst_capture_create (
       zc, NP, BURST, RP, 1.0, 10.0, 0.0, 1e-3, 0.9, 0, span, 5);
   DP_REQUIRE (s != NULL);
@@ -3659,9 +3644,7 @@ static int
 test_refine_searches_rates_with_one_hypothesis (void)
 {
   float _Complex zc[RG_NP];
-  for (size_t k = 0; k < RG_NP; k++)
-    zc[k] = (float _Complex)cexp (-I * M_PI * 5.0 * (double)k * (double)(k + 1)
-                                  / (double)RG_NP);
+  DP_CHECK (dp_wfm_zadoff_chu (5, RG_NP, zc, RG_NP, NULL) == RG_NP);
   const double              span = 9.0e-7;
   dp_burst_capture_state_t *s    = dp_burst_capture_create (
       zc, RG_NP, RG_BURST, RG_RP, 1.0, -15.0, 0.0, 1e-3, 0.9, 0, span, 1);

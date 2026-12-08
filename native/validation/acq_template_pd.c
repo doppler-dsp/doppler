@@ -72,6 +72,7 @@
 #include "doppler/correlator/correlator_core.h"
 #include "doppler/dp_complex.h"
 #include "doppler/fft/fft_core.h"
+#include "doppler/wfm/wfm_dsp.h"
 #include "dp_preamble_test.h"
 #include "dp_rng_test.h"
 #include "dp_test.h"
@@ -121,9 +122,7 @@ templates (tmpl_t *out)
   size_t   k;
   out[0].name = "Zadoff-Chu 127";
   out[0].n    = 127;
-  for (k = 0; k < 127; k++)
-    out[0].t[k] = (float _Complex)cexp (-I * M_PI * 5.0 * (double)k
-                                        * (double)(k + 1) / 127.0);
+  DP_CHECK (dp_wfm_zadoff_chu (5, 127, out[0].t, 127, NULL) == 127);
   out[1].name = "chirp 128";
   out[1].n    = 128;
   for (k = 0; k < 128; k++)

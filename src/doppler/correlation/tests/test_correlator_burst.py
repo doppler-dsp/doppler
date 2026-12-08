@@ -18,7 +18,7 @@ import pytest
 from doppler.acquire.tests._preamble import code_preamble
 from doppler.correlation import Correlator
 from doppler.tests._oom import linux_only, run_capped
-from doppler.wfm import PN, mls_poly, rotate
+from doppler.wfm import PN, mls_poly, rotate, zadoff_chu
 
 SF = 31  # length-31 MLS (5-stage), matches test_acq_continuous.py's CODE
 CODE = np.asarray(PN(poly=mls_poly(5), seed=1, length=5).generate(SF)).astype(
@@ -290,8 +290,7 @@ def test_an_infinite_design_point_is_refused():
 # The preamble is its samples, at fs; fs defaults to 1, normalized units.
 # A PN code is one such preamble (code_preamble: bin_to_nrz, held spc).
 
-_K = np.arange(127)
-_ZC = np.exp(-1j * np.pi * 5 * _K * (_K + 1) / 127).astype(np.complex64)
+_ZC = zadoff_chu(5, 127)
 
 
 def test_a_complex64_preamble_is_searched_by_its_samples():

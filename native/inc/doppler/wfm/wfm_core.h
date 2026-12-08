@@ -7,6 +7,7 @@
 
 #include "doppler/clib_common.h"
 #include "doppler/wfm/wfm_frame.h" /* dp_wfm_field_bits, field_bits()'s size */
+#include "doppler/wfm/wfm_dsp.h" /* dp_wfm_zadoff_chu, zadoff_chu()'s size */
 
 #ifdef __cplusplus
 extern "C" {
@@ -273,6 +274,45 @@ size_t dp_field_bits(const char * spec, uint8_t *out, const char **why);
  * @endcode
  */
 void dp__sweep_ends(double fs, double f_mid, double rate, size_t n, double center, double *out);
+/**
+ * @brief A Zadoff-Chu sequence of root @p u and length @p n_zc.
+ *
+ * The wfm-namespace door to @ref dp_wfm_zadoff_chu, with the output sized
+ * to fit: `exp(-j pi u n (n + c) / n_zc)`, `c = 1` at an odd length and 0
+ * at an even one, as 3GPP defines it (TS 36.211 6.11.1.1). Unit magnitude,
+ * and zero periodic autocorrelation at every nonzero lag when @p u is
+ * coprime to @p n_zc.
+ *
+ * @param u     the root, 1 to `n_zc - 1`, coprime to @p n_zc.
+ * @param n_zc  the length, 2 to 2**20.
+ * @param out   receives @p n_zc elements; sized by
+ *              `dp_wfm_zadoff_chu (u, n_zc, NULL, 0, NULL)`.
+ * @param why   optional; the refusal as a static sentence, which the
+ *              binding raises as the ValueError's message.
+ * @return @p n_zc, or 0 on a refusal (the binding raises).
+ *
+ * @code
+ * >>> import numpy as np
+ * >>> from doppler.wfm import zadoff_chu
+ * >>> zc = zadoff_chu(25, 63)                  # LTE PSS root 25
+ * >>> zc.dtype, len(zc)
+ * (dtype('complex64'), 63)
+ * >>> bool(np.allclose(np.abs(zc), 1))
+ * True
+ * >>> lag1 = np.vdot(zc, np.roll(zc, -1)) / 63  # periodic autocorrelation
+ * >>> bool(abs(lag1) < 1e-6)
+ * True
+ * >>> pss = np.delete(zc, 31)                  # the 62 subcarriers, DC dropped
+ * >>> len(pss)
+ * 62
+ * >>> zadoff_chu(21, 63)
+ * Traceback (most recent call last):
+ *     ...
+ * ValueError: the root shares a factor with the length
+ *
+ * @endcode
+ */
+size_t dp_zadoff_chu(uint32_t u, uint32_t n_zc, float _Complex *out, const char **why);
 #ifdef __cplusplus
 }
 #endif

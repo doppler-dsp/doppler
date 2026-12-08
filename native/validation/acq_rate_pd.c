@@ -72,6 +72,7 @@
 #include "doppler/dp_complex.h"
 #include "doppler/dp_parallel.h"
 #include "doppler/wfm/wfm_core.h"
+#include "doppler/wfm/wfm_dsp.h"
 #include "doppler/wfm_synth/wfm_synth_core.h"
 #include "dp_preamble_test.h"
 #include "dp_rng_test.h"
@@ -100,11 +101,9 @@
 static float _Complex ZC[N];
 
 static void
-zadoff_chu (void)
+fill_zc (void)
 {
-  for (size_t k = 0; k < N; k++)
-    ZC[k] = (float _Complex)cexp (-I * M_PI * 5.0 * (double)k * (double)(k + 1)
-                                  / (double)N);
+  DP_CHECK (dp_wfm_zadoff_chu (5, N, ZC, N, NULL) == N);
 }
 
 /* The preamble becomes ONE PERIOD of a repeated linear chirp from the shipped
@@ -433,7 +432,7 @@ pfa_job (size_t i, void *ctx)
 static int
 pfa_check (int smoke)
 {
-  zadoff_chu ();
+  fill_zc ();
   const double cn0    = cn0_for (9, PD);
   pfa_job_t    jobs[] = {
     { 0, 1.0e5, 7000u, cn0, 0, { 0 } }, { 3, 1.0e5, 7003u, cn0, 0, { 0 } },
@@ -684,7 +683,7 @@ main (int argc, char **argv)
   const int    check  = (argc > 1 && strcmp (argv[1], "--check") == 0);
   const int    trials = check ? 250 : 1000;
   const double dwells = check ? 1.0e4 : 2.0e5;
-  zadoff_chu ();
+  fill_zc ();
 
   /* The design point: where the most-compensated engine predicts PD. The
      spot check keeps both ends and the middle, and the worst case (a rate

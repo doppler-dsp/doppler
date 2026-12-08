@@ -65,6 +65,7 @@ COVERAGE: dict[str, str] = {
     "mls_poly": "TestModuleFunctions",
     "crc16": "TestModuleFunctions",
     "rrc_taps": "TestModuleFunctions",
+    "zadoff_chu": "TestModuleFunctions",
     "rrc_h": "TestModuleFunctions",
     "rc_h": "TestModuleFunctions",
     "dsss_spread": "TestModuleFunctions",
@@ -382,6 +383,35 @@ class TestModuleFunctions:
     def test_rrc_taps(self) -> None:
         h = w.rrc_taps(0.35, 8, 8)
         assert len(h) == 2 * 8 * 8 + 1
+
+    @pytest.mark.parametrize("u,n_zc", [(25, 63), (3, 128)])
+    def test_zadoff_chu_is_the_definition(self, u: int, n_zc: int) -> None:
+        """Both parities against 3GPP's definition, the odd one n (n + 1)
+        and the even one n^2; the C tests own the CAZAC and refusal pins."""
+        n = np.arange(n_zc)
+        c = n_zc % 2
+        ref = np.exp(-1j * np.pi * u * n * (n + c) / n_zc)
+        zc = w.zadoff_chu(u, n_zc)
+        assert zc.dtype == np.complex64 and zc.shape == (n_zc,)
+        np.testing.assert_allclose(zc, ref, atol=1e-6)
+        # the control: the other parity's formula is not this sequence
+        other = np.exp(-1j * np.pi * u * n * (n + 1 - c) / n_zc)
+        assert np.max(np.abs(zc - other)) > 0.1
+
+    @pytest.mark.parametrize(
+        "u,n_zc,reason",
+        [
+            (21, 63, "shares a factor"),
+            (0, 63, "root is"),
+            (64, 63, "root is"),
+            (1, 1, "length is"),
+        ],
+    )
+    def test_zadoff_chu_refuses_by_reason(
+        self, u: int, n_zc: int, reason: str
+    ) -> None:
+        with pytest.raises(ValueError, match=reason):
+            w.zadoff_chu(u, n_zc)
 
     def test_rrc_h(self) -> None:
         """Analytic pulse at arbitrary t, checked against closed form.

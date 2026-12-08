@@ -12,7 +12,7 @@
  * to the composed path.
  */
 #include <limits.h> /* UINT_MAX: a negative wlan is no rate */
-#include <math.h>   /* floor, fabs: an lte or nr fs is n_fft * 15 kHz */
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -25,6 +25,7 @@
 #include "doppler/wfm/wfm_surface.h" /* the exclusions every face refuses */
 #include "doppler/wfm_synth/wfm_synth_core.h"
 #include "doppler/wlan/wlan_core.h" /* the ofdm type's renderer */
+#include "wfm_draw.h" /* dp_wfm_whole_multiple: one rate rule, two units */
 
 /* The bits a sequence field reads as, through dp_wfm_seq_bits (the one place
    a wfm_seq_t becomes bits). With no buffer it only counts: a field with
@@ -1406,10 +1407,8 @@ wfcell_default_fs (const wfm_source_t *src)
 static const char *
 wfcell_n_fft (double fs, uint32_t *n_fft)
 {
-  const double r = fs / 15e3;
-  const double m = floor (r + 0.5);
-  if (!(fs > 0.0) || fabs (r - m) > 1e-9 * m || m < 1.0
-      || m > (double)OFDM_N_FFT_MAX)
+  const double m = dp_wfm_whole_multiple (fs, 15e3);
+  if (m == 0.0 || m > (double)OFDM_N_FFT_MAX)
     return "fs is n_fft * 15 kHz for lte and nr, n_fft a multiple of 128 "
            "that holds the occupied subcarriers: 1.92e6 Hz a step of 128";
   *n_fft = (uint32_t)m;

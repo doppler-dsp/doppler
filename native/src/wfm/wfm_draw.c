@@ -184,13 +184,22 @@ dp_wfm_source_bandwidth (const wfm_source_t *src)
   return src->bandwidth > 0.0 ? src->bandwidth : 20e6;
 }
 
+double
+dp_wfm_whole_multiple (double x, double step)
+{
+  const double r = x / step;
+  const double m = floor (r + 0.5);
+  if (!(x > 0.0) || fabs (r - m) > 1e-9 * m || m < 1.0)
+    return 0.0;
+  return m;
+}
+
 unsigned
 dp_wfm_source_oversample (const wfm_source_t *src, double fs, const char **why)
 {
-  const double ratio = fs / dp_wfm_source_bandwidth (src);
-  const double m     = floor (ratio + 0.5);
-  const char  *no    = NULL;
-  if (!(fs > 0.0) || fabs (ratio - m) > 1e-9 * m || m < 1.0)
+  const double m  = dp_wfm_whole_multiple (fs, dp_wfm_source_bandwidth (src));
+  const char  *no = NULL;
+  if (m == 0.0)
     no = "fs must be an integer multiple of bandwidth: the oversampling "
          "is done by a larger transform, not a resampler";
   else if (m > (double)WLAN_OVERSAMPLE_MAX)

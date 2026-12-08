@@ -2613,8 +2613,7 @@ It stays printed, and there is no run for it yet.
 **Records that sps 8 invalidates (row 8), and their phase.** A record measured at sps 8 is relabelled "sps 8" or re-run at sps 4 in phase 8 (certification) or phase 9 (documentation):
 
 - The 415-point receiver runs (the 415.1 certification in-tree, and the receiver's 415 point). **Re-run at sps 4**, phase 8.
-- D8's sizing. The RRC moments, `μ₁` and `S(0)`, are the "sps 8, RRC" key, measured at sps 8 (§11), and stay as that key. This receiver's sync statistic is the rectangle's on/mid pair, whose moments (`detection_onmid`) carry no `sps`, so no entry is added at sps 4. No validator in the tree prints the 415 receiver's own H0 and H1 moments, so none is re-measured.
-- The in-situ baselines. The page cited them as `dev/insitu`: that is an unmerged branch whose one commit, bb75eb7d3, adds a noiseless timing harness, and no baseline from it is in the tree, so there is nothing here to re-baseline. The in-situ timing at sps 4 is the edge sweep above.
+- D8's sizing. The RRC moments, `μ₁` and `S(0)`, are the "sps 8, RRC" key (§11). This receiver's sync statistic is the rectangle's on/mid pair (`detection_onmid`), whose moments carry no `sps`.
 - The RateSync and carrier-NDA certification results (`src/doppler/track/tests/validation/ratesync/results.md`, `.../carrier_nda/results.md`). Each measures its own object at that object's own `sps`; neither is the 415 point's demodulator, so neither moves.
 - My own sps 8 settle and sweep figures (`scratchpad/settle`, and §10): kept, labelled "sps 8, noiseless", and the sps 4 sweep stands as the decision's evidence.
 - The "default 8" text. Many hits are RRC **span**, not sps, and do not move. Each hit must be checked. Those that are sps: `native/src/ccsds_415/ccsds_415.c`, its header, `docs/design/async-dsss-receiver.md` §3.4, and any sps default in `async_dsss_receiver_core.h`. **Phase 9** updates the text and the examples.

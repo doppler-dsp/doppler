@@ -554,9 +554,11 @@ main (int argc, char **argv)
   DP_REQUIRE (id_t >= 0);
   dp_tlm_rec_t *recs = dp_xmalloc ((1u << 16) * sizeof *recs);
   /* Chips a symbol at the emitter's clock: the standard's, slowed by
-     --sym-ppm. Scaled only when it is given, so the default trial reads
-     bit for bit as it did (a divide by 1.0 is not folded away under the
-     build's floating-point flags). */
+     --sym-ppm, and scaled only when it is given. Without it the receiver's
+     columns, the genie's and the verdict's are byte-identical to the build
+     before --sym-ppm; tau_sum moves in its last printed digit (5 s, seed
+     980001: 0.878472818 to ...816 at 2.2 GHz), because the fast-math build
+     reassociates the meter's sums differently once the file changes. */
   double cps = dp_ccsds_415_chip_rate (fc) / DP_CCSDS_415_SYM;
   if (sym_ppm != 0.0)
     cps /= 1.0 + sym_ppm * 1e-6;

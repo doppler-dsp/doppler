@@ -78,6 +78,7 @@
 | dir | [**carrier\_nda**](dir_6eb92e8a380cf8a945db661ecf671c65.md) <br> |
 | dir | [**ccsds**](dir_c033bcb1c91e23f54b625bfe2cf0448c.md) <br> |
 | dir | [**ccsds\_tm**](dir_755172a25247ef56b5f4144aad408377.md) <br> |
+| dir | [**cellular**](dir_feb6daa47ccb71b2314a3b4965a71c8d.md) <br> |
 | dir | [**cic**](dir_b18ea702eaae2e8004fd6583c8b1e641.md) <br> |
 | dir | [**coding**](dir_69d8a89cba5242a3dfe9624bc2e7c6f6.md) <br> |
 | dir | [**conv**](dir_dadcb1d47e07452fac6fef665f736671.md) <br> |

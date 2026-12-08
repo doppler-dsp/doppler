@@ -1,0 +1,17 @@
+[module.cellular]
+doc = """
+LTE and NR downlink carriers as layouts over the OFDM modulator, and the
+3GPP pseudo-random sequence their reference signals use.
+
+Examples
+--------
+>>> from doppler.cellular import Downlink
+>>> d = Downlink(standard="lte", n_rb=6)
+>>> d.fs
+1920000.0
+
+"""
+objects = ["cellular"]
+# dp_wfm_zadoff_chu (LTE's PSS) is wfm_dsp's kernel, a wfm-internal OBJECT
+# library rather than a jm component, linked as dsss_receiver links it.
+extra_link_libs = ["wfm_dsp_core"]

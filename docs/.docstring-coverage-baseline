@@ -14,6 +14,7 @@ doppler.arith stub=0 runtime=4
 doppler.ber stub=8 runtime=8
 doppler.buffer stub=0 runtime=0
 doppler.ccsds stub=0 runtime=0
+doppler.cellular stub=1 runtime=1
 doppler.coding stub=0 runtime=0
 doppler.correlation stub=0 runtime=0
 doppler.cvt stub=0 runtime=1
@@ -392,6 +393,32 @@ doppler.ccsds sr
 doppler.ccsds.asm_bits sr
 doppler.ccsds.ccsds415_chip_rate sr
 doppler.ccsds.ccsds415_cn0 sr
+doppler.cellular sr
+doppler.cellular.Downlink sre
+doppler.cellular.Downlink.__enter__ sr
+doppler.cellular.Downlink.__exit__ sr
+doppler.cellular.Downlink.control_symbols sr
+doppler.cellular.Downlink.data_bits sr
+doppler.cellular.Downlink.destroy sr
+doppler.cellular.Downlink.frame sr
+doppler.cellular.Downlink.frame_len sr
+doppler.cellular.Downlink.frame_max_out sr
+doppler.cellular.Downlink.fs sr
+doppler.cellular.Downlink.n_fft sr
+doppler.cellular.Downlink.n_points sr
+doppler.cellular.Downlink.n_rb sr
+doppler.cellular.Downlink.points sr
+doppler.cellular.Downlink.points_max_out sr
+doppler.cellular.Gold3gpp sre
+doppler.cellular.Gold3gpp.__enter__ sr
+doppler.cellular.Gold3gpp.__exit__ sr
+doppler.cellular.Gold3gpp.destroy sr
+doppler.cellular.Gold3gpp.generate sr
+doppler.cellular.Gold3gpp.generate_max_out sr
+doppler.cellular.Gold3gpp.get_state sr
+doppler.cellular.Gold3gpp.reset sr
+doppler.cellular.Gold3gpp.set_state sr
+doppler.cellular.Gold3gpp.state_bytes sr
 doppler.coding sr
 doppler.coding.ConvEncoder sre
 doppler.coding.ConvEncoder.__enter__ sr

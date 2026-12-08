@@ -92,7 +92,7 @@ shapes, which are code:
 
 | difference                         | LTE                                                   | NR                                                   | kind                            |
 | ---------------------------------- | ----------------------------------------------------- | ---------------------------------------------------- | ------------------------------- |
-| RB range, bandwidth to `n_rb`      | 6..110, 36.101                                        | 15..270, 38.101-1                                    | table row                       |
+| RB range, bandwidth to `n_rb`      | 6..110, 36.101                                        | 15..270, 38.101-1; 15 refused (section 5)            | table row                       |
 | cell id range                      | 0..503                                                | 0..1007                                              | table row                       |
 | control symbols, default and limit | 2, 3                                                  | 1, 3                                                 | table row                       |
 | DC subcarrier                      | not occupied                                          | occupied                                             | table row, a flag               |
@@ -153,32 +153,45 @@ accepted when given.
 
 ## 5. The object
 
-Module `doppler.cellular`; its C header, `cellular_core.h`, is PR 2's
-(section 11).
+Module `doppler.cellular`; its C header is the module's `cellular_core.h`.
 
 ```text
-Downlink(standard="lte", n_rb=100, cell_id=0, constellation="qam64",
+Downlink(standard="lte", n_rb=0, cell_id=0, constellation="qam64",
          n_fft=0, control_symbols=0, window=0)
 ```
 
-| argument          | meaning                                   | refused                                                                                         |
-| ----------------- | ----------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `standard`        | `lte` or `nr`                             | anything else                                                                                   |
-| `n_rb`            | resource blocks                           | LTE outside 6..110 (36.211 6.2.1); NR outside 15..270, the 15 kHz row of 38.101-1 Table 5.3.2-1 |
-| `cell_id`         | N_ID^cell                                 | LTE above 503, NR above 1007                                                                    |
-| `constellation`   | `qpsk`, `qam16`, `qam64`, `qam256`        | others                                                                                          |
-| `n_fft`           | 0 derives section 4's default             | not a multiple of 128, or under the occupied count                                              |
-| `control_symbols` | 0 is the standard's default (LTE 2, NR 1) | LTE above 3, NR above 3                                                                         |
-| `window`          | samples, as `Ofdm`'s                      | above the shortest prefix                                                                       |
+| argument          | meaning                                   | refused                                                                                |
+| ----------------- | ----------------------------------------- | -------------------------------------------------------------------------------------- |
+| `standard`        | `lte` or `nr`                             | anything else                                                                          |
+| `n_rb`            | 0 is the 20 MHz carrier (LTE 100, NR 106) | LTE outside 6..110 (36.211 6.2.1); NR outside 20..270: the SS/PBCH block is 20 RB      |
+| `cell_id`         | N_ID^cell                                 | LTE above 503, NR above 1007                                                           |
+| `constellation`   | `qpsk`, `qam16`, `qam64`, `qam256`        | others                                                                                 |
+| `n_fft`           | 0 derives section 4's default             | not a multiple of 128, or short of the occupied span (LTE `12 n_rb + 2`, NR `12 n_rb`) |
+| `control_symbols` | 0 is the standard's default (LTE 2, NR 1) | LTE above 3, NR above 3                                                                |
+| `window`          | samples, as `Ofdm`'s                      | above the shortest prefix                                                              |
 
-| member         | C                          | returns                                                  |
-| -------------- | -------------------------- | -------------------------------------------------------- |
-| `data_bits`    | `dp_cellular_data_bits`    | payload bits a radio frame takes                         |
-| `frame_len`    | `dp_cellular_frame_len`    | samples in a radio frame, `fs * 10 ms`                   |
-| `fs`           | `dp_cellular_fs`           | `n_fft * 15 kHz`                                         |
-| `points(bits)` | `dp_cellular_points`       | the frame's points, layout order, fixed entries included |
-| `frame(bits)`  | `dp_cellular_frame`        | the radio frame's samples                                |
-| (C only)       | `dp_cellular_layout(o, s)` | builds the layout onto a caller's `Ofdm`                 |
+| member                             | C                    | returns                                                                           |
+| ---------------------------------- | -------------------- | --------------------------------------------------------------------------------- |
+| `data_bits`                        | the state's field    | payload bits a radio frame takes                                                  |
+| `frame_len`                        | the state's field    | samples in a radio frame, `fs * 10 ms`                                            |
+| `fs`                               | the state's field    | `n_fft * 15 kHz`                                                                  |
+| `n_points`                         | the state's field    | points a radio frame takes                                                        |
+| `n_rb`, `n_fft`, `control_symbols` | the state's fields   | the arguments, their defaults resolved                                            |
+| `points(bits)`                     | `dp_cellular_points` | the points `Ofdm` takes, in layout order: payload and stand-ins, no fixed entries |
+| `frame(bits)`                      | `dp_cellular_frame`  | the radio frame's samples; the window's tail past the frame is dropped            |
+
+The layout lives on the state's own `Ofdm`. No C function builds it onto a
+caller's, because nothing calls for one yet.
+
+The payload's constellations come from 38.211 5.1's mapper, written in the
+core, because `dp_qam_map`'s labels are not 3GPP's. The rows the C test pins
+are worked by hand from 5.1's equations. Reading them against 36.211's
+printed tables is [#3615](https://github.com/doppler-dsp/doppler/issues/3615).
+Each stand-in (the control region, PBCH and SSS) takes 2 bits as QPSK, so it
+carries payload at unit power. LTE reserves the elements of CRS ports 1 to 3
+in the control symbols and PBCH as zeros, as a one-port carrier with a
+four-port PBCH would. NR reserves the 17 guard elements in the block's third
+symbol.
 
 **The 3GPP pseudo-random sequence** `c(n)` (36.211 7.2, 38.211 5.2.1,
 printed identically) is a `Gold` of two length-31 registers with the first
@@ -264,8 +277,10 @@ TS 38.101-1 V20.1.0 and TS 38.213 Release 19. No test vector is used.
 equations from their rendered previews. **In `~/refs`** says what a local
 check can confirm. The text extraction there carries prose and plain
 tables, but not the embedded equations, and 38.213 is not there at all. A
-row marked anything other than "text" rests on #3590's reading until the
-object's C test, written in PR 2, pins it and cites its clause.
+row marked anything other than "text" rests on #3590's reading.
+`test_cellular_core.c` pins every row as this page reads it, so a pin holds
+the code to that reading. Checking a reading against the printed standard
+is [#3615](https://github.com/doppler-dsp/doppler/issues/3615).
 
 | number                                                                                                      | clause                       | in `~/refs`                                                         |
 | ----------------------------------------------------------------------------------------------------------- | ---------------------------- | ------------------------------------------------------------------- |
@@ -295,9 +310,11 @@ object's C test, written in PR 2, pins it and cites its clause.
     the characterization shows what a window buys.
 1. **PAPR per constellation** after the window, and the headroom a scene
     needs.
-1. **NR `n_rb` past 15..270.** 38.211 4.4.2 defers the carrier's size to
-    `carrierBandwidth` (TS 38.331), which has not been read; until it is,
-    the range is the 15 kHz row of 38.101-1 Table 5.3.2-1.
+1. **NR `n_rb` past 20..270.** 38.211 4.4.2 defers the carrier's size to
+    `carrierBandwidth` (TS 38.331), which has not been read. Until it is,
+    the top is the 15 kHz row of 38.101-1 Table 5.3.2-1, and the bottom is
+    the 20 RB the SS/PBCH block occupies (the RF table's 15 RB at 3 MHz
+    cannot hold one at 15 kHz).
 
 ## 10. Decisions
 

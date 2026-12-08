@@ -526,6 +526,15 @@ dp_ccsds_tm_rs_dual_to_conv function
 dp_ccsds_tm_rs_encode function
 dp_ccsds_tm_rs_encode_block function
 dp_ccsds_tm_rs_generator function
+dp_cellular_create function
+dp_cellular_destroy function
+dp_cellular_frame function
+dp_cellular_frame_max_out function
+dp_cellular_gold_create function
+dp_cellular_points function
+dp_cellular_points_max_out function
+dp_cellular_reset function
+dp_cellular_rs_sequence function
 dp_cic_create function
 dp_cic_dc_gain function
 dp_cic_decimate function

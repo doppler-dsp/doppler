@@ -65,6 +65,7 @@
 * [**dp\_ccsds\_415\_frame\_t**](structdp__ccsds__415__frame__t.md)
 * [**dp\_ccsds\_415\_rx\_t**](structdp__ccsds__415__rx__t.md)
 * [**dp\_ccsds\_415\_scene\_t**](structdp__ccsds__415__scene__t.md)
+* [**dp\_cellular\_state\_t**](structdp__cellular__state__t.md)
 * [**dp\_chunk\_t**](structdp__chunk__t.md)
 * [**dp\_cic\_state\_t**](structdp__cic__state__t.md)
 * [**dp\_conv\_enc\_state\_t**](structdp__conv__enc__state__t.md)

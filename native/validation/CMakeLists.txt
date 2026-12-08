@@ -790,6 +790,21 @@ set_tests_properties(payload_ber_mapping_clean payload_ber_mapping_slip
                      payload_ber_slip_count payload_ber_slip_none
                      payload_ber_genie_band
     PROPERTIES ENVIRONMENT "LT_HARNESS_SHA=ctest;LT_BUILD_SHA=ctest;LT_HOST=ctest")
+# --tlm-trace files every telemetry record and must not change the trial: the
+# CSV rows and the --tau-trace file are byte-identical with it on and off, and
+# the capture drops none (payload_ber_tlm_trace_check.cmake).
+add_test(NAME payload_ber_tlm_trace
+         COMMAND ${CMAKE_COMMAND}
+                 -DBIN=$<TARGET_FILE:validate_payload_ber_trial>
+                 -DWORK=${CMAKE_CURRENT_BINARY_DIR}/payload_ber_tlm_trace
+                 -P ${CMAKE_SOURCE_DIR}/native/validation/payload_ber_tlm_trace_check.cmake)
+# The trial's scratch directory: the working directory the test runs in, so
+# the leak check walks what the test wrote and nothing else.
+file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/payload_ber_tlm_trace)
+set_tests_properties(payload_ber_tlm_trace PROPERTIES
+    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/payload_ber_tlm_trace
+    ENVIRONMENT "LT_HARNESS_SHA=ctest;LT_BUILD_SHA=ctest;LT_HOST=ctest")
+
 # `--telemetry DIR --draw ...`: one draw's capture, the receiver's probes
 # with the scene's truth beside them and the lock rules, the report's
 # figures' source. A short window of a 2 s draw, so the capture path and
@@ -1033,6 +1048,9 @@ get_property(_dp_validators DIRECTORY PROPERTY TESTS)
 foreach(_dp_v IN LISTS _dp_validators)
   set_tests_properties(${_dp_v} PROPERTIES LABELS sweep)
 endforeach()
+# The flag check is one 2 s trial and a byte comparison, not a sweep: it
+# runs in the default make test, so the loop's sweep label is taken back.
+set_tests_properties(payload_ber_tlm_trace PROPERTIES LABELS "")
 
 # The exceptions, and the reason the label is not simply "validation": a
 # validator that starts threads is one TSan can say something about, so it

@@ -116,6 +116,20 @@ def _is_symbol(name):
     return name.endswith((".i", ".q"))
 
 
+def _vline_label_offset(i, stagger, size):
+    """Points below the panel top for the i-th --vline label.
+
+    Labels cycle through ``stagger`` rows, each one line of text lower than
+    the last, so marks that sit close in time stack instead of overlapping.
+
+    >>> [_vline_label_offset(i, 1, 9.0) for i in range(3)]
+    [-2.0, -2.0, -2.0]
+    >>> [round(_vline_label_offset(i, 3, 10.0), 1) for i in range(4)]
+    [-2.0, -16.0, -30.0, -2.0]
+    """
+    return -2.0 - (i % stagger) * size * 1.4
+
+
 def _changes(xs, values):
     """The x of each record whose value differs from the one before.
 
@@ -255,6 +269,14 @@ def main(argv=None):
         help="a vertical line across every panel at x = T (repeatable)",
     )
     ap.add_argument(
+        "--vline-stagger",
+        type=int,
+        default=1,
+        metavar="N",
+        help="stack the --vline labels in N rows, cycling, so marks close in "
+        "time stay readable (default 1: one row)",
+    )
+    ap.add_argument(
         "--caption", metavar="TEXT", help="one caption under the figure"
     )
     ap.add_argument(
@@ -388,14 +410,19 @@ def main(argv=None):
             ax.axvspan(x0, x1, color="0.85", lw=0, zorder=0)
         for x in marks:
             ax.axvline(x, color="C1", lw=0.7, ls=":", zorder=1)
-        for x, label in vlines:
+        for i, (x, label) in enumerate(vlines):
             ax.axvline(x, color="C2", lw=1.0, ls="-.", zorder=1)
             if label and ax is axes[0, 0]:
                 ax.annotate(
                     label,
                     (x, 1.0),
                     xycoords=("data", "axes fraction"),
-                    xytext=(2, -2),
+                    xytext=(
+                        2,
+                        _vline_label_offset(
+                            i, args.vline_stagger, args.label_size
+                        ),
+                    ),
                     textcoords="offset points",
                     ha="left",
                     va="top",

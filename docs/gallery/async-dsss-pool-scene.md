@@ -72,7 +72,7 @@ and assert the claims above from the pool's own reports.
     air, wide and faint. Over it is the carrier of the receiver that holds it,
     thin, in the same colour. A thin line that runs a little past its band is a
     receiver still holding an emitter that has just left, until its release
-    fires. F's band runs alone from 2.2 s until C has left.
+    fires. F's band runs alone from 2.2 s until E has left at 2.5 s, and F is taken at 2.56 s.
 1. **Symbol lock** (bottom): one row per receiver, coloured by the emitter it
     holds where `status().locked` is up. Light grey is a receiver assigned a
     signal and not yet symbol-locked: the pull-in after the controller seeds

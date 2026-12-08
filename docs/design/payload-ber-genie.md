@@ -198,15 +198,18 @@ bias, and it is reported apart from the variance.
     figure's bound is `1 / (4 N γ)` (`ratesync-timing.md`), so the variance's
     is `bn / (2 N γ)`, with `N` = 8 at the demodulator's `sps`.
 
-It goes on D9 (`async-dsss-receiver-measurements.md`) as measured, with the
-command that printed it. It gates nothing.
+It is on D9 (`async-dsss-receiver-measurements.md` §3), with the command
+that printed it: the spread within trials is the prediction to within 1 %
+at every level. It gates nothing; its zero is pinned on
+`payload_ber_mapping_clean` (noiseless, under 0.002 symbol rms; failing
+cases the half not taken off and the reference one bank sample late).
 
 ## 4. Unknowns
 
-- **DTTL's figure `F`** at the receiver's `sps` and Es/N0, measured open
-    loop. Until then the prediction is not drawn.
-- **The strobe's bias.** Whether the on-time strobe sits at 0.5 or off it
-    by a fixed amount (the cascade's delay).
+- **The strobe's bias over many draws.** Each 5 s trial's mean sits within
+    ±0.015 symbol of zero, and noiseless it is under 0.0007. Whether a fixed
+    offset sits under the loop's slow wander needs more trials than D9's
+    eight; the 400-trial run's timing table reads it (#3586 part 2).
 - **The genie's loss over many draws.** The pins read one seed a carrier;
     the 400-trial run's third table reads it over the Doppler draws (#3586
     part 2).

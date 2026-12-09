@@ -1470,6 +1470,12 @@ dp_wfm_source_ofdm_defaults (const wfm_source_t *src, double fs,
         return bad;
       out->constellation   = wfcell_read_constellation (src);
       out->control_symbols = (int)d->control_symbols;
+      /* code_rate 1/2 and mac none are 0, which cellular_source_error
+         reads as not given: they resolve to auto, which a record omits */
+      if (out->code_rate == WLAN_CODE_1_2)
+        out->code_rate = WLAN_CODE_AUTO;
+      if (out->mac == WLAN_MAC_NONE)
+        out->mac = WLAN_MAC_AUTO;
       if (!src->data_len)
         out->data_len = d->data_bits;
       if (!has_data (src))

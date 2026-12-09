@@ -628,6 +628,30 @@ _INVALID_STATICS: list[tuple[str, dict[str, Any]]] = [
         "carrier_hz_not_a_number",
         {"version": 1, "segments": [{**_SEG, "carrier_hz": "S-band"}]},
     ),
+    # an lte or nr carrier's ranges: cell_id 0 to 1007 (NR's; LTE's 503 is
+    # the build's to refuse, beside the standard), control_symbols 0 to 3
+    *[
+        (
+            f"cellular_{key}_{value}",
+            {
+                "version": 1,
+                "segments": [
+                    {
+                        "type": "ofdm",
+                        "standard": "nr",
+                        "bandwidth": 5e6,
+                        key: value,
+                    }
+                ],
+            },
+        )
+        for key, value in (
+            ("cell_id", -1),
+            ("cell_id", 1008),
+            ("control_symbols", -1),
+            ("control_symbols", 4),
+        )
+    ],
     # A Field is TEXT: its grammar is read by one parser, dp_wfm_field_parse
     # (whose C tests pin every malformed form), so the schema asks only that
     # it be a non-empty string -- a regex here would be a second reader.

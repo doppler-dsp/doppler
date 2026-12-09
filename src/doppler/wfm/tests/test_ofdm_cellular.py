@@ -119,6 +119,18 @@ def test_every_field_reaches_the_frame():
     got = s.steps(d.frame_len)
     np.testing.assert_array_equal(got, d.frame(bits[: d.data_bits]))
     assert s.constellation == "qam256"
+    # the control: the same bits at every default make another frame, so
+    # the comparison above can fail if a field does not reach it
+    plain = Synth(
+        type="ofdm",
+        snr=100.0,
+        standard="lte",
+        bandwidth=1.4e6,
+        data=field_bits(
+            f"pn:{2 * Downlink(standard='lte', n_rb=6).data_bits}:15"
+        ),
+    ).steps(d.frame_len)
+    assert not np.array_equal(plain, got)
 
 
 def test_an_unset_option_reads_what_it_resolved_to():

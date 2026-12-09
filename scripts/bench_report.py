@@ -397,6 +397,48 @@ def last_published_interpreter(exclude: str, root: str = PUBLISHED):
     return None
 
 
+def check_interpreters(
+    identities: dict, version: str, override: bool, root=None
+):
+    """Decide whether every build may be measured as ``version``.
+
+    ``identities`` maps each build (``portable``, ``native``) to the
+    interpreter its own ``.venv`` runs, so each build is checked against the
+    last published set, and a refusal names the build. The builds must also
+    agree with each other: a set whose two halves were made on different
+    interpreters is not one comparison, and it refuses even under the
+    override. Returns ``(interpreter_changed, refusal)`` as
+    :func:`check_interpreter` does.
+
+    >>> same = {"python_version": "3.13.13", "python_compiler": "Clang 22"}
+    >>> check_interpreters(
+    ...     {"portable": same, "native": same},
+    ...     "v1.0.0",
+    ...     False,
+    ...     root="/nonexistent",
+    ... )
+    (None, None)
+    """
+    change = None
+    for build, identity in identities.items():
+        record, refusal = check_interpreter(identity, version, override, root)
+        if refusal:
+            return None, f"the {build} build's .venv: {refusal}"
+        change = change or record
+    seen = {
+        build: f"{i['python_version']} ({i['python_compiler']})"
+        for build, i in identities.items()
+    }
+    if len(set(seen.values())) > 1:
+        pairs = "; ".join(f"{b} is {v}" for b, v in seen.items())
+        return None, (
+            f"the builds were made with different interpreters ({pairs}), "
+            "so they are not one comparison and the set refuses; both builds "
+            "must use one interpreter."
+        )
+    return change, None
+
+
 def check_interpreter(current: dict, version: str, override: bool, root=None):
     """Decide whether ``current`` may be measured or stamped as ``version``.
 

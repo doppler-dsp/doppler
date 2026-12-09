@@ -306,6 +306,16 @@ def _fake_interleaved(inter, monkeypatch, tmp_path, c_names):
         inter, "_provenance", lambda commit, base: f"measuring {commit}"
     )
     monkeypatch.setattr(inter, "_build_info", lambda wt: ("cc 1.0", "-O2"))
+    # The fake worktrees have no .venv to ask; both builds report one
+    # interpreter, so the interpreter gate passes (test_bench_interpreter).
+    monkeypatch.setattr(
+        inter,
+        "python_identity",
+        lambda python: {
+            "python_version": "3.13.13",
+            "python_compiler": "Clang 22.1.3 ",
+        },
+    )
     monkeypatch.setattr(inter, "fastest_cpus", lambda: None)
     monkeypatch.setattr(inter, "collect_meta", lambda *a, **k: {})
 

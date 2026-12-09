@@ -264,3 +264,34 @@ def test_publish_refuses_a_snapshot_measured_on_another_interpreter(
         (published / "v1.1.0" / "portable.json").read_text(encoding="utf-8")
     )
     assert stamped["doppler_meta"]["interpreter_changed"]["from"] == OLD
+
+
+def test_each_build_is_checked_and_the_two_must_agree(
+    tmp_path: Path,
+) -> None:
+    """Each build's own venv is checked against the last set, and the two
+    builds must agree. A patch version apart refuses (3.13.13 against
+    3.13.14), naming the build whose venv differs. Two builds that match the
+    baseline but differ from each other refuse too, even with the override."""
+    bench = _load("bench_report")
+    _publish(tmp_path, "v1.0.0", OLD)
+    patch = {"python_version": "3.13.14", "python_compiler": "Clang 22.1.3 "}
+
+    change, refusal = bench.check_interpreters(
+        {"portable": OLD, "native": patch}, "v1.1.0", False, tmp_path
+    )
+    assert change is None
+    assert refusal is not None
+    assert refusal.startswith("the native build's .venv:")
+    assert "3.13.14" in refusal and "3.13.13" in refusal
+
+    change, refusal = bench.check_interpreters(
+        {"portable": OLD, "native": OLD}, "v1.1.0", False, tmp_path
+    )
+    assert refusal is None and change is None
+
+    change, refusal = bench.check_interpreters(
+        {"portable": patch, "native": OLD}, "v1.1.0", True, tmp_path
+    )
+    assert change is None
+    assert refusal is not None and "different interpreters" in refusal

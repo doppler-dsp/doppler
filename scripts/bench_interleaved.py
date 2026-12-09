@@ -47,7 +47,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bench_report import (
     PYTHON_CHANGE_ENV,
-    check_interpreter,
+    check_interpreters,
     collect_meta,
     fastest_cpus,
     machine_not_ready,
@@ -546,16 +546,16 @@ def main() -> int:
     print(_provenance(commit, a.base), flush=True)
 
     wts = {b: setup_worktree(b, commit) for b in BUILD_ARGS}
-    # The interpreter the passes will run: `make bench` in a worktree goes
-    # through its own .venv, which `make pyext` just synced from this
-    # commit's pins. Checked now, after two builds and before any pass, so
-    # a different interpreter costs minutes, not the hour of measuring.
-    interpreter_changed, refusal = check_interpreter(
-        python_identity(
-            os.path.join(wts["portable"], ".venv", "bin", "python")
-        ),
-        ver,
-        a.python_change,
+    # The interpreter each pass will run: `make bench` in a worktree goes
+    # through that build's own .venv, which `make pyext` just synced from
+    # this commit's pins. Both are checked now, after the builds and before
+    # any pass, so a different interpreter costs minutes, not the hour.
+    identities = {
+        b: python_identity(os.path.join(wts[b], ".venv", "bin", "python"))
+        for b in BUILD_ARGS
+    }
+    interpreter_changed, refusal = check_interpreters(
+        identities, ver, a.python_change
     )
     if refusal:
         print(f"bench-interleaved: {refusal}")

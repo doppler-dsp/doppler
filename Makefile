@@ -316,7 +316,7 @@ LINT_TOOLS   = conflict ruff ruff-format mdformat clang-format \
                ring-internals size-mul named-args acq-pfa-split \
                budget-windows \
                finding-citations test-all-ci changelog-fragments dup-include \
-               windows-macro-names source-fields
+               windows-macro-names source-fields fixed-tmp-paths
 FORMAT_TOOLS = ruff-format ruff mdformat named-args clang-format
 
 # ruff reads its own excludes from pyproject's [tool.ruff] extend-exclude
@@ -539,6 +539,11 @@ LINT_gnu-flags = $(UV) run python scripts/check_gnu_flags.py
 # threads (#1260). dp_lgamma() in clib_common.h wraps lgamma_r() once; a
 # bare lgamma in library C is the next race. No allowlist.
 LINT_lgamma-reentrant = $(UV) run python scripts/check_lgamma_sites.py
+
+# A benchmark's scratch file at a fixed /tmp/ path is shared by every copy
+# running at once; bench-ab's parallel mode runs ten, and the wfm_reader
+# bench segfaulted in five (#3640). The function is bench-ab's check too.
+LINT_fixed-tmp-paths = $(UV) run python scripts/check_fixed_tmp_paths.py
 
 # A header included twice in one preprocessor branch is invisible to the
 # compiler -- the include guard swallows the copy -- so nothing failed when

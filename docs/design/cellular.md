@@ -94,7 +94,7 @@ shapes, which are code:
 | ---------------------------------- | ----------------------------------------------------- | ---------------------------------------------------- | ------------------------------- |
 | RB range, bandwidth to `n_rb`      | 6..110, 36.101                                        | 15..270, 38.101-1; 15 refused (section 5)            | table row                       |
 | cell id range                      | 0..503                                                | 0..1007                                              | table row                       |
-| control symbols, default and limit | 2, 3                                                  | 1, 3                                                 | table row                       |
+| control symbols, default and range | 2; 1..3, 2..4 at `n_rb` ≤ 10 (36.211 Table 6.7-1)     | 1; 1..3 (38.211 7.3.2.2)                             | table row                       |
 | DC subcarrier                      | not occupied                                          | occupied                                             | table row, a flag               |
 | prefix schedule at 15 kHz          | 160 on symbols 0 and 7 of a subframe, 144 elsewhere   | the same                                             | one schedule serves both        |
 | reference signal                   | CRS: 2 symbols a slot, `k = 6m + shift`, its `c_init` | DM-RS: 1 symbol a slot, `k = 4n + 2k'`, its `c_init` | code: a placement function each |
@@ -167,7 +167,7 @@ Downlink(standard="lte", n_rb=0, cell_id=0, constellation="qam64",
 | `cell_id`         | N_ID^cell                                 | LTE above 503, NR above 1007                                                           |
 | `constellation`   | `qpsk`, `qam16`, `qam64`, `qam256`        | others                                                                                 |
 | `n_fft`           | 0 derives section 4's default             | not a multiple of 128, or short of the occupied span (LTE `12 n_rb + 2`, NR `12 n_rb`) |
-| `control_symbols` | 0 is the standard's default (LTE 2, NR 1) | LTE above 3, NR above 3                                                                |
+| `control_symbols` | 0 is the standard's default (LTE 2, NR 1) | outside the row's range: LTE 1..3, or 2..4 at `n_rb` ≤ 10; NR 1..3                     |
 | `window`          | samples, as `Ofdm`'s                      | above the shortest prefix                                                              |
 
 | member                             | C                    | returns                                                                           |

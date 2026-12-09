@@ -1149,7 +1149,9 @@ or 20 MHz; NR 5, 7, 10, or 15 to 50 MHz in 5 MHz steps), and `--fs` is
 `n_fft` times 15 kHz, by default the smallest power of two that holds the
 carrier (30.72 MHz at 20 MHz). `--constellation` is `qpsk`, `qam16`,
 `qam64` (the default) or `qam256`; `--cell-id` and `--control-symbols`
-are the Downlink's own. With nothing else given, the source is one radio
+are the Downlink's own. The control region is 1 to 3 symbols, or 2 to 4
+for LTE at 1.4 MHz (TS 36.211 Table 6.7-1); left out, it is LTE's 2 or
+NR's 1. With nothing else given, the source is one radio
 frame of the PN15 m-sequence at 20 MHz:
 
 ```sh

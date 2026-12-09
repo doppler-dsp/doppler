@@ -32,7 +32,9 @@ class Downlink:
         resource blocks.
     control_symbols : int, default 0
         OFDM symbols of control region at the start of each subframe, carried
-        as QPSK stand-ins: 1 to 3. 0 (the default) is LTE's 2 or NR's 1.
+        as QPSK stand-ins: 1 to 3, or 2 to 4 for LTE at 10 resource blocks or
+        fewer (TS 36.211 Table 6.7-1; NR's CORESET, TS 38.211 7.3.2.2). 0 (the
+        default) is LTE's 2 or NR's 1.
     window : int, default 0
         The cross-fade at each OFDM symbol boundary in samples, as `Ofdm`'s; no
         longer than the shortest prefix. 0 (the default) is none.

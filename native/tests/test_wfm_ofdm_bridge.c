@@ -2075,6 +2075,20 @@ c_nrcell (wfm_source_t *s)
 static void
 c_ctrl (wfm_source_t *s)
 {
+  s->control_symbols = 5;
+}
+/* TS 36.211 V19.3.0 Table 6.7-1: at 10 resource blocks or fewer (1.4 MHz
+   is 6) the control region is 2 to 4 symbols, so 1 is refused; at 3 MHz
+   (15) it is 1 to 3, so 4 is. */
+static void
+c_ctrl1 (wfm_source_t *s)
+{
+  s->control_symbols = 1;
+}
+static void
+c_ctrl4_3mhz (wfm_source_t *s)
+{
+  s->bandwidth       = 3e6;
   s->control_symbols = 4;
 }
 static void
@@ -2162,7 +2176,11 @@ test_cell_each_refusal_names_its_field (void)
     { "cell_id 504 at lte", c_cell, "cell_id is 0 to 503 for lte" },
     { "a negative cell_id", c_cellneg, "cell_id is 0 to 503 for lte" },
     { "cell_id 1008 at nr", c_nrcell, "cell_id is 0 to 1007 for nr" },
-    { "control_symbols 4", c_ctrl, "control_symbols is 1 to 3" },
+    { "control_symbols 5", c_ctrl, "control_symbols is 1 to 3" },
+    { "control_symbols 1 at 6 rb", c_ctrl1,
+      "2 to 4 for lte at 10 resource blocks or fewer" },
+    { "control_symbols 4 at 15 rb", c_ctrl4_3mhz,
+      "control_symbols is 1 to 3" },
     { "a data_len not data_bits", c_len, "one radio frame of data_bits" },
     { "a standard with no name", c_std, "standard is auto, lte or nr" },
     { "a window past the prefix", c_win, "no longer than the shorter" },
@@ -2199,20 +2217,25 @@ test_cell_each_refusal_names_its_field (void)
   DP_CHECK (why && strstr (why, "n_fft is a multiple of 128"));
   /* the edges, each accepted: the base itself, lte at 3 MHz, cell 503 and
      1007, data_len data_bits, the longest window (9 at n_fft 128),
-     control 1 and 3, qam256, and a 256-point transform at 1.4 MHz */
+     control 2 and 4 at 1.4 MHz and 1 and 3 at 3 MHz (Table 6.7-1),
+     qam256, and a 256-point transform at 1.4 MHz */
   DP_CHECK (dp_wfm_source_to_synth_error (&s, CELL_FS) == NULL);
   DP_CHECK (dp_wfm_source_to_synth_error (&s, 256 * 15e3) == NULL);
   s.bandwidth = 3e6;
+  DP_CHECK (dp_wfm_source_to_synth_error (&s, 1.0) == NULL);
+  s.control_symbols = 1;
+  DP_CHECK (dp_wfm_source_to_synth_error (&s, 1.0) == NULL);
+  s.control_symbols = 3;
   DP_CHECK (dp_wfm_source_to_synth_error (&s, 1.0) == NULL);
   s                 = cell_base ();
   s.cell_id         = 503;
   s.window          = 9u;
   s.constellation   = 5;
-  s.control_symbols = 3;
+  s.control_symbols = 2;
   DP_CHECK (dp_wfm_source_to_synth_error (&s, CELL_FS) == NULL);
-  s.control_symbols      = 1;
+  s.control_symbols      = 4;
   dp_cellular_state_t *d = dp_cellular_create (
-      CELLULAR_LTE, 6u, 503u, CELLULAR_QAM256, 0u, 1u, 9u, NULL);
+      CELLULAR_LTE, 6u, 503u, CELLULAR_QAM256, 0u, 4u, 9u, NULL);
   DP_REQUIRE (d);
   s.data_len = d->data_bits;
   DP_CHECK (dp_wfm_source_to_synth_error (&s, CELL_FS) == NULL);

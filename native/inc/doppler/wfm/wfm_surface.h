@@ -904,8 +904,9 @@ wfm_surface_row_is_set (const wfm_surface_row_t *r,
   "  --control-symbols N\n" \
   "                  For type=ofdm with standard lte or nr: OFDM symbols of\n" \
   "                  control region at the start of each subframe (LTE) or slot\n" \
-  "                  (NR), 1 to 3, carried as QPSK stand-ins; 0 (the default) is\n" \
-  "                  LTE's 2 or NR's 1. (default 0)\n" \
+  "                  (NR), 1 to 3, or 2 to 4 for LTE at 10 resource blocks or\n" \
+  "                  fewer (TS 36.211 Table 6.7-1), carried as QPSK stand-ins; 0\n" \
+  "                  (the default) is LTE's 2 or NR's 1. (default 0)\n" \
   "  --mac-header FIELD\n" \
   "                  For type=ofdm with mac=data: the MAC header, 24 or 30 octets\n" \
   "                  (a data frame's header).\n"

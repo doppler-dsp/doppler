@@ -136,6 +136,14 @@ repos:
         language: system
         pass_filenames: false
 
+      # A benchmark's fixed /tmp/ scratch file is shared by every copy
+      # running at once; bench-ab's parallel mode crashed on one (#3640).
+      - id: fixed-tmp-paths
+        name: benchmarks keep their scratch files per-process
+        entry: make -s lint-fixed-tmp-paths
+        language: system
+        pass_filenames: false
+
       # A header included twice in one #if branch: the include guard hides
       # it from the compiler, so four headers carried one (gh-2752 step 4c).
       - id: dup-include

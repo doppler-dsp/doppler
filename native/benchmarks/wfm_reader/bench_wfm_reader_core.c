@@ -12,13 +12,39 @@
 #include "doppler/wfm_writer/wfm_writer_core.h"
 #include "jm_bench.h"
 
+/* dp_test_tmpdir(), the tests' one scratch directory (TEMP on Windows),
+   reached by path: this bench is the only one that needs it. */
+#include "../../tests/dp_test.h"
+
 #include "doppler/dp_complex.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
+#ifdef _WIN32
+#include <process.h>
+#define bench_getpid _getpid
+#else
+#include <unistd.h>
+#define bench_getpid getpid
+#endif
 
 #define BENCH_N 65536
 #define ITERATIONS 100
+
+/* A scratch file of this process's own: `<tmpdir>/dp_bench_<pid>.<ext>`.
+   The name was once fixed, so two copies of the bench running at once
+   (bench-ab's parallel mode runs ten) truncated each other's capture
+   mid-read and the reader segfaulted (#3640). The extension is kept because
+   the reader picks the container from it. Each bench removes its file after
+   use; the path is consumed before the next call overwrites the buffer. */
+static const char *
+scratch (const char *ext)
+{
+  static char path[512];
+  snprintf (path, sizeof path, "%s/dp_bench_%d.%s", dp_test_tmpdir (),
+            (int)bench_getpid (), ext);
+  return path;
+}
 
 static void
 bench_cfg (const char *name, const char *path, int ft, int stype,
@@ -110,19 +136,19 @@ main (void)
   printf ("block = %d samples, %d iterations (page-cache-warm temp file)\n\n",
           BENCH_N, ITERATIONS);
 
-  bench_cfg ("raw cf32 (reinterpret)", "/tmp/dp_bench.cf32", WFM_FT_RAW, 0, x,
-             out, &bench);
-  bench_cfg ("raw ci16 (rescale)", "/tmp/dp_bench.ci16", WFM_FT_RAW, 3, x, out,
+  bench_cfg ("raw cf32 (reinterpret)", scratch ("cf32"), WFM_FT_RAW, 0, x, out,
              &bench);
-  bench_cfg ("blue cf32 (parse+raw)", "/tmp/dp_bench.blue", WFM_FT_BLUE, 0, x,
-             out, &bench);
-  bench_cfg ("csv cf32 (text parse)", "/tmp/dp_bench.csv", WFM_FT_CSV, 0, x,
-             out, &bench);
+  bench_cfg ("raw ci16 (rescale)", scratch ("ci16"), WFM_FT_RAW, 3, x, out,
+             &bench);
+  bench_cfg ("blue cf32 (parse+raw)", scratch ("blue"), WFM_FT_BLUE, 0, x, out,
+             &bench);
+  bench_cfg ("csv cf32 (text parse)", scratch ("csv"), WFM_FT_CSV, 0, x, out,
+             &bench);
 
   printf ("\n");
-  bench_seek ("blue seek (strided)", "/tmp/dp_bench_sk.blue", WFM_FT_BLUE, 0,
-              1000, x, &bench);
-  bench_seek ("csv seek (scan)", "/tmp/dp_bench_sk.csv", WFM_FT_CSV, 0, 10, x,
+  bench_seek ("blue seek (strided)", scratch ("blue"), WFM_FT_BLUE, 0, 1000, x,
+              &bench);
+  bench_seek ("csv seek (scan)", scratch ("csv"), WFM_FT_CSV, 0, 10, x,
               &bench);
 
   jm_bench_write_json (&bench, "wfm_reader");

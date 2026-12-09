@@ -1849,6 +1849,72 @@ test_an_attached_boundary_blob_is_refused_by_a_detached_synth (void)
   return 0;
 }
 
+/* The header's "the last frame's tail is never played": a source that ends
+   after two frames plays frame 1 with frame 0's tail added, then silence,
+   with frame 1's own tail (nonzero; checked from the renderer) nowhere in
+   it. */
+static int
+test_the_last_frames_tail_is_never_played (void)
+{
+  rend_t                r   = { .key = 7, .refuse_at = -1 };
+  bit_src_t             src = { .end_after = 2 };
+  dp_wfm_synth_state_t *s   = make_synth_ov (&r, &src, OV);
+  float _Complex x[3 * N_OUT];
+  dp_wfm_synth_steps (s, x, 3 * N_OUT);
+  int same = 1;
+  for (size_t t = 0; t < 2 * N_OUT; t++)
+    same &= x[t] == expect_ov (t, OV, 7);
+  DP_CHECK (same);
+  int silent = 1;
+  for (size_t t = 2 * N_OUT; t < 3 * N_OUT; t++)
+    silent &= x[t] == 0.0f;
+  DP_CHECK (silent && dp_wfm_synth_data_ended (s));
+  /* control: frame 1 has a tail that would have been played */
+  uint8_t bits[N_BITS];
+  float _Complex f1[N_OUT + OV];
+  for (size_t k = 0; k < N_BITS; k++)
+    bits[k] = src_bit (N_BITS + k);
+  rend_t rr = { .key = 7, .refuse_at = -1 };
+  render (&rr, 1, bits, N_BITS, f1, N_OUT + OV);
+  double tail = 0.0;
+  for (size_t k = 0; k < OV; k++)
+    tail = fmax (tail, cabsf (f1[N_OUT + k]));
+  DP_CHECK (tail > 0.01);
+  dp_wfm_synth_destroy (s);
+  return 0;
+}
+
+/* state_refusal's first clause: a frame in play with its renderer, or its
+   bit source, detached mid-frame cannot be re-rendered, so the synth
+   refuses to serialize and says why; control: the same synth at the next
+   boundary, the frame spent, serializes again. */
+static int
+test_a_frame_in_play_without_its_renderer_or_source_is_refused (void)
+{
+  for (int which = 0; which < 2; which++)
+    {
+      rend_t                r   = { .key = 7, .refuse_at = -1 };
+      bit_src_t             src = { .counter = 0 };
+      dp_wfm_synth_state_t *s   = make_synth (&r, &src);
+      float _Complex x[N_OUT];
+      dp_wfm_synth_steps (s, x, 40); /* inside frame 0 */
+      DP_CHECK (dp_wfm_synth_state_refusal (s) == NULL);
+      if (which == 0)
+        DP_REQUIRE (dp_wfm_synth_attach_frames (s, NULL, NULL, NULL, 0, 0)
+                    == 0);
+      else
+        DP_REQUIRE (dp_wfm_synth_set_refill (s, NULL, NULL, NULL) == 0);
+      const char *why = dp_wfm_synth_state_refusal (s);
+      DP_CHECK (why && strstr (why, "frame in play"));
+      DP_CHECK (dp_wfm_synth_state_bytes (s) == 0u);
+      dp_wfm_synth_steps (s, x, N_OUT - 40); /* the frame plays out */
+      DP_CHECK (dp_wfm_synth_state_refusal (s) == NULL);
+      DP_CHECK (dp_wfm_synth_state_bytes (s) > 0u);
+      dp_wfm_synth_destroy (s);
+    }
+  return 0;
+}
+
 static int
 test_the_overlap_setter_refuses_what_it_cannot_honor (void)
 {
@@ -1921,6 +1987,8 @@ main (void)
   rc |= test_a_source_attached_after_the_end_starts_with_no_tail ();
   rc |= test_a_detached_boundary_serializes_and_resumes ();
   rc |= test_an_attached_boundary_blob_is_refused_by_a_detached_synth ();
+  rc |= test_the_last_frames_tail_is_never_played ();
+  rc |= test_a_frame_in_play_without_its_renderer_or_source_is_refused ();
   if (rc)
     return 1;
   DP_TEST_END ("wfm_synth_frames");

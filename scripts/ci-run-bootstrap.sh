@@ -25,35 +25,10 @@ set -eu
 state=${1:?state dir}
 shift
 bin="$state/uv-bin"
-# `uv --version` prints "uv <version>" and may add a build suffix, so the
-# version is compared as a field, never as the whole line.
-have() { "$bin/uv" --version 2>/dev/null | awk '{print $2}'; }
-if [ "$(have)" != "$UV_VERSION" ]; then
-  mkdir -p "$bin"
-  # Both fetches are retried, because a single astral.sh or GitHub timeout
-  # is not a doppler failure and must not sink a job: the reason
-  # .github/actions/setup-uv retries (its point 1, the v0.42.0 release
-  # stopped by one), and the curl flags docker/ci.Dockerfile uses. The
-  # installer is downloaded to a file with --fail, never piped, so an
-  # error page is never run as the installer. Its own binary download
-  # takes no curl flags, so the install as a whole is tried twice.
-  install_uv() {
-    curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 \
-      "https://astral.sh/uv/${UV_VERSION}/install.sh" \
-      -o "$state/uv-install.sh" \
-      && UV_INSTALL_DIR="$bin" UV_NO_MODIFY_PATH=1 \
-        sh "$state/uv-install.sh" >/dev/null
-  }
-  install_uv || {
-    echo "ci-run-bootstrap: uv $UV_VERSION install failed; retrying" >&2
-    sleep 5
-    install_uv
-  }
-  [ "$(have)" = "$UV_VERSION" ] || {
-    echo "ci-run-bootstrap: installed uv is $(have), not $UV_VERSION" >&2
-    exit 1
-  }
-fi
+# The fetch, its retries and the read-back live in install-uv-pin.sh, which
+# `make install-deps` runs on a dev box too (doppler#3658): one
+# implementation of "install the pinned uv", not two.
+sh "$(dirname "$0")/install-uv-pin.sh" "$bin"
 export PATH="$bin:$PATH"
 export UV_CACHE_DIR="$state/uv-cache"
 # Not under $state: uv writes ABSOLUTE links into this dir (the minor-version

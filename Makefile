@@ -1126,8 +1126,9 @@ GATES_WINDOWS_ONLY = complex-helpers-check package-c-smoke vcpkg-smoke \
 # ci-changes is ci.yml's `changes` job: it CLASSIFIES the diff (is it a
 # version bump alone?) so the matrix can skip, and gates nothing itself --
 # the gating is `CI passed`'s, in scripts/ci_passed.py.
-GATES_PROVISION = install-deps install-docs-deps build pyext nats-up \
-                  nats-down install-deps-ci install-docs-deps-ci \
+GATES_PROVISION = install-deps install-uv-pin install-docs-deps build \
+                  pyext nats-up nats-down install-deps-ci \
+                  install-docs-deps-ci \
                   ccache-stats \
                   apt-stall-config \
                   package-c-tarball wheel ci-changes $(GATES_WINDOWS_ONLY) \
@@ -2055,7 +2056,7 @@ LOCAL_TARGETS = specan record-demo pool-record-write acq-surface-record \
                 release-pr release-notes-body-check \
                 release-freshness-check \
                 print-jm-version print-stock-registry stock-registry \
-                print-uv-version \
+                print-uv-version install-uv-pin \
                 print-python-matrix print-python-primary print-uv-python lock \
                 nats-up nats-down nats-purge \
                 docs-relink docs-drift-check drift-check changelog-check \
@@ -2710,9 +2711,11 @@ deps-budget-check: ## Verify DEPS_DEADLINE x DEPS_TRIES fits the workflow ceilin
 	 echo "deps-budget-check: $${need}s budget fits every step ceiling" \
 	      "($$(echo $$ceilings | tr '\n' ' ')min)"
 
+# INSTALL_UV_PIN=0: CI's uv comes from .github/actions/setup-uv, its one
+# installer, so install-deps does not fetch a second one here (#3658).
 install-deps-ci: apt-stall-config ## install-deps under a per-attempt deadline + retries (CI)
 	@./scripts/with-deadline.sh $(DEPS_DEADLINE) $(DEPS_TRIES) \
-	    $(MAKE) --no-print-directory install-deps
+	    $(MAKE) --no-print-directory install-deps INSTALL_UV_PIN=0
 
 install-docs-deps-ci: apt-stall-config ## install-docs-deps under a deadline + retries (CI)
 	@./scripts/with-deadline.sh $(DEPS_DEADLINE) $(DEPS_TRIES) \
@@ -3937,6 +3940,44 @@ stock-registry: ## Probe release image FROMs' manifests; print the registry to b
 # The same arrangement for the uv pin, which the SDK image bakes in.
 print-uv-version: ## Print the uv pin (release.yml reads it from here)
 	@echo "$(UV_VERSION)"
+
+# `make install-deps` leaves a dev box with uv at the pin, the way it leaves
+# it with the pinned nats-server (doppler#3658). Without it a fresh box
+# refuses every uv target until a person moves uv by hand: measured on
+# swiftgo-ai9465-two, whose astral-installed uv 0.13.13 stopped the v0.89.0
+# benchmark driver at its first build.
+#
+# uv is machine-wide, so this changes the uv EVERY repo on the box sees from
+# UV_PIN_BIN (default ~/.local/bin, astral's own). A box that must keep
+# another uv opts out with INSTALL_UV_PIN=0. CI does: its uv comes from
+# .github/actions/setup-uv, the one CI installer, so install-deps-ci passes
+# the opt-out rather than fetch a second copy.
+#
+# The fetch is scripts/install-uv-pin.sh, the one ci-run's container
+# bootstrap runs too. A uv already at the pin is left alone. The last check
+# is which `uv` PATH resolves: a package manager's uv ahead of UV_PIN_BIN
+# still wins, and the target says so and fails instead of reporting success
+# for a uv the box does not run.
+INSTALL_UV_PIN ?= 1
+UV_PIN_BIN     ?= $(HOME)/.local/bin
+install-uv-pin: ## Install uv at the pin into UV_PIN_BIN (install-deps runs it; INSTALL_UV_PIN=0 skips)
+	@if [ "$(INSTALL_UV_PIN)" = 0 ]; then \
+	    echo "install-uv-pin: skipped (INSTALL_UV_PIN=0)"; \
+	    exit 0; \
+	 fi; \
+	 UV_VERSION=$(UV_VERSION) sh scripts/install-uv-pin.sh "$(UV_PIN_BIN)" \
+	    || exit 1; \
+	 uv=$$(command -v uv 2>/dev/null); \
+	 got=$$($${uv:-false} --version 2>/dev/null | awk '{print $$2}'); \
+	 if [ "$$got" != "$(UV_VERSION)" ]; then \
+	    echo "install-uv-pin: the uv on PATH is $${uv:-absent}"; \
+	    echo "  ($${got:-no version}), not the pin $(UV_VERSION), which is"; \
+	    echo "  at $(UV_PIN_BIN)/uv. Put $(UV_PIN_BIN) ahead of it on PATH."; \
+	    exit 1; \
+	 fi; \
+	 echo "install-uv-pin: the uv on PATH is $$uv, uv $$got, the pin"
+
+install-deps: install-uv-pin
 
 # The supported Pythons as a JSON list, from pyproject.toml's classifiers --
 # the list ci.yml's matrix is built from -- for release.yml's post-release

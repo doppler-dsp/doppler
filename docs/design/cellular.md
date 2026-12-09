@@ -369,6 +369,15 @@ None beyond section 9's unknowns.
     conformance tools, are
     [#3615](https://github.com/doppler-dsp/doppler/issues/3615)
     (`scripts/.spine-gaps`).
+- `Gold3gpp` certified against a published vector (it is pinned against
+    a reference of the same reading), and `zadoff_chu`'s explore, certify
+    and benches: [#3635](https://github.com/doppler-dsp/doppler/issues/3635).
+    `make spine-check` builds no card for either, so neither is a
+    `scripts/.spine-gaps` line; each commit that leaves one out says so.
+- No example runs wfmgen's `lte` or `nr` source; that is #3590's
+    remaining row, above.
+- One home for each constant and default, and the module's surface
+    tidied: [#3636](https://github.com/doppler-dsp/doppler/issues/3636).
 
 ## Related
 

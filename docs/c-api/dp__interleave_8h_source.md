@@ -46,8 +46,30 @@ dp_interleave_raw (const void *in, void *out, size_t rows, size_t cols,
   unsigned char       *d = (unsigned char *)out;
   for (size_t r = 0; r < rows; r++)
     for (size_t c = 0; c < cols; c++)
-      memcpy (d + (c * rows + r) * unit_bytes,
-              s + (r * cols + c) * unit_bytes, unit_bytes);
+      {
+        unsigned char       *dst = d + (c * rows + r) * unit_bytes;
+        const unsigned char *src = s + (r * cols + c) * unit_bytes;
+        /* The sizes the library uses are named so each copy has a
+           compile-time size and becomes one load and one store. A run-time
+           size compiles to a call into libc's memcpy per unit: 5x slower,
+           and its 1- and 8-byte paths read a different speed per process
+           (#3653). Any other size still goes through that call. */
+        switch (unit_bytes)
+          {
+          case 1:
+            memcpy (dst, src, 1);
+            break;
+          case 4:
+            memcpy (dst, src, 4);
+            break;
+          case 8:
+            memcpy (dst, src, 8);
+            break;
+          default:
+            memcpy (dst, src, unit_bytes);
+            break;
+          }
+      }
 }
 
 static inline void

@@ -425,22 +425,6 @@ wfm_synth_bit_next(dp_wfm_synth_state_t *s, unsigned *bit)
 
 
 /**
- * @brief Whether the frames synth has a sample to play, drawing the next
- *        frame lazily when the one in play is spent.
- *
- * The sibling of wfm_synth_bit_ahead() and, like it, the one place the cursor
- * moves, so the per-sample and block paths cannot disagree about a frame
- * boundary. The cursor STOPS at `n_symbols`; with it there, the next frame is
- * drawn when its first sample is due: the bit refill is asked for the frame's
- * bits (a refill that reports its end, or no refill or no renderer, latches
- * `data_ended`),
- * then the renderer is called with the count of frames rendered as the index.
- * A renderer that refuses latches `data_ended` and `refused`.
- *
- * @param s  a type=frames synth.
- * @return 1 if a sample remains (the cursor at it), or 0: the data has ended.
- */
-/**
  * @brief Latch the end of a frames synth's data, and drop the tail.
  *
  * Silence follows the end, so the spent frame's tail is never played, and a
@@ -461,6 +445,22 @@ wfm_synth_frames_end(dp_wfm_synth_state_t *s, uint8_t refused)
         s->symbols[s->n_symbols + k] = 0.0f;
 }
 
+/**
+ * @brief Whether the frames synth has a sample to play, drawing the next
+ *        frame lazily when the one in play is spent.
+ *
+ * The sibling of wfm_synth_bit_ahead() and, like it, the one place the cursor
+ * moves, so the per-sample and block paths cannot disagree about a frame
+ * boundary. The cursor STOPS at `n_symbols`; with it there, the next frame is
+ * drawn when its first sample is due: the bit refill is asked for the frame's
+ * bits (a refill that reports its end, or no refill or no renderer, latches
+ * `data_ended`),
+ * then the renderer is called with the count of frames rendered as the index.
+ * A renderer that refuses latches `data_ended` and `refused`.
+ *
+ * @param s  a type=frames synth.
+ * @return 1 if a sample remains (the cursor at it), or 0: the data has ended.
+ */
 JM_FORCEINLINE int
 wfm_synth_frame_ahead(dp_wfm_synth_state_t *s)
 {

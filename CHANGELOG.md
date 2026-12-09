@@ -13,6 +13,180 @@ ______________________________________________________________________
 
 ## [Unreleased]
 
+## [0.89.0] - 2026-12-09
+
+### Breaking
+
+- **AsyncDsssReceiver refuses `m = 8` at create.** Its DTTL timing decides
+    each rail by its sign, which is the nearest decision for BPSK and QPSK but
+    not for 8PSK. `m = 2` and `m = 4` are unchanged.
+
+### Added
+
+- **`AsyncDsssReceiver.configure_reference(window_len)` resolves the
+    180 degree carrier ambiguity from the code-only window.** The receiver
+    finds the window in its own output and takes the polarity from it. The
+    415 view turns it on by default; a directly built receiver keeps it off
+    at 0. A window is refused when no transition count meets its target at
+    its span; every window of 43 or more is taken. The state blob is version 25
+    ([#3580](https://github.com/doppler-dsp/doppler/issues/3580)).
+    The polarity is unknown until the first code-only window after lock:
+    `polarity_known` reads 1 from that declaration on, and the rpm consumer
+    scores and judges frames from there.
+
+- **`AsyncDsssReceiver` reads back the code-only reference.** `window_len`
+    gives the window `configure_reference()` took. `polarity_known` says
+    whether a window has been found, and `polarity` is the sign the outputs
+    are flipped by. `configure_reference()` refuses a window when no
+    transition count meets the target at its span
+    ([#3580](https://github.com/doppler-dsp/doppler/issues/3580)).
+
+- **`AsyncDsssReceiver` reports each symbol's strobe on the input clock.**
+    The telemetry probe `<prefix>.sym.t` places every emitted symbol's
+    content in input samples, through the demodulator, the rate converter
+    and the code loop, so a timing-loop measurement can be scored against a
+    scene's truth: within 0.002 symbol rms on a noiseless scene. It is
+    read-only ([#3177](https://github.com/doppler-dsp/doppler/issues/3177)).
+
+- **`doppler.cellular.Downlink` renders an LTE or NR downlink radio frame**
+    (TS 36.211, TS 38.211; 15 kHz, normal prefix, no coding) as a layout
+    over `Ofdm`: the reference signal (LTE's CRS port 0, NR's DM-RS type 1)
+    and primary sync signal at the standard's elements and values, the
+    control region, PBCH and SSS as QPSK stand-ins, and the payload on one
+    constellation, QPSK to 256-QAM, by 38.211 5.1's mapper.
+    `Downlink(standard="nr").frame(bits)` is 10 ms at 30.72 MHz; `points()`
+    gives the constellation points in layout order. C:
+    `dp_cellular_create`, `dp_cellular_frame`, `dp_cellular_points`, and
+    `dp_cellular_rs_sequence`, the reference sequence `r(m)`.
+
+- **A two-sample lock sizer and the hold's transition threshold, in the detection module.** `dp_det_size_onmid()` sizes the block, threshold and verify counts for an on-time plus mid-sample lock statistic (126 looks at 3.37 dB for the rectangle I&D); `dp_det_transition_threshold()` gives the smallest transition count `k` that keeps a false update and a missed hold under the target (`k = 19` at `B = 126`, `P_e = 1.9e-2`, target `1e-4`).
+
+- **`doppler.cellular.Gold3gpp(c_init)` is 3GPP's pseudo-random sequence
+    `c(n)`** (TS 36.211 7.2, TS 38.211 5.2.1): a view of `Gold` with the
+    standard's two length-31 registers and the first 1600 outputs
+    discarded, so `generate()` starts at `c(0)` and `reset()` returns there
+    (C: `dp_cellular_gold_create`). Every `c_init` the standard allows is
+    accepted, 0 included; a `Gold` restores a register held at zero by a
+    zero seed from its own state blob.
+
+- **The payload-BER trial reads a genie and the timing error.**
+    `validate_payload_ber_trial` decides each symbol with the truth's chips
+    and carrier, nothing acquired or tracked: its band loss, 0.35 dB at
+    2.2 GHz and 0.71 dB at 2.8 GHz, is the receiver's floor. It also reads
+    each strobe's place in its symbol, whose spread over 5 s trials is
+    DTTL's open-loop prediction to within 1 %
+    (`validate_ratesync_pulse_model` measures the figure at the
+    receiver's plan). Four gates pin the genie and one the meter's zero
+    ([#3586](https://github.com/doppler-dsp/doppler/issues/3586)).
+
+- `payload_ber_trial --tlm-trace FILE` files every telemetry record the receiver delivers, through `dp_tlm_capture`, with the lock rules it decides by in `FILE-rules`; `scripts/plot_capture.py` plots it, and `--vline-stagger` and `--panel-in` keep close marks and a tall all-probes figure readable.
+
+- **A per-trial frames-delivered record for the DTTL acceptance run.**
+    `validate_payload_ber_trial` sends the 415.1-B-1 period and reads each
+    TC frame at its own lag: delivered when its payload is sound, lost
+    otherwise, with the start sequence read beside its expectation, the
+    first symbols after the gap, and slips and gap drift from the strobe
+    probe. `summarize_payload_ber.py` prints one row per SNR and writes one
+    row per trial. Six gates run under `make test-sweep`.
+
+- **wfmgen's `ofdm` source renders LTE and NR downlinks: `--standard lte`
+    or `nr`** (NR at 15 kHz with the normal prefix; the payload uncoded).
+    Each data frame is one 10 ms `Downlink` radio frame, back to back as
+    one carrier, its window's tail added onto the next. The standard
+    picks the resource blocks from `--bandwidth` and `--fs` defaults to its
+    `n_fft` times 15 kHz; `--constellation` gains `qam256`, beside
+    `--cell-id` and `--control-symbols`. The 802.11 fields are refused with
+    a standard ([guide](docs/guide/wfmgen/waveforms.md#cellular),
+    [#3590](https://github.com/doppler-dsp/doppler/issues/3590)).
+
+- **`doppler.wfm.zadoff_chu(u, n_zc)` builds a Zadoff-Chu sequence.**
+    3GPP's definition at either parity, up to `2**20`; a root not coprime
+    to the length is refused by name. The LTE primary sync signal is the
+    length-63 sequence less index 31. Every hand-typed copy in tests,
+    validators, header examples and the
+    [acquisition guide](docs/guide/acquisition.md) now calls it (C:
+    `dp_wfm_zadoff_chu`).
+
+### Changed
+
+- **AsyncDsssReceiver's demodulator times on DTTL from create.** The
+    decision-directed detector replaces Gardner, with no handover: the loop
+    sits behind the pre-despread carrier loop, so its decisions are good from
+    the first symbol. The state blob packs the detector as a reject key, so a
+    blob from the other detector is refused (AsyncDsssReceiver v26, MpskReceiver
+    v8, RateSync v4).
+
+- **`doppler-source` now sends in real time by default, at `--fs`.** It used
+    to send as fast as the broker stored blocks, so a consumer that could
+    not keep up left a backlog on the broker's disk. The `tone` block of
+    `doppler compose` changes too. Pass `--no-realtime` to `doppler-source`
+    for the old behavior. On exit it logs how many blocks were late. SIGTERM
+    and Ctrl-C end a pacing wait early.
+
+- **The measurement scene finds its track's segment by bisection.** `dp_air`
+    scanned the carrier/level track from its first knot for every sample, so
+    a 24 s scene took 65 s to generate; it now takes 15 s, with the same
+    stream bit for bit (`test_dp_air`). Test infrastructure only.
+
+### Fixed
+
+- **`make lint` refuses a benchmark rate the report cannot read, and
+    published benchmark sets no longer record the machine's hostname.** A
+    Python benchmark's rate key is now checked against the keys the report
+    reads, so v0.88.0's `MSa/s` would fail on its pull request rather than
+    at the release
+    ([#3540](https://github.com/doppler-dsp/doppler/issues/3540)). Sets
+    from v0.89.0 on leave out `machine_info.node`
+    ([#3545](https://github.com/doppler-dsp/doppler/issues/3545)).
+
+- **Two copies of the benchmark suite can run at once.** The `wfm_reader`
+    benchmark wrote its captures to fixed paths under `/tmp`, so a second
+    copy truncated the first one's file mid-read and it crashed. Each
+    process now writes its own files, and `make lint` refuses a fixed
+    `/tmp/` path in any benchmark
+    ([#3640](https://github.com/doppler-dsp/doppler/issues/3640)).
+
+- **The AsyncDsssReceiver error-rate sweep scores each burst from the
+    receiver's polarity declaration.** Its start marker had been placed
+    from the lock, so a burst that declared later read the corrected
+    stream as a half-cycle slip: 14,516 of 14,600 symbols wrong at 2.2 GHz
+    and 7 dB. The marker now sits after the declaration, as in the pull-in
+    certification, and the sweep reads 30 of 30 bursts settled with none
+    slipped ([#3629](https://github.com/doppler-dsp/doppler/issues/3629)).
+
+- **A fresh checkout or worktree sets up on a box with Python 3.15.**
+    `make` now builds the dev venv on the newest supported Python (3.14),
+    read from the classifiers, instead of the newest interpreter installed,
+    which had no pillow wheel (#3303, #3049). `UV_PYTHON` still overrides it.
+
+- **The gates run clean on a current cmake and gcc.** The nats vendor check no longer leaves its scratch tree behind when it fails, so `make coverage` stops failing on it ([#3587](https://github.com/doppler-dsp/doppler/issues/3587)). The ratesync loop model states its run is non-empty before reading the last symbol, so gcc 16's `-Wmaybe-uninitialized` stops failing `warnings-check` ([#3588](https://github.com/doppler-dsp/doppler/issues/3588)). `make ci-run` keeps uv's Python out of the checkout, so `make lint` no longer reads a dangling link as drift ([#3589](https://github.com/doppler-dsp/doppler/issues/3589)).
+
+- **The M-PSK receiver page's noise-only lock numbers are re-measured, by
+    an example that prints and asserts them.** `mpsk_lock_noise_demo.py`
+    measures the carrier lock statistic on noise at M = 2, 4 and 8 and
+    checks its spread against the analytic `σ_H0`; the flag went high 0 of
+    100 times at every order. The values no current code can re-run (the
+    raw-against-limited d′ table, one slewing trial's SER) are marked as
+    dated records
+    ([#3539](https://github.com/doppler-dsp/doppler/issues/3539)).
+
+- **The M-PSK receiver is back to v0.87.0's speed, within a few percent.**
+    v0.88.0's paired resampler output moved the converter's per-sample push
+    into a helper the compiler left out of line, and every input sample
+    paid a call: the receiver ran 13–23% slower. The helper is inlined
+    again, 12–17% faster than v0.88.0 on every receiver row, and
+    `make abi-check` fails if it is ever left out of line
+    ([#3544](https://github.com/doppler-dsp/doppler/issues/3544)).
+
+- **The AsyncDsssReceiver pull-in certification scores from the receiver's
+    polarity declaration.** Since the 415 view resolves its own polarity, its
+    start marker had been placed from the lock, before the first
+    declaration, and three draws at 2.2 GHz whose receiver had corrected
+    itself read as inverted: 13 of 16 where the link worked in all 16. The
+    marker now sits after the declaration, a draw must then agree with the
+    transmitted bits, and one that never declares fails
+    ([#3602](https://github.com/doppler-dsp/doppler/issues/3602)).
+
 ## [0.88.0] - 2026-12-02
 
 ### Breaking
@@ -20718,5 +20892,6 @@ ______________________________________________________________________
 [0.86.0]: https://github.com/doppler-dsp/doppler/compare/v0.85.0...v0.86.0
 [0.87.0]: https://github.com/doppler-dsp/doppler/compare/v0.86.0...v0.87.0
 [0.88.0]: https://github.com/doppler-dsp/doppler/compare/v0.87.0...v0.88.0
+[0.89.0]: https://github.com/doppler-dsp/doppler/compare/v0.88.0...v0.89.0
 [0.9.0]: https://github.com/doppler-dsp/doppler/compare/v0.8.0...v0.9.0
-[unreleased]: https://github.com/doppler-dsp/doppler/compare/v0.88.0...HEAD
+[unreleased]: https://github.com/doppler-dsp/doppler/compare/v0.89.0...HEAD

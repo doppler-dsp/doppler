@@ -10,11 +10,11 @@ The files are listed [at the bottom of this page](#the-files). The tabs there sh
 
 <!-- docs-snippet: no-exec=downloads the release tarball; the clean-container walk (tests/install) runs it for real -->
 ```sh
-curl -fsSL https://github.com/doppler-dsp/doppler/archive/refs/tags/v0.88.0.tar.gz \
-  | tar -xz --strip-components=3 doppler-0.88.0/example-projects/rpm-consumer/ccsds-415
+curl -fsSL https://github.com/doppler-dsp/doppler/archive/refs/tags/v0.89.0.tar.gz \
+  | tar -xz --strip-components=3 doppler-0.89.0/example-projects/rpm-consumer/ccsds-415
 ```
 
-Or browse [`example-projects/rpm-consumer/ccsds-415/`](https://github.com/doppler-dsp/doppler/tree/v0.88.0/example-projects/rpm-consumer/ccsds-415).
+Or browse [`example-projects/rpm-consumer/ccsds-415/`](https://github.com/doppler-dsp/doppler/tree/v0.89.0/example-projects/rpm-consumer/ccsds-415).
 
 <!-- doc-version:end -->
 

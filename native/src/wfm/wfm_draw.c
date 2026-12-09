@@ -184,16 +184,6 @@ dp_wfm_source_bandwidth (const wfm_source_t *src)
   return src->bandwidth > 0.0 ? src->bandwidth : 20e6;
 }
 
-double
-dp_wfm_whole_multiple (double x, double step)
-{
-  const double r = x / step;
-  const double m = floor (r + 0.5);
-  if (!(x > 0.0) || fabs (r - m) > 1e-9 * m || m < 1.0)
-    return 0.0;
-  return m;
-}
-
 unsigned
 dp_wfm_source_oversample (const wfm_source_t *src, double fs, const char **why)
 {

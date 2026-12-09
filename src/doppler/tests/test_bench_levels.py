@@ -1,0 +1,174 @@
+"""`make bench-levels` names the rows whose per-start minimums split in two.
+
+A row flagged on a fixed sample of starts is the failing case of the report,
+and each case here is one decision the report makes: a level is a cluster
+sorted and split on a gap above 5 percent; a level counts only with two or
+more starts in it, so one interrupted start is an outlier that flags nothing;
+two levels of two or more starts flag the row, and a row on one level does
+not. The sample is fixed, so nothing is measured: the test holds the
+clustering, and the binary run path is covered by the report itself.
+"""
+
+from __future__ import annotations
+
+import doctest
+import importlib.util
+import sys
+from typing import TYPE_CHECKING
+
+from doppler.tests._repo import repo_root
+
+if TYPE_CHECKING:
+    from types import ModuleType
+
+SCRIPTS = repo_root(__file__) / "scripts"
+
+
+def _load() -> ModuleType:
+    sys.path.insert(0, str(SCRIPTS))
+    try:
+        spec = importlib.util.spec_from_file_location(
+            "bench_levels", SCRIPTS / "bench_levels.py"
+        )
+        assert spec and spec.loader
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+    finally:
+        sys.path.remove(str(SCRIPTS))
+
+
+def test_starts_on_one_level_are_one_level() -> None:
+    """Jitter well inside the 5 percent gap is one level, not two."""
+    lv = _load()
+    values = [1.000 + 0.001 * (i % 7) for i in range(30)]
+    assert lv.levels(values) == [30]
+    assert lv.flagged({"row": values}) == {}
+
+
+def test_two_levels_of_two_or_more_flag_the_row() -> None:
+    """Fifteen starts at one floor and fifteen at another, 20 percent up: the
+    row answers at two levels and is flagged with both sizes."""
+    lv = _load()
+    values = [1.0] * 15 + [1.2] * 15
+    assert lv.levels(values) == [15, 15]
+    assert lv.flagged({"row": values}) == {"row": [15, 15]}
+
+
+def test_one_interrupted_start_is_an_outlier_not_a_level() -> None:
+    """A single start far above the others is a cluster of one: it does not
+    count, and the row is not flagged."""
+    lv = _load()
+    values = [1.0] * 29 + [1.5]
+    assert lv.levels(values) == [29]
+    assert lv.flagged({"row": values}) == {}
+
+
+def test_two_starts_each_side_is_enough_to_flag() -> None:
+    """The threshold is two, not three: the smaller level must hold two
+    starts, so the smallest split that flags is 2 and 2."""
+    lv = _load()
+    assert lv.levels([1.0, 1.0, 2.0, 2.0]) == [2, 2]
+    assert lv.flagged({"row": [1.0, 1.0, 2.0, 2.0]}) == {"row": [2, 2]}
+
+
+def test_a_single_start_on_each_side_does_not_flag() -> None:
+    """One start at each floor is two clusters of one: neither is a level, so
+    two starts that disagree alone flag nothing."""
+    lv = _load()
+    assert lv.flagged({"row": [1.0, 2.0]}) == {}
+
+
+def test_a_gap_of_four_percent_is_one_level() -> None:
+    """Just under the 5 percent gap does not split a row."""
+    lv = _load()
+    values = [1.0] * 10 + [1.04] * 10
+    assert lv.levels(values) == [20]
+
+
+def test_a_gap_of_six_percent_is_two_levels() -> None:
+    """Just over the gap splits it."""
+    lv = _load()
+    values = [1.0] * 10 + [1.06] * 10
+    assert lv.levels(values) == [10, 10]
+
+
+def test_zero_and_missing_minimums_are_not_starts() -> None:
+    """A non-positive minimum is no measurement and cannot form a level."""
+    lv = _load()
+    assert lv.levels([0.0, 0.0, 1.0, 1.0]) == [2]
+    assert lv.levels([]) == []
+
+
+def test_a_row_under_a_microsecond_is_split_into_its_own_table() -> None:
+    """A row whose lowest start minimum is below a microsecond is reported
+    apart from the rest: at that scale the gap is inside the run-to-run
+    noise, so the same split reads differently. Both are flagged, and only
+    the placement differs."""
+    lv = _load()
+    fast = [0.27e-6] * 10 + [0.31e-6] * 10
+    slow = [9.78e-6] * 10 + [12.99e-6] * 10
+    values = {"fast_row": fast, "slow_row": slow}
+    hits = sorted(lv.flagged(values))
+    assert hits == ["fast_row", "slow_row"]
+    assert lv.split_fast(hits, values) == (["slow_row"], ["fast_row"])
+
+
+def test_the_report_gives_each_level_its_range_and_count() -> None:
+    """The line for a flagged row reads as the level values, in microseconds,
+    so it can be set against a published number: two levels, each with its
+    span and its start count."""
+    lv = _load()
+    values = {"interleaver::bit-1x8k": [9.78e-6] * 2 + [12.99e-6] * 3}
+    text = lv.render(values, starts=5)
+    assert "9.78-9.78 x2 | 13.0-13.0 x3" in text
+    assert "Flagged rows at a microsecond or more (1):" in text
+    assert "Flagged rows under a microsecond (0)" in text
+
+
+def test_reprint_reads_the_saved_values_and_measures_nothing(
+    tmp_path,
+    capsys,
+) -> None:
+    """A run's raw values are kept, so a change to how the tables are printed
+    is a reprint, not another hours-long run: `--reprint` takes the JSON and
+    prints the same tables, and never reaches the machine check."""
+    import json
+
+    lv = _load()
+    raw = {
+        "starts": 5,
+        "values": {"row": [9.78e-6] * 2 + [12.99e-6] * 3},
+    }
+    path = tmp_path / "levels.json"
+    path.write_text(json.dumps(raw), encoding="utf-8")
+    assert lv.main(["--reprint", str(path)]) == 0
+    assert "9.78-9.78 x2 | 13.0-13.0 x3" in capsys.readouterr().out
+
+
+def test_two_sub_microsecond_levels_stay_distinct_in_the_report() -> None:
+    """Under a microsecond the two levels can differ only past the second
+    decimal of a microsecond (21 ns and 24 ns, as the v0.87.0 rows sit at
+    10 and 20 ns). Printed to two decimals both would read 0.02, so each bound
+    keeps three significant figures."""
+    lv = _load()
+    values = {"specan::retune": [21e-9] * 15 + [24e-9] * 15}
+    text = lv.render(values, starts=30)
+    assert "0.0210-0.0210 x15 | 0.0240-0.0240 x15" in text
+    assert "0.02-0.02" not in text
+
+
+def test_the_doctests_in_bench_levels(monkeypatch) -> None:
+    """Every `>>>` example in bench_levels runs and passes.
+
+    The by-path copy is registered as `sys.modules["bench_levels"]` for the
+    run only: doctest keeps a function only when `inspect.getmodule` finds
+    the module under test by name, so another copy already under that name
+    would make the run report `attempted=0` and pass. The floor is the 11
+    examples the module has today; a dropped docstring fails it.
+    """
+    lv = _load()
+    monkeypatch.setitem(sys.modules, "bench_levels", lv)
+    result = doctest.testmod(lv)
+    assert result.attempted >= 11
+    assert result.failed == 0

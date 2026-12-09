@@ -277,8 +277,13 @@ def _fake_main(monkeypatch, a_rows, b_rows):
     monkeypatch.setattr(
         AB,
         "bench_once",
-        lambda wt, cpus: ({"benchmarks": []}, _snap(next(rows[wt]))),
+        lambda wt, cpus, timing=None: (
+            {"benchmarks": []},
+            _snap(next(rows[wt])),
+        ),
     )
+    # The timing record goes under the repo's build/; a test writes nothing.
+    monkeypatch.setattr(AB, "write_timing", lambda path, record: None)
 
 
 def test_main_exits_0_on_a_tie_and_1_on_a_slower_row(monkeypatch):

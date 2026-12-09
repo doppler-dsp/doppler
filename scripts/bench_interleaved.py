@@ -41,6 +41,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -360,8 +361,126 @@ def setup_worktree(build, commit, wt=None, cmake_args=None):
     return wt
 
 
-def bench_once(wt, cpus=None):
+#: The step lines jm prints as it runs, one per step, flushed as it starts:
+#: ``  build      project``, ``  run        bench_<comp>_core``, and
+#: ``  run        pytest --benchmark-only <targets>``, one per Python file.
+#: They are the only timing the runner's output carries, so a pass's phases
+#: are the gaps between their arrival times (`phase_times`).
+_JM_STEP = re.compile(r"^\s+(build|run)\s+(\S.*?)\s*$")
+
+
+def phase_times(stamps, started, ended):
+    """Where one ``make bench`` pass's time went, from jm's step lines.
+
+    ``stamps`` is ``[(monotonic seconds, line)]`` in the order jm printed
+    them; ``started`` and ``ended`` bound the whole run. Each step runs
+    from its own line to the next step's line, and the last one to
+    ``ended``. jm prints no durations, so this is all that can be derived
+    without a second implementation of the runner or a re-run.
+
+    Two bounds are inherent to that. The C phase ends at the first Python
+    step line, which jm prints after it has listed the Python benchmark
+    files, so that listing is charged to the last C binary's phase. The
+    last Python file runs to ``ended``, so jm's own snapshot writing is
+    charged to it.
+
+    >>> phase_times(
+    ...     [
+    ...         (0.5, "  build      project"),
+    ...         (1.0, "  run        bench_a_core"),
+    ...         (3.0, "  run        bench_b_core"),
+    ...         (6.0, "  run        pytest --benchmark-only x.py"),
+    ...     ],
+    ...     0.0,
+    ...     10.0,
+    ... )["c_binaries_s"]
+    {'bench_a_core': 2.0, 'bench_b_core': 3.0}
+    """
+    steps = []
+    for t, line in stamps:
+        m = _JM_STEP.match(line)
+        if not m:
+            continue
+        verb, rest = m.groups()
+        if verb == "build":
+            kind = "build"
+        elif rest.startswith("pytest"):
+            kind = "py"
+        else:
+            kind = "c"
+        steps.append((t, kind, rest))
+    ends = [t for t, _, _ in steps[1:]] + [ended]
+    timed = [
+        (kind, name, end - t) for (t, kind, name), end in zip(steps, ends)
+    ]
+    c_start = next((t for t, k, _ in steps if k == "c"), None)
+    py_start = next((t for t, k, _ in steps if k == "py"), None)
+    return {
+        "wall_s": round(ended - started, 3),
+        "jm_build_s": round(sum(d for k, _, d in timed if k == "build"), 3),
+        "c_phase_s": round(
+            (py_start if py_start is not None else ended) - c_start, 3
+        )
+        if c_start is not None
+        else 0.0,
+        "py_phase_s": round(ended - py_start, 3)
+        if py_start is not None
+        else 0.0,
+        "c_binaries_s": {
+            name: round(d, 3) for k, name, d in timed if k == "c"
+        },
+        "py_files_s": {name: round(d, 3) for k, name, d in timed if k == "py"},
+    }
+
+
+def timing_path(name: str) -> str:
+    """Where a run's per-pass timing record goes: beside its log and exit
+    code under ``build/bench-runs/`` (the Makefile's BENCH_RUN_DIR)."""
+    return os.path.join(REPO, "build", "bench-runs", f"{name}-timing.json")
+
+
+def write_timing(path: str, record: dict) -> None:
+    """Write a timing record, creating its directory. Rewritten after every
+    pass, so an interrupted run still leaves what it measured."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as fh:
+        json.dump(record, fh, indent=1)
+        fh.write("\n")
+
+
+def _timed_make_bench(wt, cpus):
+    """Run ``make bench`` in ``wt``; return (returncode, stderr, stamps).
+
+    stdout is read line by line as jm prints it, each line stamped with
+    the moment it arrived, and the stamps are what `phase_times` reads.
+    Nothing is wrapped: the process is the same ``make bench`` as before,
+    only its stdout is read instead of discarded. stderr goes to a file,
+    not a pipe, so reading stdout cannot deadlock against it.
+    """
+    stamps = []
+    with tempfile.TemporaryFile("w+") as err:
+        proc = subprocess.Popen(
+            ["make", "bench"],
+            cwd=wt,
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=err,
+            preexec_fn=(lambda: os.sched_setaffinity(0, cpus))
+            if cpus
+            else None,
+        )
+        for line in proc.stdout:
+            stamps.append((time.monotonic(), line.rstrip("\n")))
+        rc = proc.wait()
+        err.seek(0)
+        return rc, err.read(), stamps
+
+
+def bench_once(wt, cpus=None, timing=None):
     """Run the suite once in the worktree; return (python_json, c_json).
+
+    ``timing``, when a dict, is filled with `phase_times` for this pass,
+    so a caller can record where the pass's time went (#3649).
 
     `cpus`, when given, is the affinity the MEASUREMENT runs under -- the
     fastest core class (`bench_report.fastest_cpus`). Only this call is
@@ -380,18 +499,16 @@ def bench_once(wt, cpus=None):
     # slack covers a filesystem that keeps whole-second mtimes; a pass
     # takes far longer than that, so the last pass's file stays older.
     since = time.time() - 1.0
-    r = _run(
-        ["make", "bench"],
-        wt,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.PIPE,
-        preexec_fn=(lambda: os.sched_setaffinity(0, cpus)) if cpus else None,
-    )
-    if r.returncode != 0:
-        sys.stderr.write(r.stderr)
+    started = time.monotonic()
+    rc, stderr, stamps = _timed_make_bench(wt, cpus)
+    ended = time.monotonic()
+    if timing is not None:
+        timing.update(phase_times(stamps, started, ended))
+    if rc != 0:
+        sys.stderr.write(stderr)
         raise SystemExit(
             f"bench-interleaved: `make bench` failed in {wt} "
-            f"(exit {r.returncode}); its stderr is above"
+            f"(exit {rc}); its stderr is above"
         )
     py, c = fresh_snapshots(
         os.path.join(wt, "benchmarks", "history"),
@@ -545,7 +662,11 @@ def main() -> int:
     ).stdout.strip()
     print(_provenance(commit, a.base), flush=True)
 
-    wts = {b: setup_worktree(b, commit) for b in BUILD_ARGS}
+    wts, builds_s = {}, {}
+    for b in BUILD_ARGS:
+        t0 = time.monotonic()
+        wts[b] = setup_worktree(b, commit)
+        builds_s[b] = round(time.monotonic() - t0, 3)
     # The interpreter each pass will run: `make bench` in a worktree goes
     # through that build's own .venv, which `make pyext` just synced from
     # this commit's pins. Both are checked now, after the builds and before
@@ -571,10 +692,22 @@ def main() -> int:
         flush=True,
     )
     order = list(BUILD_ARGS)
+    # Where each pass's time went (#3649): the run log says only that a pass
+    # ran. Rewritten after every pass, so a run stopped midway keeps them.
+    timing = {
+        "version": ver,
+        "commit": commit,
+        "pinned_cpus": cpus,
+        "build_s": builds_s,
+        "passes": [],
+    }
     for i in range(a.passes):
         for b in order if i % 2 == 0 else order[::-1]:
             print(f"pass {i + 1}/{a.passes} [{b}] ...", flush=True)
-            py, c = bench_once(wts[b], cpus)
+            t = {"pass": i + 1, "build": b}
+            py, c = bench_once(wts[b], cpus, timing=t)
+            timing["passes"].append(t)
+            write_timing(timing_path(ver), timing)
             samples[b]["py"].append(py)
             samples[b]["c"].append(c)
 

@@ -2109,7 +2109,7 @@ LOCAL_TARGETS = specan record-demo pool-record-write acq-surface-record \
                 check-wheel-tags release-wheel-tags \
                 release-smoke-packages consumer-walk docs-walk docs-walk-docker \
                 bench-python bench-rx \
-                bench-preflight bench-interleaved bench-ab bench-publish \
+                bench-preflight bench-interleaved bench-levels bench-ab bench-publish \
                 bench-docs \
                 bench-labels-fix \
                 bench-stream bench-report bench-restamp \
@@ -5809,6 +5809,12 @@ endif
 	$(UV) run python scripts/bench_report.py --publish $(VERSION) \
 		--build $(or $(BUILD),portable) \
 		$(if $(BENCH_PYTHON_CHANGE),--python-change,)
+
+# bench-levels is a REPORT, not a gate (#3649): it names the C rows whose
+# per-start minimums split into more than one level, from N fresh starts of
+# each binary, pinned as a release pins. It exits 0 whenever it measured.
+bench-levels: ## Report C rows with more than one per-start level (N= COMPONENTS=; report only, exits 0)
+	$(UV) run python scripts/bench_levels.py $(if $(N),--starts $(N),) $(COMPONENTS)
 
 bench-docs: ## Render docs/benchmarks.md from the published numbers
 	$(UV) run python scripts/bench_report.py --page --out docs/benchmarks.md

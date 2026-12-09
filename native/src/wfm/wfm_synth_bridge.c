@@ -1224,6 +1224,12 @@ _Static_assert (WFOFDM_STD_LTE == 1 && WFOFDM_STD_NR == 2,
                 "OFDM_STANDARD_NAMES is auto, lte, nr");
 /* OFDM_CONSTELLATION_NAMES' qam256, appended after auto. */
 #define WFOFDM_QAM256 (WLAN_CONSTELLATION_AUTO + 1)
+/* The sentence for a constellation 802.11 does not build, qam256 above
+   all: given alone it speaks before the half-pair rule, since no code rate
+   would make it buildable. */
+#define WFOFDM_NOT_80211_WHY                                                  \
+  "constellation is one of bpsk, qpsk, qam16 or qam64 for 802.11 "            \
+  "(qam256 is lte's and nr's)"
 
 /* A data frame's longest header: 24 octets, or 30 with the fourth address. */
 #define WFOFDM_HDR_MAX 30u
@@ -1270,8 +1276,7 @@ wfofdm_pair (const wfm_source_t *src, int *c, int *r)
   if (why)
     return why;
   if (!dp_wlan_n_bpsc (*c))
-    return "constellation is one of bpsk, qpsk, qam16 or qam64 for 802.11 "
-           "(qam256 is lte's and nr's)";
+    return WFOFDM_NOT_80211_WHY;
   if (*r < 0 || *r > 3)
     return "code_rate is one of 1/2, 2/3, 3/4 or 5/6";
   return NULL;
@@ -1285,6 +1290,8 @@ wfofdm_resolve_pair (const wfm_source_t *src, int *c, int *r)
 {
   *c = src->constellation;
   *r = src->code_rate;
+  if (*c == WFOFDM_QAM256)
+    return WFOFDM_NOT_80211_WHY;
   /* a negative wlan is no row of the table either, so the resolver
      refuses it in its own words */
   return dp_wlan_rate_resolve (dp_wlan_tables_standard (), c, r,

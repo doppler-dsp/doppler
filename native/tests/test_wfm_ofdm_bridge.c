@@ -441,6 +441,14 @@ r_qam256 (wfm_source_t *s)
   s->constellation = 5;
   s->code_rate     = WLAN_CODE_3_4;
 }
+/* qam256 alone, with no code rate: its own sentence, not "one rate" */
+static void
+r_qam256_alone (wfm_source_t *s)
+{
+  s->wlan          = 0;
+  s->constellation = 5;
+  s->code_rate     = WLAN_CODE_AUTO;
+}
 static void
 r_rate4 (wfm_source_t *s)
 {
@@ -536,6 +544,8 @@ test_each_refusal_names_its_field (void)
     { "sps on a finished waveform", r_sps, "ofdm renders finished samples" },
     { "pulse on a finished waveform", r_pulse, "ofdm renders finished" },
     { "an index past 64-QAM", r_qam256, "constellation is one of" },
+    { "qam256 with no code rate", r_qam256_alone,
+      "(qam256 is lte's and nr's)" },
     { "a code_rate index past 5/6", r_rate4, "code_rate is one of" },
     { "a pair with no SIGNAL RATE", r_norow, "no SIGNAL RATE bits" },
     { "a PSDU of 4096 octets", r_psdubig, "PSDU is 1 to 4095" },

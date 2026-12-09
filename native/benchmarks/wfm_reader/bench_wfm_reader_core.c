@@ -12,9 +12,10 @@
 #include "doppler/wfm_writer/wfm_writer_core.h"
 #include "jm_bench.h"
 
-/* dp_test_tmpdir(), the tests' one scratch directory (TEMP on Windows),
-   reached by path: this bench is the only one that needs it. */
-#include "../../tests/dp_test.h"
+/* dp_test_tmpdir(), the one scratch directory (TEMP on Windows), reached
+   by path: this bench is the only one that needs it. Its own header, not
+   dp_test.h, whose counters a bench never uses (-Wunused-variable). */
+#include "../../tests/dp_tmpdir_test.h"
 
 #include "doppler/dp_complex.h"
 #include <stdio.h>

@@ -264,7 +264,13 @@ def published_machine_problems(root: str = ".") -> list:
 
 
 def collect_meta(
-    machine, compiler, flags, commit, measured_at, pinned_cpus=None
+    machine,
+    compiler,
+    flags,
+    commit,
+    measured_at,
+    pinned_cpus=None,
+    interpreter_changed=None,
 ):
     """Reproducibility metadata for a published snapshot — what you want when a
     regression appears: when it ran, which commit, the compiler + flags, the
@@ -310,7 +316,121 @@ def collect_meta(
         "numpy": numpy_v,
         "glibc": " ".join(platform.libc_ver()).strip(),
         "cmake": cmake_v,
+        # Set when this release was deliberately measured on another
+        # interpreter than the last published set (BENCH_PYTHON_CHANGE=1):
+        # {"from": {...}, "to": {...}, "since": "v0.88.0"}, the two
+        # interpreters as machine_info names them. None otherwise, and
+        # absent from sets published before this key existed.
+        "interpreter_changed": interpreter_changed,
     }
+
+
+#: The make spelling of the override: `make bench-interleaved VERSION=X
+#: BENCH_PYTHON_CHANGE=1`, or the same on `make bench-publish`.
+PYTHON_CHANGE_ENV = "BENCH_PYTHON_CHANGE"
+
+
+def python_identity(python: str) -> dict:
+    """The interpreter at ``python``, as machine_info names it.
+
+    pytest-benchmark writes ``platform.python_version()`` and
+    ``platform.python_compiler()`` into every snapshot's machine_info, so
+    asking the interpreter directly gives the same two strings with no
+    second source of them. ``python_compiler`` carries a trailing space
+    (``'Clang 22.1.3 '``); it is compared exactly, as recorded.
+
+    >>> import sys
+    >>> identity = python_identity(sys.executable)
+    >>> identity["python_version"] == __import__("platform").python_version()
+    True
+    """
+    r = subprocess.run(
+        [
+            python,
+            "-c",
+            "import json, platform; print(json.dumps({"
+            "'python_version': platform.python_version(),"
+            "'python_compiler': platform.python_compiler()}))",
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return json.loads(r.stdout)
+
+
+def last_published_interpreter(exclude: str, root: str = PUBLISHED):
+    """The interpreter the newest published set was measured with.
+
+    ``exclude`` is the version being measured or published, so a set's own
+    earlier copy is not its own baseline. The newest other version wins,
+    whatever its number relative to ``exclude``: the question is what the
+    page's most recent numbers came from. Returns None when there is no
+    other set, or none of its snapshots records an interpreter -- the first
+    set ever has nothing to change from.
+
+    >>> last_published_interpreter("v9.9.9", root="/nonexistent") is None
+    True
+    """
+    if not os.path.isdir(root):
+        return None
+    versions = [
+        v
+        for v in os.listdir(root)
+        if v != exclude and _version_key(v) is not None
+    ]
+    if not versions:
+        return None
+    newest = max(versions, key=_version_key)
+    for name in ("native.json", "portable.json"):
+        path = os.path.join(root, newest, name)
+        if not os.path.exists(path):
+            continue
+        with open(path) as fh:
+            machine = json.load(fh).get("machine_info", {})
+        found = {
+            "python_version": machine.get("python_version"),
+            "python_compiler": machine.get("python_compiler"),
+        }
+        if any(found.values()):
+            return {**found, "since": newest}
+    return None
+
+
+def check_interpreter(current: dict, version: str, override: bool, root=None):
+    """Decide whether ``current`` may be measured or stamped as ``version``.
+
+    The one gate both release call sites use: bench_interleaved.py before
+    its passes, and bench_report.py's publish before it stamps a set. A set
+    measured on one interpreter and compared with numbers from another is
+    not a comparison, so a difference refuses -- unless ``override`` says
+    the change is intended, and then it is recorded in doppler_meta.
+
+    Returns ``(interpreter_changed, refusal)``: the record to write (None
+    when nothing changed or there is nothing to change from) and the one
+    sentence that refuses (None when it may proceed).
+
+    >>> same = {"python_version": "3.13.13", "python_compiler": "Clang 22"}
+    >>> check_interpreter(same, "v1.0.0", False, root="/nonexistent")
+    (None, None)
+    """
+    last = last_published_interpreter(version, root or PUBLISHED)
+    if last is None:
+        return None, None
+    before = (last["python_version"], last["python_compiler"])
+    after = (current["python_version"], current["python_compiler"])
+    if before == after:
+        return None, None
+    since = last.pop("since")
+    change = {"from": last, "to": dict(current), "since": since}
+    if override:
+        return change, None
+    return None, (
+        f"{version} would be measured on Python {after[0]} ({after[1]}) "
+        f"but {since} was measured on Python {before[0]} ({before[1]}), so "
+        "its numbers are not comparable; to publish the interpreter change "
+        f"on purpose, run again with {PYTHON_CHANGE_ENV}=1."
+    )
 
 
 def _cpu_ranges(cpus):
@@ -541,7 +661,7 @@ def missing_components(c_report: dict, bench_dir: str = BENCH_SRC) -> list:
     return sorted(want - have)
 
 
-def cmd_publish(version, build) -> int:
+def cmd_publish(version, build, python_change=False) -> int:
     """Stamp this machine's ``make bench`` output into published/v<ver>/.
 
     Refuses, publishing nothing, unless the run is whole: the newest snapshot
@@ -584,6 +704,22 @@ def cmd_publish(version, build) -> int:
         )
         return 1
     compiler, flags = _build_info()
+    # The interpreter the snapshot itself recorded, checked against the last
+    # published set before anything is written (#3648): a set measured
+    # another way cannot be stamped.
+    with open(latest) as fh:
+        recorded = json.load(fh).get("machine_info", {})
+    change, refusal = check_interpreter(
+        {
+            "python_version": recorded.get("python_version"),
+            "python_compiler": recorded.get("python_compiler"),
+        },
+        ver,
+        python_change,
+    )
+    if refusal:
+        print(f"refusing to publish: {refusal}")
+        return 1
     dst = os.path.join(PUBLISHED, ver)
     os.makedirs(dst, exist_ok=True)
     for src_name, out_name in (
@@ -601,6 +737,7 @@ def cmd_publish(version, build) -> int:
             flags,
             _git_short_sha(),
             data.get("datetime", ""),
+            interpreter_changed=change,
         )
         with open(os.path.join(dst, out_name), "w") as fh:
             json.dump(publishable(data), fh, indent=1)
@@ -2329,6 +2466,13 @@ def main() -> int:
     )
     p.add_argument("--build", choices=BUILDS, default="portable")
     p.add_argument(
+        "--python-change",
+        action="store_true",
+        help=f"with --publish: the interpreter differs from the last "
+        f"published set on purpose ({PYTHON_CHANGE_ENV}=1 on make); it is "
+        "recorded in doppler_meta.interpreter_changed",
+    )
+    p.add_argument(
         "--fix-labels",
         action="store_true",
         help="delete the legacy-unit and exempt lines the label gate "
@@ -2376,7 +2520,7 @@ def main() -> int:
             print(f"bench-labels-fix: {line}")
         return 0
     if a.publish:
-        return cmd_publish(a.publish, a.build)
+        return cmd_publish(a.publish, a.build, a.python_change)
     if a.check_labels:
         bad = label_problems(".", a.base)
         for b in bad:

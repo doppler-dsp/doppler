@@ -136,6 +136,13 @@ differently, one staged and not committed, or a symlink: publish that
 through its PR, or remove it.
 `bench-interleaved` runs the same check first.
 
+It also refuses an interpreter the last published set was not measured on
+(#3648): the check reads `python_version` and `python_compiler` from the
+newest set's `machine_info`, against the `.venv` the builds made, after the
+builds and before the first pass. A deliberate change is named on the make
+command, `make bench-interleaved VERSION=X.Y.Z BENCH_PYTHON_CHANGE=1`, and the
+set records it in `doppler_meta.interpreter_changed`.
+
 First put the CPU
 in a peak, repeatable state — the published `doppler_meta` records the governor
 either way, but `powersave` understates the numbers:

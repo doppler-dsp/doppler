@@ -1,4 +1,4 @@
-# bank coverage: validate_async_dsss_receiver_pullin --fc {2.2,2.8} --esn0 10 --rate 0 --draws 16 --secs 3 --windows 25, at d2f6956d8 on swiftgo-ai9465
+# bank coverage: validate_async_dsss_receiver_pullin --fc {2.2,2.8} --esn0 10 --rate 0 --draws 16 --secs 3 --windows 25, at 4041bdcbb on swiftgo-ai9465
 # windows fc 2.2 esn0 10 rate 0 seed 1 lock_sym 266 h0 0 decl_sym 289 pre_sense up w 25: 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 # windows fc 2.2 esn0 10 rate 0 seed 2 lock_sym 665 h0 0 decl_sym 198 pre_sense up w 25: 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 # windows fc 2.2 esn0 10 rate 0 seed 3 lock_sym 266 h0 0 decl_sym 534 pre_sense inv w 25: 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0

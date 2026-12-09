@@ -1805,6 +1805,50 @@ test_a_detached_boundary_serializes_and_resumes (void)
   return 0;
 }
 
+/* A blob from an attached synth at a boundary (its spent frame's tail
+   nonzero, to be re-rendered) into a synth with the renderer, or the
+   source, detached: the detach cleared a presence byte (the renderer's
+   triplet, or the source), so the blob is refused before any field is
+   read, and the target is left as it was. An attached target, the
+   control, takes it. */
+static int
+test_an_attached_boundary_blob_is_refused_by_a_detached_synth (void)
+{
+  for (int which = 0; which < 2; which++)
+    {
+      rend_t    ra = { .key = 7, .refuse_at = -1 }, rb = ra, rc = ra;
+      bit_src_t sa = { .counter = 0 }, sb = sa, sc = sa;
+      dp_wfm_synth_state_t *a = make_synth_ov (&ra, &sa, OV);
+      dp_wfm_synth_state_t *b = make_synth_ov (&rb, &sb, OV);
+      dp_wfm_synth_state_t *c = make_synth_ov (&rc, &sc, OV);
+      float _Complex x[N_OUT];
+      dp_wfm_synth_steps (a, x, N_OUT); /* a boundary, its tail kept */
+      double tail = 0.0;
+      for (size_t k = 0; k < OV; k++)
+        tail = fmax (tail, cabsf (a->symbols[N_OUT + k]));
+      DP_CHECK (tail > 0.01);
+      dp_wfm_synth_steps (b, x, N_OUT);
+      if (which == 0)
+        DP_REQUIRE (dp_wfm_synth_attach_frames (b, NULL, NULL, NULL, 0, 0)
+                    == 0);
+      else
+        DP_REQUIRE (dp_wfm_synth_set_refill (b, NULL, NULL, NULL) == 0);
+      const size_t nbytes = dp_wfm_synth_state_bytes (a);
+      void        *blob   = malloc (nbytes);
+      DP_REQUIRE (blob != NULL);
+      dp_wfm_synth_get_state (a, blob);
+      const uint64_t done = b->frames_done;
+      DP_CHECK (dp_wfm_synth_set_state (b, blob) == DP_ERR_INVALID);
+      DP_CHECK (b->frames_done == done);
+      DP_CHECK (dp_wfm_synth_set_state (c, blob) == DP_OK); /* control */
+      free (blob);
+      dp_wfm_synth_destroy (a);
+      dp_wfm_synth_destroy (b);
+      dp_wfm_synth_destroy (c);
+    }
+  return 0;
+}
+
 static int
 test_the_overlap_setter_refuses_what_it_cannot_honor (void)
 {
@@ -1876,6 +1920,7 @@ main (void)
   rc |= test_a_restore_into_a_played_synth_leaves_no_stale_tail ();
   rc |= test_a_source_attached_after_the_end_starts_with_no_tail ();
   rc |= test_a_detached_boundary_serializes_and_resumes ();
+  rc |= test_an_attached_boundary_blob_is_refused_by_a_detached_synth ();
   if (rc)
     return 1;
   DP_TEST_END ("wfm_synth_frames");

@@ -164,6 +164,32 @@ REFUSALS = {
         {"type": "ofdm", "cell_id": 1},
         "are an lte or nr carrier's",
     ),
+    "control-at-802.11": (
+        {"type": "ofdm", "control_symbols": 2},
+        "are an lte or nr carrier's",
+    ),
+    "nr-cell-id": (
+        {**_OK, "standard": "nr", "bandwidth": 5e6, "cell_id": 1008},
+        "cell_id is 0 to 1007 for nr",
+    ),
+    "fs-not-128": (
+        {**_OK, "fs": 130 * 15e3},
+        "n_fft is a multiple of 128",
+    ),
+    # the cellular fields on another type, at that type's own defaults (a
+    # tone's bandwidth is unset), so only the field itself is refused
+    "standard-on-a-tone": (
+        {"type": "tone", "standard": "lte"},
+        "are fields of an ofdm source",
+    ),
+    "cell-id-on-a-tone": (
+        {"type": "tone", "cell_id": 1},
+        "are fields of an ofdm source",
+    ),
+    "control-on-a-tone": (
+        {"type": "tone", "control_symbols": 2},
+        "are fields of an ofdm source",
+    ),
 }
 
 
@@ -294,3 +320,42 @@ def test_a_sigmf_capture_names_the_carrier_not_802_11(name, tmp_path):
         "annotations"
     ][0]
     assert "wfmgen:scrambler_init" in wa and "wfmgen:code_rate" in wa
+
+
+def test_a_mac_header_beside_a_standard_is_refused_on_every_face(tmp_path):
+    """A MAC header is a Field in a scene and on the CLI, and bits in
+    Python, so each face gets its own spelling of the same header; each
+    refuses it in the one sentence."""
+    words = "are 802.11's"
+    seg = {**_OK, "mac_header": "pn:192:15"}
+    with pytest.raises(ValueError) as scene:
+        Composer.from_json(json.dumps({"version": 1, "segments": [seg]}))
+    why = str(scene.value)
+    assert words in why, why
+    bits = {**_OK, "mac_header": field_bits("pn:192:15")}
+    with pytest.raises(ValueError) as synth:
+        Synth(**bits).steps(8)
+    assert str(synth.value) == why
+    with pytest.raises(ValueError) as comp:
+        Composer([Segment(**bits)])
+    assert str(comp.value) == why
+    p, _ = _cli(_flags(seg), tmp_path)
+    assert p.returncode == 2, p.stderr
+    assert f"error: {why}" in p.stderr, p.stderr
+
+
+def test_a_negative_control_region_is_refused():
+    """-1 is out of range as the carrier reads it, and refused in the
+    range's own sentence on every face that can carry a negative (the
+    CLI's parser refuses the sign before the carrier sees it)."""
+    seg = {**_OK, "control_symbols": -1}
+    with pytest.raises(ValueError) as scene:
+        Composer.from_json(json.dumps({"version": 1, "segments": [seg]}))
+    why = str(scene.value)
+    assert "control_symbols is 1 to 3" in why, why
+    with pytest.raises(ValueError) as synth:
+        Synth(**seg).steps(8)
+    assert str(synth.value) == why
+    with pytest.raises(ValueError) as comp:
+        Composer([Segment(**seg)])
+    assert str(comp.value) == why

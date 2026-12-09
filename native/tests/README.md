@@ -27,6 +27,7 @@ shared parts live in the `dp_*_test.h` family rather than in each file.
 | `dp_nats_test.h`     | the live-broker fixture: reachable?, a unique subject, the settle   |
 | `dp_round_test.h`    | two readings of one polyphase arm, against a dot product's rounding |
 | `dp_wlan_ref_test.h` | one 802.11 non-HT PPDU from its PSDU, and samples compared with it  |
+| `dp_tmpdir_test.h`   | the scratch directory, `dp_test_tmpdir()`; `dp_test.h` includes it  |
 
 `dp_test.h` is the one every other member depends on. Include it first;
 include the others as the test needs them.
@@ -41,23 +42,24 @@ here — you write an adapter, not a harness.
 
 Every member has a self-test, registered in CTest and run by `make test`:
 
-| member               | its own test                                   |
-| -------------------- | ---------------------------------------------- |
-| `dp_test.h`          | `test_dp_test.c`, `test_dp_test_end.c`         |
-| `dp_rng_test.h`      | `test_dp_rng.c`                                |
-| `dp_state_test.h`    | `test_dp_state.c`                              |
-| `dp_tx_test.h`       | `test_dp_tx.c`                                 |
-| `dp_dsss_test.h`     | `test_dp_dsss.c`                               |
-| `dp_air_test.h`      | `test_dp_air.c`                                |
-| `dp_edge_test.h`     | `test_dp_edge.c`                               |
-| `dp_s415_test.h`     | `test_dp_air.c` §0, `test_dp_s415_draw.c`      |
-| `dp_sym_test.h`      | `test_dp_sym.c`                                |
-| `dp_ber_test.h`      | `test_dp_ber.c`                                |
-| `dp_mf_test.h`       | `test_dp_mf.c`                                 |
-| `dp_frame_test.h`    | `test_dp_frame.c`                              |
-| `dp_round_test.h`    | `test_dp_round.c`                              |
-| `dp_wlan_ref_test.h` | the controls in `test_wlan_core.c`, section 13 |
-| `dp_rx_test.h`       | **none yet** — exercised only end to end       |
+| member               | its own test                                               |
+| -------------------- | ---------------------------------------------------------- |
+| `dp_test.h`          | `test_dp_test.c`, `test_dp_test_end.c`                     |
+| `dp_rng_test.h`      | `test_dp_rng.c`                                            |
+| `dp_state_test.h`    | `test_dp_state.c`                                          |
+| `dp_tx_test.h`       | `test_dp_tx.c`                                             |
+| `dp_dsss_test.h`     | `test_dp_dsss.c`                                           |
+| `dp_air_test.h`      | `test_dp_air.c`                                            |
+| `dp_edge_test.h`     | `test_dp_edge.c`                                           |
+| `dp_s415_test.h`     | `test_dp_air.c` §0, `test_dp_s415_draw.c`                  |
+| `dp_sym_test.h`      | `test_dp_sym.c`                                            |
+| `dp_ber_test.h`      | `test_dp_ber.c`                                            |
+| `dp_mf_test.h`       | `test_dp_mf.c`                                             |
+| `dp_frame_test.h`    | `test_dp_frame.c`                                          |
+| `dp_round_test.h`    | `test_dp_round.c`                                          |
+| `dp_wlan_ref_test.h` | the controls in `test_wlan_core.c`, section 13             |
+| `dp_tmpdir_test.h`   | none: a constant on POSIX, used by every scratch-file test |
+| `dp_rx_test.h`       | **none yet** — exercised only end to end                   |
 
 This is not symmetry for its own sake. These headers decide what every other
 test in the directory *means*, so their failure mode is not a red suite but a

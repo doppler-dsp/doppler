@@ -73,6 +73,8 @@ from bench_interleaved import (
     _remove_worktrees,
     bench_once,
     setup_worktree,
+    timing_path,
+    write_timing,
 )
 from bench_report import (
     canon,
@@ -565,10 +567,23 @@ def main(argv=None) -> int:
             )
         cpus = fastest_cpus()
         samples = {s: {"py": [], "c": []} for s in ("A", "B")}
+        # Where each pass's time went (#3649), beside bench-interleaved's
+        # records under build/bench-runs/, rewritten after every pass.
+        timing = {
+            "A": commits["A"],
+            "B": commits["B"],
+            "pinned_cpus": cpus,
+            "passes": [],
+        }
         for i in range(args.k):
             for side in ("A", "B") if i % 2 == 0 else ("B", "A"):
                 print(f"pass {i + 1}/{args.k} [{side}] ...", flush=True)
-                py, c = bench_once(wts[side], cpus)
+                t = {"pass": i + 1, "side": side}
+                py, c = bench_once(wts[side], cpus, timing=t)
+                timing["passes"].append(t)
+                write_timing(
+                    timing_path(f"ab-{commits['A']}-{commits['B']}"), timing
+                )
                 samples[side]["py"].append(py)
                 samples[side]["c"].append(c)
     finally:

@@ -121,9 +121,43 @@ def test_the_snapshot_records_what_it_was_pinned_to():
     )
 
 
-def test_the_doctests_in_bench_report_run():
+def _doctests(monkeypatch, name: str) -> doctest.TestResults:
+    """Run `doctest` over a by-path copy of `scripts/<name>.py`.
+
+    The copy is registered as `sys.modules[name]` for the run only.
+    `doctest` keeps a function only when `inspect.getmodule` resolves its
+    `__module__` to the module under test, and that lookup goes through
+    `sys.modules`; a different module already registered under the name
+    (one that another script imported) would drop every function, and the
+    run would report `attempted=0` and pass. The monkeypatch restores it.
+    """
+    mod = _load(name)
+    monkeypatch.setitem(sys.modules, name, mod)
+    return doctest.testmod(mod)
+
+
+def test_the_doctests_in_bench_report_run(monkeypatch):
     """scripts/ has no doctest gate of its own; this is it for this file."""
-    result = doctest.testmod(_load("bench_report"))
+    result = _doctests(monkeypatch, "bench_report")
+    assert result.attempted >= 6
+    assert result.failed == 0
+
+
+def test_an_earlier_import_of_bench_report_does_not_hide_its_doctests(
+    monkeypatch,
+):
+    """The failing case the doctest run must survive.
+
+    `bench_levels` does `from bench_report import ...`, which puts that
+    module into `sys.modules`. `doctest` then resolves a function's module
+    by NAME through `sys.modules`, so a second by-path copy of bench_report
+    loses every function to the first and reports `attempted=0`, which
+    passes a `failed == 0` check silently. Before the fix this test reads
+    attempted=0 and fails; with the copy registered under its own name it
+    reads the 98 examples bench_report has.
+    """
+    _load("bench_levels")
+    result = _doctests(monkeypatch, "bench_report")
     assert result.attempted >= 6
     assert result.failed == 0
 
@@ -255,9 +289,9 @@ def test_publish_accepts_a_whole_run(tmp_path, monkeypatch):
 # ── bench-interleaved, the RELEASE path, is held to the same two rules ──────
 
 
-def test_the_doctests_in_bench_interleaved_run():
+def test_the_doctests_in_bench_interleaved_run(monkeypatch):
     """bench_args_set's examples are its MAKEFLAGS / environment contract."""
-    result = doctest.testmod(_load("bench_interleaved"))
+    result = _doctests(monkeypatch, "bench_interleaved")
     assert result.attempted >= 4
     assert result.failed == 0
 
@@ -328,7 +362,10 @@ def _fake_interleaved(inter, monkeypatch, tmp_path, c_names):
     monkeypatch.setattr(
         inter,
         "bench_once",
-        lambda wt, cpus=None: ({"benchmarks": []}, {"benchmarks": rows}),
+        lambda wt, cpus=None, timing=None: (
+            {"benchmarks": []},
+            {"benchmarks": rows},
+        ),
     )
     monkeypatch.setattr(
         sys, "argv", ["bench_interleaved.py", "9.9.9", "-k", "1"]
@@ -357,20 +394,13 @@ def test_a_failed_bench_run_replays_its_stderr(tmp_path, monkeypatch, capsys):
     inter = _load("bench_interleaved")
     why = 'jm_bench: row "push[nfft=1024,hop=64]": out of memory\n'
 
-    class _Failed:
-        returncode = 2
-        stderr = why
-
-    seen = {}
-
-    def fake_run(cmd, cwd, **kw):
-        seen.update(kw)
-        return _Failed()
-
-    monkeypatch.setattr(inter, "_run", fake_run)
+    # The make's stderr is read from a file by _timed_make_bench; a failed
+    # run hands it back, and bench_once must replay it.
+    monkeypatch.setattr(
+        inter, "_timed_make_bench", lambda wt, cpus: (2, why, [])
+    )
     with pytest.raises(SystemExit, match=r"`make bench` failed .*exit 2"):
         inter.bench_once(str(tmp_path))
-    assert seen["stderr"] is inter.subprocess.PIPE
     assert why in capsys.readouterr().err
 
 

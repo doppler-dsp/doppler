@@ -2104,10 +2104,32 @@ c_auto_ctrl (wfm_source_t *s)
   s->standard        = 0;
   s->control_symbols = 2;
 }
+/* A tone at its own defaults: the 20 MHz a tone's bandwidth is unset at,
+   so the tone branch refuses the cellular field and nothing else. */
 static void
 c_tone (wfm_source_t *s)
 {
-  s->type = WFM_SYNTH_TONE;
+  s->type      = WFM_SYNTH_TONE;
+  s->bandwidth = 20e6;
+}
+static void
+c_tone_cell (wfm_source_t *s)
+{
+  c_tone (s);
+  s->standard = 0;
+  s->cell_id  = 1;
+}
+static void
+c_tone_ctrl (wfm_source_t *s)
+{
+  c_tone (s);
+  s->standard        = 0;
+  s->control_symbols = 2;
+}
+static void
+c_ctrlneg (wfm_source_t *s)
+{
+  s->control_symbols = -1;
 }
 
 /* Each 802.11 field and each out-of-range value is refused beside lte or
@@ -2139,13 +2161,18 @@ test_cell_each_refusal_names_its_field (void)
     { "cell_id at 802.11", c_auto_cell, "are an lte or nr carrier's" },
     { "control_symbols at 802.11", c_auto_ctrl, "are an lte or nr" },
     { "standard on a tone", c_tone, "are fields of an ofdm source" },
+    { "cell_id on a tone", c_tone_cell, "are fields of an ofdm source" },
+    { "control_symbols on a tone", c_tone_ctrl,
+      "are fields of an ofdm source" },
+    { "a negative control_symbols", c_ctrlneg, "control_symbols is 1 to 3" },
   };
   make_data ();
   for (size_t k = 0; k < sizeof t / sizeof *t; k++)
     {
       wfm_source_t s = cell_base ();
       t[k].edit (&s);
-      if (t[k].edit == c_tone)
+      if (t[k].edit == c_tone || t[k].edit == c_tone_cell
+          || t[k].edit == c_tone_ctrl)
         s.data = (wfm_seq_t){ 0 };
       const char *why = dp_wfm_source_to_synth_error (&s, CELL_FS);
       if (!why || !strstr (why, t[k].phrase))
@@ -2253,9 +2280,12 @@ test_cell_a_zeroed_source_needs_only_its_constellation (void)
   s.standard      = CELLULAR_LTE + 1;
   s.bandwidth     = 1.4e6;
   const char *why = dp_wfm_source_to_synth_error (&s, 1.0);
-  if (!why || !strstr (why, "(bpsk is 802.11's)"))
+  /* the sentence names constellation as the field to give */
+  static const char want[] = "constellation is qpsk, qam16, qam64 or qam256 "
+                             "for lte and nr (bpsk is 802.11's)";
+  if (!why || strcmp (why, want) != 0)
     DP_TEST_ERR ("zeroed: got \"%s\"", why ? why : "(accepted)");
-  DP_CHECK (why && strstr (why, "(bpsk is 802.11's)"));
+  DP_CHECK (why && strcmp (why, want) == 0);
   s.constellation = WLAN_CONSTELLATION_AUTO;
   why             = dp_wfm_source_to_synth_error (&s, 1.0);
   if (why)

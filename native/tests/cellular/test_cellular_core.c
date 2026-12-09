@@ -332,7 +332,7 @@ test_refusals (void)
   DP_CHECK (refused (CELLULAR_LTE, 6, 504, 0, 0, 0, 0, "cell_id"));
   DP_CHECK (refused (CELLULAR_NR, 20, 1008, 0, 0, 0, 0, "cell_id"));
   DP_CHECK (refused (CELLULAR_LTE, 6, 0, 4, 0, 0, 0, "constellation"));
-  DP_CHECK (refused (CELLULAR_LTE, 6, 0, 0, 0, 4, 0, "control_symbols"));
+  DP_CHECK (refused (CELLULAR_LTE, 6, 0, 0, 0, 5, 0, "control_symbols"));
   DP_CHECK (refused (CELLULAR_LTE, 6, 0, 0, 200, 0, 0, "n_fft"));
   /* LTE's top subcarrier is +6 n_rb, so 12 n_rb exactly does not hold it;
      NR's is 6 n_rb - 1, so it does. */
@@ -801,10 +801,48 @@ test_the_default_transform_is_bounded (void)
   DP_CHECK (dp_cellular_n_fft_default (CELLULAR_LTE, UINT32_MAX) == 0u);
 }
 
+/* The control region's range is TS 36.211 V19.3.0 Table 6.7-1's "All other
+   cases" row for LTE (an FDD, non-MBSFN subframe without positioning
+   reference signals): 1 to 3 symbols when N_RB^DL > 10, 2 to 4 when
+   N_RB^DL <= 10. NR's CORESET is 1 to 3 (TS 38.211 7.3.2.2). The edges,
+   both sides of N_RB = 10, and the frame built at each accepted value. */
+static void
+test_the_control_region_follows_table_6_7_1 (void)
+{
+  static const struct
+  {
+    int      std;
+    uint32_t n_rb, cs;
+    int      ok;
+  } row[] = {
+    { CELLULAR_LTE, 6u, 1u, 0 },  { CELLULAR_LTE, 6u, 2u, 1 },
+    { CELLULAR_LTE, 6u, 4u, 1 },  { CELLULAR_LTE, 6u, 5u, 0 },
+    { CELLULAR_LTE, 10u, 1u, 0 }, { CELLULAR_LTE, 10u, 4u, 1 },
+    { CELLULAR_LTE, 11u, 1u, 1 }, { CELLULAR_LTE, 11u, 4u, 0 },
+    { CELLULAR_LTE, 15u, 1u, 1 }, { CELLULAR_LTE, 15u, 3u, 1 },
+    { CELLULAR_LTE, 15u, 4u, 0 }, { CELLULAR_NR, 24u, 1u, 1 },
+    { CELLULAR_NR, 24u, 3u, 1 },  { CELLULAR_NR, 24u, 4u, 0 },
+  };
+  for (size_t k = 0; k < sizeof row / sizeof row[0]; k++)
+    {
+      const char          *why = NULL;
+      dp_cellular_state_t *c   = dp_cellular_create (
+          row[k].std, row[k].n_rb, 1u, CELLULAR_QPSK, 0u, row[k].cs, 0u, &why);
+      if ((c != NULL) != row[k].ok)
+        DP_TEST_ERR ("std %d n_rb %u control_symbols %u: %s", row[k].std,
+                     row[k].n_rb, row[k].cs, c ? "accepted" : why);
+      DP_CHECK ((c != NULL) == row[k].ok);
+      if (!c)
+        DP_CHECK (why && strstr (why, "Table 6.7-1") != NULL);
+      dp_cellular_destroy (c);
+    }
+}
+
 int
 main (void)
 {
   test_the_bandwidth_tables ();
+  test_the_control_region_follows_table_6_7_1 ();
   test_the_default_transform_is_bounded ();
   test_gold3gpp ();
   test_rs_sequence ();

@@ -314,10 +314,7 @@ int wfm_source_t::control_symbols;
 
 
 
-For type=ofdm with standard lte or nr: OFDM symbols of control region at the start of each subframe (LTE) or slot (NR), 1 to 3, carried as QPSK stand-ins; 0 (the default) is LTE's 2 or NR's
-* A Synth reads, and a record holds, the resolved value, never 0. Refused on any other source but 0. 
-
-
+For type=ofdm with standard lte or nr: OFDM symbols of control region at the start of each subframe (LTE) or slot (NR), 1 to 3, or 2 to 4 for LTE at 10 resource blocks or fewer (TS 36.211 Table 6.7-1), carried as QPSK stand-ins; 0 (the default) is LTE's 2 or NR's 1. A Synth reads, and a record holds, the resolved value, never 0. Refused on any other source but 0. 
 
 
         

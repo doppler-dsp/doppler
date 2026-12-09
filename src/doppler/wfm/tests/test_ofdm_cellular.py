@@ -165,8 +165,14 @@ REFUSALS = {
         "cannot hold the SS/PBCH block",
     ),
     "cell-id": ({**_OK, "cell_id": 504}, "cell_id is 0 to 503 for lte"),
-    "control-symbols": (
-        {**_OK, "control_symbols": 4},
+    # TS 36.211 V19.3.0 Table 6.7-1: 2 to 4 at 10 resource blocks or fewer
+    # (1.4 MHz is 6), 1 to 3 above (3 MHz is 15)
+    "control-symbols-at-6-rb": (
+        {**_OK, "control_symbols": 1},
+        "2 to 4 for lte at 10 resource blocks or fewer",
+    ),
+    "control-symbols-at-15-rb": (
+        {**_OK, "bandwidth": 3e6, "control_symbols": 4},
         "control_symbols is 1 to 3",
     ),
     "data-len": ({**_OK, "data_len": 8}, "one radio frame of data_bits"),

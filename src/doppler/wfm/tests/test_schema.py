@@ -649,7 +649,7 @@ _INVALID_STATICS: list[tuple[str, dict[str, Any]]] = [
             ("cell_id", -1),
             ("cell_id", 1008),
             ("control_symbols", -1),
-            ("control_symbols", 4),
+            ("control_symbols", 5),
         )
     ],
     # A Field is TEXT: its grammar is read by one parser, dp_wfm_field_parse

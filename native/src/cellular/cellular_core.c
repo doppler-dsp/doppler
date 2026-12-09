@@ -247,6 +247,44 @@ cell_n_fft_need (int standard, uint32_t n_rb)
                                   : 12u * (uint64_t)n_rb;
 }
 
+/* The control region's range, in OFDM symbols, as table rows:
+   - LTE: TS 36.211 V19.3.0 Table 6.7-1, "All other cases" (an FDD,
+     non-MBSFN subframe with no positioning reference signals, which is
+     every subframe Downlink renders): 1 to 3 when N_RB^DL > 10, 2 to 4 when
+     N_RB^DL <= 10.
+   - NR: a CORESET's duration, 1 to 3 symbols (TS 38.211 7.3.2.2).
+   Rows are by the largest n_rb they hold, in order. */
+typedef struct
+{
+  uint32_t n_rb_max, min, max;
+} cell_ctrl_row_t;
+
+static const cell_ctrl_row_t CELL_LTE_CTRL[]
+    = { { 10u, 2u, 4u }, { UINT32_MAX, 1u, 3u } };
+static const cell_ctrl_row_t CELL_NR_CTRL[] = { { UINT32_MAX, 1u, 3u } };
+
+static const cell_ctrl_row_t *
+cell_ctrl_row (int standard, uint32_t n_rb)
+{
+  const cell_ctrl_row_t *t
+      = standard == CELLULAR_LTE ? CELL_LTE_CTRL : CELL_NR_CTRL;
+  while (n_rb > t->n_rb_max)
+    t++;
+  return t;
+}
+
+static uint32_t
+cell_ctrl_min (int standard, uint32_t n_rb)
+{
+  return cell_ctrl_row (standard, n_rb)->min;
+}
+
+static uint32_t
+cell_ctrl_max (int standard, uint32_t n_rb)
+{
+  return cell_ctrl_row (standard, n_rb)->max;
+}
+
 uint32_t
 dp_cellular_control_symbols_default (int standard)
 {
@@ -330,8 +368,12 @@ dp_cellular_create (int standard, uint32_t n_rb, uint32_t cell_id,
            && (constellation < CELLULAR_QPSK
                || constellation > CELLULAR_QAM256))
     bad = "constellation is qpsk, qam16, qam64 or qam256";
-  else if (!bad && control_symbols > 3u)
-    bad = "control_symbols is 1 to 3, or 0 for the standard's";
+  else if (!bad && control_symbols != 0u
+           && (control_symbols < cell_ctrl_min (standard, n_rb)
+               || control_symbols > cell_ctrl_max (standard, n_rb)))
+    bad = "control_symbols is 1 to 3, or 2 to 4 for lte at 10 resource "
+          "blocks or fewer (TS 36.211 Table 6.7-1; nr TS 38.211 7.3.2.2), "
+          "or 0 for the standard's";
   const uint64_t need = cell_n_fft_need (standard, n_rb);
   if (!bad && n_fft == 0u)
     n_fft = dp_cellular_n_fft_default (standard, n_rb);

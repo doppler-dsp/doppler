@@ -172,8 +172,11 @@ typedef struct {
  *                         `12 n_rb` for LTE, whose DC is empty; at least it
  *                         for NR). 0 is the smallest power of two that does,
  *                         at least 128: 2048 (30.72 MHz) at 100 or 106.
- * @param control_symbols  OFDM symbols of control region, 1 to 3; 0 is
- *                         LTE's 2 or NR's 1. A choice, not the standard's.
+ * @param control_symbols  OFDM symbols of control region, 1 to 3, or 2 to
+ *                         4 for LTE at 10 resource blocks or fewer (TS
+ *                         36.211 Table 6.7-1; NR's CORESET, TS 38.211
+ *                         7.3.2.2); 0 is LTE's 2 or NR's 1, legal at every
+ *                         n_rb. A choice, not the standard's.
  * @param window           The raised-cosine cross-fade between OFDM symbols
  *                         in samples, no longer than the shorter prefix,
  *                         `144 n_fft / 2048`. 0 is none.

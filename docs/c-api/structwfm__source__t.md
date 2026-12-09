@@ -212,7 +212,7 @@ double wfm_source_t::bandwidth;
 
 
 
-For type=ofdm: the channel bandwidth in Hz, 20e6, 10e6 or 5e6 for 802.11a/g/p/j; 0 is 20e6, the default. The segment's fs must be an integer multiple of it, at most 128 times it; the multiple is the oversampling M, done by a larger transform. Set on a live ofdm source whose rate wlan spells, a bandwidth other than 20 MHz is refused at once. 
+For type=ofdm: the channel bandwidth in Hz; 0 is 20e6, the default. For 802.11a/g/p/j, 20e6, 10e6 or 5e6, and the segment's fs must be an integer multiple of it, at most 128 times it; the multiple is the oversampling M, done by a larger transform. For lte or nr, a row of the standard's table (see standard), and fs is n\_fft \* 15 kHz: unset, the smallest power-of-two n\_fft that holds the carrier (30.72 MHz at 20 MHz). Set on a live ofdm source whose rate wlan spells, a bandwidth other than 20 MHz is refused at once. 
 
 
         
@@ -297,7 +297,7 @@ int wfm_source_t::constellation;
 
 
 
-For type=ofdm: the subcarrier constellation, one of bpsk, qpsk, qam16, qam64; the pair with code\_rate must be a row of the standard's rate table, and is given whole or not at all. auto (the default) is the pair wlan names, or with no wlan the 36 Mb/s pair, qam16 and 3/4 (18 or 9 Mb/s at a 10 or 5 MHz bandwidth). A Synth reads, and a record holds, the resolved value, never auto. Set on a live ofdm source, the pair stays whole: with code\_rate auto, code\_rate is fixed at the value it read; auto returns both halves to auto; beside wlan it is refused; a pair the table lacks is written and refused when the source builds (dp\_wfm\_source\_set\_constellation). On any other type it reads back what was given, auto unless set. 
+For type=ofdm: the subcarrier constellation. For 802.11 (standard auto), one of bpsk, qpsk, qam16, qam64; the pair with code\_rate must be a row of the standard's rate table, and is given whole or not at all. auto (the default) is the pair wlan names, or with no wlan the 36 Mb/s pair, qam16 and 3/4 (18 or 9 Mb/s at a 10 or 5 MHz bandwidth). For lte or nr, one of qpsk, qam16, qam64, qam256, with no code rate; auto is qam64. In C the index 0 is bpsk, so a zeroed source given standard lte or nr sets constellation, to auto or a name. A Synth reads, and a record holds, the resolved value, never auto. Set on a live ofdm source, the pair stays whole: with code\_rate auto, code\_rate is fixed at the value it read; auto returns both halves to auto; beside wlan it is refused; a pair the table lacks is written and refused when the source builds (dp\_wfm\_source\_set\_constellation). On any other type it reads back what was given, auto unless set. 
 
 
         
@@ -1116,7 +1116,7 @@ size_t wfm_source_t::window;
 
 
 
-For type=ofdm: the transition window in samples at the output rate, 0 for none, at most 80 times fs over bandwidth (the shortest OFDM symbol). Unset (WFM\_WINDOW\_UNSET, 2\*\*64 - 1) is the 100 ns default, 2 \* fs / bandwidth samples; a scene or a record written from the source holds that count. A Synth reads that count at its fs, so an unset window reads 2, 4 or 8 at 1, 2 or 4 times the bandwidth; at an fs with no oversampling the read is WFM\_WINDOW\_UNSET, 2\*\*64 - 1, which the scene is refused for. What is stored, set and written is what was given. 
+For type=ofdm: the transition window in samples at the output rate, 0 for none. For 802.11, at most 80 times fs over bandwidth (the shortest OFDM symbol), and unset (WFM\_WINDOW\_UNSET, 2\*\*64 - 1) is the 100 ns default, 2 \* fs / bandwidth samples; for lte or nr, at most the shorter cyclic prefix, 144 n\_fft / 2048 samples, and unset is none. A scene or a record written from the source holds the count. A Synth reads that count at its fs: an unset 802.11 window reads 2, 4 or 8 at 1, 2 or 4 times the bandwidth, and at an fs with no oversampling WFM\_WINDOW\_UNSET, 2\*\*64 - 1, which the scene is refused for; an unset lte or nr window reads 0. What is stored, set and written is what was given. 
 
 
         

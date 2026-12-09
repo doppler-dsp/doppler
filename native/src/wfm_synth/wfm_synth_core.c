@@ -296,6 +296,13 @@ dp_wfm_synth_set_refill (dp_wfm_synth_state_t *state, wfm_synth_refill_fn fn,
   state->refill      = fn;
   state->refill_user = user;
   state->refill_free = fn ? free_user : NULL;
+  /* Detached at a frame boundary, the data ends at the next draw, so the
+     spent frame's tail is never played: dropped now, as the end drops it
+     (wfm_synth_frames_end), so a source attached again starts with none
+     and a blob taken here needs no re-render. */
+  if (!fn && frames && state->sym_read_idx >= state->n_symbols)
+    for (size_t k = 0; k < state->n_overlap; k++)
+      state->symbols[state->n_symbols + k] = 0.0f;
   /* A triplet belongs to the refill it was given for. */
   state->refill_state = NULL;
   state->data_ended   = 0;
@@ -324,7 +331,11 @@ dp_wfm_synth_attach_frames (dp_wfm_synth_state_t *state, wfm_synth_frame_fn fn,
     return -1;
   if (!fn)
     {
-      /* detach: the frame in play plays out and the data then ends */
+      /* detach: the frame in play plays out and the data then ends; at a
+         boundary the spent frame's tail is never played, so it goes now */
+      if (state->sym_read_idx >= state->n_symbols)
+        for (size_t k = 0; k < state->n_overlap; k++)
+          state->symbols[state->n_symbols + k] = 0.0f;
       if (state->frames_free)
         state->frames_free (state->frames_user);
       state->frames       = NULL;
@@ -446,8 +457,7 @@ dp_wfm_synth_state_refusal (const dp_wfm_synth_state_t *state)
      needs the renderer and the bit source that made it: with either detached
      mid-frame the blob would be refused by its own synth. */
   if (state->wtype == WFM_SYNTH_FRAMES
-      && (state->sym_read_idx < state->n_symbols
-          || (state->n_overlap && state->frames_done && !state->data_ended))
+      && state->sym_read_idx < state->n_symbols
       && (!state->frames || !state->refill))
     return "the synth has a frame in play but no renderer or no bit source "
            "to re-render it from, so the frame cannot be carried";
@@ -964,9 +974,13 @@ dp_wfm_synth_set_state (dp_wfm_synth_state_t *s, const void *blob)
           || (s->frames_state && !csub))
         return DP_ERR_INVALID;
       /* With an overlap a spent frame is re-rendered too: its tail is what
-         the next frame adds, and only a render of it gives the tail. */
+         the next frame adds, and only a render of it gives the tail. With
+         the source or the renderer detached the data ends at the next
+         draw and the tail is never played (zeroed at the detach), so
+         there is nothing to re-render. */
       if (sym_read_idx < s->n_symbols
-          || (s->n_overlap && frames_done && !data_ended))
+          || (s->n_overlap && frames_done && !data_ended && s->frames
+              && s->refill))
         {
           /* The frame in play is re-rendered from the blob's bits, so both
              the renderer and the bit source's bits must exist HERE: a

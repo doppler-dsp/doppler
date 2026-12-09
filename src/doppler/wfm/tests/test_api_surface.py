@@ -386,8 +386,9 @@ class TestModuleFunctions:
 
     @pytest.mark.parametrize("u,n_zc", [(25, 63), (3, 128)])
     def test_zadoff_chu_is_the_definition(self, u: int, n_zc: int) -> None:
-        """Both parities against 3GPP's definition, the odd one n (n + 1)
-        and the even one n^2; the C tests own the CAZAC and refusal pins."""
+        """Both parities against the definition: the odd one n (n + 1),
+        3GPP's, and the even one n^2, the general Zadoff-Chu sequence; the
+        C tests own the CAZAC and refusal pins."""
         n = np.arange(n_zc)
         c = n_zc % 2
         ref = np.exp(-1j * np.pi * u * n * (n + c) / n_zc)

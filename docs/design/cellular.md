@@ -206,19 +206,20 @@ the 1600 steps, so `reset()` returns to `c(0)`. The QPSK reference sequence
 
 ## 6. wfmgen's presets
 
-The `ofdm` source gains `standard` (`auto`, `lte`, `nr`; `auto` is the
-802.11 path), `cell_id` and `control_symbols`, and `qam256` joins
-`constellation`, after `auto`. `auto` is the first value of `standard`, not
-the last as in the tables that gained it later: a C source that skips the
-defaults reads 0, and 0 stays the path every such source rendered before.
-`bandwidth` selects `n_rb` from section 8's tables
-(`dp_cellular_n_rb_for_bandwidth`), so the standard's numbers arrive as a
-table: a bandwidth the table lacks is refused, and NR's 3 MHz with it.
-`fs` gives `n_fft = fs / 15 kHz`, whole or refused; unset, it is the
-default `n_fft` (`dp_cellular_n_fft_default`, which `dp_cellular_create`
-calls) times 15 kHz. An unset `window` is none (section 9). The 802.11
-letters and `standard = none` with a `layout` are #3175's, and arrive as
-more values of the same field.
+The `ofdm` source has `standard` (`auto`, `lte`, `nr`; `auto` is 802.11),
+`cell_id` and `control_symbols`, and `constellation` has `qam256`, after
+`auto`. `auto` is 0, the first value of `standard`, so a C source that
+skips the defaults is an 802.11 source. `bandwidth` selects `n_rb` from
+section 8's tables (`dp_cellular_n_rb_for_bandwidth`), so the standard's
+numbers arrive as a table: a bandwidth the table lacks is refused, and
+NR's 3 MHz with it. `fs` gives `n_fft = fs / 15 kHz`, whole or refused;
+unset, it is the default `n_fft` (`dp_cellular_n_fft_default`, which
+`dp_cellular_create` calls) times 15 kHz. An unset `window` is none
+(section 9), and an unset `control_symbols` is the standard's
+(`dp_cellular_control_symbols_default`): a Synth reads, and a record
+holds, the resolved values. The 802.11 letters other than a/g/p/j and a
+layout of the caller's own are not values of `standard`; [#3175](https://github.com/doppler-dsp/doppler/issues/3175) tracks
+them.
 
 **A downlink is continuous**, where a PPDU is a burst. One frame of the
 data source is one radio frame: `data_len` defaults to `data_bits`, and
@@ -227,8 +228,8 @@ m-sequence, spelled as one period with that period as the fill, so a
 record of the source stays inside a Field's bound at any carrier.
 
 **The renderer stays pure; the synth owns the tail.** A window's tail
-crosses into the next radio frame. Rather than give the renderer running
-state, the renderer writes the frame and its tail
+crosses into the next radio frame. The renderer writes the frame and its
+tail
 (`dp_cellular_frame_tail`), and the synth, told the tail's length by
 `dp_wfm_synth_attach_frames_overlap`, adds it onto the next frame and carries
 it in its own blob. So `wfm_synth_frame_fn`'s contract is unchanged: a
@@ -242,8 +243,12 @@ before a seam, and a blob from another cell refused.
 
 Refused beside `lte` or `nr`: `wlan`, `code_rate`, `scrambler_init`, `mac`,
 `mac_header`, `gap`, `bpsk`, and every field section 5 of [wlan](wlan.md)
-refuses for `ofdm`. `cell_id` and `control_symbols` are refused on any
-other source.
+refuses for `ofdm`; a `code_rate` or `mac` of 0 (a zeroed C source's 1/2
+and none) reads as not given. Set on a live source, `standard` moving to
+`lte` or `nr` returns `code_rate` to auto (`dp_wfm_source_set_standard`).
+`cell_id` and `control_symbols` are refused on any other source. The
+data's end, or a source or renderer detached at a frame boundary, drops
+the spent frame's tail, which is never played.
 
 **Aggregation** is `freq` per source and a sum with `fs` on it. Carriers
 whose subcarriers must stay orthogonal sit on one 15 kHz raster: the

@@ -879,11 +879,8 @@ wfm_surface_row_is_set (const wfm_surface_row_t *r,
   "                  spelling of constellation and code_rate (--wlan 36 is\n" \
   "                  --constellation qam16 --code-rate 3/4). (default 0)\n" \
   "  --constellation C\n" \
-  "                  For type=ofdm: the subcarrier constellation, one of bpsk,\n" \
-  "                  qpsk, qam16, qam64; the pair with code_rate must be a row of\n" \
-  "                  the standard's rate table, and is given whole or not at all.\n" \
-  "                  One of: bpsk | qpsk | qam16 | qam64 | auto | qam256.\n" \
-  "                  (default auto)\n" \
+  "                  For type=ofdm: the subcarrier constellation. One of: bpsk |\n" \
+  "                  qpsk | qam16 | qam64 | auto | qam256. (default auto)\n" \
   "  --code-rate R   For type=ofdm: the convolutional code rate, one of 1/2, 2/3,\n" \
   "                  3/4, 5/6; given with constellation, or neither is. One of:\n" \
   "                  1/2 | 2/3 | 3/4 | 5/6 | auto. (default auto)\n" \
@@ -891,15 +888,14 @@ wfm_surface_row_is_set (const wfm_surface_row_t *r,
   "                  For type=ofdm: the 7-bit initial state of the data scrambler,\n" \
   "                  1 to 127. (default 0)\n" \
   "  --window N      For type=ofdm: the transition window in samples at the output\n" \
-  "                  rate, 0 for none, at most 80 times fs over bandwidth (the\n" \
-  "                  shortest OFDM symbol).\n" \
+  "                  rate, 0 for none.\n" \
   "  --mac M         For type=ofdm: how the caller's octets become the PSDU. One\n" \
   "                  of: none | fcs | data | auto. (default auto)\n" \
   "  --gap N         For type=ofdm: idle samples after each PPDU, at the output\n" \
   "                  rate, filled with noise at the source's noise variance.\n" \
   "                  (default 0)\n" \
-  "  --bandwidth HZ  For type=ofdm: the channel bandwidth in Hz, 20e6, 10e6 or 5e6\n" \
-  "                  for 802.11a/g/p/j; 0 is 20e6, the default. (default 20e6)\n" \
+  "  --bandwidth HZ  For type=ofdm: the channel bandwidth in Hz; 0 is 20e6, the\n" \
+  "                  default. (default 20e6)\n" \
   "  --standard S    For type=ofdm: the layout its frames are. One of: auto | lte\n" \
   "                  | nr. (default auto)\n" \
   "  --cell-id N     For type=ofdm with standard lte or nr: N_ID^cell, LTE 0 to\n" \

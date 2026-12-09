@@ -5769,7 +5769,8 @@ ifndef VERSION
 endif
 	@mkdir -p $(BENCH_RUN_DIR) && rm -f $(BENCH_RUN_RC) $(BENCH_RUN_RC).tmp
 	@{ $(UV) run python scripts/bench_interleaved.py $(VERSION) \
-	    $(if $(K),-k $(K),) --base $(BENCH_COMMIT_BASE); \
+	    $(if $(K),-k $(K),) --base $(BENCH_COMMIT_BASE) \
+	    $(if $(BENCH_PYTHON_CHANGE),--python-change,); \
 	  echo $$? > $(BENCH_RUN_RC).tmp; } 2>&1 \
 	  | tee $(BENCH_RUN_DIR)/$(VERSION).log; \
 	  mv $(BENCH_RUN_RC).tmp $(BENCH_RUN_RC); exit $$(cat $(BENCH_RUN_RC))
@@ -5806,7 +5807,8 @@ ifndef VERSION
 	@echo "usage: make bench-publish VERSION=X.Y.Z BUILD=portable|native"; exit 1
 endif
 	$(UV) run python scripts/bench_report.py --publish $(VERSION) \
-		--build $(or $(BUILD),portable)
+		--build $(or $(BUILD),portable) \
+		$(if $(BENCH_PYTHON_CHANGE),--python-change,)
 
 bench-docs: ## Render docs/benchmarks.md from the published numbers
 	$(UV) run python scripts/bench_report.py --page --out docs/benchmarks.md

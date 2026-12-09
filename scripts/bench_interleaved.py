@@ -46,11 +46,14 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bench_report import (
+    PYTHON_CHANGE_ENV,
+    check_interpreter,
     collect_meta,
     fastest_cpus,
     machine_not_ready,
     missing_components,
     publishable,
+    python_identity,
 )
 from check_bench_commits import verdict
 
@@ -490,6 +493,13 @@ def main() -> int:
     # The ref bench-commits-check holds a stamp to (BENCH_COMMIT_BASE).
     ap.add_argument("--base", default="origin/main")
     ap.add_argument(
+        "--python-change",
+        action="store_true",
+        help=f"measure on an interpreter other than the last published "
+        f"set's, on purpose ({PYTHON_CHANGE_ENV}=1 on make); recorded in "
+        "doppler_meta.interpreter_changed",
+    )
+    ap.add_argument(
         "--preflight",
         action="store_true",
         help="only clear the bench outputs --base already has (make "
@@ -536,6 +546,21 @@ def main() -> int:
     print(_provenance(commit, a.base), flush=True)
 
     wts = {b: setup_worktree(b, commit) for b in BUILD_ARGS}
+    # The interpreter the passes will run: `make bench` in a worktree goes
+    # through its own .venv, which `make pyext` just synced from this
+    # commit's pins. Checked now, after two builds and before any pass, so
+    # a different interpreter costs minutes, not the hour of measuring.
+    interpreter_changed, refusal = check_interpreter(
+        python_identity(
+            os.path.join(wts["portable"], ".venv", "bin", "python")
+        ),
+        ver,
+        a.python_change,
+    )
+    if refusal:
+        print(f"bench-interleaved: {refusal}")
+        _remove_worktrees(wts)
+        return 2
     info = {b: _build_info(wts[b]) for b in BUILD_ARGS}
     samples = {b: {"py": [], "c": []} for b in BUILD_ARGS}
     cpus = fastest_cpus()
@@ -586,6 +611,7 @@ def main() -> int:
                 commit,
                 merged.get("datetime", ""),
                 pinned_cpus=cpus,
+                interpreter_changed=interpreter_changed,
             )
             with open(os.path.join(dst, name), "w") as fh:
                 json.dump(publishable(merged), fh, indent=1)

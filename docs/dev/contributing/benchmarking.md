@@ -178,6 +178,14 @@ outputs main already has: `make bench-preflight`, which the
 [release procedure](../release.md#2b-refresh-the-benchmarks-page) runs
 before checking out the commit to measure.
 
+A release is also refused on a different interpreter. `make bench-interleaved`
+checks the `.venv` its builds made, and `make bench-publish` checks the
+snapshot it stamps, against the newest published set's `machine_info`
+(`python_version` and `python_compiler`, the two fields pytest-benchmark
+records). A difference refuses, naming both. To publish the change on
+purpose, add `BENCH_PYTHON_CHANGE=1` to the make command, and the set records
+it as `doppler_meta.interpreter_changed` (#3648).
+
 **How many are not jm components is printed by the gate, not written here.**
 `make bench-coverage-check` counts them from the tree on every run and says
 so in its OK line; a tally copied into this page would go stale the first

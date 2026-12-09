@@ -3955,29 +3955,53 @@ print-uv-version: ## Print the uv pin (release.yml reads it from here)
 #
 # The fetch is scripts/install-uv-pin.sh, the one ci-run's container
 # bootstrap runs too. A uv already at the pin is left alone. The last check
-# is which `uv` PATH resolves: a package manager's uv ahead of UV_PIN_BIN
-# still wins, and the target says so and fails instead of reporting success
-# for a uv the box does not run.
+# is which `uv` PATH resolves, because installing the pin is not the same as
+# running it: on a fresh box ~/.local/bin is often not on PATH yet (Debian
+# adds it at login only if it existed then; Arch never does), and a package
+# manager's uv ahead of UV_PIN_BIN still wins. Either way the target says
+# which, and how to fix it, and fails instead of reporting success for a uv
+# the box does not run.
 INSTALL_UV_PIN ?= 1
 UV_PIN_BIN     ?= $(HOME)/.local/bin
-install-uv-pin: ## Install uv at the pin into UV_PIN_BIN (install-deps runs it; INSTALL_UV_PIN=0 skips)
-	@if [ "$(INSTALL_UV_PIN)" = 0 ]; then \
-	    echo "install-uv-pin: skipped (INSTALL_UV_PIN=0)"; \
-	    exit 0; \
-	 fi; \
-	 UV_VERSION=$(UV_VERSION) sh scripts/install-uv-pin.sh "$(UV_PIN_BIN)" \
-	    || exit 1; \
-	 uv=$$(command -v uv 2>/dev/null); \
-	 got=$$($${uv:-false} --version 2>/dev/null | awk '{print $$2}'); \
-	 if [ "$$got" != "$(UV_VERSION)" ]; then \
-	    echo "install-uv-pin: the uv on PATH is $${uv:-absent}"; \
-	    echo "  ($${got:-no version}), not the pin $(UV_VERSION), which is"; \
-	    echo "  at $(UV_PIN_BIN)/uv. Put $(UV_PIN_BIN) ahead of it on PATH."; \
-	    exit 1; \
-	 fi; \
-	 echo "install-uv-pin: the uv on PATH is $$uv, uv $$got, the pin"
 
-install-deps: install-uv-pin
+# One shell line each, shared by install-uv-pin and install-deps.
+_UV_PIN_SKIP = if [ "$(INSTALL_UV_PIN)" = 0 ]; then \
+    echo "install-uv-pin: skipped (INSTALL_UV_PIN=0)"; exit 0; fi
+_UV_PIN_FETCH = UV_VERSION=$(UV_VERSION) sh scripts/install-uv-pin.sh \
+    "$(UV_PIN_BIN)"
+_UV_PIN_ON_PATH = uv=$$(command -v uv 2>/dev/null); \
+    got=$$($${uv:-false} --version 2>/dev/null | awk '{print $$2}'); \
+    if [ "$$got" = "$(UV_VERSION)" ]; then \
+        echo "install-uv-pin: the uv on PATH is $$uv, uv $$got, the pin"; \
+    elif [ -z "$$uv" ]; then \
+        echo "install-uv-pin: no uv on PATH. The pin is $(UV_PIN_BIN)/uv,"; \
+        echo "  and $(UV_PIN_BIN) is not on PATH. Add it, then open a new"; \
+        echo "  shell:  echo 'export PATH=\"$(UV_PIN_BIN):\$$PATH\"' >> ~/.profile"; \
+        exit 1; \
+    else \
+        echo "install-uv-pin: the uv on PATH is $$uv ($${got:-no version}),"; \
+        echo "  not the pin $(UV_VERSION) at $(UV_PIN_BIN)/uv. Put"; \
+        echo "  $(UV_PIN_BIN) ahead of $$(dirname "$$uv") on PATH."; \
+        exit 1; \
+    fi
+
+install-uv-pin: ## Install uv at the pin into UV_PIN_BIN, as install-deps does (INSTALL_UV_PIN=0 skips)
+	@$(_UV_PIN_SKIP); $(_UV_PIN_FETCH) || exit 1; $(_UV_PIN_ON_PATH)
+
+# install-deps through standard.mk's own hook for a repo's command: the
+# fetch first, its failure held rather than raised, then the package install
+# standard.mk defines (its variable, not a copy of it), then the PATH check.
+# So a uv problem never stops the system packages; it still fails the
+# target, last, with the reason.
+ifeq ($(value _STD_INSTALL_DEPS_CMD),)
+$(error standard.mk no longer defines _STD_INSTALL_DEPS_CMD, which \
+    doppler's INSTALL_DEPS_CMD runs; re-derive it from standard.mk)
+endif
+define INSTALL_DEPS_CMD
+-@$(_UV_PIN_SKIP); $(_UV_PIN_FETCH)
+$(_STD_INSTALL_DEPS_CMD)
+@$(_UV_PIN_SKIP); $(_UV_PIN_ON_PATH)
+endef
 
 # The supported Pythons as a JSON list, from pyproject.toml's classifiers --
 # the list ci.yml's matrix is built from -- for release.yml's post-release

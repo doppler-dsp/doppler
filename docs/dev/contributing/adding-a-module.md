@@ -61,14 +61,15 @@ that writes it: the same version bump re-locked by two uv releases changed 2 lin
 other version uv refuses every project command, and with it every `make`
 target that runs one: exit 2, and a message naming `uv self update`.
 
-`make install-deps` puts uv at the pin. Its `install-uv-pin` step installs
-astral's standalone build of the pinned version into `~/.local/bin`
-(`UV_PIN_BIN`), leaves a uv already at the pin alone, and fails, naming
-it, if the `uv` your `PATH` resolves is still another version. uv is
-machine-wide, so this is the uv every repo on the box sees. A uv from
-pacman, brew or pipx is not touched, since it cannot update itself: put
-`~/.local/bin` ahead of it on `PATH`. `make install-uv-pin` runs the step
-alone.
+`make install-deps` puts uv at the pin. It installs astral's standalone
+build of the pinned version into `~/.local/bin` (`UV_PIN_BIN`), leaving a
+uv already at the pin alone, then installs the system packages either way.
+Last it checks the `uv` your `PATH` resolves, and fails with the fix if
+that is not the pin: `~/.local/bin` not on `PATH` yet (common on a fresh
+box), or another uv ahead of it. uv is machine-wide, so this is the uv
+every repo on the box sees. A uv from pacman, brew or pipx is not touched,
+since it cannot update itself: put `~/.local/bin` ahead of it on `PATH`.
+`make install-uv-pin` runs the uv step alone.
 
 A box that must keep another uv opts out with `INSTALL_UV_PIN=0`, and then
 moves uv by hand. `uv self update` works only for a uv installed by

@@ -704,6 +704,53 @@ main (void)
                         && !strstr (jq, "wfmgen:mac_header"),
                     "sigmf ofdm pair source writes the pair");
     free (jq);
+    /* an lte or nr carrier writes its standard, cell and control region
+       beside its constellation and bandwidth, and none of 802.11's: no code
+       rate, MAC, scrambler or gap. The writer is given the resolved source
+       (the composer's, dp_wfm_source_ofdm_defaults), so the region is the
+       standard's own, LTE's 2 and NR's 1. */
+    static const struct
+    {
+      int         std;
+      double      bw, fs;
+      const char *name, *ctrl;
+    } cell[] = {
+      { 1, 1.4e6, 1.92e6, "\"wfmgen:standard\":\"lte\"",
+        "\"wfmgen:control_symbols\":2" },
+      { 2, 5e6, 7.68e6, "\"wfmgen:standard\":\"nr\"",
+        "\"wfmgen:control_symbols\":1" },
+    };
+    for (size_t k = 0; k < 2; k++)
+      {
+        wfm_source_t  c  = { .type            = WFM_SYNTH_FRAMES,
+                             .sps             = 1,
+                             .standard        = cell[k].std,
+                             .cell_id         = 7,
+                             .control_symbols = 2 - (int)k,
+                             .constellation   = 3,
+                             .code_rate       = 4,
+                             .mac             = 3,
+                             .window          = 0,
+                             .bandwidth       = cell[k].bw };
+        wfm_segment_t sc = {
+          .sources = &c, .n_sources = 1, .fs = cell[k].fs, .num_samples = 4096
+        };
+        char *jc = dp_wfm_sigmf_meta_json (0, 0, cell[k].fs, 0, 0.0, &sc, 1);
+        if (!jc || !strstr (jc, cell[k].ctrl))
+          DP_TEST_ERR ("sigmf %s: %s", cell[k].name, jc ? jc : "(null)");
+        DP_REQUIRE_MSG (
+            jc && strstr (jc, cell[k].name)
+                && strstr (jc, "\"wfmgen:cell_id\":7")
+                && strstr (jc, cell[k].ctrl)
+                && strstr (jc, "\"wfmgen:constellation\":\"qam64\""),
+            "sigmf lte/nr records its carrier");
+        DP_REQUIRE_MSG (jc && !strstr (jc, "wfmgen:code_rate")
+                            && !strstr (jc, "wfmgen:mac")
+                            && !strstr (jc, "wfmgen:scrambler_init")
+                            && !strstr (jc, "wfmgen:gap"),
+                        "sigmf lte/nr omits 802.11's fields");
+        free (jc);
+      }
     /* a source that is not ofdm writes none of these */
     wfm_source_t  t = { .type = WFM_SYNTH_TONE, .sps = 1 };
     wfm_segment_t st

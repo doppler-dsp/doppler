@@ -241,3 +241,56 @@ def test_a_written_record_replays_sample_for_sample(name, tmp_path):
     p, other = _cli(["--from-file", str(edited)], tmp_path)
     assert p.returncode == 0, p.stderr
     assert other.read_bytes() != a
+
+
+@pytest.mark.parametrize("name", CARRIERS)
+def test_a_sigmf_capture_names_the_carrier_not_802_11(name, tmp_path):
+    """A zero-config carrier's SigMF annotation holds its standard, its
+    cell and its resolved control region, and none of 802.11's fields (a
+    downlink has no code rate, MAC, scrambler or gap)."""
+    src, _ = CARRIERS[name]
+    out = tmp_path / "cap"
+    p = subprocess.run(
+        [
+            cli._runnable(),
+            *_flags({"type": "ofdm", "snr": 100.0, **src}),
+            "--output",
+            str(out),
+            "--file-type",
+            "sigmf",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert p.returncode == 0, p.stderr
+    meta = json.loads(
+        (tmp_path / "cap.sigmf-meta").read_text(encoding="utf-8")
+    )
+    a = meta["annotations"][0]
+    assert a["wfmgen:standard"] == name
+    assert a["wfmgen:cell_id"] == 0
+    assert a["wfmgen:control_symbols"] == (2 if name == "lte" else 1)
+    for key in ("code_rate", "mac", "scrambler_init", "gap", "wlan"):
+        assert f"wfmgen:{key}" not in a, key
+    # the control: an 802.11 capture does carry them
+    w = tmp_path / "w"
+    p = subprocess.run(
+        [
+            cli._runnable(),
+            "--type",
+            "ofdm",
+            "--output",
+            str(w),
+            "--file-type",
+            "sigmf",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert p.returncode == 0, p.stderr
+    wa = json.loads((tmp_path / "w.sigmf-meta").read_text(encoding="utf-8"))[
+        "annotations"
+    ][0]
+    assert "wfmgen:scrambler_init" in wa and "wfmgen:code_rate" in wa

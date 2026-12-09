@@ -1165,9 +1165,13 @@ dp_wfm_sigmf_meta_json_ex (int sample_type, int endian, double fs, double fc,
            record under its own spelling. The idle gap is noise, not signal. */
         if (src->type == WFM_SYNTH_FRAMES)
           {
-            /* lte or nr: the standard, its cell and control region,
-               beside the constellation below (it has no code rate) */
-            if (src->standard > 0 && src->standard < N_OFDM_STANDARDS)
+            /* lte or nr: the standard, its cell and control region (the
+               resolved source's, the standard's own when not given),
+               beside the constellation below. A downlink has no code rate,
+               MAC, scrambler or gap, so none of those is written. */
+            const int cell
+                = src->standard > 0 && src->standard < N_OFDM_STANDARDS;
+            if (cell)
               {
                 cJSON_AddStringToObject (a, "wfmgen:standard",
                                          OFDM_STANDARD_NAMES[src->standard]);
@@ -1188,15 +1192,15 @@ dp_wfm_sigmf_meta_json_ex (int sample_type, int endian, double fs, double fc,
                   cJSON_AddStringToObject (
                       a, "wfmgen:constellation",
                       OFDM_CONSTELLATION_NAMES[src->constellation]);
-                if (src->code_rate >= 0 && src->code_rate < 4)
+                if (!cell && src->code_rate >= 0 && src->code_rate < 4)
                   cJSON_AddStringToObject (
                       a, "wfmgen:code_rate",
                       OFDM_CODE_RATE_NAMES[src->code_rate]);
               }
-            if (src->mac >= 0 && src->mac < 3)
+            if (!cell && src->mac >= 0 && src->mac < 3)
               cJSON_AddStringToObject (a, "wfmgen:mac",
                                        OFDM_MAC_NAMES[src->mac]);
-            if (src->mac_header.bits && src->mac_header.len >= 8u)
+            if (!cell && src->mac_header.bits && src->mac_header.len >= 8u)
               {
                 /* octets, the first bit of each eight most significant */
                 char hex[2u * 32u + 1u];
@@ -1214,11 +1218,13 @@ dp_wfm_sigmf_meta_json_ex (int sample_type, int endian, double fs, double fc,
                   }
                 cJSON_AddStringToObject (a, "wfmgen:mac_header", hex);
               }
-            cJSON_AddNumberToObject (a, "wfmgen:scrambler_init",
-                                     (double)src->scrambler_init);
+            if (!cell)
+              cJSON_AddNumberToObject (a, "wfmgen:scrambler_init",
+                                       (double)src->scrambler_init);
             cJSON_AddNumberToObject (
                 a, "wfmgen:window", (double)dp_wfm_source_window (src, s->fs));
-            cJSON_AddNumberToObject (a, "wfmgen:gap", (double)src->gap);
+            if (!cell)
+              cJSON_AddNumberToObject (a, "wfmgen:gap", (double)src->gap);
             cJSON_AddNumberToObject (a, "wfmgen:bandwidth",
                                      dp_wfm_source_bandwidth (src));
           }

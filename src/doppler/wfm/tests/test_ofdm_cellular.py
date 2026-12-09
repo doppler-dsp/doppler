@@ -164,6 +164,12 @@ REFUSALS = {
         {"type": "ofdm", "cell_id": 1},
         "are an lte or nr carrier's",
     ),
+    # qam256 alone, no code rate and no standard: its own sentence, not
+    # "one rate" (the half-pair rule would otherwise speak first)
+    "qam256-at-802.11": (
+        {"type": "ofdm", "constellation": "qam256"},
+        "(qam256 is lte's and nr's)",
+    ),
     "control-at-802.11": (
         {"type": "ofdm", "control_symbols": 2},
         "are an lte or nr carrier's",

@@ -1835,3 +1835,9 @@ tier = 5
 title = "package-linux discards dnf's output, so the nightly's 2026-10-21 red cannot say why (same checkout green on re-run)"
 status = "open"
 why = "harness: a CI job's red that discards the reason; its own failure said only 'exit code: 1'"
+
+[issue.3658]
+tier = 4
+title = "make install-deps leaves uv off the pin, so a fresh dev box refuses every uv target"
+status = "open"
+why = "a fresh dev box cannot reach any uv target without a hand step: swiftgo-ai9465-two refused the v0.89.0 bench at its first build"

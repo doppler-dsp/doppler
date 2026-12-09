@@ -59,10 +59,21 @@ Every jm command warns on version skew, so a stale CLI announces itself.
 that writes it: the same version bump re-locked by two uv releases changed 2 lines and
 308 ([#1940](https://github.com/doppler-dsp/doppler/issues/1940)). On any
 other version uv refuses every project command, and with it every `make`
-target that runs one: exit 2, and a message naming `uv self update`. That
-fix works only for a uv installed by astral's script; a uv from pacman,
-brew or pipx refuses to update itself, so install the standalone one
-alongside it, ahead of it on `PATH`:
+target that runs one: exit 2, and a message naming `uv self update`.
+
+`make install-deps` puts uv at the pin. Its `install-uv-pin` step installs
+astral's standalone build of the pinned version into `~/.local/bin`
+(`UV_PIN_BIN`), leaves a uv already at the pin alone, and fails, naming
+it, if the `uv` your `PATH` resolves is still another version. uv is
+machine-wide, so this is the uv every repo on the box sees. A uv from
+pacman, brew or pipx is not touched, since it cannot update itself: put
+`~/.local/bin` ahead of it on `PATH`. `make install-uv-pin` runs the step
+alone.
+
+A box that must keep another uv opts out with `INSTALL_UV_PIN=0`, and then
+moves uv by hand. `uv self update` works only for a uv installed by
+astral's script; beside a package manager's uv, install the standalone one,
+ahead of it on `PATH`:
 
 ```sh
 make -s print-uv-version     # the pin, read from pyproject.toml

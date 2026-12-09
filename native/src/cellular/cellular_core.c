@@ -124,7 +124,8 @@ lte_grid (grid_t *g, uint32_t n_rb, uint32_t cell_id, uint32_t cs)
   const uint32_t n_occ = g->n_occ, c = n_occ / 2u; /* i = c is +1 */
   const uint32_t vshift = cell_id % 6u;
   /* Stand-ins: the control region, then PBCH (slot 1, symbols 0..3, the
-     central 72) and SSS (symbol 5 of slots 0 and 10, the central 62). */
+     central 72) and SSS (symbol 5 of slots 0 and 10, the central 62, with
+     5 reserved elements a side: TS 36.211 6.11.2.2). */
   for (uint32_t sf = 0; sf < 10u; sf++)
     for (uint32_t l = 0; l < cs; l++)
       for (uint32_t i = 0; i < n_occ; i++)
@@ -362,6 +363,8 @@ dp_cellular_create (int standard, uint32_t n_rb, uint32_t cell_id,
     bad = "n_rb is 6 to 110 for lte";
   else if (!bad && !lte && (n_rb < 20u || n_rb > 270u))
     bad = "n_rb is 20 to 270 for nr";
+  /* 504 physical-layer cell identities in LTE (TS 36.211 6.11), 1008 in
+     NR (TS 38.211 7.4.2.1) */
   else if (!bad && cell_id > (lte ? 503u : 1007u))
     bad = lte ? "cell_id is 0 to 503 for lte" : "cell_id is 0 to 1007 for nr";
   else if (!bad
@@ -402,7 +405,8 @@ dp_cellular_create (int standard, uint32_t n_rb, uint32_t cell_id,
   st->window              = window;
   st->bits                = 2u * (uint32_t)(constellation + 1);
   st->n_occ               = 12u * n_rb;
-  st->fs                  = 15e3 * (double)n_fft;
+  st->fs                  = 15e3 * (double)n_fft; /* 36.211 6.2.3; 38.211
+                                                     Table 4.2-1, mu = 0 */
 
   /* The kinds, then the fixed entries in (symbol, subcarrier) order, the
      order the modulator keeps them in. */
@@ -419,6 +423,8 @@ dp_cellular_create (int standard, uint32_t n_rb, uint32_t cell_id,
   for (uint32_t i = 0; i < st->n_occ; i++)
     map[(int32_t)(n_fft / 2u) + subcarrier (standard, st->n_occ, i)]
         = OFDM_DATA;
+  /* 160 and 144 samples at n_fft 2048 (TS 36.211 Table 6.12-1; TS 38.211
+     5.3.1 at mu = 0), scaled to n_fft */
   const uint32_t cp_long = 5u * n_fft / 64u, cp_short = 9u * n_fft / 128u;
   st->ofdm = dp_ofdm_create ();
   int rc

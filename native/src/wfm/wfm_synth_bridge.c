@@ -1397,8 +1397,9 @@ wfcell_data_bits (const wfm_source_t *src)
   return n;
 }
 
-/* The default fs of an lte or nr source, n_fft's default times 15 kHz;
-   0 when its bandwidth names no carrier. */
+/* The default fs of an lte or nr source, n_fft's default times 15 kHz
+   (TS 36.211 6.2.3; TS 38.211 Table 4.2-1, mu = 0); 0 when its bandwidth
+   names no carrier. */
 static double
 wfcell_default_fs (const wfm_source_t *src)
 {
@@ -1409,8 +1410,8 @@ wfcell_default_fs (const wfm_source_t *src)
               : 0.0;
 }
 
-/* n_fft = fs / 15 kHz, which must be whole; dp_cellular_create rules on
-   the value. */
+/* n_fft = fs / 15 kHz (the subcarrier spacing, as above), which must be
+   whole; dp_cellular_create rules on the value. */
 static const char *
 wfcell_n_fft (double fs, uint32_t *n_fft)
 {
@@ -1480,7 +1481,8 @@ dp_wfm_source_ofdm_defaults (const wfm_source_t *src, double fs,
         out->data_len = d->data_bits;
       if (!has_data (src))
         {
-          const size_t period = 32767u; /* 2^15 - 1 */
+          /* PN15's period, 2^15 - 1: a degree-15 m-sequence's, derived */
+          const size_t period = 32767u;
           out->data = (wfm_seq_t){ .kind = WFM_SEQ_PN,
                                    .len  = d->data_bits < period ? d->data_bits
                                                                  : period,

@@ -81,7 +81,9 @@ if [ -n "$PYVER" ]; then
 fi
 
 # ── obtain and install the artifact ──────────────────────────────────────────
-# `--python "$py"` names the venv's own interpreter as the install target.
+# `--python "$work/venv"` names the venv as the install target: the
+# directory, which uv resolves on Windows too, where the interpreter is
+# python.exe and "$py" is a name only bash completes.
 # VIRTUAL_ENV alone is not enough: the Makefile exports UV_PYTHON when the
 # caller sets none, uv reads that ahead of VIRTUAL_ENV, and the wheel lands
 # in another Python while the import below runs in this one (doppler#3651).
@@ -89,7 +91,7 @@ if [ "$MODE" = "wheel" ]; then
     ls "$ARG"/*.whl >/dev/null 2>&1 \
         || { echo "wheel-smoke: no wheel in $ARG/ — run 'make wheel'" >&2; exit 1; }
     echo ">> installing the built wheel from $ARG/"
-    uv pip install --python "$py" --quiet "$ARG"/*.whl
+    uv pip install --python "$work/venv" --quiet "$ARG"/*.whl
 else
     # The index lags the publish job, and the lag is per REQUEST: PyPI's CDN
     # serves /simple/ from many edges, and two requests a fraction of a second
@@ -110,7 +112,7 @@ else
     echo ">> installing $PKG==$ARG from PyPI (a wheel, never the sdist)"
     ok=0
     for i in $(seq 1 "$attempts"); do
-        if uv pip install --python "$py" --quiet --refresh \
+        if uv pip install --python "$work/venv" --quiet --refresh \
                --only-binary "$PKG" "$PKG==$ARG" 2>"$work/uv.err"; then
             ok=1; break
         fi

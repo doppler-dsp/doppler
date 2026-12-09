@@ -1,6 +1,6 @@
 # cellular -- LTE and NR downlink carriers as layouts over Ofdm.
 #
-# docs/design/cellular.md is the plan: one object, Downlink, with the
+# docs/design/cellular.md is the design: one object, Downlink, with the
 # standard an argument; it builds a radio frame's layout onto an Ofdm, as
 # dp_wlan_layout does, and maps bits to the points it takes. Stateless: a
 # pure function of its configuration and the bits, so no state blob.

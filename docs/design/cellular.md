@@ -10,17 +10,17 @@ follows its shape and says where it differs.*
 
 !!! note "Status"
 
-    Nothing on this page is built. Section 11 is the order of the work;
-    the request and the worked example behind it are
+    Built: the `cellular` module (`Downlink`, `Gold3gpp`) and wfmgen's
+    `lte` and `nr` sources. Section 11 lists what is not, each with its
+    issue. The request and the worked example behind it are
     [#3590](https://github.com/doppler-dsp/doppler/issues/3590).
 
 An LTE or NR downlink carrier is an OFDM signal whose layout a 3GPP clause
 fixes: which subcarriers are occupied, which resource elements carry
 reference and synchronization signals, and how long each cyclic prefix is.
-`Ofdm` already renders such a layout with no change (#3590 rendered three
-carriers through it at zero symbol errors). What is missing is the object
-that builds the layout from a standard's numbers, and the wfmgen presets
-that reach it. This page is that object.
+`Ofdm` renders such a layout with no change. This page is the object that
+builds the layout from a standard's numbers, and the wfmgen presets that
+reach it.
 
 ## Vocabulary
 
@@ -34,7 +34,7 @@ that reach it. This page is that object.
     OFDM symbols (normal cyclic prefix), so a radio frame is 140.
 - **cell id**: N_ID^cell, which selects the reference signal's sequence and
     its frequency shift, and the synchronization signal's root.
-- **stand-in**: a channel the first slice does not model, carried as QPSK
+- **stand-in**: a channel this object does not model, carried as QPSK
     on the resource elements the standard gives it, so the grid is as loaded
     as a real carrier's.
 
@@ -71,7 +71,7 @@ PRESETS    wfmgen ofdm source, standard = lte | nr
              └── bandwidth -> n_rb (section 8 tables), fs -> n_fft
 OBJECT     cellular: Downlink(standard, n_rb, cell_id, ...)
              ├── layout onto an Ofdm   (classes, fixed entries, runs)
-             └── bits -> points        (qam_map per RE, in layout order)
+             └── bits -> points        (38.211 5.1's mapper, in layout order)
 SEQUENCES  zadoff_chu (wfm)            LTE PSS
            Gold3gpp (a view of Gold)   c(n): LTE CRS, NR DM-RS
            PN                          NR PSS m-sequence
@@ -85,21 +85,21 @@ does hold state (section 6).
 
 **Why one object and not `Lte` and `Nr`.** Both standards build the same
 thing, a layout of one class and 140 runs onto an `Ofdm`, from the same
-arguments. #3590 option C rejected composites: a composite earns its place
-by owning a coding chain, and the first slice codes nothing. What differs
+arguments. A composite earns its place by owning a coding chain, and
+`Downlink` codes nothing. What differs
 between the standards divides into numbers, which are table rows, and
 shapes, which are code:
 
-| difference                         | LTE                                                   | NR                                                   | kind                            |
-| ---------------------------------- | ----------------------------------------------------- | ---------------------------------------------------- | ------------------------------- |
-| RB range, bandwidth to `n_rb`      | 6..110, 36.101                                        | 15..270, 38.101-1; 15 refused (section 5)            | table row                       |
-| cell id range                      | 0..503                                                | 0..1007                                              | table row                       |
-| control symbols, default and range | 2; 1..3, 2..4 at `n_rb` ≤ 10 (36.211 Table 6.7-1)     | 1; 1..3 (38.211 7.3.2.2)                             | table row                       |
-| DC subcarrier                      | not occupied                                          | occupied                                             | table row, a flag               |
-| prefix schedule at 15 kHz          | 160 on symbols 0 and 7 of a subframe, 144 elsewhere   | the same                                             | one schedule serves both        |
-| reference signal                   | CRS: 2 symbols a slot, `k = 6m + shift`, its `c_init` | DM-RS: 1 symbol a slot, `k = 4n + 2k'`, its `c_init` | code: a placement function each |
-| primary sync                       | Zadoff-Chu, two segments around DC                    | m-sequence of 127                                    | code: a generator each          |
-| sync placement                     | PSS alone, subframes 0 and 5                          | an SS/PBCH block, 4 symbols by 240                   | code: a placement function each |
+| difference                         | LTE                                                   | NR                                                     | kind                            |
+| ---------------------------------- | ----------------------------------------------------- | ------------------------------------------------------ | ------------------------------- |
+| RB range, bandwidth to `n_rb`      | 6..110, 36.101                                        | 20..270, 38.101-1; its 15 at 3 MHz refused (section 5) | table row                       |
+| cell id range                      | 0..503                                                | 0..1007                                                | table row                       |
+| control symbols, default and range | 2; 1..3, 2..4 at `n_rb` ≤ 10 (36.211 Table 6.7-1)     | 1; 1..3 (38.211 7.3.2.2)                               | table row                       |
+| DC subcarrier                      | not occupied                                          | occupied                                               | table row, a flag               |
+| prefix schedule at 15 kHz          | 160 on symbols 0 and 7 of a subframe, 144 elsewhere   | the same                                               | one schedule serves both        |
+| reference signal                   | CRS: 2 symbols a slot, `k = 6m + shift`, its `c_init` | DM-RS: 1 symbol a slot, `k = 4n + 2k'`, its `c_init`   | code: a placement function each |
+| primary sync                       | Zadoff-Chu, two segments around DC                    | m-sequence of 127                                      | code: a generator each          |
+| sync placement                     | PSS alone, subframes 0 and 5                          | an SS/PBCH block, 4 symbols by 240                     | code: a placement function each |
 
 Slots are 7 symbols in LTE and 14 in NR at 15 kHz. The layout counts
 symbols in the radio frame (0..139), so the slot length enters only the
@@ -181,7 +181,7 @@ Downlink(standard="lte", n_rb=0, cell_id=0, constellation="qam64",
 | `frame(bits)`                      | `dp_cellular_frame`  | the radio frame's samples; the window's tail past the frame is dropped            |
 
 The layout lives on the state's own `Ofdm`. No C function builds it onto a
-caller's, because nothing calls for one yet.
+caller's.
 
 The payload's constellations come from 38.211 5.1's mapper, written in the
 core, because `dp_qam_map`'s labels are not 3GPP's. The rows the C test pins
@@ -202,7 +202,10 @@ printed identically) is a `Gold` of two length-31 registers with the first
 `dp_cellular_gold_create` lives in this module's core (jm's `create_core`),
 so `gold_core.h` names no standard. The view's seeds are the registers after
 the 1600 steps, so `reset()` returns to `c(0)`. The QPSK reference sequence
-`r(m)` over it is `dp_cellular_rs_sequence`, shared by CRS and DM-RS.
+`r(m)` over it is `dp_cellular_rs_sequence`, shared by CRS and DM-RS, and
+C only. `Gold3gpp` lives in this module rather than `gold`'s because jm's
+`create_core` names an object of the view's module that links the parent,
+and `Downlink` is that object.
 
 ## 6. wfmgen's presets
 
@@ -260,22 +263,32 @@ carrier has no raster, so nothing refuses an offset.
 
 ## 7. How it is proven
 
-C first, each pin with its control and its sabotage, before the Python face
-([Object Validation](../dev/contributing/validation.md)):
+C first, each pin with its control, before the Python face
+([Object Validation](../dev/contributing/validation.md)). In
+`test_cellular_core.c` unless named:
 
-- `Gold3gpp` equal to the printed recurrence bit for bit, at four `c_init`
-    (#3590's); control: Nc = 1599.
-- Fixed-entry counts over a radio frame, derived from the tables, and
-    `points_remaining` equal to the data REs.
-- CRS positions at two cells a v_shift apart; DM-RS at `k = 4n`; the DC
-    rule at both standards.
-- PSS: LTE against 36.211's two-segment form (pinned in
-    `test_wfm_core.c` by PR 1), NR against the recurrence.
-- A round trip of a frame at zero symbol errors, by the transform run
-    backwards.
-- The prefix schedule: a radio frame is `fs * 10 ms` samples exactly.
-- Stand-in REs carry payload; a stand-in set to a pilot's place loses to
-    the pilot.
+- `test_gold3gpp`: `Gold3gpp` equal to a reference of the recurrence bit
+    for bit, at #3590's four `c_init`; control: the reference at Nc = 1599
+    differs.
+- `test_rs_sequence`: `r(m)` over `c(n)`.
+- `test_mapper`: 38.211 5.1's rows, worked by hand from its equations.
+- `test_counts`: fixed-entry and stand-in counts over a radio frame,
+    derived from section 4's table, at LTE 6, 25 and 100 RB.
+- `test_frame`: one cell a standard (LTE cell 7 at 6 RB, `v_shift` 1;
+    NR cell 500 at 24 RB), each symbol transformed back at the prefix
+    schedule's offsets. Every pilot, sync and payload element equals its
+    clause's value or its point, the band edges and LTE's DC are empty and
+    NR's DC carries payload; control: other bits move the payload and not
+    the pilots.
+- `test_frame_tail`: two frames back to back, the tail added at the seam,
+    equal to one `Ofdm` over both; control: without the tail it misses.
+- `test_the_bandwidth_tables`: every row of both bandwidth tables, and
+    off-table bandwidths refused.
+- `test_the_control_region_follows_table_6_7_1`: both sides of
+    `n_rb` = 10.
+- LTE PSS against 36.211's two-segment form: `test_wfm_core.c`.
+- The wfmgen sources: `test_wfm_ofdm_bridge.c` and
+    `test_ofdm_cellular.py` (section 6).
 
 The characterization (spectrum, PAPR, EVM) is
 [#3615](https://github.com/doppler-dsp/doppler/issues/3615).
@@ -289,28 +302,30 @@ equations from their rendered previews. **In `~/refs`** says what a local
 check can confirm. The text extraction there carries prose and plain
 tables, but not the embedded equations, and 38.213 is not there at all. A
 row marked anything other than "text" rests on #3590's reading.
-`test_cellular_core.c` pins every row as this page reads it, so a pin holds
-the code to that reading. Checking a reading against the printed standard
-is [#3615](https://github.com/doppler-dsp/doppler/issues/3615).
+A pin in section 7 holds the code to this page's reading, not to the
+printed standard; checking a reading against the printed standard is
+[#3615](https://github.com/doppler-dsp/doppler/issues/3615).
 
-| number                                                                                                      | clause                       | in `~/refs`                                                         |
-| ----------------------------------------------------------------------------------------------------------- | ---------------------------- | ------------------------------------------------------------------- |
-| `c(n)`: Nc = 1600, both recurrences, `x1` init, `c_init = sum x2(i) 2^i`                                    | 36.211 7.2; 38.211 5.2.1     | Nc in 38.211's text; recurrences: equation; not in the text         |
-| CRS `r(m)`, `c_init`, mapping, `v`, `v_shift`, `m'`                                                         | 36.211 6.10.1.1-2            | equation; not in the text                                           |
-| N_RB^min,DL = 6, N_RB^max,DL = 110                                                                          | 36.211 6.2.1                 | equation; not in the text                                           |
-| LTE PSS roots 25/29/34, two segments, position, reserved REs                                                | 36.211 6.11.1                | roots: text (Table 6.11.1.1-1); the rest: equation; not in the text |
-| LTE PBCH position                                                                                           | 36.211 6.6.4                 | equation; not in the text                                           |
-| LTE DC not occupied                                                                                         | 36.211 6.12                  | equation; not in the text                                           |
-| LTE CP 160/144 at 2048                                                                                      | 36.211 Table 6.12-1          | table cells are embedded; not in the text                           |
-| LTE N_RB 6/15/25/50/75/100 at 1.4/3/5/10/15/20 MHz                                                          | 36.101 Table 5.6-1           | text                                                                |
-| DM-RS `c_init`, type 1 mapping                                                                              | 38.211 7.4.1.1               | equation; not in the text                                           |
-| NR PSS m-sequence and shift                                                                                 | 38.211 7.4.2.2.1             | equation; not in the text                                           |
-| SS/PBCH block layout                                                                                        | 38.211 Table 7.4.3.1-1       | 4 symbols: text; the table's cells: equation; not in the text       |
-| SSB Case A first symbols 2, 8                                                                               | 38.213 4.1                   | **not in `~/refs`**                                                 |
-| NR DC occupied                                                                                              | 38.211 5.3.1                 | equation; not in the text                                           |
-| N_u = 2048 kappa 2^-mu; N_CP = 144 kappa 2^-mu + 16 kappa at l = 0 or 7 2^mu, else 144 kappa 2^-mu (normal) | 38.211 5.3.1                 | equation; not in the text                                           |
-| NR N_RB at 15 kHz: 15/25/35/52/79/106/133/160/188/216/242/270 at 3/5/7/10/15/20/25/30/35/40/45/50 MHz       | 38.101-1 Table 5.3.2-1       | text                                                                |
-| Control region sizes (LTE 2, NR 1)                                                                          | a choice, not the standard's | n/a                                                                 |
+| number                                                                                                      | clause                       | in `~/refs`                                                          |
+| ----------------------------------------------------------------------------------------------------------- | ---------------------------- | -------------------------------------------------------------------- |
+| `c(n)`: Nc = 1600, both recurrences, `x1` init, `c_init = sum x2(i) 2^i`                                    | 36.211 7.2; 38.211 5.2.1     | Nc in 38.211's text; recurrences: equation; not in the text          |
+| CRS `r(m)`, `c_init`, mapping, `v`, `v_shift`, `m'`                                                         | 36.211 6.10.1.1-2            | equation; not in the text                                            |
+| N_RB^min,DL = 6, N_RB^max,DL = 110                                                                          | 36.211 6.2.1                 | equation; not in the text                                            |
+| LTE PSS roots 25/29/34, two segments, position, reserved REs                                                | 36.211 6.11.1                | roots: text (Table 6.11.1.1-1); the rest: equation; not in the text  |
+| LTE PBCH position                                                                                           | 36.211 6.6.4                 | equation; not in the text                                            |
+| LTE DC not occupied                                                                                         | 36.211 6.12                  | equation; not in the text                                            |
+| LTE CP 160/144 at 2048                                                                                      | 36.211 Table 6.12-1          | table cells are embedded; not in the text                            |
+| LTE N_RB 6/15/25/50/75/100 at 1.4/3/5/10/15/20 MHz                                                          | 36.101 Table 5.6-1           | text                                                                 |
+| DM-RS `c_init`, type 1 mapping                                                                              | 38.211 7.4.1.1               | equation; not in the text                                            |
+| NR PSS m-sequence and shift                                                                                 | 38.211 7.4.2.2.1             | equation; not in the text                                            |
+| SS/PBCH block layout                                                                                        | 38.211 Table 7.4.3.1-1       | 4 symbols: text; the table's cells: equation; not in the text        |
+| SSB Case A first symbols 2, 8                                                                               | 38.213 4.1                   | **not in `~/refs`**                                                  |
+| NR DC occupied                                                                                              | 38.211 5.3.1                 | equation; not in the text                                            |
+| N_u = 2048 kappa 2^-mu; N_CP = 144 kappa 2^-mu + 16 kappa at l = 0 or 7 2^mu, else 144 kappa 2^-mu (normal) | 38.211 5.3.1                 | equation; not in the text                                            |
+| NR N_RB at 15 kHz: 15/25/35/52/79/106/133/160/188/216/242/270 at 3/5/7/10/15/20/25/30/35/40/45/50 MHz       | 38.101-1 Table 5.3.2-1       | text                                                                 |
+| LTE control region 1..3 above 10 RB, 2..4 at 10 or fewer                                                    | 36.211 Table 6.7-1           | values: text; the column conditions: equation, read from the `.docx` |
+| NR CORESET 1..3 symbols                                                                                     | 38.211 7.3.2.2               | text                                                                 |
+| Control region defaults (LTE 2, NR 1)                                                                       | a choice, not the standard's | n/a                                                                  |
 
 ## 9. Unknowns
 
@@ -333,7 +348,7 @@ is [#3615](https://github.com/doppler-dsp/doppler/issues/3615).
 
 1. **One module, `cellular`, one object, `Downlink`**, with the standard an
     argument (owner, #3590).
-1. **The first slice loads one constellation on every RB** (owner, #3590);
+1. **One constellation loads every RB** (owner, #3590);
     per-user allocation is [#3612](https://github.com/doppler-dsp/doppler/issues/3612).
 1. **The presets build onto `Ofdm` directly**, as `--wlan N` does; the
     `LayoutDesc` face stays #3175's.
@@ -344,25 +359,16 @@ is [#3615](https://github.com/doppler-dsp/doppler/issues/3615).
 
 None beyond section 9's unknowns.
 
-## 11. The work, in order
+## 11. What is not built
 
-| PR  | what                                                                                             | phases                           |
-| --- | ------------------------------------------------------------------------------------------------ | -------------------------------- |
-| 0   | this page                                                                                        | why                              |
-| 1   | `zadoff_chu` in `wfm`, every private copy retired                                                | declare to bind                  |
-| 2   | the `cellular` module: `Downlink` (layout, points, frame), `Gold3gpp`, `dp_cellular_rs_sequence` | declare, implement, pin, bind    |
-| 3   | wfmgen's presets; the synth carries a frame's overlap, the renderer stays pure (section 6)       | implement, pin, bind, instrument |
-| 4   | example rebuilt from #3590's reproducer, guide section, gallery decision                         | user story, land                 |
-
-PR 2 skips Explore and Certify for `Downlink`: the layouts' spectrum, PAPR
-and EVM characterization, and certification against the printed tables
-and conformance tools, are
-[#3615](https://github.com/doppler-dsp/doppler/issues/3615)
-(`scripts/.spine-gaps`).
-
-2 needs 1; 3 needs 2. `Gold3gpp` rides with `Downlink` because jm's
-`create_core` names an object of the view's module that links the parent,
-and `Downlink` is the first such object.
+- An example rebuilt from #3590's reproducer, and the gallery decision:
+    [#3590](https://github.com/doppler-dsp/doppler/issues/3590)'s
+    remaining row.
+- Explore and Certify for `Downlink`: the layouts' spectrum, PAPR and EVM
+    characterization, and certification against the printed tables and
+    conformance tools, are
+    [#3615](https://github.com/doppler-dsp/doppler/issues/3615)
+    (`scripts/.spine-gaps`).
 
 ## Related
 

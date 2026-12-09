@@ -3960,7 +3960,9 @@ print-uv-version: ## Print the uv pin (release.yml reads it from here)
 # adds it at login only if it existed then; Arch never does), and a package
 # manager's uv ahead of UV_PIN_BIN still wins. Either way the target says
 # which, and how to fix it, and fails instead of reporting success for a uv
-# the box does not run.
+# the box does not run. It looks at UV_PIN_BIN/uv first: when the fetch
+# failed there is no pin to put on PATH, so the closing words are about the
+# fetch, not PATH advice that would be false.
 INSTALL_UV_PIN ?= 1
 UV_PIN_BIN     ?= $(HOME)/.local/bin
 
@@ -3971,8 +3973,14 @@ _UV_PIN_FETCH = UV_VERSION=$(UV_VERSION) sh scripts/install-uv-pin.sh \
     "$(UV_PIN_BIN)"
 _UV_PIN_ON_PATH = uv=$$(command -v uv 2>/dev/null); \
     got=$$($${uv:-false} --version 2>/dev/null | awk '{print $$2}'); \
+    pinned=$$("$(UV_PIN_BIN)/uv" --version 2>/dev/null | awk '{print $$2}'); \
     if [ "$$got" = "$(UV_VERSION)" ]; then \
         echo "install-uv-pin: the uv on PATH is $$uv, uv $$got, the pin"; \
+    elif [ "$$pinned" != "$(UV_VERSION)" ]; then \
+        echo "install-uv-pin: the pinned uv $(UV_VERSION) was not installed into"; \
+        echo "  $(UV_PIN_BIN) (the fetch's error is above). PATH is not the"; \
+        echo "  problem yet: re-run make install-deps once the fetch can succeed."; \
+        exit 1; \
     elif [ -z "$$uv" ]; then \
         echo "install-uv-pin: no uv on PATH. The pin is $(UV_PIN_BIN)/uv,"; \
         echo "  and $(UV_PIN_BIN) is not on PATH. Add it, then open a new"; \

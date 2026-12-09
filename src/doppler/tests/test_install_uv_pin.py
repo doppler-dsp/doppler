@@ -22,6 +22,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import pytest
+
 from doppler.tests._repo import repo_root
 
 REPO = repo_root(__file__)
@@ -276,13 +278,27 @@ def test_a_shadowing_uv_fails_install_deps_after_its_packages(
     assert f"ahead of {stubs}" in r.stdout
 
 
-def test_a_failed_fetch_does_not_stop_the_packages(tmp_path: Path) -> None:
+@pytest.mark.parametrize("pin_bin_on_path", [False, True])
+def test_a_failed_fetch_does_not_stop_the_packages(
+    tmp_path: Path, pin_bin_on_path: bool
+) -> None:
     # Failing case: astral unreachable. The packages are still installed;
-    # the target still fails.
-    r, _, stubs = _install_deps(tmp_path, curl_fails=True)
+    # the target still fails, and its last words are about the fetch, not
+    # PATH: there is no pin at ~/.local/bin/uv to put on PATH, and with
+    # ~/.local/bin already on PATH that advice would be false twice.
+    r, pin_bin, stubs = _install_deps(
+        tmp_path, curl_fails=True, pin_bin_on_path=pin_bin_on_path
+    )
     assert r.returncode != 0
     assert _log(stubs, "jbx") == ["install-deps"], "the packages were skipped"
     assert "could not be installed" in r.stderr
+    closing = r.stdout.strip().splitlines()
+    assert closing, "the target printed no closing message"
+    # The message wraps where its line ends; compare its words.
+    assert f"was not installed into {pin_bin}" in " ".join(r.stdout.split())
+    assert "re-run" in closing[-1]
+    assert "is not on PATH" not in r.stdout
+    assert "ahead of" not in r.stdout
 
 
 def test_the_opt_out_installs_packages_and_no_uv(tmp_path: Path) -> None:

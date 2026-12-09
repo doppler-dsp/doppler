@@ -838,11 +838,152 @@ test_the_control_region_follows_table_6_7_1 (void)
     }
 }
 
+/* The header's reserved zeros render as zero: on each subframe's first
+   control symbol and on PBCH's symbols 0 and 1 of slot 1 (the central 72),
+   every subcarrier with i mod 3 = v_shift mod 3 that is not port 0's pilot.
+   At three cells, v_shift 0, 1 and 2, so the class moves; control: the
+   other two classes on the control symbol carry stand-ins, and are not
+   zero. And the stand-ins are QPSK at a 64-QAM payload: every stand-in
+   point has |re| = |im| at one magnitude, where the payload's take more
+   than three. */
+static int
+test_reserved_zeros_and_stand_ins (void)
+{
+  for (uint32_t cell = 0; cell < 3u; cell++)
+    {
+      dp_cellular_state_t *d = dp_cellular_create (
+          CELLULAR_LTE, 6u, cell, CELLULAR_QAM64, 0, 0, 0, NULL);
+      DP_REQUIRE (d != NULL);
+      uint8_t         *bits = malloc (d->data_bits);
+      float _Complex  *pts  = malloc (d->n_points * sizeof *pts);
+      float _Complex  *x    = malloc (d->frame_len * sizeof *x);
+      double _Complex *grid = malloc (d->n_fft * sizeof *grid);
+      DP_REQUIRE (bits && pts && x && grid);
+      uint32_t rng = 0x5EEDu + cell;
+      for (size_t j = 0; j < d->data_bits; j++)
+        bits[j] = (uint8_t)(dp_xs32 (&rng) & 1u);
+      DP_REQUIRE (
+          dp_cellular_points (d, bits, d->data_bits, pts, d->n_points, NULL)
+          == (int64_t)d->n_points);
+      DP_REQUIRE (
+          dp_cellular_frame (d, bits, d->data_bits, x, d->frame_len, NULL)
+          == (int64_t)d->frame_len);
+      const uint32_t half = d->n_occ / 2u, nfh = d->n_fft / 2u;
+      double         worst_zero = 0.0, least_other = 1e9;
+      size_t         zeros  = 0;
+      const uint32_t syms[] = { 0u, 14u, 70u, 7u, 8u };
+      for (size_t q = 0; q < sizeof syms / sizeof syms[0]; q++)
+        {
+          const uint32_t l = syms[q];
+          demod (d, x, l, grid);
+          for (uint32_t i = 0; i < d->n_occ; i++)
+            {
+              const int pbch = l == 7u || l == 8u;
+              if (pbch && (i < half - 36u || i >= half + 36u))
+                continue;
+              const double mag   = cabs (grid[nfh + k_of (d, i)]);
+              const int    pilot = l % 7u == 0u && i % 6u == cell % 6u;
+              if (i % 3u == cell % 3u && !pilot)
+                {
+                  worst_zero = worse (worst_zero, mag);
+                  zeros++;
+                }
+              else if (!pbch && !pilot && mag < least_other)
+                least_other = mag;
+            }
+        }
+      if (worst_zero >= 1e-4)
+        DP_TEST_ERR ("cell %u: a reserved zero at %g", cell, worst_zero);
+      DP_CHECK (worst_zero < 1e-4);
+      DP_CHECK (zeros > 0u);
+      DP_CHECK (least_other > 0.1); /* control */
+
+      double standin_mag = -1.0, worst_qpsk = 0.0;
+      double mags[8];
+      size_t n_mags = 0, p = 0;
+      for (size_t at = 0; at < (size_t)CELLULAR_N_SYM * d->n_occ; at++)
+        {
+          if (d->kind[at] == CELLULAR_RE_FIXED)
+            continue;
+          const float _Complex v = pts[p++];
+          const double m         = cabs (v);
+          if (d->kind[at] == CELLULAR_RE_STANDIN)
+            {
+              if (standin_mag < 0.0)
+                standin_mag = m;
+              worst_qpsk = worse (worst_qpsk,
+                                  fabs (fabs (crealf (v)) - fabs (cimagf (v)))
+                                      + fabs (m - standin_mag));
+            }
+          else
+            {
+              int seen = 0;
+              for (size_t k = 0; k < n_mags; k++)
+                seen |= fabs (mags[k] - m) < 1e-4;
+              if (!seen && n_mags < 8u)
+                mags[n_mags++] = m;
+            }
+        }
+      DP_CHECK (p == d->n_points);
+      DP_CHECK (standin_mag > 0.0);
+      DP_CHECK (worst_qpsk < 1e-5);
+      DP_CHECK (n_mags > 3u); /* control: the payload is not QPSK */
+      free (bits);
+      free (pts);
+      free (x);
+      free (grid);
+      dp_cellular_destroy (d);
+    }
+  return 0;
+}
+
+/* points() and frame_tail()'s documented edges: a capacity one short of
+   n_points is refused with its reason and writes nothing; frame_tail at a
+   window of 0 is the frame alone, frame_len samples equal to frame()'s. */
+static int
+test_points_capacity_and_tail_at_window_0 (void)
+{
+  dp_cellular_state_t *d = dp_cellular_create (CELLULAR_NR, 24u, 3u,
+                                               CELLULAR_QPSK, 0, 0, 0, NULL);
+  DP_REQUIRE (d != NULL);
+  uint8_t        *bits = calloc (d->data_bits, 1);
+  float _Complex *pts  = malloc (d->n_points * sizeof *pts);
+  float _Complex *x    = malloc (d->frame_len * sizeof *x);
+  float _Complex *y    = malloc ((d->frame_len + 1u) * sizeof *y);
+  DP_REQUIRE (bits && pts && x && y);
+  for (size_t k = 0; k < d->n_points; k++)
+    pts[k] = 7.0f;
+  const char *why = NULL;
+  DP_CHECK (
+      dp_cellular_points (d, bits, d->data_bits, pts, d->n_points - 1u, &why)
+      == -1);
+  DP_CHECK (why && strstr (why, "smaller than n_points"));
+  DP_CHECK (pts[0] == 7.0f);
+  DP_CHECK (dp_cellular_points (d, bits, d->data_bits, pts, d->n_points, NULL)
+            == (int64_t)d->n_points); /* control: the exact capacity */
+  y[d->frame_len] = 7.0f;
+  DP_CHECK (dp_cellular_frame (d, bits, d->data_bits, x, d->frame_len, NULL)
+            == (int64_t)d->frame_len);
+  DP_CHECK (
+      dp_cellular_frame_tail (d, bits, d->data_bits, y, d->frame_len, NULL)
+      == (int64_t)d->frame_len);
+  DP_CHECK (memcmp (x, y, d->frame_len * sizeof *x) == 0);
+  DP_CHECK (y[d->frame_len] == 7.0f);
+  free (bits);
+  free (pts);
+  free (x);
+  free (y);
+  dp_cellular_destroy (d);
+  return 0;
+}
+
 int
 main (void)
 {
   test_the_bandwidth_tables ();
   test_the_control_region_follows_table_6_7_1 ();
+  test_reserved_zeros_and_stand_ins ();
+  test_points_capacity_and_tail_at_window_0 ();
   test_the_default_transform_is_bounded ();
   test_gold3gpp ();
   test_rs_sequence ();

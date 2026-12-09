@@ -136,7 +136,7 @@ Each resource element is one of three kinds:
 
 
 * **a fixed entry**: a reference or primary sync value, or a zero the standard reserves; the modulator places it;
-* **a stand-in**: a channel the first slice does not model (the control region, SSS and PBCH), carried as QPSK payload on the resource elements the standard gives it, so the grid is as loaded as a real carrier's;
+* **a stand-in**: a channel this object does not model (the control region, SSS and PBCH), carried as QPSK payload on the resource elements the standard gives it, so the grid is as loaded as a real carrier's;
 * **payload**: everything else, at `constellation`.
 
 

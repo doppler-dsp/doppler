@@ -1141,7 +1141,9 @@ and holds them to `Wlan.ppdu` of the same octets, the FCS computed with
 
 `--standard lte` or `--standard nr` makes the source a continuous downlink
 carrier: one 10 ms radio frame of a [`Downlink`](../cellular.md) per frame
-of the data source, back to back. The standard picks the numbers from its
+of the data source, back to back. NR is the 15 kHz numerology with the
+normal cyclic prefix, and the payload is uncoded: the data source's bits
+go straight onto the data subcarriers. The standard picks the numbers from its
 own tables. `--bandwidth` picks the resource blocks (LTE 1.4, 3, 5, 10, 15
 or 20 MHz; NR 5, 7, 10, or 15 to 50 MHz in 5 MHz steps), and `--fs` is
 `n_fft` times 15 kHz, by default the smallest power of two that holds the
@@ -1153,7 +1155,7 @@ frame of the PN15 m-sequence at 20 MHz:
 ```sh
 wfmgen --type ofdm --standard lte -o lte.cf32
 wfmgen --type ofdm --standard lte --bandwidth 10e6 --control-symbols 3 \
-       -o lte-pdcch.cf32
+       -o lte-ctrl3.cf32
 wfmgen --type ofdm --standard nr --bandwidth 5e6 --cell-id 17 \
        --constellation qam256 -o nr.cf32
 ```

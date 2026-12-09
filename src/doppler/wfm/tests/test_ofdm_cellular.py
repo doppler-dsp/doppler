@@ -377,3 +377,30 @@ def test_a_negative_control_region_is_refused():
     with pytest.raises(ValueError) as comp:
         Composer([Segment(**seg)])
     assert str(comp.value) == why
+
+
+def test_code_rate_half_and_mac_none_read_as_not_given(tmp_path):
+    """code_rate 1/2 and mac none are a zeroed C source's 0s, so beside lte
+    they read as not given on every face: the carrier builds, its samples
+    are the zero-config ones, and a record omits both. 3/4 and fcs are
+    refused (REFUSALS' code-rate and mac rows)."""
+    seg = {**_OK, "snr": 100.0, "code_rate": "1/2", "mac": "none"}
+    plain = {**_OK, "snr": 100.0}
+    d = Downlink(standard="lte", n_rb=6)
+    want = Synth(**plain).steps(d.frame_len)
+    np.testing.assert_array_equal(Synth(**seg).steps(d.frame_len), want)
+    got = Composer([Segment(**seg)]).compose()
+    np.testing.assert_array_equal(got[: d.frame_len], want)
+    scene = Composer.from_json(
+        json.dumps({"version": 1, "segments": [seg]})
+    ).compose()
+    np.testing.assert_array_equal(scene[: d.frame_len], want)
+    rec = tmp_path / "rec.json"
+    p, out = _cli([*_flags(seg), "--record", str(rec)], tmp_path)
+    assert p.returncode == 0, p.stderr
+    np.testing.assert_array_equal(
+        np.fromfile(out, np.complex64)[: d.frame_len], want
+    )
+    written = json.loads(rec.read_text(encoding="utf-8"))["segments"][0]
+    assert "code_rate" not in written, written
+    assert "mac" not in written, written

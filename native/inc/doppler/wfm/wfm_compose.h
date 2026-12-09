@@ -547,14 +547,18 @@ typedef struct {
                             (25 to 270); fs is n_fft * 15 kHz, n_fft a multiple
                             of 128 holding them, and unset it is the smallest
                             power of two that does (30.72 MHz at 20 MHz);
-                            window unset is none. Refused beside wlan,
-                            code_rate, scrambler_init, mac, mac_header, gap and
-                            bpsk. With no data source it sends one radio frame
-                            of the PN15 m-sequence. Set on a live ofdm source,
-                            moving to lte or nr returns code_rate to auto (the
-                            carrier is uncoded), and moving back to auto is
-                            refused while the constellation is given without a
-                            code_rate (dp_wfm_source_set_standard). */
+                            window unset is none. Refused beside wlan, a
+                            code_rate other than 1/2, scrambler_init, a mac
+                            other than none, mac_header, gap and bpsk:
+                            code_rate 1/2 and mac none are 0, which a C source
+                            that skipped the defaults holds, so they read as
+                            not given, and a record omits them. With no data
+                            source it sends one radio frame of the PN15
+                            m-sequence. Set on a live ofdm source, moving to
+                            lte or nr returns code_rate to auto (the carrier is
+                            uncoded), and moving back to auto is refused while
+                            the constellation is given without a code_rate
+                            (dp_wfm_source_set_standard). */
     int cell_id; /**< For type=ofdm with standard lte or nr: N_ID^cell,
                             LTE 0 to 503, NR 0 to 1007; it selects the
                             reference signal and the primary sync signal's

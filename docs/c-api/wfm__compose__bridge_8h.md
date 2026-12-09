@@ -63,6 +63,7 @@
 |  size\_t | [**dp\_wfm\_source\_bits\_refuse\_text**](#function-dp_wfm_source_bits_refuse_text) (const char \*, uint8\_t \*, size\_t, const char \*\*) <br> |
 |  int | [**dp\_wfm\_source\_code\_rate**](#function-dp_wfm_source_code_rate) (const [**wfm\_source\_t**](structwfm__source__t.md) \*, double) <br> |
 |  int | [**dp\_wfm\_source\_constellation**](#function-dp_wfm_source_constellation) (const [**wfm\_source\_t**](structwfm__source__t.md) \*, double) <br> |
+|  int | [**dp\_wfm\_source\_control\_symbols**](#function-dp_wfm_source_control_symbols) (const [**wfm\_source\_t**](structwfm__source__t.md) \*, double) <br> |
 |  size\_t | [**dp\_wfm\_source\_crc\_refuse\_text**](#function-dp_wfm_source_crc_refuse_text) (const char \*, uint8\_t \*, size\_t, const char \*\*) <br> |
 |  size\_t | [**dp\_wfm\_source\_data\_bits**](#function-dp_wfm_source_data_bits) (const [**wfm\_source\_t**](structwfm__source__t.md) \*, double, uint8\_t \*, size\_t) <br> |
 |  size\_t | [**dp\_wfm\_source\_data\_code\_bits**](#function-dp_wfm_source_data_code_bits) (const [**wfm\_source\_t**](structwfm__source__t.md) \*, double, uint8\_t \*, size\_t) <br> |
@@ -247,6 +248,22 @@ int dp_wfm_source_code_rate (
 
 ```C++
 int dp_wfm_source_constellation (
+    const wfm_source_t *,
+    double
+) 
+```
+
+
+
+
+<hr>
+
+
+
+### function dp\_wfm\_source\_control\_symbols 
+
+```C++
+int dp_wfm_source_control_symbols (
     const wfm_source_t *,
     double
 ) 

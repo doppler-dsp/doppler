@@ -1461,7 +1461,8 @@ dp_wfm_source_ofdm_defaults (const wfm_source_t *src, double fs,
       dp_cellular_state_t *d   = wfcell_create (src, 0u, 0u, &bad);
       if (!d)
         return bad;
-      out->constellation = wfcell_read_constellation (src);
+      out->constellation   = wfcell_read_constellation (src);
+      out->control_symbols = (int)d->control_symbols;
       if (!src->data_len)
         out->data_len = d->data_bits;
       if (!has_data (src))
@@ -1573,6 +1574,18 @@ dp_wfm_source_constellation (const wfm_source_t *src, double fs)
   int c, r;
   wfofdm_read_pair (src, &c, &r);
   return c;
+}
+
+int
+dp_wfm_source_control_symbols (const wfm_source_t *src, double fs)
+{
+  (void)fs;
+  /* an lte or nr source's 0 is the standard's control region; any other
+     value, and any other source, reads back as given */
+  if (!wfcell_is (src) || src->control_symbols != 0
+      || (src->standard != WFOFDM_STD_LTE && src->standard != WFOFDM_STD_NR))
+    return src->control_symbols;
+  return (int)dp_cellular_control_symbols_default (src->standard - 1);
 }
 
 int

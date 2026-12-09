@@ -769,7 +769,8 @@ metavar = "N"
 help_section = "OFDM"
 type = "int"
 default = "0"
-doc = "For type=ofdm with standard lte or nr: OFDM symbols of control region at the start of each subframe (LTE) or slot (NR), 1 to 3, carried as QPSK stand-ins; 0 (the default) is LTE's 2 or NR's 1. Refused on any other source but 0."
+get_fn = "dp_wfm_source_control_symbols"
+doc = "For type=ofdm with standard lte or nr: OFDM symbols of control region at the start of each subframe (LTE) or slot (NR), 1 to 3, carried as QPSK stand-ins; 0 (the default) is LTE's 2 or NR's 1. A Synth reads, and a record holds, the resolved value, never 0. Refused on any other source but 0."
 
 [[module.wfm_compose.source.fields]]
 name = "mac_header"

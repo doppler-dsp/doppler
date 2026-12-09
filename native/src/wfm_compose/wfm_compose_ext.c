@@ -4119,10 +4119,16 @@ Synth_set_cell_id (SynthObject *self, PyObject *value, void *closure)
   return 0;
 }
 static PyObject *
+Synth_read_control_symbols (SynthObject *self, double fs)
+{
+  return PyLong_FromLong (
+      (long)dp_wfm_source_control_symbols (&self->src, fs));
+}
+static PyObject *
 Synth_get_control_symbols (SynthObject *self, void *closure)
 {
   (void)closure;
-  return PyLong_FromLong ((long)self->src.control_symbols);
+  return Synth_read_control_symbols (self, self->fs);
 }
 static int
 Synth_set_control_symbols (SynthObject *self, PyObject *value, void *closure)
@@ -4547,7 +4553,11 @@ static PyGetSetDef Synth_getset[] = {
     "n_fft a multiple of 128 holding them, and unset it is the smallest power "
     "of two that does (30.72 MHz at 20 MHz); window unset is none. Refused "
     "beside wlan, code_rate, scrambler_init, mac, mac_header, gap and bpsk. "
-    "With no data source it sends one radio frame of the PN15 m-sequence.\n",
+    "With no data source it sends one radio frame of the PN15 m-sequence. Set "
+    "on a live ofdm source, moving to lte or nr returns code_rate to auto "
+    "(the carrier is uncoded), and moving back to auto is refused while the "
+    "constellation is given without a code_rate "
+    "(dp_wfm_source_set_standard).\n",
     NULL },
   { "cell_id", (getter)Synth_get_cell_id, (setter)Synth_set_cell_id,
     "For type=ofdm with standard lte or nr: N_ID^cell, LTE 0 to 503, NR 0 to "
@@ -4558,8 +4568,9 @@ static PyGetSetDef Synth_getset[] = {
     (setter)Synth_set_control_symbols,
     "For type=ofdm with standard lte or nr: OFDM symbols of control region at "
     "the start of each subframe (LTE) or slot (NR), 1 to 3, carried as QPSK "
-    "stand-ins; 0 (the default) is LTE's 2 or NR's 1. Refused on any other "
-    "source but 0.\n",
+    "stand-ins; 0 (the default) is LTE's 2 or NR's 1. A Synth reads, and a "
+    "record holds, the resolved value, never 0. Refused on any other source "
+    "but 0.\n",
     NULL },
   { "mac_header", (getter)Synth_get_mac_header, (setter)Synth_set_mac_header,
     "For type=ofdm with mac=data: the MAC header, 24 or 30 octets (a data "
@@ -5331,7 +5342,13 @@ static PyTypeObject SynthType = {
       "    is none. Refused beside wlan, code_rate, scrambler_init, mac,\n"
       "    mac_header, gap and bpsk. With no data source it sends one radio "
       "frame\n"
-      "    of the PN15 m-sequence.\n"
+      "    of the PN15 m-sequence. Set on a live ofdm source, moving to lte "
+      "or nr\n"
+      "    returns code_rate to auto (the carrier is uncoded), and moving "
+      "back to\n"
+      "    auto is refused while the constellation is given without a "
+      "code_rate\n"
+      "    (dp_wfm_source_set_standard).\n"
       "    One of ``\"auto\"``, ``\"lte\"``, ``\"nr\"``.\n"
       "cell_id : int, default 0\n"
       "    For type=ofdm with standard lte or nr: N_ID^cell, LTE 0 to 503, NR "
@@ -5344,9 +5361,11 @@ static PyTypeObject SynthType = {
       "region\n"
       "    at the start of each subframe (LTE) or slot (NR), 1 to 3, carried "
       "as\n"
-      "    QPSK stand-ins; 0 (the default) is LTE's 2 or NR's 1. Refused on "
-      "any\n"
-      "    other source but 0.\n"
+      "    QPSK stand-ins; 0 (the default) is LTE's 2 or NR's 1. A Synth "
+      "reads,\n"
+      "    and a record holds, the resolved value, never 0. Refused on any "
+      "other\n"
+      "    source but 0.\n"
       "mac_header : bytes | None, default None\n"
       "    For type=ofdm with mac=data: the MAC header, 24 or 30 octets (a "
       "data\n"
@@ -7237,6 +7256,8 @@ Segment_flat_control_symbols (SegmentObject *self, void *closure)
       return NULL;
     }
   PyObject *_it = PyList_GET_ITEM (self->sources, 0);
+  if (PyObject_TypeCheck (_it, &SynthType))
+    return Synth_read_control_symbols ((SynthObject *)_it, self->fs);
   return PyObject_GetAttrString (_it, "control_symbols");
 }
 static PyObject *
@@ -7633,7 +7654,11 @@ static PyGetSetDef Segment_getset[] = {
     "n_fft a multiple of 128 holding them, and unset it is the smallest power "
     "of two that does (30.72 MHz at 20 MHz); window unset is none. Refused "
     "beside wlan, code_rate, scrambler_init, mac, mac_header, gap and bpsk. "
-    "With no data source it sends one radio frame of the PN15 m-sequence.\n",
+    "With no data source it sends one radio frame of the PN15 m-sequence. Set "
+    "on a live ofdm source, moving to lte or nr returns code_rate to auto "
+    "(the carrier is uncoded), and moving back to auto is refused while the "
+    "constellation is given without a code_rate "
+    "(dp_wfm_source_set_standard).\n",
     NULL },
   { "cell_id", (getter)Segment_flat_cell_id, NULL,
     "For type=ofdm with standard lte or nr: N_ID^cell, LTE 0 to 503, NR 0 to "
@@ -7643,8 +7668,9 @@ static PyGetSetDef Segment_getset[] = {
   { "control_symbols", (getter)Segment_flat_control_symbols, NULL,
     "For type=ofdm with standard lte or nr: OFDM symbols of control region at "
     "the start of each subframe (LTE) or slot (NR), 1 to 3, carried as QPSK "
-    "stand-ins; 0 (the default) is LTE's 2 or NR's 1. Refused on any other "
-    "source but 0.\n",
+    "stand-ins; 0 (the default) is LTE's 2 or NR's 1. A Synth reads, and a "
+    "record holds, the resolved value, never 0. Refused on any other source "
+    "but 0.\n",
     NULL },
   { "mac_header", (getter)Segment_flat_mac_header, NULL,
     "For type=ofdm with mac=data: the MAC header, 24 or 30 octets (a data "
@@ -8135,7 +8161,13 @@ static PyTypeObject SegmentType = {
       "    is none. Refused beside wlan, code_rate, scrambler_init, mac,\n"
       "    mac_header, gap and bpsk. With no data source it sends one radio "
       "frame\n"
-      "    of the PN15 m-sequence.\n"
+      "    of the PN15 m-sequence. Set on a live ofdm source, moving to lte "
+      "or nr\n"
+      "    returns code_rate to auto (the carrier is uncoded), and moving "
+      "back to\n"
+      "    auto is refused while the constellation is given without a "
+      "code_rate\n"
+      "    (dp_wfm_source_set_standard).\n"
       "    One of ``\"auto\"``, ``\"lte\"``, ``\"nr\"``.\n"
       "cell_id : int, default 0\n"
       "    For type=ofdm with standard lte or nr: N_ID^cell, LTE 0 to 503, NR "
@@ -8148,9 +8180,11 @@ static PyTypeObject SegmentType = {
       "region\n"
       "    at the start of each subframe (LTE) or slot (NR), 1 to 3, carried "
       "as\n"
-      "    QPSK stand-ins; 0 (the default) is LTE's 2 or NR's 1. Refused on "
-      "any\n"
-      "    other source but 0.\n"
+      "    QPSK stand-ins; 0 (the default) is LTE's 2 or NR's 1. A Synth "
+      "reads,\n"
+      "    and a record holds, the resolved value, never 0. Refused on any "
+      "other\n"
+      "    source but 0.\n"
       "mac_header : bytes | None, default None\n"
       "    For type=ofdm with mac=data: the MAC header, 24 or 30 octets (a "
       "data\n"

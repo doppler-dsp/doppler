@@ -1930,6 +1930,11 @@ test_cell_defaults_resolve (void)
   DP_CHECK (dp_wfm_source_code_rate (&s, 0.0) == WLAN_CODE_AUTO);
   DP_CHECK (dp_wfm_source_mac (&s, 0.0) == WLAN_MAC_AUTO);
   DP_CHECK (dp_wfm_source_window (&s, CELL_FS) == 0u);
+  /* the control region reads, and the defaults hold, LTE's 2; NR's is 1 */
+  DP_CHECK (dp_wfm_source_control_symbols (&s, 0.0) == 2);
+  wfm_source_t nr = s;
+  nr.standard     = CELLULAR_NR + 1;
+  DP_CHECK (dp_wfm_source_control_symbols (&nr, 0.0) == 1);
   dp_cellular_state_t *d = dp_cellular_create (
       CELLULAR_LTE, 6u, 0u, CELLULAR_QAM64, 0u, 0u, 0u, NULL);
   DP_REQUIRE (d);
@@ -1946,6 +1951,7 @@ test_cell_defaults_resolve (void)
   DP_CHECK (out.fill.kind == WFM_SEQ_PN && out.fill.len == 32767u
             && out.fill.reg_bits == 15u);
   DP_CHECK (out.constellation == 3);
+  DP_CHECK (out.control_symbols == 2);
   /* the zero-config source renders the Downlink's frame of the PN15
      m-sequence, data_bits long */
   const wfm_seq_t pn

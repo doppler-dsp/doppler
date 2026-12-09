@@ -62,6 +62,7 @@ _LTE and NR downlink carriers as layouts over the OFDM modulator, and 3GPP's pse
 
 | Type | Name |
 | ---: | :--- |
+|  uint32\_t | [**dp\_cellular\_control\_symbols\_default**](#function-dp_cellular_control_symbols_default) (int standard) <br>_The control region_ [_**dp\_cellular\_create()**_](cellular__core_8h.md#function-dp_cellular_create) _takes when given_`control_symbols = 0` _: LTE's 2 OFDM symbols a subframe, NR's 1 a slot. C only._ |
 |  [**dp\_cellular\_state\_t**](structdp__cellular__state__t.md) \* | [**dp\_cellular\_create**](#function-dp_cellular_create) (int standard, uint32\_t n\_rb, uint32\_t cell\_id, int constellation, uint32\_t n\_fft, uint32\_t control\_symbols, uint32\_t window, const char \*\* why) <br>_Create a Downlink: one radio frame's layout for a standard and a cell, built onto its own Ofdm._  |
 |  void | [**dp\_cellular\_destroy**](#function-dp_cellular_destroy) ([**dp\_cellular\_state\_t**](structdp__cellular__state__t.md) \* state) <br>_Destroy a Downlink and release its layout._  |
 |  int64\_t | [**dp\_cellular\_frame**](#function-dp_cellular_frame) ([**dp\_cellular\_state\_t**](structdp__cellular__state__t.md) \* state, const uint8\_t \* in, size\_t n\_in, float \_Complex \* out, size\_t max\_out, const char \*\* why) <br>_Render one radio frame from its payload bits._  |
@@ -200,6 +201,40 @@ main (void)
     
 ## Public Functions Documentation
 
+
+
+
+### function dp\_cellular\_control\_symbols\_default 
+
+_The control region_ [_**dp\_cellular\_create()**_](cellular__core_8h.md#function-dp_cellular_create) _takes when given_`control_symbols = 0` _: LTE's 2 OFDM symbols a subframe, NR's 1 a slot. C only._
+```C++
+uint32_t dp_cellular_control_symbols_default (
+    int standard
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `standard` CELLULAR\_LTE or CELLULAR\_NR; another is read as NR. 
+
+
+
+**Returns:**
+
+2 for LTE, 1 for NR. 
+
+
+
+
+
+        
+
+<hr>
 
 
 

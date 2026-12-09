@@ -243,6 +243,16 @@ uint32_t dp_cellular_n_rb_for_bandwidth(int standard, double bandwidth);
 uint32_t dp_cellular_n_fft_default(int standard, uint32_t n_rb);
 
 /**
+ * @brief The control region dp_cellular_create() takes when given
+ *        `control_symbols = 0`: LTE's 2 OFDM symbols a subframe, NR's 1 a
+ *        slot. C only.
+ *
+ * @param standard  CELLULAR_LTE or CELLULAR_NR; another is read as NR.
+ * @return 2 for LTE, 1 for NR.
+ */
+uint32_t dp_cellular_control_symbols_default(int standard);
+
+/**
  * @brief Destroy a Downlink and release its layout.
  * @param state  May be NULL.
  */

@@ -306,26 +306,29 @@ A pin in section 7 holds the code to this page's reading, not to the
 printed standard; checking a reading against the printed standard is
 [#3615](https://github.com/doppler-dsp/doppler/issues/3615).
 
-| number                                                                                                      | clause                       | in `~/refs`                                                          |
-| ----------------------------------------------------------------------------------------------------------- | ---------------------------- | -------------------------------------------------------------------- |
-| `c(n)`: Nc = 1600, both recurrences, `x1` init, `c_init = sum x2(i) 2^i`                                    | 36.211 7.2; 38.211 5.2.1     | Nc in 38.211's text; recurrences: equation; not in the text          |
-| CRS `r(m)`, `c_init`, mapping, `v`, `v_shift`, `m'`                                                         | 36.211 6.10.1.1-2            | equation; not in the text                                            |
-| N_RB^min,DL = 6, N_RB^max,DL = 110                                                                          | 36.211 6.2.1                 | equation; not in the text                                            |
-| LTE PSS roots 25/29/34, two segments, position, reserved REs                                                | 36.211 6.11.1                | roots: text (Table 6.11.1.1-1); the rest: equation; not in the text  |
-| LTE PBCH position                                                                                           | 36.211 6.6.4                 | equation; not in the text                                            |
-| LTE DC not occupied                                                                                         | 36.211 6.12                  | equation; not in the text                                            |
-| LTE CP 160/144 at 2048                                                                                      | 36.211 Table 6.12-1          | table cells are embedded; not in the text                            |
-| LTE N_RB 6/15/25/50/75/100 at 1.4/3/5/10/15/20 MHz                                                          | 36.101 Table 5.6-1           | text                                                                 |
-| DM-RS `c_init`, type 1 mapping                                                                              | 38.211 7.4.1.1               | equation; not in the text                                            |
-| NR PSS m-sequence and shift                                                                                 | 38.211 7.4.2.2.1             | equation; not in the text                                            |
-| SS/PBCH block layout                                                                                        | 38.211 Table 7.4.3.1-1       | 4 symbols: text; the table's cells: equation; not in the text        |
-| SSB Case A first symbols 2, 8                                                                               | 38.213 4.1                   | **not in `~/refs`**                                                  |
-| NR DC occupied                                                                                              | 38.211 5.3.1                 | equation; not in the text                                            |
-| N_u = 2048 kappa 2^-mu; N_CP = 144 kappa 2^-mu + 16 kappa at l = 0 or 7 2^mu, else 144 kappa 2^-mu (normal) | 38.211 5.3.1                 | equation; not in the text                                            |
-| NR N_RB at 15 kHz: 15/25/35/52/79/106/133/160/188/216/242/270 at 3/5/7/10/15/20/25/30/35/40/45/50 MHz       | 38.101-1 Table 5.3.2-1       | text                                                                 |
-| LTE control region 1..3 above 10 RB, 2..4 at 10 or fewer                                                    | 36.211 Table 6.7-1           | values: text; the column conditions: equation, read from the `.docx` |
-| NR CORESET 1..3 symbols                                                                                     | 38.211 7.3.2.2               | text                                                                 |
-| Control region defaults (LTE 2, NR 1)                                                                       | a choice, not the standard's | n/a                                                                  |
+| number                                                                                                      | clause                                             | in `~/refs`                                                          |
+| ----------------------------------------------------------------------------------------------------------- | -------------------------------------------------- | -------------------------------------------------------------------- |
+| `c(n)`: Nc = 1600, both recurrences, `x1` init, `c_init = sum x2(i) 2^i`                                    | 36.211 7.2; 38.211 5.2.1                           | Nc in 38.211's text; recurrences: equation; not in the text          |
+| CRS `r(m)`, `c_init`, mapping, `v`, `v_shift`, `m'`                                                         | 36.211 6.10.1.1-2                                  | equation; not in the text                                            |
+| N_RB^min,DL = 6, N_RB^max,DL = 110                                                                          | 36.211 6.2.1                                       | equation; not in the text                                            |
+| LTE PSS roots 25/29/34, two segments, position, reserved REs                                                | 36.211 6.11.1                                      | roots: text (Table 6.11.1.1-1); the rest: equation; not in the text  |
+| LTE PBCH position                                                                                           | 36.211 6.6.4                                       | equation; not in the text                                            |
+| LTE DC not occupied                                                                                         | 36.211 6.12                                        | equation; not in the text                                            |
+| N_ID^cell 0..503 (LTE), 0..1007 (NR)                                                                        | 36.211 6.11; 38.211 7.4.2.1                        | text                                                                 |
+| LTE SSS: symbol 5 of slots 0 and 10, the central 62, 5 reserved a side                                      | 36.211 6.11.2.2                                    | the mapping: equation; not in the text                               |
+| 15 kHz; 14 symbols a 1 ms subframe, 140 a radio frame                                                       | 36.211 Table 6.2.3-1; 38.211 Tables 4.2-1, 4.3.2-1 | table titles: text; cells: not checked                               |
+| LTE CP 160/144 at 2048                                                                                      | 36.211 Table 6.12-1                                | table cells are embedded; not in the text                            |
+| LTE N_RB 6/15/25/50/75/100 at 1.4/3/5/10/15/20 MHz                                                          | 36.101 Table 5.6-1                                 | text                                                                 |
+| DM-RS `c_init`, type 1 mapping                                                                              | 38.211 7.4.1.1                                     | equation; not in the text                                            |
+| NR PSS m-sequence and shift                                                                                 | 38.211 7.4.2.2.1                                   | equation; not in the text                                            |
+| SS/PBCH block layout                                                                                        | 38.211 Table 7.4.3.1-1                             | 4 symbols: text; the table's cells: equation; not in the text        |
+| SSB Case A first symbols 2, 8                                                                               | 38.213 4.1                                         | **not in `~/refs`**                                                  |
+| NR DC occupied                                                                                              | 38.211 5.3.1                                       | equation; not in the text                                            |
+| N_u = 2048 kappa 2^-mu; N_CP = 144 kappa 2^-mu + 16 kappa at l = 0 or 7 2^mu, else 144 kappa 2^-mu (normal) | 38.211 5.3.1                                       | equation; not in the text                                            |
+| NR N_RB at 15 kHz: 15/25/35/52/79/106/133/160/188/216/242/270 at 3/5/7/10/15/20/25/30/35/40/45/50 MHz       | 38.101-1 Table 5.3.2-1                             | text                                                                 |
+| LTE control region 1..3 above 10 RB, 2..4 at 10 or fewer                                                    | 36.211 Table 6.7-1                                 | values: text; the column conditions: equation, read from the `.docx` |
+| NR CORESET 1..3 symbols                                                                                     | 38.211 7.3.2.2                                     | text                                                                 |
+| Control region defaults (LTE 2, NR 1)                                                                       | a choice, not the standard's                       | n/a                                                                  |
 
 ## 9. Unknowns
 

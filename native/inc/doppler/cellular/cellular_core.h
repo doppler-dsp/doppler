@@ -109,7 +109,10 @@ extern "C" {
 /** @brief `constellation`: 256-QAM, 8 bits an element. */
 #define CELLULAR_QAM256 3
 
-/** @brief OFDM symbols in a radio frame: 10 ms at 15 kHz, normal prefix. */
+/** @brief OFDM symbols in a radio frame: 10 ms at 15 kHz, normal prefix.
+ *  14 a 1 ms subframe: LTE's 7 a slot (TS 36.211 Table 6.2.3-1, at its
+ *  15 kHz), NR's 14 a slot of 1 ms at mu = 0 (TS 38.211 Tables 4.2-1 and
+ *  4.3.2-1). */
 #define CELLULAR_N_SYM 140u
 
 /** @brief A resource element that takes payload at `constellation`. */

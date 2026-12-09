@@ -109,7 +109,7 @@ _LTE and NR downlink carriers as layouts over the OFDM modulator, and 3GPP's pse
 | define  | [**CELLULAR\_GOLD\_NC**](cellular__core_8h.md#define-cellular_gold_nc)  `1600u`<br>_The outputs 3GPP's pseudo-random sequence discards:_ `Nc = 1600` _(TS 36.211 7.2, TS 38.211 5.2.1)._ |
 | define  | [**CELLULAR\_LTE**](cellular__core_8h.md#define-cellular_lte)  `0`<br>`standard` _: LTE, TS 36.211._ |
 | define  | [**CELLULAR\_NR**](cellular__core_8h.md#define-cellular_nr)  `1`<br>`standard` _: NR at 15 kHz, normal prefix, TS 38.211._ |
-| define  | [**CELLULAR\_N\_SYM**](cellular__core_8h.md#define-cellular_n_sym)  `140u`<br>_OFDM symbols in a radio frame: 10 ms at 15 kHz, normal prefix._  |
+| define  | [**CELLULAR\_N\_SYM**](cellular__core_8h.md#define-cellular_n_sym)  `140u`<br>_OFDM symbols in a radio frame: 10 ms at 15 kHz, normal prefix. 14 a 1 ms subframe: LTE's 7 a slot (TS 36.211 Table 6.2.3-1, at its 15 kHz), NR's 14 a slot of 1 ms at mu = 0 (TS 38.211 Tables 4.2-1 and 4.3.2-1)._  |
 | define  | [**CELLULAR\_QAM16**](cellular__core_8h.md#define-cellular_qam16)  `1`<br>`constellation` _: 16-QAM, 4 bits an element._ |
 | define  | [**CELLULAR\_QAM256**](cellular__core_8h.md#define-cellular_qam256)  `3`<br>`constellation` _: 256-QAM, 8 bits an element._ |
 | define  | [**CELLULAR\_QAM64**](cellular__core_8h.md#define-cellular_qam64)  `2`<br>`constellation` _: 64-QAM, 6 bits an element._ |
@@ -872,7 +872,7 @@ _The outputs 3GPP's pseudo-random sequence discards:_ `Nc = 1600` _(TS 36.211 7.
 
 ### define CELLULAR\_N\_SYM 
 
-_OFDM symbols in a radio frame: 10 ms at 15 kHz, normal prefix._ 
+_OFDM symbols in a radio frame: 10 ms at 15 kHz, normal prefix. 14 a 1 ms subframe: LTE's 7 a slot (TS 36.211 Table 6.2.3-1, at its 15 kHz), NR's 14 a slot of 1 ms at mu = 0 (TS 38.211 Tables 4.2-1 and 4.3.2-1)._ 
 ```C++
 #define CELLULAR_N_SYM `140u`
 ```

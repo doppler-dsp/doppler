@@ -1732,6 +1732,79 @@ test_a_source_attached_after_the_end_starts_with_no_tail (void)
   return 0;
 }
 
+/* At a frame boundary with the source (or the renderer) detached, the
+   data ends at the next draw, so the spent frame's tail is never played:
+   the synth serializes, as one with no overlap does, and a source attached
+   again on both sides starts with no tail. */
+static int
+test_a_detached_boundary_serializes_and_resumes (void)
+{
+  for (int which = 0; which < 2; which++)
+    {
+      rend_t                ra = { .key = 7, .refuse_at = -1 }, rb = ra;
+      bit_src_t             sa = { .counter = 0 }, sb = sa;
+      dp_wfm_synth_state_t *a = make_synth_ov (&ra, &sa, OV);
+      dp_wfm_synth_state_t *b = make_synth_ov (&rb, &sb, OV);
+      float _Complex x[2 * N_OUT], y[2 * N_OUT];
+      dp_wfm_synth_steps (a, x, N_OUT); /* exactly one frame: a boundary */
+      /* b at a boundary too (its own frame in play would refuse a
+         restore with nothing attached), and holding frame 1's tail */
+      dp_wfm_synth_steps (b, y, 2 * N_OUT);
+      if (which == 0)
+        {
+          DP_REQUIRE (dp_wfm_synth_set_refill (a, NULL, NULL, NULL) == 0);
+          DP_REQUIRE (dp_wfm_synth_set_refill (b, NULL, NULL, NULL) == 0);
+        }
+      else
+        {
+          DP_REQUIRE (dp_wfm_synth_attach_frames (a, NULL, NULL, NULL, 0, 0)
+                      == 0);
+          DP_REQUIRE (dp_wfm_synth_attach_frames (b, NULL, NULL, NULL, 0, 0)
+                      == 0);
+        }
+      const size_t nbytes = dp_wfm_synth_state_bytes (a);
+      if (nbytes == 0)
+        DP_TEST_ERR ("%s detached at a boundary: state_bytes 0, refusal "
+                     "\"%s\"",
+                     which ? "renderer" : "source",
+                     dp_wfm_synth_state_refusal (a));
+      DP_CHECK (nbytes > 0);
+      if (nbytes)
+        {
+          void *blob = malloc (nbytes);
+          DP_REQUIRE (blob != NULL);
+          dp_wfm_synth_get_state (a, blob);
+          DP_CHECK (dp_wfm_synth_set_state (b, blob) == DP_OK);
+          free (blob);
+        }
+      if (which == 0)
+        {
+          /* the same source, from where a's stopped, attached on both */
+          bit_src_t na = sa, nb = sa;
+          DP_REQUIRE (dp_wfm_synth_set_refill (a, src_refill, &na, NULL) == 0);
+          DP_REQUIRE (dp_wfm_synth_set_refill (b, src_refill, &nb, NULL) == 0);
+          dp_wfm_synth_steps (a, x, N_OUT);
+          dp_wfm_synth_steps (b, y, N_OUT);
+          DP_CHECK (memcmp (x, y, N_OUT * sizeof *x) == 0);
+          /* frame 1 starts with no tail: as it renders alone */
+          int alone = 1;
+          for (size_t i = 0; i < N_OUT; i++)
+            alone &= x[i] == expect_ov (N_OUT + i, 0, 7);
+          DP_CHECK (alone);
+        }
+      else
+        {
+          /* no renderer: silence on both */
+          dp_wfm_synth_steps (a, x, N_OUT);
+          dp_wfm_synth_steps (b, y, N_OUT);
+          DP_CHECK (memcmp (x, y, N_OUT * sizeof *x) == 0);
+        }
+      dp_wfm_synth_destroy (a);
+      dp_wfm_synth_destroy (b);
+    }
+  return 0;
+}
+
 static int
 test_the_overlap_setter_refuses_what_it_cannot_honor (void)
 {
@@ -1802,6 +1875,7 @@ main (void)
   rc |= test_the_overlap_setter_refuses_what_it_cannot_honor ();
   rc |= test_a_restore_into_a_played_synth_leaves_no_stale_tail ();
   rc |= test_a_source_attached_after_the_end_starts_with_no_tail ();
+  rc |= test_a_detached_boundary_serializes_and_resumes ();
   if (rc)
     return 1;
   DP_TEST_END ("wfm_synth_frames");

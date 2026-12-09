@@ -254,6 +254,8 @@ const char *dp_wfm_source_ofdm_defaults(const wfm_source_t *src, double fs,
 
 int dp_wfm_source_constellation(const wfm_source_t *src, double fs);
 
+int dp_wfm_source_control_symbols(const wfm_source_t *src, double fs);
+
 int dp_wfm_source_code_rate(const wfm_source_t *src, double fs);
 
 const char *dp_wfm_source_set_constellation(wfm_source_t *src,

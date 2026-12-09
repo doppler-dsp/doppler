@@ -140,6 +140,7 @@ _Multi-segment waveform composer (Phase B)._ [More...](#detailed-description)
 |  int | [**dp\_wfm\_source\_code\_rate**](#function-dp_wfm_source_code_rate) (const [**wfm\_source\_t**](structwfm__source__t.md) \* src, double fs) <br>_The code-rate index an ofdm source renders with, never_ `auto` _: the_`get_fn` _behind a Synth's_`code_rate` _, as_[_**dp\_wfm\_source\_constellation()**_](wfm__compose_8h.md#function-dp_wfm_source_constellation) _is for its constellation._ |
 |  int | [**dp\_wfm\_source\_common\_frame**](#function-dp_wfm_source_common_frame) (const [**wfm\_source\_t**](structwfm__source__t.md) \* src, const [**wfm\_seq\_t**](structwfm__seq__t.md) \* sync, int crc, [**wfm\_frame\_desc\_t**](structwfm__frame__desc__t.md) \* d) <br>_The common frame as a description:_ `[preamble x reps | sync | data | crc]` _, built by the ONE function that builds it._ |
 |  int | [**dp\_wfm\_source\_constellation**](#function-dp_wfm_source_constellation) (const [**wfm\_source\_t**](structwfm__source__t.md) \* src, double fs) <br>_The constellation index an ofdm source renders with, at_ `fs:` _the_`get_fn` _behind a Synth's_`constellation` _, so it reads the resolved value (the pair_`wlan` _names, or the default's), never_`auto` _._ |
+|  int | [**dp\_wfm\_source\_control\_symbols**](#function-dp_wfm_source_control_symbols) (const [**wfm\_source\_t**](structwfm__source__t.md) \* src, double fs) <br>_An ofdm source's control region as it renders: the_ `get_fn` _behind a Synth's_`control_symbols` _._ |
 |  size\_t | [**dp\_wfm\_source\_crc\_refuse\_text**](#function-dp_wfm_source_crc_refuse_text) (const char \* text, uint8\_t \* out, size\_t max\_out, const char \*\* why) <br>_Refuse text for the retired_ `crc=` _: a CRC is a stage of the frame description._ |
 |  double | [**dp\_wfm\_source\_create\_snr**](#function-dp_wfm_source_create_snr) (const [**wfm\_source\_t**](structwfm__source__t.md) \* src, double fs, double snr, int \* snr\_mode) <br>_Resolve a source's (snr, snr\_mode) into the pair to hand to_ `dp_wfm_synth_create()` _._ |
 |  size\_t | [**dp\_wfm\_source\_data\_bits**](#function-dp_wfm_source_data_bits) (const [**wfm\_source\_t**](structwfm__source__t.md) \* src, double fs, uint8\_t \* out, size\_t max) <br>_As_ [_**dp\_wfm\_source\_acq\_code\_bits()**_](wfm__compose_8h.md#function-dp_wfm_source_acq_code_bits) _, for_`data` _._ |
@@ -2766,6 +2767,42 @@ int dp_wfm_source_constellation (
 **Returns:**
 
 The index, or the stored value when the rate does not resolve (a source whose build is then refused naming why). 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_wfm\_source\_control\_symbols 
+
+_An ofdm source's control region as it renders: the_ `get_fn` _behind a Synth's_`control_symbols` _._
+```C++
+int dp_wfm_source_control_symbols (
+    const wfm_source_t * src,
+    double fs
+) 
+```
+
+
+
+An lte or nr source given 0 reads the standard's region, [**dp\_cellular\_control\_symbols\_default()**](cellular__core_8h.md#function-dp_cellular_control_symbols_default): 2 for LTE, 1 for NR. Any other value, and any other source, reads back as given. 
+
+**Parameters:**
+
+
+* `src` The source. 
+* `fs` Unused; the signature every `get_fn` shares. 
+
+
+
+**Returns:**
+
+The control region in OFDM symbols, or the value given. 
 
 
 

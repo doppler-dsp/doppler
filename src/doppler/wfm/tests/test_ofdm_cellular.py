@@ -126,6 +126,9 @@ def test_an_unset_option_reads_what_it_resolved_to():
     assert s.fs == 30.72e6  # n_fft 2048 at 106 RB, the default 20 MHz
     assert s.constellation == "qam64"
     assert s.window == 0
+    # the control region resolved: NR's 1, LTE's 2
+    assert s.control_symbols == 1
+    assert Synth(type="ofdm", standard="lte").control_symbols == 2
     # no code, no MAC: what was given, auto
     assert s.code_rate == "auto"
     assert s.mac == "auto"
@@ -206,3 +209,35 @@ def test_a_standard_set_after_a_constellation_builds():
     np.testing.assert_array_equal(
         got, d.frame(field_bits(f"pn:{d.data_bits}:15"))
     )
+
+
+@pytest.mark.parametrize("name", CARRIERS)
+def test_a_written_record_replays_sample_for_sample(name, tmp_path):
+    """wfmgen's --record of a zero-config carrier, fed back by --from-file,
+    renders the same bytes; the record holds the resolved values (the
+    control region among them), and an edit to one of them is read (the
+    control)."""
+    src, _ = CARRIERS[name]
+    rec = tmp_path / "rec.json"
+    p, first = _cli(
+        [*_flags({"type": "ofdm", "snr": 100.0, **src}), "--record", str(rec)],
+        tmp_path,
+    )
+    assert p.returncode == 0, p.stderr
+    a = first.read_bytes()
+    seg = json.loads(rec.read_text(encoding="utf-8"))["segments"][0]
+    assert seg["control_symbols"] == (2 if name == "lte" else 1)
+    p, again = _cli(["--from-file", str(rec)], tmp_path)
+    assert p.returncode == 0, p.stderr
+    assert again.read_bytes() == a
+    # the control: another control region is another frame (and another
+    # data_bits, so data_len returns to 0, which is that count)
+    seg["control_symbols"] = 3
+    seg["data_len"] = 0
+    edited = tmp_path / "edited.json"
+    doc = json.loads(rec.read_text(encoding="utf-8"))
+    doc["segments"][0] = seg
+    edited.write_text(json.dumps(doc), encoding="utf-8")
+    p, other = _cli(["--from-file", str(edited)], tmp_path)
+    assert p.returncode == 0, p.stderr
+    assert other.read_bytes() != a

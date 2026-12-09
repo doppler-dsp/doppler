@@ -550,11 +550,12 @@ typedef struct {
                             LTE 0 to 503, NR 0 to 1007; it selects the
                             reference signal and the primary sync signal's
                             root. Refused on any other source but 0. */
-    int control_symbols; /**< For type=ofdm with standard lte or nr: OFDM symbols
-                            of control region at the start of each subframe
-                            (LTE) or slot (NR), 1 to 3, carried as QPSK
-                            stand-ins; 0 (the default) is LTE's 2 or NR's 1.
-                            Refused on any other source but 0. */
+    int control_symbols; /**< For type=ofdm with standard lte or nr: OFDM
+                            symbols of control region at the start of each
+                            subframe (LTE) or slot (NR), 1 to 3, carried as
+                            QPSK stand-ins; 0 (the default) is LTE's 2 or NR's
+                            1. A Synth reads, and a record holds, the resolved
+                            value, never 0. Refused on any other source but 0. */
     wfm_seq_t mac_header; /**< For type=ofdm with mac=data: the MAC header, 24 or
                             30 octets (a data frame's header). A Field of whole
                             octets on the command line and in a scene, where a
@@ -1194,6 +1195,19 @@ const char *dp_wfm_source_ofdm_defaults(const wfm_source_t *src, double fs,
  *         (a source whose build is then refused naming why).
  */
 int dp_wfm_source_constellation(const wfm_source_t *src, double fs);
+
+/**
+ * @brief An ofdm source's control region as it renders: the `get_fn`
+ *        behind a Synth's `control_symbols`.
+ *
+ * An lte or nr source given 0 reads the standard's region,
+ * dp_cellular_control_symbols_default(): 2 for LTE, 1 for NR. Any other
+ * value, and any other source, reads back as given.
+ * @param src  The source.
+ * @param fs   Unused; the signature every `get_fn` shares.
+ * @return The control region in OFDM symbols, or the value given.
+ */
+int dp_wfm_source_control_symbols(const wfm_source_t *src, double fs);
 
 /**
  * @brief The code-rate index an ofdm source renders with, never `auto`: the

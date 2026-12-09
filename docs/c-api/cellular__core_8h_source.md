@@ -61,6 +61,8 @@ uint32_t dp_cellular_n_rb_for_bandwidth(int standard, double bandwidth);
 
 uint32_t dp_cellular_n_fft_default(int standard, uint32_t n_rb);
 
+uint32_t dp_cellular_control_symbols_default(int standard);
+
 void dp_cellular_destroy(dp_cellular_state_t *state);
 
 void dp_cellular_reset(dp_cellular_state_t *state);

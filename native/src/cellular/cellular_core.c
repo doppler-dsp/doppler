@@ -248,6 +248,12 @@ cell_n_fft_need (int standard, uint32_t n_rb)
 }
 
 uint32_t
+dp_cellular_control_symbols_default (int standard)
+{
+  return standard == CELLULAR_LTE ? 2u : 1u;
+}
+
+uint32_t
 dp_cellular_n_fft_default (int standard, uint32_t n_rb)
 {
   const uint64_t need  = cell_n_fft_need (standard, n_rb);
@@ -342,7 +348,7 @@ dp_cellular_create (int standard, uint32_t n_rb, uint32_t cell_id,
       return NULL;
     }
   if (control_symbols == 0u)
-    control_symbols = lte ? 2u : 1u;
+    control_symbols = dp_cellular_control_symbols_default (standard);
 
   dp_cellular_state_t *st = dp_xcalloc (1, sizeof *st);
   st->standard            = standard;

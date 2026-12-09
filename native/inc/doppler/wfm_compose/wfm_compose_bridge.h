@@ -84,6 +84,9 @@ size_t dp_wfm_source_window(const wfm_source_t *, double);
 /* Read source field `mac` at rate fs (get_fn, gh-2710). */
 int dp_wfm_source_mac(const wfm_source_t *, double);
 
+/* Read source field `control_symbols` at rate fs (get_fn, gh-2710). */
+int dp_wfm_source_control_symbols(const wfm_source_t *, double);
+
 /* Write source field `mac_header` at rate fs: at most max elements,
  * returning the count (out NULL, max 0 sizes; get_fn, gh-2718). */
 size_t dp_wfm_source_mac_header_bits(const wfm_source_t *, double, uint8_t *, size_t);

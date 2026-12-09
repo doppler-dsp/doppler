@@ -526,6 +526,7 @@ dp_ccsds_tm_rs_dual_to_conv function
 dp_ccsds_tm_rs_encode function
 dp_ccsds_tm_rs_encode_block function
 dp_ccsds_tm_rs_generator function
+dp_cellular_control_symbols_default function
 dp_cellular_create function
 dp_cellular_destroy function
 dp_cellular_frame function
@@ -1988,6 +1989,7 @@ dp_wfm_source_bits_refuse_text function
 dp_wfm_source_code_rate function
 dp_wfm_source_common_frame function
 dp_wfm_source_constellation function
+dp_wfm_source_control_symbols function
 dp_wfm_source_crc_refuse_text function
 dp_wfm_source_create_snr function
 dp_wfm_source_data_bits function

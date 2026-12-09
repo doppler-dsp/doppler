@@ -3046,6 +3046,7 @@
       "segments": [
         {
           "constellation": "qam64",
+          "control_symbols": 1,
           "data": "pn:32767:15",
           "data_len": 975806,
           "data_sent": {

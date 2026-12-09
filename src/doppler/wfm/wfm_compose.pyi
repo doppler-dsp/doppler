@@ -309,7 +309,10 @@ class Synth:
         the smallest power of two that does (30.72 MHz at 20 MHz); window unset
         is none. Refused beside wlan, code_rate, scrambler_init, mac,
         mac_header, gap and bpsk. With no data source it sends one radio frame
-        of the PN15 m-sequence.
+        of the PN15 m-sequence. Set on a live ofdm source, moving to lte or nr
+        returns code_rate to auto (the carrier is uncoded), and moving back to
+        auto is refused while the constellation is given without a code_rate
+        (dp_wfm_source_set_standard).
         One of ``"auto"``, ``"lte"``, ``"nr"``.
     cell_id : int, default 0
         For type=ofdm with standard lte or nr: N_ID^cell, LTE 0 to 503, NR 0 to
@@ -318,8 +321,9 @@ class Synth:
     control_symbols : int, default 0
         For type=ofdm with standard lte or nr: OFDM symbols of control region
         at the start of each subframe (LTE) or slot (NR), 1 to 3, carried as
-        QPSK stand-ins; 0 (the default) is LTE's 2 or NR's 1. Refused on any
-        other source but 0.
+        QPSK stand-ins; 0 (the default) is LTE's 2 or NR's 1. A Synth reads,
+        and a record holds, the resolved value, never 0. Refused on any other
+        source but 0.
     mac_header : bytes | None, default None
         For type=ofdm with mac=data: the MAC header, 24 or 30 octets (a data
         frame's header). A Field of whole octets on the command line and in a
@@ -851,7 +855,10 @@ class Segment:
         the smallest power of two that does (30.72 MHz at 20 MHz); window unset
         is none. Refused beside wlan, code_rate, scrambler_init, mac,
         mac_header, gap and bpsk. With no data source it sends one radio frame
-        of the PN15 m-sequence.
+        of the PN15 m-sequence. Set on a live ofdm source, moving to lte or nr
+        returns code_rate to auto (the carrier is uncoded), and moving back to
+        auto is refused while the constellation is given without a code_rate
+        (dp_wfm_source_set_standard).
         One of ``"auto"``, ``"lte"``, ``"nr"``.
     cell_id : int, default 0
         For type=ofdm with standard lte or nr: N_ID^cell, LTE 0 to 503, NR 0 to
@@ -860,8 +867,9 @@ class Segment:
     control_symbols : int, default 0
         For type=ofdm with standard lte or nr: OFDM symbols of control region
         at the start of each subframe (LTE) or slot (NR), 1 to 3, carried as
-        QPSK stand-ins; 0 (the default) is LTE's 2 or NR's 1. Refused on any
-        other source but 0.
+        QPSK stand-ins; 0 (the default) is LTE's 2 or NR's 1. A Synth reads,
+        and a record holds, the resolved value, never 0. Refused on any other
+        source but 0.
     mac_header : bytes | None, default None
         For type=ofdm with mac=data: the MAC header, 24 or 30 octets (a data
         frame's header). A Field of whole octets on the command line and in a

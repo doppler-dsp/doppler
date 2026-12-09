@@ -1128,7 +1128,11 @@ jobs:
     # with the same container and tree that pass on 24.04 (#3058). The
     # image pins the toolchain; this pins the one input it cannot.
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # 90, not 60: the TSan leg's ctest total read 2927 s, 3322 s and over
+    # 3430 s on three runs in one day, the same unchanged test varying 1045
+    # to 1394 s with the runner, and the third was cancelled at 60 minutes
+    # on test 193 of 199 (#3642). The suite's length is #3642's open part.
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:

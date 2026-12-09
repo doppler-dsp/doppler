@@ -19,7 +19,11 @@ prints nothing, install it once:
 It installs to `$HOME/.local/bin`; sourcing the script (the leading `.`) puts
 that on `PATH` for the current shell, and a new login shell picks it up from
 your profile. From a clone of doppler, `make install-deps` does the same
-bootstrap for you and then installs the system packages.
+bootstrap for you and then installs the system packages. It also installs
+the uv version doppler pins into `~/.local/bin`, unless the `uv` on your
+`PATH` is already that version; uv is one per machine, so other projects
+then see it too. `make install-deps INSTALL_UV_PIN=0` leaves your uv alone
+([what the build then needs](../dev/contributing/adding-a-module.md)).
 
 ## Install from a release tarball
 

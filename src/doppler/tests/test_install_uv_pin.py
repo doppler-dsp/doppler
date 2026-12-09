@@ -1,33 +1,37 @@
-"""`scripts/install-uv-pin.sh`: the one fetch of the pinned uv (#3658).
+"""The pinned uv on a dev box: `scripts/install-uv-pin.sh` and the
+`make install-deps` that runs it (#3658).
 
-`make install-deps` (through `make install-uv-pin`) and `make ci-run`'s
-container bootstrap both run it, so these cases hold both. No network is
-touched: `curl` is a stub on a PATH that holds nothing else, and the
-"installer" it serves writes a fake `uv` printing the version named in the
-URL, the way astral's versioned installer installs that version. The real
-uv on the machine is kept off PATH, because on a box at the pin it would
-make every case pass for the wrong reason (the script leaves a PATH uv at
-the pin alone).
+The script is the one fetch of the pinned uv: `make install-deps` and `make
+ci-run`'s container bootstrap both run it, so its cases hold both. The
+make-level cases run the real `make install-deps` from the repo, because
+what #3658 asks is about the target: a uv problem must not stop the system
+packages, and must still fail the target with a reason that fits it.
+
+No network is touched. `curl`, `jbx` and `sleep` are stubs that log their
+calls; the "installer" the stub curl serves writes a fake `uv` printing the
+version named in the URL, the way astral's versioned installer installs
+that version. Any real uv is kept off PATH: on a box at the pin it would
+make every case pass for the wrong reason (a PATH uv at the pin is left
+alone).
 """
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
-from typing import TYPE_CHECKING
+from pathlib import Path
 
 from doppler.tests._repo import repo_root
 
-if TYPE_CHECKING:
-    from pathlib import Path
-
-SCRIPT = repo_root(__file__) / "scripts" / "install-uv-pin.sh"
+REPO = repo_root(__file__)
+SCRIPT = REPO / "scripts" / "install-uv-pin.sh"
 PIN = "9.9.9"
 
 #: A stub `curl`: logs its call, then either fails as `curl -f` does on an
 #: error page (exit 22) or writes an installer for the URL's version.
 CURL = r"""#!/bin/sh
-echo "$*" >> "$STUB_LOG"
+echo "$*" >> "$STUB_DIR/curl.log"
 [ -n "${CURL_FAILS:-}" ] && exit 22
 url= out=
 while [ $# -gt 0 ]; do
@@ -46,61 +50,34 @@ chmod +x "\$UV_INSTALL_DIR/uv"
 EOF
 """
 
+#: Stubs that only log: the script's retry pause, and standard.mk's
+#: package install.
+LOGGER = '#!/bin/sh\necho "$*" >> "$STUB_DIR/{name}.log"\n'
 
-def _fake_uv(path: Path, version: str) -> None:
+
+def _exe(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(f'#!/bin/sh\necho "uv {version}"\n', encoding="utf-8")
+    path.write_text(text, encoding="utf-8")
     path.chmod(0o755)
 
 
-def _run(
-    tmp_path: Path, *, curl_fails: bool = False, path_uv: str | None = None
-) -> tuple[subprocess.CompletedProcess[str], Path, Path]:
-    """Run the script into tmp_path/bin with only stubs on PATH."""
+def _fake_uv(path: Path, version: str) -> None:
+    _exe(path, f'#!/bin/sh\necho "uv {version}"\n')
+
+
+def _stubs(tmp_path: Path, path_uv: str | None) -> Path:
     stubs = tmp_path / "stubs"
-    stubs.mkdir(exist_ok=True)
-    # The few tools the script runs, linked so nothing else (no real uv)
-    # is reachable.
-    for tool in (
-        "awk",
-        "cat",
-        "chmod",
-        "mkdir",
-        "mktemp",
-        "rm",
-        "sh",
-        "sleep",
-    ):
-        found = shutil.which(tool)
-        assert found, f"{tool} not on PATH"
-        link = stubs / tool
-        if not link.exists():
-            link.symlink_to(found)
-    curl = stubs / "curl"
-    curl.write_text(CURL, encoding="utf-8")
-    curl.chmod(0o755)
+    _exe(stubs / "curl", CURL)
+    for name in ("sleep", "jbx"):
+        _exe(stubs / name, LOGGER.format(name=name))
     if path_uv is not None:
         _fake_uv(stubs / "uv", path_uv)
-    log = tmp_path / "curl.log"
-    env = {
-        "PATH": str(stubs),
-        "HOME": str(tmp_path / "home"),
-        "UV_VERSION": PIN,
-        "STUB_LOG": str(log),
-    }
-    if curl_fails:
-        env["CURL_FAILS"] = "1"
-    sh = shutil.which("sh")
-    assert sh
-    bin_dir = tmp_path / "bin"
-    r = subprocess.run(
-        [sh, str(SCRIPT), str(bin_dir)],
-        capture_output=True,
-        text=True,
-        env=env,
-        check=False,
-    )
-    return r, bin_dir, log
+    return stubs
+
+
+def _log(stubs: Path, name: str) -> list[str]:
+    log = stubs / f"{name}.log"
+    return log.read_text(encoding="utf-8").splitlines() if log.exists() else []
 
 
 def _version(uv: Path) -> str:
@@ -109,15 +86,48 @@ def _version(uv: Path) -> str:
     ).stdout.split()[1]
 
 
+# ── the script ──────────────────────────────────────────────────────────────
+
+
+def _run(
+    tmp_path: Path, *, curl_fails: bool = False, path_uv: str | None = None
+) -> tuple[subprocess.CompletedProcess[str], Path, Path]:
+    """Run the script into tmp_path/bin with only the tools it needs."""
+    stubs = _stubs(tmp_path, path_uv)
+    # The few real tools the script runs, linked beside the stubs so
+    # nothing else (no real uv) is reachable.
+    for tool in ("awk", "cat", "chmod", "mkdir", "mktemp", "rm", "sh"):
+        found = shutil.which(tool)
+        assert found, f"{tool} not on PATH"
+        (stubs / tool).symlink_to(found)
+    env = {
+        "PATH": str(stubs),
+        "HOME": str(tmp_path / "home"),
+        "UV_VERSION": PIN,
+        "STUB_DIR": str(stubs),
+    }
+    if curl_fails:
+        env["CURL_FAILS"] = "1"
+    bin_dir = tmp_path / "bin"
+    r = subprocess.run(
+        [str(stubs / "sh"), str(SCRIPT), str(bin_dir)],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+    return r, bin_dir, stubs
+
+
 def test_a_wrong_version_is_replaced_with_the_pin(tmp_path: Path) -> None:
     # Failing case: swiftgo-ai9465-two's uv 0.13.13 against a 0.13.6 pin.
     _fake_uv(tmp_path / "bin" / "uv", "0.0.1")
-    r, bin_dir, log = _run(tmp_path)
+    r, bin_dir, stubs = _run(tmp_path)
     assert r.returncode == 0, r.stderr
     assert _version(bin_dir / "uv") == PIN
     # The versioned installer's path, without its host: spelled whole, the
     # uv-pin gate reads this line as an installer naming a literal.
-    assert f"/uv/{PIN}/install.sh" in log.read_text(encoding="utf-8")
+    assert f"/uv/{PIN}/install.sh" in _log(stubs, "curl")[0]
     assert "(was 0.0.1)" in r.stderr
 
 
@@ -127,28 +137,157 @@ def test_a_uv_at_the_pin_is_left_alone(tmp_path: Path) -> None:
     uv = tmp_path / "bin" / "uv"
     _fake_uv(uv, PIN)
     before = uv.stat().st_mtime_ns
-    r, _, log = _run(tmp_path)
+    r, _, stubs = _run(tmp_path)
     assert r.returncode == 0, r.stderr
-    assert not log.exists(), "fetched although uv was already the pin"
+    assert _log(stubs, "curl") == [], "fetched although uv was the pin"
     assert uv.stat().st_mtime_ns == before
     assert "left alone" in r.stderr
 
 
 def test_a_path_uv_at_the_pin_is_left_alone(tmp_path: Path) -> None:
     # CI's setup-uv puts the pin on PATH; nothing is installed beside it.
-    r, bin_dir, log = _run(tmp_path, path_uv=PIN)
+    r, bin_dir, stubs = _run(tmp_path, path_uv=PIN)
     assert r.returncode == 0, r.stderr
-    assert not log.exists()
+    assert _log(stubs, "curl") == []
     assert not (bin_dir / "uv").exists()
 
 
 def test_a_failed_fetch_exits_non_zero(tmp_path: Path) -> None:
-    # Failing case: both attempts fail, and the old uv is not reported as
-    # the pin.
+    # Failing case: both attempts fail, with one pause between them, and
+    # the old uv is not reported as the pin.
     _fake_uv(tmp_path / "bin" / "uv", "0.0.1")
-    r, bin_dir, log = _run(tmp_path, curl_fails=True)
+    r, bin_dir, stubs = _run(tmp_path, curl_fails=True)
     assert r.returncode != 0
-    calls = log.read_text(encoding="utf-8").splitlines()
-    assert len(calls) == 2, "the install is tried twice"
+    assert len(_log(stubs, "curl")) == 2, "the install is tried twice"
+    assert _log(stubs, "sleep") == ["5"]
     assert "could not be installed" in r.stderr
     assert _version(bin_dir / "uv") == "0.0.1"
+
+
+# ── make install-deps ───────────────────────────────────────────────────────
+
+
+def _path_without_uv(tmp_path: Path) -> list[str]:
+    """This PATH with every real uv hidden and every other tool kept.
+
+    A directory holding a uv (``~/.local/bin``, setup-uv's tool cache, or
+    ``/usr/bin`` for a packaged uv) is replaced by a mirror of it that
+    links everything but ``uv``/``uvx``.
+    """
+    out = []
+    for i, d in enumerate(os.environ["PATH"].split(os.pathsep)):
+        p = Path(d)
+        if not (p / "uv").exists() and not (p / "uvx").exists():
+            out.append(d)
+            continue
+        mirror = tmp_path / f"path{i}"
+        mirror.mkdir()
+        for entry in p.iterdir():
+            if entry.name not in ("uv", "uvx"):
+                (mirror / entry.name).symlink_to(entry)
+        out.append(str(mirror))
+    return out
+
+
+def _install_deps(
+    tmp_path: Path,
+    *,
+    path_uv: str | None = None,
+    pin_bin_on_path: bool = False,
+    curl_fails: bool = False,
+    extra: tuple[str, ...] = (),
+) -> tuple[subprocess.CompletedProcess[str], Path, Path]:
+    """`make install-deps` with a scratch HOME and stubbed jbx/curl/sleep."""
+    stubs = _stubs(tmp_path, path_uv)
+    home = tmp_path / "home"
+    pin_bin = home / ".local" / "bin"
+    path = [str(stubs), *_path_without_uv(tmp_path)]
+    if pin_bin_on_path:
+        path.insert(0, str(pin_bin))
+    # The outer `make test-python`'s flags and variables are not this
+    # make's: TEST_PATHS and friends would reach it through MAKEFLAGS.
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k not in ("MAKEFLAGS", "MFLAGS", "MAKELEVEL", "MAKEOVERRIDES")
+    }
+    env.update(PATH=os.pathsep.join(path), HOME=str(home), STUB_DIR=str(stubs))
+    if curl_fails:
+        env["CURL_FAILS"] = "1"
+    r = subprocess.run(
+        [
+            "make",
+            "-s",
+            "--no-print-directory",
+            "install-deps",
+            f"UV_VERSION={PIN}",
+            *extra,
+        ],
+        cwd=REPO,
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+    return r, pin_bin, stubs
+
+
+def test_install_deps_ends_at_the_pin_when_its_bin_is_on_path(
+    tmp_path: Path,
+) -> None:
+    # Negative control: the box the target is for. Packages installed,
+    # the pin fetched, and PATH resolves it.
+    r, pin_bin, stubs = _install_deps(tmp_path, pin_bin_on_path=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert _log(stubs, "jbx") == ["install-deps"]
+    assert _version(pin_bin / "uv") == PIN
+    assert "the pin" in r.stdout
+
+
+def test_a_fresh_box_without_its_bin_on_path_still_gets_its_packages(
+    tmp_path: Path,
+) -> None:
+    # Failing case: no uv at all, and ~/.local/bin not on PATH yet (Arch
+    # never adds it; Debian only at a login after it exists). The pin is
+    # installed, the packages still are, and the target fails last saying
+    # the directory is not on PATH and how to add it.
+    r, pin_bin, stubs = _install_deps(tmp_path)
+    assert r.returncode != 0
+    assert _log(stubs, "jbx") == ["install-deps"], "the packages were skipped"
+    assert _version(pin_bin / "uv") == PIN
+    assert "no uv on PATH" in r.stdout
+    assert f"{pin_bin} is not on PATH" in r.stdout
+    assert f'export PATH="{pin_bin}:$PATH"' in r.stdout
+
+
+def test_a_shadowing_uv_fails_install_deps_after_its_packages(
+    tmp_path: Path,
+) -> None:
+    # Failing case: a package manager's uv 0.0.1 comes first on PATH. The
+    # pin goes into ~/.local/bin, the packages are installed, and the
+    # target names the uv in the way.
+    r, pin_bin, stubs = _install_deps(
+        tmp_path, path_uv="0.0.1", pin_bin_on_path=False
+    )
+    assert r.returncode != 0
+    assert _log(stubs, "jbx") == ["install-deps"], "the packages were skipped"
+    assert _version(pin_bin / "uv") == PIN
+    assert f"{stubs / 'uv'} (0.0.1)" in r.stdout
+    assert f"ahead of {stubs}" in r.stdout
+
+
+def test_a_failed_fetch_does_not_stop_the_packages(tmp_path: Path) -> None:
+    # Failing case: astral unreachable. The packages are still installed;
+    # the target still fails.
+    r, _, stubs = _install_deps(tmp_path, curl_fails=True)
+    assert r.returncode != 0
+    assert _log(stubs, "jbx") == ["install-deps"], "the packages were skipped"
+    assert "could not be installed" in r.stderr
+
+
+def test_the_opt_out_installs_packages_and_no_uv(tmp_path: Path) -> None:
+    r, pin_bin, stubs = _install_deps(tmp_path, extra=("INSTALL_UV_PIN=0",))
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert _log(stubs, "jbx") == ["install-deps"]
+    assert _log(stubs, "curl") == []
+    assert not (pin_bin / "uv").exists()

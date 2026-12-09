@@ -304,6 +304,16 @@ the Rust FFI bindings, running the test suite, or contributing.
     `make install-deps` bootstraps it for you (installs system build
     dependencies too). Or by hand: [Get `jbx`](install/c.md#get-jbx).
 
+!!! note "`make install-deps` also puts uv at doppler's pin"
+
+    It installs the uv version doppler pins (`make -s print-uv-version`)
+    into `~/.local/bin` unless the `uv` on your `PATH` is already that
+    version. uv is one per machine, so every other project on the box then
+    sees that version too. To keep your own uv, run
+    `make install-deps INSTALL_UV_PIN=0`; the build's uv targets then need
+    the pinned version some other way
+    ([how](dev/contributing/adding-a-module.md)).
+
 <!-- doc-version:start -->
 
 ```bash

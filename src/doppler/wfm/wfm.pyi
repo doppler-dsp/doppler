@@ -3752,21 +3752,24 @@ def field_bits(spec: str) -> NDArray[np.uint8]:
 
 def zadoff_chu(u: int, n_zc: int) -> NDArray[np.complex64]:
     """A Zadoff-Chu sequence: exp(-j pi u n (n + c) / n_zc) for n = 0 .. n_zc -
-    1, c = 1 at an odd length and 0 at an even one (3GPP's definition, TS
-    36.211 6.11.1.1). Unit magnitude, and zero periodic autocorrelation at
-    every nonzero lag when u is coprime to n_zc. A root of 0, at least n_zc, or
-    sharing a factor with it, and a length under 2 or over 2**20, raise
-    ValueError with the reason. The LTE primary sync signal is the length-63
-    sequence with index 31 removed: np.delete(zadoff_chu(25, 63), 31).
+    1, c = 1 at an odd length and 0 at an even one. 3GPP defines odd lengths
+    only, with c = 1 (the LTE primary sync signal's 63, TS 36.211 6.11.1.1);
+    the even case is the general Zadoff-Chu definition. Unit magnitude, and
+    zero periodic autocorrelation at every nonzero lag when u is coprime to
+    n_zc. A root of 0, at least n_zc, or sharing a factor with it, and a length
+    under 2 or over 2**20, raise ValueError with the reason. The LTE primary
+    sync signal is the length-63 sequence with index 31 removed:
+    np.delete(zadoff_chu(25, 63), 31).
 
     The wfm-namespace door to dp_wfm_zadoff_chu, with the output sized to
     fit. Two public names for one function, because jm binds a module
     function through a symbol of its own name and signature: this one is
     the binding's, and C callers use the kernel, which takes a capacity.
     The sequence is `exp(-j pi u n (n + c) / n_zc)`, `c = 1` at an odd
-    length and 0 at an even one, as 3GPP defines it (TS 36.211 6.11.1.1).
-    Unit magnitude, and zero periodic autocorrelation at every nonzero lag
-    when u is coprime to n_zc.
+    length and 0 at an even one. 3GPP defines odd lengths only, with `c =
+    1` (TS 36.211 6.11.1.1); the even case is the general Zadoff-Chu
+    definition. Unit magnitude, and zero periodic autocorrelation at every
+    nonzero lag when u is coprime to n_zc.
 
     Parameters
     ----------

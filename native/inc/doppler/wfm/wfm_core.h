@@ -282,9 +282,10 @@ void dp__sweep_ends(double fs, double f_mid, double rate, size_t n, double cente
  * function through a symbol of its own name and signature: this one is
  * the binding's, and C callers use the kernel, which takes a capacity.
  * The sequence is `exp(-j pi u n (n + c) / n_zc)`, `c = 1` at an odd
- * length and 0 at an even one, as 3GPP defines it (TS 36.211 6.11.1.1). Unit magnitude,
- * and zero periodic autocorrelation at every nonzero lag when @p u is
- * coprime to @p n_zc.
+ * length and 0 at an even one. 3GPP defines odd lengths only, with
+ * `c = 1` (TS 36.211 6.11.1.1); the even case is the general Zadoff-Chu
+ * definition. Unit magnitude, and zero periodic autocorrelation at every
+ * nonzero lag when @p u is coprime to @p n_zc.
  *
  * @param u     the root, 1 to `n_zc - 1`, coprime to @p n_zc.
  * @param n_zc  the length, 2 to 2**20.

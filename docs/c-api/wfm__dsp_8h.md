@@ -102,7 +102,7 @@ _DSSS spreading + root-raised-cosine pulse shaping (Phase B)._ [More...](#detail
 | Type | Name |
 | ---: | :--- |
 | define  | [**M\_PI**](wfm__dsp_8h.md#define-m_pi)  `3.14159265358979323846`<br>_pi, defined here only when &lt;math.h&gt; does not provide it._  |
-| define  | [**WFM\_ZADOFF\_CHU\_MAX**](wfm__dsp_8h.md#define-wfm_zadoff_chu_max)  `1048576u`<br>_The longest sequence_ [_**dp\_wfm\_zadoff\_chu()**_](wfm__dsp_8h.md#function-dp_wfm_zadoff_chu) _builds: 2^20. 3GPP's longest is 1151 (an NR random-access preamble)._ |
+| define  | [**WFM\_ZADOFF\_CHU\_MAX**](wfm__dsp_8h.md#define-wfm_zadoff_chu_max)  `1048576u`<br>_The longest sequence_ [_**dp\_wfm\_zadoff\_chu()**_](wfm__dsp_8h.md#function-dp_wfm_zadoff_chu) _builds: 2^20. 3GPP's longest is 1151, an NR random-access preamble's L\_RA (TS 38.211 V19.5.0 Table 6.3.3.1-2)._ |
 
 ## Detailed Description
 
@@ -409,7 +409,7 @@ size_t dp_wfm_zadoff_chu (
 
 
 
-`out[n] = exp(-j pi u n (n + c) / n_zc)` for `n = 0 .. n_zc - 1`, with `c = 1` at an odd length and `c = 0` at an even one: the definition 3GPP uses for the LTE primary synchronization signal (TS 36.211 6.11.1.1, an odd length of 63) and for random-access and sounding preambles. Every element has unit magnitude, and with `u` coprime to `n_zc` the periodic autocorrelation is zero at every nonzero lag (a CAZAC sequence), which is why it serves as a preamble and a synchronization signal.
+`out[n] = exp(-j pi u n (n + c) / n_zc)` for `n = 0 .. n_zc - 1`, with `c = 1` at an odd length and `c = 0` at an even one. 3GPP's sequences are all odd lengths, `c = 1`: the LTE primary synchronization signal (TS 36.211 6.11.1.1, length 63) and the random-access and sounding preambles. The even case is the general Zadoff-Chu definition. Every element has unit magnitude, and with `u` coprime to `n_zc` the periodic autocorrelation is zero at every nonzero lag (a CAZAC sequence), which is why it serves as a preamble and a synchronization signal.
 
 
 The LTE PSS is this sequence at length 63 with the middle element (index 31, which would fall on the DC subcarrier) removed; the removal is the caller's, so the function stays the general sequence. A cyclic shift is the caller's too (`out[(n + v) % n_zc]`).
@@ -653,7 +653,7 @@ _pi, defined here only when &lt;math.h&gt; does not provide it._
 
 ### define WFM\_ZADOFF\_CHU\_MAX 
 
-_The longest sequence_ [_**dp\_wfm\_zadoff\_chu()**_](wfm__dsp_8h.md#function-dp_wfm_zadoff_chu) _builds: 2^20. 3GPP's longest is 1151 (an NR random-access preamble)._
+_The longest sequence_ [_**dp\_wfm\_zadoff\_chu()**_](wfm__dsp_8h.md#function-dp_wfm_zadoff_chu) _builds: 2^20. 3GPP's longest is 1151, an NR random-access preamble's L\_RA (TS 38.211 V19.5.0 Table 6.3.3.1-2)._
 ```C++
 #define WFM_ZADOFF_CHU_MAX `1048576u`
 ```

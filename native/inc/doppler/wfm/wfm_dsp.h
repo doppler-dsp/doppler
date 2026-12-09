@@ -307,16 +307,18 @@ size_t dp_wfm_cont_dsss_chips(const uint8_t *code, size_t code_len,
                            uint8_t *out);
 
 /** @brief The longest sequence dp_wfm_zadoff_chu() builds: 2^20. 3GPP's
- *  longest is 1151 (an NR random-access preamble). */
+ *  longest is 1151, an NR random-access preamble's L_RA (TS 38.211
+ *  V19.5.0 Table 6.3.3.1-2). */
 #define WFM_ZADOFF_CHU_MAX 1048576u
 
 /**
  * @brief A Zadoff-Chu sequence of root @p u and length @p n_zc.
  *
  * `out[n] = exp(-j pi u n (n + c) / n_zc)` for `n = 0 .. n_zc - 1`, with
- * `c = 1` at an odd length and `c = 0` at an even one: the definition 3GPP
- * uses for the LTE primary synchronization signal (TS 36.211 6.11.1.1, an
- * odd length of 63) and for random-access and sounding preambles. Every
+ * `c = 1` at an odd length and `c = 0` at an even one. 3GPP's sequences
+ * are all odd lengths, `c = 1`: the LTE primary synchronization signal
+ * (TS 36.211 6.11.1.1, length 63) and the random-access and sounding
+ * preambles. The even case is the general Zadoff-Chu definition. Every
  * element has unit magnitude, and with @p u coprime to @p n_zc the periodic
  * autocorrelation is zero at every nonzero lag (a CAZAC sequence), which is
  * why it serves as a preamble and a synchronization signal.

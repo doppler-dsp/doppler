@@ -434,6 +434,22 @@ def test_a_row_that_produces_none_exits_1(
     assert "produced 0 rows, expected exactly 1" in capsys.readouterr().out
 
 
+def test_an_empty_group_runs_nothing_and_exits_2(
+    stub, capsys: pytest.CaptureFixture
+) -> None:
+    """A group that selects no rows never reaches jm.
+
+    Failing case: with no positional filter jm runs the whole suite, and
+    that exits 0 as a measurement of one group. Sabotage: drop the guard in
+    `run` and the stub records a jm call and the exit is 0, so this goes red.
+    """
+    arrange, seen = stub
+    arrange(WFM, _gdoc(0))
+    assert sel.main(["--group", "g"]) == 2
+    assert seen() == []
+    assert "selects no rows" in capsys.readouterr().out
+
+
 def test_an_unknown_group_exits_2_and_lists_the_groups(
     stub, capsys: pytest.CaptureFixture
 ) -> None:

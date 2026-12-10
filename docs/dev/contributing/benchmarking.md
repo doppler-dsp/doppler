@@ -710,6 +710,8 @@ not be one release:
 | doubled group                    | two fragments claim one group                                              |
 | unknown group                    | a fragment claims a group `groups.toml` does not list                      |
 | toolchain difference             | a toolchain key differs between groups and is not declared                 |
+| toolchain has no python          | a fragment names no interpreter; every fragment must name one              |
+| python differs                   | two groups measured on different interpreters: `python` is never declared  |
 | foreign row                      | a fragment holds a row its group does not own                              |
 | hostname                         | a fragment document has a hostname key, or a value holding this box's name |
 | already published                | `benchmarks/published/v<ver>/` holds a set: a release is never rewritten   |
@@ -725,10 +727,14 @@ declaration is a table in the hand-owned `benchmarks/machines.toml`, one
 per toolchain key that may differ, listing the values it may take:
 
 ```toml
-[toolchain.kernel]
-values = ["7.3.7", "7.3.8"]
-reason = "patch releases apart; one commit measured equal on both"
+[toolchain.compiler]
+values = ["cc (GCC) 16.2.1 20261122", "cc (GCC) 16.2.1 20261201"]
+reason = "a compiler point release; one commit measured equal on both"
 ```
+
+`python` is the exception: it is one per set, so no declaration can allow a
+difference. The toolchain keys the assembler checks are `compiler` and
+`python`. Keys a fragment records but does not check are listed in #3679.
 
 A table with no `values` or no `reason` is refused, and so is a measured
 value the list does not hold. With no file, every difference is refused.
@@ -744,13 +750,15 @@ Each box writes its fragment with the same target, naming its group and its
 box:
 
 ```text
-make bench-interleaved VERSION=<ver> GROUP=<group> MACHINE=<box>
+make bench-interleaved VERSION=<ver> GROUP=<group>
 ```
 
 It measures only the group's rows, alternating the portable and native
-builds as a release run does, and writes the four files above. A fragment
-never carries the box's hostname: `publishable` strips `machine_info.node`
-before the file is written.
+builds as a release run does, and writes the four files above. The
+fragment's machine label is the group name: a box measures one group.
+A fragment never carries the box's hostname: `publishable` strips
+`machine_info.node` before the file is written. The inner `make bench` runs
+with `GROUP=` set, so its rows are the group's; `ROW=` is still cleared.
 
 **The measurement clone.** A box with no GitHub key measures from a git
 bundle, and the bundle has to carry two refs: `HEAD`, the commit being
@@ -770,29 +778,30 @@ that is not on main (or on no remote branch) is refused by the check, so a
 release run comes after its PR lands, on the commit main holds. A run on an
 unlanded commit is a measurement, and its refusal stands as a refusal.
 
-**The budget is per pass, not per run.** `wall_s` in `groups.toml` is one
-pass's budget. A run makes 5 interleaved passes of 2 builds, so a group's
-run budget is 10 × `wall_s`: 3304 s for box-a and box-b (330.4 s a pass),
-520 s for box-c (52.0 s a pass). The run's wall time is that plus the two
-builds (76–86 s on the measured boxes) and the jm rebuild inside every pass
-(about 14.5 s a pass, #3678). The record of where a run's time went is
-`build/bench-runs/v<ver>-timing.json`: its `passes` and `build_s` account for
-the whole wall time to within 2 s.
+**The budget is per pass, not per run.** `wall_s` in `benchmarks/groups.toml`
+is one pass's budget. A run makes 5 interleaved passes of 2 builds, so a
+group's run budget is 10 × its `wall_s`. The run's wall time is the passes
+plus the two builds and the jm rebuild inside each pass (#3678). Where a
+run's time went is in `build/bench-runs/v<ver>-timing.json`: its `passes`
+and `build_s` record each part.
+
+**The bench interpreter is declared.** `benchmarks/machines.toml` holds
+`[bench] python`, the one interpreter every bench run uses: `make bench`,
+`bench-interleaved`, `bench-ab` and `bench-levels`. `python3 scripts/python_versions.py --bench` reads it and asks the `.venv`'s own
+interpreter for its exact `3.N.M`. A venv on another patch refuses the run,
+naming both, and is never kept or rebuilt silently: remove `.venv` to rebuild
+it on the declared value. The other targets share that `.venv` and are not
+refused. The check is exact to the patch, not the minor.
 
 **The launch state is recorded.** Each `make bench-interleaved` log opens
 with the 1-minute load and the top processes by CPU at launch. The gate
 refuses a launch at a 1-minute load of 1.0 or more; a run that starts close
 to it records how close.
 
-**Declared deviations for this change.**
-
-- Kernel is recorded per group (`machine_info.release`) and not checked
-    across groups: a set may mix kernels, and the toolchain equality check
-    covers only `compiler` and `python`. Issue #3679 covers what a checked
-    `kernel` key would need.
-- The writer `write_fragment` is covered by pure-function tests that read
-    back the files it writes; the real `make bench-interleaved` path is covered
-    only by the hour-long per-box runs recorded in the PR, not by a unit test.
+**Recorded but not checked across groups.** A set may mix kernels, governors
+and libc versions across its groups: each group's `machine_info` and each
+file's `doppler_meta` record them, and the assembler does not compare them.
+Issue #3679 lists each such key and what checking it would need.
 
 ______________________________________________________________________
 

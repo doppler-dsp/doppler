@@ -16,6 +16,7 @@ and that a previous run's file is gone before the new run starts.
 from __future__ import annotations
 
 import os
+import re
 import stat
 import subprocess
 from typing import TYPE_CHECKING
@@ -49,15 +50,48 @@ def _read(path: Path) -> str:
     return path.read_text(encoding="utf-8").strip()
 
 
-def _run(tmp_path: Path, code: int) -> subprocess.CompletedProcess[str]:
+def _declared_bench_python() -> str:
+    """The `[bench] python` the repo declares, read from its one home."""
+    text = (REPO / "benchmarks" / "machines.toml").read_text(encoding="utf-8")
+    m = re.search(r'^python = "(3\.\d+\.\d+)"', text, re.MULTILINE)
+    assert m, "benchmarks/machines.toml declares no [bench] python"
+    return m.group(1)
+
+
+def _stub_venv(tmp_path: Path, version: str) -> Path:
+    """A venv whose python reports ``version``: what bench-interpreter reads.
+
+    The target's prerequisite asks the venv's own interpreter for its patch
+    (python_versions.venv_patch), so the stand-in answers that question and
+    nothing else; the rest of the recipe runs the stub uv.
+    """
+    venv = tmp_path / "venv"
+    (venv / "bin").mkdir(parents=True)
+    py = venv / "bin" / "python"
+    py.write_text(f"#!/bin/sh\necho {version}\n", encoding="utf-8")
+    py.chmod(py.stat().st_mode | stat.S_IXUSR)
+    return venv
+
+
+def _run(
+    tmp_path: Path, code: int, venv_version: str | None = None
+) -> subprocess.CompletedProcess[str]:
+    """Run the real `make bench-interleaved` with uv stubbed.
+
+    The venv is on the declared interpreter unless ``venv_version`` says
+    otherwise, so the bench-interpreter prerequisite is the real one and
+    passes or refuses on the venv's own answer.
+    """
     stub = tmp_path / "uv"
     stub.write_text(STUB, encoding="utf-8")
     stub.chmod(stub.stat().st_mode | stat.S_IXUSR)
     runs = tmp_path / "runs"
+    venv = _stub_venv(tmp_path, venv_version or _declared_bench_python())
     env = {
         **os.environ,
         "RC": str(runs / f"{VERSION}.rc"),
         "CODE": str(code),
+        "UV_PROJECT_ENVIRONMENT": str(venv),
     }
     env.pop("MAKEFLAGS", None)
     return subprocess.run(
@@ -119,3 +153,22 @@ def test_the_log_opens_with_the_load_and_processes_at_launch(
     log = _read(tmp_path / "runs" / f"{VERSION}.log")
     assert log.startswith("launch load (1/5/15 min): "), log[:200]
     assert "launch processes (by CPU):" in log
+
+
+def test_a_venv_on_another_patch_stops_the_target_before_the_run(
+    tmp_path: Path,
+) -> None:
+    """A venv off the declared interpreter refuses the run, and writes nothing.
+
+    bench-interpreter is the prerequisite that makes the refusal stop the
+    target. Failing case: a 3.14.10 venv against the declared 3.13.13 must
+    stop before the recipe, with no log and no .rc. Sabotage: drop
+    `bench-interpreter` from the bench targets' prerequisites and the run
+    proceeds, writes a .rc, and this goes red.
+    """
+    result = _run(tmp_path, 0, venv_version="3.14.10")
+    assert result.returncode != 0
+    assert "runs 3.14.10" in result.stdout + result.stderr, result.stderr
+    runs = tmp_path / "runs"
+    assert not (runs / f"{VERSION}.rc").exists()
+    assert not (runs / f"{VERSION}.log").exists()

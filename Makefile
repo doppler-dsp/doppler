@@ -173,8 +173,11 @@ endif
 export UV_PYTHON
 # The bench interpreter: benchmarks/machines.toml `[bench] python`, the one
 # declared home, read only by the bench targets below. No other target's
-# UV_PYTHON changes. `--bench` refuses a venv on another minor version, never
-# keeping it and never rebuilding it silently; bench-interpreter is the
+# UV_PYTHON is still set from `--dev` for every other target, which keeps a
+# supported venv on any interpreter. The four bench targets share that one
+# `.venv`, so a `.venv` on another patch stops them (`--bench` refuses it,
+# never keeping it and never rebuilding it silently) until it is removed and
+# rebuilt; the other targets run on it unchanged. bench-interpreter is the
 # prerequisite that makes the refusal stop the target. The per-build gate
 # (check_interpreters, BENCH_PYTHON_CHANGE) is unchanged: it compares published
 # sets with each other, and this decides which interpreter a run uses.
@@ -5878,14 +5881,7 @@ bench-preflight: ## Clear the last release's bench outputs once main has them
 # the run end, and v0.77.0's failed run read "running" for hours that way.
 BENCH_RUN_DIR ?= $(BUILD_DIR)/bench-runs
 BENCH_RUN_RC   = $(BENCH_RUN_DIR)/$(VERSION).rc
-bench-interleaved: ## Measure portable + native alternately, denoised (VERSION=; GROUP= MACHINE= for a fragment)
-ifdef GROUP
-ifndef MACHINE
-	@echo "usage: make bench-interleaved VERSION=X.Y.Z GROUP=<g> MACHINE=<box>"
-	@echo "  a group's fragment names its box; MACHINE is the box's name"
-	@exit 2
-endif
-endif
+bench-interleaved: ## Measure portable + native alternately, denoised (VERSION=; GROUP= for a fragment)
 ifndef VERSION
 	@echo "usage: make bench-interleaved VERSION=X.Y.Z [K=5]"
 	@echo "  in the bench box's one clone, after: git fetch origin &&"
@@ -5895,11 +5891,11 @@ endif
 	@mkdir -p $(BENCH_RUN_DIR) && rm -f $(BENCH_RUN_RC) $(BENCH_RUN_RC).tmp
 	@{ echo "launch load (1/5/15 min): $$(cut -d' ' -f1-3 /proc/loadavg 2>/dev/null || echo unavailable)"; \
 	  echo "launch processes (by CPU):"; \
-	  ps -eo pid,pcpu,etimes,comm --sort=-pcpu 2>/dev/null | head -15 || echo "  ps unavailable"; \
+	  { ps -eo pid,pcpu,etimes,comm --sort=-pcpu 2>/dev/null || echo "  ps unavailable"; } | head -15; \
 	  $(UV) run python scripts/bench_interleaved.py $(VERSION) \
 	    $(if $(K),-k $(K),) --base $(BENCH_COMMIT_BASE) \
 	    $(if $(BENCH_PYTHON_CHANGE),--python-change,) \
-	    $(if $(GROUP),--group $(GROUP) --machine $(MACHINE),); \
+	    $(if $(GROUP),--group $(GROUP),); \
 	  echo $$? > $(BENCH_RUN_RC).tmp; } 2>&1 \
 	  | tee $(BENCH_RUN_DIR)/$(VERSION).log; \
 	  mv $(BENCH_RUN_RC).tmp $(BENCH_RUN_RC); exit $$(cat $(BENCH_RUN_RC))

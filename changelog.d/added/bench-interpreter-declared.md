@@ -1,0 +1,1 @@
+- **Every bench run uses the interpreter `benchmarks/machines.toml` declares.** `[bench] python` is read by `make bench`, `bench-interleaved`, `bench-ab` and `bench-levels`. A `.venv` on another patch refuses the run, naming both, and is never rebuilt silently; the check is exact to the patch (#3668).

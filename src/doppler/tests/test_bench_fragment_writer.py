@@ -68,9 +68,7 @@ def test_a_fragment_names_its_group_machine_commit_and_toolchain(bi, tmp_path):
     Sabotage: drop `fragment_meta` from `write_fragment` and this goes red.
     """
     dst = tmp_path / "v0.90.0" / "box-a"
-    bi.write_fragment(
-        str(dst), merged_files(), "box-a", "box-a", "abc1234", TOOLCHAIN
-    )
+    bi.write_fragment(str(dst), merged_files(), "box-a", "abc1234", TOOLCHAIN)
     for name in FILES:
         meta = json.loads((dst / name).read_text(encoding="utf-8"))[
             "doppler_meta"
@@ -90,9 +88,7 @@ def test_a_fragment_never_carries_the_hostname(bi, tmp_path):
     the `node` key and the host string both reach disk, so this goes red.
     """
     dst = tmp_path / "v0.90.0" / "box-a"
-    bi.write_fragment(
-        str(dst), merged_files(), "box-a", "box-a", "abc1234", TOOLCHAIN
-    )
+    bi.write_fragment(str(dst), merged_files(), "box-a", "abc1234", TOOLCHAIN)
     for name in FILES:
         text = (dst / name).read_text(encoding="utf-8")
         assert HOST not in text, name
@@ -108,9 +104,7 @@ def test_the_assembler_reads_what_the_writer_wrote(bi, ba, tmp_path):
     named `not a fragment` refusal instead of a set.
     """
     dst = tmp_path / "v0.90.0" / "box-a"
-    bi.write_fragment(
-        str(dst), merged_files(), "box-a", "box-a", "abc1234", TOOLCHAIN
-    )
+    bi.write_fragment(str(dst), merged_files(), "box-a", "abc1234", TOOLCHAIN)
     files, problems = ba.read_fragment(dst)
     assert problems == [], problems
     assert files is not None and set(files) == set(FILES)
@@ -155,3 +149,18 @@ def test_one_toolchain_for_both_builds_is_named(bi):
     info = {"portable": ("gcc 16.2.1", ""), "native": ("gcc 16.2.1", "")}
     ids = {b: {"python_version": "3.13.13"} for b in info}
     assert bi.fragment_toolchain(info, ids) == (TOOLCHAIN, None)
+
+
+def test_a_failed_rerun_leaves_no_earlier_fragment(bi, tmp_path):
+    """A fragment from an earlier run is gone before a new run starts.
+
+    Failing case: a rerun that fails writes nothing, so the earlier run's
+    four files would stand in the directory where the assembler reads this
+    group's fragment. Sabotage: make `clear_fragment` a no-op and the
+    leftover file survives, so this goes red.
+    """
+    dst = tmp_path / "v0.90.0" / "box-a"
+    bi.write_fragment(str(dst), merged_files(), "box-a", "abc1234", TOOLCHAIN)
+    assert len(list(dst.glob("*.json"))) == 4
+    bi.clear_fragment(str(dst))
+    assert list(dst.glob("*.json")) == []

@@ -100,3 +100,22 @@ def test_a_previous_runs_rc_is_gone_before_the_run_starts(
     log = _read(runs / f"{VERSION}.log")
     assert "stale-rc-visible" not in log
     assert _read(runs / f"{VERSION}.rc") == "3"
+
+
+@pytest.mark.skipif(
+    not os.path.exists("/proc/loadavg"),
+    reason="the launch load is read from /proc, which only Linux has",
+)
+def test_the_log_opens_with_the_load_and_processes_at_launch(
+    tmp_path: Path,
+) -> None:
+    """The run records what was running when it launched (#3668 follow-up).
+
+    Failing case: a log that starts at the stub's own output would not say
+    what a box was doing, so the load question has no answer next time.
+    Sabotage: drop the two `echo` lines from the recipe and this goes red.
+    """
+    _run(tmp_path, 0)
+    log = _read(tmp_path / "runs" / f"{VERSION}.log")
+    assert log.startswith("launch load (1/5/15 min): "), log[:200]
+    assert "launch processes (by CPU):" in log

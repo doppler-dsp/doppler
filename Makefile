@@ -5893,7 +5893,10 @@ ifndef VERSION
 	@exit 1
 endif
 	@mkdir -p $(BENCH_RUN_DIR) && rm -f $(BENCH_RUN_RC) $(BENCH_RUN_RC).tmp
-	@{ $(UV) run python scripts/bench_interleaved.py $(VERSION) \
+	@{ echo "launch load (1/5/15 min): $$(cut -d' ' -f1-3 /proc/loadavg 2>/dev/null || echo unavailable)"; \
+	  echo "launch processes (by CPU):"; \
+	  ps -eo pid,pcpu,etimes,comm --sort=-pcpu 2>/dev/null | head -15 || echo "  ps unavailable"; \
+	  $(UV) run python scripts/bench_interleaved.py $(VERSION) \
 	    $(if $(K),-k $(K),) --base $(BENCH_COMMIT_BASE) \
 	    $(if $(BENCH_PYTHON_CHANGE),--python-change,) \
 	    $(if $(GROUP),--group $(GROUP) --machine $(MACHINE),); \

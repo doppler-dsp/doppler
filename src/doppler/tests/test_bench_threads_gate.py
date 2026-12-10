@@ -185,7 +185,7 @@ def test_a_misspelled_declaration_is_refused(tmp_path: Path) -> None:
         "t, 5, 1);\n",
     )
     bad = gate.find_undeclared_threads(tmp_path)
-    assert len(bad) == 1 and "without a count" in bad[0], bad
+    assert len(bad) == 1 and "other than as one param" in bad[0], bad
     _write(
         tmp_path,
         rel,

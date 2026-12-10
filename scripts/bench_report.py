@@ -707,20 +707,55 @@ def fastest_cpus(sysfs="/sys/devices/system/cpu"):
     >>> fastest_cpus(root)
     [0, 1, 3]
     """
+    classes = cpu_classes(sysfs)
+    return classes[0] if len(classes) >= 2 else None
+
+
+def cpu_classes(sysfs="/sys/devices/system/cpu") -> list:
+    """Every core class of the machine, fastest first: ``[[cpu, ...], ...]``.
+
+    The split `fastest_cpus` takes, for all of its classes rather than the
+    top one: a ceiling per CPU first (classes are the distinct ceilings,
+    highest first), else the prefcore ranking, cut wherever two adjacent
+    ranks fall below `RANK_CLASS_RATIO`. A machine that splits nowhere is one
+    class of every CPU that reads, and a machine that reads nothing has no
+    classes. `fastest_cpus` is the first class when there are two or more.
+
+    >>> import os, tempfile
+    >>> root = tempfile.mkdtemp()
+    >>> for n, rank in enumerate([202, 208, 129, 196, 129]):
+    ...     d = os.path.join(root, f"cpu{n}", "cpufreq")
+    ...     os.makedirs(d)
+    ...     _ = open(os.path.join(d, "cpuinfo_max_freq"), "w").write("4310000")
+    ...     f = os.path.join(d, "amd_pstate_prefcore_ranking")
+    ...     _ = open(f, "w").write(str(rank))
+    >>> cpu_classes(root)
+    [[0, 1, 3], [2, 4]]
+    >>> root = tempfile.mkdtemp()
+    >>> for n in range(3):
+    ...     d = os.path.join(root, f"cpu{n}", "cpufreq")
+    ...     os.makedirs(d)
+    ...     _ = open(os.path.join(d, "cpuinfo_max_freq"), "w").write("4310000")
+    >>> cpu_classes(root)  # uniform: one class of all of them
+    [[0, 1, 2]]
+    """
     ceilings = _per_cpu(sysfs, "cpuinfo_max_freq")
     if len(set(ceilings.values())) >= 2:
-        top = max(ceilings.values())
-        return sorted(n for n, khz in ceilings.items() if khz == top)
+        groups: dict = {}
+        for n, khz in ceilings.items():
+            groups.setdefault(khz, []).append(n)
+        return [sorted(groups[khz]) for khz in sorted(groups, reverse=True)]
     ranks = _per_cpu(sysfs, "amd_pstate_prefcore_ranking")
-    floor = None
+    if not ranks:
+        return [sorted(ceilings)] if ceilings else []
     levels = sorted(set(ranks.values()), reverse=True)
+    cuts = [[levels[0]]]
     for above, below in zip(levels, levels[1:]):
         if below < RANK_CLASS_RATIO * above:
-            floor = above
-            break
-    if floor is None:
-        return None
-    return sorted(n for n, rank in ranks.items() if rank >= floor)
+            cuts.append([below])
+        else:
+            cuts[-1].append(below)
+    return [sorted(n for n, r in ranks.items() if r in lv) for lv in cuts]
 
 
 #: Two adjacent prefcore ranks are one core class when the lower is at least

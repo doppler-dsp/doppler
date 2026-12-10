@@ -1889,3 +1889,9 @@ tier = 3
 title = "bench: the distributed release run (#3649 phase 3): fragments per group, one assembler, refusals"
 status = "open"
 why = "a release is measured by one box per group; nothing yet assembles the four published files from them or refuses a mixed set"
+
+[issue.3675]
+tier = 2
+title = "bench: the fixed-/tmp scan misses three shapes, and ignores the selection"
+status = "open"
+why = "a relative fixed path, a /tmp joined at run time, or gettempdir() plus a fixed name still shares a file across concurrent parallel passes"

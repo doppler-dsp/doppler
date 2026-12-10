@@ -78,7 +78,7 @@ EventLogObj_init (EventLogObject *self, PyObject *args, PyObject *kwds)
 
 /* String-enum tables — order is the C int (the [[enum]] SSOT). */
 static int
-_enum_index_EventLog (const char *const *tab, const char *s)
+_enumfind_EventLog (const char *const *tab, const char *s)
 {
   for (int i = 0; tab[i]; i++)
     if (strcmp (tab[i], s) == 0)
@@ -86,12 +86,12 @@ _enum_index_EventLog (const char *const *tab, const char *s)
   return -1;
 }
 
-static const char *const _enum_EventLog_stype[] = {
+static const char *const _enum_8_EventLog_stype[] = {
   "cf32", "cf64", "ci32", "ci16", "ci8", "f32",
   "f64",  "i32",  "i16",  "i8",   NULL,
 };
 
-static const char *const _enum_EventLog_endian[] = {
+static const char *const _enum_8_EventLog_endian[] = {
   "le",
   "be",
   NULL,
@@ -260,7 +260,7 @@ EventLogObj_finalize (EventLogObject *self, PyObject *args, PyObject *kwds)
                                     &sample_type, &endian, &fs, &t0))
     return NULL;
   int _arg_sample_type
-      = _enum_index_EventLog (_enum_EventLog_stype, sample_type);
+      = _enumfind_EventLog (_enum_8_EventLog_stype, sample_type);
   if (_arg_sample_type < 0)
     {
       PyErr_Format (PyExc_ValueError,
@@ -269,7 +269,7 @@ EventLogObj_finalize (EventLogObject *self, PyObject *args, PyObject *kwds)
                     sample_type);
       return NULL;
     }
-  int _arg_endian = _enum_index_EventLog (_enum_EventLog_endian, endian);
+  int _arg_endian = _enumfind_EventLog (_enum_8_EventLog_endian, endian);
   if (_arg_endian < 0)
     {
       PyErr_Format (PyExc_ValueError, "invalid endian '%s' (choices: le, be)",

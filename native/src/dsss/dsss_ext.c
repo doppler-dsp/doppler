@@ -366,9 +366,9 @@ PyInit_dsss (void)
     for (Py_ssize_t _i = 0; _e && _i < 5; _i++)
       {
         PyObject *_k = PyLong_FromLong (
-            _enum_AsyncDsssReceiver_async_dsss_rx_state_c[_i]);
+            _enumval_17_AsyncDsssReceiver_async_dsss_rx_state[_i]);
         PyObject *_v = PyUnicode_FromString (
-            _enum_AsyncDsssReceiver_async_dsss_rx_state[_i]);
+            _enum_17_AsyncDsssReceiver_async_dsss_rx_state[_i]);
         if (!_k || !_v || PyDict_SetItem (_e, _k, _v) < 0)
           Py_CLEAR (_e);
         Py_XDECREF (_k);

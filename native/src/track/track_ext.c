@@ -352,9 +352,9 @@ PyInit_track (void)
     for (Py_ssize_t _i = 0; _e && _i < 3; _i++)
       {
         PyObject *_k
-            = PyLong_FromLong (_enum_RateSync_ratesync_lifecycle_c[_i]);
+            = PyLong_FromLong (_enumval_8_RateSync_ratesync_lifecycle[_i]);
         PyObject *_v
-            = PyUnicode_FromString (_enum_RateSync_ratesync_lifecycle[_i]);
+            = PyUnicode_FromString (_enum_8_RateSync_ratesync_lifecycle[_i]);
         if (!_k || !_v || PyDict_SetItem (_e, _k, _v) < 0)
           Py_CLEAR (_e);
         Py_XDECREF (_k);

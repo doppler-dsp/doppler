@@ -223,7 +223,7 @@ PyInit_capture(void)
     {  /* gh-2344: [[enum]] metadata_source -> METADATA_SOURCE */
         PyObject *_e = PyTuple_New(3);
         for (Py_ssize_t _i = 0; _e && _i < 3; _i++) {
-            PyObject *_s = PyUnicode_FromString(_enum_Capture_metadata_source[_i]);
+            PyObject *_s = PyUnicode_FromString(_enum_7_Capture_metadata_source[_i]);
             if (_s)
                 PyTuple_SET_ITEM(_e, _i, _s);
             else

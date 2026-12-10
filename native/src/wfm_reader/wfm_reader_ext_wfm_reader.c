@@ -128,46 +128,46 @@ ReaderObj_reset (ReaderObject *self, PyObject *Py_UNUSED (ignored))
 }
 
 /* String-enum tables — order is the C int (the [[enum]] SSOT). */
-static const char *const _enum_Reader_follow_end[] = {
+static const char *const _enum_6_Reader_follow_end[] = {
   "none", "eof", "timeout", "interrupted", NULL,
 };
 
-static const char *const _enum_Reader_ftype[] = {
+static const char *const _enum_6_Reader_ftype[] = {
   "raw", "csv", "blue", "sigmf", NULL,
 };
 
-static const char *const _enum_Reader_stype[] = {
+static const char *const _enum_6_Reader_stype[] = {
   "cf32", "cf64", "ci32", "ci16", "ci8", "f32",
   "f64",  "i32",  "i16",  "i8",   NULL,
 };
 
-static const char *const _enum_Reader_sample_mode[] = {
+static const char *const _enum_6_Reader_sample_mode[] = {
   "complex",
   "scalar",
   NULL,
 };
 
-static const char *const _enum_Reader_endian[] = {
+static const char *const _enum_6_Reader_endian[] = {
   "le",
   "be",
   NULL,
 };
 
-static const char *const _enum_Reader_fs_source[] = {
+static const char *const _enum_6_Reader_fs_source[] = {
   "none",
   "xdelta",
   "core:sample_rate",
   NULL,
 };
 
-static const char *const _enum_Reader_t0_source[] = {
+static const char *const _enum_6_Reader_t0_source[] = {
   "none",
   "timecode",
   "sigmf",
   NULL,
 };
 
-static const char *const _enum_Reader_fc_source[] = {
+static const char *const _enum_6_Reader_fc_source[] = {
   "none", "FREQ", "RF_FREQ", "CENTER_FREQ", "F_C", "core:frequency", NULL,
 };
 
@@ -675,7 +675,7 @@ Reader_getprop_ending (ReaderObject *self, void *Py_UNUSED (closure))
                     _v);
       return NULL;
     }
-  return PyUnicode_FromString (_enum_Reader_follow_end[_v]);
+  return PyUnicode_FromString (_enum_6_Reader_follow_end[_v]);
 }
 static PyObject *
 Reader_getprop_file_type (ReaderObject *self, void *Py_UNUSED (closure))
@@ -694,7 +694,7 @@ Reader_getprop_file_type (ReaderObject *self, void *Py_UNUSED (closure))
                     _v);
       return NULL;
     }
-  return PyUnicode_FromString (_enum_Reader_ftype[_v]);
+  return PyUnicode_FromString (_enum_6_Reader_ftype[_v]);
 }
 static PyObject *
 Reader_getprop_sample_type (ReaderObject *self, void *Py_UNUSED (closure))
@@ -713,7 +713,7 @@ Reader_getprop_sample_type (ReaderObject *self, void *Py_UNUSED (closure))
                     _v);
       return NULL;
     }
-  return PyUnicode_FromString (_enum_Reader_stype[_v]);
+  return PyUnicode_FromString (_enum_6_Reader_stype[_v]);
 }
 static PyObject *
 Reader_getprop_mode (ReaderObject *self, void *Py_UNUSED (closure))
@@ -732,7 +732,7 @@ Reader_getprop_mode (ReaderObject *self, void *Py_UNUSED (closure))
                     _v);
       return NULL;
     }
-  return PyUnicode_FromString (_enum_Reader_sample_mode[_v]);
+  return PyUnicode_FromString (_enum_6_Reader_sample_mode[_v]);
 }
 static PyObject *
 Reader_getprop_endian (ReaderObject *self, void *Py_UNUSED (closure))
@@ -751,7 +751,7 @@ Reader_getprop_endian (ReaderObject *self, void *Py_UNUSED (closure))
                     _v);
       return NULL;
     }
-  return PyUnicode_FromString (_enum_Reader_endian[_v]);
+  return PyUnicode_FromString (_enum_6_Reader_endian[_v]);
 }
 static PyObject *
 Reader_getprop_fs (ReaderObject *self, void *Py_UNUSED (closure))
@@ -790,7 +790,7 @@ Reader_getprop_fs_source (ReaderObject *self, void *Py_UNUSED (closure))
                     _v);
       return NULL;
     }
-  return PyUnicode_FromString (_enum_Reader_fs_source[_v]);
+  return PyUnicode_FromString (_enum_6_Reader_fs_source[_v]);
 }
 static PyObject *
 Reader_getprop_t0 (ReaderObject *self, void *Py_UNUSED (closure))
@@ -819,7 +819,7 @@ Reader_getprop_t0_source (ReaderObject *self, void *Py_UNUSED (closure))
                     _v);
       return NULL;
     }
-  return PyUnicode_FromString (_enum_Reader_t0_source[_v]);
+  return PyUnicode_FromString (_enum_6_Reader_t0_source[_v]);
 }
 static PyObject *
 Reader_getprop_num_samples (ReaderObject *self, void *Py_UNUSED (closure))
@@ -849,7 +849,7 @@ Reader_getprop_fc_source (ReaderObject *self, void *Py_UNUSED (closure))
                     _v);
       return NULL;
     }
-  return PyUnicode_FromString (_enum_Reader_fc_source[_v]);
+  return PyUnicode_FromString (_enum_6_Reader_fc_source[_v]);
 }
 static PyObject *
 Reader_getprop_trailing_bytes (ReaderObject *self, void *Py_UNUSED (closure))

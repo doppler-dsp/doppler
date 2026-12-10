@@ -77,7 +77,7 @@ CaptureObj_reset(CaptureObject *self, PyObject *Py_UNUSED(ignored))
 
 
 /* String-enum tables — order is the C int (the [[enum]] SSOT). */
-static const char *const _enum_Capture_metadata_source[] = {
+static const char *const _enum_7_Capture_metadata_source[] = {
     "none",
     "file",
     "supplied",
@@ -288,7 +288,7 @@ Capture_getprop_metadata_source(CaptureObject *self, void *Py_UNUSED(closure))
             " (valid: 0..2)", _v);
         return NULL;
     }
-    return PyUnicode_FromString(_enum_Capture_metadata_source[_v]);
+    return PyUnicode_FromString(_enum_7_Capture_metadata_source[_v]);
 }
 
 static PyGetSetDef Capture_getset[] = {

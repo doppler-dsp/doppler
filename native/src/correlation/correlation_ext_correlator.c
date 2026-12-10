@@ -396,11 +396,11 @@ CorrelatorObj_reset (CorrelatorObject *self, PyObject *Py_UNUSED (ignored))
 }
 
 /* String-enum tables — order is the C int (the [[enum]] SSOT). */
-static const char *const _enum_Correlator_correlator_flavor[] = {
+static const char *const _enum_10_Correlator_correlator_flavor[] = {
   "1d",          "2d",         "delay_doppler", "detector_1d",
   "detector_2d", "continuous", "burst",         NULL,
 };
-static const int _enum_Correlator_correlator_flavor_c[] = {
+static const int _enumval_10_Correlator_correlator_flavor[] = {
   DP_CORRELATOR_1D,
   DP_CORRELATOR_2D,
   DP_CORRELATOR_DELAY_DOPPLER,
@@ -410,11 +410,11 @@ static const int _enum_Correlator_correlator_flavor_c[] = {
   DP_CORRELATOR_SEARCH_BURST,
 };
 static inline const char *
-_enum_Correlator_correlator_flavor_name (long v)
+_enumstr_10_Correlator_correlator_flavor (long v)
 {
   for (int j = 0; j < 7; j++)
-    if (_enum_Correlator_correlator_flavor_c[j] == v)
-      return _enum_Correlator_correlator_flavor[j];
+    if (_enumval_10_Correlator_correlator_flavor[j] == v)
+      return _enum_10_Correlator_correlator_flavor[j];
   return NULL;
 }
 
@@ -3292,7 +3292,7 @@ Correlator_getprop_flavor (CorrelatorObject *self, void *Py_UNUSED (closure))
       return NULL;
     }
   long        _v = (long)(dp_correlator_flavor (self->handle));
-  const char *_s = _enum_Correlator_correlator_flavor_name (_v);
+  const char *_s = _enumstr_10_Correlator_correlator_flavor (_v);
   if (!_s)
     {
       PyErr_Format (

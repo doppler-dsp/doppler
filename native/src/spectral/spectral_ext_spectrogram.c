@@ -137,39 +137,39 @@ SpectrogramObj_init (SpectrogramObject *self, PyObject *args, PyObject *kwds)
 }
 
 /* String-enum tables — order is the C int (the [[enum]] SSOT). */
-static const char *const _enum_Spectrogram_psd_window[] = {
+static const char *const _enum_11_Spectrogram_psd_window[] = {
   "hann", "kaiser", "blackman-harris", "rect", NULL,
 };
-static const int _enum_Spectrogram_psd_window_c[] = {
+static const int _enumval_11_Spectrogram_psd_window[] = {
   DP_PSD_WINDOW_HANN,
   DP_PSD_WINDOW_KAISER,
   DP_PSD_WINDOW_BLACKMAN_HARRIS,
   DP_PSD_WINDOW_RECT,
 };
 static inline const char *
-_enum_Spectrogram_psd_window_name (long v)
+_enumstr_11_Spectrogram_psd_window (long v)
 {
   for (int j = 0; j < 4; j++)
-    if (_enum_Spectrogram_psd_window_c[j] == v)
-      return _enum_Spectrogram_psd_window[j];
+    if (_enumval_11_Spectrogram_psd_window[j] == v)
+      return _enum_11_Spectrogram_psd_window[j];
   return NULL;
 }
 
-static const char *const _enum_Spectrogram_spectrogram_mode[] = {
+static const char *const _enum_11_Spectrogram_spectrogram_mode[] = {
   "power",
   "db",
   NULL,
 };
-static const int _enum_Spectrogram_spectrogram_mode_c[] = {
+static const int _enumval_11_Spectrogram_spectrogram_mode[] = {
   DP_SPECTROGRAM_POWER,
   DP_SPECTROGRAM_DB,
 };
 static inline const char *
-_enum_Spectrogram_spectrogram_mode_name (long v)
+_enumstr_11_Spectrogram_spectrogram_mode (long v)
 {
   for (int j = 0; j < 2; j++)
-    if (_enum_Spectrogram_spectrogram_mode_c[j] == v)
-      return _enum_Spectrogram_spectrogram_mode[j];
+    if (_enumval_11_Spectrogram_spectrogram_mode[j] == v)
+      return _enum_11_Spectrogram_spectrogram_mode[j];
   return NULL;
 }
 
@@ -757,7 +757,7 @@ Spectrogram_getprop_window (SpectrogramObject *self, void *Py_UNUSED (closure))
       return NULL;
     }
   long        _v = (long)(self->handle->window);
-  const char *_s = _enum_Spectrogram_psd_window_name (_v);
+  const char *_s = _enumstr_11_Spectrogram_psd_window (_v);
   if (!_s)
     {
       PyErr_Format (PyExc_ValueError,
@@ -787,7 +787,7 @@ Spectrogram_getprop_mode (SpectrogramObject *self, void *Py_UNUSED (closure))
       return NULL;
     }
   long        _v = (long)(self->handle->mode);
-  const char *_s = _enum_Spectrogram_spectrogram_mode_name (_v);
+  const char *_s = _enumstr_11_Spectrogram_spectrogram_mode (_v);
   if (!_s)
     {
       PyErr_Format (PyExc_ValueError,

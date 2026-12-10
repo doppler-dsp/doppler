@@ -1006,8 +1006,10 @@ PyInit_spectral (void)
     PyObject *_e = PyDict_New ();
     for (Py_ssize_t _i = 0; _e && _i < 4; _i++)
       {
-        PyObject *_k = PyLong_FromLong (_enum_Spectrogram_psd_window_c[_i]);
-        PyObject *_v = PyUnicode_FromString (_enum_Spectrogram_psd_window[_i]);
+        PyObject *_k
+            = PyLong_FromLong (_enumval_11_Spectrogram_psd_window[_i]);
+        PyObject *_v
+            = PyUnicode_FromString (_enum_11_Spectrogram_psd_window[_i]);
         if (!_k || !_v || PyDict_SetItem (_e, _k, _v) < 0)
           Py_CLEAR (_e);
         Py_XDECREF (_k);
@@ -1025,9 +1027,9 @@ PyInit_spectral (void)
     for (Py_ssize_t _i = 0; _e && _i < 2; _i++)
       {
         PyObject *_k
-            = PyLong_FromLong (_enum_Spectrogram_spectrogram_mode_c[_i]);
+            = PyLong_FromLong (_enumval_11_Spectrogram_spectrogram_mode[_i]);
         PyObject *_v
-            = PyUnicode_FromString (_enum_Spectrogram_spectrogram_mode[_i]);
+            = PyUnicode_FromString (_enum_11_Spectrogram_spectrogram_mode[_i]);
         if (!_k || !_v || PyDict_SetItem (_e, _k, _v) < 0)
           Py_CLEAR (_e);
         Py_XDECREF (_k);

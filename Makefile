@@ -171,6 +171,22 @@ UV_PYTHON := $(shell python3 scripts/python_versions.py --dev \
     --venv "$(or $(UV_PROJECT_ENVIRONMENT),.venv)")
 endif
 export UV_PYTHON
+# The bench interpreter: benchmarks/machines.toml `[bench] python`, the one
+# declared home, read only by the bench targets below. No other target's
+# UV_PYTHON changes. `--bench` refuses a venv on another minor version, never
+# keeping it and never rebuilding it silently; bench-interpreter is the
+# prerequisite that makes the refusal stop the target. The per-build gate
+# (check_interpreters, BENCH_PYTHON_CHANGE) is unchanged: it compares published
+# sets with each other, and this decides which interpreter a run uses.
+BENCH_UV_PYTHON = $(shell python3 scripts/python_versions.py --bench \
+    --venv "$(or $(UV_PROJECT_ENVIRONMENT),.venv)")
+
+bench-interpreter: ## (internal) Refuse a bench run on a venv off the declared interpreter
+	@python3 scripts/python_versions.py --bench \
+	    --venv "$(or $(UV_PROJECT_ENVIRONMENT),.venv)" >/dev/null
+
+bench bench-interleaved bench-ab bench-levels: bench-interpreter
+bench bench-interleaved bench-ab bench-levels: export UV_PYTHON = $(BENCH_UV_PYTHON)
 _PY_UV_ENV := $(if $(UV_PYTHON),UV_PYTHON=$(UV_PYTHON) )
 _PY_UV := $(or $(UV),uv)
 ifneq ($(JUST_BUILDIT_PYTHON),)
@@ -2128,7 +2144,7 @@ LOCAL_TARGETS = specan record-demo pool-record-write acq-surface-record \
                 check-wheel-tags release-wheel-tags \
                 release-smoke-packages consumer-walk docs-walk docs-walk-docker \
                 bench-python bench-rx \
-                bench-preflight bench-interleaved bench-levels bench-levels-table bench-ab bench-publish \
+                bench-preflight bench-interleaved bench-interpreter bench-levels bench-levels-table bench-ab bench-publish \
                 bench-docs \
                 bench-labels-fix \
                 bench-stream bench-report bench-restamp \

@@ -80,6 +80,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -101,6 +102,8 @@ _CLAUSE = re.compile(r"^\s*(>=|<=|==|!=|>|<)\s*(\d+(?:\.\d+)*)\s*$")
 _BUILD_ITEM = re.compile(r"^(?:cp(\d)(\d+)|(\d+)\.(\d+))$")
 
 RELEASE_YML = ROOT / ".github" / "workflows" / "release.yml"
+#: The hand-owned declarations; `[bench] python` is the bench interpreter.
+MACHINES = ROOT / "benchmarks" / "machines.toml"
 
 
 def _version(text: str) -> tuple[int, ...]:
@@ -184,6 +187,79 @@ def venv_version(venv: Path) -> str | None:
     # uv writes version_info; the stdlib's `python -m venv` writes version.
     m = re.search(r"^version(?:_info)?\s*=\s*(\d+\.\d+)", text, re.M)
     return m.group(1) if m else None
+
+
+def venv_patch(venv: Path) -> str | None:
+    """The exact ``3.N.M`` a venv's own interpreter runs; None without one.
+
+    ``pyvenv.cfg`` cannot answer to the patch: uv writes
+    ``version_info = 3.14.4`` for one interpreter and ``version_info = 3.13``
+    for another. So the venv's python is asked. A venv whose python does not
+    start answers None, and the bench refuses it rather than trusting it.
+
+    >>> venv_patch(Path("/nonexistent")) is None
+    True
+    """
+    try:
+        out = subprocess.run(
+            [
+                str(venv / "bin" / "python"),
+                "-c",
+                "import sys; print('.'.join(map(str, sys.version_info[:3])))",
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=60,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return out.stdout.strip() or None
+
+
+def bench(machines: Path, venv: Path | None) -> tuple[str | None, str | None]:
+    """The interpreter the bench targets run on, and a refusal if any.
+
+    The value is `[bench] python` in benchmarks/machines.toml, the one home
+    for it: every bench target derives UV_PYTHON from here, and no other
+    target does (`--dev` stays the newest supported). A venv already on
+    another minor version is REFUSED, never kept (the --dev rule would keep
+    it) and never silently rebuilt: the refusal names the declared value,
+    the venv's, and the venv to remove. Returns ``(value, refusal)``; exactly
+    one is None.
+
+    Examples
+    --------
+    >>> import tempfile
+    >>> d = Path(tempfile.mkdtemp())
+    >>> _ = (d / "machines.toml").write_text('[bench]\\npython = "3.13.13"\\n')
+    >>> bench(d / "machines.toml", None)
+    ('3.13.13', None)
+    >>> bench(d / "absent.toml", None)[0] is None
+    True
+    """
+    try:
+        with machines.open("rb") as fh:
+            value = tomllib.load(fh).get("bench", {}).get("python")
+    except OSError:
+        value = None
+    if not value or not re.fullmatch(r"3\.\d+\.\d+", str(value)):
+        return None, (
+            f'{machines.name} has no [bench] python = "3.N.M": the bench '
+            "targets need one declared interpreter"
+        )
+    if venv and venv.exists():
+        have = venv_patch(venv)
+        if have != value:
+            return None, (
+                f"the bench venv {venv} runs "
+                f"{have or 'no working interpreter'}"
+                f", but {machines.name} [bench] python declares {value}: a "
+                f"bench run uses the declared interpreter. Remove {venv} to "
+                "rebuild it on the declared value; the venv is never kept or "
+                "rebuilt silently"
+            )
+    return value, None
 
 
 def dev(project: dict, current: str | None = None) -> str | None:
@@ -370,7 +446,9 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--matrix", action="store_true")
     mode.add_argument("--primary", action="store_true")
     mode.add_argument("--dev", action="store_true")
+    mode.add_argument("--bench", action="store_true")
     ap.add_argument("--venv", type=Path, default=None)
+    ap.add_argument("--machines", type=Path, default=MACHINES)
     ap.add_argument("--pyproject", type=Path, default=ROOT / "pyproject.toml")
     ap.add_argument("--release", type=Path, default=RELEASE_YML)
     args = ap.parse_args(argv)
@@ -386,6 +464,13 @@ def main(argv: list[str] | None = None) -> int:
         if lead is None:
             return 1
         print(lead)
+        return 0
+    if args.bench:
+        value, refusal = bench(args.machines, args.venv)
+        if refusal:
+            print(f"python-versions: {refusal}", file=sys.stderr)
+            return 1
+        print(value)
         return 0
     if args.dev:
         current = venv_version(args.venv) if args.venv else None

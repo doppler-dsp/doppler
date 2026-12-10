@@ -255,6 +255,15 @@ def check(
     # Toolchain: a key that differs between groups must be declared, and
     # every value must be one the declaration allows.
     tools = {d: _meta(f)["toolchain"] for d, f in frags.items()}
+    # A fragment that does not name its interpreter cannot say what measured
+    # it, so it is refused even when every fragment lacks the key alike.
+    for key in sorted(NEVER_DECLARED):
+        for d, t in sorted(tools.items()):
+            if key not in t:
+                problems.append(
+                    f"{d} toolchain has no {key}: a fragment names the "
+                    f"{key} it measured with"
+                )
     for key in sorted({k for t in tools.values() for k in t}):
         values = {d: t.get(key) for d, t in sorted(tools.items())}
         if len({repr(v) for v in values.values()}) <= 1:

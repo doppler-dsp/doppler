@@ -64,6 +64,14 @@ binary and reports only that row. Both are stated in the output. The filters
 are upstream (just-buildit/just-makeit#3047); `scripts/bench_select.py` is
 the one place to change when they ship.
 
+`make bench-ab` with `GROUP=` or `ROW=` judges only that selection's rows
+(#3663). Its passes run as `make bench` runs them, so the Python pass still
+runs whole; but the missing-row check, the verdicts, the table, the JSON and
+the exit code see only the rows the selection owns. The output says how many
+rows the passes measured and how many were judged, and a selection that
+judges none fails. `CONFIRM=` refuses a first run taken with another
+selection.
+
 `rows` and `wall_s` in `groups.toml` are generated from one recorded pass
 (`make bench-groups RECORD=build/bench-runs/<ver>-timing.json`), and the
 `[meta]` table names the record. A GROUP run that measures a different row

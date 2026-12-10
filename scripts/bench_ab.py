@@ -67,6 +67,8 @@ import sys
 import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bench_groups as bg
+import bench_select as bsel
 from bench_interleaved import (
     BUILD_ARGS,
     REPO,
@@ -411,6 +413,93 @@ def judge(samples: dict, renames: dict) -> tuple:
     return result, problems
 
 
+def select_samples(
+    samples: dict, keep: set, renames: dict, c_all: set, py_all: set
+) -> dict:
+    """Each pass's snapshots cut to the rows the selection owns.
+
+    This runs BEFORE `judge`, so the missing-row check, the verdicts, the
+    table, the JSON and the exit code all see only the selection's rows. A
+    row is owned through its canonical name (`canon`), so a renamed family's
+    A row is judged by the component that owns it now. A benchmark with no
+    name cannot be owned by anything, and is dropped.
+
+    >>> s = {
+    ...     "A": {
+    ...         "c": [{"benchmarks": [{"name": "w::a"}, {"name": "z::b"}]}],
+    ...         "py": [],
+    ...     }
+    ... }
+    >>> cut = select_samples(s, {"w"}, {}, {"w", "z"}, set())
+    >>> [b["name"] for b in cut["A"]["c"][0]["benchmarks"]]
+    ['w::a']
+    """
+    out: dict = {}
+    for side, suites in samples.items():
+        out[side] = {}
+        for suite, snaps in suites.items():
+            kind = "c" if suite == "c" else "python"
+            cut = []
+            for snap in snaps:
+                rows = []
+                for b in snap.get("benchmarks", []):
+                    if not b.get("name"):
+                        continue
+                    rid = canon(row_id(kind, b), renames)
+                    if bg.row_owner(rid, c_all, py_all) in keep:
+                        rows.append(b)
+                cut.append({**snap, "benchmarks": rows})
+            out[side][suite] = cut
+    return out
+
+
+def empty_selection(label: str, judged: int) -> str | None:
+    """Why a selection that judged no rows is an error, or None.
+
+    A selection whose rows the passes never produced must not read as a pass
+    with zero rows; that is what a renamed or moved group would look like.
+
+    >>> empty_selection("GROUP=box-c", 0)
+    'bench-ab: GROUP=box-c judged no row the passes measured; nothing passed'
+    >>> empty_selection("GROUP=box-c", 88) is None
+    True
+    """
+    if judged:
+        return None
+    return (
+        f"bench-ab: {label} judged no row the passes measured; nothing passed"
+    )
+
+
+def same_run(prior: dict, ours: tuple) -> bool:
+    """Whether a first run (`prior`, its JSON) measured this same run.
+
+    `ours` is (A, B, build, selection). A JSON without a ``selection`` was a
+    whole-suite run, so it matches only an unselected run.
+
+    >>> p = {
+    ...     "a": "x",
+    ...     "b": "y",
+    ...     "build": "portable",
+    ...     "selection": {"group": "box-c", "row": ""},
+    ... }
+    >>> same_run(p, ("x", "y", "portable", {"group": "box-c", "row": ""}))
+    True
+    >>> same_run(
+    ...     {"a": "x", "b": "y", "build": "portable"},
+    ...     ("x", "y", "portable", {"group": "box-c", "row": ""}),
+    ... )
+    False
+    """
+    theirs = (
+        prior.get("a"),
+        prior.get("b"),
+        prior.get("build"),
+        prior.get("selection") or {"group": "", "row": ""},
+    )
+    return theirs == ours
+
+
 def render(result: dict) -> str:
     """A fixed-width table, one row per benchmark, times in microseconds.
 
@@ -506,12 +595,32 @@ def main(argv=None) -> int:
     )
     ap.add_argument("--json", help="also write the result here")
     ap.add_argument(
+        "--group",
+        default="",
+        help="judge only this group's rows (GROUP= in make bench-ab)",
+    )
+    ap.add_argument(
+        "--row",
+        default="",
+        help="judge only this one row (ROW= in make bench-ab)",
+    )
+    ap.add_argument(
         "--confirm",
         metavar="FIRST_JSON",
         help="a first run's --json of the same A and B: a row then fails "
         "only if it is SLOWER in both runs (#2984)",
     )
     args = ap.parse_args(argv)
+    if args.group and args.row:
+        ap.error("--group and --row are one selection; give one")
+    selection = {"group": args.group, "row": args.row}
+    keep = None
+    label = "the whole suite"
+    if args.group or args.row:
+        got = bsel.selection_keep(args.group, args.row, bg.load())
+        if got is None:
+            return 2
+        keep, label = got[0], got[1]
     # The table in THIS checkout: a branch that renames a family declares
     # the rename in the same commit.
     renames = read_renames(REPO)
@@ -531,13 +640,15 @@ def main(argv=None) -> int:
         # The rerun confirms THIS pair at THESE flags. A first run of other
         # commits, or another build, says nothing about it and would clear
         # a row it never measured. K may differ: it only sets the band.
-        theirs = (prior.get("a"), prior.get("b"), prior.get("build"))
-        ours = (commits["A"], commits["B"], args.build)
-        if theirs != ours:
+        ours = (commits["A"], commits["B"], args.build, selection)
+        if not same_run(prior, ours):
             print(
-                f"bench-ab: {args.confirm} compared {theirs[0]} with "
-                f"{theirs[1]} ({theirs[2]} build), not {ours[0]} with "
-                f"{ours[1]} ({ours[2]} build)"
+                f"bench-ab: {args.confirm} was measured with "
+                f"{prior.get('a')} against {prior.get('b')} "
+                f"({prior.get('build')} build, selection "
+                f"{prior.get('selection') or 'whole suite'}), not "
+                f"{ours[0]} against {ours[1]} ({ours[2]} build, selection "
+                f"{selection if args.group or args.row else 'whole suite'})"
             )
             return 2
     for ref in (args.a, args.b):
@@ -589,7 +700,21 @@ def main(argv=None) -> int:
     finally:
         _remove_worktrees(wts)
 
+    c_all, py_all = set(bg.c_units()), set(bg.python_units())
+    produced = len(best_rounds(samples["A"]["c"], "c")) + len(
+        best_rounds(samples["A"]["py"], "py")
+    )
+    if keep is not None:
+        samples = select_samples(samples, keep, renames, c_all, py_all)
     result, problems = judge(samples, renames)
+    print(
+        f"bench-ab: the passes measured {produced} rows (A); {label} judged "
+        f"{len(result)}"
+    )
+    gone = empty_selection(label, len(result)) if keep is not None else None
+    if gone:
+        print(gone)
+        return 1
     olds = {
         v["alias_from"].partition("::")[0]
         for v in result.values()
@@ -620,6 +745,7 @@ def main(argv=None) -> int:
                     "b": commits["B"],
                     "k": args.k,
                     "build": args.build,
+                    "selection": selection,
                     "renames": renames,
                     "rows": result,
                 },

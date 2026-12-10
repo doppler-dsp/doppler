@@ -130,32 +130,44 @@ def rows_problem(doc: dict, group: str, measured: int) -> str | None:
     return None
 
 
-def _selection(
-    args: argparse.Namespace, doc: dict
+def selection(
+    group: str, row: str, doc: dict
 ) -> tuple[list[str], list[str], str] | None:
-    """(C components, Python files, label) for a GROUP or ROW, or None."""
-    if args.group:
-        g = doc["group"].get(args.group)
+    """(C components, Python files, label) for a GROUP or ROW, or None.
+
+    Shared by `run` and bench-ab (`selection_keep`), so the two cannot pick
+    different units for one selection.
+    """
+    if group:
+        g = doc["group"].get(group)
         if g is None:
             print(
-                f"bench-select: no group '{args.group}'. Groups: "
+                f"bench-select: no group '{group}'. Groups: "
                 f"{', '.join(sorted(doc['group'])) or '(none; regenerate)'}"
             )
             return None
-        label = f"GROUP={args.group}"
-        return list(g.get("c", [])), list(g.get("py", [])), label
-    c_run, py_run = row_units(
-        args.row, set(bg.c_units()), set(bg.python_units())
-    )
+        return list(g.get("c", [])), list(g.get("py", [])), f"GROUP={group}"
+    c_run, py_run = row_units(row, set(bg.c_units()), set(bg.python_units()))
     if not c_run and not py_run:
-        print(f"bench-select: no bench in the tree owns row '{args.row}'")
+        print(f"bench-select: no bench in the tree owns row '{row}'")
         return None
-    return c_run, py_run, f"ROW={args.row}"
+    return c_run, py_run, f"ROW={row}"
+
+
+def selection_keep(
+    group: str, row: str, doc: dict
+) -> tuple[set[str], str] | None:
+    """The units a selection owns, and its label; None when it names none."""
+    sel = selection(group, row, doc)
+    if sel is None:
+        return None
+    c_run, py_run, label = sel
+    return set(c_run) | set(py_run), label
 
 
 def run(args: argparse.Namespace, extra: list[str]) -> int:
     doc = bg.load()
-    sel = _selection(args, doc)
+    sel = selection(args.group, args.row, doc)
     if sel is None:
         return 2
     c_run, py_run, label = sel

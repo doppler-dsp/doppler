@@ -24,7 +24,16 @@ from pathlib import Path
 
 import pytest
 
+from doppler.tests._platform import posix_only
 from doppler.tests._repo import repo_root
+
+# Every case execs `#!/bin/sh` stubs (uv, curl, jbx, sleep) by path, which
+# CreateProcess cannot run, and compares paths an MSYS sh prints against
+# Windows ones. What it tests is POSIX-only too: `make install-deps` on a
+# dev box is jbx, ~/.local/bin and astral's sh installer. The ci-run
+# bootstrap that shares install-uv-pin.sh keeps its Windows coverage in
+# test_ci_run_bootstrap.py, which runs everything through `sh`.
+pytestmark = posix_only("execs #!/bin/sh stubs by path; install-deps is POSIX")
 
 REPO = repo_root(__file__)
 SCRIPT = REPO / "scripts" / "install-uv-pin.sh"

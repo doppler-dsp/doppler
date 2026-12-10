@@ -770,6 +770,30 @@ that is not on main (or on no remote branch) is refused by the check, so a
 release run comes after its PR lands, on the commit main holds. A run on an
 unlanded commit is a measurement, and its refusal stands as a refusal.
 
+**The budget is per pass, not per run.** `wall_s` in `groups.toml` is one
+pass's budget. A run makes 5 interleaved passes of 2 builds, so a group's
+run budget is 10 × `wall_s`: 3304 s for box-a and box-b (330.4 s a pass),
+520 s for box-c (52.0 s a pass). The run's wall time is that plus the two
+builds (76–86 s on the measured boxes) and the jm rebuild inside every pass
+(about 14.5 s a pass, #3678). The record of where a run's time went is
+`build/bench-runs/v<ver>-timing.json`: its `passes` and `build_s` account for
+the whole wall time to within 2 s.
+
+**The launch state is recorded.** Each `make bench-interleaved` log opens
+with the 1-minute load and the top processes by CPU at launch. The gate
+refuses a launch at a 1-minute load of 1.0 or more; a run that starts close
+to it records how close.
+
+**Declared deviations for this change.**
+
+- Kernel is recorded per group (`machine_info.release`) and not checked
+    across groups: a set may mix kernels, and the toolchain equality check
+    covers only `compiler` and `python`. Issue #3679 covers what a checked
+    `kernel` key would need.
+- The writer `write_fragment` is covered by pure-function tests that read
+    back the files it writes; the real `make bench-interleaved` path is covered
+    only by the hour-long per-box runs recorded in the PR, not by a unit test.
+
 ______________________________________________________________________
 
 ## Comparing snapshots

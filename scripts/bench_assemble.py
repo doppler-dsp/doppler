@@ -5,7 +5,7 @@ Each box runs `make bench-interleaved VERSION=<ver> GROUP=<g>` and writes the
 published shape restricted to the rows its group owns: the four files,
 `portable.json`, `portable-c.json`, `native.json` and `native-c.json`, under
 `build/bench-runs/v<ver>/<g>/`. This script reads those directories and
-writes the four files to `benchmarks/published/<ver>/`. It concatenates the
+writes the four files to `benchmarks/published/v<ver>/`. It concatenates the
 `benchmarks` arrays and merges the meta; it converts no value.
 
 Rows are classified by `bench_report.row_id` and owned by `bench_select.owns`,

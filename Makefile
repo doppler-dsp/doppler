@@ -171,10 +171,11 @@ CMAKE       := cmake
 # gives no value here and falls through to --dev, so the probe behaves as it
 # does for every other goal, and the refusal comes from bench-interpreter or
 # the bench-interleaved recipe.
-BENCH_GOALS := $(filter bench bench-interleaved bench-ab bench-levels bench-rx,$(MAKECMDGOALS))
+BENCH_GOALS := $(filter bench bench-interleaved bench-ab bench-levels \
+    bench-rx,$(MAKECMDGOALS))
 ifeq ($(origin UV_PYTHON),undefined)
-UV_PYTHON := $(if $(BENCH_GOALS),$(shell python3 scripts/python_versions.py --bench \
-    --venv "$(or $(UV_PROJECT_ENVIRONMENT),.venv)" 2>/dev/null))
+UV_PYTHON := $(if $(BENCH_GOALS),$(shell python3 scripts/python_versions.py \
+    --bench --venv "$(or $(UV_PROJECT_ENVIRONMENT),.venv)" 2>/dev/null))
 ifeq ($(UV_PYTHON),)
 UV_PYTHON := $(shell python3 scripts/python_versions.py --dev \
     --venv "$(or $(UV_PROJECT_ENVIRONMENT),.venv)")
@@ -188,10 +189,11 @@ export UV_PYTHON
 # gated targets share one `.venv`, so a `.venv` on another patch stops them
 # (`--bench` refuses it, never keeping it and never rebuilding it silently)
 # until it is removed and rebuilt; the other targets run on it unchanged.
-# bench-interpreter is the prerequisite that makes the refusal stop the
-# target. The per-build gate (check_interpreters, BENCH_PYTHON_CHANGE) is
-# unchanged: it compares published sets with each other, and this decides
-# which interpreter a run uses.
+# bench-interpreter is the prerequisite of bench, bench-ab and bench-levels, so
+# their refusal stops the target before the recipe. bench-interleaved runs the
+# same check in its recipe (see there). The per-build gate (check_interpreters,
+# BENCH_PYTHON_CHANGE) is unchanged: it compares published sets with each
+# other, and this decides which interpreter a run uses.
 BENCH_UV_PYTHON = $(shell python3 scripts/python_versions.py --bench \
     --venv "$(or $(UV_PROJECT_ENVIRONMENT),.venv)" 2>/dev/null)
 

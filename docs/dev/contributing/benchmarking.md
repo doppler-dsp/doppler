@@ -703,14 +703,15 @@ keys beside the usual ones: `group`, `machine` (the group's label),
 `commit` and `toolchain`. Fragments are not committed. The published set is
 the record.
 
+**Getting the fragments to the assembling clone.** Fragments are not
+committed, so each box's `build/bench-runs/v<ver>/<group>/` is copied into one
+clone's `build/bench-runs/v<ver>/`, one directory per group, before the
+assembling command runs there. That copy is the only route. The assembler
+refuses a missing group, a doubled group or a mixed commit, and names it.
+
 ```text
 make bench-assemble VERSION=<ver>
 ```
-
-**Getting the fragments to the assembling clone.** Fragments are not committed,
-so each box's `build/bench-runs/v<ver>/<group>/` is copied into one clone's
-`build/bench-runs/v<ver>/`, one directory per group, before `make bench-assemble` runs there. That copy is the only route. The assembler refuses
-a missing group, a doubled group or a mixed commit, and names it.
 
 `scripts/bench_assemble.py` concatenates the fragments' `benchmarks` arrays
 into `benchmarks/published/v<ver>/` and merges their meta. It converts no
@@ -818,10 +819,11 @@ naming both, and is never kept or rebuilt silently. To rebuild it, remove
 `.venv`: the next gated run creates it on the declared interpreter, because a
 gated goal takes `[bench] python` before the `--dev` probe runs. A fresh clone
 needs nothing for this. Setting `UV_PYTHON=<declared>` by hand does the same,
-and the refusal names it. `bench-rx` delegates to `bench` (`$(MAKE) -s bench BENCH_ARGS=...`),
-so it is gated with it. `bench-python`, `bench-stream` and `bench-run-check`
-do not check the interpreter, and no other target delegates to one of the
-four gated targets. The check is exact to the patch, not the minor.
+and the refusal names it. `bench-rx` delegates to `bench`
+(`$(MAKE) -s bench BENCH_ARGS=...`), so it is gated with it. `bench-python`,
+`bench-stream` and `bench-run-check` do not check the interpreter, and no other
+target delegates to one of the four gated targets. The check is exact to the
+patch, not the minor.
 
 **The launch state is recorded.** Each `make bench-interleaved` log opens
 with the 1-minute load and the top processes by CPU at launch. The gate

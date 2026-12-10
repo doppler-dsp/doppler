@@ -167,8 +167,8 @@ def test_a_refused_launch_writes_its_exit_code_and_its_reason(
 
     Failing case: a venv one patch past the declared interpreter. The .rc must
     hold the nonzero exit, and the log must name the refusal. Sabotage: make
-    the check a prerequisite again, as it was for every gated target, and
-    neither file is written, so this goes red.
+    bench-interleaved depend on bench-interpreter, so the check runs before
+    the recipe; neither file is written and this goes red.
     """
     off = off_patch(_declared_bench_python())
     result = _run(tmp_path, 0, venv_version=off)
@@ -181,14 +181,13 @@ def test_a_refused_launch_writes_its_exit_code_and_its_reason(
 
 
 def test_a_stale_rc_does_not_survive_a_refused_launch(tmp_path: Path) -> None:
-    """A .rc left by an earlier launch is replaced by a refused launch's.
+    """A refused launch leaves its own .rc, not a 0 from an earlier run.
 
-    Failing case: the .rc of an earlier successful launch (exit 0) is still
-    on disk when this launch is refused. The poll would read that 0 as this
-    run's result. Sabotage: remove the `rm -f $(BENCH_RUN_RC)` from the recipe
-    and keep the check as a prerequisite; the refusal writes nothing, the 0
-    survives, and this goes red. The refusal's own write is what turns the
-    file to its nonzero code.
+    This pins the compound case: the `rm -f` of the old .rc removed and the
+    check moved to a prerequisite, so the refusal writes nothing and an earlier
+    run's 0 survives to be read as this run's result. Removing the `rm` alone
+    is not caught here, since the refusal overwrites the stale file itself;
+    test_a_previous_runs_rc_is_gone_before_the_run_starts catches that.
     """
     off = off_patch(_declared_bench_python())
     runs = tmp_path / "runs"

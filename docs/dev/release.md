@@ -146,7 +146,8 @@ set records it in `doppler_meta.interpreter_changed`.
 The run also uses the interpreter `benchmarks/machines.toml` declares
 (`[bench] python`), and a `.venv` on another patch is refused before anything
 is measured. The refusal lands in the log and the `.rc` below, so the wait
-returns it. The [benchmarking page](../contributing/benchmarking.md#saving-history-when-and-how)
+returns it. The
+[benchmarking page](contributing/benchmarking.md#a-release-measured-on-several-boxes)
 says how the declared interpreter is chosen and how to rebuild a venv.
 
 First put the CPU

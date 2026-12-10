@@ -55,3 +55,19 @@ def test_the_inner_make_bench_clears_the_selection(
     (argv,) = seen
     assert argv[:2] == ["make", "bench"]
     assert "GROUP=" in argv and "ROW=" in argv
+
+
+def test_a_failed_pass_replays_the_error_its_child_printed_on_stdout(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+) -> None:
+    """The failing case: the child writes its reason to stdout only and exits
+    2, as jm does. Before #3665 the replay was stderr alone, so the reason was
+    lost and the message said "its stderr is above"."""
+    stdout = [(0.0, "build ok"), (0.1, "bench-select: ROW=x produced 2 rows")]
+    monkeypatch.setattr(
+        bi, "_timed_make_bench", lambda wt, cpus: (2, "", stdout)
+    )
+    with pytest.raises(SystemExit):
+        bi.bench_once("/nowhere")
+    err = capsys.readouterr().err
+    assert "bench-select: ROW=x produced 2 rows" in err

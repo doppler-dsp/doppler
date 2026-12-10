@@ -511,10 +511,17 @@ def bench_once(wt, cpus=None, timing=None):
     if timing is not None:
         timing.update(phase_times(stamps, started, ended))
     if rc != 0:
+        # jm reports a refusal on stdout, which the pass above read into
+        # `stamps`; stderr alone left a failure with no reason in it (#3665).
+        # The tail is what a failing run printed last, so that is what is
+        # replayed.
         sys.stderr.write(stderr)
+        sys.stderr.write("bench-interleaved: the last lines of its stdout:\n")
+        for _, line in stamps[-60:]:
+            sys.stderr.write(line + "\n")
         raise SystemExit(
             f"bench-interleaved: `make bench` failed in {wt} "
-            f"(exit {rc}); its stderr is above"
+            f"(exit {rc}); its stderr and the tail of its stdout are above"
         )
     py, c = fresh_snapshots(
         os.path.join(wt, "benchmarks", "history"),

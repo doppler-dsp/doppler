@@ -1,0 +1,263 @@
+"""`make bench GROUP=<name>` and `make bench ROW='<row id>'`: run a subset.
+
+With neither, this is `jm bench $(BENCH_ARGS)` unchanged. With one, it is
+ONE `jm bench` call, and the output says what ran:
+
+- **C** narrows exactly: jm's positional component filter runs only the
+  named components' binaries.
+- **Python** does NOT narrow. jm has no file filter, so the Python pass runs
+  whole, and this script reports only the selection's rows. Filed upstream as
+  just-buildit/just-makeit#3047; this is the one code path to delete when that
+  filter ships.
+- **A C row** runs its whole component binary (jm has no row filter either,
+  same issue), and reports only that row.
+
+A mixed selection (C and Python units) is one jm run with the components as
+positional arguments: jm narrows C and still runs the Python pass, so the
+same argv serves `make bench` and bench-ab.
+
+The count check: a GROUP run measures the group's rows, and the count must
+equal `rows` in `benchmarks/groups.toml`. A difference means the tree moved
+since the record, and the message names the regenerate command. A ROW run
+asserts exactly one row.
+
+>>> row_units("c:wfm_reader::blue seek", {"wfm_reader"}, set())
+(['wfm_reader'], [])
+>>> row_units(
+...     "py:wfm_reader::test_seek",
+...     set(),
+...     {"src/doppler/wfm/benchmarks/bench_wfm_reader.py"},
+... )
+([], ['src/doppler/wfm/benchmarks/bench_wfm_reader.py'])
+>>> jm_args([], ["src/x/bench_y.py"])
+['--python-only']
+>>> jm_args(["wfm_reader"], ["src/x/bench_y.py"])
+['wfm_reader']
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import bench_groups as bg
+import bench_report as br
+
+ISSUE = "just-buildit/just-makeit#3047"
+REGEN = "make bench-groups RECORD=build/bench-runs/<ver>-timing.json"
+HISTORY = bg.ROOT / "benchmarks" / "history"
+
+
+def row_units(
+    row: str, c: set[str], py: set[str]
+) -> tuple[list[str], list[str]]:
+    """The C components and Python files that must run to produce one row."""
+    owner = bg.row_owner(row, c, py)
+    if owner is None:
+        return [], []
+    return ([owner], []) if owner in c else ([], [owner])
+
+
+def jm_args(c_run: list[str], py_run: list[str]) -> list[str]:
+    """The jm arguments that run a selection, as one `jm bench` call.
+
+    Mixed: the components alone, positional. jm narrows C to them and still
+    runs the Python pass (`_bench.run`), which is what a mixed selection
+    needs. C only: `--c-only`, so no Python pass runs. Python only:
+    `--python-only`, the whole pass (no file filter yet, #3047).
+    """
+    if c_run and py_run:
+        return list(c_run)
+    if c_run:
+        return ["--c-only", *c_run]
+    if py_run:
+        return ["--python-only"]
+    return []
+
+
+def jm_argv(extra: list[str]) -> list[str]:
+    """The jm command, as the Makefile spells it (`$(UV) run just-makeit`)."""
+    prefix = os.environ.get("BENCH_JM", "uv run just-makeit").split()
+    return [*prefix, "bench", *extra]
+
+
+def snapshot_rows(tag: str) -> list[tuple[str, dict]]:
+    """The (row id, benchmark) pairs jm wrote under `tag`.
+
+    jm writes `<tag>-c.json` for the C side and `<tag>.json` for Python; a
+    run that had only one side writes only that file.
+    """
+    out: list[tuple[str, dict]] = []
+    for suite, name in (("c", f"{tag}-c.json"), ("py", f"{tag}.json")):
+        path = HISTORY / name
+        if path.exists():
+            for b in json.loads(path.read_text(encoding="utf-8"))[
+                "benchmarks"
+            ]:
+                out.append((br.row_id(suite, b), b))
+    return out
+
+
+def _owner_rows(
+    rows: list[tuple[str, dict]], keep: set[str], c: set[str], py: set[str]
+) -> list[tuple[str, dict]]:
+    """The (row id, benchmark) pairs whose owner is in `keep`."""
+    return [(rid, b) for rid, b in rows if bg.row_owner(rid, c, py) in keep]
+
+
+def rows_problem(doc: dict, group: str, measured: int) -> str | None:
+    """Why a GROUP run's row count is wrong, or None when it matches.
+
+    `rows` in groups.toml is a generated count from one recorded set. A
+    different count means the tree moved since that record; the message
+    names the command that regenerates it.
+    """
+    want = doc["group"][group].get("rows")
+    if want is None:
+        return f"group {group} has no rows count; regenerate: {REGEN}"
+    if int(want) != measured:
+        return (
+            f"group {group} produced {measured} rows; groups.toml says "
+            f"{want}. The tree moved since the record. Regenerate: {REGEN}"
+        )
+    return None
+
+
+def _selection(
+    args: argparse.Namespace, doc: dict
+) -> tuple[list[str], list[str], str] | None:
+    """(C components, Python files, label) for a GROUP or ROW, or None."""
+    if args.group:
+        g = doc["group"].get(args.group)
+        if g is None:
+            print(
+                f"bench-select: no group '{args.group}'. Groups: "
+                f"{', '.join(sorted(doc['group'])) or '(none; regenerate)'}"
+            )
+            return None
+        label = f"GROUP={args.group}"
+        return list(g.get("c", [])), list(g.get("py", [])), label
+    c_run, py_run = row_units(
+        args.row, set(bg.c_units()), set(bg.python_units())
+    )
+    if not c_run and not py_run:
+        print(f"bench-select: no bench in the tree owns row '{args.row}'")
+        return None
+    return c_run, py_run, f"ROW={args.row}"
+
+
+def run(args: argparse.Namespace, extra: list[str]) -> int:
+    doc = bg.load()
+    sel = _selection(args, doc)
+    if sel is None:
+        return 2
+    c_run, py_run, label = sel
+    c_all, py_all = set(bg.c_units()), set(bg.python_units())
+    keep = set(c_run) | set(py_run)
+
+    if c_run:
+        print(
+            f"bench-select: {label}: C components {', '.join(c_run)} "
+            "(positional filter; exact)"
+        )
+    if py_run:
+        print(
+            f"bench-select: {label}: the whole Python pass runs, because jm "
+            f"has no file filter yet ({ISSUE}); only this selection is "
+            "reported"
+        )
+    tag = "select-" + datetime.datetime.now(datetime.timezone.utc).strftime(
+        "%Y%m%dT%H%M%S"
+    )
+    rc = subprocess.call(
+        jm_argv([*jm_args(c_run, py_run), "--tag", tag, *extra])
+    )
+    if rc:
+        return rc
+
+    picked = _owner_rows(snapshot_rows(tag), keep, c_all, py_all)
+    if args.row:
+        picked = [(r, b) for r, b in picked if r == args.row]
+        if len(picked) != 1:
+            print(
+                f"bench-select: ROW={args.row} produced {len(picked)} rows, "
+                "expected exactly 1"
+            )
+            return 1
+        print(
+            f"bench-select: ROW={args.row} is one row of its "
+            f"{'component binary' if c_run else 'file'}; the whole "
+            f"{'component' if c_run else 'Python file'} ran (no row filter "
+            f"yet, {ISSUE})"
+        )
+    for rid, b in sorted(picked, key=lambda x: x[0]):
+        print(f"  {rid}  min {b['stats']['min'] * 1e6:.3f} us")
+    if args.group:
+        problem = rows_problem(doc, args.group, len(picked))
+        if problem:
+            print(f"bench-select: {problem}")
+            return 1
+    print(f"bench-select: {len(picked)} rows reported for {label}")
+    return 0
+
+
+def jm_args_for(args: argparse.Namespace) -> list[str] | None:
+    """The one `BENCH_ARGS` that runs a selection, for bench-ab's pass loop.
+
+    Every selection is one jm run (`jm_args`), so this is never None for a
+    GROUP or ROW that exists; None means the selection is empty or unknown.
+    """
+    doc = bg.load()
+    if args.group:
+        g = doc["group"].get(args.group)
+        if g is None:
+            return None
+        c_run, py_run = list(g.get("c", [])), list(g.get("py", []))
+    else:
+        c_run, py_run = row_units(
+            args.row, set(bg.c_units()), set(bg.python_units())
+        )
+    if not c_run and not py_run:
+        return None
+    return jm_args(c_run, py_run)
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--group", default="")
+    ap.add_argument("--row", default="")
+    ap.add_argument(
+        "--print-args",
+        action="store_true",
+        help="print the BENCH_ARGS that run the selection (bench-ab)",
+    )
+    ap.add_argument("extra", nargs=argparse.REMAINDER)
+    a = ap.parse_args(argv)
+    extra = a.extra[1:] if a.extra[:1] == ["--"] else a.extra
+    if a.group and a.row:
+        ap.error("GROUP= and ROW= are one selection; give one")
+    if a.print_args:
+        got = jm_args_for(a)
+        if got is None:
+            print(
+                f"bench-select: no selection for GROUP={a.group!r} "
+                f"ROW={a.row!r}",
+                file=sys.stderr,
+            )
+            return 2
+        print(" ".join(got))
+        return 0
+    if not a.group and not a.row:
+        return subprocess.call(jm_argv(extra))
+    return run(a, extra)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

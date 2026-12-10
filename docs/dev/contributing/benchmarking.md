@@ -36,6 +36,49 @@ benchmarks/history/<tag>-c.json   # C (jm_bench, merged across components)
 `<tag>` defaults to a sortable UTC timestamp (e.g. `20260519T120000Z`);
 pass `--tag` to use a version or label instead.
 
+### Running a group, or one row
+
+Every benchmark belongs to exactly one **group**, listed in
+`benchmarks/groups.toml`. A unit is a C component (its name is the
+positional filter `--c-only` takes) or a Python bench file (its repo path).
+The gate `make lint` runs (`scripts/check_bench_groups.py`, inside
+`bench-coverage-check`) fails a unit in no group, a unit in two, and an
+entry for a bench that no longer exists, each with the command that fixes
+it. It checks membership only.
+
+```sh
+make bench GROUP=box-a                     # one group's C components and Python files
+make bench ROW='c:wfm_reader::blue seek'   # one published row id
+```
+
+The same selection for a PR, with placeholder refs (not runnable as written):
+
+```text
+make bench-ab A=<ref> B=<ref> GROUP=box-a
+```
+
+What narrows, and what does not, today: the C side narrows exactly, by
+component. jm has no file filter, so a Python selection runs the whole
+Python pass and reports only its rows; a C row runs its whole component
+binary and reports only that row. Both are stated in the output. The filters
+are upstream (just-buildit/just-makeit#3047); `scripts/bench_select.py` is
+the one place to change when they ship.
+
+`rows` and `wall_s` in `groups.toml` are generated from one recorded pass
+(`make bench-groups RECORD=build/bench-runs/<ver>-timing.json`), and the
+`[meta]` table names the record. A GROUP run that measures a different row
+count than `rows` says so and names the regenerate command.
+
+Where the groups go on real machines: a group's machine label is neutral
+(`box-a`, `box-b`, `box-c`) and is never a hostname in a tracked file. The
+mapping from a label to a real box is a run-time argument, recorded in the
+result's `doppler_meta`; it is not wired by this change.
+
+Placement is by measured cost, longest-processing-time packing, with the
+declared exceptions in `benchmarks/group_pins.toml` (each with its reason).
+A pin with `exclusive = true` gives its machine to its pinned units alone;
+the threaded rows use that.
+
 ### Trimmed snapshots
 
 pytest-benchmark records every individual timing sample in `stats.data`

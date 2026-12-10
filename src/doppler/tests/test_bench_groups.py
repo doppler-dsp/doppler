@@ -1,0 +1,504 @@
+"""The benchmark groups: membership gate, balancing rule, and selection.
+
+Each gate failure is a case here that the gate must refuse, with the message
+that names the command to fix it; the sabotage run against the committed
+`benchmarks/groups.toml` is the same cases applied to the real file. The
+gate and the balancer are imported by path (`scripts/` is not a package),
+and the gate's functions are pure so a doctored tree is a dict, not an edit.
+"""
+
+from __future__ import annotations
+
+import argparse
+import importlib.util
+import json
+import sys
+from pathlib import Path
+
+if sys.version_info >= (3, 11):
+    import tomllib
+else:  # pragma: no cover - Python 3.10 only
+    import tomli as tomllib
+
+import pytest
+
+from doppler.tests._repo import repo_root
+
+SCRIPTS = repo_root(__file__) / "scripts"
+
+
+def _load(name: str):
+    sys.path.insert(0, str(SCRIPTS))
+    try:
+        spec = importlib.util.spec_from_file_location(
+            name, SCRIPTS / f"{name}.py"
+        )
+        assert spec and spec.loader
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+    finally:
+        sys.path.remove(str(SCRIPTS))
+
+
+bg = _load("bench_groups")
+gate = _load("check_bench_groups")
+bal = _load("balance_bench_groups")
+sel = _load("bench_select")
+
+C = {"arith", "wfm_reader", "correlator"}
+PY = {
+    "src/doppler/wfm/benchmarks/bench_wfm_reader.py",
+    "src/doppler/x/benchmarks/bench_x.py",
+}
+
+
+def _doc(groups: dict) -> dict:
+    return {"meta": {}, "group": groups}
+
+
+def _good() -> dict:
+    return _doc(
+        {
+            "box-a": {
+                "machine": "box-a",
+                "c": ["arith", "wfm_reader"],
+                "py": ["src/doppler/wfm/benchmarks/bench_wfm_reader.py"],
+            },
+            "box-b": {
+                "machine": "box-b",
+                "c": ["correlator"],
+                "py": ["src/doppler/x/benchmarks/bench_x.py"],
+            },
+        }
+    )
+
+
+def test_a_partition_passes_the_gate() -> None:
+    assert gate.problems(_good(), C, PY) == []
+
+
+def test_a_unit_in_no_group_is_refused_with_the_assign_command() -> None:
+    doc = _good()
+    doc["group"]["box-a"]["c"].remove("arith")
+    out = gate.problems(doc, C, PY)
+    assert out == [
+        "bench 'arith' is in no group. Assign it: "
+        "make bench-groups-assign UNIT=arith GROUP=<group>"
+    ]
+
+
+def test_a_unit_in_two_groups_is_refused_and_the_command_keeps_one() -> None:
+    doc = _good()
+    doc["group"]["box-b"]["c"].append("arith")
+    out = gate.problems(doc, C, PY)
+    assert out == [
+        "bench 'arith' is in groups box-a, box-b. Keep one: "
+        "make bench-groups-assign UNIT=arith GROUP=box-a"
+    ]
+
+
+def test_a_python_file_in_two_groups_is_refused() -> None:
+    doc = _good()
+    doc["group"]["box-b"]["py"].append(
+        "src/doppler/wfm/benchmarks/bench_wfm_reader.py"
+    )
+    out = gate.problems(doc, C, PY)
+    assert len(out) == 1 and "is in groups box-a, box-b" in out[0]
+
+
+def test_a_stale_entry_is_refused_as_not_in_the_tree() -> None:
+    doc = _good()
+    doc["group"]["box-b"]["c"].append("gone_component")
+    out = gate.problems(doc, C, PY)
+    assert len(out) == 1
+    assert "groups.toml lists 'gone_component', which is not a bench" in out[0]
+    assert "make bench-groups RECORD=" in out[0]
+
+
+def test_a_group_without_a_machine_label_is_refused() -> None:
+    doc = _good()
+    doc["group"]["box-b"]["machine"] = "  "
+    out = gate.problems(doc, C, PY)
+    assert out == [
+        "group 'box-b' has no machine label. Regenerate: "
+        "make bench-groups RECORD=build/bench-runs/<ver>-timing.json"
+    ]
+
+
+def test_rows_and_wall_s_are_never_read_by_the_gate() -> None:
+    # Generated, measured values: a wrong one must not fail membership.
+    doc = _good()
+    doc["group"]["box-a"]["rows"] = 999_999
+    doc["group"]["box-a"]["wall_s"] = 1.0e9
+    assert gate.problems(doc, C, PY) == []
+
+
+def test_the_rows_count_check_names_the_regenerate_command() -> None:
+    doc = _doc({"box-a": {"machine": "box-a", "c": [], "py": [], "rows": 3}})
+    assert sel.rows_problem(doc, "box-a", 3) is None
+    msg = sel.rows_problem(doc, "box-a", 5)
+    assert msg is not None
+    assert "produced 5 rows; groups.toml says 3" in msg
+    assert "make bench-groups RECORD=" in msg
+
+
+def test_a_group_with_no_rows_count_is_refused() -> None:
+    doc = _doc({"box-a": {"machine": "box-a", "c": [], "py": []}})
+    msg = sel.rows_problem(doc, "box-a", 0)
+    assert msg is not None and "has no rows count" in msg
+
+
+def test_dumps_round_trips_through_tomllib() -> None:
+    doc = {
+        "meta": {"source_record": "build/x.json", "source_commit": "8a72c5f"},
+        "group": {
+            "box-a": {
+                "machine": "box-a",
+                "exclusive": False,
+                "c": ["arith"],
+                "py": ["src/doppler/x/benchmarks/bench_x.py"],
+                "rows": 4,
+                "wall_s": 12.5,
+            }
+        },
+    }
+    assert tomllib.loads(bg.dumps(doc)) == doc
+
+
+def test_a_pin_without_a_reason_is_refused(tmp_path: Path) -> None:
+    pins = tmp_path / "pins.toml"
+    pins.write_text(
+        '[[pin]]\nunit = "arith"\nmachine = "box-a"\nreason = " "\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(SystemExit, match="a pin has no reason"):
+        bal.load_pins(pins)
+
+
+def test_a_pin_is_placed_and_an_exclusive_machine_takes_only_its_pins() -> (
+    None
+):
+    cost = {"big": 9.0, "a": 4.0, "b": 2.0}
+    placed = bal.pack(cost, ["m1", "m2"], {"big": "m2"}, {"m2"})
+    assert placed == {"m1": ["a", "b"], "m2": ["big"]}
+
+
+def test_lpt_balances_the_free_units_by_cost() -> None:
+    cost = {"a": 5.0, "b": 3.0, "c": 3.0, "d": 1.0}
+    placed = bal.pack(cost, ["m1", "m2"], {}, set())
+    load = {m: sum(cost[u] for u in us) for m, us in placed.items()}
+    assert sorted(load.values()) == [6.0, 6.0]
+
+
+def test_a_unit_the_record_never_timed_refuses_the_balance(
+    tmp_path: Path,
+) -> None:
+    record = tmp_path / "x-timing.json"
+    record.write_text(
+        json.dumps({"passes": [{"c_binaries_s": {}}]}), encoding="utf-8"
+    )
+    with pytest.raises(SystemExit, match="no measured time in the record"):
+        bal.build(record, tmp_path, tmp_path / "none.toml", ["box-a"])
+
+
+def test_costs_charge_a_c_binary_to_its_component() -> None:
+    record = {
+        "passes": [
+            {
+                "c_binaries_s": {"bench_arith_core": 2.0},
+                "py_files_s": {"bench_x.py": 3.0},
+            },
+            {
+                "c_binaries_s": {"bench_arith_core": 4.0},
+                "py_files_s": {"bench_x.py": 5.0},
+            },
+        ]
+    }
+    got = bal.costs(record, {"arith"}, {"src/a/benchmarks/bench_x.py"})
+    assert got == {"arith": 3.0, "src/a/benchmarks/bench_x.py": 4.0}
+
+
+def test_assign_moves_a_unit_out_of_every_other_group() -> None:
+    doc = _good()
+    out = bal.assign(doc, "arith", "box-b")
+    assert "arith" not in out["group"]["box-a"]["c"]
+    assert "arith" in out["group"]["box-b"]["c"]
+    assert bg.membership(out)["arith"] == ["box-b"]
+
+
+def test_row_units_route_a_c_row_and_a_python_row() -> None:
+    assert sel.row_units("c:wfm_reader::blue seek", C, PY) == (
+        ["wfm_reader"],
+        [],
+    )
+    assert sel.row_units("py:x::test_go", C, PY) == (
+        [],
+        ["src/doppler/x/benchmarks/bench_x.py"],
+    )
+    assert sel.row_units("c:nope::row", C, PY) == ([], [])
+
+
+def test_python_units_are_the_bench_files_jm_collects() -> None:
+    """The gate's Python list is jm's rule: every bench_*.py that calls the
+    fixture, and no test_*.py that does. Checked against the tree, not a
+    hard-coded count, so a new bench file is in the list the day it lands."""
+    units = set(bg.python_units())
+    globbed = {
+        p.relative_to(repo_root(__file__)).as_posix()
+        for p in (repo_root(__file__) / "src").rglob("bench_*.py")
+    }
+    assert units == globbed
+    assert all(Path(u).name.startswith("bench_") for u in units)
+
+
+def test_jm_bench_pattern_is_read_and_matches_a_known_bench() -> None:
+    """`_PYTHON_BENCH_FILES` is a private jm name. A rename fails this module
+    at import (loud), and a changed pattern that stops matching a known bench
+    file goes red here, not as an empty Python inventory."""
+    import fnmatch
+
+    pats = bg._jm_python_patterns()
+    assert pats, "jm's bench-file pattern is empty"
+    assert any(fnmatch.fnmatch("bench_wfm_reader.py", q) for q in pats)
+
+
+def test_the_non_core_c_targets_are_exactly_the_declared_exclusions() -> None:
+    """A bench target that is not `bench_<c>_core` is either the stream
+    target (declared in NOT_IN_FULL_PASS, with its reason) or a new target the
+    inventory does not know: that one must fail here, not vanish."""
+    from doppler.tests._repo import repo_root as rr
+
+    sys.path.insert(0, str(SCRIPTS))
+    try:
+        import check_bench_coverage as cbc
+    finally:
+        sys.path.pop(0)
+    others = {
+        t[len("bench_") :]
+        for t in cbc.cmake_targets()
+        if t.startswith("bench_") and not t.endswith("_core")
+    }
+    assert others == set(bg.NOT_IN_FULL_PASS)
+    assert rr(__file__).exists()
+
+
+def test_a_recorded_row_no_unit_owns_is_reported_unowned(
+    tmp_path: Path,
+) -> None:
+    snap = tmp_path / "snap"
+    snap.mkdir()
+    (snap / "portable.json").write_text(
+        json.dumps({"benchmarks": [{"name": "bench_nope::test_x"}]}),
+        encoding="utf-8",
+    )
+    counts, total, unowned = bal.row_counts(snap, set(), set())
+    assert (counts, total, unowned) == ({}, 1, ["py:nope::test_x"])
+
+
+STUB = """\
+import json, os, sys
+argv = sys.argv[2:]  # after the script and the `bench` word
+with open(os.environ["STUB_ARGV"], "a") as f:
+    f.write(json.dumps(argv) + "\\n")
+tag = argv[argv.index("--tag") + 1]
+rows = json.load(open(os.environ["STUB_ROWS"], encoding="utf-8"))
+hist = os.environ["STUB_HISTORY"]
+c = [{"name": r["name"], "stats": {"min": 1e-6}}
+     for r in rows if r["suite"] == "c"]
+py = [{"name": r["name"], "stats": {"min": 1e-6}}
+      for r in rows if r["suite"] == "py"]
+if c:
+    out = os.path.join(hist, tag + "-c.json")
+    json.dump({"benchmarks": c}, open(out, "w"))
+if py:
+    out = os.path.join(hist, tag + ".json")
+    json.dump({"benchmarks": py}, open(out, "w"))
+"""
+
+
+@pytest.fixture
+def stub(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """A fake `jm bench`: records each call's argv, writes the rows given.
+
+    The stub is a Python file run by this interpreter, so it works on every
+    platform the suite runs on (a sh stub would not run on Windows, #3659).
+    """
+    hist = tmp_path / "history"
+    hist.mkdir()
+    script = tmp_path / "stub_jm.py"
+    script.write_text(STUB, encoding="utf-8")
+    calls = tmp_path / "calls.jsonl"
+    rows_file = tmp_path / "rows.json"
+    monkeypatch.setattr(sel, "HISTORY", hist)
+    monkeypatch.setattr(sel.bg, "c_units", lambda *a, **k: sorted(C))
+    monkeypatch.setattr(sel.bg, "python_units", lambda *a, **k: sorted(PY))
+    monkeypatch.setenv("BENCH_JM", f"{sys.executable} {script}")
+    monkeypatch.setenv("STUB_HISTORY", str(hist))
+    monkeypatch.setenv("STUB_ARGV", str(calls))
+    monkeypatch.setenv("STUB_ROWS", str(rows_file))
+
+    def arrange(rows: list[dict], doc: dict) -> None:
+        rows_file.write_text(json.dumps(rows), encoding="utf-8")
+        monkeypatch.setattr(sel.bg, "load", lambda *a, **k: doc)
+
+    def seen() -> list[list[str]]:
+        if not calls.exists():
+            return []
+        return [
+            json.loads(x)
+            for x in calls.read_text(encoding="utf-8").splitlines()
+        ]
+
+    return arrange, seen
+
+
+def _gdoc(rows: int, c=(), py=()) -> dict:
+    return {
+        "group": {
+            "g": {
+                "machine": "box-a",
+                "exclusive": False,
+                "c": list(c),
+                "py": list(py),
+                "rows": rows,
+            }
+        }
+    }
+
+
+WFM = [
+    {"suite": "c", "name": "wfm_reader::a"},
+    {"suite": "c", "name": "wfm_reader::b"},
+    {"suite": "c", "name": "arith::z"},
+]
+
+
+def test_a_c_only_group_is_one_jm_call_and_reports_its_rows(
+    stub, capsys: pytest.CaptureFixture
+) -> None:
+    arrange, seen = stub
+    arrange(WFM, _gdoc(2, c=["wfm_reader"]))
+    assert sel.main(["--group", "g"]) == 0
+    calls = seen()
+    assert len(calls) == 1
+    assert calls[0][:2] == ["--c-only", "wfm_reader"]
+    assert "2 rows reported for GROUP=g" in capsys.readouterr().out
+
+
+def test_a_mixed_group_is_one_jm_call_with_positional_components(
+    stub, capsys: pytest.CaptureFixture
+) -> None:
+    arrange, seen = stub
+    rows = [*WFM[:2], {"suite": "py", "name": "bench_x::t"}]
+    arrange(
+        rows,
+        _gdoc(3, c=["wfm_reader"], py=["src/doppler/x/benchmarks/bench_x.py"]),
+    )
+    assert sel.main(["--group", "g"]) == 0
+    calls = seen()
+    assert len(calls) == 1, "a mixed selection is one jm run, not two"
+    assert calls[0][0] == "wfm_reader"
+    assert "--python-only" not in calls[0]
+    assert "3 rows reported for GROUP=g" in capsys.readouterr().out
+
+
+def test_a_count_mismatch_exits_1_and_names_the_regenerate_command(
+    stub, capsys: pytest.CaptureFixture
+) -> None:
+    arrange, _seen = stub
+    arrange(WFM, _gdoc(5, c=["wfm_reader"]))
+    assert sel.main(["--group", "g"]) == 1
+    out = capsys.readouterr().out
+    assert "produced 2 rows; groups.toml says 5" in out
+    assert "Regenerate: make bench-groups" in out
+
+
+def test_a_row_reports_exactly_one_row(
+    stub, capsys: pytest.CaptureFixture
+) -> None:
+    arrange, _seen = stub
+    arrange(WFM, {"group": {}})
+    assert sel.main(["--row", "c:wfm_reader::a"]) == 0
+    assert "1 rows reported for ROW=c:wfm_reader::a" in (
+        capsys.readouterr().out
+    )
+
+
+def test_a_row_that_produces_none_exits_1(
+    stub, capsys: pytest.CaptureFixture
+) -> None:
+    arrange, _seen = stub
+    arrange(WFM, {"group": {}})
+    assert sel.main(["--row", "c:wfm_reader::missing"]) == 1
+    assert "produced 0 rows, expected exactly 1" in capsys.readouterr().out
+
+
+def test_an_unknown_group_exits_2_and_lists_the_groups(
+    stub, capsys: pytest.CaptureFixture
+) -> None:
+    arrange, seen = stub
+    arrange(WFM, _gdoc(2, c=["wfm_reader"]))
+    assert sel.main(["--group", "nope"]) == 2
+    assert "no group 'nope'. Groups: g" in capsys.readouterr().out
+    assert seen() == []
+
+
+def test_jm_args_one_argv_per_kind() -> None:
+    assert sel.jm_args(["wfm_reader"], []) == ["--c-only", "wfm_reader"]
+    assert sel.jm_args([], ["src/x/bench_y.py"]) == ["--python-only"]
+    assert sel.jm_args(["wfm_reader"], ["src/x/bench_y.py"]) == ["wfm_reader"]
+
+
+def test_every_committed_group_yields_bench_args_for_bench_ab() -> None:
+    doc = bg.load()
+    assert doc["group"], "groups.toml has no groups to check"
+    for name, g in doc["group"].items():
+        got = sel.jm_args_for(argparse.Namespace(group=name, row=""))
+        assert got, f"group {name} yields no BENCH_ARGS: bench-ab refuses it"
+        if g.get("c") and g.get("py"):
+            assert got == list(g["c"]), f"mixed group {name} argv is wrong"
+
+
+def test_a_duplicate_bench_basename_is_refused_by_name(tmp_path: Path) -> None:
+    body = "def test_bench_x(benchmark):\n    benchmark(len, [])\n"
+    for pkg in ("a", "b"):
+        d = tmp_path / "src" / pkg / "benchmarks"
+        d.mkdir(parents=True)
+        (d / "bench_dup.py").write_text(body, encoding="utf-8")
+    with pytest.raises(SystemExit) as exc:
+        bg.python_units(tmp_path)
+    assert "bench_dup.py" in str(exc.value)
+    assert "rename one" in str(exc.value)
+
+
+def test_a_unique_bench_basename_passes(tmp_path: Path) -> None:
+    d = tmp_path / "src" / "a" / "benchmarks"
+    d.mkdir(parents=True)
+    (d / "bench_dup.py").write_text(
+        "def test_bench_x(benchmark):\n    benchmark(len, [])\n",
+        encoding="utf-8",
+    )
+    assert bg.python_units(tmp_path) == ["src/a/benchmarks/bench_dup.py"]
+
+
+def test_assign_refuses_a_pinned_unit_and_leaves_the_file(
+    tmp_path: Path, capsys: pytest.CaptureFixture
+) -> None:
+    copy = tmp_path / "groups.toml"
+    copy.write_bytes(bg.GROUPS.read_bytes())
+    assert (
+        bal.main(["--assign", "wfm_reader", "box-b", "--out", str(copy)]) == 2
+    )
+    assert "pinned to box-a" in capsys.readouterr().out
+    assert copy.read_bytes() == bg.GROUPS.read_bytes()
+
+
+def test_assign_keeps_the_pin_reasons_as_comments(tmp_path: Path) -> None:
+    copy = tmp_path / "groups.toml"
+    copy.write_bytes(bg.GROUPS.read_bytes())
+    assert bal.main(["--assign", "arith", "box-b", "--out", str(copy)]) == 0
+    text = copy.read_text(encoding="utf-8")
+    assert "# Pinned by benchmarks/group_pins.toml:" in text
+    assert "#   wfm_reader:" in text
+    assert "arith" in tomllib.loads(text)["group"]["box-b"]["c"]

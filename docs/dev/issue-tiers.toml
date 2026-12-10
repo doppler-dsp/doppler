@@ -1841,3 +1841,9 @@ tier = 4
 title = "make install-deps leaves uv off the pin, so a fresh dev box refuses every uv target"
 status = "open"
 why = "a fresh dev box cannot reach any uv target without a hand step: swiftgo-ai9465-two refused the v0.89.0 bench at its first build"
+
+[issue.3660]
+tier = 3
+title = "bench: groups and single rows (#3649 Phase 2)"
+status = "open"
+why = "measured cost: one full pass is about 840 s and cannot be split, so a release run serialises on one box; the groups are the way out"

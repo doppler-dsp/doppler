@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from doppler.tests._platform import posix_only
+from doppler.tests._python_patch import off_patch
 from doppler.tests._repo import repo_root
 
 if TYPE_CHECKING:
@@ -56,12 +57,6 @@ def _declared_bench_python() -> str:
     m = re.search(r'^python = "(3\.\d+\.\d+)"', text, re.MULTILINE)
     assert m, "benchmarks/machines.toml declares no [bench] python"
     return m.group(1)
-
-
-def _off_patch(version: str) -> str:
-    """The same minor with the next patch: a venv the check must refuse."""
-    major, minor, patch = version.split(".")
-    return f"{major}.{minor}.{int(patch) + 1}"
 
 
 def _stub_venv(tmp_path: Path, version: str) -> Path:
@@ -172,7 +167,7 @@ def test_a_venv_on_another_patch_stops_the_target_before_the_run(
     `bench-interpreter` from the bench targets' prerequisites and the run
     proceeds, writes a .rc, and this goes red.
     """
-    off = _off_patch(_declared_bench_python())
+    off = off_patch(_declared_bench_python())
     result = _run(tmp_path, 0, venv_version=off)
     assert result.returncode != 0
     assert f"runs {off}" in result.stdout + result.stderr, result.stderr

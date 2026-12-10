@@ -27,6 +27,10 @@ and names each refusal:
   declaration in `benchmarks/machines.toml` allows;
 - a foreign row: a fragment holds a row its group does not own;
 - a hostname in any fragment document;
+- a fragment that names no interpreter, or a group whose two builds named
+  different interpreters (`python` is never declared);
+- a fragment with no `machine_info` in its `portable.json`;
+- no fragments directory: `build/bench-runs/<ver>/` does not exist;
 - a published set that already exists: a release is never rewritten.
 
 Usage:  python3 scripts/bench_assemble.py <ver> [--runs DIR] [--out DIR]

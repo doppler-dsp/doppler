@@ -826,9 +826,13 @@ def main() -> int:
         ap.error("a version is required unless --preflight is given")
     ver = "v" + a.version.lstrip("v")
     if a.group:
-        # Refused here, before any build: an empty group would otherwise reach
-        # jm with no filter and measure the whole suite under this group.
-        sel = selection(a.group, "", bg.load())
+        # Refused here, before any build. bench_select.run would refuse an
+        # empty group too, but only inside the first pass, after both builds.
+        doc = bg.load()
+        if a.group not in doc["group"]:
+            print(f"bench-interleaved: no group '{a.group}' in groups.toml")
+            return 2
+        sel = selection(a.group, "", doc)
         if sel is None:
             return 2
         if not (sel[0] or sel[1]):

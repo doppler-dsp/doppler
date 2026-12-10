@@ -246,6 +246,16 @@ outputs main already has: `make bench-preflight`, which the
 [release procedure](../release.md#2b-refresh-the-benchmarks-page) runs
 before checking out the commit to measure.
 
+A group run (`make bench-interleaved GROUP=<g>`) writes a fragment, not a
+set, so it does not clear the release's outputs. It refuses, before any build,
+an unknown group, a group that selects no rows, and a `BENCH_ARGS` setting.
+Then it checks the clone and the load gate. After both builds it refuses if
+the two builds named different compilers or interpreters: a fragment names
+one of each for its four files. Once it commits to measuring it clears the
+group's earlier fragment, every `*.json` in `build/bench-runs/<ver>/<g>/`, so
+a run that then fails leaves nothing behind. A refused launch leaves the
+earlier fragment in place.
+
 A release is also refused on a different interpreter. `make bench-interleaved`
 checks the `.venv` its builds made, and `make bench-publish` checks the
 snapshot it stamps, against the newest published set's `machine_info`
@@ -807,11 +817,10 @@ with the 1-minute load and the top processes by CPU at launch. The gate
 refuses a launch at a 1-minute load of 1.0 or more; a run that starts close
 to it records how close.
 
-**Recorded but not checked across groups.** `kernel`, `glibc`, `cpu_governor`,
-`cpu_boost`, `platform_profile` and `pinned_cpus` are written to each file's
-`doppler_meta`, and the assembler does not compare them. THP, core frequency
-and uv are not recorded at all. Issue #3679 lists every such key, its status,
-and what checking it would need.
+**Recorded but not checked across groups.** The assembler compares
+`compiler`, `python` and the commit across groups, and no other key that
+`collect_meta` writes. Issue #3679 lists every other key with whether it is
+recorded and what checking it would need.
 
 ______________________________________________________________________
 

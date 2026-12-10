@@ -48,11 +48,13 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bench_groups as bg
 from bench_report import (
     PYTHON_CHANGE_ENV,
     check_interpreters,
     collect_meta,
     fastest_cpus,
+    fragment_meta,
     machine_not_ready,
     missing_components,
     publishable,
@@ -530,7 +532,7 @@ def _timed_make_bench(argv, wt, cpus, on_start=None):
         return rc, err.read(), stamps
 
 
-def bench_once(wt, cpus=None, tag=None, on_start=None, timing=None):
+def bench_once(wt, cpus=None, tag=None, on_start=None, timing=None, group=""):
     """Run the suite once in the worktree; return (python_json, c_json).
 
     ``timing``, when a dict, is filled with `phase_times` for this pass,
@@ -555,12 +557,13 @@ def bench_once(wt, cpus=None, tag=None, on_start=None, timing=None):
     since = time.time() - 1.0
     # A tagged pass names its own snapshot (`jm bench --tag`), so passes that
     # share one worktree cannot find each other's files by mtime (#2771).
-    # GROUP= and ROW= are cleared: bench-ab's own GROUP/ROW reach this make
-    # as command-line variables, and would route the worktree's `make bench`
-    # through bench_select, which refuses a binary that runs several rows.
-    # The pass is the plain suite (BENCH_ARGS narrows it); the selection is
-    # judged afterwards. Every pass goes through here, tagged or not.
-    argv = ["make", "bench", "GROUP=", "ROW="]
+    # ROW= is cleared: bench-ab's own ROW reaches this make as a command-line
+    # variable, and would route the worktree's `make bench` through
+    # bench_select's row path, which refuses a binary that runs several rows.
+    # GROUP is the one this run measures (`--group`), or empty for the whole
+    # suite; bench-ab's GROUP never reaches here (bench-ab runs its own pass).
+    # Every pass goes through here, tagged or not.
+    argv = ["make", "bench", f"GROUP={group}", "ROW="]
     if tag is not None:
         args = " ".join(x for x in (bench_args_set(), f"--tag {tag}") if x)
         argv.append(f"BENCH_ARGS={args}")
@@ -705,6 +708,72 @@ def _provenance(commit: str, base: str) -> str:
     )
 
 
+def fragment_toolchain(info: dict, identities: dict) -> tuple:
+    """The compiler and interpreter a group fragment names, or a refusal.
+
+    ``info`` is ``_build_info`` per build and ``identities`` is
+    ``python_identity`` per build. The four files of one fragment share one
+    toolchain, so a build that differs from the other is refused here, before
+    any measuring, rather than written and refused later by the assembler.
+
+    >>> fragment_toolchain(
+    ...     {"portable": ("gcc 16.2.1", ""), "native": ("gcc 16.2.1", "")},
+    ...     {
+    ...         "portable": {"python_version": "3.13.13"},
+    ...         "native": {"python_version": "3.13.13"},
+    ...     },
+    ... )
+    ({'compiler': 'gcc 16.2.1', 'python': '3.13.13'}, None)
+    """
+    compilers = {info[b][0] for b in BUILD_ARGS}
+    pys = {identities[b]["python_version"] for b in BUILD_ARGS}
+    if len(compilers) > 1:
+        return None, (
+            "the portable and native builds used different compilers "
+            f"({', '.join(sorted(compilers))}): a fragment names one compiler"
+        )
+    if len(pys) > 1:
+        return None, (
+            "the portable and native passes ran different interpreters "
+            f"({', '.join(sorted(pys))}): a fragment names one interpreter"
+        )
+    first = next(iter(BUILD_ARGS))
+    return {
+        "compiler": info[first][0],
+        "python": identities[first]["python_version"],
+    }, None
+
+
+def write_fragment(
+    dst: str, files: dict, group: str, machine: str, commit: str, toolchain
+) -> None:
+    """Write one group's merged snapshots as a fragment's four files (#3668).
+
+    ``files`` maps each file name (``portable.json`` ...) to its merged
+    snapshot, whose ``doppler_meta`` is the ``collect_meta`` record. Each
+    file gets the fragment keys from `bench_report.fragment_meta` (its group,
+    machine, commit and toolchain, the keys the assembler reads), and then
+    goes through `publishable`, so ``machine_info.node`` -- the hostname --
+    never reaches a fragment. The assembler refuses a fragment that names no
+    interpreter, so the toolchain is written whole.
+
+    >>> import tempfile
+    >>> d = tempfile.mkdtemp()
+    >>> write_fragment(d, {}, "box-a", "box-a", "abc", {"python": "3.13.13"})
+    >>> sorted(os.listdir(d))
+    []
+    """
+    os.makedirs(dst, exist_ok=True)
+    for name, merged in files.items():
+        out = dict(merged)
+        out["doppler_meta"] = fragment_meta(
+            merged.get("doppler_meta", {}), group, machine, commit, toolchain
+        )
+        with open(os.path.join(dst, name), "w") as fh:
+            json.dump(publishable(out), fh, indent=1)
+            fh.write("\n")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("version", nargs="?")
@@ -724,12 +793,30 @@ def main() -> int:
         help="only clear the bench outputs --base already has (make "
         "bench-preflight, run before checking out the next commit)",
     )
+    ap.add_argument(
+        "--group",
+        default="",
+        help="measure only this groups.toml group's rows and write a fragment "
+        "under build/bench-runs/<ver>/<group>/ (#3668), not a published set",
+    )
+    ap.add_argument(
+        "--machine",
+        default="",
+        help="the box's name in benchmarks/groups.toml's machine table, "
+        "recorded in the fragment's doppler_meta.machine (with --group)",
+    )
     a = ap.parse_args()
     if a.preflight:
         return clear_published_copies(a.base)
     if not a.version:
         ap.error("a version is required unless --preflight is given")
     ver = "v" + a.version.lstrip("v")
+    if a.group:
+        if a.group not in bg.load()["group"]:
+            print(f"bench-interleaved: no group '{a.group}' in groups.toml")
+            return 2
+        if not a.machine:
+            ap.error("--group needs --machine: a fragment names its box")
 
     # A release is measured over the WHOLE suite: refuse a filter before any
     # building, rather than publish a partial set as if it were complete.
@@ -744,7 +831,9 @@ def main() -> int:
 
     # The last release's outputs, before this one writes its own beside
     # them: a copy main has goes, an unpublished one stops the run.
-    if clear_published_copies(a.base) != 0:
+    # A fragment is not a published set: it writes under build/bench-runs/,
+    # so the release's outputs are not its to clear.
+    if not a.group and clear_published_copies(a.base) != 0:
         return 2
 
     # Refuse BEFORE the hour of building and measuring, not after: a snapshot
@@ -785,6 +874,15 @@ def main() -> int:
         _remove_worktrees(wts)
         return 2
     info = {b: _build_info(wts[b]) for b in BUILD_ARGS}
+    toolchain = None
+    if a.group:
+        # Checked before the hour of measuring: a fragment names one compiler
+        # and one interpreter for its four files, or it names neither.
+        toolchain, refusal = fragment_toolchain(info, identities)
+        if refusal:
+            print(f"bench-interleaved: {refusal}")
+            _remove_worktrees(wts)
+            return 2
     samples = {b: {"py": [], "c": []} for b in BUILD_ARGS}
     cpus = fastest_cpus()
     print(
@@ -807,7 +905,7 @@ def main() -> int:
         for b in order if i % 2 == 0 else order[::-1]:
             print(f"pass {i + 1}/{a.passes} [{b}] ...", flush=True)
             t = {"pass": i + 1, "build": b}
-            py, c = bench_once(wts[b], cpus, timing=t)
+            py, c = bench_once(wts[b], cpus, timing=t, group=a.group)
             timing["passes"].append(t)
             write_timing(timing_path(ver), timing)
             samples[b]["py"].append(py)
@@ -822,6 +920,11 @@ def main() -> int:
         b: missing_components(_merge_best(samples[b]["c"]), BENCH_SRC)
         for b in BUILD_ARGS
     }
+    if a.group:
+        # A group run measures its own components, so the shortfall it can
+        # owe is the group's: the tree's other components are not its to hold.
+        owned = set(bg.load()["group"][a.group]["c"])
+        short = {b: [x for x in m if x in owned] for b, m in short.items()}
     short = {b: m for b, m in short.items() if m}
     if short:
         for b, m in short.items():
@@ -833,8 +936,13 @@ def main() -> int:
         _remove_worktrees(wts)
         return 1
 
-    dst = os.path.join(PUBLISHED, ver)
+    dst = (
+        os.path.join(REPO, "build", "bench-runs", ver, a.group)
+        if a.group
+        else os.path.join(PUBLISHED, ver)
+    )
     os.makedirs(dst, exist_ok=True)
+    written = {}
     for b in BUILD_ARGS:
         compiler, flags = info[b]
         for suite, name in (("py", f"{b}.json"), ("c", f"{b}-c.json")):
@@ -848,10 +956,16 @@ def main() -> int:
                 pinned_cpus=cpus,
                 interpreter_changed=interpreter_changed,
             )
+            written[name] = merged
+        print(f"published {ver}/{b}  [{compiler}; {flags}]")
+    if a.group:
+        write_fragment(dst, written, a.group, a.machine, commit, toolchain)
+        print(f"fragment {ver}/{a.group} -> {dst}")
+    else:
+        for name, merged in written.items():
             with open(os.path.join(dst, name), "w") as fh:
                 json.dump(publishable(merged), fh, indent=1)
                 fh.write("\n")
-        print(f"published {ver}/{b}  [{compiler}; {flags}]")
 
     _remove_worktrees(wts)
     print(f"done — {a.passes} interleaved passes per build")

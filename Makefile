@@ -5878,7 +5878,14 @@ bench-preflight: ## Clear the last release's bench outputs once main has them
 # the run end, and v0.77.0's failed run read "running" for hours that way.
 BENCH_RUN_DIR ?= $(BUILD_DIR)/bench-runs
 BENCH_RUN_RC   = $(BENCH_RUN_DIR)/$(VERSION).rc
-bench-interleaved: ## Measure portable + native alternately, denoised (VERSION=)
+bench-interleaved: ## Measure portable + native alternately, denoised (VERSION=; GROUP= MACHINE= for a fragment)
+ifdef GROUP
+ifndef MACHINE
+	@echo "usage: make bench-interleaved VERSION=X.Y.Z GROUP=<g> MACHINE=<box>"
+	@echo "  a group's fragment names its box; MACHINE is the box's name"
+	@exit 2
+endif
+endif
 ifndef VERSION
 	@echo "usage: make bench-interleaved VERSION=X.Y.Z [K=5]"
 	@echo "  in the bench box's one clone, after: git fetch origin &&"
@@ -5888,7 +5895,8 @@ endif
 	@mkdir -p $(BENCH_RUN_DIR) && rm -f $(BENCH_RUN_RC) $(BENCH_RUN_RC).tmp
 	@{ $(UV) run python scripts/bench_interleaved.py $(VERSION) \
 	    $(if $(K),-k $(K),) --base $(BENCH_COMMIT_BASE) \
-	    $(if $(BENCH_PYTHON_CHANGE),--python-change,); \
+	    $(if $(BENCH_PYTHON_CHANGE),--python-change,) \
+	    $(if $(GROUP),--group $(GROUP) --machine $(MACHINE),); \
 	  echo $$? > $(BENCH_RUN_RC).tmp; } 2>&1 \
 	  | tee $(BENCH_RUN_DIR)/$(VERSION).log; \
 	  mv $(BENCH_RUN_RC).tmp $(BENCH_RUN_RC); exit $$(cat $(BENCH_RUN_RC))

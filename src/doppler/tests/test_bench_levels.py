@@ -137,7 +137,7 @@ def test_reprint_reads_the_saved_values_and_measures_nothing(
 
     lv = _load()
     raw = {
-        "starts": 5,
+        "meta": {"variant": "portable", "starts": 5},
         "values": {"row": [9.78e-6] * 2 + [12.99e-6] * 3},
     }
     path = tmp_path / "levels.json"
@@ -172,3 +172,119 @@ def test_the_doctests_in_bench_levels(monkeypatch) -> None:
     result = doctest.testmod(lv)
     assert result.attempted >= 11
     assert result.failed == 0
+
+
+# ── The committed table and its gate (`make lint`, bench-coverage-check) ──
+#
+# The raw files are the record and levels.toml is their regeneration. These
+# tests read the record and never measure; the sabotage cases copy the tree
+# to a scratch directory and damage one thing, so each failure is shown.
+
+
+def _committed():
+    lv = _load()
+    return lv, lv.RAW_DIR, lv.TOML_PATH
+
+
+def test_the_committed_table_is_the_regeneration_of_its_record() -> None:
+    """The gate on the tree as committed: the raw files name their commits and
+    levels.toml is byte-for-byte their regeneration."""
+    lv, raw, toml = _committed()
+    assert lv.check(raw, toml) == []
+
+
+def test_the_migrated_counts_are_20_of_672_and_26_of_672() -> None:
+    """The counts #3649 printed are asserted on the migrated record, so the
+    move into the tree cannot change the answer: the portable build flags 20
+    of its 672 rows and the native build 26. The failing case is a count that
+    drifts, which this test would report."""
+    lv, raw, _ = _committed()
+    docs = lv.load_raw(raw)
+    for variant, want in (("portable", 20), ("native", 26)):
+        values = docs[variant][0]["values"]
+        assert len(values) == 672
+        assert len(lv.flagged(values)) == want
+
+
+def _copy_tree(tmp_path):
+    """A scratch copy of the raw directory and levels.toml to damage."""
+    import shutil
+
+    lv, raw, toml = _committed()
+    raw_dst = tmp_path / "raw"
+    shutil.copytree(raw, raw_dst)
+    toml_dst = tmp_path / "levels.toml"
+    shutil.copy(toml, toml_dst)
+    return lv, raw_dst, toml_dst
+
+
+def test_an_edited_value_fails_the_gate(tmp_path) -> None:
+    """Sabotage: one start's minimum is changed in a raw file and levels.toml
+    is left as it was. The regeneration no longer matches the file, and the
+    gate names levels.toml."""
+    import json
+
+    lv, raw_dst, toml_dst = _copy_tree(tmp_path)
+    path = raw_dst / "portable.json"
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    name = next(iter(doc["values"]))
+    doc["values"][name][0] *= 1.5
+    path.write_text(json.dumps(doc, indent=1), encoding="utf-8")
+    problems = lv.check(str(raw_dst), str(toml_dst))
+    assert problems, "an edited value must fail the gate"
+    assert any("levels.toml" in p for p in problems)
+
+
+def test_a_deleted_commit_fails_the_gate(tmp_path) -> None:
+    """Sabotage: the meta commit is removed from one raw file. Nothing names
+    the commit measured, so the gate fails on that file by name."""
+    import json
+
+    lv, raw_dst, toml_dst = _copy_tree(tmp_path)
+    path = raw_dst / "native.json"
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    del doc["meta"]["commit"]
+    path.write_text(json.dumps(doc, indent=1), encoding="utf-8")
+    problems = lv.check(str(raw_dst), str(toml_dst))
+    assert any("native.json: meta.commit" in p for p in problems)
+
+
+def test_a_file_named_for_the_wrong_variant_fails(tmp_path) -> None:
+    """Sabotage: portable.json holds the native record. The file is the
+    variant's name, so a mismatch is a failure, not a silent swap."""
+    import json
+
+    lv, raw_dst, toml_dst = _copy_tree(tmp_path)
+    path = raw_dst / "portable.json"
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    doc["meta"]["variant"] = "native"
+    path.write_text(json.dumps(doc, indent=1), encoding="utf-8")
+    problems = lv.check(str(raw_dst), str(toml_dst))
+    assert any("meta.variant" in p and "portable" in p for p in problems)
+
+
+def test_the_build_cache_decides_the_variant(tmp_path) -> None:
+    """A build configured with DOPPLER_NATIVE=ON is a native build; OFF or a
+    build with no cache is not. The run refuses a --variant that disagrees,
+    so the record cannot name a variant the build was not configured for."""
+    lv = _load()
+    (tmp_path / "CMakeCache.txt").write_text(
+        "DOPPLER_NATIVE:BOOL=ON\n", encoding="utf-8"
+    )
+    assert lv.build_variant(str(tmp_path)) == "native"
+    (tmp_path / "CMakeCache.txt").write_text(
+        "DOPPLER_NATIVE:BOOL=OFF\n", encoding="utf-8"
+    )
+    assert lv.build_variant(str(tmp_path)) == "portable"
+    assert lv.build_variant(str(tmp_path / "absent")) is None
+
+
+def test_the_table_names_no_host(tmp_path) -> None:
+    """The record identifies the machine by its CPU model and pinned cpus,
+    never by hostname: the committed table must not carry one."""
+    import pathlib
+
+    _lv, _, toml = _committed()
+    text = pathlib.Path(toml).read_text(encoding="utf-8")
+    assert "hostname" not in text
+    assert "host =" not in text

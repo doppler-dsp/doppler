@@ -2118,7 +2118,7 @@ LOCAL_TARGETS = specan record-demo pool-record-write acq-surface-record \
                 check-wheel-tags release-wheel-tags \
                 release-smoke-packages consumer-walk docs-walk docs-walk-docker \
                 bench-python bench-rx \
-                bench-preflight bench-interleaved bench-levels bench-ab bench-publish \
+                bench-preflight bench-interleaved bench-levels bench-levels-table bench-ab bench-publish \
                 bench-docs \
                 bench-labels-fix \
                 bench-stream bench-report bench-restamp \
@@ -2303,6 +2303,7 @@ BENCH_LABELS_BASE ?= origin/main
 bench-coverage-check: ## Verify every tested component has a benchmark that runs
 	@$(UV) run python scripts/check_bench_coverage.py
 	@$(UV) run python scripts/check_bench_groups.py
+	@$(UV) run python scripts/bench_levels.py --check
 	@$(UV) run python scripts/bench_report.py --check-publish
 	@$(UV) run python scripts/bench_report.py --check-labels \
 	    --base $(BENCH_LABELS_BASE)
@@ -5915,11 +5916,17 @@ endif
 		--build $(or $(BUILD),portable) \
 		$(if $(BENCH_PYTHON_CHANGE),--python-change,)
 
-# bench-levels is a REPORT, not a gate (#3649): it names the C rows whose
-# per-start minimums split into more than one level, from N fresh starts of
-# each binary, pinned as a release pins. It exits 0 whenever it measured.
-bench-levels: ## Report C rows with more than one per-start level (N= COMPONENTS=; report only, exits 0)
-	$(UV) run python scripts/bench_levels.py $(if $(N),--starts $(N),) $(COMPONENTS)
+# bench-levels names the C rows whose per-start minimums split into more than
+# one level (#3649), from N fresh starts of each binary, pinned as a release
+# pins. It replaces benchmarks/levels/raw/$(VARIANT).json and regenerates
+# benchmarks/levels.toml; `make lint` (bench-coverage-check) fails unless that
+# table is the regeneration of the committed raw files. Commit the result.
+bench-levels-table: ## Regenerate benchmarks/levels.toml from the committed raw files (measures nothing)
+	$(UV) run python scripts/bench_levels.py --write-toml
+
+bench-levels: ## Measure C rows with more than one per-start level (VARIANT=portable|native N= COMPONENTS=)
+	@test -n "$(VARIANT)" || { echo "usage: make bench-levels VARIANT=portable|native"; exit 1; }
+	$(UV) run python scripts/bench_levels.py --variant $(VARIANT) $(if $(N),--starts $(N),) $(COMPONENTS)
 
 bench-docs: ## Render docs/benchmarks.md from the published numbers
 	$(UV) run python scripts/bench_report.py --page --out docs/benchmarks.md

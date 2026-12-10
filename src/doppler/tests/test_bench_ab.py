@@ -385,6 +385,29 @@ def test_a_renamed_row_on_one_side_only_is_refused(
     assert "UNPAIRED" in out
 
 
+ROW_RENAMES = {"c:correlator::op_t8": "c:correlator::op[threads=8]"}
+
+
+def test_a_renamed_row_pairs_and_governs_no_other_row(monkeypatch, capsys):
+    """A row entry (#3671) pairs its own row and leaves the family alone: a
+    row B grew beside it is NEW, which passes, not UNPAIRED. Failing case:
+    a row entry that governed its family failed this run; one that indexed
+    the table by family raised KeyError printing the banner."""
+    a = {"correlator::op_t8": 1.0, "correlator::x": 1.0}
+    b = {
+        "correlator::op[threads=8]": 1.0,
+        "correlator::x": 1.0,
+        "correlator::w": 1.0,
+    }
+    _fake_main(monkeypatch, [a] * 3, [b] * 3)
+    _renamed(monkeypatch, ROW_RENAMES)
+    assert AB.main(["A", "B", "-k", "3"]) == 0
+    out = capsys.readouterr().out
+    assert "A c:correlator::op_t8 is B c:correlator::op[threads=8]" in out, out
+    assert "2 tie" in out and "1 new" in out, out
+    assert "UNPAIRED" not in out
+
+
 def test_an_undeclared_rename_shows_as_missing_and_new(monkeypatch, capsys):
     """With no table entry, the renamed family is MISSING on A's side and
     NEW on B's, and the run fails: a rename is never paired by

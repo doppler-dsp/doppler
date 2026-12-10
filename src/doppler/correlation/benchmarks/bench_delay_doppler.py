@@ -19,6 +19,7 @@ Run: make bench
 from typing import Any
 
 import numpy as np
+import pytest
 
 from doppler.correlation import Correlator
 
@@ -42,9 +43,12 @@ def test_bench_delay_doppler_256x4096_1t(benchmark: Any) -> None:
     _map(256, 4096, 1, benchmark)
 
 
-def test_bench_delay_doppler_256x4096_all(benchmark: Any) -> None:
+# A row that runs more than one thread declares it in its params, and no
+# other way (#3671): `make bench-ab` pins a pass to one CPU and must find it.
+@pytest.mark.parametrize("nthreads", [0], ids=["threads=all"])
+def test_bench_delay_doppler_256x4096(nthreads: int, benchmark: Any) -> None:
     """The same map on every online core (nthreads=0)."""
-    _map(256, 4096, 0, benchmark)
+    _map(256, 4096, nthreads, benchmark)
 
 
 def test_bench_delay_doppler_32x1024_1t(benchmark: Any) -> None:

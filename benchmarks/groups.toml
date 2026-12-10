@@ -30,8 +30,8 @@ wall_s = 52.0
 
 # Pinned by benchmarks/group_pins.toml:
 #   async_dsss_pool: threaded rows own the full pinned set; they run alone on their box
-#   correlator: threaded rows (_t4, _t8) own the full pinned set; they run alone on their box
-#   src/doppler/correlation/benchmarks/bench_correlator.py: threaded rows (_t4, _t8) own the full pinned set; they run alone on their box
+#   correlator: threaded rows (threads=4, threads=8, threads=all) own the full pinned set; they run alone on their box
+#   src/doppler/correlation/benchmarks/bench_correlator.py: no row runs a thread count (Correlator nthreads defaults to 1); it runs beside correlator's C rows, which are threaded
 #   src/doppler/dsss/benchmarks/bench_async_dsss_pool.py: threaded rows own the full pinned set; they run alone on their box
 #   src/doppler/wfm/benchmarks/bench_wfm_reader.py: the seek rows of the same reader, on the box that measures its C side
 #   wfm_reader: blue seek and test_seek_midpoint differ about 9% between boxes (M2, #3649)

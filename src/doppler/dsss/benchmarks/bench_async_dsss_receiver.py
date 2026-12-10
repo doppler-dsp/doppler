@@ -60,12 +60,18 @@ HEADROOM = 4
 
 
 def _receiver():
-    return AsyncDsssReceiver(
+    rx = AsyncDsssReceiver(
         CODE,
         chip_rate=CHIP_RATE,
         symbol_rate=SYM_RATE,
         sample_rate=CHIP_RATE * SPC,
     )
+    # The continuous search asks for every online core by default. At this
+    # geometry it runs one anyway (measured: ``rx.threads`` stays 1 through
+    # search and track), so this changes nothing timed; it makes the rows
+    # one-thread by construction rather than by geometry (#3671).
+    rx.set_threads(1)
+    return rx
 
 
 def _rate(benchmark, n):

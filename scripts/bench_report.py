@@ -1434,15 +1434,29 @@ def resolve_renames(table: dict) -> dict:
 
 
 def canon(rid: str, renames: dict) -> str:
-    """The ID a row has now: its family renamed through ``renames``.
+    """The ID a row has now: its family renamed through ``renames``, then
+    the row itself, when the table names it.
+
+    A family entry (``c:acq = c:correlator``) renames every row of the
+    family; a row entry (``c:correlator::op5M_U50k_t8_nc254 =
+    c:correlator::op5M_U50k_nc254[threads=8]``) renames one row, after its
+    family has been resolved, so a row published under an older family name
+    reaches its newest name too.
 
     >>> canon("c:acq::op5M_nc1", {"c:acq": "c:correlator"})
     'c:correlator::op5M_nc1'
     >>> canon("c:fft::x", {"c:acq": "c:correlator"})
     'c:fft::x'
+    >>> table = {
+    ...     "c:acq": "c:correlator",
+    ...     "c:correlator::op_t8": "c:correlator::op[threads=8]",
+    ... }
+    >>> canon("c:acq::op_t8", table)
+    'c:correlator::op[threads=8]'
     """
     fam, sep, row = rid.partition("::")
-    return renames.get(fam, fam) + sep + row
+    now = renames.get(fam, fam) + sep + row
+    return renames.get(now, now)
 
 
 def rename_problems(root: str, renames: dict, releases: list) -> list:
@@ -1455,9 +1469,16 @@ def rename_problems(root: str, renames: dict, releases: list) -> list:
     has ``native/benchmarks/<component>/``, a Python module's rows come
     from some ``src/doppler/*/benchmarks/bench_<module>.py``. And no
     release recorded two rows that the table makes one.
+
+    A row entry names one row on each end (``<family>::<row>``, one suite):
+    ``old`` was published by some release, under its family's newest name,
+    and ``new``'s family is built now. Whether a bench still writes the old
+    row is not read from the source, since a row's name is made when the
+    bench runs; a row written under both names is caught where the rows
+    are read, as a row the table makes one.
     """
     bad = []
-    published, collide = set(), set()
+    published, published_rows, collide = set(), set(), set()
     for v, builds, _ in releases:
         for suites in builds.values():
             seen: dict = {}
@@ -1465,6 +1486,8 @@ def rename_problems(root: str, renames: dict, releases: list) -> list:
                 for bench in benches:
                     rid = row_id(suite, bench)
                     published.add(rid.partition("::")[0])
+                    fam, sep, row = rid.partition("::")
+                    published_rows.add(renames.get(fam, fam) + sep + row)
                     now = canon(rid, renames)
                     if seen.setdefault(now, rid) != rid:
                         collide.add((v, now, seen[now], rid))
@@ -1482,6 +1505,9 @@ def rename_problems(root: str, renames: dict, releases: list) -> list:
         return bool(glob.glob(os.path.join(pat, f"bench_{name}.py")))
 
     for old, new in sorted(renames.items()):
+        if "::" in old:
+            bad += _row_rename_problems(old, new, published_rows, built)
+            continue
         ends = (old.partition(":"), new.partition(":"))
         if any(
             k not in ("c", "py") or not n or "::" in n for k, _, n in ends
@@ -1504,6 +1530,30 @@ def rename_problems(root: str, renames: dict, releases: list) -> list:
             )
         if not built(new):
             bad.append(f"{RENAMES}: `{new}` is built by no bench")
+    return bad
+
+
+def _row_rename_problems(old, new, published_rows, built) -> list:
+    """What a row entry (``<family>::<row>`` on both ends) may not say."""
+    of, _, orow = old.partition("::")
+    nf, sep, nrow = new.partition("::")
+    if (
+        not (orow and sep and nrow)
+        or of.partition(":")[0] != nf.partition(":")[0]
+    ):
+        return [
+            f"{RENAMES}: `{old}` = `{new}` is not one family renamed to "
+            "another, nor one row (`<family>::<row>` on both ends), in the "
+            "same suite"
+        ]
+    bad = []
+    if old not in published_rows:
+        bad.append(
+            f"{RENAMES}: `{old}` was published by no release -- a "
+            "rename joins a published history to a new name"
+        )
+    if not built(nf):
+        bad.append(f"{RENAMES}: `{nf}` is built by no bench")
     return bad
 
 

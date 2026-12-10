@@ -200,7 +200,10 @@ run_searching (jm_bench_t *bench, const uint8_t *code)
   if (!searching (rx, pos, refused0, "after the timed rounds"))
     return 1;
 
-  const char *name = "steps[search,sf=1023,3.069Mcps]";
+  /* No set_threads: the continuous search asks for every online core, and
+     at this geometry runs three (measured on a 20-CPU box), so the row is
+     threaded and says so (#3671). The 415.1 rows below set one. */
+  const char *name = "steps[search,sf=1023,3.069Mcps,threads=all]";
   jm_bench_add_unit (bench, name, times, ITERATIONS, BLOCK, JM_BENCH_SAMPLE);
   double sec = min_sec (times, ITERATIONS);
   printf ("  %-32s %8.3f ms/block  %7.2f ns/sample  %6.2fx real time on "

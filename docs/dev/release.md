@@ -143,6 +143,12 @@ builds and before the first pass. A deliberate change is named on the make
 command, `make bench-interleaved VERSION=X.Y.Z BENCH_PYTHON_CHANGE=1`, and the
 set records it in `doppler_meta.interpreter_changed`.
 
+The run also uses the interpreter `benchmarks/machines.toml` declares
+(`[bench] python`), and a `.venv` on another patch is refused before anything
+is measured. The refusal lands in the log and the `.rc` below, so the wait
+returns it. The [benchmarking page](../contributing/benchmarking.md#saving-history-when-and-how)
+says how the declared interpreter is chosen and how to rebuild a venv.
+
 First put the CPU
 in a peak, repeatable state — the published `doppler_meta` records the governor
 either way, but `powersave` understates the numbers:

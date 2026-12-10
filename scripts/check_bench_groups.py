@@ -29,7 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bench_groups as bg
 
 ASSIGN = "make bench-groups-assign UNIT={unit} GROUP={group}"
-REGEN = "make bench-groups RECORD=build/bench-runs/<ver>-timing.json"
+REGEN = "make bench-groups RECORD=build/bench-runs/v<ver>-timing.json"
 
 
 def problems(doc: dict, c: set[str], py: set[str]) -> list[str]:

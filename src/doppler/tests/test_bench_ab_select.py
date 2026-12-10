@@ -1,7 +1,8 @@
 """bench-ab judges only the rows of its GROUP= or ROW= selection (#3663).
 
-A mixed group's pass runs the whole Python pass (jm has no file filter yet,
-just-buildit/just-makeit#3047), so the passes return rows outside the group.
+A group's Python pass runs whole files: jm's file filter
+(just-buildit/just-makeit#3047) selects files, not rows, so the passes can
+return rows the group does not own.
 Before #3663 bench-ab compared all of them and printed the rows the group does
 not own. These tests hold the cut to the selection, and refuse the two ways a
 selection could read as a pass: CONFIRM= from a different selection, and a

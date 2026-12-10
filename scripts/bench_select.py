@@ -59,7 +59,7 @@ import bench_report as br
 ISSUE = "just-buildit/just-makeit#3047"
 #: The row filter jm does not have: a ROW runs its whole file until it does.
 ROW_ISSUE = "doppler-dsp/doppler#3680"
-REGEN = "make bench-groups RECORD=build/bench-runs/<ver>-timing.json"
+REGEN = "make bench-groups RECORD=build/bench-runs/v<ver>-timing.json"
 HISTORY = bg.ROOT / "benchmarks" / "history"
 
 

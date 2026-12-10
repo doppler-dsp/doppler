@@ -252,10 +252,11 @@ an unknown group or a group that selects no rows, before any build; a
 `BENCH_ARGS` setting; a machine that is not ready (`machine_not_ready`: the
 governor, the platform profile, or the 1-minute load). After both builds it
 refuses (`check_interpreters`) if the two builds' interpreters differ, or if
-either differs from the newest published set. Then `fragment_toolchain`
+either differs from the newest published set; with no published set yet, it
+checks only that the two builds agree. Then `fragment_toolchain`
 refuses if the two builds named different compilers, since a fragment names
 one compiler for its four files. Once it passes those checks it clears the
-group's earlier fragment, every `*.json` in `build/bench-runs/<ver>/<g>/`. A
+group's earlier fragment, every `*.json` in `build/bench-runs/v<ver>/<g>/`. A
 run that then fails leaves no fragment. A refusal before that point leaves
 the earlier fragment in place.
 
@@ -706,6 +707,11 @@ the record.
 make bench-assemble VERSION=<ver>
 ```
 
+**Getting the fragments to the assembling clone.** Fragments are not committed,
+so each box's `build/bench-runs/v<ver>/<group>/` is copied into one clone's
+`build/bench-runs/v<ver>/`, one directory per group, before `make bench-assemble` runs there. That copy is the only route. The assembler refuses
+a missing group, a doubled group or a mixed commit, and names it.
+
 `scripts/bench_assemble.py` concatenates the fragments' `benchmarks` arrays
 into `benchmarks/published/v<ver>/` and merges their meta. It converts no
 value. The set it writes is stamped method 2, and its `doppler_meta.groups`
@@ -724,7 +730,7 @@ not be one release:
 | unknown group                        | a fragment claims a group `groups.toml` does not list                             |
 | toolchain difference                 | a toolchain key differs between groups and is not declared                        |
 | toolchain has no python              | a fragment names no interpreter; every fragment must name one                     |
-| no fragments dir                     | `build/bench-runs/<ver>/` does not exist: no group has written a fragment         |
+| no fragments dir                     | `build/bench-runs/v<ver>/` does not exist: no group has written a fragment        |
 | no machine_info                      | a group's `portable.json` carries no `machine_info`                               |
 | value outside the declared list      | a measured value is not in its key's `values`, and the groups disagree on the key |
 | declaration with no values or reason | a `[toolchain.<key>]` table lacks `values`, or lacks a `reason`                   |
@@ -809,9 +815,10 @@ and `build_s` record each part.
 `bench-interleaved`, `bench-ab` and `bench-levels`. `python3 scripts/python_versions.py --bench` reads it and asks the `.venv`'s own
 interpreter for its exact `3.N.M`. A venv on another patch refuses the run,
 naming both, and is never kept or rebuilt silently. To rebuild it, remove
-`.venv` and run the target with `UV_PYTHON=<declared>` set, as the refusal
-says: the Makefile's `--dev` probe otherwise rebuilds `.venv` on the dev
-default. `bench-rx` delegates to `bench` (`$(MAKE) -s bench BENCH_ARGS=...`),
+`.venv`: the next gated run creates it on the declared interpreter, because a
+gated goal takes `[bench] python` before the `--dev` probe runs. A fresh clone
+needs nothing for this. Setting `UV_PYTHON=<declared>` by hand does the same,
+and the refusal names it. `bench-rx` delegates to `bench` (`$(MAKE) -s bench BENCH_ARGS=...`),
 so it is gated with it. `bench-python`, `bench-stream` and `bench-run-check`
 do not check the interpreter, and no other target delegates to one of the
 four gated targets. The check is exact to the patch, not the minor.

@@ -156,21 +156,43 @@ def test_the_log_opens_with_the_load_and_processes_at_launch(
     assert "launch processes (by CPU):" in log
 
 
-def test_a_venv_on_another_patch_stops_the_target_before_the_run(
+def test_a_refused_launch_writes_its_exit_code_and_its_reason(
     tmp_path: Path,
 ) -> None:
-    """A venv off the declared interpreter refuses the run, and writes nothing.
+    """A refused bench-interleaved launch leaves its exit code and its reason.
 
-    bench-interpreter is the prerequisite that makes the refusal stop the
-    target. Failing case: a venv one patch past the declared interpreter
-    must stop before the recipe, with no log and no .rc. Sabotage: drop
-    `bench-interpreter` from the bench targets' prerequisites and the run
-    proceeds, writes a .rc, and this goes red.
+    The release launches this target in the background and polls for the .rc,
+    then reads the log. A refusal that wrote neither would leave the poll
+    waiting, so the refusal runs inside the block that writes both.
+
+    Failing case: a venv one patch past the declared interpreter. The .rc must
+    hold the nonzero exit, and the log must name the refusal. Sabotage: make
+    the check a prerequisite again, as it was for every gated target, and
+    neither file is written, so this goes red.
     """
     off = off_patch(_declared_bench_python())
     result = _run(tmp_path, 0, venv_version=off)
     assert result.returncode != 0
-    assert f"runs {off}" in result.stdout + result.stderr, result.stderr
     runs = tmp_path / "runs"
-    assert not (runs / f"{VERSION}.rc").exists()
-    assert not (runs / f"{VERSION}.log").exists()
+    rc = _read(runs / f"{VERSION}.rc")
+    assert rc != "0" and rc.isdigit(), rc
+    log = _read(runs / f"{VERSION}.log")
+    assert f"runs {off}" in log, log
+
+
+def test_a_stale_rc_does_not_survive_a_refused_launch(tmp_path: Path) -> None:
+    """A .rc left by an earlier launch is replaced by a refused launch's.
+
+    Failing case: the .rc of an earlier successful launch (exit 0) is still
+    on disk when this launch is refused. The poll would read that 0 as this
+    run's result. Sabotage: remove the `rm -f $(BENCH_RUN_RC)` from the recipe
+    and keep the check as a prerequisite; the refusal writes nothing, the 0
+    survives, and this goes red. The refusal's own write is what turns the
+    file to its nonzero code.
+    """
+    off = off_patch(_declared_bench_python())
+    runs = tmp_path / "runs"
+    runs.mkdir()
+    (runs / f"{VERSION}.rc").write_text("0\n", encoding="utf-8")
+    _run(tmp_path, 0, venv_version=off)
+    assert _read(runs / f"{VERSION}.rc") != "0"

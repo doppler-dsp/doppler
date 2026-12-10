@@ -127,3 +127,53 @@ def test_the_selection_is_read_from_the_group_table() -> None:
     keep, label = sel.selection_keep("g", "", doc)
     assert keep == {"wfm_reader", PY_FILE}
     assert label == "GROUP=g"
+
+
+def test_a_row_selection_judges_its_row_not_the_sibling_of_its_unit() -> None:
+    """The failing case: `wfm_reader` runs both rows, and only `blue seek` is
+    named. The sibling `csv seek` is MISSING on B, so judged it fails the
+    run; the ROW selection must judge `blue seek` alone and pass."""
+    a = [
+        _snap(("wfm_reader::blue seek", 1.0), ("wfm_reader::csv seek", 2.0))
+        for _ in range(3)
+    ]
+    b = [_snap(("wfm_reader::blue seek", 1.0)) for _ in range(3)]
+    samples = {"A": {"c": a, "py": []}, "B": {"c": b, "py": []}}
+    whole, _ = ab.judge(samples, {})
+    assert "c:wfm_reader::csv seek" in ab.failures(whole)
+
+    cut = ab.select_samples(
+        samples,
+        {"wfm_reader"},
+        {},
+        {"wfm_reader"},
+        set(),
+        row="c:wfm_reader::blue seek",
+    )
+    judged, problems = ab.judge(cut, {})
+    assert problems == []
+    assert set(judged) == {"c:wfm_reader::blue seek"}
+    assert ab.failures(judged) == []
+
+
+def test_a_row_under_a_renamed_family_matches_its_new_name() -> None:
+    """A row A measured under the old family matches the row the table names
+    now: the predicate reads canonical ids on both sides."""
+    sel = _load("bench_select")
+    renames = {"c:old": "c:wfm_reader"}
+    assert sel.owns(
+        "c:old::a",
+        {"wfm_reader"},
+        "c:wfm_reader::a",
+        {"wfm_reader"},
+        set(),
+        renames,
+    )
+    assert not sel.owns(
+        "c:old::b",
+        {"wfm_reader"},
+        "c:wfm_reader::a",
+        {"wfm_reader"},
+        set(),
+        renames,
+    )

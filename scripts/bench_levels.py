@@ -20,26 +20,37 @@ Rows whose lowest start minimum is under 1 microsecond go in their own table.
 At that scale a 5 percent gap is inside run-to-run noise: #3653's M3 runs read
 fft n=256 at 0.27, 0.29 and 0.31 us, so a split there says less about the code.
 
-Every run writes its raw per-start values to ``build/bench-runs/`` as JSON, so
-the tables can be printed again (``--reprint``) without measuring again.
+The raw per-start values are the record, and they are committed. A run
+replaces ``benchmarks/levels/raw/<variant>.json`` (one file per build variant,
+``portable`` or ``native``), which carries its own metadata: the commit
+measured, the CPU model, the pinned cpus, the starts and the date. No hostname
+is written. The committed ``benchmarks/levels.toml`` is generated from those
+files, and ``--check`` (run by ``make lint``) regenerates it and fails on any
+difference, and on a raw file that names no commit. So the table can be read
+without measuring, and an edited value cannot survive lint.
 
-This is a report, not a gate: it exits 0 whenever it measured. It refuses
-(exit 2, nothing measured) on a machine the release would refuse, and when
-the build has no C benchmark binary.
+This is a report, not a gate on performance: a run exits 0 whenever it
+measured. It refuses (exit 2, nothing written) on a machine the release would
+refuse, on a build whose variant disagrees with ``--variant``, on a tree with
+tracked changes (the commit it records would not be what it measured), and
+when the build has no C benchmark binary.
 
 Usage::
 
-    make bench-levels                       # N=30, every C bench binary
-    make bench-levels N=10 COMPONENTS="fir nco"
-    python scripts/bench_levels.py --reprint build/bench-runs/levels-X.json
+    make bench-levels VARIANT=portable      # N=30, every C bench binary
+    make bench-levels VARIANT=native N=10 COMPONENTS="fir nco"
+    python scripts/bench_levels.py --reprint FILE  # FILE: a raw file
+    python scripts/bench_levels.py --check  # the lint gate
 """
 
 from __future__ import annotations
 
 import argparse
 import datetime
+import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -49,6 +60,11 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bench_report import fastest_cpus, machine_not_ready
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+#: The committed raw values, one file per variant, and the table generated
+#: from them.
+RAW_DIR = os.path.join(REPO, "benchmarks", "levels", "raw")
+TOML_PATH = os.path.join(REPO, "benchmarks", "levels.toml")
+VARIANTS = ("portable", "native")
 #: A gap above this fraction between neighbours separates two levels.
 GAP = 0.05
 #: The fewest starts a level must hold to count, so one start cannot flag.
@@ -56,6 +72,7 @@ MIN_SIZE = 2
 #: Below this, a row's lowest minimum is in the noise band of the gap, so the
 #: row is reported in its own table.
 FAST_S = 1e-6
+_SHA = re.compile(r"[0-9a-f]{40}")
 
 
 def _clusters(values, gap: float = GAP, min_size: int = MIN_SIZE):
@@ -223,8 +240,197 @@ def render(values: dict[str, list[float]], starts: int) -> str:
     return "\n".join(out)
 
 
+def _git(*args: str) -> str:
+    """The stdout of one git command in the repository, stripped."""
+    return subprocess.run(
+        ["git", *args],
+        cwd=REPO,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+
+
+def tracked_changes() -> list[str]:
+    """Tracked files that differ from HEAD. Untracked files are not counted:
+    a new file the build does not read cannot change what was measured."""
+    return _git("status", "--porcelain", "--untracked-files=no").splitlines()
+
+
+def cpu_model() -> str:
+    """The first CPU's model name from /proc/cpuinfo, the identity a run is
+    recorded under. A hostname is never written: the model and the pinned
+    cpus say what was measured, and a name says only where."""
+    try:
+        text = Path("/proc/cpuinfo").read_text(encoding="utf-8")
+    except OSError:
+        return "unknown"
+    for line in text.splitlines():
+        if line.startswith("model name"):
+            return line.split(":", 1)[1].strip()
+    return "unknown"
+
+
+def build_variant(build: str) -> str | None:
+    """``"native"`` or ``"portable"``, as the build's CMake cache says, or
+    None when the build is not configured.
+
+    The cache is the record of what the build was configured for, so a run
+    whose ``--variant`` disagrees with it is refused before anything runs.
+
+    >>> build_variant("/nonexistent") is None
+    True
+    """
+    cache = Path(build) / "CMakeCache.txt"
+    if not cache.is_file():
+        return None
+    for line in cache.read_text(encoding="utf-8").splitlines():
+        if line.startswith("DOPPLER_NATIVE:"):
+            return "native" if line.endswith("=ON") else "portable"
+    return None
+
+
+def _toml_str(text: str) -> str:
+    """A TOML basic string. JSON's escapes are a subset of TOML's, so the
+    row names (which hold quotes, colons and parentheses) come out valid.
+
+    >>> _toml_str('c:x::"y"')
+    '"c:x::\\\\"y\\\\""'
+    """
+    return json.dumps(text, ensure_ascii=True)
+
+
+def render_toml(docs: dict[str, tuple[dict, str]]) -> str:
+    """The committed table, generated from the raw documents.
+
+    ``docs`` maps a variant to ``(document, sha256 of its file bytes)``. The
+    digest is in the table, so an edit to any value of a raw file changes the
+    regeneration even when the flagged rows and their levels do not move. The
+    output is a pure function of the files: variants by name, rows by name,
+    floats as their shortest round-trip repr, so the gate compares bytes.
+
+    >>> doc = {
+    ...     "meta": {
+    ...         "commit": "0" * 40,
+    ...         "date": "d",
+    ...         "starts": 4,
+    ...         "cpu_model": "m",
+    ...         "pinned_cpus": [0],
+    ...     },
+    ...     "values": {"r": [1.0, 1.0, 2.0, 2.0]},
+    ... }
+    >>> print(render_toml({"portable": (doc, "ab")}).splitlines()[13])
+    flagged = 1
+    """
+    out = [
+        "# Generated by scripts/bench_levels.py from benchmarks/levels/raw/.",
+        "# Do not edit: `make lint` regenerates it and fails on any change.",
+        "# Times are seconds. A level is [lowest, highest, starts].",
+        "",
+    ]
+    for variant in sorted(docs):
+        doc, digest = docs[variant]
+        # A malformed record must still render, so the gate can name the
+        # field that is wrong rather than crash on it.
+        meta = doc.get("meta", {})
+        values = doc.get("values", {})
+        hits = sorted(flagged(values))
+        pinned = ", ".join(str(c) for c in meta.get("pinned_cpus", []))
+        out += [
+            f"[variant.{variant}]",
+            f"raw_sha256 = {_toml_str(digest)}",
+            f"commit = {_toml_str(str(meta.get('commit', '')))}",
+            f"date = {_toml_str(str(meta.get('date', '')))}",
+            f"cpu_model = {_toml_str(str(meta.get('cpu_model', '')))}",
+            f"pinned_cpus = [{pinned}]",
+            f"starts = {meta.get('starts', 0)}",
+            f"migrated = {'true' if 'migration' in meta else 'false'}",
+            f"rows = {len(values)}",
+            f"flagged = {len(hits)}",
+            "",
+        ]
+        for name in hits:
+            levels_s = ", ".join(
+                f"[{lo!r}, {hi!r}, {n}]" for lo, hi, n in spans(values[name])
+            )
+            out += [
+                f"[[variant.{variant}.row]]",
+                f"name = {_toml_str(name)}",
+                f"levels = [{levels_s}]",
+                "",
+            ]
+    return "\n".join(out).rstrip("\n") + "\n"
+
+
+def load_raw(raw_dir: str = RAW_DIR) -> dict[str, tuple[dict, str]]:
+    """Every raw document under ``raw_dir``, keyed by variant (the file's
+    stem), each with the sha256 of its bytes. Raises on an unreadable file:
+    the gate reports it, and a run never writes over it."""
+    out = {}
+    for p in sorted(Path(raw_dir).glob("*.json")):
+        data = p.read_bytes()
+        digest = hashlib.sha256(data).hexdigest()
+        out[p.stem] = (json.loads(data.decode("utf-8")), digest)
+    return out
+
+
+def write_toml(raw_dir: str = RAW_DIR, toml_path: str = TOML_PATH) -> None:
+    """Regenerate ``benchmarks/levels.toml`` from the raw documents."""
+    Path(toml_path).write_bytes(render_toml(load_raw(raw_dir)).encode("utf-8"))
+
+
+def check(raw_dir: str = RAW_DIR, toml_path: str = TOML_PATH) -> list[str]:
+    """Every way the committed levels table disagrees with its record.
+
+    Three failures, each named with the line that explains it: a raw file
+    whose name and ``meta.variant`` disagree, a raw file that names no commit
+    (40 hex digits), and a ``levels.toml`` whose bytes differ from its
+    regeneration. The values are not re-measured here: the gate reads the
+    record and nothing else.
+
+    >>> check("/nonexistent/raw", "/nonexistent/levels.toml")
+    ['no raw files under /nonexistent/raw']
+    """
+    try:
+        docs = load_raw(raw_dir)
+    except (OSError, ValueError) as exc:
+        return [f"cannot read the raw files under {raw_dir}: {exc}"]
+    problems: list[str] = []
+    if not docs:
+        problems.append(f"no raw files under {raw_dir}")
+    for variant, (doc, _) in sorted(docs.items()):
+        meta = doc.get("meta", {})
+        if meta.get("variant") != variant:
+            problems.append(
+                f"{variant}.json: meta.variant is {meta.get('variant')!r}, "
+                f"but the file is named for {variant!r}"
+            )
+        commit = meta.get("commit", "")
+        if not isinstance(commit, str) or not _SHA.fullmatch(commit):
+            problems.append(
+                f"{variant}.json: meta.commit must name the commit measured "
+                f"(40 hex digits), but it is {commit!r}"
+            )
+    if docs:
+        want = render_toml(docs).encode("utf-8")
+        path = Path(toml_path)
+        have = path.read_bytes() if path.is_file() else b""
+        if want != have:
+            problems.append(
+                f"{toml_path} is not the regeneration of the raw files: "
+                "it was edited, or a raw file changed without it. Regenerate "
+                "it with `make bench-levels-table`, do not edit it"
+            )
+    return problems
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument(
+        "--variant",
+        choices=VARIANTS,
+        help="the build variant measured; names the raw file it replaces",
+    )
     ap.add_argument(
         "--starts",
         "-n",
@@ -240,12 +446,25 @@ def main(argv=None) -> int:
     ap.add_argument(
         "--out",
         default=None,
-        help="raw-values JSON (default build/bench-runs/levels-<UTC>.json)",
+        help="write the raw values here instead of the committed file; "
+        "levels.toml is then left alone",
     )
     ap.add_argument(
         "--reprint",
         metavar="JSON",
-        help="print the tables from a raw-values JSON; measures nothing",
+        help="print the tables from a raw file; measures nothing",
+    )
+    ap.add_argument(
+        "--check",
+        action="store_true",
+        help="the lint gate: fail unless levels.toml is the regeneration of "
+        "the committed raw files, and each names its commit",
+    )
+    ap.add_argument(
+        "--write-toml",
+        action="store_true",
+        help="regenerate levels.toml from the committed raw files; measures "
+        "nothing",
     )
     ap.add_argument(
         "components",
@@ -254,11 +473,43 @@ def main(argv=None) -> int:
     )
     a = ap.parse_args(argv)
 
+    if a.check:
+        problems = check()
+        for p in problems:
+            print(f"bench-levels: {p}")
+        return 1 if problems else 0
+    if a.write_toml:
+        write_toml()
+        print(f"bench-levels: wrote {TOML_PATH}")
+        return 0
     if a.reprint:
         raw = json.loads(Path(a.reprint).read_text(encoding="utf-8"))
-        print(render(raw["values"], raw["starts"]))
+        print(render(raw["values"], raw["meta"]["starts"]))
         return 0
 
+    if not a.variant:
+        print(
+            "bench-levels: --variant portable|native is required; the raw "
+            "file is named for it"
+        )
+        return 2
+    dirty = tracked_changes()
+    if dirty:
+        print(
+            "bench-levels: tracked files differ from HEAD, so HEAD is not "
+            "what would be measured. Commit or stash them first:"
+        )
+        for line in dirty:
+            print(f"  {line}")
+        return 2
+    built = build_variant(a.build)
+    if built != a.variant:
+        print(
+            f"bench-levels: {a.build} is a {built or 'unconfigured'} build, "
+            f"but --variant is {a.variant}. Configure it with "
+            f"-DDOPPLER_NATIVE={'ON' if a.variant == 'native' else 'OFF'}"
+        )
+        return 2
     problems = machine_not_ready()
     if problems:
         print("bench-levels: this machine is not ready to measure:")
@@ -293,28 +544,33 @@ def main(argv=None) -> int:
             + ", ".join(f"{c} x{n}" for c, n in sorted(failed.items()))
         )
 
-    # The raw values are written before anything is printed, so a run that
-    # takes hours is never run again for a change to how it is printed.
-    stamp = datetime.datetime.now(datetime.timezone.utc).strftime(
-        "%Y%m%dT%H%M%SZ"
-    )
-    out = a.out or os.path.join(
-        REPO, "build", "bench-runs", f"levels-{stamp}.json"
-    )
+    # The record is written before anything is printed, so a run that takes
+    # hours is never run again for a change to how it is printed.
+    now = datetime.datetime.now(datetime.timezone.utc)
+    command = f"bench_levels.py --variant {a.variant} --starts {a.starts}"
+    if a.components:
+        command += " " + " ".join(a.components)
+    doc = {
+        "meta": {
+            "variant": a.variant,
+            "commit": _git("rev-parse", "HEAD"),
+            "date": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "starts": a.starts,
+            "cpu_model": cpu_model(),
+            "pinned_cpus": cpus or [],
+            "command": command,
+        },
+        "binaries": sorted(binaries),
+        "failed": failed,
+        "values": values,
+    }
+    out = a.out or os.path.join(RAW_DIR, f"{a.variant}.json")
     os.makedirs(os.path.dirname(out), exist_ok=True)
     with open(out, "w", encoding="utf-8") as fh:
-        json.dump(
-            {
-                "starts": a.starts,
-                "cpus": cpus,
-                "binaries": sorted(binaries),
-                "failed": failed,
-                "values": values,
-            },
-            fh,
-            indent=1,
-        )
+        json.dump(doc, fh, indent=1)
         fh.write("\n")
+    if a.out is None:
+        write_toml()
     print(f"raw values: {out}\n")
     print(render(values, a.starts))
     return 0

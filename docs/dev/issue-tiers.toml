@@ -1859,3 +1859,9 @@ tier = 3
 title = "bench_once drops the failed make bench's stdout, so its error is lost"
 status = "open"
 why = "a failed bench pass says its stderr is above, but jm reports its refusal on stdout, which was read and discarded"
+
+[issue.3662]
+tier = 3
+title = "bench: the rows that read at two levels, as a file generated from committed data"
+status = "open"
+why = "the levels table exists only as a #3649 comment and two JSON files on one machine, so no release can read or check it"

@@ -287,7 +287,7 @@ PyInit_telemetry (void)
     PyObject *_e = PyTuple_New (10);
     for (Py_ssize_t _i = 0; _e && _i < 10; _i++)
       {
-        PyObject *_s = PyUnicode_FromString (_enum_EventLog_stype[_i]);
+        PyObject *_s = PyUnicode_FromString (_enum_8_EventLog_stype[_i]);
         if (_s)
           PyTuple_SET_ITEM (_e, _i, _s);
         else
@@ -304,7 +304,7 @@ PyInit_telemetry (void)
     PyObject *_e = PyTuple_New (2);
     for (Py_ssize_t _i = 0; _e && _i < 2; _i++)
       {
-        PyObject *_s = PyUnicode_FromString (_enum_EventLog_endian[_i]);
+        PyObject *_s = PyUnicode_FromString (_enum_8_EventLog_endian[_i]);
         if (_s)
           PyTuple_SET_ITEM (_e, _i, _s);
         else

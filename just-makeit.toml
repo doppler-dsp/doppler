@@ -2,7 +2,7 @@ include = ["objects/*.toml", "modules/*.toml"]
 
 [project]
 applied_layout = "mirrored"
-jm_version = "0.140.0"
+jm_version = "0.141.0"
 name = "doppler"
 version = "0.89.0"
 build = "cmake"
@@ -382,3 +382,30 @@ enumerators = [
   "ASYNC_DSSS_RX_SEARCHING", "ASYNC_DSSS_RX_REFINING",
   "ASYNC_DSSS_RX_TRACKING", "ASYNC_DSSS_RX_IDLE", "ASYNC_DSSS_RX_LOST",
 ]
+
+[project.applied_enums]
+interp_method = ["floor", "nearest", "linear"]
+follow_end = ["none", "eof", "timeout", "interrupted"]
+t0_source = ["none", "timecode", "sigmf"]
+fs_source = ["none", "xdelta", "core:sample_rate"]
+fc_source = ["none", "FREQ", "RF_FREQ", "CENTER_FREQ", "F_C", "core:frequency"]
+sample_mode = ["complex", "scalar"]
+endian = ["le", "be"]
+stype = ["cf32", "cf64", "ci32", "ci16", "ci8", "f32", "f64", "i32", "i16", "i8"]
+ftype = ["raw", "csv", "blue", "sigmf"]
+wfm_pulse = ["rect", "rrc"]
+bitmod = ["none", "bpsk", "qpsk"]
+wfm_stage_kind = ["crc16", "rs", "randomise", "conv"]
+wfm_seq_kind = ["literal", "pn", "gold", "dotted", "data"]
+seed_advance = ["none", "noise", "all"]
+ofdm_mac = ["none", "fcs", "data", "auto"]
+ofdm_code_rate = ["1/2", "2/3", "3/4", "5/6", "auto"]
+ofdm_standard = ["auto", "lte", "nr"]
+ofdm_constellation = ["bpsk", "qpsk", "qam16", "qam64", "auto", "qam256"]
+doppler_lifetime = ["per_instance", "persist"]
+stage_kind = ["crc16", "rs", "randomise", "conv", "interleave"]
+wfm_lfsr = ["galois", "fibonacci"]
+snr_mode = ["auto", "fs", "ebno", "esno"]
+gap_noise = ["auto", "off"]
+crc = ["none", "crc16"]
+wfm_type = ["tone", "noise", "pn", "bpsk", "qpsk", "chirp", "bits", "symbols", "dsss", "ofdm"]

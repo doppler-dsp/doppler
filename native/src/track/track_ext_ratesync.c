@@ -163,23 +163,23 @@ RateSyncObj_init (RateSyncObject *self, PyObject *args, PyObject *kwds)
 }
 
 /* String-enum tables — order is the C int (the [[enum]] SSOT). */
-static const char *const _enum_RateSync_ratesync_lifecycle[] = {
+static const char *const _enum_8_RateSync_ratesync_lifecycle[] = {
   "acquiring",
   "tracking",
   "coasting",
   NULL,
 };
-static const int _enum_RateSync_ratesync_lifecycle_c[] = {
+static const int _enumval_8_RateSync_ratesync_lifecycle[] = {
   RATESYNC_ACQUIRING,
   RATESYNC_TRACKING,
   RATESYNC_COASTING,
 };
 static inline const char *
-_enum_RateSync_ratesync_lifecycle_name (long v)
+_enumstr_8_RateSync_ratesync_lifecycle (long v)
 {
   for (int j = 0; j < 3; j++)
-    if (_enum_RateSync_ratesync_lifecycle_c[j] == v)
-      return _enum_RateSync_ratesync_lifecycle[j];
+    if (_enumval_8_RateSync_ratesync_lifecycle[j] == v)
+      return _enum_8_RateSync_ratesync_lifecycle[j];
   return NULL;
 }
 
@@ -843,7 +843,7 @@ RateSync_getprop_lifecycle (RateSyncObject *self, void *Py_UNUSED (closure))
       return NULL;
     }
   long        _v = (long)(self->handle->loop.state);
-  const char *_s = _enum_RateSync_ratesync_lifecycle_name (_v);
+  const char *_s = _enumstr_8_RateSync_ratesync_lifecycle (_v);
   if (!_s)
     {
       PyErr_Format (

@@ -100,7 +100,7 @@ RawCaptureObj_reset(RawCaptureObject *self, PyObject *Py_UNUSED(ignored))
 
 
 /* String-enum tables — order is the C int (the [[enum]] SSOT). */
-static const char *const _enum_RawCapture_metadata_source[] = {
+static const char *const _enum_10_RawCapture_metadata_source[] = {
     "none",
     "file",
     "supplied",
@@ -311,7 +311,7 @@ RawCapture_getprop_metadata_source(RawCaptureObject *self, void *Py_UNUSED(closu
             " (valid: 0..2)", _v);
         return NULL;
     }
-    return PyUnicode_FromString(_enum_RawCapture_metadata_source[_v]);
+    return PyUnicode_FromString(_enum_10_RawCapture_metadata_source[_v]);
 }
 
 static PyGetSetDef RawCapture_getset[] = {

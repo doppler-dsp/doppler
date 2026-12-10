@@ -8,7 +8,7 @@ perf = "false"
 pytest = "true"
 pytest_benchmark = "false"
 schema = "9"
-jm_version = "0.140.0"
+jm_version = "0.141.0"
 # This example targets the same platforms doppler does; omitting "windows"
 # drops jm's per-component MinGW DLL-copy boilerplate (jm gh-213).
 platforms = ["linux", "macos"]
@@ -22,3 +22,6 @@ find_packages = ["doppler"]
 [[enum]]
 name = "metadata_source"
 values = ["none", "file", "supplied"]
+
+[project.applied_enums]
+metadata_source = ["none", "file", "supplied"]

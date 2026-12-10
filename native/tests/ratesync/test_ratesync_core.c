@@ -2493,12 +2493,12 @@ _abort_mode (const char *which)
 static void
 test_dttl_zero_on_equal_decisions (void)
 {
-  const float         mid_re = 0.37f, mid_im = -0.21f;
-  const float complex mid = mid_re + mid_im * I;
+  const float mid_re = 0.37f, mid_im = -0.21f;
+  const float _Complex mid = mid_re + mid_im * I;
 
   /* Equal decisions on both rails with soft values of different
      magnitude: the error is exactly zero, for every pair. */
-  const float complex same_pairs[][2] = {
+  const float _Complex same_pairs[][2] = {
     { 0.9f + 0.6f * I, 0.2f + 0.1f * I },
     { 0.3f + 0.7f * I, 0.7f + 0.2f * I },
     { -0.8f - 0.1f * I, -0.1f - 0.5f * I },
@@ -2509,9 +2509,9 @@ test_dttl_zero_on_equal_decisions (void)
 
   /* A transition on the real rail only: the error is the real part of mid
      times the two-unit step, and nothing else. */
-  const float complex on_t = 0.8f + 0.5f * I;
-  const float complex pv_t = -0.6f + 0.5f * I;
-  const double        d_t  = dttl_ted (mid, on_t, pv_t);
+  const float _Complex on_t = 0.8f + 0.5f * I;
+  const float _Complex pv_t = -0.6f + 0.5f * I;
+  const double d_t          = dttl_ted (mid, on_t, pv_t);
   DP_CHECK (d_t != 0.0);
   DP_CHECK (fabs (d_t - 2.0 * (double)mid_re) < 1e-6);
 }

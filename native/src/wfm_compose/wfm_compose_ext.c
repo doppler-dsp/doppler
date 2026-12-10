@@ -198,7 +198,7 @@ jm_capsule_lend (void *ptr, const char *name, PyObject *owner)
 
 /* String-enum tables — order is the C int (the [[enum]] SSOT). */
 static int
-_enum_index (const char *const *tab, const char *s)
+_enumfind (const char *const *tab, const char *s)
 {
   for (int i = 0; tab[i]; i++)
     if (strcmp (tab[i], s) == 0)
@@ -1283,7 +1283,7 @@ Synth_init (SynthObject *self, PyObject *args, PyObject *kwds)
   _jm_copy.mac_header.bits   = NULL;
   _jm_copy.mac_header.len    = 0;
   {
-    int _i = _enum_index (_enum_wfm_type, type);
+    int _i = _enumfind (_enum_wfm_type, type);
     if (_i < 0)
       {
         PyErr_Format (PyExc_ValueError,
@@ -1369,7 +1369,7 @@ Synth_init (SynthObject *self, PyObject *args, PyObject *kwds)
       _jm_copy.ranged &= ~(unsigned)WFM_RANGE_SNR;
     }
   {
-    int _i = _enum_index (_enum_snr_mode, snr_mode);
+    int _i = _enumfind (_enum_snr_mode, snr_mode);
     if (_i < 0)
       {
         PyErr_Format (PyExc_ValueError,
@@ -1412,7 +1412,7 @@ Synth_init (SynthObject *self, PyObject *args, PyObject *kwds)
   uint64_t pn_poly = (uint64_t)pn_poly_raw;
   _jm_copy.pn_poly = pn_poly;
   {
-    int _i = _enum_index (_enum_wfm_lfsr, lfsr);
+    int _i = _enumfind (_enum_wfm_lfsr, lfsr);
     if (_i < 0)
       {
         PyErr_Format (PyExc_ValueError,
@@ -1593,7 +1593,7 @@ Synth_init (SynthObject *self, PyObject *args, PyObject *kwds)
     }
   _jm_copy.carrier_hz = carrier_hz;
   {
-    int _i = _enum_index (_enum_doppler_lifetime, doppler_lifetime);
+    int _i = _enumfind (_enum_doppler_lifetime, doppler_lifetime);
     if (_i < 0)
       {
         PyErr_Format (
@@ -1605,7 +1605,7 @@ Synth_init (SynthObject *self, PyObject *args, PyObject *kwds)
     _jm_copy.doppler_lifetime = _i;
   }
   {
-    int _i = _enum_index (_enum_bitmod, modulation);
+    int _i = _enumfind (_enum_bitmod, modulation);
     if (_i < 0)
       {
         PyErr_Format (PyExc_ValueError,
@@ -1616,7 +1616,7 @@ Synth_init (SynthObject *self, PyObject *args, PyObject *kwds)
     _jm_copy.modulation = _i;
   }
   {
-    int _i = _enum_index (_enum_wfm_pulse, pulse);
+    int _i = _enumfind (_enum_wfm_pulse, pulse);
     if (_i < 0)
       {
         PyErr_Format (PyExc_ValueError,
@@ -1718,7 +1718,7 @@ Synth_init (SynthObject *self, PyObject *args, PyObject *kwds)
   _jm_copy.frame_symbols = frame_symbols;
   _jm_copy.wlan          = wlan;
   {
-    int _i = _enum_index (_enum_ofdm_constellation, constellation);
+    int _i = _enumfind (_enum_ofdm_constellation, constellation);
     if (_i < 0)
       {
         PyErr_Format (PyExc_ValueError,
@@ -1730,7 +1730,7 @@ Synth_init (SynthObject *self, PyObject *args, PyObject *kwds)
     _jm_copy.constellation = _i;
   }
   {
-    int _i = _enum_index (_enum_ofdm_code_rate, code_rate);
+    int _i = _enumfind (_enum_ofdm_code_rate, code_rate);
     if (_i < 0)
       {
         PyErr_Format (
@@ -1764,7 +1764,7 @@ Synth_init (SynthObject *self, PyObject *args, PyObject *kwds)
   size_t window   = (size_t)window_raw;
   _jm_copy.window = window;
   {
-    int _i = _enum_index (_enum_ofdm_mac, mac);
+    int _i = _enumfind (_enum_ofdm_mac, mac);
     if (_i < 0)
       {
         PyErr_Format (PyExc_ValueError,
@@ -1797,7 +1797,7 @@ Synth_init (SynthObject *self, PyObject *args, PyObject *kwds)
   _jm_copy.gap       = gap;
   _jm_copy.bandwidth = bandwidth;
   {
-    int _i = _enum_index (_enum_ofdm_standard, standard);
+    int _i = _enumfind (_enum_ofdm_standard, standard);
     if (_i < 0)
       {
         PyErr_Format (PyExc_ValueError,
@@ -2039,7 +2039,7 @@ Synth_set_type (SynthObject *self, PyObject *value, void *closure)
   const char *s = PyUnicode_AsUTF8 (value);
   if (!s)
     return -1;
-  int _i = _enum_index (_enum_wfm_type, s);
+  int _i = _enumfind (_enum_wfm_type, s);
   if (_i < 0)
     {
       PyErr_Format (PyExc_ValueError,
@@ -2219,7 +2219,7 @@ Synth_set_snr_mode (SynthObject *self, PyObject *value, void *closure)
   const char *s = PyUnicode_AsUTF8 (value);
   if (!s)
     return -1;
-  int _i = _enum_index (_enum_snr_mode, s);
+  int _i = _enumfind (_enum_snr_mode, s);
   if (_i < 0)
     {
       PyErr_Format (PyExc_ValueError,
@@ -2446,7 +2446,7 @@ Synth_set_lfsr (SynthObject *self, PyObject *value, void *closure)
   const char *s = PyUnicode_AsUTF8 (value);
   if (!s)
     return -1;
-  int _i = _enum_index (_enum_wfm_lfsr, s);
+  int _i = _enumfind (_enum_wfm_lfsr, s);
   if (_i < 0)
     {
       PyErr_Format (PyExc_ValueError,
@@ -2888,7 +2888,7 @@ Synth_set_doppler_lifetime (SynthObject *self, PyObject *value, void *closure)
   const char *s = PyUnicode_AsUTF8 (value);
   if (!s)
     return -1;
-  int _i = _enum_index (_enum_doppler_lifetime, s);
+  int _i = _enumfind (_enum_doppler_lifetime, s);
   if (_i < 0)
     {
       PyErr_Format (
@@ -2942,7 +2942,7 @@ Synth_set_modulation (SynthObject *self, PyObject *value, void *closure)
   const char *s = PyUnicode_AsUTF8 (value);
   if (!s)
     return -1;
-  int _i = _enum_index (_enum_bitmod, s);
+  int _i = _enumfind (_enum_bitmod, s);
   if (_i < 0)
     {
       PyErr_Format (PyExc_ValueError,
@@ -2995,7 +2995,7 @@ Synth_set_pulse (SynthObject *self, PyObject *value, void *closure)
   const char *s = PyUnicode_AsUTF8 (value);
   if (!s)
     return -1;
-  int _i = _enum_index (_enum_wfm_pulse, s);
+  int _i = _enumfind (_enum_wfm_pulse, s);
   if (_i < 0)
     {
       PyErr_Format (PyExc_ValueError,
@@ -3710,7 +3710,7 @@ Synth_set_constellation (SynthObject *self, PyObject *value, void *closure)
   const char *s = PyUnicode_AsUTF8 (value);
   if (!s)
     return -1;
-  int _i = _enum_index (_enum_ofdm_constellation, s);
+  int _i = _enumfind (_enum_ofdm_constellation, s);
   if (_i < 0)
     {
       PyErr_Format (PyExc_ValueError,
@@ -3765,7 +3765,7 @@ Synth_set_code_rate (SynthObject *self, PyObject *value, void *closure)
   const char *s = PyUnicode_AsUTF8 (value);
   if (!s)
     return -1;
-  int _i = _enum_index (_enum_ofdm_code_rate, s);
+  int _i = _enumfind (_enum_ofdm_code_rate, s);
   if (_i < 0)
     {
       PyErr_Format (
@@ -3916,7 +3916,7 @@ Synth_set_mac (SynthObject *self, PyObject *value, void *closure)
   const char *s = PyUnicode_AsUTF8 (value);
   if (!s)
     return -1;
-  int _i = _enum_index (_enum_ofdm_mac, s);
+  int _i = _enumfind (_enum_ofdm_mac, s);
   if (_i < 0)
     {
       PyErr_Format (PyExc_ValueError,
@@ -4055,7 +4055,7 @@ Synth_set_standard (SynthObject *self, PyObject *value, void *closure)
   const char *s = PyUnicode_AsUTF8 (value);
   if (!s)
     return -1;
-  int _i = _enum_index (_enum_ofdm_standard, s);
+  int _i = _enumfind (_enum_ofdm_standard, s);
   if (_i < 0)
     {
       PyErr_Format (PyExc_ValueError,
@@ -5879,7 +5879,7 @@ Segment_init (SegmentObject *self, PyObject *args, PyObject *kwds)
         const char *_s = PyUnicode_AsUTF8 (_o);
         if (!_s)
           goto fail;
-        int _i = _enum_index (_enum_gap_noise, _s);
+        int _i = _enumfind (_enum_gap_noise, _s);
         if (_i < 0)
           {
             PyErr_Format (PyExc_ValueError,
@@ -6267,7 +6267,7 @@ Segment_sum (PyObject *cls, PyObject *args, PyObject *kwds)
             const char *_s = PyUnicode_AsUTF8 (_o);
             if (!_s)
               goto fail;
-            int _i = _enum_index (_enum_gap_noise, _s);
+            int _i = _enumfind (_enum_gap_noise, _s);
             if (_i < 0)
               {
                 PyErr_Format (PyExc_ValueError,
@@ -6650,7 +6650,7 @@ Segment_set_gap_noise (SegmentObject *self, PyObject *value, void *closure)
   const char *s = PyUnicode_AsUTF8 (value);
   if (!s)
     return -1;
-  int _i = _enum_index (_enum_gap_noise, s);
+  int _i = _enumfind (_enum_gap_noise, s);
   if (_i < 0)
     {
       PyErr_Format (PyExc_ValueError,
@@ -9616,7 +9616,7 @@ Composer_to_sigmf (ComposerObject *self, PyObject *args, PyObject *kwds)
   if (!PyArg_ParseTupleAndKeywords (args, kwds, "|ssddd", kwlist, &sample_type,
                                     &endian, &fs, &fc, &t0))
     return NULL;
-  int _e_sample_type = _enum_index (_enum_stype, sample_type);
+  int _e_sample_type = _enumfind (_enum_stype, sample_type);
   if (_e_sample_type < 0)
     {
       PyErr_Format (PyExc_ValueError,
@@ -9625,7 +9625,7 @@ Composer_to_sigmf (ComposerObject *self, PyObject *args, PyObject *kwds)
                     sample_type);
       return NULL;
     }
-  int _e_endian = _enum_index (_enum_endian, endian);
+  int _e_endian = _enumfind (_enum_endian, endian);
   if (_e_endian < 0)
     {
       PyErr_Format (PyExc_ValueError, "invalid endian '%s' (choices: le, be)",

@@ -218,7 +218,7 @@ PyInit_wfm_reader (void)
     PyObject *_e = PyTuple_New (4);
     for (Py_ssize_t _i = 0; _e && _i < 4; _i++)
       {
-        PyObject *_s = PyUnicode_FromString (_enum_Reader_follow_end[_i]);
+        PyObject *_s = PyUnicode_FromString (_enum_6_Reader_follow_end[_i]);
         if (_s)
           PyTuple_SET_ITEM (_e, _i, _s);
         else
@@ -235,7 +235,7 @@ PyInit_wfm_reader (void)
     PyObject *_e = PyTuple_New (4);
     for (Py_ssize_t _i = 0; _e && _i < 4; _i++)
       {
-        PyObject *_s = PyUnicode_FromString (_enum_Reader_ftype[_i]);
+        PyObject *_s = PyUnicode_FromString (_enum_6_Reader_ftype[_i]);
         if (_s)
           PyTuple_SET_ITEM (_e, _i, _s);
         else
@@ -252,7 +252,7 @@ PyInit_wfm_reader (void)
     PyObject *_e = PyTuple_New (10);
     for (Py_ssize_t _i = 0; _e && _i < 10; _i++)
       {
-        PyObject *_s = PyUnicode_FromString (_enum_Reader_stype[_i]);
+        PyObject *_s = PyUnicode_FromString (_enum_6_Reader_stype[_i]);
         if (_s)
           PyTuple_SET_ITEM (_e, _i, _s);
         else
@@ -269,7 +269,7 @@ PyInit_wfm_reader (void)
     PyObject *_e = PyTuple_New (2);
     for (Py_ssize_t _i = 0; _e && _i < 2; _i++)
       {
-        PyObject *_s = PyUnicode_FromString (_enum_Reader_sample_mode[_i]);
+        PyObject *_s = PyUnicode_FromString (_enum_6_Reader_sample_mode[_i]);
         if (_s)
           PyTuple_SET_ITEM (_e, _i, _s);
         else
@@ -286,7 +286,7 @@ PyInit_wfm_reader (void)
     PyObject *_e = PyTuple_New (2);
     for (Py_ssize_t _i = 0; _e && _i < 2; _i++)
       {
-        PyObject *_s = PyUnicode_FromString (_enum_Reader_endian[_i]);
+        PyObject *_s = PyUnicode_FromString (_enum_6_Reader_endian[_i]);
         if (_s)
           PyTuple_SET_ITEM (_e, _i, _s);
         else
@@ -303,7 +303,7 @@ PyInit_wfm_reader (void)
     PyObject *_e = PyTuple_New (3);
     for (Py_ssize_t _i = 0; _e && _i < 3; _i++)
       {
-        PyObject *_s = PyUnicode_FromString (_enum_Reader_fs_source[_i]);
+        PyObject *_s = PyUnicode_FromString (_enum_6_Reader_fs_source[_i]);
         if (_s)
           PyTuple_SET_ITEM (_e, _i, _s);
         else
@@ -320,7 +320,7 @@ PyInit_wfm_reader (void)
     PyObject *_e = PyTuple_New (3);
     for (Py_ssize_t _i = 0; _e && _i < 3; _i++)
       {
-        PyObject *_s = PyUnicode_FromString (_enum_Reader_t0_source[_i]);
+        PyObject *_s = PyUnicode_FromString (_enum_6_Reader_t0_source[_i]);
         if (_s)
           PyTuple_SET_ITEM (_e, _i, _s);
         else
@@ -337,7 +337,7 @@ PyInit_wfm_reader (void)
     PyObject *_e = PyTuple_New (6);
     for (Py_ssize_t _i = 0; _e && _i < 6; _i++)
       {
-        PyObject *_s = PyUnicode_FromString (_enum_Reader_fc_source[_i]);
+        PyObject *_s = PyUnicode_FromString (_enum_6_Reader_fc_source[_i]);
         if (_s)
           PyTuple_SET_ITEM (_e, _i, _s);
         else

@@ -194,7 +194,7 @@ jm_capsule_lend (void *ptr, const char *name, PyObject *owner)
 
 /* String-enum tables — order is the C int (the [[enum]] SSOT). */
 static int
-_enum_index (const char *const *tab, const char *s)
+_enumfind (const char *const *tab, const char *s)
 {
   for (int i = 0; tab[i]; i++)
     if (strcmp (tab[i], s) == 0)
@@ -238,7 +238,7 @@ _bind_write_blue_header (PyObject *self, PyObject *args, PyObject *kwds)
       Py_XDECREF (path);
       return NULL;
     }
-  int _arg_sample_type = _enum_index (_enum_stype, sample_type);
+  int _arg_sample_type = _enumfind (_enum_stype, sample_type);
   if (_arg_sample_type < 0)
     {
       PyErr_Format (PyExc_ValueError,
@@ -248,7 +248,7 @@ _bind_write_blue_header (PyObject *self, PyObject *args, PyObject *kwds)
       Py_XDECREF (path);
       return NULL;
     }
-  int _arg_endian = _enum_index (_enum_endian, endian);
+  int _arg_endian = _enumfind (_enum_endian, endian);
   if (_arg_endian < 0)
     {
       PyErr_Format (PyExc_ValueError, "invalid endian '%s' (choices: le, be)",

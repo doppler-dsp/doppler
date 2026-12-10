@@ -290,19 +290,19 @@ AsyncDsssReceiverObj_init (AsyncDsssReceiverObject *self, PyObject *args,
 }
 
 /* String-enum tables — order is the C int (the [[enum]] SSOT). */
-static const char *const _enum_AsyncDsssReceiver_async_dsss_rx_state[] = {
+static const char *const _enum_17_AsyncDsssReceiver_async_dsss_rx_state[] = {
   "searching", "refining", "tracking", "idle", "lost", NULL,
 };
-static const int _enum_AsyncDsssReceiver_async_dsss_rx_state_c[] = {
+static const int _enumval_17_AsyncDsssReceiver_async_dsss_rx_state[] = {
   ASYNC_DSSS_RX_SEARCHING, ASYNC_DSSS_RX_REFINING, ASYNC_DSSS_RX_TRACKING,
   ASYNC_DSSS_RX_IDLE,      ASYNC_DSSS_RX_LOST,
 };
 static inline const char *
-_enum_AsyncDsssReceiver_async_dsss_rx_state_name (long v)
+_enumstr_17_AsyncDsssReceiver_async_dsss_rx_state (long v)
 {
   for (int j = 0; j < 5; j++)
-    if (_enum_AsyncDsssReceiver_async_dsss_rx_state_c[j] == v)
-      return _enum_AsyncDsssReceiver_async_dsss_rx_state[j];
+    if (_enumval_17_AsyncDsssReceiver_async_dsss_rx_state[j] == v)
+      return _enum_17_AsyncDsssReceiver_async_dsss_rx_state[j];
   return NULL;
 }
 
@@ -1406,7 +1406,7 @@ AsyncDsssReceiver_getprop_lifecycle (AsyncDsssReceiverObject *self,
       return NULL;
     }
   long        _v = (long)(self->handle->state);
-  const char *_s = _enum_AsyncDsssReceiver_async_dsss_rx_state_name (_v);
+  const char *_s = _enumstr_17_AsyncDsssReceiver_async_dsss_rx_state (_v);
   if (!_s)
     {
       PyErr_Format (

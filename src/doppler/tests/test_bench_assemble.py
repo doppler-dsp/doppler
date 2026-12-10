@@ -506,3 +506,38 @@ def test_meta_without_toolchain_is_a_named_refusal(ba, real_groups, tmp_path):
         for p in problems
     )
     assert "half" not in frags
+
+
+def test_an_interpreter_mix_is_refused_even_when_declared(
+    ba, real_groups, tmp_path
+):
+    """The interpreter is one per set: a declaration cannot waive a mix.
+
+    The same mix with one interpreter passes, so the refusal is the mix and
+    not the key's presence. The declared values are the two interpreters
+    themselves, so only NEVER_DECLARED stands between them and a pass.
+    """
+    declared = {
+        "python": {"values": ["3.13.13", "3.14.10"], "reason": "a mix"}
+    }
+    runs = tmp_path / "runs"
+    write_fragment(
+        runs, real_groups, "box-a", toolchain=dict(TOOL, python="3.13.13")
+    )
+    write_fragment(
+        runs, real_groups, "box-b", toolchain=dict(TOOL, python="3.14.10")
+    )
+    write_fragment(
+        runs, real_groups, "box-c", toolchain=dict(TOOL, python="3.13.13")
+    )
+    problems = ba.check(_read(ba, runs), real_groups, declared, {}, "box-7")
+    assert any(
+        "toolchain python differs between groups" in p
+        and "cannot be declared away" in p
+        for p in problems
+    ), problems
+
+    write_fragment(
+        runs, real_groups, "box-b", toolchain=dict(TOOL, python="3.13.13")
+    )
+    assert ba.check(_read(ba, runs), real_groups, declared, {}, "box-7") == []

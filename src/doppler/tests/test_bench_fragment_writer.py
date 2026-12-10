@@ -18,7 +18,7 @@ from doppler.tests._repo import repo_root
 
 SCRIPTS = repo_root() / "scripts"
 FILES = ("portable.json", "portable-c.json", "native.json", "native-c.json")
-HOST = "swiftgo-host-7731"
+HOST = "example-host-0000"
 TOOLCHAIN = {"compiler": "gcc 16.2.1", "python": "3.13.13"}
 
 
@@ -167,8 +167,31 @@ def test_a_failed_rerun_leaves_no_earlier_fragment(bi, tmp_path):
     assert list(dst.glob("*.json")) == []
 
 
+FILES = ("portable.json", "portable-c.json", "native.json", "native-c.json")
+
+
 class _StopError(Exception):
-    """Raised by a stub where the committed run would start building."""
+    """Raised by a stub where the run would go on past the point under test."""
+
+
+def _fake_groups(bi, monkeypatch, c=("fir",), py=()):
+    """Replace groups.toml with one group, so the tests do not depend on it.
+
+    Without this, a rebalance of the real file would change what these
+    tests mean. ``c`` and ``py`` set whether the group selects any rows.
+    """
+    doc = {
+        "group": {
+            "box-c": {
+                "machine": "box-c",
+                "exclusive": False,
+                "c": list(c),
+                "py": list(py),
+                "rows": 1,
+            }
+        }
+    }
+    monkeypatch.setattr(bi.bg, "load", lambda: doc)
 
 
 def _launch(bi, monkeypatch, tmp_path, extra_argv):
@@ -177,6 +200,7 @@ def _launch(bi, monkeypatch, tmp_path, extra_argv):
     The refusals and the clear are the real code; only what happens after
     the clear is stubbed, so the run stops there with `_StopError`.
     """
+    _fake_groups(bi, monkeypatch)
     monkeypatch.setattr(bi, "REPO", str(tmp_path))
     monkeypatch.setattr(bi, "machine_not_ready", lambda: [])
     monkeypatch.setattr(bi, "_provenance", lambda commit, base: "prov")
@@ -194,12 +218,16 @@ def _launch(bi, monkeypatch, tmp_path, extra_argv):
     return bi.main()
 
 
-def _through_the_builds(bi, monkeypatch, tmp_path, extra_argv):
-    """Drive `main()` past the builds and the toolchain check, to the pass.
+def _through_the_builds(
+    bi, monkeypatch, tmp_path, extra_argv, toolchain_refusal=None
+):
+    """Drive `main()` past the builds, to the committed point or a refusal.
 
-    Stops at `fastest_cpus`, which runs after the fragment is cleared and
-    before the first pass: the committed point the clear must reach.
+    With no ``toolchain_refusal``, it stops at `fastest_cpus`, which runs
+    after the fragment is cleared and before the first pass. With one, the
+    toolchain check refuses and `main` returns 2 before the clear.
     """
+    _fake_groups(bi, monkeypatch)
     monkeypatch.setattr(bi, "REPO", str(tmp_path))
     monkeypatch.setattr(bi, "machine_not_ready", lambda: [])
     monkeypatch.setattr(bi, "_provenance", lambda commit, base: "prov")
@@ -217,7 +245,11 @@ def _through_the_builds(bi, monkeypatch, tmp_path, extra_argv):
     monkeypatch.setattr(
         bi,
         "fragment_toolchain",
-        lambda info, ids: ({"compiler": "gcc 16", "python": "3.13.13"}, None),
+        lambda info, ids: (
+            (None, toolchain_refusal)
+            if toolchain_refusal
+            else ({"compiler": "gcc 16", "python": "3.13.13"}, None)
+        ),
     )
     monkeypatch.setattr(bi, "_remove_worktrees", lambda wts: None)
 
@@ -232,14 +264,10 @@ def _through_the_builds(bi, monkeypatch, tmp_path, extra_argv):
 
 
 def _seed_fragment(tmp_path, group):
+    """A group's earlier fragment: the four files a run writes, as FILES."""
     dst = tmp_path / "build" / "bench-runs" / "v9.9.9" / group
     dst.mkdir(parents=True)
-    for name in (
-        "portable.json",
-        "native.json",
-        "portable-meta.json",
-        "native-meta.json",
-    ):
+    for name in FILES:
         (dst / name).write_text("{}", encoding="utf-8")
     return dst
 
@@ -258,6 +286,29 @@ def test_a_refused_launch_leaves_the_earlier_fragment(
     dst = _seed_fragment(tmp_path, "box-c")
     monkeypatch.setenv("BENCH_ARGS", "-k something")
     assert _launch(bi, monkeypatch, tmp_path, ["--group", "box-c"]) == 2
+    assert len(list(dst.glob("*.json"))) == 4
+
+
+def test_a_toolchain_refusal_leaves_the_earlier_fragment(
+    bi, tmp_path, monkeypatch
+):
+    """A refusal after both builds, at the last check, keeps the fragment.
+
+    Failing case: the two builds named different compilers, so the run is
+    refused with the fragment still on disk. The clear sits after every
+    refusal, so the old four files must survive. Sabotage: move the clear
+    above the toolchain check and the files are gone, so this goes red.
+    """
+    dst = _seed_fragment(tmp_path, "box-c")
+    monkeypatch.delenv("BENCH_ARGS", raising=False)
+    rc = _through_the_builds(
+        bi,
+        monkeypatch,
+        tmp_path,
+        ["--group", "box-c"],
+        toolchain_refusal="the two builds used different compilers",
+    )
+    assert rc == 2
     assert len(list(dst.glob("*.json"))) == 4
 
 
@@ -283,16 +334,44 @@ def test_an_empty_group_is_refused_before_any_build(
 ):
     """An empty group is refused up front, before a worktree is made.
 
-    Failing case: an empty group reaches the builds and the first pass, and
-    fails there as a `make bench` error. Sabotage: drop the empty-selection
-    check in `main` and the stub's `_StopError` is raised instead, so this goes
-    red.
+    Failing case: an empty group reaches the builds and fails in the first
+    pass as a `make bench` error. Sabotage: drop the empty-selection check
+    in `main` and `setup_worktree` is reached, so `_StopError` is raised
+    instead of the refusal, and this goes red.
     """
     monkeypatch.delenv("BENCH_ARGS", raising=False)
+    _fake_groups(bi, monkeypatch, c=(), py=())
+    monkeypatch.setattr(bi, "REPO", str(tmp_path))
+
+    def built(*a, **k):
+        raise _StopError
+
+    monkeypatch.setattr(bi, "setup_worktree", built)
     monkeypatch.setattr(
-        bi,
-        "selection",
-        lambda group, row, doc: ([], [], f"GROUP={group}"),
+        sys, "argv", ["bench-interleaved", "9.9.9", "--group", "box-c"]
     )
-    assert _launch(bi, monkeypatch, tmp_path, ["--group", "box-c"]) == 2
+    assert bi.main() == 2
     assert "selects no rows" in capsys.readouterr().out
+
+
+def test_an_unknown_group_is_named_by_bench_interleaved(
+    bi, tmp_path, monkeypatch, capsys
+):
+    """An unknown group is refused with this command's own prefix.
+
+    Failing case: the refusal comes from bench_select and reads
+    "bench-select:", so a launch of bench-interleaved names the wrong tool.
+    Sabotage: drop the
+    up-front membership check and selection prints its own message, so this
+    goes red.
+    """
+    monkeypatch.delenv("BENCH_ARGS", raising=False)
+    _fake_groups(bi, monkeypatch)
+    monkeypatch.setattr(bi, "REPO", str(tmp_path))
+    monkeypatch.setattr(
+        sys, "argv", ["bench-interleaved", "9.9.9", "--group", "nope"]
+    )
+    assert bi.main() == 2
+    out = capsys.readouterr().out
+    assert "bench-interleaved: no group 'nope'" in out
+    assert "bench-select" not in out

@@ -21,6 +21,7 @@ except ModuleNotFoundError:  # Python 3.9 and 3.10
 import pytest
 
 from doppler.tests._platform import posix_only
+from doppler.tests._python_patch import off_patch
 from doppler.tests._repo import repo_root
 
 if TYPE_CHECKING:
@@ -34,12 +35,6 @@ def _declared() -> str:
     """The `[bench] python` the repo declares, read from its one home."""
     text = (REPO / "benchmarks" / "machines.toml").read_text(encoding="utf-8")
     return tomllib.loads(text)["bench"]["python"]
-
-
-def _off_patch(version: str) -> str:
-    """The same minor with the next patch: a venv the check must refuse."""
-    major, minor, patch = version.split(".")
-    return f"{major}.{minor}.{int(patch) + 1}"
 
 
 def _machines(tmp: Path, body: str) -> Path:
@@ -179,7 +174,7 @@ def test_the_refusal_names_the_uv_python_that_rebuilds_the_venv(
             str(SCRIPT),
             "--bench",
             "--venv",
-            str(_venv(tmp_path, _off_patch(declared))),
+            str(_venv(tmp_path, off_patch(declared))),
         ],
         capture_output=True,
         text=True,

@@ -221,7 +221,8 @@ def bench(machines: Path, venv: Path | None) -> tuple[str | None, str | None]:
     """The interpreter the bench targets run on, and a refusal if any.
 
     The value is `[bench] python` in benchmarks/machines.toml, the one home
-    for it: every bench target derives UV_PYTHON from here, and no other
+    for it: the four gated bench targets (`bench`, `bench-interleaved`,
+    `bench-ab`, `bench-levels`) derive UV_PYTHON from here, and no other
     target does (`--dev` stays the newest supported). A venv already on
     another patch is REFUSED, never kept (the --dev rule would keep
     it) and never silently rebuilt: the refusal names the declared value,

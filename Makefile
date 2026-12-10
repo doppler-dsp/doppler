@@ -172,14 +172,16 @@ UV_PYTHON := $(shell python3 scripts/python_versions.py --dev \
 endif
 export UV_PYTHON
 # The bench interpreter: benchmarks/machines.toml `[bench] python`, the one
-# declared home, read only by the bench targets below. Every other target
-# keeps the `--dev` probe, which keeps a supported venv on any interpreter. The four bench targets share that one
-# `.venv`, so a `.venv` on another patch stops them (`--bench` refuses it,
-# never keeping it and never rebuilding it silently) until it is removed and
-# rebuilt; the other targets run on it unchanged. bench-interpreter is the
-# prerequisite that makes the refusal stop the target. The per-build gate
-# (check_interpreters, BENCH_PYTHON_CHANGE) is unchanged: it compares published
-# sets with each other, and this decides which interpreter a run uses.
+# declared home, read only by the four gated bench targets (bench, bench-
+# interleaved, bench-ab, bench-levels). Every other target keeps the `--dev`
+# probe, which keeps a supported venv on any interpreter. The four gated
+# targets share one `.venv`, so a `.venv` on another patch stops them
+# (`--bench` refuses it, never keeping it and never rebuilding it silently)
+# until it is removed and rebuilt; the other targets run on it unchanged.
+# bench-interpreter is the prerequisite that makes the refusal stop the
+# target. The per-build gate (check_interpreters, BENCH_PYTHON_CHANGE) is
+# unchanged: it compares published sets with each other, and this decides
+# which interpreter a run uses.
 BENCH_UV_PYTHON = $(shell python3 scripts/python_versions.py --bench \
     --venv "$(or $(UV_PROJECT_ENVIRONMENT),.venv)")
 

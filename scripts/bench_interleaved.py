@@ -561,8 +561,9 @@ def bench_once(wt, cpus=None, tag=None, on_start=None, timing=None, group=""):
     # variable, and would route the worktree's `make bench` through
     # bench_select's row path, which refuses a binary that runs several rows.
     # GROUP is the one this run measures (`--group`), or empty for the whole
-    # suite; bench-ab's GROUP never reaches here (bench-ab runs its own pass).
-    # Every pass goes through here, tagged or not.
+    # suite. bench-ab's GROUP is cleared by the default `group=""`, because
+    # bench-ab never passes one through here. Every pass goes through here,
+    # tagged or not.
     argv = ["make", "bench", f"GROUP={group}", "ROW="]
     if tag is not None:
         args = " ".join(x for x in (bench_args_set(), f"--tag {tag}") if x)
@@ -587,6 +588,10 @@ def bench_once(wt, cpus=None, tag=None, on_start=None, timing=None, group=""):
         )
     hist = os.path.join(wt, "benchmarks", "history")
     python_only = is_python_only(bench_args_set().split())
+    if group:
+        # A group with no C components runs no C side: the group's Python
+        # files alone, so no C snapshot is expected beside them.
+        python_only = not bg.load()["group"][group].get("c")
     if tag is None:
         py, c = fresh_snapshots(hist, since, python_only=python_only)
     else:
@@ -744,22 +749,37 @@ def fragment_toolchain(info: dict, identities: dict) -> tuple:
     }, None
 
 
+def clear_fragment(dst: str) -> None:
+    """Remove the JSON files a previous run left in ``dst``, if any.
+
+    >>> import tempfile
+    >>> d = tempfile.mkdtemp()
+    >>> open(os.path.join(d, "portable.json"), "w").close()
+    >>> clear_fragment(d)
+    >>> os.listdir(d)
+    []
+    """
+    for old in glob.glob(os.path.join(dst, "*.json")):
+        os.remove(old)
+
+
 def write_fragment(
-    dst: str, files: dict, group: str, machine: str, commit: str, toolchain
+    dst: str, files: dict, group: str, commit: str, toolchain
 ) -> None:
     """Write one group's merged snapshots as a fragment's four files (#3668).
 
     ``files`` maps each file name (``portable.json`` ...) to its merged
     snapshot, whose ``doppler_meta`` is the ``collect_meta`` record. Each
-    file gets the fragment keys from `bench_report.fragment_meta` (its group,
-    machine, commit and toolchain, the keys the assembler reads), and then
-    goes through `publishable`, so ``machine_info.node`` -- the hostname --
-    never reaches a fragment. The assembler refuses a fragment that names no
+    file gets the fragment keys from `bench_report.fragment_meta`: its group,
+    its machine label (the group's own name, since a box measures one group),
+    commit and toolchain, the keys the assembler reads. Then it goes through
+    `publishable`, so ``machine_info.node`` -- the hostname -- never reaches a
+    fragment. The assembler refuses a fragment that names no
     interpreter, so the toolchain is written whole.
 
     >>> import tempfile
     >>> d = tempfile.mkdtemp()
-    >>> write_fragment(d, {}, "box-a", "box-a", "abc", {"python": "3.13.13"})
+    >>> write_fragment(d, {}, "box-a", "abc", {"python": "3.13.13"})
     >>> sorted(os.listdir(d))
     []
     """
@@ -767,7 +787,7 @@ def write_fragment(
     for name, merged in files.items():
         out = dict(merged)
         out["doppler_meta"] = fragment_meta(
-            merged.get("doppler_meta", {}), group, machine, commit, toolchain
+            merged.get("doppler_meta", {}), group, group, commit, toolchain
         )
         with open(os.path.join(dst, name), "w") as fh:
             json.dump(publishable(out), fh, indent=1)
@@ -799,12 +819,6 @@ def main() -> int:
         help="measure only this groups.toml group's rows and write a fragment "
         "under build/bench-runs/<ver>/<group>/ (#3668), not a published set",
     )
-    ap.add_argument(
-        "--machine",
-        default="",
-        help="the box's name in benchmarks/groups.toml's machine table, "
-        "recorded in the fragment's doppler_meta.machine (with --group)",
-    )
     a = ap.parse_args()
     if a.preflight:
         return clear_published_copies(a.base)
@@ -815,8 +829,10 @@ def main() -> int:
         if a.group not in bg.load()["group"]:
             print(f"bench-interleaved: no group '{a.group}' in groups.toml")
             return 2
-        if not a.machine:
-            ap.error("--group needs --machine: a fragment names its box")
+        # A fragment left by an earlier run is stale the moment this run
+        # starts: a failed run writes nothing, so it must not leave the old
+        # four files where the assembler would read them as this run's.
+        clear_fragment(os.path.join(REPO, "build", "bench-runs", ver, a.group))
 
     # A release is measured over the WHOLE suite: refuse a filter before any
     # building, rather than publish a partial set as if it were complete.
@@ -923,7 +939,7 @@ def main() -> int:
     if a.group:
         # A group run measures its own components, so the shortfall it can
         # owe is the group's: the tree's other components are not its to hold.
-        owned = set(bg.load()["group"][a.group]["c"])
+        owned = set(bg.load()["group"][a.group].get("c", []))
         short = {b: [x for x in m if x in owned] for b, m in short.items()}
     short = {b: m for b, m in short.items() if m}
     if short:
@@ -957,9 +973,10 @@ def main() -> int:
                 interpreter_changed=interpreter_changed,
             )
             written[name] = merged
-        print(f"published {ver}/{b}  [{compiler}; {flags}]")
+        verb = "measured" if a.group else "published"
+        print(f"{verb} {ver}/{b}  [{compiler}; {flags}]")
     if a.group:
-        write_fragment(dst, written, a.group, a.machine, commit, toolchain)
+        write_fragment(dst, written, a.group, commit, toolchain)
         print(f"fragment {ver}/{a.group} -> {dst}")
     else:
         for name, merged in written.items():

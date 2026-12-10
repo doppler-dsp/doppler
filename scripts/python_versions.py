@@ -255,9 +255,10 @@ def bench(machines: Path, venv: Path | None) -> tuple[str | None, str | None]:
                 f"the bench venv {venv} runs "
                 f"{have or 'no working interpreter'}"
                 f", but {machines.name} [bench] python declares {value}: a "
-                f"bench run uses the declared interpreter. Remove {venv} to "
-                "rebuild it on the declared value; the venv is never kept or "
-                "rebuilt silently"
+                f"bench run uses the declared interpreter. Remove {venv}, "
+                f"then rebuild it with UV_PYTHON={value} set: the --dev probe "
+                "in the Makefile otherwise rebuilds it on the dev default. "
+                "The venv is never kept or rebuilt silently"
             )
     return value, None
 

@@ -254,6 +254,11 @@ def run(args: argparse.Namespace, extra: list[str]) -> int:
     if sel is None:
         return 2
     c_run, py_run, label = sel
+    # An empty selection would reach jm with no positional filter, and jm
+    # runs the whole suite: a group with no rows must not measure everything.
+    if not c_run and not py_run:
+        print(f"bench-select: {label} selects no rows; nothing to run")
+        return 2
     c_all, py_all = set(bg.c_units()), set(bg.python_units())
     keep = set(c_run) | set(py_run)
 

@@ -122,7 +122,12 @@ def test_a_malformed_value_is_refused(tmp_path: Path, bad: str) -> None:
 @posix_only("the stand-in venv interpreter is a POSIX shell script")
 def test_dev_is_unchanged_by_the_declaration(tmp_path: Path) -> None:
     """Non-bench targets keep `--dev`: the newest supported, which keeps a
-    supported venv. The declaration does not reach them."""
+    supported venv. The declaration does not reach them.
+
+    Failing case: a `--dev` that took the declared interpreter would print
+    3.13 for this 3.14.10 venv, not 3.14. Sabotage (`--dev` returns the
+    declared value) turns this red.
+    """
     r = subprocess.run(
         [
             sys.executable,
@@ -137,3 +142,27 @@ def test_dev_is_unchanged_by_the_declaration(tmp_path: Path) -> None:
     )
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == "3.14"
+
+
+def test_the_refusal_names_the_uv_python_that_rebuilds_the_venv(tmp_path):
+    """The refusal's advice must work from a fresh clone.
+
+    Failing case: advice that says only "remove .venv" sends a clone back
+    into the Makefile's --dev probe, which rebuilds .venv on the dev default
+    (3.14) and refuses again. Naming UV_PYTHON=<declared> is the one rebuild
+    that passes. Sabotage: restore the old message and this goes red.
+    """
+    r = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT),
+            "--bench",
+            "--venv",
+            str(_venv(tmp_path, "3.14.10")),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert r.returncode == 1
+    assert "UV_PYTHON=3.13.13" in r.stderr, r.stderr

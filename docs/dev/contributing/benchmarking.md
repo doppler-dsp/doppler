@@ -72,16 +72,16 @@ The same selection for a PR, with placeholder refs (not runnable as written):
 make bench-ab A=<ref> B=<ref> GROUP=box-a
 ```
 
-What narrows, and what does not, today: the C side narrows exactly, by
-component. jm has no file filter, so a Python selection runs the whole
-Python pass and reports only its rows; a C row runs its whole component
-binary and reports only that row. Both are stated in the output. The filters
-are upstream (just-buildit/just-makeit#3047); `scripts/bench_select.py` is
-the one place to change when they ship.
+What narrows, and what does not, today: a GROUP narrows both sides. The C
+side narrows exactly, by component, and a Python selection runs only its
+files (jm's file filter, just-buildit/just-makeit#3047). jm has no row
+filter yet: a ROW runs its whole component binary or Python file and reports
+only that row. The output says which. `scripts/bench_select.py` is the one
+place to change when the row filter ships.
 
 `make bench-ab` with `GROUP=` or `ROW=` judges only that selection's rows
-(#3663). Its passes run as `make bench` runs them, so the Python pass still
-runs whole; but the missing-row check, the verdicts, the table, the JSON and
+(#3663). Its passes run as `make bench` runs them, so each pass runs the
+selection's components and files; but the missing-row check, the verdicts, the table, the JSON and
 the exit code see only the rows the selection owns. The output says how many
 rows the passes measured and how many were judged, and a selection that
 judges none fails. `CONFIRM=` refuses a first run taken with another

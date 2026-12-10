@@ -446,8 +446,28 @@ def test_an_unknown_group_exits_2_and_lists_the_groups(
 
 def test_jm_args_one_argv_per_kind() -> None:
     assert sel.jm_args(["wfm_reader"], []) == ["--c-only", "wfm_reader"]
-    assert sel.jm_args([], ["src/x/bench_y.py"]) == ["--python-only"]
-    assert sel.jm_args(["wfm_reader"], ["src/x/bench_y.py"]) == ["wfm_reader"]
+    assert sel.jm_args([], ["src/x/bench_y.py"]) == ["src/x/bench_y.py"]
+    assert sel.jm_args(["wfm_reader"], ["src/x/bench_y.py"]) == [
+        "wfm_reader",
+        "src/x/bench_y.py",
+    ]
+
+
+def test_a_python_selection_never_passes_the_whole_pass_flag() -> None:
+    """The file filter replaces the whole pass: no selection passes
+    `--python-only`, so a Python group cannot silently run the suite."""
+    assert "--python-only" not in sel.jm_args([], ["src/x/bench_y.py"])
+    assert "--python-only" not in sel.jm_args(["c1"], ["src/x/bench_y.py"])
+
+
+def test_is_python_only_reads_files_and_skips_value_flags() -> None:
+    assert sel.is_python_only(["--python-only"])
+    assert sel.is_python_only(["src/x/bench_y.py"])
+    assert sel.is_python_only(["--tag", "wfm_reader", "src/x/bench_y.py"])
+    assert not sel.is_python_only(["wfm_reader", "src/x/bench_y.py"])
+    assert not sel.is_python_only(["--c-only", "src/x/bench_y.py"])
+    assert not sel.is_python_only(["wfm_reader"])
+    assert not sel.is_python_only([])
 
 
 def test_every_committed_group_yields_bench_args_for_bench_ab() -> None:
@@ -456,8 +476,14 @@ def test_every_committed_group_yields_bench_args_for_bench_ab() -> None:
     for name, g in doc["group"].items():
         got = sel.jm_args_for(argparse.Namespace(group=name, row=""))
         assert got, f"group {name} yields no BENCH_ARGS: bench-ab refuses it"
-        if g.get("c") and g.get("py"):
-            assert got == list(g["c"]), f"mixed group {name} argv is wrong"
+        c, py = list(g.get("c", [])), list(g.get("py", []))
+        if c and py:
+            want = [*c, *py]
+        elif c:
+            want = ["--c-only", *c]
+        else:
+            want = py
+        assert got == want, f"group {name} argv is wrong"
 
 
 def test_a_duplicate_bench_basename_is_refused_by_name(tmp_path: Path) -> None:

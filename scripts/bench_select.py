@@ -5,16 +5,16 @@ ONE `jm bench` call, and the output says what ran:
 
 - **C** narrows exactly: jm's positional component filter runs only the
   named components' binaries.
-- **Python** does NOT narrow. jm has no file filter, so the Python pass runs
-  whole, and this script reports only the selection's rows. Filed upstream as
-  just-buildit/just-makeit#3047; this is the one code path to delete when that
-  filter ships.
-- **A C row** runs its whole component binary (jm has no row filter either,
-  same issue), and reports only that row.
+- **Python** narrows to its files: each file is a positional `.py` argument,
+  and jm runs those files and no others (just-buildit/just-makeit#3047, the
+  file filter).
+- **A C row** runs its whole component binary (jm has no row filter yet,
+  same issue), and reports only that row. A Python row likewise runs its
+  whole file and reports only that row.
 
-A mixed selection (C and Python units) is one jm run with the components as
-positional arguments: jm narrows C and still runs the Python pass, so the
-same argv serves `make bench` and bench-ab.
+A mixed selection (C and Python units) is one jm run with the components and
+the files as positional arguments: jm narrows C to the components and the
+Python pass to the files, so the same argv serves `make bench` and bench-ab.
 
 The count check: a GROUP run measures the group's rows, and the count must
 equal `rows` in `benchmarks/groups.toml`. A difference means the tree moved
@@ -30,9 +30,15 @@ asserts exactly one row.
 ... )
 ([], ['src/doppler/wfm/benchmarks/bench_wfm_reader.py'])
 >>> jm_args([], ["src/x/bench_y.py"])
-['--python-only']
+['src/x/bench_y.py']
 >>> jm_args(["wfm_reader"], ["src/x/bench_y.py"])
-['wfm_reader']
+['wfm_reader', 'src/x/bench_y.py']
+>>> jm_args(["wfm_reader"], [])
+['--c-only', 'wfm_reader']
+>>> is_python_only(["src/x/bench_y.py"])
+True
+>>> is_python_only(["wfm_reader", "src/x/bench_y.py"])
+False
 """
 
 from __future__ import annotations
@@ -68,18 +74,57 @@ def row_units(
 def jm_args(c_run: list[str], py_run: list[str]) -> list[str]:
     """The jm arguments that run a selection, as one `jm bench` call.
 
-    Mixed: the components alone, positional. jm narrows C to them and still
-    runs the Python pass (`_bench.run`), which is what a mixed selection
-    needs. C only: `--c-only`, so no Python pass runs. Python only:
-    `--python-only`, the whole pass (no file filter yet, #3047).
+    jm reads a positional `.py` as a file and anything else as a component
+    (`_cli.py`, `bench`). So the components and the files are both
+    positional: a mixed selection narrows C to the components and the Python
+    pass to the files. C only: `--c-only`, so no Python pass runs. Python
+    only: the files alone, and jm runs no C side because none is named.
     """
-    if c_run and py_run:
-        return list(c_run)
     if c_run:
+        if py_run:
+            return [*c_run, *py_run]
         return ["--c-only", *c_run]
-    if py_run:
-        return ["--python-only"]
-    return []
+    return list(py_run)
+
+
+#: jm's `bench` flags that take a value in the next token. Those values are
+#: not component names, so `is_python_only` must skip them.
+_VALUE_FLAGS = frozenset(
+    {"--tag", "--threshold", "--baseline", "--allow", "--timeout"}
+)
+
+
+def is_python_only(args: list[str]) -> bool:
+    """Whether `jm bench <args>` runs no C side, so it writes no C snapshot.
+
+    True for `--python-only` and for file arguments with no component named
+    (jm's file filter runs no C side unless a component is also named). A
+    value flag's value is not a component. `bench_interleaved` reads this to
+    pair a Python snapshot with no C twin.
+
+    >>> is_python_only(["--python-only"])
+    True
+    >>> is_python_only(["--tag", "x", "src/x/bench_y.py"])
+    True
+    >>> is_python_only(["--c-only", "wfm_reader"])
+    False
+    >>> is_python_only([])
+    False
+    """
+    if "--python-only" in args:
+        return True
+    if "--c-only" in args:
+        return False
+    names: list[str] = []
+    skip = False
+    for a in args:
+        if skip:
+            skip = False
+        elif a in _VALUE_FLAGS:
+            skip = True
+        elif not a.startswith("-"):
+            names.append(a)
+    return bool(names) and all(n.endswith(".py") for n in names)
 
 
 def jm_argv(extra: list[str]) -> list[str]:
@@ -217,9 +262,8 @@ def run(args: argparse.Namespace, extra: list[str]) -> int:
         )
     if py_run:
         print(
-            f"bench-select: {label}: the whole Python pass runs, because jm "
-            f"has no file filter yet ({ISSUE}); only this selection is "
-            "reported"
+            f"bench-select: {label}: {len(py_run)} Python file(s) run, by "
+            f"jm's file filter ({ISSUE})"
         )
     tag = "select-" + datetime.datetime.now(datetime.timezone.utc).strftime(
         "%Y%m%dT%H%M%S"

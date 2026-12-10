@@ -58,6 +58,7 @@ from bench_report import (
     publishable,
     python_identity,
 )
+from bench_select import is_python_only
 from check_bench_commits import verdict
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -582,7 +583,7 @@ def bench_once(wt, cpus=None, tag=None, on_start=None, timing=None):
             f"(exit {rc}); its stderr and the tail of its stdout are above"
         )
     hist = os.path.join(wt, "benchmarks", "history")
-    python_only = "--python-only" in bench_args_set().split()
+    python_only = is_python_only(bench_args_set().split())
     if tag is None:
         py, c = fresh_snapshots(hist, since, python_only=python_only)
     else:
@@ -632,8 +633,9 @@ def fresh_snapshots(hist: str, since: float, python_only: bool = False):
     (``BENCH_ARGS=--c-only ...``, as make bench-ab passes), and gets None.
     A new Python snapshot is paired with its own C one, by tag.
 
-    ``python_only`` is the one exception: ``jm bench --python-only`` saves
-    no C snapshot at all, so a Python snapshot alone is the whole pass and
+    ``python_only`` is the one exception: ``jm bench --python-only``, or a
+    file-only selection (``bench_select.is_python_only``), saves no C
+    snapshot at all, so a Python snapshot alone is the whole pass and
     its C path is None. That is what lets one box take the Python side of
     a ``bench-ab`` run while another takes the C side. Without the flag, a
     Python snapshot with no C twin is still refused.

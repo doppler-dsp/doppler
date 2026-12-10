@@ -424,13 +424,46 @@ def test_published_native_count_is_checked(ba, real_groups, tmp_path):
     )
 
 
-def test_published_hostname_is_refused(ba, real_groups, tmp_path, monkeypatch):
+def test_published_hostname_key_is_refused(ba, real_groups, tmp_path):
+    # The lint runs the key test at any depth; a `node` key is a hostname.
+    root, pub = _published_repo(tmp_path, real_groups)
+    doc = json.loads((pub / "portable.json").read_text(encoding="utf-8"))
+    doc["doppler_meta"]["nested"] = {"node": "lab-host"}
+    (pub / "portable.json").write_text(json.dumps(doc))
+    problems = ba.check_published(root)
+    assert any('key "node" records a hostname' in p for p in problems)
+
+
+def test_published_value_is_not_the_lints_call(
+    ba, real_groups, tmp_path, monkeypatch
+):
+    # A string equal to a made-up hostname: the lint runs the key test only,
+    # so it does not depend on the machine that runs it. The value test is
+    # the assembler's `check()` at assemble time, and refuses the same set.
     monkeypatch.setattr(socket, "gethostname", lambda: "box-7")
     root, pub = _published_repo(tmp_path, real_groups)
     doc = json.loads((pub / "portable.json").read_text(encoding="utf-8"))
-    doc["doppler_meta"]["note"] = "measured on box-7"
+    doc["doppler_meta"]["note"] = "box-7"
     (pub / "portable.json").write_text(json.dumps(doc))
-    problems = ba.check_published(root)
+    assert ba.check_published(root) == []
+
+    frags = {
+        "box-a": {
+            f: {
+                "doppler_meta": {
+                    "group": "box-a",
+                    "machine": "box-a",
+                    "commit": "c",
+                    "toolchain": TOOL,
+                },
+                "benchmarks": [],
+                "machine_info": MI,
+            }
+            for f in FILES
+        }
+    }
+    frags["box-a"]["portable.json"]["doppler_meta"]["note"] = "box-7"
+    problems = ba.check(frags, real_groups, {}, {}, "box-7")
     assert any("names this machine's hostname" in p for p in problems)
 
 

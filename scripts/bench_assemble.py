@@ -365,8 +365,15 @@ def check_published(root: Path = ROOT) -> list[str]:
     group in `doppler_meta.groups`, by `bench_select.owns`. Each group's row
     count per build equals `rows` in the `groups.toml` that set's commit
     recorded. A set not stamped method 2 is skipped: those predate the
-    distributed run and are not held to it. Every method-2 document is
-    checked for a hostname at any depth.
+    distributed run and are not held to it.
+
+    Every method-2 document is checked for a hostname KEY at any depth
+    (`hostname=""`: the key test only). The value test is not run here: it
+    needs the name of the machine that measured the set, and the lint runs
+    on a CI runner or a dev box whose name is no evidence about the set (a
+    kernel release or a path can contain it). The value test runs in
+    `check()` at assemble time, and in the writer in PR 3, where the
+    measuring machine knows its own name.
 
     The counts come from `git show <commit>:benchmarks/groups.toml`, so a
     tree that moved since the record is named, not silently passed.
@@ -374,7 +381,7 @@ def check_published(root: Path = ROOT) -> list[str]:
     import tomllib
 
     renames = br.read_renames(str(root))
-    hostname = socket.gethostname()
+    hostname = ""
     problems: list[str] = []
     for path in sorted(
         (root / "benchmarks" / "published").glob("*/portable.json")

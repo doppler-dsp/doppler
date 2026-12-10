@@ -830,11 +830,13 @@ def main() -> int:
         # empty group too, but only inside the first pass, after both builds.
         doc = bg.load()
         if a.group not in doc["group"]:
-            print(f"bench-interleaved: no group '{a.group}' in groups.toml")
+            groups = ", ".join(sorted(doc["group"])) or "(none; regenerate)"
+            print(
+                f"bench-interleaved: no group '{a.group}' in groups.toml. "
+                f"Groups: {groups}"
+            )
             return 2
         sel = selection(a.group, "", doc)
-        if sel is None:
-            return 2
         if not (sel[0] or sel[1]):
             print(
                 f"bench-interleaved: group '{a.group}' selects no rows; "
@@ -908,9 +910,10 @@ def main() -> int:
             _remove_worktrees(wts)
             return 2
     # A fragment left by an earlier run is stale once this run commits to
-    # measuring. Cleared here, after every refusal, so a refused launch
-    # leaves the earlier fragment in place; a run that then fails writes
-    # nothing, and the old four files must not stand in for it.
+    # measuring. It is cleared here, after the launch refusals and the checks
+    # made after both builds, so a refused launch leaves the earlier fragment
+    # in place. A run that then fails writes nothing, so the old files must
+    # not stand in for it.
     if a.group:
         clear_fragment(os.path.join(REPO, "build", "bench-runs", ver, a.group))
     samples = {b: {"py": [], "c": []} for b in BUILD_ARGS}

@@ -167,9 +167,6 @@ def test_a_failed_rerun_leaves_no_earlier_fragment(bi, tmp_path):
     assert list(dst.glob("*.json")) == []
 
 
-FILES = ("portable.json", "portable-c.json", "native.json", "native-c.json")
-
-
 class _StopError(Exception):
     """Raised by a stub where the run would go on past the point under test."""
 
@@ -194,13 +191,15 @@ def _fake_groups(bi, monkeypatch, c=("fir",), py=()):
     monkeypatch.setattr(bi.bg, "load", lambda: doc)
 
 
-def _launch(bi, monkeypatch, tmp_path, extra_argv):
+def _launch(bi, monkeypatch, tmp_path, extra_argv, c=("fir",), py=()):
     """Drive the real `main()` for a group, with the repo root in tmp_path.
 
     The refusals and the clear are the real code; only what happens after
-    the clear is stubbed, so the run stops there with `_StopError`.
+    the clear is stubbed, so the run stops there with `_StopError`. Every
+    call that would reach the machine or git is stubbed, so no test here
+    reads the real load gate or the real repository.
     """
-    _fake_groups(bi, monkeypatch)
+    _fake_groups(bi, monkeypatch, c=c, py=py)
     monkeypatch.setattr(bi, "REPO", str(tmp_path))
     monkeypatch.setattr(bi, "machine_not_ready", lambda: [])
     monkeypatch.setattr(bi, "_provenance", lambda commit, base: "prov")
@@ -332,25 +331,20 @@ def test_a_committed_run_clears_the_earlier_fragment(
 def test_an_empty_group_is_refused_before_any_build(
     bi, tmp_path, monkeypatch, capsys
 ):
-    """An empty group is refused up front, before a worktree is made.
+    """An empty group is refused before the load gate, the git read or a build.
 
-    Failing case: an empty group reaches the builds and fails in the first
-    pass as a `make bench` error. Sabotage: drop the empty-selection check
-    in `main` and `setup_worktree` is reached, so `_StopError` is raised
-    instead of the refusal, and this goes red.
+    The refusal comes at the group check, so the run never reaches the
+    stubs. The stubs raise `_StopError` if they are called, so the failing
+    case is explicit: sabotage the empty-group check and the run reaches
+    `machine_not_ready` (stubbed to pass), then the build (stubbed to raise
+    `_StopError`), and this test goes red. The real load gate and the real
+    git repository are never read here, so a busy runner cannot flake it.
     """
     monkeypatch.delenv("BENCH_ARGS", raising=False)
-    _fake_groups(bi, monkeypatch, c=(), py=())
-    monkeypatch.setattr(bi, "REPO", str(tmp_path))
-
-    def built(*a, **k):
-        raise _StopError
-
-    monkeypatch.setattr(bi, "setup_worktree", built)
-    monkeypatch.setattr(
-        sys, "argv", ["bench-interleaved", "9.9.9", "--group", "box-c"]
+    assert (
+        _launch(bi, monkeypatch, tmp_path, ["--group", "box-c"], c=(), py=())
+        == 2
     )
-    assert bi.main() == 2
     assert "selects no rows" in capsys.readouterr().out
 
 

@@ -247,14 +247,16 @@ outputs main already has: `make bench-preflight`, which the
 before checking out the commit to measure.
 
 A group run (`make bench-interleaved GROUP=<g>`) writes a fragment, not a
-set, so it does not clear the release's outputs. It refuses, before any build,
-an unknown group, a group that selects no rows, and a `BENCH_ARGS` setting.
-Then it checks the clone and the load gate. After both builds it refuses if
-the two builds named different compilers or interpreters: a fragment names
-one of each for its four files. Once it commits to measuring it clears the
-group's earlier fragment, every `*.json` in `build/bench-runs/<ver>/<g>/`, so
-a run that then fails leaves nothing behind. A refused launch leaves the
-earlier fragment in place.
+set, so it skips the release's clean-outputs step. Its refusals, in order:
+an unknown group or a group that selects no rows, before any build; a
+`BENCH_ARGS` setting; a machine that is not ready (`machine_not_ready`: the
+governor, the platform profile, or the 1-minute load). After both builds it
+checks the interpreter against the newest published set (`check_interpreters`),
+then refuses if the two builds named different compilers or interpreters,
+since a fragment names one of each for its four files. Once it passes those
+checks it clears the group's earlier fragment, every `*.json` in
+`build/bench-runs/<ver>/<g>/`, so a run that then fails leaves nothing
+behind. A refusal before that point leaves the earlier fragment in place.
 
 A release is also refused on a different interpreter. `make bench-interleaved`
 checks the `.venv` its builds made, and `make bench-publish` checks the

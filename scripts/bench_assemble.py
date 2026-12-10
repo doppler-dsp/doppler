@@ -25,10 +25,13 @@ and names each refusal:
 - an unknown group: a fragment claims a group `groups.toml` does not list;
 - an undeclared toolchain difference, or a value outside the list the
   declaration in `benchmarks/machines.toml` allows;
+- a `[toolchain.<key>]` table in `benchmarks/machines.toml` with no `values`
+  or no `reason`;
 - a foreign row: a fragment holds a row its group does not own;
 - a hostname in any fragment document;
-- a fragment that names no interpreter, or a group whose two builds named
-  different interpreters (`python` is never declared);
+- a fragment that names no interpreter;
+- a set whose groups measured different interpreters (`python` is never
+  declared, so no declaration can allow it);
 - a fragment with no `machine_info` in its `portable.json`;
 - no fragments directory: `build/bench-runs/<ver>/` does not exist;
 - a published set that already exists: a release is never rewritten.

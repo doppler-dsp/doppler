@@ -740,10 +740,35 @@ count equals `rows` in the `groups.toml` of the commit the set measured,
 and no document has a hostname key at any depth. A set stamped before
 method 2 is not checked.
 
-The per-box run that writes a fragment (`make bench-interleaved` with
-`GROUP=`) is not in the tree yet (#3668). Until it is, a release is one
-box's `make bench-interleaved`, as
-[release step 2b](../release.md#2b-refresh-the-benchmarks-page) describes.
+Each box writes its fragment with the same target, naming its group and its
+box:
+
+```text
+make bench-interleaved VERSION=<ver> GROUP=<group> MACHINE=<box>
+```
+
+It measures only the group's rows, alternating the portable and native
+builds as a release run does, and writes the four files above. A fragment
+never carries the box's hostname: `publishable` strips `machine_info.node`
+before the file is written.
+
+**The measurement clone.** A box with no GitHub key measures from a git
+bundle, and the bundle has to carry two refs: `HEAD`, the commit being
+measured, and `refs/remotes/origin/main`, the base the check holds it to.
+Without the second ref `make bench-commits-check` reports "not checkable"
+instead of a verdict. With it, the verdict is decisive in the clone:
+
+```text
+git bundle create <file>.bundle HEAD refs/remotes/origin/main
+git clone <file>.bundle work && cd work
+git checkout --detach <commit>
+git update-ref refs/remotes/origin/main <main's sha from the bundle>
+```
+
+A published set is measured on a commit `origin/main` already has. A commit
+that is not on main (or on no remote branch) is refused by the check, so a
+release run comes after its PR lands, on the commit main holds. A run on an
+unlanded commit is a measurement, and its refusal stands as a refusal.
 
 ______________________________________________________________________
 

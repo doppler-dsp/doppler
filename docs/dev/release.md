@@ -196,7 +196,10 @@ file, with a cap, never on the process: a remote `pgrep -f` matches the ssh shel
 carries its own pattern, so it never sees the run end -- a failed
 release run once read "running" for hours that way. The
 cap is for the one case no file can cover: a run killed outright writes
-nothing.
+nothing. Beside them the run keeps `build/bench-runs/vX.Y.Z-timing.json`,
+rewritten after every pass: where each pass's time went, per C binary and
+per Python file
+([Benchmarking](contributing/benchmarking.md#where-the-time-in-a-pass-went)).
 
 ```sh
 ssh <box> 'bash -lc "cd ~/doppler-bench && \

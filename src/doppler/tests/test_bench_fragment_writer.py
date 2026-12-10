@@ -1,7 +1,7 @@
 """The group fragment writer names its group and interpreter, and never a host.
 
 `bench_interleaved.write_fragment` is the one path a group's four files take
-to disk (`make bench-interleaved GROUP= MACHINE=`). Each test reads back the
+to disk (`make bench-interleaved GROUP=`). Each test reads back the
 files that path wrote, so a regression in the writer shows in what a box
 actually produces, not in a fixture the writer never saw. Every failing case
 below was sabotaged red before it was accepted (see the commit message).
@@ -10,6 +10,7 @@ below was sabotaged red before it was accepted (see the commit message).
 import importlib.util
 import json
 import sys
+from types import SimpleNamespace
 
 import pytest
 
@@ -164,3 +165,134 @@ def test_a_failed_rerun_leaves_no_earlier_fragment(bi, tmp_path):
     assert len(list(dst.glob("*.json"))) == 4
     bi.clear_fragment(str(dst))
     assert list(dst.glob("*.json")) == []
+
+
+class _StopError(Exception):
+    """Raised by a stub where the committed run would start building."""
+
+
+def _launch(bi, monkeypatch, tmp_path, extra_argv):
+    """Drive the real `main()` for a group, with the repo root in tmp_path.
+
+    The refusals and the clear are the real code; only what happens after
+    the clear is stubbed, so the run stops there with `_StopError`.
+    """
+    monkeypatch.setattr(bi, "REPO", str(tmp_path))
+    monkeypatch.setattr(bi, "machine_not_ready", lambda: [])
+    monkeypatch.setattr(bi, "_provenance", lambda commit, base: "prov")
+    monkeypatch.setattr(
+        bi, "_run", lambda *a, **k: SimpleNamespace(stdout="abc1234\n")
+    )
+
+    def stop(*a, **k):
+        raise _StopError
+
+    monkeypatch.setattr(bi, "setup_worktree", stop)
+    monkeypatch.setattr(
+        sys, "argv", ["bench-interleaved", "9.9.9", *extra_argv]
+    )
+    return bi.main()
+
+
+def _through_the_builds(bi, monkeypatch, tmp_path, extra_argv):
+    """Drive `main()` past the builds and the toolchain check, to the pass.
+
+    Stops at `fastest_cpus`, which runs after the fragment is cleared and
+    before the first pass: the committed point the clear must reach.
+    """
+    monkeypatch.setattr(bi, "REPO", str(tmp_path))
+    monkeypatch.setattr(bi, "machine_not_ready", lambda: [])
+    monkeypatch.setattr(bi, "_provenance", lambda commit, base: "prov")
+    monkeypatch.setattr(
+        bi, "_run", lambda *a, **k: SimpleNamespace(stdout="abc1234\n")
+    )
+    monkeypatch.setattr(bi, "setup_worktree", lambda *a, **k: str(tmp_path))
+    monkeypatch.setattr(
+        bi, "python_identity", lambda path: {"python": "3.13.13"}
+    )
+    monkeypatch.setattr(
+        bi, "check_interpreters", lambda ids, ver, change: (False, None)
+    )
+    monkeypatch.setattr(bi, "_build_info", lambda wt: {})
+    monkeypatch.setattr(
+        bi,
+        "fragment_toolchain",
+        lambda info, ids: ({"compiler": "gcc 16", "python": "3.13.13"}, None),
+    )
+    monkeypatch.setattr(bi, "_remove_worktrees", lambda wts: None)
+
+    def stop():
+        raise _StopError
+
+    monkeypatch.setattr(bi, "fastest_cpus", stop)
+    monkeypatch.setattr(
+        sys, "argv", ["bench-interleaved", "9.9.9", *extra_argv]
+    )
+    return bi.main()
+
+
+def _seed_fragment(tmp_path, group):
+    dst = tmp_path / "build" / "bench-runs" / "v9.9.9" / group
+    dst.mkdir(parents=True)
+    for name in (
+        "portable.json",
+        "native.json",
+        "portable-meta.json",
+        "native-meta.json",
+    ):
+        (dst / name).write_text("{}", encoding="utf-8")
+    return dst
+
+
+def test_a_refused_launch_leaves_the_earlier_fragment(
+    bi, tmp_path, monkeypatch
+):
+    """A launch refused before the run keeps the earlier group fragment.
+
+    Failing case: a relaunch on a box at a 1-minute load of 1.2 (or any
+    refusal) exits 2 in seconds; if the clear ran first, the good hour-long
+    fragment is gone for nothing. Here the refusal is BENCH_ARGS being set.
+    Sabotage: move the clear above the BENCH_ARGS refusal and the files are
+    gone, so this goes red.
+    """
+    dst = _seed_fragment(tmp_path, "box-c")
+    monkeypatch.setenv("BENCH_ARGS", "-k something")
+    assert _launch(bi, monkeypatch, tmp_path, ["--group", "box-c"]) == 2
+    assert len(list(dst.glob("*.json"))) == 4
+
+
+def test_a_committed_run_clears_the_earlier_fragment(
+    bi, tmp_path, monkeypatch
+):
+    """A run that commits to measuring clears the earlier group fragment.
+
+    Failing case: with the call deleted from `main`, a run that then fails
+    leaves the old four files for the assembler to read as this run's.
+    Sabotage: remove the `clear_fragment` call in `main` and the files
+    survive the stub's stop, so this goes red.
+    """
+    dst = _seed_fragment(tmp_path, "box-c")
+    monkeypatch.delenv("BENCH_ARGS", raising=False)
+    with pytest.raises(_StopError):
+        _through_the_builds(bi, monkeypatch, tmp_path, ["--group", "box-c"])
+    assert list(dst.glob("*.json")) == []
+
+
+def test_an_empty_group_is_refused_before_any_build(
+    bi, tmp_path, monkeypatch, capsys
+):
+    """An empty group is refused up front, before a worktree is made.
+
+    Failing case: an empty group reaches the builds and the first pass, and
+    fails there as a `make bench` error. Sabotage: drop the empty-selection
+    check in `main` and the stub's `_StopError` is raised instead, so this goes
+    red.
+    """
+    monkeypatch.delenv("BENCH_ARGS", raising=False)
+    monkeypatch.setattr(
+        bi,
+        "selection",
+        lambda group, row, doc: ([], [], f"GROUP={group}"),
+    )
+    assert _launch(bi, monkeypatch, tmp_path, ["--group", "box-c"]) == 2
+    assert "selects no rows" in capsys.readouterr().out

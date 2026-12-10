@@ -701,20 +701,24 @@ names each group's machine label, commit and toolchain.
 It writes nothing, exits 2 and names each problem when the fragments could
 not be one release:
 
-| refusal                          | what it means                                                              |
-| -------------------------------- | -------------------------------------------------------------------------- |
-| not a fragment                   | a file is missing or not JSON, or its meta lacks one of the four keys      |
-| a fragment disagrees with itself | its four files differ on group, machine, commit or toolchain               |
-| mixed commit                     | two fragments measured different commits                                   |
-| missing group                    | a group `groups.toml` lists has no fragment                                |
-| doubled group                    | two fragments claim one group                                              |
-| unknown group                    | a fragment claims a group `groups.toml` does not list                      |
-| toolchain difference             | a toolchain key differs between groups and is not declared                 |
-| toolchain has no python          | a fragment names no interpreter; every fragment must name one              |
-| python differs                   | two groups measured on different interpreters: `python` is never declared  |
-| foreign row                      | a fragment holds a row its group does not own                              |
-| hostname                         | a fragment document has a hostname key, or a value holding this box's name |
-| already published                | `benchmarks/published/v<ver>/` holds a set: a release is never rewritten   |
+| refusal                              | what it means                                                                     |
+| ------------------------------------ | --------------------------------------------------------------------------------- |
+| not a fragment                       | a file is missing or not JSON, or its meta lacks one of the four keys             |
+| a fragment disagrees with itself     | its four files differ on group, machine, commit or toolchain                      |
+| mixed commit                         | two fragments measured different commits                                          |
+| missing group                        | a group `groups.toml` lists has no fragment                                       |
+| doubled group                        | two fragments claim one group                                                     |
+| unknown group                        | a fragment claims a group `groups.toml` does not list                             |
+| toolchain difference                 | a toolchain key differs between groups and is not declared                        |
+| toolchain has no python              | a fragment names no interpreter; every fragment must name one                     |
+| no fragments dir                     | `build/bench-runs/<ver>/` does not exist: no group has written a fragment         |
+| no machine_info                      | a group's `portable.json` carries no `machine_info`                               |
+| value outside the declared list      | a measured value is not in its key's `values`, and the groups disagree on the key |
+| declaration with no values or reason | a `[toolchain.<key>]` table lacks `values`, or lacks a `reason`                   |
+| python differs                       | two groups measured on different interpreters: `python` is never declared         |
+| foreign row                          | a fragment holds a row its group does not own                                     |
+| hostname                             | a fragment document has a hostname key, or a value holding this box's name        |
+| already published                    | `benchmarks/published/v<ver>/` holds a set: a release is never rewritten          |
 
 A row's owner is decided by `bench_select.owns`, the predicate a `GROUP=`
 run selects with, and a row is read under its current name through
@@ -736,8 +740,11 @@ reason = "a compiler point release; one commit measured equal on both"
 difference. The toolchain keys the assembler checks are `compiler` and
 `python`. Keys a fragment records but does not check are listed in #3679.
 
-A table with no `values` or no `reason` is refused, and so is a measured
-value the list does not hold. With no file, every difference is refused.
+A table with no `values` or no `reason` is refused. A measured value is
+checked against its key's `values` only when that key differs between groups:
+with the key equal on every box, the value is not compared with the list, so
+three boxes all on one unlisted compiler pass. A key that differs and is not
+declared is refused, and with no file every difference is refused.
 
 `make lint` holds a published method-2 set to its own record
 (`bench_assemble.py --check-published`, inside `bench-coverage-check`):
@@ -746,8 +753,7 @@ count equals `rows` in the `groups.toml` of the commit the set measured,
 and no document has a hostname key at any depth. A set stamped before
 method 2 is not checked.
 
-Each box writes its fragment with the same target, naming its group and its
-box:
+Each box writes its fragment with the same target, naming its group:
 
 ```text
 make bench-interleaved VERSION=<ver> GROUP=<group>
@@ -786,22 +792,26 @@ run's time went is in `build/bench-runs/v<ver>-timing.json`: its `passes`
 and `build_s` record each part.
 
 **The bench interpreter is declared.** `benchmarks/machines.toml` holds
-`[bench] python`, the one interpreter every bench run uses: `make bench`,
+`[bench] python`. Four targets are gated on it: `make bench`,
 `bench-interleaved`, `bench-ab` and `bench-levels`. `python3 scripts/python_versions.py --bench` reads it and asks the `.venv`'s own
 interpreter for its exact `3.N.M`. A venv on another patch refuses the run,
-naming both, and is never kept or rebuilt silently: remove `.venv` to rebuild
-it on the declared value. The other targets share that `.venv` and are not
-refused. The check is exact to the patch, not the minor.
+naming both, and is never kept or rebuilt silently. To rebuild it, remove
+`.venv` and run the target with `UV_PYTHON=<declared>` set, as the refusal
+says: the Makefile's `--dev` probe otherwise rebuilds `.venv` on the dev
+default. Other targets (`bench-python`, `bench-rx`, `bench-stream`,
+`bench-run-check`) do not check the interpreter. The check is exact to the
+patch, not the minor.
 
 **The launch state is recorded.** Each `make bench-interleaved` log opens
 with the 1-minute load and the top processes by CPU at launch. The gate
 refuses a launch at a 1-minute load of 1.0 or more; a run that starts close
 to it records how close.
 
-**Recorded but not checked across groups.** A set may mix kernels, governors
-and libc versions across its groups: each group's `machine_info` and each
-file's `doppler_meta` record them, and the assembler does not compare them.
-Issue #3679 lists each such key and what checking it would need.
+**Recorded but not checked across groups.** `kernel`, `glibc`, `cpu_governor`,
+`cpu_boost`, `platform_profile` and `pinned_cpus` are written to each file's
+`doppler_meta`, and the assembler does not compare them. THP, core frequency
+and uv are not recorded at all. Issue #3679 lists every such key, its status,
+and what checking it would need.
 
 ______________________________________________________________________
 

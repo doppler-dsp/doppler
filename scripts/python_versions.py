@@ -223,7 +223,7 @@ def bench(machines: Path, venv: Path | None) -> tuple[str | None, str | None]:
     The value is `[bench] python` in benchmarks/machines.toml, the one home
     for it: every bench target derives UV_PYTHON from here, and no other
     target does (`--dev` stays the newest supported). A venv already on
-    another minor version is REFUSED, never kept (the --dev rule would keep
+    another patch is REFUSED, never kept (the --dev rule would keep
     it) and never silently rebuilt: the refusal names the declared value,
     the venv's, and the venv to remove. Returns ``(value, refusal)``; exactly
     one is None.

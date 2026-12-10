@@ -58,6 +58,12 @@ def _declared_bench_python() -> str:
     return m.group(1)
 
 
+def _off_patch(version: str) -> str:
+    """The same minor with the next patch: a venv the check must refuse."""
+    major, minor, patch = version.split(".")
+    return f"{major}.{minor}.{int(patch) + 1}"
+
+
 def _stub_venv(tmp_path: Path, version: str) -> Path:
     """A venv whose python reports ``version``: what bench-interpreter reads.
 
@@ -161,14 +167,15 @@ def test_a_venv_on_another_patch_stops_the_target_before_the_run(
     """A venv off the declared interpreter refuses the run, and writes nothing.
 
     bench-interpreter is the prerequisite that makes the refusal stop the
-    target. Failing case: a 3.14.10 venv against the declared 3.13.13 must
-    stop before the recipe, with no log and no .rc. Sabotage: drop
+    target. Failing case: a venv one patch past the declared interpreter
+    must stop before the recipe, with no log and no .rc. Sabotage: drop
     `bench-interpreter` from the bench targets' prerequisites and the run
     proceeds, writes a .rc, and this goes red.
     """
-    result = _run(tmp_path, 0, venv_version="3.14.10")
+    off = _off_patch(_declared_bench_python())
+    result = _run(tmp_path, 0, venv_version=off)
     assert result.returncode != 0
-    assert "runs 3.14.10" in result.stdout + result.stderr, result.stderr
+    assert f"runs {off}" in result.stdout + result.stderr, result.stderr
     runs = tmp_path / "runs"
     assert not (runs / f"{VERSION}.rc").exists()
     assert not (runs / f"{VERSION}.log").exists()

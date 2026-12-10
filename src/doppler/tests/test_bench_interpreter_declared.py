@@ -1,10 +1,10 @@
 """The bench interpreter: one declared home, `[bench] python`, and a refusal
-for a venv on another minor version (scripts/python_versions.py --bench).
+for a venv on another patch (scripts/python_versions.py --bench).
 
 A bench run's numbers are one interpreter's, so the bench targets derive
 UV_PYTHON from the declaration, never from whichever venv happens to exist.
-The failing case is the one that made v0.89.0's cachyos run and swiftgo's
-differ: a venv already on 3.14 where 3.13 is declared.
+The failing case: a venv already on 3.14 where 3.13 is declared, which a
+run would otherwise measure on without saying so.
 """
 
 from __future__ import annotations
@@ -12,6 +12,11 @@ from __future__ import annotations
 import subprocess
 import sys
 from typing import TYPE_CHECKING
+
+try:
+    import tomllib
+except ModuleNotFoundError:  # Python 3.9 and 3.10
+    import tomli as tomllib
 
 import pytest
 
@@ -23,6 +28,18 @@ if TYPE_CHECKING:
 
 REPO = repo_root(__file__)
 SCRIPT = REPO / "scripts" / "python_versions.py"
+
+
+def _declared() -> str:
+    """The `[bench] python` the repo declares, read from its one home."""
+    text = (REPO / "benchmarks" / "machines.toml").read_text(encoding="utf-8")
+    return tomllib.loads(text)["bench"]["python"]
+
+
+def _off_patch(version: str) -> str:
+    """The same minor with the next patch: a venv the check must refuse."""
+    major, minor, patch = version.split(".")
+    return f"{major}.{minor}.{int(patch) + 1}"
 
 
 def _machines(tmp: Path, body: str) -> Path:
@@ -144,7 +161,10 @@ def test_dev_is_unchanged_by_the_declaration(tmp_path: Path) -> None:
     assert r.stdout.strip() == "3.14"
 
 
-def test_the_refusal_names_the_uv_python_that_rebuilds_the_venv(tmp_path):
+@posix_only("the stand-in venv interpreter is a POSIX shell script")
+def test_the_refusal_names_the_uv_python_that_rebuilds_the_venv(
+    tmp_path: Path,
+) -> None:
     """The refusal's advice must work from a fresh clone.
 
     Failing case: advice that says only "remove .venv" sends a clone back
@@ -152,17 +172,18 @@ def test_the_refusal_names_the_uv_python_that_rebuilds_the_venv(tmp_path):
     (3.14) and refuses again. Naming UV_PYTHON=<declared> is the one rebuild
     that passes. Sabotage: restore the old message and this goes red.
     """
+    declared = _declared()
     r = subprocess.run(
         [
             sys.executable,
             str(SCRIPT),
             "--bench",
             "--venv",
-            str(_venv(tmp_path, "3.14.10")),
+            str(_venv(tmp_path, _off_patch(declared))),
         ],
         capture_output=True,
         text=True,
         check=False,
     )
     assert r.returncode == 1
-    assert "UV_PYTHON=3.13.13" in r.stderr, r.stderr
+    assert f"UV_PYTHON={declared}" in r.stderr, r.stderr

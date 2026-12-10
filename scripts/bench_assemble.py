@@ -83,10 +83,8 @@ def load_declared(path: Path = MACHINES) -> tuple[dict, list[str]]:
     """
     if not path.exists():
         return {}, []
-    import tomllib
-
     with path.open("rb") as fh:
-        doc = tomllib.load(fh)
+        doc = bg.tomllib.load(fh)
     declared: dict = {}
     problems: list[str] = []
     for key, entry in doc.get("toolchain", {}).items():
@@ -378,8 +376,6 @@ def check_published(root: Path = ROOT) -> list[str]:
     The counts come from `git show <commit>:benchmarks/groups.toml`, so a
     tree that moved since the record is named, not silently passed.
     """
-    import tomllib
-
     renames = br.read_renames(str(root))
     hostname = ""
     problems: list[str] = []
@@ -403,7 +399,7 @@ def check_published(root: Path = ROOT) -> list[str]:
                 "read the row counts from"
             )
             continue
-        at = tomllib.loads(raw)
+        at = bg.tomllib.loads(raw)
         for name, doc in docs.items():
             for p in br.hostname_problems(doc, hostname):
                 problems.append(f"{where}/{name} {p}")

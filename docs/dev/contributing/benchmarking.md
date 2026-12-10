@@ -251,12 +251,13 @@ set, so it skips the release's clean-outputs step. Its refusals, in order:
 an unknown group or a group that selects no rows, before any build; a
 `BENCH_ARGS` setting; a machine that is not ready (`machine_not_ready`: the
 governor, the platform profile, or the 1-minute load). After both builds it
-checks the interpreter against the newest published set (`check_interpreters`),
-then refuses if the two builds named different compilers or interpreters,
-since a fragment names one of each for its four files. Once it passes those
-checks it clears the group's earlier fragment, every `*.json` in
-`build/bench-runs/<ver>/<g>/`, so a run that then fails leaves nothing
-behind. A refusal before that point leaves the earlier fragment in place.
+refuses (`check_interpreters`) if the two builds' interpreters differ, or if
+either differs from the newest published set. Then `fragment_toolchain`
+refuses if the two builds named different compilers, since a fragment names
+one compiler for its four files. Once it passes those checks it clears the
+group's earlier fragment, every `*.json` in `build/bench-runs/<ver>/<g>/`. A
+run that then fails leaves no fragment. A refusal before that point leaves
+the earlier fragment in place.
 
 A release is also refused on a different interpreter. `make bench-interleaved`
 checks the `.venv` its builds made, and `make bench-publish` checks the
@@ -810,9 +811,10 @@ interpreter for its exact `3.N.M`. A venv on another patch refuses the run,
 naming both, and is never kept or rebuilt silently. To rebuild it, remove
 `.venv` and run the target with `UV_PYTHON=<declared>` set, as the refusal
 says: the Makefile's `--dev` probe otherwise rebuilds `.venv` on the dev
-default. Other targets (`bench-python`, `bench-rx`, `bench-stream`,
-`bench-run-check`) do not check the interpreter. The check is exact to the
-patch, not the minor.
+default. `bench-rx` delegates to `bench` (`$(MAKE) -s bench BENCH_ARGS=...`),
+so it is gated with it. `bench-python`, `bench-stream` and `bench-run-check`
+do not check the interpreter, and no other target delegates to one of the
+four gated targets. The check is exact to the patch, not the minor.
 
 **The launch state is recorded.** Each `make bench-interleaved` log opens
 with the 1-minute load and the top processes by CPU at launch. The gate

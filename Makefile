@@ -1562,7 +1562,7 @@ BENCH_ARGS        ?=
 # GROUP=<name> and ROW='<row id>' select a subset (scripts/bench_select.py).
 # Components and files are positional, so jm's own filters narrow both sides.
 # A ROW still runs its whole component or file: that script is the one code
-# path to delete when just-buildit/just-makeit#3047 ships its row filter.
+# path to delete when jm gains a row filter (doppler-dsp/doppler#3680).
 # With neither GROUP nor ROW, it runs `jm bench $(BENCH_ARGS)` unchanged.
 BENCH_CMD         = BENCH_JM="$(UV) run just-makeit" \
                     $(UV) run python -u scripts/bench_select.py \

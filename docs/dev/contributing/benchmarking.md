@@ -75,7 +75,7 @@ make bench-ab A=<ref> B=<ref> GROUP=box-a
 What narrows, and what does not, today: a GROUP narrows both sides. The C
 side narrows exactly, by component, and a Python selection runs only its
 files (jm's file filter, just-buildit/just-makeit#3047). jm has no row
-filter yet: a ROW runs its whole component binary or Python file and reports
+filter yet (doppler-dsp/doppler#3680): a ROW runs its whole component binary or Python file and reports
 only that row. The output says which. `scripts/bench_select.py` is the one
 place to change when the row filter ships.
 

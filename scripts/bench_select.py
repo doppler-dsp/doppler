@@ -9,8 +9,8 @@ ONE `jm bench` call, and the output says what ran:
   and jm runs those files and no others (just-buildit/just-makeit#3047, the
   file filter).
 - **A C row** runs its whole component binary (jm has no row filter yet,
-  same issue), and reports only that row. A Python row likewise runs its
-  whole file and reports only that row.
+  doppler-dsp/doppler#3680), and reports only that row. A Python row
+  likewise runs its whole file and reports only that row.
 
 A mixed selection (C and Python units) is one jm run with the components and
 the files as positional arguments: jm narrows C to the components and the
@@ -57,6 +57,8 @@ import bench_groups as bg
 import bench_report as br
 
 ISSUE = "just-buildit/just-makeit#3047"
+#: The row filter jm does not have: a ROW runs its whole file until it does.
+ROW_ISSUE = "doppler-dsp/doppler#3680"
 REGEN = "make bench-groups RECORD=build/bench-runs/<ver>-timing.json"
 HISTORY = bg.ROOT / "benchmarks" / "history"
 
@@ -291,7 +293,7 @@ def run(args: argparse.Namespace, extra: list[str]) -> int:
             f"bench-select: ROW={args.row} is one row of its "
             f"{'component binary' if c_run else 'file'}; the whole "
             f"{'component' if c_run else 'Python file'} ran (no row filter "
-            f"yet, {ISSUE})"
+            f"yet, {ROW_ISSUE})"
         )
     for rid, b in sorted(picked, key=lambda x: x[0]):
         print(f"  {rid}  min {b['stats']['min'] * 1e6:.3f} us")

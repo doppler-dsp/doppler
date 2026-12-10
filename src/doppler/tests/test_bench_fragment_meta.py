@@ -45,6 +45,15 @@ def test_hostname_under_any_key_at_depth_is_named(bench_report):
     ]
 
 
+def test_hostname_inside_a_longer_string_is_named(bench_report):
+    # The failing case for the substring match: a uname line holds the
+    # hostname, and equality would let it through.
+    doc = {"doppler_meta": {"uname": "Linux box-7 6.18.58 x86_64"}}
+    assert bench_report.hostname_problems(doc, hostname="box-7") == [
+        "$.doppler_meta.uname: names this machine's hostname"
+    ]
+
+
 def test_node_key_at_depth_is_refused(bench_report):
     doc = {"doppler_meta": {"nested": {"node": "h"}}}
     assert bench_report.hostname_problems(doc, hostname="zz") == [

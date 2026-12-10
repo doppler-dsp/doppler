@@ -3,7 +3,7 @@
 # Times are seconds. A level is [lowest, highest, starts].
 
 [variant.native]
-raw_sha256 = "ff450d61aafb61b7f5640e9ece1843ee380cbae492c0a432f4d02bb450774092"
+raw_sha256 = "cff41f2567a7e5e74e248bf0e255c294a432dcab4d306c229fc54118b726941c"
 commit = "fcba213042f7e0a7044c5955ab05d0b9c066e839"
 date = "2026-12-10T00:22:00Z"
 cpu_model = "AMD Ryzen AI 9 465 w/ Radeon 880M"
@@ -118,7 +118,7 @@ name = "wfm_writer::raw ci8 (quantise)"
 levels = [[0.00030259000000000004, 0.00030717900000000003, 4], [0.00032793700000000004, 0.000331244, 22], [0.000354146, 0.000356721, 4]]
 
 [variant.portable]
-raw_sha256 = "dbaa7d3a4265c0798022a5d6bd1f710119c2d02058e4e8f52a0bb5c23e3f5f27"
+raw_sha256 = "e1e2c1293be9d450a0c85beb047cabd305083cee99c243a4db5633b11eff03c0"
 commit = "fcba213042f7e0a7044c5955ab05d0b9c066e839"
 date = "2026-12-09T22:31:20Z"
 cpu_model = "AMD Ryzen AI 9 465 w/ Radeon 880M"

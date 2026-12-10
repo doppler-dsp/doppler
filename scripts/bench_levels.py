@@ -251,10 +251,53 @@ def _git(*args: str) -> str:
     ).stdout.strip()
 
 
+#: The only tracked files a run writes: each variant's raw file and the table
+#: generated from them. A run's second variant finds the first's writes here,
+#: and must not be refused for them; any other tracked change still is.
+OWN_OUTPUTS = frozenset(
+    ["benchmarks/levels.toml"]
+    + [f"benchmarks/levels/raw/{v}.json" for v in VARIANTS]
+)
+
+
+def foreign_changes(status: str) -> list[str]:
+    """The lines of ``git status --porcelain`` that name a tracked file this
+    tool does not write. Only those make the tree unfit to measure.
+
+    >>> foreign_changes(" M benchmarks/levels.toml\\n M Makefile")
+    [' M Makefile']
+    """
+    out = []
+    for line in status.splitlines():
+        path = line[3:]
+        if path not in OWN_OUTPUTS:
+            out.append(line)
+    return out
+
+
 def tracked_changes() -> list[str]:
-    """Tracked files that differ from HEAD. Untracked files are not counted:
-    a new file the build does not read cannot change what was measured."""
-    return _git("status", "--porcelain", "--untracked-files=no").splitlines()
+    """Tracked files that differ from HEAD, other than the files this tool
+    writes. Untracked files are not counted: a new file the build does not
+    read cannot change what was measured."""
+    status = _git("status", "--porcelain", "--untracked-files=no")
+    return foreign_changes(status)
+
+
+def replaces_record(components, failed: dict) -> bool:
+    """Whether this run may replace the committed raw file.
+
+    Only a full run may: every C bench binary, and every start kept. A run
+    narrowed to some binaries, or one that dropped starts, is a partial record
+    and would otherwise overwrite the whole table with less evidence.
+
+    >>> replaces_record([], {})
+    True
+    >>> replaces_record(["fir"], {})
+    False
+    >>> replaces_record([], {"fir": 2})
+    False
+    """
+    return not components and not failed
 
 
 def cpu_model() -> str:
@@ -547,6 +590,7 @@ def main(argv=None) -> int:
     # The record is written before anything is printed, so a run that takes
     # hours is never run again for a change to how it is printed.
     now = datetime.datetime.now(datetime.timezone.utc)
+    full = replaces_record(a.components, failed)
     command = f"bench_levels.py --variant {a.variant} --starts {a.starts}"
     if a.components:
         command += " " + " ".join(a.components)
@@ -564,13 +608,35 @@ def main(argv=None) -> int:
         "failed": failed,
         "values": values,
     }
-    out = a.out or os.path.join(RAW_DIR, f"{a.variant}.json")
+    if a.out:
+        out = a.out
+    elif full:
+        out = os.path.join(RAW_DIR, f"{a.variant}.json")
+    else:
+        # A partial run is kept beside the build, under its own name, so it
+        # cannot take the committed record's place by accident.
+        out = os.path.join(
+            REPO,
+            "build",
+            "bench-runs",
+            f"levels-{a.variant}-{now.strftime('%Y%m%dT%H%M%SZ')}.json",
+        )
     os.makedirs(os.path.dirname(out), exist_ok=True)
     with open(out, "w", encoding="utf-8") as fh:
         json.dump(doc, fh, indent=1)
         fh.write("\n")
-    if a.out is None:
+    if a.out is None and full:
         write_toml()
+        print(
+            f"bench-levels: full run; replaced {out} and regenerated "
+            f"{TOML_PATH}. Commit both."
+        )
+    elif a.out is None:
+        print(
+            "bench-levels: partial run (components named, or starts dropped): "
+            f"the committed record and {TOML_PATH} are unchanged. The raw "
+            f"values are at {out}"
+        )
     print(f"raw values: {out}\n")
     print(render(values, a.starts))
     return 0

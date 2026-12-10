@@ -64,7 +64,8 @@ PUBLISHED = os.path.join(REPO, "benchmarks", "published")
 BENCH_SRC = os.path.join(REPO, "native", "benchmarks")
 BUILD_ARGS = {"portable": [], "native": ["-DDOPPLER_NATIVE=ON"]}
 FLAG_RE = re.compile(
-    r"-O\S+|-march=\S+|-mtune=\S+|-mprefer-vector-width=\S+|-ffast-math|-funsafe-math\S*"
+    r"-O\S+|-march=\S+|-mtune=\S+|-mprefer-vector-width=\S+"
+    r"|-ffast-math|-funsafe-math\S*"
 )
 
 
@@ -460,7 +461,12 @@ def _timed_make_bench(wt, cpus):
     stamps = []
     with tempfile.TemporaryFile("w+") as err:
         proc = subprocess.Popen(
-            ["make", "bench"],
+            # GROUP= and ROW= are cleared: bench-ab's own GROUP/ROW reach
+            # this make as command-line variables, and would route the
+            # worktree's `make bench` through bench_select, which refuses a
+            # binary that runs several rows. The pass is the plain suite
+            # (BENCH_ARGS narrows it); the selection is judged afterwards.
+            ["make", "bench", "GROUP=", "ROW="],
             cwd=wt,
             text=True,
             stdout=subprocess.PIPE,

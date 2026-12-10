@@ -105,11 +105,47 @@ def snapshot_rows(tag: str) -> list[tuple[str, dict]]:
     return out
 
 
-def _owner_rows(
-    rows: list[tuple[str, dict]], keep: set[str], c: set[str], py: set[str]
-) -> list[tuple[str, dict]]:
-    """The (row id, benchmark) pairs whose owner is in `keep`."""
-    return [(rid, b) for rid, b in rows if bg.row_owner(rid, c, py) in keep]
+def owns(
+    rid: str,
+    keep: set[str],
+    row: str,
+    c: set[str],
+    py: set[str],
+    renames: dict,
+) -> bool:
+    """Whether a row is in the selection: the one predicate both `run` and
+    bench-ab's `select_samples` call.
+
+    The row's owner must be kept. A ROW selection also names one row, and
+    only that row is in it: a sibling row of the same unit is not, even
+    though the unit runs. Both ids are read on their canonical form (`canon`),
+    so a row A measured under a renamed family matches the row now named.
+
+    >>> owns("c:wfm_reader::a", {"wfm_reader"}, "", {"wfm_reader"}, set(), {})
+    True
+    >>> owns(
+    ...     "c:wfm_reader::b",
+    ...     {"wfm_reader"},
+    ...     "c:wfm_reader::a",
+    ...     {"wfm_reader"},
+    ...     set(),
+    ...     {},
+    ... )
+    False
+    >>> owns(
+    ...     "c:old::a",
+    ...     {"wfm_reader"},
+    ...     "c:wfm_reader::a",
+    ...     {"wfm_reader"},
+    ...     set(),
+    ...     {"c:old": "c:wfm_reader"},
+    ... )
+    True
+    """
+    now = br.canon(rid, renames)
+    if bg.row_owner(now, c, py) not in keep:
+        return False
+    return not row or now == br.canon(row, renames)
 
 
 def rows_problem(doc: dict, group: str, measured: int) -> str | None:
@@ -194,9 +230,13 @@ def run(args: argparse.Namespace, extra: list[str]) -> int:
     if rc:
         return rc
 
-    picked = _owner_rows(snapshot_rows(tag), keep, c_all, py_all)
+    renames = br.read_renames(str(bg.ROOT))
+    picked = [
+        (rid, b)
+        for rid, b in snapshot_rows(tag)
+        if owns(rid, keep, args.row, c_all, py_all, renames)
+    ]
     if args.row:
-        picked = [(r, b) for r, b in picked if r == args.row]
         if len(picked) != 1:
             print(
                 f"bench-select: ROW={args.row} produced {len(picked)} rows, "

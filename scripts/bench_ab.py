@@ -414,15 +414,22 @@ def judge(samples: dict, renames: dict) -> tuple:
 
 
 def select_samples(
-    samples: dict, keep: set, renames: dict, c_all: set, py_all: set
+    samples: dict,
+    keep: set,
+    renames: dict,
+    c_all: set,
+    py_all: set,
+    row: str = "",
 ) -> dict:
     """Each pass's snapshots cut to the rows the selection owns.
 
     This runs BEFORE `judge`, so the missing-row check, the verdicts, the
     table, the JSON and the exit code all see only the selection's rows. A
-    row is owned through its canonical name (`canon`), so a renamed family's
-    A row is judged by the component that owns it now. A benchmark with no
-    name cannot be owned by anything, and is dropped.
+    keep test is `bench_select.owns`, the one predicate `make bench` uses:
+    the owner must be kept, and a ROW names one row, so a sibling row of the
+    same unit is dropped although the unit ran. Ids are canonical (`canon`),
+    so a renamed family's A row matches. A benchmark with no name cannot be
+    owned by anything, and is dropped.
 
     >>> s = {
     ...     "A": {
@@ -445,8 +452,9 @@ def select_samples(
                 for b in snap.get("benchmarks", []):
                     if not b.get("name"):
                         continue
-                    rid = canon(row_id(kind, b), renames)
-                    if bg.row_owner(rid, c_all, py_all) in keep:
+                    if bsel.owns(
+                        row_id(kind, b), keep, row, c_all, py_all, renames
+                    ):
                         rows.append(b)
                 cut.append({**snap, "benchmarks": rows})
             out[side][suite] = cut
@@ -705,7 +713,9 @@ def main(argv=None) -> int:
         best_rounds(samples["A"]["py"], "py")
     )
     if keep is not None:
-        samples = select_samples(samples, keep, renames, c_all, py_all)
+        samples = select_samples(
+            samples, keep, renames, c_all, py_all, row=args.row
+        )
     result, problems = judge(samples, renames)
     print(
         f"bench-ab: the passes measured {produced} rows (A); {label} judged "

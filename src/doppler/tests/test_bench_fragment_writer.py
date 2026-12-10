@@ -331,14 +331,13 @@ def test_a_committed_run_clears_the_earlier_fragment(
 def test_an_empty_group_is_refused_before_any_build(
     bi, tmp_path, monkeypatch, capsys
 ):
-    """An empty group is refused before the load gate, the git read or a build.
+    """An empty group is refused before any build.
 
-    The refusal comes at the group check, so the run never reaches the
-    stubs. The stubs raise `_StopError` if they are called, so the failing
-    case is explicit: sabotage the empty-group check and the run reaches
-    `machine_not_ready` (stubbed to pass), then the build (stubbed to raise
-    `_StopError`), and this test goes red. The real load gate and the real
-    git repository are never read here, so a busy runner cannot flake it.
+    Pinned: the refusal exits 2 and names the empty selection, and no worktree
+    is made. Sabotage: drop the empty-selection check and the run reaches
+    `setup_worktree`, which is stubbed to raise `_StopError`, so this test
+    goes red. Only the build is pinned; the load gate and the git read are
+    stubbed to pass and are not part of this claim.
     """
     monkeypatch.delenv("BENCH_ARGS", raising=False)
     assert (

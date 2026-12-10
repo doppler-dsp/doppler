@@ -362,7 +362,7 @@ def _fake_interleaved(inter, monkeypatch, tmp_path, c_names):
     monkeypatch.setattr(
         inter,
         "bench_once",
-        lambda wt, cpus=None, timing=None: (
+        lambda wt, cpus=None, timing=None, group="": (
             {"benchmarks": []},
             {"benchmarks": rows},
         ),

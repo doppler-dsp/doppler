@@ -21,7 +21,12 @@ from doppler.tests._repo import repo_root
 
 SCRIPTS = repo_root() / "scripts"
 FILES = ("portable.json", "portable-c.json", "native.json", "native-c.json")
-TOOL = {"compiler": "gcc 16.2.1", "glibc": "2.44", "kernel": "7.3.8"}
+TOOL = {
+    "compiler": "gcc 16.2.1",
+    "glibc": "2.44",
+    "kernel": "7.3.8",
+    "python": "3.13.13",
+}
 MI = {"cpu": {"brand_raw": "AMD Ryzen AI 9 465"}, "release": "7.3.8"}
 VER = "v0.90.0"
 GROUPS = ("box-a", "box-b", "box-c")
@@ -541,3 +546,42 @@ def test_an_interpreter_mix_is_refused_even_when_declared(
         runs, real_groups, "box-b", toolchain=dict(TOOL, python="3.13.13")
     )
     assert ba.check(_read(ba, runs), real_groups, declared, {}, "box-7") == []
+
+
+def test_a_fragment_without_its_interpreter_is_refused(
+    ba, real_groups, tmp_path
+):
+    """One fragment that names no interpreter is refused by name.
+
+    The other two name one, so the refusal is the missing key and not a
+    mix. The producer, `bench_interleaved.write_fragment`, always writes
+    the key; this is the case a fragment from anywhere else would earn.
+    """
+    runs = tmp_path / "runs"
+    bare = {k: v for k, v in TOOL.items() if k != "python"}
+    for g in GROUPS:
+        write_fragment(
+            runs, real_groups, g, toolchain=bare if g == "box-b" else TOOL
+        )
+    problems = ba.check(_read(ba, runs), real_groups, {}, {}, "box-7")
+    assert (
+        "box-b toolchain has no python: a fragment names the python it "
+        "measured with" in problems
+    ), problems
+
+
+def test_no_fragment_naming_its_interpreter_is_refused(
+    ba, real_groups, tmp_path
+):
+    """A set where no fragment names its interpreter is refused too.
+
+    Every fragment lacks the key, so no two disagree and the mix refusal
+    would stay silent: the missing-key refusal is what catches it.
+    """
+    runs = tmp_path / "runs"
+    bare = {k: v for k, v in TOOL.items() if k != "python"}
+    for g in GROUPS:
+        write_fragment(runs, real_groups, g, toolchain=bare)
+    problems = ba.check(_read(ba, runs), real_groups, {}, {}, "box-7")
+    for g in GROUPS:
+        assert f"{g} toolchain has no python" in " ".join(problems), problems

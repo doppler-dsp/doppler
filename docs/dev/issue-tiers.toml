@@ -1853,3 +1853,9 @@ tier = 3
 title = "bench-ab GROUP=/ROW= compares the whole Python pass, not the selection's rows"
 status = "open"
 why = "a dev tool judges rows outside the selection it was given; its exit code and CONFIRM= then cover rows the group does not own"
+
+[issue.3665]
+tier = 3
+title = "bench_once drops the failed make bench's stdout, so its error is lost"
+status = "open"
+why = "a failed bench pass says its stderr is above, but jm reports its refusal on stdout, which was read and discarded"

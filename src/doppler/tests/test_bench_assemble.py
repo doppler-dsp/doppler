@@ -122,6 +122,26 @@ def test_clean_set_assembles_in_group_order(ba, real_groups, tmp_path):
     assert "group" not in meta and "toolchain" not in meta
 
 
+def test_renamed_rows_are_owned_by_their_group(ba, real_groups):
+    """A row under an old name is owned by the group that owns its new one.
+
+    `canon` renames a row after its family, so a row published as
+    ``c:corr::...`` (family renamed to ``c:correlator``) and one published as
+    ``c:correlator::op5M_U50k_t8_nc254`` (row renamed to a ``threads=8``
+    spelling) both reach box-c, which holds correlator, and not box-b.
+    """
+    renames = ba.br.read_renames(str(repo_root()))
+    assert renames["c:correlator::op5M_U50k_t8_nc254"] == (
+        "c:correlator::op5M_U50k_nc254[threads=8]"
+    )
+    family = {"name": "corr::op5M_nc1"}
+    old_row = {"name": "correlator::op5M_U50k_t8_nc254"}
+    new_row = {"name": "correlator::op5M_U50k_nc254[threads=8]"}
+    for row in (family, old_row, new_row):
+        assert ba._owned("c", row, "box-c", real_groups, renames), row
+        assert not ba._owned("c", row, "box-b", real_groups, renames), row
+
+
 def test_real_python_row_is_owned_by_its_group(ba, real_groups, tmp_path):
     # Before the fix the assembler built `py:bench_<stem>::...`, which no
     # bench file owns, and refused every real Python row. This pins the

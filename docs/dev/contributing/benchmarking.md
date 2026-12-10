@@ -717,6 +717,38 @@ A pair against an older base, such as the start of a multi-PR step, shows
 the step's total effect. That is a characterization for the changelog, and
 it gates nothing.
 
+## Levels: the rows that answer at two floors
+
+Some rows read a different floor per process: one start's minimum lands at
+one level and a fresh start at another. The levels table lists them. It is
+`benchmarks/levels/raw/<variant>.json`, one committed file per build variant
+(`portable` or `native`), and `benchmarks/levels.toml`, generated from those
+files. Each raw file holds every start's minimum for every row, in full, plus
+its meta: the commit measured, the variant, the CPU model, the pinned cpus,
+the starts, the command and the date. A hostname is never recorded.
+
+Measure a variant on the box that will hold the record. A full run replaces
+the variant's raw file and regenerates the table; commit both.
+
+```text
+make bench-levels VARIANT=portable
+make bench-levels VARIANT=native
+```
+
+A narrowed run (`COMPONENTS=`) or one that dropped starts is partial. It is
+written under `build/bench-runs/`, and the committed record and the table are
+left alone.
+
+To regenerate the table from the committed raw files, without measuring:
+
+```text
+make bench-levels-table
+```
+
+`make lint` runs the gate: it fails unless `levels.toml` is the byte-for-byte
+regeneration of the raw files, and unless each raw file names its commit. An
+edited value, a file for the wrong variant or a missing commit is refused.
+
 ______________________________________________________________________
 
 ## See also

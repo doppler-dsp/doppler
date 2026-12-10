@@ -19,7 +19,7 @@
   "migration": {
    "from": "levels-main-native.json",
    "sha256": "fd1b92fac7cc65e54913155adee7348de01e488b769c6b8bc466ffa799d7f67f",
-   "commit_basis": "the build #3649 names (fcba21304); no build record of it survives on the measuring box",
+   "commit_basis": "the build #3649 names (fcba21304); no build record of it survives on the measuring box, so it is not read from one. The measured sources are the same at either commit: `git diff fcba21304 8a72c5f92 -- native CMakeLists.txt cmake vendor` is empty (the three commits between touch only Makefile bench targets, scripts, docs and tests).",
    "measured": "native.log has no start line; the file was last written about 2026-12-10T00:22Z (approximate, mtime)"
   }
  },

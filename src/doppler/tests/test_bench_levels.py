@@ -288,3 +288,46 @@ def test_the_table_names_no_host(tmp_path) -> None:
     text = pathlib.Path(toml).read_text(encoding="utf-8")
     assert "hostname" not in text
     assert "host =" not in text
+
+
+# ── What a run may write, and what its dirty check ignores ───────────────
+
+
+def test_a_narrowed_or_failed_run_does_not_replace_the_record() -> None:
+    """The failing cases of the rule: a run narrowed to some binaries, and a
+    run that dropped starts, are partial and must not replace the committed
+    raw file. Only a run with every binary and every start kept may. Without
+    this, `make bench-levels VARIANT=native N=10 COMPONENTS="fir nco"` would
+    overwrite the 672-row record with a two-binary one."""
+    lv = _load()
+    assert lv.replaces_record(["fir", "nco"], {}) is False
+    assert lv.replaces_record([], {"fir": 2}) is False
+    assert lv.replaces_record(["fir"], {"fir": 1}) is False
+    assert lv.replaces_record([], {}) is True
+
+
+def test_the_dirty_check_ignores_exactly_the_tools_own_outputs() -> None:
+    """Both directions. The tool's own writes (each raw file and levels.toml)
+    do not refuse the next run, which is how the second variant gets in. Any
+    other tracked change still refuses it, including a raw file for a
+    variant the tool does not write, and a file whose name only starts like
+    an output."""
+    lv = _load()
+    own = (
+        " M benchmarks/levels.toml\n"
+        " M benchmarks/levels/raw/portable.json\n"
+        " M benchmarks/levels/raw/native.json\n"
+    )
+    assert lv.foreign_changes(own) == []
+    other = (
+        " M benchmarks/levels/raw/other.json\n"
+        " M benchmarks/levels.toml.bak\n"
+        " M scripts/bench_levels.py\n"
+        " M Makefile\n"
+    )
+    assert lv.foreign_changes(other) == [
+        " M benchmarks/levels/raw/other.json",
+        " M benchmarks/levels.toml.bak",
+        " M scripts/bench_levels.py",
+        " M Makefile",
+    ]

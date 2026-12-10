@@ -19,7 +19,7 @@
   "migration": {
    "from": "levels-main-portable.json",
    "sha256": "c6fe001b2b7ab544e9548adc068579c834d6a39a3cd8d5bbc2a33cec2888d8b8",
-   "commit_basis": "the build #3649 names (fcba21304); no build record of it survives on the measuring box",
+   "commit_basis": "the build #3649 names (fcba21304); no build record of it survives on the measuring box, so it is not read from one. The measured sources are the same at either commit: `git diff fcba21304 8a72c5f92 -- native CMakeLists.txt cmake vendor` is empty (the three commits between touch only Makefile bench targets, scripts, docs and tests).",
    "measured": "chain.log: start 2026-12-09T20:37:31Z, portable done 2026-12-09T22:31:20Z"
   }
  },

@@ -166,9 +166,19 @@ CMAKE       := cmake
 # `uv run` creates the venv when there is none, and the probe names it on
 # its own command line as well, since make before 4.4 does not export to
 # $(shell).
+# A gated bench goal takes the declared interpreter first, so a fresh clone's
+# probe creates .venv on it instead of the dev default. An off-patch .venv
+# gives no value here and falls through to --dev, so the probe behaves as it
+# does for every other goal, and the refusal comes from bench-interpreter or
+# the bench-interleaved recipe.
+BENCH_GOALS := $(filter bench bench-interleaved bench-ab bench-levels bench-rx,$(MAKECMDGOALS))
 ifeq ($(origin UV_PYTHON),undefined)
+UV_PYTHON := $(if $(BENCH_GOALS),$(shell python3 scripts/python_versions.py --bench \
+    --venv "$(or $(UV_PROJECT_ENVIRONMENT),.venv)" 2>/dev/null))
+ifeq ($(UV_PYTHON),)
 UV_PYTHON := $(shell python3 scripts/python_versions.py --dev \
     --venv "$(or $(UV_PROJECT_ENVIRONMENT),.venv)")
+endif
 endif
 export UV_PYTHON
 # The bench interpreter: benchmarks/machines.toml `[bench] python`, the one
@@ -183,13 +193,17 @@ export UV_PYTHON
 # unchanged: it compares published sets with each other, and this decides
 # which interpreter a run uses.
 BENCH_UV_PYTHON = $(shell python3 scripts/python_versions.py --bench \
-    --venv "$(or $(UV_PROJECT_ENVIRONMENT),.venv)")
+    --venv "$(or $(UV_PROJECT_ENVIRONMENT),.venv)" 2>/dev/null)
 
 bench-interpreter: ## (internal) Refuse a bench run on a venv off the declared interpreter
 	@python3 scripts/python_versions.py --bench \
 	    --venv "$(or $(UV_PROJECT_ENVIRONMENT),.venv)" >/dev/null
 
-bench bench-interleaved bench-ab bench-levels: bench-interpreter
+# bench-interleaved is left out of that list on purpose: its recipe runs the
+# same check inside the block that writes the .rc and the log, so a refused
+# launch leaves its exit code and its reason where the release's poll reads
+# them. As a prerequisite, the refusal would stop the target before either.
+bench bench-ab bench-levels: bench-interpreter
 bench bench-interleaved bench-ab bench-levels: export UV_PYTHON = $(BENCH_UV_PYTHON)
 _PY_UV_ENV := $(if $(UV_PYTHON),UV_PYTHON=$(UV_PYTHON) )
 _PY_UV := $(or $(UV),uv)
@@ -2277,7 +2291,7 @@ tests-ssot: ## Verify no C test re-defines dp_test.h's macros or loses assertion
 # scripts/.bench-commit-exempt, which only shrinks.
 BENCH_COMMIT_BASE ?= origin/main
 # A distributed release set (#3668): each group's box measured its rows, and
-# this concatenates the fragments under build/bench-runs/<ver>/<group>/. The
+# this concatenates the fragments under build/bench-runs/v<ver>/<group>/. The
 # refusals are named in scripts/bench_assemble.py; nothing is written when one
 # fires.
 bench-assemble: ## Assemble a distributed release set from its groups' fragments (VERSION=)
@@ -5884,19 +5898,21 @@ BENCH_RUN_DIR ?= $(BUILD_DIR)/bench-runs
 BENCH_RUN_RC   = $(BENCH_RUN_DIR)/$(VERSION).rc
 bench-interleaved: ## Measure portable + native alternately, denoised (VERSION=; GROUP= for a fragment)
 ifndef VERSION
-	@echo "usage: make bench-interleaved VERSION=X.Y.Z [K=5]"
+	@echo "usage: make bench-interleaved VERSION=X.Y.Z [K=5] [GROUP=<group>]"
 	@echo "  in the bench box's one clone, after: git fetch origin &&"
 	@echo "  make bench-preflight && git checkout --detach origin/main"
 	@exit 1
 endif
 	@mkdir -p $(BENCH_RUN_DIR) && rm -f $(BENCH_RUN_RC) $(BENCH_RUN_RC).tmp
-	@{ echo "launch load (1/5/15 min): $$(cut -d' ' -f1-3 /proc/loadavg 2>/dev/null || echo unavailable)"; \
+	@{ python3 scripts/python_versions.py --bench \
+	    --venv "$(or $(UV_PROJECT_ENVIRONMENT),.venv)" >/dev/null \
+	  && { echo "launch load (1/5/15 min): $$(cut -d' ' -f1-3 /proc/loadavg 2>/dev/null || echo unavailable)"; \
 	  echo "launch processes (by CPU):"; \
 	  { ps -eo pid,pcpu,etimes,comm --sort=-pcpu 2>/dev/null || echo "  ps unavailable"; } | head -15; \
 	  $(UV) run python scripts/bench_interleaved.py $(VERSION) \
 	    $(if $(K),-k $(K),) --base $(BENCH_COMMIT_BASE) \
 	    $(if $(BENCH_PYTHON_CHANGE),--python-change,) \
-	    $(if $(GROUP),--group $(GROUP),); \
+	    $(if $(GROUP),--group $(GROUP),); }; \
 	  echo $$? > $(BENCH_RUN_RC).tmp; } 2>&1 \
 	  | tee $(BENCH_RUN_DIR)/$(VERSION).log; \
 	  mv $(BENCH_RUN_RC).tmp $(BENCH_RUN_RC); exit $$(cat $(BENCH_RUN_RC))
@@ -5920,7 +5936,7 @@ endif
 # mode above; any other value is an error.
 bench-groups: ## Regenerate benchmarks/groups.toml (RECORD=<timing.json>)
 ifndef RECORD
-	@echo "usage: make bench-groups RECORD=build/bench-runs/<ver>-timing.json"
+	@echo "usage: make bench-groups RECORD=build/bench-runs/v<ver>-timing.json"
 	@echo "       [SNAPSHOTS=<dir of that set's JSON, default beside the record>] [MACHINES='box-a box-b box-c']"
 	@exit 2
 endif

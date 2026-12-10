@@ -205,7 +205,7 @@ def test_missing_group_is_refused(ba, real_groups, tmp_path):
     write_fragment(runs, real_groups, "box-a")
     write_fragment(runs, real_groups, "box-b")
     assert ba.check(_read(ba, runs), real_groups, {}, {}, "box-7") == [
-        "group box-c has no fragment in build/bench-runs/<ver>/; "
+        "group box-c has no fragment in build/bench-runs/v<ver>/; "
         "groups.toml lists box-a, box-b, box-c"
     ]
 

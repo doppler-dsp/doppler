@@ -122,7 +122,7 @@ def test_a_group_without_a_machine_label_is_refused() -> None:
     out = gate.problems(doc, C, PY)
     assert out == [
         "group 'box-b' has no machine label. Regenerate: "
-        "make bench-groups RECORD=build/bench-runs/<ver>-timing.json"
+        "make bench-groups RECORD=build/bench-runs/v<ver>-timing.json"
     ]
 
 

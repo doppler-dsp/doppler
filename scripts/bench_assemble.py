@@ -4,7 +4,7 @@
 Each box runs `make bench-interleaved VERSION=<ver> GROUP=<g>` and writes the
 published shape restricted to the rows its group owns: the four files,
 `portable.json`, `portable-c.json`, `native.json` and `native-c.json`, under
-`build/bench-runs/<ver>/<g>/`. This script reads those directories and
+`build/bench-runs/v<ver>/<g>/`. This script reads those directories and
 writes the four files to `benchmarks/published/<ver>/`. It concatenates the
 `benchmarks` arrays and merges the meta; it converts no value.
 
@@ -33,7 +33,7 @@ and names each refusal:
 - a set whose groups measured different interpreters (`python` is never
   declared, so no declaration can allow it);
 - a fragment with no `machine_info` in its `portable.json`;
-- no fragments directory: `build/bench-runs/<ver>/` does not exist;
+- no fragments directory: `build/bench-runs/v<ver>/` does not exist;
 - a published set that already exists: a release is never rewritten.
 
 Usage:  python3 scripts/bench_assemble.py <ver> [--runs DIR] [--out DIR]
@@ -223,8 +223,10 @@ def check(
 
     `groups` is the parsed `groups.toml`; `renames` the tree's rename table.
 
-    >>> check({}, {"group": {"a": {"c": [], "py": []}}}, {}, {}, "box-7")
-    ['group a has no fragment in build/bench-runs/<ver>/; groups.toml lists a']
+    >>> groups = {"group": {"a": {"c": [], "py": []}}}
+    >>> problems = check({}, groups, {}, {}, "box-7")
+    >>> problems[0].split(";")[0]
+    'group a has no fragment in build/bench-runs/v<ver>/'
     """
     problems: list[str] = []
     listed = sorted(groups.get("group", {}))
@@ -247,7 +249,7 @@ def check(
     for g in listed:
         if g not in by_group:
             problems.append(
-                f"group {g} has no fragment in build/bench-runs/<ver>/; "
+                f"group {g} has no fragment in build/bench-runs/v<ver>/; "
                 "groups.toml lists " + ", ".join(listed)
             )
 

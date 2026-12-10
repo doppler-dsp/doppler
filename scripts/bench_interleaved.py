@@ -817,7 +817,7 @@ def main() -> int:
         "--group",
         default="",
         help="measure only this groups.toml group's rows and write a fragment "
-        "under build/bench-runs/<ver>/<group>/ (#3668), not a published set",
+        "under build/bench-runs/v<ver>/<group>/ (#3668), not a published set",
     )
     a = ap.parse_args()
     if a.preflight:

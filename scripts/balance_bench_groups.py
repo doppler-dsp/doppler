@@ -1,0 +1,305 @@
+"""Write `benchmarks/groups.toml` from one recorded pass, and assign a unit.
+
+The balancing rule is longest-processing-time (LPT) with declared pins:
+
+1. Every unit's cost is its measured wall time in a real pass's timing
+   record (`build/bench-runs/<ver>-timing.json`, #3657): `c_binaries_s` for
+   a C component, `py_files_s` for a Python file, the mean over the record's
+   passes. A unit the record never timed is an error, not a guess.
+2. A unit in `benchmarks/group_pins.toml` goes to the machine the pin names,
+   with the reason the pin states. A pin with `exclusive = true` owns its
+   machine: nothing else is packed there (the threaded rows need the full
+   pinned set to themselves).
+3. The remaining units, largest cost first, each go to the least-loaded
+   free machine (ties by label). History is not an input: a clean break
+   with a bridge table is the publication's shape, not this rule's.
+
+`rows` and `wall_s` are written as generated fields, with the record and
+snapshots they came from named in `[meta]`. The lint gate reads membership
+only (`scripts/check_bench_groups.py`).
+
+>>> pack({"a": 5.0, "b": 3.0, "c": 3.0, "d": 1.0}, ["m1", "m2"], {}, set())
+{'m1': ['a', 'd'], 'm2': ['b', 'c']}
+>>> pack({"x": 1.0, "t": 9.0}, ["m1", "m2"], {"t": "m2"}, {"m2"})
+{'m1': ['x'], 'm2': ['t']}
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+if sys.version_info >= (3, 11):
+    import tomllib
+else:  # pragma: no cover - Python 3.10 only
+    import tomli as tomllib
+
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import bench_groups as bg
+
+PINS_DEFAULT = bg.PINS
+
+
+def _c_component(key: str) -> str:
+    """The component a `c_binaries_s` key names: `bench_<comp>_core`."""
+    name = key.removeprefix("bench_")
+    return name.removesuffix("_core")
+
+
+def costs(record: dict, c: set[str], py: set[str]) -> dict[str, float]:
+    """Mean measured seconds per unit over the record's passes.
+
+    A C binary's time is charged to its component; a Python file's to its
+    path (matched by basename, since the record keys files by name).
+    """
+    passes = record.get("passes", [])
+    if not passes:
+        raise SystemExit("balance: the record has no passes to balance from")
+    py_by_name = {Path(p).name: p for p in py}
+    tot: dict[str, float] = {}
+    for p in passes:
+        for key, secs in p.get("c_binaries_s", {}).items():
+            comp = _c_component(key)
+            if comp in c:
+                tot[comp] = tot.get(comp, 0.0) + float(secs)
+        for key, secs in p.get("py_files_s", {}).items():
+            name = Path(key).name
+            if name in py_by_name:
+                unit = py_by_name[name]
+                tot[unit] = tot.get(unit, 0.0) + float(secs)
+    n = len(passes)
+    return {u: v / n for u, v in tot.items()}
+
+
+def pack(
+    cost: dict[str, float],
+    machines: list[str],
+    pins: dict[str, str],
+    exclusive: set[str],
+) -> dict[str, list[str]]:
+    """LPT over the free units, after the pins are placed.
+
+    `pins` maps a unit to its machine; `exclusive` names the machines that
+    take only their pinned units. Returns machine -> units, each list sorted.
+    """
+    load = dict.fromkeys(machines, 0.0)
+    out: dict[str, list[str]] = {m: [] for m in machines}
+    for unit, m in sorted(pins.items()):
+        out[m].append(unit)
+        load[m] += cost[unit]
+    free = sorted(
+        (u for u in cost if u not in pins), key=lambda u: (-cost[u], u)
+    )
+    open_m = [m for m in machines if m not in exclusive]
+    for unit in free:
+        m = min(open_m, key=lambda x: (load[x], x))
+        out[m].append(unit)
+        load[m] += cost[unit]
+    return {m: sorted(us) for m, us in out.items()}
+
+
+def row_counts(
+    snapshots: Path, c: set[str], py: set[str]
+) -> tuple[dict[str, int], int, list[str]]:
+    """Rows per unit in the portable snapshots of one recorded set.
+
+    Returns ``(counts, total, unowned)``: the per-unit counts, the number of
+    rows the full pass recorded, and the row ids no unit owns. Counted with
+    bench_report.row_id, the names the published page keys its rows by.
+    The caller asserts ``sum(counts) == total`` and ``unowned == []``: a row
+    no group owns would leave the published set without saying so.
+    """
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    try:
+        from bench_report import row_id
+    finally:
+        sys.path.pop(0)
+    counts: dict[str, int] = {}
+    total = 0
+    unowned: list[str] = []
+    for fname, suite in (
+        ("portable.json", "python"),
+        ("portable-c.json", "c"),
+    ):
+        path = snapshots / fname
+        if not path.exists():
+            continue
+        for bench in json.loads(path.read_text(encoding="utf-8"))[
+            "benchmarks"
+        ]:
+            rid = row_id(suite, bench)
+            total += 1
+            owner = bg.row_owner(rid, c, py)
+            if owner is None:
+                unowned.append(rid)
+            else:
+                counts[owner] = counts.get(owner, 0) + 1
+    return counts, total, unowned
+
+
+def load_pins(path: Path) -> tuple[dict[str, str], set[str], dict[str, str]]:
+    """The pins table: unit -> machine, the exclusive machines, the reasons.
+
+    Each `[[pin]]` needs `unit`, `machine` and `reason`; a missing reason is
+    refused, because a pin without one is a preference nobody can review.
+    """
+    if not path.exists():
+        return {}, set(), {}
+    doc = tomllib.loads(path.read_text(encoding="utf-8"))
+    pins: dict[str, str] = {}
+    excl: set[str] = set()
+    reasons: dict[str, str] = {}
+    for p in doc.get("pin", []):
+        for k in ("unit", "machine", "reason"):
+            if not str(p.get(k, "")).strip():
+                raise SystemExit(f"balance: a pin has no {k}: {p}")
+        pins[p["unit"]] = p["machine"]
+        reasons[p["unit"]] = p["reason"]
+        if p.get("exclusive"):
+            excl.add(p["machine"])
+    return pins, excl, reasons
+
+
+def build(
+    record_path: Path,
+    snapshots: Path,
+    pins_path: Path,
+    machines: list[str],
+) -> dict:
+    """The complete groups document for one record and its snapshots."""
+    record = json.loads(record_path.read_text(encoding="utf-8"))
+    c = set(bg.c_units())
+    py = set(bg.python_units())
+    cost = costs(record, c, py)
+    missing = sorted((c | py) - set(cost))
+    if missing:
+        raise SystemExit(
+            "balance: no measured time in the record for "
+            + ", ".join(missing)
+            + "; the record must cover the whole tree (one full pass)"
+        )
+    pins, excl, reasons = load_pins(pins_path)
+    for unit in pins:
+        if unit not in cost:
+            raise SystemExit(
+                f"balance: pinned unit '{unit}' is not in the tree"
+            )
+    rows, total, unowned = row_counts(snapshots, c, py)
+    if unowned:
+        raise SystemExit(
+            f"balance: {len(unowned)} recorded rows have no owning unit "
+            f"(first: {unowned[0]}); the tree and the record disagree"
+        )
+    placed = pack(cost, machines, pins, excl)
+    grouped = sum(rows.get(u, 0) for us in placed.values() for u in us)
+    if grouped != total:
+        raise SystemExit(
+            f"balance: the groups hold {grouped} rows and the full pass "
+            f"recorded {total}; a row would leave the published set"
+        )
+    groups: dict[str, dict] = {}
+    for m in machines:
+        us = placed[m]
+        groups[m] = {
+            "machine": m,
+            "exclusive": m in excl,
+            "c": sorted(u for u in us if u in c),
+            "py": sorted(u for u in us if u in py),
+            "rows": sum(rows.get(u, 0) for u in us),
+            "wall_s": round(sum(cost[u] for u in us), 1),
+        }
+    return {
+        "meta": {
+            "source_record": str(record_path.relative_to(bg.ROOT)),
+            "source_snapshots": str(snapshots.relative_to(bg.ROOT)),
+            "source_commit": record.get("commit", ""),
+            "balanced_by": "scripts/balance_bench_groups.py",
+        },
+        "group": groups,
+        "pinned_reasons": reasons,
+    }
+
+
+def assign(doc: dict, unit: str, group: str) -> dict:
+    """Move `unit` into `group`, out of every other group (one entry each).
+
+    A new group is created with the label as its machine. The generated
+    `rows` and `wall_s` of the groups touched are kept as they were; a
+    regenerate refreshes them.
+    """
+    for _name, g in doc["group"].items():
+        for key in ("c", "py"):
+            if unit in g.get(key, []):
+                g[key] = [u for u in g[key] if u != unit]
+    g = doc["group"].setdefault(
+        group, {"machine": group, "exclusive": False, "c": [], "py": []}
+    )
+    key = "py" if unit.endswith(".py") else "c"
+    g.setdefault(key, [])
+    g[key] = sorted(set(g[key]) | {unit})
+    return doc
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--record", type=Path, help="timing record (-timing.json)")
+    ap.add_argument(
+        "--snapshots", type=Path, help="the recorded set's directory"
+    )
+    ap.add_argument("--pins", type=Path, default=PINS_DEFAULT)
+    ap.add_argument("--out", type=Path, default=bg.GROUPS)
+    ap.add_argument(
+        "--machines",
+        nargs="+",
+        default=["box-a", "box-b", "box-c"],
+        help="neutral machine labels, one per box",
+    )
+    ap.add_argument(
+        "--assign",
+        nargs=2,
+        metavar=("UNIT", "GROUP"),
+        help="move one unit into a group (the gate's fix)",
+    )
+    a = ap.parse_args(argv)
+    if a.assign:
+        unit, group = a.assign
+        pins, _excl, reasons = load_pins(PINS_DEFAULT)
+        if unit in pins:
+            print(
+                f"bench-groups-assign: '{unit}' is pinned to {pins[unit]} in "
+                f"{PINS_DEFAULT.relative_to(bg.ROOT)}; a pin is a declared "
+                "placement, so change it there (then regenerate), not here"
+            )
+            return 2
+        doc = assign(bg.load(a.out), unit, group)
+        # dumps cannot write comments, so the pin notes are written back
+        # here; without them the file would lose the reasons for its pins.
+        a.out.write_text(bg.dumps(doc) + _pin_notes(reasons), encoding="utf-8")
+        print(f"assigned {unit} to {group} in {a.out.name}")
+        return 0
+    if not (a.record and a.snapshots):
+        ap.error("--record and --snapshots are required to balance")
+    doc = build(
+        a.record.resolve(), a.snapshots.resolve(), a.pins.resolve(), a.machines
+    )
+    reasons = doc.pop("pinned_reasons")
+    a.out.write_text(bg.dumps(doc) + _pin_notes(reasons), encoding="utf-8")
+    print(f"wrote {a.out} from {doc['meta']['source_record']}")
+    return 0
+
+
+def _pin_notes(reasons: dict[str, str]) -> str:
+    """The pins' reasons as comments, so the file says why a unit is where."""
+    if not reasons:
+        return ""
+    lines = ["", "# Pinned by benchmarks/group_pins.toml:"]
+    lines += [f"#   {u}: {r}" for u, r in sorted(reasons.items())]
+    return "\n".join(lines) + "\n"
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

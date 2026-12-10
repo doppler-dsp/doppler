@@ -1535,7 +1535,14 @@ BENCH_ALLOW ?= test_bench_execute_decim_64k
 # a C snapshot short of the tree's benchmarks, so a filtered run cannot be
 # published by mistake.
 BENCH_ARGS        ?=
-BENCH_CMD         = $(UV) run just-makeit bench $(BENCH_ARGS)
+# GROUP=<name> and ROW='<row id>' select a subset (scripts/bench_select.py).
+# That script is the one code path to delete when just-buildit/just-makeit#3047
+# ships a file filter and a row filter. With neither, it runs
+# `jm bench $(BENCH_ARGS)` unchanged.
+BENCH_CMD         = BENCH_JM="$(UV) run just-makeit" \
+                    $(UV) run python -u scripts/bench_select.py \
+                    $(if $(GROUP),--group $(GROUP),) $(if $(ROW),--row '$(ROW)',) \
+                    -- $(BENCH_ARGS)
 BENCH_SAVE_CMD    = $(UV) run just-makeit bench --python-only --tag base
 BENCH_COMPARE_CMD = $(UV) run just-makeit bench --check \
                         --python-only --baseline base \
@@ -2088,6 +2095,7 @@ LOCAL_TARGETS = specan record-demo pool-record-write acq-surface-record \
                 install-docs-deps install-deps-ci install-docs-deps-ci \
                 apt-stall-config deps-budget-check cargo-floor-check \
                 bench-coverage-check bench-run-check bench-labels-pr-check \
+                bench-groups bench-groups-assign \
                 kwarg-parity-check \
                 issues issues-check \
                 gates-extra-home-check \
@@ -2294,6 +2302,7 @@ endif
 BENCH_LABELS_BASE ?= origin/main
 bench-coverage-check: ## Verify every tested component has a benchmark that runs
 	@$(UV) run python scripts/check_bench_coverage.py
+	@$(UV) run python scripts/check_bench_groups.py
 	@$(UV) run python scripts/bench_report.py --check-publish
 	@$(UV) run python scripts/bench_report.py --check-labels \
 	    --base $(BENCH_LABELS_BASE)
@@ -5861,6 +5870,27 @@ endif
 # table the benchmarks page and the label gate read: A's c:acq::<row> is
 # judged against B's c:correlator::<row>, suffix for suffix. A renamed row
 # on one side only fails.
+bench-groups: ## Regenerate benchmarks/groups.toml (RECORD=<timing.json>)
+ifndef RECORD
+	@echo "usage: make bench-groups RECORD=build/bench-runs/<ver>-timing.json"
+	@echo "       [SNAPSHOTS=<dir of that set's JSON, default beside the record>] [MACHINES='box-a box-b box-c']"
+	@exit 2
+endif
+	$(UV) run python scripts/balance_bench_groups.py --record $(RECORD) \
+	    --snapshots $(or $(SNAPSHOTS),$(dir $(RECORD))$(patsubst %-timing.json,%,$(notdir $(RECORD)))) \
+	    $(if $(MACHINES),--machines $(MACHINES),)
+
+bench-groups-assign: ## Move one bench into a group (UNIT= GROUP=); the gate's fix
+ifndef UNIT
+	@echo "usage: make bench-groups-assign UNIT=<component or bench path> GROUP=<name>"
+	@exit 2
+endif
+ifndef GROUP
+	@echo "usage: make bench-groups-assign UNIT=<component or bench path> GROUP=<name>"
+	@exit 2
+endif
+	$(UV) run python scripts/balance_bench_groups.py --assign $(UNIT) $(GROUP)
+
 bench-ab: ## A/B two commits, per row min-of-K, band and verdict (A= B= [K>=3] [BUILD=])
 ifndef A
 	@echo "usage: make bench-ab A=<ref> B=<ref> [K=5] [BUILD=portable|native]"
@@ -5871,6 +5901,7 @@ ifndef B
 	@echo "usage: make bench-ab A=<ref> B=<ref> [K=5] [BUILD=portable|native]"
 	@exit 2
 endif
+	$(if $(or $(GROUP),$(ROW)),set -e; BENCH_ARGS="$$(BENCH_JM='$(UV) run just-makeit' $(UV) run python -u scripts/bench_select.py --print-args $(if $(GROUP),--group $(GROUP),) $(if $(ROW),--row '$(ROW)',))"; export BENCH_ARGS;,) \
 	$(UV) run python scripts/bench_ab.py $(A) $(B) $(if $(K),-k $(K),) \
 	    $(if $(BUILD),--build $(BUILD),) $(if $(JSON),--json $(JSON),) \
 	    $(if $(CONFIRM),--confirm $(CONFIRM),)

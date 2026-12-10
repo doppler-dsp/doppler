@@ -1,0 +1,42 @@
+# Declared placements: a unit listed here goes to its machine label, whatever
+# the packing would choose. Each pin carries its reason, and a pin without one
+# is refused by scripts/balance_bench_groups.py. Everything not pinned is
+# packed by measured cost (longest-processing-time), so this file holds the
+# exceptions and nothing else.
+#
+# `exclusive = true` gives the machine to its pinned units alone: the threaded
+# rows need the full pinned set, and the packing puts nothing else on that box.
+
+[[pin]]
+unit = "wfm_reader"
+machine = "box-a"
+reason = "blue seek and test_seek_midpoint differ about 9% between boxes (M2, #3649)"
+
+[[pin]]
+unit = "src/doppler/wfm/benchmarks/bench_wfm_reader.py"
+machine = "box-a"
+reason = "the seek rows of the same reader, on the box that measures its C side"
+
+[[pin]]
+unit = "async_dsss_pool"
+machine = "box-c"
+exclusive = true
+reason = "threaded rows own the full pinned set; they run alone on their box"
+
+[[pin]]
+unit = "src/doppler/dsss/benchmarks/bench_async_dsss_pool.py"
+machine = "box-c"
+exclusive = true
+reason = "threaded rows own the full pinned set; they run alone on their box"
+
+[[pin]]
+unit = "correlator"
+machine = "box-c"
+exclusive = true
+reason = "threaded rows (_t4, _t8) own the full pinned set; they run alone on their box"
+
+[[pin]]
+unit = "src/doppler/correlation/benchmarks/bench_correlator.py"
+machine = "box-c"
+exclusive = true
+reason = "threaded rows (_t4, _t8) own the full pinned set; they run alone on their box"

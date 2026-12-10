@@ -33,10 +33,10 @@ reason = "threaded rows own the full pinned set; they run alone on their box"
 unit = "correlator"
 machine = "box-c"
 exclusive = true
-reason = "threaded rows (_t4, _t8) own the full pinned set; they run alone on their box"
+reason = "threaded rows (threads=4, threads=8, threads=all) own the full pinned set; they run alone on their box"
 
 [[pin]]
 unit = "src/doppler/correlation/benchmarks/bench_correlator.py"
 machine = "box-c"
 exclusive = true
-reason = "threaded rows (_t4, _t8) own the full pinned set; they run alone on their box"
+reason = "no row runs a thread count (Correlator nthreads defaults to 1); it runs beside correlator's C rows, which are threaded"

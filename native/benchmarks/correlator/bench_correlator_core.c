@@ -68,8 +68,9 @@ bench_batches (jm_bench_t *bench, uint32_t *seed)
       { "batch_64x512_h48_execute_loop_1t", "batch_64x512_h48_all_1t",
         "batch_64x512_h48_power_max_1t" } },
     { 0,
-      { "batch_64x512_h48_execute_loop_all", "batch_64x512_h48_all_all",
-        "batch_64x512_h48_power_max_all" } },
+      { "batch_64x512_h48_execute_loop[threads=all]",
+        "batch_64x512_h48_all[threads=all]",
+        "batch_64x512_h48_power_max[threads=all]" } },
   };
   double bt[BREPS];
   for (size_t c = 0; c < sizeof bc / sizeof *bc; c++)
@@ -881,7 +882,10 @@ bench_detector_2d (jm_bench_t *bench)
  *               +/-50 kHz. The searcher's cost per sample scales with
  *               the tile count, so the 2 Mcps, +/-50 kHz corner is its
  *               worst case.
- *   _t<n>       the same push fanned across n threads: 1 and 8, the ends.
+ *   _t1         one thread, the serial reference.
+ *   [threads=n] the same push fanned across n threads, 4 or 8: a row
+ *               that runs more than one thread declares it this way
+ *               and no other (#3671), so make bench-ab can find it.
  *   _D<d>       the block-coherent depth
  *               (docs/design/async-dsss-receiver-measurements.md §12.8).
  *   _fc         the same with an RF carrier set (CARRIER_HZ), so every
@@ -976,7 +980,7 @@ static const acq_bench_cfg_t CFGS[] = {
      and their SMT siblings, so 8 threads run two to a core (#2394). */
   { .chip_rate        = 5.0e6,
     .du               = 50000.0,
-    .label            = "op5M_U50k_t8",
+    .label            = "op5M_U50k",
     .expect_bins      = 21,
     .inject_window    = INJECT_WINDOW,
     .code_only_epochs = 1,
@@ -990,7 +994,7 @@ static const acq_bench_cfg_t CFGS[] = {
     .threads          = 1 },
   { .chip_rate        = 5.0e6,
     .du               = 50000.0,
-    .label            = "op5M_U50k_D150_t8",
+    .label            = "op5M_U50k_D150",
     .expect_bins      = 21,
     .inject_window    = INJECT_WINDOW,
     .code_only_epochs = 813,
@@ -1004,7 +1008,7 @@ static const acq_bench_cfg_t CFGS[] = {
     .threads          = 1 },
   { .chip_rate        = 2.0e6,
     .du               = 50000.0,
-    .label            = "op2M_U50k_D60_t4",
+    .label            = "op2M_U50k_D60",
     .expect_bins      = 53,
     .inject_window    = INJECT_WINDOW,
     .code_only_epochs = 324,
@@ -1018,7 +1022,7 @@ static const acq_bench_cfg_t CFGS[] = {
     .threads          = 1 },
   { .chip_rate        = 5.0e6,
     .du               = 5000.0,
-    .label            = "op5M_U5k_D150_t4",
+    .label            = "op5M_U5k_D150",
     .expect_bins      = 3,
     .inject_window    = 1,
     .code_only_epochs = 813,
@@ -1281,7 +1285,14 @@ bench_search (jm_bench_t *bench)
                   mn / (double)n_in * 1e9, mn / (double)n_in * fs);
 
           char name[JM_BENCH_NAME_LEN];
-          snprintf (name, sizeof (name), "%s_nc%zu", cfg->label, nc);
+          if (cfg->threads == 1)
+            snprintf (name, sizeof (name), "%s_nc%zu", cfg->label, nc);
+          else if (cfg->threads == 0)
+            snprintf (name, sizeof (name), "%s_nc%zu[threads=all]", cfg->label,
+                      nc);
+          else
+            snprintf (name, sizeof (name), "%s_nc%zu[threads=%d]", cfg->label,
+                      nc, cfg->threads);
           jm_bench_add_unit (bench, name, times, SEARCH_ITERATIONS, (int)n_in,
                              JM_BENCH_SAMPLE);
 
@@ -1493,7 +1504,7 @@ main (void)
     } dd_cases[] = {
       { 32, 1024, 1, 0, "delay_doppler_32x1024_1t" },
       { 256, 4096, 1, 0, "delay_doppler_256x4096_1t" },
-      { 256, 4096, 0, 0, "delay_doppler_256x4096_all" },
+      { 256, 4096, 0, 0, "delay_doppler_256x4096[threads=all]" },
       /* Doppler interpolated twofold, an arbitrary factor (any ny_out > ny
          changes the count): the one map (#2752 step 2.3) takes slow time
          first and pays ny_out inverses where today pays ny. Its input

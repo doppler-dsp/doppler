@@ -1865,3 +1865,21 @@ tier = 3
 title = "bench: the rows that read at two levels, as a file generated from committed data"
 status = "open"
 why = "the levels table exists only as a #3649 comment and two JSON files on one machine, so no release can read or check it"
+
+[issue.3671]
+tier = 1
+title = "bench: a threaded row declares threads=<N|all>, and lint holds the declaration"
+status = "open"
+why = "bench-ab's parallel mode pins a pass to one CPU and leaves a row unpaired only by that spelling, so correlator's _t8 rows and the ring buffer's producer thread were judged as single-threaded"
+
+[issue.3672]
+tier = 1
+title = "bench: the threads= gate is per file; a per-row check from dp_thread_create's spawn count"
+status = "open"
+why = "a new threaded row added to a bench file that already declares one passes the per-file gate, and so does a row threaded by its constructor's default"
+
+[issue.3674]
+tier = 2
+title = "bench groups: three units with threaded rows share a box group"
+status = "open"
+why = "buffer, async_dsss_receiver and the delay-Doppler map run threads beside other units' timed rows; correlator alone is pinned exclusive"

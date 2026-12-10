@@ -1,6 +1,7 @@
 # Benchmark row families renamed between releases (doppler#2900).
 #
 #   "<old family>" = "<new family>"
+#   "<old family>::<row>" = "<new family>::<row>"     (one row)
 #
 # A family is a row ID's part before `::` (`c:<component>`,
 # `py:<module>`), as `scripts/bench_report.py` builds it. An entry says
@@ -12,9 +13,12 @@
 #   the label gate        labels and exempts a row once, under its new ID
 #   make bench-ab         pairs A's old row with B's new one
 #
+# A row entry renames one row the same way, after its family's own rename.
+#
 # `make lint` (bench-coverage-check) refuses an entry whose old family no
 # release published or a bench still builds, whose new family no bench
-# builds, or that makes two rows of one release one.
+# builds, or that makes two rows of one release one; a row entry, one whose
+# old row no release published or whose new family no bench builds.
 
 # #2752 step 3: the correlation objects became one C object, `correlator`,
 # whose one bench writes every row
@@ -26,3 +30,18 @@
 "c:detector2d" = "c:correlator"   # step 3.3
 "c:acq" = "c:correlator"          # step 3.4b
 "c:burst_acq" = "c:correlator"    # step 4: burst_acq retired
+
+# #3671: a row that runs more than one thread declares it in its params,
+# `threads=<N|all>`, and no other way, so `make bench-ab PARALLEL=1` can
+# leave it unpaired. The rows that spelled it otherwise, renamed one by one.
+"c:buffer::two_thread_write_wait_consume[f32,frame=64]" = "c:buffer::two_thread_write_wait_consume[f32,frame=64,threads=2]"
+"c:correlator::op5M_U50k_t8_nc254" = "c:correlator::op5M_U50k_nc254[threads=8]"
+"c:correlator::op5M_U50k_D150_t8_nc1" = "c:correlator::op5M_U50k_D150_nc1[threads=8]"
+"c:correlator::op2M_U50k_D60_t4_nc1" = "c:correlator::op2M_U50k_D60_nc1[threads=4]"
+"c:correlator::op5M_U5k_D150_t4_nc1" = "c:correlator::op5M_U5k_D150_nc1[threads=4]"
+"c:correlator::batch_64x512_h48_execute_loop_all" = "c:correlator::batch_64x512_h48_execute_loop[threads=all]"
+"c:correlator::batch_64x512_h48_all_all" = "c:correlator::batch_64x512_h48_all[threads=all]"
+"c:correlator::batch_64x512_h48_power_max_all" = "c:correlator::batch_64x512_h48_power_max[threads=all]"
+"c:correlator::delay_doppler_256x4096_all" = "c:correlator::delay_doppler_256x4096[threads=all]"
+"c:async_dsss_receiver::steps[search,sf=1023,3.069Mcps]" = "c:async_dsss_receiver::steps[search,sf=1023,3.069Mcps,threads=all]"
+"py:delay_doppler::test_bench_delay_doppler_256x4096_all" = "py:delay_doppler::test_bench_delay_doppler_256x4096[threads=all]"

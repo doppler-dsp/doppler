@@ -316,7 +316,8 @@ LINT_TOOLS   = conflict ruff ruff-format mdformat clang-format \
                ring-internals size-mul named-args acq-pfa-split \
                budget-windows \
                finding-citations test-all-ci changelog-fragments dup-include \
-               windows-macro-names source-fields fixed-tmp-paths
+               windows-macro-names source-fields fixed-tmp-paths \
+               bench-threads
 FORMAT_TOOLS = ruff-format ruff mdformat named-args clang-format
 
 # ruff reads its own excludes from pyproject's [tool.ruff] extend-exclude
@@ -544,6 +545,13 @@ LINT_lgamma-reentrant = $(UV) run python scripts/check_lgamma_sites.py
 # running at once; bench-ab's parallel mode runs ten, and the wfm_reader
 # bench segfaulted in five (#3640). The function is bench-ab's check too.
 LINT_fixed-tmp-paths = $(UV) run python scripts/check_fixed_tmp_paths.py
+
+# A row that runs more than one thread declares it in its params,
+# threads=<N|all>: bench-ab's parallel mode pins a pass to one CPU and finds
+# such a row by that spelling alone, and correlator's _t8 rows and the ring
+# buffer's producer thread were paired as single-threaded (#3671). Per file;
+# the per-row gap is #3672.
+LINT_bench-threads = $(UV) run python scripts/check_bench_threads.py
 
 # A header included twice in one preprocessor branch is invisible to the
 # compiler -- the include guard swallows the copy -- so nothing failed when

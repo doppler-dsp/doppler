@@ -92,7 +92,7 @@ c:boxcar::step
 c:boxcar::steps
 c:buffer::framer_feed_next[f32,in=3000,frame=1024,hop=256]
 c:buffer::framer_feed_next[f32,in=3000,frame=1024]
-c:buffer::two_thread_write_wait_consume[f32,frame=64]
+c:buffer::two_thread_write_wait_consume[f32,frame=64,threads=2]
 c:buffer::write_some_peek_consume[f32,in=3000,frame=1024,hop=256]
 c:buffer::write_some_peek_consume[f32,in=3000,frame=1024]
 c:buffer::write_wait_consume[f32,chunk=1000]

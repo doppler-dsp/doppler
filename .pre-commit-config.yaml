@@ -144,6 +144,14 @@ repos:
         language: system
         pass_filenames: false
 
+      # A row that runs more than one thread says threads=<N|all>, so
+      # bench-ab's one-CPU parallel passes can leave it unpaired (#3671).
+      - id: bench-threads
+        name: a threaded benchmark declares threads= in its rows
+        entry: make -s lint-bench-threads
+        language: system
+        pass_filenames: false
+
       # A header included twice in one #if branch: the include guard hides
       # it from the compiler, so four headers carried one (gh-2752 step 4c).
       - id: dup-include

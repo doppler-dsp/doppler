@@ -511,6 +511,29 @@ Resampler::execute[rate=1.0001,block=1024]
 This prevents collisions when multiple components export methods with
 the same name (`step`, `get`, `dump`, etc.).
 
+**A row that runs more than one thread says so in its params**, as
+`threads=<N|all>`, and no other way: `push[air,K=9,D=150,threads=4]`,
+`delay_doppler_256x4096[threads=all]`, a pytest id of `threads=all`. A row
+that names none runs one. `make bench-ab PARALLEL=1` pins each pass to one
+CPU, where a threaded row times contention rather than the change, and it
+finds such a row by this spelling alone (#3671).
+`make lint` (`lint-bench-threads`) refuses a benchmark source that starts a
+thread, or passes a thread count other than the literal 1, and records no
+row spelled `threads=`. It reads per file and sees only counts written in
+the source. So two cases are the author's to spell (#3672): a second
+threaded row in a file that already declares one, and a row threaded by its
+constructor's default (the continuous search, and the receiver that embeds
+it, ask for every online core unless `set_threads` says otherwise).
+
+**A renamed row keeps its history through `benchmarks/renames.toml`.** An
+entry maps an old family to a new one (`"c:acq" = "c:correlator"`) or one
+old row to its new name
+(`"c:correlator::op5M_U50k_t8_nc254" = "c:correlator::op5M_U50k_nc254[threads=8]"`).
+The benchmarks page, the label gate and `make bench-ab` all read a row
+through it, so a label moves to the new ID with the rename. The dated
+records under `benchmarks/levels/raw/` and `benchmarks/published/` keep the
+name each was measured under; read an old name there through the table.
+
 ### The benchmarks page reads every row through a label
 
 [The benchmarks page](../../benchmarks.md) shows each published row with a

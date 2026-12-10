@@ -435,7 +435,8 @@ main (void)
         return 1; /* a throughput for a stream that lost samples is a lie */
       }
     (void)snprintf (name, sizeof name,
-                    "two_thread_write_wait_consume[f32,frame=%d]", TWO_FRAME);
+                    "two_thread_write_wait_consume[f32,frame=%d,threads=2]",
+                    TWO_FRAME);
     dp_bench_record (&_bench, name, t_two, TWO_ROUNDS, TWO_TOTAL, "sample");
     printf ("\n  two threads, frame=%d:   %.1f ns/frame   %.0f MSa/s\n",
             TWO_FRAME,

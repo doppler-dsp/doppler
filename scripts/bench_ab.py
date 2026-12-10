@@ -243,8 +243,10 @@ def apply_renames(a: dict, b: dict, renames: dict) -> tuple:
       row A measured under a family the table renamed pairs with B's row
       of the new name;
     - ``governed`` maps each key a rename in force covers -- every renamed
-      A row, and every B row in a family some A row was renamed into -- to
-      the name A measured it under, or ``None`` for a B row A never had;
+      A row, and every B row in a family some A row's FAMILY was renamed
+      into -- to the name A measured it under, or ``None`` for a B row A
+      never had. A row entry governs its own row only, so a new row beside
+      it is NEW, as anywhere else;
     - ``problems`` names two rows of one side that the table makes one.
 
     >>> a = {"c:corr2d::x": [1.0], "c:fft::y": [1.0]}
@@ -267,7 +269,11 @@ def apply_renames(a: dict, b: dict, renames: dict) -> tuple:
             now[n] = (k, v)
             if side == "A" and n != k:
                 governed[n] = k
-                into.add(n.partition("::")[0])
+                fam = k.partition("::")[0]
+                # A family rename governs every row of the new family; a
+                # row entry (#3671) governs its own row and no other.
+                if renames.get(fam, fam) != fam:
+                    into.add(n.partition("::")[0])
         out.append({n: v for n, (_, v) in now.items()})
     for k in out[1]:
         if k.partition("::")[0] in into:
@@ -725,16 +731,21 @@ def main(argv=None) -> int:
     if gone:
         print(gone)
         return 1
-    olds = {
-        v["alias_from"].partition("::")[0]
-        for v in result.values()
-        if v.get("alias_from")
+    aliases = {
+        v["alias_from"]: k for k, v in result.items() if v.get("alias_from")
     }
-    for old in sorted(olds):
+    olds = {a.partition("::")[0] for a in aliases}
+    for old in sorted(olds & set(renames)):
         print(
             f"rename in force (benchmarks/renames.toml): A {old}::<row> "
             f"is B {renames[old]}::<row>"
         )
+    # A row entry (#3671) renames one row, not its family.
+    for a, now in sorted(aliases.items()):
+        if a.partition("::")[0] not in renames:
+            print(
+                f"rename in force (benchmarks/renames.toml): A {a} is B {now}"
+            )
     if problems:
         for p in problems:
             print(f"bench-ab: {p}")

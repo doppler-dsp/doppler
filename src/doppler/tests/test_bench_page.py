@@ -886,6 +886,74 @@ def test_the_rename_table_refuses(
     assert any(said in b for b in bad), bad
 
 
+# ── A renamed row (#3671) ──────────────────────────────────────────────────
+#
+# A row entry renames one row: `c:costas::steps_t8` became
+# `c:costas::steps[threads=8]` when threaded rows took one spelling.
+
+ROW_RENAME = '"c:costas::steps_t8" = "c:costas::steps[threads=8]"\n'
+ROW_LABEL = LABEL.replace("c:costas::steps", "c:costas::steps[threads=8]")
+
+
+def test_a_renamed_rows_history_continues_row_by_row(tmp_path: Path) -> None:
+    """Failing case: without the row entry the new name starts a history
+    of its own, and its first release reads as no data."""
+    rel = {
+        "v0.70.0": [_c("costas::steps_t8", 2e-3, 4096, {"unit": "sample"})],
+        "v0.71.0": [
+            _c("costas::steps[threads=8]", 1e-3, 4096, {"unit": "sample"})
+        ],
+    }
+    br = _load()
+    tree = _renames(_tree(tmp_path, rel, ROW_LABEL), ROW_RENAME)
+    data = br.page_data(str(tree))
+    assert [r["id"] for r in data["rows"]] == ["c:costas::steps[threads=8]"]
+    row = _row(data, "c:costas::steps[threads=8]")
+    assert all(p is not None for p in row["p"]), row["p"]
+    assert row["sl"] == 1.0
+    assert br.label_problems(str(tree)) == []
+    tree = _renames(_tree(tmp_path / "none", rel, ROW_LABEL), "")
+    row = _row(br.page_data(str(tree)), "c:costas::steps[threads=8]")
+    assert any(p is None for p in row["p"]), row["p"]
+
+
+def test_a_row_entry_follows_its_familys_rename() -> None:
+    table = {
+        "c:oldloop": "c:costas",
+        "c:costas::steps_t8": "c:costas::steps[threads=8]",
+    }
+    assert (
+        _load().canon("c:oldloop::steps_t8", table)
+        == "c:costas::steps[threads=8]"
+    )
+    assert _load().canon("c:oldloop::steps", table) == "c:costas::steps"
+
+
+@pytest.mark.parametrize(
+    ("text", "built", "said"),
+    [
+        (
+            '"c:costas::never" = "c:costas::x[threads=8]"\n',
+            ("costas",),
+            "published by no release",
+        ),
+        (ROW_RENAME, (), "built by no bench"),
+        (
+            '"c:costas::steps_t8" = "py:costas::steps[threads=8]"\n',
+            ("costas",),
+            "is not one family",
+        ),
+    ],
+)
+def test_the_rename_table_refuses_a_row_entry(
+    tmp_path: Path, text: str, built: tuple, said: str
+) -> None:
+    rel = {"v0.71.0": [_c("costas::steps_t8", 1e-3, 4096, {"unit": "sample"})]}
+    tree = _renames(_tree(tmp_path, rel, ROW_LABEL), text, built)
+    bad = _load().label_problems(str(tree))
+    assert any(said in b for b in bad), bad
+
+
 def test_a_rename_that_merges_two_rows_is_refused(tmp_path: Path) -> None:
     rel = {
         "v0.71.0": [

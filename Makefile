@@ -2118,6 +2118,7 @@ LOCAL_TARGETS = specan record-demo pool-record-write acq-surface-record \
                 container-mount-check \
                 cargo-lock-check design-pages-check wfmgen-flag-matrix \
                 gallery-scripts-check user-docs-check surface-check bench-commits-check \
+                bench-assemble \
                 spine-check \
                 nats-vendor-fresh-check \
                 ci-run ci-gates ci-run-check ci-run-uv-probe ccache-stats \
@@ -2254,6 +2255,14 @@ tests-ssot: ## Verify no C test re-defines dp_test.h's macros or loses assertion
 # shallow clone fails naming the depth. Sets that can never be fixed are in
 # scripts/.bench-commit-exempt, which only shrinks.
 BENCH_COMMIT_BASE ?= origin/main
+# A distributed release set (#3668): each group's box measured its rows, and
+# this concatenates the fragments under build/bench-runs/<ver>/<group>/. The
+# refusals are named in scripts/bench_assemble.py; nothing is written when one
+# fires.
+bench-assemble: ## Assemble a distributed release set from its groups' fragments (VERSION=)
+	@test -n "$(VERSION)" || { echo "usage: make bench-assemble VERSION=X.Y.Z"; exit 2; }
+	@$(UV) run python scripts/bench_assemble.py $(VERSION)
+
 bench-commits-check: ## Fail when a published benchmark names a commit main cannot reach
 	@$(UV) run python scripts/check_bench_commits.py --base $(BENCH_COMMIT_BASE)
 
@@ -2313,6 +2322,7 @@ bench-coverage-check: ## Verify every tested component has a benchmark that runs
 	@$(UV) run python scripts/check_bench_groups.py
 	@$(UV) run python scripts/bench_levels.py --check
 	@$(UV) run python scripts/bench_report.py --check-publish
+	@$(UV) run python scripts/bench_assemble.py --check-published
 	@$(UV) run python scripts/bench_report.py --check-labels \
 	    --base $(BENCH_LABELS_BASE)
 

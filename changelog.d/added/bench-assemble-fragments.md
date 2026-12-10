@@ -1,0 +1,1 @@
+- bench: a distributed release set is assembled from its groups' fragments, and a set is refused when its commit, groups, toolchain or rows disagree (#3668).

@@ -1544,9 +1544,10 @@ BENCH_ALLOW ?= test_bench_execute_decim_64k
 # published by mistake.
 BENCH_ARGS        ?=
 # GROUP=<name> and ROW='<row id>' select a subset (scripts/bench_select.py).
-# That script is the one code path to delete when just-buildit/just-makeit#3047
-# ships a file filter and a row filter. With neither, it runs
-# `jm bench $(BENCH_ARGS)` unchanged.
+# Components and files are positional, so jm's own filters narrow both sides.
+# A ROW still runs its whole component or file: that script is the one code
+# path to delete when just-buildit/just-makeit#3047 ships its row filter.
+# With neither GROUP nor ROW, it runs `jm bench $(BENCH_ARGS)` unchanged.
 BENCH_CMD         = BENCH_JM="$(UV) run just-makeit" \
                     $(UV) run python -u scripts/bench_select.py \
                     $(if $(GROUP),--group $(GROUP),) $(if $(ROW),--row '$(ROW)',) \

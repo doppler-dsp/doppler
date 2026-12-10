@@ -1,0 +1,1 @@
+- bench: a group's fragment carries its group, machine and toolchain, and a hostname is refused at any depth (groundwork for the distributed release run, #3668).

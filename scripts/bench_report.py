@@ -214,6 +214,81 @@ def publishable(snapshot: dict) -> dict:
     return snapshot
 
 
+#: `doppler_meta` keys a group's fragment adds to the published shape (#3668).
+#: `group` names the rows, `machine` is the box's declared label, `commit`
+#: and `toolchain` are what the assembler compares across groups.
+FRAGMENT_META_KEYS = ("group", "machine", "commit", "toolchain")
+
+
+def hostname_problems(doc, hostname=None, path="$") -> list:
+    """Paths in ``doc`` that name the measuring machine's host, at any depth.
+
+    A key ``UNPUBLISHED_MACHINE_KEYS`` names is a hostname wherever it sits,
+    and so is a string equal to this machine's hostname. The second test
+    catches a hostname stored under a key nobody named, which is how one
+    reached a public file before (#3545). Only the machine that wrote the
+    fragment knows its own name, so the check runs there, before a fragment
+    is written.
+
+    >>> hostname_problems({"a": [{"x": "box-7"}]}, hostname="box-7")
+    ["$.a[0].x: names this machine's hostname"]
+    >>> hostname_problems({"machine_info": {"node": "h"}}, hostname="zz")
+    ['$.machine_info.node: key "node" records a hostname']
+    >>> hostname_problems({"group": "box-a", "commit": "8a72c5f92"}, "box-7")
+    []
+    """
+    import socket
+
+    if hostname is None:
+        hostname = socket.gethostname()
+    out = []
+    if isinstance(doc, dict):
+        for k, v in doc.items():
+            where = f"{path}.{k}"
+            if k in UNPUBLISHED_MACHINE_KEYS or k == "hostname":
+                out.append(f'{where}: key "{k}" records a hostname')
+            out.extend(hostname_problems(v, hostname, where))
+    elif isinstance(doc, list):
+        for i, v in enumerate(doc):
+            out.extend(hostname_problems(v, hostname, f"{path}[{i}]"))
+    elif isinstance(doc, str) and len(hostname) >= 3 and doc == hostname:
+        out.append(f"{path}: names this machine's hostname")
+    return out
+
+
+def fragment_meta(
+    meta: dict, group: str, machine: str, commit: str, toolchain: dict
+) -> dict:
+    """``meta`` (a ``collect_meta`` record) with the fragment keys set.
+
+    The toolchain is the record the assembler compares across groups; a
+    difference in it is refused unless `benchmarks/machines.toml` declares
+    it (#3668). A key the record already holds is replaced, not doubled.
+
+    >>> m = fragment_meta(
+    ...     {"commit": "8a72c5f92"},
+    ...     "box-a",
+    ...     "box-a",
+    ...     "8a72c5f92",
+    ...     {"compiler": "gcc 16.2.1"},
+    ... )
+    >>> sorted(m)
+    ['commit', 'group', 'machine', 'toolchain']
+    >>> m["toolchain"]["compiler"]
+    'gcc 16.2.1'
+    """
+    out = dict(meta)
+    out.update(
+        {
+            "group": group,
+            "machine": machine,
+            "commit": commit,
+            "toolchain": dict(toolchain),
+        }
+    )
+    return out
+
+
 def published_machine_problems(root: str = ".") -> list:
     """Every published set after ``LAST_SET_WITH_NODE`` whose snapshot
     still records a key ``UNPUBLISHED_MACHINE_KEYS`` names (#3545).

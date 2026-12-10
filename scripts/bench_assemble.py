@@ -2,65 +2,84 @@
 """Assemble a distributed release set from its groups' fragments (#3668).
 
 Each box runs `make bench-interleaved VERSION=<ver> GROUP=<g>` and writes the
-published shape restricted to the rows its group owns, one directory per
-group under `build/bench-runs/<ver>/<g>/`. This script reads those
-directories and writes the four published files to
-`benchmarks/published/<ver>/`. It concatenates the `benchmarks` arrays and
-merges the meta; it converts no value.
+published shape restricted to the rows its group owns: the four files,
+`portable.json`, `portable-c.json`, `native.json` and `native-c.json`, under
+`build/bench-runs/<ver>/<g>/`. This script reads those directories and
+writes the four files to `benchmarks/published/<ver>/`. It concatenates the
+`benchmarks` arrays and merges the meta; it converts no value.
 
-It refuses, before writing anything, a set that could not be one release:
+Rows are classified by `bench_report.row_id` and owned by `bench_select.owns`,
+the one predicate a group run selects with, so a fragment and its group
+cannot disagree about a row.
 
+It refuses, before writing anything, a set that could not be one release,
+and names each refusal:
+
+- a fragment that is not a fragment (a file missing, not JSON, or its meta
+  missing `group`, `machine`, `commit` or `toolchain`);
+- a fragment whose four files disagree on `group`, `machine`, `commit` or
+  `toolchain`;
 - a mixed commit: the fragments measured different commits;
 - a missing group: a group `groups.toml` lists has no fragment;
 - a doubled group: two fragments claim the same group;
 - an unknown group: a fragment claims a group `groups.toml` does not list;
-- an undeclared toolchain difference: two groups measured on machines whose
-  toolchain differs in a key `benchmarks/machines.toml` does not declare,
-  or declares without a reason;
-- a foreign row: a fragment holds a row its group does not own.
+- an undeclared toolchain difference, or a value outside the list the
+  declaration in `benchmarks/machines.toml` allows;
+- a foreign row: a fragment holds a row its group does not own;
+- a hostname in any fragment document;
+- a published set that already exists: a release is never rewritten.
 
 Usage:  python3 scripts/bench_assemble.py <ver> [--runs DIR] [--out DIR]
-Exit 0 when the set is written; 2 on a refusal, naming each one.
+        python3 scripts/bench_assemble.py --check-published
+Exit 0 when the set is written (or the published sets are clean); 2 on a
+refusal, naming each one.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import socket
+import subprocess
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import bench_groups as bg
+import bench_report as br
+import bench_select as bs
 
 ROOT = bg.ROOT
 RUNS = ROOT / "build" / "bench-runs"
 PUBLISHED = ROOT / "benchmarks" / "published"
 MACHINES = ROOT / "benchmarks" / "machines.toml"
-#: The four files a set publishes, and the suite each holds.
-FILES = (
-    "portable.json",
-    "portable-c.json",
-    "native.json",
-    "native-c.json",
-)
+#: The four files a set publishes.
+FILES = ("portable.json", "portable-c.json", "native.json", "native-c.json")
+#: The builds a set measures; each has a Python file and a C file.
+BUILDS = ("portable", "native")
 #: The published-set method a distributed run stamps (#3668).
 METHOD = 2
+#: The `doppler_meta` keys every file of a fragment must carry.
+FRAGMENT_KEYS = ("group", "machine", "commit", "toolchain")
 
 
 def load_declared(path: Path = MACHINES) -> tuple[dict, list[str]]:
-    """The declared toolchain differences, and the refusals about the file.
+    """The declared toolchain differences and their refusals about the file.
 
-    A declaration is `[toolchain.<key>]` with a `reason`. A key declared with
-    no reason is refused: the file says why a difference is allowed, and a
-    bare key says nothing.
+    A declaration is `[toolchain.<key>]` with a `values` list (the values the
+    key may take) and a `reason`. A declaration with no reason, or with no
+    values, is refused: the file says which differences are allowed and why,
+    and a bare key says nothing.
 
     >>> import tempfile
     >>> p = Path(tempfile.mkdtemp()) / "machines.toml"
-    >>> _ = p.write_text('[toolchain.kernel]\\nreason = "M2 agrees"\\n')
+    >>> _ = p.write_text(
+    ...     '[toolchain.kernel]\\nvalues = ["7.3.7", "7.3.8"]\\n'
+    ...     'reason = "M2 agrees"\\n'
+    ... )
     >>> load_declared(p)
-    ({'kernel': 'M2 agrees'}, [])
+    ({'kernel': {'values': ['7.3.7', '7.3.8'], 'reason': 'M2 agrees'}}, [])
     """
     if not path.exists():
         return {}, []
@@ -68,54 +87,132 @@ def load_declared(path: Path = MACHINES) -> tuple[dict, list[str]]:
 
     with path.open("rb") as fh:
         doc = tomllib.load(fh)
-    declared, problems = {}, []
+    declared: dict = {}
+    problems: list[str] = []
     for key, entry in doc.get("toolchain", {}).items():
+        values = entry.get("values") or []
         reason = str(entry.get("reason", "")).strip()
+        if not values:
+            problems.append(
+                f"benchmarks/machines.toml: toolchain.{key} lists no values; "
+                "name the values the difference is allowed to take"
+            )
         if not reason:
             problems.append(
                 f"benchmarks/machines.toml: toolchain.{key} declares no "
                 "reason; say why the difference is allowed"
             )
-        else:
-            declared[key] = reason
+        if values and reason:
+            declared[key] = {"values": list(values), "reason": reason}
     return declared, problems
 
 
-def read_fragments(runs: Path, ver: str) -> dict[str, dict[str, dict]]:
-    """Every group directory's four files, read, keyed by directory name.
+def _suite(name: str) -> str:
+    """The suite a published file holds: `c` for `*-c.json`, else `python`."""
+    return "c" if name.endswith("-c.json") else "python"
 
-    >>> read_fragments(Path("/nonexistent"), "v0.90.0")
+
+def read_fragment(gdir: Path) -> tuple[dict | None, list[str]]:
+    """One group's four files, or the reasons they are not a fragment.
+
+    >>> import tempfile
+    >>> read_fragment(Path(tempfile.mkdtemp()))[0] is None
+    True
+    """
+    files: dict[str, dict] = {}
+    problems: list[str] = []
+    for name in FILES:
+        path = gdir / name
+        if not path.exists():
+            problems.append(
+                f"{gdir.name}/{name} is missing; a fragment holds all four "
+                "files"
+            )
+            continue
+        try:
+            doc = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            problems.append(f"{gdir.name}/{name} is not JSON: {exc}")
+            continue
+        meta = doc.get("doppler_meta") if isinstance(doc, dict) else None
+        if not isinstance(meta, dict):
+            problems.append(
+                f"{gdir.name}/{name} has no doppler_meta: not a fragment"
+            )
+            continue
+        absent = [k for k in FRAGMENT_KEYS if k not in meta]
+        if absent:
+            problems.append(
+                f"{gdir.name}/{name} doppler_meta has no "
+                f"{', '.join(absent)}: not a fragment"
+            )
+            continue
+        files[name] = doc
+    if problems:
+        return None, problems
+    first = files[FILES[0]]["doppler_meta"]
+    for name in FILES[1:]:
+        meta = files[name]["doppler_meta"]
+        for key in FRAGMENT_KEYS:
+            if meta[key] != first[key]:
+                problems.append(
+                    f"{gdir.name}: {name} disagrees with {FILES[0]} on "
+                    f"{key} ({meta[key]!r} against {first[key]!r})"
+                )
+    if "machine_info" not in files[FILES[0]]:
+        problems.append(f"{gdir.name}/{FILES[0]} has no machine_info")
+    return (files if not problems else None), problems
+
+
+def read_fragments(runs: Path, ver: str) -> tuple[dict, list[str]]:
+    """Every group directory's fragment, keyed by directory name, and the
+    refusals about the directories themselves.
+
+    >>> read_fragments(Path("/nonexistent"), "v0.90.0")[0]
     {}
     """
     base = runs / ver
-    out: dict[str, dict[str, dict]] = {}
     if not base.is_dir():
-        return out
+        return {}, [f"no fragments: {base} does not exist"]
+    frags: dict = {}
+    problems: list[str] = []
     for gdir in sorted(p for p in base.iterdir() if p.is_dir()):
-        out[gdir.name] = {
-            name: json.loads((gdir / name).read_text(encoding="utf-8"))
-            for name in FILES
-            if (gdir / name).exists()
-        }
-    return out
+        files, bad = read_fragment(gdir)
+        problems += bad
+        if files is not None:
+            frags[gdir.name] = files
+    return frags, problems
 
 
 def _meta(frag: dict) -> dict:
-    """The meta of any file in one fragment; a fragment shares one."""
-    return next(iter(frag.values()))["doppler_meta"]
+    """The meta of a fragment; its four files agree on it (`read_fragment`)."""
+    return frag[FILES[0]]["doppler_meta"]
+
+
+def _owned(suite: str, row: dict, group: str, groups: dict, renames) -> bool:
+    """Whether `group` owns one published row, by `bench_select.owns`.
+
+    The row's id is `bench_report.row_id`'s, the form `groups.toml`'s units
+    are matched against; `owns` takes the group's units as the keep set.
+    """
+    spec = groups["group"][group]
+    c, py = set(spec.get("c", [])), set(spec.get("py", []))
+    rid = br.row_id(suite, row)
+    return bs.owns(rid, c | py, "", c, py, renames)
 
 
 def check(
-    frags: dict[str, dict[str, dict]],
+    frags: dict[str, dict],
     groups: dict,
     declared: dict,
+    renames: dict,
+    hostname: str,
 ) -> list[str]:
     """Every refusal the fragments earn, each with its message. Empty = ok.
 
-    `groups` is the parsed `groups.toml`. Messages name the directory and
-    the group so the fix is one command, not a search.
+    `groups` is the parsed `groups.toml`; `renames` the tree's rename table.
 
-    >>> check({}, {"group": {"a": {"c": [], "py": []}}}, {})
+    >>> check({}, {"group": {"a": {"c": [], "py": []}}}, {}, {}, "box-7")
     ['group a has no fragment in build/bench-runs/<ver>/; groups.toml lists a']
     """
     problems: list[str] = []
@@ -124,9 +221,6 @@ def check(
     # One group, one fragment: a doubled group is two boxes claiming it.
     by_group: dict[str, list[str]] = {}
     for dirname, files in frags.items():
-        if not files:
-            problems.append(f"{dirname}: no published files in this fragment")
-            continue
         by_group.setdefault(_meta(files)["group"], []).append(dirname)
     for g, dirs in sorted(by_group.items()):
         if len(dirs) > 1:
@@ -147,72 +241,82 @@ def check(
             )
 
     # One commit: a set is one measurement of one tree.
-    commits = {d: _meta(f)["commit"] for d, f in frags.items() if f}
+    commits = {d: _meta(f)["commit"] for d, f in frags.items()}
     if len(set(commits.values())) > 1:
         pairs = ", ".join(
             f"{d} measured {c}" for d, c in sorted(commits.items())
         )
         problems.append(f"{pairs}: one release set measures one commit")
 
-    # Toolchain: a difference between two groups is refused unless declared.
-    tools = {d: _meta(f)["toolchain"] for d, f in frags.items() if f}
-    names = sorted(tools)
-    for i, a in enumerate(names):
-        for b in names[i + 1 :]:
-            for key in sorted(set(tools[a]) | set(tools[b])):
-                va, vb = tools[a].get(key), tools[b].get(key)
-                if va != vb and key not in declared:
-                    problems.append(
-                        f"{a} {key} {va} differs from {b} {key} {vb}; "
-                        f"declare {key} in benchmarks/machines.toml with a "
-                        "reason, or re-measure"
-                    )
+    # Toolchain: a key that differs between groups must be declared, and
+    # every value must be one the declaration allows.
+    tools = {d: _meta(f)["toolchain"] for d, f in frags.items()}
+    for key in sorted({k for t in tools.values() for k in t}):
+        values = {d: t.get(key) for d, t in sorted(tools.items())}
+        if len({repr(v) for v in values.values()}) <= 1:
+            continue
+        if key not in declared:
+            shown = ", ".join(f"{d} {key} {v}" for d, v in values.items())
+            problems.append(
+                f"toolchain {key} differs between groups ({shown}); declare "
+                f"{key} in benchmarks/machines.toml with its values and a "
+                "reason, or re-measure"
+            )
+            continue
+        allowed = declared[key]["values"]
+        for d, v in values.items():
+            if v not in allowed:
+                problems.append(
+                    f"{d} {key} {v} is outside the values "
+                    f"benchmarks/machines.toml allows for {key}: "
+                    f"{', '.join(map(str, allowed))}"
+                )
 
     # Ownership: a fragment holds only the rows its group owns.
-    for d, files in frags.items():
-        if not files:
-            continue
+    for d, files in sorted(frags.items()):
         g = _meta(files)["group"]
         if g not in listed:
             continue
-        spec = groups["group"][g]
-        c, py = set(spec.get("c", [])), set(spec.get("py", []))
         for name in FILES:
-            for row in files.get(name, {}).get("benchmarks", []):
-                suite = "c" if name.endswith("-c.json") else "py"
-                rid = _row_id(suite, row.get("name", ""))
-                if rid and bg.row_owner(rid, c, py) is None:
+            for row in files[name].get("benchmarks", []):
+                if not _owned(_suite(name), row, g, groups, renames):
                     problems.append(
-                        f"{d}/{name} holds row {rid}, which group {g} does "
-                        "not own"
+                        f"{d}/{name} holds row {row.get('name')}, which group "
+                        f"{g} does not own"
                     )
+
+    # A hostname in any fragment document, at any depth.
+    for d, files in sorted(frags.items()):
+        for name in FILES:
+            for p in br.hostname_problems(files[name], hostname):
+                problems.append(f"{d}/{name} {p}")
     return problems
 
 
-def assemble(
-    frags: dict[str, dict[str, dict]], groups: dict
-) -> dict[str, dict]:
+def assemble(frags: dict[str, dict], groups: dict) -> dict[str, dict]:
     """The four published documents, concatenated and merged.
 
-    Groups are taken in `groups.toml` order. The top-level `machine_info` is
-    the first group's (the page reads each group's machine from
-    `doppler_meta.groups`); `doppler_meta` takes the first group's record
-    minus the per-group keys, adds `method` and `groups`.
+    Groups are taken in name order, which is the order `groups.toml` lists
+    them. The top-level `machine_info` is the first group's, as a published
+    set has always carried one; every group's own `machine_info` is kept
+    under `doppler_meta.groups[g]`, with its label, commit and toolchain.
+
+    >>> assemble({}, {"group": {}})
+    {}
     """
-    order = [g for g in sorted(groups.get("group", {})) if g in _groups(frags)]
-    by_name = {_meta(frags[d])["group"]: d for d in frags if frags[d]}
-    first = frags[by_name[order[0]]]
-    meta = {
-        k: v
-        for k, v in _meta(first).items()
-        if k not in ("group", "machine", "toolchain")
-    }
+    if not frags:
+        return {}
+    by_group = {_meta(f)["group"]: f for f in frags.values()}
+    order = [g for g in sorted(groups.get("group", {})) if g in by_group]
+    first = by_group[order[0]]
+    meta = {k: v for k, v in _meta(first).items() if k not in FRAGMENT_KEYS}
     meta["method"] = METHOD
     meta["groups"] = {
         g: {
-            "machine": _meta(frags[by_name[g]])["machine"],
-            "commit": _meta(frags[by_name[g]])["commit"],
-            "toolchain": _meta(frags[by_name[g]])["toolchain"],
+            "machine": _meta(by_group[g])["machine"],
+            "commit": _meta(by_group[g])["commit"],
+            "toolchain": _meta(by_group[g])["toolchain"],
+            "machine_info": by_group[g][FILES[0]]["machine_info"],
         }
         for g in order
     }
@@ -222,109 +326,106 @@ def assemble(
         doc["benchmarks"] = [
             row
             for g in order
-            for row in frags[by_name[g]][name].get("benchmarks", [])
+            for row in by_group[g][name].get("benchmarks", [])
         ]
         doc["doppler_meta"] = meta
         out[name] = doc
     return out
 
 
-def _row_id(suite: str, name: str) -> str:
-    """A published row's id in `bench_groups`' form (`c:` or `py:` prefix).
+def refuse_existing(out: Path, ver: str) -> list[str]:
+    """A refusal when a set is already published for `ver`: never rewritten.
 
-    `suite` is `c` for a `*-c.json` file's rows and `py` for the rest.
-
-    >>> _row_id("c", "HalfbandDecimator::execute[block=1024]")
-    'c:HalfbandDecimator::execute[block=1024]'
-    >>> _row_id("py", "bench_acc_cf64::test_bench_steps[1024]")
-    'py:bench_acc_cf64::test_bench_steps[1024]'
+    >>> refuse_existing(Path("/nonexistent"), "v0.90.0")
+    []
     """
-    return f"{'c' if suite == 'c' else 'py'}:{name}"
+    dst = out / ver
+    if dst.is_dir() and any(dst.iterdir()):
+        return [
+            f"benchmarks/published/{ver}/ already holds a set; a published "
+            "set is never rewritten. Measure the next version."
+        ]
+    return []
+
+
+def _committed(root: Path, commit: str, path: str) -> str | None:
+    """A file as one commit holds it, or None when git cannot show it."""
+    shown = subprocess.run(
+        ["git", "-C", str(root), "show", f"{commit}:{path}"],
+        capture_output=True,
+        text=True,
+    )
+    return shown.stdout if shown.returncode == 0 else None
 
 
 def check_published(root: Path = ROOT) -> list[str]:
-    """Every method-2 published set's rows against its own groups record.
+    """Every method-2 published set held to its own groups record.
 
-    Each row a set holds belongs to a group in `doppler_meta.groups`, and
-    each group's row count in the portable file equals `rows` in the
-    `groups.toml` that commit recorded. A set not stamped method 2 is
-    skipped: those predate the distributed run and are not held to it.
+    Each set's rows, both builds and both suites, are each owned by one
+    group in `doppler_meta.groups`, by `bench_select.owns`. Each group's row
+    count per build equals `rows` in the `groups.toml` that set's commit
+    recorded. A set not stamped method 2 is skipped: those predate the
+    distributed run and are not held to it. Every method-2 document is
+    checked for a hostname at any depth.
 
-    The count is read from the commit's own `groups.toml`
-    (`git show <commit>:benchmarks/groups.toml`), so a tree that moved since
-    the record is named, not silently passed.
+    The counts come from `git show <commit>:benchmarks/groups.toml`, so a
+    tree that moved since the record is named, not silently passed.
     """
-    import subprocess
+    import tomllib
 
+    renames = br.read_renames(str(root))
+    hostname = socket.gethostname()
     problems: list[str] = []
-    for path in sorted((root / "benchmarks" / "published").glob("*/*.json")):
-        if path.name != "portable.json":
-            continue
-        doc = json.loads(path.read_text(encoding="utf-8"))
-        extra = path.with_name("portable-c.json")
-        c_rows = (
-            json.loads(extra.read_text(encoding="utf-8")).get("benchmarks", [])
-            if extra.exists()
-            else []
-        )
-        meta = doc.get("doppler_meta", {})
+    for path in sorted(
+        (root / "benchmarks" / "published").glob("*/portable.json")
+    ):
+        where = path.parent.name
+        docs = {
+            name: json.loads(path.with_name(name).read_text(encoding="utf-8"))
+            for name in FILES
+            if path.with_name(name).exists()
+        }
+        meta = docs.get(FILES[0], {}).get("doppler_meta", {})
         if meta.get("method") != METHOD:
             continue
-        where = path.parent.name
-        groups_meta = meta.get("groups", {})
         commit = meta.get("commit", "")
-        shown = subprocess.run(
-            [
-                "git",
-                "-C",
-                str(root),
-                "show",
-                f"{commit}:benchmarks/groups.toml",
-            ],
-            capture_output=True,
-            text=True,
-        )
-        if shown.returncode != 0:
+        raw = _committed(root, commit, "benchmarks/groups.toml")
+        if raw is None:
             problems.append(
                 f"{where}: commit {commit} has no benchmarks/groups.toml to "
                 "read the row counts from"
             )
             continue
-        import tomllib
-
-        at = tomllib.loads(shown.stdout).get("group", {})
-        counts = dict.fromkeys(groups_meta, 0)
-        rows = [("py", r) for r in doc.get("benchmarks", [])]
-        rows += [("c", r) for r in c_rows]
-        for suite, row in rows:
-            rid = _row_id(suite, row.get("name", ""))
-            owner = None
-            for g in groups_meta:
-                spec = at.get(g, {})
-                if bg.row_owner(
-                    rid, set(spec.get("c", [])), set(spec.get("py", []))
-                ):
-                    owner = g
-                    break
-            if owner is None:
-                problems.append(
-                    f"{where}: row {row.get('name')} is owned by no group "
-                    "in doppler_meta.groups"
-                )
-            else:
-                counts[owner] += 1
-        for g, n in sorted(counts.items()):
-            want = at.get(g, {}).get("rows")
-            if want is not None and n != want:
-                problems.append(
-                    f"{where}: group {g} holds {n} rows; groups.toml at "
-                    f"{commit} says {want}"
-                )
+        at = tomllib.loads(raw)
+        for name, doc in docs.items():
+            for p in br.hostname_problems(doc, hostname):
+                problems.append(f"{where}/{name} {p}")
+        for build in BUILDS:
+            counts = dict.fromkeys(meta.get("groups", {}), 0)
+            for suffix in ("", "-c"):
+                name = f"{build}{suffix}.json"
+                for row in docs.get(name, {}).get("benchmarks", []):
+                    owners = [
+                        g
+                        for g in counts
+                        if g in at.get("group", {})
+                        and _owned(_suite(name), row, g, at, renames)
+                    ]
+                    if not owners:
+                        problems.append(
+                            f"{where}/{name}: row {row.get('name')} is owned "
+                            "by no group in doppler_meta.groups"
+                        )
+                    for g in owners:
+                        counts[g] += 1
+            for g, n in sorted(counts.items()):
+                want = at.get("group", {}).get(g, {}).get("rows")
+                if want is not None and n != want:
+                    problems.append(
+                        f"{where}: {build} group {g} holds {n} rows; "
+                        f"groups.toml at {commit} says {want}"
+                    )
     return problems
-
-
-def _groups(frags: dict[str, dict[str, dict]]) -> set[str]:
-    return {_meta(f)["group"] for f in frags.values() if f}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -346,10 +447,19 @@ def main(argv: list[str] | None = None) -> int:
     if not a.version:
         ap.error("a version is required unless --check-published is given")
     ver = "v" + a.version.lstrip("v")
+
     groups = bg.load()
     declared, problems = load_declared()
-    frags = read_fragments(a.runs, ver)
-    problems += check(frags, groups, declared)
+    frags, bad = read_fragments(a.runs, ver)
+    problems += bad
+    problems += refuse_existing(a.out, ver)
+    problems += check(
+        frags,
+        groups,
+        declared,
+        br.read_renames(str(ROOT)),
+        socket.gethostname(),
+    )
     if problems:
         print("bench-assemble: refusing to publish")
         for p in problems:

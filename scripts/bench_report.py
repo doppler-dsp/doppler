@@ -224,14 +224,18 @@ def hostname_problems(doc, hostname=None, path="$") -> list:
     """Paths in ``doc`` that name the measuring machine's host, at any depth.
 
     A key ``UNPUBLISHED_MACHINE_KEYS`` names is a hostname wherever it sits,
-    and so is a string equal to this machine's hostname. The second test
-    catches a hostname stored under a key nobody named, which is how one
-    reached a public file before (#3545). Only the machine that wrote the
-    fragment knows its own name, so the check runs there, before a fragment
-    is written.
+    and so is a string that CONTAINS this machine's hostname: a ``uname -a``
+    line or a path holds it inside a longer value. The second test catches a
+    hostname stored under a key nobody named, which is how one reached a
+    public file before (#3545). Only the machine that wrote the document
+    knows its own name, so the check runs on the writer's side. Names under
+    three characters are not matched by value, since they occur in ordinary
+    text; the key test still applies to them.
 
     >>> hostname_problems({"a": [{"x": "box-7"}]}, hostname="box-7")
     ["$.a[0].x: names this machine's hostname"]
+    >>> hostname_problems({"u": "Linux box-7 6.18 x86_64"}, hostname="box-7")
+    ["$.u: names this machine's hostname"]
     >>> hostname_problems({"machine_info": {"node": "h"}}, hostname="zz")
     ['$.machine_info.node: key "node" records a hostname']
     >>> hostname_problems({"group": "box-a", "commit": "8a72c5f92"}, "box-7")
@@ -251,7 +255,7 @@ def hostname_problems(doc, hostname=None, path="$") -> list:
     elif isinstance(doc, list):
         for i, v in enumerate(doc):
             out.extend(hostname_problems(v, hostname, f"{path}[{i}]"))
-    elif isinstance(doc, str) and len(hostname) >= 3 and doc == hostname:
+    elif isinstance(doc, str) and len(hostname) >= 3 and hostname in doc:
         out.append(f"{path}: names this machine's hostname")
     return out
 

@@ -1883,3 +1883,9 @@ tier = 2
 title = "bench groups: three units with threaded rows share a box group"
 status = "open"
 why = "buffer, async_dsss_receiver and the delay-Doppler map run threads beside other units' timed rows; correlator alone is pinned exclusive"
+
+[issue.3668]
+tier = 3
+title = "bench: the distributed release run (#3649 phase 3): fragments per group, one assembler, refusals"
+status = "open"
+why = "a release is measured by one box per group; nothing yet assembles the four published files from them or refuses a mixed set"

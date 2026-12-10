@@ -199,6 +199,12 @@ def _owned(suite: str, row: dict, group: str, groups: dict, renames) -> bool:
     return bs.owns(rid, c | py, "", c, py, renames)
 
 
+#: Toolchain keys no declaration may waive. The interpreter is one per set:
+#: M0/M2 (#3649) measured every box on 3.13.13, and a mix of CPythons is not
+#: one measurement, whatever machines.toml says (the lead's decision, #3668).
+NEVER_DECLARED = frozenset({"python"})
+
+
 def check(
     frags: dict[str, dict],
     groups: dict,
@@ -252,6 +258,13 @@ def check(
     for key in sorted({k for t in tools.values() for k in t}):
         values = {d: t.get(key) for d, t in sorted(tools.items())}
         if len({repr(v) for v in values.values()}) <= 1:
+            continue
+        if key in NEVER_DECLARED:
+            shown = ", ".join(f"{d} {key} {v}" for d, v in values.items())
+            problems.append(
+                f"toolchain {key} differs between groups ({shown}): one "
+                f"{key} per set, and {key} cannot be declared away"
+            )
             continue
         if key not in declared:
             shown = ", ".join(f"{d} {key} {v}" for d, v in values.items())

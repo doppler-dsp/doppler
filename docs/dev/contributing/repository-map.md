@@ -56,6 +56,11 @@ doppler/
 │
 ├── benchmarks/                          published per-release perf snapshots (portable + native)
 │   ├── published/v<ver>/                hand-measured representative numbers (not CI)
+│   ├── labels.toml                      each published row's plain name, unit and definition
+│   ├── renames.toml                     old row or family ID to its current one
+│   ├── groups.toml                      every benchmark's group (generated: make bench-groups)
+│   ├── group_pins.toml                  hand-declared group placements, each with its reason
+│   ├── levels/raw/, levels.toml         rows that answer at two floors (table generated from raw)
 │   └── history/                         local bench scratch (git-ignored)
 │
 ├── tests/install/                       install smoke tests across package managers

@@ -4,22 +4,37 @@ description: "Running and interpreting benchmark results"
 
 # Benchmarking
 
-doppler benchmarks run through a single command — `just-makeit bench` —
-which builds the project, runs the C and Python benchmark suites, trims
-the raw per-iteration data, and writes dated JSON snapshots to
+doppler benchmarks run through a single command, `make bench`. It runs
+`just-makeit bench` at the version the project pins, which builds the
+project, runs the C and Python benchmark suites, trims the raw
+per-iteration data, and writes dated JSON snapshots to
 `benchmarks/history/`.
+
+Which target answers which question:
+
+| question                         | target                                                                   |
+| -------------------------------- | ------------------------------------------------------------------------ |
+| how fast is this tree, here, now | `make bench` (all, a `GROUP=` or a `ROW=`)                               |
+| is commit B slower than commit A | [`make bench-ab`](#comparing-two-commits-make-bench-ab)                  |
+| what does a release publish      | [`make bench-interleaved`](../release.md#2b-refresh-the-benchmarks-page) |
+| where did a pass's time go       | [the timing record](#where-the-time-in-a-pass-went)                      |
+| does a row answer at two floors  | [`make bench-levels`](#levels-the-rows-that-answer-at-two-floors)        |
 
 ______________________________________________________________________
 
 ## Quick start
 
 ```sh
-make bench                       # C + Python (delegates to just-makeit bench)
-just-makeit bench                # same thing, run directly
-just-makeit bench --c-only       # C benchmarks only
-just-makeit bench --python-only  # Python benchmarks only
-just-makeit bench --tag v1.2.3   # label the snapshot (default: UTC timestamp)
+make bench                                  # C + Python
+make bench BENCH_ARGS="--c-only"            # C benchmarks only
+make bench BENCH_ARGS="--c-only fir conv"   # these C components only
+make bench BENCH_ARGS="--python-only"       # Python benchmarks only
+make bench BENCH_ARGS="--tag v1.2.3"        # label the snapshot (default: UTC timestamp)
 ```
+
+`BENCH_ARGS` is handed to `just-makeit bench` as written. A component name
+filters the C side only, so name `--c-only` with it, or the whole Python
+suite runs beside the narrowed C snapshot.
 
 Each run prints a stats table per side — with a Δ column versus the most
 recent earlier snapshot. The Python side also gets a live `throughput`
@@ -73,14 +88,16 @@ judges none fails. `CONFIRM=` refuses a first run taken with another
 selection.
 
 `rows` and `wall_s` in `groups.toml` are generated from one recorded pass
-(`make bench-groups RECORD=build/bench-runs/<ver>-timing.json`), and the
+(`make bench-groups RECORD=build/bench-runs/v<ver>-timing.json`), and the
 `[meta]` table names the record. A GROUP run that measures a different row
 count than `rows` says so and names the regenerate command.
 
-Where the groups go on real machines: a group's machine label is neutral
-(`box-a`, `box-b`, `box-c`) and is never a hostname in a tracked file. The
-mapping from a label to a real box is a run-time argument, recorded in the
-result's `doppler_meta`; it is not wired by this change.
+Where the groups go on real machines: a group's name is its machine label,
+and the label is neutral (`box-a`, `box-b`, `box-c`). `GROUP=box-a` says
+which rows that box measures. A hostname is never written to a tracked
+file: which real box took a label is known to the person who ran it and to
+nothing committed. A release measured this way is
+[assembled from its groups' fragments](#a-release-measured-on-several-boxes).
 
 Placement is by measured cost, longest-processing-time packing, with the
 declared exceptions in `benchmarks/group_pins.toml` (each with its reason).
@@ -596,7 +613,7 @@ releases. That only works if every snapshot is measured the same way, so
 the policy is deliberately strict about *which* snapshots are kept.
 
 **The committed history is the published per-release sets.** Each release
-is measured by hand, on the same representative machine, and committed
+is measured by hand, on the same representative hardware, and committed
 under `benchmarks/published/v<ver>/` — `portable.json` / `portable-c.json`
 (the wheel's build) and `native.json` / `native-c.json`
 (`-DDOPPLER_NATIVE=ON`). The [Benchmarks](../../benchmarks.md) page is
@@ -610,14 +627,14 @@ and runs them *alternately* K times (K=5), keeping the per-benchmark best,
 so drift on the machine cannot be charged to one build. What it compares is
 the two builds of one commit, not two commits.
 
-**There is no per-PR regression gate.** There was one — a
-`perf-regression.yml` workflow that benchmarked the PR base and head on one
-runner and flagged anything past 30% — and it was removed, because it reported
-regressions whose sign reversed when the same comparison was run locally
-([#543](https://github.com/doppler-dsp/doppler/issues/543)). An advisory gate
-nobody trusts costs attention and buys nothing. To compare two commits, use
-`make bench-save` and `make bench-compare`, a two-point comparison you drive
-yourself.
+**No workflow times a PR.** A shared runner's timings reverse sign between
+runs ([#543](https://github.com/doppler-dsp/doppler/issues/543)), so a gate
+built on them could not be trusted in either direction. A performance PR is
+judged by hand on a bench box, with
+[`make bench-ab`](#comparing-two-commits-make-bench-ab): two commits,
+alternated, a verdict per row. `make bench-save` and `make bench-compare`
+remain for a quick two-point look at the Python microbenchmarks; they take
+the two snapshots minutes apart, so they settle nothing a PR is held to.
 
 **Local runs are throwaway.** Run `just-makeit bench` locally to
 spot-check a change before you push, but **do not commit the result**.
@@ -632,6 +649,101 @@ when you want a labelled local comparison between two of your own runs.
 
 In short: never commit a `benchmarks/history/` snapshot; the only committed
 numbers are a release's set under `benchmarks/published/`.
+
+### Where the time in a pass went
+
+`make bench-interleaved` and `make bench-ab` write a timing record as they
+run, under `build/bench-runs/`, beside a release run's log and exit code:
+`v<ver>-timing.json` for a release run and `ab-<A>-<B>-timing.json` for an
+A/B. It is rewritten after every pass, so a run that stops still leaves the
+passes it finished. The record names the commit (or the two), the pinned
+cpus and, for a release run, each build's wall time (`build_s`). Each pass
+has one entry in `passes`, with its number, its build or side, and:
+
+| key            | what it holds                            |
+| -------------- | ---------------------------------------- |
+| `wall_s`       | the whole `make bench` pass              |
+| `jm_build_s`   | jm's own build step inside the pass      |
+| `c_phase_s`    | first C binary to first Python file      |
+| `py_phase_s`   | first Python file to the end of the pass |
+| `c_binaries_s` | seconds per C bench binary               |
+| `py_files_s`   | seconds per Python bench file            |
+
+jm prints a line as each step starts and no durations, so a step is timed
+from its own line to the next step's line (`phase_times` in
+`scripts/bench_interleaved.py`). Two bounds follow from that. The last C
+binary's time includes jm listing the Python bench files, and the last
+Python file's includes jm writing its snapshots.
+
+The record is what `make bench-groups RECORD=<that file>` balances the
+groups from. It is a build output: nothing commits it.
+
+### A release measured on several boxes
+
+A release set can be measured by one box per group and assembled. Each
+box's result is a **fragment**: the same four files a single-box run
+publishes (`portable.json`, `portable-c.json`, `native.json`,
+`native-c.json`), holding only the rows its group owns, under
+`build/bench-runs/v<ver>/<group>/`. Each file's `doppler_meta` carries four
+keys beside the usual ones: `group`, `machine` (the group's label),
+`commit` and `toolchain`. Fragments are not committed. The published set is
+the record.
+
+```text
+make bench-assemble VERSION=<ver>
+```
+
+`scripts/bench_assemble.py` concatenates the fragments' `benchmarks` arrays
+into `benchmarks/published/v<ver>/` and merges their meta. It converts no
+value. The set it writes is stamped method 2, and its `doppler_meta.groups`
+names each group's machine label, commit and toolchain.
+
+It writes nothing, exits 2 and names each problem when the fragments could
+not be one release:
+
+| refusal                          | what it means                                                              |
+| -------------------------------- | -------------------------------------------------------------------------- |
+| not a fragment                   | a file is missing or not JSON, or its meta lacks one of the four keys      |
+| a fragment disagrees with itself | its four files differ on group, machine, commit or toolchain               |
+| mixed commit                     | two fragments measured different commits                                   |
+| missing group                    | a group `groups.toml` lists has no fragment                                |
+| doubled group                    | two fragments claim one group                                              |
+| unknown group                    | a fragment claims a group `groups.toml` does not list                      |
+| toolchain difference             | a toolchain key differs between groups and is not declared                 |
+| foreign row                      | a fragment holds a row its group does not own                              |
+| hostname                         | a fragment document has a hostname key, or a value holding this box's name |
+| already published                | `benchmarks/published/v<ver>/` holds a set: a release is never rewritten   |
+
+A row's owner is decided by `bench_select.owns`, the predicate a `GROUP=`
+run selects with, and a row is read under its current name through
+`benchmarks/renames.toml`. So a fragment and its group cannot disagree
+about a row, and a renamed row stays with the group that holds its new
+name.
+
+**A toolchain difference between boxes is declared, with a reason.** The
+declaration is a table in the hand-owned `benchmarks/machines.toml`, one
+per toolchain key that may differ, listing the values it may take:
+
+```toml
+[toolchain.kernel]
+values = ["7.3.7", "7.3.8"]
+reason = "patch releases apart; one commit measured equal on both"
+```
+
+A table with no `values` or no `reason` is refused, and so is a measured
+value the list does not hold. With no file, every difference is refused.
+
+`make lint` holds a published method-2 set to its own record
+(`bench_assemble.py --check-published`, inside `bench-coverage-check`):
+every row is owned by one group in `doppler_meta.groups`, each group's row
+count equals `rows` in the `groups.toml` of the commit the set measured,
+and no document has a hostname key at any depth. A set stamped before
+method 2 is not checked.
+
+The per-box run that writes a fragment (`make bench-interleaved` with
+`GROUP=`) is not in the tree yet (#3668). Until it is, a release is one
+box's `make bench-interleaved`, as
+[release step 2b](../release.md#2b-refresh-the-benchmarks-page) describes.
 
 ______________________________________________________________________
 

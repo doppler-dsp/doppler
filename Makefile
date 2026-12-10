@@ -5889,6 +5889,10 @@ endif
 # table the benchmarks page and the label gate read: A's c:acq::<row> is
 # judged against B's c:correlator::<row>, suffix for suffix. A renamed row
 # on one side only fails.
+# PARALLEL=1 is the other mode: A and B at the same instant on two cores of
+# one class, each row the median of its K per-pass B / A ratios against its
+# band and a 5% floor, K at least 4. PARALLEL=0 or unset is the sequential
+# mode above; any other value is an error.
 bench-groups: ## Regenerate benchmarks/groups.toml (RECORD=<timing.json>)
 ifndef RECORD
 	@echo "usage: make bench-groups RECORD=build/bench-runs/<ver>-timing.json"
@@ -5910,10 +5914,10 @@ ifndef GROUP
 endif
 	$(UV) run python scripts/balance_bench_groups.py --assign $(UNIT) $(GROUP)
 
-bench-ab: ## A/B two commits, per row min-of-K, band and verdict (A= B= [K>=3] [BUILD=])
+bench-ab: ## A/B two commits: min-of-K, or PARALLEL=1 paired medians (A= B= [K>=3, or >=4 with PARALLEL=1] [BUILD=] [PARALLEL=1])
 ifndef A
 	@echo "usage: make bench-ab A=<ref> B=<ref> [K=5] [BUILD=portable|native]"
-	@echo "       [JSON=out.json] [CONFIRM=first.json] [BENCH_ARGS=...]"
+	@echo "       [PARALLEL=1] [JSON=out.json] [CONFIRM=first.json] [BENCH_ARGS=...]"
 	@exit 2
 endif
 ifndef B
@@ -5922,7 +5926,9 @@ ifndef B
 endif
 	$(if $(or $(GROUP),$(ROW)),set -e; BENCH_ARGS="$$(BENCH_JM='$(UV) run just-makeit' $(UV) run python -u scripts/bench_select.py --print-args $(if $(GROUP),--group $(GROUP),) $(if $(ROW),--row '$(ROW)',))"; export BENCH_ARGS;,) \
 	$(UV) run python scripts/bench_ab.py $(A) $(B) $(if $(K),-k $(K),) \
-	    $(if $(BUILD),--build $(BUILD),) $(if $(JSON),--json $(JSON),) \
+	    $(if $(BUILD),--build $(BUILD),) \
+	    $(if $(filter 1,$(PARALLEL)),--parallel,$(if $(filter-out 0,$(PARALLEL)),$(error PARALLEL is 1 or 0, not '$(PARALLEL)'),)) \
+	    $(if $(JSON),--json $(JSON),) \
 	    $(if $(GROUP),--group $(GROUP),) $(if $(ROW),--row '$(ROW)',) \
 	    $(if $(CONFIRM),--confirm $(CONFIRM),)
 

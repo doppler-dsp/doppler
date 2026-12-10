@@ -35,10 +35,12 @@ Usage::
 from __future__ import annotations
 
 import argparse
+import contextlib
 import glob
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import tempfile
@@ -71,6 +73,28 @@ FLAG_RE = re.compile(
 
 def _run(cmd, cwd, **kw):
     return subprocess.run(cmd, cwd=cwd, text=True, **kw)
+
+
+def _run_own_session(cmd, cwd):
+    """`_run` with stdout dropped and stderr kept, in the child's own
+    session: anything raised while it waits kills the whole session (the
+    child and every process below it), waits for it, then re-raises."""
+    proc = subprocess.Popen(
+        cmd,
+        cwd=cwd,
+        text=True,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        start_new_session=True,
+    )
+    try:
+        _, err = proc.communicate()
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.killpg(proc.pid, signal.SIGKILL)
+        proc.wait()
+        raise
+    return subprocess.CompletedProcess(cmd, proc.returncode, "", err)
 
 
 def bench_args_set(environ=None) -> str:
@@ -288,13 +312,22 @@ def _prune_empty(path: str, root: str) -> None:
         path = os.path.dirname(path)
 
 
-def _remove_worktrees(wts):
+def _remove_worktrees(wts, own_session=False):
+    """Remove every worktree in ``wts``; the paths still on disk after.
+
+    ``own_session`` runs each ``git worktree remove`` in its own session,
+    out of the terminal's foreground group, so a Ctrl-C typed while it runs
+    reaches bench-ab (which holds it) and not git. A path that remains is
+    returned rather than raised: the caller names it.
+    """
     for wt in wts.values():
         _run(
             ["git", "worktree", "remove", "--force", wt],
             REPO,
             capture_output=True,
+            start_new_session=own_session,
         )
+    return [wt for wt in wts.values() if os.path.exists(wt)]
 
 
 def _build_info(worktree):
@@ -319,13 +352,18 @@ def _build_info(worktree):
     return compiler, " ".join(dict.fromkeys(FLAG_RE.findall(cmd)))
 
 
-def setup_worktree(build, commit, wt=None, cmake_args=None):
+def setup_worktree(build, commit, wt=None, cmake_args=None, own_session=False):
     """Check `commit` out into a throwaway worktree and build it.
 
     `build` names the flags (`BUILD_ARGS`) unless `cmake_args` gives them,
     and the worktree is `/tmp/doppler-bench-<build>` unless `wt` names
     another -- bench_ab.py builds two commits at one set of flags, so it
     passes both. Returns the worktree path.
+
+    ``own_session`` runs the build in its own session and, if anything
+    interrupts the wait (bench-ab's `StopSignalError`), kills that whole
+    session before re-raising: `make` and every compiler below it, not
+    the direct child alone, which is all `subprocess.run` kills.
     """
     wt = wt or f"/tmp/doppler-bench-{build}"
     args = BUILD_ARGS[build] if cmake_args is None else cmake_args
@@ -339,12 +377,11 @@ def setup_worktree(build, commit, wt=None, cmake_args=None):
         capture_output=True,
     )
     print(f"[{build}] building in {wt} ...", flush=True)
-    r = _run(
-        ["make", "pyext", "CMAKE_ARGS=" + " ".join(args)],
-        wt,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.PIPE,
-    )
+    cmd = ["make", "pyext", "CMAKE_ARGS=" + " ".join(args)]
+    if own_session:
+        r = _run_own_session(cmd, wt)
+    else:
+        r = _run(cmd, wt, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     if r.returncode != 0:
         # The worktree is this call's to remove: a caller that never got
         # its path back cannot (#2771), and the build's stderr is the one
@@ -441,16 +478,28 @@ def timing_path(name: str) -> str:
 
 
 def write_timing(path: str, record: dict) -> None:
-    """Write a timing record, creating its directory. Rewritten after every
-    pass, so an interrupted run still leaves what it measured."""
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+    """Write a JSON record, newline-terminated, creating its directory.
+
+    The timing record is rewritten after every pass, so an interrupted run
+    still leaves what it measured; bench-ab writes its run record here too.
+    A bare file name (``JSON=run.json``) has no directory to make.
+    """
+    if os.path.dirname(path):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w") as fh:
         json.dump(record, fh, indent=1)
         fh.write("\n")
 
 
-def _timed_make_bench(wt, cpus):
-    """Run ``make bench`` in ``wt``; return (returncode, stderr, stamps).
+def _timed_make_bench(argv, wt, cpus, on_start=None):
+    """Run ``argv``, a ``make bench`` line, in ``wt``.
+
+    Returns (returncode, stderr, stamps).
+
+    ``on_start(pid)``, when given, is called as soon as the child exists, so
+    a caller that runs passes side by side can stop one by its pid: the
+    child then leads its own session (``start_new_session``), so killing
+    that group takes its ``make`` and every benchmark below it.
 
     stdout is read line by line as jm prints it, each line stamped with
     the moment it arrived, and the stamps are what `phase_times` reads.
@@ -461,20 +510,18 @@ def _timed_make_bench(wt, cpus):
     stamps = []
     with tempfile.TemporaryFile("w+") as err:
         proc = subprocess.Popen(
-            # GROUP= and ROW= are cleared: bench-ab's own GROUP/ROW reach
-            # this make as command-line variables, and would route the
-            # worktree's `make bench` through bench_select, which refuses a
-            # binary that runs several rows. The pass is the plain suite
-            # (BENCH_ARGS narrows it); the selection is judged afterwards.
-            ["make", "bench", "GROUP=", "ROW="],
+            argv,
             cwd=wt,
             text=True,
             stdout=subprocess.PIPE,
             stderr=err,
+            start_new_session=on_start is not None,
             preexec_fn=(lambda: os.sched_setaffinity(0, cpus))
             if cpus
             else None,
         )
+        if on_start is not None:
+            on_start(proc.pid)
         for line in proc.stdout:
             stamps.append((time.monotonic(), line.rstrip("\n")))
         rc = proc.wait()
@@ -482,7 +529,7 @@ def _timed_make_bench(wt, cpus):
         return rc, err.read(), stamps
 
 
-def bench_once(wt, cpus=None, timing=None):
+def bench_once(wt, cpus=None, tag=None, on_start=None, timing=None):
     """Run the suite once in the worktree; return (python_json, c_json).
 
     ``timing``, when a dict, is filled with `phase_times` for this pass,
@@ -505,8 +552,19 @@ def bench_once(wt, cpus=None, timing=None):
     # slack covers a filesystem that keeps whole-second mtimes; a pass
     # takes far longer than that, so the last pass's file stays older.
     since = time.time() - 1.0
+    # A tagged pass names its own snapshot (`jm bench --tag`), so passes that
+    # share one worktree cannot find each other's files by mtime (#2771).
+    # GROUP= and ROW= are cleared: bench-ab's own GROUP/ROW reach this make
+    # as command-line variables, and would route the worktree's `make bench`
+    # through bench_select, which refuses a binary that runs several rows.
+    # The pass is the plain suite (BENCH_ARGS narrows it); the selection is
+    # judged afterwards. Every pass goes through here, tagged or not.
+    argv = ["make", "bench", "GROUP=", "ROW="]
+    if tag is not None:
+        args = " ".join(x for x in (bench_args_set(), f"--tag {tag}") if x)
+        argv.append(f"BENCH_ARGS={args}")
     started = time.monotonic()
-    rc, stderr, stamps = _timed_make_bench(wt, cpus)
+    rc, stderr, stamps = _timed_make_bench(argv, wt, cpus, on_start)
     ended = time.monotonic()
     if timing is not None:
         timing.update(phase_times(stamps, started, ended))
@@ -523,16 +581,45 @@ def bench_once(wt, cpus=None, timing=None):
             f"bench-interleaved: `make bench` failed in {wt} "
             f"(exit {rc}); its stderr and the tail of its stdout are above"
         )
-    py, c = fresh_snapshots(
-        os.path.join(wt, "benchmarks", "history"),
-        since,
-        python_only="--python-only" in bench_args_set().split(),
-    )
+    hist = os.path.join(wt, "benchmarks", "history")
+    python_only = "--python-only" in bench_args_set().split()
+    if tag is None:
+        py, c = fresh_snapshots(hist, since, python_only=python_only)
+    else:
+        py, c = snapshots_for_tag(hist, tag, python_only=python_only)
     empty = {"benchmarks": []}
     return (
         json.load(open(py)) if py else empty,
         json.load(open(c)) if c else empty,
     )
+
+
+def snapshots_for_tag(hist: str, tag: str, python_only: bool = False):
+    """(python_path or None, c_path or None) of the pass tagged `tag`.
+
+    jm writes a tagged pass to ``<tag>.json`` (Python) and ``<tag>-c.json``
+    (C) under `hist`, so the pass is found by NAME: no mtime, so no other
+    pass in the same worktree can be taken for it. A snapshot the tag names
+    but that is missing is refused, never guessed at; a pass that wrote no
+    C snapshot is refused unless `python_only`.
+
+    >>> import tempfile
+    >>> d = tempfile.mkdtemp()
+    >>> _ = open(os.path.join(d, "pass00-c.json"), "w").close()
+    >>> snapshots_for_tag(d, "pass00")[0] is None
+    True
+    """
+    py = os.path.join(hist, f"{tag}.json")
+    cj = os.path.join(hist, f"{tag}-c.json")
+    py = py if os.path.exists(py) else None
+    cj = cj if os.path.exists(cj) else None
+    if py is None and cj is None:
+        raise SystemExit(f"bench-interleaved: tag {tag} wrote no snapshot")
+    if cj is None and not python_only:
+        raise SystemExit(
+            f"bench-interleaved: tag {tag} wrote no C snapshot under {hist}"
+        )
+    return py, cj
 
 
 def fresh_snapshots(hist: str, since: float, python_only: bool = False):

@@ -26,9 +26,13 @@ its own TSV) has none to declare. A source CAN run threads when its code:
   ``.threads = 1``). ``0`` means every core, so it counts.
 
 Such a source must record at least one row spelled ``threads=`` (a string
-literal holding it). Every ``threads=`` in a string literal must be
-followed by a count, ``all`` or a format (``%d``, ``{``), so a misspelling
-is refused too. No allowlist.
+literal holding it). Every ``threads=`` in such a literal must be the one
+param `THREADS_PARAM` reads -- after ``[``, ``,`` or pytest's ``-``, a
+count, ``all`` or a format (a printf ``%d`` in C, an f-string field in
+Python), then ``]``, ``,`` or ``-`` -- so a
+misspelling such as ``[air, threads=4]`` is refused too. bench_ab.py
+imports `THREADS_PARAM` from here, so what this gate accepts and what
+bench-ab reads are one regex. No allowlist.
 
 What it cannot see: a NEW threaded row added to a source that already
 declares one, since the check is per file. That gap is #3672, with a
@@ -77,7 +81,62 @@ C_ONE = re.compile(
 #: docstring's "(nthreads=0)" is not one.
 C_DECLARED = re.compile(r"\[[^\]]*\bthreads=")
 DECLARED = re.compile(r"\bthreads=")
-WELL_FORMED = re.compile(r"threads=(\d+|all|%[a-z]*[dius]|\{)")
+
+
+def _threads_param(count: str) -> re.Pattern[str]:
+    """``threads=<count>`` as one param of a row name's bracketed part."""
+    return re.compile(rf"(?<=[\[,-])threads=({count})(?=[\],-])")
+
+
+#: The one spelling a row declares its thread count in (#3671), as the
+#: rendered row name carries it: one param, after ``[`` or ``,`` (or ``-``,
+#: which pytest puts between two parametrize ids), then ``]``, ``,`` or
+#: ``-``. bench_ab.py reads a row's count with this regex, and the gate
+#: holds every declaration to it, so the two cannot disagree.
+THREADS_PARAM = _threads_param(r"\d+|all")
+
+#: The same param as a C literal may spell it, the count a printf format.
+C_THREADS_PARAM = _threads_param(r"\d+|all|%[a-z]*[dius]")
+
+#: A bare f-string field (``{n}``) as `_py_strings` reads it: a NUL, which
+#: no benchmark id holds, so a plain ``"threads={n}"`` (its ``f``
+#: forgotten) or ``"threads=%d"`` is never mistaken for one. Those render
+#: unformatted, and `THREADS_PARAM` would read the row as one thread. A
+#: source literal can hold a NUL (``"threads=\x00"``), and the gate would
+#: take it; no benchmark writes one.
+F_FIELD = "\x00"
+
+#: A field with a conversion or a format spec (``{n!r}``, ``{n:.1f}``):
+#: it can render other than a count (``'all'``, ``4.0``), which
+#: `THREADS_PARAM` reads as one thread, so `PY_THREADS_PARAM` refuses it.
+F_SPEC = "\x01"
+
+#: The param as a Python id may spell it: a count, ``all``, or the count as
+#: a bare f-string field, the one format the gate can see renders a count.
+PY_THREADS_PARAM = _threads_param(rf"\d+|all|{F_FIELD}")
+
+
+def _field(v: ast.FormattedValue) -> str:
+    """`F_FIELD` for a bare field, `F_SPEC` for one with a conversion or a
+    format spec."""
+    bare = v.conversion == -1 and v.format_spec is None
+    return F_FIELD if bare else F_SPEC
+
+
+def _py_strings(node: ast.AST):
+    """Every string literal under ``node``, an f-string as one string with
+    each field read as `F_FIELD` or `F_SPEC` (see `_field`)."""
+    if isinstance(node, ast.JoinedStr):
+        yield "".join(
+            v.value if isinstance(v, ast.Constant) else _field(v)
+            for v in node.values
+        )
+    elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+        yield node.value
+    else:
+        for child in ast.iter_child_nodes(node):
+            yield from _py_strings(child)
+
 
 #: Python callables that start a thread.
 PY_START = {"Thread", "ThreadPoolExecutor", "ProcessPoolExecutor"}
@@ -121,7 +180,10 @@ def _c_problem(text: str) -> str | None:
     starts = bool(C_START.search(code))
     counted = bool(COUNT_NAME.search(C_ONE.sub(" ", code)))
     return _verdict(
-        starts or counted, [s for s in strings if C_DECLARED.search(s)]
+        starts or counted,
+        [s for s in strings if C_DECLARED.search(s)],
+        C_THREADS_PARAM,
+        "threads=<N|all> or its count as a printf format",
     )
 
 
@@ -132,11 +194,10 @@ def _is_one(node: ast.AST) -> bool:
 def _py_problem(text: str) -> str | None:
     tree = ast.parse(text)
     ids = [
-        c.value
+        text
         for n in ast.walk(tree)
         if isinstance(n, ast.keyword) and n.arg in ("ids", "id")
-        for c in ast.walk(n.value)
-        if isinstance(c, ast.Constant) and isinstance(c.value, str)
+        for text in _py_strings(n.value)
     ]
     runs = False
     for n in ast.walk(tree):
@@ -162,18 +223,32 @@ def _py_problem(text: str) -> str | None:
             ident = n.id if isinstance(n, ast.Name) else n.attr
             if "threads" in ident and "set_threads" not in ident:
                 runs = True
-    return _verdict(runs, [s for s in ids if DECLARED.search(s)])
+    # pytest renders an id inside the brackets of the test's name, so it is
+    # checked as that name would read it.
+    return _verdict(
+        runs,
+        [f"[{s}]" for s in ids if DECLARED.search(s)],
+        PY_THREADS_PARAM,
+        'threads=<N|all>, or an f-string such as f"threads={n}"',
+    )
 
 
-def _verdict(runs: bool, decls: list[str]) -> str | None:
+def _verdict(
+    runs: bool, decls: list[str], param: re.Pattern[str], spelling: str
+) -> str | None:
     """Why a source fails, or None: it runs threads and declares no row,
-    or it spells a declaration wrong. ``decls`` are the row names (or
-    their params) that hold ``threads=``."""
+    or it spells a declaration other than as ``param`` reads it. ``decls``
+    are the row names (or bracketed ids) that hold ``threads=``;
+    ``spelling`` is what the refusal tells the author to write."""
     for s in decls:
         for m in DECLARED.finditer(s):
-            if not WELL_FORMED.match(s, m.start()):
+            if not param.match(s, m.start()):
+                shown = s.replace(F_FIELD, "{...}").replace(
+                    F_SPEC, "{...!/:...}"
+                )
                 return (
-                    f"`{s}` spells threads= without a count, `all` or a format"
+                    f"`{shown}` spells threads= other than as one param: "
+                    f"write {spelling}, after [ , or - and before ] , or -"
                 )
     if runs and not decls:
         return (

@@ -99,8 +99,8 @@ def test_confirm_refuses_a_first_run_of_another_selection() -> None:
         "build": "portable",
         "selection": {"group": "box-c", "row": ""},
     }
-    box_a = ("x", "y", "portable", {"group": "box-a", "row": ""})
-    box_c = ("x", "y", "portable", {"group": "box-c", "row": ""})
+    box_a = ("x", "y", "portable", {"group": "box-a", "row": ""}, "sequential")
+    box_c = ("x", "y", "portable", {"group": "box-c", "row": ""}, "sequential")
     assert not ab.same_run(prior, box_a)
     assert ab.same_run(prior, box_c)
 
@@ -109,10 +109,33 @@ def test_confirm_refuses_a_whole_suite_first_run_for_a_selection() -> None:
     """A JSON written before selections existed was a whole-suite run; it
     cannot confirm a row of a group."""
     prior = {"a": "x", "b": "y", "build": "portable"}
-    assert ab.same_run(prior, ("x", "y", "portable", {"group": "", "row": ""}))
-    assert not ab.same_run(
-        prior, ("x", "y", "portable", {"group": "box-c", "row": ""})
+    assert ab.same_run(
+        prior, ("x", "y", "portable", {"group": "", "row": ""}, "sequential")
     )
+    assert not ab.same_run(
+        prior,
+        ("x", "y", "portable", {"group": "box-c", "row": ""}, "sequential"),
+    )
+
+
+def test_confirm_refuses_a_first_run_of_the_other_mode() -> None:
+    """The failing case: a sequential first run is not evidence about a
+    parallel rerun of the same pair, build and selection (a min over passes
+    against a median of paired ratios). Mode is part of the one key."""
+    sel = {"group": "box-c", "row": ""}
+    prior = {
+        "a": "x",
+        "b": "y",
+        "build": "portable",
+        "selection": sel,
+        "mode": "sequential",
+    }
+    assert not ab.same_run(prior, ("x", "y", "portable", sel, "parallel"))
+    assert ab.same_run(prior, ("x", "y", "portable", sel, "sequential"))
+    # A JSON from before the mode existed was a sequential run.
+    del prior["mode"]
+    assert not ab.same_run(prior, ("x", "y", "portable", sel, "parallel"))
+    assert ab.same_run(prior, ("x", "y", "portable", sel, "sequential"))
 
 
 def test_the_selection_is_read_from_the_group_table() -> None:

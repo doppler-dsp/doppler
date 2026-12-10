@@ -852,6 +852,159 @@ A pair against an older base, such as the start of a multi-PR step, shows
 the step's total effect. That is a characterization for the changelog, and
 it gates nothing.
 
+#### `PARALLEL=1`: A and B at the same instant
+
+The sequential run alternates A and B, so each side is measured minutes
+apart from the other. A relative time (B / A) is only as good as the two
+sides' shared conditions, so `PARALLEL=1` runs them at the same time:
+
+```text
+make bench-ab A=origin/main B=HEAD K=5 PARALLEL=1
+```
+
+- **Pairs within one core class.** The machine's core classes are read from
+    cpufreq (`bench_report.cpu_classes`). Within each class the physical cores
+    are taken two at a time, one logical CPU each, and the sibling of each core
+    is left idle. A pair never straddles two classes: a Zen 5 core against a
+    Zen 5c one is a gap no swap cancels. A pass runs A on one core of its pair
+    and B on the other, and the orientation alternates by wave and pair, so
+    the low CPU of a class (which takes the interrupts) is not always A's.
+
+- **Two builds, one per commit.** Each checkout is built once, unpinned,
+    before the first timed pass. Every pass runs in its side's tree under its
+    own snapshot tag (`jm bench --tag`), and its snapshot is found by that
+    name, never by mtime.
+
+- **The proof of one build.** The run records every file under each built
+    tree (size and mtime) after the up-front build, and again after the last
+    pass. Snapshots and Python caches are excluded, since a pass writes them.
+    A build output that moved, appeared or vanished refuses the run and names
+    the file. The proof is this mode's: a sequential run takes none.
+    **The depend-scan exception.** Each pass runs `cmake --build` (jm bench
+    does this on every call, and jm has no run-only option), and CMake
+    rewrites its dependency-scan state, `compiler_depend.make` and
+    `compiler_depend.internal` under each `CMakeFiles/<target>.dir`, even when
+    it compiles nothing. Those two names are counted apart as "depend-scan
+    file(s) rewritten" and do not refuse. Every object, library and
+    executable stays under the strict rule. On a K = 5 null at 10478e7a6
+    the scan files were 2380 of 20437 tracked files, and every file that
+    moved.
+    A refused run still writes its JSON with `"refused": true`, the moved
+    files, and every pass it measured, and renders no verdict table.
+
+- **The paired verdict.** Each pass gives one B / A ratio per row. The
+    row's value is the median of its K ratios, its band the spread of them with
+    the lowest and highest dropped, and its verdict is SLOWER or FASTER when
+    the median is further from 1 than the larger of the band and `PAIRED_FLOOR`.
+    K is at least 4, so there is always an outlier pass to drop; at K = 3 one
+    outlier would be the band, and `[1.5, 1.5, 3.0]` would read as a TIE.
+    Each core class's own median is printed beside it, so a change that helps
+    one core type and hurts the other is visible. A row paired in fewer than K
+    passes is a named problem that fails the run, after the table (whose `n`
+    column shows the short row) and the JSON are written.
+
+- **Why a median of paired ratios, not a min.** The sequential verdict takes
+    each side's fastest pass, so one fast pass on one side sets the row. The
+    confirm of `c:wfm_writer::raw ci16 (quantise)` shows it: A's five passes
+    were 395.079, 317.993, 421.360, 395.259 and 395.128 us, and A's min of
+    317.993 us, one pass, read against B's min of 400.187 us as SLOWER at
+    1.258. The rerun's A min was 395.559 us and B's 395.127 us, a TIE at 0.999.
+    A paired ratio is taken within one pass, so a fast pass on one side is
+    one ratio among K and the median does not move with it.
+
+- **What the mode is for, and what it is not.** The parallel mode is a
+    read of about 20 minutes whose floor is a hard 5% (`PAIRED_FLOOR`): no
+    smaller shift is reported, however tight a row's band. It is
+    not a replacement for the sequential gate on a performance PR, which
+    resolves about 1%. The two nulls (A = B on identical code) side by side:
+
+    | Null (identical code), K = 5             | Rows       | SLOWER | FASTER | Floor |
+    | ---------------------------------------- | ---------- | ------ | ------ | ----- |
+    | Sequential, 11 and 16 of about 884       | about 884  | 11     | 16     | 1%    |
+    | Parallel `ab-par-null3`, A = B 1872ca682 | 949 paired | 4      | 0      | 0.05  |
+    | Parallel `ab-par-null4`, A = B b25a51ed9 | 954 paired | 5      | 6      | 0.05  |
+    | Parallel `ab-par-null5`, A = B 1872ca682 | 949 paired | 2      | 3      | 0.05  |
+
+    The parallel counts are each run's single-CPU paired rows; its 29
+    threaded rows are excluded (below).
+
+- **The floor is policy.** `PAIRED_FLOOR` is 0.05: the smallest shift
+    parallel mode reports, by the rule that a bench shift under 5% is recorded,
+    not chased, unless a bug is suspected (#3104). A smaller shift needs the
+    sequential mode, whose floor is 1%. The floor is not fitted to a null; the
+    three parallel nulls above characterize it. At 0.05 they flag 4, 11 and 5
+    rows, on 20 different rows, and no row is flagged in two runs. One run's
+    flag is therefore noise until a `CONFIRM=` rerun flags it again, and that
+    rerun, not the floor, is what keeps single-run noise from failing a
+    comparison. The per-row lists are
+    [on #3638](https://github.com/doppler-dsp/doppler/pull/3638#issuecomment-7581140419),
+    and the counts above are
+    [their recount](https://github.com/doppler-dsp/doppler/pull/3638#issuecomment-7584437162)
+    with every row read under its current name.
+
+- **Multi-threaded rows are not paired.** A row whose name declares
+    `threads=<N|all>` with any count but 1 (`all` and `0` are every online
+    core) is timed on one CPU here, so it measures contention. The count is
+    read from the row's name with the regex `make lint`
+    (`lint-bench-threads`) holds declarations to (#3671); the snapshot
+    keeps no other record of it. The gate reads per file, so a second
+    threaded row in a file that already declares one is not caught
+    (#3672). Such a row is listed as `UNPAIRED-THREADS`, and it is
+    excluded from the verdict and from the run's failures, unless every
+    row judged is threaded or ran on one side only: then nothing was
+    paired, the run prints how many rows are threaded and how many ran on
+    one side only, and exits 1. Each null holds 29: the async DSSS pool's 18
+    (`threads=4` 14, `threads=10` 2, `threads=16` 2), correlator's 8, the
+    ring buffer's producer row, the receiver's search and the Python
+    delay-Doppler map. `threads=1` stays paired.
+
+- **What K buys.** K is the number of ratios each row gets. With P pairs
+    the passes run in waves of P, and `pair_schedule` swaps every pair's sides
+    from one wave to the next, so a pair's core bias falls on A and B in
+    turn (K at most P is one wave, which never swaps). The median and the
+    band are taken over those K ratios, the band after dropping one at
+    each end; the 5% floor does not depend on K, it is policy.
+
+- **Shared L3 within a pair.** Two pairs can share a cache complex, so one
+    pair's load reaches another's. This is symmetric within a pair. It is not
+    measured apart: the parallel nulls include it in what they flag.
+
+- **A benchmark that writes a fixed path outside its tree.** Concurrent
+    passes share the filesystem, so a benchmark that writes a fixed name
+    under `/tmp` collides with its own copies (#3640).
+    `make lint-fixed-tmp-paths` refuses such a literal in the tree, and
+    `PARALLEL=1` runs the same check on each side's commit before
+    building, so an older A that predates the gate is refused with the file
+    named. Shapes the scan does not see are #3675.
+
+- **A failed pass stops its wave.** The first failed pass kills the other
+    passes of its wave by pid (each runs in its own session, so its whole
+    `make` tree goes), and the run exits naming the failed pass, its side
+    and CPU. No JSON is written: a run with a missing pass is not a result.
+    Ctrl-C, SIGTERM and SIGHUP do the same to every build and pass still
+    running (each leads its own session, which never receives them), remove
+    every worktree made so far, and exit 128 plus the signal's number. A
+    worktree the removal could not take is named, not reported removed. A
+    second signal does not cut that cleanup short (the removal runs outside
+    the terminal's process group too), and a signal ignored when the run
+    started stays ignored, so `nohup make bench-ab PARALLEL=1 &` outlives
+    its SSH session as a sequential run does. `Ctrl-\` (SIGQUIT) is not held:
+    it ends bench-ab at once and may leave its builds and passes running in
+    their own sessions (each writes to a pipe bench-ab no longer reads, so
+    it may die at its next write), and its worktrees in place. `PARALLEL=1` refuses, by name and before any build,
+    on a platform without `os.killpg`, sessions or `sched_setaffinity`. `git worktree list`
+    names the worktrees (`doppler-bench-ab-<side>-…`), and
+    `ls -l /proc/*/cwd 2>/dev/null | grep doppler-bench-ab-` the processes
+    still running in them.
+
+- **A container cannot run it.** A machine or container without cpufreq has
+    no core classes to pair within, and `PARALLEL=1` refuses with that as the
+    reason. Use the sequential mode there.
+
+A confirm run (`CONFIRM=`) must use its first run's mode: a parallel verdict
+is a median of paired ratios and a sequential one is a min over passes, so
+the two are refused against each other.
+
 ## Levels: the rows that answer at two floors
 
 Some rows read a different floor per process: one start's minimum lands at

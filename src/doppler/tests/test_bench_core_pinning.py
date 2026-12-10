@@ -397,7 +397,9 @@ def test_a_failed_bench_run_replays_its_stderr(tmp_path, monkeypatch, capsys):
     # The make's stderr is read from a file by _timed_make_bench; a failed
     # run hands it back, and bench_once must replay it.
     monkeypatch.setattr(
-        inter, "_timed_make_bench", lambda wt, cpus: (2, why, [])
+        inter,
+        "_timed_make_bench",
+        lambda argv, wt, cpus, on_start=None: (2, why, []),
     )
     with pytest.raises(SystemExit, match=r"`make bench` failed .*exit 2"):
         inter.bench_once(str(tmp_path))

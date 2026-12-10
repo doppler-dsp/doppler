@@ -40,18 +40,21 @@ class _LaunchedError(Exception):
     """Raised by the fake Popen, which records the argv and stops there."""
 
 
+@pytest.mark.parametrize("tag", [None, "pass00"])
 def test_the_inner_make_bench_clears_the_selection(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, tag: str | None
 ) -> None:
+    """bench_once builds the one argv every pass runs, sequential (untagged)
+    and parallel (tagged): both must clear GROUP= and ROW=."""
     seen: list[list[str]] = []
 
-    def fake_popen(argv, **kwargs):
+    def fake_timed(argv, wt, cpus, on_start=None):
         seen.append(list(argv))
         raise _LaunchedError
 
-    monkeypatch.setattr(bi.subprocess, "Popen", fake_popen)
+    monkeypatch.setattr(bi, "_timed_make_bench", fake_timed)
     with pytest.raises(_LaunchedError):
-        bi._timed_make_bench(".", None)
+        bi.bench_once(".", tag=tag)
     (argv,) = seen
     assert argv[:2] == ["make", "bench"]
     assert "GROUP=" in argv and "ROW=" in argv
@@ -65,7 +68,9 @@ def test_a_failed_pass_replays_the_error_its_child_printed_on_stdout(
     lost and the message said "its stderr is above"."""
     stdout = [(0.0, "build ok"), (0.1, "bench-select: ROW=x produced 2 rows")]
     monkeypatch.setattr(
-        bi, "_timed_make_bench", lambda wt, cpus: (2, "", stdout)
+        bi,
+        "_timed_make_bench",
+        lambda argv, wt, cpus, on_start=None: (2, "", stdout),
     )
     with pytest.raises(SystemExit):
         bi.bench_once("/nowhere")

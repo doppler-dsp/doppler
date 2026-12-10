@@ -199,9 +199,9 @@ def _owned(suite: str, row: dict, group: str, groups: dict, renames) -> bool:
     return bs.owns(rid, c | py, "", c, py, renames)
 
 
-#: Toolchain keys no declaration may waive. The interpreter is one per set:
-#: M0/M2 (#3649) measured every box on 3.13.13, and a mix of CPythons is not
-#: one measurement, whatever machines.toml says (the lead's decision, #3668).
+#: Toolchain keys no declaration may waive. The interpreter is one per set: a
+#: mix of CPythons is not one measurement, so no machines.toml entry can allow
+#: it.
 NEVER_DECLARED = frozenset({"python"})
 
 

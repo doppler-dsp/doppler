@@ -60,7 +60,7 @@ from bench_report import (
     publishable,
     python_identity,
 )
-from bench_select import is_python_only
+from bench_select import is_python_only, selection
 from check_bench_commits import verdict
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -826,13 +826,17 @@ def main() -> int:
         ap.error("a version is required unless --preflight is given")
     ver = "v" + a.version.lstrip("v")
     if a.group:
-        if a.group not in bg.load()["group"]:
-            print(f"bench-interleaved: no group '{a.group}' in groups.toml")
+        # Refused here, before any build: an empty group would otherwise reach
+        # jm with no filter and measure the whole suite under this group.
+        sel = selection(a.group, "", bg.load())
+        if sel is None:
             return 2
-        # A fragment left by an earlier run is stale the moment this run
-        # starts: a failed run writes nothing, so it must not leave the old
-        # four files where the assembler would read them as this run's.
-        clear_fragment(os.path.join(REPO, "build", "bench-runs", ver, a.group))
+        if not (sel[0] or sel[1]):
+            print(
+                f"bench-interleaved: group '{a.group}' selects no rows; "
+                "nothing to measure"
+            )
+            return 2
 
     # A release is measured over the WHOLE suite: refuse a filter before any
     # building, rather than publish a partial set as if it were complete.
@@ -899,6 +903,12 @@ def main() -> int:
             print(f"bench-interleaved: {refusal}")
             _remove_worktrees(wts)
             return 2
+    # A fragment left by an earlier run is stale once this run commits to
+    # measuring. Cleared here, after every refusal, so a refused launch
+    # leaves the earlier fragment in place; a run that then fails writes
+    # nothing, and the old four files must not stand in for it.
+    if a.group:
+        clear_fragment(os.path.join(REPO, "build", "bench-runs", ver, a.group))
     samples = {b: {"py": [], "c": []} for b in BUILD_ARGS}
     cpus = fastest_cpus()
     print(

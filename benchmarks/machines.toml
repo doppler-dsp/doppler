@@ -1,10 +1,9 @@
 # Hand-owned declarations for the bench record. Not generated: the generated
 # groups.toml is rewritten by balance_bench_groups.py.
 
-# The one interpreter every bench target runs on (scripts/python_versions.py
-# --bench derives UV_PYTHON from it; no other target reads it). 3.13.13 is
-# what v0.89.0 published on and what all three boxes ran in M0/M2 (#3649).
-# Which interpreter the published set uses is the owner's to choose.
+# The interpreter the four bench targets run on: scripts/python_versions.py
+# --bench derives UV_PYTHON from it, and no other target reads it. 3.13.13 is
+# the interpreter v0.89.0 published on. Changing it is a release decision.
 [bench]
 python = "3.13.13"
 

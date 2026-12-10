@@ -1,1 +1,1 @@
-- **just-makeit pin 0.141.0 → 0.142.0.** The dev-group pin, `jm_version` and `uv.lock` move together through `make jm-pin`. A `GROUP=` selection passes its Python files to jm as positional file filters (#3668, just-buildit/just-makeit#3047), so no selection runs a whole Python pass for its files.
+- **just-makeit pin 0.141.0 → 0.142.0.** The dev-group pin, `jm_version` and `uv.lock` move together through `make jm-pin` ([#3668](https://github.com/doppler-dsp/doppler/issues/3668)).

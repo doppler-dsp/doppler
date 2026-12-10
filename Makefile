@@ -5904,6 +5904,7 @@ endif
 	$(if $(or $(GROUP),$(ROW)),set -e; BENCH_ARGS="$$(BENCH_JM='$(UV) run just-makeit' $(UV) run python -u scripts/bench_select.py --print-args $(if $(GROUP),--group $(GROUP),) $(if $(ROW),--row '$(ROW)',))"; export BENCH_ARGS;,) \
 	$(UV) run python scripts/bench_ab.py $(A) $(B) $(if $(K),-k $(K),) \
 	    $(if $(BUILD),--build $(BUILD),) $(if $(JSON),--json $(JSON),) \
+	    $(if $(GROUP),--group $(GROUP),) $(if $(ROW),--row '$(ROW)',) \
 	    $(if $(CONFIRM),--confirm $(CONFIRM),)
 
 bench-publish: ## Stamp one build's numbers for a release (VERSION= BUILD=)

@@ -640,8 +640,10 @@ the current commit into two worktrees, builds one portable and one native,
 and runs the whole group once per build, then re-runs only what moved: a
 unit re-runs in a later pass when one of its rows is more than 5% slower than
 its previous published number, or has none. A faster row is kept as
-measured. At most K passes run (default 3). The per-benchmark minimum is
-kept, so drift on the machine cannot be charged to one build. What it
+measured. At most K passes run (default 3). Each row keeps the minimum of
+the passes that measured it. A row measured in every pass has up to K
+samples; a row re-run in only some passes, or measured once, has fewer, so
+its minimum rests on fewer samples than a fully measured row's. What it
 compares is the two builds of one commit, not two commits.
 
 **No workflow times a PR.** A shared runner's timings reverse sign between
@@ -786,8 +788,10 @@ It measures only the group's rows, alternating the portable and native
 builds as a release run does, and writes the four files above. The
 fragment's machine label is the group name: a box measures one group.
 A fragment never carries the box's hostname: `publishable` strips
-`machine_info.node` before the file is written. The inner `make bench` runs
-with `GROUP=` set, so its rows are the group's; `ROW=` is still cleared.
+`machine_info.node` before the file is written. Pass 1's inner `make bench`
+runs with `GROUP=` set, so its rows are the group's; a re-run pass names its
+units instead, with no `GROUP=` (a group run of a subset fails its row count).
+`ROW=` is cleared in both.
 
 **The measurement clone.** A box with no GitHub key measures from a git
 bundle, and the bundle has to carry two refs: `HEAD`, the commit being
@@ -812,8 +816,10 @@ one full pass of the group. A run is that full pass plus the re-runs of the
 units that moved, so its wall time is not a multiple of `wall_s`. The run's
 wall time, and the units each pass ran, are in
 `build/bench-runs/v<ver>-timing.json` (`wall_s`, each entry's `units`, and
-`build_s`); the summary at the end of the log repeats them and lists the
-regression candidates.
+`build_s`, and `run_wall_s` for the run's passes). The summary at the end of
+the log prints the units each pass re-ran as a count, the run's wall time, and
+the regression candidates, each with the machine that measured its previous
+number.
 
 **Fragments name their re-runs.** Each file's `doppler_meta.rerun` holds the
 rule it was measured under (`cap`, `threshold`, `reference`, the version of

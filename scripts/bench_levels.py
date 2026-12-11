@@ -5,7 +5,8 @@ The same binary on one machine can read a different floor per process: one
 start's minimum for a row lands at one level, and a fresh start may land at
 another. #3653 measured this: an interleaver row whose run-time-sized memcpy
 call reads one of two levels, depending on the process. A release keeps the
-minimum over K passes, so its published number depends on which levels those
+minimum over the passes it measured a row in (up to K, and fewer for a row
+that did not move), so its published number depends on which levels those
 passes happened to draw. This report finds the rows where that happens.
 
 It runs every C bench binary of the current build ``N`` times (default 30),

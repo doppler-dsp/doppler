@@ -5899,7 +5899,7 @@ bench-preflight: ## Clear the last release's bench outputs once main has them
 # the run end, and v0.77.0's failed run read "running" for hours that way.
 BENCH_RUN_DIR ?= $(BUILD_DIR)/bench-runs
 BENCH_RUN_RC   = $(BENCH_RUN_DIR)/$(VERSION).rc
-bench-interleaved: ## Measure portable + native alternately, denoised (VERSION=; GROUP= for a fragment)
+bench-interleaved: ## Measure portable + native, denoised; re-runs what moved (VERSION=; K= a cap; GROUP= for a fragment)
 ifndef VERSION
 	@echo "usage: make bench-interleaved VERSION=X.Y.Z [K=3] [GROUP=<group>]"
 	@echo "  in the bench box's one clone, after: git fetch origin &&"

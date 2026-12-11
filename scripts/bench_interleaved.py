@@ -10,8 +10,9 @@ per-benchmark best, which cancels that drift:
    — one **portable** (the wheel baseline), one **native**
    (``-DDOPPLER_NATIVE=ON``). Worktrees give each build its own ``.so`` and C
    bench binaries, so they can't collide;
-2. run the full suite alternately, portable / native / portable / …, K times
-   (order flipped each round so neither build is systematically favoured);
+2. run the whole group once per build, alternately, portable / native;
+   later passes re-run only the units whose rows moved, up to K passes
+   (order flipped each pass so neither build is systematically favoured);
 3. per benchmark, keep the run with the **lowest mean** (the interference-free
    sample) — its ``MSa_s`` is already consistent with that mean;
 4. stamp each merged snapshot with full reproducibility metadata (when,
@@ -28,7 +29,7 @@ once main has them, and refuses over any main lacks
 Usage::
 
     make bench-preflight                             # before `git checkout`
-    make bench-interleaved VERSION=0.10.1            # K=5 passes
+    make bench-interleaved VERSION=0.10.1            # up to K=3 passes
     python scripts/bench_interleaved.py 0.10.1 -k 7
 """
 
@@ -49,6 +50,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bench_groups as bg
+from bench_assemble import _committed as _committed_at
 from bench_levels import GAP
 from bench_report import (
     PYTHON_CHANGE_ENV,
@@ -567,7 +569,7 @@ def previous_numbers(build, ver, root=PUBLISHED, renames=None):
     """
     for dirname in reversed(_published_dirs(root)):
         version = os.path.basename(dirname)
-        if version == ver:
+        if _version_key(version) >= _version_key(ver):
             continue
         main_path = os.path.join(dirname, f"{build}.json")
         if not os.path.exists(main_path):
@@ -646,6 +648,23 @@ def split_units(units, c, py):
     )
 
 
+def previous_group_of(meta, root=REPO):
+    """{unit: [groups]} from the groups.toml a grouped previous set was
+    measured under, read at that set's own commit: a rebalance may have moved
+    a unit since, and today's file is not the record. {} for a single-box set;
+    None when a grouped set's groups.toml cannot be read at its commit.
+
+    >>> previous_group_of({})
+    {}
+    """
+    if "groups" not in meta:
+        return {}
+    raw = _committed_at(root, meta.get("commit", ""), "benchmarks/groups.toml")
+    if raw is None:
+        return None
+    return bg.membership(bg.tomllib.loads(raw))
+
+
 def source_label(version, meta, group) -> str:
     """Which machine measured a previous number, for a regression line.
 
@@ -693,9 +712,10 @@ def bench_once(
     a group fails its row count). Its snapshots are read the same way, and a
     subset with no unit the tree has is refused, never run as the whole suite.
     """
-    # Every snapshot this pass writes is newer than this. One second of
-    # slack covers a filesystem that keeps whole-second mtimes; a pass
-    # takes far longer than that, so the last pass's file stays older.
+    # An untagged pass takes its snapshots by mtime: every one it writes is
+    # newer than this, one second of slack for a filesystem with whole-second
+    # mtimes. Only bench_ab's sequential path is untagged now; every pass of
+    # bench-interleaved is tagged, so it never relies on this (#3685).
     since = time.time() - 1.0
     # A tagged pass names its own snapshot (`jm bench --tag`), so passes that
     # share one worktree cannot find each other's files by mtime (#2771).
@@ -1032,31 +1052,47 @@ def regression_candidates(merged, previous, renames, c, py) -> list:
     return sorted(out)
 
 
-def print_summary(timing, merged_of, prev, renames, c, py, where) -> None:
-    """The run's summary, printed at the end so it is in the log: the units
-    each pass re-ran, the wall time, and the regression candidates after the
-    last pass, each with the machine that measured its previous number.
-    Written into the timing record too.
+def print_summary(
+    timing, merged_of, prev, renames, c, py, prev_groups
+) -> None:
+    """The run's summary, printed at the end so it is in the log: how many
+    units each pass re-ran, the run's wall time, and the regression
+    candidates after the last pass. Each candidate names the machine that
+    measured its previous number, read from the previous set's own
+    groups.toml (`previous_group_of`). The candidates are written into the
+    timing record too.
     """
     print("bench-interleaved: run summary")
     for t in timing["passes"]:
         ran = "all units" if t["units"] is None else f"{len(t['units'])} units"
         print(f"  pass {t['pass']} [{t['build']}]: {ran}")
-    print(f"  wall {timing['wall_s']:.0f} s")
+    print(f"  run wall {timing['run_wall_s']:.0f} s")
     timing["candidates"] = {}
     for b in BUILD_ARGS:
         found = regression_candidates(merged_of(b), prev[b][2], renames, c, py)
-        timing["candidates"][b] = [list(x) for x in found]
+        groups_of = prev_groups[b] or {}
+        rows = []
+        for rid, now, old, unit in found:
+            group = (groups_of.get(unit) or [None])[0]
+            src = source_label(prev[b][0], prev[b][1], group)
+            rows.append(
+                {
+                    "row": rid,
+                    "now_s": now,
+                    "previous_s": old,
+                    "unit": unit,
+                    "previous_source": src,
+                }
+            )
+        timing["candidates"][b] = rows
         print(
-            f"  {b}: {len(found)} rows more than {GAP:.0%} slower than "
+            f"  {b}: {len(rows)} rows more than {GAP:.0%} slower than "
             "their previous number:"
         )
-        for rid, now, old, unit in found:
-            group = (where.get(unit) or [None])[0]
-            src = source_label(prev[b][0], prev[b][1], group)
+        for row in rows:
             print(
-                f"    {rid}  now {fmt_time(now)}  previous "
-                f"{fmt_time(old)}  [{src}]"
+                f"    {row['row']}  now {fmt_time(row['now_s'])}  previous "
+                f"{fmt_time(row['previous_s'])}  [{row['previous_source']}]"
             )
 
 
@@ -1147,6 +1183,16 @@ def main() -> int:
     ).stdout.strip()
     print(_provenance(commit, a.base), flush=True)
 
+    # Read before any build, so a read that can refuse (a renames file, the
+    # published sets, the Python units) stops the run before it has measured
+    # anything (#3685).
+    renames = read_renames(REPO)
+    prev = {
+        b: previous_numbers(b, ver, root=PUBLISHED, renames=renames)
+        for b in BUILD_ARGS
+    }
+    prev_groups = {b: previous_group_of(prev[b][1]) for b in BUILD_ARGS}
+    c_set, py_set = set(bg.c_units()), set(bg.python_units())
     wts, builds_s = {}, {}
     for b in BUILD_ARGS:
         t0 = time.monotonic()
@@ -1205,13 +1251,6 @@ def main() -> int:
     # Pass 1 is the whole group. Each later pass re-runs only the units that
     # own a row which moved past the threshold on the merged minimum so far,
     # per build, up to the cap (#3685). A pass with nothing to re-run ends it.
-    renames = read_renames(REPO)
-    prev = {
-        b: previous_numbers(b, ver, root=PUBLISHED, renames=renames)
-        for b in BUILD_ARGS
-    }
-    c_set, py_set = set(bg.c_units()), set(bg.python_units())
-    where = bg.membership(bg.load())
     wall0 = time.monotonic()
 
     def merged_of(b):
@@ -1243,24 +1282,29 @@ def main() -> int:
                 "build": b,
                 "units": None if units is None else sorted(units),
             }
+            # Every pass is tagged, so each reads its own snapshot by name:
+            # an untagged re-run would take an earlier pass's file (#3685).
             py, c = bench_once(
-                wts[b], cpus, timing=t, group=a.group, units=units
+                wts[b],
+                cpus,
+                tag=f"pass{i + 1}",
+                timing=t,
+                group=a.group,
+                units=units,
             )
             timing["passes"].append(t)
             write_timing(timing_path(ver), timing)
             samples[b]["py"].append(py)
             samples[b]["c"].append(c)
-    timing["wall_s"] = round(time.monotonic() - wall0, 3)
+    timing["run_wall_s"] = round(time.monotonic() - wall0, 3)
 
     # Every C benchmark the tree has must be in each build's merged set. jm
     # now fails a run whose binary exits non-zero or writes no JSON
     # (just-makeit#2189), and bench_once stops on that; this is the backstop
     # for a set short of the tree any other way, which would otherwise
     # publish short without saying so.
-    # Pass 1 is the only full pass: a re-run holds its units' rows alone, so
-    # the check reads pass 1 by itself (#3685).
     short = {
-        b: missing_components(_merge_best(samples[b]["c"][:1]), BENCH_SRC)
+        b: missing_components(_merge_best(samples[b]["c"]), BENCH_SRC)
         for b in BUILD_ARGS
     }
     if a.group:
@@ -1285,6 +1329,17 @@ def main() -> int:
         else os.path.join(PUBLISHED, ver)
     )
     os.makedirs(dst, exist_ok=True)
+    # The re-run record goes into every file this run writes: a group's
+    # fragment and a whole-suite set alike (#3685).
+    rerun = {}
+    for b in BUILD_ARGS:
+        for suite, key, name in (
+            ("python", "py", f"{b}.json"),
+            ("c", "c", f"{b}-c.json"),
+        ):
+            rerun[name] = rerun_record(
+                samples[b][key], suite, renames, a.passes, prev[b][0]
+            )
     written = {}
     for b in BUILD_ARGS:
         compiler, flags = info[b]
@@ -1303,27 +1358,22 @@ def main() -> int:
         verb = "measured" if a.group else "published"
         print(f"{verb} {ver}/{b}  [{compiler}; {flags}]")
     if a.group:
-        rerun = {}
-        for b in BUILD_ARGS:
-            for suite, key, name in (
-                ("python", "py", f"{b}.json"),
-                ("c", "c", f"{b}-c.json"),
-            ):
-                rerun[name] = rerun_record(
-                    samples[b][key], suite, renames, a.passes, prev[b][0]
-                )
         write_fragment(dst, written, a.group, commit, toolchain, rerun=rerun)
         print(f"fragment {ver}/{a.group} -> {dst}")
     else:
         for name, merged in written.items():
+            merged["doppler_meta"]["rerun"] = rerun[name]
             with open(os.path.join(dst, name), "w") as fh:
                 json.dump(publishable(merged), fh, indent=1)
                 fh.write("\n")
 
-    print_summary(timing, merged_of, prev, renames, c_set, py_set, where)
+    print_summary(timing, merged_of, prev, renames, c_set, py_set, prev_groups)
     write_timing(timing_path(ver), timing)
     _remove_worktrees(wts)
-    print(f"done — {len(timing['passes'])} passes, cap {a.passes}")
+    print(
+        f"done — cap {a.passes}; {len(timing['passes'])} build passes ran "
+        "(pass x build)"
+    )
     print(_provenance(commit, a.base))
     return 0
 

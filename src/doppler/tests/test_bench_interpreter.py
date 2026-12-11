@@ -192,6 +192,16 @@ def test_bench_interleaved_refuses_before_any_pass(
     _publish(published, "v1.0.0", OLD)
     monkeypatch.setattr(bench, "PUBLISHED", str(published))
     monkeypatch.setattr(inter, "PUBLISHED", str(published))
+    # The launcher's interpreter gate reads its own imported check_interpreters
+    # and defaults to the checkout's benchmarks/published; pin it to this root.
+    real_check = inter.check_interpreters
+    monkeypatch.setattr(
+        inter,
+        "check_interpreters",
+        lambda ids, ver, ov, root=None: real_check(
+            ids, ver, ov, root=str(published)
+        ),
+    )
 
     repo = tmp_path / "repo"
     repo.mkdir()

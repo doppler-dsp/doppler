@@ -10,8 +10,6 @@ from __future__ import annotations
 
 import sys
 
-import pytest  # noqa: F401  (the tests that import this use monkeypatch)
-
 
 def fake_interleaved(inter, monkeypatch, tmp_path, c_names):
     """Stub every slow or machine-bound step; the C passes record c_names."""
@@ -24,6 +22,25 @@ def fake_interleaved(inter, monkeypatch, tmp_path, c_names):
     published = tmp_path / "published"
     monkeypatch.setattr(inter, "BENCH_SRC", str(bench))
     monkeypatch.setattr(inter, "PUBLISHED", str(published))
+    # The interpreter gate is real, but reads the temp published root: its
+    # default reads benchmarks/published in the checkout (round 2 review).
+    real_check = inter.check_interpreters
+    monkeypatch.setattr(
+        inter,
+        "check_interpreters",
+        lambda ids, ver, ov, root=None: real_check(
+            ids, ver, ov, root=str(published)
+        ),
+    )
+    # The timing record and the fragment directory are written under the
+    # checkout's build/ tree by default; a test keeps them off it.
+    runs = tmp_path / "bench-runs"
+    monkeypatch.setattr(
+        inter,
+        "timing_path",
+        lambda name: str(runs / f"{name}-timing.json"),
+    )
+    monkeypatch.setattr(inter, "clear_fragment", lambda dst: None)
     # No previous set: every row has no previous number, so each pass
     # re-runs. The stub keeps the test off the real benchmarks/published.
     monkeypatch.setattr(

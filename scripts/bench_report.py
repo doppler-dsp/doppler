@@ -2415,7 +2415,8 @@ def render_page(root: str = ".") -> str:
         '<span id="builds"></span>**Builds.** *portable* is the shipped'
         " wheel; *native* is `-DDOPPLER_NATIVE=ON` (`-march=native`), built"
         " from source for this CPU. The two are measured interleaved,"
-        " alternating runs, keeping each benchmark's best.",
+        " alternating runs, keeping each benchmark's minimum over the passes"
+        " that measured it.",
         "",
         '<span id="pct-delta"></span>**%Δ.** How much faster the native'
         " build is than the wheel on the same benchmark: portable time ÷"

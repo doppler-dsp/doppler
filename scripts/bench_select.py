@@ -135,6 +135,20 @@ def jm_argv(extra: list[str]) -> list[str]:
     return [*prefix, "bench", *extra]
 
 
+def caller_tag(extra: list[str]) -> str | None:
+    """The `--tag` value in a caller's jm arguments, or None if it names none.
+
+    >>> caller_tag(["--tag", "pass2"])
+    'pass2'
+    >>> caller_tag(["--c-only", "fir"]) is None
+    True
+    """
+    for i, tok in enumerate(extra[:-1]):
+        if tok == "--tag":
+            return extra[i + 1]
+    return None
+
+
 def snapshot_rows(tag: str) -> list[tuple[str, dict]]:
     """The (row id, benchmark) pairs jm wrote under `tag`.
 
@@ -272,12 +286,15 @@ def run(args: argparse.Namespace, extra: list[str]) -> int:
             f"bench-select: {label}: {len(py_run)} Python file(s) run, by "
             f"jm's file filter ({ISSUE})"
         )
-    tag = "select-" + datetime.datetime.now(datetime.timezone.utc).strftime(
-        "%Y%m%dT%H%M%S"
+    # One tag per run. A caller that passed `--tag` (bench-interleaved names
+    # each pass) owns it, and this launcher does not add a second: jm keeps
+    # the last `--tag`, so a second one would write the snapshot under a name
+    # nothing reads (#3685 round 2).
+    tag = caller_tag(extra) or "select-" + (
+        datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%S")
     )
-    rc = subprocess.call(
-        jm_argv([*jm_args(c_run, py_run), "--tag", tag, *extra])
-    )
+    launch = list(extra) if caller_tag(extra) else [*extra, "--tag", tag]
+    rc = subprocess.call(jm_argv([*jm_args(c_run, py_run), *launch]))
     if rc:
         return rc
 

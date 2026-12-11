@@ -53,7 +53,7 @@ How fast is doppler, and is it getting faster? These are single-machine numbers 
 
 ### Terms
 
-<span id="builds"></span>**Builds.** *portable* is the shipped wheel; *native* is `-DDOPPLER_NATIVE=ON` (`-march=native`), built from source for this CPU. The two are measured interleaved, alternating runs, keeping each benchmark's best.
+<span id="builds"></span>**Builds.** *portable* is the shipped wheel; *native* is `-DDOPPLER_NATIVE=ON` (`-march=native`), built from source for this CPU. The two are measured interleaved, alternating runs, keeping each benchmark's minimum over the passes that measured it.
 
 <span id="pct-delta"></span>**%Δ.** How much faster the native build is than the wheel on the same benchmark: portable time ÷ native time − 1. Kernels that vectorize gain the most; call-overhead-bound rows sit near 0%.
 

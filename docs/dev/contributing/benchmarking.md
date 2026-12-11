@@ -688,6 +688,17 @@ has one entry in `passes`, with its number, its build or side, and:
 | `c_binaries_s` | seconds per C bench binary               |
 | `py_files_s`   | seconds per Python bench file            |
 
+The record's top level holds the run as a whole:
+
+| key          | what it holds                                                                                                                                                      |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `run_wall_s` | the run's wall time, over all its passes                                                                                                                           |
+| `candidates` | per build, the rows still more than 5% slower than their previous number after the last pass, each with its unit and the machine that measured the previous number |
+| `build_s`    | per build, the time its worktree took to build (a release run)                                                                                                     |
+
+Each pass entry also has `units`: `null` for pass 1 (the whole group), and the
+list of units the pass re-ran otherwise.
+
 jm prints a line as each step starts and no durations, so a step is timed
 from its own line to the next step's line (`phase_times` in
 `scripts/bench_interleaved.py`). Two bounds follow from that. The last C
@@ -813,18 +824,23 @@ unlanded commit is a measurement, and its refusal stands as a refusal.
 
 **What a run's time is made of.** `wall_s` in `benchmarks/groups.toml` is
 one full pass of the group. A run is that full pass plus the re-runs of the
-units that moved, so its wall time is not a multiple of `wall_s`. The run's
-wall time, and the units each pass ran, are in
-`build/bench-runs/v<ver>-timing.json` (`wall_s`, each entry's `units`, and
-`build_s`, and `run_wall_s` for the run's passes). The summary at the end of
-the log prints the units each pass re-ran as a count, the run's wall time, and
-the regression candidates, each with the machine that measured its previous
-number.
+units that moved, so its wall time is not a multiple of `wall_s`. The run's wall time, and the units each pass ran, are in
+`build/bench-runs/v<ver>-timing.json` (see the table above). The summary at
+the end of the log prints the units each pass re-ran as a count, the run's
+wall time, and the regression candidates, each with the machine that measured
+its previous number.
+
+**A failed re-run pass stops the run.** Nothing is published: pass 1's
+finished measurement is discarded with the rest, because a set is written only
+when every pass it needs has finished. The timing record still lists the
+passes that finished, so a reader can see how far the run got. Measure again.
 
 **Fragments name their re-runs.** Each file's `doppler_meta.rerun` holds the
 rule it was measured under (`cap`, `threshold`, `reference`, the version of
-the previous number) and the number of passes each row that got more than
-one holds.
+the previous number) and `passes`: the number of passes each row that was
+re-run got. A row measured in one pass only is not listed. In a grouped set,
+each group's record sits at `doppler_meta.groups.<g>.rerun`, and each file
+carries only its own record there, not the other three files'.
 
 **The previous number** is a row's value in the last published set, whoever
 measured it. A grouped set names the machine of each group in its meta; a

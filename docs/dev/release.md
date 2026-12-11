@@ -242,9 +242,10 @@ make bench-restamp VERSION=X.Y.Z     # doppler_meta.commit -> main's tree twin
 the whole suite on both builds in pass 1. The build order alternates by pass:
 odd passes run portable then native and even passes native then portable, so a row measured only in pass 1 is always sampled portable first. Each
 later pass re-runs, for a build, only the units that own a row more than 5%
-slower than its previous published number, or that has no previous number, so
-a row with none re-runs in every pass up to the cap. A faster row is kept as
-measured. Up to K passes run (default
+slower or more than 5% faster than its previous published number, or that has
+no previous number. A row with none, or one more than 5% faster than its
+previous number, re-runs in every pass up to the cap: its kept minimum only
+falls, so it never re-enters the band. Up to K passes run (default
 3, the cap; `K=N` to override). It keeps each benchmark's lowest run over the
 passes that measured it. Interleaving puts a pass's system drift on both
 builds, but the order is not balanced for a row measured only once: that

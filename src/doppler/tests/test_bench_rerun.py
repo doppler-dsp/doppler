@@ -69,8 +69,8 @@ def test_exactly_at_the_threshold_does_not_move():
 
 def test_a_row_far_faster_than_its_previous_number_moves():
     """Failing case (#3708): a row 10% faster than its previous number is
-    re-run, so a slow launch cannot be the one published. Sabotage: restore
-    the slower-only comparison in `moved` and this goes red."""
+    re-run, so one slow launch no longer settles its number alone. Sabotage:
+    restore the slower-only comparison in `moved` and this goes red."""
     assert inter.moved(1.0 * (1 - inter.GAP - 0.01), 1.0)
     assert inter.moved(0.5, 1.0)
 
@@ -78,7 +78,7 @@ def test_a_row_far_faster_than_its_previous_number_moves():
 def test_a_row_inside_the_threshold_on_the_fast_side_does_not_move():
     """Failing case: 2% faster than its previous number is inside GAP on the
     fast side, so it does not move, and exactly at 5% faster does not
-    either. Sabotage: compare `value < previous` and this goes red."""
+    either. Sabotage: the fast bound `<` to `<=` and this goes red."""
     assert not inter.moved(1.0 * (1 - inter.GAP + 0.01), 1.0)
     assert not inter.moved(1.0 * (1 - inter.GAP), 1.0)
     assert not inter.moved(0.98, 1.0)

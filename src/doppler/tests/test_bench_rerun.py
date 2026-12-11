@@ -1129,8 +1129,9 @@ def test_every_pass_keeps_its_raw_snapshots(monkeypatch, tmp_path):
 def test_a_python_only_pass_keeps_only_its_python_file(tmp_path):
     """Failing case: a Python-only re-run writes its Python snapshot and no C
     snapshot. The copy keeps the Python file and does not invent a C one.
-    Sabotage: copy the `-c` name unconditionally, and keep_pass_raw reports
-    two names, so this goes red."""
+    Sabotage: drop the existence check, so the copy of the missing `-c` file
+    raises FileNotFoundError from copy2 and this goes red: the copy fails the
+    pass rather than keeping a name it never had."""
     wt = tmp_path / "wt"
     hist = wt / "benchmarks" / "history"
     hist.mkdir(parents=True)
@@ -1225,3 +1226,122 @@ def test_a_grouped_run_keeps_its_raw_under_its_own_group(tmp_path):
     solo = inter.raw_dir("v1.2.3", "")
     assert os.path.basename(solo) == "v1.2.3-raw"
     assert os.path.basename(os.path.dirname(solo)) == "bench-runs"
+
+
+def _two_groups():
+    """A groups document with box-a and box-c, both selecting the two C units,
+    so a grouped run of either validates against it."""
+    row = {"c": ["fir", "rs"], "py": [], "rows": 1, "exclusive": False}
+    return {
+        "group": {
+            "box-a": {"machine": "box-a", **row},
+            "box-c": {"machine": "box-c", **row},
+        }
+    }
+
+
+def _seed_group(tmp_path, group):
+    """Another group's earlier fragment and raw under this VERSION."""
+    base = tmp_path / "build" / "bench-runs" / "v9.9.9" / group
+    base.mkdir(parents=True)
+    for name in (
+        "portable.json",
+        "portable-c.json",
+        "native.json",
+        "native-c.json",
+    ):
+        (base / name).write_text("{}", encoding="utf-8")
+    raw = base / "raw" / "portable"
+    raw.mkdir(parents=True)
+    (raw / "pass1.json").write_text("other", encoding="utf-8")
+    return base
+
+
+def test_a_grouped_run_clears_only_its_own_raw(monkeypatch, tmp_path):
+    """Failing case: box-a and box-c share VERSION 9.9.9. box-c's run writes
+    its raw under v9.9.9/box-c/raw/<build>/ and clears only that directory;
+    box-a's fragment and raw survive it. Sabotage: key the raw ungrouped, so
+    it lands in v9.9.9-raw and the assertion on box-c's path goes red; or
+    rmtree the version directory, or clear box-a's raw, and box-a's files are
+    gone, so this goes red."""
+    monkeypatch.setattr(inter.bg, "load", _two_groups)
+    other = _seed_group(tmp_path, "box-a")
+    # box-c's own stale raw, so the guarded clear runs for this group.
+    stale = tmp_path / "build" / "bench-runs" / "v9.9.9" / "box-c" / "raw"
+    (stale / "native").mkdir(parents=True)
+    (stale / "native" / "pass3.json").write_text("old", encoding="utf-8")
+    calls: list = []
+    assert (
+        _raw_main(
+            monkeypatch,
+            tmp_path,
+            {"c:fir::x": 1.0, "c:rs::x": 1.0},
+            _writes_like_jm(calls),
+            argv=["--group", "box-c"],
+        )
+        == 0
+    )
+    raw = tmp_path / "build" / "bench-runs" / "v9.9.9" / "box-c" / "raw"
+    for build in ("portable", "native"):
+        assert (raw / build / "pass1.json").read_text(
+            encoding="utf-8"
+        ) == build
+    assert not (tmp_path / "build" / "bench-runs" / "v9.9.9-raw").exists()
+    assert (other / "portable.json").exists()
+    assert (other / "raw" / "portable" / "pass1.json").exists()
+
+
+def test_a_raw_directory_that_is_a_file_stops_the_run_before_any_pass(
+    monkeypatch, tmp_path
+):
+    """Failing case: a regular file sits where the raw directory should be, so
+    the clear cannot remove it. That failure must stop the run before the first
+    pass, not be swallowed. Sabotage: revert the clear to
+    rmtree(raw_root, ignore_errors=True), and pass 1 runs before its copy
+    fails, so `calls` is not empty and this goes red."""
+    raw_root = tmp_path / "build" / "bench-runs" / "v9.9.9-raw"
+    raw_root.parent.mkdir(parents=True)
+    raw_root.write_text("stray", encoding="utf-8")
+    calls: list = []
+    with pytest.raises(OSError):
+        _raw_main(
+            monkeypatch,
+            tmp_path,
+            {"c:fir::x": 1.0, "c:rs::x": 1.0},
+            _writes_like_jm(calls),
+        )
+    assert calls == []
+
+
+def test_a_pass_completed_before_a_later_failure_is_already_kept(
+    monkeypatch, tmp_path
+):
+    """Failing case: pass 2 raises inside its bench run, after pass 1 has
+    completed. Pass 1's raw must already be copied out, because a failure
+    before the end of the run would otherwise lose it. Sabotage: defer every
+    copy to just before the final worktree removal, and pass 1's copy never
+    happens, so the assertion on it goes red."""
+    calls: list = []
+    writer = _writes_like_jm(calls)
+
+    def bench(wt, cpus=None, tag=None, timing=None, group="", units=None):
+        if tag == "pass2":
+            raise RuntimeError("pass 2 died")
+        return writer(
+            wt, cpus=cpus, tag=tag, timing=timing, group=group, units=units
+        )
+
+    # The rows measure 1.0 against a previous 0.5, so pass 2 is triggered and
+    # the failure is inside it.
+    with pytest.raises(RuntimeError):
+        _raw_main(
+            monkeypatch,
+            tmp_path,
+            {"c:fir::x": 0.5, "c:rs::x": 0.5},
+            bench,
+        )
+    raw = tmp_path / "build" / "bench-runs" / "v9.9.9-raw"
+    for build in ("portable", "native"):
+        assert (raw / build / "pass1.json").read_text(
+            encoding="utf-8"
+        ) == build

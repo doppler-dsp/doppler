@@ -1,9 +1,9 @@
 """bench-interleaved re-runs only what moved (#3685).
 
 Pass 1 runs the whole group; a later pass re-runs the units that own a row
-more than `bench_levels.GAP` slower than its previous published number, or
-with none. Each test names the case it rejects; each sabotage is noted in
-its docstring.
+more than `bench_levels.GAP` slower or faster than its previous published
+number, or with none (#3708). Each test names the case it rejects; each
+sabotage is noted in its docstring.
 """
 
 from __future__ import annotations
@@ -67,10 +67,39 @@ def test_exactly_at_the_threshold_does_not_move():
     assert not inter.moved(1.0 * (1 + inter.GAP), 1.0)
 
 
-def test_a_faster_row_is_kept_not_re_run():
-    """One-sided: far faster than its previous number, it does not move.
-    Sabotage: compare the absolute difference, and this goes red."""
-    assert not inter.moved(0.5, 1.0)
+def test_a_row_far_faster_than_its_previous_number_moves():
+    """Failing case (#3708): a row 10% faster than its previous number is
+    re-run, so a slow launch cannot be the one published. Sabotage: restore
+    the slower-only comparison in `moved` and this goes red."""
+    assert inter.moved(1.0 * (1 - inter.GAP - 0.01), 1.0)
+    assert inter.moved(0.5, 1.0)
+
+
+def test_a_row_inside_the_threshold_on_the_fast_side_does_not_move():
+    """Failing case: 2% faster than its previous number is inside GAP on the
+    fast side, so it does not move, and exactly at 5% faster does not
+    either. Sabotage: compare `value < previous` and this goes red."""
+    assert not inter.moved(1.0 * (1 - inter.GAP + 0.01), 1.0)
+    assert not inter.moved(1.0 * (1 - inter.GAP), 1.0)
+    assert not inter.moved(0.98, 1.0)
+
+
+def test_a_faster_row_unit_is_triggered_and_a_slower_row_still_is():
+    """The trigger's unit set: a row far faster and a row far slower both name
+    their unit; a row inside the band on either side names none.
+    Sabotage: slower-only `moved` and the fast row's unit is missing."""
+    prev = {"c:fir::x": 1.0, "c:rs::x": 1.0, "c:iir::x": 1.0}
+    merged = {
+        "c": {
+            "benchmarks": [
+                _c("fir::x", 0.5),
+                _c("rs::x", 1.2),
+                _c("iir::x", 0.97),
+            ]
+        }
+    }
+    got = inter.triggered_units(merged, prev, {}, {"fir", "rs", "iir"}, set())
+    assert got == {"fir", "rs"}
 
 
 def test_a_row_with_no_previous_number_moves():
@@ -695,7 +724,7 @@ def test_a_whole_suite_set_carries_its_rerun_record(monkeypatch, tmp_path):
         )
     )
     rule = doc["doppler_meta"]["rerun"]["rule"]
-    assert rule["cap"] == 3 and rule["one_sided"] is True
+    assert rule["cap"] == 3 and rule["one_sided"] is False
 
 
 def test_a_string_comparison_would_skip_the_older_sets(tmp_path):
@@ -1013,6 +1042,16 @@ def test_a_candidate_is_a_row_past_gap_not_any_slower_row():
     assert inter.regression_candidates(inside, prev, {}, {"fir"}, set()) == []
     got = inter.regression_candidates(past, prev, {}, {"rs"}, set())
     assert [r[0] for r in got] == ["c:rs::x"]
+
+
+def test_a_faster_row_is_never_a_regression_candidate():
+    """Failing case (#3708): a row 10% faster than its previous number is
+    re-run by the trigger but is not a regression candidate: the candidate
+    list stays slower-only. Sabotage: use `moved` in regression_candidates
+    and the faster row is listed, so this goes red."""
+    prev = {"c:rs::x": 1.0}
+    fast = {"c": {"benchmarks": [_c("rs::x", 0.9)]}}
+    assert inter.regression_candidates(fast, prev, {}, {"rs"}, set()) == []
 
 
 def test_a_python_only_re_run_reads_no_c_snapshot(monkeypatch, tmp_path):

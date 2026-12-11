@@ -13,7 +13,8 @@ that is not re-run keeps one sample per build, a pass apart:
    (``-DDOPPLER_NATIVE=ON``). Worktrees give each build its own ``.so`` and C
    bench binaries, so they can't collide;
 2. run the whole group once per build, alternately, portable / native;
-   later passes re-run only the units whose rows moved, up to K passes. The
+   later passes re-run only the units whose rows moved (more than 5% slower or
+   faster than their previous number), up to K passes. The
    order alternates by pass: odd passes run portable then native, even passes
    native then portable. So a row measured only in pass 1 is always sampled
    portable first;
@@ -633,15 +634,44 @@ def rows_values(snap, suite, renames):
     return out
 
 
-def moved(value: float, previous) -> bool:
-    """Whether a row needs another pass (#3685): it is more than ``GAP``
-    slower than its previous number, or it has none. One-sided: a faster
-    row is kept as measured, never re-run for being faster.
+def slower(value: float, previous: float) -> bool:
+    """Whether a row is more than ``GAP`` slower than its previous number:
+    ``value > previous * (1 + GAP)``, strictly. The 5% is of the previous
+    number, so the threshold is ``previous * 1.05``.
 
-    >>> moved(1.06, 1.0), moved(1.04, 1.0), moved(0.5, 1.0), moved(1.0, None)
-    (True, False, False, True)
+    >>> slower(1.06, 1.0), slower(1.05, 1.0), slower(1.04, 1.0)
+    (True, False, False)
     """
-    return previous is None or value > previous * (1 + GAP)
+    return value > previous * (1 + GAP)
+
+
+def faster(value: float, previous: float) -> bool:
+    """Whether a row is more than ``GAP`` faster than its previous number:
+    ``value < previous * (1 - GAP)``, strictly. The 5% is of the previous
+    number, so the threshold is ``previous * 0.95``; a row exactly at it is
+    not faster.
+
+    >>> faster(0.94, 1.0), faster(0.95, 1.0), faster(0.96, 1.0)
+    (True, False, False)
+    """
+    return value < previous * (1 - GAP)
+
+
+def moved(value: float, previous) -> bool:
+    """Whether a row needs another pass (#3685, #3708): it is more than
+    ``GAP`` slower or more than ``GAP`` faster than its previous number, or
+    it has none. Two-sided, so a row far faster than its previous number is
+    re-run too: a slow launch of it could otherwise be the one published.
+    The kept value is still the fastest launch.
+
+    >>> moved(1.06, 1.0), moved(1.04, 1.0), moved(0.94, 1.0), moved(0.96, 1.0)
+    (True, False, True, False)
+    >>> moved(1.0, None)
+    True
+    """
+    return (
+        previous is None or slower(value, previous) or faster(value, previous)
+    )
 
 
 def triggered_units(merged, previous, renames, c, py) -> set:
@@ -1102,7 +1132,7 @@ def rerun_record(snaps, suite, renames, cap, reference) -> dict:
         "rule": {
             "cap": cap,
             "threshold": GAP,
-            "one_sided": True,
+            "one_sided": False,
             "reference": reference,
         },
         "passes": {r: n for r, n in sorted(counts.items()) if n > 1},
@@ -1126,7 +1156,7 @@ def regression_candidates(merged, previous, renames, c, py) -> list:
     for suite, snap in merged.items():
         for rid, value in rows_values(snap, suite, renames).items():
             old = previous.get(rid)
-            if old is not None and moved(value, old):
+            if old is not None and slower(value, old):
                 out.append((rid, value, old, bg.row_owner(rid, c, py)))
     return sorted(out)
 

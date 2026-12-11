@@ -498,6 +498,44 @@ jobs:
     - name: Install the built wheel + run the e2e from a clean dir
       run: make wheel-smoke
 
+  # bootstrap.toml's [dev.winget] is what install-deps.ps1 provisions on a
+  # native Windows box, and nothing else runs it: build-and-test-windows gets
+  # its toolchain from the runner image. So the table is read the way a user's
+  # install reads it -- install-deps.ps1 from just-bashit, -DryRun -- and the
+  # commands it would run must name the VS Build Tools with the clang-cl
+  # component, uv and Git. A dry run installs nothing: the real install is
+  # not covered here (tracked in the issue linked from #3689).
+  bootstrap-winget:
+    name: bootstrap.toml [dev.winget] (windows-latest, dry run)
+    runs-on: windows-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+    - uses: actions/checkout@v7
+    - uses: actions/checkout@v7
+      with:
+        repository: just-buildit/just-bashit
+        path: just-bashit
+    - name: install-deps.ps1 -DryRun names the Windows toolchain
+      run: |
+        $out = pwsh -NoProfile -File just-bashit/src/just_bashit/install-deps.ps1 `
+          -File bootstrap.toml -Group dev -DryRun 2>&1 | Out-String
+        $rc = $LASTEXITCODE
+        Write-Output $out
+        if ($rc -ne 0) { Write-Output "::error::install-deps.ps1 -DryRun exited $rc"; exit 1 }
+        foreach ($want in 'Microsoft.VisualStudio.BuildTools',
+                          'Microsoft.VisualStudio.Component.VC.Llvm.Clang',
+                          'Microsoft.VisualStudio.Workload.VCTools',
+                          'astral-sh.uv', 'Git.Git') {
+          if (-not $out.Contains($want)) {
+            Write-Output "::error::the dry run never names $want"
+            exit 1
+          }
+        }
+        exit 0
+
   # macOS still provisions with brew, because there is no macOS container to
   # bake: `make install-deps` is the one dep command a developer also runs and
   # it auto-detects apt vs brew, so this stays exactly as it was.
@@ -1341,6 +1379,7 @@ jobs:
       - build-and-test-macos
       - build-and-test-windows
       - wheel-smoke-windows
+      - bootstrap-winget
       - python
       - glibc-228
       - doxygen

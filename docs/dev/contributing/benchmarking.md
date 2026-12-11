@@ -667,10 +667,14 @@ no workflow measures or commits benchmarks; the procedure is
 the current commit into two worktrees, builds one portable and one native,
 and runs every unit of its group (the whole suite when no `GROUP=` is named)
 on both builds in pass 1, then re-runs only what moved: a unit re-runs in a
-later pass, for a build, when one of its rows is more than 5% slower than its
-previous published number, or has none. A row with no previous number
-therefore re-runs in every pass up to the cap. A faster row is kept as
-measured. At most K passes run (default 3). Each row keeps the minimum of
+later pass, for a build, when one of its rows is more than 5% slower **or**
+more than 5% faster than its previous published number, or has none. "5%
+faster" means below `previous × 0.95`, and "5% slower" means above
+`previous × 1.05`: the 5% is always of the previous number, and a row exactly
+at either bound does not re-run. A row with no previous number therefore
+re-runs in every pass up to the cap. The kept value is still the fastest
+launch, so a re-run of a row that came out faster can only lower it. At most
+K passes run (default 3). Each row keeps the minimum of
 the passes that measured it. A row measured in every pass has up to K
 samples; a row re-run in only some passes, or measured once, has fewer, so
 its minimum rests on fewer samples than a fully measured row's. What it
@@ -882,7 +886,8 @@ passes that finished, so a reader can see how far the run got. Measure again.
 
 **Fragments name their re-runs.** Each file's `doppler_meta.rerun` holds the
 rule it was measured under (`cap`, `threshold`, `one_sided`, `reference`, the
-version of the previous number) and `passes`: the number of passes each row that was
+version of the previous number; `one_sided` is `false`, the trigger is
+two-sided) and `passes`: the number of passes each row that was
 re-run got. A row measured in one pass only is not listed. In a grouped set,
 each group's record sits at `doppler_meta.groups.<g>.rerun`, and each file
 carries only its own record there, not the other three files'.

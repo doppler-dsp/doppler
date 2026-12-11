@@ -637,9 +637,12 @@ no workflow measures or commits benchmarks; the procedure is
 
 **`make bench-interleaved VERSION=X.Y.Z`** produces a set. It checks out
 the current commit into two worktrees, builds one portable and one native,
-and runs them *alternately* K times (K=5), keeping the per-benchmark best,
-so drift on the machine cannot be charged to one build. What it compares is
-the two builds of one commit, not two commits.
+and runs the whole group once per build, then re-runs only what moved: a
+unit re-runs in a later pass when one of its rows is more than 5% slower than
+its previous published number, or has none. A faster row is kept as
+measured. At most K passes run (default 3). The per-benchmark minimum is
+kept, so drift on the machine cannot be charged to one build. What it
+compares is the two builds of one commit, not two commits.
 
 **No workflow times a PR.** A shared runner's timings reverse sign between
 runs ([#543](https://github.com/doppler-dsp/doppler/issues/543)), so a gate
@@ -804,12 +807,23 @@ that is not on main (or on no remote branch) is refused by the check, so a
 release run comes after its PR lands, on the commit main holds. A run on an
 unlanded commit is a measurement, and its refusal stands as a refusal.
 
-**The budget is per pass, not per run.** `wall_s` in `benchmarks/groups.toml`
-is one pass's budget. A run makes 5 interleaved passes of 2 builds, so a
-group's run budget is 10 × its `wall_s`. The run's wall time is the passes
-plus the two builds and the jm rebuild inside each pass (#3678). Where a
-run's time went is in `build/bench-runs/v<ver>-timing.json`: its `passes`
-and `build_s` record each part.
+**What a run's time is made of.** `wall_s` in `benchmarks/groups.toml` is
+one full pass of the group. A run is that full pass plus the re-runs of the
+units that moved, so its wall time is not a multiple of `wall_s`. The run's
+wall time, and the units each pass ran, are in
+`build/bench-runs/v<ver>-timing.json` (`wall_s`, each entry's `units`, and
+`build_s`); the summary at the end of the log repeats them and lists the
+regression candidates.
+
+**Fragments name their re-runs.** Each file's `doppler_meta.rerun` holds the
+rule it was measured under (`cap`, `threshold`, `reference`, the version of
+the previous number) and the number of passes each row that got more than
+one holds.
+
+**The previous number** is a row's value in the last published set, whoever
+measured it. A grouped set names the machine of each group in its meta; a
+single-box set names none, and the summary says so with its version, so a
+difference between machines reads as one rather than as a regression.
 
 **The bench interpreter is declared.** `benchmarks/machines.toml` holds
 `[bench] python`. Four targets are gated on it: `make bench`,

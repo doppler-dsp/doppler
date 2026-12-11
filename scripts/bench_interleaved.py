@@ -49,18 +49,25 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bench_groups as bg
+from bench_levels import GAP
 from bench_report import (
     PYTHON_CHANGE_ENV,
+    _version_key,
+    canon,
     check_interpreters,
     collect_meta,
     fastest_cpus,
+    fmt_time,
     fragment_meta,
     machine_not_ready,
     missing_components,
     publishable,
     python_identity,
+    read_renames,
+    row_id,
+    seconds_per_unit,
 )
-from bench_select import is_python_only, selection
+from bench_select import is_python_only, jm_args, selection
 from check_bench_commits import verdict
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -532,7 +539,136 @@ def _timed_make_bench(argv, wt, cpus, on_start=None):
         return rc, err.read(), stamps
 
 
-def bench_once(wt, cpus=None, tag=None, on_start=None, timing=None, group=""):
+def _published_dirs(root=PUBLISHED):
+    """The published version directories, oldest first."""
+    dirs = [
+        d
+        for d in glob.glob(os.path.join(root, "v*"))
+        if _version_key(os.path.basename(d)) is not None
+    ]
+    return sorted(dirs, key=lambda d: _version_key(os.path.basename(d)))
+
+
+def previous_numbers(build, ver, root=PUBLISHED, renames=None):
+    """The previous number of every row of one build (#3685).
+
+    Returns ``(version, meta, {row id: seconds per unit})`` for the last
+    published set that holds ``build``, whoever measured it; ``ver`` itself
+    is skipped. The number is `seconds_per_unit`, the page's own quantity,
+    and the row id is `canon`'d, so a renamed row finds its old number.
+    ``meta`` is that set's ``doppler_meta``: a grouped set names each
+    group's machine there, a single-box set names none. With no such set,
+    the version is None and the values are empty.
+
+    >>> import tempfile
+    >>> d = tempfile.mkdtemp()
+    >>> previous_numbers("portable", "v9.9.9", root=d)
+    (None, {}, {})
+    """
+    for dirname in reversed(_published_dirs(root)):
+        version = os.path.basename(dirname)
+        if version == ver:
+            continue
+        main_path = os.path.join(dirname, f"{build}.json")
+        if not os.path.exists(main_path):
+            continue
+        with open(main_path) as fh:
+            meta = json.load(fh).get("doppler_meta") or {}
+        values = {}
+        for suite, path in (
+            ("python", main_path),
+            ("c", os.path.join(dirname, f"{build}-c.json")),
+        ):
+            if not os.path.exists(path):
+                continue
+            with open(path) as fh:
+                doc = json.load(fh)
+            values.update(rows_values(doc, suite, renames or {}))
+        return version, meta, values
+    return None, {}, {}
+
+
+def rows_values(snap, suite, renames):
+    """{row id: seconds per unit} of one snapshot's rows, renamed by
+    ``renames``; a row with no usable number is left out.
+
+    >>> rows_values(
+    ...     {"benchmarks": [{"name": "bench_a::t", "stats": {"mean": 2.0}}]},
+    ...     "python",
+    ...     {},
+    ... )
+    {'py:a::t': 2.0}
+    """
+    out = {}
+    for b in snap.get("benchmarks", []):
+        got = seconds_per_unit(suite, b)
+        if got is not None:
+            out[canon(row_id(suite, b), renames)] = got[0]
+    return out
+
+
+def moved(value: float, previous) -> bool:
+    """Whether a row needs another pass (#3685): it is more than ``GAP``
+    slower than its previous number, or it has none. One-sided: a faster
+    row is kept as measured, never re-run for being faster.
+
+    >>> moved(1.06, 1.0), moved(1.04, 1.0), moved(0.5, 1.0), moved(1.0, None)
+    (True, False, False, True)
+    """
+    return previous is None or value > previous * (1 + GAP)
+
+
+def triggered_units(merged, previous, renames, c, py) -> set:
+    """The units that own a row which ``moved``, from one build's merged
+    passes so far; ``merged`` is ``{"python": snap, "c": snap}``.
+
+    A row no unit owns is not re-runnable, so it triggers nothing.
+    """
+    units = set()
+    for suite, snap in merged.items():
+        for rid, value in rows_values(snap, suite, renames).items():
+            if moved(value, previous.get(rid)):
+                unit = bg.row_owner(rid, c, py)
+                if unit:
+                    units.add(unit)
+    return units
+
+
+def split_units(units, c, py):
+    """(component names, Python file paths) of a unit set, each sorted.
+
+    >>> split_units({"nco", "src/x/bench_y.py"}, {"nco"}, {"src/x/bench_y.py"})
+    (['nco'], ['src/x/bench_y.py'])
+    """
+    return (
+        sorted(u for u in units if u in c),
+        sorted(u for u in units if u in py),
+    )
+
+
+def source_label(version, meta, group) -> str:
+    """Which machine measured a previous number, for a regression line.
+
+    A grouped set (its meta has ``groups``) names the machine of the group
+    that owns the row; a single-box set names none, so the label says so
+    with its version. A difference between machines reads as one, not as
+    a regression.
+
+    >>> source_label("v0.89.0", {}, None)
+    'single-box set v0.89.0'
+    >>> groups = {"groups": {"box-b": {"machine": "box-b"}}}
+    >>> source_label("v0.90.0", groups, "box-b")
+    'box-b (v0.90.0)'
+    """
+    if "groups" not in meta:
+        return f"single-box set {version}"
+    machine = (meta["groups"].get(group) or {}).get("machine")
+    return f"{machine or 'unknown machine'} ({version})"
+
+
+def bench_once(
+    wt, cpus=None, tag=None, on_start=None, timing=None, group="", units=None
+):
     """Run the suite once in the worktree; return (python_json, c_json).
 
     ``timing``, when a dict, is filled with `phase_times` for this pass,
@@ -550,6 +686,12 @@ def bench_once(wt, cpus=None, tag=None, on_start=None, timing=None, group=""):
     push -- and `jm bench` fails the run on any binary that exits non-zero
     or writes no JSON (just-makeit#2189). Thrown away, a release run died
     on a bare CalledProcessError naming `make bench` and nothing else.
+
+    ``units``, when given, is the set of units to re-run (#3685): component
+    names and Python file paths. The pass then runs only those, as jm's own
+    positional filters (`bench_select.jm_args`), with no GROUP= (a subset of
+    a group fails its row count). Its snapshots are read the same way, and a
+    subset with no unit the tree has is refused, never run as the whole suite.
     """
     # Every snapshot this pass writes is newer than this. One second of
     # slack covers a filesystem that keeps whole-second mtimes; a pass
@@ -564,8 +706,24 @@ def bench_once(wt, cpus=None, tag=None, on_start=None, timing=None, group=""):
     # suite. bench-ab's GROUP is cleared by the default `group=""`, because
     # bench-ab never passes one through here. Every pass goes through here,
     # tagged or not.
-    argv = ["make", "bench", f"GROUP={group}", "ROW="]
-    if tag is not None:
+    subset = None
+    if units is not None:
+        c_run, py_run = split_units(
+            units, set(bg.c_units()), set(bg.python_units())
+        )
+        subset = jm_args(c_run, py_run)
+        if not subset:
+            raise SystemExit(
+                "bench-interleaved: a re-run names no unit the tree has; "
+                "refusing to run the whole suite in its place"
+            )
+    # A subset names its units, not its group: a GROUP run of a subset would
+    # fail the group's row count (bench_select.rows_problem).
+    argv = ["make", "bench", "GROUP=" if subset else f"GROUP={group}", "ROW="]
+    if subset is not None:
+        args = " ".join(subset + (["--tag", tag] if tag else []))
+        argv.append(f"BENCH_ARGS={args}")
+    elif tag is not None:
         args = " ".join(x for x in (bench_args_set(), f"--tag {tag}") if x)
         argv.append(f"BENCH_ARGS={args}")
     started = time.monotonic()
@@ -587,8 +745,13 @@ def bench_once(wt, cpus=None, tag=None, on_start=None, timing=None, group=""):
             f"(exit {rc}); its stderr and the tail of its stdout are above"
         )
     hist = os.path.join(wt, "benchmarks", "history")
-    python_only = is_python_only(bench_args_set().split())
-    if group:
+    if subset is not None:
+        # A re-run is a subset of the group's units; its own args say whether
+        # it has a C side (a Python-only subset writes no C snapshot).
+        python_only = is_python_only(subset)
+    else:
+        python_only = is_python_only(bench_args_set().split())
+    if group and subset is None:
         # A group with no C components runs no C side: the group's Python
         # files alone, so no C snapshot is expected beside them.
         python_only = not bg.load()["group"][group].get("c")
@@ -675,8 +838,25 @@ def fresh_snapshots(hist: str, since: float, python_only: bool = False):
 
 
 def _merge_best(snaps):
-    """Per benchmark across the K snapshots, keep the entry with the lowest
-    stats.mean (its MSa_s is already from that mean). Returns a snapshot."""
+    """Per benchmark across the passes, keep the entry with the lowest
+    stats.mean (its MSa_s is already from that mean). Returns a snapshot.
+
+    ``snaps[0]`` is the full first pass (#3685): its top-level fields
+    (machine_info, datetime) describe the run, since a later pass may name
+    only some rows. A row in a later pass only is still kept.
+
+    >>> a = {
+    ...     "machine_info": {"cpu": "x"},
+    ...     "benchmarks": [{"name": "r", "stats": {"mean": 2.0}}],
+    ... }
+    >>> b = {
+    ...     "machine_info": {"cpu": "y"},
+    ...     "benchmarks": [{"name": "r", "stats": {"mean": 1.0}}],
+    ... }
+    >>> m = _merge_best([a, b])
+    >>> m["machine_info"], m["benchmarks"][0]["stats"]["mean"]
+    ({'cpu': 'x'}, 1.0)
+    """
     best = {}
     for s in snaps:
         for b in s.get("benchmarks", []):
@@ -686,7 +866,7 @@ def _merge_best(snaps):
                 continue
             if key not in best or m < best[key]["stats"]["mean"]:
                 best[key] = b
-    merged = dict(snaps[-1])  # machine_info, datetime, etc. from last pass
+    merged = dict(snaps[0])  # machine_info, datetime, etc. from the full pass
     merged["benchmarks"] = list(best.values())
     return merged
 
@@ -764,7 +944,7 @@ def clear_fragment(dst: str) -> None:
 
 
 def write_fragment(
-    dst: str, files: dict, group: str, commit: str, toolchain
+    dst: str, files: dict, group: str, commit: str, toolchain, rerun=None
 ) -> None:
     """Write one group's merged snapshots as a fragment's four files (#3668).
 
@@ -775,7 +955,9 @@ def write_fragment(
     commit and toolchain, the keys the assembler reads. Then it goes through
     `publishable`, so ``machine_info.node`` -- the hostname -- never reaches a
     fragment. The assembler refuses a fragment that names no
-    interpreter, so the toolchain is written whole.
+    interpreter, so the toolchain is written whole. ``rerun``, when given,
+    maps each file name to its re-run record (`rerun_record`), written as
+    ``doppler_meta.rerun``.
 
     >>> import tempfile
     >>> d = tempfile.mkdtemp()
@@ -789,15 +971,101 @@ def write_fragment(
         out["doppler_meta"] = fragment_meta(
             merged.get("doppler_meta", {}), group, group, commit, toolchain
         )
+        if rerun is not None:
+            out["doppler_meta"]["rerun"] = rerun[name]
         with open(os.path.join(dst, name), "w") as fh:
             json.dump(publishable(out), fh, indent=1)
             fh.write("\n")
 
 
+def rerun_record(snaps, suite, renames, cap, reference) -> dict:
+    """A fragment file's re-run record (#3685): the rule it was measured
+    under, and the number of passes each row that got more than one holds.
+
+    >>> rerun_record(
+    ...     [
+    ...         {"benchmarks": [{"name": "a::t", "stats": {"mean": 1.0}}]},
+    ...         {"benchmarks": [{"name": "a::t", "stats": {"mean": 1.0}}]},
+    ...         {"benchmarks": []},
+    ...     ],
+    ...     "c",
+    ...     {},
+    ...     3,
+    ...     "v0.89.0",
+    ... )["passes"]
+    {'c:a::t': 2}
+    """
+    counts: dict[str, int] = {}
+    for snap in snaps:
+        for rid in rows_values(snap, suite, renames):
+            counts[rid] = counts.get(rid, 0) + 1
+    return {
+        "rule": {
+            "cap": cap,
+            "threshold": GAP,
+            "one_sided": True,
+            "reference": reference,
+        },
+        "passes": {r: n for r, n in sorted(counts.items()) if n > 1},
+    }
+
+
+def regression_candidates(merged, previous, renames, c, py) -> list:
+    """Rows still more than ``GAP`` slower than their previous number, from
+    one build's merged passes: ``(row id, now, previous, owning unit)``.
+
+    >>> regression_candidates(
+    ...     {"c": {"benchmarks": [{"name": "a::t", "stats": {"mean": 2.0}}]}},
+    ...     {"c:a::t": 1.0},
+    ...     {},
+    ...     {"a"},
+    ...     set(),
+    ... )
+    [('c:a::t', 2.0, 1.0, 'a')]
+    """
+    out = []
+    for suite, snap in merged.items():
+        for rid, value in rows_values(snap, suite, renames).items():
+            old = previous.get(rid)
+            if old is not None and value > old * (1 + GAP):
+                out.append((rid, value, old, bg.row_owner(rid, c, py)))
+    return sorted(out)
+
+
+def print_summary(timing, merged_of, prev, renames, c, py, where) -> None:
+    """The run's summary, printed at the end so it is in the log: the units
+    each pass re-ran, the wall time, and the regression candidates after the
+    last pass, each with the machine that measured its previous number.
+    Written into the timing record too.
+    """
+    print("bench-interleaved: run summary")
+    for t in timing["passes"]:
+        ran = "all units" if t["units"] is None else f"{len(t['units'])} units"
+        print(f"  pass {t['pass']} [{t['build']}]: {ran}")
+    print(f"  wall {timing['wall_s']:.0f} s")
+    timing["candidates"] = {}
+    for b in BUILD_ARGS:
+        found = regression_candidates(merged_of(b), prev[b][2], renames, c, py)
+        timing["candidates"][b] = [list(x) for x in found]
+        print(
+            f"  {b}: {len(found)} rows more than {GAP:.0%} slower than "
+            "their previous number:"
+        )
+        for rid, now, old, unit in found:
+            group = (where.get(unit) or [None])[0]
+            src = source_label(prev[b][0], prev[b][1], group)
+            print(
+                f"    {rid}  now {fmt_time(now)}  previous "
+                f"{fmt_time(old)}  [{src}]"
+            )
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("version", nargs="?")
-    ap.add_argument("-k", "--passes", type=int, default=5)
+    # The cap on passes per build. Pass 1 is the whole group; later passes
+    # re-run only what moved (#3685), so the cap is rarely reached.
+    ap.add_argument("-k", "--passes", type=int, default=3)
     # The ref bench-commits-check holds a stamp to (BENCH_COMMIT_BASE).
     ap.add_argument("--base", default="origin/main")
     ap.add_argument(
@@ -934,23 +1202,65 @@ def main() -> int:
         "build_s": builds_s,
         "passes": [],
     }
+    # Pass 1 is the whole group. Each later pass re-runs only the units that
+    # own a row which moved past the threshold on the merged minimum so far,
+    # per build, up to the cap (#3685). A pass with nothing to re-run ends it.
+    renames = read_renames(REPO)
+    prev = {
+        b: previous_numbers(b, ver, root=PUBLISHED, renames=renames)
+        for b in BUILD_ARGS
+    }
+    c_set, py_set = set(bg.c_units()), set(bg.python_units())
+    where = bg.membership(bg.load())
+    wall0 = time.monotonic()
+
+    def merged_of(b):
+        return {
+            "python": _merge_best(samples[b]["py"]),
+            "c": _merge_best(samples[b]["c"]),
+        }
+
     for i in range(a.passes):
+        todo = {}
+        if i > 0:
+            for b in BUILD_ARGS:
+                units = triggered_units(
+                    merged_of(b), prev[b][2], renames, c_set, py_set
+                )
+                if units:
+                    todo[b] = units
+            if not todo:
+                print(f"no row moved past {GAP:.0%}; stopping", flush=True)
+                break
         for b in order if i % 2 == 0 else order[::-1]:
-            print(f"pass {i + 1}/{a.passes} [{b}] ...", flush=True)
-            t = {"pass": i + 1, "build": b}
-            py, c = bench_once(wts[b], cpus, timing=t, group=a.group)
+            if i > 0 and b not in todo:
+                continue
+            units = todo.get(b)
+            label = "all units" if units is None else f"{len(units)} units"
+            print(f"pass {i + 1}/{a.passes} [{b}] ({label}) ...", flush=True)
+            t = {
+                "pass": i + 1,
+                "build": b,
+                "units": None if units is None else sorted(units),
+            }
+            py, c = bench_once(
+                wts[b], cpus, timing=t, group=a.group, units=units
+            )
             timing["passes"].append(t)
             write_timing(timing_path(ver), timing)
             samples[b]["py"].append(py)
             samples[b]["c"].append(c)
+    timing["wall_s"] = round(time.monotonic() - wall0, 3)
 
     # Every C benchmark the tree has must be in each build's merged set. jm
     # now fails a run whose binary exits non-zero or writes no JSON
     # (just-makeit#2189), and bench_once stops on that; this is the backstop
     # for a set short of the tree any other way, which would otherwise
     # publish short without saying so.
+    # Pass 1 is the only full pass: a re-run holds its units' rows alone, so
+    # the check reads pass 1 by itself (#3685).
     short = {
-        b: missing_components(_merge_best(samples[b]["c"]), BENCH_SRC)
+        b: missing_components(_merge_best(samples[b]["c"][:1]), BENCH_SRC)
         for b in BUILD_ARGS
     }
     if a.group:
@@ -993,7 +1303,16 @@ def main() -> int:
         verb = "measured" if a.group else "published"
         print(f"{verb} {ver}/{b}  [{compiler}; {flags}]")
     if a.group:
-        write_fragment(dst, written, a.group, commit, toolchain)
+        rerun = {}
+        for b in BUILD_ARGS:
+            for suite, key, name in (
+                ("python", "py", f"{b}.json"),
+                ("c", "c", f"{b}-c.json"),
+            ):
+                rerun[name] = rerun_record(
+                    samples[b][key], suite, renames, a.passes, prev[b][0]
+                )
+        write_fragment(dst, written, a.group, commit, toolchain, rerun=rerun)
         print(f"fragment {ver}/{a.group} -> {dst}")
     else:
         for name, merged in written.items():
@@ -1001,8 +1320,10 @@ def main() -> int:
                 json.dump(publishable(merged), fh, indent=1)
                 fh.write("\n")
 
+    print_summary(timing, merged_of, prev, renames, c_set, py_set, where)
+    write_timing(timing_path(ver), timing)
     _remove_worktrees(wts)
-    print(f"done — {a.passes} interleaved passes per build")
+    print(f"done — {len(timing['passes'])} passes, cap {a.passes}")
     print(_provenance(commit, a.base))
     return 0
 

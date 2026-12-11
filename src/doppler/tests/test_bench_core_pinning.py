@@ -325,6 +325,11 @@ def _fake_interleaved(inter, monkeypatch, tmp_path, c_names):
     published = tmp_path / "published"
     monkeypatch.setattr(inter, "BENCH_SRC", str(bench))
     monkeypatch.setattr(inter, "PUBLISHED", str(published))
+    # No previous set: every row has no previous number, so each pass
+    # re-runs. The stub keeps the test off the real benchmarks/published.
+    monkeypatch.setattr(
+        inter, "previous_numbers", lambda *a, **k: (None, {}, {})
+    )
     monkeypatch.delenv("MAKEFLAGS", raising=False)
     monkeypatch.delenv("BENCH_ARGS", raising=False)
     monkeypatch.setattr(inter, "machine_not_ready", lambda: [])
@@ -362,7 +367,7 @@ def _fake_interleaved(inter, monkeypatch, tmp_path, c_names):
     monkeypatch.setattr(
         inter,
         "bench_once",
-        lambda wt, cpus=None, timing=None, group="": (
+        lambda wt, cpus=None, timing=None, group="", units=None: (
             {"benchmarks": []},
             {"benchmarks": rows},
         ),

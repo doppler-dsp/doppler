@@ -338,7 +338,12 @@ def assemble(frags: dict[str, dict], groups: dict) -> dict[str, dict]:
     by_group = {_meta(f)["group"]: f for f in frags.values()}
     order = [g for g in sorted(groups.get("group", {})) if g in by_group]
     first = by_group[order[0]]
-    meta = {k: v for k, v in _meta(first).items() if k not in FRAGMENT_KEYS}
+    # `rerun` is each group's own (per file, #3685): it lives under the group.
+    meta = {
+        k: v
+        for k, v in _meta(first).items()
+        if k not in (*FRAGMENT_KEYS, "rerun")
+    }
     meta["method"] = METHOD
     meta["groups"] = {
         g: {
@@ -346,6 +351,10 @@ def assemble(frags: dict[str, dict], groups: dict) -> dict[str, dict]:
             "commit": _meta(by_group[g])["commit"],
             "toolchain": _meta(by_group[g])["toolchain"],
             "machine_info": by_group[g][FILES[0]]["machine_info"],
+            "rerun": {
+                name: by_group[g][name]["doppler_meta"].get("rerun")
+                for name in FILES
+            },
         }
         for g in order
     }

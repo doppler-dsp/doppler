@@ -51,7 +51,7 @@ def _c_component(key: str) -> str:
 
 
 def costs(record: dict, c: set[str], py: set[str]) -> dict[str, float]:
-    """Mean measured seconds per unit over the record's passes.
+    """Mean measured seconds per unit, over the passes that timed it.
 
     A C binary's time is charged to its component; a Python file's to its
     path (matched by basename, since the record keys files by name).
@@ -61,18 +61,25 @@ def costs(record: dict, c: set[str], py: set[str]) -> dict[str, float]:
         raise SystemExit("balance: the record has no passes to balance from")
     py_by_name = {Path(p).name: p for p in py}
     tot: dict[str, float] = {}
+    # A re-run pass holds only the units it re-ran (#3685), so a unit is
+    # averaged over the passes that timed it, not over every pass.
+    seen: dict[str, int] = {}
     for p in passes:
+        ran: set[str] = set()
         for key, secs in p.get("c_binaries_s", {}).items():
             comp = _c_component(key)
             if comp in c:
                 tot[comp] = tot.get(comp, 0.0) + float(secs)
+                ran.add(comp)
         for key, secs in p.get("py_files_s", {}).items():
             name = Path(key).name
             if name in py_by_name:
                 unit = py_by_name[name]
                 tot[unit] = tot.get(unit, 0.0) + float(secs)
-    n = len(passes)
-    return {u: v / n for u, v in tot.items()}
+                ran.add(unit)
+        for unit in ran:
+            seen[unit] = seen.get(unit, 0) + 1
+    return {u: v / seen[u] for u, v in tot.items()}
 
 
 def pack(

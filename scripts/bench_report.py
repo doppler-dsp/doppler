@@ -2423,7 +2423,7 @@ def render_page(root: str = ".") -> str:
         " call-overhead-bound rows sit near 0%.",
         "",
         '<span id="since-last"></span>**Since last.** Portable speed against'
-        " the previous release that measured the row. Changes under 3% are"
+        " the previous release that measured the row. Changes under 5% are"
         " grey: repeat runs of an unchanged tree move about that much. Across"
         " a [break](#trend) the two are different quantities, and it reads"
         " *break*.",

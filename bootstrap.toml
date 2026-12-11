@@ -82,12 +82,12 @@ config = "just-makeit.toml"
 # source-build path (no manylinux wheel exists for that arch) is the other
 # consumer, on a bare python:3.12-slim + jbx dev group. Not listed for brew
 # (macOS wheel repair uses delocate-wheel, not auditwheel/patchelf) or
-# msys2 (Windows isn't a wheel-building target here).
+# winget (Windows isn't a wheel-building target here).
 # valgrind: the leak detector. `make test-ubsan` is UBSan only, so before this
 # there was NO leak detector in the tree at all -- gh-723's five unix.Malloc
 # findings in wfmgen had to be confirmed by hand-rolling an -fsanitize=address
 # build in a scratch directory, because the box had neither. It is listed for
-# the four Linux managers only; see the brew and msys2 notes below for why they
+# the four Linux managers only; see the brew and winget notes below for why they
 # are excluded rather than forgotten.
 # ccache: the C core is compiled ~7 times per CI run with the SAME compiler
 # and the SAME flags -- once per Python job (only the extension differs per
@@ -188,18 +188,24 @@ packages = [
     "valgrind",
 ]
 
-# NO valgrind: it does not exist on Windows at all -- valgrind has never had a
-# Windows port and MSYS2 packages none. (This group is the MSYS2/MinGW
-# toolchain. The Windows build CI tests is clang/clang-cl against the MSVC
-# runtime -- windows.yml, docs/install/source.md -- not this one.)
-[dev.msys2]
+# Windows: clang-cl against the MSVC ABI, the build ci.yml's Windows job tests
+# (docs/install/source.md). NO valgrind: it has never had a Windows port. The
+# Build Tools id says nothing about its workloads, so vs_requires names what
+# the build needs and install-deps probes for exactly that (vswhere), adding
+# it when absent: the MSVC libraries + Windows SDK + CMake/Ninja (VCTools) and
+# clang-cl (VC.Llvm.Clang). uv brings Python; Git is git. The build itself is
+# `cmake --preset`, so no make and no bash are provisioned.
+[dev.winget]
 packages = [
-    "mingw-w64-ucrt-x86_64-gcc",
-    "mingw-w64-ucrt-x86_64-cmake",
-    "mingw-w64-ucrt-x86_64-python",
-    "mingw-w64-ucrt-x86_64-python-numpy",
-    "make",
-    "pkg-config",
+    "Microsoft.VisualStudio.BuildTools",
+    "astral-sh.uv",
+    "Git.Git",
+]
+
+[dev.winget."Microsoft.VisualStudio.BuildTools"]
+vs_requires = [
+    "Microsoft.VisualStudio.Workload.VCTools",
+    "Microsoft.VisualStudio.Component.VC.Llvm.Clang",
 ]
 
 # Consumed by `make install-docs-deps`, which docs.yml and ci.yml's doxygen job
@@ -237,8 +243,8 @@ packages = [
 # 'docs'", and the docs could not be provisioned there at all. The names
 # match on all four.
 #
-# No [docs.msys2]: this repo's Windows toolchain is MSVC, which this file
-# does not provision (see [dev.msys2] above).
+# No [docs.winget]: the docs build is not provisioned on Windows (see
+# [dev.winget] above for what is).
 [docs.apt]
 packages = [
     "doxygen",
@@ -333,7 +339,7 @@ packages = [
 # check_bootstrap_cmd.py refuses any [nats.*] cmd that differs from the
 # others, and runs it against stubs (a hash mismatch, an unpinned arch and a
 # failed download must fail; the pinned version already installed must
-# succeed without a download). No brew or msys2 section: there is no pinned
+# succeed without a download). No brew or winget section: there is no pinned
 # macOS or Windows build in CI to match, and a missing section is skipped.
 # It installs to /usr/local/bin and escalates only when that is not
 # writable, so the root image build needs no sudo; NATS_BIN_DIR overrides the

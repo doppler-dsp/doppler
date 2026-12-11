@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 from typing import TYPE_CHECKING
@@ -78,15 +79,46 @@ def test_a_row_with_no_previous_number_moves():
 
 
 def test_a_renamed_row_finds_its_old_number():
-    """Failing case: the row is measured as `old::t`, renamed to `new::t`,
-    and its previous number is keyed `c:new::t`. Under the rename it stays
-    (inside GAP). Sabotage: drop `canon` from `rows_values`, the row looks
-    new, triggers, and this goes red."""
+    """Failing case: the run measures `old::t` (`c:old`, renamed to `c:new`),
+    and its previous number is keyed `c:new::t`. The renamed row is 2x slower
+    than that number, so it moves, and its owner `new` is re-run. Sabotage:
+    drop `canon` from `rows_values`, the row keeps its old id, owns nothing,
+    and the result is the empty set, so this goes red."""
     renames = {"c:old": "c:new"}
-    snap = {"benchmarks": [_c("old::t", 1.0)]}
+    snap = {"benchmarks": [_c("old::t", 2.0)]}
     got = inter.triggered_units(
         {"c": snap}, {"c:new::t": 1.0}, renames, {"new"}, set()
     )
+    assert got == {"new"}
+
+
+def test_the_previous_set_is_read_under_the_run_s_names(tmp_path):
+    """Failing case: a previous set holds `c:old::t` on disk, the run names it
+    `c:new::t`. The previous number must come back under `c:new::t`. Sabotage:
+    stop passing `renames` to rows_values in previous_numbers, and the key is
+    `c:old::t`, so this goes red."""
+    root = tmp_path / "published"
+    _write_set(root, "v0.1.0", {}, [_c("old::t", 1.0)])
+    _, _, values = inter.previous_numbers(
+        "portable", "v0.2.0", root=root, renames={"c:old": "c:new"}
+    )
+    assert values == {"c:new::t": 1.0}
+
+
+def test_a_renamed_row_inside_the_threshold_is_not_re_run(tmp_path):
+    """Failing case: the run measures `c:new::t` at its previous number, found
+    through the rename. It is inside GAP, so nothing re-runs. Without the
+    rename, the row has no previous number and every unit re-runs: so the
+    assertion is the empty set. Sabotage: pass no renames to main's
+    previous_numbers call (it reads `read_renames`), and `new` re-runs, red."""
+    renames = {"c:old": "c:new"}
+    root = tmp_path / "published"
+    _write_set(root, "v0.1.0", {}, [_c("old::t", 1.0)])
+    _, _, prev = inter.previous_numbers(
+        "portable", "v0.2.0", root=root, renames=renames
+    )
+    snap = {"benchmarks": [_c("new::t", 1.0)]}
+    got = inter.triggered_units({"c": snap}, prev, renames, {"new"}, set())
     assert got == set()
 
 
@@ -259,7 +291,7 @@ def _write_set(
     (d / "portable-c.json").write_text(json.dumps({"benchmarks": rows}))
 
 
-def test_the_previous_number_is_the_last_set_and_the_current_one_is_skipped(
+def test_the_newest_earlier_set_is_the_previous_one(
     tmp_path,
 ):
     """Failing case: v0.1.0 and v0.2.0 are published; the scratch version
@@ -473,7 +505,7 @@ def test_the_previous_set_is_the_highest_version_below_this_one(tmp_path):
     assert values == {"c:fir::x": 3.0}
 
 
-# ── a C-only re-run reads its own snapshot (#3685 review) ───────────────────
+# ── a C-only re-run reads its own snapshot  ───────────────────
 
 
 def test_a_c_only_re_run_reads_its_own_snapshot_not_an_older_python_one(
@@ -508,7 +540,7 @@ def test_a_c_only_re_run_reads_its_own_snapshot_not_an_older_python_one(
     assert [b["stats"]["mean"] for b in c["benchmarks"]] == [9.0]
 
 
-# ── the group a previous set's row came from (#3685 review) ─────────────────
+# ── the group a previous set's row came from  ─────────────────
 
 
 def _grouped_previous_set(tmp_path):
@@ -644,7 +676,7 @@ def test_a_single_box_previous_set_says_so_with_its_version(capsys):
     assert "1 rows more than 5% slower than their previous number" in out
 
 
-# ── the record a run writes (#3685 review) ──────────────────────────────────
+# ── the record a run writes  ──────────────────────────────────
 
 
 def test_a_whole_suite_set_carries_its_rerun_record(monkeypatch, tmp_path):
@@ -728,8 +760,8 @@ def test_a_scratch_version_name_reads_the_newest_release_and_does_not_raise(
 ):
     """Failing case: the run is named `vgroups-record-scratch`, which is not
     X.Y.Z. Every release precedes it, so the newest release (v0.89.0)
-    is the previous set. Sabotage: restore `>=` on the raw keys, and this
-    raises, so it goes red."""
+    is the previous set. Sabotage: compare the raw keys, and this raises
+    TypeError, so it goes red."""
     root = tmp_path / "published"
     _write_set(root, "v0.88.0", {}, [_c("fir::x", 1.0)])
     _write_set(root, "v0.89.0", {}, [_c("fir::x", 2.0)])
@@ -895,3 +927,86 @@ def test_a_group_pass_carries_its_group_and_tag(monkeypatch, tmp_path):
     assert "GROUP=box-a" in argv
     (bench_args,) = [a for a in argv if a.startswith("BENCH_ARGS=")]
     assert bench_args.endswith("--tag pass1")
+
+
+# ── main() reads the previous number under the run's names ──────────────────
+
+
+def test_main_finds_a_renamed_rows_previous_number(monkeypatch, tmp_path):
+    """Failing case: the previous published set holds `old::x` on disk, the
+    rename table says `c:old` became `c:new`, and the run measures `new::x`
+    at its previous value. main()'s own previous_numbers call must read the
+    rename, so the row is inside GAP and nothing re-runs past pass 1: two
+    build calls, no pass 2. Sabotage: drop `renames` from main's
+    previous_numbers call, the row has no previous number, every build
+    re-runs, four calls, so this goes red."""
+    orig_previous = inter.previous_numbers
+    calls: list = []
+    monkeypatch.setattr(
+        inter.bg, "c_units", lambda *a, **k: ["fir", "new", "rs"]
+    )
+    _fake_interleaved(inter, monkeypatch, tmp_path, ("fir", "rs"))
+    monkeypatch.setattr(inter, "previous_numbers", orig_previous)
+    published = tmp_path / "published"
+    prev_rows = [_c("old::x", 1.0), _c("fir::x", 1.0), _c("rs::x", 1.0)]
+    _write_set(published, "v0.1.0", {}, prev_rows)
+    (published / "v0.1.0" / "native-c.json").write_text(
+        json.dumps({"benchmarks": prev_rows}), encoding="utf-8"
+    )
+    (published / "v0.1.0" / "native.json").write_text(
+        json.dumps({"doppler_meta": {}, "benchmarks": []}), encoding="utf-8"
+    )
+    run_rows = [_c("new::x", 1.0), _c("fir::x", 1.0), _c("rs::x", 1.0)]
+    (tmp_path / "benchmarks").mkdir()
+    (tmp_path / "benchmarks" / "renames.toml").write_text(
+        '"c:old" = "c:new"\n', encoding="utf-8"
+    )
+
+    def recording(wt, cpus=None, tag=None, **k):
+        calls.append(tag)
+        return {"benchmarks": []}, {"benchmarks": run_rows}
+
+    monkeypatch.setattr(inter, "bench_once", recording)
+    monkeypatch.setattr(sys, "argv", ["bench_interleaved.py", "9.9.9"])
+    assert inter.main() == 0
+    assert sorted(calls) == ["pass1", "pass1"]
+
+
+def test_build_order_alternates_by_pass(monkeypatch, tmp_path):
+    """Failing case: with no previous numbers every row re-runs each pass, so
+    all three passes run both builds, and the order is what the loop states:
+    portable then native in pass 1 and pass 3, native then portable in pass 2.
+    Sabotage: drop the `[::-1]` reversal, and pass 2 runs portable first, so
+    the sequence differs and this goes red."""
+    seen: list = []
+    _fake_interleaved(inter, monkeypatch, tmp_path, ("fir", "rs"))
+    real_once = inter.bench_once
+
+    def recording(wt, cpus=None, tag=None, **k):
+        seen.append((tag, os.path.basename(str(wt))))
+        return real_once(wt, cpus=cpus, tag=tag, **k)
+
+    monkeypatch.setattr(inter, "bench_once", recording)
+    monkeypatch.setattr(sys, "argv", ["bench_interleaved.py", "9.9.9"])
+    assert inter.main() == 0
+    assert seen == [
+        ("pass1", "portable"),
+        ("pass1", "native"),
+        ("pass2", "native"),
+        ("pass2", "portable"),
+        ("pass3", "portable"),
+        ("pass3", "native"),
+    ]
+
+
+def test_a_candidate_is_a_row_past_gap_not_any_slower_row():
+    """Failing case: a row 2% slower than its previous number is inside GAP,
+    so it is not a regression candidate; a row 10% slower is one. The
+    candidates use the trigger's own comparison (`moved`). Sabotage: compare
+    with a bare `value > old`, and the 2% row is listed, so this goes red."""
+    prev = {"c:fir::x": 1.0, "c:rs::x": 1.0}
+    inside = {"c": {"benchmarks": [_c("fir::x", 1.02)]}}
+    past = {"c": {"benchmarks": [_c("rs::x", 1.10)]}}
+    assert inter.regression_candidates(inside, prev, {}, {"fir"}, set()) == []
+    got = inter.regression_candidates(past, prev, {}, {"rs"}, set())
+    assert [r[0] for r in got] == ["c:rs::x"]

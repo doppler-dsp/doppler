@@ -491,8 +491,10 @@ for (int r = 0; r < ITERATIONS; r++)
 Each config still keeps its own **min** over rounds. The aim is the one
 `make bench-interleaved` has across worktrees, at the scale of one process:
 two numbers compared with each other are taken close together, so machine
-drift falls on both. The order is not balanced for a row measured once (see
-[the release procedure](../release.md) on `bench-interleaved`'s build order).
+drift falls on both. The order is not balanced for a row measured once:
+`bench-interleaved` runs portable first in passes 1 and 3 and native first in
+pass 2, so a row measured only in pass 1 is always sampled portable first (see
+[release step 2b](../release.md#2b-refresh-the-benchmarks-page)).
 
 It matters most for a benchmark whose output is a *ratio*. An absolute figure
 that comes out 40% slow is visibly a slow machine; a ratio that comes out
@@ -638,9 +640,11 @@ no workflow measures or commits benchmarks; the procedure is
 
 **`make bench-interleaved VERSION=X.Y.Z`** produces a set. It checks out
 the current commit into two worktrees, builds one portable and one native,
-and runs the whole group once per build, then re-runs only what moved: a
-unit re-runs in a later pass when one of its rows is more than 5% slower than
-its previous published number, or has none. A faster row is kept as
+and runs every unit of its group (the whole suite when no `GROUP=` is named)
+on both builds in pass 1, then re-runs only what moved: a unit re-runs in a
+later pass, for a build, when one of its rows is more than 5% slower than its
+previous published number, or has none. A row with no previous number
+therefore re-runs in every pass up to the cap. A faster row is kept as
 measured. At most K passes run (default 3). Each row keeps the minimum of
 the passes that measured it. A row measured in every pass has up to K
 samples; a row re-run in only some passes, or measured once, has fewer, so
@@ -690,14 +694,15 @@ has one entry in `passes`, with its number, its build or side, and:
 | `py_files_s`   | seconds per Python bench file            |
 
 A release run's record (`make bench-interleaved`) also has top-level keys for
-the run as a whole. `build_s` is written as the builds finish. `units` is on
-each pass entry: `null` for pass 1 (the whole group), and the list of units
-the pass re-ran otherwise. `run_wall_s` and `candidates` are written only
+the run as a whole. `build_s` is in the record from its first write, which is
+after pass 1, so a run that dies before then leaves no record. `units` is on
+each pass entry: `null` for pass 1 (every unit of the group), and the list of
+units the pass re-ran otherwise. `run_wall_s` and `candidates` are written only
 after the last pass has finished, so a run that stops before then has neither:
 
 | key          | what it holds                                                                                                                                                                                    |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `run_wall_s` | the run's wall time, over all its passes (written after the last pass)                                                                                                                           |
+| `run_wall_s` | the wall time of the pass loop, from after the builds to the end of the last pass                                                                                                                |
 | `candidates` | per build, the rows still more than 5% slower than their previous number after the last pass, each with its unit and the machine that measured the previous number (written after the last pass) |
 | `build_s`    | per build, the time its worktree took to build                                                                                                                                                   |
 
@@ -829,10 +834,12 @@ unlanded commit is a measurement, and its refusal stands as a refusal.
 
 **What a run's time is made of.** `wall_s` in `benchmarks/groups.toml` is
 one full pass of the group on one build. A release run is one full pass per
-build, plus the two worktree builds, plus the jm rebuild inside each pass
-(`jm_build_s` in the table below), plus the re-runs of the units that moved,
-so its wall time is not a multiple of `wall_s`. The run's wall time, and the
-units each pass ran, are in
+build, plus the re-runs of the units that moved, so its wall time is not a
+multiple of `wall_s`. Its time is in three parts. The two worktree builds come
+first, and `build_s` records each. `run_wall_s` then covers only the pass loop,
+which starts after the builds, so it excludes them. Each pass's jm rebuild is
+inside that pass (`jm_build_s` in the table above). The run's timing record,
+and the units each pass ran, are in
 `build/bench-runs/v<ver>-timing.json` (see the table above). The summary at
 the end of the log prints the units each pass re-ran as a count, the run's
 wall time, and the regression candidates, each with the machine that measured

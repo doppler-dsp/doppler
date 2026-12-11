@@ -197,9 +197,11 @@ recorded is reported as dead: a retired row, or a mistyped ID.
 
 The wait below has a 3 h cap (90 polls x 120 s). That number is derived from
 the last measurement of the older fixed five-pass run: 2 h 02 min on
-2026-11-05, pinned to the fastest core class. The re-run rule (#3685) has not
-been measured, so the cap is not yet a measurement of it; the measurement and
-the re-derived cap are tracked in
+2026-11-05, pinned to the fastest core class. The re-run rule (#3685) has been
+measured in three group runs, one per box, in #3686's measured run (pass-loop
+run walls of 259 s, 1088 s and 1108 s). A whole-suite release run under the
+rule has not been measured, so the cap is not yet derived from one; that
+measurement and the re-derived cap are tracked in
 [#3691](https://github.com/doppler-dsp/doppler/issues/3691). Over ssh the run
 is launched in the background, and it
 leaves its outcome where a watcher can wait on it: the log
@@ -239,9 +241,9 @@ git fetch origin                     # the restamp matches against origin/main
 make bench-restamp VERSION=X.Y.Z     # doppler_meta.commit -> main's tree twin
 ```
 
-`bench-interleaved` builds both flavours in throwaway git worktrees and runs
+`bench-interleaved` builds both flavors in throwaway git worktrees and runs
 the whole suite on both builds in pass 1. The build order alternates by pass:
-portable then native in passes 1 and 3, native then portable in pass 2. Each
+odd passes run portable then native and even passes native then portable, so a row measured only in pass 1 is always sampled portable first. Each
 later pass re-runs, for a build, only the units that own a row more than 5%
 slower than its previous published number, or that has no previous number, so
 a row with none re-runs in every pass up to the cap. A faster row is kept as

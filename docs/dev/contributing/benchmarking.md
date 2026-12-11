@@ -51,13 +51,30 @@ benchmarks/history/<tag>-c.json   # C (jm_bench, merged across components)
 `<tag>` defaults to a sortable UTC timestamp (e.g. `20260519T120000Z`);
 pass `--tag` to use a version or label instead.
 
-`make bench-interleaved` keeps every pass's raw snapshots, because its build
-worktrees are removed at the end of the run. As each pass finishes, its two
-files are copied to `build/bench-runs/<VERSION>/raw/<build>/`, where `<build>`
-is `portable` or `native`. A run clears that directory when it starts, so a
-raw copy is always from the run that wrote it. A pass that wrote no C side has
-no `-c` file. The fragments hold the minimum over the passes, not the passes,
-so these copies are the only per-pass record.
+`make bench-interleaved` copies each pass's raw snapshots out of its build
+worktrees as the pass finishes, because the worktrees are removed at the end of
+the run. A pass writes `<tag>.json` for its Python side and `<tag>-c.json` for
+its C side, and only the sides it ran: a Python-only re-run writes only the
+first, a C-only re-run only the second. Only the files a pass wrote are copied.
+
+Where they go:
+
+- a grouped run: `build/bench-runs/v<ver>/<group>/raw/<build>/`, beside the
+    group's fragment;
+- an ungrouped run: `build/bench-runs/v<ver>-raw/<build>/`.
+
+`<build>` is `portable` or `native`. A run clears the raw directory it writes
+when its builds and checks have passed, so a launch refused before that leaves
+an earlier copy in place. A pass that fails inside its bench run stops the run
+before its copy, so that pass's files are absent; every pass that completed is
+kept.
+
+The timing record and the raw copies are the per-pass records. The timing
+record holds each pass's units and timings; the raw copies hold the snapshots.
+The fragments hold only the minimum over the passes.
+
+A raw file records the machine's hostname (`node` in its machine info), so it
+never enters a published set: only the fragment's four files are assembled.
 
 ### Running a group, or one row
 
@@ -500,8 +517,7 @@ Each config still keeps its own **min** over rounds. The aim is the one
 `make bench-interleaved` has across worktrees, at the scale of one process:
 two numbers compared with each other are taken close together, so machine
 drift falls on both. The order is not balanced for a row measured once:
-`bench-interleaved` runs portable first in odd passes and native first in even
-passes, so a row measured only in pass 1 is always sampled portable first (see
+`bench-interleaved`'s order alternates by pass: odd passes run portable then native and even passes native then portable, so a row measured only in pass 1 is always sampled portable first (see
 [release step 2b](../release.md#2b-refresh-the-benchmarks-page)).
 
 It matters most for a benchmark whose output is a *ratio*. An absolute figure
@@ -741,8 +757,10 @@ the record.
 **Getting the fragments to the assembling clone.** Fragments are not
 committed, so each box's `build/bench-runs/v<ver>/<group>/` is copied into one
 clone's `build/bench-runs/v<ver>/`, one directory per group, before the
-assembling command runs there. That copy is the only route. The assembler
-refuses a missing group, a doubled group or a mixed commit, and names it.
+assembling command runs there. That copy is the only route, and it takes the
+group's `raw/` with it, because raw sits under the group. The assembler reads
+only each group's four fragment files and refuses a missing group, a doubled
+group or a mixed commit, and names it.
 
 ```text
 make bench-assemble VERSION=<ver>

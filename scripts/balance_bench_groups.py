@@ -5,7 +5,8 @@ The balancing rule is longest-processing-time (LPT) with declared pins:
 1. Every unit's cost is its measured wall time in a real pass's timing
    record (`build/bench-runs/v<ver>-timing.json`, #3657): `c_binaries_s` for
    a C component, `py_files_s` for a Python file, the mean over the record's
-   passes. A unit the record never timed is an error, not a guess.
+   passes that timed it. A unit the record never timed is an error, not a
+   guess.
 2. A unit in `benchmarks/group_pins.toml` goes to the machine the pin names,
    with the reason the pin states. A pin with `exclusive = true` owns its
    machine: nothing else is packed there (the threaded rows need the full

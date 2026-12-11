@@ -195,8 +195,12 @@ leg runs and a mistyped pending label are the exceptions
 where those first show. A label the new set was measured with but that names no row it
 recorded is reported as dead: a retired row, or a mistyped ID.
 
-The run takes about two hours (2 h 02 min measured 2026-11-05, pinned to the
-fastest core class), so over ssh it is launched in the background, and it leaves its outcome where a watcher can wait on it: the log
+The run's length is set by its re-run passes, and no measurement of the
+re-run rule exists yet. The last measurement of the fixed five-pass
+procedure took 2 h 02 min (2026-11-05, pinned to the fastest core class). The
+wait below is sized from that and must be re-derived from the first measured
+run of this rule. Over ssh the run is launched in the background, and it
+leaves its outcome where a watcher can wait on it: the log
 at `build/bench-runs/X.Y.Z.log` and, written last, the exit code at
 `build/bench-runs/X.Y.Z.rc` -- on success and on every failure
 ([#2681](https://github.com/doppler-dsp/doppler/issues/2681)). Wait on that
@@ -213,7 +217,7 @@ per Python file
 ssh <box> 'bash -lc "cd ~/doppler-bench && \
   (nohup make bench-interleaved VERSION=X.Y.Z >/dev/null 2>&1 &)"'
 run=doppler-bench/build/bench-runs/X.Y.Z   # relative to the box's $HOME
-for _ in $(seq 90); do                      # 3 h cap; a run takes about 2 h
+for _ in $(seq 90); do                      # cap sized from the five-pass run; see above
   ssh <box> "test -f $run.rc" && break
   sleep 120
 done
@@ -235,9 +239,11 @@ make bench-restamp VERSION=X.Y.Z     # doppler_meta.commit -> main's tree twin
 
 `bench-interleaved` builds both flavours in throwaway git worktrees and runs
 the whole suite once per build. Each later pass re-runs only the units that
-own a row more than 5% slower than its previous published number, up to K
-passes (default 3, the cap; `K=N` to override). It keeps each benchmark's
-lowest-mean run, so the *%Δ* column reflects the real build difference, not
+own a row more than 5% slower than its previous published number, or that
+has no previous number; a faster row is kept as measured. Up to K passes run
+(default 3, the cap; `K=N` to override). It keeps each benchmark's lowest run
+over the passes that measured it, so the *%Δ* column reflects the real build
+difference, not
 cross-run system drift. The run ends with a summary of the regression
 candidates that are still more than 5% slower after the last pass. The measurement (not the build) is
 pinned to the CPU's **fastest core class**, read from `cpuinfo_max_freq`: on a

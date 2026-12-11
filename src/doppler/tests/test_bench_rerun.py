@@ -15,6 +15,8 @@ from pathlib import Path
 
 import pytest
 
+from doppler.tests._bench_fake import fake_interleaved as _fake_interleaved
+
 SCRIPTS = Path(__file__).resolve().parents[3] / "scripts"
 
 
@@ -33,70 +35,6 @@ def _load(name: str):
 inter = _load("bench_interleaved")
 
 
-def _fake_interleaved(inter, monkeypatch, tmp_path, c_names):
-    """Stub every slow or machine-bound step; the C passes record c_names."""
-    bench = tmp_path / "native" / "benchmarks"
-    bench.mkdir(parents=True)
-    # The mirrored layout the tree uses: native/benchmarks/<x>/bench_<x>_core.c
-    for x in ("fir", "rs"):
-        (bench / x).mkdir()
-        (bench / x / f"bench_{x}_core.c").write_text("")
-    published = tmp_path / "published"
-    monkeypatch.setattr(inter, "BENCH_SRC", str(bench))
-    monkeypatch.setattr(inter, "PUBLISHED", str(published))
-    # No previous set: every row has no previous number, so each pass
-    # re-runs. The stub keeps the test off the real benchmarks/published.
-    monkeypatch.setattr(
-        inter, "previous_numbers", lambda *a, **k: (None, {}, {})
-    )
-    monkeypatch.delenv("MAKEFLAGS", raising=False)
-    monkeypatch.delenv("BENCH_ARGS", raising=False)
-    monkeypatch.setattr(inter, "machine_not_ready", lambda: [])
-    # The preflight fetches and reads the real clone (test_bench_preflight
-    # covers it); these tests are about what the measurement publishes.
-    monkeypatch.setattr(inter, "clear_published_copies", lambda base: 0)
-    monkeypatch.setattr(
-        inter, "setup_worktree", lambda b, commit: str(tmp_path / b)
-    )
-    # The provenance line asks the real repository about the stamp (#1976);
-    # these tests are about the completeness refusal, so it is held fixed.
-    monkeypatch.setattr(
-        inter, "_provenance", lambda commit, base: f"measuring {commit}"
-    )
-    monkeypatch.setattr(inter, "_build_info", lambda wt: ("cc 1.0", "-O2"))
-    # The fake worktrees have no .venv to ask; both builds report one
-    # interpreter, so the interpreter gate passes (test_bench_interpreter).
-    monkeypatch.setattr(
-        inter,
-        "python_identity",
-        lambda python: {
-            "python_version": "3.13.13",
-            "python_compiler": "Clang 22.1.3 ",
-        },
-    )
-    monkeypatch.setattr(inter, "fastest_cpus", lambda: None)
-    monkeypatch.setattr(inter, "collect_meta", lambda *a, **k: {})
-
-    class _Done:
-        stdout = "abc1234\n"
-        returncode = 0
-
-    monkeypatch.setattr(inter, "_run", lambda *a, **k: _Done())
-    rows = [{"name": f"{n}::x", "stats": {"mean": 1.0}} for n in c_names]
-    monkeypatch.setattr(
-        inter,
-        "bench_once",
-        lambda wt, cpus=None, timing=None, group="", units=None: (
-            {"benchmarks": []},
-            {"benchmarks": rows},
-        ),
-    )
-    monkeypatch.setattr(
-        sys, "argv", ["bench_interleaved.py", "9.9.9", "-k", "1"]
-    )
-    return published
-
-
 def _c(name: str, mean: float) -> dict:
     return {"name": name, "stats": {"mean": mean}}
 
@@ -105,20 +43,26 @@ def _c(name: str, mean: float) -> dict:
 
 
 def test_a_row_past_the_threshold_slower_moves():
-    """Failing case: 1.06 against 1.0 is 6% slower, past the 5% GAP, so it
-    moves. Sabotage: flip `>` to `<` in `moved`, and this goes red."""
-    assert inter.moved(1.06, 1.0)
+    """Failing case: one step past GAP, slower than the previous number, so
+    the row moves. Sabotage: flip `>` to `<` in `moved`, and this goes red."""
+    assert inter.moved(1.0 * (1 + inter.GAP + 0.01), 1.0)
 
 
 def test_a_row_inside_the_threshold_does_not_move():
-    """Failing case: 1.04 against 1.0 is 4% slower, inside GAP, so it stays.
-    Sabotage: use `>=` with a zero threshold, and this goes red."""
-    assert not inter.moved(1.04, 1.0)
+    """Failing case: one step inside GAP, so the row stays. Sabotage: drop
+    the threshold (compare with 1.0), and this goes red."""
+    assert not inter.moved(1.0 * (1 + inter.GAP - 0.01), 1.0)
+
+
+def test_exactly_at_the_threshold_does_not_move():
+    """The boundary: a row exactly GAP slower is not more than GAP, so it
+    stays. Sabotage: `>` to `>=`, and this goes red."""
+    assert not inter.moved(1.0 * (1 + inter.GAP), 1.0)
 
 
 def test_a_faster_row_is_kept_not_re_run():
-    """One-sided: 0.5 against 1.0 is far faster and does not move. Sabotage:
-    compare the absolute difference, and this goes red."""
+    """One-sided: far faster than its previous number, it does not move.
+    Sabotage: compare the absolute difference, and this goes red."""
     assert not inter.moved(0.5, 1.0)
 
 
@@ -128,13 +72,13 @@ def test_a_row_with_no_previous_number_moves():
     assert inter.moved(1.0, None)
 
 
-def test_a_renamed_row_finds_its_old_number(tmp_path):
+def test_a_renamed_row_finds_its_old_number():
     """Failing case: the row is measured as `old::t`, renamed to `new::t`,
     and its previous number is keyed `c:new::t`. Under the rename it stays
-    (1.02 is inside GAP). Sabotage: drop `canon` from `rows_values`, the row
-    looks new, triggers, and this goes red."""
+    (inside GAP). Sabotage: drop `canon` from `rows_values`, the row looks
+    new, triggers, and this goes red."""
     renames = {"c:old": "c:new"}
-    snap = {"benchmarks": [_c("old::t", 1.02)]}
+    snap = {"benchmarks": [_c("old::t", 1.0)]}
     got = inter.triggered_units(
         {"c": snap}, {"c:new::t": 1.0}, renames, {"new"}, set()
     )
@@ -142,10 +86,11 @@ def test_a_renamed_row_finds_its_old_number(tmp_path):
 
 
 def test_a_renamed_row_that_got_slower_triggers_its_unit():
-    """Failing case: the renamed row is 20% slower, so its owner (`new`) is
-    re-run. Sabotage: owner lookup returns None, and this goes red."""
+    """Failing case: the renamed row is well past GAP slower, so its owner
+    (`new`) is re-run. Sabotage: owner lookup returns None, and this goes
+    red."""
     renames = {"c:old": "c:new"}
-    snap = {"benchmarks": [_c("old::t", 1.2)]}
+    snap = {"benchmarks": [_c("old::t", 1.0 * (1 + inter.GAP + 0.1))]}
     got = inter.triggered_units(
         {"c": snap}, {"c:new::t": 1.0}, renames, {"new"}, set()
     )
@@ -256,7 +201,7 @@ def _run_main(monkeypatch, tmp_path, previous, calls):
         lambda *a, **k: ("v0.1.0", {}, previous),
     )
 
-    def fake_once(wt, cpus=None, timing=None, group="", units=None):
+    def fake_once(wt, cpus=None, tag=None, timing=None, group="", units=None):
         calls.append(units)
         rows = [_c("fir::x", 1.0), _c("rs::x", 1.0)]
         return {"benchmarks": []}, {"benchmarks": rows}
@@ -268,15 +213,17 @@ def _run_main(monkeypatch, tmp_path, previous, calls):
 
 def test_the_cap_bounds_the_passes(monkeypatch, tmp_path):
     """Failing case: a row that keeps moving runs every pass up to the cap
-    (3), per build: 3 passes x 2 builds. Pass 2 and 3 re-run only `rs`, the
-    unit that moved. Sabotage: raise the loop bound past the cap, and the
-    call count is no longer 6, so this goes red."""
+    (3), per build: 3 passes x 2 builds. Passes 2 and 3 re-run only `rs`.
+    Sabotage: raise the loop bound past the cap, and the call count is no
+    longer 6, so this goes red."""
     calls: list = []
-    previous = {"c:rs::x": 0.5}  # fir has no previous (moves), rs is slower
+    # fir is inside GAP of its previous number, so only rs moves: passes 2
+    # and 3 re-run {rs} alone, which is what the cap test has to prove.
+    previous = {"c:fir::x": 1.0, "c:rs::x": 0.5}
     _run_main(monkeypatch, tmp_path, previous, calls)
     assert len(calls) == 6
     assert calls[0] is None and calls[1] is None  # pass 1, both builds
-    assert all(u == {"rs"} or u == {"fir", "rs"} for u in calls[2:])
+    assert calls[2:] == [{"rs"}] * 4
 
 
 def test_a_pass_with_nothing_to_re_run_ends_the_run(monkeypatch, tmp_path):
@@ -379,7 +326,7 @@ def test_a_build_with_nothing_to_re_run_is_not_run_in_that_pass(
     )
     calls: list = []
 
-    def fake_once(wt, cpus=None, timing=None, group="", units=None):
+    def fake_once(wt, cpus=None, tag=None, timing=None, group="", units=None):
         calls.append((wt, units))
         rows = [_c("fir::x", 1.0), _c("rs::x", 1.0)]
         return {"benchmarks": []}, {"benchmarks": rows}
@@ -435,3 +382,261 @@ def test_the_assembled_set_keeps_each_groups_rerun_record_under_its_group():
     assert "rerun" not in meta
     assert meta["groups"]["box-a"]["rerun"]["portable.json"] == {"rule": "a"}
     assert meta["groups"]["box-b"]["rerun"]["portable.json"] == {"rule": "b"}
+
+
+# ── the trigger on the minimum so far ────────────────────────────────────────
+
+
+def _pass_of(tag: str) -> int:
+    return int(tag.removeprefix("pass"))
+
+
+def _per_pass_fake(monkeypatch, tmp_path, values, calls):
+    """Drive `main()` where each row's mean is `values[row][pass]`, so the
+    minimum and the trigger can be told apart pass by pass."""
+    monkeypatch.setattr(inter.bg, "c_units", lambda *a, **k: ["fir", "rs"])
+    _fake_interleaved(inter, monkeypatch, tmp_path, ("fir", "rs"))
+    monkeypatch.setattr(
+        inter,
+        "previous_numbers",
+        lambda *a, **k: ("v0.1.0", {}, {"c:fir::x": 1.0, "c:rs::x": 1.0}),
+    )
+
+    def fake_once(wt, cpus=None, tag=None, timing=None, group="", units=None):
+        calls.append((_pass_of(tag), units))
+        rows = [_c(f"{row}::x", values[row][_pass_of(tag)]) for row in values]
+        return {"benchmarks": []}, {"benchmarks": rows}
+
+    monkeypatch.setattr(inter, "bench_once", fake_once)
+    monkeypatch.setattr(sys, "argv", ["bench_interleaved.py", "9.9.9"])
+    return inter.main()
+
+
+def test_a_row_that_recovers_in_pass_2_stops_the_run_before_the_cap(
+    monkeypatch, tmp_path
+):
+    """Failing case: rs is slow in pass 1 (triggering pass 2) and at its
+    fast value in pass 2, so its minimum is inside GAP and nothing moves:
+    the run stops after pass 2 with 4 calls, never reaching pass 3. A
+    trigger read from pass 1 alone would run pass 3 too. Sabotage: decide
+    on pass 1's snapshot only, and the call count is 6, so this goes red."""
+    calls: list = []
+    values = {"fir": {1: 1.0, 2: 1.0, 3: 1.0}, "rs": {1: 2.0, 2: 1.0, 3: 1.0}}
+    assert _per_pass_fake(monkeypatch, tmp_path, values, calls) == 0
+    assert [p for p, _ in calls] == [1, 1, 2, 2]
+
+
+def test_a_row_slow_in_pass_2_but_fast_in_pass_1_does_not_trigger(
+    monkeypatch, tmp_path
+):
+    """Failing case: fir keeps moving, so pass 3 runs. rs was fast in pass
+    1 (its minimum is its pass-1 value) and slow in pass 2, so it must not
+    be in pass 3's units. Sabotage: decide on the most recent pass instead
+    of the minimum, and rs triggers in pass 3, so this goes red."""
+    calls: list = []
+    values = {"fir": {1: 2.0, 2: 2.0, 3: 2.0}, "rs": {1: 1.0, 2: 3.0, 3: 3.0}}
+    assert _per_pass_fake(monkeypatch, tmp_path, values, calls) == 0
+    pass3 = [u for p, u in calls if p == 3]
+    assert pass3 and all(u == {"fir"} for u in pass3)
+
+
+# ── the previous number's version order ─────────────────────────────────────
+
+
+def test_the_previous_set_is_the_highest_version_below_this_one(tmp_path):
+    """Failing case: versions 0.9.0, 0.89.0 and 0.100.0 are published, with
+    0.102.0 above the one being measured (0.101.0). The previous set is
+    0.100.0, by version and not by string, and a later set is ignored.
+    Sabotage: order the sets as strings, and 0.9.0 comes last, so this
+    goes red."""
+    root = tmp_path / "published"
+    for v, val in (
+        ("v0.9.0", 1.0),
+        ("v0.89.0", 2.0),
+        ("v0.100.0", 3.0),
+        ("v0.102.0", 4.0),
+    ):
+        _write_set(root, v, {}, [_c("fir::x", val)])
+    version, _, values = inter.previous_numbers(
+        "portable", "v0.101.0", root=root
+    )
+    assert version == "v0.100.0"
+    assert values == {"c:fir::x": 3.0}
+
+
+# ── a C-only re-run reads its own snapshot (#3685 review) ───────────────────
+
+
+def test_a_c_only_re_run_reads_its_own_snapshot_not_an_older_python_one(
+    monkeypatch, tmp_path
+):
+    """Failing case: pass 1 wrote a Python and a C snapshot a moment ago, so
+    both are inside the one-second slack. Pass 2 is C-only and writes only
+    its own C snapshot. Pass 2 must return its own C snapshot and no Python
+    one, not pass 1's. Sabotage: read untagged (`fresh_snapshots` by mtime),
+    and pass 1's files are taken, so this goes red."""
+    monkeypatch.setattr(inter.bg, "c_units", lambda *a, **k: ["fir"])
+    monkeypatch.setattr(inter.bg, "python_units", lambda *a, **k: [])
+    wt = tmp_path / "wt"
+    hist = wt / "benchmarks" / "history"
+    hist.mkdir(parents=True)
+    (hist / "pass1.json").write_text(
+        json.dumps({"benchmarks": [_c("py::t", 1.0)]})
+    )
+    (hist / "pass1-c.json").write_text(
+        json.dumps({"benchmarks": [_c("fir::x", 1.0)]})
+    )
+
+    def fake_timed(argv, where, cpus, on_start=None):
+        (hist / "pass2-c.json").write_text(
+            json.dumps({"benchmarks": [_c("fir::x", 9.0)]})
+        )
+        return 0, "", []
+
+    monkeypatch.setattr(inter, "_timed_make_bench", fake_timed)
+    py, c = inter.bench_once(str(wt), tag="pass2", units={"fir"})
+    assert py == {"benchmarks": []}
+    assert [b["stats"]["mean"] for b in c["benchmarks"]] == [9.0]
+
+
+# ── the group a previous set's row came from (#3685 review) ─────────────────
+
+
+def test_the_summary_names_the_group_the_previous_set_measured_under(
+    monkeypatch, capsys
+):
+    """Failing case: the previous set measured `fir` on box-a. The groups.toml
+    at its commit says so, even though today's file moves `fir` to box-b.
+    The summary must say box-a. Sabotage: read today's grouping instead of
+    the set's own commit, and the label is not box-a, so this goes red."""
+    raw = (
+        '[group.box-a]\nc = ["fir"]\npy = []\n[group.box-b]\nc = []\npy = []\n'
+    )
+    monkeypatch.setattr(inter, "_committed_at", lambda *a, **k: raw)
+    meta = {
+        "commit": "abc1234",
+        "groups": {
+            "box-a": {"machine": "box-a"},
+            "box-b": {"machine": "box-b"},
+        },
+    }
+    prev_groups = inter.previous_group_of(meta)
+    assert prev_groups == {"fir": ["box-a"]}
+    timing = {"passes": [], "run_wall_s": 1.0}
+    prev = {b: ("v0.90.0", meta, {"c:fir::x": 1.0}) for b in inter.BUILD_ARGS}
+    groups = dict.fromkeys(inter.BUILD_ARGS, prev_groups)
+
+    def merged_of(b):
+        return {
+            "python": {"benchmarks": []},
+            "c": {"benchmarks": [_c("fir::x", 2.0)]},
+        }
+
+    inter.print_summary(timing, merged_of, prev, {}, {"fir"}, set(), groups)
+    out = capsys.readouterr().out
+    assert "[box-a (v0.90.0)]" in out
+    assert "box-b" not in out
+    row = timing["candidates"]["portable"][0]
+    assert row["row"] == "c:fir::x" and row["unit"] == "fir"
+    assert row["previous_source"] == "box-a (v0.90.0)"
+
+
+def test_a_single_box_previous_set_says_so_with_its_version(capsys):
+    """Failing case: the previous set has no groups, so its candidates are
+    labelled with the set's version, not a machine. Sabotage: label every
+    candidate as unknown, and the version is missing, so this goes red."""
+    meta = {}
+    prev = {b: ("v0.89.0", meta, {"c:fir::x": 1.0}) for b in inter.BUILD_ARGS}
+    groups = {b: {} for b in inter.BUILD_ARGS}
+    timing = {
+        "passes": [{"pass": 1, "build": "portable", "units": None}],
+        "run_wall_s": 1.0,
+    }
+
+    def merged_of(b):
+        return {
+            "python": {"benchmarks": []},
+            "c": {"benchmarks": [_c("fir::x", 2.0)]},
+        }
+
+    inter.print_summary(timing, merged_of, prev, {}, {"fir"}, set(), groups)
+    out = capsys.readouterr().out
+    assert "[single-box set v0.89.0]" in out
+    assert "pass 1 [portable]: all units" in out
+    assert "1 rows more than" in out or "1 rows" in out
+
+
+# ── the record a run writes (#3685 review) ──────────────────────────────────
+
+
+def test_a_whole_suite_set_carries_its_rerun_record(monkeypatch, tmp_path):
+    """Failing case: a whole-suite run (no GROUP) publishes its set. Each
+    file it writes must carry doppler_meta.rerun with the rule. Sabotage:
+    drop the rerun assignment on the whole-suite path, and the key is
+    missing, so this goes red."""
+    calls: list = []
+    _run_main(monkeypatch, tmp_path, {"c:fir::x": 1.0, "c:rs::x": 1.0}, calls)
+    doc = json.loads(
+        (tmp_path / "published" / "v9.9.9" / "portable-c.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    rule = doc["doppler_meta"]["rerun"]["rule"]
+    assert rule["cap"] == 3 and rule["one_sided"] is True
+
+
+def test_a_string_comparison_would_skip_the_older_sets(tmp_path):
+    """Failing case: only 0.9.0 and 0.89.0 are published, below 0.101.0. As
+    strings, "v0.9.0" and "v0.89.0" sort above "v0.101.0", so a string
+    comparison skips both and finds nothing. The previous set is 0.89.0.
+    Sabotage: compare versions as strings, and this goes red."""
+    root = tmp_path / "published"
+    _write_set(root, "v0.9.0", {}, [_c("fir::x", 1.0)])
+    _write_set(root, "v0.89.0", {}, [_c("fir::x", 2.0)])
+    version, _, values = inter.previous_numbers(
+        "portable", "v0.101.0", root=root
+    )
+    assert version == "v0.89.0"
+    assert values == {"c:fir::x": 2.0}
+
+
+def test_a_group_run_passes_its_rerun_record_to_the_fragment(
+    monkeypatch, tmp_path
+):
+    """Failing case: a GROUP run's fragment must carry the record main()
+    builds: `fir` is measured in pass 1 only (inside GAP), `rs` in all three
+    passes. The record says rs ran 3 times and fir once, so only rs is in
+    the passes map. Sabotage: build the record from pass 1 only, and rs
+    reads 1, so this goes red."""
+    doc = {
+        "meta": {},
+        "group": {"box-a": {"c": ["fir", "rs"], "py": [], "rows": 2}},
+    }
+    monkeypatch.setattr(inter.bg, "load", lambda *a, **k: doc)
+    monkeypatch.setattr(inter.bg, "c_units", lambda *a, **k: ["fir", "rs"])
+    _fake_interleaved(inter, monkeypatch, tmp_path, ("fir", "rs"))
+    monkeypatch.setattr(
+        inter,
+        "previous_numbers",
+        lambda *a, **k: ("v0.1.0", {}, {"c:fir::x": 1.0, "c:rs::x": 0.5}),
+    )
+
+    def fake_once(wt, cpus=None, tag=None, timing=None, group="", units=None):
+        wanted = ["fir", "rs"] if units is None else sorted(units)
+        rows = [_c(f"{u}::x", 1.0) for u in wanted]
+        return {"benchmarks": []}, {"benchmarks": rows}
+
+    monkeypatch.setattr(inter, "bench_once", fake_once)
+    written = {}
+
+    def fake_fragment(dst, files, group, commit, toolchain, rerun=None):
+        written["rerun"] = rerun
+
+    monkeypatch.setattr(inter, "write_fragment", fake_fragment)
+    monkeypatch.setattr(
+        sys, "argv", ["bench_interleaved.py", "9.9.9", "--group", "box-a"]
+    )
+    assert inter.main() == 0
+    rec = written["rerun"]["portable-c.json"]
+    assert rec["rule"]["cap"] == 3
+    assert rec["passes"] == {"c:rs::x": 3}

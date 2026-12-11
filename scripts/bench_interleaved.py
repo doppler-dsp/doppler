@@ -45,6 +45,7 @@ import glob
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -980,6 +981,33 @@ def fragment_toolchain(info: dict, identities: dict) -> tuple:
     }, None
 
 
+def keep_pass_raw(wt: str, tag: str, dst: str) -> list:
+    """Copy one tagged pass's raw snapshots out of a build worktree.
+
+    A pass writes ``<tag>.json`` (Python) and ``<tag>-c.json`` (C) into the
+    worktree's ``benchmarks/history``. The worktrees are removed at the end
+    of the run, so each pass is copied out as it finishes, into ``dst``. A
+    pass that wrote no C side has no ``-c`` file, and none is copied.
+
+    >>> import tempfile
+    >>> wt, dst = tempfile.mkdtemp(), tempfile.mkdtemp()
+    >>> hist = os.path.join(wt, "benchmarks", "history")
+    >>> os.makedirs(hist)
+    >>> open(os.path.join(hist, "pass1.json"), "w").close()
+    >>> keep_pass_raw(wt, "pass1", dst)
+    ['pass1.json']
+    """
+    hist = os.path.join(wt, "benchmarks", "history")
+    kept = []
+    for name in (f"{tag}.json", f"{tag}-c.json"):
+        src = os.path.join(hist, name)
+        if os.path.exists(src):
+            os.makedirs(dst, exist_ok=True)
+            shutil.copy2(src, os.path.join(dst, name))
+            kept.append(name)
+    return kept
+
+
 def clear_fragment(dst: str) -> None:
     """Remove the JSON files a previous run left in ``dst``, if any.
 
@@ -1264,6 +1292,11 @@ def main() -> int:
     # not stand in for it.
     if a.group:
         clear_fragment(os.path.join(REPO, "build", "bench-runs", ver, a.group))
+    # Each pass's raw snapshots are copied out under this run's VERSION as the
+    # pass finishes (keep_pass_raw). A raw copy left by an earlier run under
+    # the same VERSION is stale, so it is cleared here with the fragment.
+    raw_root = os.path.join(REPO, "build", "bench-runs", ver, "raw")
+    shutil.rmtree(raw_root, ignore_errors=True)
     samples = {b: {"py": [], "c": []} for b in BUILD_ARGS}
     cpus = fastest_cpus()
     print(
@@ -1327,6 +1360,9 @@ def main() -> int:
                 units=units,
             )
             timing["passes"].append(t)
+            # Copied before any worktree is removed: the final native pass is
+            # the last write of the run, and only this copy keeps it.
+            keep_pass_raw(wts[b], f"pass{i + 1}", os.path.join(raw_root, b))
             write_timing(timing_path(ver), timing)
             samples[b]["py"].append(py)
             samples[b]["c"].append(c)

@@ -51,6 +51,14 @@ benchmarks/history/<tag>-c.json   # C (jm_bench, merged across components)
 `<tag>` defaults to a sortable UTC timestamp (e.g. `20260519T120000Z`);
 pass `--tag` to use a version or label instead.
 
+`make bench-interleaved` keeps every pass's raw snapshots, because its build
+worktrees are removed at the end of the run. As each pass finishes, its two
+files are copied to `build/bench-runs/<VERSION>/raw/<build>/`, where `<build>`
+is `portable` or `native`. A run clears that directory when it starts, so a
+raw copy is always from the run that wrote it. A pass that wrote no C side has
+no `-c` file. The fragments hold the minimum over the passes, not the passes,
+so these copies are the only per-pass record.
+
 ### Running a group, or one row
 
 Every benchmark belongs to exactly one **group**, listed in

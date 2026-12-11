@@ -1051,3 +1051,45 @@ def test_a_row_with_no_previous_number_is_not_a_candidate():
     with previous None, so this goes red."""
     merged = {"c": {"benchmarks": [_c("fir::x", 2.0)]}}
     assert inter.regression_candidates(merged, {}, {}, {"fir"}, set()) == []
+
+
+def test_every_pass_keeps_its_raw_snapshots(monkeypatch, tmp_path):
+    """Failing case: the cap run writes three passes on each build, and each
+    pass's raw snapshot is in the worktree when the pass ends. The worktrees
+    are removed at the end of the run, so each pass must be copied out to
+    build/bench-runs/<VERSION>/raw/<build>/ as it finishes; the final native
+    pass is the last write and the one a late copy loses. The content names
+    the worktree it came from, so a copy from the wrong build fails too.
+    Sabotage: drop the keep_pass_raw call in main, and the copies are absent,
+    so this goes red."""
+    monkeypatch.setattr(inter.bg, "c_units", lambda *a, **k: ["fir", "rs"])
+    _fake_interleaved(inter, monkeypatch, tmp_path, ("fir", "rs"))
+    monkeypatch.setattr(
+        inter,
+        "previous_numbers",
+        lambda *a, **k: (
+            "v0.1.0",
+            {},
+            {"c:fir::x": 1.0, "c:rs::x": 0.5},
+        ),
+    )
+
+    def fake_once(wt, cpus=None, tag=None, timing=None, group="", units=None):
+        hist = os.path.join(wt, "benchmarks", "history")
+        os.makedirs(hist, exist_ok=True)
+        for name in (f"{tag}.json", f"{tag}-c.json"):
+            with open(os.path.join(hist, name), "w", encoding="utf-8") as fh:
+                fh.write(os.path.basename(str(wt)))
+        rows = [_c("fir::x", 1.0), _c("rs::x", 1.0)]
+        return {"benchmarks": []}, {"benchmarks": rows}
+
+    monkeypatch.setattr(inter, "bench_once", fake_once)
+    monkeypatch.setattr(sys, "argv", ["bench_interleaved.py", "9.9.9"])
+    assert inter.main() == 0
+    raw = tmp_path / "build" / "bench-runs" / "v9.9.9" / "raw"
+    for build in ("portable", "native"):
+        for n in (1, 2, 3):
+            for name in (f"pass{n}.json", f"pass{n}-c.json"):
+                kept = raw / build / name
+                assert kept.exists(), kept
+                assert kept.read_text(encoding="utf-8") == build

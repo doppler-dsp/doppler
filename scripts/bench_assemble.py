@@ -181,7 +181,11 @@ def read_fragments(runs: Path, ver: str) -> tuple[dict, list[str]]:
         return {}, [f"no fragments: {base} does not exist"]
     frags: dict = {}
     problems: list[str] = []
-    for gdir in sorted(p for p in base.iterdir() if p.is_dir()):
+    # `raw/` holds each pass's raw snapshots (bench_interleaved.keep_pass_raw),
+    # not a group's fragment, so it is not a group directory.
+    for gdir in sorted(
+        p for p in base.iterdir() if p.is_dir() and p.name != "raw"
+    ):
         files, bad = read_fragment(gdir)
         problems += bad
         if files is not None:

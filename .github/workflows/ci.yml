@@ -506,6 +506,9 @@ jobs:
   # component, uv and Git. A dry run installs nothing: the real install is
   # not covered here (tracked in the issue linked from #3689).
   bootstrap-winget:
+    needs: changes
+    # Docs cannot break this: skipped when code=false; see `changes`.
+    if: needs.changes.outputs.code == 'true'
     name: bootstrap.toml [dev.winget] (windows-latest, dry run)
     runs-on: windows-latest
     timeout-minutes: 10
@@ -1407,7 +1410,8 @@ jobs:
           SKIPPABLE: python docs
           CODE_ONLY: >-
             build-and-test-linux build-and-test-linux-arm64
-            build-and-test-windows wheel-smoke-windows build-and-test-macos
+            build-and-test-windows wheel-smoke-windows bootstrap-winget
+            build-and-test-macos
             glibc-228 doxygen sweep-validators docker linux-packages
             sanitizers coverage warnings
         run: python3 scripts/ci_passed.py

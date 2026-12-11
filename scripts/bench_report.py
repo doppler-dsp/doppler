@@ -2425,7 +2425,9 @@ def render_page(root: str = ".") -> str:
         "",
         '<span id="since-last"></span>**Since last.** Portable speed against'
         " the previous release that measured the row. Changes under 5% are"
-        " grey: repeat runs of an unchanged tree move about that much. Across"
+        " grey: a row is re-measured only when it moves by more than 5%"
+        " (`make bench-interleaved`), so a smaller change is not resolved."
+        " Across"
         " a [break](#trend) the two are different quantities, and it reads"
         " *break*.",
         "",

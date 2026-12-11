@@ -13,8 +13,9 @@ that is not re-run keeps one sample per build, a pass apart:
    (``-DDOPPLER_NATIVE=ON``). Worktrees give each build its own ``.so`` and C
    bench binaries, so they can't collide;
 2. run the whole group once per build, alternately, portable / native;
-   later passes re-run only the units whose rows moved, up to K passes
-   (order flipped each pass so neither build is systematically favoured);
+   later passes re-run only the units whose rows moved, up to K passes. The
+   order is portable then native in pass 1 and reversed in each later pass,
+   so a row measured only in pass 1 is always sampled portable first;
 3. per benchmark, keep the run with the **lowest mean** (the interference-free
    sample) — its ``MSa_s`` is already consistent with that mean;
 4. stamp each merged snapshot with full reproducibility metadata (when,
@@ -558,8 +559,8 @@ def _precedes(version: str, ver: str) -> bool:
 
     A `ver` that is not X.Y.Z (a scratch set, `vgroups-record-scratch`) has no
     place in the release order, so every release precedes it; the newest
-    release is then the previous set. Such a name used to raise a TypeError
-    comparing None with a tuple, before any build ran (#3685 round 2).
+    release is then the previous set. Comparing the version key of such a
+    name with a tuple would raise a TypeError, so the key is checked first.
 
     >>> _precedes("v0.89.0", "v0.100.0")
     True

@@ -488,10 +488,11 @@ for (int r = 0; r < ITERATIONS; r++)
     }
 ```
 
-Each config still keeps its own **min** over rounds. This is the same
-principle `make bench-interleaved` applies across worktrees, at the scale of
-one process: when two numbers are going to be compared to each other, any
-drift must land on both.
+Each config still keeps its own **min** over rounds. The aim is the one
+`make bench-interleaved` has across worktrees, at the scale of one process:
+two numbers compared with each other are taken close together, so machine
+drift falls on both. The order is not balanced for a row measured once (see
+[the release procedure](../release.md) on `bench-interleaved`'s build order).
 
 It matters most for a benchmark whose output is a *ratio*. An absolute figure
 that comes out 40% slow is visibly a slow machine; a ratio that comes out
@@ -688,16 +689,20 @@ has one entry in `passes`, with its number, its build or side, and:
 | `c_binaries_s` | seconds per C bench binary               |
 | `py_files_s`   | seconds per Python bench file            |
 
-The record's top level holds the run as a whole:
+A release run's record (`make bench-interleaved`) also has top-level keys for
+the run as a whole. `build_s` is written as the builds finish. `units` is on
+each pass entry: `null` for pass 1 (the whole group), and the list of units
+the pass re-ran otherwise. `run_wall_s` and `candidates` are written only
+after the last pass has finished, so a run that stops before then has neither:
 
-| key          | what it holds                                                                                                                                                      |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `run_wall_s` | the run's wall time, over all its passes                                                                                                                           |
-| `candidates` | per build, the rows still more than 5% slower than their previous number after the last pass, each with its unit and the machine that measured the previous number |
-| `build_s`    | per build, the time its worktree took to build (a release run)                                                                                                     |
+| key          | what it holds                                                                                                                                                                                    |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `run_wall_s` | the run's wall time, over all its passes (written after the last pass)                                                                                                                           |
+| `candidates` | per build, the rows still more than 5% slower than their previous number after the last pass, each with its unit and the machine that measured the previous number (written after the last pass) |
+| `build_s`    | per build, the time its worktree took to build                                                                                                                                                   |
 
-Each pass entry also has `units`: `null` for pass 1 (the whole group), and the
-list of units the pass re-ran otherwise.
+`bench-ab` writes its own record, which has neither `units` nor `run_wall_s`
+nor `candidates`.
 
 jm prints a line as each step starts and no durations, so a step is timed
 from its own line to the next step's line (`phase_times` in
@@ -823,8 +828,11 @@ release run comes after its PR lands, on the commit main holds. A run on an
 unlanded commit is a measurement, and its refusal stands as a refusal.
 
 **What a run's time is made of.** `wall_s` in `benchmarks/groups.toml` is
-one full pass of the group. A run is that full pass plus the re-runs of the
-units that moved, so its wall time is not a multiple of `wall_s`. The run's wall time, and the units each pass ran, are in
+one full pass of the group on one build. A release run is one full pass per
+build, plus the two worktree builds, plus the jm rebuild inside each pass
+(`jm_build_s` in the table below), plus the re-runs of the units that moved,
+so its wall time is not a multiple of `wall_s`. The run's wall time, and the
+units each pass ran, are in
 `build/bench-runs/v<ver>-timing.json` (see the table above). The summary at
 the end of the log prints the units each pass re-ran as a count, the run's
 wall time, and the regression candidates, each with the machine that measured

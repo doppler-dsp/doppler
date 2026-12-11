@@ -366,7 +366,15 @@ def assemble(frags: dict[str, dict], groups: dict) -> dict[str, dict]:
             for g in order
             for row in by_group[g][name].get("benchmarks", [])
         ]
-        doc["doppler_meta"] = meta
+        # Each file carries only its own re-run record under each group, so a
+        # reader of portable.json does not see the other three files' records.
+        doc["doppler_meta"] = {
+            **meta,
+            "groups": {
+                g: {**gm, "rerun": gm["rerun"][name]}
+                for g, gm in meta["groups"].items()
+            },
+        }
         out[name] = doc
     return out
 

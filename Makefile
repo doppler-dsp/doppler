@@ -5854,8 +5854,9 @@ test-example-downstream-python: ## Build + test the downstream example (Python)
 # bench-interleaved is the canonical path: it builds portable + native in two
 # git worktrees, runs the whole suite once per build, then re-runs only the
 # units whose rows moved, up to K passes (K=3 is the cap; override with K=N),
-# keeping the per-benchmark best so the *%Δ* column isn't corrupted by
-# cross-run drift. bench-publish stamps a single build by hand if you need it.
+# keeping each benchmark's minimum over the passes that measured it (a noise
+# filter; the interleaving is what puts a pass's drift on both builds).
+# bench-publish stamps a single build by hand if you need it.
 # The Python microbenchmarks, MEASURED -- serially, because pytest-benchmark
 # disables itself under xdist and a number it refuses to produce is better
 # than one taken on eight busy cores.
@@ -5890,7 +5891,8 @@ bench-preflight: ## Clear the last release's bench outputs once main has them
 	    --base $(BENCH_COMMIT_BASE)
 
 #
-# The run takes most of an hour and is launched in the background over ssh,
+# The run's length is set by its re-run passes; docs/dev/release.md says what
+# is measured and what is not. It is launched in the background over ssh,
 # so it leaves its outcome where a watcher can wait on it (#2681): the log
 # at $(BENCH_RUN_DIR)/<VERSION>.log and, written LAST, the exit code at
 # $(BENCH_RUN_DIR)/<VERSION>.rc -- on success and on any failure, including

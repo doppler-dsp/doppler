@@ -544,3 +544,34 @@ def test_assign_keeps_the_pin_reasons_as_comments(tmp_path: Path) -> None:
     assert "# Pinned by benchmarks/group_pins.toml:" in text
     assert "#   wfm_reader:" in text
     assert "arith" in tomllib.loads(text)["group"]["box-b"]["c"]
+
+
+def test_a_group_run_writes_under_the_tag_its_caller_passed(
+    stub, capsys: pytest.CaptureFixture
+) -> None:
+    """Failing case: bench-interleaved names each pass (`--tag pass1`) and
+    the GROUP run reads the snapshot under that name. The launcher used to
+    add its own `select-*` tag after the caller's; jm keeps the last one, so
+    the snapshot was written under pass1 and read under select-*, found
+    nothing, and the run died with "produced 0 rows" (#3685 round 2). Sabotage:
+    drop the caller-tag branch in bench_select.run, and rc is 1, so this goes
+    red."""
+    arrange, seen = stub
+    arrange(WFM, _gdoc(2, c=["wfm_reader"]))
+    assert sel.main(["--group", "g", "--", "--tag", "pass1"]) == 0
+    (argv,) = seen()
+    assert argv.count("--tag") == 1
+    assert argv[argv.index("--tag") + 1] == "pass1"
+    assert "produced 0 rows" not in capsys.readouterr().out
+
+
+def test_a_caller_tag_is_not_doubled_with_a_generated_one(stub) -> None:
+    """Failing case: the caller's `--tag` is the only one jm receives; a
+    second generated `select-*` tag would mean jm writes under a name the
+    launcher never reads. Sabotage: append the generated tag after the
+    caller's, and the count of `--tag` is 2, so this goes red."""
+    arrange, seen = stub
+    arrange(WFM, _gdoc(2, c=["wfm_reader"]))
+    sel.main(["--group", "g", "--", "--tag", "pass2"])
+    (argv,) = seen()
+    assert [t for t in argv if t.startswith("select-")] == []

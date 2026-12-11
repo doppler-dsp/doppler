@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import subprocess
 import sys
 from typing import TYPE_CHECKING
 
@@ -245,11 +246,15 @@ def test_a_pass_with_nothing_to_re_run_ends_the_run(monkeypatch, tmp_path):
 # ── the previous number ──────────────────────────────────────────────────────
 
 
-def _write_set(root: Path, version: str, meta: dict, rows: list) -> None:
+def _write_set(
+    root: Path, version: str, meta: dict, rows: list, py_rows=()
+) -> None:
+    """Write one published set's portable build: C rows in `-c`, Python rows
+    in the main file, as a real set holds them. A test that reads one side
+    passes the other as empty, and says so."""
     d = root / version
     d.mkdir(parents=True)
-    # The Python file is empty here; the rows are the C side's.
-    doc = {"doppler_meta": meta, "benchmarks": []}
+    doc = {"doppler_meta": meta, "benchmarks": list(py_rows)}
     (d / "portable.json").write_text(json.dumps(doc))
     (d / "portable-c.json").write_text(json.dumps({"benchmarks": rows}))
 
@@ -278,11 +283,11 @@ def test_the_previous_number_is_the_last_set_and_the_current_one_is_skipped(
     assert values == {"c:fir::x": 2.0}
 
 
-def test_the_scratch_version_is_never_its_own_previous(tmp_path):
+def test_a_set_is_never_its_own_previous(tmp_path):
     """Failing case: the set being measured already exists under its own
-    version (a re-measure). It must not be its own previous number.
-    Sabotage: drop the `version == ver` skip, and the version returned is
-    the one named, so this goes red."""
+    version (a re-measure). It must not be its own previous number. The skip
+    is `_precedes`, which is strict. Sabotage: change its `<` to `<=`, and the
+    set returns itself as its previous, so this goes red."""
     root = tmp_path / "published"
     _write_set(root, "v0.1.0", {}, [_c("fir::x", 1.0)])
     version, _, _ = inter.previous_numbers("portable", "v0.1.0", root=root)
@@ -384,8 +389,11 @@ def test_the_assembled_set_keeps_each_groups_rerun_record_under_its_group():
     out = asm.assemble(frags, groups)
     meta = out["portable.json"]["doppler_meta"]
     assert "rerun" not in meta
-    assert meta["groups"]["box-a"]["rerun"]["portable.json"] == {"rule": "a"}
-    assert meta["groups"]["box-b"]["rerun"]["portable.json"] == {"rule": "b"}
+    assert meta["groups"]["box-a"]["rerun"] == {"rule": "a"}
+    assert meta["groups"]["box-b"]["rerun"] == {"rule": "b"}
+    # Each file carries its own group's record, and only that one.
+    native = out["native.json"]["doppler_meta"]
+    assert native["groups"]["box-a"]["rerun"] == {"rule": "a"}
 
 
 # ── the trigger on the minimum so far ────────────────────────────────────────
@@ -506,29 +514,98 @@ def test_a_c_only_re_run_reads_its_own_snapshot_not_an_older_python_one(
 # ── the group a previous set's row came from (#3685 review) ─────────────────
 
 
-def test_the_summary_names_the_group_the_previous_set_measured_under(
-    monkeypatch, capsys
-):
-    """Failing case: the previous set measured `fir` on box-a. The groups.toml
-    at its commit says so, even though today's file moves `fir` to box-b.
-    The summary must say box-a. Sabotage: read today's grouping instead of
-    the set's own commit, and the label is not box-a, so this goes red."""
-    raw = (
-        '[group.box-a]\nc = ["fir"]\npy = []\n[group.box-b]\nc = []\npy = []\n'
+def _grouped_previous_set(tmp_path):
+    """A real repo whose history moves `fir` from box-a to box-b, and a set
+    assembled by `assemble()` (the assembler strips the fragment's top-level
+    commit and keeps it per group). Returns (repo, meta of the set): the set
+    was measured at the commit where box-a owned `fir`."""
+    asm = _load("bench_assemble")
+    repo = tmp_path / "repo"
+    (repo / "benchmarks").mkdir(parents=True)
+    git = ["git", "-C", str(repo), "-c", "user.email=t@t", "-c", "user.name=t"]
+
+    def commit(owner: str) -> str:
+        (repo / "benchmarks" / "groups.toml").write_text(
+            f'[group.{owner}]\nc = ["fir"]\npy = []\n', encoding="utf-8"
+        )
+        subprocess.run([*git, "init", "-q"], check=False)
+        subprocess.run([*git, "add", "-A"], check=True)
+        subprocess.run([*git, "commit", "-q", "-m", owner], check=True)
+        out = subprocess.run(
+            ["git", "-C", str(repo), "rev-parse", "HEAD"],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        return out.stdout.strip()
+
+    sha_a = commit("box-a")
+    commit("box-b")  # HEAD now says box-b; the set must still say box-a
+    files = (
+        "portable.json",
+        "portable-c.json",
+        "native.json",
+        "native-c.json",
     )
-    monkeypatch.setattr(inter, "_committed_at", lambda *a, **k: raw)
-    meta = {
-        "commit": "abc1234",
-        "groups": {
-            "box-a": {"machine": "box-a"},
-            "box-b": {"machine": "box-b"},
-        },
-    }
-    prev_groups = inter.previous_group_of(meta)
-    assert prev_groups == {"fir": ["box-a"]}
-    timing = {"passes": [], "run_wall_s": 1.0}
+
+    def frag(group):
+        meta = {
+            "group": group,
+            "machine": group,
+            "commit": sha_a,
+            "toolchain": {"compiler": "cc", "python": "3.13.13"},
+        }
+        return {
+            n: {
+                "doppler_meta": dict(meta),
+                "machine_info": {"cpu": group},
+                "benchmarks": [_c("fir::x", 2.0)]
+                if n == "portable-c.json"
+                else [],
+            }
+            for n in files
+        }
+
+    groups = {"group": {"box-a": {"c": ["fir"], "py": []}}}
+    out = asm.assemble({"box-a": frag("box-a")}, groups)
+    return repo, out["portable.json"]["doppler_meta"]
+
+
+def test_the_machine_label_reads_the_commit_the_assembler_kept(tmp_path):
+    """Failing case: the previous set was measured when box-a owned `fir`;
+    today's groups.toml says box-b. The assembled set's top-level meta has no
+    commit (the assembler strips it), and the commit lives per group, so
+    previous_group_of must read box-a at that commit. Sabotage: read the
+    commit from the top level, get "", and read the index or HEAD, which
+    says box-b, so this goes red."""
+    repo, meta = _grouped_previous_set(tmp_path)
+    assert "commit" not in meta
+    assert inter.previous_group_of(meta, root=repo) == {"fir": ["box-a"]}
+
+
+def test_a_grouped_set_without_a_commit_has_no_readable_grouping(tmp_path):
+    """Failing case: a grouped set whose groups carry no commit cannot say
+    which groups.toml measured it; the answer is None, not the index or HEAD.
+    Sabotage: fall back to reading the index for a blank commit, and this
+    returns a grouping, so it goes red."""
+    repo, meta = _grouped_previous_set(tmp_path)
+    for g in meta["groups"].values():
+        g["commit"] = ""
+    assert inter.previous_group_of(meta, root=repo) is None
+
+
+def test_the_summary_names_the_group_the_previous_set_measured_under(
+    tmp_path, capsys
+):
+    """Failing case: the previous set measured `fir` on box-a; HEAD's
+    groups.toml says box-b. The summary must say box-a, read from the set's
+    own commit (see the test above). Sabotage: read today's grouping instead,
+    and the label is box-b, so this goes red."""
+    repo, meta = _grouped_previous_set(tmp_path)
+    prev_groups = inter.previous_group_of(meta, root=repo)
     prev = {b: ("v0.90.0", meta, {"c:fir::x": 1.0}) for b in inter.BUILD_ARGS}
     groups = dict.fromkeys(inter.BUILD_ARGS, prev_groups)
+    timing = {"passes": [], "run_wall_s": 1.0}
 
     def merged_of(b):
         return {
@@ -567,7 +644,7 @@ def test_a_single_box_previous_set_says_so_with_its_version(capsys):
     out = capsys.readouterr().out
     assert "[single-box set v0.89.0]" in out
     assert "pass 1 [portable]: all units" in out
-    assert "1 rows more than" in out or "1 rows" in out
+    assert "1 rows more than 5% slower than their previous number" in out
 
 
 # ── the record a run writes (#3685 review) ──────────────────────────────────
@@ -644,3 +721,181 @@ def test_a_group_run_passes_its_rerun_record_to_the_fragment(
     rec = written["rerun"]["portable-c.json"]
     assert rec["rule"]["cap"] == 3
     assert rec["passes"] == {"c:rs::x": 3}
+
+
+# ── the scratch version name (#3685 round 2) ───────────────────────────────
+
+
+def test_a_scratch_version_name_reads_the_newest_release_and_does_not_raise(
+    tmp_path,
+):
+    """Failing case: the run is named `vgroups-record-scratch`, which is not
+    X.Y.Z. It used to raise TypeError comparing None with a tuple before any
+    build ran; now every release precedes it, so the newest release (v0.89.0)
+    is the previous set. Sabotage: restore `>=` on the raw keys, and this
+    raises, so it goes red."""
+    root = tmp_path / "published"
+    _write_set(root, "v0.88.0", {}, [_c("fir::x", 1.0)])
+    _write_set(root, "v0.89.0", {}, [_c("fir::x", 2.0)])
+    version, _, values = inter.previous_numbers(
+        "portable", "vgroups-record-scratch", root=root
+    )
+    assert version == "v0.89.0"
+    assert values == {"c:fir::x": 2.0}
+
+
+def test_a_scratch_name_with_a_suffix_is_handled_the_same(tmp_path):
+    """Failing case: `0.66.0-a4` (a design-page name) is not X.Y.Z either and
+    must not raise. Sabotage: as above, and this goes red."""
+    root = tmp_path / "published"
+    _write_set(root, "v0.89.0", {}, [_c("fir::x", 2.0)])
+    version, _, _ = inter.previous_numbers("portable", "v0.66.0-a4", root=root)
+    assert version == "v0.89.0"
+
+
+# ── previous_numbers reads the Python side too (#3685 round 2) ──────────────
+
+
+def test_the_previous_number_includes_the_python_rows(tmp_path):
+    """Failing case: a Python row in the previous set must have its own
+    previous number. The fixture puts the row only in the main file. Sabotage:
+    read only the C file in previous_numbers, and the Python key is missing,
+    so this goes red."""
+    root = tmp_path / "published"
+    py = {
+        "name": "test_bench_x",
+        "fullname": "src/x/bench_x.py::test_bench_x",
+        "stats": {"mean": 3.0},
+    }
+    _write_set(root, "v0.1.0", {}, [], py_rows=[py])
+    _, _, values = inter.previous_numbers("portable", "v0.2.0", root=root)
+    assert 3.0 in values.values()
+    assert len(values) == 1
+
+
+# ── a Python row triggers its file (#3685 round 2) ─────────────────────────
+
+
+PY_FILE = "src/doppler/x/benchmarks/bench_x.py"
+
+
+def _py_bench(mean: float) -> dict:
+    return {
+        "name": "bench_x::test_bench_x",
+        "fullname": f"{PY_FILE}::test_bench_x",
+        "stats": {"mean": mean},
+    }
+
+
+def test_a_slower_python_row_triggers_its_file(tmp_path):
+    """Failing case: a Python row two steps slower than its previous number
+    triggers the bench file that owns it. The Python side is read only by
+    the `python` suite; a triggered_units that skipped it returns nothing.
+    Sabotage: drop the python suite in triggered_units, and the set is empty,
+    so this goes red."""
+    bench = _py_bench(2.0)
+    rid = inter.row_id("python", bench)
+    merged = {"python": {"benchmarks": [bench]}, "c": {"benchmarks": []}}
+    got = inter.triggered_units(merged, {rid: 1.0}, {}, set(), {PY_FILE})
+    assert got == {PY_FILE}
+
+
+def test_a_python_row_inside_the_threshold_triggers_nothing():
+    """Failing case: the same row inside GAP of its previous number moves
+    nothing. Sabotage: trigger on every row with a previous number, and the
+    set is non-empty, so this goes red."""
+    bench = _py_bench(1.0)
+    rid = inter.row_id("python", bench)
+    merged = {"python": {"benchmarks": [bench]}, "c": {"benchmarks": []}}
+    got = inter.triggered_units(merged, {rid: 1.0}, {}, set(), {PY_FILE})
+    assert got == set()
+
+
+# ── the timing record main() writes (#3685 round 2) ─────────────────────────
+
+
+def test_the_timing_record_names_each_pass_its_units_and_its_candidates(
+    monkeypatch, tmp_path
+):
+    """Failing case: a re-run pass writes the record the summary and the docs
+    cite: each pass's units (null for pass 1), `run_wall_s`, and the
+    regression candidates. Sabotage: drop `units` from a pass entry, or
+    `run_wall_s`, and the assertion goes red."""
+    calls: list = []
+    previous = {"c:fir::x": 1.0, "c:rs::x": 0.5}
+    _run_main(monkeypatch, tmp_path, previous, calls)
+    rec = json.loads(
+        (tmp_path / "bench-runs" / "v9.9.9-timing.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    passes = rec["passes"]
+    assert passes[0]["units"] is None
+    assert any(p["units"] == ["rs"] for p in passes[1:])
+    assert rec["run_wall_s"] >= 0
+    assert "candidates" in rec
+
+
+def test_the_rerun_rule_names_its_reference_and_threshold(
+    monkeypatch, tmp_path
+):
+    """Failing case: the fragment's rerun record states its reference version
+    and threshold, so a reader of a published set knows what re-ran it.
+    Sabotage: drop `reference` from rerun_record, and this goes red."""
+    calls: list = []
+    _run_main(monkeypatch, tmp_path, {"c:fir::x": 1.0, "c:rs::x": 1.0}, calls)
+    doc = json.loads(
+        (tmp_path / "published" / "v9.9.9" / "portable-c.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    rule = doc["doppler_meta"]["rerun"]["rule"]
+    assert rule["threshold"] == inter.GAP
+    assert rule["reference"] == "v0.1.0"
+
+
+# ── the make argv a pass launches (#3685 round 2) ───────────────────────────
+
+
+def _pass_argv(monkeypatch, tmp_path, units, group, tag):
+    """Run one bench_once with `_timed_make_bench` captured; return the make
+    argv and the history directory its snapshot was read from."""
+    monkeypatch.setenv("BENCH_ARGS", "")
+    monkeypatch.setattr(inter.bg, "c_units", lambda *a, **k: ["fir"])
+    monkeypatch.setattr(inter.bg, "python_units", lambda *a, **k: [])
+    wt = tmp_path / "wt"
+    hist = wt / "benchmarks" / "history"
+    hist.mkdir(parents=True)
+    seen: dict = {}
+
+    def fake_timed(argv, where, cpus, on_start=None):
+        seen["argv"] = argv
+        (hist / f"{tag}-c.json").write_text(
+            json.dumps({"benchmarks": [_c("fir::x", 1.0)]})
+        )
+        return 0, "", []
+
+    monkeypatch.setattr(inter, "_timed_make_bench", fake_timed)
+    inter.bench_once(str(wt), tag=tag, group=group, units=units)
+    return seen["argv"]
+
+
+def test_a_subset_pass_carries_its_tag_in_bench_args(monkeypatch, tmp_path):
+    """Failing case: a re-run pass names its tag in BENCH_ARGS, so jm writes
+    the snapshot under the name bench_once reads, and it names no GROUP.
+    Sabotage: drop the `--tag` append for a subset, and BENCH_ARGS does not
+    end in `--tag pass2`, so this goes red."""
+    argv = _pass_argv(monkeypatch, tmp_path, {"fir"}, "box-a", "pass2")
+    (bench_args,) = [a for a in argv if a.startswith("BENCH_ARGS=")]
+    assert bench_args.endswith(" --tag pass2")
+    assert "GROUP=" in argv and "GROUP=box-a" not in argv
+
+
+def test_a_group_pass_carries_its_group_and_tag(monkeypatch, tmp_path):
+    """Failing case: pass 1 of a GROUP run names the group and its tag:
+    GROUP=box-a, and BENCH_ARGS ends in `--tag pass1`. Sabotage: stop adding
+    the tag in the non-subset branch, and this goes red."""
+    argv = _pass_argv(monkeypatch, tmp_path, None, "box-a", "pass1")
+    assert "GROUP=box-a" in argv
+    (bench_args,) = [a for a in argv if a.startswith("BENCH_ARGS=")]
+    assert bench_args.endswith("--tag pass1")

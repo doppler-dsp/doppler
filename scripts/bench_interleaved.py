@@ -3,8 +3,10 @@
 
 `make bench-publish` measures the two builds in separate runs minutes apart, so
 the page's *%Δ* column picks up cross-run system drift (a build looking
-slower than itself). This measures both builds **interleaved** and keeps the
-per-benchmark best, which cancels that drift:
+slower than itself). This measures both builds **interleaved**, so a pass's
+drift falls on both builds, and keeps each benchmark's minimum over the passes
+that measured it. The minimum is a noise filter, not a drift cancel: a row
+that is not re-run keeps one sample per build, a pass apart:
 
 1. check out the current commit into two throwaway git worktrees and build each
    — one **portable** (the wheel baseline), one **native**
@@ -551,6 +553,25 @@ def _published_dirs(root=PUBLISHED):
     return sorted(dirs, key=lambda d: _version_key(os.path.basename(d)))
 
 
+def _precedes(version: str, ver: str) -> bool:
+    """Whether published `version` is an earlier release than `ver`.
+
+    A `ver` that is not X.Y.Z (a scratch set, `vgroups-record-scratch`) has no
+    place in the release order, so every release precedes it; the newest
+    release is then the previous set. Such a name used to raise a TypeError
+    comparing None with a tuple, before any build ran (#3685 round 2).
+
+    >>> _precedes("v0.89.0", "v0.100.0")
+    True
+    >>> _precedes("v0.100.0", "v0.89.0")
+    False
+    >>> _precedes("v0.89.0", "vgroups-record-scratch")
+    True
+    """
+    key = _version_key(ver)
+    return key is None or _version_key(version) < key
+
+
 def previous_numbers(build, ver, root=PUBLISHED, renames=None):
     """The previous number of every row of one build (#3685).
 
@@ -569,7 +590,7 @@ def previous_numbers(build, ver, root=PUBLISHED, renames=None):
     """
     for dirname in reversed(_published_dirs(root)):
         version = os.path.basename(dirname)
-        if _version_key(version) >= _version_key(ver):
+        if not _precedes(version, ver):
             continue
         main_path = os.path.join(dirname, f"{build}.json")
         if not os.path.exists(main_path):
@@ -659,7 +680,13 @@ def previous_group_of(meta, root=REPO):
     """
     if "groups" not in meta:
         return {}
-    raw = _committed_at(root, meta.get("commit", ""), "benchmarks/groups.toml")
+    # The assembler strips the fragment's top-level `commit` and keeps it per
+    # group (bench_assemble.assemble), so the commit is read from there. A
+    # blank commit would make `git show :path` read the index, not a commit.
+    commits = {g.get("commit") for g in meta["groups"].values()} - {None, ""}
+    if len(commits) != 1:
+        return None
+    raw = _committed_at(root, commits.pop(), "benchmarks/groups.toml")
     if raw is None:
         return None
     return bg.membership(bg.tomllib.loads(raw))
@@ -896,7 +923,7 @@ def _provenance(commit: str, base: str) -> str:
 
     `doppler_meta.commit` is the provenance a reader checks out, and
     `make bench-commits-check` refuses one main cannot reach. Said before
-    the hour of measuring and again after it, because the usual way to
+    the measurement and again after it, because the usual way to
     miss it is to measure a local commit (section 2's gallery plots,
     committed but not landed) and find out at the publishing PR.
     """
@@ -1100,7 +1127,8 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("version", nargs="?")
     # The cap on passes per build. Pass 1 is the whole group; later passes
-    # re-run only what moved (#3685), so the cap is rarely reached.
+    # re-run only what moved (#3685); a row that keeps moving runs every pass
+    # up to this cap, which is what bounds the run.
     ap.add_argument("-k", "--passes", type=int, default=3)
     # The ref bench-commits-check holds a stamp to (BENCH_COMMIT_BASE).
     ap.add_argument("--base", default="origin/main")
@@ -1166,7 +1194,7 @@ def main() -> int:
     if not a.group and clear_published_copies(a.base) != 0:
         return 2
 
-    # Refuse BEFORE the hour of building and measuring, not after: a snapshot
+    # Refuse BEFORE the build and measurement, not after: a snapshot
     # taken in the wrong state publishes numbers no later release can be
     # compared against, and the page would not say so.
     problems = machine_not_ready()
@@ -1201,7 +1229,7 @@ def main() -> int:
     # The interpreter each pass will run: `make bench` in a worktree goes
     # through that build's own .venv, which `make pyext` just synced from
     # this commit's pins. Both are checked now, after the builds and before
-    # any pass, so a different interpreter costs minutes, not the hour.
+    # any pass, so a different interpreter is refused before any pass runs.
     identities = {
         b: python_identity(os.path.join(wts[b], ".venv", "bin", "python"))
         for b in BUILD_ARGS
@@ -1216,7 +1244,7 @@ def main() -> int:
     info = {b: _build_info(wts[b]) for b in BUILD_ARGS}
     toolchain = None
     if a.group:
-        # Checked before the hour of measuring: a fragment names one compiler
+        # Checked before the measurement: a fragment names one compiler
         # and one interpreter for its four files, or it names neither.
         toolchain, refusal = fragment_toolchain(info, identities)
         if refusal:

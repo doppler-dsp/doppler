@@ -73,9 +73,10 @@ DOCS_EXCLUDE = frozenset(
 )
 
 # manager -> (script filename, audience comment, install-command prefix).
-# msys2 is absent on purpose: these are shell scripts for POSIX package
-# managers. The Windows build is clang/clang-cl from Visual Studio or LLVM,
-# installed by hand -- docs/install/source.md#windows -- not an MSYS2 one.
+# Windows is absent on purpose: these are shell scripts for POSIX package
+# managers. Its toolchain (VS Build Tools with clang-cl, uv, Git) comes from
+# bootstrap.toml's [dev.winget], read by just-bashit's install-deps.ps1; there
+# is no MSYS2 path.
 MANAGERS: dict[str, tuple[str, str, str]] = {
     "apt": (
         "build-apt-deps.sh",

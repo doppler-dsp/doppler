@@ -188,13 +188,19 @@ packages = [
     "valgrind",
 ]
 
-# Windows: clang-cl against the MSVC ABI, the build ci.yml's Windows job tests
-# (docs/install/source.md). NO valgrind: it has never had a Windows port. The
-# Build Tools id says nothing about its workloads, so vs_requires names what
-# the build needs and install-deps probes for exactly that (vswhere), adding
-# it when absent: the MSVC libraries + Windows SDK + CMake/Ninja (VCTools) and
-# clang-cl (VC.Llvm.Clang). uv brings Python; Git is git. The build itself is
-# `cmake --preset`, so no make and no bash are provisioned.
+# Windows: the toolchain for clang-cl against the MSVC ABI. NO valgrind: it
+# has never had a Windows port. The Build Tools id says nothing about its
+# workloads, so vs_requires names what the build needs and install-deps probes
+# for exactly that (vswhere), adding it when absent: the MSVC libraries +
+# Windows SDK + CMake/Ninja (VCTools) and clang-cl (VC.Llvm.Clang). uv brings
+# Python; Git is git.
+#
+# DEVIATION from the rule above: this table does NOT provision what
+# build-and-test-windows runs. That job runs `make` under bash with
+# CMAKE_ARGS="-G Ninja -DCMAKE_C_COMPILER=clang-cl" and a vcpkg checkout;
+# none of make, bash on PATH or vcpkg is provisioned here. The by-hand build
+# is `cmake -B build -G Ninja` (docs/install/source.md). Building from a
+# winget-provisioned box is untested: #3694.
 [dev.winget]
 packages = [
     "Microsoft.VisualStudio.BuildTools",

@@ -525,6 +525,22 @@ def test_since_last_is_computed_here_and_honours_a_break(
     assert (steps["sl"], steps["slb"]) == (1.0, False)
 
 
+def test_the_since_last_legend_names_both_sides_of_the_re_run_rule(
+    tmp_path: Path,
+) -> None:
+    """Failing case (#3708): the legend tells a reader when a row is measured
+    again. It must name both sides, as the trigger does: a row more than 5%
+    slower or more than 5% faster. Sabotage: restore the slower-only wording
+    in `render_page` and this goes red."""
+    rel = {"v0.70.0": [_c("costas::align", 8e-4, 65536)]}
+    text = _load().render_page(str(_tree(tmp_path, rel)))
+    assert (
+        "measures a row again only when the row, or another row of its file, "
+        "is more than 5% slower or more than 5% faster than its previous "
+        "published number, or has none"
+    ) in " ".join(text.split())
+
+
 def test_a_hollow_point_is_dropped_not_drawn(tmp_path: Path) -> None:
     """py:corr read 203 GSa/s before v0.65.0 (#1918): past the coverage
     gate's ceiling a point is a hollow benchmark, so it is no point, and

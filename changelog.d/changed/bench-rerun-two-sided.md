@@ -1,1 +1,0 @@
-- bench: `make bench-interleaved` re-runs a unit when a row is more than 5% faster than its previous number as well as more than 5% slower. A row that came out far faster on one launch is now measured again, so a slow launch can no longer be the one published. The kept value is still the fastest launch, and the regression list stays slower-only (#3708).

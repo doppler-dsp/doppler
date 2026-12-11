@@ -656,7 +656,7 @@ def test_the_summary_names_the_group_the_previous_set_measured_under(
 
 def test_a_single_box_previous_set_says_so_with_its_version(capsys):
     """Failing case: the previous set has no groups, so its candidates are
-    labelled with the set's version, not a machine. Sabotage: label every
+    labeled with the set's version, not a machine. Sabotage: label every
     candidate as unknown, and the version is missing, so this goes red."""
     meta = {}
     prev = {b: ("v0.89.0", meta, {"c:fir::x": 1.0}) for b in inter.BUILD_ARGS}

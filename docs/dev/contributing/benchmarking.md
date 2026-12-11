@@ -64,7 +64,8 @@ Where they go:
 - an ungrouped run: `build/bench-runs/v<ver>-raw/<build>/`.
 
 `<build>` is `portable` or `native`. A run clears the raw directory it writes
-when its builds and checks have passed, so a launch refused before that leaves
+after its builds and checks have passed, just before pass 1, so a launch
+refused before that leaves
 an earlier copy in place. A pass that fails inside its bench run stops the run
 before its copy, so that pass's files are absent; every pass that completed is
 kept.
@@ -722,8 +723,10 @@ the run as a whole. `units` is on each pass entry: `null` for pass 1 (every unit
 units the pass re-ran otherwise. `build_s` is first written after the first
 build's pass 1, so a run that dies before then leaves no record. A
 `v<ver>-timing.json` from an earlier run under the same VERSION stays in place
-until a run writes over it. `run_wall_s` and `candidates` are written only
-after the last pass has finished, so a run that stops before then has neither:
+until a run writes over it. `run_wall_s` and `candidates` are written only by
+the final write, after the last pass and every check that follows it, so a run
+refused after its last pass by the missing-C-benchmark check keeps the record
+as its last pass wrote it, without either key:
 
 | key          | what it holds                                                                                                                                                                                    |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -878,8 +881,8 @@ when every pass it needs has finished. The timing record still lists the
 passes that finished, so a reader can see how far the run got. Measure again.
 
 **Fragments name their re-runs.** Each file's `doppler_meta.rerun` holds the
-rule it was measured under (`cap`, `threshold`, `reference`, the version of
-the previous number) and `passes`: the number of passes each row that was
+rule it was measured under (`cap`, `threshold`, `one_sided`, `reference`, the
+version of the previous number) and `passes`: the number of passes each row that was
 re-run got. A row measured in one pass only is not listed. In a grouped set,
 each group's record sits at `doppler_meta.groups.<g>.rerun`, and each file
 carries only its own record there, not the other three files'.

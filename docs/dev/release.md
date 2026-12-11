@@ -195,14 +195,11 @@ leg runs and a mistyped pending label are the exceptions
 where those first show. A label the new set was measured with but that names no row it
 recorded is reported as dead: a retired row, or a mistyped ID.
 
-The wait below has a 3 h cap (90 polls x 120 s). That number is derived from
-the last measurement of the older fixed five-pass run: 2 h 02 min on
-2026-11-05, pinned to the fastest core class. The re-run rule (#3685) has been
-measured in three group runs, one per box, in #3686's measured run (pass-loop
-run walls of 259 s, 1088 s and 1108 s). A whole-suite release run under the
-rule has not been measured, so the cap is not yet derived from one; that
-measurement and the re-derived cap are tracked in
-[#3691](https://github.com/doppler-dsp/doppler/issues/3691). Over ssh the run
+The wait below has a 3 h cap (90 polls x 120 s). The budget is derived from
+the measured length of the fixed five-pass run, 2 h 02 min on the fastest core
+class. It is not derived from a whole-suite release run under the re-run rule
+(#3685); [#3691](https://github.com/doppler-dsp/doppler/issues/3691) measures
+that run and sets the cap from it. Over ssh the run
 is launched in the background, and it
 leaves its outcome where a watcher can wait on it: the log
 at `build/bench-runs/X.Y.Z.log` and, written last, the exit code at

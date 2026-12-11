@@ -14,9 +14,9 @@ that is not re-run keeps one sample per build, a pass apart:
    bench binaries, so they can't collide;
 2. run the whole group once per build, alternately, portable / native;
    later passes re-run only the units whose rows moved, up to K passes. The
-   order alternates by pass: portable then native in pass 1, native then
-   portable in pass 2, portable then native in pass 3. So a row measured only
-   in pass 1 is always sampled portable first;
+   order alternates by pass: odd passes run portable then native, even passes
+   native then portable. So a row measured only in pass 1 is always sampled
+   portable first;
 3. per benchmark, keep the run with the **lowest mean** (the least-disturbed
    sample) — its ``MSa_s`` is already consistent with that mean;
 4. stamp each merged snapshot with full reproducibility metadata (when,
@@ -1008,6 +1008,26 @@ def keep_pass_raw(wt: str, tag: str, dst: str) -> list:
     return kept
 
 
+def raw_dir(ver: str, group: str) -> str:
+    """Where one run keeps each pass's raw snapshots, by ``<build>`` below it.
+
+    A grouped run's raw sits under its group, beside the group's fragment, so
+    one group's run cannot clear or overwrite another group's raw under the
+    same VERSION. An ungrouped run has no group directory, so its raw is a
+    sibling of the version directory instead, and nothing reads it as one.
+
+    >>> join = os.path.join
+    >>> raw_dir("v1.2.3", "box-b").endswith(join("v1.2.3", "box-b", "raw"))
+    True
+    >>> raw_dir("v1.2.3", "").endswith(join("bench-runs", "v1.2.3-raw"))
+    True
+    """
+    runs = os.path.join(REPO, "build", "bench-runs")
+    if group:
+        return os.path.join(runs, ver, group, "raw")
+    return os.path.join(runs, f"{ver}-raw")
+
+
 def clear_fragment(dst: str) -> None:
     """Remove the JSON files a previous run left in ``dst``, if any.
 
@@ -1292,11 +1312,13 @@ def main() -> int:
     # not stand in for it.
     if a.group:
         clear_fragment(os.path.join(REPO, "build", "bench-runs", ver, a.group))
-    # Each pass's raw snapshots are copied out under this run's VERSION as the
-    # pass finishes (keep_pass_raw). A raw copy left by an earlier run under
-    # the same VERSION is stale, so it is cleared here with the fragment.
-    raw_root = os.path.join(REPO, "build", "bench-runs", ver, "raw")
-    shutil.rmtree(raw_root, ignore_errors=True)
+    # Each pass's raw snapshots are copied out as the pass finishes
+    # (keep_pass_raw). A copy left by an earlier run of this group is stale, so
+    # it is cleared here with the fragment. Only a missing directory is not an
+    # error; a failed removal stops the run before any pass.
+    raw_root = raw_dir(ver, a.group)
+    if os.path.lexists(raw_root):
+        shutil.rmtree(raw_root)
     samples = {b: {"py": [], "c": []} for b in BUILD_ARGS}
     cpus = fastest_cpus()
     print(
@@ -1360,10 +1382,10 @@ def main() -> int:
                 units=units,
             )
             timing["passes"].append(t)
+            write_timing(timing_path(ver), timing)
             # Copied before any worktree is removed: the final native pass is
             # the last write of the run, and only this copy keeps it.
             keep_pass_raw(wts[b], f"pass{i + 1}", os.path.join(raw_root, b))
-            write_timing(timing_path(ver), timing)
             samples[b]["py"].append(py)
             samples[b]["c"].append(c)
     timing["run_wall_s"] = round(time.monotonic() - wall0, 3)

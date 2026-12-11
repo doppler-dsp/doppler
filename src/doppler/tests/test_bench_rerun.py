@@ -11,6 +11,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import sys
 from typing import TYPE_CHECKING
@@ -1053,43 +1054,174 @@ def test_a_row_with_no_previous_number_is_not_a_candidate():
     assert inter.regression_candidates(merged, {}, {}, {"fir"}, set()) == []
 
 
-def test_every_pass_keeps_its_raw_snapshots(monkeypatch, tmp_path):
-    """Failing case: the cap run writes three passes on each build, and each
-    pass's raw snapshot is in the worktree when the pass ends. The worktrees
-    are removed at the end of the run, so each pass must be copied out to
-    build/bench-runs/<VERSION>/raw/<build>/ as it finishes; the final native
-    pass is the last write and the one a late copy loses. The content names
-    the worktree it came from, so a copy from the wrong build fails too.
-    Sabotage: drop the keep_pass_raw call in main, and the copies are absent,
-    so this goes red."""
+def _raw_main(monkeypatch, tmp_path, previous, bench, argv=None):
+    """Drive `main()` through the shared fake, with worktree removal that
+    really deletes each worktree directory, and `bench` as the pass writer."""
     monkeypatch.setattr(inter.bg, "c_units", lambda *a, **k: ["fir", "rs"])
     _fake_interleaved(inter, monkeypatch, tmp_path, ("fir", "rs"))
     monkeypatch.setattr(
-        inter,
-        "previous_numbers",
-        lambda *a, **k: (
-            "v0.1.0",
-            {},
-            {"c:fir::x": 1.0, "c:rs::x": 0.5},
-        ),
+        inter, "previous_numbers", lambda *a, **k: ("v0.1.0", {}, previous)
     )
 
-    def fake_once(wt, cpus=None, tag=None, timing=None, group="", units=None):
+    def remove(wts, own_session=False):
+        for wt in wts.values():
+            shutil.rmtree(wt, ignore_errors=True)
+        return [wt for wt in wts.values() if os.path.exists(wt)]
+
+    monkeypatch.setattr(inter, "_remove_worktrees", remove)
+    monkeypatch.setattr(inter, "bench_once", bench)
+    monkeypatch.setattr(
+        sys, "argv", ["bench_interleaved.py", "9.9.9", *(argv or [])]
+    )
+    return inter.main()
+
+
+def _writes_like_jm(calls):
+    """A pass writer that writes the snapshots jm writes for that pass: a
+    full pass both, a C-only pass only the C file, and a Python-only pass only
+    the Python file. Each file's content names its worktree."""
+
+    def bench(wt, cpus=None, tag=None, timing=None, group="", units=None):
+        calls.append((tag, units))
         hist = os.path.join(wt, "benchmarks", "history")
         os.makedirs(hist, exist_ok=True)
-        for name in (f"{tag}.json", f"{tag}-c.json"):
+        py_run = units is None or any("/" in u for u in units)
+        c_run = units is None or any("/" not in u for u in units)
+        names = ([f"{tag}.json"] if py_run else []) + (
+            [f"{tag}-c.json"] if c_run else []
+        )
+        for name in names:
             with open(os.path.join(hist, name), "w", encoding="utf-8") as fh:
                 fh.write(os.path.basename(str(wt)))
         rows = [_c("fir::x", 1.0), _c("rs::x", 1.0)]
         return {"benchmarks": []}, {"benchmarks": rows}
 
-    monkeypatch.setattr(inter, "bench_once", fake_once)
-    monkeypatch.setattr(sys, "argv", ["bench_interleaved.py", "9.9.9"])
-    assert inter.main() == 0
-    raw = tmp_path / "build" / "bench-runs" / "v9.9.9" / "raw"
+    return bench
+
+
+def test_every_pass_keeps_its_raw_snapshots(monkeypatch, tmp_path):
+    """Failing case: the cap run writes a full pass 1 and C-only passes 2 and
+    3 on each build. Each pass's files must be copied to build/bench-runs/
+    v9.9.9-raw/<build>/ before the worktrees are removed at the end of the
+    run, so the final native pass, the last write, survives. The removal
+    really deletes the worktree directories. Pass 1 keeps both files; passes
+    2 and 3 keep only the C file, because a C-only pass writes no Python file.
+    Sabotage: copy after the worktree removal at the end of main, and the
+    copies are absent, so this goes red."""
+    calls: list = []
+    previous = {"c:fir::x": 1.0, "c:rs::x": 0.5}
+    assert (
+        _raw_main(monkeypatch, tmp_path, previous, _writes_like_jm(calls)) == 0
+    )
+    raw = tmp_path / "build" / "bench-runs" / "v9.9.9-raw"
     for build in ("portable", "native"):
-        for n in (1, 2, 3):
-            for name in (f"pass{n}.json", f"pass{n}-c.json"):
-                kept = raw / build / name
-                assert kept.exists(), kept
-                assert kept.read_text(encoding="utf-8") == build
+        assert (raw / build / "pass1.json").read_text(
+            encoding="utf-8"
+        ) == build
+        assert (raw / build / "pass1-c.json").exists()
+        for n in (2, 3):
+            assert not (raw / build / f"pass{n}.json").exists()
+            kept = raw / build / f"pass{n}-c.json"
+            assert kept.read_text(encoding="utf-8") == build
+    assert not (tmp_path / "portable").exists()
+
+
+def test_a_python_only_pass_keeps_only_its_python_file(tmp_path):
+    """Failing case: a Python-only re-run writes its Python snapshot and no C
+    snapshot. The copy keeps the Python file and does not invent a C one.
+    Sabotage: copy the `-c` name unconditionally, and keep_pass_raw reports
+    two names, so this goes red."""
+    wt = tmp_path / "wt"
+    hist = wt / "benchmarks" / "history"
+    hist.mkdir(parents=True)
+    (hist / "pass3.json").write_text("py", encoding="utf-8")
+    dst = tmp_path / "raw" / "native"
+    assert inter.keep_pass_raw(str(wt), "pass3", str(dst)) == ["pass3.json"]
+    assert (dst / "pass3.json").read_text(encoding="utf-8") == "py"
+    assert not (dst / "pass3-c.json").exists()
+
+
+def test_a_new_run_clears_a_stale_raw_copy(monkeypatch, tmp_path):
+    """Failing case: an earlier run left pass3.json under this VERSION's raw.
+    A shorter run writes only pass 1, so the stale pass3 must be gone when
+    the run ends, not standing in for a pass that did not run. Sabotage:
+    drop the clear at the start of main, and the stale file remains, so this
+    goes red."""
+    stale = tmp_path / "build" / "bench-runs" / "v9.9.9-raw" / "portable"
+    stale.mkdir(parents=True)
+    (stale / "pass3.json").write_text("old", encoding="utf-8")
+    calls: list = []
+    previous = {"c:fir::x": 1.0, "c:rs::x": 1.0}
+    assert (
+        _raw_main(monkeypatch, tmp_path, previous, _writes_like_jm(calls)) == 0
+    )
+    assert not (stale / "pass3.json").exists()
+    assert (stale / "pass1.json").exists()
+
+
+def test_a_refused_launch_leaves_the_old_raw_alone(monkeypatch, tmp_path):
+    """Failing case: a launch refused before any build leaves the earlier
+    raw copy in place, because the clear runs only after the refusals. The
+    refusal here is a leaked BENCH_ARGS. Sabotage: move the clear above the
+    refusal checks, and the old copy is removed, so this goes red."""
+    stale = tmp_path / "build" / "bench-runs" / "v9.9.9-raw" / "portable"
+    stale.mkdir(parents=True)
+    (stale / "pass1.json").write_text("old", encoding="utf-8")
+    _fake_interleaved(inter, monkeypatch, tmp_path, ("fir", "rs"))
+    # The fake clears MAKEFLAGS, so the leak is set after it.
+    monkeypatch.setenv("MAKEFLAGS", " -- VERSION=9.9.9 BENCH_ARGS=--c-only")
+    monkeypatch.delenv("BENCH_ARGS", raising=False)
+    monkeypatch.setattr(
+        inter,
+        "setup_worktree",
+        lambda *a, **k: (_ for _ in ()).throw(AssertionError("built")),
+    )
+    monkeypatch.setattr(sys, "argv", ["bench_interleaved.py", "9.9.9"])
+    assert inter.main() == 2
+    assert (stale / "pass1.json").read_text(encoding="utf-8") == "old"
+
+
+def test_a_failed_copy_keeps_the_pass_in_the_timing_record(
+    monkeypatch, tmp_path
+):
+    """Failing case: the copy of a pass fails with an OSError. The pass has
+    already run, so its entry must be in the timing record that the run
+    leaves behind, written before the copy. Sabotage: copy before the timing
+    write, and the record has no entry for the pass, so this goes red."""
+
+    def refuse(*a, **k):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(inter, "keep_pass_raw", refuse)
+    calls: list = []
+    with pytest.raises(OSError):
+        _raw_main(
+            monkeypatch,
+            tmp_path,
+            {"c:fir::x": 1.0, "c:rs::x": 1.0},
+            _writes_like_jm(calls),
+        )
+    record = json.loads(
+        (tmp_path / "bench-runs" / "v9.9.9-timing.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert [(p["pass"], p["build"]) for p in record["passes"]] == [
+        (1, "portable")
+    ]
+
+
+def test_a_grouped_run_keeps_its_raw_under_its_own_group(tmp_path):
+    """Failing case: two groups share one VERSION. Each group's raw sits
+    under that group, so a run of box-b cannot take box-a's raw with it, and
+    an ungrouped run's raw is a sibling of the version directory. Sabotage:
+    key raw_dir by the version alone, and the two groups' paths coincide, so
+    this goes red."""
+    a = inter.raw_dir("v1.2.3", "box-a")
+    b = inter.raw_dir("v1.2.3", "box-b")
+    assert a != b
+    assert os.path.join("v1.2.3", "box-a", "raw") in a
+    assert os.path.join("v1.2.3", "box-b", "raw") in b
+    solo = inter.raw_dir("v1.2.3", "")
+    assert os.path.basename(solo) == "v1.2.3-raw"
+    assert os.path.basename(os.path.dirname(solo)) == "bench-runs"

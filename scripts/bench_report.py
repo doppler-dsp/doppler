@@ -2425,7 +2425,7 @@ def render_page(root: str = ".") -> str:
         "",
         '<span id="since-last"></span>**Since last.** Portable speed against'
         " the previous release that measured the row. Changes under 5% are"
-        " grey: `make bench-interleaved` measures a row again only when the"
+        " gray: `make bench-interleaved` measures a row again only when the"
         " row, or another row of its file, is more than 5% slower than its"
         " previous published number or has none, so a smaller change may rest"
         " on one measurement. Across"

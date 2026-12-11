@@ -672,8 +672,10 @@ def split_units(units, c, py):
 def previous_group_of(meta, root=REPO):
     """{unit: [groups]} from the groups.toml a grouped previous set was
     measured under, read at that set's own commit: a rebalance may have moved
-    a unit since, and today's file is not the record. {} for a single-box set;
-    None when a grouped set's groups.toml cannot be read at its commit.
+    a unit since, and today's file is not the record. {} for a single-box set.
+    None when a grouped set's groups.toml cannot be read at its commit, or its
+    groups do not carry one commit between them (a blank commit would make git
+    read the index).
 
     >>> previous_group_of({})
     {}

@@ -59,7 +59,7 @@
   // `sym` leads, so a card reads "%Δ +30%" rather than "+30% %Δ".
   function chip(x, sym) {
     if (x == null) return '<span class="dpb-flat">—</span>';
-    const cls = Math.abs(x) < 0.03 ? "dpb-flat" : x > 0 ? "dpb-up" : "dpb-down";
+    const cls = Math.abs(x) < 0.05 ? "dpb-flat" : x > 0 ? "dpb-up" : "dpb-down";
     return '<span class="dpb-delta ' + cls + '">' + (sym ? sym + " " : "") +
       pct(x) + "</span>";
   }

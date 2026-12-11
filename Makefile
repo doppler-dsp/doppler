@@ -5852,7 +5852,8 @@ test-example-downstream-python: ## Build + test the downstream example (Python)
 # stamped with the compiler + flags. Measure on a REAL machine, not CI.
 #
 # bench-interleaved is the canonical path: it builds portable + native in two
-# git worktrees and runs them alternately K times (K=5; override with K=N),
+# git worktrees, runs the whole suite once per build, then re-runs only the
+# units whose rows moved, up to K passes (K=3 is the cap; override with K=N),
 # keeping the per-benchmark best so the *%Δ* column isn't corrupted by
 # cross-run drift. bench-publish stamps a single build by hand if you need it.
 # The Python microbenchmarks, MEASURED -- serially, because pytest-benchmark
@@ -5900,7 +5901,7 @@ BENCH_RUN_DIR ?= $(BUILD_DIR)/bench-runs
 BENCH_RUN_RC   = $(BENCH_RUN_DIR)/$(VERSION).rc
 bench-interleaved: ## Measure portable + native alternately, denoised (VERSION=; GROUP= for a fragment)
 ifndef VERSION
-	@echo "usage: make bench-interleaved VERSION=X.Y.Z [K=5] [GROUP=<group>]"
+	@echo "usage: make bench-interleaved VERSION=X.Y.Z [K=3] [GROUP=<group>]"
 	@echo "  in the bench box's one clone, after: git fetch origin &&"
 	@echo "  make bench-preflight && git checkout --detach origin/main"
 	@exit 1

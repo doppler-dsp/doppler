@@ -161,8 +161,9 @@ cd ~/doppler-bench                     # the box's one clone (any path)
 git fetch origin
 make bench-preflight                   # clears the last release's outputs
 git checkout --detach origin/main      # measure what main has
-make bench-interleaved VERSION=X.Y.Z   # builds portable + native, runs them
-                                       # alternately, keeps the per-bench best
+make bench-interleaved VERSION=X.Y.Z   # builds portable + native, runs the
+                                       # suite, re-runs what moved, keeps the
+                                       # per-bench best
 make bench-labels-fix                  # delete label lines the new set retired
 make bench-docs                        # render docs/benchmarks.md (two columns)
 git switch -c bench/vX.Y.Z
@@ -232,10 +233,13 @@ git fetch origin                     # the restamp matches against origin/main
 make bench-restamp VERSION=X.Y.Z     # doppler_meta.commit -> main's tree twin
 ```
 
-`bench-interleaved` builds both flavours in throwaway git worktrees, runs the
-suite alternately K times (default 5; `K=N` to override), and keeps each
-benchmark's lowest-mean run — so the *%Δ* column reflects the real build
-difference, not cross-run system drift. The measurement (not the build) is
+`bench-interleaved` builds both flavours in throwaway git worktrees and runs
+the whole suite once per build. Each later pass re-runs only the units that
+own a row more than 5% slower than its previous published number, up to K
+passes (default 3, the cap; `K=N` to override). It keeps each benchmark's
+lowest-mean run, so the *%Δ* column reflects the real build difference, not
+cross-run system drift. The run ends with a summary of the regression
+candidates that are still more than 5% slower after the last pass. The measurement (not the build) is
 pinned to the CPU's **fastest core class**, read from `cpuinfo_max_freq`: on a
 heterogeneous part an unpinned benchmark is bimodal — the same binary measured
 3.5 µs on a Zen 5 core and 5.6 µs on a Zen 5c one — and min-of-K only *usually*

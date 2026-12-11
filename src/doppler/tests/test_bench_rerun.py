@@ -11,13 +11,17 @@ from __future__ import annotations
 import importlib.util
 import json
 import sys
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
 from doppler.tests._bench_fake import fake_interleaved as _fake_interleaved
+from doppler.tests._repo import repo_root
 
-SCRIPTS = Path(__file__).resolve().parents[3] / "scripts"
+if TYPE_CHECKING:
+    from pathlib import Path
+
+SCRIPTS = repo_root() / "scripts"
 
 
 def _load(name: str):

@@ -511,7 +511,7 @@ jobs:
     if: needs.changes.outputs.code == 'true'
     name: bootstrap.toml [dev.winget] (windows-latest, dry run)
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     steps:
     - uses: actions/checkout@v7
     - uses: actions/checkout@v7

@@ -1383,8 +1383,9 @@ def main() -> int:
             )
             timing["passes"].append(t)
             write_timing(timing_path(ver), timing)
-            # Copied before any worktree is removed: the final native pass is
-            # the last write of the run, and only this copy keeps it.
+            # Copied before any worktree is removed: each pass's files exist
+            # only in its worktree until this copy, and the worktrees are
+            # removed at the end of the run, after every pass.
             keep_pass_raw(wts[b], f"pass{i + 1}", os.path.join(raw_root, b))
             samples[b]["py"].append(py)
             samples[b]["c"].append(c)

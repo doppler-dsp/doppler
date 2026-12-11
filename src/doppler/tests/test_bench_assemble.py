@@ -585,3 +585,18 @@ def test_no_fragment_naming_its_interpreter_is_refused(
     problems = ba.check(_read(ba, runs), real_groups, {}, {}, "box-7")
     for g in GROUPS:
         assert f"{g} toolchain has no python" in " ".join(problems), problems
+
+
+def test_a_raw_directory_is_not_a_group(ba, real_groups, tmp_path):
+    """Failing case: a run keeps each pass's raw snapshots under
+    VERSION/raw/<build>/, beside the group fragments. The assembler reads the
+    groups and ignores raw; if raw counts as a group, its missing fragment
+    files refuse the set. Sabotage: drop the `raw` exclusion in
+    read_fragments, and `problems` is non-empty, so this goes red."""
+    runs = _clean(tmp_path, real_groups)
+    raw = runs / VER / "raw" / "portable"
+    raw.mkdir(parents=True)
+    (raw / "pass1.json").write_text("{}", encoding="utf-8")
+    frags, problems = ba.read_fragments(runs, VER)
+    assert problems == []
+    assert set(frags) == set(GROUPS)

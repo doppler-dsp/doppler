@@ -508,9 +508,6 @@ jobs:
   bootstrap-winget:
     name: bootstrap.toml [dev.winget] (windows-latest, dry run)
     runs-on: windows-latest
-    timeout-minutes: 10
-    defaults:
-      run:
         shell: pwsh
     steps:
     - uses: actions/checkout@v7
@@ -519,6 +516,7 @@ jobs:
         repository: just-buildit/just-bashit
         path: just-bashit
     - name: install-deps.ps1 -DryRun names the Windows toolchain
+      shell: pwsh
       run: |
         $out = pwsh -NoProfile -File just-bashit/src/just_bashit/install-deps.ps1 `
           -File bootstrap.toml -Group dev -DryRun 2>&1 | Out-String

@@ -372,6 +372,7 @@ ______________________________________________________________________
 | `build-and-test-linux-arm64` | pinned 24.04 image on an arm64 runner      | `make build`, `test`, `uno-q-check`                                                                                             |
 | `build-and-test-windows`     | hosted Windows runner, clang-cl            | the C tarball, `make complex-helpers-check`, `test`, `package-c-smoke`                                                          |
 | `wheel-smoke-windows`        | hosted Windows runner                      | `make wheel`, `wheel-smoke` (win_amd64, cp312)                                                                                  |
+| `bootstrap-winget`           | hosted Windows runner                      | `install-deps.ps1 -DryRun` on `[dev.winget]`: names the Build Tools, clang-cl, uv, Git                                          |
 | `build-and-test-macos`       | hosted runner, brew                        | `make build`, `test`, `test-examples`; no macOS container to bake                                                               |
 | `python`                     | pinned image, one leg per supported Python | uv supplies the interpreters; only the extension build differs per ABI. Single-leg steps are in the table above                 |
 | `glibc-228`                  | Debian 10 image via `make glibc-gate`      | the glibc floor; its own toolchain by necessity                                                                                 |

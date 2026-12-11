@@ -313,6 +313,34 @@ def test_a_toolchain_refusal_leaves_the_earlier_fragment(
     assert len(list(dst.glob("*.json"))) == 4
 
 
+def test_a_toolchain_refusal_leaves_the_earlier_raw_copy(
+    bi, tmp_path, monkeypatch
+):
+    """A refusal after both builds keeps the group's earlier raw copy.
+
+    Failing case: the two builds named different compilers, so the run is
+    refused before any pass. The raw clear sits after every refusal, so the
+    earlier pass1.json must survive. Sabotage: move the raw clear to just
+    after the launch refusals, ahead of the builds, and the file is gone, so
+    this goes red.
+    """
+    raw = tmp_path / "build" / "bench-runs" / "v9.9.9" / "box-c" / "raw"
+    (raw / "portable").mkdir(parents=True)
+    (raw / "portable" / "pass1.json").write_text("old", encoding="utf-8")
+    monkeypatch.delenv("BENCH_ARGS", raising=False)
+    rc = _through_the_builds(
+        bi,
+        monkeypatch,
+        tmp_path,
+        ["--group", "box-c"],
+        toolchain_refusal="the two builds used different compilers",
+    )
+    assert rc == 2
+    assert (raw / "portable" / "pass1.json").read_text(
+        encoding="utf-8"
+    ) == "old"
+
+
 def test_a_committed_run_clears_the_earlier_fragment(
     bi, tmp_path, monkeypatch
 ):

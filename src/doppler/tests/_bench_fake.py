@@ -23,7 +23,7 @@ def fake_interleaved(inter, monkeypatch, tmp_path, c_names):
     monkeypatch.setattr(inter, "BENCH_SRC", str(bench))
     monkeypatch.setattr(inter, "PUBLISHED", str(published))
     # The interpreter gate is real, but reads the temp published root: its
-    # default reads benchmarks/published in the checkout (round 2 review).
+    # default reads benchmarks/published in the checkout.
     real_check = inter.check_interpreters
     monkeypatch.setattr(
         inter,
@@ -33,7 +33,9 @@ def fake_interleaved(inter, monkeypatch, tmp_path, c_names):
         ),
     )
     # The timing record and the fragment directory are written under the
-    # checkout's build/ tree by default; a test keeps them off it.
+    # checkout's build/ tree by default; REPO moves them under tmp_path, and
+    # the stubs below keep the clear step off the disk as well.
+    monkeypatch.setattr(inter, "REPO", str(tmp_path))
     runs = tmp_path / "bench-runs"
     monkeypatch.setattr(
         inter,

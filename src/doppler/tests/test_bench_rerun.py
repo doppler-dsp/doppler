@@ -350,11 +350,11 @@ def test_a_build_with_nothing_to_re_run_is_not_run_in_that_pass(
 
 
 def test_the_assembled_set_keeps_each_groups_rerun_record_under_its_group():
-    """Failing case: two groups, each with its own rerun record. The set's
-    top-level meta must not carry the first group's record, and each group
-    keeps its own under `groups.<g>.rerun`. Sabotage: drop the exclusion of
-    `rerun` from the top-level meta, and the first group's record leaks to
-    the set, so this goes red."""
+    """Failing case: two groups, each file of each group with its own rerun
+    record. The set's top-level meta must not carry any record, and each file
+    carries only its own group's record for that file, under
+    `groups.<g>.rerun`. Sabotage: give every file the first file's record
+    (the map or the wrong file), and the native-c check goes red."""
     asm = _load("bench_assemble")
     files = (
         "portable.json",
@@ -363,7 +363,7 @@ def test_the_assembled_set_keeps_each_groups_rerun_record_under_its_group():
         "native-c.json",
     )
 
-    def frag(group, rec):
+    def frag(group):
         meta = {
             "group": group,
             "machine": group,
@@ -372,28 +372,25 @@ def test_the_assembled_set_keeps_each_groups_rerun_record_under_its_group():
         }
         return {
             n: {
-                "doppler_meta": {**meta, "rerun": rec},
+                # A record distinct per group and per file, so a file that
+                # takes another file's record cannot pass.
+                "doppler_meta": {**meta, "rerun": {"group": group, "file": n}},
                 "machine_info": {"cpu": group},
                 "benchmarks": [],
             }
             for n in files
         }
 
-    frags = {
-        "box-a": frag("box-a", {"rule": "a"}),
-        "box-b": frag("box-b", {"rule": "b"}),
-    }
+    frags = {"box-a": frag("box-a"), "box-b": frag("box-b")}
     groups = {
         "group": {"box-a": {"c": [], "py": []}, "box-b": {"c": [], "py": []}}
     }
     out = asm.assemble(frags, groups)
-    meta = out["portable.json"]["doppler_meta"]
-    assert "rerun" not in meta
-    assert meta["groups"]["box-a"]["rerun"] == {"rule": "a"}
-    assert meta["groups"]["box-b"]["rerun"] == {"rule": "b"}
-    # Each file carries its own group's record, and only that one.
-    native = out["native.json"]["doppler_meta"]
-    assert native["groups"]["box-a"]["rerun"] == {"rule": "a"}
+    for name in files:
+        meta = out[name]["doppler_meta"]
+        assert "rerun" not in meta
+        for g in ("box-a", "box-b"):
+            assert meta["groups"][g]["rerun"] == {"group": g, "file": name}
 
 
 # ── the trigger on the minimum so far ────────────────────────────────────────
@@ -723,15 +720,14 @@ def test_a_group_run_passes_its_rerun_record_to_the_fragment(
     assert rec["passes"] == {"c:rs::x": 3}
 
 
-# ── the scratch version name (#3685 round 2) ───────────────────────────────
+# ── the scratch version name ───────────────────────────────
 
 
 def test_a_scratch_version_name_reads_the_newest_release_and_does_not_raise(
     tmp_path,
 ):
     """Failing case: the run is named `vgroups-record-scratch`, which is not
-    X.Y.Z. It used to raise TypeError comparing None with a tuple before any
-    build ran; now every release precedes it, so the newest release (v0.89.0)
+    X.Y.Z. Every release precedes it, so the newest release (v0.89.0)
     is the previous set. Sabotage: restore `>=` on the raw keys, and this
     raises, so it goes red."""
     root = tmp_path / "published"
@@ -753,7 +749,7 @@ def test_a_scratch_name_with_a_suffix_is_handled_the_same(tmp_path):
     assert version == "v0.89.0"
 
 
-# ── previous_numbers reads the Python side too (#3685 round 2) ──────────────
+# ── previous_numbers reads the Python side too ──────────────
 
 
 def test_the_previous_number_includes_the_python_rows(tmp_path):
@@ -773,7 +769,7 @@ def test_the_previous_number_includes_the_python_rows(tmp_path):
     assert len(values) == 1
 
 
-# ── a Python row triggers its file (#3685 round 2) ─────────────────────────
+# ── a Python row triggers its file ─────────────────────────
 
 
 PY_FILE = "src/doppler/x/benchmarks/bench_x.py"
@@ -811,7 +807,7 @@ def test_a_python_row_inside_the_threshold_triggers_nothing():
     assert got == set()
 
 
-# ── the timing record main() writes (#3685 round 2) ─────────────────────────
+# ── the timing record main() writes ─────────────────────────
 
 
 def test_the_timing_record_names_each_pass_its_units_and_its_candidates(
@@ -854,7 +850,7 @@ def test_the_rerun_rule_names_its_reference_and_threshold(
     assert rule["reference"] == "v0.1.0"
 
 
-# ── the make argv a pass launches (#3685 round 2) ───────────────────────────
+# ── the make argv a pass launches ───────────────────────────
 
 
 def _pass_argv(monkeypatch, tmp_path, units, group, tag):

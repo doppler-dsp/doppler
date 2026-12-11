@@ -301,7 +301,8 @@ import json, os, sys
 argv = sys.argv[2:]  # after the script and the `bench` word
 with open(os.environ["STUB_ARGV"], "a") as f:
     f.write(json.dumps(argv) + "\\n")
-tag = argv[argv.index("--tag") + 1]
+# jm keeps the last --tag it is given, so the stub does too.
+tag = argv[max(i for i, t in enumerate(argv[:-1]) if t == "--tag") + 1]
 rows = json.load(open(os.environ["STUB_ROWS"], encoding="utf-8"))
 hist = os.environ["STUB_HISTORY"]
 c = [{"name": r["name"], "stats": {"min": 1e-6}}
@@ -550,12 +551,12 @@ def test_a_group_run_writes_under_the_tag_its_caller_passed(
     stub, capsys: pytest.CaptureFixture
 ) -> None:
     """Failing case: bench-interleaved names each pass (`--tag pass1`) and
-    the GROUP run reads the snapshot under that name. The launcher used to
-    add its own `select-*` tag after the caller's; jm keeps the last one, so
-    the snapshot was written under pass1 and read under select-*, found
-    nothing, and the run died with "produced 0 rows" (#3685 round 2). Sabotage:
-    drop the caller-tag branch in bench_select.run, and rc is 1, so this goes
-    red."""
+    the GROUP run reads the snapshot under that name. The caller's tag is the
+    only one bench_select gives jm, so jm writes the snapshot under pass1 and
+    bench_select reads pass1. Sabotage: drop the caller-tag branch in
+    bench_select.run, which adds a generated `select-*` tag, and the snapshot
+    is read under a name jm never wrote, rc is 1 with "produced 0 rows", so
+    this goes red."""
     arrange, seen = stub
     arrange(WFM, _gdoc(2, c=["wfm_reader"]))
     assert sel.main(["--group", "g", "--", "--tag", "pass1"]) == 0
@@ -575,3 +576,20 @@ def test_a_caller_tag_is_not_doubled_with_a_generated_one(stub) -> None:
     sel.main(["--group", "g", "--", "--tag", "pass2"])
     (argv,) = seen()
     assert [t for t in argv if t.startswith("select-")] == []
+
+
+def test_a_tag_given_twice_is_read_as_jm_reads_it(
+    stub, capsys: pytest.CaptureFixture
+) -> None:
+    """Failing case: the caller passes `--tag first --tag pass2`. jm keeps the
+    last `--tag` (the stub does too), so the snapshot is under pass2, and
+    bench_select must read pass2 too. Sabotage: make caller_tag keep the first
+    value, and bench_select reads `first`, finds nothing, rc is 1, so this
+    goes red."""
+    arrange, _seen = stub
+    arrange(WFM, _gdoc(2, c=["wfm_reader"]))
+    assert (
+        sel.main(["--group", "g", "--", "--tag", "first", "--tag", "pass2"])
+        == 0
+    )
+    assert "produced 0 rows" not in capsys.readouterr().out

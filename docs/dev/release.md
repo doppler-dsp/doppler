@@ -240,14 +240,16 @@ make bench-restamp VERSION=X.Y.Z     # doppler_meta.commit -> main's tree twin
 ```
 
 `bench-interleaved` builds both flavours in throwaway git worktrees and runs
-the whole suite once per build. Each later pass re-runs only the units that
-own a row more than 5% slower than its previous published number, or that
-has no previous number; a faster row is kept as measured. Up to K passes run
-(default 3, the cap; `K=N` to override). It keeps each benchmark's lowest run
-over the passes that measured it. The minimum is a noise filter: interleaving
-puts a pass's system drift on both builds, but a row that is not re-run keeps
-one sample per build, a pass apart, so its *%Δ* still carries that drift. The run ends with a summary of the regression
-candidates that are still more than 5% slower after the last pass. The measurement (not the build) is
+the whole suite once per build: portable then native in pass 1, and the
+reverse in each later pass. Each later pass re-runs only the units that own a
+row more than 5% slower than its previous published number, or that has no
+previous number; a faster row is kept as measured. Up to K passes run (default
+3, the cap; `K=N` to override). It keeps each benchmark's lowest run over the
+passes that measured it. Interleaving puts a pass's system drift on both
+builds, but the order is not balanced for a row measured only once: that
+row's portable sample is always taken first, its native sample a pass later.
+The run ends with a summary of the regression candidates that are still more
+than 5% slower after the last pass. The measurement (not the build) is
 pinned to the CPU's **fastest core class**, read from `cpuinfo_max_freq`: on a
 heterogeneous part an unpinned benchmark is bimodal — the same binary measured
 3.5 µs on a Zen 5 core and 5.6 µs on a Zen 5c one — and min-of-K only *usually*

@@ -142,11 +142,14 @@ def caller_tag(extra: list[str]) -> str | None:
     'pass2'
     >>> caller_tag(["--c-only", "fir"]) is None
     True
+    >>> caller_tag(["--tag", "a", "--tag", "b"])
+    'b'
     """
+    tag = None
     for i, tok in enumerate(extra[:-1]):
         if tok == "--tag":
-            return extra[i + 1]
-    return None
+            tag = extra[i + 1]
+    return tag
 
 
 def snapshot_rows(tag: str) -> list[tuple[str, dict]]:
@@ -289,7 +292,7 @@ def run(args: argparse.Namespace, extra: list[str]) -> int:
     # One tag per run. A caller that passed `--tag` (bench-interleaved names
     # each pass) owns it, and this launcher does not add a second: jm keeps
     # the last `--tag`, so a second one would write the snapshot under a name
-    # nothing reads (#3685 round 2).
+    # nothing reads.
     tag = caller_tag(extra) or "select-" + (
         datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%S")
     )

@@ -504,7 +504,8 @@ jobs:
   # install reads it -- install-deps.ps1 from just-bashit, -DryRun -- and the
   # commands it would run must name the VS Build Tools with the clang-cl
   # component, uv and Git. A dry run installs nothing: the real install is
-  # not covered here (tracked in the issue linked from #3689).
+  # not covered here (#3694). just-bashit is pinned to a release tag, so a push
+  # to its main cannot turn this required job red.
   bootstrap-winget:
     needs: changes
     # Docs cannot break this: skipped when code=false; see `changes`.
@@ -517,6 +518,7 @@ jobs:
     - uses: actions/checkout@v7
       with:
         repository: just-buildit/just-bashit
+        ref: v0.16.0
         path: just-bashit
     - name: install-deps.ps1 -DryRun names the Windows toolchain
       shell: pwsh

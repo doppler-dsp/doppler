@@ -508,7 +508,7 @@ jobs:
   bootstrap-winget:
     name: bootstrap.toml [dev.winget] (windows-latest, dry run)
     runs-on: windows-latest
-        shell: pwsh
+    timeout-minutes: 10
     steps:
     - uses: actions/checkout@v7
     - uses: actions/checkout@v7

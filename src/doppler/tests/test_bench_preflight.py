@@ -228,6 +228,7 @@ def test_bench_preflight_is_the_scripts_own_mode(
     """`make bench-preflight` runs `bench_interleaved.py --preflight`."""
     inter = _load()
     monkeypatch.setattr(inter, "REPO", str(box))
+    monkeypatch.setattr(inter, "PUBLISHED", str(box / "published"))
     monkeypatch.setattr(sys, "argv", ["bench_interleaved.py", "--preflight"])
     _measured(box)
     assert inter.main() == 0
@@ -243,6 +244,7 @@ def test_bench_interleaved_runs_it_before_anything_is_measured(
     building, so an unpublished result is never measured over."""
     inter = _load()
     monkeypatch.setattr(inter, "REPO", str(box))
+    monkeypatch.setattr(inter, "PUBLISHED", str(box / "published"))
     monkeypatch.delenv("MAKEFLAGS", raising=False)
     monkeypatch.delenv("BENCH_ARGS", raising=False)
 

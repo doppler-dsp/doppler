@@ -191,6 +191,7 @@ def test_bench_interleaved_refuses_before_any_pass(
     published = tmp_path / "published"
     _publish(published, "v1.0.0", OLD)
     monkeypatch.setattr(bench, "PUBLISHED", str(published))
+    monkeypatch.setattr(inter, "PUBLISHED", str(published))
 
     repo = tmp_path / "repo"
     repo.mkdir()

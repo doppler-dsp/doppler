@@ -5891,8 +5891,9 @@ bench-preflight: ## Clear the last release's bench outputs once main has them
 	    --base $(BENCH_COMMIT_BASE)
 
 #
-# The run's length is set by its re-run passes; docs/dev/release.md says what
-# is measured and what is not. It is launched in the background over ssh,
+# The run's length is set by pass 1 (every unit, both builds, after two
+# worktree builds) and by the re-run passes; docs/dev/release.md says what is
+# measured and what is not. It is launched in the background over ssh,
 # so it leaves its outcome where a watcher can wait on it (#2681): the log
 # at $(BENCH_RUN_DIR)/<VERSION>.log and, written LAST, the exit code at
 # $(BENCH_RUN_DIR)/<VERSION>.rc -- on success and on any failure, including

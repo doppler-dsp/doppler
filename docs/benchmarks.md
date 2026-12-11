@@ -57,7 +57,7 @@ How fast is doppler, and is it getting faster? These are single-machine numbers 
 
 <span id="pct-delta"></span>**%Δ.** How much faster the native build is than the wheel on the same benchmark: portable time ÷ native time − 1. Kernels that vectorize gain the most; call-overhead-bound rows sit near 0%.
 
-<span id="since-last"></span>**Since last.** Portable speed against the previous release that measured the row. Changes under 5% are grey: a row is re-measured only when it moves by more than 5% (`make bench-interleaved`), so a smaller change is not resolved. Across a [break](#trend) the two are different quantities, and it reads *break*.
+<span id="since-last"></span>**Since last.** Portable speed against the previous release that measured the row. Changes under 5% are grey: `make bench-interleaved` measures a row again only when the row, or another row of its file, is more than 5% slower than its previous published number or has none, so a smaller change may rest on one measurement. Across a [break](#trend) the two are different quantities, and it reads *break*.
 
 <span id="trend"></span>**Trend.** One point per release, portable build, drawn as speed (higher is faster). A gap is a release that did not measure the row, or measured it faster than 100 GSa/s: a hollow benchmark, not a fast kernel. A dashed line is a *break*: a release where the row's value changed meaning, so the line breaks rather than draw a jump that is not real. A C row breaks where its recorded unit changed; a release from before C rows recorded one (before v0.73.0) has only its round to go on, so there a round that changed size breaks. A Python row breaks where the rate it records changed, per call one release and per bit the next.
 

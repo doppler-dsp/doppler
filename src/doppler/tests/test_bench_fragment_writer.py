@@ -201,6 +201,7 @@ def _launch(bi, monkeypatch, tmp_path, extra_argv, c=("fir",), py=()):
     """
     _fake_groups(bi, monkeypatch, c=c, py=py)
     monkeypatch.setattr(bi, "REPO", str(tmp_path))
+    monkeypatch.setattr(bi, "PUBLISHED", str(tmp_path / "published"))
     monkeypatch.setattr(bi, "machine_not_ready", lambda: [])
     monkeypatch.setattr(bi, "_provenance", lambda commit, base: "prov")
     monkeypatch.setattr(
@@ -228,6 +229,7 @@ def _through_the_builds(
     """
     _fake_groups(bi, monkeypatch)
     monkeypatch.setattr(bi, "REPO", str(tmp_path))
+    monkeypatch.setattr(bi, "PUBLISHED", str(tmp_path / "published"))
     monkeypatch.setattr(bi, "machine_not_ready", lambda: [])
     monkeypatch.setattr(bi, "_provenance", lambda commit, base: "prov")
     monkeypatch.setattr(
@@ -361,6 +363,7 @@ def test_an_unknown_group_is_named_by_bench_interleaved(
     monkeypatch.delenv("BENCH_ARGS", raising=False)
     _fake_groups(bi, monkeypatch)
     monkeypatch.setattr(bi, "REPO", str(tmp_path))
+    monkeypatch.setattr(bi, "PUBLISHED", str(tmp_path / "published"))
     monkeypatch.setattr(
         sys, "argv", ["bench-interleaved", "9.9.9", "--group", "nope"]
     )

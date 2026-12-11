@@ -14,9 +14,10 @@ that is not re-run keeps one sample per build, a pass apart:
    bench binaries, so they can't collide;
 2. run the whole group once per build, alternately, portable / native;
    later passes re-run only the units whose rows moved, up to K passes. The
-   order is portable then native in pass 1 and reversed in each later pass,
-   so a row measured only in pass 1 is always sampled portable first;
-3. per benchmark, keep the run with the **lowest mean** (the interference-free
+   order alternates by pass: portable then native in pass 1, native then
+   portable in pass 2, portable then native in pass 3. So a row measured only
+   in pass 1 is always sampled portable first;
+3. per benchmark, keep the run with the **lowest mean** (the least-disturbed
    sample) — its ``MSa_s`` is already consistent with that mean;
 4. stamp each merged snapshot with full reproducibility metadata (when,
    commit, compiler + flags, CPU state, lib versions — see
@@ -744,8 +745,8 @@ def bench_once(
     """
     # An untagged pass takes its snapshots by mtime: every one it writes is
     # newer than this, one second of slack for a filesystem with whole-second
-    # mtimes. Only bench_ab's sequential path is untagged now; every pass of
-    # bench-interleaved is tagged, so it never relies on this (#3685).
+    # mtimes. Only bench_ab's sequential path is untagged; every pass of
+    # bench-interleaved is tagged, so it never relies on this.
     since = time.time() - 1.0
     # A tagged pass names its own snapshot (`jm bench --tag`), so passes that
     # share one worktree cannot find each other's files by mtime (#2771).
@@ -1077,7 +1078,7 @@ def regression_candidates(merged, previous, renames, c, py) -> list:
     for suite, snap in merged.items():
         for rid, value in rows_values(snap, suite, renames).items():
             old = previous.get(rid)
-            if old is not None and value > old * (1 + GAP):
+            if old is not None and moved(value, old):
                 out.append((rid, value, old, bg.row_owner(rid, c, py)))
     return sorted(out)
 
@@ -1222,7 +1223,9 @@ def main() -> int:
         b: previous_numbers(b, ver, root=PUBLISHED, renames=renames)
         for b in BUILD_ARGS
     }
-    prev_groups = {b: previous_group_of(prev[b][1]) for b in BUILD_ARGS}
+    prev_groups = {
+        b: previous_group_of(prev[b][1], root=REPO) for b in BUILD_ARGS
+    }
     c_set, py_set = set(bg.c_units()), set(bg.python_units())
     wts, builds_s = {}, {}
     for b in BUILD_ARGS:

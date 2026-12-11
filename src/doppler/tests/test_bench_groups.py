@@ -553,10 +553,10 @@ def test_a_group_run_writes_under_the_tag_its_caller_passed(
     """Failing case: bench-interleaved names each pass (`--tag pass1`) and
     the GROUP run reads the snapshot under that name. The caller's tag is the
     only one bench_select gives jm, so jm writes the snapshot under pass1 and
-    bench_select reads pass1. Sabotage: put the generated `select-*` tag after
-    the caller's arguments, as the old launch did. jm keeps the last `--tag`,
-    so it writes pass1 while the run reads select-*, which finds nothing, so
-    rc is 1 with "produced 0 rows", and this goes red."""
+    bench_select reads pass1. Sabotage: make bench_select read the generated
+    `select-*` tag, while jm still gets the caller's `--tag` last. jm writes
+    pass1, the run reads select-*, which finds nothing, so rc is 1 with
+    "produced 0 rows", and this goes red."""
     arrange, seen = stub
     arrange(WFM, _gdoc(2, c=["wfm_reader"]))
     assert sel.main(["--group", "g", "--", "--tag", "pass1"]) == 0

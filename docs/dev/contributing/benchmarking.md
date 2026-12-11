@@ -492,8 +492,8 @@ Each config still keeps its own **min** over rounds. The aim is the one
 `make bench-interleaved` has across worktrees, at the scale of one process:
 two numbers compared with each other are taken close together, so machine
 drift falls on both. The order is not balanced for a row measured once:
-`bench-interleaved` runs portable first in passes 1 and 3 and native first in
-pass 2, so a row measured only in pass 1 is always sampled portable first (see
+`bench-interleaved` runs portable first in odd passes and native first in even
+passes, so a row measured only in pass 1 is always sampled portable first (see
 [release step 2b](../release.md#2b-refresh-the-benchmarks-page)).
 
 It matters most for a benchmark whose output is a *ratio*. An absolute figure
@@ -694,15 +694,16 @@ has one entry in `passes`, with its number, its build or side, and:
 | `py_files_s`   | seconds per Python bench file            |
 
 A release run's record (`make bench-interleaved`) also has top-level keys for
-the run as a whole. `build_s` is in the record from its first write, which is
-after pass 1, so a run that dies before then leaves no record. `units` is on
-each pass entry: `null` for pass 1 (every unit of the group), and the list of
-units the pass re-ran otherwise. `run_wall_s` and `candidates` are written only
+the run as a whole. `units` is on each pass entry: `null` for pass 1 (every unit of the group), and the list of
+units the pass re-ran otherwise. `build_s` is first written after the first
+build's pass 1, so a run that dies before then leaves no record. A
+`v<ver>-timing.json` from an earlier run under the same VERSION stays in place
+until a run writes over it. `run_wall_s` and `candidates` are written only
 after the last pass has finished, so a run that stops before then has neither:
 
 | key          | what it holds                                                                                                                                                                                    |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `run_wall_s` | the wall time of the pass loop, from after the builds to the end of the last pass                                                                                                                |
+| `run_wall_s` | the wall time of the pass loop, from after both builds to the end of the last pass; the builds are not in it                                                                                     |
 | `candidates` | per build, the rows still more than 5% slower than their previous number after the last pass, each with its unit and the machine that measured the previous number (written after the last pass) |
 | `build_s`    | per build, the time its worktree took to build                                                                                                                                                   |
 
@@ -835,11 +836,11 @@ unlanded commit is a measurement, and its refusal stands as a refusal.
 **What a run's time is made of.** `wall_s` in `benchmarks/groups.toml` is
 one full pass of the group on one build. A release run is one full pass per
 build, plus the re-runs of the units that moved, so its wall time is not a
-multiple of `wall_s`. Its time is in three parts. The two worktree builds come
-first, and `build_s` records each. `run_wall_s` then covers only the pass loop,
-which starts after the builds, so it excludes them. Each pass's jm rebuild is
-inside that pass (`jm_build_s` in the table above). The run's timing record,
-and the units each pass ran, are in
+multiple of `wall_s`. The run has two parts: the two worktree builds, each
+timed in `build_s`, and the pass loop, timed in `run_wall_s`. The summary's
+*run wall* is `run_wall_s`, so it does not include the builds. Each pass's jm
+build step is inside that pass, and its time is in `jm_build_s` in the table
+above. The run's timing record, and the units each pass ran, are in
 `build/bench-runs/v<ver>-timing.json` (see the table above). The summary at
 the end of the log prints the units each pass re-ran as a count, the run's
 wall time, and the regression candidates, each with the machine that measured

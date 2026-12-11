@@ -109,8 +109,9 @@ def test_a_renamed_row_inside_the_threshold_is_not_re_run(tmp_path):
     """Failing case: the run measures `c:new::t` at its previous number, found
     through the rename. It is inside GAP, so nothing re-runs. Without the
     rename, the row has no previous number and every unit re-runs: so the
-    assertion is the empty set. Sabotage: pass no renames to main's
-    previous_numbers call (it reads `read_renames`), and `new` re-runs, red."""
+    assertion is the empty set. Sabotage: stop passing `renames` to
+    rows_values in previous_numbers; the row then has no previous number, so
+    `new` re-runs and the assertion goes red."""
     renames = {"c:old": "c:new"}
     root = tmp_path / "published"
     _write_set(root, "v0.1.0", {}, [_c("old::t", 1.0)])
@@ -629,7 +630,8 @@ def test_the_summary_names_the_group_the_previous_set_measured_under(
     """Failing case: the previous set measured `fir` on box-a; HEAD's
     groups.toml says box-b. The summary must say box-a, read from the set's
     own commit (see the test above). Sabotage: read today's grouping instead,
-    and the label is box-b, so this goes red."""
+    and the grouping is {fir: [box-b]} rather than {fir: [box-a]}, so this
+    goes red."""
     repo, meta = _grouped_previous_set(tmp_path)
     prev_groups = inter.previous_group_of(meta, root=repo)
     prev = {b: ("v0.90.0", meta, {"c:fir::x": 1.0}) for b in inter.BUILD_ARGS}
@@ -939,7 +941,7 @@ def test_main_finds_a_renamed_rows_previous_number(monkeypatch, tmp_path):
     rename, so the row is inside GAP and nothing re-runs past pass 1: two
     build calls, no pass 2. Sabotage: drop `renames` from main's
     previous_numbers call, the row has no previous number, every build
-    re-runs, four calls, so this goes red."""
+    re-runs in every pass, six calls, so this goes red."""
     orig_previous = inter.previous_numbers
     calls: list = []
     monkeypatch.setattr(
@@ -1010,3 +1012,42 @@ def test_a_candidate_is_a_row_past_gap_not_any_slower_row():
     assert inter.regression_candidates(inside, prev, {}, {"fir"}, set()) == []
     got = inter.regression_candidates(past, prev, {}, {"rs"}, set())
     assert [r[0] for r in got] == ["c:rs::x"]
+
+
+def test_a_python_only_re_run_reads_no_c_snapshot(monkeypatch, tmp_path):
+    """Failing case: a re-run of one Python-only unit writes its tagged
+    Python snapshot and no C one, because jm runs no C side for file
+    arguments. bench_once must read it as Python-only: read as a C-bearing
+    pass, it refuses the missing C snapshot. Sabotage: pass `python_only`
+    as False for a subset (the branch that reads `is_python_only(subset)`),
+    and bench_once raises, so this goes red."""
+    wt = tmp_path / "wt"
+    hist = wt / "benchmarks" / "history"
+    hist.mkdir(parents=True)
+    (hist / "pass2.json").write_text(
+        json.dumps({"benchmarks": [_c("bench_x::t", 1.0)]}), encoding="utf-8"
+    )
+    monkeypatch.setattr(
+        inter,
+        "_timed_make_bench",
+        lambda argv, wt, cpus, on_start=None: (0, "", []),
+    )
+    monkeypatch.setattr(
+        inter, "split_units", lambda units, c, py: (set(), set(units))
+    )
+    monkeypatch.setattr(
+        inter, "jm_args", lambda c, p: ["src/doppler/x/benchmarks/bench_x.py"]
+    )
+    py, c = inter.bench_once(str(wt), tag="pass2", units={"x"})
+    assert py["benchmarks"][0]["name"] == "bench_x::t"
+    assert c == {"benchmarks": []}
+
+
+def test_a_row_with_no_previous_number_is_not_a_candidate():
+    """Failing case: a row with no previous number is re-run every pass, but
+    it is not a regression: it has nothing to be slower than. The candidate
+    list is for rows still past GAP of a number they had. Sabotage: drop
+    `old is not None and` from regression_candidates, and the row is listed
+    with previous None, so this goes red."""
+    merged = {"c": {"benchmarks": [_c("fir::x", 2.0)]}}
+    assert inter.regression_candidates(merged, {}, {}, {"fir"}, set()) == []

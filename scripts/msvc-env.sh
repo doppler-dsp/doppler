@@ -57,7 +57,10 @@ run "$tmp/after.bat" | sort >"$tmp/after" \
     || die "vcvarsall.bat $arch failed"
 
 got=$(sed -n 's/^VSCMD_ARG_TGT_ARCH=//p' "$tmp/after")
-[ "$got" = "${arch##*_}" ] \
+want=${arch##*_}
+# vcvarsall accepts amd64 as an alias and reports it back as x64.
+[ "$want" != amd64 ] || want=x64
+[ "$got" = "$want" ] \
     || die "vcvarsall.bat $arch set target arch '${got:-nothing}'"
 
 # Lines present after and not before: every variable vcvarsall added or

@@ -120,6 +120,8 @@ foreach ($line in $afterLines) {
 
 $got = $after['VSCMD_ARG_TGT_ARCH']
 $want = ($Arch -split '_')[-1]
+# vcvarsall accepts amd64 as an alias and reports it back as x64.
+if ($want -eq 'amd64') { $want = 'x64' }
 if ($got -ne $want) {
     Stop-MsvcEnv "vcvarsall.bat $Arch set target arch '$(if ($got) { $got } else { 'nothing' })'"
 }

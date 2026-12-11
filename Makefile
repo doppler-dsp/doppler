@@ -2179,6 +2179,8 @@ VENDORED_FILES = scripts/release-watch.sh
 # vcvarsall-based replacement for ilammy/msvc-dev-cmd, a node20 action with
 # no release since 2024.
 VENDORED_FILES += scripts/msvc-env.sh
+# Its twin for a native-Windows pwsh with no bash (clang-cl builds).
+VENDORED_FILES += scripts/msvc-env.ps1
 
 # Pre-commit hooks that run their own tool rather than `make -s lint-<tool>`
 # (standard.mk's hook-dispatch-check refuses any other). All four are

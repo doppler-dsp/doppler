@@ -1,0 +1,1 @@
+- bench: the re-run rule is stated exactly in the benchmarks docs, the release page and the test docstrings: a row more than 5% faster re-runs too, and the stop line needs no row without a previous number (#3708).

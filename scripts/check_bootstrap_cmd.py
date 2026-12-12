@@ -276,6 +276,62 @@ def _check_nats(doc: dict) -> list[str]:
     return errors
 
 
+# The bench group's command (bootstrap.toml [bench.apt]) installs gcc-16 and
+# makes it the compiler. Run against stubs that log their argv: it must
+# install, then set gcc to gcc-16 (not only install it -- a bench built with
+# the default compiler would be measured with the wrong one); and it must
+# stop at a failed install or a failed alternative, without the next step.
+BENCH_CASES = [
+    ("installs and makes gcc-16 the compiler", {}, True),
+    ("a failed install stops the command", {"APT_RC": "1"}, False),
+    ("a failed alternative fails the command", {"ALT_RC": "1"}, False),
+]
+
+
+def _run_bench_case(cmd: list[str], env: dict) -> tuple[int, str]:
+    """Run ``cmd`` with stub apt-get, update-alternatives and sudo first on
+    PATH; return its exit code and the alternatives' argv log."""
+    with tempfile.TemporaryDirectory() as d:
+        stubs = Path(d) / "bin"
+        stubs.mkdir()
+        log = Path(d) / "alt.log"
+        for name, body in {
+            "sudo": 'exec "$@"\n',
+            "apt-get": 'exit "${APT_RC:-0}"\n',
+            "update-alternatives": (
+                'echo "$*" >> "$ALT_LOG"; exit "${ALT_RC:-0}"\n'
+            ),
+        }.items():
+            (stubs / name).write_text("#!/bin/sh\n" + body)
+            (stubs / name).chmod(0o755)
+        run_env = {
+            "PATH": f"{stubs}{os.pathsep}/usr/bin{os.pathsep}/bin",
+            "ALT_LOG": str(log),
+            **env,
+        }
+        r = subprocess.run(cmd, env=run_env, cwd=d, capture_output=True)
+        return r.returncode, log.read_text() if log.exists() else ""
+
+
+def _check_bench(doc: dict) -> list[str]:
+    """Errors for [bench.apt]'s cmd: absent, or a case it gets wrong."""
+    cmd = doc.get("bench", {}).get("apt", {}).get("cmd")
+    if not cmd:
+        return ["[bench.apt] has no cmd to check"]
+    errors = []
+    for name, env, ok in BENCH_CASES:
+        rc, argv = _run_bench_case(cmd, env)
+        if (rc == 0) != ok:
+            want = "exit 0" if ok else "fail"
+            errors.append(f"[bench.apt] {name}: rc={rc}, want {want}")
+        if ok and "--set gcc /usr/bin/gcc-16" not in argv:
+            errors.append(
+                f"[bench.apt] {name}: gcc was not set to gcc-16; the "
+                f"alternatives were: {argv.strip() or '(none)'}"
+            )
+    return errors
+
+
 def main() -> int:
     doc = tomllib.loads(BOOTSTRAP_TOML.read_text(encoding="utf-8"))
     errors = _forbidden_characters(doc)
@@ -296,6 +352,7 @@ def main() -> int:
                 errors.append(f"[clang-rt.apt] {name}: rc={rc}, want {want}")
 
     errors += _check_nats(doc)
+    errors += _check_bench(doc)
 
     if errors:
         print("bootstrap-cmd-check: FAIL")
@@ -305,7 +362,8 @@ def main() -> int:
     print(
         f"bootstrap-cmd-check: every cmd is reader-safe; [clang-rt.apt] "
         f"passes {len(CASES)} stubbed case(s); the [nats.*] copies are one "
-        f"pin and pass {len(NATS_CASES)}"
+        f"pin and pass {len(NATS_CASES)}; [bench.apt] passes "
+        f"{len(BENCH_CASES)}"
     )
     return 0
 

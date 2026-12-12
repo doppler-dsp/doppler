@@ -24,8 +24,16 @@ name: CI image
 # is off unless the Makefile turns it on, and every step that serves it is
 # skipped otherwise: an adopter without it runs this workflow as before.
 #
-# A push or PR made with GITHUB_TOKEN starts no workflow, so a repin
-# dispatches CI_IMAGE_CI_WORKFLOW on its branch.
+# Who pushes the repin decides what CI it gets (just-buildit.github.io#324).
+# With the adopter's CI_IMAGE_APP_CLIENT_ID and CI_IMAGE_APP_PRIVATE_KEY
+# secrets, a GitHub App pushes it: an ordinary push, so the PR's own
+# `pull_request` run starts on the repin head with every gate live, and
+# nothing is dispatched -- except on ci/repin-image under `branch` landing,
+# which has no PR. Without them GITHUB_TOKEN pushes it, and the
+# `pull_request` run that push starts sits at `action_required` (#94), so the
+# repin dispatches CI_IMAGE_CI_WORKFLOW on its branch as well. Every dispatch
+# is made with GITHUB_TOKEN (`actions: write`): the App has no Actions
+# permission.
 
 on:
   schedule:
@@ -41,13 +49,16 @@ on:
     # Not the default branch: a merged change already carried its pin, and
     # rebuilding it there would only re-resolve inputs nobody asked to move.
     branches-ignore: [main, master]
+    # NOT .github/ci-images.env, the pin itself: only this workflow and
+    # `make ci-image-migrate` write it, and neither owes a rebuild. Listed,
+    # an App-pushed repin started a new run here, and the concurrency group
+    # below cancelled the run that was still landing it (#324).
     paths:
       - docker/ci.Dockerfile
       - docker/packager.Dockerfile
       - docker/ci-extra.sh
       - bootstrap.toml
       - Makefile
-      - .github/ci-images.env
       - .github/workflows/ci-image.yml
 
 permissions:
@@ -70,6 +81,10 @@ defaults:
 jobs:
   resolve:
     name: Resolve the inputs
+    # No guard on a head that is the repin itself: the paths filter keeps a
+    # repin-only push out, and any other push is judged by ci-image-owing,
+    # which owes nothing when the pin holds. A guard keyed on the head
+    # subject would skip a rebase that brings input changes under the repin.
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -92,10 +107,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
 
-      # What is rebuilt, decided by make (ci-image-owing), not here: a push
-      # rebuilds the bases its committed pin says owe, and the packager when
-      # its sources or keys owe; a schedule, a dispatch or a refresh rebuilds
-      # every base and the packager. A bump of [project] version owes nothing.
+      # What is rebuilt, decided by make (ci-image-owing), not here: a push,
+      # or a dispatch without `refresh`, rebuilds the bases its committed pin
+      # says owe, and the packager when its sources or keys owe; a schedule,
+      # or a dispatch with `refresh`, rebuilds every base and the packager. A
+      # bump of [project] version owes nothing.
       # The build, pin and packager jobs loop over what this step names.
       - id: owe
         env:
@@ -297,13 +313,42 @@ jobs:
       (needs.packager.result == 'success' || needs.packager.result == 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # GITHUB_TOKEN's: the push and PR when the App is absent, and EVERY
+    # dispatch (`actions: write`), App or not -- the App token carries only
+    # contents and pull-requests.
     permissions:
       contents: write
       packages: write
       pull-requests: write
       actions: write
+    env:
+      # Whether the adopter stores the repin App's two secrets. `secrets` is
+      # not readable in a step's `if:`, so it is read once here.
+      HAS_APP: ${{ secrets.CI_IMAGE_APP_CLIENT_ID != '' && secrets.CI_IMAGE_APP_PRIVATE_KEY != '' }}
     steps:
+      # BEFORE checkout, and checkout takes it: checkout writes its token into
+      # the remote's config, and `git push` uses that, not GH_TOKEN. Checked
+      # out with GITHUB_TOKEN, the App's push would quietly be GITHUB_TOKEN's
+      # (#324).
+      #
+      # Scoped to this repository by giving NEITHER `owner` nor
+      # `repositories`: the action's default. Setting `owner` with an empty
+      # `repositories` widens to every repository of the installation. Only
+      # the two permissions the step uses, since the tip's Makefile runs with
+      # this token in .git/config; the dispatch is GITHUB_TOKEN's.
+      - name: Mint the App token the repin is pushed with
+        id: app
+        if: env.HAS_APP == 'true'
+        uses: actions/create-github-app-token@v3.4.0
+        with:
+          client-id: ${{ secrets.CI_IMAGE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CI_IMAGE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
       - uses: actions/checkout@v7.0.1
+        with:
+          token: ${{ steps.app.outputs.token || github.token }}
 
       - uses: actions/download-artifact@v8
         with:
@@ -373,40 +418,120 @@ jobs:
           cat new-pin.env
           cat new-pin.env >> "$GITHUB_STEP_SUMMARY"
 
+      # Where the repin goes, and who pushes it (#324):
+      #
+      # - a person's branch: committed on the branch's CURRENT tip and pushed
+      #   without -f, App or not, so a push made while the image built is
+      #   never thrown away. If the tip moved since the built sha:
+      #   - its pin file differs: someone repinned it. Stop GREEN, saying
+      #     so; that pin is theirs, and ci-image-check on the PR judges it.
+      #   - otherwise the new pin goes on the tip only if `make
+      #     ci-image-check` passes there. If it fails, RED: a push that
+      #     touched image inputs would have cancelled this run through the
+      #     concurrency group, so a tip that moved by any other push and
+      #     still fails has no run coming that fixes it.
+      #   A tip that moves AGAIN between the fetch and the push is a
+      #   non-fast-forward rejection: red, and nothing is overwritten.
+      # - the default branch (a schedule or dispatch): ci/repin-image, this
+      #   workflow's OWN branch, rebuilt from the default branch every time,
+      #   so -f stays there and nowhere else.
+      #
+      # With the App token the push is an ordinary event: the branch's PR,
+      # or the repin PR opened below, starts its own `pull_request` run, and
+      # a dispatch would only run the matrix a second time. ci/repin-image
+      # under `branch` landing has no PR, so it is dispatched either way.
+      # Every dispatch is GITHUB_TOKEN's: the App has no Actions permission.
       - name: Land the repin
         if: steps.pin.outputs.changed == '1'
         env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.resolve.outputs.tag }}
+          GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
+          DISPATCH_TOKEN: ${{ github.token }}
+          VIA_APP: ${{ steps.app.outputs.token != '' }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          OWING: ${{ needs.resolve.outputs.owing }}
+          PACKAGER_OWES: ${{ needs.resolve.outputs.packager_owes }}
           LANDING: ${{ needs.resolve.outputs.landing }}
           CI_WORKFLOW: ${{ needs.resolve.outputs.ci_workflow }}
           DEFAULT: ${{ github.event.repository.default_branch }}
         run: |
           set -euo pipefail
-          cp new-pin.env .github/ci-images.env
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          eval "$(make -s ci-image-env)"
+          # A stop that is not a failure: the branch carries someone else's
+          # repin, and that pin is theirs to answer for.
+          stop() {
+            echo "::notice::repin not landed: $1"
+            echo "Repin not landed: $1" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          }
+          # The subject names what was rebuilt, by the keys the pin uses
+          # (CI_IMAGE_<key>), not the apt snapshot every base shares.
+          names=
+          for b in $OWING; do
+            k=$(python3 scripts/ci-image.py key "$b")
+            names="$names $k"
+          done
+          if [ "$PACKAGER_OWES" = 1 ]; then names="$names packager"; fi
+          names="${names# }"
+          subject="chore(ci): repin the CI image (${names// /, })"
+          if [ "$VIA_APP" = true ]; then
+            uid=$(gh api "/users/${APP_SLUG}%5Bbot%5D" --jq .id)
+            git config user.name "${APP_SLUG}[bot]"
+            git config user.email "${uid}+${APP_SLUG}[bot]@users.noreply.github.com"
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          fi
+          force=
           if [ "$GITHUB_REF_NAME" = "$DEFAULT" ]; then
             branch="ci/repin-image"
+            force=-f
             git switch -C "$branch"
           else
             branch="$GITHUB_REF_NAME"
+            git fetch -q --depth=1 origin "refs/heads/$branch"
+            tip=$(git rev-parse FETCH_HEAD)
+            if [ "$tip" != "$GITHUB_SHA" ]; then
+              # 1 = the pin file differs; anything but 0 or 1 is an error,
+              # and an error is red, never a quiet stop.
+              rc=0
+              git diff --quiet "$GITHUB_SHA" "$tip" -- .github/ci-images.env \
+                || rc=$?
+              case "$rc" in
+                0) ;;
+                1) stop "$branch's pin moved since ${GITHUB_SHA::9} (now ${tip::9})" ;;
+                *) echo "::error::cannot compare the pin (git diff exited $rc)"
+                   exit 1 ;;
+              esac
+              git checkout -q --detach "$tip"
+              cp new-pin.env .github/ci-images.env
+              if ! make -s ci-image-check; then
+                echo "::error::the image built from ${GITHUB_SHA::9} is not" \
+                     "${tip::9}'s, and no newer image run is coming: re-run" \
+                     "this workflow on $branch (Run workflow), or push an" \
+                     "image-input change"
+                exit 1
+              fi
+            fi
           fi
+          cp new-pin.env .github/ci-images.env
           git add .github/ci-images.env
-          git commit -m "chore(ci): repin the CI toolchain image $TAG"
-          git push -f origin "HEAD:$branch"
+          git commit -m "$subject"
+          git push ${force:+"$force"} origin "HEAD:$branch"
           if [ "$GITHUB_REF_NAME" = "$DEFAULT" ]; then
             if [ "$LANDING" = pr ]; then
               gh pr view "$branch" >/dev/null 2>&1 \
                 || gh pr create --base "$DEFAULT" --head "$branch" \
-                     --title "chore(ci): repin the CI toolchain image" \
+                     --title "$subject" \
                      --body "Opened by ci-image.yml (run $GITHUB_RUN_ID): a package fingerprint or the image's sources moved. CI on this PR runs on the new image; merging adopts it."
             else
               echo "Repin pushed to $branch. Land it: gh pr create --head $branch --fill" \
                 >> "$GITHUB_STEP_SUMMARY"
             fi
           fi
-          gh workflow run "$CI_WORKFLOW" --ref "$branch"
+          if [ "$VIA_APP" != true ] \
+             || { [ "$branch" = ci/repin-image ] && [ "$LANDING" != pr ]; }; then
+            GH_TOKEN="$DISPATCH_TOKEN" gh workflow run "$CI_WORKFLOW" --ref "$branch"
+          fi
 
       # LAST, and the reason a branch-landing run can end red with nothing
       # broken. With no PR, a pushed repin is visible only on a branch list,

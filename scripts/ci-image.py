@@ -8,7 +8,12 @@ is pinned in the same file, so a rebuild reproduces it and the toolchain a PR
 is tested with changes only when a commit says so:
 
 ``CI_APT_SNAPSHOT``
-    a snapshot.ubuntu.com timestamp; every apt source is rewritten to it.
+    a snapshot.ubuntu.com timestamp; every apt source is rewritten to it. It is
+    the default for every base. ``CI_APT_SNAPSHOT_<key>`` overrides it for one
+    base, and exists in the pin only when that base's snapshot differs from
+    the global one. Nobody writes it by hand: a base with no pinned digest is a
+    first build, and it picks its own fresh snapshot, so existing bases keep
+    the pinned global one byte-for-byte (``snapshot_plan``, ``snapshot_for``).
 ``CI_BASE_<key>``
     each base image, by digest (``<key>`` is the version's digits:
     ``ubuntu:24.04`` -> ``2404``).
@@ -30,21 +35,34 @@ and what was built from them:
     digest moves on every rebuild (timestamps, layer ids); this moves only
     when the content does, so it -- not the digest -- decides whether a
     rebuild owes a repin.
-``CI_IMAGE_SOURCE_HASH``
-    a hash of the files the image is built from (the Dockerfile, the
-    optional ``docker/ci-extra.sh``, ``bootstrap.toml``). ``check`` refuses a
-    tree whose sources moved without a repin. ``bootstrap.toml``'s
+``CI_IMAGE_SOURCE_HASH_<key>``
+    per base, a hash of the files that base's image is built from: the
+    Dockerfile, the optional ``docker/ci-extra.sh``, and from
+    ``bootstrap.toml`` only the tables of the groups that base installs
+    (``groups_for``). ``check`` refuses a tree whose sources moved without a
+    repin. A table no base or packager claims is hashed into every base, as
+    the old single hash did, so no table goes unhashed.
+    A base's groups are one declaration, ``CI_IMAGE_BASE_GROUPS``, which the
+    build and the hash both read. ``bootstrap.toml``'s
     ``[project]`` table is left out: no layer reads it, and it holds the
     release version, so hashing it made every version bump owe a full
     rebuild of every base on both arches (doppler-dsp/doppler#1765).
 
 Only a refresh (the weekly run, or a dispatch asking for one) picks new
-inputs; every other build reads the pinned ones.
+inputs, and builds every base; every other run reads the pinned inputs and
+builds only the bases its pin says owe.
 
 Subcommands
 -----------
-``source-hash``
-    Print this tree's ``CI_IMAGE_SOURCE_HASH``.
+``source-hash BASE``
+    Print this tree's ``CI_IMAGE_SOURCE_HASH_<key>`` for BASE.
+``groups BASE``
+    Print the groups BASE's image installs (``CI_IMAGE_BASE_GROUPS``, else
+    ``CI_IMAGE_GROUPS``): the one list the build and the hash both read.
+``migrate [--out FILE]``
+    Move a pin from the old global ``CI_IMAGE_SOURCE_HASH`` to the per-base
+    ones, with no rebuild. Refused unless the old hash still matches this
+    tree, which proves the pinned images were built from these bytes.
 ``packager-source-hash``
     Print this tree's ``CI_PACKAGER_SOURCE_HASH`` (HAS_PACKAGER_IMAGE only).
 ``inputs [--refresh]``
@@ -67,8 +85,33 @@ Subcommands
     differ from the pin's, else ``changed=0``. The weekly run repins only on
     ``changed=1``: a new snapshot date alone is not a change.
 ``check``
-    Fail unless the pin is complete and well formed and its source hash is
-    this tree's.
+    Fail unless the pin is complete and well formed, its overrides are valid,
+    and each base's ``CI_IMAGE_SOURCE_HASH_<key>`` is this tree's. A legacy
+    pin this tree still matches is refused with the migrate step to run.
+``owing [--all]``
+    Print the bases that owe a rebuild, space-separated: a base whose pin
+    keys are missing or misformed, whose pinned digest is for another tag, or
+    whose source hash moved. ``--all`` (a refresh) lists every base.
+``packager-owes [--all]``
+    Print ``1`` when the packager owes (its keys or sources moved, or
+    ``--all``), else ``0``. Off means ``0``.
+``assemble --owing "BASES" --packager-owes 0|1 --out FILE``
+    Read the fresh ``KEY=VALUE`` lines on stdin and write the new pin: the
+    fresh lines for the bases built, the committed lines, byte for byte, for
+    the rest. Refused when an owing base was not built, or a built base or
+    packager lacks a fresh key.
+``tag BASE``
+    Print the image tag for BASE: its own snapshot and ``GITHUB_SHA``'s seven
+    characters.
+``snapshot BASE``
+    Print the apt snapshot BASE is built from (its override, else the global).
+``env``
+    Print the environment every call runs in, as ``export`` lines, for the
+    workflow to ``eval``. Make's helpers set the same names, so the two cannot
+    disagree.
+``matrix --owing "BASES"``
+    Print the build matrix JSON: one entry per owing base and arch, each with
+    its key, runner, groups and tag.
 
 Stdlib only, like every vendored script, so it runs before anything is
 installed.
@@ -91,6 +134,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import time
@@ -249,13 +293,132 @@ def _group_bytes(path: Path, groups: "list[str]") -> bytes:
         return b"<absent>"
 
     def ours(name: str) -> bool:
-        return name.split(".", 1)[0].strip().strip("\"'") in groups
+        return _group_of(name) in groups
 
-    return _tables_kept(path, ours, False)
+    # The preamble is kept: top-level keys above the first table are no
+    # group's, so keeping them is the only way an edit to them can move a
+    # hash (start=False silently hashed them by nobody).
+    return _tables_kept(path, ours, True)
 
 
-def source_hash() -> str:
-    """Hash every file the image is built from, by name and content."""
+def groups_for(base: str) -> "list[str]":
+    """The bootstrap.toml groups ``base``'s image installs: ONE declaration.
+
+    ``CI_IMAGE_BASE_GROUPS`` names a base's groups as ``tag=group,group``
+    entries, separated by spaces. A base it does not name installs
+    ``CI_IMAGE_GROUPS``. The build passes this list to the Dockerfile, and the
+    base's source hash reads the same list, so the two cannot disagree about
+    what a layer installs.
+
+    >>> import os
+    >>> os.environ["CI_IMAGE_GROUPS"] = "dev docs"
+    >>> os.environ["CI_IMAGE_BASE_GROUPS"] = "ubuntu:26.10=dev,bench"
+    >>> groups_for("ubuntu:26.10"), groups_for("ubuntu:24.04@sha256:x")
+    (['dev', 'bench'], ['dev', 'docs'])
+    """
+    tag = base.split("@", 1)[0]
+    named: "dict[str, list[str]]" = {}
+    for entry in os.environ.get("CI_IMAGE_BASE_GROUPS", "").split():
+        t, sep, names = entry.partition("=")
+        if not sep or not names:
+            sys.exit(
+                f"ci-image: CI_IMAGE_BASE_GROUPS entry {entry!r} is not "
+                "tag=group,..."
+            )
+        if t in named:
+            sys.exit(f"ci-image: CI_IMAGE_BASE_GROUPS names {t} twice")
+        named[t] = names.split(",")
+    groups = named.get(tag) or os.environ.get("CI_IMAGE_GROUPS", "").split()
+    if not groups:
+        sys.exit(
+            f"ci-image: {base} installs no groups (set CI_IMAGE_GROUPS, or "
+            "CI_IMAGE_BASE_GROUPS for this base)"
+        )
+    return groups
+
+
+def _group_of(name: str) -> str:
+    """The group a table header belongs to: its first name segment.
+
+    ``[dev.apt]`` and ``[dev]`` are both the group ``dev``; quotes around the
+    segment are stripped, so ``["dev"]`` is also ``dev``. The one place a
+    header becomes a group name, shared by the group reader and the claim.
+    """
+    return name.split(".", 1)[0].strip().strip("\"'")
+
+
+def claimed_groups() -> "set[str]":
+    """Every group some base's image installs, or the packager does.
+
+    A bootstrap table whose group is in this set belongs to the image(s) that
+    claim it and to no other. A table in no claim is one nothing installs; it
+    is hashed into every base (``_base_bytes``), so no table is ever read by
+    nobody.
+    """
+    claimed = {g for b in bases() for g in groups_for(b)}
+    if packager_on():
+        claimed |= set(os.environ.get("PACKAGER_GROUPS", "").split())
+    return claimed
+
+
+def _base_bytes(groups: "list[str]") -> bytes:
+    """``bootstrap.toml`` as one base's image reads it, for its source hash.
+
+    Three kinds of bytes, each with a reason:
+
+    - the tables of the base's own ``groups`` (what it installs);
+    - every table no image or packager claims (``claimed_groups``): nothing
+      installs it, but the old single hash covered it, and the doppler-shaped
+      ``[tools.*]`` tables are exactly this kind, so they still move every pin;
+    - the preamble above the first table, which is no table at all and so is
+      kept by ``start=True`` rather than by any group.
+
+    A table claimed by ANOTHER base is left out, which is the point of the
+    per-base hash: adding a bench-only group moves only the bench base.
+    """
+    claimed = claimed_groups()
+
+    def keep(name: str) -> bool:
+        if _unread_by_the_image(name):
+            return False
+        g = _group_of(name)
+        return g in groups or g not in claimed
+
+    return _tables_kept(BOOTSTRAP, keep, True)
+
+
+def source_hash(base: str) -> str:
+    """Hash what ``base``'s image is built from: its Dockerfile, the extra,
+    and the ``bootstrap.toml`` bytes ``_base_bytes`` selects for it.
+
+    The group NAMES are hashed too, so changing which groups a base installs
+    moves its hash. A table claimed by another base is none of this base's
+    business: adding a bench-only group moves the bench base's hash and leaves
+    every other base's pin byte-for-byte (#3712). A table no base claims is
+    hashed into every base, as the old single hash did, so no table is read by
+    nobody.
+    """
+    groups = groups_for(base)
+    h = hashlib.sha256()
+    h.update(("groups " + " ".join(sorted(groups))).encode() + b"\0")
+    for path in (DOCKERFILE, EXTRA):
+        h.update(str(path).encode() + b"\0")
+        h.update(_image_bytes(path))
+        h.update(b"\0")
+    h.update(str(BOOTSTRAP).encode() + b"\0")
+    h.update(_base_bytes(groups))
+    h.update(b"\0")
+    return h.hexdigest()
+
+
+def _legacy_source_hash() -> str:
+    """The pre-per-base hash: one value over every base's sources, every
+    table of ``bootstrap.toml`` but ``[project]``. Kept for ``migrate`` alone.
+
+    ``migrate`` may move a pin only when this one still matches it: that
+    proves the pinned images were built from exactly these bytes, so the
+    per-base values can be written without a rebuild. Nothing else reads it.
+    """
     h = hashlib.sha256()
     for path in (DOCKERFILE, EXTRA, BOOTSTRAP):
         h.update(str(path).encode() + b"\0")
@@ -467,18 +630,102 @@ def _latest_jb() -> "tuple[str, str]":
         return tag, hashlib.sha256(resp.read()).hexdigest()
 
 
+def snapshot_plan(
+    pin: "dict[str, str]", refresh: bool, now: str
+) -> "dict[str, str]":
+    """The apt snapshots the build inputs carry: the global one, and an
+    override only where a base's snapshot differs from it.
+
+    - A refresh moves the global key to ``now`` and drops every override, so
+      every base converges on one new date. A refresh that breaks any base
+      fails the whole refresh, because the pin is written from one run.
+    - A base with a pinned digest keeps its pinned snapshot: the pinned
+      override if it has one, else the pinned global one.
+    - A base with no pinned digest is a first build. With no pinned global
+      either, every base shares ``now`` and no override is needed; otherwise
+      the base picks ``now`` for itself, as an override, and the others keep
+      the pinned global one.
+
+    >>> pin = {
+    ...     "CI_APT_SNAPSHOT": "20261019T100052Z",
+    ...     "CI_BASE_2404": "ubuntu:24.04@sha256:" + "a" * 64,
+    ... }
+    >>> import os
+    >>> os.environ["CI_IMAGE_BASES"] = "ubuntu:24.04 ubuntu:26.10"
+    >>> plan = snapshot_plan(pin, False, "20261212T000000Z")
+    >>> plan["CI_APT_SNAPSHOT"], plan["CI_APT_SNAPSHOT_2610"]
+    ('20261019T100052Z', '20261212T000000Z')
+    >>> snapshot_plan(pin, True, "20261212T000000Z")
+    {'CI_APT_SNAPSHOT': '20261212T000000Z'}
+    """
+    pinned_global = pin.get("CI_APT_SNAPSHOT", "")
+    fresh_global = refresh or not pinned_global
+    glob = now if fresh_global else pinned_global
+    out: "dict[str, str]" = {"CI_APT_SNAPSHOT": glob}
+    if refresh:
+        return out
+    for base in bases():
+        k = key(base)
+        pinned = pin.get(f"CI_BASE_{k}", "").startswith(
+            base.split("@")[0] + "@"
+        )
+        if pinned:
+            ov = pin.get(f"CI_APT_SNAPSHOT_{k}", "")
+            if ov and ov != glob:
+                out[f"CI_APT_SNAPSHOT_{k}"] = ov
+        elif not fresh_global and now != glob:
+            out[f"CI_APT_SNAPSHOT_{k}"] = now
+    return out
+
+
+def snapshot_for(base: str, env: "dict[str, str]") -> str:
+    """The apt snapshot ``base``'s image is built from: its override if the
+    environment carries one, else the global ``CI_APT_SNAPSHOT``.
+
+    The one reader of these keys. The local build and the workflow's build
+    step both read the inputs through it, so a base's build cannot disagree
+    with the pin about which snapshot it is.
+
+    >>> snapshot_for(
+    ...     "ubuntu:26.10",
+    ...     {
+    ...         "CI_APT_SNAPSHOT": "20261019T100052Z",
+    ...         "CI_APT_SNAPSHOT_2610": "20261212T000000Z",
+    ...     },
+    ... )
+    '20261212T000000Z'
+    >>> snapshot_for(
+    ...     "ubuntu:24.04",
+    ...     {
+    ...         "CI_APT_SNAPSHOT": "20261019T100052Z",
+    ...         "CI_APT_SNAPSHOT_2610": "20261212T000000Z",
+    ...     },
+    ... )
+    '20261019T100052Z'
+    """
+    ov = env.get(f"CI_APT_SNAPSHOT_{key(base)}", "")
+    if ov:
+        return ov
+    if "CI_APT_SNAPSHOT" not in env:
+        sys.exit(
+            "ci-image: CI_APT_SNAPSHOT is not in the environment (source the "
+            "inputs)"
+        )
+    return env["CI_APT_SNAPSHOT"]
+
+
 def inputs(refresh: bool) -> "dict[str, str]":
     """The build inputs: the pinned ones, or today's on a refresh.
 
     A pin missing any input (a first build) picks it fresh, the same as a
-    refresh; nothing ever falls back to a default.
+    refresh; nothing ever falls back to a default. The apt snapshot is the
+    one exception to "missing means all fresh": a new base picks its own
+    snapshot (``snapshot_plan``), so adding a base never moves the others.
     """
     pin = read_pin()
     out: "dict[str, str]" = {}
-    snap = pin.get("CI_APT_SNAPSHOT", "")
-    if refresh or not snap:
-        snap = _dt.datetime.now(_dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    out["CI_APT_SNAPSHOT"] = snap
+    now = _dt.datetime.now(_dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    out.update(snapshot_plan(pin, refresh, now))
     for base in bases():
         k = f"CI_BASE_{key(base)}"
         ref = pin.get(k, "")
@@ -505,8 +752,12 @@ def _pin_keys() -> "list[str]":
     keys = ["CI_APT_SNAPSHOT", "CI_JB_VERSION", "CI_JB_SHA256"]
     for base in bases():
         k = key(base)
-        keys += [f"CI_BASE_{k}", f"CI_IMAGE_{k}", f"CI_IMAGE_FINGERPRINT_{k}"]
-    keys += ["CI_IMAGE_SOURCE_HASH"]
+        keys += [
+            f"CI_BASE_{k}",
+            f"CI_IMAGE_{k}",
+            f"CI_IMAGE_FINGERPRINT_{k}",
+            f"CI_IMAGE_SOURCE_HASH_{k}",
+        ]
     if packager_on():
         # Appended after the CI block, never interleaved: an adopter without
         # the packager keeps its pin byte-for-byte.
@@ -518,6 +769,41 @@ def _pin_keys() -> "list[str]":
             "CI_PACKAGER_SOURCE_HASH",
         ]
     return keys
+
+
+def _overrides(values: "dict[str, str]") -> "dict[str, str]":
+    """The ``CI_APT_SNAPSHOT_<key>`` lines in ``values``, checked.
+
+    Refused, not dropped: a stray key (no listed base has that key), a
+    malformed timestamp, or an override equal to the global snapshot (which
+    would say a base differs from the global when it does not). An override
+    is written only where one is meant, so ``values`` holds only the ones
+    ``snapshot_plan`` decided.
+    """
+    listed = {key(b) for b in bases()}
+    glob = values.get("CI_APT_SNAPSHOT", "")
+    found: "dict[str, str]" = {}
+    for name, value in values.items():
+        if not name.startswith("CI_APT_SNAPSHOT_"):
+            continue
+        k = name[len("CI_APT_SNAPSHOT_") :]
+        if k not in listed:
+            sys.exit(
+                f"ci-image: refusing to write {name}: no listed base has key "
+                f"{k}"
+            )
+        if re.fullmatch(_SNAPSHOT, value) is None:
+            sys.exit(
+                f"ci-image: refusing to write {name}={value!r}: not a "
+                "snapshot timestamp"
+            )
+        if value == glob:
+            sys.exit(
+                f"ci-image: refusing to write {name}: it equals "
+                "CI_APT_SNAPSHOT, so it is not an override"
+            )
+        found[k] = value
+    return found
 
 
 def _shape(name: str, value: str) -> bool:
@@ -534,6 +820,16 @@ def _shape(name: str, value: str) -> bool:
     return re.fullmatch(_HEX64, value) is not None
 
 
+def parse_lines(text: str) -> "dict[str, str]":
+    """``KEY=VALUE`` lines, as the workflow's inputs and fresh lines are."""
+    values = {}
+    for line in text.splitlines():
+        if "=" in line:
+            k, _, v = line.strip().partition("=")
+            values[k] = v
+    return values
+
+
 def write_pin(values: "dict[str, str]", out: Path) -> None:
     """Write the pin, every key present and well formed, in a fixed order.
 
@@ -543,8 +839,88 @@ def write_pin(values: "dict[str, str]", out: Path) -> None:
     bad = [k for k in _pin_keys() if not _shape(k, values.get(k, ""))]
     if bad:
         sys.exit(f"ci-image: refusing to write a pin with bad {bad}")
-    body = "".join(f"{k}={values[k]}\n" for k in _pin_keys())
-    out.write_text(HEADER + body, encoding="utf-8")
+    found = _overrides(values)
+    # An override sits at the head of its base's block, so an added base's
+    # lines are appended and every existing line keeps its bytes.
+    above = {f"CI_BASE_{key(b)}": key(b) for b in bases()}
+    lines: "list[str]" = []
+    for k in _pin_keys():
+        if k in above and above[k] in found:
+            lines.append(f"CI_APT_SNAPSHOT_{above[k]}={found[above[k]]}\n")
+        lines.append(f"{k}={values[k]}\n")
+    out.write_text(HEADER + "".join(lines), encoding="utf-8")
+
+
+#: Every variable the script reads from make, so ``env`` can print them.
+ENV_NAMES = (
+    "CI_IMAGE_BASES",
+    "CI_IMAGE_GROUPS",
+    "CI_IMAGE_BASE_GROUPS",
+    "CI_IMAGE_BASE_REGISTRY",
+    "CI_IMAGE_BASE_MIRROR",
+    "PACKAGER_IMAGE_ENABLED",
+    "PACKAGER_GROUPS",
+    "PACKAGER_BASE_AMD64",
+    "PACKAGER_BASE_ARM64",
+)
+
+
+def env_exports() -> str:
+    """The environment make gives every call, as ``export`` lines for ``eval``.
+
+    The workflow evals this rather than setting its own copy, so a step that
+    calls the script sees what a make recipe sees. Values are shell-quoted,
+    so a base list with spaces survives the eval.
+
+    >>> import os
+    >>> os.environ["CI_IMAGE_BASES"] = "ubuntu:24.04 ubuntu:26.10"
+    >>> "export CI_IMAGE_BASES='ubuntu:24.04 ubuntu:26.10'" in env_exports()
+    True
+    """
+    return "".join(
+        f"export {n}={shlex.quote(os.environ.get(n, ''))}\n" for n in ENV_NAMES
+    )
+
+
+def matrix(owing_list: "list[str]") -> str:
+    """The build matrix JSON for the bases that owe: one entry per base and
+    arch, each with the base's own tag. An empty list is ``{"include": []}``;
+    the build job's ``if`` never runs it.
+
+    >>> import os
+    >>> os.environ["CI_IMAGE_BASES"] = "ubuntu:24.04"
+    >>> os.environ["CI_IMAGE_GROUPS"] = "dev"
+    >>> json.loads(matrix([]))
+    {'include': []}
+    """
+    entries = []
+    for base in owing_list:
+        if base not in bases():
+            sys.exit(f"ci-image: {base} is not a listed base")
+        for arch, runs_on in (
+            ("amd64", "ubuntu-latest"),
+            ("arm64", "ubuntu-24.04-arm"),
+        ):
+            entries.append(
+                {
+                    "base": base,
+                    "key": key(base),
+                    "arch": arch,
+                    "runs_on": runs_on,
+                    "groups": " ".join(groups_for(base)),
+                    "tag": tag_for(base),
+                }
+            )
+    return json.dumps({"include": entries}, separators=(",", ":"))
+
+
+def tag_for(base: str) -> str:
+    """The image tag a base is built and pinned under: its own snapshot, and
+    the commit's short sha (``GITHUB_SHA``, as the workflow sets it)."""
+    sha = os.environ.get("GITHUB_SHA", "")
+    if not sha:
+        sys.exit("ci-image: tag needs GITHUB_SHA")
+    return f"{snapshot_for(base, dict(os.environ))}-{sha[:7]}"
 
 
 def changed(new: Path) -> bool:
@@ -553,8 +929,7 @@ def changed(new: Path) -> bool:
     moved = [
         k
         for k in _pin_keys()
-        if k.startswith("CI_IMAGE_FINGERPRINT_")
-        or k == "CI_IMAGE_SOURCE_HASH"
+        if k.startswith(("CI_IMAGE_FINGERPRINT_", "CI_IMAGE_SOURCE_HASH_"))
         or k in ("CI_PACKAGER_FINGERPRINT", "CI_PACKAGER_SOURCE_HASH")
         if old.get(k) != fresh.get(k)
     ]
@@ -564,6 +939,155 @@ def changed(new: Path) -> bool:
             file=sys.stderr,
         )
     return bool(moved)
+
+
+_CI_KEYS = (
+    "CI_BASE_{k}",
+    "CI_IMAGE_{k}",
+    "CI_IMAGE_FINGERPRINT_{k}",
+    "CI_IMAGE_SOURCE_HASH_{k}",
+)
+_PACKAGER_KEYS = (
+    "CI_PACKAGER_BASE_AMD64",
+    "CI_PACKAGER_BASE_ARM64",
+    "CI_PACKAGER_IMAGE",
+    "CI_PACKAGER_FINGERPRINT",
+    "CI_PACKAGER_SOURCE_HASH",
+)
+
+
+def _owes(base: str, pin: "dict[str, str]", refresh: bool) -> bool:
+    """Does ``base`` owe a rebuild? Its own keys decide, not the others'.
+
+    It owes when a refresh asks for every base, when one of its four pin
+    keys is missing (a new base), when its pinned digest is for another tag,
+    or when its source hash, computed over the groups it installs, moved.
+    A group only another base installs is not its business, so a bench-only
+    edit owes its claimant alone.
+
+    >>> import os
+    >>> os.environ["CI_IMAGE_BASES"] = "ubuntu:24.04"
+    >>> _owes("ubuntu:24.04", {}, False), _owes("ubuntu:24.04", {}, True)
+    (True, True)
+    """
+    if refresh:
+        return True
+    k = key(base)
+    hash_key = f"CI_IMAGE_SOURCE_HASH_{k}"
+    names = [n.format(k=k) for n in _CI_KEYS]
+    # A legacy pin this tree still matches was built from these bytes: its
+    # images are current, so a base missing only its per-base hash does not
+    # owe. `migrate` writes that hash without a rebuild.
+    legacy = _legacy_pin(pin) and not pin.get(hash_key)
+    if legacy:
+        names.remove(hash_key)
+    if any(not _shape(n, pin.get(n, "")) for n in names):
+        return True
+    if not pin[f"CI_BASE_{k}"].startswith(base.split("@")[0] + "@"):
+        return True
+    if legacy:
+        return False
+    return pin[hash_key] != source_hash(base)
+
+
+def _legacy_pin(pin: "dict[str, str]") -> bool:
+    """Is ``pin`` a legacy pin that this tree still matches?
+
+    Its single ``CI_IMAGE_SOURCE_HASH`` equals ``_legacy_source_hash()``, so
+    its pinned images were built from the bytes now in the tree.
+
+    >>> _legacy_pin({}) or _legacy_pin({"CI_IMAGE_SOURCE_HASH": "x"})
+    False
+    """
+    return pin.get("CI_IMAGE_SOURCE_HASH") == _legacy_source_hash()
+
+
+def owing(pin: "dict[str, str]", refresh: bool) -> "list[str]":
+    """The bases, in ``CI_IMAGE_BASES`` order, that owe a rebuild."""
+    return [b for b in bases() if _owes(b, pin, refresh)]
+
+
+def packager_owes(pin: "dict[str, str]", refresh: bool) -> bool:
+    """Does the packager owe a rebuild? Its keys and its sources decide;
+    a CI base owing does not make it owe. Off means it never owes."""
+    if not packager_on():
+        return False
+    if refresh or any(not pin.get(k) for k in _PACKAGER_KEYS):
+        return True
+    return pin["CI_PACKAGER_SOURCE_HASH"] != packager_source_hash()
+
+
+def assemble(
+    fresh: "dict[str, str]",
+    pin: "dict[str, str]",
+    built: "list[str]",
+    packager_built: bool,
+) -> "dict[str, str]":
+    """The new pin: fresh lines for the bases that were built, the committed
+    lines for the rest, refused when either would be wrong.
+
+    ``built`` is what the workflow built this run; ``fresh`` holds its
+    inputs and the lines for what it built. A base the pin says owes a
+    rebuild but that was not built is refused, because keeping its old
+    lines would pin an image the tree no longer matches. A base that was
+    built must come with all four of its fresh keys; a base that was not
+    keeps its four committed lines byte for byte. The packager follows the
+    same rule with its own keys.
+
+    >>> import os
+    >>> os.environ["CI_IMAGE_BASES"] = "ubuntu:24.04"
+    >>> os.environ["CI_IMAGE_GROUPS"] = "dev"
+    >>> try:
+    ...     assemble({}, {}, [], False)
+    ... except SystemExit as err:
+    ...     print("refused" if "owes a rebuild" in str(err) else err)
+    refused
+    """
+    for base in built:
+        if base not in bases():
+            sys.exit(f"ci-image: {base} is not a listed base")
+    for base in owing(pin, False):
+        if base not in built:
+            sys.exit(
+                f"ci-image: refusing to assemble: {base} owes a rebuild but "
+                "was not built, so its pinned lines would be kept stale"
+            )
+    out = dict(fresh)
+    for base in bases():
+        names = [n.format(k=key(base)) for n in _CI_KEYS]
+        if base in built:
+            missing = [n for n in names if not fresh.get(n)]
+            if missing:
+                sys.exit(f"ci-image: {base} was built but lacks {missing}")
+        else:
+            missing = [n for n in names if not pin.get(n)]
+            if missing:
+                sys.exit(
+                    f"ci-image: {base} was not built and the pin lacks "
+                    f"{missing}"
+                )
+            out.update({n: pin[n] for n in names})
+    if packager_on():
+        if packager_built:
+            missing = [k for k in _PACKAGER_KEYS if not fresh.get(k)]
+            if missing:
+                sys.exit(
+                    f"ci-image: the packager was built but lacks {missing}"
+                )
+        else:
+            if packager_owes(pin, False):
+                sys.exit(
+                    "ci-image: refusing to assemble: the packager owes a "
+                    "rebuild but was not built"
+                )
+            missing = [k for k in _PACKAGER_KEYS if not pin.get(k)]
+            if missing:
+                sys.exit(
+                    "ci-image: the packager was not built and the pin lacks "
+                    f"{missing}"
+                )
+            out.update({k: pin[k] for k in _PACKAGER_KEYS})
+    return out
 
 
 def check() -> int:
@@ -577,23 +1101,37 @@ def check() -> int:
     pin = read_pin()
     bad = [k for k in _pin_keys() if not _shape(k, pin.get(k, ""))]
     if bad:
-        print(f"ci-image-check: {PIN} lacks or misforms {bad}")
+        hint = (
+            " The pin is the legacy one and this tree still matches it: run "
+            "`make ci-image-migrate` and commit the pin it writes."
+            if _legacy_pin(pin)
+            else ""
+        )
+        print(f"ci-image-check: {PIN} lacks or misforms {bad}.{hint}")
         return 1
-    want = source_hash()
-    if pin["CI_IMAGE_SOURCE_HASH"] != want:
+    _overrides(pin)  # exits on a stray, malformed or redundant override
+    for base in owing(pin, False):
+        k = key(base)
+        want = source_hash(base)
+        missing = [
+            n.format(k=k) for n in _CI_KEYS if not pin.get(n.format(k=k))
+        ]
+        why = (
+            f"lacks {missing}"
+            if missing
+            else f"its sources moved without a repin ({DOCKERFILE}, {EXTRA}, "
+            f"{BOOTSTRAP}'s groups {' '.join(groups_for(base))})"
+        )
         print(
-            f"ci-image-check: the image's sources ({DOCKERFILE}, {EXTRA}, "
-            f"{BOOTSTRAP}) moved without a repin.\n"
-            f"  pinned: {pin['CI_IMAGE_SOURCE_HASH']}\n"
-            f"  tree:   {want}\n"
+            f"ci-image-check: the image of {base} {why}.\n"
+            "  pinned hash: "
+            f"{pin.get(f'CI_IMAGE_SOURCE_HASH_{k}', '<none>')}\n"
+            f"  tree hash:   {want}\n"
             "  A push of this branch builds the image and commits its pin; "
             "or dispatch the CI image workflow on it."
         )
         return 1
-    if (
-        packager_on()
-        and pin["CI_PACKAGER_SOURCE_HASH"] != packager_source_hash()
-    ):
+    if packager_owes(pin, False):
         print(
             f"ci-image-check: the packager's sources ({PACKAGER_DOCKERFILE}, "
             f"{BOOTSTRAP}) moved without a repin.\n"
@@ -605,14 +1143,57 @@ def check() -> int:
     return 0
 
 
+def migrate(out: Path) -> None:
+    """Move a pin from the one global source hash to the per-base ones.
+
+    Refused unless the pinned ``CI_IMAGE_SOURCE_HASH`` still equals the old
+    global hash over this tree: that is the proof the pinned images were built
+    from exactly these bytes, and the per-base hashes read a subset of them.
+    So the digests and fingerprints stay, nothing is rebuilt, and each base
+    gets its ``CI_IMAGE_SOURCE_HASH_<key>``. A pin the tree disagrees with is
+    not migrated: it owes a repin, which builds.
+    """
+    pin = read_pin()
+    if pin.get("CI_IMAGE_SOURCE_HASH", "") != _legacy_source_hash():
+        sys.exit(
+            "ci-image: refusing to migrate: the pin's CI_IMAGE_SOURCE_HASH is "
+            "not this tree's sources, so the pinned images were not built "
+            "from them. Repin (a rebuild) instead."
+        )
+    values = {k: v for k, v in pin.items() if k != "CI_IMAGE_SOURCE_HASH"}
+    for base in bases():
+        values[f"CI_IMAGE_SOURCE_HASH_{key(base)}"] = source_hash(base)
+    write_pin(values, out)
+
+
 def main(argv: "list[str]") -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("source-hash")
+    p = sub.add_parser("source-hash")
+    p.add_argument("base")
+    p = sub.add_parser("groups")
+    p.add_argument("base")
+    p = sub.add_parser("migrate")
+    p.add_argument("--out", type=Path, default=PIN)
     sub.add_parser("packager-source-hash")
     p = sub.add_parser("inputs")
     p.add_argument("--refresh", action="store_true")
     p = sub.add_parser("key")
+    p.add_argument("base")
+    p = sub.add_parser("owing")
+    p.add_argument("--all", action="store_true")
+    p = sub.add_parser("packager-owes")
+    p.add_argument("--all", action="store_true")
+    p = sub.add_parser("assemble")
+    p.add_argument("--owing", default="")
+    p.add_argument("--packager-owes", choices=("0", "1"), default="0")
+    p.add_argument("--out", type=Path, default=PIN)
+    p = sub.add_parser("tag")
+    p.add_argument("base")
+    sub.add_parser("env")
+    p = sub.add_parser("matrix")
+    p.add_argument("--owing", default="")
+    p = sub.add_parser("snapshot")
     p.add_argument("base")
     p = sub.add_parser("source")
     p.add_argument("ref")
@@ -626,12 +1207,28 @@ def main(argv: "list[str]") -> int:
     a = ap.parse_args(argv)
 
     if a.cmd == "source-hash":
-        print(source_hash())
+        print(source_hash(a.base))
+    elif a.cmd == "groups":
+        print(" ".join(groups_for(a.base)))
+    elif a.cmd == "migrate":
+        migrate(a.out)
     elif a.cmd == "packager-source-hash":
         print(packager_source_hash())
     elif a.cmd == "inputs":
         for k, v in inputs(a.refresh).items():
             print(f"{k}={v}")
+    elif a.cmd == "owing":
+        print(" ".join(owing(read_pin(), a.all)))
+    elif a.cmd == "packager-owes":
+        print(int(packager_owes(read_pin(), a.all)))
+    elif a.cmd == "tag":
+        print(tag_for(a.base))
+    elif a.cmd == "env":
+        sys.stdout.write(env_exports())
+    elif a.cmd == "matrix":
+        print(matrix(a.owing.split()))
+    elif a.cmd == "snapshot":
+        print(snapshot_for(a.base, dict(os.environ)))
     elif a.cmd == "key":
         print(key(a.base))
     elif a.cmd == "source":
@@ -644,12 +1241,16 @@ def main(argv: "list[str]") -> int:
     elif a.cmd == "join-fingerprint":
         print(join_fingerprint(a.fp))
     elif a.cmd == "write-pin":
-        values = {}
-        for line in sys.stdin:
-            if "=" in line:
-                k, _, v = line.strip().partition("=")
-                values[k] = v
-        write_pin(values, a.out)
+        write_pin(parse_lines(sys.stdin.read()), a.out)
+    elif a.cmd == "assemble":
+        built = a.owing.split()
+        new = assemble(
+            parse_lines(sys.stdin.read()),
+            read_pin(),
+            built,
+            a.packager_owes == "1",
+        )
+        write_pin(new, a.out)
     elif a.cmd == "changed":
         print(f"changed={1 if changed(a.new) else 0}")
     elif a.cmd == "check":

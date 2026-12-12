@@ -757,8 +757,9 @@ groups from. It is a build output: nothing commits it.
 
 `make bench-ready` sets up a box's host, then checks that the setup holds. It
 installs uv at the pin into `BENCH_UV_BIN`, a directory of its own
-(default `~/.local/state/doppler-bench/uv-bin`) that holds only the pinned uv
-and uvx, and it pulls the 26.10 bench image by digest under a deadline. It
+(default `$XDG_STATE_HOME/doppler-bench/uv-bin`, or
+`~/.local/state/doppler-bench/uv-bin` when `XDG_STATE_HOME` is unset) that
+holds only the pinned uv and uvx, and it pulls the 26.10 bench image by digest under a deadline. It
 prints one line per check, `ok` or `REFUSED` with what was found and what was
 wanted, and exits nonzero on any refusal; `make` reports that as status 2. The
 check is `bench_report.py --bench-ready`.
@@ -776,12 +777,15 @@ the export no longer puts it ahead of the system's: `~/.local/bin` stays
 wherever the caller's PATH put it, so a `cmake` there is no longer shadowing
 `/usr/bin/cmake` for a bench run.
 
-Which targets are guarded. These refuse, before any recipe runs, when no pin
-is at `BENCH_UV_BIN`, and name `make bench-ready`:
+Which targets are guarded. These refuse when no pin is at `BENCH_UV_BIN`,
+and the refusal names `make bench-ready`:
 
-- `bench-interleaved`, `bench-preflight`, `bench-ab` and `bench-publish`, the
-    targets that produce a record or a comparison;
-- `bench-env`, a probe that prints the uv the environment resolves.
+- `bench-interleaved`, the target that produces a record. Its refusal is
+    written where the run's exit code and log go: the same `.rc` and log a
+    refused run already leaves, so a watcher waiting for the `.rc` sees it.
+- `bench-preflight`, `bench-ab`, `bench-publish` and `bench-env`, which
+    refuse before their own recipe. For `bench-ab` the interpreter check of
+    its prerequisite runs first; it measures nothing.
 
 These are not guarded, on purpose:
 

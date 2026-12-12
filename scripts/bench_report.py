@@ -684,7 +684,7 @@ def bench_ready(
     ----------
     uv_bin : str
         The absolute path of the uv the bench environment puts first:
-        ``UV_PIN_BIN/uv``.
+        ``BENCH_UV_BIN/uv``.
     uv_version : str
         The pin: ``pyproject.toml``'s ``[tool.uv] required-version``. Empty
         is refused, because an empty pin would accept any uv that fails to

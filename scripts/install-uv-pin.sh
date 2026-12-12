@@ -10,9 +10,11 @@
 # installs, never "latest". It has no default: one would be a second copy
 # of the pin.
 #
-# The two callers:
+# The callers:
 #   make install-uv-pin   a dev box, <bin-dir> = ~/.local/bin, astral's own
 #                         default; run by `make install-deps`
+#   make bench-ready      a bench box, <bin-dir> = BENCH_UV_BIN, a directory
+#                         of its own holding only uv and uvx (UV_BIN_ONLY=1)
 #   ci-run-bootstrap.sh   the ci-run container, <bin-dir> = its build tree
 #
 # A uv already at the pin is left alone, whichever it is: the one in

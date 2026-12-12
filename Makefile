@@ -4099,11 +4099,17 @@ bench-ready: ## Set up this box for a benchmark run: uv at the pin, the bench im
 	    --bench-ready "$(BENCH_UV_BIN)/uv" "$(UV_VERSION)" "$(CI_IMAGE_2610)" \
 	    --pull-deadline $(BENCH_READY_DEADLINE)
 
-bench-pin-check: ## Refuse a guarded bench target with no pinned uv (bench-ready)
-	@test -x "$(BENCH_UV_BIN)/uv" || { \
+# The one test for the bench uv. bench-pin-check runs it as a target; the
+# bench-interleaved recipe runs it first, inside the block that writes its
+# .rc and log, so a refusal leaves the exit code and the reason like every
+# other refusal (test_bench_run_rc.py). `false` is what makes the block fail.
+_BENCH_PIN_TEST = test -x "$(BENCH_UV_BIN)/uv" || { \
 	    echo "bench-pin-check: no pinned uv at $(BENCH_UV_BIN)/uv." \
 	         "Run 'make bench-ready' on this box first."; \
-	    exit 1; }
+	    false; }
+
+bench-pin-check: ## Refuse a guarded bench target with no pinned uv (bench-ready)
+	@$(_BENCH_PIN_TEST)
 
 # The bench environment. Every target in _BENCH_ENV_TARGETS runs with
 # BENCH_UV_BIN first on PATH, so every recipe's bare `uv`, and every nested
@@ -4112,9 +4118,13 @@ bench-pin-check: ## Refuse a guarded bench target with no pinned uv (bench-ready
 # still wins where it is set. One variable, so a new target joins in one
 # place.
 #
-# Guarded: the record-producing targets refuse, before any recipe, when no
-# pinned uv is at BENCH_UV_BIN: bench-interleaved, bench-preflight, bench-ab,
-# bench-publish, and bench-env (a probe). Not guarded, on purpose: `bench`,
+# Guarded: the record-producing targets refuse when no pinned uv is at
+# BENCH_UV_BIN: bench-interleaved, bench-preflight, bench-ab, bench-publish,
+# and bench-env (a probe). bench-preflight, bench-ab, bench-publish and
+# bench-env refuse before their own recipe (bench-ab's interpreter check, a
+# prerequisite of its own, runs first); bench-interleaved runs the same test
+# inside the block that writes its .rc, so a refusal leaves its code and
+# reason where a watcher waits. Not guarded, on purpose: `bench`,
 # the development run. Its numbers are not a record, and bench-rx reuses it,
 # so a laptop can run it without the image. It still gets the export, so
 # when a pin is present its uv is the one that runs.
@@ -4131,7 +4141,7 @@ bench-pin-check: ## Refuse a guarded bench target with no pinned uv (bench-ready
 _BENCH_ENV_TARGETS = bench-ready bench bench-interleaved bench-preflight \
 	bench-ab bench-publish bench-env
 $(_BENCH_ENV_TARGETS): export PATH := $(BENCH_UV_BIN):$(PATH)
-bench-interleaved bench-preflight bench-ab bench-publish: bench-pin-check
+bench-preflight bench-ab bench-publish: bench-pin-check
 
 bench-env: ## Print the uv and PATH the bench environment resolves, here and in a nested make
 bench-env: bench-pin-check
@@ -5992,7 +6002,8 @@ ifndef VERSION
 	@exit 1
 endif
 	@mkdir -p $(BENCH_RUN_DIR) && rm -f $(BENCH_RUN_RC) $(BENCH_RUN_RC).tmp
-	@{ python3 scripts/python_versions.py --bench \
+	@{ $(_BENCH_PIN_TEST) \
+	  && python3 scripts/python_versions.py --bench \
 	    --venv "$(or $(UV_PROJECT_ENVIRONMENT),.venv)" >/dev/null \
 	  && { echo "launch load (1/5/15 min): $$(cut -d' ' -f1-3 /proc/loadavg 2>/dev/null || echo unavailable)"; \
 	  echo "launch processes (by CPU):"; \

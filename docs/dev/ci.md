@@ -68,8 +68,9 @@ on one bad day it stalled five runs of a single PR, one job trickling for
 21 minutes against a 25-minute ceiling.
 
 **The image has no package list of its own.** It copies `bootstrap.toml` and
-installs its `CI_IMAGE_GROUPS` (`dev docs clang-rt nats`) with a pinned just-bashit
-release's `install-deps.sh` — the same file `make install-deps` reads. A
+installs the groups its base names with a pinned just-bashit release's
+`install-deps.sh` — the same file `make install-deps` reads. A base with no
+entry in `CI_IMAGE_BASE_GROUPS` gets `CI_IMAGE_GROUPS` (`dev docs clang-rt nats`); `ubuntu:26.10` also gets `bench`. A
 second list is exactly what `bootstrap.toml` exists to prevent, and it would
 rot in the way hardest to notice: the image would keep working while no
 longer being what a developer gets.
@@ -77,12 +78,13 @@ longer being what a developer gets.
 Nothing is installed outside that list any more. Two tools used to be, by
 `docker/ci-extra.sh`, because one cross-distro package list could not say
 them, and both are now `bootstrap.toml` groups whose `cmd` says what a package
-list cannot:
+list cannot. `bench` is a third, and was never in `ci-extra.sh`:
 
-| group      | what                     | why it is a `cmd`                                                                                                    |
-| ---------- | ------------------------ | -------------------------------------------------------------------------------------------------------------------- |
-| `clang-rt` | clang's compiler runtime | apt's package name depends on the release's clang, and 22.04 has none (clang bundles it); the `cmd` derives the name |
-| `nats`     | `nats-server`            | the distros' versions differ and CI runs one: the release binary, pinned by version **and** by its SHA-256 per arch  |
+| group      | what                     | why it is a `cmd`                                                                                                                                           |
+| ---------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `clang-rt` | clang's compiler runtime | apt's package name depends on the release's clang, and 22.04 has none (clang bundles it); the `cmd` derives the name                                        |
+| `nats`     | `nats-server`            | the distros' versions differ and CI runs one: the release binary, pinned by version **and** by its SHA-256 per arch                                         |
+| `bench`    | GCC 16 (`gcc`, `g++`)    | Ubuntu packages `gcc-16` but leaves `gcc` at its default; the `cmd` makes it the default through `update-alternatives`, and installs only on `ubuntu:26.10` |
 
 `docker/ci-extra.sh` keeps only what asserts them: the runtime's link probe
 and `nats-server --version`, so an image missing either is never published.
@@ -121,12 +123,17 @@ That is the shape to copy when this image grows: ask whether the thing being
 added is a *requirement* or a *workaround*, because a workaround baked into
 the environment is one nobody sees again.
 
-### Two bases, on purpose
+### Three bases, on purpose
 
 `build-and-test` runs ubuntu-22.04 and ubuntu-24.04 because they are two
 different glibcs. One image for both legs would leave that matrix naming two
 environments while testing one, so `CI_IMAGE_BASES` names both and each is
 built natively on amd64 and arm64.
+
+`ubuntu:26.10` is the third base, and it is not a test leg. It is the one base
+whose `CI_IMAGE_BASE_GROUPS` includes `bench`, which installs GCC 16
+(`[bench.apt]` in `bootstrap.toml`), the toolchain the benchmarks are measured
+with. No other base installs that table, so its hash and pin move alone.
 
 !!! note "The glibc 2.28 floor is a separate question"
 
@@ -194,11 +201,11 @@ from `CI_IMAGE_BASE_GROUPS` (else `CI_IMAGE_GROUPS`); and the selected
 of the groups that base installs, and every table no image or packager claims.
 So renaming a group in the Makefile moves that base's hash, and so does an edit
 to an unclaimed table such as `[tools.install-deps]` or `[tools.just-makeit]`
-in doppler, which moves every base's hash. Two tables stay out of a base's
-hash. One another base claims: `[bench.apt]` is in the `ubuntu:26.10` hash
-only. The packager's own: `[packager.dnf]` is in the packager hash only.
-`[project]` stays out because no layer reads it, so a release's version bump
-owes no repin ([#1765](https://github.com/doppler-dsp/doppler/issues/1765)).
+in doppler, which moves every base's hash. Three things stay out of a base's
+hash: a table another base claims (`[bench.apt]` is in the `ubuntu:26.10` hash
+only), a table the packager claims (`[packager.dnf]` is in the packager's hash
+only), and `[project]`, which no layer reads, so a release's version bump owes
+no repin ([#1765](https://github.com/doppler-dsp/doppler/issues/1765)).
 
 `ci-image-refs-check`, also in `make lint`, asks doppler's half: does every
 image a workflow can run in trace back to the pin file?

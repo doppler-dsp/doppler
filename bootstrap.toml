@@ -375,16 +375,17 @@ cmd = [
 ]
 [bench.apt]
 # The bench group: the GCC 16 toolchain the benchmarks are measured with, on
-# the one CI base that ships it. Ubuntu 26.10 packages gcc-16 and makes it the
-# compiler only through update-alternatives, so `cc`, `c++` and the `gcc`
-# name all resolve to it. The other bases do not install this table. A `cmd`
-# replaces the packages list outright, so the install and
-# the alternatives are one command, and it escalates only when not root, as
-# [clang-rt.apt] does. Not in install-deps' default groups: a laptop does not
-# get the toolchain by accident. No `]` and no double quote in the command:
+# the one CI base that installs it, Ubuntu 26.10. Ubuntu packages gcc-16 but
+# leaves gcc at its default; this command makes gcc-16 the default through
+# update-alternatives, which points cc and c++ at it too. A `cmd` replaces the
+# packages list outright, so the update, the install and the alternatives are
+# one command. It runs the update itself, with the Makefile's APT_OPTS as a
+# literal that `make lint-apt-stall` holds to APT_OPTS, and it escalates only
+# when not root. Not in install-deps' default groups: a laptop does not get
+# the toolchain by accident. No `]` and no double quote in the command:
 # `make bootstrap-cmd-check` refuses either and runs this command against
 # stubbed apt-get and update-alternatives (scripts/check_bootstrap_cmd.py).
 cmd = [
     "sh", "-c",
-    "s=; test $(id -u) -eq 0 || s=sudo; $s apt-get install -y --no-install-recommends gcc-16 g++-16 && $s update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-16 160 --slave /usr/bin/g++ g++ /usr/bin/g++-16 && $s update-alternatives --set gcc /usr/bin/gcc-16",
+    "s=; test $(id -u) -eq 0 || s=sudo; o='-o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::Retries=8 -o Acquire::Retries::Delay::Maximum=30 -o APT::Update::Error-Mode=any'; $s apt-get $o update && $s apt-get $o install -y --no-install-recommends gcc-16 g++-16 && $s update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-16 160 --slave /usr/bin/g++ g++ /usr/bin/g++-16 && $s update-alternatives --set gcc /usr/bin/gcc-16",
 ]

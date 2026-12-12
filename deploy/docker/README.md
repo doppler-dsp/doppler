@@ -42,8 +42,9 @@ runs.
 
 ### `doppler-ci` — the environment CI runs in
 
-`ubuntu:24.04` (and `ubuntu:22.04`) plus the dependency groups from
-`bootstrap.toml`. Every Linux CI job runs *inside* it, pinned by digest in
+`ubuntu:22.04`, `ubuntu:24.04` and `ubuntu:26.10`, one image per base, each
+with the dependency groups its base names in `bootstrap.toml`. Only
+`ubuntu:26.10` installs the `bench` group (GCC 16). Every Linux CI job runs *inside* it, pinned by digest in
 `.github/ci-images.env`, so no job provisions anything: the apt install it
 replaced was ~112 MB per job across ten jobs, and it was the whole exposure to
 mirror weather.
@@ -54,10 +55,12 @@ same two `jbx install-deps` commands `make install-deps` and
 doppler once in a shared stage: one definition, so the image and a dev box
 cannot drift apart.
 
-Two bases, because `build-and-test` tests two glibcs (2.35 and 2.39) on
+Two test bases, because `build-and-test` tests two glibcs (2.35 and 2.39) on
 purpose. One image for both legs would leave that matrix naming two
-environments while testing one. Neither answers the 2.28 floor — that is
-`doppler-glibc228` above, and a modern base cannot answer a floor question.
+environments while testing one. The CI image also has `ubuntu:26.10`, which is
+not a test leg: it is the one base that installs the `bench` group's GCC 16.
+None of the three bases answers the 2.28 floor — that is `doppler-glibc228`
+above, and a modern base cannot answer a floor question.
 
 Run it yourself; that is the point of pinning it:
 

@@ -2,7 +2,7 @@
 """Check bootstrap.toml's ``cmd`` escape hatches.
 
 A ``cmd = [...]`` section replaces a package list with a command
-``install-deps`` runs verbatim. Two things about one can go wrong without
+``install-deps`` runs verbatim. Four things about one can go wrong without
 anything else noticing:
 
 1. **The TOML reader cuts it short.** just-bashit's reader ends a string at
@@ -34,6 +34,14 @@ anything else noticing:
    arch and a failed download must all fail and install nothing; an older
    version already there must still download; the pinned version already
    there must succeed without a download.
+
+4. **``bench.apt`` installs the wrong compiler, or none.** That command
+   updates the index, installs gcc-16 and g++-16, then sets gcc-16 as the
+   default through update-alternatives (#3712). It is run against stubbed
+   apt-get and update-alternatives, which log every call. The success case
+   must issue exactly the update (with the stall options), the install, and
+   the two alternatives calls, in that order; a failed update, a failed
+   install or a failed --install must each stop before the step after it.
 
 Usage
 -----
@@ -276,58 +284,145 @@ def _check_nats(doc: dict) -> list[str]:
     return errors
 
 
-# The bench group's command (bootstrap.toml [bench.apt]) installs gcc-16 and
-# makes it the compiler. Run against stubs that log their argv: it must
-# install, then set gcc to gcc-16 (not only install it -- a bench built with
-# the default compiler would be measured with the wrong one); and it must
-# stop at a failed install or a failed alternative, without the next step.
+# The bench group's command (bootstrap.toml [bench.apt]) updates the index,
+# installs gcc-16 and g++-16, and makes gcc-16 the compiler. Run against stubs
+# that log every apt-get and update-alternatives call, so each case asserts the
+# whole sequence, not an exit code alone: the success case must issue exactly
+# the update, the install, and the alternatives it names, in that order, and a
+# failure must stop the command before the step that follows it.
+BENCH_APT_INSTALL = "install -y --no-install-recommends gcc-16 g++-16"
+# The update must carry the stall options: a stale or stalled index fetch
+# otherwise hangs the image build. The option names are checked here; their
+# values are held to APT_OPTS by `make lint-apt-stall` (rule 6).
+BENCH_STALL_OPTIONS = [
+    "Acquire::http::Timeout=",
+    "Acquire::https::Timeout=",
+    "Acquire::Retries=",
+    "Acquire::Retries::Delay::Maximum=",
+    "APT::Update::Error-Mode=any",
+]
+BENCH_ALTERNATIVES = [
+    "--install /usr/bin/gcc gcc /usr/bin/gcc-16 160"
+    " --slave /usr/bin/g++ g++ /usr/bin/g++-16",
+    "--set gcc /usr/bin/gcc-16",
+]
+# (name, stub env, want rc 0, apt-get log, update-alternatives log). The apt
+# lines are matched by suffix, after the -o options; `None` means not checked.
 BENCH_CASES = [
-    ("installs and makes gcc-16 the compiler", {}, True),
-    ("a failed install stops the command", {"APT_RC": "1"}, False),
-    ("a failed alternative fails the command", {"ALT_RC": "1"}, False),
+    (
+        "updates, installs and makes gcc-16 the compiler",
+        {},
+        True,
+        ["update", BENCH_APT_INSTALL],
+        BENCH_ALTERNATIVES,
+    ),
+    (
+        "a failed update stops before the install",
+        {"APT_UPDATE_RC": "1"},
+        False,
+        ["update"],
+        [],
+    ),
+    (
+        "a failed install stops before the alternatives",
+        {"APT_INSTALL_RC": "1"},
+        False,
+        ["update", BENCH_APT_INSTALL],
+        [],
+    ),
+    (
+        "a failed --install stops before --set",
+        {"ALT_RC": "1"},
+        False,
+        ["update", BENCH_APT_INSTALL],
+        BENCH_ALTERNATIVES[:1],
+    ),
+    (
+        "a failed --set fails the command",
+        {"ALT_SET_RC": "1"},
+        False,
+        ["update", BENCH_APT_INSTALL],
+        BENCH_ALTERNATIVES,
+    ),
 ]
 
 
-def _run_bench_case(cmd: list[str], env: dict) -> tuple[int, str]:
-    """Run ``cmd`` with stub apt-get, update-alternatives and sudo first on
-    PATH; return its exit code and the alternatives' argv log."""
+def _run_bench_case(
+    cmd: list[str], env: dict
+) -> tuple[int, list[str], list[str]]:
+    """Run ``cmd`` with stub apt-get and update-alternatives first on PATH;
+    return its exit code, each apt-get call's argv, and each
+    update-alternatives call's argv, one string per call, in order."""
     with tempfile.TemporaryDirectory() as d:
         stubs = Path(d) / "bin"
         stubs.mkdir()
-        log = Path(d) / "alt.log"
+        apt_log = Path(d) / "apt.log"
+        alt_log = Path(d) / "alt.log"
         for name, body in {
             "sudo": 'exec "$@"\n',
-            "apt-get": 'exit "${APT_RC:-0}"\n',
+            # An install fails only on APT_INSTALL_RC; any other call (the
+            # update) on APT_UPDATE_RC. Both are logged first.
+            "apt-get": (
+                'echo "$*" >> "$APT_LOG"\n'
+                'case "$*" in *install*) exit "${APT_INSTALL_RC:-0}";; esac\n'
+                'exit "${APT_UPDATE_RC:-0}"\n'
+            ),
+            # ALT_RC fails the --install; ALT_SET_RC fails the --set alone.
             "update-alternatives": (
-                'echo "$*" >> "$ALT_LOG"; exit "${ALT_RC:-0}"\n'
+                'echo "$*" >> "$ALT_LOG"\n'
+                'case "$*" in *--set*) exit "${ALT_SET_RC:-0}";; esac\n'
+                'exit "${ALT_RC:-0}"\n'
             ),
         }.items():
             (stubs / name).write_text("#!/bin/sh\n" + body)
             (stubs / name).chmod(0o755)
         run_env = {
             "PATH": f"{stubs}{os.pathsep}/usr/bin{os.pathsep}/bin",
-            "ALT_LOG": str(log),
+            "APT_LOG": str(apt_log),
+            "ALT_LOG": str(alt_log),
             **env,
         }
         r = subprocess.run(cmd, env=run_env, cwd=d, capture_output=True)
-        return r.returncode, log.read_text() if log.exists() else ""
+        return (
+            r.returncode,
+            apt_log.read_text().splitlines() if apt_log.exists() else [],
+            alt_log.read_text().splitlines() if alt_log.exists() else [],
+        )
 
 
 def _check_bench(doc: dict) -> list[str]:
-    """Errors for [bench.apt]'s cmd: absent, or a case it gets wrong."""
+    """Errors for [bench.apt]'s cmd: absent, or a case whose exit code or
+    command sequence differs from what the case names."""
     cmd = doc.get("bench", {}).get("apt", {}).get("cmd")
     if not cmd:
         return ["[bench.apt] has no cmd to check"]
     errors = []
-    for name, env, ok in BENCH_CASES:
-        rc, argv = _run_bench_case(cmd, env)
+    for name, env, ok, want_apt, want_alt in BENCH_CASES:
+        rc, apt, alt = _run_bench_case(cmd, env)
         if (rc == 0) != ok:
             want = "exit 0" if ok else "fail"
             errors.append(f"[bench.apt] {name}: rc={rc}, want {want}")
-        if ok and "--set gcc /usr/bin/gcc-16" not in argv:
+        # Each wanted apt line is a suffix of the call the stub logged.
+        apt_ok = len(apt) == len(want_apt) and all(
+            got.endswith(w) for got, w in zip(apt, want_apt)
+        )
+        # Every apt-get call, the install included, carries the stall options.
+        for call in apt:
+            missing = [o for o in BENCH_STALL_OPTIONS if o not in call]
+            if missing:
+                errors.append(
+                    f"[bench.apt] {name}: apt-get call {call!r} lacks the "
+                    f"stall options {missing}"
+                )
+        if not apt_ok:
             errors.append(
-                f"[bench.apt] {name}: gcc was not set to gcc-16; the "
-                f"alternatives were: {argv.strip() or '(none)'}"
+                f"[bench.apt] {name}: apt-get calls were {apt or '(none)'}, "
+                f"want {want_apt or '(none)'}"
+            )
+        if alt != want_alt:
+            errors.append(
+                f"[bench.apt] {name}: update-alternatives calls were "
+                f"{alt or '(none)'}, want {want_alt or '(none)'}"
             )
     return errors
 

@@ -344,6 +344,10 @@ def assemble(frags: dict[str, dict], groups: dict) -> dict[str, dict]:
         for k, v in _meta(first).items()
         if k not in (*FRAGMENT_KEYS, "rerun")
     }
+    # The set is one measurement of one tree (check() refuses a mix), so the
+    # set's commit is the first group's, kept at the top level where the
+    # commit readers look (#3693). Each group keeps its own under groups too.
+    meta["commit"] = _meta(first)["commit"]
     meta["method"] = METHOD
     meta["groups"] = {
         g: {
@@ -440,6 +444,12 @@ def check_published(root: Path = ROOT) -> list[str]:
         if meta.get("method") != METHOD:
             continue
         commit = meta.get("commit", "")
+        for g, gm in meta.get("groups", {}).items():
+            if gm.get("commit") != commit:
+                problems.append(
+                    f"{where}: group {g} measured {gm.get('commit')}, and "
+                    f"the set's commit is {commit}"
+                )
         raw = _committed(root, commit, "benchmarks/groups.toml")
         if raw is None:
             problems.append(

@@ -14,6 +14,7 @@ on purpose, including the ones a release has not produced yet.
 
 from __future__ import annotations
 
+import doctest
 import importlib.util
 import json
 import subprocess
@@ -254,6 +255,84 @@ def test_restamp_moves_to_the_one_tree_identical_commit(
     assert "already names commits on main" in again.stdout
 
 
+def _grouped_stamp(repo: Path, sha: str) -> Path:
+    """An assembled set: the top level and both groups stamp ``sha``.
+
+    The assembler writes one stamp per group as well as the top level
+    (#3693), so a set with groups carries the same commit N+1 times.
+    """
+    path = _stamp(repo, sha)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["doppler_meta"]["groups"] = {
+        g: {"machine": "box", "commit": sha[:9], "toolchain": "gcc"}
+        for g in ("hot", "cold")
+    }
+    path.write_text(json.dumps(data, indent=1), encoding="utf-8")
+    return path
+
+
+def test_restamp_moves_every_stamp_of_a_grouped_set(tmp_path: Path) -> None:
+    """Red before the fix: a grouped set has three spellings of the
+    commit, and the one-match rule refused it."""
+    repo, _ = _repo(tmp_path)
+    side = _off_main(repo, "int measured;\n")
+    landed = _commit(repo, "int measured;\n", "the squash-merge")
+    path = _grouped_stamp(repo, side)
+    before = json.loads(path.read_text(encoding="utf-8"))
+
+    r = _restamp(repo)
+    assert r.returncode == 0, r.stdout + r.stderr
+    after = json.loads(path.read_text(encoding="utf-8"))
+    assert after["doppler_meta"]["commit"] == landed[:9]
+    assert {
+        g: m["commit"] for g, m in after["doppler_meta"]["groups"].items()
+    } == {"hot": landed[:9], "cold": landed[:9]}
+    assert after["commit_info"]["id"] == side  # the literal checkout stays
+    before["doppler_meta"]["commit"] = landed[:9]
+    for m in before["doppler_meta"]["groups"].values():
+        m["commit"] = landed[:9]
+    assert after == before  # and nothing else moved
+    assert _gate(repo).returncode == 0
+
+
+def test_restamp_refuses_a_group_that_names_another_commit(
+    tmp_path: Path,
+) -> None:
+    """A group on a different commit would survive the restamp and make
+    the set refused by check_published. Nothing may be written."""
+    repo, base = _repo(tmp_path)
+    side = _off_main(repo, "int measured;\n")
+    _commit(repo, "int measured;\n", "the squash-merge")
+    path = _grouped_stamp(repo, side)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["doppler_meta"]["groups"]["cold"]["commit"] = base[:9]
+    path.write_text(json.dumps(data, indent=1), encoding="utf-8")
+    before = path.read_text(encoding="utf-8")
+
+    r = _restamp(repo)
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "group cold measured" in r.stdout
+    assert path.read_text(encoding="utf-8") == before
+
+
+def test_the_gate_reads_a_grouped_set_on_main(tmp_path: Path) -> None:
+    """A grouped set whose stamps are on main passes the gate."""
+    repo, base = _repo(tmp_path)
+    _grouped_stamp(repo, base)
+    r = _gate(repo)
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_the_gate_refuses_a_grouped_set_off_main(tmp_path: Path) -> None:
+    """Sabotage (1), grouped: the gate names the top-level stamp."""
+    repo, _ = _repo(tmp_path)
+    side = _off_main(repo, "int measured;\n")
+    _grouped_stamp(repo, side)
+    r = _gate(repo)
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert f"{side[:9]} is not on main" in r.stdout
+
+
 def test_restamp_refuses_when_no_commit_on_main_has_the_tree(
     tmp_path: Path,
 ) -> None:
@@ -479,6 +558,28 @@ def restamp(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
+
+
+def test_the_restamp_doctests_run(restamp: ModuleType) -> None:
+    """Nothing else runs scripts/bench_restamp.py's doctests, so this does
+    (the same testmod call as test_bench_assemble's doctests)."""
+    res = doctest.testmod(restamp, verbose=False)
+    assert res.attempted > 0 and res.failed == 0
+
+
+def test_the_rewrite_refuses_a_group_on_another_commit(
+    restamp: ModuleType,
+) -> None:
+    text = json.dumps(
+        {
+            "doppler_meta": {
+                "commit": "abc123456",
+                "groups": {"hot": {"commit": "fff000111"}},
+            }
+        }
+    )
+    with pytest.raises(restamp.RestampError, match="group hot measured"):
+        restamp._rewrite("x.json", text, "abc123456", "def987654")
 
 
 def test_the_rewrite_needs_exactly_one_match(restamp: ModuleType) -> None:

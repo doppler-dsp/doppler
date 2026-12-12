@@ -577,9 +577,9 @@ def test_a_c_only_re_run_reads_its_own_snapshot_not_an_older_python_one(
 
 def _grouped_previous_set(tmp_path):
     """A real repo whose history moves `fir` from box-a to box-b, and a set
-    assembled by `assemble()` (the assembler strips the fragment's top-level
-    commit and keeps it per group). Returns (repo, meta of the set): the set
-    was measured at the commit where box-a owned `fir`."""
+    assembled by `assemble()` (the assembler keeps the set's commit at the
+    top level and under each group, #3693). Returns (repo, meta of the set):
+    the set was measured at the commit where box-a owned `fir`."""
     asm = _load("bench_assemble")
     repo = tmp_path / "repo"
     (repo / "benchmarks").mkdir(parents=True)
@@ -634,13 +634,12 @@ def _grouped_previous_set(tmp_path):
 
 def test_the_machine_label_reads_the_commit_the_assembler_kept(tmp_path):
     """Failing case: the previous set was measured when box-a owned `fir`;
-    today's groups.toml says box-b. The assembled set's top-level meta has no
-    commit (the assembler strips it), and the commit lives per group, so
-    previous_group_of must read box-a at that commit. Sabotage: read the
-    commit from the top level, get "", and read the index or HEAD, which
-    says box-b, so this goes red."""
+    today's groups.toml says box-b. The set's one commit sits at the top
+    level (#3693) and in each group, and previous_group_of must read box-a
+    at that commit. Sabotage: read groups.toml from HEAD instead of the
+    commit, which says box-b, so this goes red."""
     repo, meta = _grouped_previous_set(tmp_path)
-    assert "commit" not in meta
+    assert meta["commit"] == meta["groups"]["box-a"]["commit"]
     assert inter.previous_group_of(meta, root=repo) == {"fir": ["box-a"]}
 
 

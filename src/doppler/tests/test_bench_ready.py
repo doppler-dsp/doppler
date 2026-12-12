@@ -386,6 +386,19 @@ def test_a_guarded_bench_target_checks_the_pin_before_any_recipe(
     assert all(guard < i for i in measured), (target, out)
 
 
+def test_bench_pin_check_refuses_a_box_with_no_pin(tmp_path: Path) -> None:
+    """The guard itself, run for real. An empty BENCH_UV_BIN must make
+    `make bench-pin-check` exit nonzero and say what to run. Sabotage: turn
+    the guard's `false` into `true` and this goes red. (The launch path is
+    covered in test_bench_run_rc.py.)"""
+    env = {**os.environ, "BENCH_UV_BIN": str(tmp_path / "empty")}
+    proc = _make("bench-pin-check", env)
+    text = proc.stdout + proc.stderr
+    assert proc.returncode != 0, text
+    assert "no pinned uv at" in text, text
+    assert "Run 'make bench-ready' on this box first." in text, text
+
+
 def test_bench_ready_fetches_into_the_bench_dir_only(tmp_path: Path) -> None:
     """The fetch and the check name one directory, BENCH_UV_BIN, so the pin
     proved is the pin a bench run resolves."""

@@ -75,13 +75,19 @@ def _stub_venv(tmp_path: Path, version: str) -> Path:
 
 
 def _run(
-    tmp_path: Path, code: int, venv_version: str | None = None
+    tmp_path: Path,
+    code: int,
+    venv_version: str | None = None,
+    bench_uv_bin: Path | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """Run the real `make bench-interleaved` with uv stubbed.
 
     The venv is on the declared interpreter unless ``venv_version`` says
-    otherwise, so the bench-interpreter prerequisite is the real one and
-    passes or refuses on the venv's own answer.
+    otherwise, so the bench-interpreter check is the real one and passes or
+    refuses on the venv's own answer. BENCH_UV_BIN is the directory holding
+    the uv stub, so the pin check passes unless ``bench_uv_bin`` names an
+    empty directory: the launch proceeds only when a pin is there, as it
+    must on a box that ran bench-ready.
     """
     stub = tmp_path / "uv"
     stub.write_text(STUB, encoding="utf-8")
@@ -93,6 +99,7 @@ def _run(
         "RC": str(runs / f"{VERSION}.rc"),
         "CODE": str(code),
         "UV_PROJECT_ENVIRONMENT": str(venv),
+        "BENCH_UV_BIN": str(bench_uv_bin or tmp_path),
     }
     env.pop("MAKEFLAGS", None)
     return subprocess.run(
@@ -178,6 +185,30 @@ def test_a_refused_launch_writes_its_exit_code_and_its_reason(
     assert rc != "0" and rc.isdigit(), rc
     log = _read(runs / f"{VERSION}.log")
     assert f"runs {off}" in log, log
+
+
+def test_a_launch_with_no_pin_refuses_through_the_rc_path(
+    tmp_path: Path,
+) -> None:
+    """No pinned uv at BENCH_UV_BIN: the launch is refused the same way as any
+    other refusal. The .rc holds the nonzero exit and the log names the
+    missing pin and `make bench-ready`.
+
+    Failing case: a box that never ran bench-ready. Sabotage: move the pin
+    test back to a prerequisite of bench-interleaved; neither file is written
+    and this goes red, as the interpreter-check refusal test does.
+    """
+    empty = tmp_path / "no-pin"
+    empty.mkdir()
+    result = _run(tmp_path, 0, bench_uv_bin=empty)
+    assert result.returncode != 0
+    runs = tmp_path / "runs"
+    rc = _read(runs / f"{VERSION}.rc")
+    assert rc != "0" and rc.isdigit(), rc
+    log = _read(runs / f"{VERSION}.log")
+    assert "bench-pin-check: no pinned uv at" in log, log
+    assert "make bench-ready" in log, log
+    assert "run python scripts/bench_interleaved.py" not in log, log
 
 
 def test_a_stale_rc_does_not_survive_a_refused_launch(tmp_path: Path) -> None:

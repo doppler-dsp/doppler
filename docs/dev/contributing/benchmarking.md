@@ -676,8 +676,8 @@ every pass up to the cap. So does a row more than 5% faster than its previous
 number: the kept value is the fastest launch, so once it is below
 `previous × 0.95` it only falls, and it never re-enters the band. A row can
 therefore re-run in every pass with no slow launch at all. The line "no row
-moved past 5%; stopping" fires only when no row is more than 5% faster, as
-well as none slower. At most K passes run (default 3). Each row keeps the minimum of
+moved past 5%; stopping" fires only when no row lacks a previous number, none
+is more than 5% slower, and none is more than 5% faster. At most K passes run (default 3). Each row keeps the minimum of
 the passes that measured it. A row measured in every pass has up to K
 samples; a row re-run in only some passes, or measured once, has fewer, so
 its minimum rests on fewer samples than a fully measured row's. What it

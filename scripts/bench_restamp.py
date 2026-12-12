@@ -18,10 +18,13 @@ For each `benchmarks/published/v<VERSION>/*.json`:
    Exactly one is required. Zero means the measured content never landed
    as-is, and two means the answer is ambiguous; both are refused, naming
    what was found.
-3. Rewrite ONLY the `doppler_meta.commit` value, at the same abbreviation
-   length. The file is edited as text, and the edit must match exactly
-   once; the result is parsed back and must differ from the original in
-   that one field. `commit_info.id` stays as it was: it records what was
+3. Rewrite ONLY the commit stamps of the old commit, at the same
+   abbreviation length: `doppler_meta.commit`, and
+   `doppler_meta.groups.<g>.commit` where a group carries the same stamp
+   (an assembled set has one per group, #3693). The file is edited as
+   text, and the number of matches must equal the number of stamps; the
+   result is parsed back and must differ from the original in exactly
+   those fields. `commit_info.id` stays as it was: it records what was
    actually checked out, and the two disagreeing is the trace of a
    restamp, as in #1321.
 
@@ -90,21 +93,60 @@ def _target(root: Path, name: str, data: dict, base: str) -> str | None:
     return new
 
 
+def _stamps(name: str, meta: dict, old: str) -> list[dict]:
+    """The objects in ``doppler_meta`` that stamp ``old``: the set's own
+    commit, and each group's (#3693). An assembled set keeps its one
+    measurement's commit at both places, so all of them are restamped
+    together.
+
+    A group that names any other commit is refused here, before anything
+    is written: restamping only the top level would leave a set that
+    ``check_published`` in ``bench_assemble`` refuses. The restamp reads a
+    published file, not assembler output, so it must not trust that the
+    file was assembled.
+
+    >>> m = {"commit": "a", "groups": {"g": {"commit": "a"}}}
+    >>> len(_stamps("set.json", m, "a"))
+    2
+    """
+    found = [meta]
+    for group_name, group in meta.get("groups", {}).items():
+        got = group.get("commit") if isinstance(group, dict) else None
+        if got != old:
+            raise RestampError(
+                f"{name}: group {group_name} measured {got}, and the set's "
+                f"commit is {old}; restamping would leave the set refused, "
+                f"so no file is written"
+            )
+        found.append(group)
+    return found
+
+
 def _rewrite(name: str, text: str, old: str, new: str) -> str:
-    """``text`` with doppler_meta.commit changed, and nothing else."""
+    """``text`` with every commit stamp of ``old`` changed to ``new``,
+    and nothing else.
+
+    The text edit is checked against the parsed structure: the number of
+    ``"commit": "<old>"`` spellings in the file must equal the number of
+    stamps ``_stamps`` finds, so a stray match elsewhere refuses, and the
+    result must parse to the original with exactly those stamps changed.
+    """
+    want = json.loads(text)
+    stamps = _stamps(name, want["doppler_meta"], old)
+    count = len(stamps)
+    for s in stamps:
+        s["commit"] = new
     pat = re.compile(r'("commit"\s*:\s*")' + re.escape(old) + '"')
-    hits = pat.findall(text)
-    if len(hits) != 1:
+    hits = len(pat.findall(text))
+    if hits != count:
         raise RestampError(
-            f'{name}: "commit": "{old}" appears {len(hits)} times; the '
-            f"rewrite needs exactly one"
+            f'{name}: "commit": "{old}" appears {hits} times but the set '
+            f"stamps it {count} time(s); refusing to guess which to rewrite"
         )
     out = pat.sub(lambda m: m.group(1) + new + '"', text)
-    want = json.loads(text)
-    want["doppler_meta"]["commit"] = new
     if json.loads(out) != want:
         raise RestampError(
-            f"{name}: the edit changed more than doppler_meta.commit"
+            f"{name}: the edit changed more than the commit stamps"
         )
     return out
 

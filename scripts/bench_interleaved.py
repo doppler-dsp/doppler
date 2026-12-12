@@ -715,9 +715,10 @@ def previous_group_of(meta, root=REPO):
     """
     if "groups" not in meta:
         return {}
-    # The assembler strips the fragment's top-level `commit` and keeps it per
-    # group (bench_assemble.assemble), so the commit is read from there. A
-    # blank commit would make `git show :path` read the index, not a commit.
+    # The assembler keeps the set's commit at the top level and under each
+    # group (bench_assemble.assemble, #3693), so the group's own commit is
+    # read here. A blank commit would make `git show :path` read the index,
+    # not a commit.
     commits = {g.get("commit") for g in meta["groups"].values()} - {None, ""}
     if len(commits) != 1:
         return None

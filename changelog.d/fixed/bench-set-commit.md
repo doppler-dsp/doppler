@@ -1,0 +1,1 @@
+- **An assembled grouped set keeps its one commit at the top level.** The commit gate reads that stamp, and `bench-restamp` moves it together with every group's stamp, so a set measured on a branch can be restamped onto main ([#3693](https://github.com/doppler-dsp/doppler/issues/3693)). `bench-restamp` refuses a set whose group names another commit, before writing anything.

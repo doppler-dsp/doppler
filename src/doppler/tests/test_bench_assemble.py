@@ -127,6 +127,35 @@ def test_clean_set_assembles_in_group_order(ba, real_groups, tmp_path):
     assert "group" not in meta and "toolchain" not in meta
 
 
+def test_assembled_set_keeps_its_commit_at_the_top_level(
+    ba, real_groups, tmp_path
+):
+    """Failing case (#3693): an assembled set has no top-level commit, so
+    `check_published` and the commit gate read nothing. The set keeps the
+    commit its groups agree on at the top level. Sabotage: drop the
+    `meta["commit"]` assignment in `assemble` and this goes red."""
+    runs = _clean(tmp_path, real_groups)
+    frags = _read(ba, runs)
+    commit = ba._meta(next(iter(frags.values())))["commit"]
+    docs = ba.assemble(frags, real_groups)
+    for name in FILES:
+        assert docs[name]["doppler_meta"]["commit"] == commit
+
+
+def test_published_group_at_another_commit_is_refused(
+    ba, real_groups, tmp_path
+):
+    """Failing case: a published set whose group says it measured another
+    commit than the set's top-level commit is refused. Sabotage: delete the
+    group-commit loop in `check_published` and this goes red."""
+    root, pub = _published_repo(tmp_path, real_groups)
+    doc = json.loads((pub / "portable.json").read_text(encoding="utf-8"))
+    doc["doppler_meta"]["groups"]["box-b"]["commit"] = "deadbeef"
+    (pub / "portable.json").write_text(json.dumps(doc))
+    problems = ba.check_published(root)
+    assert any("group box-b measured deadbeef" in p for p in problems)
+
+
 def test_renamed_rows_are_owned_by_their_group(ba, real_groups):
     """A row under an old name is owned by the group that owns its new one.
 
@@ -420,6 +449,56 @@ def test_published_method2_set_that_holds_its_groups_is_clean(
     ba, real_groups, tmp_path
 ):
     root, _ = _published_repo(tmp_path, real_groups)
+    assert ba.check_published(root) == []
+
+
+def test_a_restamped_grouped_set_still_passes_the_published_check(
+    ba, real_groups, tmp_path
+):
+    """#3693: a grouped set restamped onto main must still pass the
+    assembler's own published-set check, which reads each group's commit.
+
+    The set's commit lands on main as a squash: a new commit with the SAME
+    tree and no parent, so the measured sha is off main. Restamping moves
+    the top-level stamp and each group's together; restamping only the top
+    level would leave check_published refusing the set. Red before the fix:
+    the restamp refused a grouped set outright.
+    """
+    root, _ = _published_repo(tmp_path, real_groups)
+    git = ["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@t"]
+
+    def run(*args: str) -> str:
+        return subprocess.run(
+            [*git, *args], capture_output=True, text=True, check=True
+        ).stdout.strip()
+
+    side = run("rev-parse", "HEAD")
+    tree = run("rev-parse", f"{side}^{{tree}}")
+    landed = run("commit-tree", tree, "-m", "squash")
+    run("update-ref", "refs/heads/main", landed)
+
+    r = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPTS / "bench_restamp.py"),
+            VER.removeprefix("v"),
+            "--root",
+            str(root),
+            "--base",
+            "main",
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert r.returncode == 0, r.stdout + r.stderr
+    meta = json.loads(
+        (root / "benchmarks" / "published" / VER / "portable.json").read_text(
+            encoding="utf-8"
+        )
+    )["doppler_meta"]
+    assert meta["commit"] == landed
+    stamps = {g: m["commit"] for g, m in meta["groups"].items()}
+    assert stamps == dict.fromkeys(meta["groups"], landed)
     assert ba.check_published(root) == []
 
 

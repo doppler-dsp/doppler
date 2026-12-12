@@ -373,3 +373,18 @@ cmd = [
     "sh", "-c",
     "v=2.10.22; d=${NATS_BIN_DIR:-/usr/local/bin}; case $(uname -m) in x86_64) a=amd64; h=db0b3ccbe4cbdd3872ae7486ec4f6b0f85824632a0789f4da2e0a8518390483e;; aarch64) a=arm64; h=b4da77b2b194dc5fcf13a1df0dad59ba7e87ae4423f254c50534015b7c8a2369;; *) echo nats: no nats-server v$v is pinned for $(uname -m) >&2; exit 1;; esac; if test -x $d/nats-server && $d/nats-server --version | grep -q v$v; then echo nats: nats-server v$v is already in $d; exit 0; fi; s=; test -w $d || s=sudo; p=nats-server-v$v-linux-$a; t=$(mktemp -d) || exit 1; curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 -o $t/n.tar.gz https://github.com/nats-io/nats-server/releases/download/v$v/$p.tar.gz || { rm -rf $t; exit 1; }; printf '%s  %s\n' $h $t/n.tar.gz | sha256sum -c - || { echo nats: $p.tar.gz does not match its pinned sha256 >&2; rm -rf $t; exit 1; }; tar -xzf $t/n.tar.gz -C $t && $s install -m 755 $t/$p/nats-server $d/nats-server || { rm -rf $t; exit 1; }; rm -rf $t; $d/nats-server --version",
 ]
+[bench.apt]
+# The bench group: the GCC 16 toolchain the benchmarks are measured with, on
+# the one CI base that ships it. Ubuntu 26.10 packages gcc-16 and makes it the
+# compiler only through update-alternatives, so `cc`, `c++` and the `gcc`
+# name all resolve to it. The other bases do not install this table. A `cmd`
+# replaces the packages list outright, so the install and
+# the alternatives are one command, and it escalates only when not root, as
+# [clang-rt.apt] does. Not in install-deps' default groups: a laptop does not
+# get the toolchain by accident. No `]` and no double quote in the command:
+# `make bootstrap-cmd-check` refuses either and runs this command against
+# stubbed apt-get and update-alternatives (scripts/check_bootstrap_cmd.py).
+cmd = [
+    "sh", "-c",
+    "s=; test $(id -u) -eq 0 || s=sudo; $s apt-get install -y --no-install-recommends gcc-16 g++-16 && $s update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-16 160 --slave /usr/bin/g++ g++ /usr/bin/g++-16 && $s update-alternatives --set gcc /usr/bin/gcc-16",
+]

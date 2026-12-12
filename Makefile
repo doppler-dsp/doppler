@@ -58,8 +58,11 @@ HAS_PR_WATCH = 1
 # ci/repin-image, and that run stays red until a human lands it.
 HAS_CI_IMAGE          = 1
 CI_IMAGE_REPO         = ghcr.io/doppler-dsp/doppler-ci
-CI_IMAGE_BASES        = ubuntu:22.04 ubuntu:24.04
+CI_IMAGE_BASES        = ubuntu:22.04 ubuntu:24.04 ubuntu:26.10
 CI_IMAGE_GROUPS       = dev docs clang-rt nats
+# Ubuntu 26.10 is the bench image: its base also installs the bench group
+# (GCC 16, bootstrap.toml [bench.apt]). The other bases keep the default.
+CI_IMAGE_BASE_GROUPS  = ubuntu:26.10=dev,docs,clang-rt,nats,bench
 CI_IMAGE_LANDING      = branch
 CI_IMAGE_SMOKE_TARGET = build
 # The CI-image rebuild fetches each pinned base the way every other stock pull

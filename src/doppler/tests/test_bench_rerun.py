@@ -68,9 +68,10 @@ def test_exactly_at_the_threshold_does_not_move():
 
 
 def test_a_row_far_faster_than_its_previous_number_moves():
-    """Failing case (#3708): a row 10% faster than its previous number is
-    re-run, so one slow launch no longer settles its number alone. Sabotage:
-    restore the slower-only comparison in `moved` and this goes red."""
+    """Failing case (#3708): a row more than 5% faster than its previous
+    number (0.94, and 0.5) is re-run, so one slow launch no longer settles
+    its number alone. Sabotage: restore the slower-only comparison in `moved`
+    and this goes red."""
     assert inter.moved(1.0 * (1 - inter.GAP - 0.01), 1.0)
     assert inter.moved(0.5, 1.0)
 
@@ -1034,7 +1035,8 @@ def test_build_order_alternates_by_pass(monkeypatch, tmp_path):
 def test_a_candidate_is_a_row_past_gap_not_any_slower_row():
     """Failing case: a row 2% slower than its previous number is inside GAP,
     so it is not a regression candidate; a row 10% slower is one. The
-    candidates use the trigger's own comparison (`moved`). Sabotage: compare
+    candidates use `slower`, the trigger's slower half, so a faster row is
+    never listed. Sabotage: compare
     with a bare `value > old`, and the 2% row is listed, so this goes red."""
     prev = {"c:fir::x": 1.0, "c:rs::x": 1.0}
     inside = {"c": {"benchmarks": [_c("fir::x", 1.02)]}}

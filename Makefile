@@ -48,9 +48,11 @@ HAS_PR_WATCH = 1
 # fingerprints: clang's runtime is bootstrap.toml's clang-rt group, and
 # nats-server (pinned by hash) its nats group (#2712).
 #
-# TWO BASES, and the pair is load-bearing rather than thorough: build-and-test
-# runs ubuntu-22.04 and ubuntu-24.04 on purpose (two glibcs). One image for
-# both would leave the matrix naming two environments while testing one.
+# THREE BASES. build-and-test runs ubuntu-22.04 and ubuntu-24.04 on purpose
+# (two glibcs): one image for both would leave the matrix naming two
+# environments while testing one. ubuntu:26.10 is the third, and it is not a
+# test leg: it is the one base whose CI_IMAGE_BASE_GROUPS includes bench
+# (GCC 16, bootstrap.toml [bench.apt]).
 # `docs` is doxygen + graphviz for the doxygen job. NOT `runtime`: doppler
 # has no [runtime.*] tables (its FFT is vendored), and install-deps.sh
 # refuses a named group with nothing in it. LANDING=branch because the org
@@ -4601,7 +4603,7 @@ CHANGELOG_BASE ?= origin/main
 # its first `]`, and [clang-rt.apt] reporting a real failure (no network, no
 # sudo, no clang) as a bundled runtime. The script refuses both, running that
 # command against stubbed apt for every case it must tell apart.
-bootstrap-cmd-check: ## bootstrap.toml cmds are reader-safe; clang-rt.apt fails on real failures
+bootstrap-cmd-check: ## bootstrap.toml cmds are reader-safe; clang-rt.apt, nats and bench.apt run against stubs
 	@$(UV) run python scripts/check_bootstrap_cmd.py
 
 issue-link-check: ## A branch changing code must declare Closes #N or No-issue:

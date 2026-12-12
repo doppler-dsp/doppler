@@ -44,6 +44,7 @@ import glob
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -640,6 +641,165 @@ def machine_not_ready(
             f"1-minute load is {load[0]} (>= {max_load}): stop what is "
             "running (docker ps) and wait for the machine to settle"
         )
+    return problems
+
+
+# How many times with-deadline.sh runs a pull that fails for any reason
+# other than its deadline expiring (rc 124). A deadline expiry is not retried:
+# the wrapper stops, because a killed package manager keeps its lock. Both
+# facts are stated in the refusal, so the message matches what ran.
+PULL_TRIES = 2
+
+
+def bench_ready(
+    uv_bin,
+    uv_version,
+    image,
+    pull_deadline=1200,
+    *,
+    which=shutil.which,
+    run=subprocess.run,
+    out=print,
+):
+    r"""Prove the uv a benchmark run will run, and the bench image, and say so.
+
+    This is the one check ``make bench-ready`` runs. A bench target puts the
+    pinned uv's directory first on PATH for the whole run (the ``export PATH``
+    on the measuring targets in the Makefile), so every ``uv`` a recipe runs,
+    and every nested ``make``, ``uv run`` and child process, resolves the
+    same file. The check proves that: the uv ``which`` finds on PATH is
+    ``uv_bin``, and ``uv_bin`` reports the pin. Both must hold, because a uv
+    at the pin that is not the one PATH resolves is not the one measured.
+
+    The image is pulled by digest under ``scripts/with-deadline.sh``, the
+    wrapper every network pull here uses. A pull that succeeds has the
+    digest's bytes locally; that is the image proof, because a digest cannot
+    name other bytes.
+
+    Each check prints one line: ``ok`` when it passes, or ``REFUSED`` with
+    what was found and what is wanted, so the reader sees which check failed
+    and why, without a traceback.
+
+    Parameters
+    ----------
+    uv_bin : str
+        The absolute path of the uv the bench environment puts first:
+        ``UV_PIN_BIN/uv``.
+    uv_version : str
+        The pin: ``pyproject.toml``'s ``[tool.uv] required-version``. Empty
+        is refused, because an empty pin would accept any uv that fails to
+        report a version.
+    image : str
+        The bench image reference, ``CI_IMAGE_2610`` from
+        ``.github/ci-images.env``. Empty when that pin is missing.
+    pull_deadline : int, optional
+        Seconds one pull attempt may take before ``with-deadline.sh`` ends
+        it.
+    which, run, out
+        The PATH lookup, the subprocess runner and the printer. The tests
+        inject stubs for all three; the make target uses the defaults.
+
+    Returns
+    -------
+    list of str
+        One ``REFUSED`` entry per failed check. An empty list means the box
+        may run a benchmark.
+
+    Examples
+    --------
+    A uv at the pin that PATH resolves, but no pinned image: the uv line
+    passes, the image line refuses, and nothing is pulled.
+
+    >>> def run(cmd, **kw):
+    ...     if cmd[-1] == "--version":
+    ...         return subprocess.CompletedProcess(cmd, 0, "uv 9.9.9\n", "")
+    ...     raise AssertionError("nothing else may run without a pin")
+    >>> problems = bench_ready(  # doctest: +ELLIPSIS
+    ...     "/no/uv", "9.9.9", "", run=run, which=lambda n: "/no/uv", out=print
+    ... )
+    bench-ready: ok uv 9.9.9 at /no/uv, the uv PATH resolves to
+    bench-ready: REFUSED image: found no pin, wanted CI_IMAGE_2610 ...
+    >>> problems  # doctest: +ELLIPSIS
+    ['REFUSED image: found no pin, wanted CI_IMAGE_2610 ...']
+    """
+    problems = []
+    if not uv_version:
+        problems.append(
+            "REFUSED uv: found no pin version, wanted the one in "
+            "pyproject.toml's [tool.uv] required-version"
+        )
+    resolved = which("uv")
+    on_path = resolved is not None and os.path.realpath(
+        resolved
+    ) == os.path.realpath(uv_bin)
+    if not on_path:
+        problems.append(
+            f"REFUSED uv: found {resolved or 'none'} on PATH, wanted {uv_bin}"
+        )
+    try:
+        got = run(
+            [uv_bin, "--version"],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=30,
+        ).stdout.split()[1]
+    except (
+        OSError,
+        subprocess.CalledProcessError,
+        subprocess.TimeoutExpired,
+        IndexError,
+    ):
+        got = ""
+    if uv_version and got == uv_version:
+        if on_path:
+            out(
+                f"bench-ready: ok uv {got} at {uv_bin}, the uv PATH "
+                "resolves to"
+            )
+    else:
+        problems.append(
+            f"REFUSED uv: found {got or 'none'} at {uv_bin}, "
+            f"wanted {uv_version or 'a pin'}"
+        )
+    if not image:
+        problems.append(
+            "REFUSED image: found no pin, wanted CI_IMAGE_2610 in "
+            ".github/ci-images.env"
+        )
+    elif which("docker") is None:
+        problems.append(
+            "REFUSED docker: found none on PATH, wanted docker to pull "
+            f"{image}"
+        )
+    else:
+        wrapper = Path(__file__).resolve().parent / "with-deadline.sh"
+        pulled = run(
+            [
+                "sh",
+                str(wrapper),
+                str(pull_deadline),
+                str(PULL_TRIES),
+                "docker",
+                "pull",
+                image,
+            ]
+        )
+        if pulled.returncode == 0:
+            out(f"bench-ready: ok image {image}")
+        elif pulled.returncode == 124:
+            problems.append(
+                f"REFUSED image: pull of {image} exceeded the "
+                f"{pull_deadline}s deadline; with-deadline.sh does not "
+                "retry a deadline expiry"
+            )
+        else:
+            problems.append(
+                f"REFUSED image: pull of {image} failed (rc "
+                f"{pulled.returncode}); retried up to {PULL_TRIES} attempts"
+            )
+    for line in problems:
+        out(f"bench-ready: {line}")
     return problems
 
 
@@ -2648,6 +2808,19 @@ def cmd_compare(published) -> int:
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument(
+        "--bench-ready",
+        nargs=3,
+        metavar=("UV", "VERSION", "IMAGE"),
+        help="prove the uv at UV (the absolute path) is VERSION and pull "
+        "IMAGE by digest: bench_ready(), what make bench-ready runs",
+    )
+    p.add_argument(
+        "--pull-deadline",
+        type=int,
+        default=1200,
+        help="with --bench-ready: seconds per image pull attempt",
+    )
+    p.add_argument(
         "--page",
         action="store_true",
         help="render the docs page from benchmarks/published/",
@@ -2755,6 +2928,9 @@ def main() -> int:
                 )
             )
         return 1 if bad else 0
+    if a.bench_ready:
+        uv, version, image = a.bench_ready
+        return 1 if bench_ready(uv, version, image, a.pull_deadline) else 0
     if a.page:
         return cmd_page(a.out, check=a.check)
     return cmd_compare(load_published())

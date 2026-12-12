@@ -150,6 +150,11 @@ returns it. The
 [benchmarking page](contributing/benchmarking.md#a-release-measured-on-several-boxes)
 says how the declared interpreter is chosen and how to rebuild a venv.
 
+Once per box, before its first run, `make bench-ready` installs the pinned
+uv and the bench image and proves both. Its prerequisites are docker running
+and network access to `ghcr.io` and `astral.sh`; it refuses with a line that
+names what is missing.
+
 First put the CPU
 in a peak, repeatable state — the published `doppler_meta` records the governor
 either way, but `powersave` understates the numbers:
@@ -158,6 +163,7 @@ either way, but `powersave` understates the numbers:
 sudo cpupower frequency-set -g performance   # peak, repeatable; quiesce other load
 
 cd ~/doppler-bench                     # the box's one clone (any path)
+make bench-ready                       # once per box: uv at the pin, the image
 git fetch origin
 make bench-preflight                   # clears the last release's outputs
 git checkout --detach origin/main      # measure what main has

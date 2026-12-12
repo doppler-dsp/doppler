@@ -39,7 +39,8 @@ PIN = f"""\
 CI_IMAGE_2204={D2204}
 CI_IMAGE_2404={D2404}
 CI_IMAGE_FINGERPRINT_2204={"c" * 64}
-CI_IMAGE_SOURCE_HASH={"d" * 64}
+CI_IMAGE_SOURCE_HASH_2204={"d" * 64}
+CI_IMAGE_SOURCE_HASH_2404={"d" * 64}
 """
 
 #: A `pin` job that genuinely reads the pin file, as the real one does.

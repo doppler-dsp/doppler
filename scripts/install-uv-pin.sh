@@ -17,8 +17,13 @@
 #
 # A uv already at the pin is left alone, whichever it is: the one in
 # <bin-dir>, or the first `uv` on PATH (setup-uv's in CI, or a package
-# manager's that happens to match). Otherwise astral's versioned installer
-# writes the standalone build into <bin-dir>, replacing a uv of another
+# manager's that happens to match). UV_BIN_ONLY=1 drops the PATH case: the
+# pin is then written into <bin-dir> whatever PATH holds, for a caller that
+# runs uv by its absolute path (make bench-ready's BENCH_UV_BIN), where a PATH
+# uv at the pin would be left alone and <bin-dir> never written.
+#
+# Otherwise astral's versioned installer writes the standalone build into
+# <bin-dir>, replacing a uv of another
 # version there; a uv elsewhere on PATH (pacman, brew, pipx) is not
 # touched, and cannot `self update` anyway. Whether <bin-dir> wins on PATH
 # is the caller's to check: this script only answers for <bin-dir>.
@@ -37,10 +42,12 @@ if [ "$(version_of "$bin/uv")" = "$UV_VERSION" ]; then
   echo "install-uv-pin: $bin/uv is uv $UV_VERSION, the pin; left alone" >&2
   exit 0
 fi
-on_path=$(command -v uv 2>/dev/null || true)
-if [ -n "$on_path" ] && [ "$(version_of "$on_path")" = "$UV_VERSION" ]; then
-  echo "install-uv-pin: $on_path is uv $UV_VERSION, the pin; left alone" >&2
-  exit 0
+if [ -z "${UV_BIN_ONLY:-}" ]; then
+  on_path=$(command -v uv 2>/dev/null || true)
+  if [ -n "$on_path" ] && [ "$(version_of "$on_path")" = "$UV_VERSION" ]; then
+    echo "install-uv-pin: $on_path is uv $UV_VERSION, the pin; left alone" >&2
+    exit 0
+  fi
 fi
 
 was=$(version_of "$bin/uv")

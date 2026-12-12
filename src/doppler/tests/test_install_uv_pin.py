@@ -101,7 +101,11 @@ def _version(uv: Path) -> str:
 
 
 def _run(
-    tmp_path: Path, *, curl_fails: bool = False, path_uv: str | None = None
+    tmp_path: Path,
+    *,
+    curl_fails: bool = False,
+    path_uv: str | None = None,
+    uv_bin_only: bool = False,
 ) -> tuple[subprocess.CompletedProcess[str], Path, Path]:
     """Run the script into tmp_path/bin with only the tools it needs."""
     stubs = _stubs(tmp_path, path_uv)
@@ -119,6 +123,8 @@ def _run(
     }
     if curl_fails:
         env["CURL_FAILS"] = "1"
+    if uv_bin_only:
+        env["UV_BIN_ONLY"] = "1"
     bin_dir = tmp_path / "bin"
     r = subprocess.run(
         [str(stubs / "sh"), str(SCRIPT), str(bin_dir)],
@@ -161,6 +167,18 @@ def test_a_path_uv_at_the_pin_is_left_alone(tmp_path: Path) -> None:
     assert r.returncode == 0, r.stderr
     assert _log(stubs, "curl") == []
     assert not (bin_dir / "uv").exists()
+
+
+def test_bin_only_writes_the_pin_even_when_a_path_uv_is_the_pin(
+    tmp_path: Path,
+) -> None:
+    # make bench-ready runs uv by absolute path, so the pin must land in
+    # the bin dir even when a uv at the pin is already on PATH (a distro
+    # uv). The default case above is the control: it writes nothing.
+    r, bin_dir, stubs = _run(tmp_path, path_uv=PIN, uv_bin_only=True)
+    assert r.returncode == 0, r.stderr
+    assert _log(stubs, "curl"), "bin-only mode did not fetch"
+    assert _version(bin_dir / "uv") == PIN
 
 
 def test_a_failed_fetch_exits_non_zero(tmp_path: Path) -> None:

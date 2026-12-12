@@ -753,6 +753,62 @@ Python file's includes jm writing its snapshots.
 The record is what `make bench-groups RECORD=<that file>` balances the
 groups from. It is a build output: nothing commits it.
 
+### Setting up a box: `make bench-ready`
+
+`make bench-ready` sets up a box's host, then checks that the setup holds. It
+installs uv at the pin into `BENCH_UV_BIN`, a directory of its own
+(default `~/.local/state/doppler-bench/uv-bin`) that holds only the pinned uv
+and uvx, and it pulls the 26.10 bench image by digest under a deadline. It
+prints one line per check, `ok` or `REFUSED` with what was found and what was
+wanted, and exits nonzero on any refusal; `make` reports that as status 2. The
+check is `bench_report.py --bench-ready`.
+
+Two things are prerequisites, because the target cannot install them itself:
+docker, with its daemon running, and network access to `ghcr.io` and
+`astral.sh`. A box missing either is refused with a line that names it.
+
+The bench targets run with `BENCH_UV_BIN` first on PATH, so every recipe's
+bare `uv`, every nested make, every `uv run` and every child process resolves
+the pin that `bench-ready` proved. The directory holds nothing else, so no
+other tool (a pip-user `cmake`, a `ninja` from `~/.local/bin`) is shadowed.
+`UV_PIN_BIN`, the directory `install-deps` uses, is a different directory, and
+the export no longer puts it ahead of the system's: `~/.local/bin` stays
+wherever the caller's PATH put it, so a `cmake` there is no longer shadowing
+`/usr/bin/cmake` for a bench run.
+
+Which targets are guarded. These refuse, before any recipe runs, when no pin
+is at `BENCH_UV_BIN`, and name `make bench-ready`:
+
+- `bench-interleaved`, `bench-preflight`, `bench-ab` and `bench-publish`, the
+    targets that produce a record or a comparison;
+- `bench-env`, a probe that prints the uv the environment resolves.
+
+These are not guarded, on purpose:
+
+- `bench`, the development run. Its numbers are not a record, and `bench-rx`
+    reuses it, so a laptop can run it without the image. It still gets the
+    export, so when a pin is present its uv is the one that runs.
+- `bench-levels`, `bench-python`, `bench-save` and `bench-compare` measure,
+    but they produce development numbers, not published rows.
+- `bench-coverage-check` and `bench-assemble` run uv in CI, which has no pin,
+    so they keep the PATH uv.
+
+What `bench-ready` does not cover:
+
+- `make bench-ab` on a development box needs `bench-ready` first, which needs
+    docker and the image pull.
+- Inside `make ci-run TARGET=bench-*` the guard refuses by default, because
+    `BENCH_UV_BIN` is a host path that the container does not have. It can be
+    overridden to a path inside the container; nothing here tests that.
+- The parse-time `$(shell uv ...)` calls near the top of the Makefile run the
+    caller's PATH uv, not the bench uv.
+- The host-state refusals (governor, platform profile, load, a pending reboot),
+    the fingerprint and an A/A run before a recorded run are #3709. The
+    bench-interleaved prerequisite is also #3709: a box that never ran
+    `bench-ready` is refused by the guard, but nothing runs it for you.
+
+Use `bench-ready` on a box before its first benchmark run.
+
 ### A release measured on several boxes
 
 A release set can be measured by one box per group and assembled. Each

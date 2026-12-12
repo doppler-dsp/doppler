@@ -2113,7 +2113,8 @@ LOCAL_TARGETS = specan record-demo pool-record-write acq-surface-record \
                 release-pr release-notes-body-check \
                 release-freshness-check \
                 print-jm-version print-stock-registry stock-registry \
-                print-uv-version install-uv-pin \
+                print-uv-version install-uv-pin bench-ready bench-pin-check \
+                bench-env bench-env-child \
                 print-python-matrix print-python-primary print-uv-python lock \
                 nats-up nats-down nats-purge \
                 docs-relink docs-drift-check drift-check changelog-check \
@@ -4067,6 +4068,80 @@ _UV_PIN_ON_PATH = uv=$$(command -v uv 2>/dev/null); \
 
 install-uv-pin: ## Install uv at the pin into UV_PIN_BIN, as install-deps does (INSTALL_UV_PIN=0 skips)
 	@$(_UV_PIN_SKIP); $(_UV_PIN_FETCH) || exit 1; $(_UV_PIN_ON_PATH)
+
+# bench-ready is the setup a benchmark box needs, and the check that the
+# setup holds. Its check is one function, scripts/bench_report.py's
+# bench_ready(), which prints an `ok` or a `REFUSED found/wanted` line per
+# check and fails on any refusal. The recipe fetches the pin into
+# BENCH_UV_BIN (install-uv-pin.sh with UV_BIN_ONLY=1, so a uv already on PATH
+# cannot stop the pin landing there), then runs the check, whose image pull
+# runs under with-deadline.sh. Not installed here, so a prerequisite: docker
+# with its daemon running, and network access to ghcr.io and astral.sh.
+#
+# BENCH_UV_BIN is the bench box's own uv directory. It holds only the pinned
+# uv and uvx, both from that one installer, so the PATH export below shadows
+# no other tool. It is not UV_PIN_BIN (~/.local/bin, which install-deps
+# uses): that directory holds pip-user and uv-tool shims (cmake, ninja,
+# python3, clang-format) that a bench run must not pick up ahead of the
+# system's. One variable: bench-ready, the export and the pin check read it.
+BENCH_UV_BIN         ?= $(or $(XDG_STATE_HOME),$(HOME)/.local/state)/doppler-bench/uv-bin
+BENCH_READY_DEADLINE ?= 1200
+_BENCH_UV_FETCH = UV_VERSION=$(UV_VERSION) sh scripts/install-uv-pin.sh \
+    "$(BENCH_UV_BIN)"
+
+bench-ready: ## Set up this box for a benchmark run: uv at the pin, the bench image pulled by digest
+	@set -e; \
+	 UV_BIN_ONLY=1 $(_BENCH_UV_FETCH) || { \
+	    echo "bench-ready: REFUSED uv: the fetch of $(UV_VERSION)" \
+	         "into $(BENCH_UV_BIN) failed (above)"; \
+	    exit 1; }; \
+	 python3 scripts/bench_report.py \
+	    --bench-ready "$(BENCH_UV_BIN)/uv" "$(UV_VERSION)" "$(CI_IMAGE_2610)" \
+	    --pull-deadline $(BENCH_READY_DEADLINE)
+
+bench-pin-check: ## Refuse a guarded bench target with no pinned uv (bench-ready)
+	@test -x "$(BENCH_UV_BIN)/uv" || { \
+	    echo "bench-pin-check: no pinned uv at $(BENCH_UV_BIN)/uv." \
+	         "Run 'make bench-ready' on this box first."; \
+	    exit 1; }
+
+# The bench environment. Every target in _BENCH_ENV_TARGETS runs with
+# BENCH_UV_BIN first on PATH, so every recipe's bare `uv`, and every nested
+# make, uv run and child process, resolves the pin bench-ready proved.
+# Nothing threads an absolute path through a recipe, and the UV= override
+# still wins where it is set. One variable, so a new target joins in one
+# place.
+#
+# Guarded: the record-producing targets refuse, before any recipe, when no
+# pinned uv is at BENCH_UV_BIN: bench-interleaved, bench-preflight, bench-ab,
+# bench-publish, and bench-env (a probe). Not guarded, on purpose: `bench`,
+# the development run. Its numbers are not a record, and bench-rx reuses it,
+# so a laptop can run it without the image. It still gets the export, so
+# when a pin is present its uv is the one that runs.
+#
+# Not guarded either: bench-levels, bench-python, bench-save and bench-compare
+# measure, but they produce development numbers, not published rows.
+# bench-coverage-check and bench-assemble run uv in CI, which has no pin, so
+# they keep the PATH uv. Not covered: the parse-time `$(shell uv ...)` calls
+# near the top of this file, which run the caller's PATH uv.
+#
+# Not done here: the make ci-run route (#3709). BENCH_UV_BIN is a host path,
+# so `make ci-run TARGET=bench-*` refuses inside the container unless
+# BENCH_UV_BIN names a path there; nothing here tests that.
+_BENCH_ENV_TARGETS = bench-ready bench bench-interleaved bench-preflight \
+	bench-ab bench-publish bench-env
+$(_BENCH_ENV_TARGETS): export PATH := $(BENCH_UV_BIN):$(PATH)
+bench-interleaved bench-preflight bench-ab bench-publish: bench-pin-check
+
+bench-env: ## Print the uv and PATH the bench environment resolves, here and in a nested make
+bench-env: bench-pin-check
+	@echo "bench-env: uv $$(command -v uv) $$(uv --version)"
+	@echo "bench-env: path $$PATH"
+	@echo "bench-env: cmake $$(command -v cmake || echo none)"
+	@$(MAKE) -s --no-print-directory bench-env-child
+
+bench-env-child: ## The nested make bench-env starts; prints the uv it resolves
+	@echo "bench-env-child: uv $$(command -v uv) $$(uv --version)"
 
 # install-deps through standard.mk's own hook for a repo's command: the
 # fetch first, its failure held rather than raised, then the package install

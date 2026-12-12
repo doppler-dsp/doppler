@@ -151,9 +151,134 @@ def load_published(root=PUBLISHED):
 # ── publish (stamp a release) ────────────────────────────────────────────────
 
 
-def _build_info():
-    """(compiler, flags) for the current build, from compile_commands.json."""
-    db = "compile_commands.json"
+def build_dir_name() -> str:
+    """The build directory the make run builds into, as make names it.
+
+    ``make ci-run`` passes ``BUILD_DIR=build-ci`` on the command line, and
+    make hands that to every recipe's environment, so the compile database
+    is under ``build-ci``. A host run has no ``BUILD_DIR`` and gets the
+    Makefile's default, ``build``. One reader for both (#3709).
+
+    Examples
+    --------
+    >>> build_dir_name() == (os.environ.get("BUILD_DIR") or "build")
+    True
+    """
+    return os.environ.get("BUILD_DIR") or "build"
+
+
+def run_root(repo=".", env=None) -> str:
+    """Where a bench run's timing, raw and fragment files go.
+
+    Every bench script takes its run root from here, and the Makefile hands
+    the same value to them as ``DOPPLER_BENCH_RUN_DIR`` (``BENCH_RUN_DIR``, so
+    the Python and the recipe write one place). Inside ``make ci-run`` it is
+    ``build-ci/bench-runs``; unset, it is ``build/bench-runs``.
+
+    Parameters
+    ----------
+    repo : str
+        The directory a relative run root is taken under.
+    env : str, optional
+        The run-root value; read from ``DOPPLER_BENCH_RUN_DIR`` when None.
+
+    Examples
+    --------
+    >>> import os
+    >>> run_root("/w", "") == os.path.normpath(
+    ...     os.path.join("/w", "build", "bench-runs")
+    ... )
+    True
+    >>> run_root("/w", "build-ci/bench-runs") == os.path.normpath(
+    ...     os.path.join("/w", "build-ci", "bench-runs")
+    ... )
+    True
+    """
+    rel = (
+        env if env is not None else os.environ.get("DOPPLER_BENCH_RUN_DIR", "")
+    )
+    # normpath, once: a path written with "/" in the env (build-ci/bench-runs)
+    # would otherwise come out mixed on Windows, and every caller joins under
+    # this one (#3709).
+    return os.path.normpath(
+        os.path.join(repo, rel or os.path.join("build", "bench-runs"))
+    )
+
+
+def compiler_refusal(info: dict, build_dir=None) -> str | None:
+    """The refusal for builds whose compiler was not recorded, or None.
+
+    A build whose compile database is missing or empty yields ``("", "")``
+    from ``build_info``. Writing that as the compiler is how a measurement
+    reached the published set with no compiler on it (#3709), so every
+    caller that records a compiler asks this first and refuses on the
+    message it returns.
+
+    Parameters
+    ----------
+    info : dict
+        ``{build: (compiler, flags)}`` for every build the run records.
+    build_dir : str, optional
+        The directory the compile databases were read from, named in the
+        refusal. ``build_dir_name()`` when None. The interleaver passes the
+        worktree's ``build``, which is the one it reads (#3709).
+
+    Returns
+    -------
+    str or None
+        ``REFUSED: no compiler recorded for ...`` naming the builds, or None
+        when every build has a compiler. The caller prefixes its own name.
+
+    Examples
+    --------
+    >>> compiler_refusal({"portable": ("cc 1.0", "-O2")}) is None
+    True
+    >>> "native" in compiler_refusal({"native": ("", "")})
+    True
+    """
+    empty = [b for b, (compiler, _) in info.items() if not compiler]
+    if not empty:
+        return None
+    return (
+        "REFUSED: no compiler recorded for "
+        f"{', '.join(empty)}: compile_commands.json is missing or empty "
+        f"under {build_dir or build_dir_name()}/. An empty compiler is "
+        "refused, not "
+        "recorded (#3709)."
+    )
+
+
+def build_info(tree=".", build_dir=None):
+    """(compiler, flags) from ``<tree>/<build_dir>/compile_commands.json``.
+
+    The database is read from the build directory the make run used, not
+    from a hard-coded ``build`` or the working directory: in ``make ci-run``
+    it is under ``build-ci``, and both lookups missed it, returned ``""`` for
+    the compiler, and recorded that as the measurement's compiler (#3709).
+    The caller refuses an empty compiler; this function does not decide that.
+
+    Parameters
+    ----------
+    tree : str
+        The source tree (a worktree, or the checkout).
+    build_dir : str, optional
+        The build directory name; ``build_dir_name()`` when None.
+
+    Returns
+    -------
+    tuple of (str, str)
+        ``(compiler, flags)``; ``("", "")`` when the database is missing,
+        empty, or names no core source.
+
+    Examples
+    --------
+    >>> import tempfile
+    >>> build_info(tempfile.mkdtemp())
+    ('', '')
+    """
+    db = os.path.join(
+        tree, build_dir or build_dir_name(), "compile_commands.json"
+    )
     if not os.path.exists(db):
         return "", ""
     with open(db) as fh:
@@ -343,6 +468,85 @@ def published_machine_problems(root: str = ".") -> list:
     return bad
 
 
+PROFILE_PATH = "/sys/firmware/acpi/platform_profile"
+
+
+def platform_profile(path=None, environ=None):
+    """The ACPI platform profile this run is measured under, or None.
+
+    The one reader for both the gate (`machine_not_ready`) and the record
+    (`collect_meta`), so the two cannot disagree. A profile file that exists
+    is read; a file that cannot be read gives ``""``, which the gate refuses.
+    A container cannot see ``/sys/firmware``, so the host sends what it read
+    as ``BENCH_PLATFORM_PROFILE`` (``make ci-bench-*``), and ``absent`` when
+    it has no file. ``absent``, and no value at all, both mean the machine has
+    no profile knob, and come back as None (#3709).
+
+    Parameters
+    ----------
+    path : str, optional
+        The profile file; ``PROFILE_PATH`` when None.
+    environ : mapping, optional
+        The environment to read ``BENCH_PLATFORM_PROFILE`` from; ``os.environ``
+        when None.
+
+    Examples
+    --------
+    >>> import os, tempfile
+    >>> d = tempfile.mkdtemp()
+    >>> f = os.path.join(d, "profile")
+    >>> _ = open(f, "w", encoding="utf-8").write("performance\\n")
+    >>> platform_profile(f, environ={})
+    'performance'
+    >>> gone = os.path.join(d, "no-file")
+    >>> platform_profile(gone, environ={"BENCH_PLATFORM_PROFILE": "powersave"})
+    'powersave'
+    >>> platform_profile(gone, environ={"BENCH_PLATFORM_PROFILE": "absent"})
+    >>> platform_profile(gone, environ={}) is None
+    True
+    """
+    path = PROFILE_PATH if path is None else path
+    env = os.environ if environ is None else environ
+    if os.path.exists(path):
+        return _readfile(path)
+    value = env.get("BENCH_PLATFORM_PROFILE")
+    return None if value in (None, "absent") else value
+
+
+def cmake_cache_value(build_dir, key):
+    """The value of ``key`` in ``<build_dir>/CMakeCache.txt``, or None.
+
+    CMake writes a cache entry as ``KEY:TYPE=VALUE``. This is the one reader:
+    the interleaver reads a worktree's build with it, and `build_variant` reads
+    a build's flavour with it, so they cannot disagree on what the cache says.
+
+    Examples
+    --------
+    >>> import os, tempfile
+    >>> d = tempfile.mkdtemp()
+    >>> cache = os.path.join(d, "CMakeCache.txt")
+    >>> with open(cache, "w", encoding="utf-8") as fh:
+    ...     _ = fh.write("DOPPLER_NATIVE:BOOL=ON\\n")
+    >>> cmake_cache_value(d, "DOPPLER_NATIVE")
+    'ON'
+    >>> cmake_cache_value(d, "DOPPLER_MISSING") is None
+    True
+    >>> cmake_cache_value(os.path.join(d, "absent"), "DOPPLER_NATIVE") is None
+    True
+    """
+    try:
+        with open(
+            os.path.join(build_dir, "CMakeCache.txt"), encoding="utf-8"
+        ) as fh:
+            for line in fh:
+                name, _, rest = line.partition(":")
+                if name == key and "=" in rest:
+                    return rest.partition("=")[2].strip()
+    except OSError:
+        return None
+    return None
+
+
 def collect_meta(
     machine,
     compiler,
@@ -385,8 +589,7 @@ def collect_meta(
         # The ACPI platform profile sets the package power limit; it is NOT the
         # governor. v0.56.0's first measurement ran at governor `performance`
         # under profile `balanced`, and nothing here recorded it.
-        "platform_profile": _readfile("/sys/firmware/acpi/platform_profile")
-        or None,
+        "platform_profile": platform_profile() or None,
         # The affinity the MEASUREMENT ran under, when it was narrowed: a
         # published number is not comparable without knowing which core class
         # produced it. None means unpinned (see `fastest_cpus`).
@@ -578,7 +781,7 @@ def _cpu_ranges(cpus):
 
 def machine_not_ready(
     cpu_sysfs="/sys/devices/system/cpu",
-    profile_path="/sys/firmware/acpi/platform_profile",
+    profile_path=PROFILE_PATH,
     loadavg_path="/proc/loadavg",
     max_load=1.0,
 ):
@@ -630,8 +833,15 @@ def machine_not_ready(
             f"governor is {'/'.join(sorted(govs))}: "
             "sudo cpupower frequency-set -g performance"
         )
-    profile = _readfile(profile_path)
-    if profile and profile != "performance":
+    # The same reader the record uses (platform_profile). A profile that reads
+    # empty is a refusal: the machine cannot say what it is set to (#3709).
+    profile = platform_profile(profile_path)
+    if profile == "":
+        problems.append(
+            "platform profile reads empty: the machine cannot say what it is "
+            "set to"
+        )
+    elif profile not in (None, "performance"):
         problems.append(
             f"platform profile is {profile}: powerprofilesctl set performance"
         )
@@ -1019,7 +1229,11 @@ def cmd_publish(version, build, python_change=False) -> int:
             " part of the set; publish a full `make bench`."
         )
         return 1
-    compiler, flags = _build_info()
+    compiler, flags = build_info()
+    refusal = compiler_refusal({build: (compiler, flags)})
+    if refusal:
+        print(f"publish: {refusal}")
+        return 1
     # The interpreter the snapshot itself recorded, checked against the last
     # published set before anything is written (#3648): a set measured
     # another way cannot be stamped.

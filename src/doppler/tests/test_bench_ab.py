@@ -1755,12 +1755,14 @@ def test_a_parallel_build_runs_in_its_own_session(monkeypatch):
         seen.append(("run", cmd[0]))
         return R()
 
-    def fake_own(cmd, cwd):
+    def fake_own(cmd, cwd, env=None):
         seen.append(("own", cmd[0]))
         return R()
 
     monkeypatch.setattr(BI, "_run", fake_run)
     monkeypatch.setattr(BI, "_run_own_session", fake_own)
+    # The flavour check reads the build's cache; the fake build writes none.
+    monkeypatch.setattr(BI, "cmake_cache_value", lambda wt, key: "OFF")
     BI.setup_worktree("portable", "abc1234", wt="/tmp/x-wt", own_session=True)
     assert ("own", "make") in seen and ("run", "make") not in seen, seen
     # Negative control: the release tool's default keeps the plain run.

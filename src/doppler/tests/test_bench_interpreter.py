@@ -263,7 +263,7 @@ def test_publish_refuses_a_snapshot_measured_on_another_interpreter(
     monkeypatch.setattr(bench, "LOCAL", str(local))
     monkeypatch.setattr(bench, "PUBLISHED", str(published))
     monkeypatch.setattr(bench, "missing_components", lambda c: [])
-    monkeypatch.setattr(bench, "_build_info", lambda: ("cc", ""))
+    monkeypatch.setattr(bench, "build_info", lambda: ("cc", ""))
     monkeypatch.setattr(bench, "_git_short_sha", lambda: "abc")
 
     assert bench.cmd_publish("1.1.0", "portable") == 1

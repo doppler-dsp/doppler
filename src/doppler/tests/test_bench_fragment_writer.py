@@ -242,7 +242,9 @@ def _through_the_builds(
     monkeypatch.setattr(
         bi, "check_interpreters", lambda ids, ver, change: (False, None)
     )
-    monkeypatch.setattr(bi, "_build_info", lambda wt: {})
+    monkeypatch.setattr(
+        bi, "build_info", lambda wt, build_dir=None: ("cc 1.0", "-O2")
+    )
     monkeypatch.setattr(
         bi,
         "fragment_toolchain",

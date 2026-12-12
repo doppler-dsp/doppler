@@ -185,6 +185,43 @@ def test_a_ready_machine_has_no_problems(tmp_path):
     assert report.machine_not_ready(*paths) == []
 
 
+@pytest.mark.parametrize(
+    ("host_value", "refused"),
+    [
+        ("powersave", True),
+        ("performance", False),
+        ("absent", False),
+        ("", True),
+    ],
+)
+def test_a_container_takes_the_profile_from_the_host(
+    tmp_path, monkeypatch, host_value, refused
+):
+    """Inside the container the profile file is hidden; the host's value wins.
+
+    The host sends its profile as BENCH_PLATFORM_PROFILE, or ``absent`` when
+    it has no file either (a desktop). A host that is set to powersave must
+    refuse even though the container cannot read the file (#3709).
+    """
+    report = _load("bench_report")
+    paths = _fake_machine(tmp_path, ["performance"] * 2, None, "0.1")
+    monkeypatch.setenv("BENCH_PLATFORM_PROFILE", host_value)
+    problems = report.machine_not_ready(*paths)
+    assert bool(any("platform profile" in p for p in problems)) is refused
+
+
+def test_an_empty_platform_profile_file_refuses(tmp_path):
+    """A profile file that reads nothing is a refusal, not a pass (#3709).
+
+    The machine cannot say what it is set to, so the bench cannot say what
+    it measured under.
+    """
+    report = _load("bench_report")
+    paths = _fake_machine(tmp_path, ["performance"] * 2, "", "0.1")
+    problems = report.machine_not_ready(*paths)
+    assert any("reads empty" in p for p in problems), problems
+
+
 def test_a_machine_without_a_platform_profile_is_not_refused_for_it(
     tmp_path,
 ):
@@ -243,7 +280,7 @@ def _publish_tree(root, c_rows, *, with_c=True, sources=("fir", "rs")):
 
 def _quiet_publish(report, monkeypatch):
     """Stub the parts of cmd_publish that probe this machine and repo."""
-    monkeypatch.setattr(report, "_build_info", lambda: ("cc 1.0", "-O2"))
+    monkeypatch.setattr(report, "build_info", lambda: ("cc 1.0", "-O2"))
     monkeypatch.setattr(report, "_git_short_sha", lambda: "abc1234")
     monkeypatch.setattr(report, "collect_meta", lambda *a, **k: {})
 
@@ -271,6 +308,22 @@ def test_publish_refuses_a_run_with_no_c_half(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     _quiet_publish(report, monkeypatch)
     assert report.cmd_publish("9.9.9", "portable") == 1
+    assert not (tmp_path / "benchmarks" / "published").exists()
+
+
+def test_publish_refuses_an_empty_compiler(tmp_path, monkeypatch, capsys):
+    """A whole run with no recorded compiler publishes nothing.
+
+    The completeness checks pass here, so only the compiler refusal stands
+    between this run and a published set with an empty compiler (#3709).
+    """
+    report = _load("bench_report")
+    _publish_tree(tmp_path, ["fir::step", "rs::decode", "rs::encode"])
+    monkeypatch.chdir(tmp_path)
+    _quiet_publish(report, monkeypatch)
+    monkeypatch.setattr(report, "build_info", lambda: ("", ""))
+    assert report.cmd_publish("9.9.9", "portable") == 1
+    assert "no compiler recorded" in capsys.readouterr().out
     assert not (tmp_path / "benchmarks" / "published").exists()
 
 

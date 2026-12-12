@@ -62,7 +62,9 @@ def fake_interleaved(inter, monkeypatch, tmp_path, c_names):
     monkeypatch.setattr(
         inter, "_provenance", lambda commit, base: f"measuring {commit}"
     )
-    monkeypatch.setattr(inter, "_build_info", lambda wt: ("cc 1.0", "-O2"))
+    monkeypatch.setattr(
+        inter, "build_info", lambda wt, build_dir=None: ("cc 1.0", "-O2")
+    )
     # The fake worktrees have no .venv to ask; both builds report one
     # interpreter, so the interpreter gate passes (test_bench_interpreter).
     monkeypatch.setattr(

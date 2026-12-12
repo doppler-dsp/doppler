@@ -801,9 +801,9 @@ What `bench-ready` does not cover:
 
 - `make bench-ab` on a development box needs `bench-ready` first, which needs
     docker and the image pull.
-- Inside `make ci-run TARGET=bench-*` the guard refuses by default, because
-    `BENCH_UV_BIN` is a host path that the container does not have. It can be
-    overridden to a path inside the container; nothing here tests that.
+- A bare `make ci-run TARGET=bench-* BENCH_UV_BIN=<dir>` runs the pin guard
+    against `<dir>`, and passes no platform profile. A measurement goes
+    through `make ci-bench-interleaved` or `make ci-bench-preflight`.
 - The parse-time `$(shell uv ...)` calls near the top of the Makefile run the
     caller's PATH uv, not the bench uv.
 - The host-state refusals (governor, platform profile, load, a pending reboot),
@@ -812,6 +812,48 @@ What `bench-ready` does not cover:
     `bench-ready` is refused by the guard, but nothing runs it for you.
 
 Use `bench-ready` on a box before its first benchmark run.
+
+### Measuring in the bench image: `make ci-bench-interleaved`
+
+`make ci-bench-interleaved VERSION=X.Y.Z [K=3] [GROUP=<group>]` and
+`make ci-bench-preflight` run the bench as the host targets do, inside the
+bench image: `ubuntu:26.10` with GCC 16, the image `make bench-ready` pulls and
+proves. The image is named once, as `CI_BENCH_IMAGE`, and both targets use it.
+
+`scripts/ci_bench_run.py` runs on the host around the container, in this
+order. It removes the previous `.rc`. It fetches `origin`, because the
+container has no git credentials. It runs `make ci-run`. It writes the exit
+code to `build-ci/bench-runs/<VERSION>.rc` last. A failure before the container
+starts (the fetch, the image pull, the bootstrap) leaves a nonzero code there,
+so a watcher never reads an earlier run's `0`. Two writers share that file.
+The host removes it first, and writes the run's code last, over whatever the
+inner run wrote there. The inner recipe writes the same path with the same
+meaning, so the host's write is the one that stands.
+
+The container's checkout is `build-ci`, so a container run writes under
+`build-ci/bench-runs/`, not `build/bench-runs/`:
+
+- the log is `build-ci/bench-runs/<VERSION>.log`;
+- each group's fragment is `build-ci/bench-runs/v<VERSION>/<GROUP>/`.
+
+Each worktree builds and measures in its own `<worktree>/build`, which is the
+directory `just-makeit bench` measures. The pyext build, the measurement and the
+compiler the run records all name that directory. The run's log has a line per
+worktree giving the `DOPPLER_NATIVE` value its CMake cache was configured with,
+so the portable and native builds can be told apart from the log.
+
+To assemble, run `make bench-assemble VERSION=X.Y.Z BUILD_DIR=build-ci` on the
+box that ran the groups. That reads `build-ci/bench-runs` only. A plain
+`make bench-assemble` reads `build/bench-runs`, where an earlier host run's
+fragment for the same version may sit, and would publish that one. To assemble
+in another clone, copy the group directories into its `build/bench-runs/` after
+checking that it holds no older fragment for the same version.
+
+The host-side gates apply inside the container: the governor, the load and the
+platform profile. The host passes its profile as `BENCH_PLATFORM_PROFILE`, or
+`absent` when it has no profile file, and an empty value refuses. A build whose
+compile database records no compiler refuses the run before anything is
+measured.
 
 ### A release measured on several boxes
 

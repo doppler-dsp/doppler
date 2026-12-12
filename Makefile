@@ -2114,6 +2114,7 @@ LOCAL_TARGETS = specan record-demo pool-record-write acq-surface-record \
                 release-freshness-check \
                 print-jm-version print-stock-registry stock-registry \
                 print-uv-version install-uv-pin bench-ready bench-pin-check \
+                ci-bench-preflight ci-bench-interleaved \
                 bench-env bench-env-child \
                 print-python-matrix print-python-primary print-uv-python lock \
                 nats-up nats-down nats-purge \
@@ -2306,7 +2307,7 @@ BENCH_COMMIT_BASE ?= origin/main
 # fires.
 bench-assemble: ## Assemble a distributed release set from its groups' fragments (VERSION=)
 	@test -n "$(VERSION)" || { echo "usage: make bench-assemble VERSION=X.Y.Z"; exit 2; }
-	@$(UV) run python scripts/bench_assemble.py $(VERSION)
+	@DOPPLER_BENCH_RUN_DIR=$(BENCH_RUN_DIR) $(UV) run python scripts/bench_assemble.py $(VERSION)
 
 bench-commits-check: ## Fail when a published benchmark names a commit main cannot reach
 	@$(UV) run python scripts/check_bench_commits.py --base $(BENCH_COMMIT_BASE)
@@ -4096,7 +4097,7 @@ bench-ready: ## Set up this box for a benchmark run: uv at the pin, the bench im
 	         "into $(BENCH_UV_BIN) failed (above)"; \
 	    exit 1; }; \
 	 python3 scripts/bench_report.py \
-	    --bench-ready "$(BENCH_UV_BIN)/uv" "$(UV_VERSION)" "$(CI_IMAGE_2610)" \
+	    --bench-ready "$(BENCH_UV_BIN)/uv" "$(UV_VERSION)" "$(CI_BENCH_IMAGE)" \
 	    --pull-deadline $(BENCH_READY_DEADLINE)
 
 # The one test for the bench uv. bench-pin-check runs it as a target; the
@@ -5530,8 +5531,45 @@ ccache-stats: ## Print compiler-cache hit statistics (no-op without ccache)
 # a link error that looks like a code bug. Same separation, same reason, as
 # glibc-gate's build-glibc228.
 CI_IMAGE     ?= $(CI_IMAGE_2404)
+# The bench image: the one base whose CI_IMAGE_BASE_GROUPS carries `bench`,
+# with the GCC 16 toolchain. `bench-ready` proves it and every
+# ci-bench-* run measures in it, so the box and the run name one image
+# (#3709). Not CI_IMAGE_2404, which is the default for ordinary ci-run.
+CI_BENCH_IMAGE = $(CI_IMAGE_2610)
 CI_BUILD_DIR ?= build-ci
 CI_DOCKER_RUN = docker run --rm $(call CONTAINER_CHECKOUT,$(CI_BUILD_DIR))
+# Extra `docker run` flags for one ci-run. Only the ci-bench-* targets set
+# it (CI_BENCH_EXTRA below); every other ci-run leaves it empty.
+CI_RUN_EXTRA ?=
+
+# The host side of a bench run in the pinned image (#3709). The container has
+# no git credentials, so the host fetches origin first: the refs the run
+# reads are then current, and the bench scripts skip their own fetch
+# (DOPPLER_FETCHED_ON_HOST). It also passes what only the host can see: its
+# platform profile (a container hides /sys/firmware/acpi); a ccache directory
+# that outlives the --rm container, whose /tmp cache is otherwise cold every
+# run; and the pinned uv ci-run-bootstrap.sh installs in the build tree, as
+# BENCH_UV_BIN, so the pin guard checks a pin that is really in the container.
+CI_BENCH_EXTRA = -v $$HOME/.cache/doppler-bench-ccache:/ccache -e CCACHE_DIR=/ccache -e DOPPLER_FETCHED_ON_HOST=1 -e BENCH_PLATFORM_PROFILE=$$(cat /sys/firmware/acpi/platform_profile 2>/dev/null || echo absent) -e BENCH_UV_BIN=/w/$(CI_BUILD_DIR)/uv-bin
+# The outcome a watcher waits on (release.md). The container's inner recipe
+# writes the same path, and scripts/ci_bench_run.py writes it last, so a
+# failure before the container starts still leaves a nonzero code (#3709).
+CI_BENCH_RC = $(CI_BUILD_DIR)/bench-runs/$(if $(VERSION),$(VERSION),preflight).rc
+# Plain python3, not $(UV) run: this writes the outer .rc before any uv is
+# proven on the host, so a missing uv is a failure the .rc must report.
+define CI_BENCH
+	@python3 scripts/ci_bench_run.py '$(CI_BENCH_RC)' -- make ci-run TARGET='$(1) $(2)' CI_RUN_EXTRA="$(CI_BENCH_EXTRA)" CI_IMAGE=$(CI_BENCH_IMAGE)
+endef
+
+ci-bench-preflight: ## Run bench-preflight in the pinned image; the host fetches origin first (#3709)
+	$(call CI_BENCH,bench-preflight,$(if $(BENCH_COMMIT_BASE),BENCH_COMMIT_BASE=$(BENCH_COMMIT_BASE),))
+
+ci-bench-interleaved: ## Run bench-interleaved in the pinned image (VERSION= [K=] [GROUP=]); host fetches first (#3709)
+ifndef VERSION
+	@echo "usage: make ci-bench-interleaved VERSION=X.Y.Z [K=3] [GROUP=<group>]"
+	@exit 2
+endif
+	$(call CI_BENCH,bench-interleaved,VERSION=$(VERSION) $(if $(K),K=$(K),) $(if $(GROUP),GROUP=$(GROUP),) $(if $(BENCH_PYTHON_CHANGE),BENCH_PYTHON_CHANGE=$(BENCH_PYTHON_CHANGE),) $(if $(BENCH_COMMIT_BASE),BENCH_COMMIT_BASE=$(BENCH_COMMIT_BASE),))
 
 ci-run: ## Run `make TARGET=<goals>` inside the PINNED CI image
 	@if [ -z "$(TARGET)" ]; then \
@@ -5540,7 +5578,7 @@ ci-run: ## Run `make TARGET=<goals>` inside the PINNED CI image
 	    echo "    make ci-run TARGET=lint"; \
 	    exit 2; \
 	 fi
-	$(CI_DOCKER_RUN) -e DOPPLER_BUILD_DIR=/w/$(CI_BUILD_DIR) \
+	$(CI_DOCKER_RUN) $(CI_RUN_EXTRA) -e DOPPLER_BUILD_DIR=/w/$(CI_BUILD_DIR) \
 	    -e UV_VERSION=$(UV_VERSION) $(CI_IMAGE) \
 	    sh scripts/ci-run-bootstrap.sh /w/$(CI_BUILD_DIR) \
 	    make $(TARGET) BUILD_DIR=$(CI_BUILD_DIR) \
@@ -6008,7 +6046,7 @@ endif
 	  && { echo "launch load (1/5/15 min): $$(cut -d' ' -f1-3 /proc/loadavg 2>/dev/null || echo unavailable)"; \
 	  echo "launch processes (by CPU):"; \
 	  { ps -eo pid,pcpu,etimes,comm --sort=-pcpu 2>/dev/null || echo "  ps unavailable"; } | head -15; \
-	  $(UV) run python scripts/bench_interleaved.py $(VERSION) \
+	  DOPPLER_BENCH_RUN_DIR=$(BENCH_RUN_DIR) $(UV) run python scripts/bench_interleaved.py $(VERSION) \
 	    $(if $(K),-k $(K),) --base $(BENCH_COMMIT_BASE) \
 	    $(if $(BENCH_PYTHON_CHANGE),--python-change,) \
 	    $(if $(GROUP),--group $(GROUP),); }; \
@@ -6065,7 +6103,7 @@ ifndef B
 	@exit 2
 endif
 	$(if $(or $(GROUP),$(ROW)),set -e; BENCH_ARGS="$$(BENCH_JM='$(UV) run just-makeit' $(UV) run python -u scripts/bench_select.py --print-args $(if $(GROUP),--group $(GROUP),) $(if $(ROW),--row '$(ROW)',))"; export BENCH_ARGS;,) \
-	$(UV) run python scripts/bench_ab.py $(A) $(B) $(if $(K),-k $(K),) \
+	DOPPLER_BENCH_RUN_DIR=$(BENCH_RUN_DIR) $(UV) run python scripts/bench_ab.py $(A) $(B) $(if $(K),-k $(K),) \
 	    $(if $(BUILD),--build $(BUILD),) \
 	    $(if $(filter 1,$(PARALLEL)),--parallel,$(if $(filter-out 0,$(PARALLEL)),$(error PARALLEL is 1 or 0, not '$(PARALLEL)'),)) \
 	    $(if $(JSON),--json $(JSON),) \
@@ -6090,7 +6128,7 @@ bench-levels-table: ## Regenerate benchmarks/levels.toml from the committed raw 
 
 bench-levels: ## Measure C rows with more than one per-start level (VARIANT=portable|native N= COMPONENTS=)
 	@test -n "$(VARIANT)" || { echo "usage: make bench-levels VARIANT=portable|native"; exit 1; }
-	$(UV) run python scripts/bench_levels.py --variant $(VARIANT) $(if $(N),--starts $(N),) $(COMPONENTS)
+	DOPPLER_BENCH_RUN_DIR=$(BENCH_RUN_DIR) $(UV) run python scripts/bench_levels.py --variant $(VARIANT) $(if $(N),--starts $(N),) $(COMPONENTS)
 
 bench-docs: ## Render docs/benchmarks.md from the published numbers
 	$(UV) run python scripts/bench_report.py --page --out docs/benchmarks.md

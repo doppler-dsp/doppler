@@ -58,7 +58,7 @@ import bench_report as br
 import bench_select as bs
 
 ROOT = bg.ROOT
-RUNS = ROOT / "build" / "bench-runs"
+RUNS = Path(br.run_root(str(ROOT)))
 PUBLISHED = ROOT / "benchmarks" / "published"
 MACHINES = ROOT / "benchmarks" / "machines.toml"
 #: The four files a set publishes.

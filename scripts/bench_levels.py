@@ -58,7 +58,12 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from bench_report import fastest_cpus, machine_not_ready
+from bench_report import (
+    cmake_cache_value,
+    fastest_cpus,
+    machine_not_ready,
+    run_root,
+)
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 #: The committed raw values, one file per variant, and the table generated
@@ -325,13 +330,10 @@ def build_variant(build: str) -> str | None:
     >>> build_variant("/nonexistent") is None
     True
     """
-    cache = Path(build) / "CMakeCache.txt"
-    if not cache.is_file():
+    value = cmake_cache_value(build, "DOPPLER_NATIVE")
+    if value is None:
         return None
-    for line in cache.read_text(encoding="utf-8").splitlines():
-        if line.startswith("DOPPLER_NATIVE:"):
-            return "native" if line.endswith("=ON") else "portable"
-    return None
+    return "native" if value == "ON" else "portable"
 
 
 def _toml_str(text: str) -> str:
@@ -617,9 +619,7 @@ def main(argv=None) -> int:
         # A partial run is kept beside the build, under its own name, so it
         # cannot take the committed record's place by accident.
         out = os.path.join(
-            REPO,
-            "build",
-            "bench-runs",
+            run_root(REPO),
             f"levels-{a.variant}-{now.strftime('%Y%m%dT%H%M%SZ')}.json",
         )
     os.makedirs(os.path.dirname(out), exist_ok=True)

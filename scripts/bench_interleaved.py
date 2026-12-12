@@ -61,9 +61,12 @@ from bench_levels import GAP
 from bench_report import (
     PYTHON_CHANGE_ENV,
     _version_key,
+    build_info,
     canon,
     check_interpreters,
+    cmake_cache_value,
     collect_meta,
+    compiler_refusal,
     fastest_cpus,
     fmt_time,
     fragment_meta,
@@ -73,6 +76,7 @@ from bench_report import (
     python_identity,
     read_renames,
     row_id,
+    run_root,
     seconds_per_unit,
 )
 from bench_select import is_python_only, jm_args, selection
@@ -83,23 +87,20 @@ PUBLISHED = os.path.join(REPO, "benchmarks", "published")
 #: The tree's C benchmarks, the set a published C snapshot must cover.
 BENCH_SRC = os.path.join(REPO, "native", "benchmarks")
 BUILD_ARGS = {"portable": [], "native": ["-DDOPPLER_NATIVE=ON"]}
-FLAG_RE = re.compile(
-    r"-O\S+|-march=\S+|-mtune=\S+|-mprefer-vector-width=\S+"
-    r"|-ffast-math|-funsafe-math\S*"
-)
 
 
 def _run(cmd, cwd, **kw):
     return subprocess.run(cmd, cwd=cwd, text=True, **kw)
 
 
-def _run_own_session(cmd, cwd):
+def _run_own_session(cmd, cwd, env=None):
     """`_run` with stdout dropped and stderr kept, in the child's own
     session: anything raised while it waits kills the whole session (the
     child and every process below it), waits for it, then re-raises."""
     proc = subprocess.Popen(
         cmd,
         cwd=cwd,
+        env=env,
         text=True,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
@@ -209,7 +210,10 @@ def clear_published_copies(base: str = "origin/main", root=None) -> int:
     remote = next(
         (r for r in remotes.stdout.split() if base.startswith(r + "/")), None
     )
-    if remote:
+    # In ci-run the container has no git credentials, so the host fetches
+    # first (make ci-bench-preflight) and says so here: the refs are current
+    # and the fetch is skipped (#3709).
+    if remote and os.environ.get("DOPPLER_FETCHED_ON_HOST") != "1":
         f = _run(
             ["git", "fetch", "--quiet", remote], root, capture_output=True
         )
@@ -348,26 +352,90 @@ def _remove_worktrees(wts, own_session=False):
     return [wt for wt in wts.values() if os.path.exists(wt)]
 
 
-def _build_info(worktree):
-    """(compiler, flags) from the worktree's compile_commands.json."""
-    db = os.path.join(worktree, "build", "compile_commands.json")
-    if not os.path.exists(db):
-        return "", ""
-    with open(db) as fh:
-        entries = json.load(fh)
-    core = next(
-        (
-            e
-            for e in entries
-            if e["file"].endswith("_core.c") and "vendor" not in e["file"]
-        ),
-        entries[0] if entries else None,
-    )
-    cmd = core.get("command") or " ".join(core.get("arguments", []))
-    cc = cmd.split()[0]
-    v = _run([cc, "--version"], REPO, capture_output=True)
-    compiler = v.stdout.splitlines()[0].strip() if v.returncode == 0 else cc
-    return compiler, " ".join(dict.fromkeys(FLAG_RE.findall(cmd)))
+def fragment_dir(ver, group, repo=None):
+    """The directory one group's fragment is written to, and cleared from.
+
+    The clear at the start of a run and the write at its end both come from
+    here, so they cannot name different directories. It sits under the run
+    root, so ``make ci-run`` writes and reads it under ``build-ci``
+    (#3709).
+
+    Parameters
+    ----------
+    ver : str
+        The release the run measures.
+    group : str
+        The group whose fragment this is.
+    repo : str, optional
+        The checkout the run root is taken under; the module's ``REPO``
+        when None.
+
+    Examples
+    --------
+    >>> _saved = os.environ.pop("DOPPLER_BENCH_RUN_DIR", None)
+    >>> fragment_dir("v1.2.3", "box-b", repo="/w") == os.path.normpath(
+    ...     os.path.join("/w", "build", "bench-runs", "v1.2.3", "box-b")
+    ... )
+    True
+    >>> if _saved is not None:
+    ...     os.environ["DOPPLER_BENCH_RUN_DIR"] = _saved
+    """
+    return os.path.join(run_root(repo or REPO), ver, group)
+
+
+# The directory a worktree builds into, relative to the worktree. It is
+# `just-makeit bench`'s own directory (jm hard-codes <cwd>/build), the default
+# BUILD_DIR, and the one the worktree's pyext build configures. The three must
+# agree: a native build configured in another directory is measured as a
+# portable one (#3709). The checkout's build dir (build-ci in ci-run) is not
+# used here.
+WORKTREE_BUILD_DIR = "build"
+
+
+def worktree_build_info(wt):
+    """(compiler, flags) of the build a worktree measured, from its own dir.
+
+    The compile database is read from ``<wt>/build`` (``WORKTREE_BUILD_DIR``),
+    not from the make run's BUILD_DIR: inside ``make ci-run`` that is
+    ``build-ci``, the checkout's own build, and the record would describe a
+    tree the benchmarks did not run from (#3709).
+
+    Examples
+    --------
+    >>> import tempfile
+    >>> worktree_build_info(tempfile.mkdtemp())
+    ('', '')
+    """
+    return build_info(wt, build_dir=WORKTREE_BUILD_DIR)
+
+
+def worktree_env(wt, base=None):
+    """The environment a worktree's own build and measurement run in.
+
+    ``make ci-run`` sets ``UV_PROJECT_ENVIRONMENT`` to the checkout's one
+    venv (CONTAINER_CHECKOUT). Both worktrees then built into, and imported
+    from, that venv, so ``python_identity`` read whichever built last and a
+    portable pass could import the native build (#3709). Each worktree gets
+    its own ``.venv``, the path ``bench_interleaved`` reads.
+
+    Examples
+    --------
+    >>> import os
+    >>> env = worktree_env(
+    ...     "/tmp/wt", base={"UV_PROJECT_ENVIRONMENT": "/w/build-ci/.venv"}
+    ... )
+    >>> env["UV_PROJECT_ENVIRONMENT"] == os.path.join("/tmp/wt", ".venv")
+    True
+    """
+    # The environment copy, for tools that read BUILD_DIR themselves. A make
+    # is also given BUILD_DIR on its command line, which is what wins under
+    # MAKEFLAGS (see setup_worktree). Behaviour change: a BUILD_DIR the
+    # caller exported is overridden for the worktree's children (#3709).
+    return {
+        **(os.environ if base is None else base),
+        "UV_PROJECT_ENVIRONMENT": os.path.join(wt, ".venv"),
+        "BUILD_DIR": WORKTREE_BUILD_DIR,
+    }
 
 
 def setup_worktree(build, commit, wt=None, cmake_args=None, own_session=False):
@@ -395,11 +463,26 @@ def setup_worktree(build, commit, wt=None, cmake_args=None, own_session=False):
         capture_output=True,
     )
     print(f"[{build}] building in {wt} ...", flush=True)
-    cmd = ["make", "pyext", "CMAKE_ARGS=" + " ".join(args)]
+    # BUILD_DIR is a COMMAND-LINE variable. A make started under ci-run
+    # inherits BUILD_DIR=build-ci through MAKEFLAGS, and MAKEFLAGS outranks an
+    # environment BUILD_DIR, so an env-only override configured build-ci. The
+    # probe and the real-make test are pinned in test_bench_ci_run.py (#3709).
+    cmd = [
+        "make",
+        "pyext",
+        f"BUILD_DIR={WORKTREE_BUILD_DIR}",
+        "CMAKE_ARGS=" + " ".join(args),
+    ]
     if own_session:
-        r = _run_own_session(cmd, wt)
+        r = _run_own_session(cmd, wt, worktree_env(wt))
     else:
-        r = _run(cmd, wt, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        r = _run(
+            cmd,
+            wt,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            env=worktree_env(wt),
+        )
     if r.returncode != 0:
         # The worktree is this call's to remove: a caller that never got
         # its path back cannot (#2771), and the build's stderr is the one
@@ -413,6 +496,30 @@ def setup_worktree(build, commit, wt=None, cmake_args=None, own_session=False):
         raise SystemExit(
             f"bench: `make pyext` failed for {commit} in {wt} "
             f"(exit {r.returncode}); its stderr tail is above"
+        )
+    # The native/portable proof: the build the run measures must be the
+    # flavour it claims. The value is read from the cache of the tree the
+    # benchmarks run from, and a mismatch refuses before any pass. A missing
+    # value refuses too: CMake writes every option into its cache (#3709).
+    got = cmake_cache_value(
+        os.path.join(wt, WORKTREE_BUILD_DIR), "DOPPLER_NATIVE"
+    )
+    want = "ON" if "-DDOPPLER_NATIVE=ON" in args else "OFF"
+    print(
+        f"[{build}] {WORKTREE_BUILD_DIR}/CMakeCache.txt: DOPPLER_NATIVE="
+        f"{got or 'unset'} (want {want})",
+        flush=True,
+    )
+    if got != want:
+        _run(
+            ["git", "worktree", "remove", "--force", wt],
+            REPO,
+            capture_output=True,
+        )
+        raise SystemExit(
+            f"bench: the {build} build in {wt} is not the flavour it claims: "
+            f"DOPPLER_NATIVE={got or 'unset'}, want {want}; refusing before "
+            "any measurement (#3709)"
         )
     return wt
 
@@ -491,8 +598,9 @@ def phase_times(stamps, started, ended):
 
 def timing_path(name: str) -> str:
     """Where a run's per-pass timing record goes: beside its log and exit
-    code under ``build/bench-runs/`` (the Makefile's BENCH_RUN_DIR)."""
-    return os.path.join(REPO, "build", "bench-runs", f"{name}-timing.json")
+    code, in the run root (``run_root``): ``build/bench-runs`` on a host,
+    ``build-ci/bench-runs`` in ``make ci-run``."""
+    return os.path.join(run_root(REPO), f"{name}-timing.json")
 
 
 def write_timing(path: str, record: dict) -> None:
@@ -507,6 +615,33 @@ def write_timing(path: str, record: dict) -> None:
     with open(path, "w") as fh:
         json.dump(record, fh, indent=1)
         fh.write("\n")
+
+
+def build_worktrees(commit):
+    """Build every flavour of ``commit`` in its own worktree, or none.
+
+    Returns ``(wts, seconds)``: the worktree of each flavour in
+    ``BUILD_ARGS``, and how long each build took. If any build stops the run
+    (a failed ``make pyext``, a refused flavour, an interrupt), every worktree
+    already built is removed before the exception goes on, so a refused run
+    leaves no half-built tree behind (#3709). A build's own worktree is
+    removed by ``setup_worktree`` when that build fails.
+
+    Examples
+    --------
+    >>> callable(build_worktrees)
+    True
+    """
+    wts, seconds = {}, {}
+    try:
+        for b in BUILD_ARGS:
+            t0 = time.monotonic()
+            wts[b] = setup_worktree(b, commit)
+            seconds[b] = round(time.monotonic() - t0, 3)
+    except BaseException:
+        _remove_worktrees(wts)
+        raise
+    return wts, seconds
 
 
 def _timed_make_bench(argv, wt, cpus, on_start=None):
@@ -526,10 +661,14 @@ def _timed_make_bench(argv, wt, cpus, on_start=None):
     not a pipe, so reading stdout cannot deadlock against it.
     """
     stamps = []
+    # BUILD_DIR on the command line, for the reason setup_worktree gives: the
+    # make under ci-run inherits build-ci through MAKEFLAGS (#3709).
+    argv = [*argv, f"BUILD_DIR={WORKTREE_BUILD_DIR}"]
     with tempfile.TemporaryFile("w+") as err:
         proc = subprocess.Popen(
             argv,
             cwd=wt,
+            env=worktree_env(wt),
             text=True,
             stdout=subprocess.PIPE,
             stderr=err,
@@ -979,7 +1118,7 @@ def _provenance(commit: str, base: str) -> str:
 def fragment_toolchain(info: dict, identities: dict) -> tuple:
     """The compiler and interpreter a group fragment names, or a refusal.
 
-    ``info`` is ``_build_info`` per build and ``identities`` is
+    ``info`` is ``build_info`` per build and ``identities`` is
     ``python_identity`` per build. The four files of one fragment share one
     toolchain, so a build that differs from the other is refused here, before
     any measuring, rather than written and refused later by the assembler.
@@ -1053,7 +1192,7 @@ def raw_dir(ver: str, group: str) -> str:
     >>> raw_dir("v1.2.3", "").endswith(join("bench-runs", "v1.2.3-raw"))
     True
     """
-    runs = os.path.join(REPO, "build", "bench-runs")
+    runs = run_root(REPO)
     if group:
         return os.path.join(runs, ver, group, "raw")
     return os.path.join(runs, f"{ver}-raw")
@@ -1306,11 +1445,7 @@ def main() -> int:
         b: previous_group_of(prev[b][1], root=REPO) for b in BUILD_ARGS
     }
     c_set, py_set = set(bg.c_units()), set(bg.python_units())
-    wts, builds_s = {}, {}
-    for b in BUILD_ARGS:
-        t0 = time.monotonic()
-        wts[b] = setup_worktree(b, commit)
-        builds_s[b] = round(time.monotonic() - t0, 3)
+    wts, builds_s = build_worktrees(commit)
     # The interpreter each pass will run: `make bench` in a worktree goes
     # through that build's own .venv, which `make pyext` just synced from
     # this commit's pins. Both are checked now, after the builds and before
@@ -1326,7 +1461,12 @@ def main() -> int:
         print(f"bench-interleaved: {refusal}")
         _remove_worktrees(wts)
         return 2
-    info = {b: _build_info(wts[b]) for b in BUILD_ARGS}
+    info = {b: worktree_build_info(wts[b]) for b in BUILD_ARGS}
+    refusal = compiler_refusal(info, build_dir=WORKTREE_BUILD_DIR)
+    if refusal:
+        print(f"bench-interleaved: {refusal}")
+        _remove_worktrees(wts)
+        return 2
     toolchain = None
     if a.group:
         # Checked before the measurement: a fragment names one compiler
@@ -1342,7 +1482,7 @@ def main() -> int:
     # in place. A run that then fails writes nothing, so the old files must
     # not stand in for it.
     if a.group:
-        clear_fragment(os.path.join(REPO, "build", "bench-runs", ver, a.group))
+        clear_fragment(fragment_dir(ver, a.group))
     # Each pass's raw snapshots are copied out as the pass finishes
     # (keep_pass_raw). A copy left by an earlier run of this group is stale, so
     # it is cleared here with the fragment. Only a missing directory is not an
@@ -1448,9 +1588,7 @@ def main() -> int:
         return 1
 
     dst = (
-        os.path.join(REPO, "build", "bench-runs", ver, a.group)
-        if a.group
-        else os.path.join(PUBLISHED, ver)
+        fragment_dir(ver, a.group) if a.group else os.path.join(PUBLISHED, ver)
     )
     os.makedirs(dst, exist_ok=True)
     # The re-run record goes into every file this run writes: a group's

@@ -210,7 +210,10 @@ is launched in the background, and it
 leaves its outcome where a watcher can wait on it: the log
 at `build/bench-runs/X.Y.Z.log` and, written last, the exit code at
 `build/bench-runs/X.Y.Z.rc` -- on success and on every failure
-([#2681](https://github.com/doppler-dsp/doppler/issues/2681)). Wait on that
+([#2681](https://github.com/doppler-dsp/doppler/issues/2681)). A run started
+with `make ci-bench-interleaved` writes the same two files under
+`build-ci/bench-runs/` in the checkout it ran from, so a watcher of that run
+waits on `build-ci/bench-runs/X.Y.Z.rc` instead. Wait on that
 file, with a cap, never on the process: a remote `pgrep -f` matches the ssh shell that
 carries its own pattern, so it never sees the run end -- a failed
 release run once read "running" for hours that way. The

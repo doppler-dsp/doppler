@@ -110,12 +110,38 @@ builds** so the page shows the from-source upside: **portable** (the wheel) and
 On the **same representative machine** each release (so the history stays
 comparable), measure both builds **interleaved** and publish.
 
-**The bench box needs the pinned uv before `bench-interleaved`**
-([#1940](https://github.com/doppler-dsp/doppler/issues/1940)). Every build and
-run in it goes through uv, and a uv other than `pyproject.toml`'s
-`[tool.uv] required-version` refuses with exit 2 before anything is measured.
-`uv --version` must print what `make -s print-uv-version` does; when it does
-not, [Adding a Module](contributing/adding-a-module.md#prerequisites) has the
+**The set is measured in the bench image**, with `make ci-bench-preflight`
+and `make ci-bench-interleaved`: the toolchain is then the image's, pinned by
+digest, the same on every box. They run the host targets `bench-preflight`
+and `bench-interleaved` inside the image, and the text below names those
+where it says what a run does. A set measured in the image is comparable only
+with sets measured in the same image digest, and not with one measured on a
+host. The sets published before the image was used were measured on a host
+(`doppler_meta.compiler` names its compiler), so the first set measured in
+the image is not compared with the set before it.
+
+**The whole method is one table and one command order:**
+[A release set, end to end](contributing/benchmarking.md#a-release-set-end-to-end).
+It covers the set measured by one box, as below, and the set measured by one
+box per group and assembled. The rest of this step is the detail of a run.
+
+**Set the box up with `make bench-ready` before its first run.** It installs
+uv at `pyproject.toml`'s pin into a directory of its own, pulls the bench
+image by digest and proves both
+([Setting up a box](contributing/benchmarking.md#setting-up-a-box-make-bench-ready)).
+Its prerequisites are docker running and network access to `ghcr.io` and
+`astral.sh`; it refuses with a line that names what is missing. The image run
+does not wait on it: the container installs its own pinned uv on every run.
+The host targets `bench-preflight` and `bench-interleaved` do, and refuse on
+a box that has no pin there.
+
+**The host's own uv must be the pin for the commands after the run**
+([#1940](https://github.com/doppler-dsp/doppler/issues/1940)).
+`make bench-labels-fix` and `make bench-docs` run the uv on `PATH`, and a uv
+other than `pyproject.toml`'s `[tool.uv] required-version` is refused (exit
+status 2). `uv --version` must print what `make -s print-uv-version` does;
+when it does not,
+[Adding a Module](contributing/adding-a-module.md#prerequisites) has the
 update for each way uv gets installed.
 
 **Measure a commit that is already on `origin/main`.** The set stamps it as
@@ -140,20 +166,18 @@ It also refuses an interpreter the last published set was not measured on
 (#3648): the check reads `python_version` and `python_compiler` from the
 newest set's `machine_info`, against the `.venv` the builds made, after the
 builds and before the first pass. A deliberate change is named on the make
-command, `make bench-interleaved VERSION=X.Y.Z BENCH_PYTHON_CHANGE=1`, and the
-set records it in `doppler_meta.interpreter_changed`.
+command, `make ci-bench-interleaved VERSION=X.Y.Z BENCH_PYTHON_CHANGE=1`, and
+the set records it in `doppler_meta.interpreter_changed`.
 
 The run also uses the interpreter `benchmarks/machines.toml` declares
-(`[bench] python`), and a `.venv` on another patch is refused before anything
-is measured. The refusal lands in the log and the `.rc` below, so the wait
+(`[bench] python`). In the image the venv is built new on it in every run,
+and the check above, against the builds' own venvs, is the one that can
+refuse. On a host, a `.venv` on another patch is refused before anything is
+measured. Either refusal lands in the log and the `.rc` below, so the wait
 returns it. The
 [benchmarking page](contributing/benchmarking.md#a-release-measured-on-several-boxes)
-says how the declared interpreter is chosen and how to rebuild a venv.
-
-Once per box, before its first run, `make bench-ready` installs the pinned
-uv and the bench image and proves both. Its prerequisites are docker running
-and network access to `ghcr.io` and `astral.sh`; it refuses with a line that
-names what is missing.
+says how the declared interpreter is chosen and, on a host, how to rebuild a
+venv.
 
 First put the CPU
 in a peak, repeatable state — the published `doppler_meta` records the governor
@@ -165,10 +189,11 @@ sudo cpupower frequency-set -g performance   # peak, repeatable; quiesce other l
 cd ~/doppler-bench                     # the box's one clone (any path)
 make bench-ready                       # once per box: uv at the pin, the image
 git fetch origin
-make bench-preflight                   # clears the last release's outputs
+make ci-bench-preflight                # clears the last release's outputs
 git checkout --detach origin/main      # measure what main has
-make bench-interleaved VERSION=X.Y.Z   # builds portable + native, runs the
-                                       # suite, re-runs what moved, keeps the
+make ci-bench-interleaved VERSION=X.Y.Z  # in the bench image: builds
+                                       # portable + native, runs the suite,
+                                       # re-runs what moved, keeps the
                                        # per-bench best
 make bench-labels-fix                  # delete label lines the new set retired
 make bench-docs                        # render docs/benchmarks.md (two columns)
@@ -177,10 +202,10 @@ git add benchmarks/published docs/benchmarks.md benchmarks/
 git commit -m "docs: publish benchmarks for vX.Y.Z (<cpu>)"
 ```
 
-`make bench-preflight` and `make bench-publish` run on the declared bench
-interpreter (`[bench] python` in `benchmarks/machines.toml`), not the dev one.
-Each refuses a `.venv` built on another interpreter, and the refusal names the
-`UV_PYTHON` that rebuilds it.
+On a host, `make bench-preflight` and `make bench-publish` run on the declared
+bench interpreter (`[bench] python` in `benchmarks/machines.toml`), not the
+dev one. Each refuses a `.venv` built on another interpreter, and the refusal
+names the `UV_PYTHON` that rebuilds it.
 
 `make bench-docs` refuses until every row the new set publishes has a
 label in `benchmarks/labels.toml` or a line in `benchmarks/.labels-exempt`
@@ -213,25 +238,25 @@ class. It is not derived from a whole-suite release run under the re-run rule
 that run and sets the cap from it. Over ssh the run
 is launched in the background, and it
 leaves its outcome where a watcher can wait on it: the log
-at `build/bench-runs/X.Y.Z.log` and, written last, the exit code at
-`build/bench-runs/X.Y.Z.rc` -- on success and on every failure
+at `build-ci/bench-runs/X.Y.Z.log` and, written last, the exit code at
+`build-ci/bench-runs/X.Y.Z.rc` -- on success and on every failure
 ([#2681](https://github.com/doppler-dsp/doppler/issues/2681)). A run started
-with `make ci-bench-interleaved` writes the same two files under
-`build-ci/bench-runs/` in the checkout it ran from, so a watcher of that run
-waits on `build-ci/bench-runs/X.Y.Z.rc` instead. Wait on that
+on the host with `make bench-interleaved` writes the same two files under
+`build/bench-runs/` in the checkout it ran from, so a watcher of that run
+waits on `build/bench-runs/X.Y.Z.rc` instead. Wait on that
 file, with a cap, never on the process: a remote `pgrep -f` matches the ssh shell that
 carries its own pattern, so it never sees the run end -- a failed
 release run once read "running" for hours that way. The
 cap is for the one case no file can cover: a run killed outright writes
-nothing. Beside them the run keeps `build/bench-runs/vX.Y.Z-timing.json`,
+nothing. Beside them the run keeps `build-ci/bench-runs/vX.Y.Z-timing.json`,
 rewritten after every pass: where each pass's time went, per C binary and
 per Python file
 ([Benchmarking](contributing/benchmarking.md#where-the-time-in-a-pass-went)).
 
 ```sh
 ssh <box> 'bash -lc "cd ~/doppler-bench && \
-  (nohup make bench-interleaved VERSION=X.Y.Z >/dev/null 2>&1 &)"'
-run=doppler-bench/build/bench-runs/X.Y.Z   # relative to the box's $HOME
+  (nohup make ci-bench-interleaved VERSION=X.Y.Z >/dev/null 2>&1 &)"'
+run=doppler-bench/build-ci/bench-runs/X.Y.Z   # relative to the box's $HOME
 for _ in $(seq 90); do                      # 90 x 120 s = 3 h cap; see above
   ssh <box> "test -f $run.rc" && break
   sleep 120

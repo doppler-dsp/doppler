@@ -174,11 +174,10 @@ CMAKE       := cmake
 # A gated bench goal takes the declared interpreter first, so a fresh clone's
 # probe creates .venv on it instead of the dev default. bench-preflight and
 # bench-publish are gated too: each runs `$(UV) run`, which creates .venv when
-# there is none, and the dev probe would create it on the newest classifier
-# (3.14, measured on box-b as build-ci/.venv on 3.14.8). An off-patch .venv
-# gives no value here and falls through to --dev, so the probe behaves as it
-# does for every other goal, and the refusal comes from bench-interpreter or
-# the bench-interleaved recipe.
+# there is none, and the dev probe would create it on the newest classifier.
+# An off-patch .venv gives no value here and falls through to --dev, so the
+# probe behaves as it does for every other goal, and the refusal comes from
+# bench-interpreter or the bench-interleaved recipe.
 BENCH_GOALS := $(filter bench bench-interleaved bench-ab bench-levels \
     bench-preflight bench-publish bench-rx,$(MAKECMDGOALS))
 ifeq ($(origin UV_PYTHON),undefined)
@@ -191,13 +190,15 @@ endif
 endif
 export UV_PYTHON
 # The bench interpreter: benchmarks/machines.toml `[bench] python`, the one
-# declared home. It is read by the six gated bench targets: those named in
-# BENCH_GOALS below (bench, bench-interleaved, bench-ab, bench-levels,
+# declared home. It is read by the gated bench targets: the goals named in
+# BENCH_GOALS above (bench, bench-interleaved, bench-ab, bench-levels,
 # bench-preflight, bench-publish). Every other target keeps the `--dev` probe,
 # which keeps a supported venv on any interpreter. The gated targets share one
-# `.venv`, so a `.venv` on another patch stops them (`--bench` refuses it,
-# never keeping it and never rebuilding it silently) until it is removed and
-# rebuilt; the other targets run on it unchanged. bench-interpreter is the
+# `.venv`, so a `.venv` on another patch stops them: `--bench` refuses it, and
+# it is not kept. A venv whose interpreter is missing gives no value either,
+# so the --dev fallback rebuilds it on the newest patch of its minor version
+# before the gate runs, and the gate then refuses that venv by name. The
+# other targets run on a venv unchanged. bench-interpreter is the
 # prerequisite of bench, bench-ab, bench-levels, bench-preflight and
 # bench-publish, so their refusal stops the target before the recipe.
 # bench-interleaved runs the same check in its recipe (see there). The
@@ -5556,7 +5557,14 @@ CI_RUN_EXTRA ?=
 # that outlives the --rm container, whose /tmp cache is otherwise cold every
 # run; and the pinned uv ci-run-bootstrap.sh installs in the build tree, as
 # BENCH_UV_BIN, so the pin guard checks a pin that is really in the container.
-CI_BENCH_EXTRA = -v $$HOME/.cache/doppler-bench-ccache:/ccache -e CCACHE_DIR=/ccache -e DOPPLER_FETCHED_ON_HOST=1 -e BENCH_PLATFORM_PROFILE=$$(cat /sys/firmware/acpi/platform_profile 2>/dev/null || echo absent) -e BENCH_UV_BIN=/w/$(CI_BUILD_DIR)/uv-bin
+# The bench venv is in the container's /tmp, never the bind mount: its
+# bin/python links into /tmp, where uv keeps the Python install (#3589), and
+# that /tmp goes with the --rm container, so a venv left in the mount would
+# dangle for the next run (#3709). CONTAINER_CHECKOUT sets the checkout's
+# UV_PROJECT_ENVIRONMENT (/w/<build>/.venv) earlier on the docker line; this
+# later -e wins, since docker keeps the last value of a repeated name. A bench
+# run never reads or writes the checkout's .venv.
+CI_BENCH_EXTRA = -v $$HOME/.cache/doppler-bench-ccache:/ccache -e CCACHE_DIR=/ccache -e DOPPLER_FETCHED_ON_HOST=1 -e BENCH_PLATFORM_PROFILE=$$(cat /sys/firmware/acpi/platform_profile 2>/dev/null || echo absent) -e BENCH_UV_BIN=/w/$(CI_BUILD_DIR)/uv-bin -e UV_PROJECT_ENVIRONMENT=/tmp/doppler-bench-venv
 # The outcome a watcher waits on (release.md). The container's inner recipe
 # writes the same path, and scripts/ci_bench_run.py writes it last, so a
 # failure before the container starts still leaves a nonzero code (#3709).

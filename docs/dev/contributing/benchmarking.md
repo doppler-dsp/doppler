@@ -12,13 +12,13 @@ per-iteration data, and writes dated JSON snapshots to
 
 Which target answers which question:
 
-| question                         | target                                                                   |
-| -------------------------------- | ------------------------------------------------------------------------ |
-| how fast is this tree, here, now | `make bench` (all, a `GROUP=` or a `ROW=`)                               |
-| is commit B slower than commit A | [`make bench-ab`](#comparing-two-commits-make-bench-ab)                  |
-| what does a release publish      | [`make bench-interleaved`](../release.md#2b-refresh-the-benchmarks-page) |
-| where did a pass's time go       | [the timing record](#where-the-time-in-a-pass-went)                      |
-| does a row answer at two floors  | [`make bench-levels`](#levels-the-rows-that-answer-at-two-floors)        |
+| question                         | target                                                            |
+| -------------------------------- | ----------------------------------------------------------------- |
+| how fast is this tree, here, now | `make bench` (all, a `GROUP=` or a `ROW=`)                        |
+| is commit B slower than commit A | [`make bench-ab`](#comparing-two-commits-make-bench-ab)           |
+| what does a release publish      | [a release set, end to end](#a-release-set-end-to-end)            |
+| where did a pass's time go       | [the timing record](#where-the-time-in-a-pass-went)               |
+| does a row answer at two floors  | [`make bench-levels`](#levels-the-rows-that-answer-at-two-floors) |
 
 ______________________________________________________________________
 
@@ -705,6 +705,60 @@ when you want a labelled local comparison between two of your own runs.
 
 In short: never commit a `benchmarks/history/` snapshot; the only committed
 numbers are a release's set under `benchmarks/published/`.
+
+### A release set, end to end
+
+A published number can be compared with the last release's only when the
+same things produced both. Each of them has one mechanism that holds it,
+and a run that breaks one is refused, not published:
+
+| what has to hold     | what holds it                                                                                                                                                                                                | described in                                                                                                                    |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| the commit           | every box measures one commit `origin/main` already has, and the run prints which; at lint `make bench-commits-check` refuses a published set that names any other, and the assembler refuses a mixed commit | [release step 2b](../release.md#2b-refresh-the-benchmarks-page)                                                                 |
+| the toolchain        | the bench image, pinned by digest in `.github/ci-images.env`: `make bench-ready` pulls it and `make ci-bench-interleaved` measures inside it                                                                 | [`bench-ready`](#setting-up-a-box-make-bench-ready), [the bench image](#measuring-in-the-bench-image-make-ci-bench-interleaved) |
+| uv                   | the pin in `pyproject.toml`: the image run installs it in the container on every run, and on a host it is installed alone into `BENCH_UV_BIN`, where a guarded target refuses when it is not there           | [`bench-ready`](#setting-up-a-box-make-bench-ready)                                                                             |
+| the interpreter      | `[bench] python` in `benchmarks/machines.toml`, exact to the patch, and one per set                                                                                                                          | [several boxes](#a-release-measured-on-several-boxes)                                                                           |
+| the machine's state  | governor and platform profile `performance` and a 1-minute load under 1.0, checked at launch (`machine_not_ready`)                                                                                           | [release step 2b](../release.md#2b-refresh-the-benchmarks-page)                                                                 |
+| the cores            | the measurement is pinned to the CPU's fastest core class, and the set records the pinned CPUs                                                                                                               | [release step 2b](../release.md#2b-refresh-the-benchmarks-page)                                                                 |
+| the build difference | the portable and native builds of one commit alternate, a row that moved past 5% is measured again, and each row keeps its minimum                                                                           | [Saving history](#saving-history-when-and-how)                                                                                  |
+| which box owns a row | `benchmarks/groups.toml`: one group per box, and each row owned by one group                                                                                                                                 | [Running a group](#running-a-group-or-one-row), [several boxes](#a-release-measured-on-several-boxes)                           |
+| what leaves a box    | a fragment: the group's rows and its meta, with no hostname at any depth                                                                                                                                     | [several boxes](#a-release-measured-on-several-boxes)                                                                           |
+| the box's noise      | an A/A run, `make bench-ab` with one commit on both sides, gives the floor a difference has to clear                                                                                                         | [`bench-ab`](#comparing-two-commits-make-bench-ab)                                                                              |
+
+The order of a run, with each box measuring its own group:
+
+```text
+once per box      make bench-ready
+on each box       make ci-bench-preflight
+                  git checkout --detach origin/main
+                  make ci-bench-interleaved VERSION=<ver> GROUP=<group>
+in one clone      copy each box's build-ci/bench-runs/v<ver>/<group>/
+                    into build/bench-runs/v<ver>/
+                  make bench-assemble VERSION=<ver>
+                  make bench-labels-fix
+                  make bench-docs
+                  commit benchmarks/published/v<ver>/ and docs/benchmarks.md
+```
+
+A run in the image writes under `build-ci/`, and the assembling clone reads
+`build/bench-runs/`: the copy is between those two, and the assembling clone
+holds no older fragment for the version before it.
+
+One box can measure the whole set instead: the same targets with no
+`GROUP=`, and no assembly. A set is measured one way throughout, because a
+number measured in the image is comparable only with numbers measured in
+the same image digest. A published set whose `doppler_meta` names no group
+was measured on one box, and its `compiler` key says with which toolchain.
+
+A pull request's question, whether one commit is slower than another, is a
+different run with its own target,
+[`make bench-ab`](#comparing-two-commits-make-bench-ab), and it publishes
+nothing.
+
+What no mechanism holds yet is listed where it would belong: under
+[`bench-ready`](#setting-up-a-box-make-bench-ready) for a box's setup, and
+in #3679 for the meta keys a fragment records and the assembler does not
+compare.
 
 ### Where the time in a pass went
 

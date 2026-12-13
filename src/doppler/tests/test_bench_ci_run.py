@@ -21,9 +21,12 @@ import doctest
 import importlib
 import json
 import os
+import pathlib
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 from types import SimpleNamespace
 
 import pytest
@@ -1152,6 +1155,40 @@ def _uv_calls(tmp_path):
     return log.read_text(encoding="utf-8") if log.exists() else ""
 
 
+def _make_list(name):
+    """The Makefile's own ``name`` variable, read back through a probe.
+
+    A probe makefile prints the variable from ``$(info)``, so the list the
+    Makefile uses is the list the tests use: a goal added to it is covered
+    without a copy here. The probe runs under the stand-in ``uv``, in a
+    scratch directory, so it creates no venv in the checkout.
+    """
+    scratch = pathlib.Path(tempfile.mkdtemp())
+    try:
+        probe = scratch / "list.mk"
+        probe.write_text(
+            f"$(info LIST=$({name}))\n.PHONY: list-probe\nlist-probe:\n\t@:\n",
+            encoding="utf-8",
+        )
+        r = subprocess.run(
+            ["make", "-s", "-f", "Makefile", "-f", str(probe), "list-probe"],
+            cwd=REPO,
+            env=_uv_stub_env(scratch),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert r.returncode == 0, r.stderr
+        lines = [x for x in r.stdout.splitlines() if x.startswith("LIST=")]
+        assert lines, r.stdout
+        return lines[0][len("LIST=") :].split()
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+
+
+_GATED = _make_list("BENCH_GATED_GOALS")
+
+
 @make_only
 @pytest.mark.parametrize(
     "goal", ["bench-ready", "bench-env", "bench-pin-check"]
@@ -1162,9 +1199,10 @@ def test_a_goal_that_reads_no_interpreter_makes_no_venv(tmp_path, goal):
     Each of these goals reads no interpreter, but the parse-time probe would
     run ``uv run`` on the dev default whenever uv is on PATH, and that creates
     the venv the gated goals then refuse. ``make -n`` evaluates the same
-    probes and prints the recipe without running it, so no image is pulled.
-    ``bench-env`` re-enters make for ``bench-env-child``; the probe must be
-    skipped there too.
+    probes and prints each recipe without running it, so no image is pulled.
+    ``bench-env``'s ``$(MAKE)`` line is printed too, not run, so its nested
+    ``bench-env-child`` make and its ``uv`` calls do not run either; the probe
+    must still be skipped for that nested make, which parses the Makefile.
     """
     env = _uv_stub_env(tmp_path)
     r = subprocess.run(
@@ -1178,6 +1216,64 @@ def test_a_goal_that_reads_no_interpreter_makes_no_venv(tmp_path, goal):
     assert r.returncode == 0, r.stderr
     assert not (tmp_path / ".venv").exists(), _uv_calls(tmp_path)
     assert _uv_calls(tmp_path) == "", _uv_calls(tmp_path)
+
+
+@make_only
+@pytest.mark.parametrize("goal", _GATED)
+def test_a_gated_goal_probes_and_makes_the_venv_on_the_declared_patch(
+    tmp_path, goal
+):
+    """A gated goal's probe creates ``.venv`` on ``[bench] python``.
+
+    This is the negative control for the skip: every goal the Makefile
+    gates must reach the probe. Its list is read from ``BENCH_GATED_GOALS``
+    through a probe, so a goal added there is covered at once. Adding a
+    gated goal to ``_NO_PY_GOALS`` makes its case fail: the probe is skipped,
+    no venv appears, and the assertion names what ``uv`` was asked. Each goal
+    gets a fresh directory, so no venv carries over from another case.
+    """
+    declared = _load("python_versions").bench(
+        REPO / "benchmarks" / "machines.toml", None
+    )[0]
+    d = tmp_path / goal
+    d.mkdir()
+    env = _uv_stub_env(d)
+    r = subprocess.run(
+        ["make", "-n", goal],
+        cwd=REPO,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert r.returncode == 0, r.stderr
+    venv = d / ".venv"
+    assert venv.exists(), _uv_calls(d)
+    assert f"version_info = {declared}" in (venv / "pyvenv.cfg").read_text(
+        encoding="utf-8"
+    ), _uv_calls(d)
+
+
+@make_only
+def test_a_setup_goal_beside_a_real_goal_still_probes(tmp_path):
+    """``make -n bench-ready build`` runs the probe: the skip is only for
+    goals that are ALL setup goals.
+
+    ``bench-ready`` alone is skipped; put any other goal beside it and the
+    probe runs again, because that goal may read the interpreter. ``build``
+    reads it through the probe, so the venv must appear here.
+    """
+    env = _uv_stub_env(tmp_path)
+    r = subprocess.run(
+        ["make", "-n", "bench-ready", "build"],
+        cwd=REPO,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert r.returncode == 0, r.stderr
+    assert (tmp_path / ".venv").exists(), _uv_calls(tmp_path)
 
 
 @make_only
@@ -1217,6 +1313,7 @@ def test_the_documented_host_order_meets_the_declared_interpreter(tmp_path):
         check=False,
     )
     assert gate.returncode == 0, gate.stdout + gate.stderr
+    assert venv.exists(), _uv_calls(tmp_path)
     assert f"version_info = {declared}" in (venv / "pyvenv.cfg").read_text(
         encoding="utf-8"
     ), _uv_calls(tmp_path)

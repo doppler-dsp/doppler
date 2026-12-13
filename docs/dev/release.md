@@ -107,8 +107,10 @@ runners aren't hardware-representative). Each release is measured in **two
 builds** so the page shows the from-source upside: **portable** (the wheel) and
 **native** (`-DDOPPLER_NATIVE=ON`).
 
-On the **same representative machine** each release (so the history stays
-comparable), measure both builds **interleaved** and publish.
+On the **same boxes** each release (so the history stays comparable), measure
+both builds **interleaved** and publish. One box can measure the whole set,
+or each box measures its own group of rows and the fragments are assembled;
+`benchmarks/groups.toml` says which box owns which rows.
 
 **The set is measured in the bench image**, with `make ci-bench-preflight`
 and `make ci-bench-interleaved`: the toolchain is then the image's, pinned by
@@ -231,11 +233,15 @@ leg runs and a mistyped pending label are the exceptions
 where those first show. A label the new set was measured with but that names no row it
 recorded is reported as dead: a retired row, or a mistyped ID.
 
-The wait below has a 3 h cap (90 polls x 120 s). The budget is derived from
-the measured length of the fixed five-pass run, 2 h 02 min on the fastest core
-class. It is not derived from a whole-suite release run under the re-run rule
-(#3685); [#3691](https://github.com/doppler-dsp/doppler/issues/3691) measures
-that run and sets the cap from it. Over ssh the run
+The wait below has a 1 h cap (30 polls x 120 s), sized for one box measuring
+its own group. It is about twice the longest group run measured: with the set
+split over three boxes, the longest group took 27 min 43 s from launch to its
+`.rc` in the bench image, with both builds at the K=3 pass limit (2026-12-13, at
+`be611e432`; the time of each box is in
+[#3691](https://github.com/doppler-dsp/doppler/issues/3691)). One box
+measuring the whole set took 50 min 55 s the same day (`run_wall_s` 3037 s in
+its timing file, three passes per build), which the hour covers with little to
+spare: give that run 45 polls. Over ssh the run
 is launched in the background, and it
 leaves its outcome where a watcher can wait on it: the log
 at `build-ci/bench-runs/X.Y.Z.log` and, written last, the exit code at
@@ -254,10 +260,14 @@ per Python file
 ([Benchmarking](contributing/benchmarking.md#where-the-time-in-a-pass-went)).
 
 ```sh
+# The rm: an earlier attempt's .rc must not answer the first poll. The run
+# removes it too, but only once its make has started.
 ssh <box> 'bash -lc "cd ~/doppler-bench && \
-  (nohup make ci-bench-interleaved VERSION=X.Y.Z >/dev/null 2>&1 &)"'
+  rm -f build-ci/bench-runs/X.Y.Z.rc && \
+  (nohup make ci-bench-interleaved VERSION=X.Y.Z GROUP=<group> \
+     >/dev/null 2>&1 &)"'
 run=doppler-bench/build-ci/bench-runs/X.Y.Z   # relative to the box's $HOME
-for _ in $(seq 90); do                      # 90 x 120 s = 3 h cap; see above
+for _ in $(seq 30); do                      # 30 x 120 s = 1 h cap; see above
   ssh <box> "test -f $run.rc" && break
   sleep 120
 done

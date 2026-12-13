@@ -1081,9 +1081,9 @@ gated goal takes `[bench] python` before the `--dev` probe runs. Setting
 
 A fresh clone's `make bench-ready` (the page's first step), `make bench-env`
 and `make bench-pin-check` create no `.venv`: none of them reads the
-interpreter, so they skip the probe that would otherwise create one. Measured
-on a fresh tree, that probe made a 3.14 venv on each of them before the change.
-Any other make run on a clone with `uv` on `PATH` still creates a `.venv` on
+interpreter, so they skip the probe that would otherwise create one. The skip
+is pinned by `test_a_goal_that_reads_no_interpreter_makes_no_venv` in
+`src/doppler/tests/test_bench_ci_run.py`. Any other make run on a clone with `uv` on `PATH` still creates a `.venv` on
 the dev default before its recipe runs (#3305), and a gated goal then refuses
 it, so remove it as above. `bench-python`, `bench-stream` and `bench-run-check`
 do not check the interpreter, and no other target delegates to a gated target.

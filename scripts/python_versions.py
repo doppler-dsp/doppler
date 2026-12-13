@@ -221,15 +221,17 @@ def bench(machines: Path, venv: Path | None) -> tuple[str | None, str | None]:
     """The interpreter the bench targets run on, and a refusal if any.
 
     The value is `[bench] python` in benchmarks/machines.toml, the one home
-    for it: the gated bench targets (the ones named by BENCH_GOALS in the
-    Makefile) derive UV_PYTHON from here, and no other
-    target does (`--dev` stays the newest supported). Three of them stop on
-    the refusal through the `bench-interpreter` prerequisite; bench-interleaved
-    runs the same check inside its recipe. A venv already on
-    another patch is REFUSED, never kept (the --dev rule would keep
-    it) and never silently rebuilt: the refusal names the declared value,
-    the venv's, and the venv to remove. Returns ``(value, refusal)``; exactly
-    one is None.
+    for it. The gated bench targets (the goals named by BENCH_GOALS in the
+    Makefile) derive UV_PYTHON from here; no other target does (`--dev` stays
+    the newest supported). The gated targets that run first stop on the
+    refusal through the `bench-interpreter` prerequisite; bench-interleaved
+    runs the same check inside its recipe. A venv already on another patch is
+    REFUSED, and not kept (the --dev rule would keep it): the refusal names the
+    declared value, the venv's, and the venv to remove. A venv whose
+    interpreter does not start gives no value here, so the Makefile's --dev
+    fallback rebuilds it on the newest patch of its minor version before this
+    check runs; the refusal then names that rebuilt venv. Returns
+    ``(value, refusal)``; exactly one is None.
 
     Examples
     --------
@@ -261,7 +263,7 @@ def bench(machines: Path, venv: Path | None) -> tuple[str | None, str | None]:
                 f"bench run uses the declared interpreter. Remove {venv}, "
                 f"then rebuild it with UV_PYTHON={value} set: the --dev probe "
                 "in the Makefile otherwise rebuilds it on the dev default. "
-                "The venv is never kept or rebuilt silently"
+                "The run is refused, and the venv is not used"
             )
     return value, None
 

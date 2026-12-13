@@ -84,7 +84,7 @@ def test_a_venv_on_another_minor_is_refused(tmp_path: Path) -> None:
     assert "the bench venv" in r.stderr
     assert "runs 3.14.10" in r.stderr
     assert "declares 3.13.13" in r.stderr
-    assert "never kept or rebuilt silently" in r.stderr
+    assert "the venv is not used" in r.stderr
 
 
 @posix_only("the stand-in venv interpreter is a POSIX shell script")
@@ -216,35 +216,39 @@ def test_a_guarded_target_resolves_the_declared_interpreter(
     venv = tmp_path / "no-venv"
     env = nested_make_env("UV_PYTHON", "UV_PROJECT_ENVIRONMENT", "BUILD_DIR")
     env["UV_PROJECT_ENVIRONMENT"] = str(venv)
-    # The probe prints the value make resolves, and replaces the goal's recipe
-    # with one that prints what the recipe's environment carries: the export
-    # (target-specific UV_PYTHON) is what a child `uv run` reads. The ``+``
-    # prefix runs the line under -n.
+    # A makefile read after the Makefile prints the value make resolves:
+    # ``--eval`` text runs before the Makefile defines UV_PYTHON, so it cannot.
+    # PYTHON_EXECUTABLE on the command line skips the Makefile's parse-time
+    # ``uv run`` probe, which would otherwise create a real venv (and fetch
+    # its interpreter on a machine without one) for every parameter. The
+    # probe gates PYTHON_EXECUTABLE only, not UV_PYTHON, which is what this
+    # test reads; measured: with the skip no venv appears and UV_PYTHON is
+    # unchanged.
     probe = tmp_path / "probe.mk"
-    probe.write_text(
-        "$(info UV_PYTHON=$(UV_PYTHON))\n"
-        f"{goal}: ; +@echo EXPORTED=$$UV_PYTHON\n",
-        encoding="utf-8",
-    )
+    probe.write_text("$(info UV_PYTHON=$(UV_PYTHON))\n", encoding="utf-8")
     res = subprocess.run(
-        ["make", "-n", "-f", "Makefile", "-f", str(probe), goal],
+        [
+            "make",
+            "-n",
+            "-f",
+            "Makefile",
+            "-f",
+            str(probe),
+            "PYTHON_EXECUTABLE=python3",
+            goal,
+        ],
         cwd=REPO,
         env=env,
         capture_output=True,
         text=True,
         check=True,
     )
-
-    def _value(prefix: str) -> str:
-        return next(
-            line.split("=", 1)[1]
-            for line in res.stdout.splitlines()
-            if line.startswith(prefix + "=")
-        )
-
-    got = _value("UV_PYTHON")
-    exported = _value("EXPORTED")
-    assert exported == _value("UV_PYTHON"), (goal, exported)
+    got = next(
+        line.split("=", 1)[1]
+        for line in res.stdout.splitlines()
+        if line.startswith("UV_PYTHON=")
+    )
+    assert not venv.exists(), f"the probe created {venv}"
     # The expected value runs under the same python3 that make's $(shell)
     # calls, with the same environment, so the test compares one thing.
     want = subprocess.run(
@@ -275,7 +279,7 @@ def test_a_run_that_uv_creates_is_checked_before_its_recipe(
     env = nested_make_env("UV_PYTHON", "UV_PROJECT_ENVIRONMENT", "BUILD_DIR")
     env["UV_PROJECT_ENVIRONMENT"] = str(tmp_path / "no-venv")
     res = subprocess.run(
-        ["make", "-n", goal],
+        ["make", "-n", "PYTHON_EXECUTABLE=python3", goal],
         cwd=REPO,
         env=env,
         capture_output=True,

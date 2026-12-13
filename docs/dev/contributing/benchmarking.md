@@ -830,7 +830,7 @@ The host removes it first, and writes the run's code last, over whatever the
 inner run wrote there. The inner recipe writes the same path with the same
 meaning, so the host's write is the one that stands.
 
-The container's checkout is `build-ci`, so a container run writes under
+The container's build directory is `build-ci`, so a container run writes under
 `build-ci/bench-runs/`, not `build/bench-runs/`:
 
 - the log is `build-ci/bench-runs/<VERSION>.log`;
@@ -848,6 +848,15 @@ box that ran the groups. That reads `build-ci/bench-runs` only. A plain
 fragment for the same version may sit, and would publish that one. To assemble
 in another clone, copy the group directories into its `build/bench-runs/` after
 checking that it holds no older fragment for the same version.
+
+The image run's venv is `/tmp/doppler-bench-venv` inside the container, set by
+`UV_PROJECT_ENVIRONMENT` in the wrapper's `CI_BENCH_EXTRA`. It does not outlive
+the container, and nothing in the bind mount links out to its interpreter, so
+the host never sees a dangling venv from a bench run. The checkout's own `.venv`
+is not read or written by a bench run. Each run builds its venv from uv's cache
+in `build-ci` (a sync, with no package download) and downloads its Python once,
+because uv's Python install is kept in the container's `/tmp` (#3589). A
+preflight and an interleaved run each build their own venv.
 
 The host-side gates apply inside the container: the governor, the load and the
 platform profile. The host passes its profile as `BENCH_PLATFORM_PROFILE`, or
@@ -1003,18 +1012,22 @@ single-box set names none, and the summary says so with its version, so a
 difference between machines reads as one rather than as a regression.
 
 **The bench interpreter is declared.** `benchmarks/machines.toml` holds
-`[bench] python`. Four targets are gated on it: `make bench`,
-`bench-interleaved`, `bench-ab` and `bench-levels`. `python3 scripts/python_versions.py --bench` reads it and asks the `.venv`'s own
+`[bench] python`. The gated bench targets read it: the goals named in
+`BENCH_GOALS` in the Makefile (`make bench`, `bench-interleaved`, `bench-ab`,
+`bench-levels`, `bench-preflight`, `bench-publish`). `python3 scripts/python_versions.py --bench` reads it and asks the `.venv`'s own
 interpreter for its exact `3.N.M`. A venv on another patch refuses the run,
-naming both, and is never kept or rebuilt silently. To rebuild it, remove
+naming both, and is not kept. A venv whose interpreter is missing (its link no
+longer resolves, as a venv left by an earlier container does) is rebuilt by the
+Makefile's probe on the newest patch of its minor version, and then the gate
+refuses it, naming the venv that was rebuilt. To clear the refusal, remove
 `.venv`: the next gated run creates it on the declared interpreter, because a
 gated goal takes `[bench] python` before the `--dev` probe runs. A fresh clone
 needs nothing for this. Setting `UV_PYTHON=<declared>` by hand does the same,
 and the refusal names it. `bench-rx` delegates to `bench`
 (`$(MAKE) -s bench BENCH_ARGS=...`), so it is gated with it. `bench-python`,
 `bench-stream` and `bench-run-check` do not check the interpreter, and no other
-target delegates to one of the four gated targets. The check is exact to the
-patch, not the minor.
+target delegates to a gated target. The check is exact to the patch, not the
+minor.
 
 **The launch state is recorded.** Each `make bench-interleaved` log opens
 with the 1-minute load and the top processes by CPU at launch. The gate

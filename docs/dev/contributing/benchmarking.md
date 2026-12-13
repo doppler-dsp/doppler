@@ -837,10 +837,10 @@ The container's build directory is `build-ci`, so a container run writes under
 - each group's fragment is `build-ci/bench-runs/v<VERSION>/<GROUP>/`.
 
 Each worktree builds and measures in its own `<worktree>/build`, which is the
-directory `just-makeit bench` measures. The pyext build, the measurement and the
-compiler the run records all name that directory. The run's log has a line per
-worktree giving the `DOPPLER_NATIVE` value its CMake cache was configured with,
-so the portable and native builds can be told apart from the log.
+directory `just-makeit bench` measures. The pyext build, the measurement and
+the compiler the run records all name that directory. The run's log has a line
+per worktree giving the `DOPPLER_NATIVE` value its CMake cache was configured
+with, so the portable and native builds can be told apart from the log.
 
 To assemble, run `make bench-assemble VERSION=X.Y.Z BUILD_DIR=build-ci` on the
 box that ran the groups. That reads `build-ci/bench-runs` only. A plain
@@ -852,11 +852,11 @@ checking that it holds no older fragment for the same version.
 The image run's venv is `/tmp/doppler-bench-venv` inside the container, set by
 `UV_PROJECT_ENVIRONMENT` in the wrapper's `CI_BENCH_EXTRA`. It does not outlive
 the container, and nothing in the bind mount links out to its interpreter, so
-the host never sees a dangling venv from a bench run. The checkout's own `.venv`
-is not read or written by a bench run. Each run builds its venv from uv's cache
-in `build-ci` (a sync, with no package download) and downloads its Python once,
-because uv's Python install is kept in the container's `/tmp` (#3589). A
-preflight and an interleaved run each build their own venv.
+the host never sees a dangling venv from a bench run. The checkout's own
+`.venv` is not read or written by a bench run. Each run builds its venv from
+uv's cache in `build-ci` (a sync, with no package download) and downloads its
+Python once, because uv's Python install is kept in the container's `/tmp`
+(#3589). A preflight and an interleaved run each build their own venv.
 
 The host-side gates apply inside the container: the governor, the load and the
 platform profile. The host passes its profile as `BENCH_PLATFORM_PROFILE`, or
@@ -1023,11 +1023,9 @@ refuses it, naming the venv that was rebuilt. To clear the refusal, remove
 `.venv`: the next gated run creates it on the declared interpreter, because a
 gated goal takes `[bench] python` before the `--dev` probe runs. A fresh clone
 needs nothing for this. Setting `UV_PYTHON=<declared>` by hand does the same,
-and the refusal names it. `bench-rx` delegates to `bench`
-(`$(MAKE) -s bench BENCH_ARGS=...`), so it is gated with it. `bench-python`,
-`bench-stream` and `bench-run-check` do not check the interpreter, and no other
-target delegates to a gated target. The check is exact to the patch, not the
-minor.
+and the refusal names it. `bench-rx` delegates to `bench` (`$(MAKE) -s bench BENCH_ARGS=...`), so it is gated with it. `bench-python`, `bench-stream` and
+`bench-run-check` do not check the interpreter, and no other target delegates
+to a gated target. The check is exact to the patch, not the minor.
 
 **The launch state is recorded.** Each `make bench-interleaved` log opens
 with the 1-minute load and the top processes by CPU at launch. The gate

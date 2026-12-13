@@ -1098,3 +1098,128 @@ def test_a_gated_recipe_sees_the_declared_interpreter_over_the_environment(
     )
     assert r.returncode == 0, r.stderr
     assert f"SEEN=[{declared}]" in r.stdout, r.stdout
+
+
+# A stand-in `uv` for the Makefile's parse-time probes. Each call is logged
+# with the UV_PYTHON it was given. `uv run` makes the project venv on that
+# interpreter, as uv does, and answers the probe's `python -c` with it. Real
+# uv would fetch an interpreter; the stand-in never does, so no test pulls
+# anything.
+_STUB_UV = """#!/bin/sh
+echo "$* UV_PYTHON=${UV_PYTHON-}" >> "$STUB_UV_LOG"
+if [ "$1" = run ]; then
+    v="${UV_PROJECT_ENVIRONMENT:-.venv}"
+    if [ ! -e "$v" ]; then
+        mkdir -p "$v/bin"
+        printf '#!/bin/sh\\necho %s\\n' "$UV_PYTHON" > "$v/bin/python"
+        chmod +x "$v/bin/python"
+        printf 'version_info = %s\\n' "$UV_PYTHON" > "$v/pyvenv.cfg"
+    fi
+    if [ "$2" = python ] && [ "$3" = -c ]; then echo "$v/bin/python"; fi
+fi
+"""
+
+
+def _uv_stub_env(tmp_path):
+    """A make environment whose ``uv`` is the stand-in, and an absent venv.
+
+    ``UV_PROJECT_ENVIRONMENT`` names the venv under ``tmp_path``, as a
+    checkout's own ``.venv`` would be named, so the test never touches the
+    real one.
+    """
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    stub = bindir / "uv"
+    stub.write_text(_STUB_UV, encoding="utf-8")
+    stub.chmod(0o755)
+    env = nested_make_env(
+        "BUILD_DIR",
+        "DOPPLER_BENCH_RUN_DIR",
+        "UV",
+        "UV_PYTHON",
+        "UV_PROJECT_ENVIRONMENT",
+        "PYTHON_EXECUTABLE",
+    )
+    env["PATH"] = f"{bindir}{os.pathsep}{env['PATH']}"
+    env["STUB_UV_LOG"] = str(tmp_path / "uv.log")
+    env["UV_PROJECT_ENVIRONMENT"] = str(tmp_path / ".venv")
+    return env
+
+
+def _uv_calls(tmp_path):
+    """The stand-in's log, one line per call; empty when uv was never run."""
+    log = tmp_path / "uv.log"
+    return log.read_text(encoding="utf-8") if log.exists() else ""
+
+
+@make_only
+@pytest.mark.parametrize(
+    "goal", ["bench-ready", "bench-env", "bench-pin-check"]
+)
+def test_a_goal_that_reads_no_interpreter_makes_no_venv(tmp_path, goal):
+    """``make <goal>`` on a fresh tree leaves no ``.venv``, and runs no uv.
+
+    Each of these goals reads no interpreter, but the parse-time probe would
+    run ``uv run`` on the dev default whenever uv is on PATH, and that creates
+    the venv the gated goals then refuse. ``make -n`` evaluates the same
+    probes and prints the recipe without running it, so no image is pulled.
+    ``bench-env`` re-enters make for ``bench-env-child``; the probe must be
+    skipped there too.
+    """
+    env = _uv_stub_env(tmp_path)
+    r = subprocess.run(
+        ["make", "-n", goal],
+        cwd=REPO,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert r.returncode == 0, r.stderr
+    assert not (tmp_path / ".venv").exists(), _uv_calls(tmp_path)
+    assert _uv_calls(tmp_path) == "", _uv_calls(tmp_path)
+
+
+@make_only
+def test_the_documented_host_order_meets_the_declared_interpreter(tmp_path):
+    """After ``make bench-ready``, a gated goal runs on the declared patch.
+
+    The page's order on a fresh clone is ``make bench-ready`` and then a gated
+    goal. The first step must leave no venv the gate would refuse. The gated
+    goal's probe then builds ``.venv`` on the declared interpreter, and the
+    gate itself, run for real (it reads the venv and calls no uv), must
+    accept it. Every ``uv run`` in the order must name the declared value.
+    Both makes are ``make -n``, so no image is pulled.
+    """
+    declared = _load("python_versions").bench(
+        REPO / "benchmarks" / "machines.toml", None
+    )[0]
+    env = _uv_stub_env(tmp_path)
+    venv = tmp_path / ".venv"
+    for goal in ("bench-ready", "bench-interleaved"):
+        r = subprocess.run(
+            ["make", "-n", goal],
+            cwd=REPO,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert r.returncode == 0, r.stderr
+        if goal == "bench-ready":
+            assert not venv.exists(), _uv_calls(tmp_path)
+    gate = subprocess.run(
+        ["make", "bench-interpreter", "PYTHON_EXECUTABLE=python3"],
+        cwd=REPO,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert gate.returncode == 0, gate.stdout + gate.stderr
+    assert f"version_info = {declared}" in (venv / "pyvenv.cfg").read_text(
+        encoding="utf-8"
+    ), _uv_calls(tmp_path)
+    runs = [x for x in _uv_calls(tmp_path).splitlines() if x.startswith("run")]
+    assert runs, "the gated goal's probe never ran uv"
+    assert all(x.endswith(f"UV_PYTHON={declared}") for x in runs), runs

@@ -1068,18 +1068,26 @@ difference between machines reads as one rather than as a regression.
 **The bench interpreter is declared.** `benchmarks/machines.toml` holds
 `[bench] python`. The gated bench targets read it: the goals named in
 `BENCH_GOALS` in the Makefile (`make bench`, `bench-interleaved`, `bench-ab`,
-`bench-levels`, `bench-preflight`, `bench-publish`). `python3 scripts/python_versions.py --bench` reads it and asks the `.venv`'s own
+`bench-levels`, `bench-preflight`, `bench-publish`). `bench-rx` delegates to
+`bench` (`$(MAKE) -s bench BENCH_ARGS=...`), so it is gated with it. `python3 scripts/python_versions.py --bench` reads it and asks the `.venv`'s own
 interpreter for its exact `3.N.M`. A venv on another patch refuses the run,
 naming both, and is not kept. A venv whose interpreter is missing (its link no
 longer resolves, as a venv left by an earlier container does) is rebuilt by the
 Makefile's probe on the newest patch of its minor version, and then the gate
 refuses it, naming the venv that was rebuilt. To clear the refusal, remove
 `.venv`: the next gated run creates it on the declared interpreter, because a
-gated goal takes `[bench] python` before the `--dev` probe runs. A fresh clone
-needs nothing for this. Setting `UV_PYTHON=<declared>` by hand does the same,
-and the refusal names it. `bench-rx` delegates to `bench` (`$(MAKE) -s bench BENCH_ARGS=...`), so it is gated with it. `bench-python`, `bench-stream` and
-`bench-run-check` do not check the interpreter, and no other target delegates
-to a gated target. The check is exact to the patch, not the minor.
+gated goal takes `[bench] python` before the `--dev` probe runs. Setting
+`UV_PYTHON=<declared>` by hand does the same, and the refusal names it.
+
+A fresh clone's `make bench-ready` (the page's first step), `make bench-env`
+and `make bench-pin-check` create no `.venv`: none of them reads the
+interpreter, so they skip the probe that would otherwise create one. Measured
+on a fresh tree, that probe made a 3.14 venv on each of them before the change.
+Any other make run on a clone with `uv` on `PATH` still creates a `.venv` on
+the dev default before its recipe runs (#3305), and a gated goal then refuses
+it, so remove it as above. `bench-python`, `bench-stream` and `bench-run-check`
+do not check the interpreter, and no other target delegates to a gated target.
+The check is exact to the patch, not the minor.
 
 **The launch state is recorded.** Each `make bench-interleaved` log opens
 with the 1-minute load and the top processes by CPU at launch. The gate

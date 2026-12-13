@@ -1193,7 +1193,15 @@ def _make_list(name):
 # Read only where the tests that use it run: on Windows make is absent or
 # its $(shell) lines fail, and the module is collected there too. An empty
 # list makes pytest report the parametrized tests as skipped.
-_GATED = [] if WINDOWS else _make_list("BENCH_GATED_GOALS")
+# bench-rx only delegates: its recipe is `make bench`, which runs the probe
+# itself, so a dry run of bench-rx cannot tell a skip from a probe. It is
+# covered through bench, the goal it runs; see the negative control below.
+_DELEGATES = ("bench-rx",)
+_GATED = (
+    []
+    if WINDOWS
+    else [g for g in _make_list("BENCH_GATED_GOALS") if g not in _DELEGATES]
+)
 
 
 @make_only
@@ -1232,12 +1240,13 @@ def test_a_gated_goal_probes_and_makes_the_venv_on_the_declared_patch(
 ):
     """A gated goal's probe creates ``.venv`` on ``[bench] python``.
 
-    This is the negative control for the skip: every goal the Makefile
-    gates must reach the probe. Its list is read from ``BENCH_GATED_GOALS``
-    through a probe, so a goal added there is covered at once. Adding a
-    gated goal to ``_NO_PY_GOALS`` makes its case fail: the probe is skipped,
-    no venv appears, and the assertion names what ``uv`` was asked. Each goal
-    gets a fresh directory, so no venv carries over from another case.
+    This is the negative control for the skip: each goal the Makefile gates
+    and runs itself must reach the probe. Its list is read from
+    ``BENCH_GATED_GOALS`` through a probe, so a goal added there is covered at
+    once, except the delegating ones in ``_DELEGATES``. Adding a covered goal
+    to ``_NO_PY_GOALS`` makes its case fail: the probe is skipped, no venv
+    appears, and the assertion says the probe did not run for that goal. Each
+    goal gets a fresh directory, so no venv carries over from another case.
     """
     declared = _load("python_versions").bench(
         REPO / "benchmarks" / "machines.toml", None
@@ -1255,7 +1264,10 @@ def test_a_gated_goal_probes_and_makes_the_venv_on_the_declared_patch(
     )
     assert r.returncode == 0, r.stderr
     venv = d / ".venv"
-    assert venv.exists(), _uv_calls(d)
+    assert venv.exists(), (
+        f"the probe did not run for {goal}: no .venv after make -n; "
+        f"uv calls: {_uv_calls(d)!r}"
+    )
     assert f"version_info = {declared}" in (venv / "pyvenv.cfg").read_text(
         encoding="utf-8"
     ), _uv_calls(d)

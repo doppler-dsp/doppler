@@ -725,7 +725,45 @@ and a run that breaks one is refused, not published:
 | what leaves a box    | a fragment: the group's rows and its meta, with no hostname at any depth                                                                                                                                     | [several boxes](#a-release-measured-on-several-boxes)                                                                           |
 | the box's noise      | an A/A run, `make bench-ab` with one commit on both sides, gives the floor a difference has to clear                                                                                                         | [`bench-ab`](#comparing-two-commits-make-bench-ab)                                                                              |
 
-The order of a run, with each box measuring its own group:
+The whole path of a release set, from the commit to the tag. Each box
+measures its own group at the same time as the others; everything after the
+fragments happens in one clone:
+
+```mermaid
+flowchart TD
+    C["one commit on origin/main"]
+    R["once per box: make bench-ready<br/>uv at the pin, bench image pulled by digest"]
+
+    subgraph boxes ["on each box, in parallel, one group per box"]
+        direction TB
+        P["make ci-bench-preflight<br/>clears the last release's outputs"]
+        D["git checkout --detach origin/main"]
+        M["make ci-bench-interleaved VERSION=X.Y.Z GROUP=group<br/>in the bench image: builds portable + native,<br/>alternates them, re-runs rows that moved past 5%<br/>(up to K passes), keeps each row's minimum"]
+        F["fragment: build-ci/bench-runs/vX.Y.Z/group/<br/>exit code: build-ci/bench-runs/X.Y.Z.rc"]
+        P --> D --> M --> F
+    end
+
+    subgraph one ["in one clone, at the same commit"]
+        direction TB
+        K["copy every box's fragment into<br/>build/bench-runs/vX.Y.Z/"]
+        A["make bench-assemble VERSION=X.Y.Z<br/>refuses a mixed commit, a missing group,<br/>a row its group does not own"]
+        S["benchmarks/published/vX.Y.Z/"]
+        L["make bench-labels-fix"]
+        G["make bench-docs<br/>renders docs/benchmarks.md"]
+        K --> A --> S --> L --> G
+    end
+
+    PR["pull request, merged:<br/>the published set + docs/benchmarks.md"]
+    REL["make release-pr VERSION=X.Y.Z<br/>refuses while perf-relevant code moved<br/>and the set is missing; opens the release PR"]
+    TAG["release PR merged, then<br/>make ship VERSION=X.Y.Z"]
+
+    C -- "the commit every box measures" --> boxes
+    R -. "setup, not a gate on the image run" .-> boxes
+    F --> K
+    G --> PR --> REL --> TAG
+```
+
+The same order as commands, with each box measuring its own group:
 
 ```text
 once per box      make bench-ready

@@ -284,6 +284,25 @@ field = true
 name = "coherent_bins"
 type = "size_t"
 
+[[async_dsss_pool.properties]]
+name = "search_periods"
+type = "uint64_t"
+field = true
+doc = """Code periods the search was fed since create or reset: what one search cost.
+
+It advances only while a receiver is idle, because the search is fed then; with none idle it holds, so a pool whose receivers all hold a signal reads the same count push after push. It counts whole groups of periods (the controller steps a group at a time), and reset() sets it back to 0.
+
+Examples
+--------
+>>> import numpy as np
+>>> from doppler.dsss import Ccsds415Pool
+>>> from doppler.wfm import Gold
+>>> pool = Ccsds415Pool(np.asarray(Gold().generate(1023), np.uint8),
+...                     n_receivers=1, threads=1)
+>>> pool.search_periods
+0
+"""
+
 # The pool at the CCSDS 415.1-B-1 specification point, as Ccsds415Receiver
 # is the receiver there (objects/async_dsss_receiver.toml).
 [[async_dsss_pool.views]]

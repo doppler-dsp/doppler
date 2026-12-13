@@ -936,6 +936,18 @@ AsyncDsssPool_getprop_coherent_bins (AsyncDsssPoolObject *self,
   return PyLong_FromUnsignedLongLong (
       (unsigned long long)dp_async_dsss_pool_get_coherent_bins (self->handle));
 }
+static PyObject *
+AsyncDsssPool_getprop_search_periods (AsyncDsssPoolObject *self,
+                                      void                *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyLong_FromUnsignedLongLong (
+      (unsigned long long)self->handle->search_periods);
+}
 
 static PyGetSetDef AsyncDsssPool_getset[] = {
   { "threads", (getter)AsyncDsssPool_getprop_threads, NULL,
@@ -957,6 +969,26 @@ static PyGetSetDef AsyncDsssPool_getset[] = {
   { "coherent_bins", (getter)AsyncDsssPool_getprop_coherent_bins, NULL,
     "The receivers' slow-time depth D, epochs per coherent block "
     "(dp_async_dsss_receiver_get_coherent_bins()); alike for all.\n",
+    NULL },
+  { "search_periods", (getter)AsyncDsssPool_getprop_search_periods, NULL,
+    "Code periods the search was fed since create or reset: what one search "
+    "cost.\n"
+    "\n"
+    "It advances only while a receiver is idle, because the search is fed "
+    "then; with none idle it holds, so a pool whose receivers all hold a "
+    "signal reads the same count push after push. It counts whole groups of "
+    "periods (the controller steps a group at a time), and reset() sets it "
+    "back to 0.\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> import numpy as np\n"
+    ">>> from doppler.dsss import Ccsds415Pool\n"
+    ">>> from doppler.wfm import Gold\n"
+    ">>> pool = Ccsds415Pool(np.asarray(Gold().generate(1023), np.uint8),\n"
+    "...                     n_receivers=1, threads=1)\n"
+    ">>> pool.search_periods\n"
+    "0\n",
     NULL },
   { NULL, NULL, NULL, NULL, NULL }
 };

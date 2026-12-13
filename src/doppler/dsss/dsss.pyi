@@ -5453,6 +5453,25 @@ class AsyncDsssPool:
         (dp_async_dsss_receiver_get_coherent_bins()); alike for all.
         """
 
+    @property
+    def search_periods(self) -> int:
+        """Code periods the search was fed since create or reset: what one
+        search cost.
+
+        It advances only while a receiver is idle, because the search is fed then; with none idle it holds, so a pool whose receivers all hold a signal reads the same count push after push. It counts whole groups of periods (the controller steps a group at a time), and reset() sets it back to 0.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from doppler.dsss import Ccsds415Pool
+        >>> from doppler.wfm import Gold
+        >>> pool = Ccsds415Pool(np.asarray(Gold().generate(1023), np.uint8),
+        ...                     n_receivers=1, threads=1)
+        >>> pool.search_periods
+        0
+
+        """
+
     def destroy(self) -> None:
         """Release the underlying C resources immediately.
 
@@ -5873,6 +5892,25 @@ class Ccsds415Pool:
     def coherent_bins(self) -> int:
         """The receivers' slow-time depth D, epochs per coherent block
         (dp_async_dsss_receiver_get_coherent_bins()); alike for all.
+        """
+
+    @property
+    def search_periods(self) -> int:
+        """Code periods the search was fed since create or reset: what one
+        search cost.
+
+        It advances only while a receiver is idle, because the search is fed then; with none idle it holds, so a pool whose receivers all hold a signal reads the same count push after push. It counts whole groups of periods (the controller steps a group at a time), and reset() sets it back to 0.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from doppler.dsss import Ccsds415Pool
+        >>> from doppler.wfm import Gold
+        >>> pool = Ccsds415Pool(np.asarray(Gold().generate(1023), np.uint8),
+        ...                     n_receivers=1, threads=1)
+        >>> pool.search_periods
+        0
+
         """
 
     def destroy(self) -> None:

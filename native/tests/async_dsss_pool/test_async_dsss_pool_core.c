@@ -2945,6 +2945,57 @@ _test_rows_follow_a_borrowed_grid (void)
   return 0;
 }
 
+/* N idle receivers cost one search: a pool of N receivers that all stay
+   idle, fed noise alone, runs the one controller search once per period fed,
+   whatever N is. Counts only: N=1 and N=4 read the same search_periods for
+   the same samples fed, that count is the periods fed, and every receiver
+   stays idle for every sample with its own correlator unmoved (its search
+   never ran). Sabotage: count the search once per idle receiver
+   (search_periods += idle in the controller) -> red on N=4. */
+static int
+_test_idle_pool_searches_once (void)
+{
+  uint8_t code[1023];
+  dp_dsss_gold_1023 (code);
+  const size_t blk   = 1023 * POOL_SPC; /* one code period, 2 samples a chip */
+  const size_t ns[2] = { 1, 4 };
+  uint64_t     searched[2] = { 0, 0 };
+  for (int k = 0; k < 2; k++)
+    {
+      dp_async_dsss_pool_state_t *p = _pool (code, ns[k], 0.0, 1);
+      DP_REQUIRE (p != NULL);
+      dp_awgn_state_t *g = dp_awgn_create (7921u, 1.0f);
+      float _Complex  *x = malloc (blk * sizeof *x);
+      DP_REQUIRE (g != NULL && x != NULL);
+      uint64_t pushed = 0;
+      /* Whole control groups: the search is fed a group at a time. */
+      for (size_t r = 0; r < 4 * (size_t)ASYNC_DSSS_POOL_PERIODS_PER_JOIN;
+           r++, pushed += blk)
+        {
+          (void)dp_awgn_generate (g, blk, x, blk);
+          (void)dp_async_dsss_pool_push (p, x, blk);
+        }
+      const uint64_t fed = (pushed - p->carry_len) / p->period;
+      DP_CHECK_MSG (p->search_periods == fed,
+                    "the search ran more or fewer periods than were fed");
+      for (size_t i = 0; i < ns[k]; i++)
+        {
+          async_dsss_receiver_status_t st = dp_async_dsss_pool_status (p, i);
+          DP_CHECK (st.state == ASYNC_DSSS_RX_IDLE);
+          DP_CHECK (st.state_samples == pushed - p->carry_len);
+          DP_CHECK (dp_correlator_position (p->rx[i]->acq) == 0);
+        }
+      searched[k] = p->search_periods;
+      dp_awgn_destroy (g);
+      free (x);
+      dp_async_dsss_pool_destroy (p);
+    }
+  DP_CHECK_MSG (searched[0] > 0, "the search was never fed");
+  DP_CHECK_MSG (searched[0] == searched[1],
+                "one receiver and four idle ones read different searches");
+  return 0;
+}
+
 int
 main (int argc, char **argv)
 {
@@ -2960,6 +3011,7 @@ main (int argc, char **argv)
   DP_CHECK (_test_shipped_pool_frees_a_dropped_ghost () == 0);
   DP_CHECK (_test_ghost_needs_both_tests () == 0);
   DP_CHECK (_test_search_runs_once () == 0);
+  DP_CHECK (_test_idle_pool_searches_once () == 0);
   DP_CHECK (_test_duplicates_keep_the_first () == 0);
   DP_CHECK (_test_duplicate_zone_is_one_chip_circular () == 0);
   DP_CHECK (_test_reset_and_threads () == 0);

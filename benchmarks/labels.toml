@@ -879,6 +879,30 @@ unit = "sample"
 definition = "Nine emitters held by nine of the ten receivers and the tenth idle, so the one search runs every period, on 1 thread: the AsyncDsssPool at the CCSDS 415.1-B-1 specification point (docs/design/async-dsss-receiver.md §1), a 1,023-chip Gold code at 3.215 Mcps (a 2.2 GHz carrier times 31/21216), 3,000 sym/s, fed 11 MSa/s directly, plus or minus 1,500 Hz, the residual's 11 Hz/s rate bound (R_env, the design page's §1.8; v0.85.0 and earlier releases measured these rows at a 400 Hz/s bound, a shallower search), a 275-symbol code-only window, 4 dB Es/N0; emitters from the library's continuous DSSS synth with PRBS data and a 275-symbol data-free block opening every 1,000-symbol frame, each through a RateConverter and a DopplerChannel, 311 Hz apart from -1,335 Hz to +1,154 Hz, holding their Doppler, 98.5 chips apart, plus AWGN; one push is the pool's own dwell, timed only in steady state (each emitter held by its own receiver, nothing released, one settled push after lock skipped, the search fed every period); throughput counts input samples."
 samples = 1
 
+["c:async_dsss_pool::push[415.1,2.2GHz,K=0,n=1,threads=1]"]
+name = "Async DSSS pool at 415.1-B-1, 2.2 GHz: one receiver searching noise, 1 thread"
+unit = "sample"
+definition = "One receiver, searching on noise alone and no emitter, on 1 thread: the AsyncDsssPool at the CCSDS 415.1-B-1 specification point (docs/design/async-dsss-receiver.md section 1): a 1,023-chip Gold code at 3.215 Mcps (a 2.2 GHz carrier times 31/21216), 3,000 sym/s, 4 dB Es/N0, fed 11 MSa/s in, plus or minus 1,500 Hz, the residual's 11 Hz/s rate bound. The search runs every period; one push is the pool's own dwell. The real-time ratio is against the 11 MSa/s input."
+samples = 1
+
+["c:async_dsss_pool::push[415.1,2.2GHz,K=9,threads=4]"]
+name = "Async DSSS pool at 415.1-B-1, 2.2 GHz: 9 tracking and the search, 4 threads"
+unit = "sample"
+definition = "Nine emitters held by nine of the ten receivers and the tenth idle, so the one search runs every period, on 4 threads: the AsyncDsssPool at the CCSDS 415.1-B-1 specification point (docs/design/async-dsss-receiver.md section 1): a 1,023-chip Gold code at 3.215 Mcps (a 2.2 GHz carrier times 31/21216), 3,000 sym/s, 4 dB Es/N0, fed 11 MSa/s in, plus or minus 1,500 Hz, the residual's 11 Hz/s rate bound. The search runs every period; one push is the pool's own dwell. The real-time ratio is against the 11 MSa/s input."
+samples = 1
+
+["c:async_dsss_pool::push[415.1,2.2GHz,K=9,threads=8]"]
+name = "Async DSSS pool at 415.1-B-1, 2.2 GHz: 9 tracking and the search, 8 threads"
+unit = "sample"
+definition = "Nine emitters held by nine of the ten receivers and the tenth idle, so the one search runs every period, on 8 threads: the AsyncDsssPool at the CCSDS 415.1-B-1 specification point (docs/design/async-dsss-receiver.md section 1): a 1,023-chip Gold code at 3.215 Mcps (a 2.2 GHz carrier times 31/21216), 3,000 sym/s, 4 dB Es/N0, fed 11 MSa/s in, plus or minus 1,500 Hz, the residual's 11 Hz/s rate bound. The search runs every period; one push is the pool's own dwell. The real-time ratio is against the 11 MSa/s input."
+samples = 1
+
+["c:async_dsss_pool::push[415.1,2.2GHz,K=10,no-search,threads=1]"]
+name = "Async DSSS pool at 415.1-B-1, 2.2 GHz: 10 tracking, no search, 1 thread"
+unit = "sample"
+definition = "All ten receivers held by ten emitters, so no receiver is idle and the search does NOT run, by design: a holding cost, not a search cost. On 1 thread: the AsyncDsssPool at the CCSDS 415.1-B-1 specification point (docs/design/async-dsss-receiver.md section 1): a 1,023-chip Gold code at 3.215 Mcps (a 2.2 GHz carrier times 31/21216), 3,000 sym/s, 4 dB Es/N0, fed 11 MSa/s in, plus or minus 1,500 Hz, the residual's 11 Hz/s rate bound. One push is the pool's own dwell; the real-time ratio is against the 11 MSa/s input."
+samples = 1
+
 ["c:async_dsss_pool::push[415.1,2.2GHz,K=9,threads=16]"]
 name = "Async DSSS pool at 415.1-B-1, 2.2 GHz: 9 tracking and the search, 16 threads"
 unit = "sample"
@@ -889,6 +913,30 @@ samples = 1
 name = "Async DSSS pool at 415.1-B-1, 2.8 GHz: 9 tracking and the search, 1 thread"
 unit = "sample"
 definition = "Nine emitters held by nine of the ten receivers and the tenth idle, so the one search runs every period, on 1 thread: the AsyncDsssPool at the CCSDS 415.1-B-1 specification point (docs/design/async-dsss-receiver.md §1), a 1,023-chip Gold code at 4.091 Mcps (a 2.8 GHz carrier times 31/21216), 3,000 sym/s, fed 11 MSa/s directly, plus or minus 1,500 Hz, the residual's 11 Hz/s rate bound (R_env, the design page's §1.8; v0.85.0 and earlier releases measured these rows at a 400 Hz/s bound, a shallower search), a 275-symbol code-only window, 4 dB Es/N0; emitters from the library's continuous DSSS synth with PRBS data and a 275-symbol data-free block opening every 1,000-symbol frame, each through a RateConverter and a DopplerChannel, 311 Hz apart from -1,335 Hz to +1,154 Hz, holding their Doppler, 98.5 chips apart, plus AWGN; one push is the pool's own dwell, timed only in steady state (each emitter held by its own receiver, nothing released, one settled push after lock skipped, the search fed every period); throughput counts input samples."
+samples = 1
+
+["c:async_dsss_pool::push[415.1,2.8GHz,K=0,n=1,threads=1]"]
+name = "Async DSSS pool at 415.1-B-1, 2.8 GHz: one receiver searching noise, 1 thread"
+unit = "sample"
+definition = "One receiver, searching on noise alone and no emitter, on 1 thread: the AsyncDsssPool at the CCSDS 415.1-B-1 specification point (docs/design/async-dsss-receiver.md section 1): a 1,023-chip Gold code at 4.091 Mcps (a 2.8 GHz carrier times 31/21216), 3,000 sym/s, 4 dB Es/N0, fed 11 MSa/s in, plus or minus 1,500 Hz, the residual's 11 Hz/s rate bound. The search runs every period; one push is the pool's own dwell. The real-time ratio is against the 11 MSa/s input."
+samples = 1
+
+["c:async_dsss_pool::push[415.1,2.8GHz,K=9,threads=4]"]
+name = "Async DSSS pool at 415.1-B-1, 2.8 GHz: 9 tracking and the search, 4 threads"
+unit = "sample"
+definition = "Nine emitters held by nine of the ten receivers and the tenth idle, so the one search runs every period, on 4 threads: the AsyncDsssPool at the CCSDS 415.1-B-1 specification point (docs/design/async-dsss-receiver.md section 1): a 1,023-chip Gold code at 4.091 Mcps (a 2.8 GHz carrier times 31/21216), 3,000 sym/s, 4 dB Es/N0, fed 11 MSa/s in, plus or minus 1,500 Hz, the residual's 11 Hz/s rate bound. The search runs every period; one push is the pool's own dwell. The real-time ratio is against the 11 MSa/s input."
+samples = 1
+
+["c:async_dsss_pool::push[415.1,2.8GHz,K=9,threads=8]"]
+name = "Async DSSS pool at 415.1-B-1, 2.8 GHz: 9 tracking and the search, 8 threads"
+unit = "sample"
+definition = "Nine emitters held by nine of the ten receivers and the tenth idle, so the one search runs every period, on 8 threads: the AsyncDsssPool at the CCSDS 415.1-B-1 specification point (docs/design/async-dsss-receiver.md section 1): a 1,023-chip Gold code at 4.091 Mcps (a 2.8 GHz carrier times 31/21216), 3,000 sym/s, 4 dB Es/N0, fed 11 MSa/s in, plus or minus 1,500 Hz, the residual's 11 Hz/s rate bound. The search runs every period; one push is the pool's own dwell. The real-time ratio is against the 11 MSa/s input."
+samples = 1
+
+["c:async_dsss_pool::push[415.1,2.8GHz,K=10,no-search,threads=1]"]
+name = "Async DSSS pool at 415.1-B-1, 2.8 GHz: 10 tracking, no search, 1 thread"
+unit = "sample"
+definition = "All ten receivers held by ten emitters, so no receiver is idle and the search does NOT run, by design: a holding cost, not a search cost. On 1 thread: the AsyncDsssPool at the CCSDS 415.1-B-1 specification point (docs/design/async-dsss-receiver.md section 1): a 1,023-chip Gold code at 4.091 Mcps (a 2.8 GHz carrier times 31/21216), 3,000 sym/s, 4 dB Es/N0, fed 11 MSa/s in, plus or minus 1,500 Hz, the residual's 11 Hz/s rate bound. One push is the pool's own dwell; the real-time ratio is against the 11 MSa/s input."
 samples = 1
 
 ["c:async_dsss_pool::push[415.1,2.8GHz,K=9,threads=16]"]
@@ -1889,3 +1937,101 @@ name = "Feedforward symbol-timing estimate, from Python"
 unit = "sample"
 definition = "SymbolTimingEstimator.estimate on a 65,536-sample block at 4 samples per symbol, per input sample."
 samples = 1
+
+["py:async_dsss_pool::test_bench_push[2.2GHz-K=0,n=1,threads=1]"]
+name = "Async DSSS pool at 415.1-B-1, 2.2GHz: one receiver searching noise alone, 1 thread, from Python"
+unit = "call"
+definition = "The Python face of push[415.1,2.2GHz,K=0,n=1,threads=1] (its C row): One pool of one receiver fed noise alone; every push is one dwell of coherent_bins code periods, and the receiver stays idle, the search runs every period fed. The Python face of the C row; the same steady state, the search's period count checked against the periods fed."
+domain = "sample"
+count = 504092
+
+["py:async_dsss_pool::test_bench_push[2.2GHz-K=9,threads=1]"]
+name = "Async DSSS pool at 415.1-B-1, 2.2GHz: ten receivers, nine held, the search running, 1 thread, from Python"
+unit = "call"
+definition = "The Python face of push[415.1,2.2GHz,K=9,threads=1] (its C row): One pool of ten receivers, nine held by nine emitters and the tenth idle so the search runs every period fed, on 1 thread; one push is one dwell. The Python face of the C row, same steady state: every emitter held by one receiver, nothing released, the search count equal to the periods fed."
+domain = "sample"
+count = 504092
+
+["py:async_dsss_pool::test_bench_push[2.2GHz-K=9,threads=4]"]
+name = "Async DSSS pool at 415.1-B-1, 2.2GHz: ten receivers, nine held, the search running, 4 threads, from Python"
+unit = "call"
+definition = "The Python face of push[415.1,2.2GHz,K=9,threads=4] (its C row): As the 1-thread row, with the pool's workers set to 4. The Python face of the C row; same steady state and the same search count rule."
+domain = "sample"
+count = 504092
+
+["py:async_dsss_pool::test_bench_push[2.2GHz-K=9,threads=8]"]
+name = "Async DSSS pool at 415.1-B-1, 2.2GHz: ten receivers, nine held, the search running, 8 threads, from Python"
+unit = "call"
+definition = "The Python face of push[415.1,2.2GHz,K=9,threads=8] (its C row): As the 1-thread row, with the pool's workers set to 8. The Python face of the C row; same steady state and the same search count rule."
+domain = "sample"
+count = 504092
+
+["py:async_dsss_pool::test_bench_push[2.2GHz-K=10,no-search,threads=1]"]
+name = "Async DSSS pool at 415.1-B-1, 2.2GHz: ten receivers, all ten held, no search, 1 thread, from Python"
+unit = "call"
+definition = "The Python face of push[415.1,2.2GHz,K=10,no-search,threads=1] (its C row): One pool of ten receivers with all ten held by ten emitters, so no receiver is idle and the search does not run, by design; one push is one dwell on 1 thread. The Python face of the C row: the steady state holds the search count at 0 push after push."
+domain = "sample"
+count = 504092
+
+["py:async_dsss_pool::test_bench_push[2.8GHz-K=0,n=1,threads=1]"]
+name = "Async DSSS pool at 415.1-B-1, 2.8GHz: one receiver searching noise alone, 1 thread, from Python"
+unit = "call"
+definition = "The Python face of push[415.1,2.8GHz,K=0,n=1,threads=1] (its C row): One pool of one receiver fed noise alone; every push is one dwell of coherent_bins code periods, and the receiver stays idle, the search runs every period fed. The Python face of the C row; the same steady state, the search's period count checked against the periods fed."
+domain = "sample"
+count = 495091
+
+["py:async_dsss_pool::test_bench_push[2.8GHz-K=9,threads=1]"]
+name = "Async DSSS pool at 415.1-B-1, 2.8GHz: ten receivers, nine held, the search running, 1 thread, from Python"
+unit = "call"
+definition = "The Python face of push[415.1,2.8GHz,K=9,threads=1] (its C row): One pool of ten receivers, nine held by nine emitters and the tenth idle so the search runs every period fed, on 1 thread; one push is one dwell. The Python face of the C row, same steady state: every emitter held by one receiver, nothing released, the search count equal to the periods fed."
+domain = "sample"
+count = 495091
+
+["py:async_dsss_pool::test_bench_push[2.8GHz-K=9,threads=4]"]
+name = "Async DSSS pool at 415.1-B-1, 2.8GHz: ten receivers, nine held, the search running, 4 threads, from Python"
+unit = "call"
+definition = "The Python face of push[415.1,2.8GHz,K=9,threads=4] (its C row): As the 1-thread row, with the pool's workers set to 4. The Python face of the C row; same steady state and the same search count rule."
+domain = "sample"
+count = 495091
+
+["py:async_dsss_pool::test_bench_push[2.8GHz-K=9,threads=8]"]
+name = "Async DSSS pool at 415.1-B-1, 2.8GHz: ten receivers, nine held, the search running, 8 threads, from Python"
+unit = "call"
+definition = "The Python face of push[415.1,2.8GHz,K=9,threads=8] (its C row): As the 1-thread row, with the pool's workers set to 8. The Python face of the C row; same steady state and the same search count rule."
+domain = "sample"
+count = 495091
+
+["py:async_dsss_pool::test_bench_push[2.8GHz-K=10,no-search,threads=1]"]
+name = "Async DSSS pool at 415.1-B-1, 2.8GHz: ten receivers, all ten held, no search, 1 thread, from Python"
+unit = "call"
+definition = "The Python face of push[415.1,2.8GHz,K=10,no-search,threads=1] (its C row): One pool of ten receivers with all ten held by ten emitters, so no receiver is idle and the search does not run, by design; one push is one dwell on 1 thread. The Python face of the C row: the steady state holds the search count at 0 push after push."
+domain = "sample"
+count = 495091
+
+["py:async_dsss_receiver::test_bench_steps_search[2.2GHz-threads=1]"]
+name = "Ccsds415Receiver at 415.1-B-1, 2.2GHz: searching noise, one thread, from Python"
+unit = "call"
+definition = "The Python face of steps[search,415.1,2.2GHz] (its C row): one dwell of noise, coherent_bins code periods at 11 MSa/s, through Ccsds415Receiver.steps() on one thread, every round searched. Refused unless the receiver is still searching after each round and took every block fed."
+domain = "sample"
+count = 504092
+
+["py:async_dsss_receiver::test_bench_steps_search[2.8GHz-threads=1]"]
+name = "Ccsds415Receiver at 415.1-B-1, 2.8GHz: searching noise, one thread, from Python"
+unit = "call"
+definition = "The Python face of steps[search,415.1,2.8GHz] (its C row): one dwell of noise, coherent_bins code periods at 11 MSa/s, through Ccsds415Receiver.steps() on one thread, every round searched. Refused unless the receiver is still searching after each round and took every block fed."
+domain = "sample"
+count = 495091
+
+["py:async_dsss_receiver::test_bench_steps_track[2.2GHz-threads=1]"]
+name = "Ccsds415Receiver at 415.1-B-1, 2.2GHz: tracking one emitter, one thread, from Python"
+unit = "call"
+definition = "The Python face of steps[track,415.1,2.2GHz] (its C row): one emitter 1 kHz off, held; the receiver locks on its own (bounded at 3 s, untimed), then 65,536-sample rounds are timed with both locks up and no state change, on one thread. Refused without a lock, or if it loses one."
+domain = "sample"
+count = 65536
+
+["py:async_dsss_receiver::test_bench_steps_track[2.8GHz-threads=1]"]
+name = "Ccsds415Receiver at 415.1-B-1, 2.8GHz: tracking one emitter, one thread, from Python"
+unit = "call"
+definition = "The Python face of steps[track,415.1,2.8GHz] (its C row): one emitter 1 kHz off, held; the receiver locks on its own (bounded at 3 s, untimed), then 65,536-sample rounds are timed with both locks up and no state change, on one thread. Refused without a lock, or if it loses one."
+domain = "sample"
+count = 65536

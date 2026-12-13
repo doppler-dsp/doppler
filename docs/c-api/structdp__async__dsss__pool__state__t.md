@@ -484,7 +484,7 @@ uint64_t dp_async_dsss_pool_state_t::search_periods;
 
 
 
-Periods the search was fed since create or reset: what one search cost. 
+Periods the search was fed since create or reset: what one search cost. It advances only while a receiver is idle (the search is fed then); with none idle it holds, so a pool of N receivers all holding a signal advances it by 0 each push. 
  
 
 

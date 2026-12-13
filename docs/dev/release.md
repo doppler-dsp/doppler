@@ -177,6 +177,11 @@ git add benchmarks/published docs/benchmarks.md benchmarks/
 git commit -m "docs: publish benchmarks for vX.Y.Z (<cpu>)"
 ```
 
+`make bench-preflight` and `make bench-publish` run on the declared bench
+interpreter (`[bench] python` in `benchmarks/machines.toml`), not the dev one.
+Each refuses a `.venv` built on another interpreter, and the refusal names the
+`UV_PYTHON` that rebuilds it.
+
 `make bench-docs` refuses until every row the new set publishes has a
 label in `benchmarks/labels.toml` or a line in `benchmarks/.labels-exempt`
 (the label gate, #2372), and each refusal says what to do. Two kinds are

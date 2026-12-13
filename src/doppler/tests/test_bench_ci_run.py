@@ -648,7 +648,7 @@ def test_ci_bench_refuses_without_a_version():
     res = subprocess.run(
         ["make", "-s", "ci-bench-interleaved"],
         cwd=REPO,
-        env=nested_make_env(),
+        env=nested_make_env("VERSION"),
         capture_output=True,
         text=True,
         check=False,
@@ -766,7 +766,13 @@ def test_the_interleaver_names_its_worktree_build_in_the_refusal():
     ]
     assert calls, "bench_interleaved no longer calls compiler_refusal"
     for call in calls:
-        assert any(k.arg == "build_dir" for k in call.keywords), ast.dump(call)
+        values = {
+            k.arg: k.value for k in call.keywords if k.arg == "build_dir"
+        }
+        assert set(values) == {"build_dir"}, ast.dump(call)
+        value = values["build_dir"]
+        assert isinstance(value, ast.Name), ast.dump(call)
+        assert value.id == "WORKTREE_BUILD_DIR", ast.dump(call)
 
 
 def test_the_flavour_readers_are_one_function():
@@ -839,3 +845,81 @@ def test_doctests_leave_the_environment_as_they_found(monkeypatch):
     before = dict(os.environ)
     doctest.testmod(bi, verbose=False)
     assert dict(os.environ) == before
+
+
+def test_a_readable_profile_file_wins_over_the_environment(
+    monkeypatch, tmp_path
+):
+    """The file decides when it is readable; the environment is the fallback.
+
+    A host that can read its own profile must not be overridden by a value
+    sent in through BENCH_PLATFORM_PROFILE: the file says powersave, the
+    environment says performance, and the value and the refusal both come
+    from the file (#3709). Swapping the order to environment-first makes this
+    red.
+    """
+    report = _load("bench_report")
+    prof = tmp_path / "platform_profile"
+    prof.write_text("powersave\n", encoding="utf-8")
+    (tmp_path / "loadavg").write_text("0.10 0 0 1/1 1\n", encoding="utf-8")
+    monkeypatch.setattr(report, "PROFILE_PATH", str(prof))
+    monkeypatch.setenv("BENCH_PLATFORM_PROFILE", "performance")
+    assert report.platform_profile() == "powersave"
+    problems = report.machine_not_ready(
+        cpu_sysfs=str(tmp_path / "cpu"),
+        profile_path=str(prof),
+        loadavg_path=str(tmp_path / "loadavg"),
+    )
+    assert any("platform profile is powersave" in p for p in problems), (
+        problems
+    )
+
+
+def test_a_successful_build_keeps_every_worktree(monkeypatch, tmp_path):
+    """Removal happens on an exception only: a good run keeps its trees.
+
+    Moving the removal into a ``finally`` would delete the worktrees the
+    measurement needs, and this test is the one that sees it (#3709).
+    """
+    bi = _load("bench_interleaved")
+    paths = {b: str(tmp_path / b) for b in bi.BUILD_ARGS}
+    removed = []
+    monkeypatch.setattr(
+        bi,
+        "setup_worktree",
+        lambda build, commit, wt=None, **kw: paths[build],
+    )
+    monkeypatch.setattr(
+        bi,
+        "_run",
+        lambda cmd, cwd, **kw: (
+            removed.append(cmd),
+            SimpleNamespace(returncode=0, stdout="", stderr=""),
+        )[1],
+    )
+    wts, _seconds = bi.build_worktrees("HEAD")
+    assert wts == paths
+    assert removed == [], removed
+
+
+def test_main_builds_through_build_worktrees():
+    """``main`` takes its worktrees from build_worktrees, not an inline loop.
+
+    The inline loop had no cleanup on an exception; a revert to it would
+    leave a refused run's finished tree on disk, and only this AST check
+    fails in that case.
+    """
+    tree = ast.parse(
+        (SCRIPTS / "bench_interleaved.py").read_text(encoding="utf-8")
+    )
+    main = next(
+        n
+        for n in tree.body
+        if isinstance(n, ast.FunctionDef) and n.name == "main"
+    )
+    called = {
+        n.func.id
+        for n in ast.walk(main)
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
+    }
+    assert "build_worktrees" in called, sorted(called)

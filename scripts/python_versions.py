@@ -221,8 +221,8 @@ def bench(machines: Path, venv: Path | None) -> tuple[str | None, str | None]:
     """The interpreter the bench targets run on, and a refusal if any.
 
     The value is `[bench] python` in benchmarks/machines.toml, the one home
-    for it: the four gated bench targets (`bench`, `bench-interleaved`,
-    `bench-ab`, `bench-levels`) derive UV_PYTHON from here, and no other
+    for it: the gated bench targets (the ones named by BENCH_GOALS in the
+    Makefile) derive UV_PYTHON from here, and no other
     target does (`--dev` stays the newest supported). Three of them stop on
     the refusal through the `bench-interpreter` prerequisite; bench-interleaved
     runs the same check inside its recipe. A venv already on

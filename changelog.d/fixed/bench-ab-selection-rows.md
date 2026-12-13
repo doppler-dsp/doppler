@@ -1,1 +1,0 @@
-- **`make bench-ab GROUP=` and `ROW=` judge only that selection's rows.** Before, a mixed group's pass returned the whole Python pass, so the exit code and `CONFIRM=` covered rows the group does not own ([#3663](https://github.com/doppler-dsp/doppler/issues/3663)).

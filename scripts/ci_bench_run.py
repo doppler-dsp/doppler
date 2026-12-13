@@ -4,7 +4,9 @@
 This is the host side of a container bench run, and its order is the point:
 
 1. remove the previous run's ``.rc`` and its ``.tmp``, so a watcher can never
-   read a stale ``0``;
+   read a stale ``0``; and remove the bench venv that a previous container left
+   (``container_venv``), because its interpreter lives in that container's
+   ``/tmp`` and is gone, so the next run would read it as broken;
 2. fetch ``origin`` on the host, because the container has no git
    credentials, then create the ccache directory the container mounts;
 3. run the command (``make ci-run ...``), and write its exit code to the
@@ -44,6 +46,7 @@ True
 """
 
 import os
+import shutil
 import subprocess
 import sys
 
@@ -69,6 +72,28 @@ def _call(argv):
         return 127
 
 
+def container_venv(rc_path):
+    """The bench venv a container run builds, from where its ``.rc`` sits.
+
+    The ``.rc`` is ``$(CI_BUILD_DIR)/bench-runs/<version>.rc``, and the
+    container's ``UV_PROJECT_ENVIRONMENT`` is ``/w/$(CI_BUILD_DIR)/.venv``, so
+    the venv is the ``.venv`` beside ``bench-runs``. Its ``bin/python`` links
+    into the container's ``/tmp`` (the uv Python install, kept out of the bind
+    mount for #3589), which is gone when that container exits. A venv left by
+    one container is therefore never a working one for the next, and it is
+    removed before each run rather than trusted.
+
+    Examples
+    --------
+    >>> rc = os.path.join("build-ci", "bench-runs", "9.9.9.rc")
+    >>> venv = container_venv(rc)
+    >>> os.path.basename(os.path.dirname(venv)), os.path.basename(venv)
+    ('build-ci', '.venv')
+    """
+    build_dir = os.path.dirname(os.path.dirname(os.path.abspath(rc_path)))
+    return os.path.join(build_dir, ".venv")
+
+
 def run_command(rc_path, command, fetch=GIT_FETCH):
     """Fetch, run ``command``, and write its exit code to ``rc_path``.
 
@@ -77,7 +102,8 @@ def run_command(rc_path, command, fetch=GIT_FETCH):
     rc_path : str
         Where the exit code goes, as one line of decimal digits. Any
         existing file there, and its ``.tmp``, is removed before anything
-        else runs.
+        else runs, and so is the bench venv beside ``bench-runs``
+        (``container_venv``).
     command : list of str
         The container run, e.g. ``["make", "ci-run", ...]``.
     fetch : list of str, optional
@@ -92,6 +118,9 @@ def run_command(rc_path, command, fetch=GIT_FETCH):
     for stale in (rc_path, rc_path + ".tmp"):
         if os.path.exists(stale):
             os.remove(stale)
+    # ignore_errors: a venv that cannot be removed is left for the gate, which
+    # refuses it by name; it is not a reason to skip the outer code.
+    shutil.rmtree(container_venv(rc_path), ignore_errors=True)
     os.makedirs(os.path.dirname(os.path.abspath(rc_path)), exist_ok=True)
     code = _call(list(fetch))
     if code:

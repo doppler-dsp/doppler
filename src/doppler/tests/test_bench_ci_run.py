@@ -923,3 +923,34 @@ def test_main_builds_through_build_worktrees():
         if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
     }
     assert "build_worktrees" in called, sorted(called)
+
+
+def test_a_run_starts_without_the_venv_a_previous_container_left(
+    tmp_path, monkeypatch
+):
+    """The bench venv beside ``bench-runs`` is gone before the fetch runs.
+
+    A venv's ``bin/python`` links into the container's ``/tmp``, which the
+    container took with it when it exited. The next run would read that venv
+    as broken, and the gate then refused it on a fallback interpreter; so the
+    host removes it at the start of every ci-bench run, and the run rebuilds
+    it on the declared interpreter (#3709). Removal is by the rc's own build
+    directory, and the outer code is still written.
+    """
+    ci = _load("ci_bench_run")
+    build = tmp_path / "build-ci"
+    venv_bin = build / ".venv" / "bin"
+    venv_bin.mkdir(parents=True)
+    (venv_bin / "python").write_text("#!/bin/sh\n", encoding="utf-8")
+    rc = build / "bench-runs" / "9.9.9.rc"
+    seen = {}
+
+    def stub_call(argv):
+        seen["venv_during_fetch"] = (build / ".venv").exists()
+        return 0
+
+    monkeypatch.setattr(ci, "_call", stub_call)
+    assert ci.run_command(str(rc), ["command"], fetch=["fetch-stub"]) == 0
+    assert seen == {"venv_during_fetch": False}, seen
+    assert rc.read_text(encoding="utf-8") == "0\n"
+    assert ci.container_venv(str(rc)) == str(build / ".venv")

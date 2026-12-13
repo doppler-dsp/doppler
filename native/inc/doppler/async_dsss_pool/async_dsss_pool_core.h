@@ -226,7 +226,12 @@ extern "C"
     bool     searching;    /**< Whether the search was fed the last period:
                                 it restarts when it resumes.            */
     uint64_t search_periods; /**< Periods the search was fed since create
-                                  or reset: what one search cost.       */
+                                  or reset: what one search cost. It
+                                  advances only while a receiver is idle
+                                  (the search is fed then); with none
+                                  idle it holds, so a pool of N receivers
+                                  all holding a signal advances it by 0
+                                  each push.                              */
     dp_pool_t *workers; /**< NULL when one thread: push() runs serially. */
     int        threads; /**< Workers asked for; 0 = the online cores. */
     float _Complex *sym_buf; /**< n_receivers rows of sym_cap symbols. */

@@ -2612,12 +2612,13 @@ candidates are doppler#3263.
 
 ## 9. What it costs
 
-**No row here is at the 415.1-B-1 point.** Every cost below is measured at
-the 5 Mcps or the 3.069 Mcps point; neither the receiver nor the pool has a
-benchmark row at the specification point.
+**The rows below are the record's, at the 5 Mcps point.** The bench no longer
+times that point: #3737 retired its rows, and the benchmarks page
+(docs/benchmarks.md) shows the 415.1-B-1 set (one receiver and the pool, at
+2.2 and 2.8 GHz) from the next published set on.
 
-**The pinned bench** (`native/benchmarks/async_dsss_pool/bench_async_dsss_pool_core.c`, the
-`async_dsss_pool::push[...]` rows): the 5 Mcps point (§5) at 11 MSa/s
+**The pool bench the record took** (`native/benchmarks/async_dsss_pool/bench_async_dsss_pool_core.c`,
+its `async_dsss_pool::push[...]` rows, retired by #3737): the 5 Mcps point (§5) at 11 MSa/s
 through the front end, D = 150, noise alone so every receiver is idle and
 the controller searches, one push a total dwell. ns an input sample, with a search in every receiver
 ("before", record §9.3) and with the controller's one search ("now",

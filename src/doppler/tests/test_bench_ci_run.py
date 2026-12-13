@@ -31,7 +31,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from doppler.tests._platform import posix_only
+from doppler.tests._platform import WINDOWS, posix_only
 from doppler.tests._repo import nested_make_env, repo_root
 
 REPO = repo_root()
@@ -1181,12 +1181,19 @@ def _make_list(name):
         assert r.returncode == 0, r.stderr
         lines = [x for x in r.stdout.splitlines() if x.startswith("LIST=")]
         assert lines, r.stdout
-        return lines[0][len("LIST=") :].split()
+        names = lines[0][len("LIST=") :].split()
+        # A probe that silently prints nothing would empty the negative
+        # control without failing it, so an empty list is a refusal here.
+        assert names, f"the Makefile's {name} is empty: {r.stdout!r}"
+        return names
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
 
 
-_GATED = _make_list("BENCH_GATED_GOALS")
+# Read only where the tests that use it run: on Windows make is absent or
+# its $(shell) lines fail, and the module is collected there too. An empty
+# list makes pytest report the parametrized tests as skipped.
+_GATED = [] if WINDOWS else _make_list("BENCH_GATED_GOALS")
 
 
 @make_only

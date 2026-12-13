@@ -1,4 +1,4 @@
-"""lo_demo.py — smoke test for LO examples from docs/examples/python-lo.md."""
+"""lo_demo.py — smoke test for LO examples from docs/gallery/lo.md."""
 
 # --8<-- [start:quarter_rate]
 import numpy as np

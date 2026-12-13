@@ -15,8 +15,8 @@ A page whose subject is a C API instead carries a compiled-and-run `c` fence
 and points at its demo under
 [`native/examples/`](https://github.com/doppler-dsp/doppler/tree/v0.89.0/native/examples).
 
-Looking for a runnable script that isn't a rendered walkthrough — LO, NCO,
-FFT, ring buffers, the C API reference programs, or the NATS streaming demo?
-Those live on the [Examples](../examples/index.md) page instead.
+The building blocks have pages here too, without a figure: [LO](lo.md),
+[NCO](nco.md), [FFT](fft.md), [Ring Buffers](ring-buffers.md), the
+[C examples](c-examples.md) and the NATS [streaming](streaming.md) demo.
 
 Every gallery page is listed in the navigation under **Gallery**.

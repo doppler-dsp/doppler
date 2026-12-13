@@ -6648,7 +6648,7 @@ carries a message, a file or stdin across as many frames as it takes.
     conversion, the single-threaded surface, 16-bit I/Q as a record, every
     refusal, stopping a blocked `wait()`, the element-typed face, and a
     file-backed ring. Each checks its own results, and
-    [Ring Buffers](docs/examples/python-buffers.md) is built from their
+    [Ring Buffers](docs/gallery/ring-buffers.md) is built from their
     regions, so the page is what was executed.
 
 - **The ring buffer gains its non-blocking surface:** `dp_*_peek`
@@ -6664,7 +6664,7 @@ carries a message, a file or stdin across as many frames as it takes.
     `F32Buffer` / `F64Buffer` / `I16Buffer`. A single-threaded caller could
     not use the ring at all: `wait` deadlocks it. ~174 ns per 1024-sample
     frame against ~240 ns for `write`+`wait`. See
-    [Ring Buffers](docs/examples/python-buffers.md)
+    [Ring Buffers](docs/gallery/ring-buffers.md)
     ([#1427](https://github.com/doppler-dsp/doppler/issues/1427)).
 
 ### Changed

@@ -20,7 +20,7 @@ on:
       # it extracts from and the scripts they include. test_docs_walk_plan.py
       # holds this list to that output.
       - docs/example-projects/consumer.md
-      - docs/examples/c.md
+      - docs/gallery/c-examples.md
       - docs/gallery/delay-doppler.md
       - docs/install/c.md
       - docs/install/docker.md

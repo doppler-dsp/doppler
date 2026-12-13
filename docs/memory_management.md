@@ -402,7 +402,7 @@ buf.consume(256)            # ...then release the slots to the producer
 ```
 
 Copy the view if you need the data to outlive the `consume(n)` call. See
-[Ring Buffers](examples/python-buffers.md) for the full producer/consumer
+[Ring Buffers](gallery/ring-buffers.md) for the full producer/consumer
 pattern.
 
 ______________________________________________________________________

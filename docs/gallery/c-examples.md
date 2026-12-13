@@ -576,7 +576,7 @@ make build
 For the frame side of the same API — building a `wfm_frame_desc_t` and
 pointing `wfm_source_t.frame` at it, so a layout no flag spells reaches the
 samples — see
-[A Frame You Built, Generated](../gallery/wfmgen-carried-frame.md) and its
+[A Frame You Built, Generated](wfmgen-carried-frame.md) and its
 demo, `native/examples/wfmgen_frame_demo.c`.
 
 ### A burst waveform end to end

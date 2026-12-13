@@ -1,6 +1,6 @@
 """fft_demo.py — smoke test for FFT examples.
 
-From docs/examples/python-fft.md.
+From docs/gallery/fft.md.
 """
 
 import numpy as np

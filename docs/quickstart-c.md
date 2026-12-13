@@ -87,9 +87,9 @@ If you move the binary off this machine, or delete the prefix, set
 
 ## Next steps
 
-- [C Examples](examples/c.md) — worked, runnable C programs for every
+- [C Examples](gallery/c-examples.md) — worked, runnable C programs for every
     major subsystem
-- [Streaming Examples](examples/streaming.md) — the NATS PUB/SUB wire
+- [Streaming Examples](gallery/streaming.md) — the NATS PUB/SUB wire
     layer in C and Python
 - [C API Reference](c-api/index.md) — every header, generated from the
     Doxygen source

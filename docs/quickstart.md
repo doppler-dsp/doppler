@@ -385,7 +385,7 @@ ______________________________________________________________________
 ## Next steps
 
 - [Architecture](architecture.md) — design overview and layer diagram
-- [Examples](examples/index.md): [C](examples/c.md) · [Streaming](examples/streaming.md)
+- [Gallery](gallery/index.md): [C examples](gallery/c-examples.md) · [Streaming](gallery/streaming.md)
 - [API reference](c-api/files.md) — full C and Python API docs
 - [Waveform Generator (wfmgen)](guide/wfmgen/index.md) — scenes, BLUE/SigMF,
     NATS streaming, and the Plan sweep cache

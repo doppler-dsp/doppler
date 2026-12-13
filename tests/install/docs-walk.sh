@@ -110,16 +110,16 @@ emit_clone() {
     grep -q 'build-apt-deps.sh:install"' "$REPO/docs/install/source.md" \
         || die "docs/install/source.md no longer includes build-apt-deps.sh:install"
     echo "bash $REPO/tests/install/build-apt-deps.sh"
-    echo "# --- docs/examples/c.md: clone, then build and run a C example"
+    echo "# --- docs/gallery/c-examples.md: clone, then build and run a C example"
     local c
-    c="$(fenced_lines docs/examples/c.md '^## ' '^git clone' '^git clone --branch v[0-9.]+ ')"
+    c="$(fenced_lines docs/gallery/c-examples.md '^## ' '^git clone' '^git clone --branch v[0-9.]+ ')"
     if [ "$MODE" = candidate ]; then
         # The one substitution: the pinned tag does not carry this tree, so the
         # URL becomes the repo (cloned into `doppler`, as the URL's name would).
         c="$(sed -E "s# --branch v[0-9.]+##; s#https://github.com/doppler-dsp/doppler#$REPO doppler#" <<<"$c")"
     fi
     printf '%s\n' "$c"
-    fenced_lines docs/examples/c.md '^## Halfband' '^make build' '^(make build|\./build/)'
+    fenced_lines docs/gallery/c-examples.md '^## Halfband' '^make build' '^(make build|\./build/)'
 }
 
 emit_deb() {

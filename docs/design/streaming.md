@@ -16,7 +16,7 @@ page to read before writing a receiver that is not doppler's own.
 - Calling the API: [Python Streaming API][doppler.stream] and
     [`native/inc/doppler/stream/stream.h`](../c-api/stream_8h.md)
 - Runnable both-sides walk-throughs, network topologies, troubleshooting:
-    [Streaming examples](../examples/streaming.md)
+    [Streaming examples](../gallery/streaming.md)
 - The telemetry payload that rides the same envelope:
     [Telemetry](telemetry.md)
 

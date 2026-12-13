@@ -140,4 +140,4 @@ buf.dropped                                         # 1 refused, none lost
 
 The full walk through every refusal is
 [`src/doppler/examples/ring_refusals_demo.py`](https://github.com/doppler-dsp/doppler/blob/v0.89.0/src/doppler/examples/ring_refusals_demo.py); the rest of the suite is indexed
-on [Ring Buffers](../examples/python-buffers.md).
+on [Ring Buffers](../gallery/ring-buffers.md).

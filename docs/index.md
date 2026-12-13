@@ -42,7 +42,7 @@ implementation, no divergence, full SIMD throughput from any language.
 **New here?** Start with [Start Here](start-here.md) — a one-page map from
 "what are you trying to do" to the right doc.
 
-**Navigate** — [Python Quick Start](quickstart.md) · [Architecture](architecture.md) · [Gallery](gallery/index.md) · [Examples](examples/index.md) · [Guides](guide/index.md) · [Waveform Generator](guide/wfmgen/index.md) · [Design](design/index.md) · [Contributing](dev/index.md)
+**Navigate** — [Python Quick Start](quickstart.md) · [Architecture](architecture.md) · [Gallery](gallery/index.md) · [Guides](guide/index.md) · [Waveform Generator](guide/wfmgen/index.md) · [Design](design/index.md) · [Contributing](dev/index.md)
 
 **API Reference** — [Full Python + C API index](api/index.md)
 

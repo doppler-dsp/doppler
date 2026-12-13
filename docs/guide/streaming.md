@@ -20,7 +20,7 @@ Source:
 [`src/doppler/stream/__init__.py`](https://github.com/doppler-dsp/doppler/blob/v0.89.0/src/doppler/stream/__init__.py)
 
 For the C side and a runnable end-to-end walk-through, see the
-[Streaming examples](../examples/streaming.md).
+[Streaming examples](../gallery/streaming.md).
 
 ## Socket patterns
 

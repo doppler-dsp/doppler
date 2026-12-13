@@ -137,5 +137,5 @@ python -m doppler.examples.telemetry_fanin_demo   # → telemetry_fanin_demo.png
 See the [telemetry API](../guide/telemetry.md) for the probe
 tables and record layout, [Lock Detection](lockdet.md) for the
 verify-counted decisions the `rx.car.locked` / `code0.locked` traces come
-from, and [Streaming](../examples/streaming.md) for the NATS wire layer
+from, and [Streaming](streaming.md) for the NATS wire layer
 itself.

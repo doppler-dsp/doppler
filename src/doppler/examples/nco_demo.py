@@ -1,6 +1,6 @@
 """nco_demo.py — smoke test for NCO examples.
 
-From docs/examples/python-nco.md.
+From docs/gallery/nco.md.
 """
 
 import numpy as np

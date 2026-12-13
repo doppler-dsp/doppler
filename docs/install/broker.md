@@ -80,7 +80,7 @@ sent in its first moments.
 ## Where it is used
 
 - the [Python quick start](../quickstart.md#streaming) and the
-    [C streaming examples](../examples/streaming.md);
+    [C streaming examples](../gallery/streaming.md);
 - [`wfmgen --output nats://…`](../guide/wfm-io/writing.md) and the
     [real-time guide](../guide/timing.md);
 - [`doppler-specan --source socket`](../specan/index.md);

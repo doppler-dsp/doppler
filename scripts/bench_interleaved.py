@@ -622,10 +622,16 @@ def build_worktrees(commit):
 
     Returns ``(wts, seconds)``: the worktree of each flavour in
     ``BUILD_ARGS``, and how long each build took. If any build stops the run
-    (a failed ``make pyext``, a refused flavour, an interrupt), every worktree
-    already built is removed before the exception goes on, so a refused run
-    leaves no half-built tree behind (#3709). A build's own worktree is
-    removed by ``setup_worktree`` when that build fails.
+    with an exception (a failed ``make pyext``, a refused flavour, a Ctrl-C
+    that lands between two builds), every worktree already built is removed
+    before the exception goes on, so a refused run leaves no finished tree
+    behind (#3709).
+
+    What is NOT removed: the worktree of a build still running when an
+    interrupt arrives. It is not in ``wts`` yet, and ``setup_worktree`` cleans
+    up only when its ``make pyext`` exits non-zero, not when it is
+    interrupted. That one worktree stays on disk; remove it with
+    ``git worktree remove --force <path>``.
 
     Examples
     --------

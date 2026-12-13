@@ -172,12 +172,15 @@ CMAKE       := cmake
 # its own command line as well, since make before 4.4 does not export to
 # $(shell).
 # A gated bench goal takes the declared interpreter first, so a fresh clone's
-# probe creates .venv on it instead of the dev default. An off-patch .venv
+# probe creates .venv on it instead of the dev default. bench-preflight and
+# bench-publish are gated too: each runs `$(UV) run`, which creates .venv when
+# there is none, and the dev probe would create it on the newest classifier
+# (3.14, measured on box-b as build-ci/.venv on 3.14.8). An off-patch .venv
 # gives no value here and falls through to --dev, so the probe behaves as it
 # does for every other goal, and the refusal comes from bench-interpreter or
 # the bench-interleaved recipe.
 BENCH_GOALS := $(filter bench bench-interleaved bench-ab bench-levels \
-    bench-rx,$(MAKECMDGOALS))
+    bench-preflight bench-publish bench-rx,$(MAKECMDGOALS))
 ifeq ($(origin UV_PYTHON),undefined)
 UV_PYTHON := $(if $(BENCH_GOALS),$(shell python3 scripts/python_versions.py \
     --bench --venv "$(or $(UV_PROJECT_ENVIRONMENT),.venv)" 2>/dev/null))
@@ -188,21 +191,23 @@ endif
 endif
 export UV_PYTHON
 # The bench interpreter: benchmarks/machines.toml `[bench] python`, the one
-# declared home, read only by the four gated bench targets (bench,
-# bench-interleaved, bench-ab, bench-levels). Every other target keeps the
-# `--dev` probe, which keeps a supported venv on any interpreter. The four
-# gated targets share one `.venv`, so a `.venv` on another patch stops them
-# (`--bench` refuses it, never keeping it and never rebuilding it silently)
-# until it is removed and rebuilt; the other targets run on it unchanged.
-# bench-interpreter is the prerequisite of bench, bench-ab and bench-levels, so
-# their refusal stops the target before the recipe. bench-interleaved runs the
-# same check in its recipe (see there). The per-build gate (check_interpreters,
-# BENCH_PYTHON_CHANGE) is unchanged: it compares published sets with each
-# other, and this decides which interpreter a run uses.
+# declared home. It is read by the six gated bench targets: those named in
+# BENCH_GOALS below (bench, bench-interleaved, bench-ab, bench-levels,
+# bench-preflight, bench-publish). Every other target keeps the `--dev` probe,
+# which keeps a supported venv on any interpreter. The gated targets share one
+# `.venv`, so a `.venv` on another patch stops them (`--bench` refuses it,
+# never keeping it and never rebuilding it silently) until it is removed and
+# rebuilt; the other targets run on it unchanged. bench-interpreter is the
+# prerequisite of bench, bench-ab, bench-levels, bench-preflight and
+# bench-publish, so their refusal stops the target before the recipe.
+# bench-interleaved runs the same check in its recipe (see there). The
+# per-build gate (check_interpreters, BENCH_PYTHON_CHANGE) is unchanged: it
+# compares published sets with each other, and this decides which interpreter
+# a run uses.
 BENCH_UV_PYTHON = $(shell python3 scripts/python_versions.py --bench \
     --venv "$(or $(UV_PROJECT_ENVIRONMENT),.venv)" 2>/dev/null)
 
-bench-interpreter: ## (internal) Refuse a bench run on a venv off the declared interpreter
+bench-interpreter: ## (internal) Refuse a venv off the declared interpreter
 	@python3 scripts/python_versions.py --bench \
 	    --venv "$(or $(UV_PROJECT_ENVIRONMENT),.venv)" >/dev/null
 
@@ -210,8 +215,9 @@ bench-interpreter: ## (internal) Refuse a bench run on a venv off the declared i
 # same check inside the block that writes the .rc and the log, so a refused
 # launch leaves its exit code and its reason where the release's poll reads
 # them. As a prerequisite, the refusal would stop the target before either.
-bench bench-ab bench-levels: bench-interpreter
-bench bench-interleaved bench-ab bench-levels: export UV_PYTHON = $(BENCH_UV_PYTHON)
+bench bench-ab bench-levels bench-preflight bench-publish: bench-interpreter
+bench bench-interleaved bench-ab bench-levels bench-preflight bench-publish: \
+    export UV_PYTHON = $(BENCH_UV_PYTHON)
 _PY_UV_ENV := $(if $(UV_PYTHON),UV_PYTHON=$(UV_PYTHON) )
 _PY_UV := $(or $(UV),uv)
 ifneq ($(JUST_BUILDIT_PYTHON),)

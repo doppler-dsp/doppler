@@ -182,3 +182,104 @@ def test_the_refusal_names_the_uv_python_that_rebuilds_the_venv(
     )
     assert r.returncode == 1
     assert f"UV_PYTHON={declared}" in r.stderr, r.stderr
+
+
+_GUARDED_UV_RUN = (
+    "bench",
+    "bench-interleaved",
+    "bench-ab",
+    "bench-levels",
+    "bench-preflight",
+    "bench-publish",
+)
+
+
+@posix_only("runs the repo's make, whose recipes are POSIX shell")
+@pytest.mark.parametrize("goal", _GUARDED_UV_RUN)
+def test_a_guarded_target_resolves_the_declared_interpreter(
+    goal: str, tmp_path: Path
+) -> None:
+    """Through make, each guarded target's UV_PYTHON is the declared one.
+
+    The venv is absent, which is the case that creates one: the probe picks
+    the interpreter that ``uv run`` will create .venv on. The expected value
+    is ``python_versions.py --bench`` on the same path. Left out of
+    BENCH_GOALS, a goal falls to the dev probe and resolves 3.14, so a goal
+    dropped from the list is red here (#3709).
+
+    The make is nested under an outer make's environment, so MAKEFLAGS and
+    any UV_PYTHON or BUILD_DIR the caller exported are dropped first
+    (nested_make_env), or the outer value would be the one measured.
+    """
+    from doppler.tests._repo import nested_make_env
+
+    venv = tmp_path / "no-venv"
+    env = nested_make_env("UV_PYTHON", "UV_PROJECT_ENVIRONMENT", "BUILD_DIR")
+    env["UV_PROJECT_ENVIRONMENT"] = str(venv)
+    # The probe prints the value make resolves, and replaces the goal's recipe
+    # with one that prints what the recipe's environment carries: the export
+    # (target-specific UV_PYTHON) is what a child `uv run` reads. The ``+``
+    # prefix runs the line under -n.
+    probe = tmp_path / "probe.mk"
+    probe.write_text(
+        "$(info UV_PYTHON=$(UV_PYTHON))\n"
+        f"{goal}: ; +@echo EXPORTED=$$UV_PYTHON\n",
+        encoding="utf-8",
+    )
+    res = subprocess.run(
+        ["make", "-n", "-f", "Makefile", "-f", str(probe), goal],
+        cwd=REPO,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+
+    def _value(prefix: str) -> str:
+        return next(
+            line.split("=", 1)[1]
+            for line in res.stdout.splitlines()
+            if line.startswith(prefix + "=")
+        )
+
+    got = _value("UV_PYTHON")
+    exported = _value("EXPORTED")
+    assert exported == _value("UV_PYTHON"), (goal, exported)
+    # The expected value runs under the same python3 that make's $(shell)
+    # calls, with the same environment, so the test compares one thing.
+    want = subprocess.run(
+        ["python3", str(SCRIPT), "--bench", "--venv", str(venv)],
+        cwd=REPO,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    assert want == _declared(), (want, _declared())
+    assert got == want, f"make {goal} resolved {got}, declared {want}"
+
+
+@posix_only("runs the repo's make, whose recipes are POSIX shell")
+@pytest.mark.parametrize("goal", ("bench-preflight", "bench-publish"))
+def test_a_run_that_uv_creates_is_checked_before_its_recipe(
+    goal: str, tmp_path: Path
+) -> None:
+    """``bench-interpreter`` is a prerequisite of the two new gated targets.
+
+    Its check prints in a dry run. Without the prerequisite, an off-patch
+    .venv would reach ``uv run``, which rebuilds it on the declared patch
+    without saying so; the check is what refuses it first (#3709).
+    """
+    from doppler.tests._repo import nested_make_env
+
+    env = nested_make_env("UV_PYTHON", "UV_PROJECT_ENVIRONMENT", "BUILD_DIR")
+    env["UV_PROJECT_ENVIRONMENT"] = str(tmp_path / "no-venv")
+    res = subprocess.run(
+        ["make", "-n", goal],
+        cwd=REPO,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "python_versions.py --bench" in res.stdout, res.stdout

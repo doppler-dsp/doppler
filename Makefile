@@ -217,6 +217,10 @@ bench-interpreter: ## (internal) Refuse a venv off the declared interpreter
 # launch leaves its exit code and its reason where the release's poll reads
 # them. As a prerequisite, the refusal would stop the target before either.
 bench bench-ab bench-levels bench-preflight bench-publish: bench-interpreter
+# The gated recipes run on the declared interpreter even when the caller set
+# UV_PYTHON to another in the environment: the export replaces that value for
+# the recipe. test_bench_ci_run.py pins it, and fails with the export removed:
+# test_a_gated_recipe_sees_the_declared_interpreter_over_the_environment.
 bench bench-interleaved bench-ab bench-levels bench-preflight bench-publish: \
     export UV_PYTHON = $(BENCH_UV_PYTHON)
 _PY_UV_ENV := $(if $(UV_PYTHON),UV_PYTHON=$(UV_PYTHON) )

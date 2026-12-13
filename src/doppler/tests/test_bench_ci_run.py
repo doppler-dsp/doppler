@@ -21,6 +21,7 @@ import doctest
 import importlib
 import json
 import os
+import re
 import subprocess
 import sys
 from types import SimpleNamespace
@@ -958,3 +959,142 @@ def test_the_container_bench_venv_is_outside_the_checkout_mount():
     """
     out = _dry("ci-bench-interleaved", "VERSION=9.9.9")
     assert "UV_PROJECT_ENVIRONMENT=/tmp/doppler-bench-venv" in out, out
+
+
+def _bench_extra(tmp_path):
+    """The Makefile's CI_BENCH_EXTRA, as the wrapper hands it to ``ci-run``.
+
+    A probe makefile prints the variable after the Makefile is read, so the
+    value is the real one, not a copy of it. Each ``$`` is doubled again: the
+    value goes back in as a command-line variable, which make expands the way
+    the wrapper's own recipe expands it.
+    """
+    probe = tmp_path / "probe.mk"
+    probe.write_text(
+        "$(info BENCH_EXTRA=$(CI_BENCH_EXTRA))\n", encoding="utf-8"
+    )
+    r = subprocess.run(
+        [
+            "make",
+            "-n",
+            "-f",
+            "Makefile",
+            "-f",
+            str(probe),
+            "ci-bench-interleaved",
+            "VERSION=9.9.9",
+        ],
+        cwd=REPO,
+        env=nested_make_env("BUILD_DIR", "DOPPLER_BENCH_RUN_DIR"),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    line = next(
+        x for x in r.stdout.splitlines() if x.startswith("BENCH_EXTRA=")
+    )
+    return line[len("BENCH_EXTRA=") :].replace("$", "$$")
+
+
+def _ci_run_docker_line(tmp_path):
+    """The docker command ``ci-run`` prints, with the bench's extra flags.
+
+    ``make -n`` prints the recipe's text, so the line is read from the dry
+    run: from ``docker run`` to the bootstrap call after the image name.
+    """
+    r = subprocess.run(
+        [
+            "make",
+            "-n",
+            "ci-run",
+            "TARGET=lint",
+            f"CI_RUN_EXTRA={_bench_extra(tmp_path)}",
+        ],
+        cwd=REPO,
+        env=nested_make_env("BUILD_DIR", "DOPPLER_BENCH_RUN_DIR"),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    start = r.stdout.index("docker run")
+    end = r.stdout.index("sh scripts/ci-run-bootstrap.sh", start)
+    return r.stdout[start:end]
+
+
+@make_only
+def test_ci_run_puts_the_bench_extra_on_its_docker_line(tmp_path):
+    """The bench's extra flags reach ``ci-run``'s docker line, in order.
+
+    One check covers the host values the wrapper passes (the ccache mount,
+    its CCACHE_DIR and DOPPLER_FETCHED_ON_HOST) and the bench venv. The
+    wrapper's own line shows them only as text; the docker line is where they
+    must arrive. The checkout's UV_PROJECT_ENVIRONMENT (``/w/<build>/.venv``)
+    comes first on that line and the bench's ``/tmp`` venv after it: docker
+    keeps the last value of a repeated ``-e``, so the bench's venv is the one
+    the container sees.
+    """
+    line = _ci_run_docker_line(tmp_path)
+    for flag in (
+        "doppler-bench-ccache:/ccache",
+        "CCACHE_DIR=/ccache",
+        "DOPPLER_FETCHED_ON_HOST=1",
+    ):
+        assert flag in line, line
+    bench = "UV_PROJECT_ENVIRONMENT=/tmp/doppler-bench-venv"
+    checkout = re.search(r"UV_PROJECT_ENVIRONMENT=/w/\S+/\.venv", line)
+    assert checkout and bench in line, line
+    assert checkout.start() < line.index(bench), line
+
+
+@make_only
+def test_a_gated_recipe_sees_the_declared_interpreter_over_the_environment(
+    tmp_path,
+):
+    """A gated recipe runs on the declared interpreter, whatever was set.
+
+    The target-specific export of UV_PYTHON on bench-interleaved gives its
+    recipe the declared value. Here the caller names another patch in the
+    environment and there is no venv at the path, so nothing else would
+    choose the declared value: without the export the recipe sees the
+    caller's 3.12.1.
+
+    The recipe is replaced by a probe that prints what its shell sees; the
+    Makefile's own export and its global one are what is measured. A venv on
+    another patch is not a case here: the real recipe checks it before any
+    ``uv run``, so its value is never read.
+    """
+    declared = _load("python_versions").bench(
+        REPO / "benchmarks" / "machines.toml", None
+    )[0]
+    assert declared and declared != "3.12.1", declared
+    probe = tmp_path / "probe.mk"
+    probe.write_text(
+        'bench-interleaved:\n\t@echo "SEEN=[$$UV_PYTHON]"\n', encoding="utf-8"
+    )
+    env = nested_make_env(
+        "BUILD_DIR",
+        "DOPPLER_BENCH_RUN_DIR",
+        "UV_PYTHON",
+        "UV_PROJECT_ENVIRONMENT",
+    )
+    env["UV_PYTHON"] = "3.12.1"
+    env["UV_PROJECT_ENVIRONMENT"] = str(tmp_path / ".venv")
+    r = subprocess.run(
+        [
+            "make",
+            "-s",
+            "-f",
+            "Makefile",
+            "-f",
+            str(probe),
+            "PYTHON_EXECUTABLE=python3",
+            "bench-interleaved",
+        ],
+        cwd=REPO,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert r.returncode == 0, r.stderr
+    assert f"SEEN=[{declared}]" in r.stdout, r.stdout

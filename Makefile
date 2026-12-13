@@ -178,6 +178,10 @@ CMAKE       := cmake
 # An off-patch .venv gives no value here and falls through to --dev, so the
 # probe behaves as it does for every other goal, and the refusal comes from
 # bench-interpreter or the bench-interleaved recipe.
+# bench-ready, bench-env and bench-pin-check are not gated and not in this
+# list: none of them reads the interpreter, so giving them the declared one
+# would only build a venv they never use. They skip the probe below instead
+# (_NO_PY_GOALS), so a fresh clone's `make bench-ready` leaves no .venv.
 BENCH_GOALS := $(filter bench bench-interleaved bench-ab bench-levels \
     bench-preflight bench-publish bench-rx,$(MAKECMDGOALS))
 ifeq ($(origin UV_PYTHON),undefined)
@@ -225,9 +229,20 @@ bench bench-interleaved bench-ab bench-levels bench-preflight bench-publish: \
     export UV_PYTHON = $(BENCH_UV_PYTHON)
 _PY_UV_ENV := $(if $(UV_PYTHON),UV_PYTHON=$(UV_PYTHON) )
 _PY_UV := $(or $(UV),uv)
+# bench-ready, bench-env and bench-pin-check run no Python and no `uv run`,
+# and bench-env's nested make (bench-env-child) is one too. When they are the
+# only goals, the PYTHON_EXECUTABLE probe below is skipped: its `uv run` would
+# create .venv on the dev default for a goal that never reads it (#3709).
+# Measured on a fresh tree: each of these made a 3.14 .venv before this, and
+# none does now. Other goals still run the probe (#3305).
+_NO_PY_GOALS := bench-ready bench-env bench-env-child bench-pin-check
+_ONLY_NO_PY := $(and $(MAKECMDGOALS),$(if $(filter-out $(_NO_PY_GOALS),$(MAKECMDGOALS)),,1))
 ifneq ($(JUST_BUILDIT_PYTHON),)
 PYTHON_EXECUTABLE := $(JUST_BUILDIT_PYTHON)
 else ifeq ($(origin PYTHON_EXECUTABLE),undefined)
+ifeq ($(_ONLY_NO_PY),1)
+PYTHON_EXECUTABLE :=
+else
 ifeq ($(shell command -v $(_PY_UV) 2>/dev/null),)
 PYTHON_EXECUTABLE := $(shell command -v python3 2>/dev/null)
 else
@@ -242,6 +257,7 @@ PYTHON_EXECUTABLE :=
 _PY_ERROR := $(or $(shell out=$$($(_PY_UV_ENV)$(_PY_UV) run python \
     -c pass 2>&1 >/dev/null); printf '%s\n' "$$out" | grep -m1 '^error' \
     || printf '%s\n' "$$out" | head -n 1),`$(_PY_UV) run python` failed)
+endif
 endif
 endif
 endif

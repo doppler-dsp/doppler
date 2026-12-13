@@ -7,9 +7,9 @@ description: "A general OFDM modulator as a library object: a layout of symbol c
 !!! note "Status"
 
     The modulator on this page is built (`ofdm_core.h`, with its layout, its
-    state and its serialization); `wlan` is its first caller. Not built:
-    wfmgen's `ofdm` waveform type, the complex-envelope PAPR and the EVM of
-    an OFDM grid. "What exists, and what does not" says which is which. What is
+    state and its serialization). `wlan` and `cellular` are its callers, and
+    wfmgen's `ofdm` waveform type renders through them. Not built: the
+    complex-envelope PAPR and the EVM of an OFDM grid. "What exists, and what does not" says which is which. What is
     decided and what is open are at the end.
 
 The library gains an OFDM modulator: an object that turns constellation
@@ -19,8 +19,9 @@ dependency on [wfmgen](wfmgen.md) or on any receiver: a caller with
 constellation points and a layout has samples.
 
 The IEEE 802.11 OFDM PHYs, wfmgen's `ofdm` waveform type, and every other
-consumer are described on their own pages, as callers of this one. The first
-is [wlan](wlan.md).
+consumer are described on their own pages, as callers of this one:
+[wlan](wlan.md) for 802.11, and [cellular](cellular.md) for LTE and NR
+downlink carriers.
 
 ## Vocabulary
 
@@ -71,13 +72,13 @@ Each term is defined once here and used in this sense on this page and on
 
 ## 1. Who calls it
 
-| who                           | with what                                     | what they do with the answer                               |
-| ----------------------------- | --------------------------------------------- | ---------------------------------------------------------- |
-| A C application               | a layout and constellation points             | renders OFDM samples into its own buffer, no Python        |
-| A Python script               | `doppler.ofdm`: an `Ofdm` object and an array | renders a signal of any OFDM structure, no wfmgen running  |
-| A standard's preset           | a layout it built (802.11: [wlan](wlan.md))   | renders that standard's PPDUs through the same modulator   |
-| wfmgen                        | a layout, as an `ofdm` source's description   | a waveform type, summed with other sources in a scene      |
-| A future OFDM receiver's test | a layout declared once                        | scores demodulation against truth the generator also holds |
+| who                           | with what                                                                        | what they do with the answer                               |
+| ----------------------------- | -------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| A C application               | a layout and constellation points                                                | renders OFDM samples into its own buffer, no Python        |
+| A Python script               | `doppler.ofdm`: an `Ofdm` object and an array                                    | renders a signal of any OFDM structure, no wfmgen running  |
+| A standard's preset           | a layout it built (802.11: [wlan](wlan.md); LTE and NR: [cellular](cellular.md)) | renders that standard's signal through the same modulator  |
+| wfmgen                        | a layout, as an `ofdm` source's description                                      | a waveform type, summed with other sources in a scene      |
+| A future OFDM receiver's test | a layout declared once                                                           | scores demodulation against truth the generator also holds |
 
 The last row is the reason the generator comes first: the library has no OFDM
 receiver, and a receiver is measured against a generator that is already
@@ -206,7 +207,7 @@ only structure indexed by phase.
 
 **Every field is checked against its flavor.** A cell reads "fits" with what
 fills it, or names the generalization the cell forced into the struct. The
-standards' numbers are recalled, not read from any text; the HE, LTE and
+numbers in this table are recalled, not read from any text; the HE, LTE and
 DVB-T columns are stand-ins with the right occupancy.
 
 | shape parameter                    | non-HT 20/10/5                                                                     | HT 20, HT 40                                     | VHT 20/40/80/160                       | HE SU                                                         | LTE/NR (outsider)                                              | DVB-T (outsider)                               |
@@ -226,7 +227,9 @@ DVB-T columns are stand-ins with the right occupancy.
 | data points per OFDM symbol        | fixed                                                                              | fixed                                            | fixed                                  | fixed                                                         | **varies by phase** (pilots displace data)                     | fixed per phase                                |
 
 The 802.11 columns name fields of that standard's PPDU; [wlan](wlan.md)
-defines them.
+defines them. The LTE/NR column is a stand-in for checking the struct's
+shape; the numbers an LTE or NR carrier is built from are on
+[cellular](cellular.md), each with its clause or marked as a choice.
 
 **What needed a generalization.** A throwaway prototype outside the tree
 rendered the 802.11 columns, an LTE-like slot and a DVB-T-like frame through
@@ -473,6 +476,8 @@ validation report's two gates.
 
 - [wlan](wlan.md): the IEEE 802.11 OFDM PHYs, and wfmgen's `ofdm` type, as
     callers of this modulator
+- [cellular](cellular.md): LTE and NR downlink carriers, as layouts over
+    this modulator
 - [wfmgen](wfmgen.md): the tool whose waveform type this is one call of
 - [State Serialization](state-serialization.md): the blob rules section 5
     applies

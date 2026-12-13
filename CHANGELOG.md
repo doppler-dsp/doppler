@@ -13,6 +13,139 @@ ______________________________________________________________________
 
 ## [Unreleased]
 
+## [0.90.0] - 2026-12-13
+
+### Added
+
+- bench: a distributed release set is assembled from its groups' fragments, and a set is refused when its commit, groups, toolchain or rows disagree (#3668).
+
+- **`make bench GROUP=<name>` and `make bench ROW='<row id>'` run a part of the suite; every benchmark belongs to one group in `benchmarks/groups.toml`.**
+    A group narrows both sides: the C side by component, and a Python selection to its files, through jm's file filter ([#3649](https://github.com/doppler-dsp/doppler/issues/3649), [just-makeit#3047](https://github.com/just-buildit/just-makeit/issues/3047)). A ROW still runs its whole component or file until jm has a row filter ([#3680](https://github.com/doppler-dsp/doppler/issues/3680)).
+    `make bench-interleaved VERSION=X.Y.Z GROUP=<g>` measures one group and writes its fragment under `build/bench-runs/v<ver>/<g>/`.
+
+- **The four bench targets use the interpreter `benchmarks/machines.toml` declares.** `[bench] python` is read by `make bench`, `bench-interleaved`, `bench-ab` and `bench-levels`. A `.venv` on another patch refuses the run, naming both, and is never rebuilt silently; the check is exact to the patch ([#3668](https://github.com/doppler-dsp/doppler/issues/3668)). A fresh clone's first gated run builds `.venv` on the declared interpreter, and a refused `bench-interleaved` launch writes its exit code and reason to its `.rc` and log.
+
+- **Each bench pass records where its time went; `make bench-levels` reports the C rows that answer at more than one level.**
+    The levels record is committed under `benchmarks/levels/raw/` with `benchmarks/levels.toml` generated from it, and `make lint` checks the table against it; see [#3649](https://github.com/doppler-dsp/doppler/issues/3649), [#3656](https://github.com/doppler-dsp/doppler/issues/3656) and [#3662](https://github.com/doppler-dsp/doppler/issues/3662).
+
+- **`make bench-ready` sets up and proves a benchmark box.** It installs uv at the pinned version and pulls the 26.10 bench image by digest, then checks both: each check prints `ok` or `REFUSED` with what was found and what was wanted, and any refusal fails the target. The bench targets put a bench-only directory first on PATH that holds nothing but the pinned uv, so the recipes, every nested make and every `uv run` in a benchmark use the uv it proved, and no other tool is shadowed. `bench-pin-check` names `make bench-ready` on a box that never ran it (#3709).
+
+- **The CI image gains an Ubuntu 26.10 base, and its `bench` group installs GCC
+    16.** `[bench.apt]` makes `gcc-16` and `g++-16` the compiler through
+    `update-alternatives`, so `cc`, `c++` and `gcc` resolve to GCC 16 on that
+    base only. Each base's pinned hash covers its own inputs, so adding this
+    base moves no other base's pin.
+
+### Changed
+
+- **`make bench-ab PARALLEL=1` runs A and B at the same time and judges
+    each pass's B / A ratio.** A and B each run on one physical core of a
+    pair of one core class, so a relative time compares two sides at one
+    instant; the verdict is the median of the K paired ratios (K at least
+    4\) against a 5% floor, with one median per core class. A row that
+    declares `threads=<N|all>` is listed unpaired. Each checkout is built
+    once, before any timed pass, and the build outputs are checked
+    unchanged after the last pass; a run that moves one is refused. The
+    sequential mode is unchanged.
+
+- bench: a group's fragment carries its group, machine and toolchain, and a hostname is refused at any depth (groundwork for the distributed release run, #3668).
+
+- **`make bench-interleaved` measures once and re-runs only what moved.** Pass 1 runs the whole group, both builds. A later pass re-runs the units (C components and Python files) that own a row more than 5% slower or more than 5% faster than its previous published number, or with none. A row more than 5% faster re-runs in every pass up to the cap, and the kept value is the fastest launch; the regression-candidate list stays slower-only (#3708). At most K passes run (default 3, the cap). Each fragment's `doppler_meta.rerun` records the rule and the passes each re-run row got (a row measured once is not listed), and the run ends with a summary of the regression candidates, each with the machine that measured its previous number ([#3685](https://github.com/doppler-dsp/doppler/issues/3685), tracked by [#3649](https://github.com/doppler-dsp/doppler/issues/3649)).
+
+- **The benchmarking guide states the release method in one place.** A new
+    section, "A release set, end to end", lists what has to hold for a
+    published number to be comparable (commit, toolchain image, uv,
+    interpreter, machine state, cores, groups), what holds each, and the
+    order of the commands on the boxes and in the assembling clone. Release
+    step 2b names `make bench-ready` as the step before a run, and its
+    commands measure in the bench image (`make ci-bench-preflight`,
+    `make ci-bench-interleaved`); the first set measured there is not
+    comparable with the host-measured sets before it.
+
+- **The release benchmark refuses an interpreter the last published set was
+    not measured on.** `make bench-interleaved` checks the `.venv` its builds
+    made, and `make bench-publish` checks the snapshot it stamps, against the
+    newest published set's `python_version` and `python_compiler`, after the
+    builds and before the first pass. A difference refuses, naming both;
+    `BENCH_PYTHON_CHANGE=1` on the make command publishes the change on
+    purpose and records it in `doppler_meta.interpreter_changed`
+    ([#3648](https://github.com/doppler-dsp/doppler/issues/3648)).
+
+- bench: the re-run rule is stated exactly in the benchmarks docs, the release page and the test docstrings: a row more than 5% faster re-runs too, and the stop line needs no row without a previous number (#3708).
+
+- **A benchmark row that runs more than one thread names it, `threads=<N|all>`.**
+    Eleven rows that spelled it otherwise, or not at all, are renamed:
+    correlator's `_t4`/`_t8` searches and `_all` maps, the delay-Doppler map
+    on every core (C and Python), the ring buffer's two-thread row, and the
+    receiver's search row, threaded by the continuous search's default. Each gets a row
+    entry in `benchmarks/renames.toml`, which now takes one row as well as a
+    family, so its history and label carry over. `make lint`
+    (`lint-bench-threads`) refuses a benchmark that can run threads and
+    declares no row
+    ([#3671](https://github.com/doppler-dsp/doppler/issues/3671)).
+
+- **The release benchmark wait is one hour, and the method has a diagram.**
+    Release step 2b's wait loop is 30 polls of 120 s, sized from a measured
+    run (the longest of three group runs in the bench image took 27 min
+    43 s), where it was 3 h derived from the older five-pass run. The
+    benchmarking guide's "A release set, end to end" gains a flow diagram
+    from the commit to the tag.
+
+- **The CI toolchain image's pin hashes each base's own inputs.** Each base
+    has its own `CI_IMAGE_SOURCE_HASH_<key>`, over the `bootstrap.toml` groups
+    that base installs, so a group one base alone installs moves that base's
+    hash and no other. The re-vendored tooling migrates the existing pin with
+    `make ci-image-migrate`: no image is rebuilt, and the packager's pin is
+    unchanged.
+
+- **The Examples pages are Gallery pages.** LO, NCO, FFT, Ring Buffers, the
+    C examples and the streaming demo moved from `docs/examples/` to
+    `docs/gallery/`, and the site's top-level "Examples" entry is gone. The
+    old `/examples/` addresses no longer resolve.
+
+- **The block interleaver copies its 1-, 4- and 8-byte units without a call
+    into libc.** `interleaver::bit-1x8k` drops from 13.0 to 1.7 µs per
+    8192-bit block, and the interleaver's benchmark rows no longer read a
+    different speed per process; their published numbers step down at
+    v0.90.0 for this reason
+    ([#3653](https://github.com/doppler-dsp/doppler/issues/3653)).
+
+- **just-makeit pin 0.140.0 → 0.141.0.** `make bench`'s Python pass
+    launches only the files that hold a benchmark (gh-3044); it still runs
+    whole, so a Python `GROUP` or `ROW` selection still reports from a full
+    pass (just-buildit/just-makeit#3047). The generated bindings take
+    collision-free enum table names (gh-2948), with no change to the
+    Python surface.
+
+- **just-makeit pin 0.141.0 → 0.142.0.** The dev-group pin, `jm_version` and `uv.lock` move together through `make jm-pin` ([#3668](https://github.com/doppler-dsp/doppler/issues/3668)).
+
+- **The OFDM guide and design page name the cellular caller.** The guide
+    points to the LTE and NR guide beside the 802.11 one, and the design
+    page lists `cellular` with `wlan` as a caller of the modulator and no
+    longer calls wfmgen's `ofdm` waveform type unbuilt.
+
+### Fixed
+
+- **`make bench-ab GROUP=` and `ROW=` judge only that selection's rows.** Before, a mixed group's pass returned the whole Python pass, so the exit code and `CONFIRM=` covered rows the group does not own ([#3663](https://github.com/doppler-dsp/doppler/issues/3663)).
+
+- **`make ci-bench-interleaved` and `make ci-bench-preflight` measure in the bench image (26.10, GCC 16).** The container run writes under `build-ci/bench-runs`. Each worktree is built and measured from its own `build` directory, the one `just-makeit bench` measures, and its compiler is read from that directory, so the native column is a native build. The host writes the exit code a watcher reads, including for a failure before the container starts. A build with no recorded compiler is refused, not published with an empty compiler (#3709).
+
+- **`make bench-ready`, `make bench-env` and `make bench-pin-check` leave no `.venv`.** On a fresh clone with `uv` on `PATH`, the parse-time interpreter probe ran `uv run`, which created a `.venv` on the newest dev Python before the gated bench targets read `[bench] python`, and the gate then refused that venv. These three goals read no interpreter, so the probe is skipped when they are the only goals named. The documented host order, `make bench-ready` and then a gated goal, now lands the venv on the declared interpreter.
+
+- **An assembled grouped set keeps its one commit at the top level.** The commit gate reads that stamp, and `bench-restamp` moves it together with every group's stamp, so a set measured on a branch can be restamped onto main ([#3693](https://github.com/doppler-dsp/doppler/issues/3693)). `bench-restamp` refuses a set whose group names another commit, before writing anything.
+
+- **`make install-deps` leaves a dev box with uv at the pin.** A fresh box's
+    uv 0.13.13 refused every uv target against the 0.13.6 pin; `install-uv-pin`
+    now installs the pin into `~/.local/bin`, and `INSTALL_UV_PIN=0` opts out
+    ([#3658](https://github.com/doppler-dsp/doppler/issues/3658)).
+
+- **The post-release PyPI smoke installs into the venv it imports from.**
+    The install named its target only through `VIRTUAL_ENV`, which uv reads
+    after `UV_PYTHON`; with the Makefile's own `UV_PYTHON` exported the wheel
+    went to another Python, and nine legs of v0.89.0's release run failed on
+    a release that was sound
+    ([#3651](https://github.com/doppler-dsp/doppler/issues/3651)).
+
 ## [0.89.0] - 2026-12-09
 
 ### Breaking
@@ -20894,4 +21027,5 @@ ______________________________________________________________________
 [0.88.0]: https://github.com/doppler-dsp/doppler/compare/v0.87.0...v0.88.0
 [0.89.0]: https://github.com/doppler-dsp/doppler/compare/v0.88.0...v0.89.0
 [0.9.0]: https://github.com/doppler-dsp/doppler/compare/v0.8.0...v0.9.0
-[unreleased]: https://github.com/doppler-dsp/doppler/compare/v0.89.0...HEAD
+[0.90.0]: https://github.com/doppler-dsp/doppler/compare/v0.89.0...v0.90.0
+[unreleased]: https://github.com/doppler-dsp/doppler/compare/v0.90.0...HEAD

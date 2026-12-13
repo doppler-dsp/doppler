@@ -1,1 +1,0 @@
-- **just-makeit pin 0.141.0 → 0.142.0.** The dev-group pin, `jm_version` and `uv.lock` move together through `make jm-pin` ([#3668](https://github.com/doppler-dsp/doppler/issues/3668)).

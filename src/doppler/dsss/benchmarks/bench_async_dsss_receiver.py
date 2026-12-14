@@ -135,10 +135,12 @@ def test_bench_steps_track(benchmark, carrier):
     # Acquisition is untimed and bounded at MAX_LOCK_S. The row is refused if
     # it does not lock: a receiver that never locks would time a search.
     fed = 0
-    while fed < MAX_LOCK_S * FS_415 and not (rx.tracking and rx.locked):
+    while fed < MAX_LOCK_S * FS_415 and not (
+        rx.tracking and rx.code_locked and rx.locked
+    ):
         rx.steps(src.next(BLOCK))
         fed += BLOCK
-    assert rx.tracking == 1 and rx.locked == 1, (
+    assert rx.tracking == 1 and rx.code_locked == 1 and rx.locked == 1, (
         f"{carrier}: no lock within {MAX_LOCK_S} s"
     )
 
@@ -160,10 +162,12 @@ def test_bench_steps_track(benchmark, carrier):
         warmup_rounds=WARMUP,
     )
 
-    # After the rounds, as the C row's tracking checks: both locks still up,
-    # every call tracked (cumulative counter from the lock-up point), and the
-    # symbols emitted match the samples fed at the symbol rate.
-    assert rx.tracking == 1 and rx.locked == 1, f"{carrier}: lost lock mid-row"
+    # After the rounds, as the C row's tracking checks: code and symbol locks
+    # still up, every call tracked (cumulative counter from the lock-up
+    # point), and the symbols emitted match the samples fed at the symbol rate.
+    assert rx.tracking == 1 and rx.code_locked == 1 and rx.locked == 1, (
+        f"{carrier}: lost lock mid-row"
+    )
     assert rx.status().state_samples - s0 == calls[0] * BLOCK, (
         f"{carrier}: left tracking in between"
     )

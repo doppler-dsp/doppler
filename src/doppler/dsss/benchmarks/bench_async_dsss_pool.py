@@ -9,8 +9,9 @@ A failed check here fails this file's pytest run, and ``jm bench`` then
 refuses the whole pass (``bench_interleaved.py`` raises before it reads the
 JSON); the JSON written beside it still holds the row. A push that leaves
 steady state inside the window refuses the row here at that push, where the
-C row skips it and keeps pushing (see the note below), so a Python pool row
-can refuse where its C row records.
+C row skips it and keeps pushing (the ``AIR_ITERS`` comment in
+``bench_async_dsss_pool_core.c`` states that rule), so a Python pool row can
+refuse where its C row records.
 
 The point (see ``bench_async_dsss_receiver.py``): a 1,023-chip Gold code,
 11 MSa/s in, 3,000 symbols a second, 2.2 and 2.8 GHz. Each row is named as
@@ -36,8 +37,11 @@ them is the push the C bench times first. Every timed push is checked after
 it runs, and a push that leaves steady state refuses the row.
 
 The stimulus is :class:`~doppler.dsss.benchmarks._async_stimulus.Scene`: the
-K emitters, held at a fixed Doppler spread over -1,450 to +1,350 Hz, and the
-design noise, streamed a push at a time and built outside the timed call.
+K emitters, held at fixed Dopplers, and the design noise, streamed a push at
+a time and built outside the timed call. The span -1,450 to +1,350 Hz is the
+range :func:`_dopplers` spreads over; the emitters themselves sit at
+-1,334.9 to +1,154.0 Hz for K=9, since the formula places each at
+``(j + 0.37) / k`` of the span.
 """
 
 import numpy as np

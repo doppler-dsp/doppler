@@ -138,11 +138,8 @@ def test_one_thread_or_no_row_needs_no_declaration(
     assert gate.find_undeclared_threads(tmp_path) == []
 
 
-#: The receiver bench's one threaded row: its search runs on the
-#: continuous searcher's default, every online core (3 measured on a
-#: 20-CPU box), with no set_threads call to name.
-#: The one count the receiver rows write, in spec_rx (the rows
-#: share it). Deleting it leaves the rows at the constructor default.
+#: The one count the receiver rows write, in spec_rx (the rows share it).
+#: Deleting it leaves the rows at the constructor default.
 RECEIVER_ONE_THREAD = "(void)dp_async_dsss_receiver_set_threads (rx, 1);\n"
 
 

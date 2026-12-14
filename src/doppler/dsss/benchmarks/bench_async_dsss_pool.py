@@ -5,6 +5,13 @@ CCSDS 415.1-B-1 point, one carrier at a time.
 Run: make bench-python PYTEST_BENCH_DIRS=src/doppler/dsss/benchmarks
      PYTEST_SELECT='-k async_dsss_pool'
 
+A failed check here fails this file's pytest run, and ``jm bench`` then
+refuses the whole pass (``bench_interleaved.py`` raises before it reads the
+JSON); the JSON written beside it still holds the row. A push that leaves
+steady state inside the window refuses the row here at that push, where the
+C row skips it and keeps pushing (see the note below), so a Python pool row
+can refuse where its C row records.
+
 The point (see ``bench_async_dsss_receiver.py``): a 1,023-chip Gold code,
 11 MSa/s in, 3,000 symbols a second, 2.2 and 2.8 GHz. Each row is named as
 its C row, ``push[415.1,<fc>,<row>]``:

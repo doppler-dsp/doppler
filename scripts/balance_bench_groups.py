@@ -221,15 +221,125 @@ def build(
             "wall_s": round(sum(cost[u] for u in us), 1),
         }
     return {
-        "meta": {
-            "source_record": str(record_path.relative_to(bg.ROOT)),
-            "source_snapshots": str(snapshots.relative_to(bg.ROOT)),
-            "source_commit": record.get("commit", ""),
-            "balanced_by": "scripts/balance_bench_groups.py",
-        },
+        "meta": _meta(record_path, snapshots, record),
         "group": groups,
         "pinned_reasons": reasons,
     }
+
+
+def _meta(record_path: Path, snapshots: Path, record: dict) -> dict:
+    """The `[meta]` table: the record and snapshots a generated file came from.
+
+    The paths are written relative to the repository root, so a file made
+    from a record in `build/` reads the same on every checkout.
+    """
+    return {
+        "source_record": str(record_path.relative_to(bg.ROOT)),
+        "source_snapshots": str(snapshots.relative_to(bg.ROOT)),
+        "source_commit": record.get("commit", ""),
+        "balanced_by": "scripts/balance_bench_groups.py",
+    }
+
+
+def refresh(
+    doc: dict,
+    record: dict,
+    c: set[str],
+    py: set[str],
+    rows: dict[str, int],
+    total: int,
+    unowned: list[str],
+    meta: dict,
+) -> dict:
+    """Recompute the generated fields of `doc` for its own membership.
+
+    The membership is not an input to be chosen: every unit the tree has
+    must already sit in exactly one group, and the function changes nothing
+    but `rows`, `wall_s` and `[meta]`. A row change therefore refreshes
+    without moving another unit, where a full regenerate (LPT, history-free)
+    would reshuffle the fleet. Every refusal raises before `doc` is touched,
+    so a refused refresh leaves the file as it was.
+
+    Parameters
+    ----------
+    doc : dict
+        The loaded groups document, `{"group": {...}}`.
+    record : dict
+        The timing record the times come from.
+    c, py : set of str
+        The tree's C components and Python bench paths.
+    rows : dict of str to int
+        Rows per unit, from `row_counts` over the record's snapshots.
+    total : int
+        Rows the full pass recorded.
+    unowned : list of str
+        Recorded row ids that no unit owns; any one refuses the refresh.
+    meta : dict
+        The `[meta]` table to write, from `_meta`.
+
+    Returns
+    -------
+    dict
+        The same document with refreshed `rows` and `wall_s` per group.
+
+    Examples
+    --------
+    >>> doc = {"group": {"m1": {"c": ["a"], "py": []}}}
+    >>> rec = {"passes": [{"c_binaries_s": {"bench_a_core": 2.0}}]}
+    >>> out = refresh(doc, rec, {"a"}, set(), {"a": 4}, 4, [], {})
+    >>> out["group"]["m1"]["rows"], out["group"]["m1"]["wall_s"]
+    (4, 2.0)
+    """
+    tree = c | py
+    seen: dict[str, list[str]] = {}
+    for name, g in doc["group"].items():
+        for u in g.get("c", []) + g.get("py", []):
+            seen.setdefault(u, []).append(name)
+    twice = sorted(u for u, gs in seen.items() if len(gs) > 1)
+    if twice:
+        raise SystemExit(
+            f"balance: {twice[0]} is in two groups "
+            f"({', '.join(seen[twice[0]])}); keep one entry"
+        )
+    absent = sorted(tree - set(seen))
+    if absent:
+        raise SystemExit(
+            f"balance: {len(absent)} unit(s) in the tree are in no group "
+            f"(first: {absent[0]}); place it with make bench-groups-assign "
+            f"UNIT={absent[0]} GROUP=<machine>, then refresh"
+        )
+    stale = sorted(set(seen) - tree)
+    if stale:
+        raise SystemExit(
+            f"balance: a group lists {stale[0]}, which the tree no longer "
+            "has; a refresh keeps membership, so remove it from "
+            "benchmarks/groups.toml by hand or regenerate in full"
+        )
+    cost = costs(record, c, py)
+    missing = sorted(tree - set(cost))
+    if missing:
+        raise SystemExit(
+            "balance: no measured time in the record for "
+            + ", ".join(missing)
+            + "; the record must cover the whole tree (one full pass)"
+        )
+    if unowned:
+        raise SystemExit(
+            f"balance: {len(unowned)} recorded rows have no owning unit "
+            f"(first: {unowned[0]}); the tree and the record disagree"
+        )
+    grouped = sum(rows.get(u, 0) for u in tree)
+    if grouped != total:
+        raise SystemExit(
+            f"balance: the groups hold {grouped} rows and the full pass "
+            f"recorded {total}; a row would leave the published set"
+        )
+    for g in doc["group"].values():
+        us = g.get("c", []) + g.get("py", [])
+        g["rows"] = sum(rows.get(u, 0) for u in us)
+        g["wall_s"] = round(sum(cost[u] for u in us), 1)
+    doc["meta"] = meta
+    return doc
 
 
 def assign(doc: dict, unit: str, group: str) -> dict:
@@ -267,6 +377,12 @@ def main(argv: list[str] | None = None) -> int:
         help="neutral machine labels, one per box",
     )
     ap.add_argument(
+        "--keep",
+        action="store_true",
+        help="refresh rows, wall_s and [meta] for the committed membership "
+        "(refuses, changing nothing, on any membership change)",
+    )
+    ap.add_argument(
         "--assign",
         nargs=2,
         metavar=("UNIT", "GROUP"),
@@ -288,6 +404,28 @@ def main(argv: list[str] | None = None) -> int:
         # here; without them the file would lose the reasons for its pins.
         a.out.write_text(bg.dumps(doc) + _pin_notes(reasons), encoding="utf-8")
         print(f"assigned {unit} to {group} in {a.out.name}")
+        return 0
+    if a.keep:
+        if not (a.record and a.snapshots):
+            ap.error("--record and --snapshots are required to refresh")
+        record_path = a.record.resolve()
+        snap = a.snapshots.resolve()
+        record = json.loads(record_path.read_text(encoding="utf-8"))
+        c, py = set(bg.c_units()), set(bg.python_units())
+        rows, total, unowned = row_counts(snap, c, py)
+        doc = refresh(
+            bg.load(a.out),
+            record,
+            c,
+            py,
+            rows,
+            total,
+            unowned,
+            _meta(record_path, snap, record),
+        )
+        reasons = load_pins(a.pins.resolve())[2]
+        a.out.write_text(bg.dumps(doc) + _pin_notes(reasons), encoding="utf-8")
+        print(f"refreshed {a.out} from {doc['meta']['source_record']}")
         return 0
     if not (a.record and a.snapshots):
         ap.error("--record and --snapshots are required to balance")

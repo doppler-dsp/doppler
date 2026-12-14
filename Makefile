@@ -6118,15 +6118,15 @@ endif
 # one class, each row the median of its K per-pass B / A ratios against its
 # band and a 5% floor, K at least 4. PARALLEL=0 or unset is the sequential
 # mode above; any other value is an error.
-bench-groups: ## Regenerate benchmarks/groups.toml (RECORD=<timing.json>)
+bench-groups: ## Regenerate benchmarks/groups.toml (RECORD=<timing.json>; KEEP=1 refreshes rows and wall_s only)
 ifndef RECORD
 	@echo "usage: make bench-groups RECORD=build/bench-runs/v<ver>-timing.json"
 	@echo "       [SNAPSHOTS=<dir of that set's JSON, default beside the record>] [MACHINES='box-a box-b box-c']"
 	@exit 2
 endif
 	$(UV) run python scripts/balance_bench_groups.py --record $(RECORD) \
-	    --snapshots $(or $(SNAPSHOTS),$(dir $(RECORD))$(patsubst %-timing.json,%,$(notdir $(RECORD)))) \
-	    $(if $(MACHINES),--machines $(MACHINES),)
+	    --snapshots $(or $(SNAPSHOTS),benchmarks/published/$(patsubst %-timing.json,%,$(notdir $(RECORD)))) \
+	    $(if $(MACHINES),--machines $(MACHINES),) $(if $(KEEP),--keep,)
 
 bench-groups-assign: ## Move one bench into a group (UNIT= GROUP=); the gate's fix
 ifndef UNIT

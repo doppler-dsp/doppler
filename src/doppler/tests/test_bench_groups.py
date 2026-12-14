@@ -10,6 +10,7 @@ and the gate's functions are pure so a doctored tree is a dict, not an edit.
 from __future__ import annotations
 
 import argparse
+import copy
 import importlib.util
 import json
 import sys
@@ -593,3 +594,114 @@ def test_a_tag_given_twice_is_read_as_jm_reads_it(
         == 0
     )
     assert "produced 0 rows" not in capsys.readouterr().out
+
+
+# --- the refresh mode: KEEP=1 keeps membership and recomputes the generated
+# fields (rows, wall_s, [meta]). Each refusal below is its own failing case;
+# sabotage is noted on the test that proves it.
+
+PY_WFM = "src/doppler/wfm/benchmarks/bench_wfm_reader.py"
+PY_X = "src/doppler/x/benchmarks/bench_x.py"
+
+
+def _timed(secs: dict[str, float]) -> dict:
+    """A one-pass timing record: a unit's seconds, keyed as the record keys
+    them (`bench_<comp>_core` for C, the file's basename for Python)."""
+    c_bins = {f"bench_{u}_core": v for u, v in secs.items() if u in C}
+    py_files = {Path(u).name: v for u, v in secs.items() if u in PY}
+    return {
+        "commit": "913fd8037",
+        "passes": [{"c_binaries_s": c_bins, "py_files_s": py_files}],
+    }
+
+
+ROWS = {"arith": 2, "wfm_reader": 3, "correlator": 5, PY_WFM: 1, PY_X: 1}
+COST = {
+    "arith": 1.0,
+    "wfm_reader": 1.0,
+    "correlator": 500.0,
+    PY_WFM: 1.0,
+    PY_X: 1.0,
+}
+
+
+def test_keep_keeps_membership_under_very_different_costs() -> None:
+    """Membership is the committed one whatever the costs say. Sabotage: make
+    refresh re-pack with bal.pack (LPT) instead of keeping the groups, and
+    the membership assertions go red; the regenerate check below shows LPT
+    would move units under these same costs."""
+    doc = _good()
+    before = copy.deepcopy(doc["group"])
+    regen = bal.pack(COST, ["box-a", "box-b"], {}, set())
+    assert regen != {
+        m: sorted(g.get("c", []) + g.get("py", [])) for m, g in before.items()
+    }, "the costs must be ones a regenerate would move, or the test is idle"
+    out = bal.refresh(
+        doc, _timed(COST), C, PY, ROWS, 12, [], {"source_commit": "913fd8037"}
+    )
+    for name, g in before.items():
+        assert out["group"][name]["c"] == g["c"], name
+        assert out["group"][name]["py"] == g["py"], name
+    assert out["group"]["box-b"]["rows"] == 6
+    assert out["group"]["box-b"]["wall_s"] == 501.0
+    assert out["group"]["box-a"]["rows"] == 6
+    assert out["meta"]["source_commit"] == "913fd8037"
+
+
+def test_keep_refuses_a_tree_unit_in_no_group_naming_the_assign_command() -> (
+    None
+):
+    """Failing case: `correlator` is in the tree and in no group. Sabotage:
+    drop the `absent` check and the refresh writes rows for the rest and
+    passes, so this goes red. The refusal also changes nothing: `rows` is
+    never written to the document."""
+    doc = _good()
+    doc["group"]["box-b"]["c"] = []
+    with pytest.raises(SystemExit, match="in no group") as e:
+        bal.refresh(doc, _timed(COST), C, PY, ROWS, 12, [], {})
+    assert "make bench-groups-assign UNIT=correlator" in str(e.value)
+    assert "rows" not in doc["group"]["box-a"]
+
+
+def test_keep_refuses_a_listed_unit_the_tree_no_longer_has() -> None:
+    """Failing case: a group lists `ghost`, which the tree does not have.
+    Sabotage: drop the `stale` check and the refresh passes with a unit
+    that counts toward nothing, so this goes red."""
+    doc = _good()
+    doc["group"]["box-a"]["c"].append("ghost")
+    with pytest.raises(SystemExit, match="no longer has"):
+        bal.refresh(doc, _timed(COST), C, PY, ROWS, 12, [], {})
+
+
+def test_keep_refuses_a_recorded_row_no_unit_owns() -> None:
+    """Failing case: the snapshots hold a row `row_x` no unit owns. Sabotage:
+    drop the `unowned` check and the refresh writes counts that leave the
+    row out of the published set, so this goes red."""
+    with pytest.raises(SystemExit, match="no owning unit"):
+        bal.refresh(_good(), _timed(COST), C, PY, ROWS, 13, ["row_x"], {})
+
+
+def test_keep_refuses_a_unit_the_record_never_timed() -> None:
+    """Failing case: the record has no time for `correlator`. Sabotage: drop
+    the `missing` check and the refresh writes a wall_s with the unit left
+    out, so this goes red."""
+    rec = _timed({u: v for u, v in COST.items() if u != "correlator"})
+    with pytest.raises(SystemExit, match="no measured time in the record"):
+        bal.refresh(_good(), rec, C, PY, ROWS, 12, [], {})
+
+
+def test_keep_refuses_a_unit_in_two_groups() -> None:
+    """Failing case: `correlator` is in both box-a and box-b. Sabotage: drop
+    the `twice` check and no refusal is raised, so this goes red."""
+    doc = _good()
+    doc["group"]["box-a"]["c"].append("correlator")
+    with pytest.raises(SystemExit, match="two groups"):
+        bal.refresh(doc, _timed(COST), C, PY, ROWS, 12, [], {})
+
+
+def test_keep_refuses_rows_that_leave_a_row_out() -> None:
+    """Failing case: the groups hold 11 rows and the full pass recorded 12.
+    Sabotage: drop the total check and the refresh passes, so this goes
+    red."""
+    with pytest.raises(SystemExit, match="would leave the published set"):
+        bal.refresh(_good(), _timed(COST), C, PY, ROWS, 13, [], {})

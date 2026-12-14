@@ -56,7 +56,10 @@
 #define CODE_LEN 1023
 /* Timed pushes per row, each in steady state. Untimed pushes run until the
  * steady rule first holds for one push (settled == 1); the next push is the
- * first timed one, as in the Python face (bench_async_dsss_pool.py). */
+ * first timed one, as in the Python face (bench_async_dsss_pool.py). A push
+ * that is not steady inside the window is not timed: the loop pushes on, up
+ * to AIR_MAX_PUSHES, and a change of held set drops the times taken on the
+ * other set. The Python face refuses the row at that push instead. */
 #define AIR_ITERS 10
 #define AIR_MAX_PUSHES 80
 #define AIR_MAX_K 16

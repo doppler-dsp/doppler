@@ -141,23 +141,23 @@ def test_one_thread_or_no_row_needs_no_declaration(
 #: The receiver bench's one threaded row: its search runs on the
 #: continuous searcher's default, every online core (3 measured on a
 #: 20-CPU box), with no set_threads call to name.
-SEARCH_DECL = ",threads=all]"
+#: The one count the receiver rows write, in spec_rx (the rows
+#: share it). Deleting it leaves the rows at the constructor default.
+RECEIVER_ONE_THREAD = "(void)dp_async_dsss_receiver_set_threads (rx, 1);\n"
 
 
 def test_the_receiver_bench_at_one_thread_stays_green(tmp_path: Path) -> None:
-    # Negative control on a real source: with its search row's declaration
-    # gone, its one count is set_threads (rx, 1), which runs one thread.
-    assert "_set_threads (rx, 1)" in (REPO / RECEIVER).read_text("utf-8")
+    # The shipped receiver rows write one count, set_threads (rx, 1) in
+    # spec_rx: they run one thread, and the gate is green on the real source.
+    shipped = (REPO / RECEIVER).read_text("utf-8")
+    assert "_set_threads (rx, 1)" in shipped
     _copy(tmp_path, RECEIVER)
     assert gate.find_undeclared_threads(tmp_path) == []
-    _copy(tmp_path, RECEIVER, SEARCH_DECL, "]")
-    assert gate.find_undeclared_threads(tmp_path) == []
-    # ...and the same call at 2 makes it a threaded bench that declares none
-    text = (tmp_path / RECEIVER).read_text("utf-8")
+    # ...and the same call at 2 makes a threaded bench that declares none
     _write(
         tmp_path,
         RECEIVER,
-        text.replace("_set_threads (rx, 1)", "_set_threads (rx, 2)"),
+        shipped.replace("_set_threads (rx, 1)", "_set_threads (rx, 2)"),
     )
     assert len(gate.find_undeclared_threads(tmp_path)) == 1
 
@@ -165,14 +165,14 @@ def test_the_receiver_bench_at_one_thread_stays_green(tmp_path: Path) -> None:
 def test_a_constructor_default_is_the_known_gap(tmp_path: Path) -> None:
     """A row threaded by its constructor's default passes undeclared (#3672).
 
-    The receiver's search row names no count: the continuous searcher
-    defaults to every online core. A static scan sees only counts written
-    in the source, so deleting the row's declaration stays green, the
-    previous test's middle step. The spawn counter #3672 proposes sees the
-    threads the row actually ran; when it lands this assert flips and is
-    rewritten as a refusal.
+    The receiver's rows write their one count in spec_rx (set_threads (rx,
+    1)); with that call deleted they name no count, and the continuous
+    searcher defaults to every online core. A static scan sees only counts
+    written in the source, so the row passes undeclared. The spawn counter
+    #3672 proposes sees the threads the row actually ran; when it lands this
+    assert flips and is rewritten as a refusal.
     """
-    _copy(tmp_path, RECEIVER, SEARCH_DECL, "]")
+    _copy(tmp_path, RECEIVER, RECEIVER_ONE_THREAD, "")
     assert gate.find_undeclared_threads(tmp_path) == []
 
 

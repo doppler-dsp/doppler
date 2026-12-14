@@ -4,6 +4,13 @@ of ``native/benchmarks/async_dsss_receiver/bench_async_dsss_receiver_core.c``.
 Run: make bench-python PYTEST_BENCH_DIRS=src/doppler/dsss/benchmarks
      PYTEST_SELECT='-k async_dsss_receiver'
 
+A failed check here fails this file's pytest run, and ``jm bench`` then
+refuses the whole pass (``bench_interleaved.py`` raises before it reads the
+JSON); the JSON written beside it still holds the row. The track rows also
+refuse when the symbols emitted differ by more than 2% from the samples fed
+at the symbol rate; the C track rows print their symbol-up count and do not
+gate on it.
+
 The point is CCSDS 415.1-B-1: a 1,023-chip Gold code at the carrier times
 31/21216 chips a second, 3,000 symbols a second, 11 MSa/s in, and a design
 Es/N0 of 4 dB (38.77 dB-Hz). Two carriers, the band's ends, 2.2 and 2.8 GHz,

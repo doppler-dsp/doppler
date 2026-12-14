@@ -162,9 +162,12 @@ def test_bench_steps_track(benchmark, carrier):
         warmup_rounds=WARMUP,
     )
 
-    # After the rounds, as the C row's tracking checks: code and symbol locks
-    # still up, every call tracked (cumulative counter from the lock-up
-    # point), and the symbols emitted match the samples fed at the symbol rate.
+    # After the rounds this row checks three things. Tracking, the code lock
+    # and the symbol lock are all still up. Every call was tracked: the
+    # cumulative state counter, counted from the lock-up point, advanced by
+    # exactly the samples fed. The symbols emitted match the samples fed at
+    # the symbol rate. The C row's post-round check requires only tracking and
+    # the code lock, and does not count emitted symbols (#3745).
     assert rx.tracking == 1 and rx.code_locked == 1 and rx.locked == 1, (
         f"{carrier}: lost lock mid-row"
     )

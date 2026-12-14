@@ -118,6 +118,13 @@ selection.
 `[meta]` table names the record. A GROUP run that measures a different row
 count than `rows` says so and names the regenerate command.
 
+A row change refreshes without moving a unit: `make bench-groups RECORD=<timing.json> KEEP=1` keeps the committed membership and recomputes `rows`, `wall_s` and
+`[meta]`. It refuses, changing nothing, when a unit in the tree is in no group,
+a group lists a unit the tree no longer has, a recorded row has no owner, or the
+record never timed a listed unit. A full regenerate (no `KEEP=1`) packs every
+unit again by cost, with no memory of the last placement, so it can move units
+between boxes; that is a declared clean break, not a side effect of a row change.
+
 Where the groups go on real machines: a group's name is its machine label,
 and the label is neutral (`box-a`, `box-b`, `box-c`). `GROUP=box-a` says
 which rows that box measures. A hostname is never written to a tracked

@@ -22,9 +22,11 @@ emitter is held by exactly one receiver. That set is the same as the push
 before it, nothing has been released since, and it has been held for two
 pushes. The search's period count advanced by exactly what the row expects
 on that push: the periods fed when a receiver is idle, 0 when none is. The
-warm-up runs untimed until the pool gets there, and the row is refused if it
-does not within 80 pushes. Every timed push is checked after it runs, and a
-push that leaves steady state refuses the row.
+untimed warm-up runs until the first push that holds the set, and the row is
+refused if the set is not held within 80 pushes. The timed pushes are the
+ITERS (10) steady pushes after that, the C rows' AIR_ITERS, and the first of
+them is the push the C bench times first. Every timed push is checked after
+it runs, and a push that leaves steady state refuses the row.
 
 The stimulus is :class:`~doppler.dsss.benchmarks._async_stimulus.Scene`: the
 K emitters, held at a fixed Doppler spread over -1,450 to +1,350 Hz, and the
@@ -44,7 +46,7 @@ from doppler.dsss.benchmarks._async_stimulus import (
     code_period_samples,
 )
 
-ITERS = 20  # timed pushes, after one untimed warm-up push
+ITERS = 10  # timed pushes, as the C rows' AIR_ITERS (see the warm-up below)
 #: The controller steps on whole groups of code periods
 #: (ASYNC_DSSS_POOL_PERIODS_PER_JOIN in the C header): the search is fed a
 #: group at a time, so a push fed 40 periods searches 32 and holds 8.
@@ -192,12 +194,15 @@ def _row(benchmark, name, fc, k, n_rx, threads):
     src = Scene(fc, dopplers, NOISE_SEED)
     steady = _Steady(pool, dopplers, n_rx, period)
 
-    # Untimed: push until the pool holds the row's set, as the C bench does.
+    # Untimed: push until the pool holds the row's set for one push, then
+    # time from the next push on, which is the push the C bench times first
+    # (its settled count reaches 2 there). Both faces leave the same pushes
+    # untimed: the ones before the first holding push, and that push.
     for _ in range(MAX_WARMUP_PUSHES):
         search_before = pool.search_periods
         pool.push(src.next(block))
-        ok, _, _ = steady.observe(block, search_before)
-        if ok:
+        steady.observe(block, search_before)
+        if steady.settled == 1:
             break
     else:
         raise AssertionError(
@@ -226,7 +231,7 @@ def _row(benchmark, name, fc, k, n_rx, threads):
         lambda x: pool.push(x),
         setup=setup,
         rounds=ITERS,
-        warmup_rounds=1,
+        warmup_rounds=0,
     )
     check("the last timed push")
     if benchmark.stats:

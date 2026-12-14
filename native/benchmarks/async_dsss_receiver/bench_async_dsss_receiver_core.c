@@ -47,7 +47,10 @@
 
 /* Samples per timed round of the tracking row, and the rounds timed. */
 #define BLOCK 65536
-#define ITERATIONS 20
+/* Timed rounds of steps[track] after TRACK_SETTLE untimed blocks. The
+ * Python face (bench_async_dsss_receiver.py) times the same 10 rounds after
+ * the same 2 untimed calls, so the two faces share one window. */
+#define ITERATIONS 10
 
 static double
 min_sec (const double *t, int n)
@@ -160,6 +163,8 @@ tracking_code_locked (const dp_async_dsss_receiver_state_t *rx,
  * SPEC_MAX_LOCK_S, then times 65,536-sample rounds with both locks up and
  * no state change (run_spec_track()). */
 #define SPEC_MAX_LOCK_S 3.0
+/* Timed rounds of steps[search] after 2 untimed blocks; the Python face
+ * times the same 10 after the same 2 (bench_async_dsss_receiver.py). */
 #define SPEC_ITERS 10
 
 typedef struct

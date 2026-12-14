@@ -15,14 +15,21 @@ Two rows, each the Python face of the C row of the same regime:
 - ``test_bench_steps_search`` is ``steps[search,415.1,<fc>]``: a receiver
   fed noise alone, one dwell (``coherent_bins`` code periods of input) a
   round. The row is recorded only if the receiver was still searching after
-  every round and took every block fed.
+  the last round, every sample fed was searched, and no hit was refused.
 - ``test_bench_steps_track`` is ``steps[track,415.1,<fc>]``: one emitter 1 kHz
   off and held; the receiver acquires and locks on its own, bounded at 3 s,
   then 65,536-sample rounds are timed with both locks up and no state change.
 
+The window is the same on both faces of each pair: ``WARMUP`` untimed calls,
+then ``ITERS`` timed rounds, the C side's constants being
+``TRACK_SETTLE`` and ``SPEC_ITERS`` (search) / ``ITERATIONS`` (track) in the
+C bench. Each timed call is ``steps(x, out)`` with a preallocated ``out``, the
+same call shape the C row times. Every block is built outside the timed call,
+and every check runs after the rounds, as the C rows' ``searching()`` and
+``tracking()`` do.
+
 The stimulus is :class:`~doppler.dsss.benchmarks._async_stimulus.Scene`, the
-one the pool rows and the search-period test stream through. Every block is
-built outside the timed call, so each row times ``steps()`` alone.
+one the pool rows and the search-period test stream through.
 """
 
 import numpy as np
@@ -39,7 +46,8 @@ from doppler.dsss.benchmarks._async_stimulus import (
 )
 
 BLOCK = 65536  # samples a timed round of the tracking row
-ITERS = 20  # timed rounds, after one untimed warm-up round
+ITERS = 10  # timed rounds, both rows, as the C rows' SPEC_ITERS / ITERATIONS
+WARMUP = 2  # untimed calls before the timed rounds, as the C rows' settle
 MAX_LOCK_S = 3.0  # the lock is waited for this long, untimed
 TRACK_DOPPLER_HZ = -1000.0  # the emitter's Doppler, held
 NOISE_SEED = 7919  # the C twin's seed for these rows
@@ -59,7 +67,8 @@ def _rate(benchmark, n):
     if benchmark.stats:
         # MIN, not mean: the least-disturbed observation, per
         # docs/dev/contributing/benchmarking.md. ``n`` is the samples one
-        # timed call takes.
+        # timed call takes. The table in the pull request compares the two
+        # faces on the median instead; see the pull request body.
         benchmark.extra_info["samples"] = n
         benchmark.extra_info["MSa_s"] = n / benchmark.stats["min"] / 1e6
 
@@ -74,23 +83,34 @@ def test_bench_steps_search(benchmark, carrier):
     rx = _receiver(fc)
     block = round(rx.coherent_bins * SF / ccsds415_chip_rate(fc) * FS_415)
     noise = Scene(fc, [], NOISE_SEED)
+    out = np.empty(max(rx.steps_max_out(block), block), np.complex64)
+    refused0 = rx.status().refused_hits
+    calls = [0]
 
     def run(x):
-        rx.steps(x)
-        # Checked after every round, not at the end: a receiver that locks
-        # on noise and comes back would read as a search that never ran.
-        assert rx.lifecycle == "searching", (
-            f"{carrier}: left the search ({rx.lifecycle})"
-        )
-        assert rx.consumed == block, (
-            f"{carrier}: took {rx.consumed} of {block} samples"
-        )
+        # The timed call is the step alone: no asserts inside it.
+        rx.steps(x, out)
+        calls[0] += 1
 
     benchmark.pedantic(
         run,
         setup=lambda: ((noise.next(block),), {}),
         rounds=ITERS,
-        warmup_rounds=1,
+        warmup_rounds=WARMUP,
+    )
+
+    # After the rounds, as the C row's searching(): the receiver never left
+    # the search, every sample of every call was searched (the state counter
+    # is cumulative from creation), and no hit was refused as a seed.
+    st = rx.status()
+    assert rx.lifecycle == "searching", (
+        f"{carrier}: left the search ({rx.lifecycle})"
+    )
+    assert st.state_samples == calls[0] * block, (
+        f"{carrier}: searched {st.state_samples} of {calls[0] * block} fed"
+    )
+    assert st.refused_hits == refused0, (
+        f"{carrier}: refused hits {refused0} -> {st.refused_hits}"
     )
     _rate(benchmark, block)
 
@@ -115,21 +135,33 @@ def test_bench_steps_track(benchmark, carrier):
         f"{carrier}: no lock within {MAX_LOCK_S} s"
     )
 
-    out = []
+    out = np.empty(max(rx.steps_max_out(BLOCK), BLOCK), np.complex64)
+    s0 = rx.status().state_samples
+    calls = [0]
+    emitted = [0]
+
+    def run(x):
+        # The timed call is the step alone. The symbol count is an add of
+        # the returned length, kept so a tracker that stops emitting shows.
+        emitted[0] += rx.steps(x, out).size
+        calls[0] += 1
+
     benchmark.pedantic(
-        lambda x: out.append(rx.steps(x)),
+        run,
         setup=lambda: ((src.next(BLOCK),), {}),
         rounds=ITERS,
-        warmup_rounds=1,
+        warmup_rounds=WARMUP,
     )
 
+    # After the rounds, as the C row's tracking checks: both locks still up,
+    # every call tracked (cumulative counter from the lock-up point), and the
+    # symbols emitted match the samples fed at the symbol rate.
     assert rx.tracking == 1 and rx.locked == 1, f"{carrier}: lost lock mid-row"
-    # Counted from the calls that ran: pedantic's warm-up is one, and
-    # ``--benchmark-disable`` makes one call, not ITERS + 1. A tracker that
-    # stops emitting would time a no-op, so the symbols must be there.
-    emitted = sum(o.size for o in out)
-    expect = len(out) * BLOCK * SYM_415 / FS_415
-    assert emitted == pytest.approx(expect, rel=0.02), (
-        f"{carrier}: {emitted} symbols, expected about {expect:.0f}"
+    assert rx.status().state_samples - s0 == calls[0] * BLOCK, (
+        f"{carrier}: left tracking in between"
+    )
+    expect = calls[0] * BLOCK * SYM_415 / FS_415
+    assert emitted[0] == pytest.approx(expect, rel=0.02), (
+        f"{carrier}: {emitted[0]} symbols, expected about {expect:.0f}"
     )
     _rate(benchmark, BLOCK)

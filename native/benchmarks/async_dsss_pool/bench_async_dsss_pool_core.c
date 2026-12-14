@@ -54,7 +54,10 @@
 #include <stdlib.h>
 
 #define CODE_LEN 1023
-#define AIR_ITERS 4
+/* Timed pushes per row, each in steady state. Untimed pushes run until the
+ * steady rule first holds for one push (settled == 1); the next push is the
+ * first timed one, as in the Python face (bench_async_dsss_pool.py). */
+#define AIR_ITERS 10
 #define AIR_MAX_PUSHES 80
 #define AIR_MAX_K 16
 #define AIR_FRAME_SYM 1000u

@@ -2317,3 +2317,15 @@ name = "FFT of 512 columns of length 65,536, 64 gathered at a time"
 unit = "bin"
 definition = "The 512 columns of a 65,536 x 512 complex float grid, transformed by dp_fft_execute_many_cf32 with its gather width forced to 64 sequences; one bin per input sample. The sweep the gather width is measured from."
 samples = 1
+
+["py:fft::test_bench_execute_many_rows_cf32"]
+name = "FFT of 64 rows padded to 1,024 points, one batched call, from Python"
+unit = "bin"
+definition = "A 64 x 800 complex float capture's rows, each zero-padded to 1,024 and transformed by one FFT.execute_many_cf32 call through the Python binding, so the wheel's call overhead is included; one bin per output cell of the 64 x 1,024 result."
+samples = 1
+
+["py:fft::test_bench_execute_many_band_cf32"]
+name = "FFT of a 17-column band padded to 128 points, weighted, from Python"
+unit = "bin"
+definition = "17 columns of a 64 x 1,024 spectrum, each weighted by a 64-point complex window, zero-padded to 128 and transformed by one FFT.execute_many_cf32 call into a caller's buffer through the Python binding; one bin per output cell of the 128 x 17 result."
+samples = 1

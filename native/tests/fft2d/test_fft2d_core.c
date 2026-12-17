@@ -1,6 +1,8 @@
 #include "doppler/dp_complex.h"
 #include "doppler/fft2d/fft2d_core.h"
+#include "dp_rng_test.h"
 #include "dp_test.h"
+#include "dp_thread_test.h"
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -22,6 +24,48 @@ ceq32 (float _Complex a, float _Complex b)
 {
   return fabsf (crealf (a) - crealf (b)) < TOL32
          && fabsf (cimagf (a) - cimagf (b)) < TOL32;
+}
+
+/* ── separate instances on separate threads (#3746 item 2) ────────────
+ * The binding releases the GIL around every execute, which is safe only if
+ * the kernel shares nothing between instances. Each slot owns one FFT2D on
+ * a non-square grid and runs all four executes on its own seeded stimulus;
+ * the threaded run must give the serial run's bytes. */
+#define TT_NY 48
+#define TT_NX 40
+#define TT_N (TT_NY * TT_NX)
+#define TT_SLOT                                                               \
+  (TT_N * (2 * sizeof (double _Complex) + 2 * sizeof (float _Complex)))
+
+static void
+tt_fft2d_body (size_t i, void *vctx)
+{
+  dp_thread_test_ctx_t *ctx = (dp_thread_test_ctx_t *)vctx;
+  unsigned char        *o   = ctx->out + i * ctx->slot_bytes;
+  double _Complex      *y64 = (double _Complex *)o;
+  double _Complex      *z64 = y64 + TT_N;
+  float _Complex       *y32 = (float _Complex *)(z64 + TT_N);
+  float _Complex       *z32 = y32 + TT_N;
+  double _Complex      *x64 = (double _Complex *)malloc (TT_N * sizeof *x64);
+  float _Complex       *x32 = (float _Complex *)malloc (TT_N * sizeof *x32);
+  uint32_t              st  = 0x9E3779B9u ^ (uint32_t)(i + 1);
+  for (size_t k = 0; k < TT_N; k++)
+    {
+      x32[k] = dp_cgauss (&st);
+      x64[k] = (double _Complex)x32[k];
+    }
+  dp_fft2d_state_t *f = dp_fft2d_create (TT_NY, TT_NX, -1, 1);
+  /* several rounds, so two workers are inside the kernels together */
+  for (int r = 0; r < 8; r++)
+    {
+      dp_fft2d_execute_cf64 (f, x64, TT_N, y64, TT_N);
+      dp_fft2d_execute_inplace_cf64 (f, x64, TT_N, z64, TT_N);
+      dp_fft2d_execute_cf32 (f, x32, TT_N, y32, TT_N);
+      dp_fft2d_execute_inplace_cf32 (f, x32, TT_N, z32, TT_N);
+    }
+  dp_fft2d_destroy (f);
+  free (x64);
+  free (x32);
 }
 
 int
@@ -223,6 +267,11 @@ main (void)
     DP_CHECK (dp_nearf (crealf (y[5]), 1.0f, 1e-6f));
     dp_fft2d_destroy (obj);
   }
+
+  /* ── separate instances on separate threads ─────────────────────── */
+  DP_CHECK_MSG (dp_thread_test_mismatches (8, tt_fft2d_body, NULL, TT_SLOT, 4)
+                    == 0,
+                "8 FFT2D instances on 4 threads give the serial bytes");
 
   DP_TEST_END ("test_fft2d_core");
 }

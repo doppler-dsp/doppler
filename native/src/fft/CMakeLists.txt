@@ -35,6 +35,12 @@ target_include_directories(test_fft_core
 target_include_directories(test_fft_core
     PRIVATE ${CMAKE_SOURCE_DIR}/native/inc)
 target_link_libraries(test_fft_core PRIVATE fft_core ${DP_MATH_LIBRARY})
+# Threads for the "separate instances on separate threads" section
+# (native/tests/dp_thread_test.h, #3746 item 2): the binding releases the GIL
+# around every execute, and that section is the C half of the claim, run
+# under `make test-tsan` as a race check too.
+find_package(Threads REQUIRED)
+target_link_libraries(test_fft_core PRIVATE Threads::Threads)
 add_test(NAME test_fft_core COMMAND test_fft_core)
 
 add_executable(bench_fft_core

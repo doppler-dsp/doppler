@@ -1489,6 +1489,17 @@ target_include_directories(test_dp_rng
 target_compile_options(test_dp_rng PRIVATE -O2)
 add_test(NAME test_dp_rng COMMAND test_dp_rng)
 
+# native/tests/dp_thread_test.h runs one per-slot body serially and on
+# dp_parallel_for() and compares the bytes: the C half of the "separate
+# instances on separate threads" claim every GIL-releasing binding makes.
+# Header-only and owned by no object; its self-test lives here with the rest.
+add_executable(test_dp_thread native/tests/test_dp_thread.c)
+target_link_libraries(test_dp_thread PRIVATE Threads::Threads)
+target_include_directories(test_dp_thread
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                           ${CMAKE_SOURCE_DIR}/native/tests)
+add_test(NAME test_dp_thread COMMAND test_dp_thread)
+
 # native/inc/doppler/dp_interleave.h is the block-interleaving permutation, shared by
 # the WFM_STAGE_INTERLEAVE frame-stage kernel and the Interleaver object --
 # header-only for the reason dp_crc16.h gives, so neither grows a link-line

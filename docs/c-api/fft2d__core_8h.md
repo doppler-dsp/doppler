@@ -58,7 +58,7 @@ _Per-instance 2-D FFT using pocketfft directly._ [More...](#detailed-description
 
 | Type | Name |
 | ---: | :--- |
-|  [**dp\_fft2d\_state\_t**](structdp__fft2d__state__t.md) \* | [**dp\_fft2d\_create**](#function-dp_fft2d_create) (size\_t ny, size\_t nx, int sign, int nthreads) <br>_Allocate a reusable 2-D FFT engine for a fixed ny×nx grid. Two pocketfft 2-D plans are built at construction time — one CF64, one CF32. All execute calls accept and return flat row-major arrays of length ny\*nx; the Python layer may reshape them with .reshape(ny, nx)._ `nthreads` _is accepted for API parity but ignored._ |
+|  [**dp\_fft2d\_state\_t**](structdp__fft2d__state__t.md) \* | [**dp\_fft2d\_create**](#function-dp_fft2d_create) (size\_t ny, size\_t nx, int sign, int nthreads) <br>_Allocate a reusable 2-D FFT engine for a fixed ny×nx grid. Two pocketfft 2-D plans are built at construction time — one CF64, one CF32. All execute calls accept and return flat row-major arrays of length ny\*nx; the Python layer may reshape them with .reshape(ny, nx)._ `nthreads` _is accepted for API parity but ignored. Threads: the execute calls release the Python GIL, so independent instances run in parallel from Python threads. One instance is NOT safe to share between threads: two concurrent calls on it race on its plan and scratch. Use one instance per thread (just-makeit#3073 tracks refusing a concurrent call instead)._ |
 |  void | [**dp\_fft2d\_destroy**](#function-dp_fft2d_destroy) ([**dp\_fft2d\_state\_t**](structdp__fft2d__state__t.md) \* state) <br>_Destroy and free an fft2d instance._  |
 |  size\_t | [**dp\_fft2d\_execute\_cf32**](#function-dp_fft2d_execute_cf32) ([**dp\_fft2d\_state\_t**](structdp__fft2d__state__t.md) \* state, const float \_Complex \* in, size\_t n\_in, float \_Complex \* out, size\_t max\_out) <br>_Compute an out-of-place 2-D DFT on a single-precision complex grid. Single-precision variant of_ [_**dp\_fft2d\_execute\_cf64()**_](fft2d__core_8h.md#function-dp_fft2d_execute_cf64) _. Accepts and returns flat row-major CF32 arrays of length ny\*nx. Output is unnormalised;_`in` _and_`out` _must not alias._ |
 |  size\_t | [**dp\_fft2d\_execute\_cf32\_max\_out**](#function-dp_fft2d_execute_cf32_max_out) ([**dp\_fft2d\_state\_t**](structdp__fft2d__state__t.md) \* state) <br>_Output capacity_ [_**dp\_fft2d\_execute\_cf32()**_](fft2d__core_8h.md#function-dp_fft2d_execute_cf32) _needs._ |
@@ -121,7 +121,7 @@ dp_fft2d_destroy(fft);
 
 ### function dp\_fft2d\_create 
 
-_Allocate a reusable 2-D FFT engine for a fixed ny×nx grid. Two pocketfft 2-D plans are built at construction time — one CF64, one CF32. All execute calls accept and return flat row-major arrays of length ny\*nx; the Python layer may reshape them with .reshape(ny, nx)._ `nthreads` _is accepted for API parity but ignored._
+_Allocate a reusable 2-D FFT engine for a fixed ny×nx grid. Two pocketfft 2-D plans are built at construction time — one CF64, one CF32. All execute calls accept and return flat row-major arrays of length ny\*nx; the Python layer may reshape them with .reshape(ny, nx)._ `nthreads` _is accepted for API parity but ignored. Threads: the execute calls release the Python GIL, so independent instances run in parallel from Python threads. One instance is NOT safe to share between threads: two concurrent calls on it race on its plan and scratch. Use one instance per thread (just-makeit#3073 tracks refusing a concurrent call instead)._
 ```C++
 dp_fft2d_state_t * dp_fft2d_create (
     size_t ny,

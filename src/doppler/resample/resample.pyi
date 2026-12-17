@@ -1171,7 +1171,12 @@ class RateConverter:
     stages at construction time (see file header for the selection table).
     Setting compensate=1 appends a closed-form Molnar-Vucic CIC
     droop-compensating FIR after any CIC stage, which improves passband
-    flatness at the cost of one extra FIR stage.
+    flatness at the cost of one extra FIR stage. Threads: execute(),
+    execute_ctrl() and execute_ctrl_push() release the Python GIL, so
+    independent instances run in parallel from Python threads. One instance is
+    NOT safe to share between threads: two concurrent calls on it race on its
+    filter state. Use one instance per thread (just-makeit#3073 tracks refusing
+    a concurrent call instead).
 
     Parameters
     ----------

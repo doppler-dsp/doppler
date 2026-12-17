@@ -16,6 +16,7 @@
 typedef struct
 {
   PyObject_HEAD dp_RateConverter_state_t *handle;
+  jm_inflight_t _jm_inflight; /* gh-2272: GIL-free calls running */
 } RateConverterObject;
 
 static void
@@ -23,6 +24,7 @@ RateConverterObj_dealloc (RateConverterObject *self)
 {
   if (self->handle)
     dp_RateConverter_destroy (self->handle);
+  jm_inflight_free (&self->_jm_inflight);
   Py_TYPE (self)->tp_free ((PyObject *)self);
 }
 
@@ -146,9 +148,17 @@ RateConverterObj_execute (RateConverterObject *self, PyObject *args,
           PyErr_SetString (PyExc_RuntimeError, "destroyed");
           return NULL;
         }
-      size_t n_out = dp_RateConverter_execute (
-          self->handle, x, x_len, (float _Complex *)PyArray_DATA (out_arr),
-          _cap);
+      /* nogil: GIL released across the pure-C kernel. Two calls on
+       * one object may run at once only if its kernel allows it; a
+       * teardown waits for a running call (gh-2272). */
+      float _Complex *_ng0 = (float _Complex *)PyArray_DATA (out_arr);
+      size_t          n_out;
+      void           *_jm_h = self->handle;
+      jm_inflight_enter (&self->_jm_inflight);
+      Py_BEGIN_ALLOW_THREADS
+        n_out = dp_RateConverter_execute (_jm_h, x, x_len, _ng0, _cap);
+      Py_END_ALLOW_THREADS
+      jm_inflight_leave (&self->_jm_inflight);
       Py_DECREF (x_arr);
       if ((size_t)(n_out) > (size_t)(_cap))
         {
@@ -211,7 +221,16 @@ RateConverterObj_execute (RateConverterObject *self, PyObject *args,
       PyErr_SetString (PyExc_RuntimeError, "destroyed");
       return NULL;
     }
-  size_t n_out = dp_RateConverter_execute (self->handle, x, x_len, _d0, _cap);
+  /* nogil: GIL released across the pure-C kernel. Two calls on
+   * one object may run at once only if its kernel allows it; a
+   * teardown waits for a running call (gh-2272). */
+  size_t n_out;
+  void  *_jm_h = self->handle;
+  jm_inflight_enter (&self->_jm_inflight);
+  Py_BEGIN_ALLOW_THREADS
+    n_out = dp_RateConverter_execute (_jm_h, x, x_len, _d0, _cap);
+  Py_END_ALLOW_THREADS
+  jm_inflight_leave (&self->_jm_inflight);
   Py_DECREF (x_arr);
   if ((size_t)(n_out) > (size_t)(_cap))
     {
@@ -325,9 +344,18 @@ RateConverterObj_execute_ctrl (RateConverterObject *self, PyObject *args,
           PyErr_SetString (PyExc_RuntimeError, "destroyed");
           return NULL;
         }
-      size_t n_out = dp_RateConverter_execute_ctrl (
-          self->handle, x, x_len, ctrl,
-          (float _Complex *)PyArray_DATA (out_arr), _cap);
+      /* nogil: GIL released across the pure-C kernel. Two calls on
+       * one object may run at once only if its kernel allows it; a
+       * teardown waits for a running call (gh-2272). */
+      float _Complex *_ng0 = (float _Complex *)PyArray_DATA (out_arr);
+      size_t          n_out;
+      void           *_jm_h = self->handle;
+      jm_inflight_enter (&self->_jm_inflight);
+      Py_BEGIN_ALLOW_THREADS
+        n_out = dp_RateConverter_execute_ctrl (_jm_h, x, x_len, ctrl, _ng0,
+                                               _cap);
+      Py_END_ALLOW_THREADS
+      jm_inflight_leave (&self->_jm_inflight);
       Py_DECREF (x_arr);
       if ((size_t)(n_out) > (size_t)(_cap))
         {
@@ -390,8 +418,16 @@ RateConverterObj_execute_ctrl (RateConverterObject *self, PyObject *args,
       PyErr_SetString (PyExc_RuntimeError, "destroyed");
       return NULL;
     }
-  size_t n_out = dp_RateConverter_execute_ctrl (self->handle, x, x_len, ctrl,
-                                                _d0, _cap);
+  /* nogil: GIL released across the pure-C kernel. Two calls on
+   * one object may run at once only if its kernel allows it; a
+   * teardown waits for a running call (gh-2272). */
+  size_t n_out;
+  void  *_jm_h = self->handle;
+  jm_inflight_enter (&self->_jm_inflight);
+  Py_BEGIN_ALLOW_THREADS
+    n_out = dp_RateConverter_execute_ctrl (_jm_h, x, x_len, ctrl, _d0, _cap);
+  Py_END_ALLOW_THREADS
+  jm_inflight_leave (&self->_jm_inflight);
   Py_DECREF (x_arr);
   if ((size_t)(n_out) > (size_t)(_cap))
     {
@@ -494,9 +530,18 @@ RateConverterObj_execute_ctrl_push (RateConverterObject *self, PyObject *args,
           PyErr_SetString (PyExc_RuntimeError, "destroyed");
           return NULL;
         }
-      size_t n_out = dp_RateConverter_execute_ctrl_push (
-          self->handle, x, ctrl, (float _Complex *)PyArray_DATA (out_arr),
-          _cap);
+      /* nogil: GIL released across the pure-C kernel. Two calls on
+       * one object may run at once only if its kernel allows it; a
+       * teardown waits for a running call (gh-2272). */
+      float _Complex *_ng0 = (float _Complex *)PyArray_DATA (out_arr);
+      size_t          n_out;
+      void           *_jm_h = self->handle;
+      jm_inflight_enter (&self->_jm_inflight);
+      Py_BEGIN_ALLOW_THREADS
+        n_out
+            = dp_RateConverter_execute_ctrl_push (_jm_h, x, ctrl, _ng0, _cap);
+      Py_END_ALLOW_THREADS
+      jm_inflight_leave (&self->_jm_inflight);
       if ((size_t)(n_out) > (size_t)(_cap))
         {
           Py_DECREF (out_arr);
@@ -554,8 +599,16 @@ RateConverterObj_execute_ctrl_push (RateConverterObject *self, PyObject *args,
       PyErr_SetString (PyExc_RuntimeError, "destroyed");
       return NULL;
     }
-  size_t n_out
-      = dp_RateConverter_execute_ctrl_push (self->handle, x, ctrl, _d0, _cap);
+  /* nogil: GIL released across the pure-C kernel. Two calls on
+   * one object may run at once only if its kernel allows it; a
+   * teardown waits for a running call (gh-2272). */
+  size_t n_out;
+  void  *_jm_h = self->handle;
+  jm_inflight_enter (&self->_jm_inflight);
+  Py_BEGIN_ALLOW_THREADS
+    n_out = dp_RateConverter_execute_ctrl_push (_jm_h, x, ctrl, _d0, _cap);
+  Py_END_ALLOW_THREADS
+  jm_inflight_leave (&self->_jm_inflight);
   if ((size_t)(n_out) > (size_t)(_cap))
     {
       Py_DECREF (arr0);
@@ -986,8 +1039,16 @@ RateConverterObj_destroy (RateConverterObject *self,
 {
   if (self->handle)
     {
-      dp_RateConverter_destroy (self->handle);
+      void *_jm_st = self->handle;
       self->handle = NULL;
+      /* gh-2272: a GIL-free call may still be running on this
+         object; new ones are refused from here, so wait for those. */
+      if (jm_inflight_wait (&self->_jm_inflight) < 0)
+        {
+          self->handle = _jm_st;
+          return NULL;
+        }
+      dp_RateConverter_destroy (_jm_st);
     }
   Py_RETURN_NONE;
 }
@@ -1006,8 +1067,16 @@ RateConverterObj_exit (RateConverterObject *self, PyObject *args)
   (void)args;
   if (self->handle)
     {
-      dp_RateConverter_destroy (self->handle);
+      void *_jm_st = self->handle;
       self->handle = NULL;
+      /* gh-2272: a GIL-free call may still be running on this
+         object; new ones are refused from here, so wait for those. */
+      if (jm_inflight_wait (&self->_jm_inflight) < 0)
+        {
+          self->handle = _jm_st;
+          return NULL;
+        }
+      dp_RateConverter_destroy (_jm_st);
     }
   Py_RETURN_NONE;
 }
@@ -1299,7 +1368,15 @@ static PyTypeObject RateConverterObjType = {
     "stages at construction time (see file header for the selection table).\n"
     "Setting compensate=1 appends a closed-form Molnar-Vucic CIC\n"
     "droop-compensating FIR after any CIC stage, which improves passband\n"
-    "flatness at the cost of one extra FIR stage.\n"
+    "flatness at the cost of one extra FIR stage. Threads: execute(),\n"
+    "execute_ctrl() and execute_ctrl_push() release the Python GIL, so\n"
+    "independent instances run in parallel from Python threads. One instance "
+    "is\n"
+    "NOT safe to share between threads: two concurrent calls on it race on "
+    "its\n"
+    "filter state. Use one instance per thread (just-makeit#3073 tracks "
+    "refusing\n"
+    "a concurrent call instead).\n"
     "\n"
     "Parameters\n"
     "----------\n"

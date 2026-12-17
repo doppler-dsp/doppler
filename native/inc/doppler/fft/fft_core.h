@@ -55,6 +55,11 @@ extern "C"
    * instance may be called repeatedly for independent input vectors of the
    * same length.  @p nthreads is accepted for API parity but is ignored;
    * pocketfft plans are single-threaded.
+   * Threads: the execute calls release the Python GIL, so independent
+   * instances run in parallel from Python threads. One instance is NOT
+   * safe to share between threads: two concurrent calls on it race on
+   * its plan and scratch. Use one instance per thread (just-makeit#3073
+   * tracks refusing a concurrent call instead).
    *
    * @param n         Transform length in samples (power of two recommended).
    * @param sign      -1 for the forward DFT, +1 for the inverse DFT.

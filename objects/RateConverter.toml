@@ -97,6 +97,11 @@ writable = true
 # (just-makeit#2406). Flip both once jm renders the real setter on a view.
 
 [[RateConverter.properties]]
+name = "group_delay"
+type = "double"
+doc = "The converter's group delay, in its input samples: output `k`, counted from create or `reset()`, carries input `k / rate - group_delay`. The sum of each stage's own delay divided by the rate before it, with the droop compensator's centre when one was built. With a pulse it is the figure with no control applied."
+
+[[RateConverter.properties]]
 name = "clipped"
 type = "bool"
 doc = "True if any planned CIC stage has clipped its input since the last `reset()`. The cascade inherits the CIC's input bound (`full_scale`) whenever `stages` names a CIC -- any decimation by 8 or more. The clip is invisible in the samples (finite, no NaN, merely distorted), so this is the only reliable check, and it is free: the boundary comparisons run on every sample regardless. Always False for a cascade with no CIC stage -- those plans are scale-free."

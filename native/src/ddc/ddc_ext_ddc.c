@@ -43,14 +43,15 @@ DDCObj_new (PyTypeObject *type, PyObject *args, PyObject *kwds)
 static int
 DDCObj_init (DDCObject *self, PyObject *args, PyObject *kwds)
 {
-  static char *kwlist[]  = { "norm_freq", "rate", NULL };
-  double       norm_freq = 0.0;
-  double       rate      = 0.25;
+  static char *kwlist[]   = { "norm_freq", "rate", "compensate", NULL };
+  double       norm_freq  = 0.0;
+  double       rate       = 0.25;
+  int          compensate = 0;
 
-  if (!PyArg_ParseTupleAndKeywords (args, kwds, "|dd", kwlist, &norm_freq,
-                                    &rate))
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "|ddi", kwlist, &norm_freq,
+                                    &rate, &compensate))
     return -1;
-  self->handle = dp_ddc_create (norm_freq, rate);
+  self->handle = dp_ddc_create (norm_freq, rate, compensate);
   if (!self->handle)
     {
       PyErr_SetString (PyExc_ValueError,
@@ -744,6 +745,49 @@ DDC_getprop_clipped (DDCObject *self, void *Py_UNUSED (closure))
   return PyBool_FromLong ((long)(dp_ddc_get_clipped (self->handle)));
 }
 static PyObject *
+DDC_getprop_group_delay (DDCObject *self, void *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyFloat_FromDouble (dp_ddc_get_group_delay (self->handle));
+}
+static PyObject *
+DDC_getprop_stages (DDCObject *self, void *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  size_t    _n = dp_ddc_num_stages (self->handle);
+  PyObject *_c = PyList_New ((Py_ssize_t)_n);
+  if (!_c)
+    return NULL;
+  for (size_t _i = 0; _i < _n; _i++)
+    {
+      const char *_r = dp_ddc_stages_value (self->handle, _i);
+      if (!_r)
+        {
+          PyErr_Format (
+              PyExc_RuntimeError,
+              "stages: dp_ddc_stages_value returned NULL at index %zu", _i);
+          Py_DECREF (_c);
+          return NULL;
+        }
+      PyObject *_v = PyUnicode_FromString (_r);
+      if (!_v)
+        {
+          Py_DECREF (_c);
+          return NULL;
+        }
+      PyList_SET_ITEM (_c, (Py_ssize_t)_i, _v);
+    }
+  return _c;
+}
+static PyObject *
 DDC_getprop_narrow_pulse (DDCObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
@@ -764,6 +808,13 @@ static PyGetSetDef DDC_getset[] = {
     NULL },
   { "clipped", (getter)DDC_getprop_clipped, NULL,
     "Has the cascade's CIC clipped its input since the last reset?\n", NULL },
+  { "group_delay", (getter)DDC_getprop_group_delay, NULL,
+    "The DDC's group delay, in its INPUT samples.\n", NULL },
+  { "stages", (getter)DDC_getprop_stages, NULL,
+    "Stage labels for the planned cascade, as RateConverter's: e.g. "
+    "`['CIC(64)+FIR']` with `compensate=1`, where the `+FIR` is the droop "
+    "compensator.\n",
+    NULL },
   { "narrow_pulse", (getter)DDC_getprop_narrow_pulse, NULL,
     "Is this object's rectangular matched filter degenerately narrow?\n",
     NULL },
@@ -1124,6 +1175,12 @@ static PyTypeObject DDCObjType = {
     "rate : float, default 0.25\n"
     "    Output rate / input rate. Must be > 0. Values >= 1 are up-sampling;\n"
     "    typical use is decimation (0 < rate < 1).\n"
+    "compensate : int, default 0\n"
+    "    Non-zero appends the CIC droop compensator after a CIC stage. "
+    "Without\n"
+    "    it a CIC plan's channel is flat only to about 0.1 fs_out (-3.5 dB "
+    "at\n"
+    "    0.25 fs_out); a plan with no CIC is unchanged either way.\n"
     "\n"
     "Raises\n"
     "------\n"
@@ -1139,7 +1196,11 @@ static PyTypeObject DDCObjType = {
     ">>> ddc.norm_freq\n"
     "-0.1\n"
     ">>> ddc.rate\n"
-    "0.25\n",
+    "0.25\n"
+    ">>> DDC(norm_freq=-0.1, rate=1 / 64).stages\n"
+    "['CIC(64)']\n"
+    ">>> DDC(norm_freq=-0.1, rate=1 / 64, compensate=1).stages\n"
+    "['CIC(64)+FIR']\n",
   .tp_methods = DDCObj_methods,
   .tp_getset  = DDC_getset,
   .tp_new     = DDCObj_new,

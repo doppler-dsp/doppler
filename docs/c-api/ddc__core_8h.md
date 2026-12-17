@@ -75,7 +75,7 @@ _Digital Down-Converter — composes LO + RateConverter cascade._ [More...](#det
 
 | Type | Name |
 | ---: | :--- |
-|  [**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* | [**dp\_ddc\_create**](#function-dp_ddc_create) (double norm\_freq, double rate) <br>_Create a complex-input Digital Down-Converter. Allocates internal state for the LO and RateConverter cascade. The RateConverter selects the cheapest multi-stage decimation chain (CIC + optional halfband + polyphase resampler) for the given rate._  |
+|  [**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* | [**dp\_ddc\_create**](#function-dp_ddc_create) (double norm\_freq, double rate, int compensate) <br>_Create a complex-input Digital Down-Converter. Allocates internal state for the LO and RateConverter cascade. The RateConverter selects the cheapest multi-stage decimation chain (CIC + optional halfband + polyphase resampler) for the given rate._  |
 |  [**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* | [**dp\_ddc\_create\_matched**](#function-dp_ddc_create_matched) (double norm\_freq, double rate, int pulse, double beta, size\_t span, double pulse\_sps, size\_t num\_phases) <br>_Create a DDC whose cascade's terminal stage IS a matched filter._  |
 |  [**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* | [**dp\_ddc\_create\_matched\_scaled**](#function-dp_ddc_create_matched_scaled) (double norm\_freq, double rate, int pulse, double beta, size\_t span, double pulse\_sps, size\_t num\_phases, int arms) <br>[_**dp\_ddc\_create\_matched()**_](ddc__core_8h.md#function-dp_ddc_create_matched) _, with the terminal stage's arm kind chosen._ |
 |  void | [**dp\_ddc\_destroy**](#function-dp_ddc_destroy) ([**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* state) <br>_Free all resources held by a DDC instance. Releases the RateConverter and LO substructures, then the struct itself. Passing NULL is a no-op._  |
@@ -90,16 +90,19 @@ _Digital Down-Converter — composes LO + RateConverter cascade._ [More...](#det
 |  size\_t | [**dp\_ddc\_execute\_max\_out**](#function-dp_ddc_execute_max_out) ([**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* state, size\_t x\_len) <br>_Maximum output samples one execute() of x\_len inputs can produce._  |
 |  double | [**dp\_ddc\_get\_bank\_sps**](#function-dp_ddc_get_bank_sps) (const [**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* state) <br>_Samples per symbol of the pre-terminal tap; a planner outcome._  |
 |  bool | [**dp\_ddc\_get\_clipped**](#function-dp_ddc_get_clipped) (const [**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* state) <br>_Has the cascade's CIC clipped its input since the last reset?_  |
+|  double | [**dp\_ddc\_get\_group\_delay**](#function-dp_ddc_get_group_delay) (const [**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* state) <br>_The DDC's group delay, in its INPUT samples._  |
 |  bool | [**dp\_ddc\_get\_narrow\_pulse**](#function-dp_ddc_get_narrow_pulse) (const [**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* state) <br>_Is this object's rectangular matched filter degenerately narrow?_  |
 |  double | [**dp\_ddc\_get\_norm\_freq**](#function-dp_ddc_get_norm_freq) (const [**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* state) <br>_Return the current LO normalised frequency (cycles/sample)._  |
 |  double | [**dp\_ddc\_get\_rate**](#function-dp_ddc_get_rate) (const [**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* state) <br>_Return the configured output/input rate ratio (read-only). The rate is fixed at create time; change it by destroying and recreating the DDC with the new value._  |
 |  void | [**dp\_ddc\_get\_state**](#function-dp_ddc_get_state) (const [**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* state, void \* blob) <br>_Serialize_ `state's` _LO + RateConverter state into_`blob` _._ |
 |  int | [**dp\_ddc\_has\_derivative**](#function-dp_ddc_has_derivative) (const [**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* s) <br>_Whether the cascade carries the derivative bank_ [_**dp\_ddc\_execute\_ctrl\_push\_pair()**_](ddc__core_8h.md#function-dp_ddc_execute_ctrl_push_pair) _reads._ |
+|  size\_t | [**dp\_ddc\_num\_stages**](#function-dp_ddc_num_stages) (const [**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* state) <br>_Number of cascade stages (backs the_ `stages` _property)._ |
 |  void | [**dp\_ddc\_reset**](#function-dp_ddc_reset) ([**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* state) <br>_Zero LO phase and resampler history. After reset, the next execute call produces the same output as the first execute after create — useful for reproducible block-by-block processing or looped test fixtures. Also clears the cascade's sticky CIC clip flag (see_ [_**dp\_ddc\_get\_clipped()**_](ddc__core_8h.md#function-dp_ddc_get_clipped) _). The configured norm\_freq and rate are kept._ |
 |  size\_t | [**dp\_ddc\_run**](#function-dp_ddc_run) ([**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* state, const void \* state\_in, void \* state\_out, const float \_Complex \* in, size\_t n\_in, float \_Complex \* out, size\_t max\_out) <br>_Pure run:_ `(state_in, input) -> (state_out, output)` _; either blob may be NULL (NULL in = current; NULL out = discard)._ |
 |  void | [**dp\_ddc\_set\_norm\_freq**](#function-dp_ddc_set_norm_freq) ([**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* state, double val) <br>_Retune the LO without resetting phase or resampler history. Updates the NCO phase increment atomically so the carrier shift changes seamlessly across block boundaries. The resampler history and LO phase accumulator are left intact, avoiding the transient that a full reset would cause._  |
 |  int | [**dp\_ddc\_set\_state**](#function-dp_ddc_set_state) ([**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* state, const void \* blob) <br>_Restore LO + RateConverter state from_ `blob` _._ |
 |  int | [**dp\_ddc\_set\_telemetry**](#function-dp_ddc_set_telemetry) ([**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* state, [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* tlm, const char \* prefix, uint32\_t decim) <br>_Attach (or detach) a telemetry context on the cascade's AGC._  |
+|  const char \* | [**dp\_ddc\_stages\_value**](#function-dp_ddc_stages_value) (const [**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* state, size\_t i) <br>_Label of cascade stage_ `i` _, as_[_**dp\_RateConverter\_stages\_value()**_](RateConverter__core_8h.md#function-dp_rateconverter_stages_value) _._ |
 |  size\_t | [**dp\_ddc\_state\_bytes**](#function-dp_ddc_state_bytes) (const [**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* state) <br>_Byte size of_ `state's` _blob (envelope + extra + lo + rc)._ |
 
 
@@ -209,7 +212,7 @@ The LO sits at the input rate (the intermediate rate fs\_in/2 for DdcR), which i
 
 ```C++
 // Complex DDC: shift a carrier at +0.1·fs to DC, decimate by 4
-dp_ddc_state_t *ddc = dp_ddc_create(-0.1, 0.25);
+dp_ddc_state_t *ddc = dp_ddc_create(-0.1, 0.25, 0);
 float _Complex out[4096];
 size_t n = dp_ddc_execute(ddc, in, 1024, out, 4096);
 dp_ddc_destroy(ddc);
@@ -250,7 +253,8 @@ _Create a complex-input Digital Down-Converter. Allocates internal state for the
 ```C++
 dp_ddc_state_t * dp_ddc_create (
     double norm_freq,
-    double rate
+    double rate,
+    int compensate
 ) 
 ```
 
@@ -263,6 +267,7 @@ dp_ddc_state_t * dp_ddc_create (
 
 * `norm_freq` LO frequency in cycles/sample at the input rate. Set to -f\_carrier to shift a carrier at f\_carrier to DC. Any real value is accepted. 
 * `rate` Output rate / input rate. Must be &gt; 0. Values &gt;= 1 are up-sampling; typical use is decimation (0 &lt; rate &lt; 1). 
+* `compensate` Non-zero appends the RateConverter's CIC droop compensator after a CIC stage ([**dp\_RateConverter\_create()**](RateConverter__core_8h.md#function-dp_rateconverter_create)). Without it a CIC plan's channel is flat only to about 0.1 fs\_out: an N = 4 CIC's (sin(pi f)/(pi f))^4 is -3.6 dB at 0.25 fs\_out (#1571). A plan with no CIC (halfbands and a Resampler only) is unchanged either way. The compensator is a linear-phase FIR, so it adds its centre to [**dp\_ddc\_get\_group\_delay()**](ddc__core_8h.md#function-dp_ddc_get_group_delay); `stages` names it, as `CIC(R)+FIR`. Python defaults it to 0. 
 
 
 
@@ -279,6 +284,10 @@ A heap-allocated state owned by the caller (free it with [**dp\_ddc\_destroy()**
 -0.1
 >>> ddc.rate
 0.25
+>>> DDC(norm_freq=-0.1, rate=1 / 64).stages
+['CIC(64)']
+>>> DDC(norm_freq=-0.1, rate=1 / 64, compensate=1).stages
+['CIC(64)+FIR']
 ```
  
 
@@ -309,7 +318,7 @@ dp_ddc_state_t * dp_ddc_create_matched (
 The matched _flavor_ of the same object — same state, same methods, one different constructor (Python: `MatchedDDC`). The pulse is a straight passthrough to the cascade, so everything [**dp\_RateConverter\_create\_matched()**](RateConverter__core_8h.md#function-dp_rateconverter_create_matched) documents holds here unchanged: the terminal fractional stage always exists, the bank is sized by the POST-decimation rate, and the CIC droop folds into the bank rather than costing a stage. What this layer adds is the mix in front of it, and with it the second control port — [**dp\_ddc\_execute\_ctrl()**](ddc__core_8h.md#function-dp_ddc_execute_ctrl) steers the matched filter's polyphase arm (timing) and the LO's phase accumulator (carrier) together.
 
 
-Droop compensation is not a parameter because it is unconditional here: the fold is worth 28 dB of EVM for six taps per arm and no extra pass over the data, so no operating point wants it off. (The plain [**dp\_ddc\_create()**](ddc__core_8h.md#function-dp_ddc_create) path is unchanged and uncompensated.)
+Droop compensation is not a parameter because it is unconditional here: the fold is worth 28 dB of EVM for six taps per arm and no extra pass over the data, so no operating point wants it off. (The plain [**dp\_ddc\_create()**](ddc__core_8h.md#function-dp_ddc_create) path compensates only when asked.)
 
 
 
@@ -997,6 +1006,53 @@ true if any CIC input sample has been clipped since create or the last [**dp\_dd
 
 
 
+### function dp\_ddc\_get\_group\_delay 
+
+_The DDC's group delay, in its INPUT samples._ 
+```C++
+double dp_ddc_get_group_delay (
+    const dp_ddc_state_t * state
+) 
+```
+
+
+
+Output `k` carries the input at index `k / rate - group_delay`, both counted from create or the last [**dp\_ddc\_reset()**](ddc__core_8h.md#function-dp_ddc_reset), across every execute call: the cascade keeps its history between calls, so one execute of a block and many of its pieces give the same outputs and the same figure. The LO mixes sample by sample and delays nothing, so this is [**dp\_RateConverter\_get\_group\_delay()**](RateConverter__core_8h.md#function-dp_rateconverter_get_group_delay) of the cascade; it includes the droop compensator's centre when `compensate` built one. A caller putting an output against the input's timeline (an event's timestamp) subtracts it. On the matched flavor it is the figure with no control applied: `rate_ctrl` moves the timing by what it has accumulated.
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+
+
+
+**Returns:**
+
+The group delay in input samples; fractional when the cascade ends in a Resampler.
+
+
+
+```C++
+>>> from doppler.ddc import DDC
+>>> DDC(norm_freq=-0.1, rate=0.25).group_delay
+54.0
+>>> DDC(norm_freq=-0.1, rate=1 / 64).group_delay
+63.0
+>>> DDC(norm_freq=-0.1, rate=1 / 64, compensate=1).group_delay
+255.0
+```
+ 
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_ddc\_get\_narrow\_pulse 
 
 _Is this object's rectangular matched filter degenerately narrow?_ 
@@ -1171,6 +1227,40 @@ Forwarded from [**dp\_RateConverter\_has\_derivative()**](RateConverter__core_8h
 **Returns:**
 
 1 or 0. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_ddc\_num\_stages 
+
+_Number of cascade stages (backs the_ `stages` _property)._
+```C++
+size_t dp_ddc_num_stages (
+    const dp_ddc_state_t * state
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+
+
+
+**Returns:**
+
+[**dp\_RateConverter\_num\_stages()**](RateConverter__core_8h.md#function-dp_rateconverter_num_stages) of the cascade. 
 
 
 
@@ -1378,6 +1468,48 @@ DP\_OK, or DP\_ERR\_INVALID when the probe table cannot take the AGC's probes (t
 
 
 
+
+
+        
+
+<hr>
+
+
+
+### function dp\_ddc\_stages\_value 
+
+_Label of cascade stage_ `i` _, as_[_**dp\_RateConverter\_stages\_value()**_](RateConverter__core_8h.md#function-dp_rateconverter_stages_value) _._
+```C++
+const char * dp_ddc_stages_value (
+    const dp_ddc_state_t * state,
+    size_t i
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+* `i` Stage index in `[0, dp_ddc_num_stages(state))`. 
+
+
+
+**Returns:**
+
+The label, e.g. `HalfbandDecimator` or `CIC(64)+FIR`.
+
+
+
+```C++
+>>> from doppler.ddc import DDC
+>>> DDC(norm_freq=-0.1, rate=0.25).stages
+['HalfbandDecimator', 'HalfbandDecimator']
+```
+ 
 
 
         

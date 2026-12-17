@@ -23,6 +23,15 @@ name = "rate"
 type = "double"
 default = "0.25"
 
+# The one place compensate's Python default lives (#1571): 0 keeps every
+# existing caller's output. The matched views do not take it -- they always
+# compensate, folded into the bank.
+[[ddc.init_params]]
+name = "compensate"
+type = "int"
+default = "0"
+doc = "Non-zero appends the CIC droop compensator after a CIC stage. Without it a CIC plan's channel is flat only to about 0.1 fs_out (-3.5 dB at 0.25 fs_out); a plan with no CIC is unchanged either way."
+
 # The matched FLAVOR (gh-504): same dp_ddc_state_t, same methods, one different
 # constructor. A pulse on the cascade's terminal stage makes the chain mix,
 # decimate and matched-filter in the same dot products, and makes that stage's
@@ -98,6 +107,18 @@ type = "double"
 [[ddc.properties]]
 name = "clipped"
 type = "bool"
+
+[[ddc.properties]]
+name = "group_delay"
+type = "double"
+
+# Container property: jm generates the getter over the count/value
+# accessor pair in ddc_core.c, which delegate to the cascade's (gh-543).
+[[ddc.properties]]
+name = "stages"
+type = "list"
+value_type = "const char *"
+doc = "Stage labels for the planned cascade, as RateConverter's: e.g. `['CIC(64)+FIR']` with `compensate=1`, where the `+FIR` is the droop compensator."
 
 # Declared so the flag the matched flavor's UserWarning fires on is also
 # readable (and so jm knows the hand-added struct field exists). Always False

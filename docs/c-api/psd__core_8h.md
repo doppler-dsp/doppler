@@ -775,7 +775,7 @@ double dp_psd_noise_floor (
 
 
 
-Fills the object's internal dB scratch (the psd\_db() trace over all nfft bins) and takes its median.
+Fills the object's internal dB scratch (the psd\_db() trace over all nfft bins) and takes its median. The median is over the whole band, so it is the noise only where the noise is flat: behind an uncompensated CIC (a plain DDC with `compensate = 0`) the band slopes, and the median reads about 3.5 dB below the noise beside a signal at DC (#1571). Build the DDC with `compensate = 1`, or measure the noise in the signal's own neighbourhood.
 
 
 
@@ -1262,6 +1262,9 @@ double dp_psd_snr (
 ) 
 ```
 
+
+
+The floor is [**dp\_psd\_noise\_floor()**](psd__core_8h.md#function-dp_psd_noise_floor)'s band-wide median, so on a sloped band (an uncompensated CIC's) this reads high by the slope: about 3.5 dB for a signal at DC behind a plain DDC with `compensate = 0` (#1571).
 
 
 

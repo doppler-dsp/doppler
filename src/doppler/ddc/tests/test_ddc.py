@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 
 from doppler.ddc import DDC, MatchedDDC
+from doppler.resample import RateConverter
 from doppler.wfm import rrc_h
 
 N = 4096
@@ -392,3 +393,33 @@ def test_clipped_forwards_from_the_cascade():
     h = MatchedDDC(0.0, 0.5, pulse="rrc")  # halfband plan: no CIC, scale-free
     h.execute(x)
     assert h.clipped is False
+
+
+@pytest.mark.parametrize(
+    ("rate", "compensate"),
+    [(0.25, 0), (0.25, 1), (1 / 64, 0), (1 / 64, 1), (0.3, 0), (0.1, 1)],
+)
+def test_compensate_stages_and_delay_are_the_cascades(rate, compensate):
+    """DDC's compensate, stages and group_delay are its cascade's (#1571).
+
+    The LO mixes sample by sample and delays nothing, so a DDC reports what
+    a RateConverter built with the same rate and compensate reports. A
+    plan with a CIC names the compensator as ``+FIR`` and is later by its
+    centre; a plan without one is the same either way.
+    """
+    d = DDC(-0.2, rate, compensate=compensate)
+    rc = RateConverter(rate, compensate=compensate)
+    assert d.stages == rc.stages
+    assert d.group_delay == rc.group_delay
+    has_cic = any(s.startswith("CIC(") for s in d.stages)
+    assert any("+FIR" in s for s in d.stages) == (has_cic and compensate)
+
+
+def test_default_is_uncompensated():
+    """compensate defaults to 0: an existing caller's output is unchanged."""
+    x = np.exp(2j * np.pi * 0.01 * np.arange(4096)).astype(np.complex64)
+    a = np.asarray(DDC(-0.1, 1 / 64).execute(x))
+    b = np.asarray(DDC(-0.1, 1 / 64, compensate=0).execute(x))
+    c = np.asarray(DDC(-0.1, 1 / 64, compensate=1).execute(x))
+    assert np.array_equal(a, b)
+    assert not np.array_equal(a, c)

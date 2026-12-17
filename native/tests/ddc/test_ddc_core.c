@@ -6,8 +6,10 @@
  * real-input twin has its own suite in test_ddcr_core.c.
  */
 #include "doppler/RateConverter/RateConverter_core.h"
+#include "doppler/cic/cic_core.h"
 #include "doppler/ddc/ddc_core.h"
 #include "doppler/dp_complex.h"
+#include "doppler/resample/resample_core.h"
 #include "dp_mf_test.h"
 #include "dp_round_test.h"
 #include "dp_test.h"
@@ -31,18 +33,18 @@ test_state_roundtrip (void)
   for (size_t i = 0; i < L; i++)
     in[i] = (float)cos (0.17 * (double)i) + I * (float)sin (0.013 * (double)i);
 
-  dp_ddc_state_t *ra = dp_ddc_create (norm_freq, rate);
+  dp_ddc_state_t *ra = dp_ddc_create (norm_freq, rate, 0);
   size_t          nA = dp_ddc_execute (ra, in, L, outA, CAP);
   dp_ddc_destroy (ra);
 
-  dp_ddc_state_t *r1   = dp_ddc_create (norm_freq, rate);
+  dp_ddc_state_t *r1   = dp_ddc_create (norm_freq, rate, 0);
   size_t          nB   = dp_ddc_execute (r1, in, cut, outB, CAP);
   size_t          sb   = dp_ddc_state_bytes (r1);
   void           *blob = malloc (sb);
   dp_ddc_get_state (r1, blob);
   dp_ddc_destroy (r1);
 
-  dp_ddc_state_t *r2 = dp_ddc_create (norm_freq, rate);
+  dp_ddc_state_t *r2 = dp_ddc_create (norm_freq, rate, 0);
   DP_CHECK (dp_ddc_set_state (r2, blob) == DP_OK);
   ((char *)blob)[0] ^= (char)0xFF; /* clobber envelope -> reject */
   DP_CHECK (dp_ddc_set_state (r2, blob) == DP_ERR_INVALID);
@@ -78,13 +80,13 @@ test_state_roundtrip (void)
 static void
 test_flavors_and_invalid_params (void)
 {
-  dp_ddc_state_t *plain = dp_ddc_create (0.0, 0.25);
+  dp_ddc_state_t *plain = dp_ddc_create (0.0, 0.25, 0);
   DP_CHECK (plain != NULL);
   DP_CHECK (dp_ddc_get_clipped (plain) == false);
   dp_ddc_destroy (plain);
 
-  DP_CHECK (dp_ddc_create (0.0, 0.0) == NULL);
-  DP_CHECK (dp_ddc_create (0.0, -0.25) == NULL);
+  DP_CHECK (dp_ddc_create (0.0, 0.0, 0) == NULL);
+  DP_CHECK (dp_ddc_create (0.0, -0.25, 0) == NULL);
   /* RC_PULSE_NONE would hand back an object whose "matched filter" is a
      Kaiser anti-alias bank — that is what dp_ddc_create() is for. */
   DP_CHECK (
@@ -394,7 +396,7 @@ test_matched_state_roundtrip (void)
       bad++;
   DP_CHECK (bad == 0);
 
-  dp_ddc_state_t *plain = dp_ddc_create (nf, rate);
+  dp_ddc_state_t *plain = dp_ddc_create (nf, rate, 0);
   DP_CHECK (dp_ddc_set_state (plain, blob) == DP_ERR_INVALID);
   dp_ddc_destroy (plain);
 
@@ -424,8 +426,8 @@ test_huge_block_refused (void)
   for (int k = 0; k < N; k++)
     x[k] = CMPLXF ((float)cos (0.05 * k), (float)sin (0.03 * k));
 
-  dp_ddc_state_t *a = dp_ddc_create (0.01, 0.5);
-  dp_ddc_state_t *b = dp_ddc_create (0.01, 0.5);
+  dp_ddc_state_t *a = dp_ddc_create (0.01, 0.5, 0);
+  dp_ddc_state_t *b = dp_ddc_create (0.01, 0.5, 0);
   DP_REQUIRE (a && b);
   DP_CHECK (dp_ddc_execute (a, x, wrap, ya, N) == 0);
   DP_CHECK (dp_ddc_execute_ctrl (a, x, wrap, 0.0, 0.0, ya, N) == 0);
@@ -573,10 +575,256 @@ test_pair_is_the_converters_pair (void)
   return 0;
 }
 
+/* ── group_delay places a pulse (#3746 item 3) ───────────────────────────
+ * A Gaussian pulse at a fractional input time t0, on a carrier, goes
+ * through the DDC; the output's centre k_c must satisfy
+ * k_c / rate - group_delay == t0, the header's definition.  The centre is
+ * the first moment of |y|^2 over the whole output: a symmetric pulse
+ * through a linear-phase cascade stays symmetric about its delayed centre,
+ * so this measures the DDC and not an estimator (a three-point
+ * log-parabola at the peak, exact for a sampled Gaussian, read up to 12
+ * input samples off on a Resampler plan, from the bank's amplitude ripple
+ * on a flat top).  Each case also runs in pieces whose boundary falls
+ * inside the pulse (the bytes of one execute) and after a
+ * reset following unrelated input (the bytes of a fresh one).  ALIGN_TOL is
+ * input samples, from the measured worst (1.97e-2, printed below); sabotage,
+ * each red: group_delay + 1 input sample (every case); the compensator's
+ * centre left out of it (the compensated cases, 192 input samples off). */
+#define ALIGN_TOL 0.05
+static double
+pulse_centre (const float _Complex *y, size_t n)
+{
+  long double m0 = 0, m1 = 0;
+  for (size_t i = 0; i < n; i++)
+    {
+      long double p = (long double)crealf (y[i]) * crealf (y[i])
+                      + (long double)cimagf (y[i]) * cimagf (y[i]);
+      m0 += p;
+      m1 += p * (long double)i;
+    }
+  return (double)(m1 / m0);
+}
+
+static size_t
+run_pieces (dp_ddc_state_t *d, const float _Complex *x, size_t n, size_t cut,
+            float _Complex *y, size_t cap)
+{
+  size_t got = 0;
+  for (size_t i = 0; i < n; i += cut)
+    {
+      size_t len = n - i < cut ? n - i : cut;
+      got += dp_ddc_execute (d, x + i, len, y + got, cap - got);
+    }
+  return got;
+}
+
+static int
+test_group_delay_places_a_pulse (void)
+{
+  static const struct
+  {
+    double rate, fc;
+    int    compensate, matched;
+  } cs[] = {
+    { 0.25, 0.0, 0, 0 },       { 0.25, 0.37, 0, 0 },
+    { 1.0 / 64, -0.21, 0, 0 }, { 1.0 / 64, 0.37, 1, 0 },
+    { 0.3, 0.0, 0, 0 },        { 2.0, 0.1, 0, 0 },
+    { 0.1, 0.0, 1, 0 },        { 1.0 / 12, -0.21, 1, 0 },
+    { 0.25, 0.37, 0, 1 },
+  };
+  double worst = 0;
+  for (size_t c = 0; c < sizeof cs / sizeof *cs; c++)
+    {
+      const double    rate = cs[c].rate, fc = cs[c].fc;
+      dp_ddc_state_t *d = cs[c].matched
+                              ? dp_ddc_create_matched (-fc, rate, RC_PULSE_RRC,
+                                                       0.35, 8, 2.0, 1024)
+                              : dp_ddc_create (-fc, rate, cs[c].compensate);
+      DP_REQUIRE (d != NULL);
+      const double    gd  = dp_ddc_get_group_delay (d);
+      const double    sig = 12.0 / (rate < 1.0 ? rate : 1.0);
+      const double    t0  = gd + 8.0 * sig + 100.37;
+      const size_t    n   = (size_t)(t0 + 8.0 * sig + 2.0 * gd + 400.0);
+      const size_t    cap = (size_t)((double)n * rate) + 64;
+      float _Complex *x   = malloc (n * sizeof *x);
+      float _Complex *y   = malloc (cap * sizeof *y);
+      float _Complex *z   = malloc (cap * sizeof *z);
+      DP_REQUIRE (x && y && z);
+      for (size_t i = 0; i < n; i++)
+        {
+          const double u = ((double)i - t0) / sig;
+          x[i] = (float _Complex) (exp (-0.5 * u * u)
+                                   * cexp (I * 2.0 * M_PI * fc * (double)i));
+        }
+      const size_t got = dp_ddc_execute (d, x, n, y, cap);
+      const double err = pulse_centre (y, got) / rate - gd - t0;
+      worst            = fabs (err) > worst ? fabs (err) : worst;
+      if (fabs (err) > ALIGN_TOL)
+        DP_TEST_ERR ("  rate %g compensate %d matched %d fc %g: centre "
+                     "%+.4f input samples from k / rate - group_delay\n",
+                     rate, cs[c].compensate, cs[c].matched, fc, err);
+      DP_CHECK (fabs (err) <= ALIGN_TOL);
+
+      /* pieces cut inside the pulse: the same bytes */
+      dp_ddc_reset (d);
+      const size_t got2
+          = run_pieces (d, x, n, (size_t)t0 - (size_t)(2.0 * sig), z, cap);
+      DP_CHECK_MSG (got2 == got && memcmp (y, z, got * sizeof *y) == 0,
+                    "pieces give the bytes of one execute");
+
+      /* a reset after unrelated input: the bytes of a fresh DDC */
+      for (size_t i = 0; i < n; i++)
+        z[i % cap] = 0;
+      (void)run_pieces (d, y, got < n ? got : n, 333, z, cap);
+      dp_ddc_reset (d);
+      const size_t got3 = dp_ddc_execute (d, x, n, z, cap);
+      DP_CHECK_MSG (got3 == got && memcmp (y, z, got * sizeof *y) == 0,
+                    "reset gives the bytes of a fresh DDC");
+      free (x);
+      free (y);
+      free (z);
+      dp_ddc_destroy (d);
+    }
+  printf ("  group_delay places a pulse to within %.2e input samples "
+          "(bound %.2f)\n",
+          worst, ALIGN_TOL);
+  return 0;
+}
+
+/* ── compensate flattens the channel (#1571) ─────────────────────────────
+ * A complex tone at f_out (in output rates) through DDC(rate = 1/R) on a
+ * CIC-only plan, against the response the stages define: the CIC's
+ * (sin(pi f R) / (R sin(pi f)))^CIC_N and, with compensate, the
+ * compensator's taps from dp_ciccompmf(CIC_N, R, 7) (RateConverter's
+ * 7-tap design) at f_out -- the prediction is computed from the
+ * coefficients, the gain measured from samples.  Both relative to DC.
+ * 0.7 f_out is in the CIC's transition band, aliased to -0.3: there the
+ * response is far from flat, so a prediction built on the wrong stage
+ * cannot pass by being flat.  FLAT_TOL_DB from the measured worst
+ * (7.8e-7 dB, printed below); sabotage, each red: the compensate flag
+ * dropped on its way to the cascade (the compensated tones, the `+FIR`
+ * label and the reject key); the prediction built for R / 2. */
+#define FLAT_TOL_DB 1e-4
+static double
+tone_gain (double rate, int compensate, double f_out)
+{
+  dp_ddc_state_t *d = dp_ddc_create (0.0, rate, compensate);
+  DP_CHECK (d != NULL);
+  if (!d)
+    return NAN;
+  const size_t    n = (size_t)(4096.0 / rate), cap = 4096 + 64;
+  float _Complex *x = malloc (n * sizeof *x), *y = malloc (cap * sizeof *y);
+  DP_CHECK (x && y);
+  if (!x || !y)
+    {
+      free (x);
+      free (y);
+      dp_ddc_destroy (d);
+      return NAN;
+    }
+  const double f = f_out * rate; /* cycles per input sample */
+  for (size_t i = 0; i < n; i++)
+    x[i] = (float _Complex)cexp (I * 2.0 * M_PI * f * (double)i);
+  const size_t got = dp_ddc_execute (d, x, n, y, cap);
+  double       acc = 0;
+  for (size_t k = got / 2; k < got; k++)
+    acc += cabs ((double _Complex)y[k]);
+  free (x);
+  free (y);
+  dp_ddc_destroy (d);
+  return acc / (double)(got - got / 2);
+}
+
+static double
+predicted_gain (unsigned R, int compensate, double f_out)
+{
+  const double f   = f_out / (double)R;
+  double       cic = 1.0;
+  if (f != 0.0)
+    cic = pow (fabs (sin (M_PI * f * R) / (R * sin (M_PI * f))), CIC_N);
+  if (!compensate)
+    return cic;
+  double h[7];
+  dp_ciccompmf (h, CIC_N, R, 7);
+  double _Complex hc = 0;
+  for (int j = 0; j < 7; j++)
+    hc += h[j] * cexp (-I * 2.0 * M_PI * f_out * (double)j);
+  double h0 = 0;
+  for (int j = 0; j < 7; j++)
+    h0 += h[j];
+  return cic * cabs (hc) / fabs (h0);
+}
+
+static int
+test_compensate_flattens_the_channel (void)
+{
+  static const unsigned Rs[]     = { 64, 16 };
+  static const double   fs[]     = { 0.1, 0.2, 0.25, 0.3, 0.4, 0.7 };
+  double                worst    = 0;
+  double                droop[2] = { 0, 0 };
+  for (size_t r = 0; r < 2; r++)
+    for (int comp = 0; comp < 2; comp++)
+      {
+        const double    rate = 1.0 / Rs[r];
+        dp_ddc_state_t *d    = dp_ddc_create (0.0, rate, comp);
+        DP_REQUIRE (d != NULL);
+        DP_REQUIRE (dp_ddc_num_stages (d) == 1);
+        DP_CHECK (strncmp (dp_ddc_stages_value (d, 0), "CIC(", 4) == 0);
+        DP_CHECK ((strstr (dp_ddc_stages_value (d, 0), "+FIR") != NULL)
+                  == (comp != 0));
+        dp_ddc_destroy (d);
+        const double g0 = tone_gain (rate, comp, 0.0);
+        for (size_t i = 0; i < sizeof fs / sizeof *fs; i++)
+          {
+            const double meas
+                = 20.0 * log10 (tone_gain (rate, comp, fs[i]) / g0);
+            const double pred
+                = 20.0 * log10 (predicted_gain (Rs[r], comp, fs[i]));
+            const double e = fabs (meas - pred);
+            worst          = e > worst ? e : worst;
+            if (e > FLAT_TOL_DB)
+              DP_TEST_ERR ("  R %u compensate %d f_out %.2f: %.3f dB, the "
+                           "stages give %.3f\n",
+                           Rs[r], comp, fs[i], meas, pred);
+            DP_CHECK (e <= FLAT_TOL_DB);
+            if (r == 0 && fs[i] == 0.25)
+              droop[comp] = meas;
+          }
+      }
+  printf ("  compensate: at 0.25 fs_out, R 64, %.2f dB without and %.2f dB "
+          "with; every tone within %.1e dB of the stages' response (bound "
+          "%.0e)\n",
+          droop[0], droop[1], worst, FLAT_TOL_DB);
+  return 0;
+}
+
+/* compensate builds a different cascade, so a blob from one setting is
+   refused by the other, both ways, and nothing changes. */
+static int
+test_compensate_is_a_reject_key (void)
+{
+  dp_ddc_state_t *a = dp_ddc_create (-0.1, 1.0 / 64, 0);
+  dp_ddc_state_t *b = dp_ddc_create (-0.1, 1.0 / 64, 1);
+  DP_REQUIRE (a && b);
+  const size_t   na = dp_ddc_state_bytes (a), nb = dp_ddc_state_bytes (b);
+  unsigned char *ba = malloc (na), *bb = malloc (nb);
+  DP_REQUIRE (ba && bb);
+  dp_ddc_get_state (a, ba);
+  dp_ddc_get_state (b, bb);
+  DP_CHECK (dp_ddc_set_state (b, ba) == DP_ERR_INVALID);
+  DP_CHECK (dp_ddc_set_state (a, bb) == DP_ERR_INVALID);
+  DP_CHECK (dp_ddc_set_state (a, ba) == DP_OK);
+  free (ba);
+  free (bb);
+  dp_ddc_destroy (a);
+  dp_ddc_destroy (b);
+  return 0;
+}
+
 int
 main (void)
 {
-  dp_ddc_state_t *obj = dp_ddc_create (0.0, 0.25);
+  dp_ddc_state_t *obj = dp_ddc_create (0.0, 0.25, 0);
   DP_CHECK (obj != NULL);
   if (!obj)
     return 1;
@@ -592,6 +840,9 @@ main (void)
   test_clipped_forwards ();
   test_matched_state_roundtrip ();
   test_huge_block_refused ();
+  DP_CHECK (test_group_delay_places_a_pulse () == 0);
+  DP_CHECK (test_compensate_flattens_the_channel () == 0);
+  DP_CHECK (test_compensate_is_a_reject_key () == 0);
   DP_CHECK (test_pair_is_the_converters_pair () == 0);
 
   DP_TEST_END ("test_ddc_core");

@@ -38,7 +38,7 @@ extern "C"
     bool narrow_pulse;
   } dp_ddc_state_t;
 
-dp_ddc_state_t *dp_ddc_create(double norm_freq, double rate);
+dp_ddc_state_t *dp_ddc_create(double norm_freq, double rate, int compensate);
 
   dp_ddc_state_t *dp_ddc_create_matched (double norm_freq, double rate, int pulse,
                                    double beta, size_t span, double pulse_sps,
@@ -57,6 +57,12 @@ double dp_ddc_get_norm_freq(const dp_ddc_state_t *state);
 void dp_ddc_set_norm_freq(dp_ddc_state_t *state, double val);
 
 double dp_ddc_get_rate(const dp_ddc_state_t *state);
+
+double dp_ddc_get_group_delay(const dp_ddc_state_t *state);
+
+size_t dp_ddc_num_stages(const dp_ddc_state_t *state);
+
+const char *dp_ddc_stages_value(const dp_ddc_state_t *state, size_t i);
 
 size_t dp_ddc_execute(dp_ddc_state_t *state, const float _Complex *x, size_t x_len, float _Complex *out, size_t max_out);
 

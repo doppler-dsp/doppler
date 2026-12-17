@@ -87,7 +87,7 @@ main (void)
 
   for (int s = 0; s < N_RATE; s++)
     {
-      ddc[s] = dp_ddc_create (-0.1, rates[s]);
+      ddc[s] = dp_ddc_create (-0.1, rates[s], 0);
       if (!ddc[s])
         return 1;
     }

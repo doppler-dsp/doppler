@@ -834,6 +834,17 @@ MatchedRateConverter_setprop_rate (MatchedRateConverterObject *self,
   return 0;
 }
 static PyObject *
+MatchedRateConverter_getprop_group_delay (MatchedRateConverterObject *self,
+                                          void *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyFloat_FromDouble (dp_RateConverter_get_group_delay (self->handle));
+}
+static PyObject *
 MatchedRateConverter_getprop_clipped (MatchedRateConverterObject *self,
                                       void *Py_UNUSED (closure))
 {
@@ -1049,6 +1060,13 @@ static PyGetSetDef MatchedRateConverter_getset[] = {
     "filter memories — equivalent to destroying and recreating with the new "
     "rate. A rate that is not finite and > 0 is refused and leaves the "
     "converter as it was.\n",
+    NULL },
+  { "group_delay", (getter)MatchedRateConverter_getprop_group_delay, NULL,
+    "The converter's group delay, in its input samples: output `k`, counted "
+    "from create or `reset()`, carries input `k / rate - group_delay`. The "
+    "sum of each stage's own delay divided by the rate before it, with the "
+    "droop compensator's centre when one was built. With a pulse it is the "
+    "figure with no control applied.\n",
     NULL },
   { "clipped", (getter)MatchedRateConverter_getprop_clipped, NULL,
     "True if any planned CIC stage has clipped its input since the last "

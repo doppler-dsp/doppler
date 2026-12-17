@@ -18,3 +18,4 @@ ccsds415_receiver.py: shows two constructors equal to the full ones and prints t
 symbol_timing_estimator_demo.py: prints two estimates and checks them; the estimator's figures (error against Es/N0, clock offset and Doppler) belong to its characterization
 polynomial_phase_estimator_demo.py: prints one estimate and the amplitude it recovers; the estimator's figures (error against SNR and rate) belong to its validation report
 mpsk_lock_noise_demo.py: prints and asserts the noise-only lock statistics the M-PSK receiver page tabulates; a table, not a picture
+fft_many_demo.py: the stages it shows are checked against numpy as arrays; a range-Doppler picture of random data would add nothing a reader can check

@@ -561,6 +561,8 @@ dp_cic_set_precision function
 dp_cic_set_state function
 dp_cic_state_bytes function
 dp_ciccompmf function
+dp_cmul_cf32 function
+dp_cmul_cf64 function
 dp_coherent_freq function
 dp_complement_power function
 dp_conv_code_valid function
@@ -1061,6 +1063,8 @@ dp_fft_execute_inplace_cf32 function
 dp_fft_execute_inplace_cf32_max_out function
 dp_fft_execute_inplace_cf64 function
 dp_fft_execute_inplace_cf64_max_out function
+dp_fft_execute_many_cf32 function
+dp_fft_execute_many_cf64 function
 dp_fft_pad_spectrum function
 dp_fft_reset function
 dp_fft_smooth_floor function

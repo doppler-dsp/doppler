@@ -16,9 +16,16 @@
  * The block is 8 KiB per array, chosen to sit in L1/L2 rather than to be
  * realistic -- a kernel measured out of DRAM reports the memory system,
  * and the memory system is the same for all fourteen entries.
+ *
+ * The cmul rows ask a different question: what the complex multiply whose
+ * bits do not depend on a sample's position (dp_cmul_cf32/cf64, #2805)
+ * costs against the plain `out[i] = a[i] * b[i]` loop a caller would write
+ * instead, which this file compiles under the tree's own flags. Its header
+ * quotes these ratios, so a row above 1.0 is a header to correct.
  */
 #include "doppler/arith/arith_core.h"
 #include "dp_bench.h"
+#include <complex.h>
 #include <stdint.h>
 #include <stdio.h>
 
@@ -42,17 +49,45 @@ enum
   OP_SHR_Q8,
   OP_SHL_I64,
   OP_SHR_I64,
+  OP_CMUL_CF32,
+  OP_CMUL_CF32_INPLACE,
+  OP_LOOP_CF32,
+  OP_CMUL_CF64,
+  OP_LOOP_CF64,
   N_OPS
 };
 
 static const char *const op_name[N_OPS] = {
-  "add_q15", "sub_q15", "mul_q15", "dot_q15", "shl_q15", "shr_q15", "add_q8",
-  "sub_q8",  "mul_q8",  "dot_q8",  "shl_q8",  "shr_q8",  "shl_i64", "shr_i64",
+  "add_q15",   "sub_q15",   "mul_q15",   "dot_q15",
+  "shl_q15",   "shr_q15",   "add_q8",    "sub_q8",
+  "mul_q8",    "dot_q8",    "shl_q8",    "shr_q8",
+  "shl_i64",   "shr_i64",   "cmul_cf32", "cmul_cf32_inplace",
+  "loop_cf32", "cmul_cf64", "loop_cf64",
 };
 
 static int16_t a15[BLOCK], b15[BLOCK], o15[BLOCK];
 static int8_t  a8[BLOCK], b8[BLOCK], o8[BLOCK];
 static int64_t a64[BLOCK], o64[BLOCK];
+static float _Complex ac32[BLOCK], bc32[BLOCK], oc32[BLOCK];
+static double _Complex ac64[BLOCK], bc64[BLOCK], oc64[BLOCK];
+
+/* The loop dp_cmul_* replaces, as a caller would write it. noinline so the
+   comparison is call against call. */
+static __attribute__ ((noinline)) void
+loop_cf32 (const float _Complex *a, const float _Complex *b,
+           float _Complex *out, size_t n)
+{
+  for (size_t i = 0; i < n; i++)
+    out[i] = a[i] * b[i];
+}
+
+static __attribute__ ((noinline)) void
+loop_cf64 (const double _Complex *a, const double _Complex *b,
+           double _Complex *out, size_t n)
+{
+  for (size_t i = 0; i < n; i++)
+    out[i] = a[i] * b[i];
+}
 
 static volatile int64_t sink = 0;
 
@@ -101,8 +136,24 @@ run (int op)
     case OP_SHL_I64:
       dp_shl_i64 (a64, BLOCK, o64, 2);
       break;
-    default:
+    case OP_SHR_I64:
       dp_shr_i64 (a64, BLOCK, o64, 2);
+      break;
+    case OP_CMUL_CF32:
+      dp_cmul_cf32 (ac32, BLOCK, bc32, BLOCK, oc32);
+      break;
+    case OP_CMUL_CF32_INPLACE:
+      /* |b| = 1, so repeated calls neither grow nor decay the data */
+      dp_cmul_cf32 (oc32, BLOCK, bc32, BLOCK, oc32);
+      break;
+    case OP_LOOP_CF32:
+      loop_cf32 (ac32, bc32, oc32, BLOCK);
+      break;
+    case OP_CMUL_CF64:
+      dp_cmul_cf64 (ac64, BLOCK, bc64, BLOCK, oc64);
+      break;
+    default:
+      loop_cf64 (ac64, bc64, oc64, BLOCK);
       break;
     }
 }
@@ -125,6 +176,10 @@ main (void)
       a8[i]         = (int8_t)(big ? 110 - (i & 15) : (i & 63) - 32);
       b8[i]         = (int8_t)(big ? 110 + (i & 7) : (i & 31) - 16);
       a64[i]        = big ? INT64_MAX / 2 + i : (int64_t)i - BLOCK / 2;
+      ac32[i] = oc32[i] = (float)(i & 255) - 128.0f + 0.5f * I;
+      bc32[i]           = cexpf (0.001f * (float)i * I);
+      ac64[i]           = (double)(i & 255) - 128.0 + 0.5 * I;
+      bc64[i]           = cexp (0.001 * (double)i * I);
     }
 
   printf ("=== arith (saturating fixed-point vector kernels) ===\n");
@@ -167,6 +222,15 @@ main (void)
               / dp_bench_min (t[OP_SHL_Q8], ITERATIONS),
           dp_bench_min (t[OP_SHR_Q15], ITERATIONS)
               / dp_bench_min (t[OP_SHR_Q8], ITERATIONS));
+
+  printf ("\n  cmul / plain loop, same block (above 1.0 dp_cmul is\n"
+          "  slower):  cf32 %.2fx (in place %.2fx)   cf64 %.2fx\n",
+          dp_bench_min (t[OP_CMUL_CF32], ITERATIONS)
+              / dp_bench_min (t[OP_LOOP_CF32], ITERATIONS),
+          dp_bench_min (t[OP_CMUL_CF32_INPLACE], ITERATIONS)
+              / dp_bench_min (t[OP_LOOP_CF32], ITERATIONS),
+          dp_bench_min (t[OP_CMUL_CF64], ITERATIONS)
+              / dp_bench_min (t[OP_LOOP_CF64], ITERATIONS));
 
   (void)sink;
   jm_bench_write_json (&_bench, "arith");

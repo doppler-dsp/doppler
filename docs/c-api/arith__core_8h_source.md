@@ -74,6 +74,9 @@ void dp_shl_i64(const int64_t *a, size_t a_len, int64_t *out, int n);
 void dp_shr_i64(const int64_t *a, size_t a_len, int64_t *out, int n);
 
 
+void dp_cmul_cf32(const float _Complex *a, size_t a_len, const float _Complex *b, size_t b_len, float _Complex *out);
+
+void dp_cmul_cf64(const double _Complex *a, size_t a_len, const double _Complex *b, size_t b_len, double _Complex *out);
 #ifdef __cplusplus
 }
 #endif

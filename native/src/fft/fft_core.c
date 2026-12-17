@@ -83,9 +83,15 @@ dp_fft_create (size_t n, int sign, int nthreads)
       free (state);
       return NULL;
     }
-  state->n          = n;
-  state->sign       = sign;
-  state->work_trunc = NULL;
+  state->n           = n;
+  state->sign        = sign;
+  state->work_trunc  = NULL;
+  state->many_in     = NULL;
+  state->many_out    = NULL;
+  state->many_bytes  = 0;
+  state->many_hi     = 0;
+  state->many_es     = 0;
+  state->many_gather = DP_FFT_MANY_GATHER;
   return state;
 }
 
@@ -97,6 +103,8 @@ dp_fft_destroy (dp_fft_state_t *state)
   dp_pocketfft_destroy_plan (state->plan_f64);
   dp_pocketfft_destroy_plan (state->plan_f32);
   free (state->work_trunc);
+  free (state->many_in);
+  free (state->many_out);
   free (state);
 }
 
@@ -255,3 +263,155 @@ dp_fft_execute_ci8 (dp_fft_state_t *state, const int8_t *in, size_t n_in,
   dp_pocketfft_execute_1d_ci8 (state->plan_f32, in, out);
   return state->n;
 }
+
+/* ── many sequences at any strides ─────────────────────────────────────── */
+
+/* The geometry dp_fft_execute_many_*() refuse, checked before anything is
+ * touched: 0 when the call may run. */
+static int
+many_refused (const dp_fft_state_t *s, size_t len, size_t count,
+              ptrdiff_t out_stride, size_t max_out)
+{
+  size_t need;
+  if (len == 0 || len > s->n || out_stride == 0)
+    return 1;
+  if (!dp_size_mul (count, s->n, &need))
+    return 1;
+  return max_out < need;
+}
+
+/* Sequences gathered side by side for an element of @p es bytes. */
+static size_t
+gather_width (const dp_fft_state_t *s, size_t es)
+{
+  size_t t = s->many_gather * sizeof (float _Complex) / es;
+  return t < 1 ? 1 : t;
+}
+
+/* The gather (and, when @p scatter, the scatter) buffer for up to @p width
+ * sequences of @p es-byte elements, with every element at or past @p len
+ * of each column zero; returns the sequences the buffer actually holds.
+ *
+ * A gather is 16 * n elements, which at a large n is a large allocation
+ * made by an ordinary call, so it is asked for with the non-aborting
+ * allocator and halved on refusal: the error bound holds at any width, so
+ * a narrower one costs only speed (the "degrade, never fail" rule
+ * dp_parallel.h states).  One sequence is the floor, O(n) like
+ * work_trunc, and is allocated the way every grow-on-demand buffer here
+ * is.  The zeros are kept rather than rewritten: a column is only ever
+ * written below the len of the call writing it, so many_hi bounds what a
+ * later, shorter call has to clear. */
+static size_t
+gather_alloc (dp_fft_state_t *s, size_t width, size_t es, size_t len,
+              int scatter)
+{
+  const size_t n = s->n, row = n * es;
+  if (s->many_bytes / row < width || (scatter && !s->many_out))
+    {
+      free (s->many_in);
+      free (s->many_out);
+      size_t t = width;
+      for (;; t /= 2)
+        {
+          if (t <= 1)
+            {
+              t           = 1;
+              s->many_in  = dp_xcallocn (1, n, es);
+              s->many_out = scatter ? dp_xcallocn (1, n, es) : NULL;
+              break;
+            }
+          s->many_in  = dp_callocn (t, n, es);
+          s->many_out = scatter ? dp_callocn (t, n, es) : NULL;
+          if (s->many_in && (!scatter || s->many_out))
+            break;
+          free (s->many_in);
+          free (s->many_out);
+        }
+      s->many_bytes = t * row;
+      s->many_hi    = 0;
+      s->many_es    = es;
+    }
+  if (es != s->many_es)
+    {
+      memset (s->many_in, 0, s->many_bytes);
+      s->many_hi = 0;
+      s->many_es = es;
+    }
+  const size_t held = s->many_bytes / row;
+  if (len < s->many_hi)
+    {
+      unsigned char *b = (unsigned char *)s->many_in;
+      for (size_t q = 0; q < held; q++)
+        memset (b + (q * n + len) * es, 0, (s->many_hi - len) * es);
+    }
+  s->many_hi = len;
+  return held < width ? held : width;
+}
+
+/* One body, two element types.  T is the element, EXEC the single
+ * transform each sequence runs through. */
+#define DP_FFT_MANY_DEFINE(SUFFIX, T, EXEC)                                     \
+  size_t dp_fft_execute_many_##SUFFIX (                                         \
+      dp_fft_state_t *state, const T *in, size_t len, size_t count,             \
+      ptrdiff_t in_stride, ptrdiff_t in_dist, const T *w, T *out,               \
+      ptrdiff_t out_stride, ptrdiff_t out_dist, size_t max_out)                 \
+  {                                                                             \
+    if (many_refused (state, len, count, out_stride, max_out))                  \
+      return SIZE_MAX;                                                          \
+    const size_t n = state->n;                                                  \
+    if (count == 0)                                                             \
+      return 0;                                                                 \
+    /* A whole contiguous sequence needs no gather: transform it where it       \
+       lies.  Bins are those of the same samples either way. */                 \
+    const int direct  = in_stride == 1 && len == n && !w;                       \
+    const int scatter = out_stride != 1;                                        \
+    size_t    width   = gather_width (state, sizeof (T));                       \
+    if (!direct || scatter)                                                     \
+      width = gather_alloc (state, width, sizeof (T), len, scatter);            \
+    T *g = (T *)state->many_in, *o = (T *)state->many_out;                      \
+    for (size_t k0 = 0; k0 < count; k0 += width)                                \
+      {                                                                         \
+        const size_t nc = count - k0 < width ? count - k0 : width;              \
+        if (!direct)                                                            \
+          {                                                                     \
+            /* Row-major over the gather: for a column access each j reads      \
+               nc neighbours in one run (#2666). */                             \
+            /* The weight is applied as the sample is gathered: one pass        \
+               over the input instead of two (bench_fft_core's                  \
+               many_cols_weighted row). */                                      \
+            for (size_t j = 0; j < len; j++)                                    \
+              {                                                                 \
+                const T *src = in + (ptrdiff_t)k0 * in_dist                     \
+                               + (ptrdiff_t)j * in_stride;                      \
+                if (w)                                                          \
+                  {                                                             \
+                    const T wj = w[j];                                          \
+                    for (size_t q = 0; q < nc; q++)                             \
+                      g[q * n + j] = src[(ptrdiff_t)q * in_dist] * wj;          \
+                  }                                                             \
+                else                                                            \
+                  for (size_t q = 0; q < nc; q++)                               \
+                    g[q * n + j] = src[(ptrdiff_t)q * in_dist];                 \
+              }                                                                 \
+          }                                                                     \
+        for (size_t q = 0; q < nc; q++)                                         \
+          {                                                                     \
+            const size_t k = k0 + q;                                            \
+            const T *src   = direct ? in + (ptrdiff_t)k * in_dist : g + q * n;  \
+            T       *dst = scatter ? o + q * n : out + (ptrdiff_t)k * out_dist; \
+            EXEC (state, src, n, dst, n);                                       \
+          }                                                                     \
+        if (scatter)                                                            \
+          for (size_t b = 0; b < n; b++)                                        \
+            {                                                                   \
+              T *dst = out + (ptrdiff_t)k0 * out_dist                           \
+                       + (ptrdiff_t)b * out_stride;                             \
+              for (size_t q = 0; q < nc; q++)                                   \
+                dst[(ptrdiff_t)q * out_dist] = o[q * n + b];                    \
+            }                                                                   \
+      }                                                                         \
+    return count * n;                                                           \
+  }
+
+DP_FFT_MANY_DEFINE (cf32, float _Complex, dp_fft_execute_cf32)
+DP_FFT_MANY_DEFINE (cf64, double _Complex, dp_fft_execute_cf64)

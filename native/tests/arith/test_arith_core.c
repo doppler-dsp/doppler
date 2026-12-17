@@ -16,8 +16,12 @@
  * checking that they have not diverged in behaviour.
  */
 #include "doppler/arith/arith_core.h"
+#include "dp_rng_test.h"
 #include "dp_test.h"
+#include <complex.h>
+#include <math.h>
 #include <stdio.h>
+#include <string.h>
 
 #define Q15_MAX 32767
 #define Q15_MIN (-32768)
@@ -216,6 +220,74 @@ main (void)
        can offer for that without a sanitizer. */
     DP_CHECK (out[2] == -1 || out[2] == 300 || out[2] == 0);
   }
+
+  /* ── cmul: one product per sample, wherever the sample sits ──────
+     dp_cmul_* promise the same bits for a sample whatever the length of
+     the call, its offset in it, or whether the call is in place
+     (doppler#2805). Each claim compares bytes between two ways of making
+     the same products; the reference check stops all of them agreeing on
+     a wrong body. */
+#define CMUL_N 200
+#define CMUL_CHECKS(SUF, T, RE, IM, U)                                        \
+  do                                                                          \
+    {                                                                         \
+      static T a[CMUL_N], b[CMUL_N], whole[CMUL_N], part[CMUL_N], ip[CMUL_N]; \
+      uint32_t st          = 0x3746u;                                         \
+      const size_t cuts[]  = { 0, 1, 31, 32, 33, 50, 97, 129, CMUL_N };       \
+      int          near_ok = 1;                                               \
+      for (size_t i = 0; i < CMUL_N; i++)                                     \
+        {                                                                     \
+          a[i] = (T)dp_cgauss (&st);                                          \
+          b[i] = (T)dp_cgauss (&st);                                          \
+        }                                                                     \
+      dp_cmul_##SUF (a, CMUL_N, b, CMUL_N, whole);                            \
+      /* the same data split at arbitrary points, out of place */             \
+      for (size_t c = 0; c + 1 < sizeof cuts / sizeof *cuts; c++)             \
+        dp_cmul_##SUF (a + cuts[c], cuts[c + 1] - cuts[c], b + cuts[c],       \
+                       cuts[c + 1] - cuts[c], part + cuts[c]);                \
+      DP_CHECK_MSG (memcmp (whole, part, sizeof whole) == 0,                  \
+                    #SUF ": a split call gives the whole call's bytes");      \
+      /* in place on a, then on b */                                          \
+      memcpy (ip, a, sizeof ip);                                              \
+      dp_cmul_##SUF (ip, CMUL_N, b, CMUL_N, ip);                              \
+      DP_CHECK_MSG (memcmp (whole, ip, sizeof whole) == 0,                    \
+                    #SUF ": in place on a gives the out-of-place bytes");     \
+      memcpy (ip, b, sizeof ip);                                              \
+      dp_cmul_##SUF (a, CMUL_N, ip, CMUL_N, ip);                              \
+      DP_CHECK_MSG (memcmp (whole, ip, sizeof whole) == 0,                    \
+                    #SUF ": in place on b gives the out-of-place bytes");     \
+      /* in place, split at the same points */                                \
+      memcpy (ip, a, sizeof ip);                                              \
+      for (size_t c = 0; c + 1 < sizeof cuts / sizeof *cuts; c++)             \
+        dp_cmul_##SUF (ip + cuts[c], cuts[c + 1] - cuts[c], b + cuts[c],      \
+                       cuts[c + 1] - cuts[c], ip + cuts[c]);                  \
+      DP_CHECK_MSG (memcmp (whole, ip, sizeof whole) == 0,                    \
+                    #SUF ": split in place gives the whole call's bytes");    \
+      /* the products, within the header's 2 u |a| |b| of the exact one;      \
+         long double holds a cf32 product exactly and a cf64 one far          \
+         inside the bound */                                                  \
+      for (size_t i = 0; i < CMUL_N; i++)                                     \
+        {                                                                     \
+          long double ar = RE (a[i]), ai = IM (a[i]);                         \
+          long double br = RE (b[i]), bi = IM (b[i]);                         \
+          long double re = ar * br - ai * bi, im = ar * bi + ai * br;         \
+          long double bound                                                   \
+              = 2.0L * U * sqrtl ((ar * ar + ai * ai) * (br * br + bi * bi)); \
+          near_ok &= fabsl ((long double)RE (whole[i]) - re) <= bound         \
+                     && fabsl ((long double)IM (whole[i]) - im) <= bound;     \
+        }                                                                     \
+      DP_CHECK_MSG (near_ok,                                                  \
+                    #SUF ": out[i] is a[i] * b[i] within 2 u |a| |b|");       \
+      /* min(a_len, b_len): the short operand decides, nothing past it */     \
+      T sent[6] = { 7, 7, 7, 7, 7, 7 };                                       \
+      dp_cmul_##SUF (a, 5, b, 3, sent);                                       \
+      DP_CHECK_MSG (memcmp (sent, whole, 3 * sizeof *sent) == 0               \
+                        && sent[3] == 7 && sent[4] == 7,                      \
+                    #SUF ": min(a_len, b_len) samples, no more");             \
+    }                                                                         \
+  while (0)
+  CMUL_CHECKS (cf32, float _Complex, crealf, cimagf, 0x1p-24L);
+  CMUL_CHECKS (cf64, double _Complex, creal, cimag, 0x1p-53L);
 
   DP_TEST_END ("test_arith_core");
 }

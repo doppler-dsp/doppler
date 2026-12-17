@@ -25,13 +25,25 @@
  * The in-place face is here for the opposite reason: it should cost the
  * same as `cf32` and exists only to save a buffer. A row that says
  * otherwise is a finding about the copy, not about the FFT.
+ *
+ * **What does batching buy, and what does the gather cost?** The many_* rows
+ * time dp_fft_execute_many_cf32 against the loop a caller writes without
+ * it: rows (contiguous, already length n), columns (a strided gather each,
+ * one column at a time), the coarse-to-fine refinement of #3746 (every row
+ * zero-padded, then only a band of 2K+1 columns down slow time, against
+ * the full separable 2-D transform of the same padded grid), the weighting
+ * pass, and the gather width at five lengths from 256 to 65536, which is
+ * the measurement DP_FFT_MANY_GATHER cites.
  */
 #include "doppler/dp_complex.h"
 #include "doppler/fft/fft_core.h"
 #include "dp_bench.h"
+#include <complex.h>
 #include <math.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #define ITERATIONS 60
 #define N_SIZE 4
@@ -53,6 +65,189 @@ static const char *kind_name[N_KIND]
     = { "cf32", "cf64", "inplace_cf32", "ci16", "ci8" };
 
 #define N_CFG (N_SIZE * N_KIND)
+
+/* ── execute_many ────────────────────────────────────────────────────── */
+
+#define MANY_IT 20
+
+/* min over MANY_IT rounds of BODY, in seconds */
+#define MANY_TIME(SECS, BODY)                                                 \
+  do                                                                          \
+    {                                                                         \
+      for (int _r = 0; _r < MANY_IT; _r++)                                    \
+        {                                                                     \
+          uint64_t _t0 = jm_bench_now_ns ();                                  \
+          BODY;                                                               \
+          SECS[_r] = jm_bench_elapsed_sec (_t0, jm_bench_now_ns ());          \
+        }                                                                     \
+    }                                                                         \
+  while (0)
+
+/* The loop execute_many replaces: gather one column, transform it. */
+static void
+columns_by_hand (dp_fft_state_t *f, const float _Complex *g, size_t len,
+                 size_t cols, size_t width, float _Complex *seq,
+                 float _Complex *out)
+{
+  const size_t n = f->n;
+  for (size_t c = 0; c < cols; c++)
+    {
+      for (size_t j = 0; j < len; j++)
+        seq[j] = g[j * width + c];
+      memset (seq + len, 0, (n - len) * sizeof *seq);
+      dp_fft_execute_cf32 (f, seq, n, out + c * n, n);
+    }
+}
+
+static void
+bench_many (jm_bench_t *b)
+{
+  static double t[8][MANY_IT];
+  char          name[96];
+
+  /* rows and columns of a 256 x 4096 grid */
+  const size_t    R = 256, W = 4096;
+  float _Complex *g   = malloc (R * W * sizeof *g);
+  float _Complex *o   = malloc (R * W * sizeof *o);
+  float _Complex *seq = malloc (W * sizeof *seq);
+  for (size_t i = 0; i < R * W; i++)
+    g[i] = (float)(i % 97) - 48.0f + I * (float)(i % 89);
+  dp_fft_state_t *fw = dp_fft_create (W, FFT_FORWARD, 1);
+  dp_fft_state_t *fr = dp_fft_create (R, FFT_FORWARD, 1);
+
+  MANY_TIME (t[0], for (size_t k = 0; k < R; k++)
+                       dp_fft_execute_cf32 (fw, g + k * W, W, o + k * W, W));
+  MANY_TIME (t[1], dp_fft_execute_many_cf32 (fw, g, W, R, 1, (ptrdiff_t)W,
+                                             NULL, o, 1, (ptrdiff_t)W, R * W));
+  MANY_TIME (t[2], columns_by_hand (fr, g, R, W, W, seq, o));
+  MANY_TIME (t[3], dp_fft_execute_many_cf32 (fr, g, R, W, (ptrdiff_t)W, 1,
+                                             NULL, o, 1, (ptrdiff_t)R, R * W));
+  dp_bench_record (b, "many_rows_loop[256x4096]", t[0], MANY_IT, R * W, "bin");
+  dp_bench_record (b, "many_rows[256x4096]", t[1], MANY_IT, R * W, "bin");
+  dp_bench_record (b, "many_cols_loop[256x4096]", t[2], MANY_IT, R * W, "bin");
+  dp_bench_record (b, "many_cols[256x4096]", t[3], MANY_IT, R * W, "bin");
+
+  /* weights on the columns: what the fixed-block multiply adds */
+  float _Complex *w = malloc (R * sizeof *w);
+  for (size_t j = 0; j < R; j++)
+    w[j] = cexpf (-I * 0.001f * (float)(j * j));
+  MANY_TIME (t[4], dp_fft_execute_many_cf32 (fr, g, R, W, (ptrdiff_t)W, 1, w,
+                                             o, 1, (ptrdiff_t)R, R * W));
+  dp_bench_record (b, "many_cols_weighted[256x4096]", t[4], MANY_IT, R * W,
+                   "bin");
+  printf ("\n  execute_many over the loop it replaces (256 x 4096):\n"
+          "    rows %.2fx   columns %.2fx   weighting the columns adds "
+          "%.0f%%\n",
+          dp_bench_min (t[0], MANY_IT) / dp_bench_min (t[1], MANY_IT),
+          dp_bench_min (t[2], MANY_IT) / dp_bench_min (t[3], MANY_IT),
+          100.0
+              * (dp_bench_min (t[4], MANY_IT) / dp_bench_min (t[3], MANY_IT)
+                 - 1.0));
+  dp_fft_destroy (fw);
+  dp_fft_destroy (fr);
+
+  /* #3746's refinement: N_s = 64 chirps of 800 samples, fast time padded
+     to 1024, slow time to 128; a band of 2K + 1 = 17 columns against all
+     1024. */
+  {
+    const size_t    NS = 64, NF = 800, PF = 1024, PS = 128, BAND = 17;
+    float _Complex *cap  = malloc (NS * NF * sizeof *cap);
+    float _Complex *spec = malloc (NS * PF * sizeof *spec);
+    float _Complex *surf = malloc (PF * PS * sizeof *surf);
+    for (size_t i = 0; i < NS * NF; i++)
+      cap[i] = (float)(i % 61) - 30.0f + I * (float)(i % 53);
+    dp_fft_state_t *ff = dp_fft_create (PF, FFT_FORWARD, 1);
+    dp_fft_state_t *fs = dp_fft_create (PS, FFT_FORWARD, 1);
+    MANY_TIME (t[5], {
+      dp_fft_execute_many_cf32 (ff, cap, NF, NS, 1, (ptrdiff_t)NF, NULL, spec,
+                                1, (ptrdiff_t)PF, NS * PF);
+      dp_fft_execute_many_cf32 (fs, spec, NS, PF, (ptrdiff_t)PF, 1, NULL, surf,
+                                1, (ptrdiff_t)PS, PF * PS);
+    });
+    MANY_TIME (t[6], {
+      dp_fft_execute_many_cf32 (ff, cap, NF, NS, 1, (ptrdiff_t)NF, NULL, spec,
+                                1, (ptrdiff_t)PF, NS * PF);
+      dp_fft_execute_many_cf32 (fs, spec + 400, NS, BAND, (ptrdiff_t)PF, 1,
+                                NULL, surf, 1, (ptrdiff_t)PS, BAND * PS);
+    });
+    MANY_TIME (t[7], dp_fft_execute_many_cf32 (fs, spec + 400, NS, BAND,
+                                               (ptrdiff_t)PF, 1, NULL, surf, 1,
+                                               (ptrdiff_t)PS, BAND * PS));
+    dp_bench_record (b, "many_refine_full[64x800]", t[5], MANY_IT, PF * PS,
+                     "bin");
+    dp_bench_record (b, "many_refine_band17[64x800]", t[6], MANY_IT, BAND * PS,
+                     "bin");
+    printf ("  refinement, 64 x 800 padded to 128 x 1024: all columns over "
+            "a 17-column band\n    %.2fx with the row stage in both, "
+            "%.1fx on the slow-time stage alone\n",
+            dp_bench_min (t[5], MANY_IT) / dp_bench_min (t[6], MANY_IT),
+            (dp_bench_min (t[5], MANY_IT) - dp_bench_min (t[6], MANY_IT)
+             + dp_bench_min (t[7], MANY_IT))
+                / dp_bench_min (t[7], MANY_IT));
+    dp_fft_destroy (ff);
+    dp_fft_destroy (fs);
+    free (cap);
+    free (spec);
+    free (surf);
+  }
+
+  /* the gather width, at lengths either side of the cache boundary: 512
+     columns of a len-n grid, every width from 1 to 64; the table prints
+     after the rows, so the rows' own lines do not interleave with it */
+  static const size_t widths[] = { 1, 2, 4, 8, 16, 32, 64 };
+  static const size_t lens[]   = { 256, 1024, 4096, 16384, 65536 };
+  enum
+  {
+    NT = sizeof widths / sizeof *widths,
+    NL = sizeof lens / sizeof *lens
+  };
+  static double ns[NL][NT];
+  size_t        pick[NL];
+  const size_t  C = 512;
+  for (size_t li = 0; li < NL; li++)
+    {
+      const size_t    n  = lens[li];
+      float _Complex *gg = malloc (n * C * sizeof *gg);
+      float _Complex *oo = malloc (n * C * sizeof *oo);
+      for (size_t i = 0; i < n * C; i++)
+        gg[i] = (float)(i % 31) + I * (float)(i % 29);
+      dp_fft_state_t *f = dp_fft_create (n, FFT_FORWARD, 1);
+      pick[li]          = f->many_gather;
+      for (size_t k = 0; k < NT; k++)
+        {
+          double tt[MANY_IT];
+          f->many_gather = widths[k]; /* the tests' override, field-level */
+          MANY_TIME (tt, dp_fft_execute_many_cf32 (f, gg, n, C, (ptrdiff_t)C,
+                                                   1, NULL, oo, 1,
+                                                   (ptrdiff_t)n, n * C));
+          (void)snprintf (name, sizeof name, "many_cols_gather%zu[n=%zu]",
+                          widths[k], n);
+          dp_bench_record (b, name, tt, MANY_IT, n * C, "bin");
+          ns[li][k] = dp_bench_min (tt, MANY_IT) / (double)(n * C) * 1e9;
+        }
+      dp_fft_destroy (f);
+      free (gg);
+      free (oo);
+    }
+  printf ("\n  columns by gather width (ns/bin), 512 columns; * is the width "
+          "dp_fft_create picks:\n    %-7s",
+          "n");
+  for (size_t k = 0; k < NT; k++)
+    printf ("  %6zu ", widths[k]);
+  printf ("\n");
+  for (size_t li = 0; li < NL; li++)
+    {
+      printf ("    %-7zu", lens[li]);
+      for (size_t k = 0; k < NT; k++)
+        printf ("  %6.3f%s", ns[li][k], widths[k] == pick[li] ? "*" : " ");
+      printf ("\n");
+    }
+
+  free (g);
+  free (o);
+  free (seq);
+  free (w);
+}
 
 int
 main (void)
@@ -186,6 +381,7 @@ main (void)
   free (out64);
   free (in16);
   free (in8);
+  bench_many (&_bench);
   jm_bench_write_json (&_bench, "fft");
   return 0;
 }

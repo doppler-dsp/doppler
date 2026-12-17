@@ -1515,7 +1515,7 @@ dp_wfm_synth_prod (dp_wfm_synth_state_t *state, const float _Complex *in,
    * rounding, not to the bit -- the product here is a plain loop over a
    * vector body and a scalar tail, which a compiler with FCMLA (clang on
    * ARMv8.3+) rounds differently, unlike the carrier mix in steps, which goes
-   * through wfm_mix_block (wfm_private.h) -- so callers compare it with a few
+   * through dp_cmul_cf32 (arith_core.h) -- so callers compare it with a few
    * ulp of |in| * |y|. Reading in[i] only after scratch[i] exists, and
    * writing out[i] last, is what makes out == in safe. */
   enum

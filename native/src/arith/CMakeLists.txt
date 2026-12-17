@@ -6,7 +6,7 @@ if(NOT JM_MATH_LIBRARY)
   set(JM_MATH_LIBRARY "")
 endif()
 
-add_library(arith_core OBJECT arith_core.c add_q15.c sub_q15.c mul_q15.c dot_q15.c shl_q15.c shr_q15.c add_q8.c sub_q8.c mul_q8.c dot_q8.c shl_q8.c shr_q8.c shl_i64.c shr_i64.c)
+add_library(arith_core OBJECT arith_core.c add_q15.c sub_q15.c mul_q15.c dot_q15.c shl_q15.c shr_q15.c add_q8.c sub_q8.c mul_q8.c dot_q8.c shl_q8.c shr_q8.c shl_i64.c shr_i64.c cmul_cf32.c cmul_cf64.c)
 target_include_directories(arith_core PUBLIC ${CMAKE_SOURCE_DIR}/native/inc)
 
 if(BUILD_PYTHON)

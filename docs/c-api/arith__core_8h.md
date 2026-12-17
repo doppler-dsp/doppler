@@ -54,6 +54,8 @@ _Arith module — public C API for fixed-point arithmetic on Q15 (int16\_t) and 
 | ---: | :--- |
 |  void | [**dp\_add\_q15**](#function-dp_add_q15) (const int16\_t \* a, size\_t a\_len, const int16\_t \* b, size\_t b\_len, int16\_t \* out) <br>_Elementwise saturating add of two Q15 arrays. Each pair of samples is added as int32\_t and then clamped to_ `[-32768, 32767]` _before storing, so overflow wraps to the saturation boundary rather than producing garbage bits._ |
 |  void | [**dp\_add\_q8**](#function-dp_add_q8) (const int8\_t \* a, size\_t a\_len, const int8\_t \* b, size\_t b\_len, int8\_t \* out) <br>_Elementwise saturating add of two Q8 arrays. Each pair of samples is added as int16\_t and then clamped to_ `[-128, 127]` _before storing, preventing overflow wrap on near-boundary values._ |
+|  void | [**dp\_cmul\_cf32**](#function-dp_cmul_cf32) (const float \_Complex \* a, size\_t a\_len, const float \_Complex \* b, size\_t b\_len, float \_Complex \* out) <br>_Elementwise complex multiply,_ `out[i] = a[i] * b[i]` _, at the speed of the plain loop, with one result per element._ |
+|  void | [**dp\_cmul\_cf64**](#function-dp_cmul_cf64) (const double \_Complex \* a, size\_t a\_len, const double \_Complex \* b, size\_t b\_len, double \_Complex \* out) <br>_Elementwise complex multiply at double precision,_ `out[i] = a[i] * b[i]` _:_[_**dp\_cmul\_cf32()**_](arith__core_8h.md#function-dp_cmul_cf32) _for complex double._ |
 |  int64\_t | [**dp\_dot\_q15**](#function-dp_dot_q15) (const int16\_t \* a, size\_t a\_len, const int16\_t \* b, size\_t b\_len) <br>_Inner product of two Q15 arrays, returning the raw Q30 sum. Accumulates products as int64\_t — no scaling or saturation is applied here. The caller shifts the result right 15 bits (e.g. via shr\_i64) to recover a Q15 scalar, or keeps the Q30 value for further arithmetic._  |
 |  int32\_t | [**dp\_dot\_q8**](#function-dp_dot_q8) (const int8\_t \* a, size\_t a\_len, const int8\_t \* b, size\_t b\_len) <br>_Inner product of two Q8 arrays, returning the raw Q14 sum. Accumulates products as int32\_t — no scaling or saturation is applied. The result lives in Q14 space (each product is Q7\*Q7 = Q14); the caller shifts right 7 to recover a Q7 scalar if needed._  |
 |  void | [**dp\_mul\_q15**](#function-dp_mul_q15) (const int16\_t \* a, size\_t a\_len, const int16\_t \* b, size\_t b\_len, int16\_t \* out) <br>_Elementwise Q15 multiply with round-half-up and saturation. Computes_ `out[i]` _= sat16((_`a[i]` _\*_`b[i]` _+ 16384) &gt;&gt; 15). The bias 16384 (= 1 &lt;&lt; 14) implements round-half-up before the 15-bit right shift, so 0.5 \* 0.5 = 0.25 in Q15 arithmetic (16384 \* 16384 -&gt; 8192) rather than truncating toward zero._ |
@@ -183,6 +185,117 @@ void dp_add_q8 (
 >>> b = np.array([50,  30,  -50], dtype=np.int8)
 >>> add_q8(a, b).tolist()
 [100, 127, -128]
+```
+ 
+
+
+        
+
+<hr>
+
+
+
+### function dp\_cmul\_cf32 
+
+_Elementwise complex multiply,_ `out[i] = a[i] * b[i]` _, at the speed of the plain loop, with one result per element._
+```C++
+void dp_cmul_cf32 (
+    const float _Complex * a,
+    size_t a_len,
+    const float _Complex * b,
+    size_t b_len,
+    float _Complex * out
+) 
+```
+
+
+
+Each element is computed the same way wherever it sits: the real part as fma(-ai, bi, ar \* br) and the imaginary part as fma(ar, bi, ai \* br) where fused multiply-add is an instruction (aarch64, or x86 built with FMA), and unfused, ar \* br - ai \* bi and ar \* bi + ai \* br, where it is not. The file is compiled without -ffast-math (cmul\_cf32.c), so the compiler may vectorize the loop but may not change those operations. So splitting an array at any point, or multiplying in place rather than into a new buffer, gives the same bytes in one build: a stream's output does not depend on how it was chunked ([#2805](https://github.com/doppler-dsp/doppler/issues/2805)). Each part is within 2 u \|a\| \|b\| of the exact product, u the unit roundoff (2^-24 for cf32, 2^-53 for cf64): the bound for either form, and 1.94 u \|a\| \|b\| measured over 2^20 samples, a quarter of them near cancellation. A build with fused multiply-add and one without may differ in the last bits; no call within one build does. An inline `a[i] * b[i]` under this tree's -ffast-math promises neither: a compiler may round a vectorised body and its scalar tail differently. The waveform synth's carrier mix multiplies through it.
+
+
+Against the plain `out[i] = a[i] * b[i]` loop under the tree's flags, 8192 samples take 1.00x to 1.02x as long, in place or not, cf32 or cf64, on aarch64 with GCC 15.2; `bench_arith_core`'s cmul rows print the ratios.
+
+
+
+
+**Parameters:**
+
+
+* `a` First input array. 
+* `a_len` Number of elements in a. 
+* `b` Second input array. 
+* `b_len` Number of elements in b. 
+* `out` Output, min(a\_len, b\_len) elements. It may be `a` or `b` itself (in place); any other overlap with either is undefined.
+
+
+```C++
+>>> from doppler.arith import cmul_cf32
+>>> import numpy as np
+>>> a = np.array([1 + 1j, 2, 1j], dtype=np.complex64)
+>>> b = np.array([1 - 1j, 1j, 1j], dtype=np.complex64)
+>>> cmul_cf32(a, b).tolist()
+[(2+0j), 2j, (-1+0j)]
+```
+ 
+
+
+        
+
+<hr>
+
+
+
+### function dp\_cmul\_cf64 
+
+_Elementwise complex multiply at double precision,_ `out[i] = a[i] * b[i]` _:_[_**dp\_cmul\_cf32()**_](arith__core_8h.md#function-dp_cmul_cf32) _for complex double._
+```C++
+void dp_cmul_cf64 (
+    const double _Complex * a,
+    size_t a_len,
+    const double _Complex * b,
+    size_t b_len,
+    double _Complex * out
+) 
+```
+
+
+
+The same operations, the same speed and the same rules as [**dp\_cmul\_cf32()**](arith__core_8h.md#function-dp_cmul_cf32) (cmul\_cf64.c): an element's bits do not depend on where it sits or which call made it, in one build.
+
+
+
+
+**Parameters:**
+
+
+* `a` First input array. 
+* `a_len` Number of elements in a. 
+* `b` Second input array. 
+* `b_len` Number of elements in b. 
+* `out` Output, min(a\_len, b\_len) elements; may be `a` or `b` itself, and any other overlap is undefined.
+
+
+```C++
+#include <complex.h>
+#include "doppler/arith/arith_core.h"
+int main(void) {
+  double _Complex x[3] = { 1 + 1 * I, 2, 1 * I };
+  double _Complex w[3] = { 1 - 1 * I, 1 * I, 1 * I };
+  dp_cmul_cf64(x, 3, w, 3, x);   // in place
+  return !(creal(x[0]) == 2.0 && cimag(x[1]) == 2.0);
+}
+```
+
+
+
+
+```C++
+>>> from doppler.arith import cmul_cf64
+>>> import numpy as np
+>>> a = np.array([1 + 1j, 2, 1j], dtype=np.complex128)
+>>> b = np.array([1 - 1j, 1j, 1j], dtype=np.complex128)
+>>> cmul_cf64(a, b).tolist()
+[(2+0j), 2j, (-1+0j)]
 ```
  
 

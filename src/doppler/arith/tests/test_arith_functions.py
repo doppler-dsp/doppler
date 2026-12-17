@@ -89,3 +89,11 @@ class TestArithFunctions(unittest.TestCase):
     @unittest.skip("out_type changes the call's shape: no contract call yet")
     def test_shr_i64_contract(self):
         pass
+
+    @unittest.skip("out_type changes the call's shape: no contract call yet")
+    def test_cmul_cf32_contract(self):
+        pass
+
+    @unittest.skip("out_type changes the call's shape: no contract call yet")
+    def test_cmul_cf64_contract(self):
+        pass

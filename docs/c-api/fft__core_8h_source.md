@@ -27,7 +27,15 @@ extern "C"
     size_t n;                 
     int sign;                 
     double _Complex *work_trunc;
+    void  *many_in;       
+    void  *many_out;      
+    size_t many_bytes;    
+    size_t many_hi;       
+    size_t many_es;       
+    size_t many_gather;
   } dp_fft_state_t;
+
+#define DP_FFT_MANY_GATHER 16
 
   dp_fft_state_t *dp_fft_create (size_t n, int sign, int nthreads);
 
@@ -71,6 +79,20 @@ extern "C"
 
   size_t dp_fft_execute_ci8 (dp_fft_state_t *state, const int8_t *in, size_t n_in,
                           float _Complex *out);
+
+  size_t dp_fft_execute_many_cf32 (dp_fft_state_t *state,
+                                   const float _Complex *in, size_t len,
+                                   size_t count, ptrdiff_t in_stride,
+                                   ptrdiff_t in_dist, const float _Complex *w,
+                                   float _Complex *out, ptrdiff_t out_stride,
+                                   ptrdiff_t out_dist, size_t max_out);
+
+  size_t dp_fft_execute_many_cf64 (dp_fft_state_t *state,
+                                   const double _Complex *in, size_t len,
+                                   size_t count, ptrdiff_t in_stride,
+                                   ptrdiff_t in_dist, const double _Complex *w,
+                                   double _Complex *out, ptrdiff_t out_stride,
+                                   ptrdiff_t out_dist, size_t max_out);
 
 #ifdef __cplusplus
 }

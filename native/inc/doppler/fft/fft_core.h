@@ -8,8 +8,9 @@
  *
  * Lifecycle:
  * @code
+ * #include "doppler/fft/fft_core.h"
+ * static double _Complex in[1024] = { 1 }, out[1024];
  * dp_fft_state_t *fft = dp_fft_create(1024, -1, 1);
- * double _Complex out[1024];
  * dp_fft_execute_cf64(fft, in, 1024, out, 1024);
  * dp_fft_destroy(fft);
  * @endcode
@@ -46,7 +47,38 @@ extern "C"
      *  Allocated lazily -- max_out is n on every sized call, which is
      *  everything the Python binding and every in-tree caller does. */
     double _Complex *work_trunc;
+    /** dp_fft_execute_many_cf32()/_cf64() scratch: the gather buffer
+     *  (sequences zero-padded to n, side by side) and, for a strided
+     *  @p out, the transformed buffer scattered from.  Both are allocated by
+     *  the first call that needs them and hold nothing between calls but
+     *  zeros past many_hi. */
+    void  *many_in;       /**< gather buffer, many_bytes long        */
+    void  *many_out;      /**< scatter buffer, many_bytes long       */
+    size_t many_bytes;    /**< bytes in each buffer                  */
+    size_t many_hi;       /**< elements per column possibly non-zero */
+    size_t many_es;       /**< element size many_hi counts in        */
+    /** Sequences gathered side by side, for a CF32 (8 B) element; a CF64
+     *  (16 B) call uses half, so a gather row is the same bytes.  Set to
+     *  DP_FFT_MANY_GATHER by dp_fft_create(); the error bound holds at
+     *  any value, so a test or a bench may overwrite it. */
+    size_t many_gather;
   } dp_fft_state_t;
+
+/** CF32 sequences dp_fft_execute_many_cf32() gathers side by side (CF64:
+ *  half as many), and the column count the correlator's slow-time and 2-D
+ *  column stages take at a time.  A strided transform reads down columns
+ *  a row apart; gathering this many neighbouring columns per row turns
+ *  each strided read into one contiguous run.  Measured, one thread:
+ *  - the correlator's column stage at (ny, nx) = (256, 4096) (#2666): a
+ *    gather of 1, 81 ms; 4, 8.0 ms; 8, 3.9 ms; 16, 2.2 ms; 32, 3.6 ms;
+ *    64, 6.1 ms;
+ *  - 512 columns of length n = 256 to 65536 (`bench_fft_core`'s
+ *    many_cols_gather rows, aarch64): 16 is the fastest at n = 16384
+ *    and 65536, and within 11% of the fastest at every smaller n.
+ *  The scratch therefore grows with n (16 * n * 8 bytes, see
+ *  dp_fft_execute_many_cf32()); capping it by bytes instead cost 1.8x at
+ *  n = 16384 and 2.9x at n = 65536 in the same rows. */
+#define DP_FFT_MANY_GATHER 16
 
   /**
    * @brief Allocate a reusable 1-D FFT engine for a fixed length and sign.
@@ -389,6 +421,117 @@ extern "C"
    */
   size_t dp_fft_execute_ci8 (dp_fft_state_t *state, const int8_t *in, size_t n_in,
                           float _Complex *out);
+
+  /**
+   * @brief Transform many sequences, each zero-padded to n, at any strides.
+   *
+   * Runs @p count 1-D transforms of length state->n in one call.  Sequence
+   * k (k < count) is the @p len samples at `in[k * in_dist + j * in_stride]`
+   * (j < len), each multiplied by `w[j]` when @p w is non-NULL, followed by
+   * n - len zeros.  Its n bins are written to
+   * `out[k * out_dist + b * out_stride]` (b < n).  Strides and distances
+   * are in ELEMENTS and may be negative, so rows (`in_stride` 1,
+   * `in_dist` row length), columns (`in_stride` row length, `in_dist` 1),
+   * a slice of either, and a reversed view are all one call with no copy.
+   *
+   * Accuracy, not bits: each bin is within 4 u sum_j |x_j w_j| of
+   * dp_fft_execute_cf32() on the same sequence weighted exactly and
+   * padded, u the unit roundoff (2^-24 for CF32, 2^-53 for CF64; the
+   * measured worst is 1.27, test_fft_core.c).  The weight product may round
+   * differently from that reference, and the last bits of a bin may differ
+   * between gather widths, batch sizes, platforms and releases; the bound does
+   * not.  A strided read gathers up to state->many_gather sequences side by
+   * side first, so each row of a column-major access is one contiguous
+   * run (#2666), and the weight is applied as each sample is gathered.
+   *
+   * @p w (length @p len) is the place to fuse a per-sample factor that
+   * depends only on the position along the transform -- a window, or the
+   * quadratic phase exp(-j pi r t_j^2) that de-chirps a Doppler rate
+   * (#3746); with NULL a sequence that is contiguous and already n long
+   * is transformed where it lies.
+   *
+   * The geometry is checked before anything is read or written.  @p out
+   * must not overlap @p in or @p w, and distinct (k, b) must address
+   * distinct elements of @p out; neither is checked.  The scratch the
+   * gather uses is allocated by the first call that needs it:
+   * DP_FFT_MANY_GATHER * n * 8 bytes (for either element type, a CF64 gather
+   * holding half as many sequences), and as much again when @p out_stride
+   * is not 1 and the bins are scattered.  When that much is refused, the
+   * gather halves until the allocator gives it, down to one sequence: the
+   * bound above holds at any width, so a refusal costs speed and nothing
+   * else.  Only the one-sequence floor, O(n) like any grow-on-demand
+   * buffer here, aborts on exhaustion; none of it is ever a refusal of the
+   * call.  Not safe to call on one state from two threads.
+   *
+   * @param state      Allocated FFT engine (non-NULL).
+   * @param in         First sample of sequence 0.
+   * @param len        Samples per sequence, 1 <= len <= state->n.
+   * @param count      Number of sequences; 0 does nothing and returns 0.
+   * @param in_stride  Elements between consecutive samples of a sequence.
+   * @param in_dist    Elements between the first samples of consecutive
+   *                   sequences.
+   * @param w          @p len weights, or NULL for none.
+   * @param out        Bin 0 of sequence 0.
+   * @param out_stride Elements between consecutive bins; non-zero.
+   * @param out_dist   Elements between bin 0 of consecutive sequences.
+   * @param max_out    Output elements the caller has room for; must be at
+   *                   least count * state->n.
+   * @return count * state->n.  If @p len is 0 or above state->n,
+   *         @p out_stride is 0, count * n overflows, or @p max_out is short,
+   *         the call is REFUSED with nothing read, written or counted:
+   *         SIZE_MAX in C, ValueError in Python.
+   * @code
+   * #include <complex.h>
+   * #include "doppler/fft/fft_core.h"
+   * int main(void) {
+   *   // three rows of a 3 x 2 matrix, each zero-padded to 4 points
+   *   float _Complex x[6] = { 1, 1, 2, 0, 0, 1 }, y[12];
+   *   dp_fft_state_t *f = dp_fft_create(4, -1, 1);
+   *   size_t got = dp_fft_execute_many_cf32(f, x, 2, 3, 1, 2, NULL,
+   *                                         y, 1, 4, 12);
+   *   dp_fft_destroy(f);
+   *   // row 0 is {1, 1, 0, 0}: its DC bin is 2
+   *   return !(got == 12 && crealf(y[0]) == 2.0f);
+   * }
+   * @endcode
+   */
+  size_t dp_fft_execute_many_cf32 (dp_fft_state_t *state,
+                                   const float _Complex *in, size_t len,
+                                   size_t count, ptrdiff_t in_stride,
+                                   ptrdiff_t in_dist, const float _Complex *w,
+                                   float _Complex *out, ptrdiff_t out_stride,
+                                   ptrdiff_t out_dist, size_t max_out);
+
+  /**
+   * @brief Double-precision dp_fft_execute_many_cf32(): many sequences,
+   *        zero-padded to n, at any strides, with the CF64 plan.
+   *
+   * Every rule of dp_fft_execute_many_cf32() holds, with CF64 samples,
+   * weights and bins, and with the bins of each sequence equal bit for
+   * bit to dp_fft_execute_cf64() on it.
+   *
+   * @param state      Allocated FFT engine (non-NULL).
+   * @param in         First sample of sequence 0.
+   * @param len        Samples per sequence, 1 <= len <= state->n.
+   * @param count      Number of sequences; 0 does nothing and returns 0.
+   * @param in_stride  Elements between consecutive samples of a sequence.
+   * @param in_dist    Elements between the first samples of consecutive
+   *                   sequences.
+   * @param w          @p len weights, or NULL for none.
+   * @param out        Bin 0 of sequence 0.
+   * @param out_stride Elements between consecutive bins; non-zero.
+   * @param out_dist   Elements between bin 0 of consecutive sequences.
+   * @param max_out    Output elements the caller has room for; must be at
+   *                   least count * state->n.
+   * @return count * state->n, or SIZE_MAX (REFUSED, nothing touched) on
+   *         the geometry dp_fft_execute_many_cf32() refuses.
+   */
+  size_t dp_fft_execute_many_cf64 (dp_fft_state_t *state,
+                                   const double _Complex *in, size_t len,
+                                   size_t count, ptrdiff_t in_stride,
+                                   ptrdiff_t in_dist, const double _Complex *w,
+                                   double _Complex *out, ptrdiff_t out_stride,
+                                   ptrdiff_t out_dist, size_t max_out);
 
 #ifdef __cplusplus
 }

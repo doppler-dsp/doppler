@@ -26,3 +26,7 @@ dp_gnu_compile_options(wfm_synth_core PRIVATE -ffp-contract=off)
 if(CMAKE_C_COMPILER_ID MATCHES "Clang")
   dp_gnu_compile_options(wfm_synth_core PRIVATE -Wno-overriding-option)
 endif()
+
+# The carrier mix is the library's position-independent complex multiply,
+# dp_cmul_cf32 (arith_core.h).
+target_link_libraries(wfm_synth_core PUBLIC arith_core_static)

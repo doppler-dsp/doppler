@@ -36,6 +36,12 @@ _FFT engine state: two fixed-length pocketfft plans (CF64, CF32) plus a lazily a
 
 | Type | Name |
 | ---: | :--- |
+|  size\_t | [**many\_bytes**](#variable-many_bytes)  <br> |
+|  size\_t | [**many\_es**](#variable-many_es)  <br> |
+|  size\_t | [**many\_gather**](#variable-many_gather)  <br> |
+|  size\_t | [**many\_hi**](#variable-many_hi)  <br> |
+|  void \* | [**many\_in**](#variable-many_in)  <br> |
+|  void \* | [**many\_out**](#variable-many_out)  <br> |
 |  size\_t | [**n**](#variable-n)  <br> |
 |  pocketfft\_plan \* | [**plan\_f32**](#variable-plan_f32)  <br> |
 |  pocketfft\_plan \* | [**plan\_f64**](#variable-plan_f64)  <br> |
@@ -94,6 +100,112 @@ Every field but `work_trunc` is config set at [**dp\_fft\_create()**](fft__core_
     
 ## Public Attributes Documentation
 
+
+
+
+### variable many\_bytes 
+
+```C++
+size_t dp_fft_state_t::many_bytes;
+```
+
+
+
+bytes in each buffer 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable many\_es 
+
+```C++
+size_t dp_fft_state_t::many_es;
+```
+
+
+
+element size many\_hi counts in 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable many\_gather 
+
+```C++
+size_t dp_fft_state_t::many_gather;
+```
+
+
+
+Sequences gathered side by side, for a CF32 (8 B) element; a CF64 (16 B) call uses half, so a gather row is the same bytes. Set to DP\_FFT\_MANY\_GATHER by [**dp\_fft\_create()**](fft__core_8h.md#function-dp_fft_create); the error bound holds at any value, so a test or a bench may overwrite it. 
+
+
+        
+
+<hr>
+
+
+
+### variable many\_hi 
+
+```C++
+size_t dp_fft_state_t::many_hi;
+```
+
+
+
+elements per column possibly non-zero 
+
+
+        
+
+<hr>
+
+
+
+### variable many\_in 
+
+```C++
+void* dp_fft_state_t::many_in;
+```
+
+
+
+[**dp\_fft\_execute\_many\_cf32()**](fft__core_8h.md#function-dp_fft_execute_many_cf32)/\_cf64() scratch: the gather buffer (sequences zero-padded to n, side by side) and, for a strided `out`, the transformed buffer scattered from. Both are allocated by the first call that needs them and hold nothing between calls but zeros past many\_hi. gather buffer, many\_bytes long 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable many\_out 
+
+```C++
+void* dp_fft_state_t::many_out;
+```
+
+
+
+scatter buffer, many\_bytes long 
+ 
+
+
+        
+
+<hr>
 
 
 

@@ -322,6 +322,113 @@ class FFT:
 
         """
 
+    def execute_many_cf32(
+        self,
+        x: npt.ArrayLike,
+        axis: int = -1,
+        weights: npt.ArrayLike | None = None,
+        out: NDArray[np.complex64] | None = None,
+    ) -> NDArray[np.complex64]:
+        """Transform every row (axis=-1) or column (axis=0) of a 2-D array,
+        each zero-padded to n.
+
+        One call runs ``x.shape[axis]``-point sequences through the plan, padded with
+        zeros to ``n``; the result has that axis resized to ``n``.  ``x`` is read at
+        its own strides, so a slice, a column block or a reversed view is not copied
+        (a view whose stride is not a whole number of elements is).
+
+        Accuracy, not bits: each bin is within ``4 u sum|x w|`` of ``execute_cf32``
+        on the same sequence, weighted exactly and padded (``u = 2**-24``); the last
+        bits may differ between batch sizes, platforms and releases.
+
+        Parameters
+        ----------
+        x : array_like
+            2-D complex64 samples; other dtypes are converted.
+        axis : int, default -1
+            The axis each sequence runs along: -1 or 1 for rows, 0 or -2 for
+            columns.  Its length is 1 to ``n``.
+        weights : array_like, optional
+            One complex64 weight per sample along ``axis`` (a window, or a de-chirp
+            phase), applied before the transform.
+        out : ndarray, optional
+            A complex64 array of the result's shape, written in place and returned.
+            It must not overlap ``x`` or ``weights``.
+
+        Returns
+        -------
+        ndarray
+            complex64, ``x``'s shape with ``axis`` resized to ``n``.
+
+        Raises
+        ------
+        ValueError
+            ``x`` is not 2-D, ``axis`` is out of range, the axis holds 0 or more
+            than ``n`` samples, ``weights`` is not 1-D of that length, or ``out``
+            has the wrong dtype, shape or strides, or overlaps an input.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from doppler.spectral import FFT
+        >>> fft = FFT(n=4, sign=-1)
+        >>> x = np.array([[1, 1], [2, 0], [0, 1]], dtype=np.complex64)
+        >>> fft.execute_many_cf32(x).shape
+        (3, 4)
+        >>> fft.execute_many_cf32(x)[0].tolist()
+        [(2+0j), (1-1j), 0j, (1+1j)]
+        >>> np.allclose(fft.execute_many_cf32(x, axis=0),
+        ...             np.fft.fft(x, n=4, axis=0))
+        True
+
+        """
+
+    def execute_many_cf64(
+        self,
+        x: npt.ArrayLike,
+        axis: int = -1,
+        weights: npt.ArrayLike | None = None,
+        out: NDArray[np.complex128] | None = None,
+    ) -> NDArray[np.complex128]:
+        """Double-precision execute_many_cf32: every row or column of a 2-D
+        array, each zero-padded to n.
+
+        Every rule of ``execute_many_cf32`` holds, with complex128 samples, weights
+        and bins, each sequence's bins equal to ``execute_cf64`` on it.
+
+        Parameters
+        ----------
+        x : array_like
+            2-D complex128 samples; other dtypes are converted.
+        axis : int, default -1
+            The axis each sequence runs along; its length is 1 to ``n``.
+        weights : array_like, optional
+            One complex128 weight per sample along ``axis``.
+        out : ndarray, optional
+            A complex128 array of the result's shape, written in place; must not
+            overlap ``x`` or ``weights``.
+
+        Returns
+        -------
+        ndarray
+            complex128, ``x``'s shape with ``axis`` resized to ``n``.
+
+        Raises
+        ------
+        ValueError
+            As ``execute_many_cf32``.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from doppler.spectral import FFT
+        >>> fft = FFT(n=8, sign=-1)
+        >>> x = np.arange(15, dtype=np.complex128).reshape(5, 3)
+        >>> np.allclose(fft.execute_many_cf64(x), np.fft.fft(x, n=8, axis=-1))
+        True
+
+        """
+
     @property
     def n(self) -> int:
         """Transform length (samples)."""

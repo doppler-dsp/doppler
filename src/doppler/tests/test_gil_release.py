@@ -200,6 +200,7 @@ def _race(
 N1 = 1 << 21  # FFT length of the long calls
 NY, NX = 1024, 1024  # FFT2D grid of the long calls
 N_RC = 1 << 22  # RateConverter block of the long calls
+MANY_N, MANY_ROWS = 4096, 512  # execute_many: rows of a 2-D block
 
 
 def _stimulus(kind: str) -> np.ndarray:
@@ -209,6 +210,9 @@ def _stimulus(kind: str) -> np.ndarray:
         return _iq(rng, N1, np.int16)
     if kind == "ci8":
         return _iq(rng, N1, np.int8)
+    if kind.startswith("many"):
+        dtype = np.complex128 if kind.endswith("64") else np.complex64
+        return _cf(rng, MANY_N * MANY_ROWS, dtype).reshape(MANY_ROWS, MANY_N)
     n = {"fft": N1, "fft2d": NY * NX, "rc": N_RC}[kind.split("/")[0]]
     dtype = np.complex128 if kind.endswith("64") else np.complex64
     return _cf(rng, n, dtype)
@@ -216,6 +220,10 @@ def _stimulus(kind: str) -> np.ndarray:
 
 def _fft() -> FFT:
     return FFT(N1, -1, 1)
+
+
+def _fft_many() -> FFT:
+    return FFT(MANY_N, -1, 1)
 
 
 def _fft2d() -> FFT2D:
@@ -248,6 +256,20 @@ LONG_CASES = [
     ),
     pytest.param(_fft, "execute_ci16", "ci16", (), id="FFT.execute_ci16"),
     pytest.param(_fft, "execute_ci8", "ci8", (), id="FFT.execute_ci8"),
+    pytest.param(
+        _fft_many,
+        "execute_many_cf64",
+        "many/64",
+        (),
+        id="FFT.execute_many_cf64",
+    ),
+    pytest.param(
+        _fft_many,
+        "execute_many_cf32",
+        "many/32",
+        (),
+        id="FFT.execute_many_cf32",
+    ),
     pytest.param(
         _fft2d, "execute_cf64", "fft2d/64", (), id="FFT2D.execute_cf64"
     ),
@@ -377,6 +399,16 @@ class _DestroysOnConversion:
         ),
         (lambda: FFT(8, -1, 1), "execute_ci16", np.zeros(16, np.int16)),
         (lambda: FFT(8, -1, 1), "execute_ci8", np.zeros(16, np.int8)),
+        (
+            lambda: FFT(8, -1, 1),
+            "execute_many_cf64",
+            np.zeros((3, 8), np.complex128),
+        ),
+        (
+            lambda: FFT(8, -1, 1),
+            "execute_many_cf32",
+            np.zeros((3, 8), np.complex64),
+        ),
         (
             lambda: FFT2D(4, 2, -1, 1),
             "execute_cf32",

@@ -41,6 +41,8 @@ from .arith import (  # noqa: E402
     AccQ15,
     add_q8,
     add_q15,
+    cmul_cf32,
+    cmul_cf64,
     dot_q8,
     dot_q15,
     mul_q8,
@@ -72,4 +74,6 @@ __all__ = [
     "shr_q8",
     "shl_i64",
     "shr_i64",
+    "cmul_cf32",
+    "cmul_cf64",
 ]

@@ -778,6 +778,108 @@ _bind_shr_i64 (PyObject *self, PyObject *args, PyObject *kwds)
   return _out;
 }
 
+static PyObject *
+_bind_cmul_cf32 (PyObject *self, PyObject *args, PyObject *kwds)
+{
+  (void)self;
+  static char *_kwlist[] = { "a", "b", NULL };
+  PyObject    *a_obj     = NULL;
+  PyObject    *b_obj     = NULL;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "OO", _kwlist, &a_obj, &b_obj))
+    return NULL;
+  PyArrayObject *a_arr = (PyArrayObject *)jm_array_arg (
+      a_obj, NPY_COMPLEX64, NPY_ARRAY_C_CONTIGUOUS, "a");
+  if (!a_arr)
+    {
+      return NULL;
+    }
+  const float _Complex *a     = (const float _Complex *)PyArray_DATA (a_arr);
+  size_t                a_len = (size_t)PyArray_SIZE (a_arr);
+  PyArrayObject        *b_arr = (PyArrayObject *)jm_array_arg (
+      b_obj, NPY_COMPLEX64, NPY_ARRAY_C_CONTIGUOUS, "b");
+  if (!b_arr)
+    {
+      Py_DECREF (a_arr);
+      return NULL;
+    }
+  const float _Complex *b     = (const float _Complex *)PyArray_DATA (b_arr);
+  size_t                b_len = (size_t)PyArray_SIZE (b_arr);
+  size_t                _dim_need = (size_t)(a_len < b_len ? a_len : b_len);
+  if (_dim_need > (size_t)NPY_MAX_INTP)
+    {
+      Py_DECREF (a_arr);
+      Py_DECREF (b_arr);
+      PyErr_Format (PyExc_OverflowError,
+                    "cmul_cf32: output of %zu elements is too large",
+                    _dim_need);
+      return NULL;
+    }
+  npy_intp  _dim = (npy_intp)_dim_need;
+  PyObject *_out = PyArray_EMPTY (1, &_dim, NPY_COMPLEX64, 0);
+  if (!_out)
+    {
+      Py_DECREF (a_arr);
+      Py_DECREF (b_arr);
+      return NULL;
+    }
+  dp_cmul_cf32 (a, a_len, b, b_len,
+                (float _Complex *)PyArray_DATA ((PyArrayObject *)_out));
+  Py_DECREF (a_arr);
+  Py_DECREF (b_arr);
+  return _out;
+}
+
+static PyObject *
+_bind_cmul_cf64 (PyObject *self, PyObject *args, PyObject *kwds)
+{
+  (void)self;
+  static char *_kwlist[] = { "a", "b", NULL };
+  PyObject    *a_obj     = NULL;
+  PyObject    *b_obj     = NULL;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "OO", _kwlist, &a_obj, &b_obj))
+    return NULL;
+  PyArrayObject *a_arr = (PyArrayObject *)jm_array_arg (
+      a_obj, NPY_COMPLEX128, NPY_ARRAY_C_CONTIGUOUS, "a");
+  if (!a_arr)
+    {
+      return NULL;
+    }
+  const double _Complex *a     = (const double _Complex *)PyArray_DATA (a_arr);
+  size_t                 a_len = (size_t)PyArray_SIZE (a_arr);
+  PyArrayObject         *b_arr = (PyArrayObject *)jm_array_arg (
+      b_obj, NPY_COMPLEX128, NPY_ARRAY_C_CONTIGUOUS, "b");
+  if (!b_arr)
+    {
+      Py_DECREF (a_arr);
+      return NULL;
+    }
+  const double _Complex *b     = (const double _Complex *)PyArray_DATA (b_arr);
+  size_t                 b_len = (size_t)PyArray_SIZE (b_arr);
+  size_t                 _dim_need = (size_t)(a_len < b_len ? a_len : b_len);
+  if (_dim_need > (size_t)NPY_MAX_INTP)
+    {
+      Py_DECREF (a_arr);
+      Py_DECREF (b_arr);
+      PyErr_Format (PyExc_OverflowError,
+                    "cmul_cf64: output of %zu elements is too large",
+                    _dim_need);
+      return NULL;
+    }
+  npy_intp  _dim = (npy_intp)_dim_need;
+  PyObject *_out = PyArray_EMPTY (1, &_dim, NPY_COMPLEX128, 0);
+  if (!_out)
+    {
+      Py_DECREF (a_arr);
+      Py_DECREF (b_arr);
+      return NULL;
+    }
+  dp_cmul_cf64 (a, a_len, b, b_len,
+                (double _Complex *)PyArray_DATA ((PyArrayObject *)_out));
+  Py_DECREF (a_arr);
+  Py_DECREF (b_arr);
+  return _out;
+}
+
 /* ======================================================== */
 /* Module                                                    */
 /* ======================================================== */
@@ -1118,6 +1220,92 @@ static PyMethodDef arith_module_methods[] = {
     "... )\n"
     ">>> shr_i64(np.array([raw], dtype=np.int64), 15).tolist()\n"
     "[16384]\n" },
+  { "cmul_cf32", (PyCFunction)(void *)_bind_cmul_cf32,
+    METH_VARARGS | METH_KEYWORDS,
+    "Elementwise complex multiply, out[i] = a[i] * b[i], bit-identical at any "
+    "length, offset or call site.\n"
+    "\n"
+    "Each element is computed the same way wherever it sits: the real part\n"
+    "as fma(-ai, bi, ar * br) and the imaginary part as fma(ar, bi, ai * br)\n"
+    "where fused multiply-add is an instruction (aarch64, or x86 built with\n"
+    "FMA), and unfused, ar * br - ai * bi and ar * bi + ai * br, where it is\n"
+    "not. The file is compiled without -ffast-math (cmul_cf32.c), so the\n"
+    "compiler may vectorize the loop but may not change those operations. So\n"
+    "splitting an array at any point, or multiplying in place rather than\n"
+    "into a new buffer, gives the same bytes in one build: a stream's output\n"
+    "does not depend on how it was chunked\n"
+    "([#2805](https://github.com/doppler-dsp/doppler/issues/2805)). Each\n"
+    "part is within 2 u |a| |b| of the exact product, u the unit roundoff\n"
+    "(2^-24 for cf32, 2^-53 for cf64): the bound for either form, and 1.94 u\n"
+    "|a| |b| measured over 2^20 samples, a quarter of them near\n"
+    "cancellation. A build with fused multiply-add and one without may\n"
+    "differ in the last bits; no call within one build does. An inline `a[i]\n"
+    "* b[i]` under this tree's -ffast-math promises neither: a compiler may\n"
+    "round a vectorised body and its scalar tail differently. The waveform\n"
+    "synth's carrier mix multiplies through it.\n"
+    "\n"
+    "Against the plain `out[i] = a[i] * b[i]` loop under the tree's flags,\n"
+    "8192 samples take 1.00x to 1.02x as long, in place or not, cf32 or\n"
+    "cf64, on aarch64 with GCC 15.2; `bench_arith_core`'s cmul rows print\n"
+    "the ratios.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "a : npt.NDArray[np.complex64]\n"
+    "    First input array.\n"
+    "b : npt.NDArray[np.complex64]\n"
+    "    Second input array.\n"
+    "\n"
+    "Returns\n"
+    "-------\n"
+    "NDArray[np.complex64]\n"
+    "    Output.\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> from doppler.arith import cmul_cf32\n"
+    ">>> import numpy as np\n"
+    ">>> a = np.array([1 + 1j, 2, 1j], dtype=np.complex64)\n"
+    ">>> b = np.array([1 - 1j, 1j, 1j], dtype=np.complex64)\n"
+    ">>> cmul_cf32(a, b).tolist()\n"
+    "[(2+0j), 2j, (-1+0j)]\n" },
+  { "cmul_cf64", (PyCFunction)(void *)_bind_cmul_cf64,
+    METH_VARARGS | METH_KEYWORDS,
+    "Elementwise complex multiply at double precision, out[i] = a[i] * b[i], "
+    "bit-identical at any length, offset or call site.\n"
+    "\n"
+    "The same operations, the same speed and the same rules as\n"
+    "dp_cmul_cf32() (cmul_cf64.c): an element's bits do not depend on where\n"
+    "it sits or which call made it, in one build.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "a : npt.NDArray[np.complex128]\n"
+    "    First input array.\n"
+    "b : npt.NDArray[np.complex128]\n"
+    "    Second input array.\n"
+    "\n"
+    "Returns\n"
+    "-------\n"
+    "NDArray[np.complex128]\n"
+    "    Output.\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    "#include <complex.h>\n"
+    "#include \"doppler/arith/arith_core.h\"\n"
+    "int main(void) {\n"
+    "  double _Complex x[3] = { 1 + 1 * I, 2, 1 * I };\n"
+    "  double _Complex w[3] = { 1 - 1 * I, 1 * I, 1 * I };\n"
+    "  dp_cmul_cf64(x, 3, w, 3, x);   // in place\n"
+    "  return !(creal(x[0]) == 2.0 && cimag(x[1]) == 2.0);\n"
+    "}\n"
+    ">>> from doppler.arith import cmul_cf64\n"
+    ">>> import numpy as np\n"
+    ">>> a = np.array([1 + 1j, 2, 1j], dtype=np.complex128)\n"
+    ">>> b = np.array([1 - 1j, 1j, 1j], dtype=np.complex128)\n"
+    ">>> cmul_cf64(a, b).tolist()\n"
+    "[(2+0j), 2j, (-1+0j)]\n" },
   { NULL, NULL, 0, NULL }
 };
 

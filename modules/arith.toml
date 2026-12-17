@@ -212,3 +212,33 @@ type = "int64_t[]"
 [[module.arith.functions.params]]
 name = "n"
 type = "int"
+
+[[module.arith.functions]]
+name = "cmul_cf32"
+doc = "Elementwise complex multiply, out[i] = a[i] * b[i], bit-identical at any length, offset or call site."
+out_type = "float _Complex"
+variable_output = true
+out_size = "a_len < b_len ? a_len : b_len"
+
+[[module.arith.functions.params]]
+name = "a"
+type = "float _Complex[]"
+
+[[module.arith.functions.params]]
+name = "b"
+type = "float _Complex[]"
+
+[[module.arith.functions]]
+name = "cmul_cf64"
+doc = "Elementwise complex multiply at double precision, out[i] = a[i] * b[i], bit-identical at any length, offset or call site."
+out_type = "double _Complex"
+variable_output = true
+out_size = "a_len < b_len ? a_len : b_len"
+
+[[module.arith.functions.params]]
+name = "a"
+type = "double _Complex[]"
+
+[[module.arith.functions.params]]
+name = "b"
+type = "double _Complex[]"

@@ -1,5 +1,7 @@
+#include "doppler/arith/arith_core.h"
 #include "doppler/dp_complex.h"
 #include "doppler/fft/fft_core.h"
+#include "dp_alloc_inject_test.h"
 #include "dp_rng_test.h"
 #include "dp_test.h"
 #include "dp_thread_test.h"
@@ -77,6 +79,322 @@ tt_fft_body (size_t i, void *vctx)
   free (x32);
   free (i16);
   free (i8);
+}
+
+/* ── execute_many: many sequences, zero-padded, at any strides ─────────
+ * Each case runs dp_fft_execute_many_*() and, independently, the
+ * per-sequence reference: gather sequence k at the stated strides, weight
+ * it in long double and round once to T, pad it to n, run
+ * dp_fft_execute_* on it.  Each bin must be within the header's bound,
+ * MANY_TOL u sum_j |x_j w_j|: the weighting may round each product
+ * differently from the reference (2 u |x_j w_j| at most), and the DFT adds
+ * those up with unit gain.  many_worst records the largest ratio seen, so
+ * the bound is a measured margin and not a guess.  One macro, both
+ * element types. */
+#define MANY_TOL 4.0
+static double many_worst;
+#define MANY_CASE_DEFINE(SUF, T, EXEC, U)                                     \
+  static int many_case_##SUF (dp_fft_state_t *f, const T *base, size_t len,   \
+                              size_t count, ptrdiff_t is, ptrdiff_t id,       \
+                              const T *w, ptrdiff_t os, ptrdiff_t od,         \
+                              size_t out_elems, ptrdiff_t out_off)            \
+  {                                                                           \
+    const size_t n   = f->n;                                                  \
+    T           *out = (T *)calloc (out_elems, sizeof (T));                   \
+    T           *seq = (T *)calloc (n, sizeof (T));                           \
+    T           *ref = (T *)calloc (n, sizeof (T));                           \
+    size_t       got = dp_fft_execute_many_##SUF (                            \
+        f, base, len, count, is, id, w, out + out_off, os, od, count * n);    \
+    int ok = got == count * n;                                                \
+    for (size_t k = 0; ok && k < count; k++)                                  \
+      {                                                                       \
+        long double l1 = 0;                                                   \
+        memset (seq, 0, n * sizeof (T));                                      \
+        for (size_t j = 0; j < len; j++)                                      \
+          {                                                                   \
+            T           x  = base[(ptrdiff_t)k * id + (ptrdiff_t)j * is];     \
+            long double xr = creall (x), xi = cimagl (x);                     \
+            long double wr = w ? creall (w[j]) : 1.0L;                        \
+            long double wi = w ? cimagl (w[j]) : 0.0L;                        \
+            long double pr = xr * wr - xi * wi, pi = xr * wi + xi * wr;       \
+            seq[j] = (T)(pr + pi * I);                                        \
+            l1 += sqrtl (pr * pr + pi * pi);                                  \
+          }                                                                   \
+        EXEC (f, seq, n, ref, n);                                             \
+        for (size_t b = 0; b < n; b++)                                        \
+          {                                                                   \
+            T      y = out[out_off + (ptrdiff_t)k * od + (ptrdiff_t)b * os];  \
+            double e = cabs ((double _Complex)y - (double _Complex)ref[b]);   \
+            double r = l1 > 0 ? e / (double)((U) * l1) : e;                   \
+            if (r > many_worst)                                               \
+              many_worst = r;                                                 \
+            ok &= r <= MANY_TOL;                                              \
+          }                                                                   \
+      }                                                                       \
+    free (out);                                                               \
+    free (seq);                                                               \
+    free (ref);                                                               \
+    return ok;                                                                \
+  }
+MANY_CASE_DEFINE (cf32, float _Complex, dp_fft_execute_cf32, 0x1p-24)
+MANY_CASE_DEFINE (cf64, double _Complex, dp_fft_execute_cf64, 0x1p-53)
+
+/* An R x C row-major grid of seeded samples, both precisions. */
+#define MANY_R 40
+#define MANY_C 33
+static float _Complex many_g32[MANY_R * MANY_C], many_w32[MANY_R];
+static double _Complex many_g64[MANY_R * MANY_C], many_w64[MANY_R];
+
+static void
+many_fill (void)
+{
+  uint32_t st = 0xC0FFEEu;
+  for (size_t i = 0; i < MANY_R * MANY_C; i++)
+    {
+      many_g32[i] = dp_cgauss (&st);
+      many_g64[i] = (double _Complex)dp_cgauss (&st);
+    }
+  for (size_t j = 0; j < MANY_R; j++)
+    {
+      /* a de-chirp phase, the use the weights exist for */
+      double ph   = -3.14159265358979 * 1e-3 * (double)(j * j);
+      many_w64[j] = cos (ph) + I * sin (ph);
+      many_w32[j] = (float _Complex)many_w64[j];
+    }
+}
+
+/* Every geometry the contract names, at one precision and one gather width. */
+#define MANY_SWEEP(SUF, G, W, N)                                              \
+  do                                                                          \
+    {                                                                         \
+      dp_fft_state_t *f = dp_fft_create ((N), -1, 1);                         \
+      DP_CHECK (f != NULL);                                                   \
+      if (!f)                                                                 \
+        return;                                                               \
+      if (tile_override)                                                      \
+        f->many_gather = tile_override;                                       \
+      const size_t n = (N);                                                   \
+      for (int wi = 0; wi < 2; wi++)                                          \
+        {                                                                     \
+          const void *w = wi ? (const void *)(W) : NULL;                      \
+          /* rows, len < n (pad), counts around the gather */                 \
+          size_t counts[] = { 1, 15, 16, 17, MANY_R };                        \
+          for (size_t c = 0; c < 5; c++)                                      \
+            DP_CHECK_MSG (many_case_##SUF (f, (G), MANY_C, counts[c], 1,      \
+                                           MANY_C, w, 1, (ptrdiff_t)n,        \
+                                           counts[c] * n, 0),                 \
+                          #SUF " rows");                                      \
+          /* columns: every column, then a +/-K slice of them */              \
+          DP_CHECK_MSG (many_case_##SUF (f, (G), MANY_R, MANY_C, MANY_C, 1,   \
+                                         w, 1, (ptrdiff_t)n, MANY_C * n, 0),  \
+                        #SUF " columns");                                     \
+          DP_CHECK_MSG (many_case_##SUF (f, (G) + 14, MANY_R, 5, MANY_C, 1,   \
+                                         w, 1, (ptrdiff_t)n, 5 * n, 0),       \
+                        #SUF " column slice");                                \
+          /* bins written down columns (a strided out) */                     \
+          DP_CHECK_MSG (many_case_##SUF (f, (G), MANY_R, 17, MANY_C, 1, w,    \
+                                         17, 1, 17 * n, 0),                   \
+                        #SUF " strided out");                                 \
+          /* reversed: negative stride and distance, read and written */      \
+          DP_CHECK_MSG (                                                      \
+              many_case_##SUF (f, (G) + (MANY_R - 1) * MANY_C + MANY_C - 1,   \
+                               MANY_R, 17, -MANY_C, -1, w, -1, -(ptrdiff_t)n, \
+                               17 * n, (ptrdiff_t)(17 * n - 1)),              \
+              #SUF " negative strides");                                      \
+          /* every other row, every other sample */                           \
+          DP_CHECK_MSG (many_case_##SUF (f, (G), MANY_C / 2, 17, 2,           \
+                                         2 * MANY_C, w, 1, (ptrdiff_t)n,      \
+                                         17 * n, 0),                          \
+                        #SUF " step 2");                                      \
+        }                                                                     \
+      /* len == n, contiguous, no weights: the direct path */                 \
+      DP_CHECK_MSG (many_case_##SUF (f, (G), n, 3, 1, (ptrdiff_t)n, NULL, 1,  \
+                                     (ptrdiff_t)n, 3 * n, 0),                 \
+                    #SUF " len == n direct");                                 \
+      DP_CHECK_MSG (many_case_##SUF (f, (G), n, 3, 1, (ptrdiff_t)n, NULL, 3,  \
+                                     1, 3 * n, 0),                            \
+                    #SUF " len == n direct, strided out");                    \
+      dp_fft_destroy (f);                                                     \
+    }                                                                         \
+  while (0)
+
+static void
+test_many (size_t tile_override)
+{
+  /* n = MANY_R: a column is exactly one transform (len == n); n = 48:
+     every sequence is padded; both run every geometry above */
+  MANY_SWEEP (cf32, many_g32, many_w32, MANY_R);
+  MANY_SWEEP (cf32, many_g32, many_w32, 48);
+  MANY_SWEEP (cf64, many_g64, many_w64, MANY_R);
+  MANY_SWEEP (cf64, many_g64, many_w64, 48);
+}
+
+/* A shorter call after a longer one on the same plan: the gather's zero
+   padding past len must be restored, or the old samples leak into the
+   bins; and a CF64 call after a CF32 one on the same gather. */
+static void
+test_many_shrinking_len (void)
+{
+  dp_fft_state_t *f = dp_fft_create (48, -1, 1);
+  DP_CHECK (f != NULL);
+  if (!f)
+    return;
+  DP_CHECK (many_case_cf32 (f, many_g32, MANY_R, 17, MANY_C, 1, NULL, 1, 48,
+                            17 * 48, 0));
+  DP_CHECK_MSG (
+      many_case_cf32 (f, many_g32, 5, 17, MANY_C, 1, NULL, 1, 48, 17 * 48, 0),
+      "len 5 after len 40 reads no stale samples");
+  /* and a CF64 call on the same gather after a CF32 one */
+  DP_CHECK_MSG (
+      many_case_cf64 (f, many_g64, 7, 17, MANY_C, 1, NULL, 1, 48, 17 * 48, 0),
+      "cf64 after cf32 reads no stale bytes");
+  DP_CHECK (
+      many_case_cf32 (f, many_g32, 3, 17, MANY_C, 1, NULL, 1, 48, 17 * 48, 0));
+  dp_fft_destroy (f);
+}
+
+/* Refusals: nothing read, written or counted. */
+static void
+test_many_refusals (void)
+{
+  dp_fft_state_t *f = dp_fft_create (16, -1, 1);
+  DP_CHECK (f != NULL);
+  if (!f)
+    return;
+  float _Complex out[64];
+  for (size_t i = 0; i < 64; i++)
+    out[i] = 7.0f;
+  DP_CHECK (
+      dp_fft_execute_many_cf32 (f, many_g32, 0, 2, 1, 16, NULL, out, 1, 16, 64)
+      == SIZE_MAX);
+  DP_CHECK (dp_fft_execute_many_cf32 (f, many_g32, 17, 2, 1, 17, NULL, out, 1,
+                                      16, 64)
+            == SIZE_MAX);
+  DP_CHECK (dp_fft_execute_many_cf32 (f, many_g32, 16, 2, 1, 16, NULL, out, 0,
+                                      16, 64)
+            == SIZE_MAX);
+  DP_CHECK_MSG (dp_fft_execute_many_cf32 (f, many_g32, 16, 5, 1, 16, NULL, out,
+                                          1, 16, 64)
+                    == SIZE_MAX,
+                "a short out (5 * 16 > 64) is refused");
+  DP_CHECK (dp_fft_execute_many_cf32 (f, many_g32, 16, SIZE_MAX / 8, 1, 16,
+                                      NULL, out, 1, 16, SIZE_MAX)
+            == SIZE_MAX);
+  double _Complex o64[4];
+  DP_CHECK (
+      dp_fft_execute_many_cf64 (f, many_g64, 17, 1, 1, 17, NULL, o64, 1, 16, 4)
+      == SIZE_MAX);
+  int untouched = 1;
+  for (size_t i = 0; i < 64; i++)
+    untouched &= out[i] == 7.0f;
+  DP_CHECK_MSG (untouched, "a refused call writes nothing");
+  DP_CHECK_MSG (f->many_in == NULL, "a refused call allocates nothing");
+  DP_CHECK (
+      dp_fft_execute_many_cf32 (f, many_g32, 16, 0, 1, 16, NULL, out, 1, 16, 0)
+      == 0);
+  dp_fft_destroy (f);
+}
+
+/* execute_many's scratch is the plan's own (allocated on the first gathering
+ * call, gather_alloc), so the same rule holds: each slot owns one plan and
+ * runs the strided, zero-padded, weighted column case and the cf64 rows. A
+ * static or shared gather in fft_core.c turns this red. */
+#define TT_MANY_N 48
+#define TT_MANY_ROWS 37
+#define TT_MANY_COLS 29
+#define TT_MANY_SLOT                                                          \
+  (TT_MANY_COLS * TT_MANY_N * sizeof (float _Complex)                         \
+   + TT_MANY_ROWS * TT_MANY_N * sizeof (double _Complex))
+
+static void
+tt_many_body (size_t i, void *vctx)
+{
+  dp_thread_test_ctx_t *ctx = (dp_thread_test_ctx_t *)vctx;
+  float _Complex  *o32   = (float _Complex *)(ctx->out + i * ctx->slot_bytes);
+  double _Complex *o64   = (double _Complex *)(o32 + TT_MANY_COLS * TT_MANY_N);
+  const size_t     cells = (size_t)TT_MANY_ROWS * TT_MANY_COLS;
+  float _Complex  *g32   = (float _Complex *)malloc (cells * sizeof *g32);
+  double _Complex *g64   = (double _Complex *)malloc (cells * sizeof *g64);
+  float _Complex w[TT_MANY_ROWS];
+  uint32_t st = 0x3746u ^ (uint32_t)(i + 1);
+  for (size_t k = 0; k < cells; k++)
+    {
+      g32[k] = dp_cgauss (&st);
+      g64[k] = (double _Complex)g32[k];
+    }
+  for (size_t k = 0; k < TT_MANY_ROWS; k++)
+    w[k] = cexpf (0.01f * (float)(k * k) * I);
+  dp_fft_state_t *f = dp_fft_create (TT_MANY_N, -1, 1);
+  for (int r = 0; r < 16; r++)
+    {
+      /* columns: stride TT_MANY_COLS, len < n, weighted */
+      (void)dp_fft_execute_many_cf32 (f, g32, TT_MANY_ROWS, TT_MANY_COLS,
+                                      TT_MANY_COLS, 1, w, o32, 1, TT_MANY_N,
+                                      TT_MANY_COLS * TT_MANY_N);
+      /* rows: contiguous, len < n, unweighted, cf64 after cf32 */
+      (void)dp_fft_execute_many_cf64 (f, g64, TT_MANY_COLS, TT_MANY_ROWS, 1,
+                                      TT_MANY_COLS, NULL, o64, 1, TT_MANY_N,
+                                      TT_MANY_ROWS * TT_MANY_N);
+    }
+  dp_fft_destroy (f);
+  free (g32);
+  free (g64);
+}
+
+/* A refused gather degrades, never fails (fft_core.c, gather_alloc): with
+ * every request over 200 KB refused, a 4096-point plan cannot have its
+ * 512 KB 16-wide gather or its 256 KB 8-wide one, takes a 4-wide one, and
+ * still gives the bytes a 1-wide plan gives (unweighted, the gather is a copy,
+ * so the width cannot change a bit). Without the injection (sanitizers,
+ * another libc) the test says so and checks nothing. */
+static void
+test_many_tile_fallback (void)
+{
+#ifdef DP_ALLOC_INJECT
+  enum
+  {
+    N    = 4096,
+    LEN  = 300,
+    COLS = 37
+  };
+  float _Complex *g   = malloc (sizeof (float _Complex) * LEN * COLS);
+  float _Complex *ref = malloc (sizeof (float _Complex) * N * COLS);
+  float _Complex *got = malloc (sizeof (float _Complex) * N * COLS);
+  uint32_t        st  = 0x2805u;
+  DP_CHECK (g && ref && got);
+  if (!g || !ref || !got)
+    return;
+  for (size_t i = 0; i < (size_t)LEN * COLS; i++)
+    g[i] = dp_cgauss (&st);
+
+  dp_fft_state_t *one = dp_fft_create (N, -1, 1);
+  dp_fft_state_t *cap = dp_fft_create (N, -1, 1);
+  DP_CHECK (one && cap);
+  if (!one || !cap)
+    return;
+  one->many_gather = 1;
+  DP_CHECK (dp_fft_execute_many_cf32 (one, g, LEN, COLS, COLS, 1, NULL, ref, 1,
+                                      N, (size_t)N * COLS)
+            == (size_t)N * COLS);
+
+  dp_alloc_fail_over = 200 * 1024;
+  size_t r = dp_fft_execute_many_cf32 (cap, g, LEN, COLS, COLS, 1, NULL, got,
+                                       1, N, (size_t)N * COLS);
+  dp_alloc_fail_over = 0;
+  DP_CHECK_MSG (r == (size_t)N * COLS, "a refused gather is not a refusal");
+  DP_CHECK_MSG (cap->many_bytes == 4 * (size_t)N * sizeof (float _Complex),
+                "the gather halved to the largest the allocator gave");
+  DP_CHECK_MSG (memcmp (ref, got, sizeof (float _Complex) * N * COLS) == 0,
+                "a degraded gather gives the 1-wide bytes");
+  dp_fft_destroy (one);
+  dp_fft_destroy (cap);
+  free (g);
+  free (ref);
+  free (got);
+#else
+  printf ("test_many_tile_fallback: skipped (no allocator injection on "
+          "this build)\n");
+#endif
 }
 
 int
@@ -386,10 +704,26 @@ main (void)
     DP_CHECK_MSG (untouched, "a pad outside its domain writes nothing");
   }
 
+  /* ── execute_many ─────────────────────────────────────────────── */
+  many_fill ();
+  test_many (0);
+  test_many (1); /* one sequence a gather: the plain per-sequence path */
+  test_many (DP_FFT_MANY_GATHER);
+  test_many_shrinking_len ();
+  test_many_refusals ();
+  test_many_tile_fallback ();
+
+  printf ("execute_many: worst error %.3f u sum|x w| (bound %.1f)\n",
+          many_worst, MANY_TOL);
+
   /* ── separate instances on separate threads ─────────────────────── */
   DP_CHECK_MSG (dp_thread_test_mismatches (8, tt_fft_body, NULL, TT_SLOT, 4)
                     == 0,
                 "8 FFT instances on 4 threads give the serial bytes");
+  DP_CHECK_MSG (
+      dp_thread_test_mismatches (8, tt_many_body, NULL, TT_MANY_SLOT, 4) == 0,
+      "8 execute_many instances on 4 threads give the serial "
+      "bytes");
 
   DP_TEST_END ("test_fft_core");
 }

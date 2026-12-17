@@ -199,12 +199,24 @@ endif()
 # function spells a GCC-style flag for whichever driver is running: verbatim
 # for gcc and clang, behind /clang: for clang-cl. scripts/check_gnu_flags.py
 # fails a target_compile_options() that names one directly.
-function(dp_gnu_compile_options target scope)
+function(dp_gnu_flags out)
     set(_flags ${ARGN})
     if(MSVC AND CMAKE_C_COMPILER_ID STREQUAL "Clang")
         list(TRANSFORM _flags PREPEND "/clang:")
     endif()
+    set(${out} ${_flags} PARENT_SCOPE)
+endfunction()
+function(dp_gnu_compile_options target scope)
+    dp_gnu_flags(_flags ${ARGN})
     target_compile_options(${target} ${scope} ${_flags})
+endfunction()
+# The same spelling for flags one SOURCE FILE needs, in the directory that
+# compiles it: `dp_gnu_source_options(SOURCES a.c b.c OPTIONS -f...)`.
+function(dp_gnu_source_options)
+    cmake_parse_arguments(_dp "" "" "SOURCES;OPTIONS" ${ARGN})
+    dp_gnu_flags(_flags ${_dp_OPTIONS})
+    set_source_files_properties(${_dp_SOURCES} PROPERTIES
+        COMPILE_OPTIONS "${_flags}")
 endfunction()
 
 # M_PI and friends are NOT in standard C, and the UCRT is the platform that

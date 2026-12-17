@@ -14,6 +14,8 @@
 
 #include <stddef.h>
 
+#include "doppler/arith/arith_core.h"
+
 #if defined(__GNUC__) || defined(__clang__)
 #define WFM_NOINLINE __attribute__((noinline))
 #elif defined(_MSC_VER)
@@ -30,33 +32,11 @@ wfm_add_scaled (float _Complex *restrict out, const float _Complex *restrict in,
     out[i] += gain * in[i];
 }
 
-#define WFM_MIX_BLOCK 32
-
-static WFM_NOINLINE void
-wfm_mix_block (float _Complex *restrict out,
-               const float _Complex *restrict c)
-{
-  for (int i = 0; i < WFM_MIX_BLOCK; i++)
-    out[i] = out[i] * c[i];
-}
-
 static inline void
 wfm_mix_carrier (float _Complex *restrict out,
                  const float _Complex *restrict carrier, size_t n)
 {
-  size_t i = 0;
-  for (; i + WFM_MIX_BLOCK <= n; i += WFM_MIX_BLOCK)
-    wfm_mix_block (out + i, carrier + i);
-  if (i < n)
-    {
-      float _Complex o[WFM_MIX_BLOCK] = { 0 }, c[WFM_MIX_BLOCK] = { 0 };
-      const size_t   r = n - i;
-      for (size_t k = 0; k < r; k++)
-        o[k] = out[i + k], c[k] = carrier[i + k];
-      wfm_mix_block (o, c);
-      for (size_t k = 0; k < r; k++)
-        out[i + k] = o[k];
-    }
+  dp_cmul_cf32 (out, n, carrier, n, out);
 }
 
 #endif /* WFM_PRIVATE_H */

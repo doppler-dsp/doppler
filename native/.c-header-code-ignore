@@ -41,7 +41,6 @@ doppler/dsss_receiver/dsss_receiver_core.h::dp_dsss_receiver_create
 doppler/f32_to_uq15/f32_to_uq15_core.h::dp_f32_to_uq15_create
 doppler/farrow/farrow_core.h::farrow_init
 doppler/fft2d/fft2d_core.h::dp_fft2d_create
-doppler/fft/fft_core.h::dp_fft_create
 doppler/fir/fir_core.h::fir_step
 doppler/HalfbandDecimator/HalfbandDecimator_core.h::dp_HalfbandDecimator_create
 doppler/hbdecim/hbdecim_core.h::dp_hbdecim_create

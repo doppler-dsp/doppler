@@ -985,3 +985,99 @@ def shr_i64(a: npt.NDArray[np.int64], n: int) -> NDArray[np.int64]:
     [16384]
 
     """
+
+def cmul_cf32(
+    a: npt.NDArray[np.complex64],
+    b: npt.NDArray[np.complex64],
+) -> NDArray[np.complex64]:
+    """Elementwise complex multiply, out[i] = a[i] * b[i], bit-identical at any
+    length, offset or call site.
+
+    Each element is computed the same way wherever it sits: the real part
+    as fma(-ai, bi, ar * br) and the imaginary part as fma(ar, bi, ai * br)
+    where fused multiply-add is an instruction (aarch64, or x86 built with
+    FMA), and unfused, ar * br - ai * bi and ar * bi + ai * br, where it is
+    not. The file is compiled without -ffast-math (cmul_cf32.c), so the
+    compiler may vectorize the loop but may not change those operations. So
+    splitting an array at any point, or multiplying in place rather than
+    into a new buffer, gives the same bytes in one build: a stream's output
+    does not depend on how it was chunked
+    ([#2805](https://github.com/doppler-dsp/doppler/issues/2805)). Each
+    part is within 2 u |a| |b| of the exact product, u the unit roundoff
+    (2^-24 for cf32, 2^-53 for cf64): the bound for either form, and 1.94 u
+    |a| |b| measured over 2^20 samples, a quarter of them near
+    cancellation. A build with fused multiply-add and one without may
+    differ in the last bits; no call within one build does. An inline `a[i]
+    * b[i]` under this tree's -ffast-math promises neither: a compiler may
+    round a vectorised body and its scalar tail differently. The waveform
+    synth's carrier mix multiplies through it.
+
+    Against the plain `out[i] = a[i] * b[i]` loop under the tree's flags,
+    8192 samples take 1.00x to 1.02x as long, in place or not, cf32 or
+    cf64, on aarch64 with GCC 15.2; `bench_arith_core`'s cmul rows print
+    the ratios.
+
+    Parameters
+    ----------
+    a : npt.NDArray[np.complex64]
+        First input array.
+    b : npt.NDArray[np.complex64]
+        Second input array.
+
+    Returns
+    -------
+    NDArray[np.complex64]
+        Output.
+
+    Examples
+    --------
+    >>> from doppler.arith import cmul_cf32
+    >>> import numpy as np
+    >>> a = np.array([1 + 1j, 2, 1j], dtype=np.complex64)
+    >>> b = np.array([1 - 1j, 1j, 1j], dtype=np.complex64)
+    >>> cmul_cf32(a, b).tolist()
+    [(2+0j), 2j, (-1+0j)]
+
+    """
+
+def cmul_cf64(
+    a: npt.NDArray[np.complex128],
+    b: npt.NDArray[np.complex128],
+) -> NDArray[np.complex128]:
+    """Elementwise complex multiply at double precision, out[i] = a[i] * b[i],
+    bit-identical at any length, offset or call site.
+
+    The same operations, the same speed and the same rules as
+    dp_cmul_cf32() (cmul_cf64.c): an element's bits do not depend on where
+    it sits or which call made it, in one build.
+
+    Parameters
+    ----------
+    a : npt.NDArray[np.complex128]
+        First input array.
+    b : npt.NDArray[np.complex128]
+        Second input array.
+
+    Returns
+    -------
+    NDArray[np.complex128]
+        Output.
+
+    Examples
+    --------
+    #include <complex.h>
+    #include "doppler/arith/arith_core.h"
+    int main(void) {
+      double _Complex x[3] = { 1 + 1 * I, 2, 1 * I };
+      double _Complex w[3] = { 1 - 1 * I, 1 * I, 1 * I };
+      dp_cmul_cf64(x, 3, w, 3, x);   // in place
+      return !(creal(x[0]) == 2.0 && cimag(x[1]) == 2.0);
+    }
+    >>> from doppler.arith import cmul_cf64
+    >>> import numpy as np
+    >>> a = np.array([1 + 1j, 2, 1j], dtype=np.complex128)
+    >>> b = np.array([1 - 1j, 1j, 1j], dtype=np.complex128)
+    >>> cmul_cf64(a, b).tolist()
+    [(2+0j), 2j, (-1+0j)]
+
+    """

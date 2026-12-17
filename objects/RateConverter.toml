@@ -47,6 +47,7 @@ warnings = [
 
 [[RateConverter.methods]]
 name = "execute"
+nogil = true
 arg_type = "void"
 return_type = "float _Complex"
 variable_output = true
@@ -55,6 +56,7 @@ params = [{ name = "x", type = "float _Complex[]" }]
 
 [[RateConverter.methods]]
 name = "execute_ctrl"
+nogil = true
 arg_type = "void"
 return_type = "float _Complex"
 variable_output = true
@@ -66,6 +68,7 @@ params = [
 
 [[RateConverter.methods]]
 name = "execute_ctrl_push"
+nogil = true
 arg_type = "void"
 return_type = "float _Complex"
 variable_output = true

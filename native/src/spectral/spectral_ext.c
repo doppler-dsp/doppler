@@ -189,8 +189,13 @@ jm_capsule_lend (void *ptr, const char *name, PyObject *owner)
 }
 #endif /* JM_CAPSULE_LEND_DEFINED */
 
+/* extra_methods (gh-1190): defined in the hand-written _extra.c,
+ * included after the types; declared here for the method tables. */
+static PyObject *FFTObj_execute_ci16 (PyObject *, PyObject *);
+static PyObject *FFTObj_execute_ci8 (PyObject *, PyObject *);
 #include "spectral_ext_fft.c"
 #include "spectral_ext_fft2d.c"
+#include "spectral_ext_fft_extra.c" /* hand-written — jm never modifies */
 #include "spectral_ext_psd.c"
 #include "spectral_ext_spectrogram.c"
 

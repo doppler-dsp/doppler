@@ -55,6 +55,11 @@ extern "C"
    * CF32.  All execute calls accept and return flat row-major arrays of
    * length ny*nx; the Python layer may reshape them with .reshape(ny, nx).
    * @p nthreads is accepted for API parity but ignored.
+   * Threads: the execute calls release the Python GIL, so independent
+   * instances run in parallel from Python threads. One instance is NOT
+   * safe to share between threads: two concurrent calls on it race on
+   * its plan and scratch. Use one instance per thread (just-makeit#3073
+   * tracks refusing a concurrent call instead).
    *
    * @param ny        Number of rows (outer dimension).
    * @param nx        Number of columns (inner dimension).

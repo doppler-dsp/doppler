@@ -16,6 +16,7 @@
 typedef struct
 {
   PyObject_HEAD dp_fft2d_state_t *handle;
+  jm_inflight_t _jm_inflight; /* gh-2272: GIL-free calls running */
 } FFT2DObject;
 
 static void
@@ -23,6 +24,7 @@ FFT2DObj_dealloc (FFT2DObject *self)
 {
   if (self->handle)
     dp_fft2d_destroy (self->handle);
+  jm_inflight_free (&self->_jm_inflight);
   Py_TYPE (self)->tp_free ((PyObject *)self);
 }
 
@@ -194,9 +196,19 @@ FFT2DObj_execute_cf64 (FFT2DObject *self, PyObject *args, PyObject *kwds)
           PyErr_SetString (PyExc_RuntimeError, "destroyed");
           return NULL;
         }
-      size_t n_out = dp_fft2d_execute_cf64 (
-          self->handle, (const double _Complex *)PyArray_DATA (in_arr),
-          (size_t)n, (double _Complex *)PyArray_DATA (out_arr), _cap);
+      /* nogil: GIL released across the pure-C kernel. Two calls on
+       * one object may run at once only if its kernel allows it; a
+       * teardown waits for a running call (gh-2272). */
+      const double _Complex *_ng0
+          = (const double _Complex *)PyArray_DATA (in_arr);
+      double _Complex *_ng1 = (double _Complex *)PyArray_DATA (out_arr);
+      size_t           n_out;
+      void            *_jm_h = self->handle;
+      jm_inflight_enter (&self->_jm_inflight);
+      Py_BEGIN_ALLOW_THREADS
+        n_out = dp_fft2d_execute_cf64 (_jm_h, _ng0, (size_t)n, _ng1, _cap);
+      Py_END_ALLOW_THREADS
+      jm_inflight_leave (&self->_jm_inflight);
       Py_DECREF (in_arr);
       if (n_out == (SIZE_MAX))
         {
@@ -267,9 +279,17 @@ FFT2DObj_execute_cf64 (FFT2DObject *self, PyObject *args, PyObject *kwds)
       PyErr_SetString (PyExc_RuntimeError, "destroyed");
       return NULL;
     }
-  size_t n_out = dp_fft2d_execute_cf64 (
-      self->handle, (const double _Complex *)PyArray_DATA (in_arr), (size_t)n,
-      _d0, _cap);
+  /* nogil: GIL released across the pure-C kernel. Two calls on
+   * one object may run at once only if its kernel allows it; a
+   * teardown waits for a running call (gh-2272). */
+  const double _Complex *_ng0 = (const double _Complex *)PyArray_DATA (in_arr);
+  size_t                 n_out;
+  void                  *_jm_h = self->handle;
+  jm_inflight_enter (&self->_jm_inflight);
+  Py_BEGIN_ALLOW_THREADS
+    n_out = dp_fft2d_execute_cf64 (_jm_h, _ng0, (size_t)n, _d0, _cap);
+  Py_END_ALLOW_THREADS
+  jm_inflight_leave (&self->_jm_inflight);
   Py_DECREF (in_arr);
   if (n_out == (SIZE_MAX))
     {
@@ -385,9 +405,19 @@ FFT2DObj_execute_cf32 (FFT2DObject *self, PyObject *args, PyObject *kwds)
           PyErr_SetString (PyExc_RuntimeError, "destroyed");
           return NULL;
         }
-      size_t n_out = dp_fft2d_execute_cf32 (
-          self->handle, (const float _Complex *)PyArray_DATA (in_arr),
-          (size_t)n, (float _Complex *)PyArray_DATA (out_arr), _cap);
+      /* nogil: GIL released across the pure-C kernel. Two calls on
+       * one object may run at once only if its kernel allows it; a
+       * teardown waits for a running call (gh-2272). */
+      const float _Complex *_ng0
+          = (const float _Complex *)PyArray_DATA (in_arr);
+      float _Complex *_ng1 = (float _Complex *)PyArray_DATA (out_arr);
+      size_t          n_out;
+      void           *_jm_h = self->handle;
+      jm_inflight_enter (&self->_jm_inflight);
+      Py_BEGIN_ALLOW_THREADS
+        n_out = dp_fft2d_execute_cf32 (_jm_h, _ng0, (size_t)n, _ng1, _cap);
+      Py_END_ALLOW_THREADS
+      jm_inflight_leave (&self->_jm_inflight);
       Py_DECREF (in_arr);
       if (n_out == (SIZE_MAX))
         {
@@ -457,9 +487,17 @@ FFT2DObj_execute_cf32 (FFT2DObject *self, PyObject *args, PyObject *kwds)
       PyErr_SetString (PyExc_RuntimeError, "destroyed");
       return NULL;
     }
-  size_t n_out = dp_fft2d_execute_cf32 (
-      self->handle, (const float _Complex *)PyArray_DATA (in_arr), (size_t)n,
-      _d0, _cap);
+  /* nogil: GIL released across the pure-C kernel. Two calls on
+   * one object may run at once only if its kernel allows it; a
+   * teardown waits for a running call (gh-2272). */
+  const float _Complex *_ng0 = (const float _Complex *)PyArray_DATA (in_arr);
+  size_t                n_out;
+  void                 *_jm_h = self->handle;
+  jm_inflight_enter (&self->_jm_inflight);
+  Py_BEGIN_ALLOW_THREADS
+    n_out = dp_fft2d_execute_cf32 (_jm_h, _ng0, (size_t)n, _d0, _cap);
+  Py_END_ALLOW_THREADS
+  jm_inflight_leave (&self->_jm_inflight);
   Py_DECREF (in_arr);
   if (n_out == (SIZE_MAX))
     {
@@ -577,9 +615,20 @@ FFT2DObj_execute_inplace_cf64 (FFT2DObject *self, PyObject *args,
           PyErr_SetString (PyExc_RuntimeError, "destroyed");
           return NULL;
         }
-      size_t n_out = dp_fft2d_execute_inplace_cf64 (
-          self->handle, (const double _Complex *)PyArray_DATA (in_arr),
-          (size_t)n, (double _Complex *)PyArray_DATA (out_arr), _cap);
+      /* nogil: GIL released across the pure-C kernel. Two calls on
+       * one object may run at once only if its kernel allows it; a
+       * teardown waits for a running call (gh-2272). */
+      const double _Complex *_ng0
+          = (const double _Complex *)PyArray_DATA (in_arr);
+      double _Complex *_ng1 = (double _Complex *)PyArray_DATA (out_arr);
+      size_t           n_out;
+      void            *_jm_h = self->handle;
+      jm_inflight_enter (&self->_jm_inflight);
+      Py_BEGIN_ALLOW_THREADS
+        n_out = dp_fft2d_execute_inplace_cf64 (_jm_h, _ng0, (size_t)n, _ng1,
+                                               _cap);
+      Py_END_ALLOW_THREADS
+      jm_inflight_leave (&self->_jm_inflight);
       Py_DECREF (in_arr);
       if (n_out == (SIZE_MAX))
         {
@@ -651,9 +700,17 @@ FFT2DObj_execute_inplace_cf64 (FFT2DObject *self, PyObject *args,
       PyErr_SetString (PyExc_RuntimeError, "destroyed");
       return NULL;
     }
-  size_t n_out = dp_fft2d_execute_inplace_cf64 (
-      self->handle, (const double _Complex *)PyArray_DATA (in_arr), (size_t)n,
-      _d0, _cap);
+  /* nogil: GIL released across the pure-C kernel. Two calls on
+   * one object may run at once only if its kernel allows it; a
+   * teardown waits for a running call (gh-2272). */
+  const double _Complex *_ng0 = (const double _Complex *)PyArray_DATA (in_arr);
+  size_t                 n_out;
+  void                  *_jm_h = self->handle;
+  jm_inflight_enter (&self->_jm_inflight);
+  Py_BEGIN_ALLOW_THREADS
+    n_out = dp_fft2d_execute_inplace_cf64 (_jm_h, _ng0, (size_t)n, _d0, _cap);
+  Py_END_ALLOW_THREADS
+  jm_inflight_leave (&self->_jm_inflight);
   Py_DECREF (in_arr);
   if (n_out == (SIZE_MAX))
     {
@@ -771,9 +828,20 @@ FFT2DObj_execute_inplace_cf32 (FFT2DObject *self, PyObject *args,
           PyErr_SetString (PyExc_RuntimeError, "destroyed");
           return NULL;
         }
-      size_t n_out = dp_fft2d_execute_inplace_cf32 (
-          self->handle, (const float _Complex *)PyArray_DATA (in_arr),
-          (size_t)n, (float _Complex *)PyArray_DATA (out_arr), _cap);
+      /* nogil: GIL released across the pure-C kernel. Two calls on
+       * one object may run at once only if its kernel allows it; a
+       * teardown waits for a running call (gh-2272). */
+      const float _Complex *_ng0
+          = (const float _Complex *)PyArray_DATA (in_arr);
+      float _Complex *_ng1 = (float _Complex *)PyArray_DATA (out_arr);
+      size_t          n_out;
+      void           *_jm_h = self->handle;
+      jm_inflight_enter (&self->_jm_inflight);
+      Py_BEGIN_ALLOW_THREADS
+        n_out = dp_fft2d_execute_inplace_cf32 (_jm_h, _ng0, (size_t)n, _ng1,
+                                               _cap);
+      Py_END_ALLOW_THREADS
+      jm_inflight_leave (&self->_jm_inflight);
       Py_DECREF (in_arr);
       if (n_out == (SIZE_MAX))
         {
@@ -844,9 +912,17 @@ FFT2DObj_execute_inplace_cf32 (FFT2DObject *self, PyObject *args,
       PyErr_SetString (PyExc_RuntimeError, "destroyed");
       return NULL;
     }
-  size_t n_out = dp_fft2d_execute_inplace_cf32 (
-      self->handle, (const float _Complex *)PyArray_DATA (in_arr), (size_t)n,
-      _d0, _cap);
+  /* nogil: GIL released across the pure-C kernel. Two calls on
+   * one object may run at once only if its kernel allows it; a
+   * teardown waits for a running call (gh-2272). */
+  const float _Complex *_ng0 = (const float _Complex *)PyArray_DATA (in_arr);
+  size_t                n_out;
+  void                 *_jm_h = self->handle;
+  jm_inflight_enter (&self->_jm_inflight);
+  Py_BEGIN_ALLOW_THREADS
+    n_out = dp_fft2d_execute_inplace_cf32 (_jm_h, _ng0, (size_t)n, _d0, _cap);
+  Py_END_ALLOW_THREADS
+  jm_inflight_leave (&self->_jm_inflight);
   Py_DECREF (in_arr);
   if (n_out == (SIZE_MAX))
     {
@@ -923,8 +999,16 @@ FFT2DObj_destroy (FFT2DObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (self->handle)
     {
-      dp_fft2d_destroy (self->handle);
+      void *_jm_st = self->handle;
       self->handle = NULL;
+      /* gh-2272: a GIL-free call may still be running on this
+         object; new ones are refused from here, so wait for those. */
+      if (jm_inflight_wait (&self->_jm_inflight) < 0)
+        {
+          self->handle = _jm_st;
+          return NULL;
+        }
+      dp_fft2d_destroy (_jm_st);
     }
   Py_RETURN_NONE;
 }
@@ -942,8 +1026,16 @@ FFT2DObj_exit (FFT2DObject *self, PyObject *args)
   (void)args;
   if (self->handle)
     {
-      dp_fft2d_destroy (self->handle);
+      void *_jm_st = self->handle;
       self->handle = NULL;
+      /* gh-2272: a GIL-free call may still be running on this
+         object; new ones are refused from here, so wait for those. */
+      if (jm_inflight_wait (&self->_jm_inflight) < 0)
+        {
+          self->handle = _jm_st;
+          return NULL;
+        }
+      dp_fft2d_destroy (_jm_st);
     }
   Py_RETURN_NONE;
 }
@@ -1194,40 +1286,48 @@ static PyTypeObject FFT2DObjType = {
   .tp_basicsize                           = sizeof (FFT2DObject),
   .tp_dealloc                             = (destructor)FFT2DObj_dealloc,
   .tp_flags                               = Py_TPFLAGS_DEFAULT,
-  .tp_doc = "Allocate a reusable 2-D FFT engine for a fixed ny×nx grid. Two "
-            "pocketfft\n"
-            "2-D plans are built at construction time — one CF64, one CF32. "
-            "All execute\n"
-            "calls accept and return flat row-major arrays of length ny*nx; "
-            "the Python\n"
-            "layer may reshape them with .reshape(ny, nx). nthreads is "
-            "accepted for API\n"
-            "parity but ignored.\n"
-            "\n"
-            "Parameters\n"
-            "----------\n"
-            "ny : int, default 64\n"
-            "    Number of rows (outer dimension).\n"
-            "nx : int, default 64\n"
-            "    Number of columns (inner dimension).\n"
-            "sign : int, default -1\n"
-            "    -1 for the forward DFT, +1 for the inverse DFT.\n"
-            "nthreads : int, default 1\n"
-            "    Accepted for API compatibility; ignored.\n"
-            "\n"
-            "Examples\n"
-            "--------\n"
-            ">>> from doppler.spectral import FFT2D\n"
-            ">>> import numpy as np\n"
-            ">>> fft2d = FFT2D(ny=4, nx=4, sign=-1, nthreads=1)\n"
-            ">>> fft2d.ny, fft2d.nx, fft2d.sign\n"
-            "(4, 4, -1)\n"
-            ">>> x = np.zeros(16, dtype=np.complex64); x[0] = 1.0\n"
-            ">>> out = fft2d.execute_cf32(x)\n"
-            ">>> out.shape, out.dtype\n"
-            "((16,), dtype('complex64'))\n"
-            ">>> bool(np.allclose(out, 1.0))\n"
-            "True\n",
+  .tp_doc
+  = "Allocate a reusable 2-D FFT engine for a fixed ny×nx grid. Two "
+    "pocketfft\n"
+    "2-D plans are built at construction time — one CF64, one CF32. All "
+    "execute\n"
+    "calls accept and return flat row-major arrays of length ny*nx; the "
+    "Python\n"
+    "layer may reshape them with .reshape(ny, nx). nthreads is accepted for "
+    "API\n"
+    "parity but ignored. Threads: the execute calls release the Python GIL, "
+    "so\n"
+    "independent instances run in parallel from Python threads. One instance "
+    "is\n"
+    "NOT safe to share between threads: two concurrent calls on it race on "
+    "its\n"
+    "plan and scratch. Use one instance per thread (just-makeit#3073 tracks\n"
+    "refusing a concurrent call instead).\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "ny : int, default 64\n"
+    "    Number of rows (outer dimension).\n"
+    "nx : int, default 64\n"
+    "    Number of columns (inner dimension).\n"
+    "sign : int, default -1\n"
+    "    -1 for the forward DFT, +1 for the inverse DFT.\n"
+    "nthreads : int, default 1\n"
+    "    Accepted for API compatibility; ignored.\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> from doppler.spectral import FFT2D\n"
+    ">>> import numpy as np\n"
+    ">>> fft2d = FFT2D(ny=4, nx=4, sign=-1, nthreads=1)\n"
+    ">>> fft2d.ny, fft2d.nx, fft2d.sign\n"
+    "(4, 4, -1)\n"
+    ">>> x = np.zeros(16, dtype=np.complex64); x[0] = 1.0\n"
+    ">>> out = fft2d.execute_cf32(x)\n"
+    ">>> out.shape, out.dtype\n"
+    "((16,), dtype('complex64'))\n"
+    ">>> bool(np.allclose(out, 1.0))\n"
+    "True\n",
   .tp_methods = FFT2DObj_methods,
   .tp_getset  = FFT2D_getset,
   .tp_new     = FFT2DObj_new,

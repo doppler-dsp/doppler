@@ -23,6 +23,7 @@
 #include "dp_rc_phase_test.h"
 #include "dp_rng_test.h"
 #include "dp_test.h"
+#include "dp_thread_test.h"
 
 #include "doppler/resamp/resamp_core.h"
 #include "doppler/wfm/wfm_dsp.h"
@@ -4507,6 +4508,56 @@ test_paired_output (void)
   return 0;
 }
 
+/* ── separate instances on separate threads (#3746 item 2) ────────────
+ * The binding releases the GIL around execute, execute_ctrl and
+ * execute_ctrl_push, which is safe only if the cascade shares nothing
+ * between instances. Each slot owns one compensated converter at a rate
+ * that plans CIC + droop FIR + a fractional Resampler, and drives all three
+ * entry points over a seeded stream; the threaded run must give the serial
+ * run's bytes. Output regions are fixed-size and zero-filled past n_out. */
+#define TT_BLK 4096
+#define TT_NBLK 4
+#define TT_PUSH 512
+#define TT_RATE 0.0731
+#define TT_CAP (TT_BLK / 8)
+#define TT_SLOT                                                               \
+  ((2 * TT_NBLK * TT_CAP + TT_PUSH * 4) * sizeof (float _Complex)             \
+   + (2 * TT_NBLK + TT_PUSH) * sizeof (size_t))
+
+static void
+tt_rc_body (size_t i, void *vctx)
+{
+  dp_thread_test_ctx_t *ctx  = (dp_thread_test_ctx_t *)vctx;
+  unsigned char        *o    = ctx->out + i * ctx->slot_bytes;
+  size_t               *cnt  = (size_t *)o;
+  float _Complex       *yblk = (float _Complex *)(cnt + 2 * TT_NBLK + TT_PUSH);
+  float _Complex       *yctl = yblk + TT_NBLK * TT_CAP;
+  float _Complex       *ypsh = yctl + TT_NBLK * TT_CAP;
+  float _Complex       *x
+      = (float _Complex *)malloc (TT_BLK * sizeof (float _Complex));
+  uint32_t                  st = 0x9E3779B9u ^ (uint32_t)(i + 1);
+  dp_RateConverter_state_t *rc = dp_RateConverter_create (TT_RATE, 1);
+  for (int b = 0; b < TT_NBLK; b++)
+    {
+      for (size_t k = 0; k < TT_BLK; k++)
+        x[k] = dp_cgauss (&st);
+      cnt[b] = dp_RateConverter_execute (rc, x, TT_BLK, yblk + b * TT_CAP,
+                                         TT_CAP);
+    }
+  for (int b = 0; b < TT_NBLK; b++)
+    {
+      for (size_t k = 0; k < TT_BLK; k++)
+        x[k] = dp_cgauss (&st);
+      cnt[TT_NBLK + b] = dp_RateConverter_execute_ctrl (
+          rc, x, TT_BLK, 1e-4 * (b - 1.5), yctl + b * TT_CAP, TT_CAP);
+    }
+  for (size_t k = 0; k < TT_PUSH; k++)
+    cnt[2 * TT_NBLK + k] = dp_RateConverter_execute_ctrl_push (
+        rc, dp_cgauss (&st), 2e-5, ypsh + 4 * k, 4);
+  dp_RateConverter_destroy (rc);
+  free (x);
+}
+
 int
 main (void)
 {
@@ -4568,6 +4619,11 @@ main (void)
   DP_CHECK (test_derivative_arms () == 0);
   test_response ();
   test_cic_word ();
+
+  /* ── separate instances on separate threads ─────────────────────── */
+  DP_CHECK_MSG (dp_thread_test_mismatches (8, tt_rc_body, NULL, TT_SLOT, 4)
+                    == 0,
+                "8 RateConverters on 4 threads give the serial bytes");
 
   DP_TEST_END ("test_RateConverter_core");
 }

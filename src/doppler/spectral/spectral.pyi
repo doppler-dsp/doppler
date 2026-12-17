@@ -21,7 +21,11 @@ class FFT:
     CF32 — so execute calls carry no plan-setup overhead. The same instance may
     be called repeatedly for independent input vectors of the same length.
     nthreads is accepted for API parity but is ignored; pocketfft plans are
-    single-threaded.
+    single-threaded. Threads: the execute calls release the Python GIL, so
+    independent instances run in parallel from Python threads. One instance is
+    NOT safe to share between threads: two concurrent calls on it race on its
+    plan and scratch. Use one instance per thread (just-makeit#3073 tracks
+    refusing a concurrent call instead).
 
     Parameters
     ----------
@@ -80,6 +84,13 @@ class FFT:
             call is REFUSED with nothing read, written or counted: SIZE_MAX in
             C, ValueError in Python (#1925).
 
+        Raises
+        ------
+        ValueError
+            If the C call returns ``SIZE_MAX``, its refusal value, in place of
+            a count. The exception message is ``input length is not the plan
+            length (FFT.n); execute takes exactly one frame``.
+
         Examples
         --------
         >>> from doppler.spectral import FFT
@@ -132,6 +143,13 @@ class FFT:
             call is REFUSED with nothing read, written or counted: SIZE_MAX in
             C, ValueError in Python (#1925).
 
+        Raises
+        ------
+        ValueError
+            If the C call returns ``SIZE_MAX``, its refusal value, in place of
+            a count. The exception message is ``input length is not the plan
+            length (FFT.n); execute takes exactly one frame``.
+
         Examples
         --------
         >>> from doppler.spectral import FFT
@@ -177,6 +195,13 @@ class FFT:
             call is REFUSED with nothing read, written or counted: SIZE_MAX in
             C, ValueError in Python (#1925).
 
+        Raises
+        ------
+        ValueError
+            If the C call returns ``SIZE_MAX``, its refusal value, in place of
+            a count. The exception message is ``input length is not the plan
+            length (FFT.n); execute takes exactly one frame``.
+
         Examples
         --------
         >>> from doppler.spectral import FFT
@@ -221,6 +246,13 @@ class FFT:
             call is REFUSED with nothing read, written or counted: SIZE_MAX in
             C, ValueError in Python (#1925).
 
+        Raises
+        ------
+        ValueError
+            If the C call returns ``SIZE_MAX``, its refusal value, in place of
+            a count. The exception message is ``input length is not the plan
+            length (FFT.n); execute takes exactly one frame``.
+
         Examples
         --------
         >>> from doppler.spectral import FFT
@@ -241,8 +273,10 @@ class FFT:
             state->n, the number of bins one call writes.
         """
 
-    def execute_ci16(self, iq: NDArray[np.int16]) -> NDArray[np.complex64]:
-        """Out-of-place 1-D FFT directly on interleaved int16 I/Q (CF32 out). The int16->float convert (v/32768, full-scale +/-1.0) is fused into the transform, so it is faster than i16_to_f32 then execute_cf32.
+    def execute_ci16(self, iq: NDArray[np.int16], /) -> NDArray[np.complex64]:
+        """Out-of-place 1-D FFT directly on interleaved int16 I/Q (CF32 out).
+        The int16->float convert (v/32768, full-scale +/-1.0) is fused into the
+        transform, so it is faster than i16_to_f32 then execute_cf32.
 
         Raises
         ------
@@ -264,8 +298,9 @@ class FFT:
 
         """
 
-    def execute_ci8(self, iq: NDArray[np.int8]) -> NDArray[np.complex64]:
-        """Out-of-place 1-D FFT directly on interleaved int8 I/Q (CF32 out). As execute_ci16 but int8 input (v/128, full-scale +/-1.0).
+    def execute_ci8(self, iq: NDArray[np.int8], /) -> NDArray[np.complex64]:
+        """Out-of-place 1-D FFT directly on interleaved int8 I/Q (CF32 out). As
+        execute_ci16 but int8 input (v/128, full-scale +/-1.0).
 
         Raises
         ------
@@ -348,7 +383,11 @@ class FFT2D:
     2-D plans are built at construction time — one CF64, one CF32. All execute
     calls accept and return flat row-major arrays of length ny*nx; the Python
     layer may reshape them with .reshape(ny, nx). nthreads is accepted for API
-    parity but ignored.
+    parity but ignored. Threads: the execute calls release the Python GIL, so
+    independent instances run in parallel from Python threads. One instance is
+    NOT safe to share between threads: two concurrent calls on it race on its
+    plan and scratch. Use one instance per thread (just-makeit#3073 tracks
+    refusing a concurrent call instead).
 
     Parameters
     ----------

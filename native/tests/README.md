@@ -28,6 +28,7 @@ shared parts live in the `dp_*_test.h` family rather than in each file.
 | `dp_round_test.h`    | two readings of one polyphase arm, against a dot product's rounding |
 | `dp_wlan_ref_test.h` | one 802.11 non-HT PPDU from its PSDU, and samples compared with it  |
 | `dp_tmpdir_test.h`   | the scratch directory, `dp_test_tmpdir()`; `dp_test.h` includes it  |
+| `dp_thread_test.h`   | separate instances on separate threads give the serial bytes        |
 
 `dp_test.h` is the one every other member depends on. Include it first;
 include the others as the test needs them.
@@ -58,6 +59,7 @@ Every member has a self-test, registered in CTest and run by `make test`:
 | `dp_frame_test.h`    | `test_dp_frame.c`                                          |
 | `dp_round_test.h`    | `test_dp_round.c`                                          |
 | `dp_wlan_ref_test.h` | the controls in `test_wlan_core.c`, section 13             |
+| `dp_thread_test.h`   | `test_dp_thread.c`                                         |
 | `dp_tmpdir_test.h`   | none: a constant on POSIX, used by every scratch-file test |
 | `dp_rx_test.h`       | **none yet** — exercised only end to end                   |
 

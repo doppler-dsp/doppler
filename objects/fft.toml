@@ -1,4 +1,5 @@
 [fft]
+fragment = "generated"
 arg_type = "float _Complex"
 return_type = "float _Complex"
 mutable = "false"
@@ -23,6 +24,10 @@ default = "1"
 
 [[fft.methods]]
 name = "execute_cf64"
+nogil = true
+error_sentinel = "SIZE_MAX"
+error = "ValueError"
+error_message = "input length is not the plan length (FFT.n); execute takes exactly one frame"
 arg_type = "double _Complex"
 return_type = "double _Complex"
 variable_output = true
@@ -32,6 +37,10 @@ pass_capacity = true
 
 [[fft.methods]]
 name = "execute_cf32"
+nogil = true
+error_sentinel = "SIZE_MAX"
+error = "ValueError"
+error_message = "input length is not the plan length (FFT.n); execute takes exactly one frame"
 arg_type = "float _Complex"
 return_type = "float _Complex"
 variable_output = true
@@ -41,6 +50,10 @@ pass_capacity = true
 
 [[fft.methods]]
 name = "execute_inplace_cf64"
+nogil = true
+error_sentinel = "SIZE_MAX"
+error = "ValueError"
+error_message = "input length is not the plan length (FFT.n); execute takes exactly one frame"
 arg_type = "double _Complex"
 return_type = "double _Complex"
 variable_output = true
@@ -50,6 +63,10 @@ pass_capacity = true
 
 [[fft.methods]]
 name = "execute_inplace_cf32"
+nogil = true
+error_sentinel = "SIZE_MAX"
+error = "ValueError"
+error_message = "input length is not the plan length (FFT.n); execute takes exactly one frame"
 arg_type = "float _Complex"
 return_type = "float _Complex"
 variable_output = true
@@ -67,14 +84,61 @@ name = "sign"
 type = "int"
 field = true
 
-# gh-428 manual_stub: execute_ci16/execute_ci8 are hand-written CPython
-# overloads living in the sacred fragment with no manifest-expressible
-# shape (int16/int8 input casts); manifest presence preserves their
-# hand-written .pyi stubs across regen and satisfies the DROPPED gate.
-[[fft.methods]]
+# execute_ci16/execute_ci8 take interleaved int16/int8 I/Q, a shape the
+# manifest cannot declare (gh-428). Their C is hand-written in
+# native/src/spectral/spectral_ext_fft_extra.c, which jm includes and never
+# writes; these rows give each its PyMethodDef row, prototype and stub
+# (gh-1997).
+[[fft.extra_methods]]
 name = "execute_ci16"
-manual_stub = true
+fn = "FFTObj_execute_ci16"
+flags = "METH_VARARGS"
+args = "iq: NDArray[np.int16]"
+returns = "NDArray[np.complex64]"
+doc = """Out-of-place 1-D FFT directly on interleaved int16 I/Q (CF32 out). The int16->float convert (v/32768, full-scale +/-1.0) is fused into the transform, so it is faster than i16_to_f32 then execute_cf32.
 
-[[fft.methods]]
+Raises
+------
+ValueError
+    If ``iq`` does not hold exactly ``2 * FFT.n`` values, two to a
+    complex sample; an odd count is not whole I/Q pairs and is
+    refused too (#1933). The message names the length it got,
+    ``execute_ci16 takes exactly one frame: 2 * FFT.n = <2n>
+    interleaved I/Q values, got <len>``.
+
+Examples
+--------
+>>> import numpy as np
+>>> from doppler.spectral import FFT
+>>> obj = FFT(1024, -1, 1)
+>>> y = obj.execute_ci16(np.zeros(2048, dtype=np.int16))
+>>> y.dtype
+dtype('complex64')
+"""
+
+[[fft.extra_methods]]
 name = "execute_ci8"
-manual_stub = true
+fn = "FFTObj_execute_ci8"
+flags = "METH_VARARGS"
+args = "iq: NDArray[np.int8]"
+returns = "NDArray[np.complex64]"
+doc = """Out-of-place 1-D FFT directly on interleaved int8 I/Q (CF32 out). As execute_ci16 but int8 input (v/128, full-scale +/-1.0).
+
+Raises
+------
+ValueError
+    If ``iq`` does not hold exactly ``2 * FFT.n`` values, two to a
+    complex sample; an odd count is not whole I/Q pairs and is
+    refused too (#1933). The message names the length it got,
+    ``execute_ci8 takes exactly one frame: 2 * FFT.n = <2n>
+    interleaved I/Q values, got <len>``.
+
+Examples
+--------
+>>> import numpy as np
+>>> from doppler.spectral import FFT
+>>> obj = FFT(1024, -1, 1)
+>>> y = obj.execute_ci8(np.zeros(2048, dtype=np.int8))
+>>> y.dtype
+dtype('complex64')
+"""

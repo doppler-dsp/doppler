@@ -1,6 +1,8 @@
 #include "doppler/dp_complex.h"
 #include "doppler/fft/fft_core.h"
+#include "dp_rng_test.h"
 #include "dp_test.h"
+#include "dp_thread_test.h"
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -22,6 +24,59 @@ ceq32 (float _Complex a, float _Complex b)
 {
   return fabsf (crealf (a) - crealf (b)) < TOL32
          && fabsf (cimagf (a) - cimagf (b)) < TOL32;
+}
+
+/* ── separate instances on separate threads (#3746 item 2) ────────────
+ * The binding releases the GIL around every execute, including the
+ * hand-written ci16/ci8 ones, which is safe only if the kernel shares
+ * nothing between instances. Each slot owns one FFT of a length with a
+ * large prime factor (1022 = 2 * 7 * 73, pocketfft's generic pass) and runs
+ * all six executes on its own seeded stimulus; the threaded run must give
+ * the serial run's bytes. */
+#define TT_N 1022
+#define TT_SLOT                                                               \
+  (TT_N * (2 * sizeof (double _Complex) + 4 * sizeof (float _Complex)))
+
+static void
+tt_fft_body (size_t i, void *vctx)
+{
+  dp_thread_test_ctx_t *ctx = (dp_thread_test_ctx_t *)vctx;
+  double _Complex *y64 = (double _Complex *)(ctx->out + i * ctx->slot_bytes);
+  double _Complex *z64 = y64 + TT_N;
+  float _Complex  *y32 = (float _Complex *)(z64 + TT_N);
+  float _Complex  *z32 = y32 + TT_N;
+  float _Complex  *c16 = z32 + TT_N;
+  float _Complex  *c8  = c16 + TT_N;
+  double _Complex *x64 = (double _Complex *)malloc (TT_N * sizeof *x64);
+  float _Complex  *x32 = (float _Complex *)malloc (TT_N * sizeof *x32);
+  int16_t         *i16 = (int16_t *)malloc (2 * TT_N * sizeof *i16);
+  int8_t          *i8  = (int8_t *)malloc (2 * TT_N * sizeof *i8);
+  uint32_t         st  = 0x9E3779B9u ^ (uint32_t)(i + 1);
+  for (size_t k = 0; k < TT_N; k++)
+    {
+      x32[k]         = 0.25f * dp_cgauss (&st);
+      x64[k]         = (double _Complex)x32[k];
+      i16[2 * k]     = (int16_t)(crealf (x32[k]) * 8192.0f);
+      i16[2 * k + 1] = (int16_t)(cimagf (x32[k]) * 8192.0f);
+      i8[2 * k]      = (int8_t)(i16[2 * k] >> 8);
+      i8[2 * k + 1]  = (int8_t)(i16[2 * k + 1] >> 8);
+    }
+  dp_fft_state_t *f = dp_fft_create (TT_N, -1, 1);
+  /* several rounds, so two workers are inside the kernels together */
+  for (int r = 0; r < 16; r++)
+    {
+      dp_fft_execute_cf64 (f, x64, TT_N, y64, TT_N);
+      dp_fft_execute_inplace_cf64 (f, x64, TT_N, z64, TT_N);
+      dp_fft_execute_cf32 (f, x32, TT_N, y32, TT_N);
+      dp_fft_execute_inplace_cf32 (f, x32, TT_N, z32, TT_N);
+      dp_fft_execute_ci16 (f, i16, TT_N, c16);
+      dp_fft_execute_ci8 (f, i8, TT_N, c8);
+    }
+  dp_fft_destroy (f);
+  free (x64);
+  free (x32);
+  free (i16);
+  free (i8);
 }
 
 int
@@ -330,6 +385,11 @@ main (void)
       untouched &= out[k] == 7.0f;
     DP_CHECK_MSG (untouched, "a pad outside its domain writes nothing");
   }
+
+  /* ── separate instances on separate threads ─────────────────────── */
+  DP_CHECK_MSG (dp_thread_test_mismatches (8, tt_fft_body, NULL, TT_SLOT, 4)
+                    == 0,
+                "8 FFT instances on 4 threads give the serial bytes");
 
   DP_TEST_END ("test_fft_core");
 }

@@ -30,6 +30,7 @@ default = "1"
 
 [[fft2d.methods]]
 name = "execute_cf64"
+nogil = true
 arg_type = "double _Complex"
 return_type = "double _Complex"
 variable_output = true
@@ -44,6 +45,7 @@ error_message = "input length is not ny*nx; the plan takes exactly one frame"
 
 [[fft2d.methods]]
 name = "execute_cf32"
+nogil = true
 arg_type = "float _Complex"
 return_type = "float _Complex"
 variable_output = true
@@ -58,6 +60,7 @@ error_message = "input length is not ny*nx; the plan takes exactly one frame"
 
 [[fft2d.methods]]
 name = "execute_inplace_cf64"
+nogil = true
 arg_type = "double _Complex"
 return_type = "double _Complex"
 variable_output = true
@@ -72,6 +75,7 @@ error_message = "input length is not ny*nx; the plan takes exactly one frame"
 
 [[fft2d.methods]]
 name = "execute_inplace_cf32"
+nogil = true
 arg_type = "float _Complex"
 return_type = "float _Complex"
 variable_output = true

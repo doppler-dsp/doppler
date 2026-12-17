@@ -63,7 +63,7 @@
  *
  * @code
  * // Complex DDC: shift a carrier at +0.1·fs to DC, decimate by 4
- * dp_ddc_state_t *ddc = dp_ddc_create(-0.1, 0.25);
+ * dp_ddc_state_t *ddc = dp_ddc_create(-0.1, 0.25, 0);
  * float _Complex out[4096];
  * size_t n = dp_ddc_execute(ddc, in, 1024, out, 4096);
  * dp_ddc_destroy(ddc);
@@ -120,6 +120,15 @@ extern "C"
    * @param rate       Output rate / input rate.  Must be > 0.  Values
    *                   >= 1 are up-sampling; typical use is decimation
    *                   (0 < rate < 1).
+   * @param compensate Non-zero appends the RateConverter's CIC droop
+   *                   compensator after a CIC stage (dp_RateConverter_create()).
+   *                   Without it a CIC plan's channel is flat only to about
+   *                   0.1 fs_out: an N = 4 CIC's (sin(pi f)/(pi f))^4 is
+   *                   -3.6 dB at 0.25 fs_out (#1571).  A plan with no CIC
+   *                   (halfbands and a Resampler only) is unchanged either
+   *                   way.  The compensator is a linear-phase FIR, so it
+   *                   adds its centre to dp_ddc_get_group_delay(); `stages`
+   *                   names it, as `CIC(R)+FIR`.  Python defaults it to 0.
    * @return A heap-allocated state owned by the caller (free it with
    *         dp_ddc_destroy()), or NULL when `rate <= 0`, when the
    *         RateConverter cannot plan the rate, or on OOM.
@@ -131,9 +140,13 @@ extern "C"
    * -0.1
    * >>> ddc.rate
    * 0.25
+   * >>> DDC(norm_freq=-0.1, rate=1 / 64).stages
+   * ['CIC(64)']
+   * >>> DDC(norm_freq=-0.1, rate=1 / 64, compensate=1).stages
+   * ['CIC(64)+FIR']
    * @endcode
    */
-dp_ddc_state_t *dp_ddc_create(double norm_freq, double rate);
+dp_ddc_state_t *dp_ddc_create(double norm_freq, double rate, int compensate);
 
   /**
    * @brief Create a DDC whose cascade's terminal stage IS a matched filter.
@@ -151,7 +164,7 @@ dp_ddc_state_t *dp_ddc_create(double norm_freq, double rate);
    * Droop compensation is not a parameter because it is unconditional here:
    * the fold is worth 28 dB of EVM for six taps per arm and no extra pass
    * over the data, so no operating point wants it off.  (The plain
-   * dp_ddc_create() path is unchanged and uncompensated.)
+   * dp_ddc_create() path compensates only when asked.)
    *
    * @param norm_freq  LO frequency in cycles/sample at the input rate, as
    *                   dp_ddc_create().
@@ -305,6 +318,58 @@ void dp_ddc_set_norm_freq(dp_ddc_state_t *state, double val);
    * @endcode
    */
 double dp_ddc_get_rate(const dp_ddc_state_t *state);
+
+  /**
+   * @brief The DDC's group delay, in its INPUT samples.
+   *
+   * Output `k` carries the input at index `k / rate - group_delay`, both
+   * counted from create or the last dp_ddc_reset(), across every execute
+   * call: the cascade keeps its history between calls, so one execute of
+   * a block and many of its pieces give the same outputs and the same
+   * figure.  The LO mixes sample by sample and delays nothing, so this is
+   * dp_RateConverter_get_group_delay() of the cascade; it includes the
+   * droop compensator's centre when `compensate` built one.  A caller
+   * putting an output against the input's timeline (an event's
+   * timestamp) subtracts it.  On the matched flavor it is the figure with
+   * no control applied: `rate_ctrl` moves the timing by what it has
+   * accumulated.
+   *
+   * @param state  Must be non-NULL.
+   * @return The group delay in input samples; fractional when the cascade
+   *         ends in a Resampler.
+   *
+   * @code
+   * >>> from doppler.ddc import DDC
+   * >>> DDC(norm_freq=-0.1, rate=0.25).group_delay
+   * 54.0
+   * >>> DDC(norm_freq=-0.1, rate=1 / 64).group_delay
+   * 63.0
+   * >>> DDC(norm_freq=-0.1, rate=1 / 64, compensate=1).group_delay
+   * 255.0
+   * @endcode
+   */
+double dp_ddc_get_group_delay(const dp_ddc_state_t *state);
+
+  /**
+   * @brief Number of cascade stages (backs the `stages` property).
+   * @param state  Must be non-NULL.
+   * @return dp_RateConverter_num_stages() of the cascade.
+   */
+size_t dp_ddc_num_stages(const dp_ddc_state_t *state);
+
+  /**
+   * @brief Label of cascade stage @p i, as dp_RateConverter_stages_value().
+   * @param state  Must be non-NULL.
+   * @param i      Stage index in `[0, dp_ddc_num_stages(state))`.
+   * @return The label, e.g. `HalfbandDecimator` or `CIC(64)+FIR`.
+   *
+   * @code
+   * >>> from doppler.ddc import DDC
+   * >>> DDC(norm_freq=-0.1, rate=0.25).stages
+   * ['HalfbandDecimator', 'HalfbandDecimator']
+   * @endcode
+   */
+const char *dp_ddc_stages_value(const dp_ddc_state_t *state, size_t i);
 
   /**
    * @brief Mix and resample a block of CF32 samples.

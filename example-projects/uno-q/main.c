@@ -180,7 +180,7 @@ chain_init (chain_t *c, double fs, double offset, double rate, size_t n)
   /* ci8 at scale 128 is bit-identical to cu8 through U8ToF32's `shift`:
      the publisher sends (x - 128), and #1568's tests pin the equivalence. */
   c->cvt_i8 = dp_i8_to_f32_create (128.0f);
-  c->ddc    = dp_ddc_create (-offset / fs, rate);
+  c->ddc    = dp_ddc_create (-offset / fs, rate, 0);
   /* Hann window, no padding, 0 dBFS = amplitude 1.0, linear mean. */
   c->psd = dp_psd_create (n, fs * rate, DP_PSD_WINDOW_HANN, 0.0f, 1, 1.0, 0,
                           ACC_TRACE_MEAN, 0.0);
@@ -273,7 +273,7 @@ spectrum_peak (chain_t *c, double fs_out, float *db, double *f_hz,
  *
  * Why a sub-array and not dp_psd_noise_floor(): that is the median over the
  * WHOLE output band, and the plain DDC's output is not white.
- * dp_ddc_create() uses an UNCOMPENSATED CIC (see ddc_core.h), whose droop
+ * This DDC is built with compensate = 0, an UNCOMPENSATED CIC, whose droop
  * reaches about -3.5 dB at a quarter of the output rate and -12 dB near its
  * edge, so the band-wide median sits ~3.5 dB below the noise actually next to
  * the tone. Measure the noise where the signal is. A median needs no bins

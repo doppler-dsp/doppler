@@ -33,8 +33,9 @@
    because they are different objects to a caller (and different Python
    flavors: DDC and MatchedDDC). */
 static dp_ddc_state_t *
-ddc_ddc_new (double norm_freq, double rate, int pulse, double beta,
-             size_t span, double pulse_sps, size_t num_phases, int arms)
+ddc_ddc_new (double norm_freq, double rate, int compensate, int pulse,
+             double beta, size_t span, double pulse_sps, size_t num_phases,
+             int arms)
 {
   if (rate <= 0.0)
     return NULL;
@@ -51,7 +52,7 @@ ddc_ddc_new (double norm_freq, double rate, int pulse, double beta,
      fold is worth 28 dB for six taps per arm, folded into a bank the cascade
      already evaluates, so no matched-filter operating point wants it off. */
   s->rc = (pulse == RC_PULSE_NONE)
-              ? dp_RateConverter_create (rate, 0)
+              ? dp_RateConverter_create (rate, compensate)
               : dp_RateConverter_create_matched_scaled (
                     rate, 1, pulse, beta, span, pulse_sps, num_phases, arms);
   if (!s->rc)
@@ -70,10 +71,10 @@ ddc_ddc_new (double norm_freq, double rate, int pulse, double beta,
 }
 
 dp_ddc_state_t *
-dp_ddc_create (double norm_freq, double rate)
+dp_ddc_create (double norm_freq, double rate, int compensate)
 {
-  return ddc_ddc_new (norm_freq, rate, RC_PULSE_NONE, 0.0, 0, 0.0, 0,
-                      RC_ARM_SAMPLED);
+  return ddc_ddc_new (norm_freq, rate, compensate, RC_PULSE_NONE, 0.0, 0, 0.0,
+                      0, RC_ARM_SAMPLED);
 }
 
 dp_ddc_state_t *
@@ -91,7 +92,7 @@ dp_ddc_create_matched_scaled (double norm_freq, double rate, int pulse,
 {
   if (pulse == RC_PULSE_NONE) /* use dp_ddc_create() for a plain conversion */
     return NULL;
-  return ddc_ddc_new (norm_freq, rate, pulse, beta, span, pulse_sps,
+  return ddc_ddc_new (norm_freq, rate, 1, pulse, beta, span, pulse_sps,
                       num_phases, arms);
 }
 
@@ -128,6 +129,26 @@ double
 dp_ddc_get_rate (const dp_ddc_state_t *s)
 {
   return s->rc->rate;
+}
+
+/* The LO mixes sample by sample at the input rate and delays nothing, so
+   the DDC's delay, stages and labels are its cascade's. */
+double
+dp_ddc_get_group_delay (const dp_ddc_state_t *s)
+{
+  return dp_RateConverter_get_group_delay (s->rc);
+}
+
+size_t
+dp_ddc_num_stages (const dp_ddc_state_t *s)
+{
+  return dp_RateConverter_num_stages (s->rc);
+}
+
+const char *
+dp_ddc_stages_value (const dp_ddc_state_t *s, size_t i)
+{
+  return dp_RateConverter_stages_value (s->rc, i);
 }
 
 size_t

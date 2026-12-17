@@ -20,6 +20,10 @@ class DDC:
     rate : float, default 0.25
         Output rate / input rate. Must be > 0. Values >= 1 are up-sampling;
         typical use is decimation (0 < rate < 1).
+    compensate : int, default 0
+        Non-zero appends the CIC droop compensator after a CIC stage. Without
+        it a CIC plan's channel is flat only to about 0.1 fs_out (-3.5 dB at
+        0.25 fs_out); a plan with no CIC is unchanged either way.
 
     Raises
     ------
@@ -36,10 +40,19 @@ class DDC:
     -0.1
     >>> ddc.rate
     0.25
+    >>> DDC(norm_freq=-0.1, rate=1 / 64).stages
+    ['CIC(64)']
+    >>> DDC(norm_freq=-0.1, rate=1 / 64, compensate=1).stages
+    ['CIC(64)+FIR']
 
     """
 
-    def __init__(self, norm_freq: float = 0.0, rate: float = 0.25) -> None: ...
+    def __init__(
+        self,
+        norm_freq: float = 0.0,
+        rate: float = 0.25,
+        compensate: int = 0,
+    ) -> None: ...
     def execute(
         self,
         x: npt.NDArray[np.complex64],
@@ -322,6 +335,17 @@ class DDC:
     @property
     def clipped(self) -> bool:
         """Has the cascade's CIC clipped its input since the last reset?"""
+
+    @property
+    def group_delay(self) -> float:
+        """The DDC's group delay, in its INPUT samples."""
+
+    @property
+    def stages(self) -> list[str]:
+        """Stage labels for the planned cascade, as RateConverter's: e.g.
+        `['CIC(64)+FIR']` with `compensate=1`, where the `+FIR` is the droop
+        compensator.
+        """
 
     @property
     def narrow_pulse(self) -> bool:
@@ -718,6 +742,17 @@ class MatchedDDC:
     @property
     def clipped(self) -> bool:
         """Has the cascade's CIC clipped its input since the last reset?"""
+
+    @property
+    def group_delay(self) -> float:
+        """The DDC's group delay, in its INPUT samples."""
+
+    @property
+    def stages(self) -> list[str]:
+        """Stage labels for the planned cascade, as RateConverter's: e.g.
+        `['CIC(64)+FIR']` with `compensate=1`, where the `+FIR` is the droop
+        compensator.
+        """
 
     @property
     def narrow_pulse(self) -> bool:

@@ -34,6 +34,7 @@ const jm_any_fn jm_bound_symbols_RateConverter[] = {
     (jm_any_fn)dp_RateConverter_get_step,
     (jm_any_fn)dp_RateConverter_get_narrow_pulse,
     (jm_any_fn)dp_RateConverter_num_stages,
+    (jm_any_fn)dp_RateConverter_get_group_delay,
     (jm_any_fn)dp_RateConverter_stages_value,
     (jm_any_fn)dp_RateConverter_num_bank_shape,
     (jm_any_fn)dp_RateConverter_bank_shape_value,

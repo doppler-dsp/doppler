@@ -826,6 +826,50 @@ MatchedDDC_getprop_clipped (MatchedDDCObject *self, void *Py_UNUSED (closure))
   return PyBool_FromLong ((long)(dp_ddc_get_clipped (self->handle)));
 }
 static PyObject *
+MatchedDDC_getprop_group_delay (MatchedDDCObject *self,
+                                void             *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyFloat_FromDouble (dp_ddc_get_group_delay (self->handle));
+}
+static PyObject *
+MatchedDDC_getprop_stages (MatchedDDCObject *self, void *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  size_t    _n = dp_ddc_num_stages (self->handle);
+  PyObject *_c = PyList_New ((Py_ssize_t)_n);
+  if (!_c)
+    return NULL;
+  for (size_t _i = 0; _i < _n; _i++)
+    {
+      const char *_r = dp_ddc_stages_value (self->handle, _i);
+      if (!_r)
+        {
+          PyErr_Format (
+              PyExc_RuntimeError,
+              "stages: dp_ddc_stages_value returned NULL at index %zu", _i);
+          Py_DECREF (_c);
+          return NULL;
+        }
+      PyObject *_v = PyUnicode_FromString (_r);
+      if (!_v)
+        {
+          Py_DECREF (_c);
+          return NULL;
+        }
+      PyList_SET_ITEM (_c, (Py_ssize_t)_i, _v);
+    }
+  return _c;
+}
+static PyObject *
 MatchedDDC_getprop_narrow_pulse (MatchedDDCObject *self,
                                  void             *Py_UNUSED (closure))
 {
@@ -848,6 +892,13 @@ static PyGetSetDef MatchedDDC_getset[] = {
     NULL },
   { "clipped", (getter)MatchedDDC_getprop_clipped, NULL,
     "Has the cascade's CIC clipped its input since the last reset?\n", NULL },
+  { "group_delay", (getter)MatchedDDC_getprop_group_delay, NULL,
+    "The DDC's group delay, in its INPUT samples.\n", NULL },
+  { "stages", (getter)MatchedDDC_getprop_stages, NULL,
+    "Stage labels for the planned cascade, as RateConverter's: e.g. "
+    "`['CIC(64)+FIR']` with `compensate=1`, where the `+FIR` is the droop "
+    "compensator.\n",
+    NULL },
   { "narrow_pulse", (getter)MatchedDDC_getprop_narrow_pulse, NULL,
     "Is this object's rectangular matched filter degenerately narrow?\n",
     NULL },

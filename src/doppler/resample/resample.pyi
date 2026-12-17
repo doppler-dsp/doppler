@@ -1466,6 +1466,15 @@ class RateConverter:
     @rate.setter
     def rate(self, value: float) -> None: ...
     @property
+    def group_delay(self) -> float:
+        """The converter's group delay, in its input samples: output `k`,
+        counted from create or `reset()`, carries input `k / rate -
+        group_delay`. The sum of each stage's own delay divided by the rate
+        before it, with the droop compensator's centre when one was built. With
+        a pulse it is the figure with no control applied.
+        """
+
+    @property
     def clipped(self) -> bool:
         """True if any planned CIC stage has clipped its input since the last
         `reset()`. The cascade inherits the CIC's input bound (`full_scale`)
@@ -1950,6 +1959,15 @@ class MatchedRateConverter:
         """
     @rate.setter
     def rate(self, value: float) -> None: ...
+    @property
+    def group_delay(self) -> float:
+        """The converter's group delay, in its input samples: output `k`,
+        counted from create or `reset()`, carries input `k / rate -
+        group_delay`. The sum of each stage's own delay divided by the rate
+        before it, with the droop compensator's centre when one was built. With
+        a pulse it is the figure with no control applied.
+        """
+
     @property
     def clipped(self) -> bool:
         """True if any planned CIC stage has clipped its input since the last

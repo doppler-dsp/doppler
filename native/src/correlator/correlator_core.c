@@ -99,22 +99,12 @@ corr2d_is_single_row_ref (const float _Complex *ref, size_t ny, size_t nx)
   return 1;
 }
 
-/* Columns per slow-time tile.  A slow-time transform reads its input down
- * columns, a stride of a row; gathering CORR2D_COL_TILE
- * neighbouring columns per row turns each strided read into one contiguous
- * run of a cache line or more, and the scatter back is the same run per
- * output row -- a tiled transpose.  Measured on the column stage alone at
- * (ny, nx) = (256, 4096), one thread (#2666): a tile of 1 (a plain
- * per-column gather, every read a fresh cache line 32 KiB from the last)
- * 81 ms; 4, 8.0 ms; 8, 3.9 ms; 16, 2.2 ms; 32, 3.6 ms; 64, 6.1 ms.  16 is
- * where the tile's ny_out-deep columns still sit in L1/L2. */
-#define CORR2D_COL_TILE 16
-
-/* Tiles of CORR2D_COL_TILE columns across nx delay columns. */
+/* Tiles of DP_FFT_MANY_GATHER columns (the one gather width, fft_core.h,
+ * #2666) across nx delay columns. */
 static size_t
 corr2d_ntiles (size_t nx)
 {
-  return (nx + CORR2D_COL_TILE - 1) / CORR2D_COL_TILE;
+  return (nx + DP_FFT_MANY_GATHER - 1) / DP_FFT_MANY_GATHER;
 }
 
 /* Rows [r0, r1) of chunk t of nworkers over n items: contiguous, fixed by
@@ -2600,9 +2590,6 @@ dp_correlator_bank_detect (const dp_correlator_state_t *state,
  * never shared between chunks; the arithmetic of a row does not depend on
  * which chunk computes it, so the map is bit-identical at every count. */
 
-/* Bins a slow-time chunk gathers at once (the column stage's transpose
-   tile, CORR2D_COL_TILE, measured for exactly this access). */
-#define DD_SLOW_TILE CORR2D_COL_TILE
 /* Bins the row stage gathers at once: their fine rows stay in cache while
    every slow row of the group reads them (proto-2732's CHUNK). */
 #define DD_GATHER 8
@@ -2614,14 +2601,11 @@ typedef struct
   dp_fft_state_t *fwd;  /* N, forward                         */
   dp_fft_state_t *slow; /* F DI, forward; NULL when F DI = 1  */
   dp_fft_state_t *inv;  /* L, inverse                         */
-  float _Complex *col;  /* DD_SLOW_TILE x F DI, the zero tail
-                           written by calloc and never again */
   float _Complex *prod; /* DD_ROW_GROUP x N gathered products */
   float _Complex *pad;  /* L, the padded product; NULL L = N  */
   /* Rows-first's column stage (DI > 1): */
   dp_fft_state_t *slowr; /* DI, forward                       */
-  float _Complex *colr;  /* DD_SLOW_TILE x DI, zero tail      */
-  float _Complex *colo;  /* DD_SLOW_TILE x DI, transformed    */
+  float _Complex *colo;  /* DP_FFT_MANY_GATHER x DI, transformed    */
   atomic_int      busy;  /* 1 while a fanned chunk holds it   */
 } dd_slot_t;
 
@@ -2645,9 +2629,7 @@ dd_slot_free (dd_slot_t *s)
   dp_fft_destroy (s->slow);
   dp_fft_destroy (s->inv);
   dp_fft_destroy (s->slowr);
-  free (s->colr);
   free (s->colo);
-  free (s->col);
   free (s->prod);
   free (s->pad);
   memset (s, 0, sizeof *s);
@@ -2667,8 +2649,7 @@ dd_slot_build (const dp__dd_map_t *m, dd_slot_t *s)
   if (ok && m->fdi > 1)
     {
       s->slow = dp_fft_create (m->fdi, -1, 1);
-      s->col  = dp_callocn (DD_SLOW_TILE, m->fdi, sizeof *s->col);
-      ok      = s->slow && s->col;
+      ok      = s->slow != NULL;
     }
   if (ok && g->l != g->n)
     {
@@ -2678,10 +2659,9 @@ dd_slot_build (const dp__dd_map_t *m, dd_slot_t *s)
   if (ok && g->di > 1)
     {
       s->slowr = dp_fft_create (g->di, -1, 1);
-      s->colr  = dp_callocn (DD_SLOW_TILE, g->di, sizeof *s->colr);
-      s->colo  = dp_mallocn (dp_size_mul_sat (DD_SLOW_TILE, g->di),
+      s->colo  = dp_mallocn (dp_size_mul_sat (DP_FFT_MANY_GATHER, g->di),
                              sizeof *s->colo);
-      ok       = s->slowr && s->colr && s->colo;
+      ok       = s->slowr && s->colo;
     }
   if (!ok)
     dd_slot_free (s);
@@ -2888,32 +2868,6 @@ dp__dd_map_forward (dp__dd_map_t *m, dp_pool_t *pool, int slot,
   dd_run (&c, pool, dd_forward_body);
 }
 
-/* The one slow-time transform of both schedules: nc columns, each the D
-   values src[k stride + q] weighted per epoch by w (or not), gathered into
-   the slot tile `col` of `len`-point columns whose rows D .. len - 1 stay
-   zero (the pad, written by calloc and never again), and transformed by
-   `plan` into dst + q len. Slow first runs it on capture bins at F DI
-   points straight into S; rows first on lag columns at DI points, then
-   scatters the result onto the tile's rows. */
-static void
-dd_col_ffts (dp_fft_state_t *plan, float _Complex *col, size_t len,
-             const float _Complex *src, size_t stride, size_t nc, size_t D,
-             const float _Complex *w, float _Complex *dst)
-{
-  for (size_t k = 0; k < D; k++)
-    {
-      const float _Complex *row = src + k * stride;
-      if (w)
-        for (size_t q = 0; q < nc; q++)
-          col[q * len + k] = row[q] * w[k];
-      else
-        for (size_t q = 0; q < nc; q++)
-          col[q * len + k] = row[q];
-    }
-  for (size_t q = 0; q < nc; q++)
-    dp_fft_execute_cf32 (plan, col + q * len, len, dst + q * len, len);
-}
-
 /* Slow time for bins [p0, p0 + nb), straight into S's bin-major rows. */
 static void
 dd_slow_body (size_t t, void *ctx)
@@ -2925,10 +2879,14 @@ dd_slow_body (size_t t, void *ctx)
   dd_range (c, t, &a, &b, &s);
   for (size_t tile = a; tile < b; tile++)
     {
-      const size_t p0 = tile * DD_SLOW_TILE;
-      const size_t nb = N - p0 < DD_SLOW_TILE ? N - p0 : DD_SLOW_TILE;
-      dd_col_ffts (s->slow, s->col, fdi, c->in + p0, N, nb, D, c->w,
-                   c->out + p0 * fdi);
+      const size_t p0 = tile * DP_FFT_MANY_GATHER;
+      const size_t nb
+          = N - p0 < DP_FFT_MANY_GATHER ? N - p0 : DP_FFT_MANY_GATHER;
+      /* nb bin columns of D epochs, weighted per epoch, padded to F DI
+         and transformed straight into S's bin-major rows. */
+      (void)dp_fft_execute_many_cf32 (s->slow, c->in + p0, D, nb, (ptrdiff_t)N,
+                                      1, c->w, c->out + p0 * fdi, 1,
+                                      (ptrdiff_t)fdi, nb * fdi);
     }
   dd_release (c, s);
 }
@@ -2938,12 +2896,13 @@ dp__dd_map_slow (dp__dd_map_t *m, dp_pool_t *pool, int slot,
                  const float _Complex *X, const float _Complex *w,
                  float _Complex *S)
 {
-  dd_run_t c = { .m     = m,
-                 .slot  = slot,
-                 .items = (m->g.n + DD_SLOW_TILE - 1) / DD_SLOW_TILE,
-                 .in    = X,
-                 .w     = w,
-                 .out   = S };
+  dd_run_t c
+      = { .m     = m,
+          .slot  = slot,
+          .items = (m->g.n + DP_FFT_MANY_GATHER - 1) / DP_FFT_MANY_GATHER,
+          .in    = X,
+          .w     = w,
+          .out   = S };
   dd_run (&c, pool, dd_slow_body);
 }
 
@@ -3169,23 +3128,33 @@ dp__dd_map_epochs (dp__dd_map_t *m, dp_pool_t *pool, int slot,
 }
 
 /* Slow time down lag columns [l0, l0 + nc) of tile q's block
-   (dd_col_ffts at DI points), scattered onto the tile's rows. */
+   (dp_fft_execute_many_cf32 at DI points), scattered onto the tile's
+   rows. */
 static void
 dd_columns_body (size_t t, void *ctx)
 {
   const dd_run_t *c = (const dd_run_t *)ctx;
   const size_t    D = c->m->g.d, DI = c->m->g.di, L = c->m->g.l;
-  const size_t    nt = (L + DD_SLOW_TILE - 1) / DD_SLOW_TILE;
+  const size_t    nt = (L + DP_FFT_MANY_GATHER - 1) / DP_FFT_MANY_GATHER;
   size_t          a, b;
   dd_slot_t      *s;
   dd_range (c, t, &a, &b, &s);
   for (size_t it = a; it < b; it++)
     {
-      const size_t          q = it / nt, l0 = (it % nt) * DD_SLOW_TILE;
-      const size_t          nc = L - l0 < DD_SLOW_TILE ? L - l0 : DD_SLOW_TILE;
+      const size_t q = it / nt, l0 = (it % nt) * DP_FFT_MANY_GATHER;
+      const size_t nc
+          = L - l0 < DP_FFT_MANY_GATHER ? L - l0 : DP_FFT_MANY_GATHER;
       const float _Complex *blk  = c->in + q * D * L + l0;
       const size_t         *rows = c->tiles[q].rows;
-      dd_col_ffts (s->slowr, s->colr, DI, blk, L, nc, D, c->w, s->colo);
+      (void)dp_fft_execute_many_cf32 (s->slowr, blk, D, nc, (ptrdiff_t)L, 1,
+                                      c->w, s->colo, 1, (ptrdiff_t)DI,
+                                      nc * DI);
+      /* Bin i of every column goes to output row rows[i], one of the
+         tile's DI rows, which the caller lists (dp__dd_tile_t) and need
+         not be evenly spaced. execute_many's out_stride / out_dist
+         describe only a regular lattice, so the bins land in colo first
+         and this loop places each row; the slow-first stage's output IS a
+         lattice and is written directly. */
       for (size_t i = 0; i < DI; i++)
         {
           float _Complex *dst = c->out + rows[i] * L + l0;
@@ -3202,7 +3171,7 @@ dp__dd_map_columns (dp__dd_map_t *m, dp_pool_t *pool, int slot,
                     const dp__dd_tile_t *tiles, size_t n_tiles,
                     float _Complex *out)
 {
-  const size_t nt = (m->g.l + DD_SLOW_TILE - 1) / DD_SLOW_TILE;
+  const size_t nt = (m->g.l + DP_FFT_MANY_GATHER - 1) / DP_FFT_MANY_GATHER;
   dd_run_t     c  = { .m     = m,
                       .slot  = slot,
                       .items = n_tiles * nt,

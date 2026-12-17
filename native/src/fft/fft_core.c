@@ -1,4 +1,5 @@
 #include "doppler/fft/fft_core.h"
+#include "doppler/fft/fft_private.h"
 #include <stdint.h>
 #include <string.h>
 

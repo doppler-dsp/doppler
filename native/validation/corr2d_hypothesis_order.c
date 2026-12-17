@@ -59,7 +59,7 @@
 #endif
 
 /* The slow-time stage gathers this many delay columns at a time, as
-   fft_core.h's DP_FFT_MANY_GATHER does, so the ordered pipelines are timed
+   fft_private.h's DP_FFT_MANY_GATHER does, so the ordered pipelines are timed
    with the same cache behaviour as the shipped column stage they race. */
 #define TILE 16
 #define REPEATS 7

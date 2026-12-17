@@ -1,6 +1,7 @@
 #include "doppler/correlator/correlator_core.h"
 #include "correlator_map.h"
 #include "doppler/correlator/correlator_private.h"
+#include "doppler/fft/fft_private.h"
 
 #include "doppler/clib_common.h"
 #include "doppler/dp_complex.h"

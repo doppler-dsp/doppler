@@ -138,9 +138,13 @@ def test_independent_instances_match_serial(
     serial = [work(s) for s in seeds]
     with ThreadPoolExecutor(max_workers=4) as pool:
         threaded = list(pool.map(work, seeds))
-    for s, t in zip(serial, threaded, strict=True):
+    # zip(strict=True) is 3.10+, and the floor is 3.9: the lengths are
+    # asserted instead, so a missing result still fails rather than
+    # truncating the comparison.
+    assert len(serial) == len(threaded)
+    for s, t in zip(serial, threaded):
         assert len(s) == len(t)
-        for a, b in zip(s, t, strict=True):
+        for a, b in zip(s, t):
             assert a.dtype == b.dtype
             assert np.array_equal(a, b), "a thread changed another's result"
 

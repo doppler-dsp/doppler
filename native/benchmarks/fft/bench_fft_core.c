@@ -84,6 +84,58 @@ static const char *kind_name[N_KIND]
     }                                                                         \
   while (0)
 
+/* Per length, ns per bin: one cf32 transform (pffft at a 16-multiple
+   5-smooth length, else promoted to double), one cf64 transform (the
+   double pocketfft alone), and execute_many over 64 rows and 64 columns.
+   The lengths are the two paths' cases: 90 and 2046 = 2*3*11*31 (#3047)
+   promote; 128, 800, 1024 and 4096 take pffft.  These rows are what
+   docs/design/fft-many-simd.md quotes. */
+static void
+bench_lengths (jm_bench_t *b)
+{
+  static double t[4][MANY_IT];
+  char          name[96];
+  const size_t  ns[] = { 90, 128, 800, 1024, 2046, 4096 };
+  const size_t  C    = 64;
+  for (size_t li = 0; li < sizeof ns / sizeof *ns; li++)
+    {
+      const size_t     n   = ns[li];
+      const size_t     rep = 65536 / n + 1; /* ~64 K bins a round */
+      float _Complex  *xf  = malloc (n * C * sizeof *xf);
+      float _Complex  *yf  = malloc (n * C * sizeof *yf);
+      double _Complex *xd  = malloc (n * sizeof *xd);
+      double _Complex *yd  = malloc (n * sizeof *yd);
+      for (size_t i = 0; i < n * C; i++)
+        xf[i] = (float)(i % 97) - 48.0f + I * (float)(i % 89);
+      for (size_t i = 0; i < n; i++)
+        xd[i] = xf[i];
+      dp_fft_state_t *f = dp_fft_create (n, FFT_FORWARD, 1);
+      MANY_TIME (t[0], for (size_t r = 0; r < rep; r++)
+                           dp_fft_execute_cf32 (f, xf, n, yf, n));
+      MANY_TIME (t[1], for (size_t r = 0; r < rep; r++)
+                           dp_fft_execute_cf64 (f, xd, n, yd, n));
+      MANY_TIME (t[2],
+                 dp_fft_execute_many_cf32 (f, xf, n, C, 1, (ptrdiff_t)n, NULL,
+                                           yf, 1, (ptrdiff_t)n, n * C));
+      MANY_TIME (t[3],
+                 dp_fft_execute_many_cf32 (f, xf, n, C, (ptrdiff_t)C, 1, NULL,
+                                           yf, (ptrdiff_t)C, 1, n * C));
+      (void)snprintf (name, sizeof name, "len_cf32[n=%zu]", n);
+      dp_bench_record (b, name, t[0], MANY_IT, rep * n, "bin");
+      (void)snprintf (name, sizeof name, "len_cf64[n=%zu]", n);
+      dp_bench_record (b, name, t[1], MANY_IT, rep * n, "bin");
+      (void)snprintf (name, sizeof name, "many_rows64[n=%zu]", n);
+      dp_bench_record (b, name, t[2], MANY_IT, C * n, "bin");
+      (void)snprintf (name, sizeof name, "many_cols64[n=%zu]", n);
+      dp_bench_record (b, name, t[3], MANY_IT, C * n, "bin");
+      dp_fft_destroy (f);
+      free (xf);
+      free (yf);
+      free (xd);
+      free (yd);
+    }
+}
+
 /* The loop execute_many replaces: gather one column, transform it. */
 static void
 columns_by_hand (dp_fft_state_t *f, const float _Complex *g, size_t len,
@@ -128,7 +180,7 @@ bench_many (jm_bench_t *b)
   dp_bench_record (b, "many_cols_loop[256x4096]", t[2], MANY_IT, R * W, "bin");
   dp_bench_record (b, "many_cols[256x4096]", t[3], MANY_IT, R * W, "bin");
 
-  /* weights on the columns: what the fixed-block multiply adds */
+  /* weights on the columns: what applying them during the gather adds */
   float _Complex *w = malloc (R * sizeof *w);
   for (size_t j = 0; j < R; j++)
     w[j] = cexpf (-I * 0.001f * (float)(j * j));
@@ -383,6 +435,7 @@ main (void)
   free (in16);
   free (in8);
   bench_many (&_bench);
+  bench_lengths (&_bench);
   jm_bench_write_json (&_bench, "fft");
   return 0;
 }

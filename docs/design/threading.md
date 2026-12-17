@@ -28,10 +28,10 @@ threads is a data race, not a slow path. This is a behavior change, and
 the changelog says so.
 
 The contract is the right one, not a limitation to work around. A lock per
-instance would serialize exactly the callers that share, and buy them
-nothing over one instance each; a plan is cheap to create and its scratch
-is per call. An object a thread does not own is an object it should not be
-calling.
+instance would serialize exactly the callers that share, which one
+instance each already avoids, and it would put a lock on every call that
+does not share. An object a thread does not own is an object it should not
+be calling.
 
 ## Teardown waits for a running call
 

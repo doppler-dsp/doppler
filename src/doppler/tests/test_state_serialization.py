@@ -352,6 +352,12 @@ CASES: dict[str, tuple[Callable[[], Any], _Feed]] = {
         lambda o, seg: np.array(o.steps(seg)),
     ),
     "DDC": (lambda: DDC(-0.1, 0.25), lambda o, seg: np.array(o.execute(seg))),
+    # compensate=1 appends the droop FIR after the CIC: a different cascade,
+    # whose FIR delay line is in the blob (#1571).
+    "DDC[compensate]": (
+        lambda: DDC(-0.1, 1 / 16, compensate=1),
+        lambda o, seg: np.array(o.execute(seg)),
+    ),
     # The matched flavor plans a different cascade (the pulse forces a
     # terminal fractional stage the plain planner drops), so its blob has its
     # own shape — and the feed goes through the control port, the path a

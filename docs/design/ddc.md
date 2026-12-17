@@ -27,8 +27,8 @@ Three stages, each optional or reorderable:
 | Halfband ÷2        | `hbdecim_state_t` | Cheap factor-of-2 decimation                   |
 | Polyphase resample | `resamp_state_t`  | Continuously-variable rate conversion          |
 
-`dp_ddc_create(norm_freq, rate)` chains the LO and a RateConverter with built-in
-Kaiser coefficients (passband ≤ 0.4·fs_out, stopband ≥ 0.6·fs_out, 60 dB
+`dp_ddc_create(norm_freq, rate, compensate)` chains the LO and a RateConverter
+with built-in Kaiser coefficients (passband ≤ 0.4·fs_out, stopband ≥ 0.6·fs_out, 60 dB
 rejection); `dp_ddc_create_matched(norm_freq, rate, pulse, …)` puts a
 matched-filter bank on the terminal stage instead — see
 [Matched mode](../guide/down-conversion.md#matched-mode).
@@ -39,10 +39,18 @@ matched-filter bank on the terminal stage instead — see
 CF32 in ──► LO ──► RateConverter (0.4/0.6, rate r) ──► CF32 out
 ```
 
-`dp_ddc_create(norm_freq, rate)` with built-in Kaiser bank. No design step
-required. The RateConverter already picks a CIC + halfband + polyphase
-cascade for large ratios, so this is the halfband-first structure below
-whenever it is cheaper.
+`dp_ddc_create(norm_freq, rate, compensate)` with built-in Kaiser bank. No
+design step required. The RateConverter already picks a CIC + halfband +
+polyphase cascade for large ratios, so this is the halfband-first structure
+below whenever it is cheaper.
+
+On a plan with a CIC, `compensate = 0` leaves the CIC's droop in the channel:
+flat only to about 0.1·fs_out, and −3.5 dB at 0.25·fs_out (#1571).
+`compensate = 1` adds the RateConverter's droop-compensating FIR after the
+CIC. It is linear-phase, so it moves the output later by its centre, which
+`group_delay` includes: output `k` carries input `k / rate - group_delay`,
+in input samples counted from create or reset. A plan with no CIC is the
+same either way.
 
 **Best for:** prototype, any decimation rate, single-stage simplicity.
 
@@ -135,7 +143,7 @@ int main(void)
   float _Complex in[4096]  = { 0 };   /* fill with your samples */
   float _Complex out[4096];
 
-  dp_ddc_state_t *ddc = dp_ddc_create(-0.1, 0.25);
+  dp_ddc_state_t *ddc = dp_ddc_create(-0.1, 0.25, 0);
   size_t n = dp_ddc_execute(ddc, in, 4096, out, 4096);
   (void)n;
   dp_ddc_destroy(ddc);
@@ -155,7 +163,7 @@ step to keep the shape of the composition visible:
 
 ```c
 hbdecim_state_t *hb  = dp_hbdecim_create(num_taps, h);   /* h: Kaiser-designed taps */
-dp_ddc_state_t     *ddc = dp_ddc_create(norm_freq, rate * 2.0);
+dp_ddc_state_t     *ddc = dp_ddc_create(norm_freq, rate * 2.0, 0);
 
 float _Complex mid[num_in / 2 + 32];
 float _Complex out[num_in];

@@ -114,7 +114,7 @@ dp_specan_create (double fs, double span, double rbw, double src_center,
    * shifts content up by +norm_freq, so a positive offset needs a negative LO
    * (matching ddc_core's "norm_freq = -f_carrier shifts f_carrier to DC"). */
   double norm_freq = -(center - src_center) / fs;
-  s->ddc           = dp_ddc_create (norm_freq, rate);
+  s->ddc           = dp_ddc_create (norm_freq, rate, 0);
   /* The PSD core owns the 0-dBFS reference (full_scale / bits); the display
    * reads it back as s->psd->k.full_scale, so dBFS is single-sourced. The
    * window is always Kaiser: beta is the analyzer's RBW knob. */

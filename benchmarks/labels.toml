@@ -2329,3 +2329,147 @@ name = "FFT of a 17-column band padded to 128 points, weighted, from Python"
 unit = "bin"
 definition = "17 columns of a 64 x 1,024 spectrum, each weighted by a 64-point complex window, zero-padded to 128 and transformed by one FFT.execute_many_cf32 call into a caller's buffer through the Python binding; one bin per output cell of the 128 x 17 result."
 samples = 1
+
+["c:fft::len_cf32[n=90]"]
+name = "FFT, complex float, 90 points, one call per transform"
+unit = "bin"
+definition = "Forward transforms of 90 complex float samples (cf32), out of place, one dp_fft_execute_cf32 call each; one bin per input sample."
+samples = 1
+
+["c:fft::len_cf64[n=90]"]
+name = "FFT, complex double, 90 points, one call per transform"
+unit = "bin"
+definition = "Forward transforms of 90 complex double samples (cf64), out of place, one dp_fft_execute_cf64 call each; one bin per input sample."
+samples = 1
+
+["c:fft::many_rows64[n=90]"]
+name = "FFT of 64 rows of 90 points, one batched call"
+unit = "bin"
+definition = "The 64 contiguous rows of a 64 x 90 complex float grid, transformed by one dp_fft_execute_many_cf32 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols64[n=90]"]
+name = "FFT of 64 columns of 90 points, one batched call"
+unit = "bin"
+definition = "The 64 columns of a 90 x 64 complex float grid, transformed by one dp_fft_execute_many_cf32 call and written as columns; one bin per input sample."
+samples = 1
+
+["c:fft::len_cf32[n=128]"]
+name = "FFT, complex float, 128 points, one call per transform"
+unit = "bin"
+definition = "Forward transforms of 128 complex float samples (cf32), out of place, one dp_fft_execute_cf32 call each; one bin per input sample."
+samples = 1
+
+["c:fft::len_cf64[n=128]"]
+name = "FFT, complex double, 128 points, one call per transform"
+unit = "bin"
+definition = "Forward transforms of 128 complex double samples (cf64), out of place, one dp_fft_execute_cf64 call each; one bin per input sample."
+samples = 1
+
+["c:fft::many_rows64[n=128]"]
+name = "FFT of 64 rows of 128 points, one batched call"
+unit = "bin"
+definition = "The 64 contiguous rows of a 64 x 128 complex float grid, transformed by one dp_fft_execute_many_cf32 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols64[n=128]"]
+name = "FFT of 64 columns of 128 points, one batched call"
+unit = "bin"
+definition = "The 64 columns of a 128 x 64 complex float grid, transformed by one dp_fft_execute_many_cf32 call and written as columns; one bin per input sample."
+samples = 1
+
+["c:fft::len_cf32[n=800]"]
+name = "FFT, complex float, 800 points, one call per transform"
+unit = "bin"
+definition = "Forward transforms of 800 complex float samples (cf32), out of place, one dp_fft_execute_cf32 call each; one bin per input sample."
+samples = 1
+
+["c:fft::len_cf64[n=800]"]
+name = "FFT, complex double, 800 points, one call per transform"
+unit = "bin"
+definition = "Forward transforms of 800 complex double samples (cf64), out of place, one dp_fft_execute_cf64 call each; one bin per input sample."
+samples = 1
+
+["c:fft::many_rows64[n=800]"]
+name = "FFT of 64 rows of 800 points, one batched call"
+unit = "bin"
+definition = "The 64 contiguous rows of a 64 x 800 complex float grid, transformed by one dp_fft_execute_many_cf32 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols64[n=800]"]
+name = "FFT of 64 columns of 800 points, one batched call"
+unit = "bin"
+definition = "The 64 columns of a 800 x 64 complex float grid, transformed by one dp_fft_execute_many_cf32 call and written as columns; one bin per input sample."
+samples = 1
+
+["c:fft::len_cf32[n=1024]"]
+name = "FFT, complex float, 1,024 points, one call per transform"
+unit = "bin"
+definition = "Forward transforms of 1,024 complex float samples (cf32), out of place, one dp_fft_execute_cf32 call each; one bin per input sample."
+samples = 1
+
+["c:fft::len_cf64[n=1024]"]
+name = "FFT, complex double, 1,024 points, one call per transform"
+unit = "bin"
+definition = "Forward transforms of 1,024 complex double samples (cf64), out of place, one dp_fft_execute_cf64 call each; one bin per input sample."
+samples = 1
+
+["c:fft::many_rows64[n=1024]"]
+name = "FFT of 64 rows of 1,024 points, one batched call"
+unit = "bin"
+definition = "The 64 contiguous rows of a 64 x 1,024 complex float grid, transformed by one dp_fft_execute_many_cf32 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols64[n=1024]"]
+name = "FFT of 64 columns of 1,024 points, one batched call"
+unit = "bin"
+definition = "The 64 columns of a 1,024 x 64 complex float grid, transformed by one dp_fft_execute_many_cf32 call and written as columns; one bin per input sample."
+samples = 1
+
+["c:fft::len_cf32[n=2046]"]
+name = "FFT, complex float, 2,046 points, one call per transform"
+unit = "bin"
+definition = "Forward transforms of 2,046 complex float samples (cf32), out of place, one dp_fft_execute_cf32 call each; one bin per input sample."
+samples = 1
+
+["c:fft::len_cf64[n=2046]"]
+name = "FFT, complex double, 2,046 points, one call per transform"
+unit = "bin"
+definition = "Forward transforms of 2,046 complex double samples (cf64), out of place, one dp_fft_execute_cf64 call each; one bin per input sample."
+samples = 1
+
+["c:fft::many_rows64[n=2046]"]
+name = "FFT of 64 rows of 2,046 points, one batched call"
+unit = "bin"
+definition = "The 64 contiguous rows of a 64 x 2,046 complex float grid, transformed by one dp_fft_execute_many_cf32 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols64[n=2046]"]
+name = "FFT of 64 columns of 2,046 points, one batched call"
+unit = "bin"
+definition = "The 64 columns of a 2,046 x 64 complex float grid, transformed by one dp_fft_execute_many_cf32 call and written as columns; one bin per input sample."
+samples = 1
+
+["c:fft::len_cf32[n=4096]"]
+name = "FFT, complex float, 4,096 points, one call per transform"
+unit = "bin"
+definition = "Forward transforms of 4,096 complex float samples (cf32), out of place, one dp_fft_execute_cf32 call each; one bin per input sample."
+samples = 1
+
+["c:fft::len_cf64[n=4096]"]
+name = "FFT, complex double, 4,096 points, one call per transform"
+unit = "bin"
+definition = "Forward transforms of 4,096 complex double samples (cf64), out of place, one dp_fft_execute_cf64 call each; one bin per input sample."
+samples = 1
+
+["c:fft::many_rows64[n=4096]"]
+name = "FFT of 64 rows of 4,096 points, one batched call"
+unit = "bin"
+definition = "The 64 contiguous rows of a 64 x 4,096 complex float grid, transformed by one dp_fft_execute_many_cf32 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols64[n=4096]"]
+name = "FFT of 64 columns of 4,096 points, one batched call"
+unit = "bin"
+definition = "The 64 columns of a 4,096 x 64 complex float grid, transformed by one dp_fft_execute_many_cf32 call and written as columns; one bin per input sample."
+samples = 1

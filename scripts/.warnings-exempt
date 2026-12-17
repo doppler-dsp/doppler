@@ -16,5 +16,4 @@
 # warning is fixed at its cause.
 #
 # Format: one repo-relative path per line.
-native/src/spectral/spectral_ext_fft.c
 native/src/stream/stream_ext.c

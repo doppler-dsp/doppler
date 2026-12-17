@@ -49,8 +49,9 @@ static const float s_hb_fir[DDC_HB_TAPS] = {
 };
 
 static dp_ddcr_state_t *
-ddcr_ddcr_new (double norm_freq, double rate, int pulse, double beta,
-               size_t span, double pulse_sps, size_t num_phases, int arms)
+ddcr_ddcr_new (double norm_freq, double rate, int compensate, int pulse,
+               double beta, size_t span, double pulse_sps, size_t num_phases,
+               int arms)
 {
   if (rate <= 0.0 || rate >= 0.5)
     return NULL;
@@ -77,7 +78,7 @@ ddcr_ddcr_new (double norm_freq, double rate, int pulse, double beta,
    * contract is identical to dp_ddc_create_matched()'s.
    */
   s->rc = (pulse == RC_PULSE_NONE)
-              ? dp_RateConverter_create (2.0 * rate, 0)
+              ? dp_RateConverter_create (2.0 * rate, compensate)
               : dp_RateConverter_create_matched_scaled (2.0 * rate, 1, pulse,
                                                         beta, span, pulse_sps,
                                                         num_phases, arms);
@@ -98,10 +99,10 @@ ddcr_ddcr_new (double norm_freq, double rate, int pulse, double beta,
 }
 
 dp_ddcr_state_t *
-dp_ddcr_create (double norm_freq, double rate)
+dp_ddcr_create (double norm_freq, double rate, int compensate)
 {
-  return ddcr_ddcr_new (norm_freq, rate, RC_PULSE_NONE, 0.0, 0, 0.0, 0,
-                        RC_ARM_SAMPLED);
+  return ddcr_ddcr_new (norm_freq, rate, compensate, RC_PULSE_NONE, 0.0, 0,
+                        0.0, 0, RC_ARM_SAMPLED);
 }
 
 dp_ddcr_state_t *
@@ -119,7 +120,7 @@ dp_ddcr_create_matched_scaled (double norm_freq, double rate, int pulse,
 {
   if (pulse == RC_PULSE_NONE)
     return NULL;
-  return ddcr_ddcr_new (norm_freq, rate, pulse, beta, span, pulse_sps,
+  return ddcr_ddcr_new (norm_freq, rate, 1, pulse, beta, span, pulse_sps,
                         num_phases, arms);
 }
 
@@ -195,6 +196,32 @@ double
 dp_ddcr_get_rate (const dp_ddcr_state_t *s)
 {
   return s->rate;
+}
+
+/* The R2C halfband's delay at the input rate, plus the cascade's at the
+   halfband's output rate, which is half the input's: each intermediate
+   sample is two input samples.  The LO mixes sample by sample and delays
+   nothing. */
+double
+dp_ddcr_get_group_delay (const dp_ddcr_state_t *s)
+{
+  return dp_hbdecim_r2c_get_group_delay (s->r2c)
+         + 2.0 * dp_RateConverter_get_group_delay (s->rc);
+}
+
+/* The R2C halfband first, then the cascade's stages. */
+size_t
+dp_ddcr_num_stages (const dp_ddcr_state_t *s)
+{
+  return 1 + dp_RateConverter_num_stages (s->rc);
+}
+
+const char *
+dp_ddcr_stages_value (const dp_ddcr_state_t *s, size_t i)
+{
+  if (i == 0)
+    return "HalfbandDecimatorR2C";
+  return dp_RateConverter_stages_value (s->rc, i - 1);
 }
 
 size_t

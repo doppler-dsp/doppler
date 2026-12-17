@@ -32,6 +32,8 @@ extern "C"
 
   size_t dp_hbdecim_r2c_get_num_taps (const hbdecim_r2c_state_t *r);
 
+  double dp_hbdecim_r2c_get_group_delay (const hbdecim_r2c_state_t *r);
+
   size_t dp_hbdecim_r2c_execute (hbdecim_r2c_state_t *r, const float *in,
                               size_t num_in, float _Complex *out,
                               size_t max_out);

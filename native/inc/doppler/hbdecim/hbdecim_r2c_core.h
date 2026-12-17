@@ -94,6 +94,22 @@ extern "C"
   size_t dp_hbdecim_r2c_get_num_taps (const hbdecim_r2c_state_t *r);
 
   /**
+   * @brief The decimator's group delay, in its INPUT samples: output `m`
+   *        of a fresh stream carries the input at index `2 * m -
+   *        group_delay`.
+   *
+   * From the structure, as dp_hbdecim_get_group_delay(): output `m` is
+   * formed as inputs `2m` and `2m + 1` arrive, the delay branch is the
+   * centre tap, `num_taps - 1` inputs behind input `2m`, and the FIR
+   * branch is symmetric about it.  The fs/4 shift is folded into the taps
+   * as `(-1)^k`, which moves the phase and not the time.
+   *
+   * @param r  State.  Must be non-NULL.
+   * @return `num_taps - 1`, in input samples.
+   */
+  double dp_hbdecim_r2c_get_group_delay (const hbdecim_r2c_state_t *r);
+
+  /**
    * @brief Decimate real float32 input by 2, producing CF32.
    *
    * One complex output per (even, odd) input pair, counting a sample

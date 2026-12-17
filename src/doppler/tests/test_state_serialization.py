@@ -375,6 +375,14 @@ CASES: dict[str, tuple[Callable[[], Any], _Feed]] = {
             )
         ),
     ),
+    "Ddcr[compensate]": (
+        lambda: Ddcr(0.1, 1 / 32, compensate=1),
+        lambda o, seg: np.array(
+            o.execute(
+                seg.real.astype(np.float32), np.zeros(len(seg), np.complex64)
+            )
+        ),
+    ),
     "RateConverter": (
         lambda: RateConverter(0.5),
         lambda o, seg: np.array(o.execute(seg)),

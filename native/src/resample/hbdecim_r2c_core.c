@@ -253,6 +253,15 @@ dp_hbdecim_r2c_get_num_taps (const hbdecim_r2c_state_t *r)
   return r->num_taps;
 }
 
+double
+dp_hbdecim_r2c_get_group_delay (const hbdecim_r2c_state_t *r)
+{
+  /* The delay branch is the centre tap, num_taps - 1 inputs behind input
+     2m, where output m sits at the input rate (hbdecim_core.c's
+     derivation; the branches here are the same, one per rail). */
+  return (double)r->num_taps - 1.0;
+}
+
 size_t
 dp_hbdecim_r2c_consumed (const hbdecim_r2c_state_t *r)
 {

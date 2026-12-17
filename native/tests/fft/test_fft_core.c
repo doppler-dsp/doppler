@@ -91,15 +91,18 @@ tt_fft_body (size_t i, void *vctx)
  * differently from the reference (2 u |x_j w_j| at most), and the DFT adds
  * those up with unit gain.  many_worst records the largest ratio seen, so
  * the bound is a measured margin and not a guess.  One macro, both
- * element types.  The ratio is in each type's own u, so one relative
- * error reads about 2^29 times larger in a cf64 case than in a cf32 one.
- * Where sum_j |x_j w_j| is 0 the exact transform is 0, and so is every
- * product the gather forms: any error there is infinitely many u.  A NaN
- * fails the bound (it compares false) and stays the recorded worst once
- * seen, so the printed figure cannot read as a pass beside a failure. */
+ * element types, each read through its own crealf/creal and widened after:
+ * the UCRT's creall takes a struct _Lcomplex, not a long double _Complex,
+ * so the type's own accessor is the one that builds on Windows.  The ratio is
+ * in each type's own u, so one relative error reads about 2^29 times larger in
+ * a cf64 case than in a cf32 one. Where sum_j |x_j w_j| is 0 the exact
+ * transform is 0, and so is every product the gather forms: any error there is
+ * infinitely many u.  A NaN fails the bound (it compares false) and stays the
+ * recorded worst once seen, so the printed figure cannot read as a pass beside
+ * a failure. */
 #define MANY_TOL 4.0
 static double many_worst;
-#define MANY_CASE_DEFINE(SUF, T, EXEC, U)                                     \
+#define MANY_CASE_DEFINE(SUF, T, RE, IM, EXEC, U)                             \
   static int many_case_##SUF (dp_fft_state_t *f, const T *base, size_t len,   \
                               size_t count, ptrdiff_t is, ptrdiff_t id,       \
                               const T *w, ptrdiff_t os, ptrdiff_t od,         \
@@ -119,9 +122,9 @@ static double many_worst;
         for (size_t j = 0; j < len; j++)                                      \
           {                                                                   \
             T           x  = base[(ptrdiff_t)k * id + (ptrdiff_t)j * is];     \
-            long double xr = creall (x), xi = cimagl (x);                     \
-            long double wr = w ? creall (w[j]) : 1.0L;                        \
-            long double wi = w ? cimagl (w[j]) : 0.0L;                        \
+            long double xr = RE (x), xi = IM (x);                             \
+            long double wr = w ? RE (w[j]) : 1.0L;                            \
+            long double wi = w ? IM (w[j]) : 0.0L;                            \
             long double pr = xr * wr - xi * wi, pi = xr * wi + xi * wr;       \
             seq[j] = (T)(pr + pi * I);                                        \
             l1 += sqrtl (pr * pr + pi * pi);                                  \
@@ -143,8 +146,10 @@ static double many_worst;
     free (ref);                                                               \
     return ok;                                                                \
   }
-MANY_CASE_DEFINE (cf32, float _Complex, dp_fft_execute_cf32, 0x1p-24)
-MANY_CASE_DEFINE (cf64, double _Complex, dp_fft_execute_cf64, 0x1p-53)
+MANY_CASE_DEFINE (cf32, float _Complex, crealf, cimagf, dp_fft_execute_cf32,
+                  0x1p-24)
+MANY_CASE_DEFINE (cf64, double _Complex, creal, cimag, dp_fft_execute_cf64,
+                  0x1p-53)
 
 /* An R x C row-major grid of seeded samples, both precisions. */
 #define MANY_R 40

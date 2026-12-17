@@ -91,7 +91,12 @@ tt_fft_body (size_t i, void *vctx)
  * differently from the reference (2 u |x_j w_j| at most), and the DFT adds
  * those up with unit gain.  many_worst records the largest ratio seen, so
  * the bound is a measured margin and not a guess.  One macro, both
- * element types. */
+ * element types.  The ratio is in each type's own u, so one relative
+ * error reads about 2^29 times larger in a cf64 case than in a cf32 one.
+ * Where sum_j |x_j w_j| is 0 the exact transform is 0, and so is every
+ * product the gather forms: any error there is infinitely many u.  A NaN
+ * fails the bound (it compares false) and stays the recorded worst once
+ * seen, so the printed figure cannot read as a pass beside a failure. */
 #define MANY_TOL 4.0
 static double many_worst;
 #define MANY_CASE_DEFINE(SUF, T, EXEC, U)                                     \
@@ -126,8 +131,9 @@ static double many_worst;
           {                                                                   \
             T      y = out[out_off + (ptrdiff_t)k * od + (ptrdiff_t)b * os];  \
             double e = cabs ((double _Complex)y - (double _Complex)ref[b]);   \
-            double r = l1 > 0 ? e / (double)((U) * l1) : e;                   \
-            if (r > many_worst)                                               \
+            double r = l1 > 0 ? e / (double)((U) * l1)                        \
+                              : (e == 0 ? 0.0 : INFINITY);                    \
+            if (!isnan (many_worst) && !(r <= many_worst))                    \
               many_worst = r;                                                 \
             ok &= r <= MANY_TOL;                                              \
           }                                                                   \
@@ -251,6 +257,16 @@ test_many_shrinking_len (void)
       "cf64 after cf32 reads no stale bytes");
   DP_CHECK (
       many_case_cf32 (f, many_g32, 3, 17, MANY_C, 1, NULL, 1, 48, 17 * 48, 0));
+  /* All-zero weights: every sequence is zero, the metric's zero-sum
+     branch, which only an exact zero passes. */
+  static const float _Complex z32[MANY_R];
+  static const double _Complex z64[MANY_R];
+  DP_CHECK_MSG (
+      many_case_cf32 (f, many_g32, 40, 17, MANY_C, 1, z32, 1, 48, 17 * 48, 0),
+      "zero weights give exactly zero bins (cf32)");
+  DP_CHECK_MSG (
+      many_case_cf64 (f, many_g64, 40, 17, MANY_C, 1, z64, 1, 48, 17 * 48, 0),
+      "zero weights give exactly zero bins (cf64)");
   dp_fft_destroy (f);
 }
 

@@ -147,7 +147,7 @@ size_t dp_fft_state_t::many_gather;
 
 
 
-Sequences gathered side by side, for a CF32 (8 B) element; a CF64 (16 B) call uses half, so a gather row is the same bytes. Set to DP\_FFT\_MANY\_GATHER by [**dp\_fft\_create()**](fft__core_8h.md#function-dp_fft_create); the error bound holds at any value, so a test or a bench may overwrite it. 
+Internal, not part of the API: sequences gathered side by side, for a CF32 (8 B) element (a CF64 call uses half). Set from [**fft\_private.h**](fft__private_8h.md) by [**dp\_fft\_create()**](fft__core_8h.md#function-dp_fft_create); the error bound holds at any value, so a test or a bench may overwrite it. 
 
 
         
@@ -181,7 +181,7 @@ void* dp_fft_state_t::many_in;
 
 
 
-[**dp\_fft\_execute\_many\_cf32()**](fft__core_8h.md#function-dp_fft_execute_many_cf32)/\_cf64() scratch: the gather buffer (sequences zero-padded to n, side by side) and, for a strided `out`, the transformed buffer scattered from. Both are allocated by the first call that needs them and hold nothing between calls but zeros past many\_hi. gather buffer, many\_bytes long 
+Internal: [**dp\_fft\_execute\_many\_cf32()**](fft__core_8h.md#function-dp_fft_execute_many_cf32)/\_cf64() scratch, the gather buffer (sequences zero-padded to n, side by side) and, for a strided `out`, the transformed buffer scattered from. Both are allocated by the first call that needs them and hold nothing between calls but zeros past many\_hi. gather buffer, many\_bytes long 
  
 
 

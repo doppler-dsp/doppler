@@ -1,6 +1,7 @@
 #include "doppler/arith/arith_core.h"
 #include "doppler/dp_complex.h"
 #include "doppler/fft/fft_core.h"
+#include "doppler/fft/fft_private.h"
 #include "dp_alloc_inject_test.h"
 #include "dp_rng_test.h"
 #include "dp_test.h"

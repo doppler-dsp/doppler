@@ -104,11 +104,6 @@ _Per-instance 1-D FFT using pocketfft directly._ [More...](#detailed-description
 
 
 
-## Macros
-
-| Type | Name |
-| ---: | :--- |
-| define  | [**DP\_FFT\_MANY\_GATHER**](fft__core_8h.md#define-dp_fft_many_gather)  `16`<br> |
 
 ## Detailed Description
 
@@ -742,13 +737,13 @@ size_t dp_fft_execute_many_cf32 (
 Runs `count` 1-D transforms of length state-&gt;n in one call. Sequence k (k &lt; count) is the `len` samples at `in[k * in_dist + j * in_stride]` (j &lt; len), each multiplied by `w[j]` when `w` is non-NULL, followed by n - len zeros. Its n bins are written to `out[k * out_dist + b * out_stride]` (b &lt; n). Strides and distances are in ELEMENTS and may be negative, so rows (`in_stride` 1, `in_dist` row length), columns (`in_stride` row length, `in_dist` 1), a slice of either, and a reversed view are all one call with no copy.
 
 
-Accuracy, not bits: each bin is within 4 u sum\_j \|x\_j w\_j\| of [**dp\_fft\_execute\_cf32()**](fft__core_8h.md#function-dp_fft_execute_cf32) on the same sequence weighted exactly and padded, u the unit roundoff (2^-24 for CF32, 2^-53 for CF64; the measured worst is 1.27, test\_fft\_core.c). The weight product may round differently from that reference, and the last bits of a bin may differ between gather widths, batch sizes, platforms and releases; the bound does not. A strided read gathers up to state-&gt;many\_gather sequences side by side first, so each row of a column-major access is one contiguous run (#2666), and the weight is applied as each sample is gathered.
+Accuracy, not bits: each bin is within 4 u sum\_j \|x\_j w\_j\| of [**dp\_fft\_execute\_cf32()**](fft__core_8h.md#function-dp_fft_execute_cf32) on the same sequence weighted exactly and padded, u the unit roundoff (2^-24 for CF32, 2^-53 for CF64; the measured worst is 1.27, test\_fft\_core.c). The last bits of a bin may differ between batch sizes, platforms and releases; the bound does not.
 
 
 `w` (length `len`) is the place to fuse a per-sample factor that depends only on the position along the transform  a window, or the quadratic phase exp(-j pi r t\_j^2) that de-chirps a Doppler rate (#3746); with NULL a sequence that is contiguous and already n long is transformed where it lies.
 
 
-The geometry is checked before anything is read or written. `out` must not overlap `in` or `w`, and distinct (k, b) must address distinct elements of `out`; neither is checked. The scratch the gather uses is allocated by the first call that needs it: DP\_FFT\_MANY\_GATHER \* n \* 8 bytes (for either element type, a CF64 gather holding half as many sequences), and as much again when `out_stride` is not 1 and the bins are scattered. When that much is refused, the gather halves until the allocator gives it, down to one sequence: the bound above holds at any width, so a refusal costs speed and nothing else. Only the one-sequence floor, O(n) like any grow-on-demand buffer here, aborts on exhaustion; none of it is ever a refusal of the call. Not safe to call on one state from two threads.
+The geometry is checked before anything is read or written. `out` must not overlap `in` or `w`, and distinct (k, b) must address distinct elements of `out`; neither is checked. The plan keeps scratch that grows with n, allocated by the first call that needs it. When the allocator refuses it the call runs with less, down to O(n): a refusal costs speed and nothing else, and only that O(n) floor, like any grow-on-demand buffer here, aborts on exhaustion; none of it is ever a refusal of the call. Not safe to call on one state from two threads.
 
 
 
@@ -982,30 +977,6 @@ int main (void)
 ```
  
 
-
-
-
-
-        
-
-<hr>
-## Macro Definition Documentation
-
-
-
-
-
-### define DP\_FFT\_MANY\_GATHER 
-
-```C++
-#define DP_FFT_MANY_GATHER `16`
-```
-
-
-
-CF32 sequences [**dp\_fft\_execute\_many\_cf32()**](fft__core_8h.md#function-dp_fft_execute_many_cf32) gathers side by side (CF64: half as many), and the column count the correlator's slow-time and 2-D column stages take at a time. A strided transform reads down columns a row apart; gathering this many neighbouring columns per row turns each strided read into one contiguous run. Measured, one thread:
-* the correlator's column stage at (ny, nx) = (256, 4096) (#2666): a gather of 1, 81 ms; 4, 8.0 ms; 8, 3.9 ms; 16, 2.2 ms; 32, 3.6 ms; 64, 6.1 ms;
-* 512 columns of length n = 256 to 65536 (`bench_fft_core`'s many\_cols\_gather rows, aarch64): 16 is the fastest at n = 16384 and 65536, and within 11% of the fastest at every smaller n. The scratch therefore grows with n (16 \* n \* 8 bytes, see [**dp\_fft\_execute\_many\_cf32()**](fft__core_8h.md#function-dp_fft_execute_many_cf32)); capping it by bytes instead cost 1.8x at n = 16384 and 2.9x at n = 65536 in the same rows. 
 
 
 

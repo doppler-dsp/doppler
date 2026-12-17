@@ -35,8 +35,6 @@ extern "C"
     size_t many_gather;
   } dp_fft_state_t;
 
-#define DP_FFT_MANY_GATHER 16
-
   dp_fft_state_t *dp_fft_create (size_t n, int sign, int nthreads);
 
   size_t dp_fft_smooth_floor (size_t n);

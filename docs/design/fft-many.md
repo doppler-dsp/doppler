@@ -54,7 +54,7 @@ that matters: copying the band out first would cost as much as reading it.
 **A gather of neighbouring sequences.** Reading one column at a time touches
 one element per row. Gathering `DP_FFT_MANY_GATHER` neighbouring columns per
 row turns each strided read into a contiguous run. The width is a
-measured constant, cited in `fft_core.h`:
+measured constant, cited in `fft_private.h` (internal, not part of the API):
 
 - the correlator's column stage, (256, 4096): 16 at 2.2 ms against 3.9 ms
     for 8 and 81 ms for 1 (#2666);
@@ -123,6 +123,15 @@ and a kernel with a sequence per lane wants sample `j` of every sequence
 side by side (`g[j * width + q]`). That is internal scratch, so no caller
 sees it. Threading the batch comes after it, so that threads multiply a
 faster kernel rather than stand in for one.
+
+On the correlator, which now calls it for its column stage, there is no
+measurable change. The one call shape a noise-only push makes, 16 columns
+of 144 samples at stride 2048 padded to 288, runs 0.990 to 0.995x the
+private loop it replaced (three runs, both compiled with the correlator's
+flags), and that stage is about a sixth of the push. `make bench-ab`
+across the migration (28916b325 against cf1bf8ccf) read rows 3 to 6%
+faster and one 1% slower, but one commit's row moved 3 to 5% between
+invocations, so neither is a result.
 
 ## Unknowns
 

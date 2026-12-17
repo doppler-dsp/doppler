@@ -1139,3 +1139,19 @@ target_include_directories(detection_rrc
                            PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
                                    ${CMAKE_SOURCE_DIR}/native/tests)
 target_link_libraries(detection_rrc PRIVATE doppler_lib_static ${DP_MATH_LIBRARY})
+
+# The delay-Doppler map's 16 surfaces (4 geometries x 2 schedules x
+# weighted or not), written whole by --dump so two builds compare with
+# `cmp`: the evidence that moving the column FFTs onto
+# dp_fft_execute_many_cf32 moved no bit (#3746). CTest runs --check: the
+# two schedules agree, and every value is finite. correlator_map.h is the
+# map's internal header, hence the source include directory.
+add_executable(validate_dd_map_surfaces
+               ${CMAKE_CURRENT_SOURCE_DIR}/dd_map_surfaces.c)
+target_include_directories(validate_dd_map_surfaces
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/tests
+                                   ${CMAKE_SOURCE_DIR}/native/src/correlator)
+target_link_libraries(validate_dd_map_surfaces PRIVATE doppler_lib_static ${DP_MATH_LIBRARY} Threads::Threads)
+add_test(NAME validate_dd_map_surfaces
+         COMMAND validate_dd_map_surfaces --check)

@@ -59,7 +59,7 @@
 #endif
 
 /* The slow-time stage gathers this many delay columns at a time, as
-   correlator_core.c's CORR2D_COL_TILE does, so the ordered pipelines are timed
+   fft_core.h's DP_FFT_MANY_GATHER does, so the ordered pipelines are timed
    with the same cache behaviour as the shipped column stage they race. */
 #define TILE 16
 #define REPEATS 7

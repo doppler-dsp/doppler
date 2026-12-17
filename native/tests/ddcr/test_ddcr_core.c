@@ -8,8 +8,10 @@
  * standalone C target.
  */
 #include "doppler/RateConverter/RateConverter_core.h"
+#include "doppler/cic/cic_core.h"
 #include "doppler/ddcr/ddcr_core.h"
 #include "doppler/dp_complex.h"
+#include "doppler/resample/resample_core.h"
 #include "dp_mf_test.h"
 #include "dp_round_test.h"
 #include "dp_test.h"
@@ -40,17 +42,17 @@ test_run_roundtrip (double norm_freq, double rate)
   for (size_t i = 0; i < L; i++)
     in[i] = (float)cos (0.11 * (double)i) + 0.5f * (float)sin (0.029 * i);
 
-  dp_ddcr_state_t *ra = dp_ddcr_create (norm_freq, rate);
+  dp_ddcr_state_t *ra = dp_ddcr_create (norm_freq, rate, 0);
   size_t           nA = dp_ddcr_run (ra, NULL, NULL, in, L, outA, CAP);
   dp_ddcr_destroy (ra);
 
-  dp_ddcr_state_t *r1   = dp_ddcr_create (norm_freq, rate);
+  dp_ddcr_state_t *r1   = dp_ddcr_create (norm_freq, rate, 0);
   size_t           sb   = dp_ddcr_state_bytes (r1);
   void            *blob = malloc (sb);
   size_t           nB   = dp_ddcr_run (r1, NULL, blob, in, cut, outB, CAP);
   dp_ddcr_destroy (r1);
 
-  dp_ddcr_state_t *r2 = dp_ddcr_create (norm_freq, rate);
+  dp_ddcr_state_t *r2 = dp_ddcr_create (norm_freq, rate, 0);
   nB += dp_ddcr_run (r2, blob, NULL, in + cut, L - cut, outB + nB, CAP - nB);
   dp_ddcr_destroy (r2);
 
@@ -68,7 +70,7 @@ test_run_roundtrip (double norm_freq, double rate)
   /* a corrupted state_in must make dp_ddcr_run reject (set_state != 0) -> 0
    * out
    */
-  dp_ddcr_state_t *r3 = dp_ddcr_create (norm_freq, rate);
+  dp_ddcr_state_t *r3 = dp_ddcr_create (norm_freq, rate, 0);
   dp_ddcr_get_state (r3, blob);
   ((char *)blob)[0] ^= (char)0xFF; /* clobber the header magic */
   DP_CHECK (dp_ddcr_run (r3, blob, NULL, in, cut, outB, CAP) == 0);
@@ -92,21 +94,21 @@ test_state_roundtrip (void)
   for (size_t i = 0; i < L; i++)
     in[i] = (float)cos (0.17 * (double)i) + 0.5f * (float)sin (0.013 * i);
 
-  dp_ddcr_state_t *ra = dp_ddcr_create (norm_freq, rate);
+  dp_ddcr_state_t *ra = dp_ddcr_create (norm_freq, rate, 0);
   size_t           nA = dp_ddcr_execute (ra, in, L, outA, CAP);
   dp_ddcr_destroy (ra);
 
-  dp_ddcr_state_t *r1   = dp_ddcr_create (norm_freq, rate);
+  dp_ddcr_state_t *r1   = dp_ddcr_create (norm_freq, rate, 0);
   size_t           nB   = dp_ddcr_execute (r1, in, cut, outB, CAP);
   size_t           sb   = dp_ddcr_state_bytes (r1);
   void            *blob = malloc (sb);
   dp_ddcr_get_state (r1, blob);
   dp_ddcr_destroy (r1);
 
-  dp_ddcr_state_t *r2 = dp_ddcr_create (norm_freq, rate);
+  dp_ddcr_state_t *r2 = dp_ddcr_create (norm_freq, rate, 0);
   DP_CHECK (dp_ddcr_set_state (r2, blob) == DP_OK);
   /* a mismatched-rate engine must reject the blob */
-  dp_ddcr_state_t *rbad = dp_ddcr_create (norm_freq, 0.2);
+  dp_ddcr_state_t *rbad = dp_ddcr_create (norm_freq, 0.2, 0);
   DP_CHECK (dp_ddcr_set_state (rbad, blob) == DP_ERR_INVALID);
   dp_ddcr_destroy (rbad);
 
@@ -131,14 +133,14 @@ test_state_roundtrip (void)
 static void
 test_flavors_and_invalid_params (void)
 {
-  dp_ddcr_state_t *plain = dp_ddcr_create (0.0, 0.25);
+  dp_ddcr_state_t *plain = dp_ddcr_create (0.0, 0.25, 0);
   DP_CHECK (plain != NULL);
   DP_CHECK (dp_ddcr_get_clipped (plain) == false);
   dp_ddcr_destroy (plain);
 
   /* rate >= 0.5 — the halfband already took a factor of two */
-  DP_CHECK (dp_ddcr_create (0.0, 0.5) == NULL);
-  DP_CHECK (dp_ddcr_create (0.0, 0.0) == NULL);
+  DP_CHECK (dp_ddcr_create (0.0, 0.5, 0) == NULL);
+  DP_CHECK (dp_ddcr_create (0.0, 0.0, 0) == NULL);
   DP_CHECK (
       dp_ddcr_create_matched (0.0, 0.25, RC_PULSE_NONE, 0.35, 8, 2.0, 1024)
       == NULL);
@@ -323,8 +325,8 @@ test_scratch_persists (void)
   float           *in = malloc (2 * L * sizeof *in);
   float _Complex  *a  = malloc (2 * L * sizeof *a);
   float _Complex  *b  = malloc (2 * L * sizeof *b);
-  dp_ddcr_state_t *r1 = dp_ddcr_create (-0.1, 0.25);
-  dp_ddcr_state_t *r2 = dp_ddcr_create (-0.1, 0.25);
+  dp_ddcr_state_t *r1 = dp_ddcr_create (-0.1, 0.25, 0);
+  dp_ddcr_state_t *r2 = dp_ddcr_create (-0.1, 0.25, 0);
   DP_CHECK (in && a && b && r1 && r2);
   for (size_t i = 0; i < 2 * L; i++)
     in[i] = cosf (0.11f * (float)i);
@@ -483,10 +485,248 @@ test_pair_is_the_converters_pair (void)
   return 0;
 }
 
+/* ── group_delay places a pulse (#3746 item 3) ───────────────────────────
+ * test_ddc_core.c's alignment test, on real input: a Gaussian pulse on a
+ * real carrier f_c at fractional input time t0, tuned to DC with
+ * norm_freq = -(2 f_c + 0.5); the output's centre (first moment of |y|^2)
+ * k_c must give k_c / rate - group_delay == t0.  Each case also runs in
+ * pieces cut inside the pulse and after a reset following unrelated input,
+ * for the bytes of one fresh execute.  ALIGN_TOL is input samples, from
+ * the measured worst (printed below, 9.6e-3); sabotage, each red: the R2C
+ * halfband's term left out of group_delay (every case, 18 input samples
+ * off); the cascade's term not doubled (every case); the R2C halfband
+ * dropping its held odd sample (the pieces check, 6 cases). */
+#define ALIGN_TOL 0.05
+static double
+pulse_centre (const float _Complex *y, size_t n)
+{
+  long double m0 = 0, m1 = 0;
+  for (size_t i = 0; i < n; i++)
+    {
+      long double p = (long double)crealf (y[i]) * crealf (y[i])
+                      + (long double)cimagf (y[i]) * cimagf (y[i]);
+      m0 += p;
+      m1 += p * (long double)i;
+    }
+  return (double)(m1 / m0);
+}
+
+static size_t
+run_pieces (dp_ddcr_state_t *d, const float *x, size_t n, size_t cut,
+            float _Complex *y, size_t cap)
+{
+  size_t got = 0;
+  for (size_t i = 0; i < n; i += cut)
+    {
+      size_t len = n - i < cut ? n - i : cut;
+      got += dp_ddcr_execute (d, x + i, len, y + got, cap - got);
+    }
+  return got;
+}
+
+static int
+test_group_delay_places_a_pulse (void)
+{
+  static const struct
+  {
+    double rate, fc;
+    int    compensate;
+  } cs[] = {
+    { 0.25, 0.1, 0 }, { 0.25, 0.31, 0 },     { 0.2, 0.23, 0 },
+    { 0.1, 0.1, 1 },  { 1.0 / 64, 0.23, 0 }, { 1.0 / 64, 0.31, 1 },
+    { 0.3, 0.1, 0 },  { 0.45, 0.23, 0 },
+  };
+  double worst = 0;
+  for (size_t c = 0; c < sizeof cs / sizeof *cs; c++)
+    {
+      const double     rate = cs[c].rate, fc = cs[c].fc;
+      dp_ddcr_state_t *d
+          = dp_ddcr_create (-(2.0 * fc + 0.5), rate, cs[c].compensate);
+      DP_REQUIRE (d != NULL);
+      const double    gd  = dp_ddcr_get_group_delay (d);
+      const double    sig = 12.0 / rate;
+      const double    t0  = gd + 8.0 * sig + 100.37;
+      const size_t    n   = (size_t)(t0 + 8.0 * sig + 2.0 * gd + 400.0);
+      const size_t    cap = (size_t)((double)n * rate) + 64;
+      float          *x   = malloc (n * sizeof *x);
+      float _Complex *y   = malloc (cap * sizeof *y);
+      float _Complex *z   = malloc (cap * sizeof *z);
+      DP_REQUIRE (x && y && z);
+      for (size_t i = 0; i < n; i++)
+        {
+          const double u = ((double)i - t0) / sig;
+          x[i]           = (float)(exp (-0.5 * u * u)
+                                   * cos (2.0 * M_PI * fc * (double)i));
+        }
+      const size_t got = dp_ddcr_execute (d, x, n, y, cap);
+      const double err = pulse_centre (y, got) / rate - gd - t0;
+      worst            = fabs (err) > worst ? fabs (err) : worst;
+      if (fabs (err) > ALIGN_TOL)
+        DP_TEST_ERR ("  rate %g compensate %d fc %g: centre %+.4f input "
+                     "samples from k / rate - group_delay\n",
+                     rate, cs[c].compensate, fc, err);
+      DP_CHECK (fabs (err) <= ALIGN_TOL);
+
+      dp_ddcr_reset (d);
+      const size_t got2
+          = run_pieces (d, x, n, (size_t)t0 - (size_t)(2.0 * sig) + 1, z, cap);
+      /* Not the bytes: the mix loop is vectorised under -ffast-math, and
+         its vector body and scalar tail contract the complex multiply
+         differently, so which products land in the tail -- set by the
+         block length -- moves them by an ULP (reproduced on that loop
+         alone: 43 of 10000 products, 3.0e-8 at unit magnitude).  The
+         LO, the halfbands and the cascade are each byte-identical in
+         pieces.  Within 4 u of the peak, then. */
+      double peak = 0, diff = 0;
+      for (size_t k = 0; k < got && k < got2; k++)
+        {
+          peak = fmax (peak, cabs ((double _Complex)y[k]));
+          diff = fmax (diff, cabs ((double _Complex)y[k] - z[k]));
+        }
+      DP_CHECK_MSG (got2 == got && diff <= 4.0 * 0x1p-24 * peak,
+                    "pieces agree with one execute to rounding");
+
+      (void)run_pieces (d, x, n / 2, 333, z, cap);
+      dp_ddcr_reset (d);
+      const size_t got3 = dp_ddcr_execute (d, x, n, z, cap);
+      DP_CHECK_MSG (got3 == got && memcmp (y, z, got * sizeof *y) == 0,
+                    "reset gives the bytes of a fresh DDCR");
+      free (x);
+      free (y);
+      free (z);
+      dp_ddcr_destroy (d);
+    }
+  printf ("  group_delay places a pulse to within %.2e input samples "
+          "(bound %.2f)\n",
+          worst, ALIGN_TOL);
+  return 0;
+}
+
+/* ── compensate flattens the channel (#1571) ─────────────────────────────
+ * A real tone through Ddcr(rate = 1/(2R)) on a CIC(R) plan, tuned so it
+ * lands at f_out (output rates).  The R2C halfband and the CIC are in both
+ * settings, so the ratio of the compensated gain to the uncompensated one
+ * is the compensator alone: dp_ciccompmf(CIC_N, R, 7)'s response at f_out
+ * over its DC gain, from the coefficients; the gains are measured from
+ * samples.  0.7 f_out is in the CIC's transition band, aliased to -0.3.
+ * FLAT_TOL_DB from the measured worst (4.0e-7 dB, printed below); sabotage,
+ * each red:
+ * the compensate flag dropped on its way to the cascade; the prediction
+ * built for R / 2. */
+#define FLAT_TOL_DB 1e-4
+static double
+tone_gain (unsigned R, int compensate, double f_out)
+{
+  const double rate = 1.0 / (2.0 * R);
+  /* the tone at f_c lands at 2 f_c + 0.5 + norm_freq at the halfband's
+     output; f_c = 0.1 and norm_freq = -(2 f_c + 0.5) + f_out / R puts it
+     at f_out / R there, which the cascade takes to f_out */
+  const double     fc = 0.1;
+  dp_ddcr_state_t *d
+      = dp_ddcr_create (-(2.0 * fc + 0.5) + f_out / R, rate, compensate);
+  DP_CHECK (d != NULL);
+  if (!d)
+    return NAN;
+  const size_t    n = (size_t)(4096.0 / rate), cap = 4096 + 64;
+  float          *x = malloc (n * sizeof *x);
+  float _Complex *y = malloc (cap * sizeof *y);
+  DP_CHECK (x && y);
+  if (!x || !y)
+    {
+      free (x);
+      free (y);
+      dp_ddcr_destroy (d);
+      return NAN;
+    }
+  for (size_t i = 0; i < n; i++)
+    x[i] = (float)cos (2.0 * M_PI * fc * (double)i);
+  const size_t got = dp_ddcr_execute (d, x, n, y, cap);
+  double       acc = 0;
+  for (size_t k = got / 2; k < got; k++)
+    acc += cabs ((double _Complex)y[k]);
+  free (x);
+  free (y);
+  dp_ddcr_destroy (d);
+  return acc / (double)(got - got / 2);
+}
+
+static double
+compensator_gain (unsigned R, double f_out)
+{
+  double h[7], h0 = 0;
+  dp_ciccompmf (h, CIC_N, R, 7);
+  double _Complex hc = 0;
+  for (int j = 0; j < 7; j++)
+    {
+      hc += h[j] * cexp (-I * 2.0 * M_PI * f_out * (double)j);
+      h0 += h[j];
+    }
+  return cabs (hc) / fabs (h0);
+}
+
+static int
+test_compensate_flattens_the_channel (void)
+{
+  static const unsigned Rs[]  = { 32, 8 };
+  static const double   fs[]  = { 0.0, 0.1, 0.2, 0.25, 0.3, 0.4, 0.7 };
+  double                worst = 0;
+  for (size_t r = 0; r < 2; r++)
+    {
+      dp_ddcr_state_t *d = dp_ddcr_create (-0.7, 1.0 / (2.0 * Rs[r]), 1);
+      DP_REQUIRE (d != NULL);
+      DP_REQUIRE (dp_ddcr_num_stages (d) == 2);
+      DP_CHECK (strcmp (dp_ddcr_stages_value (d, 0), "HalfbandDecimatorR2C")
+                == 0);
+      DP_CHECK (strstr (dp_ddcr_stages_value (d, 1), "+FIR") != NULL);
+      dp_ddcr_destroy (d);
+      for (size_t i = 0; i < sizeof fs / sizeof *fs; i++)
+        {
+          const double meas = 20.0
+                              * log10 (tone_gain (Rs[r], 1, fs[i])
+                                       / tone_gain (Rs[r], 0, fs[i]));
+          const double pred = 20.0 * log10 (compensator_gain (Rs[r], fs[i]));
+          const double e    = fabs (meas - pred);
+          worst             = e > worst ? e : worst;
+          if (e > FLAT_TOL_DB)
+            DP_TEST_ERR ("  R %u f_out %.2f: compensated over plain %.4f dB, "
+                         "the compensator gives %.4f\n",
+                         Rs[r], fs[i], meas, pred);
+          DP_CHECK (e <= FLAT_TOL_DB);
+        }
+    }
+  printf ("  compensate: the gain it adds is the compensator's to within "
+          "%.1e dB (bound %.0e)\n",
+          worst, FLAT_TOL_DB);
+  return 0;
+}
+
+/* compensate is a reject key, both ways, and the refusing DDCR is left
+   as it was. */
+static int
+test_compensate_is_a_reject_key (void)
+{
+  dp_ddcr_state_t *a = dp_ddcr_create (-0.7, 1.0 / 64, 0);
+  dp_ddcr_state_t *b = dp_ddcr_create (-0.7, 1.0 / 64, 1);
+  DP_REQUIRE (a && b);
+  const size_t   na = dp_ddcr_state_bytes (a), nb = dp_ddcr_state_bytes (b);
+  unsigned char *ba = malloc (na), *bb = malloc (nb);
+  DP_REQUIRE (ba && bb);
+  dp_ddcr_get_state (a, ba);
+  dp_ddcr_get_state (b, bb);
+  DP_CHECK (dp_ddcr_set_state (b, ba) == DP_ERR_INVALID);
+  DP_CHECK (dp_ddcr_set_state (a, bb) == DP_ERR_INVALID);
+  DP_CHECK (dp_ddcr_set_state (a, ba) == DP_OK);
+  free (ba);
+  free (bb);
+  dp_ddcr_destroy (a);
+  dp_ddcr_destroy (b);
+  return 0;
+}
+
 int
 main (void)
 {
-  dp_ddcr_state_t *obj = dp_ddcr_create (0.0, 0.25);
+  dp_ddcr_state_t *obj = dp_ddcr_create (0.0, 0.25, 0);
   DP_CHECK (obj != NULL);
   if (!obj)
     return 1;
@@ -503,6 +743,9 @@ main (void)
   test_clipped_forwards ();
   test_scratch_persists ();
   DP_CHECK (test_pair_is_the_converters_pair () == 0);
+  DP_CHECK (test_group_delay_places_a_pulse () == 0);
+  DP_CHECK (test_compensate_flattens_the_channel () == 0);
+  DP_CHECK (test_compensate_is_a_reject_key () == 0);
 
   DP_TEST_END ("test_ddcr_core");
 }

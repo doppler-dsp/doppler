@@ -44,7 +44,7 @@
  * @code
  * // Tune a real tone at +0.1*fs to DC, decimate by 4
  * // norm_freq at intermediate rate: -(2 * 0.1 + 0.5) = -0.7
- * dp_ddcr_state_t *ddcr = dp_ddcr_create(-0.7, 0.25);
+ * dp_ddcr_state_t *ddcr = dp_ddcr_create(-0.7, 0.25, 0);
  * float _Complex out[4096];
  * size_t m = dp_ddcr_execute(ddcr, real_in, 1024, out, 4096);
  * dp_ddcr_destroy(ddcr);
@@ -111,6 +111,11 @@ extern "C"
    *                   norm_freq = -(2*f_c + 0.5).
    * @param rate       Total output/input rate.  Must be in (0, 0.5)
    *                   because the halfband pre-decimates by 2.
+   * @param compensate As dp_ddc_create(): non-zero appends the cascade's
+   *                   CIC droop compensator after a CIC stage, which
+   *                   flattens a CIC plan's channel; a plan with no CIC is
+   *                   unchanged.  It adds its centre to
+   *                   dp_ddcr_get_group_delay().  Python defaults it to 0.
    * @return Non-NULL on success, NULL on OOM or invalid args.
    *
    * @code
@@ -120,9 +125,12 @@ extern "C"
    * -0.7
    * >>> ddcr.rate
    * 0.25
+   * >>> Ddcr(norm_freq=-0.7, rate=1 / 64, compensate=1).stages
+   * ['HalfbandDecimatorR2C', 'CIC(32)+FIR']
    * @endcode
    */
-  dp_ddcr_state_t *dp_ddcr_create (double norm_freq, double rate);
+  dp_ddcr_state_t *dp_ddcr_create (double norm_freq, double rate,
+                                   int compensate);
 
   /**
    * @brief Create a real-input DDC whose terminal stage IS a matched filter.
@@ -354,6 +362,53 @@ extern "C"
    * @endcode
    */
   double dp_ddcr_get_rate (const dp_ddcr_state_t *s);
+
+  /**
+   * @brief The DDCR's group delay, in its INPUT samples.
+   *
+   * Output `k` carries the input at index `k / rate - group_delay`, both
+   * counted from create or the last reset, across every execute call.  It
+   * is the R2C halfband's delay (dp_hbdecim_r2c_get_group_delay(), at the
+   * input rate) plus twice the cascade's (dp_RateConverter_get_group_delay(),
+   * at the halfband's output rate, where each sample is two inputs); the
+   * LO delays nothing.  With `compensate` it includes the compensator's
+   * centre.  On the matched flavor it is the figure with no control
+   * applied.
+   *
+   * @param s  Must be non-NULL.
+   * @return The group delay in input samples.
+   *
+   * @code
+   * >>> from doppler.ddc import Ddcr
+   * >>> Ddcr(norm_freq=-0.7, rate=0.25).group_delay
+   * 54.0
+   * >>> Ddcr(norm_freq=-0.7, rate=1 / 64, compensate=1).group_delay
+   * 272.0
+   * @endcode
+   */
+  double dp_ddcr_get_group_delay (const dp_ddcr_state_t *s);
+
+  /**
+   * @brief Number of stages, the R2C halfband first (backs `stages`).
+   * @param s  Must be non-NULL.
+   * @return 1 + dp_RateConverter_num_stages() of the cascade.
+   */
+  size_t dp_ddcr_num_stages (const dp_ddcr_state_t *s);
+
+  /**
+   * @brief Label of stage @p i: `HalfbandDecimatorR2C`, then the cascade's
+   *        labels (dp_RateConverter_stages_value()).
+   * @param s  Must be non-NULL.
+   * @param i  Stage index in `[0, dp_ddcr_num_stages(s))`.
+   * @return The label; NULL if @p i is out of range.
+   *
+   * @code
+   * >>> from doppler.ddc import Ddcr
+   * >>> Ddcr(norm_freq=-0.7, rate=0.25).stages
+   * ['HalfbandDecimatorR2C', 'HalfbandDecimator']
+   * @endcode
+   */
+  const char *dp_ddcr_stages_value (const dp_ddcr_state_t *s, size_t i);
 
   /**
    * @brief Process a block of real float32 samples through the full

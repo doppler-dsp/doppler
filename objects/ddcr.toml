@@ -45,6 +45,14 @@ name = "rate"
 type = "double"
 default = "0.25"
 
+# compensate's one Python default for the real-input DDC, as objects/ddc.toml
+# holds DDC's: 0 keeps every existing caller's output (#1571).
+[[ddcr.init_params]]
+name = "compensate"
+type = "int"
+default = "0"
+doc = "Non-zero appends the CIC droop compensator after a CIC stage. Without it a CIC plan's channel is flat only to about 0.1 fs_out; a plan with no CIC is unchanged either way."
+
 # The matched flavor — the real-input twin of MatchedDDC.
 [[ddcr.views]]
 class_name = "MatchedDdcr"
@@ -115,6 +123,18 @@ type = "double"
 [[ddcr.properties]]
 name = "clipped"
 type = "bool"
+
+[[ddcr.properties]]
+name = "group_delay"
+type = "double"
+
+# Container property over the count/value pair in ddcr_core.c (gh-543): the
+# R2C halfband, then the cascade's stages.
+[[ddcr.properties]]
+name = "stages"
+type = "list"
+value_type = "const char *"
+doc = "Stage labels: `HalfbandDecimatorR2C`, then the cascade's, e.g. `['HalfbandDecimatorR2C', 'CIC(32)+FIR']` with `compensate=1`."
 
 # Declared so the flag the matched flavor's UserWarning fires on is also
 # readable (and so jm knows the hand-added struct field exists). Always False

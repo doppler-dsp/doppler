@@ -14,6 +14,7 @@ import numpy as np
 import pytest
 
 from doppler.ddc import Ddcr, MatchedDdcr
+from doppler.resample import RateConverter
 
 N = 4096
 
@@ -199,3 +200,32 @@ def test_narrow_rectangle_warns_at_construction():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         MatchedDdcr(0.0, 0.125, pulse="iandd", pulse_sps=4.0)
+
+
+@pytest.mark.parametrize(
+    ("rate", "compensate"),
+    [(0.25, 0), (0.25, 1), (1 / 64, 0), (1 / 64, 1), (0.2, 0), (0.1, 1)],
+)
+def test_compensate_stages_and_delay(rate, compensate):
+    """Ddcr's stages are the R2C halfband, then a RateConverter's at twice
+    the rate built with the same compensate; its group delay is the
+    halfband's, the same on every plan, plus twice the cascade's (#1571).
+    """
+    d = Ddcr(-0.7, rate, compensate=compensate)
+    rc = RateConverter(2 * rate, compensate=compensate)
+    assert d.stages == ["HalfbandDecimatorR2C", *rc.stages]
+    assert (
+        d.group_delay - 2 * rc.group_delay
+        == Ddcr(-0.7, 0.25).group_delay - 2 * RateConverter(0.5).group_delay
+    )
+
+
+def test_default_is_uncompensated():
+    """compensate defaults to 0: an existing caller's output is unchanged."""
+    x = np.cos(2 * np.pi * 0.11 * np.arange(8192)).astype(np.float32)
+    out = np.zeros(8192, np.complex64)
+    a = np.asarray(Ddcr(-0.7, 1 / 64).execute(x, out)).copy()
+    b = np.asarray(Ddcr(-0.7, 1 / 64, compensate=0).execute(x, out)).copy()
+    c = np.asarray(Ddcr(-0.7, 1 / 64, compensate=1).execute(x, out)).copy()
+    assert np.array_equal(a, b)
+    assert not np.array_equal(a, c)

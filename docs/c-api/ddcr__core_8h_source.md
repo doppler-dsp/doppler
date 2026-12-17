@@ -43,7 +43,8 @@ extern "C"
     size_t          scratch_cap; 
   } dp_ddcr_state_t;
 
-  dp_ddcr_state_t *dp_ddcr_create (double norm_freq, double rate);
+  dp_ddcr_state_t *dp_ddcr_create (double norm_freq, double rate,
+                                   int compensate);
 
   dp_ddcr_state_t *dp_ddcr_create_matched (double norm_freq, double rate, int pulse,
                                      double beta, size_t span,
@@ -87,6 +88,12 @@ extern "C"
   void dp_ddcr_set_norm_freq (dp_ddcr_state_t *s, double norm_freq);
 
   double dp_ddcr_get_rate (const dp_ddcr_state_t *s);
+
+  double dp_ddcr_get_group_delay (const dp_ddcr_state_t *s);
+
+  size_t dp_ddcr_num_stages (const dp_ddcr_state_t *s);
+
+  const char *dp_ddcr_stages_value (const dp_ddcr_state_t *s, size_t i);
 
   size_t dp_ddcr_execute (dp_ddcr_state_t *s, const float *in, size_t n_in,
                        float _Complex *out, size_t max_out);

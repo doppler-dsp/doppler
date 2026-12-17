@@ -55,7 +55,7 @@ main (void)
   jm_bench_t       _bench = { 0 };
   uint64_t         t0, t1;
   static double    t[N_CFG][ITERATIONS];
-  dp_ddcr_state_t *ddcr = dp_ddcr_create (NORM_FREQ, RATE);
+  dp_ddcr_state_t *ddcr = dp_ddcr_create (NORM_FREQ, RATE, 0);
   float           *in   = NULL;
   float _Complex  *out  = NULL;
   size_t           cap, emitted = 0;

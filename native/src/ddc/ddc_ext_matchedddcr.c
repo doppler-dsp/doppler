@@ -814,6 +814,50 @@ MatchedDdcr_getprop_clipped (MatchedDdcrObject *self,
   return PyBool_FromLong ((long)(dp_ddcr_get_clipped (self->handle)));
 }
 static PyObject *
+MatchedDdcr_getprop_group_delay (MatchedDdcrObject *self,
+                                 void              *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyFloat_FromDouble (dp_ddcr_get_group_delay (self->handle));
+}
+static PyObject *
+MatchedDdcr_getprop_stages (MatchedDdcrObject *self, void *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  size_t    _n = dp_ddcr_num_stages (self->handle);
+  PyObject *_c = PyList_New ((Py_ssize_t)_n);
+  if (!_c)
+    return NULL;
+  for (size_t _i = 0; _i < _n; _i++)
+    {
+      const char *_r = dp_ddcr_stages_value (self->handle, _i);
+      if (!_r)
+        {
+          PyErr_Format (
+              PyExc_RuntimeError,
+              "stages: dp_ddcr_stages_value returned NULL at index %zu", _i);
+          Py_DECREF (_c);
+          return NULL;
+        }
+      PyObject *_v = PyUnicode_FromString (_r);
+      if (!_v)
+        {
+          Py_DECREF (_c);
+          return NULL;
+        }
+      PyList_SET_ITEM (_c, (Py_ssize_t)_i, _v);
+    }
+  return _c;
+}
+static PyObject *
 MatchedDdcr_getprop_narrow_pulse (MatchedDdcrObject *self,
                                   void              *Py_UNUSED (closure))
 {
@@ -838,6 +882,12 @@ static PyGetSetDef MatchedDdcr_getset[]
           NULL },
         { "clipped", (getter)MatchedDdcr_getprop_clipped, NULL,
           "Has the cascade's CIC clipped its input since the last reset?\n",
+          NULL },
+        { "group_delay", (getter)MatchedDdcr_getprop_group_delay, NULL,
+          "The DDCR's group delay, in its INPUT samples.\n", NULL },
+        { "stages", (getter)MatchedDdcr_getprop_stages, NULL,
+          "Stage labels: `HalfbandDecimatorR2C`, then the cascade's, e.g. "
+          "`['HalfbandDecimatorR2C', 'CIC(32)+FIR']` with `compensate=1`.\n",
           NULL },
         { "narrow_pulse", (getter)MatchedDdcr_getprop_narrow_pulse, NULL,
           "Is this object's rectangular matched filter degenerately narrow?\n",

@@ -62,6 +62,7 @@ _Real-to-complex halfband 2:1 decimator (Architecture D2)._ [More...](#detailed-
 |  [**hbdecim\_r2c\_state\_t**](hbdecim__r2c__core_8h.md#typedef-hbdecim_r2c_state_t) \* | [**dp\_hbdecim\_r2c\_create**](#function-dp_hbdecim_r2c_create) (size\_t num\_taps, const float \* h) <br>_Allocate a real-to-complex halfband decimator._  |
 |  void | [**dp\_hbdecim\_r2c\_destroy**](#function-dp_hbdecim_r2c_destroy) ([**hbdecim\_r2c\_state\_t**](hbdecim__r2c__core_8h.md#typedef-hbdecim_r2c_state_t) \* r) <br>_Free the coefficients, both delay lines and the state._  |
 |  size\_t | [**dp\_hbdecim\_r2c\_execute**](#function-dp_hbdecim_r2c_execute) ([**hbdecim\_r2c\_state\_t**](hbdecim__r2c__core_8h.md#typedef-hbdecim_r2c_state_t) \* r, const float \* in, size\_t num\_in, float \_Complex \* out, size\_t max\_out) <br>_Decimate real float32 input by 2, producing CF32._  |
+|  double | [**dp\_hbdecim\_r2c\_get\_group\_delay**](#function-dp_hbdecim_r2c_get_group_delay) (const [**hbdecim\_r2c\_state\_t**](hbdecim__r2c__core_8h.md#typedef-hbdecim_r2c_state_t) \* r) <br>_The decimator's group delay, in its INPUT samples: output_ `m` _of a fresh stream carries the input at index_`2 * m - group_delay` _._ |
 |  size\_t | [**dp\_hbdecim\_r2c\_get\_num\_taps**](#function-dp_hbdecim_r2c_get_num_taps) (const [**hbdecim\_r2c\_state\_t**](hbdecim__r2c__core_8h.md#typedef-hbdecim_r2c_state_t) \* r) <br>_FIR branch length N._  |
 |  double | [**dp\_hbdecim\_r2c\_get\_rate**](#function-dp_hbdecim_r2c_get_rate) (const [**hbdecim\_r2c\_state\_t**](hbdecim__r2c__core_8h.md#typedef-hbdecim_r2c_state_t) \* r) <br>_Output-to-input sample-rate ratio (fixed by design)._  |
 |  void | [**dp\_hbdecim\_r2c\_get\_state**](#function-dp_hbdecim_r2c_get_state) (const [**hbdecim\_r2c\_state\_t**](hbdecim__r2c__core_8h.md#typedef-hbdecim_r2c_state_t) \* r, void \* blob) <br>_Serialize_ `r's` _mutable state into_`blob` _._ |
@@ -286,6 +287,43 @@ One complex output per (even, odd) input pair, counting a sample held from the p
 **Returns:**
 
 Number of output samples written: min((num\_in + held) / 2, max\_out), where held is 1 when a trailing sample was carried in from the previous call. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_hbdecim\_r2c\_get\_group\_delay 
+
+_The decimator's group delay, in its INPUT samples: output_ `m` _of a fresh stream carries the input at index_`2 * m - group_delay` _._
+```C++
+double dp_hbdecim_r2c_get_group_delay (
+    const hbdecim_r2c_state_t * r
+) 
+```
+
+
+
+From the structure, as [**dp\_hbdecim\_get\_group\_delay()**](hbdecim__core_8h.md#function-dp_hbdecim_get_group_delay): output `m` is formed as inputs `2m` and `2m + 1` arrive, the delay branch is the centre tap, `num_taps - 1` inputs behind input `2m`, and the FIR branch is symmetric about it. The fs/4 shift is folded into the taps as `(-1)^k`, which moves the phase and not the time.
+
+
+
+
+**Parameters:**
+
+
+* `r` State. Must be non-NULL. 
+
+
+
+**Returns:**
+
+`num_taps - 1`, in input samples. 
 
 
 

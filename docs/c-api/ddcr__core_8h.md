@@ -76,7 +76,7 @@ _Real-input Digital Down-Converter — halfband R2C + LO + cascade._ [More...](#
 
 | Type | Name |
 | ---: | :--- |
-|  [**dp\_ddcr\_state\_t**](ddcr__core_8h.md#typedef-dp_ddcr_state_t) \* | [**dp\_ddcr\_create**](#function-dp_ddcr_create) (double norm\_freq, double rate) <br>_Create a real-input Digital Down-Converter (Architecture D2). The signal chain is: halfband R2C (2:1, bakes in +fs/4 shift) -&gt; fine LO mix at the intermediate rate (fs\_in/2) -&gt; RateConverter -&gt; CF32 output. The halfband stage uses +-1/0 coefficients (no multiplications) and puts the fine LO and the cascade at fs\_in/2. That is worth ~1.1-1.7x in a whole receiver (it halves the rate ahead of the polyphase matched filter, so the gain grows with samples/symbol) and close to nothing for the front end alone_  _see the file header for the measurements. Use it because the input IS real._ |
+|  [**dp\_ddcr\_state\_t**](ddcr__core_8h.md#typedef-dp_ddcr_state_t) \* | [**dp\_ddcr\_create**](#function-dp_ddcr_create) (double norm\_freq, double rate, int compensate) <br>_Create a real-input Digital Down-Converter (Architecture D2). The signal chain is: halfband R2C (2:1, bakes in +fs/4 shift) -&gt; fine LO mix at the intermediate rate (fs\_in/2) -&gt; RateConverter -&gt; CF32 output. The halfband stage uses +-1/0 coefficients (no multiplications) and puts the fine LO and the cascade at fs\_in/2. That is worth ~1.1-1.7x in a whole receiver (it halves the rate ahead of the polyphase matched filter, so the gain grows with samples/symbol) and close to nothing for the front end alone_  _see the file header for the measurements. Use it because the input IS real._ |
 |  [**dp\_ddcr\_state\_t**](ddcr__core_8h.md#typedef-dp_ddcr_state_t) \* | [**dp\_ddcr\_create\_matched**](#function-dp_ddcr_create_matched) (double norm\_freq, double rate, int pulse, double beta, size\_t span, double pulse\_sps, size\_t num\_phases) <br>_Create a real-input DDC whose terminal stage IS a matched filter._  |
 |  [**dp\_ddcr\_state\_t**](ddcr__core_8h.md#typedef-dp_ddcr_state_t) \* | [**dp\_ddcr\_create\_matched\_scaled**](#function-dp_ddcr_create_matched_scaled) (double norm\_freq, double rate, int pulse, double beta, size\_t span, double pulse\_sps, size\_t num\_phases, int arms) <br>[_**dp\_ddcr\_create\_matched()**_](ddcr__core_8h.md#function-dp_ddcr_create_matched) _, with the terminal stage's arm kind chosen._ |
 |  void | [**dp\_ddcr\_destroy**](#function-dp_ddcr_destroy) ([**dp\_ddcr\_state\_t**](ddcr__core_8h.md#typedef-dp_ddcr_state_t) \* s) <br>_Free all resources held by a DDCR instance. Releases the halfband, RateConverter, and LO substructures, then the struct itself. Passing NULL is a no-op._  |
@@ -91,16 +91,19 @@ _Real-input Digital Down-Converter — halfband R2C + LO + cascade._ [More...](#
 |  size\_t | [**dp\_ddcr\_execute\_max\_out**](#function-dp_ddcr_execute_max_out) ([**dp\_ddcr\_state\_t**](ddcr__core_8h.md#typedef-dp_ddcr_state_t) \* s) <br>_Upper bound on one execute call's output, or 0 to let the caller size it from the input block (a decimator never exceeds its input)._  |
 |  double | [**dp\_ddcr\_get\_bank\_sps**](#function-dp_ddcr_get_bank_sps) (const [**dp\_ddcr\_state\_t**](ddcr__core_8h.md#typedef-dp_ddcr_state_t) \* s) <br>_Samples per symbol of the MFR-input tap; a planner outcome. Identical to the complex twin's at every rate ratio —_ `bank_sps` _is symbol-relative, so the halfband's 2:1 is absorbed by the plan._ |
 |  bool | [**dp\_ddcr\_get\_clipped**](#function-dp_ddcr_get_clipped) (const [**dp\_ddcr\_state\_t**](ddcr__core_8h.md#typedef-dp_ddcr_state_t) \* s) <br>_Has the cascade's CIC clipped its input since the last reset?_  |
+|  double | [**dp\_ddcr\_get\_group\_delay**](#function-dp_ddcr_get_group_delay) (const [**dp\_ddcr\_state\_t**](ddcr__core_8h.md#typedef-dp_ddcr_state_t) \* s) <br>_The DDCR's group delay, in its INPUT samples._  |
 |  bool | [**dp\_ddcr\_get\_narrow\_pulse**](#function-dp_ddcr_get_narrow_pulse) (const [**dp\_ddcr\_state\_t**](ddcr__core_8h.md#typedef-dp_ddcr_state_t) \* s) <br>_Is this object's rectangular matched filter degenerately narrow?_  |
 |  double | [**dp\_ddcr\_get\_norm\_freq**](#function-dp_ddcr_get_norm_freq) (const [**dp\_ddcr\_state\_t**](ddcr__core_8h.md#typedef-dp_ddcr_state_t) \* s) <br>_Return the current fine NCO normalised frequency at the intermediate rate (fs\_in/2, cycles/sample)._  |
 |  double | [**dp\_ddcr\_get\_rate**](#function-dp_ddcr_get_rate) (const [**dp\_ddcr\_state\_t**](ddcr__core_8h.md#typedef-dp_ddcr_state_t) \* s) <br>_Return the total configured rate (fs\_out / fs\_in, read-only). This is the end-to-end ratio from ADC input to CF32 output. Change it by destroying and recreating the DDCR._  |
 |  void | [**dp\_ddcr\_get\_state**](#function-dp_ddcr_get_state) (const [**dp\_ddcr\_state\_t**](ddcr__core_8h.md#typedef-dp_ddcr_state_t) \* s, void \* blob) <br>_Serialize_ `s's` _full-chain state into_`blob` _._ |
 |  int | [**dp\_ddcr\_has\_derivative**](#function-dp_ddcr_has_derivative) (const [**dp\_ddcr\_state\_t**](ddcr__core_8h.md#typedef-dp_ddcr_state_t) \* s) <br>_Whether the cascade carries the derivative bank_ [_**dp\_ddcr\_execute\_ctrl\_push\_pair()**_](ddcr__core_8h.md#function-dp_ddcr_execute_ctrl_push_pair) _reads._ |
+|  size\_t | [**dp\_ddcr\_num\_stages**](#function-dp_ddcr_num_stages) (const [**dp\_ddcr\_state\_t**](ddcr__core_8h.md#typedef-dp_ddcr_state_t) \* s) <br>_Number of stages, the R2C halfband first (backs_ `stages` _)._ |
 |  void | [**dp\_ddcr\_reset**](#function-dp_ddcr_reset) ([**dp\_ddcr\_state\_t**](ddcr__core_8h.md#typedef-dp_ddcr_state_t) \* s) <br>_Zero halfband filter history, LO phase, and resampler history. After reset, the next execute call reproduces the output of the first call after create, enabling repeatable block-by-block tests. The tuning (norm\_freq) and rate are kept; the CIC clip flag reported by_ [_**dp\_ddcr\_get\_clipped()**_](ddcr__core_8h.md#function-dp_ddcr_get_clipped) _is cleared with the cascade._ |
 |  size\_t | [**dp\_ddcr\_run**](#function-dp_ddcr_run) ([**dp\_ddcr\_state\_t**](ddcr__core_8h.md#typedef-dp_ddcr_state_t) \* s, const void \* state\_in, void \* state\_out, const float \* in, size\_t n\_in, float \_Complex \* out, size\_t max\_out) <br>_Pure run: inject_ `state_in` _, process_`in` _, export_`state_out` _—_`(state_in, input) -> (state_out, output)` _over an engine treated as immutable config. Either state may be NULL (NULL in = use current; NULL out = discard)._`state_in` _/_`state_out` _may alias._ |
 |  void | [**dp\_ddcr\_set\_norm\_freq**](#function-dp_ddcr_set_norm_freq) ([**dp\_ddcr\_state\_t**](ddcr__core_8h.md#typedef-dp_ddcr_state_t) \* s, double norm\_freq) <br>_Retune the fine NCO without resetting halfband or resampler history. Updates the LO phase increment only; state is preserved for seamless tuning across block boundaries._  |
 |  int | [**dp\_ddcr\_set\_state**](#function-dp_ddcr_set_state) ([**dp\_ddcr\_state\_t**](ddcr__core_8h.md#typedef-dp_ddcr_state_t) \* s, const void \* blob) <br>_Restore full-chain state from_ `blob` _into_`s` _._ |
 |  int | [**dp\_ddcr\_set\_telemetry**](#function-dp_ddcr_set_telemetry) ([**dp\_ddcr\_state\_t**](ddcr__core_8h.md#typedef-dp_ddcr_state_t) \* s, [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* tlm, const char \* prefix, uint32\_t decim) <br>_Attach (or detach) a telemetry context on the cascade's AGC._  |
+|  const char \* | [**dp\_ddcr\_stages\_value**](#function-dp_ddcr_stages_value) (const [**dp\_ddcr\_state\_t**](ddcr__core_8h.md#typedef-dp_ddcr_state_t) \* s, size\_t i) <br>_Label of stage_ `i:` __`HalfbandDecimatorR2C` _, then the cascade's labels (_[_**dp\_RateConverter\_stages\_value()**_](RateConverter__core_8h.md#function-dp_rateconverter_stages_value) _)._ |
 |  size\_t | [**dp\_ddcr\_state\_bytes**](#function-dp_ddcr_state_bytes) (const [**dp\_ddcr\_state\_t**](ddcr__core_8h.md#typedef-dp_ddcr_state_t) \* s) <br>_Byte size of_ `s's` _state blob (envelope + extra + chain)._ |
 
 
@@ -170,7 +173,7 @@ Like Ddc it has a matched _flavor_ (dp\_ddcr\_create\_matched, Python `MatchedDd
 ```C++
 // Tune a real tone at +0.1*fs to DC, decimate by 4
 // norm_freq at intermediate rate: -(2 * 0.1 + 0.5) = -0.7
-dp_ddcr_state_t *ddcr = dp_ddcr_create(-0.7, 0.25);
+dp_ddcr_state_t *ddcr = dp_ddcr_create(-0.7, 0.25, 0);
 float _Complex out[4096];
 size_t m = dp_ddcr_execute(ddcr, real_in, 1024, out, 4096);
 dp_ddcr_destroy(ddcr);
@@ -210,7 +213,8 @@ _Create a real-input Digital Down-Converter (Architecture D2). The signal chain 
 ```C++
 dp_ddcr_state_t * dp_ddcr_create (
     double norm_freq,
-    double rate
+    double rate,
+    int compensate
 ) 
 ```
 
@@ -223,6 +227,7 @@ dp_ddcr_state_t * dp_ddcr_create (
 
 * `norm_freq` Fine NCO frequency at the intermediate rate (fs\_in/2, cycles/sample). To tune a real tone at normalised input frequency f\_c to DC, set norm\_freq = -(2\*f\_c + 0.5). 
 * `rate` Total output/input rate. Must be in (0, 0.5) because the halfband pre-decimates by 2. 
+* `compensate` As [**dp\_ddc\_create()**](ddc__core_8h.md#function-dp_ddc_create): non-zero appends the cascade's CIC droop compensator after a CIC stage, which flattens a CIC plan's channel; a plan with no CIC is unchanged. It adds its centre to [**dp\_ddcr\_get\_group\_delay()**](ddcr__core_8h.md#function-dp_ddcr_get_group_delay). Python defaults it to 0. 
 
 
 
@@ -239,6 +244,8 @@ Non-NULL on success, NULL on OOM or invalid args.
 -0.7
 >>> ddcr.rate
 0.25
+>>> Ddcr(norm_freq=-0.7, rate=1 / 64, compensate=1).stages
+['HalfbandDecimatorR2C', 'CIC(32)+FIR']
 ```
  
 
@@ -920,6 +927,51 @@ true if any CIC stage has clipped since create or the last [**dp\_ddcr\_reset()*
 
 
 
+### function dp\_ddcr\_get\_group\_delay 
+
+_The DDCR's group delay, in its INPUT samples._ 
+```C++
+double dp_ddcr_get_group_delay (
+    const dp_ddcr_state_t * s
+) 
+```
+
+
+
+Output `k` carries the input at index `k / rate - group_delay`, both counted from create or the last reset, across every execute call. It is the R2C halfband's delay ([**dp\_hbdecim\_r2c\_get\_group\_delay()**](hbdecim__r2c__core_8h.md#function-dp_hbdecim_r2c_get_group_delay), at the input rate) plus twice the cascade's ([**dp\_RateConverter\_get\_group\_delay()**](RateConverter__core_8h.md#function-dp_rateconverter_get_group_delay), at the halfband's output rate, where each sample is two inputs); the LO delays nothing. With `compensate` it includes the compensator's centre. On the matched flavor it is the figure with no control applied.
+
+
+
+
+**Parameters:**
+
+
+* `s` Must be non-NULL. 
+
+
+
+**Returns:**
+
+The group delay in input samples.
+
+
+
+```C++
+>>> from doppler.ddc import Ddcr
+>>> Ddcr(norm_freq=-0.7, rate=0.25).group_delay
+54.0
+>>> Ddcr(norm_freq=-0.7, rate=1 / 64, compensate=1).group_delay
+272.0
+```
+ 
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_ddcr\_get\_narrow\_pulse 
 
 _Is this object's rectangular matched filter degenerately narrow?_ 
@@ -1094,6 +1146,40 @@ Forwarded from [**dp\_RateConverter\_has\_derivative()**](RateConverter__core_8h
 **Returns:**
 
 1 or 0. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_ddcr\_num\_stages 
+
+_Number of stages, the R2C halfband first (backs_ `stages` _)._
+```C++
+size_t dp_ddcr_num_stages (
+    const dp_ddcr_state_t * s
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `s` Must be non-NULL. 
+
+
+
+**Returns:**
+
+1 + [**dp\_RateConverter\_num\_stages()**](RateConverter__core_8h.md#function-dp_rateconverter_num_stages) of the cascade. 
 
 
 
@@ -1302,6 +1388,48 @@ DP\_OK, or DP\_ERR\_INVALID when the probe table cannot take the AGC's probes (t
 
 
 
+
+
+        
+
+<hr>
+
+
+
+### function dp\_ddcr\_stages\_value 
+
+_Label of stage_ `i:` __`HalfbandDecimatorR2C` _, then the cascade's labels (_[_**dp\_RateConverter\_stages\_value()**_](RateConverter__core_8h.md#function-dp_rateconverter_stages_value) _)._
+```C++
+const char * dp_ddcr_stages_value (
+    const dp_ddcr_state_t * s,
+    size_t i
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `s` Must be non-NULL. 
+* `i` Stage index in `[0, dp_ddcr_num_stages(s))`. 
+
+
+
+**Returns:**
+
+The label; NULL if `i` is out of range.
+
+
+
+```C++
+>>> from doppler.ddc import Ddcr
+>>> Ddcr(norm_freq=-0.7, rate=0.25).stages
+['HalfbandDecimatorR2C', 'HalfbandDecimator']
+```
+ 
 
 
         

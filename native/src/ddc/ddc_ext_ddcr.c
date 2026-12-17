@@ -43,14 +43,15 @@ DdcrObj_new (PyTypeObject *type, PyObject *args, PyObject *kwds)
 static int
 DdcrObj_init (DdcrObject *self, PyObject *args, PyObject *kwds)
 {
-  static char *kwlist[]  = { "norm_freq", "rate", NULL };
-  double       norm_freq = 0.0;
-  double       rate      = 0.25;
+  static char *kwlist[]   = { "norm_freq", "rate", "compensate", NULL };
+  double       norm_freq  = 0.0;
+  double       rate       = 0.25;
+  int          compensate = 0;
 
-  if (!PyArg_ParseTupleAndKeywords (args, kwds, "|dd", kwlist, &norm_freq,
-                                    &rate))
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "|ddi", kwlist, &norm_freq,
+                                    &rate, &compensate))
     return -1;
-  self->handle = dp_ddcr_create (norm_freq, rate);
+  self->handle = dp_ddcr_create (norm_freq, rate, compensate);
   if (!self->handle)
     {
       PyErr_SetString (PyExc_ValueError,
@@ -728,6 +729,49 @@ Ddcr_getprop_clipped (DdcrObject *self, void *Py_UNUSED (closure))
   return PyBool_FromLong ((long)(dp_ddcr_get_clipped (self->handle)));
 }
 static PyObject *
+Ddcr_getprop_group_delay (DdcrObject *self, void *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyFloat_FromDouble (dp_ddcr_get_group_delay (self->handle));
+}
+static PyObject *
+Ddcr_getprop_stages (DdcrObject *self, void *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  size_t    _n = dp_ddcr_num_stages (self->handle);
+  PyObject *_c = PyList_New ((Py_ssize_t)_n);
+  if (!_c)
+    return NULL;
+  for (size_t _i = 0; _i < _n; _i++)
+    {
+      const char *_r = dp_ddcr_stages_value (self->handle, _i);
+      if (!_r)
+        {
+          PyErr_Format (
+              PyExc_RuntimeError,
+              "stages: dp_ddcr_stages_value returned NULL at index %zu", _i);
+          Py_DECREF (_c);
+          return NULL;
+        }
+      PyObject *_v = PyUnicode_FromString (_r);
+      if (!_v)
+        {
+          Py_DECREF (_c);
+          return NULL;
+        }
+      PyList_SET_ITEM (_c, (Py_ssize_t)_i, _v);
+    }
+  return _c;
+}
+static PyObject *
 Ddcr_getprop_narrow_pulse (DdcrObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
@@ -751,6 +795,12 @@ static PyGetSetDef Ddcr_getset[]
           NULL },
         { "clipped", (getter)Ddcr_getprop_clipped, NULL,
           "Has the cascade's CIC clipped its input since the last reset?\n",
+          NULL },
+        { "group_delay", (getter)Ddcr_getprop_group_delay, NULL,
+          "The DDCR's group delay, in its INPUT samples.\n", NULL },
+        { "stages", (getter)Ddcr_getprop_stages, NULL,
+          "Stage labels: `HalfbandDecimatorR2C`, then the cascade's, e.g. "
+          "`['HalfbandDecimatorR2C', 'CIC(32)+FIR']` with `compensate=1`.\n",
           NULL },
         { "narrow_pulse", (getter)Ddcr_getprop_narrow_pulse, NULL,
           "Is this object's rectangular matched filter degenerately narrow?\n",
@@ -1103,6 +1153,12 @@ static PyTypeObject DdcrObjType = {
     "rate : float, default 0.25\n"
     "    Total output/input rate. Must be in (0, 0.5) because the halfband\n"
     "    pre-decimates by 2.\n"
+    "compensate : int, default 0\n"
+    "    Non-zero appends the CIC droop compensator after a CIC stage. "
+    "Without\n"
+    "    it a CIC plan's channel is flat only to about 0.1 fs_out; a plan "
+    "with\n"
+    "    no CIC is unchanged either way.\n"
     "\n"
     "Raises\n"
     "------\n"
@@ -1119,7 +1175,9 @@ static PyTypeObject DdcrObjType = {
     ">>> ddcr.norm_freq\n"
     "-0.7\n"
     ">>> ddcr.rate\n"
-    "0.25\n",
+    "0.25\n"
+    ">>> Ddcr(norm_freq=-0.7, rate=1 / 64, compensate=1).stages\n"
+    "['HalfbandDecimatorR2C', 'CIC(32)+FIR']\n",
   .tp_methods = DdcrObj_methods,
   .tp_getset  = Ddcr_getset,
   .tp_new     = DdcrObj_new,

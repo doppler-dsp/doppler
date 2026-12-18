@@ -60,7 +60,7 @@ native/src/f32_to_i16u64/f32_to_i16u64_core.c 1
 native/src/f32_to_uq15/f32_to_uq15_core.c 1
 native/src/farrow/farrow_core.c 1
 native/src/fft/fft_core.c 1
-native/src/fft/pocketfft.c 2
+native/src/fft/pocketfft.c 1
 native/src/fft2d/fft2d_core.c 1
 native/src/fir/fir_core.c 4
 native/src/frame/frame_core.c 1  # caller-sized: add_hex expands 4*strlen(hex)

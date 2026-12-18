@@ -131,3 +131,9 @@ from doppler\.resample import[^\n]*\bHalfbandDecimatorDp\b	from doppler.resample
 \bHalfbandDecimatorDp\(	HalfbandDecimator(...) -- the same CF32 core; cast taps to float32 (#3002)
 dp_ofdm_modulate_why_max_out	dp_ofdm_modulate_max_out
 dp_wlan_ppdu_why_max_out	dp_wlan_ppdu_max_out
+
+# #3746 item 6: FFT2D is two passes of dp_fft_execute_many_*() over 1-D
+# plans, so pocketfft's own 2-D plan and its two executes are gone with
+# the transpose and column-gather code behind them. They were backend entry
+# points; the supported 2-D surface is dp_fft2d.
+\bdp_pocketfft_(plan_2d|execute_2d(_cf32)?)\b	dp_fft2d_create / dp_fft2d_execute_cf64 / dp_fft2d_execute_cf32

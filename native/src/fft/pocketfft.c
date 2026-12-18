@@ -7,14 +7,15 @@
  *
  * The upstream `cfft` core is double-precision, 1-D, and transforms
  * in-place on an interleaved double[2*n] (re,im,...).  This wrapper adds
- * the three things doppler's API needs on top of it:
+ * the two things doppler's API needs on top of it:
  *
  *   1. out-of-place execution        — memcpy in -> out, transform out.
- *   2. single-precision (cf32) paths — promote float->double, transform,
- *                                       demote double->float.
- *   3. 2-D transforms                — row passes (contiguous) followed by
- *                                       column passes (gather/scatter), since
- *                                       the core is 1-D only.
+ *   2. single-precision (cf32) paths — pffft in float where it takes the
+ *                                       length, else promote float->double,
+ *                                       transform, demote double->float.
+ *
+ * It is 1-D only: a 2-D transform is fft2d_core.c's two passes of
+ * dp_fft_execute_many_*() over these plans.
  *
  * Scratch buffers live in the plan and are sized at create time.  An
  * instance is therefore single-threaded (matching fft_core.h, which
@@ -37,35 +38,25 @@
 struct pocketfft_plan
 {
   int    sign; /* -1 forward (e^-i), +1 inverse; unnormalised. */
-  size_t n, ny, nx;
-  int    is2d;
+  size_t n;
 
-  cfft_plan row; /* length nx for 2-D, length n for 1-D. */
-  cfft_plan col; /* length ny for 2-D; NULL for 1-D.      */
-
-  int use_transpose; /* 2-D: 1 ⇒ transpose pass, 0 ⇒ column gather/scatter. */
+  cfft_plan row; /* the length-n plan */
 
   /* Pre-allocated scratch (interleaved doubles), sized at create:
-   *   1-D : promote    = 2*n         (cf32 promote/demote)
-   *   2-D : rowscratch = 2*nx        (cf32 fallback per-row promote/demote)
-   *   2-D : colscratch = 2*ny        (cf32 fallback col gather; cf64 !pow2)
-   *   2-D transpose    : tbuf        = 2*ny*nx (cf64 pow2 transposed copy)  */
+   * promote = 2*n, the cf32 promote/demote. */
   double *promote;
-  double *rowscratch;
-  double *colscratch;
-  double *tbuf;
 
   /* Native-float SIMD path (PFFFT) for the cf32/integer-IQ executes, used when
    * the size is PFFFT-friendly (see pffft_cf32_ok).  NULL ⇒ fall back to the
-   * promote-to-double pocketfft path above.  pf is the 1-D plan; pf_row/pf_col
-   * the 2-D per-axis plans.  fa/fb are 16-byte-aligned interleaved-float work
-   * buffers (2*N each); fw is the PFFFT per-call work buffer (2*max-dim). */
-  PFFFT_Setup *pf, *pf_row, *pf_col;
+   * promote-to-double pocketfft path above.  fa/fb are 16-byte-aligned
+   * interleaved-float work buffers (2*n each); fw is the PFFFT per-call work
+   * buffer (2*n). */
+  PFFFT_Setup *pf;
   float       *fa, *fb, *fw;
 
   /* Four 1-D cf32 transforms at once, in float (#3746 item 8): `row`'s
    * factors and twiddles, built over four-float vectors by the vendored
-   * pocketfft.  NULL for a 2-D plan, a Bluestein length, a compiler
+   * pocketfft.  NULL for a Bluestein length, a compiler
    * without the vector extension, or a refused allocation. */
   cfft4_plan row4;
 };
@@ -88,17 +79,6 @@ pffft_cf32_ok (size_t n)
   return m == 1;
 }
 
-/* A power-of-two column stride (nx) is the worst case for the strided column
- * pass: consecutive column elements land in conflicting cache sets, so the
- * gather/scatter thrashes.  For those (the common FFT sizes) we instead make
- * both passes contiguous via a blocked transpose; for other strides the gather
- * is already fine and the double transpose would only add overhead. */
-static int
-is_pow2 (size_t n)
-{
-  return n != 0 && (n & (n - 1)) == 0;
-}
-
 /* Free any partially-set-up PFFFT state and clear the fields, so execute falls
  * back to the pocketfft path. */
 static void
@@ -106,17 +86,13 @@ pffft_clear (pocketfft_plan *p)
 {
   if (p->pf)
     pffft_destroy_setup (p->pf);
-  if (p->pf_row)
-    pffft_destroy_setup (p->pf_row);
-  if (p->pf_col)
-    pffft_destroy_setup (p->pf_col);
   if (p->fa)
     pffft_aligned_free (p->fa);
   if (p->fb)
     pffft_aligned_free (p->fb);
   if (p->fw)
     pffft_aligned_free (p->fw);
-  p->pf = p->pf_row = p->pf_col = NULL;
+  p->pf = NULL;
   p->fa = p->fb = p->fw = NULL;
 }
 
@@ -127,34 +103,14 @@ pffft_clear (pocketfft_plan *p)
 static void
 pffft_try_setup (pocketfft_plan *p)
 {
-  size_t data, work; /* complex element counts */
-  if (!p->is2d)
-    {
-      if (!pffft_cf32_ok (p->n))
-        return;
-      p->pf = pffft_new_setup ((int)p->n, PFFFT_COMPLEX);
-      if (!p->pf)
-        return;
-      data = p->n;
-      work = p->n;
-    }
-  else
-    {
-      if (!pffft_cf32_ok (p->nx) || !pffft_cf32_ok (p->ny))
-        return;
-      p->pf_row = pffft_new_setup ((int)p->nx, PFFFT_COMPLEX);
-      p->pf_col = pffft_new_setup ((int)p->ny, PFFFT_COMPLEX);
-      if (!p->pf_row || !p->pf_col)
-        {
-          pffft_clear (p);
-          return;
-        }
-      data = p->ny * p->nx;
-      work = p->nx > p->ny ? p->nx : p->ny;
-    }
-  p->fa = (float *)pffft_aligned_malloc (sizeof (float) * 2 * data);
-  p->fb = (float *)pffft_aligned_malloc (sizeof (float) * 2 * data);
-  p->fw = (float *)pffft_aligned_malloc (sizeof (float) * 2 * work);
+  if (!pffft_cf32_ok (p->n))
+    return;
+  p->pf = pffft_new_setup ((int)p->n, PFFFT_COMPLEX);
+  if (!p->pf)
+    return;
+  p->fa = (float *)pffft_aligned_malloc (sizeof (float) * 2 * p->n);
+  p->fb = (float *)pffft_aligned_malloc (sizeof (float) * 2 * p->n);
+  p->fw = (float *)pffft_aligned_malloc (sizeof (float) * 2 * p->n);
   if (!p->fa || !p->fb || !p->fw)
     pffft_clear (p);
 }
@@ -184,7 +140,6 @@ dp_pocketfft_plan_1d (size_t n, int sign)
     return NULL;
   p->n       = n;
   p->sign    = sign;
-  p->is2d    = 0;
   p->row     = make_cfft_plan (n);
   p->promote = (double *)dp_mallocn (dp_size_mul_sat (2, n), sizeof (double));
   if (!p->row || !p->promote)
@@ -202,38 +157,6 @@ dp_pocketfft_plan_1d (size_t n, int sign)
   return p;
 }
 
-pocketfft_plan *
-dp_pocketfft_plan_2d (size_t ny, size_t nx, int sign)
-{
-  if (!plan_len_ok (ny) || !plan_len_ok (nx))
-    return NULL;
-  pocketfft_plan *p = (pocketfft_plan *)calloc (1, sizeof (*p));
-  if (!p)
-    return NULL;
-  p->ny            = ny;
-  p->nx            = nx;
-  p->sign          = sign;
-  p->is2d          = 1;
-  p->use_transpose = is_pow2 (nx);
-  p->row           = make_cfft_plan (nx);
-  p->col           = make_cfft_plan (ny);
-  p->rowscratch
-      = (double *)dp_mallocn (dp_size_mul_sat (2, nx), sizeof (double));
-  p->colscratch
-      = (double *)dp_mallocn (dp_size_mul_sat (2, ny), sizeof (double));
-  if (p->use_transpose)
-    p->tbuf = (double *)dp_mallocn (
-        dp_size_mul_sat (dp_size_mul_sat (2, ny), nx), sizeof (double));
-  if (!p->row || !p->col || !p->rowscratch || !p->colscratch
-      || (p->use_transpose && !p->tbuf))
-    {
-      dp_pocketfft_destroy_plan (p);
-      return NULL;
-    }
-  pffft_try_setup (p); /* non-fatal native-float fast path for cf32 */
-  return p;
-}
-
 void
 dp_pocketfft_destroy_plan (pocketfft_plan *p)
 {
@@ -241,54 +164,10 @@ dp_pocketfft_destroy_plan (pocketfft_plan *p)
     return;
   if (p->row)
     destroy_cfft_plan (p->row);
-  if (p->col)
-    destroy_cfft_plan (p->col);
   destroy_cfft4_plan (p->row4);
   free (p->promote);
-  free (p->rowscratch);
-  free (p->colscratch);
-  free (p->tbuf);
   pffft_clear (p);
   free (p);
-}
-
-/* Blocked complex transpose: t[j,i] = s[i,j] for an src*[ny][nx] ->
- * dst*[nx][ny] (interleaved doubles).  Cache-blocked so neither side strides
- * badly. */
-#define DP_TBLK 16
-static void
-transpose_cplx (const double *s, double *t, size_t ny, size_t nx)
-{
-  for (size_t i0 = 0; i0 < ny; i0 += DP_TBLK)
-    for (size_t j0 = 0; j0 < nx; j0 += DP_TBLK)
-      {
-        size_t imax = i0 + DP_TBLK < ny ? i0 + DP_TBLK : ny;
-        size_t jmax = j0 + DP_TBLK < nx ? j0 + DP_TBLK : nx;
-        for (size_t i = i0; i < imax; i++)
-          for (size_t j = j0; j < jmax; j++)
-            {
-              t[2 * (j * ny + i)]     = s[2 * (i * nx + j)];
-              t[2 * (j * ny + i) + 1] = s[2 * (i * nx + j) + 1];
-            }
-      }
-}
-
-/* Float twin of transpose_cplx, for the PFFFT 2-D path. */
-static void
-transpose_cplx_f (const float *s, float *t, size_t ny, size_t nx)
-{
-  for (size_t i0 = 0; i0 < ny; i0 += DP_TBLK)
-    for (size_t j0 = 0; j0 < nx; j0 += DP_TBLK)
-      {
-        size_t imax = i0 + DP_TBLK < ny ? i0 + DP_TBLK : ny;
-        size_t jmax = j0 + DP_TBLK < nx ? j0 + DP_TBLK : nx;
-        for (size_t i = i0; i < imax; i++)
-          for (size_t j = j0; j < jmax; j++)
-            {
-              t[2 * (j * ny + i)]     = s[2 * (i * nx + j)];
-              t[2 * (j * ny + i) + 1] = s[2 * (i * nx + j) + 1];
-            }
-      }
 }
 
 /* ----------------------------------------------------------------------
@@ -458,117 +337,4 @@ void
 dp_pocketfft_execute_1d_ci8 (pocketfft_plan *p, const void *in, void *out)
 {
   exec_1d_int (p, in, out, 1);
-}
-
-/* ----------------------------------------------------------------------
- * 2-D execute (row passes, then column passes)
- * -------------------------------------------------------------------- */
-
-/* Transform an interleaved double[2*ny*nx] array in place: FFT every row
- * (contiguous), then every column.  The column pass is the only choice point —
- * see is_pow2()/use_transpose: for a power-of-two column stride we transpose
- * so the column FFTs run on contiguous data (avoiding cache-conflict thrash);
- * otherwise we gather each column through colscratch. */
-static void
-xform_2d (pocketfft_plan *p, double *d)
-{
-  size_t ny = p->ny, nx = p->nx;
-
-  for (size_t r = 0; r < ny; ++r)
-    xform (p->row, p->sign, d + 2 * r * nx);
-
-  if (p->use_transpose)
-    {
-      double *t = p->tbuf;
-      transpose_cplx (d, t, ny, nx);  /* d[ny][nx] -> t[nx][ny]            */
-      for (size_t r = 0; r < nx; ++r) /* each t-row is an original column */
-        xform (p->col, p->sign, t + 2 * r * ny);
-      transpose_cplx (t, d, nx, ny); /* t[nx][ny] -> d[ny][nx]            */
-      return;
-    }
-
-  for (size_t c = 0; c < nx; ++c)
-    {
-      double *col = p->colscratch;
-      for (size_t r = 0; r < ny; ++r)
-        {
-          col[2 * r]     = d[2 * (r * nx + c)];
-          col[2 * r + 1] = d[2 * (r * nx + c) + 1];
-        }
-      xform (p->col, p->sign, col);
-      for (size_t r = 0; r < ny; ++r)
-        {
-          d[2 * (r * nx + c)]     = col[2 * r];
-          d[2 * (r * nx + c) + 1] = col[2 * r + 1];
-        }
-    }
-}
-
-void
-dp_pocketfft_execute_2d (pocketfft_plan *p, const void *in, void *out)
-{
-  size_t total = p->ny * p->nx;
-  if (in != out)
-    memcpy (out, in, sizeof (double _Complex) * total);
-  xform_2d (p, (double *)out);
-}
-
-void
-dp_pocketfft_execute_2d_cf32 (pocketfft_plan *p, const void *in, void *out)
-{
-  size_t ny = p->ny, nx = p->nx, total = ny * nx;
-
-  /* Native-float SIMD fast path: rows via pf_row, float transpose, cols via
-   * pf_col, transpose back.  fa/fb are 16-byte-aligned; per-row sub-pointers
-   * stay aligned because nx and ny are multiples of 16 (pffft_cf32_ok). */
-  if (p->pf_row && p->pf_col)
-    {
-      float            *a = p->fa, *b = p->fb;
-      pffft_direction_t dir = pf_dir (p->sign);
-      memcpy (a, in, sizeof (float _Complex) * total);
-      for (size_t r = 0; r < ny; ++r)
-        pffft_transform_ordered (p->pf_row, a + 2 * r * nx, b + 2 * r * nx,
-                                 p->fw, dir);
-      transpose_cplx_f (b, a, ny, nx); /* b[ny][nx] -> a[nx][ny] */
-      for (size_t r = 0; r < nx; ++r)
-        pffft_transform_ordered (p->pf_col, a + 2 * r * ny, b + 2 * r * ny,
-                                 p->fw, dir);
-      transpose_cplx_f (b, (float *)out, nx,
-                        ny); /* b[nx][ny] -> out[ny][nx] */
-      return;
-    }
-
-  /* Fallback: row-by-row promote+transform+demote, then column gather/scatter.
-   * rowscratch (2*nx) and colscratch (2*ny) are tiny — both fit in L1.
-   * This avoids the O(ny*nx) promote buffer and the cache thrash it caused. */
-  if (in != out)
-    memcpy (out, in, sizeof (float _Complex) * total);
-  float _Complex *fout = (float _Complex *)out;
-
-  double *rb = p->rowscratch;
-  for (size_t r = 0; r < ny; ++r)
-    {
-      float _Complex *row = fout + r * nx;
-      for (size_t c = 0; c < nx; ++c)
-        {
-          rb[2 * c]     = (double)crealf (row[c]);
-          rb[2 * c + 1] = (double)cimagf (row[c]);
-        }
-      xform (p->row, p->sign, rb);
-      for (size_t c = 0; c < nx; ++c)
-        row[c] = (float)rb[2 * c] + (float)rb[2 * c + 1] * I;
-    }
-
-  double *col = p->colscratch;
-  for (size_t c = 0; c < nx; ++c)
-    {
-      for (size_t r = 0; r < ny; ++r)
-        {
-          col[2 * r]     = (double)crealf (fout[r * nx + c]);
-          col[2 * r + 1] = (double)cimagf (fout[r * nx + c]);
-        }
-      xform (p->col, p->sign, col);
-      for (size_t r = 0; r < ny; ++r)
-        fout[r * nx + c] = (float)col[2 * r] + (float)col[2 * r + 1] * I;
-    }
 }

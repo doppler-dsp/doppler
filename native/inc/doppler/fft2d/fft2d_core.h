@@ -1,10 +1,15 @@
 /**
  * @file fft2d_core.h
- * @brief Per-instance 2-D FFT using pocketfft directly.
+ * @brief Per-instance 2-D FFT: the rows, then the columns.
  *
- * Holds two pocketfft plans — one CF64, one CF32 — for an ny × nx row-major
- * transform.  Input and output arrays are flat buffers of length ny*nx;
- * the Python wrapper class reshapes them.  nthreads is accepted for API
+ * A 2-D DFT is separable, so it is computed as two passes of 1-D
+ * transforms through dp_fft_execute_many_cf32() / _cf64(): the ny rows of
+ * length nx into a grid-sized work buffer, then the nx columns of length
+ * ny from there into the caller's output.  Each pass is the 1-D engine's
+ * own batched path (pffft, the float lanes, or pocketfft one at a time),
+ * so the 2-D transform is held to the 1-D error bound, twice.  Input and
+ * output arrays are flat row-major buffers of length ny*nx; the Python
+ * wrapper class reshapes them.  nthreads is accepted for API
  * compatibility but ignored.
  *
  * Lifecycle:
@@ -19,7 +24,7 @@
 #define DP_FFT2D_CORE_H
 
 #include "doppler/clib_common.h"
-#include "doppler/pocketfft/pocketfft.h"
+#include "doppler/fft/fft_core.h"
 
 #ifdef __cplusplus
 extern "C"
@@ -27,32 +32,36 @@ extern "C"
 #endif
 
   /**
-   * @brief 2-D FFT engine state: two fixed ny x nx plans plus scratch.
+   * @brief 2-D FFT engine state: a row and a column 1-D engine plus scratch.
    *
    * Every field is set by dp_fft2d_create() and immutable afterward,
-   * except the lazily allocated @c work_trunc.  Allocate with
+   * except the lazily allocated @c work and @c work_trunc.  Allocate with
    * dp_fft2d_create(); free with dp_fft2d_destroy().
    */
   typedef struct
   {
-    pocketfft_plan *plan_f64; /**< CF64 2-D plan. */
-    pocketfft_plan *plan_f32; /**< CF32 2-D plan. */
-    size_t ny;                /**< Row count.     */
-    size_t nx;                /**< Column count.  */
-    int sign;                 /**< -1 forward, +1 inverse. */
-    /** Scratch for a short `out`.  A pocketfft 2-D plan is fixed at
-     *  ny*nx and writes the whole surface, so it cannot be pointed at a
-     *  smaller buffer; a truncating call transforms here and copies the
-     *  prefix.  Sized for the widest element (CF64) so one buffer serves
-     *  both plans, and allocated lazily -- max_out is ny*nx on every
-     *  sized call, which is everything the Python binding does. */
+    dp_fft_state_t *row; /**< Length-nx engine for the row pass.    */
+    dp_fft_state_t *col; /**< Length-ny engine for the column pass. */
+    size_t ny;           /**< Row count.     */
+    size_t nx;           /**< Column count.  */
+    int sign;            /**< -1 forward, +1 inverse. */
+    /** The grid between the two passes: the row pass writes it and the
+     *  column pass reads it, because dp_fft_execute_many_*() never writes
+     *  over its own input.  Sized for the widest element (CF64) so one
+     *  buffer serves both types, and allocated by the first execute. */
+    double _Complex *work;
+    /** Scratch for a short `out`: a truncating call runs the column pass
+     *  into it and copies the prefix.  Allocated lazily -- max_out is
+     *  ny*nx on every sized call, which is everything the Python binding
+     *  does. */
     double _Complex *work_trunc;
   } dp_fft2d_state_t;
 
   /**
    * @brief Allocate a reusable 2-D FFT engine for a fixed ny×nx grid.
-   * Two pocketfft 2-D plans are built at construction time — one CF64, one
-   * CF32.  All execute calls accept and return flat row-major arrays of
+   * A length-nx and a length-ny 1-D engine (dp_fft_create()) are built at
+   * construction time; the grid between their passes is allocated by the
+   * first execute.  All execute calls accept and return flat row-major arrays of
    * length ny*nx; the Python layer may reshape them with .reshape(ny, nx).
    * @p nthreads is accepted for API parity but ignored.
    * Threads: the execute calls release the Python GIL, so independent
@@ -104,6 +113,16 @@ extern "C"
    * @p in is a flat row-major CF64 array of length ny*nx.  The output is
    * written to the caller-supplied @p out buffer (also ny*nx); the two must
    * not alias.  The transform is unnormalised.
+   *
+   * Accuracy, not bits: each bin is within (B(nx) + B(ny)) u sum |x| of the
+   * exact 2-D DFT, the sum over the whole grid, u the unit roundoff (2^-24
+   * for CF32, 2^-53 for CF64) and B the 1-D bound dp_fft_execute_many_cf32()
+   * states.  The rows leave each bin within B(nx) u of its row's sum; the
+   * columns add B(ny) u of their input's sum and carry the row errors
+   * through a DFT, whose output is at most the sum of its input
+   * (docs/design/fft-many-simd.md, first order like B).  B(1024) +
+   * B(1024) = 112; 90 x 2046 gives 98 + 64 = 162.  The last bits differ
+   * from releases before the separable form, and between platforms.
    *
    * @param state  Allocated FFT2D engine (non-NULL).
    * @param in     Flat row-major CF64 input, length ny*nx.
@@ -180,9 +199,10 @@ extern "C"
   size_t dp_fft2d_execute_inplace_cf64_max_out (dp_fft2d_state_t *state);
 
   /**
-   * @brief Copy @p in into @p out, then transform @p out in-place (CF64 2-D).
-   * The ny*nx CF64 samples from @p in are first memcpy'd to @p out; the 2-D
-   * DFT is then applied to @p out in-place.  @p in is left unmodified.
+   * @brief 2-D DFT of @p in into @p out (CF64).
+   * @p out receives the 2-D DFT of the ny*nx CF64 samples of @p in, which
+   * is left unmodified: the same result as dp_fft2d_execute_cf64(), kept
+   * for callers written against the copy-then-transform form.
    * Useful when the caller owns @p out and wants to preserve @p in.
    *
    * @param state  Allocated FFT2D engine (non-NULL).
@@ -218,9 +238,9 @@ extern "C"
   size_t dp_fft2d_execute_inplace_cf32_max_out (dp_fft2d_state_t *state);
 
   /**
-   * @brief Copy @p in into @p out, then transform @p out in-place (CF32 2-D).
-   * Single-precision variant of dp_fft2d_execute_inplace_cf64().  Copies
-   * ny*nx CF32 samples then applies the CF32 2-D pocketfft plan to @p out.
+   * @brief 2-D DFT of @p in into @p out (CF32).
+   * Single-precision variant of dp_fft2d_execute_inplace_cf64(): @p out
+   * receives the same result as dp_fft2d_execute_cf32().
    *
    * @param state  Allocated FFT2D engine (non-NULL).
    * @param in     Source, ny*nx CF32 flat row-major; not modified.

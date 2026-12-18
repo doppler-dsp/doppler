@@ -256,6 +256,52 @@ Two alternatives were measured against it and set aside:
     that links it, in a project that states a C compiler is all it
     needs.
 
+## FFT2D: the rows, then the columns
+
+`FFT2D` is two passes of `execute_many` (#3746 item 6): the ny rows of
+length nx into a grid-sized work buffer, then the nx columns of length ny
+from there into the output. Each pass takes its own length's route, so a
+grid with one awkward axis gets the lanes on that axis and pffft on the
+other. pocketfft's own 2-D plan, with its transpose and column gather, is
+deleted, and its three entry points with it.
+
+**Accuracy.** The row pass leaves each row bin within B(nx) u S_r of the
+exact row DFT, S_r the row's sum |x|. The column pass computes a DFT of
+those rounded rows, within B(ny) u of their column's sum, and that sum is
+at most S + O(u S), S the whole grid's sum |x|, because a DFT bin is at
+most the sum of its input. The row errors themselves pass through the
+column DFT, whose output is at most the sum of its input: at most
+B(nx) u S. So to first order, like B, each 2-D bin is within
+(B(nx) + B(ny)) u S of the exact 2-D DFT. `test_fft2d_core` holds every
+execute, CF32 and CF64, both signs, to it on shapes that put each axis
+on each route (pffft 48 and 64, the lanes 40 and 90, Bluestein 1021),
+against a separable long-double reference, and pins the measured margin.
+
+**Speed.** At c4229d8c3, the commit before the switch, `bench_fft2d_core`
+timed the old 2-D plan against the two passes on one thread, interleaved
+round by round, on top of the lanes.
+Each row's minimum over five runs, aarch64 (GCC 15.2); the ratio is the
+old time over the new, so above 1 the two passes are faster, and the
+spread is the row's worst max/min across the five runs:
+
+| ny x nx   | cf32 | cf32 inverse | cf64  | spread |
+| --------- | ---- | ------------ | ----- | ------ |
+| 512x512   | 1.19 | 1.22         | 1.11  | 1.026  |
+| 1024x1024 | 1.32 | 1.33         | 1.17  | 1.019  |
+| 128x1024  | 1.42 | 1.30         | 1.37  | 1.037  |
+| 64x800    | 1.19 | 1.10         | 0.983 | 1.084  |
+| 1024x128  | 1.18 | 1.18         | 1.18  | 1.028  |
+| 4096x128  | 1.25 | 1.18         | 1.03  | 1.031  |
+| 128x4096  | 1.48 | 1.46         | 1.22  | 1.061  |
+| 90x1024   | 2.32 | 2.37         | 1.34  | 1.027  |
+| 90x2046   | 1.86 | 1.89         | 0.991 | 1.038  |
+| 2046x90   | 2.03 | 2.04         | 1.008 | 1.034  |
+
+CF32 is faster at every shape, most where an axis is awkward. CF64 reads
+slower at two shapes, 64 x 800 (0.983) and 90 x 2046 (0.991), both inside
+their row's spread, so FFT2D takes the two passes at every shape with no
+length test.
+
 ## x86-64
 
 | ISA          | measured?                                                                                                                                                                            |

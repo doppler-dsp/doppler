@@ -114,9 +114,14 @@ print(tuple(int(i) for i in peak))
 (1, 3)
 ```
 
+`FFT2D` is itself two `execute_many` passes, the rows and then the
+columns, so it runs as fast as each axis's length allows and is held to
+the sum of the two 1-D bounds: each bin within `(B(nx) + B(ny)) u sum|x|`
+of the exact 2-D DFT, `B(nx) + B(ny) = 112` at 1024 x 1024.
+
 When only some rows or columns are wanted, or each axis has its own
-length or weights, two `execute_many` calls do the separable transform
-instead, as the band of columns above does.
+length or weights, call the two `execute_many` passes yourself, as the
+band of columns above does.
 
 ## Reference
 

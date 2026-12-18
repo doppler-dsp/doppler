@@ -13,20 +13,13 @@ extern "C"
   /* Create 1D plan */
   pocketfft_plan *dp_pocketfft_plan_1d (size_t n, int sign);
 
-  /* Create 2D plan */
-  pocketfft_plan *dp_pocketfft_plan_2d (size_t ny, size_t nx, int sign);
-
   /*
-   * Execute 1D/2D.  in/out must point to an array of interleaved double
+   * Execute 1D.  in/out must point to an array of interleaved double
    * pairs (real, imag) — i.e. double _Complex[] in C, std::complex<double>[]
    * in C++.  Using void* keeps the header valid in both languages.
    */
   void dp_pocketfft_execute_1d (pocketfft_plan *p, const void *in, void *out);
   void dp_pocketfft_execute_1d_cf32 (pocketfft_plan *p, const void *in,
-                                  void *out);
-
-  void dp_pocketfft_execute_2d (pocketfft_plan *p, const void *in, void *out);
-  void dp_pocketfft_execute_2d_cf32 (pocketfft_plan *p, const void *in,
                                   void *out);
 
   /*

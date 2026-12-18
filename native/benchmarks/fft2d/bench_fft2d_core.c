@@ -53,17 +53,13 @@ static const char *kind_name[N_KIND] = { "cf32", "cf64", "inplace_cf32" };
 
 #define N_CFG (N_SHAPE * N_KIND)
 
-/* Today's 2-D path against the separable one: the rows by one
-   dp_fft_execute_many call, then the columns by another, through an
-   ny*nx scratch (execute_many's output may not overlap its input).
-   That is what an nthreads=1 FFT2D built on execute_many would run, so
-   these rows decide whether it may replace today's path (#3746 item 6).
-   The shapes: square, the refinement's Stage-2 grid 128 x 1024 and its
-   unpadded 64 x 800, tall and wide, one dimension awkward (90 x 1024,
-   where today's pffft path needs both), both awkward (90 x 2046 and
-   2046 x 90).  Every shape and variant interleaves round by round, as
-   above.  An in-place separable call is the same two calls, so the
-   in-place rows are today's path only. */
+/* FFT2D over the shapes that decided it is the rows then the columns
+   (#3746 item 6, docs/design/fft-many-simd.md): square, the refinement's
+   Stage-2 grid 128 x 1024 and its unpadded 64 x 800, tall and wide, one
+   dimension awkward (90 x 1024) and both (90 x 2046 and 2046 x 90).  An
+   awkward length takes the float lanes on its own axis, so these rows
+   move with them.  Every shape and variant interleaves round by round, as
+   above. */
 static const size_t sep_ny[]
     = { 512, 1024, 128, 64, 1024, 4096, 128, 90, 90, 2046 };
 static const size_t sep_nx[]
@@ -76,16 +72,11 @@ enum
   SEP_2D_CF32_INV,
   SEP_2D_CF64,
   SEP_2D_INPLACE,
-  SEP_MANY_CF32,
-  SEP_MANY_CF32_INV,
-  SEP_MANY_CF64,
   N_SEP_KIND
 };
 static const char *sep_name[N_SEP_KIND]
-    = { "execute_cf32",   "execute_cf32_inverse",
-        "execute_cf64",   "execute_inplace_cf32",
-        "separable_cf32", "separable_cf32_inverse",
-        "separable_cf64" };
+    = { "execute_cf32", "execute_cf32_inverse", "execute_cf64",
+        "execute_inplace_cf32" };
 
 static void
 bench_separable (jm_bench_t *b)
@@ -98,11 +89,9 @@ bench_separable (jm_bench_t *b)
       most = sep_ny[s] * sep_nx[s];
   float _Complex  *x32 = malloc (most * sizeof *x32);
   float _Complex  *y32 = malloc (most * sizeof *y32);
-  float _Complex  *w32 = malloc (most * sizeof *w32);
   double _Complex *x64 = malloc (most * sizeof *x64);
   double _Complex *y64 = malloc (most * sizeof *y64);
-  double _Complex *w64 = malloc (most * sizeof *w64);
-  if (!x32 || !y32 || !w32 || !x64 || !y64 || !w64)
+  if (!x32 || !y32 || !x64 || !y64)
     exit (1);
   for (size_t i = 0; i < most; i++)
     {
@@ -110,25 +99,19 @@ bench_separable (jm_bench_t *b)
       x32[i] = (float _Complex)x64[i];
     }
   dp_fft2d_state_t *pf[N_SEP], *pi[N_SEP];
-  dp_fft_state_t   *rf[N_SEP], *cf[N_SEP], *ri[N_SEP], *ci[N_SEP];
   for (size_t s = 0; s < N_SEP; s++)
     {
       pf[s] = dp_fft2d_create (sep_ny[s], sep_nx[s], FFT_FORWARD, 1);
       pi[s] = dp_fft2d_create (sep_ny[s], sep_nx[s], -FFT_FORWARD, 1);
-      rf[s] = dp_fft_create (sep_nx[s], FFT_FORWARD, 1);
-      cf[s] = dp_fft_create (sep_ny[s], FFT_FORWARD, 1);
-      ri[s] = dp_fft_create (sep_nx[s], -FFT_FORWARD, 1);
-      ci[s] = dp_fft_create (sep_ny[s], -FFT_FORWARD, 1);
-      if (!pf[s] || !pi[s] || !rf[s] || !cf[s] || !ri[s] || !ci[s])
+      if (!pf[s] || !pi[s])
         exit (1);
     }
   for (int r = 0; r < SEP_IT; r++)
     for (size_t s = 0; s < N_SEP; s++)
       for (int k = 0; k < N_SEP_KIND; k++)
         {
-          const size_t    ny = sep_ny[s], nx = sep_nx[s], n = ny * nx;
-          const ptrdiff_t X  = (ptrdiff_t)nx;
-          uint64_t        t0 = jm_bench_now_ns ();
+          const size_t n  = sep_ny[s] * sep_nx[s];
+          uint64_t     t0 = jm_bench_now_ns ();
           switch (k)
             {
             case SEP_2D_CF32:
@@ -140,72 +123,29 @@ bench_separable (jm_bench_t *b)
             case SEP_2D_CF64:
               dp_fft2d_execute_cf64 (pf[s], x64, n, y64, n);
               break;
-            case SEP_2D_INPLACE:
-              dp_fft2d_execute_inplace_cf32 (pf[s], x32, n, y32, n);
-              break;
-            case SEP_MANY_CF32:
-            case SEP_MANY_CF32_INV:
-              {
-                dp_fft_state_t *fr = k == SEP_MANY_CF32 ? rf[s] : ri[s];
-                dp_fft_state_t *fc = k == SEP_MANY_CF32 ? cf[s] : ci[s];
-                dp_fft_execute_many_cf32 (fr, x32, nx, ny, 1, X, NULL, w32, 1,
-                                          X, n);
-                dp_fft_execute_many_cf32 (fc, w32, ny, nx, X, 1, NULL, y32, X,
-                                          1, n);
-              }
-              break;
-            case SEP_MANY_CF64:
-              dp_fft_execute_many_cf64 (rf[s], x64, nx, ny, 1, X, NULL, w64, 1,
-                                        X, n);
-              dp_fft_execute_many_cf64 (cf[s], w64, ny, nx, X, 1, NULL, y64, X,
-                                        1, n);
-              break;
             default:
+              dp_fft2d_execute_inplace_cf32 (pf[s], x32, n, y32, n);
               break;
             }
           t[s][k][r] = jm_bench_elapsed_sec (t0, jm_bench_now_ns ());
         }
-  printf ("\n  today's fft2d against the separable path (ns/bin; ratio > 1"
-          " means separable is faster):\n"
-          "    %-10s %8s %8s %6s %8s %8s %6s %8s %8s %6s %8s\n",
-          "ny x nx", "cf32", "sep", "x", "inv", "sep", "x", "cf64", "sep", "x",
-          "inplace");
   for (size_t s = 0; s < N_SEP; s++)
-    {
-      const size_t n = sep_ny[s] * sep_nx[s];
-      double       ns[N_SEP_KIND];
-      for (int k = 0; k < N_SEP_KIND; k++)
-        {
-          (void)snprintf (name, sizeof name, "%s[%zux%zu]", sep_name[k],
-                          sep_ny[s], sep_nx[s]);
-          dp_bench_record (b, name, t[s][k], SEP_IT, n, "bin");
-          ns[k] = dp_bench_min (t[s][k], SEP_IT) / (double)n * 1e9;
-        }
-      (void)snprintf (name, sizeof name, "%zux%zu", sep_ny[s], sep_nx[s]);
-      printf ("    %-10s %8.3f %8.3f %6.3f %8.3f %8.3f %6.3f %8.3f %8.3f "
-              "%6.3f %8.3f\n",
-              name, ns[SEP_2D_CF32], ns[SEP_MANY_CF32],
-              ns[SEP_2D_CF32] / ns[SEP_MANY_CF32], ns[SEP_2D_CF32_INV],
-              ns[SEP_MANY_CF32_INV],
-              ns[SEP_2D_CF32_INV] / ns[SEP_MANY_CF32_INV], ns[SEP_2D_CF64],
-              ns[SEP_MANY_CF64], ns[SEP_2D_CF64] / ns[SEP_MANY_CF64],
-              ns[SEP_2D_INPLACE]);
-    }
+    for (int k = 0; k < N_SEP_KIND; k++)
+      {
+        (void)snprintf (name, sizeof name, "%s[%zux%zu]", sep_name[k],
+                        sep_ny[s], sep_nx[s]);
+        dp_bench_record (b, name, t[s][k], SEP_IT, sep_ny[s] * sep_nx[s],
+                         "bin");
+      }
   for (size_t s = 0; s < N_SEP; s++)
     {
       dp_fft2d_destroy (pf[s]);
       dp_fft2d_destroy (pi[s]);
-      dp_fft_destroy (rf[s]);
-      dp_fft_destroy (cf[s]);
-      dp_fft_destroy (ri[s]);
-      dp_fft_destroy (ci[s]);
     }
   free (x32);
   free (y32);
-  free (w32);
   free (x64);
   free (y64);
-  free (w64);
 }
 
 int

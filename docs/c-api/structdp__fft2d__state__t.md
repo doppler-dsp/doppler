@@ -8,7 +8,7 @@
 
 
 
-_2-D FFT engine state: two fixed ny x nx plans plus scratch._ [More...](#detailed-description)
+_2-D FFT engine state: a row and a column 1-D engine plus scratch._ [More...](#detailed-description)
 
 * `#include <fft2d_core.h>`
 
@@ -36,11 +36,12 @@ _2-D FFT engine state: two fixed ny x nx plans plus scratch._ [More...](#detaile
 
 | Type | Name |
 | ---: | :--- |
+|  [**dp\_fft\_state\_t**](structdp__fft__state__t.md) \* | [**col**](#variable-col)  <br> |
 |  size\_t | [**nx**](#variable-nx)  <br> |
 |  size\_t | [**ny**](#variable-ny)  <br> |
-|  pocketfft\_plan \* | [**plan\_f32**](#variable-plan_f32)  <br> |
-|  pocketfft\_plan \* | [**plan\_f64**](#variable-plan_f64)  <br> |
+|  [**dp\_fft\_state\_t**](structdp__fft__state__t.md) \* | [**row**](#variable-row)  <br> |
 |  int | [**sign**](#variable-sign)  <br> |
+|  double \_Complex \* | [**work**](#variable-work)  <br> |
 |  double \_Complex \* | [**work\_trunc**](#variable-work_trunc)  <br> |
 
 
@@ -89,12 +90,29 @@ _2-D FFT engine state: two fixed ny x nx plans plus scratch._ [More...](#detaile
 ## Detailed Description
 
 
-Every field is set by [**dp\_fft2d\_create()**](fft2d__core_8h.md#function-dp_fft2d_create) and immutable afterward, except the lazily allocated `work_trunc`. Allocate with [**dp\_fft2d\_create()**](fft2d__core_8h.md#function-dp_fft2d_create); free with [**dp\_fft2d\_destroy()**](fft2d__core_8h.md#function-dp_fft2d_destroy). 
+Every field is set by [**dp\_fft2d\_create()**](fft2d__core_8h.md#function-dp_fft2d_create) and immutable afterward, except the lazily allocated `work` and `work_trunc`. Allocate with [**dp\_fft2d\_create()**](fft2d__core_8h.md#function-dp_fft2d_create); free with [**dp\_fft2d\_destroy()**](fft2d__core_8h.md#function-dp_fft2d_destroy). 
 
 
     
 ## Public Attributes Documentation
 
+
+
+
+### variable col 
+
+```C++
+dp_fft_state_t* dp_fft2d_state_t::col;
+```
+
+
+
+Length-ny engine for the column pass. 
+
+
+        
+
+<hr>
 
 
 
@@ -134,32 +152,16 @@ Row count.
 
 
 
-### variable plan\_f32 
+### variable row 
 
 ```C++
-pocketfft_plan* dp_fft2d_state_t::plan_f32;
+dp_fft_state_t* dp_fft2d_state_t::row;
 ```
 
 
 
-CF32 2-D plan. 
-
-
-        
-
-<hr>
-
-
-
-### variable plan\_f64 
-
-```C++
-pocketfft_plan* dp_fft2d_state_t::plan_f64;
-```
-
-
-
-CF64 2-D plan. 
+Length-nx engine for the row pass. 
+ 
 
 
         
@@ -185,6 +187,23 @@ int dp_fft2d_state_t::sign;
 
 
 
+### variable work 
+
+```C++
+double _Complex* dp_fft2d_state_t::work;
+```
+
+
+
+The grid between the two passes: the row pass writes it and the column pass reads it, because dp\_fft\_execute\_many\_\*() never writes over its own input. Sized for the widest element (CF64) so one buffer serves both types, and allocated by the first execute. 
+
+
+        
+
+<hr>
+
+
+
 ### variable work\_trunc 
 
 ```C++
@@ -193,7 +212,7 @@ double _Complex* dp_fft2d_state_t::work_trunc;
 
 
 
-Scratch for a short `out`. A pocketfft 2-D plan is fixed at ny\*nx and writes the whole surface, so it cannot be pointed at a smaller buffer; a truncating call transforms here and copies the prefix. Sized for the widest element (CF64) so one buffer serves both plans, and allocated lazily  max\_out is ny\*nx on every sized call, which is everything the Python binding does. 
+Scratch for a short `out`: a truncating call runs the column pass into it and copies the prefix. Allocated lazily  max\_out is ny\*nx on every sized call, which is everything the Python binding does. 
 
 
         

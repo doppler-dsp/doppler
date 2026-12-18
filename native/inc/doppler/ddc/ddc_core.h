@@ -124,7 +124,10 @@ extern "C"
    *                   compensator after a CIC stage (dp_RateConverter_create()).
    *                   Without it a CIC plan's channel is flat only to about
    *                   0.1 fs_out: an N = 4 CIC's (sin(pi f)/(pi f))^4 is
-   *                   -3.6 dB at 0.25 fs_out (#1571).  A plan with no CIC
+   *                   -3.6 dB at 0.25 fs_out (#1571).  With it the residual
+   *                   is at most 0.20 dB to 0.25 fs_out; the band and the
+   *                   out-of-band residuals are in dp_ciccompmf().
+   *                   A plan with no CIC
    *                   (halfbands and a Resampler only) is unchanged either
    *                   way.  The compensator is a linear-phase FIR, so it
    *                   adds its centre to dp_ddc_get_group_delay(); `stages`

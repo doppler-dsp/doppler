@@ -110,6 +110,9 @@ void dp_ciccompmf (
 
 
 
+The design is maximally flat at DC and is meant for a band. With the planner's order-4 CIC and 7 taps (DP\_RC\_CIC\_ORDER and DP\_RC\_COMP\_NTAPS in RateConverter\_core.c), \|CIC \* compensator\| is at most 0.20 dB over 0 .. 0.25 fs\_out for every ratio the planner produces (R = 8 .. 2048), where the uncompensated droop is 3.59 to 3.65 dB. Beyond the band the residual grows: at 0.40 fs\_out it is 2.76 to 2.81 dB (uncompensated 9.54 to 9.68 dB), and at 0.50 fs\_out 7.84 to 7.97 dB (uncompensated 15.47 to 15.69 dB). test\_resample\_core.c pins these numbers.
+
+
 
 
 **Parameters:**

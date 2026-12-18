@@ -267,7 +267,7 @@ dp_ddc_state_t * dp_ddc_create (
 
 * `norm_freq` LO frequency in cycles/sample at the input rate. Set to -f\_carrier to shift a carrier at f\_carrier to DC. Any real value is accepted. 
 * `rate` Output rate / input rate. Must be &gt; 0. Values &gt;= 1 are up-sampling; typical use is decimation (0 &lt; rate &lt; 1). 
-* `compensate` Non-zero appends the RateConverter's CIC droop compensator after a CIC stage ([**dp\_RateConverter\_create()**](RateConverter__core_8h.md#function-dp_rateconverter_create)). Without it a CIC plan's channel is flat only to about 0.1 fs\_out: an N = 4 CIC's (sin(pi f)/(pi f))^4 is -3.6 dB at 0.25 fs\_out (#1571). A plan with no CIC (halfbands and a Resampler only) is unchanged either way. The compensator is a linear-phase FIR, so it adds its centre to [**dp\_ddc\_get\_group\_delay()**](ddc__core_8h.md#function-dp_ddc_get_group_delay); `stages` names it, as `CIC(R)+FIR`. Python defaults it to 0. 
+* `compensate` Non-zero appends the RateConverter's CIC droop compensator after a CIC stage ([**dp\_RateConverter\_create()**](RateConverter__core_8h.md#function-dp_rateconverter_create)). Without it a CIC plan's channel is flat only to about 0.1 fs\_out: an N = 4 CIC's (sin(pi f)/(pi f))^4 is -3.6 dB at 0.25 fs\_out (#1571). With it the residual is at most 0.20 dB to 0.25 fs\_out; the band and the out-of-band residuals are in [**dp\_ciccompmf()**](resample__core_8h.md#function-dp_ciccompmf). A plan with no CIC (halfbands and a Resampler only) is unchanged either way. The compensator is a linear-phase FIR, so it adds its centre to [**dp\_ddc\_get\_group\_delay()**](ddc__core_8h.md#function-dp_ddc_get_group_delay); `stages` names it, as `CIC(R)+FIR`. Python defaults it to 0. 
 
 
 

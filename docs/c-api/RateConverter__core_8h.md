@@ -422,7 +422,7 @@ dp_RateConverter_state_t * dp_RateConverter_create (
 
 
 * `rate` Output-to-input sample rate ratio: finite and &gt; 0 ([**dp\_resamp\_rate\_ok()**](resamp__core_8h.md#function-dp_resamp_rate_ok)). 
-* `compensate` Non-zero to append a CIC passband-droop compensating FIR after any CIC stage. 
+* `compensate` Non-zero to append a CIC passband-droop compensating FIR after any CIC stage. Its design band and residual are in [**dp\_ciccompmf()**](resample__core_8h.md#function-dp_ciccompmf). 
 
 
 

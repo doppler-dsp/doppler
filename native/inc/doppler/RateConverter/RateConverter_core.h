@@ -220,7 +220,8 @@ typedef struct
  * @param rate       Output-to-input sample rate ratio: finite and > 0
  *                   (dp_resamp_rate_ok()).
  * @param compensate Non-zero to append a CIC passband-droop compensating
- *                   FIR after any CIC stage.
+ *                   FIR after any CIC stage.  Its design band and residual
+ *                   are in dp_ciccompmf().
  * @return Non-NULL on success, owned by the caller and released with
  *         dp_RateConverter_destroy(); NULL if @p rate is outside
  *         dp_resamp_rate_ok() (NaN included), if no cascade can be planned

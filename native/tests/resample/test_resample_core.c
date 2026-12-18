@@ -140,5 +140,78 @@ main (void)
     }
   }
 
+  /* ── ciccompmf: the design flattens a CIC's droop ────────────────────
+   * The planner pairs a CIC of order 4 (DP_RC_CIC_ORDER in
+   * RateConverter_core.c) with a 7-tap compensator (DP_RC_COMP_NTAPS) at
+   * every ratio it can produce: R = 2^n for n = 3..11, the CIC_R_MAX cap at
+   * 2048. The CIC is its closed form at input frequency f_out / R, with f_out
+   * in cycles per output sample; the compensator is its taps at f_out. The
+   * ideal compensator is the inverse of the CIC, so the residual is the
+   * deviation of CIC * compensator from flat, which is the same thing as the
+   * compensator's distance from the ideal inverse. The header states no band
+   * the design is for. Its taps are maximally flat at DC, and the band pinned
+   * here is 0 .. 0.25 fs_out. Beyond it the residual grows: measured 2.8 dB at
+   * 0.40 fs_out, 8.0 dB at 0.50 (both for every R; not pinned, reported).
+   * Measured worst residual over 0 .. 0.25 fs_out is 0.1995 dB, at the
+   * largest R; the bound is 0.25 dB, one step above it. The uncompensated
+   * droop over the same band is 3.59 dB at R = 8 and 3.65 dB at R >= 64, so
+   * compensation must improve on it at every point of every row.
+   * Sabotage, each red: taps designed for N - 1 (N read as 3), and taps
+   * designed for R / 2 (the design's R dependence). */
+  {
+    static const uint32_t Rs[]  = { 8, 16, 32, 64, 128, 256, 512, 1024, 2048 };
+    static const uint32_t N_CIC = 4, M_COMP = 7;
+    static const double   BAND = 0.25, BOUND_DB = 0.25;
+    double                worst_res = 0, worst_unc = 0;
+
+    for (size_t r = 0; r < sizeof Rs / sizeof *Rs; r++)
+      {
+        const uint32_t R = Rs[r];
+        double         h[7];
+        dp_ciccompmf (h, N_CIC, R, M_COMP);
+        double row_res = 0, row_unc = 0;
+        for (int k = 0; k <= 200; k++)
+          {
+            const double fo     = BAND * (double)k / 200.0;
+            double       cic_db = 0, comp_re = 0, comp_im = 0;
+            if (fo > 0)
+              {
+                const double f = fo / (double)R;
+                cic_db = 20.0 * (double)N_CIC
+                         * log10 (fabs (sin (M_PI * fo)
+                                        / ((double)R * sin (M_PI * f))));
+              }
+            double h0 = 0;
+            for (uint32_t j = 0; j < M_COMP; j++)
+              {
+                comp_re += h[j] * cos (2.0 * M_PI * fo * (double)j);
+                comp_im -= h[j] * sin (2.0 * M_PI * fo * (double)j);
+                h0 += h[j];
+              }
+            const double comp_db
+                = 20.0 * log10 (hypot (comp_re, comp_im) / fabs (h0));
+            const double unc = fabs (cic_db);
+            const double res = fabs (cic_db + comp_db);
+            if (res > row_res)
+              row_res = res;
+            if (unc > row_unc)
+              row_unc = unc;
+            /* At DC both droops are exactly 0, so "better" is only
+               meaningful above it. */
+            if (fo > 0)
+              DP_CHECK (res < unc);
+          }
+        printf ("  R %4u: droop %.3f dB uncompensated, residual worst "
+                "%.4f dB over 0..0.25 fs_out\n",
+                R, row_unc, row_res);
+        worst_res = row_res > worst_res ? row_res : worst_res;
+        worst_unc = row_unc > worst_unc ? row_unc : worst_unc;
+      }
+    printf ("  ciccompmf design: residual worst %.4f dB over 0..0.25 fs_out "
+            "across all R (bound %.2f dB)\n",
+            worst_res, BOUND_DB);
+    DP_CHECK (worst_res <= BOUND_DB);
+  }
+
   DP_TEST_END ("test_resample_core");
 }

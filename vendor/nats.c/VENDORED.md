@@ -14,4 +14,4 @@ Generated from `vendor/components.toml` by `scripts/vendor_notices.py`. Do not e
 
 ## Notes
 
-Built into libdoppler_stream: src/crypto.c. Its TweetNaCl-derived signing code is public domain (TweetNaCl describes itself as a self-contained public-domain C library). Its natsCrypto secure_memzero() has a four-line zeroing loop, marked as derived from libsodium's sodium_memzero (ISC); that is not a substantial portion of libsodium, so no ISC notice is carried. Not built: src/stan/ (NATS Streaming is off, protobuf-c is not linked), TLS and libsodium. Upstream ships no NOTICE file at this revision. The doc/ directory of upstream is not vendored.
+Built into libdoppler_stream: src/crypto.c. The signing code there is taken from TweetNaCl, which describes itself as a self-contained public-domain C library. Function secure_memzero() at crypto.c:467 is marked by upstream nats.c as derived from libsodium's sodium_memzero; libsodium's ISC notice is carried below as an embedded license. Not built: src/stan/ (NATS Streaming is off, so protobuf-c is not linked), TLS and libsodium. Upstream ships no NOTICE file at this revision. The doc/ directory of upstream is not vendored.

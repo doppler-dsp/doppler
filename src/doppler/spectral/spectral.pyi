@@ -337,9 +337,12 @@ class FFT:
         its own strides, so a slice, a column block or a reversed view is not copied
         (a view whose stride is not a whole number of elements is).
 
-        Accuracy, not bits: each bin is within ``4 u sum|x w|`` of ``execute_cf32``
-        on the same sequence, weighted exactly and padded (``u = 2**-24``); the last
-        bits may differ between batch sizes, platforms and releases.
+        Accuracy, not bits: each bin is within ``B(n) u sum|x w|`` of the exact DFT
+        of the sequence, weighted exactly and padded (``u = 2**-24``), ``B(n)`` from
+        the length's factors (``B(1024) = 56``, ``B(2046) = 98``; the formula is in
+        ``fft_core.h``). ``B`` is a guarantee, not an estimate: typically 1 to 4
+        ``u sum|x w|`` is measured. The last bits may differ between batch sizes,
+        platforms and releases.
 
         Parameters
         ----------

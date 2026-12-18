@@ -77,15 +77,13 @@ over the gathered sequences cost 13% of the 256 x 4096 column call; folding the
 multiply into the gather costs 1% to 4% (`many_cols_weighted` against
 `many_cols`).
 
-**Accuracy, not bits.** Each bin is within `4 u sum_j |x_j w_j|` of the
-single transform on the same sequence weighted exactly (`u` the unit
-roundoff). The weighting perturbs each sample by at most `2 u |x_j w_j|`
-and the DFT sums those with unit gain, so the bound is the error the
-weighting can add; the measured worst over every geometry the test sweeps
-is 1.27. The last bits of a bin may differ between gather widths, batch sizes,
-platforms and releases. That leaves room for the next step, a kernel
-that transforms several sequences at once, one per SIMD lane, which would
-not give the single transform's bits.
+**Accuracy, not bits.** Each bin is within `B(n) u sum_j |x_j w_j|` of
+the exact DFT of the sequence weighted exactly (`u` the unit roundoff),
+`B(n)` a sum over the length's radices that
+[fft-many-simd.md](fft-many-simd.md#accuracy) derives. The last bits of a
+bin differ between gather widths, batch sizes, platforms and releases,
+which is what let the CF32 path transform four sequences at once in
+float lanes.
 
 **Refusals touch nothing.** A length of 0 or past `n`, a zero output
 stride, an overflowing extent or a short `max_out` returns `SIZE_MAX`

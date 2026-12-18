@@ -87,15 +87,16 @@ static const char *kind_name[N_KIND]
 /* Per length, ns per bin: one cf32 transform (pffft at a 16-multiple
    5-smooth length, else promoted to double), one cf64 transform (the
    double pocketfft alone), and execute_many over 64 rows and 64 columns.
-   The lengths are the two paths' cases: 90 and 2046 = 2*3*11*31 (#3047)
-   promote; 128, 800, 1024 and 4096 take pffft.  These rows are what
+   The lengths are the paths' cases: 90 and 2046 = 2*3*11*31 (#3047)
+   promote; 128, 800, 1024 and 4096 take pffft; the prime 1021 is a
+   Bluestein length, with no lane plan.  These rows are what
    docs/design/fft-many-simd.md quotes. */
 static void
 bench_lengths (jm_bench_t *b)
 {
   static double t[4][MANY_IT];
   char          name[96];
-  const size_t  ns[] = { 90, 128, 800, 1024, 2046, 4096 };
+  const size_t  ns[] = { 90, 128, 800, 1021, 1024, 2046, 4096 };
   const size_t  C    = 64;
   for (size_t li = 0; li < sizeof ns / sizeof *ns; li++)
     {

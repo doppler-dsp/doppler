@@ -31,4 +31,19 @@ int rfft_backward(rfft_plan plan, double c[], double fct);
 int rfft_forward(rfft_plan plan, double c[], double fct);
 size_t rfft_length(rfft_plan plan);
 
+/* doppler: four transforms of one length at once (#3746 item 8).  c holds
+   n groups of 8 floats: group j is sample j of transforms 0..3, the four
+   real parts then the four imaginary parts.  make_cfft4_plan returns NULL
+   for a Bluestein plan, a compiler without the vector extension, or a
+   refused allocation; the caller then transforms one at a time.  The
+   transforms are unscaled, like cfft_forward/cfft_backward with fct 1;
+   each returns 0, or -1 if its scratch was refused (c is then unchanged,
+   or, from the stubs, there is no lane build). */
+struct cfft4_plan_i;
+typedef struct cfft4_plan_i * cfft4_plan;
+cfft4_plan make_cfft4_plan (cfft_plan plan);
+void destroy_cfft4_plan (cfft4_plan plan);
+int cfft4_forward (cfft4_plan plan, float c[]);
+int cfft4_backward (cfft4_plan plan, float c[]);
+
 #endif

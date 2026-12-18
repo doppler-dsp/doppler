@@ -14,9 +14,10 @@
  * Strides are in elements. A column of a row-major grid has in_stride =
  * SAMPLES (the next sample in time is one row down) and in_dist = 1 (the
  * next column is one element over). The demo then checks the contract the
- * header states: each column's bins are within 4 u sum|x w| of
- * dp_fft_execute_cf32 on that column, weighted and zero-padded to N
- * (u = 2^-24, the unit roundoff of a float).
+ * header states: each column's bins are within B(N) u sum|x w| of the exact
+ * DFT of that column, weighted and zero-padded to N (u = 2^-24, the unit
+ * roundoff of a float). N = 32 factors as 4 4 2, so B = 6 + 10 + 10 + 8
+ * = 34. The exact DFT is taken in double, whose own error is 2^-29 of u.
  *
  * Build:
  *   make build
@@ -71,33 +72,34 @@ main (void)
       return 1;
     }
 
-  /* -- the contract: within 4 u sum|x w| of one transform a column -- */
-  double worst = 0;
+  /* -- the contract: within B(N) u sum|x w| of the exact DFT -- */
+  const double B     = 34; /* 6 + b(4) + b(4) + b(2), fft_core.h */
+  double       worst = 0;
   for (int c = 0; c < COLS; c++)
     {
-      float _Complex seq[N] = { 0 }, bins[N];
-      double l1             = 0;
+      double _Complex seq[ROWS];
+      double l1 = 0;
       for (int r = 0; r < ROWS; r++)
         {
-          seq[r] = grid[r][PEAK - K + c] * derot[r];
-          l1 += cabs ((double _Complex)grid[r][PEAK - K + c]
-                      * (double _Complex)derot[r]);
+          seq[r] = (double _Complex)grid[r][PEAK - K + c]
+                   * (double _Complex)derot[r];
+          l1 += cabs (seq[r]);
         }
-      dp_fft_execute_cf32 (plan, seq, N, bins, N);
       for (int b = 0; b < N; b++)
         {
-          double e = cabs ((double _Complex)bins[b]
-                           - (double _Complex)surface[c][b])
-                     / (0x1p-24 * l1);
-          worst    = e > worst ? e : worst;
+          double _Complex exact = 0;
+          for (int r = 0; r < ROWS; r++)
+            exact += seq[r] * cexp (-2.0 * M_PI * I * (double)(b * r % N) / N);
+          double e
+              = cabs ((double _Complex)surface[c][b] - exact) / (0x1p-24 * l1);
+          worst = e > worst ? e : worst;
         }
     }
   dp_fft_destroy (plan);
 
   printf ("fft_many_demo: %d columns x %d bins, peak |X| = %.3f\n", COLS, N,
           (double)cabsf (surface[K][0]));
-  printf ("  worst bin against one transform a column: %.2f u sum|x w| "
-          "(bound 4)\n",
-          worst);
-  return worst > 4.0;
+  printf ("  worst bin against the exact DFT: %.2f u sum|x w| (bound %.0f)\n",
+          worst, B);
+  return worst > B;
 }

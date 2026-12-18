@@ -1,5 +1,5 @@
 ---
-description: "SIMD across the batch for dp_fft_execute_many: where the cf32 FFT spends its time at each length, three ways to get a lane kernel, and the dispatch rule"
+description: "SIMD across the batch for dp_fft_execute_many: where the cf32 FFT spends its time, the four-lane kernel, its error bound, and where it runs"
 ---
 
 # Many FFTs at once — SIMD across the batch
@@ -12,8 +12,11 @@ accuracy contract. It is item 8 of
 "batch FFTs across the correlator's independent rows" step of
 [#3047](https://github.com/doppler-dsp/doppler/issues/3047) phase 1.
 
-**Status: measured, not built.** The kernel waits on the choice in
-[Three ways to get the kernel](#three-ways-to-get-the-kernel).
+**Status: built.** Four sequences at once in float lanes, at every
+length pffft does not take ([Dispatch](#dispatch)): `execute_many` at
+90 and 2046 runs in 0.40 to 0.52 of the time it took
+([What the lanes bought](#what-the-lanes-bought)), with each bin within
+the bound in [Accuracy](#accuracy).
 
 ## Where the time goes today
 
@@ -54,10 +57,13 @@ What it says:
     scalar float pass is 1.4 to 1.6x slower than pffft. A lane kernel has
     to beat pffft there, not pocketfft.
 - **Columns cost up to 2.3x rows at a pffft length** (4096: 2.58 against
-    1.12). That is the gather and scatter around each transform. A lane
-    kernel reads sample j of four neighbouring columns as one vector, which
-    is how a row-major grid already stores them, so the transposition goes
-    away. This is the one gain that applies at the Stage-2 lengths.
+    1.12). That is the gather and scatter around each transform. The
+    expectation was that a lane kernel, reading sample j of four
+    neighbouring columns as one vector, would win that back. Measured, it
+    does not: four lanes of pocketfft's passes lose to pffft one at a
+    time by more than the transposition costs
+    ([Dispatch](#dispatch)), so the columns at a pffft length stay as
+    they were.
 
 The scalar float column is the one number no committed bench prints: the
 vendored `pocketfft_c99.c` with `double` rewritten to `float` (`long double` twiddles kept), built outside the tree and timed on
@@ -69,90 +75,186 @@ avoids by pinning.
 
 ## What the kernel is
 
-Four sequences per lane group, sample j of sequence q at `g[j * 4 + q]`:
-the gather already reads four neighbouring columns per row, so it writes
-them interleaved instead of one sequence after another. The radix passes
-of `pocketfft_c99.c` run unchanged in structure, with each complex value
-a pair of four-float vectors and each twiddle a scalar broadcast to all
-lanes. The plan's factorisation and twiddles are pocketfft's, computed
-once per plan as today.
+Four sequences per lane group. Sample j of the four is eight floats in the
+gather: their real parts, then their imaginary parts, so each complex value
+is a pair of four-float vectors and the gather writes it straight from the
+input (weighted on the way) with no transposition. The radix passes are
+`pocketfft_c99.c`'s own, built a second time over that type (route (ii)
+below), with each twiddle one float pair broadcast to all four lanes. The
+plan's factors are the double plan's, and its twiddles are that plan's
+table rounded once to float. The bins are scattered straight from the lane
+buffer to wherever `out` and its strides put them.
 
-- **Accuracy.** The contract stays the one in `fft_core.h`: each bin
-    within 4 u sum_j |x_j w_j| of `dp_fft_execute_cf32` on the same
-    sequence. A float pass rounds at float, where today's awkward-length
-    path rounds at double, so that bound is the one to recheck: it is
-    derived from pocketfft's per-stage error and gated by the same
-    harness as item 1 (`MANY_CASE_DEFINE` in `test_fft_core.c`), with a
-    sabotage that a wrong twiddle sign or lane goes red.
-- **Where the scalar path stays.** A count that is not a multiple of four
-    leaves up to three sequences, which take today's path. A length pffft
-    takes keeps pffft for rows, where it is already one transform's SIMD;
-    for columns the lane kernel is used where it measures faster than
-    pffft plus the transposition, and the crossover is recorded here. A
-    CF64 call keeps today's path.
-- **What does not change.** The signature, the refusals, the error bound,
-    and the scratch that degrades on an allocation refusal down to O(n).
-    Only the internal gather layout changes, and `fft_private.h` holds it.
+- **Where the one-at-a-time path stays.** The last `count % 4`
+    sequences; every CF64 call; a length pocketfft runs by Bluestein (a
+    large prime factor, such as 1021), which has no lane plan; a compiler
+    without the GCC/Clang vector extension, which builds stubs
+    (`test_fft_core_novec` is that build, run by ctest); and a gather the
+    allocator cut below four columns.
+- **What does not change.** The signature, the refusals, the scratch
+    that degrades on an allocation refusal, and the error bound, which
+    this change restated against the exact DFT ([Accuracy](#accuracy)).
 
-## Three ways to get the kernel
+## Accuracy
 
-The passes exist once today, in `vendor/pocketfft/pocketfft_c99.c`,
-double-precision and scalar.
+`fft_core.h` states it: each bin of `dp_fft_execute_many_cf32` and
+`_cf64` is within `B(n) u sum_j |x_j w_j|` of the exact DFT of the
+sequence, weighted exactly and padded, where
 
-### (i) A fresh C lane kernel
+```text
+B(n) = 6 + sum over the factors p of n of b(p),
+b(4) = 10,  b(2) = 8,  b(p) = p + 13 for an odd p,
+```
 
-Write the radix passes again (2, 3, 4, 5, 7, 11, the generic one and the
-driver, about 600 lines) over a four-lane type.
+n factored as pocketfft factors it: fours first, then at most one two,
+then the odd primes. `B(1024) = 56`, `B(2046) = 98`, `B(800) = 70`. For
+an n whose prime factors are all at most 47, `B(n) <= 11 log2(n) + 6`,
+because `b(p) / log2(p)` is at most 10.8 there (largest at 47; 10.1 at 3).
 
-- Cost: the most new code; every pass has to be written and tested.
-- Risk: two peer implementations of the same passes, which drift. A fix
-    to one (pocketfft's own history has them) does not reach the other.
-    The repository's rule is that this needs an extremely good reason, and
-    nothing measured here is one.
+**The model.** `fl(a op b) = (a op b)(1 + d)`, `|d| <= u`, for each
+`+`, `-` and `*`. The library builds with `-ffast-math`, so the compiler
+may contract `a * b + c` into one fused operation, which rounds once
+where two roundings were, and may add a sum's terms in any order; neither
+raises the most roundings any path through a sum can meet, which is what
+the bound counts. It does not distribute a product over a sum, which GCC
+and Clang do not do under `-ffast-math`. No overflow, no underflow, and
+no subnormal flushed to zero (`-ffast-math` flushes them; that is an
+absolute error of at most `2^-126` an operation, outside the model).
+First order in `u`: `B(n) u` is far below 1.
 
-### (ii) One pass source, instantiated twice
+**One pass.** A radix-p pass forms each output as a twiddle times a sum
+of the p inputs with unit-modulus constants. Let `D(p)` be the most
+roundings on any path from an input component to an output component in
+pocketfft's code, counting one more for a constant or twiddle stored
+rounded:
 
-Turn the pass code into a template over the element type: include it
-twice, once with a scalar double complex (today) and once with a
-four-float-vector complex, using the GCC and Clang vector extension
-(`__attribute__ ((vector_size (16)))`, element-wise `+ - *` and scalar
-broadcast). One copy of the logic.
+| radix                        | the path                                                                                                                                                                      | `D(p)`          |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| 2                            | the sum; the twiddle's product and sum; the twiddle's rounding                                                                                                                | 4               |
+| 4                            | two sums (the rotation by `i` is exact); the twiddle's product and sum; its rounding                                                                                          | 5               |
+| odd p (3 to 11, and `passg`) | the pair sum; a product by a constant; the sum of `(p + 1) / 2` terms in any order; the output pair; the twiddle's product and sum; the constant's and the twiddle's rounding | `(p - 1)/2 + 7` |
 
-- Cost: a mechanical edit of the vendored file (types and the
-    complex-arithmetic macros made parameters), plus the lane driver.
-- Risk: `pocketfft_c99.c` stops being a clean vendor copy. It already
-    carries one local change (an include renamed). Re-vendoring becomes a
-    three-way merge of upstream onto the parameterised file; upstream's C
-    version changes rarely, and the diff is mechanical. The vector
-    extension is GCC and Clang only: Windows builds use clang-cl, which
-    has it; MSVC proper does not, and would keep the scalar path.
-- Portability: the same source compiles to NEON on aarch64 and SSE2 on
-    x86-64 with no intrinsics; AVX's eight lanes would be a second
-    instantiation.
+Each output component's error is then at most `D(p) u` times the sum of
+`|coefficient x input component|` over its paths. With unit-modulus
+constants, that sum is at most `sqrt(2) sum_m |x_m|` (Cauchy-Schwarz on
+each cosine-sine pair, then `|re| + |im| <= sqrt(2) |z|`), and a complex
+error is at most `sqrt(2)` times its larger component's. So a pass adds
+at most `b(p) u sum_m |x_m|` to each output, with `b(p) = 2 D(p)`.
 
-### (iii) Vendor pocketfft's C++ header behind a C shim
+**Across passes.** After a pass, every value is a twiddled partial DFT
+over one subset of the inputs, and the values that reach one bin come
+from subsets that partition the input: each bin sees each input once
+through every pass. Every later pass carries a value to a bin with a
+unit-modulus coefficient. So pass s adds at most `b(p_s) u sum_j |x_j|`
+to a bin, and the passes together `u sum_j |x_j| sum_s b(p_s)`.
 
-The C++ `pocketfft_hdronly.hpp` already transforms several sequences per
-vector (its `vtype_t` multi-transform). One C++ translation unit would
-wrap it in a C function.
+**The ends: 6.** The weighted gather rounds `x_j w_j` once: two
+roundings a component, at most `2 sqrt(2) u |x_j w_j|`, which is 3. The
+promoted CF32 path rounds its double result to float once, at most
+`u |X_k| <= u sum_j |x_j|`, which is 1 (its passes, in double, are
+`2^-29` of that). pffft runs the same radices: its own factorization of
+`n / 4` (FFTPACK's, fours first), and a radix-4 finalize stage of its
+own. That stage's twiddles come from float `cosf`/`sinf`, which are up to
+`2u` rather than `u` off, so it carries one more rounding, which is 2.
 
-- Cost: the least kernel code, and upstream's tested implementation.
-- Risk: the build. The project declares `LANGUAGES C` and states that a
-    C compiler is all it needs (root `CMakeLists.txt`). This adds a C++
-    compiler to every build and every wheel, and links the C++ runtime
-    into `libdoppler` (libstdc++ on Linux, the MSVC runtime under
-    clang-cl), which the Rust crate and every C consumer then inherit.
-    `cxx-headers-check` is unaffected (it checks that the public headers
-    parse as C++, not how the library is built). The static library's
-    consumers would need to link the C++ runtime themselves.
+**What it does not cover.** A length pocketfft runs by Bluestein is a
+chirp convolution of length at least `2n - 1`, not a chain of radix
+passes. Only the one-at-a-time path reaches it, never the lanes or
+pffft. The formula still gives a number there (`B(1021) = 1040`), but it
+was not derived for that structure, so it is held as measured:
+`test_fft_core` reads 4.08 at 1021 for CF64 and 0.73 for CF32, the
+second because CF32 runs Bluestein in double.
 
-### Recommendation
+**What inputs reach.** `test_fft_core` prints each length's worst beside
+its B, for the batched path and for the single transform, both in units of
+`u sum_j |x_j w_j|`:
 
-(ii). It is the only one with a single copy of the passes and no new
-language in the build. Its cost is a parameterised vendor file, which is
-a smaller and more visible risk than (i)'s drift or (iii)'s runtime
-dependency. (iii) is the fallback if the vector extension cannot reach a
-platform the project must support.
+| path, n                             | worst | B    | under |
+| ----------------------------------- | ----- | ---- | ----- |
+| CF32 lanes, 40                      | 1.23  | 42   | 34x   |
+| CF32 lanes, 48                      | 2.51  | 42   | 17x   |
+| CF32 lanes, 90                      | 1.32  | 64   | 49x   |
+| CF32 lanes, 2046                    | 2.02  | 98   | 48x   |
+| CF32 one at a time (pffft), 48      | 3.07  | 42   | 14x   |
+| CF32 one at a time (promoted), 2046 | 0.80  | 98   | 123x  |
+| CF64, 40                            | 1.29  | 42   | 33x   |
+| CF64, 48                            | 1.56  | 42   | 27x   |
+| CF64 Bluestein, 1021                | 4.08  | 1040 | 255x  |
+
+B is the contract, and it is 14 to 255 times looser than any input
+reaches. So the test also pins the measured margin, 6.0, as a regression
+check, not a promise. Each sabotage of the lanes (a wrong twiddle sign,
+two lanes swapped in the scatter, a twiddle table read one place off)
+errs by 1.2e7 to 2.7e7 u, far past both.
+
+## What the lanes bought
+
+The same rows, after: `bench_fft_core` pinned to one core, ns per output
+bin, aarch64 (GCC 15.2). `make bench-ab A=aa619f67b B=e2aa2bec6 K=5`,
+confirmed by a second run, gives the ratios, each the new time over the
+old:
+
+| n    | path      | `execute_many`, 64 rows | ratio | `execute_many`, 64 columns | ratio |
+| ---- | --------- | ----------------------- | ----- | -------------------------- | ----- |
+| 90   | lanes     | 1.02                    | 0.52  | 1.02                       | 0.40  |
+| 128  | pffft     | 0.83                    | tie   | 1.39                       | tie   |
+| 800  | pffft     | 1.00                    | tie   | 1.59                       | tie   |
+| 1021 | Bluestein | 10.07                   | new   | 10.63                      | new   |
+| 1024 | pffft     | 0.93                    | tie   | 1.65                       | tie   |
+| 2046 | lanes     | 2.53                    | 0.51  | 2.69                       | 0.47  |
+| 4096 | pffft     | 1.12                    | tie   | 2.58                       | tie   |
+
+At 2046 the batched transform is now 1.9x the single `execute_cf32`
+(4.78), and at 90 1.9x (1.94). The prime 1021 runs by Bluestein in
+double for either type (9.9 ns a bin for one `execute_cf32` or
+`execute_cf64`), one at a time; its rows are new, so they have no
+ratio. Every other row of the suite ties: one read 1.7% slower in both
+five-pass runs (`many_cols_gather8[n=256]`, a pffft length, the same
+code as before) and tied in a nine-pass run of that row alone.
+
+## Dispatch
+
+The lanes run where pffft does not: `dp_pocketfft_plan_1d` builds the
+four-lane plan only when it built no pffft setup. A first build ran
+the lanes at every length, and at the pffft lengths they lost: 64 rows
+19 to 28% slower at 128, 800, 1024 and 4096, and wide column batches
+up to 1.38x slower (`many_cols_gather16[n=65536]`). Only 64 columns
+gained there (0.60 to 0.81), and not enough to give the pffft lengths
+two paths. `test_fft_core` pins the rule both ways (lanes at 40, 90 and
+2046; none at 48, 128 and 1024), red when the lane plan is built at
+every length.
+
+## One pass source, built twice
+
+The passes exist once, in `vendor/pocketfft/`. The complex ones (from
+`PMC` through `pass_all`) live in `pocketfft_cpass.inc`, with their
+types and names made parameters, and `pocketfft_c99.c` includes it twice:
+over `double` exactly as upstream has them, and over four-float vectors
+through the GCC and Clang vector extension
+(`__attribute__ ((vector_size (16)))`, element-wise arithmetic and a
+scalar broadcast). One copy of the logic. The double build is the same
+machine code as before: the disassembly of `pocketfft_c99.o` with the
+template and without it is identical, all 60 functions, at the library's
+`-O3 -ffast-math` (aarch64, GCC 15.2).
+
+The cost is a vendored file that is no longer a plain copy, so
+re-vendoring is a procedure, not a copy: `vendor/pocketfft/README.md`
+lists the mechanical edit step by step, and ends with a function-by-function
+disassembly comparison as the proof that the double build did not move.
+The vector extension is GCC and Clang only. clang-cl, which builds
+doppler's Windows wheels, has it. MSVC's cl.exe does not, and keeps the
+one-at-a-time path.
+
+Two alternatives were measured against it and set aside:
+
+- **Write the passes again over a lane type** (about 600 lines): two
+    implementations of the same passes, which drift, and nothing measured
+    was a reason to accept that.
+- **Vendor pocketfft's C++ header behind a C shim** (its `vtype_t`
+    multi-transform): the least kernel code, but a C++ compiler in every
+    build and the C++ runtime linked into `libdoppler` and everything
+    that links it, in a project that states a C compiler is all it
+    needs.
 
 ## x86-64
 
@@ -164,9 +266,6 @@ platform the project must support.
 
 ## Unknowns
 
-- The pffft crossover for columns: whether the lane kernel beats pffft
-    plus the transposition at 128 and 1024, which decides the Stage-2
-    end-to-end gain. It is the first number the kernel's bench reports.
 - Whether a smooth padded length (2048 instead of 2046) is the better
     fix for #3047's forward transform. That is a separate change, and not
     this one: it changes the caller's arithmetic, where this changes none.

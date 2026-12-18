@@ -2,10 +2,12 @@
 #include "doppler/dp_complex.h"
 #include "doppler/fft/fft_core.h"
 #include "doppler/fft/fft_private.h"
+#include "doppler/pocketfft/pocketfft_private.h"
 #include "dp_alloc_inject_test.h"
 #include "dp_rng_test.h"
 #include "dp_test.h"
 #include "dp_thread_test.h"
+#include <float.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -83,26 +85,85 @@ tt_fft_body (size_t i, void *vctx)
 }
 
 /* ── execute_many: many sequences, zero-padded, at any strides ─────────
- * Each case runs dp_fft_execute_many_*() and, independently, the
- * per-sequence reference: gather sequence k at the stated strides, weight
- * it in long double and round once to T, pad it to n, run
- * dp_fft_execute_* on it.  Each bin must be within the header's bound,
- * MANY_TOL u sum_j |x_j w_j|: the weighting may round each product
- * differently from the reference (2 u |x_j w_j| at most), and the DFT adds
- * those up with unit gain.  many_worst records the largest ratio seen, so
- * the bound is a measured margin and not a guess.  One macro, both
- * element types, each read through its own crealf/creal and widened after:
- * the UCRT's creall takes a struct _Lcomplex, not a long double _Complex,
- * so the type's own accessor is the one that builds on Windows.  The ratio is
- * in each type's own u, so one relative error reads about 2^29 times larger in
- * a cf64 case than in a cf32 one. Where sum_j |x_j w_j| is 0 the exact
- * transform is 0, and so is every product the gather forms: any error there is
- * infinitely many u.  A NaN fails the bound (it compares false) and stays the
- * recorded worst once seen, so the printed figure cannot read as a pass beside
- * a failure. */
-#define MANY_TOL 4.0
+ * Each case runs dp_fft_execute_many_*() and, independently, the exact
+ * transform: gather sequence k at the stated strides, weight it exactly,
+ * and take its n-point DFT in R -- double for CF32, whose u it beats by
+ * 2^29, and long double for CF64.  Each bin must be within the header's
+ * bound, B(n) u sum_j |x_j w_j|, B from n's radices (many_bound(), the
+ * formula fft_core.h states and docs/design/fft-many-simd.md derives).
+ * The same sequence, weighted and rounded once to T, also goes through
+ * dp_fft_execute_* on its own and is held to the same bound: one contract
+ * for the batched path (the float lanes, or one at a time), the single
+ * path (pffft, or pocketfft in double), CF32 and CF64.  The reference's
+ * own error, (len + 4) u_R sum_j |x_j w_j| at most, is added as slack
+ * rather than assumed away: on the UCRT long double is double.
+ *
+ * B is a worst case, tens of times what any input here reaches, so on its
+ * own it would let a real defect through.  MANY_PIN is the measured
+ * margin, a regression check and not the contract: the worst ratio seen on
+ * these cases is 4.08, CF64 at the Bluestein length 1021; at the radix
+ * lengths it is 3.07, pffft's single transform at n = 48 (also the batched
+ * path there when there are no lanes), and the float lanes reach 2.5.  Each
+ * item 8 sabotage (a wrong twiddle sign, a swapped lane, a twiddle table read
+ * one place off) errs by 1.2e7 to 2.7e7 u, past B as well as the pin. many_tab
+ * keeps the worst ratio per path and length beside its B, and prints it.  The
+ * ratio is in each type's own u.  Where sum_j |x_j w_j| is 0 the exact
+ * transform is 0: any error there is infinitely many u.  A NaN fails both (it
+ * compares false) and stays the recorded worst once seen, so the printed
+ * figure cannot read as a pass beside a failure. */
+#define MANY_PIN 6.0
 static double many_worst;
-#define MANY_CASE_DEFINE(SUF, T, RE, IM, EXEC, U)                             \
+
+/* B(n): 6 + the sum over pocketfft's radices of n (fours first, then at
+ * most one two, then the odd primes) of 2 D(p), D(2) = 4, D(4) = 5 and
+ * D(p) = (p + 13) / 2 for an odd p.  Written from the header's statement,
+ * not from the library, so the two are checked against each other. */
+static double
+many_bound (size_t n)
+{
+  double b = 6;
+  while (n % 4 == 0)
+    b += 10, n /= 4;
+  if (n % 2 == 0)
+    b += 8, n /= 2;
+  for (size_t p = 3; n > 1; p += 2)
+    while (n % p == 0)
+      b += (double)p + 13, n /= p;
+  return b;
+}
+
+/* The worst ratio and share of B, per (type, n), for the printed table. */
+static struct
+{
+  const char *suf;
+  size_t      n;
+  double      worst, bound;
+} many_tab[24];
+static size_t many_ntab;
+static void
+many_note (const char *suf, size_t n, double r, double bound)
+{
+  size_t i = 0;
+  while (i < many_ntab
+         && !(many_tab[i].n == n && !strcmp (many_tab[i].suf, suf)))
+    i++;
+  if (i == many_ntab)
+    {
+      if (many_ntab == sizeof many_tab / sizeof *many_tab)
+        return;
+      many_tab[i].suf   = suf;
+      many_tab[i].n     = n;
+      many_tab[i].worst = 0;
+      many_tab[i].bound = bound;
+      many_ntab++;
+    }
+  if (!isnan (many_tab[i].worst) && !(r <= many_tab[i].worst))
+    many_tab[i].worst = r;
+  if (!isnan (many_worst) && !(r <= many_worst))
+    many_worst = r;
+}
+
+#define MANY_CASE_DEFINE(SUF, T, RE, IM, EXEC, U, R, R_EPS)                   \
   static int many_case_##SUF (dp_fft_state_t *f, const T *base, size_t len,   \
                               size_t count, ptrdiff_t is, ptrdiff_t id,       \
                               const T *w, ptrdiff_t os, ptrdiff_t od,         \
@@ -111,10 +172,21 @@ static double many_worst;
     const size_t n   = f->n;                                                  \
     T           *out = (T *)calloc (out_elems, sizeof (T));                   \
     T           *seq = (T *)calloc (n, sizeof (T));                           \
-    T           *ref = (T *)calloc (n, sizeof (T));                           \
+    T           *one = (T *)calloc (n, sizeof (T));                           \
+    R           *xr  = (R *)calloc (len, sizeof (R));                         \
+    R           *xi  = (R *)calloc (len, sizeof (R));                         \
+    R           *cs  = (R *)calloc (2 * n, sizeof (R));                       \
     size_t       got = dp_fft_execute_many_##SUF (                            \
         f, base, len, count, is, id, w, out + out_off, os, od, count * n);    \
-    int ok = got == count * n;                                                \
+    const double bound = many_bound (n);                                      \
+    int          ok    = got == count * n;                                    \
+    for (size_t m = 0; m < n; m++)                                            \
+      {                                                                       \
+        long double a = -2.0L * 3.141592653589793238462643383279503L          \
+                        * (long double)m / (long double)n;                    \
+        cs[2 * m]     = (R)cosl (a);                                          \
+        cs[2 * m + 1] = (R)sinl (a);                                          \
+      }                                                                       \
     for (size_t k = 0; ok && k < count; k++)                                  \
       {                                                                       \
         long double l1 = 0;                                                   \
@@ -122,34 +194,54 @@ static double many_worst;
         for (size_t j = 0; j < len; j++)                                      \
           {                                                                   \
             T           x  = base[(ptrdiff_t)k * id + (ptrdiff_t)j * is];     \
-            long double xr = RE (x), xi = IM (x);                             \
+            long double ar = RE (x), ai = IM (x);                             \
             long double wr = w ? RE (w[j]) : 1.0L;                            \
             long double wi = w ? IM (w[j]) : 0.0L;                            \
-            long double pr = xr * wr - xi * wi, pi = xr * wi + xi * wr;       \
-            seq[j] = (T)(pr + pi * I);                                        \
-            l1 += sqrtl (pr * pr + pi * pi);                                  \
+            xr[j]          = (R)(ar * wr - ai * wi);                          \
+            xi[j]          = (R)(ar * wi + ai * wr);                          \
+            seq[j]         = (T)(xr[j] + xi[j] * I);                          \
+            l1 += sqrtl ((long double)xr[j] * xr[j]                           \
+                         + (long double)xi[j] * xi[j]);                       \
           }                                                                   \
-        EXEC (f, seq, n, ref, n);                                             \
+        EXEC (f, seq, n, one, n);                                             \
+        const double slack                                                    \
+            = (double)((long double)(len + 4) * ((R_EPS) / 2) / (U));         \
         for (size_t b = 0; b < n; b++)                                        \
           {                                                                   \
-            T      y = out[out_off + (ptrdiff_t)k * od + (ptrdiff_t)b * os];  \
-            double e = cabs ((double _Complex)y - (double _Complex)ref[b]);   \
-            double r = l1 > 0 ? e / (double)((U) * l1)                        \
-                              : (e == 0 ? 0.0 : INFINITY);                    \
-            if (!isnan (many_worst) && !(r <= many_worst))                    \
-              many_worst = r;                                                 \
-            ok &= r <= MANY_TOL;                                              \
+            R er = 0, ei = 0;                                                 \
+            for (size_t j = 0; j < len; j++)                                  \
+              {                                                               \
+                const size_t m = (b * j) % n;                                 \
+                er += xr[j] * cs[2 * m] - xi[j] * cs[2 * m + 1];              \
+                ei += xr[j] * cs[2 * m + 1] + xi[j] * cs[2 * m];              \
+              }                                                               \
+            T ys[2] = { out[out_off + (ptrdiff_t)k * od + (ptrdiff_t)b * os], \
+                        one[b] };                                             \
+            for (int v = 0; v < 2; v++)                                       \
+              {                                                               \
+                long double dr = (long double)RE (ys[v]) - er;                \
+                long double di = (long double)IM (ys[v]) - ei;                \
+                double      e  = (double)sqrtl (dr * dr + di * di);           \
+                double      r  = l1 > 0 ? e / (double)((U) * l1)              \
+                                        : (e == 0 ? 0.0 : INFINITY);          \
+                many_note (v ? #SUF " one" : #SUF " many", n, r, bound);      \
+                ok &= r <= bound + slack;                                     \
+                ok &= r <= MANY_PIN + slack;                                  \
+              }                                                               \
           }                                                                   \
       }                                                                       \
     free (out);                                                               \
     free (seq);                                                               \
-    free (ref);                                                               \
+    free (one);                                                               \
+    free (xr);                                                                \
+    free (xi);                                                                \
+    free (cs);                                                                \
     return ok;                                                                \
   }
 MANY_CASE_DEFINE (cf32, float _Complex, crealf, cimagf, dp_fft_execute_cf32,
-                  0x1p-24)
+                  0x1p-24, double, DBL_EPSILON)
 MANY_CASE_DEFINE (cf64, double _Complex, creal, cimag, dp_fft_execute_cf64,
-                  0x1p-53)
+                  0x1p-53, long double, LDBL_EPSILON)
 
 /* An R x C row-major grid of seeded samples, both precisions. */
 #define MANY_R 40
@@ -219,13 +311,16 @@ many_fill (void)
                                          17 * n, 0),                          \
                         #SUF " step 2");                                      \
         }                                                                     \
-      /* len == n, contiguous, no weights: the direct path */                 \
-      DP_CHECK_MSG (many_case_##SUF (f, (G), n, 3, 1, (ptrdiff_t)n, NULL, 1,  \
-                                     (ptrdiff_t)n, 3 * n, 0),                 \
-                    #SUF " len == n direct");                                 \
-      DP_CHECK_MSG (many_case_##SUF (f, (G), n, 3, 1, (ptrdiff_t)n, NULL, 3,  \
-                                     1, 3 * n, 0),                            \
-                    #SUF " len == n direct, strided out");                    \
+      /* len == n, contiguous, no weights: the direct path, where the grid    \
+         holds three whole sequences */                                       \
+      if (3 * n <= MANY_R * MANY_C)                                           \
+        DP_CHECK_MSG (many_case_##SUF (f, (G), n, 3, 1, (ptrdiff_t)n, NULL,   \
+                                       1, (ptrdiff_t)n, 3 * n, 0),            \
+                      #SUF " len == n direct");                               \
+      if (3 * n <= MANY_R * MANY_C)                                           \
+        DP_CHECK_MSG (many_case_##SUF (f, (G), n, 3, 1, (ptrdiff_t)n, NULL,   \
+                                       3, 1, 3 * n, 0),                       \
+                      #SUF " len == n direct, strided out");                  \
       dp_fft_destroy (f);                                                     \
     }                                                                         \
   while (0)
@@ -239,6 +334,19 @@ test_many (size_t tile_override)
   MANY_SWEEP (cf32, many_g32, many_w32, 48);
   MANY_SWEEP (cf64, many_g64, many_w64, MANY_R);
   MANY_SWEEP (cf64, many_g64, many_w64, 48);
+  /* the slow-time 90 and #3047's 2046 = 2 3 11 31: the lanes' generic
+     pass, and the lengths item 8 exists for */
+  MANY_SWEEP (cf32, many_g32, many_w32, 90);
+  MANY_SWEEP (cf32, many_g32, many_w32, 2046);
+  /* a prime pocketfft runs by Bluestein: no lane plan, one at a time; B is
+     derived for the radix passes, and here it is held as measured.  Once,
+     not at every gather width: CF64's reference is long double, which is
+     software on aarch64. */
+  if (tile_override == 0)
+    {
+      MANY_SWEEP (cf32, many_g32, many_w32, 1021);
+      MANY_SWEEP (cf64, many_g64, many_w64, 1021);
+    }
 }
 
 /* A shorter call after a longer one on the same plan: the gather's zero
@@ -363,12 +471,57 @@ tt_many_body (size_t i, void *vctx)
   free (g64);
 }
 
+/* Which build this is: the float lanes on GCC and Clang, the stubs under
+ * POCKETFFT_NO_VECTORS or another compiler (DP_EXPECT_LANES, set by
+ * native/src/fft/CMakeLists.txt).  A lane build that fell back to the
+ * stubs would pass every accuracy check here on the slow path, so it is
+ * asked directly.  A pffft length and a Bluestein length have no lane
+ * plan in either build. */
+#ifndef DP_EXPECT_LANES
+#error "DP_EXPECT_LANES: set by native/src/fft/CMakeLists.txt"
+#endif
+static int
+test_many_lane_build (void)
+{
+  static const size_t promoted[] = { 40, 90, 2046 };
+  for (size_t i = 0; i < sizeof promoted / sizeof *promoted; i++)
+    {
+      dp_fft_state_t *f = dp_fft_create (promoted[i], -1, 1);
+      DP_REQUIRE (f != NULL);
+      DP_CHECK_MSG (dp_pocketfft_has_lanes (f->plan_f32) == DP_EXPECT_LANES,
+                    "the lane build is the one CMake asked for");
+      dp_fft_destroy (f);
+    }
+  /* pffft one at a time beats the lanes at its own lengths, so a pffft
+   * length gets no lane plan (docs/design/fft-many-simd.md, Dispatch). */
+  static const size_t native[] = { 48, 128, 1024 };
+  for (size_t i = 0; i < sizeof native / sizeof *native; i++)
+    {
+      dp_fft_state_t *f = dp_fft_create (native[i], -1, 1);
+      DP_REQUIRE (f != NULL);
+      DP_CHECK_MSG (!dp_pocketfft_has_lanes (f->plan_f32),
+                    "a pffft length keeps pffft, not the lanes");
+      dp_fft_destroy (f);
+    }
+  dp_fft_state_t *f = dp_fft_create (1021, -1, 1);
+  DP_REQUIRE (f != NULL);
+  DP_CHECK_MSG (!dp_pocketfft_has_lanes (f->plan_f32),
+                "a Bluestein length has no lane plan");
+  dp_fft_destroy (f);
+  printf ("  execute_many: %s build\n",
+          DP_EXPECT_LANES ? "float-lane" : "one-at-a-time (no lanes)");
+  return 0;
+}
+
 /* A refused gather degrades, never fails (fft_core.c, gather_alloc): with
  * every request over 200 KB refused, a 4096-point plan cannot have its
  * 512 KB 16-wide gather or its 256 KB 8-wide one, takes a 4-wide one, and
- * still gives the bytes a 1-wide plan gives (unweighted, the gather is a copy,
- * so the width cannot change a bit). Without the injection (sanitizers,
- * another libc) the test says so and checks nothing. */
+ * still gives the bytes a 4-wide plan gives (unweighted, the gather is a
+ * copy, so the width cannot change a bit). 4 rather than 1: a 4-wide
+ * gather is the narrowest that holds one group of the float lanes, so
+ * below it the sequences go one at a time, a different path with
+ * different last bits. Without the injection (sanitizers, another libc)
+ * the test says so and checks nothing. */
 static void
 test_many_tile_fallback (void)
 {
@@ -394,7 +547,7 @@ test_many_tile_fallback (void)
   DP_CHECK (one && cap);
   if (!one || !cap)
     return;
-  one->many_gather = 1;
+  one->many_gather = 4;
   DP_CHECK (dp_fft_execute_many_cf32 (one, g, LEN, COLS, COLS, 1, NULL, ref, 1,
                                       N, (size_t)N * COLS)
             == (size_t)N * COLS);
@@ -407,7 +560,7 @@ test_many_tile_fallback (void)
   DP_CHECK_MSG (cap->many_bytes == 4 * (size_t)N * sizeof (float _Complex),
                 "the gather halved to the largest the allocator gave");
   DP_CHECK_MSG (memcmp (ref, got, sizeof (float _Complex) * N * COLS) == 0,
-                "a degraded gather gives the 1-wide bytes");
+                "a degraded gather gives the 4-wide bytes");
   dp_fft_destroy (one);
   dp_fft_destroy (cap);
   free (g);
@@ -733,10 +886,18 @@ main (void)
   test_many (DP_FFT_MANY_GATHER);
   test_many_shrinking_len ();
   test_many_refusals ();
+  DP_CHECK (test_many_lane_build () == 0);
   test_many_tile_fallback ();
 
-  printf ("execute_many: worst error %.3f u sum|x w| (bound %.1f)\n",
-          many_worst, MANY_TOL);
+  printf ("execute_many (many) and execute (one) against the exact DFT, "
+          "worst per length, u sum|x w| (pin %.1f):\n",
+          MANY_PIN);
+  for (size_t i = 0; i < many_ntab; i++)
+    printf ("  %-9s n %5zu: %.3f of B %5.1f (%.0fx under)\n", many_tab[i].suf,
+            many_tab[i].n, many_tab[i].worst, many_tab[i].bound,
+            many_tab[i].bound / many_tab[i].worst);
+  printf ("execute_many: worst error %.3f u sum|x w| (pin %.1f)\n", many_worst,
+          MANY_PIN);
 
   /* ── separate instances on separate threads ─────────────────────── */
   DP_CHECK_MSG (dp_thread_test_mismatches (8, tt_fft_body, NULL, TT_SLOT, 4)

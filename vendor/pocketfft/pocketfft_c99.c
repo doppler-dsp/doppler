@@ -1537,3 +1537,100 @@ WARN_UNUSED_RESULT int rfft_forward(rfft_plan plan, double c[], double fct)
   else // if (plan->blueplan)
     return rfftblue_forward(plan->blueplan,c,fct);
   }
+
+/* ---------------------------------------------------------------------
+ * doppler: four transforms at once (#3746 item 8,
+ * docs/design/fft-many-simd.md).  pocketfft_cpass.inc built a second time,
+ * each data value a pair of four-float vectors (lane q is transform q) and
+ * each twiddle one float pair broadcast to all four.  Same factors, same
+ * passes, same order of operations as the double build; float arithmetic.
+ * GCC and Clang (clang-cl included) only: their vector extension is what
+ * makes one source serve.  Anything else, or POCKETFFT_NO_VECTORS, builds
+ * the stubs at the end, and the caller keeps its scalar path.
+ * --------------------------------------------------------------------- */
+#if (defined(__GNUC__) || defined(__clang__)) && !defined(POCKETFFT_NO_VECTORS)
+
+/* aligned (4): the vector needs no more alignment than a float, so any
+   float buffer can hold transforms; the loads it costs are unaligned ones,
+   which NEON and SSE2 take at full speed. */
+typedef float pf_v4 __attribute__ ((vector_size (16), aligned (4)));
+typedef struct cmplx4 { pf_v4 r, i; } cmplx4;
+typedef struct cmplxf { float r, i; } cmplxf;
+
+typedef struct cfftp_fctdata4
+  {
+  size_t fct;
+  cmplxf *tw, *tws;
+  } cfftp_fctdata4;
+
+struct cfft4_plan_i
+  {
+  size_t length, nfct;
+  cmplxf *mem;
+  cfftp_fctdata4 fct[NFCT];
+  };
+typedef struct cfft4_plan_i * cfftp_plan4;
+
+#define PF_C cmplx4
+#define PF_W cmplxf
+#define PF_E pf_v4
+#define PF_S float
+#define PF_PLAN cfftp_plan4
+#define PF_NAME(x) x##_4
+#include "pocketfft_cpass.inc"
+
+/* The double plan's factors, and its twiddles rounded once to float: the
+   twiddles are computed once, in double, by cfftp_comp_twiddle, and the
+   lanes read the same table. */
+cfft4_plan make_cfft4_plan (cfft_plan plan)
+  {
+  if (!plan || !plan->packplan) return NULL;
+  cfftp_plan src = plan->packplan;
+  cfftp_plan4 p = RALLOC(struct cfft4_plan_i,1);
+  if (!p) return NULL;
+  p->length = src->length;
+  p->nfct = src->nfct;
+  p->mem = NULL;
+  for (size_t k=0; k<NFCT; ++k)
+    p->fct[k] = (cfftp_fctdata4){src->fct[k].fct,0,0};
+  size_t tws = src->nfct ? cfftp_twsize(src) : 0;
+  if (tws)
+    {
+    p->mem = RALLOC(cmplxf,tws);
+    if (!p->mem) { DEALLOC(p); return NULL; }
+    for (size_t m=0; m<tws; ++m)
+      p->mem[m] = (cmplxf){(float)src->mem[m].r,(float)src->mem[m].i};
+    }
+  for (size_t k=0; k<src->nfct; ++k)
+    {
+    if (src->fct[k].tw)  p->fct[k].tw  = p->mem+(src->fct[k].tw -src->mem);
+    if (src->fct[k].tws) p->fct[k].tws = p->mem+(src->fct[k].tws-src->mem);
+    }
+  return p;
+  }
+
+void destroy_cfft4_plan (cfft4_plan plan)
+  {
+  if (!plan) return;
+  DEALLOC(plan->mem);
+  DEALLOC(plan);
+  }
+
+WARN_UNUSED_RESULT int cfft4_forward (cfft4_plan plan, float c[])
+  { return pass_all_4(plan,(cmplx4 *)c,1.f,-1); }
+
+WARN_UNUSED_RESULT int cfft4_backward (cfft4_plan plan, float c[])
+  { return pass_all_4(plan,(cmplx4 *)c,1.f,1); }
+
+#else /* no vector extension: no lane plan, and the caller's scalar path */
+
+cfft4_plan make_cfft4_plan (cfft_plan plan)
+  { (void)plan; return NULL; }
+void destroy_cfft4_plan (cfft4_plan plan)
+  { (void)plan; }
+int cfft4_forward (cfft4_plan plan, float c[])
+  { (void)plan; (void)c; return -1; }
+int cfft4_backward (cfft4_plan plan, float c[])
+  { (void)plan; (void)c; return -1; }
+
+#endif

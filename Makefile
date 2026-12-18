@@ -5204,7 +5204,7 @@ vendor-notices-write: ## Regenerate THIRD_PARTY_NOTICES from vendor/components.t
 # The built-artifact license check: the License-Expression, the License-File
 # names and the files they name, read from what the build produced. A wheel
 # and an sdist are checked alike.
-check-artifact-licenses: $(if $(WHEELS),,wheel) $(if $(SDIST),,sdist) ## WHEELS="dist/*.whl" SDIST="dist/*.tar.gz" — license metadata of built artifacts (default: build and check dist/)
+check-artifact-licenses: $(if $(or $(WHEELS),$(SDIST)),,wheel sdist) ## WHEELS="dist/*.whl" SDIST="dist/*.tar.gz" — license metadata of built artifacts (default: build and check dist/)
 	@test -n '$(WHEELS_IN)$(SDIST_IN)' || { echo "check-artifact-licenses: no artifacts in dist/"; exit 1; }
 	@$(UV) sync -q --group dev --no-install-project && \
 	 $(UV) run --no-sync python scripts/check_artifact_licenses.py $(WHEELS_IN) $(SDIST_IN)

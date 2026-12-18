@@ -1220,7 +1220,7 @@ GATES_PROVISION = install-deps install-uv-pin install-docs-deps build \
                   install-docs-deps-ci \
                   ccache-stats \
                   apt-stall-config \
-                  package-c-tarball wheel ci-changes $(GATES_WINDOWS_ONLY) \
+                  package-c-tarball wheel sdist ci-changes $(GATES_WINDOWS_ONLY) \
                   package-deb package-rpm package-linux
 GATES_DEPS    = lint changelog-check release-notes-size-check \
                 drift-check doxygen-check docs-check \
@@ -1236,9 +1236,10 @@ GATES_DEPS    = lint changelog-check release-notes-size-check \
                 consumer-faces-check burst-pipeline-check rpm-consumer-check \
                 uno-q-check uno-q-nats-check glibc-gate \
                 check-isotime-parity nats-vendor-fresh-check \
+                vendor-notices-check \
                 coverage coverage-gate \
                 docker-examples ci-run-check package-linux-smoke \
-                issues-check
+                issues-check check-artifact-licenses
 
 # Gates whose execution home is a workflow other than ci.yml, which is all
 # gates-home-check scans. `issues-check` is the live tier-map reconcile; it
@@ -2209,6 +2210,7 @@ LOCAL_TARGETS = specan record-demo pool-record-write acq-surface-record \
                 print-apt-opts \
                 wheel-check wheel-smoke release-smoke release-smoke-pypi \
                 check-wheel-tags release-wheel-tags \
+                vendor-notices-check vendor-notices-write check-artifact-licenses \
                 release-smoke-packages consumer-walk docs-walk docs-walk-docker \
                 bench-python bench-rx \
                 bench-preflight bench-interleaved bench-interpreter bench-levels bench-levels-table bench-ab bench-publish \
@@ -2322,7 +2324,8 @@ lint: tests-ssot characterization-check validation-report-check changelog-check 
       design-pages-check gallery-scripts-check user-docs-check \
       spine-check \
       surface-check bench-commits-check validate-spellings-check \
-      drift-check doxygen-check
+      drift-check doxygen-check \
+      vendor-notices-check
 
 # The base the assertion ratchet compares against, same shape as COV_BASE:
 # no test file may end up with FEWER assertions than the base ref has. A
@@ -5185,6 +5188,31 @@ ifndef VERSION
 endif
 	@$(WHEEL_TAGS) --pypi doppler-dsp $(VERSION) \
 	    --release doppler-dsp/doppler v$(VERSION)
+
+# The vendor gate. vendor/components.toml is the one declaration of every
+# vendored component; this proves its directories, license texts, headers and
+# build files agree with it, and that THIRD_PARTY_NOTICES is what it renders.
+# Design and why: docs/design/third-party-notices.md.
+vendor-notices-check: ## Gate: vendor/components.toml agrees with vendor/ and THIRD_PARTY_NOTICES
+	@$(UV) sync -q --group dev --no-install-project && \
+	 $(UV) run --no-sync python scripts/vendor_notices.py --check
+
+vendor-notices-write: ## Regenerate THIRD_PARTY_NOTICES from vendor/components.toml
+	@$(UV) sync -q --group dev --no-install-project && \
+	 $(UV) run --no-sync python scripts/vendor_notices.py --write
+
+# The built-artifact license check: the License-Expression, the License-File
+# names and the files they name, read from what the build produced. A wheel
+# and an sdist are checked alike.
+check-artifact-licenses: $(if $(WHEELS),,wheel) $(if $(SDIST),,sdist) ## WHEELS="dist/*.whl" SDIST="dist/*.tar.gz" — license metadata of built artifacts (default: build and check dist/)
+	@test -n '$(WHEELS_IN)$(SDIST_IN)' || { echo "check-artifact-licenses: no artifacts in dist/"; exit 1; }
+	@$(UV) sync -q --group dev --no-install-project && \
+	 $(UV) run --no-sync python scripts/check_artifact_licenses.py $(WHEELS_IN) $(SDIST_IN)
+
+# Recursive on purpose: the wildcard is read when the recipe runs, after the
+# prerequisites above have built dist/, so the default check sees its own build.
+WHEELS_IN = $(or $(WHEELS),$(wildcard dist/*.whl))
+SDIST_IN  = $(or $(SDIST),$(wildcard dist/*.tar.gz))
 
 # ── The binary-hygiene gates ─────────────────────────────────────────────────
 # These inspect what the build actually produced, and each one exists because

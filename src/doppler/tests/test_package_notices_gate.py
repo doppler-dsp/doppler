@@ -17,11 +17,12 @@ Run the gate's own tests through make::
 from __future__ import annotations
 
 import subprocess
-from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[3]
+from doppler.tests._repo import repo_root
+
+ROOT = repo_root(__file__)
 CHECKER = ROOT / "tests" / "install" / "notices-in-listing.sh"
 SMOKE = ROOT / "tests" / "install" / "linux-package-smoke.sh"
 

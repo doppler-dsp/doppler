@@ -145,6 +145,14 @@ _PROTECTED_ANY = re.compile("|".join(p.pattern for p in _PROTECTED))
 #: A numeric literal, as a report prints one: `8`, `-0.35`, `.5`, `1.29e-02`.
 _NUMBER = re.compile(r"[-+]?(?:\d+\.\d*|\.\d+|\d+)(?:[eE][-+]?\d+)?")
 
+#: A hex digest as a report would print one: twelve or more hex
+#: characters with at least one letter and one digit, so a decimal checksum
+#: (all digits) and an English word (no digit) are not one. A report must
+#: not print a digest of bytes the platform's floating point decides: the
+#: report is then one machine's, and `--check` reads every other machine
+#: as STALE, because the digest's letters survive `_NUMBER`'s mask (#3759).
+_DIGEST = re.compile(r"\b(?=[0-9a-f]*[a-f])(?=[0-9a-f]*\d)[0-9a-f]{12,}\b")
+
 #: What a masked number becomes. Any fixed string works; this one cannot occur
 #: in a report, so a diff of masked text is unambiguous.
 _MASK = "«n»"
@@ -1017,6 +1025,18 @@ class Report:
         if nums and nums != list(range(1, len(nums) + 1)):
             problems.append(
                 f"section 2 numbering is not sequential: {', '.join(subs)}"
+            )
+
+        # A digest makes the report one machine's: print which outputs
+        # are byte-identical (a class letter per output) and send the
+        # digests to stdout. wfmgen printed md5 prefixes, and every
+        # platform without its fused multiply-add read its report as
+        # STALE (#3759).
+        for digest in sorted(set(_DIGEST.findall(text))):
+            problems.append(
+                f"{name} report prints the digest {digest} — print which "
+                f"outputs are byte-identical instead (a class letter per "
+                f"output) and send digests to stdout (#3759)"
             )
 
         # `txt.split(".")[0]` truncation cuts at the first period, so a

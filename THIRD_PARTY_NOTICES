@@ -39,7 +39,7 @@ nats.c (Apache-2.0)
 Upstream: https://github.com/nats-io/nats.c
 Revision: v3.9.3 (6367f6ef)
 Vendored at: vendor/nats.c
-Notes: Built into libdoppler_stream: src/crypto.c. Its TweetNaCl-derived signing code is public domain (TweetNaCl describes itself as a self-contained public-domain C library). Its natsCrypto secure_memzero() has a four-line zeroing loop, marked as derived from libsodium's sodium_memzero (ISC); that is not a substantial portion of libsodium, so no ISC notice is carried. Not built: src/stan/ (NATS Streaming is off, protobuf-c is not linked), TLS and libsodium. Upstream ships no NOTICE file at this revision. The doc/ directory of upstream is not vendored.
+Notes: Built into libdoppler_stream: src/crypto.c. The signing code there is taken from TweetNaCl, which describes itself as a self-contained public-domain C library. Function secure_memzero() at crypto.c:467 is marked by upstream nats.c as derived from libsodium's sodium_memzero; libsodium's ISC notice is carried below as an embedded license. Not built: src/stan/ (NATS Streaming is off, so protobuf-c is not linked), TLS and libsodium. Upstream ships no NOTICE file at this revision. The doc/ directory of upstream is not vendored.
 Local change: vendor/nats.c/CMakeLists.txt lines 3-6: project(cnats LANGUAGES C): configuring never probes for a C++ compiler; nats.c compiles no C++
 
 License text:
@@ -245,6 +245,33 @@ License text:
    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
    See the License for the specific language governing permissions and
    limitations under the License.
+
+------------------------------------------------------------------------
+Embedded in nats.c: libsodium (ISC)
+Upstream: https://github.com/jedisct1/libsodium
+Revision: 5d2e7e38d6616a52c86aad0de17993db7fa7bdf0 (master, fetched 2026-12-18)
+Where: vendor/nats.c/src/crypto.c:467
+
+License text:
+
+/*
+ * ISC License
+ *
+ * Copyright (c) 2013-2026
+ * Frank Denis <j at pureftpd dot org>
+ *
+ * Permission to use, copy, modify, and/or distribute this software for any
+ * purpose with or without fee is hereby granted, provided that the above
+ * copyright notice and this permission notice appear in all copies.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+ * WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+ * MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ * ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+ * WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ * ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+ * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+ */
 
 ========================================================================
 PFFFT (LicenseRef-pffft-FFTPACK-UCAR)

@@ -229,3 +229,34 @@ def test_exception_whose_file_gains_the_header_turns_the_gate_red(tmp_path):
         "protocol.pb-c.h" in p and "remove the exception" in p
         for p in problems
     )
+
+
+def test_embedded_license_without_text_turns_the_gate_red(tmp_path):
+    """An embedded license whose text is empty is refused.
+
+    libsodium's ISC notice is carried inside nats.c's notices. An entry whose
+    text file is blank would ship a notice with no copyright line, which is
+    the obligation the gate exists to keep, so the gate names the entry.
+    """
+    root = _copy_tree(tmp_path)
+    (root / "vendor/nats.c/LICENSE-libsodium").write_text(
+        "\n", encoding="utf-8"
+    )
+    problems = vendor_notices.check(root)
+    assert any("libsodium" in p and "no license text" in p for p in problems)
+
+
+def test_embedded_entry_missing_its_text_file_turns_the_gate_red(tmp_path):
+    """An embedded entry that names no text file is refused by key.
+
+    The key is required, so an entry cannot slip through with its text left
+    out of the declaration.
+    """
+    root = _copy_tree(tmp_path)
+    path = root / vendor_notices.DECLARATION
+    text = path.read_text(encoding="utf-8")
+    old = ', license_file = "vendor/nats.c/LICENSE-libsodium" }'
+    assert text.count(old) == 1, "fixture drifted"
+    path.write_text(text.replace(old, " }"), encoding="utf-8")
+    problems = vendor_notices.check(root)
+    assert any("libsodium" in p and "license_file" in p for p in problems)

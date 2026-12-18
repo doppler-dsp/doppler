@@ -1263,6 +1263,14 @@ target_include_directories(test_dp_simd
                                    ${CMAKE_SOURCE_DIR}/native/tests)
 add_test(NAME test_dp_simd COMMAND test_dp_simd)
 
+# dp_dot_rows_f32's cost per call over the bin counts the matrix DFT uses.
+# Built, not run by ctest: the bench is a measurement, not a check.
+add_executable(bench_dp_simd native/benchmarks/dp_simd/bench_dp_simd.c)
+target_link_libraries(bench_dp_simd PRIVATE ${DP_MATH_LIBRARY})
+target_include_directories(bench_dp_simd
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/benchmarks)
+
 # native/tests/dp_dsss_test.h's captures take their noise from the shipped
 # awgn (doppler#689: a hand sigma/sqrt(2) on dp_cgauss had every capture
 # 3.01 dB quieter than its label). The self-test asserts the label's power,

@@ -710,6 +710,35 @@ main (void)
           "  own cost; the bottom row is the one where the transform is\n"
           "  paying for itself and the difference is the format.\n");
 
+  /* One 1,024-point cf32 transform, out of place: the comparison row for the
+     matrix DFT's dot-row kernel. The L = 800 dot rows are compared against
+     this one by zero-padding 800 to 1,024. No size in the sweep above is
+     1,024, so this is the only row that times a single transform at that
+     length. Timed before the buffers below are freed: it reads in32. */
+  {
+    const size_t    n1 = 1024;
+    dp_fft_state_t *p1 = dp_fft_create (n1, FFT_FORWARD, 1);
+    float _Complex *xi = malloc (n1 * sizeof *xi);
+    float _Complex *yo = malloc (n1 * sizeof *yo);
+    static double   t1024[ITERATIONS];
+    if (!p1 || !xi || !yo)
+      return 1;
+    for (size_t i = 0; i < n1; i++)
+      xi[i] = in32[i];
+    DP_BENCH_SETTLE (dp_fft_execute_cf32 (p1, xi, n1, yo, n1));
+    for (int r = 0; r < ITERATIONS; r++)
+      {
+        const uint64_t a = jm_bench_now_ns ();
+        dp_fft_execute_cf32 (p1, xi, n1, yo, n1);
+        const uint64_t b = jm_bench_now_ns ();
+        t1024[r]         = jm_bench_elapsed_sec (a, b);
+      }
+    dp_bench_record (&_bench, "execute_cf32[n=1024]", t1024, ITERATIONS, n1,
+                     "bin");
+    dp_fft_destroy (p1);
+    free (xi);
+    free (yo);
+  }
   for (int s = 0; s < N_SIZE; s++)
     dp_fft_destroy (plan[s]);
   free (in32);

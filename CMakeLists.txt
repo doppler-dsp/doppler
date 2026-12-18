@@ -1254,6 +1254,15 @@ target_include_directories(test_dp_round
                                    ${CMAKE_SOURCE_DIR}/native/tests)
 add_test(NAME test_dp_round COMMAND test_dp_round)
 
+# native/inc/doppler/dp_simd.h's dp_dot_rows_f32 against a long double oracle,
+# with negative controls for a wrong row and a swapped real/imaginary part.
+add_executable(test_dp_simd native/tests/test_dp_simd.c)
+target_link_libraries(test_dp_simd PRIVATE ${DP_MATH_LIBRARY})
+target_include_directories(test_dp_simd
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/tests)
+add_test(NAME test_dp_simd COMMAND test_dp_simd)
+
 # native/tests/dp_dsss_test.h's captures take their noise from the shipped
 # awgn (doppler#689: a hand sigma/sqrt(2) on dp_cgauss had every capture
 # 3.01 dB quieter than its label). The self-test asserts the label's power,

@@ -1,0 +1,85 @@
+# The one declaration of every vendored third-party component.
+#
+# THIRD_PARTY_NOTICES, the vendor gate (scripts/vendor_notices.py) and each
+# vendor README derive from this file; nothing else states a component's
+# revision, license or local changes. The design, and why each row says what
+# it says, is docs/design/third-party-notices.md.
+#
+# Fields per [[component]]:
+#   dir            the vendored directory, relative to the repository root
+#   name           the display name
+#   upstream       where the source came from
+#   revision       a tag or commit; a comma-free string, one per file set
+#   spdx           the license id; LicenseRef-* only where SPDX has none
+#   family         MIT | Apache | BSD: the header marker the gate checks
+#   license_file   a file in the tree that is the license text, OR
+#   license_source { path, lines = "a-b" }: an inline notice's line range
+#   header_glob    the files whose first 60 lines must carry `family`
+#   compiled_by    the CMake files that compile the component
+#   gated_by       the build option that decides whether it is compiled
+#   local_changes  each divergence from `revision`: path, lines, reason
+#   notes          anything a reader needs that is not a change
+
+[[component]]
+dir = "vendor/cjson"
+name = "cJSON"
+upstream = "https://github.com/DaveGamble/cJSON"
+revision = "v1.7.19"
+spdx = "MIT"
+family = "MIT"
+license_file = "vendor/cjson/LICENSE"
+header_glob = ["vendor/cjson/cJSON.c", "vendor/cjson/cJSON.h"]
+compiled_by = ["native/src/wfmcompose/CMakeLists.txt"]
+gated_by = "module wfmcompose"
+local_changes = [
+  { path = "vendor/cjson/cJSON.c", lines = "413-417", reason = "NULL guard in the number accessor" },
+  { path = "vendor/cjson/cJSON.c", lines = "1606-1610", reason = "nesting-depth limit in the printer" },
+  { path = "vendor/cjson/cJSON.c", lines = "1789-1793", reason = "nesting-depth limit in the printer" },
+]
+notes = "vendor/cjson/README.md says 'Not yet wired into the build'; wfmcompose compiles it. That README is stale and is regenerated from this entry."
+
+[[component]]
+dir = "vendor/nats.c"
+name = "nats.c"
+upstream = "https://github.com/nats-io/nats.c"
+revision = "v3.9.3 (6367f6ef)"
+spdx = "Apache-2.0"
+family = "Apache"
+license_file = "vendor/nats.c/LICENSE"
+header_glob = ["vendor/nats.c/src/*.c", "vendor/nats.c/src/*.h"]
+compiled_by = ["native/src/stream/CMakeLists.txt"]
+gated_by = "module stream"
+local_changes = [
+  { path = "vendor/nats.c/CMakeLists.txt", lines = "3-6", reason = "project(cnats LANGUAGES C): configuring never probes for a C++ compiler; nats.c compiles no C++" },
+]
+notes = "No NOTICE file exists upstream at v3.9.3, so Apache-2.0 section 4(d) owes nothing. The doc/ directory of upstream is not vendored."
+
+[[component]]
+dir = "vendor/pffft"
+name = "PFFFT"
+upstream = "https://bitbucket.org/jpommier/pffft"
+revision = "09796885cd5b9da5692242de2df0d81e5e1f3d21"
+spdx = "LicenseRef-pffft-FFTPACK-UCAR"
+family = "BSD"
+license_source = { path = "vendor/pffft/pffft.c", lines = "1-46" }
+header_glob = ["vendor/pffft/pffft.c", "vendor/pffft/pffft.h"]
+compiled_by = ["native/src/fft/CMakeLists.txt"]
+gated_by = "module fft"
+local_changes = []
+notes = "pffft.c and pffft.h are byte-identical to upstream at the revision (cmp, 2026). The notice is not BSD-3-Clause: its clause 3 names NCAR, UCAR and sponsors, and its warranty wording differs. Upstream ships no license file at any revision."
+
+[[component]]
+dir = "vendor/pocketfft"
+name = "pocketfft"
+upstream = "https://github.com/mreineck/pocketfft"
+revision = "header 81d171a (master, 2019-05-10); pocketfft_c99.c c314ef4 (2018-11-13)"
+spdx = "BSD-3-Clause"
+family = "BSD"
+license_file = "vendor/pocketfft/LICENSE.md"
+header_glob = ["vendor/pocketfft/pocketfft_c99.c", "vendor/pocketfft/pocketfft_c99.h"]
+compiled_by = ["native/src/fft/CMakeLists.txt"]
+gated_by = "module fft"
+local_changes = [
+  { path = "vendor/pocketfft/pocketfft_c99.c", lines = "16-18", reason = "include renamed to pocketfft/pocketfft_c99.h, to avoid colliding with doppler's own header" },
+]
+notes = "The header is byte-identical to 81d171a: cfft_length and rfft_length are upstream. Item 8 (ffb1d1542) adds pocketfft_cpass.inc, a four-float instantiation and cfft4_* declarations; this entry is rebased when it lands."

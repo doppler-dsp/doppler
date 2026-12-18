@@ -28,8 +28,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from typing import TYPE_CHECKING
+
 from doppler.tests._repo import build_dir, exe
 from doppler.tests._validation_common import Report, cli
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
 
 HERE = Path(__file__).resolve().parent
 HARNESS = exe(
@@ -58,6 +63,18 @@ SCENES = ["tone", "noise", "pn", "bpsk", "qpsk"]
 
 def _md5(path: Path) -> str:
     return hashlib.md5(path.read_bytes()).hexdigest()
+
+
+def _classes(digests: Iterable[str]) -> dict[str, str]:
+    """Each distinct digest's class letter, A first, in order of appearance.
+
+    The report prints these rather than the digests: which outputs are
+    byte-identical holds on every platform, and the digests do not (#3759).
+    """
+    out: dict[str, str] = {}
+    for d in digests:
+        out.setdefault(d, chr(ord("A") + len(out)))
+    return out
 
 
 def _wfmgen_bin() -> str:
@@ -361,7 +378,8 @@ def build(write: bool = True) -> Report:
     R.md(
         "One scene geometry — `--fs 1e6 --freq 1e5 --count 1024 --snr 100`, "
         "written as raw little-endian `cf32` — expressed three ways and "
-        "hashed. The C leg builds a `wfm_source_t` STRUCT and calls "
+        "compared byte for byte. The C leg builds a `wfm_source_t` STRUCT "
+        "and calls "
         "`dp_wfm_compose_create`; the CLI leg parses flags; the Python leg "
         "goes "
         "through `Composer` and `Writer`."
@@ -377,14 +395,27 @@ def build(write: bool = True) -> Report:
         "the wrong recurrence for an entire release."
     )
     R.md()
+    R.md(
+        "Each cell is the output's class: outputs with identical bytes "
+        "share a letter, assigned A, B, … in the order the table first "
+        "meets them, across every scene. The digests themselves go to the "
+        "validator's stdout and not into this report: the bytes depend on "
+        "the platform's floating point (a fused multiply-add where the "
+        "target has one), so a digest here would make the report one "
+        "machine's, while the equality pattern is every machine's (#3759)."
+    )
+    R.md()
+    cls = _classes(d for legs in got.values() for d in legs)
+    for s, legs in got.items():
+        print(f"wfmgen {s}: C {legs[0]}  CLI {legs[1]}  Python {legs[2]}")
     R.table(
         ["scene", "C (struct API)", "CLI", "Python", "agree"],
         [
             [
                 s,
-                f"`{c[:12]}…`",
-                f"`{b[:12]}…`",
-                f"`{p[:12]}…`",
+                cls[c],
+                cls[b],
+                cls[p],
                 "**yes**" if c == b == p else "**NO**",
             ]
             for s, (c, b, p) in got.items()
@@ -402,7 +433,8 @@ def build(write: bool = True) -> Report:
     n_distinct = len({c for c, _, _ in got.values()})
     R.md(
         f"The five scenes produce **{n_distinct} distinct waveforms**, not "
-        "five: `pn` and `bpsk` hash identically at these defaults, because a "
+        "five: `pn` and `bpsk` are byte-identical at these defaults, "
+        "because a "
         "BPSK source driven by the default PN pattern at one sample per "
         "symbol IS the pn waveform. That is correct behaviour and worth "
         "stating, because the parametrisation reads as five independent "

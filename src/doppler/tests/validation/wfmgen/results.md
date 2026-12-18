@@ -65,24 +65,26 @@ The inventory found three defects, all fixed here (F6-F8). The sabotages -- a SE
 
 ### 2.1 The four APIs, rendered and compared
 
-One scene geometry — `--fs 1e6 --freq 1e5 --count 1024 --snr 100`, written as raw little-endian `cf32` — expressed three ways and hashed. The C leg builds a `wfm_source_t` STRUCT and calls `dp_wfm_compose_create`; the CLI leg parses flags; the Python leg goes through `Composer` and `Writer`.
+One scene geometry — `--fs 1e6 --freq 1e5 --count 1024 --snr 100`, written as raw little-endian `cf32` — expressed three ways and compared byte for byte. The C leg builds a `wfm_source_t` STRUCT and calls `dp_wfm_compose_create`; the CLI leg parses flags; the Python leg goes through `Composer` and `Writer`.
 
 The C leg goes through structs and **not** `dp_wfm_compose_from_json` on purpose. Routing it through JSON would put all three legs behind one parser, and a consistency test is structurally blind to any defect its paths share — the failure mode `validation.md` step 2 warns about, and the one that let resamp's control accumulator run the wrong recurrence for an entire release.
 
+Each cell is the output's class: outputs with identical bytes share a letter, assigned A, B, … in the order the table first meets them, across every scene. The digests themselves go to the validator's stdout and not into this report: the bytes depend on the platform's floating point (a fused multiply-add where the target has one), so a digest here would make the report one machine's, while the equality pattern is every machine's (#3759).
+
 | scene | C (struct API) | CLI | Python | agree |
 |---|---|---|---|---|
-| tone | `04de4d9dbd93…` | `04de4d9dbd93…` | `04de4d9dbd93…` | **yes** |
-| noise | `e4eb2053b611…` | `e4eb2053b611…` | `e4eb2053b611…` | **yes** |
-| pn | `ef97d78cd880…` | `ef97d78cd880…` | `ef97d78cd880…` | **yes** |
-| bpsk | `ef97d78cd880…` | `ef97d78cd880…` | `ef97d78cd880…` | **yes** |
-| qpsk | `513c1b14820a…` | `513c1b14820a…` | `513c1b14820a…` | **yes** |
+| tone | A | A | A | **yes** |
+| noise | B | B | B | **yes** |
+| pn | C | C | C | **yes** |
+| bpsk | C | C | C | **yes** |
+| qpsk | D | D | D | **yes** |
 
 
 The fourth API, the JSON scene, is pinned against the CLI by `test_cli_record_replays.py` (`--record` → `--from-file`) rather than re-measured here.
 
 ### 2.2 What the matrix does not distinguish
 
-The five scenes produce **4 distinct waveforms**, not five: `pn` and `bpsk` hash identically at these defaults, because a BPSK source driven by the default PN pattern at one sample per symbol IS the pn waveform. That is correct behaviour and worth stating, because the parametrisation reads as five independent cases and the coverage is narrower than it looks.
+The five scenes produce **4 distinct waveforms**, not five: `pn` and `bpsk` are byte-identical at these defaults, because a BPSK source driven by the default PN pattern at one sample per symbol IS the pn waveform. That is correct behaviour and worth stating, because the parametrisation reads as five independent cases and the coverage is narrower than it looks.
 
 ### 2.3 The Field corpus
 
@@ -90,7 +92,7 @@ The five scenes produce **4 distinct waveforms**, not five: `pn` and `bpsk` hash
 
 | run | accepted | round trips held | findings |
 |---|---|---|---|
-| `--check`, seed `0x9E3779B97F4A7C15` | 2606 | 2606 | 0 |
+| `--check`, seed `0x9E3779B97F4A7C15` | 2605 | 2605 | 0 |
 
 
 ### 2.4 A malformed Field on the command line

@@ -23,7 +23,9 @@ class DDC:
     compensate : int, default 0
         Non-zero appends the CIC droop compensator after a CIC stage. Without
         it a CIC plan's channel is flat only to about 0.1 fs_out (-3.5 dB at
-        0.25 fs_out); a plan with no CIC is unchanged either way.
+        0.25 fs_out); with it the residual is at most 0.20 dB to 0.25 fs_out,
+        and the design is for that band (dp_ciccompmf() gives the out-of-band
+        residuals); a plan with no CIC is unchanged either way.
 
     Raises
     ------
@@ -827,8 +829,10 @@ class Ddcr:
         pre-decimates by 2.
     compensate : int, default 0
         Non-zero appends the CIC droop compensator after a CIC stage. Without
-        it a CIC plan's channel is flat only to about 0.1 fs_out; a plan with
-        no CIC is unchanged either way.
+        it a CIC plan's channel is flat only to about 0.1 fs_out; with it the
+        residual is at most 0.20 dB to 0.25 fs_out (the design band;
+        dp_ciccompmf() gives the out-of-band residuals); a plan with no CIC is
+        unchanged either way.
 
     Raises
     ------

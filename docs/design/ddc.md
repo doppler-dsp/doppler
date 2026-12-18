@@ -40,7 +40,14 @@ CF32 in ──► LO ──► RateConverter (0.4/0.6, rate r) ──► CF32 ou
 ```
 
 `dp_ddc_create(norm_freq, rate, compensate)` with built-in Kaiser bank. No
-design step required. The RateConverter already picks a CIC + halfband +
+design step required. `compensate=1` appends the CIC droop compensator on a
+CIC plan. Its design is flat at DC and meant for 0 to 0.25 fs_out: the
+residual there is at most 0.20 dB, against 3.59 to 3.65 dB uncompensated. At
+0.40 fs_out it is 2.76 to 2.81 dB (9.54 to 9.68 dB uncompensated), and at 0.50
+fs_out 7.84 to 7.97 dB (15.47 to 15.69 dB). `dp_ciccompmf()` documents the
+design and `test_resample_core.c` pins the numbers.
+
+The RateConverter already picks a CIC + halfband +
 polyphase cascade for large ratios, so this is the halfband-first structure
 below whenever it is cheaper.
 

@@ -141,28 +141,42 @@ main (void)
   }
 
   /* ── ciccompmf: the design flattens a CIC's droop ────────────────────
-   * The planner pairs a CIC of order 4 (DP_RC_CIC_ORDER in
-   * RateConverter_core.c) with a 7-tap compensator (DP_RC_COMP_NTAPS) at
-   * every ratio it can produce: R = 2^n for n = 3..11, the CIC_R_MAX cap at
-   * 2048. The CIC is its closed form at input frequency f_out / R, with f_out
-   * in cycles per output sample; the compensator is its taps at f_out. The
-   * ideal compensator is the inverse of the CIC, so the residual is the
-   * deviation of CIC * compensator from flat, which is the same thing as the
-   * compensator's distance from the ideal inverse. The header states no band
-   * the design is for. Its taps are maximally flat at DC, and the band pinned
-   * here is 0 .. 0.25 fs_out. Beyond it the residual grows: measured 2.8 dB at
-   * 0.40 fs_out, 8.0 dB at 0.50 (both for every R; not pinned, reported).
-   * Measured worst residual over 0 .. 0.25 fs_out is 0.1995 dB, at the
-   * largest R; the bound is 0.25 dB, one step above it. The uncompensated
-   * droop over the same band is 3.59 dB at R = 8 and 3.65 dB at R >= 64, so
-   * compensation must improve on it at every point of every row.
+   * The planner pairs a CIC of order 4 with a 7-tap compensator at every
+   * ratio it can produce: R = 2^n for n = 3..11, capped at CIC_R_MAX = 2048.
+   * The constants here (N_CIC = 4, M_COMP = 7) are copies of the planner's
+   * file-private DP_RC_CIC_ORDER and DP_RC_COMP_NTAPS in RateConverter_core.c;
+   * the DDC flatness test in test_ddc_core.c runs the object that uses them,
+   * so a change to that pairing turns that test red too.
+   *
+   * The CIC is its closed form at input frequency f_out / R, with f_out in
+   * cycles per output sample; the compensator is its taps at f_out. The
+   * residual is |CIC + compensator| in dB, which is the same as the
+   * compensator's distance from the ideal inverse of the CIC.
+   *
+   * The header states the design is maximally flat at DC. Three bands are
+   * measured and pinned. In band, 0 .. 0.25 fs_out: the residual is at most
+   * 0.20 dB (measured 0.1995 dB, the largest R) against 3.59 to 3.65 dB
+   * uncompensated. At 0.40 fs_out the residual is 2.76 to 2.81 dB against
+   * 9.54 to 9.68 dB, pinned at 2.82 dB. At 0.50 it is 7.84 to 7.97 dB against
+   * 15.47 to 15.69 dB, pinned at 7.98 dB. Compensation must improve on the
+   * uncompensated droop at every point above DC on every row.
+   *
+   * The pins sit just above the measured worst values: 0.1995 dB in band,
+   * 2.806 dB at 0.40 and 7.967 dB at 0.50, so a design regression past them
+   * turns the test red. The end-to-end check of the same flatness is
+   * test_compensate_reduces_passband_droop in
+   * src/doppler/resample/tests/test_RateConverter.py; these constants are
+   * the design's own figures, not a copy of that test's tolerance.
+   *
    * Sabotage, each red: taps designed for N - 1 (N read as 3), and taps
    * designed for R / 2 (the design's R dependence). */
   {
     static const uint32_t Rs[]  = { 8, 16, 32, 64, 128, 256, 512, 1024, 2048 };
     static const uint32_t N_CIC = 4, M_COMP = 7;
-    static const double   BAND = 0.25, BOUND_DB = 0.25;
+    static const double   BAND_DB = 0.20, OOB40_DB = 2.82, OOB50_DB = 7.98;
+    static const double   BAND_EDGE = 0.25;
     double                worst_res = 0, worst_unc = 0;
+    double                worst40 = 0, worst50 = 0;
 
     for (size_t r = 0; r < sizeof Rs / sizeof *Rs; r++)
       {
@@ -170,10 +184,16 @@ main (void)
         double         h[7];
         dp_ciccompmf (h, N_CIC, R, M_COMP);
         double row_res = 0, row_unc = 0;
-        for (int k = 0; k <= 200; k++)
+        for (int k = 0; k <= 202; k++)
           {
-            const double fo     = BAND * (double)k / 200.0;
-            double       cic_db = 0, comp_re = 0, comp_im = 0;
+            /* 0 .. 0.25 on a 200-step grid, then the two out-of-band points
+               as single evaluations. */
+            double fo;
+            if (k <= 200)
+              fo = BAND_EDGE * (double)k / 200.0;
+            else
+              fo = k == 201 ? 0.40 : 0.50;
+            double cic_db = 0, comp_re = 0, comp_im = 0;
             if (fo > 0)
               {
                 const double f = fo / (double)R;
@@ -192,25 +212,37 @@ main (void)
                 = 20.0 * log10 (hypot (comp_re, comp_im) / fabs (h0));
             const double unc = fabs (cic_db);
             const double res = fabs (cic_db + comp_db);
-            if (res > row_res)
-              row_res = res;
-            if (unc > row_unc)
-              row_unc = unc;
+            if (k <= 200)
+              {
+                if (res > row_res)
+                  row_res = res;
+                if (unc > row_unc)
+                  row_unc = unc;
+              }
+            else if (fo == 0.40)
+              worst40 = res > worst40 ? res : worst40;
+            else
+              worst50 = res > worst50 ? res : worst50;
             /* At DC both droops are exactly 0, so "better" is only
                meaningful above it. */
             if (fo > 0)
               DP_CHECK (res < unc);
           }
-        printf ("  R %4u: droop %.3f dB uncompensated, residual worst "
-                "%.4f dB over 0..0.25 fs_out\n",
+        DP_CHECK (row_res <= BAND_DB);
+        printf ("  R %4u: droop %.3f dB uncompensated, residual worst %.4f dB "
+                "over 0..0.25 fs_out\n",
                 R, row_unc, row_res);
         worst_res = row_res > worst_res ? row_res : worst_res;
         worst_unc = row_unc > worst_unc ? row_unc : worst_unc;
       }
     printf ("  ciccompmf design: residual worst %.4f dB over 0..0.25 fs_out "
-            "across all R (bound %.2f dB)\n",
-            worst_res, BOUND_DB);
-    DP_CHECK (worst_res <= BOUND_DB);
+            "(bound %.2f dB), uncompensated worst %.3f dB\n",
+            worst_res, BAND_DB, worst_unc);
+    printf ("  ciccompmf design: residual at 0.40 fs_out worst %.3f dB (bound "
+            "%.2f), at 0.50 fs_out worst %.3f dB (bound %.2f)\n",
+            worst40, OOB40_DB, worst50, OOB50_DB);
+    DP_CHECK (worst40 <= OOB40_DB);
+    DP_CHECK (worst50 <= OOB50_DB);
   }
 
   DP_TEST_END ("test_resample_core");

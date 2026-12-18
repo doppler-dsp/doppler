@@ -227,7 +227,7 @@ dp_ddcr_state_t * dp_ddcr_create (
 
 * `norm_freq` Fine NCO frequency at the intermediate rate (fs\_in/2, cycles/sample). To tune a real tone at normalised input frequency f\_c to DC, set norm\_freq = -(2\*f\_c + 0.5). 
 * `rate` Total output/input rate. Must be in (0, 0.5) because the halfband pre-decimates by 2. 
-* `compensate` As [**dp\_ddc\_create()**](ddc__core_8h.md#function-dp_ddc_create): non-zero appends the cascade's CIC droop compensator after a CIC stage, which flattens a CIC plan's channel; a plan with no CIC is unchanged. It adds its centre to [**dp\_ddcr\_get\_group\_delay()**](ddcr__core_8h.md#function-dp_ddcr_get_group_delay). Python defaults it to 0. 
+* `compensate` As [**dp\_ddc\_create()**](ddc__core_8h.md#function-dp_ddc_create): non-zero appends the cascade's CIC droop compensator after a CIC stage, which flattens a CIC plan's channel (at most 0.20 dB to 0.25 fs\_out; the band is in [**dp\_ciccompmf()**](resample__core_8h.md#function-dp_ciccompmf)); a plan with no CIC is unchanged. It adds its centre to [**dp\_ddcr\_get\_group\_delay()**](ddcr__core_8h.md#function-dp_ddcr_get_group_delay). Python defaults it to 0. 
 
 
 

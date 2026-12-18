@@ -51,7 +51,7 @@ default = "0.25"
 name = "compensate"
 type = "int"
 default = "0"
-doc = "Non-zero appends the CIC droop compensator after a CIC stage. Without it a CIC plan's channel is flat only to about 0.1 fs_out; a plan with no CIC is unchanged either way."
+doc = "Non-zero appends the CIC droop compensator after a CIC stage. Without it a CIC plan's channel is flat only to about 0.1 fs_out; with it the residual is at most 0.20 dB to 0.25 fs_out (the design band; dp_ciccompmf() gives the out-of-band residuals); a plan with no CIC is unchanged either way."
 
 # The matched flavor — the real-input twin of MatchedDDC.
 [[ddcr.views]]

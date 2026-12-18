@@ -50,7 +50,7 @@ import sys
 import tarfile
 import zipfile
 from email.parser import Parser
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 
 from packaging.licenses import (
     InvalidLicenseExpression,
@@ -115,7 +115,9 @@ def _metadata_and_files(name: str, data: bytes) -> tuple[str, dict[str, str]]:
         return meta, files
 
 
-def artifact_problems(name: str, data: bytes) -> list[str]:
+def artifact_problems(
+    name: str, data: bytes, expected_notices: str | None = None
+) -> list[str]:
     """Return every license-metadata problem in one built artifact.
 
     Parameters
@@ -124,6 +126,11 @@ def artifact_problems(name: str, data: bytes) -> list[str]:
         The artifact's file name, used in messages and to pick the format.
     data : bytes
         The artifact's bytes.
+
+    expected_notices : str, optional
+        The checkout's THIRD_PARTY_NOTICES text. When given, the shipped
+        copy must equal it byte for byte, which catches a wheel built
+        before a re-vendor. Omitted, only the names are checked.
 
     Returns
     -------
@@ -170,6 +177,15 @@ def artifact_problems(name: str, data: bytes) -> list[str]:
             f"{name}: License-File {REQUIRED_NOTICE} is not "
             "named, but the artifact carries vendored code"
         )
+    if (
+        expected_notices is not None
+        and REQUIRED_NOTICE in shipped
+        and shipped[REQUIRED_NOTICE] != expected_notices
+    ):
+        problems.append(
+            f"{name}: shipped {REQUIRED_NOTICE} differs from the "
+            "checkout's (built before a re-vendor, or from another tree)"
+        )
     return problems
 
 
@@ -188,11 +204,27 @@ def main(argv: list[str] | None = None) -> int:
     """
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("artifacts", nargs="+")
+    ap.add_argument(
+        "--notices",
+        type=Path,
+        default=None,
+        help="the checkout's THIRD_PARTY_NOTICES; the shipped "
+        "copy must equal it",
+    )
     args = ap.parse_args(argv)
+    # Bytes, not text: read_text would turn a CRLF checkout into LF and
+    # refuse an identical notices file, while the shipped copy is raw bytes.
+    expected = (
+        args.notices.read_bytes().decode("utf-8", "replace")
+        if args.notices
+        else None
+    )
     bad = []
     for path in args.artifacts:
         with open(path, "rb") as fh:
-            bad += artifact_problems(PurePosixPath(path).name, fh.read())
+            bad += artifact_problems(
+                PurePosixPath(path).name, fh.read(), expected
+            )
     for b in bad:
         print(f"check-artifact-licenses: {b}", file=sys.stderr)
     if not bad:

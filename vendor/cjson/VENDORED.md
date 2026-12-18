@@ -13,7 +13,3 @@ Generated from `vendor/components.toml` by `scripts/vendor_notices.py`. Do not e
 - `vendor/cjson/cJSON.c` lines 413-417: NULL guard in the number accessor
 - `vendor/cjson/cJSON.c` lines 1606-1610: nesting-depth limit in the printer
 - `vendor/cjson/cJSON.c` lines 1789-1793: nesting-depth limit in the printer
-
-## Notes
-
-vendor/cjson/README.md says 'Not yet wired into the build'; wfmcompose compiles it. That README is stale and is regenerated from this entry.

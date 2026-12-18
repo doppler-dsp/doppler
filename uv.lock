@@ -849,7 +849,7 @@ dev = [
     { name = "mdformat-gfm", marker = "python_full_version >= '3.10'", specifier = "==1.0.0" },
     { name = "mdformat-gfm-alerts", marker = "python_full_version >= '3.10'", specifier = "==2.1.0" },
     { name = "mdformat-mkdocs", marker = "python_full_version >= '3.10'", specifier = "==5.2.1" },
-    { name = "packaging", specifier = ">=24" },
+    { name = "packaging", specifier = ">=24.2" },
     { name = "pre-commit", specifier = ">=4.0" },
     { name = "pydantic", specifier = ">=2.0" },
     { name = "pytest", marker = "python_full_version == '3.9.*'", specifier = "<9" },

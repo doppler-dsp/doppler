@@ -5207,10 +5207,13 @@ vendor-notices-write: ## Regenerate THIRD_PARTY_NOTICES from vendor/components.t
 check-artifact-licenses: $(if $(or $(WHEELS),$(SDIST)),,wheel sdist) ## WHEELS="dist/*.whl" SDIST="dist/*.tar.gz" — license metadata of built artifacts (default: build and check dist/)
 	@test -n '$(WHEELS_IN)$(SDIST_IN)' || { echo "check-artifact-licenses: no artifacts in dist/"; exit 1; }
 	@$(UV) sync -q --group dev --no-install-project && \
-	 $(UV) run --no-sync python scripts/check_artifact_licenses.py $(WHEELS_IN) $(SDIST_IN)
+	 $(UV) run --no-sync python scripts/check_artifact_licenses.py --notices THIRD_PARTY_NOTICES $(WHEELS_IN) $(SDIST_IN)
 
 # Recursive on purpose: the wildcard is read when the recipe runs, after the
 # prerequisites above have built dist/, so the default check sees its own build.
+# It checks EVERY artifact in dist/, including ones an earlier build left
+# there: dist/ is what a release uploads, so a stale wheel is checked too, and
+# that is deliberate. To check only this build, empty dist/ first.
 WHEELS_IN = $(or $(WHEELS),$(wildcard dist/*.whl))
 SDIST_IN  = $(or $(SDIST),$(wildcard dist/*.tar.gz))
 

@@ -167,10 +167,33 @@ def _check_component(root: Path, c: dict, problems: list[str]) -> None:
     else:
         fail("declares neither license_file nor license_source")
 
+    exceptions = {
+        e["path"]: e["reason"] for e in c.get("header_exceptions", [])
+    }
+    for path, reason in exceptions.items():
+        if not (root / path).is_file():
+            fail(f"header_exceptions names {path}, which does not exist")
+        elif not reason.strip():
+            fail(f"header_exceptions {path} has no reason")
     headers = sorted({p for g in c["header_glob"] for p in root.glob(g)})
     if not headers:
         fail(f"header_glob {c['header_glob']} matches no file")
     for hp in headers:
+        rel_path = hp.relative_to(root).as_posix()
+        if rel_path in exceptions:
+            head = "\n".join(
+                hp.read_text(encoding="utf-8", errors="replace").splitlines()[
+                    :HEADER_LINES
+                ]
+            )
+            if family in {
+                f for f, rx in FAMILY_MARKERS.items() if rx.search(head)
+            }:
+                fail(
+                    f"{rel_path} is in header_exceptions but now carries "
+                    f"a {family} header: remove the exception"
+                )
+            continue
         head = "\n".join(
             hp.read_text(encoding="utf-8", errors="replace").splitlines()[
                 :HEADER_LINES
@@ -207,6 +230,68 @@ def _check_component(root: Path, c: dict, problems: list[str]) -> None:
             fail(f"local change lines {ch['lines']} are outside {ch['path']}")
 
 
+def _check_pyproject(
+    root: Path, components: list[dict], problems: list[str]
+) -> None:
+    """Require pyproject.toml's license to name exactly the shipped licenses.
+
+    The expression is a second copy of the declaration's ids, so it is held
+    to them: the doppler license (MIT) and each component's ``spdx``, as a
+    set, after canonicalization. A component added without the expression
+    changing is refused, and so is an expression that names a license no
+    component declares.
+
+    Parameters
+    ----------
+    root : pathlib.Path
+        The repository root.
+    components : list of dict
+        The declared components.
+    problems : list of str
+        The list the messages are appended to.
+    """
+    path = root / "pyproject.toml"
+    if not path.is_file():
+        problems.append("pyproject.toml is missing")
+        return
+    with path.open("rb") as fh:
+        project = tomllib.load(fh)["project"]
+    expr = project.get("license")
+    if not isinstance(expr, str):
+        problems.append(
+            "pyproject.toml [project] license must be an SPDX "
+            "expression string (PEP 639)"
+        )
+        return
+    try:
+        got = set(canonicalize_license_expression(expr).split(" AND "))
+        want = {
+            canonicalize_license_expression(c["spdx"]) for c in components
+        } | {"MIT"}
+        want = set(
+            canonicalize_license_expression(" AND ".join(sorted(want))).split(
+                " AND "
+            )
+        )
+    except InvalidLicenseExpression as exc:
+        problems.append(f"pyproject.toml license is refused: {exc}")
+        return
+    if got != want:
+        problems.append(
+            "pyproject.toml license names "
+            f"{sorted(got)}, but the declaration needs {sorted(want)}"
+        )
+    files = set(project.get("license-files", []))
+    for need in ("LICENSE", NOTICES_FILE):
+        if need not in files:
+            problems.append(f"pyproject.toml license-files must name {need}")
+    if any(c.startswith("License ::") for c in project.get("classifiers", [])):
+        problems.append(
+            "pyproject.toml carries a License :: classifier "
+            "beside the PEP 639 license expression"
+        )
+
+
 def check(root: Path) -> list[str]:
     """Return every problem with the tree, or an empty list if it passes.
 
@@ -230,6 +315,8 @@ def check(root: Path) -> list[str]:
                 f"{c.get('name', '?')}: dir {c['dir']} does not exist"
             )
         _check_component(root, c, problems)
+
+    _check_pyproject(root, components, problems)
 
     vendor = root / "vendor"
     for sub in sorted(vendor.iterdir()) if vendor.is_dir() else []:

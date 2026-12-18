@@ -43,6 +43,7 @@ def _copy_tree(tmp_path: Path) -> Path:
     """
     shutil.copytree(ROOT / "vendor", tmp_path / "vendor")
     shutil.copy(ROOT / vendor_notices.NOTICES_FILE, tmp_path)
+    shutil.copy(ROOT / "pyproject.toml", tmp_path)
     # compiled_by names build files outside vendor/; the gate reads them, so
     # the copy carries exactly the ones the declaration names.
     for c in vendor_notices.load_components(ROOT):
@@ -173,3 +174,58 @@ def test_line_range_outside_its_file_turns_the_gate_red(
     _edit_declaration(root, old, new)
     problems = vendor_notices.check(root)
     assert any(expect in p for p in problems)
+
+
+def test_expression_missing_a_declared_component_turns_the_gate_red(
+    tmp_path,
+):
+    """A declared component the pyproject expression omits is refused.
+
+    The expression is a second copy of the declaration's ids. Dropping
+    pffft's id from the copied pyproject is the same mismatch as adding a
+    component without changing the expression: the two sets differ.
+    """
+    root = _copy_tree(tmp_path)
+    path = root / "pyproject.toml"
+    text = path.read_text(encoding="utf-8")
+    old = " AND LicenseRef-pffft-FFTPACK-UCAR"
+    assert text.count(old) == 1, "fixture drifted"
+    path.write_text(text.replace(old, ""), encoding="utf-8")
+    problems = vendor_notices.check(root)
+    assert any(
+        "pyproject.toml license names" in p and "LicenseRef-pffft" in p
+        for p in problems
+    )
+
+
+def test_unheadered_nats_source_outside_the_old_glob_turns_red(tmp_path):
+    """A nats.c file under src/unix with no Apache header is refused.
+
+    src/unix was outside the old flat glob, so a file there was never
+    checked. The recursive glob reads it, and it is not an exception, so
+    the gate names it.
+    """
+    root = _copy_tree(tmp_path)
+    unchecked = root / "vendor/nats.c/src/unix/unlicensed_probe.c"
+    unchecked.parent.mkdir(parents=True, exist_ok=True)
+    unchecked.write_text("int probe(void) { return 0; }\n", encoding="utf-8")
+    problems = vendor_notices.check(root)
+    assert any("unlicensed_probe.c" in p for p in problems)
+
+
+def test_exception_whose_file_gains_the_header_turns_the_gate_red(tmp_path):
+    """An exception is refused once its file carries the family header.
+
+    The exception list must shrink as files are fixed, so a stale entry is
+    an error rather than a silent skip. The copied protobuf-c header gets
+    an Apache header, and the gate asks for the exception to be removed.
+    """
+    root = _copy_tree(tmp_path)
+    pb = root / "vendor/nats.c/src/stan/protocol.pb-c.h"
+    header = "/* Licensed under the Apache License, Version 2.0 */\n"
+    pb.write_text(header + pb.read_text(encoding="utf-8"), encoding="utf-8")
+    problems = vendor_notices.check(root)
+    assert any(
+        "protocol.pb-c.h" in p and "remove the exception" in p
+        for p in problems
+    )

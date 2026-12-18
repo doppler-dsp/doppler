@@ -104,6 +104,8 @@ The built-artifact check (§6) checks each shipped `THIRD_PARTY_NOTICES`
 against the checkout's file, byte for byte, so a wheel built before a
 re-vendor is refused.
 
+nats.c declares Apache-2.0 for its own files, and that is the id the expression names for it. The ISC license of libsodium, which nats.c's `crypto.c` takes one function from, is not in the expression: it is carried in the notices as an `embedded` entry, with its text, under nats.c.
+
 The Rust crate compiles none of the vendored code. It carries its own MIT
 `LICENSE` and no vendored notices.
 

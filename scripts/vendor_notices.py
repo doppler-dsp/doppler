@@ -115,6 +115,53 @@ def _parse_range(spec: str) -> tuple[int, int]:
     return int(lo), int(hi or lo)
 
 
+EMBEDDED_KEYS = (
+    "name",
+    "upstream",
+    "revision",
+    "spdx",
+    "where",
+    "license_file",
+)
+
+
+def _check_embedded(root: Path, c: dict, fail) -> None:
+    """Check the third-party code a component carries that is not its own.
+
+    An ``embedded`` entry is a license that covers code inside the component
+    but is not the component's own: a file the component copies from a
+    project under another license. It must name where that code sits, and
+    carry the text of its license, which is rendered with the component.
+
+    Parameters
+    ----------
+    root : pathlib.Path
+        The repository root.
+    c : dict
+        The component's declaration.
+    fail : callable
+        Records one problem for the component, given its message.
+    """
+    for e in c.get("embedded", []):
+        ename = e.get("name", "?")
+        absent = [k for k in EMBEDDED_KEYS if k not in e]
+        if absent:
+            fail(f"embedded {ename} is missing {absent}")
+            continue
+        try:
+            canonicalize_license_expression(e["spdx"])
+        except InvalidLicenseExpression as exc:
+            fail(f"embedded {ename} spdx {e['spdx']!r} is refused: {exc}")
+        lf = root / e["license_file"]
+        if not lf.is_file() or not lf.read_text(encoding="utf-8").strip():
+            fail(
+                f"embedded {ename} has no license text at {e['license_file']}"
+            )
+        path = e["where"].split(":", 1)[0]
+        if not (root / path).is_file():
+            fail(f"embedded {ename} where {e['where']!r} names no file")
+
+
 def _check_component(root: Path, c: dict, problems: list[str]) -> None:
     name = c.get("name", "?")
 
@@ -166,6 +213,7 @@ def _check_component(root: Path, c: dict, problems: list[str]) -> None:
                 )
     else:
         fail("declares neither license_file nor license_source")
+    _check_embedded(root, c, fail)
 
     exceptions = {
         e["path"]: e["reason"] for e in c.get("header_exceptions", [])
@@ -372,6 +420,20 @@ def render(root: Path) -> str:
             lines = (root / src["path"]).read_text(encoding="utf-8")
             text = "\n".join(lines.splitlines()[lo - 1 : hi]) + "\n"
         out += [text.rstrip("\n"), ""]
+        for e in c.get("embedded", []):
+            etext = (root / e["license_file"]).read_text(encoding="utf-8")
+            out += [
+                "-" * 72,
+                f"Embedded in {c['name']}: {e['name']} ({e['spdx']})",
+                f"Upstream: {e['upstream']}",
+                f"Revision: {e['revision']}",
+                f"Where: {e['where']}",
+                "",
+                "License text:",
+                "",
+                etext.rstrip("\n"),
+                "",
+            ]
     return "\n".join(out).rstrip("\n") + "\n"
 
 

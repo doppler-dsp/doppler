@@ -20,6 +20,8 @@ very rule under test, and would drift with the other three.
 
 from __future__ import annotations
 
+import subprocess
+
 import numpy as np
 import pytest
 
@@ -31,7 +33,7 @@ from doppler.cvt import (
     I16ToF32,
     I32ToF32,
 )
-from doppler.wfm import Reader, Writer
+from doppler.wfm import Reader, Writer, cli
 
 # (sample_type, numpy wire dtype, forward converter, inverse converter)
 WIRE = [
@@ -165,3 +167,36 @@ def test_plus_one_saturates_and_minus_one_does_not(tmp_path):
     wire = np.fromfile(path, dtype="<i2")
     assert wire[0] == 32767, "+1.0 must saturate to INT16_MAX, not wrap"
     assert wire[2] == -32768, "-1.0 is representable and must not be clamped"
+
+
+def test_cli_ci16_is_the_converter_over_its_cf32(tmp_path):
+    """The CLI's ci16 bytes == F32ToI16 over the same scene's cf32 bytes.
+
+    Replaces the md5 golden ``WG_Q_GOLDEN`` (wfmgen_cli_test.cmake) for
+    the CLI's single-segment qpsk path (#3759). The golden pinned the
+    absolute sample values on the one platform that recorded it; those are
+    not equal across platforms (a fused multiply-add where the target has
+    one moves the last bit of the float, and that can move a code). What
+    holds everywhere is the relation tested here: the integer wire is the
+    shipped converter applied to the float output of the same run. The
+    absolute values are no longer pinned, and that is the intended loss.
+    The floats themselves are the composer's, held by its own tests.
+    """
+    # Noise puts samples between codes, so rounding and truncation differ
+    # here: noiseless qpsk visits only +-0.7071 (23170.475 codes), where
+    # the two agree, and a truncating writer passed the noiseless scene.
+    scene = ["--type", "qpsk", "--count", "64", "--seed", "7", "--snr", "10"]
+    f32, i16 = tmp_path / "q.cf32", tmp_path / "q.ci16"
+    for path, stype in ((f32, "cf32"), (i16, "ci16")):
+        subprocess.run(
+            [cli._runnable(), *scene, "--sample-type", stype, "-o", str(path)],
+            check=True,
+            capture_output=True,
+        )
+    x = np.fromfile(f32, dtype="<f4")  # interleaved I/Q, as the wire is
+    wire = np.fromfile(i16, dtype="<i2")
+    assert x.size == wire.size == 128, "64 complex samples in each file"
+    assert np.array_equal(wire, F32ToI16().steps(x)), (
+        "the CLI's ci16 is not F32ToI16 over its own cf32 -- a private "
+        "quantiser, or a scene that differs between sample types (#3759)"
+    )

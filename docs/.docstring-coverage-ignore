@@ -6,3 +6,10 @@
 #
 # Example:
 #   doppler.foo.Bar.legacy_method   # deprecated, removal scheduled for v0.42
+
+# NMS.update and NMS.flush return a (indices, values) pair. jm's generated
+# Returns section describes only the C count, so the stub face cannot pass
+# the Returns check for a pair. The header wording cannot clear it. Exempt
+# until jm renders multi_output returns: just-buildit/just-makeit#3090.
+doppler.detection.NMS.update
+doppler.detection.NMS.flush

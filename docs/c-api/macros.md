@@ -464,6 +464,8 @@
 * **NCO\_ADD\_OVF** ([**nco\_core.h**](nco__core_8h.md))
 * **NCO\_STATE\_MAGIC** ([**nco\_core.h**](nco__core_8h.md))
 * **NCO\_STATE\_VERSION** ([**nco\_core.h**](nco__core_8h.md))
+* **NMS\_STATE\_MAGIC** ([**nms\_core.h**](nms__core_8h.md))
+* **NMS\_STATE\_VERSION** ([**nms\_core.h**](nms__core_8h.md))
 * **N\_OFDM\_CONSTELLATIONS** ([**wfm\_names.h**](wfm__names_8h.md))
 * **N\_OFDM\_STANDARDS** ([**wfm\_names.h**](wfm__names_8h.md))
 * **N\_STAGE\_KINDS** ([**wfm\_names.h**](wfm__names_8h.md))

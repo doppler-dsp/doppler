@@ -153,16 +153,23 @@ the stream's direction.
 ## 8. The C surface
 
 ```text
-typedef struct dp_det_nms_state dp_det_nms_state_t;
+typedef struct dp_nms_state dp_nms_state_t;
 
-dp_det_nms_state_t *dp_det_nms_create(size_t half_width, float floor);
-void dp_det_nms_destroy(dp_det_nms_state_t *s);
-void dp_det_nms_reset(dp_det_nms_state_t *s);
+dp_nms_state_t *dp_nms_create(size_t half_width, float floor);
+void dp_nms_destroy(dp_nms_state_t *s);
+void dp_nms_reset(dp_nms_state_t *s);
 
-size_t dp_det_nms_update(dp_det_nms_state_t *s, const float *x, size_t n,
+size_t dp_nms_update(dp_nms_state_t *s, const float *x, size_t n,
                          uint64_t *out_idx, float *out_val, size_t max_out);
-size_t dp_det_nms_flush(dp_det_nms_state_t *s,
+size_t dp_nms_flush(dp_nms_state_t *s,
                         uint64_t *out_idx, float *out_val, size_t max_out);
+
+size_t dp_nms_update_max_out(const dp_nms_state_t *s, size_t n);
+size_t dp_nms_flush_max_out(const dp_nms_state_t *s);
+
+size_t dp_nms_state_bytes(const dp_nms_state_t *s);
+void dp_nms_get_state(const dp_nms_state_t *s, void *blob);
+int dp_nms_set_state(dp_nms_state_t *s, const void *blob);
 ```
 
 `reset` takes no index, as every stateful object's `reset` does in this tree,
@@ -185,7 +192,10 @@ latency.
 `c'-c <= W`, then `x[c'] > x[c]` from `c`'s window and `x[c] >= x[c']` from
 `c'`'s window, which cannot both hold. So `update` of `n` samples, which decides
 `n` centres, emits at most `ceil(n / (W+1))` peaks, and `flush`, which decides
-`W` centres, emits at most one for `W >= 1`.
+`W` centres, emits at most one for `W >= 1`. These two sizes are the one
+public function each: `dp_nms_update_max_out(s, n)` and
+`dp_nms_flush_max_out(s)`, which a caller uses to size its buffers and the
+Python binding uses for the same purpose.
 
 **Short output is a refusal.** This follows `dp_fft_execute`: if `max_out` is
 below the bound, the call returns `SIZE_MAX` with nothing consumed and nothing
@@ -207,14 +217,37 @@ The floor is a writable property, so it is in the state blob. `W` sizes the
 deque and is a reject key. The blob follows the triplet in
 [State Serialization](state-serialization.md).
 
+The blob is the header, then `W` and the floor, then the live deque entries
+front to back (index, then value), then `next`, `start`, `seen`, `last_nan`
+and `has_nan`. Its length depends on the entry count, so `state_bytes` is
+asked again after each call. The ring position is not stored: a restored
+deque starts at slot `0`.
+
+`set_state` checks every field before it writes any. The entry count must fit
+the capacity `2W+1`, and it must be the count the header's size implies. The
+window arithmetic is modular: `next - start` is the number of samples since
+the window began, and `seen` must equal `min(next - start, W+1)`. Each entry
+sits in `[next-1-2W, next-1]` and inside the window, and entries step forward
+by at most `2W`. Values do not rise along the deque. A NaN record lies inside
+the window. Each of these checks has a test that refuses the blob with the
+check removed from the object.
+
 ## 10. Tests
 
 Each test names the case it rejects.
 
 - **Block invariance.** Random block sizes give the same peaks, bit for bit.
     Rejects a rule that reads across a block boundary.
-- **Resume.** A mid-stream `get_state`/`set_state` split resumes identically;
-    clobbering `blob[0]` gives `DP_ERR_INVALID`.
+- **Resume.** A stream split at every index, saved, restored into a new object
+    and continued, emits the peaks of the unsplit stream, bit for bit. Rejects
+    a blob that forgets the window, the NaN record, the floor or an entry.
+- **State refusals.** A clobbered magic, a blob for another `W`, a count above
+    the capacity, a count whose size aliases the valid one (`2^30` entries
+    claim the same 32-bit size), entries whose values rise, and a NaN record
+    outside the window each give `DP_ERR_INVALID`, and the object is left as
+    it was. Rejects each check removed from `set_state`.
+- **Floor in the blob.** A floor set before a save is restored, and the
+    restored object judges its next samples against it.
 - **Brute force.** Random streams agree with an `O(n * W)` reference that
     applies §2 literally.
 - **Plateau.** `[5, 7, 7, 7, 3]` at `W = 1` emits one peak, at the first `7`.
@@ -240,8 +273,10 @@ Each test names the case it rejects.
     second `flush` emits nothing. Rejects a closed state, or a window carried over
     the flush.
 - **Wrap.** The index is set near `UINT64_MAX` through the state blob. The
-    output matches the stream started at `0`, shifted. Rejects a comparison that
-    is not an unsigned difference.
+    output matches the stream started at `0`, shifted. The test saves
+    mid-stream at the wrapped index, after one sample and after four, and
+    restores both. Rejects a comparison that is not an unsigned difference,
+    and a `start` saved truncated to 32 bits.
 - **Refusal.** `max_out` below the bound returns `SIZE_MAX` and consumes
     nothing; a retry with a larger buffer gets the same output.
 - **Burst boundary.** Synthetic, §13: the test sweeps `W` on both sides of the
@@ -268,12 +303,12 @@ The object is the `nms` entry of `objects` in `modules/detection.toml`, beside
 - `flush()` returns the same pair, with at most one entry.
 - `floor`, a read-write float property. A write applies to samples that arrive
     after it (§5).
+- `half_width`, a read-only property: the `W` the object was created with.
 - `reset()`, and `state_bytes()`, `get_state()`, `set_state(bytes)`, with
     `serializable = "true"`.
 
-**No refusal reaches Python.** The wrapper computes the bound of §8 from `n`
-and `half_width`, allocates the two output arrays at that size, and passes it
-as `max_out`. The C call therefore cannot be refused. The wrapper trims the
+**No refusal reaches Python.** The wrapper calls `dp_nms_update_max_out(s, n)`,
+allocates the two output arrays at that size, and passes it as `max_out`. The C call therefore cannot be refused. The wrapper trims the
 arrays to the returned count.
 
 **Concurrency.** Until the just-makeit pin bump tracked in #3746 lands, a second concurrent caller on one `NMS`

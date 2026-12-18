@@ -25,8 +25,9 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
 
-struct dp_det_nms_state
+struct dp_nms_state
 {
   size_t    W; /* half-width: a centre's decision sees W samples each way */
   float     floor; /* samples at or below this are never peaks               */
@@ -44,21 +45,21 @@ struct dp_det_nms_state
 };
 
 size_t
-dp_det_nms_update_bound (size_t n, size_t half_width)
+dp_nms_update_max_out (const dp_nms_state_t *s, size_t n_in)
 {
   /* ceil(n / (W+1)) with no n + W, which could overflow for huge n. */
-  const size_t span = half_width + 1;
-  return n / span + (n % span != 0);
+  const size_t span = s->W + 1;
+  return n_in / span + (n_in % span != 0);
 }
 
 size_t
-dp_det_nms_flush_bound (size_t half_width)
+dp_nms_flush_max_out (const dp_nms_state_t *s)
 {
-  return half_width >= 1 ? 1 : 0;
+  return s->W >= 1 ? 1 : 0;
 }
 
-dp_det_nms_state_t *
-dp_det_nms_create (size_t half_width, float floor)
+dp_nms_state_t *
+dp_nms_create (size_t half_width, float floor)
 {
   /* 2W+1 must not overflow size_t; refuse rather than allocate a wrapped
    * capacity. */
@@ -70,7 +71,7 @@ dp_det_nms_create (size_t half_width, float floor)
     return NULL;
   /* dp_mallocn takes the count as an argument and checks the product, and
    * it returns NULL on overflow or OOM, which create promises. */
-  dp_det_nms_state_t *s = dp_mallocn (1, sizeof *s);
+  dp_nms_state_t *s = dp_mallocn (1, sizeof *s);
   if (!s)
     return NULL;
   s->W     = half_width;
@@ -85,12 +86,12 @@ dp_det_nms_create (size_t half_width, float floor)
       free (s);
       return NULL;
     }
-  dp_det_nms_reset (s);
+  dp_nms_reset (s);
   return s;
 }
 
 void
-dp_det_nms_destroy (dp_det_nms_state_t *s)
+dp_nms_destroy (dp_nms_state_t *s)
 {
   if (!s)
     return;
@@ -100,44 +101,199 @@ dp_det_nms_destroy (dp_det_nms_state_t *s)
 }
 
 void
-dp_det_nms_reset (dp_det_nms_state_t *s)
+dp_nms_reset (dp_nms_state_t *s)
 {
-  s->head    = 0;
-  s->count   = 0;
-  s->next    = 0;
-  s->start   = 0;
-  s->seen    = 0;
-  s->has_nan = 0;
+  s->head  = 0;
+  s->count = 0;
+  s->next  = 0;
+  s->start = 0;
+  s->seen  = 0;
+  /* Zeroed so a blob never carries uninitialised bytes, even with no NaN. */
+  s->last_nan = 0;
+  s->has_nan  = 0;
 }
 
 void
-dp_det_nms_set_floor (dp_det_nms_state_t *s, float floor)
+dp_nms_set_floor (dp_nms_state_t *s, float floor)
 {
   s->floor = floor;
 }
 
 float
-dp_det_nms_floor (const dp_det_nms_state_t *s)
+dp_nms_get_floor (const dp_nms_state_t *s)
 {
   return s->floor;
 }
 
 size_t
-dp_det_nms_half_width (const dp_det_nms_state_t *s)
+dp_nms_get_half_width (const dp_nms_state_t *s)
 {
   return s->W;
 }
 
+/* The blob layout, in order: the header; W (u64); the floor (f32); the
+ * entry count (u64); count entries of index (u64) and value (f32), front to
+ * back; next, start, seen and last_nan (u64 each); has_nan (u8). The
+ * HEAD part ends at the count, so set_state can read the count from a blob
+ * before it knows the blob's size. */
+#define NMS_STATE_HEAD                                                        \
+  (sizeof (dp_state_hdr_t) + sizeof (uint64_t) + sizeof (float)               \
+   + sizeof (uint64_t))
+#define NMS_STATE_ENTRY (sizeof (uint64_t) + sizeof (float))
+#define NMS_STATE_TAIL (4 * sizeof (uint64_t) + sizeof (uint8_t))
+
+/* The blob is fixed-size for a given capacity: all 2W+1 entry slots are
+ * always written, unused ones zero. jm's generated set_state compares the
+ * blob's length with the receiving object's state_bytes(), so a length that
+ * followed the live count would refuse a valid blob from a fuller object. */
+static size_t
+nms_blob_bytes (size_t cap)
+{
+  return NMS_STATE_HEAD + cap * NMS_STATE_ENTRY + NMS_STATE_TAIL;
+}
+
+size_t
+dp_nms_state_bytes (const dp_nms_state_t *s)
+{
+  return nms_blob_bytes (s->cap);
+}
+
+void
+dp_nms_get_state (const dp_nms_state_t *s, void *blob)
+{
+  const size_t bytes = nms_blob_bytes (s->cap);
+  dp_writer_t  w     = dp_writer_init (blob, bytes);
+  dp_w_hdr (&w, NMS_STATE_MAGIC, NMS_STATE_VERSION, bytes);
+  dp_w_u64 (&w, (uint64_t)s->W);
+  dp_w_f32 (&w, &s->floor, 1);
+  dp_w_u64 (&w, (uint64_t)s->count);
+  /* The ring position is not stored: the entries are written front to back
+   * by wrapping head + k, which is what slot() computes. */
+  for (size_t k = 0; k < s->count; k++)
+    {
+      size_t p = s->head + k;
+      if (p >= s->cap)
+        p -= s->cap;
+      dp_w_u64 (&w, s->idx[p]);
+      dp_w_f32 (&w, &s->val[p], 1);
+    }
+  const float zero_val = 0.0f;
+  for (size_t k = s->count; k < s->cap; k++)
+    {
+      dp_w_u64 (&w, 0);
+      dp_w_f32 (&w, &zero_val, 1);
+    }
+  dp_w_u64 (&w, s->next);
+  dp_w_u64 (&w, s->start);
+  dp_w_u64 (&w, (uint64_t)s->seen);
+  dp_w_u64 (&w, s->last_nan);
+  const uint8_t has_nan = s->has_nan != 0;
+  dp_w_bytes (&w, &has_nan, 1);
+}
+
+int
+dp_nms_set_state (dp_nms_state_t *s, const void *blob)
+{
+  const dp_state_hdr_t *h = (const dp_state_hdr_t *)blob;
+  if (h->bytes < NMS_STATE_HEAD + NMS_STATE_TAIL)
+    return DP_ERR_INVALID;
+
+  /* The count sits inside the HEAD part, which the header already claims.
+   * Read it, check it against the capacity, and only then check the whole
+   * header against the size that count implies. */
+  uint64_t count64;
+  memcpy (&count64,
+          (const uint8_t *)blob + sizeof (dp_state_hdr_t) + sizeof (uint64_t)
+              + sizeof (float),
+          sizeof count64);
+  if (count64 > s->cap)
+    return DP_ERR_INVALID;
+  const size_t count = (size_t)count64;
+  if (dp_state_validate (blob, nms_blob_bytes (s->cap), NMS_STATE_MAGIC,
+                         NMS_STATE_VERSION)
+      != DP_OK)
+    return DP_ERR_INVALID;
+
+  dp_reader_t r        = dp_reader_init (blob, nms_blob_bytes (s->cap));
+  r.off                = sizeof (dp_state_hdr_t);
+  const uint64_t W     = dp_r_u64 (&r);
+  float          floor = 0.0f;
+  dp_r_f32 (&r, &floor, 1);
+  (void)dp_r_u64 (&r); /* the count, already read */
+  const size_t entries_at = r.off;
+
+  /* The window counters follow the entries; read them first, so the
+   * entries can be checked against next and start. */
+  r.off                   = entries_at + s->cap * NMS_STATE_ENTRY;
+  const uint64_t next     = dp_r_u64 (&r);
+  const uint64_t start    = dp_r_u64 (&r);
+  const uint64_t seen     = dp_r_u64 (&r);
+  const uint64_t last_nan = dp_r_u64 (&r);
+  uint8_t        has_nan  = 0;
+  dp_r_bytes (&r, &has_nan, 1);
+
+  /* Every index test is a difference modulo 2^64, so the checks hold across
+   * the wrap: next - start is the number of samples since the window began,
+   * exactly, and a window that has seen fewer than W+1 samples says so in
+   * seen. */
+  const uint64_t d    = next - start;
+  const uint64_t full = (uint64_t)s->W + 1;
+  if (W != (uint64_t)s->W || seen != (d < full ? d : full) || has_nan > 1
+      || (has_nan && last_nan - start >= d))
+    return DP_ERR_INVALID;
+
+  /* Every entry: above the NaN test, in index order, values non-increasing
+   * (the deque's invariant), inside the window [start, next) and no older
+   * than the window's 2W reach from the last index decided. A value may sit
+   * at or below the floor: set_floor() acts on arrivals only, so an entry
+   * pushed under an older floor is legitimate. */
+  r.off           = entries_at;
+  uint64_t prev_i = 0;
+  float    prev_v = 0.0f;
+  for (size_t k = 0; k < count; k++)
+    {
+      uint64_t i = dp_r_u64 (&r);
+      float    v = 0.0f;
+      dp_r_f32 (&r, &v, 1);
+      /* i in [start, next): i - start < d. i in [next-1-2W, next-1]. */
+      if (i - start >= d || next - 1 - i > 2 * (uint64_t)s->W)
+        return DP_ERR_INVALID;
+      /* Strictly after the previous entry, by at most 2W: the deque holds
+       * only centres within 2W of the last index. */
+      if (k > 0 && (i - prev_i - 1 >= 2 * (uint64_t)s->W || v > prev_v))
+        return DP_ERR_INVALID;
+      prev_i = i;
+      prev_v = v;
+    }
+
+  /* Every check has passed; only now is the object written. */
+  s->floor    = floor;
+  s->head     = 0;
+  s->count    = count;
+  s->next     = next;
+  s->start    = start;
+  s->seen     = (size_t)seen;
+  s->last_nan = last_nan;
+  s->has_nan  = has_nan;
+  r.off       = entries_at;
+  for (size_t k = 0; k < count; k++)
+    {
+      s->idx[k] = dp_r_u64 (&r);
+      dp_r_f32 (&r, &s->val[k], 1);
+    }
+  return DP_OK;
+}
+
 /* The ring slot of the k-th entry from the front. */
 static size_t
-slot (const dp_det_nms_state_t *s, size_t k)
+slot (const dp_nms_state_t *s, size_t k)
 {
   size_t pos = s->head + k;
   return pos >= s->cap ? pos - s->cap : pos;
 }
 
 static void
-push_back (dp_det_nms_state_t *s, uint64_t i, float v)
+push_back (dp_nms_state_t *s, uint64_t i, float v)
 {
   const size_t p = slot (s, s->count);
   s->idx[p]      = i;
@@ -146,14 +302,14 @@ push_back (dp_det_nms_state_t *s, uint64_t i, float v)
 }
 
 static void
-pop_front (dp_det_nms_state_t *s)
+pop_front (dp_nms_state_t *s)
 {
   s->head = slot (s, 1);
   s->count--;
 }
 
 static void
-pop_back (dp_det_nms_state_t *s)
+pop_back (dp_nms_state_t *s)
 {
   s->count--;
 }
@@ -162,7 +318,7 @@ pop_back (dp_det_nms_state_t *s)
  * most c+W, so the test is only whether the last one reaches back to c-W.
  * Written as a difference so it stays correct across the index wrap. */
 static int
-nan_blocks (const dp_det_nms_state_t *s, uint64_t c)
+nan_blocks (const dp_nms_state_t *s, uint64_t c)
 {
   if (!s->has_nan)
     return 0;
@@ -170,10 +326,10 @@ nan_blocks (const dp_det_nms_state_t *s, uint64_t c)
 }
 
 size_t
-dp_det_nms_update (dp_det_nms_state_t *s, const float *x, size_t n,
-                   uint64_t *out_idx, float *out_val, size_t max_out)
+dp_nms_update (dp_nms_state_t *s, const float *x, size_t n, uint64_t *out_idx,
+               float *out_val, size_t max_out)
 {
-  if (max_out < dp_det_nms_update_bound (n, s->W))
+  if (max_out < dp_nms_update_max_out (s, n))
     return SIZE_MAX;
 
   size_t m = 0;
@@ -224,10 +380,10 @@ dp_det_nms_update (dp_det_nms_state_t *s, const float *x, size_t n,
 }
 
 size_t
-dp_det_nms_flush (dp_det_nms_state_t *s, uint64_t *out_idx, float *out_val,
-                  size_t max_out)
+dp_nms_flush (dp_nms_state_t *s, uint64_t *out_idx, float *out_val,
+              size_t max_out)
 {
-  if (max_out < dp_det_nms_flush_bound (s->W))
+  if (max_out < dp_nms_flush_max_out (s))
     return SIZE_MAX;
 
   /* The undecided centres are the last min(seen, W) samples: those with a

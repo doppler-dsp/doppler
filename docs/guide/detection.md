@@ -305,3 +305,31 @@ outside its range, and a budget outside (0, 1), and says so by returning
 `avgs == 0`. The caller's moments are the input, so measure them for the
 pulse you transmit. The transition threshold returns `DP_ERR_INVALID` when no
 `k` meets the target, with the best achievable miss in `miss`.
+
+## Streaming peak picking
+
+[`NMS`][doppler.detection.NMS] picks the peaks of a stream as it arrives: a
+sample is a peak when it is above `floor`, no NaN lies within `half_width`
+samples of it, and it is the first maximum of its neighbourhood. Ties go to the
+earlier sample. A peak is confirmed `half_width` samples after it arrives, so
+`update` returns the peaks already decided, and `flush` at the end of the
+stream returns the rest.
+
+```pycon
+>>> import numpy as np
+>>> from doppler.detection import NMS
+>>> obj = NMS(half_width=1, floor=4.0)
+>>> idx, val = obj.update(np.array([1, 9], dtype=np.float32))
+>>> len(idx)
+0
+>>> idx, val = obj.flush()
+>>> idx.tolist(), val.tolist()
+([1], [9.0])
+```
+
+Size the output arrays with `dp_nms_update_max_out` in C, or let the binding
+do it: the Python `update` and `flush` never refuse. `floor` is writable and
+applies to samples that arrive after the change. `get_state` and `set_state`
+carry the object across a save, so a stream split anywhere resumes with the
+same peaks. The worked example, which checks the plateau rule, the floor and
+every block size, is `doppler.examples.nms_demo`.

@@ -18,6 +18,7 @@ if _sys.platform == "win32" and hasattr(_os, "add_dll_directory"):
 del _os, _sys
 
 from .detection import (  # noqa: E402
+    NMS,
     DetOnmid,
     LockDet,
     SyncFinder,
@@ -87,4 +88,5 @@ __all__ = [
     "det_size_onmid",
     "det_transition_tail",
     "det_transition_threshold",
+    "NMS",
 ]

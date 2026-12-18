@@ -60,7 +60,7 @@ from doppler.cvt import (
 )
 from doppler.ddc import DDC, Ddcr, MatchedDDC
 from doppler.delay import DelayCf64
-from doppler.detection import LockDet
+from doppler.detection import NMS, LockDet
 from doppler.dsss import (
     AsyncDsssPool,
     AsyncDsssReceiver,
@@ -336,6 +336,11 @@ def _make_ofdm() -> Any:
     o.add_class(4, np.ones(4, np.uint8), n_phase=16)
     o.add_class(8, np.ones(8, np.uint8), n_phase=16)
     return o
+
+
+def _nms_feed(o: Any, seg: NDArray[np.complex64]) -> NDArray[np.float64]:
+    idx, val = o.update(seg.real.astype(np.float32))
+    return np.stack([idx.astype(np.float64), val.astype(np.float64)])
 
 
 def _ofdm_feed(o: Any, seg: NDArray[np.complex64]) -> NDArray[np.complex64]:
@@ -698,6 +703,12 @@ CASES: dict[str, tuple[Callable[[], Any], _Feed]] = {
     "LockDet": (
         lambda: LockDet(up_thresh=0.5, down_thresh=0.3, n_up=3, n_down=4),
         lambda o, seg: np.array(o.steps(seg.real.astype(np.float64))),
+    ),
+    # NMS: update() returns an (indices, values) pair, stacked into one array
+    # so the matrix compares every peak; the stream is the real part.
+    "NMS": (
+        lambda: NMS(half_width=2, floor=0.5),
+        _nms_feed,
     ),
     # Detectors / correlators — running accumulator (or whole-struct), with the
     # opaque FFT plans + reference rebuilt by create().

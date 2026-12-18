@@ -1,7 +1,7 @@
 /*
  * detection_ext.c — Python extension module detection
  *
- * Objects: LockDet, SyncFinder
+ * Objects: LockDet, SyncFinder, NMS
  * GENERATED — do not hand-edit. Patches belong in the _ext_<obj>.c fragments.
  */
 
@@ -190,6 +190,7 @@ jm_capsule_lend (void *ptr, const char *name, PyObject *owner)
 #endif /* JM_CAPSULE_LEND_DEFINED */
 
 #include "detection_ext_lockdet.c"
+#include "detection_ext_nms.c"
 #include "detection_ext_syncword.c"
 
 static PyObject *
@@ -1846,6 +1847,8 @@ PyInit_detection (void)
       if (!SyncFinderObj_find_type)
         return NULL;
     }
+  if (PyType_Ready (&NMSObjType) < 0)
+    return NULL;
   if (!_jm_fnrec_det_size_onmid_type)
     {
       _jm_fnrec_det_size_onmid_type
@@ -1874,6 +1877,13 @@ PyInit_detection (void)
       < 0)
     {
       Py_DECREF (SyncFinderObj_find_type);
+      Py_DECREF (m);
+      return NULL;
+    }
+  Py_INCREF (&NMSObjType);
+  if (PyModule_AddObject (m, "NMS", (PyObject *)&NMSObjType) < 0)
+    {
+      Py_DECREF (&NMSObjType);
       Py_DECREF (m);
       return NULL;
     }

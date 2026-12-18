@@ -568,6 +568,228 @@ class SyncFinder:
             Traceback object, or None. Ignored.
         """
 
+@final
+class NMS:
+    """Create an NMS object with half-width half_width and floor.
+
+    Parameters
+    ----------
+    half_width : int, default 0
+        W, the number of samples on each side of a centre that take part in its
+        decision. Zero is valid: every above-floor sample is a peak, with no
+        latency.
+    floor : float, default -INFINITY
+        Samples at or below this value are never peaks and are not compared.
+        Pass -INFINITY for pure NMS.
+
+    Examples
+    --------
+    Create with defaults:
+
+    >>> from doppler.detection import NMS
+    >>> obj = NMS()
+
+    """
+
+    def __init__(self, half_width: int = 0, floor: float = ...) -> None: ...
+    def update(
+        self,
+        x: npt.NDArray[np.float32],
+        /,
+    ) -> tuple[NDArray[np.uint64], NDArray[np.float32]]:
+        """Feed a block of samples and return the peaks they confirm, as a
+        (indices, values) pair. Peaks are confirmed half_width samples late;
+        call flush() at the end of a stream.
+
+        Each call decides n centres (or fewer, while the stream is shorter than
+        W+1), so it emits at most ceil(n/(W+1)) peaks. Peaks are written in
+        index order.
+
+        Parameters
+        ----------
+        x : npt.NDArray[np.float32]
+            n samples; read once.
+
+        Returns
+        -------
+        tuple[NDArray[np.uint64], NDArray[np.float32]]
+            The peaks are written to out_idx and out_val. The return value is
+            their count, or SIZE_MAX if max_out is below ceil(n/(W+1)). A
+            refusal consumes nothing and writes nothing; retry with a larger
+            buffer and get the same output.
+
+        Raises
+        ------
+        ValueError
+            If the C call returns ``SIZE_MAX``, its refusal value, in place of
+            a count. The exception message is ``update failed``.
+        """
+
+    def flush(self) -> tuple[NDArray[np.uint64], NDArray[np.float32]]:
+        """Confirm the trailing centres with no samples to their right, as a
+        (indices, values) pair, then leave the object open at the next index.
+
+        Decides the last W centres (fewer if the stream is shorter), then
+        leaves the object open: the window is empty, the index keeps running,
+        and samples after the flush have no left neighbours, as at stream
+        start. A second flush emits nothing.
+
+        Returns
+        -------
+        tuple[NDArray[np.uint64], NDArray[np.float32]]
+            The peaks are written to out_idx and out_val, at most one for W >=
+            1 and none for W = 0. The return value is their count, or SIZE_MAX
+            if max_out is below that bound.
+
+        Raises
+        ------
+        ValueError
+            If the C call returns ``SIZE_MAX``, its refusal value, in place of
+            a count. The exception message is ``flush failed``.
+        """
+
+    def reset(self) -> None:
+        """Restart the stream at absolute index 0, keeping the floor and the
+        half-width. Clears the window and forgets any NaN, as a new object
+        would.
+
+        Examples
+        --------
+        >>> nms = NMS(half_width=1, floor=4.0)
+        >>> idx, val = nms.update((1.0, 9.0, 1.0))
+        >>> idx.item(0)
+        1
+        >>> nms.reset()
+        >>> idx, val = nms.update((1.0, 9.0, 1.0))
+        >>> idx.item(0)
+        1
+
+        Clears the window, forgets any NaN, and resets the index counter.
+
+        Examples -------- >>> nms = NMS(half_width=1, floor=4.0) >>> idx, val =
+        nms.update((1.0, 9.0, 1.0)) >>> idx.item(0) 1 >>> nms.reset() >>> idx,
+        val = nms.update((1.0, 9.0, 1.0)) >>> idx.item(0) 1
+        """
+
+    def state_bytes(self) -> int:
+        """Size in bytes of this object's serialized state.
+
+        The exact length `get_state` returns and `set_state` requires. It
+        depends on how the object was constructed (state arrays are sized at
+        construction), so read it from the instance rather than assuming a
+        constant.
+
+        Raises ``RuntimeError`` if the NMS has already been destroyed.
+
+        Returns
+        -------
+        int
+            Byte length of one serialized state blob.
+        """
+
+    def get_state(self) -> bytes:
+        """Serialize this object's mutable state to bytes.
+
+        Captures the state that evolves as the object runs, including any value
+        a setter changed after construction, so a blob taken now and restored
+        later resumes from this point. Construction parameters are not
+        restored: restore into an object built the same way. A core may check
+        some of them and refuse a blob built differently.
+
+        The blob is opaque and always `state_bytes()` long. Its layout is an
+        implementation detail of the C core and is not a stable format across
+        builds.
+
+        Raises ``RuntimeError`` if the NMS has already been destroyed.
+
+        Returns
+        -------
+        bytes
+            Opaque snapshot, `state_bytes()` bytes long.
+        """
+
+    def set_state(self, blob: bytes, /) -> None:
+        """Restore mutable state from a `get_state()` blob.
+
+        Overwrites the live state in place, including any value a setter
+        changed after construction. Construction parameters are not restored:
+        restore into an object built the same way. Length is validated against
+        `state_bytes()` before the blob is handed to the C core, which may
+        reject it too: a core may check some construction parameters and refuse
+        a blob built differently.
+
+        Raises ``TypeError`` if *blob* is not bytes, ``ValueError`` if its
+        length differs from `state_bytes()` or the core rejects it, and
+        ``RuntimeError`` if the NMS has already been destroyed.
+
+        Parameters
+        ----------
+        blob : bytes
+            A `get_state()` blob from this type, exactly `state_bytes()` long.
+        """
+
+    @property
+    def floor(self) -> float:
+        """The floor: samples at or below it are never peaks. It applies to
+        samples that arrive after the call; samples already consumed keep their
+        decision. Saved in the state blob, so a restored object judges its next
+        samples against the same floor.
+        """
+    @floor.setter
+    def floor(self, value: float) -> None: ...
+    @property
+    def half_width(self) -> int:
+        """The half-width W the object was created with: a centre's decision
+        sees W samples on each side.
+        """
+
+    def destroy(self) -> None:
+        """Release the underlying C resources immediately.
+
+        Ordinarily unnecessary: the resources are freed when the object is
+        garbage-collected. Call this to release them at a definite point
+        instead, or use the object as a context manager, which calls it on
+        exit.
+
+        Idempotent: calling it again on an already-released object does
+        nothing. Every other method raises ``RuntimeError`` once it has run.
+        """
+
+    def __enter__(self) -> "NMS":
+        """Enter a context manager, returning this object.
+
+        Lets a NMS be used in a `with` statement so its C resources are
+        released deterministically on exit rather than at collection time.
+
+        Returns
+        -------
+        NMS
+            This same object, not a copy.
+        """
+
+    def __exit__(
+        self,
+        exc_type: object | None = ...,
+        exc: object | None = ...,
+        tb: object | None = ...,
+        /,
+    ) -> None:
+        """Exit a context manager, releasing the NMS.
+
+        Equivalent to calling `destroy()`. Returns ``None``, so an exception
+        raised inside the `with` body propagates normally; this never
+        suppresses one.
+
+        Parameters
+        ----------
+        exc_type : object | None
+            Exception class, or None. Ignored.
+        exc : object | None
+            Exception instance, or None. Ignored.
+        tb : object | None
+            Traceback object, or None. Ignored.
+        """
+
 def marcum_q(m: int, a: float, b: float) -> float:
     """Marcum Q function Q_M(a, b) for integer M >= 1.
 

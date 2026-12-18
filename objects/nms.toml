@@ -1,0 +1,75 @@
+# Streaming 1-D non-maximum suppression, docs/design/detection-nms.md.
+# The GIL is held: no nogil on NMS in this branch. exclusive = true is not at
+# our pin, and nogil without it lets two threads run one object's update at
+# once; nogil and exclusive arrive with the pin bump (item 7).
+[nms]
+arg_type = "float"
+return_type = "uint64_t"
+mutable = "false"
+no_state = "true"
+no_step = "true"
+class_name = "NMS"
+serializable = "true"
+fragment = "generated"
+
+[[nms.properties]]
+name = "floor"
+type = "float"
+writable = true
+doc = "The floor: samples at or below it are never peaks. It applies to samples that arrive after the call; samples already consumed keep their decision. Saved in the state blob, so a restored object judges its next samples against the same floor."
+
+[[nms.properties]]
+name = "half_width"
+type = "size_t"
+doc = "The half-width W the object was created with: a centre's decision sees W samples on each side."
+
+[[nms.init_params]]
+name = "half_width"
+type = "size_t"
+default = "0"
+
+[[nms.init_params]]
+name = "floor"
+type = "float"
+# A C constant, not a literal: jm emits it unchanged and gives the .pyi no
+# default. -INFINITY comes from math.h.
+default_raw = "-INFINITY"
+
+[[nms.methods]]
+name = "update"
+doc = "Feed a block of samples and return the peaks they confirm, as a (indices, values) pair. Peaks are confirmed half_width samples late; call flush() at the end of a stream."
+arg_type = "float"
+return_type = "uint64_t"
+variable_output = true
+multi_output = ["float"]
+pass_capacity = true
+error_sentinel = "SIZE_MAX"
+
+[[nms.methods]]
+name = "flush"
+doc = "Confirm the trailing centres with no samples to their right, as a (indices, values) pair, then leave the object open at the next index."
+arg_type = "void"
+return_type = "uint64_t"
+variable_output = true
+multi_output = ["float"]
+pass_capacity = true
+no_count = true
+error_sentinel = "SIZE_MAX"
+
+[[nms.methods]]
+name = "reset"
+doc = """Restart the stream at absolute index 0, keeping the floor and the half-width. Clears the window and forgets any NaN, as a new object would.
+
+Examples
+--------
+>>> nms = NMS(half_width=1, floor=4.0)
+>>> idx, val = nms.update((1.0, 9.0, 1.0))
+>>> idx.item(0)
+1
+>>> nms.reset()
+>>> idx, val = nms.update((1.0, 9.0, 1.0))
+>>> idx.item(0)
+1
+"""
+arg_type = "void"
+return_type = "void"

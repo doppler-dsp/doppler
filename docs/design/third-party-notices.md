@@ -1,12 +1,12 @@
 ---
-description: "where doppler's vendored third-party code is declared, what each artifact must carry for it, and how the SPDX expression on each wheel and sdist is derived from what the artifact contains"
+description: "where doppler's vendored third-party code is declared, what each artifact must carry for it, and how the SPDX expression on each wheel and sdist is checked against that declaration"
 ---
 
 # Third-party notices — one declaration, per artifact
 
 Phase 1 of the #3753 license work. It records what our use of each vendored
 component requires under its license text and the packaging specs, and the
-one declaration that every notice, README, gate and expression derives from.
+one declaration that every notice and per-component file derives from.
 No code is in this page.
 
 ## 1. The rule
@@ -80,31 +80,32 @@ text (`json/details/BSD-3-Clause.json`) and whitespace-normalized diffs.
 
 ## 4. The expression, and what varies per artifact
 
-The full-featured expression, for a build that contains every component:
+The expression in `pyproject.toml` is the one place the license of the built
+artifacts is written down, and it is written by hand:
 
 ```
 MIT AND Apache-2.0 AND BSD-3-Clause AND LicenseRef-pffft-FFTPACK-UCAR
 ```
 
-It is derived, not written by hand: the generator takes the components the
-artifact contains and emits their identifiers in the declaration's order.
-What changes it:
+The gate does not derive it. `vendor-notices-check` reads `pyproject.toml`
+and requires the expression, after canonicalization, to be exactly doppler's
+own id (MIT) plus each declared component's `spdx`, as a set. It also requires
+`license-files` to name `LICENSE` and `THIRD_PARTY_NOTICES`, and refuses a
+`License ::` classifier beside the expression. A component added to the
+declaration without the expression changing is red; so is an expression that
+names a license no component declares.
 
-- **A build without the stream module** has no nats.c. Its expression, and its
-    `THIRD_PARTY_NOTICES`, drop Apache-2.0 and the nats.c entry. The gate reads
-    the same option that CMake uses to decide whether nats.c is compiled.
-- **A build without wfmcompose** drops cJSON (MIT) if cJSON is compiled only
-    there. The declaration records which option gates each component; the gate
-    checks that the option matches the build.
-- **The Rust crate** compiles none of the vendored code. It links a
-    `libdoppler` built elsewhere, so its package carries its own MIT `LICENSE`
-    and no vendored notices. A binary built against it carries what that
-    `libdoppler` carries; its distributor owes that notice, not the crate.
-- **The sdist** contains every component's source, so its expression is the
-    full one, and it carries the same `THIRD_PARTY_NOTICES`.
-- **Each platform's wheel** may differ if its contents do. The built-wheel
-    check (§6) runs on every platform wheel we build here, and each one's
-    License-Expression is checked against what its own contents contain.
+Nothing varies per artifact today. The wheel and the sdist both contain every
+component, so they carry one expression and one `THIRD_PARTY_NOTICES`. If a
+build ever leaves a component out, that build needs its own expression and
+notices; that work is not implemented, and no option here selects it.
+
+The built-artifact check (§6) checks each shipped `THIRD_PARTY_NOTICES`
+against the checkout's file, byte for byte, so a wheel built before a
+re-vendor is refused.
+
+The Rust crate compiles none of the vendored code. It carries its own MIT
+`LICENSE` and no vendored notices.
 
 ## 5. The declaration
 
@@ -118,15 +119,12 @@ One file, `vendor/components.toml`. Each entry carries:
 - `gated_by` (the build option that decides whether the component is compiled,
     or `always`).
 
-The derived outputs:
+The generated outputs:
 
-- `THIRD_PARTY_NOTICES`, generated, one section per component that the
-    artifact contains;
-- each `vendor/<name>/README.md`, regenerated from the entry. The implementer's
-    README for pocketfft (`ffb1d1542`) is replaced by this output once the
-    generator exists, and says the same facts until then;
-- the expression, generated from the `spdx` values of the components an
-    artifact contains.
+- `THIRD_PARTY_NOTICES`, one section per declared component;
+- each `vendor/<name>/VENDORED.md`, one per component, from its entry.
+
+The expression in `pyproject.toml` is not generated; §4 says what checks it.
 
 ## 6. Gates
 
@@ -159,56 +157,37 @@ The derived outputs:
 1. **Docker images:** in scope only if the workflows publish them. Not yet
     checked; stage 4 waits for that.
 
-## 8. Stage 1, present state
+## 8. Present state
 
-Built in `~/doppler-wt-3753` on `license-notices`, from `origin/main`:
+On `license-notices`, from `origin/main`:
 
-- `vendor/components.toml`: the one declaration, four components, with
-    their local changes. cJSON's three local patches (a NULL guard and two
-    nesting-depth limits in `cJSON.c`) are recorded: its README calls the copy
-    "drop-in", and that is wrong.
-- `vendor/pocketfft/LICENSE.md`: upstream's file at `81d171a`. The header
-    pointed to it and it was missing; it is now present.
-- `THIRD_PARTY_NOTICES`: generated by `scripts/vendor_notices.py --write`
-    (`make vendor-notices-write`) from the declaration; never hand-edited.
-- `make vendor-notices-check`: the vendor gate, in `GATES_DEPS` so it runs in
-    `make lint`. It checks the SPDX ids with the canonicalizer, the license texts
-    and line ranges, each header family against the declared family, each
-    `compiled_by` file, and the reverse (an undeclared `vendor/` directory).
-- `make check-artifact-licenses WHEELS=... SDIST=...`: the built-artifact
-    check, in `scripts/check_artifact_licenses.py`.
-- `ffi/rust/LICENSE` (copy of the root `LICENSE`) and the vcpkg
-    `FILE_LIST`, which now names `THIRD_PARTY_NOTICES`.
+- `vendor/components.toml`: the one declaration. Four components, each with
+    its revision, its `spdx`, its header family, its `compiled_by` files, its
+    local changes, and where a file without the family header is declared as
+    an exception with a reason (nats.c's two generated protobuf-c files).
+- `THIRD_PARTY_NOTICES` and each `vendor/<dir>/VENDORED.md`: generated by
+    `make vendor-notices-write`; never hand-edited.
+- `make vendor-notices-check`, in `lint`: the SPDX ids, the license texts and
+    line ranges, each header family, the `compiled_by` files, the reverse (an
+    undeclared `vendor/` directory), the exceptions, and `pyproject.toml`'s
+    expression and `license-files` (§4).
+- `make check-artifact-licenses`: the built-artifact check, in the PR wheel
+    job and in the release workflow (§8b).
+- `make package-c` installs `LICENSE` and `THIRD_PARTY_NOTICES` under
+    `share/doc/doppler`, checked into a scratch prefix.
 
-Sabotage, each proved by its test going red, and by disabling the check it
-names:
+The sabotage tests are `src/doppler/tests/test_vendor_notices_gate.py` and
+`src/doppler/tests/test_artifact_licenses_gate.py`. They run through
+`make test-python` on those two files. `make lint` was run red and green with
+cJSON's `LICENSE` removed.
 
-| check disabled                          | test that goes red                                |
-| --------------------------------------- | ------------------------------------------------- |
-| canonicalizer                           | misspelled SPDX id (both gate and artifact check) |
-| per-component checks (header and paths) | header disagreeing with the declared id           |
-| reverse (undeclared directory)          | undeclared `vendor/` directory                    |
-| `THIRD_PARTY_NOTICES` named             | dropped from `license-files`                      |
+Not verified here:
 
-The gate's sabotage tests are `src/doppler/tests/test_vendor_notices_gate.py`;
-the artifact check's are `src/doppler/tests/test_artifact_licenses_gate.py`.
-Both ran here by calling each test function with a stub `pytest`, not through
-`make test-python`, which waits for the box.
-
-**Not done in stage 1:**
-
-- The CMake install rule and CPack for `THIRD_PARTY_NOTICES`. Verifying them
-    needs a configure and install, which needs the box.
-- `pyproject.toml` (the wheel stage, stage 3): the classifier stays, the
-    expression is not set, and `just-buildit` is not raised. So the artifact
-    check is not yet wired into a workflow: it has no execution home until
-    stage 3 lands, and that is when it joins `release.yml` next to
-    `check-wheel-tags`.
-- `ffi/rust/build.rs` `pocketfft_cxx` link: separate commit, after a Windows
-    build confirms nothing needs it (none in this tree builds that archive).
-- The cJSON README and the pocketfft README: still stale until the generator
-    regenerates them.
-- `make lint` and `make test` for this branch: they need the box.
+- A built wheel. This host's glibc is newer than the `manylinux_2_28` target
+    and auditwheel refuses the repair. The release job builds it in the
+    manylinux container; the wheel check's first real run is there.
+- The Windows wheel job's `make sdist`. It is first-run-in-CI.
+- The `.deb` and `.rpm` contents. Not run here.
 
 ## 8b. Which artifacts are checked where
 

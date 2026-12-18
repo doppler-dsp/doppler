@@ -211,3 +211,18 @@ def test_sdist_with_missing_notices_turns_red():
     sdist = _sdist(_metadata(GOOD_EXPR, _FILES), {"LICENSE": "MIT text\n"})
     problems = check.artifact_problems("doppler_dsp-0.0.0.tar.gz", sdist)
     assert any("THIRD_PARTY_NOTICES is not shipped" in p for p in problems)
+
+
+def test_shipped_notices_that_differ_from_the_checkout_turn_red():
+    """A wheel that ships an older THIRD_PARTY_NOTICES is refused.
+
+    The artifact names and ships the notices, so only the byte comparison
+    can see that they are stale: a wheel built before a re-vendor. The same
+    artifact passes when the checkout's text is the shipped text.
+    """
+    sdist = _sdist(_metadata(GOOD_EXPR, _FILES), _SHIPPED)
+    shipped = _SHIPPED["THIRD_PARTY_NOTICES"]
+    name = "doppler_dsp-0.0.0.tar.gz"
+    assert check.artifact_problems(name, sdist, shipped) == []
+    stale = check.artifact_problems(name, sdist, shipped + "re-vendored\n")
+    assert any("shipped THIRD_PARTY_NOTICES differs" in p for p in stale)

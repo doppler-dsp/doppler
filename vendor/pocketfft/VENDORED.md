@@ -14,4 +14,4 @@ Generated from `vendor/components.toml` by `scripts/vendor_notices.py`. Do not e
 
 ## Notes
 
-The header is byte-identical to 81d171a: cfft_length and rfft_length are upstream. Item 8 (ffb1d1542) adds pocketfft_cpass.inc, a four-float instantiation and cfft4_* declarations; this entry is rebased when it lands.
+The header is byte-identical to upstream master at 81d171a; cfft_length and rfft_length are upstream declarations.

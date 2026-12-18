@@ -10,21 +10,40 @@ runs it as a race check:
 1. **Independent instances give the serial answer.** Eight instances on four
    threads, each driven through every released method, return exactly the
    bytes the same work returns on one thread.
-2. **The GIL is really released.** No wall-clock ratio is asserted: it is
-   flaky on a loaded two-core runner. Instead the ORDER of two events is.
-   A worker records ``t_start``, sets an event, runs one long execute and
-   records ``t_end``; the main thread wakes on the event and records
-   ``t_main``. With the switch interval raised far above the kernel's run
-   time, a thread holding the GIL is never preempted, so with the GIL held
-   the main thread can only run after the worker has recorded ``t_end``
-   (``t_main > t_end``), and with it released it runs during the kernel
-   (``t_start < t_main < t_end``). The order is deterministic either way;
-   only the kernel being longer than the switch interval would break it,
-   and the interval is set to 30 s.
+2. **The GIL is really released.** Proven by a counter, not by time
+   (#3757). The main thread loops, adding one to ``ticks`` and blocking
+   briefly; a worker reads ``ticks``, makes one long call, and reads it
+   again. With the switch interval raised to 30 s, far above any call, the
+   worker gives up the GIL between its two reads ONLY inside the call: no
+   preemption, nothing in that window that blocks, and the garbage
+   collector off so no finalizer runs there. So the two reads differing
+   PROVES the main thread ran Python while the call had the GIL released.
+   Nothing about time enters the proof, which matters: the earlier version
+   asserted that the main thread's timestamp fell inside the call, and a
+   main thread that was runnable but not scheduled for the whole call (a
+   loaded Windows runner) failed it exactly as a held GIL would.
+   Starvation can still make the main thread miss one call, so the worker
+   calls again until the reads differ or ``BUDGET_S`` of calls have
+   passed. That delays a pass and can never fake one; a held GIL cannot
+   pass at any budget, since ``ticks`` never moves while the worker holds
+   it. Running out of budget FAILS, naming both causes it cannot tell
+   apart: a held GIL, or a main thread starved for the whole budget.
 3. **A teardown waits for a running call.** ``destroy()`` or ``__exit__``
    called from another thread while an execute is in flight must enter
    during the kernel and return only after it (``jm_inflight``, gh-2272),
-   never free the handle under it.
+   never free the handle under it. Flags, not time, again: the worker sets
+   ``inside`` just before each call, and the main thread starts the
+   teardown only when it holds the GIL and sees ``inside`` set and no
+   call finished since. Holding the GIL there means the worker is not
+   running Python, and by the premise above it can be nowhere but inside
+   the call's released section. The worker sets ``finished`` once that call
+   returns, and the main thread asserts it is set when the teardown
+   returns.
+
+On a free-threaded build there is no GIL to release, the premise has
+nothing to rest on, and the counter would move with or without
+``nogil``: claims 2 and 3 skip there, saying so. No such build is in the
+test matrix (``make print-python-matrix``).
 
 Sharing ONE instance between threads is not supported: two concurrent calls
 race on its plan or filter state (the headers say so; just-makeit#3073
@@ -36,6 +55,7 @@ short for claim 2's ordering to be observable; claim 1 covers it.
 
 from __future__ import annotations
 
+import gc
 import sys
 import threading
 import time
@@ -53,6 +73,10 @@ if TYPE_CHECKING:
 
 RATE = 0.0731  # plans CIC + droop FIR + a fractional Resampler
 SWITCH_INTERVAL_S = 30.0
+BUDGET_S = 5.0  # calls the worker makes before the main thread counts as
+# never having run during one; a starved thread only delays a pass
+TICK_S = 1e-4  # how long the main thread blocks between ticks
+GIL_DISABLED = not getattr(sys, "_is_gil_enabled", lambda: True)()
 
 
 def _cf(rng: np.random.Generator, n: int, dtype: Any) -> np.ndarray:
@@ -163,38 +187,107 @@ def no_preemption() -> Iterator[None]:
         sys.setswitchinterval(old)
 
 
-def _race(
-    call: Callable[[], object], main_step: Callable[[], object]
-) -> tuple[int, int, int, int]:
-    """Run ``call`` on a worker; run ``main_step`` once it has started.
+def _main_runs_during(call: Callable[[], object]) -> int:
+    """Calls made until the main thread ran Python inside one; 0 if none.
 
-    Returns ``(t_start, t_main_in, t_main_out, t_end)`` in
-    ``perf_counter_ns`` units: the worker's stamps either side of ``call``
-    and the main thread's either side of ``main_step``.
+    The worker reads the main thread's counter, calls, and reads it again,
+    calling again until the two reads differ or ``BUDGET_S`` has passed.
+    Between the reads it does nothing that could give up the GIL except
+    the call itself (module docstring, claim 2), so a difference proves the
+    call released it while the main thread ran.
     """
-    started = threading.Event()
-    stamps: dict[str, int] = {}
+    ticks = [0]
+    calls = [0]
+    done = threading.Event()
     errors: list[BaseException] = []
 
     def worker() -> None:
         try:
-            stamps["start"] = time.perf_counter_ns()
-            started.set()
-            call()
-            stamps["end"] = time.perf_counter_ns()
+            deadline = time.perf_counter() + BUDGET_S
+            n = 0
+            while True:
+                n += 1
+                c0 = ticks[0]  # the window opens: a plain read
+                call()
+                c1 = ticks[0]  # and closes
+                if c1 != c0:
+                    calls[0] = n
+                    return
+                if time.perf_counter() > deadline:
+                    return
         except BaseException as e:
             errors.append(e)
+        finally:
+            done.set()
 
-    t = threading.Thread(target=worker)
-    t.start()
-    started.wait()
-    t_main_in = time.perf_counter_ns()
-    main_step()
-    t_main_out = time.perf_counter_ns()
-    t.join()
+    gc_was = gc.isenabled()
+    gc.disable()
+    try:
+        t = threading.Thread(target=worker)
+        t.start()
+        while not done.is_set():
+            ticks[0] += 1
+            done.wait(TICK_S)  # blocks, so the worker can take the GIL back
+        t.join()
+    finally:
+        if gc_was:
+            gc.enable()
     if errors:
         raise errors[0]
-    return stamps["start"], t_main_in, t_main_out, stamps["end"]
+    return calls[0]
+
+
+def _teardown_mid_call(
+    call: Callable[[], object], teardown: Callable[[], object]
+) -> tuple[bool, bool]:
+    """Start ``teardown`` while the worker is inside ``call``.
+
+    Returns ``(caught, finished)``: whether the main thread caught the
+    worker inside a call within ``BUDGET_S``, and whether that call had
+    returned by the time ``teardown`` did.
+    """
+    inside = [False]
+    finished = [False]
+    torn = [False]
+    done = threading.Event()
+    errors: list[BaseException] = []
+
+    def worker() -> None:
+        try:
+            deadline = time.perf_counter() + BUDGET_S
+            while not torn[0] and time.perf_counter() <= deadline:
+                inside[0] = True
+                call()
+                inside[0] = False
+            finished[0] = torn[0]
+        except BaseException as e:
+            errors.append(e)
+        finally:
+            done.set()
+
+    caught = False
+    out = False
+    gc_was = gc.isenabled()
+    gc.disable()
+    try:
+        t = threading.Thread(target=worker)
+        t.start()
+        while not done.is_set():
+            # Holding the GIL here: the worker is not running Python, so
+            # with inside set it is in the call's released section.
+            if inside[0]:
+                torn[0] = caught = True
+                teardown()
+                out = finished[0]
+                break
+            done.wait(TICK_S)
+        t.join()
+    finally:
+        if gc_was:
+            gc.enable()
+    if errors:
+        raise errors[0]
+    return caught, out
 
 
 N1 = 1 << 21  # FFT length of the long calls
@@ -320,6 +413,19 @@ def _long_call(
     return obj, call
 
 
+_NEVER = (
+    "the main thread never ran Python during a call in {budget} s of calls:"
+    " either the GIL was held across the kernel, or the main thread was"
+    " starved of a core for the whole {budget} s; this test cannot tell"
+    " the two apart, and a starved runner that long is itself a problem"
+)
+_FREE_THREADED = pytest.mark.skipif(
+    GIL_DISABLED,
+    reason="free-threaded build: no GIL to release, so nothing to prove",
+)
+
+
+@_FREE_THREADED
 @pytest.mark.usefixtures("no_preemption")
 @pytest.mark.parametrize(("make", "method", "kind", "extra"), LONG_CASES)
 def test_main_thread_runs_during_the_kernel(
@@ -327,13 +433,10 @@ def test_main_thread_runs_during_the_kernel(
 ) -> None:
     """With the GIL released the main thread runs while the kernel does."""
     _, call = _long_call(make, method, kind, extra)
-    t_start, t_main, _, t_end = _race(call, lambda: None)
-    assert t_start < t_main < t_end, (
-        "the main thread could not run until the execute returned: "
-        "the GIL was held across the kernel"
-    )
+    assert _main_runs_during(call) > 0, _NEVER.format(budget=BUDGET_S)
 
 
+@_FREE_THREADED
 @pytest.mark.usefixtures("no_preemption")
 @pytest.mark.parametrize("how", ["destroy", "__exit__"])
 @pytest.mark.parametrize(("make", "method", "kind", "extra"), LONG_CASES)
@@ -353,9 +456,9 @@ def test_teardown_waits_for_a_running_call(
         else:
             obj.__exit__(None, None, None)
 
-    t_start, t_in, t_out, t_end = _race(call, teardown)
-    assert t_start < t_in < t_end, "the teardown did not start mid-call"
-    assert t_out > t_end, "the teardown returned while the call still ran"
+    caught, finished = _teardown_mid_call(call, teardown)
+    assert caught, _NEVER.format(budget=BUDGET_S)
+    assert finished, "the teardown returned while the call still ran"
     with pytest.raises(RuntimeError, match="destroyed"):
         call()
 

@@ -276,7 +276,7 @@ and `half_width`, allocates the two output arrays at that size, and passes it
 as `max_out`. The C call therefore cannot be refused. The wrapper trims the
 arrays to the returned count.
 
-**Concurrency.** Until item 7 lands, a second concurrent caller on one `NMS`
+**Concurrency.** Until the just-makeit pin bump tracked in #3746 lands, a second concurrent caller on one `NMS`
 object gets what the generated glue of `RateConverter` and `FFT2D` gives today:
 the call enters the kernel with no per-object lock, and `jm_inflight_enter` and
 `jm_inflight_leave` only make teardown wait for in-flight calls
@@ -285,7 +285,7 @@ the call enters the kernel with no per-object lock, and `jm_inflight_enter` and
 and the outcome is whatever the kernel's own state allows, which for this
 object is undefined. Item 7 adds `exclusive = true` to `NMS` along with the
 other objects. The key comes in a just-makeit release newer than the pinned
-one; adopting it is item 7.
+one; adopting it is the just-makeit pin bump tracked in #3746.
 
 ## 12. Benchmark
 

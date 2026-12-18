@@ -837,6 +837,16 @@ dp_det_dwell_gauss function
 dp_det_dwell_power function
 dp_det_ema_alpha function
 dp_det_n_noncoh function
+dp_det_nms_create function
+dp_det_nms_destroy function
+dp_det_nms_floor function
+dp_det_nms_flush function
+dp_det_nms_flush_bound function
+dp_det_nms_half_width function
+dp_det_nms_reset function
+dp_det_nms_set_floor function
+dp_det_nms_update function
+dp_det_nms_update_bound function
 dp_det_pd function
 dp_det_pd_cfar function
 dp_det_pd_noncoherent function

@@ -225,6 +225,8 @@ Here is a list of all files with brief descriptions:
                 * **file** [**mpsk\_rx\_loops.h**](mpsk__rx__loops_8h.md) _The two loops an M-PSK receiver closes, independent of its front end._     
             * **dir** [**nco**](dir_64d3c3497a73d925321234bd516bd8bf.md)     
                 * **file** [**nco\_core.h**](nco__core_8h.md) _Phase-accumulator NCO, and the one float-&gt;integer boundary everything that steers one has to pass through._     
+            * **dir** [**nms**](dir_0845f50d1459c2dbcb572f415921742a.md)     
+                * **file** [**nms\_core.h**](nms__core_8h.md) _Streaming 1-D non-maximum suppression with a per-sample floor._     
             * **dir** [**nprmeas**](dir_df189228e030028408da81bd0afea7e3.md)     
                 * **file** [**nprmeas\_core.h**](nprmeas__core_8h.md) _NPRMeasure — notched-noise Noise Power Ratio._     
             * **dir** [**ofdm**](dir_78c6add8c81d41bee73cbf3d222b7ad8.md)     

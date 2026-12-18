@@ -139,6 +139,7 @@
 | dir | [**mpsk**](dir_c69176d330fb67baeda366bef5232651.md) <br> |
 | dir | [**mpsk\_receiver**](dir_7dd9db0064eee02f2344cc7ae60c611e.md) <br> |
 | dir | [**nco**](dir_64d3c3497a73d925321234bd516bd8bf.md) <br> |
+| dir | [**nms**](dir_0845f50d1459c2dbcb572f415921742a.md) <br> |
 | dir | [**nprmeas**](dir_df189228e030028408da81bd0afea7e3.md) <br> |
 | dir | [**ofdm**](dir_78c6add8c81d41bee73cbf3d222b7ad8.md) <br> |
 | dir | [**pn**](dir_95c43a97468bba5f35ca9859d48b4113.md) <br> |

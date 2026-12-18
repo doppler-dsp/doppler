@@ -8,7 +8,7 @@ range of every local change are stated once, in
 changes are there and how to re-vendor them.
 
 Every doppler change is marked in the source with a `doppler:` comment.
-There are three:
+There are four:
 
 1. **The header's name.** Upstream's `pocketfft.h` is `pocketfft_c99.h`
    here, and `pocketfft_c99.c` includes it as `"pocketfft/pocketfft_c99.h"`,
@@ -27,6 +27,21 @@ There are three:
    `#if (defined(__GNUC__) || defined(__clang__)) && !defined(POCKETFFT_NO_VECTORS)`;
    anything else builds stubs, and `test_fft_core_novec` is that build,
    run by ctest.
+4. **A transform allocates nothing** (#3767). Upstream's `pass_all`
+   mallocs a length-n buffer and `passg` a factor-length one on every
+   call; at a short length that is most of the transform's cost, and
+   how long it takes depends on the process's allocator state. Both
+   plans (`cfftp_plan_i` and the four-float `cfft4_plan_i`) carry the
+   two buffers, made by `make_cfftp_plan` / `make_cfft4_plan` and freed
+   with the plan, and `passg` takes its buffer as an argument. A plan is
+   therefore one transform at a time; doppler never shares one between
+   threads (each `dp_pocketfft_plan_1d` owns its own). Bluestein's
+   per-call buffer in `fftblue_fft` is left as upstream has it: moving it
+   into the plan changed how GCC 15 vectorized the remainder iterations
+   of its multiply loops, and under `-ffast-math` that moved the last
+   bits of prime-length transforms (step 5 found it). That one
+   allocation per Bluestein transform is
+   [#3769](https://github.com/doppler-dsp/doppler/issues/3769).
 
 ## Re-vendoring
 
@@ -48,9 +63,15 @@ There are three:
 
    In `pocketfft_c99.c`, the block is replaced by the six `#define`s for
    double and the `#include "pocketfft_cpass.inc"`.
-3. Append change 3 unchanged, from the previous `pocketfft_c99.c`.
-4. **Prove the double build unchanged.** Compile the new upstream file
-   untouched (`up.o`) and the re-vendored one (`re.o`) with the flags
+3. Append change 3 unchanged, from the previous `pocketfft_c99.c`, and
+   redo change 4: the `scratch` and `wal` fields of `cfftp_plan_i`, their
+   allocation at the end of `make_cfftp_plan` (`wal` sized by the
+   largest factor) and their release in `destroy_cfftp_plan`, declared
+   ahead of it; in the template, `pass_all`'s `ch` is `plan->scratch`
+   and `passg` takes `plan->wal`.
+4. **Prove the double build unchanged by changes 1-3.** Compile the
+   new upstream file untouched (`up.o`) and the re-vendored one (`re.o`)
+   with the flags
    `build/` uses for `pocketfft_c99.c` (in `compile_commands.json`). Then
    compare them function by function, over the functions upstream has,
    after dropping what change 3 is allowed to move: addresses, branch
@@ -83,6 +104,76 @@ There are three:
    `largest_prime_factor`, when one constant in it was changed.
    `norm` has been run on aarch64 only: its x86 handling (the `# `
    comments and the `nopw`/`nopl`/`data16`/`cs` padding) is untested.
-5. Run `make test`. `test_fft_core` holds the lanes and the double path
+5. **Prove change 4 changes no output byte.** Change 4 moves real
+   instructions, so step 4's loop names its functions; what must hold
+   instead is that every transform gives the bytes it gave before. Build
+   one program against the previous `pocketfft_c99.c` and one against
+   the new, with the flags `build/` uses, run both and compare:
+
+   ```c
+   /* proof.c: every complex transform, forward and backward, at every
+      length 1..4100 and six long ones, the double plan and (where it
+      builds) the four-float lane plan, raw output bytes to stdout. */
+   #include "pocketfft/pocketfft_c99.h"
+   #include <stdint.h>
+   #include <stdio.h>
+   #include <stdlib.h>
+   static uint32_t st = 12345u;
+   static double r (void)
+   { st = st * 1664525u + 1013904223u;
+     return (double)(st >> 8) / 16777216.0 - 0.5; }
+   int main (void)
+   {
+     static const size_t extra[] = { 8191, 8192, 10007, 65536, 65537, 99991 };
+     double *c = malloc (sizeof (double) * 2 * 100000);
+     float *g = malloc (sizeof (float) * 8 * 100000);
+     for (size_t i = 0; i < 4100 + 6; i++)
+       {
+         size_t n = i < 4100 ? i + 1 : extra[i - 4100];
+         cfft_plan p = make_cfft_plan (n);
+         if (!p) return 1;
+         for (int dir = 0; dir < 2; dir++)
+           {
+             for (size_t k = 0; k < 2 * n; k++) c[k] = r ();
+             if (dir ? cfft_backward (p, c, 1.0) : cfft_forward (p, c, 1.0))
+               return 1;
+             fwrite (c, sizeof (double), 2 * n, stdout);
+           }
+         cfft4_plan q = make_cfft4_plan (p);
+         if (q)
+           for (int dir = 0; dir < 2; dir++)
+             {
+               for (size_t k = 0; k < 8 * n; k++) g[k] = (float)r ();
+               if (dir ? cfft4_backward (q, g) : cfft4_forward (q, g))
+                 return 1;
+               fwrite (g, sizeof (float), 8 * n, stdout);
+             }
+         destroy_cfft4_plan (q);
+         destroy_cfft_plan (p);
+       }
+     return 0;
+   }
+   ```
+
+   with `old/pocketfft/` and `new/pocketfft/` each holding the three
+   files:
+
+   ```sh
+   F="-D_GNU_SOURCE -O3 -DNDEBUG -std=gnu99 -fPIC"
+   F="$F -ffast-math -fno-finite-math-only"
+   for v in old new; do
+     cc $F -I$v -o p_$v proof.c $v/pocketfft/pocketfft_c99.c -lm
+   done
+   ./p_old > old.bin && ./p_new > new.bin && cmp old.bin new.bin
+   ```
+
+   `cmp` must print nothing. Run 2026-12-18 on aarch64, GCC 15.2 and
+   Clang 21.1: identical, 547,447,232 bytes each. It was red first:
+   with Bluestein's buffer moved into the plan too, 458 forward and
+   1,856 backward prime lengths differed under GCC, and identical with
+   `-ffp-contract=off`, which is how the cause was found. Under
+   `-ffast-math` this is a fact about a compiler, not about the source:
+   x86 has not been run.
+6. Run `make test`. `test_fft_core` holds the lanes and the double path
    to the error bound in `fft_core.h`, and `test_fft_core_novec` holds the
    stubs.

@@ -277,6 +277,10 @@ typedef struct cfftp_plan_i
   size_t length, nfct;
   cmplx *mem;
   cfftp_fctdata fct[NFCT];
+  /* doppler: pass_all's scratch (length) and passg's (the largest
+   * factor), made with the plan so a transform allocates nothing.  The
+   * plan is therefore one transform at a time (#3767). */
+  cmplx *scratch, *wal;
   } cfftp_plan_i;
 typedef struct cfftp_plan_i * cfftp_plan;
 
@@ -380,6 +384,8 @@ NOINLINE WARN_UNUSED_RESULT static int cfftp_comp_twiddle (cfftp_plan plan)
   return 0;
   }
 
+static void destroy_cfftp_plan (cfftp_plan plan);
+
 static cfftp_plan make_cfftp_plan (size_t length)
   {
   if (length==0) return NULL;
@@ -390,6 +396,7 @@ static cfftp_plan make_cfftp_plan (size_t length)
   for (size_t i=0; i<NFCT; ++i)
     plan->fct[i]=(cfftp_fctdata){0,0,0};
   plan->mem=0;
+  plan->scratch=plan->wal=0;
   if (length==1) return plan;
   if (cfftp_factorize(plan)!=0) { DEALLOC(plan); return NULL; }
   size_t tws=cfftp_twsize(plan);
@@ -397,11 +404,21 @@ static cfftp_plan make_cfftp_plan (size_t length)
   if (!plan->mem) { DEALLOC(plan); return NULL; }
   if (cfftp_comp_twiddle(plan)!=0)
     { DEALLOC(plan->mem); DEALLOC(plan); return NULL; }
+  /* doppler: the per-call scratch, made once (#3767). */
+  size_t ipmax=1;
+  for (size_t k=0; k<plan->nfct; ++k)
+    if (plan->fct[k].fct>ipmax) ipmax=plan->fct[k].fct;
+  plan->scratch=RALLOC(cmplx,length);
+  plan->wal=RALLOC(cmplx,ipmax);
+  if (!plan->scratch || !plan->wal)
+    { destroy_cfftp_plan(plan); return NULL; }
   return plan;
   }
 
 static void destroy_cfftp_plan (cfftp_plan plan)
   {
+  DEALLOC(plan->scratch);
+  DEALLOC(plan->wal);
   DEALLOC(plan->mem);
   DEALLOC(plan);
   }
@@ -1568,6 +1585,10 @@ struct cfft4_plan_i
   size_t length, nfct;
   cmplxf *mem;
   cfftp_fctdata4 fct[NFCT];
+  /* pass_all_4's scratch (length) and passg_4's (the largest factor),
+     made with the plan, as the double plan's are (#3767). */
+  cmplx4 *scratch;
+  cmplxf *wal;
   };
 typedef struct cfft4_plan_i * cfftp_plan4;
 
@@ -1591,6 +1612,8 @@ cfft4_plan make_cfft4_plan (cfft_plan plan)
   p->length = src->length;
   p->nfct = src->nfct;
   p->mem = NULL;
+  p->scratch = NULL;
+  p->wal = NULL;
   for (size_t k=0; k<NFCT; ++k)
     p->fct[k] = (cfftp_fctdata4){src->fct[k].fct,0,0};
   size_t tws = src->nfct ? cfftp_twsize(src) : 0;
@@ -1606,12 +1629,20 @@ cfft4_plan make_cfft4_plan (cfft_plan plan)
     if (src->fct[k].tw)  p->fct[k].tw  = p->mem+(src->fct[k].tw -src->mem);
     if (src->fct[k].tws) p->fct[k].tws = p->mem+(src->fct[k].tws-src->mem);
     }
+  size_t ipmax=1;
+  for (size_t k=0; k<src->nfct; ++k)
+    if (src->fct[k].fct>ipmax) ipmax=src->fct[k].fct;
+  p->scratch = RALLOC(cmplx4,p->length);
+  p->wal = RALLOC(cmplxf,ipmax);
+  if (!p->scratch || !p->wal) { destroy_cfft4_plan(p); return NULL; }
   return p;
   }
 
 void destroy_cfft4_plan (cfft4_plan plan)
   {
   if (!plan) return;
+  DEALLOC(plan->scratch);
+  DEALLOC(plan->wal);
   DEALLOC(plan->mem);
   DEALLOC(plan);
   }

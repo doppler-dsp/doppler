@@ -555,6 +555,116 @@ test_many_tile_fallback (void)
 #endif
 }
 
+/* ── a transform allocates nothing (#3767) ─────────────────────────────
+ * pocketfft's passes take their scratch from the plan, made with it, so
+ * an execute after the first makes no allocation at all: the allocator
+ * is armed to refuse the very next request and must still be armed after
+ * the call.  The control is a Bluestein length, whose per-call buffer is
+ * upstream's (vendor/pocketfft/README.md, change 4; #3769): there the
+ * same check must see the allocation, and it is the tripwire that turns
+ * red when #3769 moves that buffer into the plan too.  Then every
+ * allocation dp_fft_create() makes is refused in turn, the plan scratch
+ * among them: each either fails the create or leaves an engine whose
+ * double transform gives the reference bytes. */
+static int
+test_no_alloc_per_transform (void)
+{
+#ifdef DP_ALLOC_INJECT
+  enum
+  {
+    NMAX = 2046,
+    C    = 8
+  };
+  static double _Complex x64[NMAX], y64[NMAX], r64[NMAX];
+  static float _Complex g[NMAX * C], o[NMAX * C];
+  uint32_t st = 0x3767u;
+  for (size_t i = 0; i < NMAX; i++)
+    x64[i] = (double _Complex)dp_cgauss (&st);
+  for (size_t i = 0; i < (size_t)NMAX * C; i++)
+    g[i] = dp_cgauss (&st);
+
+  /* 8: the 8 x 8 correlator's rows; 90: the lanes; 2046 = 2 3 11 31:
+     the generic pass (passg); 64: pffft for cf32. */
+  static const size_t ns[] = { 8, 64, 90, 2046 };
+  for (size_t i = 0; i < sizeof ns / sizeof *ns; i++)
+    {
+      const size_t    n = ns[i];
+      dp_fft_state_t *f = dp_fft_create (n, -1, 1);
+      DP_REQUIRE (f != NULL);
+      /* the first calls make the lazily allocated gather */
+      DP_REQUIRE (dp_fft_execute_cf64 (f, x64, n, y64, n) == n);
+      DP_REQUIRE (dp_fft_execute_many_cf32 (f, g, n, C, 1, (ptrdiff_t)n, NULL,
+                                            o, 1, (ptrdiff_t)n, C * n)
+                  == C * n);
+      dp_alloc_fail_at = 0;
+      (void)dp_fft_execute_cf64 (f, x64, n, y64, n);
+      (void)dp_fft_execute_cf32 (f, g, n, o, n);
+      (void)dp_fft_execute_many_cf32 (f, g, n, C, 1, (ptrdiff_t)n, NULL, o, 1,
+                                      (ptrdiff_t)n, C * n);
+      const int clean  = dp_alloc_fail_at == 0;
+      dp_alloc_fail_at = -1;
+      DP_CHECK_MSG (clean, "an execute after the first allocates nothing");
+      if (!clean)
+        printf ("  n = %zu allocated during an execute\n", n);
+      dp_fft_destroy (f);
+    }
+  {
+    dp_fft_state_t *f = dp_fft_create (1021, -1, 1);
+    DP_REQUIRE (f != NULL);
+    DP_REQUIRE (dp_fft_execute_cf64 (f, x64, 1021, y64, 1021) == 1021);
+    dp_alloc_fail_at = 0;
+    (void)dp_fft_execute_cf64 (f, x64, 1021, y64, 1021);
+    const int seen   = dp_alloc_fail_at < 0;
+    dp_alloc_fail_at = -1;
+    DP_CHECK_MSG (seen, "control: Bluestein's per-call buffer is seen");
+    dp_fft_destroy (f);
+  }
+
+  /* Every allocation of a create refused once, at a lane length and a
+     generic one. */
+  static const size_t sn[] = { 90, 2046 };
+  for (size_t i = 0; i < sizeof sn / sizeof *sn; i++)
+    {
+      const size_t    n   = sn[i];
+      dp_fft_state_t *ref = dp_fft_create (n, -1, 1);
+      DP_REQUIRE (ref != NULL);
+      DP_REQUIRE (dp_fft_execute_cf64 (ref, x64, n, r64, n) == n);
+      int nulls = 0, made = 0, bad = 0;
+      for (long k = 0;; k++)
+        {
+          dp_alloc_fail_at     = k;
+          dp_fft_state_t *f    = dp_fft_create (n, -1, 1);
+          const int       done = dp_alloc_fail_at >= 0;
+          dp_alloc_fail_at     = -1;
+          if (done)
+            {
+              dp_fft_destroy (f);
+              break;
+            }
+          if (!f)
+            {
+              nulls++;
+              continue;
+            }
+          made++;
+          bad += dp_fft_execute_cf64 (f, x64, n, y64, n) != n
+                 || memcmp (y64, r64, n * sizeof *y64) != 0;
+          dp_fft_destroy (f);
+        }
+      printf ("  create(%zu) under each refused allocation: %d NULL, %d "
+              "degraded engines, %d differ\n",
+              n, nulls, made, bad);
+      DP_CHECK_MSG (nulls > 0, "a refused plan scratch fails the create");
+      DP_CHECK_MSG (bad == 0, "a degraded engine's double path is unchanged");
+      dp_fft_destroy (ref);
+    }
+#else
+  printf ("test_no_alloc_per_transform: skipped (no allocator injection on "
+          "this build)\n");
+#endif
+  return 0;
+}
+
 int
 main (void)
 {
@@ -871,6 +981,7 @@ main (void)
   test_many_refusals ();
   DP_CHECK (test_many_lane_build () == 0);
   test_many_tile_fallback ();
+  DP_CHECK (test_no_alloc_per_transform () == 0);
 
   printf ("execute_many (many) and execute (one) against the exact DFT, "
           "worst per length, u sum|x w| (pin %.1f):\n",

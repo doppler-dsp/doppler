@@ -334,8 +334,12 @@ pocketfft (BSD-3-Clause)
 Upstream: https://github.com/mreineck/pocketfft
 Revision: header 81d171a (master, 2019-05-10); pocketfft_c99.c c314ef4 (2018-11-13)
 Vendored at: vendor/pocketfft
-Notes: The header is byte-identical to upstream master at 81d171a; cfft_length and rfft_length are upstream declarations.
+Notes: The header is byte-identical to upstream master at 81d171a outside the lines above; cfft_length and rfft_length are upstream declarations. native/inc/doppler/pocketfft/pocketfft_private.h is doppler's own header and is not vendored. Revision, the re-vendoring procedure and the proof that the double build is unchanged: vendor/pocketfft/README.md.
 Local change: vendor/pocketfft/pocketfft_c99.c lines 16-18: include renamed to pocketfft/pocketfft_c99.h, to avoid colliding with doppler's own header
+Local change: vendor/pocketfft/pocketfft_c99.c lines 283-292: the complex passes replaced by the template include, instantiated over double
+Local change: vendor/pocketfft/pocketfft_c99.c lines 1542-1636: a second instantiation of the passes over four floats, with its plan and transforms
+Local change: vendor/pocketfft/pocketfft_c99.h lines 34-47: declarations of the four-float plan and transforms
+Local change: vendor/pocketfft/pocketfft_cpass.inc lines 1-712: the complex-pass template moved out of pocketfft_c99.c, its names made parameters
 
 License text:
 

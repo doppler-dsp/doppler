@@ -110,7 +110,7 @@ main (void)
   /* row counts straddle the group of four: one and two are the remainder
      alone, four is exactly one group, five is a group and one remainder row,
      and nine is two groups and a remainder. */
-  static const size_t rowc[] = { 1, 2, 4, 5, 9 };
+  static const size_t rowc[] = { 1, 2, 3, 4, 5, 6, 7, 9 };
   int                 all    = 1;
   for (size_t a = 0; a < sizeof lens / sizeof lens[0]; a++)
     for (size_t b = 0; b < sizeof rowc / sizeof rowc[0]; b++)
@@ -191,6 +191,46 @@ main (void)
     dp_dot_rows_f32 (x_re, x_im, rows, R, N, o_re, o_im);
     oracle (x_re, x_im, rows, R, N, w_re, w_im, mag);
     DP_CHECK (!within_bound (o_im[0], w_re[0], mag[0], N));
+  }
+
+  /* Canary: a remainder of two or three is padded into a group whose spare
+     outputs go to a dump. Its spare slots must never reach the caller's
+     buffer, so out_re and out_im carry guard elements past nrows, and those
+     must hold the sentinel after the call. A dump aimed at out + nrows writes
+     the guard and turns this red. */
+  {
+    enum
+    {
+      N = 37,
+      G = 4
+    };
+    const float sentinel  = 1234.5f;
+    int         guards_ok = 1;
+    for (size_t nrows = 2; nrows <= 3; nrows++)
+      {
+        float x_re[N], x_im[N], rows[3 * N];
+        float out_re[3 + G], out_im[3 + G];
+        for (size_t i = 0; i < N; i++)
+          {
+            x_re[i] = lcg_unit ();
+            x_im[i] = lcg_unit ();
+          }
+        for (size_t i = 0; i < 3 * N; i++)
+          rows[i] = lcg_unit ();
+        for (size_t g = 0; g < G; g++)
+          {
+            out_re[nrows + g] = sentinel;
+            out_im[nrows + g] = sentinel;
+          }
+        dp_dot_rows_f32 (x_re, x_im, rows, nrows, N, out_re, out_im);
+        for (size_t g = 0; g < G; g++)
+          {
+            guards_ok &= out_re[nrows + g] == sentinel;
+            guards_ok &= out_im[nrows + g] == sentinel;
+          }
+      }
+    DP_CHECK_MSG (guards_ok,
+                  "padded remainder writes no element past nrows (canary)");
   }
 
   /* Edge cases: zero rows writes nothing, zero length writes zeros. */

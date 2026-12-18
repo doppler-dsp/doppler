@@ -1243,6 +1243,7 @@ PFFFT_Setup *pffft_new_setup(int N, pffft_transform_t transform) {
     return 0;
   }
   s = (PFFFT_Setup*)malloc(sizeof(PFFFT_Setup));
+  if (!s) return 0;
   /* unfortunately, the fft size must be a multiple of 16 for complex FFTs
      and 32 for real FFTs -- a lot of stuff would need to be rewritten to
      handle other cases (or maybe just switch to a scalar fft, I don't know..) */
@@ -1254,6 +1255,7 @@ PFFFT_Setup *pffft_new_setup(int N, pffft_transform_t transform) {
   /* nb of complex simd vectors */
   s->Ncvec = (transform == PFFFT_REAL ? N/2 : N)/SIMD_SZ;
   s->data = (v4sf*)pffft_aligned_malloc(2*(size_t)s->Ncvec * sizeof(v4sf));
+  if (!s->data) { free(s); return 0; }
   s->e = (float*)s->data;
   s->twiddle = (float*)(s->data + (2*s->Ncvec*(SIMD_SZ-1))/SIMD_SZ);
 

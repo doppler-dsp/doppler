@@ -18,9 +18,10 @@ import importlib.util
 import io
 import tarfile
 import zipfile
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[3]
+from doppler.tests._repo import repo_root
+
+ROOT = repo_root(__file__)
 _spec = importlib.util.spec_from_file_location(
     "check_artifact_licenses", ROOT / "scripts" / "check_artifact_licenses.py"
 )

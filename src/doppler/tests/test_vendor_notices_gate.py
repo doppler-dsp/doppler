@@ -16,11 +16,16 @@ from __future__ import annotations
 
 import importlib.util
 import shutil
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[3]
+from doppler.tests._repo import repo_root
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+ROOT = repo_root(__file__)
 _spec = importlib.util.spec_from_file_location(
     "vendor_notices", ROOT / "scripts" / "vendor_notices.py"
 )

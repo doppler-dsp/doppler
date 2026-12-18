@@ -418,12 +418,26 @@ extern "C"
    * `in_dist` row length), columns (`in_stride` row length, `in_dist` 1),
    * a slice of either, and a reversed view are all one call with no copy.
    *
-   * Accuracy, not bits: each bin is within 4 u sum_j |x_j w_j| of
-   * dp_fft_execute_cf32() on the same sequence weighted exactly and
-   * padded, u the unit roundoff (2^-24 for CF32, 2^-53 for CF64; the
-   * measured worst is 1.27, test_fft_core.c).  The last bits of a bin may
-   * differ between batch sizes, platforms and releases; the bound does
-   * not.
+   * Accuracy, not bits: each bin is within B(n) u sum_j |x_j w_j| of the
+   * exact DFT of the sequence weighted exactly and padded, u the unit
+   * roundoff (2^-24 for CF32, 2^-53 for CF64).  Factor n as pocketfft
+   * does -- fours first, then at most one two, then odd primes -- and
+   * B(n) = 6 + sum over the factors p of b(p), with b(4) = 10, b(2) = 8
+   * and b(p) = p + 13 for an odd p: B(1024) = 56, B(2046) = 98,
+   * B(800) = 70.  For an n whose prime factors are all at most 47,
+   * B(n) <= 11 log2(n) + 6.  B is a guarantee, not an estimate: it is
+   * derived for the worst input (docs/design/fft-many-simd.md), and what
+   * is typically measured is 1 to 4 u sum_j |x_j w_j| at every length
+   * test_fft_core.c sweeps, 14 to 1400 times less (it prints each length's
+   * worst beside its B).  To choose between CF32 and CF64, compare those
+   * typical figures in each type's u.  The same bound holds for
+   * dp_fft_execute_cf32() and _cf64() on the one sequence, on every path a
+   * length takes.  The last bits of a bin differ between batch sizes,
+   * platforms and releases: at a length pffft does not take (2046, 90;
+   * not a multiple of 16 with no prime factor above 5), a CF32 call runs
+   * groups of four sequences in float lanes, about twice as fast, where
+   * the compiler has the GCC/Clang vector extension, and the rest one at
+   * a time.
    *
    * @p w (length @p len) is the place to fuse a per-sample factor that
    * depends only on the position along the transform -- a window, or the

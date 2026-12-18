@@ -2432,10 +2432,22 @@ unit = "bin"
 definition = "Forward transforms of 2,046 complex float samples (cf32), out of place, one dp_fft_execute_cf32 call each; one bin per input sample."
 samples = 1
 
+["c:fft::len_cf32[n=1021]"]
+name = "FFT, complex float, 1,021 points, one call per transform"
+unit = "bin"
+definition = "Forward transforms of 1,021 complex float samples (cf32), out of place, one dp_fft_execute_cf32 call each; one bin per input sample."
+samples = 1
+
 ["c:fft::len_cf64[n=2046]"]
 name = "FFT, complex double, 2,046 points, one call per transform"
 unit = "bin"
 definition = "Forward transforms of 2,046 complex double samples (cf64), out of place, one dp_fft_execute_cf64 call each; one bin per input sample."
+samples = 1
+
+["c:fft::len_cf64[n=1021]"]
+name = "FFT, complex double, 1,021 points, one call per transform"
+unit = "bin"
+definition = "Forward transforms of 1,021 complex double samples (cf64), out of place, one dp_fft_execute_cf64 call each; one bin per input sample."
 samples = 1
 
 ["c:fft::many_rows64[n=2046]"]
@@ -2444,10 +2456,22 @@ unit = "bin"
 definition = "The 64 contiguous rows of a 64 x 2,046 complex float grid, transformed by one dp_fft_execute_many_cf32 call; one bin per input sample."
 samples = 1
 
+["c:fft::many_rows64[n=1021]"]
+name = "FFT of 64 rows of 1,021 points, one batched call"
+unit = "bin"
+definition = "The 64 contiguous rows of a 64 x 1,021 complex float grid, transformed by one dp_fft_execute_many_cf32 call; one bin per input sample."
+samples = 1
+
 ["c:fft::many_cols64[n=2046]"]
 name = "FFT of 64 columns of 2,046 points, one batched call"
 unit = "bin"
 definition = "The 64 columns of a 2,046 x 64 complex float grid, transformed by one dp_fft_execute_many_cf32 call and written as columns; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols64[n=1021]"]
+name = "FFT of 64 columns of 1,021 points, one batched call"
+unit = "bin"
+definition = "The 64 columns of a 1,021 x 64 complex float grid, transformed by one dp_fft_execute_many_cf32 call and written as columns; one bin per input sample."
 samples = 1
 
 ["c:fft::len_cf32[n=4096]"]

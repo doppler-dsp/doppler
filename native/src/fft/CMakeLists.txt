@@ -43,6 +43,41 @@ find_package(Threads REQUIRED)
 target_link_libraries(test_fft_core PRIVATE Threads::Threads)
 add_test(NAME test_fft_core COMMAND test_fft_core)
 
+# The float lanes (vendor/pocketfft/pocketfft_c99.c, #3746 item 8) need the
+# GCC/Clang vector extension; MSVC's cl.exe has none and builds the stubs,
+# leaving execute_many on its one-at-a-time path.  That path must be a
+# tested configuration rather than an untested #else, so the same sources
+# are built a second time with POCKETFFT_NO_VECTORS, which selects the
+# stubs on any compiler, and the same test runs against them.
+# The objects are test-only and never part of libdoppler; jm's wiring
+# check allows exactly this target (just-makeit.toml, status_allow).
+# DP_EXPECT_LANES tells the test which of the two it is holding, so a lane
+# build that silently fell back is a failure too.
+add_library(fft_novec_objs OBJECT
+    fft_core.c
+    pocketfft.c
+    ${CMAKE_SOURCE_DIR}/vendor/pocketfft/pocketfft_c99.c
+    ${CMAKE_SOURCE_DIR}/vendor/pffft/pffft.c)
+target_include_directories(fft_novec_objs PUBLIC
+    ${CMAKE_SOURCE_DIR}/native/inc
+    ${CMAKE_SOURCE_DIR}/native/inc/doppler/fft)
+target_include_directories(fft_novec_objs PRIVATE ${CMAKE_SOURCE_DIR}/vendor)
+target_compile_definitions(fft_novec_objs PRIVATE POCKETFFT_NO_VECTORS)
+target_link_libraries(fft_novec_objs PUBLIC ${DP_MATH_LIBRARY})
+add_executable(test_fft_core_novec
+    ${CMAKE_SOURCE_DIR}/native/tests/fft/test_fft_core.c)
+target_include_directories(test_fft_core_novec
+    PRIVATE ${CMAKE_SOURCE_DIR}/native/tests ${CMAKE_SOURCE_DIR}/native/inc)
+target_compile_definitions(test_fft_core_novec PRIVATE DP_EXPECT_LANES=0)
+target_link_libraries(test_fft_core_novec
+    PRIVATE fft_novec_objs ${DP_MATH_LIBRARY} Threads::Threads)
+add_test(NAME test_fft_core_novec COMMAND test_fft_core_novec)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+  target_compile_definitions(test_fft_core PRIVATE DP_EXPECT_LANES=1)
+else()
+  target_compile_definitions(test_fft_core PRIVATE DP_EXPECT_LANES=0)
+endif()
+
 add_executable(bench_fft_core
     ${CMAKE_SOURCE_DIR}/native/benchmarks/fft/bench_fft_core.c)
 target_include_directories(bench_fft_core

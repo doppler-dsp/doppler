@@ -10,8 +10,8 @@ Generated from `vendor/components.toml` by `scripts/vendor_notices.py`. Do not e
 
 ## Local changes
 
-- `vendor/pffft/pffft.c` lines 1246: pffft_new_setup returns 0 when its setup struct is refused, instead of writing through NULL; backported from the maintained fork, marton78/pffft, see #3760
-- `vendor/pffft/pffft.c` lines 1258: pffft_new_setup frees the struct and returns 0 when its twiddle data is refused, instead of writing through NULL; backported from marton78/pffft, see #3760
+- `vendor/pffft/pffft.c` lines 1246: pffft_new_setup returns 0 when its setup struct is refused, instead of writing through NULL; backported from the maintained fork, marton78/pffft at 993f43fe6d7e, see #3760
+- `vendor/pffft/pffft.c` lines 1258: pffft_new_setup frees the struct and returns 0 when its twiddle data is refused, instead of writing through NULL; backported from marton78/pffft at 993f43fe6d7e, see #3760
 
 ## Notes
 

@@ -507,16 +507,16 @@ NOINLINE static void PF_NAME(pass11) (size_t ido, size_t l1, const PF_C * restri
 #define CX2(a,b) cc[(a)+idl1*(b)]
 #define CH2(a,b) ch[(a)+idl1*(b)]
 
+/* doppler: wal is the plan's (ip entries, made with it), not allocated
+ * here per call. */
 NOINLINE static int PF_NAME(passg) (size_t ido, size_t ip, size_t l1,
   PF_C * restrict cc, PF_C * restrict ch, const PF_W * restrict wa,
-  const PF_W * restrict csarr, const int sign)
+  const PF_W * restrict csarr, PF_W * restrict wal, const int sign)
   {
   const size_t cdim=ip;
   size_t ipph = (ip+1)/2;
   size_t idl1 = ido*l1;
 
-  PF_W * restrict wal=RALLOC(PF_W,ip);
-  if (!wal) return -1;
   wal[0]=(PF_W){1.,0.};
   for (size_t i=1; i<ip; ++i)
     wal[i]=(PF_W){csarr[i].r,sign*csarr[i].i};
@@ -576,7 +576,6 @@ NOINLINE static int PF_NAME(passg) (size_t ido, size_t ip, size_t l1,
         }
       }
     }
-  DEALLOC(wal);
 
   // shuffling and twiddling
   if (ido==1)
@@ -617,8 +616,9 @@ NOINLINE WARN_UNUSED_RESULT static int PF_NAME(pass_all)(PF_PLAN plan, PF_C c[],
   if (plan->length==1) return 0;
   size_t len=plan->length;
   size_t l1=1, nf=plan->nfct;
-  PF_C *ch = RALLOC(PF_C, len);
-  if (!ch) return -1;
+  /* doppler: the scratch is the plan's (len entries, made with it), not
+   * allocated here per call. */
+  PF_C *ch = plan->scratch;
   PF_C *p1=c, *p2=ch;
 
   for(size_t k1=0; k1<nf; k1++)
@@ -642,8 +642,8 @@ NOINLINE WARN_UNUSED_RESULT static int PF_NAME(pass_all)(PF_PLAN plan, PF_C c[],
     else if(ip==11) PF_NAME(pass11)(ido, l1, p1, p2, plan->fct[k1].tw, sign);
     else
       {
-      if (PF_NAME(passg)(ido, ip, l1, p1, p2, plan->fct[k1].tw, plan->fct[k1].tws, sign))
-        { DEALLOC(ch); return -1; }
+      if (PF_NAME(passg)(ido, ip, l1, p1, p2, plan->fct[k1].tw, plan->fct[k1].tws, plan->wal, sign))
+        return -1;
       SWAP(p1,p2,PF_C *);
       }
     SWAP(p1,p2,PF_C *);
@@ -667,7 +667,6 @@ NOINLINE WARN_UNUSED_RESULT static int PF_NAME(pass_all)(PF_PLAN plan, PF_C c[],
         c[i].r *= fct;
         c[i].i *= fct;
         }
-  DEALLOC(ch);
   return 0;
   }
 

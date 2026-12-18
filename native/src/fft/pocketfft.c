@@ -22,10 +22,10 @@
  * model uses a distinct instance per thread.
  */
 
-#include "doppler/pocketfft/pocketfft.h"
 #include "doppler/dp_format.h"
 #include "doppler/i16_to_f32/i16_to_f32_core.h"
 #include "doppler/i8_to_f32/i8_to_f32_core.h"
+#include "doppler/pocketfft/pocketfft_private.h"
 #include "pffft/pffft.h"
 #include "pocketfft/pocketfft_c99.h"
 
@@ -62,6 +62,12 @@ struct pocketfft_plan
    * buffers (2*N each); fw is the PFFFT per-call work buffer (2*max-dim). */
   PFFFT_Setup *pf, *pf_row, *pf_col;
   float       *fa, *fb, *fw;
+
+  /* Four 1-D cf32 transforms at once, in float (#3746 item 8): `row`'s
+   * factors and twiddles, built over four-float vectors by the vendored
+   * pocketfft.  NULL for a 2-D plan, a Bluestein length, a compiler
+   * without the vector extension, or a refused allocation. */
+  cfft4_plan row4;
 };
 
 /* PFFFT complex needs N a multiple of 16 (SIMD_SZ²) and 5-smooth (factors
@@ -187,6 +193,12 @@ dp_pocketfft_plan_1d (size_t n, int sign)
       return NULL;
     }
   pffft_try_setup (p); /* non-fatal native-float fast path for cf32 */
+  /* The four-lane build only where pffft does not run: at a pffft length
+   * pffft one at a time beats four lanes of pocketfft's passes (rows 64:
+   * 19-28% slower in lanes, docs/design/fft-many-simd.md).  Non-fatal:
+   * NULL keeps the one-at-a-time path. */
+  if (!p->pf)
+    p->row4 = make_cfft4_plan (p->row);
   return p;
 }
 
@@ -231,6 +243,7 @@ dp_pocketfft_destroy_plan (pocketfft_plan *p)
     destroy_cfft_plan (p->row);
   if (p->col)
     destroy_cfft_plan (p->col);
+  destroy_cfft4_plan (p->row4);
   free (p->promote);
   free (p->rowscratch);
   free (p->colscratch);
@@ -359,6 +372,21 @@ dp_pocketfft_execute_1d_cf32 (pocketfft_plan *p, const void *in, void *out)
   xform (p->row, p->sign, d);
   for (size_t i = 0; i < n; ++i)
     fout[i] = (float)d[2 * i] + (float)d[2 * i + 1] * I;
+}
+
+int
+dp_pocketfft_has_lanes (const pocketfft_plan *p)
+{
+  return p->row4 != NULL;
+}
+
+int
+dp_pocketfft_execute_1d_lanes_cf32 (pocketfft_plan *p, float *g)
+{
+  if (!p->row4)
+    return -1;
+  return p->sign < 0 ? cfft4_forward (p->row4, g)
+                     : cfft4_backward (p->row4, g);
 }
 
 /* Integer-IQ 1-D execute (ci16/ci8).  The int->float scale is folded into the

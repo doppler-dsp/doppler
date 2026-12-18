@@ -83,10 +83,15 @@ What a caller decides:
 From C, the same call takes element strides for the input and the output,
 so a column of a row-major grid is `in_stride = width`, `in_dist = 1`.
 `native/examples/fft_many_demo.c` does the column band above, then checks
-each column against `dp_fft_execute_cf32` on the weighted, padded column.
-The contract is accuracy, not bits: each bin is within `4 u sum|x w|` of
-that single transform (`u` the unit roundoff), and the last bits may
-differ between batch sizes, platforms and releases.
+each column against the exact DFT of the weighted, padded column. The
+contract is accuracy, not bits: each bin is within `B(n) u sum|x w|` of
+that exact transform (`u` the unit roundoff), where `B(n)` comes from the
+length's factors (`B(1024) = 56`, `B(2046) = 98`; the formula is in
+`fft_core.h`), and the last bits may differ between batch sizes,
+platforms and releases. `B` is a guarantee, not an estimate: what is
+typically measured is 1 to 4 `u sum|x w|` at every length the tests
+sweep, so a CF32 bin is good to a few parts in `2^24` of the input's
+total magnitude, and a CF64 bin to a few parts in `2^53`.
 
 ## A whole grid — `FFT2D`
 

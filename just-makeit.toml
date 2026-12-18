@@ -79,6 +79,11 @@ status_allow = [
     "CMakeLists.txt:wfm_compose_core",
     "CMakeLists.txt:wfm_sink_stub_core",
     "CMakeLists.txt:wfmgen_core",
+    # Test-only, deliberately UNWIRED (#3746 item 8): the fft sources built
+    # again with POCKETFFT_NO_VECTORS, so test_fft_core_novec holds the
+    # one-at-a-time path a compiler without the vector extension takes.
+    # Linking it into libdoppler would define every fft symbol twice.
+    "CMakeLists.txt:fft_novec_objs",
     # The one bench target `jm bench` does not run (jm#2495, doppler#2890).
     # bench_stream measures the NATS/ZMQ transports and needs a broker, so it
     # has its own runner, `make bench-stream`. Scoped to the TARGET, so any

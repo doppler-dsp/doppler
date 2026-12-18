@@ -1,5 +1,6 @@
 #include "doppler/fft/fft_core.h"
 #include "doppler/fft/fft_private.h"
+#include "doppler/pocketfft/pocketfft_private.h"
 #include <stdint.h>
 #include <string.h>
 
@@ -349,9 +350,92 @@ gather_alloc (dp_fft_state_t *s, size_t width, size_t es, size_t len,
   return held < width ? held : width;
 }
 
+/* Sequences dp_fft_execute_many_cf32() runs four at a time through the
+ * float lane build of the passes: a multiple of four, or none when the
+ * plan has no lane build (docs/design/fft-many-simd.md). */
+static size_t
+lanes_cf32 (const dp_fft_state_t *s, size_t count)
+{
+  return dp_pocketfft_has_lanes (s->plan_f32) ? count / 4 * 4 : 0;
+}
+
+/* Runs sequences [0, nl) four at a time, gathered straight into the lane
+ * layout (sample j of the four is 8 floats: real parts, then imaginary
+ * parts) in many_in and scattered straight from it, so the lanes need no
+ * second buffer.  Returns the sequences done: fewer than nl only when
+ * many_in holds less than one group or a transform's scratch was
+ * refused, and the caller runs the rest one at a time.  The lanes write
+ * whole columns of many_in, so many_hi is raised to n and the next
+ * gather_alloc() restores the zero tail the one-at-a-time path keeps. */
+static size_t
+many_lanes_cf32 (dp_fft_state_t *s, const float _Complex *in, size_t len,
+                 size_t nl, ptrdiff_t is, ptrdiff_t id,
+                 const float _Complex *w, float _Complex *out, ptrdiff_t os,
+                 ptrdiff_t od)
+{
+  const size_t n = s->n;
+  float       *L = (float *)s->many_in;
+  size_t       k = 0;
+  if (s->many_bytes / (n * sizeof (float _Complex)) < 4)
+    return 0;
+  for (; k < nl; k += 4)
+    {
+      const float _Complex *src = in + (ptrdiff_t)k * id;
+      for (size_t j = 0; j < len; j++, src += is)
+        {
+          float *l = L + 8 * j;
+          for (int q = 0; q < 4; q++)
+            {
+              const float _Complex x
+                  = w ? src[(ptrdiff_t)q * id] * w[j] : src[(ptrdiff_t)q * id];
+              l[q]     = crealf (x);
+              l[4 + q] = cimagf (x);
+            }
+        }
+      memset (L + 8 * len, 0, 8 * (n - len) * sizeof *L);
+      if (dp_pocketfft_execute_1d_lanes_cf32 (s->plan_f32, L) != 0)
+        break;
+      float _Complex *dst = out + (ptrdiff_t)k * od;
+      for (size_t b = 0; b < n; b++, dst += os)
+        {
+          const float *l = L + 8 * b;
+          for (int q = 0; q < 4; q++)
+            {
+              /* A float _Complex is two floats, real first (C99 6.2.5). */
+              float *d = (float *)(dst + (ptrdiff_t)q * od);
+              d[0]     = l[q];
+              d[1]     = l[4 + q];
+            }
+        }
+    }
+  s->many_hi = n;
+  return k;
+}
+
+/* CF64 has no lane build. */
+static size_t
+lanes_none (const dp_fft_state_t *s, size_t count)
+{
+  (void)s;
+  (void)count;
+  return 0;
+}
+
+static size_t
+many_lanes_none (dp_fft_state_t *s, const double _Complex *in, size_t len,
+                 size_t nl, ptrdiff_t is, ptrdiff_t id,
+                 const double _Complex *w, double _Complex *out, ptrdiff_t os,
+                 ptrdiff_t od)
+{
+  (void)s, (void)in, (void)len, (void)nl, (void)is, (void)id, (void)w;
+  (void)out, (void)os, (void)od;
+  return 0;
+}
+
 /* One body, two element types.  T is the element, EXEC the single
- * transform each sequence runs through. */
-#define DP_FFT_MANY_DEFINE(SUFFIX, T, EXEC)                                     \
+ * transform each sequence runs through, LANES how many sequences go four
+ * at a time through LANES_RUN first. */
+#define DP_FFT_MANY_DEFINE(SUFFIX, T, EXEC, LANES, LANES_RUN)                   \
   size_t dp_fft_execute_many_##SUFFIX (                                         \
       dp_fft_state_t *state, const T *in, size_t len, size_t count,             \
       ptrdiff_t in_stride, ptrdiff_t in_dist, const T *w, T *out,               \
@@ -364,13 +448,21 @@ gather_alloc (dp_fft_state_t *s, size_t width, size_t es, size_t len,
       return 0;                                                                 \
     /* A whole contiguous sequence needs no gather: transform it where it       \
        lies.  Bins are those of the same samples either way. */                 \
-    const int direct  = in_stride == 1 && len == n && !w;                       \
-    const int scatter = out_stride != 1;                                        \
-    size_t    width   = gather_width (state, sizeof (T));                       \
-    if (!direct || scatter)                                                     \
+    const int    direct  = in_stride == 1 && len == n && !w;                    \
+    const int    scatter = out_stride != 1;                                     \
+    size_t       width   = gather_width (state, sizeof (T));                    \
+    size_t       k_first = 0;                                                   \
+    const size_t nl      = LANES (state, count);                                \
+    if (nl)                                                                     \
+      {                                                                         \
+        width   = gather_alloc (state, width, sizeof (T), len, scatter);        \
+        k_first = LANES_RUN (state, in, len, nl, in_stride, in_dist, w, out,    \
+                             out_stride, out_dist);                             \
+      }                                                                         \
+    if (k_first < count && (!direct || scatter))                                \
       width = gather_alloc (state, width, sizeof (T), len, scatter);            \
     T *g = (T *)state->many_in, *o = (T *)state->many_out;                      \
-    for (size_t k0 = 0; k0 < count; k0 += width)                                \
+    for (size_t k0 = k_first; k0 < count; k0 += width)                          \
       {                                                                         \
         const size_t nc = count - k0 < width ? count - k0 : width;              \
         if (!direct)                                                            \
@@ -414,5 +506,7 @@ gather_alloc (dp_fft_state_t *s, size_t width, size_t es, size_t len,
     return count * n;                                                           \
   }
 
-DP_FFT_MANY_DEFINE (cf32, float _Complex, dp_fft_execute_cf32)
-DP_FFT_MANY_DEFINE (cf64, double _Complex, dp_fft_execute_cf64)
+DP_FFT_MANY_DEFINE (cf32, float _Complex, dp_fft_execute_cf32, lanes_cf32,
+                    many_lanes_cf32)
+DP_FFT_MANY_DEFINE (cf64, double _Complex, dp_fft_execute_cf64, lanes_none,
+                    many_lanes_none)

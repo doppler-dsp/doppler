@@ -363,8 +363,8 @@ lanes_cf32 (const dp_fft_state_t *s, size_t count)
  * layout (sample j of the four is 8 floats: real parts, then imaginary
  * parts) in many_in and scattered straight from it, so the lanes need no
  * second buffer.  Returns the sequences done: fewer than nl only when
- * many_in holds less than one group or a transform's scratch was
- * refused, and the caller runs the rest one at a time.  The lanes write
+ * many_in holds less than one group, and the caller runs the rest one
+ * at a time.  The lanes write
  * whole columns of many_in, so many_hi is raised to n and the next
  * gather_alloc() restores the zero tail the one-at-a-time path keeps. */
 static size_t

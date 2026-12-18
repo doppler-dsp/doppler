@@ -23,10 +23,10 @@ extern "C"
    * vendored pocketfft's passes built over four-float vectors (#3746 item
    * 8).  `g` holds n groups of 8 floats, group j being sample j of the
    * four transforms, their real parts then their imaginary parts; it is
-   * transformed in place, unscaled like the other executes.  Returns 0;
-   * or -1 when the plan has no lane build (dp_pocketfft_has_lanes() is
-   * 0) or the transform's scratch was refused, with `g`'s contents then
-   * unspecified.
+   * transformed in place, unscaled like the other executes, with no
+   * allocation: the lane plan's scratch is made with it (#3767).  Returns
+   * 0; or -1, with `g` untouched, when the plan has no lane build
+   * (dp_pocketfft_has_lanes() is 0).
    */
   int dp_pocketfft_has_lanes (const pocketfft_plan *p);
   int dp_pocketfft_execute_1d_lanes_cf32 (pocketfft_plan *p, float *g);

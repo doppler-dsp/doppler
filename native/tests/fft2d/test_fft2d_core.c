@@ -219,6 +219,10 @@ main (void)
     DP_CHECK (obj->ny == NY);
     DP_CHECK (obj->nx == NX);
     DP_CHECK (obj->sign == -1);
+    /* The structure pin: a row engine of length nx and a column engine of
+       length ny.  FFT2D_PIN pins the result class, not the path: a new
+       non-separable path that stayed under the pin would pass it, and
+       only these checks catch it, and only if the struct changes. */
     DP_CHECK (obj->row != NULL && obj->row->n == NX);
     DP_CHECK (obj->col != NULL && obj->col->n == NY);
     dp_fft2d_reset (obj);

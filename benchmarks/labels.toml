@@ -2501,239 +2501,239 @@ samples = 1
 ["c:fft2d::execute_cf32[512x512]"]
 name = "2-D FFT, complex float, 512 x 512"
 unit = "bin"
-definition = "Forward 2-D transform of a 512 x 512 complex float (cf32) grid by dp_fft2d_execute_cf32, out of place: today's path; one bin per input sample."
+definition = "Forward 2-D transform of a 512 x 512 complex float (cf32) grid by dp_fft2d_execute_cf32, out of place; one bin per input sample."
 samples = 1
 
 ["c:fft2d::execute_cf32_inverse[512x512]"]
 name = "Inverse 2-D FFT, complex float, 512 x 512"
 unit = "bin"
-definition = "Inverse (unnormalised) 2-D transform of a 512 x 512 complex float (cf32) grid by dp_fft2d_execute_cf32, out of place: today's path; one bin per input sample."
+definition = "Inverse (unnormalised) 2-D transform of a 512 x 512 complex float (cf32) grid by dp_fft2d_execute_cf32, out of place; one bin per input sample."
 samples = 1
 
 ["c:fft2d::execute_cf64[512x512]"]
 name = "2-D FFT, complex double, 512 x 512"
 unit = "bin"
-definition = "Forward 2-D transform of a 512 x 512 complex double (cf64) grid by dp_fft2d_execute_cf64, out of place: today's path; one bin per input sample."
+definition = "Forward 2-D transform of a 512 x 512 complex double (cf64) grid by dp_fft2d_execute_cf64, out of place; one bin per input sample."
 samples = 1
 
 ["c:fft2d::execute_inplace_cf32[512x512]"]
 name = "2-D FFT in place, complex float, 512 x 512"
 unit = "bin"
-definition = "Forward 2-D transform of a 512 x 512 complex float (cf32) grid by dp_fft2d_execute_inplace_cf32: today's path; one bin per input sample."
+definition = "Forward 2-D transform of a 512 x 512 complex float (cf32) grid by dp_fft2d_execute_inplace_cf32; one bin per input sample."
 samples = 1
 
 ["c:fft2d::execute_cf32[1024x1024]"]
 name = "2-D FFT, complex float, 1,024 x 1,024"
 unit = "bin"
-definition = "Forward 2-D transform of a 1,024 x 1,024 complex float (cf32) grid by dp_fft2d_execute_cf32, out of place: today's path; one bin per input sample."
+definition = "Forward 2-D transform of a 1,024 x 1,024 complex float (cf32) grid by dp_fft2d_execute_cf32, out of place; one bin per input sample."
 samples = 1
 
 ["c:fft2d::execute_cf32_inverse[1024x1024]"]
 name = "Inverse 2-D FFT, complex float, 1,024 x 1,024"
 unit = "bin"
-definition = "Inverse (unnormalised) 2-D transform of a 1,024 x 1,024 complex float (cf32) grid by dp_fft2d_execute_cf32, out of place: today's path; one bin per input sample."
+definition = "Inverse (unnormalised) 2-D transform of a 1,024 x 1,024 complex float (cf32) grid by dp_fft2d_execute_cf32, out of place; one bin per input sample."
 samples = 1
 
 ["c:fft2d::execute_cf64[1024x1024]"]
 name = "2-D FFT, complex double, 1,024 x 1,024"
 unit = "bin"
-definition = "Forward 2-D transform of a 1,024 x 1,024 complex double (cf64) grid by dp_fft2d_execute_cf64, out of place: today's path; one bin per input sample."
+definition = "Forward 2-D transform of a 1,024 x 1,024 complex double (cf64) grid by dp_fft2d_execute_cf64, out of place; one bin per input sample."
 samples = 1
 
 ["c:fft2d::execute_inplace_cf32[1024x1024]"]
 name = "2-D FFT in place, complex float, 1,024 x 1,024"
 unit = "bin"
-definition = "Forward 2-D transform of a 1,024 x 1,024 complex float (cf32) grid by dp_fft2d_execute_inplace_cf32: today's path; one bin per input sample."
+definition = "Forward 2-D transform of a 1,024 x 1,024 complex float (cf32) grid by dp_fft2d_execute_inplace_cf32; one bin per input sample."
 samples = 1
 
 ["c:fft2d::execute_cf32[128x1024]"]
 name = "2-D FFT, complex float, 128 x 1,024"
 unit = "bin"
-definition = "Forward 2-D transform of a 128 x 1,024 complex float (cf32) grid by dp_fft2d_execute_cf32, out of place: today's path; one bin per input sample."
+definition = "Forward 2-D transform of a 128 x 1,024 complex float (cf32) grid by dp_fft2d_execute_cf32, out of place; one bin per input sample."
 samples = 1
 
 ["c:fft2d::execute_cf32_inverse[128x1024]"]
 name = "Inverse 2-D FFT, complex float, 128 x 1,024"
 unit = "bin"
-definition = "Inverse (unnormalised) 2-D transform of a 128 x 1,024 complex float (cf32) grid by dp_fft2d_execute_cf32, out of place: today's path; one bin per input sample."
+definition = "Inverse (unnormalised) 2-D transform of a 128 x 1,024 complex float (cf32) grid by dp_fft2d_execute_cf32, out of place; one bin per input sample."
 samples = 1
 
 ["c:fft2d::execute_cf64[128x1024]"]
 name = "2-D FFT, complex double, 128 x 1,024"
 unit = "bin"
-definition = "Forward 2-D transform of a 128 x 1,024 complex double (cf64) grid by dp_fft2d_execute_cf64, out of place: today's path; one bin per input sample."
+definition = "Forward 2-D transform of a 128 x 1,024 complex double (cf64) grid by dp_fft2d_execute_cf64, out of place; one bin per input sample."
 samples = 1
 
 ["c:fft2d::execute_inplace_cf32[128x1024]"]
 name = "2-D FFT in place, complex float, 128 x 1,024"
 unit = "bin"
-definition = "Forward 2-D transform of a 128 x 1,024 complex float (cf32) grid by dp_fft2d_execute_inplace_cf32: today's path; one bin per input sample."
+definition = "Forward 2-D transform of a 128 x 1,024 complex float (cf32) grid by dp_fft2d_execute_inplace_cf32; one bin per input sample."
 samples = 1
 
 ["c:fft2d::execute_cf32[64x800]"]
 name = "2-D FFT, complex float, 64 x 800"
 unit = "bin"
-definition = "Forward 2-D transform of a 64 x 800 complex float (cf32) grid by dp_fft2d_execute_cf32, out of place: today's path; one bin per input sample."
+definition = "Forward 2-D transform of a 64 x 800 complex float (cf32) grid by dp_fft2d_execute_cf32, out of place; one bin per input sample."
 samples = 1
 
 ["c:fft2d::execute_cf32_inverse[64x800]"]
 name = "Inverse 2-D FFT, complex float, 64 x 800"
 unit = "bin"
-definition = "Inverse (unnormalised) 2-D transform of a 64 x 800 complex float (cf32) grid by dp_fft2d_execute_cf32, out of place: today's path; one bin per input sample."
+definition = "Inverse (unnormalised) 2-D transform of a 64 x 800 complex float (cf32) grid by dp_fft2d_execute_cf32, out of place; one bin per input sample."
 samples = 1
 
 ["c:fft2d::execute_cf64[64x800]"]
 name = "2-D FFT, complex double, 64 x 800"
 unit = "bin"
-definition = "Forward 2-D transform of a 64 x 800 complex double (cf64) grid by dp_fft2d_execute_cf64, out of place: today's path; one bin per input sample."
+definition = "Forward 2-D transform of a 64 x 800 complex double (cf64) grid by dp_fft2d_execute_cf64, out of place; one bin per input sample."
 samples = 1
 
 ["c:fft2d::execute_inplace_cf32[64x800]"]
 name = "2-D FFT in place, complex float, 64 x 800"
 unit = "bin"
-definition = "Forward 2-D transform of a 64 x 800 complex float (cf32) grid by dp_fft2d_execute_inplace_cf32: today's path; one bin per input sample."
+definition = "Forward 2-D transform of a 64 x 800 complex float (cf32) grid by dp_fft2d_execute_inplace_cf32; one bin per input sample."
 samples = 1
 
 ["c:fft2d::execute_cf32[1024x128]"]
 name = "2-D FFT, complex float, 1,024 x 128"
 unit = "bin"
-definition = "Forward 2-D transform of a 1,024 x 128 complex float (cf32) grid by dp_fft2d_execute_cf32, out of place: today's path; one bin per input sample."
+definition = "Forward 2-D transform of a 1,024 x 128 complex float (cf32) grid by dp_fft2d_execute_cf32, out of place; one bin per input sample."
 samples = 1
 
 ["c:fft2d::execute_cf32_inverse[1024x128]"]
 name = "Inverse 2-D FFT, complex float, 1,024 x 128"
 unit = "bin"
-definition = "Inverse (unnormalised) 2-D transform of a 1,024 x 128 complex float (cf32) grid by dp_fft2d_execute_cf32, out of place: today's path; one bin per input sample."
+definition = "Inverse (unnormalised) 2-D transform of a 1,024 x 128 complex float (cf32) grid by dp_fft2d_execute_cf32, out of place; one bin per input sample."
 samples = 1
 
 ["c:fft2d::execute_cf64[1024x128]"]
 name = "2-D FFT, complex double, 1,024 x 128"
 unit = "bin"
-definition = "Forward 2-D transform of a 1,024 x 128 complex double (cf64) grid by dp_fft2d_execute_cf64, out of place: today's path; one bin per input sample."
+definition = "Forward 2-D transform of a 1,024 x 128 complex double (cf64) grid by dp_fft2d_execute_cf64, out of place; one bin per input sample."
 samples = 1
 
 ["c:fft2d::execute_inplace_cf32[1024x128]"]
 name = "2-D FFT in place, complex float, 1,024 x 128"
 unit = "bin"
-definition = "Forward 2-D transform of a 1,024 x 128 complex float (cf32) grid by dp_fft2d_execute_inplace_cf32: today's path; one bin per input sample."
+definition = "Forward 2-D transform of a 1,024 x 128 complex float (cf32) grid by dp_fft2d_execute_inplace_cf32; one bin per input sample."
 samples = 1
 
 ["c:fft2d::execute_cf32[4096x128]"]
 name = "2-D FFT, complex float, 4,096 x 128"
 unit = "bin"
-definition = "Forward 2-D transform of a 4,096 x 128 complex float (cf32) grid by dp_fft2d_execute_cf32, out of place: today's path; one bin per input sample."
+definition = "Forward 2-D transform of a 4,096 x 128 complex float (cf32) grid by dp_fft2d_execute_cf32, out of place; one bin per input sample."
 samples = 1
 
 ["c:fft2d::execute_cf32_inverse[4096x128]"]
 name = "Inverse 2-D FFT, complex float, 4,096 x 128"
 unit = "bin"
-definition = "Inverse (unnormalised) 2-D transform of a 4,096 x 128 complex float (cf32) grid by dp_fft2d_execute_cf32, out of place: today's path; one bin per input sample."
+definition = "Inverse (unnormalised) 2-D transform of a 4,096 x 128 complex float (cf32) grid by dp_fft2d_execute_cf32, out of place; one bin per input sample."
 samples = 1
 
 ["c:fft2d::execute_cf64[4096x128]"]
 name = "2-D FFT, complex double, 4,096 x 128"
 unit = "bin"
-definition = "Forward 2-D transform of a 4,096 x 128 complex double (cf64) grid by dp_fft2d_execute_cf64, out of place: today's path; one bin per input sample."
+definition = "Forward 2-D transform of a 4,096 x 128 complex double (cf64) grid by dp_fft2d_execute_cf64, out of place; one bin per input sample."
 samples = 1
 
 ["c:fft2d::execute_inplace_cf32[4096x128]"]
 name = "2-D FFT in place, complex float, 4,096 x 128"
 unit = "bin"
-definition = "Forward 2-D transform of a 4,096 x 128 complex float (cf32) grid by dp_fft2d_execute_inplace_cf32: today's path; one bin per input sample."
+definition = "Forward 2-D transform of a 4,096 x 128 complex float (cf32) grid by dp_fft2d_execute_inplace_cf32; one bin per input sample."
 samples = 1
 
 ["c:fft2d::execute_cf32[128x4096]"]
 name = "2-D FFT, complex float, 128 x 4,096"
 unit = "bin"
-definition = "Forward 2-D transform of a 128 x 4,096 complex float (cf32) grid by dp_fft2d_execute_cf32, out of place: today's path; one bin per input sample."
+definition = "Forward 2-D transform of a 128 x 4,096 complex float (cf32) grid by dp_fft2d_execute_cf32, out of place; one bin per input sample."
 samples = 1
 
 ["c:fft2d::execute_cf32_inverse[128x4096]"]
 name = "Inverse 2-D FFT, complex float, 128 x 4,096"
 unit = "bin"
-definition = "Inverse (unnormalised) 2-D transform of a 128 x 4,096 complex float (cf32) grid by dp_fft2d_execute_cf32, out of place: today's path; one bin per input sample."
+definition = "Inverse (unnormalised) 2-D transform of a 128 x 4,096 complex float (cf32) grid by dp_fft2d_execute_cf32, out of place; one bin per input sample."
 samples = 1
 
 ["c:fft2d::execute_cf64[128x4096]"]
 name = "2-D FFT, complex double, 128 x 4,096"
 unit = "bin"
-definition = "Forward 2-D transform of a 128 x 4,096 complex double (cf64) grid by dp_fft2d_execute_cf64, out of place: today's path; one bin per input sample."
+definition = "Forward 2-D transform of a 128 x 4,096 complex double (cf64) grid by dp_fft2d_execute_cf64, out of place; one bin per input sample."
 samples = 1
 
 ["c:fft2d::execute_inplace_cf32[128x4096]"]
 name = "2-D FFT in place, complex float, 128 x 4,096"
 unit = "bin"
-definition = "Forward 2-D transform of a 128 x 4,096 complex float (cf32) grid by dp_fft2d_execute_inplace_cf32: today's path; one bin per input sample."
+definition = "Forward 2-D transform of a 128 x 4,096 complex float (cf32) grid by dp_fft2d_execute_inplace_cf32; one bin per input sample."
 samples = 1
 
 ["c:fft2d::execute_cf32[90x1024]"]
 name = "2-D FFT, complex float, 90 x 1,024"
 unit = "bin"
-definition = "Forward 2-D transform of a 90 x 1,024 complex float (cf32) grid by dp_fft2d_execute_cf32, out of place: today's path; one bin per input sample."
+definition = "Forward 2-D transform of a 90 x 1,024 complex float (cf32) grid by dp_fft2d_execute_cf32, out of place; one bin per input sample."
 samples = 1
 
 ["c:fft2d::execute_cf32_inverse[90x1024]"]
 name = "Inverse 2-D FFT, complex float, 90 x 1,024"
 unit = "bin"
-definition = "Inverse (unnormalised) 2-D transform of a 90 x 1,024 complex float (cf32) grid by dp_fft2d_execute_cf32, out of place: today's path; one bin per input sample."
+definition = "Inverse (unnormalised) 2-D transform of a 90 x 1,024 complex float (cf32) grid by dp_fft2d_execute_cf32, out of place; one bin per input sample."
 samples = 1
 
 ["c:fft2d::execute_cf64[90x1024]"]
 name = "2-D FFT, complex double, 90 x 1,024"
 unit = "bin"
-definition = "Forward 2-D transform of a 90 x 1,024 complex double (cf64) grid by dp_fft2d_execute_cf64, out of place: today's path; one bin per input sample."
+definition = "Forward 2-D transform of a 90 x 1,024 complex double (cf64) grid by dp_fft2d_execute_cf64, out of place; one bin per input sample."
 samples = 1
 
 ["c:fft2d::execute_inplace_cf32[90x1024]"]
 name = "2-D FFT in place, complex float, 90 x 1,024"
 unit = "bin"
-definition = "Forward 2-D transform of a 90 x 1,024 complex float (cf32) grid by dp_fft2d_execute_inplace_cf32: today's path; one bin per input sample."
+definition = "Forward 2-D transform of a 90 x 1,024 complex float (cf32) grid by dp_fft2d_execute_inplace_cf32; one bin per input sample."
 samples = 1
 
 ["c:fft2d::execute_cf32[90x2046]"]
 name = "2-D FFT, complex float, 90 x 2,046"
 unit = "bin"
-definition = "Forward 2-D transform of a 90 x 2,046 complex float (cf32) grid by dp_fft2d_execute_cf32, out of place: today's path; one bin per input sample."
+definition = "Forward 2-D transform of a 90 x 2,046 complex float (cf32) grid by dp_fft2d_execute_cf32, out of place; one bin per input sample."
 samples = 1
 
 ["c:fft2d::execute_cf32_inverse[90x2046]"]
 name = "Inverse 2-D FFT, complex float, 90 x 2,046"
 unit = "bin"
-definition = "Inverse (unnormalised) 2-D transform of a 90 x 2,046 complex float (cf32) grid by dp_fft2d_execute_cf32, out of place: today's path; one bin per input sample."
+definition = "Inverse (unnormalised) 2-D transform of a 90 x 2,046 complex float (cf32) grid by dp_fft2d_execute_cf32, out of place; one bin per input sample."
 samples = 1
 
 ["c:fft2d::execute_cf64[90x2046]"]
 name = "2-D FFT, complex double, 90 x 2,046"
 unit = "bin"
-definition = "Forward 2-D transform of a 90 x 2,046 complex double (cf64) grid by dp_fft2d_execute_cf64, out of place: today's path; one bin per input sample."
+definition = "Forward 2-D transform of a 90 x 2,046 complex double (cf64) grid by dp_fft2d_execute_cf64, out of place; one bin per input sample."
 samples = 1
 
 ["c:fft2d::execute_inplace_cf32[90x2046]"]
 name = "2-D FFT in place, complex float, 90 x 2,046"
 unit = "bin"
-definition = "Forward 2-D transform of a 90 x 2,046 complex float (cf32) grid by dp_fft2d_execute_inplace_cf32: today's path; one bin per input sample."
+definition = "Forward 2-D transform of a 90 x 2,046 complex float (cf32) grid by dp_fft2d_execute_inplace_cf32; one bin per input sample."
 samples = 1
 
 ["c:fft2d::execute_cf32[2046x90]"]
 name = "2-D FFT, complex float, 2,046 x 90"
 unit = "bin"
-definition = "Forward 2-D transform of a 2,046 x 90 complex float (cf32) grid by dp_fft2d_execute_cf32, out of place: today's path; one bin per input sample."
+definition = "Forward 2-D transform of a 2,046 x 90 complex float (cf32) grid by dp_fft2d_execute_cf32, out of place; one bin per input sample."
 samples = 1
 
 ["c:fft2d::execute_cf32_inverse[2046x90]"]
 name = "Inverse 2-D FFT, complex float, 2,046 x 90"
 unit = "bin"
-definition = "Inverse (unnormalised) 2-D transform of a 2,046 x 90 complex float (cf32) grid by dp_fft2d_execute_cf32, out of place: today's path; one bin per input sample."
+definition = "Inverse (unnormalised) 2-D transform of a 2,046 x 90 complex float (cf32) grid by dp_fft2d_execute_cf32, out of place; one bin per input sample."
 samples = 1
 
 ["c:fft2d::execute_cf64[2046x90]"]
 name = "2-D FFT, complex double, 2,046 x 90"
 unit = "bin"
-definition = "Forward 2-D transform of a 2,046 x 90 complex double (cf64) grid by dp_fft2d_execute_cf64, out of place: today's path; one bin per input sample."
+definition = "Forward 2-D transform of a 2,046 x 90 complex double (cf64) grid by dp_fft2d_execute_cf64, out of place; one bin per input sample."
 samples = 1
 
 ["c:fft2d::execute_inplace_cf32[2046x90]"]
 name = "2-D FFT in place, complex float, 2,046 x 90"
 unit = "bin"
-definition = "Forward 2-D transform of a 2,046 x 90 complex float (cf32) grid by dp_fft2d_execute_inplace_cf32: today's path; one bin per input sample."
+definition = "Forward 2-D transform of a 2,046 x 90 complex float (cf32) grid by dp_fft2d_execute_inplace_cf32; one bin per input sample."
 samples = 1

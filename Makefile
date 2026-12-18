@@ -1222,7 +1222,7 @@ GATES_PROVISION = install-deps install-uv-pin install-docs-deps build \
                   apt-stall-config \
                   package-c-tarball wheel sdist ci-changes $(GATES_WINDOWS_ONLY) \
                   package-deb package-rpm package-linux
-GATES_DEPS    = lint changelog-check release-notes-size-check \
+GATES_DEPS    = lint lint-dft-isolation changelog-check release-notes-size-check \
                 drift-check doxygen-check docs-check \
                 gen-c-api-check \
                 validate-check \
@@ -2201,7 +2201,7 @@ LOCAL_TARGETS = specan record-demo pool-record-write acq-surface-record \
                 export-check public-symbols \
                 vendored-collision-check \
                 ci-image-refs-check \
-                ccsds-isolation-check instrumented-sweep-check mem-guard-check \
+                ccsds-isolation-check lint-dft-isolation instrumented-sweep-check mem-guard-check \
                 container-mount-check \
                 cargo-lock-check design-pages-check wfmgen-flag-matrix \
                 gallery-scripts-check user-docs-check surface-check bench-commits-check \
@@ -2322,7 +2322,7 @@ lint: tests-ssot characterization-check validation-report-check changelog-check 
       bench-coverage-check kwarg-parity-check doc-sections-check \
       doc-symbols-check retired-words-check state-versions-check \
       ccsds-isolation-check lint-commit-hostnames lint-tracked-hostnames \
-      container-mount-check cargo-lock-check \
+      container-mount-check cargo-lock-check lint-dft-isolation \
       instrumented-sweep-check mem-guard-check \
       design-pages-check gallery-scripts-check user-docs-check \
       spine-check \
@@ -5776,6 +5776,13 @@ lint-commit-hostname-message: ## The commit-msg hook: refuse one message that na
 # CI, and it says so and exits 0 there.
 lint-tracked-hostnames: ## Fail when a tracked file names a machine, or a listed one no longer does
 	@$(UV) run python scripts/check_tracked_hostnames.py
+
+# The dft module carries no FFT: no pocketfft, pffft, `fft` include or
+# `dp_fft_*` symbol. The design page states it; this gate makes it a check.
+# It runs inside `make lint` (CI's `pre-commit` job) and so in GATES_DEPS.
+# Empty-state handling is in scripts/check_dft_isolation.py.
+lint-dft-isolation: ## Fail when the dft module includes or calls an FFT
+	@$(UV) run python scripts/check_dft_isolation.py
 
 # A read-write mount of the checkout is only safe through CONTAINER_CHECKOUT,
 # which keeps an in-container `uv run` off the host's .venv (gh-1452). So the

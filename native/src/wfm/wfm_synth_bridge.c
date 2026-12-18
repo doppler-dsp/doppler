@@ -165,14 +165,33 @@ is_cont_dsss (const wfm_source_t *src)
 }
 
 /* sps is samples per CHIP for dsss, so chip_rate = fs/sps, and the data
-   clock is symbol_rate -- non-integer, which is the asynchronicity. */
+   clock is symbol_rate -- non-integer, which is the asynchronicity.
+
+   Fast math is off for this function alone, the way it is for
+   dp_wfm_dsss_cont_edge (wfm_dsp.c), which places every symbol edge from
+   this number: an edge is a decision, and it must be the same on every
+   compiler. Under -ffast-math the two divisions may be reassociated into
+   fs / (sps * symbol_rate) or a reciprocal multiply, a few ulps off the
+   correctly rounded quotient, and that moves an edge wherever k * cps
+   sits within rounding of a whole chip. It runs once per scene, so there
+   is no speed to keep. */
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC push_options
+#pragma GCC optimize("no-fast-math")
+#endif
 double
 dp_wfm_source_dsss_cps (const wfm_source_t *src, double fs)
 {
+#if defined(__clang__)
+#pragma float_control(precise, on)
+#endif
   if (!src || !is_cont_dsss (src) || src->sps <= 0)
     return 0.0;
   return (fs / (double)src->sps) / src->symbol_rate;
 }
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC pop_options
+#endif
 
 static int type_can_frame (const wfm_source_t *src);
 

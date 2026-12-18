@@ -168,6 +168,19 @@ endif()
 # moved code-only DSSS off `--data none` onto its own flag: the seeded
 # default and code-only must stay byte-identical across that change of
 # spelling (the #853 reviewer's condition on it).
+#
+# Why a digest of float output can be a golden here (#3833): these bytes
+# are exact by construction on every platform.
+# Every sample is a constant, +1.0f, -1.0f or 0.0f on I and 0.0f on Q,
+# chosen by integer XOR of code and data bits (wfm_synth_cont_dsss_chip):
+# no carrier at freq 0, no shaping, no noise, nothing multiplied by an
+# inexact value. Where the data symbols change is the only floating-point
+# decision, and it is one precise division, n / cps, in
+# dp_wfm_dsss_cont_edge, of a cps that dp_wfm_source_dsss_cps itself
+# computes without fast math (test_wfm_dsss_cps pins it to IEEE's
+# quotient). So no rounding step can differ between compilers.
+# The margin, as a second fact rather than the argument: the 2048 chips
+# hold one edge, at k * cps = 1136.67, a third of a chip from any integer.
 set(WG_CONT_PRBS_GOLDEN "b79a5a35832044c39de575465b6bbb81")
 set(WG_CONT_NONE_GOLDEN "090153f8140845efefd31f97bf05bb16")
 if(NOT ca STREQUAL WG_CONT_PRBS_GOLDEN)

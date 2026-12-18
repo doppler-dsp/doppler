@@ -1,0 +1,207 @@
+/* dp_simd.h's composite reductions: dp_dot_rows_f32 against a long double
+   oracle over lengths on both sides of the SIMD width, with negative
+   controls that show the tolerance rejects a wrong row and a swapped
+   real/imaginary reading. */
+#include "dp_test.h"
+
+#include "doppler/dp_simd.h"
+
+#include <float.h>
+#include <math.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* A fixed linear congruential stream, so every run tests the same inputs
+   and a failure reproduces without a seed to remember. */
+static uint32_t lcg_state = 12345u;
+
+static float
+lcg_unit (void)
+{
+  lcg_state = lcg_state * 1664525u + 1013904223u;
+  return (float)((int32_t)lcg_state >> 8) / (float)(1 << 23);
+}
+
+/* Oracle: each dot in long double, with the magnitude sum that sets the
+   tolerance. Holds nothing in common with the kernel's lane order. */
+static void
+oracle (const float *x_re, const float *x_im, const float *rows, size_t nrows,
+        size_t n, long double *re, long double *im, long double *mag)
+{
+  for (size_t r = 0; r < nrows; r++)
+    {
+      long double sr = 0.0L, si = 0.0L, m = 0.0L;
+      for (size_t i = 0; i < n; i++)
+        {
+          const long double k = rows[r * n + i];
+          sr += (long double)x_re[i] * k;
+          si += (long double)x_im[i] * k;
+          m += fabsl ((long double)x_re[i] * k)
+               + fabsl ((long double)x_im[i] * k);
+        }
+      re[r]  = sr;
+      im[r]  = si;
+      mag[r] = m;
+    }
+}
+
+/* The bound a correct float reduction of n terms can miss by: n eps times
+   the magnitude sum, doubled for the rounding of the reference's own
+   inputs. A single ulp of the result is far below this. */
+static int
+within_bound (double got, long double want, long double mag, size_t n)
+{
+  const long double tol = 2.0L * (long double)n * FLT_EPSILON * mag + 1e-30L;
+  return fabsl ((long double)got - want) <= tol;
+}
+
+/* Each allocation carries one spare byte: malloc (0) may return NULL, and
+   the zero-length case must still have buffers to hand the kernel. */
+static int
+check_case (size_t nrows, size_t n)
+{
+  float       *x_re = malloc (n * sizeof *x_re + 1);
+  float       *x_im = malloc (n * sizeof *x_im + 1);
+  float       *rows = malloc (nrows * n * sizeof *rows + 1);
+  float       *o_re = malloc (nrows * sizeof *o_re + 1);
+  float       *o_im = malloc (nrows * sizeof *o_im + 1);
+  long double *w_re = malloc (nrows * sizeof *w_re + 1);
+  long double *w_im = malloc (nrows * sizeof *w_im + 1);
+  long double *mag  = malloc (nrows * sizeof *mag + 1);
+  int          ok   = 1;
+
+  for (size_t i = 0; i < n; i++)
+    {
+      x_re[i] = lcg_unit ();
+      x_im[i] = lcg_unit ();
+    }
+  for (size_t i = 0; i < nrows * n; i++)
+    rows[i] = lcg_unit ();
+
+  dp_dot_rows_f32 (x_re, x_im, rows, nrows, n, o_re, o_im);
+  oracle (x_re, x_im, rows, nrows, n, w_re, w_im, mag);
+
+  for (size_t r = 0; r < nrows; r++)
+    {
+      ok &= within_bound (o_re[r], w_re[r], mag[r], n);
+      ok &= within_bound (o_im[r], w_im[r], mag[r], n);
+    }
+
+  free (x_re);
+  free (x_im);
+  free (rows);
+  free (o_re);
+  free (o_im);
+  free (w_re);
+  free (w_im);
+  free (mag);
+  return ok;
+}
+
+int
+main (void)
+{
+  /* lengths straddle the SIMD width (4 on NEON and SSE, 8 on AVX2, 16 on
+     AVX-512): none, one, a partial vector, exactly one vector, and the
+     multi-vector bulk with a scalar tail. */
+  static const size_t lens[] = { 0, 1, 3, 4, 5, 8, 17, 33, 800 };
+  /* row counts straddle the group of four: one and two are the remainder
+     alone, four is exactly one group, five is a group and one remainder row,
+     and nine is two groups and a remainder. */
+  static const size_t rowc[] = { 1, 2, 4, 5, 9 };
+  int                 all    = 1;
+  for (size_t a = 0; a < sizeof lens / sizeof lens[0]; a++)
+    for (size_t b = 0; b < sizeof rowc / sizeof rowc[0]; b++)
+      all &= check_case (rowc[b], lens[a]);
+  DP_CHECK_MSG (all, "dp_dot_rows_f32 within the bound on every case");
+
+  /* Row independence: row r of a nine-row call is bit-identical to the same
+     row alone (nrows = 1). Nine rows put rows 0 to 7 in groups and row 8 in
+     the remainder, so both paths are on the comparison. Bit identity, not a
+     tolerance: the header promises that batching changes no result. */
+  {
+    enum
+    {
+      N = 800,
+      R = 9
+    };
+    static float x_re[N], x_im[N], rows[R * N];
+    static float big_re[R], big_im[R], one_re[1], one_im[1];
+    for (size_t i = 0; i < N; i++)
+      {
+        x_re[i] = lcg_unit ();
+        x_im[i] = lcg_unit ();
+      }
+    for (size_t i = 0; i < R * N; i++)
+      rows[i] = lcg_unit ();
+    dp_dot_rows_f32 (x_re, x_im, rows, R, N, big_re, big_im);
+    int same = 1;
+    for (size_t r = 0; r < R; r++)
+      {
+        dp_dot_rows_f32 (x_re, x_im, rows + r * N, 1, N, one_re, one_im);
+        same &= memcmp (&one_re[0], &big_re[r], sizeof one_re[0]) == 0;
+        same &= memcmp (&one_im[0], &big_im[r], sizeof one_im[0]) == 0;
+      }
+    DP_CHECK_MSG (same, "row r alone equals row r inside a nine-row call");
+  }
+
+  /* Negative control 1: reading row r+1 for row r is a different number,
+     and the bound must refuse it. A tolerance wide enough to accept a
+     neighbouring row would pass a row-indexing bug. */
+  {
+    enum
+    {
+      N = 800,
+      R = 2
+    };
+    float       x_re[N], x_im[N], rows[R * N], o_re[R], o_im[R];
+    long double w_re[R], w_im[R], mag[R];
+    for (size_t i = 0; i < N; i++)
+      {
+        x_re[i] = lcg_unit ();
+        x_im[i] = lcg_unit ();
+      }
+    for (size_t i = 0; i < R * N; i++)
+      rows[i] = lcg_unit ();
+    dp_dot_rows_f32 (x_re, x_im, rows, 1, N, o_re, o_im);
+    oracle (x_re, x_im, rows + N, 1, N, w_re, w_im, mag);
+    DP_CHECK (!within_bound (o_re[0], w_re[0], mag[0], N));
+  }
+
+  /* Negative control 2: the real and imaginary readings are different
+     numbers. Swapping them must be refused, so the bound actually
+     separates the two parts. */
+  {
+    enum
+    {
+      N = 33,
+      R = 1
+    };
+    float       x_re[N], x_im[N], rows[R * N], o_re[R], o_im[R];
+    long double w_re[R], w_im[R], mag[R];
+    for (size_t i = 0; i < N; i++)
+      {
+        x_re[i] = lcg_unit ();
+        x_im[i] = lcg_unit ();
+      }
+    for (size_t i = 0; i < R * N; i++)
+      rows[i] = lcg_unit ();
+    dp_dot_rows_f32 (x_re, x_im, rows, R, N, o_re, o_im);
+    oracle (x_re, x_im, rows, R, N, w_re, w_im, mag);
+    DP_CHECK (!within_bound (o_im[0], w_re[0], mag[0], N));
+  }
+
+  /* Edge cases: zero rows writes nothing, zero length writes zeros. */
+  {
+    float x_re[1] = { 2.0f }, x_im[1] = { 3.0f }, rows[1] = { 5.0f };
+    float o_re[1] = { -1.0f }, o_im[1] = { -1.0f };
+    dp_dot_rows_f32 (x_re, x_im, rows, 0, 1, o_re, o_im);
+    DP_CHECK (o_re[0] == -1.0f && o_im[0] == -1.0f);
+    dp_dot_rows_f32 (x_re, x_im, rows, 1, 0, o_re, o_im);
+    DP_CHECK (o_re[0] == 0.0f && o_im[0] == 0.0f);
+  }
+
+  DP_TEST_END ("test_dp_simd");
+}

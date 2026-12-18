@@ -113,8 +113,9 @@ extern "C"
    *                   because the halfband pre-decimates by 2.
    * @param compensate As dp_ddc_create(): non-zero appends the cascade's
    *                   CIC droop compensator after a CIC stage, which
-   *                   flattens a CIC plan's channel; a plan with no CIC is
-   *                   unchanged.  It adds its centre to
+   *                   flattens a CIC plan's channel (at most 0.20 dB to
+   *                   0.25 fs_out; the band is in dp_ciccompmf()); a plan
+   *                   with no CIC is unchanged.  It adds its centre to
    *                   dp_ddcr_get_group_delay().  Python defaults it to 0.
    * @return Non-NULL on success, NULL on OOM or invalid args.
    *

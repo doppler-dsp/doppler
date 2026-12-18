@@ -1404,7 +1404,7 @@ static PyTypeObject RateConverterObjType = {
     "compensate : int, default 0\n"
     "    Non-zero to append a CIC passband-droop compensating FIR after any "
     "CIC\n"
-    "    stage.\n"
+    "    stage. Its design band and residual are in dp_ciccompmf().\n"
     "\n"
     "Raises\n"
     "------\n"

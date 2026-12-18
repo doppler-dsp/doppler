@@ -135,6 +135,15 @@ int dp_kaiser_num_taps(int num_phases, double atten, double pb, double sb);
    * DC gain is exactly 1.0. Odd M gives symmetric linear-phase taps;
    * even M gives half-sample-shifted linear-phase taps.
    *
+   * The design is maximally flat at DC and is meant for a band. With the
+   * planner's order-4 CIC and 7 taps (DP_RC_CIC_ORDER and DP_RC_COMP_NTAPS in
+   * RateConverter_core.c), |CIC * compensator| is at most 0.20 dB over
+   * 0 .. 0.25 fs_out for every ratio the planner produces (R = 8 .. 2048),
+   * where the uncompensated droop is 3.59 to 3.65 dB. Beyond the band the
+   * residual grows: at 0.40 fs_out it is 2.76 to 2.81 dB (uncompensated 9.54
+   * to 9.68 dB), and at 0.50 fs_out 7.84 to 7.97 dB (uncompensated 15.47 to
+   * 15.69 dB). test_resample_core.c pins these numbers.
+   *
    * @param out  Output buffer; must hold at least M doubles. ALWAYS M --
    *             an out-of-range M is written as M zeros, not left alone,
    *             so a caller cannot pre-fill a fallback design here and

@@ -555,6 +555,56 @@ test_many_tile_fallback (void)
 #endif
 }
 
+/* A refused pffft setup falls back to the lane plan (pocketfft.c,
+ * dp_pocketfft_create_plan): at a pffft length pffft runs one sequence at
+ * a time and no lane plan is built, but when pffft's setup or one of its
+ * buffers is refused the plan builds the lanes instead, and the batched
+ * transform keeps its bound.  Each allocation of the create is refused in
+ * turn: a refusal the create cannot absorb returns NULL, and is the
+ * rollback test_many_refusals covers; one it can absorb leaves the plan
+ * without pffft, which in a lane build must mean the lanes.  At least one
+ * refusal must land on pffft, or the walk tested nothing.  Without the
+ * injection, or without the lanes, the test says so and checks nothing. */
+static void
+test_pffft_setup_refused (void)
+{
+#if defined(DP_ALLOC_INJECT) && DP_EXPECT_LANES
+  enum
+  {
+    N = 1024 /* a pffft length: no lane plan when pffft sets up */
+  };
+  size_t hits = 0;
+  for (long k = 0; k < 256; k++)
+    {
+      dp_alloc_fail_at      = k;
+      dp_fft_state_t *f     = dp_fft_create (N, -1, 1);
+      const int       armed = dp_alloc_fail_at >= 0;
+      dp_alloc_fail_at      = -1;
+      if (armed) /* the create made fewer than k + 1 requests: done */
+        {
+          dp_fft_destroy (f);
+          break;
+        }
+      if (!f || !dp_pocketfft_has_lanes (f->plan_f32))
+        {
+          dp_fft_destroy (f);
+          continue;
+        }
+      hits++;
+      DP_CHECK_MSG (many_case_cf32 (f, many_g32, MANY_R, MANY_C, MANY_C, 1,
+                                    many_w32, 1, (ptrdiff_t)N, MANY_C * N, 0),
+                    "the lanes after a refused pffft keep the bound");
+      dp_fft_destroy (f);
+    }
+  DP_CHECK_MSG (hits > 0, "a refused pffft setup builds the lane plan");
+  printf ("  pffft setup refused: %zu refusal(s) fell back to the lanes\n",
+          hits);
+#else
+  printf ("test_pffft_setup_refused: skipped (no allocator injection or "
+          "no lanes on this build)\n");
+#endif
+}
+
 int
 main (void)
 {
@@ -871,6 +921,7 @@ main (void)
   test_many_refusals ();
   DP_CHECK (test_many_lane_build () == 0);
   test_many_tile_fallback ();
+  test_pffft_setup_refused ();
 
   printf ("execute_many (many) and execute (one) against the exact DFT, "
           "worst per length, u sum|x w| (pin %.1f):\n",

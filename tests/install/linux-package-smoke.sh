@@ -138,6 +138,14 @@ while True:
 fi
 
 # ── 1+2: runtime alone ───────────────────────────────────────────────────────
+# The runtime package must ship the two license texts it is distributed under
+# (#3753, CPack's runtime component). Its own file list is read before install,
+# so a package without them is named as that package, not as an installed-tree
+# miss later.
+if [ "$fmt" = deb ]; then rt_list="$(dpkg-deb -c "${rt[0]}")"
+else rt_list="$(rpm -qlp "${rt[0]}")"; fi
+printf '%s\n' "$rt_list" | sh "$SRC/tests/install/notices-in-listing.sh" \
+    || die "runtime package ${rt[0]##*/} does not ship share/doc/doppler/{LICENSE,THIRD_PARTY_NOTICES}"
 install "${rt[0]}"
 # Only the lib roots that EXIST: arm64 Debian has no /usr/lib64 (x86_64 has
 # one, for the loader), `find` exits 1 on a missing start point, and under

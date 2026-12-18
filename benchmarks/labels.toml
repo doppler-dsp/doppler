@@ -3221,4 +3221,79 @@ samples = 1
 name = "2-D FFT, complex float, 64 x 128, from Python"
 unit = "bin"
 definition = "Forward 2-D transform of a 64 x 128 complex float grid by one FFT2D.execute_cf32 call into a caller's buffer through the Python binding; one bin per input sample."
+
+# matrix DFT, dp_dot_rows_f32 (native/inc/doppler/dp_simd.h). One call takes
+# an 800-sample split-complex vector against C real kernel rows and returns
+# 2C dot products. Read as time per call for C bins, so the crossover against
+# the row FFT can be formed from the two rows without guessing: the FFT row
+# times one 1,024-point transform, which the 800-sample rows are compared
+# against by zero-padding 800 to 1,024.
+
+["c:dp_simd::dot_rows[L=800,C=1]"]
+name = "Dot products, 800 samples, 1 bin"
+unit = "call"
+definition = "One call of the matrix DFT's dot-row kernel on an 800-sample vector against 1 real kernel row, returning its real and imaginary dot products; per call for 1 bin."
+domain = "call"
+count = 1
+
+["c:dp_simd::dot_rows[L=800,C=2]"]
+name = "Dot products, 800 samples, 2 bins"
+unit = "call"
+definition = "One call of the matrix DFT's dot-row kernel on an 800-sample vector against 2 real kernel rows, returning 4 dot products; per call for 2 bins."
+domain = "call"
+count = 1
+
+["c:dp_simd::dot_rows[L=800,C=4]"]
+name = "Dot products, 800 samples, 4 bins"
+unit = "call"
+definition = "One call of the matrix DFT's dot-row kernel on an 800-sample vector against 4 real kernel rows, returning 8 dot products; per call for 4 bins, one full group of the kernel's row blocking."
+domain = "call"
+count = 1
+
+["c:dp_simd::dot_rows[L=800,C=8]"]
+name = "Dot products, 800 samples, 8 bins"
+unit = "call"
+definition = "One call of the matrix DFT's dot-row kernel on an 800-sample vector against 8 real kernel rows, returning 16 dot products; per call for 8 bins."
+domain = "call"
+count = 1
+
+["c:dp_simd::dot_rows[L=800,C=17]"]
+name = "Dot products, 800 samples, 17 bins"
+unit = "call"
+definition = "One call of the matrix DFT's dot-row kernel on an 800-sample vector against 17 real kernel rows, returning 34 dot products; per call for 17 bins, four full groups and a remainder row."
+domain = "call"
+count = 1
+
+["c:dp_simd::dot_rows[L=800,C=32]"]
+name = "Dot products, 800 samples, 32 bins"
+unit = "call"
+definition = "One call of the matrix DFT's dot-row kernel on an 800-sample vector against 32 real kernel rows, returning 64 dot products; per call for 32 bins."
+domain = "call"
+count = 1
+
+["c:dp_simd::dot_rows[L=800,C=64]"]
+name = "Dot products, 800 samples, 64 bins"
+unit = "call"
+definition = "One call of the matrix DFT's dot-row kernel on an 800-sample vector against 64 real kernel rows, returning 128 dot products; per call for 64 bins."
+domain = "call"
+count = 1
+
+["c:dp_simd::dot_rows[L=64,C=4]"]
+name = "Dot products, 64 samples, 4 bins"
+unit = "call"
+definition = "One call of the matrix DFT's dot-row kernel on a 64-sample vector against 4 real kernel rows, returning 8 dot products; per call for 4 bins, the 2-D object's short axis."
+domain = "call"
+count = 1
+
+["c:dp_simd::dot_rows[L=64,C=17]"]
+name = "Dot products, 64 samples, 17 bins"
+unit = "call"
+definition = "One call of the matrix DFT's dot-row kernel on a 64-sample vector against 17 real kernel rows, returning 34 dot products; per call for 17 bins, the 2-D object's short axis."
+domain = "call"
+count = 1
+
+["c:fft::execute_cf32[n=1024]"]
+name = "FFT, complex float, 1,024 points"
+unit = "bin"
+definition = "One forward transform of 1,024 complex float samples (cf32), out of place: the comparison row for the matrix DFT's dot-row kernel, which zero-pads its 800-sample vectors to 1,024 for the same work. One transform consumes 1,024 samples."
 samples = 1

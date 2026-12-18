@@ -4,6 +4,7 @@
 #include "doppler/fft/fft_private.h"
 #include "doppler/pocketfft/pocketfft_private.h"
 #include "dp_alloc_inject_test.h"
+#include "dp_fft_bound_test.h"
 #include "dp_rng_test.h"
 #include "dp_test.h"
 #include "dp_thread_test.h"
@@ -89,7 +90,7 @@ tt_fft_body (size_t i, void *vctx)
  * transform: gather sequence k at the stated strides, weight it exactly,
  * and take its n-point DFT in R -- double for CF32, whose u it beats by
  * 2^29, and long double for CF64.  Each bin must be within the header's
- * bound, B(n) u sum_j |x_j w_j|, B from n's radices (many_bound(), the
+ * bound, B(n) u sum_j |x_j w_j|, B from n's radices (dp_fft_bound(), the
  * formula fft_core.h states and docs/design/fft-many-simd.md derives).
  * The same sequence, weighted and rounded once to T, also goes through
  * dp_fft_execute_* on its own and is held to the same bound: one contract
@@ -113,24 +114,6 @@ tt_fft_body (size_t i, void *vctx)
  * figure cannot read as a pass beside a failure. */
 #define MANY_PIN 6.0
 static double many_worst;
-
-/* B(n): 6 + the sum over pocketfft's radices of n (fours first, then at
- * most one two, then the odd primes) of 2 D(p), D(2) = 4, D(4) = 5 and
- * D(p) = (p + 13) / 2 for an odd p.  Written from the header's statement,
- * not from the library, so the two are checked against each other. */
-static double
-many_bound (size_t n)
-{
-  double b = 6;
-  while (n % 4 == 0)
-    b += 10, n /= 4;
-  if (n % 2 == 0)
-    b += 8, n /= 2;
-  for (size_t p = 3; n > 1; p += 2)
-    while (n % p == 0)
-      b += (double)p + 13, n /= p;
-  return b;
-}
 
 /* The worst ratio and share of B, per (type, n), for the printed table. */
 static struct
@@ -178,7 +161,7 @@ many_note (const char *suf, size_t n, double r, double bound)
     R           *cs  = (R *)calloc (2 * n, sizeof (R));                       \
     size_t       got = dp_fft_execute_many_##SUF (                            \
         f, base, len, count, is, id, w, out + out_off, os, od, count * n);    \
-    const double bound = many_bound (n);                                      \
+    const double bound = dp_fft_bound (n);                                    \
     int          ok    = got == count * n;                                    \
     for (size_t m = 0; m < n; m++)                                            \
       {                                                                       \

@@ -1,8 +1,10 @@
 #include "doppler/dp_complex.h"
 #include "doppler/fft2d/fft2d_core.h"
+#include "dp_fft_bound_test.h"
 #include "dp_rng_test.h"
 #include "dp_test.h"
 #include "dp_thread_test.h"
+#include <float.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -68,6 +70,143 @@ tt_fft2d_body (size_t i, void *vctx)
   free (x32);
 }
 
+/* ── accuracy: each bin within (B(nx) + B(ny)) u sum|x| (fft2d_core.h) ──
+ * The exact 2-D DFT is taken separably in long double from twiddles
+ * computed once per axis, and every execute's bin is held to the header's
+ * bound, B from the shared test header.  The reference's own error,
+ * (ny + nx + 8) eps_R sum|x| at most, is added as slack rather than
+ * assumed away: on the UCRT long double is double.  The shapes put each
+ * axis on each 1-D route: pffft (48, 64), the float lanes (40, 90),
+ * pocketfft's passes in double (CF64 everywhere) and Bluestein (1021).
+ *
+ * B is a worst case, 78 to 1076 here, so on its own it would pass a real
+ * defect quietly.  FFT2D_PIN is the measured margin, a regression check
+ * and not the contract: the worst ratio seen on these shapes is 0.25, CF32
+ * at 48 x 64 (pffft on both axes), and the pin leaves four times that for
+ * other platforms.  fft2d_worst keeps the worst ratio seen, printed at the
+ * end. */
+#define FFT2D_PIN 1.0
+static double fft2d_worst;
+
+static void
+fft2d_note (double r)
+{
+  if (!isnan (fft2d_worst) && !(r <= fft2d_worst))
+    fft2d_worst = r;
+}
+
+/* x is ny*nx; ref receives its exact DFT (long double, interleaved). */
+static void
+exact_2d (const double _Complex *x, size_t ny, size_t nx, int sign,
+          long double *ref)
+{
+  const long double pi = 3.141592653589793238462643383279503L;
+  long double      *cx = (long double *)calloc (2 * nx, sizeof *cx);
+  long double      *cy = (long double *)calloc (2 * ny, sizeof *cy);
+  long double      *t  = (long double *)calloc (2 * ny * nx, sizeof *t);
+  for (size_t m = 0; m < nx; m++)
+    {
+      long double a = sign * 2.0L * pi * (long double)m / (long double)nx;
+      cx[2 * m] = cosl (a), cx[2 * m + 1] = sinl (a);
+    }
+  for (size_t m = 0; m < ny; m++)
+    {
+      long double a = sign * 2.0L * pi * (long double)m / (long double)ny;
+      cy[2 * m] = cosl (a), cy[2 * m + 1] = sinl (a);
+    }
+  for (size_t r = 0; r < ny; r++)
+    for (size_t k = 0; k < nx; k++)
+      {
+        long double sr = 0, si = 0;
+        for (size_t j = 0; j < nx; j++)
+          {
+            size_t      q  = (j * k) % nx;
+            long double ar = creal (x[r * nx + j]), ai = cimag (x[r * nx + j]);
+            sr += ar * cx[2 * q] - ai * cx[2 * q + 1];
+            si += ar * cx[2 * q + 1] + ai * cx[2 * q];
+          }
+        t[2 * (r * nx + k)] = sr, t[2 * (r * nx + k) + 1] = si;
+      }
+  for (size_t m = 0; m < ny; m++)
+    for (size_t k = 0; k < nx; k++)
+      {
+        long double sr = 0, si = 0;
+        for (size_t r = 0; r < ny; r++)
+          {
+            size_t      q  = (r * m) % ny;
+            long double ar = t[2 * (r * nx + k)], ai = t[2 * (r * nx + k) + 1];
+            sr += ar * cy[2 * q] - ai * cy[2 * q + 1];
+            si += ar * cy[2 * q + 1] + ai * cy[2 * q];
+          }
+        ref[2 * (m * nx + k)] = sr, ref[2 * (m * nx + k) + 1] = si;
+      }
+  free (cx);
+  free (cy);
+  free (t);
+}
+
+static const char *const face_name[4]
+    = { "cf64", "inplace_cf64", "cf32", "inplace_cf32" };
+
+/* Every execute of one shape and sign against the exact DFT. */
+static int
+fft2d_accuracy (size_t ny, size_t nx, int sign, uint32_t seed)
+{
+  const size_t      n   = ny * nx;
+  double _Complex  *x64 = (double _Complex *)malloc (n * sizeof *x64);
+  float _Complex   *x32 = (float _Complex *)malloc (n * sizeof *x32);
+  double _Complex  *y64 = (double _Complex *)malloc (n * sizeof *y64);
+  float _Complex   *y32 = (float _Complex *)malloc (n * sizeof *y32);
+  long double      *ref = (long double *)malloc (2 * n * sizeof *ref);
+  dp_fft2d_state_t *f   = dp_fft2d_create (ny, nx, sign, 1);
+  DP_REQUIRE (x64 && x32 && y64 && y32 && ref && f);
+  uint32_t    st = seed;
+  long double s1 = 0;
+  for (size_t i = 0; i < n; i++)
+    {
+      x32[i] = dp_cgauss (&st);
+      x64[i] = (double _Complex)x32[i]; /* exact, so one reference serves */
+      s1 += hypotl (creal (x64[i]), cimag (x64[i]));
+    }
+  exact_2d (x64, ny, nx, sign, ref);
+  const double B     = dp_fft_bound (nx) + dp_fft_bound (ny);
+  const double slack = (double)(ny + nx + 8) * LDBL_EPSILON;
+  for (int face = 0; face < 4; face++)
+    {
+      const int    is32 = face >= 2;
+      const double u    = is32 ? FLT_EPSILON / 2 : DBL_EPSILON / 2;
+      size_t       got
+          = face == 0   ? dp_fft2d_execute_cf64 (f, x64, n, y64, n)
+            : face == 1 ? dp_fft2d_execute_inplace_cf64 (f, x64, n, y64, n)
+            : face == 2 ? dp_fft2d_execute_cf32 (f, x32, n, y32, n)
+                        : dp_fft2d_execute_inplace_cf32 (f, x32, n, y32, n);
+      DP_CHECK (got == n);
+      long double emax = 0;
+      for (size_t i = 0; i < n; i++)
+        {
+          long double re = is32 ? crealf (y32[i]) : creal (y64[i]);
+          long double im = is32 ? cimagf (y32[i]) : cimag (y64[i]);
+          long double e  = hypotl (re - ref[2 * i], im - ref[2 * i + 1]);
+          if (!isnan (emax) && !(e <= emax))
+            emax = e; /* a NaN, once seen, stays the worst */
+        }
+      const double ratio = (double)(emax / ((long double)u * s1));
+      fft2d_note (ratio);
+      DP_CHECK_MSG (emax <= (long double)(B * u + slack) * s1,
+                    "every bin within (B(nx) + B(ny)) u sum|x|");
+      DP_CHECK_MSG (ratio <= FFT2D_PIN, "the measured margin holds");
+      printf ("  fft2d %4zux%-4zu sign %+d %-12s %.2f u sum|x| (B %.0f)\n", ny,
+              nx, sign, face_name[face], ratio, B);
+    }
+  dp_fft2d_destroy (f);
+  free (x64);
+  free (x32);
+  free (y64);
+  free (y32);
+  free (ref);
+  return 0;
+}
+
 int
 main (void)
 {
@@ -80,8 +219,8 @@ main (void)
     DP_CHECK (obj->ny == NY);
     DP_CHECK (obj->nx == NX);
     DP_CHECK (obj->sign == -1);
-    DP_CHECK (obj->plan_f64 != NULL);
-    DP_CHECK (obj->plan_f32 != NULL);
+    DP_CHECK (obj->row != NULL && obj->row->n == NX);
+    DP_CHECK (obj->col != NULL && obj->col->n == NY);
     dp_fft2d_reset (obj);
     dp_fft2d_destroy (obj);
     dp_fft2d_destroy (NULL);
@@ -266,6 +405,18 @@ main (void)
     DP_CHECK (dp_fft2d_execute_cf32 (obj, x, N, y, N) == N);
     DP_CHECK (dp_nearf (crealf (y[5]), 1.0f, 1e-6f));
     dp_fft2d_destroy (obj);
+  }
+
+  /* ── accuracy against the exact 2-D DFT ─────────────────────────── */
+  {
+    static const size_t shp[][2]
+        = { { 48, 64 }, { 40, 90 }, { 90, 40 }, { 64, 90 }, { 17, 1021 } };
+    for (size_t k = 0; k < sizeof shp / sizeof *shp; k++)
+      for (int sign = -1; sign <= 1; sign += 2)
+        fft2d_accuracy (shp[k][0], shp[k][1], sign,
+                        0x5bd1e995u ^ (uint32_t)(k * 2 + (sign > 0)));
+    printf ("  fft2d worst %.2f u sum|x| (pin %.1f)\n", fft2d_worst,
+            FFT2D_PIN);
   }
 
   /* ── separate instances on separate threads ─────────────────────── */

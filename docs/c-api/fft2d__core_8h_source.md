@@ -13,7 +13,7 @@
 #define DP_FFT2D_CORE_H
 
 #include "doppler/clib_common.h"
-#include "doppler/pocketfft/pocketfft.h"
+#include "doppler/fft/fft_core.h"
 
 #ifdef __cplusplus
 extern "C"
@@ -22,11 +22,12 @@ extern "C"
 
   typedef struct
   {
-    pocketfft_plan *plan_f64; 
-    pocketfft_plan *plan_f32; 
-    size_t ny;                
-    size_t nx;                
-    int sign;                 
+    dp_fft_state_t *row; 
+    dp_fft_state_t *col; 
+    size_t ny;           
+    size_t nx;           
+    int sign;            
+    double _Complex *work;
     double _Complex *work_trunc;
   } dp_fft2d_state_t;
 

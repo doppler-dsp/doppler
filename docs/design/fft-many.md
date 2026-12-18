@@ -41,7 +41,9 @@ band. The delay-Doppler map now calls it under both schedules, and its
 private loop is gone.
 
 `FFT2D` stays. It is the whole grid, both axes, and a caller who wants
-that should not be asked for two calls and their strides.
+that should not be asked for two calls and their strides. It is itself
+those two calls now
+([FFT2D: the rows, then the columns](fft-many-simd.md#fft2d-the-rows-then-the-columns)).
 
 ## Decisions
 

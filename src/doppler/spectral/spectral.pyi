@@ -489,15 +489,16 @@ class FFT:
 
 @final
 class FFT2D:
-    """Allocate a reusable 2-D FFT engine for a fixed ny×nx grid. Two pocketfft
-    2-D plans are built at construction time — one CF64, one CF32. All execute
-    calls accept and return flat row-major arrays of length ny*nx; the Python
-    layer may reshape them with .reshape(ny, nx). nthreads is accepted for API
-    parity but ignored. Threads: the execute calls release the Python GIL, so
-    independent instances run in parallel from Python threads. One instance is
-    NOT safe to share between threads: two concurrent calls on it race on its
-    plan and scratch. Use one instance per thread (just-makeit#3073 tracks
-    refusing a concurrent call instead).
+    """Allocate a reusable 2-D FFT engine for a fixed ny×nx grid. A length-nx
+    and a length-ny 1-D engine (dp_fft_create()) are built at construction
+    time; the grid between their passes is allocated by the first execute. All
+    execute calls accept and return flat row-major arrays of length ny*nx; the
+    Python layer may reshape them with .reshape(ny, nx). nthreads is accepted
+    for API parity but ignored. Threads: the execute calls release the Python
+    GIL, so independent instances run in parallel from Python threads. One
+    instance is NOT safe to share between threads: two concurrent calls on it
+    race on its plan and scratch. Use one instance per thread (just-makeit#3073
+    tracks refusing a concurrent call instead).
 
     Parameters
     ----------
@@ -546,6 +547,16 @@ class FFT2D:
         in is a flat row-major CF64 array of length ny*nx. The output is
         written to the caller-supplied out buffer (also ny*nx); the two must
         not alias. The transform is unnormalised.
+
+        Accuracy, not bits: each bin is within (B(nx) + B(ny)) u sum |x| of the
+        exact 2-D DFT, the sum over the whole grid, u the unit roundoff (2^-24
+        for CF32, 2^-53 for CF64) and B the 1-D bound
+        dp_fft_execute_many_cf32() states. The rows leave each bin within B(nx)
+        u of its row's sum; the columns add B(ny) u of their input's sum and
+        carry the row errors through a DFT, whose output is at most the sum of
+        its input (docs/design/fft-many-simd.md, first order like B). B(1024) +
+        B(1024) = 112; 90 x 2046 gives 98 + 64 = 162. The last bits differ from
+        releases before the separable form, and between platforms.
 
         Parameters
         ----------
@@ -650,10 +661,11 @@ class FFT2D:
         x: npt.NDArray[np.complex128],
         out: npt.NDArray[np.complex128] | None = None,
     ) -> NDArray[np.complex128]:
-        """Copy in into out, then transform out in-place (CF64 2-D). The ny*nx
-        CF64 samples from in are first memcpy'd to out; the 2-D DFT is then
-        applied to out in-place. in is left unmodified. Useful when the caller
-        owns out and wants to preserve in.
+        """2-D DFT of in into out (CF64). out receives the 2-D DFT of the ny*nx
+        CF64 samples of in, which is left unmodified: the same result as
+        dp_fft2d_execute_cf64(), kept for callers written against the
+        copy-then-transform form. Useful when the caller owns out and wants to
+        preserve in.
 
         Parameters
         ----------
@@ -702,9 +714,9 @@ class FFT2D:
         x: npt.NDArray[np.complex64],
         out: npt.NDArray[np.complex64] | None = None,
     ) -> NDArray[np.complex64]:
-        """Copy in into out, then transform out in-place (CF32 2-D).
-        Single-precision variant of dp_fft2d_execute_inplace_cf64(). Copies
-        ny*nx CF32 samples then applies the CF32 2-D pocketfft plan to out.
+        """2-D DFT of in into out (CF32). Single-precision variant of
+        dp_fft2d_execute_inplace_cf64(): out receives the same result as
+        dp_fft2d_execute_cf32().
 
         Parameters
         ----------

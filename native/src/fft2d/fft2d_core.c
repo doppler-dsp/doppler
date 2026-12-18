@@ -2,43 +2,51 @@
 #include <stdint.h>
 #include <string.h>
 
-/* A pocketfft 2-D plan is fixed at ny*nx and writes the whole surface, so
- * it can never be pointed at a smaller buffer.  When a caller's capacity is
- * short, transform into scratch and hand back the prefix that fits.  See
- * fft_core.c for the 1-D twin -- same shape, same lazy allocation: every
- * in-tree caller and the Python binding size from *_max_out() and so never
- * reach this path. */
+/* The 2-D DFT is separable: X[m,k] = sum_r W_ny^(rm) sum_j W_nx^(jk)
+ * x[r,j].  So it is two passes of the 1-D engine's batched call, the ny
+ * rows (stride 1, distance nx) into `work`, then the nx columns (stride
+ * nx, distance 1) from `work` into the output.  dp_fft_execute_many_*()
+ * never writes over its own input, which is why the grid between the
+ * passes is a buffer of its own.  Each pass takes the 1-D engine's
+ * fastest route for its length (pffft, the float lanes, or pocketfft one
+ * at a time), and is held to its bound, so the 2-D bound is the sum of the
+ * two (fft2d_core.h). */
+
+/* Grid-sized buffers, allocated by the first call that needs them and
+ * sized for CF64 so one serves both types.  The engines already exist for
+ * ny and nx, so the count is trusted: a wrap is a broken invariant and
+ * aborts, like the OOM it would become. */
 static double _Complex *
-trunc_buf (dp_fft2d_state_t *state)
+grid (dp_fft2d_state_t *state, double _Complex **buf)
 {
-  if (!state->work_trunc)
-    /* The plan already exists for ny * nx, so the count is trusted: a wrap
-       is a broken invariant and aborts, like the OOM it would become. */
-    state->work_trunc = (double _Complex *)dp_xcallocn (
-        state->ny, state->nx, sizeof *state->work_trunc);
-  return state->work_trunc;
+  if (!*buf)
+    *buf = (double _Complex *)dp_xcallocn (state->ny, state->nx, sizeof **buf);
+  return *buf;
 }
 
 dp_fft2d_state_t *
 dp_fft2d_create (size_t ny, size_t nx, int sign, int nthreads)
 {
   (void)nthreads;
-  dp_fft2d_state_t *state = malloc (sizeof (*state));
+  /* The grid is ny * nx CF64 elements; refuse a shape whose grid cannot
+     be addressed before building anything for it. */
+  size_t cells, bytes;
+  if (ny == 0 || nx == 0 || !dp_size_mul (ny, nx, &cells)
+      || !dp_size_mul (cells, sizeof (double _Complex), &bytes))
+    return NULL;
+  dp_fft2d_state_t *state = calloc (1, sizeof (*state));
   if (!state)
     return NULL;
-  state->plan_f64 = dp_pocketfft_plan_2d (ny, nx, sign);
-  state->plan_f32 = dp_pocketfft_plan_2d (ny, nx, sign);
-  if (!state->plan_f64 || !state->plan_f32)
+  state->row = dp_fft_create (nx, sign, 1);
+  state->col = dp_fft_create (ny, sign, 1);
+  if (!state->row || !state->col)
     {
-      dp_pocketfft_destroy_plan (state->plan_f64);
-      dp_pocketfft_destroy_plan (state->plan_f32);
-      free (state);
+      dp_fft2d_destroy (state);
       return NULL;
     }
-  state->ny         = ny;
-  state->nx         = nx;
-  state->sign       = sign;
-  state->work_trunc = NULL;
+  state->ny   = ny;
+  state->nx   = nx;
+  state->sign = sign;
   return state;
 }
 
@@ -47,8 +55,9 @@ dp_fft2d_destroy (dp_fft2d_state_t *state)
 {
   if (!state)
     return;
-  dp_pocketfft_destroy_plan (state->plan_f64);
-  dp_pocketfft_destroy_plan (state->plan_f32);
+  dp_fft_destroy (state->row);
+  dp_fft_destroy (state->col);
+  free (state->work);
   free (state->work_trunc);
   free (state);
 }
@@ -56,8 +65,50 @@ dp_fft2d_destroy (dp_fft2d_state_t *state)
 void
 dp_fft2d_reset (dp_fft2d_state_t *state)
 {
-  (void)state; /* plans are immutable after creation */
+  (void)state; /* the engines are immutable after creation */
 }
+
+/* The two passes into `out`, which holds ny * nx and must not overlap
+ * `in` or the state's buffers. */
+#define FFT2D_PASSES(SUF, T)                                                  \
+  static void passes_##SUF (dp_fft2d_state_t *state, const T *in, T *out)     \
+  {                                                                           \
+    const size_t    ny = state->ny, nx = state->nx, n = ny * nx;              \
+    const ptrdiff_t X = (ptrdiff_t)nx;                                        \
+    T              *w = (T *)grid (state, &state->work);                      \
+    dp_fft_execute_many_##SUF (state->row, in, nx, ny, 1, X, NULL, w, 1, X,   \
+                               n);                                            \
+    dp_fft_execute_many_##SUF (state->col, w, ny, nx, X, 1, NULL, out, X, 1,  \
+                               n);                                            \
+  }
+FFT2D_PASSES (cf64, double _Complex)
+FFT2D_PASSES (cf32, float _Complex)
+
+/* Every execute: refuse a wrong n_in before touching anything (#1925),
+ * then transform into `out`, or into scratch and copy the prefix that fits
+ * a short `out`.  The in-place faces give the same result: they exist for
+ * callers written against the copy-then-transform form.  The public
+ * functions below are written out rather than generated by a macro, so jm
+ * (and a reader's grep) finds each definition. */
+#define FFT2D_RUN(SUF, T)                                                     \
+  static size_t run_##SUF (dp_fft2d_state_t *state, const T *in, size_t n_in, \
+                           T *out, size_t max_out)                            \
+  {                                                                           \
+    const size_t n = state->ny * state->nx;                                   \
+    if (n_in != n)                                                            \
+      return SIZE_MAX;                                                        \
+    if (max_out >= n)                                                         \
+      {                                                                       \
+        passes_##SUF (state, in, out);                                        \
+        return n;                                                             \
+      }                                                                       \
+    T *full = (T *)grid (state, &state->work_trunc);                          \
+    passes_##SUF (state, in, full);                                           \
+    memcpy (out, full, max_out * sizeof (*out));                              \
+    return max_out;                                                           \
+  }
+FFT2D_RUN (cf64, double _Complex)
+FFT2D_RUN (cf32, float _Complex)
 
 size_t
 dp_fft2d_execute_cf64_max_out (dp_fft2d_state_t *state)
@@ -69,20 +120,7 @@ size_t
 dp_fft2d_execute_cf64 (dp_fft2d_state_t *state, const double _Complex *in,
                        size_t n_in, double _Complex *out, size_t max_out)
 {
-  /* n_in must equal ny*nx; the plan reads that many whatever n_in was
-   * (#1925). Refuse before touching anything. */
-  const size_t n = state->ny * state->nx;
-  if (n_in != n)
-    return SIZE_MAX;
-  if (max_out >= n)
-    {
-      dp_pocketfft_execute_2d (state->plan_f64, in, out);
-      return n;
-    }
-  double _Complex *scratch = trunc_buf (state);
-  dp_pocketfft_execute_2d (state->plan_f64, in, scratch);
-  memcpy (out, scratch, max_out * sizeof (*out));
-  return max_out;
+  return run_cf64 (state, in, n_in, out, max_out);
 }
 
 size_t
@@ -95,20 +133,7 @@ size_t
 dp_fft2d_execute_cf32 (dp_fft2d_state_t *state, const float _Complex *in,
                        size_t n_in, float _Complex *out, size_t max_out)
 {
-  /* n_in must equal ny*nx; the plan reads that many whatever n_in was
-   * (#1925). Refuse before touching anything. */
-  const size_t n = state->ny * state->nx;
-  if (n_in != n)
-    return SIZE_MAX;
-  if (max_out >= n)
-    {
-      dp_pocketfft_execute_2d_cf32 (state->plan_f32, in, out);
-      return n;
-    }
-  float _Complex *scratch = (float _Complex *)trunc_buf (state);
-  dp_pocketfft_execute_2d_cf32 (state->plan_f32, in, scratch);
-  memcpy (out, scratch, max_out * sizeof (*out));
-  return max_out;
+  return run_cf32 (state, in, n_in, out, max_out);
 }
 
 size_t
@@ -122,22 +147,7 @@ dp_fft2d_execute_inplace_cf64 (dp_fft2d_state_t      *state,
                                const double _Complex *in, size_t n_in,
                                double _Complex *out, size_t max_out)
 {
-  /* n_in must equal ny*nx (#1925): a shorter input used to transform a
-   * buffer whose tail was never written. */
-  const size_t n = state->ny * state->nx;
-  if (n_in != n)
-    return SIZE_MAX;
-  if (max_out >= n)
-    {
-      memcpy (out, in, n * sizeof (*out));
-      dp_pocketfft_execute_2d (state->plan_f64, out, out);
-      return n;
-    }
-  double _Complex *scratch = trunc_buf (state);
-  memcpy (scratch, in, n * sizeof (*scratch));
-  dp_pocketfft_execute_2d (state->plan_f64, scratch, scratch);
-  memcpy (out, scratch, max_out * sizeof (*out));
-  return max_out;
+  return run_cf64 (state, in, n_in, out, max_out);
 }
 
 size_t
@@ -151,18 +161,5 @@ dp_fft2d_execute_inplace_cf32 (dp_fft2d_state_t     *state,
                                const float _Complex *in, size_t n_in,
                                float _Complex *out, size_t max_out)
 {
-  const size_t n = state->ny * state->nx;
-  if (n_in != n)
-    return SIZE_MAX;
-  if (max_out >= n)
-    {
-      memcpy (out, in, n * sizeof (*out));
-      dp_pocketfft_execute_2d_cf32 (state->plan_f32, out, out);
-      return n;
-    }
-  float _Complex *scratch = (float _Complex *)trunc_buf (state);
-  memcpy (scratch, in, n * sizeof (*scratch));
-  dp_pocketfft_execute_2d_cf32 (state->plan_f32, scratch, scratch);
-  memcpy (out, scratch, max_out * sizeof (*out));
-  return max_out;
+  return run_cf32 (state, in, n_in, out, max_out);
 }

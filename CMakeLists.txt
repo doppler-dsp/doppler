@@ -1827,6 +1827,14 @@ install(DIRECTORY ${CMAKE_SOURCE_DIR}/native/inc/doppler/
 install(FILES ${CMAKE_BINARY_DIR}/native/inc/doppler/version.h
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/doppler)
 
+# The license texts travel with the code they cover. The runtime component is
+# where the vendored code is compiled, so its notices are installed there,
+# beside LICENSE, under the documentation directory. THIRD_PARTY_NOTICES is
+# generated from vendor/components.toml (#3753).
+install(FILES ${CMAKE_SOURCE_DIR}/LICENSE ${CMAKE_SOURCE_DIR}/THIRD_PARTY_NOTICES
+    DESTINATION ${CMAKE_INSTALL_DOCDIR}
+    COMPONENT runtime)
+
 install(EXPORT doppler-targets
     FILE doppler-targets.cmake
     NAMESPACE doppler::

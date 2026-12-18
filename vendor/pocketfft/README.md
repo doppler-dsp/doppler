@@ -1,14 +1,11 @@
 # pocketfft (C99), vendored
 
-Martin Reinecke's pure-C99 pocketfft, BSD-3-Clause (`LICENSE.md`,
-Copyright (C) 2010-2019 Max-Planck-Society), compiled into `fft_core` by
-`native/src/fft/CMakeLists.txt`.
-
-**Upstream revision.** <https://github.com/mreineck/pocketfft>, branch
-`master`: `pocketfft.c` as of c314ef4 (2018-11-13), its last change,
-unchanged through 81d171a (2019-05-10), and `pocketfft.h` and
-`LICENSE.md` at 81d171a. Before the changes below, the vendored files
-differed from those only by change 1, checked by diff on 2026-12-17.
+Martin Reinecke's pure-C99 pocketfft, compiled into `fft_core` by
+`native/src/fft/CMakeLists.txt`. Its license, upstream revision and the line
+range of every local change are stated once, in
+[`VENDORED.md`](VENDORED.md), which `scripts/vendor_notices.py` generates from
+[`vendor/components.toml`](../components.toml). This page says why the
+changes are there and how to re-vendor them.
 
 Every doppler change is marked in the source with a `doppler:` comment.
 There are three:

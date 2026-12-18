@@ -30,16 +30,23 @@ warning.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from doppler.tests._finding_keys import REF
 from doppler.tests._validation_common import (
+    _DIGEST,
     OPEN_VERDICTS,
     VERDICTS,
     Report,
     _numeric_drift,
     _structural,
 )
+
+#: The package root: every report is a ``results.md`` under a
+#: ``tests/validation/<obj>/`` beneath it.
+_PKG = Path(__file__).resolve().parents[1]
 
 
 def _report(*findings: tuple[str, str, str]) -> Report:
@@ -171,6 +178,61 @@ def test_a_section_reference_that_does_not_resolve_is_rejected():
     r = _report(("first", "FIXED", "corrected"))
     r.md("see §9.5 for the derivation")
     assert "§9.5 is referenced" in _problems(r)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "| pn | `513c1b14820a…` |",  # wfmgen's md5 prefix, as it shipped
+        "sha256 9f86d081884c7d659a2feaa0c55ad015"
+        "a3bf4f1b2b0b822cd15d6c15b0f00a08",
+    ],
+)
+def test_a_printed_digest_is_rejected(line):
+    """A digest of platform-decided bytes makes the report one machine's.
+
+    wfmgen printed md5 prefixes of float output; on a target without the
+    fused multiply-add the bytes differ, the prefix's letters survive the
+    number mask, and validate-check read the report as STALE (#3759).
+    """
+    r = _report(("first", "FIXED", "corrected"))
+    r.md(line)
+    assert "prints the digest" in _problems(r)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "checksum 304918274650129",  # a decimal checksum: all digits
+        "deadbeefcafe is not a digest here",  # hex letters, no digit
+        "commit c4229d8c3",  # a short hash, under twelve characters
+        "| pn | A | A | A | **yes** |",  # the class letters wfmgen prints
+    ],
+)
+def test_what_is_not_a_digest_renders(line):
+    """Vacuity guard: the digest check does not reach ordinary text."""
+    r = _report(("first", "FIXED", "corrected"))
+    r.md(line)
+    assert _problems(r) == ""
+
+
+def test_no_committed_report_carries_a_digest():
+    """Every committed report, not only those a validator renders.
+
+    The render-time check refuses a digest in a report as it is written;
+    this one reads the committed files themselves, so a report whose
+    validator is gone, or a digest written into one by hand, is named
+    here rather than read as STALE (#3759). The pattern is the
+    renderer's own ``_DIGEST``.
+    """
+    reports = sorted(_PKG.glob("**/tests/validation/*/results.md"))
+    assert len(reports) > 10, f"found only {len(reports)} reports"
+    found = [
+        f"{r.relative_to(_PKG)}: {d}"
+        for r in reports
+        for d in sorted(set(_DIGEST.findall(r.read_text(encoding="utf-8"))))
+    ]
+    assert found == [], "\n".join(found)
 
 
 def test_a_coherent_report_renders():

@@ -11,8 +11,10 @@
 #include "doppler/cic/cic_core.h"
 #include "doppler/ddcr/ddcr_core.h"
 #include "doppler/dp_complex.h"
+#include "doppler/lo/lo_core.h"
 #include "doppler/resample/resample_core.h"
 #include "dp_mf_test.h"
+#include "dp_rng_test.h"
 #include "dp_round_test.h"
 #include "dp_test.h"
 #include <float.h>
@@ -723,6 +725,66 @@ test_compensate_is_a_reject_key (void)
   return 0;
 }
 
+/* compensate = 0 adds nothing: a Ddcr built without the compensator is its
+ * own stages composed by hand -- the R2C halfband (a second Ddcr's, built
+ * from the same taps), an LO at norm_freq at the intermediate rate, the
+ * mix, then dp_RateConverter_create (2 rate, 0).  Within 4 u of the peak,
+ * not the bytes: Ddcr's mix loop is vectorised and contracted under
+ * -ffast-math (the pieces check above says how), so a loop compiled
+ * elsewhere may round a product differently.  Sabotage: the Ddcr asking
+ * for the compensator whatever compensate says (red on both CIC plans). */
+static int
+test_compensate_off_is_its_stages (void)
+{
+  const size_t    n    = 65536;
+  const double    fs[] = { -0.1, 0.23, 0.31 };
+  const double    rs[] = { 1.0 / 64, 0.125, 0.05 };
+  float          *x    = malloc (n * sizeof *x);
+  float _Complex *h    = malloc (n * sizeof *h);
+  float _Complex *m    = malloc (n * sizeof *m);
+  float _Complex *y    = malloc (n * sizeof *y);
+  float _Complex *z    = malloc (n * sizeof *z);
+  DP_REQUIRE (x && h && m && y && z);
+  uint32_t st = 12345u;
+  for (size_t i = 0; i < n; i++)
+    {
+      x[i] = (float)dp_uni (&st) - 0.5f;
+    }
+  for (int c = 0; c < 3; c++)
+    {
+      dp_ddcr_state_t          *d  = dp_ddcr_create (fs[c], rs[c], 0);
+      dp_ddcr_state_t          *hb = dp_ddcr_create (fs[c], rs[c], 0);
+      dp_lo_state_t            *lo = dp_lo_create (fs[c]);
+      dp_RateConverter_state_t *rc = dp_RateConverter_create (2.0 * rs[c], 0);
+      DP_REQUIRE (d && hb && lo && rc);
+      size_t got = dp_ddcr_execute (d, x, n, y, n);
+      size_t nh  = dp_hbdecim_r2c_execute (hb->r2c, x, n, h, n);
+      dp_lo_steps (lo, nh, m, nh);
+      for (size_t i = 0; i < nh; i++)
+        m[i] = h[i] * m[i];
+      size_t want = dp_RateConverter_execute (rc, m, nh, z, n);
+      double peak = 0, diff = 0;
+      for (size_t k = 0; k < got && k < want; k++)
+        {
+          peak = fmax (peak, cabs ((double _Complex)y[k]));
+          diff = fmax (diff, cabs ((double _Complex)y[k] - z[k]));
+        }
+      DP_CHECK_MSG (got == want && diff <= 4.0 * 0x1p-24 * peak,
+                    "compensate 0 is the R2C halfband, the LO, the mix and "
+                    "RateConverter (2 rate, 0), to rounding");
+      dp_ddcr_destroy (d);
+      dp_ddcr_destroy (hb);
+      dp_lo_destroy (lo);
+      dp_RateConverter_destroy (rc);
+    }
+  free (x);
+  free (h);
+  free (m);
+  free (y);
+  free (z);
+  return 0;
+}
+
 int
 main (void)
 {
@@ -746,6 +808,7 @@ main (void)
   DP_CHECK (test_group_delay_places_a_pulse () == 0);
   DP_CHECK (test_compensate_flattens_the_channel () == 0);
   DP_CHECK (test_compensate_is_a_reject_key () == 0);
+  DP_CHECK (test_compensate_off_is_its_stages () == 0);
 
   DP_TEST_END ("test_ddcr_core");
 }

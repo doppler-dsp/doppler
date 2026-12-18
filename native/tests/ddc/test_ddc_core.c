@@ -9,8 +9,10 @@
 #include "doppler/cic/cic_core.h"
 #include "doppler/ddc/ddc_core.h"
 #include "doppler/dp_complex.h"
+#include "doppler/lo/lo_core.h"
 #include "doppler/resample/resample_core.h"
 #include "dp_mf_test.h"
+#include "dp_rng_test.h"
 #include "dp_round_test.h"
 #include "dp_test.h"
 #include <float.h>
@@ -821,6 +823,69 @@ test_compensate_is_a_reject_key (void)
   return 0;
 }
 
+/* compensate = 0 adds nothing: a DDC built without the compensator is its
+ * own stages composed by hand -- an LO at norm_freq, the carrier mix, then
+ * dp_RateConverter_create (rate, 0) -- to the byte, in one build.  The mix
+ * is spelled the way ddc_core.c is compiled (ddc_extra.cmake: contraction
+ * off), each product rounded before the sum, so the oracle shares no code
+ * with the DDC's own loop.  The pre-change output was also checked once
+ * against main 28d28fc0f by cmp, DDC(-0.1, 1/64) over 65536 samples:
+ * identical.  Sabotage: the DDC asking for the compensator whatever
+ * compensate says (red on both CIC plans; rate 0.25 is halfbands only,
+ * where there is no droop to compensate). */
+static float _Complex mix_uncontracted (float _Complex a, float _Complex b)
+{
+  volatile float rr = crealf (a) * crealf (b), ii = cimagf (a) * cimagf (b);
+  volatile float ri = crealf (a) * cimagf (b), ir = cimagf (a) * crealf (b);
+  float          p[2] = { rr - ii, ri + ir };
+  float _Complex z;
+  memcpy (&z, p, sizeof z);
+  return z;
+}
+
+static int
+test_compensate_off_is_its_stages (void)
+{
+  const size_t    n    = 65536;
+  const double    fs[] = { -0.1, 0.23, 0.31 };
+  const double    rs[] = { 1.0 / 64, 0.25, 0.1 };
+  float _Complex *x    = malloc (n * sizeof *x);
+  float _Complex *m    = malloc (n * sizeof *m);
+  float _Complex *y    = malloc (n * sizeof *y);
+  float _Complex *z    = malloc (n * sizeof *z);
+  DP_REQUIRE (x && m && y && z);
+  uint32_t st = 12345u;
+  for (size_t i = 0; i < n; i++)
+    {
+      float a = (float)dp_uni (&st) - 0.5f;
+      float b = (float)dp_uni (&st) - 0.5f;
+      x[i]    = a + I * b;
+    }
+  for (int c = 0; c < 3; c++)
+    {
+      dp_ddc_state_t           *d  = dp_ddc_create (fs[c], rs[c], 0);
+      dp_lo_state_t            *lo = dp_lo_create (fs[c]);
+      dp_RateConverter_state_t *rc = dp_RateConverter_create (rs[c], 0);
+      DP_REQUIRE (d && lo && rc);
+      size_t got = dp_ddc_execute (d, x, n, y, n);
+      dp_lo_steps (lo, n, m, n);
+      for (size_t i = 0; i < n; i++)
+        m[i] = mix_uncontracted (x[i], m[i]);
+      size_t want = dp_RateConverter_execute (rc, m, n, z, n);
+      DP_CHECK_MSG (got == want && memcmp (y, z, got * sizeof *y) == 0,
+                    "compensate 0 is the LO, the mix and RateConverter "
+                    "(rate, 0), to the byte");
+      dp_ddc_destroy (d);
+      dp_lo_destroy (lo);
+      dp_RateConverter_destroy (rc);
+    }
+  free (x);
+  free (m);
+  free (y);
+  free (z);
+  return 0;
+}
+
 int
 main (void)
 {
@@ -844,6 +909,7 @@ main (void)
   DP_CHECK (test_compensate_flattens_the_channel () == 0);
   DP_CHECK (test_compensate_is_a_reject_key () == 0);
   DP_CHECK (test_pair_is_the_converters_pair () == 0);
+  DP_CHECK (test_compensate_off_is_its_stages () == 0);
 
   DP_TEST_END ("test_ddc_core");
 }

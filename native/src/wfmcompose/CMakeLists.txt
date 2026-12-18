@@ -131,6 +131,29 @@ target_include_directories(test_wfm_compose PRIVATE
     ${CMAKE_SOURCE_DIR}/native/inc ${CMAKE_SOURCE_DIR}/vendor/cjson)
 add_test(NAME test_wfm_compose COMMAND test_wfm_compose)
 
+# The continuous-DSSS chip rate against IEEE's quotient (#3833). This TU is
+# compiled WITHOUT fast math, so its `(fs / sps) / symbol_rate` is two
+# correctly rounded divisions as written: the reference the library's value
+# must equal bit for bit. Same flags and spelling as arith_extra.cmake.
+set(_cps_test_flags -fno-fast-math -ffp-contract=off)
+if(CMAKE_C_COMPILER_ID MATCHES "Clang")
+  list(APPEND _cps_test_flags -Wno-overriding-option)
+endif()
+dp_gnu_source_options(
+    SOURCES ${CMAKE_SOURCE_DIR}/native/tests/test_wfm_dsss_cps.c
+    OPTIONS ${_cps_test_flags})
+add_executable(test_wfm_dsss_cps
+    ${CMAKE_SOURCE_DIR}/native/tests/test_wfm_dsss_cps.c)
+target_link_libraries(test_wfm_dsss_cps PRIVATE
+    wfm_compose_core wlan_core cellular_core ofdm_core fft_core conv_core mpsk_core doppler_channel_core wfm_draw_core wfm_dsp_core wfm_frame_core cvt_core wfm_cjson_core
+    ccsds_tm_core conv_core rs_core
+    wfm_synth_core lo_core awgn_core
+    pn_core gold_core fir_core resamp_core
+    ${DP_MATH_LIBRARY})
+target_include_directories(test_wfm_dsss_cps PRIVATE
+    ${CMAKE_SOURCE_DIR}/native/inc ${CMAKE_SOURCE_DIR}/native/tests)
+add_test(NAME test_wfm_dsss_cps COMMAND test_wfm_dsss_cps)
+
 # Benchmark — hand-written here for the same reason the test above is: the
 # composer is a hand-owned c_dep, so `jm apply` writes no target for it. The
 # link line matches the test's; the composer reuses synth, which pulls in

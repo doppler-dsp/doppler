@@ -14,4 +14,4 @@ Generated from `vendor/components.toml` by `scripts/vendor_notices.py`. Do not e
 
 ## Notes
 
-No NOTICE file exists upstream at v3.9.3, so Apache-2.0 section 4(d) owes nothing. The doc/ directory of upstream is not vendored.
+Built into libdoppler_stream: src/crypto.c. Its TweetNaCl-derived signing code is public domain (TweetNaCl describes itself as a self-contained public-domain C library). Its natsCrypto secure_memzero() has a four-line zeroing loop, marked as derived from libsodium's sodium_memzero (ISC); that is not a substantial portion of libsodium, so no ISC notice is carried. Not built: src/stan/ (NATS Streaming is off, protobuf-c is not linked), TLS and libsodium. Upstream ships no NOTICE file at this revision. The doc/ directory of upstream is not vendored.

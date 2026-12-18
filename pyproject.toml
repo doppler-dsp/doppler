@@ -162,7 +162,7 @@ dev = [
     # scripts/check_wheel_tags.py judges every wheel name with pip's own
     # parser and tag table (doppler#1817). Transitive already; named here
     # because a release gate imports it directly.
-    "packaging>=24",
+    "packaging>=24.2",
     # The stdlib TOML parser under its pre-3.11 name. `tomllib` landed in
     # 3.11; scripts and tests that parse TOML (bench_report.py's labels,
     # test_bit_polarity.py's fragments) run under every interpreter in the

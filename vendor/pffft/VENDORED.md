@@ -14,4 +14,4 @@ None: the vendored files are byte-identical to the revision above.
 
 ## Notes
 
-pffft.c and pffft.h are byte-identical to upstream at the revision (cmp, 2026). The notice is not BSD-3-Clause: its clause 3 names NCAR, UCAR and sponsors, and its warranty wording differs. Upstream ships no license file at any revision.
+pffft.c and pffft.h are byte-identical to upstream at the revision. Upstream ships no license file at any revision; the inline notice is the license text. Its clause 3 names NCAR, UCAR and sponsors, and its warranty wording differs from BSD-3-Clause, so it is not declared BSD-3-Clause.

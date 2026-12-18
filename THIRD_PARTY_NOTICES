@@ -8,7 +8,6 @@ cJSON (MIT)
 Upstream: https://github.com/DaveGamble/cJSON
 Revision: v1.7.19
 Vendored at: vendor/cjson
-Notes: vendor/cjson/README.md says 'Not yet wired into the build'; wfmcompose compiles it. That README is stale and is regenerated from this entry.
 Local change: vendor/cjson/cJSON.c lines 413-417: NULL guard in the number accessor
 Local change: vendor/cjson/cJSON.c lines 1606-1610: nesting-depth limit in the printer
 Local change: vendor/cjson/cJSON.c lines 1789-1793: nesting-depth limit in the printer
@@ -40,7 +39,7 @@ nats.c (Apache-2.0)
 Upstream: https://github.com/nats-io/nats.c
 Revision: v3.9.3 (6367f6ef)
 Vendored at: vendor/nats.c
-Notes: No NOTICE file exists upstream at v3.9.3, so Apache-2.0 section 4(d) owes nothing. The doc/ directory of upstream is not vendored.
+Notes: Built into libdoppler_stream: src/crypto.c. Its TweetNaCl-derived signing code is public domain (TweetNaCl describes itself as a self-contained public-domain C library). Its natsCrypto secure_memzero() has a four-line zeroing loop, marked as derived from libsodium's sodium_memzero (ISC); that is not a substantial portion of libsodium, so no ISC notice is carried. Not built: src/stan/ (NATS Streaming is off, protobuf-c is not linked), TLS and libsodium. Upstream ships no NOTICE file at this revision. The doc/ directory of upstream is not vendored.
 Local change: vendor/nats.c/CMakeLists.txt lines 3-6: project(cnats LANGUAGES C): configuring never probes for a C++ compiler; nats.c compiles no C++
 
 License text:
@@ -252,7 +251,7 @@ PFFFT (LicenseRef-pffft-FFTPACK-UCAR)
 Upstream: https://bitbucket.org/jpommier/pffft
 Revision: 09796885cd5b9da5692242de2df0d81e5e1f3d21
 Vendored at: vendor/pffft
-Notes: pffft.c and pffft.h are byte-identical to upstream at the revision (cmp, 2026). The notice is not BSD-3-Clause: its clause 3 names NCAR, UCAR and sponsors, and its warranty wording differs. Upstream ships no license file at any revision.
+Notes: pffft.c and pffft.h are byte-identical to upstream at the revision. Upstream ships no license file at any revision; the inline notice is the license text. Its clause 3 names NCAR, UCAR and sponsors, and its warranty wording differs from BSD-3-Clause, so it is not declared BSD-3-Clause.
 
 License text:
 
@@ -308,7 +307,7 @@ pocketfft (BSD-3-Clause)
 Upstream: https://github.com/mreineck/pocketfft
 Revision: header 81d171a (master, 2019-05-10); pocketfft_c99.c c314ef4 (2018-11-13)
 Vendored at: vendor/pocketfft
-Notes: The header is byte-identical to 81d171a: cfft_length and rfft_length are upstream. Item 8 (ffb1d1542) adds pocketfft_cpass.inc, a four-float instantiation and cfft4_* declarations; this entry is rebased when it lands.
+Notes: The header is byte-identical to upstream master at 81d171a; cfft_length and rfft_length are upstream declarations.
 Local change: vendor/pocketfft/pocketfft_c99.c lines 16-18: include renamed to pocketfft/pocketfft_c99.h, to avoid colliding with doppler's own header
 
 License text:

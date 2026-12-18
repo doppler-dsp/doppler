@@ -612,9 +612,35 @@ jobs:
       - name: Parse every wheel name against cpython_tags()
         run: make check-wheel-tags WHEELS="$(echo dist/*.whl)"
 
+  # Every wheel the release builds, and the sdist, must carry the license
+  # files their metadata names (scripts/check_artifact_licenses.py). A platform
+  # wheel that lost THIRD_PARTY_NOTICES blocks the upload here, not after it.
+  artifact-licenses:
+    name: Check every wheel's and the sdist's license metadata
+    needs: [build-python, build-macos, build-windows, build-sdist]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Install uv
+        uses: ./.github/actions/setup-uv
+
+      - name: Download the wheels and the sdist
+        uses: actions/download-artifact@v8
+        with:
+          pattern: python-dist-*
+          merge-multiple: true
+          path: dist/
+
+      - name: Check each artifact's License-Expression and license files
+        run: make check-artifact-licenses WHEELS="$(echo dist/*.whl)" SDIST="$(echo dist/*.tar.gz)"
+
   publish-python:
     name: Publish to PyPI
-    needs: [verify-version, verify-ci, smoke-wheel, wheel-tags, build-sdist, build-python, build-macos, build-windows]
+    needs: [verify-version, verify-ci, smoke-wheel, wheel-tags, artifact-licenses, build-sdist, build-python, build-macos, build-windows]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     environment: pypi

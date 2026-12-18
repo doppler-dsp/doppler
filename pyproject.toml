@@ -10,7 +10,10 @@ requires = [
     # >=0.6.2 for its NAME: 0.6.1's _abi_tag() read Windows 3.13+'s
     # `cp313-win_amd64` SOABI as `cpwin_amd64`, so two releases shipped
     # wheels pip cannot install (just-buildit#68, doppler#1817).
-    "just-buildit>=0.6.2",
+    # >=0.8.0 for PEP 639 `license-files`: earlier backends wrote the
+    # license expression but not the files it names, so the wheel's
+    # dist-info carried no notices (just-buildit#135, #136).
+    "just-buildit>=0.8.0",
     "numpy; python_version >= '3.11'",
     "numpy<2.3; python_version == '3.10'",
     "numpy<2.1; python_version == '3.9'",
@@ -23,7 +26,10 @@ version = "0.90.0"
 description = "Practical, portable, performant digital signal processing."
 readme = "README.md"
 requires-python = ">=3.9"
-license = { text = "MIT" }
+license = "MIT AND Apache-2.0 AND BSD-3-Clause AND LicenseRef-pffft-FFTPACK-UCAR"
+# The vendored code is named by its id; THIRD_PARTY_NOTICES carries the texts
+# (generated from vendor/components.toml). See docs/design/third-party-notices.md.
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES"]
 authors = [
     { name = "doppler contributors" },
 ]
@@ -32,7 +38,6 @@ classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
     "Intended Audience :: Science/Research",
-    "License :: OSI Approved :: MIT License",
     "Programming Language :: C",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.9",

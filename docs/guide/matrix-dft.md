@@ -87,7 +87,11 @@ tool for many on-grid ones. Where the line falls, measured:
     certified, and this page does not offer one.
 - **Against the 17-column band** (the column-subset route at 17 columns), the
     matrix DFT wins up to about 48 a side on a portable build, and up to 64 on a
-    native build. This is the x86 table's reading.
+    native build. Measured on x86 (AMD Ryzen AI 9 465, one pass, 2026-12-19)
+    with the timing harness below, at 128 x 256: portable, 128 µs at K = 48 and
+    180 µs at K = 64 against the band's 151 µs; native, 118 µs at K = 64
+    against 123 µs. At 512 x 512 both builds win at K = 64 (1,236 against
+    1,346 µs portable, 765 against 1,072 µs native).
 - **Fine spacing costs nothing extra.** The matrix DFT's time does not depend on
     its spacing, so a fine look is as cheap as a coarse one.
 - **On aarch64 (native, one pass, 2026-12-19)**, the timing harness

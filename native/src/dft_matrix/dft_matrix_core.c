@@ -23,6 +23,7 @@
 #include "doppler/dft_matrix/dft_matrix_core.h"
 #include "dft_matrix_private.h"
 
+#include <float.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -35,11 +36,24 @@
  * with (clang-cl on Windows). */
 #define DFT_TWO_PI 6.283185307179586476925286766559
 
-/* a * b + c as one fused rounding where the target has fast FMA, else the
- * plain expression (no fused instruction exists to contract it into). The
- * mix in axis_apply uses it so its bits cannot depend on how the compiler
- * versions the loop; see the comment there. */
-#if defined(__FP_FAST_FMAF)
+/* a * b + c as one fused rounding wherever the compiler may emit a fused
+ * multiply-add, else the plain expression. The mix in axis_apply uses it so
+ * its bits cannot depend on how the compiler versions the loop; see the
+ * comment there.
+ *
+ * The guard is keyed to the instruction, not to one compiler's macro:
+ * __FMA__ is what gcc and clang define when x86 code may use FMA (clang 21
+ * does not define __FP_FAST_FMAF there, even with -march=native), aarch64
+ * always has it, and __FP_FAST_FMAF covers any other target whose compiler
+ * says fmaf is fast. Where none holds, the compiler has no fused instruction
+ * it may emit, so the plain form cannot be contracted.
+ *
+ * What is guaranteed: with the fusion spelled out, every compiled copy of
+ * the mix loop computes the same roundings. What is measured, not proved:
+ * that no other target this file is built for can contract the plain form,
+ * and that the bits are the same at every stride, which
+ * test_stride_lx1_is_bit_exact holds on the builds it runs on. */
+#if defined(__FMA__) || defined(__aarch64__) || defined(__FP_FAST_FMAF)
 #define DFT_MIX_MAC(a, b, c) fmaf ((a), (b), (c))
 #else
 #define DFT_MIX_MAC(a, b, c) ((a) * (b) + (c))
@@ -48,6 +62,12 @@
 /** Magic and version of this object's state blob (decision 9). */
 #define DFT_MATRIX_STATE_MAGIC DP_FOURCC ('D', 'F', 'M', 'X')
 #define DFT_MATRIX_STATE_VERSION 1u
+
+/* The largest phase product the object will form, with a factor of 8 of
+ * headroom under DBL_MAX: the kernel's 2 pi d df n and the phasor's fc n
+ * stay below it, so no regrouping of those products, which -ffast-math
+ * permits, can overflow. See centre_in_range and spacing_in_range. */
+#define DFT_PHASE_LIMIT (DBL_MAX / 8.0)
 
 /* ── axis construction ─────────────────────────────────────────────────── */
 
@@ -146,44 +166,51 @@ checked_alloc (size_t count, size_t elem)
   return malloc (bytes);
 }
 
-/**
- * @brief Whether the phasor of an axis forms only finite phases at centre fc.
- *
- * axis_build_phasor forms `fc * n` for `n < L`. A NaN or infinite `fc` puts
- * NaN into every phasor, and so does a finite one whose product overflows:
- * `fc = 1e308` at `L = 3` gives infinity at `n = 2`. The product's magnitude
- * grows with `n`, so the largest, `fc * (L - 1)`, is checked in the same
- * operation the phasor runs. That one check holds both cases, `L = 1`
- * included: a NaN or infinite `fc` times zero is NaN.
- *
- * This is the only finiteness check on a centre: create, retune and
- * set_state all call it.
- */
-static int
-phasor_phase_finite (size_t L, double fc)
+/** max(L - 1, 1): the largest sample index, or 1 for a one-sample axis. */
+static double
+span_samples (size_t L)
 {
-  return isfinite (fc * (double)(L - 1));
+  return L > 1 ? (double)(L - 1) : 1.0;
 }
 
 /**
- * @brief Whether a spacing is finite and the kernel's phases are too.
+ * @brief Whether a centre is within range: `|fc| max(L - 1, 1)` at most
+ * DFT_PHASE_LIMIT.
  *
- * axis_build_kernel forms `DFT_TWO_PI * d * df * n`, left to right, for each
- * pair offset `d` and `n < L`. The magnitude grows with `d` and `n`, so the
- * largest offset `pair_offset (K, K / 2)` at `n = L - 1`, formed in the same
- * order, is the one to check; a NaN or infinite `df` makes it non-finite as
- * well. With no pair (`K = 1`) the kernel is a row of ones and forms no
- * phase, so the spacing itself is checked: the contract refuses a
- * non-finite spacing whatever the count.
+ * axis_build_phasor forms `fc * n` for `n < L`. The check does not mirror
+ * that arithmetic: under -ffast-math the compiler may regroup it, and at
+ * `L = 1` a product with zero can come out 0 in one grouping and NaN in
+ * another. Instead `|fc|` is compared with the limit divided by the span,
+ * a division that cannot overflow, and the limit leaves a factor of 8 under
+ * DBL_MAX. A NaN compares false, so it is refused; so is an infinity.
  *
- * This is the only finiteness check on a spacing.
+ * The only range check on a centre: create, retune and set_state call it.
  */
 static int
-kernel_phase_finite (size_t L, size_t K, double df)
+centre_in_range (size_t L, double fc)
+{
+  return fabs (fc) <= DFT_PHASE_LIMIT / span_samples (L);
+}
+
+/**
+ * @brief Whether a spacing is within range: `2 pi d_max |df| max(L - 1, 1)`
+ * at most DFT_PHASE_LIMIT, with `d_max = (K - 1) / 2` the largest bin offset.
+ *
+ * The same shape as centre_in_range: `|df|` against the limit divided by
+ * the span `2 pi d_max max(L - 1, 1)`, which cannot overflow. The span uses
+ * the largest offset, `pair_offset (K, K / 2)`. With no pair (`K = 1`) the
+ * kernel is a row of ones and forms no phase, so the spacing need only be
+ * finite: the contract refuses a non-finite spacing whatever the count.
+ *
+ * The only range check on a spacing.
+ */
+static int
+spacing_in_range (size_t L, size_t K, double df)
 {
   if (K / 2 == 0)
     return isfinite (df);
-  return isfinite (DFT_TWO_PI * pair_offset (K, K / 2) * df * (double)(L - 1));
+  const double span = DFT_TWO_PI * pair_offset (K, K / 2) * span_samples (L);
+  return fabs (df) <= DFT_PHASE_LIMIT / span;
 }
 
 /**
@@ -247,17 +274,18 @@ axis_apply (const axis_t *ax, int sign, const float _Complex *src,
   const size_t P = ax->P;
 
   /* z[n] = x[n] a[n]: the one complex multiply per sample (decision 1).
-   * Each part is written as one fused multiply-add, DFT_MIX_MAC, on a
-   * target with fast FMA. Left as `a*c - b*d`, the tree's -ffast-math lets
-   * the compiler contract it into a multiply-add of its own choosing, and it
-   * versions this loop by stride (unit stride vectorized, any other stride
+   * Each part is written as one fused multiply-add, DFT_MIX_MAC, wherever
+   * the compiler may emit FMA. Left as `a*c - b*d`, the tree's -ffast-math
+   * lets the compiler contract it into a multiply-add of its own choosing, and
+   * it versions this loop by stride (unit stride vectorized, any other stride
    * a second copy), choosing differently in each: a column read at stride 1
    * and the same column read at the row stride gave different last bits
    * (pinned by test_stride_lx1_is_bit_exact). With the
    * fusion spelled out, every version of the loop computes the same
    * rounding, so every stride gets the same bits and the loop keeps its
-   * speed. A target without fast FMA has no fused instruction to contract
-   * into, so the plain form is already one rounding per operation. */
+   * speed. Where the compiler may not emit FMA it has nothing to contract
+   * into; DFT_MIX_MAC's comment says what is guaranteed and what is only
+   * measured. */
   for (size_t n = 0; n < L; n++)
     {
       const float _Complex x = src[n * src_stride];
@@ -309,10 +337,11 @@ dp_dft_matrix_create (size_t ly, size_t lx, dp_dft_axis_t rows,
   if (ly == 0 || lx == 0 || rows.count == 0 || cols.count == 0)
     return NULL;
   /* A NaN or infinite centre or spacing, or a finite one whose largest
-   * phase overflows: either would put NaN into the phasors or kernels. */
-  if (!phasor_phase_finite (ly, rows.fc) || !phasor_phase_finite (lx, cols.fc)
-      || !kernel_phase_finite (ly, rows.count, rows.df)
-      || !kernel_phase_finite (lx, cols.count, cols.df))
+   * phase is past DFT_PHASE_LIMIT: either could put NaN into the phasors
+   * or kernels. */
+  if (!centre_in_range (ly, rows.fc) || !centre_in_range (lx, cols.fc)
+      || !spacing_in_range (ly, rows.count, rows.df)
+      || !spacing_in_range (lx, cols.count, cols.df))
     return NULL;
   if (sign != -1 && sign != 1)
     return NULL;
@@ -388,11 +417,11 @@ dp_dft_matrix_destroy (dp_dft_matrix_state_t *s)
 int
 dp_dft_matrix_retune (dp_dft_matrix_state_t *s, double fc_rows, double fc_cols)
 {
-  /* A NaN or infinite centre, or one whose largest phase fc * (L - 1)
-   * overflows, would put NaN into every phasor. Refused before anything is
-   * written, so the object keeps its old centres. */
-  if (!phasor_phase_finite (s->ay.L, fc_rows)
-      || !phasor_phase_finite (s->ax.L, fc_cols))
+  /* A NaN or infinite centre, or one past DFT_PHASE_LIMIT, could put NaN
+   * into every phasor. Refused before anything is written, so the object
+   * keeps its old centres. */
+  if (!centre_in_range (s->ay.L, fc_rows)
+      || !centre_in_range (s->ax.L, fc_cols))
     return DP_ERR_INVALID;
   s->ay.fc = fc_rows;
   s->ax.fc = fc_cols;
@@ -574,8 +603,7 @@ dp_dft_matrix_set_state (dp_dft_matrix_state_t *s, const void *blob)
   if (ly != s->ly || lx != s->lx || nr != s->nr || nc != s->nc || sg != s->sign
       || dfr != s->ay.df || dfc != s->ax.df)
     return DP_ERR_INVALID;
-  if (!phasor_phase_finite (s->ay.L, fcr)
-      || !phasor_phase_finite (s->ax.L, fcc))
+  if (!centre_in_range (s->ay.L, fcr) || !centre_in_range (s->ax.L, fcc))
     return DP_ERR_INVALID;
 
   dp_dft_matrix_retune (s, fcr, fcc);

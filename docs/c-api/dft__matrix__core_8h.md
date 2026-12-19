@@ -171,7 +171,7 @@ The input is read at `in[y * in_row_stride + x]`. A stride of `Lx` is a contiguo
 
 
 
-`create` returns `NULL` for a zero length or count, a non-finite centre or spacing, a `sign` other than `-1` or `+1`, or a product that overflows. A finite centre or spacing is refused too when the largest phase the object would form from it is not finite: `fc (L - 1)` for a centre, and `2 pi d df (L - 1)` for a spacing, with `d` the largest bin offset. `retune` and `set_state` refuse such a centre the same way. `dp_dft_matrix_create_flat` is the Python constructor. It unpacks scalars into the two axes and calls `dp_dft_matrix_create`, so it refuses nothing of its own.
+`create` returns `NULL` for a zero length or count, a non-finite centre or spacing, a `sign` other than `-1` or `+1`, or a product that overflows. A finite centre or spacing is refused too when the largest phase the object would form from it passes `DBL_MAX / 8`, which leaves room for any grouping of the products: a centre unless `|fc| max(L - 1, 1) <= DBL_MAX / 8`, and a spacing unless `2 pi d_max |df| max(L - 1, 1) <= DBL_MAX / 8`, with `d_max = (K - 1) / 2` the largest bin offset. `max(L - 1, 1)` makes the rule hold at `L = 1`, where the object forms no phase past `n = 0`. A one-bin axis's spacing need only be finite. `retune` and `set_state` refuse a centre by the same rule. `dp_dft_matrix_create_flat` is the Python constructor. It unpacks scalars into the two axes and calls `dp_dft_matrix_create`, so it refuses nothing of its own.
 
 
 
@@ -760,7 +760,7 @@ int dp_dft_matrix_retune (
 The spacings and counts are fixed at create, so the baseband kernels are not rebuilt. Only the phasors `a[n]` of both axes are recomputed, which is the cost one candidate pays per retune.
 
 
-A non-finite centre is refused before anything is written, so the object keeps the centres it had. So is a finite centre whose largest phase, `fc (L - 1)` on its axis, is not finite (`1e308` on an axis of 3 or more). The Python method raises ValueError on refusal.
+A non-finite centre is refused before anything is written, so the object keeps the centres it had. So is a finite centre past the range rule of create, `|fc| max(L - 1, 1) <= DBL_MAX / 8` on its axis (`1e308` on an axis of any length). The Python method raises ValueError on refusal.
 
 
 
@@ -781,8 +781,8 @@ A non-finite centre is refused before anything is written, so the object keeps t
 
 
 * `s` Must be non-NULL. 
-* `fc_rows` New row-axis centre. Refused unless it and fc\_rows (Ly - 1) are finite. 
-* `fc_cols` New column-axis centre. Refused unless it and fc\_cols (Lx - 1) are finite. 
+* `fc_rows` New row-axis centre. Refused unless `|fc_rows| max(Ly - 1, 1) <= DBL_MAX / 8`. 
+* `fc_cols` New column-axis centre. Refused unless `|fc_cols| max(Lx - 1, 1) <= DBL_MAX / 8`. 
 
 
 

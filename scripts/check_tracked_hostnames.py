@@ -7,12 +7,19 @@ that already carry a name are listed, by path, in
 ``scripts/.tracked-hostnames-exempt``.
 That list is a ratchet: it may only shrink.
 
-Three outcomes, each a failure
-------------------------------
-- A tracked text file names a machine and is not listed: a new name. Fail.
-- A listed file no longer names one: the entry is stale. Fail, so the list
-  shrinks in the same commit that cleans the file.
-- A listed path that is not tracked any more: stale. Fail.
+Three outcomes
+--------------
+- A tracked text file names a machine and is not listed: a new name. Fail,
+  wherever the names are known.
+- A listed path that is not tracked any more: stale. Fail, on every machine,
+  because git alone can see it.
+- A listed file no longer names one ("clean now"). This is advisory in the
+  default run, on every machine. A machine sees only its own names, so "clean"
+  here may be "dirty" on another machine, and failing on it would make one
+  machine delete an entry that another still needs. Shrinking the list is an
+  explicit act: ``--check-stale``, run where the names are known, fails on it.
+  That mode refuses to run where the names are unknown (exit 2), so it cannot
+  pass silently.
 
 The names are the set :func:`bench_report.machine_names` derives at run time.
 Nothing in that set is written here, and output masks every name: a path
@@ -98,32 +105,65 @@ def file_hits(repo: pathlib.Path, path: str, names) -> bool:
     return bool(br.name_hits(text, names))
 
 
-def check(repo: pathlib.Path, exempt_path: pathlib.Path, names) -> int:
-    """Run the leg; return the exit status and print what failed."""
-    if len(names) <= 1:
-        print(
-            "check_tracked_hostnames: not checked -- the derived name set "
-            "holds nothing beyond this host, so this run cannot know a "
-            "developer's machine names. The local run does."
-        )
-        return 0
+def check(
+    repo: pathlib.Path,
+    exempt_path: pathlib.Path,
+    names,
+    check_stale: bool = False,
+) -> int:
+    """Run the leg; return the exit status and print what it found.
 
+    *check_stale* turns "clean now" from advisory into a failure. It needs the
+    names, so on a machine that cannot see them it returns 2 rather than
+    passing, and the caller is told why.
+    """
+    known = len(names) > 1
     listed = read_exempt(exempt_path)
     tracked = set(tracked_files(repo))
+    if check_stale and not known:
+        print(
+            "check_tracked_hostnames: --check-stale cannot run here -- the "
+            "derived name set holds nothing beyond this host, so a 'clean "
+            "now' verdict would be a guess. Run it where the names are known."
+        )
+        return 2
     try:
         self_rel = exempt_path.resolve().relative_to(repo.resolve()).as_posix()
     except ValueError:
         self_rel = exempt_path.name
-    hit = {p for p in tracked if p != self_rel and file_hits(repo, p, names)}
+    hit = (
+        {p for p in tracked if p != self_rel and file_hits(repo, p, names)}
+        if known
+        else set()
+    )
 
     failures: list[str] = []
-    for path in sorted(hit - listed):
-        failures.append(f"new name in an unlisted file: {masked(path, names)}")
-    for path in sorted(listed - hit):
-        reason = "no longer tracked" if path not in tracked else "clean now"
+    advisory: list[str] = []
+    if known:
+        for path in sorted(hit - listed):
+            failures.append(
+                f"new name in an unlisted file: {masked(path, names)}"
+            )
+    for path in sorted(listed - tracked):
         failures.append(
-            f"stale entry ({reason}): {masked(path, names)}; remove it from "
-            f"{exempt_path.name}"
+            f"stale entry (no longer tracked): {masked(path, names)}; remove "
+            f"it from {exempt_path.name}"
+        )
+    if known:
+        for path in sorted((listed & tracked) - hit):
+            line = (
+                f"stale entry (clean now): {masked(path, names)}; remove it "
+                f"from {exempt_path.name}"
+            )
+            (failures if check_stale else advisory).append(line)
+    for line in advisory:
+        print(f"check_tracked_hostnames: advisory: {line}")
+    if not known:
+        print(
+            "check_tracked_hostnames: not checked for new names -- the "
+            "derived name set holds nothing beyond this host, so this run "
+            "cannot know "
+            "a developer's machine names. The local run does."
         )
     if failures:
         for line in failures:
@@ -133,10 +173,12 @@ def check(repo: pathlib.Path, exempt_path: pathlib.Path, names) -> int:
             "only shrinks, so clean the file or remove its entry"
         )
         return 1
-    print(
-        f"check_tracked_hostnames: OK -- {len(hit)} listed file(s) still "
-        "carry a name, none new, none stale"
-    )
+    if known:
+        print(
+            f"check_tracked_hostnames: OK -- {len(hit)} listed file(s) still "
+            "carry a name, none new; "
+            f"{len(advisory)} clean-now entr(y/ies) advisory"
+        )
     return 0
 
 
@@ -161,9 +203,15 @@ def main(argv: list[str] | None = None) -> int:
         help="the tailscale command to ask for peer names; a test names a "
         "binary that does not exist, so the source is absent",
     )
+    ap.add_argument(
+        "--check-stale",
+        action="store_true",
+        help="also fail on 'clean now' entries. Run where the names are "
+        "known: on a machine that cannot see them this exits 2",
+    )
     a = ap.parse_args(argv)
     names = br.machine_names(repo=a.repo, tailscale_cmd=a.tailscale_cmd)
-    return check(a.repo, a.exempt, names)
+    return check(a.repo, a.exempt, names, check_stale=a.check_stale)
 
 
 if __name__ == "__main__":

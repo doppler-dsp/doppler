@@ -88,9 +88,9 @@ def _repo(tmp_path: Path, files: dict[str, str]) -> Path:
 
 
 def _run(
-    repo: Path, env: dict[str, str], exempt: str
+    repo: Path, env: dict[str, str], exempt: str, *extra: str
 ) -> subprocess.CompletedProcess:
-    """The script over *repo*, with *exempt* as its list."""
+    """The script over *repo*, with *exempt* as its list and *extra* flags."""
     listing = repo.parent / "exempt.txt"
     listing.write_text(exempt, encoding="utf-8")
     return subprocess.run(
@@ -103,6 +103,7 @@ def _run(
             str(listing),
             "--tailscale-cmd",
             str(repo.parent / "no-tailscale"),
+            *extra,
         ],
         capture_output=True,
         text=True,
@@ -132,14 +133,49 @@ def test_a_listed_file_that_still_names_one_passes(tmp_path: Path) -> None:
     assert done.returncode == 0, done.stdout + done.stderr
 
 
-def test_a_listed_file_that_is_clean_is_stale(tmp_path: Path) -> None:
-    """The list shrinks: a listed file with no name fails until its entry is
-    removed in the same commit that cleans it."""
+def test_a_listed_file_that_is_clean_is_advisory_by_default(
+    tmp_path: Path,
+) -> None:
+    """A listed file that no longer names a machine is advisory in the default
+    run. This machine's names do not decide another machine's entry, so the
+    run passes and says so."""
     env = _env(tmp_path, SSH)
     repo = _repo(tmp_path, {"notes.txt": "no machine here\n"})
     done = _run(repo, env, "notes.txt\n")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "advisory: stale entry (clean now): notes.txt" in done.stdout
+
+
+def test_check_stale_fails_on_a_clean_listed_file(tmp_path: Path) -> None:
+    """The explicit shrink: ``--check-stale``, run where the names are known,
+    fails on the same clean entry, so the list shrinks in that commit."""
+    env = _env(tmp_path, SSH)
+    repo = _repo(tmp_path, {"notes.txt": "no machine here\n"})
+    done = _run(repo, env, "notes.txt\n", "--check-stale")
     assert done.returncode == 1, done.stdout + done.stderr
     assert "stale entry (clean now): notes.txt" in done.stdout
+
+
+def test_check_stale_refuses_where_names_are_unknown(tmp_path: Path) -> None:
+    """On a machine that cannot see the names, ``--check-stale`` exits 2 and
+    says why. It must not pass, because a clean verdict would be a guess."""
+    env = _env(tmp_path, "")
+    repo = _repo(tmp_path, {"notes.txt": "no machine here\n"})
+    done = _run(repo, env, "notes.txt\n", "--check-stale")
+    assert done.returncode == 2, done.stdout + done.stderr
+    assert "cannot run here" in done.stdout
+
+
+def test_no_longer_tracked_fails_even_where_names_are_unknown(
+    tmp_path: Path,
+) -> None:
+    """A path that git no longer tracks is stale on every machine, because git
+    alone sees it. The names are not needed to decide it."""
+    env = _env(tmp_path, "")
+    repo = _repo(tmp_path, {"keep.txt": "fine\n"})
+    done = _run(repo, env, "gone.txt\n")
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "stale entry (no longer tracked): gone.txt" in done.stdout
 
 
 def test_a_listed_path_no_longer_tracked_is_stale(tmp_path: Path) -> None:

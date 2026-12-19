@@ -242,4 +242,6 @@ run returns when no helper starts.
 measurement depends on, over a grid of thread and item counts: every index
 once, the serial loop's results, no more threads than items or than asked
 for, and nothing running after the return. CTest runs its `--check`, which
-asserts no time.
+asserts no time. The
+certification report, `src/doppler/tests/validation/dp_parallel/results.md`,
+maps each claim in the header to the test that holds it.

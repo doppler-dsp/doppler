@@ -1,0 +1,127 @@
+/* bench_dft_matrix_core.c -- what the matrix DFT costs per call, for the two
+ * things a caller does with it: retune, and execute.
+ *
+ * Four rows, the phasor-generator budget the design page allows:
+ *
+ *   retune[Ly=64,Lx=800]     one retune on the detector's band geometry
+ *   retune[Ly=800,Lx=800]    the same on a square section, the fine-axis case
+ *   execute[64x800,R=17,C=17]         a contiguous section, 17 x 17 bins
+ *   execute[64x800,R=17,C=17,stride=1024]   the same as a window of a wider
+ *                                           array, which the stride buys
+ *
+ * Retune is the cost one candidate pays, so it is the row that decides between
+ * phasor generators (decision 5c). The generator here is the per-sample
+ * sincos path. The NCO candidate is not built yet, and decision 5c stays open
+ * until it is.
+ *
+ * Rounds are the outside loop and configurations the inside loop, so no row
+ * owns the clock's ramp. Each timed round makes REPS calls.
+ */
+#include "doppler/dft_matrix/dft_matrix_core.h"
+#include "dp_bench.h"
+#include "jm_bench.h"
+
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+#define ITERATIONS 200
+#define REPS_RETUNE 256
+#define REPS_EXEC 64
+
+/* Deterministic input, so every run times the same numbers. */
+static uint32_t bench_state = 2026u;
+
+static float
+bench_unit (void)
+{
+  bench_state = bench_state * 1664525u + 1013904223u;
+  return (float)((int32_t)bench_state >> 8) / (float)(1 << 23);
+}
+
+int
+main (void)
+{
+  jm_bench_t _bench = { 0 };
+  char       name[96];
+  enum
+  {
+    N_ROWS = 4
+  };
+  static double  t[N_ROWS][ITERATIONS];
+  volatile float sink = 0.0f;
+
+  /* The two geometries. Centres and spacings are arbitrary but fixed. */
+  dp_dft_axis_t          rows = { 0.1, 0.0625, 17 };
+  dp_dft_axis_t          cols = { 0.2, 0.125, 17 };
+  dp_dft_matrix_state_t *band
+      = dp_dft_matrix_create (64, 800, rows, cols, -1, 1);
+  dp_dft_matrix_state_t *square
+      = dp_dft_matrix_create (800, 800, rows, cols, -1, 1);
+  if (!band || !square)
+    return 1;
+
+  const size_t    wide = 1024;
+  float _Complex *in   = malloc (64 * wide * sizeof *in);
+  float _Complex *out  = malloc (17 * 17 * sizeof *out);
+  if (!in || !out)
+    return 1;
+  for (size_t i = 0; i < 64 * wide; i++)
+    in[i] = bench_unit () + I * bench_unit ();
+
+  printf ("=== dft_matrix (retune and execute, per call) ===\n");
+  printf ("%d rounds, min over rounds\n\n", ITERATIONS);
+
+  DP_BENCH_SETTLE (dp_dft_matrix_retune (band, 0.11, 0.21));
+  DP_BENCH_SETTLE (
+      dp_dft_matrix_execute (band, in, 64 * wide, 800, out, 17 * 17));
+
+  /* Rounds outside, rows inside. The row order is fixed. */
+  for (int r = 0; r < ITERATIONS; r++)
+    {
+      uint64_t t0 = jm_bench_now_ns ();
+      for (int k = 0; k < REPS_RETUNE; k++)
+        dp_dft_matrix_retune (band, 0.1 + 1e-6 * k, 0.2);
+      uint64_t t1 = jm_bench_now_ns ();
+      t[0][r]     = jm_bench_elapsed_sec (t0, t1);
+
+      t0 = jm_bench_now_ns ();
+      for (int k = 0; k < REPS_RETUNE; k++)
+        dp_dft_matrix_retune (square, 0.1 + 1e-6 * k, 0.2);
+      t1      = jm_bench_now_ns ();
+      t[1][r] = jm_bench_elapsed_sec (t0, t1);
+
+      t0 = jm_bench_now_ns ();
+      for (int k = 0; k < REPS_EXEC; k++)
+        sink += crealf (out[0])
+                + (float)dp_dft_matrix_execute (band, in, 64 * 800, 800, out,
+                                                17 * 17);
+      t1      = jm_bench_now_ns ();
+      t[2][r] = jm_bench_elapsed_sec (t0, t1);
+
+      t0 = jm_bench_now_ns ();
+      for (int k = 0; k < REPS_EXEC; k++)
+        sink += crealf (out[0])
+                + (float)dp_dft_matrix_execute (band, in, 64 * wide, wide, out,
+                                                17 * 17);
+      t1      = jm_bench_now_ns ();
+      t[3][r] = jm_bench_elapsed_sec (t0, t1);
+    }
+
+  (void)snprintf (name, sizeof name, "retune[Ly=64,Lx=800]");
+  dp_bench_record (&_bench, name, t[0], ITERATIONS, REPS_RETUNE, "call");
+  (void)snprintf (name, sizeof name, "retune[Ly=800,Lx=800]");
+  dp_bench_record (&_bench, name, t[1], ITERATIONS, REPS_RETUNE, "call");
+  (void)snprintf (name, sizeof name, "execute[64x800,R=17,C=17]");
+  dp_bench_record (&_bench, name, t[2], ITERATIONS, REPS_EXEC, "call");
+  (void)snprintf (name, sizeof name, "execute[64x800,R=17,C=17,stride=1024]");
+  dp_bench_record (&_bench, name, t[3], ITERATIONS, REPS_EXEC, "call");
+
+  printf ("\n  sink %g (keeps the calls observable)\n", (double)sink);
+  free (in);
+  free (out);
+  dp_dft_matrix_destroy (band);
+  dp_dft_matrix_destroy (square);
+  jm_bench_write_json (&_bench, "dft_matrix");
+  return 0;
+}

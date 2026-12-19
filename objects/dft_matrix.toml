@@ -1,0 +1,109 @@
+# The 2-D matrix DFT object (docs/design/matrix-dft.md, decisions 1 to 9).
+#
+# Stateful: `retune` changes the two centres, and the mixed phasors follow from
+# them, so the object carries running state and is serializable. The state
+# blob is the create parameters plus the two centres (decision 9). The phasors
+# and kernels are recomputed on restore, never stored.
+[dft_matrix]
+class_name = "MatrixDFT"
+arg_type = "float _Complex"
+return_type = "float _Complex"
+mutable = "true"
+no_state = "true"
+no_step = "true"
+serializable = "true"
+# dp_dft_axis_t is a struct, which jm cannot pass positionally, so Python
+# constructs through the flat adapter. The adapter only unpacks scalars into
+# the two axes and calls dp_dft_matrix_create, so there is one place a bad
+# argument is refused (the RateConverter precedent).
+create_fn = "dp_dft_matrix_create_flat"
+create_error = "ValueError"
+create_error_message = "MatrixDFT: ly, lx and both counts must be non-zero, the centres and spacings finite, and sign +1 or -1"
+fragment = "generated"
+
+[[dft_matrix.init_params]]
+name = "ly"
+type = "size_t"
+doc = "Rows of the input section (slow axis)."
+
+[[dft_matrix.init_params]]
+name = "lx"
+type = "size_t"
+doc = "Columns of the input section (fast axis)."
+
+[[dft_matrix.init_params]]
+name = "fc_rows"
+type = "double"
+doc = "Centre frequency of the row bins, in cycles per sample."
+
+[[dft_matrix.init_params]]
+name = "df_rows"
+type = "double"
+doc = "Spacing of the row bins, in cycles per sample."
+
+[[dft_matrix.init_params]]
+name = "count_rows"
+type = "size_t"
+doc = "Number of row bins, R."
+
+[[dft_matrix.init_params]]
+name = "fc_cols"
+type = "double"
+doc = "Centre frequency of the column bins, in cycles per sample."
+
+[[dft_matrix.init_params]]
+name = "df_cols"
+type = "double"
+doc = "Spacing of the column bins, in cycles per sample."
+
+[[dft_matrix.init_params]]
+name = "count_cols"
+type = "size_t"
+doc = "Number of column bins, C."
+
+[[dft_matrix.init_params]]
+name = "sign"
+type = "int"
+default = "-1"
+doc = "-1 for the forward transform, +1 for the inverse."
+
+[[dft_matrix.init_params]]
+name = "nthreads"
+type = "int"
+default = "1"
+doc = "Accepted, and ignored until the threads step lands. Results do not depend on it."
+
+[[dft_matrix.methods]]
+name = "execute"
+# SIZE_MAX is the C refusal (nothing is written). One message covers the four
+# causes, so the caller can tell which one applies.
+error_sentinel = "SIZE_MAX"
+error = "ValueError"
+error_message = "MatrixDFT.execute refused: the input must hold at least (Ly - 1) * in_row_stride + Lx samples; in_row_stride must be 0 (contiguous) or at least Lx; the output must hold rows * cols samples; and (Ly - 1) * in_row_stride + Lx must fit in a size_t"
+arg_type = "float _Complex"
+return_type = "float _Complex"
+variable_output = true
+pass_capacity = true
+params = [{name = "in_row_stride", type = "size_t", default = "0"}]
+
+[[dft_matrix.methods]]
+name = "retune"
+arg_type = "void"
+return_type = "void"
+params = [{name = "fc_rows", type = "double"}, {name = "fc_cols", type = "double"}]
+
+[[dft_matrix.properties]]
+name = "ly"
+type = "size_t"
+
+[[dft_matrix.properties]]
+name = "lx"
+type = "size_t"
+
+[[dft_matrix.properties]]
+name = "count_rows"
+type = "size_t"
+
+[[dft_matrix.properties]]
+name = "count_cols"
+type = "size_t"

@@ -18,6 +18,7 @@ doppler.cellular stub=1 runtime=1
 doppler.coding stub=0 runtime=0
 doppler.correlation stub=0 runtime=0
 doppler.cvt stub=0 runtime=1
+doppler.dft stub=0 runtime=-
 doppler.ddc stub=0 runtime=0
 doppler.delay stub=0 runtime=0
 doppler.detection stub=0 runtime=1

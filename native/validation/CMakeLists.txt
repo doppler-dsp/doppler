@@ -1171,3 +1171,19 @@ target_include_directories(validate_dd_map_surfaces
 target_link_libraries(validate_dd_map_surfaces PRIVATE doppler_lib_static ${DP_MATH_LIBRARY} Threads::Threads)
 add_test(NAME validate_dd_map_surfaces
          COMMAND validate_dd_map_surfaces --check)
+
+# The matrix DFT certification: measures the design page's bound, the stored
+# phasors against the exact phase, and call and state independence. It reads
+# the stored phasors through the object's private header, so it is built with
+# native/src/dft_matrix on its include path. The CTest entry runs the regression
+# subset and emits the blocks; validate.py asserts the limits on the blocks.
+add_executable(validate_dft_matrix_certify
+               ${CMAKE_CURRENT_SOURCE_DIR}/dft_matrix_certify.c)
+target_include_directories(validate_dft_matrix_certify
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/tests
+                                   ${CMAKE_SOURCE_DIR}/native/src/dft_matrix)
+target_link_libraries(validate_dft_matrix_certify PRIVATE doppler_lib_static ${DP_MATH_LIBRARY})
+dp_gnu_compile_options(validate_dft_matrix_certify PRIVATE -O2 -ffp-contract=off)
+add_test(NAME validate_dft_matrix_certify
+         COMMAND validate_dft_matrix_certify --check --emit)

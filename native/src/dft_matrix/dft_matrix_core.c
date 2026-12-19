@@ -21,6 +21,7 @@
  */
 
 #include "doppler/dft_matrix/dft_matrix_core.h"
+#include "dft_matrix_private.h"
 
 #include <math.h>
 #include <stdint.h>
@@ -38,59 +39,7 @@
 #define DFT_MATRIX_STATE_MAGIC DP_FOURCC ('D', 'F', 'M', 'X')
 #define DFT_MATRIX_STATE_VERSION 1u
 
-/**
- * @brief One axis: its kernel rows, its phasors and its bin layout.
- *
- * The kernel rows are `2P` sine and cosine rows, then one row of ones when
- * `K` is odd. Each row has `L` floats.
- */
-typedef struct
-{
-  size_t L;     /**< Samples per line on this axis. */
-  size_t K;     /**< Bins on this axis. */
-  size_t P;     /**< Pairs of offsets, `K / 2`. */
-  size_t nrows; /**< Kernel rows, `2P` plus one when `K` is odd. */
-  double df;    /**< Spacing, fixed at create. */
-  double fc;    /**< Centre, retuned. */
-  float *kern;  /**< `nrows * L` floats, built once at create. */
-  float *a_re;  /**< Phasor real part, `L` floats. */
-  float *a_im;  /**< Phasor imaginary part, `L` floats. */
-} axis_t;
-
-struct dp_dft_matrix_state_t
-{
-  size_t ly;    /**< Input rows, Ly. */
-  size_t lx;    /**< Input columns, Lx. */
-  size_t nr;    /**< Row bins, R. */
-  size_t nc;    /**< Column bins, C. */
-  size_t nout;  /**< R * C, the output a call writes. */
-  int    sign;  /**< -1 forward, +1 inverse. */
-  double fc_r0; /**< Row centre given at create; reset returns to it. */
-  double fc_c0; /**< Column centre given at create. */
-  axis_t ay;    /**< Row axis: L = Ly, K = R. */
-  axis_t ax;    /**< Column axis: L = Lx, K = C. */
-  /* Scratch: not state, never serialized, zeroed by reset. */
-  float _Complex *t;   /**< Ly * C: stage-x intermediate, `T[y][c]`. */
-  float _Complex *u;   /**< Lx * R: stage-y intermediate, `U[x][r]`. */
-  float          *zr;  /**< Mixed line, real part, max(Lx, Ly) floats. */
-  float          *zi;  /**< Mixed line, imaginary part. */
-  float          *dre; /**< Dot outputs, real, max kernel rows. */
-  float          *dim; /**< Dot outputs, imaginary. */
-};
-
 /* ── axis construction ─────────────────────────────────────────────────── */
-
-/**
- * @brief Offset of pair `p` (1-based), in bins, for an axis of `K` bins.
- *
- * An odd `K` has integer offsets `p`. An even `K` has half-integer offsets
- * `p - 1/2`, because its centre falls between two bins.
- */
-static double
-pair_offset (size_t K, size_t p)
-{
-  return (K & 1u) ? (double)p : (double)p - 0.5;
-}
 
 /**
  * @brief Build the baseband kernel rows of an axis. Called once at create.
@@ -111,19 +60,22 @@ axis_build_kernel (axis_t *ax)
       float       *sin_row = ax->kern + (P + p - 1) * L;
       for (size_t n = 0; n < L; n++)
         {
-          /* The phase of bin offset d at sample n, in radians.
+          /* The phase of bin offset d at sample n, in radians, computed as
+           * ((2 pi) * d) * df * n in double. The phase lemma (also used for
+           * the phasor, and stated in docs/design/matrix-dft.md, "The phase
+           * lemma"): every double operation rounds once, so a result differs
+           * from its exact value by at most u times its magnitude, u = 2^-53.
+           * The constant 2 pi is rounded once and three products follow, so
+           * the relative error is at most 4u and
            *
-           * Three double operations: 2*pi*d (exact up to one rounding),
-           * then times df, then times n (exact, n is an integer). Each
-           * rounds once, so |theta_computed - theta_exact| <= 4u|theta|
-           * with u = 2^-53. At |d df n| <= 2^20 cycles that is under
-           * 3e-9 rad, and the float kernel rounds to 6e-8 relative anyway.
-           * This is a stated claim. `test_large_phase_argument` checks the
-           * bins at a large argument against the oracle, but it does not
-           * detect computing theta in float: the oracle's tolerance is
-           * about a thousand times the float phase error at that size, so
-           * the bound is argued here, not sabotage-proven. The argument is
-           * not reduced first: reduction would need df to be exact. */
+           *     |theta_computed - theta_exact| <= 4u |theta|.
+           *
+           * At |d df n| <= 2^20 cycles that is under 3e-9 rad. The stored
+           * float cos and sin add at most sqrt(2) 2^-24 on top. The harness
+           * reads these rows back through dft_matrix_private.h and checks the
+           * sum against the exact phase
+           * (native/validation/dft_matrix_certify.c, "phase"), so computing
+           * theta in float is caught, not argued. */
           const double theta = DFT_TWO_PI * d * ax->df * (double)n;
           cos_row[n]         = (float)cos (theta);
           sin_row[n]         = (float)sin (theta);
@@ -142,8 +94,12 @@ axis_build_kernel (axis_t *ax)
  * @brief Rebuild the phasors `a[n] = exp(j sign 2 pi fc n)` of an axis.
  *
  * The phase is `fc * n` in double, reduced to `[0, 1)` cycles before the
- * `cos`/`sin`, so a large `n` does not lose the fraction. Only this rebuild
- * runs on retune: the kernel does not depend on the centre.
+ * `cos`/`sin`, so a large `n` does not lose the fraction. Under the phase
+ * lemma (docs/design/matrix-dft.md) the product `fc * n` has error at most
+ * `u |fc| n` cycles, the reduction `cyc - floor(cyc)` is exact, and the
+ * `2 pi` multiply adds two roundings, so the phase error is at most
+ * `2 pi u (|fc| n + 2)` radians. Only this rebuild runs on retune: the
+ * kernel does not depend on the centre.
  */
 static void
 axis_build_phasor (axis_t *ax, int sign)

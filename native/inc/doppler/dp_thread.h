@@ -2,24 +2,24 @@
  * @file dp_thread.h
  * @brief The threading primitives doppler uses, with one platform split.
  *
- * A mutex, a condition variable, a joinable thread and a core count. That is
- * the entire set doppler needs -- `dp_tlm_capture` (a writer thread behind a
- * mutex and two condvars) and `dp_parallel` (a bounded parallel-for) both use
- * exactly these and nothing more.
+ * A mutex, a condition variable, a joinable thread, a processor count, a
+ * yield and a coarse sleep, plus the one-time build of dp_once.h. The
+ * library's threaded code uses these and no platform call of its own:
+ * dp_parallel.h (the parallel-for and the pool), the telemetry capture's
+ * writer thread and the NATS stream.
  *
- * Why a shim rather than `#ifdef` at each call site: those two files carry
- * **thirty-three** and **twenty-odd** pthread calls respectively, and
- * scattering a platform conditional through a working producer/consumer is
- * how a deadlock gets introduced by a port that "only changed includes". One
- * home, both platforms, and the call sites stay readable.
+ * Why a shim rather than `#ifdef` at each call site: scattering a platform
+ * conditional through a working producer/consumer is how a deadlock gets
+ * introduced by a port that "only changed includes". One home, both
+ * platforms, and the call sites stay readable.
  *
- * The Windows side is Vista-era and deliberately not `pthreads-win32`:
+ * The Windows side calls Win32 directly, deliberately not `pthreads-win32`:
  *
  * | pthread                  | Win32                                  |
  * |--------------------------|----------------------------------------|
- * | `pthread_mutex_t`        | `SRWLOCK` (smaller and faster than a   |
- * |                          | `CRITICAL_SECTION`, and doppler never  |
- * |                          | needs recursion)                       |
+ * | `pthread_mutex_t`        | `SRWLOCK` (one pointer, nothing to     |
+ * |                          | free, and doppler never needs the      |
+ * |                          | recursion of a `CRITICAL_SECTION`)     |
  * | `pthread_cond_t`         | `CONDITION_VARIABLE`                   |
  * | `pthread_cond_wait`      | `SleepConditionVariableSRW`            |
  * | `pthread_create`/`join`  | `_beginthreadex` / `WaitForSingleObject` |
@@ -123,7 +123,9 @@ dp_cond_wait (dp_cond_t *c, dp_mutex_t *m)
 {
   SleepConditionVariableSRW (c, m, INFINITE, 0);
 }
-/** @brief Wakes at most one thread waiting on @p c.
+/** @brief Wakes at least one thread waiting on @p c, if any is waiting.
+ *  Usually exactly one, but POSIX allows more, so a woken thread must
+ *  re-check its predicate.
  *  @param c  Condition variable from dp_cond_init(). */
 static inline void
 dp_cond_signal (dp_cond_t *c)
@@ -200,14 +202,14 @@ dp_thread_yield (void)
   SwitchToThread ();
 }
 
-/** @brief Sleeps for at least @p us microseconds.
+/** @brief Sleeps for about @p us microseconds, rounded up to a millisecond.
  *
- *  AT LEAST, and on Windows usually longer: Sleep() takes milliseconds and
- *  honours the system timer, 15.6 ms by default. So this rounds up to one
- *  millisecond and may well take a tick. Use it for "let the other thread
- *  get there", never for timing -- timing_core's waitable timer is the
- *  precise sleep.
- *  @param us  Minimum sleep, microseconds. */
+ *  Sleep() counts in ticks of the system timer, 15.6 ms by default, so this
+ *  may take a tick longer than asked, and Windows documents that it can also
+ *  return up to a tick early. (On POSIX the same call never returns early.)
+ *  Use it for "let the other thread get there", never for timing --
+ *  timing_core's waitable timer is the precise sleep.
+ *  @param us  Requested sleep, microseconds. */
 static inline void
 dp_thread_sleep_us (unsigned us)
 {
@@ -290,7 +292,9 @@ dp_cond_wait (dp_cond_t *c, dp_mutex_t *m)
 {
   pthread_cond_wait (c, m);
 }
-/** @brief Wakes at most one thread waiting on @p c.
+/** @brief Wakes at least one thread waiting on @p c, if any is waiting.
+ *  Usually exactly one, but POSIX allows more, so a woken thread must
+ *  re-check its predicate.
  *  @param c  Condition variable from dp_cond_init(). */
 static inline void
 dp_cond_signal (dp_cond_t *c)

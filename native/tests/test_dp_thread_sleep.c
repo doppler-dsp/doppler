@@ -9,7 +9,9 @@
  * test also proves the sleep really was interrupted: a pass with no signal
  * delivered would prove nothing.
  *
- * POSIX only: the Windows branch is Sleep(), which signals do not cut short.
+ * POSIX only, and skipped (77) on Windows rather than passed: there the
+ * header promises no minimum, because Sleep() may return up to a timer tick
+ * early, so there is no claim to assert.
  */
 #if !defined(_WIN32)
 #define _POSIX_C_SOURCE 200809L
@@ -22,7 +24,8 @@
 int
 main (void)
 {
-  return 0;
+  printf ("SKIP: no minimum sleep is promised on Windows\n");
+  return 77;
 }
 #else
 #include <signal.h>

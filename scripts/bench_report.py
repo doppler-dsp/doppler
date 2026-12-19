@@ -425,7 +425,36 @@ def _tailscale_names() -> set[str]:
     return out
 
 
-def machine_names(home=None) -> frozenset:
+def tracked_components(repo) -> set[str]:
+    """Every path component of a file tracked in *repo*, lower-cased.
+
+    ``git ls-files`` names what the repository itself uses as a directory or
+    file name: ``example-projects/uno-q/main.c`` contributes
+    ``example-projects``, ``uno-q`` and ``main.c``. Empty when git cannot
+    answer, so a failure keeps every candidate name rather than dropping one.
+
+    >>> isinstance(tracked_components("/nonexistent"), set)
+    True
+    """
+    try:
+        run = subprocess.run(
+            ["git", "-C", str(repo), "ls-files", "-z"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return set()
+    if run.returncode != 0:
+        return set()
+    out: set[str] = set()
+    for path in run.stdout.split("\0"):
+        out.update(part.lower() for part in path.split("/") if part)
+    return out
+
+
+def machine_names(home=None, repo=None) -> frozenset:
     """Every name this machine knows for itself and its neighbours.
 
     The set is derived at run time and never written to the repo, because a
@@ -442,6 +471,14 @@ def machine_names(home=None) -> frozenset:
     cannot flag ordinary words. ``home`` exists so a test can point the
     ssh config at a temporary HOME.
 
+    A candidate that equals a path component of a file tracked in *repo*
+    (default: the repository this module lives in) is dropped. The repository
+    already publishes that name as a directory or file name, so it is public
+    and is not what the gate protects. The product-name case is the reason:
+    an ssh alias that is also the example project's name would flag every
+    file that names the example. The rule has a consequence, stated plainly:
+    a machine named after something the tree contains is not caught.
+
     In CI the set is the runner's own name and nothing else, so a check
     built on it passes there. That is the intent: CI cannot know the names a
     developer's machine knows, and the local run is the one that matters.
@@ -452,10 +489,18 @@ def machine_names(home=None) -> frozenset:
     import socket
 
     base = Path(home) if home is not None else Path.home()
+    root = (
+        Path(repo) if repo is not None else Path(__file__).resolve().parents[1]
+    )
     raw: set[str] = {socket.gethostname()}
     raw |= _ssh_config_names(base / ".ssh" / "config")
     raw |= _tailscale_names()
-    return frozenset(n.lower() for n in raw if len(n) >= MIN_NAME_LEN)
+    public = tracked_components(root)
+    return frozenset(
+        n.lower()
+        for n in raw
+        if len(n) >= MIN_NAME_LEN and n.lower() not in public
+    )
 
 
 def name_hits(text: str, names) -> list[str]:

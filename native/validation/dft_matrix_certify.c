@@ -95,12 +95,13 @@ struct centre
 };
 
 static const struct geom GEOM_FULL[]
-    = { { 1, 1 },  { 2, 3 },   { 5, 8 },  { 7, 7 },
-        { 16, 9 }, { 31, 32 }, { 33, 17 } };
+    = { { 1, 1 }, { 2, 3 }, { 5, 8 }, { 7, 7 }, { 16, 9 }, { 31, 32 }, { 33, 17 },
+        { 128, 256 }, { 512, 512 }, { 1024, 1024 } };
 static const struct geom GEOM_CHECK[]
     = { { 1, 1 }, { 2, 3 }, { 7, 7 }, { 16, 9 } };
 static const struct bins BINS_FULL[]
-    = { { 1, 1 }, { 2, 3 }, { 3, 4 }, { 5, 5 }, { 9, 9 }, { 8, 7 } };
+    = { { 1, 1 }, { 2, 3 }, { 3, 4 }, { 5, 5 }, { 9, 9 }, { 8, 7 },
+        { 10, 10 }, { 32, 32 }, { 64, 64 }, { 10, 3 }, { 2, 4 }, { 4, 6 }, { 6, 8 }, { 8, 2 } };
 static const struct bins   BINS_CHECK[] = { { 1, 1 }, { 3, 4 }, { 9, 9 } };
 static const struct centre CENTRES[]
     = { { "off-grid", 0.2345678, 0.0517, -0.3141592, 0.0823 },
@@ -279,20 +280,28 @@ geometry (void)
           for (int k = 0; k < 3; k++)
             {
               const float _Complex *out  = (k == 1) ? yx : (k == 0) ? yy : ya;
-              double                maxe = 0.0;
+              double                maxe = 0.0, sse = 0.0, peak = 0.0,
+                                    sso = 0.0;
               size_t                bad  = 0;
               for (size_t b = 0; b < nout; b++)
                 {
                   const double e = bin_err (out[b], orr[b], oi[b]);
+                  const double m = sqrt ((double)orr[b] * (double)orr[b]
+                                         + (double)oi[b] * (double)oi[b]);
                   if (e > maxe)
                     maxe = e;
+                  if (m > peak)
+                    peak = m;
+                  sse += e * e;
+                  sso += m * m;
                   if (e > bound)
                     bad++;
                 }
-              printf ("%zu,%zu,%zu,%zu,%s,%s,%d,%.6e,%.6e,%.6e,%zu,%d\n", ly,
+              printf ("%zu,%zu,%zu,%zu,%s,%s,%d,%.6e,%.6e,%.6e,%zu,%d,%.6e,%.6e,%.6e\n", ly,
                       lx, R, C, ce->name, names[k], fx, maxe, bound,
                       bound > 0 ? maxe / bound : 0.0, bad,
-                      k == 2 ? auto_eq : -1);
+                      k == 2 ? auto_eq : -1, peak, sqrt (sse / (double)nout),
+                      sqrt (sso / (double)nout));
             }
           dp_dft_matrix_destroy (s);
           free (x);

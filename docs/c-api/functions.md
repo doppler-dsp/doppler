@@ -98,6 +98,7 @@
 * **dp\_pool\_destroy** ([**dp\_parallel.h**](dp__parallel_8h.md))
 * **dp\_pool\_run** ([**dp\_parallel.h**](dp__parallel_8h.md))
 * **dp\_pool\_threads** ([**dp\_parallel.h**](dp__parallel_8h.md))
+* **dp\_threads\_resolve** ([**dp\_parallel.h**](dp__parallel_8h.md))
 * **dp\_r\_bytes** ([**dp\_state.h**](dp__state_8h.md))
 * **dp\_r\_cf32** ([**dp\_state.h**](dp__state_8h.md))
 * **dp\_r\_f32** ([**dp\_state.h**](dp__state_8h.md))

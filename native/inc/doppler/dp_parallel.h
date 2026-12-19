@@ -28,6 +28,7 @@
 #include "doppler/clib_common.h" /* dp_mallocn / dp_xmallocn / dp_xcalloc */
 #include "doppler/dp_thread.h"
 #include <stddef.h>
+#include <stdint.h>
 #include <stdlib.h>
 
 /**
@@ -46,6 +47,47 @@ typedef struct dp_pool dp_pool_t;
 
 #ifndef __cplusplus
 #include <stdatomic.h>
+
+/**
+ * @brief The workers a caller asking for @p nthreads gets, itself included:
+ *        the one rule a thread count resolves by.
+ *
+ * <= 0 asks for every processor this process may use (dp_cpu_count()). The
+ * count is then capped at @p cap, the most workers that could ever be
+ * handed work, since one past it would hold a thread and wait, and it is
+ * never below 1.  A result of 1 means no pool: run on the caller.
+ *
+ * dp_parallel_for(), dp_pool_create(), Corr2D, DelayDoppler and the
+ * correlator's search resolve by it.  AsyncDsssPool keeps its own copy,
+ * because it refuses a negative count (doppler#3771).
+ *
+ * @param nthreads  The request: 1 serial, > 1 that many, <= 0 every usable
+ *                  processor.
+ * @param cap       The most useful workers; SIZE_MAX for no cap, 0 as 1.
+ * @return Workers to run, >= 1.
+ * @code
+ * #include <assert.h>
+ * #include <stdint.h>
+ * #include "doppler/dp_parallel.h"
+ * int main (void)
+ * {
+ *   assert (dp_threads_resolve (1, SIZE_MAX) == 1);
+ *   assert (dp_threads_resolve (8, 3) == 3);
+ *   assert (dp_threads_resolve (0, SIZE_MAX) == dp_cpu_count ());
+ *   assert (dp_threads_resolve (-1, 1) == 1);
+ *   assert (dp_threads_resolve (4, 0) == 1);
+ *   return 0;
+ * }
+ * @endcode
+ */
+static inline int
+dp_threads_resolve (int nthreads, size_t cap)
+{
+  int nt = nthreads > 0 ? nthreads : dp_cpu_count ();
+  if ((size_t)nt > cap)
+    nt = cap > 0 ? (int)cap : 1;
+  return nt;
+}
 
 /**
  * @brief One parallel-for run: the range, the work, and the shared cursor.
@@ -104,15 +146,7 @@ dp_parallel_for (size_t n, void (*body) (size_t, void *), void *ctx,
   if (n == 0)
     return;
 
-  int nt = max_threads;
-  if (nt <= 0)
-    {
-      long online = dp_cpu_count ();
-      nt          = (online > 1) ? (int)online : 1;
-    }
-  if ((size_t)nt > n)
-    nt = (int)n;
-
+  const int nt = dp_threads_resolve (max_threads, n);
   if (nt <= 1) /* serial: single core, forced, or n == 1 */
     {
       for (size_t i = 0; i < n; i++)
@@ -224,12 +258,7 @@ DP_THREAD_FN (dp_pool_worker, arg)
 static inline dp_pool_t *
 dp_pool_create (int max_threads)
 {
-  int nt = max_threads;
-  if (nt <= 0)
-    {
-      long online = dp_cpu_count ();
-      nt          = (online > 1) ? (int)online : 1;
-    }
+  const int nt = dp_threads_resolve (max_threads, SIZE_MAX);
   /* Fixed sizes from a validated count: abort-on-OOM, no unwind path. */
   dp_pool_t *p = (dp_pool_t *)dp_xcalloc (1, sizeof *p);
   dp_mutex_init (&p->mu);

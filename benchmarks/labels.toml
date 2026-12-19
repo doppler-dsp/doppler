@@ -2498,6 +2498,78 @@ unit = "bin"
 definition = "The 64 columns of a 4,096 x 64 complex float grid, transformed by one dp_fft_execute_many_cf32 call and written as columns; one bin per input sample."
 samples = 1
 
+["c:fft2d::execute_cf32[4x4]"]
+name = "2-D FFT, complex float, 4 x 4"
+unit = "bin"
+definition = "Forward 2-D transform of a 4 x 4 complex float (cf32) grid by dp_fft2d_execute_cf32, out of place, called 4,096 times a timing; one bin per input sample."
+samples = 1
+
+["c:fft2d::execute_cf64[4x4]"]
+name = "2-D FFT, complex double, 4 x 4"
+unit = "bin"
+definition = "Forward 2-D transform of a 4 x 4 complex double (cf64) grid by dp_fft2d_execute_cf64, out of place, called 4,096 times a timing; one bin per input sample."
+samples = 1
+
+["c:fft2d::execute_cf32[8x8]"]
+name = "2-D FFT, complex float, 8 x 8"
+unit = "bin"
+definition = "Forward 2-D transform of a 8 x 8 complex float (cf32) grid by dp_fft2d_execute_cf32, out of place, called 1,024 times a timing; one bin per input sample."
+samples = 1
+
+["c:fft2d::execute_cf64[8x8]"]
+name = "2-D FFT, complex double, 8 x 8"
+unit = "bin"
+definition = "Forward 2-D transform of a 8 x 8 complex double (cf64) grid by dp_fft2d_execute_cf64, out of place, called 1,024 times a timing; one bin per input sample."
+samples = 1
+
+["c:fft2d::execute_cf32[16x16]"]
+name = "2-D FFT, complex float, 16 x 16"
+unit = "bin"
+definition = "Forward 2-D transform of a 16 x 16 complex float (cf32) grid by dp_fft2d_execute_cf32, out of place, called 256 times a timing; one bin per input sample."
+samples = 1
+
+["c:fft2d::execute_cf64[16x16]"]
+name = "2-D FFT, complex double, 16 x 16"
+unit = "bin"
+definition = "Forward 2-D transform of a 16 x 16 complex double (cf64) grid by dp_fft2d_execute_cf64, out of place, called 256 times a timing; one bin per input sample."
+samples = 1
+
+["c:fft2d::execute_cf32[8x64]"]
+name = "2-D FFT, complex float, 8 x 64"
+unit = "bin"
+definition = "Forward 2-D transform of a 8 x 64 complex float (cf32) grid by dp_fft2d_execute_cf32, out of place, called 128 times a timing; one bin per input sample."
+samples = 1
+
+["c:fft2d::execute_cf64[8x64]"]
+name = "2-D FFT, complex double, 8 x 64"
+unit = "bin"
+definition = "Forward 2-D transform of a 8 x 64 complex double (cf64) grid by dp_fft2d_execute_cf64, out of place, called 128 times a timing; one bin per input sample."
+samples = 1
+
+["c:fft2d::execute_cf32[32x32]"]
+name = "2-D FFT, complex float, 32 x 32"
+unit = "bin"
+definition = "Forward 2-D transform of a 32 x 32 complex float (cf32) grid by dp_fft2d_execute_cf32, out of place, called 64 times a timing; one bin per input sample."
+samples = 1
+
+["c:fft2d::execute_cf64[32x32]"]
+name = "2-D FFT, complex double, 32 x 32"
+unit = "bin"
+definition = "Forward 2-D transform of a 32 x 32 complex double (cf64) grid by dp_fft2d_execute_cf64, out of place, called 64 times a timing; one bin per input sample."
+samples = 1
+
+["c:fft2d::execute_cf32[64x64]"]
+name = "2-D FFT, complex float, 64 x 64"
+unit = "bin"
+definition = "Forward 2-D transform of a 64 x 64 complex float (cf32) grid by dp_fft2d_execute_cf32, out of place, called 16 times a timing; one bin per input sample."
+samples = 1
+
+["c:fft2d::execute_cf64[64x64]"]
+name = "2-D FFT, complex double, 64 x 64"
+unit = "bin"
+definition = "Forward 2-D transform of a 64 x 64 complex double (cf64) grid by dp_fft2d_execute_cf64, out of place, called 16 times a timing; one bin per input sample."
+samples = 1
+
 ["c:fft2d::execute_cf32[512x512]"]
 name = "2-D FFT, complex float, 512 x 512"
 unit = "bin"

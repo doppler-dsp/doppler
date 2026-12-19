@@ -148,6 +148,73 @@ bench_separable (jm_bench_t *b)
   free (y64);
 }
 
+/* The small shapes, 4 x 4 to 64 x 64, where what a call costs besides its
+   bins is a large share of it and the large shapes say nothing (#3768).
+   One call is as short as tens of nanoseconds, so each timing repeats the
+   call until it has done BINS bins, the work of one timing above; the row
+   is still ns a bin.  Shapes, formats and rounds interleave as above. */
+static const size_t small_ny[] = { 4, 8, 16, 8, 32, 64 };
+static const size_t small_nx[] = { 4, 8, 16, 64, 32, 64 };
+#define N_SMALL (sizeof small_ny / sizeof *small_ny)
+#define SMALL_IT 60
+
+static void
+bench_small (jm_bench_t *b)
+{
+  static double            t[N_SMALL][2][SMALL_IT];
+  static const char *const kind[2] = { "execute_cf32", "execute_cf64" };
+  static float _Complex x32[64 * 64], y32[64 * 64];
+  static double _Complex x64[64 * 64], y64[64 * 64];
+  dp_fft2d_state_t *p[N_SMALL];
+  char              name[64];
+  for (size_t i = 0; i < 64 * 64; i++)
+    {
+      x64[i] = cos (0.031 * (double)i) + I * sin (0.017 * (double)i);
+      x32[i] = (float _Complex)x64[i];
+    }
+  for (size_t s = 0; s < N_SMALL; s++)
+    {
+      p[s] = dp_fft2d_create (small_ny[s], small_nx[s], FFT_FORWARD, 1);
+      if (!p[s])
+        exit (1);
+      /* The first call of each format allocates its scratch. */
+      const size_t n = small_ny[s] * small_nx[s];
+      dp_fft2d_execute_cf32 (p[s], x32, n, y32, n);
+      dp_fft2d_execute_cf64 (p[s], x64, n, y64, n);
+    }
+  for (int r = 0; r < SMALL_IT; r++)
+    for (size_t s = 0; s < N_SMALL; s++)
+      {
+        const size_t n = small_ny[s] * small_nx[s], reps = BINS / n;
+        uint64_t     t0 = jm_bench_now_ns ();
+        for (size_t q = 0; q < reps; q++)
+          dp_fft2d_execute_cf32 (p[s], x32, n, y32, n);
+        uint64_t t1 = jm_bench_now_ns ();
+        for (size_t q = 0; q < reps; q++)
+          dp_fft2d_execute_cf64 (p[s], x64, n, y64, n);
+        uint64_t t2 = jm_bench_now_ns ();
+        t[s][0][r]  = jm_bench_elapsed_sec (t0, t1);
+        t[s][1][r]  = jm_bench_elapsed_sec (t1, t2);
+      }
+  for (size_t s = 0; s < N_SMALL; s++)
+    for (int k = 0; k < 2; k++)
+      {
+        (void)snprintf (name, sizeof name, "%s[%zux%zu]", kind[k], small_ny[s],
+                        small_nx[s]);
+        dp_bench_record (b, name, t[s][k], SMALL_IT, BINS, "bin");
+      }
+  printf ("\n  small shapes, ns a call (least of %d timings):\n", SMALL_IT);
+  for (size_t s = 0; s < N_SMALL; s++)
+    {
+      const double per = 1e9 * (double)(small_ny[s] * small_nx[s]) / BINS;
+      printf ("    %2zu x %-2zu  cf32 %8.0f   cf64 %8.0f\n", small_ny[s],
+              small_nx[s], dp_bench_min (t[s][0], SMALL_IT) * per,
+              dp_bench_min (t[s][1], SMALL_IT) * per);
+    }
+  for (size_t s = 0; s < N_SMALL; s++)
+    dp_fft2d_destroy (p[s]);
+}
+
 int
 main (void)
 {
@@ -241,6 +308,7 @@ main (void)
           "  either pass blocks when the other dimension is small.\n");
 
   bench_separable (&_bench);
+  bench_small (&_bench);
 
   for (int s = 0; s < N_SHAPE; s++)
     dp_fft2d_destroy (plan[s]);

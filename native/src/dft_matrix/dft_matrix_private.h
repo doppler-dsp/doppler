@@ -33,6 +33,15 @@ typedef struct
   float *a_im;  /**< Phasor imaginary part, `L` floats. */
 } axis_t;
 
+/**
+ * @brief The matrix DFT object's state: the two axes, the scratch and the
+ * output shape.
+ *
+ * `ay` is the row axis (`L = Ly`, `K = R`) and `ax` the column axis
+ * (`L = Lx`, `K = C`). Scratch fields are not state: they are never
+ * serialized, and reset zeroes them. The struct is private, so the harness
+ * may read the stored phasors and kernel rows through it.
+ */
 struct dp_dft_matrix_state_t
 {
   size_t ly;    /**< Input rows, Ly. */

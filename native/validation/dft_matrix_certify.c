@@ -462,21 +462,45 @@ phase (void)
       }
 }
 
-/* ── §4 independence: a centre bin does not depend on its neighbours ───── */
+/* ── §4 independence: every bin, alone and at every position of every size ─
+ */
+
+/** The request sizes the independence check uses, odd so a bin has offset 0.
+ */
+static const size_t IND_KS[] = { 1, 3, 5, 7, 9 };
+#define IND_NK (sizeof IND_KS / sizeof *IND_KS)
+
+/** Sum of |x| over the input section: the A of the decision-5 bound. */
+static double
+sum_abs (const float _Complex *x, size_t n)
+{
+  double a = 0.0;
+  for (size_t i = 0; i < n; i++)
+    a += cabs ((double)crealf (x[i]) + I * (double)cimagf (x[i]));
+  return a;
+}
 
 /**
- * @brief The centre bin of an odd-count axis (offset zero) is bit-identical
- * whether it is requested alone or among K - 1 neighbours, for every odd K and
- * both stage orders. The two objects take different group paths through the
- * kernel (a padded group against a full one), so equality here is the claim
- * that the group path does not change the bytes. The row axis and the column
- * axis are each varied with the other held at one bin.
+ * @brief Every output bin of a K-bin request equals the same frequency
+ * requested alone, and equals it at every position of a request of every
+ * other size in IND_KS, on both axes and both stage orders.
+ *
+ * A bin at frequency f has the same phasor whatever the request, but its
+ * kernel row, its place in the +/- pairs and its group of four depend on the
+ * request, so the dot-product grouping can differ and the bytes need not. The
+ * claim checked here is the one that holds: the bytes are equal, or the
+ * difference is within the decision-5 bound of the request. The bit count is
+ * reported beside the bound, not folded into it.
+ *
+ * Output columns: axis, K (the bin's request), K2 (the request it sits in,
+ * K2 = 1 for the alone reference), order, comparisons, bit_equal, max_diff,
+ * worst ratio (difference over bound), bad (comparisons over the bound).
  */
 static void
 independence (void)
 {
   printf ("# independence\n");
-  printf ("axis,K,order,bins_compared,bit_equal,max_diff,bound,bad\n");
+  printf ("axis,K,K2,order,comparisons,bit_equal,max_diff,worst_ratio,bad\n");
   const size_t         ly = 7, lx = 9;
   const struct centre *ce   = &CENTRES[0];
   uint32_t             seed = 9000u;
@@ -484,68 +508,79 @@ independence (void)
   float _Complex      *x    = malloc (n * sizeof *x);
   for (size_t i = 0; i < n; i++)
     x[i] = rand_cf (&seed);
-  const size_t Ks[] = { 1, 3, 5, 7, 9 };
+  const double A = sum_abs (x, n);
+
   for (int which = 0; which < 2; which++)
-    for (size_t ki = 0; ki < 5; ki++)
+    for (size_t ki = 0; ki < IND_NK; ki++)
       for (int ord = 0; ord < 2; ord++)
-        {
-          const size_t K = Ks[ki];
-          /* The varied axis carries K bins; the other keeps a single bin. */
-          const dp_dft_axis_t    fixed_r = axis (ce->fcr, ce->dfr, 1);
-          const dp_dft_axis_t    fixed_c = axis (ce->fcc, ce->dfc, 1);
-          const dp_dft_axis_t    vr = axis (ce->fcr, ce->dfr, which ? 1 : K);
-          const dp_dft_axis_t    vc = axis (ce->fcc, ce->dfc, which ? K : 1);
-          const size_t           R = vr.count, C = vc.count, nout = R * C;
-          float _Complex        *ym = malloc (nout * sizeof *ym);
-          float _Complex        *ys = malloc (sizeof *ys);
-          dp_dft_matrix_state_t *m
-              = dp_dft_matrix_create (ly, lx, vr, vc, -1, 1);
-          run_dft (m, x, ly, lx, ord, ym, nout);
-          /* The lone bin: the same frequency on the varied axis, count one. */
-          size_t       bit_eq = 0, bins = 0, bad = 0;
-          double       maxd = 0.0, bound = 0.0;
-          long double *orr = malloc (nout * sizeof *orr);
-          long double *oi  = malloc (nout * sizeof *oi);
-          long double *oa  = malloc (nout * sizeof *oa);
-          oracle (x, lx, ly, lx, vr.fc, vr.df, R, vc.fc, vc.df, C, -1, orr, oi,
-                  oa);
-          bound = dec5_bound (ly, lx, (double)oa[0], &vr, R, &vc, C);
-          const size_t ctr = (K - 1) / 2;
-          for (size_t c = 0; c < C; c++)
-            for (size_t r = 0; r < R; r++)
+        for (size_t k2i = 0; k2i < IND_NK; k2i++)
+          {
+            const size_t K = IND_KS[ki], K2 = IND_KS[k2i];
+            const double fc0   = which ? ce->fcc : ce->fcr;
+            const double df    = which ? ce->dfc : ce->dfr;
+            const double fcf   = which ? ce->fcr : ce->fcc; /* fixed axis */
+            const double dff   = which ? ce->dfr : ce->dfc;
+            size_t       comps = 0, bit_eq = 0, bad = 0;
+            double       maxd = 0.0, worst = 0.0;
+
+            for (size_t b = 0; b < K; b++)
               {
-                /* Only the centre of the varied axis has offset zero. */
-                if ((which == 0 && r != ctr) || (which == 1 && c != ctr))
-                  continue;
-                /* The lone object is the single-bin pair at the same centres
-                 * and spacings, so its one bin is the varied axis's offset
-                 * zero, with the other axis at its own centre. */
-                dp_dft_matrix_state_t *one
-                    = dp_dft_matrix_create (ly, lx, fixed_r, fixed_c, -1, 1);
-                run_dft (one, x, ly, lx, ord, ys, 1);
-                /* The lone object's bin is (0, 0): the fixed axis's centre. */
-                const float _Complex a = ym[r * C + c];
-                const float _Complex b = ys[0];
-                if (memcmp (&a, &b, sizeof a) == 0)
-                  bit_eq++;
-                const double d = fabs (crealf (a) - crealf (b))
-                                 + fabs (cimagf (a) - cimagf (b));
-                if (d > maxd)
-                  maxd = d;
-                if (d > 2.0 * bound)
-                  bad++;
-                bins++;
-                dp_dft_matrix_destroy (one);
+                /* The bin's frequency in the K-bin request. */
+                const double off = (double)b - (double)(K - 1) / 2.0;
+                const double fb  = fc0 + off * df;
+
+                /* The reference: the same frequency requested alone. */
+                const dp_dft_axis_t    lone_v = axis (fb, df, 1);
+                const dp_dft_axis_t    lone_f = axis (fcf, dff, 1);
+                dp_dft_matrix_state_t *lo
+                    = which ? dp_dft_matrix_create (ly, lx, lone_f, lone_v, -1,
+                                                    1)
+                            : dp_dft_matrix_create (ly, lx, lone_v, lone_f, -1,
+                                                    1);
+                float _Complex ref;
+                run_dft (lo, x, ly, lx, ord, &ref, 1);
+                dp_dft_matrix_destroy (lo);
+
+                /* Every position j of a K2-bin request that holds fb. */
+                for (size_t j = 0; j < K2; j++)
+                  {
+                    const double offj = (double)j - (double)(K2 - 1) / 2.0;
+                    const double fc2  = fb - offj * df;
+                    const dp_dft_axis_t    req_v = axis (fc2, df, K2);
+                    dp_dft_matrix_state_t *rq
+                        = which ? dp_dft_matrix_create (ly, lx, lone_f, req_v,
+                                                        -1, 1)
+                                : dp_dft_matrix_create (ly, lx, req_v, lone_f,
+                                                        -1, 1);
+                    float _Complex *out = malloc (K2 * sizeof *out);
+                    run_dft (rq, x, ly, lx, ord, out, K2);
+                    const float _Complex got = out[j];
+                    dp_dft_matrix_destroy (rq);
+                    free (out);
+
+                    const double d = cabs (
+                        (double)crealf (got) - (double)crealf (ref)
+                        + I * ((double)cimagf (got) - (double)cimagf (ref)));
+                    /* Rows are the first axis: the varied axis has K2 bins
+                     * and the fixed axis one. */
+                    const double bnd = dec5_bound (
+                        ly, lx, A, which ? &lone_f : &req_v, which ? 1 : K2,
+                        which ? &req_v : &lone_f, which ? K2 : 1);
+                    if (d > maxd)
+                      maxd = d;
+                    if (bnd > 0 && d / bnd > worst)
+                      worst = d / bnd;
+                    if (d > bnd)
+                      bad++;
+                    if (memcmp (&got, &ref, sizeof got) == 0)
+                      bit_eq++;
+                    comps++;
+                  }
               }
-          printf ("%s,%zu,%s,%zu,%zu,%.6e,%.6e,%zu\n", which ? "cols" : "rows",
-                  K, ord ? "x" : "y", bins, bit_eq, maxd, bound, bad);
-          dp_dft_matrix_destroy (m);
-          free (ym);
-          free (ys);
-          free (orr);
-          free (oi);
-          free (oa);
-        }
+            printf ("%s,%zu,%zu,%s,%zu,%zu,%.6e,%.6e,%zu\n",
+                    which ? "cols" : "rows", K, K2, ord ? "x" : "y", comps,
+                    bit_eq, maxd, worst, bad);
+          }
   free (x);
 }
 
@@ -595,7 +630,10 @@ retune_state (void)
   dp_dft_matrix_destroy (f);
 
   /* A get/set across the object: the restored object resumes identically. */
+  /* The source is retuned away from its create-time centres first, so the
+   * restored object can match it only if the blob carries the centres. */
   dp_dft_matrix_state_t *g = dp_dft_matrix_create (ly, lx, a1r, a1c, -1, 1);
+  dp_dft_matrix_retune (g, nfr, nfc);
   run_dft (g, x, ly, lx, -1, y1, nout);
   const size_t nb   = dp_dft_matrix_state_bytes (g);
   void        *blob = malloc (nb);
@@ -708,12 +746,15 @@ refusals (void)
           bit_mismatch (before, after, nout));
 
   /* A short output room is refused, and the guard slots are untouched. */
+  /* The room is nout - 1, so the first slot past it is index nout - 1: the
+   * guard starts there, not at nout, or a write at the boundary is missed. */
+  const size_t room = nout - 1;
   float _Complex guarded[4 + GUARD_LEN];
   for (size_t i = 0; i < 4 + GUARD_LEN; i++)
     guarded[i] = GUARD_VAL + 0.0f * I;
-  const size_t got = dp_dft_matrix_execute (s, x, n, 0, guarded, nout - 1);
+  const size_t got      = dp_dft_matrix_execute (s, x, n, 0, guarded, room);
   int          guard_ok = 1;
-  for (size_t i = nout; i < 4 + GUARD_LEN; i++)
+  for (size_t i = room; i < 4 + GUARD_LEN; i++)
     if (crealf (guarded[i]) != GUARD_VAL)
       guard_ok = 0;
   printf ("short_room_returns_size_max,%d,1,%d\n", got == (size_t)-1,

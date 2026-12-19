@@ -41,7 +41,8 @@ def test_hostname_under_any_key_at_depth_is_named(bench_report):
     # would pass this document.
     doc = {"benchmarks": [{"extra": {"where": "box-7"}}]}
     assert bench_report.hostname_problems(doc, hostname="box-7") == [
-        "$.benchmarks[0].extra.where: names this machine's hostname"
+        "$.benchmarks[0].extra.where: names a machine this checkout "
+        "knows (begins 'box')"
     ]
 
 
@@ -50,7 +51,8 @@ def test_hostname_inside_a_longer_string_is_named(bench_report):
     # hostname, and equality would let it through.
     doc = {"doppler_meta": {"uname": "Linux box-7 6.18.58 x86_64"}}
     assert bench_report.hostname_problems(doc, hostname="box-7") == [
-        "$.doppler_meta.uname: names this machine's hostname"
+        "$.doppler_meta.uname: names a machine this checkout knows "
+        "(begins 'box')"
     ]
 
 

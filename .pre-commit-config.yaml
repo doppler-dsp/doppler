@@ -25,6 +25,13 @@
 # Shared exclusion of jm-generated C glue + vendored third-party.
 exclude: '^vendor/|^docs/c-api/'
 
+# The commit-msg hook is the early warning for a commit message that names a
+# machine this checkout knows (`make lint-commit-hostname-message`). It is
+# installed only when declared here, so `make setup` installs it with the
+# pre-commit hook. `make lint` runs the same check over the branch's commits,
+# which is the leg that does not depend on the hook being installed.
+default_install_hook_types: [pre-commit, commit-msg]
+
 repos:
   # FIRST, and the ordering is load-bearing rather than a preference.
   #
@@ -673,3 +680,15 @@ repos:
         language: system
         pass_filenames: false
         files: ^native/(inc|src)/.*\.[ch]$
+
+  - repo: local
+    hooks:
+      # The commit message names no machine this checkout knows. It reads the
+      # message git wrote to COMMIT_EDITMSG, so it takes no filename argument.
+      - id: commit-hostnames-message
+        name: commit message names no machine this checkout knows
+        entry: make -s lint-commit-hostname-message
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [commit-msg]

@@ -65,8 +65,19 @@ def git(root: Path, *args: str) -> str:
     ).stdout.strip()
 
 
-def load_avg() -> list[float]:
-    """The 1, 5 and 15 minute load averages, to two places."""
+def load_avg() -> list[float] | None:
+    """The 1, 5 and 15 minute load averages, to two places.
+
+    ``os.getloadavg`` is POSIX-only: Windows has no load average, so the
+    function returns None there and the stamp records ``null``. A consumer
+    that indexes the list must accept the null; no stamp from Windows is
+    committed today.
+
+    >>> isinstance(load_avg(), (list, type(None)))
+    True
+    """
+    if not hasattr(os, "getloadavg"):
+        return None
     return [round(v, 2) for v in os.getloadavg()]
 
 

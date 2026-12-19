@@ -293,7 +293,7 @@ def test_a_prefix_does_not_reach_a_subdirectory(tmp_path: Path) -> None:
     env = _env(tmp_path, SSH)
     repo = _repo(
         tmp_path,
-        {f"lock/data/dttl/sub/notes.txt": f"node {ALIAS}\n"},
+        {"lock/data/dttl/sub/notes.txt": f"node {ALIAS}\n"},
     )
     done = _run(repo, env, PREFIX + "\n")
     assert done.returncode == 1, done.stdout + done.stderr

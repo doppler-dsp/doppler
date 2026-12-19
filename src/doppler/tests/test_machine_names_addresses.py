@@ -16,13 +16,13 @@ import importlib.util
 import sys
 from typing import TYPE_CHECKING
 
-import pytest
-
 from doppler.tests._repo import repo_root
 
 if TYPE_CHECKING:
     from pathlib import Path
     from types import ModuleType
+
+    import pytest
 
 REPO = repo_root(__file__)
 SCRIPT = REPO / "scripts" / "bench_report.py"
@@ -98,8 +98,13 @@ def test_name_hits_compiles_once_per_names_set(
         return real_compile(pattern, *args, **kwargs)
 
     monkeypatch.setattr(br.re, "compile", counting)
-    for text in ("a compile-count-box-7", "b compile-count-box-8", "c",
-                 "d compile-count-box-7", "e"):
+    for text in (
+        "a compile-count-box-7",
+        "b compile-count-box-8",
+        "c",
+        "d compile-count-box-7",
+        "e",
+    ):
         br.name_hits(text, names)
     assert len(compiled) == 1
 

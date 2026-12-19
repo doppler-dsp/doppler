@@ -542,9 +542,9 @@ main (int argc, char **argv)
     pool = (int)ny;
   if (pool > MAXW)
     pool = MAXW;
-  /* Serial, a small pool and every usable core: a run of dp_pool_run wakes
-     and waits for every helper, so its cost grows with the pool, and the
-     middle row separates that from the work the stage does. */
+  /* Serial, a small pool and every usable core: a stage split into a chunk
+     per worker wakes every helper, so a run's cost grows with the pool, and
+     the middle row separates that from the work the stage does. */
   const int   nws[]  = { 1, 4, pool };
   const char *name[] = { "full", "padded", "mix" };
   if (emit)

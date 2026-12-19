@@ -190,8 +190,8 @@ dp_parallel_for (size_t n, void (*body) (size_t, void *), void *ctx,
  * index to exactly one worker, bit-identical to the serial loop, the caller
  * draining alongside its helpers, always completing the range -- over
  * helpers created once at dp_pool_create() and parked on a condition
- * variable between runs. A run costs one broadcast and one join-by-counter,
- * not nthreads thread creations.
+ * variable between runs. A run costs one wake per helper it can use, not a
+ * thread creation.
  *
  * A pool of one thread has no helpers and runs everything on the caller; a
  * NULL pool behaves the same, so a component can carry an optional pool and
@@ -208,30 +208,46 @@ struct dp_pool
                              slots; the first @c helpers are live) */
   int             helpers; /**< helper threads actually running        */
   int             stop;    /**< set by dp_pool_destroy(): helpers exit */
-  unsigned long   gen;  /**< bumped per run; helpers wake on a change */
-  int             busy; /**< helpers still draining the current run   */
+  /** Runs started.  No helper reads it: the slot count below separates
+   *  runs.  It stays because test_correlator_search tells a pool that
+   *  has run from a new one by it (a new pool counts 0), which pointer
+   *  equality alone cannot do once an address may be reused. */
+  unsigned long   gen;
+  /** Slots this run offers: min(n - 1, helpers).  A slot is a count, not
+   *  a helper: one helper may take more than one in a run (it finishes,
+   *  finds a slot still free, takes it, drains nothing and checks out
+   *  again), and the accounting holds because slots are fungible. */
+  int             want;
+  int             joined; /**< slots taken; == want between runs     */
+  int             busy;   /**< slots taken and not yet checked out   */
   dp_pf_shared_t  work; /**< the current run's range, body and cursor */
 };
 
-/** A pool helper's thread body: park on @c wake until dp_pool_run() bumps
- * @c gen or dp_pool_destroy() sets @c stop, drain the run's cursor with
- * dp_pf_worker(), decrement @c busy (signaling @c done at zero), repeat.
+/** A pool helper's thread body: park on @c wake until a run has a slot
+ * free (@c joined < @c want) or dp_pool_destroy() sets @c stop; take the
+ * slot, drain the run's cursor with dp_pf_worker(), decrement @c busy
+ * (signaling @c done at zero), repeat.  A helper woken when every slot is
+ * taken (a spurious wake, or a signal another helper answered first) parks
+ * again without touching @c busy; one that finds a slot still free after
+ * draining takes it too, which costs it no wake.  The slot count alone
+ * separates runs:
+ * between runs @c joined equals @c want, and dp_pool_run() resets
+ * @c joined to 0 under the mutex, so a helper never compares @c gen.
  * Returns only on @c stop. */
 DP_THREAD_FN (dp_pool_worker, arg)
 {
-  dp_pool_t    *p   = (dp_pool_t *)arg;
-  unsigned long seen = 0;
+  dp_pool_t *p = (dp_pool_t *)arg;
   for (;;)
     {
       dp_mutex_lock (&p->mu);
-      while (!p->stop && p->gen == seen)
+      while (!p->stop && p->joined >= p->want)
         dp_cond_wait (&p->wake, &p->mu);
       if (p->stop)
         {
           dp_mutex_unlock (&p->mu);
           DP_THREAD_RETURN;
         }
-      seen = p->gen;
+      p->joined++;
       dp_mutex_unlock (&p->mu);
       dp_pf_worker (&p->work); /* drain the cursor alongside the caller */
       dp_mutex_lock (&p->mu);
@@ -297,6 +313,12 @@ dp_pool_threads (const dp_pool_t *p)
  * A NULL pool, a pool with no helpers, or n == 1 runs serially on the
  * caller.  Not reentrant: one run at a time, from one thread.
  *
+ * A run uses at most min(n - 1, helpers) helpers besides the caller, and
+ * wakes only those: each is signaled once, and the rest stay parked, so a
+ * run of two items on a pool of every core costs one wake, not one per
+ * helper.  A helper that was not yet parked takes a slot by seeing it free
+ * under the mutex, without a signal.
+ *
  * @param p     The pool, or NULL for serial execution.
  * @param n     Number of indices; 0 returns at once.
  * @param body  Per-index work; each index goes to exactly one call.
@@ -319,9 +341,12 @@ dp_pool_run (dp_pool_t *p, size_t n, void (*body) (size_t, void *),
   p->work.body = body;
   p->work.ctx  = ctx;
   atomic_store (&p->work.next, (size_t)0);
-  p->busy = p->helpers;
+  p->want   = (size_t)p->helpers < n - 1 ? p->helpers : (int)(n - 1);
+  p->joined = 0;
+  p->busy   = p->want;
   p->gen++;
-  dp_cond_broadcast (&p->wake);
+  for (int k = 0; k < p->want; k++)
+    dp_cond_signal (&p->wake);
   dp_mutex_unlock (&p->mu);
   dp_pf_worker (&p->work); /* the caller drains alongside the helpers */
   dp_mutex_lock (&p->mu);

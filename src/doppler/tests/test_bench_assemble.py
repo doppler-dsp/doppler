@@ -366,7 +366,7 @@ def test_hostname_in_a_fragment_is_refused(ba, real_groups, tmp_path):
     frags["box-a"]["portable.json"]["uname"] = "Linux box-7 6.18.58 x86_64"
     problems = ba.check(frags, real_groups, {}, {}, "box-7")
     assert any(
-        "portable.json" in p and "names this machine's hostname" in p
+        "portable.json" in p and "names a machine this checkout knows" in p
         for p in problems
     )
 
@@ -568,7 +568,7 @@ def test_published_value_is_not_the_lints_call(
     }
     frags["box-a"]["portable.json"]["doppler_meta"]["note"] = "box-7"
     problems = ba.check(frags, real_groups, {}, {}, "box-7")
-    assert any("names this machine's hostname" in p for p in problems)
+    assert any("names a machine this checkout knows" in p for p in problems)
 
 
 def test_meta_without_toolchain_is_a_named_refusal(ba, real_groups, tmp_path):

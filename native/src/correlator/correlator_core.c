@@ -130,15 +130,9 @@ static int
 corr2d_build_fast (dp_correlator_state_t *state, const float _Complex *code,
                    size_t nx, size_t nxo, int nthreads, size_t max_chunks)
 {
-  long nt = nthreads;
-  if (nt <= 0)
-    nt = dp_cpu_count ();
-  if (nt < 1)
-    nt = 1;
-  if ((size_t)nt > max_chunks)
-    nt = (long)max_chunks;
+  const int nt = dp_threads_resolve (nthreads, max_chunks);
   if (nt > 1)
-    state->pool = dp_pool_create ((int)nt);
+    state->pool = dp_pool_create (nt);
   state->nworkers = dp_pool_threads (state->pool);
   const size_t nw = (size_t)state->nworkers;
   state->row_fwd  = dp_xcalloc (nw, sizeof *state->row_fwd);
@@ -5109,16 +5103,9 @@ static void
 search_apply_threads (dp_correlator_state_t *st)
 {
   dp_correlator_search_t *const srch = st->search;
-  const int                     n    = srch->threads_req;
-  long                          want = 1;
-  if (n != 1)
-    {
-      want = n > 0 ? n : dp_cpu_count ();
-      if (srch->coherent_bins <= 1 && want > (long)srch->window_bins)
-        want = (long)srch->window_bins;
-    }
-  if (want < 1)
-    want = 1;
+  const int                     want = dp_threads_resolve (
+      srch->threads_req,
+      srch->coherent_bins <= 1 ? srch->window_bins : SIZE_MAX);
   if (st->pool && want == srch->threads)
     {
       search_start_threads (st);
@@ -5126,9 +5113,9 @@ search_apply_threads (dp_correlator_state_t *st)
     }
   dp_pool_destroy (st->pool);
   st->pool      = NULL;
-  srch->threads = (int)want;
+  srch->threads = want;
   if (st->dd_map)
-    dp__dd_map_trim (st->dd_map, (int)want);
+    dp__dd_map_trim (st->dd_map, want);
 }
 
 static int

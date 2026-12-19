@@ -13,6 +13,7 @@ _A minimal bounded parallel-for over an index range, and a persistent pool with 
 * `#include "doppler/clib_common.h"`
 * `#include "doppler/dp_thread.h"`
 * `#include <stddef.h>`
+* `#include <stdint.h>`
 * `#include <stdlib.h>`
 * `#include <stdatomic.h>`
 
@@ -80,6 +81,7 @@ _A minimal bounded parallel-for over an index range, and a persistent pool with 
 |  void | [**dp\_pool\_destroy**](#function-dp_pool_destroy) ([**dp\_pool\_t**](dp__parallel_8h.md#typedef-dp_pool_t) \* p) <br>_Stop and join the helpers, free the pool._  |
 |  void | [**dp\_pool\_run**](#function-dp_pool_run) ([**dp\_pool\_t**](dp__parallel_8h.md#typedef-dp_pool_t) \* p, size\_t n, void(\*)(size\_t, void \*) body, void \* ctx) <br>_Run body(i, ctx) for every i in [0, n) across the pool's threads._  |
 |  int | [**dp\_pool\_threads**](#function-dp_pool_threads) (const [**dp\_pool\_t**](dp__parallel_8h.md#typedef-dp_pool_t) \* p) <br>_Workers the pool runs work on, the caller included._  |
+|  int | [**dp\_threads\_resolve**](#function-dp_threads_resolve) (int nthreads, size\_t cap) <br>_The workers a caller asking for_ `nthreads` _gets, itself included: the one rule a thread count resolves by._ |
 
 
 
@@ -348,6 +350,63 @@ static inline int dp_pool_threads (
 **Returns:**
 
 helpers + 1; 1 for a NULL pool. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_threads\_resolve 
+
+_The workers a caller asking for_ `nthreads` _gets, itself included: the one rule a thread count resolves by._
+```C++
+static inline int dp_threads_resolve (
+    int nthreads,
+    size_t cap
+) 
+```
+
+
+
+&lt;= 0 asks for every processor this process may use (dp\_cpu\_count()). The count is then capped at `cap`, the most workers that could ever be handed work, since one past it would hold a thread and wait, and it is never below 1. A result of 1 means no pool: run on the caller.
+
+
+dp\_parallel\_for(), dp\_pool\_create(), Corr2D, DelayDoppler and the correlator's search resolve by it. AsyncDsssPool keeps its own copy, because it refuses a negative count (doppler#3771).
+
+
+
+
+**Parameters:**
+
+
+* `nthreads` The request: 1 serial, &gt; 1 that many, &lt;= 0 every usable processor. 
+* `cap` The most useful workers; SIZE\_MAX for no cap, 0 as 1. 
+
+
+
+**Returns:**
+
+Workers to run, &gt;= 1. 
+```C++
+#include <assert.h>
+#include <stdint.h>
+#include "doppler/dp_parallel.h"
+int main (void)
+{
+  assert (dp_threads_resolve (1, SIZE_MAX) == 1);
+  assert (dp_threads_resolve (8, 3) == 3);
+  assert (dp_threads_resolve (0, SIZE_MAX) == dp_cpu_count ());
+  assert (dp_threads_resolve (-1, 1) == 1);
+  assert (dp_threads_resolve (4, 0) == 1);
+  return 0;
+}
+```
+ 
 
 
 

@@ -123,10 +123,14 @@ every time it rests on, and can be short in one run and long in the next.
 So a figure says how many passes it comes from, each with a new pool, and
 takes the pass that needed the most work. The work is what the items took the
 serial loop in that cell, not what they were meant to take: a processor that
-changes speed makes the two differ. A cell whose work never settled within 10%
-is flagged, counted and left out. It is a time, not an item count,
-so on a given machine one measurement serves every caller. Each caller
-converts it to its own units of work.
+changes speed makes the two differ. A cell whose work never settled within
+10%, or that the clock could not time, is flagged, counted and left out.
+
+It is a time, not an item count, so it does not depend on what a caller
+computes, and each caller converts it to its own units of work. It is not one
+number for a machine: it moves with the worker count, the idle gap and the
+speed the processor ran at. So a constant taken from it names the cell it was
+read from.
 
 ## The decisions
 

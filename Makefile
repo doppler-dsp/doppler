@@ -2214,7 +2214,7 @@ LOCAL_TARGETS = specan record-demo pool-record-write acq-surface-record \
                 check-wheel-tags release-wheel-tags \
                 vendor-notices-check vendor-notices-write check-artifact-licenses \
                 release-smoke-packages consumer-walk docs-walk docs-walk-docker \
-                bench-python bench-rx \
+                bench-python bench-rx bench-fft-split-sweep \
                 bench-preflight bench-interleaved bench-interpreter bench-levels bench-levels-table bench-ab bench-publish \
                 bench-docs \
                 bench-labels-fix \
@@ -6107,6 +6107,10 @@ bench-python: ## Time the Python microbenchmarks (serial; pytest-benchmark)
 # A delegation to `bench`, so the run is jm's and the JSON lands where every
 # bench's does; the release's numbers still come from bench-interleaved on a
 # quiet machine.
+bench-fft-split-sweep: ## Print the sweep that sets DP_FFT_MANY_SPLIT_WORK (fft_private.h) and the threshold its rule gives
+	@$(MAKE) --no-print-directory build BUILD_TARGET=bench_fft_core
+	DP_FFT_SPLIT_SWEEP=1 $(BUILD_DIR)/native/src/fft/bench_fft_core
+
 bench-rx: ## Time the AsyncDsssReceiver alone: tracking and searching at 415.1-B-1
 	@$(MAKE) -s bench BENCH_ARGS="--c-only async_dsss_receiver"
 

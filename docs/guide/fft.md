@@ -123,6 +123,46 @@ When only some rows or columns are wanted, or each axis has its own
 length or weights, call the two `execute_many` passes yourself, as the
 band of columns above does.
 
+## Workers in one instance
+
+`FFT(n, sign, nthreads)` and `FFT2D(ny, nx, sign, nthreads)` split a
+batch across `nthreads` workers, created once with the instance:
+`execute_many_cf32` / `_cf64` hands each worker whole sequences, and
+`FFT2D` does the same for its rows and then its columns. One transform
+always runs on one thread, so `nthreads` does nothing for a single
+`execute_cf32`. `nthreads=0` is every usable processor; the
+default is 1.
+
+The split never changes a bit: every thread count gives the bytes one
+worker gives. A batch too small to repay waking the workers runs on the
+calling thread, so a small grid costs what it costs with one. `threads`
+says how many workers the instance got:
+
+```python
+grid = (np.random.default_rng(7).standard_normal((256, 1024))
+        .astype(np.complex64))
+one = FFT(1024).execute_many_cf32(grid)
+four = FFT(1024, -1, 4)
+print(four.threads, bool(np.array_equal(four.execute_many_cf32(grid), one)))
+```
+
+```text
+4 True
+```
+
+That cutoff is set for calls that follow one another. An instance called
+once a frame, after milliseconds of idling, also waits for processor cores
+to leave their sleep states and speed up again. On an x86 machine with 20
+threads, two workers called back to back were 1.2 times faster than one from
+4 us of work each. After 10 ms idle they needed between 40 and 400 us,
+depending on the run. Large work gains less too: four workers with 1 ms of
+work each were 4.0 times faster than one back to back, and 2.0 to 2.1 times
+after 10 ms idle. Time such a caller at its own frame rate, and keep
+`nthreads=1` unless its batches are large.
+
+Each instance brings its own workers, so calling `N` threaded instances
+at once from `N` Python threads runs up to `N * nthreads` threads.
+
 ## Reference
 
 - Python: `doppler.spectral.FFT` in the API reference.

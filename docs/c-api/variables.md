@@ -56,6 +56,7 @@
 * **dp\_sym\_hold\_call\_fn** ([**sym\_hold\_private.h**](sym__hold__private_8h.md))
 * **dp\_f32\_buffer\_state\_t** ([**f32\_buffer\_core.h**](f32__buffer__core_8h.md))
 * **dp\_f64\_buffer\_state\_t** ([**f64\_buffer\_core.h**](f64__buffer__core_8h.md))
+* **dp\_fft\_state\_t** ([**fft\_core.h**](fft__core_8h.md))
 * **dp\_i16\_buffer\_state\_t** ([**i16\_buffer\_core.h**](i16__buffer__core_8h.md))
 * **dp\_lo\_sin\_lut** ([**lo\_core.h**](lo__core_8h.md))
 * **dp\_tlm\_sink\_t** ([**tlm\_sink.h**](tlm__sink_8h.md))

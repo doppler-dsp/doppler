@@ -208,3 +208,24 @@ def test_an_out_with_a_zero_stride_is_refused() -> None:
         FFT(N, -1, 1).execute_many_cf32(
             np.zeros((2, 3), np.complex64), out=out
         )
+
+
+@pytest.mark.parametrize(("method", "dtype", "rtol"), CASES)
+@pytest.mark.parametrize("axis", [-1, 0])
+@pytest.mark.parametrize("nthreads", [2, 3, 0])
+def test_every_thread_count_gives_one_workers_bytes(
+    method: str, dtype: type, rtol: float, axis: int, nthreads: int
+) -> None:
+    """The binding passes nthreads through and reports what it got.
+
+    A batch this size stays on the caller by default (the split's
+    threshold), so the C test forces the split; here the call is large
+    enough to split at 3 workers, and the bytes must still be one worker's.
+    """
+    del rtol
+    x = _grid(dtype, rows=512, cols=512)
+    many = FFT(1024, -1, nthreads)
+    assert many.threads == nthreads if nthreads else many.threads >= 1
+    want = getattr(FFT(1024), method)(x, axis=axis)
+    got = getattr(many, method)(x, axis=axis)
+    assert got.tobytes() == want.tobytes()

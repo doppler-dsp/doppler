@@ -36,11 +36,12 @@ _2-D FFT engine state: a row and a column 1-D engine plus scratch._ [More...](#d
 
 | Type | Name |
 | ---: | :--- |
-|  [**dp\_fft\_state\_t**](structdp__fft__state__t.md) \* | [**col**](#variable-col)  <br> |
+|  [**dp\_fft\_state\_t**](fft__core_8h.md#typedef-dp_fft_state_t) \* | [**col**](#variable-col)  <br> |
 |  size\_t | [**nx**](#variable-nx)  <br> |
 |  size\_t | [**ny**](#variable-ny)  <br> |
-|  [**dp\_fft\_state\_t**](structdp__fft__state__t.md) \* | [**row**](#variable-row)  <br> |
+|  [**dp\_fft\_state\_t**](fft__core_8h.md#typedef-dp_fft_state_t) \* | [**row**](#variable-row)  <br> |
 |  int | [**sign**](#variable-sign)  <br> |
+|  int | [**threads**](#variable-threads)  <br> |
 |  double \_Complex \* | [**work**](#variable-work)  <br> |
 |  double \_Complex \* | [**work\_trunc**](#variable-work_trunc)  <br> |
 
@@ -179,6 +180,23 @@ int dp_fft2d_state_t::sign;
 
 
 -1 forward, +1 inverse. 
+
+
+        
+
+<hr>
+
+
+
+### variable threads 
+
+```C++
+int dp_fft2d_state_t::threads;
+```
+
+
+
+Workers each pass can split across, the calling thread included: `nthreads` as granted to the smaller of the two 1-D engines. Fewer than asked only when a worker's plans could not be built. 
 
 
         

@@ -360,6 +360,9 @@ native/inc/doppler/
                                    (util/ dissolves: see §6.3)
 ```
 
+What `dp_parallel.h` promises, and what it costs, is
+[Worker threads](dp-parallel.md).
+
 `pocketfft/` is vendored third-party code, so it leaves `inc/doppler/` for
 `native/vendor/`.
 

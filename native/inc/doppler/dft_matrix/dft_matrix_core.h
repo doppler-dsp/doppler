@@ -282,21 +282,38 @@ size_t dp_dft_matrix_execute_order (dp_dft_matrix_state_t *s,
                                     size_t in_row_stride, float _Complex *out,
                                     size_t max_out, int x_first);
 
-/** @brief Input length Ly of the object. */
+/**
+ * @brief Input length Ly of the object.
+ * @param s Must be non-NULL.
+ * @return The row-axis input length, fixed at create.
+ */
 size_t dp_dft_matrix_get_ly (const dp_dft_matrix_state_t *s);
 
-/** @brief Input length Lx of the object. */
+/**
+ * @brief Input length Lx of the object.
+ * @param s Must be non-NULL.
+ * @return The column-axis input length, fixed at create.
+ */
 size_t dp_dft_matrix_get_lx (const dp_dft_matrix_state_t *s);
 
-/** @brief Row-bin count R. */
+/**
+ * @brief Row-bin count R.
+ * @param s Must be non-NULL.
+ * @return The number of row bins, fixed at create.
+ */
 size_t dp_dft_matrix_get_count_rows (const dp_dft_matrix_state_t *s);
 
-/** @brief Column-bin count C. */
+/**
+ * @brief Column-bin count C.
+ * @param s Must be non-NULL.
+ * @return The number of column bins, fixed at create.
+ */
 size_t dp_dft_matrix_get_count_cols (const dp_dft_matrix_state_t *s);
 
 /**
  * @brief Bytes in the blob dp_dft_matrix_get_state() writes.
  * @param s Must be non-NULL.
+ * @return The envelope plus payload size, in bytes.
  */
 size_t dp_dft_matrix_state_bytes (const dp_dft_matrix_state_t *s);
 

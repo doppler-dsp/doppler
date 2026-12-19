@@ -95,6 +95,72 @@ dp_dot_rows_finish_f32 (JM_VEC_F32 acc, const float *x, const float *k,
 }
 
 /**
+ * @brief One group of four rows: the body every group runs, full or padded.
+ *
+ * Each SIMD block of the vector is loaded once and FMA'd against the four
+ * kernel blocks, with eight accumulators (real and imaginary per row), then
+ * each row is finished by dp_dot_rows_finish_f32. A full group of four real
+ * rows and a padded group (remainder two or three, the spare slots repeating
+ * the last real row) both call this body, so the per-row operations and their
+ * order are one piece of code.
+ *
+ * @param x_re  the vector's real parts, n elements.
+ * @param x_im  the vector's imaginary parts, n elements.
+ * @param k0    the first kernel row, n elements.
+ * @param k1    the second kernel row, n elements.
+ * @param k2    the third kernel row, n elements.
+ * @param k3    the fourth kernel row, n elements.
+ * @param nv    n minus n % width, where the blocks end.
+ * @param n     elements per row.
+ * @param o0r   real dot product of row 0 (a padded slot passes a dump here).
+ * @param o0i   imaginary dot product of row 0.
+ * @param o1r   real dot product of row 1.
+ * @param o1i   imaginary dot product of row 1.
+ * @param o2r   real dot product of row 2.
+ * @param o2i   imaginary dot product of row 2.
+ * @param o3r   real dot product of row 3.
+ * @param o3i   imaginary dot product of row 3.
+ */
+static inline void
+dp_dot_rows_group4_f32 (const float *x_re, const float *x_im, const float *k0,
+                        const float *k1, const float *k2, const float *k3,
+                        size_t nv, size_t n, float *o0r, float *o0i,
+                        float *o1r, float *o1i, float *o2r, float *o2i,
+                        float *o3r, float *o3i)
+{
+  const size_t w   = (size_t)JM_SIMD_WIDTH_F32;
+  JM_VEC_F32   a0r = JM_ZERO_F32 (), a0i = JM_ZERO_F32 ();
+  JM_VEC_F32   a1r = JM_ZERO_F32 (), a1i = JM_ZERO_F32 ();
+  JM_VEC_F32   a2r = JM_ZERO_F32 (), a2i = JM_ZERO_F32 ();
+  JM_VEC_F32   a3r = JM_ZERO_F32 (), a3i = JM_ZERO_F32 ();
+  for (size_t i = 0; i < nv; i += w)
+    {
+      const JM_VEC_F32 xr = JM_LOAD_F32 (x_re + i);
+      const JM_VEC_F32 xi = JM_LOAD_F32 (x_im + i);
+      const JM_VEC_F32 v0 = JM_LOAD_F32 (k0 + i);
+      const JM_VEC_F32 v1 = JM_LOAD_F32 (k1 + i);
+      const JM_VEC_F32 v2 = JM_LOAD_F32 (k2 + i);
+      const JM_VEC_F32 v3 = JM_LOAD_F32 (k3 + i);
+      JM_FMA_F32 (a0r, xr, v0);
+      JM_FMA_F32 (a0i, xi, v0);
+      JM_FMA_F32 (a1r, xr, v1);
+      JM_FMA_F32 (a1i, xi, v1);
+      JM_FMA_F32 (a2r, xr, v2);
+      JM_FMA_F32 (a2i, xi, v2);
+      JM_FMA_F32 (a3r, xr, v3);
+      JM_FMA_F32 (a3i, xi, v3);
+    }
+  *o0r = dp_dot_rows_finish_f32 (a0r, x_re, k0, nv, n);
+  *o0i = dp_dot_rows_finish_f32 (a0i, x_im, k0, nv, n);
+  *o1r = dp_dot_rows_finish_f32 (a1r, x_re, k1, nv, n);
+  *o1i = dp_dot_rows_finish_f32 (a1i, x_im, k1, nv, n);
+  *o2r = dp_dot_rows_finish_f32 (a2r, x_re, k2, nv, n);
+  *o2i = dp_dot_rows_finish_f32 (a2i, x_im, k2, nv, n);
+  *o3r = dp_dot_rows_finish_f32 (a3r, x_re, k3, nv, n);
+  *o3i = dp_dot_rows_finish_f32 (a3i, x_im, k3, nv, n);
+}
+
+/**
  * @brief One split-complex vector against @p nrows real rows.
  *
  * For each row r, computes the real dot product of that row with the real
@@ -149,62 +215,6 @@ dp_dot_rows_finish_f32 (JM_VEC_F32 acc, const float *x, const float *k,
  *   // o_re = { 3.0, 4.0 }, o_im = { 7.0, 8.0 }
  * @endcode
  */
-/**
- * @brief One group of four rows: the body every group runs, full or padded.
- *
- * Each SIMD block of the vector is loaded once and FMA'd against the four
- * kernel blocks, with eight accumulators (real and imaginary per row), then
- * each row is finished by dp_dot_rows_finish_f32. A full group of four real
- * rows and a padded group (remainder two or three, the spare slots repeating
- * the last real row) both call this body, so the per-row operations and their
- * order are one piece of code.
- *
- * @param x_re, x_im  the vector, n elements per part.
- * @param k0..k3     the four kernel rows, n elements each.
- * @param nv         n minus n % width, where the blocks end.
- * @param n          elements per row.
- * @param o0r..o3i   the eight outputs: the real and imaginary dot product of
- *                   each row. A padded slot passes a dump here.
- */
-static inline void
-dp_dot_rows_group4_f32 (const float *x_re, const float *x_im, const float *k0,
-                        const float *k1, const float *k2, const float *k3,
-                        size_t nv, size_t n, float *o0r, float *o0i,
-                        float *o1r, float *o1i, float *o2r, float *o2i,
-                        float *o3r, float *o3i)
-{
-  const size_t w   = (size_t)JM_SIMD_WIDTH_F32;
-  JM_VEC_F32   a0r = JM_ZERO_F32 (), a0i = JM_ZERO_F32 ();
-  JM_VEC_F32   a1r = JM_ZERO_F32 (), a1i = JM_ZERO_F32 ();
-  JM_VEC_F32   a2r = JM_ZERO_F32 (), a2i = JM_ZERO_F32 ();
-  JM_VEC_F32   a3r = JM_ZERO_F32 (), a3i = JM_ZERO_F32 ();
-  for (size_t i = 0; i < nv; i += w)
-    {
-      const JM_VEC_F32 xr = JM_LOAD_F32 (x_re + i);
-      const JM_VEC_F32 xi = JM_LOAD_F32 (x_im + i);
-      const JM_VEC_F32 v0 = JM_LOAD_F32 (k0 + i);
-      const JM_VEC_F32 v1 = JM_LOAD_F32 (k1 + i);
-      const JM_VEC_F32 v2 = JM_LOAD_F32 (k2 + i);
-      const JM_VEC_F32 v3 = JM_LOAD_F32 (k3 + i);
-      JM_FMA_F32 (a0r, xr, v0);
-      JM_FMA_F32 (a0i, xi, v0);
-      JM_FMA_F32 (a1r, xr, v1);
-      JM_FMA_F32 (a1i, xi, v1);
-      JM_FMA_F32 (a2r, xr, v2);
-      JM_FMA_F32 (a2i, xi, v2);
-      JM_FMA_F32 (a3r, xr, v3);
-      JM_FMA_F32 (a3i, xi, v3);
-    }
-  *o0r = dp_dot_rows_finish_f32 (a0r, x_re, k0, nv, n);
-  *o0i = dp_dot_rows_finish_f32 (a0i, x_im, k0, nv, n);
-  *o1r = dp_dot_rows_finish_f32 (a1r, x_re, k1, nv, n);
-  *o1i = dp_dot_rows_finish_f32 (a1i, x_im, k1, nv, n);
-  *o2r = dp_dot_rows_finish_f32 (a2r, x_re, k2, nv, n);
-  *o2i = dp_dot_rows_finish_f32 (a2i, x_im, k2, nv, n);
-  *o3r = dp_dot_rows_finish_f32 (a3r, x_re, k3, nv, n);
-  *o3i = dp_dot_rows_finish_f32 (a3i, x_im, k3, nv, n);
-}
-
 static inline void
 dp_dot_rows_f32 (const float *x_re, const float *x_im, const float *rows,
                  size_t nrows, size_t n, float *out_re, float *out_im)

@@ -30,10 +30,18 @@
  *               more threads than the run can use, nothing after the return.
  *
  * The work is a chain of dependent multiply-adds, fitted at start to a
- * microsecond on the calling core. Three things stop a compiler that
- * deletes it from going unnoticed: the calibration band, every item's
- * stored result against its expected value, and the serial cells' time
- * against the work they were given.
+ * microsecond on the calling core. Two things stop a compiler that deletes
+ * it from going unnoticed: the calibration band, and every item's stored
+ * result against its expected value.
+ *
+ * A processor changes speed, after an idle gap most of all, and a fit made
+ * at one speed misstates the work done at another. So the serial loop is
+ * timed again before and after every cell, under that cell's own arrival.
+ * Off the work asked for by more than FIT_BAND before, the chain is fitted
+ * again; after, the cell is measured again. The work a cell reports is what
+ * its items took the serial loop, beside the nominal work of the grid. A
+ * cell that never settled is flagged UNHELD, counted, and left out of the
+ * break-evens.
  *
  * Arrival is back to back, or after an idle gap slept outside the timed
  * region, so the helpers are parked as they are between frames. Nothing
@@ -42,7 +50,8 @@
  * Run with no argument for a moderate grid, or:
  *   --full          the whole grid (tens of minutes)
  *   --check         seconds: the structure, the calibration and a few cells;
- *                   what CTest runs. No timing is asserted.
+ *                   what CTest runs. The one time asserted is that the
+ *                   work of the back-to-back cells held its fit.
  *   --passes K      measure the cells K times over, a new pool each time
  *                   (3 with --full, else 1): a cell can settle differently
  *                   from one pool to the next
@@ -92,8 +101,17 @@ static _Thread_local unsigned tl_waits;
    empty asm makes the compiler finish each step: unrolled, several steps
    of x * KA + KC fold into one multiply by a power of KA, which clang
    does, and then a step was not the same work from one compiler, or one
-   loop length, to the next. */
-static uint64_t
+   loop length, to the next.  One body, never inlined: GCC 15.2 on aarch64
+   kept the step count of one inlined copy on the stack, and the fit made
+   with that copy took 2.3 times as long a step as the timed items. */
+#if defined(_MSC_VER) && !defined(__clang__)
+#define ONE_BODY __declspec (noinline)
+#elif defined(__GNUC__) && !defined(__clang__)
+#define ONE_BODY __attribute__ ((noinline, noclone))
+#else
+#define ONE_BODY __attribute__ ((noinline))
+#endif
+static ONE_BODY uint64_t
 kernel (uint64_t x, uint64_t iters)
 {
   for (uint64_t k = 0; k < iters; k++)
@@ -421,23 +439,44 @@ kernel_least_us (uint64_t iters, int reps)
   return best;
 }
 
+enum
+{
+  FIT_TRIES  = 5,  /* refits in a row                                 */
+  PROBE_RUNS = 10, /* runs of the serial loop that time the work      */
+  MAX_GAPS   = 4
+};
+static const double FIT_BAND    = 0.10; /* the work may miss by this share */
+static const double FIT_FROM_US = 3.0;  /* below, the clock's reads show   */
+
+static int
+off_fit (double us, double want)
+{
+  return fabs (us / want - 1.0) > FIT_BAND;
+}
+
 /* Fit the kernel to a microsecond on this core; 0 if it measured nothing
-   (a kernel the compiler deleted). */
+   (a kernel the compiler deleted). Fitted again while a longer run
+   disagrees, because the processor may change speed under it. */
 static int
 calibrate (cal_t *cal)
 {
-  const uint64_t probe = (uint64_t)1 << 18;
-  (void)kernel_least_us (probe, 5); /* warm the clock and the core */
-  const double us = kernel_least_us (probe, 40);
-  if (us < 1.0) /* 2^18 dependent steps in under a microsecond: deleted */
-    return 0;
-  cal->iters_per_us        = (double)probe / us;
-  static const double w[4] = { 1, 10, 100, 1000 };
-  for (int k = 0; k < 4; k++)
+  const uint64_t      probe = (uint64_t)1 << 18;
+  static const double w[4]  = { 1, 10, 100, 1000 };
+  int                 off   = 1;
+  for (int a = 0; a < FIT_TRIES && off; a++)
     {
-      cal->target_us[k]   = w[k];
-      cal->achieved_us[k] = kernel_least_us (
-          (uint64_t)llround (w[k] * cal->iters_per_us), k < 3 ? 50 : 10);
+      const double us = kernel_least_us (probe, 40);
+      if (us < 1.0) /* 2^18 dependent steps in under a microsecond */
+        return 0;
+      cal->iters_per_us = (double)probe / us;
+      off               = 0;
+      for (int k = 0; k < 4; k++)
+        {
+          cal->target_us[k]   = w[k];
+          cal->achieved_us[k] = kernel_least_us (
+              (uint64_t)llround (w[k] * cal->iters_per_us), k < 3 ? 50 : 10);
+          off |= w[k] >= FIT_FROM_US && off_fit (cal->achieved_us[k], w[k]);
+        }
     }
   return 1;
 }
@@ -603,11 +642,12 @@ typedef struct
   int         ts[8], nts;
   double      ws[8];
   int         nws;
-  unsigned    gaps[4];
+  unsigned    gaps[MAX_GAPS];
   int         ngaps;
   int         min_runs, max_runs;
   double      budget_s;
   int         lives; /* repeats of the lifecycle timings */
+  int         tries; /* attempts at a point whose work did not hold */
   const char *mode;
 } grid_t;
 
@@ -615,7 +655,10 @@ typedef struct
 {
   int      prim, threads, pass;
   size_t   n;
-  double   w_us;
+  double   nom_us; /* work an item, as the grid asks                 */
+  double   w_us;   /* and as the serial loop took it here            */
+  uint64_t iters;  /* kernel steps an item                           */
+  int      held;   /* the work kept to nom_us before and after       */
   unsigned gap_us;
   int      runs;
   double   least_us, median_us, p99_us, ideal_us, overhead_us, speedup;
@@ -679,14 +722,52 @@ cpu_settle (cell_t *x, double loop_us)
 
 static double *samples, *tails; /* max_runs of each, reused by every cell */
 
+/* What an item of `iters` steps takes the serial loop of n items now, under
+   this arrival: the median of PROBE_RUNS runs, a tenth of a cell at most. */
+static double
+serial_item_us (rod_ctx_t *c, uint64_t iters, size_t n, unsigned gap)
+{
+  double us[PROBE_RUNS];
+  c->iters = iters;
+  c->track = 0;
+  for (int k = 0; k < PROBE_RUNS; k++)
+    {
+      if (gap)
+        dp_thread_sleep_us (gap);
+      us[k] = one_run (P_SERIAL, NULL, 1, n, c);
+    }
+  qsort (us, PROBE_RUNS, sizeof *us, cmp_d);
+  return pct (us, PROBE_RUNS, 0.5) / (double)n;
+}
+
+/* Steps for an item of w us, starting from `iters`: fitted again, in *fit
+   (steps a us), while the serial loop takes anything else. Returns how many
+   times, and what the item took last in *took. */
+static int
+refit (rod_ctx_t *c, double *fit, uint64_t *iters, double w, size_t n,
+       unsigned gap, double *took)
+{
+  int refits = 0;
+  while (off_fit (*took = serial_item_us (c, *iters, n, gap), w)
+         && refits < FIT_TRIES)
+    {
+      *fit   = (double)*iters / *took;
+      *iters = (uint64_t)llround (w * *fit);
+      refits++;
+    }
+  return refits;
+}
+
+/* w_us: what the serial loop took, or 0 when this cell is that loop. */
 static cell_t
-run_cell (const grid_t *g, const cal_t *cal, rod_ctx_t *c, int prim,
-          dp_pool_t *pool, int threads, size_t n, double w, unsigned gap)
+run_cell (const grid_t *g, rod_ctx_t *c, int prim, dp_pool_t *pool,
+          int threads, size_t n, double nom, uint64_t iters, double w_us,
+          unsigned gap)
 {
   cell_t r = { 0 };
   r.prim = prim, r.threads = prim == P_SERIAL ? 1 : threads, r.n = n;
-  r.w_us = w, r.gap_us = gap;
-  c->iters = (uint64_t)llround (w * cal->iters_per_us);
+  r.nom_us = nom, r.iters = iters, r.gap_us = gap;
+  c->iters = iters;
   c->track = 0;
   atomic_store (&c->calls, 0ul);
   (void)one_run (prim, pool, threads, n, c); /* warm */
@@ -719,12 +800,86 @@ run_cell (const grid_t *g, const cal_t *cal, rod_ctx_t *c, int prim,
   const size_t par = prim == P_SERIAL      ? 1
                      : (size_t)threads < n ? (size_t)threads
                                            : n;
-  r.ideal_us       = (double)n * w / (double)(par ? par : 1);
+  r.w_us     = prim != P_SERIAL ? w_us : iters ? r.median_us / (double)n : 0.0;
+  r.ideal_us = (double)n * r.w_us / (double)(par ? par : 1);
   r.overhead_us    = r.median_us - r.ideal_us;
   r.cpu_per_run_us = cpu / (double)k;
   r.mean_us        = wall / (double)k;
   r.calls_ok       = atomic_load (&c->calls) == (unsigned long)k * n;
   return r;
+}
+
+/* What one pass had to do to keep the work what it was asked to be. */
+typedef struct
+{
+  int refits; /* times the chain was fitted again                  */
+  int reruns; /* times a point was measured again                  */
+  int unheld; /* points whose work never kept to what was asked    */
+} pass_t;
+
+/* One point of the grid: the serial loop, unless this pass has it at a fit
+   that still holds, then both primitives at the same steps an item. fit is
+   this arrival's, in steps a us. */
+static void
+run_point (const grid_t *g, rod_ctx_t *c, dp_pool_t *pool, int pass, int T,
+           size_t n, double nom, unsigned gap, double *fit, cell_t *cells,
+           int *nc, pass_t *ps)
+{
+  const int judged = nom >= FIT_FROM_US;
+  const int base   = *nc;
+  int       had    = -1;
+  for (int q = 0; q < base; q++)
+    if (cells[q].prim == P_SERIAL && cells[q].pass == pass && cells[q].n == n
+        && cells[q].nom_us == nom && cells[q].gap_us == gap)
+      had = q;
+  for (int a = 1;; a++)
+    {
+      int      si = a == 1 ? had : -1;
+      uint64_t iters
+          = si >= 0 ? cells[si].iters : (uint64_t)llround (nom * *fit);
+      double took = 0.0;
+      *nc         = base;
+      if (judged)
+        {
+          const int k = refit (c, fit, &iters, nom, n, gap, &took);
+          ps->refits += k;
+          if (k)
+            si = -1;
+        }
+      if (si < 0)
+        {
+          si        = (*nc)++;
+          cell_t *x = &cells[si];
+          *x = run_cell (g, c, P_SERIAL, NULL, 1, n, nom, iters, 0.0, gap);
+          x->pass    = pass;
+          x->speedup = 1.0;
+          x->held    = 1;
+          /* What a run burned beyond its own wall time is the measuring
+             loop: the gap's sleep and the sum. */
+          x->loop_cpu_us = x->cpu_per_run_us - x->mean_us;
+          cpu_settle (x, x->loop_cpu_us);
+        }
+      for (int p = P_PFOR; p <= P_POOL; p++)
+        {
+          cell_t *x = &cells[(*nc)++];
+          *x = run_cell (g, c, p, pool, T, n, nom, iters, cells[si].w_us, gap);
+          x->pass    = pass;
+          x->speedup = cells[si].median_us / x->median_us;
+          cpu_settle (x, cells[si].loop_cpu_us);
+        }
+      const int held
+          = !judged
+            || (!off_fit (cells[si].w_us, nom)
+                && !off_fit (serial_item_us (c, iters, n, gap), nom));
+      for (int q = base; q < *nc; q++)
+        cells[q].held = held;
+      if (held || a == g->tries)
+        {
+          ps->unheld += !held;
+          return;
+        }
+      ps->reruns++;
+    }
 }
 
 /* The two figures a cell reports on the caller's own wake, on runs whose
@@ -782,6 +937,7 @@ typedef struct
 {
   int      prim, threads;
   unsigned gap_us;
+  double   w_us; /* an item's work, as the serial loop took it */
   int      runs, ranks;
   double   lat_least_us[64], lat_median_us[64], lat_p99_us[64];
   double   item_median_us[64];
@@ -789,19 +945,21 @@ typedef struct
 } wake_t;
 
 static wake_t
-run_wake (const grid_t *g, const cal_t *cal, rod_ctx_t *c, int prim,
+run_wake (const grid_t *g, double *fit, rod_ctx_t *c, int prim,
           dp_pool_t *pool, int threads, unsigned gap)
 {
   wake_t r = { 0 };
   r.prim = prim, r.threads = threads, r.gap_us = gap;
-  const int R    = threads < 64 ? threads : 64;
-  r.ranks        = R;
-  const int runs = g->min_runs;
-  double   *lat  = (double *)calloc ((size_t)(R * runs), sizeof *lat);
-  double   *dur  = (double *)calloc ((size_t)(R * runs), sizeof *dur);
-  int      *cnt  = (int *)calloc ((size_t)R, sizeof *cnt);
-  c->iters       = (uint64_t)llround (100.0 * cal->iters_per_us);
-  c->track       = 1;
+  const int R     = threads < 64 ? threads : 64;
+  r.ranks         = R;
+  const int runs  = g->min_runs;
+  double   *lat   = (double *)calloc ((size_t)(R * runs), sizeof *lat);
+  double   *dur   = (double *)calloc ((size_t)(R * runs), sizeof *dur);
+  int      *cnt   = (int *)calloc ((size_t)R, sizeof *cnt);
+  uint64_t  iters = (uint64_t)llround (100.0 * *fit);
+  (void)refit (c, fit, &iters, 100.0, 1, gap, &r.w_us);
+  c->iters = iters;
+  c->track = 1;
   (void)one_run (prim, pool, threads, (size_t)threads, c); /* warm */
   for (int k = 0; k < runs; k++)
     {
@@ -903,7 +1061,7 @@ typedef struct
   double   by_pass[MAX_PASSES]; /* each pass's share_us */
 } be_t;
 
-/* Over one pass's cells of (prim, T, gap) with n >= T: the smallest work
+/* Over one pass's held cells of (prim, T, gap) with n >= T: the smallest work
    per share at which every cell of that share is at least 1.2x the serial
    loop and every cell of a larger share at least 1.0x. */
 static be_t
@@ -911,23 +1069,28 @@ break_even_pass (const cell_t *cells, int ncells, int prim, int threads,
                  unsigned gap, int pass)
 {
   be_t   r = { prim, threads, gap, -1.0, -1.0, 0.0, 0.0, { 0 } };
-  double share[64], minsp[64];
+  double share[64], minsp[64]; /* by the grid's work, then */
+  double took[64];             /* the most it took          */
   int    ns = 0;
   for (int i = 0; i < ncells; i++)
     {
       const cell_t *x = &cells[i];
       if (x->prim != prim || x->threads != threads || x->gap_us != gap
-          || x->pass != pass || x->n < (size_t)threads)
+          || x->pass != pass || x->n < (size_t)threads || !x->held)
         continue;
-      const double s
-          = x->w_us * (double)((x->n + (size_t)threads - 1) / (size_t)threads);
-      int j = 0;
+      const double per
+          = (double)((x->n + (size_t)threads - 1) / (size_t)threads);
+      const double s = x->nom_us * per;
+      int          j = 0;
       while (j < ns && share[j] != s)
         j++;
       if (j == ns && ns < 64)
-        share[ns] = s, minsp[ns] = x->speedup, ns++;
-      else if (j < ns && x->speedup < minsp[j])
-        minsp[j] = x->speedup;
+        share[ns] = s, minsp[ns] = x->speedup, took[ns] = x->w_us * per, ns++;
+      else if (j < ns)
+        {
+          minsp[j] = x->speedup < minsp[j] ? x->speedup : minsp[j];
+          took[j]  = x->w_us * per > took[j] ? x->w_us * per : took[j];
+        }
     }
   /* ascending by share */
   for (int a = 1; a < ns; a++)
@@ -936,6 +1099,7 @@ break_even_pass (const cell_t *cells, int ncells, int prim, int threads,
         double t = share[b];
         share[b] = share[b - 1], share[b - 1] = t;
         t = minsp[b], minsp[b] = minsp[b - 1], minsp[b - 1] = t;
+        t = took[b], took[b] = took[b - 1], took[b - 1] = t;
       }
   for (int a = 0; a < ns; a++)
     {
@@ -946,13 +1110,33 @@ break_even_pass (const cell_t *cells, int ncells, int prim, int threads,
         holds &= minsp[b] >= 1.0;
       if (!holds)
         continue;
-      r.share_us   = share[a];
+      r.share_us   = took[a];
       r.at_speedup = minsp[a];
       if (a > 0)
-        r.below_share_us = share[a - 1], r.below_speedup = minsp[a - 1];
+        r.below_share_us = took[a - 1], r.below_speedup = minsp[a - 1];
       break;
     }
   return r;
+}
+
+/* A cell that never settled says nothing about a split: three shares that pay
+   from 10 us on, and the one that contradicts them not held. */
+static void
+check_break_even (void)
+{
+  static const double nom[3] = { 1, 10, 100 }, sp[3] = { 0.5, 1.5, 0.5 };
+  cell_t              c[3] = { { 0 } };
+  for (int i = 0; i < 3; i++)
+    {
+      c[i].prim = P_POOL, c[i].threads = 2, c[i].n = 2;
+      c[i].nom_us = c[i].w_us = nom[i], c[i].speedup = sp[i];
+      c[i].held = i < 2;
+    }
+  DP_CHECK_MSG (break_even_pass (c, 3, P_POOL, 2, 0, 0).share_us == 10.0,
+                "a break-even leaves out a cell that never settled");
+  c[2].held = 1;
+  DP_CHECK_MSG (break_even_pass (c, 3, P_POOL, 2, 0, 0).share_us < 0.0,
+                "a break-even counts every cell that held");
 }
 
 /* The pass that needs the most work per share, with every pass's answer:
@@ -980,20 +1164,33 @@ break_even (const cell_t *cells, int ncells, int prim, int threads,
 
 /* ── output ─────────────────────────────────────────────────────────────── */
 
-/* Where the UNSTABLE cells are: how many of each (primitive, T, arrival),
-   and the largest work per item among them. */
+static int
+is_unstable (const cell_t *x)
+{
+  return x->unstable;
+}
+
+static int
+is_unheld (const cell_t *x)
+{
+  return !x->held;
+}
+
+/* Where the flagged cells are: how many of each (primitive, T, arrival), and
+   the largest work per item among them. */
 static void
-print_unstable (FILE *txt, const cell_t *cells, int nc, const grid_t *g)
+print_flagged (FILE *txt, const cell_t *cells, int nc, const grid_t *g,
+               int (*flagged) (const cell_t *), const char *what)
 {
   int    all  = 0;
   double most = 0.0;
   for (int i = 0; i < nc; i++)
-    if (cells[i].unstable)
+    if (flagged (&cells[i]))
       {
         all++;
-        most = cells[i].w_us > most ? cells[i].w_us : most;
+        most = cells[i].nom_us > most ? cells[i].nom_us : most;
       }
-  fprintf (txt, "\nunstable cells (p99 > 5x median): %d of %d", all, nc);
+  fprintf (txt, "\n%s: %d of %d", what, all, nc);
   if (all)
     fprintf (txt, ", all with at most %g us an item", most);
   fprintf (txt, "\n");
@@ -1006,21 +1203,41 @@ print_unstable (FILE *txt, const cell_t *cells, int nc, const grid_t *g)
           for (int i = 0; i < nc; i++)
             if (cells[i].prim == p && cells[i].threads == threads
                 && cells[i].gap_us == g->gaps[gi])
-              of++, bad += cells[i].unstable != 0;
+              of++, bad += flagged (&cells[i]) != 0;
           if (bad)
             fprintf (txt, "  %-12s T=%-3d gap %5u us: %d of %d\n",
                      prim_name[p], threads, g->gaps[gi], bad, of);
         }
 }
 
+/* The least, median and most steps a microsecond the serial loop ran at in
+   a pass, at one arrival. Returns the cells behind them. */
+static int
+pass_rate (const cell_t *cells, int nc, int pass, unsigned gap, double r[3])
+{
+  double *v = (double *)calloc ((size_t)nc + 1, sizeof *v);
+  int     k = 0;
+  for (int i = 0; i < nc; i++)
+    if (cells[i].prim == P_SERIAL && cells[i].pass == pass
+        && cells[i].gap_us == gap && cells[i].nom_us >= FIT_FROM_US)
+      v[k++] = (double)cells[i].iters / cells[i].w_us;
+  if (k)
+    {
+      qsort (v, (size_t)k, sizeof *v, cmp_d);
+      r[0] = v[0], r[1] = pct (v, k, 0.5), r[2] = v[k - 1];
+    }
+  free (v);
+  return k;
+}
+
 static void
 write_json (FILE *f, const char *commit, const host_t *h, const grid_t *g,
-            const cal_t *cal, const st_t *st, int nst, const cell_t *cells,
-            int ncells, const wake_t *wk, int nwk, const life_t *lf, int nlf,
-            const be_t *be, int nbe, double wall_s)
+            const cal_t *cal, const pass_t *ps, const st_t *st, int nst,
+            const cell_t *cells, int ncells, const wake_t *wk, int nwk,
+            const life_t *lf, int nlf, const be_t *be, int nbe, double wall_s)
 {
   fprintf (f,
-           "{\n  \"schema\": 2,\n  \"host\": {\"cpu_model\": \"%s\", "
+           "{\n  \"schema\": 3,\n  \"host\": {\"cpu_model\": \"%s\", "
            "\"logical_cores\": %d, "
            "\"online\": \"%s\", \"governor\": \"%s\", "
            "\"idle_states\": \"%s\", \"wsl2\": %s, "
@@ -1038,7 +1255,29 @@ write_json (FILE *f, const char *commit, const host_t *h, const grid_t *g,
   for (int k = 0; k < 4; k++)
     fprintf (f, "%s{\"target_us\": %.0f, \"achieved_us\": %.3f}",
              k ? ", " : "", cal->target_us[k], cal->achieved_us[k]);
-  fprintf (f, "]},\n  \"structure\": [\n");
+  fprintf (f, "]},\n  \"passes\": [\n");
+  for (int q = 0; q < g->passes; q++)
+    {
+      fprintf (f,
+               "    {\"pass\": %d, \"refits\": %d, \"reruns\": %d, "
+               "\"unheld\": %d, \"rates\": [",
+               q, ps[q].refits, ps[q].reruns, ps[q].unheld);
+      int first = 1;
+      for (int gi = 0; gi < g->ngaps; gi++)
+        {
+          double r[3];
+          if (!pass_rate (cells, ncells, q, g->gaps[gi], r))
+            continue;
+          fprintf (f,
+                   "%s{\"gap_us\": %u, \"steps_per_us_least\": %.1f, "
+                   "\"steps_per_us_median\": %.1f, "
+                   "\"steps_per_us_most\": %.1f}",
+                   first ? "" : ", ", g->gaps[gi], r[0], r[1], r[2]);
+          first = 0;
+        }
+      fprintf (f, "]}%s\n", q + 1 < g->passes ? "," : "");
+    }
+  fprintf (f, "  ],\n  \"structure\": [\n");
   for (int i = 0; i < nst; i++)
     fprintf (f,
              "    {\"primitive\": \"%s\", \"threads\": %d, \"n\": %zu, "
@@ -1055,7 +1294,9 @@ write_json (FILE *f, const char *commit, const host_t *h, const grid_t *g,
       fprintf (f,
                "    {\"primitive\": \"%s\", \"pass\": %d, "
                "\"threads\": %d, \"n\": %zu, "
-               "\"work_us\": %g, \"gap_us\": %u, \"runs\": %d, "
+               "\"work_us\": %.4g, \"work_nominal_us\": %g, "
+               "\"steps\": %llu, \"held\": %s, "
+               "\"gap_us\": %u, \"runs\": %d, "
                "\"least_us\": %.3f, \"median_us\": %.3f, "
                "\"mean_us\": %.3f, \"p99_us\": %.3f, "
                "\"ideal_us\": %.3f, \"overhead_us\": %.3f, "
@@ -1064,11 +1305,12 @@ write_json (FILE *f, const char *commit, const host_t *h, const grid_t *g,
                "\"caller_slept\": %.4f, \"unstable\": %s, "
                "\"calls_ok\": %s}%s\n",
                prim_name[x->prim], x->pass, x->threads, x->n, x->w_us,
-               x->gap_us, x->runs, x->least_us, x->median_us, x->mean_us,
-               x->p99_us, x->ideal_us, x->overhead_us, x->speedup,
-               x->cpu_per_run_us, x->cpu_over_wall, x->tail_us, x->slept,
-               x->unstable ? "true" : "false", x->calls_ok ? "true" : "false",
-               i + 1 < ncells ? "," : "");
+               x->nom_us, (unsigned long long)x->iters,
+               x->held ? "true" : "false", x->gap_us, x->runs, x->least_us,
+               x->median_us, x->mean_us, x->p99_us, x->ideal_us,
+               x->overhead_us, x->speedup, x->cpu_per_run_us, x->cpu_over_wall,
+               x->tail_us, x->slept, x->unstable ? "true" : "false",
+               x->calls_ok ? "true" : "false", i + 1 < ncells ? "," : "");
     }
   fprintf (f, "  ],\n  \"wake\": [\n");
   for (int i = 0; i < nwk; i++)
@@ -1076,8 +1318,9 @@ write_json (FILE *f, const char *commit, const host_t *h, const grid_t *g,
       const wake_t *w = &wk[i];
       fprintf (f,
                "    {\"primitive\": \"%s\", \"threads\": %d, \"gap_us\": %u, "
-               "\"work_us\": 100, \"runs\": %d, \"ranks\": [",
-               prim_name[w->prim], w->threads, w->gap_us, w->runs);
+               "\"work_us\": %.4g, \"work_nominal_us\": 100, "
+               "\"runs\": %d, \"ranks\": [",
+               prim_name[w->prim], w->threads, w->gap_us, w->w_us, w->runs);
       int first = 1;
       for (int a = 0; a < w->ranks; a++)
         {
@@ -1122,20 +1365,20 @@ write_json (FILE *f, const char *commit, const host_t *h, const grid_t *g,
       if (b->share_us < 0)
         fprintf (f, "null");
       else
-        fprintf (f, "%g", b->share_us);
+        fprintf (f, "%.4g", b->share_us);
       fprintf (f,
                ", \"speedup_at\": %.4f, \"below_share_us\": ", b->at_speedup);
       if (b->below_share_us < 0)
         fprintf (f, "null");
       else
-        fprintf (f, "%g", b->below_share_us);
+        fprintf (f, "%.4g", b->below_share_us);
       fprintf (f, ", \"speedup_below\": %.4f, \"share_us_by_pass\": [",
                b->below_speedup);
       for (int q = 0; q < g->passes; q++)
         if (b->by_pass[q] < 0)
           fprintf (f, "%snull", q ? ", " : "");
         else
-          fprintf (f, "%s%g", q ? ", " : "", b->by_pass[q]);
+          fprintf (f, "%s%.4g", q ? ", " : "", b->by_pass[q]);
       fprintf (f, "]}%s\n", i + 1 < nbe ? "," : "");
     }
   fprintf (f, "  ]\n}\n");
@@ -1155,14 +1398,17 @@ write_blocks (const cal_t *cal, const st_t *st, int nst, const cell_t *cells,
     printf ("%s,%d,%zu,%d,%ld,%ld,%ld,%d,%d,%d\n", st[i].what, st[i].threads,
             st[i].n, st[i].runs, st[i].calls_wrong, st[i].bytes_wrong,
             st[i].late, st[i].workers, st[i].allowed, st[i].off_caller);
-  printf ("# cells\nprimitive,threads,n,work_us,gap_us,runs,least_us,"
+  printf ("# "
+          "cells\nprimitive,threads,n,work_us,work_nominal_us,held,gap_us,"
+          "runs,least_us,"
           "median_us,p99_us,speedup,tail_us,caller_slept,calls_ok\n");
   for (int i = 0; i < ncells; i++)
-    printf ("%s,%d,%zu,%g,%u,%d,%.3f,%.3f,%.3f,%.4f,%.3f,%.4f,%d\n",
+    printf ("%s,%d,%zu,%.4g,%g,%d,%u,%d,%.3f,%.3f,%.3f,%.4f,%.3f,%.4f,%d\n",
             prim_name[cells[i].prim], cells[i].threads, cells[i].n,
-            cells[i].w_us, cells[i].gap_us, cells[i].runs, cells[i].least_us,
-            cells[i].median_us, cells[i].p99_us, cells[i].speedup,
-            cells[i].tail_us, cells[i].slept, cells[i].calls_ok);
+            cells[i].w_us, cells[i].nom_us, cells[i].held, cells[i].gap_us,
+            cells[i].runs, cells[i].least_us, cells[i].median_us,
+            cells[i].p99_us, cells[i].speedup, cells[i].tail_us,
+            cells[i].slept, cells[i].calls_ok);
 }
 
 /* ── the rod's driver ───────────────────────────────────────────────────── */
@@ -1193,12 +1439,15 @@ grid_of (grid_t *g, const char *mode, int cores)
   g->passes = 1;
   g->nws = 6, g->ngaps = 2;
   g->min_runs = 40, g->max_runs = 400, g->budget_s = 0.05, g->lives = 10;
+  g->tries = 5;
   add_t (g, 2);
   if (strcmp (mode, "check") == 0)
     {
       add_t (g, 4);
       w = w_check, g->nws = 2;
       g->min_runs = g->max_runs = 10, g->budget_s = 0.0, g->lives = 2;
+      /* Ten short runs often straddle a change of clock, and cost little. */
+      g->tries = 20;
     }
   else
     {
@@ -1246,6 +1495,7 @@ rod (const char *mode, int emit, const char *commit, int passes)
     DP_CHECK_MSG (cal.achieved_us[k] > 0.5 * cal.target_us[k]
                       && cal.achieved_us[k] < 2.0 * cal.target_us[k],
                   "the calibrated work takes the time it was fitted to");
+  check_break_even ();
   st_t      st[40];
   const int nst  = structure_all (st, cal.iters_per_us);
   int       tmax = 1;
@@ -1261,9 +1511,13 @@ rod (const char *mode, int emit, const char *commit, int passes)
   samples     = (double *)calloc ((size_t)g.max_runs, sizeof *samples);
   tails       = (double *)calloc ((size_t)g.max_runs, sizeof *tails);
   check_caller_wake (&c);
-  const int ncap  = (N_PRIM * g.nts * 6 * g.nws * g.ngaps + 64) * g.passes;
-  cell_t   *cells = (cell_t *)calloc ((size_t)ncap, sizeof *cells);
-  int       nc    = 0;
+  const int ncap = (N_PRIM * g.nts * 6 * g.nws * g.ngaps + 64) * g.passes;
+  pass_t    ps[MAX_PASSES] = { { 0 } };
+  double    fit[MAX_GAPS]; /* steps a us, by arrival: idling slows a clock */
+  for (int gi = 0; gi < MAX_GAPS; gi++)
+    fit[gi] = cal.iters_per_us;
+  cell_t *cells = (cell_t *)calloc ((size_t)ncap, sizeof *cells);
+  int     nc    = 0;
 
   fprintf (txt, "=== dp_parallel rod (%s) ===\n", mode);
   fprintf (txt, "cpu      %s\ncores    %d logical, online %s\n", h.cpu_model,
@@ -1281,14 +1535,6 @@ rod (const char *mode, int emit, const char *commit, int passes)
            ST_RUNS, dp_test_fails_ ? "FAILED" : "ok");
 
   const uint64_t t_start = jm_bench_now_ns ();
-  fprintf (txt,
-           "tail: the last item finished to the return; slept: share of runs "
-           "in which the\ncaller went to sleep (pool only)\n"
-           "%-12s %4s %4s %4s %6s %6s %5s %10s %10s %10s %9s %7s %8s %8s "
-           "%5s %s\n",
-           "primitive", "pass", "T", "n", "W_us", "gap_us", "runs", "least_us",
-           "median_us", "p99_us", "ovhd_us", "speedup", "cpu/wall", "tail_us",
-           "slept", "flags");
   /* Pass by pass over the whole grid, so a cell's repeats lie minutes
      apart and each has a pool of its own. */
   for (int q_gi = 0; q_gi < g.passes * g.ngaps; q_gi++)
@@ -1309,60 +1555,60 @@ rod (const char *mode, int emit, const char *commit, int passes)
             if (dup)
               continue;
             for (int wi = 0; wi < g.nws; wi++)
-              {
-                /* the serial cell of this (n, W, gap), measured once */
-                int si = -1;
-                for (int q = 0; q < nc; q++)
-                  if (cells[q].prim == P_SERIAL && cells[q].pass == pass
-                      && cells[q].n == n && cells[q].w_us == g.ws[wi]
-                      && cells[q].gap_us == g.gaps[gi])
-                    si = q;
-                if (si < 0)
-                  {
-                    cells[nc] = run_cell (&g, &cal, &c, P_SERIAL, NULL, 1, n,
-                                          g.ws[wi], g.gaps[gi]);
-                    cells[nc].pass    = pass;
-                    cells[nc].speedup = 1.0;
-                    /* What a run burned beyond its own wall time is the
-                       measuring loop: the gap's sleep and the sum. */
-                    cells[nc].loop_cpu_us
-                        = cells[nc].cpu_per_run_us - cells[nc].mean_us;
-                    cpu_settle (&cells[nc], cells[nc].loop_cpu_us);
-                    si = nc++;
-                  }
-                for (int p = P_PFOR; p <= P_POOL; p++)
-                  {
-                    cells[nc]      = run_cell (&g, &cal, &c, p, pool, T, n,
-                                               g.ws[wi], g.gaps[gi]);
-                    cells[nc].pass = pass;
-                    cells[nc].speedup
-                        = cells[si].median_us / cells[nc].median_us;
-                    cpu_settle (&cells[nc], cells[si].loop_cpu_us);
-                    nc++;
-                  }
-              }
+              run_point (&g, &c, pool, pass, T, n, g.ws[wi], g.gaps[gi],
+                         &fit[gi], cells, &nc, &ps[pass]);
           }
         dp_pool_destroy (pool);
       }
+  fprintf (txt,
+           "the work's rate, steps/us (least median most), by idle gap\n");
+  for (int q = 0; q < g.passes; q++)
+    {
+      fprintf (txt, "  pass %d: %d refits, %d points again, %d never held;", q,
+               ps[q].refits, ps[q].reruns, ps[q].unheld);
+      for (int gi = 0; gi < g.ngaps; gi++)
+        {
+          double r[3];
+          if (pass_rate (cells, nc, q, g.gaps[gi], r))
+            fprintf (txt, "  %u us: %.0f %.0f %.0f", g.gaps[gi], r[0], r[1],
+                     r[2]);
+        }
+      fprintf (txt, "\n");
+    }
+  fprintf (txt, "\nW_us: an item's work as the serial loop took it; nom_us: "
+                "as the grid asked\n");
+  fprintf (txt,
+           "tail: the last item finished to the return; slept: share of runs "
+           "in which the\ncaller went to sleep (pool only)\n"
+           "%-12s %4s %4s %4s %7s %6s %6s %5s %10s %10s %10s %9s %7s %8s %8s "
+           "%5s %s\n",
+           "primitive", "pass", "T", "n", "W_us", "nom_us", "gap_us", "runs",
+           "least_us", "median_us", "p99_us", "ovhd_us", "speedup", "cpu/wall",
+           "tail_us", "slept", "flags");
   for (int i = 0; i < nc; i++)
     {
       const cell_t *x = &cells[i];
       DP_CHECK_MSG (x->calls_ok, "a timed cell ran every item");
-      if (x->prim == P_SERIAL && x->w_us >= 10)
-        DP_CHECK_MSG (x->median_us > 0.5 * x->ideal_us,
-                      "a timed serial loop takes as long as its work");
-      fprintf (txt,
-               "%-12s %4d %4d %4zu %6g %6u %5d %10.2f %10.2f %10.2f %9.2f "
-               "%7.2f %8.2f ",
-               prim_name[x->prim], x->pass, x->threads, x->n, x->w_us,
-               x->gap_us, x->runs, x->least_us, x->median_us, x->p99_us,
-               x->overhead_us, x->speedup, x->cpu_over_wall);
+      DP_CHECK_MSG (!x->held || x->nom_us < FIT_FROM_US
+                        || !off_fit (x->w_us, x->nom_us),
+                    "a cell that says its work held is within the band");
+      /* Back to back only: after an idle gap a busy machine may never
+         settle, so there the flag is printed and not asserted. */
+      if (strcmp (mode, "check") == 0 && x->gap_us == 0)
+        DP_CHECK_MSG (x->held, "a back-to-back cell's work held its fit");
+      fprintf (
+          txt,
+          "%-12s %4d %4d %4zu %7.4g %6g %6u %5d %10.2f %10.2f %10.2f %9.2f "
+          "%7.2f %8.2f ",
+          prim_name[x->prim], x->pass, x->threads, x->n, x->w_us, x->nom_us,
+          x->gap_us, x->runs, x->least_us, x->median_us, x->p99_us,
+          x->overhead_us, x->speedup, x->cpu_over_wall);
       if (x->prim == P_POOL)
         fprintf (txt, "%8.2f %5.2f ", x->tail_us, x->slept);
       else
         fprintf (txt, "%8s %5s ", "-", "-");
-      fprintf (txt, "%s%s\n", x->unstable ? "UNSTABLE " : "",
-               x->calls_ok ? "" : "CALLS-MISSING");
+      fprintf (txt, "%s%s%s\n", x->unstable ? "UNSTABLE " : "",
+               x->held ? "" : "UNHELD ", x->calls_ok ? "" : "CALLS-MISSING");
     }
 
   /* wake latency: n = T, W = 100 us, hot and the longest gap */
@@ -1378,7 +1624,8 @@ rod (const char *mode, int emit, const char *commit, int passes)
       for (int gi = 0; gi < 2; gi++)
         for (int p = P_PFOR; p <= P_POOL && nw < 32; p++)
           {
-            wk[nw]          = run_wake (&g, &cal, &c, p, pool, T, gp[gi]);
+            wk[nw] = run_wake (&g, &fit[gi ? g.ngaps - 1 : 0], &c, p, pool, T,
+                               gp[gi]);
             const wake_t *w = &wk[nw++];
             fprintf (txt, "  %-12s T=%-3d gap %5u us:", prim_name[p], T,
                      gp[gi]);
@@ -1411,7 +1658,10 @@ rod (const char *mode, int emit, const char *commit, int passes)
       nl++;
     }
 
-  print_unstable (txt, cells, nc, &g);
+  print_flagged (txt, cells, nc, &g, is_unstable,
+                 "unstable cells (p99 > 5x median)");
+  print_flagged (txt, cells, nc, &g, is_unheld,
+                 "cells whose work never settled, in no break-even");
 
   /* break-even */
   be_t be[64];
@@ -1435,15 +1685,16 @@ rod (const char *mode, int emit, const char *commit, int passes)
           if (b->share_us < 0)
             fprintf (txt, "never within the grid");
           else if (b->below_share_us < 0)
-            fprintf (txt, "at most %g us (%.2fx)", b->share_us, b->at_speedup);
+            fprintf (txt, "at most %.4g us (%.2fx)", b->share_us,
+                     b->at_speedup);
           else
-            fprintf (txt, "%g to %g us (%.2fx, %.2fx)", b->below_share_us,
+            fprintf (txt, "%.4g to %.4g us (%.2fx, %.2fx)", b->below_share_us,
                      b->share_us, b->below_speedup, b->at_speedup);
           for (int q = 0; g.passes > 1 && q < g.passes; q++)
             if (b->by_pass[q] < 0)
               fprintf (txt, "%s never", q ? "," : " ;");
             else
-              fprintf (txt, "%s %g", q ? "," : " ;", b->by_pass[q]);
+              fprintf (txt, "%s %.4g", q ? "," : " ;", b->by_pass[q]);
           fprintf (txt, "\n");
         }
 
@@ -1452,8 +1703,8 @@ rod (const char *mode, int emit, const char *commit, int passes)
   if (emit && strcmp (mode, "check") == 0)
     write_blocks (&cal, st, nst, cells, nc);
   else if (emit)
-    write_json (stdout, commit, &h, &g, &cal, st, nst, cells, nc, wk, nw, lf,
-                nl, be, nb, wall_s);
+    write_json (stdout, commit, &h, &g, &cal, ps, st, nst, cells, nc, wk, nw,
+                lf, nl, be, nb, wall_s);
   free (cells);
   free (samples);
   free (tails);

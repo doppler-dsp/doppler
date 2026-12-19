@@ -104,7 +104,10 @@ def characterise(d) -> None:
     R.md(
         "The chain is fitted to one microsecond at start, then timed at four "
         "lengths. A compiler that deleted the work would read zero here, and "
-        "every time below would be of nothing."
+        "every time below would be of nothing. A processor can change speed "
+        "after that, so the serial loop is timed again before and after every "
+        "cell: the chain is fitted again, or the cell measured again, when "
+        "the work is more than 10% off what was asked."
     )
     R.md()
     R.table(
@@ -120,20 +123,36 @@ def characterise(d) -> None:
     R.md()
     R.md(
         "Ten runs a cell, so these show the shape and settle nothing. *Work* "
-        "is per item, *idle* the pause before each run, and *speedup* the "
-        "serial loop's median over this one's. *Tail*, for the pool, runs "
+        "is what an item took the serial loop and *asked* what it was fitted "
+        "to; *held* is 1 if the two stayed within 10% before and after the "
+        "cell. *Idle* is the pause before each run, and *speedup* the "
+        "serial loop's median over this one's. That loop is listed as first "
+        "timed; a cell whose clock had moved used a later timing of it. "
+        "*Tail*, for the pool, runs "
         "from the last item finished to the return, and *slept* is the share "
         "of runs in which the caller went to sleep and had to be woken. A "
         "full measurement of your own machine is "
         "`validate_dp_parallel_rod --full`."
     )
     R.md()
+    # How often the serial loop is timed again varies from run to run, and a
+    # row that comes and goes would make the committed report stale.
+    rows, serial = [], set()
+    for r in d["cells"]:
+        key = (_int(r, "n"), r["work_nominal_us"], r["gap_us"])
+        if r["primitive"] == "serial":
+            if key in serial:
+                continue
+            serial.add(key)
+        rows.append(r)
     R.table(
         [
             "primitive",
             "threads",
             "n",
             "work (us)",
+            "asked (us)",
+            "held",
             "idle (us)",
             "least (us)",
             "median (us)",
@@ -146,7 +165,9 @@ def characterise(d) -> None:
                 f"`{r['primitive']}`",
                 f"{_int(r, 'threads')}",
                 f"{_int(r, 'n')}",
-                f"{r['work_us']:g}",
+                f"{r['work_us']:.2f}",
+                f"{r['work_nominal_us']:g}",
+                f"{_int(r, 'held')}",
                 f"{r['gap_us']:g}",
                 f"{r['least_us']:.2f}",
                 f"{r['median_us']:.2f}",
@@ -157,7 +178,7 @@ def characterise(d) -> None:
                     else ("—", "—")
                 ),
             ]
-            for r in d["cells"]
+            for r in rows
         ],
     )
     R.md()
@@ -265,6 +286,13 @@ def limits(d) -> None:
         ),
         f"the calibrated work takes its time within a factor of {BAND:g}",
         red="the work's loop is emptied",
+    )
+    hot = [r for r in d["cells"] if r["gap_us"] == 0]
+    R.limit(
+        bool(hot) and all(_int(r, "held") == 1 for r in hot),
+        "the work of every back-to-back cell kept within 10% of what it was "
+        "fitted to, refitted if the clock moved",
+        red="the fit is four times too large and never redone",
     )
     R.limit(
         bool(d["cells"]) and all(_int(r, "calls_ok") == 1 for r in d["cells"]),

@@ -2737,3 +2737,24 @@ name = "2-D FFT in place, complex float, 2,046 x 90"
 unit = "bin"
 definition = "Forward 2-D transform of a 2,046 x 90 complex float (cf32) grid by dp_fft2d_execute_inplace_cf32; one bin per input sample."
 samples = 1
+
+["c:dp_parallel::pool_run[n=2,threads=all]"]
+name = "Pool run, 2 items, every core"
+unit = "call"
+definition = "One dp_pool_run() of 2 tiny items (32 multiply-adds each) on a pool of every logical core of the machine that ran it, so one helper is enough: the time is the pool's own cost of a run, the helpers it does not need included. Not comparable across machines, since every core is a different count on each."
+domain = "call"
+count = 1
+
+["c:dp_parallel::pool_run[n=2,threads=2]"]
+name = "Pool run, 2 items, 2 threads"
+unit = "call"
+definition = "One dp_pool_run() of 2 tiny items (32 multiply-adds each) on a pool of 2, the caller and one helper, back to back. The items are so small that the caller can drain both before the helper it woke is running, and a pool that does not wait for that helper then times the caller winning the race, not a hand-off."
+domain = "call"
+count = 1
+
+["c:dp_parallel::pool_run[n=8,threads=8]"]
+name = "Pool run, 8 items, 8 threads"
+unit = "call"
+definition = "One dp_pool_run() of 8 tiny items (32 multiply-adds each) on a pool of 8, the caller and 7 helpers, each offered an item, back to back: the control a change to how a run wakes its helpers must not slow. As in the 2-thread row, the caller can drain every item before a helper is running, so this row can time that race too."
+domain = "call"
+count = 1

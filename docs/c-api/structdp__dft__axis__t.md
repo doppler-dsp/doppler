@@ -86,7 +86,7 @@ _One axis of the section: its centre, spacing and bin count._ [More...](#detaile
 ## Detailed Description
 
 
-Bin `m` (0 to `count - 1`) sits at `fc + (m - (count - 1) / 2) * df`. `count` is `R` for the rows and `C` for the columns. 
+Bin `m` (0 to `count - 1`) sits at `fc + (m - (count - 1) / 2.0) * df`. The division is real. An odd `count` puts a bin at `fc`; an even `count` puts none there, and its bins sit at half-odd offsets from `fc` (count 2: `fc - df/2` and `fc + df/2`). `count` is `R` for the rows and `C` for the columns. 
 
 
     

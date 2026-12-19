@@ -171,5 +171,8 @@ machine:
 
 `native/tests/test_dp_parallel.c` tests the contract, and runs under the
 thread sanitizer in `make test-tsan`.
+`native/tests/test_dp_parallel_faults.c` holds what an ordinary run cannot
+show, by counting and refusing the thread calls: how many helpers are
+created, joined and signaled, and that a refused one loses no work.
 `native/tests/test_dp_cpu_count.c` tests the processor count, and
 `native/tests/test_dp_thread_sleep.c` the sleep.

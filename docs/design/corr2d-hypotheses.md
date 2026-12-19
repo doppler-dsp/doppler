@@ -242,10 +242,11 @@ What the run shows:
     harness's mix makes $L$. The bank's row stage dispatches once for all
     fractions.
 1. **Dispatch once per carrier, never once per map.** A `dp_pool_run` wakes
-    every helper and waits for each, whatever the work
+    one helper for each item past the first, up to the pool, and waits for
+    each that started
     ([#2696](https://github.com/doppler-dsp/doppler/issues/2696)). Its cost
-    therefore grows with the pool, and at these map sizes it is larger than
-    the work of most stages. That is why the shipped full pipeline, at two
+    still grows with the pool, and at these map sizes it is larger than the
+    work of most stages. That is why the shipped full pipeline, at two
     dispatches per map, is slower on every pool than on one thread. The
     ordered pipelines' slow-time stage dispatches once per carrier, with the
     rates split across workers and innermost in the tile loop. Each

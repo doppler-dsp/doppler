@@ -584,6 +584,7 @@
 
 ## j
 
+* **joined** ([**dp\_pool**](structdp__pool.md))
 * **json\_why** ([**wfm\_surface\_exclusive\_t**](structwfm__surface__exclusive__t.md))
 * **json** ([**wfm\_surface\_row\_t**](structwfm__surface__row__t.md))
 * **json\_bool** ([**wfm\_surface\_row\_t**](structwfm__surface__row__t.md))
@@ -1363,6 +1364,7 @@
 * **wrap\_pending** ([**dp\_dll\_state\_t**](structdp__dll__state__t.md))
 * **work** ([**dp\_fft2d\_state\_t**](structdp__fft2d__state__t.md), [**dp\_pool**](structdp__pool.md))
 * **wake** ([**dp\_pool**](structdp__pool.md))
+* **want** ([**dp\_pool**](structdp__pool.md))
 * **w** ([**dp\_psd\_kernel\_t**](structdp__psd__kernel__t.md))
 * **wtype** ([**dp\_wfm\_synth\_state\_t**](structdp__wfm__synth__state__t.md))
 * **worst\_spur\_dbc** ([**tone\_meas\_t**](structtone__meas__t.md))

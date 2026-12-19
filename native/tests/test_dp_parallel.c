@@ -9,6 +9,7 @@
 #include "dp_test.h"
 #include <stdatomic.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 typedef struct
@@ -92,6 +93,102 @@ run_and_check (const char *what, dp_pool_t *pool, int use_pool,
   return peak;
 }
 
+/* ── a run wakes only the helpers it can use ──────────────────────────────
+ * On a pool of 8 (7 helpers), whatever the runner's core count: a run of n
+ * items uses at most min(n - 1, 7) helpers, counted by the pool itself
+ * (joined) and by the distinct threads that ran a body; every index is
+ * called once; and no body is still running, or starts, once the run has
+ * returned (the sentinel), across runs alternating small and large n. */
+static _Thread_local char tl_tag; /* its address names the thread */
+
+typedef struct
+{
+  atomic_int  calls[64];
+  const void *who[64];
+  atomic_int  nwho;
+  atomic_int  open; /* 1 while dp_pool_run() has not returned */
+  atomic_int  late; /* bodies that ran with open == 0          */
+} wake_t;
+
+static dp_mutex_t who_mu; /* guards a run's who[] and nwho */
+
+static void
+wake_body (size_t i, void *ctx)
+{
+  wake_t *w = (wake_t *)ctx;
+  if (!atomic_load (&w->open))
+    atomic_fetch_add (&w->late, 1);
+  uint64_t x = (uint64_t)i + 1u;
+  for (int k = 0; k < 2000; k++) /* long enough for helpers to take items */
+    (void)dp_xs64 (&x);
+  const void *me = &tl_tag;
+  dp_mutex_lock (&who_mu);
+  int seen = 0;
+  for (int k = 0; k < atomic_load (&w->nwho); k++)
+    if (w->who[k] == me)
+      seen = 1;
+  if (!seen)
+    w->who[atomic_fetch_add (&w->nwho, 1)] = me;
+  dp_mutex_unlock (&who_mu);
+  atomic_fetch_add (&w->calls[i], 1);
+  if (!atomic_load (&w->open))
+    atomic_fetch_add (&w->late, 1);
+}
+
+/* One run of n on p, checked; returns 0 when every check held. */
+static int
+wake_run (dp_pool_t *p, size_t n)
+{
+  static wake_t w;
+  memset (&w, 0, sizeof w);
+  atomic_store (&w.open, 1);
+  dp_pool_run (p, n, wake_body, &w);
+  atomic_store (&w.open, 0);
+  const int use = (size_t)p->helpers < n - 1 ? p->helpers : (int)(n - 1);
+  int       bad = 0;
+  for (size_t i = 0; i < n; i++)
+    bad += atomic_load (&w.calls[i]) != 1;
+  bad += p->joined > use;
+  bad += atomic_load (&w.nwho) > use + 1;
+  bad += atomic_load (&w.late) != 0;
+  return bad;
+}
+
+static int
+test_wake_needed (void)
+{
+  dp_mutex_init (&who_mu);
+  dp_pool_t *p = dp_pool_create (8);
+  DP_REQUIRE (p != NULL);
+  if (dp_pool_threads (p) != 8)
+    {
+      printf ("  SKIP wake tests: the box granted %d of 8 pool threads\n",
+              dp_pool_threads (p));
+      dp_pool_destroy (p);
+      return 0;
+    }
+  static const size_t ns[] = { 2, 3, 5, 7, 8, 12, 40 };
+  int                 bad  = 0;
+  for (size_t k = 0; k < sizeof ns / sizeof *ns; k++)
+    bad += wake_run (p, ns[k]);
+  DP_CHECK_MSG (bad == 0, "a run of n uses at most min(n - 1, helpers) "
+                          "helpers, each index once");
+  /* runs back to back, small and large: the slot count alone separates
+     them (no generation counter).  A helper may take two slots of one run,
+     so the checks are on slots (joined) and distinct threads, never on
+     each helper joining once. */
+  int alt = 0;
+  for (int r = 0; r < 1000; r++)
+    alt += wake_run (p, (r & 1) ? 12 : 2);
+  DP_CHECK_MSG (alt == 0, "1000 runs alternating n = 2 and n = 12: each "
+                          "index once, no helper over the count, no body "
+                          "after the run returned");
+  (void)wake_run (p, 2);
+  dp_pool_destroy (p); /* parked helpers never woken still exit, or hang */
+  dp_mutex_destroy (&who_mu);
+  return 0;
+}
+
 int
 main (void)
 {
@@ -152,6 +249,8 @@ main (void)
   (void)run_and_check ("pool auto: once each, bit-identical", pa, 1, 0, n,
                        ref);
   dp_pool_destroy (pa);
+
+  DP_CHECK (test_wake_needed () == 0);
 
   free (ref);
   DP_TEST_END ("test_dp_parallel");

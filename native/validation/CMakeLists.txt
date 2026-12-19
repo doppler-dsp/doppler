@@ -1082,6 +1082,22 @@ dp_gnu_compile_options(validate_corr2d_hypothesis_order PRIVATE -O3 -funroll-loo
 add_test(NAME validate_corr2d_hypothesis_order
          COMMAND validate_corr2d_hypothesis_order --check)
 
+# dp_parallel_rod measures what dp_parallel_for() and dp_pool_run() cost and
+# buy on the machine it runs on (docs/design/dp-parallel.md): overhead, wake
+# latency, lifecycle and the break-even work per share. CTest runs --check:
+# the structure, the calibration and a few cells, with no timing asserted.
+# native/tests for dp_test.h, native/benchmarks for jm_bench.h's clock.
+add_executable(validate_dp_parallel_rod
+               ${CMAKE_CURRENT_SOURCE_DIR}/dp_parallel_rod.c)
+target_include_directories(validate_dp_parallel_rod
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/tests
+                                   ${CMAKE_SOURCE_DIR}/native/benchmarks)
+target_link_libraries(validate_dp_parallel_rod PRIVATE Threads::Threads ${DP_MATH_LIBRARY})
+dp_gnu_compile_options(validate_dp_parallel_rod PRIVATE -O3)
+add_test(NAME validate_dp_parallel_rod
+         COMMAND validate_dp_parallel_rod --check)
+
 # The OFDM modulator's float32 error per transform length (ofdm.md section 7,
 # "the float32 error budget"). Links native/tests for dp_rng_test.h and
 # dp_test.h; ctest runs the --check subset (N = 64 and 704, each against its

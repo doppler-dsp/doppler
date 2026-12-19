@@ -105,10 +105,16 @@ def main(argv: list[str] | None = None) -> int:
         help="scan one message file (the commit-msg hook's argument) "
         "instead of the branch's commits",
     )
+    ap.add_argument(
+        "--tailscale-cmd",
+        default="tailscale",
+        help="the tailscale command to ask for peer names; a test names a "
+        "binary that does not exist, so the source is absent",
+    )
     args = ap.parse_args(argv)
 
     cwd = pathlib.Path(args.repo)
-    names = br.machine_names(repo=cwd)
+    names = br.machine_names(repo=cwd, tailscale_cmd=args.tailscale_cmd)
     problems: list[str] = []
 
     if args.message:

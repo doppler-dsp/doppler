@@ -610,6 +610,36 @@ NOINLINE static int PF_NAME(passg) (size_t ido, size_t ip, size_t l1,
 #undef CX2
 #undef CX
 
+/* doppler: the body of upstream's loop over the factors, for factor k1.
+ * It is text and not a function because Clang does not inline one this
+ * size, and the call cost more than the loop it replaced. */
+#define PF_ONE_PASS \
+  size_t ip=plan->fct[k1].fct; \
+  size_t l2=ip*l1; \
+  size_t ido = len/l2; \
+  if     (ip==4) \
+    sign>0 ? PF_NAME(pass4b) (ido, l1, p1, p2, plan->fct[k1].tw) \
+           : PF_NAME(pass4f) (ido, l1, p1, p2, plan->fct[k1].tw); \
+  else if(ip==2) \
+    sign>0 ? PF_NAME(pass2b) (ido, l1, p1, p2, plan->fct[k1].tw) \
+           : PF_NAME(pass2f) (ido, l1, p1, p2, plan->fct[k1].tw); \
+  else if(ip==3) \
+    sign>0 ? PF_NAME(pass3b) (ido, l1, p1, p2, plan->fct[k1].tw) \
+           : PF_NAME(pass3f) (ido, l1, p1, p2, plan->fct[k1].tw); \
+  else if(ip==5) \
+    sign>0 ? PF_NAME(pass5b) (ido, l1, p1, p2, plan->fct[k1].tw) \
+           : PF_NAME(pass5f) (ido, l1, p1, p2, plan->fct[k1].tw); \
+  else if(ip==7)  PF_NAME(pass7) (ido, l1, p1, p2, plan->fct[k1].tw, sign); \
+  else if(ip==11) PF_NAME(pass11)(ido, l1, p1, p2, plan->fct[k1].tw, sign); \
+  else \
+    { \
+    if (PF_NAME(passg)(ido, ip, l1, p1, p2, plan->fct[k1].tw, plan->fct[k1].tws, plan->wal, sign)) \
+      return -1; \
+    SWAP(p1,p2,PF_C *); \
+    } \
+  SWAP(p1,p2,PF_C *); \
+  l1=l2;
+
 NOINLINE WARN_UNUSED_RESULT static int PF_NAME(pass_all)(PF_PLAN plan, PF_C c[], PF_S fct,
   const int sign)
   {
@@ -621,33 +651,18 @@ NOINLINE WARN_UNUSED_RESULT static int PF_NAME(pass_all)(PF_PLAN plan, PF_C c[],
   PF_C *ch = plan->scratch;
   PF_C *p1=c, *p2=ch;
 
-  for(size_t k1=0; k1<nf; k1++)
+  /* doppler: the first factor runs ahead of the loop, so it has branches of
+   * its own: in one loop, two unlike factors turn them over at every pass.
+   * Measured on a Snapdragon X2 Elite with GCC 15.2, where the one loop took
+   * 1.4 times as long at length 8; cause inside the processor not
+   * established. */
+  {
+  const size_t k1=0;
+  PF_ONE_PASS
+  }
+  for(size_t k1=1; k1<nf; k1++)
     {
-    size_t ip=plan->fct[k1].fct;
-    size_t l2=ip*l1;
-    size_t ido = len/l2;
-    if     (ip==4)
-      sign>0 ? PF_NAME(pass4b) (ido, l1, p1, p2, plan->fct[k1].tw)
-             : PF_NAME(pass4f) (ido, l1, p1, p2, plan->fct[k1].tw);
-    else if(ip==2)
-      sign>0 ? PF_NAME(pass2b) (ido, l1, p1, p2, plan->fct[k1].tw)
-             : PF_NAME(pass2f) (ido, l1, p1, p2, plan->fct[k1].tw);
-    else if(ip==3)
-      sign>0 ? PF_NAME(pass3b) (ido, l1, p1, p2, plan->fct[k1].tw)
-             : PF_NAME(pass3f) (ido, l1, p1, p2, plan->fct[k1].tw);
-    else if(ip==5)
-      sign>0 ? PF_NAME(pass5b) (ido, l1, p1, p2, plan->fct[k1].tw)
-             : PF_NAME(pass5f) (ido, l1, p1, p2, plan->fct[k1].tw);
-    else if(ip==7)  PF_NAME(pass7) (ido, l1, p1, p2, plan->fct[k1].tw, sign);
-    else if(ip==11) PF_NAME(pass11)(ido, l1, p1, p2, plan->fct[k1].tw, sign);
-    else
-      {
-      if (PF_NAME(passg)(ido, ip, l1, p1, p2, plan->fct[k1].tw, plan->fct[k1].tws, plan->wal, sign))
-        return -1;
-      SWAP(p1,p2,PF_C *);
-      }
-    SWAP(p1,p2,PF_C *);
-    l1=l2;
+    PF_ONE_PASS
     }
   if (p1!=c)
     {
@@ -669,6 +684,8 @@ NOINLINE WARN_UNUSED_RESULT static int PF_NAME(pass_all)(PF_PLAN plan, PF_C c[],
         }
   return 0;
   }
+
+#undef PF_ONE_PASS
 
 #undef PMSIGNC
 #undef A_EQ_B_MUL_C

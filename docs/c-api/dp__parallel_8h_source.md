@@ -15,12 +15,22 @@
 #include "doppler/clib_common.h" /* dp_mallocn / dp_xmallocn / dp_xcalloc */
 #include "doppler/dp_thread.h"
 #include <stddef.h>
+#include <stdint.h>
 #include <stdlib.h>
 
 typedef struct dp_pool dp_pool_t;
 
 #ifndef __cplusplus
 #include <stdatomic.h>
+
+static inline int
+dp_threads_resolve (int nthreads, size_t cap)
+{
+  int nt = nthreads > 0 ? nthreads : dp_cpu_count ();
+  if ((size_t)nt > cap)
+    nt = cap > 0 ? (int)cap : 1;
+  return nt;
+}
 
 typedef struct
 {
@@ -46,15 +56,7 @@ dp_parallel_for (size_t n, void (*body) (size_t, void *), void *ctx,
   if (n == 0)
     return;
 
-  int nt = max_threads;
-  if (nt <= 0)
-    {
-      long online = dp_cpu_count ();
-      nt          = (online > 1) ? (int)online : 1;
-    }
-  if ((size_t)nt > n)
-    nt = (int)n;
-
+  const int nt = dp_threads_resolve (max_threads, n);
   if (nt <= 1) /* serial: single core, forced, or n == 1 */
     {
       for (size_t i = 0; i < n; i++)
@@ -146,12 +148,7 @@ DP_THREAD_FN (dp_pool_worker, arg)
 static inline dp_pool_t *
 dp_pool_create (int max_threads)
 {
-  int nt = max_threads;
-  if (nt <= 0)
-    {
-      long online = dp_cpu_count ();
-      nt          = (online > 1) ? (int)online : 1;
-    }
+  const int nt = dp_threads_resolve (max_threads, SIZE_MAX);
   /* Fixed sizes from a validated count: abort-on-OOM, no unwind path. */
   dp_pool_t *p = (dp_pool_t *)dp_xcalloc (1, sizeof *p);
   dp_mutex_init (&p->mu);

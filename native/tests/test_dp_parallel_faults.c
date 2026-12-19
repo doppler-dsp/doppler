@@ -294,9 +294,27 @@ test_caller_is_a_worker (void)
   dp_pool_destroy (p);
 }
 
+/* The one rule, at its edges: a cap of 0 and of 1, a request over and under
+   the cap, and "every processor" spelled 0 and negative. */
+static void
+test_resolve (void)
+{
+  const int cores = dp_cpu_count ();
+  DP_CHECK (dp_threads_resolve (1, SIZE_MAX) == 1);
+  DP_CHECK (dp_threads_resolve (5, SIZE_MAX) == 5);
+  DP_CHECK (dp_threads_resolve (8, 3) == 3);
+  DP_CHECK (dp_threads_resolve (2, 3) == 2);
+  DP_CHECK (dp_threads_resolve (4, 0) == 1);
+  DP_CHECK (dp_threads_resolve (0, 0) == 1);
+  DP_CHECK (dp_threads_resolve (0, SIZE_MAX) == cores);
+  DP_CHECK (dp_threads_resolve (-7, SIZE_MAX) == cores);
+  DP_CHECK (dp_threads_resolve (-7, 1) == 1);
+}
+
 int
 main (void)
 {
+  test_resolve ();
   test_parallel_for ();
   test_pool ();
   test_caller_is_a_worker ();

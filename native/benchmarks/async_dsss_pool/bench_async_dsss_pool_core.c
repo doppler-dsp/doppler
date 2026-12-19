@@ -41,6 +41,15 @@
  * does not match its row's expectation is not steady state, and a row with
  * no steady pushes is refused.
  *
+ * The join rows time what the others exclude: one receiver on one thread
+ * takes one emitter from silence to tracking, fed one group at a time (16
+ * code periods, ASYNC_DSSS_POOL_PERIODS_PER_JOIN), and the row is the
+ * slowest of those pushes: the search's detection or the refine's estimate,
+ * whichever costs more. A stream stays on time while that push takes no
+ * longer than its samples last. Two sample rates, because the estimate's
+ * cost once depended on how the rate factored: at 10 MSa/s, 3,182 samples a
+ * period, it took 1.8 s (doppler#3785).
+ *
  * On one thread the ten-receiver row answers: a pool of N idle receivers
  * costs one search, or N (docs/design/async-dsss-receiver.md section 5). */
 #include "doppler/async_dsss_pool/async_dsss_pool_core.h"
@@ -191,21 +200,88 @@ air_src_next (air_src_t *a, float _Complex *x, size_t n)
   return dp_air_next (&a->air, x, n);
 }
 
+/* The pool a row runs: every receiver at the point, at fs_in. */
+static dp_async_dsss_pool_state_t *
+air_pool (const uint8_t *code, const air_pt_t *pt, double sym, double fs_in,
+          size_t rx, int threads)
+{
+  return dp_async_dsss_pool_create (
+      code, CODE_LEN, rx, pt->chip, sym, fs_in, 2, pt->cn0, 1e-3, 0.9,
+      pt->span_hz, 4, 8, 0, 0.5, 4, 14.0, 64, 8, false, 100000, pt->carrier_hz,
+      2.0, false, pt->code_only_s, pt->rate_hz_s, threads, true);
+}
+
+/* Joins timed per row, each a new pool on the same stream, and the longest
+   stream one may take. */
+#define JOIN_ITERS 10
+#define JOIN_MAX_S 4.0
+
+/* One join row: the slowest one-group push from the stream's first sample
+   to the push after which the receiver tracks, at fs_in. */
+static int
+bench_join (jm_bench_t *bench, const uint8_t *code, const air_pt_t *pt,
+            double sym, double fs_in, const char *name)
+{
+  const air_row_t w = { name, 1, 1, 1 };
+  double          times[JOIN_ITERS];
+  size_t          block    = 0;
+  double          joined_s = 0.0;
+  int             ok       = 1;
+  for (int it = 0; it < JOIN_ITERS && ok; it++)
+    {
+      air_src_t                   src = { 0 };
+      dp_async_dsss_pool_state_t *p   = air_pool (code, pt, sym, fs_in, 1, 1);
+      block                           = p ? p->group : 1;
+      float _Complex *x               = malloc (block * sizeof *x);
+      ok = p && x && air_src_init (&src, code, &w, pt, sym, fs_in, block);
+      int    tracks = 0;
+      double worst = 0.0, t = 0.0;
+      while (ok && !tracks && t < JOIN_MAX_S)
+        {
+          ok                = air_src_next (&src, x, block);
+          const uint64_t t0 = jm_bench_now_ns ();
+          (void)dp_async_dsss_pool_push (p, x, block);
+          const uint64_t t1  = jm_bench_now_ns ();
+          const double   sec = jm_bench_elapsed_sec (t0, t1);
+          worst              = sec > worst ? sec : worst;
+          t += (double)block / fs_in;
+          tracks = air_holds (p, &w, pt, t) >= 0;
+        }
+      ok        = ok && tracks;
+      times[it] = worst;
+      joined_s  = t;
+      dp_async_dsss_pool_destroy (p);
+      air_src_free (&src);
+      free (x);
+    }
+  if (!ok)
+    {
+      (void)fprintf (stderr,
+                     "bench_async_dsss_pool[%s]: the receiver did not take "
+                     "the emitter in %.0f s\n",
+                     name, JOIN_MAX_S);
+      return 0;
+    }
+  jm_bench_add_unit (bench, name, times, JOIN_ITERS, block, JM_BENCH_SAMPLE);
+  const double sec = min_sec (times, JOIN_ITERS);
+  printf ("  %-42s slowest push %8.2f ms of %.2f ms of samples, tracking "
+          "at %.2f s\n",
+          name, sec * 1e3, (double)block / fs_in * 1e3, joined_s);
+  return 1;
+}
+
 static int
 bench_on_air (jm_bench_t *bench, const uint8_t *code, const air_pt_t *pt,
               double sym, const air_row_t *rows, int n_rows)
 {
-  const double fs_in = 11e6, chip = pt->chip, cn0 = pt->cn0;
+  const double fs_in = 11e6, chip = pt->chip;
   int          ok = 1;
   for (int r = 0; r < n_rows && ok; r++)
     {
       const air_row_t            *w   = &rows[r];
       air_src_t                   src = { 0 };
-      dp_async_dsss_pool_state_t *p   = dp_async_dsss_pool_create (
-          code, CODE_LEN, w->rx, chip, sym, fs_in, 2, cn0, 1e-3, 0.9,
-          pt->span_hz, 4, 8, 0, 0.5, 4, 14.0, 64, 8, false, 100000,
-          pt->carrier_hz, 2.0, false, pt->code_only_s, pt->rate_hz_s,
-          w->threads, true);
+      dp_async_dsss_pool_state_t *p
+          = air_pool (code, pt, sym, fs_in, w->rx, w->threads);
       /* One push: the pool's own dwell, D code periods at 11 MSa/s. */
       const size_t periods = p ? dp_async_dsss_pool_get_coherent_bins (p) : 1;
       const size_t block
@@ -361,6 +437,12 @@ main (void)
               "11 MSa/s in, 4 dB Es/N0, 9 emitters, 10 receivers ===\n",
               fcs[i] / 1e9, sp.chip / 1e6);
       if (!bench_on_air (&_bench, code, &sp, sym, spec_rows[i], 5))
+        return 1;
+      if (i == 0
+          && (!bench_join (&_bench, code, &sp, sym, 11e6,
+                           "join[415.1,2.2GHz,11MSa/s,threads=1]")
+              || !bench_join (&_bench, code, &sp, sym, 10e6,
+                              "join[415.1,2.2GHz,10MSa/s,threads=1]")))
         return 1;
     }
   jm_bench_write_json (&_bench, "async_dsss_pool");

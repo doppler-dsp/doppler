@@ -52,7 +52,6 @@ doppler/jm_simd.h::JM_ZERO_F32
 doppler/mpsk_receiver/mpsk_receiver_core.h::dp_mpsk_receiver_create
 doppler/mpsk_receiver/mpsk_receiver_core.h::dp_mpsk_receiver_create#1
 doppler/pn/pn_core.h::pn_mls_poly
-doppler/ppe/ppe_core.h::dp_ppe_create
 doppler/q15_mac.h::hsum_epi32_i64
 doppler/RateConverter/RateConverter_core.h::dp_RateConverter_convert
 doppler/RateConverter/RateConverter_core.h::dp_RateConverter_create

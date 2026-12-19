@@ -1466,7 +1466,10 @@ size_t dp_dll_lookback_segments (
 
 
 
-Ports the coupled-despreader prototype's `async_lookback_windows()` verbatim (itself ported from the reference design's `asynchronous_correlation_loss`): derives an ideal segment size from `max_error_db`, then snaps to the nearest exact divisor of `tsamps` so `tsamps/segment_size` is always an integer count (ties broken toward the smaller/earlier divisor, matching `numpy.argmin`'s own first-occurrence convention). This project found hand-picked `segments`/`windows` values go stale silently (a `WINDOWS=62` constant was carried for a long time implying an unexamined ~0.07-0.1dB loss tolerance, ~5-7x tighter than this formula's own validated 0.5dB default) — this function is the canonical, derived replacement.
+The look-back window starts on a partial's edge, so a data transition can cost it up to one partial of the period, `1/segments` of the correlation power. The count is the fewest partials that keep that loss within `max_error_db:` `ceil(1 / (1 - 10^(-max_error_db / 10)))`, 10 at 0.5 dB (0.46 dB lost at worst).
+
+
+It depends on the tolerance alone, not on how `tsamps` factors. The partials need not be equal, or whole, numbers of samples: each closes when the code phase crosses the next `sf / segments` chips, so at 3,182 samples a period ten partials hold 318 or 319. A count that had to divide the period gave a prime one 3,023 partials of one sample (doppler#3785).
 
 
 
@@ -1474,14 +1477,19 @@ Ports the coupled-despreader prototype's `async_lookback_windows()` verbatim (it
 **Parameters:**
 
 
-* `tsamps` One code period, in samples (`code_len * sps`). 
-* `max_error_db` Maximum tolerable correlation-power loss from splitting the epoch into this many segments (dB, &gt; 0); 0.5 is this project's own validated default. 
+* `tsamps` One code period, in samples (`code_len * sps`): the count's ceiling, since a partial holds at least one. 
+* `max_error_db` Maximum tolerable correlation-power loss from splitting the epoch into this many segments (dB, &gt; 0); 0.5 is this project's own validated default. A tolerance finer than one sample gives `tsamps`. 
 
 
 
 **Returns:**
 
-Segment count in `[1, tsamps]` that evenly divides `tsamps` (1 if `tsamps` == 0). 
+Segment count in `[1, tsamps]` (1 if `tsamps` == 0). 
+```C++
+size_t even  = dp_dll_lookback_segments (3500, 0.5); // 10
+size_t prime = dp_dll_lookback_segments (3023, 0.5); // 10
+```
+ 
 
 
 

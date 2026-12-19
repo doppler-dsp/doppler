@@ -3186,25 +3186,33 @@ main (void)
     free (code);
   }
 
-  /* dp_dll_lookback_segments(): ports despreader_coupled.py's
-   * async_lookback_windows() -- the known reference value it derives at
-   * this project's own validated point (tsamps=2046, max_error_db=0.5
-   * -> windows=11). */
+  /* dp_dll_lookback_segments(): the fewest partials whose share of the
+     period is within the tolerance, whatever the period's length. Both
+     sides of the rule: the count meets the tolerance, one fewer does not.
+     2,046 and 3,500 have small divisors near the old count, 3,182 is
+     2 x 37 x 43 (the divisor rule gave 37 a pair-summed K could not use),
+     3,023 and 3,659 are prime. Sabotage: the divisor rule back -> 2,046,
+     3,182 and both primes red; floor for ceil -> red on the tolerance. */
   {
-    DP_CHECK (dp_dll_lookback_segments (2046, 0.5) == 11);
-    /* tsamps==0 is a degenerate guard, not a real caller input. */
+    const size_t periods[] = { 2046, 3500, 2750, 3182, 3023, 3659, 1000003 };
+    const double tol[]     = { 0.1, 0.5, 1.0, 2.0, 3.0 };
+    const size_t want[]    = { 44, 10, 5, 3, 3 };
+    for (size_t e = 0; e < sizeof tol / sizeof *tol; e++)
+      for (size_t i = 0; i < sizeof periods / sizeof *periods; i++)
+        {
+          const size_t n = dp_dll_lookback_segments (periods[i], tol[e]);
+          DP_CHECK (n == want[e]);
+          DP_CHECK (-10.0 * log10 (1.0 - 1.0 / (double)n) <= tol[e]);
+          DP_CHECK (-10.0 * log10 (1.0 - 1.0 / (double)(n - 1)) > tol[e]);
+        }
+    /* A tolerance that is 1/n itself is n, not n + 1. */
+    DP_CHECK (dp_dll_lookback_segments (3500, -10.0 * log10 (0.75)) == 4);
+    /* The ends: any loss allowed is one partial; a tolerance finer than a
+       sample, or none, is one sample each; no period is 1. */
+    DP_CHECK (dp_dll_lookback_segments (2046, 100.0) == 1);
+    DP_CHECK (dp_dll_lookback_segments (100, 0.01) == 100);
+    DP_CHECK (dp_dll_lookback_segments (2046, 0.0) == 2046);
     DP_CHECK (dp_dll_lookback_segments (0, 0.5) == 1);
-    /* Every returned segments count must evenly divide tsamps -- the
-     * whole point of the divisor-snapping step. */
-    size_t tsamps_probe[] = { 2046, 1024, 63 * 4, 31 * 2, 100 };
-    for (size_t i = 0; i < sizeof (tsamps_probe) / sizeof (tsamps_probe[0]);
-         i++)
-      {
-        size_t t = tsamps_probe[i];
-        size_t s = dp_dll_lookback_segments (t, 0.5);
-        DP_CHECK (s >= 1 && s <= t);
-        DP_CHECK (t % s == 0);
-      }
   }
 
   /* ---------------------------------------------------------------- *

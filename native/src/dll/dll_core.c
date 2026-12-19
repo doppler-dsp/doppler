@@ -579,23 +579,15 @@ dp_dll_lookback_segments (size_t tsamps, double max_error_db)
 {
   if (tsamps == 0)
     return 1;
-  double phase_resolution = 1.0 - pow (10.0, -max_error_db / 10.0);
-  double ideal            = ceil ((double)tsamps * phase_resolution);
-
-  size_t best_size = 1;
-  double best_dist = HUGE_VAL;
-  for (size_t i = 1; i <= tsamps; i++)
-    {
-      if (tsamps % i != 0)
-        continue;
-      double dist = fabs ((double)i - ideal);
-      if (dist < best_dist)
-        {
-          best_dist = dist;
-          best_size = i;
-        }
-    }
-  return tsamps / best_size;
+  /* One partial's share of the period: what the look-back may lose. A
+     tolerance of 0 or less (or NaN) allows no loss, so the split is the
+     finest there is, one sample each. */
+  const double share = 1.0 - pow (10.0, -max_error_db / 10.0);
+  if (!(share * (double)tsamps > 1.0))
+    return tsamps;
+  /* The slack keeps a share that is 1/n up to rounding at n. */
+  const double n = ceil (1.0 / share - 1e-9);
+  return n < (double)tsamps ? (size_t)n : tsamps;
 }
 
 int

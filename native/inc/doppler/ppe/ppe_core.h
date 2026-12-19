@@ -20,9 +20,14 @@
  * the spectral_core window / find_peaks free functions.
  *
  * @code
- * dp_ppe_state_t *p = dp_ppe_create(4096, 0.0);     // Doppler only (single FFT)
- * ppe_result_t e = dp_ppe_estimate(p, y, n);     // e.freq_norm, e.rate_norm
- * dp_ppe_destroy(p);
+ * float _Complex y[512];
+ * for (size_t m = 0; m < 512; m++)
+ *   y[m] = cexpf (2.0f * 3.14159265f * 0.1f * (float)m * I);
+ * dp_ppe_state_t *p = dp_ppe_create (512, 0.0); // Doppler only (single FFT)
+ * ppe_result_t    e = dp_ppe_estimate (p, y, 512);
+ * dp_ppe_destroy (p);
+ * if (fabs (e.freq_norm - 0.1) > 1e-4) // cycles a sample
+ *   return 1;
  * @endcode
  */
 #ifndef DP_PPE_CORE_H
@@ -75,6 +80,31 @@ extern "C"
     double        *rowpk;  /**< per-rate winning peak dB, n_rate.           */
     double        *rowfrq; /**< per-rate winning frequency, n_rate.         */
   } dp_ppe_state_t;
+
+  /**
+   * @brief The grid an estimator of this size searches, without building it.
+   *
+   * dp_ppe_create() sizes itself with this, so the two cannot differ. One
+   * dp_ppe_estimate() call runs `n_rate` transforms of `nfft` points, so
+   * `n_rate * nfft` is its cost, and a designer can weigh it before any
+   * memory is asked for.
+   *
+   * @param max_len   Maximum input sequence length (>= 4).
+   * @param max_rate  Chirp-rate search half-span (cycles/sample^2), >= 0.
+   * @param nfft      Receives the transform length, 4 * next_pow_two(max_len).
+   * @param n_rate    Receives the chirp-rate hypotheses: 1 at max_rate 0, else
+   *                  an odd count from 3 to 8193.
+   * @return DP_OK; DP_ERR_INVALID, with neither output written, for an
+   *         argument dp_ppe_create() refuses.
+   * @code
+   * size_t nfft, n_rate;
+   * if (dp_ppe_grid (512, 5e-5, &nfft, &n_rate) != DP_OK)
+   *   return 1;
+   * // nfft is 2048 and n_rate 53: 108,544 points an estimate
+   * @endcode
+   */
+  int dp_ppe_grid (size_t max_len, double max_rate, size_t *nfft,
+                   size_t *n_rate);
 
   /**
    * @brief Create a polynomial-phase estimator.

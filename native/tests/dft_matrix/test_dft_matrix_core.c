@@ -653,9 +653,11 @@ test_scratch_does_not_leak (void)
  * the oracle reduces its phase in long double, so it is the exact reference.
  *
  * This is a regression guard at a large argument. It does NOT detect a float
- * phase: sabotaging the argument to float leaves this test green, because the
- * oracle's bound scales with the sum of |x| and is far looser than the float
- * error. The double-phase claim is argued in the kernel's comment instead. */
+ * phase: the oracle's bound scales with the sum of |x| and is far looser than
+ * the float error. The phase lemma is measured by the certification harness,
+ * which reads the stored phasors back through dft_matrix_private.h and checks
+ * them against the exact phase (native/validation/dft_matrix_certify.c,
+ * phase). */
 static int
 test_large_phase_argument (void)
 {

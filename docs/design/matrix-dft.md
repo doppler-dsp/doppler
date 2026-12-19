@@ -47,8 +47,10 @@ FFT symbol (checked by grep at the time of writing; the gate below re-checks it)
 objects reference no pocketfft, pffft or fft2d symbol (such as `dp_fft2d_execute_cf32`) and include none of
 their headers" is a check: `scripts/check_dft_isolation.py`, run as
 `make lint-dft-isolation`, in `lint` (in `GATES_DEPS`, so it runs on every PR).
-It scans `native/src/dft/**` and `native/inc/doppler/dft/**` (the shipped
-code), for `#include` of `pocketfft`, `pffft`, `fft.h`, `fft2d` and for the
+It scans the shipped code: the module's own directories (`native/src/dft/**`,
+`native/inc/doppler/dft/**`) and each object's directories, which
+`modules/dft.toml` names (`native/src/<obj>/**`, `native/inc/doppler/<obj>/**`;
+for this object, `dft_matrix`), for `#include` of `pocketfft`, `pffft`, `fft.h`, `fft2d` and for the
 symbol patterns `dp_pocketfft_`, `dp_fft_`, `dp_fft2d_`, `pffft_`. Tests and
 benches are outside the scan, because the FFT cross-check lives there by
 design. It is proven by sabotage in `make test`: a scratch copy with one
@@ -93,7 +95,7 @@ one length-`L` phasor and never a new kernel.
 
 **How `a[n]` is generated (decision 5c).** The object computes each phasor as
 `cos` and `sin` of `2 pi frac(fc n)` in double: one `sincos` per sample, with
-the reduction to `[0, 1)` cycles before the trigonometric call. The NCO path
+the reduction to `[-1/2, 1/2]` cycles before the trigonometric call. The NCO path
 was not built, so no bound is claimed for it. Its phase error is the phase
 lemma below with no word quantization. Retune is on the hot path (one per
 candidate), and its cost is measured in the bench, not assumed.
@@ -225,7 +227,11 @@ two results:
     constant and three products, so the relative error is at most `4u` and
     `|theta_computed - theta_exact| <= 4u |theta|`. At `|d df n| <= 2^20` cycles
     that is under `3e-9` rad.
-- **Phasor** (`cyc = fc n`, then `frac = cyc - floor(cyc)`, then `theta = 2 pi   frac`): the product gives `u |fc| n` cycles of error; the reduction is exact;
+- **Phasor** (`cyc = fc n`, then `frac = cyc - rint(cyc)`, then
+    `theta = 2 pi frac`): the product gives `u |fc| n` cycles of error; the
+    reduction is exact (`cyc` and `rint(cyc)` are within half a cycle, so the
+    difference is `cyc` itself or exact by Sterbenz's lemma; `cyc - floor(cyc)`
+    was not, for `-1/2 < cyc < 0`);
     the `2 pi` multiply adds two roundings. So
     `|theta_computed - theta_exact| <= 2 pi u (|fc| n + 2)` rad.
 

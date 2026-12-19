@@ -12,8 +12,12 @@
  * at create, not per call); the spacing sweep is run anyway so the table shows
  * that, rather than assuming it.
  *
- * Usage: bench_refine <Ly> <Lx> <build-label>
+ * Usage: bench_refine <Ly> <Lx> <build-label> [pad]
  * Output: CSV rows on stdout, one per (route, K, spacing).
+ *
+ * Not built by CMake and not run by CI: it is the source of the aarch64
+ * timings in docs/guide/matrix-dft.md ("Crossover"), kept so they can be
+ * re-run. Build it against a built tree's libraries by hand.
  */
 #include "../jm_bench.h"
 #include <complex.h>

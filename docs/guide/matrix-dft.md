@@ -49,9 +49,11 @@ rows the slow-axis bins. Reshape it to `(R, C)` to read it that way.
     is refused, because the rows would overlap.
 - **The sign.** The default `-1` is the forward transform. `+1` is the inverse.
 
-A refused call raises `ValueError` and writes nothing. The three causes are a
-short input, a stride that is not 0 or at least Lx, and a row extent that
-overflows; the message names all four.
+A refused call raises `ValueError` and writes nothing. From Python there are
+three causes: a short input, a stride that is not 0 or at least Lx, and a row
+extent that overflows. The message lists the C contract's four conditions; the
+fourth, an output too short, cannot happen here because the binding sizes the
+output itself.
 
 ## Coarse detect, then refine
 
@@ -88,8 +90,9 @@ tool for many on-grid ones. Where the line falls, measured:
     native build. This is the x86 table's reading.
 - **Fine spacing costs nothing extra.** The matrix DFT's time does not depend on
     its spacing, so a fine look is as cheap as a coarse one.
-- **On aarch64 (native, one pass, 2026-12-19)**, the timing harness at commit
-    3d297abb1, which is not in CI: at 128 x 256 the matrix DFT and the 17-column band
+- **On aarch64 (native, one pass, 2026-12-19)**, the timing harness
+    `native/benchmarks/dft_matrix/bench_refine.c`, which CMake does not build
+    and CI does not run: at 128 x 256 the matrix DFT and the 17-column band
     cost 107.7 and 106.2 µs at K = 64; at 512 x 512, 874 and 867 µs. So the crossover
     is at 64 itself. Against the coarse FFT2D at pad 2 the matrix DFT is faster at
     every K from 4 to 64; at 512 x 512, K = 64 it takes 874 µs against 3,345 µs.

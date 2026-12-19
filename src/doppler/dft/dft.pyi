@@ -78,10 +78,13 @@ class MatrixDFT:
         each execute overwrites the scratch it reads, so a reset would only
         spend a memset. Nothing here changes what a blob records.
 
-        >>> from doppler.dft import MatrixDFT >>> m = MatrixDFT(ly=2, lx=4,
-        fc_rows=0.1, df_rows=0.5, count_rows=1, ... fc_cols=0.2, df_cols=0.25,
-        count_cols=1) >>> m.retune(0.3, 0.4) >>> m.reset() # the centres stay
-        at 0.3 and 0.4; only the scratch is cleared
+        >>> import numpy as np >>> from doppler.dft import MatrixDFT >>> m =
+        MatrixDFT(ly=2, lx=4, fc_rows=0.1, df_rows=0.5, count_rows=1, ...
+        fc_cols=0.2, df_cols=0.25, count_cols=1) >>> x = np.arange(8,
+        dtype=np.complex64) >>> at_create = m.execute(x) >>> m.retune(0.3, 0.4)
+        >>> bool((m.execute(x) == at_create).all()) # moved to 0.3 and 0.4
+        False >>> m.reset() # back to 0.1 and 0.2; the scratch is left as it is
+        >>> bool((m.execute(x) == at_create).all()) True
 
         """
 

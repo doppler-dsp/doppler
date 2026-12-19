@@ -1271,9 +1271,9 @@ add_test(NAME test_dp_simd COMMAND test_dp_simd)
 
 # dp_dot_rows_f32's cost per call over the bin counts the matrix DFT uses.
 # Built, not run by ctest: the bench is a measurement, not a check.
-add_executable(bench_dp_simd native/benchmarks/dp_simd/bench_dp_simd.c)
-target_link_libraries(bench_dp_simd PRIVATE ${DP_MATH_LIBRARY})
-target_include_directories(bench_dp_simd
+add_executable(bench_dp_simd_core native/benchmarks/dp_simd/bench_dp_simd_core.c)
+target_link_libraries(bench_dp_simd_core PRIVATE ${DP_MATH_LIBRARY})
+target_include_directories(bench_dp_simd_core
                            PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
                                    ${CMAKE_SOURCE_DIR}/native/benchmarks)
 

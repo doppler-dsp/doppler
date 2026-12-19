@@ -1,5 +1,5 @@
-/* bench_dp_simd.c -- what one call of dp_dot_rows_f32 costs, per call, for
- * the bin counts a matrix DFT would use.
+/* bench_dp_simd_core.c -- what one call of dp_dot_rows_f32 costs, per call,
+ * for the bin counts a matrix DFT would use.
  *
  * One call takes a split-complex vector of length L and C real kernel rows,
  * and returns 2C real dot products: each row against the real part and the

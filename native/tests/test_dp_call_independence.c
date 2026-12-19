@@ -77,23 +77,23 @@ gain_set_state (void *o, const void *blob)
 typedef struct
 {
   float _Complex prev;
-} delay_t;
+} lagline_t;
 
 static void *
-delay_create (void *arg)
+lagline_create (void *arg)
 {
   (void)arg;
-  return calloc (1, sizeof (delay_t));
+  return calloc (1, sizeof (lagline_t));
 }
 
 static size_t
-delay_process (void *o, const void *in, size_t n, void *out, size_t cap)
+lagline_process (void *o, const void *in, size_t n, void *out, size_t cap)
 {
   if (n > cap)
     return 0;
   const float _Complex *x = in;
   float _Complex       *y = out;
-  delay_t              *d = o;
+  lagline_t            *d = o;
   for (size_t i = 0; i < n; i++)
     {
       y[i]    = x[i] + 0.5f * d->prev;
@@ -103,22 +103,22 @@ delay_process (void *o, const void *in, size_t n, void *out, size_t cap)
 }
 
 static size_t
-delay_state_bytes (const void *o)
+lagline_state_bytes (const void *o)
 {
   (void)o;
-  return sizeof (delay_t);
+  return sizeof (lagline_t);
 }
 
 static void
-delay_get_state (const void *o, void *blob)
+lagline_get_state (const void *o, void *blob)
 {
-  memcpy (blob, o, sizeof (delay_t));
+  memcpy (blob, o, sizeof (lagline_t));
 }
 
 static int
-delay_set_state (void *o, const void *blob)
+lagline_set_state (void *o, const void *blob)
 {
-  memcpy (o, blob, sizeof (delay_t));
+  memcpy (o, blob, sizeof (lagline_t));
   return 0;
 }
 
@@ -162,18 +162,18 @@ main (void)
 
   /* The streaming object must be red: call B on the object that ran call A
      carries A's last sample, which a fresh object does not have. */
-  dp_ci_spec_t delay = { .name        = "delay (negative control)",
-                         .create      = delay_create,
-                         .destroy     = free,
-                         .process     = delay_process,
-                         .in_size     = sizeof (float _Complex),
-                         .out_size    = sizeof (float _Complex),
-                         .out_cap     = L,
-                         .state_bytes = delay_state_bytes,
-                         .get_state   = delay_get_state,
-                         .set_state   = delay_set_state,
-                         .quiet       = 1 };
-  DP_CHECK_MSG (dp_call_independence (&delay, x, sizes, 3) > 0,
+  dp_ci_spec_t lagline = { .name        = "delay (negative control)",
+                           .create      = lagline_create,
+                           .destroy     = free,
+                           .process     = lagline_process,
+                           .in_size     = sizeof (float _Complex),
+                           .out_size    = sizeof (float _Complex),
+                           .out_cap     = L,
+                           .state_bytes = lagline_state_bytes,
+                           .get_state   = lagline_get_state,
+                           .set_state   = lagline_set_state,
+                           .quiet       = 1 };
+  DP_CHECK_MSG (dp_call_independence (&lagline, x, sizes, 3) > 0,
                 "a streaming object must fail call independence by itself");
 
   /* A silent object compares nothing, and that is a failure. */

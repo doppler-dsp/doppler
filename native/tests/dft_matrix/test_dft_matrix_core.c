@@ -6,6 +6,8 @@
  * long-double direct sum written here, not an FFT. The negative controls show
  * that the tolerance and the assertions can fail, so a green run is evidence.
  */
+#include "dft_matrix_oracle.h"
+#include "dp_chunk_inv.h"
 #include "dp_rng_test.h"
 #include "dp_state_test.h"
 #include "dp_test.h"
@@ -18,9 +20,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
-/* 2 pi, spelled out, as in the implementation. */
-#define TWO_PI_L 6.283185307179586476925286766559L
 
 /* Sentinel written past the output, to catch any write beyond max_out. */
 #define GUARD_VAL 1234.5f
@@ -38,56 +37,6 @@ fill_input (float _Complex *x, size_t n, uint32_t seed)
       const float re = (float)((int32_t)dp_xs32 (&s) >> 8) / (float)(1 << 23);
       const float im = (float)((int32_t)dp_xs32 (&s) >> 8) / (float)(1 << 23);
       x[i]           = re + I * im;
-    }
-}
-
-/** Centred offset of bin m on a count-bin axis: m - (count - 1) / 2. */
-static long double
-bin_offset (size_t m, size_t count)
-{
-  return (long double)m - (long double)(count - 1) / 2.0L;
-}
-
-/**
- * @brief Direct sum, Y[r][c] = sum_y sum_x exp(j s 2 pi (f_r y + g_c x)) X.
- *
- * The phase is reduced to [0, 1) cycles in long double before cos/sin, so
- * the oracle is accurate well below the float tolerance. `a` receives
- * sum |X|, the magnitude that sets the bound of each bin (decision 5).
- */
-static void
-oracle (const float _Complex *in, size_t in_stride, size_t ly, size_t lx,
-        double fcr, double dfr, size_t nr, double fcc, double dfc, size_t nc,
-        int sign, long double *yre, long double *yim, long double *a)
-{
-  for (size_t r = 0; r < nr; r++)
-    {
-      const long double fy
-          = (long double)fcr + bin_offset (r, nr) * (long double)dfr;
-      for (size_t c = 0; c < nc; c++)
-        {
-          const long double gx
-              = (long double)fcc + bin_offset (c, nc) * (long double)dfc;
-          long double sr = 0.0L, si = 0.0L, sa = 0.0L;
-          for (size_t y = 0; y < ly; y++)
-            for (size_t x = 0; x < lx; x++)
-              {
-                const float _Complex v = in[y * in_stride + x];
-                long double ph = fy * (long double)y + gx * (long double)x;
-                ph -= floorl (ph);
-                const long double th = TWO_PI_L * ph;
-                const long double cr = cosl (th);
-                const long double ci = (long double)sign * sinl (th);
-                const long double vr = crealf (v), vi = cimagf (v);
-                sr += vr * cr - vi * ci;
-                si += vr * ci + vi * cr;
-                sa += cabsf (v);
-              }
-          yre[r * nc + c] = sr;
-          yim[r * nc + c] = si;
-          if (a)
-            a[r * nc + c] = sa;
-        }
     }
 }
 
@@ -753,11 +702,134 @@ test_state_round_trip (void)
   return 0;
 }
 
+/* ── claim: call independence, by stage order and geometry ─────────────────
+ *
+ * Each call gives the output a fresh object gives, whatever calls came before
+ * it on the same object, and across a get_state / set_state between them. The
+ * harness runs the live object, a resumed copy and a fresh one per call, so
+ * the scratch an execute leaves behind (A then B on one object) and the state
+ * that crosses a blob are both held. Three stage orders, two geometries.
+ */
+
+/** The object the harness drives: the matrix state and the stage order. */
+typedef struct
+{
+  dp_dft_matrix_state_t *s;
+  int                    order; /* -1 the formula's choice, 0 y, 1 x */
+} mxo_t;
+
+/** The configuration a spec's `arg` carries into create. */
+typedef struct
+{
+  size_t        ly, lx;
+  dp_dft_axis_t rows, cols;
+  int           order;
+} mx_cfg_t;
+
+static void *
+mx_create (void *arg)
+{
+  const mx_cfg_t *c = arg;
+  mxo_t          *o = malloc (sizeof *o);
+  if (!o)
+    return NULL;
+  o->s     = dp_dft_matrix_create (c->ly, c->lx, c->rows, c->cols, -1, 1);
+  o->order = c->order;
+  if (!o->s)
+    {
+      free (o);
+      return NULL;
+    }
+  return o;
+}
+
+static void
+mx_destroy (void *p)
+{
+  mxo_t *o = p;
+  dp_dft_matrix_destroy (o->s);
+  free (o);
+}
+
+static size_t
+mx_process (void *p, const void *in, size_t n, void *out, size_t cap)
+{
+  const mxo_t *o = p;
+  return o->order < 0 ? dp_dft_matrix_execute (o->s, in, n, 0, out, cap)
+                      : dp_dft_matrix_execute_order (o->s, in, n, 0, out, cap,
+                                                     o->order);
+}
+
+static size_t
+mx_state_bytes (const void *p)
+{
+  return dp_dft_matrix_state_bytes (((const mxo_t *)p)->s);
+}
+
+static void
+mx_get_state (const void *p, void *blob)
+{
+  dp_dft_matrix_get_state (((const mxo_t *)p)->s, blob);
+}
+
+static int
+mx_set_state (void *p, const void *blob)
+{
+  return dp_dft_matrix_set_state (((mxo_t *)p)->s, blob);
+}
+
+static int
+test_call_independence (void)
+{
+  static const struct
+  {
+    size_t      ly, lx, r, c;
+    const char *name;
+  } geo[2]
+      = { { 7, 9, 4, 5, "7x9 into 4x5" }, { 16, 9, 3, 3, "16x9 into 3x3" } };
+  static const int   orders[3] = { -1, 0, 1 };
+  static const char *oname[3]  = { "formula", "y first", "x first" };
+
+  for (size_t g = 0; g < 2; g++)
+    for (size_t k = 0; k < 3; k++)
+      {
+        const size_t n = geo[g].ly * geo[g].lx, nout = geo[g].r * geo[g].c;
+        mx_cfg_t     cfg
+            = { geo[g].ly, geo[g].lx, axis (0.2345678, 0.0517, geo[g].r),
+                axis (-0.3141592, 0.0823, geo[g].c), orders[k] };
+        uint32_t        seed = 11000u + (uint32_t)(10 * g + k);
+        float _Complex *x    = malloc (3 * n * sizeof *x);
+        fill_input (x, 3 * n, seed);
+        const size_t sizes[3] = { n, n, n };
+
+        char name[64];
+        (void)snprintf (name, sizeof name, "dft_matrix %s, %s", geo[g].name,
+                        oname[k]);
+        dp_ci_spec_t spec = { .name        = name,
+                              .create      = mx_create,
+                              .destroy     = mx_destroy,
+                              .process     = mx_process,
+                              .arg         = &cfg,
+                              .in_size     = sizeof (float _Complex),
+                              .out_size    = sizeof (float _Complex),
+                              .out_cap     = nout,
+                              .state_bytes = mx_state_bytes,
+                              .get_state   = mx_get_state,
+                              .set_state   = mx_set_state };
+        DP_CHECK_MSG (dp_call_independence (&spec, x, sizes, 3) == 0,
+                      "a call must not depend on the calls before it, nor on "
+                      "a checkpoint between them");
+        free (x);
+      }
+  return 0;
+}
+
 int
 main (void)
 {
   test_oracle_sweep ();
   test_state_round_trip ();
+  test_call_independence ();
   test_nthreads_is_accepted_and_ignored ();
   test_retune_refuses_nonfinite ();
   test_scratch_does_not_leak ();

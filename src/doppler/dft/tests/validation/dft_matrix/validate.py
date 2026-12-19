@@ -189,76 +189,99 @@ def section_phase(B: dict) -> None:
 
 
 def section_independence(B: dict) -> None:
-    """Every bin, alone and at every position of every request size."""
-    rows = B["independence"]
-    comps = sum(int(_f(r, "comparisons")) for r in rows)
-    alone = [r for r in rows if int(_f(r, "K2")) == 1]
-    other = [r for r in rows if int(_f(r, "K2")) != 1]
-    bit_alone = sum(int(_f(r, "bit_equal")) for r in alone)
+    """Cross-configuration agreement, and the dyadic diagnostic behind it.
+
+    The claim, stated once here, in the header and on the design page: an
+    output is a function of the object's configuration (geometry, both
+    centres, counts, order) and the input block only. The same absolute
+    frequency asked through a different centre or count agrees within the
+    decision-5 bound, not bit for bit: the object factors each frequency into
+    a centre phasor times a kernel offset, and the split depends on the
+    configuration, so the two float products round differently.
+    """
+    off = B["independence"]
+    dy = B["independence_dyadic"]
+    comps = sum(int(_f(r, "comparisons")) for r in off)
+    bit_all = sum(int(_f(r, "bit_equal")) for r in off)
+    bad = sum(int(_f(r, "bad")) for r in off)
+    worst = max(_f(r, "worst_ratio") for r in off)
+    alone = [r for r in off if int(_f(r, "K2")) == 1]
     n_alone = sum(int(_f(r, "comparisons")) for r in alone)
-    bit_other = sum(int(_f(r, "bit_equal")) for r in other)
-    n_other = sum(int(_f(r, "comparisons")) for r in other)
-    worst = max(_f(r, "worst_ratio") for r in rows)
-    bad = sum(int(_f(r, "bad")) for r in rows)
+    bit_alone = sum(int(_f(r, "bit_equal")) for r in alone)
+    dcomps = sum(int(_f(r, "comparisons")) for r in dy)
+    dbit = sum(int(_f(r, "bit_equal")) for r in dy)
+    dworst = max(_f(r, "worst_ratio") for r in dy)
     R.md(
-        "### 2.2 Independence: each bin, alone and inside requests of other "
-        "sizes"
+        "### 2.2 Independence: the same frequency through other configurations"
     )
     R.md()
     R.md(
-        "Every output bin of a K-bin request is compared with the same "
-        "frequency "
-        "requested alone, and with the same frequency at every position of a "
-        "request of every size in {1, 3, 5, 7, 9}, on both axes and both "
-        "stage "
-        "orders. The comparison that is claimed is the decision-5 bound; the "
-        "bit counts are reported beside it, not folded into it."
+        "An output is a function of the object's configuration (geometry, "
+        "both "
+        "centres, counts, order) and the input block only. The same absolute "
+        "frequency asked through a different centre or count agrees within "
+        "the "
+        "decision-5 bound, not bit for bit. The object factors each frequency "
+        "into a centre phasor times a kernel offset, and the split depends on "
+        "the configuration, so the two float products round differently. "
+        "Every "
+        "bin of a K-bin request is compared with the same frequency alone and "
+        "at "
+        "every position of requests of sizes 1, 3, 5, 7 and 9, on both axes "
+        "and "
+        "both stage orders."
     )
     R.md()
     R.table(
-        ["comparisons", "bit-identical", "worst ratio over the bound"],
+        [
+            "block",
+            "comparisons",
+            "bit-identical",
+            "worst ratio over the bound",
+        ],
         [
             [
+                "off-grid centres (the claim)",
                 str(comps),
-                f"{bit_alone + bit_other} of {comps}",
+                f"{bit_all} of {comps}",
                 f"{worst:.3f}",
             ],
-            ["alone (K2 = 1)", f"{bit_alone} of {n_alone}", ""],
-            ["other sizes and positions", f"{bit_other} of {n_other}", ""],
+            [
+                "  alone (K2 = 1)",
+                str(n_alone),
+                f"{bit_alone} of {n_alone}",
+                "",
+            ],
+            [
+                "dyadic centres (the diagnostic)",
+                str(dcomps),
+                f"{dbit} of {dcomps}",
+                f"{dworst:.3f}",
+            ],
         ],
     )
     R.md()
-    R.limit(
-        bad == 0 and worst < 1.0,
-        f"every bin, in every request of every size and position, is within "
-        f"the "
-        f"decision-5 bound (worst ratio {worst:.3f})",
-        by="independence block, worst_ratio and bad columns",
-        control="the single-bin lone object built on the wrong axis differed "
-        "by "
-        "2.4 at K=3 in an earlier wiring: the comparison rejects a wrong "
-        "reference",
-        red="sabotage run: odd-K bin offsets shifted by half a bin -> this "
-        "limit red",
-    )
     R.md(
-        "**Not claimed: equal bytes across request sizes.** A bin requested "
-        "alone "
-        f"is bit-identical to itself in every request of the same size "
-        f"({bit_alone} of {n_alone} alone). In other sizes and positions "
-        f"{bit_other} of {n_other} are bit-identical; the rest differ by "
-        f"rounding "
-        "within the bound. The dot-product grouping (pairs and groups of "
-        "four) is "
-        "shared across the bins of one request, so a bin's summation order "
-        "depends "
-        "on its request. Either the kernel sums each bin in a "
-        "request-independent "
-        "order (a cost to be measured) or the claim is narrowed to the bound. "
-        "This "
-        "choice is open and is not a passing limit."
+        "The dyadic row is a diagnostic, not a limit. Every angle there is "
+        "exact "
+        "in double, so if the cause were rounding of the angle the bits would "
+        "agree. They do not, so the cause is the split of the frequency "
+        "between "
+        "phasor and kernel."
     )
     R.md()
+    R.limit(
+        bad == 0 and worst < 1.0 and comps == 2500,
+        f"cross-configuration: every bin of every request agrees with the "
+        f"same "
+        f"frequency through another configuration within the decision-5 bound "
+        f"({comps} of {comps} comparisons; worst ratio {worst:.3f})",
+        by="independence block, worst_ratio and bad columns",
+        control="a bin placed at the wrong position reads a different "
+        "frequency "
+        "and fails the bound",
+        red="not yet sabotage-run",
+    )
 
 
 def section_state(B: dict) -> None:
@@ -274,7 +297,7 @@ def section_state(B: dict) -> None:
     mm = {
         k: int(_f(v, "mismatched_outputs"))
         for k, v in rows.items()
-        if k.endswith("fresh") or k.startswith("state_round")
+        if k.endswith("fresh") or k.startswith(("state_round", "repeat"))
     }
     R.limit(
         mm.get("retune_equals_fresh", 1) == 0,
@@ -282,6 +305,14 @@ def section_state(B: dict) -> None:
         "for bit",
         by="retune_state block",
         red="sabotage run: retune leaves the phasors stale -> this limit red",
+    )
+    R.limit(
+        mm.get("repeat_after_other_call", 1) == 0,
+        "limit (i): the same configuration and input give the same bytes "
+        "after "
+        "another call on the object, bit for bit",
+        by="retune_state block, repeat_after_other_call row",
+        red="not yet sabotage-run",
     )
     R.limit(
         mm.get("state_round_trip", 1) == 0,

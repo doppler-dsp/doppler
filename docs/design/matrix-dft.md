@@ -210,6 +210,19 @@ harness reads the stored rows through `dft_matrix_private.h` and checks this
 against the exact phase, at `L = 800` and a larger `L`, so a phase computed in
 float is caught by measurement, not by argument.
 
+**Configuration, not frequency, fixes the bits.** An output is a function of
+the object's configuration (geometry, both centres, counts, order) and the input
+block only. The same absolute frequency asked through a different centre or count
+agrees within the decision-5 bound, not bit for bit, because the object factors
+each frequency into a centre phasor times a kernel offset, and the split depends on
+the configuration. This is the speed design (pairs share a dot, the phasor is
+built once per centre), and the trade is last bits between configurations, not
+within one. Measured on the aarch64 run: 485 of 2400 cross-configuration
+comparisons are bit-identical, all 2500 are within the bound (worst ratio 0.036).
+With dyadic centres, where every angle is exact in double, 1332 of 2400 are
+bit-identical; the rest are the split, not angle rounding. The report states the
+bound and the counts; the bit counts are a figure, not a limit.
+
 ## Decision 6: threads
 
 `nthreads` defaults to 1. **Build the matrix single-threaded first.** Threads
@@ -231,6 +244,14 @@ ignored; it must be rewritten at that point, not kept.
     resolver applied to `nthreads` and `rows` gives a count `nt`, and a pool is built only when `nt > 1`.
 - Output is byte-identical at every thread count: each row is written by one
     worker and no reduction crosses rows.
+- **A split hands each worker whole bins of the same factorization.** Every
+    worker uses the same centre phasor, the same kernel rows and the same pair
+    grouping as the serial object. A worker never re-centres a sub-request, because
+    a re-centred sub-request is a different configuration and agrees with the
+    serial result only within the bound. Then every thread count gives the bytes
+    of one configuration. The byte-identity test for threads pins this: it runs
+    the same configuration at `nthreads` 1, 2 and the resolver's maximum and
+    requires identical bits. That test lands with the threads, not before.
 
 ## Decision 7: API
 

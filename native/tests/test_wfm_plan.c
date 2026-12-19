@@ -8,6 +8,7 @@
  * compose; the per-axis tests re-materialize a variation and memcmp it against
  * a full compose of the equivalently-modified spec.
  */
+#include "../src/wfm/wfm_plan_private.h"
 #include "doppler/clib_common.h"
 #include "doppler/wfm/wfm_compose.h"
 #include "doppler/wfm/wfm_plan.h"
@@ -80,13 +81,13 @@ any_diff (const float _Complex *a, const float _Complex *b)
 }
 
 /* Force the parallel per-source build and prove it is bit-identical to a full
- * serial compose. With L=1024 (< WFM_PLAN_PARALLEL_MIN_SAMPLES) the rest of
+ * serial compose. With L=1024 (< WFM_PLAN_BUILD_SPLIT_MIN_SAMPLES) the rest of
  * this file exercises only the serial fan-out fallback; this is the one case
  * that actually spins up dp_parallel_for's workers — many sources, a long
  * enough ON-time to cross the threshold. Distinct freq/seed/level per source
  * so a mis-slotted concurrent write would not accidentally still sum right. */
 #define NPAR_SRC 12u
-#define NPAR_LEN 8192u /* >= WFM_PLAN_PARALLEL_MIN_SAMPLES (4096) */
+#define NPAR_LEN WFM_PLAN_BUILD_SPLIT_MIN_SAMPLES
 
 static int
 test_parallel_build_bit_exact (void)
@@ -220,12 +221,13 @@ test_noise_anchor_position (void)
  * entry that happens to be pre-summed (base_gain 1.0, each member's own
  * 10^(level/20) baked in), so a baseline render must still equal a full
  * compose bit-for-bit while the cache holds 1 buffer instead of BG_N.
- * BG_LEN crosses both thresholds that matter — WFM_PLAN_PARALLEL_MIN_SAMPLES
- * (4096, so the group build fans out) and 2x WFM_PLAN_FOLD_CHUNK (32768, so
- * the ordered combine really is split across several work items). */
+ * BG_LEN crosses both thresholds that matter — WFM_PLAN_FOLD_SPLIT_MIN_SAMPLES
+ * (so the group build fans out) and 2x WFM_PLAN_FOLD_CHUNK (32768, so the
+ * ordered combine really is split across several work items), and is no
+ * multiple of the chunk. */
 #define BG_N 6u
 #define FG_N 2u
-#define BG_LEN 70000u
+#define BG_LEN (WFM_PLAN_FOLD_SPLIT_MIN_SAMPLES + 4464u)
 
 static void
 fill_src (wfm_source_t *s, unsigned k, int background)
@@ -1599,9 +1601,9 @@ main (void)
     {
       DGAP = 200,
       DDLY = 100,
-      /* 5 x 1024 samples clears the render's parallel threshold (4096), so
-       * these cases run the instances CONCURRENTLY and still have to equal
-       * the serial compose() to the bit. */
+      /* Repeats of a Doppler segment are always split, so these cases run
+       * the instances CONCURRENTLY and still have to equal the serial
+       * compose() to the bit. */
       DREP = 5,
       DCAP = (L + DGAP + DDLY) * DREP
     };

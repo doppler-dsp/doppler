@@ -356,7 +356,7 @@ jobs:
     # (0194f0074) -- was seen by no CI run. Every example self-validates, so
     # exit 0 here is each one's physical asserts holding on this arch too.
     # The whole gate, not a subset: 102 s on an 18-core aarch64 box
-    # (zen-x2elite-x, 2026-11-29), so a few minutes on this runner.
+    # (an 18-core aarch64 WSL2 box, 2026-11-29), so a few minutes on this runner.
     - name: Install uv + Python + package deps
       uses: ./.github/actions/setup-uv
       with:

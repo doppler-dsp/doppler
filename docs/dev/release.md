@@ -197,10 +197,11 @@ make ci-bench-interleaved VERSION=X.Y.Z  # in the bench image: builds
                                        # portable + native, runs the suite,
                                        # re-runs what moved, keeps the
                                        # per-bench best
+make threads-record                    # the threads guide's run, 90 min, box idle
 make bench-labels-fix                  # delete label lines the new set retired
 make bench-docs                        # render docs/benchmarks.md (two columns)
 git switch -c bench/vX.Y.Z
-git add benchmarks/published docs/benchmarks.md benchmarks/
+git add benchmarks/published docs/benchmarks.md benchmarks/ docs/guide/
 git commit -m "docs: publish benchmarks for vX.Y.Z (<cpu>)"
 ```
 
@@ -208,6 +209,15 @@ On a host, `make bench-preflight` and `make bench-publish` run on the declared
 bench interpreter (`[bench] python` in `benchmarks/machines.toml`), not the
 dev one. Each refuses a `.venv` built on another interpreter, and the refusal
 names the `UV_PYTHON` that rebuilds it.
+
+`make threads-record` re-measures what a worker thread costs, for the tables
+of [Threads](../guide/threads.md), at the same checked-out commit. It is
+refused from a tree with edits to tracked files, which is why it runs before
+`make bench-labels-fix` and `make bench-docs`. It is measured **every** release, whether
+or not the pool's code moved: `make release-freshness-check` refuses a tag
+whose record was measured before the last tag, or before a later change to
+the pool, its rod or the flags they are built with. The waiver line is
+`- threads: record -- <reason>`.
 
 `make bench-docs` refuses until every row the new set publishes has a
 label in `benchmarks/labels.toml` or a line in `benchmarks/.labels-exempt`

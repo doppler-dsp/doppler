@@ -84,6 +84,48 @@ static const char *kind_name[N_KIND]
     }                                                                         \
   while (0)
 
+/* A window of 64 rows of 128 that slides a row at a time (#3787): a row is
+   transformed once, when it arrives, and a step redoes the columns alone.
+   So the two passes are separate rows, beside FFT2D's of the same shape in
+   bench_fft2d_core.c, and each timing repeats its pass to last long enough
+   to read. */
+static void
+bench_window (jm_bench_t *b)
+{
+  enum
+  {
+    NY   = 64,
+    NX   = 128,
+    REPS = 64
+  };
+  static double t[2][MANY_IT];
+  static float _Complex x[NY * NX], rows[NY * NX], out[NY * NX];
+  for (size_t i = 0; i < NY * NX; i++)
+    x[i] = (float)(i % 97) - 48.0f + I * (float)(i % 89);
+  dp_fft_state_t *fx = dp_fft_create (NX, FFT_FORWARD, 1);
+  dp_fft_state_t *fy = dp_fft_create (NY, FFT_FORWARD, 1);
+  for (int r = 0; r < MANY_IT; r++)
+    {
+      uint64_t t0 = jm_bench_now_ns ();
+      for (int q = 0; q < REPS; q++)
+        dp_fft_execute_many_cf32 (fx, x, NX, NY, 1, NX, NULL, rows, 1, NX,
+                                  NY * NX);
+      uint64_t t1 = jm_bench_now_ns ();
+      for (int q = 0; q < REPS; q++)
+        dp_fft_execute_many_cf32 (fy, rows, NY, NX, NX, 1, NULL, out, NX, 1,
+                                  NY * NX);
+      uint64_t t2 = jm_bench_now_ns ();
+      t[0][r]     = jm_bench_elapsed_sec (t0, t1);
+      t[1][r]     = jm_bench_elapsed_sec (t1, t2);
+    }
+  dp_bench_record (b, "many_rows[64x128]", t[0], MANY_IT, NY * NX * REPS,
+                   "bin");
+  dp_bench_record (b, "many_cols[64x128]", t[1], MANY_IT, NY * NX * REPS,
+                   "bin");
+  dp_fft_destroy (fx);
+  dp_fft_destroy (fy);
+}
+
 /* ── one instance's workers ────────────────────────────────────────────
  * The batch split (dp_fft_create()): the same calls as bench_many's rows,
  * columns and refinement, on instances of 2, 4 and every core.  One
@@ -709,6 +751,7 @@ main (void)
   free (in8);
   bench_many (&_bench);
   bench_lengths (&_bench);
+  bench_window (&_bench);
   bench_threads (&_bench);
   jm_bench_write_json (&_bench, "fft");
   return 0;

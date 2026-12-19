@@ -123,6 +123,41 @@ When only some rows or columns are wanted, or each axis has its own
 length or weights, call the two `execute_many` passes yourself, as the
 band of columns above does.
 
+## A window that slides a row at a time
+
+A 2-D transform over the last `NY` rows of a stream does not have to start
+over when a row arrives. The row pass of a row never changes, so transform
+each row once, keep it in a ring, and redo only the columns at each step:
+
+```python
+import numpy as np
+from doppler.spectral import FFT, FFT2D
+
+NY, NX = 64, 128
+rng = np.random.default_rng(0)
+noise = rng.standard_normal((2, 100, NX))
+stream = (noise[0] + 1j * noise[1]).astype(np.complex64)
+
+row_fft, col_fft = FFT(NX), FFT(NY)
+ring = np.zeros((NY, NX), np.complex64)  # transformed rows
+out = np.empty((NY, NX), np.complex64)
+for t, row in enumerate(stream):
+    ring[t % NY] = row_fft.execute_cf32(row)
+    col_fft.execute_many_cf32(ring, axis=0, out=out)
+
+# The ring's oldest row is not its first, which turns each Doppler bin by a
+# known phase and leaves the power alone.
+full = FFT2D(NY, NX).execute_cf32(stream[-NY:]).reshape(NY, NX)
+print(np.allclose(np.abs(out), np.abs(full), rtol=1e-3, atol=1e-2))
+```
+
+```text
+True
+```
+
+Each step costs one row and one column pass. The
+[benchmarks](../benchmarks.md) track both passes and `FFT2D` at this size.
+
 ## Workers in one instance
 
 `FFT(n, sign, nthreads)` and `FFT2D(ny, nx, sign, nthreads)` split a

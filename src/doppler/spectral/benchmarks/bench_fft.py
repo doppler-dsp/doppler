@@ -62,6 +62,24 @@ def test_bench_execute_many_band_cf32(benchmark, capture):
         )
 
 
+# A 64 x 128 window that slides a row at a time (#3787): rows transformed
+# once on arrival, the columns redone at each step, so each pass is a row
+# here, beside FFT2D's of the same shape (bench_fft2d.py).
+WIN = (64, 128)
+
+
+@pytest.mark.parametrize("axis", [1, 0], ids=["rows", "cols"])
+def test_bench_execute_many_window(benchmark, axis):
+    rng = np.random.default_rng(3787)
+    z = rng.standard_normal(WIN) + 1j * rng.standard_normal(WIN)
+    x = z.astype(np.complex64)
+    fft = FFT(WIN[axis])
+    out = np.empty(WIN, dtype=np.complex64)
+    benchmark(fft.execute_many_cf32, x, axis=axis, out=out)
+    if benchmark.stats:
+        benchmark.extra_info["MSa_s"] = x.size / benchmark.stats["mean"] / 1e6
+
+
 # What a Python caller gets from an instance's workers (FFT(n, sign,
 # nthreads)): execute_many at one worker and at every usable processor
 # ("all", nthreads=0), on a 256 x 4096 grid's rows and columns, and the

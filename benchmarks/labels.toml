@@ -3106,3 +3106,143 @@ name = "Range-Doppler refinement band of 17 columns, every usable processor, fro
 unit = "bin"
 definition = "A 17-column band of a 64 x 1,024 spectrum, weighted and transformed down slow time to 128 bins by FFT.execute_many_cf32 on an FFT(128, -1, 0), timed as a Python caller gets it, binding included; one bin per output cell of the 128 x 17 band. Here all is every processor the process could use on the machine that ran it, so this row is not comparable across machines."
 samples = 1
+
+["c:dp_parallel::pool_run[n=all,threads=all]"]
+name = "Pool run, an item a core, every core"
+unit = "call"
+definition = "One dp_pool_run() on a pool of every logical core of the machine that ran it (256 at most), with as many tiny items (32 multiply-adds each) as threads, back to back: the cost of a run that offers every helper an item. Not comparable across machines. Its minimum moved by up to 1.4 times between runs of one build on a quiet 8-thread machine, so a smaller change is not a regression."
+domain = "call"
+count = 1
+
+["c:dp_parallel::pool_run[n=2,threads=all,parked]"]
+name = "Pool run, 2 items, every core, after 1 ms idle"
+unit = "call"
+definition = "One dp_pool_run() of 2 tiny items (32 multiply-adds each) on a pool of every logical core of the machine that ran it (256 at most), after 1 ms idle, slept outside the timed region, so the helpers are parked as they are between frames. Not comparable across machines. Its minimum moved by up to 1.5 times between runs of one build on a quiet 8-thread machine, so a smaller change is not a regression."
+domain = "call"
+count = 1
+
+["c:dp_parallel::parallel_for[n=2,threads=2]"]
+name = "Parallel-for, 2 items, 2 threads"
+unit = "call"
+definition = "One dp_parallel_for() of 2 tiny items (32 multiply-adds each) on 2 threads: it creates and joins 1 helper inside the call, and that is nearly all of the time."
+domain = "call"
+count = 1
+
+["c:dp_parallel::parallel_for[n=8,threads=8]"]
+name = "Parallel-for, 8 items, 8 threads"
+unit = "call"
+definition = "One dp_parallel_for() of 8 tiny items (32 multiply-adds each) on 8 threads: it creates and joins 7 helpers inside the call, and that is nearly all of the time."
+domain = "call"
+count = 1
+
+["c:dp_parallel::parallel_for[n=all,threads=all]"]
+name = "Parallel-for, an item a core, every core"
+unit = "call"
+definition = "One dp_parallel_for() on every logical core of the machine that ran it (256 at most), with as many tiny items (32 multiply-adds each) as threads: it creates and joins all but one of them inside the call. Not comparable across machines."
+domain = "call"
+count = 1
+
+["c:dp_parallel::serial_for[n=4,steps=1000]"]
+name = "4 items of 1,000 steps, one thread"
+unit = "call"
+definition = "The serial loop over 4 items of 1,000 dependent multiply-adds each, about a microsecond an item, too little for a fan-out to pay on most machines: what the pool and parallel-for rows of the same work are read against."
+domain = "call"
+count = 1
+
+["c:dp_parallel::pool_run[n=4,threads=4,steps=1000]"]
+name = "4 items of 1,000 steps, pool of 4"
+unit = "call"
+definition = "One dp_pool_run() on a pool of 4, back to back, over 4 items of 1,000 dependent multiply-adds each, about a microsecond an item, too little for a fan-out to pay on most machines. Faster than the serial row of the same work only if the hand-off paid."
+domain = "call"
+count = 1
+
+["c:dp_parallel::parallel_for[n=4,threads=4,steps=1000]"]
+name = "4 items of 1,000 steps, parallel-for on 4"
+unit = "call"
+definition = "One dp_parallel_for() on 4 threads, created and joined inside the call, over 4 items of 1,000 dependent multiply-adds each, about a microsecond an item, too little for a fan-out to pay on most machines."
+domain = "call"
+count = 1
+
+["c:dp_parallel::serial_for[n=4,steps=100000]"]
+name = "4 items of 100,000 steps, one thread"
+unit = "call"
+definition = "The serial loop over 4 items of 100,000 dependent multiply-adds each, about a hundred microseconds an item, enough for a fan-out to pay: what the pool and parallel-for rows of the same work are read against."
+domain = "call"
+count = 1
+
+["c:dp_parallel::pool_run[n=4,threads=4,steps=100000]"]
+name = "4 items of 100,000 steps, pool of 4"
+unit = "call"
+definition = "One dp_pool_run() on a pool of 4, back to back, over 4 items of 100,000 dependent multiply-adds each, about a hundred microseconds an item, enough for a fan-out to pay. Faster than the serial row of the same work only if the hand-off paid."
+domain = "call"
+count = 1
+
+["c:dp_parallel::parallel_for[n=4,threads=4,steps=100000]"]
+name = "4 items of 100,000 steps, parallel-for on 4"
+unit = "call"
+definition = "One dp_parallel_for() on 4 threads, created and joined inside the call, over 4 items of 100,000 dependent multiply-adds each, about a hundred microseconds an item, enough for a fan-out to pay."
+domain = "call"
+count = 1
+
+["c:dp_parallel::pool_create_destroy[threads=2]"]
+name = "Make and destroy a pool of 2"
+unit = "call"
+definition = "dp_pool_create(2) and dp_pool_destroy(), with no run between: what a pool's 1 helper costs its owner once."
+domain = "call"
+count = 1
+
+["c:dp_parallel::pool_create_destroy[threads=8]"]
+name = "Make and destroy a pool of 8"
+unit = "call"
+definition = "dp_pool_create(8) and dp_pool_destroy(), with no run between: what a pool's 7 helpers cost its owner once."
+domain = "call"
+count = 1
+
+["c:dp_parallel::pool_create_destroy[threads=all]"]
+name = "Make and destroy a pool of every core"
+unit = "call"
+definition = "dp_pool_create() and dp_pool_destroy() for every logical core of the machine that ran it (256 at most), with no run between. Not comparable across machines."
+domain = "call"
+count = 1
+
+["c:fft::many_rows[64x128]"]
+name = "FFT of the 64 rows of a 64 x 128 window, one batched call"
+unit = "bin"
+definition = "The 64 rows of a 64 x 128 complex float window that slides a row at a time, transformed by one dp_fft_execute_many_cf32 call on one worker; one bin per input sample. A caller that keeps each row's transform pays a 64th of this a step."
+samples = 1
+
+["c:fft::many_cols[64x128]"]
+name = "FFT of the 128 columns of a 64 x 128 window, one batched call"
+unit = "bin"
+definition = "The 128 columns of a 64 x 128 complex float window that slides a row at a time, the rows already transformed, by one dp_fft_execute_many_cf32 call on one worker; one bin per input sample. The pass such a window redoes at every step."
+samples = 1
+
+["c:fft2d::execute_cf32[64x128]"]
+name = "2-D FFT, complex float, 64 x 128"
+unit = "bin"
+definition = "Forward 2-D transform of a 64 x 128 complex float (cf32) grid by dp_fft2d_execute_cf32, out of place; one bin per input sample."
+samples = 1
+
+["c:fft2d::execute_cf64[64x128]"]
+name = "2-D FFT, complex double, 64 x 128"
+unit = "bin"
+definition = "Forward 2-D transform of a 64 x 128 complex double (cf64) grid by dp_fft2d_execute_cf64, out of place; one bin per input sample."
+samples = 1
+
+["py:fft::test_bench_execute_many_window[rows]"]
+name = "FFT of the 64 rows of a 64 x 128 window, one batched call, from Python"
+unit = "bin"
+definition = "The 64 rows of a 64 x 128 complex float window that slides a row at a time, transformed by one FFT.execute_many_cf32 call into a caller's buffer through the Python binding; one bin per input sample."
+samples = 1
+
+["py:fft::test_bench_execute_many_window[cols]"]
+name = "FFT of the 128 columns of a 64 x 128 window, one batched call, from Python"
+unit = "bin"
+definition = "The 128 columns of a 64 x 128 complex float window that slides a row at a time, transformed by one FFT.execute_many_cf32 call into a caller's buffer through the Python binding; one bin per input sample."
+samples = 1
+
+["py:fft2d::test_bench_execute_cf32_64x128"]
+name = "2-D FFT, complex float, 64 x 128, from Python"
+unit = "bin"
+definition = "Forward 2-D transform of a 64 x 128 complex float grid by one FFT2D.execute_cf32 call into a caller's buffer through the Python binding; one bin per input sample."
+samples = 1

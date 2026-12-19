@@ -314,6 +314,10 @@ It is a per-module file rather than one tree-wide collector because each
 validator imports its own module's objects; a single collector would import
 every extension in the tree to run any object's limits.
 
+`make limits-tests-check`, part of `make lint`, fails when a report has no
+such test, or has one that does not list the report in its `OBJECTS`, build
+it or assert its `failures()`.
+
 **The staleness gate** is `make validate-check`, which re-renders each
 report in memory and fails if the committed bytes differ. `make validate`
 regenerates. Both discover validators by glob, so **a new object is gated

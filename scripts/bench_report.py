@@ -488,12 +488,20 @@ def machine_names(home=None, repo=None) -> frozenset:
     """
     import socket
 
-    base = Path(home) if home is not None else Path.home()
+    # A platform can have no home to find: on Windows Path.home() needs
+    # USERPROFILE, and a stripped environment has neither that nor HOME. An
+    # undeterminable home is an absent ssh config, not a crash: the own-host
+    # leg and tailscale still run, so the gate keeps working there.
+    try:
+        base = Path(home) if home is not None else Path.home()
+    except RuntimeError:
+        base = None
     root = (
         Path(repo) if repo is not None else Path(__file__).resolve().parents[1]
     )
     raw: set[str] = {socket.gethostname()}
-    raw |= _ssh_config_names(base / ".ssh" / "config")
+    if base is not None:
+        raw |= _ssh_config_names(base / ".ssh" / "config")
     raw |= _tailscale_names()
     public = tracked_components(root)
     return frozenset(

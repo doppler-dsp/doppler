@@ -210,6 +210,132 @@ _scan_oracle (const float *surf, const uint8_t *mask, size_t k0, size_t k1)
   return best;
 }
 
+/* det_peak_tops() and det_peak_next(), the search's peak list, against the
+   rescan they replaced: every pick is _scan_oracle()'s over the whole
+   surface under the same mask, zones and all, until the surface runs out.
+
+   A surface is CHUNKS equal runs of whole rows, as a many-tile search cuts
+   it, 350 cells each, so every chunk is one whole block and one partial
+   one. Its zones wrap on both axes and cross chunks. Surfaces carry ties
+   (four levels), NaNs, random band masks, one block with every cell masked
+   and one with every cell NaN. After each pick every kept value must still
+   be at least its block's true largest.
+
+   What the cases reached is counted, so none passes vacuously: picks that
+   met a block whose kept value a zone had lowered (the read-again path),
+   picks won by a block read again, and zones that wrapped each way.
+
+   Sabotage, each red: take the kept value without reading the block again;
+   never lower it after reading; `>=` in det_peak_offer() (ties); count a
+   NaN as its block's largest; drop det_peak_scan()'s last loop.  A later
+   chunk's values started a block early is red in test_correlator_search.c,
+   where the engine does the indexing.
+
+   Letting the NaN itself into the block's largest stays GREEN under GCC,
+   whose `v > top ? v : top` drops a NaN.  det_peak_block_top()'s mapping is
+   for a compiler that, under -ffast-math, turns that into a max instruction
+   which propagates one (AArch64 FMAX); only there does this test hold it. */
+static void
+_kept_blocks_check (void)
+{
+  enum
+  {
+    CHUNKS = 7,
+    ROWS   = 5 * CHUNKS,
+    COLS   = 70,
+    CELLS  = ROWS * COLS,
+    LEN    = CELLS / CHUNKS,
+    NB     = (LEN + DET_PEAK_BLOCK - 1) / DET_PEAK_BLOCK
+  };
+  static float   surf[CELLS], tops[CHUNKS * NB];
+  static uint8_t mask[CELLS];
+  uint32_t       rs    = 0x3795u;
+  size_t         picks = 0, wrong = 0, low = 0, stale = 0, won_again = 0;
+  size_t         wrap_r = 0, wrap_c = 0, ties = 0, emptied = 0;
+  DP_CHECK (det_peak_blocks (LEN) == NB && NB == 2);
+  for (int trial = 0; trial < 96; trial++)
+    {
+      const int    tied = trial & 1, holes = trial & 2, band = trial & 4;
+      const size_t zr = trial % 3 == 2 ? ROWS / 2 : (size_t)(trial % 3);
+      const size_t zc = 1 + (size_t)(trial % 4);
+      for (size_t k = 0; k < CELLS; k++)
+        {
+          const double u = dp_uni (&rs);
+          surf[k]        = tied ? (float)(int)(u * 4.0) : (float)u;
+          if (holes && dp_uni (&rs) < 0.05)
+            surf[k] = NAN;
+          mask[k] = band && dp_uni (&rs) < 0.3;
+        }
+      /* Chunk 2's first block all masked, chunk 4's all NaN. The masked
+         one hides the surface's largest cell. */
+      for (size_t k = 0; k < DET_PEAK_BLOCK; k++)
+        {
+          mask[2 * LEN + k] = 1;
+          surf[4 * LEN + k] = NAN;
+        }
+      surf[2 * LEN + 9] = 50.0f;
+      for (size_t r = 0; r < CHUNKS; r++)
+        det_peak_tops (surf, mask, r * LEN, (r + 1) * LEN, tops + r * NB);
+      DP_CHECK (tops[2 * NB] == -INFINITY && tops[4 * NB] == -INFINITY);
+      for (;;)
+        {
+          /* The blocks whose kept value is no longer their largest. */
+          uint8_t was_stale[CHUNKS * NB];
+          for (size_t b = 0; b < CHUNKS * NB; b++)
+            {
+              const size_t b0 = b / NB * LEN + b % NB * DET_PEAK_BLOCK;
+              const size_t b1 = b % NB + 1 == NB ? (b / NB + 1) * LEN
+                                                 : b0 + DET_PEAK_BLOCK;
+              const size_t t  = _scan_oracle (surf, mask, b0, b1);
+              const float  v  = t == b1 ? -INFINITY : surf[t];
+              low += tops[b] < v;
+              was_stale[b] = tops[b] > v;
+            }
+          det_peak_pick_t pick = { CELLS, -INFINITY };
+          float           before[CHUNKS * NB];
+          memcpy (before, tops, sizeof before);
+          for (size_t r = 0; r < CHUNKS; r++)
+            det_peak_next (surf, mask, r * LEN, (r + 1) * LEN, tops + r * NB,
+                           &pick);
+          const size_t want = _scan_oracle (surf, mask, 0, CELLS);
+          picks++;
+          wrong += pick.cell != want
+                   || (want < CELLS && pick.value != surf[want]);
+          for (size_t b = 0; b < CHUNKS * NB; b++)
+            stale += was_stale[b] && tops[b] < before[b];
+          if (want == CELLS)
+            {
+              emptied++;
+              break;
+            }
+          if (pick.cell == CELLS)
+            break; /* wrong, and counted */
+          const size_t wb = want / LEN * NB + want % LEN / DET_PEAK_BLOCK;
+          won_again += was_stale[wb];
+          for (size_t k = want + 1; k < CELLS; k++)
+            if (!mask[k] && surf[k] == surf[want])
+              {
+                ties++;
+                break;
+              }
+          const size_t r = want / COLS, c = want % COLS;
+          wrap_r += zr > 0 && zr < ROWS / 2 && (r < zr || r + zr >= ROWS);
+          wrap_c += c < zc || c + zc >= COLS;
+          det_peak_zone (mask, ROWS, COLS, r, c, zr, zc);
+        }
+    }
+  if (wrong || low)
+    DP_TEST_ERR ("kept blocks: %zu of %zu picks wrong, %zu bounds low\n",
+                 wrong, picks, low);
+  DP_CHECK_MSG (wrong == 0, "a pick from kept values is the rescan's");
+  DP_CHECK_MSG (low == 0, "a kept value is never under its block's largest");
+  DP_CHECK_MSG (emptied == 96, "every surface was listed until it ran out");
+  DP_CHECK_MSG (stale > 100, "zones lowered blocks that were read again");
+  DP_CHECK_MSG (won_again > 100, "and blocks read again won picks");
+  DP_CHECK_MSG (wrap_r > 20 && wrap_c > 100, "zones wrapped on both axes");
+  DP_CHECK_MSG (ties > 100, "picks were made among equal maxima");
+}
+
 /* ── The detector flavors' blob (#2752 step 3.3) ──────────────────────────
  *
  * A detector's CORL blob carries the map's keys, the count and the
@@ -1268,6 +1394,22 @@ main (void)
     DP_CHECK (det_peak_scan (surf, mask, 7, 7) == 7);
     free (surf);
     free (mask);
+  }
+
+  _kept_blocks_check ();
+
+  /* A candidate at -INFINITY is still det_peak_scan()'s pick when nothing
+     else is left, and the first of them. */
+  {
+    float   s3[600];
+    uint8_t m3[600];
+    for (size_t k = 0; k < 600; k++)
+      {
+        s3[k] = k % 5 ? -INFINITY : NAN;
+        m3[k] = k < 301;
+      }
+    DP_CHECK (_scan_oracle (s3, m3, 0, 600) == 301);
+    DP_CHECK (det_peak_scan (s3, m3, 0, 600) == 301);
   }
 
   /* -- U2: an all-NaN frame, as test_correlator_detector_1d.c's: the peak

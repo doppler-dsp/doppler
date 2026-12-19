@@ -3297,3 +3297,37 @@ name = "FFT, complex float, 1,024 points"
 unit = "bin"
 definition = "One forward transform of 1,024 complex float samples (cf32), out of place: the comparison row for the matrix DFT's dot-row kernel, which zero-pads its 800-sample vectors to 1,024 for the same work. One transform consumes 1,024 samples."
 samples = 1
+
+# Matrix DFT object (native/src/dft_matrix). Retune is the cost one candidate
+# pays, so the two retune rows decide the phasor generator (design page,
+# decision 5c). The per-sample sincos path is the only generator built; the
+# NCO candidate is not, so 5c stays open. The execute rows are one whole
+# 17 x 17 section, contiguous and as a stride window of a wider array.
+
+["c:dft_matrix::retune[Ly=64,Lx=800]"]
+name = "Matrix DFT retune, 64 x 800 section"
+unit = "call"
+definition = "One retune of the matrix DFT's two centres on a 64-row by 800-column section: the phasors of both axes are rebuilt with a sincos per sample; the kernels are not. Per call."
+domain = "call"
+count = 1
+
+["c:dft_matrix::retune[Ly=800,Lx=800]"]
+name = "Matrix DFT retune, 800 x 800 section"
+unit = "call"
+definition = "One retune of the matrix DFT's two centres on an 800 by 800 section, the square case: the phasors of both axes are rebuilt with a sincos per sample. Per call."
+domain = "call"
+count = 1
+
+["c:dft_matrix::execute[64x800,R=17,C=17]"]
+name = "Matrix DFT execute, 64 x 800 contiguous, 17 x 17 bins"
+unit = "call"
+definition = "One execute of the matrix DFT on a contiguous 64 by 800 section, returning 17 by 17 bins; stage order from the cost formula. Per call."
+domain = "call"
+count = 1
+
+["c:dft_matrix::execute[64x800,R=17,C=17,stride=1024]"]
+name = "Matrix DFT execute, 64 x 800 window of a 1024-wide array"
+unit = "call"
+definition = "One execute of the matrix DFT on a 64 by 800 window of an array whose rows are 1024 samples apart, returning 17 by 17 bins. Same work as the contiguous row; the stride costs only the addressing. Per call."
+domain = "call"
+count = 1

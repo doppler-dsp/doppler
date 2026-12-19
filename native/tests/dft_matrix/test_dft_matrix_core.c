@@ -1,0 +1,583 @@
+/**
+ * @file test_dft_matrix_core.c
+ * @brief Pins for the matrix DFT object's claims (docs/design/matrix-dft.md).
+ *
+ * Each claim has a test, and each test has a case it rejects. The oracle is a
+ * long-double direct sum written here, not an FFT. The negative controls show
+ * that the tolerance and the assertions can fail, so a green run is evidence.
+ */
+#include "dp_test.h"
+
+#include "doppler/dft_matrix/dft_matrix_core.h"
+
+#include <float.h>
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* 2 pi, spelled out, as in the implementation. */
+#define TWO_PI_L 6.283185307179586476925286766559L
+
+/* Sentinel written past the output, to catch any write beyond max_out. */
+#define GUARD_VAL 1234.5f
+#define GUARD_LEN 8
+
+/* ── inputs and oracle ─────────────────────────────────────────────────── */
+
+/** Deterministic input in [-1, 1), so every run sees the same section. */
+static void
+fill_input (float _Complex *x, size_t n, uint32_t seed)
+{
+  uint32_t s = seed;
+  for (size_t i = 0; i < n; i++)
+    {
+      s              = s * 1664525u + 1013904223u;
+      const float re = (float)((int32_t)s >> 8) / (float)(1 << 23);
+      s              = s * 1664525u + 1013904223u;
+      const float im = (float)((int32_t)s >> 8) / (float)(1 << 23);
+      x[i]           = re + I * im;
+    }
+}
+
+/** Centred offset of bin m on a count-bin axis: m - (count - 1) / 2. */
+static long double
+bin_offset (size_t m, size_t count)
+{
+  return (long double)m - (long double)(count - 1) / 2.0L;
+}
+
+/**
+ * @brief Direct sum, Y[r][c] = sum_y sum_x exp(j s 2 pi (f_r y + g_c x)) X.
+ *
+ * The phase is reduced to [0, 1) cycles in long double before cos/sin, so
+ * the oracle is accurate well below the float tolerance. `a` receives
+ * sum |X|, the magnitude that sets the bound of each bin (decision 5).
+ */
+static void
+oracle (const float _Complex *in, size_t in_stride, size_t ly, size_t lx,
+        double fcr, double dfr, size_t nr, double fcc, double dfc, size_t nc,
+        int sign, long double *yre, long double *yim, long double *a)
+{
+  for (size_t r = 0; r < nr; r++)
+    {
+      const long double fy
+          = (long double)fcr + bin_offset (r, nr) * (long double)dfr;
+      for (size_t c = 0; c < nc; c++)
+        {
+          const long double gx
+              = (long double)fcc + bin_offset (c, nc) * (long double)dfc;
+          long double sr = 0.0L, si = 0.0L, sa = 0.0L;
+          for (size_t y = 0; y < ly; y++)
+            for (size_t x = 0; x < lx; x++)
+              {
+                const float _Complex v = in[y * in_stride + x];
+                long double ph = fy * (long double)y + gx * (long double)x;
+                ph -= floorl (ph);
+                const long double th = TWO_PI_L * ph;
+                const long double cr = cosl (th);
+                const long double ci = (long double)sign * sinl (th);
+                const long double vr = crealf (v), vi = cimagf (v);
+                sr += vr * cr - vi * ci;
+                si += vr * ci + vi * cr;
+                sa += cabsf (v);
+              }
+          yre[r * nc + c] = sr;
+          yim[r * nc + c] = si;
+          if (a)
+            a[r * nc + c] = sa;
+        }
+    }
+}
+
+/** The bound of decision 5 at test sizes: a few `u` per term, times A. */
+static double
+bound (size_t ly, size_t lx, double amag)
+{
+  return 2.0 * (double)(ly + lx + 8) * (double)FLT_EPSILON * amag;
+}
+
+/* The largest deviation between an output and the oracle, relative to the
+ * bound for its bin. A value above 1 is a failure. */
+static double
+worst_ratio (const float _Complex *got, const long double *yre,
+             const long double *yim, const long double *a, size_t n, size_t ly,
+             size_t lx)
+{
+  double worst = 0.0;
+  for (size_t i = 0; i < n; i++)
+    {
+      const double dr    = (double)crealf (got[i]) - (double)yre[i];
+      const double di    = (double)cimagf (got[i]) - (double)yim[i];
+      const double dev   = sqrt (dr * dr + di * di);
+      const double tol   = bound (ly, lx, (double)a[i]);
+      const double ratio = dev / tol;
+      if (ratio > worst)
+        worst = ratio;
+    }
+  return worst;
+}
+
+/* ── the sweep geometry ────────────────────────────────────────────────── */
+
+/* Odd and even counts on both axes, one and several bins. 8 and 9 are past
+ * the four-row group, so the padded remainder and the full group both run. */
+static const size_t COUNTS[] = { 1, 2, 3, 4, 5, 9 };
+#define N_COUNTS (sizeof COUNTS / sizeof COUNTS[0])
+
+/* Off-grid centres: neither lands on a bin of the FFT grid of its length. */
+#define FC_R 0.3137
+#define DF_R 0.0717
+#define FC_C 0.2291
+#define DF_C 0.1103
+
+static dp_dft_axis_t
+axis (double fc, double df, size_t count)
+{
+  dp_dft_axis_t a = { fc, df, count };
+  return a;
+}
+
+/* ── claim: every bin agrees with the direct sum, odd and even, both signs ─
+ */
+
+static int
+test_oracle_sweep (void)
+{
+  static const size_t SIZES[][2] = { { 4, 8 }, { 3, 5 }, { 1, 1 }, { 5, 2 } };
+  for (size_t si = 0; si < sizeof SIZES / sizeof SIZES[0]; si++)
+    {
+      const size_t ly = SIZES[si][0], lx = SIZES[si][1];
+      float _Complex x[5 * 8];
+      fill_input (x, ly * lx, 7u + (uint32_t)si);
+      for (int sign = -1; sign <= 1; sign += 2)
+        for (size_t ir = 0; ir < N_COUNTS; ir++)
+          for (size_t ic = 0; ic < N_COUNTS; ic++)
+            {
+              const size_t           nr = COUNTS[ir], nc = COUNTS[ic];
+              dp_dft_matrix_state_t *s
+                  = dp_dft_matrix_create (ly, lx, axis (FC_R, DF_R, nr),
+                                          axis (FC_C, DF_C, nc), sign, 1);
+              DP_REQUIRE (s != NULL);
+              float _Complex y[9 * 9];
+              const size_t got
+                  = dp_dft_matrix_execute (s, x, ly * lx, lx, y, nr * nc);
+              DP_CHECK_MSG (got == nr * nc, "sweep returns R * C");
+              long double yr[81], yi[81], a[81];
+              oracle (x, lx, ly, lx, FC_R, DF_R, nr, FC_C, DF_C, nc, sign, yr,
+                      yi, a);
+              const double w = worst_ratio (y, yr, yi, a, nr * nc, ly, lx);
+              DP_CHECK_MSG (w <= 1.0,
+                            "every bin is within the decision-5 bound");
+              dp_dft_matrix_destroy (s);
+            }
+    }
+  return 0;
+}
+
+/* ── claim: the test can fail. A wrong bin or a wrong sign is outside it ───
+ */
+
+static int
+test_negative_controls (void)
+{
+  const size_t ly = 4, lx = 8, nr = 3, nc = 5;
+  float _Complex x[4 * 8];
+  fill_input (x, ly * lx, 99u);
+  dp_dft_matrix_state_t *s = dp_dft_matrix_create (
+      ly, lx, axis (FC_R, DF_R, nr), axis (FC_C, DF_C, nc), -1, 1);
+  DP_REQUIRE (s != NULL);
+  float _Complex y[15];
+  DP_REQUIRE (dp_dft_matrix_execute (s, x, ly * lx, lx, y, nr * nc)
+              == nr * nc);
+
+  /* A bin shifted by one spacing is a different DFT. The oracle must see
+   * it: its worst ratio is far above the bound, or the sweep is vacuous. */
+  long double yr[15], yi[15], a[15];
+  oracle (x, lx, ly, lx, FC_R, DF_R, nr, FC_C + DF_C, DF_C, nc, -1, yr, yi, a);
+  DP_CHECK_MSG (worst_ratio (y, yr, yi, a, nr * nc, ly, lx) > 1.0,
+                "a column shifted by one spacing is outside the bound");
+
+  /* The conjugate sign is also a different transform. */
+  oracle (x, lx, ly, lx, FC_R, DF_R, nr, FC_C, DF_C, nc, +1, yr, yi, a);
+  DP_CHECK_MSG (worst_ratio (y, yr, yi, a, nr * nc, ly, lx) > 1.0,
+                "the inverse sign is outside the bound");
+  dp_dft_matrix_destroy (s);
+  return 0;
+}
+
+/* ── claim: the two stage orders agree with the oracle and each other ───────
+ */
+
+static int
+test_stage_orders_agree (void)
+{
+  const size_t ly = 5, lx = 9, nr = 4, nc = 3;
+  float _Complex x[5 * 9];
+  fill_input (x, ly * lx, 13u);
+  dp_dft_matrix_state_t *s = dp_dft_matrix_create (
+      ly, lx, axis (FC_R, DF_R, nr), axis (FC_C, DF_C, nc), -1, 1);
+  DP_REQUIRE (s != NULL);
+  float _Complex xf[12], yf[12];
+  DP_REQUIRE (dp_dft_matrix_execute_order (s, x, ly * lx, lx, xf, nr * nc, 1)
+              == nr * nc);
+  DP_REQUIRE (dp_dft_matrix_execute_order (s, x, ly * lx, lx, yf, nr * nc, 0)
+              == nr * nc);
+  long double yr[12], yi[12], a[12];
+  oracle (x, lx, ly, lx, FC_R, DF_R, nr, FC_C, DF_C, nc, -1, yr, yi, a);
+  DP_CHECK_MSG (worst_ratio (xf, yr, yi, a, nr * nc, ly, lx) <= 1.0,
+                "stage x first is within the bound");
+  DP_CHECK_MSG (worst_ratio (yf, yr, yi, a, nr * nc, ly, lx) <= 1.0,
+                "stage y first is within the bound");
+
+  /* The two orders differ by rounding only, so they agree within twice the
+   * bound. The formula picks one of them, and this is why either is safe. */
+  double worst = 0.0;
+  for (size_t i = 0; i < nr * nc; i++)
+    {
+      const double dr = (double)crealf (xf[i]) - (double)crealf (yf[i]);
+      const double di = (double)cimagf (xf[i]) - (double)cimagf (yf[i]);
+      const double r
+          = sqrt (dr * dr + di * di) / (2.0 * bound (ly, lx, (double)a[i]));
+      if (r > worst)
+        worst = r;
+    }
+  DP_CHECK_MSG (worst <= 1.0, "the two stage orders agree within the bound");
+  dp_dft_matrix_destroy (s);
+  return 0;
+}
+
+/* ── claim: retune then execute equals a fresh create, bit for bit ──────── */
+
+static int
+test_retune_equals_fresh_create (void)
+{
+  const size_t ly = 4, lx = 6, nr = 3, nc = 4;
+  float _Complex x[4 * 6], y_re[12], y_fresh[12];
+  fill_input (x, ly * lx, 21u);
+
+  dp_dft_matrix_state_t *a = dp_dft_matrix_create (
+      ly, lx, axis (0.11, DF_R, nr), axis (0.42, DF_C, nc), -1, 1);
+  DP_REQUIRE (a != NULL);
+  dp_dft_matrix_retune (a, FC_R, FC_C);
+  DP_REQUIRE (dp_dft_matrix_execute (a, x, ly * lx, lx, y_re, nr * nc)
+              == nr * nc);
+
+  dp_dft_matrix_state_t *b = dp_dft_matrix_create (
+      ly, lx, axis (FC_R, DF_R, nr), axis (FC_C, DF_C, nc), -1, 1);
+  DP_REQUIRE (b != NULL);
+  DP_REQUIRE (dp_dft_matrix_execute (b, x, ly * lx, lx, y_fresh, nr * nc)
+              == nr * nc);
+
+  DP_CHECK_MSG (memcmp (y_re, y_fresh, sizeof y_re) == 0,
+                "retuned output equals a fresh create, bit for bit");
+  dp_dft_matrix_destroy (a);
+  dp_dft_matrix_destroy (b);
+  return 0;
+}
+
+/* ── claim: a reset returns the centres given at create ─────────────────── */
+
+static int
+test_reset_restores_create_centres (void)
+{
+  const size_t ly = 3, lx = 5, nr = 2, nc = 3;
+  float _Complex x[15], before[6], after[6];
+  fill_input (x, ly * lx, 31u);
+  dp_dft_matrix_state_t *s = dp_dft_matrix_create (
+      ly, lx, axis (FC_R, DF_R, nr), axis (FC_C, DF_C, nc), -1, 1);
+  DP_REQUIRE (s != NULL);
+  DP_REQUIRE (dp_dft_matrix_execute (s, x, ly * lx, lx, before, nr * nc)
+              == nr * nc);
+  dp_dft_matrix_retune (s, 0.4, 0.05);
+  dp_dft_matrix_reset (s);
+  DP_REQUIRE (dp_dft_matrix_execute (s, x, ly * lx, lx, after, nr * nc)
+              == nr * nc);
+  DP_CHECK_MSG (memcmp (before, after, sizeof before) == 0,
+                "reset restores the create centres");
+  dp_dft_matrix_destroy (s);
+  return 0;
+}
+
+/* ── claim: the flat constructor is the struct constructor ─────────────── */
+
+static int
+test_flat_equals_struct_create (void)
+{
+  const size_t ly = 4, lx = 5, nr = 3, nc = 2;
+  float _Complex x[20], y_struct[6], y_flat[6];
+  fill_input (x, ly * lx, 41u);
+  dp_dft_matrix_state_t *a = dp_dft_matrix_create (
+      ly, lx, axis (FC_R, DF_R, nr), axis (FC_C, DF_C, nc), -1, 1);
+  dp_dft_matrix_state_t *b = dp_dft_matrix_create_flat (ly, lx, FC_R, DF_R, nr,
+                                                        FC_C, DF_C, nc, -1, 1);
+  DP_REQUIRE (a != NULL && b != NULL);
+  DP_REQUIRE (dp_dft_matrix_execute (a, x, ly * lx, lx, y_struct, 6) == 6);
+  DP_REQUIRE (dp_dft_matrix_execute (b, x, ly * lx, lx, y_flat, 6) == 6);
+  DP_CHECK_MSG (memcmp (y_struct, y_flat, sizeof y_struct) == 0,
+                "flat and struct creates give bit-identical output");
+  dp_dft_matrix_destroy (a);
+  dp_dft_matrix_destroy (b);
+  return 0;
+}
+
+/* ── claim: a stride reads the same section as a contiguous copy ───────────
+ */
+
+static int
+test_stride_reads_a_window (void)
+{
+  const size_t ly = 3, lx = 4, nr = 2, nc = 3, stride = 11;
+  float _Complex wide[3 * 11], packed[12], y_wide[6], y_pack[6];
+  fill_input (wide, sizeof wide / sizeof wide[0], 51u);
+  for (size_t y = 0; y < ly; y++)
+    for (size_t x = 0; x < lx; x++)
+      packed[y * lx + x] = wide[y * stride + x];
+
+  dp_dft_matrix_state_t *s = dp_dft_matrix_create (
+      ly, lx, axis (FC_R, DF_R, nr), axis (FC_C, DF_C, nc), -1, 1);
+  DP_REQUIRE (s != NULL);
+  /* Both stage orders read the strided input, since the formula picks one
+   * for this geometry and the other path must be exercised too. */
+  for (int xf = 0; xf <= 1; xf++)
+    {
+      DP_REQUIRE (dp_dft_matrix_execute_order (s, wide,
+                                               sizeof wide / sizeof wide[0],
+                                               stride, y_wide, 6, xf)
+                  == 6);
+      DP_REQUIRE (
+          dp_dft_matrix_execute_order (s, packed, ly * lx, lx, y_pack, 6, xf)
+          == 6);
+      DP_CHECK_MSG (memcmp (y_wide, y_pack, sizeof y_wide) == 0,
+                    "a strided window equals its contiguous copy in both "
+                    "stage orders, bit for bit");
+    }
+  dp_dft_matrix_destroy (s);
+  return 0;
+}
+
+/* ── claim: stride 0 selects the contiguous block, bit for bit ─────────── */
+
+static int
+test_stride_zero_is_contiguous (void)
+{
+  const size_t ly = 3, lx = 4, nr = 2, nc = 3;
+  float _Complex x[12], y0[6], yl[6];
+  fill_input (x, ly * lx, 81u);
+  dp_dft_matrix_state_t *s = dp_dft_matrix_create (
+      ly, lx, axis (FC_R, DF_R, nr), axis (FC_C, DF_C, nc), -1, 1);
+  DP_REQUIRE (s != NULL);
+  DP_REQUIRE (dp_dft_matrix_execute (s, x, ly * lx, 0, y0, 6) == 6);
+  DP_REQUIRE (dp_dft_matrix_execute (s, x, ly * lx, lx, yl, 6) == 6);
+  DP_CHECK_MSG (memcmp (y0, yl, sizeof y0) == 0,
+                "stride 0 and stride Lx give bit-identical output");
+  dp_dft_matrix_destroy (s);
+  return 0;
+}
+
+/* ── refusals: each condition refuses, and writes nothing ───────────────── */
+
+/* Run one execute with @p n_in, @p stride and @p max_out, and check it
+ * refused with SIZE_MAX and left the output's guard region untouched. */
+static void
+expect_refusal (dp_dft_matrix_state_t *s, const float _Complex *in,
+                size_t n_in, size_t stride, size_t max_out, const char *what)
+{
+  float _Complex out[6 + GUARD_LEN];
+  for (size_t i = 0; i < 6 + GUARD_LEN; i++)
+    out[i] = GUARD_VAL;
+  const size_t got = dp_dft_matrix_execute (s, in, n_in, stride, out, max_out);
+  int          untouched = 1;
+  for (size_t i = 0; i < 6 + GUARD_LEN; i++)
+    if (crealf (out[i]) != GUARD_VAL)
+      untouched = 0;
+  DP_CHECK_MSG (got == SIZE_MAX, what);
+  DP_CHECK_MSG (untouched, "a refusal writes nothing");
+}
+
+static int
+test_refusals (void)
+{
+  const size_t ly = 3, lx = 4, nr = 2, nc = 3;
+  float _Complex x[3 * 4];
+  fill_input (x, ly * lx, 61u);
+  dp_dft_matrix_state_t *s = dp_dft_matrix_create (
+      ly, lx, axis (FC_R, DF_R, nr), axis (FC_C, DF_C, nc), -1, 1);
+  DP_REQUIRE (s != NULL);
+
+  /* A stride between 1 and Lx - 1: rows would overlap. 0 is not refused,
+   * it selects Lx (tested above). */
+  expect_refusal (s, x, ly * lx, lx - 1, nr * nc,
+                  "a stride below Lx is refused");
+
+  /* A stride so large that (Ly - 1) * stride wraps size_t. */
+  expect_refusal (s, x, SIZE_MAX, SIZE_MAX / 2 + 1, nr * nc,
+                  "an overflowing row extent is refused");
+
+  /* One sample short of the last row's end. */
+  expect_refusal (s, x, ly * lx - 1, lx, nr * nc, "a short input is refused");
+
+  /* One bin short of the output. */
+  expect_refusal (s, x, ly * lx, lx, nr * nc - 1, "a short output is refused");
+
+  /* The accepted boundary still runs: exactly the input and output. */
+  float _Complex out[6];
+  DP_CHECK_MSG (dp_dft_matrix_execute (s, x, ly * lx, lx, out, 6) == 6,
+                "the exact input and output lengths are accepted");
+  dp_dft_matrix_destroy (s);
+  return 0;
+}
+
+/* ── refusals at create: a refused argument gives NULL ──────────────────── */
+
+static int
+test_create_refusals (void)
+{
+  dp_dft_axis_t ok = axis (0.1, 0.1, 3);
+  DP_CHECK_MSG (dp_dft_matrix_create (0, 4, ok, ok, -1, 1) == NULL,
+                "zero Ly is refused");
+  DP_CHECK_MSG (dp_dft_matrix_create (4, 0, ok, ok, -1, 1) == NULL,
+                "zero Lx is refused");
+  DP_CHECK_MSG (dp_dft_matrix_create (4, 4, axis (0.1, 0.1, 0), ok, -1, 1)
+                    == NULL,
+                "zero R is refused");
+  DP_CHECK_MSG (dp_dft_matrix_create (4, 4, ok, axis (0.1, 0.1, 0), -1, 1)
+                    == NULL,
+                "zero C is refused");
+  DP_CHECK_MSG (dp_dft_matrix_create (4, 4, axis (NAN, 0.1, 3), ok, -1, 1)
+                    == NULL,
+                "a NaN centre is refused");
+  DP_CHECK_MSG (dp_dft_matrix_create (4, 4, ok, axis (0.1, INFINITY, 3), -1, 1)
+                    == NULL,
+                "an infinite spacing is refused");
+  DP_CHECK_MSG (dp_dft_matrix_create (4, 4, ok, ok, 0, 1) == NULL,
+                "sign zero is refused");
+  DP_CHECK_MSG (dp_dft_matrix_create (4, 4, ok, ok, 2, 1) == NULL,
+                "sign two is refused");
+  DP_CHECK_MSG (dp_dft_matrix_create (SIZE_MAX / 2 + 1, 4, ok, ok, -1, 1)
+                    == NULL,
+                "an overflowing Ly * C is refused");
+  /* Ly = (SIZE_MAX / 3) + 1: Ly * 3 wraps to 2, so the product alone would
+   * allocate a tiny block. Overflow is held by three guards (the product
+   * checks, the allocator and the kernel size). Only the case where all
+   * three are removed is pinned red; removing one alone stays green, by
+   * design. The three are not pinned individually. */
+  DP_CHECK_MSG (dp_dft_matrix_create ((SIZE_MAX / 3) + 1, 4, ok,
+                                      axis (0.1, 0.1, 3), -1, 1)
+                    == NULL,
+                "a Ly whose product with C wraps is refused");
+  /* Ly = (SIZE_MAX / 4) + 2: Ly * sizeof(float) wraps to 8. Refused by the
+   * same layered guards as the case above; see that comment. */
+  DP_CHECK_MSG (dp_dft_matrix_create ((SIZE_MAX / 4) + 2, 4, ok, ok, -1, 1)
+                    == NULL,
+                "a Ly whose byte count wraps is refused");
+  return 0;
+}
+
+/* ── claim: the blob round-trips, and a rejected blob changes nothing ───── */
+
+static int
+test_state_round_trip_and_rejections (void)
+{
+  const size_t ly = 4, lx = 5, nr = 3, nc = 4;
+  float _Complex x[20], want[12], got[12];
+  fill_input (x, ly * lx, 71u);
+
+  /* The source is retuned, so the blob must carry the new centres. */
+  dp_dft_matrix_state_t *src = dp_dft_matrix_create (
+      ly, lx, axis (0.2, DF_R, nr), axis (0.3, DF_C, nc), -1, 1);
+  DP_REQUIRE (src != NULL);
+  dp_dft_matrix_retune (src, FC_R, FC_C);
+  DP_REQUIRE (dp_dft_matrix_execute (src, x, ly * lx, lx, want, 12) == 12);
+
+  const size_t   nb   = dp_dft_matrix_state_bytes (src);
+  unsigned char *blob = malloc (nb);
+  DP_REQUIRE (blob != NULL);
+  dp_dft_matrix_get_state (src, blob);
+
+  /* A fresh object restores it. The thread count is not in the blob, so a
+   * different nthreads is accepted and gives the same output. */
+  dp_dft_matrix_state_t *dst = dp_dft_matrix_create (
+      ly, lx, axis (0.9, DF_R, nr), axis (0.9, DF_C, nc), -1, 4);
+  DP_REQUIRE (dst != NULL);
+  DP_CHECK_MSG (dp_dft_matrix_set_state (dst, blob) == DP_OK,
+                "a blob restores into an object with the same geometry");
+  DP_REQUIRE (dp_dft_matrix_execute (dst, x, ly * lx, lx, got, 12) == 12);
+  DP_CHECK_MSG (memcmp (want, got, sizeof want) == 0,
+                "a restored object gives the source's output, bit for bit");
+
+  /* A clobbered magic is rejected, and the object still gives the output
+   * it gave before the attempt. */
+  unsigned char *bad = malloc (nb);
+  DP_REQUIRE (bad != NULL);
+  memcpy (bad, blob, nb);
+  bad[0] ^= 0xFF;
+  DP_CHECK_MSG (dp_dft_matrix_set_state (dst, bad) == DP_ERR_INVALID,
+                "a clobbered envelope is rejected");
+
+  /* A blob for another geometry is rejected: a different Ly. */
+  /* Rejected blobs carry centres unlike the object's, so a rejection that
+   * still moved a centre would show up in the output below. */
+  dp_dft_matrix_state_t *other = dp_dft_matrix_create (
+      ly + 1, lx, axis (0.05, DF_R, nr), axis (0.6, DF_C, nc), -1, 1);
+  DP_REQUIRE (other != NULL);
+  dp_dft_matrix_get_state (other, bad);
+  DP_CHECK_MSG (dp_dft_matrix_set_state (dst, bad) == DP_ERR_INVALID,
+                "a blob with another Ly is rejected");
+  dp_dft_matrix_destroy (other);
+
+  /* A different sign is a different transform: rejected. */
+  dp_dft_matrix_state_t *flip = dp_dft_matrix_create (
+      ly, lx, axis (0.05, DF_R, nr), axis (0.6, DF_C, nc), 1, 1);
+  DP_REQUIRE (flip != NULL);
+  dp_dft_matrix_get_state (flip, bad);
+  DP_CHECK_MSG (dp_dft_matrix_set_state (dst, bad) == DP_ERR_INVALID,
+                "a blob with the other sign is rejected");
+  dp_dft_matrix_destroy (flip);
+
+  DP_REQUIRE (dp_dft_matrix_execute (dst, x, ly * lx, lx, got, 12) == 12);
+  DP_CHECK_MSG (memcmp (want, got, sizeof want) == 0,
+                "rejected blobs leave the object unchanged");
+
+  free (bad);
+  free (blob);
+  dp_dft_matrix_destroy (src);
+  dp_dft_matrix_destroy (dst);
+  return 0;
+}
+
+/* ── claim: the accessors and the output size report the geometry ───────── */
+
+static int
+test_accessors (void)
+{
+  dp_dft_matrix_state_t *s = dp_dft_matrix_create (
+      7, 9, axis (FC_R, DF_R, 3), axis (FC_C, DF_C, 5), -1, 1);
+  DP_REQUIRE (s != NULL);
+  DP_CHECK (dp_dft_matrix_get_ly (s) == 7);
+  DP_CHECK (dp_dft_matrix_get_lx (s) == 9);
+  DP_CHECK (dp_dft_matrix_get_count_rows (s) == 3);
+  DP_CHECK (dp_dft_matrix_get_count_cols (s) == 5);
+  DP_CHECK (dp_dft_matrix_execute_max_out (s, 63) == 15);
+  dp_dft_matrix_destroy (s);
+  return 0;
+}
+
+int
+main (void)
+{
+  test_oracle_sweep ();
+  test_negative_controls ();
+  test_stage_orders_agree ();
+  test_retune_equals_fresh_create ();
+  test_reset_restores_create_centres ();
+  test_flat_equals_struct_create ();
+  test_stride_reads_a_window ();
+  test_stride_zero_is_contiguous ();
+  test_refusals ();
+  test_create_refusals ();
+  test_state_round_trip_and_rejections ();
+  test_accessors ();
+  DP_TEST_END ("test_dft_matrix_core");
+}

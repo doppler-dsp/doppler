@@ -125,6 +125,10 @@ Here is a list of all files with brief descriptions:
                 * **file** [**despreader\_core.h**](despreader__core_8h.md) _Continuous DSSS despreader — Costas carrier loop + DLL code loop._     
             * **dir** [**detection**](dir_c7528e0bd68524c48f260a564c045102.md)     
                 * **file** [**detection\_core.h**](detection__core_8h.md) _Detection-theory utilities for the amplitude-ratio test statistic._     
+            * **dir** [**dft**](dir_7b49ac0bd77c4eccd9b23d1f72c21e42.md)     
+                * **file** [**dft\_core.h**](dft__core_8h.md) _Dft module — public C API._ 
+            * **dir** [**dft\_matrix**](dir_8f186e4f760edeeb81122f1228a7fada.md)     
+                * **file** [**dft\_matrix\_core.h**](dft__matrix__core_8h.md) _Matrix DFT: a few off-grid DFT bins of a 2-D section, with no FFT._     
             * **dir** [**dll**](dir_c5ff741ba8e1e68126223ee4df379547.md)     
                 * **file** [**dll\_core.h**](dll__core_8h.md) _Delay-lock loop (DLL) — non-coherent early/prompt/late code tracking._     
             * **dir** [**doppler\_channel**](dir_8380ecb58e2e244790f54835382515ec.md)     

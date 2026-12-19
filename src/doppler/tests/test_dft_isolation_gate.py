@@ -172,3 +172,21 @@ def test_the_real_tree_is_clean() -> None:
         cwd=REPO,
     )
     assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_an_object_directory_is_scanned(tmp_path: Path) -> None:
+    """The scope follows the manifest: a planted FFT call in an object's own
+    directory is caught, because `modules/dft.toml` declares that object.
+
+    Without this, the gate covered only the module's two directories, and the
+    object's sources, which jm places under `<obj>/`, were never read.
+    """
+    root = _tree(tmp_path)
+    obj = root / "native/src/dft_matrix/dft_matrix_core.c"
+    obj.parent.mkdir(parents=True)
+    obj.write_text("void dp_fft_execute (void);\n")
+    m = root / MANIFEST
+    m.write_text('[module.dft]\nobjects = ["dft_matrix"]\n')
+    r = _run(root)
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "dft_matrix_core.c" in r.stdout

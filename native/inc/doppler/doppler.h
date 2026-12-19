@@ -102,6 +102,8 @@
 
 #include "doppler/syncword/syncword_core.h"
 
+#include "doppler/dft_matrix/dft_matrix_core.h"
+
 #include "doppler/despreader/despreader_core.h"
 
 #include "doppler/burst_despreader/burst_despreader_core.h"

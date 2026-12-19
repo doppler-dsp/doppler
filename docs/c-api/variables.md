@@ -44,6 +44,7 @@
 * **dp\_bitorder\_t** ([**cvt\_core.h**](cvt__core_8h.md))
 * **dp\_ddc\_state\_t** ([**ddc\_core.h**](ddc__core_8h.md))
 * **dp\_ddcr\_state\_t** ([**ddcr\_core.h**](ddcr__core_8h.md))
+* **dp\_dft\_matrix\_state\_t** ([**dft\_matrix\_core.h**](dft__matrix__core_8h.md))
 * **dp\_event\_log\_state\_t** ([**dp\_event\_log\_core.h**](dp__event__log__core_8h.md))
 * **dp\_event\_log\_t** ([**dp\_event\_log\_core.h**](dp__event__log__core_8h.md))
 * **dp\_interrupt\_guard\_state\_t** ([**dp\_interrupt\_guard\_core.h**](dp__interrupt__guard__core_8h.md))

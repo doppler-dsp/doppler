@@ -27,8 +27,11 @@ from doppler.tests._repo import repo_root
 if TYPE_CHECKING:
     from pathlib import Path
 
+    import pytest
+
 REPO = repo_root(__file__)
 SCRIPT = REPO / "scripts" / "check_tracked_hostnames.py"
+SCRIPTS = REPO / "scripts"
 
 #: A generic alias, long enough to be a name (MIN_NAME_LEN is 5).
 ALIAS = "probe-alias-node"
@@ -46,7 +49,12 @@ def _git(cwd: Path, *args: str) -> None:
 
 
 def _env(tmp_path: Path, config: str) -> dict[str, str]:
-    """A HOME with *config* as its ssh config, and a PATH holding git only."""
+    """A HOME with *config* as its ssh config, and a PATH holding git only.
+
+    Both HOME and USERPROFILE are set. POSIX reads HOME; Windows reads
+    USERPROFILE, and a stripped environment that sets only one of them
+    leaves ``Path.home()`` with nothing to find on the other platform.
+    """
     home = tmp_path / "home"
     (home / ".ssh").mkdir(parents=True)
     (home / ".ssh" / "config").write_text(config, encoding="utf-8")
@@ -55,7 +63,11 @@ def _env(tmp_path: Path, config: str) -> dict[str, str]:
     git = shutil.which("git")
     assert git is not None
     os.symlink(git, bin_dir / "git")
-    return {"HOME": str(home), "PATH": str(bin_dir)}
+    return {
+        "HOME": str(home),
+        "USERPROFILE": str(home),
+        "PATH": str(bin_dir),
+    }
 
 
 def _repo(tmp_path: Path, files: dict[str, str]) -> Path:
@@ -146,3 +158,51 @@ def test_with_nothing_beyond_this_host_it_says_it_is_not_checking(
     assert done.returncode == 0, done.stdout + done.stderr
     assert "not checked" in done.stdout
     assert socket.gethostname() not in done.stdout
+
+
+def test_with_no_home_at_all_the_gate_runs_and_does_not_crash(
+    tmp_path: Path,
+) -> None:
+    """A platform can have no home to find, as Windows does without
+    USERPROFILE. The script must not crash there: no ssh config is an empty
+    source, and the run says what it did. This reproduces the no-home case on
+    any platform by stripping HOME and USERPROFILE from the environment."""
+    env = _env(tmp_path, SSH)
+    del env["HOME"]
+    del env["USERPROFILE"]
+    repo = _repo(tmp_path, {"notes.txt": f"measured on {ALIAS}\n"})
+    done = _run(repo, env, "")
+    # POSIX falls back to the account's home when HOME is unset, so the names
+    # this run sees depend on the machine; the claim is only that it runs.
+    assert "Could not determine" not in done.stderr, done.stderr
+    assert "Traceback" not in done.stderr, done.stderr
+    assert done.returncode in (0, 1), done.stdout + done.stderr
+    assert done.stdout.startswith("check_tracked_hostnames:"), done.stdout
+
+
+def test_machine_names_survives_an_undeterminable_home(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The Windows failure, reproduced in-process on any platform: with
+    ``Path.home()`` raising ``RuntimeError`` the derived set is still built.
+    The own-host name is kept, and no ssh config contributes. Removing the
+    fallback in ``bench_report.machine_names`` turns this red."""
+    import importlib.util
+    import pathlib
+
+    spec = importlib.util.spec_from_file_location(
+        "bench_report_gate_test", SCRIPTS / "bench_report.py"
+    )
+    br = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(br)
+
+    def no_home() -> pathlib.Path:
+        raise RuntimeError("Could not determine home directory.")
+
+    monkeypatch.setattr(pathlib.Path, "home", staticmethod(no_home))
+    monkeypatch.setattr(br, "_tailscale_names", lambda: set())
+    names = br.machine_names(repo=REPO)
+    assert isinstance(names, frozenset)
+    own = socket.gethostname().lower()
+    if len(own) >= br.MIN_NAME_LEN and own not in br.tracked_components(REPO):
+        assert own in names

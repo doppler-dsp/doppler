@@ -242,9 +242,10 @@ def check(
         )
     for entry, found in sorted(matched.items()):
         if not found:
+            shown = masked(entry, names)
             failures.append(
-                f"stale entry (matches no tracked file): {masked(entry, names)}"
-                f"; remove it from {exempt_path.name}"
+                f"stale entry (matches no tracked file): {shown}; remove it "
+                f"from {exempt_path.name}"
             )
     if known:
         for path in sorted((exact & tracked) - hit):

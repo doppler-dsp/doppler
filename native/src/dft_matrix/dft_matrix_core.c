@@ -55,8 +55,9 @@
  * @brief Build the baseband kernel rows of an axis. Called once at create.
  *
  * Row `p-1` is `cos(2 pi d_p df n)` and row `P+p-1` is `sin(...)`, both in
- * double and stored as float, so the kernel's error is one rounding
- * (decision 5, the `2u` term). An odd `K` appends a row of ones.
+ * double and stored as float, so each row's error is one float rounding
+ * (decision 5, the kernel term's `sqrt(2) u_f`). An odd `K` appends a row of
+ * ones.
  */
 static int
 axis_build_kernel (axis_t *ax)

@@ -42,11 +42,17 @@ wall-clock comparison is the bench's, and a count is not a speed.
 
 from __future__ import annotations
 
+import math
 import sys
 from pathlib import Path
 
 from doppler.tests._repo import build_dir, exe, repo_root
-from doppler.tests._validation_common import Report, cli, harness_blocks
+from doppler.tests._validation_common import (
+    Report,
+    cli,
+    harness_blocks,
+    parse_blocks,
+)
 
 HERE = Path(__file__).resolve().parent
 ROOT = repo_root(__file__)
@@ -151,6 +157,46 @@ def full_sweep_geometry() -> dict:
     }
 
 
+def accuracy_figures(rows: list[dict]) -> dict[str, float]:
+    """The reported accuracy figures of one set of geometry rows.
+
+    Parameters
+    ----------
+    rows : list of dict
+        Geometry rows, each with ``max_err``, ``peak``, ``rms_err``,
+        ``rms_out`` and ``bound``.
+
+    Returns
+    -------
+    dict
+        ``db_below_peak``: the smallest, over the rows, of how far the worst
+        bin's error sits below the largest output, in dB (a row with no error
+        at all is skipped); ``rms_ratio``: the largest ``rms_err / rms_out``;
+        ``rms_over``: the rows whose ``rms_err`` exceeds their ``bound``.
+
+    >>> r = {
+    ...     "max_err": 1e-6,
+    ...     "peak": 1.0,
+    ...     "rms_err": 1e-7,
+    ...     "rms_out": 0.5,
+    ...     "bound": 1e-5,
+    ... }
+    >>> f = accuracy_figures([r])
+    >>> round(f["db_below_peak"], 1), f["rms_ratio"], f["rms_over"]
+    (120.0, 2e-07, 0)
+    """
+    db = [
+        20.0 * math.log10(_f(r, "peak") / _f(r, "max_err"))
+        for r in rows
+        if _f(r, "max_err") > 0.0 and _f(r, "peak") > 0.0
+    ]
+    return {
+        "db_below_peak": min(db) if db else math.inf,
+        "rms_ratio": max(_f(r, "rms_err") / _f(r, "rms_out") for r in rows),
+        "rms_over": sum(1 for r in rows if _f(r, "rms_err") > _f(r, "bound")),
+    }
+
+
 def section_geometry(B: dict) -> None:
     """Accuracy and stage order, over every geometry and bin layout."""
     rows = B["geometry"]
@@ -217,6 +263,59 @@ def section_geometry(B: dict) -> None:
         red="sabotage run: the x-stage's last row dropped -> 6 of 9 limits "
         "red, this one among them",
     )
+    R.md(
+        "The error as a reader sees it, per build: how far the worst bin's "
+        "error sits below the largest output, and the worst ratio of the "
+        "RMS error to the RMS output. These are reported figures; the gate "
+        "under them is that no case's RMS error exceeds its bound. Every "
+        "error is measured against a long-double direct sum, whose "
+        "precision is its significand: 64 bits on x86, 113 on aarch64 Linux "
+        "(binary128), stated per row."
+    )
+    R.md()
+    live_env = B["environment"][0]
+    fig_rows = [
+        [
+            "regression subset, this run",
+            str(int(_f(live_env, "simd_width"))),
+            str(int(_f(live_env, "oracle_mant_dig"))),
+            accuracy_figures(rows),
+        ]
+    ]
+    for label, name in MACHINES:
+        env = _environment(name)
+        fig_rows.append(
+            [
+                label,
+                env["simd_width"],
+                env["oracle_mant_dig"],
+                accuracy_figures(_blocks(DATA / name)["geometry"]),
+            ]
+        )
+    R.table(
+        [
+            "build",
+            "SIMD width",
+            "oracle significand bits",
+            "worst error below peak (dB)",
+            "worst rms_err / rms_out",
+        ],
+        [
+            [b, w, m, f"{f['db_below_peak']:.1f}", f"{f['rms_ratio']:.3e}"]
+            for b, w, m, f in fig_rows
+        ],
+    )
+    R.md()
+    rms_over = sum(int(f["rms_over"]) for *_, f in fig_rows)
+    R.limit(
+        rms_over == 0,
+        "no case's RMS error exceeds its Decision 5 bound, in this run or "
+        "in any committed full sweep",
+        by="geometry block, rms_err and bound columns, this run and "
+        "data/*-full.csv",
+        red="sabotage run: one committed rms_err set above its bound -> "
+        "this limit red",
+    )
     R.limit(
         auto_mismatch == 0,
         "the object's own stage order is the cost formula's, bit for bit",
@@ -262,12 +361,27 @@ def section_phase(B: dict) -> None:
         "each plus the float storage term."
     )
     R.md()
+    R.md(
+        "What the reference is independent of: each kernel row's offset comes "
+        "from the bin grid's definition (bin `m` at `m - (K - 1)/2`, row `p` "
+        "the `p`-th smallest positive offset), not from the `pair_offset` the "
+        "object uses; the exact phase is formed in long double with a "
+        "long-double pi; and an odd and an even `K` are both measured, so the "
+        "even count's half-bin offsets are on the check. What it still shares "
+        "with the code: the stored tables are read through "
+        "`dft_matrix_private.h`, so the row layout (cosine rows, then sine "
+        "rows, pair `p` at row `p - 1`) is the object's own, and the phasor's "
+        "reference reduces its phase with `floorl`, a different reduction "
+        "from the object's `rint` but the same definition of the phase."
+    )
+    R.md()
     R.table(
-        ["site", "L", "fc", "samples", "max error", "worst ratio", "bad"],
+        ["site", "L", "K", "fc", "samples", "max error", "worst ratio", "bad"],
         [
             [
                 r["site"],
                 str(r["L"]),
+                str(r["K"]),
                 str(r["fc"]),
                 str(r["n_samples"]),
                 f"{_f(r, 'max_err'):.3e}",
@@ -409,11 +523,11 @@ MACHINES = [
 
 
 def _blocks(path: Path) -> dict[str, list[dict[str, str]]]:
-    """The named blocks of one harness CSV.
+    """The named blocks of one committed harness CSV, every field a string.
 
-    Each ``# name`` line starts a block, and the block's first row is its
-    header. A block with no rows keeps an empty list, so a missing block is
-    a KeyError at the caller rather than a silent zero.
+    Read by the one block reader, `parse_blocks`, so a committed sweep and a
+    live run are parsed alike: a row whose field count differs from its
+    header is refused, not zipped.
 
     >>> from pathlib import Path
     >>> import tempfile
@@ -423,23 +537,9 @@ def _blocks(path: Path) -> dict[str, list[dict[str, str]]]:
     ...     _blocks(p)["b"]
     [{'a': '1', 'b': '2'}]
     """
-    out: dict[str, list[dict[str, str]]] = {}
-    name = None
-    header = None
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if not line:
-            continue
-        if line.startswith("# "):
-            name = line[2:]
-            out[name] = []
-            header = None
-            continue
-        cells = line.split(",")
-        if header is None:
-            header = cells
-            continue
-        out[name].append(dict(zip(header, cells)))
-    return out
+    return parse_blocks(  # type: ignore[return-value]
+        path.read_text(encoding="utf-8"), path.name, numeric=False
+    )
 
 
 def section_where_measured(B: dict) -> None:

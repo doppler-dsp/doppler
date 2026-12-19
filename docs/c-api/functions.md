@@ -1629,6 +1629,7 @@
 * **dp\_ppe\_create** ([**ppe\_core.h**](ppe__core_8h.md))
 * **dp\_ppe\_destroy** ([**ppe\_core.h**](ppe__core_8h.md))
 * **dp\_ppe\_estimate** ([**ppe\_core.h**](ppe__core_8h.md))
+* **dp\_ppe\_grid** ([**ppe\_core.h**](ppe__core_8h.md))
 * **dp\_ppe\_reset** ([**ppe\_core.h**](ppe__core_8h.md))
 * **dp\_psd\_accumulate** ([**psd\_core.h**](psd__core_8h.md))
 * **dp\_psd\_accumulate\_real** ([**psd\_core.h**](psd__core_8h.md))

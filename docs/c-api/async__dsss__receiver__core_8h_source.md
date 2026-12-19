@@ -71,6 +71,8 @@ extern "C"
                                                          size_t code_len,
                                                          size_t segments);
 
+#define ASYNC_DSSS_RX_FINE_MAX_POINTS 100000000u
+
   typedef struct
   {
     int    k;        
@@ -86,6 +88,7 @@ extern "C"
     double chirp_loss_db; 
     double max_rate; 
     size_t n_rate;   
+    int too_costly;  
   } async_dsss_receiver_fine_t;
 
   int dp_async_dsss_receiver_fine_design (

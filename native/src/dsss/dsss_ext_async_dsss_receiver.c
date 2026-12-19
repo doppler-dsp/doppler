@@ -283,7 +283,10 @@ AsyncDsssReceiverObj_init (AsyncDsssReceiverObject *self, PyObject *args,
                        "false needs a search at least 1 / bn code periods "
                        "deep, bn the carrier loop's (about 101 / 135 at the "
                        "415.1-B-1 floor); a symbol of at least a code "
-                       "period)");
+                       "period; with refine, a fine hand-over whose estimate "
+                       "is within ASYNC_DSSS_RX_FINE_MAX_POINTS: another "
+                       "sample_rate or a larger refine_max_error_db gives it "
+                       "fewer sums a code period)");
       return -1;
     }
   return 0;
@@ -2958,9 +2961,10 @@ static PyTypeObject AsyncDsssReceiverObjType = {
     "    dp_dll_lookback_segments(). Oversampling the epoch is required for "
     "the\n"
     "    asynchronous data: the residual carrier rides a ~symbol_rate-wide\n"
-    "    data-modulated spectrum, so segments>1 (default yields 11 at\n"
-    "    tsamps=2046) samples it above Nyquist; segments=1 undersamples and\n"
-    "    aliases it. Default 0.5.\n"
+    "    data-modulated spectrum, so segments>1 (the default yields 10) "
+    "samples\n"
+    "    it above Nyquist; segments=1 undersamples and aliases it. Default "
+    "0.5.\n"
     "refine_samples_per_symbol : int, default 4\n"
     "    CarrierAcquisition's own operating rate = this * symbol_rate; "
     "default\n"
@@ -3113,7 +3117,11 @@ static PyTypeObject AsyncDsssReceiverObjType = {
     "the\n"
     "    carrier loop's (about 101 / 135 at the 415.1-B-1 floor); a symbol of "
     "at\n"
-    "    least a code period)``.\n"
+    "    least a code period; with refine, a fine hand-over whose estimate "
+    "is\n"
+    "    within ASYNC_DSSS_RX_FINE_MAX_POINTS: another sample_rate or a "
+    "larger\n"
+    "    refine_max_error_db gives it fewer sums a code period)``.\n"
     "\n"
     "Examples\n"
     "--------\n"

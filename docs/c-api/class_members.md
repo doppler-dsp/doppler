@@ -1248,6 +1248,7 @@
 ## t
 
 * **thr\_db** ([**async\_dsss\_receiver\_fine\_t**](structasync__dsss__receiver__fine__t.md))
+* **too\_costly** ([**async\_dsss\_receiver\_fine\_t**](structasync__dsss__receiver__fine__t.md))
 * **threshold** ([**ber\_align\_t**](structber__align__t.md), [**dp\_correlator\_state\_t**](structdp__correlator__state__t.md), [**dp\_det\_onmid\_t**](structdp__det__onmid__t.md))
 * **test\_stat** ([**burst\_capture\_detection\_t**](structburst__capture__detection__t.md), [**dp\_correlator\_handoff\_t**](structdp__correlator__handoff__t.md), [**dp\_correlator\_hit\_t**](structdp__correlator__hit__t.md), [**dp\_correlator\_state\_t**](structdp__correlator__state__t.md))
 * **taps** ([**ccsds\_tm\_rand\_state\_t**](structccsds__tm__rand__state__t.md), [**ccsds\_tm\_rand\_t**](structccsds__tm__rand__t.md), [**dp\_fir\_state\_t**](structdp__fir__state__t.md))

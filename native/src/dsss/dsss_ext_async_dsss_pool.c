@@ -303,7 +303,11 @@ AsyncDsssPoolObj_init (AsyncDsssPoolObject *self, PyObject *args,
                        "< 1, a finite doppler_uncertainty >= 0; refine false "
                        "needs a search at least 1 / bn code periods deep, bn "
                        "the carrier loop's (about 101 / 135 at the 415.1-B-1 "
-                       "floor); a symbol of at least a code period)");
+                       "floor); a symbol of at least a code period; with "
+                       "refine, a fine hand-over whose estimate is within "
+                       "ASYNC_DSSS_RX_FINE_MAX_POINTS: another sample_rate "
+                       "or a larger refine_max_error_db gives it fewer sums "
+                       "a code period)");
       return -1;
     }
   return 0;
@@ -1473,7 +1477,13 @@ static PyTypeObject AsyncDsssPoolObjType = {
     "least 1\n"
     "    / bn code periods deep, bn the carrier loop's (about 101 / 135 at "
     "the\n"
-    "    415.1-B-1 floor); a symbol of at least a code period)``.\n"
+    "    415.1-B-1 floor); a symbol of at least a code period; with refine, "
+    "a\n"
+    "    fine hand-over whose estimate is within "
+    "ASYNC_DSSS_RX_FINE_MAX_POINTS:\n"
+    "    another sample_rate or a larger refine_max_error_db gives it fewer "
+    "sums\n"
+    "    a code period)``.\n"
     "\n"
     "Examples\n"
     "--------\n"

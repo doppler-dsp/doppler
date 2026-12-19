@@ -249,8 +249,8 @@ def design_near_far(rows: list[dict[str, str]], meta: dict[str, Any]) -> str:
     note = (
         f"Sidelobes taken, with or without the weaker emitter, over every "
         f"row: {side}. Run `{NF_VALIDATOR.name} --emit` at "
-        f"`{meta['commit']}`, {meta['date_utc']} UTC on "
-        f"`{meta['machine']}`, {meta['wall_s']} s."
+        f"`{meta['commit']}`, {meta['date_utc']} UTC, "
+        f"{meta['wall_s']} s."
         + (f" {meta['note']}" if meta.get("note") else "")
     )
     return table(head, out) + "\n\n" + note
@@ -553,8 +553,7 @@ def stamp(lock: Any, meta: dict[str, Any], bench_: dict[str, Any]) -> str:
         [
             "lock validator, full sweep",
             f"{meta['date_utc']} UTC, {meta['wall_s']:.0f} s",
-            f"`{meta['machine']}`: {meta['cpu_model']} "
-            f"({meta['cpu_threads']} threads)",
+            f"{meta['cpu_model']} ({meta['cpu_threads']} threads)",
             f"{meta['load_before'][0]:.1f} / {meta['load_after'][0]:.1f}",
             f"`{meta['commit']}`, clean",
             blocks.tc_cell(meta),
@@ -563,8 +562,7 @@ def stamp(lock: Any, meta: dict[str, Any], bench_: dict[str, Any]) -> str:
         [
             "C benches",
             bench_["datetime"][:16].replace("T", " ") + " UTC",
-            f"`{mi['node']}`: {mi['cpu']['brand_raw']} "
-            f"({mi['cpu']['count']} threads)",
+            f"{mi['cpu']['brand_raw']} ({mi['cpu']['count']} threads)",
             f"{bench_['load_before'][0]:.1f} / {bench_['load_after'][0]:.1f}",
             f"`{bench_['commit_info']['id'][:9]}`, clean",
             blocks.tc_cell(bench_),
@@ -574,8 +572,7 @@ def stamp(lock: Any, meta: dict[str, Any], bench_: dict[str, Any]) -> str:
         [
             "lifecycle stories (§6.2)",
             f"{sm['date_utc']} UTC, {sm['wall_s']:.0f} s",
-            f"`{sm['machine']}`: {sm['cpu_model']} "
-            f"({sm['cpu_threads']} threads)",
+            f"{sm['cpu_model']} ({sm['cpu_threads']} threads)",
             f"{sm['load_before'][0]:.1f} / {sm['load_after'][0]:.1f}",
             f"`{sm['commit']}`, clean",
             blocks.tc_cell(sm),
@@ -587,7 +584,7 @@ def stamp(lock: Any, meta: dict[str, Any], bench_: dict[str, Any]) -> str:
         [
             "run",
             "when",
-            "machine",
+            "cpu",
             "load before / after",
             "commit",
             "toolchain",
@@ -990,8 +987,8 @@ def pool_bench_before(before: dict[str, Any], now: dict[str, Any]) -> str:
         _pool_table(before)
         + f"\n\nRun at `{before['commit_info']['id'][:9]}`, a commit on "
         "main, with this branch's bench uncommitted on top (a "
-        f"dirty tree), {before['datetime'][:16].replace('T', ' ')} UTC on "
-        f"`{mi['node']}` ({mi['cpu'].get('count')} threads): it cannot be "
+        f"dirty tree), {before['datetime'][:16].replace('T', ' ')} UTC "
+        f"({mi['cpu'].get('count')} threads): it cannot be "
         "re-taken exactly (doppler#2735). Kept from its jm bench snapshot as "
         "`pool-bench-before.json`; the toolchain was not recorded."
     )
@@ -1004,7 +1001,7 @@ def pool_bench_now(before: dict[str, Any], now: dict[str, Any]) -> str:
         + f'\n\nRun `make bench BENCH_ARGS="{POOL_BENCH_ARGS}"` once the load '
         f"fell under {QUIET_LOAD:g}, rows kept by `record.py`, at "
         f"`{now['commit_info']['id'][:9]}`, no tracked change, "
-        f"{now['datetime'][:16].replace('T', ' ')} UTC on `{mi['node']}` "
+        f"{now['datetime'][:16].replace('T', ' ')} UTC "
         f"({mi['cpu'].get('count')} threads), load "
         f"{now['load_before'][0]:.1f} / {now['load_after'][0]:.1f}; "
         f"{blocks.tc_cell(now)}. {now['note']}"

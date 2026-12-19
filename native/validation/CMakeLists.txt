@@ -1185,5 +1185,9 @@ target_include_directories(validate_dft_matrix_certify
                                    ${CMAKE_SOURCE_DIR}/native/src/dft_matrix)
 target_link_libraries(validate_dft_matrix_certify PRIVATE doppler_lib_static ${DP_MATH_LIBRARY})
 dp_gnu_compile_options(validate_dft_matrix_certify PRIVATE -O2 -ffp-contract=off)
+# The harness's environment block names the flags the numbers were built
+# with: native (-march=native, DOPPLER_NATIVE) or portable.
+target_compile_definitions(validate_dft_matrix_certify
+                           PRIVATE DP_BUILD_NATIVE=$<BOOL:${DOPPLER_NATIVE}>)
 add_test(NAME validate_dft_matrix_certify
          COMMAND validate_dft_matrix_certify --check --emit)

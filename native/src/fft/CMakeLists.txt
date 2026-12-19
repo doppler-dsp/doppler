@@ -26,7 +26,9 @@ target_include_directories(fft_core PRIVATE ${CMAKE_SOURCE_DIR}/vendor)
 set_source_files_properties(${CMAKE_SOURCE_DIR}/vendor/pffft/pffft.c PROPERTIES
     INCLUDE_DIRECTORIES ${CMAKE_SOURCE_DIR}/vendor/pffft
     COMPILE_DEFINITIONS "_USE_MATH_DEFINES;_DEFAULT_SOURCE")
-target_link_libraries(fft_core PUBLIC ${DP_MATH_LIBRARY})
+# execute_many applies its weights through dp_cmul_cf32 / _cf64, the
+# library's position-independent multiply (arith_core.h).
+target_link_libraries(fft_core PUBLIC arith_core_static ${DP_MATH_LIBRARY})
 
 add_executable(test_fft_core
     ${CMAKE_SOURCE_DIR}/native/tests/fft/test_fft_core.c)
@@ -63,7 +65,7 @@ target_include_directories(fft_novec_objs PUBLIC
     ${CMAKE_SOURCE_DIR}/native/inc/doppler/fft)
 target_include_directories(fft_novec_objs PRIVATE ${CMAKE_SOURCE_DIR}/vendor)
 target_compile_definitions(fft_novec_objs PRIVATE POCKETFFT_NO_VECTORS)
-target_link_libraries(fft_novec_objs PUBLIC ${DP_MATH_LIBRARY})
+target_link_libraries(fft_novec_objs PUBLIC arith_core_static ${DP_MATH_LIBRARY})
 add_executable(test_fft_core_novec
     ${CMAKE_SOURCE_DIR}/native/tests/fft/test_fft_core.c)
 target_include_directories(test_fft_core_novec

@@ -235,10 +235,12 @@ main (void)
       uint32_t st          = 0x3746u;                                         \
       const size_t cuts[]  = { 0, 1, 31, 32, 33, 50, 97, 129, CMUL_N };       \
       int          near_ok = 1;                                               \
+      /* / 3.0 fills a double's fraction: a product of two widened floats     \
+         is exact in double, and would hide any difference in rounding */     \
       for (size_t i = 0; i < CMUL_N; i++)                                     \
         {                                                                     \
-          a[i] = (T)dp_cgauss (&st);                                          \
-          b[i] = (T)dp_cgauss (&st);                                          \
+          a[i] = (T)(dp_cgauss (&st) / 3.0);                                  \
+          b[i] = (T)(dp_cgauss (&st) / 3.0);                                  \
         }                                                                     \
       dp_cmul_##SUF (a, CMUL_N, b, CMUL_N, whole);                            \
       /* the same data split at arbitrary points, out of place */             \
@@ -263,6 +265,31 @@ main (void)
                        cuts[c + 1] - cuts[c], ip + cuts[c]);                  \
       DP_CHECK_MSG (memcmp (whole, ip, sizeof whole) == 0,                    \
                     #SUF ": split in place gives the whole call's bytes");    \
+      /* the same products wherever the buffers sit: a, b and out each        \
+         at every element offset across 128 bytes, and in place.  The         \
+         offsets differ, so no two share an alignment by accident. */         \
+      {                                                                       \
+        enum                                                                  \
+        {                                                                     \
+          OFF = 128 / sizeof (T),                                             \
+          M   = 37                                                            \
+        };                                                                    \
+        static T pa[M + OFF], pb[M + OFF], po[M + OFF];                       \
+        int      moved = 0;                                                   \
+        for (size_t i = 0; i < OFF; i++)                                      \
+          for (size_t j = 0; j < OFF; j++)                                    \
+            {                                                                 \
+              const size_t k = (i + 3 * j) % OFF;                             \
+              memcpy (pa + i, a, M * sizeof *a);                              \
+              memcpy (pb + j, b, M * sizeof *b);                              \
+              dp_cmul_##SUF (pa + i, M, pb + j, M, po + k);                   \
+              moved += memcmp (po + k, whole, M * sizeof *a) != 0;            \
+              dp_cmul_##SUF (pa + i, M, pb + j, M, pa + i);                   \
+              moved += memcmp (pa + i, whole, M * sizeof *a) != 0;            \
+            }                                                                 \
+        DP_CHECK_MSG (moved == 0,                                             \
+                      #SUF ": the same bytes at every buffer alignment");     \
+      }                                                                       \
       /* the products, within the header's 2 u |a| |b| of the exact one;      \
          long double holds a cf32 product exactly and a cf64 one far          \
          inside the bound */                                                  \

@@ -432,12 +432,14 @@ extern "C"
    * worst beside its B).  To choose between CF32 and CF64, compare those
    * typical figures in each type's u.  The same bound holds for
    * dp_fft_execute_cf32() and _cf64() on the one sequence, on every path a
-   * length takes.  The last bits of a bin differ between batch sizes,
-   * platforms and releases: at a length pffft does not take (2046, 90;
-   * not a multiple of 16 with no prime factor above 5), a CF32 call runs
-   * groups of four sequences in float lanes, about twice as fast, where
-   * the compiler has the GCC/Clang vector extension, and the rest one at
-   * a time.
+   * length takes.  The last bits of a bin differ between platforms and
+   * releases.  In one build they depend on the sequence and @p w alone,
+   * not on the batch size or the sequence's place in it, with one
+   * exception: at a length pffft does not take (2046, 90; not a multiple
+   * of 16 with no prime factor above 5), a CF32 call runs groups of four
+   * sequences in float lanes, about twice as fast, where the compiler has
+   * the GCC/Clang vector extension, and the rest one at a time, and the
+   * two may round differently.
    *
    * @p w (length @p len) is the place to fuse a per-sample factor that
    * depends only on the position along the transform -- a window, or the

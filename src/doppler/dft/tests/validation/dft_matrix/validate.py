@@ -75,6 +75,11 @@ def section_geometry(B: dict) -> None:
     R.md("### 1.1 Accuracy against the Decision 5 bound")
     R.md()
     R.md(
+        "The design this section checks is "
+        "[docs/design/matrix-dft.md](../../../../../../docs/design/matrix-dft.md)."
+    )
+    R.md()
+    R.md(
         f"{len(rows)} cases: each is one section size, bin layout and centre "
         "placement, evaluated in the y-first order, the x-first order, and "
         "the "
@@ -184,31 +189,76 @@ def section_phase(B: dict) -> None:
 
 
 def section_independence(B: dict) -> None:
-    """The centre bin does not depend on its neighbours."""
+    """Every bin, alone and at every position of every request size."""
     rows = B["independence"]
-    bit = sum(int(_f(r, "bit_equal")) for r in rows)
-    total = sum(int(_f(r, "bins_compared")) for r in rows)
-    R.md("### 2.2 Independence: the centre bin among its neighbours")
+    comps = sum(int(_f(r, "comparisons")) for r in rows)
+    alone = [r for r in rows if int(_f(r, "K2")) == 1]
+    other = [r for r in rows if int(_f(r, "K2")) != 1]
+    bit_alone = sum(int(_f(r, "bit_equal")) for r in alone)
+    n_alone = sum(int(_f(r, "comparisons")) for r in alone)
+    bit_other = sum(int(_f(r, "bit_equal")) for r in other)
+    n_other = sum(int(_f(r, "comparisons")) for r in other)
+    worst = max(_f(r, "worst_ratio") for r in rows)
+    bad = sum(int(_f(r, "bad")) for r in rows)
+    R.md(
+        "### 2.2 Independence: each bin, alone and inside requests of other "
+        "sizes"
+    )
     R.md()
     R.md(
-        f"The centre bin of an odd-count axis, computed among K-1 neighbours, "
-        f"is "
-        f"compared with the same bin from a single-bin object: {bit} of "
-        f"{total} "
-        "bit-identical, over K in {1,3,5,7,9}, both stage orders, both axes."
+        "Every output bin of a K-bin request is compared with the same "
+        "frequency "
+        "requested alone, and with the same frequency at every position of a "
+        "request of every size in {1, 3, 5, 7, 9}, on both axes and both "
+        "stage "
+        "orders. The comparison that is claimed is the decision-5 bound; the "
+        "bit counts are reported beside it, not folded into it."
+    )
+    R.md()
+    R.table(
+        ["comparisons", "bit-identical", "worst ratio over the bound"],
+        [
+            [
+                str(comps),
+                f"{bit_alone + bit_other} of {comps}",
+                f"{worst:.3f}",
+            ],
+            ["alone (K2 = 1)", f"{bit_alone} of {n_alone}", ""],
+            ["other sizes and positions", f"{bit_other} of {n_other}", ""],
+        ],
     )
     R.md()
     R.limit(
-        bit == total,
-        "the centre bin is bit-identical to its single-bin object at every "
-        "odd K "
-        "and both stage orders",
-        by="independence block, bit_equal column",
-        control="the lone object built from the varied axis (not the "
-        "single-bin "
-        "axis) differed by 2.4 at K=3: the harness rejects that wiring",
-        red="not yet sabotage-run",
+        bad == 0 and worst < 1.0,
+        f"every bin, in every request of every size and position, is within "
+        f"the "
+        f"decision-5 bound (worst ratio {worst:.3f})",
+        by="independence block, worst_ratio and bad columns",
+        control="the single-bin lone object built on the wrong axis differed "
+        "by "
+        "2.4 at K=3 in an earlier wiring: the comparison rejects a wrong "
+        "reference",
+        red="sabotage run: odd-K bin offsets shifted by half a bin -> this "
+        "limit red",
     )
+    R.md(
+        "**Not claimed: equal bytes across request sizes.** A bin requested "
+        "alone "
+        f"is bit-identical to itself in every request of the same size "
+        f"({bit_alone} of {n_alone} alone). In other sizes and positions "
+        f"{bit_other} of {n_other} are bit-identical; the rest differ by "
+        f"rounding "
+        "within the bound. The dot-product grouping (pairs and groups of "
+        "four) is "
+        "shared across the bins of one request, so a bin's summation order "
+        "depends "
+        "on its request. Either the kernel sums each bin in a "
+        "request-independent "
+        "order (a cost to be measured) or the claim is narrowed to the bound. "
+        "This "
+        "choice is open and is not a passing limit."
+    )
+    R.md()
 
 
 def section_state(B: dict) -> None:
@@ -231,13 +281,14 @@ def section_state(B: dict) -> None:
         "retune then execute equals a fresh object at the new centres, bit "
         "for bit",
         by="retune_state block",
-        red="not yet sabotage-run",
+        red="sabotage run: retune leaves the phasors stale -> this limit red",
     )
     R.limit(
         mm.get("state_round_trip", 1) == 0,
         "a get/set across an execute resumes the same output, bit for bit",
         by="retune_state block",
-        red="not yet sabotage-run",
+        red="sabotage run: set_state ignores the blob's centres -> this limit "
+        "red",
     )
 
 
@@ -259,7 +310,8 @@ def section_fft(B: dict) -> None:
         "on the FFT grid the object agrees with an FFT2D of the padded "
         "section",
         by="fft2d_cross_check block",
-        red="not yet sabotage-run",
+        red="sabotage run: column phasor built with the wrong sign -> 4 "
+        "limits red, this one among them",
     )
 
 
@@ -284,7 +336,7 @@ def section_refusals(B: dict) -> None:
         ok,
         "each refusal returns its code, and a refused call writes nothing",
         by="refusals block",
-        red="not yet sabotage-run",
+        red="sabotage run: room check removed -> this limit red",
     )
 
 

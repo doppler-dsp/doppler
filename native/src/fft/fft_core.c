@@ -1,4 +1,5 @@
 #include "doppler/fft/fft_core.h"
+#include "doppler/arith/arith_core.h"
 #include "doppler/fft/fft_private.h"
 #include "doppler/pocketfft/pocketfft_private.h"
 #include <stdint.h>
@@ -469,22 +470,12 @@ many_lanes_none (dp_fft_state_t *s, const double _Complex *in, size_t len,
           {                                                                     \
             /* Row-major over the gather: for a column access each j reads      \
                nc neighbours in one run (#2666). */                             \
-            /* The weight is applied as the sample is gathered: one pass        \
-               over the input instead of two (bench_fft_core's                  \
-               many_cols_weighted row). */                                      \
             for (size_t j = 0; j < len; j++)                                    \
               {                                                                 \
                 const T *src = in + (ptrdiff_t)k0 * in_dist                     \
                                + (ptrdiff_t)j * in_stride;                      \
-                if (w)                                                          \
-                  {                                                             \
-                    const T wj = w[j];                                          \
-                    for (size_t q = 0; q < nc; q++)                             \
-                      g[q * n + j] = src[(ptrdiff_t)q * in_dist] * wj;          \
-                  }                                                             \
-                else                                                            \
-                  for (size_t q = 0; q < nc; q++)                               \
-                    g[q * n + j] = src[(ptrdiff_t)q * in_dist];                 \
+                for (size_t q = 0; q < nc; q++)                                 \
+                  g[q * n + j] = src[(ptrdiff_t)q * in_dist];                   \
               }                                                                 \
           }                                                                     \
         for (size_t q = 0; q < nc; q++)                                         \
@@ -492,6 +483,11 @@ many_lanes_none (dp_fft_state_t *s, const double _Complex *in, size_t len,
             const size_t k = k0 + q;                                            \
             const T *src   = direct ? in + (ptrdiff_t)k * in_dist : g + q * n;  \
             T       *dst = scatter ? o + q * n : out + (ptrdiff_t)k * out_dist; \
+            /* Along the sequence, through the multiply whose bits do not       \
+               depend on position.  Across the gather, as it was read, a        \
+               sequence's last bits followed its place in the batch. */         \
+            if (w)                                                              \
+              dp_cmul_##SUFFIX (g + q * n, len, w, len, g + q * n);             \
             EXEC (state, src, n, dst, n);                                       \
           }                                                                     \
         if (scatter)                                                            \

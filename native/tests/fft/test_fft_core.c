@@ -665,6 +665,101 @@ test_no_alloc_per_transform (void)
   return 0;
 }
 
+/* ── a sequence's place in the batch ──────────────────────────────────
+ * One column, with and without weights, put at every place of batches of
+ * 1 to 33 among columns of noise.  Its bins must be the bytes it gives
+ * alone, or, where a CF32 group of four runs in the float lanes, the bytes
+ * it gives as column 0 of four: the lanes are the one path allowed to
+ * round differently (fft_core.h).  The / 3.0 fills a double's fraction:
+ * dp_cgauss() is float, and a product of two widened floats is exact in
+ * double, so nothing would round and nothing could differ.  It failed on
+ * aarch64 for weighted columns while the weight was multiplied across the
+ * gather. */
+enum
+{
+  PLC_LEN = 37,
+  PLC_MAX = 33
+};
+#define PLC_COLUMN(SUF, T)                                                    \
+  static int plc_##SUF (size_t n, const T *w, int lanes)                      \
+  {                                                                           \
+    T              *x    = malloc (sizeof *x * PLC_LEN * PLC_MAX);            \
+    T              *y    = malloc (sizeof *y * n * PLC_MAX);                  \
+    T              *one  = malloc (sizeof *one * n);                          \
+    T              *lane = malloc (sizeof *lane * n);                         \
+    T               col[PLC_LEN];                                             \
+    uint32_t        st  = 0x3a7u;                                             \
+    dp_fft_state_t *f   = dp_fft_create (n, -1, 1);                           \
+    int             bad = 0;                                                  \
+    if (!x || !y || !one || !lane || !f)                                      \
+      bad = -1;                                                               \
+    for (size_t j = 0; bad == 0 && j < PLC_LEN; j++)                          \
+      col[j] = (T)(dp_cgauss (&st) / 3.0);                                    \
+    /* count 0 and -1 stand for the two references */                         \
+    for (int c = -1; bad >= 0 && c <= PLC_MAX; c++)                           \
+      {                                                                       \
+        const size_t count = c == -1 ? 4 : c == 0 ? 1 : (size_t)c;            \
+        for (size_t p = 0; p < (c < 1 ? 1 : count); p++)                      \
+          {                                                                   \
+            for (size_t i = 0; i < PLC_LEN * count; i++)                      \
+              x[i] = (T)dp_cgauss (&st);                                      \
+            for (size_t j = 0; j < PLC_LEN; j++)                              \
+              x[j * count + p] = col[j];                                      \
+            if (dp_fft_execute_many_##SUF (f, x, PLC_LEN, count,              \
+                                           (ptrdiff_t)count, 1, w, y, 1,      \
+                                           (ptrdiff_t)n, n * count)           \
+                != n * count)                                                 \
+              bad++;                                                          \
+            if (c < 1)                                                        \
+              memcpy (c ? lane : one, y, n * sizeof *y);                      \
+            else                                                              \
+              bad += memcmp (y + p * n,                                       \
+                             lanes && p < count / 4 * 4 ? lane : one,         \
+                             n * sizeof *y)                                   \
+                     != 0;                                                    \
+          }                                                                   \
+      }                                                                       \
+    dp_fft_destroy (f);                                                       \
+    free (x);                                                                 \
+    free (y);                                                                 \
+    free (one);                                                               \
+    free (lane);                                                              \
+    return bad;                                                               \
+  }
+PLC_COLUMN (cf32, float _Complex)
+PLC_COLUMN (cf64, double _Complex)
+
+static int
+test_many_place (void)
+{
+  static const size_t ns[]  = { 40, 64, 90, 1021 };
+  const int           total = PLC_MAX * (PLC_MAX + 1) / 2;
+  float _Complex w32[PLC_LEN];
+  double _Complex w64[PLC_LEN];
+  uint32_t st = 0x51u;
+  for (size_t j = 0; j < PLC_LEN; j++)
+    {
+      w64[j] = dp_cgauss (&st) / 3.0;
+      w32[j] = (float _Complex)w64[j];
+    }
+  for (size_t i = 0; i < sizeof ns / sizeof *ns; i++)
+    {
+      const size_t n     = ns[i];
+      const int    lanes = DP_EXPECT_LANES && (n == 40 || n == 90);
+      const int    p32   = plc_cf32 (n, NULL, lanes),
+                   w_32  = plc_cf32 (n, w32, lanes);
+      const int    p64 = plc_cf64 (n, NULL, 0), w_64 = plc_cf64 (n, w64, 0);
+      printf ("  one column at %d places, n = %4zu: cf32 %d differ, "
+              "weighted %d; cf64 %d, weighted %d\n",
+              total, n, p32, w_32, p64, w_64);
+      DP_CHECK_MSG (p32 == 0 && p64 == 0,
+                    "a column's bytes do not depend on its place");
+      DP_CHECK_MSG (w_32 == 0 && w_64 == 0,
+                    "a weighted column's bytes do not depend on its place");
+    }
+  return 0;
+}
+
 int
 main (void)
 {
@@ -981,6 +1076,7 @@ main (void)
   test_many_refusals ();
   DP_CHECK (test_many_lane_build () == 0);
   test_many_tile_fallback ();
+  DP_CHECK (test_many_place () == 0);
   DP_CHECK (test_no_alloc_per_transform () == 0);
 
   printf ("execute_many (many) and execute (one) against the exact DFT, "

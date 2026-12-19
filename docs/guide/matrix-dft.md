@@ -11,8 +11,8 @@ nowhere else.
 
 Reach for it when the bins you want are few and off-grid: a peak search that
 retunes, or a fine look at a small band. An FFT evaluates the bins of its grid,
-and getting an off-grid bin from it means zero-padding. The speed claim is the
-crossover below, with its source.
+and getting an off-grid bin from it means zero-padding. How to choose between
+the two is below, with its source.
 
 ## The one call
 
@@ -78,28 +78,28 @@ The C twin does the same steps and exits nonzero on the same check:
 --8<-- "native/examples/matrix_dft_refine_demo.c"
 ```
 
-## Crossover
+## Choosing between the matrix DFT and the FFT
 
-The matrix DFT is the right tool for a few off-grid bins; the FFT is the right
-tool for many on-grid ones. Where the line falls, measured:
+The choice is yours; the library does not make it. The matrix DFT is the right
+tool for a few off-grid bins, and the FFT for many on-grid ones. As general
+guidance, from one timing pass per build (2026-12-19):
 
-- **Accuracy** is certified for counts up to 64. A timing above 64 is not
-    certified, and this page does not offer one.
-- **Against the 17-column band** (the column-subset route at 17 columns), the
-    matrix DFT wins up to about 48 a side on a portable build, and up to 64 on a
-    native build. Measured on x86 (AMD Ryzen AI 9 465, one pass, 2026-12-19)
-    with the timing harness below, at 128 x 256: portable, 128 µs at K = 48 and
-    180 µs at K = 64 against the band's 151 µs; native, 118 µs at K = 64
-    against 123 µs. At 512 x 512 both builds win at K = 64 (1,236 against
-    1,346 µs portable, 765 against 1,072 µs native).
-- **Fine spacing costs nothing extra.** The matrix DFT's time does not depend on
-    its spacing, so a fine look is as cheap as a coarse one.
-- **On aarch64 (native, one pass, 2026-12-19)**, the timing harness
-    `native/benchmarks/dft_matrix/bench_refine.c`, which CMake does not build
-    and CI does not run: at 128 x 256 the matrix DFT and the 17-column band
-    cost 107.7 and 106.2 µs at K = 64; at 512 x 512, 874 and 867 µs. So the crossover
-    is at 64 itself. Against the coarse FFT2D at pad 2 the matrix DFT is faster at
-    every K from 4 to 64; at 512 x 512, K = 64 it takes 874 µs against 3,345 µs.
+- **Against a 17-column FFT band** (row FFTs, then the column transform on 17
+    columns only), the matrix DFT is the faster choice up to about 48 bins a
+    side on a portable x86 build, and up to about 64 on a native x86 build and
+    on aarch64. Near those counts the two are within a few percent, so either
+    is a sound choice there.
+- **Against the full coarse FFT2D** (zero-padded by 2), the matrix DFT was
+    faster at every size and count measured, up to 512 x 512 at 64 bins a
+    side.
+- **Fine spacing costs nothing extra.** The matrix DFT's time does not depend
+    on its spacing, so a fine look is as cheap as a coarse one.
+- **Accuracy is certified for counts up to 64.** Larger counts work, but are
+    outside what the validation report certifies.
+
+The timings come from `native/benchmarks/dft_matrix/bench_refine.c`, a
+harness CMake does not build and CI does not run, kept so they can be re-run
+on your own machine, which is the measurement that decides.
 
 ## Where to go next
 

@@ -15,11 +15,11 @@
  * Usage: bench_refine <Ly> <Lx> <build-label>
  * Output: CSV rows on stdout, one per (route, K, spacing).
  */
+#include "../jm_bench.h"
 #include <complex.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "../jm_bench.h"
 
 #include "doppler/dft_matrix/dft_matrix_core.h"
 #include "doppler/fft/fft_core.h"
@@ -37,7 +37,7 @@ now_ns (void)
  * until one batch lasts at least 20 ms, then the best of four more batches
  * is kept: the minimum rejects scheduler noise, which only ever adds time.
  */
-#define TIME_NS(OUT_NS, STMT)                                                    \
+#define TIME_NS(OUT_NS, STMT)                                                 \
   do                                                                          \
     {                                                                         \
       size_t it_ = 1;                                                         \
@@ -66,7 +66,7 @@ now_ns (void)
           if (d_ < best_)                                                     \
             best_ = d_;                                                       \
         }                                                                     \
-      (OUT_NS) = best_;                                                          \
+      (OUT_NS) = best_;                                                       \
     }                                                                         \
   while (0)
 

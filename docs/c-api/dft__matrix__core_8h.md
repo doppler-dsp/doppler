@@ -109,7 +109,7 @@ _Matrix DFT: a few off-grid DFT bins of a 2-D section, with no FFT._ [More...](#
 ## Detailed Description
 
 
-The object evaluates the DFT directly at an R x C block of bins of an unpadded Ly x Lx section. Each axis is centre-based: bin m of a count-bin axis sits at `fc + (m - (count - 1) / 2) * df`, in cycles per sample, so a caller retunes to a peak by passing the peak as the centre. The contract and its error bound are in `docs/design/matrix-dft.md`, decision 5.
+The object evaluates the DFT directly at an R x C block of bins of an unpadded Ly x Lx section. Each axis is centre-based: bin m of a count-bin axis sits at `fc + (m - (count - 1) / 2.0) * df`, in cycles per sample, so a caller retunes to a peak by passing the peak as the centre. The division is real, not integer. An odd count has a bin at `fc`. An even count has none: its bins sit at half-odd offsets, `fc +- df/2`, `fc +- 3df/2`, and so on. For example, count 2 puts its bins at `fc - df/2` and `fc + df/2`. The contract and its error bound are in `docs/design/matrix-dft.md`, decision 5.
 
 
 #### Configuration and bytes

@@ -728,8 +728,6 @@ main (int argc, char **argv)
   {
     FILE *f
         = open_csv (csv, "starts.csv", "bnt,start,inside,kr_peak,kp_ratio");
-    FILE *g = open_csv (csv, "relaxed.csv",
-                        "bnt,start,slope,delay,ok,settle,peak,fixed_settle");
     if (!check)
       printf ("\n%9s %6s %7s %8s %8s\n", "bn*t", "start", "inside", "kr pk",
               "kp pk");
@@ -754,7 +752,16 @@ main (int argc, char **argv)
             if (starts[j] >= 10.0)
               DP_CHECK (!t.inside);
           }
+      }
+    close_csv (f);
 
+    /* Opened only once the starts block is complete: under --emit both
+     * blocks go to stdout, and a block opened earlier prints its header
+     * above the other block's rows. */
+    FILE *g = open_csv (csv, "relaxed.csv",
+                        "bnt,start,slope,delay,ok,settle,peak,fixed_settle");
+    for (size_t i = 0; i < 2; i++)
+      {
         /* the closed loop, noise-free, through a detector with a slope and a
          * delay; the fixed-gain loop at the same bn*t beside it */
         const size_t n = (size_t)(60.0 / bnts[i]);
@@ -813,7 +820,6 @@ main (int argc, char **argv)
           DP_CHECK (!closed_step (&kc, 1, 500.0, 2, n).ok);
         }
       }
-    close_csv (f);
     close_csv (g);
   }
 

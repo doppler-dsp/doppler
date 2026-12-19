@@ -436,14 +436,15 @@ def section_where_measured(B: dict) -> None:
         "limit (i) on every machine type: the repeat after another call "
         "gives the same bytes",
         by="data/*.csv, retune_state block",
-        red="not yet sabotage-run",
+        red="sabotaged: a committed repeat count set to 1 turns it red (rc 2)",
     )
     R.limit(
         same,
         "the portable and -march=native x86 builds agree bit for bit in "
         "every block of the committed run",
         by="data/x86_64-linux-*-full.csv, every block compared",
-        red="not yet sabotage-run",
+        red="sabotaged: a committed max_diff changed in the native run "
+        "turns it red (rc 2)",
     )
 
 

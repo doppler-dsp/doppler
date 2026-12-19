@@ -14,6 +14,7 @@
 
 #include "doppler/dft_matrix/dft_matrix_core.h"
 
+#include <complex.h>
 #include <float.h>
 #include <math.h>
 #include <stdint.h>
@@ -826,6 +827,83 @@ test_call_independence (void)
   return 0;
 }
 
+/* ── claim: an even count is real: its bins sit at half-odd offsets ────── */
+
+/* Even counts measured to 64. Each is paired with count 2 on the other axis,
+ * so the even axis is the one under test. */
+static const size_t EVEN_COUNTS[] = { 2, 4, 6, 8, 10, 16, 24, 32, 48, 64 };
+#define N_EVEN (sizeof EVEN_COUNTS / sizeof EVEN_COUNTS[0])
+
+static int
+test_even_counts_to_64 (void)
+{
+  const size_t ly = 3, lx = 5;
+  float _Complex x[3 * 5];
+  fill_input (x, ly * lx, 401u);
+  for (int sign = -1; sign <= 1; sign += 2)
+    for (size_t ie = 0; ie < N_EVEN; ie++)
+      for (int side = 0; side < 2; side++)
+        {
+          const size_t           nr = side ? 2 : EVEN_COUNTS[ie];
+          const size_t           nc = side ? EVEN_COUNTS[ie] : 2;
+          const size_t           n  = nr * nc;
+          dp_dft_matrix_state_t *s  = dp_dft_matrix_create (
+              ly, lx, axis (FC_R, DF_R, nr), axis (FC_C, DF_C, nc), sign, 1);
+          DP_REQUIRE (s != NULL);
+          float _Complex *y  = malloc (n * sizeof *y);
+          long double    *yr = malloc (n * sizeof *yr);
+          long double    *yi = malloc (n * sizeof *yi);
+          long double    *a  = malloc (n * sizeof *a);
+          DP_REQUIRE (y && yr && yi && a);
+          DP_CHECK_MSG (dp_dft_matrix_execute (s, x, ly * lx, lx, y, n) == n,
+                        "an even count returns R * C bins");
+          oracle (x, lx, ly, lx, FC_R, DF_R, nr, FC_C, DF_C, nc, sign, yr, yi,
+                  a);
+          DP_CHECK_MSG (worst_ratio (y, yr, yi, a, n, ly, lx) <= 1.0,
+                        "every even-count bin is within the decision-5 bound");
+          free (y);
+          free (yr);
+          free (yi);
+          free (a);
+          dp_dft_matrix_destroy (s);
+        }
+  return 0;
+}
+
+/* ── claim: the two-bin example in the header, against its closed form ─── */
+
+/* Count 2 on the column axis puts its bins at fc - df/2 and fc + df/2. A row
+ * of two ones transforms to 1 + exp(sign 2 pi i f) at a bin's frequency f, so
+ * the bins are checked against that expression, not against the oracle. A
+ * sabotage that drops the half-bin offset moves both bins and fails here. */
+static int
+test_two_bin_example (void)
+{
+  const double fc = 0.25, df = 0.5;
+  const float _Complex x[2] = { 1.0f, 1.0f };
+  for (int sign = -1; sign <= 1; sign += 2)
+    {
+      dp_dft_matrix_state_t *s = dp_dft_matrix_create (
+          1, 2, axis (0.0, 1.0, 1), axis (fc, df, 2), sign, 1);
+      DP_REQUIRE (s != NULL);
+      float _Complex y[2];
+      DP_CHECK_MSG (dp_dft_matrix_execute (s, x, 2, 2, y, 2) == 2,
+                    "the two-bin example returns two bins");
+      for (size_t c = 0; c < 2; c++)
+        {
+          const double f  = fc + ((double)c - 0.5) * df;
+          const double th = 2.0 * 3.14159265358979323846 * f;
+          const double re = 1.0 + cos (th);
+          const double im = (double)sign * sin (th);
+          const double err
+              = fabs (crealf (y[c]) - re) + fabs (cimagf (y[c]) - im);
+          DP_CHECK_MSG (err < 1e-5, "a two-bin example bin is at fc +- df/2");
+        }
+      dp_dft_matrix_destroy (s);
+    }
+  return 0;
+}
+
 int
 main (void)
 {
@@ -847,5 +925,7 @@ main (void)
   test_create_refusals ();
   test_state_round_trip_and_rejections ();
   test_accessors ();
+  test_even_counts_to_64 ();
+  test_two_bin_example ();
   DP_TEST_END ("test_dft_matrix_core");
 }

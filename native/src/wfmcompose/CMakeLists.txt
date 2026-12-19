@@ -162,6 +162,24 @@ target_include_directories(test_wfm_plan PRIVATE
     ${CMAKE_SOURCE_DIR}/native/inc ${CMAKE_SOURCE_DIR}/vendor/cjson)
 add_test(NAME test_wfm_plan COMMAND test_wfm_plan)
 
+# When the planner splits its work, read at the call: the test compiles
+# wfm_plan.c into itself with a watcher over dp_parallel_for, so the
+# composer's objects are linked without their own copy of that file.
+add_executable(test_wfm_plan_split
+    ${CMAKE_SOURCE_DIR}/native/tests/test_wfm_plan_split.c
+    $<FILTER:$<TARGET_OBJECTS:wfm_compose_core>,EXCLUDE,wfm_plan[.]c>)
+target_link_libraries(test_wfm_plan_split PRIVATE
+    wlan_core cellular_core ofdm_core fft_core conv_core mpsk_core doppler_channel_core wfm_draw_core wfm_dsp_core wfm_frame_core cvt_core wfm_cjson_core
+    ccsds_tm_core conv_core rs_core
+    wfm_synth_core lo_core awgn_core
+    pn_core gold_core fir_core resamp_core
+    ${DP_MATH_LIBRARY})
+target_include_directories(test_wfm_plan_split PRIVATE
+    $<TARGET_PROPERTY:wfm_compose_core,INTERFACE_INCLUDE_DIRECTORIES>
+    ${CMAKE_SOURCE_DIR}/native/inc ${CMAKE_BINARY_DIR}/native/inc
+    ${CMAKE_SOURCE_DIR}/vendor/cjson)
+add_test(NAME test_wfm_plan_split COMMAND test_wfm_plan_split)
+
 # ── The frame descriptor, and the DSSS burst that is one ────────────────────
 # Its own OBJECT library, NOT folded into wfm_dsp_core, and the split follows
 # the FUNCTION rather than the file: assembling a frame is what these do, while

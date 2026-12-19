@@ -25,6 +25,11 @@
  * `--check` is the regression subset the report's harness call uses and CI
  * sees; the full run covers more geometries.
  *
+ * `--case-timeout=S` ends the run with status 3, naming the geometry case on
+ * stderr, when one case takes longer than S seconds (default 1800; 0
+ * disables). A stalled case then fails loudly instead of holding a sweep for
+ * hours with no output.
+ *
  * ## The bound (docs/design/matrix-dft.md, Decision 5 and "The phase lemma")
  *
  * Let u = 2^-53 (double), u_f = 2^-24 (float storage), S = JM_SIMD_WIDTH_F32,
@@ -57,6 +62,7 @@
 #include <complex.h>
 #include <float.h>
 #include <math.h>
+#include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -74,6 +80,21 @@
 #define GUARD_LEN 8
 
 static int g_check = 0;
+
+/* Watchdog for one geometry case. The message is formatted before the alarm
+ * is armed, so the handler makes only write(2) and _exit(2) calls, both
+ * async-signal-safe. */
+static char     g_case_msg[256];
+static size_t   g_case_len;
+static unsigned g_case_timeout_s = 1800u;
+
+static void
+on_case_timeout (int sig)
+{
+  (void)sig;
+  (void)!write (STDERR_FILENO, g_case_msg, g_case_len);
+  _exit (3);
+}
 
 /** One geometry: the input section Ly x Lx. */
 struct geom
@@ -241,6 +262,14 @@ geometry (void)
           const dp_dft_axis_t  ac = axis (ce->fcc, ce->dfc, C);
           const size_t         n = ly * lx, nout = R * C;
 
+          snprintf (g_case_msg, sizeof g_case_msg,
+                    "validate_dft_matrix_certify: case exceeded %u s: "
+                    "geometry %zux%zu, bins %zux%zu, centre %s\n",
+                    g_case_timeout_s, ly, lx, R, C, ce->name);
+          g_case_len = strlen (g_case_msg);
+          if (g_case_timeout_s)
+            alarm (g_case_timeout_s);
+
           float _Complex *x   = malloc (n * sizeof *x);
           float _Complex *yx  = malloc (nout * sizeof *yx);
           float _Complex *yy  = malloc (nout * sizeof *yy);
@@ -304,6 +333,7 @@ geometry (void)
                       k == 2 ? auto_eq : -1, peak, sqrt (sse / (double)nout),
                       sqrt (sso / (double)nout));
             }
+          alarm (0);
           dp_dft_matrix_destroy (s);
           free (x);
           free (yx);
@@ -862,11 +892,13 @@ main (int argc, char **argv)
         g_cpu_model = argv[i] + 12;
       else if (strncmp (argv[i], "--commit=", 9) == 0)
         g_commit = argv[i] + 9;
+      else if (strncmp (argv[i], "--case-timeout=", 15) == 0)
+        g_case_timeout_s = (unsigned)strtoul (argv[i] + 15, NULL, 10);
       else
         {
           fprintf (stderr,
                    "usage: %s [--check] [--emit] "
-                   "[--cpu-model=STR] [--commit=STR]\n",
+                   "[--cpu-model=STR] [--commit=STR] [--case-timeout=S]\n",
                    argv[0]);
           return 2;
         }
@@ -886,6 +918,12 @@ main (int argc, char **argv)
                argv[0]);
       return 2;
     }
+  {
+    struct sigaction sa;
+    memset (&sa, 0, sizeof sa);
+    sa.sa_handler = on_case_timeout;
+    sigaction (SIGALRM, &sa, NULL);
+  }
   printf ("# environment\n");
   printf ("simd_width,check_subset,architecture,logical_processors,"
           "compiler,flags,cpu_model,commit\n");

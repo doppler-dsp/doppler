@@ -2137,6 +2137,7 @@ endef
 # gates cover them: criterion 2 is "help lists EVERY target", not "every
 # standard target" — a local target help omits is exactly as invisible.
 LOCAL_TARGETS = specan record-demo pool-record-write acq-surface-record \
+                lint-commit-hostnames lint-commit-hostname-message \
                 corr2d-hypotheses-record \
                 symsync-record \
                 gallery blazing \
@@ -2319,7 +2320,8 @@ lint: tests-ssot characterization-check validation-report-check changelog-check 
       ci-image-refs-check cargo-floor-check \
       bench-coverage-check kwarg-parity-check doc-sections-check \
       doc-symbols-check retired-words-check state-versions-check \
-      ccsds-isolation-check container-mount-check cargo-lock-check \
+      ccsds-isolation-check lint-commit-hostnames \
+      container-mount-check cargo-lock-check \
       instrumented-sweep-check mem-guard-check \
       design-pages-check gallery-scripts-check user-docs-check \
       spine-check \
@@ -5752,6 +5754,20 @@ ci-image-refs-check: ## Fail when a workflow container image is not the pin's
 # as `issue-link-check` does.
 ccsds-isolation-check: ## Fail when wfm_frame.{h,c} include or call ccsds_tm
 	@$(UV) run python scripts/check_ccsds_isolation.py
+
+# The commit-message hostname gate (scripts/check_commit_hostnames.py). The
+# range form is the lint leg: builders run `make lint` before they call a
+# branch ready, and it needs no hook installed. In CI the name set is only the
+# runner's own name, so it passes there; the local run is the one that refuses
+# a name this machine knows, from ~/.ssh/config and tailscale.
+lint-commit-hostnames: ## Fail when a commit on this branch names a machine this checkout knows
+	@$(UV) run python scripts/check_commit_hostnames.py
+
+# The commit-msg hook's one-message form, the early warning. It reads the
+# message git has already written to COMMIT_EDITMSG, so the hook takes no
+# filename argument (pass_filenames is false in .pre-commit-config.yaml).
+lint-commit-hostname-message: ## The commit-msg hook: refuse one message that names a known machine
+	@$(UV) run python scripts/check_commit_hostnames.py --message "$$(git rev-parse --git-path COMMIT_EDITMSG)"
 
 # A read-write mount of the checkout is only safe through CONTAINER_CHECKOUT,
 # which keeps an in-container `uv run` off the host's .venv (gh-1452). So the

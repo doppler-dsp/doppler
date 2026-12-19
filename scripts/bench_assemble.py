@@ -46,7 +46,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import socket
 import subprocess
 import sys
 from pathlib import Path
@@ -519,7 +518,7 @@ def main(argv: list[str] | None = None) -> int:
         groups,
         declared,
         br.read_renames(str(ROOT)),
-        socket.gethostname(),
+        br.machine_names(),
     )
     if problems:
         print("bench-assemble: refusing to publish")

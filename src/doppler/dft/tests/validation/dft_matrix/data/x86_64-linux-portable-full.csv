@@ -1,6 +1,6 @@
 # environment
-simd_width,check_subset
-4,0
+simd_width,check_subset,architecture,logical_processors,compiler,flags,cpu_model,commit
+4,0,x86_64,20,gcc 16.2.1 20261122,portable,AMD Ryzen AI 9 465 w/ Radeon 880M,ba3eddfbc
 # geometry
 ly,lx,R,C,centre,order,formula_x_first,max_err,bound,ratio,bad_bins,auto_equals_formula
 1,1,1,1,off-grid,y,1,0.000000e+00,5.242334e-07,0.000000e+00,0,-1

@@ -1,6 +1,6 @@
 # environment
-simd_width,check_subset
-4,0
+simd_width,check_subset,architecture,logical_processors,compiler,flags,cpu_model,commit
+4,0,aarch64,18,gcc 15.2.0,portable,implementer 0x51 part 0x002,ba3eddfbc
 # geometry
 ly,lx,R,C,centre,order,formula_x_first,max_err,bound,ratio,bad_bins,auto_equals_formula
 1,1,1,1,off-grid,y,1,0.000000e+00,5.242334e-07,0.000000e+00,0,-1

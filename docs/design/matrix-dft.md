@@ -190,6 +190,32 @@ second stage's `E_y` norm. The measured error is reported beside the bound in
 every bench row. `S` is the number the implementation actually uses, not the
 number the page assumes; the test reads it back.
 
+**Build and width.** `-march=native` does not mean 256 bits. The build
+tells the compiler to prefer 256-bit vectors for the code it generates
+(`-mprefer-vector-width=256`, `CMakeLists.txt`), but the object's width is
+a macro: `JM_SIMD_WIDTH_F32` in `native/inc/doppler/jm_simd.h` is 16 when
+`__AVX512F__` is defined, 8 when `__AVX2__` and `__FMA__` are, and 4 on
+SSE2 and NEON. A native build on a processor with AVX-512 therefore runs
+the width-16 path, so `S = 16` in the bound, whatever the preference says.
+The width is keyed on the feature macro, not on the flag: a reader who
+wants the width reads `jm_simd.h`. Measured on the AMD Ryzen AI 9 465
+(AVX-512F present): portable reports width 4, native reports width 16.
+
+**Why the bound grows with the width.** The reduction depth in the bound
+is `ceil(L/S) + S` (`kx` and `ky` above). Going from width 4 to width 16
+raises it from 5 to 17 for a one-sample axis, so the two gamma terms grow
+by about 2.7 times. The width-independent terms do not move: the two
+float-storage terms, `2 sqrt(2) u_f`, and the phase terms, which vanish
+at `L = 1`. They dilute the growth to the measured ratio: on the 1x1 row,
+portable bound 5.24e-7, native bound 1.27e-6, ratio 2.43. The check is
+arithmetic: `(2 g_17 + 4u + 2 sqrt(2) u_f) / (2 g_5 + 4u + 2 sqrt(2) u_f)`
+with `u = 2^-24` gives 2.43. Each build is measured against its own
+bound; the two bounds are not compared with each other.
+
+**Not timed.** The crossover against the FFT is an operation count from
+the cost formulas, reported and not gated. Nothing was timed on the
+width-16 build, so the page makes no speed claim for it.
+
 **The phase lemma.** Every double operation rounds once, so a computed value
 differs from its exact value by at most `u` times its magnitude, `u = 2^-53`.
 Both phase sites use it, and the kernel comment and the harness state the same

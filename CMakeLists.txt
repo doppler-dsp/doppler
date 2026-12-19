@@ -1260,6 +1260,17 @@ target_include_directories(test_dp_round
                                    ${CMAKE_SOURCE_DIR}/native/tests)
 add_test(NAME test_dp_round COMMAND test_dp_round)
 
+# dp_call_independence() in native/tests/dp_chunk_inv.h: the harness that holds
+# a block transform to call independence. Its red cases are the proof that the
+# harness can fail: a streaming delay line must go red by itself.
+add_executable(test_dp_call_independence
+               native/tests/test_dp_call_independence.c)
+target_link_libraries(test_dp_call_independence PRIVATE ${DP_MATH_LIBRARY})
+target_include_directories(test_dp_call_independence
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/tests)
+add_test(NAME test_dp_call_independence COMMAND test_dp_call_independence)
+
 # native/inc/doppler/dp_simd.h's dp_dot_rows_f32 against a long double oracle,
 # with negative controls for a wrong row and a swapped real/imaginary part.
 add_executable(test_dp_simd native/tests/test_dp_simd.c)

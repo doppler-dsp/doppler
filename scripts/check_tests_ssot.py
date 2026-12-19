@@ -667,7 +667,15 @@ def state_roundtrips() -> list[str]:
 CHUNK_RATCHET = ROOT / "scripts" / ".chunk-invariance-ratchet"
 #: The harness a test uses to state the property, and the call that runs it.
 CHUNK_HARNESS = "dp_chunk_inv.h"
-CHUNK_CALL = re.compile(r"\bdp_chunk_invariance\s*\(")
+#: Either harness states the property; a test calls one of the two.
+CHUNK_CALL = re.compile(r"\b(?:dp_chunk_invariance|dp_call_independence)\s*\(")
+#: A spec initializer that sets `.quiet` is a NEGATIVE CONTROL: it runs the
+#: harness to see it fail. Its wiring proves nothing about the object, so it
+#: earns no credit. Matched per initializer, so a file's positive specs still
+#: count.
+CHUNK_QUIET = re.compile(r"\.quiet\s*=\s*[1-9]")
+#: The initializer of a `dp_ci_spec_t`, through its closing brace.
+CHUNK_SPEC = re.compile(r"\bdp_ci_spec_t\s+\w+\s*=\s*\{")
 
 
 def streaming() -> set[str]:
@@ -710,6 +718,25 @@ def function_body(text: str, name: str) -> str:
     return ""
 
 
+def credited_specs(text: str) -> str:
+    """The text of every POSITIVE `dp_ci_spec_t` initializer in `text`.
+
+    A negative control (one that sets `.quiet`) is left out, so wiring an
+    object into a harness it is meant to fail earns nothing. The wiring of the
+    other specs in the same file still counts.
+    """
+    out = []
+    for m in CHUNK_SPEC.finditer(text):
+        depth, i = 1, m.end()
+        while i < len(text) and depth:
+            depth += {"{": 1, "}": -1}.get(text[i], 0)
+            i += 1
+        body = text[m.end() : i]
+        if not CHUNK_QUIET.search(body):
+            out.append(body)
+    return "\n".join(out)
+
+
 def chunk_tested() -> set[str]:
     """Every prefix a harness-driven test actually EXERCISES.
 
@@ -730,7 +757,8 @@ def chunk_tested() -> set[str]:
         if CHUNK_HARNESS not in raw or not CHUNK_CALL.search(text):
             continue
         wired = "\n".join(
-            function_body(text, f) for f in set(CHUNK_WIRED.findall(text))
+            function_body(text, f)
+            for f in set(CHUNK_WIRED.findall(credited_specs(text)))
         )
         # Credit each identifier to the LONGEST prefix it begins with, never
         # to every prefix it begins with: `dp_hbdecim_q15_execute` starts with
@@ -755,6 +783,15 @@ def chunk_invariance() -> list[str]:
     lacked the test when the rule arrived is ratcheted; the list may only
     shrink -- an entry that is covered, or no longer a streaming object,
     fails as stale, and ratchet_added() fails one added since the merge base.
+
+    A block transform has no partition of one stream to cut, so it is held to
+    `dp_call_independence()` instead: each call against a fresh object, with a
+    state checkpoint between calls. That test cannot be dodged by a streaming
+    object, and no list is needed to catch one, because the carried state is
+    what fails it: after call A the object's state is not the fresh state, so
+    call B on it differs from B on a fresh object, and the checkpoint carries
+    the difference across. A streaming object therefore needs no entry here;
+    it is either credited by a test that passes, or red.
     """
     need = streaming()
     if not need:

@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.16)
 # Link against the static library so examples are self-contained and have
 # no runtime dependency on libdoppler.so / doppler.dll.
 
-foreach(_ex nco_demo fir_demo hbdecim_demo fft_demo fft_many_demo agc_demo corr_demo cic_demo rate_converter_demo matrix_dft_demo
+foreach(_ex nco_demo fir_demo hbdecim_demo fft_demo fft_many_demo agc_demo corr_demo cic_demo rate_converter_demo matrix_dft_demo matrix_dft_refine_demo
              ccsds_link_demo dsss_burst_receiver_demo burst_capture_demo
              wfmgen_demo wfmgen_frame_demo wfmgen_data_source_demo wfmgen_ofdm_demo framed_link_demo
              data_source_link_demo

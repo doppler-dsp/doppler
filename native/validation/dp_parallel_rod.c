@@ -88,12 +88,21 @@ static _Thread_local unsigned tl_waits;
 #define KC 1442695040888963407u
 
 /* A dependent chain: each step needs the last, so it cannot be vectorized
-   or reordered, and its result is stored, so it cannot be deleted. */
+   or reordered, and its result is stored, so it cannot be deleted.  The
+   empty asm makes the compiler finish each step: unrolled, several steps
+   of x * KA + KC fold into one multiply by a power of KA, which clang
+   does, and then a step was not the same work from one compiler, or one
+   loop length, to the next. */
 static uint64_t
 kernel (uint64_t x, uint64_t iters)
 {
   for (uint64_t k = 0; k < iters; k++)
-    x = x * KA + KC;
+    {
+      x = x * KA + KC;
+#if defined(__GNUC__) || defined(__clang__)
+      __asm__ ("" : "+r"(x));
+#endif
+    }
   return x;
 }
 

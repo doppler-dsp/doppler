@@ -2138,6 +2138,7 @@ endef
 # standard target" — a local target help omits is exactly as invisible.
 LOCAL_TARGETS = specan record-demo pool-record-write acq-surface-record \
                 lint-commit-hostnames lint-commit-hostname-message \
+                lint-tracked-hostnames \
                 corr2d-hypotheses-record \
                 symsync-record \
                 gallery blazing \
@@ -2320,7 +2321,7 @@ lint: tests-ssot characterization-check validation-report-check changelog-check 
       ci-image-refs-check cargo-floor-check \
       bench-coverage-check kwarg-parity-check doc-sections-check \
       doc-symbols-check retired-words-check state-versions-check \
-      ccsds-isolation-check lint-commit-hostnames \
+      ccsds-isolation-check lint-commit-hostnames lint-tracked-hostnames \
       container-mount-check cargo-lock-check \
       instrumented-sweep-check mem-guard-check \
       design-pages-check gallery-scripts-check user-docs-check \
@@ -5768,6 +5769,13 @@ lint-commit-hostnames: ## Fail when a commit on this branch names a machine this
 # filename argument (pass_filenames is false in .pre-commit-config.yaml).
 lint-commit-hostname-message: ## The commit-msg hook: refuse one message that names a known machine
 	@$(UV) run python scripts/check_commit_hostnames.py --message "$$(git rev-parse --git-path COMMIT_EDITMSG)"
+
+# The file leg of the same rule: a tracked file may not name a machine unless
+# it is listed in scripts/.tracked-hostnames-exempt, and the list only shrinks
+# (cleanup: #3776). Like the commit leg it knows only this host's own name in
+# CI, and it says so and exits 0 there.
+lint-tracked-hostnames: ## Fail when a tracked file names a machine, or a listed one no longer does
+	@$(UV) run python scripts/check_tracked_hostnames.py
 
 # A read-write mount of the checkout is only safe through CONTAINER_CHECKOUT,
 # which keeps an in-container `uv run` off the host's .venv (gh-1452). So the

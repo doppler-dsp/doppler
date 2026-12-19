@@ -26,6 +26,30 @@ Nothing in that set is written here, and output masks every name: a path
 such as ``docs/example-projects/<name>.md`` prints with the name cut to its
 first three characters, so a failing report does not publish the name.
 
+Prefix entries
+--------------
+An entry may end in one ``*``, which exempts the tracked files in its own
+directory whose names begin with the text before it:
+``native/validation/lock_trials/data/dttl20s/MANIFEST-*``. It never reaches a
+subdirectory. The rule is refused, as a failure, for anything broader: a ``*``
+anywhere but the end, a pattern with no directory part, a pattern ending in
+``/``, and a directory fewer than three levels deep. A refused entry exempts
+nothing.
+
+A prefix entry is held to the same ratchet as a plain one. When no tracked
+file it matches names a machine any more, it is reported stale.
+
+The known cost of a prefix entry: a NEW file in that directory whose name
+begins with the prefix is exempt as well, because the list cannot see it. The
+one prefix entry in the list is for files whose names carry a machine, and
+its reason is recorded beside it in ``.tracked-hostnames-exempt``.
+
+Limit, stated rather than fixed: the verdict depends on the names the running
+machine knows. A machine that knows only itself prints "not checked" and
+passes, which is what CI does, so this gate's execution home is a developer
+machine and the commit hook. A check that passes on a machine that cannot see
+the names is not a check that the names are absent.
+
 In CI the set holds only the runner's own name, and the runner's name is not a
 developer's machine. So the check says it is not checking and exits 0 when the
 derived set has nothing beyond the host's own name. That is the intent: CI
@@ -64,6 +88,60 @@ def tracked_files(repo: pathlib.Path) -> list[str]:
         check=True,
     ).stdout
     return [p for p in out.split("\0") if p]
+
+
+#: The shallowest directory a prefix entry may name. A pattern in a top-level
+#: directory would reach most of the tree, so it is refused.
+PREFIX_MIN_DIR_LEVELS = 3
+
+
+def entry_error(entry: str) -> str | None:
+    """Why *entry* may not be listed, or ``None`` when it may.
+
+    A plain path has no ``*`` and is always allowed. A pattern is allowed only
+    as ``<dir>/<name-prefix>*``: one ``*``, as the last character, after a
+    directory part that is at least :data:`PREFIX_MIN_DIR_LEVELS` deep. Each
+    refusal names its rule, so a refused entry says what to change.
+
+    >>> entry_error("native/validation/lock_trials/data/dttl20s/MANIFEST-*")
+    >>> entry_error("native/*") is not None
+    True
+    >>> entry_error("*") is not None
+    True
+    """
+    if "*" not in entry:
+        return None
+    if entry.count("*") != 1 or not entry.endswith("*"):
+        return "a * may appear once, as the last character"
+    prefix = entry[:-1]
+    if "/" not in prefix or prefix.endswith("/"):
+        return "a pattern names a file-name prefix, not a whole directory"
+    directory = prefix.rpartition("/")[0]
+    if len(directory.split("/")) < PREFIX_MIN_DIR_LEVELS:
+        return (
+            f"the directory must be at least {PREFIX_MIN_DIR_LEVELS} levels "
+            f"deep"
+        )
+    return None
+
+
+def glob_matches(entry: str, tracked) -> set[str]:
+    """The tracked paths a prefix entry exempts.
+
+    Only files directly in the entry's directory whose names begin with the
+    prefix's name part. A file in a subdirectory is never matched, so the
+    entry cannot reach a tree beneath it.
+
+    >>> glob_matches("d/x/y/MANIFEST-*", {"d/x/y/MANIFEST-1", "d/x/y/sub/M"})
+    {'d/x/y/MANIFEST-1'}
+    """
+    directory, _, name_prefix = (entry[:-1]).rpartition("/")
+    out = set()
+    for path in tracked:
+        d, _, name = path.rpartition("/")
+        if d == directory and name.startswith(name_prefix):
+            out.add(path)
+    return out
 
 
 def read_exempt(path: pathlib.Path) -> set[str]:
@@ -136,26 +214,52 @@ def check(
         if known
         else set()
     )
+    exact = {e for e in listed if "*" not in e}
+    globs = {e for e in listed if "*" in e}
 
     failures: list[str] = []
     advisory: list[str] = []
+    for entry in sorted(globs):
+        why = entry_error(entry)
+        if why is not None:
+            failures.append(
+                f"refused exempt pattern: {masked(entry, names)} ({why}); "
+                f"it exempts nothing"
+            )
+    matched = {
+        e: glob_matches(e, tracked) for e in globs if entry_error(e) is None
+    }
+    covered = exact | set().union(*matched.values()) if matched else exact
     if known:
-        for path in sorted(hit - listed):
+        for path in sorted(hit - covered):
             failures.append(
                 f"new name in an unlisted file: {masked(path, names)}"
             )
-    for path in sorted(listed - tracked):
+    for path in sorted(exact - tracked):
         failures.append(
             f"stale entry (no longer tracked): {masked(path, names)}; remove "
             f"it from {exempt_path.name}"
         )
+    for entry, found in sorted(matched.items()):
+        if not found:
+            failures.append(
+                f"stale entry (matches no tracked file): {masked(entry, names)}"
+                f"; remove it from {exempt_path.name}"
+            )
     if known:
-        for path in sorted((listed & tracked) - hit):
+        for path in sorted((exact & tracked) - hit):
             line = (
                 f"stale entry (clean now): {masked(path, names)}; remove it "
                 f"from {exempt_path.name}"
             )
             (failures if check_stale else advisory).append(line)
+        for entry, found in sorted(matched.items()):
+            if found and not (found & hit):
+                line = (
+                    f"stale entry (clean now): {masked(entry, names)}; remove "
+                    f"it from {exempt_path.name}"
+                )
+                (failures if check_stale else advisory).append(line)
     for line in advisory:
         print(f"check_tracked_hostnames: advisory: {line}")
     if not known:

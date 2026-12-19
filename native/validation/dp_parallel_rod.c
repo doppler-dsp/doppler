@@ -101,9 +101,13 @@ static _Thread_local unsigned tl_waits;
    empty asm makes the compiler finish each step: unrolled, several steps
    of x * KA + KC fold into one multiply by a power of KA, which clang
    does, and then a step was not the same work from one compiler, or one
-   loop length, to the next.  One body, never inlined: GCC 15.2 on aarch64
-   kept the step count of one inlined copy on the stack, and the fit made
-   with that copy took 2.3 times as long a step as the timed items. */
+   loop length, to the next.  It is volatile so that a call has a side
+   effect and stays between two clock reads: without that the result
+   depends on the arguments alone, and GCC 11 moved the call out of them,
+   so the fit read 0.02 us for 2^18 steps.  One body, never inlined: GCC
+   15.2 on aarch64 kept the step count of one inlined copy on the stack,
+   and the fit made with that copy took 2.3 times as long a step as the
+   timed items. */
 #if defined(_MSC_VER) && !defined(__clang__)
 #define ONE_BODY __declspec (noinline)
 #elif defined(__GNUC__) && !defined(__clang__)
@@ -118,7 +122,7 @@ kernel (uint64_t x, uint64_t iters)
     {
       x = x * KA + KC;
 #if defined(__GNUC__) || defined(__clang__)
-      __asm__ ("" : "+r"(x));
+      __asm__ volatile ("" : "+r"(x));
 #endif
     }
   return x;

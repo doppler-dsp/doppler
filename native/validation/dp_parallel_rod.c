@@ -434,24 +434,32 @@ typedef struct
   double target_us[4], achieved_us[4];
 } cal_t;
 
-static double
-kernel_least_us (uint64_t iters, int reps)
+/* Times reps runs of the kernel into us. */
+static void
+kernel_read_us (uint64_t iters, int reps, double *us)
 {
-  double best = 1e300;
   for (int r = 0; r < reps; r++)
     {
       uint64_t t0 = now_ns ();
       sink        = sink + kernel ((uint64_t)r + 1u, iters);
-      double us   = (double)(now_ns () - t0) / 1e3;
-      if (us < best)
-        best = us;
+      us[r]       = (double)(now_ns () - t0) / 1e3;
     }
+}
+
+static double
+least (const double *us, int n)
+{
+  double best = us[0];
+  for (int k = 1; k < n; k++)
+    if (us[k] < best)
+      best = us[k];
   return best;
 }
 
 enum
 {
   FIT_TRIES  = 5,  /* refits in a row                                 */
+  FIT_READS  = 50, /* the most readings behind one figure             */
   PROBE_RUNS = 10, /* runs of the serial loop that time the work      */
   MAX_GAPS   = 4
 };
@@ -464,27 +472,64 @@ off_fit (double us, double want)
   return fabs (us / want - 1.0) > FIT_BAND;
 }
 
-/* Fit the kernel to a microsecond on this core; 0 if it measured nothing
-   (a kernel the compiler deleted). Fitted again while a longer run
-   disagrees, because the processor may change speed under it. */
+/* Whether no work was done: half the readings of 2^18 dependent steps took
+   under a microsecond. A kernel the compiler deleted makes every reading
+   tiny, a clock that misreads once makes one, and the least of them cannot
+   tell the two apart. */
+static int
+no_work (const double *us, int n)
+{
+  int tiny = 0;
+  for (int k = 0; k < n; k++)
+    tiny += us[k] < 1.0;
+  return 2 * tiny >= n;
+}
+
+static void
+check_no_work (void)
+{
+  double us[8] = { 0.2, 310, 305, 306, 900, 305, 307, 305 };
+  DP_CHECK_MSG (!no_work (us, 8), "one bad reading is not a deleted kernel");
+  for (int k = 0; k < 8; k++)
+    us[k] = 0.04;
+  us[3] = 250; /* preempted once */
+  DP_CHECK_MSG (no_work (us, 8), "a deleted kernel is seen past a slow one");
+}
+
+/* Fit the kernel to a microsecond on this core; 0 if it measured nothing,
+   with the readings on stderr. Fitted again while a longer run disagrees,
+   because the processor may change speed under it, and when the least
+   reading is one no work can give. */
 static int
 calibrate (cal_t *cal)
 {
   const uint64_t      probe = (uint64_t)1 << 18;
   static const double w[4]  = { 1, 10, 100, 1000 };
   int                 off   = 1;
+  double              r[FIT_READS];
   for (int a = 0; a < FIT_TRIES && off; a++)
     {
-      const double us = kernel_least_us (probe, 40);
-      if (us < 1.0) /* 2^18 dependent steps in under a microsecond */
-        return 0;
+      kernel_read_us (probe, 40, r);
+      const double us = least (r, 40);
+      if (no_work (r, 40) || (us < 1.0 && a + 1 == FIT_TRIES))
+        {
+          fprintf (stderr, "2^18 steps, us a reading:");
+          for (int k = 0; k < 40; k++)
+            fprintf (stderr, " %.3f", r[k]);
+          fputc ('\n', stderr);
+          return 0;
+        }
+      if (us < 1.0)
+        continue;
       cal->iters_per_us = (double)probe / us;
       off               = 0;
       for (int k = 0; k < 4; k++)
         {
+          const int reads = k < 3 ? FIT_READS : 10;
+          kernel_read_us ((uint64_t)llround (w[k] * cal->iters_per_us), reads,
+                          r);
           cal->target_us[k]   = w[k];
-          cal->achieved_us[k] = kernel_least_us (
-              (uint64_t)llround (w[k] * cal->iters_per_us), k < 3 ? 50 : 10);
+          cal->achieved_us[k] = least (r, reads);
           off |= w[k] >= FIT_FROM_US && off_fit (cal->achieved_us[k], w[k]);
         }
     }
@@ -1535,7 +1580,8 @@ rod (const char *mode, int emit, const char *commit, int passes)
   if (!calibrate (&cal))
     {
       fprintf (stderr, "dp_parallel_rod: the work measured nothing: the "
-                       "compiler deleted it, or the clock cannot time it\n");
+                       "compiler deleted it, or the clock misread it in "
+                       "every try\n");
       return 1;
     }
   /* Wide, because a shared runner is noisy and the least of many is not:
@@ -1545,6 +1591,7 @@ rod (const char *mode, int emit, const char *commit, int passes)
                       && cal.achieved_us[k] < 2.0 * cal.target_us[k],
                   "the calibrated work takes the time it was fitted to");
   check_break_even ();
+  check_no_work ();
   st_t      st[40];
   const int nst  = structure_all (st, cal.iters_per_us);
   int       tmax = 1;

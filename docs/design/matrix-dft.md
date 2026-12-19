@@ -402,8 +402,9 @@ for this caller, and the first measurement confirms or replaces it.
     so, with the end-to-end before and after. **Waits on the numbers and on the
     user.**
 
-x86 numbers come from `swiftgo-ultra7` through the architect (GCC 15.2, Clang 21,
-the pinned image); bench timing goes on the sg boxes through the architect.
+x86 numbers come from an x86 workstation through the architect (GCC 15.2, Clang
+21, the pinned image); bench timing goes on the aarch64 boxes through the
+architect.
 
 ## Open decisions for review
 

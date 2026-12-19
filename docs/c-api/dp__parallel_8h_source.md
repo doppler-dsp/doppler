@@ -68,9 +68,9 @@ dp_parallel_for (size_t n, void (*body) (size_t, void *), void *ctx,
   s.ctx  = ctx;
   atomic_init (&s.next, (size_t)0);
 
-  /* Spawn nt-1 helpers; the caller is the nt-th worker. A malloc or
-   * A thread-create failure just leaves fewer (or zero) helpers — the caller's
-   * own dp_pf_worker() below still drains everything left on the cursor. */
+  /* Spawn nt-1 helpers; the caller is the nt-th worker. A malloc or a
+   * thread-create failure leaves fewer helpers, or none: the caller's own
+   * dp_pf_worker() below still drains everything left on the cursor. */
   dp_thread_t *th
       = (dp_thread_t *)dp_mallocn ((size_t)(nt - 1), sizeof *th);
   int          spawned = 0;
@@ -92,10 +92,8 @@ dp_parallel_for (size_t n, void (*body) (size_t, void *), void *ctx,
 /* ── A persistent pool: the same contract, the threads created once ──────
  *
  * dp_parallel_for() spawns its helpers per call, which is right for a caller
- * that fans once per second and wrong for one that fans once per epoch: the
- * continuous searcher's roll per thread (docs/design/async-dsss-receiver.md
- * §2.3) hands work over every 0.2 ms, and a thread creation per worker per
- * push would be most of the budget. dp_pool_run() has exactly
+ * that fans rarely and wrong for one that fans on every block or frame: it
+ * would pay a thread creation per helper each time. dp_pool_run() has exactly
  * dp_parallel_for()'s contract -- body(i, ctx) for every i in [0, n), each
  * index to exactly one worker, bit-identical to the serial loop, the caller
  * draining alongside its helpers, always completing the range -- over

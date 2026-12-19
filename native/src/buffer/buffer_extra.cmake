@@ -37,3 +37,14 @@ target_include_directories(test_dp_parallel
                            PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
                                    ${CMAKE_SOURCE_DIR}/native/tests)
 add_test(NAME test_dp_parallel COMMAND test_dp_parallel)
+
+# The same header with its thread calls counted, refused or muted by macros.
+# A broken pool hangs rather than fails, so this test has its own timeout.
+add_executable(test_dp_parallel_faults
+               ${CMAKE_SOURCE_DIR}/native/tests/test_dp_parallel_faults.c)
+target_link_libraries(test_dp_parallel_faults PRIVATE Threads::Threads)
+target_include_directories(test_dp_parallel_faults
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/tests)
+add_test(NAME test_dp_parallel_faults COMMAND test_dp_parallel_faults)
+set_tests_properties(test_dp_parallel_faults PROPERTIES TIMEOUT 60)

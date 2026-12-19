@@ -109,10 +109,10 @@ _A minimal bounded parallel-for over an index range, and a persistent pool with 
 ## Detailed Description
 
 
-doppler is single-threaded C by default; this is the one place that fans a genuinely independent, CPU-bound workload across cores (the per-source signal build in wfm\_plan's prepare(); the searcher's roll per thread). The contract is deliberately narrow: run body(i, ctx) for every i in [0, n), possibly concurrently, and return only once all n have completed. body MUST be free of cross-i data races — it may read shared read-only state through ctx and must write only to per-i outputs (a distinct slot per i). Given that, the observable result is bit-identical to the plain serial loop no matter how the work is scheduled.
+doppler is single-threaded C by default; this is the one place that fans a genuinely independent, CPU-bound workload across cores. Why there are two primitives, what each costs and when a caller should use neither is docs/design/dp-parallel.md. The contract is deliberately narrow: run body(i, ctx) for every i in [0, n), possibly concurrently, and return only once all n have completed. body MUST be free of cross-i data races — it may read shared read-only state through ctx and must write only to per-i outputs (a distinct slot per i). Given that, the observable result is bit-identical to the plain serial loop no matter how the work is scheduled.
 
 
-Portability: POSIX threads on the two supported platforms (linux, macos). Every path to _not_ running parallel — a single online core, n &lt;= 1, a forced-serial caller, or a malloc/thread-create failure — degrades to running the whole range on the calling thread, so the function always does all the work. Header-only (static) so the sole caller pulls it in with no separate translation unit; link Threads::Threads on that target. 
+Portability: the platform split is [**dp\_thread.h**](dp__thread_8h.md)'s (POSIX threads on Linux and macOS, Win32 on Windows), and the contract is the same on all three. Every path to _not_ running parallel — n &lt;= 1, one worker asked for, an automatic count on a single usable core, or no helper that could be created — runs the whole range on the calling thread, so the function always does all the work. An explicit count is honored even where it exceeds the cores. Header-only (static), so a caller needs no separate translation unit; link Threads::Threads on its target. 
 
 
     
@@ -203,7 +203,7 @@ static inline void dp_parallel_for (
 
 
 
-max\_threads &lt;= 0 auto-selects the online core count; 1 forces serial. The calling thread is itself a worker, so total concurrency is max\_threads (max\_threads - 1 helpers spawned + the caller draining alongside them), capped at `n`. Whenever helpers cannot be spawned the caller alone drains the full range, so the range is always completed. Helpers are created and joined within this call.
+max\_threads &lt;= 0 asks for every processor this process may use; 1 forces serial. The calling thread is itself a worker, so total concurrency is max\_threads (max\_threads - 1 helpers spawned + the caller draining alongside them), capped at `n`. Whenever helpers cannot be spawned the caller alone drains the full range, so the range is always completed. Helpers are created and joined within this call.
 
 
 
@@ -214,7 +214,7 @@ max\_threads &lt;= 0 auto-selects the online core count; 1 forces serial. The ca
 * `n` Number of indices; 0 returns at once. 
 * `body` Per-index work. Each index is passed to exactly one call, in no guaranteed order, possibly concurrently. 
 * `ctx` Opaque context passed to every body() call. 
-* `max_threads` Total worker count including the caller; &lt;= 0 means the online core count, 1 means serial. 
+* `max_threads` Total worker count including the caller; &lt;= 0 means every usable processor, 1 means serial. 
 
 
 
@@ -244,7 +244,7 @@ Spawns max\_threads - 1 helper threads that park on a condition variable until d
 **Parameters:**
 
 
-* `max_threads` Total worker count including the caller; &lt;= 0 auto-selects the online core count; 1 creates no helper. 
+* `max_threads` Total worker count including the caller; &lt;= 0 means every usable processor; 1 creates no helper. 
 
 
 

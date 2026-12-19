@@ -69,7 +69,7 @@ _The threading primitives doppler uses, with one platform split._ [More...](#det
 |  void | [**dp\_cond\_broadcast**](#function-dp_cond_broadcast) ([**dp\_cond\_t**](dp__thread_8h.md#typedef-dp_cond_t) \* c) <br>_Wakes every thread waiting on_ `c` _._ |
 |  void | [**dp\_cond\_destroy**](#function-dp_cond_destroy) ([**dp\_cond\_t**](dp__thread_8h.md#typedef-dp_cond_t) \* c) <br>_Releases_ `c` _(a no-op on Windows); no thread may be waiting._ |
 |  void | [**dp\_cond\_init**](#function-dp_cond_init) ([**dp\_cond\_t**](dp__thread_8h.md#typedef-dp_cond_t) \* c) <br>_Initializes_ `c` _with no waiters._ |
-|  void | [**dp\_cond\_signal**](#function-dp_cond_signal) ([**dp\_cond\_t**](dp__thread_8h.md#typedef-dp_cond_t) \* c) <br>_Wakes at most one thread waiting on_ `c` _._ |
+|  void | [**dp\_cond\_signal**](#function-dp_cond_signal) ([**dp\_cond\_t**](dp__thread_8h.md#typedef-dp_cond_t) \* c) <br>_Wakes at least one thread waiting on_ `c` _, if any is waiting. Usually exactly one, but POSIX allows more, so a woken thread must re-check its predicate._ |
 |  void | [**dp\_cond\_wait**](#function-dp_cond_wait) ([**dp\_cond\_t**](dp__thread_8h.md#typedef-dp_cond_t) \* c, [**dp\_mutex\_t**](dp__thread_8h.md#typedef-dp_mutex_t) \* m) <br>_Atomically unlocks_ `m` _and waits on_`c` _, relocking_`m` _before returning. No timeout. Wakeups may be spurious, so wait in a loop that re-checks the predicate._ |
 |  int | [**dp\_cpu\_count**](#function-dp_cpu_count) (void) <br>_Processors this process may run on, or 1 if unknown._  |
 |  void | [**dp\_mutex\_destroy**](#function-dp_mutex_destroy) ([**dp\_mutex\_t**](dp__thread_8h.md#typedef-dp_mutex_t) \* m) <br>_Releases_ `m` _(a no-op on Windows)._`m` _must be unlocked._ |
@@ -116,21 +116,21 @@ get there", never for timing. A signal does not cut the sleep short: nanosleep()
 ## Detailed Description
 
 
-A mutex, a condition variable, a joinable thread and a core count. That is the entire set doppler needs  `dp_tlm_capture` (a writer thread behind a mutex and two condvars) and `dp_parallel` (a bounded parallel-for) both use exactly these and nothing more.
+A mutex, a condition variable, a joinable thread, a processor count, a yield and a coarse sleep, plus the one-time build of [**dp\_once.h**](dp__once_8h.md). The library's threaded code uses these and no platform call of its own: [**dp\_parallel.h**](dp__parallel_8h.md) (the parallel-for and the pool), the telemetry capture's writer thread and the NATS stream.
 
 
-Why a shim rather than `#ifdef` at each call site: those two files carry **thirty-three** and **twenty-odd** pthread calls respectively, and scattering a platform conditional through a working producer/consumer is how a deadlock gets introduced by a port that "only changed includes". One home, both platforms, and the call sites stay readable.
+Why a shim rather than `#ifdef` at each call site: scattering a platform conditional through a working producer/consumer is how a deadlock gets introduced by a port that "only changed includes". One home, both platforms, and the call sites stay readable.
 
 
-The Windows side is Vista-era and deliberately not `pthreads-win32`:
+The Windows side calls Win32 directly, deliberately not `pthreads-win32`:
 
 
 
 |pthread   |Win32    |
 |-----|-----|
-|`pthread_mutex_t`   |`SRWLOCK` (smaller and faster than a    |
-||`CRITICAL_SECTION`, and doppler never    |
-||needs recursion)    |
+|`pthread_mutex_t`   |`SRWLOCK` (one pointer, nothing to    |
+||free, and doppler never needs the    |
+||recursion of a `CRITICAL_SECTION`)    |
 |`pthread_cond_t`   |`CONDITION_VARIABLE`    |
 |`pthread_cond_wait`   |`SleepConditionVariableSRW`    |
 |`pthread_create`/`join`   |`_beginthreadex` / `WaitForSingleObject`    |
@@ -286,7 +286,7 @@ static inline void dp_cond_init (
 
 ### function dp\_cond\_signal 
 
-_Wakes at most one thread waiting on_ `c` _._
+_Wakes at least one thread waiting on_ `c` _, if any is waiting. Usually exactly one, but POSIX allows more, so a woken thread must re-check its predicate._
 ```C++
 static inline void dp_cond_signal (
     dp_cond_t * c

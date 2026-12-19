@@ -2478,44 +2478,62 @@ main (void)
 
   /* ── nthreads never changes the output ───────────────────────────────
    *
-   * nthreads is honored on the single-row fast path (#2666: the rows fan
-   * out over a pool, each worker on its own plans) and ignored by the
-   * general 2-D path. Either way it is documented not to change the result,
-   * so this pins the output bit-for-bit across four values on both paths.
-   * On the fast path that is a real check -- sharing one plan between the
-   * workers, which race on its scratch, turns it red (the delay-Doppler
-   * thread test below holds the same property at sizes where the chunks
-   * differ more). With ny = 5, counts above 5 are capped to 5 workers. */
+   * nthreads is honored on both paths: the single-row fast path fans its
+   * rows out over a pool, each worker on its own plans (#2666), and the
+   * general path hands it to its two FFT2D engines, which split each pass
+   * of 8 rows or columns and more.  It is documented not to change the
+   * result, so this pins the output bit-for-bit across four values on both
+   * paths.  Sharing one plan between the fast path's workers, which race on
+   * its scratch, turns it red (the delay-Doppler thread test below holds
+   * the same property at sizes where the chunks differ more).  At 5 x 7
+   * the general path runs on the caller and the fast path caps at 5
+   * workers; at 16 x 12 both split, and the general path's shares are
+   * checked, so its comparison is not of two serial runs. */
   {
-    const size_t ny = 5, nx = 7, n = ny * nx;
-    uint32_t     seed       = 4242u;
-    float _Complex ref1[35] = { 0 }, refN[35], in[35];
-    float _Complex base[35], other[35];
-    for (size_t j = 0; j < nx; j++)
-      ref1[j] = _rand_cplx (&seed);
-    for (size_t k = 0; k < n; k++)
-      refN[k] = _rand_cplx (&seed);
-    for (size_t k = 0; k < n; k++)
-      in[k] = _rand_cplx (&seed);
-
-    for (int path = 0; path < 2; path++)
+    static const size_t shp[][2] = { { 5, 7 }, { 16, 12 } };
+    enum
+    {
+      NMAX = 16 * 12
+    };
+    uint32_t seed = 4242u;
+    for (size_t g = 0; g < 2; g++)
       {
-        const float _Complex  *r = path ? refN : ref1;
-        dp_correlator_state_t *c0
-            = dp_correlator_create_2d (r, ny, nx, 1, 1, 0, 0, -1);
-        DP_CHECK (c0 != NULL && c0->fast_path == (path ? 0 : 1));
-        DP_CHECK (dp_correlator_execute (c0, in, n, base, n, NULL) == n);
-        dp_correlator_destroy (c0);
+        const size_t ny = shp[g][0], nx = shp[g][1], n = ny * nx;
+        float _Complex ref1[NMAX] = { 0 }, refN[NMAX], in[NMAX];
+        float _Complex base[NMAX], other[NMAX];
+        for (size_t j = 0; j < nx; j++)
+          ref1[j] = _rand_cplx (&seed);
+        for (size_t k = 0; k < n; k++)
+          refN[k] = _rand_cplx (&seed);
+        for (size_t k = 0; k < n; k++)
+          in[k] = _rand_cplx (&seed);
 
-        for (size_t nt = 2; nt <= 8; nt *= 2)
+        for (int path = 0; path < 2; path++)
           {
-            dp_correlator_state_t *c
-                = dp_correlator_create_2d (r, ny, nx, 1, nt, 0, 0, -1);
-            DP_CHECK (c != NULL);
-            DP_CHECK (dp_correlator_execute (c, in, n, other, n, NULL) == n);
-            for (size_t k = 0; k < n; k++)
-              DP_CHECK (other[k] == base[k]);
-            dp_correlator_destroy (c);
+            const float _Complex  *r = path ? refN : ref1;
+            dp_correlator_state_t *c0
+                = dp_correlator_create_2d (r, ny, nx, 1, 1, 0, 0, -1);
+            DP_REQUIRE (c0 != NULL && c0->fast_path == (path ? 0 : 1));
+            DP_CHECK (dp_correlator_execute (c0, in, n, base, n, NULL) == n);
+            dp_correlator_destroy (c0);
+
+            for (size_t nt = 2; nt <= 8; nt *= 2)
+              {
+                dp_correlator_state_t *c
+                    = dp_correlator_create_2d (r, ny, nx, 1, nt, 0, 0, -1);
+                DP_REQUIRE (c != NULL);
+                DP_CHECK (dp_correlator_execute (c, in, n, other, n, NULL)
+                          == n);
+                DP_CHECK_MSG (memcmp (other, base, n * sizeof *base) == 0,
+                              "nthreads never changes the output");
+                if (path)
+                  DP_CHECK_MSG ((c->fwd->row->last_shares > 1) == (g == 1)
+                                    && (c->inv->col->last_shares > 1)
+                                           == (g == 1),
+                                "the general path's passes split from 8 rows "
+                                "or columns up");
+                dp_correlator_destroy (c);
+              }
           }
       }
   }

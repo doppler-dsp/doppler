@@ -899,7 +899,9 @@ dp_correlator_state_t *dp_correlator_create_1d (const float _Complex *ref,
  * @param nthreads  Workers for the single-row-reference fast path's per-row
  *                  stage: 1 runs serially (no threads), N runs N workers
  *                  (the caller included), <= 0 uses every online core.  The
- *                  count is capped at @p ny.  The output is bit-identical
+ *                  count is capped at @p ny.  Any other reference splits
+ *                  each 2-D transform's passes, as dp_fft2d_create() does,
+ *                  small grids included.  The output is bit-identical
  *                  whatever the count.  At an @p nx or @p nx_out that
  *                  pffft does not take (2046, 1023, 100; not a multiple of
  *                  16 with no prime factor above 5) rows run in groups of
@@ -910,8 +912,7 @@ dp_correlator_state_t *dp_correlator_create_1d (const float _Complex *ref,
  *                  counted from row 0, so a row's bits follow from its
  *                  index and @p ny alone; its accuracy is that of
  *                  dp_fft_execute_many_cf32().  The
- *                  general 2-D path and the @p col_out path run serially and
- *                  ignore it.
+ *                  @p col_out path runs serially and ignores it.
  * @param ny_out    Inverse/output rows; 0 => native (ny).  Must be >= ny.  A
  *                  larger output zero-pads the cross-spectrum before the
  *                  inverse, returning the band-limited (Dirichlet) interpolation
@@ -1889,9 +1890,10 @@ size_t dp_correlator_bank_detect (const dp_correlator_state_t *state,
  *                  the default sentinel selects the full window.
  * @param noise_mode Noise aggregation: "mean", "median", "min", or "max".
  * @param threshold  Test-stat gate; 0.0 = always emit.
- * @param nthreads   Workers for the single-row-reference fast path (1
- *                   serial, <= 0 every online core); the general 2-D path
- *                   ignores it.
+ * @param nthreads   Workers: 1 serial, <= 0 every online core.  The
+ *                   single-row-reference fast path splits its rows; the
+ *                   general 2-D path splits each 2-D transform's passes,
+ *                   as dp_fft2d_create() does, small grids included.
  * @return Heap-allocated state, or NULL when the arguments are refused
  *         (an empty axis, @p dwell 0) or the stream's ring cannot be made.
  *         Out of memory for the detection buffers aborts, by the library's

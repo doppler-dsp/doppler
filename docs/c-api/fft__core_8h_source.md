@@ -37,7 +37,6 @@ extern "C"
     int threads;
     dp_pool_t *pool;
     struct dp_fft_state **sub;
-    size_t many_split_work;
     size_t last_shares;
   } dp_fft_state_t;
 

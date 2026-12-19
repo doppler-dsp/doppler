@@ -1289,7 +1289,6 @@
 * **dp\_fft\_reset** ([**fft\_core.h**](fft__core_8h.md))
 * **dp\_fft\_smooth\_floor** ([**fft\_core.h**](fft__core_8h.md))
 * **dp\_fft\_many\_has\_lanes** ([**fft\_private.h**](fft__private_8h.md))
-* **dp\_fft\_many\_min\_groups** ([**fft\_private.h**](fft__private_8h.md))
 * **dp\_fft2d\_create** ([**fft2d\_core.h**](fft2d__core_8h.md))
 * **dp\_fft2d\_destroy** ([**fft2d\_core.h**](fft2d__core_8h.md))
 * **dp\_fft2d\_execute\_cf32** ([**fft2d\_core.h**](fft2d__core_8h.md))

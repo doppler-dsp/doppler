@@ -28,7 +28,10 @@ threads.
 
 Handing work to another thread costs a wake, and that cost does not depend on
 how much work is handed over. So there is a smallest **share** (the work one
-thread gets) below which the serial loop is faster. These tables give that
+thread gets) below which the serial loop is faster. **A thread count you pass
+to an object is a switch, not a hint:** `FFT` and `FFT2D` split every batch of
+8 or more sequences when `nthreads` is above 1, however small, so the choice
+is yours and these are the numbers to make it with. The tables give that
 share in microseconds: the smallest at which the fan-out was at least 1.2
 times faster than one thread, with no larger share losing to it. A range is
 the spread over repeated passes, each with new threads. Take the upper end.
@@ -189,18 +192,15 @@ The two ways were timed against each other for
 [#3746](https://github.com/doppler-dsp/doppler/issues/3746), from C, on a
 four-core ARM board, with 4 to 16 lanes and two passes of each:
 
-| how the cores were used       | speedup over one thread                                |
-| ----------------------------- | ------------------------------------------------------ |
-| a thread a lane, `nthreads=1` | 3.0 to 3.5 times; 2.3 in one pass of one grid          |
-| one at a time, split inside   | none at 64 x 128; 1.8 to 2.8 times at 256 x 512        |
-| both at once                  | the same as lanes at 64 x 128; 2.8 to 3.0 at 256 x 512 |
+| how the cores were used       | speedup over one thread                       |
+| ----------------------------- | --------------------------------------------- |
+| a thread a lane, `nthreads=1` | 3.0 to 3.5 times; 2.3 in one pass of one grid |
+| one at a time, split inside   | 1.8 to 2.8 times at 256 x 512                 |
+| both at once                  | 2.8 to 3.0 times at 256 x 512                 |
 
-At 64 x 128 the split does nothing because `FFT2D` keeps a batch that small on
-the calling thread. The size at which it starts to split is fixed in this
-release and cannot be set by a caller
-([#3793](https://github.com/doppler-dsp/doppler/issues/3793)). That run used C
-threads. Python threads add the executor's cost, which is why the example
-hands each one many frames.
+The split was not measured at 64 x 128. That run used C threads. Python
+threads add the executor's cost, which is why the example hands each one many
+frames.
 
 ### A pool of receivers on one stream
 
@@ -303,9 +303,11 @@ on the calling thread:
 --8<-- "native/examples/pool_demo.c:gated"
 ```
 
-`DP_FFT_MANY_SPLIT_WORK` in `native/inc/doppler/fft/fft_private.h` is the
-library's own example: the least work for which `FFT` and `FFT2D` split a
-batch. `DelayDoppler` does not have one yet, so a
+This is for threads the code decides on by itself. Where your caller passes a
+thread count, take it as given. `WFM_PLAN_BUILD_SPLIT_MIN_SAMPLES` in
+`native/src/wfm/wfm_plan_private.h` is the library's own example: preparing a
+waveform `Plan` takes no thread count, so the planner builds sources on several
+threads only from that length up. `DelayDoppler` does not have one yet, so a
 short frame is slower on its pool than on one thread
 ([#3770](https://github.com/doppler-dsp/doppler/issues/3770)).
 

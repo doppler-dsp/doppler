@@ -86,20 +86,19 @@ engine_create (size_t n, int sign)
       free (state);
       return NULL;
     }
-  state->n               = n;
-  state->sign            = sign;
-  state->work_trunc      = NULL;
-  state->many_in         = NULL;
-  state->many_out        = NULL;
-  state->many_bytes      = 0;
-  state->many_hi         = 0;
-  state->many_es         = 0;
-  state->many_gather     = DP_FFT_MANY_GATHER;
-  state->threads         = 1;
-  state->pool            = NULL;
-  state->sub             = NULL;
-  state->many_split_work = DP_FFT_MANY_SPLIT_WORK;
-  state->last_shares     = 0;
+  state->n           = n;
+  state->sign        = sign;
+  state->work_trunc  = NULL;
+  state->many_in     = NULL;
+  state->many_out    = NULL;
+  state->many_bytes  = 0;
+  state->many_hi     = 0;
+  state->many_es     = 0;
+  state->many_gather = DP_FFT_MANY_GATHER;
+  state->threads     = 1;
+  state->pool        = NULL;
+  state->sub         = NULL;
+  state->last_shares = 0;
   return state;
 }
 
@@ -514,18 +513,17 @@ many_lanes_none (dp_fft_state_t *s, const double _Complex *in, size_t len,
  * Each sequence then takes the path it takes with one worker, which is
  * what makes the output byte-identical for every thread count. */
 
-/* Shares a call is split into, at most threads: as many as the batch has
- * runs of whole groups of four holding many_split_work each, in
- * n * ceil(log2 n) units.  Fewer than two runs the call on the caller. */
+/* Shares a call is split into: one a worker, but no more than the batch has
+ * groups of four.  The caller asked for the workers, so how much work a
+ * share holds decides nothing.  Fewer than two runs the call on the
+ * caller. */
 static size_t
 many_chunks (const dp_fft_state_t *s, size_t count)
 {
   if (s->threads < 2)
     return 1;
-  size_t c = count / 4 / dp_fft_many_min_groups (s->n, s->many_split_work);
-  if (c > (size_t)s->threads)
-    c = (size_t)s->threads;
-  return c;
+  const size_t groups = count / 4;
+  return groups < (size_t)s->threads ? groups : (size_t)s->threads;
 }
 
 /* Share t of @p chunks: groups split evenly, the tail to the last. */

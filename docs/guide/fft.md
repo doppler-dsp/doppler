@@ -169,9 +169,7 @@ always runs on one thread, so `nthreads` does nothing for a single
 default is 1.
 
 The split never changes a bit: every thread count gives the bytes one
-worker gives. A batch too small to repay waking the workers runs on the
-calling thread, so a small grid costs what it costs with one. `threads`
-says how many workers the instance got:
+worker gives. `threads` says how many workers the instance got:
 
 ```python
 grid = (np.random.default_rng(7).standard_normal((256, 1024))
@@ -185,10 +183,18 @@ print(four.threads, bool(np.array_equal(four.execute_many_cf32(grid), one)))
 4 True
 ```
 
-That cutoff is set for calls that follow one another. An instance called
-once a frame, after milliseconds of idling, also waits for processor cores
-to leave their sleep states and speed up again. On an x86 machine with 20
-threads, two workers called back to back were 1.2 times faster than one from
+`nthreads` is a switch, and it is yours: above 1, every batch of 8 or more
+sequences is split, up to one worker per 4 sequences, however little work
+that is. Fewer than 8 run on the calling thread. A small batch can be
+slower split than not, so leave `nthreads=1` until each worker's share is
+longer than the [measured break-even](threads.md#how-much-work-is-enough).
+On your own machine, `make bench-fft-split-sweep` in a source checkout
+prints the speedup by length and batch size.
+
+That break-even is larger for calls with gaps between them. An instance
+called once a frame, after milliseconds of idling, also waits for processor
+cores to leave their sleep states and speed up again. On an x86 machine with
+20 threads, two workers called back to back were 1.2 times faster than one from
 4 us of work each. After 10 ms idle they needed between 40 and 400 us,
 depending on the run. Large work gains less too: four workers with 1 ms of
 work each were 4.0 times faster than one back to back, and 2.0 to 2.1 times

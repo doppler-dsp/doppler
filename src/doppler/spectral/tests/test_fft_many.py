@@ -218,9 +218,8 @@ def test_every_thread_count_gives_one_workers_bytes(
 ) -> None:
     """The binding passes nthreads through and reports what it got.
 
-    A batch this size stays on the caller by default (the split's
-    threshold), so the C test forces the split; here the call is large
-    enough to split at 3 workers, and the bytes must still be one worker's.
+    512 sequences split at every thread count above 1 (the C test pins the
+    shares), and the bytes must still be one worker's.
     """
     del rtol
     x = _grid(dtype, rows=512, cols=512)

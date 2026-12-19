@@ -6120,7 +6120,7 @@ bench-python: ## Time the Python microbenchmarks (serial; pytest-benchmark)
 # A delegation to `bench`, so the run is jm's and the JSON lands where every
 # bench's does; the release's numbers still come from bench-interleaved on a
 # quiet machine.
-bench-fft-split-sweep: ## Print the sweep that sets DP_FFT_MANY_SPLIT_WORK (fft_private.h) and the threshold its rule gives
+bench-fft-split-sweep: ## Print how much work a share needs before FFT nthreads > 1 pays on this machine
 	@$(MAKE) --no-print-directory build BUILD_TARGET=bench_fft_core
 	DP_FFT_SPLIT_SWEEP=1 $(BUILD_DIR)/native/src/fft/bench_fft_core
 

@@ -133,7 +133,7 @@ dp_fft2d_state_t * dp_fft2d_create (
 
 
 
-`nthreads` workers split each pass: the ny rows, then the nx columns, whole rows or columns each, so the output is byte-identical for every nthreads ([**dp\_fft\_create()**](fft__core_8h.md#function-dp_fft_create) states the rule). A pass too small to repay the hand-off runs on the caller, so a small grid costs what it costs with one worker.
+`nthreads` workers split each pass: the ny rows, then the nx columns, whole rows or columns each, so the output is byte-identical for every nthreads ([**dp\_fft\_create()**](fft__core_8h.md#function-dp_fft_create) states the rule). A pass of 8 or more rows (or columns) is split whatever its size, and one of fewer runs on the caller, so a small grid can be slower with workers than with one; docs/guide/threads.md has the measured sizes.
 
 
 Threads: the execute calls release the Python GIL, so independent instances run in parallel from Python threads. Each instance brings its own `nthreads` workers per pass, so N instances called at once run up to N \* nthreads threads. One instance is NOT safe to share between threads: two concurrent calls on it race on its plans, scratch and workers. Use one instance per thread (just-makeit#3073 tracks refusing a concurrent call instead).

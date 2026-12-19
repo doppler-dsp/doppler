@@ -37,7 +37,7 @@ dp_fft2d_create (size_t ny, size_t nx, int sign, int nthreads)
   if (!state)
     return NULL;
   /* Both passes are batches (ny rows, then nx columns), so the workers
-     live in the two 1-D engines; a pass too small to split runs on the
+     live in the two 1-D engines; a pass of fewer than 8 runs on the
      caller (dp_fft_create()). */
   state->row = dp_fft_create (nx, sign, nthreads);
   state->col = dp_fft_create (ny, sign, nthreads);

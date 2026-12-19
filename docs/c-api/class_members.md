@@ -693,7 +693,6 @@
 * **many\_hi** ([**dp\_fft\_state**](structdp__fft__state.md))
 * **many\_in** ([**dp\_fft\_state**](structdp__fft__state.md))
 * **many\_out** ([**dp\_fft\_state**](structdp__fft__state.md))
-* **many\_split\_work** ([**dp\_fft\_state**](structdp__fft__state.md))
 * **magic** ([**dp\_header\_t**](structdp__header__t.md), [**dp\_state\_hdr\_t**](structdp__state__hdr__t.md))
 * **method** ([**dp\_interp\_table\_state\_t**](structdp__interp__table__state__t.md))
 * **max\_window** ([**dp\_ofdm\_state\_t**](structdp__ofdm__state__t.md))

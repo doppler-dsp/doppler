@@ -210,13 +210,11 @@ fft2d_accuracy (size_t ny, size_t nx, int sign, uint32_t seed)
 /* ── one instance's workers ──────────────────────────────────────────
  * dp_fft2d_create() splits each pass (the rows, then the columns) across
  * nthreads workers and promises the bytes of one worker.  Each grid runs
- * at nthreads 1 and, with both passes forced to split at any batch (split
- * work 0), at 2, 3, 4 and every core; cf32 and cf64.  8x8 and 16x16 are
- * the small grids a split must not reach by default (the bench says what
- * they cost); 128x1024 is the refinement grid; 33x90 and 90x33 put the
- * lanes' tail in the last share of each pass.  The reference is a second
- * instance with one worker, and both instances' passes are checked to have
- * run in the shares they were forced to. */
+ * at nthreads 1, and at 2, 3, 4 and every core; cf32 and cf64.  8x8 is
+ * the smallest grid whose passes both split; 128x1024 is the refinement
+ * grid; 33x90 and 90x33 put the lanes' tail in the last share of each pass.
+ * The reference is a second instance with one worker, and both instances'
+ * passes are checked to have run in the shares their nthreads asks for. */
 static size_t
 fft2d_shares (const dp_fft_state_t *e, size_t count)
 {
@@ -234,8 +232,6 @@ fft2d_shares (const dp_fft_state_t *e, size_t count)
     int               ok  = one && f;                                         \
     if (ok)                                                                   \
       {                                                                       \
-        f->row->many_split_work = 0;                                          \
-        f->col->many_split_work = 0;                                          \
         memset (a, 0x5a, n * sizeof (T));                                     \
         memset (b, 0xa5, n * sizeof (T));                                     \
         ok = dp_fft2d_execute_##SUF (one, x, n, a, n) == n                    \

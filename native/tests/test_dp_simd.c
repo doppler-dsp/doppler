@@ -121,31 +121,49 @@ main (void)
   /* Row independence: row r of a nine-row call is bit-identical to the same
      row alone (nrows = 1). Nine rows put rows 0 to 7 in groups and row 8 in
      the remainder, so both paths are on the comparison. Bit identity, not a
-     tolerance: the header promises that batching changes no result. */
+     tolerance: the header promises that batching changes no result.
+     800 is a multiple of every SIMD width, so at 800 the scalar tail never
+     runs. 13, 15 and 799 leave a tail at every width (4, 8 and 16); 15 and
+     799 leave the longest one (width minus one) at each. A changed order
+     of a short tail often rounds to the same float, so each length is
+     drawn TRIALS times: one equal draw cannot hide a reordered tail. */
   {
     enum
     {
-      N = 800,
-      R = 9
+      NMAX   = 800,
+      R      = 9,
+      TRIALS = 64
     };
-    static float x_re[N], x_im[N], rows[R * N];
-    static float big_re[R], big_im[R], one_re[1], one_im[1];
-    for (size_t i = 0; i < N; i++)
+    static const size_t ns[] = { 13, 15, 799, 800 };
+    static float        x_re[NMAX], x_im[NMAX], rows[R * NMAX];
+    static float        big_re[R], big_im[R], one_re[1], one_im[1];
+    for (size_t k = 0; k < sizeof ns / sizeof ns[0]; k++)
       {
-        x_re[i] = lcg_unit ();
-        x_im[i] = lcg_unit ();
+        const size_t N    = ns[k];
+        int          same = 1;
+        for (int t = 0; t < TRIALS; t++)
+          {
+            for (size_t i = 0; i < N; i++)
+              {
+                x_re[i] = lcg_unit ();
+                x_im[i] = lcg_unit ();
+              }
+            for (size_t i = 0; i < R * N; i++)
+              rows[i] = lcg_unit ();
+            dp_dot_rows_f32 (x_re, x_im, rows, R, N, big_re, big_im);
+            for (size_t r = 0; r < R; r++)
+              {
+                dp_dot_rows_f32 (x_re, x_im, rows + r * N, 1, N, one_re,
+                                 one_im);
+                same &= memcmp (&one_re[0], &big_re[r], sizeof one_re[0]) == 0;
+                same &= memcmp (&one_im[0], &big_im[r], sizeof one_im[0]) == 0;
+              }
+          }
+        DP_CHECK_MSG (same, N == 800 ? "row r alone equals row r inside a "
+                                       "nine-row call (no tail)"
+                                     : "row r alone equals row r inside a "
+                                       "nine-row call (with a scalar tail)");
       }
-    for (size_t i = 0; i < R * N; i++)
-      rows[i] = lcg_unit ();
-    dp_dot_rows_f32 (x_re, x_im, rows, R, N, big_re, big_im);
-    int same = 1;
-    for (size_t r = 0; r < R; r++)
-      {
-        dp_dot_rows_f32 (x_re, x_im, rows + r * N, 1, N, one_re, one_im);
-        same &= memcmp (&one_re[0], &big_re[r], sizeof one_re[0]) == 0;
-        same &= memcmp (&one_im[0], &big_im[r], sizeof one_im[0]) == 0;
-      }
-    DP_CHECK_MSG (same, "row r alone equals row r inside a nine-row call");
   }
 
   /* Negative control 1: reading row r+1 for row r is a different number,

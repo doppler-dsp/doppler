@@ -40,8 +40,8 @@
  * Off the work asked for by more than FIT_BAND before, the chain is fitted
  * again; after, the cell is measured again. The work a cell reports is what
  * its items took the serial loop, beside the nominal work of the grid. A
- * cell that never settled is flagged UNHELD, counted, and left out of the
- * break-evens.
+ * cell that never settled, or that the clock could not time, is flagged
+ * UNHELD, counted, and left out of the break-evens.
  *
  * Arrival is back to back, or after an idle gap slept outside the timed
  * region, so the helpers are parked as they are between frames. Nothing
@@ -158,6 +158,16 @@ typedef struct
   uint64_t     *first_dur; /* that first item's own duration, ns           */
 } rod_ctx_t;
 
+/* The one clock every timing here reads.  check_stopped_clock() stops it, to
+   show that a time of zero is flagged and never divided by. */
+static int clock_stopped;
+
+static uint64_t
+now_ns (void)
+{
+  return clock_stopped ? 1u : jm_bench_now_ns ();
+}
+
 /* The caller's item returns once a helper has an item; the helper's then
    sleeps nap_us.  The wait is the real dp_cond_wait, not the counting
    macro: it is the check's sleep and not the pool's. */
@@ -188,20 +198,20 @@ body (size_t i, void *arg)
     {
       tl_run = c->run;
       first  = 1;
-      start  = jm_bench_now_ns ();
+      start  = now_ns ();
     }
   c->slot[i * 8] = kernel ((uint64_t)i + 1u, c->iters);
   if (c->meet)
     helper_ends_last (c->meet, c->nap_us);
   if (atomic_fetch_add (&c->calls, 1ul) + 1ul == c->last)
-    c->end_ns = jm_bench_now_ns ();
+    c->end_ns = now_ns ();
   if (first)
     {
       const int k = atomic_fetch_add (&c->nfirst, 1);
       if (k < c->cap)
         {
           c->first_ns[k]  = start - c->t0;
-          c->first_dur[k] = jm_bench_now_ns () - start;
+          c->first_dur[k] = now_ns () - start;
         }
     }
 }
@@ -430,9 +440,9 @@ kernel_least_us (uint64_t iters, int reps)
   double best = 1e300;
   for (int r = 0; r < reps; r++)
     {
-      uint64_t t0 = jm_bench_now_ns ();
+      uint64_t t0 = now_ns ();
       sink        = sink + kernel ((uint64_t)r + 1u, iters);
-      double us   = (double)(jm_bench_now_ns () - t0) / 1e3;
+      double us   = (double)(now_ns () - t0) / 1e3;
       if (us < best)
         best = us;
     }
@@ -694,7 +704,7 @@ one_run (int prim, dp_pool_t *pool, int threads, size_t n, rod_ctx_t *c)
   c->last   = atomic_load (&c->calls) + (unsigned long)n;
   c->end_ns = 0;
   tl_waits  = 0;
-  c->t0     = jm_bench_now_ns ();
+  c->t0     = now_ns ();
   if (prim == P_SERIAL)
     for (size_t i = 0; i < n; i++)
       body (i, c);
@@ -702,7 +712,7 @@ one_run (int prim, dp_pool_t *pool, int threads, size_t n, rod_ctx_t *c)
     dp_parallel_for (n, body, c, threads);
   else
     dp_pool_run (pool, n, body, c);
-  const uint64_t t1 = jm_bench_now_ns ();
+  const uint64_t t1 = now_ns ();
   const double   us = (double)(t1 - c->t0) / 1e3;
   c->tail_us        = (double)(t1 - c->end_ns) / 1e3;
   c->slept          = tl_waits > 0;
@@ -742,14 +752,16 @@ serial_item_us (rod_ctx_t *c, uint64_t iters, size_t n, unsigned gap)
 
 /* Steps for an item of w us, starting from `iters`: fitted again, in *fit
    (steps a us), while the serial loop takes anything else. Returns how many
-   times, and what the item took last in *took. */
+   times, and what the item took last in *took. A clock too coarse to time the
+   item leaves *took at 0 and the fit as it was: fitting to it would ask for
+   endless steps. */
 static int
 refit (rod_ctx_t *c, double *fit, uint64_t *iters, double w, size_t n,
        unsigned gap, double *took)
 {
   int refits = 0;
-  while (off_fit (*took = serial_item_us (c, *iters, n, gap), w)
-         && refits < FIT_TRIES)
+  while (off_fit (*took = serial_item_us (c, *iters, n, gap), w) && *took > 0.0
+         && *iters > 0 && refits < FIT_TRIES)
     {
       *fit   = (double)*iters / *took;
       *iters = (uint64_t)llround (w * *fit);
@@ -774,11 +786,11 @@ run_cell (const grid_t *g, rod_ctx_t *c, int prim, dp_pool_t *pool,
   atomic_store (&c->calls, 0ul);
   const double cpu0  = cpu_us ();
   double       wall  = 0.0;
-  uint64_t     start = jm_bench_now_ns ();
+  uint64_t     start = now_ns ();
   int          k = 0, slept = 0;
-  while (k < g->max_runs
-         && (k < g->min_runs
-             || (double)(jm_bench_now_ns () - start) / 1e9 < g->budget_s))
+  while (
+      k < g->max_runs
+      && (k < g->min_runs || (double)(now_ns () - start) / 1e9 < g->budget_s))
     {
       if (gap)
         dp_thread_sleep_us (gap);
@@ -859,18 +871,23 @@ run_point (const grid_t *g, rod_ctx_t *c, dp_pool_t *pool, int pass, int T,
           x->loop_cpu_us = x->cpu_per_run_us - x->mean_us;
           cpu_settle (x, x->loop_cpu_us);
         }
+      int timed = cells[si].median_us > 0.0;
       for (int p = P_PFOR; p <= P_POOL; p++)
         {
           cell_t *x = &cells[(*nc)++];
           *x = run_cell (g, c, p, pool, T, n, nom, iters, cells[si].w_us, gap);
-          x->pass    = pass;
-          x->speedup = cells[si].median_us / x->median_us;
+          x->pass = pass;
+          timed &= x->median_us > 0.0;
+          x->speedup
+              = x->median_us > 0.0 ? cells[si].median_us / x->median_us : 0.0;
           cpu_settle (x, cells[si].loop_cpu_us);
         }
+      /* Work the clock could not time was not held to anything. */
       const int held
-          = !judged
-            || (!off_fit (cells[si].w_us, nom)
-                && !off_fit (serial_item_us (c, iters, n, gap), nom));
+          = (timed || nom <= 0.0)
+            && (!judged
+                || (took > 0.0 && !off_fit (cells[si].w_us, nom)
+                    && !off_fit (serial_item_us (c, iters, n, gap), nom)));
       for (int q = base; q < *nc; q++)
         cells[q].held = held;
       if (held || a == g->tries)
@@ -880,6 +897,58 @@ run_point (const grid_t *g, rod_ctx_t *c, dp_pool_t *pool, int pass, int T,
         }
       ps->reruns++;
     }
+}
+
+/* The least, median and most steps a microsecond the serial loop ran at in
+   a pass, at one arrival. Returns the cells behind them. */
+static int
+pass_rate (const cell_t *cells, int nc, int pass, unsigned gap, double r[3])
+{
+  double *v = (double *)calloc ((size_t)nc + 1, sizeof *v);
+  int     k = 0;
+  for (int i = 0; i < nc; i++)
+    if (cells[i].prim == P_SERIAL && cells[i].pass == pass
+        && cells[i].gap_us == gap && cells[i].nom_us >= FIT_FROM_US
+        && cells[i].w_us > 0.0)
+      v[k++] = (double)cells[i].iters / cells[i].w_us;
+  if (k)
+    {
+      qsort (v, (size_t)k, sizeof *v, cmp_d);
+      r[0] = v[0], r[1] = pct (v, k, 0.5), r[2] = v[k - 1];
+    }
+  free (v);
+  return k;
+}
+
+/* A point measured by a clock that stands still ends, flagged: its fit is
+   kept, its cells are not held, and nothing is divided by the zero. */
+static void
+check_stopped_clock (rod_ctx_t *c, double iters_per_us)
+{
+  const grid_t        g      = { .min_runs = 2, .max_runs = 2, .tries = 2 };
+  static const double nom[2] = { 1, 10 }; /* not fitted, and fitted */
+  dp_pool_t          *p      = dp_pool_create (2);
+  clock_stopped              = 1;
+  for (int k = 0; k < 2; k++)
+    {
+      cell_t x[N_PRIM] = { { 0 } };
+      pass_t ps        = { 0 };
+      double fit       = iters_per_us;
+      int    nc        = 0;
+      run_point (&g, c, p, 0, 2, 2, nom[k], 0, &fit, x, &nc, &ps);
+      DP_CHECK_MSG (nc == N_PRIM && ps.unheld == 1 && ps.reruns == 1,
+                    "a point the clock cannot time is tried and flagged");
+      DP_CHECK_MSG (fit == iters_per_us && ps.refits == 0,
+                    "a time of zero is never fitted to");
+      for (int i = 0; i < nc; i++)
+        DP_CHECK_MSG (!x[i].held && x[i].speedup <= 1.0,
+                      "an untimed cell is not held and shows no gain");
+      double r[3];
+      DP_CHECK_MSG (pass_rate (x, nc, 0, 0, r) == 0,
+                    "an untimed cell has no rate");
+    }
+  clock_stopped = 0;
+  dp_pool_destroy (p);
 }
 
 /* The two figures a cell reports on the caller's own wake, on runs whose
@@ -1028,17 +1097,17 @@ run_life (rod_ctx_t *c, int threads, int reps, double rss_kib_each)
   c->track = 0;
   for (int k = 0; k < reps; k++)
     {
-      uint64_t   t0 = jm_bench_now_ns ();
+      uint64_t   t0 = now_ns ();
       dp_pool_t *p  = dp_pool_create (threads);
-      double     cu = (double)(jm_bench_now_ns () - t0) / 1e3;
+      double     cu = (double)(now_ns () - t0) / 1e3;
       dp_pool_run (p, (size_t)threads, body, c); /* every helper started */
       dp_thread_sleep_us (2000);                 /* and parked again    */
-      t0 = jm_bench_now_ns ();
+      t0 = now_ns ();
       dp_pool_destroy (p);
-      double du = (double)(jm_bench_now_ns () - t0) / 1e3;
-      t0        = jm_bench_now_ns ();
+      double du = (double)(now_ns () - t0) / 1e3;
+      t0        = now_ns ();
       dp_parallel_for ((size_t)threads, body, c, threads);
-      double fu = (double)(jm_bench_now_ns () - t0) / 1e3;
+      double fu = (double)(now_ns () - t0) / 1e3;
       best_c    = cu < best_c ? cu : best_c;
       best_d    = du < best_d ? du : best_d;
       best_f    = fu < best_f ? fu : best_f;
@@ -1208,26 +1277,6 @@ print_flagged (FILE *txt, const cell_t *cells, int nc, const grid_t *g,
             fprintf (txt, "  %-12s T=%-3d gap %5u us: %d of %d\n",
                      prim_name[p], threads, g->gaps[gi], bad, of);
         }
-}
-
-/* The least, median and most steps a microsecond the serial loop ran at in
-   a pass, at one arrival. Returns the cells behind them. */
-static int
-pass_rate (const cell_t *cells, int nc, int pass, unsigned gap, double r[3])
-{
-  double *v = (double *)calloc ((size_t)nc + 1, sizeof *v);
-  int     k = 0;
-  for (int i = 0; i < nc; i++)
-    if (cells[i].prim == P_SERIAL && cells[i].pass == pass
-        && cells[i].gap_us == gap && cells[i].nom_us >= FIT_FROM_US)
-      v[k++] = (double)cells[i].iters / cells[i].w_us;
-  if (k)
-    {
-      qsort (v, (size_t)k, sizeof *v, cmp_d);
-      r[0] = v[0], r[1] = pct (v, k, 0.5), r[2] = v[k - 1];
-    }
-  free (v);
-  return k;
 }
 
 static void
@@ -1486,7 +1535,7 @@ rod (const char *mode, int emit, const char *commit, int passes)
   if (!calibrate (&cal))
     {
       fprintf (stderr, "dp_parallel_rod: the work measured nothing: the "
-                       "compiler deleted it\n");
+                       "compiler deleted it, or the clock cannot time it\n");
       return 1;
     }
   /* Wide, because a shared runner is noisy and the least of many is not:
@@ -1511,6 +1560,7 @@ rod (const char *mode, int emit, const char *commit, int passes)
   samples     = (double *)calloc ((size_t)g.max_runs, sizeof *samples);
   tails       = (double *)calloc ((size_t)g.max_runs, sizeof *tails);
   check_caller_wake (&c);
+  check_stopped_clock (&c, cal.iters_per_us);
   const int ncap = (N_PRIM * g.nts * 6 * g.nws * g.ngaps + 64) * g.passes;
   pass_t    ps[MAX_PASSES] = { { 0 } };
   double    fit[MAX_GAPS]; /* steps a us, by arrival: idling slows a clock */
@@ -1534,7 +1584,7 @@ rod (const char *mode, int emit, const char *commit, int passes)
   fprintf (txt, "\nstructure %d configurations x %d runs: %s\n\n", nst,
            ST_RUNS, dp_test_fails_ ? "FAILED" : "ok");
 
-  const uint64_t t_start = jm_bench_now_ns ();
+  const uint64_t t_start = now_ns ();
   /* Pass by pass over the whole grid, so a cell's repeats lie minutes
      apart and each has a pool of its own. */
   for (int q_gi = 0; q_gi < g.passes * g.ngaps; q_gi++)
@@ -1634,7 +1684,7 @@ rod (const char *mode, int emit, const char *commit, int passes)
                 fprintf (txt, " r%d %.1f/%.1f/%.1f (item %.1f, %d runs)", a,
                          w->lat_least_us[a], w->lat_median_us[a],
                          w->lat_p99_us[a], w->item_median_us[a], w->seen[a]);
-            fprintf (txt, "\n");
+            fprintf (txt, "%s\n", w->w_us > 0.0 ? "" : " UNTIMED");
           }
       dp_pool_destroy (pool);
     }
@@ -1698,7 +1748,7 @@ rod (const char *mode, int emit, const char *commit, int passes)
           fprintf (txt, "\n");
         }
 
-  const double wall_s = (double)(jm_bench_now_ns () - t_start) / 1e9;
+  const double wall_s = (double)(now_ns () - t_start) / 1e9;
   fprintf (txt, "\nwall %.1f s\n", wall_s);
   if (emit && strcmp (mode, "check") == 0)
     write_blocks (&cal, st, nst, cells, nc);

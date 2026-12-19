@@ -205,7 +205,14 @@ consequences, stated in the contract rather than assumed:
 ## Decision 6: threads
 
 `nthreads` defaults to 1. **Build the matrix single-threaded first.** Threads
-come after the shared helper exists:
+come after the shared helper exists.
+
+**Until then `nthreads` is accepted and ignored.** `1`, `4` and `0` give the
+same bits and the same state blob (`test_nthreads_is_accepted_and_ignored` in C,
+`test_nthreads_does_not_change_the_result` in Python). Once threads land, `0`
+means every core (per `dp_threads_resolve`), so that test's `0` case will then
+check that the threaded path matches the serial one, not that the argument is
+ignored; it must be rewritten at that point, not kept.
 
 - The helper is `dp_threads_resolve (int nthreads, size_t cap)` in
     `native/inc/doppler/dp_parallel.h`, landing on branch `fft-threads` (implementer).
@@ -232,8 +239,9 @@ dp_dft_matrix_state_t *dp_dft_matrix_create_flat (size_t ly, size_t lx,
     double fc_rows, double df_rows, size_t count_rows,
     double fc_cols, double df_cols, size_t count_cols, int sign, int nthreads);
 void dp_dft_matrix_destroy (dp_dft_matrix_state_t *s);
-void dp_dft_matrix_retune (dp_dft_matrix_state_t *s,
-                           double fc_rows, double fc_cols);
+int dp_dft_matrix_retune (dp_dft_matrix_state_t *s,
+                          double fc_rows, double fc_cols);
+/* DP_OK, or DP_ERR_INVALID with nothing written when a centre is not finite. */
 size_t dp_dft_matrix_execute (dp_dft_matrix_state_t *s,
                               const float _Complex *in, size_t n_in,
                               size_t in_row_stride,
@@ -294,10 +302,34 @@ on speculation; revisit only if a caller needs the double-precision path.
 
 **Stateful.** `retune` changes the two centres, and the mixed kernel and phasors
 follow from them. The object declares `serializable = "true"` in
-`objects/dft_matrix.toml`, and its state blob is the create parameters (`ly, lx, rows, cols, sign, nthreads`) plus the two centres, under the `dp_state.h`
-triplet with its own magic and version. The phasors are recomputed on restore,
-not stored. `check_serializable` and `test_state_serialization.py` then require
-a row for it.
+`objects/dft_matrix.toml`, and its state blob is the create geometry (`ly, lx`,
+both axes' centre, spacing and count, and `sign`) plus the two centres, under
+the `dp_state.h` triplet with its own magic and version. `nthreads` is not in
+the blob: it is accepted and ignored (Decision 6), so a blob taken at one thread
+count restores at any. The phasors are recomputed on restore, not stored.
+`check_serializable` and `test_state_serialization.py` then require a row for it.
+
+**`retune` refuses a non-finite centre.** It returns `DP_ERR_INVALID` with
+nothing written, so the object keeps the centres it had; the Python method raises
+`ValueError` (`status_return` in `objects/dft_matrix.toml`). Tests:
+`test_retune_refuses_nonfinite` (C) and
+`test_retune_refuses_a_non_finite_centre_and_keeps_the_old_one` (Python).
+
+**`reset` does not clear the scratch.** An execute in x-first order fills all of
+`t` before stage y reads it; the y-first order fills all of `u` the same way. So
+no value from an earlier call is ever read. `reset` used to `memset` both buffers
+for a guarantee the code already gives; that was dropped, and
+`test_scratch_does_not_leak` holds the property in both orders and across a reset.
+
+**The phase argument.** The kernel computes `2 pi d df n` in double, three
+operations, each rounding once: `|theta_computed - theta_exact| <= 4u|theta|`,
+`u = 2^-53`. At `|d df n| <= 2^20` cycles that is under `3e-9` rad, far below the
+`6e-8` relative of the float kernel. This is a stated bound. The large-argument
+test (`test_large_phase_argument`) does not detect a float argument, because the
+oracle's bound scales with the sum of `|x|` and is about a thousand times the float
+error at that size; the bound is argued in the kernel's comment, not
+sabotage-proven. A finer test needs the phasor exposed, which this object does
+not do.
 
 ## The refinement: two whole pipelines to measure
 

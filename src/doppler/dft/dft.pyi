@@ -74,8 +74,9 @@ class MatrixDFT:
     def reset(self) -> None:
         """Return the object to its post-create state.
 
-        The centres are the ones given at create, and the scratch is zeroed.
-        The scratch is not state, so this changes nothing a blob records.
+        The centres are the ones given at create. The scratch is not cleared:
+        each execute overwrites the scratch it reads, so a reset would only
+        spend a memset. Nothing here changes what a blob records.
 
         >>> from doppler.dft import MatrixDFT >>> m = MatrixDFT(ly=2, lx=4,
         fc_rows=0.1, df_rows=0.5, count_rows=1, ... fc_cols=0.2, df_cols=0.25,
@@ -158,15 +159,28 @@ class MatrixDFT:
         are not rebuilt. Only the phasors `a[n]` of both axes are recomputed,
         which is the cost one candidate pays per retune.
 
+        A non-finite centre is refused before anything is written, so the
+        object keeps the centres it had. The Python method raises ValueError on
+        refusal.
+
+        >>> from doppler.dft import MatrixDFT >>> m = MatrixDFT(ly=2, lx=4,
+        fc_rows=0.1, df_rows=0.5, count_rows=1, ... fc_cols=0.2, df_cols=0.25,
+        count_cols=1) >>> m.retune(0.3, 0.4) # moves the centres; the kernels
+        are not rebuilt
+
         Parameters
         ----------
         fc_rows : float
-            New row-axis centre. Must be finite.
+            New row-axis centre. Refused unless finite.
         fc_cols : float
-            New column-axis centre. Must be finite. >>> from doppler.dft import
-            MatrixDFT >>> m = MatrixDFT(ly=2, lx=4, fc_rows=0.1, df_rows=0.5,
-            count_rows=1, ... fc_cols=0.2, df_cols=0.25, count_cols=1) >>>
-            m.retune(0.3, 0.4) # moves the centres; the kernels are not rebuilt
+            New column-axis centre. Refused unless finite.
+
+        Raises
+        ------
+        ValueError
+            If the C call returns a non-zero status. The exception message is
+            ``MatrixDFT.retune refused: both centres must be finite; the object
+            keeps the centres it had``, with the return code appended (gh-869).
         """
 
     def state_bytes(self) -> int:

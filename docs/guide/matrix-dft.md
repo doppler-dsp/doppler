@@ -41,7 +41,8 @@ rows the slow-axis bins. Reshape it to `(R, C)` to read it that way.
     look at a peak, put `fc` on the peak.
 - **Retuning.** `retune(fc_rows, fc_cols)` moves the two centres and rebuilds only
     the phasors. The spacings and counts are fixed at create, so the kernels are
-    not rebuilt; that is the cost a peak search pays per step.
+    not rebuilt; that is the cost a peak search pays per step. A NaN or infinite
+    centre raises `ValueError` and the object keeps the centres it had.
 - **A window of a wider array.** `in_row_stride` is the distance between row
     starts in samples. Zero selects the contiguous block. A value from 1 to Lx - 1
     is refused, because the rows would overlap.

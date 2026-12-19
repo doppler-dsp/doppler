@@ -36,6 +36,7 @@
 #include "cJSON.h"
 #include "doppler/dp_parallel.h"
 #include "wfm_draw.h"
+#include "wfm_plan_private.h"
 
 #include <math.h>
 #include <stdatomic.h>
@@ -357,10 +358,6 @@ render_doppler_source (const wfm_source_t *d, double fs, double doppler,
   return y;
 }
 
-/* Below this many samples of channel work the thread hand-off costs more than
- * the parallel render saves, so a Doppler segment stays serial. */
-#define PLAN_RENDER_PARALLEL_MIN 4096u
-
 /* Everything one render needs besides which instance it is rendering. */
 typedef struct
 {
@@ -547,10 +544,8 @@ materialize_instance (const mat_ctx_t *m, size_t si, size_t inst, size_t pos,
       y_job_t job = { m, ps, si, inst, dly, on, y_len, gap_off, gsyn, y, kks };
       /* Sources are independent (their own channels and their own PERSIST
        * slots), so they can run at once; a bundled segment has one source and
-       * nothing to fan out. */
-      dp_parallel_for (
-          nk, y_one, &job,
-          (par_src && nk > 1 && y_len >= PLAN_RENDER_PARALLEL_MIN) ? 0 : 1);
+       * nothing to fan out. No length gate: wfm_plan_private.h. */
+      dp_parallel_for (nk, y_one, &job, par_src ? 0 : 1);
       free (kks);
     }
   /* A bundled source that went through a channel carries its noise inside it
@@ -687,8 +682,7 @@ materialize (const wfm_plan_t *p, const double *gains_db, const double *phases,
   for (size_t si = 0; si < p->n_segs; si++)
     {
       const wfm_plan_segment_t *ps = &p->segs[si];
-      if (ps->dop && !ps->chain && ps->repeats > 1
-          && ps->num_samples * ps->repeats >= PLAN_RENDER_PARALLEL_MIN)
+      if (ps->dop && !ps->chain && ps->repeats > 1)
         {
           size_t *starts = dp_xmallocn (ps->repeats, sizeof *starts);
           size_t  cur    = pos;
@@ -940,12 +934,6 @@ cache_build_one (size_t w, void *ctx)
   cw->p->cache_sig[slot] = buf;
 }
 
-/* Below this ON-time length the per-source build is too cheap for the thread
- * hand-off to pay for itself, so a multi-source segment stays serial. A single
- * non-noise source is always serial regardless (dp_parallel_for is a no-op
- * fan-out at n == 1). */
-#define WFM_PLAN_PARALLEL_MIN_SAMPLES 4096u
-
 /* Peak scratch the background fold may hold at once. The fold has to sum in
  * spec order to stay bit-exact, so its parallelism comes from BUILDING a
  * group of background sources concurrently and then summing that group in
@@ -1078,7 +1066,7 @@ fold_background (wfm_plan_t *p, const wfm_plan_segment_t *ps,
         }
     }
 
-  int mt = (n >= WFM_PLAN_PARALLEL_MIN_SAMPLES) ? 0 : 1;
+  int mt = (n >= WFM_PLAN_FOLD_SPLIT_MIN_SAMPLES) ? 0 : 1;
   for (size_t base = 0; rc == 0 && base < n_bg; base += grp)
     {
       size_t     cnt = (n_bg - base < grp) ? n_bg - base : grp;
@@ -1188,7 +1176,7 @@ cache_segment_signals (wfm_plan_t *p, wfm_plan_segment_t *ps,
   atomic_init (&failed, 0);
   cache_work_t cw = { p, g, ps, src_idx, slot, &failed, loaded };
   int          max_threads
-      = (nw > 1 && g->num_samples >= WFM_PLAN_PARALLEL_MIN_SAMPLES) ? 0 : 1;
+      = (g->num_samples >= WFM_PLAN_BUILD_SPLIT_MIN_SAMPLES) ? 0 : 1;
   dp_parallel_for (nw, cache_build_one, &cw, max_threads);
 
   free (src_idx);

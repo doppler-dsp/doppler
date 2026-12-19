@@ -518,7 +518,7 @@ def main(argv: list[str] | None = None) -> int:
         groups,
         declared,
         br.read_renames(str(ROOT)),
-        br.machine_names(),
+        br.machine_names(repo=ROOT),
     )
     if problems:
         print("bench-assemble: refusing to publish")

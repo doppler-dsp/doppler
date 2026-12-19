@@ -107,8 +107,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = ap.parse_args(argv)
 
-    names = br.machine_names()
     cwd = pathlib.Path(args.repo)
+    names = br.machine_names(repo=cwd)
     problems: list[str] = []
 
     if args.message:

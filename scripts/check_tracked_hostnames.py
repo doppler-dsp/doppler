@@ -156,7 +156,7 @@ def main(argv: list[str] | None = None) -> int:
         help="the shrink-only list of paths (default: the repository's)",
     )
     a = ap.parse_args(argv)
-    names = br.machine_names()
+    names = br.machine_names(repo=a.repo)
     return check(a.repo, a.exempt, names)
 
 

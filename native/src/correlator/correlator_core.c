@@ -3502,39 +3502,6 @@ search_chip_phase_of_col (size_t col, size_t code_len, size_t code_bins)
   return dp_fmod_pos (cl - (double)col * cl / (double)code_bins, cl);
 }
 
-/* The correlation mainlobe's half-width in surface columns: shape.zone is
- * counted in samples of the code period, and a padded lag axis has
- * lag_bins / code_bins columns a sample (rounded up, so a padded zone never
- * covers less of the mainlobe than the native one). */
-static inline size_t
-search_zone_cols (const dp_correlator_state_t *st)
-{
-  dp_correlator_search_t *const srch = st->search;
-  return (srch->shape.zone * srch->lag_bins + srch->code_bins - 1)
-         / srch->code_bins;
-}
-
-/* The half-width across the lags of the zone a listed peak marks:
- * dp_correlator_set_peak_zone()'s, in lag columns (a chip is lag_bins / sf
- * of them), else the mainlobe's. The twin rule keeps the mainlobe's
- * (search_zone_cols) whatever this is. */
-static inline size_t
-search_list_zone_cols (const dp_correlator_state_t *st)
-{
-  const dp_correlator_search_t *srch = st->search;
-  if (!(st->zone_half_chips > 0.0))
-    return search_zone_cols (st);
-  /* The most whole columns whose width stays within half_chips: never
-     wider than asked, so a zone of the pick's key masks only what the key
-     would drop (2,048 lags on 1,023 chips is 2.002 a chip; a ceiling made
-     that 3 columns, 1.5 chips). Clamped before the cast: a finite
-     half_chips can still be huge, and the zone clamps to half the axis
-     anyway. */
-  const double c = floor (st->zone_half_chips * (double)srch->lag_bins
-                          / (double)srch->sf);
-  return c < (double)srch->lag_bins ? (size_t)c : srch->lag_bins;
-}
-
 /* The chip phase a hit seeds a code loop with, in Dll's convention: the
  * inverted lag (search_chip_phase_of_col) advanced by the dwell's dilation.
  * Both dp_correlator_build_handoff() and the hit's own chip_phase (filled in
@@ -3671,7 +3638,7 @@ search_band_cells (size_t D, size_t sb, size_t window_bins, size_t cb)
  *
  * Every pass that reads or writes a whole surface after the fan -- the
  * magnitude of the coherent dump, the CFAR reference, the working mask's
- * copy of the band mask, each scan of the peak list, the non-coherent
+ * copy of the band mask, the first pass of the peak list, the non-coherent
  * accumulate -- runs per CHUNK on the pool (docs/design/acq-surface.md
  * §13, §18.3, #1243): the surface is search_chunks() equal chunks of whole
  * rows, cells [r*len, (r+1)*len), and a body writes only its chunk's cells
@@ -3730,9 +3697,6 @@ search_chunk (const dp_correlator_state_t *st, size_t r, size_t *k0,
   *k1                                = *k0 + len;
 }
 
-/* The first pass over a decided surface: the magnitude (when asked), the
- * working mask from the band mask, the reference and the first maximum
- * among the band's cells, all of this chunk. */
 /* Which pool a tile stage fans on (#2775). A stage that runs every epoch
    (the roll, the non-coherent sum, and the decision and column stages at
    D = 1) fans unless the engine's epoch_fan is off; a per-block stage at
@@ -3755,6 +3719,19 @@ search_block_pool (const dp_correlator_state_t *st)
   return srch->coherent_bins > 1 ? st->pool : search_epoch_pool (st);
 }
 
+/* Chunk r's share of peak_tops. A chunk's last block may be partial, so
+   the blocks are counted a chunk at a time. */
+static inline float *
+search_chunk_tops (const dp_correlator_state_t *st, size_t r)
+{
+  dp_correlator_search_t *const srch = st->search;
+  return srch->peak_tops
+         + r * det_peak_blocks (srch->n_surf / search_chunks (srch));
+}
+
+/* The first pass over a decided surface: the magnitude (when asked), the
+ * working mask from the band mask, the reference and the largest of the
+ * band's cells in each block, all of this chunk. */
 static void
 search_tile_decide (size_t r, void *ctx)
 {
@@ -3767,29 +3744,13 @@ search_tile_decide (size_t r, void *ctx)
     for (size_t k = k0; k < k1; k++)
       st->mag_buf[k] = cabsf (srch->out_buf[k]);
   memcpy (st->peak_mask + k0, st->band_mask + k0, k1 - k0);
-  dp_correlator_part_t *p = &srch->parts[r];
   /* A tile has no scratch buffer, so it asks for the per-chunk aggregate,
      which cannot be a median. sc->reference is never set for MEDIAN anyway
      (search_scan_surface: it has no per-chunk form). */
-  p->ref         = sc->reference
-                       ? det_noise_chunk (sc->surf, k0, k1 - 1, st->noise_mode)
-                       : 0.0f;
-  const size_t b = det_peak_scan (sc->surf, st->band_mask, k0, k1);
-  p->best        = b == k1 ? srch->n_surf : b;
-}
-
-/* A later scan of the list: the chunk's first maximum among the cells the
- * working mask -- the band and every listed pick's zone -- leaves. */
-static void
-search_tile_pick (size_t r, void *ctx)
-{
-  const search_scan_t          *sc   = (const search_scan_t *)ctx;
-  dp_correlator_state_t        *st   = sc->st;
-  dp_correlator_search_t *const srch = st->search;
-  size_t                        k0, k1;
-  search_chunk (st, r, &k0, &k1);
-  const size_t b      = det_peak_scan (sc->surf, st->peak_mask, k0, k1);
-  srch->parts[r].best = b == k1 ? srch->n_surf : b;
+  srch->parts[r].ref
+      = sc->reference ? det_noise_chunk (sc->surf, k0, k1 - 1, st->noise_mode)
+                      : 0.0f;
+  det_peak_tops (sc->surf, st->band_mask, k0, k1, search_chunk_tops (st, r));
 }
 
 /* The non-coherent path's accumulate: |dump|^2 onto this chunk. */
@@ -3807,23 +3768,25 @@ search_tile_nc_acc (size_t r, void *ctx)
     }
 }
 
-/* The merged pick: the first of the chunks' first maxima, strict `>` in
- * chunk order -- det_peak_scan()'s own rule, so it is the cell one scan
- * over the whole surface picks. `n_surf` when no chunk had a candidate. */
+/* The next peak: the first maximum among the cells the working mask -- the
+ * band and every listed pick's zone -- leaves, `n_surf` when it leaves
+ * none. Serial: one compare a block and the few blocks whose bound beats
+ * the pick so far. One pick runs through the chunks in order, so it is the
+ * cell one scan over the whole surface finds, whatever the chunks. */
 static size_t
-search_merge_best (const dp_correlator_state_t *st, const float *surf)
+search_next_peak (const dp_correlator_state_t *st, const float *surf)
 {
   dp_correlator_search_t *const srch = st->search;
-  const size_t                  n    = srch->n_surf;
-  size_t                        best = n;
   const size_t                  nch  = search_chunks (srch);
+  det_peak_pick_t               pick = { srch->n_surf, -INFINITY };
   for (size_t r = 0; r < nch; r++)
     {
-      const size_t b = srch->parts[r].best;
-      if (b < n && (best == n || surf[b] > surf[best]))
-        best = b;
+      size_t k0, k1;
+      search_chunk (st, r, &k0, &k1);
+      det_peak_next (surf, st->peak_mask, k0, k1, search_chunk_tops (st, r),
+                     &pick);
     }
-  return best;
+  return pick.cell;
 }
 
 /* The reference over a decided surface, and the decide pass that computes
@@ -3861,23 +3824,22 @@ search_scan_surface (dp_correlator_state_t *st, const float *surf,
 }
 
 /* The list over a surface, after search_scan_surface() has run the decide
- * pass on it: the working mask holds the band mask, the slots the band's
- * first maxima. The gate is `eta` in the surface's units, the zone
+ * pass on it: the working mask holds the band mask, peak_tops each block's
+ * largest cell in the band. The gate is `eta` in the surface's units, the zone
  * dp_correlator_set_peak_zone()'s: by default one Doppler row (`interp`
  * surface rows) by the mainlobe (`shape.zone` columns -- one chip for a
  * code), or every Doppler row by its chips; every
- * pick after the first is one fanned scan of the working mask. When
+ * pick is search_next_peak(), from those kept values. When
  * nothing crosses the gate the strongest cell is still taken for the
  * inspection fields, as the classic detector always reported its maximum
- * -- and it is the decide pass's own pick, at no further scan. */
+ * -- and it is the first pick, at no further scan. */
 static void
 search_list_peaks (dp_correlator_state_t *st, const float *surf, float gate)
 {
   dp_correlator_search_t *const srch = st->search;
   const size_t                  nx   = srch->lag_bins;
   const size_t                  rows = srch->n_surf / nx;
-  search_scan_t                 sc   = { st, surf, 0, 0 };
-  size_t                        best = search_merge_best (st, surf);
+  size_t                        best = search_next_peak (st, surf);
   st->n_peaks                        = 0;
   while (best < srch->n_surf && surf[best] > gate)
     {
@@ -3888,9 +3850,7 @@ search_list_peaks (dp_correlator_state_t *st, const float *surf, float gate)
       det_peak_zone (st->peak_mask, rows, nx, best / nx, best % nx,
                      st->zone_all_doppler ? rows / 2 : srch->interp,
                      search_list_zone_cols (st));
-      dp_pool_run (search_block_pool (st), search_chunks (srch),
-                   search_tile_pick, &sc);
-      best = search_merge_best (st, surf);
+      best = search_next_peak (st, surf);
     }
   if (st->n_peaks == 0 && best < srch->n_surf)
     st->peaks[0] = (det_peak_t){ best / nx, best % nx, surf[best] };
@@ -5307,6 +5267,7 @@ dp_correlator_regrid (dp_correlator_state_t *st, size_t new_db, size_t new_nc,
   size_t                new_ring_cap = st->ring_cap;
   float _Complex       *new_blk_raw  = NULL;
   dp_correlator_part_t *new_parts    = NULL;
+  float                *new_tops     = NULL;
   search_map_t          new_map      = { 0 };
   /* Every buffer below is sized from a factor of the surface (code_bins <=
      lag_bins, so the frame, the map's spectra and the raw block are no
@@ -5361,10 +5322,16 @@ dp_correlator_regrid (dp_correlator_state_t *st, size_t new_db, size_t new_nc,
       /* The partial slots (one a decide chunk, search_chunks(): at most
          SEARCH_DECIDE_SPLIT a tile) follow the grid, built here with the
          rest so nothing fails after the commit (#2761). */
-      new_parts = (dp_correlator_part_t *)dp_mallocn (
-          dp_size_mul_sat (new_freq_bins, SEARCH_DECIDE_SPLIT),
-          sizeof *new_parts);
-      if (!new_parts)
+      const size_t chunks
+          = dp_size_mul_sat (new_freq_bins, SEARCH_DECIDE_SPLIT);
+      new_parts
+          = (dp_correlator_part_t *)dp_mallocn (chunks, sizeof *new_parts);
+      /* The peak list's kept values: one a DET_PEAK_BLOCK cells, and at
+         most one partial block more a chunk. Both terms are far below the
+         products checked above, so the sum cannot wrap. */
+      new_tops = (float *)dp_mallocn (new_n_surf / DET_PEAK_BLOCK + chunks,
+                                      sizeof *new_tops);
+      if (!new_parts || !new_tops)
         goto fail;
     }
   if (map_changed
@@ -5410,6 +5377,8 @@ dp_correlator_regrid (dp_correlator_state_t *st, size_t new_db, size_t new_nc,
       srch->blk_epoch = 0;
       free (srch->parts);
       srch->parts = new_parts;
+      free (srch->peak_tops);
+      srch->peak_tops = new_tops;
     }
   if (map_changed)
     {
@@ -5476,6 +5445,7 @@ fail:
   free (new_ncsurf);
   free (new_blk_raw);
   free (new_parts);
+  free (new_tops);
   search_map_release (&new_map);
   if (new_ring)
     dp_f32_destroy (new_ring);
@@ -6523,6 +6493,7 @@ dp__search_destroy (dp_correlator_state_t *st)
   free (st->search->stat_surface);
   dp_pool_destroy (st->pool);
   free (st->search->parts);
+  free (st->search->peak_tops);
   free (st);
 }
 

@@ -81,6 +81,7 @@ _The search flavors' policy: everything the two search constructors add on top o
 |  double | [**pd\_burst**](#variable-pd_burst)  <br> |
 |  double | [**pd\_predicted**](#variable-pd_predicted)  <br> |
 |  float | [**peak\_conc**](#variable-peak_conc)  <br> |
+|  float \* | [**peak\_tops**](#variable-peak_tops)  <br> |
 |  double | [**pfa**](#variable-pfa)  <br> |
 |  double | [**pfa\_cell**](#variable-pfa_cell)  <br> |
 |  float \_Complex \* | [**prompt\_scratch**](#variable-prompt_scratch)  <br> |
@@ -955,6 +956,24 @@ float dp_correlator_search::peak_conc;
 
 
 the strongest pick's column concentration 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable peak\_tops 
+
+```C++
+float* dp_correlator_search::peak_tops;
+```
+
+
+
+The peak list's kept values: the largest candidate of each 256-cell block of the decided surface, chunk after chunk. Each is an upper bound on its block: a listed peak's zone masks cells, which can only lower the block's largest, so a pick skips every block whose bound does not beat it (det\_peak\_next(), [**correlator\_private.h**](correlator__private_8h.md)). Derived: rebuilt by every dwell's decide pass, so it is not in the state blob. 
  
 
 

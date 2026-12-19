@@ -8,7 +8,7 @@
 
 
 
-_One tile's share of a decided surface (docs/design/acq-surface.md §13): the surface is cut into_ `window_bins` _chunks of whole rows, and the per-cell passes after the fan_ _the magnitude, the CFAR reference, the mask copy, each scan of the peak list_ _run per chunk into one of these, merged serially in tile order. The merge is bit-identical at any thread count because the chunks never move._
+_One tile's share of a decided surface (docs/design/acq-surface.md §13): the surface is cut into_ `window_bins` _chunks of whole rows, and the per-cell passes after the fan_ _the magnitude, the CFAR reference, the mask copy, the first pass of the peak list_ _run per chunk into one of these, merged serially in tile order. The merge is bit-identical at any thread count because the chunks never move._
 
 * `#include <correlator_core.h>`
 
@@ -36,7 +36,6 @@ _One tile's share of a decided surface (docs/design/acq-surface.md §13): the su
 
 | Type | Name |
 | ---: | :--- |
-|  size\_t | [**best**](#variable-best)  <br> |
 |  float | [**ref**](#variable-ref)  <br> |
 
 
@@ -84,24 +83,6 @@ _One tile's share of a decided surface (docs/design/acq-surface.md §13): the su
 
 ## Public Attributes Documentation
 
-
-
-
-### variable best 
-
-```C++
-size_t dp_correlator_part_t::best;
-```
-
-
-
-The chunk's first maximum among the candidate cells; `n_surf` when it has none. 
- 
-
-
-        
-
-<hr>
 
 
 

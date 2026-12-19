@@ -84,7 +84,6 @@
 * **blk\_num** ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md))
 * **blk\_pfa** ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md))
 * **blk\_thr** ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md))
-* **best** ([**dp\_correlator\_part\_t**](structdp__correlator__part__t.md))
 * **blk\_epoch** ([**dp\_correlator\_search**](structdp__correlator__search.md), [**search\_extra\_t**](structsearch__extra__t.md))
 * **blk\_raw** ([**dp\_correlator\_search**](structdp__correlator__search.md))
 * **burst** ([**dp\_correlator\_search**](structdp__correlator__search.md))
@@ -133,6 +132,7 @@
 * **cadu\_bits** ([**ccsds\_tm\_frame\_layout\_t**](structccsds__tm__frame__layout__t.md))
 * **codewords** ([**ccsds\_tm\_rs\_block\_rx\_t**](structccsds__tm__rs__block__rx__t.md))
 * **corrected** ([**ccsds\_tm\_rs\_block\_rx\_t**](structccsds__tm__rs__block__rx__t.md), [**frame\_check\_t**](structframe__check__t.md), [**wfm\_frame\_stage\_rx\_t**](structwfm__frame__stage__rx__t.md))
+* **cell** ([**det\_peak\_pick\_t**](structdet__peak__pick__t.md))
 * **col** ([**det\_peak\_t**](structdet__peak__t.md), [**dp\_correlator\_hit\_t**](structdp__correlator__hit__t.md), [**dp\_fft2d\_state\_t**](structdp__fft2d__state__t.md))
 * **cic\_headroom\_bits** ([**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md))
 * **cic\_precision** ([**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md))
@@ -893,6 +893,7 @@
 * **pd\_burst** ([**dp\_correlator\_search**](structdp__correlator__search.md))
 * **pd\_predicted** ([**dp\_correlator\_search**](structdp__correlator__search.md))
 * **peak\_conc** ([**dp\_correlator\_search**](structdp__correlator__search.md))
+* **peak\_tops** ([**dp\_correlator\_search**](structdp__correlator__search.md))
 * **pfa\_cell** ([**dp\_correlator\_search**](structdp__correlator__search.md))
 * **prompt\_scratch** ([**dp\_correlator\_search**](structdp__correlator__search.md))
 * **psl** ([**dp\_correlator\_shape\_t**](structdp__correlator__shape__t.md))
@@ -1348,7 +1349,7 @@
 
 ## v
 
-* **value** ([**det\_peak\_t**](structdet__peak__t.md), [**dp\_tlm\_rec\_t**](structdp__tlm__rec__t.md), [**ofdm\_fixed\_t**](structofdm__fixed__t.md), [**wfm\_keyword\_t**](structwfm__keyword__t.md))
+* **value** ([**det\_peak\_pick\_t**](structdet__peak__pick__t.md), [**det\_peak\_t**](structdet__peak__t.md), [**dp\_tlm\_rec\_t**](structdp__tlm__rec__t.md), [**ofdm\_fixed\_t**](structofdm__fixed__t.md), [**wfm\_keyword\_t**](structwfm__keyword__t.md))
 * **vcid** ([**dp\_ccsds\_415\_frame\_cfg\_t**](structdp__ccsds__415__frame__cfg__t.md))
 * **version** ([**dp\_header\_t**](structdp__header__t.md), [**dp\_state\_hdr\_t**](structdp__state__hdr__t.md))
 * **v0** ([**dp\_rc\_reader\_t**](structdp__rc__reader__t.md))

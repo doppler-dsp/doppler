@@ -41,6 +41,7 @@
 * [**ddc\_state**](structddc__state.md)
 * [**ddcr\_extra\_t**](structddcr__extra__t.md)
 * [**ddcr\_state**](structddcr__state.md)
+* [**det\_peak\_pick\_t**](structdet__peak__pick__t.md)
 * [**det\_peak\_t**](structdet__peak__t.md)
 * [**dll\_tlm\_t**](structdll__tlm__t.md)
 * [**dp\_acc\_cf64\_state\_t**](structdp__acc__cf64__state__t.md)

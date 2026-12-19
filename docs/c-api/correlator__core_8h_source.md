@@ -91,8 +91,7 @@ typedef void (*dp_correlator_surface_sink_fn) (void *ctx, const float *surface,
 
 typedef struct
 {
-  float  ref;  
-  size_t best; 
+  float ref; 
 } dp_correlator_part_t;
 
 #define DP_CORRELATOR_DELAY_LOSS_NODES 4
@@ -159,6 +158,7 @@ typedef struct dp_correlator_search
   int threads_req; 
   int epoch_fan; 
   dp_correlator_part_t *parts;          
+  float *peak_tops; 
   float  eta;       
   float  eta_nc;    
   double pfa_cell;  
@@ -701,10 +701,11 @@ int dp_correlator_state_check (const dp_correlator_state_t *state,
  * between pushes. Each tile owns its inverse plan and scratch, so the
  * result is bit-identical at any thread count. The per-cell passes that
  * decide a surface -- the magnitude, the CFAR reference, the working mask
- * and every scan of the peak list -- run per tile too, each into a slot of
+ * and the peak list's first pass -- run per tile too, each into a slot of
  * its own, and are merged serially in tile order (a mean of the tiles'
- * means over equal cells, the first of the tiles' first maxima), so the
- * serial remainder is per tile, not per cell. dp_correlator_set_threads() sets the
+ * means over equal cells). The caller alone then picks each peak, from one
+ * kept value per 256 cells, so the serial remainder is per tile and per
+ * block, not per cell. dp_correlator_set_threads() sets the
  * count.
  *
  * @code

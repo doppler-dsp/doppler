@@ -70,7 +70,11 @@
  * - `max_out < R * C`, the output a call writes.
  *
  * `create` returns `NULL` for a zero length or count, a non-finite centre or
- * spacing, a `sign` other than `-1` or `+1`, or a product that overflows.
+ * spacing, a `sign` other than `-1` or `+1`, or a product that overflows. A
+ * finite centre or spacing is refused too when the largest phase the object
+ * would form from it is not finite: `fc (L - 1)` for a centre, and
+ * `2 pi d df (L - 1)` for a spacing, with `d` the largest bin offset.
+ * `retune` and `set_state` refuse such a centre the same way.
  * `dp_dft_matrix_create_flat` is the Python constructor. It unpacks scalars
  * into the two axes and calls `dp_dft_matrix_create`, so it refuses nothing
  * of its own.
@@ -220,7 +224,9 @@ void dp_dft_matrix_reset (dp_dft_matrix_state_t *s);
  * the cost one candidate pays per retune.
  *
  * A non-finite centre is refused before anything is written, so the object
- * keeps the centres it had. The Python method raises ValueError on refusal.
+ * keeps the centres it had. So is a finite centre whose largest phase,
+ * `fc (L - 1)` on its axis, is not finite (`1e308` on an axis of 3 or
+ * more). The Python method raises ValueError on refusal.
  *
  * >>> from doppler.dft import MatrixDFT
  * >>> m = MatrixDFT(ly=2, lx=4, fc_rows=0.1, df_rows=0.5, count_rows=1,
@@ -228,8 +234,10 @@ void dp_dft_matrix_reset (dp_dft_matrix_state_t *s);
  * >>> m.retune(0.3, 0.4)  # moves the centres; the kernels are not rebuilt
  *
  * @param s       Must be non-NULL.
- * @param fc_rows New row-axis centre. Refused unless finite.
- * @param fc_cols New column-axis centre. Refused unless finite.
+ * @param fc_rows New row-axis centre. Refused unless it and fc_rows (Ly - 1)
+ *                are finite.
+ * @param fc_cols New column-axis centre. Refused unless it and fc_cols (Lx - 1)
+ *                are finite.
  * @return DP_OK when the centres moved; DP_ERR_INVALID when either was
  *         refused.
  */

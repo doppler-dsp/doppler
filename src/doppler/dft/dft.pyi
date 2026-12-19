@@ -163,8 +163,9 @@ class MatrixDFT:
         which is the cost one candidate pays per retune.
 
         A non-finite centre is refused before anything is written, so the
-        object keeps the centres it had. The Python method raises ValueError on
-        refusal.
+        object keeps the centres it had. So is a finite centre whose largest
+        phase, `fc (L - 1)` on its axis, is not finite (`1e308` on an axis of 3
+        or more). The Python method raises ValueError on refusal.
 
         >>> from doppler.dft import MatrixDFT >>> m = MatrixDFT(ly=2, lx=4,
         fc_rows=0.1, df_rows=0.5, count_rows=1, ... fc_cols=0.2, df_cols=0.25,
@@ -174,16 +175,19 @@ class MatrixDFT:
         Parameters
         ----------
         fc_rows : float
-            New row-axis centre. Refused unless finite.
+            New row-axis centre. Refused unless it and fc_rows (Ly - 1) are
+            finite.
         fc_cols : float
-            New column-axis centre. Refused unless finite.
+            New column-axis centre. Refused unless it and fc_cols (Lx - 1) are
+            finite.
 
         Raises
         ------
         ValueError
             If the C call returns a non-zero status. The exception message is
-            ``MatrixDFT.retune refused: both centres must be finite; the object
-            keeps the centres it had``, with the return code appended (gh-869).
+            ``MatrixDFT.retune refused: both centres must be finite, and so
+            must each centre times its axis length minus one; the object keeps
+            the centres it had``, with the return code appended (gh-869).
         """
 
     def state_bytes(self) -> int:

@@ -6,6 +6,8 @@
  * long-double direct sum written here, not an FFT. The negative controls show
  * that the tolerance and the assertions can fail, so a green run is evidence.
  */
+#include "dp_rng_test.h"
+#include "dp_state_test.h"
 #include "dp_test.h"
 
 #include "doppler/dft_matrix/dft_matrix_core.h"
@@ -33,10 +35,8 @@ fill_input (float _Complex *x, size_t n, uint32_t seed)
   uint32_t s = seed;
   for (size_t i = 0; i < n; i++)
     {
-      s              = s * 1664525u + 1013904223u;
-      const float re = (float)((int32_t)s >> 8) / (float)(1 << 23);
-      s              = s * 1664525u + 1013904223u;
-      const float im = (float)((int32_t)s >> 8) / (float)(1 << 23);
+      const float re = (float)((int32_t)dp_xs32 (&s) >> 8) / (float)(1 << 23);
+      const float im = (float)((int32_t)dp_xs32 (&s) >> 8) / (float)(1 << 23);
       x[i]           = re + I * im;
     }
 }
@@ -733,10 +733,31 @@ test_large_phase_argument (void)
   return 0;
 }
 
+/* ── claim: the state round trip is bit-exact, after a retune ───────────── */
+
+/* The shared macro checks determinism, bit-exact resume and the envelope
+ * rejects. The source is retuned first, so the blob carries centres other
+ * than the create's, which is what a round trip has to preserve. */
+static int
+test_state_round_trip (void)
+{
+  dp_dft_matrix_state_t *a = dp_dft_matrix_create (
+      5, 7, axis (FC_R, DF_R, 3), axis (FC_C, DF_C, 4), -1, 1);
+  dp_dft_matrix_state_t *b = dp_dft_matrix_create (
+      5, 7, axis (FC_R, DF_R, 3), axis (FC_C, DF_C, 4), -1, 1);
+  DP_REQUIRE (a != NULL && b != NULL);
+  DP_REQUIRE (dp_dft_matrix_retune (a, 0.4, 0.05) == DP_OK);
+  DP_STATE_ROUNDTRIP_TEST (dp_dft_matrix, a, b);
+  dp_dft_matrix_destroy (a);
+  dp_dft_matrix_destroy (b);
+  return 0;
+}
+
 int
 main (void)
 {
   test_oracle_sweep ();
+  test_state_round_trip ();
   test_nthreads_is_accepted_and_ignored ();
   test_retune_refuses_nonfinite ();
   test_scratch_does_not_leak ();

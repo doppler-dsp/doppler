@@ -24,7 +24,7 @@ The limits, in the order the report states them:
 - **Independence**: the same frequency through another configuration (centre
   or count) agrees within the Decision 5 bound. The bits differ across
   configurations, and that is measured, not claimed. The same configuration
-  gives the same bytes (§3.1).
+  gives the same bytes (§2.4).
 - **Where measured**: the cross-configuration limit holds on every machine type
   whose full run is committed under `data/`, and the portable and
   `-march=native` builds of the x86 run agree bit for bit.
@@ -349,8 +349,8 @@ def section_phase(B: dict) -> None:
     """The phase lemma, measured on the stored phasors and kernel rows."""
     rows = B["phase"]
     R.md(
-        "## 2. Phase and independence\n\n### 2.1 Phase lemma: the stored "
-        "tables against the exact phase"
+        "## 2. Phase, independence, state and refusals\n\n"
+        "### 2.1 Phase lemma: the stored tables against the exact phase"
     )
     R.md()
     R.md(
@@ -764,7 +764,10 @@ def section_where_measured(B: dict) -> None:
     R.md(
         "The raw runs behind every row, for re-deriving the table: "
         "`data/aarch64-linux-full.csv`, `data/x86_64-linux-portable-full.csv` "
-        "and `data/x86_64-linux-native-full.csv`."
+        "and `data/x86_64-linux-native-full.csv`. Each names the commit it "
+        "was measured at, which a rebase replaces, so the hash is a note and "
+        "not a link; the coverage limit in §1.0, not the hash, is what ties "
+        "a sweep to today's harness."
     )
     R.md()
 
@@ -792,7 +795,7 @@ def section_where_measured(B: dict) -> None:
 def section_state(B: dict) -> None:
     """Retune and checkpoint resume are exact."""
     rows = {r["check"]: r for r in B["retune_state"] if "check" in r}
-    R.md("## 3. State, cross-check and refusals\n\n### 3.1 Retune and state")
+    R.md("### 2.4 Retune and state")
     R.md()
     R.md(
         "Retune equals a fresh object at the new centres, and a get/set "
@@ -832,7 +835,7 @@ def section_state(B: dict) -> None:
 def section_fft(B: dict) -> None:
     """Cross-check against an N x N FFT2D on the grid."""
     r = B["fft2d_cross_check"][0]
-    R.md("### 3.2 Cross-check against the FFT2D on the grid")
+    R.md("### 2.5 Cross-check against the FFT2D on the grid")
     R.md()
     R.md(
         f"On-grid centres with R = C = N = {int(_f(r, 'N'))} reproduce an "
@@ -855,7 +858,7 @@ def section_fft(B: dict) -> None:
 def section_refusals(B: dict) -> None:
     """Refusals return their code and leave the object as it was."""
     rows = {r["case"]: r for r in B["refusals"]}
-    R.md("### 3.3 Refusals")
+    R.md("### 2.6 Refusals")
     R.md()
     R.table(
         ["case", "observed", "expected", "guard ok"],
@@ -880,7 +883,7 @@ def section_refusals(B: dict) -> None:
 def section_crossover(B: dict) -> None:
     """The operation-count crossover, reported and not gated."""
     rows = B["crossover"]
-    R.md("### 3.4 Crossover, by operation count (reported, not gated)")
+    R.md("### 2.7 Crossover, by operation count (reported, not gated)")
     R.md()
     R.md(
         "These are operation counts from the object's and the FFT's cost "
@@ -912,6 +915,57 @@ def section_crossover(B: dict) -> None:
     R.md()
 
 
+def review() -> None:
+    """The review's findings, with verdicts: what the validation found."""
+    R.md("## 3. Review")
+    R.md()
+    R.md("Findings, with verdicts. Limits are section 4.")
+    R.md()
+    R.find(
+        "stride_changed_bits",
+        "FIXED",
+        "With one column (Lx = 1) the output bytes depended on the input "
+        "row stride: the compiler versions the mix loop by stride and, "
+        "under -ffast-math, contracted each copy into a different "
+        "multiply-add. The mix now spells out its fused multiply-add "
+        "wherever the target has one, so every copy rounds alike; "
+        "test_stride_lx1_is_bit_exact holds it over 2000 random cases.",
+    )
+    R.find(
+        "finite_spacing_gave_nan",
+        "FIXED",
+        "A finite spacing could be accepted and still put NaN into the "
+        "kernel: at L = 1 a spacing of 1e307 over 22 bins left 16 bins NaN, "
+        "because the check mirrored a product the compiler may regroup. "
+        "Centres and spacings are now refused past DBL_MAX / 8 over their "
+        "span, a comparison that cannot overflow; the core tests hold it.",
+    )
+    R.find(
+        "floor_phase_reduction",
+        "FIXED",
+        "The phasor reduced its phase with floor, which is inexact for a "
+        "phase just below zero (a centre of -1e-20 rounded to a whole "
+        "cycle). It reduces with rint, exact by Sterbenz's lemma; "
+        "test_phasor_reduction_is_exact holds it.",
+    )
+    R.find(
+        "bound_missing_terms",
+        "FIXED",
+        "The Decision 5 bound left out the scalar tail's extra adds, the "
+        "complex mix, the final rounding and two sqrt(2) factors; the "
+        "record's worst ratio under it was 0.127. The bound now carries "
+        "every term, each with its reason on the design page (§1.1).",
+    )
+    R.find(
+        "stale_sweeps_rendered",
+        "FIXED",
+        "The committed sweeps were recorded on an older grid and header, "
+        "378 rows under 12 columns, and still rendered as the record. The "
+        "coverage limit (§1.0) now refuses a sweep that is not today's "
+        "grid under today's columns.",
+    )
+
+
 def build(write: bool = True) -> Report:
     """Build the report from one harness run and return it.
 
@@ -941,6 +995,7 @@ def build(write: bool = True) -> Report:
     section_fft(B)
     section_refusals(B)
     section_crossover(B)
+    review()
     R.md("## 4. Limits — the certified envelope")
     R.md()
     R.summary(
@@ -968,7 +1023,7 @@ def build(write: bool = True) -> Report:
             "checked against the exact phase in long double (§2.1).",
             "**The same frequency through another configuration agrees "
             "within the bound, not bit for bit**; the same configuration "
-            "gives the same bytes (§2.2, §2.3, §3.1).",
+            "gives the same bytes (§2.2, §2.3, §2.4).",
         ],
     )
     R.emit(HERE / "results.md")

@@ -121,7 +121,10 @@ work sizes, so it is known only to lie between two of them: both are
 reported, and a threshold takes the upper. The caller's own wake is part of
 every time it rests on, and can be short in one run and long in the next.
 So a figure says how many passes it comes from, each with a new pool, and
-takes the pass that needed the most work. It is a time, not an item count,
+takes the pass that needed the most work. The work is what the items took the
+serial loop in that cell, not what they were meant to take: a processor that
+changes speed makes the two differ. A cell whose work never settled within 10%
+is flagged, counted and left out. It is a time, not an item count,
 so on a given machine one measurement serves every caller. Each caller
 converts it to its own units of work.
 
@@ -242,6 +245,7 @@ run returns when no helper starts.
 measurement depends on, over a grid of thread and item counts: every index
 once, the serial loop's results, no more threads than items or than asked
 for, and nothing running after the return. CTest runs its `--check`, which
-asserts no time. The
+asserts one time: that the work of its back-to-back cells stayed within 10% of
+what it was fitted to. The
 certification report, `src/doppler/tests/validation/dp_parallel/results.md`,
 maps each claim in the header to the test that holds it.

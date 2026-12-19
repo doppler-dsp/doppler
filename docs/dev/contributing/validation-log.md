@@ -110,7 +110,7 @@ listed the moment its folder exists. There is no list here to update.
 | [Wlan](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/wlan/tests/validation/wlan/results.md)                              | `wlan`        | 8/8    | 7        | 1 — F7                     |
 | [ccsds_tm](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/tests/validation/ccsds_tm/results.md)                           | `— (C only)`  | 12/12  | 5        | 1 — F2                     |
 | [conv](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/tests/validation/conv/results.md)                                   | `— (C only)`  | 10/10  | 3        | none                       |
-| [The worker-thread primitives](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/tests/validation/dp_parallel/results.md)    | `— (C only)`  | 8/8    | 5        | none                       |
+| [The worker-thread primitives](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/tests/validation/dp_parallel/results.md)    | `— (C only)`  | 9/9    | 5        | none                       |
 | [The ring's framer](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/tests/validation/framer/results.md)                    | `— (C only)`  | 19/19  | 6        | none                       |
 | [rs](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/tests/validation/rs/results.md)                                       | `— (C only)`  | 11/11  | 4        | none                       |
 | [wfmgen](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/tests/validation/wfmgen/results.md)                               | `— (C only)`  | 18/18  | 9        | none                       |

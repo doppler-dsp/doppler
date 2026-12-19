@@ -1442,6 +1442,7 @@ $(UV) run python docs/design/corr2d-hypotheses-measurements/prototype.py --check
 $(UV) run python docs/design/corr2d-hypotheses-measurements/record.py --check
 $(UV) run python docs/design/spectrogram-measurements/b2062.py --check
 $(UV) run python docs/design/symsync-measurements/record.py --check
+$(UV) run python docs/guide/threads-measurements/record.py --check
 endef
 
 # docs-check's invariants WITHOUT the site build, so pre-commit can run them.
@@ -2141,6 +2142,7 @@ LOCAL_TARGETS = specan record-demo pool-record-write acq-surface-record \
                 lint-tracked-hostnames \
                 corr2d-hypotheses-record \
                 symsync-record \
+                threads-record \
                 gallery blazing \
                 gen-c-api just-build docs-invariants \
                 jm-apply jm-apply-downstream jm-adopt jm-adopt-downstream jm-revendor \
@@ -2867,6 +2869,17 @@ acq-surface-record: build ## Re-run the acq surface's validator; rewrite its §8
 corr2d-hypotheses-record: build ## Re-time the hypothesis-bank orderings; rewrite §5's tables
 	$(UV) run python docs/design/corr2d-hypotheses-measurements/record.py measure
 	$(UV) run python docs/design/corr2d-hypotheses-measurements/record.py --write
+
+# docs/guide/threads.md's tables are runs of the pool rod and of its Python
+# half, one file a machine. The release's machine is native-x86, and
+# release-freshness-check refuses a tag whose run is not from its window. The
+# run is stamped with the commit it was taken at and refused from a dirty
+# tree; the box must be otherwise idle.
+MACHINE ?= native-x86
+threads-record: ## MACHINE=native-x86 — re-measure the threads guide's tables (90 min, idle box)
+	$(MAKE) build BUILD_TARGET=validate_dp_parallel_rod
+	$(UV) run python docs/guide/threads-measurements/record.py measure $(MACHINE)
+	$(UV) run python docs/guide/threads-measurements/record.py --write
 
 # docs/design/symsync.md §11 is one run of validate_timing_loop_noise
 # --trace. The run is stamped with the commit it was taken at and refused

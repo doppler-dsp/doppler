@@ -30,6 +30,7 @@ disagree with the first.
 from __future__ import annotations
 
 import argparse
+import json
 import pathlib
 import re
 import subprocess
@@ -48,6 +49,23 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 #: native/src/cvt moved". The C kernels are what the published numbers
 #: measure, so they are what invalidates them.
 PERF_PATHS = ("native/src", "native/inc")
+
+#: The files whose movement makes a threads measurement stale: the surface the
+#: rod exercises (the pool and its public wait-and-wake helpers) and whatever
+#: sets the flags it is built with. The root CMakeLists.txt is named because it
+#: sets the global flags the validation build inherits; the comment-only filter
+#: keeps a prose edit to it from counting.
+THREADS_PATHS = (
+    "native/inc/doppler/dp_parallel.h",
+    "native/inc/doppler/dp_thread.h",
+    "native/validation/dp_parallel_rod.c",
+    "native/validation/CMakeLists.txt",
+    "CMakeLists.txt",
+)
+
+#: The run the threads guide publishes for every release: the first machine of
+#: docs/guide/threads-measurements/record.py. Its stamp names the commit.
+THREADS_RECORD = "docs/guide/threads-measurements/native-x86.json"
 
 #: Where a release's measured numbers live, one directory per version.
 SNAPSHOTS = "benchmarks/published"
@@ -71,15 +89,16 @@ ASSETS = "docs/assets"
 #: fails too -- a file that outlives its reason would silently widen.
 WAIVERS = "release-waivers"
 
-#: `- gallery: <path> -- <reason>` / `- benchmarks: <path> -- <reason>`
+#: `- gallery: <path> -- <reason>` / `- benchmarks: <path> -- <reason>` /
+#: `- threads: record -- <reason>`
 WAIVER_RE = re.compile(
-    r"^-\s*(gallery|benchmarks)\s*:\s*(\S+)\s*(?:--|\u2014)\s*(\S.*)$"
+    r"^-\s*(gallery|benchmarks|threads)\s*:\s*(\S+)\s*(?:--|\u2014)\s*(\S.*)$"
 )
 
 #: Any line that STARTS a waiver, reason or not. One that does not also
 #: match WAIVER_RE is refused by name (#2608): left to fall through, its
 #: continuation lines were glued onto the previous entry's reason.
-WAIVER_HEAD_RE = re.compile(r"^-\s*(gallery|benchmarks)\s*:\s*(\S+)")
+WAIVER_HEAD_RE = re.compile(r"^-\s*(gallery|benchmarks|threads)\s*:\s*(\S+)")
 
 
 def _git(*args: str, cwd: pathlib.Path) -> str:
@@ -171,6 +190,95 @@ def code_changed(path: str, ref: str, cwd: pathlib.Path) -> bool:
         if line and not _is_comment(path, line):
             return True
     return False
+
+
+def _ok(*args: str, cwd: pathlib.Path) -> bool:
+    """Does ``git <args>`` exit 0?
+
+    ``_git`` keeps only stdout, which cannot tell an ancestor from a
+    non-ancestor, so ancestry asks git for the exit code.
+    """
+    return (
+        subprocess.run(
+            ["git", *args], cwd=cwd, capture_output=True, check=False
+        ).returncode
+        == 0
+    )
+
+
+def threads_record_problems(
+    stamp: str, last: str, cwd: pathlib.Path
+) -> list[str]:
+    """Why a threads record measured at *stamp* does not describe this release.
+
+    Returns one line per failed condition, each naming it by letter, and an
+    empty list when the record is fresh. The check fires on EVERY tag, unlike
+    ``stale_benchmarks``, on purpose: the requirement is that the threads
+    numbers are measured every release, so a record can never be carried
+    forward by the absence of a diff. The three conditions, all required:
+
+    (a) *stamp* is a commit in HEAD's history. ``run_stamp`` stamps the commit
+        it ran at, so a stamp elsewhere means the record came from another
+        branch.
+    (b) *last* is an ancestor of *stamp*, or equal to it. This is the
+        measured-every-release condition: a record stamped two releases ago
+        passes (c) whenever nothing moved, and only (b) refuses it. With no
+        tag yet (*last* is empty) (b) is vacuous.
+    (c) No path in ``THREADS_PATHS`` changed between *stamp* and HEAD, by
+        ``code_changed``'s comment-only filter. The record files themselves
+        are not in that list, so re-recording cannot trip it.
+
+    Ancestry alone would be wrong here: ``run_stamp`` stamps HEAD before the
+    record is committed, so on a release one commit past the tag the stamp can
+    equal the tag. That case passes, because the release commit moved no
+    threads path. A threads path that did move fails (c), which is the case
+    the gate exists for.
+
+    """
+    problems: list[str] = []
+    if not stamp or not _ok(
+        "merge-base", "--is-ancestor", stamp, "HEAD", cwd=cwd
+    ):
+        problems.append(
+            "(a) the record's stamp is not a commit in HEAD's history"
+        )
+        return problems
+    if last and not _ok("merge-base", "--is-ancestor", last, stamp, cwd=cwd):
+        problems.append(
+            f"(b) the record was measured before the last tag {last}, so it "
+            "is not from this release's window"
+        )
+    out = _git(
+        "diff", "--name-only", f"{stamp}..HEAD", "--", *THREADS_PATHS, cwd=cwd
+    )
+    moved = [p for p in out.splitlines() if p and code_changed(p, stamp, cwd)]
+    if moved:
+        problems.append(
+            "(c) code the threads rod exercises moved after it was measured: "
+            + ", ".join(moved)
+        )
+    if problems:
+        problems.append(
+            "  fix: run `make threads-record` on the bench machine, commit "
+            "the record, then tag"
+        )
+    return problems
+
+
+def threads_stamp(cwd: pathlib.Path) -> str | None:
+    """The commit the threads record was measured at.
+
+    None when the tree has no rod, so there is nothing to measure. An empty
+    string, which no history holds, when it has one and the record is absent:
+    a missing record is stale, not exempt.
+    """
+    if not (cwd / "native/validation/dp_parallel_rod.c").is_file():
+        return None
+    path = cwd / THREADS_RECORD
+    if not path.is_file():
+        return ""
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    return str(doc["stamp"]["commit"])
 
 
 def stale_benchmarks(
@@ -329,6 +437,22 @@ def main(argv: list[str] | None = None) -> int:
             "  correct when no perf-relevant code moved — it did."
         )
 
+    stamp = threads_stamp(cwd)
+    old = [] if stamp is None else threads_record_problems(stamp, ref, cwd)
+    if old and ("threads", "record") in declared:
+        used.add(("threads", "record"))
+        reason = declared["threads", "record"]
+        print(f"release-freshness: WAIVED threads record — {reason}")
+    elif old:
+        rc = 1
+        print(
+            f"release-freshness: {THREADS_RECORD} (measured at "
+            f"{stamp or 'no commit: the file is missing'}) does not describe "
+            "this release:"
+        )
+        for line in old:
+            print(f"    {line}")
+
     unused = sorted(set(declared) - used)
     if unused:
         rc = 1
@@ -345,8 +469,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if rc == 0:
         print(
-            f"release-freshness: OK — gallery and {SNAPSHOTS}/v{args.version} "
-            f"are current as of {ref}"
+            f"release-freshness: OK — gallery, {SNAPSHOTS}/v{args.version} "
+            f"and the threads record are current as of {ref}"
         )
     return rc
 

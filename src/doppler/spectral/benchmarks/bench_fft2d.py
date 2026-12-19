@@ -28,3 +28,14 @@ def test_bench_execute_cf32(benchmark, fft2d):
     benchmark(fft2d.execute_cf32, x)
     if benchmark.stats:
         benchmark.extra_info["MSa_s"] = NY * NX / benchmark.stats["mean"] / 1e6
+
+
+def test_bench_execute_cf32_64x128(benchmark):
+    """One grid the size of bench_fft.py's sliding window (#3787)."""
+    rng = np.random.default_rng(3787)
+    z = rng.standard_normal((64, 128)) + 1j * rng.standard_normal((64, 128))
+    x = z.astype(np.complex64)
+    out = np.empty_like(x)
+    benchmark(FFT2D(64, 128).execute_cf32, x, out=out)
+    if benchmark.stats:
+        benchmark.extra_info["MSa_s"] = x.size / benchmark.stats["mean"] / 1e6

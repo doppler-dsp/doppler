@@ -31,9 +31,12 @@ static int        create_limit = INT_MAX; /* creates allowed to succeed */
 static atomic_int wake_signals;    /* helpers signaled to start   */
 static atomic_int wake_broadcasts; /* every helper woken at once  */
 
+static atomic_int mute; /* 1: a signal to start is counted, not sent */
+
 #define dp_cond_signal(c)                                                     \
   (atomic_fetch_add (&wake_signals, strstr (#c, "wake") != NULL),             \
-   (dp_cond_signal)(c))
+   atomic_load (&mute) && strstr (#c, "wake") ? (void)0                       \
+                                              : (dp_cond_signal)(c))
 #define dp_cond_broadcast(c)                                                  \
   (atomic_fetch_add (&wake_broadcasts, strstr (#c, "wake") != NULL),          \
    (dp_cond_broadcast)(c))
@@ -301,6 +304,37 @@ test_wakes_only_what_it_can_use (void)
   dp_pool_destroy (p);
 }
 
+/* With the starting signals muted, a parked helper never starts. A run must
+   still return, every index done by the caller: it waits for helpers that
+   took a slot, never for one that did not. One that waits hangs here, and
+   the ctest timeout is the failure. The first runs may still find a helper
+   not yet parked, which takes a slot without a signal; later ones cannot. */
+static void
+test_never_waits_for_a_helper_that_did_not_start (void)
+{
+  dp_pool_t *p      = dp_pool_create (8);
+  int        bad    = 0;
+  int        caller = 0;
+  counters_reset ();
+  atomic_store (&mute, 1);
+  for (int k = 0; k < 200; k++)
+    {
+      rec_t r;
+      memset (&r, 0, sizeof r);
+      dp_pool_run (p, 12, rec_body, &r);
+      bad += !once_each (&r, 12);
+      caller += on_caller (&r, 12);
+    }
+  atomic_store (&mute, 0);
+  DP_CHECK_MSG (bad == 0, "no helper started: every index still ran once");
+  DP_CHECK_MSG (caller > 0, "the mute kept helpers parked");
+  rec_t r; /* and the pool still works once signals are sent again */
+  memset (&r, 0, sizeof r);
+  dp_pool_run (p, 12, rec_body, &r);
+  DP_CHECK (once_each (&r, 12));
+  dp_pool_destroy (p);
+}
+
 /* Four bodies that wait for each other finish only with four threads inside
    at once, and one of the four is the caller. */
 static void
@@ -357,6 +391,7 @@ main (void)
   test_parallel_for ();
   test_pool ();
   test_wakes_only_what_it_can_use ();
+  test_never_waits_for_a_helper_that_did_not_start ();
   test_caller_is_a_worker ();
   DP_TEST_END ("test_dp_parallel_faults");
 }

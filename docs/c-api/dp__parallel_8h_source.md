@@ -201,6 +201,12 @@ dp_pool_run (dp_pool_t *p, size_t n, void (*body) (size_t, void *),
   dp_mutex_unlock (&p->mu);
   dp_pf_worker (&p->work); /* the caller drains alongside the helpers */
   dp_mutex_lock (&p->mu);
+  /* The cursor is exhausted: a helper that has not taken its slot yet
+     would find nothing to do, so its slot is released rather than waited
+     for.  Under the mutex, so a helper has either joined (and is counted
+     in busy) or will find joined == want and park again. */
+  p->busy -= p->want - p->joined;
+  p->want = p->joined;
   while (p->busy > 0)
     dp_cond_wait (&p->done, &p->mu);
   dp_mutex_unlock (&p->mu);

@@ -2408,6 +2408,7 @@ LOCAL_TARGETS = specan record-demo pool-record-write acq-surface-record \
                 validate validate-py validate-c validate-check \
                 validate-async-receiver-sweep validate-async-pool-sweep validate-mpsk-receiver-pullin \
                 validate-spellings-check \
+                limits-tests-check \
                 test-sweep validation-time-baseline \
                 characterize characterization-check \
                 doxygen-warn-gate \
@@ -2565,6 +2566,7 @@ lint: tests-ssot characterization-check validation-report-check changelog-check 
       design-pages-check gallery-scripts-check user-docs-check \
       spine-check \
       surface-check bench-commits-check validate-spellings-check \
+      limits-tests-check \
       drift-check doxygen-check \
       vendor-notices-check
 
@@ -4647,6 +4649,12 @@ validate-mpsk-receiver-pullin: ## Re-run the MpskReceiver pull-in sweep into its
 # people to stop reading exit codes, and that is a fast-job mistake.
 validate-spellings-check: ## Verify validate-py and validate exit 0 and refuse exactly when they should
 	@$(PY3) scripts/check_validate_spellings.py
+
+# The script holds every validation report to a test that asserts its limits:
+# validate-check passes a report nobody asserts (#3798). Source only, so it
+# needs no build.
+limits-tests-check: ## Verify every validation report's limits are asserted by a test
+	@$(PY3) scripts/check_limits_tests.py
 
 # The C half of "refresh the validation". ctest runs each of these with
 # `--check`, which is the REGRESSION SUBSET -- the downselect that would catch

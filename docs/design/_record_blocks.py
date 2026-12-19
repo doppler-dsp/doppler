@@ -76,8 +76,10 @@ def load_avg() -> list[float]:
 #: committed data before this field) render the toolchain as "—".
 #:
 #: Schema 3 drops the ``machine`` field: a host name is not a property of a
-#: measurement and does not belong in a published record. Schema 2 stamps keep
-#: theirs as measured; the renderers never print it.
+#: measurement and does not belong in a published record. ``require_toolchain``
+#: refuses a ``machine`` key at every schema, so no stamp carries one. The
+#: committed schema 2 stamps had theirs removed by hand when this landed; they
+#: keep their schema number, since that is when they were measured.
 STAMP_SCHEMA = 3
 
 

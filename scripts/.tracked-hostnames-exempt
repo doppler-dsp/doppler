@@ -1,0 +1,45 @@
+# Tracked files that name a machine this checkout knows, as of the branch
+# that added this leg. Paths only: the names stay derived at run time.
+#
+# This is a ratchet and it only shrinks. make lint-tracked-hostnames fails
+# when a file not listed here names a machine (a new name), and when a
+# listed file no longer does (a stale entry, to be removed in the same
+# commit that cleans the file). Cleanup: #3776.
+#
+# Known false positive, not yet decided: the `uno` alias in the ssh config is
+# also the public example name example-projects/uno-q, so every file that
+# names that example is listed on the strength of a product name. Whether to
+# drop that name from the derived set is the owner's call, pending #3776.
+#
+# Real names in these files, to clean under #3776: a CI comment in
+# .github/workflows/ci.yml names a box.
+.github/workflows/ci.yml
+CHANGELOG.md
+CMakeLists.txt
+Makefile
+docs/design/acq-surface-measurements/schedules-2831/devbox-interleaved.txt
+docs/design/acq-surface-measurements/schedules-2831/forced-both-ways.txt
+docs/design/async-dsss-receiver-measurements.md
+docs/design/async-dsss-receiver-measurements/pool-bench-before.json
+docs/design/async-dsss-receiver-measurements/pool-bench.json
+docs/design/correlator-measurements.md
+docs/design/correlator.md
+docs/dev/ci.md
+docs/example-projects/uno-q.md
+docs/gallery/c-examples.md
+example-projects/README.md
+example-projects/uno-q/CMakeLists.txt
+example-projects/uno-q/Makefile
+example-projects/uno-q/README.md
+example-projects/uno-q/main.c
+example-projects/uno-q/nats-check.sh
+example-projects/uno-q/pub.c
+example-projects/uno-q/scene.h
+native/validation/lock_trials/data/dttl5s/lock_trials_dttl5-2p2.csv
+native/validation/lock_trials/data/dttl5s/lock_trials_dttl5-2p8.csv
+scripts/check_retired_symbols.py
+src/doppler/examples/receiver.py
+src/doppler/specan/source.py
+src/doppler/tests/test_example_version_floor_gate.py
+src/doppler/tests/test_sh_doc_snippets.py
+src/doppler/track/tests/characterization/README.md

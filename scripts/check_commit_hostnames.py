@@ -45,6 +45,7 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import bench_report as br
+from _identity import placeholder_email
 
 #: The branch point every commit of a PR is measured from.
 BASE = "origin/main"
@@ -56,28 +57,62 @@ def _git(*args: str, cwd: pathlib.Path) -> subprocess.CompletedProcess:
     )
 
 
-def range_messages(cwd: pathlib.Path) -> list[tuple[str, str]] | None:
-    """``(sha, message)`` for each commit from the merge base to HEAD.
-
-    None when there is no ``origin/main`` to measure from (a checkout with no
-    remote), so the caller can say so instead of passing silently.
+def _range_log(cwd: pathlib.Path, fmt: str) -> list[list[str]] | None:
+    """One list of fields per commit from the merge base to HEAD, split on
+    the separators *fmt* writes. None when there is no ``origin/main`` to
+    measure from (a checkout with no remote), so the caller can say so
+    instead of passing silently.
     """
     mb = _git("merge-base", BASE, "HEAD", cwd=cwd)
     if mb.returncode != 0:
         return None
     log = _git(
-        "log",
-        "--format=%H%x1f%B%x1e",
-        f"{mb.stdout.strip()}..HEAD",
-        cwd=cwd,
+        "log", f"--format={fmt}\x1e", f"{mb.stdout.strip()}..HEAD", cwd=cwd
     )
     out = []
     for rec in log.stdout.split("\x1e"):
-        if not rec.strip():
-            continue
-        sha, _, body = rec.lstrip("\n").partition("\x1f")
-        out.append((sha.strip(), body))
+        if rec.strip():
+            out.append(rec.lstrip("\n").split("\x1f"))
     return out
+
+
+def range_messages(cwd: pathlib.Path) -> list[tuple[str, str]] | None:
+    """``(sha, message)`` for each commit from the merge base to HEAD.
+
+    None when there is no ``origin/main`` to measure from; see
+    :func:`_range_log`.
+    """
+    rows = _range_log(cwd, "%H%x1f%B")
+    if rows is None:
+        return None
+    return [(sha.strip(), body) for sha, body in rows]
+
+
+def range_placeholders(cwd: pathlib.Path) -> list[str] | None:
+    """One problem line per commit in the range whose author or committer
+    carries a placeholder identity, or None when there is no base.
+
+    The rule is :func:`_identity.placeholder_email`, the one ``make train``
+    also applies. The address itself is not printed: the line names the
+    commit and the role only.
+
+    >>> range_placeholders(pathlib.Path("/nonexistent")) is None
+    True
+    """
+    rows = _range_log(cwd, "%H%x1f%ae%x1f%ce")
+    if rows is None:
+        return None
+    problems = []
+    for sha, author, committer in rows:
+        for role, email in (("authored", author), ("committed", committer)):
+            if placeholder_email(email.strip()):
+                problems.append(
+                    f"{sha[:9]} is {role} by a placeholder identity (the "
+                    "email's domain has no dot): amend it with "
+                    "`git commit --amend --reset-author`, or rebase to fix"
+                )
+                break
+    return problems
 
 
 def report(label: str, text: str, names: frozenset) -> list[str]:
@@ -143,6 +178,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         for sha, body in commits:
             problems += report(sha[:9], body, names)
+        problems += range_placeholders(cwd) or []
 
     if problems:
         for p in problems:

@@ -262,7 +262,7 @@ int dp_pool::want;
 
 
 
-Slots this run offers: min(n - 1, helpers). A slot is a count, not a helper: one helper may take more than one in a run (it finishes, finds a slot still free, takes it, drains nothing and checks out again), and the accounting holds because slots are fungible. 
+Slots this run offers: min(n - 1, helpers). A slot is a count, not a helper: one helper may take more than one in a run (it finishes, finds a slot still free, takes it, drains nothing and checks out again), and the accounting holds because slots are fungible. Once the caller has drained the cursor it lowers `want` to `joined`, so a slot no helper took in time is released, not waited for. 
 
 
         

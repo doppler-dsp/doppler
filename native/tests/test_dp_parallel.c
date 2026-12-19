@@ -135,7 +135,15 @@ wake_body (size_t i, void *ctx)
     atomic_fetch_add (&w->late, 1);
 }
 
-/* One run of n on p, checked; returns 0 when every check held. */
+/* Runs that returned with a slot released: its signalled helper wakes
+   after the return, during whatever run comes next. */
+static int released;
+
+/* One run of n on p, checked; returns 0 when every check held.  A helper
+   woken late for a slot the previous run released must not join that run
+   after it returned: if it did, its body would land in THIS run's counts
+   (calls[i] != 1, more slots or threads than this n allows, or a body
+   seen after return), so the checks below catch it on the next run. */
 static int
 wake_run (dp_pool_t *p, size_t n)
 {
@@ -148,7 +156,11 @@ wake_run (dp_pool_t *p, size_t n)
   int       bad = 0;
   for (size_t i = 0; i < n; i++)
     bad += atomic_load (&w.calls[i]) != 1;
-  bad += p->joined > use;
+  dp_mutex_lock (&p->mu);
+  const int joined = p->joined, want = p->want;
+  dp_mutex_unlock (&p->mu);
+  bad += joined > use;
+  released += want < use;
   bad += atomic_load (&w.nwho) > use + 1;
   bad += atomic_load (&w.late) != 0;
   return bad;
@@ -177,12 +189,16 @@ test_wake_needed (void)
      them (no generation counter).  A helper may take two slots of one run,
      so the checks are on slots (joined) and distinct threads, never on
      each helper joining once. */
-  int alt = 0;
+  int alt  = 0;
+  released = 0;
   for (int r = 0; r < 1000; r++)
     alt += wake_run (p, (r & 1) ? 12 : 2);
   DP_CHECK_MSG (alt == 0, "1000 runs alternating n = 2 and n = 12: each "
                           "index once, no helper over the count, no body "
                           "after the run returned");
+  printf ("  late wakers: %d of 1000 runs returned with a slot released, "
+          "its helper waking during the next run of the other n\n",
+          released);
   (void)wake_run (p, 2);
   dp_pool_destroy (p); /* parked helpers never woken still exit, or hang */
   dp_mutex_destroy (&who_mu);

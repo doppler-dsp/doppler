@@ -308,7 +308,7 @@ static inline void dp_pool_run (
 Returns once all n have completed; dp\_parallel\_for()'s contract exactly. A NULL pool, a pool with no helpers, or n == 1 runs serially on the caller. Not reentrant: one run at a time, from one thread.
 
 
-A run uses at most min(n - 1, helpers) helpers besides the caller, and wakes only those: each is signaled once, and the rest stay parked, so a run of two items on a pool of every core costs one wake, not one per helper. A helper that was not yet parked takes a slot by seeing it free under the mutex, without a signal.
+A run uses at most min(n - 1, helpers) helpers besides the caller, and wakes only those: each is signaled once, and the rest stay parked, so a run of two items on a pool of every core costs one wake, not one per helper. A helper that was not yet parked takes a slot by seeing it free under the mutex, without a signal. The call returns once all n are done: it waits for the helpers that took a slot, never for one that had not started by the time the caller found the cursor empty, whose slot is released (so a slow wake costs the run nothing once the work is done). Its cost is moved, not removed: the helper signalled for a released slot still wakes, finds every slot taken and parks again, one wasted wake per released slot, paid on that helper's thread after the call has returned, never on the caller's path.
 
 
 

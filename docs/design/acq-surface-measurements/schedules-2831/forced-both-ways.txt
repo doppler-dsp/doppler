@@ -1,4 +1,4 @@
-# 2026-11-04 23:26 UTC zen-x2elite-x dev box (WSL2); the map (part B, local), DD_FORCE=0 slow first / 1 rows first on every map (a scratch switch, not committed); 2 runs each, ms
+# 2026-11-04 23:26 UTC an x86 WSL2 dev box; the map (part B, local), DD_FORCE=0 slow first / 1 rows first on every map (a scratch switch, not committed); 2 runs each, ms
 == F0
 --- native: chip_rate=3.07e+06 doppler_uncertainty=+/-0 Hz -> window_bins=1 ---
   latency: mean=1.20 ms  min=1.17 ms  max=1.28 ms  (90 epochs/dwell, 0.013 ms/epoch, 6.3 ns/sample min, 0.04x real time on one core)

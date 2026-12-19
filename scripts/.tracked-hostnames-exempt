@@ -9,8 +9,6 @@
 # Consequence of the candidate rule in bench_report.machine_names: a name that
 # equals a path component of a tracked file is not a machine name. So a machine
 # named after something the tree contains is not caught here.
-docs/design/acq-surface-measurements/schedules-2831/devbox-interleaved.txt
-docs/design/acq-surface-measurements/schedules-2831/forced-both-ways.txt
 docs/design/async-dsss-receiver-measurements.md
 docs/design/async-dsss-receiver-measurements/pool-bench-before.json
 docs/design/async-dsss-receiver-measurements/pool-bench.json

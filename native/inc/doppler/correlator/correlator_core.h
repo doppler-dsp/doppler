@@ -711,8 +711,18 @@ typedef struct {
    * transforms, run over `nworkers` contiguous chunks on `pool`.  A pocketfft
    * plan keeps scratch of its own, so it cannot be shared between threads:
    * every worker owns one plan per stage, and chunk t always runs on plan t,
-   * which is what keeps the output bit-identical across thread counts. */
+   * which is what keeps the output bit-identical across thread counts.
+   * Rows transformed in float lanes run in groups of four counted from row
+   * 0, and their chunks are cut between groups, for the same reason. */
   int              nworkers;  /**< Chunks per stage (1 = serial).          */
+  /* Two bytes in the padding after nworkers, so that no field moves and the
+   * struct keeps its size: eight bytes more shift every buffer allocated
+   * after it, which alone made delay-Doppler maps 3 to 6% slower on an
+   * x86 machine built for its own processor. */
+  unsigned char    row_fwd_lanes; /**< 1 when every worker's @ref row_fwd
+                                       runs groups of four in float lanes. */
+  unsigned char    row_inv_lanes; /**< As @ref row_fwd_lanes, of
+                                       @ref row_inv.                      */
   dp_pool_t       *pool;      /**< Persistent workers; NULL when serial.  */
   dp_fft_state_t **row_fwd;   /**< Per-worker forward row plans, length
                                    nx; worker 0's is @ref fwd1d.  Fast
@@ -889,8 +899,17 @@ dp_correlator_state_t *dp_correlator_create_1d (const float _Complex *ref,
  * @param nthreads  Workers for the single-row-reference fast path's per-row
  *                  stage: 1 runs serially (no threads), N runs N workers
  *                  (the caller included), <= 0 uses every online core.  The
- *                  count is capped at @p ny, one row per worker at most.
- *                  The output is bit-identical whatever the count.  The
+ *                  count is capped at @p ny.  The output is bit-identical
+ *                  whatever the count.  At an @p nx or @p nx_out that
+ *                  pffft does not take (2046, 1023, 100; not a multiple of
+ *                  16 with no prime factor above 5) rows run in groups of
+ *                  four, about twice as fast a row, and a group is one
+ *                  worker's: one map keeps at most ceil(ny / 4) of them
+ *                  busy.  A batch of two frames or more gives each worker
+ *                  whole maps, and is not limited so.  The groups are
+ *                  counted from row 0, so a row's bits follow from its
+ *                  index and @p ny alone; its accuracy is that of
+ *                  dp_fft_execute_many_cf32().  The
  *                  general 2-D path and the @p col_out path run serially and
  *                  ignore it.
  * @param ny_out    Inverse/output rows; 0 => native (ny).  Must be >= ny.  A
@@ -974,7 +993,8 @@ dp_correlator_state_t *dp_correlator_create_2d(const float _Complex *ref, size_t
  * @param dwell     Frames coherently accumulated per dump; must be >= 1.
  * @param nthreads  Workers: 1 serial, N for N (the caller included), <= 0
  *                  every online core; capped at the most chunks a stage
- *                  can use, `max(ny, ceil(code_len / 16))`.
+ *                  can use, `max(ny, ceil(code_len / 16))`.  Rows go in
+ *                  groups of four as in dp_correlator_create_2d().
  * @param ny_out    Doppler bins in the map; 0 means @p ny.  Must be >= @p ny.
  * @return Heap-allocated state (free with dp_correlator_destroy()), or NULL if
  *         @p code is NULL, @p code_len or @p ny is 0, @p dwell is 0, or

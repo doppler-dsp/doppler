@@ -274,6 +274,17 @@ fast-path object rather than truncating it. The accumulator keeps its
 $(n_y, n_x)$ layout either way, so the blob does not depend on the path.
 The row stage fans across the pool; the general 2-D path runs serially.
 
+**Rows go in groups of four where the FFT has lanes.** At an $n_x$ or
+$n_x^{out}$ pffft does not take, the row transforms run four at a time in
+[float lanes](fft-many-simd.md), and a row's last bits then depend on the rows
+beside it. So the groups are counted from row 0, the last $n_y \bmod 4$ rows
+run one at a time, and a worker's chunk is a run of whole groups. A row's
+bits follow from its index and $n_y$ alone, at any thread count and however a
+batch is cut (`_test_row_groups` in `test_correlator_core.c`). The price is
+that one map keeps at most $\lceil n_y/4 \rceil$ workers busy at those
+lengths; a batch hands each worker whole maps and is not limited so. Every
+other length goes a row at a time and splits by row.
+
 **The dwell sums spectra.** A coherent dwell accumulates $P$ over `dwell`
 frames and inverts once at the dump, since the inverse is linear. It differs
 from inverting every frame only by accumulation-order rounding (about 1e-5

@@ -12,7 +12,18 @@
 #ifndef DP_FFT_PRIVATE_H
 #define DP_FFT_PRIVATE_H
 
+#include "doppler/fft/fft_core.h"
+#include "doppler/pocketfft/pocketfft_private.h"
+
 #define DP_FFT_MANY_GATHER 16
+
+#define DP_FFT_MANY_LANES 4
+
+static inline int
+dp_fft_many_has_lanes (const dp_fft_state_t *state)
+{
+  return dp_pocketfft_has_lanes (state->plan_f32);
+}
 
 #endif /* DP_FFT_PRIVATE_H */
 ```

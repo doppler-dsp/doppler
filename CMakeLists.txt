@@ -1122,6 +1122,18 @@ target_include_directories(bench_buffer_core
                            PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
                                    ${CMAKE_SOURCE_DIR}/native/benchmarks)
 
+# The pool's benchmark: what one dp_pool_run() costs per call.
+# dp_parallel.h is a header primitive, not a jm component, so jm generates
+# no target for it; registered here, in CMakeLists.txt, for the reason the
+# ring's is above.
+add_executable(bench_dp_parallel_core
+               native/benchmarks/dp_parallel/bench_dp_parallel_core.c)
+target_link_libraries(bench_dp_parallel_core PRIVATE Threads::Threads
+                                                     ${DP_MATH_LIBRARY})
+target_include_directories(bench_dp_parallel_core
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/benchmarks)
+
 # ── function-only modules: benchmarks jm does not generate (yet) ─────────
 # arith, detection, filter, measure, resample, spectral and wfm carry their
 # surface as free functions in <module>_core.c with no object of their own,

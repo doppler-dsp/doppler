@@ -1,7 +1,6 @@
 {
  "stamp_schema": 2,
  "date_utc": "2026-11-25 20:15",
- "machine": "omni-x7358h",
  "cpu_model": "Intel(R) Core(TM) Ultra X7 358H",
  "cpu_threads": 16,
  "commit": "47106df9e",

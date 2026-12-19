@@ -3091,11 +3091,11 @@ the design page's §9 keeps what it taught.*
 
 <!-- async-dsss-pool:stamp:start -->
 
-| run                        | when                       | machine                                                          | load before / after | commit             | toolchain                                                             | command                                                                                                                         |
-| -------------------------- | -------------------------- | ---------------------------------------------------------------- | ------------------- | ------------------ | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| lock validator, full sweep | 2026-10-20 04:37 UTC, 42 s | `swiftgo-ai9465`: AMD Ryzen AI 9 465 w/ Radeon 880M (20 threads) | 1.9 / 1.5           | `e3dc58307`, clean | GNU 14.2.0; glibc 2.41; build Release, flags -O3 -DNDEBUG, native OFF | `make build`, then `record.py measure`                                                                                          |
-| C benches                  | 2026-10-20 04:40 UTC       | `swiftgo-ai9465`: AMD Ryzen AI 9 465 w/ Radeon 880M (20 threads) | 2.0 / 1.8           | `e3dc58307`, clean | GNU 14.2.0; glibc 2.41; build Release, flags -O3 -DNDEBUG, native OFF | `make bench BENCH_ARGS="--c-only acq async_dsss_receiver async_dsss_pool"` once the load fell under 2, rows kept by `record.py` |
-| lifecycle stories (§6.2)   | 2026-10-20 04:39 UTC, 1 s  | `swiftgo-ai9465`: AMD Ryzen AI 9 465 w/ Radeon 880M (20 threads) | 2.4 / 2.4           | `e3dc58307`, clean | GNU 14.2.0; glibc 2.41; build Release, flags -O3 -DNDEBUG, native OFF | `make build`, then `record.py stories`; each story is the sweep's arrival trial of its draws, checked                           |
+| run                        | when                       | cpu                                            | load before / after | commit             | toolchain                                                             | command                                                                                                                         |
+| -------------------------- | -------------------------- | ---------------------------------------------- | ------------------- | ------------------ | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| lock validator, full sweep | 2026-10-20 04:37 UTC, 42 s | AMD Ryzen AI 9 465 w/ Radeon 880M (20 threads) | 1.9 / 1.5           | `e3dc58307`, clean | GNU 14.2.0; glibc 2.41; build Release, flags -O3 -DNDEBUG, native OFF | `make build`, then `record.py measure`                                                                                          |
+| C benches                  | 2026-10-20 04:40 UTC       | AMD Ryzen AI 9 465 w/ Radeon 880M (20 threads) | 2.0 / 1.8           | `e3dc58307`, clean | GNU 14.2.0; glibc 2.41; build Release, flags -O3 -DNDEBUG, native OFF | `make bench BENCH_ARGS="--c-only acq async_dsss_receiver async_dsss_pool"` once the load fell under 2, rows kept by `record.py` |
+| lifecycle stories (§6.2)   | 2026-10-20 04:39 UTC, 1 s  | AMD Ryzen AI 9 465 w/ Radeon 880M (20 threads) | 2.4 / 2.4           | `e3dc58307`, clean | GNU 14.2.0; glibc 2.41; build Release, flags -O3 -DNDEBUG, native OFF | `make build`, then `record.py stories`; each story is the sweep's arrival trial of its draws, checked                           |
 
 <!-- async-dsss-pool:stamp:end -->
 
@@ -3341,7 +3341,7 @@ sample, and the load at 11 MSa/s (1 is exactly real time):
 | ±50 kHz, 1, 1                   | `push[full,n=1,threads=1]`   | 317.22           | 3.49                 |
 | ±50 kHz, 4, 1                   | `push[full,n=4,threads=1]`   | 1263.96          | 13.90                |
 
-Run at `d431a56cd`, a commit on main, with this branch's bench uncommitted on top (a dirty tree), 2026-11-01 11:50 UTC on `zen-x2elite-x` (18 threads): it cannot be re-taken exactly (doppler#2735). Kept from its jm bench snapshot as `pool-bench-before.json`; the toolchain was not recorded.
+Run at `d431a56cd`, a commit on main, with this branch's bench uncommitted on top (a dirty tree), 2026-11-01 11:50 UTC (18 threads): it cannot be re-taken exactly (doppler#2735). Kept from its jm bench snapshot as `pool-bench-before.json`; the toolchain was not recorded.
 
 <!-- async-dsss-pool:pool-bench-before:end -->
 
@@ -3400,7 +3400,7 @@ receivers runs one search, so the rows no longer scale with N.
 | ±50 kHz, 1, 1                   | `push[full,n=1,threads=1]`   | 174.92           | 1.92                 |
 | ±50 kHz, 4, 1                   | `push[full,n=4,threads=1]`   | 174.86           | 1.92                 |
 
-Run `make bench BENCH_ARGS="--c-only async_dsss_pool"` once the load fell under 2, rows kept by `record.py`, at `dbfc4736b`, no tracked change, 2026-11-02 01:06 UTC on `zen-x2elite-x` (18 threads), load 2.0 / 1.8; GNU 15.2.0; glibc 2.43; build Release, flags -O3 -DNDEBUG, native OFF. dbfc4736b is #2731's head before its round-3 review fixes, which touch no timed path (create-time checks, docs, a named padding field in former padding); rebase-merge rewrites the commit either way (doppler#2735).
+Run `make bench BENCH_ARGS="--c-only async_dsss_pool"` once the load fell under 2, rows kept by `record.py`, at `dbfc4736b`, no tracked change, 2026-11-02 01:06 UTC (18 threads), load 2.0 / 1.8; GNU 15.2.0; glibc 2.43; build Release, flags -O3 -DNDEBUG, native OFF. dbfc4736b is #2731's head before its round-3 review fixes, which touch no timed path (create-time checks, docs, a named padding field in former padding); rebase-merge rewrites the commit either way (doppler#2735).
 
 <!-- async-dsss-pool:pool-bench:end -->
 

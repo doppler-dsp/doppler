@@ -324,9 +324,9 @@ over the second half of each scenario, per symbol.
 
 <!-- symsync:stamp:start -->
 
-| run                                                                                                                                                                               | when                        | machine                                                     | commit             | toolchain                                                             | command               |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- | ----------------------------------------------------------- | ------------------ | --------------------------------------------------------------------- | --------------------- |
-| `validate_timing_loop_noise --trace`, 108 scenarios of 29,000 or 30,000 or 59,000 or 60,000 symbols, one seed; and its sweep at `--sps` 2, 4, 8, 400,000 symbols by 6 seeds a row | 2026-11-25 20:15 UTC, 269 s | `omni-x7358h`: Intel(R) Core(TM) Ultra X7 358H (16 threads) | `47106df9e`, clean | GNU 15.2.0; glibc 2.43; build Release, flags -O3 -DNDEBUG, native OFF | `make symsync-record` |
+| run                                                                                                                                                                               | when                        | cpu                                          | commit             | toolchain                                                             | command               |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- | -------------------------------------------- | ------------------ | --------------------------------------------------------------------- | --------------------- |
+| `validate_timing_loop_noise --trace`, 108 scenarios of 29,000 or 30,000 or 59,000 or 60,000 symbols, one seed; and its sweep at `--sps` 2, 4, 8, 400,000 symbols by 6 seeds a row | 2026-11-25 20:15 UTC, 269 s | Intel(R) Core(TM) Ultra X7 358H (16 threads) | `47106df9e`, clean | GNU 15.2.0; glibc 2.43; build Release, flags -O3 -DNDEBUG, native OFF | `make symsync-record` |
 
 <!-- symsync:stamp:end -->
 

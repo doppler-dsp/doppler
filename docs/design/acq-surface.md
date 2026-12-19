@@ -598,9 +598,9 @@ draws from them. `make acq-surface-record` re-runs it and rewrites the tables:
 
 <!-- acq-surface:stamp:start -->
 
-| run                           | when                       | machine                                                          | commit             | toolchain                                                             | operating point                                           | command                   |
-| ----------------------------- | -------------------------- | ---------------------------------------------------------------- | ------------------ | --------------------------------------------------------------------- | --------------------------------------------------------- | ------------------------- |
-| `validate_acq_surface --emit` | 2026-10-21 21:17 UTC, 87 s | `swiftgo-ai9465`: AMD Ryzen AI 9 465 w/ Radeon 880M (20 threads) | `59cd886b2`, clean | GNU 14.2.0; glibc 2.41; build Release, flags -O3 -DNDEBUG, native OFF | $N = 2046$, $W = 5$ at $f_E = 3000$ Hz, $D = 90$, $I = 2$ | `make acq-surface-record` |
+| run                           | when                       | cpu                                            | commit             | toolchain                                                             | operating point                                           | command                   |
+| ----------------------------- | -------------------------- | ---------------------------------------------- | ------------------ | --------------------------------------------------------------------- | --------------------------------------------------------- | ------------------------- |
+| `validate_acq_surface --emit` | 2026-10-21 21:17 UTC, 87 s | AMD Ryzen AI 9 465 w/ Radeon 880M (20 threads) | `59cd886b2`, clean | GNU 14.2.0; glibc 2.41; build Release, flags -O3 -DNDEBUG, native OFF | $N = 2046$, $W = 5$ at $f_E = 3000$ Hz, $D = 90$, $I = 2$ | `make acq-surface-record` |
 
 <!-- acq-surface:stamp:end -->
 

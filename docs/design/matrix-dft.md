@@ -43,7 +43,7 @@ same directory.
 (checked by grep at the time of writing; the gate below re-checks it).
 
 **The isolation gate.** A rule without a gate is a wish, so the claim "the dft
-objects reference no pocketfft, pffft or `dp_fft` symbol and include none of
+objects reference no pocketfft, pffft or fft2d symbol (such as `dp_fft2d_execute_cf32`) and include none of
 their headers" is a check: `scripts/check_dft_isolation.py`, run as
 `make lint-dft-isolation`, in `lint` (in `GATES_DEPS`, so it runs on every PR).
 It scans `native/src/dft/**` and `native/inc/doppler/dft/**` (the shipped
@@ -210,17 +210,17 @@ come after the shared helper exists.
 **Until then `nthreads` is accepted and ignored.** `1`, `4` and `0` give the
 same bits and the same state blob (`test_nthreads_is_accepted_and_ignored` in C,
 `test_nthreads_does_not_change_the_result` in Python). Once threads land, `0`
-means every core (per `dp_threads_resolve`), so that test's `0` case will then
+means every core (per the shared resolver below), so that test's `0` case will then
 check that the threaded path matches the serial one, not that the argument is
 ignored; it must be rewritten at that point, not kept.
 
-- The helper is `dp_threads_resolve (int nthreads, size_t cap)` in
+- The helper is the shared thread-count resolver in
     `native/inc/doppler/dp_parallel.h`, landing on branch `fft-threads` (implementer).
     Its contract: `<= 0` means every core, capped at `cap` (the most workers that
     could ever get work), never below 1, and a result of 1 builds no pool. This
     object does **not** write a second resolver.
-- The first-stage rows partition over `dp_pool_t` once the helper is in:
-    `int nt = dp_threads_resolve (nthreads, rows); pool = nt > 1 ? dp_pool_create (nt) : NULL;`.
+- The first-stage rows partition over `dp_pool_t` once the helper is in: the
+    resolver applied to `nthreads` and `rows` gives a count `nt`, and a pool is built only when `nt > 1`.
 - Output is byte-identical at every thread count: each row is written by one
     worker and no reduction crosses rows.
 
@@ -282,7 +282,7 @@ The shipped header is the SSOT; this page states the same contract:
 
 - **Refusals.** Any refusal listed above returns `SIZE_MAX` and writes nothing.
 
-- `create` returns a pointer, as `dp_nms_create` does. `sign` is an `int` of `+1`
+- `create` returns a pointer, as the NMS object's create does. `sign` is an `int` of `+1`
     or `-1`. The out stride is contiguous (`R * C` cf32), so it is not a parameter.
 
 - `dp_dot_rows_f32` in `dp_simd.h`, one vector against `nrows` real rows:

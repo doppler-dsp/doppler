@@ -4,6 +4,9 @@ description: "who may call an object from which thread: kernels that release the
 
 # Threading — one instance per thread
 
+This page is about separate callers on separate threads. Splitting the
+work of one call across threads is [Worker threads](dp-parallel.md).
+
 ## What is released
 
 A method whose manifest declares `nogil = true` drops the GIL for its C

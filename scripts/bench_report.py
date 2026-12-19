@@ -391,8 +391,12 @@ def _ssh_config_names(path) -> set[str]:
     return keep
 
 
-def _tailscale_names() -> set[str]:
+def _tailscale_names(cmd: str = "tailscale") -> set[str]:
     """This node's and its peers' short tailnet names, if tailscale answers.
+
+    *cmd* is the tailscale command, injected so a test can name a binary that
+    does not exist and the source is then absent on any platform, without a
+    fake executable on PATH (which Windows cannot run).
 
     A missing binary, a stopped daemon, or output that is not JSON all mean
     the same thing here: the source contributes nothing.
@@ -402,7 +406,7 @@ def _tailscale_names() -> set[str]:
 
     try:
         run = subprocess.run(
-            ["tailscale", "status", "--json"],
+            [cmd, "status", "--json"],
             capture_output=True,
             text=True,
             timeout=5,
@@ -454,7 +458,9 @@ def tracked_components(repo) -> set[str]:
     return out
 
 
-def machine_names(home=None, repo=None) -> frozenset:
+def machine_names(
+    home=None, repo=None, tailscale_cmd="tailscale"
+) -> frozenset:
     """Every name this machine knows for itself and its neighbours.
 
     The set is derived at run time and never written to the repo, because a
@@ -502,7 +508,7 @@ def machine_names(home=None, repo=None) -> frozenset:
     raw: set[str] = {socket.gethostname()}
     if base is not None:
         raw |= _ssh_config_names(base / ".ssh" / "config")
-    raw |= _tailscale_names()
+    raw |= _tailscale_names(tailscale_cmd)
     public = tracked_components(root)
     return frozenset(
         n.lower()

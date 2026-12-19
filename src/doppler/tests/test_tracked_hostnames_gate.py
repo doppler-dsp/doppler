@@ -49,24 +49,27 @@ def _git(cwd: Path, *args: str) -> None:
 
 
 def _env(tmp_path: Path, config: str) -> dict[str, str]:
-    """A HOME with *config* as its ssh config, and a PATH holding git only.
+    """A HOME with *config* as its ssh config, and a PATH holding git's own
+    directory.
 
-    Both HOME and USERPROFILE are set. POSIX reads HOME; Windows reads
-    USERPROFILE, and a stripped environment that sets only one of them
-    leaves ``Path.home()`` with nothing to find on the other platform.
+    Both HOME and USERPROFILE are set: POSIX reads HOME, Windows reads
+    USERPROFILE. PATH is git's directory, not a symlink in a new one: a
+    symlink without ``.exe`` cannot run on Windows. Tailscale is not kept off
+    PATH; the run names a tailscale command that does not exist instead (see
+    :func:`_run`), so the source is absent wherever git lives. The rest of
+    the environment is kept from os.environ: SYSTEMROOT and PATHEXT are needed
+    by Windows processes, so only the three keys above change.
     """
     home = tmp_path / "home"
     (home / ".ssh").mkdir(parents=True)
     (home / ".ssh" / "config").write_text(config, encoding="utf-8")
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
     git = shutil.which("git")
     assert git is not None
-    os.symlink(git, bin_dir / "git")
     return {
+        **os.environ,
         "HOME": str(home),
         "USERPROFILE": str(home),
-        "PATH": str(bin_dir),
+        "PATH": os.path.dirname(git),
     }
 
 
@@ -98,6 +101,8 @@ def _run(
             str(repo),
             "--exempt",
             str(listing),
+            "--tailscale-cmd",
+            str(repo.parent / "no-tailscale"),
         ],
         capture_output=True,
         text=True,
@@ -200,7 +205,7 @@ def test_machine_names_survives_an_undeterminable_home(
         raise RuntimeError("Could not determine home directory.")
 
     monkeypatch.setattr(pathlib.Path, "home", staticmethod(no_home))
-    monkeypatch.setattr(br, "_tailscale_names", lambda: set())
+    monkeypatch.setattr(br, "_tailscale_names", lambda *_a: set())
     names = br.machine_names(repo=REPO)
     assert isinstance(names, frozenset)
     own = socket.gethostname().lower()

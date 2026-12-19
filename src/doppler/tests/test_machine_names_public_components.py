@@ -15,8 +15,6 @@ machine's own name to the set.
 from __future__ import annotations
 
 import importlib.util
-import os
-import shutil
 import subprocess
 import sys
 from typing import TYPE_CHECKING
@@ -73,49 +71,53 @@ def _home(tmp_path: Path) -> Path:
     return home
 
 
-def _path_git_only(tmp_path: Path, monkeypatch) -> None:
-    """A PATH holding only git, so the run cannot see tailscale."""
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
-    git = shutil.which("git")
-    assert git is not None
-    os.symlink(git, bin_dir / "git")
-    monkeypatch.setenv("PATH", str(bin_dir))
+def _no_tailscale(tmp_path: Path) -> str:
+    """A tailscale command that does not exist, so the source is absent.
+
+    Injected rather than faked: a stand-in executable on PATH cannot run on
+    Windows, and PATH is left alone so git still resolves.
+    """
+    return str(tmp_path / "no-tailscale")
 
 
 def test_an_alias_that_is_a_tracked_directory_is_not_a_machine_name(
-    tmp_path: Path, monkeypatch
+    tmp_path: Path,
 ) -> None:
     """The not-flagged case: the repository publishes ALIAS as a directory,
     so the same alias is public and is dropped from the set."""
     br = _load()
-    _path_git_only(tmp_path, monkeypatch)
     repo = _repo(tmp_path, [f"{ALIAS}/readme.md"])
-    names = br.machine_names(home=_home(tmp_path), repo=repo)
+    names = br.machine_names(
+        home=_home(tmp_path), repo=repo, tailscale_cmd=_no_tailscale(tmp_path)
+    )
     assert ALIAS not in names
 
 
 def test_the_same_alias_with_no_such_path_is_flagged(
-    tmp_path: Path, monkeypatch
+    tmp_path: Path,
 ) -> None:
     """The flagged case: the identical ssh config, and no tracked path named
     ALIAS. The alias is in the set, so a file that names it is refused."""
     br = _load()
-    _path_git_only(tmp_path, monkeypatch)
     repo = _repo(tmp_path, ["unrelated/readme.md"])
-    names = br.machine_names(home=_home(tmp_path), repo=repo)
+    names = br.machine_names(
+        home=_home(tmp_path), repo=repo, tailscale_cmd=_no_tailscale(tmp_path)
+    )
     assert ALIAS in names
 
 
 def test_when_git_cannot_answer_nothing_is_dropped(
-    tmp_path: Path, monkeypatch
+    tmp_path: Path,
 ) -> None:
     """Fail closed: a directory that is not a repository yields no path
     components, so every candidate stays. A failed lookup must not quietly
     remove a name from the gate."""
     br = _load()
-    _path_git_only(tmp_path, monkeypatch)
     not_a_repo = tmp_path / "plain"
     not_a_repo.mkdir()
-    names = br.machine_names(home=_home(tmp_path), repo=not_a_repo)
+    names = br.machine_names(
+        home=_home(tmp_path),
+        repo=not_a_repo,
+        tailscale_cmd=_no_tailscale(tmp_path),
+    )
     assert ALIAS in names

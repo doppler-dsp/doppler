@@ -68,23 +68,34 @@ def _branch(tmp_path: Path, body: str) -> Path:
 
 
 def _run(repo: Path, home: Path, *extra: str) -> subprocess.CompletedProcess:
-    """Run the script with a HOME of its own and a PATH that holds only git.
+    """Run the script with a HOME of its own and a PATH that holds git's own
+    directory.
 
-    The PATH matters: this machine runs tailscale, and ``tailscale status``
-    reports this node by its own name. Without the restriction the local
-    hostname would be refused through tailscale, and a test of the socket
-    source would pass with that source removed.
+    HOME and USERPROFILE both point at the temporary home (POSIX reads HOME,
+    Windows reads USERPROFILE). Tailscale is kept out by naming a command that
+    does not exist: ``tailscale status`` reports this node by its own name, so
+    without that the local hostname would be refused through tailscale and a
+    test of the socket source would pass with that source removed.
     """
-    bin_dir = home.parent / "bin"
-    bin_dir.mkdir(exist_ok=True)
     git = shutil.which("git")
     assert git is not None, "git is needed to run the script"
-    link = bin_dir / "git"
-    if not link.exists():
-        link.symlink_to(git)
-    env = {**os.environ, "HOME": str(home), "PATH": str(bin_dir)}
+    env = {
+        **os.environ,
+        "HOME": str(home),
+        "USERPROFILE": str(home),
+        "PATH": os.path.dirname(git),
+    }
+    no_tailscale = str(home.parent / "no-tailscale")
     return subprocess.run(
-        [sys.executable, str(SCRIPT), "--repo", str(repo), *extra],
+        [
+            sys.executable,
+            str(SCRIPT),
+            "--repo",
+            str(repo),
+            "--tailscale-cmd",
+            no_tailscale,
+            *extra,
+        ],
         capture_output=True,
         text=True,
         env=env,

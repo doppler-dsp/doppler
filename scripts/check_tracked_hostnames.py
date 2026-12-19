@@ -155,8 +155,14 @@ def main(argv: list[str] | None = None) -> int:
         default=EXEMPT,
         help="the shrink-only list of paths (default: the repository's)",
     )
+    ap.add_argument(
+        "--tailscale-cmd",
+        default="tailscale",
+        help="the tailscale command to ask for peer names; a test names a "
+        "binary that does not exist, so the source is absent",
+    )
     a = ap.parse_args(argv)
-    names = br.machine_names(repo=a.repo)
+    names = br.machine_names(repo=a.repo, tailscale_cmd=a.tailscale_cmd)
     return check(a.repo, a.exempt, names)
 
 

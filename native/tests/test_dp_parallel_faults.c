@@ -26,11 +26,25 @@ static int        create_limit = INT_MAX; /* creates allowed to succeed */
 #define dp_thread_join(t)                                                     \
   (atomic_fetch_add (&joined_n, 1), (dp_thread_join)(t))
 
+/* The pool signals two condition variables; only `wake` starts a helper, so
+   the macros look at which one they were handed. */
+static atomic_int wake_signals;    /* helpers signaled to start   */
+static atomic_int wake_broadcasts; /* every helper woken at once  */
+
+#define dp_cond_signal(c)                                                     \
+  (atomic_fetch_add (&wake_signals, strstr (#c, "wake") != NULL),             \
+   (dp_cond_signal)(c))
+#define dp_cond_broadcast(c)                                                  \
+  (atomic_fetch_add (&wake_broadcasts, strstr (#c, "wake") != NULL),          \
+   (dp_cond_broadcast)(c))
+
 #include "doppler/dp_parallel.h"
 
 static void
 counters_reset (void)
 {
+  atomic_store (&wake_signals, 0);
+  atomic_store (&wake_broadcasts, 0);
   atomic_store (&granted, 0);
   atomic_store (&joined_n, 0);
   create_limit = INT_MAX;
@@ -262,6 +276,31 @@ test_pool (void)
   counters_reset ();
 }
 
+/* A run signals min(n - 1, helpers) helpers and never all of them. Counted
+   at the call: a broadcast would leave every result right, because a helper
+   with no slot parks again, and only the cost would show it. */
+static void
+test_wakes_only_what_it_can_use (void)
+{
+  static const size_t ns[] = { 1, 2, 3, 5, 8, 12, 40 };
+  dp_pool_t          *p    = dp_pool_create (8);
+  const int           h    = dp_pool_threads (p) - 1;
+  for (size_t k = 0; k < sizeof ns / sizeof *ns; k++)
+    {
+      rec_t r;
+      memset (&r, 0, sizeof r);
+      counters_reset ();
+      dp_pool_run (p, ns[k], rec_body, &r);
+      const int use = (size_t)h < ns[k] - 1 ? h : (int)(ns[k] - 1);
+      DP_CHECK (once_each (&r, ns[k]));
+      DP_CHECK_MSG (atomic_load (&wake_signals) == use,
+                    "a run signals min(n - 1, helpers) helpers");
+      DP_CHECK_MSG (atomic_load (&wake_broadcasts) == 0,
+                    "a run never wakes every helper");
+    }
+  dp_pool_destroy (p);
+}
+
 /* Four bodies that wait for each other finish only with four threads inside
    at once, and one of the four is the caller. */
 static void
@@ -317,6 +356,7 @@ main (void)
   test_resolve ();
   test_parallel_for ();
   test_pool ();
+  test_wakes_only_what_it_can_use ();
   test_caller_is_a_worker ();
   DP_TEST_END ("test_dp_parallel_faults");
 }

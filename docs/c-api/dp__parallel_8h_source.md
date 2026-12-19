@@ -100,8 +100,8 @@ dp_parallel_for (size_t n, void (*body) (size_t, void *), void *ctx,
  * index to exactly one worker, bit-identical to the serial loop, the caller
  * draining alongside its helpers, always completing the range -- over
  * helpers created once at dp_pool_create() and parked on a condition
- * variable between runs. A run costs one broadcast and one join-by-counter,
- * not nthreads thread creations.
+ * variable between runs. A run costs one wake per helper it can use, not a
+ * thread creation.
  *
  * A pool of one thread has no helpers and runs everything on the caller; a
  * NULL pool behaves the same, so a component can carry an optional pool and
@@ -116,26 +116,27 @@ struct dp_pool
   dp_thread_t      *th; 
   int             helpers; 
   int             stop;    
-  unsigned long   gen;  
-  int             busy; 
+  unsigned long   gen;
+  int             want;
+  int             joined; 
+  int             busy;   
   dp_pf_shared_t  work; 
 };
 
 DP_THREAD_FN (dp_pool_worker, arg)
 {
-  dp_pool_t    *p   = (dp_pool_t *)arg;
-  unsigned long seen = 0;
+  dp_pool_t *p = (dp_pool_t *)arg;
   for (;;)
     {
       dp_mutex_lock (&p->mu);
-      while (!p->stop && p->gen == seen)
+      while (!p->stop && p->joined >= p->want)
         dp_cond_wait (&p->wake, &p->mu);
       if (p->stop)
         {
           dp_mutex_unlock (&p->mu);
           DP_THREAD_RETURN;
         }
-      seen = p->gen;
+      p->joined++;
       dp_mutex_unlock (&p->mu);
       dp_pf_worker (&p->work); /* drain the cursor alongside the caller */
       dp_mutex_lock (&p->mu);
@@ -191,9 +192,12 @@ dp_pool_run (dp_pool_t *p, size_t n, void (*body) (size_t, void *),
   p->work.body = body;
   p->work.ctx  = ctx;
   atomic_store (&p->work.next, (size_t)0);
-  p->busy = p->helpers;
+  p->want   = (size_t)p->helpers < n - 1 ? p->helpers : (int)(n - 1);
+  p->joined = 0;
+  p->busy   = p->want;
   p->gen++;
-  dp_cond_broadcast (&p->wake);
+  for (int k = 0; k < p->want; k++)
+    dp_cond_signal (&p->wake);
   dp_mutex_unlock (&p->mu);
   dp_pf_worker (&p->work); /* the caller drains alongside the helpers */
   dp_mutex_lock (&p->mu);

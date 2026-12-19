@@ -180,7 +180,7 @@ DP_THREAD_FN (
 
 
 
-A pool helper's thread body: park on `wake` until dp\_pool\_run() bumps `gen` or dp\_pool\_destroy() sets `stop`, drain the run's cursor with dp\_pf\_worker(), decrement `busy` (signaling `done` at zero), repeat. Returns only on `stop`. 
+A pool helper's thread body: park on `wake` until a run has a slot free (`joined` &lt; `want`) or dp\_pool\_destroy() sets `stop`; take the slot, drain the run's cursor with dp\_pf\_worker(), decrement `busy` (signaling `done` at zero), repeat. A helper woken when every slot is taken (a spurious wake, or a signal another helper answered first) parks again without touching `busy`; one that finds a slot still free after draining takes it too, which costs it no wake. The slot count alone separates runs: between runs `joined` equals `want`, and dp\_pool\_run() resets `joined` to 0 under the mutex, so a helper never compares `gen`. Returns only on `stop`. 
 
 
         
@@ -306,6 +306,9 @@ static inline void dp_pool_run (
 
 
 Returns once all n have completed; dp\_parallel\_for()'s contract exactly. A NULL pool, a pool with no helpers, or n == 1 runs serially on the caller. Not reentrant: one run at a time, from one thread.
+
+
+A run uses at most min(n - 1, helpers) helpers besides the caller, and wakes only those: each is signaled once, and the rest stay parked, so a run of two items on a pool of every core costs one wake, not one per helper. A helper that was not yet parked takes a slot by seeing it free under the mutex, without a signal.
 
 
 

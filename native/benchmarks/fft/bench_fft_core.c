@@ -525,6 +525,35 @@ bench_many (jm_bench_t *b)
     free (surf);
   }
 
+  /* The same band at the matrix DFT's refinement shape: a 128 x 256
+     section padded to 256 x 512, row FFTs then 17 columns. It sits beside
+     dft_matrix's execute[128x256,...] rows, the comparison the matrix DFT
+     guide's choice is drawn from. */
+  {
+    const size_t    NS = 128, NF = 256, PF = 512, PS = 256, BAND = 17;
+    float _Complex *cap  = malloc (NS * NF * sizeof *cap);
+    float _Complex *spec = malloc (NS * PF * sizeof *spec);
+    float _Complex *surf = malloc (BAND * PS * sizeof *surf);
+    for (size_t i = 0; i < NS * NF; i++)
+      cap[i] = (float)(i % 61) - 30.0f + I * (float)(i % 53);
+    dp_fft_state_t *ff = dp_fft_create (PF, FFT_FORWARD, 1);
+    dp_fft_state_t *fs = dp_fft_create (PS, FFT_FORWARD, 1);
+    MANY_TIME (t[6], {
+      dp_fft_execute_many_cf32 (ff, cap, NF, NS, 1, (ptrdiff_t)NF, NULL, spec,
+                                1, (ptrdiff_t)PF, NS * PF);
+      dp_fft_execute_many_cf32 (fs, spec + PF / 2 - BAND / 2, NS, BAND,
+                                (ptrdiff_t)PF, 1, NULL, surf, 1, (ptrdiff_t)PS,
+                                BAND * PS);
+    });
+    dp_bench_record (b, "many_refine_band17[128x256]", t[6], MANY_IT,
+                     BAND * PS, "bin");
+    dp_fft_destroy (ff);
+    dp_fft_destroy (fs);
+    free (cap);
+    free (spec);
+    free (surf);
+  }
+
   /* the gather width, at lengths either side of the cache boundary: 512
      columns of a len-n grid, every width from 1 to 64; the table prints
      after the rows, so the rows' own lines do not interleave with it */

@@ -2120,6 +2120,12 @@ unit = "bin"
 definition = "The same 64 x 800 capture zero-padded to 128 x 1,024, with only the 17 columns around a peak transformed after the rows; one bin per output cell of the 128 x 17 band."
 samples = 1
 
+["c:fft::many_refine_band17[128x256]"]
+name = "Matrix DFT refinement shape, a 17-column FFT band"
+unit = "bin"
+definition = "A 128 x 256 section zero-padded to 256 x 512: 128 row FFTs of 512, then only the 17 columns around the centre transformed (256 points each), through dp_fft_execute_many_cf32; one bin per output cell of the 256 x 17 band. The FFT route beside dft_matrix's execute[128x256] rows."
+samples = 1
+
 ["c:fft::many_cols_gather1[n=256]"]
 name = "FFT of 512 columns of length 256, 1 gathered at a time"
 unit = "bin"
@@ -3329,5 +3335,26 @@ count = 1
 name = "Matrix DFT execute, 64 x 800 window of a 1024-wide array"
 unit = "call"
 definition = "One execute of the matrix DFT on a 64 by 800 window of an array whose rows are 1024 samples apart, returning 17 by 17 bins. Same work as the contiguous row; the stride costs only the addressing. Per call."
+domain = "call"
+count = 1
+
+["c:dft_matrix::execute[128x256,R=8,C=8]"]
+name = "Matrix DFT execute, 128 x 256 section, 8 x 8 bins"
+unit = "call"
+definition = "One execute of the matrix DFT on a contiguous 128 by 256 section, returning 8 by 8 bins at a quarter-bin spacing; stage order from the cost formula. A refinement around a coarse peak, at a count the guide's choice against the FFT band turns on. Per call."
+domain = "call"
+count = 1
+
+["c:dft_matrix::execute[128x256,R=32,C=32]"]
+name = "Matrix DFT execute, 128 x 256 section, 32 x 32 bins"
+unit = "call"
+definition = "One execute of the matrix DFT on a contiguous 128 by 256 section, returning 32 by 32 bins at a quarter-bin spacing; stage order from the cost formula. A refinement around a coarse peak, at a count the guide's choice against the FFT band turns on. Per call."
+domain = "call"
+count = 1
+
+["c:dft_matrix::execute[128x256,R=64,C=64]"]
+name = "Matrix DFT execute, 128 x 256 section, 64 x 64 bins"
+unit = "call"
+definition = "One execute of the matrix DFT on a contiguous 128 by 256 section, returning 64 by 64 bins at a quarter-bin spacing; stage order from the cost formula. A refinement around a coarse peak, at a count the guide's choice against the FFT band turns on. Per call."
 domain = "call"
 count = 1

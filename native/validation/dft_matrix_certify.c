@@ -26,8 +26,13 @@
  * sees; the full run covers more geometries.
  *
  * `--max-side=N` skips every geometry whose Ly or Lx exceeds N, and the
- * environment block records N (0: no cap). The aarch64 sweep runs with
- * `--max-side=512`: its 1024 x 1024 units take hours each.
+ * environment block records N (0: no cap). The committed sweeps run with
+ * `--max-side=512` (record.py's MAX_SIDE): a 1024 x 1024 unit takes hours on
+ * aarch64.
+ *
+ * `--grid` measures nothing: it prints the geometry block's column names and
+ * the key of every case the same flags would measure, and the report checks
+ * each committed sweep against them.
  *
  * `--case-timeout=S` ends the run with status 3, naming the geometry case on
  * stderr, when one case takes longer than S seconds (default 1800; 0
@@ -280,6 +285,53 @@ axis (double fc, double df, size_t count)
 /* ── §1 geometry: measured error over the bound, both orders ───────────────
  */
 
+/** The geometry block's column names: its header, and what `--grid` prints
+ * as the columns a committed sweep must carry. One declaration for both. */
+static const char GEOM_COLUMNS[]
+    = "ly,lx,R,C,centre,order,formula_x_first,max_err,bound,ratio,bad_bins,"
+      "auto_equals_formula,peak,rms_err,rms_out";
+
+/** The order labels of the geometry block, in the order it prints them. */
+static const char *const GEOM_ORDERS[3] = { "y", "x", "auto" };
+
+/**
+ * @brief The cases and columns the geometry block would emit, unmeasured.
+ *
+ * `--grid` prints two blocks and nothing else: `geometry_columns`, one row
+ * per column name of the geometry block, and `geometry_cases`, the key
+ * (`ly,lx,R,C,centre,order`) of every row the same flags would measure,
+ * `--max-side` and `--check` included. The report compares each committed
+ * sweep against them, so a sweep recorded before the grid or the columns
+ * changed is refused rather than rendered (see validate.py,
+ * record_coverage).
+ */
+static void
+grid (void)
+{
+  const struct geom *gs = g_check ? GEOM_CHECK : GEOM_FULL;
+  const size_t       ng = g_check ? sizeof GEOM_CHECK / sizeof *GEOM_CHECK
+                                  : sizeof GEOM_FULL / sizeof *GEOM_FULL;
+  const struct bins *bs = g_check ? BINS_CHECK : BINS_FULL;
+  const size_t       nb = g_check ? sizeof BINS_CHECK / sizeof *BINS_CHECK
+                                  : sizeof BINS_FULL / sizeof *BINS_FULL;
+
+  printf ("# geometry_columns\nname\n");
+  for (const char *c = GEOM_COLUMNS; *c != '\0';)
+    {
+      const size_t len = strcspn (c, ",");
+      printf ("%.*s\n", (int)len, c);
+      c += len + (c[len] == ',');
+    }
+  printf ("\n# geometry_cases\nly,lx,R,C,centre,order\n");
+  for (size_t gi = 0; gi < ng; gi++)
+    if (!over_cap (gs[gi].ly, gs[gi].lx))
+      for (size_t bi = 0; bi < nb; bi++)
+        for (size_t ci = 0; ci < sizeof CENTRES / sizeof *CENTRES; ci++)
+          for (int k = 0; k < 3; k++)
+            printf ("%zu,%zu,%zu,%zu,%s,%s\n", gs[gi].ly, gs[gi].lx, bs[bi].r,
+                    bs[bi].c, CENTRES[ci].name, GEOM_ORDERS[k]);
+}
+
 /**
  * @brief Measured error and the bound, for every (geometry, bins, centres,
  * order). Each row is one such case; `ratio` is measured over bound, and
@@ -296,8 +348,7 @@ geometry (void)
                                   : sizeof BINS_FULL / sizeof *BINS_FULL;
 
   printf ("# geometry\n");
-  printf ("ly,lx,R,C,centre,order,formula_x_first,max_err,bound,ratio,bad_"
-          "bins,auto_equals_formula,peak,rms_err,rms_out\n");
+  printf ("%s\n", GEOM_COLUMNS);
   uint32_t seed = 1000u;
   for (size_t gi = 0; gi < ng; gi++)
     if (!over_cap (gs[gi].ly, gs[gi].lx))
@@ -341,8 +392,8 @@ geometry (void)
                 printf ("# ERROR create failed at %zux%zu\n", ly, lx);
                 exit (1);
               }
-            const char *names[3] = { "y", "x", "auto" };
-            const int   ords[3]  = { 0, 1, -1 };
+            const char *const *names   = GEOM_ORDERS;
+            const int          ords[3] = { 0, 1, -1 };
             for (int k = 0; k < 3; k++)
               {
                 float _Complex *out = (k == 1) ? yx : (k == 0) ? yy : ya;
@@ -948,13 +999,15 @@ static const char *g_commit    = "unknown";
 int
 main (int argc, char **argv)
 {
-  int emit = 0;
+  int emit = 0, list_grid = 0;
   for (int i = 1; i < argc; i++)
     {
       if (strcmp (argv[i], "--check") == 0)
         g_check = 1;
       else if (strcmp (argv[i], "--emit") == 0)
         emit = 1;
+      else if (strcmp (argv[i], "--grid") == 0)
+        list_grid = 1;
       else if (strncmp (argv[i], "--cpu-model=", 12) == 0)
         g_cpu_model = argv[i] + 12;
       else if (strncmp (argv[i], "--commit=", 9) == 0)
@@ -966,12 +1019,17 @@ main (int argc, char **argv)
       else
         {
           fprintf (stderr,
-                   "usage: %s [--check] [--emit] "
+                   "usage: %s [--check] [--emit | --grid] "
                    "[--cpu-model=STR] [--commit=STR] [--case-timeout=S] "
                    "[--max-side=N]\n",
                    argv[0]);
           return 2;
         }
+    }
+  if (list_grid)
+    {
+      grid ();
+      return 0;
     }
   if (!emit)
     {

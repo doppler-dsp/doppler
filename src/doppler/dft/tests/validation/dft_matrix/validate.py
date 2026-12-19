@@ -46,6 +46,7 @@ import math
 import sys
 from pathlib import Path
 
+from doppler.dft.tests.validation.dft_matrix.record import MAX_SIDE
 from doppler.tests._repo import build_dir, exe, repo_root
 from doppler.tests._validation_common import (
     Report,
@@ -542,6 +543,139 @@ def _blocks(path: Path) -> dict[str, list[dict[str, str]]]:
     )
 
 
+#: The fields of a geometry row that name its case; the rest are measured.
+CASE_KEY = ("ly", "lx", "R", "C", "centre", "order")
+
+
+def _raw_geometry(text: str) -> tuple[list[str], list[tuple[str, ...]]]:
+    """A sweep's geometry header and the case key of each row, read loosely.
+
+    Not `parse_blocks`: that reader refuses a row whose field count differs
+    from its header, and a sweep recorded under an older header is exactly
+    what the coverage check must describe, not crash on. Only the first six
+    fields of a row are its key, and they have kept their places.
+
+    >>> head, rows = _raw_geometry(
+    ...     "# x\na\n1\n\n# geometry\nly,lx,R,C,centre,order,m\n"
+    ...     "6,1,9,2,off,y,0.1\n\n# phase\ns\n"
+    ... )
+    >>> len(head), rows
+    (7, [('6', '1', '9', '2', 'off', 'y')])
+    """
+    lines = text.split("# geometry\n", 1)[1].splitlines()
+    rows = []
+    for line in lines[1:]:
+        if not line or line.startswith("#"):
+            break
+        rows.append(tuple(line.split(",")[: len(CASE_KEY)]))
+    return lines[0].split(","), rows
+
+
+def _key(row: dict) -> tuple[str, ...]:
+    """A harness row's case key as strings: a numeric field read as 6.0
+    becomes ``"6"``, so a live row and a committed one compare alike."""
+    return tuple(
+        str(int(row[k])) if isinstance(row[k], float) else str(row[k])
+        for k in CASE_KEY
+    )
+
+
+def record_coverage() -> dict[str, dict]:
+    """Whether each committed sweep covers the harness's grid of today.
+
+    The harness, run with ``--grid --max-side=MAX_SIDE`` (the cap
+    record.py records under), lists the geometry block's columns and every
+    case key a full sweep measures. A committed sweep covers the grid when
+    its geometry header is exactly those columns and its rows are exactly
+    those cases. Without this a sweep recorded before the grid or the bound
+    changed renders as the record: the identity limit asks only that a
+    sweep name its commit, not that the commit be today's harness.
+
+    Returns
+    -------
+    dict
+        Per file name: ``rows`` and ``columns`` (its counts), ``missing``
+        and ``extra`` (cases), ``columns_ok`` and ``ok``; and under the key
+        ``""`` the grid itself, ``cases`` and ``columns``.
+    """
+    grid = harness_blocks(
+        HARNESS,
+        "dp_dft_matrix",
+        ROOT,
+        args=("--grid", f"--max-side={MAX_SIDE}"),
+    )
+    columns = [str(r["name"]) for r in grid["geometry_columns"]]
+    cases = {_key(r) for r in grid["geometry_cases"]}
+    out: dict[str, dict] = {"": {"cases": len(cases), "columns": columns}}
+    for _, name in MACHINES:
+        header, rows = _raw_geometry((DATA / name).read_text(encoding="utf-8"))
+        have = set(rows)
+        columns_ok = header == columns
+        out[name] = {
+            "rows": len(rows),
+            "columns": len(header),
+            "missing": len(cases - have),
+            "extra": len(have - cases) + (len(rows) - len(have)),
+            "columns_ok": columns_ok,
+            "ok": columns_ok and have == cases and len(rows) == len(have),
+        }
+    return out
+
+
+def section_record_coverage() -> bool:
+    """The committed sweeps against the harness's grid: one limit.
+
+    Returns whether every sweep covers it. When one does not, the sections
+    that read the committed sweeps are not rendered, because what they would
+    quote is a record of a harness that no longer exists.
+    """
+    cov = record_coverage()
+    grid = cov.pop("")
+    R.md("### 1.0 The committed sweeps cover today's harness")
+    R.md()
+    R.md(
+        f"The harness's full grid at `--max-side={MAX_SIDE}` is "
+        f"{grid['cases']} cases with {len(grid['columns'])} geometry "
+        f"columns (`validate_dft_matrix_certify --grid`). Each committed "
+        f"sweep must be exactly that grid under exactly those columns."
+    )
+    R.md()
+    R.table(
+        ["sweep", "rows", "columns", "missing cases", "extra cases", "covers"],
+        [
+            [
+                name,
+                str(c["rows"]),
+                str(c["columns"]),
+                str(c["missing"]),
+                str(c["extra"]),
+                "yes" if c["ok"] else "**no**",
+            ]
+            for name, c in cov.items()
+        ],
+    )
+    R.md()
+    ok = all(c["ok"] for c in cov.values())
+    R.limit(
+        ok,
+        f"every committed full sweep covers the harness's current grid: "
+        f"{grid['cases']} cases and {len(grid['columns'])} columns, no case "
+        f"missing or extra",
+        by="geometry block of data/*-full.csv against the harness's --grid",
+        red="the sweeps committed before the bound's correction: 378 rows "
+        "under 12 columns each -> this limit red",
+    )
+    R.md()
+    if not ok:
+        R.md(
+            "The committed sweeps do not cover today's harness, so the "
+            "sections that quote them are not rendered. Re-record them with "
+            "`record.py` (see its docstring)."
+        )
+        R.md()
+    return ok
+
+
 def section_where_measured(B: dict) -> None:
     """The cross-configuration claim, measured on each machine type.
 
@@ -796,6 +930,8 @@ def build(write: bool = True) -> Report:
     B = characterise()
     R.md("## 1. Characterisation")
     R.md()
+    if not section_record_coverage():
+        return R
     section_geometry(B)
     section_control(B)
     section_phase(B)

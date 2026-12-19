@@ -83,7 +83,7 @@ Here are the classes, structs, unions and interfaces with brief descriptions:
 * **struct** [**dp\_f32\_to\_uq15\_state\_t**](structdp__f32__to__uq15__state__t.md) _F32ToUQ15 state._     
 * **struct** [**dp\_farrow\_state\_t**](structdp__farrow__state__t.md) _Farrow interpolator state (4-tap delay line + order)._     
 * **struct** [**dp\_fft2d\_state\_t**](structdp__fft2d__state__t.md) _2-D FFT engine state: a row and a column 1-D engine plus scratch._     
-* **struct** [**dp\_fft\_state\_t**](structdp__fft__state__t.md) _FFT engine state: two fixed-length pocketfft plans (CF64, CF32) plus a lazily allocated truncation scratch._     
+* **struct** [**dp\_fft\_state**](structdp__fft__state.md) _FFT engine state: two fixed-length pocketfft plans (CF64, CF32) plus a lazily allocated truncation scratch._     
 * **struct** [**dp\_fir\_state\_t**](structdp__fir__state__t.md) _Direct-form FIR filter state (opaque to callers; use the API)._     
 * **struct** [**dp\_frame\_meter\_state\_t**](structdp__frame__meter__state__t.md) _Frame-outcome accumulator. Allocate with_ [_**dp\_frame\_meter\_create()**_](frame__meter__core_8h.md#function-dp_frame_meter_create) _._    
 * **struct** [**dp\_frame\_state\_t**](structdp__frame__state__t.md) _Frame state._     

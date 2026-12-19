@@ -84,6 +84,11 @@ name = "sign"
 type = "int"
 field = true
 
+[[fft.properties]]
+name = "threads"
+type = "int"
+field = true
+
 # execute_ci16/execute_ci8 take interleaved int16/int8 I/Q, a shape the
 # manifest cannot declare (gh-428). Their C is hand-written in
 # native/src/spectral/spectral_ext_fft_extra.c, which jm includes and never
@@ -161,7 +166,9 @@ of the sequence, weighted exactly and padded (``u = 2**-24``), ``B(n)`` from
 the length's factors (``B(1024) = 56``, ``B(2046) = 98``; the formula is in
 ``fft_core.h``). ``B`` is a guarantee, not an estimate: typically 1 to 4
 ``u sum|x w|`` is measured. The last bits may differ between batch sizes,
-platforms and releases.
+platforms and releases, never between thread counts: an instance made with
+``nthreads`` workers splits the batch by whole sequences and gives the bytes
+one worker gives.
 
 Parameters
 ----------

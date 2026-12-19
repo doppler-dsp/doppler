@@ -27,7 +27,6 @@ grid (dp_fft2d_state_t *state, double _Complex **buf)
 dp_fft2d_state_t *
 dp_fft2d_create (size_t ny, size_t nx, int sign, int nthreads)
 {
-  (void)nthreads;
   /* The grid is ny * nx CF64 elements; refuse a shape whose grid cannot
      be addressed before building anything for it. */
   size_t cells, bytes;
@@ -37,16 +36,22 @@ dp_fft2d_create (size_t ny, size_t nx, int sign, int nthreads)
   dp_fft2d_state_t *state = calloc (1, sizeof (*state));
   if (!state)
     return NULL;
-  state->row = dp_fft_create (nx, sign, 1);
-  state->col = dp_fft_create (ny, sign, 1);
+  /* Both passes are batches (ny rows, then nx columns), so the workers
+     live in the two 1-D engines; a pass too small to split runs on the
+     caller (dp_fft_create()). */
+  state->row = dp_fft_create (nx, sign, nthreads);
+  state->col = dp_fft_create (ny, sign, nthreads);
   if (!state->row || !state->col)
     {
       dp_fft2d_destroy (state);
       return NULL;
     }
-  state->ny   = ny;
-  state->nx   = nx;
-  state->sign = sign;
+  state->threads = state->row->threads < state->col->threads
+                       ? state->row->threads
+                       : state->col->threads;
+  state->ny      = ny;
+  state->nx      = nx;
+  state->sign    = sign;
   return state;
 }
 

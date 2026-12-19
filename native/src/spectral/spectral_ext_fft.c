@@ -950,12 +950,29 @@ FFT_getprop_sign (FFTObject *self, void *Py_UNUSED (closure))
     }
   return PyLong_FromLong ((long)self->handle->sign);
 }
+static PyObject *
+FFT_getprop_threads (FFTObject *self, void *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyLong_FromLong ((long)self->handle->threads);
+}
 
-static PyGetSetDef FFT_getset[] = { { "n", (getter)FFT_getprop_n, NULL,
-                                      "Transform length (samples).\n", NULL },
-                                    { "sign", (getter)FFT_getprop_sign, NULL,
-                                      "-1 forward, +1 inverse.\n", NULL },
-                                    { NULL, NULL, NULL, NULL, NULL } };
+static PyGetSetDef FFT_getset[]
+    = { { "n", (getter)FFT_getprop_n, NULL, "Transform length (samples).\n",
+          NULL },
+        { "sign", (getter)FFT_getprop_sign, NULL, "-1 forward, +1 inverse.\n",
+          NULL },
+        { "threads", (getter)FFT_getprop_threads, NULL,
+          "Workers dp_fft_execute_many_cf32() / _cf64() can split a batch "
+          "across, the calling thread included: nthreads as granted at "
+          "create.  Fewer than asked only when a worker's plans could not be "
+          "built; 1 means every call runs on the caller.\n",
+          NULL },
+        { NULL, NULL, NULL, NULL, NULL } };
 
 static PyObject *
 FFTObj_destroy (FFTObject *self, PyObject *Py_UNUSED (ignored))
@@ -1278,7 +1295,11 @@ static PyMethodDef FFTObj_methods[] = {
     "4\n"
     "``u sum|x w|`` is measured. The last bits may differ between batch "
     "sizes,\n"
-    "platforms and releases.\n"
+    "platforms and releases, never between thread counts: an instance made "
+    "with\n"
+    "``nthreads`` workers splits the batch by whole sequences and gives the "
+    "bytes\n"
+    "one worker gives.\n"
     "\n"
     "Parameters\n"
     "----------\n"
@@ -1414,14 +1435,6 @@ static PyTypeObject FFTObjType = {
     "CF32 — so execute calls carry no plan-setup overhead. The same instance "
     "may\n"
     "be called repeatedly for independent input vectors of the same length.\n"
-    "nthreads is accepted for API parity but is ignored; pocketfft plans are\n"
-    "single-threaded. Threads: the execute calls release the Python GIL, so\n"
-    "independent instances run in parallel from Python threads. One instance "
-    "is\n"
-    "NOT safe to share between threads: two concurrent calls on it race on "
-    "its\n"
-    "plan and scratch. Use one instance per thread (just-makeit#3073 tracks\n"
-    "refusing a concurrent call instead).\n"
     "\n"
     "Parameters\n"
     "----------\n"
@@ -1430,15 +1443,19 @@ static PyTypeObject FFTObjType = {
     "sign : int, default -1\n"
     "    -1 for the forward DFT, +1 for the inverse DFT.\n"
     "nthreads : int, default 1\n"
-    "    Accepted for API compatibility; ignored.\n"
+    "    Workers for a batched call, the caller included: 1 (the default) is\n"
+    "    serial, <= 0 every usable processor. A worker whose plans cannot be\n"
+    "    built is dropped, never a failed create; threads says how many "
+    "there\n"
+    "    are.\n"
     "\n"
     "Examples\n"
     "--------\n"
     ">>> from doppler.spectral import FFT\n"
     ">>> import numpy as np\n"
     ">>> fft = FFT(n=4, sign=-1, nthreads=1)\n"
-    ">>> fft.n, fft.sign\n"
-    "(4, -1)\n"
+    ">>> fft.n, fft.sign, fft.threads\n"
+    "(4, -1, 1)\n"
     ">>> x = np.array([1, 0, 0, 0], dtype=np.complex64)\n"
     ">>> fft.execute_cf32(x).tolist()\n"
     "[(1+0j), (1+0j), (1+0j), (1+0j)]\n",

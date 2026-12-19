@@ -45,7 +45,7 @@ _Ofdm state: the layout (configuration) and the position in it (state)._ [More..
 |  uint32\_t | [**n\_plans**](#variable-n_plans)  <br> |
 |  uint32\_t | [**n\_runs**](#variable-n_runs)  <br> |
 |  uint32\_t \* | [**plan\_of**](#variable-plan_of)  <br> |
-|  [**dp\_fft\_state\_t**](structdp__fft__state__t.md) \*\* | [**plans**](#variable-plans)  <br> |
+|  [**dp\_fft\_state\_t**](fft__core_8h.md#typedef-dp_fft_state_t) \*\* | [**plans**](#variable-plans)  <br> |
 |  uint32\_t | [**run\_index**](#variable-run_index)  <br> |
 |  [**ofdm\_run\_t**](structofdm__run__t.md) \* | [**runs**](#variable-runs)  <br> |
 |  int | [**sealed**](#variable-sealed)  <br> |

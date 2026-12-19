@@ -2830,3 +2830,267 @@ unit = "call"
 definition = "One dp_pool_run() of 8 tiny items (32 multiply-adds each) on a pool of 8, the caller and 7 helpers, each offered an item, back to back: the control a change to how a run wakes its helpers must not slow. As in the 2-thread row, the caller can drain every item before a helper is running, so this row can time that race too."
 domain = "call"
 count = 1
+
+["c:fft::many_rows[256x4096,threads=2]"]
+name = "FFT of 256 rows, one batched call, 2 workers"
+unit = "bin"
+definition = "The 256 rows of a 256 x 4,096 complex float grid, transformed by one dp_fft_execute_many_cf32 call on an instance created with nthreads = 2, which splits the rows across its workers; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols[256x4096,threads=2]"]
+name = "FFT of 4,096 columns, one batched call, 2 workers"
+unit = "bin"
+definition = "The 4,096 columns of a 256 x 4,096 complex float grid, transformed by one dp_fft_execute_many_cf32 call on an instance created with nthreads = 2, which splits the columns across its workers; one bin per input sample."
+samples = 1
+
+["c:fft::many_refine_full[64x800,threads=2]"]
+name = "Range-Doppler refinement, every column, 2 workers"
+unit = "bin"
+definition = "A 64 x 800 capture zero-padded to 128 x 1,024: 800 row FFTs then all 1,024 column FFTs, through dp_fft_execute_many_cf32 on instances created with nthreads = 2; one bin per output cell of the 128 x 1,024 surface."
+samples = 1
+
+["c:fft::many_refine_band17[64x800,threads=2]"]
+name = "Range-Doppler refinement, a 17-column band, 2 workers"
+unit = "bin"
+definition = "The same 64 x 800 capture zero-padded to 128 x 1,024, with only the 17 columns around a peak transformed after the rows, on instances created with nthreads = 2; one bin per output cell of the 128 x 17 band. The 17-column call holds too little work to split at any thread count and runs on the caller; the 64 row FFTs before it in the same timed block do split, so this row measures the row stage's split."
+samples = 1
+
+["c:fft::many_rows[256x4096,threads=4]"]
+name = "FFT of 256 rows, one batched call, 4 workers"
+unit = "bin"
+definition = "The 256 rows of a 256 x 4,096 complex float grid, transformed by one dp_fft_execute_many_cf32 call on an instance created with nthreads = 4, which splits the rows across its workers; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols[256x4096,threads=4]"]
+name = "FFT of 4,096 columns, one batched call, 4 workers"
+unit = "bin"
+definition = "The 4,096 columns of a 256 x 4,096 complex float grid, transformed by one dp_fft_execute_many_cf32 call on an instance created with nthreads = 4, which splits the columns across its workers; one bin per input sample."
+samples = 1
+
+["c:fft::many_refine_full[64x800,threads=4]"]
+name = "Range-Doppler refinement, every column, 4 workers"
+unit = "bin"
+definition = "A 64 x 800 capture zero-padded to 128 x 1,024: 800 row FFTs then all 1,024 column FFTs, through dp_fft_execute_many_cf32 on instances created with nthreads = 4; one bin per output cell of the 128 x 1,024 surface."
+samples = 1
+
+["c:fft::many_refine_band17[64x800,threads=4]"]
+name = "Range-Doppler refinement, a 17-column band, 4 workers"
+unit = "bin"
+definition = "The same 64 x 800 capture zero-padded to 128 x 1,024, with only the 17 columns around a peak transformed after the rows, on instances created with nthreads = 4; one bin per output cell of the 128 x 17 band. The 17-column call holds too little work to split at any thread count and runs on the caller; the 64 row FFTs before it in the same timed block do split, so this row measures the row stage's split."
+samples = 1
+
+["c:fft::many_rows[256x4096,threads=all]"]
+name = "FFT of 256 rows, one batched call, every usable processor"
+unit = "bin"
+definition = "The 256 rows of a 256 x 4,096 complex float grid, transformed by one dp_fft_execute_many_cf32 call on an instance created with nthreads = 0, which splits the rows across its workers; one bin per input sample. Here all is every processor the process could use on the machine that ran it, so this row is not comparable across machines."
+samples = 1
+
+["c:fft::many_cols[256x4096,threads=all]"]
+name = "FFT of 4,096 columns, one batched call, every usable processor"
+unit = "bin"
+definition = "The 4,096 columns of a 256 x 4,096 complex float grid, transformed by one dp_fft_execute_many_cf32 call on an instance created with nthreads = 0, which splits the columns across its workers; one bin per input sample. Here all is every processor the process could use on the machine that ran it, so this row is not comparable across machines."
+samples = 1
+
+["c:fft::many_refine_full[64x800,threads=all]"]
+name = "Range-Doppler refinement, every column, every usable processor"
+unit = "bin"
+definition = "A 64 x 800 capture zero-padded to 128 x 1,024: 800 row FFTs then all 1,024 column FFTs, through dp_fft_execute_many_cf32 on instances created with nthreads = 0; one bin per output cell of the 128 x 1,024 surface. Here all is every processor the process could use on the machine that ran it, so this row is not comparable across machines."
+samples = 1
+
+["c:fft::many_refine_band17[64x800,threads=all]"]
+name = "Range-Doppler refinement, a 17-column band, every usable processor"
+unit = "bin"
+definition = "The same 64 x 800 capture zero-padded to 128 x 1,024, with only the 17 columns around a peak transformed after the rows, on instances created with nthreads = 0; one bin per output cell of the 128 x 17 band. The 17-column call holds too little work to split at any thread count and runs on the caller; the 64 row FFTs before it in the same timed block do split, so this row measures the row stage's split. Here all is every processor the process could use on the machine that ran it, so this row is not comparable across machines."
+samples = 1
+
+["c:fft::many_split[n=64,below,threads=2]"]
+name = "FFT of 64-point sequences just below the split threshold, 2 workers"
+unit = "bin"
+definition = "Contiguous 64-point complex float sequences, one group of four short of two shares' worth of DP_FFT_MANY_SPLIT_WORK (fft_private.h), transformed by one dp_fft_execute_many_cf32 call on an instance created with nthreads = 2; the batch runs on the calling thread, so it shows the split costs nothing below the threshold; one bin per input sample. The count follows the constant; the bench prints it."
+samples = 1
+
+["c:fft::many_split[n=64,above,threads=2]"]
+name = "FFT of 64-point sequences at the split threshold, 2 workers"
+unit = "bin"
+definition = "Contiguous 64-point complex float sequences, exactly two shares' worth of DP_FFT_MANY_SPLIT_WORK (fft_private.h), transformed by one dp_fft_execute_many_cf32 call on an instance created with nthreads = 2, which splits the batch in two; one bin per input sample. The count follows the constant; the bench prints it."
+samples = 1
+
+["c:fft::many_split[n=1024,below,threads=2]"]
+name = "FFT of 1024-point sequences just below the split threshold, 2 workers"
+unit = "bin"
+definition = "Contiguous 1024-point complex float sequences, one group of four short of two shares' worth of DP_FFT_MANY_SPLIT_WORK (fft_private.h), transformed by one dp_fft_execute_many_cf32 call on an instance created with nthreads = 2; the batch runs on the calling thread, so it shows the split costs nothing below the threshold; one bin per input sample. The count follows the constant; the bench prints it."
+samples = 1
+
+["c:fft::many_split[n=1024,above,threads=2]"]
+name = "FFT of 1024-point sequences at the split threshold, 2 workers"
+unit = "bin"
+definition = "Contiguous 1024-point complex float sequences, exactly two shares' worth of DP_FFT_MANY_SPLIT_WORK (fft_private.h), transformed by one dp_fft_execute_many_cf32 call on an instance created with nthreads = 2, which splits the batch in two; one bin per input sample. The count follows the constant; the bench prints it."
+samples = 1
+
+["c:fft2d::execute_cf32[512x512,threads=2]"]
+name = "2-D FFT, complex float, 512 x 512, 2 workers"
+unit = "bin"
+definition = "Forward 2-D transforms of a 512 x 512 complex float grid by dp_fft2d_execute_cf32 on an instance created with nthreads = 2, which splits each pass (the rows, then the columns) across its workers; one bin per input sample."
+samples = 1
+
+["c:fft2d::execute_cf32[512x512,threads=4]"]
+name = "2-D FFT, complex float, 512 x 512, 4 workers"
+unit = "bin"
+definition = "Forward 2-D transforms of a 512 x 512 complex float grid by dp_fft2d_execute_cf32 on an instance created with nthreads = 4, which splits each pass (the rows, then the columns) across its workers; one bin per input sample."
+samples = 1
+
+["c:fft2d::execute_cf32[512x512,threads=all]"]
+name = "2-D FFT, complex float, 512 x 512, every usable processor"
+unit = "bin"
+definition = "Forward 2-D transforms of a 512 x 512 complex float grid by dp_fft2d_execute_cf32 on an instance created with nthreads = 0, which splits each pass (the rows, then the columns) across its workers; one bin per input sample. Here all is every processor the process could use on the machine that ran it, so this row is not comparable across machines."
+samples = 1
+
+["c:fft2d::execute_cf32[1024x1024,threads=2]"]
+name = "2-D FFT, complex float, 1,024 x 1,024, 2 workers"
+unit = "bin"
+definition = "Forward 2-D transforms of a 1,024 x 1,024 complex float grid by dp_fft2d_execute_cf32 on an instance created with nthreads = 2, which splits each pass (the rows, then the columns) across its workers; one bin per input sample."
+samples = 1
+
+["c:fft2d::execute_cf32[1024x1024,threads=4]"]
+name = "2-D FFT, complex float, 1,024 x 1,024, 4 workers"
+unit = "bin"
+definition = "Forward 2-D transforms of a 1,024 x 1,024 complex float grid by dp_fft2d_execute_cf32 on an instance created with nthreads = 4, which splits each pass (the rows, then the columns) across its workers; one bin per input sample."
+samples = 1
+
+["c:fft2d::execute_cf32[1024x1024,threads=all]"]
+name = "2-D FFT, complex float, 1,024 x 1,024, every usable processor"
+unit = "bin"
+definition = "Forward 2-D transforms of a 1,024 x 1,024 complex float grid by dp_fft2d_execute_cf32 on an instance created with nthreads = 0, which splits each pass (the rows, then the columns) across its workers; one bin per input sample. Here all is every processor the process could use on the machine that ran it, so this row is not comparable across machines."
+samples = 1
+
+["c:fft2d::execute_cf32[128x1024,threads=2]"]
+name = "2-D FFT, complex float, 128 x 1,024, 2 workers"
+unit = "bin"
+definition = "Forward 2-D transforms of a 128 x 1,024 complex float grid by dp_fft2d_execute_cf32 on an instance created with nthreads = 2, which splits each pass (the rows, then the columns) across its workers; one bin per input sample."
+samples = 1
+
+["c:fft2d::execute_cf32[128x1024,threads=4]"]
+name = "2-D FFT, complex float, 128 x 1,024, 4 workers"
+unit = "bin"
+definition = "Forward 2-D transforms of a 128 x 1,024 complex float grid by dp_fft2d_execute_cf32 on an instance created with nthreads = 4, which splits each pass (the rows, then the columns) across its workers; one bin per input sample."
+samples = 1
+
+["c:fft2d::execute_cf32[128x1024,threads=all]"]
+name = "2-D FFT, complex float, 128 x 1,024, every usable processor"
+unit = "bin"
+definition = "Forward 2-D transforms of a 128 x 1,024 complex float grid by dp_fft2d_execute_cf32 on an instance created with nthreads = 0, which splits each pass (the rows, then the columns) across its workers; one bin per input sample. Here all is every processor the process could use on the machine that ran it, so this row is not comparable across machines."
+samples = 1
+
+["c:fft2d::execute_cf32[8x8,threads=1]"]
+name = "2-D FFT, complex float, 8 x 8, one worker"
+unit = "bin"
+definition = "Forward 2-D transforms of a 8 x 8 complex float grid by dp_fft2d_execute_cf32 on an instance created with nthreads = 1; a grid this small stays on the calling thread, so every thread count should cost the same; one bin per input sample."
+samples = 1
+
+["c:fft2d::execute_cf32[8x8,threads=all]"]
+name = "2-D FFT, complex float, 8 x 8, created with every usable processor"
+unit = "bin"
+definition = "Forward 2-D transforms of a 8 x 8 complex float grid by dp_fft2d_execute_cf32 on an instance created with nthreads = 0; a grid this small stays on the calling thread, so every thread count should cost the same; one bin per input sample. Here all is every processor the process could use on the machine that ran it, so this row is not comparable across machines."
+samples = 1
+
+["c:fft2d::execute_cf32[16x16,threads=1]"]
+name = "2-D FFT, complex float, 16 x 16, one worker"
+unit = "bin"
+definition = "Forward 2-D transforms of a 16 x 16 complex float grid by dp_fft2d_execute_cf32 on an instance created with nthreads = 1; a grid this small stays on the calling thread, so every thread count should cost the same; one bin per input sample."
+samples = 1
+
+["c:fft2d::execute_cf32[16x16,threads=all]"]
+name = "2-D FFT, complex float, 16 x 16, created with every usable processor"
+unit = "bin"
+definition = "Forward 2-D transforms of a 16 x 16 complex float grid by dp_fft2d_execute_cf32 on an instance created with nthreads = 0; a grid this small stays on the calling thread, so every thread count should cost the same; one bin per input sample. Here all is every processor the process could use on the machine that ran it, so this row is not comparable across machines."
+samples = 1
+
+["c:fft2d::execute_cf64[512x512,threads=4]"]
+name = "2-D FFT, complex double, 512 x 512, 4 workers"
+unit = "bin"
+definition = "Forward 2-D transforms of a 512 x 512 complex double grid by dp_fft2d_execute_cf64 on an instance created with nthreads = 4, which splits each pass (the rows, then the columns) across its workers; one bin per input sample."
+samples = 1
+
+["c:fft2d::execute_cf64[512x512,threads=all]"]
+name = "2-D FFT, complex double, 512 x 512, every usable processor"
+unit = "bin"
+definition = "Forward 2-D transforms of a 512 x 512 complex double grid by dp_fft2d_execute_cf64 on an instance created with nthreads = 0, which splits each pass (the rows, then the columns) across its workers; one bin per input sample. Here all is every processor the process could use on the machine that ran it, so this row is not comparable across machines."
+samples = 1
+
+["c:fft2d::execute_cf64[1024x1024,threads=4]"]
+name = "2-D FFT, complex double, 1,024 x 1,024, 4 workers"
+unit = "bin"
+definition = "Forward 2-D transforms of a 1,024 x 1,024 complex double grid by dp_fft2d_execute_cf64 on an instance created with nthreads = 4, which splits each pass (the rows, then the columns) across its workers; one bin per input sample."
+samples = 1
+
+["c:fft2d::execute_cf64[1024x1024,threads=all]"]
+name = "2-D FFT, complex double, 1,024 x 1,024, every usable processor"
+unit = "bin"
+definition = "Forward 2-D transforms of a 1,024 x 1,024 complex double grid by dp_fft2d_execute_cf64 on an instance created with nthreads = 0, which splits each pass (the rows, then the columns) across its workers; one bin per input sample. Here all is every processor the process could use on the machine that ran it, so this row is not comparable across machines."
+samples = 1
+
+["c:fft2d::execute_cf64[128x1024,threads=4]"]
+name = "2-D FFT, complex double, 128 x 1,024, 4 workers"
+unit = "bin"
+definition = "Forward 2-D transforms of a 128 x 1,024 complex double grid by dp_fft2d_execute_cf64 on an instance created with nthreads = 4, which splits each pass (the rows, then the columns) across its workers; one bin per input sample."
+samples = 1
+
+["c:fft2d::execute_cf64[128x1024,threads=all]"]
+name = "2-D FFT, complex double, 128 x 1,024, every usable processor"
+unit = "bin"
+definition = "Forward 2-D transforms of a 128 x 1,024 complex double grid by dp_fft2d_execute_cf64 on an instance created with nthreads = 0, which splits each pass (the rows, then the columns) across its workers; one bin per input sample. Here all is every processor the process could use on the machine that ran it, so this row is not comparable across machines."
+samples = 1
+
+["c:fft2d::execute_cf64[8x8,threads=1]"]
+name = "2-D FFT, complex double, 8 x 8, one worker"
+unit = "bin"
+definition = "Forward 2-D transforms of a 8 x 8 complex double grid by dp_fft2d_execute_cf64 on an instance created with nthreads = 1; a grid this small stays on the calling thread, so every thread count should cost the same; one bin per input sample."
+samples = 1
+
+["c:fft2d::execute_cf64[8x8,threads=all]"]
+name = "2-D FFT, complex double, 8 x 8, created with every usable processor"
+unit = "bin"
+definition = "Forward 2-D transforms of a 8 x 8 complex double grid by dp_fft2d_execute_cf64 on an instance created with nthreads = 0; a grid this small stays on the calling thread, so every thread count should cost the same; one bin per input sample. Here all is every processor the process could use on the machine that ran it, so this row is not comparable across machines."
+samples = 1
+
+["c:fft2d::execute_cf64[16x16,threads=1]"]
+name = "2-D FFT, complex double, 16 x 16, one worker"
+unit = "bin"
+definition = "Forward 2-D transforms of a 16 x 16 complex double grid by dp_fft2d_execute_cf64 on an instance created with nthreads = 1; a grid this small stays on the calling thread, so every thread count should cost the same; one bin per input sample."
+samples = 1
+
+["c:fft2d::execute_cf64[16x16,threads=all]"]
+name = "2-D FFT, complex double, 16 x 16, created with every usable processor"
+unit = "bin"
+definition = "Forward 2-D transforms of a 16 x 16 complex double grid by dp_fft2d_execute_cf64 on an instance created with nthreads = 0; a grid this small stays on the calling thread, so every thread count should cost the same; one bin per input sample. Here all is every processor the process could use on the machine that ran it, so this row is not comparable across machines."
+samples = 1
+
+["py:fft::test_bench_execute_many_rows_threads[threads=1]"]
+name = "FFT of 256 rows of 4,096 points, one batched call, one worker, from Python"
+unit = "bin"
+definition = "The 256 rows of a 256 x 4,096 complex float grid transformed by one FFT.execute_many_cf32 call on an FFT(4096, -1, 1), timed as a Python caller gets it, binding included; one bin per input sample."
+samples = 1
+
+["py:fft::test_bench_execute_many_cols_threads[threads=1]"]
+name = "FFT of 4,096 columns of 256 points, one batched call, one worker, from Python"
+unit = "bin"
+definition = "The 4,096 columns of a 256 x 4,096 complex float grid transformed by one FFT.execute_many_cf32 call on an FFT(256, -1, 1), timed as a Python caller gets it, binding included; one bin per input sample."
+samples = 1
+
+["py:fft::test_bench_execute_many_rows_threads[threads=all]"]
+name = "FFT of 256 rows of 4,096 points, one batched call, every usable processor, from Python"
+unit = "bin"
+definition = "The 256 rows of a 256 x 4,096 complex float grid transformed by one FFT.execute_many_cf32 call on an FFT(4096, -1, 0), timed as a Python caller gets it, binding included; one bin per input sample. Here all is every processor the process could use on the machine that ran it, so this row is not comparable across machines."
+samples = 1
+
+["py:fft::test_bench_execute_many_cols_threads[threads=all]"]
+name = "FFT of 4,096 columns of 256 points, one batched call, every usable processor, from Python"
+unit = "bin"
+definition = "The 4,096 columns of a 256 x 4,096 complex float grid transformed by one FFT.execute_many_cf32 call on an FFT(256, -1, 0), timed as a Python caller gets it, binding included; one bin per input sample. Here all is every processor the process could use on the machine that ran it, so this row is not comparable across machines."
+samples = 1
+
+["py:fft::test_bench_execute_many_band_threads[threads=all]"]
+name = "Range-Doppler refinement band of 17 columns, every usable processor, from Python"
+unit = "bin"
+definition = "A 17-column band of a 64 x 1,024 spectrum, weighted and transformed down slow time to 128 bins by FFT.execute_many_cf32 on an FFT(128, -1, 0), timed as a Python caller gets it, binding included; one bin per output cell of the 128 x 17 band. Here all is every processor the process could use on the machine that ran it, so this row is not comparable across machines."
+samples = 1

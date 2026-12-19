@@ -1,10 +1,10 @@
 
 
-# Struct dp\_fft\_state\_t
+# Struct dp\_fft\_state
 
 
 
-[**ClassList**](annotated.md) **>** [**dp\_fft\_state\_t**](structdp__fft__state__t.md)
+[**ClassList**](annotated.md) **>** [**dp\_fft\_state**](structdp__fft__state.md)
 
 
 
@@ -36,16 +36,21 @@ _FFT engine state: two fixed-length pocketfft plans (CF64, CF32) plus a lazily a
 
 | Type | Name |
 | ---: | :--- |
+|  size\_t | [**last\_shares**](#variable-last_shares)  <br> |
 |  size\_t | [**many\_bytes**](#variable-many_bytes)  <br> |
 |  size\_t | [**many\_es**](#variable-many_es)  <br> |
 |  size\_t | [**many\_gather**](#variable-many_gather)  <br> |
 |  size\_t | [**many\_hi**](#variable-many_hi)  <br> |
 |  void \* | [**many\_in**](#variable-many_in)  <br> |
 |  void \* | [**many\_out**](#variable-many_out)  <br> |
+|  size\_t | [**many\_split\_work**](#variable-many_split_work)  <br> |
 |  size\_t | [**n**](#variable-n)  <br> |
 |  pocketfft\_plan \* | [**plan\_f32**](#variable-plan_f32)  <br> |
 |  pocketfft\_plan \* | [**plan\_f64**](#variable-plan_f64)  <br> |
+|  [**dp\_pool\_t**](dp__parallel_8h.md#typedef-dp_pool_t) \* | [**pool**](#variable-pool)  <br> |
 |  int | [**sign**](#variable-sign)  <br> |
+|  struct [**dp\_fft\_state**](structdp__fft__state.md) \*\* | [**sub**](#variable-sub)  <br> |
+|  int | [**threads**](#variable-threads)  <br> |
 |  double \_Complex \* | [**work\_trunc**](#variable-work_trunc)  <br> |
 
 
@@ -94,7 +99,7 @@ _FFT engine state: two fixed-length pocketfft plans (CF64, CF32) plus a lazily a
 ## Detailed Description
 
 
-Every field but `work_trunc` is config set at [**dp\_fft\_create()**](fft__core_8h.md#function-dp_fft_create); `work_trunc` is scratch, allocated by the first truncating call and holding nothing between calls. Allocate with [**dp\_fft\_create()**](fft__core_8h.md#function-dp_fft_create). 
+Every field but `work_trunc` and the `many_` scratch is config set at [**dp\_fft\_create()**](fft__core_8h.md#function-dp_fft_create); the scratch is allocated by the first call that needs it and holds nothing between calls. Allocate with [**dp\_fft\_create()**](fft__core_8h.md#function-dp_fft_create). 
 
 
     
@@ -103,10 +108,27 @@ Every field but `work_trunc` is config set at [**dp\_fft\_create()**](fft__core_
 
 
 
+### variable last\_shares 
+
+```C++
+size_t dp_fft_state::last_shares;
+```
+
+
+
+Internal, not part of the API: the shares the last accepted [**dp\_fft\_execute\_many\_cf32()**](fft__core_8h.md#function-dp_fft_execute_many_cf32) / \_cf64() call ran in, 1 when it ran on the caller alone (an empty batch included), 0 before any. It exists for the test that pins the split decision and for diagnosis; `threads` is what was granted, this is what a call used, never more than `threads`. 
+
+
+        
+
+<hr>
+
+
+
 ### variable many\_bytes 
 
 ```C++
-size_t dp_fft_state_t::many_bytes;
+size_t dp_fft_state::many_bytes;
 ```
 
 
@@ -124,7 +146,7 @@ bytes in each buffer
 ### variable many\_es 
 
 ```C++
-size_t dp_fft_state_t::many_es;
+size_t dp_fft_state::many_es;
 ```
 
 
@@ -142,7 +164,7 @@ element size many\_hi counts in
 ### variable many\_gather 
 
 ```C++
-size_t dp_fft_state_t::many_gather;
+size_t dp_fft_state::many_gather;
 ```
 
 
@@ -159,7 +181,7 @@ Internal, not part of the API: sequences gathered side by side, for a CF32 (8 B)
 ### variable many\_hi 
 
 ```C++
-size_t dp_fft_state_t::many_hi;
+size_t dp_fft_state::many_hi;
 ```
 
 
@@ -176,7 +198,7 @@ elements per column possibly non-zero
 ### variable many\_in 
 
 ```C++
-void* dp_fft_state_t::many_in;
+void* dp_fft_state::many_in;
 ```
 
 
@@ -194,7 +216,7 @@ Internal: [**dp\_fft\_execute\_many\_cf32()**](fft__core_8h.md#function-dp_fft_e
 ### variable many\_out 
 
 ```C++
-void* dp_fft_state_t::many_out;
+void* dp_fft_state::many_out;
 ```
 
 
@@ -209,10 +231,27 @@ scatter buffer, many\_bytes long
 
 
 
+### variable many\_split\_work 
+
+```C++
+size_t dp_fft_state::many_split_work;
+```
+
+
+
+Internal, not part of the API: the least work, in n \* log2(n) units, a worker's share of a batch must hold before a call is split at all, copied from [**fft\_private.h**](fft__private_8h.md)'s DP\_FFT\_MANY\_SPLIT\_WORK by [**dp\_fft\_create()**](fft__core_8h.md#function-dp_fft_create). It exists so the byte-identity test and the split sweep can force a split (0) and forbid one (SIZE\_MAX); nothing in the library or the bindings writes it after create. 
+
+
+        
+
+<hr>
+
+
+
 ### variable n 
 
 ```C++
-size_t dp_fft_state_t::n;
+size_t dp_fft_state::n;
 ```
 
 
@@ -229,7 +268,7 @@ Transform length (samples).
 ### variable plan\_f32 
 
 ```C++
-pocketfft_plan* dp_fft_state_t::plan_f32;
+pocketfft_plan* dp_fft_state::plan_f32;
 ```
 
 
@@ -246,7 +285,7 @@ CF32 1-D plan.
 ### variable plan\_f64 
 
 ```C++
-pocketfft_plan* dp_fft_state_t::plan_f64;
+pocketfft_plan* dp_fft_state::plan_f64;
 ```
 
 
@@ -260,10 +299,27 @@ CF64 1-D plan.
 
 
 
+### variable pool 
+
+```C++
+dp_pool_t* dp_fft_state::pool;
+```
+
+
+
+Internal: the persistent helpers ([**dp\_parallel.h**](dp__parallel_8h.md)); NULL when `threads` is 1. 
+
+
+        
+
+<hr>
+
+
+
 ### variable sign 
 
 ```C++
-int dp_fft_state_t::sign;
+int dp_fft_state::sign;
 ```
 
 
@@ -278,10 +334,44 @@ int dp_fft_state_t::sign;
 
 
 
+### variable sub 
+
+```C++
+struct dp_fft_state** dp_fft_state::sub;
+```
+
+
+
+Internal: one engine per helper, `threads` - 1 of them, each with its own plans and gather scratch (a plan writes per-call buffers, so two threads can never share one). Worker 0 is this state. 
+
+
+        
+
+<hr>
+
+
+
+### variable threads 
+
+```C++
+int dp_fft_state::threads;
+```
+
+
+
+Workers [**dp\_fft\_execute\_many\_cf32()**](fft__core_8h.md#function-dp_fft_execute_many_cf32) / \_cf64() can split a batch across, the calling thread included: `nthreads` as granted at create. Fewer than asked only when a worker's plans could not be built; 1 means every call runs on the caller. 
+
+
+        
+
+<hr>
+
+
+
 ### variable work\_trunc 
 
 ```C++
-double _Complex* dp_fft_state_t::work_trunc;
+double _Complex* dp_fft_state::work_trunc;
 ```
 
 

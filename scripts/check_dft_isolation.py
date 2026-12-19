@@ -15,8 +15,10 @@ claims to. This gate turns the sentence into a check.
 
 What it scans
 -------------
-The shipped code only: ``native/src/dft/**`` and ``<HEADER_ROOT>/dft/**``
-(``native/inc/doppler/dft/``). Tests and benches are outside the scan on
+The shipped code only: the module's own directories (``native/src/dft/**``,
+``native/inc/doppler/dft/**``) and each object's directories, which
+``modules/dft.toml`` names (``native/src/<obj>/**``,
+``native/inc/doppler/<obj>/**``). Tests and benches are outside the scan on
 purpose, because the FFT cross-check lives there by design, labelled as a
 cross-check in the design page.
 
@@ -65,11 +67,33 @@ from pathlib import Path
 
 from _layout import HEADER_ROOT, ROOT
 
-#: The module's shipped directories, relative to the repository root.
-SCAN_DIRS = ("native/src/dft", f"{HEADER_ROOT}/dft")
-
-#: The manifest whose presence declares the module. See "empty state" above.
+#: The manifest that declares the module. Its presence is the switch for the
+#: empty state (see the docstring), and its `objects` list names the object
+#: directories the scan must cover.
 MODULE_MANIFEST = "modules/dft.toml"
+
+#: The module's own directories, relative to the repository root. An object's
+#: sources live under `<obj>/` beside these, so they are added from the
+#: manifest in `_scan_dirs` rather than listed here, so the declaration and the
+#: scan cannot drift.
+MODULE_DIRS = ("native/src/dft", f"{HEADER_ROOT}/dft")
+
+
+def _scan_dirs(root: Path) -> list[str]:
+    """The module's directories: its own, and each declared object's.
+
+    The object list is read from `modules/dft.toml` with a regex, as
+    `_layout.py` reads `[project]`, so the gate runs on the floor Python.
+    """
+    dirs = list(MODULE_DIRS)
+    manifest = root / MODULE_MANIFEST
+    if not manifest.is_file():
+        return dirs
+    m = re.search(r"^objects\s*=\s*\[([^\]]*)\]", manifest.read_text(), re.M)
+    for name in re.findall(r'"([^"]+)"', m[1] if m else ""):
+        dirs += [f"native/src/{name}", f"{HEADER_ROOT}/{name}"]
+    return dirs
+
 
 #: An include path that names an FFT. Matched on the path, not the basename,
 #: because the FFT headers live in directories (``doppler/fft/fft_core.h``).
@@ -114,7 +138,7 @@ def scan_files(paths: list[Path]) -> tuple[list[str], int, list[str]]:
 def _shipped_files(root: Path) -> list[Path]:
     """Every `.c` and `.h` under the module's scanned directories."""
     out: list[Path] = []
-    for rel in SCAN_DIRS:
+    for rel in _scan_dirs(root):
         d = root / rel
         if d.is_dir():
             out += sorted(p for p in d.rglob("*") if p.suffix in (".c", ".h"))

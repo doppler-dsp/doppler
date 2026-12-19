@@ -109,3 +109,4 @@ native/src/wfm/wfm_synth_bridge.c 1
 native/src/wfm_reader/wfm_reader_core.c 4
 native/src/wfm_synth/wfm_synth_core.c 5
 native/src/wfm_writer/wfm_writer_core.c 4
+native/src/dft_matrix/dft_matrix_core.c 2  # create returns NULL on OOM and its sizes are checked products (dp_size_mul); the calloc of the state and the checked_alloc of its buffers

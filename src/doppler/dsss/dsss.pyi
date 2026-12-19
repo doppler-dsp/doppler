@@ -2318,9 +2318,8 @@ class AsyncDsssReceiver:
         refine-stage collection Dll's coherent-I&D window count via
         dp_dll_lookback_segments(). Oversampling the epoch is required for the
         asynchronous data: the residual carrier rides a ~symbol_rate-wide
-        data-modulated spectrum, so segments>1 (default yields 11 at
-        tsamps=2046) samples it above Nyquist; segments=1 undersamples and
-        aliases it. Default 0.5.
+        data-modulated spectrum, so segments>1 (the default yields 10) samples
+        it above Nyquist; segments=1 undersamples and aliases it. Default 0.5.
     refine_samples_per_symbol : int, default 4
         CarrierAcquisition's own operating rate = this * symbol_rate; default
         4.
@@ -2424,7 +2423,9 @@ class AsyncDsssReceiver:
         accepts, 0 < pfa < 1, 0 < pd < 1, a finite doppler_uncertainty >= 0;
         refine false needs a search at least 1 / bn code periods deep, bn the
         carrier loop's (about 101 / 135 at the 415.1-B-1 floor); a symbol of at
-        least a code period)``.
+        least a code period; with refine, a fine hand-over whose estimate is
+        within ASYNC_DSSS_RX_FINE_MAX_POINTS: another sample_rate or a larger
+        refine_max_error_db gives it fewer sums a code period)``.
 
     Examples
     --------
@@ -5075,7 +5076,10 @@ class AsyncDsssPool:
         1; and for the searcher a finite cn0_dbhz, 0 < pfa < 1, 0 < pd < 1, a
         finite doppler_uncertainty >= 0; refine false needs a search at least 1
         / bn code periods deep, bn the carrier loop's (about 101 / 135 at the
-        415.1-B-1 floor); a symbol of at least a code period)``.
+        415.1-B-1 floor); a symbol of at least a code period; with refine, a
+        fine hand-over whose estimate is within ASYNC_DSSS_RX_FINE_MAX_POINTS:
+        another sample_rate or a larger refine_max_error_db gives it fewer sums
+        a code period)``.
 
     Examples
     --------

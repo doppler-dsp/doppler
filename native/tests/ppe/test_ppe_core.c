@@ -32,6 +32,33 @@ main (void)
      wraps. Refused before any allocation, so no huge request is made. */
   DP_CHECK (dp_ppe_create (SIZE_MAX / 8u + 2u, 0.0) == NULL);
 
+  /* dp_ppe_grid() is what create sizes itself with, counted without
+     building: the same answers, the same refusals, and the rate count
+     capped (8,193) where the span asks for more than a size_t holds.
+     Sabotage: the cap dropped -> the last row red. */
+  {
+    size_t nfft = 7, n_rate = 7;
+    DP_CHECK (dp_ppe_grid (2, 0.0, &nfft, &n_rate) == DP_ERR_INVALID);
+    DP_CHECK (dp_ppe_grid (64, -1.0, &nfft, &n_rate) == DP_ERR_INVALID);
+    DP_CHECK (dp_ppe_grid (64, NAN, &nfft, &n_rate) == DP_ERR_INVALID);
+    DP_CHECK (dp_ppe_grid (SIZE_MAX / 8u + 2u, 0.0, &nfft, &n_rate)
+              == DP_ERR_INVALID);
+    DP_CHECK (nfft == 7 && n_rate == 7);
+    const double spans[] = { 0.0, 1e-9, 5e-5, 1e-3 };
+    const size_t rows[]  = { 1, 3, 53, 1049 };
+    for (int i = 0; i < 4; i++)
+      {
+        dp_ppe_state_t *p = dp_ppe_create (L, spans[i]);
+        DP_REQUIRE (p != NULL);
+        DP_CHECK (dp_ppe_grid (L, spans[i], &nfft, &n_rate) == DP_OK);
+        DP_CHECK (nfft == 4 * L && n_rate == rows[i]);
+        DP_CHECK (p->nfft == nfft && p->n_rate == n_rate);
+        dp_ppe_destroy (p);
+      }
+    DP_CHECK (dp_ppe_grid ((size_t)1 << 40, 1.0, &nfft, &n_rate) == DP_OK);
+    DP_CHECK (n_rate == 8193);
+  }
+
   float _Complex *y = malloc (L * sizeof *y);
   DP_CHECK (y != NULL);
 

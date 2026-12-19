@@ -203,6 +203,7 @@ despreading" lock, de-chattered by up/down hysteresis._  |
 | define  | [**ASYNC\_DSSS\_RX\_DLL\_BN**](async__dsss__receiver__core_8h.md#define-async_dsss_rx_dll_bn)  `0.002`<br> |
 | define  | [**ASYNC\_DSSS\_RX\_DLL\_SPACING**](async__dsss__receiver__core_8h.md#define-async_dsss_rx_dll_spacing)  `0.5`<br> |
 | define  | [**ASYNC\_DSSS\_RX\_DLL\_ZETA**](async__dsss__receiver__core_8h.md#define-async_dsss_rx_dll_zeta)  `0.707`<br> |
+| define  | [**ASYNC\_DSSS\_RX\_FINE\_MAX\_POINTS**](async__dsss__receiver__core_8h.md#define-async_dsss_rx_fine_max_points)  `100000000u`<br> |
 | define  | [**ASYNC\_DSSS\_RX\_FINE\_P\_HO**](async__dsss__receiver__core_8h.md#define-async_dsss_rx_fine_p_ho)  `0.99`<br> |
 | define  | [**ASYNC\_DSSS\_RX\_HO\_DATA**](async__dsss__receiver__core_8h.md#define-async_dsss_rx_ho_data)  `2`<br>_The hand-over took the data-template estimator's._  |
 | define  | [**ASYNC\_DSSS\_RX\_HO\_FINE**](async__dsss__receiver__core_8h.md#define-async_dsss_rx_ho_fine)  `3`<br>_The hand-over took the fine estimate: the refine's squared pair sums located by PolynomialPhaseEstimator, divided by M._  |
@@ -734,7 +735,7 @@ Only `code`/`chip_rate`/`symbol_rate` describe the signal itself. The `refine_*`
 * `segments` Live-tracking Dll's own segments; default 4. 
 * `sps` MpskReceiver's samples/symbol; default 8. 
 * `differential` MpskReceiver's differential demap; default 0 (coherent). It acts in MpskReceiver's bits(), which this object does not offer, so steps()' symbols are the same either way (#2471). 
-* `refine_max_error_db` Max tolerable async-lookback correlation-power loss driving the refine-stage collection Dll's coherent-I&D window count via [**dp\_dll\_lookback\_segments()**](dll__core_8h.md#function-dp_dll_lookback_segments). Oversampling the epoch is required for the asynchronous data: the residual carrier rides a ~symbol\_rate-wide data-modulated spectrum, so segments&gt;1 (default yields 11 at tsamps=2046) samples it above Nyquist; segments=1 undersamples and aliases it. Default 0.5. 
+* `refine_max_error_db` Max tolerable async-lookback correlation-power loss driving the refine-stage collection Dll's coherent-I&D window count via [**dp\_dll\_lookback\_segments()**](dll__core_8h.md#function-dp_dll_lookback_segments). Oversampling the epoch is required for the asynchronous data: the residual carrier rides a ~symbol\_rate-wide data-modulated spectrum, so segments&gt;1 (the default yields 10) samples it above Nyquist; segments=1 undersamples and aliases it. Default 0.5. 
 * `refine_samples_per_symbol` CarrierAcquisition's own operating rate = this \* symbol\_rate; default 4. 
 * `refine_design_margin_db` Empirical derating of cn0\_dbhz before CarrierAcquisition's design\_snr; default 14.0. 
 * `refine_n_fft` CarrierAcquisition's own block size; default 64. 
@@ -752,7 +753,7 @@ Only `code`/`chip_rate`/`symbol_rate` describe the signal itself. The `refine_*`
 
 **Returns:**
 
-A new receiver, searching; NULL on an invalid argument, including reacquire with a lost\_confirm\_s under one sample, refine false with coherent\_bins under 25, and a symbol shorter than a code period (`symbol_rate * code_len > chip_rate`): the pre-despread carrier loop forms its error, once a code period, from one coherent sum over the code-period window the Dll's look-back picks ([**dp\_dll\_get\_window\_sum()**](dll__core_8h.md#function-dp_dll_get_window_sum)), which is free of data transitions only while a symbol spans a code period (async-dsss-receiver.md §4.4). 
+A new receiver, searching; NULL on an invalid argument, including reacquire with a lost\_confirm\_s under one sample, refine false with coherent\_bins under 25, with refine a fine hand-over whose estimate would cover more than [**ASYNC\_DSSS\_RX\_FINE\_MAX\_POINTS**](async__dsss__receiver__core_8h.md#define-async_dsss_rx_fine_max_points) points ([**dp\_async\_dsss\_receiver\_fine\_design()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_fine_design)'s `too_costly`), and a symbol shorter than a code period (`symbol_rate * code_len > chip_rate`): the pre-despread carrier loop forms its error, once a code period, from one coherent sum over the code-period window the Dll's look-back picks ([**dp\_dll\_get\_window\_sum()**](dll__core_8h.md#function-dp_dll_get_window_sum)), which is free of data transitions only while a symbol spans a code period (async-dsss-receiver.md §4.4). 
 ```C++
 >>> import numpy as np
 >>> from doppler.dsss import AsyncDsssReceiver
@@ -911,6 +912,9 @@ One pair sum's SNR is `g = (gamma/K) rho^2/kappa (1 - eps)^2 sinc^2(e T / K)`, w
 **The rate axis.** A carrier changing at `rate_hz_s` Hz/s puts a chirp of `M rate (T/K)^2` cycles a sum squared on the tone. Over the dwell found above, the window's coherent sum loses `chirp_loss_db` at max\_rate 0. The axis turns on exactly when that loss would leave the dwell short of `p_ho`; the estimator then searches that half-span, its rows (PolynomialPhaseEstimator's own grid at the buffer's length) join the union bound and the check's cells, and the dwell is designed again with them. Derived, not a threshold.
 
 
+**What it may cost.** One estimate is `n_rate` transforms of `nfft` points ([**dp\_ppe\_grid()**](ppe__core_8h.md#function-dp_ppe_grid)) at the length the receiver buffers, run inside one call. A design whose estimate covers more than [**ASYNC\_DSSS\_RX\_FINE\_MAX\_POINTS**](async__dsss__receiver__core_8h.md#define-async_dsss_rx_fine_max_points) points would stall its caller at every hand-over, so it is refused with `too_costly` set. The points are counted before anything is allocated.
+
+
 At the 415.1-B-1 floor (C/N0 38.77 dB-Hz, Gold-1023, 3,000 symbols a second, refine\_segments 10, e 3,000 Hz, eps 0.25, blocks of 5.33 ms, pfa 1e-3) K is 5 and the dwell is 39 blocks at 2.2 GHz and 42 at 2.8 GHz, at p\_ho 0.99; 29 / 32 at 0.9 and 47 / 51 at 0.999, with no rate.
 
 
@@ -939,7 +943,7 @@ At the 415.1-B-1 floor (C/N0 38.77 dB-Hz, Gold-1023, 3,000 symbols a second, ref
 
 **Returns:**
 
-DP\_OK; DP\_ERR\_INVALID for M other than 2, an argument out of range, no divisor of refine\_segments that covers `e_hz`, or no dwell up to `max_blocks` that reaches `p_ho`. 
+DP\_OK; DP\_ERR\_INVALID for M other than 2, an argument out of range, no divisor of refine\_segments that covers `e_hz`, no dwell up to `max_blocks` that reaches `p_ho`, or (`out's` `too_costly` set) none whose estimate is affordable. 
 
 
 
@@ -3300,6 +3304,29 @@ The tracking Dll's early-late spacing, chips.
 
 
 Damping factor of both Dlls (the tracker and the refine collector). 
+
+
+        
+
+<hr>
+
+
+
+### define ASYNC\_DSSS\_RX\_FINE\_MAX\_POINTS 
+
+```C++
+#define ASYNC_DSSS_RX_FINE_MAX_POINTS `100000000u`
+```
+
+
+
+The most work one fine estimate may ask for: points of PolynomialPhaseEstimator's grid, chirp-rate hypotheses times transform length ([**dp\_ppe\_grid()**](ppe__core_8h.md#function-dp_ppe_grid)). The estimate runs inside one call, so this is the longest a hand-over may hold up the receiver's caller.
+
+
+A chosen limit, not a derived one, between two designs: the costliest known to be built (5 Mcps, a +/-60 kHz span, 500 Hz/s, 40 dB-Hz: 475 x 2^17 = 62,259,200 points) and the one that stalled a pool (doppler#3785: 10 MSa/s over 3.2 Mcps, 113 x 2^20 = 118,489,088). The 415.1-B-1 point asks for 16,384 or 32,768.
+
+
+As time: about 20 ns a point on one x86 desktop core (14 to 28 ns over transforms of 4,096 to 2^20 points), so about 2 s at the limit; a four-core ARM board took 130 to 475 ns. 
 
 
         

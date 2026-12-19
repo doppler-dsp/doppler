@@ -923,10 +923,10 @@ the code phase crosses the next `sf/segments` chips, so the count need not
 divide the epoch's samples: the receiver's tracking `Dll` takes 4, partials
 of 511.5 samples on average at the 3.069 Mcps point's 2046 (§3.4, §4.1). A
 count can also be derived from a tolerable async correlation loss
-`max_error_db`: `dp_dll_lookback_segments()` takes the partial length as
-the divisor of `sf·spc` nearest the coverage `1 − 10^(−max_error_db/10)` asks
-for, 11 partials at 2046 samples and 0.5 dB, which is how the receiver
-sizes its refine-stage `Dll` (`refine_max_error_db`). Per epoch, over the
+`max_error_db`: `dp_dll_lookback_segments()` takes the fewest partials
+whose share of the epoch is within it, `⌈1 / (1 − 10^(−max_error_db/10))⌉`:
+10 at 0.5 dB, at every sample rate, which is how the receiver sizes its
+refine-stage `Dll` (`refine_max_error_db`). Per epoch, over the
 prompt product `x`, schematically (the `reshape` is exact only when
 `windows` divides the epoch's samples):
 
@@ -1812,7 +1812,7 @@ The receiver hands over this estimate: `dp_async_dsss_receiver_fine_design()` de
 
 **The sums are the refine `Dll`'s partial dumps.** They are disjoint sub-sums that add up to the window sum. Running-accumulator readings are not used: successive readings are cumulative, so their noise is correlated, and their differences are the dumps anyway.
 
-- **What the code emits.** `dp_dll_steps()` on the refine `Dll` (`adr_refine_period()`, into `refine_dll_out_buf`) emits `refine_segments` dumps a code period. `dp_dll_lookback_segments(tsamps, refine_max_error_db = 0.5)` sets that count to 10 at both carriers:
+- **What the code emits.** `dp_dll_steps()` on the refine `Dll` (`adr_refine_period()`, into `refine_dll_out_buf`) emits `refine_segments` dumps a code period. `dp_dll_lookback_segments(tsamps, refine_max_error_db = 0.5)` sets that count to 10, whatever the sample rate. At 11 MSa/s:
     - 2.2 GHz: dumps of 350 of the period's 3,500 samples;
     - 2.8 GHz: dumps of 275 of 2,750.
 - **The estimate sums them in pairs:** `K = 5` sums a period, `N` = 700 / 550 samples each.
@@ -1857,10 +1857,10 @@ The receiver hands over this estimate: `dp_async_dsss_receiver_fine_design()` de
 
 - **Not Doppler ambiguities.** The errors past three Doppler bins form a continuum at 0.4 to 0.8 of an ambiguity interval, not on a Doppler ambiguity: the ±1 counts are their rounding, not Doppler ambiguities. The largest is 0.42 of `Rs + b`. `Rs / 2` is not taken: the rows reach 0.84 of it.
 - **At the certified point the span's arm binds:** `e` is 3,000 Hz, and the other arm, 3,022 Hz, designs the same `K = 5` and 39 / 43 blocks (`_test_fine_seed_bound`).
-- **Where the span would turn it off:** a 5 Mcps, 1,023-chip search one period deep (Doppler bin 4,888 Hz) told a 20 ppm span at 2.5 GHz (±60 kHz). The span asks for `K > 98` sums a period, no divisor of `refine_segments` (11) covers it, and the receiver falls back. At 40 dB-Hz two of four seeds were handed over 1,124 and 273 Hz off by the fallback and never locked inside 20 s. At `Rs + row` (7,588 Hz) the design is `K = 11`, 44 blocks (`_test_fine_seed_bound`; the row `_test_clock_offset_decodes_inside_the_allocation` is its use).
+- **Where the span would turn it off:** a 5 Mcps, 1,023-chip search one period deep (Doppler bin 4,888 Hz) told a 20 ppm span at 2.5 GHz (±60 kHz). The span asks for `K > 98` sums a period, no divisor of `refine_segments` (10) covers it, and the receiver falls back. At 40 dB-Hz two of four seeds were handed over 1,124 and 273 Hz off by the fallback and never locked inside 20 s. At `Rs + row` (7,588 Hz) the design is `K = 10`, 41 blocks (`_test_fine_seed_bound`; the row `_test_clock_offset_decodes_inside_the_allocation` is its use).
 - **A seed further off than the bound** (a wrong peak: a Doppler ambiguity or another emitter's) aliases by `K / (M T)`. The tone check passes an aliased tone, the carrier loop never locks there, and only a loss release (`lost_confirm_s > 0`) frees the receiver. The standalone receiver's default, 0, never releases it, and neither does the fallback, `CarrierAcquisition`'s estimate or the seed, at such a seed. The guard that would refuse it, comparing the fine estimate with CarrierAcquisition's within `K / (2 M T)`, is not built ([#3262](https://github.com/doppler-dsp/doppler/issues/3262)).
 
-**K, by rule.** `K` is the smallest divisor of `refine_segments` with `K/(2MT)` above the seed's design bound. At M = 2 that needs `K > 4T · 3,000 Hz` = 3.82 at 2.2 GHz and 3.00 at 2.8 GHz, so `K = 5` at both: four does not divide 10. `K = 1` is shown beside it.
+**K, by rule.** `K` is the smallest divisor of `refine_segments` with `K/(2MT)` above the seed's design bound. At M = 2 that needs `K > 4T · 3,000 Hz` = 3.82 at 2.2 GHz and 3.00 at 2.8 GHz, so `K = 5` at both: four does not divide 10. The sample rate does not enter: `refine_segments` is 10 at all of them, and a block of 3,182 samples (10 MSa/s at 2.2 GHz) closes dumps of 318 or 319 on the code phase (§1.2). `_test_fine_every_rate` holds `K`, the dwell and the estimate's size at both carriers from 7 to 20 MSa/s, periods of a prime number of samples included ([#3785](https://github.com/doppler-dsp/doppler/issues/3785)). `K = 1` is shown beside it.
 
 Losses at `ε` 0.13 with the replica's 0.39 dB. The roll-off is `sinc²(e·T/K)` on `g`, and the squaring loss is `1 + 1/(2g)` at the reduced `g`. They add to give the squared sum's SNR against a clean sum's `γ/(4K)`.
 
@@ -1902,6 +1902,8 @@ The frequency handed over is the tone's at the buffer's end, `f + r(n − 1)`. A
 | 2.8 GHz | 400 Hz/s        | 9.49 dB                    | on, 267 rate hypotheses | 54 blocks                             |
 
 The receiver meets R_env (§1.8), so at the spec point the axis is off. The 400 Hz/s rows are the stress the design still answers.
+
+**What an estimate may cost.** It is `rate hypotheses × transform length` points (`dp_ppe_grid()`), computed inside one call: 16,384 at 2.2 GHz and 32,768 at 2.8 GHz with the axis off, under a millisecond on an x86 core. The points grow as the cube of the dwell with the axis on. A design past `ASYNC_DSSS_RX_FINE_MAX_POINTS` (10^8, a chosen limit: about 2 s on that core at 20 ns a point) would stall its caller at every hand-over, so create refuses it when the refine is on (`too_costly`). The points are counted before anything is allocated (`_test_fine_too_costly`).
 
 - **New code:** the pair sums, their M-th power (one multiply a sum at M = 2), a buffer of `N_s` sums, and the check.
 - **M is the receiver's `m`** (2, 4 or 8). The loss law above is M = 2's; M = 4 and 8 need their own, which is not derived here. 415.1 is M = 2.
@@ -2482,20 +2484,19 @@ The dense-pass scene that tests the cross lines is designed in
 | where                                  | what the weaker one meets                                                          | tolerance                                                                      | on which lags                                                             |
 | -------------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
 | tracking, a full code period           | the stronger one's autocorrelation at their offset: +63, −65 or −1 of 1023         | 24.2, 23.9, 60.2 dB                                                            | +63 and −65 on 136 lags each (a quarter of the 1022), −1 on the other 750 |
-| the fine hand-over, a K-th of a period | the stronger one's partial-period correlation, about K / N of its power on any lag | 10 log10(N / K): 22.9 dB at K 5 (derived 23.1), 19.6 dB at K 11 (derived 19.7) | every lag                                                                 |
-| the fine hand-over, carriers apart     | the cross term of the two emitters' squared sum, at (f_s + f_w + k / T) / 2        | 10 log10(N / (4K)): 17.1 dB at K 5, 13.7 dB at K 11                            | every lag                                                                 |
+| the fine hand-over, a K-th of a period | the stronger one's partial-period correlation, about K / N of its power on any lag | 10 log10(N / K): 22.9 dB at K 5 (derived 23.1), 19.9 dB at K 10 (derived 20.1) | every lag                                                                 |
+| the fine hand-over, carriers apart     | the cross term of the two emitters' squared sum, at (f_s + f_w + k / T) / 2        | 10 log10(N / (4K)): 17.1 dB at K 5, 14.1 dB at K 10                            | every lag                                                                 |
 
 **In practice, 20 dB on one carrier; on different carriers, the cross
 lines' bound.** An emitter within 20 dB of the strongest one in the fine
 estimator's range (Rs plus the search's row), on the stronger one's
 carrier, is handed over, held and decoded. On different carriers the
 limit is the cross lines' (below), `10 log10(N / (4K))`: 17.1 dB at K 5
-and 13.7 dB at K 11 (doppler#3295). At the certified point (K 5) the leak
+and 14.1 dB at K 10 (doppler#3295). At the certified point (K 5) the leak
 is 22.9 dB, so 20 dB leaves about 3 dB in hand for estimate bias and
-uncertainty. At K 11, which the fine hand-over's seed bound,
+uncertainty. At K 10, which the fine hand-over's seed bound,
 `min(2 × doppler_uncertainty, symbol_rate + row)`, picks at a 5 Mcps,
-±60 kHz configuration, the leak is itself 19.6 dB: 20 dB to the nearest
-dB, with nothing in hand.
+±60 kHz configuration, the leak is itself 19.9 dB, with nothing in hand.
 That figure is computed from the code and not measured in a receiver. For
 any other code length N and sum count K, the exact figure is
 10 log10(N / K).
@@ -2550,7 +2551,7 @@ of them. Against the wanted line w², the cross term's power is 4ρK / N, ρ
 the stronger emitter's lead as a power ratio: the leak's K / N, times the
 4 of the cross term's factor 2. If it falls in one line, that line beats
 the wanted one from ρ = N / (4K), 10 log10(N / (4K)): 17.1 dB at K 5 and
-13.7 dB at K 11, 6 dB under the stronger emitter's own lines. At 20 dB,
+14.1 dB at K 10, 6 dB under the stronger emitter's own lines. At 20 dB,
 K 5, it is 2.9 dB over the wanted line; spread evenly over the K lines,
 4.1 dB under it. The fine check cannot tell a cross line from the wanted
 one: it is a real tone, and it clears the check as the wanted line does.

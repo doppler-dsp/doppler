@@ -45,6 +45,9 @@ extern "C"
     double        *rowfrq; 
   } dp_ppe_state_t;
 
+  int dp_ppe_grid (size_t max_len, double max_rate, size_t *nfft,
+                   size_t *n_rate);
+
   dp_ppe_state_t *dp_ppe_create (size_t max_len, double max_rate);
 
   void dp_ppe_destroy (dp_ppe_state_t *state);

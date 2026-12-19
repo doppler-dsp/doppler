@@ -9,19 +9,45 @@
 #define PPE_OVERSAMPLE 2.0
 #define PPE_MAX_RATE_BINS 8192
 
-dp_ppe_state_t *
-dp_ppe_create (size_t max_len, double max_rate)
+int
+dp_ppe_grid (size_t max_len, double max_rate, size_t *nfft, size_t *n_rate)
 {
-  if (max_len < 4 || max_rate < 0.0)
-    return NULL;
+  if (max_len < 4 || !(max_rate >= 0.0))
+    return DP_ERR_INVALID;
   /* The FFT is 4x the next power of two of max_len, so that power must
      survive being quadrupled. Past SIZE_MAX/8 + 1 (2^61 on LP64) it does
      not: the shift would wrap nfft to 0 while win is still sized from
      max_len, an allocation no machine can meet. Refused here, before
      anything is allocated -- the length is not a size this object can
      have. */
-  size_t p2 = dp_next_pow_two (max_len), nfft;
-  if (p2 == 0u || !dp_size_mul (p2, 4u, &nfft))
+  size_t p2 = dp_next_pow_two (max_len), n4;
+  if (p2 == 0u || !dp_size_mul (p2, 4u, &n4))
+    return DP_ERR_INVALID;
+  *nfft   = n4;
+  *n_rate = 1;
+  if (max_rate == 0.0)
+    return DP_OK;
+  /* Chirp-rate grid: resolution ~ 1/L^2 (a rate error r smears the dechirped
+   * tone once r*L^2 ~ 1); oversample, cap, and force an odd count so r = 0 is
+   * a grid node. The cap is applied before the cast: past it the count need
+   * not fit a size_t. */
+  const double dr = 1.0 / (PPE_OVERSAMPLE * (double)max_len * (double)max_len);
+  const double span = 2.0 * max_rate / dr;
+  size_t       nr   = span < (double)PPE_MAX_RATE_BINS ? (size_t)span + 1
+                                                       : PPE_MAX_RATE_BINS;
+  if (nr < 3)
+    nr = 3;
+  if ((nr & 1u) == 0u)
+    nr++;
+  *n_rate = nr;
+  return DP_OK;
+}
+
+dp_ppe_state_t *
+dp_ppe_create (size_t max_len, double max_rate)
+{
+  size_t nfft, n_rate;
+  if (dp_ppe_grid (max_len, max_rate, &nfft, &n_rate) != DP_OK)
     return NULL;
   dp_ppe_state_t *s = calloc (1, sizeof (*s));
   if (!s)
@@ -31,28 +57,8 @@ dp_ppe_create (size_t max_len, double max_rate)
    * (the input is often short — preamble partials / symbol streams). */
   s->nfft     = nfft;
   s->max_rate = max_rate;
-
-  /* Chirp-rate grid: resolution ~ 1/L^2 (a rate error r smears the dechirped
-   * tone once r*L^2 ~ 1); oversample, cap, and force an odd count so r = 0 is
-   * a grid node (and max_rate = 0 collapses to a single FFT). */
-  if (max_rate <= 0.0)
-    {
-      s->n_rate = 1;
-      s->drate  = 0.0;
-    }
-  else
-    {
-      double dr = 1.0 / (PPE_OVERSAMPLE * (double)max_len * (double)max_len);
-      size_t nr = (size_t)(2.0 * max_rate / dr) + 1;
-      if (nr < 3)
-        nr = 3;
-      if (nr > PPE_MAX_RATE_BINS)
-        nr = PPE_MAX_RATE_BINS;
-      if ((nr & 1u) == 0u)
-        nr++;
-      s->n_rate = nr;
-      s->drate  = 2.0 * max_rate / (double)(nr - 1);
-    }
+  s->n_rate   = n_rate;
+  s->drate    = n_rate > 1 ? 2.0 * max_rate / (double)(n_rate - 1) : 0.0;
 
   s->fft    = dp_fft_create (s->nfft, -1, 1); /* forward */
   s->buf    = dp_mallocn (s->nfft, sizeof (float _Complex));

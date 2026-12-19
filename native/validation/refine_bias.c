@@ -53,7 +53,7 @@
  * the `dwell_target` the margin sized. (3) The despread stream: the
  * refine collects it with a look-back Dll whose dumps per epoch come from
  * `refine_max_error_db` via `dp_dll_lookback_segments()`. The shipped
- * default, 0.5 dB, gives 11 dumps per epoch (53.8 kHz here); 100 dB
+ * default, 0.5 dB, gives 10 dumps per epoch (48.9 kHz here); 100 dB
  * gives one, the epoch rate of 4.9 kHz -- below the 2700-baud data
  * lobe's own width, so any residual aliases -- and `objects/
  * async_dsss_receiver.toml` records that value as retired for exactly
@@ -338,8 +338,8 @@ main (int argc, char **argv)
                         "margin 19 dB sizes a 7-block dwell at 45 dB-Hz");
           if (lb == 0)
             {
-              DP_CHECK_MSG (at_zero.segments == 11,
-                            "the shipped look-back gives 11 dumps per "
+              DP_CHECK_MSG (at_zero.segments == 10,
+                            "the shipped look-back gives 10 dumps per "
                             "epoch");
               /* The design's expectation (§12.10): on the shipped stream
                  the HANDED Doppler (get_doppler_hz(): the fine estimate

@@ -640,7 +640,7 @@ _test_handover_under_clock_offset (void)
               dp_async_dsss_receiver_get_chip_phase (rx));
       /* The hand-over's own claim, per seed: the live chain locks the
          dilated code. The carrier and the decode ride on the refine's
-         Doppler; on the shipped look-back (0.5 dB, eleven dumps per
+         Doppler; on the shipped look-back (0.5 dB, ten dumps per
          epoch) it lands within tens of Hz and every seed decodes. On
          the retired 100 dB look-back this test used to pass, the
          estimate keeps a third of the seed's error (#1252, measured by
@@ -2195,10 +2195,153 @@ _test_fine_design (void)
   return 0;
 }
 
+/* One estimate's time at 20 ns a grid point, the header's x86 figure
+   (ASYNC_DSSS_RX_FINE_MAX_POINTS). */
+static double
+_fine_cost_s (size_t len, double max_rate)
+{
+  size_t nfft, n_rate;
+  if (dp_ppe_grid (len, max_rate, &nfft, &n_rate) != DP_OK)
+    return INFINITY;
+  return (double)nfft * (double)n_rate * 20e-9;
+}
+
+/* The fine design does not depend on how the sample rate factors
+ * (doppler#3785). At both 415.1-B-1 carriers, rates from 7 to 20 MSa/s build,
+ * and each meets three bounds against the design with the fewest sums a
+ * period that cover the seed's error (K_min, 4 here): K at most twice K_min,
+ * the dwell at most half as long again, and one estimate inside one pool
+ * group, 16 code periods, so a hand-over costs a push at most one group. At
+ * 2.2 GHz 9.5 and 11.5 MSa/s have a prime number of samples a period (3,023
+ * and 3,659), and 10 MSa/s has 2 x 37 x 43. The control: the same bounds
+ * refuse a design at 37 sums a period, what 10 MSa/s used to get. */
+static int
+_fine_fits (const async_dsss_receiver_fine_t *f, double cost, int k_min,
+            size_t ref_blocks, double period_s)
+{
+  return f->k <= 2 * k_min && 2 * f->blocks <= 3 * ref_blocks
+         && cost <= 16.0 * period_s;
+}
+
+static dp_async_dsss_receiver_state_t *
+_fine_receiver (const uint8_t *code, double fc, double fs, double max_err_db,
+                bool refine)
+{
+  return dp_async_dsss_receiver_create (
+      code, 1023, dp_ccsds_415_chip_rate (fc), DP_CCSDS_415_SYM, fs, 2,
+      dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB), 1e-3, 0.9,
+      DP_CCSDS_415_SPAN_HZ, 4, 8, 0, max_err_db, 4, 14.0, 64, 8, false, 100000,
+      fc, 0.0, false, (double)DP_CCSDS_415_CODE_ONLY_SYM / DP_CCSDS_415_SYM,
+      dp_s415_r_env (), refine);
+}
+
+static int
+_test_fine_every_rate (void)
+{
+  const double fcs[2] = { DP_CCSDS_415_FC_LO, DP_CCSDS_415_FC_HI };
+  const double cn0    = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB);
+  const double mhz[]  = {
+    7.0,  8.0,  9.0,  10.0, 10.5, 11.0, 11.5, 12.0,
+    12.5, 13.0, 14.0, 16.0, 18.0, 20.0, 9.5
+  }; /* last: it once asked for 6 GB */
+  uint8_t code[1023];
+  dp_dsss_gold_1023 (code);
+  for (int c = 0; c < 2; c++)
+    {
+      const double chip = dp_ccsds_415_chip_rate (fcs[c]), T = 1023.0 / chip;
+      int          k_min = 1;
+      while (!((double)k_min / (4.0 * T) > 3000.0))
+        k_min++;
+      async_dsss_receiver_fine_t ref, bad;
+      DP_REQUIRE (dp_async_dsss_receiver_fine_design (
+                      cn0, chip, 1023, 544.0 / 1023.0, DP_CCSDS_415_SYM, 2,
+                      (size_t)k_min, 3000.0, dp_s415_r_env (), 0.25,
+                      64.0 / 12000.0, 1e-3, 0.99, 100000, &ref)
+                  == DP_OK);
+      for (size_t i = 0; i < sizeof mhz / sizeof *mhz; i++)
+        {
+          dp_async_dsss_receiver_state_t *rx
+              = _fine_receiver (code, fcs[c], mhz[i] * 1e6, 0.5, true);
+          DP_CHECK (rx != NULL);
+          if (!rx)
+            {
+              printf ("  fine, %.1f GHz at %.1f MSa/s: refused\n",
+                      fcs[c] / 1e9, mhz[i]);
+              continue;
+            }
+          DP_CHECK (rx->fine_on);
+          const double cost = _fine_cost_s (rx->fine_cap, rx->fine.max_rate);
+          printf ("  fine, %.1f GHz at %.1f MSa/s: %zu samples a period, "
+                  "%zu partials, K %d, %zu blocks, %zu rows, %.2f ms an "
+                  "estimate\n",
+                  fcs[c] / 1e9, mhz[i], rx->tsamps, rx->refine_segments,
+                  rx->fine.k, rx->fine.blocks, rx->fine.n_rate, cost * 1e3);
+          DP_CHECK (_fine_fits (&rx->fine, cost, k_min, ref.blocks, T));
+          dp_async_dsss_receiver_destroy (rx);
+        }
+      /* 37 sums a period, no rate to search: within the design's limit,
+         so it is built, and past these bounds. */
+      DP_REQUIRE (dp_async_dsss_receiver_fine_design (
+                      cn0, chip, 1023, 544.0 / 1023.0, DP_CCSDS_415_SYM, 2, 37,
+                      3000.0, 0.0, 0.25, 64.0 / 12000.0, 1e-3, 0.99, 100000,
+                      &bad)
+                  == DP_OK);
+      DP_CHECK (bad.k == 37
+                && !_fine_fits (&bad, _fine_cost_s (bad.n_s, 0.0), k_min,
+                                ref.blocks, T));
+    }
+  return 0;
+}
+
+/* A design whose estimate is past ASYNC_DSSS_RX_FINE_MAX_POINTS is refused, by
+ * count: too_costly says so, and nothing the size of the estimate is asked for
+ * (a prime 3,023 partials asked for 6 GB, doppler#3785). Every other refusal
+ * leaves too_costly 0. create() refuses with it, unless refine is false and
+ * no estimate will run: 0.0451 dB asks for 97 partials, prime, at a prime
+ * 3,023 samples a period. Sabotage: adr_fine_affordable() always 1 -> the
+ * 97-partial design is accepted, red (run it under a memory limit). */
+static int
+_test_fine_too_costly (void)
+{
+  const double chip = dp_ccsds_415_chip_rate (DP_CCSDS_415_FC_LO);
+  const double cn0  = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB);
+  /* The last two have no rate to search, and once took minutes to refuse. */
+  const struct
+  {
+    size_t segs;
+    double hz_s;
+    int    rc, too_costly;
+  } rows[] = { { 10, dp_s415_r_env (), DP_OK, 0 },
+               { 3, dp_s415_r_env (), DP_ERR_INVALID, 0 },
+               { 97, dp_s415_r_env (), DP_ERR_INVALID, 1 },
+               { 3023, dp_s415_r_env (), DP_ERR_INVALID, 1 },
+               { 1009, 0.0, DP_ERR_INVALID, 1 },
+               { 3023, 0.0, DP_ERR_INVALID, 1 } };
+  for (size_t i = 0; i < sizeof rows / sizeof *rows; i++)
+    {
+      async_dsss_receiver_fine_t o = { .too_costly = 0 };
+      DP_CHECK (dp_async_dsss_receiver_fine_design (
+                    cn0, chip, 1023, 544.0 / 1023.0, DP_CCSDS_415_SYM, 2,
+                    rows[i].segs, 3000.0, rows[i].hz_s, 0.25, 64.0 / 12000.0,
+                    1e-3, 0.99, 100000, &o)
+                == rows[i].rc);
+      DP_CHECK (o.too_costly == rows[i].too_costly);
+    }
+  uint8_t code[1023];
+  dp_dsss_gold_1023 (code);
+  DP_CHECK (_fine_receiver (code, DP_CCSDS_415_FC_LO, 9.5e6, 0.0451, true)
+            == NULL);
+  dp_async_dsss_receiver_state_t *rx
+      = _fine_receiver (code, DP_CCSDS_415_FC_LO, 9.5e6, 0.0451, false);
+  DP_CHECK (rx != NULL);
+  dp_async_dsss_receiver_destroy (rx);
+  return 0;
+}
+
 /* The fine hand-over at work. Gold-1023 at 3.2 Mcps, 3 samples a chip,
  * 3,000 symbols a second, 50 dB-Hz, the carrier 500 Hz off, the refine
  * seeded at 1,700 Hz: a seed error of 1,200 Hz, past a whole-period sum's
- * unambiguous 1/(4T) (781 Hz), inside K's range (K 9 here, 7,031 Hz). The
+ * unambiguous 1/(4T) (781 Hz), inside K's range (K 5 here, 3,910 Hz). The
  * hand-over is the fine estimate's (ho_src 3) and, on this one draw, within
  * three of the fine design's own sd of the truth (fine.sd_hz: 7.26 Hz here,
  * 0.58 Hz for the sequential fixture's longer dwell; 3 sd is 99.7% of a
@@ -2250,9 +2393,15 @@ _fine_run (int signal, int sequential, double *ho_hz, int *src,
   dp_async_dsss_receiver_state_t *rx = dp_async_dsss_receiver_create (
       code, sf, chip, sym, fs, 2, design, 1e-3, 0.9, 1500.0, 4, 8, 0, 0.5, 4,
       14.0, 64, 8, sequential != 0, 100000, 0.0, 0.0, false, 0.0, 0.0, true);
-  /* K is the geometry's: here refine_segments is 9 and K 9. */
+  /* K is the geometry's: here refine_segments is 10 and K 5. */
   DP_REQUIRE (rx != NULL && rx->fine_on && rx->fine.k > 1);
-  DP_REQUIRE (dp_async_dsss_receiver_seed (rx, 0.0, seed_hz, design) == DP_OK);
+  /* For a trace the calls start one sample in, so the true epoch ends a
+     third of a chip inside each call, and the seed is 0.3 chip short of the
+     epoch: the loop pulls the boundary over the calls' edge. */
+  const size_t skip = tr ? 1 : 0;
+  DP_REQUIRE (dp_async_dsss_receiver_seed (rx, tr ? (double)sf - 0.3 : 0.0,
+                                           seed_hz, design)
+              == DP_OK);
   float _Complex *out = malloc (n * sizeof *out);
   const size_t    te  = sf * spc;
   size_t          pos = 0;
@@ -2269,7 +2418,7 @@ _fine_run (int signal, int sequential, double *ho_hz, int *src,
     }
   for (; pos + te <= n && rx->state != ASYNC_DSSS_RX_TRACKING; pos += te)
     {
-      (void)dp_async_dsss_receiver_steps (rx, x + pos, te, out, n);
+      (void)dp_async_dsss_receiver_steps (rx, x + skip + pos, te, out, n);
       if (tr && rx->state == ASYNC_DSSS_RX_REFINING && rx->refine_dll
           && rx->fine_n < rx->fine_cap)
         {
@@ -2315,11 +2464,11 @@ _fine_run (int signal, int sequential, double *ho_hz, int *src,
  * The fine hand-over, a K-th of a period: a partial correlation over N / K
  * chips is a sum of about N / K terms of random sign whatever the lag, so
  * its power over the partial peak's is about K / N: 10 log10 (K / N) =
- * -23.1 dB at K 5 and -19.7 dB at K 11 (N 1023). Computed: the mean over
+ * -23.1 dB at K 5 and -20.1 dB at K 10 (N 1023). Computed: the mean over
  * every non-zero lag and every one of the K windows (boundaries at
  * round(j N / K)), each window's sum squared over its own length squared,
- * within 0.5 dB of the derivation at both K. The failing case: K 11's
- * computed level against K 5's derivation, 3.4 dB off, is refused. */
+ * within 0.5 dB of the derivation at both K. The failing case: K 10's
+ * computed level against K 5's derivation, 3 dB off, is refused. */
 static double
 _partial_leak_db (const uint8_t *code, size_t n, size_t k)
 {
@@ -2367,7 +2516,7 @@ _test_near_far_levels (void)
      quarters at -1. */
   DP_CHECK (c63 == 136 && c65 == 136 && c1 == 750);
   double              leak[2];
-  static const size_t ks[2] = { 5, 11 };
+  static const size_t ks[2] = { 5, 10 };
   for (int j = 0; j < 2; j++)
     {
       leak[j]            = _partial_leak_db (code, n, ks[j]);
@@ -2378,7 +2527,7 @@ _test_near_far_levels (void)
       DP_CHECK (fabs (leak[j] - deriv) < 0.5);
     }
   DP_CHECK_MSG (fabs (leak[1] - 10.0 * log10 (5.0 / (double)n)) >= 0.5,
-                "control: K 11's level is not K 5's");
+                "control: K 10's level is not K 5's");
   return 0;
 }
 
@@ -2528,8 +2677,8 @@ _test_unsized_carrier_lock_is_refused (void)
  * 39 blocks at 2.2 GHz and 43 at 2.8 (at R_env). At a 5 Mcps, 1023-chip
  * search one period deep (row 4,888 Hz) told a 20 ppm span at 2.5 GHz
  * (+-60 kHz), the span asked for K > 98 sums a period, no divisor of
- * refine_segments (11) covered it, and the fine hand-over was off; at
- * Rs + row it designs K 11 and 44 blocks. That configuration's blob, the
+ * refine_segments (10) covered it, and the fine hand-over was off; at
+ * Rs + row it designs K 10 and 41 blocks. That configuration's blob, the
  * largest fine ring any fixture holds, round-trips with a partly filled
  * ring, and a twin built at the certified point refuses it on size.
  * Sabotage: the span alone as the bound -> item 4's design refuses and
@@ -2563,7 +2712,7 @@ _test_fine_seed_bound (void)
           "+-%.0f Hz: K %d, %zu blocks, fine_cap %zu\n",
           lo->fine.k, lo->fine.blocks, hi->fine.k, hi->fine.blocks, span,
           a->fine.k, a->fine.blocks, a->fine_cap);
-  DP_CHECK (a->fine_on && a->fine.k == 11 && a->fine.blocks == 44);
+  DP_CHECK (a->fine_on && a->fine.k == 10 && a->fine.blocks == 41);
   /* Mid-refine, the ring partly filled: seeded, then fed a dwell's half. */
   DP_REQUIRE (dp_async_dsss_receiver_seed (a, 0.0, 0.0, 40.0) == DP_OK);
   {
@@ -2650,13 +2799,13 @@ _test_sequential_refine_waits_out_the_fine_dwell (void)
  * two periods' dumps, or dp_dll_steps() drops the second period's
  * silently (#3282) and the fine buffer, which assumes contiguous sums, gets
  * a phase step (a 6 Hz hand-over error at 10 of the design's sd, before
- * the fix). The sequential fixture sits on that edge (seeded at chip 0,
- * period-long calls): the premise, a DP_REQUIRE, is that its epoch
+ * the fix). The traced sequential fixture is made to cross that edge
+ * (_fine_run): the premise, a DP_REQUIRE, is that its epoch
  * boundary crossed a call's edge while the fine buffer filled. The claim:
- * after c whole periods the buffer holds fine.k c sums, or fine.k (c + 1)
- * when the last call held two epoch ends, and never fewer. Sabotage: the
- * refine Dll's output back to refine_segments -> the two-ends call keeps
- * one period, the count falls fine.k behind for good, red. */
+ * after c whole periods the buffer holds fine.k c sums until that call, and
+ * fine.k (c + 1) from it on, never fewer. Sabotage: the refine Dll's output
+ * back to refine_segments -> the two-ends call keeps one period, the count
+ * never gains the other fine.k, red. */
 static int
 _test_refine_keeps_every_dump (void)
 {
@@ -2671,7 +2820,8 @@ _test_refine_keeps_every_dump (void)
   DP_REQUIRE_MSG (tr.crossed, "the fixture's refine Dll crosses a call's "
                               "edge while the fine buffer fills");
   DP_CHECK_MSG (tr.lag_min >= 0, "no call's dumps are dropped");
-  DP_CHECK_MSG (tr.lag_max <= tr.k, "no call emits more than its epochs");
+  DP_CHECK_MSG (tr.lag_max == tr.k, "the call with two epoch ends keeps "
+                                    "both periods' dumps");
   return 0;
 }
 
@@ -8717,6 +8867,8 @@ main (void)
   DP_CHECK (_test_carrier_config_is_a_reject_key () == 0);
   DP_CHECK (_test_a_refused_blob_changes_nothing () == 0);
   DP_CHECK (_test_fine_design () == 0);
+  DP_CHECK (_test_fine_too_costly () == 0);
+  DP_CHECK (_test_fine_every_rate () == 0);
   DP_CHECK (_test_unsized_carrier_lock_is_refused () == 0);
   DP_CHECK (_test_carrier_design_figures () == 0);
   DP_CHECK (_test_fine_seed_bound () == 0);

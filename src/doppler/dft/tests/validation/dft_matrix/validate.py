@@ -74,9 +74,67 @@ def characterise() -> dict[str, list[dict[str, float | str]]]:
     )
 
 
+#: The identity fields every committed full sweep must carry (the harness's
+#: environment block; see native/validation/dft_matrix_certify.c). A sweep that
+#: lacks one is unknown, and an unknown sweep is not a record.
+IDENTITY = (
+    "architecture",
+    "logical_processors",
+    "compiler",
+    "flags",
+    "cpu_model",
+    "commit",
+)
+
+
+def _environment(name: str) -> dict[str, str]:
+    """The environment block of one committed sweep, as a field dict."""
+    return _blocks(DATA / name)["environment"][0]
+
+
+def _identity_ok(env: dict[str, str]) -> bool:
+    """True when every identity field is present and not ``unknown``."""
+    return all(env.get(k, "unknown") not in ("", "unknown") for k in IDENTITY)
+
+
+def _machine_label(env: dict[str, str]) -> str:
+    """A machine type's row label, read from its sweep's environment."""
+    return (
+        f"{env.get('architecture', 'unknown')}, "
+        f"{env.get('logical_processors', 'unknown')} logical CPUs, "
+        f"{env.get('cpu_model', 'unknown')}, "
+        f"{env.get('flags', 'unknown')} flags"
+    )
+
+
+def full_sweep_geometry() -> dict[str, float]:
+    """The record geometry figure, computed from the committed full sweeps.
+
+    This is the only place the record's worst geometry ratio is computed. The
+    report quotes its result and computes nothing of its own, so the figure
+    cannot differ between sections.
+
+    Returns
+    -------
+    dict
+        ``worst``: the largest ``ratio`` over every geometry row of every
+        committed full sweep; ``cases``: how many rows that is, across the
+        three files; ``bad``: the bins above bound across them.
+    """
+    rows = [
+        r for _, name in MACHINES for r in _blocks(DATA / name)["geometry"]
+    ]
+    return {
+        "worst": max(_f(r, "ratio") for r in rows),
+        "cases": float(len(rows)),
+        "bad": float(sum(int(_f(r, "bad_bins")) for r in rows)),
+    }
+
+
 def section_geometry(B: dict) -> None:
     """Accuracy and stage order, over every geometry and bin layout."""
     rows = B["geometry"]
+    record = full_sweep_geometry()
     R.md("### 1.1 Accuracy against the Decision 5 bound")
     R.md()
     R.md(
@@ -85,12 +143,12 @@ def section_geometry(B: dict) -> None:
     )
     R.md()
     R.md(
-        f"{len(rows)} cases: each is one section size, bin layout and centre "
-        "placement, evaluated in the y-first order, the x-first order, and "
-        "the "
-        "object's own choice. `ratio` is the worst bin's error over its "
-        "bound; "
-        "a bin above the bound is `bad_bins`."
+        f"Each case is one section size, bin layout and centre placement, "
+        "evaluated in the y-first order, the x-first order, and the object's "
+        "own choice. `ratio` is the worst bin's error over its bound; a bin "
+        "above the bound is `bad_bins`. The first row is this run's "
+        f"regression subset ({len(rows)} cases, `--check`). The record row is "
+        "the committed full sweeps, computed by `full_sweep_geometry`."
     )
     R.md()
     worst = max(_f(r, "ratio") for r in rows)
@@ -101,15 +159,39 @@ def section_geometry(B: dict) -> None:
         if r["order"] == "auto" and int(_f(r, "auto_equals_formula")) != 1
     )
     R.table(
-        ["cases", "worst ratio", "bins above bound", "auto != formula"],
-        [[str(len(rows)), f"{worst:.3f}", str(bad), str(auto_mismatch)]],
+        [
+            "row set",
+            "cases",
+            "worst ratio",
+            "bins above bound",
+            "auto != formula",
+        ],
+        [
+            [
+                "regression subset, this run",
+                str(len(rows)),
+                f"{worst:.3f}",
+                str(bad),
+                str(auto_mismatch),
+            ],
+            [
+                "record: committed full sweeps",
+                str(int(record["cases"])),
+                f"{record['worst']:.3f}",
+                str(int(record["bad"])),
+                "not in the record",
+            ],
+        ],
     )
     R.md()
     R.limit(
-        bad == 0,
+        bad == 0 and record["bad"] == 0,
         f"every output bin of every case is within the Decision 5 bound "
-        f"(worst ratio {worst:.3f})",
-        by="geometry block, bad_bins column",
+        f"(record worst ratio {record['worst']:.3f} over "
+        f"{int(record['cases'])} rows of the committed full sweeps; "
+        f"regression subset worst {worst:.3f})",
+        by="geometry block of this run and of each committed full sweep, "
+        "bad_bins column",
         control="control block: a four-bound error is flagged in every "
         "geometry",
         red="sabotage run: the x-stage's last row dropped -> 6 of 9 limits "
@@ -350,8 +432,9 @@ def section_where_measured(B: dict) -> None:
     R.md()
     R.md(
         "Each row is one committed full harness run (`validate_dft_matrix_"
-        "certify --emit`, not `--check`) at commit `9c59230a2`, read from "
-        "`data/`. They are not re-measured by this run, so they can go stale. "
+        "certify --emit`, not `--check`), labelled by the environment block "
+        "it carries, read from `data/`. They are not re-measured by this run, "
+        "so they can go stale. "
         "The bit-identical counts differ by machine and are a figure, not a "
         "limit. The bound is the limit. The off-grid count of 2500 includes "
         "the 100 single-bin comparisons (K2 = 1), which are bit-identical on "
@@ -363,9 +446,10 @@ def section_where_measured(B: dict) -> None:
     all_ok = True
     repeat_ok = True
     blocks = {}
-    for label, name in MACHINES:
+    for _, name in MACHINES:
         b = _blocks(DATA / name)
         blocks[name] = b
+        label = _machine_label(_environment(name))
         off = b["independence"]
         dy = b["independence_dyadic"]
         comps = sum(int(r["comparisons"]) for r in off)
@@ -407,6 +491,15 @@ def section_where_measured(B: dict) -> None:
             "repeat mismatches",
         ],
         table,
+    )
+    R.md()
+    R.limit(
+        all(_identity_ok(_environment(n)) for _, n in MACHINES),
+        "every committed full sweep names its machine by its own environment "
+        "block: architecture, logical processors, compiler, flags, cpu model "
+        "and commit, none unknown",
+        by="environment block of each data/*-full.csv",
+        red="not yet sabotage-run",
     )
     R.md()
     R.md(

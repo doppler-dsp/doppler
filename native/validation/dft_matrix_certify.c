@@ -61,6 +61,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 /** Unit roundoff of double: the phase lemma's u. */
 #define U_DBL ldexp (1.0, -53)
@@ -811,6 +812,32 @@ crossover (void)
     }
 }
 
+/* The identity a record is filed under, hostname-free: the architecture,
+ * the logical processors, the compiler and its version, and whether the build
+ * was -march=native (DP_BUILD_NATIVE, from CMake). The cpu model and the
+ * commit are passed in with --cpu-model= and --commit=, read by the caller
+ * from the record stamp, so no second cpu_model is ever written in C. */
+#ifndef DP_BUILD_NATIVE
+#define DP_BUILD_NATIVE 0
+#endif
+#if defined(__aarch64__)
+#define DP_ARCH "aarch64"
+#elif defined(__x86_64__)
+#define DP_ARCH "x86_64"
+#else
+#define DP_ARCH "unknown"
+#endif
+#if defined(__clang__)
+#define DP_COMPILER "clang " __clang_version__
+#elif defined(__GNUC__)
+#define DP_COMPILER "gcc " __VERSION__
+#else
+#define DP_COMPILER "unknown"
+#endif
+
+static const char *g_cpu_model = "unknown";
+static const char *g_commit    = "unknown";
+
 int
 main (int argc, char **argv)
 {
@@ -821,9 +848,16 @@ main (int argc, char **argv)
         g_check = 1;
       else if (strcmp (argv[i], "--emit") == 0)
         emit = 1;
+      else if (strncmp (argv[i], "--cpu-model=", 12) == 0)
+        g_cpu_model = argv[i] + 12;
+      else if (strncmp (argv[i], "--commit=", 9) == 0)
+        g_commit = argv[i] + 9;
       else
         {
-          fprintf (stderr, "usage: %s [--check] [--emit]\n", argv[0]);
+          fprintf (stderr,
+                   "usage: %s [--check] [--emit] "
+                   "[--cpu-model=STR] [--commit=STR]\n",
+                   argv[0]);
           return 2;
         }
     }
@@ -833,9 +867,21 @@ main (int argc, char **argv)
                argv[0]);
       return 2;
     }
+  /* A comma would split a field in the validator's reader; refuse it here
+   * rather than emit a row that reads as the wrong number of cells. */
+  if (strchr (g_cpu_model, ',') != NULL || strchr (g_commit, ',') != NULL)
+    {
+      fprintf (stderr,
+               "%s: --cpu-model and --commit may not contain a comma\n",
+               argv[0]);
+      return 2;
+    }
   printf ("# environment\n");
-  printf ("simd_width,check_subset\n");
-  printf ("%d,%d\n", (int)JM_SIMD_WIDTH_F32, g_check);
+  printf ("simd_width,check_subset,architecture,logical_processors,"
+          "compiler,flags,cpu_model,commit\n");
+  printf ("%d,%d,%s,%ld,%s,%s,%s,%s\n", (int)JM_SIMD_WIDTH_F32, g_check,
+          DP_ARCH, sysconf (_SC_NPROCESSORS_ONLN), DP_COMPILER,
+          DP_BUILD_NATIVE ? "native" : "portable", g_cpu_model, g_commit);
   geometry ();
   control ();
   phase ();

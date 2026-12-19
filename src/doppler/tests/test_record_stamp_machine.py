@@ -121,9 +121,14 @@ def test_load_average_is_null_where_the_platform_has_none(
 ) -> None:
     """Windows has no ``os.getloadavg``: the stamp records null there, not a
     crash. Removing the attribute simulates that platform on any host. The
-    negative control is the POSIX call, which still returns two places."""
+    negative control is a platform that has the call: it is put there by
+    the test, since the host running this may itself be Windows, and its
+    three figures come back rounded to two places."""
     import os
 
-    assert record.load_avg() is not None
+    monkeypatch.setattr(
+        os, "getloadavg", lambda: (0.123, 1.456, 2.789), raising=False
+    )
+    assert record.load_avg() == [0.12, 1.46, 2.79]
     monkeypatch.delattr(os, "getloadavg")
     assert record.load_avg() is None

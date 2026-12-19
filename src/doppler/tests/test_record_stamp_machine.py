@@ -114,3 +114,16 @@ def test_the_writer_takes_its_cpu_from_the_shared_function(
     the record's ``cpu_model`` is bench_levels', not a copy of it."""
     bench_levels = sys.modules["bench_levels"]
     assert record.cpu_model is bench_levels.cpu_model
+
+
+def test_load_average_is_null_where_the_platform_has_none(
+    record: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Windows has no ``os.getloadavg``: the stamp records null there, not a
+    crash. Removing the attribute simulates that platform on any host. The
+    negative control is the POSIX call, which still returns two places."""
+    import os
+
+    assert record.load_avg() is not None
+    monkeypatch.delattr(os, "getloadavg")
+    assert record.load_avg() is None

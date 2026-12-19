@@ -11,9 +11,8 @@ nowhere else.
 
 Reach for it when the bins you want are few and off-grid: a peak search that
 retunes, or a fine look at a small band. An FFT evaluates the bins of its grid,
-and getting an off-grid bin from it means zero-padding. This page does not
-claim a speed against that; the bench rows in `benchmarks/labels.toml` record
-what the object costs.
+and getting an off-grid bin from it means zero-padding. The speed claim is the
+crossover below, with its source.
 
 ## The one call
 
@@ -37,8 +36,10 @@ rows the slow-axis bins. Reshape it to `(R, C)` to read it that way.
 ## Decisions a caller makes
 
 - **The centres.** Each axis has a centre `fc` and a spacing `df`. Bin `m` sits at
-    `fc + (m - (count - 1) / 2) * df`, so an odd count is centred on `fc`. To
-    look at a peak, put `fc` on the peak.
+    `fc + (m - (count - 1) / 2) * df`, with real division. An odd count has a
+    bin on `fc`. An even count has none: its bins sit at half-odd offsets, so
+    count 2 puts them at `fc - df/2` and `fc + df/2`. To look at a peak, put
+    `fc` on the peak.
 - **Retuning.** `retune(fc_rows, fc_cols)` moves the two centres and rebuilds only
     the phasors. The spacings and counts are fixed at create, so the kernels are
     not rebuilt; that is the cost a peak search pays per step. A NaN or infinite
@@ -51,6 +52,47 @@ rows the slow-axis bins. Reshape it to `(R, C)` to read it that way.
 A refused call raises `ValueError` and writes nothing. The three causes are a
 short input, a stride that is not 0 or at least Lx, and a row extent that
 overflows; the message names all four.
+
+## Coarse detect, then refine
+
+The usual use is two steps. A coarse FFT finds a peak to within one of its
+bins; a small matrix DFT, centred on that bin and at a finer spacing, places it.
+The Python example below is the whole pipeline, and its asserts check the refined
+peak against the true tone. The setup:
+
+```python
+--8<-- "src/doppler/examples/matrix_dft_refine_demo.py:setup"
+```
+
+The pipeline:
+
+```python
+--8<-- "src/doppler/examples/matrix_dft_refine_demo.py:pipeline"
+```
+
+The C twin does the same steps and exits nonzero on the same check:
+
+```c
+--8<-- "native/examples/matrix_dft_refine_demo.c"
+```
+
+## Crossover
+
+The matrix DFT is the right tool for a few off-grid bins; the FFT is the right
+tool for many on-grid ones. Where the line falls, measured:
+
+- **Accuracy** is certified for counts up to 64. A timing above 64 is not
+    certified, and this page does not offer one.
+- **Against the 17-column band** (the column-subset route at 17 columns), the
+    matrix DFT wins up to about 48 a side on a portable build, and up to 64 on a
+    native build. This is the x86 table's reading.
+- **Fine spacing costs nothing extra.** The matrix DFT's time does not depend on
+    its spacing, so a fine look is as cheap as a coarse one.
+- **On aarch64 (native, one pass, 2026-12-19)**, the timing harness at commit
+    3d297abb1, which is not in CI: at 128 x 256 the matrix DFT and the 17-column band
+    cost 107.7 and 106.2 µs at K = 64; at 512 x 512, 874 and 867 µs. So the crossover
+    is at 64 itself. Against the coarse FFT2D at pad 2 the matrix DFT is faster at
+    every K from 4 to 64; at 512 x 512, K = 64 it takes 874 µs against 3,345 µs.
 
 ## Where to go next
 

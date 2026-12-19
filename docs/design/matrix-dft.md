@@ -309,6 +309,15 @@ The shipped header is the SSOT; this page states the same contract:
     contiguous block (`Lx`); `1` to `Lx - 1` is refused, as rows would overlap.
     `(Ly - 1) * in_row_stride + Lx` must fit in a `size_t`.
 
+- A strided window gives the same bits as its contiguous copy. The tree is
+    built with `-ffast-math`, so the language does not promise this: the
+    sweep test `test_stride_lx1_is_bit_exact` holds it, and the mix spells
+    its multiply-adds out with `fmaf` so that the compiler's per-stride copies
+    of the loop round alike. Unverified: clang for ARMv8.3 and later (Apple
+    silicon) may emit FCMLA for a vectorized complex multiply whatever the
+    source says, as `native/src/ddc/ddc_extra.cmake` notes for the DDC; no run
+    has covered that target.
+
 - `execute` returns `SIZE_MAX`, and writes nothing, on any refusal: a short
     input, a stride between `1` and `Lx - 1`, an overflowing row extent, or an
     output shorter than `R * C`. The Python face raises `ValueError` for the

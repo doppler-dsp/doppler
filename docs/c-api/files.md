@@ -167,7 +167,7 @@ Here is a list of all files with brief descriptions:
                 * **file** [**farrow\_core.h**](farrow__core_8h.md) _Farrow fractional-delay interpolator — linear / parabolic / cubic._     
             * **dir** [**fft**](dir_1dec96a47631eec21a10469aab3e9a96.md)     
                 * **file** [**fft\_core.h**](fft__core_8h.md) _Per-instance 1-D FFT using pocketfft directly._     
-                * **file** [**fft\_private.h**](fft__private_8h.md) [_**dp\_fft\_execute\_many\_cf32()**_](fft__core_8h.md#function-dp_fft_execute_many_cf32) _/\_cf64()'s gather width, shared with the correlator's column stages._    
+                * **file** [**fft\_private.h**](fft__private_8h.md) [_**dp\_fft\_execute\_many\_cf32()**_](fft__core_8h.md#function-dp_fft_execute_many_cf32) _/\_cf64()'s gather width and its float lanes, shared with the correlator's row and column stages._    
             * **dir** [**fft2d**](dir_384db21119e775e355fd287e1a7652d5.md)     
                 * **file** [**fft2d\_core.h**](fft2d__core_8h.md) _Per-instance 2-D FFT: the rows, then the columns._     
             * **dir** [**filter**](dir_820039e5f1fe5ce84fe724a5385272f3.md)     

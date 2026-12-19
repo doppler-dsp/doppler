@@ -1372,7 +1372,7 @@ dp_correlator_state_t * dp_correlator_create_2d (
 * `ny` Number of rows in the reference and input frames. 
 * `nx` Number of columns in the reference and input frames. 
 * `dwell` Integration depth; must be &gt;= 1. 
-* `nthreads` Workers for the single-row-reference fast path's per-row stage: 1 runs serially (no threads), N runs N workers (the caller included), &lt;= 0 uses every online core. The count is capped at `ny`, one row per worker at most. The output is bit-identical whatever the count. The general 2-D path and the `col_out` path run serially and ignore it. 
+* `nthreads` Workers for the single-row-reference fast path's per-row stage: 1 runs serially (no threads), N runs N workers (the caller included), &lt;= 0 uses every online core. The count is capped at `ny`. The output is bit-identical whatever the count. At an `nx` or `nx_out` that pffft does not take (2046, 1023, 100; not a multiple of 16 with no prime factor above 5) rows run in groups of four, about twice as fast a row, and a group is one worker's: one map keeps at most ceil(ny / 4) of them busy. A batch of two frames or more gives each worker whole maps, and is not limited so. The groups are counted from row 0, so a row's bits follow from its index and `ny` alone; its accuracy is that of [**dp\_fft\_execute\_many\_cf32()**](fft__core_8h.md#function-dp_fft_execute_many_cf32). The general 2-D path and the `col_out` path run serially and ignore it. 
 * `ny_out` Inverse/output rows; 0 =&gt; native (ny). Must be &gt;= ny. A larger output zero-pads the cross-spectrum before the inverse, returning the band-limited (Dirichlet) interpolation of the correlation on a finer (ny\_out, nx\_out) grid — same peak, sub-bin resolution. Native is bit-exact and allocates no extra buffers. 
 * `nx_out` Inverse/output columns; 0 =&gt; native (nx). Must be &gt;= nx. 
 * `col_out` Emit ONLY this correlation lag, or &lt; 0 for the whole map. When set, a dump writes `ny` values  one per row  instead of ny\*nx\_out, computed as the time-domain sum over p of `conj(ref(p)) * row((p + col_out) mod nx)`, which is what R(i, col\_out) expands to once the 1/nx cancels. No transform runs in either direction, so the cost per row is O(nx) rather than O(nx log nx). Requires the single-row-reference fast path (a caller that knows its lag is by construction correlating against a code replica) and the NATIVE output grid: an interpolated column is a fractional lag, which no time-domain sum produces. create() returns NULL if `col_out` &gt;= 0 with a reference the fast path rejects, with `ny_out` or `nx_out` decoupled, or with a lag outside 0 .. nx-1. 
@@ -1635,7 +1635,7 @@ Both stages fan out over `nthreads` workers  the rows, then the columns  each wo
 * `code_len` Samples per period, nx; must be &gt;= 1. 
 * `ny` Periods per frame, the slow-time length; must be &gt;= 1. 
 * `dwell` Frames coherently accumulated per dump; must be &gt;= 1. 
-* `nthreads` Workers: 1 serial, N for N (the caller included), &lt;= 0 every online core; capped at the most chunks a stage can use, `max(ny, ceil(code_len / 16))`. 
+* `nthreads` Workers: 1 serial, N for N (the caller included), &lt;= 0 every online core; capped at the most chunks a stage can use, `max(ny, ceil(code_len / 16))`. Rows go in groups of four as in [**dp\_correlator\_create\_2d()**](correlator__core_8h.md#function-dp_correlator_create_2d). 
 * `ny_out` Doppler bins in the map; 0 means `ny`. Must be &gt;= `ny`. 
 
 

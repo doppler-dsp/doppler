@@ -167,7 +167,7 @@ def stamp(run: dict[str, Any], meta: dict[str, Any]) -> str:
         [
             "run",
             "when",
-            "machine",
+            "cpu",
             "commit",
             "toolchain",
             "geometry",
@@ -177,8 +177,7 @@ def stamp(run: dict[str, Any], meta: dict[str, Any]) -> str:
             [
                 "`validate_corr2d_hypothesis_order --emit`",
                 f"{meta['date_utc']} UTC, {meta['wall_s']:.0f} s",
-                f"`{meta['machine']}`: {meta['cpu_model']} "
-                f"({meta['cpu_threads']} threads)",
+                f"{meta['cpu_model']} ({meta['cpu_threads']} threads)",
                 f"`{meta['commit']}`, clean",
                 blocks.tc_cell(meta),
                 f"$n_y = {g['ny']}$, $n_{{y,\\text{{out}}}} = {g['ny_out']}$, "

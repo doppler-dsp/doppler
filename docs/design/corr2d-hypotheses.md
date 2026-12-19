@@ -162,9 +162,9 @@ bin; whole-bin offsets cost both methods the same roll. One run, rendered by
 
 <!-- corr2d-hypotheses:stamp:start -->
 
-| run                                       | when                       | machine                               | commit             | toolchain                                                             | geometry                                                                | command                         |
-| ----------------------------------------- | -------------------------- | ------------------------------------- | ------------------ | --------------------------------------------------------------------- | ----------------------------------------------------------------------- | ------------------------------- |
-| `validate_corr2d_hypothesis_order --emit` | 2026-10-30 21:57 UTC, 19 s | `zen-x2elite-x`: unknown (18 threads) | `bf41ccc93`, clean | GNU 15.2.0; glibc 2.43; build Release, flags -O3 -DNDEBUG, native OFF | $n_y = 64$, $n_{y,\text{out}} = 64$, 12 rates x $L$ carriers, best of 7 | `make corr2d-hypotheses-record` |
+| run                                       | when                       | cpu                  | commit             | toolchain                                                             | geometry                                                                | command                         |
+| ----------------------------------------- | -------------------------- | -------------------- | ------------------ | --------------------------------------------------------------------- | ----------------------------------------------------------------------- | ------------------------------- |
+| `validate_corr2d_hypothesis_order --emit` | 2026-10-30 21:57 UTC, 19 s | unknown (18 threads) | `bf41ccc93`, clean | GNU 15.2.0; glibc 2.43; build Release, flags -O3 -DNDEBUG, native OFF | $n_y = 64$, $n_{y,\text{out}} = 64$, 12 rates x $L$ carriers, best of 7 | `make corr2d-hypotheses-record` |
 
 <!-- corr2d-hypotheses:stamp:end -->
 

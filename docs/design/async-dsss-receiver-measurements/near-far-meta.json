@@ -1,7 +1,6 @@
 {
  "stamp_schema": 2,
  "date_utc": "2026-11-01 20:05",
- "machine": "zen-x2elite-x",
  "cpu_model": "unknown",
  "cpu_threads": 18,
  "commit": "b15233152",

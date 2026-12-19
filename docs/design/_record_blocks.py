@@ -32,14 +32,20 @@ from __future__ import annotations
 import argparse
 import datetime
 import os
-import platform
 import re
 import subprocess
+import sys
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
+
+# bench_levels owns cpu_model: one function answers for the benchmark labels
+# and the record stamp alike. The scripts directory is not a package, so it
+# joins the path here, once, rather than in each record that imports this.
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+from bench_levels import cpu_model
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
-    from pathlib import Path
 
 
 # ── a run's stamp ─────────────────────────────────────────────────────────
@@ -59,18 +65,6 @@ def git(root: Path, *args: str) -> str:
     ).stdout.strip()
 
 
-def cpu_model() -> str:
-    """The CPU's model name, from /proc/cpuinfo where there is one."""
-    try:
-        with open("/proc/cpuinfo", encoding="utf-8") as f:
-            for line in f:
-                if line.startswith("model name"):
-                    return line.split(":", 1)[1].strip()
-    except OSError:
-        pass
-    return platform.processor() or "unknown"
-
-
 def load_avg() -> list[float]:
     """The 1, 5 and 15 minute load averages, to two places."""
     return [round(v, 2) for v in os.getloadavg()]
@@ -80,7 +74,11 @@ def load_avg() -> list[float]:
 #: schema 2 stamp without one is refused (load), so a stamp cannot silently
 #: lose the field the validator's numbers depend on. Schema 1 stamps (the
 #: committed data before this field) render the toolchain as "—".
-STAMP_SCHEMA = 2
+#:
+#: Schema 3 drops the ``machine`` field: a host name is not a property of a
+#: measurement and does not belong in a published record. Schema 2 stamps keep
+#: theirs as measured; the renderers never print it.
+STAMP_SCHEMA = 3
 
 
 #: The fields a schema-2 toolchain stamp carries, each non-empty.
@@ -217,7 +215,6 @@ def run_stamp(root: Path, validator: Path, source: Path) -> dict[str, Any]:
         "date_utc": datetime.datetime.now(datetime.timezone.utc).strftime(
             "%Y-%m-%d %H:%M"
         ),
-        "machine": platform.node(),
         "cpu_model": cpu_model(),
         "cpu_threads": os.cpu_count(),
         "commit": git(root, "rev-parse", "--short=9", "HEAD"),
@@ -230,12 +227,24 @@ def run_stamp(root: Path, validator: Path, source: Path) -> dict[str, Any]:
 
 
 def require_toolchain(name: str, stamp: dict[str, Any]) -> None:
-    """Refuse a schema-2 stamp that lacks the toolchain it must carry.
+    """Refuse a stamp that names a machine, and a schema-2 stamp that lacks
+    the toolchain it must carry.
 
-    A stamp of schema 1 predates the field and renders "—" (_tc); a stamp
-    that claims schema 2 without its toolchain is a writer that dropped it,
-    and --check fails on it rather than printing a row no reader can date.
+    A top-level ``machine`` key is refused at every schema: a record is
+    published, and a host name is not part of what a measurement is. The
+    committed stamps lost their field when this rule landed, so no
+    legitimate stamp carries one. A stamp of schema 1 predates the toolchain
+    field and renders "—" (_tc); a stamp that claims schema 2 without its
+    toolchain is a writer that dropped it, and --check fails on it rather
+    than printing a row no reader can date.
     """
+    if "machine" in stamp:
+        raise SystemExit(
+            f"{name}: the stamp carries a machine field; a record publishes "
+            "no host name (stamp schema "
+            f"{STAMP_SCHEMA} drops it). Remove the field and re-render "
+            "with --write"
+        )
     if stamp.get("stamp_schema", 1) < 2:
         return
     tc = stamp.get("toolchain")

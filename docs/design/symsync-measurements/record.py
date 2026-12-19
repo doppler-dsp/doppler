@@ -617,7 +617,7 @@ def stamp(scenarios: list[dict[str, Any]], meta: dict[str, Any]) -> str:
     """The run: when, where, at which commit and toolchain."""
     lengths = sorted({s["symbols"] // 1000 for s in scenarios})
     return table(
-        ["run", "when", "machine", "commit", "toolchain", "command"],
+        ["run", "when", "cpu", "commit", "toolchain", "command"],
         [
             [
                 "`validate_timing_loop_noise --trace`, "
@@ -627,8 +627,7 @@ def stamp(scenarios: list[dict[str, Any]], meta: dict[str, Any]) -> str:
                 f"{', '.join(str(n) for n in RECT_SPS)}, 400,000 symbols "
                 "by 6 seeds a row",
                 f"{meta['date_utc']} UTC, {meta['wall_s']:.0f} s",
-                f"`{meta['machine']}`: {meta['cpu_model']} "
-                f"({meta['cpu_threads']} threads)",
+                f"{meta['cpu_model']} ({meta['cpu_threads']} threads)",
                 f"`{meta['commit']}`, clean",
                 blocks.tc_cell(meta),
                 "`make symsync-record`",

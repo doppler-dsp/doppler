@@ -46,3 +46,21 @@ unit = "dp_parallel"
 machine = "box-c"
 exclusive = true
 reason = "threaded rows (threads=8, threads=all) own the full pinned set; they run alone on their box"
+
+[[pin]]
+unit = "fft"
+machine = "box-c"
+exclusive = true
+reason = "threaded rows (threads=2, threads=4, threads=all) own the full pinned set; they run alone on their box"
+
+[[pin]]
+unit = "fft2d"
+machine = "box-c"
+exclusive = true
+reason = "threaded rows (threads=2, threads=4, threads=all) own the full pinned set; they run alone on their box"
+
+[[pin]]
+unit = "src/doppler/spectral/benchmarks/bench_fft.py"
+machine = "box-c"
+exclusive = true
+reason = "threaded rows (threads=all) own the full pinned set; they run alone on their box"

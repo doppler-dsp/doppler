@@ -28,7 +28,9 @@ set_source_files_properties(${CMAKE_SOURCE_DIR}/vendor/pffft/pffft.c PROPERTIES
     COMPILE_DEFINITIONS "_USE_MATH_DEFINES;_DEFAULT_SOURCE")
 # execute_many applies its weights through dp_cmul_cf32 / _cf64, the
 # library's position-independent multiply (arith_core.h).
-target_link_libraries(fft_core PUBLIC arith_core_static ${DP_MATH_LIBRARY})
+# Threads: an instance's execute_many workers are a dp_parallel.h pool.
+find_package(Threads REQUIRED)
+target_link_libraries(fft_core PUBLIC arith_core_static ${DP_MATH_LIBRARY} Threads::Threads)
 
 add_executable(test_fft_core
     ${CMAKE_SOURCE_DIR}/native/tests/fft/test_fft_core.c)
@@ -41,7 +43,6 @@ target_link_libraries(test_fft_core PRIVATE fft_core ${DP_MATH_LIBRARY})
 # (native/tests/dp_thread_test.h, #3746 item 2): the binding releases the GIL
 # around every execute, and that section is the C half of the claim, run
 # under `make test-tsan` as a race check too.
-find_package(Threads REQUIRED)
 target_link_libraries(test_fft_core PRIVATE Threads::Threads)
 add_test(NAME test_fft_core COMMAND test_fft_core)
 
@@ -65,7 +66,7 @@ target_include_directories(fft_novec_objs PUBLIC
     ${CMAKE_SOURCE_DIR}/native/inc/doppler/fft)
 target_include_directories(fft_novec_objs PRIVATE ${CMAKE_SOURCE_DIR}/vendor)
 target_compile_definitions(fft_novec_objs PRIVATE POCKETFFT_NO_VECTORS)
-target_link_libraries(fft_novec_objs PUBLIC arith_core_static ${DP_MATH_LIBRARY})
+target_link_libraries(fft_novec_objs PUBLIC arith_core_static ${DP_MATH_LIBRARY} Threads::Threads)
 add_executable(test_fft_core_novec
     ${CMAKE_SOURCE_DIR}/native/tests/fft/test_fft_core.c)
 target_include_directories(test_fft_core_novec

@@ -986,12 +986,27 @@ FFT2D_getprop_sign (FFT2DObject *self, void *Py_UNUSED (closure))
     }
   return PyLong_FromLong ((long)self->handle->sign);
 }
+static PyObject *
+FFT2D_getprop_threads (FFT2DObject *self, void *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyLong_FromLong ((long)self->handle->threads);
+}
 
 static PyGetSetDef FFT2D_getset[]
     = { { "ny", (getter)FFT2D_getprop_ny, NULL, "Row count.\n", NULL },
         { "nx", (getter)FFT2D_getprop_nx, NULL, "Column count.\n", NULL },
         { "sign", (getter)FFT2D_getprop_sign, NULL,
           "-1 forward, +1 inverse.\n", NULL },
+        { "threads", (getter)FFT2D_getprop_threads, NULL,
+          "Workers each pass can split across, the calling thread included: "
+          "nthreads as granted to the smaller of the two 1-D engines. Fewer "
+          "than asked only when a worker's plans could not be built.\n",
+          NULL },
         { NULL, NULL, NULL, NULL, NULL } };
 
 static PyObject *
@@ -1304,16 +1319,7 @@ static PyTypeObject FFT2DObjType = {
     "All\n"
     "execute calls accept and return flat row-major arrays of length ny*nx; "
     "the\n"
-    "Python layer may reshape them with .reshape(ny, nx). nthreads is "
-    "accepted\n"
-    "for API parity but ignored. Threads: the execute calls release the "
-    "Python\n"
-    "GIL, so independent instances run in parallel from Python threads. One\n"
-    "instance is NOT safe to share between threads: two concurrent calls on "
-    "it\n"
-    "race on its plan and scratch. Use one instance per thread "
-    "(just-makeit#3073\n"
-    "tracks refusing a concurrent call instead).\n"
+    "Python layer may reshape them with .reshape(ny, nx).\n"
     "\n"
     "Parameters\n"
     "----------\n"
@@ -1324,15 +1330,18 @@ static PyTypeObject FFT2DObjType = {
     "sign : int, default -1\n"
     "    -1 for the forward DFT, +1 for the inverse DFT.\n"
     "nthreads : int, default 1\n"
-    "    Accepted for API compatibility; ignored.\n"
+    "    Workers per pass, the caller included: 1 (the default) is serial, <= "
+    "0\n"
+    "    every usable processor. A worker whose plans cannot be built is\n"
+    "    dropped, never a failed create; threads says how many there are.\n"
     "\n"
     "Examples\n"
     "--------\n"
     ">>> from doppler.spectral import FFT2D\n"
     ">>> import numpy as np\n"
     ">>> fft2d = FFT2D(ny=4, nx=4, sign=-1, nthreads=1)\n"
-    ">>> fft2d.ny, fft2d.nx, fft2d.sign\n"
-    "(4, 4, -1)\n"
+    ">>> fft2d.ny, fft2d.nx, fft2d.sign, fft2d.threads\n"
+    "(4, 4, -1, 1)\n"
     ">>> x = np.zeros(16, dtype=np.complex64); x[0] = 1.0\n"
     ">>> out = fft2d.execute_cf32(x)\n"
     ">>> out.shape, out.dtype\n"

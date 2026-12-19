@@ -9,8 +9,8 @@
  * own batched path (pffft, the float lanes, or pocketfft one at a time),
  * so the 2-D transform is held to the 1-D error bound, twice.  Input and
  * output arrays are flat row-major buffers of length ny*nx; the Python
- * wrapper class reshapes them.  nthreads is accepted for API
- * compatibility but ignored.
+ * wrapper class reshapes them.  nthreads workers split each pass by
+ * rows, then by columns (dp_fft2d_create()).
  *
  * Lifecycle:
  * @code
@@ -55,6 +55,10 @@ extern "C"
      *  ny*nx on every sized call, which is everything the Python binding
      *  does. */
     double _Complex *work_trunc;
+    /** Workers each pass can split across, the calling thread included:
+     *  @p nthreads as granted to the smaller of the two 1-D engines.
+     *  Fewer than asked only when a worker's plans could not be built. */
+    int threads;
   } dp_fft2d_state_t;
 
   /**
@@ -63,25 +67,36 @@ extern "C"
    * construction time; the grid between their passes is allocated by the
    * first execute.  All execute calls accept and return flat row-major arrays of
    * length ny*nx; the Python layer may reshape them with .reshape(ny, nx).
-   * @p nthreads is accepted for API parity but ignored.
+   *
+   * @p nthreads workers split each pass: the ny rows, then the nx
+   * columns, whole rows or columns each, so the output is byte-identical
+   * for every nthreads (dp_fft_create() states the rule).  A pass too
+   * small to repay the hand-off runs on the caller, so a small grid costs
+   * what it costs with one worker.
+   *
    * Threads: the execute calls release the Python GIL, so independent
-   * instances run in parallel from Python threads. One instance is NOT
-   * safe to share between threads: two concurrent calls on it race on
-   * its plan and scratch. Use one instance per thread (just-makeit#3073
+   * instances run in parallel from Python threads. Each instance brings
+   * its own @p nthreads workers per pass, so N instances called at once
+   * run up to N * nthreads threads. One instance is NOT safe to share
+   * between threads: two concurrent calls on it race on its plans,
+   * scratch and workers. Use one instance per thread (just-makeit#3073
    * tracks refusing a concurrent call instead).
    *
    * @param ny        Number of rows (outer dimension).
    * @param nx        Number of columns (inner dimension).
    * @param sign      -1 for the forward DFT, +1 for the inverse DFT.
-   * @param nthreads  Accepted for API compatibility; ignored.
+   * @param nthreads  Workers per pass, the caller included: 1 (the
+   *                  default) is serial, <= 0 every usable processor.  A
+   *                  worker whose plans cannot be built is dropped, never
+   *                  a failed create; @c threads says how many there are.
    * @return Heap-allocated state, or NULL if allocation or either plan
    *         build fails.  Free with dp_fft2d_destroy().
    * @code
    * >>> from doppler.spectral import FFT2D
    * >>> import numpy as np
    * >>> fft2d = FFT2D(ny=4, nx=4, sign=-1, nthreads=1)
-   * >>> fft2d.ny, fft2d.nx, fft2d.sign
-   * (4, 4, -1)
+   * >>> fft2d.ny, fft2d.nx, fft2d.sign, fft2d.threads
+   * (4, 4, -1, 1)
    * >>> x = np.zeros(16, dtype=np.complex64); x[0] = 1.0
    * >>> out = fft2d.execute_cf32(x)
    * >>> out.shape, out.dtype

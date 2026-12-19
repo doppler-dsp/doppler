@@ -260,6 +260,13 @@ dp_pocketfft_has_lanes (const pocketfft_plan *p)
 }
 
 int
+dp_pocketfft_same_paths (const pocketfft_plan *a, const pocketfft_plan *b)
+{
+  return (a->pf != NULL) == (b->pf != NULL)
+         && (a->row4 != NULL) == (b->row4 != NULL);
+}
+
+int
 dp_pocketfft_execute_1d_lanes_cf32 (pocketfft_plan *p, float *g)
 {
   if (!p->row4)

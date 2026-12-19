@@ -112,3 +112,22 @@ def test_non_power_of_two_columns_match_numpy(ny: int, nx: int, sign: int):
         np.fft.fft2(grid) if sign < 0 else np.fft.ifft2(grid) * (ny * nx)
     ).reshape(-1)
     np.testing.assert_allclose(got, ref, rtol=1e-11, atol=1e-11 * ny * nx)
+
+
+@pytest.mark.parametrize("nthreads", [2, 4, 0])
+@pytest.mark.parametrize("shape", [(8, 8), (128, 1024)])
+def test_every_thread_count_gives_one_workers_bytes(nthreads, shape):
+    ny, nx = shape
+    rng = np.random.default_rng(2)
+    x = (
+        rng.standard_normal(ny * nx) + 1j * rng.standard_normal(ny * nx)
+    ).astype(np.complex64)
+    many = FFT2D(ny, nx, -1, nthreads)
+    if nthreads:
+        assert many.threads == nthreads
+    assert many.threads >= 1
+    want = FFT2D(ny, nx, -1, 1).execute_cf32(x)
+    assert many.execute_cf32(x).tobytes() == want.tobytes()
+    want64 = FFT2D(ny, nx, -1, 1).execute_cf64(x.astype(np.complex128))
+    got64 = many.execute_cf64(x.astype(np.complex128))
+    assert got64.tobytes() == want64.tobytes()

@@ -207,6 +207,100 @@ fft2d_accuracy (size_t ny, size_t nx, int sign, uint32_t seed)
   return 0;
 }
 
+/* ── one instance's workers ──────────────────────────────────────────
+ * dp_fft2d_create() splits each pass (the rows, then the columns) across
+ * nthreads workers and promises the bytes of one worker.  Each grid runs
+ * at nthreads 1 and, with both passes forced to split at any batch (split
+ * work 0), at 2, 3, 4 and every core; cf32 and cf64.  8x8 and 16x16 are
+ * the small grids a split must not reach by default (the bench says what
+ * they cost); 128x1024 is the refinement grid; 33x90 and 90x33 put the
+ * lanes' tail in the last share of each pass.  The reference is a second
+ * instance with one worker, and both instances' passes are checked to have
+ * run in the shares they were forced to. */
+static size_t
+fft2d_shares (const dp_fft_state_t *e, size_t count)
+{
+  const size_t c = count / 4;
+  return c < 2 ? 1 : c < (size_t)e->threads ? c : (size_t)e->threads;
+}
+
+#define FFT2D_THR(SUF, T)                                                     \
+  static int fft2d_thr_##SUF (size_t ny, size_t nx, int nt, const T *x, T *a, \
+                              T *b)                                           \
+  {                                                                           \
+    const size_t      n   = ny * nx;                                          \
+    dp_fft2d_state_t *one = dp_fft2d_create (ny, nx, -1, 1);                  \
+    dp_fft2d_state_t *f   = dp_fft2d_create (ny, nx, -1, nt);                 \
+    int               ok  = one && f;                                         \
+    if (ok)                                                                   \
+      {                                                                       \
+        f->row->many_split_work = 0;                                          \
+        f->col->many_split_work = 0;                                          \
+        memset (a, 0x5a, n * sizeof (T));                                     \
+        memset (b, 0xa5, n * sizeof (T));                                     \
+        ok = dp_fft2d_execute_##SUF (one, x, n, a, n) == n                    \
+             && dp_fft2d_execute_##SUF (f, x, n, b, n) == n                   \
+             && memcmp (a, b, n * sizeof (T)) == 0;                           \
+        DP_CHECK_MSG (one->row->last_shares == 1                              \
+                          && one->col->last_shares == 1,                      \
+                      "the reference ran on one worker");                     \
+        DP_CHECK_MSG (f->row->last_shares == fft2d_shares (f->row, ny)        \
+                          && f->col->last_shares                              \
+                                 == fft2d_shares (f->col, nx),                \
+                      "both passes split as far as the grid allows");         \
+      }                                                                       \
+    dp_fft2d_destroy (one);                                                   \
+    dp_fft2d_destroy (f);                                                     \
+    return ok;                                                                \
+  }
+FFT2D_THR (cf32, float _Complex)
+FFT2D_THR (cf64, double _Complex)
+
+static int
+test_fft2d_threads (void)
+{
+  static const size_t shp[][2]
+      = { { 8, 8 }, { 16, 16 }, { 128, 1024 }, { 33, 90 }, { 90, 33 } };
+  static const int nts[] = { 2, 3, 4, 0 };
+  const size_t     cap   = 128 * 1024;
+  float _Complex  *x32   = malloc (cap * sizeof *x32);
+  double _Complex *x64   = malloc (cap * sizeof *x64);
+  float _Complex  *a32   = malloc (cap * sizeof *a32);
+  float _Complex  *b32   = malloc (cap * sizeof *b32);
+  double _Complex *a64   = malloc (cap * sizeof *a64);
+  double _Complex *b64   = malloc (cap * sizeof *b64);
+  DP_REQUIRE (x32 && x64 && a32 && b32 && a64 && b64);
+  uint32_t st = 0x2d7u;
+  for (size_t i = 0; i < cap; i++)
+    {
+      x32[i] = dp_cgauss (&st);
+      x64[i] = (double _Complex)x32[i];
+    }
+  int bad = 0, cases = 0;
+  for (size_t k = 0; k < sizeof shp / sizeof *shp; k++)
+    for (size_t t = 0; t < sizeof nts / sizeof *nts; t++)
+      {
+        cases += 2;
+        bad += !fft2d_thr_cf32 (shp[k][0], shp[k][1], nts[t], x32, a32, b32);
+        bad += !fft2d_thr_cf64 (shp[k][0], shp[k][1], nts[t], x64, a64, b64);
+      }
+  dp_fft2d_state_t *f = dp_fft2d_create (16, 16, -1, 3);
+  DP_REQUIRE (f != NULL);
+  DP_CHECK_MSG (f->threads == 3, "threads is nthreads as asked");
+  dp_fft2d_destroy (f);
+  printf ("fft2d split across workers: %d of %d cases differ from one "
+          "worker\n",
+          bad, cases);
+  DP_CHECK_MSG (bad == 0, "every nthreads gives the bytes of one worker");
+  free (x32);
+  free (x64);
+  free (a32);
+  free (b32);
+  free (a64);
+  free (b64);
+  return 0;
+}
+
 int
 main (void)
 {
@@ -427,6 +521,8 @@ main (void)
   DP_CHECK_MSG (dp_thread_test_mismatches (8, tt_fft2d_body, NULL, TT_SLOT, 4)
                     == 0,
                 "8 FFT2D instances on 4 threads give the serial bytes");
+
+  DP_CHECK (test_fft2d_threads () == 0);
 
   DP_TEST_END ("test_fft2d_core");
 }

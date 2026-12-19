@@ -29,6 +29,17 @@ extern "C"
    * (dp_pocketfft_has_lanes() is 0).
    */
   int dp_pocketfft_has_lanes (const pocketfft_plan *p);
+
+  /*
+   * Whether two plans of one length run every execute down the same path:
+   * both with pffft or both without, and both with the lane build or both
+   * without.  Each is set up non-fatally (a refused allocation leaves the
+   * slower path), and the paths may round differently, so an engine that
+   * must give another's bytes has to match it here (fft_core.c, a worker's
+   * engine).
+   */
+  int dp_pocketfft_same_paths (const pocketfft_plan *a,
+                               const pocketfft_plan *b);
   int dp_pocketfft_execute_1d_lanes_cf32 (pocketfft_plan *p, float *g);
 
 #ifdef __cplusplus

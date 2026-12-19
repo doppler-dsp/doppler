@@ -38,7 +38,7 @@ _PolynomialPhaseEstimator state (FFT plan + rate grid + scratch)._ [More...](#de
 | ---: | :--- |
 |  float \_Complex \* | [**buf**](#variable-buf)  <br> |
 |  double | [**drate**](#variable-drate)  <br> |
-|  [**dp\_fft\_state\_t**](structdp__fft__state__t.md) \* | [**fft**](#variable-fft)  <br> |
+|  [**dp\_fft\_state\_t**](fft__core_8h.md#typedef-dp_fft_state_t) \* | [**fft**](#variable-fft)  <br> |
 |  float \* | [**mag**](#variable-mag)  <br> |
 |  size\_t | [**max\_len**](#variable-max_len)  <br> |
 |  double | [**max\_rate**](#variable-max_rate)  <br> |

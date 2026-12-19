@@ -102,3 +102,8 @@ field = true
 name = "sign"
 type = "int"
 field = true
+
+[[fft2d.properties]]
+name = "threads"
+type = "int"
+field = true

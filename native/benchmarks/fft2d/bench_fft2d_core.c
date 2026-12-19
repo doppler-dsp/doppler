@@ -215,6 +215,106 @@ bench_small (jm_bench_t *b)
     dp_fft2d_destroy (p[s]);
 }
 
+/* ── an instance's workers ─────────────────────────────────────────────
+ * FFT2D's passes split across nthreads (dp_fft2d_create()): the full grids
+ * (512 x 512, 1024 x 1024, the refinement's 128 x 1024) at 2, 4 and every
+ * core, cf32 and cf64, and the small grids 8 x 8 and 16 x 16, which the
+ * split must leave on the caller by default and so must cost what one
+ * worker costs.  One worker is bench_separable's rows (and, for the small
+ * grids, recorded here); it is timed again here, interleaved round by
+ * round with the others, so the printed speedups compare like with like.
+ * "all" is the box's usable processors. */
+static const size_t thr_ny[] = { 512, 1024, 128, 8, 16 };
+static const size_t thr_nx[] = { 512, 1024, 1024, 8, 16 };
+#define N_THR_SHAPE (sizeof thr_ny / sizeof *thr_ny)
+#define N_THR_BIG 3
+static const int   thr_n[]    = { 1, 2, 4, 0 };
+static const char *thr_name[] = { "1", "2", "4", "all" };
+#define N_THR (sizeof thr_n / sizeof *thr_n)
+#define THR_IT 30
+
+static void
+bench_threads (jm_bench_t *b)
+{
+  static double     t[N_THR_SHAPE][2][N_THR][THR_IT];
+  char              name[96];
+  const size_t      most = 1024 * 1024;
+  float _Complex   *x32  = malloc (most * sizeof *x32);
+  float _Complex   *y32  = malloc (most * sizeof *y32);
+  double _Complex  *x64  = malloc (most * sizeof *x64);
+  double _Complex  *y64  = malloc (most * sizeof *y64);
+  dp_fft2d_state_t *p[N_THR_SHAPE][N_THR];
+  if (!x32 || !y32 || !x64 || !y64)
+    exit (1);
+  for (size_t i = 0; i < most; i++)
+    {
+      x64[i] = cos (0.031 * (double)i) + I * sin (0.017 * (double)i);
+      x32[i] = (float _Complex)x64[i];
+    }
+  for (size_t s = 0; s < N_THR_SHAPE; s++)
+    for (size_t k = 0; k < N_THR; k++)
+      if (!(p[s][k]
+            = dp_fft2d_create (thr_ny[s], thr_nx[s], FFT_FORWARD, thr_n[k])))
+        exit (1);
+  /* The small grids run many transforms a round, so the round is long
+     enough to time; the unit stays one bin of one transform. */
+  for (int r = 0; r < THR_IT; r++)
+    for (size_t s = 0; s < N_THR_SHAPE; s++)
+      for (size_t k = 0; k < N_THR; k++)
+        for (int e = 0; e < 2; e++)
+          {
+            const size_t n    = thr_ny[s] * thr_nx[s];
+            const int    reps = s < N_THR_BIG ? 1 : 1000;
+            uint64_t     t0   = jm_bench_now_ns ();
+            for (int q = 0; q < reps; q++)
+              if (e == 0)
+                dp_fft2d_execute_cf32 (p[s][k], x32, n, y32, n);
+              else
+                dp_fft2d_execute_cf64 (p[s][k], x64, n, y64, n);
+            t[s][e][k][r]
+                = jm_bench_elapsed_sec (t0, jm_bench_now_ns ()) / (double)reps;
+          }
+  printf ("\n  FFT2D split across an instance's workers, ms (speedup over "
+          "1; all = %d cores):\n",
+          dp_cpu_count ());
+  for (size_t s = 0; s < N_THR_SHAPE; s++)
+    for (int e = 0; e < 2; e++)
+      {
+        const double one = dp_bench_min (t[s][e][0], THR_IT);
+        printf ("    %4zu x %-4zu %s", thr_ny[s], thr_nx[s],
+                e ? "cf64" : "cf32");
+        for (size_t k = 0; k < N_THR; k++)
+          {
+            const double v = dp_bench_min (t[s][e][k], THR_IT);
+            printf ("  %s %8.4f (%.2fx)", thr_name[k], v * 1e3, one / v);
+            /* Recorded: the large grids' curve at 2, 4 and every core
+               in cf32, and at 4 and every core in cf64, which only has
+               to show it follows; the small grids at 1 and every core,
+               which shows the split leaves them on the caller.  The rest
+               is printed for the scaling report, not kept. */
+            if (k == 0 && s < N_THR_BIG)
+              continue; /* bench_separable records one worker */
+            if (s >= N_THR_BIG && (thr_n[k] == 2 || thr_n[k] == 4))
+              continue;
+            if (s < N_THR_BIG && e == 1 && thr_n[k] == 2)
+              continue;
+            (void)snprintf (name, sizeof name, "%s[%zux%zu,threads=%s]",
+                            e ? "execute_cf64" : "execute_cf32", thr_ny[s],
+                            thr_nx[s], thr_name[k]);
+            dp_bench_record (b, name, t[s][e][k], THR_IT,
+                             thr_ny[s] * thr_nx[s], "bin");
+          }
+        printf ("\n");
+      }
+  for (size_t s = 0; s < N_THR_SHAPE; s++)
+    for (size_t k = 0; k < N_THR; k++)
+      dp_fft2d_destroy (p[s][k]);
+  free (x32);
+  free (y32);
+  free (x64);
+  free (y64);
+}
+
 int
 main (void)
 {
@@ -309,6 +409,7 @@ main (void)
 
   bench_separable (&_bench);
   bench_small (&_bench);
+  bench_threads (&_bench);
 
   for (int s = 0; s < N_SHAPE; s++)
     dp_fft2d_destroy (plan[s]);

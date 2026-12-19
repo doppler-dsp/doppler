@@ -223,34 +223,6 @@ bench_threads (jm_bench_t *b)
       printf ("\n");
     }
 
-  /* The split threshold's rows: at n = 64 and 1024, the batch one group
-     of four short of two shares' worth of the instance's own
-     many_split_work (it runs on the caller) and the batch of exactly two
-     shares' worth (it splits), on two workers at the real threshold.
-     The counts follow the constant; the sweep that set it is
-     bench_split_sweep(). */
-  static const size_t sn[] = { 64, 1024 };
-  for (size_t i = 0; i < sizeof sn / sizeof *sn; i++)
-    {
-      const size_t    n   = sn[i];
-      dp_fft_state_t *f   = dp_fft_create (n, FFT_FORWARD, 2);
-      const size_t above  = 8 * dp_fft_many_min_groups (n, f->many_split_work);
-      const size_t cnt[2] = { above - 4, above };
-      static const char *side[2] = { "below", "above" };
-      for (int j = 0; j < 2; j++)
-        {
-          const size_t c = cnt[j];
-          MANY_TIME (t, dp_fft_execute_many_cf32 (f, g, n, c, 1, (ptrdiff_t)n,
-                                                  NULL, o, 1, (ptrdiff_t)n,
-                                                  c * n));
-          (void)snprintf (name, sizeof name, "many_split[n=%zu,%s,threads=2]",
-                          n, side[j]);
-          dp_bench_record (b, name, t, MANY_IT, c * n, "bin");
-          printf ("  %s: %zu sequences, %zu share(s)\n", name, c,
-                  f->last_shares);
-        }
-      dp_fft_destroy (f);
-    }
   free (g);
   free (o);
   free (cap);
@@ -258,24 +230,24 @@ bench_threads (jm_bench_t *b)
   free (surf);
 }
 
-/* ── the split threshold's sweep (DP_FFT_SPLIT_SWEEP=1) ───────────────
- * How fft_private.h's DP_FFT_MANY_SPLIT_WORK is set, printed only, never
- * recorded: `make bench-fft-split-sweep`.  Every batch is split by force
- * (many_split_work = 0) on instances of 2, 4 and every core, and timed
- * against the caller alone, at n = 16 to 4096 and 8 to 1024 sequences
- * (at most 2^20 points), CF32 and CF64.  A point's work is its smallest
- * share's, in n * ceil(log2 n) units, the unit the constant counts.
- * The rule, per type: the threshold is the least work at and above which
- * every point on 2 workers is at least 1.2x the caller and every point
- * on 4 at least 1.0x; points on every core below 1.0x above it are
- * listed, not counted (a hybrid core's share is a worker-count question,
- * not a split one). */
+/* ── when a split pays (DP_FFT_SPLIT_SWEEP=1) ─────────────────────────
+ * Printed only, never recorded: `make bench-fft-split-sweep`.  It decides
+ * nothing in the library, which splits whenever the caller asks for
+ * workers (dp_fft_create()); it is how a caller finds out whether to ask.
+ * Every batch runs on instances of 2, 4 and every core, timed against one
+ * worker, at n = 16 to 4096 and 8 to 1024 sequences (at most 2^20 points),
+ * CF32 and CF64.  A point's work is its smallest share's, in
+ * n * ceil(log2 n) units.  The summary, per type: the least work at and
+ * above which every point on 2 workers is at least 1.2x one worker and
+ * every point on 4 at least 1.0x; points on every core below 1.0x above
+ * it are listed, not counted (a hybrid core's share is a worker-count
+ * question, not a split one). */
 #define SWEEP_MAX ((size_t)1 << 20)
 typedef struct
 {
   size_t work;
   int    k; /* 0: 2 workers, 1: 4, 2: every core */
-  double x; /* speedup over the caller alone */
+  double x; /* speedup over one worker */
 } sweep_pt_t;
 
 static int
@@ -299,7 +271,7 @@ bench_split_sweep (void)
       g32[i] = (float)(i % 97) - 48.0f + I * (float)(i % 89);
       g64[i] = (double)g32[i];
     }
-  printf ("\n  split sweep (forced split vs the caller alone; all = %d "
+  printf ("\n  split sweep (split vs one worker; all = %d "
           "cores; work = smallest share, n*ceil(log2 n) units):\n",
           dp_cpu_count ());
   printf ("    %-4s %5s %5s %9s", "type", "n", "count", "1 (us)");
@@ -316,10 +288,7 @@ bench_split_sweep (void)
         dp_fft_state_t *one = dp_fft_create (n, FFT_FORWARD, 1);
         dp_fft_state_t *f[3];
         for (int k = 0; k < 3; k++)
-          {
-            f[k]                  = dp_fft_create (n, FFT_FORWARD, st[k]);
-            f[k]->many_split_work = 0;
-          }
+          f[k] = dp_fft_create (n, FFT_FORWARD, st[k]);
         for (size_t c = 8; c <= 1024 && c * n <= SWEEP_MAX; c *= 2)
           {
 #define SWEEP_RUN(F)                                                          \
@@ -380,7 +349,7 @@ bench_split_sweep (void)
         printf ("  %s: no work in the grid meets the rule\n",
                 ty ? "cf64" : "cf32");
       else
-        printf ("  %s: threshold %zu units (2^%.2f); at and above it the "
+        printf ("  %s: pays from %zu units (2^%.2f); at and above it the "
                 "least speedup is %.2fx on 2 workers, %.2fx on 4\n",
                 ty ? "cf64" : "cf32", thr, log2 ((double)thr), m2, m4);
       for (size_t j = 0; j < npt[ty]; j++)
@@ -622,7 +591,7 @@ main (void)
   static double   t[N_CFG][ITERATIONS];
   dp_fft_state_t *plan[N_SIZE] = { 0 };
   const size_t    n_max        = sizes[N_SIZE - 1];
-  /* DP_FFT_SPLIT_SWEEP=1: the threshold's sweep alone, nothing recorded */
+  /* DP_FFT_SPLIT_SWEEP=1: the split sweep alone, nothing recorded */
   if (bench_split_sweep ())
     return 0;
   float _Complex  *in32 = NULL, *out32 = NULL;

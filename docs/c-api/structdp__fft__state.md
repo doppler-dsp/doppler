@@ -43,7 +43,6 @@ _FFT engine state: two fixed-length pocketfft plans (CF64, CF32) plus a lazily a
 |  size\_t | [**many\_hi**](#variable-many_hi)  <br> |
 |  void \* | [**many\_in**](#variable-many_in)  <br> |
 |  void \* | [**many\_out**](#variable-many_out)  <br> |
-|  size\_t | [**many\_split\_work**](#variable-many_split_work)  <br> |
 |  size\_t | [**n**](#variable-n)  <br> |
 |  pocketfft\_plan \* | [**plan\_f32**](#variable-plan_f32)  <br> |
 |  pocketfft\_plan \* | [**plan\_f64**](#variable-plan_f64)  <br> |
@@ -223,23 +222,6 @@ void* dp_fft_state::many_out;
 
 scatter buffer, many\_bytes long 
  
-
-
-        
-
-<hr>
-
-
-
-### variable many\_split\_work 
-
-```C++
-size_t dp_fft_state::many_split_work;
-```
-
-
-
-Internal, not part of the API: the least work, in n \* log2(n) units, a worker's share of a batch must hold before a call is split at all, copied from [**fft\_private.h**](fft__private_8h.md)'s DP\_FFT\_MANY\_SPLIT\_WORK by [**dp\_fft\_create()**](fft__core_8h.md#function-dp_fft_create). It exists so the byte-identity test and the split sweep can force a split (0) and forbid one (SIZE\_MAX); nothing in the library or the bindings writes it after create. 
 
 
         

@@ -70,9 +70,10 @@ extern "C"
    *
    * @p nthreads workers split each pass: the ny rows, then the nx
    * columns, whole rows or columns each, so the output is byte-identical
-   * for every nthreads (dp_fft_create() states the rule).  A pass too
-   * small to repay the hand-off runs on the caller, so a small grid costs
-   * what it costs with one worker.
+   * for every nthreads (dp_fft_create() states the rule).  A pass of 8 or
+   * more rows (or columns) is split whatever its size, and one of fewer
+   * runs on the caller, so a small grid can be slower with workers than
+   * with one; docs/guide/threads.md has the measured sizes.
    *
    * Threads: the execute calls release the Python GIL, so independent
    * instances run in parallel from Python threads. Each instance brings

@@ -167,7 +167,10 @@ dp_fft_state_t * dp_fft_create (
 
 
 
-`nthreads` workers split [**dp\_fft\_execute\_many\_cf32()**](fft__core_8h.md#function-dp_fft_execute_many_cf32) / \_cf64()'s batch between them, whole sequences each; one transform always runs on one thread, so nthreads changes nothing for a single execute. The split is by sequence and every sequence takes the path (float lanes or one at a time) it takes with one worker, so the output is byte-identical for every nthreads. A batch too small to repay the hand-off ([**fft\_private.h**](fft__private_8h.md), DP\_FFT\_MANY\_SPLIT\_WORK) runs on the caller. The helpers are created here, once, and park between calls.
+`nthreads` workers split [**dp\_fft\_execute\_many\_cf32()**](fft__core_8h.md#function-dp_fft_execute_many_cf32) / \_cf64()'s batch between them, whole sequences each; one transform always runs on one thread, so nthreads changes nothing for a single execute. The split is by sequence and every sequence takes the path (float lanes or one at a time) it takes with one worker, so the output is byte-identical for every nthreads. The helpers are created here, once, and park between calls.
+
+
+`nthreads` is a switch, not a hint: above 1, every batch of 8 sequences or more is split, up to one worker per 4 sequences, whatever its size. Fewer than 8 run on the caller. Waking a worker costs the same for little work as for much, so a small batch can be slower split; docs/guide/threads.md has the measured sizes.
 
 
 Threads: the execute calls release the Python GIL, so independent instances run in parallel from Python threads. Each instance brings its own `nthreads` workers, so N instances called at once run up to N \* nthreads threads. One instance is NOT safe to share between threads: two concurrent calls on it race on its plans, scratch and workers. Use one instance per thread (just-makeit#3073 tracks refusing a concurrent call instead).

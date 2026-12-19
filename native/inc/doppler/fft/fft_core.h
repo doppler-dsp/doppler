@@ -77,13 +77,6 @@ extern "C"
      *  its own plans and gather scratch (a plan writes per-call buffers,
      *  so two threads can never share one).  Worker 0 is this state. */
     struct dp_fft_state **sub;
-    /** Internal, not part of the API: the least work, in n * log2(n)
-     *  units, a worker's share of a batch must hold before a call is
-     *  split at all, copied from fft_private.h's DP_FFT_MANY_SPLIT_WORK
-     *  by dp_fft_create().  It exists so the byte-identity test and the
-     *  split sweep can force a split (0) and forbid one (SIZE_MAX);
-     *  nothing in the library or the bindings writes it after create. */
-    size_t many_split_work;
     /** Internal, not part of the API: the shares the last accepted
      *  dp_fft_execute_many_cf32() / _cf64() call ran in, 1 when it ran
      *  on the caller alone (an empty batch included), 0 before any.  It
@@ -105,9 +98,14 @@ extern "C"
    * on one thread, so nthreads changes nothing for a single execute.  The
    * split is by sequence and every sequence takes the path (float lanes
    * or one at a time) it takes with one worker, so the output is
-   * byte-identical for every nthreads.  A batch too small to repay the
-   * hand-off (fft_private.h, DP_FFT_MANY_SPLIT_WORK) runs on the caller.
-   * The helpers are created here, once, and park between calls.
+   * byte-identical for every nthreads.  The helpers are created here,
+   * once, and park between calls.
+   *
+   * @p nthreads is a switch, not a hint: above 1, every batch of 8
+   * sequences or more is split, up to one worker per 4 sequences,
+   * whatever its size.  Fewer than 8 run on the caller.  Waking a worker
+   * costs the same for little work as for much, so a small batch can be
+   * slower split; docs/guide/threads.md has the measured sizes.
    *
    * Threads: the execute calls release the Python GIL, so independent
    * instances run in parallel from Python threads. Each instance brings

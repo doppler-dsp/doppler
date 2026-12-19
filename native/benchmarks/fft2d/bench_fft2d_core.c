@@ -218,12 +218,11 @@ bench_small (jm_bench_t *b)
 /* ── an instance's workers ─────────────────────────────────────────────
  * FFT2D's passes split across nthreads (dp_fft2d_create()): the full grids
  * (512 x 512, 1024 x 1024, the refinement's 128 x 1024) at 2, 4 and every
- * core, cf32 and cf64, and the small grids 8 x 8 and 16 x 16, which the
- * split must leave on the caller by default and so must cost what one
- * worker costs.  One worker is bench_separable's rows (and, for the small
- * grids, recorded here); it is timed again here, interleaved round by
- * round with the others, so the printed speedups compare like with like.
- * "all" is the box's usable processors. */
+ * core, cf32 and cf64, and the small grids 8 x 8 and 16 x 16, which show
+ * what asking for threads costs on a grid this small.  One worker is
+ * bench_separable's rows (and, for the small grids, recorded here); it is
+ * timed again here, interleaved round by round with the others, so the printed
+ * speedups compare like with like. "all" is the box's usable processors. */
 static const size_t thr_ny[] = { 512, 1024, 128, 8, 16 };
 static const size_t thr_nx[] = { 512, 1024, 1024, 8, 16 };
 #define N_THR_SHAPE (sizeof thr_ny / sizeof *thr_ny)
@@ -290,7 +289,7 @@ bench_threads (jm_bench_t *b)
             /* Recorded: the large grids' curve at 2, 4 and every core
                in cf32, and at 4 and every core in cf64, which only has
                to show it follows; the small grids at 1 and every core,
-               which shows the split leaves them on the caller.  The rest
+               the cost of threads where they do not pay.  The rest
                is printed for the scaling report, not kept. */
             if (k == 0 && s < N_THR_BIG)
               continue; /* bench_separable records one worker */

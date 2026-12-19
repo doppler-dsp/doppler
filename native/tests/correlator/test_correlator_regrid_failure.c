@@ -107,8 +107,8 @@ typedef struct
 {
   size_t n, interp, n_surf, n_noncoh, coherent_bins, window_bins, ring_cap,
       frame_n, sl_cn, sl_cnext, map_f;
-  void *map, *ref, *parts, *ring, *nc_surface, *ref_spec, *map_work,
-      *map_tiles, *map_spec, *map_rows, *map_off, *map_wt, *blk_raw;
+  void *map, *ref, *parts, *peak_tops, *ring, *nc_surface, *ref_spec,
+      *map_work, *map_tiles, *map_spec, *map_rows, *map_off, *map_wt, *blk_raw;
   double carrier_freq_hz;
 } snap_t;
 
@@ -129,6 +129,7 @@ snap (const dp_correlator_state_t *s)
                .map             = s->dd_map,
                .ref             = s->search->ref,
                .parts           = s->search->parts,
+               .peak_tops       = s->search->peak_tops,
                .ring            = s->ring,
                .nc_surface      = s->search->nc_surface,
                .ref_spec        = s->search->ref_spec,

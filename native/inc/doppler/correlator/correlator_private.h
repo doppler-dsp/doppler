@@ -177,45 +177,168 @@ det_peak_list (const float *surf, size_t ny, size_t nx, float gate,
                size_t excl_rows, size_t excl_cols, uint8_t *mask,
                det_peak_t *out, size_t max_peaks);
 
+/** Cells in one block of a masked scan: the unit det_peak_tops() keeps a
+ *  value for and det_peak_next() reads again. */
+#define DET_PEAK_BLOCK 256u
+
+/** Blocks a range of @p len cells is cut into, the last one partial. */
+static inline size_t
+det_peak_blocks (size_t len)
+{
+  return len / DET_PEAK_BLOCK + (len % DET_PEAK_BLOCK != 0);
+}
+
+/**
+ * @brief The largest candidate of the cells from @p b0 up to, and not
+ *        including, @p b1, or -INFINITY when every one is masked or NaN.
+ *
+ * Lane-wise, so the compiler vectorizes it. A NaN enters as -INFINITY, like
+ * a masked cell: a NaN is never a candidate (U2 of
+ * docs/design/archive/correlator-step3.md), and mapping it out here means
+ * no max instruction the compiler picks under -ffast-math (FMAX propagates
+ * a NaN, FMAXNM drops it) ever sees one. `x != x` needs NaNs honoured:
+ * every doppler build passes -fno-finite-math-only (CMakeLists.txt, with
+ * its canary); a consumer of this installed header under a bare -ffast-math
+ * (or clang-cl /fp:fast) folds the test away and loses the rule.
+ */
+static inline float
+det_peak_block_top (const float *surf, const uint8_t *mask, size_t b0,
+                    size_t b1)
+{
+  enum
+  {
+    LANES = 8
+  };
+  float top[LANES];
+  for (size_t l = 0; l < LANES; l++)
+    top[l] = -INFINITY;
+  size_t k = b0;
+  for (; k + LANES <= b1; k += LANES)
+    for (size_t l = 0; l < LANES; l++)
+      {
+        const float x = surf[k + l];
+        const float v = mask[k + l] || x != x ? -INFINITY : x;
+        top[l]        = v > top[l] ? v : top[l];
+      }
+  for (size_t l = 0; k < b1; k++, l++)
+    {
+      const float x = surf[k];
+      const float v = mask[k] || x != x ? -INFINITY : x;
+      top[l]        = v > top[l] ? v : top[l];
+    }
+  float m = top[0];
+  for (size_t l = 1; l < LANES; l++)
+    m = top[l] > m ? top[l] : m;
+  return m;
+}
+
+/** A pick in progress over a surface's blocks. Start it at (the index that
+ *  says "none", -INFINITY). */
+typedef struct
+{
+  size_t cell;  /**< The first largest candidate seen so far. */
+  float  value; /**< Its value; -INFINITY before the first.   */
+} det_peak_pick_t;
+
+/** Offer a pick the block starting at @p b0, whose largest candidate is
+ *  @p top. Strict `>`: of equal maxima the first one offered stays. */
+static inline void
+det_peak_offer (const float *surf, const uint8_t *mask, size_t b0, float top,
+                det_peak_pick_t *pick)
+{
+  if (!(top > pick->value))
+    return;
+  size_t k = b0;
+  while (mask[k] || surf[k] != top)
+    k++; /* ends: a candidate of this block holds `top` */
+  *pick = (det_peak_pick_t){ k, top };
+}
+
+/**
+ * @brief The first pass of a list: each block's largest candidate in
+ *        `[k0, k1)`, into `tops[0 .. det_peak_blocks (k1 - k0))`.
+ *
+ * What a kept value means afterwards: an UPPER BOUND on its block. A listed
+ * pick's zone only masks cells, and masking can only lower a block's
+ * largest candidate, never raise it. So while the surface is not rewritten
+ * and no cell is unmasked, det_peak_next() may skip a block on its kept
+ * value alone.
+ */
+static inline void
+det_peak_tops (const float *surf, const uint8_t *mask, size_t k0, size_t k1,
+               float *tops)
+{
+  for (size_t b0 = k0; b0 < k1; b0 += DET_PEAK_BLOCK)
+    *tops++ = det_peak_block_top (
+        surf, mask, b0, k1 - b0 < DET_PEAK_BLOCK ? k1 : b0 + DET_PEAK_BLOCK);
+}
+
+/**
+ * @brief One pick from the values det_peak_tops() kept: raises @p pick to
+ *        the first maximum of `[k0, k1)` if that beats it.
+ *
+ * A block is read again only when its bound beats the pick so far, and its
+ * bound then becomes its true value under @p mask. Chained over consecutive
+ * ranges with one @p pick, the result is the cell det_peak_scan() finds in
+ * one scan over them all, whatever the ranges. Rescanning every cell once a
+ * pick was over half the caller's own time in a slow AsyncDsssPool push
+ * (doppler#3795).
+ *
+ * The one difference from det_peak_scan(): a candidate whose value is
+ * -INFINITY is not picked, because that is how a block with no candidate
+ * reads. A decided surface holds magnitudes or powers, never one.
+ *
+ * @param surf The surface, unchanged since det_peak_tops().
+ * @param mask Its mask, cells added to it at most.
+ * @param k0   First cell of the range, as det_peak_tops() was given it.
+ * @param k1   One past its last.
+ * @param tops The range's kept values; tightened in place.
+ * @param pick The pick so far; raised in place.
+ */
+static inline void
+det_peak_next (const float *surf, const uint8_t *mask, size_t k0, size_t k1,
+               float *tops, det_peak_pick_t *pick)
+{
+  for (size_t b0 = k0; b0 < k1; b0 += DET_PEAK_BLOCK, tops++)
+    {
+      if (!(*tops > pick->value))
+        continue;
+      const size_t b1 = k1 - b0 < DET_PEAK_BLOCK ? k1 : b0 + DET_PEAK_BLOCK;
+      *tops           = det_peak_block_top (surf, mask, b0, b1);
+      det_peak_offer (surf, mask, b0, *tops, pick);
+    }
+}
+
 /**
  * @brief One scan of det_peak_list(): the first maximum of `surf` over the
  *        cells `[k0, k1)` that `mask` leaves as candidates.
  *
  * Returns the cell, or `k1` when no cell in the range is a candidate. A
  * NaN cell is never a candidate (U2 of
- * docs/design/archive/correlator-step3.md), on either path: a range of NaNs returns `k1`, as a fully masked one does. The
- * pick is the FIRST maximum (strict `>`), so a caller that cuts the surface
- * into chunks, scans each, and merges the chunks' picks in order with the
- * same strict `>` makes exactly the pick one scan over the whole surface
- * makes -- which is what lets the acquisition engine run the scan per tile
- * on its pool and merge serially, bit-identical at any thread count
- * (doppler#1243). `mask` may be NULL: every cell is then a candidate, and
+ * docs/design/archive/correlator-step3.md), on either path: a range of NaNs
+ * returns `k1`, as a fully masked one does. The pick is the FIRST maximum
+ * (strict `>`). `mask` may be NULL: every cell is then a candidate, and
  * the loop is the plain argmax on purpose -- a four-lane unrolled form runs
  * 4x faster in isolation but moves detector2d::push by nothing measurable
  * (doppler#1208), so the simple one stays.
  *
- * With a mask the surface can be large (an acquisition dwell over a wide
- * Doppler span is millions of cells, scanned once a pick), and there the
- * plain loop was 37% of a full-span AsyncDsssPool push (30.4 of 81.6 ms). So the masked scan is split
- * into blocks: a lane-wise pass finds each block's largest candidate, and
- * the plain loop, seeded with the pick so far, runs only on a block whose
- * largest candidate beats it. The pick is the plain loop's, NaN cells
- * included; test_correlator_detector_2d.c holds it to that loop over
- * multi-block surfaces. `isnan` is reliable here because every doppler build passes
- * -fno-finite-math-only (CMakeLists.txt, with its canary); a consumer of
- * this installed header under a bare -ffast-math loses the NaN rule.
+ * Masked, it takes each block's largest candidate (det_peak_block_top())
+ * and looks for the cell only in a block that beats the pick so far;
+ * test_correlator_detector_2d.c holds it to the plain loop over multi-block
+ * surfaces. A list that picks more than once from one surface keeps the
+ * blocks' values instead, over the same helper: det_peak_tops() and
+ * det_peak_next().
  */
 static size_t
 det_peak_scan (const float *surf, const uint8_t *mask, size_t k0, size_t k1)
 {
-  size_t best = k1;
   if (!mask)
     {
       /* The seed is the first cell that is not NaN: nothing compares
          larger than a NaN, so a NaN seed would hold the pick against every
          later cell (U2: a NaN is never a peak). On finite data the seed
          is k0 and the loop is the plain argmax. */
-      best = k0;
+      size_t best = k0;
       while (best < k1 && isnan (surf[best]))
         best++;
       if (best >= k1)
@@ -225,72 +348,19 @@ det_peak_scan (const float *surf, const uint8_t *mask, size_t k0, size_t k1)
           best = k;
       return best;
     }
-  /* Masked: the same loop, run only on the blocks that can move `best`.
-     A block's largest candidate (and whether it has one) is a lane-wise
-     pass the compiler vectorizes; the plain loop then runs on a block only
-     when that largest candidate beats the pick so far (or there is no pick
-     yet and the block has a candidate), seeded with the pick so far -- so
-     the result is the plain loop's, cell for cell. A NaN enters the lane
-     pass as -INFINITY, like a masked cell: the plain loop never takes a
-     NaN either, and mapping it out here means no max
-     instruction the compiler picks under -ffast-math (FMAX propagates a
-     NaN, FMAXNM drops it) ever sees one.
-     On noise the pick moves in a handful of blocks, so the cost is the one
-     vector pass. */
-  enum
-  {
-    LANES = 8,
-    BLOCK = 256
-  };
-  for (size_t b0 = k0; b0 < k1; b0 += BLOCK)
+  det_peak_pick_t pick = { k1, -INFINITY };
+  for (size_t b0 = k0; b0 < k1; b0 += DET_PEAK_BLOCK)
     {
-      const size_t b1 = k1 - b0 < BLOCK ? k1 : b0 + BLOCK;
-      float        top[LANES];
-      uint8_t      any[LANES];
-      for (size_t l = 0; l < LANES; l++)
-        {
-          top[l] = -INFINITY;
-          any[l] = 0;
-        }
-      size_t k = b0;
-      for (; k + LANES <= b1; k += LANES)
-        for (size_t l = 0; l < LANES; l++)
-          {
-            /* x != x needs NaNs honoured: every doppler build passes
-               -fno-finite-math-only after -ffast-math. This header is
-               installed; a consumer compiling it under a bare -ffast-math
-               (or clang-cl /fp:fast) folds the test away. */
-            const float x = surf[k + l];
-            const float v = mask[k + l] || x != x ? -INFINITY : x;
-            top[l]        = v > top[l] ? v : top[l];
-            any[l] |= (uint8_t)!mask[k + l];
-          }
-      for (size_t l = 0; k < b1; k++, l++)
-        {
-          const float x = surf[k];
-          const float v = mask[k] || x != x ? -INFINITY : x;
-          top[l]        = v > top[l] ? v : top[l];
-          any[l] |= (uint8_t)!mask[k];
-        }
-      float   m = top[0];
-      uint8_t a = any[0];
-      for (size_t l = 1; l < LANES; l++)
-        {
-          m = top[l] > m ? top[l] : m;
-          a |= any[l];
-        }
-      if (best == k1 ? !a : !(m > surf[best]))
-        continue;
-      /* U2 lives in the seed alone, as on the unmasked path: the first
-         candidate that is not NaN becomes the pick, and from there on a
-         NaN never wins `surf[k] > surf[best]`, so the loop is the plain
-         one and pays no per-cell NaN test. */
-      for (k = b0; k < b1; k++)
-        if (!mask[k]
-            && (best == k1 ? !isnan (surf[k]) : surf[k] > surf[best]))
-          best = k;
+      const size_t b1 = k1 - b0 < DET_PEAK_BLOCK ? k1 : b0 + DET_PEAK_BLOCK;
+      det_peak_offer (surf, mask, b0, det_peak_block_top (surf, mask, b0, b1),
+                      &pick);
     }
-  return best;
+  /* No block beat -INFINITY: any candidate left holds exactly that. */
+  if (pick.cell == k1)
+    for (size_t k = k0; k < k1; k++)
+      if (!mask[k] && !isnan (surf[k]))
+        return k;
+  return pick.cell;
 }
 
 /**
@@ -609,6 +679,39 @@ search_tile_alias_pick (const dp_correlator_state_t *st, size_t row,
         win  = h;
       }
   return (size_t)(((long)row + win * (long)D + (long)rows) % (long)rows);
+}
+
+/* The correlation mainlobe's half-width in surface columns: shape.zone is
+ * counted in samples of the code period, and a padded lag axis has
+ * lag_bins / code_bins columns a sample (rounded up, so a padded zone never
+ * covers less of the mainlobe than the native one). */
+static inline size_t
+search_zone_cols (const dp_correlator_state_t *st)
+{
+  dp_correlator_search_t *const srch = st->search;
+  return (srch->shape.zone * srch->lag_bins + srch->code_bins - 1)
+         / srch->code_bins;
+}
+
+/* The half-width across the lags of the zone a listed peak marks:
+ * dp_correlator_set_peak_zone()'s, in lag columns (a chip is lag_bins / sf
+ * of them), else the mainlobe's. The twin rule keeps the mainlobe's
+ * (search_zone_cols) whatever this is. */
+static inline size_t
+search_list_zone_cols (const dp_correlator_state_t *st)
+{
+  const dp_correlator_search_t *srch = st->search;
+  if (!(st->zone_half_chips > 0.0))
+    return search_zone_cols (st);
+  /* The most whole columns whose width stays within half_chips: never
+     wider than asked, so a zone of the pick's key masks only what the key
+     would drop (2,048 lags on 1,023 chips is 2.002 a chip; a ceiling made
+     that 3 columns, 1.5 chips). Clamped before the cast: a finite
+     half_chips can still be huge, and the zone clamps to half the axis
+     anyway. */
+  const double c = floor (st->zone_half_chips * (double)srch->lag_bins
+                          / (double)srch->sf);
+  return c < (double)srch->lag_bins ? (size_t)c : srch->lag_bins;
 }
 
 /* The native row a surface pick reports: the surface is the Doppler axis

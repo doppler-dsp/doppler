@@ -107,17 +107,96 @@ det_peak_list (const float *surf, size_t ny, size_t nx, float gate,
                size_t excl_rows, size_t excl_cols, uint8_t *mask,
                det_peak_t *out, size_t max_peaks);
 
+#define DET_PEAK_BLOCK 256u
+
+static inline size_t
+det_peak_blocks (size_t len)
+{
+  return len / DET_PEAK_BLOCK + (len % DET_PEAK_BLOCK != 0);
+}
+
+static inline float
+det_peak_block_top (const float *surf, const uint8_t *mask, size_t b0,
+                    size_t b1)
+{
+  enum
+  {
+    LANES = 8
+  };
+  float top[LANES];
+  for (size_t l = 0; l < LANES; l++)
+    top[l] = -INFINITY;
+  size_t k = b0;
+  for (; k + LANES <= b1; k += LANES)
+    for (size_t l = 0; l < LANES; l++)
+      {
+        const float x = surf[k + l];
+        const float v = mask[k + l] || x != x ? -INFINITY : x;
+        top[l]        = v > top[l] ? v : top[l];
+      }
+  for (size_t l = 0; k < b1; k++, l++)
+    {
+      const float x = surf[k];
+      const float v = mask[k] || x != x ? -INFINITY : x;
+      top[l]        = v > top[l] ? v : top[l];
+    }
+  float m = top[0];
+  for (size_t l = 1; l < LANES; l++)
+    m = top[l] > m ? top[l] : m;
+  return m;
+}
+
+typedef struct
+{
+  size_t cell;  
+  float  value; 
+} det_peak_pick_t;
+
+static inline void
+det_peak_offer (const float *surf, const uint8_t *mask, size_t b0, float top,
+                det_peak_pick_t *pick)
+{
+  if (!(top > pick->value))
+    return;
+  size_t k = b0;
+  while (mask[k] || surf[k] != top)
+    k++; /* ends: a candidate of this block holds `top` */
+  *pick = (det_peak_pick_t){ k, top };
+}
+
+static inline void
+det_peak_tops (const float *surf, const uint8_t *mask, size_t k0, size_t k1,
+               float *tops)
+{
+  for (size_t b0 = k0; b0 < k1; b0 += DET_PEAK_BLOCK)
+    *tops++ = det_peak_block_top (
+        surf, mask, b0, k1 - b0 < DET_PEAK_BLOCK ? k1 : b0 + DET_PEAK_BLOCK);
+}
+
+static inline void
+det_peak_next (const float *surf, const uint8_t *mask, size_t k0, size_t k1,
+               float *tops, det_peak_pick_t *pick)
+{
+  for (size_t b0 = k0; b0 < k1; b0 += DET_PEAK_BLOCK, tops++)
+    {
+      if (!(*tops > pick->value))
+        continue;
+      const size_t b1 = k1 - b0 < DET_PEAK_BLOCK ? k1 : b0 + DET_PEAK_BLOCK;
+      *tops           = det_peak_block_top (surf, mask, b0, b1);
+      det_peak_offer (surf, mask, b0, *tops, pick);
+    }
+}
+
 static size_t
 det_peak_scan (const float *surf, const uint8_t *mask, size_t k0, size_t k1)
 {
-  size_t best = k1;
   if (!mask)
     {
       /* The seed is the first cell that is not NaN: nothing compares
          larger than a NaN, so a NaN seed would hold the pick against every
          later cell (U2: a NaN is never a peak). On finite data the seed
          is k0 and the loop is the plain argmax. */
-      best = k0;
+      size_t best = k0;
       while (best < k1 && isnan (surf[best]))
         best++;
       if (best >= k1)
@@ -127,72 +206,19 @@ det_peak_scan (const float *surf, const uint8_t *mask, size_t k0, size_t k1)
           best = k;
       return best;
     }
-  /* Masked: the same loop, run only on the blocks that can move `best`.
-     A block's largest candidate (and whether it has one) is a lane-wise
-     pass the compiler vectorizes; the plain loop then runs on a block only
-     when that largest candidate beats the pick so far (or there is no pick
-     yet and the block has a candidate), seeded with the pick so far -- so
-     the result is the plain loop's, cell for cell. A NaN enters the lane
-     pass as -INFINITY, like a masked cell: the plain loop never takes a
-     NaN either, and mapping it out here means no max
-     instruction the compiler picks under -ffast-math (FMAX propagates a
-     NaN, FMAXNM drops it) ever sees one.
-     On noise the pick moves in a handful of blocks, so the cost is the one
-     vector pass. */
-  enum
-  {
-    LANES = 8,
-    BLOCK = 256
-  };
-  for (size_t b0 = k0; b0 < k1; b0 += BLOCK)
+  det_peak_pick_t pick = { k1, -INFINITY };
+  for (size_t b0 = k0; b0 < k1; b0 += DET_PEAK_BLOCK)
     {
-      const size_t b1 = k1 - b0 < BLOCK ? k1 : b0 + BLOCK;
-      float        top[LANES];
-      uint8_t      any[LANES];
-      for (size_t l = 0; l < LANES; l++)
-        {
-          top[l] = -INFINITY;
-          any[l] = 0;
-        }
-      size_t k = b0;
-      for (; k + LANES <= b1; k += LANES)
-        for (size_t l = 0; l < LANES; l++)
-          {
-            /* x != x needs NaNs honoured: every doppler build passes
-               -fno-finite-math-only after -ffast-math. This header is
-               installed; a consumer compiling it under a bare -ffast-math
-               (or clang-cl /fp:fast) folds the test away. */
-            const float x = surf[k + l];
-            const float v = mask[k + l] || x != x ? -INFINITY : x;
-            top[l]        = v > top[l] ? v : top[l];
-            any[l] |= (uint8_t)!mask[k + l];
-          }
-      for (size_t l = 0; k < b1; k++, l++)
-        {
-          const float x = surf[k];
-          const float v = mask[k] || x != x ? -INFINITY : x;
-          top[l]        = v > top[l] ? v : top[l];
-          any[l] |= (uint8_t)!mask[k];
-        }
-      float   m = top[0];
-      uint8_t a = any[0];
-      for (size_t l = 1; l < LANES; l++)
-        {
-          m = top[l] > m ? top[l] : m;
-          a |= any[l];
-        }
-      if (best == k1 ? !a : !(m > surf[best]))
-        continue;
-      /* U2 lives in the seed alone, as on the unmasked path: the first
-         candidate that is not NaN becomes the pick, and from there on a
-         NaN never wins `surf[k] > surf[best]`, so the loop is the plain
-         one and pays no per-cell NaN test. */
-      for (k = b0; k < b1; k++)
-        if (!mask[k]
-            && (best == k1 ? !isnan (surf[k]) : surf[k] > surf[best]))
-          best = k;
+      const size_t b1 = k1 - b0 < DET_PEAK_BLOCK ? k1 : b0 + DET_PEAK_BLOCK;
+      det_peak_offer (surf, mask, b0, det_peak_block_top (surf, mask, b0, b1),
+                      &pick);
     }
-  return best;
+  /* No block beat -INFINITY: any candidate left holds exactly that. */
+  if (pick.cell == k1)
+    for (size_t k = k0; k < k1; k++)
+      if (!mask[k] && !isnan (surf[k]))
+        return k;
+  return pick.cell;
 }
 
 static void
@@ -404,6 +430,39 @@ search_tile_alias_pick (const dp_correlator_state_t *st, size_t row,
         win  = h;
       }
   return (size_t)(((long)row + win * (long)D + (long)rows) % (long)rows);
+}
+
+/* The correlation mainlobe's half-width in surface columns: shape.zone is
+ * counted in samples of the code period, and a padded lag axis has
+ * lag_bins / code_bins columns a sample (rounded up, so a padded zone never
+ * covers less of the mainlobe than the native one). */
+static inline size_t
+search_zone_cols (const dp_correlator_state_t *st)
+{
+  dp_correlator_search_t *const srch = st->search;
+  return (srch->shape.zone * srch->lag_bins + srch->code_bins - 1)
+         / srch->code_bins;
+}
+
+/* The half-width across the lags of the zone a listed peak marks:
+ * dp_correlator_set_peak_zone()'s, in lag columns (a chip is lag_bins / sf
+ * of them), else the mainlobe's. The twin rule keeps the mainlobe's
+ * (search_zone_cols) whatever this is. */
+static inline size_t
+search_list_zone_cols (const dp_correlator_state_t *st)
+{
+  const dp_correlator_search_t *srch = st->search;
+  if (!(st->zone_half_chips > 0.0))
+    return search_zone_cols (st);
+  /* The most whole columns whose width stays within half_chips: never
+     wider than asked, so a zone of the pick's key masks only what the key
+     would drop (2,048 lags on 1,023 chips is 2.002 a chip; a ceiling made
+     that 3 columns, 1.5 chips). Clamped before the cast: a finite
+     half_chips can still be huge, and the zone clamps to half the axis
+     anyway. */
+  const double c = floor (st->zone_half_chips * (double)srch->lag_bins
+                          / (double)srch->sf);
+  return c < (double)srch->lag_bins ? (size_t)c : srch->lag_bins;
 }
 
 /* The native row a surface pick reports: the surface is the Doppler axis

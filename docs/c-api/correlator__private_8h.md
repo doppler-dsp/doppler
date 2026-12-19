@@ -36,6 +36,7 @@ _The correlator's detection layer: the ring, the noise estimate, the one peak pi
 
 | Type | Name |
 | ---: | :--- |
+| struct | [**det\_peak\_pick\_t**](structdet__peak__pick__t.md) <br> |
 | struct | [**search\_extra\_t**](structsearch__extra__t.md) <br>_Per-object extra header for an engine's cross-call state._  |
 
 
@@ -86,10 +87,16 @@ _The correlator's detection layer: the ring, the noise estimate, the one peak pi
 |  size\_t | [**det\_framed\_push**](#function-det_framed_push) (dp\_f32\_framer\_t \* fr, const float \_Complex \* in, size\_t n\_in, void \* result, size\_t max\_results, [**det\_frame\_step\_fn**](correlator__private_8h.md#typedef-det_frame_step_fn) step, void \* obj, size\_t \* consumed) <br>_The detectors' push: any chunk in through the ring's framer, frames of_ `n` _at hop_`n` _out through_`step` _, never a lost input._ |
 |  float | [**det\_noise\_chunk**](#function-det_noise_chunk) (const float \* mag, size\_t lo, size\_t hi, [**det\_noise\_mode\_t**](correlator__core_8h.md#enum-det_noise_mode_t) mode) <br>_The per-chunk noise aggregates_  _MEAN, MIN, MAX_ _over bins &#91;lo, hi&#93;, needing no scratch buffer._ |
 |  float | [**det\_noise\_estimate**](#function-det_noise_estimate) (const float \* mag, size\_t lo, size\_t hi, float \* scratch, [**det\_noise\_mode\_t**](correlator__core_8h.md#enum-det_noise_mode_t) mode) <br>_Aggregate \|corr\| over bins &#91;lo, hi&#93; using the selected mode._  |
+|  float | [**det\_peak\_block\_top**](#function-det_peak_block_top) (const float \* surf, const uint8\_t \* mask, size\_t b0, size\_t b1) <br>_The largest candidate of the cells from_ `b0` _up to, and not including,_`b1` _, or -INFINITY when every one is masked or NaN._ |
+|  size\_t | [**det\_peak\_blocks**](#function-det_peak_blocks) (size\_t len) <br> |
 |  size\_t | [**det\_peak\_list**](#function-det_peak_list) (const float \* surf, size\_t ny, size\_t nx, float gate, size\_t excl\_rows, size\_t excl\_cols, uint8\_t \* mask, [**det\_peak\_t**](structdet__peak__t.md) \* out, size\_t max\_peaks) <br>_The maximum of a surface, iterated with exclusion zones: every peak above a gate, strongest first, at most_ `max_peaks` _of them._ |
+|  void | [**det\_peak\_next**](#function-det_peak_next) (const float \* surf, const uint8\_t \* mask, size\_t k0, size\_t k1, float \* tops, [**det\_peak\_pick\_t**](structdet__peak__pick__t.md) \* pick) <br>_One pick from the values det\_peak\_tops() kept: raises_ `pick` _to the first maximum of_`[k0, k1)` _if that beats it._ |
+|  void | [**det\_peak\_offer**](#function-det_peak_offer) (const float \* surf, const uint8\_t \* mask, size\_t b0, float top, [**det\_peak\_pick\_t**](structdet__peak__pick__t.md) \* pick) <br> |
 |  size\_t | [**det\_peak\_scan**](#function-det_peak_scan) (const float \* surf, const uint8\_t \* mask, size\_t k0, size\_t k1) <br>_One scan of det\_peak\_list(): the first maximum of_ `surf` _over the cells_`[k0, k1)` _that_`mask` _leaves as candidates._ |
+|  void | [**det\_peak\_tops**](#function-det_peak_tops) (const float \* surf, const uint8\_t \* mask, size\_t k0, size\_t k1, float \* tops) <br>_The first pass of a list: each block's largest candidate in_ `[k0, k1)` _, into_`tops[0 .. det_peak_blocks (k1 - k0))` _._ |
 |  void | [**det\_peak\_zone**](#function-det_peak_zone) (uint8\_t \* mask, size\_t ny, size\_t nx, size\_t r, size\_t c, size\_t excl\_rows, size\_t excl\_cols) <br>_The exclusion zone of a pick at_ `(r, c)` _, marked into_`mask` _:_`excl_rows` _either side along the rows and_`excl_cols` _along the columns, CIRCULAR on both axes (an FFT bin axis by a circular correlation lag axis), each half-width clamped to half the axis._ |
 |  dp\_f32\_t \* | [**det\_ring\_create**](#function-det_ring_create) (size\_t cap\_min) <br> |
+|  size\_t | [**search\_list\_zone\_cols**](#function-search_list_zone_cols) (const [**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* st) <br> |
 |  size\_t | [**search\_native\_row**](#function-search_native_row) (const [**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* st, const float \* surf, size\_t row, size\_t col) <br> |
 |  int | [**search\_rate\_better**](#function-search_rate_better) (size\_t h, float stat, float best) <br>_Does hypothesis_ `h's` _statistic_`stat` _replace the best so far,_`best` _? The rule the rate search picks its winner by._ |
 |  size\_t | [**search\_rate\_count\_at**](#function-search_rate_count_at) (size\_t rate\_hyps, size\_t D) <br> |
@@ -97,6 +104,7 @@ _The correlator's detection layer: the ring, the noise estimate, the one peak pi
 |  int | [**search\_tile\_alias\_applies**](#function-search_tile_alias_applies) (const [**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* st) <br> |
 |  size\_t | [**search\_tile\_alias\_pick**](#function-search_tile_alias_pick) (const [**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* st, size\_t row, const double pw) <br> |
 |  double | [**search\_tile\_alias\_power**](#function-search_tile_alias_power) (const [**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* st, size\_t row, size\_t col, long h) <br> |
+|  size\_t | [**search\_zone\_cols**](#function-search_zone_cols) (const [**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* st) <br> |
 
 
 
@@ -126,6 +134,7 @@ _The correlator's detection layer: the ring, the noise estimate, the one peak pi
 
 | Type | Name |
 | ---: | :--- |
+| define  | [**DET\_PEAK\_BLOCK**](correlator__private_8h.md#define-det_peak_block)  `256u`<br> |
 | define  | [**DP\_CORRELATOR\_SEARCH\_EXTRA\_OFF**](correlator__private_8h.md#define-dp_correlator_search_extra_off)  `(sizeof ([**dp\_state\_hdr\_t**](structdp__state__hdr__t.md)) + sizeof (uint64\_t))`<br>_Where a search flavor's_ [_**search\_extra\_t**_](structsearch__extra__t.md) _sits in its blob: after the envelope and the flavor word every correlator blob opens with. The one offset get\_state, the check and the tests read it at._ |
 
 ## Detailed Description
@@ -581,6 +590,48 @@ Aggregated noise estimate, or 0 if lo &gt; hi.
 
 
 
+### function det\_peak\_block\_top 
+
+_The largest candidate of the cells from_ `b0` _up to, and not including,_`b1` _, or -INFINITY when every one is masked or NaN._
+```C++
+static inline float det_peak_block_top (
+    const float * surf,
+    const uint8_t * mask,
+    size_t b0,
+    size_t b1
+) 
+```
+
+
+
+Lane-wise, so the compiler vectorizes it. A NaN enters as -INFINITY, like a masked cell: a NaN is never a candidate (U2 of docs/design/archive/correlator-step3.md), and mapping it out here means no max instruction the compiler picks under -ffast-math (FMAX propagates a NaN, FMAXNM drops it) ever sees one. `x != x` needs NaNs honoured: every doppler build passes -fno-finite-math-only (CMakeLists.txt, with its canary); a consumer of this installed header under a bare -ffast-math (or clang-cl /fp:fast) folds the test away and loses the rule. 
+
+
+        
+
+<hr>
+
+
+
+### function det\_peak\_blocks 
+
+```C++
+static inline size_t det_peak_blocks (
+    size_t len
+) 
+```
+
+
+
+Blocks a range of `len` cells is cut into, the last one partial. 
+
+
+        
+
+<hr>
+
+
+
 ### function det\_peak\_list 
 
 _The maximum of a surface, iterated with exclusion zones: every peak above a gate, strongest first, at most_ `max_peaks` _of them._
@@ -639,6 +690,72 @@ Peaks listed (0 when nothing exceeds the gate).
 
 
 
+### function det\_peak\_next 
+
+_One pick from the values det\_peak\_tops() kept: raises_ `pick` _to the first maximum of_`[k0, k1)` _if that beats it._
+```C++
+static inline void det_peak_next (
+    const float * surf,
+    const uint8_t * mask,
+    size_t k0,
+    size_t k1,
+    float * tops,
+    det_peak_pick_t * pick
+) 
+```
+
+
+
+A block is read again only when its bound beats the pick so far, and its bound then becomes its true value under `mask`. Chained over consecutive ranges with one `pick`, the result is the cell det\_peak\_scan() finds in one scan over them all, whatever the ranges. Rescanning every cell once a pick was over half the caller's own time in a slow AsyncDsssPool push (doppler#3795).
+
+
+The one difference from det\_peak\_scan(): a candidate whose value is -INFINITY is not picked, because that is how a block with no candidate reads. A decided surface holds magnitudes or powers, never one.
+
+
+
+
+**Parameters:**
+
+
+* `surf` The surface, unchanged since det\_peak\_tops(). 
+* `mask` Its mask, cells added to it at most. 
+* `k0` First cell of the range, as det\_peak\_tops() was given it. 
+* `k1` One past its last. 
+* `tops` The range's kept values; tightened in place. 
+* `pick` The pick so far; raised in place. 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function det\_peak\_offer 
+
+```C++
+static inline void det_peak_offer (
+    const float * surf,
+    const uint8_t * mask,
+    size_t b0,
+    float top,
+    det_peak_pick_t * pick
+) 
+```
+
+
+
+Offer a pick the block starting at `b0`, whose largest candidate is `top`. Strict `>`: of equal maxima the first one offered stays. 
+
+
+        
+
+<hr>
+
+
+
 ### function det\_peak\_scan 
 
 _One scan of det\_peak\_list(): the first maximum of_ `surf` _over the cells_`[k0, k1)` _that_`mask` _leaves as candidates._
@@ -653,10 +770,34 @@ static size_t det_peak_scan (
 
 
 
-Returns the cell, or `k1` when no cell in the range is a candidate. A NaN cell is never a candidate (U2 of docs/design/archive/correlator-step3.md), on either path: a range of NaNs returns `k1`, as a fully masked one does. The pick is the FIRST maximum (strict `>`), so a caller that cuts the surface into chunks, scans each, and merges the chunks' picks in order with the same strict `>` makes exactly the pick one scan over the whole surface makes  which is what lets the acquisition engine run the scan per tile on its pool and merge serially, bit-identical at any thread count (doppler#1243). `mask` may be NULL: every cell is then a candidate, and the loop is the plain argmax on purpose  a four-lane unrolled form runs 4x faster in isolation but moves detector2d::push by nothing measurable (doppler#1208), so the simple one stays.
+Returns the cell, or `k1` when no cell in the range is a candidate. A NaN cell is never a candidate (U2 of docs/design/archive/correlator-step3.md), on either path: a range of NaNs returns `k1`, as a fully masked one does. The pick is the FIRST maximum (strict `>`). `mask` may be NULL: every cell is then a candidate, and the loop is the plain argmax on purpose  a four-lane unrolled form runs 4x faster in isolation but moves detector2d::push by nothing measurable (doppler#1208), so the simple one stays.
 
 
-With a mask the surface can be large (an acquisition dwell over a wide Doppler span is millions of cells, scanned once a pick), and there the plain loop was 37% of a full-span AsyncDsssPool push (30.4 of 81.6 ms). So the masked scan is split into blocks: a lane-wise pass finds each block's largest candidate, and the plain loop, seeded with the pick so far, runs only on a block whose largest candidate beats it. The pick is the plain loop's, NaN cells included; test\_correlator\_detector\_2d.c holds it to that loop over multi-block surfaces. `isnan` is reliable here because every doppler build passes -fno-finite-math-only (CMakeLists.txt, with its canary); a consumer of this installed header under a bare -ffast-math loses the NaN rule. 
+Masked, it takes each block's largest candidate (det\_peak\_block\_top()) and looks for the cell only in a block that beats the pick so far; test\_correlator\_detector\_2d.c holds it to the plain loop over multi-block surfaces. A list that picks more than once from one surface keeps the blocks' values instead, over the same helper: det\_peak\_tops() and det\_peak\_next(). 
+
+
+        
+
+<hr>
+
+
+
+### function det\_peak\_tops 
+
+_The first pass of a list: each block's largest candidate in_ `[k0, k1)` _, into_`tops[0 .. det_peak_blocks (k1 - k0))` _._
+```C++
+static inline void det_peak_tops (
+    const float * surf,
+    const uint8_t * mask,
+    size_t k0,
+    size_t k1,
+    float * tops
+) 
+```
+
+
+
+What a kept value means afterwards: an UPPER BOUND on its block. A listed pick's zone only masks cells, and masking can only lower a block's largest candidate, never raise it. So while the surface is not rewritten and no cell is unmasked, det\_peak\_next() may skip a block on its kept value alone. 
 
 
         
@@ -692,6 +833,21 @@ static void det_peak_zone (
 ```C++
 static inline dp_f32_t * det_ring_create (
     size_t cap_min
+) 
+```
+
+
+
+
+<hr>
+
+
+
+### function search\_list\_zone\_cols 
+
+```C++
+static inline size_t search_list_zone_cols (
+    const dp_correlator_state_t * st
 ) 
 ```
 
@@ -825,9 +981,41 @@ static inline double search_tile_alias_power (
 
 
 <hr>
+
+
+
+### function search\_zone\_cols 
+
+```C++
+static inline size_t search_zone_cols (
+    const dp_correlator_state_t * st
+) 
+```
+
+
+
+
+<hr>
 ## Macro Definition Documentation
 
 
+
+
+
+### define DET\_PEAK\_BLOCK 
+
+```C++
+#define DET_PEAK_BLOCK `256u`
+```
+
+
+
+Cells in one block of a masked scan: the unit det\_peak\_tops() keeps a value for and det\_peak\_next() reads again. 
+
+
+        
+
+<hr>
 
 
 

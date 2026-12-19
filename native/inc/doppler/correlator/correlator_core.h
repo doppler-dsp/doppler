@@ -293,16 +293,14 @@ typedef void (*dp_correlator_surface_sink_fn) (void *ctx, const float *surface,
  *        (docs/design/acq-surface.md §13): the surface is cut into
  *        `window_bins` chunks of whole rows, and the per-cell passes
  *        after the fan -- the magnitude, the CFAR reference, the mask
- *        copy, each scan of the peak list -- run per
+ *        copy, the first pass of the peak list -- run per
  *        chunk into one of these, merged serially in tile order. The
  *        merge is bit-identical at any thread count because the chunks
  *        never move.
  */
 typedef struct
 {
-  float  ref;  /**< det_noise_estimate() over the chunk (MEAN/MIN/MAX). */
-  size_t best; /**< The chunk's first maximum among the candidate cells;
-                    `n_surf` when it has none.                           */
+  float ref; /**< det_noise_estimate() over the chunk (MEAN/MIN/MAX). */
 } dp_correlator_part_t;
 
 /** Quadrature nodes the Pd model averages the delay straddle over. */
@@ -526,6 +524,15 @@ typedef struct dp_correlator_search
   dp_correlator_part_t *parts;          /**< Partial slots of the decided
                                    surface's per-chunk passes: room for
                                    window_bins x 8 chunks, one a chunk */
+  float *peak_tops; /**< The peak list's kept values: the largest
+                         candidate of each 256-cell block of the decided
+                         surface, chunk after chunk. Each is an upper bound
+                         on its block: a listed peak's zone masks cells,
+                         which can only lower the block's largest, so a pick
+                         skips every block whose bound does not beat it
+                         (det_peak_next(), correlator_private.h). Derived:
+                         rebuilt by every dwell's decide pass, so it is not
+                         in the state blob.                              */
 
   float  eta;       /**< Raw per-cell Rayleigh amplitude threshold.       */
   float  eta_nc;    /**< Non-coherent CFAR threshold (order-N_nc Marcum).  */
@@ -2301,10 +2308,11 @@ int dp_correlator_state_check (const dp_correlator_state_t *state,
  * between pushes. Each tile owns its inverse plan and scratch, so the
  * result is bit-identical at any thread count. The per-cell passes that
  * decide a surface -- the magnitude, the CFAR reference, the working mask
- * and every scan of the peak list -- run per tile too, each into a slot of
+ * and the peak list's first pass -- run per tile too, each into a slot of
  * its own, and are merged serially in tile order (a mean of the tiles'
- * means over equal cells, the first of the tiles' first maxima), so the
- * serial remainder is per tile, not per cell. dp_correlator_set_threads() sets the
+ * means over equal cells). The caller alone then picks each peak, from one
+ * kept value per 256 cells, so the serial remainder is per tile and per
+ * block, not per cell. dp_correlator_set_threads() sets the
  * count.
  *
  * @code

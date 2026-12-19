@@ -410,11 +410,12 @@ expect_refusal (dp_dft_matrix_state_t *s, const float _Complex *in,
 {
   float _Complex out[6 + GUARD_LEN];
   for (size_t i = 0; i < 6 + GUARD_LEN; i++)
-    out[i] = GUARD_VAL;
+    out[i] = GUARD_VAL + I * GUARD_VAL;
   const size_t got = dp_dft_matrix_execute (s, in, n_in, stride, out, max_out);
-  int          untouched = 1;
+  /* Both parts are compared: a write of only the imaginary part is a write. */
+  int untouched = 1;
   for (size_t i = 0; i < 6 + GUARD_LEN; i++)
-    if (crealf (out[i]) != GUARD_VAL)
+    if (crealf (out[i]) != GUARD_VAL || cimagf (out[i]) != GUARD_VAL)
       untouched = 0;
   DP_CHECK_MSG (got == SIZE_MAX, what);
   DP_CHECK_MSG (untouched, "a refusal writes nothing");
@@ -453,6 +454,94 @@ test_refusals (void)
   return 0;
 }
 
+/* ── claim: a roomy output gets R * C bins and nothing past them ───────────
+ */
+
+/* max_out larger than R * C is accepted, R * C is returned, and every slot
+ * from R * C on keeps its guard, in both parts, in every stage order. */
+static int
+test_roomy_output_is_not_written_past_nout (void)
+{
+  const size_t ly = 3, lx = 4, nr = 2, nc = 3, nout = nr * nc;
+  float _Complex x[3 * 4], out[6 + GUARD_LEN];
+  fill_input (x, ly * lx, 63u);
+  dp_dft_matrix_state_t *s = dp_dft_matrix_create (
+      ly, lx, axis (FC_R, DF_R, nr), axis (FC_C, DF_C, nc), -1, 1);
+  DP_REQUIRE (s != NULL);
+  for (int order = -1; order <= 1; order++)
+    {
+      for (size_t i = 0; i < nout + GUARD_LEN; i++)
+        out[i] = GUARD_VAL + I * GUARD_VAL;
+      const size_t got
+          = order < 0 ? dp_dft_matrix_execute (s, x, ly * lx, lx, out,
+                                               nout + GUARD_LEN)
+                      : dp_dft_matrix_execute_order (s, x, ly * lx, lx, out,
+                                                     nout + GUARD_LEN, order);
+      DP_CHECK_MSG (got == nout, "a roomy output returns R * C");
+      int untouched = 1;
+      for (size_t i = nout; i < nout + GUARD_LEN; i++)
+        if (crealf (out[i]) != GUARD_VAL || cimagf (out[i]) != GUARD_VAL)
+          untouched = 0;
+      DP_CHECK_MSG (untouched, "nothing is written past R * C");
+    }
+  dp_dft_matrix_destroy (s);
+  return 0;
+}
+
+/* ── claim: the cost formula picks the cheaper order, a tie runs x first ──
+ */
+
+/* x first costs Ly C (Lx + R), y first Lx R (Ly + C). execute must give the
+ * bits of the order the formula names. Each geometry first requires that
+ * the two orders differ in some bit, or the comparison could not tell them
+ * apart. */
+static int
+test_cost_formula_and_tie (void)
+{
+  static const struct
+  {
+    size_t      ly, lx, nr, nc;
+    int         x_first;
+    const char *what;
+  } geo[] = {
+    /* 6*2*(9+7)=192 vs 9*7*(6+2)=504: x first. */
+    { 6, 9, 7, 2, 1, "x first when it costs less" },
+    /* 9*7*(6+2)=504 vs 6*2*(9+7)=192: y first. */
+    { 9, 6, 2, 7, 0, "y first when it costs less" },
+    /* 8*5*(8+5)=520 both ways: the tie runs x first. */
+    { 8, 8, 5, 5, 1, "a tie runs x first" },
+  };
+  for (size_t g = 0; g < sizeof geo / sizeof geo[0]; g++)
+    {
+      const size_t    ly = geo[g].ly, lx = geo[g].lx, nr = geo[g].nr,
+                      nc = geo[g].nc, n = ly * lx, nout = nr * nc;
+      float _Complex *x  = malloc (n * sizeof *x);
+      float _Complex *ya = malloc (nout * sizeof *ya);
+      float _Complex *yx = malloc (nout * sizeof *yx);
+      float _Complex *yy = malloc (nout * sizeof *yy);
+      DP_REQUIRE (x && ya && yx && yy);
+      fill_input (x, n, 700u + (uint32_t)g);
+      dp_dft_matrix_state_t *s = dp_dft_matrix_create (
+          ly, lx, axis (FC_R, DF_R, nr), axis (FC_C, DF_C, nc), -1, 1);
+      DP_REQUIRE (s != NULL);
+      DP_REQUIRE (dp_dft_matrix_execute (s, x, n, lx, ya, nout) == nout);
+      DP_REQUIRE (dp_dft_matrix_execute_order (s, x, n, lx, yx, nout, 1)
+                  == nout);
+      DP_REQUIRE (dp_dft_matrix_execute_order (s, x, n, lx, yy, nout, 0)
+                  == nout);
+      DP_REQUIRE (memcmp (yx, yy, nout * sizeof *yx) != 0);
+      DP_CHECK_MSG (memcmp (ya, geo[g].x_first ? yx : yy, nout * sizeof *ya)
+                        == 0,
+                    geo[g].what);
+      dp_dft_matrix_destroy (s);
+      free (x);
+      free (ya);
+      free (yx);
+      free (yy);
+    }
+  return 0;
+}
+
 /* ── refusals at create: a refused argument gives NULL ──────────────────── */
 
 static int
@@ -475,6 +564,12 @@ test_create_refusals (void)
   DP_CHECK_MSG (dp_dft_matrix_create (4, 4, ok, axis (0.1, INFINITY, 3), -1, 1)
                     == NULL,
                 "an infinite spacing is refused");
+  DP_CHECK_MSG (dp_dft_matrix_create (4, 4, axis (0.1, NAN, 3), ok, -1, 1)
+                    == NULL,
+                "a NaN row spacing is refused");
+  DP_CHECK_MSG (dp_dft_matrix_create (4, 4, ok, axis (INFINITY, 0.1, 3), -1, 1)
+                    == NULL,
+                "an infinite column centre is refused");
   DP_CHECK_MSG (dp_dft_matrix_create (4, 4, ok, ok, 0, 1) == NULL,
                 "sign zero is refused");
   DP_CHECK_MSG (dp_dft_matrix_create (4, 4, ok, ok, 2, 1) == NULL,
@@ -559,6 +654,53 @@ test_state_round_trip_and_rejections (void)
   DP_CHECK_MSG (dp_dft_matrix_set_state (dst, bad) == DP_ERR_INVALID,
                 "a blob with the other sign is rejected");
   dp_dft_matrix_destroy (flip);
+
+  /* Each other reject key, one at a time: a blob that differs from the
+   * object in that field alone is rejected. */
+  static const struct
+  {
+    size_t      dly, dlx, dnr, dnc;
+    double      dfr, dfc;
+    const char *what;
+  } key[] = {
+    { 0, 1, 0, 0, DF_R, DF_C, "a blob with another Lx is rejected" },
+    { 0, 0, 1, 0, DF_R, DF_C, "a blob with another R is rejected" },
+    { 0, 0, 0, 1, DF_R, DF_C, "a blob with another C is rejected" },
+    { 0, 0, 0, 0, 2 * DF_R, DF_C,
+      "a blob with another row spacing is rejected" },
+    { 0, 0, 0, 0, DF_R, 2 * DF_C,
+      "a blob with another column spacing is rejected" },
+  };
+  for (size_t k = 0; k < sizeof key / sizeof key[0]; k++)
+    {
+      dp_dft_matrix_state_t *o = dp_dft_matrix_create (
+          ly + key[k].dly, lx + key[k].dlx,
+          axis (0.05, key[k].dfr, nr + key[k].dnr),
+          axis (0.6, key[k].dfc, nc + key[k].dnc), -1, 1);
+      DP_REQUIRE (o != NULL);
+      DP_REQUIRE (dp_dft_matrix_state_bytes (o) == nb);
+      dp_dft_matrix_get_state (o, bad);
+      DP_CHECK_MSG (dp_dft_matrix_set_state (dst, bad) == DP_ERR_INVALID,
+                    key[k].what);
+      dp_dft_matrix_destroy (o);
+    }
+
+  /* A blob with this geometry but a non-finite centre is rejected. create
+   * and retune refuse such a centre, so the blob is made by writing one
+   * over the row centre of a good blob. The offset is checked first: a
+   * finite value written there must move the output. */
+  const size_t fc_off = sizeof (dp_state_hdr_t) + 4 * sizeof (uint64_t)
+                        + sizeof (uint32_t) + 2 * sizeof (double);
+  const double moved = 0.125, nan = NAN;
+  memcpy (bad, blob, nb);
+  memcpy (bad + fc_off, &moved, sizeof moved);
+  DP_REQUIRE (dp_dft_matrix_set_state (dst, bad) == DP_OK);
+  DP_REQUIRE (dp_dft_matrix_execute (dst, x, ly * lx, lx, got, 12) == 12);
+  DP_REQUIRE (memcmp (want, got, sizeof want) != 0);
+  DP_REQUIRE (dp_dft_matrix_set_state (dst, blob) == DP_OK);
+  memcpy (bad + fc_off, &nan, sizeof nan);
+  DP_CHECK_MSG (dp_dft_matrix_set_state (dst, bad) == DP_ERR_INVALID,
+                "a blob with a non-finite centre is rejected");
 
   DP_REQUIRE (dp_dft_matrix_execute (dst, x, ly * lx, lx, got, 12) == 12);
   DP_CHECK_MSG (memcmp (want, got, sizeof want) == 0,
@@ -997,6 +1139,8 @@ main (void)
   test_stride_zero_is_contiguous ();
   test_stride_lx1_is_bit_exact ();
   test_refusals ();
+  test_roomy_output_is_not_written_past_nout ();
+  test_cost_formula_and_tie ();
   test_create_refusals ();
   test_state_round_trip_and_rejections ();
   test_accessors ();

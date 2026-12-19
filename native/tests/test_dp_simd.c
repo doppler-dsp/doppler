@@ -2,6 +2,7 @@
    oracle over lengths on both sides of the SIMD width, with negative
    controls that show the tolerance rejects a wrong row and a swapped
    real/imaginary reading. */
+#include "dp_rng_test.h"
 #include "dp_test.h"
 
 #include "doppler/dp_simd.h"
@@ -13,15 +14,15 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* A fixed linear congruential stream, so every run tests the same inputs
-   and a failure reproduces without a seed to remember. */
-static uint32_t lcg_state = 12345u;
+/* A fixed xorshift stream, so every run tests the same inputs and a failure
+   reproduces without a seed to remember. dp_xs32 is the shared generator the
+   private-generator gate names; it never reaches the zero state. */
+static uint32_t rng_state = 12345u;
 
 static float
 lcg_unit (void)
 {
-  lcg_state = lcg_state * 1664525u + 1013904223u;
-  return (float)((int32_t)lcg_state >> 8) / (float)(1 << 23);
+  return (float)((int32_t)dp_xs32 (&rng_state) >> 8) / (float)(1 << 23);
 }
 
 /* Oracle: each dot in long double, with the magnitude sum that sets the

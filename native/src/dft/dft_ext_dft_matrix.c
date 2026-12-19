@@ -419,8 +419,9 @@ MatrixDFTObj_retune (MatrixDFTObject *self, PyObject *args, PyObject *kwds)
   if (_rc != 0)
     {
       PyErr_Format (PyExc_ValueError, "%s (rc=%lld)",
-                    "MatrixDFT.retune refused: both centres must be finite; "
-                    "the object keeps the centres it had",
+                    "MatrixDFT.retune refused: both centres must be finite, "
+                    "and so must each centre times its axis length minus "
+                    "one; the object keeps the centres it had",
                     (long long)_rc);
       return NULL;
     }
@@ -664,8 +665,9 @@ static PyMethodDef MatrixDFTObj_methods[] = {
     "which is the cost one candidate pays per retune.\n"
     "\n"
     "A non-finite centre is refused before anything is written, so the\n"
-    "object keeps the centres it had. The Python method raises ValueError on\n"
-    "refusal.\n"
+    "object keeps the centres it had. So is a finite centre whose largest\n"
+    "phase, `fc (L - 1)` on its axis, is not finite (`1e308` on an axis of 3\n"
+    "or more). The Python method raises ValueError on refusal.\n"
     "\n"
     ">>> from doppler.dft import MatrixDFT >>> m = MatrixDFT(ly=2, lx=4,\n"
     "fc_rows=0.1, df_rows=0.5, count_rows=1, ... fc_cols=0.2, df_cols=0.25,\n"
@@ -675,16 +677,19 @@ static PyMethodDef MatrixDFTObj_methods[] = {
     "Parameters\n"
     "----------\n"
     "fc_rows : float\n"
-    "    New row-axis centre. Refused unless finite.\n"
+    "    New row-axis centre. Refused unless it and fc_rows (Ly - 1) are\n"
+    "    finite.\n"
     "fc_cols : float\n"
-    "    New column-axis centre. Refused unless finite.\n"
+    "    New column-axis centre. Refused unless it and fc_cols (Lx - 1) are\n"
+    "    finite.\n"
     "\n"
     "Raises\n"
     "------\n"
     "ValueError\n"
     "    If the C call returns a non-zero status. The exception message is\n"
-    "    ``MatrixDFT.retune refused: both centres must be finite; the object\n"
-    "    keeps the centres it had``, with the return code appended (gh-869).\n"
+    "    ``MatrixDFT.retune refused: both centres must be finite, and so\n"
+    "    must each centre times its axis length minus one; the object keeps\n"
+    "    the centres it had``, with the return code appended (gh-869).\n"
     "\n"
     "Examples\n"
     "--------\n"

@@ -567,9 +567,43 @@ test_create_refusals (void)
   DP_CHECK_MSG (dp_dft_matrix_create (4, 4, axis (0.1, NAN, 3), ok, -1, 1)
                     == NULL,
                 "a NaN row spacing is refused");
+  /* With one bin the kernel forms no phase, so only the spacing's own
+   * check can refuse it. */
+  DP_CHECK_MSG (dp_dft_matrix_create (4, 4, axis (0.1, NAN, 1), ok, -1, 1)
+                    == NULL,
+                "a NaN spacing on a one-bin axis is refused");
   DP_CHECK_MSG (dp_dft_matrix_create (4, 4, ok, axis (INFINITY, 0.1, 3), -1, 1)
                     == NULL,
                 "an infinite column centre is refused");
+  /* Finite but huge: the phase overflows inside the object. 1e308 times
+   * (Lx - 1) = 7 is infinite in the phasor; 2 pi times offset 1 times 1e308
+   * is infinite in the kernel. */
+  DP_CHECK_MSG (dp_dft_matrix_create (1, 8, axis (0.0, 0.1, 1),
+                                      axis (1e308, 0.1, 3), -1, 1)
+                    == NULL,
+                "a centre whose largest phase overflows is refused");
+  DP_CHECK_MSG (dp_dft_matrix_create (1, 8, axis (0.0, 0.1, 1),
+                                      axis (0.1, 1e308, 3), -1, 1)
+                    == NULL,
+                "a spacing whose largest phase overflows is refused");
+  {
+    /* Large but representable: accepted, and every bin is finite. */
+    dp_dft_matrix_state_t *big = dp_dft_matrix_create (
+        1, 8, axis (0.0, 0.1, 1), axis (1e300, 1e300, 3), -1, 1);
+    DP_CHECK_MSG (big != NULL, "a large centre and spacing whose phases fit "
+                               "are accepted");
+    if (big)
+      {
+        float _Complex xin[8], yb[3];
+        fill_input (xin, 8, 17u);
+        DP_REQUIRE (dp_dft_matrix_execute (big, xin, 8, 0, yb, 3) == 3);
+        int finite = 1;
+        for (int i = 0; i < 3; i++)
+          finite &= isfinite (crealf (yb[i])) && isfinite (cimagf (yb[i]));
+        DP_CHECK_MSG (finite, "an accepted large centre gives finite bins");
+        dp_dft_matrix_destroy (big);
+      }
+  }
   DP_CHECK_MSG (dp_dft_matrix_create (4, 4, ok, ok, 0, 1) == NULL,
                 "sign zero is refused");
   DP_CHECK_MSG (dp_dft_matrix_create (4, 4, ok, ok, 2, 1) == NULL,
@@ -701,6 +735,14 @@ test_state_round_trip_and_rejections (void)
   memcpy (bad + fc_off, &nan, sizeof nan);
   DP_CHECK_MSG (dp_dft_matrix_set_state (dst, bad) == DP_ERR_INVALID,
                 "a blob with a non-finite centre is rejected");
+  /* Finite, but 1e308 times (Lx - 1) = 4 overflows in the phasor. It goes
+   * in the column centre, the field after the row centre, with the row
+   * centre good again, so each centre's check is on a test. */
+  const double huge = 1e308;
+  memcpy (bad, blob, nb);
+  memcpy (bad + fc_off + sizeof (double), &huge, sizeof huge);
+  DP_CHECK_MSG (dp_dft_matrix_set_state (dst, bad) == DP_ERR_INVALID,
+                "a blob with a centre whose phase overflows is rejected");
 
   DP_REQUIRE (dp_dft_matrix_execute (dst, x, ly * lx, lx, got, 12) == 12);
   DP_CHECK_MSG (memcmp (want, got, sizeof want) == 0,
@@ -799,6 +841,9 @@ test_retune_refuses_nonfinite (void)
                 "an infinite column centre is refused");
   DP_CHECK_MSG (dp_dft_matrix_retune (s, -INFINITY, NAN) == DP_ERR_INVALID,
                 "two bad centres are refused");
+  /* Finite, but 1e308 times (Lx - 1) = 3 overflows in the phasor. */
+  DP_CHECK_MSG (dp_dft_matrix_retune (s, FC_R, 1e308) == DP_ERR_INVALID,
+                "a centre whose largest phase overflows is refused");
   DP_REQUIRE (dp_dft_matrix_execute (s, x, 8, 0, after, 1) == 1);
   DP_CHECK_MSG (memcmp (before, after, sizeof before) == 0,
                 "a refused retune leaves the output unchanged");

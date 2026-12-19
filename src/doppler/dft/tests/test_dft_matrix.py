@@ -198,8 +198,20 @@ def test_properties_report_the_geometry() -> None:
         {"fc_rows": float("nan")},
         {"df_cols": float("inf")},
         {"sign": 0},
+        {"fc_cols": 1e308},
+        {"df_cols": 1e308},
     ],
-    ids=["ly", "lx", "rows", "cols", "nan-centre", "inf-spacing", "sign"],
+    ids=[
+        "ly",
+        "lx",
+        "rows",
+        "cols",
+        "nan-centre",
+        "inf-spacing",
+        "sign",
+        "huge-centre",
+        "huge-spacing",
+    ],
 )
 def test_create_refuses_a_bad_argument(kwargs: dict) -> None:
     base = {
@@ -246,7 +258,8 @@ def test_retune_refuses_a_non_finite_centre_and_keeps_the_old_one() -> None:
     x = _input(LY * LX, seed=12)
     m = _make()
     before = m.execute(x, in_row_stride=LX)
-    for bad in (float("nan"), float("inf")):
+    # 1e308 is finite, but 1e308 times (L - 1) overflows in the phasor.
+    for bad in (float("nan"), float("inf"), 1e308):
         with pytest.raises(ValueError, match="must be finite"):
             m.retune(bad, FC_C)
         with pytest.raises(ValueError, match="must be finite"):

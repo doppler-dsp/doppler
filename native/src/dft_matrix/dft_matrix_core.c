@@ -146,6 +146,46 @@ checked_alloc (size_t count, size_t elem)
 }
 
 /**
+ * @brief Whether the phasor of an axis forms only finite phases at centre fc.
+ *
+ * axis_build_phasor forms `fc * n` for `n < L`. A NaN or infinite `fc` puts
+ * NaN into every phasor, and so does a finite one whose product overflows:
+ * `fc = 1e308` at `L = 3` gives infinity at `n = 2`. The product's magnitude
+ * grows with `n`, so the largest, `fc * (L - 1)`, is checked in the same
+ * operation the phasor runs. That one check holds both cases, `L = 1`
+ * included: a NaN or infinite `fc` times zero is NaN.
+ *
+ * This is the only finiteness check on a centre: create, retune and
+ * set_state all call it.
+ */
+static int
+phasor_phase_finite (size_t L, double fc)
+{
+  return isfinite (fc * (double)(L - 1));
+}
+
+/**
+ * @brief Whether a spacing is finite and the kernel's phases are too.
+ *
+ * axis_build_kernel forms `DFT_TWO_PI * d * df * n`, left to right, for each
+ * pair offset `d` and `n < L`. The magnitude grows with `d` and `n`, so the
+ * largest offset `pair_offset (K, K / 2)` at `n = L - 1`, formed in the same
+ * order, is the one to check; a NaN or infinite `df` makes it non-finite as
+ * well. With no pair (`K = 1`) the kernel is a row of ones and forms no
+ * phase, so the spacing itself is checked: the contract refuses a
+ * non-finite spacing whatever the count.
+ *
+ * This is the only finiteness check on a spacing.
+ */
+static int
+kernel_phase_finite (size_t L, size_t K, double df)
+{
+  if (K / 2 == 0)
+    return isfinite (df);
+  return isfinite (DFT_TWO_PI * pair_offset (K, K / 2) * df * (double)(L - 1));
+}
+
+/**
  * @brief Allocate and fill one axis. Returns 0 when memory or size runs out.
  *
  * `L` and `K` are non-zero, checked by dp_dft_matrix_create. The kernel size
@@ -267,8 +307,11 @@ dp_dft_matrix_create (size_t ly, size_t lx, dp_dft_axis_t rows,
 
   if (ly == 0 || lx == 0 || rows.count == 0 || cols.count == 0)
     return NULL;
-  if (!isfinite (rows.fc) || !isfinite (rows.df) || !isfinite (cols.fc)
-      || !isfinite (cols.df))
+  /* A NaN or infinite centre or spacing, or a finite one whose largest
+   * phase overflows: either would put NaN into the phasors or kernels. */
+  if (!phasor_phase_finite (ly, rows.fc) || !phasor_phase_finite (lx, cols.fc)
+      || !kernel_phase_finite (ly, rows.count, rows.df)
+      || !kernel_phase_finite (lx, cols.count, cols.df))
     return NULL;
   if (sign != -1 && sign != 1)
     return NULL;
@@ -344,9 +387,11 @@ dp_dft_matrix_destroy (dp_dft_matrix_state_t *s)
 int
 dp_dft_matrix_retune (dp_dft_matrix_state_t *s, double fc_rows, double fc_cols)
 {
-  /* A NaN or infinite centre would put NaN into every phasor. Refused before
-   * anything is written, so the object keeps its old centres. */
-  if (!isfinite (fc_rows) || !isfinite (fc_cols))
+  /* A NaN or infinite centre, or one whose largest phase fc * (L - 1)
+   * overflows, would put NaN into every phasor. Refused before anything is
+   * written, so the object keeps its old centres. */
+  if (!phasor_phase_finite (s->ay.L, fc_rows)
+      || !phasor_phase_finite (s->ax.L, fc_cols))
     return DP_ERR_INVALID;
   s->ay.fc = fc_rows;
   s->ax.fc = fc_cols;
@@ -528,7 +573,8 @@ dp_dft_matrix_set_state (dp_dft_matrix_state_t *s, const void *blob)
   if (ly != s->ly || lx != s->lx || nr != s->nr || nc != s->nc || sg != s->sign
       || dfr != s->ay.df || dfc != s->ax.df)
     return DP_ERR_INVALID;
-  if (!isfinite (fcr) || !isfinite (fcc))
+  if (!phasor_phase_finite (s->ay.L, fcr)
+      || !phasor_phase_finite (s->ax.L, fcc))
     return DP_ERR_INVALID;
 
   dp_dft_matrix_retune (s, fcr, fcc);

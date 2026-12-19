@@ -36,7 +36,14 @@ ALIAS = "probe-alias-node"
 
 def _git(cwd: Path, *args: str) -> str:
     return subprocess.run(
-        ["git", "-c", "user.email=t@t", "-c", "user.name=t", *args],
+        [
+            "git",
+            "-c",
+            "user.email=fixture@example.com",
+            "-c",
+            "user.name=fixture",
+            *args,
+        ],
         cwd=cwd,
         check=True,
         capture_output=True,
@@ -192,3 +199,38 @@ def test_a_missing_origin_main_scans_nothing_and_says_so(
     proc = _run(repo, home)
     assert proc.returncode == 0
     assert "nothing scanned" in proc.stdout
+
+
+def test_a_placeholder_author_is_refused(tmp_path: Path) -> None:
+    """The commit-range leg refuses a commit authored by a placeholder
+    identity (a single-label domain), the same rule ``make train`` applies.
+    The address is not printed; the line names the commit and the role."""
+    repo = _branch(tmp_path, "a clean message")
+    (repo / "f").write_text("c\n", encoding="utf-8")
+    subprocess.run(
+        [
+            "git",
+            "-c",
+            "user.email=t@t",
+            "-c",
+            "user.name=t",
+            "commit",
+            "-q",
+            "-a",
+            "-m",
+            "a second clean message",
+        ],
+        cwd=repo,
+        check=True,
+    )
+    done = _run(repo, _home(tmp_path, ""))
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "placeholder identity" in done.stdout
+    assert "t@t" not in done.stdout
+
+
+def test_a_dotted_identity_passes_the_range_leg(tmp_path: Path) -> None:
+    """The negative control: the same range with a dotted identity is clean."""
+    repo = _branch(tmp_path, "a clean message")
+    done = _run(repo, _home(tmp_path, ""))
+    assert done.returncode == 0, done.stdout + done.stderr

@@ -532,6 +532,24 @@ size_t dp_dft_matrix_get_count_cols (
 
 
 
+
+**Parameters:**
+
+
+* `s` Must be non-NULL. 
+
+
+
+**Returns:**
+
+The number of column bins, fixed at create. 
+
+
+
+
+
+        
+
 <hr>
 
 
@@ -547,6 +565,24 @@ size_t dp_dft_matrix_get_count_rows (
 
 
 
+
+
+**Parameters:**
+
+
+* `s` Must be non-NULL. 
+
+
+
+**Returns:**
+
+The number of row bins, fixed at create. 
+
+
+
+
+
+        
 
 <hr>
 
@@ -564,6 +600,24 @@ size_t dp_dft_matrix_get_lx (
 
 
 
+
+**Parameters:**
+
+
+* `s` Must be non-NULL. 
+
+
+
+**Returns:**
+
+The column-axis input length, fixed at create. 
+
+
+
+
+
+        
+
 <hr>
 
 
@@ -579,6 +633,24 @@ size_t dp_dft_matrix_get_ly (
 
 
 
+
+
+**Parameters:**
+
+
+* `s` Must be non-NULL. 
+
+
+
+**Returns:**
+
+The row-axis input length, fixed at create. 
+
+
+
+
+
+        
 
 <hr>
 
@@ -767,6 +839,13 @@ size_t dp_dft_matrix_state_bytes (
 
 
 * `s` Must be non-NULL. 
+
+
+
+**Returns:**
+
+The envelope plus payload size, in bytes. 
+
 
 
 

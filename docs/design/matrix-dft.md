@@ -36,11 +36,12 @@ Its kernel is the 1-D transform already in the tree, so nothing about the 2-D
 object is shaped around it. Future codelets take `dp_dft_codelet_*` under the
 same directory.
 
-**The phasor source is pocketfft-free.** The canonical phasor lives in
-`nco/nco_core.h` (`nco_norm_freq_to_inc`) and `lo/lo_core.h` (`dp_lo_*`,
-`lo_step`). Their include graphs reach `clib_common.h`, `jm_perf.h`,
-`jm_simd.h`, `dp_state.h` and `dp_thread.h`, none of which names an FFT symbol
-(checked by grep at the time of writing; the gate below re-checks it).
+**The phasor source is pocketfft-free.** The phasors and kernels are computed
+with `cos` and `sin` in double (`axis_build_phasor`, `axis_build_kernel`), not
+through the NCO or the LO. The NCO candidate was not built (decision 5c), so
+the object includes no NCO header. Its include graph reaches `clib_common.h`,
+`jm_perf.h`, `jm_simd.h`, `dp_state.h` and `dp_simd.h`, none of which names an
+FFT symbol (checked by grep at the time of writing; the gate below re-checks it).
 
 **The isolation gate.** A rule without a gate is a wish, so the claim "the dft
 objects reference no pocketfft, pffft or fft2d symbol (such as `dp_fft2d_execute_cf32`) and include none of
@@ -90,10 +91,12 @@ Write `E[m][n] = a[n] B[m][n]` with
 `B` is built once at create. Retuning the peak changes `fc` only, so it costs
 one length-`L` phasor and never a new kernel.
 
-**How `a[n]` is generated is a measured choice (decision 5c).** The candidates
-are the canonical NCO path (`nco_norm_freq_to_inc`, stepped by `lo_step`) and
-a per-`n` phase computed from the exact double product `fc * n` with one
-`sincos` per sample. Both are built and timed at each `L` in the bench.
+**How `a[n]` is generated (decision 5c).** The object computes each phasor as
+`cos` and `sin` of `2 pi frac(fc n)` in double: one `sincos` per sample, with
+the reduction to `[0, 1)` cycles before the trigonometric call. The NCO path
+was not built, so no bound is claimed for it. Its phase error is the phase
+lemma below with no word quantization. Retune is on the hot path (one per
+candidate), and its cost is measured in the bench, not assumed.
 
 The mix multiplies each input row by `a[n]` once, then the kernel `B` applies.
 It is per row of `X` in the `x` stage, and per column in the `y` stage.
@@ -177,30 +180,35 @@ where `gamma_k = k u / (1 - k u)`:
     the bound is at least as large.
 - **`2u`** is the kernel built in double and stored in float (one `u`) plus the
     mix's rounding (one `u`).
-- **phasor term** (decision 5c, below) is the error of `a[n]` against the exact
-    `exp(-j 2 pi fc n)`, carried through the sum: `|dE| <= eps_fc * L` in cycles
-    scaled by `2 pi`, where `eps_fc` is the frequency quantization of the chosen
-    generator.
+- **phasor term** (the phase lemma, below) is the error of `a[n]` against the
+    exact `exp(sign j 2 pi fc n)`, carried through the sum: at most
+    `2 pi u (|fc| L + 2)` radians per term, plus `sqrt(2) 2^-24` for the float
+    storage. It is carried through the sum as `A` times that per-term error.
 
 The two-stage bound composes: the first stage's bound is carried through the
 second stage's `E_y` norm. The measured error is reported beside the bound in
 every bench row. `S` is the number the implementation actually uses, not the
 number the page assumes; the test reads it back.
 
-**Phasor accuracy (decision 5c, open until measured).** The NCO path quantizes
-the frequency to the phase-increment word, 2^-32 cycles per sample, so
-`eps_fc = 2^-33` at worst (rounding). The phase error at sample `n` is then
-`n * eps_fc` cycles, bounded over `L` by `(L - 1) * 2^-33` cycles. Three
-consequences, stated in the contract rather than assumed:
+**The phase lemma.** Every double operation rounds once, so a computed value
+differs from its exact value by at most `u` times its magnitude, `u = 2^-53`.
+Both phase sites use it, and the kernel comment and the harness state the same
+two results:
 
-- "On-grid is exact" holds for the NCO path only when `N` divides `2^32`. For
-    other `N` the on-grid phase index is exact in integers, but `a[n]` is not.
-- The phase term is tested at `L = 800` and at a larger `L`, against the exact
-    double-precision phase.
-- The per-`n` `sincos` path has no word quantization; its only term is the
-    double rounding of `fc * n`, which is below `u` in the bound. The choice
-    between the two is the retune-cost measurement below. Retune is on the hot
-    path (one per candidate), so the choice is made by numbers, not preference.
+- **Kernel** (`theta = (2 pi) d df n`, computed as `((2 pi) d) df n`): the
+    constant and three products, so the relative error is at most `4u` and
+    `|theta_computed - theta_exact| <= 4u |theta|`. At `|d df n| <= 2^20` cycles
+    that is under `3e-9` rad.
+- **Phasor** (`cyc = fc n`, then `frac = cyc - floor(cyc)`, then `theta = 2 pi   frac`): the product gives `u |fc| n` cycles of error; the reduction is exact;
+    the `2 pi` multiply adds two roundings. So
+    `|theta_computed - theta_exact| <= 2 pi u (|fc| n + 2)` rad.
+
+Each stored float (`cos` and `sin` in the kernel, and in the phasor) adds at most
+`sqrt(2) 2^-24` to the complex error, so a stored value differs from
+`exp(j theta_exact)` by at most the phase bound plus that storage term. The
+harness reads the stored rows through `dft_matrix_private.h` and checks this
+against the exact phase, at `L = 800` and a larger `L`, so a phase computed in
+float is caught by measurement, not by argument.
 
 ## Decision 6: threads
 
@@ -321,15 +329,11 @@ no value from an earlier call is ever read. `reset` used to `memset` both buffer
 for a guarantee the code already gives; that was dropped, and
 `test_scratch_does_not_leak` holds the property in both orders and across a reset.
 
-**The phase argument.** The kernel computes `2 pi d df n` in double, three
-operations, each rounding once: `|theta_computed - theta_exact| <= 4u|theta|`,
-`u = 2^-53`. At `|d df n| <= 2^20` cycles that is under `3e-9` rad, far below the
-`6e-8` relative of the float kernel. This is a stated bound. The large-argument
-test (`test_large_phase_argument`) does not detect a float argument, because the
-oracle's bound scales with the sum of `|x|` and is about a thousand times the float
-error at that size; the bound is argued in the kernel's comment, not
-sabotage-proven. A finer test needs the phasor exposed, which this object does
-not do.
+**The phase argument.** The kernel and phasor phase bounds are the phase lemma
+above. A float phase is caught by the harness's phase block (red under that
+sabotage), because the float error at `fc n` of several hundred cycles is orders
+of magnitude above the double bound. The unit test `test_large_phase_argument`
+is a regression guard at a large argument; it does not detect a float phase.
 
 ## The refinement: two whole pipelines to measure
 
@@ -408,8 +412,8 @@ architect.
 
 ## Open decisions for review
 
-- **Decision 5c:** which phasor generator wins at the retune cost measured in
-    step 1. The page does not choose before the numbers.
+- **Decision 5c:** resolved in the code: the per-`n` `sincos` path is built; the
+    NCO candidate is not. The retune cost is measured in the bench.
 - **Decision 5e:** the partial-sum count `S = w * P` the kernel settles on; the
     bound's `k` follows it.
 - **Refinement shape:** the `9 x 9` at quarter-bin spacing is a proposal; the

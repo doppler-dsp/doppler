@@ -1,0 +1,793 @@
+/**
+ * @file dft_matrix_certify.c
+ * @brief Certification measurements for the matrix DFT object.
+ *
+ * Measures the claims of docs/design/matrix-dft.md against the long-double
+ * direct sum in native/tests/dft_matrix/dft_matrix_oracle.h, and against the
+ * stored phasors and kernel rows, read back through dft_matrix_private.h. Each
+ * measurement is printed as a CSV block:
+ *
+ *     # name
+ *     col,col,...
+ *     row,row,...
+ *
+ * `src/doppler/dft/tests/validation/dft_matrix/validate.py` reads the blocks,
+ * renders them, and asserts the limits. Nothing here decides what is
+ * acceptable: every threshold is the design's own bound, computed below from
+ * the formulas the design page states, and every row reports measured over
+ * bound so the margin is visible.
+ *
+ * Run:
+ *
+ *     build/native/validation/validate_dft_matrix_certify --emit
+ *     build/native/validation/validate_dft_matrix_certify --check --emit
+ *
+ * `--check` is the regression subset the report's harness call uses and CI
+ * sees; the full run covers more geometries.
+ *
+ * ## The bound (docs/design/matrix-dft.md, Decision 5 and "The phase lemma")
+ *
+ * Let u = 2^-53 (double), u_f = 2^-24 (float storage), S = JM_SIMD_WIDTH_F32,
+ * and A = sum |x| (the same for every output bin, since every phasor and
+ * kernel entry has modulus one). For a section Ly x Lx into R x C bins, the
+ * error of one output bin is at most
+ *
+ *     A [ (g_kx + 2 u_f) + (g_ky + 2 u_f) + T_x + T_y ]
+ *
+ * with g_k = k u_f / (1 - k u_f), kx = ceil(Lx / S) + S, ky = ceil(Ly / S) + S
+ * (the reduction depth plus the multiply), and, per axis of length L and K
+ * bins with centre fc and spacing df,
+ *
+ *     T = 2 pi u (|fc| (L - 1) + 2)              the phasor's phase lemma
+ *       + 8 pi u ((K - 1) / 2) |df| (L - 1)     the kernel's phase lemma
+ *       + sqrt(2) u_f                            the float storage
+ *
+ * The phase lemma: every double operation rounds once, so a result differs
+ * from its exact value by at most u times its magnitude. The kernel's
+ * (2 pi) d df n is four roundings (4u|theta|, and |theta| <= 2 pi |d df| n);
+ * the phasor's cyc = fc n contributes u |fc| n and the 2 pi multiply two more.
+ */
+#include "dft_matrix/dft_matrix_oracle.h"
+#include "dft_matrix_private.h"
+#include "doppler/dft_matrix/dft_matrix_core.h"
+#include "doppler/dp_simd.h"
+#include "doppler/fft2d/fft2d_core.h"
+#include "dp_rng_test.h"
+
+#include <complex.h>
+#include <float.h>
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+/** Unit roundoff of double: the phase lemma's u. */
+#define U_DBL ldexp (1.0, -53)
+/** Unit roundoff of float storage: the output and the stored tables' u_f. */
+#define U_STORE ((double)FLT_EPSILON / 2.0)
+
+/** Value written to every guard slot before a call that must not touch them.
+ */
+#define GUARD_VAL 1234.5f
+#define GUARD_LEN 8
+
+static int g_check = 0;
+
+/** One geometry: the input section Ly x Lx. */
+struct geom
+{
+  size_t ly, lx;
+};
+
+/** One bin layout: the output R x C. */
+struct bins
+{
+  size_t r, c;
+};
+
+/** One centre placement, off-grid or straddling the Nyquist edge. */
+struct centre
+{
+  const char *name;
+  double      fcr, dfr, fcc, dfc;
+};
+
+static const struct geom GEOM_FULL[]
+    = { { 1, 1 },  { 2, 3 },   { 5, 8 },  { 7, 7 },
+        { 16, 9 }, { 31, 32 }, { 33, 17 } };
+static const struct geom GEOM_CHECK[]
+    = { { 1, 1 }, { 2, 3 }, { 7, 7 }, { 16, 9 } };
+static const struct bins BINS_FULL[]
+    = { { 1, 1 }, { 2, 3 }, { 3, 4 }, { 5, 5 }, { 9, 9 }, { 8, 7 } };
+static const struct bins   BINS_CHECK[] = { { 1, 1 }, { 3, 4 }, { 9, 9 } };
+static const struct centre CENTRES[]
+    = { { "off-grid", 0.2345678, 0.0517, -0.3141592, 0.0823 },
+        { "straddles-half", 0.4987, 0.0009, 0.4971, 0.0031 } };
+
+/* ── inputs, the bound, and the stage-order formula ─────────────────────── */
+
+/** A uniform complex sample in [-1, 1) per part, from the shared generator. */
+static float _Complex rand_cf (uint32_t *st)
+{
+  const float re = (float)((int32_t)dp_xs32 (st) >> 8) / (float)(1 << 23);
+  const float im = (float)((int32_t)dp_xs32 (st) >> 8) / (float)(1 << 23);
+  return re + I * im;
+}
+
+/** g_k = k u_f / (1 - k u_f): the standard accumulation bound (decision 5). */
+static double
+gamma_k (double k)
+{
+  return k * U_STORE / (1.0 - k * U_STORE);
+}
+
+/**
+ * @brief One axis's term of the bound: the phasor's and the kernel's phase
+ * lemmas and the float storage (see the file comment).
+ * @param ax The axis's centre and spacing.
+ * @param L  Input length on this axis.
+ * @param K  Bins on this axis.
+ */
+static double
+axis_term (const dp_dft_axis_t *ax, size_t L, size_t K)
+{
+  const double fc     = fabs (ax->fc);
+  const double df     = fabs (ax->df);
+  const double Lm1    = (double)(L - 1);
+  const double phasor = 2.0 * M_PI * U_DBL * (fc * Lm1 + 2.0);
+  const double kernel
+      = 8.0 * M_PI * U_DBL * ((double)(K - 1) / 2.0) * df * Lm1;
+  const double storage = sqrt (2.0) * U_STORE;
+  return phasor + kernel + storage;
+}
+
+/**
+ * @brief The bound of decision 5 for one output bin of an Ly x Lx section into
+ * R x C bins, with a = sum |x|.
+ */
+static double
+dec5_bound (size_t ly, size_t lx, double a, const dp_dft_axis_t *ar, size_t R,
+            const dp_dft_axis_t *ac, size_t C)
+{
+  const double S  = (double)JM_SIMD_WIDTH_F32;
+  const double kx = ceil ((double)lx / S) + S;
+  const double ky = ceil ((double)ly / S) + S;
+  return a
+         * ((gamma_k (kx) + 2.0 * U_STORE) + (gamma_k (ky) + 2.0 * U_STORE)
+            + axis_term (ar, ly, R) + axis_term (ac, lx, C));
+}
+
+/**
+ * @brief The stage order the cost formula picks (decision 4).
+ * @return 1 for x first (ties go to x), 0 for y first.
+ */
+static int
+formula_x_first (size_t ly, size_t lx, size_t r, size_t c)
+{
+  const double x = (double)ly * (double)lx * (double)c
+                   + (double)r * (double)ly * (double)c;
+  const double y = (double)lx * (double)ly * (double)r
+                   + (double)r * (double)lx * (double)c;
+  return x <= y;
+}
+
+/** The modulus of one bin's error against the oracle, in double. */
+static double
+bin_err (float _Complex h, long double yr, long double yi)
+{
+  const long double dr = (long double)crealf (h) - yr;
+  const long double di = (long double)cimagf (h) - yi;
+  return (double)sqrtl (dr * dr + di * di);
+}
+
+/**
+ * @brief Run one execute with the given stage order.
+ * @param order -1 for the object's own choice (the formula), 0 for y first,
+ *              1 for x first.
+ * @return The number of outputs written.
+ */
+static size_t
+run_dft (dp_dft_matrix_state_t *s, const float _Complex *in, size_t ly,
+         size_t lx, int order, float _Complex *out, size_t cap)
+{
+  if (order < 0)
+    return dp_dft_matrix_execute (s, in, ly * lx, 0, out, cap);
+  return dp_dft_matrix_execute_order (s, in, ly * lx, 0, out, cap, order);
+}
+
+/** Axis from a centre, spacing and count, as the object's create takes it. */
+static dp_dft_axis_t
+axis (double fc, double df, size_t count)
+{
+  dp_dft_axis_t a = { fc, df, count };
+  return a;
+}
+
+/* ── §1 geometry: measured error over the bound, both orders ───────────────
+ */
+
+/**
+ * @brief Measured error and the bound, for every (geometry, bins, centres,
+ * order). Each row is one such case; `ratio` is measured over bound, and
+ * `bad_bins` counts bins above the bound (a limit requires zero).
+ */
+static void
+geometry (void)
+{
+  const struct geom *gs = g_check ? GEOM_CHECK : GEOM_FULL;
+  const size_t       ng = g_check ? sizeof GEOM_CHECK / sizeof *GEOM_CHECK
+                                  : sizeof GEOM_FULL / sizeof *GEOM_FULL;
+  const struct bins *bs = g_check ? BINS_CHECK : BINS_FULL;
+  const size_t       nb = g_check ? sizeof BINS_CHECK / sizeof *BINS_CHECK
+                                  : sizeof BINS_FULL / sizeof *BINS_FULL;
+
+  printf ("# geometry\n");
+  printf ("ly,lx,R,C,centre,order,formula_x_first,max_err,bound,ratio,bad_"
+          "bins,auto_equals_formula\n");
+  uint32_t seed = 1000u;
+  for (size_t gi = 0; gi < ng; gi++)
+    for (size_t bi = 0; bi < nb; bi++)
+      for (size_t ci = 0; ci < sizeof CENTRES / sizeof *CENTRES; ci++)
+        {
+          const size_t         ly = gs[gi].ly, lx = gs[gi].lx;
+          const size_t         R = bs[bi].r, C = bs[bi].c;
+          const struct centre *ce = &CENTRES[ci];
+          const dp_dft_axis_t  ar = axis (ce->fcr, ce->dfr, R);
+          const dp_dft_axis_t  ac = axis (ce->fcc, ce->dfc, C);
+          const size_t         n = ly * lx, nout = R * C;
+
+          float _Complex *x   = malloc (n * sizeof *x);
+          float _Complex *yx  = malloc (nout * sizeof *yx);
+          float _Complex *yy  = malloc (nout * sizeof *yy);
+          float _Complex *ya  = malloc (nout * sizeof *ya);
+          long double    *orr = malloc (nout * sizeof *orr);
+          long double    *oi  = malloc (nout * sizeof *oi);
+          long double    *oa  = malloc (nout * sizeof *oa);
+          for (size_t i = 0; i < n; i++)
+            x[i] = rand_cf (&seed);
+          oracle (x, lx, ly, lx, ar.fc, ar.df, R, ac.fc, ac.df, C, -1, orr, oi,
+                  oa);
+          const double A     = (double)oa[0];
+          const double bound = dec5_bound (ly, lx, A, &ar, R, &ac, C);
+          const int    fx    = formula_x_first (ly, lx, R, C);
+
+          dp_dft_matrix_state_t *s
+              = dp_dft_matrix_create (ly, lx, ar, ac, -1, 1);
+          if (!s)
+            {
+              printf ("# ERROR create failed at %zux%zu\n", ly, lx);
+              exit (1);
+            }
+          const char *names[3] = { "y", "x", "auto" };
+          const int   ords[3]  = { 0, 1, -1 };
+          for (int k = 0; k < 3; k++)
+            {
+              float _Complex *out = (k == 1) ? yx : (k == 0) ? yy : ya;
+              if (run_dft (s, x, ly, lx, ords[k], out, nout) != nout)
+                {
+                  printf ("# ERROR execute wrote short at %zux%zu\n", ly, lx);
+                  exit (1);
+                }
+            }
+          /* The object's own choice must be the formula's, bit for bit. */
+          const float _Complex *fpick = fx ? yx : yy;
+          const int auto_eq = memcmp (ya, fpick, nout * sizeof *ya) == 0;
+
+          for (int k = 0; k < 3; k++)
+            {
+              const float _Complex *out  = (k == 1) ? yx : (k == 0) ? yy : ya;
+              double                maxe = 0.0;
+              size_t                bad  = 0;
+              for (size_t b = 0; b < nout; b++)
+                {
+                  const double e = bin_err (out[b], orr[b], oi[b]);
+                  if (e > maxe)
+                    maxe = e;
+                  if (e > bound)
+                    bad++;
+                }
+              printf ("%zu,%zu,%zu,%zu,%s,%s,%d,%.6e,%.6e,%.6e,%zu,%d\n", ly,
+                      lx, R, C, ce->name, names[k], fx, maxe, bound,
+                      bound > 0 ? maxe / bound : 0.0, bad,
+                      k == 2 ? auto_eq : -1);
+            }
+          dp_dft_matrix_destroy (s);
+          free (x);
+          free (yx);
+          free (yy);
+          free (ya);
+          free (orr);
+          free (oi);
+          free (oa);
+        }
+}
+
+/* ── §2 control: the comparison can fail ───────────────────────────────── */
+
+/**
+ * @brief Inject an error of four bounds into one bin and check the comparison
+ * flags it. A limit that never fails is a comment.
+ */
+static void
+control (void)
+{
+  printf ("# control\n");
+  printf ("ly,lx,R,C,injected,flagged\n");
+  const struct geom *gs   = g_check ? GEOM_CHECK : GEOM_FULL;
+  const size_t       ng   = g_check ? sizeof GEOM_CHECK / sizeof *GEOM_CHECK
+                                    : sizeof GEOM_FULL / sizeof *GEOM_FULL;
+  uint32_t           seed = 5000u;
+  for (size_t gi = 0; gi < ng; gi++)
+    {
+      const size_t    ly = gs[gi].ly, lx = gs[gi].lx, R = 3, C = 4;
+      const size_t    n = ly * lx, nout = R * C;
+      float _Complex *x   = malloc (n * sizeof *x);
+      float _Complex *y   = malloc (nout * sizeof *y);
+      long double    *orr = malloc (nout * sizeof *orr);
+      long double    *oi  = malloc (nout * sizeof *oi);
+      long double    *oa  = malloc (nout * sizeof *oa);
+      for (size_t i = 0; i < n; i++)
+        x[i] = rand_cf (&seed);
+      const dp_dft_axis_t ar = axis (0.2345678, 0.0517, R);
+      const dp_dft_axis_t ac = axis (-0.3141592, 0.0823, C);
+      oracle (x, lx, ly, lx, ar.fc, ar.df, R, ac.fc, ac.df, C, -1, orr, oi,
+              oa);
+      const double bound = dec5_bound (ly, lx, (double)oa[0], &ar, R, &ac, C);
+      dp_dft_matrix_state_t *s = dp_dft_matrix_create (ly, lx, ar, ac, -1, 1);
+      run_dft (s, x, ly, lx, -1, y, nout);
+      /* The injected error is four bounds, in bin 0, on the real part. */
+      y[0] += (float)(4.0 * bound);
+      const int flagged = bin_err (y[0], orr[0], oi[0]) > bound;
+      printf ("%zu,%zu,%zu,%zu,%.6e,%d\n", ly, lx, R, C, 4.0 * bound, flagged);
+      dp_dft_matrix_destroy (s);
+      free (x);
+      free (y);
+      free (orr);
+      free (oi);
+      free (oa);
+    }
+}
+
+/* ── §3 phase: the stored phasors and kernel rows against the exact phase ─ */
+
+/**
+ * @brief The phase lemma, measured. Reads the stored phasor of the column axis
+ * and its kernel rows through dft_matrix_private.h, and compares each stored
+ * complex value with exp(j theta_exact) computed in long double. The bounds
+ * are the lemma's: 2 pi u (|fc| n + 2) for the phasor, 4u |theta| for the
+ * kernel, each plus the float storage sqrt(2) u_f. A float phase fails both.
+ */
+static void
+phase (void)
+{
+  printf ("# phase\n");
+  printf ("site,L,K,fc,n_samples,max_err,max_ratio,bad\n");
+  const size_t Ls[]  = { 800, 4096 };
+  const size_t nL    = g_check ? 1 : 2;
+  const double fcs[] = { 0.1234567, 0.4987 };
+  const size_t K     = 5;
+  const int    sign  = -1;
+  for (size_t li = 0; li < nL; li++)
+    for (size_t fi = 0; fi < 2; fi++)
+      {
+        const size_t  L  = Ls[li];
+        const double  fc = fcs[fi];
+        dp_dft_axis_t ar = axis (0.5, 0.5, 1);
+        dp_dft_axis_t ac
+            = axis (fc, 0.0517, K); /* non-dyadic: a dyadic df makes every
+                                       kernel angle exact in float */
+        dp_dft_matrix_state_t *s
+            = dp_dft_matrix_create (1, L, ar, ac, sign, 1);
+        if (!s)
+          {
+            printf ("# ERROR create failed for the phase block\n");
+            exit (1);
+          }
+        const size_t P = s->ax.P;
+
+        /* Sample: every n up to 800, else the endpoints and a seeded spread.
+         */
+        const size_t ns_full = L <= 800 ? L : 256;
+        uint32_t     seed    = 77u;
+
+        double pmax = 0.0, pratio = 0.0;
+        size_t pbad = 0, pn = 0;
+        double kmax = 0.0, kratio = 0.0;
+        size_t kbad = 0, kn = 0;
+        for (size_t k = 0; k < ns_full; k++)
+          {
+            size_t n;
+            if (L <= 800)
+              n = k;
+            else if (k == 0)
+              n = 0;
+            else if (k == 1)
+              n = L - 1;
+            else
+              n = dp_xs32 (&seed) % L;
+
+            /* The phasor: a[n] stored as float, against exp(sign j 2 pi fc n).
+             */
+            {
+              long double ph = (long double)fc * (long double)n;
+              ph -= floorl (ph);
+              const long double th = 2.0L * (long double)M_PI * ph;
+              const long double er = cosl (th);
+              const long double ei = (long double)sign * sinl (th);
+              const long double dr = (long double)s->ax.a_re[n] - er;
+              const long double di = (long double)s->ax.a_im[n] - ei;
+              const double      e  = (double)sqrtl (dr * dr + di * di);
+              const double      b
+                  = 2.0 * M_PI * U_DBL * (fabs (fc) * (double)n + 2.0)
+                    + sqrt (2.0) * U_STORE;
+              if (e > pmax)
+                pmax = e;
+              if (e / b > pratio)
+                pratio = e / b;
+              if (e > b)
+                pbad++;
+              pn++;
+            }
+
+            /* The kernel rows: cos and sin of 2 pi d df n for every pair. */
+            for (size_t p = 1; p <= P; p++)
+              {
+                const double      d  = pair_offset (K, p);
+                const long double th = 2.0L * (long double)M_PI
+                                       * (long double)d * (long double)ac.df
+                                       * (long double)n;
+                const long double er = cosl (th), ei = sinl (th);
+                const float      *cr = s->ax.kern + (p - 1) * L;
+                const float      *si = s->ax.kern + (P + p - 1) * L;
+                const long double dr = (long double)cr[n] - er;
+                const long double di = (long double)si[n] - ei;
+                const double      e  = (double)sqrtl (dr * dr + di * di);
+                const double      b
+                    = 4.0 * U_DBL * fabs ((double)th) + sqrt (2.0) * U_STORE;
+                if (e > kmax)
+                  kmax = e;
+                if (e / b > kratio)
+                  kratio = e / b;
+                if (e > b)
+                  kbad++;
+                kn++;
+              }
+          }
+        printf ("phasor,%zu,%zu,%.7f,%zu,%.6e,%.6e,%zu\n", L, K, fc, pn, pmax,
+                pratio, pbad);
+        printf ("kernel,%zu,%zu,%.7f,%zu,%.6e,%.6e,%zu\n", L, K, fc, kn, kmax,
+                kratio, kbad);
+        dp_dft_matrix_destroy (s);
+      }
+}
+
+/* ── §4 independence: a centre bin does not depend on its neighbours ───── */
+
+/**
+ * @brief The centre bin of an odd-count axis (offset zero) is bit-identical
+ * whether it is requested alone or among K - 1 neighbours, for every odd K and
+ * both stage orders. The two objects take different group paths through the
+ * kernel (a padded group against a full one), so equality here is the claim
+ * that the group path does not change the bytes. The row axis and the column
+ * axis are each varied with the other held at one bin.
+ */
+static void
+independence (void)
+{
+  printf ("# independence\n");
+  printf ("axis,K,order,bins_compared,bit_equal,max_diff,bound,bad\n");
+  const size_t         ly = 7, lx = 9;
+  const struct centre *ce   = &CENTRES[0];
+  uint32_t             seed = 9000u;
+  const size_t         n    = ly * lx;
+  float _Complex      *x    = malloc (n * sizeof *x);
+  for (size_t i = 0; i < n; i++)
+    x[i] = rand_cf (&seed);
+  const size_t Ks[] = { 1, 3, 5, 7, 9 };
+  for (int which = 0; which < 2; which++)
+    for (size_t ki = 0; ki < 5; ki++)
+      for (int ord = 0; ord < 2; ord++)
+        {
+          const size_t K = Ks[ki];
+          /* The varied axis carries K bins; the other keeps a single bin. */
+          const dp_dft_axis_t    fixed_r = axis (ce->fcr, ce->dfr, 1);
+          const dp_dft_axis_t    fixed_c = axis (ce->fcc, ce->dfc, 1);
+          const dp_dft_axis_t    vr = axis (ce->fcr, ce->dfr, which ? 1 : K);
+          const dp_dft_axis_t    vc = axis (ce->fcc, ce->dfc, which ? K : 1);
+          const size_t           R = vr.count, C = vc.count, nout = R * C;
+          float _Complex        *ym = malloc (nout * sizeof *ym);
+          float _Complex        *ys = malloc (sizeof *ys);
+          dp_dft_matrix_state_t *m
+              = dp_dft_matrix_create (ly, lx, vr, vc, -1, 1);
+          run_dft (m, x, ly, lx, ord, ym, nout);
+          /* The lone bin: the same frequency on the varied axis, count one. */
+          size_t       bit_eq = 0, bins = 0, bad = 0;
+          double       maxd = 0.0, bound = 0.0;
+          long double *orr = malloc (nout * sizeof *orr);
+          long double *oi  = malloc (nout * sizeof *oi);
+          long double *oa  = malloc (nout * sizeof *oa);
+          oracle (x, lx, ly, lx, vr.fc, vr.df, R, vc.fc, vc.df, C, -1, orr, oi,
+                  oa);
+          bound = dec5_bound (ly, lx, (double)oa[0], &vr, R, &vc, C);
+          const size_t ctr = (K - 1) / 2;
+          for (size_t c = 0; c < C; c++)
+            for (size_t r = 0; r < R; r++)
+              {
+                /* Only the centre of the varied axis has offset zero. */
+                if ((which == 0 && r != ctr) || (which == 1 && c != ctr))
+                  continue;
+                /* The lone object is the single-bin pair at the same centres
+                 * and spacings, so its one bin is the varied axis's offset
+                 * zero, with the other axis at its own centre. */
+                dp_dft_matrix_state_t *one
+                    = dp_dft_matrix_create (ly, lx, fixed_r, fixed_c, -1, 1);
+                run_dft (one, x, ly, lx, ord, ys, 1);
+                /* The lone object's bin is (0, 0): the fixed axis's centre. */
+                const float _Complex a = ym[r * C + c];
+                const float _Complex b = ys[0];
+                if (memcmp (&a, &b, sizeof a) == 0)
+                  bit_eq++;
+                const double d = fabs (crealf (a) - crealf (b))
+                                 + fabs (cimagf (a) - cimagf (b));
+                if (d > maxd)
+                  maxd = d;
+                if (d > 2.0 * bound)
+                  bad++;
+                bins++;
+                dp_dft_matrix_destroy (one);
+              }
+          printf ("%s,%zu,%s,%zu,%zu,%.6e,%.6e,%zu\n", which ? "cols" : "rows",
+                  K, ord ? "x" : "y", bins, bit_eq, maxd, bound, bad);
+          dp_dft_matrix_destroy (m);
+          free (ym);
+          free (ys);
+          free (orr);
+          free (oi);
+          free (oa);
+        }
+  free (x);
+}
+
+/* ── §5 retune and state: the blob carries the centres, and nothing else ── */
+
+/** Number of complex outputs whose bits differ between a and b. */
+static size_t
+bit_mismatch (const float _Complex *a, const float _Complex *b, size_t n)
+{
+  size_t bad = 0;
+  for (size_t i = 0; i < n; i++)
+    if (memcmp (&a[i], &b[i], sizeof *a) != 0)
+      bad++;
+  return bad;
+}
+
+/**
+ * @brief Retune then execute equals a fresh object at the new centres, and a
+ * get/set across an execute resumes the same output, bit for bit.
+ */
+static void
+retune_state (void)
+{
+  printf ("# retune_state\n");
+  printf ("check,mismatched_outputs,outputs\n");
+  const size_t    ly = 6, lx = 5, R = 3, C = 4, n = ly * lx, nout = R * C;
+  uint32_t        seed = 3100u;
+  float _Complex *x    = malloc (n * sizeof *x);
+  float _Complex *y1   = malloc (nout * sizeof *y1);
+  float _Complex *y2   = malloc (nout * sizeof *y2);
+  for (size_t i = 0; i < n; i++)
+    x[i] = rand_cf (&seed);
+
+  const dp_dft_axis_t a1r = axis (0.2345678, 0.0517, R);
+  const dp_dft_axis_t a1c = axis (-0.3141592, 0.0823, C);
+  const double        nfr = 0.31, nfc = -0.12;
+
+  /* Retune, then compare with a fresh object built at the new centres. */
+  dp_dft_matrix_state_t *s  = dp_dft_matrix_create (ly, lx, a1r, a1c, -1, 1);
+  const int              rc = dp_dft_matrix_retune (s, nfr, nfc);
+  run_dft (s, x, ly, lx, -1, y1, nout);
+  dp_dft_matrix_state_t *f = dp_dft_matrix_create (
+      ly, lx, axis (nfr, a1r.df, R), axis (nfc, a1c.df, C), -1, 1);
+  run_dft (f, x, ly, lx, -1, y2, nout);
+  printf ("retune_equals_fresh,%zu,%zu\n", bit_mismatch (y1, y2, nout), nout);
+  printf ("retune_rc,%d,0\n", rc);
+  dp_dft_matrix_destroy (f);
+
+  /* A get/set across the object: the restored object resumes identically. */
+  dp_dft_matrix_state_t *g = dp_dft_matrix_create (ly, lx, a1r, a1c, -1, 1);
+  run_dft (g, x, ly, lx, -1, y1, nout);
+  const size_t nb   = dp_dft_matrix_state_bytes (g);
+  void        *blob = malloc (nb);
+  dp_dft_matrix_get_state (g, blob);
+  dp_dft_matrix_state_t *h   = dp_dft_matrix_create (ly, lx, a1r, a1c, -1, 1);
+  const int              src = dp_dft_matrix_set_state (h, blob);
+  run_dft (h, x, ly, lx, -1, y2, nout);
+  printf ("state_round_trip,%zu,%zu\n", bit_mismatch (y1, y2, nout), nout);
+  printf ("state_set_rc,%d,0\n", src);
+  dp_dft_matrix_destroy (g);
+  dp_dft_matrix_destroy (h);
+  dp_dft_matrix_destroy (s);
+  free (blob);
+  free (x);
+  free (y1);
+  free (y2);
+}
+
+/* ── §6 the padded FFT2D on the grid: a labelled cross-check ───────────── */
+
+/**
+ * @brief On-grid centres with R = C = N and spacing 1/N reproduce the bins of
+ * an N x N FFT2D of the zero-padded section. Cross-check only: the bound is
+ * the object's own plus the FFT's rounding, labelled as such.
+ */
+static void
+fft2d_crossover (void)
+{
+  printf ("# fft2d_cross_check\n");
+  printf ("N,ly,lx,max_diff,bound,bad\n");
+  const size_t    N = 16, ly = 9, lx = 9;
+  const size_t    n = ly * lx, nout = N * N;
+  uint32_t        seed = 4200u;
+  float _Complex *x    = malloc (n * sizeof *x);
+  float _Complex *pad  = calloc (nout, sizeof *pad);
+  float _Complex *fo   = malloc (nout * sizeof *fo);
+  float _Complex *my   = malloc (nout * sizeof *my);
+  for (size_t i = 0; i < n; i++)
+    x[i] = rand_cf (&seed);
+  for (size_t y = 0; y < ly; y++)
+    for (size_t xx = 0; xx < lx; xx++)
+      pad[y * N + xx] = x[y * lx + xx];
+
+  /* Bin m sits at fc + (m - (N-1)/2) / N; with fc = (N-1)/(2N) that is m/N. */
+  const double           fc = ((double)N - 1.0) / (2.0 * (double)N);
+  const dp_dft_axis_t    ar = axis (fc, 1.0 / (double)N, N);
+  dp_dft_matrix_state_t *s  = dp_dft_matrix_create (ly, lx, ar, ar, -1, 1);
+  run_dft (s, x, ly, lx, -1, my, nout);
+  dp_fft2d_state_t *f = dp_fft2d_create (N, N, -1, 1);
+  dp_fft2d_execute_cf32 (f, pad, nout, fo, nout);
+
+  long double *orr = malloc (nout * sizeof *orr);
+  long double *oi  = malloc (nout * sizeof *oi);
+  long double *oa  = malloc (nout * sizeof *oa);
+  oracle (x, lx, ly, lx, fc, 1.0 / (double)N, N, fc, 1.0 / (double)N, N, -1,
+          orr, oi, oa);
+  const double A     = (double)oa[0];
+  const double bound = dec5_bound (ly, lx, A, &ar, N, &ar, N)
+                       + 2.0 * log2 ((double)N) * U_STORE * A;
+  double       maxd  = 0.0;
+  size_t       bad   = 0;
+  for (size_t b = 0; b < nout; b++)
+    {
+      const double d = bin_err (my[b], crealf (fo[b]), cimagf (fo[b]));
+      if (d > maxd)
+        maxd = d;
+      if (d > bound)
+        bad++;
+    }
+  printf ("%zu,%zu,%zu,%.6e,%.6e,%zu\n", N, ly, lx, maxd, bound, bad);
+
+  dp_fft2d_destroy (f);
+  dp_dft_matrix_destroy (s);
+  free (x);
+  free (pad);
+  free (fo);
+  free (my);
+  free (orr);
+  free (oi);
+  free (oa);
+}
+
+/* ── §7 refusals: each refusal returns its code and writes nothing ──────── */
+
+static void
+refusals (void)
+{
+  printf ("# refusals\n");
+  printf ("case,observed,expected,guard_ok\n");
+
+  /* A zero-length axis is refused at create. */
+  dp_dft_matrix_state_t *z = dp_dft_matrix_create (0, 4, axis (0.1, 0.1, 2),
+                                                   axis (0.1, 0.1, 2), -1, 1);
+  printf ("create_zero_ly,%d,1,1\n", z == NULL);
+
+  /* A non-finite centre is refused by retune and the centres stay. */
+  const size_t ly = 3, lx = 4, R = 2, C = 2, nout = R * C, n = ly * lx;
+  uint32_t     seed = 6300u;
+  float _Complex x[12];
+  for (size_t i = 0; i < n; i++)
+    x[i] = rand_cf (&seed);
+  dp_dft_matrix_state_t *s = dp_dft_matrix_create (ly, lx, axis (0.2, 0.1, R),
+                                                   axis (0.3, 0.1, C), -1, 1);
+  float _Complex before[4], after[4];
+  run_dft (s, x, ly, lx, -1, before, nout);
+  const int rc = dp_dft_matrix_retune (s, NAN, 0.1);
+  run_dft (s, x, ly, lx, -1, after, nout);
+  printf ("retune_nonfinite_rc,%d,-4,1\n", rc);
+  printf ("retune_nonfinite_kept,%zu,0,1\n",
+          bit_mismatch (before, after, nout));
+
+  /* A short output room is refused, and the guard slots are untouched. */
+  float _Complex guarded[4 + GUARD_LEN];
+  for (size_t i = 0; i < 4 + GUARD_LEN; i++)
+    guarded[i] = GUARD_VAL + 0.0f * I;
+  const size_t got = dp_dft_matrix_execute (s, x, n, 0, guarded, nout - 1);
+  int          guard_ok = 1;
+  for (size_t i = nout; i < 4 + GUARD_LEN; i++)
+    if (crealf (guarded[i]) != GUARD_VAL)
+      guard_ok = 0;
+  printf ("short_room_returns_size_max,%d,1,%d\n", got == (size_t)-1,
+          guard_ok);
+  dp_dft_matrix_destroy (s);
+}
+
+/* ── §8 crossover, as an operation count: reported, not gated ───────────── */
+
+/**
+ * @brief Multiplies for the direct object (the cheaper stage order) against a
+ * padded FFT2D at the same spacing, both counted, never timed. Wall-clock
+ * numbers are the bench's, and they are not in a report that must be stable.
+ */
+static void
+crossover (void)
+{
+  printf ("# crossover\n");
+  printf (
+      "ly,lx,R,C,df_r,df_c,matrix_mults,fft2d_model_flops,fft_over_matrix\n");
+  const struct geom *gs  = g_check ? GEOM_CHECK : GEOM_FULL;
+  const size_t       ng  = g_check ? sizeof GEOM_CHECK / sizeof *GEOM_CHECK
+                                   : sizeof GEOM_FULL / sizeof *GEOM_FULL;
+  const double       dfr = 0.0517, dfc = 0.0823;
+  const size_t       R = 9, C = 9;
+  for (size_t gi = 0; gi < ng; gi++)
+    {
+      const double ly = (double)gs[gi].ly, lx = (double)gs[gi].lx;
+      const double x_cost = ly * lx * C + R * ly * C;
+      const double y_cost = lx * ly * R + R * lx * C;
+      const double mm     = x_cost < y_cost ? x_cost : y_cost;
+      /* The FFT grid that gives this spacing: the next power of two of 1/df.
+       */
+      const double Pr = exp2 (ceil (log2 (1.0 / dfr)));
+      const double Pc = exp2 (ceil (log2 (1.0 / dfc)));
+      const double P  = Pr * Pc;
+      const double ff = 5.0 * P * log2 (P);
+      printf ("%zu,%zu,%zu,%zu,%.4f,%.4f,%.0f,%.0f,%.3f\n", gs[gi].ly,
+              gs[gi].lx, R, C, dfr, dfc, mm, ff, ff / mm);
+    }
+}
+
+int
+main (int argc, char **argv)
+{
+  int emit = 0;
+  for (int i = 1; i < argc; i++)
+    {
+      if (strcmp (argv[i], "--check") == 0)
+        g_check = 1;
+      else if (strcmp (argv[i], "--emit") == 0)
+        emit = 1;
+      else
+        {
+          fprintf (stderr, "usage: %s [--check] [--emit]\n", argv[0]);
+          return 2;
+        }
+    }
+  if (!emit)
+    {
+      fprintf (stderr, "%s: pass --emit to print the measurement blocks\n",
+               argv[0]);
+      return 2;
+    }
+  printf ("# environment\n");
+  printf ("simd_width,check_subset\n");
+  printf ("%d,%d\n", (int)JM_SIMD_WIDTH_F32, g_check);
+  geometry ();
+  control ();
+  phase ();
+  independence ();
+  retune_state ();
+  fft2d_crossover ();
+  refusals ();
+  crossover ();
+  return 0;
+}

@@ -40,7 +40,9 @@ from __future__ import annotations
 
 import argparse
 import ast
+import functools
 import glob
+import ipaddress
 import json
 import os
 import re
@@ -363,12 +365,38 @@ PUBLIC_SSH_HOSTS = (
 )
 
 
+#: ``HostName`` values that name the machine itself, not a neighbour. Every
+#: ssh config on every machine has them, so flagging them would flag every
+#: file that says "localhost".
+LOOPBACK_NAMES = ("localhost", "127.0.0.1", "::1")
+
+
+def _is_address(value: str) -> bool:
+    """Whether *value* is a loopback name or a raw IPv4/IPv6 literal.
+
+    A literal names a route, not a machine, and one ssh config can give the
+    same address to many aliases, so it identifies nothing a file could name.
+
+    >>> _is_address("10.0.0.9"), _is_address("::1"), _is_address("box-7")
+    (True, True, False)
+    """
+    if value.lower() in LOOPBACK_NAMES:
+        return True
+    try:
+        ipaddress.ip_address(value)
+    except ValueError:
+        return False
+    return True
+
+
 def _ssh_config_names(path) -> set[str]:
     """The ``Host`` aliases and ``HostName`` values in one ssh config file.
 
     Wildcard patterns (``*``, ``?``, ``!``) name no machine, and a public
-    forge is not a neighbour; both are dropped. An absent or unreadable
-    file contributes nothing, silently: the set is derived, not required.
+    forge is not a neighbour; both are dropped. A ``HostName`` that is a
+    loopback name or an IP literal is dropped too (see :func:`_is_address`):
+    it is an address, not a machine name. An absent or unreadable file
+    contributes nothing, silently: the set is derived, not required.
     """
     try:
         text = Path(path).read_text(encoding="utf-8", errors="replace")
@@ -379,8 +407,11 @@ def _ssh_config_names(path) -> set[str]:
         parts = raw.split("#", 1)[0].split()
         if len(parts) < 2:
             continue
-        if parts[0].lower() in ("host", "hostname"):
+        key = parts[0].lower()
+        if key == "host":
             out.update(parts[1:])
+        elif key == "hostname":
+            out.update(v for v in parts[1:] if not _is_address(v))
     keep = set()
     for v in out:
         if any(c in v for c in "*?!"):
@@ -517,6 +548,26 @@ def machine_names(
     )
 
 
+@functools.lru_cache(maxsize=16)
+def _name_alternation(lowered: frozenset) -> re.Pattern:
+    """One compiled pattern that finds every name of a names set in a text.
+
+    The alternation is built and compiled once per set, not once per name
+    per file. Each name is wrapped in the whole-name lookarounds, and the
+    whole thing is a zero-width lookahead, so ``finditer`` reports every
+    start position, including overlapping names: ``a.b`` and ``b`` both
+    occur in ``a.b``, and a consuming match would report only the first.
+    Longer names come first, so the longest alternative wins at a position.
+
+    >>> _name_alternation(frozenset({"box-7"})).search("x box-7 y") is not None
+    True
+    """
+    alt = "|".join(
+        re.escape(n) for n in sorted(lowered, key=len, reverse=True)
+    )
+    return re.compile(rf"(?=(?<![a-z0-9-])({alt})(?![a-z0-9-]))")
+
+
 def name_hits(text: str, names) -> list[str]:
     """The names in *names* that occur in *text* as WHOLE names.
 
@@ -530,13 +581,11 @@ def name_hits(text: str, names) -> list[str]:
     >>> name_hits("box-70 and mybox-7", {"box-7"})
     []
     """
-    lowered = text.lower()
-    hits = []
-    for n in sorted(names):
-        pattern = rf"(?<![a-z0-9-]){re.escape(n.lower())}(?![a-z0-9-])"
-        if re.search(pattern, lowered):
-            hits.append(n)
-    return hits
+    if not names:
+        return []
+    pattern = _name_alternation(frozenset(n.lower() for n in names))
+    seen = {m.group(1) for m in pattern.finditer(text.lower())}
+    return sorted(n for n in names if n.lower() in seen)
 
 
 def hostname_problems(doc, hostname=None, path="$") -> list:

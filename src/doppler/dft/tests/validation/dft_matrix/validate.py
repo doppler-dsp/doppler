@@ -21,8 +21,13 @@ The limits, in the order the report states them:
 - **Phase lemma**: the stored phasors and kernel rows are within their lemma
   bounds at every sampled `n`. A float phase fails the kernel block by orders
   of magnitude (see the report's sabotage column).
-- **Independence**: the centre bin of an odd-count axis is bit-identical to
-  the single-bin object at every odd K and both stage orders.
+- **Independence**: the same frequency through another configuration (centre
+  or count) agrees within the Decision 5 bound. The bits differ across
+  configurations, and that is measured, not claimed. The same configuration
+  gives the same bytes (§3.1).
+- **Where measured**: the cross-configuration limit holds on every machine type
+  whose full run is committed under `data/`, and the portable and
+  `-march=native` builds of the x86 run agree bit for bit.
 - **State**: retune equals a fresh object at the new centres, and a get/set
   resumes the same output, bit for bit.
 - **Cross-check**: on the FFT grid the object agrees with an N x N FFT2D of the
@@ -284,6 +289,164 @@ def section_independence(B: dict) -> None:
     )
 
 
+DATA = HERE / "data"
+
+#: The full harness runs committed for each machine type, with the label a
+#: reader places them by. The two x86 files are the portable and the
+#: ``-march=native`` builds of one run, kept so the report can check that
+#: they agree bit for bit.
+MACHINES = [
+    ("aarch64 Linux (WSL2)", "aarch64-linux-full.csv"),
+    ("x86_64 Linux, 20 threads, portable", "x86_64-linux-portable-full.csv"),
+    (
+        "x86_64 Linux, 20 threads, -march=native",
+        "x86_64-linux-native-full.csv",
+    ),
+]
+
+
+def _blocks(path: Path) -> dict[str, list[dict[str, str]]]:
+    """The named blocks of one harness CSV.
+
+    Each ``# name`` line starts a block, and the block's first row is its
+    header. A block with no rows keeps an empty list, so a missing block is
+    a KeyError at the caller rather than a silent zero.
+
+    >>> from pathlib import Path
+    >>> import tempfile
+    >>> with tempfile.TemporaryDirectory() as d:
+    ...     p = Path(d) / "x.csv"
+    ...     _ = p.write_text("# b\\na,b\\n1,2\\n", encoding="utf-8")
+    ...     _blocks(p)["b"]
+    [{'a': '1', 'b': '2'}]
+    """
+    out: dict[str, list[dict[str, str]]] = {}
+    name = None
+    header = None
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line:
+            continue
+        if line.startswith("# "):
+            name = line[2:]
+            out[name] = []
+            header = None
+            continue
+        cells = line.split(",")
+        if header is None:
+            header = cells
+            continue
+        out[name].append(dict(zip(header, cells)))
+    return out
+
+
+def section_where_measured(B: dict) -> None:
+    """The cross-configuration claim, measured on each machine type.
+
+    These rows are the committed full runs under ``data/``, not this run.
+    They say where the claim was measured and by what figures. Re-run the
+    harness on a machine and replace its file to refresh a row.
+    """
+    R.md("### 2.3 Where measured, by machine type")
+    R.md()
+    R.md(
+        "Each row is one committed full harness run (`validate_dft_matrix_"
+        "certify --emit`, not `--check`) at commit `9c59230a2`, read from "
+        "`data/`. They are not re-measured by this run, so they can go stale. "
+        "The bit-identical counts differ by machine and are a figure, not a "
+        "limit. The bound is the limit. The off-grid count of 2500 includes "
+        "the 100 single-bin comparisons (K2 = 1), which are bit-identical on "
+        "every machine."
+    )
+    R.md()
+    table = []
+    worst_all = 0.0
+    all_ok = True
+    repeat_ok = True
+    blocks = {}
+    for label, name in MACHINES:
+        b = _blocks(DATA / name)
+        blocks[name] = b
+        off = b["independence"]
+        dy = b["independence_dyadic"]
+        comps = sum(int(r["comparisons"]) for r in off)
+        bit = sum(int(r["bit_equal"]) for r in off)
+        worst = max(float(r["worst_ratio"]) for r in off)
+        bad = sum(int(r["bad"]) for r in off)
+        dcomps = sum(int(r["comparisons"]) for r in dy)
+        dbit = sum(int(r["bit_equal"]) for r in dy)
+        dworst = max(float(r["worst_ratio"]) for r in dy)
+        phase_worst = max(float(r["max_ratio"]) for r in b["phase"])
+        phase_bad = sum(int(r["bad"]) for r in b["phase"])
+        repeat = next(
+            int(r["mismatched_outputs"])
+            for r in b["retune_state"]
+            if r["check"] == "repeat_after_other_call"
+        )
+        all_ok &= bad == 0 and worst < 1.0 and comps == 2500 and phase_bad == 0
+        repeat_ok &= repeat == 0
+        worst_all = max(worst_all, worst)
+        table.append(
+            [
+                label,
+                f"{bit} of {comps}",
+                f"{worst:.3f}",
+                f"{dbit} of {dcomps}",
+                f"{dworst:.3f}",
+                f"{phase_worst:.3f}",
+                str(repeat),
+            ]
+        )
+    R.table(
+        [
+            "machine type",
+            "off-grid bit-identical",
+            "off-grid worst ratio",
+            "dyadic bit-identical (diagnostic)",
+            "dyadic worst ratio",
+            "phase worst ratio",
+            "repeat mismatches",
+        ],
+        table,
+    )
+    R.md()
+    R.md(
+        "The raw runs behind every row, for re-deriving the table: "
+        "`data/aarch64-linux-full.csv`, `data/x86_64-linux-portable-full.csv` "
+        "and `data/x86_64-linux-native-full.csv`."
+    )
+    R.md()
+    same = (
+        blocks["x86_64-linux-portable-full.csv"]
+        == blocks["x86_64-linux-native-full.csv"]
+    )
+    R.limit(
+        all_ok,
+        f"cross-configuration: on every machine type measured, every bin of "
+        f"every request agrees with the same frequency through another "
+        f"configuration within the decision-5 bound (2500 of 2500 "
+        f"comparisons each; worst ratio {worst_all:.3f} over all types)",
+        by="data/*.csv, independence block, worst_ratio and bad columns",
+        control="the bad column counts a bin over the bound; a wrong bin "
+        "position makes it non-zero",
+        red="sabotaged: one committed bad count set to 1 turns it red, and "
+        "the run exits 2",
+    )
+    R.limit(
+        repeat_ok,
+        "limit (i) on every machine type: the repeat after another call "
+        "gives the same bytes",
+        by="data/*.csv, retune_state block",
+        red="not yet sabotage-run",
+    )
+    R.limit(
+        same,
+        "the portable and -march=native x86 builds agree bit for bit in "
+        "every block of the committed run",
+        by="data/x86_64-linux-*-full.csv, every block compared",
+        red="not yet sabotage-run",
+    )
+
+
 def section_state(B: dict) -> None:
     """Retune and checkpoint resume are exact."""
     rows = {r["check"]: r for r in B["retune_state"] if "check" in r}
@@ -422,6 +585,7 @@ def build(write: bool = True) -> Report:
     section_control(B)
     section_phase(B)
     section_independence(B)
+    section_where_measured(B)
     section_state(B)
     section_fft(B)
     section_refusals(B)
@@ -451,9 +615,9 @@ def build(write: bool = True) -> Report:
             "(§1.1).",
             "**The stored phasors and kernel rows meet the phase lemma**, "
             "checked against the exact phase in long double (§2.1).",
-            "**The centre bin does not depend on its neighbours, bit for "
-            "bit** "
-            "(§2.2).",
+            "**The same frequency through another configuration agrees "
+            "within the bound, not bit for bit**; the same configuration "
+            "gives the same bytes (§2.2, §2.3, §3.1).",
         ],
     )
     R.emit(HERE / "results.md")

@@ -217,11 +217,10 @@ agrees within the decision-5 bound, not bit for bit, because the object factors
 each frequency into a centre phasor times a kernel offset, and the split depends on
 the configuration. This is the speed design (pairs share a dot, the phasor is
 built once per centre), and the trade is last bits between configurations, not
-within one. Measured on the aarch64 run: 485 of 2400 cross-configuration
-comparisons are bit-identical, all 2500 are within the bound (worst ratio 0.036).
-With dyadic centres, where every angle is exact in double, 1332 of 2400 are
-bit-identical; the rest are the split, not angle rounding. The report states the
-bound and the counts; the bit counts are a figure, not a limit.
+within one. The bound is the limit, and it holds on every machine type measured.
+The bit-identical counts and worst ratios per machine type, and the dyadic
+diagnostic that shows the cause is the split and not angle rounding, are in the
+validation report, §2.3 (`src/doppler/dft/tests/validation/dft_matrix/`).
 
 ## Decision 6: threads
 

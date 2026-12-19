@@ -8,7 +8,7 @@ range of every local change are stated once, in
 changes are there and how to re-vendor them.
 
 Every doppler change is marked in the source with a `doppler:` comment.
-There are four:
+There are five:
 
 1. **The header's name.** Upstream's `pocketfft.h` is `pocketfft_c99.h`
    here, and `pocketfft_c99.c` includes it as `"pocketfft/pocketfft_c99.h"`,
@@ -42,6 +42,14 @@ There are four:
    bits of prime-length transforms (step 5 found it). That one
    allocation per Bluestein transform is
    [#3769](https://github.com/doppler-dsp/doppler/issues/3769).
+5. **The first pass runs ahead of the loop.** Upstream's `pass_all` runs
+   every factor in one loop. Its body is the macro `PF_ONE_PASS` here,
+   used once for the first factor and once in the loop for the rest, so
+   the first factor has branches of its own. With the allocation gone,
+   GCC 15.2's one loop took 1.41 times as long as upstream's code at
+   length 6 and 1.36 at length 8, forward, on a Snapdragon X2 Elite. The
+   cause inside the processor is not established. A macro and not a
+   function, because Clang 21.1 did not inline the function.
 
 ## Re-vendoring
 
@@ -68,7 +76,9 @@ There are four:
    allocation at the end of `make_cfftp_plan` (`wal` sized by the
    largest factor) and their release in `destroy_cfftp_plan`, declared
    ahead of it; in the template, `pass_all`'s `ch` is `plan->scratch`
-   and `passg` takes `plan->wal`.
+   and `passg` takes `plan->wal`. Then redo change 5: the loop's body
+   becomes `PF_ONE_PASS`, above `pass_all` and otherwise unchanged, and
+   `pass_all` uses it for `k1` = 0 and then in a loop from 1.
 4. **Prove the double build unchanged by changes 1-3.** Compile the
    new upstream file untouched (`up.o`) and the re-vendored one (`re.o`)
    with the flags
@@ -104,7 +114,7 @@ There are four:
    `largest_prime_factor`, when one constant in it was changed.
    `norm` has been run on aarch64 only: its x86 handling (the `# `
    comments and the `nopw`/`nopl`/`data16`/`cs` padding) is untested.
-5. **Prove change 4 changes no output byte.** Change 4 moves real
+5. **Prove changes 4 and 5 change no output byte.** They move real
    instructions, so step 4's loop names its functions; what must hold
    instead is that every transform gives the bytes it gave before. Build
    one program against the previous `pocketfft_c99.c` and one against
@@ -167,13 +177,15 @@ There are four:
    ./p_old > old.bin && ./p_new > new.bin && cmp old.bin new.bin
    ```
 
-   `cmp` must print nothing. Run 2026-12-18 on aarch64, GCC 15.2 and
-   Clang 21.1: identical, 547,447,232 bytes each. It was red first:
-   with Bluestein's buffer moved into the plan too, 458 forward and
-   1,856 backward prime lengths differed under GCC, and identical with
-   `-ffp-contract=off`, which is how the cause was found. Under
-   `-ffast-math` this is a fact about a compiler, not about the source:
-   x86 has not been run.
+   `cmp` must print nothing. Run 2026-12-19 for changes 4 and 5
+   together, against the file without them: identical, 547,447,232 bytes
+   each, on aarch64 (GCC 15.2, Clang 21.1), on x86 (GCC 15.2, Clang 21.1,
+   each portable and `-march=native`) and in the CI image (GCC 16.2, the
+   same two). It was red first: with Bluestein's buffer moved into the
+   plan too, 458 forward and 1,856 backward prime lengths differed under
+   GCC, and identical with `-ffp-contract=off`, which is how the cause
+   was found. Under `-ffast-math` this is a fact about a compiler, not
+   about the source.
 6. Run `make test`. `test_fft_core` holds the lanes and the double path
    to the error bound in `fft_core.h`, and `test_fft_core_novec` holds the
    stubs.

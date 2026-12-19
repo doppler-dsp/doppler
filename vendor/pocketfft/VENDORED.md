@@ -17,8 +17,8 @@ Generated from `vendor/components.toml` by `scripts/vendor_notices.py`. Do not e
 - `vendor/pocketfft/pocketfft_c99.c` lines 399-421: make_cfftp_plan allocates the plan's scratch, destroy_cfftp_plan frees it (#3767)
 - `vendor/pocketfft/pocketfft_c99.c` lines 1558-1667: a second instantiation of the passes over four floats, with its plan, its scratch and its transforms
 - `vendor/pocketfft/pocketfft_c99.h` lines 34-47: declarations of the four-float plan and transforms
-- `vendor/pocketfft/pocketfft_cpass.inc` lines 1-711: the complex-pass template moved out of pocketfft_c99.c, its names made parameters, its scratch the plan's (#3767)
+- `vendor/pocketfft/pocketfft_cpass.inc` lines 1-728: the complex-pass template moved out of pocketfft_c99.c, its names made parameters, its scratch the plan's and its first pass ahead of the loop (#3767)
 
 ## Notes
 
-The header is byte-identical to upstream master at 81d171a outside the lines above; cfft_length and rfft_length are upstream declarations. native/inc/doppler/pocketfft/pocketfft_private.h is doppler's own header and is not vendored. Revision, the re-vendoring procedure and the proof that the double build is unchanged: vendor/pocketfft/README.md. Change 4 leaves Bluestein's per-call buffer as upstream has it (#3769).
+The header is byte-identical to upstream master at 81d171a outside the lines above; cfft_length and rfft_length are upstream declarations. native/inc/doppler/pocketfft/pocketfft_private.h is doppler's own header and is not vendored. Revision, the re-vendoring procedure and the proofs that the double build's output is unchanged: vendor/pocketfft/README.md. Change 4 leaves Bluestein's per-call buffer as upstream has it (#3769).

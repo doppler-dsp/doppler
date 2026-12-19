@@ -101,6 +101,16 @@ static volatile uint64_t sink;
 
 static _Thread_local unsigned tl_run; /* the run this thread last joined */
 
+static _Thread_local int tl_caller; /* set on the thread that calls the pool */
+
+/* Where a caller's item waits until a helper is inside one of its own. */
+typedef struct
+{
+  dp_mutex_t mu;
+  dp_cond_t  cv;
+  int        helper_in;
+} meet_t;
+
 typedef struct
 {
   uint64_t      iters;     /* kernel steps per item                        */
@@ -110,7 +120,8 @@ typedef struct
   uint64_t      end_ns;    /* when the item that reached it finished       */
   double        tail_us;   /* from then to the return                      */
   int           slept;     /* the caller slept in this run                 */
-  unsigned      nap_us;    /* sleep this long in each item (a check only)  */
+  unsigned      nap_us;    /* a helper's item sleeps this long, and        */
+  meet_t       *meet;      /* the caller's waits for one (a check only)    */
   int           track;     /* record each thread's first item of a run     */
   unsigned      run;       /* this run's id, 1 and up                      */
   uint64_t      t0;        /* the caller's clock just before the call      */
@@ -119,6 +130,26 @@ typedef struct
   uint64_t     *first_ns;  /* call to a thread's first item, ns            */
   uint64_t     *first_dur; /* that first item's own duration, ns           */
 } rod_ctx_t;
+
+/* The caller's item returns once a helper has an item; the helper's then
+   sleeps nap_us.  The wait is the real dp_cond_wait, not the counting
+   macro: it is the check's sleep and not the pool's. */
+static void
+helper_ends_last (meet_t *m, unsigned nap_us)
+{
+  dp_mutex_lock (&m->mu);
+  if (tl_caller)
+    while (!m->helper_in)
+      (dp_cond_wait) (&m->cv, &m->mu);
+  else
+    {
+      m->helper_in = 1;
+      dp_cond_signal (&m->cv);
+    }
+  dp_mutex_unlock (&m->mu);
+  if (!tl_caller)
+    dp_thread_sleep_us (nap_us);
+}
 
 static void
 body (size_t i, void *arg)
@@ -133,8 +164,8 @@ body (size_t i, void *arg)
       start  = jm_bench_now_ns ();
     }
   c->slot[i * 8] = kernel ((uint64_t)i + 1u, c->iters);
-  if (c->nap_us)
-    dp_thread_sleep_us (c->nap_us);
+  if (c->meet)
+    helper_ends_last (c->meet, c->nap_us);
   if (atomic_fetch_add (&c->calls, 1ul) + 1ul == c->last)
     c->end_ns = jm_bench_now_ns ();
   if (first)
@@ -688,30 +719,49 @@ run_cell (const grid_t *g, const cal_t *cal, rod_ctx_t *c, int prim,
 }
 
 /* The two figures a cell reports on the caller's own wake, on runs whose
-   answer is known. Four items of 2 ms on two threads: the helper ends last,
-   so the caller sleeps, and a stamp taken at any item but the last would
-   read a whole item. One item stays on the caller, which never sleeps. */
+   answer is known.  Two items on two threads, and the caller's returns
+   while a helper is still asleep in its own: the caller finds the run
+   unfinished and sleeps, and a stamp taken at any item but the last would
+   read a whole nap.  The order is made, not timed.  With equal naps the
+   helper ended last only by its later start, and a virtual machine that
+   delivers timers and wakes on 1 ms ticks took that away.  One item stays
+   on the caller, which never sleeps. */
 static void
 check_caller_wake (rod_ctx_t *c)
 {
   enum
   {
-    NAP_US = 2000
+    NAP_US = 5000 /* several ticks, so the caller is back well inside it */
   };
   dp_pool_t *p     = dp_pool_create (2);
+  meet_t     m     = { .helper_in = 0 };
   double     least = 1e300;
   int        slept = 0, alone = 0;
+  DP_CHECK_MSG (dp_pool_threads (p) == 2, "a pool of two has its helper");
+  if (dp_pool_threads (p) != 2)
+    {
+      dp_pool_destroy (p); /* with no helper the caller would wait forever */
+      return;
+    }
+  dp_mutex_init (&m.mu);
+  dp_cond_init (&m.cv);
+  tl_caller = 1;
   c->iters = 0, c->track = 0, c->nap_us = NAP_US;
   for (int k = 0; k < 20; k++)
     {
-      (void)one_run (P_POOL, p, 2, 4, c);
+      m.helper_in = 0;
+      c->meet     = &m;
+      (void)one_run (P_POOL, p, 2, 2, c);
       slept += c->slept;
-      least = c->tail_us < least ? c->tail_us : least;
+      least   = c->tail_us < least ? c->tail_us : least;
+      c->meet = NULL;
       (void)one_run (P_POOL, p, 2, 1, c);
       alone += c->slept;
     }
   c->nap_us = 0;
   dp_pool_destroy (p);
+  dp_cond_destroy (&m.cv);
+  dp_mutex_destroy (&m.mu);
   DP_CHECK_MSG (slept > 0, "the caller's sleep is seen");
   DP_CHECK_MSG (least < NAP_US, "the tail starts at the last item");
   DP_CHECK_MSG (alone == 0, "a run on the caller alone never sleeps");

@@ -4,20 +4,23 @@
  * persistent pool with the same contract.
  *
  * doppler is single-threaded C by default; this is the one place that fans a
- * genuinely independent, CPU-bound workload across cores (the per-source
- * signal build in wfm_plan's prepare(); the searcher's roll per thread). The contract is deliberately narrow:
+ * genuinely independent, CPU-bound workload across cores. Why there are two
+ * primitives, what each costs and when a caller should use neither is
+ * docs/design/dp-parallel.md. The contract is deliberately narrow:
  * run body(i, ctx) for every i in [0, n), possibly concurrently, and return
  * only once all n have completed. body MUST be free of cross-i data races — it
  * may read shared read-only state through ctx and must write only to per-i
  * outputs (a distinct slot per i). Given that, the observable result is
  * bit-identical to the plain serial loop no matter how the work is scheduled.
  *
- * Portability: POSIX threads on the two supported platforms (linux, macos).
- * Every path to *not* running parallel — a single online core, n <= 1, a
- * forced-serial caller, or a malloc/thread-create failure — degrades to
- * running the whole range on the calling thread, so the function always does
- * all the work. Header-only (static) so the sole caller pulls it in with no
- * separate translation unit; link Threads::Threads on that target.
+ * Portability: the platform split is dp_thread.h's (POSIX threads on Linux
+ * and macOS, Win32 on Windows), and the contract is the same on all three.
+ * Every path to *not* running parallel — n <= 1, one worker asked for, an
+ * automatic count on a single usable core, or no helper that could be
+ * created — runs the whole range on the calling thread, so the function
+ * always does all the work. An explicit count is honored even where it
+ * exceeds the cores. Header-only (static), so a caller needs no separate
+ * translation unit; link Threads::Threads on its target.
  */
 #ifndef DP_PARALLEL_H
 #define DP_PARALLEL_H
@@ -80,19 +83,19 @@ DP_THREAD_FN (dp_pf_worker, arg)
  * @brief Run body(i, ctx) for every i in [0, n) across up to max_threads
  *        workers.
  *
- * max_threads <= 0 auto-selects the online core count; 1 forces serial. The
- * calling thread is itself a worker, so total concurrency is max_threads
- * (max_threads - 1 helpers spawned + the caller draining alongside them),
- * capped at @p n.  Whenever helpers cannot be spawned the caller alone
- * drains the full range, so the range is always completed.  Helpers are
- * created and joined within this call.
+ * max_threads <= 0 asks for every processor this process may use; 1 forces
+ * serial. The calling thread is itself a worker, so total concurrency is
+ * max_threads (max_threads - 1 helpers spawned + the caller draining
+ * alongside them), capped at @p n.  Whenever helpers cannot be spawned the
+ * caller alone drains the full range, so the range is always completed.
+ * Helpers are created and joined within this call.
  *
  * @param n            Number of indices; 0 returns at once.
  * @param body         Per-index work.  Each index is passed to exactly one
  *                     call, in no guaranteed order, possibly concurrently.
  * @param ctx          Opaque context passed to every body() call.
  * @param max_threads  Total worker count including the caller; <= 0 means
- *                     the online core count, 1 means serial.
+ *                     every usable processor, 1 means serial.
  */
 static inline void
 dp_parallel_for (size_t n, void (*body) (size_t, void *), void *ctx,
@@ -123,9 +126,9 @@ dp_parallel_for (size_t n, void (*body) (size_t, void *), void *ctx,
   s.ctx  = ctx;
   atomic_init (&s.next, (size_t)0);
 
-  /* Spawn nt-1 helpers; the caller is the nt-th worker. A malloc or
-   * A thread-create failure just leaves fewer (or zero) helpers — the caller's
-   * own dp_pf_worker() below still drains everything left on the cursor. */
+  /* Spawn nt-1 helpers; the caller is the nt-th worker. A malloc or a
+   * thread-create failure leaves fewer helpers, or none: the caller's own
+   * dp_pf_worker() below still drains everything left on the cursor. */
   dp_thread_t *th
       = (dp_thread_t *)dp_mallocn ((size_t)(nt - 1), sizeof *th);
   int          spawned = 0;
@@ -147,10 +150,8 @@ dp_parallel_for (size_t n, void (*body) (size_t, void *), void *ctx,
 /* ── A persistent pool: the same contract, the threads created once ──────
  *
  * dp_parallel_for() spawns its helpers per call, which is right for a caller
- * that fans once per second and wrong for one that fans once per epoch: the
- * continuous searcher's roll per thread (docs/design/async-dsss-receiver.md
- * §2.3) hands work over every 0.2 ms, and a thread creation per worker per
- * push would be most of the budget. dp_pool_run() has exactly
+ * that fans rarely and wrong for one that fans on every block or frame: it
+ * would pay a thread creation per helper each time. dp_pool_run() has exactly
  * dp_parallel_for()'s contract -- body(i, ctx) for every i in [0, n), each
  * index to exactly one worker, bit-identical to the serial loop, the caller
  * draining alongside its helpers, always completing the range -- over
@@ -214,7 +215,7 @@ DP_THREAD_FN (dp_pool_worker, arg)
  * dp_pool_threads() reports the size actually achieved.
  *
  * @param max_threads  Total worker count including the caller; <= 0
- *                     auto-selects the online core count; 1 creates no
+ *                     means every usable processor; 1 creates no
  *                     helper.
  * @return The pool, owned by the caller (free with dp_pool_destroy()).
  *         Never NULL: the pool's own allocations are fixed-size and abort

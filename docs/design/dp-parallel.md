@@ -61,6 +61,11 @@ asked for, when the pool is `NULL` or has no helpers, and when no helper
 could be created. A component can therefore hold an optional pool and call
 `dp_pool_run()` without a branch.
 
+**Out of memory is the one place they differ.** `dp_parallel_for()` runs on
+the caller alone when the list of its threads cannot be allocated.
+`dp_pool_create()` aborts the process when its own small allocations fail,
+and `dp_pool_run()` allocates nothing.
+
 A pool is **not reentrant**: one run at a time, from one thread.
 
 ## What it costs
@@ -76,6 +81,7 @@ the ideal time is `n * W / min(n, T)`. Everything above that is cost.
 | wake latency             | each helper, before its first item                       | the caller's stamp to each helper's first item, by order of arrival |
 | a wasted wake            | a helper, after a run it was too late for                | processor time against wall time                                    |
 | waiting for the last one | the caller, when shares or cores are uneven              | wall time against the ideal, beside each helper's first-item time   |
+| the caller's own wake    | the caller, after any run in which a helper ends last    | the last item finished to the return, beside how often it slept     |
 | memory                   | the pool's owner, per parked helper, for the pool's life | resident memory before and after                                    |
 
 **The idle gap matters.** Helpers that are still awake from the last run
@@ -84,6 +90,25 @@ hide most of the dispatch cost, and it returns once they park
 that fans back to back therefore flatters a caller that fans once per frame,
 and every figure has to say which of the two it is.
 
+**The caller can need a wake too.** When it runs out of items before a
+helper has finished, it sleeps until the last one is done, and then pays for
+being woken. A helper starts one wake late, so with one item each the caller
+normally ends first and pays. That is why a run with few items does not
+reach `n * W / min(n, T)`, however long they are. The cost comes
+with sleeping instead of spinning, so it stays.
+
+How long that wake takes belongs to the machine. On a four-core ARM board it
+was either about 13 us or about 170 us. The caller's core had entered its
+deep idle state in at least 90% of the long ones and in under 4% of the
+short ones. So the rod records the idle states a machine lists, and how long
+each takes to leave.
+
+**Every signal delays the caller.** It sends one for each helper it wants
+before it starts its own first item, so the cost of a dispatch grows with
+that number. On the same board, next to a single broadcast, each signal
+added between about 0.4 and 2 us, read from the caller's own first item in
+the rod's wake table at 4 and 8 threads.
+
 **Processor time is a cost of its own.** A run can be faster on the wall
 while using more of the machine, so both are reported.
 
@@ -91,9 +116,14 @@ while using more of the machine, so both are reported.
 time of work per worker at which the fan-out beats the serial loop by 1.2
 times, and above which it never loses. The margin is there because a gain
 inside the run-to-run spread is not a gain: a split taken at exact
-break-even would lose about as often as it won. It is a time, not an item
-count, so on a given machine one measurement serves every caller. Each
-caller converts it to its own units of work.
+break-even would lose about as often as it won. It is read off a grid of
+work sizes, so it is known only to lie between two of them: both are
+reported, and a threshold takes the upper. The caller's own wake is part of
+every time it rests on, and can be short in one run and long in the next.
+So a figure says how many passes it comes from, each with a new pool, and
+takes the pass that needed the most work. It is a time, not an item count,
+so on a given machine one measurement serves every caller. Each caller
+converts it to its own units of work.
 
 ## The decisions
 
@@ -113,6 +143,34 @@ caller finds no items left, it withdraws the slots nobody has taken and
 waits only for helpers that are inside the run. The cost is moved rather
 than removed: the late helper still wakes, finds nothing offered, and parks
 again, on its own thread and after the call has returned.
+
+**These two decisions need each other.** Waking fewer helpers without also
+withdrawing the untaken slots can cost more than waking all of them. On a
+20-thread x86 machine running Linux natively, two empty items on a pool of
+every core, 1 ms apart, took a median of 37 us when every helper was woken,
+about 260 us when one was woken and waited for, and 1 us when its slot was
+withdrawn.
+
+**A run that wants every helper still signals them one at a time.** One
+broadcast in place of those signals was measured on three machines, in 16
+alternating rounds of 49 cells per thread count, and rejected because its
+effect is small and not of one sign:
+
+- a four-core ARM board, 4 threads: faster in 7 cells by more than the
+    round spread, slower in none, and worth about 1 us a run;
+- x86 with 20 threads, native Linux, 20 threads: 8% to 10% faster in 3
+    cells, all of them 20 items of 10 us, and 27% slower for 20 empty items
+    back to back, where it lost all 16 rounds;
+- the same x86 machine, 4 threads: one win, on empty items. With 4 or 16
+    items of 10 us or more it was slower in 23 of 24 cells, by up to 17%,
+    each inside the round spread;
+- x86 with 16 threads under WSL2, 16 threads: 7 wins and no loss, timed only
+    together with the change below.
+
+Two more changes were timed the same way. Letting the first helper to finish
+withdraw the untaken slots won one cell of 245 and lost none. Claiming items
+with relaxed memory order compiles to the same code on x86, and won nothing
+further on the ARM board.
 
 **Nothing spins.** Helpers and caller sleep on condition variables. Neither
 busy-waits, and neither spins briefly before parking. Spinning would buy a
@@ -157,7 +215,9 @@ processors, so "every core" can ask for more than a container may use
 ## The unknowns
 
 Nothing on this page assumes a value for these, and they may differ by
-machine:
+machine. `native/validation/dp_parallel_rod.c` measures the first two on the
+machine it runs on, and `scripts/pool_rod_python.py` the last, by the same
+break-even rule:
 
 - the break-even work per share, for each primitive, worker count and idle
     gap;
@@ -177,3 +237,9 @@ created, joined and signaled, that a refused one loses no work, and that a
 run returns when no helper starts.
 `native/tests/test_dp_cpu_count.c` tests the processor count, and
 `native/tests/test_dp_thread_sleep.c` the sleep.
+
+`native/validation/dp_parallel_rod.c` holds the parts of the contract that a
+measurement depends on, over a grid of thread and item counts: every index
+once, the serial loop's results, no more threads than items or than asked
+for, and nothing running after the return. CTest runs its `--check`, which
+asserts no time.

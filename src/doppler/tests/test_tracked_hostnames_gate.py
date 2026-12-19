@@ -22,12 +22,12 @@ import subprocess
 import sys
 from typing import TYPE_CHECKING
 
+import pytest
+
 from doppler.tests._repo import repo_root
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-    import pytest
 
 REPO = repo_root(__file__)
 SCRIPT = REPO / "scripts" / "check_tracked_hostnames.py"
@@ -247,3 +247,109 @@ def test_machine_names_survives_an_undeterminable_home(
     own = socket.gethostname().lower()
     if len(own) >= br.MIN_NAME_LEN and own not in br.tracked_components(REPO):
         assert own in names
+
+
+PREFIX = "lock/data/dttl/MANIFEST-*"
+
+
+def test_a_prefix_entry_exempts_the_files_it_names(tmp_path: Path) -> None:
+    """The one case the prefix entry exists for: files whose names carry a
+    machine, listed as one pattern. Both files name the alias; the pattern
+    covers both, so the run passes."""
+    env = _env(tmp_path, SSH)
+    repo = _repo(
+        tmp_path,
+        {
+            f"lock/data/dttl/MANIFEST-e1-{ALIAS}": f"node {ALIAS}\n",
+            f"lock/data/dttl/MANIFEST-e2-{ALIAS}": f"node {ALIAS}\n",
+        },
+    )
+    done = _run(repo, env, PREFIX + "\n")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert ALIAS not in done.stdout and ALIAS not in done.stderr
+
+
+def test_a_new_file_under_the_prefix_is_exempt_the_documented_cost(
+    tmp_path: Path,
+) -> None:
+    """The known cost, pinned so it is not discovered later: a file added
+    under the prefix after the list was written is exempt too, because the
+    list cannot see it. Removing the prefix match would turn this red."""
+    env = _env(tmp_path, SSH)
+    repo = _repo(
+        tmp_path,
+        {
+            f"lock/data/dttl/MANIFEST-old-{ALIAS}": f"node {ALIAS}\n",
+            f"lock/data/dttl/MANIFEST-new-{ALIAS}": f"node {ALIAS}\n",
+        },
+    )
+    done = _run(repo, env, PREFIX + "\n")
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_a_prefix_does_not_reach_a_subdirectory(tmp_path: Path) -> None:
+    """The prefix stops at its own directory: a file in a subdirectory that
+    names the alias is still a new name."""
+    env = _env(tmp_path, SSH)
+    repo = _repo(
+        tmp_path,
+        {f"lock/data/dttl/sub/notes.txt": f"node {ALIAS}\n"},
+    )
+    done = _run(repo, env, PREFIX + "\n")
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "new name in an unlisted file" in done.stdout
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        "*",
+        "lock/data/dttl/*",
+        "MANIFEST-*",
+        "lock/*",
+        "lock/MANIFEST-*",
+        "lock/*/MANIFEST-*",
+        "lock/data/*/MANIFEST-*",
+    ],
+)
+def test_a_broader_pattern_is_refused(tmp_path: Path, entry: str) -> None:
+    """Each pattern here would reach a whole tree or a shallow directory, or
+    puts the star somewhere other than the end. Each is refused as a failure,
+    and it exempts nothing: the file it would have covered is still a new
+    name. Removing the refusal in entry_error turns this red."""
+    env = _env(tmp_path, SSH)
+    repo = _repo(
+        tmp_path,
+        {f"lock/data/dttl/MANIFEST-x-{ALIAS}": f"node {ALIAS}\n"},
+    )
+    done = _run(repo, env, entry + "\n")
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "refused exempt pattern" in done.stdout
+    assert "new name in an unlisted file" in done.stdout
+
+
+def test_a_prefix_whose_files_are_clean_is_advisory_then_stale(
+    tmp_path: Path,
+) -> None:
+    """The ratchet applies to a prefix as to a plain entry: when the files it
+    matches no longer name a machine, the default run advises, and
+    --check-stale fails."""
+    env = _env(tmp_path, SSH)
+    repo = _repo(tmp_path, {"lock/data/dttl/MANIFEST-a": "no machine here\n"})
+    advisory = _run(repo, env, PREFIX + "\n")
+    assert advisory.returncode == 0, advisory.stdout + advisory.stderr
+    assert "stale entry (clean now): lock/data/dttl/MANIFEST-*" in (
+        advisory.stdout
+    )
+    strict = _run(repo, env, PREFIX + "\n", "--check-stale")
+    assert strict.returncode == 1, strict.stdout + strict.stderr
+
+
+def test_a_prefix_matching_no_tracked_file_is_stale(tmp_path: Path) -> None:
+    """A prefix that matches nothing tracked is a stale entry: it would
+    otherwise exempt a file that has not existed since."""
+    env = _env(tmp_path, SSH)
+    repo = _repo(tmp_path, {"keep.txt": "fine\n"})
+    done = _run(repo, env, PREFIX + "\n")
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "stale entry (matches no tracked file)" in done.stdout

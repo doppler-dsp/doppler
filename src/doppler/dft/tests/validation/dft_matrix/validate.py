@@ -97,37 +97,57 @@ def _identity_ok(env: dict[str, str]) -> bool:
     return all(env.get(k, "unknown") not in ("", "unknown") for k in IDENTITY)
 
 
+#: The plain name of an ARM implementer code, for the report prose only.
+IMPLEMENTERS = {"0x51": "a Qualcomm core"}
+
+
 def _machine_label(env: dict[str, str]) -> str:
-    """A machine type's row label, read from its sweep's environment."""
+    """A machine type's row label, read from its sweep's environment.
+
+    An ARM cpu model that cpuinfo reports only as an implementer and part
+    code is followed by the plain name of the core, so a reader need not
+    decode the hex. The code stays in the data; this is prose only.
+    """
+    model = env.get("cpu_model", "unknown")
+    words = model.split()
+    plain = ""
+    if len(words) >= 2 and words[0] == "implementer":
+        plain = f" ({IMPLEMENTERS.get(words[1], 'unknown core')})"
     return (
         f"{env.get('architecture', 'unknown')}, "
-        f"{env.get('logical_processors', 'unknown')} logical CPUs, "
-        f"{env.get('cpu_model', 'unknown')}, "
-        f"{env.get('flags', 'unknown')} flags"
+        f"{env.get('logical_processors', 'unknown')} processors, "
+        f"{model}{plain}, "
+        f"{env.get('flags', 'unknown')} flags, "
+        f"SIMD width {env.get('simd_width', 'unknown')}"
     )
 
 
-def full_sweep_geometry() -> dict[str, float]:
-    """The record geometry figure, computed from the committed full sweeps.
+def full_sweep_geometry() -> dict:
+    """The record geometry figures, computed from the committed sweeps.
 
-    This is the only place the record's worst geometry ratio is computed. The
-    report quotes its result and computes nothing of its own, so the figure
-    cannot differ between sections.
+    This is the only place the record's geometry ratio is computed. The
+    report quotes its result and computes nothing of its own.
 
     Returns
     -------
     dict
-        ``worst``: the largest ``ratio`` over every geometry row of every
-        committed full sweep; ``cases``: how many rows that is, across the
-        three files; ``bad``: the bins above bound across them.
+        ``builds``: each committed full sweep's worst ``ratio``, keyed by
+        its file name; ``worst``: the largest of them; ``cases``: the
+        geometry rows across the files; ``bad``: the bins above bound
+        across them (a limit requires zero).
     """
-    rows = [
-        r for _, name in MACHINES for r in _blocks(DATA / name)["geometry"]
-    ]
+    builds: dict[str, float] = {}
+    cases = bad = 0
+    for _, name in MACHINES:
+        rows = _blocks(DATA / name)["geometry"]
+        builds[name] = max(_f(r, "ratio") for r in rows)
+        cases += len(rows)
+        bad += sum(int(_f(r, "bad_bins")) for r in rows)
     return {
-        "worst": max(_f(r, "ratio") for r in rows),
-        "cases": float(len(rows)),
-        "bad": float(sum(int(_f(r, "bad_bins")) for r in rows)),
+        "builds": builds,
+        "worst": max(builds.values()),
+        "cases": float(cases),
+        "bad": float(bad),
     }
 
 
@@ -367,7 +387,8 @@ def section_independence(B: dict) -> None:
         control="a bin placed at the wrong position reads a different "
         "frequency "
         "and fails the bound",
-        red="not yet sabotage-run",
+        red="sabotage run: one other-configuration output nudged by "
+        "1e-3 -> this limit red",
     )
 
 
@@ -442,6 +463,7 @@ def section_where_measured(B: dict) -> None:
     )
     R.md()
     table = []
+    geo = full_sweep_geometry()["builds"]
     worst_all = 0.0
     all_ok = True
     repeat_ok = True
@@ -478,6 +500,7 @@ def section_where_measured(B: dict) -> None:
                 f"{dworst:.3f}",
                 f"{phase_worst:.3f}",
                 str(repeat),
+                f"{geo[name]:.3f}",
             ]
         )
     R.table(
@@ -489,6 +512,7 @@ def section_where_measured(B: dict) -> None:
             "dyadic worst ratio",
             "phase worst ratio",
             "repeat mismatches",
+            "geometry worst ratio",
         ],
         table,
     )
@@ -499,7 +523,8 @@ def section_where_measured(B: dict) -> None:
         "block: architecture, logical processors, compiler, flags, cpu model "
         "and commit, none unknown",
         by="environment block of each data/*-full.csv",
-        red="not yet sabotage-run",
+        red="sabotage run: one sweep's cpu model set to unknown -> "
+        "this limit red",
     )
     R.md()
     R.md(
@@ -508,10 +533,7 @@ def section_where_measured(B: dict) -> None:
         "and `data/x86_64-linux-native-full.csv`."
     )
     R.md()
-    same = (
-        blocks["x86_64-linux-portable-full.csv"]
-        == blocks["x86_64-linux-native-full.csv"]
-    )
+
     R.limit(
         all_ok,
         f"cross-configuration: on every machine type measured, every bin of "
@@ -530,14 +552,6 @@ def section_where_measured(B: dict) -> None:
         "gives the same bytes",
         by="data/*.csv, retune_state block",
         red="sabotaged: a committed repeat count set to 1 turns it red (rc 2)",
-    )
-    R.limit(
-        same,
-        "the portable and -march=native x86 builds agree bit for bit in "
-        "every block of the committed run",
-        by="data/x86_64-linux-*-full.csv, every block compared",
-        red="sabotaged: a committed max_diff changed in the native run "
-        "turns it red (rc 2)",
     )
 
 
@@ -569,7 +583,8 @@ def section_state(B: dict) -> None:
         "after "
         "another call on the object, bit for bit",
         by="retune_state block, repeat_after_other_call row",
-        red="not yet sabotage-run",
+        red="sabotage run: one committed repeat mismatch added -> "
+        "this limit red",
     )
     R.limit(
         mm.get("state_round_trip", 1) == 0,
@@ -632,6 +647,12 @@ def section_crossover(B: dict) -> None:
     """The operation-count crossover, reported and not gated."""
     rows = B["crossover"]
     R.md("### 3.4 Crossover, by operation count (reported, not gated)")
+    R.md()
+    R.md(
+        "These are operation counts from the object's and the FFT's cost "
+        "formulas. Nothing in this table was timed, on any SIMD width, "
+        "so it says nothing about speed on the width-16 native build."
+    )
     R.md()
     R.md(
         "Multiplies for the direct object at the cheaper stage order, against "

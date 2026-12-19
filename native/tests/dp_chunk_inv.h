@@ -86,6 +86,16 @@ typedef struct
   /** Nonzero: do not print a failure. For a negative control that EXPECTS one.
    */
   int quiet;
+  /**
+   * State hooks for dp_call_independence(), which resumes an object from a
+   * blob between calls. All three set together, or none; an object with
+   * none of them cannot be run through dp_call_independence(), and that is
+   * a failure, not a skip.
+   */
+  size_t (*state_bytes) (const void *obj);
+  void (*get_state) (const void *obj, void *blob);
+  /** Returns DP_OK (0) on success, DP_ERR_INVALID otherwise. */
+  int (*set_state) (void *obj, const void *blob);
 } dp_ci_spec_t;
 
 /** @brief Run the object over @p in in the given partition; return elements
@@ -233,6 +243,146 @@ dp_chunk_invariance (const dp_ci_spec_t *s, const void *in, size_t n)
     }
   free (ref);
   free (got);
+  return bad;
+}
+
+/**
+ * @brief Call independence: each call's output is the output it gives on a
+ * fresh object, whatever calls came before it on the same object, and whether
+ * or not the object was checkpointed and resumed between them.
+ *
+ * A partition test cuts ONE stream into pieces, so it cannot express a block
+ * transform, whose every call consumes a whole block. This is the property
+ * that object owes instead. For call k it runs three objects and compares
+ * each with the fresh object's output for the same call:
+ *
+ * - LIVE: the one object, carrying every earlier call's state and scratch;
+ * - RESUMED: a new object restored from the checkpoint taken just before call
+ *   k, so the state crosses a get_state / set_state blob;
+ * - FRESH: a new object with no history.
+ *
+ * A streaming object (a filter with a delay line, a counter, an accumulator)
+ * fails this by itself, and nothing has to be listed as streaming: after call
+ * A its state is not the fresh state, so call B on it differs from B fresh,
+ * and the checkpoint carries that difference across. The state is what makes
+ * it fail.
+ *
+ * @param s       The spec. The three state hooks must be set.
+ * @param in      The input stream, sum(sizes) elements; NULL for a source.
+ * @param sizes   Elements of each call, in order. Each must be non-zero.
+ * @param n_calls Number of calls.
+ * @return The number of calls that disagreed (0 = independent). 1 when there
+ *         was nothing to compare: no calls, no state hooks, or a call that
+ *         produced no output.
+ */
+static int
+dp_call_independence (const dp_ci_spec_t *s, const void *in,
+                      const size_t *sizes, size_t n_calls)
+{
+  if (!s->state_bytes || !s->get_state || !s->set_state)
+    {
+      if (!s->quiet)
+        printf ("FAIL %s: no state hooks, so calls cannot be resumed\n",
+                s->name);
+      return 1;
+    }
+  if (n_calls == 0)
+    {
+      if (!s->quiet)
+        printf ("FAIL %s: no calls, so no output was compared\n", s->name);
+      return 1;
+    }
+
+  const size_t cap  = s->out_cap * s->out_size;
+  void        *live = s->create (s->arg);
+  if (!live)
+    return 1;
+  void *blob      = malloc (s->state_bytes (live));
+  void *live_out  = malloc (cap ? cap : 1);
+  void *fresh_out = malloc (cap ? cap : 1);
+  void *res_out   = malloc (cap ? cap : 1);
+  if (!blob || !live_out || !fresh_out || !res_out)
+    {
+      free (blob);
+      free (live_out);
+      free (fresh_out);
+      free (res_out);
+      s->destroy (live);
+      return 1;
+    }
+  s->get_state (live, blob);
+
+  int    bad = 0;
+  size_t off = 0;
+  for (size_t k = 0; k < n_calls; k++)
+    {
+      const size_t m = sizes[k];
+      const void  *chunk
+          = (s->in_size && in) ? (const char *)in + off * s->in_size : NULL;
+      if (m == 0)
+        {
+          bad++;
+          if (!s->quiet)
+            printf ("FAIL %s: call %zu has no elements\n", s->name, k);
+          continue;
+        }
+
+      void *fresh = s->create (s->arg);
+      void *res   = s->create (s->arg);
+      if (!fresh || !res)
+        {
+          bad++;
+          if (fresh)
+            s->destroy (fresh);
+          if (res)
+            s->destroy (res);
+          break;
+        }
+      const size_t n_f = s->process (fresh, chunk, m, fresh_out, s->out_cap);
+      /* set_state returns DP_OK (0) on success, as every *_set_state does. */
+      const int    rok = s->set_state (res, blob) == 0;
+      const size_t n_r
+          = rok ? s->process (res, chunk, m, res_out, s->out_cap) : (size_t)-1;
+      const size_t n_l = s->process (live, chunk, m, live_out, s->out_cap);
+
+      /* An absent output is not a pass: a call that produced nothing has
+         compared nothing. */
+      const int nothing = n_f == 0;
+      int       same_l  = n_l == n_f && !nothing;
+      int       same_r  = rok && n_r == n_f && !nothing;
+      if (same_l && n_f)
+        same_l = s->equal
+                     ? s->equal (fresh_out, live_out, n_f)
+                     : memcmp (fresh_out, live_out, n_f * s->out_size) == 0;
+      if (same_r && n_f)
+        same_r = s->equal
+                     ? s->equal (fresh_out, res_out, n_f)
+                     : memcmp (fresh_out, res_out, n_f * s->out_size) == 0;
+      if (!same_l || !same_r)
+        {
+          bad++;
+          if (!s->quiet)
+            printf ("FAIL %s: call %zu %s\n", s->name, k,
+                    nothing ? "produced no output, so nothing was compared"
+                    : !rok  ? "could not be resumed from its checkpoint"
+                    : !same_l
+                        ? "differs from the fresh object when run after "
+                          "earlier calls on the same object"
+                        : "differs from the fresh object when resumed from "
+                          "a checkpoint");
+        }
+      s->destroy (fresh);
+      s->destroy (res);
+      /* The next call's RESUMED object starts from the state after this call,
+         so every checkpoint is taken from the object that ran the history. */
+      s->get_state (live, blob);
+      off += m;
+    }
+  s->destroy (live);
+  free (blob);
+  free (live_out);
+  free (fresh_out);
+  free (res_out);
   return bad;
 }
 

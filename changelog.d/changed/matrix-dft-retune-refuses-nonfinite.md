@@ -1,0 +1,1 @@
+- **`MatrixDFT.retune` refuses a NaN or infinite centre.** It raises `ValueError` and the object keeps the centres it had, where it used to write NaN into every phasor. `reset` no longer clears the scratch, because each execute already overwrites what it reads. `nthreads` is documented as accepted and ignored, and is tested to change neither output nor state.

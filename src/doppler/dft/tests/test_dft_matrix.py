@@ -238,3 +238,40 @@ def test_execute_refuses_each_cause_with_value_error() -> None:
         m.execute(x, in_row_stride=2**63)
     # The object is intact after the refusals.
     assert m.execute(x, in_row_stride=LX).shape == (R * C,)
+
+
+def test_retune_refuses_a_non_finite_centre_and_keeps_the_old_one() -> None:
+    """The failing case for retune: NaN or infinity raises ValueError, and
+    the object still gives the output it gave before the refusal."""
+    x = _input(LY * LX, seed=12)
+    m = _make()
+    before = m.execute(x, in_row_stride=LX)
+    for bad in (float("nan"), float("inf")):
+        with pytest.raises(ValueError, match="must be finite"):
+            m.retune(bad, FC_C)
+        with pytest.raises(ValueError, match="must be finite"):
+            m.retune(FC_R, bad)
+    assert np.array_equal(m.execute(x, in_row_stride=LX), before)
+
+
+def test_nthreads_does_not_change_the_result() -> None:
+    """nthreads is accepted and ignored until the threads step lands, so 1,
+    4 and 0 give the same bits. 0 is the case most likely to be refused, and
+    it must not be."""
+    x = _input(LY * LX, seed=13)
+    outs = []
+    for nt in (1, 4, 0):
+        m = MatrixDFT(
+            ly=LY,
+            lx=LX,
+            fc_rows=FC_R,
+            df_rows=DF_R,
+            count_rows=R,
+            fc_cols=FC_C,
+            df_cols=DF_C,
+            count_cols=C,
+            nthreads=nt,
+        )
+        outs.append(m.execute(x, in_row_stride=LX))
+    assert np.array_equal(outs[0], outs[1])
+    assert np.array_equal(outs[0], outs[2])

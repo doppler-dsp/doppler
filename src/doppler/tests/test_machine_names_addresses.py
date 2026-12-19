@@ -16,6 +16,8 @@ import importlib.util
 import sys
 from typing import TYPE_CHECKING
 
+import pytest
+
 from doppler.tests._repo import repo_root
 
 if TYPE_CHECKING:
@@ -77,18 +79,29 @@ def test_a_file_that_says_localhost_is_not_flagged(tmp_path: Path) -> None:
     assert br.name_hits("the server binds to localhost:8080", names) == []
 
 
-def test_name_hits_compiles_once_per_names_set() -> None:
-    """Five texts against the same names set cost one compile: the first
-    call misses the cache and the other four hit it. The per-name regex this
-    replaces would have compiled once per name per text."""
+def test_name_hits_compiles_once_per_names_set(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Five texts against one names set cost one ``re.compile``: the first
+    call compiles the alternation and the other four reuse it. The count is
+    taken from ``re.compile`` itself, not from the cache's attributes, so a
+    sabotage that removes the cache reds this test by its count (five
+    compiles) rather than by an AttributeError. The names are unique to this
+    test, so no other test has already cached their alternation."""
     br = _load()
-    br._name_alternation.cache_clear()
-    names = {"box-7", "box-8"}
-    for text in ("a box-7", "b box-8", "c", "d box-7", "e"):
+    names = {"compile-count-box-7", "compile-count-box-8"}
+    compiled: list[str] = []
+    real_compile = br.re.compile
+
+    def counting(pattern, *args, **kwargs):
+        compiled.append(pattern)
+        return real_compile(pattern, *args, **kwargs)
+
+    monkeypatch.setattr(br.re, "compile", counting)
+    for text in ("a compile-count-box-7", "b compile-count-box-8", "c",
+                 "d compile-count-box-7", "e"):
         br.name_hits(text, names)
-    info = br._name_alternation.cache_info()
-    assert info.misses == 1
-    assert info.hits == 4
+    assert len(compiled) == 1
 
 
 def test_overlapping_names_are_both_reported() -> None:

@@ -89,7 +89,9 @@ _Correlator state, every flavor._ [More...](#detailed-description)
 |  dp\_f32\_t \* | [**ring**](#variable-ring)  <br> |
 |  size\_t | [**ring\_cap**](#variable-ring_cap)  <br> |
 |  [**dp\_fft\_state\_t**](structdp__fft__state__t.md) \*\* | [**row\_fwd**](#variable-row_fwd)  <br> |
+|  unsigned char | [**row\_fwd\_lanes**](#variable-row_fwd_lanes)  <br> |
 |  [**dp\_fft\_state\_t**](structdp__fft__state__t.md) \*\* | [**row\_inv**](#variable-row_inv)  <br> |
+|  unsigned char | [**row\_inv\_lanes**](#variable-row_inv_lanes)  <br> |
 |  float \_Complex \* | [**row\_ref\_spec**](#variable-row_ref_spec)  <br> |
 |  [**dp\_correlator\_search\_t**](correlator__core_8h.md#typedef-dp_correlator_search_t) \* | [**search**](#variable-search)  <br> |
 |  [**dp\_correlator\_search\_t**](correlator__core_8h.md#typedef-dp_correlator_search_t) | [**search\_rec**](#variable-search_rec)  <br> |
@@ -1108,6 +1110,23 @@ Per-worker forward row plans, length nx; worker 0's is [**fwd1d**](structdp__cor
 
 
 
+### variable row\_fwd\_lanes 
+
+```C++
+unsigned char dp_correlator_state_t::row_fwd_lanes;
+```
+
+
+
+1 when every worker's [**row\_fwd**](structdp__correlator__state__t.md#variable-row_fwd) runs groups of four in float lanes. 
+
+
+        
+
+<hr>
+
+
+
 ### variable row\_inv 
 
 ```C++
@@ -1117,6 +1136,24 @@ dp_fft_state_t** dp_correlator_state_t::row_inv;
 
 
 Per-worker inverse row plans, length nx\_out; worker 0's is [**inv1d**](structdp__correlator__state__t.md#variable-inv1d). Fast path only. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable row\_inv\_lanes 
+
+```C++
+unsigned char dp_correlator_state_t::row_inv_lanes;
+```
+
+
+
+As [**row\_fwd\_lanes**](structdp__correlator__state__t.md#variable-row_fwd_lanes), of [**row\_inv**](structdp__correlator__state__t.md#variable-row_inv). 
  
 
 

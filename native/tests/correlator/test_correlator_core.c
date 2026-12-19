@@ -1,6 +1,7 @@
 #include "../../src/correlator/correlator_map.h"
 #include "doppler/correlator/correlator_core.h"
 #include "doppler/dp_complex.h"
+#include "doppler/fft/fft_private.h"
 #include "dp_rng_test.h"
 #include "dp_state_test.h"
 #include "dp_test.h"
@@ -558,6 +559,181 @@ static int
 _close (float got, float want)
 {
   return fabsf (got - want) <= 1e-5f * fmaxf (1.0f, fabsf (want));
+}
+
+/* ── a row has one answer: #3767 ────────────────────────────────────────
+ * The fast path transforms rows four at a time where the FFT has float
+ * lanes, and there a row's last bits depend on the rows beside it. The
+ * header's promise is that the groups are counted from row 0, so nothing a
+ * caller chooses reaches a bit: not the worker count, not how a batch is
+ * cut, not which entry point makes the map.
+ *
+ * The expected bytes are built from the promise, not from the object under
+ * test: rows 4g .. 4g + 3 of an ny-row map are the map of a four-row object
+ * given those four rows alone, and each of the last ny % 4 rows that of a
+ * one-row object. Groups cut at a chunk's own first row fail it. */
+enum
+{
+  RG_MAXNY = 11,
+  RG_MAXNX = 100,
+  RG_H     = 5
+};
+
+/* The maps of H frames of ny rows, by the promise above. */
+static void
+_row_expected (const float _Complex *code, size_t nx, size_t nxo, size_t ny,
+               const float _Complex *x, size_t H, float _Complex *want)
+{
+  static float _Complex ref[4 * RG_MAXNX];
+  memset (ref, 0, sizeof ref);
+  memcpy (ref, code, nx * sizeof *code);
+  for (size_t h = 0; h < H; h++)
+    for (size_t i = 0; i < ny;)
+      {
+        const size_t           m = ny - i >= 4 ? 4 : 1;
+        dp_correlator_state_t *o
+            = dp_correlator_create_2d (ref, m, nx, 1, 1, 0, nxo, -1);
+        DP_CHECK (o != NULL);
+        DP_CHECK (dp_correlator_execute (o, x + (h * ny + i) * nx, m * nx,
+                                         want + (h * ny + i) * nxo, m * nxo,
+                                         NULL)
+                  == m * nxo);
+        dp_correlator_destroy (o);
+        i += m;
+      }
+}
+
+static void
+_test_row_groups (void)
+{
+  /* {nx, nx_out}: lanes both ways; lanes forward and pffft back; pffft
+     forward and lanes back; pffft both ways. */
+  static const size_t len[][2]  = { { 12, 12 },   { 31, 31 }, { 100, 100 },
+                                    { 100, 128 }, { 16, 20 }, { 64, 64 } };
+  const int           threads[] = { 1, 2, 3, 4, 0 }; /* 0: every core */
+  static float _Complex ref[RG_MAXNY * RG_MAXNX];
+  static float _Complex x[RG_H * RG_MAXNY * RG_MAXNX];
+  static float _Complex want[RG_H * RG_MAXNY * 128],
+      got[RG_H * RG_MAXNY * 128];
+  static float _Complex alone[RG_H * RG_MAXNY * 128];
+  int lanes = 0, moved = 0;
+
+  for (size_t li = 0; li < sizeof len / sizeof *len; li++)
+    for (size_t ny = 1; ny <= RG_MAXNY; ny++)
+      {
+        const size_t nx = len[li][0], nxo = len[li][1];
+        const size_t n = ny * nx, no = ny * nxo;
+        uint32_t     seed = 0x3767u + (uint32_t)(16 * li + ny);
+        memset (ref, 0, sizeof ref);
+        for (size_t k = 0; k < nx; k++)
+          ref[k] = _rand_cplx (&seed);
+        for (size_t k = 0; k < RG_H * n; k++)
+          x[k] = _rand_cplx (&seed);
+        _row_expected (ref, nx, nxo, ny, x, RG_H, want);
+
+        for (size_t ti = 0; ti < sizeof threads / sizeof *threads; ti++)
+          {
+            dp_correlator_state_t *c = dp_correlator_create_2d (
+                ref, ny, nx, 1, threads[ti], 0, nxo, -1);
+            DP_CHECK (c != NULL && c->fast_path);
+            DP_CHECK (c->row_fwd_lanes == dp_fft_many_has_lanes (c->fwd1d)
+                      && c->row_inv_lanes == dp_fft_many_has_lanes (c->inv1d));
+            lanes += c->row_fwd_lanes || c->row_inv_lanes;
+
+            for (size_t h = 0; h < RG_H; h++)
+              DP_CHECK (dp_correlator_execute (c, x + h * n, n, got + h * no,
+                                               no, NULL)
+                        == no);
+            DP_CHECK_MSG (memcmp (got, want, RG_H * no * sizeof *got) == 0,
+                          "execute: groups of four counted from row 0");
+
+            /* the frames as batches of every size */
+            for (size_t piece = 1; piece <= RG_H; piece++)
+              {
+                memset (got, 0, sizeof got);
+                for (size_t h = 0; h < RG_H; h += piece)
+                  {
+                    const size_t H = RG_H - h < piece ? RG_H - h : piece;
+                    DP_CHECK (dp_correlator_execute_all (c, x + h * n, H * n,
+                                                         got + h * no, H * no,
+                                                         NULL)
+                              == H * no);
+                  }
+                DP_CHECK_MSG (memcmp (got, want, RG_H * no * sizeof *got) == 0,
+                              "execute_all: one answer however it is cut");
+              }
+
+            /* one frame's coherent sum is that frame's map */
+            DP_CHECK (dp_correlator_execute_coherent (c, x, n, got, no, NULL)
+                      == no);
+            DP_CHECK_MSG (memcmp (got, want, no * sizeof *got) == 0,
+                          "coherent: the same rows");
+            dp_correlator_destroy (c);
+          }
+
+        /* the case the checks must reject: rows 0..3 made one at a time */
+        if (ny >= 4)
+          for (size_t i = 0; i < 4; i++)
+            {
+              _row_expected (ref, nx, nxo, 1, x + i * nx, 1, alone + i * nxo);
+              moved += memcmp (alone + i * nxo, want + i * nxo,
+                               nxo * sizeof *want)
+                       != 0;
+            }
+      }
+  DP_CHECK_MSG ((lanes != 0) == (moved != 0),
+                "a row differs outside its group exactly where lanes run");
+  printf ("  row groups: %d rows of %zu differ when made alone\n", moved,
+          (size_t)(sizeof len / sizeof *len) * (RG_MAXNY - 3) * 4);
+}
+
+/* The delay-Doppler map and the bank over the same stage: the same bytes
+   at every worker count, at a length with lanes and at one without. */
+static void
+_test_row_groups_dd (void)
+{
+  static const size_t nxs[]     = { 100, 64 };
+  const int           threads[] = { 1, 2, 3, 4, 0 };
+  static float _Complex x[RG_MAXNY * RG_MAXNX], one[3][RG_MAXNY * RG_MAXNX];
+  static float _Complex got[RG_MAXNY * RG_MAXNX];
+  for (size_t li = 0; li < 2; li++)
+    for (size_t ny = 1; ny <= RG_MAXNY; ny++)
+      for (size_t ti = 0; ti < sizeof threads / sizeof *threads; ti++)
+        {
+          const size_t nx = nxs[li], n = ny * nx;
+          uint32_t     seed = 0x3768u + (uint32_t)ny;
+          float _Complex code[RG_MAXNX];
+          for (size_t k = 0; k < nx; k++)
+            code[k] = _rand_cplx (&seed);
+          for (size_t k = 0; k < n; k++)
+            x[k] = _rand_cplx (&seed);
+          dp_correlator_state_t *c = dp_correlator_create_delay_doppler (
+              code, nx, ny, 1, threads[ti], 0);
+          DP_CHECK (c != NULL);
+          static float power[2][RG_MAXNY * RG_MAXNX];
+          uint32_t     at[RG_MAXNY * RG_MAXNX];
+          for (int e = 0; e < 3; e++)
+            {
+              float _Complex *d = ti ? got : one[e];
+              const size_t    r
+                  = e == 0 ? dp_correlator_execute (c, x, n, d, n, NULL)
+                    : e == 1
+                        ? dp_correlator_execute_all (c, x, n, d, n, NULL)
+                        : dp_correlator_execute_coherent (c, x, n, d, n, NULL);
+              DP_CHECK (r == n);
+              if (ti || e)
+                DP_CHECK_MSG (memcmp (d, one[0], n * sizeof *d) == 0,
+                              "delay-Doppler: one answer at any count");
+            }
+          DP_CHECK (dp_correlator_bank_power_max (c, x, n, 3, -4, 4, NULL, 0,
+                                                  power[ti != 0], at, n, NULL,
+                                                  NULL)
+                    == n);
+          DP_CHECK_MSG (memcmp (power[0], power[ti != 0], n * sizeof (float))
+                            == 0,
+                        "bank: one answer at any count");
+          dp_correlator_destroy (c);
+        }
 }
 
 /* ── the best map by its own statistic is not the max map's: #2683 ─────
@@ -2738,6 +2914,8 @@ main (void)
 
   _test_delay_doppler ();
   _test_batch ();
+  _test_row_groups ();
+  _test_row_groups_dd ();
   (void)_test_batch_ranking (); /* a REQUIRE failure is counted */
   (void)_test_bank ();
   (void)_test_bank_detect ();

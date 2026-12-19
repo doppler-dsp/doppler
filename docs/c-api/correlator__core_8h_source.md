@@ -251,8 +251,16 @@ typedef struct {
    * transforms, run over `nworkers` contiguous chunks on `pool`.  A pocketfft
    * plan keeps scratch of its own, so it cannot be shared between threads:
    * every worker owns one plan per stage, and chunk t always runs on plan t,
-   * which is what keeps the output bit-identical across thread counts. */
+   * which is what keeps the output bit-identical across thread counts.
+   * Rows transformed in float lanes run in groups of four counted from row
+   * 0, and their chunks are cut between groups, for the same reason. */
   int              nworkers;  
+  /* Two bytes in the padding after nworkers, so that no field moves and the
+   * struct keeps its size: eight bytes more shift every buffer allocated
+   * after it, which alone made delay-Doppler maps 3 to 6% slower on an
+   * x86 machine built for its own processor. */
+  unsigned char    row_fwd_lanes; 
+  unsigned char    row_inv_lanes; 
   dp_pool_t       *pool;      
   dp_fft_state_t **row_fwd;   
   dp_fft_state_t **row_inv;   

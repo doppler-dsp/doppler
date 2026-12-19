@@ -118,6 +118,37 @@ corr2d_chunk (size_t n, size_t t, int nworkers, size_t *r0, size_t *r1)
   *r1 = (t + 1) * n / (size_t)nworkers;
 }
 
+/* Rows one group of the row stage transforms together: a full group of float
+   lanes where either row transform has them, else one, so that a length with
+   nothing to gain splits as finely as it did. */
+static size_t
+corr2d_row_group (const dp_correlator_state_t *s)
+{
+  return s->row_fwd_lanes || s->row_inv_lanes ? DP_FFT_MANY_LANES : 1;
+}
+
+/* The row stage's groups are counted from row 0, whatever the worker count:
+   a row's last bits depend on the rows beside it in its group, so chunks are
+   cut between groups and a row has one answer. */
+static size_t
+corr2d_row_chunks (const dp_correlator_state_t *s)
+{
+  const size_t g = corr2d_row_group (s), ng = (s->ny + g - 1) / g;
+  return ng < (size_t)s->nworkers ? ng : (size_t)s->nworkers;
+}
+
+/* Rows [r0, r1) of chunk t of corr2d_row_chunks(): whole groups, the last
+   group short when ny is not a multiple of it. */
+static void
+corr2d_row_chunk (const dp_correlator_state_t *s, size_t t, size_t *r0,
+                  size_t *r1)
+{
+  const size_t g = corr2d_row_group (s);
+  corr2d_chunk ((s->ny + g - 1) / g, t, (int)corr2d_row_chunks (s), r0, r1);
+  *r0 *= g;
+  *r1 = *r1 * g < s->ny ? *r1 * g : s->ny;
+}
+
 /* Build the per-row machinery the single-row fast path runs on: one
  * forward/inverse plan pair per worker, the conjugated code spectrum, and
  * the pool.  nthreads == 1 is serial (no pool); <= 0 means every online
@@ -145,6 +176,15 @@ corr2d_build_fast (dp_correlator_state_t *state, const float _Complex *code,
       state->row_inv[t] = dp_fft_create (nxo, +1, 1);
       if (!state->row_fwd[t] || !state->row_inv[t])
         return -1;
+    }
+  /* A plan whose lane build was refused memory runs one at a time, so the
+     lanes are used only when every worker has them: a row may not depend on
+     which worker took it. */
+  state->row_fwd_lanes = state->row_inv_lanes = 1;
+  for (size_t t = 0; t < nw; t++)
+    {
+      state->row_fwd_lanes &= dp_fft_many_has_lanes (state->row_fwd[t]);
+      state->row_inv_lanes &= dp_fft_many_has_lanes (state->row_inv[t]);
     }
   /* Worker 0's plans are the ones every serial caller (set_ref, the tests)
      names; they are aliases, freed once through the arrays. */
@@ -852,13 +892,16 @@ dp_correlator_execute_max_out (dp_correlator_state_t *state)
   return corr2d_is_map (state) ? state->n_out : 0;
 }
 
-/* One fast-path row, on worker t's plans: forward-transform the period x
- * into w, multiply by the conjugated code spectrum and add into the
- * accumulator row a; on a dump, invert a (zero-padded into pad first when
- * nx_out > nx) into d, scale by 1/nx and clear a.  d may alias w: the
- * forward spectrum is spent once it is accumulated.  Every map the object
- * makes, from execute() or a batch, goes through here, so a batch map is
- * the same arithmetic as a dump. */
+/* A full group of rows of len through one plan, x to y. */
+static void
+corr2d_group_fft (dp_fft_state_t *f, const float _Complex *x, size_t len,
+                  float _Complex *y)
+{
+  (void)dp_fft_execute_many_cf32 (f, x, len, DP_FFT_MANY_LANES, 1,
+                                  (ptrdiff_t)len, NULL, y, 1, (ptrdiff_t)len,
+                                  DP_FFT_MANY_LANES * len);
+}
+
 /* A row's product spectrum a back to the delay domain, on worker t's
  * inverse plan: zero-padded into pad first when nx_out > nx, inverted into d,
  * scaled by 1/nx.  The one inverse every fast-path map is made with: a dump
@@ -894,6 +937,34 @@ corr2d_row (const dp_correlator_state_t *s, size_t t, const float _Complex *x,
     return;
   corr2d_row_inverse (s, t, a, pad, d);
   memset (a, 0, nx * sizeof *a);
+}
+
+/* corr2d_row_inverse() for a full group: a, pad and d are its rows, one after
+   another. */
+static void
+corr2d_group_inverse (const dp_correlator_state_t *s, size_t t,
+                      const float _Complex *a, float _Complex *pad,
+                      float _Complex *d)
+{
+  const size_t          nx = s->nx, nxo = s->nx_out;
+  const float _Complex *src = a;
+  if (!s->row_inv_lanes)
+    {
+      for (size_t r = 0; r < DP_FFT_MANY_LANES; r++)
+        corr2d_row_inverse (s, t, a + r * nx, pad ? pad + r * nxo : NULL,
+                            d + r * nxo);
+      return;
+    }
+  if (nxo != nx)
+    {
+      for (size_t r = 0; r < DP_FFT_MANY_LANES; r++)
+        dp_fft_pad_spectrum (a + r * nx, nx, pad + r * nxo, nxo);
+      src = pad;
+    }
+  corr2d_group_fft (s->row_inv[t], src, nxo, d);
+  const float inv_nx = 1.0f / (float)nx;
+  for (size_t k = 0; k < DP_FFT_MANY_LANES * nxo; k++)
+    d[k] *= inv_nx;
 }
 
 /* Does the delay-Doppler flavor run its map rows first?  Then the dump
@@ -936,8 +1007,73 @@ corr2d_dd_row (const dp_correlator_state_t *s, size_t t, size_t i,
   memset (a, 0, s->nx * sizeof *a);
 }
 
+/* A full group of rows from row i, in the float lanes: what corr2d_row() or
+   corr2d_dd_row() does to each, with x, a, w, pad and d the group's rows, one
+   after another.  Out of line for the same reason: every caller makes a map
+   with the one body. */
+CORR2D_ONE_BODY static void
+corr2d_group (const dp_correlator_state_t *s, size_t t, size_t i,
+              const float _Complex *x, float _Complex *a, float _Complex *w,
+              float _Complex *pad, float _Complex *d, int dump)
+{
+  const size_t nx = s->nx, m = DP_FFT_MANY_LANES;
+  if (s->row_fwd_lanes)
+    corr2d_group_fft (s->row_fwd[t], x, nx, w);
+  else
+    for (size_t r = 0; r < m; r++)
+      dp_fft_execute_cf32 (s->row_fwd[t], x + r * nx, nx, w + r * nx, nx);
+  for (size_t r = 0; r < m; r++)
+    for (size_t v = 0; v < nx; v++)
+      a[r * nx + v] += w[r * nx + v] * s->row_ref_spec[v];
+  if (!dump)
+    return;
+  if (!corr2d_is_dd (s))
+    corr2d_group_inverse (s, t, a, pad, d);
+  else if (corr2d_dd_fused (s))
+    {
+      const dp__dd_tile_t tile = { 0, NULL, NULL, s->dd_rows };
+      for (size_t r = 0; r < m; r++)
+        dp__dd_map_epoch1 (s->dd_map, (int)t, a + r * nx, i + r, &tile,
+                           d + r * nx);
+    }
+  else
+    return;
+  memset (a, 0, m * nx * sizeof *a);
+}
+
+/* Is row i, of a chunk ending at r1, the first of a full group? */
+static int
+corr2d_full_group (const dp_correlator_state_t *s, size_t i, size_t r1)
+{
+  return corr2d_row_group (s) > 1 && r1 - i >= DP_FFT_MANY_LANES;
+}
+
+/* Rows r0..r1-1 of one frame; r0 starts a group.  The surfaces are whole
+   ones, row 0 first; a delay-Doppler dump lands in work. */
+static void
+corr2d_rows (const dp_correlator_state_t *s, size_t t, size_t r0, size_t r1,
+             const float _Complex *x, float _Complex *acc,
+             float _Complex *work, float _Complex *pad, float _Complex *dst,
+             int dump)
+{
+  const size_t nx = s->nx, nxo = s->nx_out;
+  const int    dd = corr2d_is_dd (s);
+  size_t       i  = r0;
+  for (; corr2d_full_group (s, i, r1); i += DP_FFT_MANY_LANES)
+    corr2d_group (s, t, i, x + i * nx, acc + i * nx, work + i * nx,
+                  pad ? pad + i * nxo : NULL,
+                  dd ? work + i * nx : dst + i * nxo, dump);
+  for (; i < r1; i++)
+    if (dd)
+      corr2d_dd_row (s, t, i, x + i * nx, acc + i * nx, work + i * nx,
+                     work + i * nx, dump);
+    else
+      corr2d_row (s, t, x + i * nx, acc + i * nx, work + i * nx,
+                  pad ? pad + i * nxo : NULL, dst + i * nxo, dump);
+}
+
 /* One fast-path frame, per-row stage: chunk t runs rows r0..r1-1 through
- * corr2d_row on worker t's plans.  The accumulator, spectrum and pad
+ * corr2d_rows on worker t's plans.  The accumulator, spectrum and pad
  * surfaces are named here rather than read from the state, so execute()
  * runs the dwell's own and a batch runs its scratch.  Rows share nothing,
  * so chunks run concurrently with no synchronization. */
@@ -955,18 +1091,11 @@ typedef struct
 static void
 corr2d_rows_body (size_t t, void *ctx)
 {
-  const corr2d_rows_t   *c  = (const corr2d_rows_t *)ctx;
-  dp_correlator_state_t *s  = c->s;
-  const size_t           nx = s->nx, nxo = s->nx_out;
-  size_t                 r0, r1;
-  corr2d_chunk (s->ny, t, s->nworkers, &r0, &r1);
-  for (size_t i = r0; i < r1; i++)
-    if (corr2d_is_dd (s))
-      corr2d_dd_row (s, t, i, c->in + i * nx, c->acc + i * nx,
-                     c->work + i * nx, c->work + i * nx, c->dump);
-    else
-      corr2d_row (s, t, c->in + i * nx, c->acc + i * nx, c->work + i * nx,
-                  c->pad ? c->pad + i * nxo : NULL, c->dst + i * nxo, c->dump);
+  const corr2d_rows_t *c = (const corr2d_rows_t *)ctx;
+  size_t               r0, r1;
+  corr2d_row_chunk (c->s, t, &r0, &r1);
+  corr2d_rows (c->s, t, r0, r1, c->in, c->acc, c->work, c->pad, c->dst,
+               c->dump);
 }
 
 /* The delay-Doppler dump: the one block map (correlator_map.h) on the dwell's
@@ -1043,7 +1172,7 @@ corr2d_col_frame (const dp_correlator_state_t *s, const float _Complex *in,
  * 1/nx (NOT 1/n = ny*nx: the row-axis orthogonality sum contributes the
  * extra factor of ny that turns 1/n into 1/nx — see the derivation).
  *
- * The rows are independent, so they run as nworkers chunks on the pool
+ * The rows run as corr2d_row_chunks() chunks on the pool
  * (corr2d_rows_body); the delay-Doppler flavor then makes its map from the
  * accumulated product spectra (corr2d_dd_dump). */
 static size_t
@@ -1071,7 +1200,8 @@ corr2d_execute_fast (dp_correlator_state_t *state, const float _Complex *in,
   const int     dump = (state->count + 1 == state->dwell);
   corr2d_rows_t rows = { state,           in,  state->accum, state->work_fft,
                          state->work_pad, out, dump };
-  dp_pool_run (state->pool, (size_t)state->nworkers, corr2d_rows_body, &rows);
+  dp_pool_run (state->pool, corr2d_row_chunks (state), corr2d_rows_body,
+               &rows);
   if (!dump)
     {
       state->count++;
@@ -1374,7 +1504,7 @@ corr2d_batch_frame (dp_correlator_state_t *s, const float _Complex *x,
     }
   corr2d_rows_t rows
       = { s, x, s->bat_acc, s->bat_work, s->bat_pad, dst, dump };
-  dp_pool_run (s->pool, (size_t)s->nworkers, corr2d_rows_body, &rows);
+  dp_pool_run (s->pool, corr2d_row_chunks (s), corr2d_rows_body, &rows);
   if (dump && corr2d_is_dd (s))
     corr2d_dd_dump (s, -1, s->bat_acc, s->bat_work, s->bat_fine, dst);
 }
@@ -1394,21 +1524,15 @@ typedef struct
 static void
 corr2d_whole_body (size_t t, void *ctx)
 {
-  const corr2d_whole_t  *c  = (const corr2d_whole_t *)ctx;
-  dp_correlator_state_t *s  = c->s;
-  const size_t           nx = s->nx, nxo = s->nx_out, n = s->n;
+  const corr2d_whole_t  *c    = (const corr2d_whole_t *)ctx;
+  dp_correlator_state_t *s    = c->s;
+  const size_t           n    = s->n;
   const float _Complex  *x    = c->in + (c->h0 + t) * n;
   float _Complex        *acc  = s->bat_acc + t * n;
   float _Complex        *work = s->bat_work + t * n;
-  float _Complex *pad = s->bat_pad ? s->bat_pad + t * s->ny * nxo : NULL;
+  float _Complex *pad = s->bat_pad ? s->bat_pad + t * s->ny * s->nx_out : NULL;
   float _Complex *map = s->bat_map + t * s->n_out;
-  for (size_t i = 0; i < s->ny; i++)
-    if (corr2d_is_dd (s))
-      corr2d_dd_row (s, t, i, x + i * nx, acc + i * nx, work + i * nx,
-                     work + i * nx, 1);
-    else
-      corr2d_row (s, t, x + i * nx, acc + i * nx, work + i * nx,
-                  pad ? pad + i * nxo : NULL, map + i * nxo, 1);
+  corr2d_rows (s, t, 0, s->ny, x, acc, work, pad, map, 1);
   if (corr2d_is_dd (s))
     corr2d_dd_dump (s, (int)t, acc, work,
                     s->bat_fine ? s->bat_fine + t * corr2d_dd_work (s) : NULL,
@@ -1431,22 +1555,13 @@ typedef struct
 static void
 corr2d_coh_body (size_t t, void *ctx)
 {
-  const corr2d_coh_t    *c  = (const corr2d_coh_t *)ctx;
-  dp_correlator_state_t *s  = c->s;
-  const size_t           nx = s->nx, nxo = s->nx_out;
+  const corr2d_coh_t    *c = (const corr2d_coh_t *)ctx;
+  dp_correlator_state_t *s = c->s;
   size_t                 r0, r1;
-  corr2d_chunk (s->ny, t, s->nworkers, &r0, &r1);
+  corr2d_row_chunk (s, t, &r0, &r1);
   for (size_t h = 0; h < c->H; h++)
-    for (size_t i = r0; i < r1; i++)
-      if (corr2d_is_dd (s))
-        corr2d_dd_row (s, t, i, c->in + h * s->n + i * nx, s->bat_acc + i * nx,
-                       s->bat_work + i * nx, s->bat_work + i * nx,
-                       h + 1 == c->H);
-      else
-        corr2d_row (s, t, c->in + h * s->n + i * nx, s->bat_acc + i * nx,
-                    s->bat_work + i * nx,
-                    s->bat_pad ? s->bat_pad + i * nxo : NULL, c->dst + i * nxo,
-                    h + 1 == c->H);
+    corr2d_rows (s, t, r0, r1, c->in + h * s->n, s->bat_acc, s->bat_work,
+                 s->bat_pad, c->dst, h + 1 == c->H);
 }
 
 /* The one batch loop.  coherent = 0 makes every frame's map and folds each
@@ -1465,7 +1580,7 @@ corr2d_batch (dp_correlator_state_t *s, const float _Complex *in, size_t n_in,
   if (coherent && split)
     {
       corr2d_coh_t c = { s, in, H, s->bat_map };
-      dp_pool_run (s->pool, nw, corr2d_coh_body, &c);
+      dp_pool_run (s->pool, corr2d_row_chunks (s), corr2d_coh_body, &c);
       if (corr2d_is_dd (s))
         corr2d_dd_dump (s, -1, s->bat_acc, s->bat_work, s->bat_fine,
                         s->bat_map);
@@ -1960,9 +2075,11 @@ corr2d_bank_alloc (const dp_correlator_state_t *s, const corr2d_bank_t *b,
       for (size_t q = 0; q < s->nx; q++)
         m->wt[q] = s->row_ref_spec[q] / (float)s->nx;
     }
-  m->prod = dp_xmallocn (dp_size_mul_sat (nw, s->nx), sizeof *m->prod);
+  /* One group of rows per worker. */
+  const size_t ng = dp_size_mul_sat (nw, corr2d_row_group (s));
+  m->prod         = dp_xmallocn (dp_size_mul_sat (ng, s->nx), sizeof *m->prod);
   if (s->nx_out != s->nx)
-    m->pad = dp_xmallocn (dp_size_mul_sat (nw, s->nx_out), sizeof *m->pad);
+    m->pad = dp_xmallocn (dp_size_mul_sat (ng, s->nx_out), sizeof *m->pad);
   m->surf = dp_xmallocn (dp_size_mul_sat (s->ny, s->nx_out), sizeof *m->surf);
   if (!(s->fast_path && s->col_out < 0))
     {
@@ -1994,30 +2111,46 @@ typedef struct
   float _Complex              *prod;  /**< per-worker mix scratch       */
 } corr2d_bank_fwd_t;
 
+/* One period x times a carrier's within-period phase. */
+static void
+corr2d_bank_mix (const float _Complex *x, const float _Complex *phase,
+                 size_t nx, float _Complex *y)
+{
+  for (size_t p = 0; p < nx; p++)
+    y[p] = x[p] * phase[p];
+}
+
 static void
 corr2d_bank_fwd_body (size_t t, void *ctx)
 {
-  const corr2d_bank_fwd_t *c  = (const corr2d_bank_fwd_t *)ctx;
-  const size_t             nx = c->s->nx;
-  float _Complex          *y  = c->prod + t * nx;
-  size_t                   r0, r1;
-  corr2d_chunk (c->s->ny, t, c->s->nworkers, &r0, &r1);
-  for (size_t i = r0; i < r1; i++)
+  const corr2d_bank_fwd_t     *c  = (const corr2d_bank_fwd_t *)ctx;
+  const dp_correlator_state_t *s  = c->s;
+  const size_t                 nx = s->nx;
+  float _Complex              *y  = c->prod + t * corr2d_row_group (s) * nx;
+  size_t                       r0, r1, m;
+  corr2d_row_chunk (s, t, &r0, &r1);
+  for (size_t i = r0; i < r1; i += m)
     {
       const float _Complex *src = c->x + i * nx;
+      m = corr2d_full_group (s, i, r1) ? DP_FFT_MANY_LANES : 1;
       if (c->phase)
         {
-          for (size_t p = 0; p < nx; p++)
-            y[p] = src[p] * c->phase[p];
+          for (size_t r = 0; r < m; r++)
+            corr2d_bank_mix (src + r * nx, c->phase, nx, y + r * nx);
           src = y;
         }
-      dp_fft_execute_cf32 (c->s->row_fwd[t], src, nx, c->spec + i * nx, nx);
+      if (m > 1 && s->row_fwd_lanes)
+        corr2d_group_fft (s->row_fwd[t], src, nx, c->spec + i * nx);
+      else
+        for (size_t r = 0; r < m; r++)
+          dp_fft_execute_cf32 (s->row_fwd[t], src + r * nx, nx,
+                               c->spec + (i + r) * nx, nx);
     }
 }
 
 /* One carrier's rows: chunk t rolls each row spectrum by k whole bins,
    multiplies by the conjugated code spectrum and inverts it (the dump's own
-   inverse, corr2d_row_inverse) into the surface. */
+   inverse, corr2d_row_inverse or its group) into the surface. */
 typedef struct
 {
   const dp_correlator_state_t *s;
@@ -2027,26 +2160,40 @@ typedef struct
   float _Complex              *dst; /**< ny x nx_out                  */
 } corr2d_bank_rows_t;
 
+/* One row spectrum w rolled by k whole bins, times the conjugated code
+   spectrum: DFT{x e^{-j 2 pi k n / nx}}[q] = X[(q + k) mod nx], so a
+   correction of k bins reads the spectrum k bins up. */
+static void
+corr2d_bank_roll (const dp_correlator_state_t *s, const float _Complex *w,
+                  size_t k, float _Complex *a)
+{
+  const size_t nx = s->nx;
+  for (size_t q = 0; q < nx - k; q++)
+    a[q] = w[q + k] * s->row_ref_spec[q];
+  for (size_t q = nx - k; q < nx; q++)
+    a[q] = w[q + k - nx] * s->row_ref_spec[q];
+}
+
 static void
 corr2d_bank_rows_body (size_t t, void *ctx)
 {
   const corr2d_bank_rows_t    *c  = (const corr2d_bank_rows_t *)ctx;
   const dp_correlator_state_t *s  = c->s;
-  const size_t                 nx = s->nx, nxo = s->nx_out, k = c->k;
-  float _Complex              *a   = c->m->prod + t * nx;
-  float _Complex              *pad = c->m->pad ? c->m->pad + t * nxo : NULL;
-  size_t                       r0, r1;
-  corr2d_chunk (s->ny, t, s->nworkers, &r0, &r1);
-  for (size_t i = r0; i < r1; i++)
+  const size_t                 nx = s->nx, nxo = s->nx_out;
+  const size_t                 g = corr2d_row_group (s);
+  float _Complex              *a = c->m->prod + t * g * nx;
+  float _Complex *pad            = c->m->pad ? c->m->pad + t * g * nxo : NULL;
+  size_t          r0, r1, m;
+  corr2d_row_chunk (s, t, &r0, &r1);
+  for (size_t i = r0; i < r1; i += m)
     {
-      /* DFT{x e^{-j 2 pi k n / nx}}[q] = X[(q + k) mod nx]: a correction of
-         k bins reads the spectrum k bins up. */
-      const float _Complex *w = c->spec + i * nx;
-      for (size_t q = 0; q < nx - k; q++)
-        a[q] = w[q + k] * s->row_ref_spec[q];
-      for (size_t q = nx - k; q < nx; q++)
-        a[q] = w[q + k - nx] * s->row_ref_spec[q];
-      corr2d_row_inverse (s, t, a, pad, c->dst + i * nxo);
+      m = corr2d_full_group (s, i, r1) ? DP_FFT_MANY_LANES : 1;
+      for (size_t r = 0; r < m; r++)
+        corr2d_bank_roll (s, c->spec + (i + r) * nx, c->k, a + r * nx);
+      if (m > 1)
+        corr2d_group_inverse (s, t, a, pad, c->dst + i * nxo);
+      else
+        corr2d_row_inverse (s, t, a, pad, c->dst + i * nxo);
     }
 }
 
@@ -2059,7 +2206,7 @@ static void
 corr2d_bank_stage (const dp_correlator_state_t *s,
                    void (*body) (size_t, void *), void *ctx)
 {
-  for (size_t t = 0; t < (size_t)s->nworkers; t++)
+  for (size_t t = 0; t < corr2d_row_chunks (s); t++)
     body (t, ctx);
 }
 

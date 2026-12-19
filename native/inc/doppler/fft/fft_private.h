@@ -1,13 +1,16 @@
 /**
  * @file fft_private.h
- * @brief dp_fft_execute_many_cf32()/_cf64()'s gather width, shared with
- *        the correlator's column stages.
+ * @brief dp_fft_execute_many_cf32()/_cf64()'s gather width and its float
+ *        lanes, shared with the correlator's row and column stages.
  *
  * Not part of the public API.  The FFT's batched path, the correlator,
  * and their tests and benches include it (docs/design/fft-many.md).
  */
 #ifndef DP_FFT_PRIVATE_H
 #define DP_FFT_PRIVATE_H
+
+#include "doppler/fft/fft_core.h"
+#include "doppler/pocketfft/pocketfft_private.h"
 
 /** CF32 sequences dp_fft_execute_many_cf32() gathers side by side (CF64:
  *  half as many), and the column count the correlator's slow-time and 2-D
@@ -25,5 +28,25 @@
  *  it by bytes instead cost 1.8x at n = 16384 and 2.9x at n = 65536 in
  *  the same rows. */
 #define DP_FFT_MANY_GATHER 16
+
+/** CF32 sequences one group of float lanes transforms together. */
+#define DP_FFT_MANY_LANES 4
+
+/**
+ * @brief Does dp_fft_execute_many_cf32() run this plan in float lanes?
+ *
+ * Where it does, a sequence's last bits depend on whether its group of
+ * DP_FFT_MANY_LANES was full; where it does not, a sequence is the same
+ * bytes alone or in any batch.  A caller that promises one answer per
+ * sequence fixes the groups itself.
+ *
+ * @param state Allocated FFT engine (non-NULL).
+ * @return 1 if groups of four run in lanes, else 0.
+ */
+static inline int
+dp_fft_many_has_lanes (const dp_fft_state_t *state)
+{
+  return dp_pocketfft_has_lanes (state->plan_f32);
+}
 
 #endif /* DP_FFT_PRIVATE_H */

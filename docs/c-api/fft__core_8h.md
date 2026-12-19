@@ -11,6 +11,7 @@
 _Per-instance 1-D FFT using pocketfft directly._ [More...](#detailed-description)
 
 * `#include "doppler/clib_common.h"`
+* `#include "doppler/dp_parallel.h"`
 * `#include "doppler/pocketfft/pocketfft.h"`
 
 
@@ -31,9 +32,14 @@ _Per-instance 1-D FFT using pocketfft directly._ [More...](#detailed-description
 
 | Type | Name |
 | ---: | :--- |
-| struct | [**dp\_fft\_state\_t**](structdp__fft__state__t.md) <br>_FFT engine state: two fixed-length pocketfft plans (CF64, CF32) plus a lazily allocated truncation scratch._  |
+| struct | [**dp\_fft\_state**](structdp__fft__state.md) <br>_FFT engine state: two fixed-length pocketfft plans (CF64, CF32) plus a lazily allocated truncation scratch._  |
 
 
+## Public Types
+
+| Type | Name |
+| ---: | :--- |
+| typedef struct [**dp\_fft\_state**](structdp__fft__state.md) | [**dp\_fft\_state\_t**](#typedef-dp_fft_state_t)  <br>_FFT engine state: two fixed-length pocketfft plans (CF64, CF32) plus a lazily allocated truncation scratch._  |
 
 
 
@@ -58,24 +64,24 @@ _Per-instance 1-D FFT using pocketfft directly._ [More...](#detailed-description
 
 | Type | Name |
 | ---: | :--- |
-|  [**dp\_fft\_state\_t**](structdp__fft__state__t.md) \* | [**dp\_fft\_create**](#function-dp_fft_create) (size\_t n, int sign, int nthreads) <br>_Allocate a reusable 1-D FFT engine for a fixed length and sign. Two pocketfft plans are created at construction time — one for CF64 and one for CF32 — so execute calls carry no plan-setup overhead. The same instance may be called repeatedly for independent input vectors of the same length._ `nthreads` _is accepted for API parity but is ignored; pocketfft plans are single-threaded. Threads: the execute calls release the Python GIL, so independent instances run in parallel from Python threads. One instance is NOT safe to share between threads: two concurrent calls on it race on its plan and scratch. Use one instance per thread (just-makeit#3073 tracks refusing a concurrent call instead)._ |
-|  void | [**dp\_fft\_destroy**](#function-dp_fft_destroy) ([**dp\_fft\_state\_t**](structdp__fft__state__t.md) \* state) <br>_Destroy and free an fft instance._  |
-|  size\_t | [**dp\_fft\_execute\_cf32**](#function-dp_fft_execute_cf32) ([**dp\_fft\_state\_t**](structdp__fft__state__t.md) \* state, const float \_Complex \* in, size\_t n\_in, float \_Complex \* out, size\_t max\_out) <br>_Compute an out-of-place 1-D DFT on a single-precision complex input. Identical to_ [_**dp\_fft\_execute\_cf64()**_](fft__core_8h.md#function-dp_fft_execute_cf64) _but operates on float \_Complex (CF32) buffers, halving memory bandwidth relative to the double-precision variant. Output is unnormalised;_`in` _and_`out` _must not alias._ |
-|  size\_t | [**dp\_fft\_execute\_cf32\_max\_out**](#function-dp_fft_execute_cf32_max_out) ([**dp\_fft\_state\_t**](structdp__fft__state__t.md) \* state) <br>_Output capacity for_ [_**dp\_fft\_execute\_cf32()**_](fft__core_8h.md#function-dp_fft_execute_cf32) _._ |
-|  size\_t | [**dp\_fft\_execute\_cf64**](#function-dp_fft_execute_cf64) ([**dp\_fft\_state\_t**](structdp__fft__state__t.md) \* state, const double \_Complex \* in, size\_t n\_in, double \_Complex \* out, size\_t max\_out) <br>_Compute an out-of-place 1-D DFT on a double-precision complex input. The output is written to a fresh caller-supplied buffer;_ `in` _and_`out` _must not alias. The transform is unnormalised: the inverse DFT (sign=+1) does NOT divide by n. Both buffers must be exactly state-&gt;n elements long._ |
-|  size\_t | [**dp\_fft\_execute\_cf64\_max\_out**](#function-dp_fft_execute_cf64_max_out) ([**dp\_fft\_state\_t**](structdp__fft__state__t.md) \* state) <br>_Output capacity for_ [_**dp\_fft\_execute\_cf64()**_](fft__core_8h.md#function-dp_fft_execute_cf64) _._ |
-|  size\_t | [**dp\_fft\_execute\_ci16**](#function-dp_fft_execute_ci16) ([**dp\_fft\_state\_t**](structdp__fft__state__t.md) \* state, const int16\_t \* in, size\_t n\_in, float \_Complex \* out) <br>_Compute an out-of-place 1-D DFT directly on integer IQ (ci16)._ `in` _is interleaved int16 I/Q (2 ints per complex sample, length 2\*n); the result is float \_Complex (CF32). The int-&gt;float scale (v/32768, full-scale ±1.0, matching the cvt module) is folded into the transform's input read, so this is a single fused pass — faster than a separate i16\_to\_f32 conversion followed by_[_**dp\_fft\_execute\_cf32()**_](fft__core_8h.md#function-dp_fft_execute_cf32) _. Output is unnormalised._ |
-|  size\_t | [**dp\_fft\_execute\_ci16\_max\_out**](#function-dp_fft_execute_ci16_max_out) ([**dp\_fft\_state\_t**](structdp__fft__state__t.md) \* state) <br>_Output capacity for_ [_**dp\_fft\_execute\_ci16()**_](fft__core_8h.md#function-dp_fft_execute_ci16) _._ |
-|  size\_t | [**dp\_fft\_execute\_ci8**](#function-dp_fft_execute_ci8) ([**dp\_fft\_state\_t**](structdp__fft__state__t.md) \* state, const int8\_t \* in, size\_t n\_in, float \_Complex \* out) <br>_Compute an out-of-place 1-D DFT directly on integer IQ (ci8). As_ [_**dp\_fft\_execute\_ci16()**_](fft__core_8h.md#function-dp_fft_execute_ci16) _but_`in` _is interleaved int8 I/Q (scale v/128)._ |
-|  size\_t | [**dp\_fft\_execute\_ci8\_max\_out**](#function-dp_fft_execute_ci8_max_out) ([**dp\_fft\_state\_t**](structdp__fft__state__t.md) \* state) <br>_Output capacity for_ [_**dp\_fft\_execute\_ci8()**_](fft__core_8h.md#function-dp_fft_execute_ci8) _._ |
-|  size\_t | [**dp\_fft\_execute\_inplace\_cf32**](#function-dp_fft_execute_inplace_cf32) ([**dp\_fft\_state\_t**](structdp__fft__state__t.md) \* state, const float \_Complex \* in, size\_t n\_in, float \_Complex \* out, size\_t max\_out) <br>_Copy_ `in` _into_`out` _, then transform_`out` _in-place (CF32). Single-precision variant of_[_**dp\_fft\_execute\_inplace\_cf64()**_](fft__core_8h.md#function-dp_fft_execute_inplace_cf64) _. Copies state-&gt;n CF32 samples from_`in` _to_`out` _, then transforms_`out` _with the CF32 pocketfft plan._`in` _is left unmodified._ |
-|  size\_t | [**dp\_fft\_execute\_inplace\_cf32\_max\_out**](#function-dp_fft_execute_inplace_cf32_max_out) ([**dp\_fft\_state\_t**](structdp__fft__state__t.md) \* state) <br>_Output capacity for_ [_**dp\_fft\_execute\_inplace\_cf32()**_](fft__core_8h.md#function-dp_fft_execute_inplace_cf32) _._ |
-|  size\_t | [**dp\_fft\_execute\_inplace\_cf64**](#function-dp_fft_execute_inplace_cf64) ([**dp\_fft\_state\_t**](structdp__fft__state__t.md) \* state, const double \_Complex \* in, size\_t n\_in, double \_Complex \* out, size\_t max\_out) <br>_Copy_ `in` _into_`out` _, then transform_`out` _in-place (CF64). The copy step lets callers preserve their input while keeping the output buffer hot in cache. Semantically identical to_[_**dp\_fft\_execute\_cf64()**_](fft__core_8h.md#function-dp_fft_execute_cf64) _for separate_`in` _/_`out` _pointers; use this variant when the caller already owns_`out` _and wants the result there without a second allocation._ |
-|  size\_t | [**dp\_fft\_execute\_inplace\_cf64\_max\_out**](#function-dp_fft_execute_inplace_cf64_max_out) ([**dp\_fft\_state\_t**](structdp__fft__state__t.md) \* state) <br>_Output capacity for_ [_**dp\_fft\_execute\_inplace\_cf64()**_](fft__core_8h.md#function-dp_fft_execute_inplace_cf64) _._ |
-|  size\_t | [**dp\_fft\_execute\_many\_cf32**](#function-dp_fft_execute_many_cf32) ([**dp\_fft\_state\_t**](structdp__fft__state__t.md) \* state, const float \_Complex \* in, size\_t len, size\_t count, ptrdiff\_t in\_stride, ptrdiff\_t in\_dist, const float \_Complex \* w, float \_Complex \* out, ptrdiff\_t out\_stride, ptrdiff\_t out\_dist, size\_t max\_out) <br>_Transform many sequences, each zero-padded to n, at any strides._  |
-|  size\_t | [**dp\_fft\_execute\_many\_cf64**](#function-dp_fft_execute_many_cf64) ([**dp\_fft\_state\_t**](structdp__fft__state__t.md) \* state, const double \_Complex \* in, size\_t len, size\_t count, ptrdiff\_t in\_stride, ptrdiff\_t in\_dist, const double \_Complex \* w, double \_Complex \* out, ptrdiff\_t out\_stride, ptrdiff\_t out\_dist, size\_t max\_out) <br>_Double-precision_ [_**dp\_fft\_execute\_many\_cf32()**_](fft__core_8h.md#function-dp_fft_execute_many_cf32) _: many sequences, zero-padded to n, at any strides, with the CF64 plan._ |
+|  [**dp\_fft\_state\_t**](fft__core_8h.md#typedef-dp_fft_state_t) \* | [**dp\_fft\_create**](#function-dp_fft_create) (size\_t n, int sign, int nthreads) <br>_Allocate a reusable 1-D FFT engine for a fixed length and sign. Two pocketfft plans are created at construction time — one for CF64 and one for CF32 — so execute calls carry no plan-setup overhead. The same instance may be called repeatedly for independent input vectors of the same length._  |
+|  void | [**dp\_fft\_destroy**](#function-dp_fft_destroy) ([**dp\_fft\_state\_t**](fft__core_8h.md#typedef-dp_fft_state_t) \* state) <br>_Destroy and free an fft instance._  |
+|  size\_t | [**dp\_fft\_execute\_cf32**](#function-dp_fft_execute_cf32) ([**dp\_fft\_state\_t**](fft__core_8h.md#typedef-dp_fft_state_t) \* state, const float \_Complex \* in, size\_t n\_in, float \_Complex \* out, size\_t max\_out) <br>_Compute an out-of-place 1-D DFT on a single-precision complex input. Identical to_ [_**dp\_fft\_execute\_cf64()**_](fft__core_8h.md#function-dp_fft_execute_cf64) _but operates on float \_Complex (CF32) buffers, halving memory bandwidth relative to the double-precision variant. Output is unnormalised;_`in` _and_`out` _must not alias._ |
+|  size\_t | [**dp\_fft\_execute\_cf32\_max\_out**](#function-dp_fft_execute_cf32_max_out) ([**dp\_fft\_state\_t**](fft__core_8h.md#typedef-dp_fft_state_t) \* state) <br>_Output capacity for_ [_**dp\_fft\_execute\_cf32()**_](fft__core_8h.md#function-dp_fft_execute_cf32) _._ |
+|  size\_t | [**dp\_fft\_execute\_cf64**](#function-dp_fft_execute_cf64) ([**dp\_fft\_state\_t**](fft__core_8h.md#typedef-dp_fft_state_t) \* state, const double \_Complex \* in, size\_t n\_in, double \_Complex \* out, size\_t max\_out) <br>_Compute an out-of-place 1-D DFT on a double-precision complex input. The output is written to a fresh caller-supplied buffer;_ `in` _and_`out` _must not alias. The transform is unnormalised: the inverse DFT (sign=+1) does NOT divide by n. Both buffers must be exactly state-&gt;n elements long._ |
+|  size\_t | [**dp\_fft\_execute\_cf64\_max\_out**](#function-dp_fft_execute_cf64_max_out) ([**dp\_fft\_state\_t**](fft__core_8h.md#typedef-dp_fft_state_t) \* state) <br>_Output capacity for_ [_**dp\_fft\_execute\_cf64()**_](fft__core_8h.md#function-dp_fft_execute_cf64) _._ |
+|  size\_t | [**dp\_fft\_execute\_ci16**](#function-dp_fft_execute_ci16) ([**dp\_fft\_state\_t**](fft__core_8h.md#typedef-dp_fft_state_t) \* state, const int16\_t \* in, size\_t n\_in, float \_Complex \* out) <br>_Compute an out-of-place 1-D DFT directly on integer IQ (ci16)._ `in` _is interleaved int16 I/Q (2 ints per complex sample, length 2\*n); the result is float \_Complex (CF32). The int-&gt;float scale (v/32768, full-scale ±1.0, matching the cvt module) is folded into the transform's input read, so this is a single fused pass — faster than a separate i16\_to\_f32 conversion followed by_[_**dp\_fft\_execute\_cf32()**_](fft__core_8h.md#function-dp_fft_execute_cf32) _. Output is unnormalised._ |
+|  size\_t | [**dp\_fft\_execute\_ci16\_max\_out**](#function-dp_fft_execute_ci16_max_out) ([**dp\_fft\_state\_t**](fft__core_8h.md#typedef-dp_fft_state_t) \* state) <br>_Output capacity for_ [_**dp\_fft\_execute\_ci16()**_](fft__core_8h.md#function-dp_fft_execute_ci16) _._ |
+|  size\_t | [**dp\_fft\_execute\_ci8**](#function-dp_fft_execute_ci8) ([**dp\_fft\_state\_t**](fft__core_8h.md#typedef-dp_fft_state_t) \* state, const int8\_t \* in, size\_t n\_in, float \_Complex \* out) <br>_Compute an out-of-place 1-D DFT directly on integer IQ (ci8). As_ [_**dp\_fft\_execute\_ci16()**_](fft__core_8h.md#function-dp_fft_execute_ci16) _but_`in` _is interleaved int8 I/Q (scale v/128)._ |
+|  size\_t | [**dp\_fft\_execute\_ci8\_max\_out**](#function-dp_fft_execute_ci8_max_out) ([**dp\_fft\_state\_t**](fft__core_8h.md#typedef-dp_fft_state_t) \* state) <br>_Output capacity for_ [_**dp\_fft\_execute\_ci8()**_](fft__core_8h.md#function-dp_fft_execute_ci8) _._ |
+|  size\_t | [**dp\_fft\_execute\_inplace\_cf32**](#function-dp_fft_execute_inplace_cf32) ([**dp\_fft\_state\_t**](fft__core_8h.md#typedef-dp_fft_state_t) \* state, const float \_Complex \* in, size\_t n\_in, float \_Complex \* out, size\_t max\_out) <br>_Copy_ `in` _into_`out` _, then transform_`out` _in-place (CF32). Single-precision variant of_[_**dp\_fft\_execute\_inplace\_cf64()**_](fft__core_8h.md#function-dp_fft_execute_inplace_cf64) _. Copies state-&gt;n CF32 samples from_`in` _to_`out` _, then transforms_`out` _with the CF32 pocketfft plan._`in` _is left unmodified._ |
+|  size\_t | [**dp\_fft\_execute\_inplace\_cf32\_max\_out**](#function-dp_fft_execute_inplace_cf32_max_out) ([**dp\_fft\_state\_t**](fft__core_8h.md#typedef-dp_fft_state_t) \* state) <br>_Output capacity for_ [_**dp\_fft\_execute\_inplace\_cf32()**_](fft__core_8h.md#function-dp_fft_execute_inplace_cf32) _._ |
+|  size\_t | [**dp\_fft\_execute\_inplace\_cf64**](#function-dp_fft_execute_inplace_cf64) ([**dp\_fft\_state\_t**](fft__core_8h.md#typedef-dp_fft_state_t) \* state, const double \_Complex \* in, size\_t n\_in, double \_Complex \* out, size\_t max\_out) <br>_Copy_ `in` _into_`out` _, then transform_`out` _in-place (CF64). The copy step lets callers preserve their input while keeping the output buffer hot in cache. Semantically identical to_[_**dp\_fft\_execute\_cf64()**_](fft__core_8h.md#function-dp_fft_execute_cf64) _for separate_`in` _/_`out` _pointers; use this variant when the caller already owns_`out` _and wants the result there without a second allocation._ |
+|  size\_t | [**dp\_fft\_execute\_inplace\_cf64\_max\_out**](#function-dp_fft_execute_inplace_cf64_max_out) ([**dp\_fft\_state\_t**](fft__core_8h.md#typedef-dp_fft_state_t) \* state) <br>_Output capacity for_ [_**dp\_fft\_execute\_inplace\_cf64()**_](fft__core_8h.md#function-dp_fft_execute_inplace_cf64) _._ |
+|  size\_t | [**dp\_fft\_execute\_many\_cf32**](#function-dp_fft_execute_many_cf32) ([**dp\_fft\_state\_t**](fft__core_8h.md#typedef-dp_fft_state_t) \* state, const float \_Complex \* in, size\_t len, size\_t count, ptrdiff\_t in\_stride, ptrdiff\_t in\_dist, const float \_Complex \* w, float \_Complex \* out, ptrdiff\_t out\_stride, ptrdiff\_t out\_dist, size\_t max\_out) <br>_Transform many sequences, each zero-padded to n, at any strides._  |
+|  size\_t | [**dp\_fft\_execute\_many\_cf64**](#function-dp_fft_execute_many_cf64) ([**dp\_fft\_state\_t**](fft__core_8h.md#typedef-dp_fft_state_t) \* state, const double \_Complex \* in, size\_t len, size\_t count, ptrdiff\_t in\_stride, ptrdiff\_t in\_dist, const double \_Complex \* w, double \_Complex \* out, ptrdiff\_t out\_stride, ptrdiff\_t out\_dist, size\_t max\_out) <br>_Double-precision_ [_**dp\_fft\_execute\_many\_cf32()**_](fft__core_8h.md#function-dp_fft_execute_many_cf32) _: many sequences, zero-padded to n, at any strides, with the CF64 plan._ |
 |  void | [**dp\_fft\_pad\_spectrum**](#function-dp_fft_pad_spectrum) (const float \_Complex \* p, size\_t n, float \_Complex \* q, size\_t m) <br>_Zero-pad a spectrum from_ `n` _bins to_`m` _&gt;=_`n` _, so that its inverse transform interpolates the length-_`n` _sequence._ |
-|  void | [**dp\_fft\_reset**](#function-dp_fft_reset) ([**dp\_fft\_state\_t**](structdp__fft__state__t.md) \* state) <br>_No-op reset: an FFT keeps no running state between calls._  |
+|  void | [**dp\_fft\_reset**](#function-dp_fft_reset) ([**dp\_fft\_state\_t**](fft__core_8h.md#typedef-dp_fft_state_t) \* state) <br>_No-op reset: an FFT keeps no running state between calls._  |
 |  size\_t | [**dp\_fft\_smooth\_floor**](#function-dp_fft_smooth_floor) (size\_t n) <br>_The largest 7-smooth length at most_ `n:` _the longest transform no longer than_`n` _whose only prime factors are 2, 3, 5 and 7._ |
 
 
@@ -108,7 +114,7 @@ _Per-instance 1-D FFT using pocketfft directly._ [More...](#detailed-description
 ## Detailed Description
 
 
-Holds two pocketfft plans — one for CF64, one for CF32 — allocated at create time for the requested transform length and sign. nthreads is accepted for API compatibility but ignored; pocketfft is single-threaded.
+Holds two pocketfft plans — one for CF64, one for CF32 — allocated at create time for the requested transform length and sign. One transform runs on one thread; [**dp\_fft\_execute\_many\_cf32()**](fft__core_8h.md#function-dp_fft_execute_many_cf32) / \_cf64() split a batch of sequences across up to nthreads workers (see [**dp\_fft\_create()**](fft__core_8h.md#function-dp_fft_create)).
 
 
 Lifecycle: 
@@ -123,6 +129,26 @@ dp_fft_destroy(fft);
 
 
     
+## Public Types Documentation
+
+
+
+
+### typedef dp\_fft\_state\_t 
+
+_FFT engine state: two fixed-length pocketfft plans (CF64, CF32) plus a lazily allocated truncation scratch._ 
+```C++
+typedef struct dp_fft_state dp_fft_state_t;
+```
+
+
+
+Every field but `work_trunc` and the `many_` scratch is config set at [**dp\_fft\_create()**](fft__core_8h.md#function-dp_fft_create); the scratch is allocated by the first call that needs it and holds nothing between calls. Allocate with [**dp\_fft\_create()**](fft__core_8h.md#function-dp_fft_create). 
+
+
+        
+
+<hr>
 ## Public Functions Documentation
 
 
@@ -130,7 +156,7 @@ dp_fft_destroy(fft);
 
 ### function dp\_fft\_create 
 
-_Allocate a reusable 1-D FFT engine for a fixed length and sign. Two pocketfft plans are created at construction time — one for CF64 and one for CF32 — so execute calls carry no plan-setup overhead. The same instance may be called repeatedly for independent input vectors of the same length._ `nthreads` _is accepted for API parity but is ignored; pocketfft plans are single-threaded. Threads: the execute calls release the Python GIL, so independent instances run in parallel from Python threads. One instance is NOT safe to share between threads: two concurrent calls on it race on its plan and scratch. Use one instance per thread (just-makeit#3073 tracks refusing a concurrent call instead)._
+_Allocate a reusable 1-D FFT engine for a fixed length and sign. Two pocketfft plans are created at construction time — one for CF64 and one for CF32 — so execute calls carry no plan-setup overhead. The same instance may be called repeatedly for independent input vectors of the same length._ 
 ```C++
 dp_fft_state_t * dp_fft_create (
     size_t n,
@@ -141,6 +167,12 @@ dp_fft_state_t * dp_fft_create (
 
 
 
+`nthreads` workers split [**dp\_fft\_execute\_many\_cf32()**](fft__core_8h.md#function-dp_fft_execute_many_cf32) / \_cf64()'s batch between them, whole sequences each; one transform always runs on one thread, so nthreads changes nothing for a single execute. The split is by sequence and every sequence takes the path (float lanes or one at a time) it takes with one worker, so the output is byte-identical for every nthreads. A batch too small to repay the hand-off ([**fft\_private.h**](fft__private_8h.md), DP\_FFT\_MANY\_SPLIT\_WORK) runs on the caller. The helpers are created here, once, and park between calls.
+
+
+Threads: the execute calls release the Python GIL, so independent instances run in parallel from Python threads. Each instance brings its own `nthreads` workers, so N instances called at once run up to N \* nthreads threads. One instance is NOT safe to share between threads: two concurrent calls on it race on its plans, scratch and workers. Use one instance per thread (just-makeit#3073 tracks refusing a concurrent call instead).
+
+
 
 
 **Parameters:**
@@ -148,7 +180,7 @@ dp_fft_state_t * dp_fft_create (
 
 * `n` Transform length in samples (power of two recommended). 
 * `sign` -1 for the forward DFT, +1 for the inverse DFT. 
-* `nthreads` Accepted for API compatibility; ignored. 
+* `nthreads` Workers for a batched call, the caller included: 1 (the default) is serial, &lt;= 0 every usable processor. A worker whose plans cannot be built is dropped, never a failed create; `threads` says how many there are. 
 
 
 
@@ -159,8 +191,8 @@ Heap-allocated state, or NULL when `n` is 0 or an allocation fails. `sign` is no
 >>> from doppler.spectral import FFT
 >>> import numpy as np
 >>> fft = FFT(n=4, sign=-1, nthreads=1)
->>> fft.n, fft.sign
-(4, -1)
+>>> fft.n, fft.sign, fft.threads
+(4, -1, 1)
 >>> x = np.array([1, 0, 0, 0], dtype=np.complex64)
 >>> fft.execute_cf32(x).tolist()
 [(1+0j), (1+0j), (1+0j), (1+0j)]
@@ -737,7 +769,7 @@ size_t dp_fft_execute_many_cf32 (
 Runs `count` 1-D transforms of length state-&gt;n in one call. Sequence k (k &lt; count) is the `len` samples at `in[k * in_dist + j * in_stride]` (j &lt; len), each multiplied by `w[j]` when `w` is non-NULL, followed by n - len zeros. Its n bins are written to `out[k * out_dist + b * out_stride]` (b &lt; n). Strides and distances are in ELEMENTS and may be negative, so rows (`in_stride` 1, `in_dist` row length), columns (`in_stride` row length, `in_dist` 1), a slice of either, and a reversed view are all one call with no copy.
 
 
-Accuracy, not bits: each bin is within B(n) u sum\_j \|x\_j w\_j\| of the exact DFT of the sequence weighted exactly and padded, u the unit roundoff (2^-24 for CF32, 2^-53 for CF64). Factor n as pocketfft does  fours first, then at most one two, then odd primes  and B(n) = 6 + sum over the factors p of b(p), with b(4) = 10, b(2) = 8 and b(p) = p + 13 for an odd p: B(1024) = 56, B(2046) = 98, B(800) = 70. For an n whose prime factors are all at most 47, B(n) &lt;= 11 log2(n) + 6. B is a guarantee, not an estimate: it is derived for the worst input (docs/design/fft-many-simd.md), and what is typically measured is 1 to 4 u sum\_j \|x\_j w\_j\| at every length test\_fft\_core.c sweeps, 14 to 1400 times less (it prints each length's worst beside its B). To choose between CF32 and CF64, compare those typical figures in each type's u. The same bound holds for [**dp\_fft\_execute\_cf32()**](fft__core_8h.md#function-dp_fft_execute_cf32) and \_cf64() on the one sequence, on every path a length takes. The last bits of a bin differ between batch sizes, platforms and releases: at a length pffft does not take (2046, 90; not a multiple of 16 with no prime factor above 5), a CF32 call runs groups of four sequences in float lanes, about twice as fast, where the compiler has the GCC/Clang vector extension, and the rest one at a time.
+Accuracy, not bits: each bin is within B(n) u sum\_j \|x\_j w\_j\| of the exact DFT of the sequence weighted exactly and padded, u the unit roundoff (2^-24 for CF32, 2^-53 for CF64). Factor n as pocketfft does  fours first, then at most one two, then odd primes  and B(n) = 6 + sum over the factors p of b(p), with b(4) = 10, b(2) = 8 and b(p) = p + 13 for an odd p: B(1024) = 56, B(2046) = 98, B(800) = 70. For an n whose prime factors are all at most 47, B(n) &lt;= 11 log2(n) + 6. B is a guarantee, not an estimate: it is derived for the worst input (docs/design/fft-many-simd.md), and what is typically measured is 1 to 4 u sum\_j \|x\_j w\_j\| at every length test\_fft\_core.c sweeps, 14 to 1400 times less (it prints each length's worst beside its B). To choose between CF32 and CF64, compare those typical figures in each type's u. The same bound holds for [**dp\_fft\_execute\_cf32()**](fft__core_8h.md#function-dp_fft_execute_cf32) and \_cf64() on the one sequence, on every path a length takes. The last bits of a bin differ between platforms and releases. In one build they depend on the sequence and `w` alone, not on the batch size or the sequence's place in it, with one exception: at a length pffft does not take (2046, 90; not a multiple of 16 with no prime factor above 5), a CF32 call runs groups of four sequences in float lanes, about twice as fast, where the compiler has the GCC/Clang vector extension, and the rest one at a time, and the two may round differently.
 
 
 `w` (length `len`) is the place to fuse a per-sample factor that depends only on the position along the transform  a window, or the quadratic phase exp(-j pi r t\_j^2) that de-chirps a Doppler rate (#3746); with NULL a sequence that is contiguous and already n long is transformed where it lies.

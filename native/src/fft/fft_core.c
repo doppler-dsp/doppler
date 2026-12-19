@@ -1,4 +1,5 @@
 #include "doppler/fft/fft_core.h"
+#include "doppler/arith/arith_core.h"
 #include "doppler/fft/fft_private.h"
 #include "doppler/pocketfft/pocketfft_private.h"
 #include <stdint.h>
@@ -69,10 +70,10 @@ dp_fft_pad_spectrum (const float _Complex *p, size_t n, float _Complex *q,
     }
 }
 
-dp_fft_state_t *
-dp_fft_create (size_t n, int sign, int nthreads)
+/* One engine: the two plans and empty scratch, no workers. */
+static dp_fft_state_t *
+engine_create (size_t n, int sign)
 {
-  (void)nthreads;
   dp_fft_state_t *state = malloc (sizeof (*state));
   if (!state)
     return NULL;
@@ -85,15 +86,82 @@ dp_fft_create (size_t n, int sign, int nthreads)
       free (state);
       return NULL;
     }
-  state->n           = n;
-  state->sign        = sign;
-  state->work_trunc  = NULL;
-  state->many_in     = NULL;
-  state->many_out    = NULL;
-  state->many_bytes  = 0;
-  state->many_hi     = 0;
-  state->many_es     = 0;
-  state->many_gather = DP_FFT_MANY_GATHER;
+  state->n               = n;
+  state->sign            = sign;
+  state->work_trunc      = NULL;
+  state->many_in         = NULL;
+  state->many_out        = NULL;
+  state->many_bytes      = 0;
+  state->many_hi         = 0;
+  state->many_es         = 0;
+  state->many_gather     = DP_FFT_MANY_GATHER;
+  state->threads         = 1;
+  state->pool            = NULL;
+  state->sub             = NULL;
+  state->many_split_work = DP_FFT_MANY_SPLIT_WORK;
+  state->last_shares     = 0;
+  return state;
+}
+
+/* The workers: nthreads resolved by dp_threads_resolve() (<= 0 is every
+ * usable processor), one engine per helper, then a pool of the
+ * helpers that were built.  A helper whose engine cannot be built is
+ * dropped and the ones after it are not tried, so a degraded instance is
+ * a smaller pool, never a failed create (dp_parallel.h's rule); threads
+ * says what was granted. */
+dp_fft_state_t *
+dp_fft_create (size_t n, int sign, int nthreads)
+{
+  dp_fft_state_t *state = engine_create (n, sign);
+  if (!state)
+    return NULL;
+  const int nt = dp_threads_resolve (nthreads, SIZE_MAX);
+  if (nt <= 1)
+    return state;
+  state->sub = (dp_fft_state_t **)dp_callocn (1, (size_t)(nt - 1),
+                                              sizeof *state->sub);
+  if (!state->sub)
+    return state;
+  /* A worker's engine must run the caller's paths: a plan whose pffft or
+     lane setup was refused takes a slower path with other last bits, and
+     its share would not be the bytes one worker gives. */
+  int built = 0;
+  for (; built < nt - 1; built++)
+    {
+      dp_fft_state_t *e = engine_create (n, sign);
+      if (e
+          && !(dp_pocketfft_same_paths (e->plan_f32, state->plan_f32)
+               && dp_pocketfft_same_paths (e->plan_f64, state->plan_f64)))
+        {
+          dp_fft_destroy (e);
+          e = NULL;
+        }
+      if (!e)
+        break;
+      state->sub[built] = e;
+    }
+  if (built == 0)
+    {
+      free (state->sub);
+      state->sub = NULL;
+      return state;
+    }
+  state->pool = dp_pool_create (built + 1);
+  /* A helper thread that failed to start leaves a smaller pool; the
+     engines past it would never be handed a share. */
+  state->threads = dp_pool_threads (state->pool);
+  for (int t = state->threads - 1; t < built; t++)
+    {
+      dp_fft_destroy (state->sub[t]);
+      state->sub[t] = NULL;
+    }
+  if (state->threads == 1)
+    {
+      dp_pool_destroy (state->pool);
+      state->pool = NULL;
+      free (state->sub);
+      state->sub = NULL;
+    }
   return state;
 }
 
@@ -102,6 +170,11 @@ dp_fft_destroy (dp_fft_state_t *state)
 {
   if (!state)
     return;
+  dp_pool_destroy (state->pool);
+  if (state->sub)
+    for (int t = 0; t < state->threads - 1; t++)
+      dp_fft_destroy (state->sub[t]);
+  free (state->sub);
   dp_pocketfft_destroy_plan (state->plan_f64);
   dp_pocketfft_destroy_plan (state->plan_f32);
   free (state->work_trunc);
@@ -432,20 +505,48 @@ many_lanes_none (dp_fft_state_t *s, const double _Complex *in, size_t len,
   return 0;
 }
 
+/* ── the split across an instance's workers ───────────────────────────── */
+
+/* A batch is split by whole sequences, in groups of four: lanes_cf32()
+ * sends sequences [0, count / 4 * 4) through the float lanes and the rest
+ * one at a time, and the two paths may round differently, so every
+ * boundary is a multiple of four and the tail stays with the last share.
+ * Each sequence then takes the path it takes with one worker, which is
+ * what makes the output byte-identical for every thread count. */
+
+/* Shares a call is split into, at most threads: as many as the batch has
+ * runs of whole groups of four holding many_split_work each, in
+ * n * ceil(log2 n) units.  Fewer than two runs the call on the caller. */
+static size_t
+many_chunks (const dp_fft_state_t *s, size_t count)
+{
+  if (s->threads < 2)
+    return 1;
+  size_t c = count / 4 / dp_fft_many_min_groups (s->n, s->many_split_work);
+  if (c > (size_t)s->threads)
+    c = (size_t)s->threads;
+  return c;
+}
+
+/* Share t of @p chunks: groups split evenly, the tail to the last. */
+static void
+many_share (size_t count, size_t chunks, size_t t, size_t *k0, size_t *k1)
+{
+  const size_t groups = count / 4;
+  *k0                 = 4 * (t * groups / chunks);
+  *k1 = t + 1 == chunks ? count : 4 * ((t + 1) * groups / chunks);
+}
+
 /* One body, two element types.  T is the element, EXEC the single
  * transform each sequence runs through, LANES how many sequences go four
  * at a time through LANES_RUN first. */
 #define DP_FFT_MANY_DEFINE(SUFFIX, T, EXEC, LANES, LANES_RUN)                   \
-  size_t dp_fft_execute_many_##SUFFIX (                                         \
+  static void many_one_##SUFFIX (                                               \
       dp_fft_state_t *state, const T *in, size_t len, size_t count,             \
       ptrdiff_t in_stride, ptrdiff_t in_dist, const T *w, T *out,               \
-      ptrdiff_t out_stride, ptrdiff_t out_dist, size_t max_out)                 \
+      ptrdiff_t out_stride, ptrdiff_t out_dist)                                 \
   {                                                                             \
-    if (many_refused (state, len, count, out_stride, max_out))                  \
-      return SIZE_MAX;                                                          \
     const size_t n = state->n;                                                  \
-    if (count == 0)                                                             \
-      return 0;                                                                 \
     /* A whole contiguous sequence needs no gather: transform it where it       \
        lies.  Bins are those of the same samples either way. */                 \
     const int    direct  = in_stride == 1 && len == n && !w;                    \
@@ -469,22 +570,12 @@ many_lanes_none (dp_fft_state_t *s, const double _Complex *in, size_t len,
           {                                                                     \
             /* Row-major over the gather: for a column access each j reads      \
                nc neighbours in one run (#2666). */                             \
-            /* The weight is applied as the sample is gathered: one pass        \
-               over the input instead of two (bench_fft_core's                  \
-               many_cols_weighted row). */                                      \
             for (size_t j = 0; j < len; j++)                                    \
               {                                                                 \
                 const T *src = in + (ptrdiff_t)k0 * in_dist                     \
                                + (ptrdiff_t)j * in_stride;                      \
-                if (w)                                                          \
-                  {                                                             \
-                    const T wj = w[j];                                          \
-                    for (size_t q = 0; q < nc; q++)                             \
-                      g[q * n + j] = src[(ptrdiff_t)q * in_dist] * wj;          \
-                  }                                                             \
-                else                                                            \
-                  for (size_t q = 0; q < nc; q++)                               \
-                    g[q * n + j] = src[(ptrdiff_t)q * in_dist];                 \
+                for (size_t q = 0; q < nc; q++)                                 \
+                  g[q * n + j] = src[(ptrdiff_t)q * in_dist];                   \
               }                                                                 \
           }                                                                     \
         for (size_t q = 0; q < nc; q++)                                         \
@@ -492,6 +583,11 @@ many_lanes_none (dp_fft_state_t *s, const double _Complex *in, size_t len,
             const size_t k = k0 + q;                                            \
             const T *src   = direct ? in + (ptrdiff_t)k * in_dist : g + q * n;  \
             T       *dst = scatter ? o + q * n : out + (ptrdiff_t)k * out_dist; \
+            /* Along the sequence, through the multiply whose bits do not       \
+               depend on position.  Across the gather, as it was read, a        \
+               sequence's last bits followed its place in the batch. */         \
+            if (w)                                                              \
+              dp_cmul_##SUFFIX (g + q * n, len, w, len, g + q * n);             \
             EXEC (state, src, n, dst, n);                                       \
           }                                                                     \
         if (scatter)                                                            \
@@ -503,7 +599,59 @@ many_lanes_none (dp_fft_state_t *s, const double _Complex *in, size_t len,
                 dst[(ptrdiff_t)q * out_dist] = o[q * n + b];                    \
             }                                                                   \
       }                                                                         \
-    return count * n;                                                           \
+  }                                                                             \
+                                                                                \
+  typedef struct                                                                \
+  {                                                                             \
+    dp_fft_state_t *s;                                                          \
+    const T        *in;                                                         \
+    const T        *w;                                                          \
+    T              *out;                                                        \
+    size_t          len, count, chunks;                                         \
+    ptrdiff_t       is, id, os, od;                                             \
+  } many_job_##SUFFIX;                                                          \
+                                                                                \
+  /* Worker t's share: its sequences [k0, k1) on its own engine. */             \
+  static void many_body_##SUFFIX (size_t t, void *ctx)                          \
+  {                                                                             \
+    const many_job_##SUFFIX *j = (const many_job_##SUFFIX *)ctx;                \
+    size_t                   k0, k1;                                            \
+    many_share (j->count, j->chunks, t, &k0, &k1);                              \
+    dp_fft_state_t *e = t == 0 ? j->s : j->s->sub[t - 1];                       \
+    many_one_##SUFFIX (e, j->in + (ptrdiff_t)k0 * j->id, j->len, k1 - k0,       \
+                       j->is, j->id, j->w, j->out + (ptrdiff_t)k0 * j->od,      \
+                       j->os, j->od);                                           \
+  }                                                                             \
+                                                                                \
+  size_t dp_fft_execute_many_##SUFFIX (                                         \
+      dp_fft_state_t *state, const T *in, size_t len, size_t count,             \
+      ptrdiff_t in_stride, ptrdiff_t in_dist, const T *w, T *out,               \
+      ptrdiff_t out_stride, ptrdiff_t out_dist, size_t max_out)                 \
+  {                                                                             \
+    if (many_refused (state, len, count, out_stride, max_out))                  \
+      return SIZE_MAX;                                                          \
+    if (count == 0)                                                             \
+      {                                                                         \
+        state->last_shares = 1;                                                 \
+        return 0;                                                               \
+      }                                                                         \
+    const size_t chunks = many_chunks (state, count);                           \
+    state->last_shares  = chunks < 2 ? 1 : chunks;                              \
+    if (chunks < 2)                                                             \
+      many_one_##SUFFIX (state, in, len, count, in_stride, in_dist, w, out,     \
+                         out_stride, out_dist);                                 \
+    else                                                                        \
+      {                                                                         \
+        many_job_##SUFFIX j                                                     \
+            = { state,  in,        w,       out,        len,     count,         \
+                chunks, in_stride, in_dist, out_stride, out_dist };             \
+        /* Before the run: every share reads the caller's, so no                \
+           worker may write one. */                                             \
+        for (size_t t = 1; t < chunks; t++)                                     \
+          state->sub[t - 1]->many_gather = state->many_gather;                  \
+        dp_pool_run (state->pool, chunks, many_body_##SUFFIX, &j);              \
+      }                                                                         \
+    return count * state->n;                                                    \
   }
 
 DP_FFT_MANY_DEFINE (cf32, float _Complex, dp_fft_execute_cf32, lanes_cf32,

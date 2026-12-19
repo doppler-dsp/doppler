@@ -29,6 +29,7 @@ extern "C"
     int sign;            
     double _Complex *work;
     double _Complex *work_trunc;
+    int threads;
   } dp_fft2d_state_t;
 
   dp_fft2d_state_t *dp_fft2d_create (size_t ny, size_t nx, int sign, int nthreads);

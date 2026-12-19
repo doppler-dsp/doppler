@@ -197,8 +197,10 @@ pay for a wake stays on the caller instead.
 the constant the site runs serially. Above it, the site asks for no more
 workers than the work can keep busy. The gate belongs to the site because
 only the site knows what an item costs: the primitive sees a function
-pointer and a count. `PLAN_RENDER_PARALLEL_MIN` in
-`native/src/wfm/wfm_plan.c` is the pattern.
+pointer and a count. `native/src/wfm/wfm_plan_private.h` is the pattern.
+One constant does not serve work of different shapes: there, building a
+source pays from 131072 samples, summing a background from 1048576, and a
+Doppler render at any length.
 
 **One rule resolves a thread count.** Zero or less asks for every processor
 the process may use, the result is capped at the most workers that could be

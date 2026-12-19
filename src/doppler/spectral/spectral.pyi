@@ -20,12 +20,6 @@ class FFT:
     pocketfft plans are created at construction time — one for CF64 and one for
     CF32 — so execute calls carry no plan-setup overhead. The same instance may
     be called repeatedly for independent input vectors of the same length.
-    nthreads is accepted for API parity but is ignored; pocketfft plans are
-    single-threaded. Threads: the execute calls release the Python GIL, so
-    independent instances run in parallel from Python threads. One instance is
-    NOT safe to share between threads: two concurrent calls on it race on its
-    plan and scratch. Use one instance per thread (just-makeit#3073 tracks
-    refusing a concurrent call instead).
 
     Parameters
     ----------
@@ -34,15 +28,18 @@ class FFT:
     sign : int, default -1
         -1 for the forward DFT, +1 for the inverse DFT.
     nthreads : int, default 1
-        Accepted for API compatibility; ignored.
+        Workers for a batched call, the caller included: 1 (the default) is
+        serial, <= 0 every usable processor. A worker whose plans cannot be
+        built is dropped, never a failed create; threads says how many there
+        are.
 
     Examples
     --------
     >>> from doppler.spectral import FFT
     >>> import numpy as np
     >>> fft = FFT(n=4, sign=-1, nthreads=1)
-    >>> fft.n, fft.sign
-    (4, -1)
+    >>> fft.n, fft.sign, fft.threads
+    (4, -1, 1)
     >>> x = np.array([1, 0, 0, 0], dtype=np.complex64)
     >>> fft.execute_cf32(x).tolist()
     [(1+0j), (1+0j), (1+0j), (1+0j)]
@@ -342,7 +339,9 @@ class FFT:
         the length's factors (``B(1024) = 56``, ``B(2046) = 98``; the formula is in
         ``fft_core.h``). ``B`` is a guarantee, not an estimate: typically 1 to 4
         ``u sum|x w|`` is measured. The last bits may differ between batch sizes,
-        platforms and releases.
+        platforms and releases, never between thread counts: an instance made with
+        ``nthreads`` workers splits the batch by whole sequences and gives the bytes
+        one worker gives.
 
         Parameters
         ----------
@@ -440,6 +439,14 @@ class FFT:
     def sign(self) -> int:
         """-1 forward, +1 inverse."""
 
+    @property
+    def threads(self) -> int:
+        """Workers dp_fft_execute_many_cf32() / _cf64() can split a batch
+        across, the calling thread included: nthreads as granted at create.
+        Fewer than asked only when a worker's plans could not be built; 1 means
+        every call runs on the caller.
+        """
+
     def destroy(self) -> None:
         """Release the underlying C resources immediately.
 
@@ -493,12 +500,7 @@ class FFT2D:
     and a length-ny 1-D engine (dp_fft_create()) are built at construction
     time; the grid between their passes is allocated by the first execute. All
     execute calls accept and return flat row-major arrays of length ny*nx; the
-    Python layer may reshape them with .reshape(ny, nx). nthreads is accepted
-    for API parity but ignored. Threads: the execute calls release the Python
-    GIL, so independent instances run in parallel from Python threads. One
-    instance is NOT safe to share between threads: two concurrent calls on it
-    race on its plan and scratch. Use one instance per thread (just-makeit#3073
-    tracks refusing a concurrent call instead).
+    Python layer may reshape them with .reshape(ny, nx).
 
     Parameters
     ----------
@@ -509,15 +511,17 @@ class FFT2D:
     sign : int, default -1
         -1 for the forward DFT, +1 for the inverse DFT.
     nthreads : int, default 1
-        Accepted for API compatibility; ignored.
+        Workers per pass, the caller included: 1 (the default) is serial, <= 0
+        every usable processor. A worker whose plans cannot be built is
+        dropped, never a failed create; threads says how many there are.
 
     Examples
     --------
     >>> from doppler.spectral import FFT2D
     >>> import numpy as np
     >>> fft2d = FFT2D(ny=4, nx=4, sign=-1, nthreads=1)
-    >>> fft2d.ny, fft2d.nx, fft2d.sign
-    (4, 4, -1)
+    >>> fft2d.ny, fft2d.nx, fft2d.sign, fft2d.threads
+    (4, 4, -1, 1)
     >>> x = np.zeros(16, dtype=np.complex64); x[0] = 1.0
     >>> out = fft2d.execute_cf32(x)
     >>> out.shape, out.dtype
@@ -771,6 +775,13 @@ class FFT2D:
     @property
     def sign(self) -> int:
         """-1 forward, +1 inverse."""
+
+    @property
+    def threads(self) -> int:
+        """Workers each pass can split across, the calling thread included:
+        nthreads as granted to the smaller of the two 1-D engines. Fewer than
+        asked only when a worker's plans could not be built.
+        """
 
     def destroy(self) -> None:
         """Release the underlying C resources immediately.

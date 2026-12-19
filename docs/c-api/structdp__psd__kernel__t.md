@@ -38,7 +38,7 @@ _PSD's per-frame kernel: one frame of n samples in, nfft DC-centred power bins o
 | ---: | :--- |
 |  double | [**cg**](#variable-cg)  <br> |
 |  double | [**enbw**](#variable-enbw)  <br> |
-|  [**dp\_fft\_state\_t**](structdp__fft__state__t.md) \* | [**fft**](#variable-fft)  <br> |
+|  [**dp\_fft\_state\_t**](fft__core_8h.md#typedef-dp_fft_state_t) \* | [**fft**](#variable-fft)  <br> |
 |  float \_Complex \* | [**frame**](#variable-frame)  <br> |
 |  double | [**full\_scale**](#variable-full_scale)  <br> |
 |  size\_t | [**n**](#variable-n)  <br> |

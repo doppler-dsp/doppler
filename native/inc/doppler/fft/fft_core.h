@@ -3,8 +3,9 @@
  * @brief Per-instance 1-D FFT using pocketfft directly.
  *
  * Holds two pocketfft plans — one for CF64, one for CF32 — allocated at
- * create time for the requested transform length and sign.  nthreads is
- * accepted for API compatibility but ignored; pocketfft is single-threaded.
+ * create time for the requested transform length and sign.  One transform
+ * runs on one thread; dp_fft_execute_many_cf32() / _cf64() split a batch of
+ * sequences across up to nthreads workers (see dp_fft_create()).
  *
  * Lifecycle:
  * @code
@@ -19,6 +20,7 @@
 #define DP_FFT_CORE_H
 
 #include "doppler/clib_common.h"
+#include "doppler/dp_parallel.h"
 #include "doppler/pocketfft/pocketfft.h"
 
 #ifdef __cplusplus
@@ -30,11 +32,12 @@ extern "C"
    * @brief FFT engine state: two fixed-length pocketfft plans (CF64, CF32)
    *        plus a lazily allocated truncation scratch.
    *
-   * Every field but @c work_trunc is config set at dp_fft_create();
-   * @c work_trunc is scratch, allocated by the first truncating call and
-   * holding nothing between calls.  Allocate with dp_fft_create().
+   * Every field but @c work_trunc and the @c many_ scratch is config set
+   * at dp_fft_create(); the scratch is allocated by the first call that
+   * needs it and holds nothing between calls.  Allocate with
+   * dp_fft_create().
    */
-  typedef struct
+  typedef struct dp_fft_state
   {
     pocketfft_plan *plan_f64; /**< CF64 1-D plan. */
     pocketfft_plan *plan_f32; /**< CF32 1-D plan. */
@@ -62,6 +65,32 @@ extern "C"
      *  fft_private.h by dp_fft_create(); the error bound holds at any
      *  value, so a test or a bench may overwrite it. */
     size_t many_gather;
+    /** Workers dp_fft_execute_many_cf32() / _cf64() can split a batch
+     *  across, the calling thread included: @p nthreads as granted at
+     *  create.  Fewer than asked only when a worker's plans could not be
+     *  built; 1 means every call runs on the caller. */
+    int threads;
+    /** Internal: the persistent helpers (dp_parallel.h); NULL when
+     *  @c threads is 1. */
+    dp_pool_t *pool;
+    /** Internal: one engine per helper, @c threads - 1 of them, each with
+     *  its own plans and gather scratch (a plan writes per-call buffers,
+     *  so two threads can never share one).  Worker 0 is this state. */
+    struct dp_fft_state **sub;
+    /** Internal, not part of the API: the least work, in n * log2(n)
+     *  units, a worker's share of a batch must hold before a call is
+     *  split at all, copied from fft_private.h's DP_FFT_MANY_SPLIT_WORK
+     *  by dp_fft_create().  It exists so the byte-identity test and the
+     *  split sweep can force a split (0) and forbid one (SIZE_MAX);
+     *  nothing in the library or the bindings writes it after create. */
+    size_t many_split_work;
+    /** Internal, not part of the API: the shares the last accepted
+     *  dp_fft_execute_many_cf32() / _cf64() call ran in, 1 when it ran
+     *  on the caller alone (an empty batch included), 0 before any.  It
+     *  exists for the test that pins the split decision and for
+     *  diagnosis; @c threads is what was granted, this is what a call
+     *  used, never more than @c threads. */
+    size_t last_shares;
   } dp_fft_state_t;
 
   /**
@@ -69,25 +98,39 @@ extern "C"
    * Two pocketfft plans are created at construction time — one for CF64 and
    * one for CF32 — so execute calls carry no plan-setup overhead.  The same
    * instance may be called repeatedly for independent input vectors of the
-   * same length.  @p nthreads is accepted for API parity but is ignored;
-   * pocketfft plans are single-threaded.
+   * same length.
+   *
+   * @p nthreads workers split dp_fft_execute_many_cf32() / _cf64()'s
+   * batch between them, whole sequences each; one transform always runs
+   * on one thread, so nthreads changes nothing for a single execute.  The
+   * split is by sequence and every sequence takes the path (float lanes
+   * or one at a time) it takes with one worker, so the output is
+   * byte-identical for every nthreads.  A batch too small to repay the
+   * hand-off (fft_private.h, DP_FFT_MANY_SPLIT_WORK) runs on the caller.
+   * The helpers are created here, once, and park between calls.
+   *
    * Threads: the execute calls release the Python GIL, so independent
-   * instances run in parallel from Python threads. One instance is NOT
-   * safe to share between threads: two concurrent calls on it race on
-   * its plan and scratch. Use one instance per thread (just-makeit#3073
-   * tracks refusing a concurrent call instead).
+   * instances run in parallel from Python threads. Each instance brings
+   * its own @p nthreads workers, so N instances called at once run up to
+   * N * nthreads threads. One instance is NOT safe to share between
+   * threads: two concurrent calls on it race on its plans, scratch and
+   * workers. Use one instance per thread (just-makeit#3073 tracks
+   * refusing a concurrent call instead).
    *
    * @param n         Transform length in samples (power of two recommended).
    * @param sign      -1 for the forward DFT, +1 for the inverse DFT.
-   * @param nthreads  Accepted for API compatibility; ignored.
+   * @param nthreads  Workers for a batched call, the caller included: 1
+   *                  (the default) is serial, <= 0 every usable processor.  A
+   *                  worker whose plans cannot be built is dropped, never
+   *                  a failed create; @c threads says how many there are.
    * @return Heap-allocated state, or NULL when @p n is 0 or an allocation
    *         fails.  @p sign is not validated.
    * @code
    * >>> from doppler.spectral import FFT
    * >>> import numpy as np
    * >>> fft = FFT(n=4, sign=-1, nthreads=1)
-   * >>> fft.n, fft.sign
-   * (4, -1)
+   * >>> fft.n, fft.sign, fft.threads
+   * (4, -1, 1)
    * >>> x = np.array([1, 0, 0, 0], dtype=np.complex64)
    * >>> fft.execute_cf32(x).tolist()
    * [(1+0j), (1+0j), (1+0j), (1+0j)]
@@ -432,12 +475,14 @@ extern "C"
    * worst beside its B).  To choose between CF32 and CF64, compare those
    * typical figures in each type's u.  The same bound holds for
    * dp_fft_execute_cf32() and _cf64() on the one sequence, on every path a
-   * length takes.  The last bits of a bin differ between batch sizes,
-   * platforms and releases: at a length pffft does not take (2046, 90;
-   * not a multiple of 16 with no prime factor above 5), a CF32 call runs
-   * groups of four sequences in float lanes, about twice as fast, where
-   * the compiler has the GCC/Clang vector extension, and the rest one at
-   * a time.
+   * length takes.  The last bits of a bin differ between platforms and
+   * releases.  In one build they depend on the sequence and @p w alone,
+   * not on the batch size or the sequence's place in it, with one
+   * exception: at a length pffft does not take (2046, 90; not a multiple
+   * of 16 with no prime factor above 5), a CF32 call runs groups of four
+   * sequences in float lanes, about twice as fast, where the compiler has
+   * the GCC/Clang vector extension, and the rest one at a time, and the
+   * two may round differently.
    *
    * @p w (length @p len) is the place to fuse a per-sample factor that
    * depends only on the position along the transform -- a window, or the

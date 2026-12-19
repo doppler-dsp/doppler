@@ -60,3 +60,53 @@ def test_bench_execute_many_band_cf32(benchmark, capture):
         benchmark.extra_info["MSa_s"] = (
             PS * BAND / benchmark.stats["mean"] / 1e6
         )
+
+
+# What a Python caller gets from an instance's workers (FFT(n, sign,
+# nthreads)): execute_many at one worker and at every usable processor
+# ("all", nthreads=0), on a 256 x 4096 grid's rows and columns, and the
+# refinement's 17-column band at "all", beside its one-worker row above.
+# The scaling at 2 and 4 is the C rows' alone (bench_fft_core.c,
+# bench_threads).
+THREADS = {"1": 1, "all": 0}
+IDS = [f"threads={t}" for t in THREADS]
+R, W = 256, 4096
+
+
+@pytest.fixture
+def grid():
+    rng = np.random.default_rng(256)
+    z = rng.standard_normal((R, W)) + 1j * rng.standard_normal((R, W))
+    return z.astype(np.complex64)
+
+
+@pytest.mark.parametrize("threads", list(THREADS), ids=IDS)
+def test_bench_execute_many_rows_threads(benchmark, grid, threads):
+    fft = FFT(W, -1, THREADS[threads])
+    out = np.empty((R, W), dtype=np.complex64)
+    benchmark(fft.execute_many_cf32, grid, axis=-1, out=out)
+    if benchmark.stats:
+        benchmark.extra_info["MSa_s"] = R * W / benchmark.stats["mean"] / 1e6
+
+
+@pytest.mark.parametrize("threads", list(THREADS), ids=IDS)
+def test_bench_execute_many_cols_threads(benchmark, grid, threads):
+    fft = FFT(R, -1, THREADS[threads])
+    out = np.empty((R, W), dtype=np.complex64)
+    benchmark(fft.execute_many_cf32, grid, axis=0, out=out)
+    if benchmark.stats:
+        benchmark.extra_info["MSa_s"] = R * W / benchmark.stats["mean"] / 1e6
+
+
+@pytest.mark.parametrize("threads", ["all"], ids=["threads=all"])
+def test_bench_execute_many_band_threads(benchmark, capture, threads):
+    spec = FFT(PF).execute_many_cf32(capture, axis=-1)
+    band = spec[:, 400 : 400 + BAND]
+    w = np.exp(-1j * np.pi * 0.002 * np.arange(NS) ** 2).astype(np.complex64)
+    out = np.empty((PS, BAND), dtype=np.complex64)
+    slow = FFT(PS, -1, THREADS[threads])
+    benchmark(slow.execute_many_cf32, band, axis=0, weights=w, out=out)
+    if benchmark.stats:
+        benchmark.extra_info["MSa_s"] = (
+            PS * BAND / benchmark.stats["mean"] / 1e6
+        )

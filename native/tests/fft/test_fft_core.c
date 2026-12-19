@@ -665,6 +665,391 @@ test_no_alloc_per_transform (void)
   return 0;
 }
 
+/* ── a sequence's place in the batch ──────────────────────────────────
+ * One column, with and without weights, put at every place of batches of
+ * 1 to 33 among columns of noise.  Its bins must be the bytes it gives
+ * alone, or, where a CF32 group of four runs in the float lanes, the bytes
+ * it gives as column 0 of four: the lanes are the one path allowed to
+ * round differently (fft_core.h).  The / 3.0 fills a double's fraction:
+ * dp_cgauss() is float, and a product of two widened floats is exact in
+ * double, so nothing would round and nothing could differ.  It failed on
+ * aarch64 for weighted columns while the weight was multiplied across the
+ * gather. */
+enum
+{
+  PLC_LEN = 37,
+  PLC_MAX = 33
+};
+#define PLC_COLUMN(SUF, T)                                                    \
+  static int plc_##SUF (size_t n, const T *w, int lanes)                      \
+  {                                                                           \
+    T              *x    = malloc (sizeof *x * PLC_LEN * PLC_MAX);            \
+    T              *y    = malloc (sizeof *y * n * PLC_MAX);                  \
+    T              *one  = malloc (sizeof *one * n);                          \
+    T              *lane = malloc (sizeof *lane * n);                         \
+    T               col[PLC_LEN];                                             \
+    uint32_t        st  = 0x3a7u;                                             \
+    dp_fft_state_t *f   = dp_fft_create (n, -1, 1);                           \
+    int             bad = 0;                                                  \
+    if (!x || !y || !one || !lane || !f)                                      \
+      bad = -1;                                                               \
+    for (size_t j = 0; bad == 0 && j < PLC_LEN; j++)                          \
+      col[j] = (T)(dp_cgauss (&st) / 3.0);                                    \
+    /* count 0 and -1 stand for the two references */                         \
+    for (int c = -1; bad >= 0 && c <= PLC_MAX; c++)                           \
+      {                                                                       \
+        const size_t count = c == -1 ? 4 : c == 0 ? 1 : (size_t)c;            \
+        for (size_t p = 0; p < (c < 1 ? 1 : count); p++)                      \
+          {                                                                   \
+            for (size_t i = 0; i < PLC_LEN * count; i++)                      \
+              x[i] = (T)dp_cgauss (&st);                                      \
+            for (size_t j = 0; j < PLC_LEN; j++)                              \
+              x[j * count + p] = col[j];                                      \
+            if (dp_fft_execute_many_##SUF (f, x, PLC_LEN, count,              \
+                                           (ptrdiff_t)count, 1, w, y, 1,      \
+                                           (ptrdiff_t)n, n * count)           \
+                != n * count)                                                 \
+              bad++;                                                          \
+            if (c < 1)                                                        \
+              memcpy (c ? lane : one, y, n * sizeof *y);                      \
+            else                                                              \
+              bad += memcmp (y + p * n,                                       \
+                             lanes && p < count / 4 * 4 ? lane : one,         \
+                             n * sizeof *y)                                   \
+                     != 0;                                                    \
+          }                                                                   \
+      }                                                                       \
+    dp_fft_destroy (f);                                                       \
+    free (x);                                                                 \
+    free (y);                                                                 \
+    free (one);                                                               \
+    free (lane);                                                              \
+    return bad;                                                               \
+  }
+PLC_COLUMN (cf32, float _Complex)
+PLC_COLUMN (cf64, double _Complex)
+
+static int
+test_many_place (void)
+{
+  static const size_t ns[]  = { 40, 64, 90, 1021 };
+  const int           total = PLC_MAX * (PLC_MAX + 1) / 2;
+  float _Complex w32[PLC_LEN];
+  double _Complex w64[PLC_LEN];
+  uint32_t st = 0x51u;
+  for (size_t j = 0; j < PLC_LEN; j++)
+    {
+      w64[j] = dp_cgauss (&st) / 3.0;
+      w32[j] = (float _Complex)w64[j];
+    }
+  for (size_t i = 0; i < sizeof ns / sizeof *ns; i++)
+    {
+      const size_t n     = ns[i];
+      const int    lanes = DP_EXPECT_LANES && (n == 40 || n == 90);
+      const int    p32   = plc_cf32 (n, NULL, lanes),
+                   w_32  = plc_cf32 (n, w32, lanes);
+      const int    p64 = plc_cf64 (n, NULL, 0), w_64 = plc_cf64 (n, w64, 0);
+      printf ("  one column at %d places, n = %4zu: cf32 %d differ, "
+              "weighted %d; cf64 %d, weighted %d\n",
+              total, n, p32, w_32, p64, w_64);
+      DP_CHECK_MSG (p32 == 0 && p64 == 0,
+                    "a column's bytes do not depend on its place");
+      DP_CHECK_MSG (w_32 == 0 && w_64 == 0,
+                    "a weighted column's bytes do not depend on its place");
+    }
+  return 0;
+}
+
+/* ── one instance's workers (the batch split) ─────────────────────────
+ * dp_fft_create() promises the same bytes for every nthreads: a batch is
+ * split by whole sequences in groups of four, the tail to the last share,
+ * so every sequence takes the path (float lanes or one at a time) it
+ * takes with one worker.  The cases force a split at every count (split
+ * work 0) and compare each with the same instance forced onto the caller
+ * (split work SIZE_MAX), byte for byte. */
+enum
+{
+  THR_LEN = 37,  /* a sequence: shorter than every n below, so padded */
+  THR_MAX = 257, /* the most sequences a call takes */
+};
+
+/* One call, one geometry: 0 rows (contiguous in, contiguous bins), 1
+ * columns (in and bins strided across the batch), 2 whole contiguous
+ * sequences (len == n, the direct path; no weights). */
+#define THR_CALL(SUF, T)                                                      \
+  static size_t thr_call_##SUF (dp_fft_state_t *f, const T *x, size_t count,  \
+                                int geo, const T *w, T *out)                  \
+  {                                                                           \
+    const size_t n = f->n;                                                    \
+    if (geo == 0)                                                             \
+      return dp_fft_execute_many_##SUF (f, x, THR_LEN, count, 1, THR_LEN, w,  \
+                                        out, 1, (ptrdiff_t)n, count * n);     \
+    if (geo == 1)                                                             \
+      return dp_fft_execute_many_##SUF (f, x, THR_LEN, count,                 \
+                                        (ptrdiff_t)count, 1, w, out,          \
+                                        (ptrdiff_t)count, 1, count * n);      \
+    return dp_fft_execute_many_##SUF (f, x, n, count, 1, (ptrdiff_t)n, NULL,  \
+                                      out, 1, (ptrdiff_t)n, count * n);       \
+  }
+THR_CALL (cf32, float _Complex)
+THR_CALL (cf64, double _Complex)
+
+/* The shares a forced split runs in: a group of four each, at most one a
+   worker, and 1 (the caller) when there are not two groups. */
+static size_t
+thr_shares (const dp_fft_state_t *f, size_t count)
+{
+  const size_t c = count / 4;
+  return c < 2 ? 1 : c < (size_t)f->threads ? c : (size_t)f->threads;
+}
+
+/* Split, then serial, on one instance: 1 when the bytes agree.  Each call
+ * must have run as it was forced to, or the comparison is of two like runs
+ * and says nothing. */
+#define THR_SAME(SUF, T)                                                      \
+  static int thr_same_##SUF (dp_fft_state_t *f, const T *x, size_t count,     \
+                             int geo, const T *w, T *a, T *b)                 \
+  {                                                                           \
+    const size_t bytes = count * f->n * sizeof (T);                           \
+    memset (a, 0x5a, bytes);                                                  \
+    memset (b, 0xa5, bytes);                                                  \
+    f->many_split_work = 0;                                                   \
+    const size_t ra    = thr_call_##SUF (f, x, count, geo, w, a);             \
+    DP_CHECK_MSG (f->last_shares == thr_shares (f, count),                    \
+                  "split work 0 splits as far as the batch allows");          \
+    f->many_split_work = SIZE_MAX;                                            \
+    const size_t rb    = thr_call_##SUF (f, x, count, geo, w, b);             \
+    DP_CHECK_MSG (f->last_shares == 1, "split work SIZE_MAX never splits");   \
+    return ra == count * f->n && rb == ra && memcmp (a, b, bytes) == 0;       \
+  }
+THR_SAME (cf32, float _Complex)
+THR_SAME (cf64, double _Complex)
+
+static int
+test_many_threads (void)
+{
+  /* 40 and 90: the float lanes (promoted lengths); 64: pffft one at a
+     time; 1021: Bluestein, no lane plan. */
+  static const size_t ns[]       = { 40, 64, 90, 1021 };
+  static const int    nthreads[] = { 2, 3, 4, 7, 0 };
+  static const size_t counts[]   = { 1, 3, 4, 5, 7, 8, 9, 13, 64, THR_MAX };
+  const size_t        cap        = THR_MAX * 1024;
+  float _Complex     *x32        = malloc (cap * sizeof *x32);
+  double _Complex    *x64        = malloc (cap * sizeof *x64);
+  float _Complex     *a32        = malloc (cap * sizeof *a32);
+  float _Complex     *b32        = malloc (cap * sizeof *b32);
+  double _Complex    *a64        = malloc (cap * sizeof *a64);
+  double _Complex    *b64        = malloc (cap * sizeof *b64);
+  float _Complex w32[THR_LEN];
+  double _Complex w64[THR_LEN];
+  DP_REQUIRE (x32 && x64 && a32 && b32 && a64 && b64);
+  uint32_t st = 0x7e4du;
+  for (size_t i = 0; i < cap; i++)
+    {
+      x32[i] = dp_cgauss (&st);
+      x64[i] = (double _Complex)x32[i];
+    }
+  for (size_t j = 0; j < THR_LEN; j++)
+    {
+      double ph = -3.14159265358979 * 1e-3 * (double)(j * j);
+      w64[j]    = cos (ph) + I * sin (ph);
+      w32[j]    = (float _Complex)w64[j];
+    }
+
+  /* The control: the memcmp below can see a split that puts a sequence
+     on the other path.  Sequence 0 of a group of four through the lanes
+     and the same sequence alone (one at a time) differ in their last
+     bits at a lane length, so a share boundary inside a group would turn
+     the comparison red. */
+  if (DP_EXPECT_LANES)
+    {
+      dp_fft_state_t *f = dp_fft_create (90, -1, 1);
+      DP_REQUIRE (f != NULL);
+      DP_REQUIRE (thr_call_cf32 (f, x32, 4, 0, NULL, a32) == 4 * 90);
+      DP_REQUIRE (thr_call_cf32 (f, x32, 1, 0, NULL, b32) == 90);
+      DP_CHECK_MSG (memcmp (a32, b32, 90 * sizeof *a32) != 0,
+                    "control: the lanes and one at a time differ in bits");
+      dp_fft_destroy (f);
+    }
+
+  int cases = 0, bad = 0;
+  printf ("execute_many, split against the caller alone (cases whose bytes "
+          "differ / cases that split):\n");
+  for (size_t ni = 0; ni < sizeof ns / sizeof *ns; ni++)
+    for (size_t ti = 0; ti < sizeof nthreads / sizeof *nthreads; ti++)
+      {
+        dp_fft_state_t *f = dp_fft_create (ns[ni], -1, nthreads[ti]);
+        DP_REQUIRE (f != NULL);
+        const int want
+            = nthreads[ti] > 0 ? nthreads[ti] : (int)dp_cpu_count ();
+        DP_CHECK_MSG (f->threads == want, "threads is nthreads as asked");
+        int b32n = 0, b64n = 0, nsplit = 0;
+        for (size_t ci = 0; ci < sizeof counts / sizeof *counts; ci++)
+          for (int geo = 0; geo < 3; geo++)
+            for (int wi = 0; wi < (geo == 2 ? 1 : 2); wi++)
+              {
+                const size_t c = counts[ci];
+                cases += 2;
+                nsplit += thr_shares (f, c) > 1;
+                b32n += !thr_same_cf32 (f, x32, c, geo, wi ? w32 : NULL, a32,
+                                        b32);
+                b64n += !thr_same_cf64 (f, x64, c, geo, wi ? w64 : NULL, a64,
+                                        b64);
+              }
+        printf ("  n = %4zu, %2d workers: cf32 %d / %d, cf64 %d / %d\n",
+                ns[ni], f->threads, b32n, nsplit, b64n, nsplit);
+        bad += b32n + b64n;
+        dp_fft_destroy (f);
+      }
+  printf ("execute_many split across workers: %d of %d cases differ from "
+          "the caller alone\n",
+          bad, cases);
+  DP_CHECK_MSG (bad == 0, "every nthreads gives the bytes of one worker");
+  free (x32);
+  free (x64);
+  free (a32);
+  free (b32);
+  free (a64);
+  free (b64);
+  return 0;
+}
+
+/* A worker whose engine cannot be built is dropped, never a failed
+ * create, and threads says so.  Every allocation dp_fft_create() makes
+ * before its pool is refused once in turn: the instance's own engine
+ * (create returns NULL), the engines' table (no workers), each worker's
+ * engine (the workers before it), and inside a worker's plans, where a
+ * refused pffft or lane setup leaves a plan that WOULD build but takes
+ * another path, which must count as not built.  The pool's own
+ * allocations abort on OOM by design and are not reached.  Whatever is
+ * granted, the split gives the bytes of the instance alone. */
+static int
+test_many_threads_degrade (void)
+{
+#ifdef DP_ALLOC_INJECT
+  enum
+  {
+    N = 90,
+    T = 4,
+    C = 64
+  };
+  float _Complex *x = malloc (sizeof *x * THR_LEN * C);
+  float _Complex *a = malloc (sizeof *a * N * C);
+  float _Complex *b = malloc (sizeof *b * N * C);
+  DP_REQUIRE (x && a && b);
+  uint32_t st = 0x9d1u;
+  for (size_t i = 0; i < (size_t)THR_LEN * C; i++)
+    x[i] = dp_cgauss (&st);
+
+  /* Allocations in one engine: the first refusal that leaves the knob
+     armed is past them all. */
+  long per = 0;
+  for (;; per++)
+    {
+      dp_alloc_fail_at     = per;
+      dp_fft_state_t *e    = dp_fft_create (N, -1, 1);
+      const int       done = dp_alloc_fail_at >= 0;
+      dp_alloc_fail_at     = -1;
+      dp_fft_destroy (e);
+      if (done)
+        break;
+    }
+  DP_REQUIRE (per > 0);
+
+  int seen[T + 1] = { 0 }, nulls = 0, bad = 0;
+  for (long k = 0; k < per * T + 1; k++)
+    {
+      dp_alloc_fail_at  = k;
+      dp_fft_state_t *f = dp_fft_create (N, -1, T);
+      dp_alloc_fail_at  = -1;
+      if (!f)
+        {
+          nulls++;
+          continue;
+        }
+      DP_CHECK (f->threads >= 1 && f->threads <= T);
+      if (f->threads >= 1 && f->threads <= T)
+        seen[f->threads]++;
+      bad += !thr_same_cf32 (f, x, C, 0, NULL, a, b);
+      dp_fft_destroy (f);
+    }
+  printf ("execute_many workers under refused allocations: %ld refusals, "
+          "%d failed creates, granted 1/2/3/4 = %d/%d/%d/%d\n",
+          per * T + 1, nulls, seen[1], seen[2], seen[3], seen[4]);
+  DP_CHECK_MSG (nulls > 0, "a refusal in the instance's own engine is NULL");
+  for (int t = 1; t < T; t++)
+    DP_CHECK_MSG (seen[t] > 0, "every smaller worker count is reached");
+  DP_CHECK_MSG (bad == 0, "a degraded instance still gives its own bytes");
+  free (x);
+  free (a);
+  free (b);
+#else
+  printf ("test_many_threads_degrade: skipped (no allocator injection on "
+          "this build)\n");
+#endif
+  return 0;
+}
+
+/* ── the split decision (fft_private.h, DP_FFT_MANY_SPLIT_WORK) ──────────
+ * An instance asking for every core splits a batch only when each share
+ * holds at least many_split_work units of n * ceil(log2 n), counted in
+ * whole groups of four sequences.  last_shares reads what a call used:
+ * one group short of two shares' worth runs on the caller (1), exactly
+ * two shares' worth splits (> 1), never past threads, and a batch of 0 or
+ * 1 sequence runs on the caller.  The counts are derived from the
+ * constant, DP_FFT_MANY_SPLIT_WORK, so they follow it when the sweep
+ * moves it, while the call must honor the instance's copy.  Sabotage: an
+ * instance created with many_split_work = 0, or many_chunks() ignoring
+ * it, splits the short batch too, and the first check turns red. */
+static int
+test_many_split_decision (void)
+{
+  static const size_t ns[] = { 64, 1024 };
+  for (size_t i = 0; i < sizeof ns / sizeof *ns; i++)
+    {
+      const size_t    n = ns[i];
+      dp_fft_state_t *f = dp_fft_create (n, -1, 0);
+      DP_REQUIRE (f != NULL);
+      size_t lg = 1;
+      while (((size_t)1 << lg) < n)
+        lg++;
+      const size_t per_group = 4 * n * lg;
+      const size_t groups
+          = (DP_FFT_MANY_SPLIT_WORK + per_group - 1) / per_group;
+      const size_t    above = 8 * (groups ? groups : 1), below = above - 4;
+      float _Complex *g = calloc (above * n, sizeof *g);
+      float _Complex *o = calloc (above * n, sizeof *o);
+      DP_REQUIRE (g && o);
+
+      (void)dp_fft_execute_many_cf32 (f, g, n, below, 1, (ptrdiff_t)n, NULL, o,
+                                      1, (ptrdiff_t)n, below * n);
+      DP_CHECK_MSG (f->last_shares == 1,
+                    "a batch below the split work runs on the caller");
+      const size_t short_shares = f->last_shares;
+      (void)dp_fft_execute_many_cf32 (f, g, n, above, 1, (ptrdiff_t)n, NULL, o,
+                                      1, (ptrdiff_t)n, above * n);
+      if (f->threads >= 2)
+        DP_CHECK_MSG (f->last_shares > 1,
+                      "a batch of two shares' work is split");
+      DP_CHECK_MSG (f->last_shares <= (size_t)f->threads,
+                    "a call never uses more shares than workers granted");
+      const size_t long_shares = f->last_shares;
+      (void)dp_fft_execute_many_cf32 (f, g, n, 1, 1, (ptrdiff_t)n, NULL, o, 1,
+                                      (ptrdiff_t)n, n);
+      DP_CHECK_MSG (f->last_shares == 1, "one sequence runs on the caller");
+      (void)dp_fft_execute_many_cf32 (f, g, n, 0, 1, (ptrdiff_t)n, NULL, o, 1,
+                                      (ptrdiff_t)n, 0);
+      DP_CHECK_MSG (f->last_shares == 1, "an empty batch runs on the caller");
+      printf ("  split decision n = %zu (%d workers): %zu sequences -> %zu "
+              "share(s), %zu -> %zu\n",
+              n, f->threads, below, short_shares, above, long_shares);
+      free (g);
+      free (o);
+      dp_fft_destroy (f);
+    }
+  return 0;
+}
+
 int
 main (void)
 {
@@ -981,7 +1366,11 @@ main (void)
   test_many_refusals ();
   DP_CHECK (test_many_lane_build () == 0);
   test_many_tile_fallback ();
+  DP_CHECK (test_many_place () == 0);
   DP_CHECK (test_no_alloc_per_transform () == 0);
+  DP_CHECK (test_many_threads () == 0);
+  DP_CHECK (test_many_threads_degrade () == 0);
+  DP_CHECK (test_many_split_decision () == 0);
 
   printf ("execute_many (many) and execute (one) against the exact DFT, "
           "worst per length, u sum|x w| (pin %.1f):\n",

@@ -13,6 +13,7 @@
 #define DP_FFT_CORE_H
 
 #include "doppler/clib_common.h"
+#include "doppler/dp_parallel.h"
 #include "doppler/pocketfft/pocketfft.h"
 
 #ifdef __cplusplus
@@ -20,7 +21,7 @@ extern "C"
 {
 #endif
 
-  typedef struct
+  typedef struct dp_fft_state
   {
     pocketfft_plan *plan_f64; 
     pocketfft_plan *plan_f32; 
@@ -33,6 +34,11 @@ extern "C"
     size_t many_hi;       
     size_t many_es;       
     size_t many_gather;
+    int threads;
+    dp_pool_t *pool;
+    struct dp_fft_state **sub;
+    size_t many_split_work;
+    size_t last_shares;
   } dp_fft_state_t;
 
   dp_fft_state_t *dp_fft_create (size_t n, int sign, int nthreads);

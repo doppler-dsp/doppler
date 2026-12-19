@@ -60,9 +60,9 @@ _Correlator state, every flavor._ [More...](#detailed-description)
 |  [**dp\_correlator\_flavor\_t**](correlator__core_8h.md#enum-dp_correlator_flavor_t) | [**flavor**](#variable-flavor)  <br> |
 |  dp\_f32\_framer\_t | [**framer**](#variable-framer)  <br> |
 |  [**dp\_fft2d\_state\_t**](structdp__fft2d__state__t.md) \* | [**fwd**](#variable-fwd)  <br> |
-|  [**dp\_fft\_state\_t**](structdp__fft__state__t.md) \* | [**fwd1d**](#variable-fwd1d)  <br> |
+|  [**dp\_fft\_state\_t**](fft__core_8h.md#typedef-dp_fft_state_t) \* | [**fwd1d**](#variable-fwd1d)  <br> |
 |  [**dp\_fft2d\_state\_t**](structdp__fft2d__state__t.md) \* | [**inv**](#variable-inv)  <br> |
-|  [**dp\_fft\_state\_t**](structdp__fft__state__t.md) \* | [**inv1d**](#variable-inv1d)  <br> |
+|  [**dp\_fft\_state\_t**](fft__core_8h.md#typedef-dp_fft_state_t) \* | [**inv1d**](#variable-inv1d)  <br> |
 |  float \* | [**mag\_buf**](#variable-mag_buf)  <br> |
 |  size\_t | [**max\_peaks**](#variable-max_peaks)  <br> |
 |  size\_t | [**n**](#variable-n)  <br> |
@@ -88,9 +88,9 @@ _Correlator state, every flavor._ [More...](#detailed-description)
 |  float \_Complex \* | [**ref\_spec**](#variable-ref_spec)  <br> |
 |  dp\_f32\_t \* | [**ring**](#variable-ring)  <br> |
 |  size\_t | [**ring\_cap**](#variable-ring_cap)  <br> |
-|  [**dp\_fft\_state\_t**](structdp__fft__state__t.md) \*\* | [**row\_fwd**](#variable-row_fwd)  <br> |
+|  [**dp\_fft\_state\_t**](fft__core_8h.md#typedef-dp_fft_state_t) \*\* | [**row\_fwd**](#variable-row_fwd)  <br> |
 |  unsigned char | [**row\_fwd\_lanes**](#variable-row_fwd_lanes)  <br> |
-|  [**dp\_fft\_state\_t**](structdp__fft__state__t.md) \*\* | [**row\_inv**](#variable-row_inv)  <br> |
+|  [**dp\_fft\_state\_t**](fft__core_8h.md#typedef-dp_fft_state_t) \*\* | [**row\_inv**](#variable-row_inv)  <br> |
 |  unsigned char | [**row\_inv\_lanes**](#variable-row_inv_lanes)  <br> |
 |  float \_Complex \* | [**row\_ref\_spec**](#variable-row_ref_spec)  <br> |
 |  [**dp\_correlator\_search\_t**](correlator__core_8h.md#typedef-dp_correlator_search_t) \* | [**search**](#variable-search)  <br> |

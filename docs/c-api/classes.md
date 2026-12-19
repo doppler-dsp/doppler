@@ -94,7 +94,7 @@
 * [**dp\_f32\_to\_uq15\_state\_t**](structdp__f32__to__uq15__state__t.md)
 * [**dp\_farrow\_state\_t**](structdp__farrow__state__t.md)
 * [**dp\_fft2d\_state\_t**](structdp__fft2d__state__t.md)
-* [**dp\_fft\_state\_t**](structdp__fft__state__t.md)
+* [**dp\_fft\_state**](structdp__fft__state.md)
 * [**dp\_fir\_state\_t**](structdp__fir__state__t.md)
 * [**dp\_frame\_meter\_state\_t**](structdp__frame__meter__state__t.md)
 * [**dp\_frame\_state\_t**](structdp__frame__state__t.md)

@@ -35,6 +35,16 @@
  * with (clang-cl on Windows). */
 #define DFT_TWO_PI 6.283185307179586476925286766559
 
+/* a * b + c as one fused rounding where the target has fast FMA, else the
+ * plain expression (no fused instruction exists to contract it into). The
+ * mix in axis_apply uses it so its bits cannot depend on how the compiler
+ * versions the loop; see the comment there. */
+#if defined(__FP_FAST_FMAF)
+#define DFT_MIX_MAC(a, b, c) fmaf ((a), (b), (c))
+#else
+#define DFT_MIX_MAC(a, b, c) ((a) * (b) + (c))
+#endif
+
 /** Magic and version of this object's state blob (decision 9). */
 #define DFT_MATRIX_STATE_MAGIC DP_FOURCC ('D', 'F', 'M', 'X')
 #define DFT_MATRIX_STATE_VERSION 1u
@@ -189,14 +199,25 @@ axis_apply (const axis_t *ax, int sign, const float _Complex *src,
   const size_t L = ax->L;
   const size_t P = ax->P;
 
-  /* z[n] = x[n] a[n]: the one complex multiply per sample (decision 1). */
+  /* z[n] = x[n] a[n]: the one complex multiply per sample (decision 1).
+   * Each part is written as one fused multiply-add, DFT_MIX_MAC, on a
+   * target with fast FMA. Left as `a*c - b*d`, the tree's -ffast-math lets
+   * the compiler contract it into a multiply-add of its own choosing, and it
+   * versions this loop by stride (unit stride vectorized, any other stride
+   * a second copy), choosing differently in each: a column read at stride 1
+   * and the same column read at the row stride gave different last bits
+   * (pinned by test_stride_lx1_is_bit_exact). With the
+   * fusion spelled out, every version of the loop computes the same
+   * rounding, so every stride gets the same bits and the loop keeps its
+   * speed. A target without fast FMA has no fused instruction to contract
+   * into, so the plain form is already one rounding per operation. */
   for (size_t n = 0; n < L; n++)
     {
       const float _Complex x = src[n * src_stride];
       const float xr = crealf (x), xi = cimagf (x);
       const float ar = ax->a_re[n], ai = ax->a_im[n];
-      zr[n] = xr * ar - xi * ai;
-      zi[n] = xr * ai + xi * ar;
+      zr[n] = DFT_MIX_MAC (xr, ar, -(xi * ai));
+      zi[n] = DFT_MIX_MAC (xr, ai, xi * ar);
     }
 
   dp_dot_rows_f32 (zr, zi, ax->kern, ax->nrows, L, dre, dim);

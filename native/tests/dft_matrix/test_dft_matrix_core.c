@@ -307,6 +307,80 @@ test_stride_reads_a_window (void)
   return 0;
 }
 
+/* ── claim: at Lx = 1 a stride is still the same section, bit for bit ─────
+ */
+
+/* With one column, the packed block is a unit-stride column and a strided
+ * block is not: the y stage reads the column at stride 1 in one case and at
+ * the row stride in the other. A mix loop that the compiler versions by
+ * stride, contracting multiply-adds differently in each version, changes
+ * the last bits here and nowhere a window is wider than one column. The
+ * first case is the one the review found; the rest are drawn at random. */
+#define LX1_CASES 2000
+
+static int
+test_stride_lx1_is_bit_exact (void)
+{
+  uint32_t rng      = 0x5eedf00du;
+  int      mismatch = 0;
+  for (int t = 0; t < LX1_CASES && !mismatch; t++)
+    {
+      size_t ly = 6, nr = 9, nc = 2, stride = 4;
+      int    sign = -1;
+      double fcr = FC_R, dfr = DF_R, fcc = FC_C, dfc = DF_C;
+      if (t > 0)
+        {
+          ly     = 1 + dp_xs32 (&rng) % 64;
+          nr     = 1 + dp_xs32 (&rng) % 17;
+          nc     = 1 + dp_xs32 (&rng) % 5;
+          stride = 2 + dp_xs32 (&rng) % 15;
+          sign   = (dp_xs32 (&rng) & 1u) ? 1 : -1;
+          fcr    = (double)(int32_t)dp_xs32 (&rng) / 4294967296.0;
+          dfr    = (double)(dp_xs32 (&rng) % 100000u + 1u) / 1.0e6;
+          fcc    = (double)(int32_t)dp_xs32 (&rng) / 4294967296.0;
+          dfc    = (double)(dp_xs32 (&rng) % 100000u + 1u) / 1.0e6;
+        }
+      const size_t    n_wide = (ly - 1) * stride + 1, nout = nr * nc;
+      float _Complex *wide   = malloc (n_wide * sizeof *wide);
+      float _Complex *packed = malloc (ly * sizeof *packed);
+      float _Complex *y_wide = malloc (nout * sizeof *y_wide);
+      float _Complex *y_pack = malloc (nout * sizeof *y_pack);
+      DP_REQUIRE (wide && packed && y_wide && y_pack);
+      fill_input (wide, n_wide, 9000u + (uint32_t)t);
+      for (size_t y = 0; y < ly; y++)
+        packed[y] = wide[y * stride];
+
+      dp_dft_matrix_state_t *s = dp_dft_matrix_create (
+          ly, 1, axis (fcr, dfr, nr), axis (fcc, dfc, nc), sign, 1);
+      DP_REQUIRE (s != NULL);
+      /* -1 lets the formula pick; 0 and 1 force each stage order. */
+      for (int order = -1; order <= 1 && !mismatch; order++)
+        {
+          DP_REQUIRE (dp_dft_matrix_execute_order (s, wide, n_wide, stride,
+                                                   y_wide, nout, order)
+                      == nout);
+          DP_REQUIRE (dp_dft_matrix_execute_order (s, packed, ly, 1, y_pack,
+                                                   nout, order)
+                      == nout);
+          if (memcmp (y_wide, y_pack, nout * sizeof *y_wide) != 0)
+            {
+              mismatch = 1;
+              printf ("  Lx = 1 stride case %d differs: ly %zu R %zu C %zu "
+                      "sign %d stride %zu order %d\n",
+                      t, ly, nr, nc, sign, stride, order);
+            }
+        }
+      dp_dft_matrix_destroy (s);
+      free (wide);
+      free (packed);
+      free (y_wide);
+      free (y_pack);
+    }
+  DP_CHECK_MSG (!mismatch, "at Lx = 1 a strided column equals its packed "
+                           "copy, bit for bit, over every random case");
+  return 0;
+}
+
 /* ── claim: stride 0 selects the contiguous block, bit for bit ─────────── */
 
 static int
@@ -921,6 +995,7 @@ main (void)
   test_flat_equals_struct_create ();
   test_stride_reads_a_window ();
   test_stride_zero_is_contiguous ();
+  test_stride_lx1_is_bit_exact ();
   test_refusals ();
   test_create_refusals ();
   test_state_round_trip_and_rejections ();

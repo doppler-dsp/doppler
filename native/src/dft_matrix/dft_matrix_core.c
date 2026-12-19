@@ -103,13 +103,19 @@ axis_build_kernel (axis_t *ax)
 /**
  * @brief Rebuild the phasors `a[n] = exp(j sign 2 pi fc n)` of an axis.
  *
- * The phase is `fc * n` in double, reduced to `[0, 1)` cycles before the
- * `cos`/`sin`, so a large `n` does not lose the fraction. Under the phase
+ * The phase is `fc * n` in double, reduced to `[-1/2, 1/2]` cycles before
+ * the `cos`/`sin`, so a large `n` does not lose the fraction. Under the phase
  * lemma (docs/design/matrix-dft.md) the product `fc * n` has error at most
- * `u |fc| n` cycles, the reduction `cyc - floor(cyc)` is exact, and the
+ * `u |fc| n` cycles, the reduction `cyc - rint(cyc)` is exact, and the
  * `2 pi` multiply adds two roundings, so the phase error is at most
  * `2 pi u (|fc| n + 2)` radians. Only this rebuild runs on retune: the
  * kernel does not depend on the centre.
+ *
+ * Why the reduction is exact: with `r = rint(cyc)`, `cyc` and `r` are within
+ * half a cycle of each other, so either `r = 0` (the difference is `cyc`
+ * itself) or `r/2 <= cyc <= 2r` and Sterbenz's lemma makes `cyc - r` exact.
+ * `cyc - floor(cyc)` was not: for `-1/2 < cyc < 0` it rounds, and at
+ * `fc = -1e-20` it gives `1.0` where the exact value is `1 - 1e-20 n`.
  */
 static void
 axis_build_phasor (axis_t *ax, int sign)
@@ -117,7 +123,7 @@ axis_build_phasor (axis_t *ax, int sign)
   for (size_t n = 0; n < ax->L; n++)
     {
       const double cyc   = ax->fc * (double)n;
-      const double frac  = cyc - floor (cyc);
+      const double frac  = cyc - rint (cyc);
       const double theta = DFT_TWO_PI * frac;
       ax->a_re[n]        = (float)cos (theta);
       ax->a_im[n]        = (float)(sign * sin (theta));

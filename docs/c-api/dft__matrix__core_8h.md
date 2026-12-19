@@ -710,13 +710,22 @@ The centres are the ones given at create. The scratch is not cleared: each execu
 
 > 
 > 
-> from doppler.dft import MatrixDFT m = MatrixDFT(ly=2, lx=4, fc\_rows=0.1, df\_rows=0.5, count\_rows=1, 
+> import numpy as np from doppler.dft import MatrixDFT m = MatrixDFT(ly=2, lx=4, fc\_rows=0.1, df\_rows=0.5, count\_rows=1, 
 
 
 ... fc\_cols=0.2, df\_cols=0.25, count\_cols=1) 
 > 
 > 
-> m.retune(0.3, 0.4) m.reset() # the centres stay at 0.3 and 0.4; only the scratch is cleared 
+> x = np.arange(8, dtype=np.complex64) at\_create = m.execute(x) m.retune(0.3, 0.4) bool((m.execute(x) == at\_create).all()) # moved to 0.3 and 0.4 
+
+
+False 
+> 
+> 
+> m.reset() # back to 0.1 and 0.2; the scratch is left as it is bool((m.execute(x) == at\_create).all()) 
+
+
+True
 
 
 

@@ -39,7 +39,9 @@ typedef struct
  *
  * `ay` is the row axis (`L = Ly`, `K = R`) and `ax` the column axis
  * (`L = Lx`, `K = C`). Scratch fields are not state: they are never
- * serialized, and reset zeroes them. The struct is private, so the harness
+ * serialized, and reset leaves them as they are, because each execute
+ * overwrites the scratch it reads before reading it. The struct is private,
+ * so the harness
  * may read the stored phasors and kernel rows through it.
  */
 struct dp_dft_matrix_state_t

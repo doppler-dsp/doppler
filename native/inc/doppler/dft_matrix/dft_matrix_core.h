@@ -174,8 +174,9 @@ void dp_dft_matrix_destroy (dp_dft_matrix_state_t *s);
 /**
  * @brief Return the object to its post-create state.
  *
- * The centres are the ones given at create, and the scratch is zeroed. The
- * scratch is not state, so this changes nothing a blob records.
+ * The centres are the ones given at create. The scratch is not cleared: each
+ * execute overwrites the scratch it reads, so a reset would only spend a
+ * memset. Nothing here changes what a blob records.
  *
  * >>> from doppler.dft import MatrixDFT
  * >>> m = MatrixDFT(ly=2, lx=4, fc_rows=0.1, df_rows=0.5, count_rows=1,
@@ -194,17 +195,22 @@ void dp_dft_matrix_reset (dp_dft_matrix_state_t *s);
  * not rebuilt. Only the phasors `a[n]` of both axes are recomputed, which is
  * the cost one candidate pays per retune.
  *
- * @param s       Must be non-NULL.
- * @param fc_rows New row-axis centre. Must be finite.
- * @param fc_cols New column-axis centre. Must be finite.
+ * A non-finite centre is refused before anything is written, so the object
+ * keeps the centres it had. The Python method raises ValueError on refusal.
  *
  * >>> from doppler.dft import MatrixDFT
  * >>> m = MatrixDFT(ly=2, lx=4, fc_rows=0.1, df_rows=0.5, count_rows=1,
  * ...               fc_cols=0.2, df_cols=0.25, count_cols=1)
  * >>> m.retune(0.3, 0.4)  # moves the centres; the kernels are not rebuilt
+ *
+ * @param s       Must be non-NULL.
+ * @param fc_rows New row-axis centre. Refused unless finite.
+ * @param fc_cols New column-axis centre. Refused unless finite.
+ * @return DP_OK when the centres moved; DP_ERR_INVALID when either was
+ *         refused.
  */
-void dp_dft_matrix_retune (dp_dft_matrix_state_t *s, double fc_rows,
-                           double fc_cols);
+int dp_dft_matrix_retune (dp_dft_matrix_state_t *s, double fc_rows,
+                          double fc_cols);
 
 /**
  * @brief The largest output a call can write, R * C.

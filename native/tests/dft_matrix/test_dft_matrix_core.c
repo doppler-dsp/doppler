@@ -564,10 +564,183 @@ test_accessors (void)
   return 0;
 }
 
+/* ── claim: nthreads is accepted and changes neither output nor blob ───── */
+
+/* The create argument is documented as ignored until the threads step lands.
+ * The statement is only true if 1, 4 and 0 give the same bits and the same
+ * serialized state, so both are compared. */
+static int
+test_nthreads_is_accepted_and_ignored (void)
+{
+  enum
+  {
+    LY   = 5,
+    LX   = 7,
+    NR   = 3,
+    NC   = 4,
+    NOUT = NR * NC
+  };
+  const int nt[3] = { 1, 4, 0 };
+  float _Complex x[LY * LX];
+  fill_input (x, LY * LX, 7u);
+  dp_dft_matrix_state_t *s[3];
+  float _Complex y[3][NOUT];
+  void  *blob[3];
+  size_t nbytes[3];
+  for (int i = 0; i < 3; i++)
+    {
+      s[i] = dp_dft_matrix_create (LY, LX, axis (FC_R, DF_R, NR),
+                                   axis (FC_C, DF_C, NC), -1, nt[i]);
+      DP_REQUIRE (s[i] != NULL);
+      DP_REQUIRE (dp_dft_matrix_execute (s[i], x, LY * LX, 0, y[i], NOUT)
+                  == NOUT);
+      nbytes[i] = dp_dft_matrix_state_bytes (s[i]);
+      blob[i]   = malloc (nbytes[i]);
+      DP_REQUIRE (blob[i] != NULL);
+      dp_dft_matrix_get_state (s[i], blob[i]);
+    }
+  DP_CHECK_MSG (memcmp (y[0], y[1], sizeof y[0]) == 0
+                    && memcmp (y[0], y[2], sizeof y[0]) == 0,
+                "nthreads 1, 4 and 0 give bit-identical output");
+  DP_CHECK_MSG (nbytes[0] == nbytes[1] && nbytes[0] == nbytes[2]
+                    && memcmp (blob[0], blob[1], nbytes[0]) == 0
+                    && memcmp (blob[0], blob[2], nbytes[0]) == 0,
+                "nthreads 1, 4 and 0 give bit-identical state blobs");
+  for (int i = 0; i < 3; i++)
+    {
+      free (blob[i]);
+      dp_dft_matrix_destroy (s[i]);
+    }
+  return 0;
+}
+
+/* ── claim: a non-finite centre is refused, and writes nothing ─────────── */
+
+static int
+test_retune_refuses_nonfinite (void)
+{
+  float _Complex x[8];
+  fill_input (x, 8, 3u);
+  dp_dft_matrix_state_t *s = dp_dft_matrix_create (
+      2, 4, axis (FC_R, DF_R, 1), axis (FC_C, DF_C, 1), -1, 1);
+  DP_REQUIRE (s != NULL);
+  float _Complex before[1], after[1];
+  DP_REQUIRE (dp_dft_matrix_execute (s, x, 8, 0, before, 1) == 1);
+
+  DP_CHECK_MSG (dp_dft_matrix_retune (s, NAN, FC_C) == DP_ERR_INVALID,
+                "a NaN row centre is refused");
+  DP_CHECK_MSG (dp_dft_matrix_retune (s, FC_R, INFINITY) == DP_ERR_INVALID,
+                "an infinite column centre is refused");
+  DP_CHECK_MSG (dp_dft_matrix_retune (s, -INFINITY, NAN) == DP_ERR_INVALID,
+                "two bad centres are refused");
+  DP_REQUIRE (dp_dft_matrix_execute (s, x, 8, 0, after, 1) == 1);
+  DP_CHECK_MSG (memcmp (before, after, sizeof before) == 0,
+                "a refused retune leaves the output unchanged");
+
+  DP_CHECK_MSG (dp_dft_matrix_retune (s, 0.4, 0.05) == DP_OK,
+                "a finite retune is accepted");
+  dp_dft_matrix_destroy (s);
+  return 0;
+}
+
+/* ── claim: scratch left by one call never reaches the next ────────────── */
+
+/* Execute A then B on one state must equal B on a fresh state, bit for bit,
+ * in both stage orders and after a reset. The memset that reset used to do
+ * is gone; this is the test that says it was not needed. Scratch that an
+ * execute left unwritten would carry A's values into B and fail here. */
+static int
+test_scratch_does_not_leak (void)
+{
+  enum
+  {
+    LY   = 5,
+    LX   = 7,
+    NR   = 3,
+    NC   = 4,
+    NOUT = NR * NC
+  };
+  float _Complex a[LY * LX], b[LY * LX];
+  fill_input (a, LY * LX, 11u);
+  fill_input (b, LY * LX, 23u);
+  for (int ord = 0; ord < 2; ord++)
+    {
+      const int              x_first = ord == 0;
+      dp_dft_matrix_state_t *s       = dp_dft_matrix_create (
+          LY, LX, axis (FC_R, DF_R, NR), axis (FC_C, DF_C, NC), -1, 1);
+      dp_dft_matrix_state_t *f = dp_dft_matrix_create (
+          LY, LX, axis (FC_R, DF_R, NR), axis (FC_C, DF_C, NC), -1, 1);
+      DP_REQUIRE (s != NULL && f != NULL);
+      float _Complex scratch[NOUT], fresh[NOUT], again[NOUT];
+      DP_REQUIRE (dp_dft_matrix_execute_order (s, a, LY * LX, 0, scratch, NOUT,
+                                               x_first)
+                  == NOUT);
+      DP_REQUIRE (
+          dp_dft_matrix_execute_order (s, b, LY * LX, 0, again, NOUT, x_first)
+          == NOUT);
+      DP_REQUIRE (
+          dp_dft_matrix_execute_order (f, b, LY * LX, 0, fresh, NOUT, x_first)
+          == NOUT);
+      DP_CHECK_MSG (memcmp (again, fresh, sizeof fresh) == 0,
+                    x_first ? "x-first: B after A equals B fresh"
+                            : "y-first: B after A equals B fresh");
+
+      dp_dft_matrix_reset (s);
+      DP_REQUIRE (
+          dp_dft_matrix_execute_order (s, b, LY * LX, 0, again, NOUT, x_first)
+          == NOUT);
+      DP_CHECK_MSG (memcmp (again, fresh, sizeof fresh) == 0,
+                    "B after a reset equals B fresh");
+      dp_dft_matrix_destroy (s);
+      dp_dft_matrix_destroy (f);
+    }
+  return 0;
+}
+
+/* ── claim: the phase 2 pi d df n holds to the oracle at a large argument ─ */
+
+/* With df = 0.37 and offsets up to 4 over 4096 samples the argument reaches
+ * about 4e4 radians. The kernel computes it in double (axis_build_kernel), and
+ * the oracle reduces its phase in long double, so it is the exact reference.
+ *
+ * This is a regression guard at a large argument. It does NOT detect a float
+ * phase: sabotaging the argument to float leaves this test green, because the
+ * oracle's bound scales with the sum of |x| and is far looser than the float
+ * error. The double-phase claim is argued in the kernel's comment instead. */
+static int
+test_large_phase_argument (void)
+{
+  enum
+  {
+    LX   = 4096,
+    NC   = 9,
+    NOUT = NC
+  };
+  float _Complex x[LX];
+  fill_input (x, LX, 5u);
+  dp_dft_matrix_state_t *s = dp_dft_matrix_create (
+      1, LX, axis (FC_R, DF_R, 1), axis (0.2291, 0.37, NC), -1, 1);
+  DP_REQUIRE (s != NULL);
+  float _Complex y[NOUT];
+  long double yre[NOUT], yim[NOUT], a[NOUT];
+  DP_REQUIRE (dp_dft_matrix_execute (s, x, LX, 0, y, NOUT) == NOUT);
+  oracle (x, LX, 1, LX, FC_R, DF_R, 1, 0.2291, 0.37, NC, -1, yre, yim, a);
+  const double ratio = worst_ratio (y, yre, yim, a, NOUT, 1, LX);
+  DP_CHECK_MSG (ratio <= 1.0,
+                "the large-argument bins agree with the oracle within the "
+                "float bound");
+  dp_dft_matrix_destroy (s);
+  return 0;
+}
+
 int
 main (void)
 {
   test_oracle_sweep ();
+  test_nthreads_is_accepted_and_ignored ();
+  test_retune_refuses_nonfinite ();
+  test_scratch_does_not_leak ();
+  test_large_phase_argument ();
   test_negative_controls ();
   test_stage_orders_agree ();
   test_retune_equals_fresh_create ();

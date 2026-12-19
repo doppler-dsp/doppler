@@ -415,7 +415,15 @@ MatrixDFTObj_retune (MatrixDFTObject *self, PyObject *args, PyObject *kwds)
       PyErr_SetString (PyExc_RuntimeError, "destroyed");
       return NULL;
     }
-  dp_dft_matrix_retune (self->handle, fc_rows, fc_cols);
+  int _rc = dp_dft_matrix_retune (self->handle, fc_rows, fc_cols);
+  if (_rc != 0)
+    {
+      PyErr_Format (PyExc_ValueError, "%s (rc=%lld)",
+                    "MatrixDFT.retune refused: both centres must be finite; "
+                    "the object keeps the centres it had",
+                    (long long)_rc);
+      return NULL;
+    }
   Py_RETURN_NONE;
 }
 
@@ -562,8 +570,9 @@ static PyMethodDef MatrixDFTObj_methods[] = {
   { "reset", (PyCFunction)MatrixDFTObj_reset, METH_NOARGS,
     "Return the object to its post-create state.\n"
     "\n"
-    "The centres are the ones given at create, and the scratch is zeroed.\n"
-    "The scratch is not state, so this changes nothing a blob records.\n"
+    "The centres are the ones given at create. The scratch is not cleared:\n"
+    "each execute overwrites the scratch it reads, so a reset would only\n"
+    "spend a memset. Nothing here changes what a blob records.\n"
     "\n"
     ">>> from doppler.dft import MatrixDFT >>> m = MatrixDFT(ly=2, lx=4,\n"
     "fc_rows=0.1, df_rows=0.5, count_rows=1, ... fc_cols=0.2, df_cols=0.25,\n"
@@ -651,15 +660,28 @@ static PyMethodDef MatrixDFTObj_methods[] = {
     "are not rebuilt. Only the phasors `a[n]` of both axes are recomputed,\n"
     "which is the cost one candidate pays per retune.\n"
     "\n"
+    "A non-finite centre is refused before anything is written, so the\n"
+    "object keeps the centres it had. The Python method raises ValueError on\n"
+    "refusal.\n"
+    "\n"
+    ">>> from doppler.dft import MatrixDFT >>> m = MatrixDFT(ly=2, lx=4,\n"
+    "fc_rows=0.1, df_rows=0.5, count_rows=1, ... fc_cols=0.2, df_cols=0.25,\n"
+    "count_cols=1) >>> m.retune(0.3, 0.4) # moves the centres; the kernels\n"
+    "are not rebuilt\n"
+    "\n"
     "Parameters\n"
     "----------\n"
     "fc_rows : float\n"
-    "    New row-axis centre. Must be finite.\n"
+    "    New row-axis centre. Refused unless finite.\n"
     "fc_cols : float\n"
-    "    New column-axis centre. Must be finite. >>> from doppler.dft import\n"
-    "    MatrixDFT >>> m = MatrixDFT(ly=2, lx=4, fc_rows=0.1, df_rows=0.5,\n"
-    "    count_rows=1, ... fc_cols=0.2, df_cols=0.25, count_cols=1) >>>\n"
-    "    m.retune(0.3, 0.4) # moves the centres; the kernels are not rebuilt\n"
+    "    New column-axis centre. Refused unless finite.\n"
+    "\n"
+    "Raises\n"
+    "------\n"
+    "ValueError\n"
+    "    If the C call returns a non-zero status. The exception message is\n"
+    "    ``MatrixDFT.retune refused: both centres must be finite; the object\n"
+    "    keeps the centres it had``, with the return code appended (gh-869).\n"
     "\n"
     "Examples\n"
     "--------\n"

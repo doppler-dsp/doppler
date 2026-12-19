@@ -89,7 +89,13 @@ params = [{name = "in_row_stride", type = "size_t", default = "0"}]
 [[dft_matrix.methods]]
 name = "retune"
 arg_type = "void"
-return_type = "void"
+return_type = "int"
+# dp_dft_matrix_retune returns DP_OK, or DP_ERR_INVALID with nothing written
+# when a centre is not finite. status_return makes jm raise ValueError on the
+# refusal; the object keeps the centres it had (the set_rank pattern).
+status_return = true
+error = "ValueError"
+error_message = "MatrixDFT.retune refused: both centres must be finite; the object keeps the centres it had"
 params = [{name = "fc_rows", type = "double"}, {name = "fc_cols", type = "double"}]
 
 [[dft_matrix.properties]]

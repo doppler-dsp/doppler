@@ -40,8 +40,8 @@ void dp_dft_matrix_destroy (dp_dft_matrix_state_t *s);
 
 void dp_dft_matrix_reset (dp_dft_matrix_state_t *s);
 
-void dp_dft_matrix_retune (dp_dft_matrix_state_t *s, double fc_rows,
-                           double fc_cols);
+int dp_dft_matrix_retune (dp_dft_matrix_state_t *s, double fc_rows,
+                          double fc_cols);
 
 size_t dp_dft_matrix_execute_max_out (const dp_dft_matrix_state_t *s,
                                       size_t n_in);

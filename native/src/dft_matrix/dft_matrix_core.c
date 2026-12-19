@@ -111,7 +111,19 @@ axis_build_kernel (axis_t *ax)
       float       *sin_row = ax->kern + (P + p - 1) * L;
       for (size_t n = 0; n < L; n++)
         {
-          /* The phase of bin offset d at sample n, in radians. */
+          /* The phase of bin offset d at sample n, in radians.
+           *
+           * Three double operations: 2*pi*d (exact up to one rounding),
+           * then times df, then times n (exact, n is an integer). Each
+           * rounds once, so |theta_computed - theta_exact| <= 4u|theta|
+           * with u = 2^-53. At |d df n| <= 2^20 cycles that is under
+           * 3e-9 rad, and the float kernel rounds to 6e-8 relative anyway.
+           * This is a stated claim. `test_large_phase_argument` checks the
+           * bins at a large argument against the oracle, but it does not
+           * detect computing theta in float: the oracle's tolerance is
+           * about a thousand times the float phase error at that size, so
+           * the bound is argued here, not sabotage-proven. The argument is
+           * not reduced first: reduction would need df to be exact. */
           const double theta = DFT_TWO_PI * d * ax->df * (double)n;
           cos_row[n]         = (float)cos (theta);
           sin_row[n]         = (float)sin (theta);
@@ -346,22 +358,30 @@ dp_dft_matrix_destroy (dp_dft_matrix_state_t *s)
   free (s);
 }
 
-void
+int
 dp_dft_matrix_retune (dp_dft_matrix_state_t *s, double fc_rows, double fc_cols)
 {
+  /* A NaN or infinite centre would put NaN into every phasor. Refused before
+   * anything is written, so the object keeps its old centres. */
+  if (!isfinite (fc_rows) || !isfinite (fc_cols))
+    return DP_ERR_INVALID;
   s->ay.fc = fc_rows;
   s->ax.fc = fc_cols;
   axis_build_phasor (&s->ay, s->sign);
   axis_build_phasor (&s->ax, s->sign);
+  return DP_OK;
 }
 
 void
 dp_dft_matrix_reset (dp_dft_matrix_state_t *s)
 {
-  /* Scratch is zeroed so no value from the last call leaks into the next.
-   * It is not state, so this touches nothing a blob records. */
-  memset (s->t, 0, s->ly * s->nc * sizeof *s->t);
-  memset (s->u, 0, s->lx * s->nr * sizeof *s->u);
+  /* No scratch is cleared here. An execute in x-first order fills all of t
+   * (one row per input row) before stage y reads it; the y-first order fills
+   * all of u the same way. So each call overwrites, before reading, every
+   * element of the scratch its order uses, and a value left by an earlier
+   * call is overwritten, never read. `test_scratch_does_not_leak` holds that:
+   * execute A then B on one state equals a fresh state on B, bit for bit,
+   * with no reset between. */
   dp_dft_matrix_retune (s, s->fc_r0, s->fc_c0);
 }
 

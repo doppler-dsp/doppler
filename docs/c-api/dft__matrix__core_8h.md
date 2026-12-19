@@ -75,7 +75,7 @@ _Matrix DFT: a few off-grid DFT bins of a 2-D section, with no FFT._ [More...](#
 |  size\_t | [**dp\_dft\_matrix\_get\_ly**](#function-dp_dft_matrix_get_ly) (const [**dp\_dft\_matrix\_state\_t**](dft__matrix__core_8h.md#typedef-dp_dft_matrix_state_t) \* s) <br>_Input length Ly of the object._  |
 |  void | [**dp\_dft\_matrix\_get\_state**](#function-dp_dft_matrix_get_state) (const [**dp\_dft\_matrix\_state\_t**](dft__matrix__core_8h.md#typedef-dp_dft_matrix_state_t) \* s, void \* blob) <br>_Write the create parameters and the two centres into_ `blob` _._ |
 |  void | [**dp\_dft\_matrix\_reset**](#function-dp_dft_matrix_reset) ([**dp\_dft\_matrix\_state\_t**](dft__matrix__core_8h.md#typedef-dp_dft_matrix_state_t) \* s) <br>_Return the object to its post-create state._  |
-|  void | [**dp\_dft\_matrix\_retune**](#function-dp_dft_matrix_retune) ([**dp\_dft\_matrix\_state\_t**](dft__matrix__core_8h.md#typedef-dp_dft_matrix_state_t) \* s, double fc\_rows, double fc\_cols) <br>_Move the two centres and rebuild the phasors._  |
+|  int | [**dp\_dft\_matrix\_retune**](#function-dp_dft_matrix_retune) ([**dp\_dft\_matrix\_state\_t**](dft__matrix__core_8h.md#typedef-dp_dft_matrix_state_t) \* s, double fc\_rows, double fc\_cols) <br>_Move the two centres and rebuild the phasors._  |
 |  int | [**dp\_dft\_matrix\_set\_state**](#function-dp_dft_matrix_set_state) ([**dp\_dft\_matrix\_state\_t**](dft__matrix__core_8h.md#typedef-dp_dft_matrix_state_t) \* s, const void \* blob) <br>_Restore a blob into_ `s` _._ |
 |  size\_t | [**dp\_dft\_matrix\_state\_bytes**](#function-dp_dft_matrix_state_bytes) (const [**dp\_dft\_matrix\_state\_t**](dft__matrix__core_8h.md#typedef-dp_dft_matrix_state_t) \* s) <br>_Bytes in the blob_ [_**dp\_dft\_matrix\_get\_state()**_](dft__matrix__core_8h.md#function-dp_dft_matrix_get_state) _writes._ |
 
@@ -624,7 +624,7 @@ void dp_dft_matrix_reset (
 
 
 
-The centres are the ones given at create, and the scratch is zeroed. The scratch is not state, so this changes nothing a blob records.
+The centres are the ones given at create. The scratch is not cleared: each execute overwrites the scratch it reads, so a reset would only spend a memset. Nothing here changes what a blob records.
 
 
 
@@ -659,7 +659,7 @@ The centres are the ones given at create, and the scratch is zeroed. The scratch
 
 _Move the two centres and rebuild the phasors._ 
 ```C++
-void dp_dft_matrix_retune (
+int dp_dft_matrix_retune (
     dp_dft_matrix_state_t * s,
     double fc_rows,
     double fc_cols
@@ -671,14 +671,8 @@ void dp_dft_matrix_retune (
 The spacings and counts are fixed at create, so the baseband kernels are not rebuilt. Only the phasors `a[n]` of both axes are recomputed, which is the cost one candidate pays per retune.
 
 
+A non-finite centre is refused before anything is written, so the object keeps the centres it had. The Python method raises ValueError on refusal.
 
-
-**Parameters:**
-
-
-* `s` Must be non-NULL. 
-* `fc_rows` New row-axis centre. Must be finite. 
-* `fc_cols` New column-axis centre. Must be finite.
 
 
 > 
@@ -690,6 +684,22 @@ The spacings and counts are fixed at create, so the baseband kernels are not reb
 > 
 > 
 > m.retune(0.3, 0.4) # moves the centres; the kernels are not rebuilt 
+
+
+
+
+**Parameters:**
+
+
+* `s` Must be non-NULL. 
+* `fc_rows` New row-axis centre. Refused unless finite. 
+* `fc_cols` New column-axis centre. Refused unless finite. 
+
+
+
+**Returns:**
+
+DP\_OK when the centres moved; DP\_ERR\_INVALID when either was refused. 
 
 
 

@@ -999,6 +999,34 @@ _hit_same (const dp_correlator_hit_t *a, const dp_correlator_hit_t *b)
 #undef DP_SAME_FIELD
 }
 
+/* Is the last dwell's peak list the one det_peak_list() makes, which scans
+   the whole surface again for every peak? Over the engine's own surface,
+   gate, zone and band, on the coherent path, where the surface is mag_buf
+   after the push. This is what holds the engine's indexing of its kept
+   block values (search_chunk_tops()); test_correlator_detector_2d.c holds
+   the picks from them. */
+static int
+_list_is_rescanned (const dp_correlator_state_t *st)
+{
+  const dp_correlator_search_t *srch = st->search;
+  const size_t                  n = srch->n_surf, nx = srch->lag_bins;
+  const float                   gate
+      = st->noise_est > 0.0f ? st->threshold * st->noise_est : HUGE_VALF;
+  det_peak_t want[DP_CORRELATOR_MAX_PEAKS];
+  uint8_t   *mask = dp_xmalloc (n);
+  memcpy (mask, st->band_mask, n);
+  const size_t nw
+      = det_peak_list (st->mag_buf, n / nx, nx, gate,
+                       st->zone_all_doppler ? n / nx / 2 : srch->interp,
+                       search_list_zone_cols (st), mask, want, st->max_peaks);
+  free (mask);
+  int same = srch->n_noncoh <= 1 && nw == st->n_peaks;
+  for (size_t i = 0; same && i < nw; i++)
+    same = want[i].row == st->peaks[i].row && want[i].col == st->peaks[i].col
+           && want[i].value == st->peaks[i].value;
+  return same;
+}
+
 static int
 _acq_tile_alias_fanned_check (void)
 {
@@ -1046,6 +1074,10 @@ _acq_tile_alias_fanned_check (void)
             const size_t n1 = dp_correlator_push (one, x + off, dwell, h1, 8);
             const size_t n4 = dp_correlator_push (four, x + off, dwell, h4, 8);
             DP_CHECK (n4 == n1);
+            DP_CHECK_MSG (_list_is_rescanned (one)
+                              && _list_is_rescanned (four),
+                          "many tiles: the list is the rescans' at 1 worker "
+                          "and at 4");
             for (size_t k = 0; k < n1 && k < n4; k++)
               DP_CHECK (_hit_same (&h1[k], &h4[k]));
             DP_CHECK (four->n_twins == one->n_twins);
@@ -3897,6 +3929,11 @@ _test_peak_zone (void)
   for (int k = 0; k < 3; k++)
     (void)dp_correlator_push (a[k], x, len, hits, 64);
   const size_t nx = a[0]->search->lag_bins;
+  /* One tile: many blocks in one chunk, under the narrow zone and the
+     whole-Doppler one. */
+  DP_REQUIRE (a[0]->search->n_surf > 4 * DET_PEAK_BLOCK);
+  DP_CHECK_MSG (_list_is_rescanned (a[0]) && _list_is_rescanned (a[2]),
+                "one tile: the list is the rescans'");
   /* Never set: a lag listed twice. */
   int repeat = 0;
   for (size_t i = 0; i < a[0]->n_peaks; i++)

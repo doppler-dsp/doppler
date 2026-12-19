@@ -266,17 +266,21 @@ adr_fine_cap (size_t d, int k, double T, double block_s)
    ASYNC_DSSS_RX_FINE_MAX_POINTS grid points?
    Counted, so a design no machine can hold costs nothing to refuse
    (doppler#3785). The points never fall as the dwell grows, so a dwell that
-   fails this fails it at every longer one. */
+   fails this fails it at every longer one. More sums than points are refused
+   before the count is cast. Fewer than an estimate needs have no grid and
+   count as none: too short, not too costly. */
 static int
 adr_fine_affordable (size_t d, int k, double T, double max_rate,
                      double block_s)
 {
-  size_t nfft, n_rate;
-  return dp_ppe_grid (adr_fine_cap (d, k, T, block_s), max_rate, &nfft,
-                      &n_rate)
-             == DP_OK
-         && (double)nfft * (double)n_rate
-                <= (double)ASYNC_DSSS_RX_FINE_MAX_POINTS;
+  if (!(((double)d * block_s / T + 2.0) * (double)k
+        <= (double)ASYNC_DSSS_RX_FINE_MAX_POINTS))
+    return 0;
+  size_t nfft = 0, n_rate = 0;
+  (void)dp_ppe_grid (adr_fine_cap (d, k, T, block_s), max_rate, &nfft,
+                     &n_rate);
+  return (double)nfft * (double)n_rate
+         <= (double)ASYNC_DSSS_RX_FINE_MAX_POINTS;
 }
 
 /* Does a dwell of d blocks meet p_ho at one squared sum's SNR gs? With the
@@ -292,10 +296,10 @@ adr_fine_meets (size_t d, int k, double T, double gs, double r,
   const size_t n_s = (size_t)llround ((double)k * (double)d * block_s / T);
   if (n_s < 4)
     return 0;
-  /* The estimator's own grid at this length. */
-  size_t nfft, n_rate;
-  if (dp_ppe_grid (n_s, max_rate, &nfft, &n_rate) != DP_OK)
-    return 0;
+  /* The estimator's own grid at this length, which it takes: adr_fine_dwell()
+     tries none past twice an affordable one. */
+  size_t nfft = 0, n_rate = 1;
+  (void)dp_ppe_grid (n_s, max_rate, &nfft, &n_rate);
   double pw, eta;
   adr_fine_window (n_s, &pw, &eta);
   const double loss_db
@@ -324,9 +328,11 @@ adr_fine_meets (size_t d, int k, double T, double gs, double r,
    chirp loss the rates fall as the dwell grows, so the search doubles to a
    dwell that meets and bisects for the least. With one (the axis off at a
    nonzero rate) the loss can outgrow the gain, so it scans, and only up
-   to max_blocks. Either search ends at a dwell whose estimate is not
-   affordable, with that dwell in *over (0 otherwise) and 0 returned: so no
-   length past twice an affordable one is ever tried, or allocated for. */
+   to max_blocks, which its caller has taken from a search that counted
+   more points at every length. The doubling ends at a dwell whose estimate
+   is not affordable, with that dwell in *over (0 otherwise) and 0 returned:
+   so no length past twice an affordable one is ever tried, or allocated
+   for. */
 static size_t
 adr_fine_dwell (int k, double T, double gs, double r, double max_rate,
                 double block_s, double pfa, double p_ho, size_t max_blocks,
@@ -336,19 +342,17 @@ adr_fine_dwell (int k, double T, double gs, double r, double max_rate,
   if (max_rate == 0.0 && r > 0.0)
     {
       for (size_t d = 1; d <= max_blocks; d++)
-        {
-          if (!adr_fine_affordable (d, k, T, max_rate, block_s))
-            {
-              *over = d;
-              return 0;
-            }
-          if (adr_fine_meets (d, k, T, gs, r, max_rate, block_s, pfa, p_ho, m,
-                              out))
-            return d;
-        }
+        if (adr_fine_meets (d, k, T, gs, r, max_rate, block_s, pfa, p_ho, m,
+                            out))
+          return d;
       return 0;
     }
   size_t hi = 1;
+  if (!adr_fine_affordable (hi, k, T, max_rate, block_s))
+    {
+      *over = hi;
+      return 0;
+    }
   while (
       !adr_fine_meets (hi, k, T, gs, r, max_rate, block_s, pfa, p_ho, m, out))
     {
@@ -440,15 +444,18 @@ dp_async_dsss_receiver_fine_design (
      for has already cost A its gain. */
   const size_t db = adr_fine_dwell (k, T, gs, r, r, block_s, pfa, p_ho,
                                     max_blocks, m, &bb, &over);
-  size_t       over_a;
+  /* Affordable all the way: A has one row where B has three or more, so it
+     affords the dwell twice B's last; and at one block, the rate-free
+     search above did. */
+  size_t       none;
   const size_t da = adr_fine_dwell (k, T, gs, r, 0.0, block_s, pfa, p_ho,
                                     db     ? db
                                     : over ? over
                                            : max_blocks,
-                                    m, &a, &over_a);
+                                    m, &a, &none);
   if (!da && !db)
     {
-      out->too_costly = over > 0 || over_a > 0;
+      out->too_costly = over > 0;
       return DP_ERR_INVALID;
     }
   const double chirp = out->chirp_loss_db;

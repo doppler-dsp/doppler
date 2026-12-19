@@ -132,6 +132,13 @@ number for a machine: it moves with the worker count, the idle gap and the
 speed the processor ran at. So a constant taken from it names the cell it was
 read from.
 
+It can also differ from one pool to the next, and then it is a range and not a
+figure. On an x86 machine with 20 threads, native Linux, the pool on two
+threads paid from 3, 4 and 4 us of work a share in three passes back to back.
+After 1 ms idle the same three read 4, 60 and 4 us, and after 10 ms they read
+40, 401 and 120 us. On four threads or more every pass at gaps up to 1 ms read
+4 us or less (`validate_dp_parallel_rod --full`, 2026-12-19).
+
 ## The decisions
 
 **A run wakes only the helpers it can use.** The caller takes one of the `n`
@@ -161,7 +168,8 @@ withdrawn.
 **A run that wants every helper still signals them one at a time.** One
 broadcast in place of those signals was measured on three machines, in 16
 alternating rounds of 49 cells per thread count, and rejected because its
-effect is small and not of one sign:
+effect is small and not of one sign. An item's work below is what the rod
+asked for; it did not yet check what the item took:
 
 - a four-core ARM board, 4 threads: faster in 7 cells by more than the
     round spread, slower in none, and worth about 1 us a run;

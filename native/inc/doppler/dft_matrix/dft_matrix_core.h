@@ -8,6 +8,17 @@
  * caller retunes to a peak by passing the peak as the centre. The contract
  * and its error bound are in `docs/design/matrix-dft.md`, decision 5.
  *
+ * ### Configuration and bytes
+ *
+ * An output is a function of the object's configuration (geometry, both
+ * centres, counts, order) and the input block only. Same configuration and
+ * same input give the same bytes, whatever ran before on the object. The same
+ * absolute frequency asked through a different centre or count agrees within
+ * the decision-5 bound, not bit for bit: the object factors each frequency
+ * into a centre phasor times a kernel offset, and that split depends on the
+ * configuration, so the two float products round differently. The off-grid
+ * and dyadic measurements behind this are in the validation report.
+ *
  * ### Computation
  *
  * For a section `X` (row `y`, column `x`) the output is

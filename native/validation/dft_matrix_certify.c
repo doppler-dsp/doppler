@@ -103,7 +103,8 @@ static const struct bins BINS_FULL[]
 static const struct bins   BINS_CHECK[] = { { 1, 1 }, { 3, 4 }, { 9, 9 } };
 static const struct centre CENTRES[]
     = { { "off-grid", 0.2345678, 0.0517, -0.3141592, 0.0823 },
-        { "straddles-half", 0.4987, 0.0009, 0.4971, 0.0031 } };
+        { "straddles-half", 0.4987, 0.0009, 0.4971, 0.0031 },
+        { "dyadic", 0.25, 0.125, -0.375, 0.25 } };
 
 /* ── inputs, the bound, and the stage-order formula ─────────────────────── */
 
@@ -497,15 +498,14 @@ sum_abs (const float _Complex *x, size_t n)
  * worst ratio (difference over bound), bad (comparisons over the bound).
  */
 static void
-independence (void)
+independence_block (const char *name, const struct centre *ce)
 {
-  printf ("# independence\n");
+  printf ("# %s\n", name);
   printf ("axis,K,K2,order,comparisons,bit_equal,max_diff,worst_ratio,bad\n");
-  const size_t         ly = 7, lx = 9;
-  const struct centre *ce   = &CENTRES[0];
-  uint32_t             seed = 9000u;
-  const size_t         n    = ly * lx;
-  float _Complex      *x    = malloc (n * sizeof *x);
+  const size_t    ly = 7, lx = 9;
+  uint32_t        seed = 9000u;
+  const size_t    n    = ly * lx;
+  float _Complex *x    = malloc (n * sizeof *x);
   for (size_t i = 0; i < n; i++)
     x[i] = rand_cf (&seed);
   const double A = sum_abs (x, n);
@@ -643,6 +643,20 @@ retune_state (void)
   run_dft (h, x, ly, lx, -1, y2, nout);
   printf ("state_round_trip,%zu,%zu\n", bit_mismatch (y1, y2, nout), nout);
   printf ("state_set_rc,%d,0\n", src);
+
+  /* Limit (i): the same configuration and the same input give the same bytes
+   * whatever ran before. Run a different input through the same object, then
+   * the first input again, and compare with the first run. */
+  float _Complex *other = malloc (n * sizeof *other);
+  float _Complex *y3    = malloc (nout * sizeof *y3);
+  for (size_t i = 0; i < n; i++)
+    other[i] = rand_cf (&seed);
+  run_dft (g, other, ly, lx, -1, y2, nout);
+  run_dft (g, x, ly, lx, -1, y3, nout);
+  printf ("repeat_after_other_call,%zu,%zu\n", bit_mismatch (y1, y3, nout),
+          nout);
+  free (other);
+  free (y3);
   dp_dft_matrix_destroy (g);
   dp_dft_matrix_destroy (h);
   dp_dft_matrix_destroy (s);
@@ -825,7 +839,11 @@ main (int argc, char **argv)
   geometry ();
   control ();
   phase ();
-  independence ();
+  /* The off-grid centre is the claim; the dyadic centre is the diagnostic
+   * that shows the cause is the factoring of the frequency, not the rounding
+   * of its angle: with every angle exact, the bits still differ. */
+  independence_block ("independence", &CENTRES[0]);
+  independence_block ("independence_dyadic", &CENTRES[2]);
   retune_state ();
   fft2d_crossover ();
   refusals ();

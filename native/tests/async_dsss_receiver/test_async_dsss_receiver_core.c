@@ -2298,8 +2298,18 @@ _test_fine_every_rate (void)
  * (a prime 3,023 partials asked for 6 GB, doppler#3785). Every other refusal
  * leaves too_costly 0. create() refuses with it, unless refine is false and
  * no estimate will run: 0.0451 dB asks for 97 partials, prime, at a prime
- * 3,023 samples a period. Sabotage: adr_fine_affordable() always 1 -> the
- * 97-partial design is accepted, red (run it under a memory limit). */
+ * 3,023 samples a period. The 37-partial design, 10 MSa/s before the count
+ * stopped following the rate, is the one that meets its probability, at a
+ * dwell past the limit. Sabotage: adr_fine_affordable() always 1 -> the
+ * 97-partial design is accepted, red (run it under a memory limit); the
+ * check of the dwell found dropped -> the 37-partial design is accepted.
+ *
+ * The two ends of one block. A block of 10^6 s is past the limit by itself
+ * and is refused before its window is allocated (sabotage: the check of one
+ * block dropped -> 60 GB asked for). A block of one period at one sum a
+ * period holds fewer sums than an estimate needs: too short, not too costly,
+ * so the search goes on to the dwell that does (sabotage: a length with no
+ * grid counted as past the limit -> refused as too costly). */
 static int
 _test_fine_too_costly (void)
 {
@@ -2313,6 +2323,7 @@ _test_fine_too_costly (void)
     int    rc, too_costly;
   } rows[] = { { 10, dp_s415_r_env (), DP_OK, 0 },
                { 3, dp_s415_r_env (), DP_ERR_INVALID, 0 },
+               { 37, dp_s415_r_env (), DP_ERR_INVALID, 1 },
                { 97, dp_s415_r_env (), DP_ERR_INVALID, 1 },
                { 3023, dp_s415_r_env (), DP_ERR_INVALID, 1 },
                { 1009, 0.0, DP_ERR_INVALID, 1 },
@@ -2327,6 +2338,19 @@ _test_fine_too_costly (void)
                 == rows[i].rc);
       DP_CHECK (o.too_costly == rows[i].too_costly);
     }
+  async_dsss_receiver_fine_t e = { .too_costly = 0 };
+  DP_CHECK (dp_async_dsss_receiver_fine_design (
+                cn0, chip, 1023, 544.0 / 1023.0, DP_CCSDS_415_SYM, 2, 10,
+                3000.0, 0.0, 0.25, 1e6, 1e-3, 0.99, 100000, &e)
+            == DP_ERR_INVALID);
+  DP_CHECK (e.too_costly == 1);
+  const double T1 = 1023.0 / 2e5; /* 5.1 ms: 1/(4 T1) is 48.9 Hz */
+  DP_CHECK (dp_async_dsss_receiver_fine_design (45.0, 2e5, 1023, 0.25, 50.0, 2,
+                                                10, 10.0, 0.0, 0.0, T1, 1e-3,
+                                                0.99, 100000, &e)
+            == DP_OK);
+  DP_CHECK (e.too_costly == 0 && e.k == 1 && e.blocks >= 4
+            && e.n_s == e.blocks);
   uint8_t code[1023];
   dp_dsss_gold_1023 (code);
   DP_CHECK (_fine_receiver (code, DP_CCSDS_415_FC_LO, 9.5e6, 0.0451, true)

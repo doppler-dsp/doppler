@@ -221,16 +221,65 @@ def harness_blocks(
     out = subprocess.run(
         [str(harness), *args], capture_output=True, text=True, check=True
     ).stdout
+    return parse_blocks(out, str(harness.relative_to(root)))
 
-    def _val(text: str) -> float | str:
+
+def parse_blocks(
+    text: str, source: str, numeric: bool = True
+) -> dict[str, list[dict[str, float | str]]]:
+    """Parse a harness's CSV blocks: ``# name``, a header line, then rows.
+
+    The one reader of the block protocol, used on a live harness run
+    (`harness_blocks`) and on a committed sweep read back from a file. A row
+    whose field count differs from its block's header is refused: zipped, it
+    would silently drop the fields past the header, or leave the header's
+    last names unset, and every figure read from those names would be wrong
+    or missing without a word.
+
+    Parameters
+    ----------
+    text : str
+        The harness output.
+    source : str
+        Where it came from, for the refusal message.
+    numeric : bool, optional
+        True (the default) reads a field that parses as a number as a float;
+        False keeps every field a string.
+
+    Returns
+    -------
+    dict
+        Block name to its rows, each row a dict keyed by the block's header.
+        A block with a header and no rows maps to an empty list.
+
+    Raises
+    ------
+    ValueError
+        When a row's field count differs from its header's.
+
+    Examples
+    --------
+    >>> parse_blocks("# b\\na,b\\n1,x\\n", "t")
+    {'b': [{'a': 1.0, 'b': 'x'}]}
+    >>> parse_blocks("# b\\na,b\\n1,2\\n", "t", numeric=False)
+    {'b': [{'a': '1', 'b': '2'}]}
+    >>> parse_blocks("# b\\na,b\\n1,2,3\\n", "t")
+    Traceback (most recent call last):
+    ...
+    ValueError: t: block b, line 3: 3 fields under a header of 2 (a,b)
+    """
+
+    def _val(field: str) -> float | str:
+        if not numeric:
+            return field
         try:
-            return float(text)
+            return float(field)
         except ValueError:
-            return text
+            return field
 
     blocks: dict[str, list[dict[str, float | str]]] = {}
     name, rows, header = "", [], []
-    for line in out.splitlines():
+    for lineno, line in enumerate(text.splitlines(), start=1):
         line = line.strip()
         if line.startswith("#"):
             if name:
@@ -242,6 +291,12 @@ def harness_blocks(
             fields = next(csv.reader([line]))
             if not header:
                 header = fields
+            elif len(fields) != len(header):
+                raise ValueError(
+                    f"{source}: block {name}, line {lineno}: {len(fields)} "
+                    f"fields under a header of {len(header)} "
+                    f"({','.join(header)})"
+                )
             else:
                 rows.append(dict(zip(header, (_val(f) for f in fields))))
     if name:

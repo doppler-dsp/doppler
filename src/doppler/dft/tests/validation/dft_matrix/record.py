@@ -48,6 +48,12 @@ HARNESS = exe(
 )
 SOURCE = ROOT / "native/validation/dft_matrix_certify.c"
 
+#: The largest Ly or Lx a committed sweep measures (the harness's
+#: ``--max-side``). The 1024 x 1024 geometry stays in the harness for a run by
+#: hand; at that size one aarch64 unit takes hours, so no committed sweep
+#: includes it, and each sweep's environment block records the cap.
+MAX_SIDE = 512
+
 #: The three committed full sweeps this recorder may write.
 SWEEPS = (
     "aarch64-linux-full.csv",
@@ -106,27 +112,36 @@ def main(argv: list[str]) -> int:
             file=sys.stderr,
         )
         return 2
-    out = subprocess.run(
-        [
-            str(HARNESS),
-            "--emit",
-            f"--cpu-model={stamp['cpu_model']}",
-            f"--commit={stamp['commit']}",
-        ],
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout
+    # The harness writes straight into a .partial file, line-buffered, so a
+    # sweep of hours can be watched with `tail -f` while it runs; the file is
+    # renamed into place only after the run ends well and its flags agree.
+    final = HERE / "data" / name
+    partial = final.with_name(name + ".partial")
+    with partial.open("w", encoding="utf-8") as fh:
+        subprocess.run(
+            [
+                str(HARNESS),
+                "--emit",
+                f"--cpu-model={stamp['cpu_model']}",
+                f"--commit={stamp['commit']}",
+                f"--max-side={MAX_SIDE}",
+            ],
+            stdout=fh,
+            text=True,
+            check=True,
+        )
+    out = partial.read_text(encoding="utf-8")
     env = out.split("# environment\n", 1)[1].splitlines()[1].split(",")
     flags = env[5]
     if flags != expected_flags(name):
         print(
             f"record: refused, the harness reports flags {flags!r} but "
-            f"{name} is a {expected_flags(name)} sweep",
+            f"{name} is a {expected_flags(name)} sweep; the run is left in "
+            f"{partial.name}",
             file=sys.stderr,
         )
         return 2
-    (HERE / "data" / name).write_text(out, encoding="utf-8")
+    partial.replace(final)
     print(f"record: wrote data/{name} at {stamp['commit']} ({flags})")
     return 0
 

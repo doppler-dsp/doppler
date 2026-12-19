@@ -144,9 +144,9 @@ Existing dot kernels, searched first:
 do not move in this branch. If `nrows = 1` proves hot somewhere later, that is
 a question for jm-keeper through the architect.
 
-The kernel keeps `P` partial accumulator vectors per bin, so each bin has
-`S = w * P` partial sums across lanes and accumulators (decision 5e). One
-source, built per platform, as item 8 did.
+The kernel keeps one accumulator vector per row and part
+(`dp_dot_rows_f32`), so each dot has `S = w` partial sums, one per lane
+(decision 5e settled `P = 1`). One source, built per platform, as item 8 did.
 
 ## Decision 4: stage order is a cost formula, tie-break x first
 
@@ -164,33 +164,52 @@ is the same kernel on the reduced `Ly` x `C` (or `R` x `Lx`) data.
 
 ## Decision 5: the contract is an error bound, with its terms named
 
-Float rounding is traded for speed (allowed for this object). Symbols:
-`u` is the unit roundoff of the storage type (2^-24 for float), `L` the input
-length of one axis, `S` the number of partial sums per bin (`w * P`, decision
-3), and `A = sum_n |x[n]| |E[m][n]|` for one output bin. Then
+Float rounding is traded for speed (allowed for this object). Symbols: `u_f = 2^-24` is the unit roundoff of float, `u = 2^-53` that of double, `S = JM_SIMD_WIDTH_F32` the build's width, `L` and `K` an axis's input length and
+bin count, `fc` and `df` its centre and spacing, and `A = sum |x|` over the
+section. Every phasor and kernel entry has modulus one, so `A` bounds the sum
+of magnitudes every stage adds. One output bin is within
 
 ```
-|y_hat - y| <= (gamma_{ceil(L/S) + S - 1 + 1} + 2 u) * A  +  phasor term
+|y_hat - y| <= A [ (1 + c_x) (1 + c_y) - 1 ]
 ```
 
-where `gamma_k = k u / (1 - k u)`:
+of the exact sum, with each axis's relative error `c` from the product of its
+terms:
 
-- **`ceil(L/S) + S - 1`** is the reduction depth: each partial sum takes at most
-    `ceil(L/S)` terms, then `S - 1` adds combine them. The extra `+1` is the
-    multiply's own rounding, which is present **without FMA**: portable x86 is SSE
-    and has no FMA, so it is counted, not assumed away. Where the target has FMA
-    the bound is at least as large.
-- **`2u`** is the kernel built in double and stored in float (one `u`) plus the
-    mix's rounding (one `u`).
-- **phasor term** (the phase lemma, below) is the error of `a[n]` against the
-    exact `exp(sign j 2 pi fc n)`, carried through the sum: at most
-    `2 pi u (|fc| L + 2)` radians per term, plus `sqrt(2) 2^-24` for the float
-    storage. It is carried through the sum as `A` times that per-term error.
+```
+1 + c = (1 + mix) (1 + phasor) (1 + kernel) (1 + acc) (1 + final)
+```
 
-The two-stage bound composes: the first stage's bound is carried through the
-second stage's `E_y` norm. The measured error is reported beside the bound in
-every bench row. `S` is the number the implementation actually uses, not the
-number the page assumes; the test reads it back.
+Each term, and why it is there:
+
+- **`mix = sqrt(5) u_f`**: the mix `x[n] a[n]` is a complex float multiply,
+    whose error is at most `sqrt(5) u_f |x| |a|` without FMA, the case the
+    portable build is.
+- **`phasor = 2 pi u (|fc| (L - 1) + 2) + sqrt(2) u_f`**: the phase lemma
+    (below) at the last sample, then `cos` and `sin` each rounded to float.
+- **`kernel = 8 pi u ((K - 1) / 2) |df| (L - 1) + sqrt(2) u_f`**: the phase
+    lemma at the largest offset `(K - 1)/2` and the last sample, then the
+    cosine and sine rows each rounded to float, separately, so `sqrt(2)`.
+- \*\*`acc = sqrt(2) gamma_k`, `gamma_k = k u_f / (1 - k u_f)`, \`k = floor(L/S)
+    - S + (L mod S)`**: `k`is the most roundings one term passes in`dp_dot_rows_f32`: its own product (counted, because portable x86 has no FMA), `floor(L/S)`lane steps, at most`S - 1`horizontal adds, and the`L mod S`adds of the scalar tail. A bin is assembled from four real dots,`(rc -/+ s is) + j (ic +/- s rs)`; each part's error is at most `gamma_k
+        sum |z|`(by Cauchy-Schwarz,`|z_re| |cos| + |z_im| |sin| \<= |z|`), so the modulus is at most `sqrt(2)`times that, attained when`z_re = z_im`and`cos = sin\`.
+- **`final = u_f + 2 u`**: the pair combine runs in double (one rounding),
+    and the stage's output is stored as float (one more).
+
+The terms compose as products, not sums, so the second-order terms are kept,
+and the two stages compose the same way: the first stage's output, with its
+error, is the second stage's input. The bound is a function of `L`, `K`, `fc`,
+`df`, `S` and the float and double types alone, and the harness computes it
+from exactly those (`dec5_bound` in `native/validation/dft_matrix_certify.c`).
+The measured error is reported beside the bound in every row. `S` is the
+number the implementation actually uses, not the number the page assumes; the
+harness reads it back.
+
+An earlier form of this bound was a sum, `(gamma_k + 2 u_f)` per axis plus the
+phase terms with `k = ceil(L/S) + S`. It left out the scalar tail's `L mod S - 1` extra adds, the `sqrt(5)` of the complex mix, the final float rounding, the
+`sqrt(2)` of the four-dot assembly and the `sqrt(2)` of the two kernel rows.
+The committed sweeps measured a worst ratio of 0.127 under it; the ratio under
+this bound is in the certification report.
 
 **Build and width.** `-march=native` does not mean 256 bits. The build
 tells the compiler to prefer 256-bit vectors for the code it generates
@@ -203,16 +222,11 @@ The width is keyed on the feature macro, not on the flag: a reader who
 wants the width reads `jm_simd.h`. Measured on the AMD Ryzen AI 9 465
 (AVX-512F present): portable reports width 4, native reports width 16.
 
-**Why the bound grows with the width.** The reduction depth in the bound
-is `ceil(L/S) + S` (`kx` and `ky` above). Going from width 4 to width 16
-raises it from 5 to 17 for a one-sample axis, so the two gamma terms grow
-by about 2.7 times. The width-independent terms do not move: the two
-float-storage terms, `2 sqrt(2) u_f`, and the phase terms, which vanish
-at `L = 1`. They dilute the growth to the measured ratio: on the 1x1 row,
-portable bound 5.24e-7, native bound 1.27e-6, ratio 2.43. The check is
-arithmetic: `(2 g_17 + 4u + 2 sqrt(2) u_f) / (2 g_5 + 4u + 2 sqrt(2) u_f)`
-with `u = 2^-24` gives 2.43. Each build is measured against its own
-bound; the two bounds are not compared with each other.
+**Why the bound grows with the width.** The rounding depth \`k = floor(L/S)
+
+- S + (L mod S)`is`S + 1`for a one-sample axis, so going from width 4 to width 16 raises it from 5 to 17, and the two`acc`terms grow by about 3.4 times. The width-independent terms do not move: the mix, the storage and the final rounding, and the phase terms, which vanish at`L = 1`but for the phasor's`+ 2`. They dilute the growth: for a 1 x 1 section, `bound / A`is`1.566e-6`on width 4 and`3.589e-6\` on width 16, a ratio of 2.29, computed
+    from the formulas above. Each build is measured against its own bound; the two
+    bounds are not compared with each other.
 
 **Not timed.** The crossover against the FFT is an operation count from
 the cost formulas, reported and not gated. Nothing was timed on the
@@ -475,8 +489,8 @@ architect.
 
 - **Decision 5c:** resolved in the code: the per-`n` `sincos` path is built; the
     NCO candidate is not. The retune cost is measured in the bench.
-- **Decision 5e:** the partial-sum count `S = w * P` the kernel settles on; the
-    bound's `k` follows it.
+- **Decision 5e:** settled: one accumulator vector per row and part, so
+    `S = w = JM_SIMD_WIDTH_F32`, and the bound's `k` follows it.
 - **Refinement shape:** the `9 x 9` at quarter-bin spacing is a proposal; the
     two-pipeline measurement may show a different `R`, `C`, spacing, or coarse
     oversampling.

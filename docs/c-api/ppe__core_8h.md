@@ -65,6 +65,7 @@ _Feedforward polynomial-phase estimator (frequency + chirp rate)._ [More...](#de
 |  [**dp\_ppe\_state\_t**](structdp__ppe__state__t.md) \* | [**dp\_ppe\_create**](#function-dp_ppe_create) (size\_t max\_len, double max\_rate) <br>_Create a polynomial-phase estimator._  |
 |  void | [**dp\_ppe\_destroy**](#function-dp_ppe_destroy) ([**dp\_ppe\_state\_t**](structdp__ppe__state__t.md) \* state) <br>_Destroy an estimator._  |
 |  [**ppe\_result\_t**](structppe__result__t.md) | [**dp\_ppe\_estimate**](#function-dp_ppe_estimate) ([**dp\_ppe\_state\_t**](structdp__ppe__state__t.md) \* state, const float \_Complex \* x, size\_t n\_in) <br>_Estimate the normalized frequency and chirp rate of a complex segment via the coherent (chirp-rate x frequency) surface._  |
+|  int | [**dp\_ppe\_grid**](#function-dp_ppe_grid) (size\_t max\_len, double max\_rate, size\_t \* nfft, size\_t \* n\_rate) <br>_The grid an estimator of this size searches, without building it._  |
 |  void | [**dp\_ppe\_reset**](#function-dp_ppe_reset) ([**dp\_ppe\_state\_t**](structdp__ppe__state__t.md) \* state) <br>_Do nothing — the estimator keeps no running state between calls._  |
 
 
@@ -108,9 +109,14 @@ Stateless by-value analyzer (the measure-suite pattern). Composes fft\_core + th
 
 
 ```C++
-dp_ppe_state_t *p = dp_ppe_create(4096, 0.0);     // Doppler only (single FFT)
-ppe_result_t e = dp_ppe_estimate(p, y, n);     // e.freq_norm, e.rate_norm
-dp_ppe_destroy(p);
+float _Complex y[512];
+for (size_t m = 0; m < 512; m++)
+  y[m] = cexpf (2.0f * 3.14159265f * 0.1f * (float)m * I);
+dp_ppe_state_t *p = dp_ppe_create (512, 0.0); // Doppler only (single FFT)
+ppe_result_t    e = dp_ppe_estimate (p, y, 512);
+dp_ppe_destroy (p);
+if (fabs (e.freq_norm - 0.1) > 1e-4) // cycles a sample
+  return 1;
 ```
  
 
@@ -227,6 +233,56 @@ The estimate; all fields are zeroed if `n_in` is out of range.
 >>> e = p.estimate(x)                        # one-shot coherent search
 >>> round(e.freq_norm, 4), round(e.rate_norm, 7)
 (0.0501, 1e-05)
+```
+ 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_ppe\_grid 
+
+_The grid an estimator of this size searches, without building it._ 
+```C++
+int dp_ppe_grid (
+    size_t max_len,
+    double max_rate,
+    size_t * nfft,
+    size_t * n_rate
+) 
+```
+
+
+
+[**dp\_ppe\_create()**](ppe__core_8h.md#function-dp_ppe_create) sizes itself with this, so the two cannot differ. One [**dp\_ppe\_estimate()**](ppe__core_8h.md#function-dp_ppe_estimate) call runs `n_rate` transforms of `nfft` points, so `n_rate * nfft` is its cost, and a designer can weigh it before any memory is asked for.
+
+
+
+
+**Parameters:**
+
+
+* `max_len` Maximum input sequence length (&gt;= 4). 
+* `max_rate` Chirp-rate search half-span (cycles/sample^2), &gt;= 0. 
+* `nfft` Receives the transform length, 4 \* next\_pow\_two(max\_len). 
+* `n_rate` Receives the chirp-rate hypotheses: 1 at max\_rate 0, else an odd count from 3 to 8193. 
+
+
+
+**Returns:**
+
+DP\_OK; DP\_ERR\_INVALID, with neither output written, for an argument [**dp\_ppe\_create()**](ppe__core_8h.md#function-dp_ppe_create) refuses. 
+```C++
+size_t nfft, n_rate;
+if (dp_ppe_grid (512, 5e-5, &nfft, &n_rate) != DP_OK)
+  return 1;
+// nfft is 2048 and n_rate 53: 108,544 points an estimate
 ```
  
 

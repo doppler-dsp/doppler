@@ -1443,6 +1443,7 @@ dp_power_to_db_f32 function
 dp_ppe_create function
 dp_ppe_destroy function
 dp_ppe_estimate function
+dp_ppe_grid function
 dp_ppe_reset function
 dp_psd_accumulate function
 dp_psd_accumulate_real function

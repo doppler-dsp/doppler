@@ -344,6 +344,22 @@ extern "C"
                                                          size_t code_len,
                                                          size_t segments);
 
+  /** The most work one fine estimate may ask for: points of
+   *  PolynomialPhaseEstimator's grid, chirp-rate hypotheses times transform
+   *  length (dp_ppe_grid()). The estimate runs inside one call, so this is
+   *  the longest a hand-over may hold up the receiver's caller.
+   *
+   *  A chosen limit, not a derived one, between two designs: the costliest
+   *  known to be built (5 Mcps, a +/-60 kHz span, 500 Hz/s, 40 dB-Hz:
+   *  475 x 2^17 = 62,259,200 points) and the one that stalled a pool
+   *  (doppler#3785: 10 MSa/s over 3.2 Mcps, 113 x 2^20 = 118,489,088). The
+   *  415.1-B-1 point asks for 16,384 or 32,768.
+   *
+   *  As time: about 20 ns a point on one x86 desktop core (14 to 28 ns over
+   *  transforms of 4,096 to 2^20 points), so about 2 s at the limit; a
+   *  four-core ARM board took 130 to 475 ns. */
+#define ASYNC_DSSS_RX_FINE_MAX_POINTS 100000000u
+
   /** The fine hand-over's design: the refine's squared pair sums, located by
    *  PolynomialPhaseEstimator, and the dwell that hands over inside the
    *  carrier loop's edge with probability `p_ho`. Every field is derived by
@@ -371,6 +387,9 @@ extern "C"
                           inside p_ho, else M rate (T/K)^2.              */
     size_t n_rate;   /**< the estimator's rate rows (1 when off): they
                           join the union bound and the check's cells.    */
+    int too_costly;  /**< 1 when the design was refused because its estimate
+                          would cover more than
+                          #ASYNC_DSSS_RX_FINE_MAX_POINTS, else 0. */
   } async_dsss_receiver_fine_t;
 
   /**
@@ -402,6 +421,13 @@ extern "C"
    * the union bound and the check's cells, and the dwell is designed again
    * with them. Derived, not a threshold.
    *
+   * **What it may cost.** One estimate is `n_rate` transforms of `nfft`
+   * points (dp_ppe_grid()) at the length the receiver buffers, run inside
+   * one call. A design whose estimate covers more than
+   * #ASYNC_DSSS_RX_FINE_MAX_POINTS points would stall its caller at every
+   * hand-over, so it is refused with `too_costly` set. The points are counted before
+   * anything is allocated.
+   *
    * At the 415.1-B-1 floor (C/N0 38.77 dB-Hz, Gold-1023, 3,000 symbols a
    * second, refine_segments 10, e 3,000 Hz, eps 0.25, blocks of 5.33 ms,
    * pfa 1e-3) K is 5 and the dwell is 39 blocks at 2.2 GHz and 42 at 2.8
@@ -425,8 +451,9 @@ extern "C"
    * @param max_blocks       The longest dwell to consider.
    * @param out              Receives the design.
    * @return DP_OK; DP_ERR_INVALID for M other than 2, an argument out of
-   *         range, no divisor of refine_segments that covers @p e_hz, or no
-   *         dwell up to @p max_blocks that reaches @p p_ho.
+   *         range, no divisor of refine_segments that covers @p e_hz, no
+   *         dwell up to @p max_blocks that reaches @p p_ho, or
+   *         (@p out's `too_costly` set) none whose estimate is affordable.
    */
   int dp_async_dsss_receiver_fine_design (
       double cn0_dbhz, double chip_rate, size_t code_len, double p_flip,
@@ -1082,7 +1109,7 @@ typedef enum
    *                                   asynchronous data: the residual
    *                                   carrier rides a ~symbol_rate-wide
    *                                   data-modulated spectrum, so segments>1
-   *                                   (default yields 11 at tsamps=2046)
+   *                                   (the default yields 10)
    *                                   samples it above Nyquist; segments=1
    *                                   undersamples and aliases it. Default
    *                                   0.5.
@@ -1201,8 +1228,11 @@ typedef enum
    *                placeholder (async-dsss-receiver.md §4.4).
    * @return A new receiver, searching; NULL on an invalid argument,
    *         including reacquire with a lost_confirm_s under one sample,
-   *         refine false with coherent_bins under 25, and a symbol
-   *         shorter than a code period (`symbol_rate * code_len >
+   *         refine false with coherent_bins under 25, with refine a fine
+   *         hand-over whose estimate would cover more than
+   *         #ASYNC_DSSS_RX_FINE_MAX_POINTS points
+   *         (dp_async_dsss_receiver_fine_design()'s `too_costly`), and a
+   *         symbol shorter than a code period (`symbol_rate * code_len >
    *         chip_rate`): the pre-despread carrier loop forms its error,
    *         once a code period, from one coherent sum over the code-period
    *         window the Dll's look-back picks (dp_dll_get_window_sum()),

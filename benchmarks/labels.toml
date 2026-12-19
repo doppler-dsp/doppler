@@ -897,6 +897,18 @@ unit = "sample"
 definition = "Nine emitters held by nine of the ten receivers and the tenth idle, so the one search runs every period, on 8 threads: the AsyncDsssPool at the CCSDS 415.1-B-1 specification point (docs/design/async-dsss-receiver.md section 1): a 1,023-chip Gold code at 3.215 Mcps (a 2.2 GHz carrier times 31/21216), 3,000 sym/s, 4 dB Es/N0, fed 11 MSa/s in, plus or minus 1,500 Hz, the residual's 11 Hz/s rate bound. The search runs every period; one push is the pool's own dwell. The real-time ratio is against the 11 MSa/s input."
 samples = 1
 
+["c:async_dsss_pool::join[415.1,2.2GHz,11MSa/s,threads=1]"]
+name = "Async DSSS pool at 415.1-B-1, 2.2 GHz: slowest push while one signal joins, 11 MSa/s, 1 thread"
+unit = "sample"
+definition = "One receiver on 1 thread takes one emitter from silence to tracking: search, refine and hand-over. The stream is fed one group at a time, 16 code periods of 3,500 samples at 11 MSa/s, and the row is the slowest of those pushes over its samples, so the stream stays on time while this is under one sample period. The point is CCSDS 415.1-B-1 (docs/design/async-dsss-receiver.md section 1): a 1,023-chip Gold code at 3.215 Mcps, 3,000 sym/s, 4 dB Es/N0."
+samples = 1
+
+["c:async_dsss_pool::join[415.1,2.2GHz,10MSa/s,threads=1]"]
+name = "Async DSSS pool at 415.1-B-1, 2.2 GHz: slowest push while one signal joins, 10 MSa/s, 1 thread"
+unit = "sample"
+definition = "One receiver on 1 thread takes one emitter from silence to tracking: search, refine and hand-over. The stream is fed one group at a time, 16 code periods of 3,182 samples at 10 MSa/s, and the row is the slowest of those pushes over its samples, so the stream stays on time while this is under one sample period. The point is CCSDS 415.1-B-1 (docs/design/async-dsss-receiver.md section 1): a 1,023-chip Gold code at 3.215 Mcps, 3,000 sym/s, 4 dB Es/N0."
+samples = 1
+
 ["c:async_dsss_pool::push[415.1,2.2GHz,K=10,no-search,threads=1]"]
 name = "Async DSSS pool at 415.1-B-1, 2.2 GHz: 10 tracking, no search, 1 thread"
 unit = "sample"

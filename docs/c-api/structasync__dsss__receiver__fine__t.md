@@ -49,6 +49,7 @@
 |  double | [**rho**](#variable-rho)  <br> |
 |  double | [**sd\_hz**](#variable-sd_hz)  <br> |
 |  double | [**thr\_db**](#variable-thr_db)  <br> |
+|  int | [**too\_costly**](#variable-too_costly)  <br> |
 
 
 
@@ -329,6 +330,23 @@ double async_dsss_receiver_fine_t::thr_db;
 
 the check on snr\_db: 10 log10(ln(n\_s/pfa)) + 10 gamma\_E / ln 10 (the exponential bin's mean dB under the dB of its mean). 
  
+
+
+        
+
+<hr>
+
+
+
+### variable too\_costly 
+
+```C++
+int async_dsss_receiver_fine_t::too_costly;
+```
+
+
+
+1 when the design was refused because its estimate would cover more than [**ASYNC\_DSSS\_RX\_FINE\_MAX\_POINTS**](async__dsss__receiver__core_8h.md#define-async_dsss_rx_fine_max_points), else 0. 
 
 
         

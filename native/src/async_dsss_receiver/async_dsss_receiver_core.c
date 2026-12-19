@@ -254,6 +254,31 @@ adr_fine_chirp_loss_db (size_t n, double r)
   return -10.0 * log10 ((re * re + im * im) / (sw * sw));
 }
 
+/* The sums the receiver buffers for a dwell of d blocks, and the length its
+   estimator is built at: the dwell's and one spare period's. */
+static size_t
+adr_fine_cap (size_t d, int k, double T, double block_s)
+{
+  return (size_t)ceil ((double)d * block_s / T + 1.0) * (size_t)k;
+}
+
+/* Is an estimate over a dwell of d blocks within
+   ASYNC_DSSS_RX_FINE_MAX_POINTS grid points?
+   Counted, so a design no machine can hold costs nothing to refuse
+   (doppler#3785). The points never fall as the dwell grows, so a dwell that
+   fails this fails it at every longer one. */
+static int
+adr_fine_affordable (size_t d, int k, double T, double max_rate,
+                     double block_s)
+{
+  size_t nfft, n_rate;
+  return dp_ppe_grid (adr_fine_cap (d, k, T, block_s), max_rate, &nfft,
+                      &n_rate)
+             == DP_OK
+         && (double)nfft * (double)n_rate
+                <= (double)ASYNC_DSSS_RX_FINE_MAX_POINTS;
+}
+
 /* Does a dwell of d blocks meet p_ho at one squared sum's SNR gs? With the
    rate axis off (max_rate 0) a tone chirping at r loses the window's chirp
    loss at that length; with it on the estimator searches max_rate and its
@@ -267,16 +292,10 @@ adr_fine_meets (size_t d, int k, double T, double gs, double r,
   const size_t n_s = (size_t)llround ((double)k * (double)d * block_s / T);
   if (n_s < 4)
     return 0;
-  size_t n_rate = 1;
-  if (max_rate > 0.0)
-    {
-      /* The estimator's own grid at this length. */
-      dp_ppe_state_t *p = dp_ppe_create (n_s, max_rate);
-      if (!p)
-        return 0;
-      n_rate = p->n_rate;
-      dp_ppe_destroy (p);
-    }
+  /* The estimator's own grid at this length. */
+  size_t nfft, n_rate;
+  if (dp_ppe_grid (n_s, max_rate, &nfft, &n_rate) != DP_OK)
+    return 0;
   double pw, eta;
   adr_fine_window (n_s, &pw, &eta);
   const double loss_db
@@ -305,24 +324,39 @@ adr_fine_meets (size_t d, int k, double T, double gs, double r,
    chirp loss the rates fall as the dwell grows, so the search doubles to a
    dwell that meets and bisects for the least. With one (the axis off at a
    nonzero rate) the loss can outgrow the gain, so it scans, and only up
-   to max_blocks. */
+   to max_blocks. Either search ends at a dwell whose estimate is not
+   affordable, with that dwell in *over (0 otherwise) and 0 returned: so no
+   length past twice an affordable one is ever tried, or allocated for. */
 static size_t
 adr_fine_dwell (int k, double T, double gs, double r, double max_rate,
                 double block_s, double pfa, double p_ho, size_t max_blocks,
-                int m, async_dsss_receiver_fine_t *out)
+                int m, async_dsss_receiver_fine_t *out, size_t *over)
 {
+  *over = 0;
   if (max_rate == 0.0 && r > 0.0)
     {
       for (size_t d = 1; d <= max_blocks; d++)
-        if (adr_fine_meets (d, k, T, gs, r, max_rate, block_s, pfa, p_ho, m,
-                            out))
-          return d;
+        {
+          if (!adr_fine_affordable (d, k, T, max_rate, block_s))
+            {
+              *over = d;
+              return 0;
+            }
+          if (adr_fine_meets (d, k, T, gs, r, max_rate, block_s, pfa, p_ho, m,
+                              out))
+            return d;
+        }
       return 0;
     }
   size_t hi = 1;
   while (
       !adr_fine_meets (hi, k, T, gs, r, max_rate, block_s, pfa, p_ho, m, out))
     {
+      if (!adr_fine_affordable (hi, k, T, max_rate, block_s))
+        {
+          *over = hi;
+          return 0;
+        }
       if (hi >= max_blocks)
         return 0;
       hi = hi > max_blocks / 2 ? max_blocks : 2 * hi;
@@ -337,6 +371,11 @@ adr_fine_dwell (int k, double T, double gs, double r, double max_rate,
         hi = mid;
       else
         lo = mid;
+    }
+  if (!adr_fine_affordable (hi, k, T, max_rate, block_s))
+    {
+      *over = hi;
+      return 0;
     }
   (void)adr_fine_meets (hi, k, T, gs, r, max_rate, block_s, pfa, p_ho, m, out);
   return hi;
@@ -378,26 +417,40 @@ dp_async_dsss_receiver_fine_design (
   out->k          = k;
   out->g          = g;
   out->gamma_sq   = gs;
+  out->too_costly = 0;
   /* The rate-free dwell's chirp loss, reported; then the two ways to
      meet p_ho under the rate: the axis off, the loss taken at each length
      (A), or the axis on with its rows (B). The shorter dwell is the
      design; a tie keeps the axis off. */
   const double               r = (double)m * rate_hz_s * (T / k) * (T / k);
   async_dsss_receiver_fine_t a = *out, bb = *out; /* k, g, gamma_sq */
+  size_t                     over;
   if (!adr_fine_dwell (k, T, gs, 0.0, 0.0, block_s, pfa, p_ho, max_blocks, m,
-                       out))
-    return DP_ERR_INVALID;
+                       out, &over))
+    {
+      out->too_costly = over > 0;
+      return DP_ERR_INVALID;
+    }
   out->chirp_loss_db = r > 0.0 ? adr_fine_chirp_loss_db (out->n_s, r) : 0.0;
   out->max_rate      = 0.0;
   if (r == 0.0)
     return DP_OK;
-  /* B first: past its dwell A cannot win, so A scans only that far. */
+  /* B first: past its dwell A cannot win, so A scans only that far; nor
+     past the dwell whose rows B cannot afford, where the chirp B needs them
+     for has already cost A its gain. */
   const size_t db = adr_fine_dwell (k, T, gs, r, r, block_s, pfa, p_ho,
-                                    max_blocks, m, &bb);
+                                    max_blocks, m, &bb, &over);
+  size_t       over_a;
   const size_t da = adr_fine_dwell (k, T, gs, r, 0.0, block_s, pfa, p_ho,
-                                    db ? db : max_blocks, m, &a);
+                                    db     ? db
+                                    : over ? over
+                                           : max_blocks,
+                                    m, &a, &over_a);
   if (!da && !db)
-    return DP_ERR_INVALID;
+    {
+      out->too_costly = over > 0 || over_a > 0;
+      return DP_ERR_INVALID;
+    }
   const double chirp = out->chirp_loss_db;
   if (da && (!db || da <= db))
     {
@@ -2055,7 +2108,9 @@ dp_async_dsss_receiver_create (
      code error the search's grid leaves (half a search sample), a refine
      block's length, the receiver's pfa and ASYNC_DSSS_RX_FINE_P_HO. Off
      where the design refuses (M other than 2, a bound no divisor of
-     refine_segments covers, or no dwell under the cap). */
+     refine_segments covers, or no dwell under the cap). One it refuses for
+     its cost is refused here too, when there is a refine to run it: the
+     receiver would stall its caller at every hand-over (doppler#3785). */
   {
     size_t flips = 0;
     for (size_t i = 0; i < code_len; i++)
@@ -2084,6 +2139,11 @@ dp_async_dsss_receiver_create (
               pfa, ASYNC_DSSS_RX_FINE_P_HO, refine_max_n_blocks, &obj->fine)
           == DP_OK;
     obj->fine_hz = obj->fine_snr_db = NAN;
+    if (!obj->fine_on && obj->fine.too_costly && refine)
+      {
+        dp_async_dsss_receiver_destroy (obj);
+        return NULL;
+      }
     if (obj->fine_on)
       {
         const double T = (double)code_len / chip_rate;
@@ -2091,8 +2151,7 @@ dp_async_dsss_receiver_create (
            longer (CarrierAcquisition's dwell the longer) slides the
            buffer, so the estimate is the latest dwell's, never older. */
         obj->fine_cap
-            = (size_t)ceil ((double)obj->fine.blocks * block_s / T + 1.0)
-              * (size_t)obj->fine.k;
+            = adr_fine_cap (obj->fine.blocks, obj->fine.k, T, block_s);
         obj->fine_buf = dp_xmallocn (obj->fine_cap, sizeof *obj->fine_buf);
         obj->fine_ppe
             = dp_xnn (dp_ppe_create (obj->fine_cap, obj->fine.max_rate));

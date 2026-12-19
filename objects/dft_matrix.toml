@@ -95,7 +95,7 @@ return_type = "int"
 # refusal; the object keeps the centres it had (the set_rank pattern).
 status_return = true
 error = "ValueError"
-error_message = "MatrixDFT.retune refused: both centres must be finite, and so must each centre times its axis length minus one; the object keeps the centres it had"
+error_message = "MatrixDFT.retune refused: both centres must be finite, with |fc| max(L - 1, 1) at most DBL_MAX / 8 on its axis; the object keeps the centres it had"
 params = [{name = "fc_rows", type = "double"}, {name = "fc_cols", type = "double"}]
 
 [[dft_matrix.properties]]

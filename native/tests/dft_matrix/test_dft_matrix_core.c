@@ -381,6 +381,47 @@ test_stride_lx1_is_bit_exact (void)
   return 0;
 }
 
+/* ── claim: the phasor's phase reduction is exact ────────────────────────
+ */
+
+/* A 1 x 2 section with an impulse at n = 1 and one bin per axis puts the
+ * column phasor a[1] = exp(sign j 2 pi fc) straight into the output: the row
+ * stage and the kernel multiply by exact ones. Two centres hold the
+ * reduction cyc - rint(cyc):
+ *
+ * - fc = -1e-20: exactly reduced, the phase is -2 pi 1e-20 and the
+ *   imaginary part about 6.3e-20. Reduced by floor, 1 - 1e-20 rounds to 1,
+ *   the phase to 2 pi, and the imaginary part to about 2.4e-16.
+ * - fc = 2^40 + 1/8: reduced, the phase is pi / 4. Not reduced, 2 pi times
+ *   1.1e12 rounds by about 1e-3 radians, far past a float's precision. */
+static int
+test_phasor_reduction_is_exact (void)
+{
+  const float _Complex x[2] = { 0.0f, 1.0f };
+  float _Complex y[1];
+
+  dp_dft_matrix_state_t *s = dp_dft_matrix_create (
+      1, 2, axis (0.0, 0.1, 1), axis (-1e-20, 0.1, 1), -1, 1);
+  DP_REQUIRE (s != NULL);
+  DP_REQUIRE (dp_dft_matrix_execute (s, x, 2, 0, y, 1) == 1);
+  const double want_im = sin (2.0 * 3.14159265358979323846 * 1e-20);
+  DP_CHECK_MSG (fabs ((double)cimagf (y[0]) - want_im) <= 1e-6 * want_im,
+                "a tiny negative centre's phase is reduced exactly");
+  dp_dft_matrix_destroy (s);
+
+  const double fc = 1099511627776.125; /* 2^40 + 1/8, exact in double */
+  s = dp_dft_matrix_create (1, 2, axis (0.0, 0.1, 1), axis (fc, 0.1, 1), -1,
+                            1);
+  DP_REQUIRE (s != NULL);
+  DP_REQUIRE (dp_dft_matrix_execute (s, x, 2, 0, y, 1) == 1);
+  const double r = sqrt (0.5); /* exp(-j pi / 4) */
+  DP_CHECK_MSG (fabs ((double)crealf (y[0]) - r) <= 1e-6
+                    && fabs ((double)cimagf (y[0]) + r) <= 1e-6,
+                "a large centre's phase is reduced before the 2 pi multiply");
+  dp_dft_matrix_destroy (s);
+  return 0;
+}
+
 /* ── claim: stride 0 selects the contiguous block, bit for bit ─────────── */
 
 static int
@@ -586,6 +627,28 @@ test_create_refusals (void)
                                       axis (0.1, 1e308, 3), -1, 1)
                     == NULL,
                 "a spacing whose largest phase overflows is refused");
+  /* Found by the implementer's re-check: at L = 1 the kernel forms only
+   * n = 0, but 2 pi d df at d = 10.5 and df = 1e307 is infinite, and
+   * infinity times zero is NaN; a check that mirrored the product could be
+   * regrouped to 0 and pass. max(L - 1, 1) holds it. */
+  DP_CHECK_MSG (dp_dft_matrix_create (1, 1, axis (0.0, 0.1, 1),
+                                      axis (0.1, 1e307, 22), -1, 1)
+                    == NULL,
+                "a one-sample axis's spacing past the range is refused");
+  /* Within one rounding of overflow: 2 pi 7.5 df 3 is DBL_MAX to a few
+   * ulps, which a regrouped product can tip over. The headroom refuses it. */
+  DP_CHECK_MSG (dp_dft_matrix_create (1, 4, axis (0.0, 0.1, 1),
+                                      axis (0.0, 1.2716077714475679e+306, 16),
+                                      -1, 1)
+                    == NULL,
+                "a spacing within a rounding of overflow is refused");
+  /* K = 21: offsets 1 to 10. 2 pi 1e305 (Lx - 1 = 7) fits at offset 1
+   * (4.4e306) and not at offset 10 (4.4e307, past DBL_MAX / 8), so only a
+   * check at the largest offset refuses it. */
+  DP_CHECK_MSG (dp_dft_matrix_create (1, 8, axis (0.0, 0.1, 1),
+                                      axis (0.1, 1e305, 21), -1, 1)
+                    == NULL,
+                "the range is checked at the largest offset, not the first");
   {
     /* Large but representable: accepted, and every bin is finite. */
     dp_dft_matrix_state_t *big = dp_dft_matrix_create (
@@ -1183,6 +1246,7 @@ main (void)
   test_stride_reads_a_window ();
   test_stride_zero_is_contiguous ();
   test_stride_lx1_is_bit_exact ();
+  test_phasor_reduction_is_exact ();
   test_refusals ();
   test_roomy_output_is_not_written_past_nout ();
   test_cost_formula_and_tie ();

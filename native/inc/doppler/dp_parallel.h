@@ -216,7 +216,9 @@ struct dp_pool
   /** Slots this run offers: min(n - 1, helpers).  A slot is a count, not
    *  a helper: one helper may take more than one in a run (it finishes,
    *  finds a slot still free, takes it, drains nothing and checks out
-   *  again), and the accounting holds because slots are fungible. */
+   *  again), and the accounting holds because slots are fungible.  Once
+   *  the caller has drained the cursor it lowers @c want to @c joined, so
+   *  a slot no helper took in time is released, not waited for. */
   int             want;
   int             joined; /**< slots taken; == want between runs     */
   int             busy;   /**< slots taken and not yet checked out   */
@@ -317,7 +319,14 @@ dp_pool_threads (const dp_pool_t *p)
  * wakes only those: each is signaled once, and the rest stay parked, so a
  * run of two items on a pool of every core costs one wake, not one per
  * helper.  A helper that was not yet parked takes a slot by seeing it free
- * under the mutex, without a signal.
+ * under the mutex, without a signal.  The call returns once all n are
+ * done: it waits for the helpers that took a slot, never for one that had
+ * not started by the time the caller found the cursor empty, whose slot is
+ * released (so a slow wake costs the run nothing once the work is done).
+ * Its cost is moved, not removed: the helper signalled for a released slot
+ * still wakes, finds every slot taken and parks again, one wasted wake per
+ * released slot, paid on that helper's thread after the call has
+ * returned, never on the caller's path.
  *
  * @param p     The pool, or NULL for serial execution.
  * @param n     Number of indices; 0 returns at once.
@@ -350,6 +359,12 @@ dp_pool_run (dp_pool_t *p, size_t n, void (*body) (size_t, void *),
   dp_mutex_unlock (&p->mu);
   dp_pf_worker (&p->work); /* the caller drains alongside the helpers */
   dp_mutex_lock (&p->mu);
+  /* The cursor is exhausted: a helper that has not taken its slot yet
+     would find nothing to do, so its slot is released rather than waited
+     for.  Under the mutex, so a helper has either joined (and is counted
+     in busy) or will find joined == want and park again. */
+  p->busy -= p->want - p->joined;
+  p->want = p->joined;
   while (p->busy > 0)
     dp_cond_wait (&p->done, &p->mu);
   dp_mutex_unlock (&p->mu);

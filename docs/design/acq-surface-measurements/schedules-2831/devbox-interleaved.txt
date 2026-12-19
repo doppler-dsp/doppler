@@ -1,4 +1,4 @@
-# 2026-11-04 22:20 UTC an x86 WSL2 dev box; main = db50fc0e0 (main + #2832's rows), map = f9e7f71c8 + its uncommitted docs; 5 interleaved runs, ms
+# 2026-11-04 22:20 UTC an aarch64 WSL2 dev box; main = db50fc0e0 (main + #2832's rows), map = f9e7f71c8 + its uncommitted docs; 5 interleaved runs, ms
 == main
   delay_doppler_32x1024_1t         0.12 ms  (1 workers)
   delay_doppler_256x4096_1t        5.04 ms  (1 workers)

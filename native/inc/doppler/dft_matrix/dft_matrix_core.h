@@ -4,8 +4,11 @@
  *
  * The object evaluates the DFT directly at an R x C block of bins of an
  * unpadded Ly x Lx section. Each axis is centre-based: bin m of a count-bin
- * axis sits at `fc + (m - (count - 1) / 2) * df`, in cycles per sample, so a
- * caller retunes to a peak by passing the peak as the centre. The contract
+ * axis sits at `fc + (m - (count - 1) / 2.0) * df`, in cycles per sample, so a
+ * caller retunes to a peak by passing the peak as the centre. The division is
+ * real, not integer. An odd count has a bin at `fc`. An even count has none:
+ * its bins sit at half-odd offsets, `fc +- df/2`, `fc +- 3df/2`, and so on.
+ * For example, count 2 puts its bins at `fc - df/2` and `fc + df/2`. The contract
  * and its error bound are in `docs/design/matrix-dft.md`, decision 5.
  *
  * ### Configuration and bytes
@@ -122,8 +125,11 @@ extern "C" {
 /**
  * @brief One axis of the section: its centre, spacing and bin count.
  *
- * Bin `m` (0 to `count - 1`) sits at `fc + (m - (count - 1) / 2) * df`.
- * `count` is `R` for the rows and `C` for the columns.
+ * Bin `m` (0 to `count - 1`) sits at `fc + (m - (count - 1) / 2.0) * df`.
+ * The division is real. An odd `count` puts a bin at `fc`; an even `count`
+ * puts none there, and its bins sit at half-odd offsets from `fc` (count 2:
+ * `fc - df/2` and `fc + df/2`). `count` is `R` for the rows and `C` for the
+ * columns.
  */
 typedef struct {
     double fc;     /**< Centre, in cycles per sample. Must be finite. */

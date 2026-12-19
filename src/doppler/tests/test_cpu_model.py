@@ -4,21 +4,22 @@
 record stamp both call, so the two agree on which machine a run was. It tries
 the sources in order and returns the first that answers:
 
-1. the ``model name`` line of /proc/cpuinfo;
-2. lscpu's ``Model name``, with LC_ALL=C, when lscpu is on PATH;
+1. the ``model name`` line of the cpuinfo text;
+2. lscpu's ``Model name``, with LC_ALL=C, but only when the cpuinfo is the
+   host's own /proc/cpuinfo: lscpu describes the host, so it must not answer
+   for a caller's other file;
 3. the raw ``CPU implementer`` and ``CPU part`` identifiers;
 4. ``"unknown"``.
 
-Each case gives the function a fake cpuinfo file and, where lscpu matters, a
-fake lscpu on PATH, so every branch is reached on any machine. The case that
-matters most is the one where cpuinfo has no name and lscpu does: it is the
-aarch64 case that returned "unknown" before the fix.
+The sources are injected, not found on PATH: lscpu is a callable and the
+process runner is a parameter. A fake executable on PATH cannot run on
+Windows, and an injected source runs the same everywhere.
 """
 
 from __future__ import annotations
 
 import importlib.util
-import os
+import subprocess
 import sys
 from typing import TYPE_CHECKING
 
@@ -54,9 +55,11 @@ CPU part\t: 0xd4f
 #: cpuinfo with neither a name nor identifiers.
 BARE_CPUINFO = "processor\t: 0\nflags\t: fpu\n"
 
+RAW = "implementer 0x41 part 0xd0c,0xd4f"
+
 
 def _load() -> ModuleType:
-    """bench_levels as a module, so the test calls the real function."""
+    """bench_levels as a module, so the test calls the real functions."""
     if str(REPO / "scripts") not in sys.path:
         sys.path.insert(0, str(REPO / "scripts"))
     spec = importlib.util.spec_from_file_location("bench_levels", SCRIPT)
@@ -73,111 +76,114 @@ def _cpuinfo(tmp_path: Path, text: str) -> Path:
     return path
 
 
-def _fake_lscpu(tmp_path: Path, model: str | None, exit_code: int = 0) -> Path:
-    """A ``lscpu`` on a private bin directory, printing *model* as its
-    Model name line. Returns the directory to put first on PATH."""
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir(exist_ok=True)
-    body = "" if model is None else f"Model name:  {model}\n"
-    script = bin_dir / "lscpu"
-    script.write_text(
-        f"#!/bin/sh\nprintf '%s' '{body}'\nexit {exit_code}\n",
-        encoding="utf-8",
-    )
-    script.chmod(0o755)
-    return bin_dir
+def _runner(stdout: str = "", returncode: int = 0):
+    """A process runner standing in for lscpu: it answers with *stdout*."""
+
+    def run(args, **_kwargs):
+        return subprocess.CompletedProcess(
+            args, returncode, stdout=stdout, stderr=""
+        )
+
+    return run
 
 
-def _path_with(*dirs: Path) -> str:
-    """A PATH holding exactly these directories and nothing else, so the
-    host's real lscpu cannot answer in place of the fake one."""
-    return os.pathsep.join(str(d) for d in dirs)
+def _absent_runner(*_args, **_kwargs):
+    """A runner for an lscpu that is not installed: the spawn fails."""
+    raise FileNotFoundError("lscpu")
 
 
-def test_cpuinfo_model_name_wins(tmp_path: Path, monkeypatch) -> None:
-    """Source 1: a model name in cpuinfo is the answer, even when lscpu would
-    give another. The order is the point: the kernel's own name comes first."""
+def _must_not_run(*_args, **_kwargs):
+    """A lscpu stand-in that fails the test if it is ever consulted."""
+    raise AssertionError("the host's lscpu must not answer here")
+
+
+def test_cpuinfo_model_name_wins() -> None:
+    """Source 1: a model name in cpuinfo is the answer, and lscpu is never
+    consulted, even on the host. The kernel's own name comes first."""
     bl = _load()
-    lscpu_dir = _fake_lscpu(tmp_path, "Lscpu Disagrees")
-    monkeypatch.setenv("PATH", _path_with(lscpu_dir))
-    got = bl.cpu_model(_cpuinfo(tmp_path, X86_CPUINFO))
+    got = bl._identity(X86_CPUINFO, host=True, lscpu=_must_not_run)
     assert got == "Fake Core 9000 @ 3.0GHz"
 
 
-def test_lscpu_answers_when_cpuinfo_has_no_name(
-    tmp_path: Path, monkeypatch
-) -> None:
-    """Source 2: the aarch64 case that was "unknown". cpuinfo has identifiers
-    and no name, so lscpu's Model name is the answer."""
+def test_lscpu_answers_when_cpuinfo_has_no_name() -> None:
+    """Source 2: the aarch64 case that was "unknown". On the host, with
+    identifiers and no name, lscpu's Model name is the answer."""
     bl = _load()
-    lscpu_dir = _fake_lscpu(tmp_path, "Neoverse Fake 2")
-    monkeypatch.setenv("PATH", _path_with(lscpu_dir))
-    got = bl.cpu_model(_cpuinfo(tmp_path, ARM_CPUINFO))
-    assert got == "Neoverse Fake 2"
+    got = bl._identity(
+        ARM_CPUINFO,
+        host=True,
+        lscpu=lambda: bl._lscpu_model(
+            runner=_runner("Model name: Neo Fake\n")
+        ),
+    )
+    assert got == "Neo Fake"
 
 
-def test_absent_lscpu_contributes_nothing(tmp_path: Path, monkeypatch) -> None:
-    """No lscpu on PATH is not an error: the fall-through reaches source 3."""
-    bl = _load()
-    empty = tmp_path / "empty"
-    empty.mkdir()
-    monkeypatch.setenv("PATH", _path_with(empty))
-    got = bl.cpu_model(_cpuinfo(tmp_path, ARM_CPUINFO))
-    assert got == "implementer 0x41 part 0xd0c,0xd4f"
-
-
-def test_failing_lscpu_contributes_nothing(
-    tmp_path: Path, monkeypatch
+def test_lscpu_is_not_consulted_for_another_cpuinfo_file(
+    tmp_path: Path,
 ) -> None:
+    """Item 3b: a caller's cpuinfo file describes a CPU that may not be this
+    one, so the host's lscpu must not run and must not override it. The raw
+    identifiers from the file are the answer."""
+    bl = _load()
+    got = bl.cpu_model(_cpuinfo(tmp_path, ARM_CPUINFO), lscpu=_must_not_run)
+    assert got == RAW
+
+
+def test_a_missing_cpuinfo_file_never_asks_the_host(tmp_path: Path) -> None:
+    """A path that is not /proc/cpuinfo reads as no text and never reaches
+    the host's lscpu: it ends at "unknown"."""
+    bl = _load()
+    got = bl.cpu_model(tmp_path / "no-such-cpuinfo", lscpu=_must_not_run)
+    assert got == "unknown"
+
+
+def test_the_default_path_is_the_host(tmp_path: Path) -> None:
+    """Only the host's own /proc/cpuinfo lets lscpu answer. The default is
+    that path, and any other path is not the host."""
+    bl = _load()
+    assert bl._describes_host("/proc/cpuinfo") is True
+    assert bl._describes_host(_cpuinfo(tmp_path, ARM_CPUINFO)) is False
+
+
+def test_absent_lscpu_contributes_nothing() -> None:
+    """No lscpu installed is not an error: the fall-through reaches source
+    3."""
+    bl = _load()
+    got = bl._identity(
+        ARM_CPUINFO,
+        host=True,
+        lscpu=lambda: bl._lscpu_model(runner=_absent_runner),
+    )
+    assert got == RAW
+
+
+def test_failing_lscpu_contributes_nothing() -> None:
     """An lscpu that exits non-zero names nothing, even if it printed one."""
     bl = _load()
-    lscpu_dir = _fake_lscpu(tmp_path, "Should Not Appear", exit_code=1)
-    monkeypatch.setenv("PATH", _path_with(lscpu_dir))
-    got = bl.cpu_model(_cpuinfo(tmp_path, ARM_CPUINFO))
-    assert got == "implementer 0x41 part 0xd0c,0xd4f"
+    assert (
+        bl._lscpu_model(runner=_runner("Model name: Should Not Appear\n", 1))
+        is None
+    )
 
 
-def test_lscpu_dash_is_not_a_name(tmp_path: Path, monkeypatch) -> None:
+def test_lscpu_dash_is_not_a_name() -> None:
     """lscpu prints ``-`` for a field it cannot read. That is nothing, not a
     model called ``-``."""
     bl = _load()
-    lscpu_dir = _fake_lscpu(tmp_path, "-")
-    monkeypatch.setenv("PATH", _path_with(lscpu_dir))
-    got = bl.cpu_model(_cpuinfo(tmp_path, ARM_CPUINFO))
-    assert got == "implementer 0x41 part 0xd0c,0xd4f"
+    assert bl._lscpu_model(runner=_runner("Model name: -\n")) is None
 
 
-def test_raw_identifiers_join_the_distinct_parts(
-    tmp_path: Path, monkeypatch
-) -> None:
+def test_raw_identifiers_join_the_distinct_parts() -> None:
     """Source 3: two parts across the processors (0xd0c, 0xd4f) are both
     reported, once each and sorted. No table decodes them to core names."""
     bl = _load()
-    empty = tmp_path / "empty"
-    empty.mkdir()
-    monkeypatch.setenv("PATH", _path_with(empty))
-    got = bl.cpu_model(_cpuinfo(tmp_path, ARM_CPUINFO))
-    assert got == "implementer 0x41 part 0xd0c,0xd4f"
+    assert bl._identity(ARM_CPUINFO, host=False) == RAW
 
 
-def test_nothing_answers_is_unknown(tmp_path: Path, monkeypatch) -> None:
+def test_nothing_answers_is_unknown() -> None:
     """Source 4: no name, no lscpu, no identifiers: the string says so."""
     bl = _load()
-    empty = tmp_path / "empty"
-    empty.mkdir()
-    monkeypatch.setenv("PATH", _path_with(empty))
-    got = bl.cpu_model(_cpuinfo(tmp_path, BARE_CPUINFO))
-    assert got == "unknown"
-
-
-def test_a_missing_cpuinfo_file_is_unknown(
-    tmp_path: Path, monkeypatch
-) -> None:
-    """No /proc/cpuinfo at all (a non-Linux host) reads as no text, so the
-    fall-through still runs and ends at "unknown" without an exception."""
-    bl = _load()
-    empty = tmp_path / "empty"
-    empty.mkdir()
-    monkeypatch.setenv("PATH", _path_with(empty))
-    got = bl.cpu_model(tmp_path / "no-such-cpuinfo")
-    assert got == "unknown"
+    assert (
+        bl._identity(BARE_CPUINFO, host=True, lscpu=lambda: None) == "unknown"
+    )

@@ -316,14 +316,20 @@ def _cpuinfo_model(text: str) -> str | None:
     return None
 
 
-def _lscpu_model() -> str | None:
+def _lscpu_model(runner=subprocess.run) -> str | None:
     """lscpu's ``Model name``, read with LC_ALL=C so the label is English.
 
     An absent lscpu, a failing one, or a value lscpu leaves as ``-`` all
     contribute nothing, so the caller falls through to the next source.
+
+    *runner* is the process runner, injected so a test can stand in for
+    lscpu without a fake executable on PATH, which Windows cannot run.
+
+    >>> isinstance(_lscpu_model(), (str, type(None)))
+    True
     """
     try:
-        run = subprocess.run(
+        run = runner(
             ["lscpu"],
             capture_output=True,
             text=True,
@@ -369,14 +375,33 @@ def _raw_identifiers(text: str) -> str | None:
     )
 
 
-def cpu_model(cpuinfo: str | Path = "/proc/cpuinfo") -> str:
+def _describes_host(cpuinfo: str | Path) -> bool:
+    """Whether *cpuinfo* is the host's own /proc/cpuinfo.
+
+    lscpu describes the host it runs on. A caller that passes some other
+    cpuinfo file is describing a CPU that may not be this one, so the host's
+    lscpu must not answer for it.
+
+    >>> _describes_host("/proc/cpuinfo")
+    True
+    >>> _describes_host("/tmp/other-cpuinfo")
+    False
+    """
+    return Path(cpuinfo) == Path("/proc/cpuinfo")
+
+
+def cpu_model(
+    cpuinfo: str | Path = "/proc/cpuinfo", *, lscpu=_lscpu_model
+) -> str:
     """The CPU's identity string, from the first source that has one.
 
     The order is the one the record stamp and the benchmark labels both use,
     so they agree on one machine:
 
     1. the ``model name`` line of *cpuinfo*;
-    2. lscpu's ``Model name``, with LC_ALL=C, when lscpu is on PATH;
+    2. lscpu's ``Model name``, with LC_ALL=C, when lscpu is on PATH and
+       *cpuinfo* is the host's own /proc/cpuinfo (see :func:`_describes_host`);
+       a caller's other file is not described by the host's lscpu;
     3. the raw ``CPU implementer`` and ``CPU part`` identifiers, which ARM
        kernels report in place of a name;
     4. ``"unknown"``.
@@ -392,9 +417,23 @@ def cpu_model(cpuinfo: str | Path = "/proc/cpuinfo") -> str:
         text = Path(cpuinfo).read_text(encoding="utf-8")
     except OSError:
         text = ""
+    return _identity(text, host=_describes_host(cpuinfo), lscpu=lscpu)
+
+
+def _identity(text: str, *, host: bool, lscpu=_lscpu_model) -> str:
+    """The identity of the cpuinfo *text*, given whether it is the host's.
+
+    Split out of :func:`cpu_model` so the source order is testable on a
+    string, without a file or a PATH. *host* says whether lscpu may answer.
+
+    >>> _identity("model name: X", host=False)
+    'X'
+    >>> _identity("", host=False)
+    'unknown'
+    """
     return (
         _cpuinfo_model(text)
-        or _lscpu_model()
+        or (lscpu() if host else None)
         or _raw_identifiers(text)
         or "unknown"
     )

@@ -387,10 +387,17 @@ def test_the_toolchain_is_printed_from_the_loaded_environment(
     assert r.returncode != 0 and "msvc-env: it's gone" in r.stdout
 
 
-def test_the_workflows_do_not_choose_the_compiler_again() -> None:
-    """The Makefile is the one home for the choice; windows.yml is the
-    reference leg, which builds without make and with the other driver."""
-    for name in ("ci.yml", "release.yml"):
-        text = (REPO / ".github/workflows" / name).read_text(encoding="utf-8")
-        code = [ln for ln in text.splitlines() if "#" not in ln]
-        assert not [ln for ln in code if "CMAKE_C_COMPILER" in ln], name
+def test_nothing_make_runs_chooses_the_compiler_again() -> None:
+    """The Makefile is the one home for the choice. Not read here: what
+    builds without make (windows.yml, the vcpkg triplet, the docs)."""
+    flows = [REPO / ".github/workflows" / n for n in ("ci.yml", "release.yml")]
+    scripts = sorted((REPO / "tests/install").rglob("*.sh"))
+    assert scripts
+    for path in [*flows, *scripts]:
+        bad = [
+            ln
+            for ln in path.read_text(encoding="utf-8").splitlines()
+            if re.search(r"CMAKE_C_COMPILER|-G ?['\"]?Ninja", ln)
+            and not ln.lstrip().startswith("#")
+        ]
+        assert not bad, f"{path}: {bad}"

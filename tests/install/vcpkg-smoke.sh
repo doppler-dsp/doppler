@@ -111,15 +111,16 @@ done
 
 # ── consume ──────────────────────────────────────────────────────────────────
 echo ">> CMake consumer through the vcpkg toolchain"
-gen=()
 if [ "$WINDOWS" = 1 ]; then
-    gen=(-G Ninja -DCMAKE_C_COMPILER=clang-cl)
+    # The compiler and generator come from the environment, where the
+    # Makefile exports them; CMake's own default is cl.exe.
+    : "${CMAKE_GENERATOR:?run this through make, which picks the compiler}"
 fi
 cbuild="$work/consumer"
 log="$work/step.log"
 quiet() { "$@" >"$log" 2>&1 || { cat "$log" >&2; echo "FAIL: $*" >&2; exit 1; }; }
 quiet cmake -S "$(native "$ROOT")/example-projects/consumer" \
-    -B "$(native "$cbuild")" "${gen[@]}" -DCMAKE_BUILD_TYPE=Release \
+    -B "$(native "$cbuild")" -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_TOOLCHAIN_FILE="$root/scripts/buildsystems/vcpkg.cmake" \
     -DVCPKG_TARGET_TRIPLET="$TRIPLET" \
     -DVCPKG_INSTALLED_DIR="$installed"

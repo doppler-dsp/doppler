@@ -26,8 +26,8 @@
 #        ldd/otool; pkg-config is exercised when present.
 #
 # Windows (Git Bash, from an MSVC developer environment): the asset is a .zip,
-# the consumer is built with Ninja + clang-cl (cl.exe cannot compile doppler's
-# headers), dependencies are read with llvm-objdump, and the shared consumer
+# the consumer is built with the compiler and generator the Makefile exports
+# (CC, CMAKE_GENERATOR), so run it through make, dependencies are read with llvm-objdump, and the shared consumer
 # finds doppler.dll through PATH. pkg-config is skipped there (it is not how
 # a Windows build finds a library), and the stream consumer is built through
 # its CMake face only.
@@ -124,7 +124,10 @@ echo ">> CMake find_package (doppler::doppler + doppler::doppler-static)"
 cbuild="$work/cmake-build"
 gen=()
 if [ "$WINDOWS" = 1 ]; then
-    gen=(-G Ninja -DCMAKE_C_COMPILER=clang-cl -DCMAKE_BUILD_TYPE=Release)
+    # The compiler and generator come from the environment, where the
+    # Makefile exports them; CMake's own default is cl.exe.
+    : "${CMAKE_GENERATOR:?run this through make, which picks the compiler}"
+    gen=(-DCMAKE_BUILD_TYPE=Release)
     # How the shared consumer finds the DLL. PATH is colon-separated, so it
     # needs the POSIX spelling (/d/a/...): the `D:/a/...` form pwd can return
     # here splits at the drive colon.

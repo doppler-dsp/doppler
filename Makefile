@@ -58,10 +58,14 @@ endif
 
 # ── Windows: the compiler ────────────────────────────────────────────────────
 # doppler builds with clang-cl and Ninja on Windows: cl.exe has no C99
-# _Complex. This is the one place that says so. Both go through the
-# environment CMake reads, so they reach every configure (the library, the
-# extensions, the wheel, the examples) and a tree already configured another
-# way keeps its choice. A CC or CMAKE_GENERATOR of the caller's own wins, and
+# _Complex. This is the one home of that choice for what make runs, the CI
+# jobs and the smoke scripts under tests/install included. Both go through
+# the environment CMake reads, so they reach every configure (the library,
+# the extensions, the wheel, the examples) and a tree already configured
+# another way keeps its choice. Not covered, because no make is there to
+# export it: the vcpkg port, whose triplet names clang-cl for a vcpkg user,
+# the by-hand cmake line in docs/install/source.md, and windows.yml, the
+# reference leg on the other driver. A CC or CMAKE_GENERATOR of the caller's own wins, and
 # so does a -G or -DCMAKE_C_COMPILER in CMAKE_ARGS.
 #
 # clang-cl needs the MSVC developer environment. When none is loaded

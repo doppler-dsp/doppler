@@ -159,7 +159,7 @@ dp_ci_run_ (const dp_ci_spec_t *s, const void *in, size_t n,
  *         partition and the first differing element, so the sabotage that
  *         broke it is readable from the log.
  */
-static int
+static inline int
 dp_chunk_invariance (const dp_ci_spec_t *s, const void *in, size_t n)
 {
   const size_t one = n ? n : 1;
@@ -275,7 +275,7 @@ dp_chunk_invariance (const dp_ci_spec_t *s, const void *in, size_t n)
  *         was nothing to compare: no calls, no state hooks, or a call that
  *         produced no output.
  */
-static int
+static inline int
 dp_call_independence (const dp_ci_spec_t *s, const void *in,
                       const size_t *sizes, size_t n_calls)
 {

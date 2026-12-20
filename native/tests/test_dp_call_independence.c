@@ -10,10 +10,10 @@
    check_tests_ssot.py credits a wiring only from a positive spec, so these
    earn the streaming object nothing. The one positive spec is the stateless
    gain, which must be green. */
+#include "doppler/dp_complex.h"
 #include "dp_chunk_inv.h"
 #include "dp_test.h"
 
-#include <complex.h>
 #include <stdlib.h>
 #include <string.h>
 

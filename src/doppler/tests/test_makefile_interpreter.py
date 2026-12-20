@@ -99,6 +99,12 @@ def test_scripts_run_on_uvs_interpreter(tmp_path: Path) -> None:
     )
 
 
+def test_the_vendored_scripts_run_on_it_too(tmp_path: Path) -> None:
+    """standard.mk defaults to python3, which Windows may not have."""
+    r = _ask(tmp_path, "$(STD_PYTHON)", "PYTHON_EXECUTABLE=/fake/python")
+    assert _value(r) == "/fake/python"
+
+
 def test_an_interpreter_path_with_a_space_is_quoted(tmp_path: Path) -> None:
     r = _ask(tmp_path, "$(PY3)", "PYTHON_EXECUTABLE=C:\\My Py\\python.exe")
     assert _value(r) == '"C:/My Py/python.exe"'

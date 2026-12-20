@@ -345,12 +345,6 @@ unit = "call"
 definition = "An exponential moving average driven one sample at a time from a pure-Python loop over 100,000 samples: what the C objects avoid by looping internally, read in samples per second."
 samples = 100000
 
-["py:async_dsss_pool::test_push_dwell_native4"]
-name = "Async DSSS pool, 4 receivers searching one tile, from Python"
-unit = "call"
-definition = "One push through the Python binding of a pool of four AsyncDsssReceivers on one thread, searching one slow-time tile, plus or minus 2,444 Hz: a 1,023-chip Gold code at 5 Mcps captured at 11 MSa/s, through one RateConverter to 10 MSa/s (2 samples a chip) inside the timed push, 3,000 symbols a second, the search block-coherent over the 150 code periods a 500-symbol data-free block and a 500 Hz/s Doppler rate allow; one push is one such dwell of noise, every receiver searching for every sample fed; throughput counts input samples; read in input samples per second."
-samples = 337590
-
 # Reed-Solomon from Python, one CCSDS (255,223) codeword per call. Coded
 # data, so these read in bits per second like the C headline row: one
 # codeword is 255 bytes, 2,040 bits.
@@ -734,145 +728,6 @@ unit = "sample"
 definition = "One steps() call through the Python binding on 65,536 samples of noise at 4 MSa/s, the detector in sequential mode with 4,096-sample blocks zero-padded to a 65,536-point transform; nothing fires, so all 16 blocks are folded and tested; throughput counts input samples."
 samples = 1
 
-["c:async_dsss_pool::push[native,n=1,threads=1]"]
-name = "Async DSSS pool, 1 receiver searching one tile"
-unit = "sample"
-definition = "A pool of one AsyncDsssReceiver searching one slow-time tile, plus or minus 2,444 Hz, on one thread: a 1,023-chip Gold code at 5 Mcps captured at 11 MSa/s, through one RateConverter to 10 MSa/s (2 samples a chip) inside the timed push, 3,000 symbols a second, the search block-coherent over the 150 code periods a 500-symbol data-free block and a 500 Hz/s Doppler rate allow; one push is one such dwell of noise, every receiver searching for every sample fed; throughput counts input samples."
-samples = 1
-
-["c:async_dsss_pool::push[native,n=4,threads=1]"]
-name = "Async DSSS pool, 4 receivers searching one tile"
-unit = "sample"
-definition = "A pool of four AsyncDsssReceivers searching one slow-time tile, plus or minus 2,444 Hz, stepped one after another on one thread: a 1,023-chip Gold code at 5 Mcps captured at 11 MSa/s, through one RateConverter to 10 MSa/s (2 samples a chip) inside the timed push, 3,000 symbols a second, the search block-coherent over the 150 code periods a 500-symbol data-free block and a 500 Hz/s Doppler rate allow; one push is one such dwell of noise, every receiver searching for every sample fed; throughput counts input samples."
-samples = 1
-
-["c:async_dsss_pool::push[native,n=4,threads=4]"]
-name = "Async DSSS pool, 4 receivers searching one tile, 4 threads"
-unit = "sample"
-definition = "The four-receiver one-tile pool with the receivers stepped on four workers, joined once every code period: a 1,023-chip Gold code at 5 Mcps captured at 11 MSa/s, through one RateConverter to 10 MSa/s (2 samples a chip) inside the timed push, 3,000 symbols a second, the search block-coherent over the 150 code periods a 500-symbol data-free block and a 500 Hz/s Doppler rate allow; one push is one such dwell of noise, every receiver searching for every sample fed; throughput counts input samples."
-samples = 1
-
-["c:async_dsss_pool::push[full,n=1,threads=1]"]
-name = "Async DSSS pool, 1 receiver searching plus or minus 50 kHz"
-unit = "sample"
-definition = "A pool of one AsyncDsssReceiver searching plus or minus 50 kHz on one thread: a 1,023-chip Gold code at 5 Mcps captured at 11 MSa/s, through one RateConverter to 10 MSa/s (2 samples a chip) inside the timed push, 3,000 symbols a second, the search block-coherent over the 150 code periods a 500-symbol data-free block and a 500 Hz/s Doppler rate allow; one push is one such dwell of noise, every receiver searching for every sample fed; throughput counts input samples."
-samples = 1
-
-["c:async_dsss_pool::push[full,n=4,threads=1]"]
-name = "Async DSSS pool, 4 receivers searching plus or minus 50 kHz"
-unit = "sample"
-definition = "A pool of four AsyncDsssReceivers searching plus or minus 50 kHz, stepped one after another on one thread: a 1,023-chip Gold code at 5 Mcps captured at 11 MSa/s, through one RateConverter to 10 MSa/s (2 samples a chip) inside the timed push, 3,000 symbols a second, the search block-coherent over the 150 code periods a 500-symbol data-free block and a 500 Hz/s Doppler rate allow; one push is one such dwell of noise, every receiver searching for every sample fed; throughput counts input samples."
-samples = 1
-
-["c:async_dsss_pool::push[full,n=4,threads=4]"]
-name = "Async DSSS pool, 4 receivers searching plus or minus 50 kHz, 4 threads"
-unit = "sample"
-definition = "The pool of the push[full,n=4,threads=1] row on four threads: four AsyncDsssReceivers searching plus or minus 50 kHz, a 1,023-chip Gold code at 5 Mcps captured at 11 MSa/s, through one RateConverter to 10 MSa/s (2 samples a chip) inside the timed push, 3,000 symbols a second, the search block-coherent over 150 code periods. The search fans its Doppler tiles across the pool's four workers, at most one a tile; one push is one dwell of noise, every receiver idle; throughput counts input samples."
-samples = 1
-
-["c:async_dsss_pool::push[full,n=1,threads=1,carrier]"]
-name = "Async DSSS pool, 1 receiver searching plus or minus 50 kHz, 2.2 GHz carrier"
-unit = "sample"
-definition = "The push[full,n=1,threads=1] row with a 2.2 GHz carrier set, so every side tile of the search runs its code-rate ramp over the block: one AsyncDsssReceiver searching plus or minus 50 kHz on one thread, a 1,023-chip Gold code at 5 Mcps captured at 11 MSa/s, through one RateConverter to 10 MSa/s inside the timed push, block-coherent over 150 code periods; one push is one dwell of noise; throughput counts input samples."
-samples = 1
-
-["c:async_dsss_pool::push[full,n=4,threads=4,carrier]"]
-name = "Async DSSS pool, 4 receivers searching plus or minus 50 kHz, 4 threads, 2.2 GHz carrier"
-unit = "sample"
-definition = "The push[full,n=4,threads=4] row with a 2.2 GHz carrier set, so every side tile of the search runs its code-rate ramp over the block: four AsyncDsssReceivers searching plus or minus 50 kHz on four threads, a 1,023-chip Gold code at 5 Mcps captured at 11 MSa/s, through one RateConverter to 10 MSa/s inside the timed push, block-coherent over 150 code periods; one push is one dwell of noise; throughput counts input samples."
-samples = 1
-
-["c:async_dsss_pool::push[air,K=0,D=150,threads=4]"]
-name = "Async DSSS pool on the air: noise only, deep search, 4 threads"
-unit = "sample"
-definition = "No emitter on the air, the deep search (D = 150, the 500-symbol code-only block) on 4 threads: the AsyncDsssPool at its specification, ten receivers fed 11 MSa/s directly (its search resamples to a 2,048-sample epoch), a 1,023-chip Gold code at 5 Mcps, 3,000 symbols a second, plus or minus 50 kHz, a 2.5 GHz carrier, emitters from the library's continuous DSSS synth with PRBS data and a 500-symbol data-free block opening every 1,000-symbol frame, each through a DopplerChannel at its own Doppler (spread over plus or minus 40 kHz, 98.5 chips apart), plus AWGN; one push is one D = 150 dwell of input, timed only in steady state (each expected emitter held by its own receiver, nothing released, one settled push after lock skipped, the search fed every period), so a row is the cost of holding those signals while searching, not of acquiring them; throughput counts input samples."
-samples = 1
-
-["c:async_dsss_pool::push[air,K=1,design,D=150,threads=4]"]
-name = "Async DSSS pool on the air: 1 emitter at the design C/N0, deep search, 4 threads"
-unit = "sample"
-definition = "One emitter at the pool's design C/N0, held, the deep search (D = 150) running for the idle receivers on 4 threads: the AsyncDsssPool at its specification, ten receivers fed 11 MSa/s directly (its search resamples to a 2,048-sample epoch), a 1,023-chip Gold code at 5 Mcps, 3,000 symbols a second, plus or minus 50 kHz, a 2.5 GHz carrier, emitters from the library's continuous DSSS synth with PRBS data and a 500-symbol data-free block opening every 1,000-symbol frame, each through a DopplerChannel at its own Doppler (spread over plus or minus 40 kHz, 98.5 chips apart), plus AWGN; one push is one D = 150 dwell of input, timed only in steady state (each expected emitter held by its own receiver, nothing released, one settled push after lock skipped, the search fed every period), so a row is the cost of holding those signals while searching, not of acquiring them; throughput counts input samples."
-samples = 1
-
-["c:async_dsss_pool::push[air,K=1,+6dB,D=150,threads=4]"]
-name = "Async DSSS pool on the air: 1 emitter 6 dB above the design C/N0, deep search, 4 threads"
-unit = "sample"
-definition = "One emitter 6 dB above the design C/N0, held, the deep search (D = 150) on 4 threads: the AsyncDsssPool at its specification, ten receivers fed 11 MSa/s directly (its search resamples to a 2,048-sample epoch), a 1,023-chip Gold code at 5 Mcps, 3,000 symbols a second, plus or minus 50 kHz, a 2.5 GHz carrier, emitters from the library's continuous DSSS synth with PRBS data and a 500-symbol data-free block opening every 1,000-symbol frame, each through a DopplerChannel at its own Doppler (spread over plus or minus 40 kHz, 98.5 chips apart), plus AWGN; one push is one D = 150 dwell of input, timed only in steady state (each expected emitter held by its own receiver, nothing released, one settled push after lock skipped, the search fed every period), so a row is the cost of holding those signals while searching, not of acquiring them; throughput counts input samples."
-samples = 1
-
-["c:async_dsss_pool::push[air,K=5,design,D=150,threads=4]"]
-name = "Async DSSS pool on the air: 5 emitters at the design C/N0, deep search, 4 threads"
-unit = "sample"
-definition = "Five emitters at the design C/N0, all held, the deep search (D = 150) on 4 threads: the AsyncDsssPool at its specification, ten receivers fed 11 MSa/s directly (its search resamples to a 2,048-sample epoch), a 1,023-chip Gold code at 5 Mcps, 3,000 symbols a second, plus or minus 50 kHz, a 2.5 GHz carrier, emitters from the library's continuous DSSS synth with PRBS data and a 500-symbol data-free block opening every 1,000-symbol frame, each through a DopplerChannel at its own Doppler (spread over plus or minus 40 kHz, 98.5 chips apart), plus AWGN; one push is one D = 150 dwell of input, timed only in steady state (each expected emitter held by its own receiver, nothing released, one settled push after lock skipped, the search fed every period), so a row is the cost of holding those signals while searching, not of acquiring them; throughput counts input samples."
-samples = 1
-
-["c:async_dsss_pool::push[air,K=9,design,D=150,threads=1]"]
-name = "Async DSSS pool on the air: 9 emitters at the design C/N0, deep search, 1 thread"
-unit = "sample"
-definition = "Nine emitters at the design C/N0, all held by nine of the ten receivers, the deep search (D = 150) on one thread: the AsyncDsssPool at its specification, ten receivers fed 11 MSa/s directly (its search resamples to a 2,048-sample epoch), a 1,023-chip Gold code at 5 Mcps, 3,000 symbols a second, plus or minus 50 kHz, a 2.5 GHz carrier, emitters from the library's continuous DSSS synth with PRBS data and a 500-symbol data-free block opening every 1,000-symbol frame, each through a DopplerChannel at its own Doppler (spread over plus or minus 40 kHz, 98.5 chips apart), plus AWGN; one push is one D = 150 dwell of input, timed only in steady state (each expected emitter held by its own receiver, nothing released, one settled push after lock skipped, the search fed every period), so a row is the cost of holding those signals while searching, not of acquiring them; throughput counts input samples."
-samples = 1
-
-["c:async_dsss_pool::push[air,K=9,design,D=150,threads=4]"]
-name = "Async DSSS pool on the air: 9 emitters at the design C/N0, deep search, 4 threads"
-unit = "sample"
-definition = "Nine emitters at the design C/N0, all held, the deep search (D = 150) on 4 threads: the AsyncDsssPool at its specification, ten receivers fed 11 MSa/s directly (its search resamples to a 2,048-sample epoch), a 1,023-chip Gold code at 5 Mcps, 3,000 symbols a second, plus or minus 50 kHz, a 2.5 GHz carrier, emitters from the library's continuous DSSS synth with PRBS data and a 500-symbol data-free block opening every 1,000-symbol frame, each through a DopplerChannel at its own Doppler (spread over plus or minus 40 kHz, 98.5 chips apart), plus AWGN; one push is one D = 150 dwell of input, timed only in steady state (each expected emitter held by its own receiver, nothing released, one settled push after lock skipped, the search fed every period), so a row is the cost of holding those signals while searching, not of acquiring them; throughput counts input samples."
-samples = 1
-
-["c:async_dsss_pool::push[air,K=9,design,D=150,threads=10]"]
-name = "Async DSSS pool on the air: 9 emitters at the design C/N0, deep search, 10 threads"
-unit = "sample"
-definition = "Nine emitters at the design C/N0, all held, the deep search (D = 150) on 10 threads: the AsyncDsssPool at its specification, ten receivers fed 11 MSa/s directly (its search resamples to a 2,048-sample epoch), a 1,023-chip Gold code at 5 Mcps, 3,000 symbols a second, plus or minus 50 kHz, a 2.5 GHz carrier, emitters from the library's continuous DSSS synth with PRBS data and a 500-symbol data-free block opening every 1,000-symbol frame, each through a DopplerChannel at its own Doppler (spread over plus or minus 40 kHz, 98.5 chips apart), plus AWGN; one push is one D = 150 dwell of input, timed only in steady state (each expected emitter held by its own receiver, nothing released, one settled push after lock skipped, the search fed every period), so a row is the cost of holding those signals while searching, not of acquiring them; throughput counts input samples."
-samples = 1
-
-["c:async_dsss_pool::push[air,K=9,+6dB,D=150,threads=4]"]
-name = "Async DSSS pool on the air: 9 emitters 6 dB above the design C/N0, deep search, 4 threads"
-unit = "sample"
-definition = "Nine emitters 6 dB above the design C/N0, all held, the deep search (D = 150) on 4 threads: the AsyncDsssPool at its specification, ten receivers fed 11 MSa/s directly (its search resamples to a 2,048-sample epoch), a 1,023-chip Gold code at 5 Mcps, 3,000 symbols a second, plus or minus 50 kHz, a 2.5 GHz carrier, emitters from the library's continuous DSSS synth with PRBS data and a 500-symbol data-free block opening every 1,000-symbol frame, each through a DopplerChannel at its own Doppler (spread over plus or minus 40 kHz, 98.5 chips apart), plus AWGN; one push is one D = 150 dwell of input, timed only in steady state (each expected emitter held by its own receiver, nothing released, one settled push after lock skipped, the search fed every period), so a row is the cost of holding those signals while searching, not of acquiring them; throughput counts input samples."
-samples = 1
-
-["c:async_dsss_pool::push[air,near-far+20dB,D=150,threads=4]"]
-name = "Async DSSS pool on the air: near-far, one emitter 20 dB above another, deep search, 4 threads"
-unit = "sample"
-definition = "One emitter 20 dB above the design C/N0 beside one at it; the deep search takes the weaker only to about +14 dB (async-dsss-receiver.md section 7.2), so one receiver tracks and the deep search (D = 150) runs on 4 threads with the strong signal held and the weak one on the air: the AsyncDsssPool at its specification, ten receivers fed 11 MSa/s directly (its search resamples to a 2,048-sample epoch), a 1,023-chip Gold code at 5 Mcps, 3,000 symbols a second, plus or minus 50 kHz, a 2.5 GHz carrier, emitters from the library's continuous DSSS synth with PRBS data and a 500-symbol data-free block opening every 1,000-symbol frame, each through a DopplerChannel at its own Doppler (spread over plus or minus 40 kHz, 98.5 chips apart), plus AWGN; one push is one D = 150 dwell of input, timed only in steady state (each expected emitter held by its own receiver, nothing released, one settled push after lock skipped, the search fed every period), so a row is the cost of holding those signals while searching, not of acquiring them; throughput counts input samples."
-samples = 1
-
-["c:async_dsss_pool::push[air,K=0,D=1,threads=4]"]
-name = "Async DSSS pool on the air: noise only, one-epoch search, 4 threads"
-unit = "sample"
-definition = "No emitter on the air, the search one epoch deep (D = 1, a code-only block of one code period) on 4 threads: the AsyncDsssPool at its specification, ten receivers fed 11 MSa/s directly (its search resamples to a 2,048-sample epoch), a 1,023-chip Gold code at 5 Mcps, 3,000 symbols a second, plus or minus 50 kHz, a 2.5 GHz carrier, emitters from the library's continuous DSSS synth with PRBS data and a 500-symbol data-free block opening every 1,000-symbol frame, each through a DopplerChannel at its own Doppler (spread over plus or minus 40 kHz, 98.5 chips apart), plus AWGN; one push is one D = 150 dwell of input, timed only in steady state (each expected emitter held by its own receiver, nothing released, one settled push after lock skipped, the search fed every period), so a row is the cost of holding those signals while searching, not of acquiring them; throughput counts input samples."
-samples = 1
-
-["c:async_dsss_pool::push[air,K=1,design,D=1,threads=4]"]
-name = "Async DSSS pool on the air: 1 emitter at the design C/N0, one-epoch search, 4 threads"
-unit = "sample"
-definition = "One emitter at the design C/N0, held, the one-epoch search (D = 1) on 4 threads: the AsyncDsssPool at its specification, ten receivers fed 11 MSa/s directly (its search resamples to a 2,048-sample epoch), a 1,023-chip Gold code at 5 Mcps, 3,000 symbols a second, plus or minus 50 kHz, a 2.5 GHz carrier, emitters from the library's continuous DSSS synth with PRBS data and a 500-symbol data-free block opening every 1,000-symbol frame, each through a DopplerChannel at its own Doppler (spread over plus or minus 40 kHz, 98.5 chips apart), plus AWGN; one push is one D = 150 dwell of input, timed only in steady state (each expected emitter held by its own receiver, nothing released, one settled push after lock skipped, the search fed every period), so a row is the cost of holding those signals while searching, not of acquiring them; throughput counts input samples."
-samples = 1
-
-["c:async_dsss_pool::push[air,K=9,design,D=1,threads=1]"]
-name = "Async DSSS pool on the air: 9 emitters at the design C/N0, one-epoch search, 1 thread"
-unit = "sample"
-definition = "Nine emitters at the design C/N0, all held, the one-epoch search (D = 1) on one thread: the AsyncDsssPool at its specification, ten receivers fed 11 MSa/s directly (its search resamples to a 2,048-sample epoch), a 1,023-chip Gold code at 5 Mcps, 3,000 symbols a second, plus or minus 50 kHz, a 2.5 GHz carrier, emitters from the library's continuous DSSS synth with PRBS data and a 500-symbol data-free block opening every 1,000-symbol frame, each through a DopplerChannel at its own Doppler (spread over plus or minus 40 kHz, 98.5 chips apart), plus AWGN; one push is one D = 150 dwell of input, timed only in steady state (each expected emitter held by its own receiver, nothing released, one settled push after lock skipped, the search fed every period), so a row is the cost of holding those signals while searching, not of acquiring them; throughput counts input samples."
-samples = 1
-
-["c:async_dsss_pool::push[air,K=9,design,D=1,threads=4]"]
-name = "Async DSSS pool on the air: 9 emitters at the design C/N0, one-epoch search, 4 threads"
-unit = "sample"
-definition = "Nine emitters at the design C/N0, all held, the one-epoch search (D = 1) on 4 threads: the AsyncDsssPool at its specification, ten receivers fed 11 MSa/s directly (its search resamples to a 2,048-sample epoch), a 1,023-chip Gold code at 5 Mcps, 3,000 symbols a second, plus or minus 50 kHz, a 2.5 GHz carrier, emitters from the library's continuous DSSS synth with PRBS data and a 500-symbol data-free block opening every 1,000-symbol frame, each through a DopplerChannel at its own Doppler (spread over plus or minus 40 kHz, 98.5 chips apart), plus AWGN; one push is one D = 150 dwell of input, timed only in steady state (each expected emitter held by its own receiver, nothing released, one settled push after lock skipped, the search fed every period), so a row is the cost of holding those signals while searching, not of acquiring them; throughput counts input samples."
-samples = 1
-
-["c:async_dsss_pool::push[air,K=9,design,D=1,threads=10]"]
-name = "Async DSSS pool on the air: 9 emitters at the design C/N0, one-epoch search, 10 threads"
-unit = "sample"
-definition = "Nine emitters at the design C/N0, all held, the one-epoch search (D = 1) on 10 threads: the AsyncDsssPool at its specification, ten receivers fed 11 MSa/s directly (its search resamples to a 2,048-sample epoch), a 1,023-chip Gold code at 5 Mcps, 3,000 symbols a second, plus or minus 50 kHz, a 2.5 GHz carrier, emitters from the library's continuous DSSS synth with PRBS data and a 500-symbol data-free block opening every 1,000-symbol frame, each through a DopplerChannel at its own Doppler (spread over plus or minus 40 kHz, 98.5 chips apart), plus AWGN; one push is one D = 150 dwell of input, timed only in steady state (each expected emitter held by its own receiver, nothing released, one settled push after lock skipped, the search fed every period), so a row is the cost of holding those signals while searching, not of acquiring them; throughput counts input samples."
-samples = 1
-
-["c:async_dsss_pool::push[air,near-far+20dB,D=1,threads=4]"]
-name = "Async DSSS pool on the air: near-far, one emitter 20 dB above another, one-epoch search, 4 threads"
-unit = "sample"
-definition = "One emitter 20 dB above the design C/N0 beside one at it, the strong one held, the one-epoch search (D = 1) on 4 threads: the AsyncDsssPool at its specification, ten receivers fed 11 MSa/s directly (its search resamples to a 2,048-sample epoch), a 1,023-chip Gold code at 5 Mcps, 3,000 symbols a second, plus or minus 50 kHz, a 2.5 GHz carrier, emitters from the library's continuous DSSS synth with PRBS data and a 500-symbol data-free block opening every 1,000-symbol frame, each through a DopplerChannel at its own Doppler (spread over plus or minus 40 kHz, 98.5 chips apart), plus AWGN; one push is one D = 150 dwell of input, timed only in steady state (each expected emitter held by its own receiver, nothing released, one settled push after lock skipped, the search fed every period), so a row is the cost of holding those signals while searching, not of acquiring them; throughput counts input samples."
-samples = 1
-
-
 ["c:async_dsss_pool::push[415.1,2.2GHz,K=9,threads=1]"]
 name = "Async DSSS pool at 415.1-B-1, 2.2 GHz: 9 tracking and the search, 1 thread"
 unit = "sample"
@@ -915,12 +770,6 @@ unit = "sample"
 definition = "All ten receivers held by ten emitters, so no receiver is idle and the search does NOT run, by design: a holding cost, not a search cost. On 1 thread: the AsyncDsssPool at the CCSDS 415.1-B-1 specification point (docs/design/async-dsss-receiver.md section 1): a 1,023-chip Gold code at 3.215 Mcps (a 2.2 GHz carrier times 31/21216), 3,000 sym/s, 4 dB Es/N0, fed 11 MSa/s in, plus or minus 1,500 Hz, the residual's 11 Hz/s rate bound. One push is the pool's own dwell; the real-time ratio is against the 11 MSa/s input."
 samples = 1
 
-["c:async_dsss_pool::push[415.1,2.2GHz,K=9,threads=16]"]
-name = "Async DSSS pool at 415.1-B-1, 2.2 GHz: 9 tracking and the search, 16 threads"
-unit = "sample"
-definition = "Nine emitters held by nine of the ten receivers and the tenth idle, so the one search runs every period, on 16 threads: the AsyncDsssPool at the CCSDS 415.1-B-1 specification point (docs/design/async-dsss-receiver.md §1), a 1,023-chip Gold code at 3.215 Mcps (a 2.2 GHz carrier times 31/21216), 3,000 sym/s, fed 11 MSa/s directly, plus or minus 1,500 Hz, the residual's 11 Hz/s rate bound (R_env, the design page's §1.8; v0.85.0 and earlier releases measured these rows at a 400 Hz/s bound, a shallower search), a 275-symbol code-only window, 4 dB Es/N0; emitters from the library's continuous DSSS synth with PRBS data and a 275-symbol data-free block opening every 1,000-symbol frame, each through a RateConverter and a DopplerChannel, 311 Hz apart from -1,335 Hz to +1,154 Hz, holding their Doppler, 98.5 chips apart, plus AWGN; one push is the pool's own dwell, timed only in steady state (each emitter held by its own receiver, nothing released, one settled push after lock skipped, the search fed every period); throughput counts input samples."
-samples = 1
-
 ["c:async_dsss_pool::push[415.1,2.8GHz,K=9,threads=1]"]
 name = "Async DSSS pool at 415.1-B-1, 2.8 GHz: 9 tracking and the search, 1 thread"
 unit = "sample"
@@ -951,11 +800,6 @@ unit = "sample"
 definition = "All ten receivers held by ten emitters, so no receiver is idle and the search does NOT run, by design: a holding cost, not a search cost. On 1 thread: the AsyncDsssPool at the CCSDS 415.1-B-1 specification point (docs/design/async-dsss-receiver.md section 1): a 1,023-chip Gold code at 4.091 Mcps (a 2.8 GHz carrier times 31/21216), 3,000 sym/s, 4 dB Es/N0, fed 11 MSa/s in, plus or minus 1,500 Hz, the residual's 11 Hz/s rate bound. One push is the pool's own dwell; the real-time ratio is against the 11 MSa/s input."
 samples = 1
 
-["c:async_dsss_pool::push[415.1,2.8GHz,K=9,threads=16]"]
-name = "Async DSSS pool at 415.1-B-1, 2.8 GHz: 9 tracking and the search, 16 threads"
-unit = "sample"
-definition = "Nine emitters held by nine of the ten receivers and the tenth idle, so the one search runs every period, on 16 threads: the AsyncDsssPool at the CCSDS 415.1-B-1 specification point (docs/design/async-dsss-receiver.md §1), a 1,023-chip Gold code at 4.091 Mcps (a 2.8 GHz carrier times 31/21216), 3,000 sym/s, fed 11 MSa/s directly, plus or minus 1,500 Hz, the residual's 11 Hz/s rate bound (R_env, the design page's §1.8; v0.85.0 and earlier releases measured these rows at a 400 Hz/s bound, a shallower search), a 275-symbol code-only window, 4 dB Es/N0; emitters from the library's continuous DSSS synth with PRBS data and a 275-symbol data-free block opening every 1,000-symbol frame, each through a RateConverter and a DopplerChannel, 311 Hz apart from -1,335 Hz to +1,154 Hz, holding their Doppler, 98.5 chips apart, plus AWGN; one push is the pool's own dwell, timed only in steady state (each emitter held by its own receiver, nothing released, one settled push after lock skipped, the search fed every period); throughput counts input samples."
-samples = 1
 ["c:dsss_burst_receiver::push_idle"]
 name = "DSSS burst receiver listening, 31-chip preamble"
 unit = "sample"
@@ -1059,26 +903,6 @@ name = "Burst capture, four bursts, from Python"
 unit = "sample"
 definition = "One push of 65,536 noisy samples carrying four 8,316-sample bursts (a 255-chip preamble at 2 samples per chip, repeated 5 times, 12 dB Es/N0) into a fresh BurstCapture through the Python binding; throughput counts input samples."
 samples = 1
-
-["c:async_dsss_receiver::steps[track,sf=1023,3.069Mcps]"]
-name = "Async DSSS receiver, tracking, at the specification point"
-unit = "sample"
-definition = "The searching receiver in the specification configuration the certification measures, seeded on a 1,023-chip code at 3.069 Mcps and 2 samples per chip with 2,700 sym/s asynchronous BPSK data at its design Es/N0 of 10 dB, run through its refine and pull-in: the full closed-loop chain (code loop closed every period, carrier loop, resampler, MpskReceiver carrier and timing loops), tracking with code and symbol lock before and after and for every timed sample: 65,536 samples per round; throughput counts input samples."
-samples = 1
-
-["c:async_dsss_receiver::steps[search,sf=1023,3.069Mcps,threads=all]"]
-name = "Async DSSS receiver, searching, at the specification point"
-unit = "sample"
-definition = "The searching receiver in the specification configuration the certification measures: a 1,023-chip code at 3.069 Mcps and 2 samples per chip, its own search over plus or minus one code-period frequency (3 kHz), fed noise and searching for every sample fed: 65,536 samples per round; throughput counts input samples."
-samples = 1
-
-["c:async_dsss_receiver::create[search,sf=1023,3.069Mcps,W=5]"]
-name = "Async DSSS receiver, created on a five-tile search"
-unit = "call"
-definition = "Creating one searching receiver in the specification configuration with a five-tile search (plus or minus 5 kHz) and a deep coherent block, which includes sweeping the code's Doppler-offset sidelobe: per call, timed from create's call to its return, destroy untimed."
-domain = "call"
-count = 1
-
 
 ["c:async_dsss_receiver::steps[search,415.1,2.2GHz]"]
 name = "Async DSSS receiver, searching, at 415.1-B-1, 2.2 GHz"
@@ -1952,101 +1776,87 @@ samples = 1
 
 ["py:async_dsss_pool::test_bench_push[2.2GHz-K=0,n=1,threads=1]"]
 name = "Async DSSS pool at 415.1-B-1, 2.2GHz: one receiver searching noise alone, 1 thread, from Python"
-unit = "call"
-definition = "The Python face of push[415.1,2.2GHz,K=0,n=1,threads=1] (its C row): One pool of one receiver fed noise alone; every push is one dwell of coherent_bins code periods, and the receiver stays idle, the search runs every period fed. The Python face of the C row; the same steady state, the search's period count checked against the periods fed."
-domain = "sample"
-count = 504092
+unit = "sample"
+definition = "The Python face of push[415.1,2.2GHz,K=0,n=1,threads=1] (its C row): One pool of one receiver fed noise alone; every push is one dwell of coherent_bins code periods, and the receiver stays idle, the search runs every period fed. The Python face of the C row; the same steady state, the search's period count checked against the periods fed. Throughput counts input samples."
+samples = 1
 
 ["py:async_dsss_pool::test_bench_push[2.2GHz-K=9,threads=1]"]
 name = "Async DSSS pool at 415.1-B-1, 2.2GHz: ten receivers, nine held, the search running, 1 thread, from Python"
-unit = "call"
-definition = "The Python face of push[415.1,2.2GHz,K=9,threads=1] (its C row): One pool of ten receivers, nine held by nine emitters and the tenth idle so the search runs every period fed, on 1 thread; one push is one dwell. The Python face of the C row, same steady state: every emitter held by one receiver, nothing released, the search count equal to the periods fed."
-domain = "sample"
-count = 504092
+unit = "sample"
+definition = "The Python face of push[415.1,2.2GHz,K=9,threads=1] (its C row): One pool of ten receivers, nine held by nine emitters and the tenth idle so the search runs every period fed, on 1 thread; one push is one dwell. The Python face of the C row, same steady state: every emitter held by one receiver, nothing released, the search count equal to the periods fed. Throughput counts input samples."
+samples = 1
 
 ["py:async_dsss_pool::test_bench_push[2.2GHz-K=9,threads=4]"]
 name = "Async DSSS pool at 415.1-B-1, 2.2GHz: ten receivers, nine held, the search running, 4 threads, from Python"
-unit = "call"
-definition = "The Python face of push[415.1,2.2GHz,K=9,threads=4] (its C row): As the 1-thread row, with the pool's workers set to 4. The Python face of the C row; same steady state and the same search count rule."
-domain = "sample"
-count = 504092
+unit = "sample"
+definition = "The Python face of push[415.1,2.2GHz,K=9,threads=4] (its C row): As the 1-thread row, with the pool's workers set to 4. The Python face of the C row; same steady state and the same search count rule. Throughput counts input samples."
+samples = 1
 
 ["py:async_dsss_pool::test_bench_push[2.2GHz-K=9,threads=8]"]
 name = "Async DSSS pool at 415.1-B-1, 2.2GHz: ten receivers, nine held, the search running, 8 threads, from Python"
-unit = "call"
-definition = "The Python face of push[415.1,2.2GHz,K=9,threads=8] (its C row): As the 1-thread row, with the pool's workers set to 8. The Python face of the C row; same steady state and the same search count rule."
-domain = "sample"
-count = 504092
+unit = "sample"
+definition = "The Python face of push[415.1,2.2GHz,K=9,threads=8] (its C row): As the 1-thread row, with the pool's workers set to 8. The Python face of the C row; same steady state and the same search count rule. Throughput counts input samples."
+samples = 1
 
 ["py:async_dsss_pool::test_bench_push[2.2GHz-K=10,no-search,threads=1]"]
 name = "Async DSSS pool at 415.1-B-1, 2.2GHz: ten receivers, all ten held, no search, 1 thread, from Python"
-unit = "call"
-definition = "The Python face of push[415.1,2.2GHz,K=10,no-search,threads=1] (its C row): One pool of ten receivers with all ten held by ten emitters, so no receiver is idle and the search does not run, by design; one push is one dwell on 1 thread. The Python face of the C row: the steady state holds the search count at 0 push after push."
-domain = "sample"
-count = 504092
+unit = "sample"
+definition = "The Python face of push[415.1,2.2GHz,K=10,no-search,threads=1] (its C row): One pool of ten receivers with all ten held by ten emitters, so no receiver is idle and the search does not run, by design; one push is one dwell on 1 thread. The Python face of the C row: the steady state holds the search count at 0 push after push. Throughput counts input samples."
+samples = 1
 
 ["py:async_dsss_pool::test_bench_push[2.8GHz-K=0,n=1,threads=1]"]
 name = "Async DSSS pool at 415.1-B-1, 2.8GHz: one receiver searching noise alone, 1 thread, from Python"
-unit = "call"
-definition = "The Python face of push[415.1,2.8GHz,K=0,n=1,threads=1] (its C row): One pool of one receiver fed noise alone; every push is one dwell of coherent_bins code periods, and the receiver stays idle, the search runs every period fed. The Python face of the C row; the same steady state, the search's period count checked against the periods fed."
-domain = "sample"
-count = 495091
+unit = "sample"
+definition = "The Python face of push[415.1,2.8GHz,K=0,n=1,threads=1] (its C row): One pool of one receiver fed noise alone; every push is one dwell of coherent_bins code periods, and the receiver stays idle, the search runs every period fed. The Python face of the C row; the same steady state, the search's period count checked against the periods fed. Throughput counts input samples."
+samples = 1
 
 ["py:async_dsss_pool::test_bench_push[2.8GHz-K=9,threads=1]"]
 name = "Async DSSS pool at 415.1-B-1, 2.8GHz: ten receivers, nine held, the search running, 1 thread, from Python"
-unit = "call"
-definition = "The Python face of push[415.1,2.8GHz,K=9,threads=1] (its C row): One pool of ten receivers, nine held by nine emitters and the tenth idle so the search runs every period fed, on 1 thread; one push is one dwell. The Python face of the C row, same steady state: every emitter held by one receiver, nothing released, the search count equal to the periods fed."
-domain = "sample"
-count = 495091
+unit = "sample"
+definition = "The Python face of push[415.1,2.8GHz,K=9,threads=1] (its C row): One pool of ten receivers, nine held by nine emitters and the tenth idle so the search runs every period fed, on 1 thread; one push is one dwell. The Python face of the C row, same steady state: every emitter held by one receiver, nothing released, the search count equal to the periods fed. Throughput counts input samples."
+samples = 1
 
 ["py:async_dsss_pool::test_bench_push[2.8GHz-K=9,threads=4]"]
 name = "Async DSSS pool at 415.1-B-1, 2.8GHz: ten receivers, nine held, the search running, 4 threads, from Python"
-unit = "call"
-definition = "The Python face of push[415.1,2.8GHz,K=9,threads=4] (its C row): As the 1-thread row, with the pool's workers set to 4. The Python face of the C row; same steady state and the same search count rule."
-domain = "sample"
-count = 495091
+unit = "sample"
+definition = "The Python face of push[415.1,2.8GHz,K=9,threads=4] (its C row): As the 1-thread row, with the pool's workers set to 4. The Python face of the C row; same steady state and the same search count rule. Throughput counts input samples."
+samples = 1
 
 ["py:async_dsss_pool::test_bench_push[2.8GHz-K=9,threads=8]"]
 name = "Async DSSS pool at 415.1-B-1, 2.8GHz: ten receivers, nine held, the search running, 8 threads, from Python"
-unit = "call"
-definition = "The Python face of push[415.1,2.8GHz,K=9,threads=8] (its C row): As the 1-thread row, with the pool's workers set to 8. The Python face of the C row; same steady state and the same search count rule."
-domain = "sample"
-count = 495091
+unit = "sample"
+definition = "The Python face of push[415.1,2.8GHz,K=9,threads=8] (its C row): As the 1-thread row, with the pool's workers set to 8. The Python face of the C row; same steady state and the same search count rule. Throughput counts input samples."
+samples = 1
 
 ["py:async_dsss_pool::test_bench_push[2.8GHz-K=10,no-search,threads=1]"]
 name = "Async DSSS pool at 415.1-B-1, 2.8GHz: ten receivers, all ten held, no search, 1 thread, from Python"
-unit = "call"
-definition = "The Python face of push[415.1,2.8GHz,K=10,no-search,threads=1] (its C row): One pool of ten receivers with all ten held by ten emitters, so no receiver is idle and the search does not run, by design; one push is one dwell on 1 thread. The Python face of the C row: the steady state holds the search count at 0 push after push."
-domain = "sample"
-count = 495091
+unit = "sample"
+definition = "The Python face of push[415.1,2.8GHz,K=10,no-search,threads=1] (its C row): One pool of ten receivers with all ten held by ten emitters, so no receiver is idle and the search does not run, by design; one push is one dwell on 1 thread. The Python face of the C row: the steady state holds the search count at 0 push after push. Throughput counts input samples."
+samples = 1
 
 ["py:async_dsss_receiver::test_bench_steps_search[2.2GHz-threads=1]"]
 name = "Ccsds415Receiver at 415.1-B-1, 2.2GHz: searching noise, one thread, from Python"
-unit = "call"
-definition = "The Python face of steps[search,415.1,2.2GHz] (its C row): one dwell of noise, coherent_bins code periods at 11 MSa/s, through Ccsds415Receiver.steps() on one thread, every round searched. Refused unless the receiver is still searching after each round and took every block fed."
-domain = "sample"
-count = 504092
+unit = "sample"
+definition = "The Python face of steps[search,415.1,2.2GHz] (its C row): one dwell of noise, coherent_bins code periods at 11 MSa/s, through Ccsds415Receiver.steps() on one thread, every round searched. Refused unless the receiver is still searching after each round and took every block fed. Throughput counts input samples."
+samples = 1
 
 ["py:async_dsss_receiver::test_bench_steps_search[2.8GHz-threads=1]"]
 name = "Ccsds415Receiver at 415.1-B-1, 2.8GHz: searching noise, one thread, from Python"
-unit = "call"
-definition = "The Python face of steps[search,415.1,2.8GHz] (its C row): one dwell of noise, coherent_bins code periods at 11 MSa/s, through Ccsds415Receiver.steps() on one thread, every round searched. Refused unless the receiver is still searching after each round and took every block fed."
-domain = "sample"
-count = 495091
+unit = "sample"
+definition = "The Python face of steps[search,415.1,2.8GHz] (its C row): one dwell of noise, coherent_bins code periods at 11 MSa/s, through Ccsds415Receiver.steps() on one thread, every round searched. Refused unless the receiver is still searching after each round and took every block fed. Throughput counts input samples."
+samples = 1
 
 ["py:async_dsss_receiver::test_bench_steps_track[2.2GHz-threads=1]"]
 name = "Ccsds415Receiver at 415.1-B-1, 2.2GHz: tracking one emitter, one thread, from Python"
-unit = "call"
-definition = "The Python face of steps[track,415.1,2.2GHz] (its C row): one emitter 1 kHz off, held; the receiver locks on its own (bounded at 3 s, untimed), then 65,536-sample rounds are timed with both locks up and no state change, on one thread. Refused without a lock, or if it loses one."
-domain = "sample"
-count = 65536
+unit = "sample"
+definition = "The Python face of steps[track,415.1,2.2GHz] (its C row): one emitter 1 kHz off, held; the receiver locks on its own (bounded at 3 s, untimed), then 65,536-sample rounds are timed with both locks up and no state change, on one thread. Refused without a lock, or if it loses one. Throughput counts input samples."
+samples = 1
 
 ["py:async_dsss_receiver::test_bench_steps_track[2.8GHz-threads=1]"]
 name = "Ccsds415Receiver at 415.1-B-1, 2.8GHz: tracking one emitter, one thread, from Python"
-unit = "call"
-definition = "The Python face of steps[track,415.1,2.8GHz] (its C row): one emitter 1 kHz off, held; the receiver locks on its own (bounded at 3 s, untimed), then 65,536-sample rounds are timed with both locks up and no state change, on one thread. Refused without a lock, or if it loses one."
-domain = "sample"
-count = 65536
+unit = "sample"
+definition = "The Python face of steps[track,415.1,2.8GHz] (its C row): one emitter 1 kHz off, held; the receiver locks on its own (bounded at 3 s, untimed), then 65,536-sample rounds are timed with both locks up and no state change, on one thread. Refused without a lock, or if it loses one. Throughput counts input samples."
+samples = 1
 
 ["c:arith::cmul_cf32"]
 name = "Complex multiply, float, dp_cmul_cf32"
@@ -2338,14 +2148,14 @@ samples = 1
 
 ["py:fft::test_bench_execute_many_rows_cf32"]
 name = "FFT of 64 rows padded to 1,024 points, one batched call, from Python"
-unit = "bin"
-definition = "A 64 x 800 complex float capture's rows, each zero-padded to 1,024 and transformed by one FFT.execute_many_cf32 call through the Python binding, so the wheel's call overhead is included; one bin per output cell of the 64 x 1,024 result."
+unit = "sample"
+definition = "A 64 x 800 complex float capture's rows, each zero-padded to 1,024 and transformed by one FFT.execute_many_cf32 call through the Python binding, so the wheel's call overhead is included; throughput counts the samples transformed, zero padding included: 64 x 1,024."
 samples = 1
 
 ["py:fft::test_bench_execute_many_band_cf32"]
 name = "FFT of a 17-column band padded to 128 points, weighted, from Python"
-unit = "bin"
-definition = "17 columns of a 64 x 1,024 spectrum, each weighted by a 64-point complex window, zero-padded to 128 and transformed by one FFT.execute_many_cf32 call into a caller's buffer through the Python binding; one bin per output cell of the 128 x 17 result."
+unit = "sample"
+definition = "17 columns of a 64 x 1,024 spectrum, each weighted by a 64-point complex window, zero-padded to 128 and transformed by one FFT.execute_many_cf32 call into a caller's buffer through the Python binding; throughput counts the samples transformed, zero padding included: 128 x 17."
 samples = 1
 
 ["c:fft::len_cf32[n=90]"]
@@ -3061,32 +2871,32 @@ samples = 1
 
 ["py:fft::test_bench_execute_many_rows_threads[threads=1]"]
 name = "FFT of 256 rows of 4,096 points, one batched call, one worker, from Python"
-unit = "bin"
-definition = "The 256 rows of a 256 x 4,096 complex float grid transformed by one FFT.execute_many_cf32 call on an FFT(4096, -1, 1), timed as a Python caller gets it, binding included; one bin per input sample."
+unit = "sample"
+definition = "The 256 rows of a 256 x 4,096 complex float grid transformed by one FFT.execute_many_cf32 call on an FFT(4096, -1, 1), timed as a Python caller gets it, binding included; throughput counts input samples."
 samples = 1
 
 ["py:fft::test_bench_execute_many_cols_threads[threads=1]"]
 name = "FFT of 4,096 columns of 256 points, one batched call, one worker, from Python"
-unit = "bin"
-definition = "The 4,096 columns of a 256 x 4,096 complex float grid transformed by one FFT.execute_many_cf32 call on an FFT(256, -1, 1), timed as a Python caller gets it, binding included; one bin per input sample."
+unit = "sample"
+definition = "The 4,096 columns of a 256 x 4,096 complex float grid transformed by one FFT.execute_many_cf32 call on an FFT(256, -1, 1), timed as a Python caller gets it, binding included; throughput counts input samples."
 samples = 1
 
 ["py:fft::test_bench_execute_many_rows_threads[threads=all]"]
 name = "FFT of 256 rows of 4,096 points, one batched call, every usable processor, from Python"
-unit = "bin"
-definition = "The 256 rows of a 256 x 4,096 complex float grid transformed by one FFT.execute_many_cf32 call on an FFT(4096, -1, 0), timed as a Python caller gets it, binding included; one bin per input sample. Here all is every processor the process could use on the machine that ran it, so this row is not comparable across machines."
+unit = "sample"
+definition = "The 256 rows of a 256 x 4,096 complex float grid transformed by one FFT.execute_many_cf32 call on an FFT(4096, -1, 0), timed as a Python caller gets it, binding included; throughput counts input samples. Here all is every processor the process could use on the machine that ran it, so this row is not comparable across machines."
 samples = 1
 
 ["py:fft::test_bench_execute_many_cols_threads[threads=all]"]
 name = "FFT of 4,096 columns of 256 points, one batched call, every usable processor, from Python"
-unit = "bin"
-definition = "The 4,096 columns of a 256 x 4,096 complex float grid transformed by one FFT.execute_many_cf32 call on an FFT(256, -1, 0), timed as a Python caller gets it, binding included; one bin per input sample. Here all is every processor the process could use on the machine that ran it, so this row is not comparable across machines."
+unit = "sample"
+definition = "The 4,096 columns of a 256 x 4,096 complex float grid transformed by one FFT.execute_many_cf32 call on an FFT(256, -1, 0), timed as a Python caller gets it, binding included; throughput counts input samples. Here all is every processor the process could use on the machine that ran it, so this row is not comparable across machines."
 samples = 1
 
 ["py:fft::test_bench_execute_many_band_threads[threads=all]"]
 name = "Range-Doppler refinement band of 17 columns, every usable processor, from Python"
-unit = "bin"
-definition = "A 17-column band of a 64 x 1,024 spectrum, weighted and transformed down slow time to 128 bins by FFT.execute_many_cf32 on an FFT(128, -1, 0), timed as a Python caller gets it, binding included; one bin per output cell of the 128 x 17 band. Here all is every processor the process could use on the machine that ran it, so this row is not comparable across machines."
+unit = "sample"
+definition = "A 17-column band of a 64 x 1,024 spectrum, weighted and transformed down slow time to 128 bins by FFT.execute_many_cf32 on an FFT(128, -1, 0), timed as a Python caller gets it, binding included; throughput counts the samples transformed, zero padding included: 128 x 17. Here all is every processor the process could use on the machine that ran it, so this row is not comparable across machines."
 samples = 1
 
 ["c:dp_parallel::pool_run[n=all,threads=all]"]
@@ -3213,20 +3023,20 @@ samples = 1
 
 ["py:fft::test_bench_execute_many_window[rows]"]
 name = "FFT of the 64 rows of a 64 x 128 window, one batched call, from Python"
-unit = "bin"
-definition = "The 64 rows of a 64 x 128 complex float window that slides a row at a time, transformed by one FFT.execute_many_cf32 call into a caller's buffer through the Python binding; one bin per input sample."
+unit = "sample"
+definition = "The 64 rows of a 64 x 128 complex float window that slides a row at a time, transformed by one FFT.execute_many_cf32 call into a caller's buffer through the Python binding; throughput counts input samples."
 samples = 1
 
 ["py:fft::test_bench_execute_many_window[cols]"]
 name = "FFT of the 128 columns of a 64 x 128 window, one batched call, from Python"
-unit = "bin"
-definition = "The 128 columns of a 64 x 128 complex float window that slides a row at a time, transformed by one FFT.execute_many_cf32 call into a caller's buffer through the Python binding; one bin per input sample."
+unit = "sample"
+definition = "The 128 columns of a 64 x 128 complex float window that slides a row at a time, transformed by one FFT.execute_many_cf32 call into a caller's buffer through the Python binding; throughput counts input samples."
 samples = 1
 
 ["py:fft2d::test_bench_execute_cf32_64x128"]
 name = "2-D FFT, complex float, 64 x 128, from Python"
-unit = "bin"
-definition = "Forward 2-D transform of a 64 x 128 complex float grid by one FFT2D.execute_cf32 call into a caller's buffer through the Python binding; one bin per input sample."
+unit = "sample"
+definition = "Forward 2-D transform of a 64 x 128 complex float grid by one FFT2D.execute_cf32 call into a caller's buffer through the Python binding; throughput counts input samples."
 samples = 1
 
 # matrix DFT, dp_dot_rows_f32 (native/inc/doppler/dp_simd.h). One call takes

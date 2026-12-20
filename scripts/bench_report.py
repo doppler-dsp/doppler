@@ -1651,6 +1651,10 @@ MODULE_FAMILY = {
 COMPONENT_MODULE = {
     "ccsds_tm": "ccsds",
     "conv": "coding",
+    # The worker pool the threaded objects run on: plumbing, as buffers are.
+    "dp_parallel": "buffer",
+    # Its rows are the matrix DFT's dot-rows kernel.
+    "dp_simd": "dft",
     "resamp": "resample",
     "rs": "coding",
     "timing": "sample_clock",

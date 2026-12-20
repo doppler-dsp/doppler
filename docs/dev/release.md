@@ -589,7 +589,7 @@ minimal PEP 517 backend driving the whole thing):
     override `delocate` fails demanding the absent `x86_64` slice.
 1. **Windows (`build-windows`)** — natively on a `windows-latest` runner,
     the same **`make wheel`** under the MSVC environment with clang-cl +
-    Ninja (`CMAKE_ARGS`), the toolchain `ci.yml`'s Windows jobs use on every
+    Ninja (the Makefile's choice), the toolchain `ci.yml`'s Windows jobs use on every
     PR.
 1. `just-buildit`'s backend (`make just-build` → cmake + pyext) assembles the
     wheel from the build's output dir, detects the platform tag from the `.so`

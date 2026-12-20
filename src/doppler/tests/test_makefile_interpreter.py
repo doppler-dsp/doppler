@@ -1,4 +1,4 @@
-"""What runs the Makefile's scripts, and what runs its recipes (#3694).
+"""What runs the Makefile's scripts and recipes, and what compiles (#3694).
 
 A Windows box provisioned as documented has uv and Git, no ``python3`` and
 no ``sh`` on PATH. The Makefile called ``python3`` in its recipes, which the
@@ -135,6 +135,7 @@ def test_the_store_stub_sends_the_first_question_to_uv(
     env = {
         "OS": "Windows_NT",
         "STD_SHELL": "/bin/sh",
+        "VSCMD_ARG_TGT_ARCH": "x64",
         "PATH": f"{tmp_path}/stub:{os.environ['PATH']}",
     }
     r = _ask(tmp_path, "$(UV_PYTHON) $(_PY_BOOT)", f"UV={uv}", **env)
@@ -161,6 +162,7 @@ def _windows(tmp_path: Path, *path: str, **env: str) -> dict[str, str]:
         "PATH": ";".join(["C:\\x", f":{os.environ['PATH']}:", *path]),
         "ProgramFiles": f"{tmp_path}/Program Files",
         "ProgramW6432": "",
+        "VSCMD_ARG_TGT_ARCH": "x64",
         "LOCALAPPDATA": f"{tmp_path}/Local Data",
         **env,
     }
@@ -220,3 +222,124 @@ def test_a_shell_already_there_is_left_alone(tmp_path: Path) -> None:
         _windows(tmp_path, OS=""),
     ):
         assert _added(tmp_path, env) == ""
+
+
+# What vcvarsall changes, as the vendored msvc-env.sh writes it: the cases a
+# makefile would read as something other than text.
+CHANGED = {
+    "VCINSTALLDIR": "C:\\VS 18\\VC\\",
+    "INCLUDE": "C:\\a b\\inc;C:\\x (x86)\\inc",
+    "ODD": "a$b#c",
+    "VSCMD_ARG_TGT_ARCH": "x64",
+}
+
+
+def _compile(
+    tmp_path: Path, goal: str = "ask", fail: bool = False, **env: str
+) -> tuple[subprocess.CompletedProcess[str], bool]:
+    """Run *goal* on a Windows with no MSVC environment loaded.
+
+    Returns the run, and whether it looked for Visual Studio. ``ask``
+    prints what a recipe sees, one variable a line."""
+    changed = {"Path": f"/vs/bin:{os.environ['PATH']}", **CHANGED}
+    changed["VCPKG_ROOT"] = "C:\\VS 18\\VC\\vcpkg"
+    (tmp_path / "changed").write_text(
+        "".join(f"{k}={v}\n" for k, v in changed.items()), encoding="utf-8"
+    )
+    stub = _script(
+        tmp_path / "msvc env.sh",
+        f'echo "$1" > "{tmp_path}/asked"\n'
+        + ("echo noise\necho 'msvc-env: it'\\''s gone' >&2\nexit 1\n" * fail)
+        + f'cat "{tmp_path}/changed" >> "$GITHUB_ENV"\necho chatter\n',
+    )
+    names = [*CHANGED, "PATH", "VCPKG_ROOT", "CC", "CMAKE_GENERATOR"]
+    show = " ".join(f'"{n}=$${n}"' for n in names)
+    probe = tmp_path / "probe.mk"
+    probe.write_text(
+        f"ask clean: ; @printf '%s\\n' {show}\n", encoding="utf-8"
+    )
+    base = nested_make_env(
+        "MSYSTEM", "VSCMD_ARG_TGT_ARCH", "CC", "CMAKE_GENERATOR"
+    )
+    base["VCPKG_ROOT"] = "/mine"
+    cmd = ["make", "-s", "-C", str(REPO), "-f", "Makefile"]
+    r = subprocess.run(
+        [
+            *cmd,
+            *(["-f", probe.as_posix()] if goal in ("ask", "clean") else []),
+            goal,
+            f"MSVC_ENV_SH={stub.as_posix()}",
+            f"BUILD_DIR={tmp_path}/b",
+        ],
+        capture_output=True,
+        text=True,
+        env={**base, "OS": "Windows_NT", "STD_SHELL": "/bin/sh", **env},
+    )
+    return r, (tmp_path / "asked").exists()
+
+
+def _seen(r: subprocess.CompletedProcess[str]) -> dict[str, str]:
+    assert r.returncode == 0, r.stdout + r.stderr
+    return dict(ln.split("=", 1) for ln in r.stdout.splitlines())
+
+
+def _database() -> str | None:
+    """Where the checkout's compile_commands.json points, if anywhere."""
+    link = REPO / "compile_commands.json"
+    return os.readlink(link) if link.is_symlink() else None
+
+
+@simulated
+def test_the_msvc_environment_reaches_the_recipes(tmp_path: Path) -> None:
+    r, _ = _compile(tmp_path)
+    got = _seen(r)
+    assert {k: got[k] for k in CHANGED} == CHANGED
+    assert got["PATH"] == f"/vs/bin:{os.environ['PATH']}"
+    assert got["VCPKG_ROOT"] == "/mine", "Visual Studio's copy replaced it"
+    assert (tmp_path / "asked").read_text(encoding="utf-8") == "x64\n"
+
+
+@simulated
+def test_the_msvc_environment_is_loaded_once_and_only_to_compile(
+    tmp_path: Path,
+) -> None:
+    """Failing case: every `make help` or nested make pays a vcvarsall."""
+    for env in ({"VSCMD_ARG_TGT_ARCH": "x64"}, {"OS": ""}):
+        assert not _compile(tmp_path, **env)[1], env
+    assert not _compile(tmp_path, goal="clean")[1]
+
+
+@simulated
+def test_no_visual_studio_stops_the_targets_that_compile(
+    tmp_path: Path,
+) -> None:
+    before = _database()
+    for goal in ("build", "pyext", "package-c"):
+        r, _ = _compile(tmp_path, goal, fail=True, PREFIX=str(tmp_path / "p"))
+        assert r.returncode != 0, goal
+        assert "msvc-env: it's gone" in r.stdout, r.stdout + r.stderr
+        assert "noise" not in r.stdout
+        assert not (tmp_path / "b").exists(), f"{goal} wrote something"
+        assert _database() == before, f"{goal} moved compile_commands.json"
+    r, _ = _compile(tmp_path, fail=True)
+    assert r.returncode == 0, "a goal that compiles nothing must still run"
+
+
+@simulated
+def test_windows_builds_with_clang_cl_and_ninja(tmp_path: Path) -> None:
+    got = _seen(_compile(tmp_path)[0])
+    assert (got["CC"], got["CMAKE_GENERATOR"]) == ("clang-cl", "Ninja")
+    mine = {"CC": "clang", "CMAKE_GENERATOR": "Ninja Multi-Config"}
+    got = _seen(_compile(tmp_path, **mine)[0])
+    assert {k: got[k] for k in mine} == mine
+    got = _seen(_compile(tmp_path, OS="")[0])
+    assert (got["CC"], got["CMAKE_GENERATOR"]) == ("", "")
+
+
+def test_the_workflows_do_not_choose_the_compiler_again() -> None:
+    """The Makefile is the one home for the choice; windows.yml is the
+    reference leg, which builds without make and with the other driver."""
+    for name in ("ci.yml", "release.yml"):
+        text = (REPO / ".github/workflows" / name).read_text(encoding="utf-8")
+        code = [ln for ln in text.splitlines() if "#" not in ln]
+        assert not [ln for ln in code if "CMAKE_C_COMPILER" in ln], name

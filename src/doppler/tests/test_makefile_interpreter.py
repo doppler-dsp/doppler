@@ -4,11 +4,15 @@ A Windows box provisioned as documented has uv and Git, no ``python3`` and
 no ``sh`` on PATH. The Makefile called ``python3`` in its recipes, which the
 Microsoft Store's stub answers, and without an ``sh`` make ran every recipe
 through cmd.exe. Scripts now go through ``PY3``, and Git's own ``usr/bin``
-is put on PATH, where make finds ``sh.exe``.
+is put on PATH and its ``sh.exe`` named as SHELL.
 
 The Windows cases here are a SIMULATION on a POSIX box: ``OS=Windows_NT``
 and a fake Git tree under a directory with a space in its name. They hold
-the lookup's logic, not that a native Windows make starts that shell.
+what the Makefile decides: which directory, which name, which message. They
+cannot hold what a native make does with it, because the code that picks a
+shell there is compiled on Windows only: these passed while every parse-time
+``$(shell)`` on a real box ran in cmd.exe. ci.yml's ``bootstrap-winget`` job
+covers that, from a PowerShell with no ``sh`` on PATH.
 """
 
 from __future__ import annotations
@@ -207,10 +211,16 @@ def _windows(tmp_path: Path, *path: str, **env: str) -> dict[str, str]:
     """A Windows-shaped environment: `;` in PATH, no real Git location.
 
     The real PATH is in the middle, `:`-separated, so that the recipes this
-    POSIX make runs still find their tools on it."""
+    POSIX make runs still find their tools on it, and a working `sh.exe`
+    with them: the one in the fake Git tree is there to be found, not run."""
+    posix = tmp_path / "posix"
+    posix.mkdir(exist_ok=True)
+    if not (posix / "sh.exe").exists():
+        (posix / "sh.exe").symlink_to("/bin/sh")
+    middle = f":{posix}:{os.environ['PATH']}:"
     return {
         "OS": "Windows_NT",
-        "PATH": ";".join(["C:\\x", f":{os.environ['PATH']}:", *path]),
+        "PATH": ";".join(["C:\\x", middle, *path]),
         "ProgramFiles": f"{tmp_path}/Program Files",
         "ProgramW6432": "",
         "VSCMD_ARG_TGT_ARCH": "x64",
@@ -251,6 +261,27 @@ def test_the_recipes_see_gits_directory_first(tmp_path: Path) -> None:
     where = _git(tmp_path / "Program Files" / "Git")
     r = _ask(tmp_path, "'\"$$PATH\"'", **_windows(tmp_path))
     assert _value(r).startswith(where + ";")
+
+
+@simulated
+def test_gits_sh_is_named_so_that_make_finds_it(tmp_path: Path) -> None:
+    """Failing case: `/bin/sh`, which a native make looks for as
+    `<PATH entry>//bin/sh`, misses, and drops, keeping cmd.exe."""
+    _git(tmp_path / "Program Files" / "Git")
+    r = _ask(tmp_path, "$(SHELL) $(shell echo ran)", **_windows(tmp_path))
+    assert _value(r) == "sh.exe ran"
+
+
+@simulated
+def test_a_shell_that_is_not_posix_is_the_error(tmp_path: Path) -> None:
+    """Failing case: every probe fails in cmd.exe, and the box is told it
+    has no uv, which it has."""
+    _git(tmp_path / "Program Files" / "Git")
+    cmd = _script(tmp_path / "cmd", "shift\nprintf '%s\\n' \"${1#echo }\"\n")
+    r = _ask(tmp_path, "$(PY3)", f"SHELL={cmd}", **_windows(tmp_path))
+    assert r.returncode != 0, r.stdout
+    assert len(r.stderr.strip().splitlines()) == 1, r.stderr
+    assert "not a POSIX sh" in r.stderr and str(cmd) in r.stderr, r.stderr
 
 
 @simulated

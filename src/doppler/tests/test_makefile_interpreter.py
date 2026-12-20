@@ -255,13 +255,18 @@ CHANGED = {
 
 
 def _compile(
-    tmp_path: Path, goal: str = "ask", fail: bool = False, **env: str
+    tmp_path: Path,
+    goal: str = "ask",
+    fail: bool = False,
+    msvc_path: str = "",
+    **env: str,
 ) -> tuple[subprocess.CompletedProcess[str], bool]:
     """Run *goal* on a Windows with no MSVC environment loaded.
 
     Returns the run, and whether it looked for Visual Studio. ``ask``
     prints what a recipe sees, one variable a line."""
-    changed = {"Path": f"/vs/bin:{os.environ['PATH']}", **CHANGED}
+    path = msvc_path or f"/vs/bin:{os.environ['PATH']}"
+    changed = {"Path": path, **CHANGED}
     changed["VCPKG_ROOT"] = "C:\\VS 18\\VC\\vcpkg"
     (tmp_path / "changed").write_text(
         "".join(f"{k}={v}\n" for k, v in changed.items()), encoding="utf-8"
@@ -356,6 +361,30 @@ def test_windows_builds_with_clang_cl_and_ninja(tmp_path: Path) -> None:
     assert {k: got[k] for k in mine} == mine
     got = _seen(_compile(tmp_path, OS="")[0])
     assert (got["CC"], got["CMAKE_GENERATOR"]) == ("", "")
+
+
+@simulated
+def test_the_toolchain_is_printed_from_the_loaded_environment(
+    tmp_path: Path,
+) -> None:
+    """Failing case: the caller's own clang-cl is recorded, and the build
+    uses the one the MSVC environment puts in front of it."""
+    for where in ("vs bin", "caller"):
+        for tool in ("clang-cl", "cmake", "ninja"):
+            _script(tmp_path / where / tool, f"echo '{where} {tool} 1.0'\n")
+    tools = os.environ["PATH"]
+    r, _ = _compile(
+        tmp_path,
+        goal="toolchain-versions",
+        msvc_path=f"{tmp_path}/vs bin:{tools}",
+        PATH=f"{tmp_path}/caller:{tools}",
+    )
+    assert r.returncode == 0, r.stdout + r.stderr
+    for tool in ("clang-cl", "cmake", "ninja"):
+        assert f"{tmp_path}/vs bin/{tool}\nvs bin {tool} 1.0" in r.stdout
+    assert "built for" in r.stdout and "caller" not in r.stdout, r.stdout
+    r, _ = _compile(tmp_path, goal="toolchain-versions", fail=True)
+    assert r.returncode != 0 and "msvc-env: it's gone" in r.stdout
 
 
 def test_the_workflows_do_not_choose_the_compiler_again() -> None:

@@ -44,11 +44,11 @@ The helpers are made once and sleep between runs.
 
 | machine                    | threads | back to back | after 1 ms idle | after 10 ms idle |
 | -------------------------- | ------- | ------------ | --------------- | ---------------- |
-| x86, Linux                 | 2       | 3 to 4       | 10 to 40        | 59 to 120        |
-| x86, Linux                 | 4       | 0.99 to 1    | 2 to 3          | 12 to 40         |
-| x86, Linux                 | 8       | 0.99 to 3    | 1.5 to 3        | 2.1 to 8.8       |
-| x86, Linux                 | 10      | 3            | 3               | 2.9 to 12        |
-| x86, Linux                 | 20      | 3            | 3               | 3                |
+| x86, Linux                 | 2       | 4            | 30 to 400       | 12 to 410        |
+| x86, Linux                 | 4       | 0.99 to 2    | 2 to 3          | 6 to 30          |
+| x86, Linux                 | 8       | 0.99 to 3    | 3               | 2.4 to 9.9       |
+| x86, Linux                 | 10      | 3            | 3               | 3 to 3.9         |
+| x86, Linux                 | 20      | 3            | 3               | 3 to 9.8         |
 | x86, WSL2                  | 2       | 39           | 200 to 310      | 370 to 400       |
 | x86, WSL2                  | 4       | 19 to 20     | 100 to 120      | 110 to 120       |
 | x86, WSL2                  | 8       | 9.4 to 11    | 100             | 39 to 92         |
@@ -67,11 +67,11 @@ The helpers are created and joined inside the call, every time.
 
 | machine                    | threads | back to back | after 1 ms idle | after 10 ms idle |
 | -------------------------- | ------- | ------------ | --------------- | ---------------- |
-| x86, Linux                 | 2       | 40           | 40 to 120       | 120 to 200       |
-| x86, Linux                 | 4       | 20           | 20 to 30        | 59 to 200        |
-| x86, Linux                 | 8       | 12           | 30              | 30 to 100        |
-| x86, Linux                 | 10      | 12           | 30              | 30 to 40         |
-| x86, Linux                 | 20      | 30           | 30              | 29 to 130        |
+| x86, Linux                 | 2       | 40           | 120             | 120 to 560       |
+| x86, Linux                 | 4       | 20           | 20 to 30        | 60 to 100        |
+| x86, Linux                 | 8       | 12           | 30              | 30 to 120        |
+| x86, Linux                 | 10      | 12           | 30              | 30 to 41         |
+| x86, Linux                 | 20      | 30           | 30              | 30 to 40         |
 | x86, WSL2                  | 2       | 39 to 98     | 400 to 410      | 550 to 1,200     |
 | x86, WSL2                  | 4       | 38 to 40     | 120             | 190 to 200       |
 | x86, WSL2                  | 8       | 29           | 100             | 300 to 310       |
@@ -91,8 +91,8 @@ doppler's do. One item runs on the calling thread.
 
 | machine                    | threads | back to back | after 1 ms idle |
 | -------------------------- | ------- | ------------ | --------------- |
-| x86, Linux                 | 2       | 100          | 30              |
-| x86, Linux                 | 4       | 30           | 30              |
+| x86, Linux                 | 2       | 100          | 1,000           |
+| x86, Linux                 | 4       | 10           | 30              |
 | x86, Linux                 | 8       | 10           | 30              |
 | x86, Linux                 | 20      | 30           | 30              |
 | x86, WSL2                  | 2       | 100          | 300             |
@@ -123,11 +123,11 @@ Making the threads has its own price, per helper, in microseconds:
 
 | machine                    | threads | make a pool | destroy it | `dp_parallel_for`, every call |
 | -------------------------- | ------- | ----------- | ---------- | ----------------------------- |
-| x86, Linux                 | 2       | 9.1         | 9.5        | 21                            |
-| x86, Linux                 | 4       | 8.2         | 2.2        | 12                            |
-| x86, Linux                 | 8       | 8.9         | 3.9        | 12                            |
-| x86, Linux                 | 10      | 8.9         | 3.4        | 11                            |
-| x86, Linux                 | 20      | 9.2         | 4.3        | 12                            |
+| x86, Linux                 | 2       | 9           | 8.3        | 20                            |
+| x86, Linux                 | 4       | 8.6         | 2.3        | 13                            |
+| x86, Linux                 | 8       | 8.2         | 3.6        | 11                            |
+| x86, Linux                 | 10      | 9.2         | 3.7        | 11                            |
+| x86, Linux                 | 20      | 9.3         | 4.7        | 12                            |
 | x86, WSL2                  | 2       | 55          | 200        | 250                           |
 | x86, WSL2                  | 4       | 41          | 75         | 74                            |
 | x86, WSL2                  | 8       | 24          | 55         | 48                            |
@@ -330,7 +330,7 @@ short frame is slower on its pool than on one thread
 
 | machine                    | processor                                     | when                 | commit      | toolchain                                                             | cells left out |
 | -------------------------- | --------------------------------------------- | -------------------- | ----------- | --------------------------------------------------------------------- | -------------- |
-| x86, Linux                 | AMD Ryzen AI 9 465 w/ Radeon 880M, 20 threads | 2026-12-19 18:13 UTC | `b7f5d1f81` | GNU 16.2.1; glibc 2.44; build Release, flags -O3 -DNDEBUG, native OFF | 168 of 6,198   |
+| x86, Linux                 | AMD Ryzen AI 9 465 w/ Radeon 880M, 20 threads | 2026-12-20 03:06 UTC | `b89731681` | GNU 16.2.1; glibc 2.44; build Release, flags -O3 -DNDEBUG, native OFF | 177 of 6,212   |
 | x86, WSL2                  | Intel(R) Core(TM) Ultra X7 358H, 16 threads   | 2026-12-19 17:56 UTC | `b7f5d1f81` | GNU 15.2.0; glibc 2.43; build Release, flags -O3 -DNDEBUG, native OFF | 165 of 4,735   |
 | four-core ARM board, Linux | Kryo-V2, 4 threads                            | 2026-12-19 17:07 UTC | `b7f5d1f81` | GNU 14.2.0; glibc 2.41; build Release, flags -O3 -DNDEBUG, native OFF | 0 of 3,272     |
 

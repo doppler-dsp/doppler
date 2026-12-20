@@ -90,23 +90,24 @@ make test
 
 It needs no *Developer PowerShell*: on Windows the Makefile picks clang-cl
 and Ninja, loads the MSVC environment, and runs its recipes with the shell
-that comes with Git. If one of them is missing it stops and names it. The
-build is x64, on Windows on Arm too.
+that comes with Git. If one of them is missing it stops and names it.
 
-The Python extensions also need uv at the version doppler pins, and winget
-installs the newest. Install the pinned one:
-
-```powershell
-$UV_VERSION = make -s print-uv-version
-irm "https://astral.sh/uv/$UV_VERSION/install.ps1" | iex
-```
-
-Then, in a new PowerShell again:
+Then the Python extensions and their tests:
 
 ```powershell
 make pyext
 make test-python
 ```
+
+Any uv will do. doppler pins one version, because `uv.lock` depends on the uv
+that writes it, and winget installs the newest. So `make` fetches the pinned
+uv into your cache the first time, uses that one, and leaves yours as it is.
+
+On Windows on Arm the build is x64 as well, and so is the Python that `make`
+asks uv for; both run emulated. That is a choice: x64 is the only
+architecture doppler builds, tests and publishes for Windows. `MSVC_ARCH`
+sets it (`make pyext MSVC_ARCH=arm64`), but a native arm64 build is untested,
+and the development tools do not all have arm64 wheels.
 
 Without `make`, use CMake from a *Developer PowerShell for VS* (x64), which
 puts the SDK and the linker on the path:

@@ -378,6 +378,27 @@ _PY_UV_ENV := $(if $(UV_PYTHON),UV_PYTHON=$(UV_PYTHON) )
 _NO_PY_GOALS := bench-ready bench-env bench-env-child bench-pin-check
 _ONLY_NO_PY := $(and $(MAKECMDGOALS),\
     $(if $(filter-out $(_NO_PY_GOALS),$(MAKECMDGOALS)),,1))
+# Any uv will do (#3694). winget, brew and pacman install the newest, and only
+# the version pyproject.toml pins may touch uv.lock. So a uv that refuses is
+# left as it is, and the pinned one, fetched once into the user's cache, goes
+# first on PATH for this make and what it starts (scripts/uv-at-pin.sh). When
+# the uv on PATH is the pin, the cost is one `uv cache dir`. Skipped for a UV=
+# of the caller's, and for goals that run no uv or report on the one on PATH.
+# The $(shell) calls below name it in full, because make before 4.4 does not
+# export PATH to them.
+_ANY_UV_GOALS := $(_NO_PY_GOALS) help clean install-deps install-uv-pin \
+    print-uv-version
+ifneq ($(origin UV),command line)
+ifneq ($(or $(filter-out $(_ANY_UV_GOALS),$(MAKECMDGOALS)),\
+    $(if $(MAKECMDGOALS),,all)),)
+_PATH_SEP := $(if $(findstring ;,$(PATH)),;,:)
+_UV_PIN_DIR := $(shell sh scripts/uv-at-pin.sh '$(_PY_BOOT)' '$(_PATH_SEP)')
+ifneq ($(_UV_PIN_DIR),)
+export PATH := $(_UV_PIN_DIR)$(_PATH_SEP)$(PATH)
+_PY_UV := "$(_UV_PIN_DIR)/uv"
+endif
+endif
+endif
 ifneq ($(JUST_BUILDIT_PYTHON),)
 PYTHON_EXECUTABLE := $(JUST_BUILDIT_PYTHON)
 else ifeq ($(origin PYTHON_EXECUTABLE),undefined)

@@ -58,8 +58,14 @@ Every jm command warns on version skew, so a stale CLI announces itself.
 `pyproject.toml`'s `[tool.uv]`, because `uv.lock`'s bytes depend on the uv
 that writes it: the same version bump re-locked by two uv releases changed 2 lines and
 308 ([#1940](https://github.com/doppler-dsp/doppler/issues/1940)). On any
-other version uv refuses every project command, and with it every `make`
-target that runs one: exit 2, and a message naming `uv self update`.
+other version uv refuses every project command: exit 2, and a message naming
+`uv self update`.
+
+**You need not match it to use `make`.** When the uv on your `PATH` refuses,
+`make` fetches the pinned one into your cache (`~/.cache/doppler/uv/`, on
+Windows `%LOCALAPPDATA%\doppler\uv`) and uses that, leaving yours alone
+(`scripts/uv-at-pin.sh`). What follows is for running uv by hand in the
+checkout, where the version is yours to match.
 
 `make install-deps` puts uv at the pin. It installs astral's standalone
 build of the pinned version into `~/.local/bin` (`UV_PIN_BIN`), leaving a

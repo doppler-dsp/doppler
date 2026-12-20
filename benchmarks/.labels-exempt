@@ -491,8 +491,6 @@ py:adc::test_bench_step
 py:adc::test_bench_steps_64k
 py:agc::test_bench_step
 py:agc::test_bench_steps_64k
-py:async_dsss_receiver::test_bench_steps_cold
-py:async_dsss_receiver::test_bench_steps_warm
 py:awgn::test_bench_generate_64k
 py:ber_meter::test_bench_align
 py:ber_meter::test_bench_score

@@ -407,6 +407,52 @@ def test_the_toolchain_is_printed_from_the_loaded_environment(
     assert r.returncode != 0 and "msvc-env: it's gone" in r.stdout
 
 
+# What a POSIX sh may refuse. dash took `pipefail` only in its later builds,
+# so a script that uses it runs on a new Ubuntu and not in the CI images.
+BASHISM = re.compile(
+    r"pipefail|\[\[ |^\s*\(\(|[<>]\(|<<<|&>|\w\+?=\("
+    r"|\$\{\w+(\^|,|:\d|/)"
+    r"|^\s*(function|declare|source|shopt|mapfile)\s"
+)
+
+
+def _run_as_sh() -> set[str]:
+    """The tracked scripts something here starts as ``sh <script>``."""
+    files = subprocess.run(
+        ["git", "ls-files", "*.sh", "*.mk", "Makefile", "*.yml"],
+        cwd=REPO,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.split()
+    names = {f.rsplit("/", 1)[-1]: f for f in files if f.endswith(".sh")}
+    called = re.compile(r"(?<![\w./-])sh +[^\s;|&]*?([\w-]+\.sh)\b")
+    return {
+        names[name]
+        for f in files
+        for ln in (REPO / f).read_text(encoding="utf-8").splitlines()
+        if not ln.lstrip().startswith("#")
+        for name in called.findall(ln.replace("$(dirname ", ""))
+        if name in names
+    }
+
+
+def test_a_script_started_with_sh_is_posix_sh() -> None:
+    """Failing case: it passes where ``sh`` is bash or a new dash, and stops
+    at ``set: Illegal option -o pipefail`` in the CI images."""
+    scripts = _run_as_sh()
+    assert "scripts/msvc-make-env.sh" in scripts, scripts
+    for name in sorted(scripts):
+        lines = (REPO / name).read_text(encoding="utf-8").splitlines()
+        assert lines[0] == "#!/bin/sh", f"{name}: {lines[0]}"
+        bad = [
+            ln
+            for ln in lines
+            if BASHISM.search(ln) and not ln.lstrip().startswith("#")
+        ]
+        assert not bad, f"{name} is started as `sh`: {bad}"
+
+
 def test_nothing_make_runs_chooses_the_compiler_again() -> None:
     """The Makefile is the one home for the choice. Not read here: what
     builds without make (windows.yml, the vcpkg triplet, the docs)."""

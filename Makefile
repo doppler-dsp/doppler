@@ -65,8 +65,8 @@ endif
 # another way keeps its choice. Not covered, because no make is there to
 # export it: the vcpkg port, whose triplet names clang-cl for a vcpkg user,
 # the by-hand cmake line in docs/install/source.md, and windows.yml, the
-# reference leg on the other driver. A CC or CMAKE_GENERATOR of the caller's own wins, and
-# so does a -G or -DCMAKE_C_COMPILER in CMAKE_ARGS.
+# reference leg on the other driver. A CC or CMAKE_GENERATOR of the caller's
+# own wins, and so does a -G or -DCMAKE_C_COMPILER in CMAKE_ARGS.
 #
 # clang-cl needs the MSVC developer environment. When none is loaded
 # (VSCMD_ARG_TGT_ARCH is what vcvarsall sets), load it, so `make` works from

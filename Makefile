@@ -21,14 +21,18 @@
 # finds no `sh` -- Git's installer puts `git` on PATH and not its shell -- and
 # then runs every recipe through cmd.exe: "'grep' is not recognized" (#3694).
 # So find the Git/usr/bin that holds sh.exe, beside the `git` on PATH first and
-# then where the installer puts it, and put it first on PATH: make looks
-# /bin/sh up there by name, and `find` and `sort` are then not System32's.
-# That is the PATH Git Bash gives, which is how the Windows CI jobs run. With
-# no Git there, stop with one line.
+# then where the installer puts it, and put it first on PATH, so that `find`
+# and `sort` are not System32's. With no Git there, stop with one line.
 #
-# PATH and not SHELL, because make splits a SHELL value at its spaces, and
-# this one is under "Program Files". The search is a glob for the same
-# reason: `?` stands for each space, and only the one found is expanded back.
+# PATH alone is not enough: a native make picks the shell when it starts, and
+# $(shell) keeps it until SHELL is assigned, so the probes below ran in
+# cmd.exe while the recipes ran in sh. Nor does assigning /bin/sh help: make
+# 4.4.1 looks for <PATH entry>//bin/sh, adds no .exe, and drops an assignment
+# it cannot find (find_and_set_default_shell in src/main.c, called from
+# src/variable.c). sh.exe is found, on make's own PATH variable.
+#
+# The search for Git is a glob because "Program Files" holds a space: `?`
+# stands for it, and only the one found is expanded back.
 #
 # Nothing here runs under Git Bash or MSYS2 (MSYSTEM is set), when an sh.exe
 # is on PATH already, or when STD_SHELL is given. It sits above the first
@@ -50,9 +54,20 @@ $(error no sh.exe found: the recipes need the one Git for Windows ships \
     (winget install Git.Git), or run make from Git Bash)
 endif
 export PATH := $(subst /sh.exe,,$(wildcard $(_WIN_SH)));$(PATH)
-# Assigned again so that make looks it up on the new PATH.
-SHELL := /bin/sh
+# standard.mk assigns SHELL from STD_SHELL again, to the same effect.
+STD_SHELL := sh.exe
+SHELL = $(STD_SHELL)
 endif
+endif
+endif
+# Asked of the shell itself, and before anything else is asked through it: in
+# cmd.exe every probe below fails, and its message then names the wrong thing
+# ("no uv found"). cmd.exe prints this line back as it stands.
+ifeq ($(OS),Windows_NT)
+ifneq ($(shell echo $$((40+2))),42)
+$(error make is running its commands in a shell that is not a POSIX sh \
+    (SHELL is "$(SHELL)"). Run make from Git Bash, or report this with the \
+    output of `make --version`)
 endif
 endif
 

@@ -82,19 +82,22 @@
 #include "dft_matrix/dft_matrix_oracle.h"
 #include "dft_matrix_private.h"
 #include "doppler/dft_matrix/dft_matrix_core.h"
+#include "doppler/dp_complex.h"
 #include "doppler/dp_simd.h"
+#include "doppler/dp_thread.h"
 #include "doppler/fft2d/fft2d_core.h"
 #include "dp_rng_test.h"
 
-#include <complex.h>
 #include <float.h>
 #include <math.h>
-#include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifndef _WIN32
+#include <signal.h>
 #include <unistd.h>
+#endif
 
 /** Unit roundoff of double: the phase lemma's u. */
 #define U_DBL ldexp (1.0, -53)
@@ -122,10 +125,24 @@ over_cap (size_t ly, size_t lx)
 
 /* Watchdog for one geometry case. The message is formatted before the alarm
  * is armed, so the handler makes only write(2) and _exit(2) calls, both
- * async-signal-safe. */
+ * async-signal-safe. Windows has no alarm(2), so there a case runs
+ * unwatched and only the caller's own timeout ends one that hangs. */
 static char     g_case_msg[256];
-static size_t   g_case_len;
 static unsigned g_case_timeout_s = 1800u;
+
+#ifdef _WIN32
+static void
+watchdog_install (void)
+{
+}
+
+static void
+watchdog_set (unsigned seconds)
+{
+  (void)seconds;
+}
+#else
+static size_t g_case_len;
 
 static void
 on_case_timeout (int sig)
@@ -134,6 +151,24 @@ on_case_timeout (int sig)
   (void)!write (STDERR_FILENO, g_case_msg, g_case_len);
   _exit (3);
 }
+
+static void
+watchdog_install (void)
+{
+  struct sigaction sa;
+  memset (&sa, 0, sizeof sa);
+  sa.sa_handler = on_case_timeout;
+  sigaction (SIGALRM, &sa, NULL);
+}
+
+/* Time the case g_case_msg names; 0 stops the timing. */
+static void
+watchdog_set (unsigned seconds)
+{
+  g_case_len = strlen (g_case_msg);
+  alarm (seconds);
+}
+#endif
 
 /** One geometry: the input section Ly x Lx. */
 struct geom
@@ -366,9 +401,8 @@ geometry (void)
                       "validate_dft_matrix_certify: case exceeded %u s: "
                       "geometry %zux%zu, bins %zux%zu, centre %s\n",
                       g_case_timeout_s, ly, lx, R, C, ce->name);
-            g_case_len = strlen (g_case_msg);
             if (g_case_timeout_s)
-              alarm (g_case_timeout_s);
+              watchdog_set (g_case_timeout_s);
 
             float _Complex *x   = malloc (n * sizeof *x);
             float _Complex *yx  = malloc (nout * sizeof *yx);
@@ -435,7 +469,7 @@ geometry (void)
                     peak, sqrt (sse / (double)nout),
                     sqrt (sso / (double)nout));
               }
-            alarm (0);
+            watchdog_set (0);
             dp_dft_matrix_destroy (s);
             free (x);
             free (yx);
@@ -1048,22 +1082,18 @@ main (int argc, char **argv)
     }
   /* Line-buffered even into a file or a pipe: a sweep that runs for hours
    * shows each row as it is measured, so a slow case reads as progress and
-   * a stalled one as silence, not both as silence. */
-  setvbuf (stdout, NULL, _IOLBF, 0);
-  {
-    struct sigaction sa;
-    memset (&sa, 0, sizeof sa);
-    sa.sa_handler = on_case_timeout;
-    sigaction (SIGALRM, &sa, NULL);
-  }
+   * a stalled one as silence, not both as silence. Not a size of 0: the
+   * Windows runtime refuses it as an invalid argument. */
+  setvbuf (stdout, NULL, _IOLBF, BUFSIZ);
+  watchdog_install ();
   printf ("# environment\n");
   /* oracle_mant_dig: the long double's significand bits, the precision of
    * the reference every error here is measured against (64 on x86, 113 on
    * aarch64 Linux, 53 where long double is double). */
   printf ("simd_width,check_subset,architecture,logical_processors,"
           "compiler,flags,cpu_model,commit,oracle_mant_dig,max_side\n");
-  printf ("%d,%d,%s,%ld,%s,%s,%s,%s,%d,%zu\n", (int)JM_SIMD_WIDTH_F32, g_check,
-          DP_ARCH, sysconf (_SC_NPROCESSORS_ONLN), DP_COMPILER,
+  printf ("%d,%d,%s,%d,%s,%s,%s,%s,%d,%zu\n", (int)JM_SIMD_WIDTH_F32, g_check,
+          DP_ARCH, dp_cpu_count (), DP_COMPILER,
           DP_BUILD_NATIVE ? "native" : "portable", g_cpu_model, g_commit,
           LDBL_MANT_DIG, g_max_side);
   geometry ();

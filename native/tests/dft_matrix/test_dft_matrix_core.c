@@ -13,8 +13,8 @@
 #include "dp_test.h"
 
 #include "doppler/dft_matrix/dft_matrix_core.h"
+#include "doppler/dp_complex.h"
 
-#include <complex.h>
 #include <float.h>
 #include <math.h>
 #include <stdint.h>

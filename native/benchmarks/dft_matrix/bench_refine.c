@@ -21,7 +21,7 @@
  * by hand.
  */
 #include "../jm_bench.h"
-#include <complex.h>
+#include "doppler/dp_complex.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

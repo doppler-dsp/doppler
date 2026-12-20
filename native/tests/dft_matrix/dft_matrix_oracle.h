@@ -10,7 +10,7 @@
 #ifndef DFT_MATRIX_ORACLE_H
 #define DFT_MATRIX_ORACLE_H
 
-#include <complex.h>
+#include "doppler/dp_complex.h"
 #include <math.h>
 #include <stddef.h>
 

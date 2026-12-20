@@ -46,5 +46,10 @@ fi
         -e 's/^\([^=]*\)=\(.*\)$/export \1 := \2$(_MSVC_END)/p' \
         "$tmp/env"
 } >"$tmp/mk"
+# Replaced only when it says something new. Every make that has no developer
+# environment loaded comes through here, and OUT sits in BUILD_DIR, the
+# working directory of most ctests: a rewrite with the same bytes during
+# `make test` is a file the run wrote, and check_test_leaks.py fails it.
+if cmp -s "$tmp/mk" "$out"; then exit 0; fi
 mkdir -p "$(dirname "$out")"
 mv -f "$tmp/mk" "$out"

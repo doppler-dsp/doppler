@@ -485,6 +485,27 @@ def test_the_msvc_environment_is_loaded_once_and_only_to_compile(
 
 
 @simulated
+def test_the_msvc_environment_file_is_rewritten_only_when_it_changes(
+    tmp_path: Path,
+) -> None:
+    """Failing case: `make test` left build/msvc-env.mk behind.
+
+    The file sits in BUILD_DIR, the working directory of most ctests, so
+    check_test_leaks.py fails a passing run whenever it is written during
+    one, even with the bytes it already had."""
+    assert _compile(tmp_path)[0].returncode == 0
+    mk = tmp_path / "b" / "msvc-env.mk"
+    old = mk.stat().st_mtime_ns - 10**10
+    os.utime(mk, ns=(old, old))
+    r, _ = _compile(tmp_path)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert mk.stat().st_mtime_ns == old, "rewritten with the same bytes"
+    r, _ = _compile(tmp_path, msvc_path="/vs/other:/usr/bin:/bin")
+    assert mk.stat().st_mtime_ns != old, "a changed environment was kept"
+    assert "/vs/other" in mk.read_text(encoding="utf-8")
+
+
+@simulated
 def test_no_visual_studio_stops_the_targets_that_compile(
     tmp_path: Path,
 ) -> None:

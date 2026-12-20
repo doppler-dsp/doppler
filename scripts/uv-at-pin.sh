@@ -27,7 +27,11 @@
 # spelled C:/... rather than /c/...
 #
 # A failed fetch prints its reason and no directory. The caller goes on with
-# the uv it has, which then refuses by name.
+# the uv it has, which then refuses by name. So does a fetch that leaves
+# anything but the pin answering, and a cache that does: an empty file runs
+# as an empty script, exits 0 and says nothing, so every `uv run` recipe would
+# do nothing and pass. The directory is printed only after the uv in it has
+# named the pin.
 set -eu
 
 python=$1 separator=${2:-:}
@@ -52,17 +56,27 @@ dir=${cache:-$HOME/.cache}/doppler/uv/$pin
 
 version_of() { "$1" --version 2>/dev/null | awk '{print $2}'; }
 
-if [ "$(version_of "$dir/uv")" != "$pin" ]; then
+got=$(version_of "$dir/uv")
+if [ "$got" != "$pin" ]; then
     echo "make: doppler needs uv $pin, and the uv on PATH is" \
         "$(version_of uv). Fetching $pin into $dir; yours stays as it is." >&2
     to=$dir
     if command -v cygpath >/dev/null 2>&1; then to=$(cygpath -m "$dir"); fi
     UV_VERSION=$pin
+    # --reinstall: --force alone keeps a tool whose receipt is satisfied, so
+    # a damaged one (an empty uv, say) would be kept as it is.
     UV_TOOL_DIR=$to/tool UV_TOOL_BIN_DIR=$to \
-        uv tool install -q --force "uv==$UV_VERSION" >&2 || {
+        uv tool install -q --force --reinstall "uv==$UV_VERSION" >&2 || {
         echo "make: uv $pin could not be fetched (uv's reason is above)" >&2
         exit 1
     }
+    got=$(version_of "$dir/uv")
+fi
+
+if [ "$got" != "$pin" ]; then
+    echo "make: the uv fetched into $dir answers '${got:-nothing}'" \
+        "to --version, not $pin, so it is not used" >&2
+    exit 1
 fi
 
 if [ "$separator" = ";" ]; then dir=$(cygpath -m "$dir"); fi

@@ -42,7 +42,11 @@ REFUSAL = (
 
 # What uv does: `--version` always answers, `uv tool` reads no project
 # settings, and whatever does read them is refused. The uv it installs names
-# its own version as its interpreter.
+# its own version as its interpreter. Like uv, it installs into UV_TOOL_DIR
+# (else the user's own tool directory), links the binary into
+# UV_TOOL_BIN_DIR, and leaves a tool whose receipt is there as it is, binary
+# and all, unless asked to --reinstall. WRONG_VERSION stands for a fetch that
+# yields another uv than the one asked for.
 OFF_PIN = f"""
 case "$*" in
 --version) echo "uv 99.0.0" ;;
@@ -50,15 +54,23 @@ case "$*" in
   echo "$*" >> "$STUBS/fetch.log"
   [ -z "${{FETCH_FAILS:-}}" ] || {{ echo "error: offline" >&2; exit 2; }}
   for last; do :; done
-  mkdir -p "$UV_TOOL_BIN_DIR"
-  cat > "$UV_TOOL_BIN_DIR/uv" <<UV
+  v=${{WRONG_VERSION:-${{last#uv==}}}}
+  tools=${{UV_TOOL_DIR:-${{XDG_DATA_HOME:-$HOME/.local/share}}/uv/tools}}
+  mkdir -p "$tools/uv/bin" "$UV_TOOL_BIN_DIR"
+  case " $* " in
+  *" --reinstall "*) ;;
+  *) [ -e "$tools/uv/uv-receipt.toml" ] && exit 0 ;;
+  esac
+  cat > "$tools/uv/bin/uv" <<UV
 #!/bin/sh
 case "\\$1" in
---version) echo "uv ${{last#uv==}}" ;;
-*) echo "/python/of/${{last#uv==}}" ;;
+--version) echo "uv $v" ;;
+*) echo "/python/of/$v" ;;
 esac
 UV
-  chmod +x "$UV_TOOL_BIN_DIR/uv" ;;
+  chmod +x "$tools/uv/bin/uv"
+  : > "$tools/uv/uv-receipt.toml"
+  ln -sf "$tools/uv/bin/uv" "$UV_TOOL_BIN_DIR/uv" ;;
 *) echo '{REFUSAL}' >&2; exit 2 ;;
 esac
 """
@@ -81,6 +93,7 @@ def env(tmp_path: Path) -> dict[str, str]:
         "PATH": f"{stubs}:{os.environ['PATH']}",
         "STUBS": str(stubs),
         "XDG_CACHE_HOME": f"{tmp_path}/my cache",
+        "XDG_DATA_HOME": f"{tmp_path}/my data",
         "UV_PYTHON": "3.12",
     }
 
@@ -144,6 +157,38 @@ def test_make_runs_the_pinned_uv_beside_another(
         ["uv", "--version"], capture_output=True, text=True, env=env
     )
     assert mine.stdout == "uv 99.0.0\n", "the box's own uv was changed"
+    assert not os.path.exists(env["XDG_DATA_HOME"]), (
+        "fetched into the user's own uv tool directory"
+    )
+
+
+def _pinned(env: dict[str, str]) -> str:
+    return f"{env['XDG_CACHE_HOME']}/doppler/uv/{PIN}"
+
+
+def test_a_damaged_cache_is_fetched_again(env: dict[str, str]) -> None:
+    """An empty uv exits 0 and says nothing, so every recipe would pass.
+
+    The receipt is still there, so only --reinstall replaces it."""
+    assert _script(env).stdout == f"{_pinned(env)}\n"
+    with open(f"{_pinned(env)}/tool/uv/bin/uv", "w"):
+        pass
+    r = _script(env)
+    assert (r.returncode, r.stdout) == (0, f"{_pinned(env)}\n"), r.stderr
+    assert _fetches(env) == 2
+    ran = subprocess.run(
+        [f"{_pinned(env)}/uv", "--version"], capture_output=True, text=True
+    )
+    assert ran.stdout == f"uv {PIN}\n", "the empty uv was kept"
+
+
+def test_a_fetch_of_another_version_names_no_directory(
+    env: dict[str, str],
+) -> None:
+    env["WRONG_VERSION"] = "98.0.0"
+    r = _script(env)
+    assert r.returncode != 0 and r.stdout == "", r.stdout
+    assert f"answers '98.0.0' to --version, not {PIN}" in r.stderr, r.stderr
 
 
 def test_a_uv_that_accepts_the_project_is_used_as_it_is(

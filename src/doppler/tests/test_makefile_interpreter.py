@@ -114,8 +114,10 @@ def test_an_interpreter_path_with_a_space_is_quoted(tmp_path: Path) -> None:
     """A Windows user name often holds one, and so every path under it."""
     mine = "PYTHON_EXECUTABLE=/My Py/python"
     assert _value(_ask(tmp_path, "$(PY3)", mine)) == '"/My Py/python"'
-    flag = _value(_ask(tmp_path, "$(firstword $(PY_CMAKE_FLAG))", mine))
-    assert flag.startswith('-DPython3_EXECUTABLE="/My'), flag
+    # The whole flag, its quotes balanced: a lone `"` is mangled on its way
+    # to Git's sh on Windows. Its `-U '...'` loses its quotes, to print.
+    flag = _value(_ask(tmp_path, "$(subst ',,$(PY_CMAKE_FLAG))", mine))
+    assert flag.startswith('-DPython3_EXECUTABLE="/My Py/python" '), flag
 
 
 @simulated

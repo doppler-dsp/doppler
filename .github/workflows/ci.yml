@@ -408,12 +408,11 @@ jobs:
     steps:
     - uses: actions/checkout@v7
 
+    # From inside make, which loads the MSVC environment: this shell's PATH
+    # has the runner image's own clang-cl and cmake.
     - name: Record the toolchain
       run: |
-        clang-cl --version
-        cmake --version | sed -n 1p
-        ninja --version
-        make --version | sed -n 1p
+        make toolchain-versions
         "$VCPKG_INSTALLATION_ROOT/vcpkg" version | sed -n 1p
 
     # The library, the tests and the benchmarks, installed and zipped by the

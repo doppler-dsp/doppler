@@ -1325,6 +1325,7 @@ GATES_WINDOWS_ONLY = complex-helpers-check package-c-smoke vcpkg-smoke \
 # version bump alone?) so the matrix can skip, and gates nothing itself --
 # the gating is `CI passed`'s, in scripts/ci_passed.py.
 GATES_PROVISION = install-deps install-uv-pin install-docs-deps build \
+                  toolchain-versions \
                   pyext nats-up nats-down install-deps-ci \
                   install-docs-deps-ci \
                   ccache-stats \
@@ -1496,6 +1497,17 @@ msvc-env-check: ## (Windows) Fail when the MSVC environment could not be loaded
 # compile_commands.json is build's first prerequisite, and stands for it:
 # it would otherwise be pointed at a tree that is then never configured.
 pyext package-c compile_commands.json: msvc-env-check
+
+# What the build above runs on, seen from inside make: on Windows the
+# environment is loaded here and not in the caller's shell, whose PATH may
+# name another clang-cl or cmake. MAKE_HOST says whether make is a native
+# Windows build.
+toolchain-versions: msvc-env-check ## Print the make, compiler, CMake and Ninja a build uses
+	@echo "make $(MAKE_VERSION), built for $(MAKE_HOST)"
+	@for t in $(CC) $(CMAKE) $(if $(filter Ninja%,$(CMAKE_GENERATOR)),ninja); do \
+	  command -v $$t && $$t --version | sed -n 1p || \
+	    { echo "toolchain-versions: no $$t on PATH"; exit 1; }; \
+	done
 
 # `wheel` used to be a .PHONY with no rule: advertised in help, exiting 0 with
 # no wheel produced. This is what it should always have been.
@@ -2275,6 +2287,7 @@ LOCAL_TARGETS = specan record-demo pool-record-write acq-surface-record \
                 jm-upgrade changelog-assemble changelog-assembled-check \
                 plot-rx-dynamics \
                 gen-c-api-check python-executable-check msvc-env-check \
+                toolchain-versions \
                 gen-c-api-run \
                 package-c package-c-tarball package-c-smoke vcpkg-smoke \
                 package-deb package-rpm package-linux package-linux-smoke \

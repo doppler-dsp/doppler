@@ -42,19 +42,15 @@ class MatrixDFT:
 
     Examples
     --------
-    Create with defaults:
-
+    >>> import numpy as np
     >>> from doppler.dft import MatrixDFT
-    >>> obj = MatrixDFT(
-    ...     ly=0,
-    ...     lx=0,
-    ...     fc_rows=0.0,
-    ...     df_rows=0.0,
-    ...     count_rows=0,
-    ...     fc_cols=0.0,
-    ...     df_cols=0.0,
-    ...     count_cols=0,
-    ... )
+    >>> m = MatrixDFT(ly=4, lx=8, fc_rows=0.0, df_rows=0.125, count_rows=3,
+    ...               fc_cols=0.0, df_cols=0.0625, count_cols=5)
+    >>> y = m.execute(np.ones(32, dtype=np.complex64)).reshape(3, 5)
+    >>> [int(i) for i in np.unravel_index(np.abs(y).argmax(), y.shape)]
+    [1, 2]
+    >>> round(float(y[1, 2].real), 3)
+    32.0
 
     """
 
@@ -78,13 +74,20 @@ class MatrixDFT:
         each execute overwrites the scratch it reads, so a reset would only
         spend a memset. Nothing here changes what a blob records.
 
-        >>> import numpy as np >>> from doppler.dft import MatrixDFT >>> m =
-        MatrixDFT(ly=2, lx=4, fc_rows=0.1, df_rows=0.5, count_rows=1, ...
-        fc_cols=0.2, df_cols=0.25, count_cols=1) >>> x = np.arange(8,
-        dtype=np.complex64) >>> at_create = m.execute(x) >>> m.retune(0.3, 0.4)
-        >>> bool((m.execute(x) == at_create).all()) # moved to 0.3 and 0.4
-        False >>> m.reset() # back to 0.1 and 0.2; the scratch is left as it is
-        >>> bool((m.execute(x) == at_create).all()) True
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from doppler.dft import MatrixDFT
+        >>> m = MatrixDFT(ly=2, lx=4, fc_rows=0.1, df_rows=0.5, count_rows=1,
+        ...               fc_cols=0.2, df_cols=0.25, count_cols=1)
+        >>> x = np.arange(8, dtype=np.complex64)
+        >>> at_create = m.execute(x)
+        >>> m.retune(0.3, 0.4)
+        >>> bool((m.execute(x) == at_create).all())  # moved to 0.3 and 0.4
+        False
+        >>> m.reset()  # back to 0.1 and 0.2; the scratch is left as it is
+        >>> bool((m.execute(x) == at_create).all())
+        True
 
         """
 
@@ -103,12 +106,6 @@ class MatrixDFT:
         The output is flat, R * C samples, row-major: sample `r * C + c` is bin
         `(r, c)`, with rows the y bins. Reshape it to `(R, C)` to read it that
         way.
-
-        >>> import numpy as np >>> from doppler.dft import MatrixDFT >>> m =
-        MatrixDFT(ly=4, lx=8, fc_rows=0.1, df_rows=0.0625, ... count_rows=3,
-        fc_cols=0.2, df_cols=0.125, ... count_cols=5) >>> y =
-        m.execute(np.ones(32, dtype=np.complex64), in_row_stride=8) >>>
-        y.reshape(3, 5).shape (3, 5)
 
         Takes a non-const state because it owns the scratch.
 
@@ -137,6 +134,18 @@ class MatrixDFT:
             in_row_stride must be 0 (contiguous) or at least Lx; the output
             must hold rows * cols samples; and (Ly - 1) * in_row_stride + Lx
             must fit in a size_t``.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from doppler.dft import MatrixDFT
+        >>> m = MatrixDFT(ly=4, lx=8, fc_rows=0.1, df_rows=0.0625,
+        ...               count_rows=3, fc_cols=0.2, df_cols=0.125,
+        ...               count_cols=5)
+        >>> y = m.execute(np.ones(32, dtype=np.complex64), in_row_stride=8)
+        >>> y.reshape(3, 5).shape
+        (3, 5)
+
         """
 
     def execute_max_out(self, n_in: int, /) -> int:
@@ -168,11 +177,6 @@ class MatrixDFT:
         (`1e308` on an axis of any length). The Python method raises ValueError
         on refusal.
 
-        >>> from doppler.dft import MatrixDFT >>> m = MatrixDFT(ly=2, lx=4,
-        fc_rows=0.1, df_rows=0.5, count_rows=1, ... fc_cols=0.2, df_cols=0.25,
-        count_cols=1) >>> m.retune(0.3, 0.4) # moves the centres; the kernels
-        are not rebuilt
-
         Parameters
         ----------
         fc_rows : float
@@ -189,6 +193,14 @@ class MatrixDFT:
             ``MatrixDFT.retune refused: both centres must be finite, with |fc|
             max(L - 1, 1) at most DBL_MAX / 8 on its axis; the object keeps the
             centres it had``, with the return code appended (gh-869).
+
+        Examples
+        --------
+        >>> from doppler.dft import MatrixDFT
+        >>> m = MatrixDFT(ly=2, lx=4, fc_rows=0.1, df_rows=0.5, count_rows=1,
+        ...               fc_cols=0.2, df_cols=0.25, count_cols=1)
+        >>> m.retune(0.3, 0.4)  # moves the centres; the kernels are not rebuilt
+
         """
 
     def state_bytes(self) -> int:

@@ -313,6 +313,24 @@ dp_dft_matrix_state_t * dp_dft_matrix_create_flat (
 Unpacks `fc_rows, df_rows, count_rows` into the row axis and the three column arguments into the column axis, then calls [**dp\_dft\_matrix\_create()**](dft__matrix__core_8h.md#function-dp_dft_matrix_create). It refuses nothing of its own: every refusal is [**dp\_dft\_matrix\_create()**](dft__matrix__core_8h.md#function-dp_dft_matrix_create)'s.
 
 
+A 4 x 8 section of ones holds one tone at zero frequency. Three row bins and five column bins centred there peak at the middle bin, with the sum of the 32 samples:
+
+
+
+```C++
+>>> import numpy as np
+>>> from doppler.dft import MatrixDFT
+>>> m = MatrixDFT(ly=4, lx=8, fc_rows=0.0, df_rows=0.125, count_rows=3,
+...               fc_cols=0.0, df_cols=0.0625, count_cols=5)
+>>> y = m.execute(np.ones(32, dtype=np.complex64)).reshape(3, 5)
+>>> [int(i) for i in np.unravel_index(np.abs(y).argmax(), y.shape)]
+[1, 2]
+>>> round(float(y[1, 2].real), 3)
+32.0
+```
+
+
+
 
 
 **Parameters:**
@@ -395,18 +413,17 @@ The output is flat, R \* C samples, row-major: sample `r * C + c` is bin `(r, c)
 
 
 
-> 
-> 
-> import numpy as np from doppler.dft import MatrixDFT m = MatrixDFT(ly=4, lx=8, fc\_rows=0.1, df\_rows=0.0625, 
-
-
-... count\_rows=3, fc\_cols=0.2, df\_cols=0.125, ... count\_cols=5) 
-> 
-> 
-> y = m.execute(np.ones(32, dtype=np.complex64), in\_row\_stride=8) y.reshape(3, 5).shape 
-
-
+```C++
+>>> import numpy as np
+>>> from doppler.dft import MatrixDFT
+>>> m = MatrixDFT(ly=4, lx=8, fc_rows=0.1, df_rows=0.0625,
+...               count_rows=3, fc_cols=0.2, df_cols=0.125,
+...               count_cols=5)
+>>> y = m.execute(np.ones(32, dtype=np.complex64), in_row_stride=8)
+>>> y.reshape(3, 5).shape
 (3, 5)
+```
+
 
 
 Takes a non-const state because it owns the scratch.
@@ -708,24 +725,21 @@ The centres are the ones given at create. The scratch is not cleared: each execu
 
 
 
-> 
-> 
-> import numpy as np from doppler.dft import MatrixDFT m = MatrixDFT(ly=2, lx=4, fc\_rows=0.1, df\_rows=0.5, count\_rows=1, 
-
-
-... fc\_cols=0.2, df\_cols=0.25, count\_cols=1) 
-> 
-> 
-> x = np.arange(8, dtype=np.complex64) at\_create = m.execute(x) m.retune(0.3, 0.4) bool((m.execute(x) == at\_create).all()) # moved to 0.3 and 0.4 
-
-
-False 
-> 
-> 
-> m.reset() # back to 0.1 and 0.2; the scratch is left as it is bool((m.execute(x) == at\_create).all()) 
-
-
+```C++
+>>> import numpy as np
+>>> from doppler.dft import MatrixDFT
+>>> m = MatrixDFT(ly=2, lx=4, fc_rows=0.1, df_rows=0.5, count_rows=1,
+...               fc_cols=0.2, df_cols=0.25, count_cols=1)
+>>> x = np.arange(8, dtype=np.complex64)
+>>> at_create = m.execute(x)
+>>> m.retune(0.3, 0.4)
+>>> bool((m.execute(x) == at_create).all())  # moved to 0.3 and 0.4
+False
+>>> m.reset()  # back to 0.1 and 0.2; the scratch is left as it is
+>>> bool((m.execute(x) == at_create).all())
 True
+```
+
 
 
 
@@ -764,15 +778,13 @@ A non-finite centre is refused before anything is written, so the object keeps t
 
 
 
-> 
-> 
-> from doppler.dft import MatrixDFT m = MatrixDFT(ly=2, lx=4, fc\_rows=0.1, df\_rows=0.5, count\_rows=1, 
+```C++
+>>> from doppler.dft import MatrixDFT
+>>> m = MatrixDFT(ly=2, lx=4, fc_rows=0.1, df_rows=0.5, count_rows=1,
+...               fc_cols=0.2, df_cols=0.25, count_cols=1)
+>>> m.retune(0.3, 0.4)  # moves the centres; the kernels are not rebuilt
+```
 
-
-... fc\_cols=0.2, df\_cols=0.25, count\_cols=1) 
-> 
-> 
-> m.retune(0.3, 0.4) # moves the centres; the kernels are not rebuilt 
 
 
 

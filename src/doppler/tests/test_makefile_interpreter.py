@@ -111,10 +111,21 @@ def test_an_interpreter_path_with_a_space_is_quoted(tmp_path: Path) -> None:
 
 
 @simulated
-def test_no_uv_falls_back_to_python3(tmp_path: Path) -> None:
-    """The C-only containers have no uv; their gates must still run."""
-    r = _ask(tmp_path, "$(PY3)", f"UV={tmp_path / 'no-such-uv'}")
-    assert _value(r) == shutil.which("python3")
+@pytest.mark.parametrize("tail", ["", "/"])
+def test_no_uv_falls_back_to_python3(tmp_path: Path, tail: str) -> None:
+    """The C-only containers have no uv; their gates must still run.
+
+    ``command -v`` keeps the doubled slash of a PATH entry that ends in one,
+    as ``make coverage`` writes (``$(dir ...)``). That spelling still runs,
+    so only the test normalizes it. Not ``samefile``: a venv's python3 links
+    to the system one, and picking the wrong one of the two must fail.
+    """
+    found = shutil.which("python3")
+    assert found
+    path = f"{os.path.dirname(found)}{tail}:{os.environ['PATH']}"
+    uv = f"UV={tmp_path / 'no-such-uv'}"
+    got = _value(_ask(tmp_path, "$(PY3)", uv, PATH=path))
+    assert os.path.normpath(got) == os.path.normpath(found)
 
 
 @simulated

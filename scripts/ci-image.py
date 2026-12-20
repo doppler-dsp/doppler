@@ -60,9 +60,12 @@ Subcommands
     Print the groups BASE's image installs (``CI_IMAGE_BASE_GROUPS``, else
     ``CI_IMAGE_GROUPS``): the one list the build and the hash both read.
 ``migrate [--out FILE]``
-    Move a pin from the old global ``CI_IMAGE_SOURCE_HASH`` to the per-base
-    ones, with no rebuild. Refused unless the old hash still matches this
-    tree, which proves the pinned images were built from these bytes.
+    Move a pin written by an older script to this one's source hashes, with
+    no rebuild: the old global ``CI_IMAGE_SOURCE_HASH``, or the per-base and
+    packager hashes under the old reading of ``bootstrap.toml``
+    (``_tables_kept``). Refused unless every hash still matches this tree
+    under the reading that wrote it, which proves the pinned images were
+    built from these bytes.
 ``packager-source-hash``
     Print this tree's ``CI_PACKAGER_SOURCE_HASH`` (HAS_PACKAGER_IMAGE only).
 ``inputs [--refresh]``
@@ -86,8 +89,9 @@ Subcommands
     ``changed=1``: a new snapshot date alone is not a change.
 ``check``
     Fail unless the pin is complete and well formed, its overrides are valid,
-    and each base's ``CI_IMAGE_SOURCE_HASH_<key>`` is this tree's. A legacy
-    pin this tree still matches is refused with the migrate step to run.
+    and each base's ``CI_IMAGE_SOURCE_HASH_<key>`` is this tree's. A pin an
+    older script wrote, which this tree still matches, is refused with the
+    migrate step to run.
 ``owing [--all]``
     Print the bases that owe a rebuild, space-separated: a base whose pin
     keys are missing or misformed, whose pinned digest is for another tag, or
@@ -242,6 +246,21 @@ def _unread_by_the_image(name: str) -> bool:
     return first == "project"
 
 
+def _is_winget(name: str) -> bool:
+    """Whether a table is ``[<group>.winget]`` or below it.
+
+    Only ``install-deps.ps1`` reads those, on native Windows, so no image
+    layer does and they are in no hash (#330).
+
+    >>> _is_winget("dev.winget"), _is_winget('dev.winget."A.B"')
+    (True, True)
+    >>> _is_winget("dev.apt"), _is_winget("winget.apt")
+    (False, False)
+    """
+    parts = [p.strip().strip("\"'") for p in name.split(".")]
+    return parts[1:2] == ["winget"]
+
+
 def _image_bytes(path: Path) -> bytes:
     """A source file's bytes as the image sees them.
 
@@ -250,18 +269,21 @@ def _image_bytes(path: Path) -> bytes:
     errs toward rebuilding. A line filter rather than ``tomllib``, which
     needs Python 3.11 where this runs on the floor Python; one reading, not
     a parser with a fallback that could disagree with it.
+
+    ``bootstrap.toml`` is read the OLD way here: its one caller is
+    ``_legacy_source_hash``, which has to reproduce a hash already written.
     """
     if not path.exists():
         return b"<absent>"
     if path != BOOTSTRAP:
         return path.read_bytes()
     return _tables_kept(
-        path, lambda name: not _unread_by_the_image(name), True
+        path, lambda name: not _unread_by_the_image(name), True, old=True
     )
 
 
 def _tables_kept(
-    path: Path, keep: Callable[[str], bool], start: bool
+    path: Path, keep: Callable[[str], bool], start: bool, old: bool = False
 ) -> bytes:
     """The bytes of ``path`` whose table ``keep`` accepts, by its header's name.
 
@@ -269,9 +291,22 @@ def _tables_kept(
     reading serves the image's view (every table an image layer reads) and a
     group's view (one group's tables), so the two cannot disagree about where
     a table begins.
+
+    A table begins at the comment block DIRECTLY above its header: comment
+    lines with no blank line between them or before the header. So a comment
+    about one table is not hashed as part of the table before it (#330). That
+    holds for the first table too. A comment followed by a blank line stays
+    where it is: in the table it follows, or, above the first table, in the
+    preamble.
+
+    ``old`` is the reading before that rule, in which a table began at its
+    header. ``migrate`` needs it to recognise a pin written under it.
     """
-    kept, depth, out = start, 0, []
+    kept, depth, out, held = start, 0, [], []
     for line in path.read_bytes().decode("utf-8").splitlines(keepends=True):
+        if not old and line.lstrip().startswith("#"):
+            held.append(line)  # whose it is depends on the next line
+            continue
         m = _TABLE.match(line) if depth == 0 else None
         if m:
             kept = keep(m.group(1))
@@ -279,26 +314,33 @@ def _tables_kept(
             bare = _NOT_BRACKETS.sub("", line)
             depth = max(0, depth + bare.count("[") - bare.count("]"))
         if kept:
-            out.append(line)
+            out += [*held, line]
+        held = []
+    if kept:
+        out += held
     return "".join(out).encode("utf-8")
 
 
-def _group_bytes(path: Path, groups: "list[str]") -> bytes:
+def _group_bytes(path: Path, groups: "list[str]", old: bool = False) -> bytes:
     """``bootstrap.toml`` reduced to the tables of the named groups.
 
     ``[<group>]`` and ``[<group>.<manager>]`` and nothing else: the packager is
     fed by its own groups alone, so an edit to the dev group owes it nothing.
+    A winget table is left out, as in ``_base_bytes``; ``old`` is the reading
+    before that (``_tables_kept``).
     """
     if not path.exists():
         return b"<absent>"
 
     def ours(name: str) -> bool:
+        if _is_winget(name) and not old:
+            return False
         return _group_of(name) in groups
 
     # The preamble is kept: top-level keys above the first table are no
     # group's, so keeping them is the only way an edit to them can move a
     # hash (start=False silently hashed them by nobody).
-    return _tables_kept(path, ours, True)
+    return _tables_kept(path, ours, True, old)
 
 
 def groups_for(base: str) -> "list[str]":
@@ -361,7 +403,7 @@ def claimed_groups() -> "set[str]":
     return claimed
 
 
-def _base_bytes(groups: "list[str]") -> bytes:
+def _base_bytes(groups: "list[str]", old: bool = False) -> bytes:
     """``bootstrap.toml`` as one base's image reads it, for its source hash.
 
     Three kinds of bytes, each with a reason:
@@ -374,20 +416,22 @@ def _base_bytes(groups: "list[str]") -> bytes:
       kept by ``start=True`` rather than by any group.
 
     A table claimed by ANOTHER base is left out, which is the point of the
-    per-base hash: adding a bench-only group moves only the bench base.
+    per-base hash: adding a bench-only group moves only the bench base. So is
+    every ``[<group>.winget]`` table: a Windows-only edit owes no Linux image
+    a rebuild (#330). ``old`` is the reading before that (``_tables_kept``).
     """
     claimed = claimed_groups()
 
     def keep(name: str) -> bool:
-        if _unread_by_the_image(name):
+        if _unread_by_the_image(name) or (_is_winget(name) and not old):
             return False
         g = _group_of(name)
         return g in groups or g not in claimed
 
-    return _tables_kept(BOOTSTRAP, keep, True)
+    return _tables_kept(BOOTSTRAP, keep, True, old)
 
 
-def source_hash(base: str) -> str:
+def source_hash(base: str, old: bool = False) -> str:
     """Hash what ``base``'s image is built from: its Dockerfile, the extra,
     and the ``bootstrap.toml`` bytes ``_base_bytes`` selects for it.
 
@@ -397,6 +441,9 @@ def source_hash(base: str) -> str:
     every other base's pin byte-for-byte (#3712). A table no base claims is
     hashed into every base, as the old single hash did, so no table is read by
     nobody.
+
+    ``old`` gives the hash an older script wrote for this tree, for
+    ``_matches`` alone.
     """
     groups = groups_for(base)
     h = hashlib.sha256()
@@ -406,7 +453,7 @@ def source_hash(base: str) -> str:
         h.update(_image_bytes(path))
         h.update(b"\0")
     h.update(str(BOOTSTRAP).encode() + b"\0")
-    h.update(_base_bytes(groups))
+    h.update(_base_bytes(groups, old))
     h.update(b"\0")
     return h.hexdigest()
 
@@ -427,7 +474,7 @@ def _legacy_source_hash() -> str:
     return h.hexdigest()
 
 
-def packager_source_hash() -> str:
+def packager_source_hash(old: bool = False) -> str:
     """Hash what the packager image is built from: its Dockerfile, and its groups.
 
     The packager's Dockerfile, and from ``bootstrap.toml`` only the tables of
@@ -440,6 +487,8 @@ def packager_source_hash() -> str:
     distro mirrors at refresh time, with no snapshot to pin (unlike
     CI_APT_SNAPSHOT); the fingerprint of the installed packages is what catches
     a package that moved, and that is why a refresh owes a repin on it.
+
+    ``old`` is ``source_hash``'s.
     """
     groups = os.environ.get("PACKAGER_GROUPS", "").split()
     if not groups:
@@ -450,9 +499,34 @@ def packager_source_hash() -> str:
     h.update(_image_bytes(PACKAGER_DOCKERFILE))
     h.update(b"\0")
     h.update(str(BOOTSTRAP).encode() + b"\0")
-    h.update(_group_bytes(BOOTSTRAP, groups))
+    h.update(_group_bytes(BOOTSTRAP, groups, old))
     h.update(b"\0")
     return h.hexdigest()
+
+
+def _matches(pinned: str, hash_of: "Callable[[bool], str]") -> bool:
+    """Is ``pinned`` this tree's hash, under today's reading or the old one?
+
+    Either way the pinned image was built from the bytes now in the tree, so
+    it owes no rebuild. A pin under the old reading is still refused by
+    ``check``, which names the migrate step (``_stale_reading``).
+    """
+    return pinned in (hash_of(False), hash_of(True))
+
+
+def _stale_reading(pin: "dict[str, str]") -> bool:
+    """Does ``pin`` hold a hash only the old reading gives?
+
+    Asked of a pin that owes nothing, so every hash matches one reading.
+    """
+    stale = any(
+        pin[f"CI_IMAGE_SOURCE_HASH_{key(b)}"] != source_hash(b)
+        for b in bases()
+    )
+    return stale or (
+        packager_on()
+        and pin["CI_PACKAGER_SOURCE_HASH"] != packager_source_hash()
+    )
 
 
 def join_fingerprint(words: "list[str]") -> str:
@@ -987,7 +1061,7 @@ def _owes(base: str, pin: "dict[str, str]", refresh: bool) -> bool:
         return True
     if legacy:
         return False
-    return pin[hash_key] != source_hash(base)
+    return not _matches(pin[hash_key], lambda old: source_hash(base, old))
 
 
 def _legacy_pin(pin: "dict[str, str]") -> bool:
@@ -1014,7 +1088,7 @@ def packager_owes(pin: "dict[str, str]", refresh: bool) -> bool:
         return False
     if refresh or any(not pin.get(k) for k in _PACKAGER_KEYS):
         return True
-    return pin["CI_PACKAGER_SOURCE_HASH"] != packager_source_hash()
+    return not _matches(pin["CI_PACKAGER_SOURCE_HASH"], packager_source_hash)
 
 
 def assemble(
@@ -1139,30 +1213,53 @@ def check() -> int:
             f"  tree:   {packager_source_hash()}"
         )
         return 1
+    if _stale_reading(pin):
+        print(
+            f"ci-image-check: {PIN} pins images built from this tree, under "
+            "the hashes an older script wrote. Run `make ci-image-migrate` "
+            "and commit the pin it writes; nothing is rebuilt."
+        )
+        return 1
     print(f"ci-image-check: {PIN} pins images built from this tree")
     return 0
 
 
 def migrate(out: Path) -> None:
-    """Move a pin from the one global source hash to the per-base ones.
+    """Move a pin an older script wrote to this one's source hashes.
 
-    Refused unless the pinned ``CI_IMAGE_SOURCE_HASH`` still equals the old
-    global hash over this tree: that is the proof the pinned images were built
-    from exactly these bytes, and the per-base hashes read a subset of them.
-    So the digests and fingerprints stay, nothing is rebuilt, and each base
-    gets its ``CI_IMAGE_SOURCE_HASH_<key>``. A pin the tree disagrees with is
-    not migrated: it owes a repin, which builds.
+    Two older forms: the one global ``CI_IMAGE_SOURCE_HASH``, and the per-base
+    and packager hashes under the old reading of ``bootstrap.toml``
+    (``_tables_kept``). Refused unless every pinned hash equals this tree's
+    under the reading that wrote it: that is the proof the pinned images were
+    built from exactly these bytes, and the new hashes read a subset of them.
+    So the digests and fingerprints stay, nothing is rebuilt, and each hash is
+    rewritten. A pin the tree disagrees with is not migrated: it owes a repin,
+    which builds.
     """
     pin = read_pin()
-    if pin.get("CI_IMAGE_SOURCE_HASH", "") != _legacy_source_hash():
+    legacy = _legacy_pin(pin)
+    values = {k: v for k, v in pin.items() if k != "CI_IMAGE_SOURCE_HASH"}
+    bad = []
+    for base in bases():
+        k = f"CI_IMAGE_SOURCE_HASH_{key(base)}"
+        if not (
+            _matches(pin[k], lambda old: source_hash(base, old))
+            if k in pin
+            else legacy
+        ):
+            bad.append(k if k in pin else "CI_IMAGE_SOURCE_HASH")
+        values[k] = source_hash(base)
+    if packager_on():
+        k = "CI_PACKAGER_SOURCE_HASH"
+        if not _matches(pin.get(k, ""), packager_source_hash):
+            bad.append(k)
+        values[k] = packager_source_hash()
+    if bad:
         sys.exit(
-            "ci-image: refusing to migrate: the pin's CI_IMAGE_SOURCE_HASH is "
-            "not this tree's sources, so the pinned images were not built "
+            f"ci-image: refusing to migrate: the pin's {sorted(set(bad))} "
+            "is not this tree's sources, so the pinned images were not built "
             "from them. Repin (a rebuild) instead."
         )
-    values = {k: v for k, v in pin.items() if k != "CI_IMAGE_SOURCE_HASH"}
-    for base in bases():
-        values[f"CI_IMAGE_SOURCE_HASH_{key(base)}"] = source_hash(base)
     write_pin(values, out)
 
 

@@ -67,12 +67,18 @@ complex header stops the build with an `#error` saying so.
 From PowerShell, in the clone (`winget install Git.Git` first, if the box has
 no `git` to clone with), install what the build needs. This takes
 [`jbx`](https://just-buildit.github.io/) and then `bootstrap.toml`'s
-`[dev.winget]` list: GNU make, uv, Git, and the Visual Studio Build Tools
-with clang-cl, CMake, Ninja and the Windows SDK:
+`[dev.winget]` list: uv, Git, and the Visual Studio Build Tools with
+clang-cl, CMake, Ninja and the Windows SDK:
 
 ```powershell
 irm https://just-buildit.github.io/get-jb.ps1 | iex
 jbx install-deps -Group dev
+```
+
+That list does not bring GNU make yet, so install it as a separate step:
+
+```powershell
+winget install ezwinports.make
 ```
 
 Open a **new** PowerShell, so that it sees what was installed, and build the

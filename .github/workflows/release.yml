@@ -306,10 +306,6 @@ jobs:
     defaults:
       run:
         shell: bash
-    env:
-      # Read by pyext's configure, which `make wheel` reaches through
-      # just-buildit's `make just-build`: the same flags ci.yml passes.
-      CMAKE_ARGS: -G Ninja -DCMAKE_C_COMPILER=clang-cl
     strategy:
       fail-fast: false
       matrix:
@@ -515,8 +511,7 @@ jobs:
       - name: Build + zip the C library
         run: |
           make package-c-tarball \
-            VERSION="${{ needs.verify-version.outputs.version }}" \
-            CMAKE_ARGS="-G Ninja -DCMAKE_C_COMPILER=clang-cl"
+            VERSION="${{ needs.verify-version.outputs.version }}"
 
       - name: Upload C library (Windows)
         uses: actions/upload-artifact@v7

@@ -400,16 +400,13 @@ jobs:
     defaults:
       run:
         shell: bash
-    env:
-      WIN_CMAKE_ARGS: -G Ninja -DCMAKE_C_COMPILER=clang-cl
 
+    # No MSVC step and no compiler flags: the Makefile loads the developer
+    # environment and picks clang-cl and Ninja itself, which is what
+    # docs/install/source.md tells a contributor, so this job tests it
+    # (#3694). wheel-smoke-windows loads it in a step, as release.yml does.
     steps:
     - uses: actions/checkout@v7
-
-    # clang-cl drives the MSVC toolchain the way cl.exe does and needs its
-    # environment: INCLUDE, LIB and the linker.
-    - name: MSVC developer environment (x64)
-      run: scripts/msvc-env.sh x64
 
     - name: Record the toolchain
       run: |
@@ -422,7 +419,7 @@ jobs:
     # The library, the tests and the benchmarks, installed and zipped by the
     # recipe release.yml runs -- one build serves the suite and the package.
     - name: Build + package the C library
-      run: make package-c-tarball VERSION=ci CMAKE_ARGS="$WIN_CMAKE_ARGS"
+      run: make package-c-tarball VERSION=ci
 
     - name: No compiler-rt complex helpers in the objects
       run: make complex-helpers-check
@@ -439,9 +436,9 @@ jobs:
     # scrubbed environment and in both configurations, which is the point:
     # that is the build a vcpkg user gets.
     #
-    # VCPKG_ROOT is named, not inherited: the MSVC step above exports it
-    # pointing at the copy bundled with Visual Studio, which is manifest-only
-    # and cannot install a port by name.
+    # VCPKG_ROOT is named, not inherited: a developer environment sets it to
+    # the copy bundled with Visual Studio, which is manifest-only and cannot
+    # install a port by name.
     - name: Install + consume through vcpkg (overlay port, clang-cl triplet)
       run: make vcpkg-smoke VCPKG_ROOT="$VCPKG_INSTALLATION_ROOT"
 
@@ -455,7 +452,7 @@ jobs:
         sync: --group dev
 
     - name: Build Python C extensions
-      run: make pyext CMAKE_ARGS="$WIN_CMAKE_ARGS"
+      run: make pyext
 
     - name: Python suite
       run: make test-python
@@ -478,9 +475,6 @@ jobs:
     defaults:
       run:
         shell: bash
-    env:
-      # The same flags release.yml's build-windows passes to pyext.
-      CMAKE_ARGS: -G Ninja -DCMAKE_C_COMPILER=clang-cl
     steps:
     - uses: actions/checkout@v7
 

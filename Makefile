@@ -56,6 +56,46 @@ endif
 endif
 endif
 
+# ── Windows: the compiler ────────────────────────────────────────────────────
+# doppler builds with clang-cl and Ninja on Windows: cl.exe has no C99
+# _Complex. This is the one place that says so. Both go through the
+# environment CMake reads, so they reach every configure (the library, the
+# extensions, the wheel, the examples) and a tree already configured another
+# way keeps its choice. A CC or CMAKE_GENERATOR of the caller's own wins, and
+# so does a -G or -DCMAKE_C_COMPILER in CMAKE_ARGS.
+#
+# clang-cl needs the MSVC developer environment. When none is loaded
+# (VSCMD_ARG_TGT_ARCH is what vcvarsall sets), load it, so `make` works from
+# a plain PowerShell. It costs a vcvarsall run, so goals that compile nothing
+# skip it, and a nested make inherits it. A failure is kept in _MSVC_ERROR
+# for msvc-env-check, because not every goal needs a compiler.
+#
+# MSVC_ARCH is vcvarsall's argument. x64 everywhere, Windows on Arm included,
+# where it runs emulated: x64 is what the Windows jobs build and publish.
+MSVC_ARCH   ?= x64
+MSVC_ENV_SH ?= scripts/msvc-env.sh
+_MSVC_ERROR :=
+ifeq ($(OS),Windows_NT)
+CMAKE_GENERATOR ?= Ninja
+export CMAKE_GENERATOR
+ifeq ($(origin CC),default)
+CC := clang-cl
+endif
+export CC
+_MSVC_FREE_GOALS := help clean format lint lint-%
+ifeq ($(VSCMD_ARG_TGT_ARCH),)
+ifneq ($(or $(filter-out $(_MSVC_FREE_GOALS),$(MAKECMDGOALS)),\
+    $(if $(MAKECMDGOALS),,all)),)
+_MSVC_MK := $(or $(BUILD_DIR),build)/msvc-env.mk
+_MSVC_ERROR := $(shell sh scripts/msvc-make-env.sh "$(MSVC_ENV_SH)" \
+    "$(MSVC_ARCH)" "$(_MSVC_MK)" 2>&1)
+ifeq ($(_MSVC_ERROR),)
+include $(_MSVC_MK)
+endif
+endif
+endif
+endif
+
 # ci.yml jobs that run on every tree by policy, so the vendored `changes`
 # job does not gate them (ci-changes-wiring-check, #1809):
 #   pin             a repin PR must resolve its image, version bump or not
@@ -1440,6 +1480,21 @@ python-executable-check: ## Fail when there is no interpreter to build for
 pyext coverage warnings-check test-example-downstream-python: \
     python-executable-check
 
+# The targets that compile stop here when the Windows block at the top could
+# not load the MSVC environment, instead of at CMake's "no CMAKE_C_COMPILER".
+_MSVC_ERROR_Q = '$(subst ','\'',$(_MSVC_ERROR))'
+msvc-env-check: ## (Windows) Fail when the MSVC environment could not be loaded
+	@if [ -n $(_MSVC_ERROR_Q) ]; then \
+	  echo "msvc-env-check: no MSVC developer environment:"; \
+	  printf '    %s\n' $(_MSVC_ERROR_Q); \
+	  echo "  Install the C++ build tools and clang-cl (bootstrap.toml"; \
+	  echo "  [dev.winget]), or run make from a Developer PowerShell."; \
+	  exit 1; \
+	fi
+# compile_commands.json is build's first prerequisite, and stands for it:
+# it would otherwise be pointed at a tree that is then never configured.
+pyext package-c compile_commands.json: msvc-env-check
+
 # `wheel` used to be a .PHONY with no rule: advertised in help, exiting 0 with
 # no wheel produced. This is what it should always have been.
 WHEEL_CMD = $(UV) build --wheel
@@ -2217,7 +2272,7 @@ LOCAL_TARGETS = specan record-demo pool-record-write acq-surface-record \
                 jm-migrate-fragments \
                 jm-upgrade changelog-assemble changelog-assembled-check \
                 plot-rx-dynamics \
-                gen-c-api-check python-executable-check \
+                gen-c-api-check python-executable-check msvc-env-check \
                 gen-c-api-run \
                 package-c package-c-tarball package-c-smoke vcpkg-smoke \
                 package-deb package-rpm package-linux package-linux-smoke \

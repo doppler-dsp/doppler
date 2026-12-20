@@ -1,1 +1,0 @@
-- **The CPU model is read from lscpu, then the raw identifiers, when `/proc/cpuinfo` has no model name line.** On aarch64 every benchmark and record stamp said "unknown". The order is the model name line, lscpu's Model name under `LC_ALL=C`, the implementer and part identifiers, then "unknown" ([#3773](https://github.com/doppler-dsp/doppler/issues/3773)).

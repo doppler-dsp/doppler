@@ -1,1 +1,0 @@
-- **`AsyncDsssPool.search_periods` reads the code periods the search was fed.** It advances only while a receiver is idle, so a pool whose receivers all hold a signal reads the same count push after push; `reset()` sets it back to 0. `Ccsds415Pool` has it too (#3737).

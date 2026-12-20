@@ -64,11 +64,17 @@ trap 'rm -rf "$tmp"' EXIT
 # page is never run as the installer. Its own binary download takes no curl
 # flags, so the install as a whole is tried twice. UV_NO_MODIFY_PATH keeps
 # it out of the shell profiles: PATH is the caller's business.
+#
+# UV_DISABLE_UPDATE, for a caller's own directory (UV_BIN_ONLY), skips the
+# installer's receipt. There is one per user, and it names the uv that `uv
+# self update` may move: written for a private copy, the user's own uv would
+# refuse to update itself.
 install_uv() {
   curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 \
     "https://astral.sh/uv/${UV_VERSION}/install.sh" \
     -o "$tmp/uv-install.sh" \
     && UV_INSTALL_DIR="$bin" UV_NO_MODIFY_PATH=1 \
+      UV_DISABLE_UPDATE="${UV_BIN_ONLY:+1}" \
       sh "$tmp/uv-install.sh" >/dev/null
 }
 install_uv || {

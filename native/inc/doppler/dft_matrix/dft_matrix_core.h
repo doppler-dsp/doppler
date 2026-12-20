@@ -174,6 +174,22 @@ dp_dft_matrix_state_t *dp_dft_matrix_create (size_t ly, size_t lx,
  * column arguments into the column axis, then calls dp_dft_matrix_create().
  * It refuses nothing of its own: every refusal is dp_dft_matrix_create()'s.
  *
+ * A 4 x 8 section of ones holds one tone at zero frequency. Three row bins and
+ * five column bins centred there peak at the middle bin, with the sum of the
+ * 32 samples:
+ *
+ * @code
+ * >>> import numpy as np
+ * >>> from doppler.dft import MatrixDFT
+ * >>> m = MatrixDFT(ly=4, lx=8, fc_rows=0.0, df_rows=0.125, count_rows=3,
+ * ...               fc_cols=0.0, df_cols=0.0625, count_cols=5)
+ * >>> y = m.execute(np.ones(32, dtype=np.complex64)).reshape(3, 5)
+ * >>> [int(i) for i in np.unravel_index(np.abs(y).argmax(), y.shape)]
+ * [1, 2]
+ * >>> round(float(y[1, 2].real), 3)
+ * 32.0
+ * @endcode
+ *
  * @param ly         Rows of the input section.
  * @param lx         Columns of the input section.
  * @param fc_rows    Row-axis centre.
@@ -203,6 +219,7 @@ void dp_dft_matrix_destroy (dp_dft_matrix_state_t *s);
  * execute overwrites the scratch it reads, so a reset would only spend a
  * memset. Nothing here changes what a blob records.
  *
+ * @code
  * >>> import numpy as np
  * >>> from doppler.dft import MatrixDFT
  * >>> m = MatrixDFT(ly=2, lx=4, fc_rows=0.1, df_rows=0.5, count_rows=1,
@@ -215,6 +232,7 @@ void dp_dft_matrix_destroy (dp_dft_matrix_state_t *s);
  * >>> m.reset()  # back to 0.1 and 0.2; the scratch is left as it is
  * >>> bool((m.execute(x) == at_create).all())
  * True
+ * @endcode
  *
  * @param s Must be non-NULL.
  */
@@ -232,10 +250,12 @@ void dp_dft_matrix_reset (dp_dft_matrix_state_t *s);
  * create, `|fc| max(L - 1, 1) <= DBL_MAX / 8` on its axis (`1e308` on an
  * axis of any length). The Python method raises ValueError on refusal.
  *
+ * @code
  * >>> from doppler.dft import MatrixDFT
  * >>> m = MatrixDFT(ly=2, lx=4, fc_rows=0.1, df_rows=0.5, count_rows=1,
  * ...               fc_cols=0.2, df_cols=0.25, count_cols=1)
  * >>> m.retune(0.3, 0.4)  # moves the centres; the kernels are not rebuilt
+ * @endcode
  *
  * @param s       Must be non-NULL.
  * @param fc_rows New row-axis centre. Refused unless
@@ -270,6 +290,7 @@ size_t dp_dft_matrix_execute_max_out (const dp_dft_matrix_state_t *s,
  * The output is flat, R * C samples, row-major: sample `r * C + c` is bin
  * `(r, c)`, with rows the y bins. Reshape it to `(R, C)` to read it that way.
  *
+ * @code
  * >>> import numpy as np
  * >>> from doppler.dft import MatrixDFT
  * >>> m = MatrixDFT(ly=4, lx=8, fc_rows=0.1, df_rows=0.0625,
@@ -278,6 +299,7 @@ size_t dp_dft_matrix_execute_max_out (const dp_dft_matrix_state_t *s,
  * >>> y = m.execute(np.ones(32, dtype=np.complex64), in_row_stride=8)
  * >>> y.reshape(3, 5).shape
  * (3, 5)
+ * @endcode
  *
  * Takes a non-const state because it owns the scratch.
  *

@@ -409,7 +409,11 @@ _ANY_UV_GOALS := $(_NO_PY_GOALS) help clean install-deps install-uv-pin \
 ifeq ($(filter command override,$(firstword $(origin UV))),)
 ifneq ($(or $(filter-out $(_ANY_UV_GOALS),$(MAKECMDGOALS)),\
     $(if $(MAKECMDGOALS),,all)),)
-_PATH_SEP := $(if $(findstring ;,$(PATH)),;,:)
+# PATH's separator is the running make's: `;` for a native Windows make
+# (ezwinports, as docs/install/source.md installs), `:` for MSYS2's or
+# Cygwin's, which also see OS=Windows_NT, and everywhere else.
+_PATH_SEP := $(if $(and $(filter Windows_NT,$(OS)),\
+    $(filter-out %-msys %-cygwin,$(MAKE_HOST))),;,:)
 _UV_PIN_DIR := $(shell sh scripts/uv-at-pin.sh '$(_PY_BOOT)' '$(_PATH_SEP)')
 ifneq ($(_UV_PIN_DIR),)
 export PATH := $(_UV_PIN_DIR)$(_PATH_SEP)$(PATH)

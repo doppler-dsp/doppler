@@ -509,13 +509,18 @@ jobs:
   # component, uv and Git. A dry run installs nothing: the real install is
   # not covered here (#3694). just-bashit is pinned to a release tag, so a push
   # to its main cannot turn this required job red.
+  #
+  # Then docs/install/source.md's steps from a plain PowerShell, the one place
+  # they run: winget's make and winget's uv, and no sh on PATH. Every other
+  # Windows step here starts in Git Bash, where a native make finds sh by
+  # itself, and that hid a Makefile whose $(shell) ran in cmd.exe.
   bootstrap-winget:
     needs: changes
     # Docs cannot break this: skipped when code=false; see `changes`.
     if: needs.changes.outputs.code == 'true'
-    name: bootstrap.toml [dev.winget] (windows-latest, dry run)
+    name: bootstrap.toml [dev.winget] + make from PowerShell
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 60
     steps:
     - uses: actions/checkout@v7
     - uses: actions/checkout@v7
@@ -541,6 +546,46 @@ jobs:
           }
         }
         exit 0
+
+    # A uv that is NOT the pin, at a named version so that the step does not
+    # change with winget's latest. The pin reaching it makes the next step
+    # say so.
+    - name: winget's make and a uv off the pin
+      shell: pwsh
+      run: |
+        $yes = '--exact', '--silent', '--accept-source-agreements',
+               '--accept-package-agreements', '--source', 'winget'
+        winget install ezwinports.make @yes
+        if ($LASTEXITCODE -ne 0) { exit 1 }
+        winget install astral-sh.uv --version 0.13.13 @yes
+        if ($LASTEXITCODE -ne 0) { exit 1 }
+
+    # PATH is what a new PowerShell would get, less every directory that holds
+    # an sh, and the runner's own make: what a provisioned box has.
+    - name: make test, pyext and test-python from a plain PowerShell
+      shell: pwsh
+      run: |
+        $path = 'Machine', 'User' | ForEach-Object {
+          [Environment]::GetEnvironmentVariable('Path', $_) -split ';' }
+        $env:Path = ($path | Where-Object {
+          $_ -and -not (Test-Path (Join-Path $_ 'sh.exe')) -and
+          $_ -notlike '*mingw64*' }) -join ';'
+        if (Get-Command sh -ErrorAction Ignore) {
+          Write-Output '::error::sh is on PATH: this step tests nothing'; exit 1 }
+        Get-Command make, uv, git | Format-Table Name, Source -AutoSize
+        $have = (uv --no-config --version).Split(' ')[1]
+        $pin = make -s print-uv-version
+        Write-Output "uv on PATH $have, pin $pin"
+        if ($LASTEXITCODE -ne 0 -or $have -eq $pin) {
+          Write-Output '::error::this step needs a uv that is not the pin'; exit 1 }
+        make toolchain-versions
+        if ($LASTEXITCODE -ne 0) { exit 1 }
+        make test
+        if ($LASTEXITCODE -ne 0) { exit 1 }
+        make pyext
+        if ($LASTEXITCODE -ne 0) { exit 1 }
+        make test-python TEST_PATHS=src/doppler/filter/tests
+        if ($LASTEXITCODE -ne 0) { exit 1 }
 
   # macOS still provisions with brew, because there is no macOS container to
   # bake: `make install-deps` is the one dep command a developer also runs and

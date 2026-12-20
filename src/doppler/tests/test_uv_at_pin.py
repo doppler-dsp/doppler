@@ -181,16 +181,21 @@ def test_a_failed_fetch_says_so_and_names_no_directory(
 def test_a_native_make_gets_a_windows_path(
     env: dict[str, str], tmp_path: Path
 ) -> None:
-    """`/c/...` in the PATH of a native process names nothing."""
+    """`/c/...` in the PATH of a native process names nothing.
+
+    The native spelling stands for the same directory, as C:/ does for /c/,
+    through a link: a made-up C:/ would be a directory in the checkout."""
+    posix, native = tmp_path / "posix", tmp_path / "native"
+    posix.mkdir()
+    native.symlink_to(posix)
     _exe(
         tmp_path / "my stubs" / "cygpath",
-        f'[ "$1" = -u ] && echo "{tmp_path}/local" || echo "C:$2"\n',
+        f'[ "$1" = -u ] && echo "{posix}" || echo "{native}${{2#{posix}}}"\n',
     )
     del env["XDG_CACHE_HOME"]
     env["LOCALAPPDATA"] = "C:\\Users\\a b"
-    where = f"{tmp_path}/local/doppler/uv/{PIN}\n"
-    assert _script(env, ";").stdout == f"C:{where}"
-    assert _script(env, ":").stdout == where
+    assert _script(env, ";").stdout == f"{native}/doppler/uv/{PIN}\n"
+    assert _script(env, ":").stdout == f"{posix}/doppler/uv/{PIN}\n"
 
 
 def test_a_caller_naming_a_uv_and_a_goal_about_it_fetch_nothing(

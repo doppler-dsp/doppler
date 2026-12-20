@@ -3227,6 +3227,7 @@ samples = 1
 name = "2-D FFT, complex float, 64 x 128, from Python"
 unit = "bin"
 definition = "Forward 2-D transform of a 64 x 128 complex float grid by one FFT2D.execute_cf32 call into a caller's buffer through the Python binding; one bin per input sample."
+samples = 1
 
 # matrix DFT, dp_dot_rows_f32 (native/inc/doppler/dp_simd.h). One call takes
 # an 800-sample split-complex vector against C real kernel rows and returns
@@ -3356,5 +3357,19 @@ count = 1
 name = "Matrix DFT execute, 128 x 256 section, 64 x 64 bins"
 unit = "call"
 definition = "One execute of the matrix DFT on a contiguous 128 by 256 section, returning 64 by 64 bins at a quarter-bin spacing; stage order from the cost formula. A refinement around a coarse peak, at a count the guide's choice against the FFT band turns on. Per call."
+domain = "call"
+count = 1
+
+["py:dft_matrix::test_bench_retune"]
+name = "Matrix DFT retune, 64 x 800 section, from Python"
+unit = "call"
+definition = "One MatrixDFT.retune of the two centres on a 64-row by 800-column section through the Python binding, so the wheel's call overhead is included; the phasors of both axes are rebuilt and the kernels are not. Per call."
+domain = "call"
+count = 1
+
+["py:dft_matrix::test_bench_execute"]
+name = "Matrix DFT execute, 64 x 800 contiguous, 17 x 17 bins, from Python"
+unit = "call"
+definition = "One MatrixDFT.execute on a contiguous 64 by 800 section, returning 17 by 17 bins, through the Python binding, so the wheel's call overhead is included. Per call."
 domain = "call"
 count = 1

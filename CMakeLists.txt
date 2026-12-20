@@ -191,33 +191,10 @@ elseif(NOT MSVC)
     add_compile_options(-Werror=format)
 endif()
 
-# The same trap, per target. A validation binary asks for its own -O3,
-# -funroll-loops or -ffp-contract=off, and under clang-cl every one of those
-# was an `unknown argument ignored` warning -- the binary built at the
-# preset's optimisation with the default contraction, so a measurement pinned
-# to `-ffp-contract=off` quietly measured something else on Windows. One
-# function spells a GCC-style flag for whichever driver is running: verbatim
-# for gcc and clang, behind /clang: for clang-cl. scripts/check_gnu_flags.py
-# fails a target_compile_options() that names one directly.
-function(dp_gnu_flags out)
-    set(_flags ${ARGN})
-    if(MSVC AND CMAKE_C_COMPILER_ID STREQUAL "Clang")
-        list(TRANSFORM _flags PREPEND "/clang:")
-    endif()
-    set(${out} ${_flags} PARENT_SCOPE)
-endfunction()
-function(dp_gnu_compile_options target scope)
-    dp_gnu_flags(_flags ${ARGN})
-    target_compile_options(${target} ${scope} ${_flags})
-endfunction()
-# The same spelling for flags one SOURCE FILE needs, in the directory that
-# compiles it: `dp_gnu_source_options(SOURCES a.c b.c OPTIONS -f...)`.
-function(dp_gnu_source_options)
-    cmake_parse_arguments(_dp "" "" "SOURCES;OPTIONS" ${ARGN})
-    dp_gnu_flags(_flags ${_dp_OPTIONS})
-    set_source_files_properties(${_dp_SOURCES} PROPERTIES
-        COMPILE_OPTIONS "${_flags}")
-endfunction()
+# GCC-style flags per target or per source file, spelled for clang-cl too:
+# dp_gnu_compile_options() and dp_gnu_source_options(), in
+# cmake/dp_gnu_flags.cmake.
+include(cmake/dp_gnu_flags.cmake)
 
 # M_PI and friends are NOT in standard C, and the UCRT is the platform that
 # says so: <math.h> defines them only when _USE_MATH_DEFINES was set BEFORE it

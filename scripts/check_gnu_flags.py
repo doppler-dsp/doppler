@@ -10,10 +10,11 @@ default optimisation and float contraction, so a validation that pinned
 All 35 such calls in native/validation/ were written that way (doppler#1360),
 because every one of them works on the platform doing the writing.
 
-The fix is one CMake function in the root, `dp_gnu_compile_options(target
-scope flags...)`, which passes flags through verbatim for gcc and clang and
-behind `/clang:` for clang-cl. This gate fails any target_compile_options()
-that names a GCC-only flag instead of calling it.
+The fix is one CMake function in cmake/dp_gnu_flags.cmake,
+`dp_gnu_compile_options(target scope flags...)`, which passes flags through
+verbatim for gcc and clang and behind `/clang:` for clang-cl. This gate
+fails any target_compile_options() that names a GCC-only flag instead of
+calling it.
 
 A flag is GCC-only here when it starts `-f` or `-m`, or is `-O3`/`-Ofast`
 (MSVC has neither level; `-O1`/`-O2` are accepted by both drivers and pass).

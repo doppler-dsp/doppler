@@ -1,8 +1,8 @@
 # Existing uses of a retired word, `<page> <count> <phrase>`: the list only shrinks.
 # scripts/check_retired_words.py reads it; the "Retired words" tables of docs/design/vocabulary.md are the declaration.
 # Exact both ways: more uses than listed is a new use (fix it); fewer is stale (lower or delete).
-docs/benchmarks.md 20 tile
-docs/benchmarks.md 11 tiles
+docs/benchmarks.md 7 tile
+docs/benchmarks.md 10 tiles
 docs/design/acq-fn.md 1 look count
 docs/design/acq-surface.md 1 look count
 docs/design/acq-surface.md 5 native span

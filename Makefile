@@ -71,6 +71,24 @@ $(error make is running its commands in a shell that is not a POSIX sh \
 endif
 endif
 
+# $(call _sh_path,<path>) -- a path as a recipe can use it on any platform.
+# Forward slashes on Windows, because sh eats a backslash: uv answers
+# D:\a\.venv\Scripts\python.exe, and CMake was given D:a.venvScripts...
+# Windows takes either slash. Elsewhere a backslash is part of the name.
+_sh_path = $(if $(filter Windows_NT,$(OS)),$(subst \,/,$(1)),$(1))
+# The same for the paths a caller may give, here so that every use below sees
+# one spelling. `override`, or a command-line value would win. An environment
+# UV is left out: `UV = uv` below replaces it, and _PY_UV converts its own.
+ifeq ($(OS),Windows_NT)
+_from_caller = $(filter command environment,$(firstword $(origin $(1))))
+$(foreach v,BUILD_DIR PY_BUILD_DIR C_INSTALL_DIR DIST_DIR WHEEL_DIR \
+    MSVC_ENV_SH,$(if $(call _from_caller,$(v)),\
+        $(eval override $(v) := $$(call _sh_path,$$($(v))))))
+ifeq ($(origin UV),command line)
+override UV := $(call _sh_path,$(UV))
+endif
+endif
+
 # ── Windows: the compiler ────────────────────────────────────────────────────
 # doppler builds with clang-cl and Ninja on Windows: cl.exe has no C99
 # _Complex. This is the one home of that choice for what make runs, the CI
@@ -303,7 +321,7 @@ BENCH_GOALS := $(filter $(BENCH_GATED_GOALS),$(MAKECMDGOALS))
 # so a uv that is not at the pin answers too: winget installs the newest, and
 # reading pyproject.toml's required-version it would refuse. Only Windows
 # pays for the trial run. Everything below the probe uses PY3.
-_PY_UV := $(or $(UV),uv)
+_PY_UV := $(call _sh_path,$(or $(UV),uv))
 _PY_BOOT := python3
 ifeq ($(OS),Windows_NT)
 ifneq ($(shell python3 -c "print(1)" 2>/dev/null),1)
@@ -388,7 +406,7 @@ _ONLY_NO_PY := $(and $(MAKECMDGOALS),\
 # export PATH to them.
 _ANY_UV_GOALS := $(_NO_PY_GOALS) help clean install-deps install-uv-pin \
     print-uv-version
-ifneq ($(origin UV),command line)
+ifeq ($(filter command override,$(firstword $(origin UV))),)
 ifneq ($(or $(filter-out $(_ANY_UV_GOALS),$(MAKECMDGOALS)),\
     $(if $(MAKECMDGOALS),,all)),)
 _PATH_SEP := $(if $(findstring ;,$(PATH)),;,:)
@@ -423,6 +441,9 @@ endif
 endif
 endif
 endif
+# Whoever decided, one spelling for every use: CMake's flag, PY3, the memory
+# guard and the coverage recipes. `override`, for a command-line value.
+override PYTHON_EXECUTABLE := $(call _sh_path,$(strip $(PYTHON_EXECUTABLE)))
 # Whichever way it came out empty -- an explicit `PYTHON_EXECUTABLE=`, or no
 # uv and no python3 -- there is nothing to build for, and an empty value
 # would silently drop -DPython3_EXECUTABLE and let CMake pick one.
@@ -440,10 +461,11 @@ endif
 # refusing, or a goal that skipped the probe. So it needs no uv and syncs
 # nothing, which is why these calls are not `$(UV) run python`.
 #
-# Forward slashes, because sh eats a Windows path's backslashes; quoted only
-# when it holds a space, so it can sit inside a quoted command elsewhere.
-_PY3_PATH := $(subst \,/,$(strip $(PYTHON_EXECUTABLE)))
-PY3 := $(or $(if $(word 2,$(_PY3_PATH)),"$(_PY3_PATH)",$(_PY3_PATH)),$(_PY_BOOT))
+# Quoted only when it holds a space, so it can sit inside a quoted command
+# elsewhere.
+_PY_EXE_Q := $(if $(word 2,$(PYTHON_EXECUTABLE)),"$(PYTHON_EXECUTABLE)",$\
+    $(PYTHON_EXECUTABLE))
+PY3 := $(or $(_PY_EXE_Q),$(_PY_BOOT))
 # The vendored scripts run on it too (standard.mk).
 STD_PYTHON = $(PY3)
 
@@ -1462,7 +1484,7 @@ CCACHE_FLAGS := $(if $(CCACHE_BIN),-DCMAKE_C_COMPILER_LAUNCHER=ccache,)
 # (capture.cpython-313-*.so) could not be imported by the interpreter it was
 # built for (3.14). The probe is the interpreter run once.
 PY_CMAKE_FLAG = $(if $(PYTHON_EXECUTABLE),\
-                    -DPython3_EXECUTABLE=$(PYTHON_EXECUTABLE) \
+                    -DPython3_EXECUTABLE=$(_PY_EXE_Q) \
                     -U '_Python3_*')
 CMAKE_FLAGS = -DCMAKE_EXPORT_COMPILE_COMMANDS=ON $(PY_CMAKE_FLAG) \
               $(CCACHE_FLAGS) $(CMAKE_ARGS)

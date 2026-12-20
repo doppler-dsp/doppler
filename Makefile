@@ -426,8 +426,10 @@ else
 ifeq ($(shell command -v $(_PY_UV) 2>/dev/null),)
 PYTHON_EXECUTABLE := $(shell command -v python3 2>/dev/null)
 else
+# printf, because some sh's echo reads the \a in D:\a\python.exe as a bell.
 _PY_PROBE := $(shell out=$$($(_PY_UV_ENV)$(_PY_UV) run python -c \
-    'import sys; print(sys.executable)' 2>/dev/null) && echo "ok $$out")
+    'import sys; print(sys.executable)' 2>/dev/null) && \
+    printf 'ok %s\n' "$$out")
 ifeq ($(firstword $(_PY_PROBE)),ok)
 PYTHON_EXECUTABLE := $(wordlist 2,$(words $(_PY_PROBE)),$(_PY_PROBE))
 else

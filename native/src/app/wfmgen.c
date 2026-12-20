@@ -34,6 +34,7 @@
 #include "doppler/wfm/wfm_compose.h"
 #include "doppler/wfm/wfm_defaults.h" /* WFM_SOURCE/SEGMENT_DEFAULTS */
 #include "doppler/wfm/wfm_names.h" /* every choice table -- the one C home (#760) */
+#include "doppler/wfm/wfm_path.h"
 #include "doppler/wfm/wfm_sink.h"
 #include "doppler/wfm/wfm_surface.h" /* the field flags, generated */
 #include "doppler/wfm/wfmgen.h"
@@ -1693,18 +1694,11 @@ absolute_path (const char *path)
 static char *
 dir_of (const char *path)
 {
-  const char  *slash = strrchr (path, '/');
-  const size_t n     = slash ? (size_t)(slash - path) : 0u;
-  char        *d     = dp_xmalloc (n + 2u);
-  if (!slash)
-    (void)strcpy (d, ".");
-  else if (n == 0)
-    (void)strcpy (d, "/");
-  else
-    {
-      memcpy (d, path, n);
-      d[n] = '\0';
-    }
+  const size_t n   = wfm_dir_len (path, WFM_PATH_WINDOWS);
+  const size_t len = n ? n : 1u;
+  char        *d   = dp_xmalloc (len + 1u);
+  memcpy (d, n ? path : ".", len);
+  d[len] = '\0';
   return d;
 }
 
@@ -1718,7 +1712,8 @@ dir_of (const char *path)
 static char *
 data_path_for_record (const wfmgen_opts_t *o, const char *p)
 {
-  if (!p || !o->record_path || p[0] == '/' || strcmp (p, "-") == 0)
+  if (!p || !o->record_path || wfm_path_is_rooted (p, WFM_PATH_WINDOWS)
+      || strcmp (p, "-") == 0)
     return NULL;
   char     *rdir = dir_of (o->record_path);
   char     *ra   = rdir ? absolute_path (rdir) : NULL;

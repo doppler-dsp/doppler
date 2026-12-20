@@ -346,6 +346,8 @@ endif
 # when it holds a space, so it can sit inside a quoted command elsewhere.
 _PY3_PATH := $(subst \,/,$(strip $(PYTHON_EXECUTABLE)))
 PY3 := $(or $(if $(word 2,$(_PY3_PATH)),"$(_PY3_PATH)",$(_PY3_PATH)),$(_PY_BOOT))
+# The vendored scripts run on it too (standard.mk).
+STD_PYTHON = $(PY3)
 
 # $(call CONTAINER_CHECKOUT,<build dir>) -- the `docker run` flags for "this
 # checkout, bind-mounted read-write at /w, worked on by a `make` inside".
@@ -4788,7 +4790,6 @@ CHANGELOG_CODE_PATHS = src native objects ffi
 # The base a BRANCH is measured against. Overridden in CI, where a
 # `pull_request` checkout has no local `main` to compare with — see ci.yml.
 CHANGELOG_BASE ?= origin/main
-CHANGELOG_PYTHON = $(PY3)
 
 # A branch that changes code must SAY what it closes, or say it closes
 # nothing. GitHub only closes an issue when a closing keyword reaches the

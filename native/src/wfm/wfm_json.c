@@ -28,6 +28,7 @@
    wfm_source_t.dsss_code_only, and read_dsss_source now assigns it. */
 #include "doppler/wfm/wfm_defaults.h" /* DEF_SRC / DEF_SEG */
 #include "doppler/wfm/wfm_names.h"
+#include "doppler/wfm/wfm_path.h"
 #include "doppler/wfm/wfm_surface.h" /* the field rows, generated */
 
 /* A key a scene omits takes the MANIFEST's default -- the value the flags and
@@ -505,7 +506,8 @@ read_data_file (const cJSON *so, wfm_source_t *out, const char *base,
   /* A relative path is the SCENE's, resolved against the directory the
      scene was read from (when the reader knows it): a scene is moved and
      replayed as a unit with its data, not from wherever it is run. */
-  const int    rel = !stdin_rec && base && *base && path[0] != '/';
+  const int    rel = !stdin_rec && base && *base
+                     && !wfm_path_is_rooted (path, WFM_PATH_WINDOWS);
   const size_t nb  = rel ? strlen (base) + 1u : 0u;
   const size_t n   = nb + strlen (path) + 1u;
   char        *p   = dp_xmalloc (n);
@@ -1529,15 +1531,14 @@ dp_wfm_compose_from_file_why (const char *path, const char **why)
   fclose (f);
   buf[rd] = '\0';
   /* The scene's own directory, so a relative "data_from_file" is the
-     scene's, not the caller's working directory's. A path with no slash is
-     in the working directory, which a NULL base already means; one in the
-     root keeps its leading "/" (n is at least 1). */
-  const char *slash = strrchr (path, '/');
-  char       *dir   = NULL;
-  if (slash)
+     scene's, not the caller's working directory's. A path that names no
+     directory is in the working directory, which a NULL base already
+     means. */
+  const size_t n   = wfm_dir_len (path, WFM_PATH_WINDOWS);
+  char        *dir = NULL;
+  if (n)
     {
-      const size_t n = (size_t)(slash - path) + (slash == path);
-      dir            = dp_xmalloc (n + 1u);
+      dir = dp_xmalloc (n + 1u);
       memcpy (dir, path, n);
       dir[n] = '\0';
     }

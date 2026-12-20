@@ -15,13 +15,39 @@
 #include <stdio.h>
 #include <string.h>
 
+#ifdef _WIN32
+#define WFM_PATH_WINDOWS 1
+#else
+#define WFM_PATH_WINDOWS 0
+#endif
+
+static inline size_t
+wfm_dir_len (const char *path, int windows)
+{
+  const char *slash = strrchr (path, '/');
+  const char *back  = windows ? strrchr (path, '\\') : NULL;
+  if (back && (!slash || back > slash))
+    slash = back;
+  if (!slash)
+    return 0;
+  const size_t n = (size_t)(slash - path);
+  return n + (size_t)(n == 0 || (windows && n == 2 && path[1] == ':'));
+}
+
+static inline int
+wfm_path_is_rooted (const char *path, int windows)
+{
+  return path[0] == '/'
+         || (windows && (path[0] == '\\' || (path[0] && path[1] == ':')));
+}
+
 static inline void
 wfm_swap_ext (const char *path, const char *ext, char *out, size_t cap)
 {
-  const char *dot   = strrchr (path, '.');
-  const char *slash = strrchr (path, '/');
-  size_t      base  = (dot && (!slash || dot > slash)) ? (size_t)(dot - path)
-                                                       : strlen (path);
+  const char *dot  = strrchr (path, '.');
+  const char *name = path + wfm_dir_len (path, WFM_PATH_WINDOWS);
+  size_t      base = (dot && dot >= name) ? (size_t)(dot - path)
+                                          : strlen (path);
   snprintf (out, cap, "%.*s%s", (int)base, path, ext);
 }
 

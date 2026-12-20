@@ -1,6 +1,6 @@
 /**
  * @file wfm_path.h
- * @brief Sibling-path construction shared by the wfm reader and writer.
+ * @brief Splitting a path, and the sibling names built from one.
  *
  * Several file types come in pairs — a BLUE detached capture is
  * `<base>.hdr` + `<base>.det`, a SigMF one is `<base>.sigmf-data` +
@@ -8,12 +8,70 @@
  * member's name from the other's. Reader and writer MUST agree on that
  * derivation, or the writer emits a sidecar at a name the reader will not
  * look for; one definition here is what makes that impossible.
+ *
+ * What separates a directory from a name differs by platform, so that rule is
+ * here once too: Windows takes `\\` as well as `/`, and has drives.
  */
 #ifndef WFM_PATH_H
 #define WFM_PATH_H
 
 #include <stdio.h>
 #include <string.h>
+
+/**
+ * @def WFM_PATH_WINDOWS
+ * @brief 1 when built for Windows, else 0: the rule this platform's paths
+ *        follow, passed as the `windows` argument of wfm_dir_len() and
+ *        wfm_path_is_rooted().
+ */
+#ifdef _WIN32
+#define WFM_PATH_WINDOWS 1
+#else
+#define WFM_PATH_WINDOWS 0
+#endif
+
+/**
+ * @brief Length of the directory part of @p path, by one platform's rule.
+ *
+ * The separator after it is not counted, except where it is the root itself:
+ * `"a/b"` is 1, `"/b"` is 1, `"b"` is 0 (no directory was named). By the
+ * Windows rule `"C:\\a\\b"` is 4 and `"C:\\b"` is 3, since `"C:"` alone
+ * names the drive's current directory and not its root.
+ *
+ * @param path    the path.
+ * @param windows nonzero for the Windows rule. An argument, so that every
+ *                platform's tests hold both; callers pass WFM_PATH_WINDOWS.
+ * @return bytes of @p path that name its directory, 0 when none does.
+ */
+static inline size_t
+wfm_dir_len (const char *path, int windows)
+{
+  const char *slash = strrchr (path, '/');
+  const char *back  = windows ? strrchr (path, '\\') : NULL;
+  if (back && (!slash || back > slash))
+    slash = back;
+  if (!slash)
+    return 0;
+  const size_t n = (size_t)(slash - path);
+  return n + (size_t)(n == 0 || (windows && n == 2 && path[1] == ':'));
+}
+
+/**
+ * @brief Whether @p path names its own starting point, by one platform's rule.
+ *
+ * Such a path is never resolved against another directory. POSIX: it starts
+ * with `/`. Windows: it starts with either slash, or names a drive.
+ *
+ * @param path    the path.
+ * @param windows nonzero for the Windows rule; callers pass WFM_PATH_WINDOWS.
+ * @return 1 when it does, 0 when it is relative.
+ */
+static inline int
+wfm_path_is_rooted (const char *path, int windows)
+{
+  return path[0] == '/'
+         || (windows && (path[0] == '\\' || (path[0] && path[1] == ':')));
+}
 
 /**
  * @brief Swap @p path's final extension for @p ext.
@@ -34,10 +92,10 @@
 static inline void
 wfm_swap_ext (const char *path, const char *ext, char *out, size_t cap)
 {
-  const char *dot   = strrchr (path, '.');
-  const char *slash = strrchr (path, '/');
-  size_t      base  = (dot && (!slash || dot > slash)) ? (size_t)(dot - path)
-                                                       : strlen (path);
+  const char *dot  = strrchr (path, '.');
+  const char *name = path + wfm_dir_len (path, WFM_PATH_WINDOWS);
+  size_t      base = (dot && dot >= name) ? (size_t)(dot - path)
+                                          : strlen (path);
   snprintf (out, cap, "%.*s%s", (int)base, path, ext);
 }
 

@@ -8,7 +8,7 @@
 
 [Go to the source code of this file](wfm__path_8h_source.md)
 
-_Sibling-path construction shared by the wfm reader and writer._ [More...](#detailed-description)
+_Splitting a path, and the sibling names built from one._ [More...](#detailed-description)
 
 * `#include <stdio.h>`
 * `#include <string.h>`
@@ -55,7 +55,9 @@ _Sibling-path construction shared by the wfm reader and writer._ [More...](#deta
 
 | Type | Name |
 | ---: | :--- |
+|  size\_t | [**wfm\_dir\_len**](#function-wfm_dir_len) (const char \* path, int windows) <br>_Length of the directory part of_ `path` _, by one platform's rule._ |
 |  void | [**wfm\_meta\_path**](#function-wfm_meta_path) (const char \* path, char \* out, size\_t cap) <br>_Name the_ `.sigmf-meta` _sidecar belonging to the capture at_`path` _._ |
+|  int | [**wfm\_path\_is\_rooted**](#function-wfm_path_is_rooted) (const char \* path, int windows) <br>_Whether_ `path` _names its own starting point, by one platform's rule._ |
 |  void | [**wfm\_swap\_ext**](#function-wfm_swap_ext) (const char \* path, const char \* ext, char \* out, size\_t cap) <br>_Swap_ `path's` _final extension for_`ext` _._ |
 
 
@@ -82,16 +84,63 @@ _Sibling-path construction shared by the wfm reader and writer._ [More...](#deta
 
 
 
+## Macros
+
+| Type | Name |
+| ---: | :--- |
+| define  | [**WFM\_PATH\_WINDOWS**](wfm__path_8h.md#define-wfm_path_windows)  `0`<br>_1 when built for Windows, else 0: the rule this platform's paths follow, passed as the_ `windows` _argument of wfm\_dir\_len() and wfm\_path\_is\_rooted()._ |
 
 ## Detailed Description
 
 
-Several file types come in pairs — a BLUE detached capture is `<base>.hdr` + `<base>.det`, a SigMF one is `<base>.sigmf-data` + `<base>.sigmf-meta` — so both halves of the library have to derive one member's name from the other's. Reader and writer MUST agree on that derivation, or the writer emits a sidecar at a name the reader will not look for; one definition here is what makes that impossible. 
+Several file types come in pairs — a BLUE detached capture is `<base>.hdr` + `<base>.det`, a SigMF one is `<base>.sigmf-data` + `<base>.sigmf-meta` — so both halves of the library have to derive one member's name from the other's. Reader and writer MUST agree on that derivation, or the writer emits a sidecar at a name the reader will not look for; one definition here is what makes that impossible.
+
+
+What separates a directory from a name differs by platform, so that rule is here once too: Windows takes `\\` as well as `/`, and has drives. 
 
 
     
 ## Public Static Functions Documentation
 
+
+
+
+### function wfm\_dir\_len 
+
+_Length of the directory part of_ `path` _, by one platform's rule._
+```C++
+static inline size_t wfm_dir_len (
+    const char * path,
+    int windows
+) 
+```
+
+
+
+The separator after it is not counted, except where it is the root itself: `"a/b"` is 1, `"/b"` is 1, `"b"` is 0 (no directory was named). By the Windows rule `"C:\\a\\b"` is 4 and `"C:\\b"` is 3, since `"C:"` alone names the drive's current directory and not its root.
+
+
+
+
+**Parameters:**
+
+
+* `path` the path. 
+* `windows` nonzero for the Windows rule. An argument, so that every platform's tests hold both; callers pass WFM\_PATH\_WINDOWS. 
+
+
+
+**Returns:**
+
+bytes of `path` that name its directory, 0 when none does. 
+
+
+
+
+
+        
+
+<hr>
 
 
 
@@ -136,6 +185,45 @@ Two derivations, because two different things are being named:
 
 
 
+### function wfm\_path\_is\_rooted 
+
+_Whether_ `path` _names its own starting point, by one platform's rule._
+```C++
+static inline int wfm_path_is_rooted (
+    const char * path,
+    int windows
+) 
+```
+
+
+
+Such a path is never resolved against another directory. POSIX: it starts with `/`. Windows: it starts with either slash, or names a drive.
+
+
+
+
+**Parameters:**
+
+
+* `path` the path. 
+* `windows` nonzero for the Windows rule; callers pass WFM\_PATH\_WINDOWS. 
+
+
+
+**Returns:**
+
+1 when it does, 0 when it is relative. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
 ### function wfm\_swap\_ext 
 
 _Swap_ `path's` _final extension for_`ext` _._
@@ -170,6 +258,23 @@ The dot must be in the BASENAME: a dotted directory (`"../cap"`, `"v1.2/cap"`) i
 
 
         
+
+<hr>
+## Macro Definition Documentation
+
+
+
+
+
+### define WFM\_PATH\_WINDOWS 
+
+_1 when built for Windows, else 0: the rule this platform's paths follow, passed as the_ `windows` _argument of wfm\_dir\_len() and wfm\_path\_is\_rooted()._
+```C++
+#define WFM_PATH_WINDOWS `0`
+```
+
+
+
 
 <hr>
 

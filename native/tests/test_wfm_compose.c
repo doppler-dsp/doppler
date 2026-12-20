@@ -16,6 +16,7 @@
 #include "doppler/wfm/wfm_defaults.h" /* WFM_SOURCE_DEFAULTS */
 #include "doppler/wfm/wfm_dsp.h"
 #include "doppler/wfm/wfm_frame.h" /* the descriptor the unspread frame section reads */
+#include "doppler/wfm/wfm_path.h"
 #include "doppler/wfm_synth/wfm_synth_core.h"
 #include "dp_test.h"
 
@@ -6312,6 +6313,44 @@ main (void)
 
     DP_CHECK_MSG (remove (ok_path) == 0, "remove the valid scene file");
     DP_CHECK_MSG (remove (bad_path) == 0, "remove the retired scene file");
+  }
+
+  /* ── Where a scene's directory ends, by both platforms' rules ────────────
+   * Both run everywhere. The failing case: a Windows path split on '/' alone
+   * names no directory, so a recorded run looked for its data in the working
+   * directory and refused to replay. */
+  {
+    static const struct
+    {
+      const char *path;
+      size_t      posix, windows;
+      int         rooted_posix, rooted_windows;
+    } row[] = {
+      { "rec.json", 0, 0, 0, 0 },
+      { "a/rec.json", 1, 1, 0, 0 },
+      { "/rec.json", 1, 1, 1, 1 },
+      { "/a/rec.json", 2, 2, 1, 1 },
+      { "a\\rec.json", 0, 1, 0, 0 },
+      { "a/b\\rec.json", 1, 3, 0, 0 },
+      { "a\\b/rec.json", 3, 3, 0, 0 },
+      { "\\rec.json", 0, 1, 0, 1 },
+      { "C:\\rec.json", 0, 3, 0, 1 },
+      { "C:/a/rec.json", 4, 4, 0, 1 },
+      { "", 0, 0, 0, 0 },
+    };
+    for (size_t i = 0; i < sizeof row / sizeof *row; i++)
+      {
+        const char *p = row[i].path;
+        DP_CHECK_MSG (wfm_dir_len (p, 0) == row[i].posix, p);
+        DP_CHECK_MSG (wfm_dir_len (p, 1) == row[i].windows, p);
+        DP_CHECK_MSG (wfm_path_is_rooted (p, 0) == row[i].rooted_posix, p);
+        DP_CHECK_MSG (wfm_path_is_rooted (p, 1) == row[i].rooted_windows, p);
+      }
+    char out[64];
+    wfm_swap_ext ("v1.2/cap", ".det", out, sizeof out);
+    DP_CHECK_MSG (strcmp (out, "v1.2/cap.det") == 0, out);
+    wfm_swap_ext ("/cap.prm", ".det", out, sizeof out);
+    DP_CHECK_MSG (strcmp (out, "/cap.det") == 0, out);
   }
 
   DP_TEST_END ("test_wfm_compose");

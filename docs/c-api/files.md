@@ -299,7 +299,7 @@ Here is a list of all files with brief descriptions:
                 * **file** [**wfm\_frame.h**](wfm__frame_8h.md) _A frame's BIT layout, described once and read from both ends._     
                 * **file** [**wfm\_keywords.h**](wfm__keywords_8h.md) _BLUE extended-header keywords — the X-Midas binary tag/value codec._     
                 * **file** [**wfm\_names.h**](wfm__names_8h.md) _The one C home for the waveform enum name tables._     
-                * **file** [**wfm\_path.h**](wfm__path_8h.md) _Sibling-path construction shared by the wfm reader and writer._     
+                * **file** [**wfm\_path.h**](wfm__path_8h.md) _Splitting a path, and the sibling names built from one._     
                 * **file** [**wfm\_plan.h**](wfm__plan_8h.md) _"Prepare once, materialize many" stimulus engine._     
                 * **file** [**wfm\_private.h**](wfm__private_8h.md) _Shared internals of the wfm composer, the Plan and the synth._     
                 * **file** [**wfm\_sink.h**](wfm__sink_8h.md) _NATS PUB sink for generated IQ (Phase B)._     

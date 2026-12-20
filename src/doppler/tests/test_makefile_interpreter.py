@@ -310,6 +310,15 @@ def test_a_shell_already_there_is_left_alone(tmp_path: Path) -> None:
         assert _added(tmp_path, env) == ""
 
 
+# A Windows whose shell and compiler are already found: what is left is how
+# the Makefile spells a path.
+WINDOWS = {
+    "OS": "Windows_NT",
+    "STD_SHELL": "/bin/sh",
+    "VSCMD_ARG_TGT_ARCH": "x64",
+}
+
+
 @simulated
 @pytest.mark.parametrize("given", ["uv", "argument", "environment", "build"])
 def test_a_recipe_gets_an_interpreter_it_can_run(
@@ -334,7 +343,7 @@ def test_a_recipe_gets_an_interpreter_it_can_run(
         (f"'{flag}'", "-DPython3_EXECUTABLE=D:/a/v/python.exe"),
         ("'$$MEM_GUARD_PYTHON'", "D:/a/v/python.exe"),
     ):
-        got = _ask(tmp_path, expr, *args, **_windows(tmp_path, **env))
+        got = _ask(tmp_path, expr, *args, **{**WINDOWS, **env})
         assert _value(got) == want, (given, expr)
 
 
@@ -342,14 +351,13 @@ def test_a_recipe_gets_an_interpreter_it_can_run(
 def test_a_callers_windows_paths_reach_the_recipes_whole(
     tmp_path: Path,
 ) -> None:
-    win = _windows(tmp_path)
     py = "PYTHON_EXECUTABLE=/fake/python"
     for name in ("BUILD_DIR", "DIST_DIR", "WHEEL_DIR", "UV"):
         expr = f"'$({name})'"
         given = f"{name}=D:\\out\\b"
-        got = _value(_ask(tmp_path, expr, py, given, **win))
+        got = _value(_ask(tmp_path, expr, py, given, **WINDOWS))
         assert got == "D:/out/b", name
-    env = {**win, "BUILD_DIR": "D:\\out\\b"}
+    env = {**WINDOWS, "BUILD_DIR": "D:\\out\\b"}
     assert _value(_ask(tmp_path, "'$(BUILD_DIR)'", py, **env)) == "D:/out/b"
 
 
@@ -364,8 +372,9 @@ def test_a_backslash_is_part_of_a_name_elsewhere(tmp_path: Path) -> None:
 def test_the_uv_that_runs_make_is_found(tmp_path: Path) -> None:
     """uv sets UV to its own path for what it runs, so `uv run make` on
     Windows hands make a value with backslashes."""
-    _script(tmp_path / "posix" / "uv", "exit 0\n")
-    env = _windows(tmp_path, UV="D:\\u\\uv.exe")
+    _script(tmp_path / "bin" / "uv", "exit 0\n")
+    path = f"{tmp_path}/bin:{os.environ['PATH']}"
+    env = {**WINDOWS, "UV": "D:\\u\\uv.exe", "PATH": path}
     py = "PYTHON_EXECUTABLE=/fake/python"
     assert _value(_ask(tmp_path, "$(_PY_UV)", py, **env)) == "D:/u/uv.exe"
 

@@ -504,6 +504,78 @@ many_lanes_none (dp_fft_state_t *s, const double _Complex *in, size_t len,
   return 0;
 }
 
+/* ── the gather when neighbouring sequences are adjacent ───────────────── */
+
+/* Columns of a row-major grid: element q of sample j's row is sequence q.
+ * At 16 to 64 points the copies are a third of a column, and one sample at
+ * a time they lost to a loop that copies a single column in and back
+ * (#3788).  Two rows at a time, samples j and j + 1 of a sequence are
+ * written by one 16-byte store, the width the transform reads them back
+ * at.
+ *
+ * A pair is two CF32 samples, one vector of two doubles that is only ever
+ * moved, never computed with: the bytes written are the bytes read.
+ * aligned (4) because that is all a caller's float _Complex promises. */
+typedef double cf32_pair
+    __attribute__ ((vector_size (16), aligned (4), may_alias));
+typedef double cf32_bits __attribute__ ((aligned (4), may_alias));
+
+/* Where two rows at a time was never slower than one: from 8 sequences up,
+ * or up to 256 samples.  A few long sequences, 2 to 5 of 1024 or more, were
+ * up to 10% slower on x86-64 (docs/design/fft-many.md). */
+static int
+gather_by_pairs (size_t nc, size_t len)
+{
+  return nc >= 8 || len <= 256;
+}
+
+/* g[q * n + j] = in[j * is + q]. */
+static void
+gather_adjacent_cf32 (const float _Complex *in, size_t len, size_t nc,
+                      size_t n, ptrdiff_t is, float _Complex *g)
+{
+  size_t j = 0;
+  for (; j + 2 <= len; j += 2)
+    {
+      const float _Complex *a = in + (ptrdiff_t)j * is, *b = a + is;
+      size_t                q = 0;
+      for (; q + 2 <= nc; q += 2)
+        {
+          const cf32_pair x                   = *(const cf32_pair *)(a + q);
+          const cf32_pair y                   = *(const cf32_pair *)(b + q);
+          *(cf32_pair *)(g + q * n + j)       = (cf32_pair){ x[0], y[0] };
+          *(cf32_pair *)(g + (q + 1) * n + j) = (cf32_pair){ x[1], y[1] };
+        }
+      if (q < nc)
+        *(cf32_pair *)(g + q * n + j)
+            = (cf32_pair){ *(const cf32_bits *)(a + q),
+                           *(const cf32_bits *)(b + q) };
+    }
+  if (j < len)
+    for (size_t q = 0; q < nc; q++)
+      g[q * n + j] = in[(ptrdiff_t)j * is + (ptrdiff_t)q];
+}
+
+/* CF64: a sample is 16 bytes already; what is left to gain is the order. */
+static void
+gather_adjacent_cf64 (const double _Complex *in, size_t len, size_t nc,
+                      size_t n, ptrdiff_t is, double _Complex *g)
+{
+  size_t j = 0;
+  for (; j + 2 <= len; j += 2)
+    {
+      const double _Complex *a = in + (ptrdiff_t)j * is, *b = a + is;
+      for (size_t q = 0; q < nc; q++)
+        {
+          g[q * n + j]     = a[q];
+          g[q * n + j + 1] = b[q];
+        }
+    }
+  if (j < len)
+    for (size_t q = 0; q < nc; q++)
+      g[q * n + j] = in[(ptrdiff_t)j * is + (ptrdiff_t)q];
+}
+
 /* ── the split across an instance's workers ───────────────────────────── */
 
 /* A batch is split by whole sequences, in groups of four: lanes_cf32()
@@ -539,6 +611,15 @@ many_share (size_t count, size_t chunks, size_t t, size_t *k0, size_t *k1)
  * transform each sequence runs through, LANES how many sequences go four
  * at a time through LANES_RUN first. */
 #define DP_FFT_MANY_DEFINE(SUFFIX, T, EXEC, LANES, LANES_RUN)                   \
+  /* A function of its own so that many_one keeps its registers: inlined,       \
+     two CF32 columns of 16 points ran up to 9% slower than before the          \
+     pairs on aarch64. */                                                       \
+  static __attribute__ ((noinline)) void gather_pairs_##SUFFIX (                \
+      const T *in, size_t len, size_t nc, size_t n, ptrdiff_t is, T *g)         \
+  {                                                                             \
+    gather_adjacent_##SUFFIX (in, len, nc, n, is, g);                           \
+  }                                                                             \
+                                                                                \
   static void many_one_##SUFFIX (                                               \
       dp_fft_state_t *state, const T *in, size_t len, size_t count,             \
       ptrdiff_t in_stride, ptrdiff_t in_dist, const T *w, T *out,               \
@@ -558,16 +639,30 @@ many_share (size_t count, size_t chunks, size_t t, size_t *k0, size_t *k1)
         k_first = LANES_RUN (state, in, len, nl, in_stride, in_dist, w, out,    \
                              out_stride, out_dist);                             \
       }                                                                         \
-    if (k_first < count && (!direct || scatter))                                \
+    if (direct && !scatter)                                                     \
+      {                                                                         \
+        /* A loop of its own: sharing the one below, with its copies, cost      \
+           one 16-point sequence 8% on aarch64. */                              \
+        for (size_t k = k_first; k < count; k++)                                \
+          EXEC (state, in + (ptrdiff_t)k * in_dist, n,                          \
+                out + (ptrdiff_t)k * out_dist, n);                              \
+        return;                                                                 \
+      }                                                                         \
+    if (k_first < count)                                                        \
       width = gather_alloc (state, width, sizeof (T), len, scatter);            \
     T *g = (T *)state->many_in, *o = (T *)state->many_out;                      \
     for (size_t k0 = k_first; k0 < count; k0 += width)                          \
       {                                                                         \
         const size_t nc = count - k0 < width ? count - k0 : width;              \
-        if (!direct)                                                            \
+        if (!direct && in_dist == 1 && gather_by_pairs (nc, len))               \
+          gather_pairs_##SUFFIX (in + (ptrdiff_t)k0, len, nc, n, in_stride,     \
+                                 g);                                            \
+        else if (!direct)                                                       \
           {                                                                     \
             /* Row-major over the gather: for a column access each j reads      \
-               nc neighbours in one run (#2666). */                             \
+               nc neighbours in one run (#2666).  It stays inline: called,      \
+               1 to 4 CF32 columns of 4096 points ran 3 to 6% slower on         \
+               aarch64. */                                                      \
             for (size_t j = 0; j < len; j++)                                    \
               {                                                                 \
                 const T *src = in + (ptrdiff_t)k0 * in_dist                     \

@@ -1185,6 +1185,12 @@ target_include_directories(validate_dft_matrix_certify
                                    ${CMAKE_SOURCE_DIR}/native/src/dft_matrix)
 target_link_libraries(validate_dft_matrix_certify PRIVATE doppler_lib_static ${DP_MATH_LIBRARY})
 dp_gnu_compile_options(validate_dft_matrix_certify PRIVATE -O2 -ffp-contract=off)
+# clang notes that this overrides -ffast-math's contraction, which
+# is the intent. Silenced rather than answered with -fno-fast-math, which would
+# change the code the committed sweeps were recorded with.
+if(CMAKE_C_COMPILER_ID MATCHES "Clang")
+  dp_gnu_compile_options(validate_dft_matrix_certify PRIVATE -Wno-overriding-option)
+endif()
 # The harness's environment block names the flags the numbers were built
 # with: native (-march=native, DOPPLER_NATIVE) or portable.
 target_compile_definitions(validate_dft_matrix_certify

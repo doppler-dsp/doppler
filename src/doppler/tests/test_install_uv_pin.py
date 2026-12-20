@@ -58,6 +58,7 @@ cat > "$out" <<EOF
 mkdir -p "\$UV_INSTALL_DIR"
 printf '#!/bin/sh\necho "uv $v"\n' > "\$UV_INSTALL_DIR/uv"
 chmod +x "\$UV_INSTALL_DIR/uv"
+[ "\${UV_DISABLE_UPDATE:-0}" = 1 ] || echo "$v" > "$STUB_DIR/receipt"
 EOF
 """
 
@@ -98,6 +99,17 @@ def _version(uv: Path) -> str:
 
 
 # ── the script ──────────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("private", [False, True])
+def test_a_private_uv_is_not_the_one_self_update_moves(
+    tmp_path: Path, private: bool
+) -> None:
+    """astral's installer writes one receipt per user. Failing case: it names
+    bench-ready's copy, and the user's own uv refuses to update itself."""
+    r, _, stubs = _run(tmp_path, uv_bin_only=private)
+    assert r.returncode == 0, r.stderr
+    assert (stubs / "receipt").exists() is not private
 
 
 def _run(

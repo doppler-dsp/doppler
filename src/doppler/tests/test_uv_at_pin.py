@@ -5,9 +5,9 @@ uv that writes it, and a contributor's uv is whatever winget, brew or pacman
 installed that day. `scripts/uv-at-pin.sh` keeps the pinned one beside it and
 the Makefile puts that first on PATH.
 
-The uv on PATH is a stub with the real refusal's words, and astral's
-installer is a stub curl's, so no network is touched. The make-level cases
-run the repo's own Makefile with them.
+The uv on PATH is a stub with the real refusal's words, and it does the
+fetch too, so no network is touched. The make-level cases run the repo's own
+Makefile with it.
 """
 
 from __future__ import annotations
@@ -40,38 +40,27 @@ REFUSAL = (
     "version `99.0.0`"
 )
 
-# What uv does: `--version` always answers, and whatever reads the project
-# is refused.
+# What uv does: `--version` always answers, `uv tool` reads no project
+# settings, and whatever does read them is refused. The uv it installs names
+# its own version as its interpreter.
 OFF_PIN = f"""
 case "$*" in
 --version) echo "uv 99.0.0" ;;
-*) echo '{REFUSAL}' >&2; exit 2 ;;
-esac
-"""
-
-# astral's installer, as install-uv-pin.sh downloads and runs it. The uv it
-# installs names its own version, taken from the URL, as its interpreter.
-CURL = r"""
-echo "$*" >> "$STUBS/curl.log"
-[ -z "${CURL_FAILS:-}" ] || exit 22
-while [ $# -gt 0 ]; do
-  case $1 in
-    -o) out=$2; shift ;;
-    https://*) url=${1#https://astral.sh/uv/} ;;
-  esac
-  shift
-done
-cat > "$out" <<EOF
-cat > "\$UV_INSTALL_DIR/uv" <<'UV'
+"tool install "*)
+  echo "$*" >> "$STUBS/fetch.log"
+  [ -z "${{FETCH_FAILS:-}}" ] || {{ echo "error: offline" >&2; exit 2; }}
+  for last; do :; done
+  mkdir -p "$UV_TOOL_BIN_DIR"
+  cat > "$UV_TOOL_BIN_DIR/uv" <<UV
 #!/bin/sh
-case "\$1" in
---version) echo "uv ${url%%/*}" ;;
-*) echo "/python/of/${url%%/*}" ;;
+case "\\$1" in
+--version) echo "uv ${{last#uv==}}" ;;
+*) echo "/python/of/${{last#uv==}}" ;;
 esac
 UV
-chmod +x "\$UV_INSTALL_DIR/uv"
-[ "\${UV_DISABLE_UPDATE:-0}" = 1 ] || echo "\$UV_INSTALL_DIR" > "\$STUBS/receipt"
-EOF
+  chmod +x "$UV_TOOL_BIN_DIR/uv" ;;
+*) echo '{REFUSAL}' >&2; exit 2 ;;
+esac
 """
 
 
@@ -86,8 +75,6 @@ def env(tmp_path: Path) -> dict[str, str]:
     """A box whose only uv is off the pin."""
     stubs = tmp_path / "my stubs"
     _exe(stubs / "uv", OFF_PIN)
-    _exe(stubs / "curl", CURL)
-    _exe(stubs / "sleep", "exit 0\n")
     base = nested_make_env("UV", "PYTHON_EXECUTABLE", "JUST_BUILDIT_PYTHON")
     return {
         **base,
@@ -99,7 +86,7 @@ def env(tmp_path: Path) -> dict[str, str]:
 
 
 def _fetches(env: dict[str, str]) -> int:
-    log = os.path.join(env["STUBS"], "curl.log")
+    log = os.path.join(env["STUBS"], "fetch.log")
     if not os.path.exists(log):
         return 0
     with open(log, encoding="utf-8") as f:
@@ -157,8 +144,6 @@ def test_make_runs_the_pinned_uv_beside_another(
         ["uv", "--version"], capture_output=True, text=True, env=env
     )
     assert mine.stdout == "uv 99.0.0\n", "the box's own uv was changed"
-    receipt = os.path.join(env["STUBS"], "receipt")
-    assert not os.path.exists(receipt), "the receipt names our copy"
 
 
 def test_a_uv_that_accepts_the_project_is_used_as_it_is(
@@ -183,10 +168,10 @@ def test_only_the_version_refusal_fetches(
 def test_a_failed_fetch_says_so_and_names_no_directory(
     tmp_path: Path, env: dict[str, str]
 ) -> None:
-    env["CURL_FAILS"] = "1"
+    env["FETCH_FAILS"] = "1"
     r = _script(env)
     assert r.returncode != 0 and r.stdout == "", r.stdout
-    assert "could not be installed" in r.stderr, r.stderr
+    assert "offline" in r.stderr and PIN in r.stderr, r.stderr
     r = _make(tmp_path, env, goal="python-executable-check")
     assert r.returncode != 0
     assert REFUSAL in r.stdout + r.stderr, r.stdout + r.stderr

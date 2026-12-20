@@ -82,7 +82,7 @@ ifeq ($(origin CC),default)
 CC := clang-cl
 endif
 export CC
-_MSVC_FREE_GOALS := help clean format lint lint-%
+_MSVC_FREE_GOALS := help clean format lint lint-% print-%
 ifeq ($(VSCMD_ARG_TGT_ARCH),)
 ifneq ($(or $(filter-out $(_MSVC_FREE_GOALS),$(MAKECMDGOALS)),\
     $(if $(MAKECMDGOALS),,all)),)

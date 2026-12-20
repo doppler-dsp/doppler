@@ -326,7 +326,9 @@ def test_the_msvc_environment_is_loaded_once_and_only_to_compile(
     """Failing case: every `make help` or nested make pays a vcvarsall."""
     for env in ({"VSCMD_ARG_TGT_ARCH": "x64"}, {"OS": ""}):
         assert not _compile(tmp_path, **env)[1], env
-    assert not _compile(tmp_path, goal="clean")[1]
+    for goal in ("clean", "print-uv-version"):
+        r, looked = _compile(tmp_path, goal=goal)
+        assert r.returncode == 0 and not looked, goal
 
 
 @simulated

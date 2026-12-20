@@ -89,8 +89,11 @@ endif
 # skip it, and a nested make inherits it. A failure is kept in _MSVC_ERROR
 # for msvc-env-check, because not every goal needs a compiler.
 #
-# MSVC_ARCH is vcvarsall's argument. x64 everywhere, Windows on Arm included,
-# where it runs emulated: x64 is what the Windows jobs build and publish.
+# MSVC_ARCH is vcvarsall's argument, and the one knob for the architecture:
+# the Python the extensions are built for and loaded by follows it. x64
+# everywhere, Windows on Arm included, where it runs emulated: x64 is what the
+# Windows jobs build, test and publish. A native arm64 build is untested, and
+# uv.lock has no arm64 Windows wheel for clang-tidy.
 MSVC_ARCH   ?= x64
 MSVC_ENV_SH ?= scripts/msvc-env.sh
 _MSVC_ERROR :=
@@ -101,6 +104,13 @@ ifeq ($(origin CC),default)
 CC := clang-cl
 endif
 export CC
+# A native ARM64 uv prefers an ARM64 Python (since 0.13.0), which cannot load
+# an x64 extension, so uv is told. An environment already loaded decides what
+# the compiler builds, so it decides this too.
+_MSVC_TGT := $(lastword $(subst _, ,$(or $(VSCMD_ARG_TGT_ARCH),$(MSVC_ARCH))))
+UV_PYTHON_ARCH ?= $(or $(if $(filter arm64,$(_MSVC_TGT)),aarch64),\
+    $(filter x86,$(_MSVC_TGT)),x86_64)
+export UV_PYTHON_ARCH
 _MSVC_FREE_GOALS := help clean format lint lint-% print-%
 ifeq ($(VSCMD_ARG_TGT_ARCH),)
 ifneq ($(or $(filter-out $(_MSVC_FREE_GOALS),$(MAKECMDGOALS)),\

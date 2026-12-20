@@ -340,13 +340,19 @@ def _compile(
         + f'cat "{tmp_path}/changed" >> "$GITHUB_ENV"\necho chatter\n',
     )
     names = [*CHANGED, "PATH", "VCPKG_ROOT", "CC", "CMAKE_GENERATOR"]
+    names.append("UV_PYTHON_ARCH")
     show = " ".join(f'"{n}=$${n}"' for n in names)
     probe = tmp_path / "probe.mk"
     probe.write_text(
         f"ask clean: ; @printf '%s\\n' {show}\n", encoding="utf-8"
     )
     base = nested_make_env(
-        "MSYSTEM", "VSCMD_ARG_TGT_ARCH", "CC", "CMAKE_GENERATOR"
+        "MSYSTEM",
+        "VSCMD_ARG_TGT_ARCH",
+        "CC",
+        "CMAKE_GENERATOR",
+        "MSVC_ARCH",
+        "UV_PYTHON_ARCH",
     )
     base["VCPKG_ROOT"] = "/mine"
     cmd = ["make", "-s", "-C", str(REPO), "-f", "Makefile"]
@@ -423,6 +429,25 @@ def test_windows_builds_with_clang_cl_and_ninja(tmp_path: Path) -> None:
     assert {k: got[k] for k in mine} == mine
     got = _seen(_compile(tmp_path, OS="")[0])
     assert (got["CC"], got["CMAKE_GENERATOR"]) == ("", "")
+
+
+@simulated
+def test_uvs_python_is_of_the_architecture_that_is_built(
+    tmp_path: Path,
+) -> None:
+    """Failing case: a native ARM64 uv brings an ARM64 Python, which cannot
+    load the x64 extensions."""
+    for env, arch in (
+        ({}, "x86_64"),
+        ({"MSVC_ARCH": "arm64"}, "aarch64"),
+        ({"MSVC_ARCH": "x64_arm64"}, "aarch64"),
+        ({"MSVC_ARCH": "x86"}, "x86"),
+        ({"VSCMD_ARG_TGT_ARCH": "arm64"}, "aarch64"),
+        ({"UV_PYTHON_ARCH": "mine"}, "mine"),
+        ({"OS": ""}, ""),
+    ):
+        r, _ = _compile(tmp_path, **env)
+        assert _seen(r)["UV_PYTHON_ARCH"] == arch, env
 
 
 @simulated

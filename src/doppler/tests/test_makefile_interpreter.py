@@ -321,6 +321,7 @@ def _compile(
     goal: str = "ask",
     fail: bool = False,
     msvc_path: str = "",
+    args: tuple[str, ...] = (),
     **env: str,
 ) -> tuple[subprocess.CompletedProcess[str], bool]:
     """Run *goal* on a Windows with no MSVC environment loaded.
@@ -361,6 +362,7 @@ def _compile(
             *cmd,
             *(["-f", probe.as_posix()] if goal in ("ask", "clean") else []),
             goal,
+            *args,
             f"MSVC_ENV_SH={stub.as_posix()}",
             f"BUILD_DIR={tmp_path}/b",
         ],
@@ -429,6 +431,18 @@ def test_windows_builds_with_clang_cl_and_ninja(tmp_path: Path) -> None:
     assert {k: got[k] for k in mine} == mine
     got = _seen(_compile(tmp_path, OS="")[0])
     assert (got["CC"], got["CMAKE_GENERATOR"]) == ("", "")
+
+
+@simulated
+def test_a_first_build_on_windows_links_nothing(tmp_path: Path) -> None:
+    """Failing case: Git's `ln -s` copies, and on a fresh clone there is no
+    database to copy yet, so the first `make` stops there."""
+    # make leaves a target alone when it exists, as it does in a built tree.
+    new = ("-n", "-B")
+    for system, linked in (("Windows_NT", False), ("", True)):
+        r, _ = _compile(tmp_path, "build", args=new, OS=system)
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert ("ln -sfn" in r.stdout) is linked, r.stdout
 
 
 @simulated

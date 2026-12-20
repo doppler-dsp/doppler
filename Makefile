@@ -1503,7 +1503,13 @@ export CMAKE_BUILD_PARALLEL_LEVEL = $(NPROC)
 # path two different ways. This rule stays because it is hung off `build`: a
 # fresh clone gets the database from its first build, without having to know
 # to ask for it.
+#
+# Not on Windows: without Developer Mode, Git's `ln -s` makes a copy. That
+# fails before the first configure, which is a fresh clone's first `make`,
+# and a copy made later is the stale second file this link exists to avoid.
+ifneq ($(OS),Windows_NT)
 build: compile_commands.json
+endif
 compile_commands.json: ## Link the compilation database to the build tree
 	@ln -sfn $(BUILD_DIR)/compile_commands.json $@
 

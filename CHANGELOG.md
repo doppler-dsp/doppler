@@ -13,6 +13,202 @@ ______________________________________________________________________
 
 ## [Unreleased]
 
+## [0.91.0] - 2026-12-19
+
+### Breaking
+
+- **A state saved by an `AsyncDsssReceiver` or `AsyncDsssPool` whose refine
+    count changed is refused on restore**
+    ([#3785](https://github.com/doppler-dsp/doppler/issues/3785)). The count
+    no longer follows the sample rate's factors: it is 10 at the default
+    `refine_max_error_db`, where a rate of 2 samples a chip had 11. A state
+    saved where it was already 10, such as the CCSDS 415.1 receivers', still
+    loads. `dp_dll_lookback_segments()` (C) no longer returns a divisor of
+    the period.
+
+- **`dp_ddc_create()` and `dp_ddcr_create()` take a third argument,
+    `compensate`.** A C caller adds `, 0` to keep today's output exactly
+    (`dp_ddc_create(f, r)` becomes `dp_ddc_create(f, r, 0)`, and the same
+    for `dp_ddcr_create`); `1` flattens a CIC plan's channel (#1571).
+    Python is unaffected: `DDC` and `Ddcr` default `compensate=0`.
+
+### Added
+
+- **`doppler.arith.cmul_cf32` / `cmul_cf64`** (C: `dp_cmul_cf32` /
+    `dp_cmul_cf64`): an elementwise complex multiply at the speed of the
+    plain loop (1.00x to 1.02x), whose result for an element does not
+    depend on the array's length, its offset in it, or whether the call is
+    in place, so a stream's output does not depend on its chunking
+    ([#2805](https://github.com/doppler-dsp/doppler/issues/2805)). Each
+    part is within 2 u |a| |b| of the exact product.
+
+- **`compensate=1` on `DDC` and `Ddcr`, and `group_delay` on both and on
+    `RateConverter`.** A plain DDC on a CIC plan was flat only to about
+    0.1 fs_out (−3.65 dB at 0.25 fs_out); with `compensate=1` it is
+    −0.20 dB there (#1571). `group_delay` says where an output sits on the
+    input's timeline (output `k` carries input `k / rate - group_delay`),
+    so aligning a timestamp no longer needs an impulse probe; `stages`
+    names each down-converter's cascade (#3746).
+
+- **What a parallel run costs on your machine, measured.**
+    `validate_dp_parallel_rod` reports the overhead, wake latency and
+    smallest work per thread worth splitting, for `dp_parallel_for` and
+    `dp_pool_run` ([design](docs/design/dp-parallel.md)).
+
+- **`FFT.execute_many_cf32` / `execute_many_cf64` transform every row or
+    column of a 2-D array in one call**, each zero-padded to the plan's
+    length, with optional per-sample `weights` and an `out=` buffer
+    ([#3746](https://github.com/doppler-dsp/doppler/issues/3746)). A NumPy
+    view (a band of columns, a transpose, a reversed axis) is read where it
+    lies, without a copy. In C, `dp_fft_execute_many_cf32` / `_cf64` take
+    element strides for input and output. See the
+    [FFT guide](docs/guide/fft.md).
+
+- **`FFT(n, sign, nthreads)` and `FFT2D(ny, nx, sign, nthreads)` use their
+    threads** (C: `dp_fft_create` / `dp_fft2d_create`): `nthreads` was
+    accepted and ignored. Above 1 (the default), every batch of 8 or more
+    sequences, however small, is split across that many workers, created
+    once with the instance; 0 is every usable processor. The output is
+    byte-identical for every thread count, and a new read-only `threads`
+    property says how many an instance got. When to use it is the caller's
+    choice ([FFT guide](docs/guide/fft.md#workers-in-one-instance)).
+
+- **Benchmark rows for small 2-D FFTs.** `bench_fft2d_core` times 4 x 4 to
+    64 x 64 grids in cf32 and cf64, where the cost of a call itself shows
+    ([#3768](https://github.com/doppler-dsp/doppler/issues/3768)).
+
+- **`doppler.dft.MatrixDFT`** (C: `dp_dft_matrix_*`): a direct DFT of a few
+    off-grid bins of a small two-dimensional section, with no zero padding and
+    no FFT. Each axis takes a centre, a spacing and a bin count, so a caller
+    retunes to a peak by passing the peak as the centre. `retune` rebuilds only
+    the phasors, and refuses a NaN or infinite centre with `ValueError`,
+    keeping the centres it had. The input can be a window of a wider array
+    through `in_row_stride`. `nthreads` is accepted and, for now, ignored: it
+    changes neither the output nor the state. The error bound is in
+    `docs/design/matrix-dft.md`.
+
+- **`AsyncDsssPool.search_periods` reads the code periods the search was fed.** It advances only while a receiver is idle, so a pool whose receivers all hold a signal reads the same count push after push; `reset()` sets it back to 0. `Ccsds415Pool` has it too (#3737).
+
+- **`THIRD_PARTY_NOTICES`** ships in every wheel, the sdist, the C install and
+    the vcpkg port. It is generated from `vendor/components.toml`, the one
+    declaration of every vendored component's upstream, revision, license,
+    local changes and build option, and `make vendor-notices-check` fails when
+    the tree and the declaration disagree
+    ([#3753](https://github.com/doppler-dsp/doppler/issues/3753)).
+
+- [Threads](docs/guide/threads.md), a guide to splitting work across threads:
+    from how much work a thread pays, measured on three machines, when to run a
+    thread a lane and when to set `nthreads`, how many samples to push to
+    `AsyncDsssPool` at once, and the C pool by example
+    (`native/examples/pool_demo.c`). The measurement is repeated for every
+    release, and a release without it is refused. The
+    [FFT guide](docs/guide/fft.md) gains a window that slides a row at a time
+    ([#3787](https://github.com/doppler-dsp/doppler/issues/3787)).
+
+### Changed
+
+- **The async DSSS benchmarks are one set at the CCSDS 415.1-B-1 point, in C and in Python.** One receiver tracks and one searches at 2.2 and 2.8 GHz, and the pool runs one receiver on noise, and ten receivers at 1, 4 and 8 threads with nine held, and ten held with no search. Each Python row is the face of its C row. The noise-only and on-air rows at 5 Mcps, and the sf=1023 receiver rows, are removed (#3737).
+
+- **A correlation map transforms its rows four at a time** at a code
+    length pffft does not take, such as 1023, 2046 or 100, where the
+    compiler has the float lanes. At those lengths the last bits of a map
+    change, within the FFT's stated error bound; a peak, a detection and
+    every other decision stay as they were. A map is still the same bytes
+    at any thread count and however a batch is cut. One map split across
+    threads now keeps at most a quarter as many busy as it has rows
+    ([#3767](https://github.com/doppler-dsp/doppler/issues/3767)).
+
+- **The CPU model is read from lscpu, then the raw identifiers, when `/proc/cpuinfo` has no model name line.** On aarch64 every benchmark and record stamp said "unknown". The order is the model name line, lscpu's Model name under `LC_ALL=C`, the implementer and part identifiers, then "unknown" ([#3773](https://github.com/doppler-dsp/doppler/issues/3773)).
+
+- **`execute_many_cf32` runs four sequences at once in float SIMD lanes**
+    at every length pffft does not take, such as 2046 and 90: 64 rows or
+    64 columns in about half the time
+    ([#3746](https://github.com/doppler-dsp/doppler/issues/3746)). pffft
+    lengths, CF64 and Bluestein lengths (a large prime factor) run as
+    before. The accuracy contract is now one bound against the exact DFT
+    for every FFT path: each bin within `B(n) u sum|x w|`, `B` from the
+    length's factors (`B(2046) = 98`), a guarantee that inputs typically
+    reach no more than 1 to 4 of. The vendored pocketfft now carries its
+    license. See the [FFT guide](docs/guide/fft.md).
+
+- **`FFT`, `FFT2D` and `RateConverter` executes release the GIL**, so
+    independent instances on separate Python threads run in parallel
+    ([#3746](https://github.com/doppler-dsp/doppler/issues/3746)). Sharing ONE
+    instance between threads, which the GIL used to serialize, is now a data
+    race: use one instance per thread
+    ([just-makeit#3073](https://github.com/just-buildit/just-makeit/issues/3073)).
+    `FFT.execute_ci16`/`execute_ci8` stubs now read `(iq, /)`: positional-only,
+    which is how the method was always called.
+
+- **`FFT2D` is now the rows, then the columns, through `execute_many`**:
+    every shape is faster in CF32, 1.18x to 2.37x on one thread and most
+    where a length is awkward (90 x 1024, 2046 x 90), and CF64 ties or wins
+    except two shapes measured inside their run-to-run spread, 64 x 800
+    (0.983) and 90 x 2046 (0.991)
+    ([#3746](https://github.com/doppler-dsp/doppler/issues/3746)). Output
+    changes in the last bits, as two 1-D passes; each bin is held to
+    `(B(nx) + B(ny)) u sum|x|` of the exact 2-D DFT. See the
+    [FFT guide](docs/guide/fft.md).
+
+- **Package license metadata is PEP 639.** The wheel and sdist carry
+    `License-Expression: MIT AND Apache-2.0 AND BSD-3-Clause AND LicenseRef-pffft-FFTPACK-UCAR` and name `LICENSE` and
+    `THIRD_PARTY_NOTICES` as license files, in place of the single `MIT` field
+    and classifier. Built-artifact license metadata is checked before every
+    release publish ([#3753](https://github.com/doppler-dsp/doppler/issues/3753)).
+
+- **A short FFT no longer allocates on every call.** pocketfft's per-call
+    scratch, most of the cost at 8 points and the reason an 8 x 8
+    `Correlator` push ran at 225 or 415 us in one binary, is now made with
+    the plan, with every output byte unchanged
+    ([#3767](https://github.com/doppler-dsp/doppler/issues/3767)). A
+    Bluestein (large prime) length still allocates once per transform
+    ([#3769](https://github.com/doppler-dsp/doppler/issues/3769)).
+
+### Removed
+
+- **`dp_pocketfft_plan_2d`, `dp_pocketfft_execute_2d` and
+    `dp_pocketfft_execute_2d_cf32` are gone**, with the transpose and
+    column-gather code behind them: `FFT2D` no longer uses them. They were
+    backend entry points; call `dp_fft2d_create` and
+    `dp_fft2d_execute_cf64` / `_cf32` instead
+    ([#3746](https://github.com/doppler-dsp/doppler/issues/3746)).
+
+### Fixed
+
+- **`AsyncDsssReceiver` and `AsyncDsssPool` take a new signal at any sample
+    rate without stalling**
+    ([#3785](https://github.com/doppler-dsp/doppler/issues/3785)). At 10
+    MSa/s over 3.2 Mcps one push took seconds, and at 9.5 create ran out of
+    memory. The refine now cuts a code period into 10 parts at every rate
+    (`refine_max_error_db` 0.5). 11 MSa/s is unchanged, bit for bit; at 2
+    samples a chip the refine is 0.14 s shorter and its Doppler error 0.12
+    Hz rms, from 0.07 (the carrier loop pulls in from 15.6 Hz).
+
+- **The GIL-release tests no longer mistake a starved main thread for a held GIL** ([#3757](https://github.com/doppler-dsp/doppler/issues/3757)). They inferred the release from the main thread's timestamp landing inside the call, and a busy CI runner that did not schedule the main thread during the call failed them exactly as a held GIL would. They now prove it with a counter the main thread advances and the worker reads either side of the call, which no scheduling delay can fake. A held GIL still fails, after 5 s of calls, with a message naming both causes.
+
+- **Preparing a waveform `Plan` no longer gets slower by using threads.**
+    Clean sources and background sources were handed to other threads from
+    4096 samples, where the hand-off costs more than the work: two QPSK
+    sources of that length took 35 us split and 17 us on one thread.
+    Sources are now split from 131072 samples and a background from
+    1048576, and a render through a Doppler channel is always split. Every
+    sample is unchanged.
+
+- **A parallel run wakes only the helper threads it can use.** A run of
+    `n` items on a thread pool used to wake every helper and wait for each,
+    so 2 items on a 16-thread pool cost 3.7 times what they cost on a pool
+    of 2. It now wakes at most one helper per item past the first
+    ([#2696](https://github.com/doppler-dsp/doppler/issues/2696)).
+
+- **A published record no longer carries the machine's host name.** The stamp wrote the host name into each record and every record rendered it, so a host name sat in the public tree. The stamp now writes the CPU model alone, from the same function the benchmark labels use, and a stamp that carries a machine field fails `--check`. Committed stamps lose the field; their CPU string stays as recorded, and a re-measure corrects it ([#3773](https://github.com/doppler-dsp/doppler/issues/3773)).
+
+- **A weighted column of a batched FFT gives the same bits in any batch.**
+    On aarch64, `execute_many_cf32` / `_cf64` with weights could round a
+    column differently depending on its place in the batch, so the last bits
+    of a bin changed with the batch size. The weights are now applied by the
+    library's position-independent multiply. Weighted batched columns
+    change in their last bits on that platform; the error bound is the same.
+
 ## [0.90.0] - 2026-12-13
 
 ### Added
@@ -21028,4 +21224,5 @@ ______________________________________________________________________
 [0.89.0]: https://github.com/doppler-dsp/doppler/compare/v0.88.0...v0.89.0
 [0.9.0]: https://github.com/doppler-dsp/doppler/compare/v0.8.0...v0.9.0
 [0.90.0]: https://github.com/doppler-dsp/doppler/compare/v0.89.0...v0.90.0
-[unreleased]: https://github.com/doppler-dsp/doppler/compare/v0.90.0...HEAD
+[0.91.0]: https://github.com/doppler-dsp/doppler/compare/v0.90.0...v0.91.0
+[unreleased]: https://github.com/doppler-dsp/doppler/compare/v0.91.0...HEAD

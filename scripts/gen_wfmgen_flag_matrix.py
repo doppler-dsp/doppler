@@ -64,6 +64,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -1680,7 +1681,9 @@ def run_case(
 
     out: dict = {"argv": argv, "exit": code, "record": None, "outputs": {}}
     if pin_stderr and code != "timeout":
-        out["stderr"] = proc.stderr.decode("utf-8", "replace")
+        # The sentence is pinned, not the platform's line ending.
+        text = proc.stderr.decode("utf-8", "replace")
+        out["stderr"] = text.replace(os.linesep, "\n")
     if rec.is_file():
         out["record"] = json.loads(rec.read_text())
 

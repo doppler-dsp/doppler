@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import json
 import subprocess
-import tempfile
 import time
 from typing import TYPE_CHECKING
 
@@ -83,7 +82,7 @@ def _broker_reachable() -> bool:
 @pytest.mark.skipif(
     not _broker_reachable(), reason="no NATS broker on 127.0.0.1:4222"
 )
-def test_a_stream_frame_states_its_own_segments_rate() -> None:
+def test_a_stream_frame_states_its_own_segments_rate(tmp_path: Path) -> None:
     """Every frame header carries an fs, so the stream sink can describe a
     mixed scene honestly: no frame spans two rates, and each states the
     rate of the segment its samples came from -- 600 samples at 6 MS/s,
@@ -111,14 +110,15 @@ def test_a_stream_frame_states_its_own_segments_rate() -> None:
     )
     sub = Subscriber(ep)
     time.sleep(0.2)  # a lone subscriber: let the subscription register
-    with tempfile.NamedTemporaryFile("w", suffix=".json") as f:
-        f.write(scene)
-        f.flush()
-        r = subprocess.run(
-            [cli._runnable(), "--from-file", f.name, "--output", ep],
-            capture_output=True,
-            timeout=20,
-        )
+    # A file of its own, closed before the CLI reads it: Windows will not
+    # let a second process open a NamedTemporaryFile that is still open.
+    path = tmp_path / "scene.json"
+    path.write_text(scene, encoding="utf-8")
+    r = subprocess.run(
+        [cli._runnable(), "--from-file", str(path), "--output", ep],
+        capture_output=True,
+        timeout=20,
+    )
     assert r.returncode == 0, r.stderr.decode()
     per_rate: dict[float, int] = {}
     order: list[float] = []

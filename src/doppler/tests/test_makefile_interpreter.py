@@ -139,11 +139,31 @@ def test_the_store_stub_sends_the_first_question_to_uv(
         "PATH": f"{tmp_path}/stub:{os.environ['PATH']}",
     }
     r = _ask(tmp_path, "$(UV_PYTHON) $(_PY_BOOT)", f"UV={uv}", **env)
-    assert _value(r) == f"3.12 {uv} run --no-project python"
+    assert _value(r) == f"3.12 {uv} run --no-config --no-project python"
     asked = (tmp_path / "asked").read_text(encoding="utf-8").splitlines()
     assert asked[0].startswith(
-        "run --no-project python scripts/python_versions.py --dev"
+        "run --no-config --no-project python scripts/python_versions.py --dev"
     ), asked
+
+
+@simulated
+def test_a_newer_uv_still_runs_the_scripts(tmp_path: Path) -> None:
+    """winget installs the newest uv, which refuses doppler's pin wherever
+    it reads pyproject.toml; scripts that need no project must still run."""
+    _script(tmp_path / "stub" / "python3", "exit 49\n")
+    uv = _script(
+        tmp_path / "uv",
+        'case " $* " in *" --no-config "*) echo 3.12 ;;\n'
+        "*) echo 'error: Required uv version' >&2; exit 2 ;; esac\n",
+    )
+    env = {
+        "OS": "Windows_NT",
+        "STD_SHELL": "/bin/sh",
+        "VSCMD_ARG_TGT_ARCH": "x64",
+        "PATH": f"{tmp_path}/stub:{os.environ['PATH']}",
+    }
+    r = _ask(tmp_path, "$(UV_PYTHON) $(PY3)", f"UV={uv}", **env)
+    assert _value(r) == f"3.12 {uv} run --no-config --no-project python"
 
 
 def _git(root: Path) -> str:

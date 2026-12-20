@@ -125,7 +125,8 @@ def _make(
     probe = tmp_path / "probe.mk"
     probe.write_text(
         "ask: ; @echo '$(PYTHON_EXECUTABLE)'; $(UV) --version\n"
-        "named: ; @echo '$(_PY_UV)'\n",
+        "named: ; @echo '$(_PY_UV)'\n"
+        "sep: ; @echo '$(_PATH_SEP)'\n",
         encoding="utf-8",
     )
     return subprocess.run(
@@ -259,3 +260,22 @@ def test_a_caller_naming_a_uv_and_a_goal_about_it_fetch_nothing(
     for goal in ("print-uv-version", "bench-pin-check", "help"):
         _make(tmp_path, env, goal=goal)
     assert _fetches(env) == 0
+
+
+@pytest.mark.parametrize(
+    ("host", "sep"),
+    [("x86_64-w64-mingw32", ";"), ("x86_64-pc-msys", ":")],
+)
+def test_path_takes_the_separator_of_the_make_reading_it(
+    tmp_path: Path, env: dict[str, str], host: str, sep: str
+) -> None:
+    """Decided by the make that runs, not guessed from PATH's contents.
+
+    MSYS2's make sees OS=Windows_NT too, and splits PATH on `:`."""
+    win = {"OS": "Windows_NT", "STD_SHELL": "/bin/sh"}
+    win |= {"VSCMD_ARG_TGT_ARCH": "x64", "PYTHON_EXECUTABLE": "/fake/python"}
+    _exe(tmp_path / "my stubs" / "uv", "echo fine\n")
+    r = _make(tmp_path, {**env, **win}, f"MAKE_HOST={host}", goal="sep")
+    assert r.stdout == f"{sep}\n", r.stdout + r.stderr
+    r = _make(tmp_path, env, goal="sep")
+    assert r.stdout == ":\n", r.stdout + r.stderr

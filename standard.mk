@@ -6,7 +6,7 @@
 #
 # This file is VENDORED VERBATIM and never edited in place. `make lint` runs
 # the drift gate (`standard-check`), which fetches the canonical copy and fails
-# on any difference. Per-repo variation is expressed as CONFIGURATION — the
+# on any edit; an older canonical copy passes with a note. Per-repo variation is expressed as CONFIGURATION — the
 # variables below, set in the repo's own Makefile before `include standard.mk`
 # — never as a local edit, because a local edit is the fork this exists to
 # prevent.
@@ -93,6 +93,13 @@ STANDARD_URL  ?= https://just-buildit.github.io/standard.mk
 VENDORED_FILES  ?=
 VENDOR_BASE_URL ?= $(dir $(STANDARD_URL))
 
+# Canonical's git history, where standard-check looks up a copy that differs
+# from the published one: an older canonical version is BEHIND, not drifted.
+# Set only beside the default STANDARD_URL; a repo aimed at another URL names
+# that one's history here, or keeps the strict comparison.
+STANDARD_REPO ?= $(if $(filter https://just-buildit.github.io/standard.mk,\
+    $(STANDARD_URL)),https://github.com/just-buildit/just-buildit.github.io.git)
+
 # Where vendored file $f is fetched from, as shell that sets `u`. ONE
 # derivation, used by both standard-update and standard-check, so the fetch
 # and the check cannot disagree about where a file lives.
@@ -104,11 +111,14 @@ VENDOR_BASE_URL ?= $(dir $(STANDARD_URL))
 #
 # The x prefix is load-bearing: an empty STANDARD_FILE expands the first
 # pattern to a bare ) and the shell dies on a syntax error. Quoted, so an
-# exact match rather than a glob.
+# exact match rather than a glob. So is the ( that opens each pattern:
+# _std_behind uses this inside $(...), where bash 3.2 (the /bin/sh of every
+# macOS) takes an unopened ) for the end of the substitution, and the whole
+# recipe is then a syntax error.
 _std_vendor_src = case "x$$f" in \
-        "x$(STANDARD_FILE)") u="$(STANDARD_URL)" ;; \
-        x.github/*)          u="$(VENDOR_BASE_URL)github/$${f\#.github/}" ;; \
-        *)                   u="$(VENDOR_BASE_URL)$$f" ;; \
+        ("x$(STANDARD_FILE)") u="$(STANDARD_URL)" ;; \
+        (x.github/*)          u="$(VENDOR_BASE_URL)github/$${f\#.github/}" ;; \
+        (*)                   u="$(VENDOR_BASE_URL)$$f" ;; \
     esac
 
 # The executable bit of vendored file $f, derived from its CONTENT: set when
@@ -2927,6 +2937,54 @@ standard-files: ## Print standard.mk and every vendored file (plumbing)
 # vendored file needed two passes and the adopter bot runs one
 # (just-buildit.github.io#76). The second pass finds standard.mk unchanged,
 # so it cannot loop.
+# standard-check fails on an EDIT, never on being behind. It used to fail on
+# any difference from the published copy, so every merge to canonical turned
+# every adopter's lint red at that moment, through no change of theirs; #328
+# did it to doppler between its release bump and its tag. Now a difference
+# is looked up in canonical's history (_std_behind): when the WHOLE vendored
+# set is exactly what canonical held at one commit, the run passes and says
+# which commit, and the re-vendor PR is what brings the repo up to date. One
+# commit for the whole set, not any old version of each file: a mix of two
+# versions was never published together, so nothing ever tested it.
+#
+# A file canonical has since removed or renamed can no longer be fetched, so
+# a failed fetch is looked up the same way.
+#
+# Fails closed: an edit, a mix, a file canonical never held, or a history
+# that cannot be read is the old error. The history is fetched only when
+# something differs, without file contents (--filter=blob:none): the compare
+# is of blob ids, at the commits that touched a vendored path. A pre-commit
+# hook runs with GIT_DIR and GIT_INDEX_FILE set, which would point the lookup
+# at the adopter's own repository, so it unsets them, in a subshell of its
+# own. GIT_TERMINAL_PROMPT=0 makes a private or misspelled STANDARD_REPO fail
+# instead of waiting for a username nobody sees asked for. dash skips an EXIT
+# trap on a fatal signal, so each signal exits by hand, there and here.
+#
+# _std_behind sets `at` to the newest matching commit, as `<sha> <date>`,
+# or to nothing.
+_std_signals = trap 'exit 129' HUP; trap 'exit 130' INT; \
+    trap 'exit 143' TERM
+_std_behind = at=$$( \
+    unset $$(git rev-parse --local-env-vars); \
+    h=$$($(_STD_TMPDIR)) || exit 1; trap 'rm -rf "$$h"' EXIT; \
+    $(_std_signals); \
+    GIT_TERMINAL_PROMPT=0 git clone -q --bare --filter=blob:none \
+        "$(STANDARD_REPO)" "$$h/c" 2>/dev/null </dev/null || exit 0; \
+    set --; ps=; \
+    for f in $$_STD_FILES; do \
+        $(_std_vendor_src); p="$${u\#"$(VENDOR_BASE_URL)"}"; \
+        b=$$(git -C "$$h/c" hash-object --stdin < "$$f") || exit 0; \
+        set -- "$$@" "$$b:$$p"; ps="$$ps $$p"; \
+    done; \
+    for c in $$(git -C "$$h/c" rev-list HEAD -- $$ps); do \
+        for e in "$$@"; do \
+            [ "$$(git -C "$$h/c" rev-parse -q --verify "$$c:$${e\#*:}")" \
+                = "$${e%%:*}" ] || continue 2; \
+        done; \
+        git -C "$$h/c" show -s --date=short --format='%h %cd' "$$c"; \
+        break; \
+    done)
+
 # The vendored list reaches both recipes through the environment, not
 # inline: a repo with many vendored files would otherwise push them past the
 # Windows command-line limit above (the list is also not repeated per loop).
@@ -3042,7 +3100,8 @@ standard-check: ## Verify every vendored file matches canonical
 	    echo "  pass; unset it only if you mean it."; \
 	    exit 0; \
 	fi; \
-	n=0; fail=0; untracked=0; skipped=; \
+	n=0; fail=0; untracked=0; skipped=; asked=; at=; tmp=; \
+	trap 'rm -f "$$tmp"' EXIT; $(_std_signals); \
 	for f in $$_STD_FILES; do \
 	    $(_std_vendor_src); \
 	    if [ ! -f "$$f" ]; then \
@@ -3052,14 +3111,20 @@ standard-check: ## Verify every vendored file matches canonical
 	        fail=1; continue; \
 	    fi; \
 	    tmp=$$($(_STD_TMP)) || exit 1; \
-	    if ! curl -fsSL "$$u" -o "$$tmp" 2>/dev/null; then \
+	    got=1; curl -fsSL "$$u" -o "$$tmp" 2>/dev/null || got=; \
+	    same=; if [ -n "$$got" ] && cmp -s "$$tmp" "$$f"; then same=1; fi; \
+	    if [ -z "$$same$$asked" ]; then \
+	        asked=1; \
+	        if [ -n "$(STANDARD_REPO)" ]; then $(_std_behind); fi; \
+	    fi; \
+	    if [ -z "$$same$$at$$got" ]; then \
 	        rm -f "$$tmp"; \
 	        echo "ERROR: cannot fetch $$u"; \
 	        echo "  A gate that cannot reach its reference has not passed;"; \
 	        echo "  it has not run. Fix the fetch, do not skip the gate."; \
 	        fail=1; continue; \
 	    fi; \
-	    if ! diff -u "$$tmp" "$$f" >/dev/null 2>&1; then \
+	    if [ -z "$$same$$at" ]; then \
 	        echo "ERROR: $$f differs from $$u"; \
 	        diff -u "$$tmp" "$$f" | head -40; \
 	        rm -f "$$tmp"; \
@@ -3071,6 +3136,10 @@ standard-check: ## Verify every vendored file matches canonical
 	        echo "  STD_RUFF_EXCLUDE); any other (shfmt, mdformat,"; \
 	        echo "  clang-format...) must exclude it. Then"; \
 	        echo "  \`make standard-update\` restores it (#83)."; \
+	        if [ -n "$(STANDARD_REPO)" ]; then \
+	            echo "  (Nor are the vendored files, together, any older"; \
+	            echo "  version in $(STANDARD_REPO), or it was unreachable.)"; \
+	        fi; \
 	        fail=1; continue; \
 	    fi; \
 	    rm -f "$$tmp"; \
@@ -3098,7 +3167,14 @@ standard-check: ## Verify every vendored file matches canonical
 	    echo "ERROR: standard-check compared 0 files — it did not run."; \
 	    exit 1; \
 	fi; \
-	echo "standard-check: $$n vendored file(s) match canonical (content)"; \
+	if [ -n "$$at" ]; then \
+	    echo "standard-check: $$n vendored file(s) match canonical as of"; \
+	    echo "  $$at, unedited but BEHIND the published copy, or"; \
+	    echo "  that could not be fetched. Not a failure: merge the"; \
+	    echo "  re-vendor PR, or make standard-update."; \
+	else \
+	    echo "standard-check: $$n vendored file(s) match canonical (content)"; \
+	fi; \
 	if [ "$$untracked" -gt 0 ]; then \
 	    echo "  mode compared on $$((n - untracked)) of $$n; NOT checked on"; \
 	    echo "  $$untracked untracked or intent-to-add file(s):$$skipped"; \

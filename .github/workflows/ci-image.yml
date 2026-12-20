@@ -1,7 +1,7 @@
 name: CI image
 
 # VENDORED from canonical (HAS_CI_IMAGE) -- change it there, not here;
-# standard-check fails on any difference. Every per-repo value comes from
+# standard-check fails on any edit. Every per-repo value comes from
 # `make ci-image-config` (the Makefile), every pin decision from
 # scripts/ci-image.py, so this file holds no second copy of either.
 #

@@ -16,6 +16,46 @@
 #   NPROC        Parallel build jobs        (default: nproc || 4)
 #   CMAKE_ARGS   Extra -D flags for every configure step
 
+# ── Windows: the shell ───────────────────────────────────────────────────────
+# Recipes are POSIX sh. A native Windows make started from PowerShell or cmd
+# finds no `sh` -- Git's installer puts `git` on PATH and not its shell -- and
+# then runs every recipe through cmd.exe: "'grep' is not recognized" (#3694).
+# So find the Git/usr/bin that holds sh.exe, beside the `git` on PATH first and
+# then where the installer puts it, and put it first on PATH: make looks
+# /bin/sh up there by name, and `find` and `sort` are then not System32's.
+# That is the PATH Git Bash gives, which is how the Windows CI jobs run. With
+# no Git there, stop with one line.
+#
+# PATH and not SHELL, because make splits a SHELL value at its spaces, and
+# this one is under "Program Files". The search is a glob for the same
+# reason: `?` stands for each space, and only the one found is expanded back.
+#
+# Nothing here runs under Git Bash or MSYS2 (MSYSTEM is set), when an sh.exe
+# is on PATH already, or when STD_SHELL is given. It sits above the first
+# $(shell), which would otherwise go to cmd.exe.
+ifeq ($(OS)$(MSYSTEM),Windows_NT)
+ifeq ($(origin STD_SHELL),undefined)
+_WIN_SP := $(subst ,, )
+_win_glob = $(subst $(_WIN_SP),?,$(subst \,/,$(1)))
+_win_first = $(firstword $(foreach g,$(1),$(if $(wildcard $(g)),$(g))))
+_WIN_PATH := $(subst ;,$(_WIN_SP),$(call _win_glob,$(PATH)))
+ifeq ($(call _win_first,$(addsuffix /sh.exe,$(_WIN_PATH))),)
+_WIN_SH := $(call _win_first,$(addsuffix /usr/bin/sh.exe,\
+    $(patsubst %/cmd,%,$(filter %/cmd,$(patsubst %/,%,$(_WIN_PATH)))) \
+    $(addsuffix /Git,$(call _win_glob,$(ProgramFiles)) \
+        $(call _win_glob,$(ProgramW6432))) \
+    $(addsuffix /Programs/Git,$(call _win_glob,$(LOCALAPPDATA)))))
+ifeq ($(_WIN_SH),)
+$(error no sh.exe found: the recipes need the one Git for Windows ships \
+    (winget install Git.Git), or run make from Git Bash)
+endif
+export PATH := $(subst /sh.exe,,$(wildcard $(_WIN_SH)));$(PATH)
+# Assigned again so that make looks it up on the new PATH.
+SHELL := /bin/sh
+endif
+endif
+endif
+
 # ci.yml jobs that run on every tree by policy, so the vendored `changes`
 # job does not gate them (ci-changes-wiring-check, #1809):
 #   pin             a repin PR must resolve its image, version bump or not
@@ -122,7 +162,7 @@ STOCK_PULL          = STOCK_REGISTRY=$(STOCK_REGISTRY) \
 
 # The uv pin, read from pyproject.toml's [tool.uv] required-version by the
 # script that gates it -- one parser for one declaration (doppler#1940).
-UV_VERSION          ?= $(shell python3 scripts/check_uv_pin.py --print-version)
+UV_VERSION          ?= $(shell $(PY3) scripts/check_uv_pin.py --print-version)
 EXAMPLES_DOCKERFILE := deploy/docker/Dockerfile.examples
 NPROC       ?= $(shell nproc 2>/dev/null || \
                        sysctl -n hw.logicalcpu 2>/dev/null || echo 4)
@@ -187,11 +227,23 @@ CMAKE       := cmake
 BENCH_GATED_GOALS := bench bench-interleaved bench-ab bench-levels \
     bench-preflight bench-publish bench-rx
 BENCH_GOALS := $(filter $(BENCH_GATED_GOALS),$(MAKECMDGOALS))
+# The interpreter for the UV_PYTHON question itself, asked before uv has been:
+# python3, except on a Windows where it does not run. There the name is absent
+# or the Microsoft Store's stub, which is on PATH and exits nonzero, and uv
+# brings one; --no-project, so the question creates no .venv. Only Windows
+# pays for the trial run. Everything below the probe uses PY3.
+_PY_UV := $(or $(UV),uv)
+_PY_BOOT := python3
+ifeq ($(OS),Windows_NT)
+ifneq ($(shell python3 -c "print(1)" 2>/dev/null),1)
+_PY_BOOT := $(_PY_UV) run --no-project python
+endif
+endif
 ifeq ($(origin UV_PYTHON),undefined)
-UV_PYTHON := $(if $(BENCH_GOALS),$(shell python3 scripts/python_versions.py \
+UV_PYTHON := $(if $(BENCH_GOALS),$(shell $(_PY_BOOT) scripts/python_versions.py \
     --bench --venv "$(or $(UV_PROJECT_ENVIRONMENT),.venv)" 2>/dev/null))
 ifeq ($(UV_PYTHON),)
-UV_PYTHON := $(shell python3 scripts/python_versions.py --dev \
+UV_PYTHON := $(shell $(_PY_BOOT) scripts/python_versions.py --dev \
     --venv "$(or $(UV_PROJECT_ENVIRONMENT),.venv)")
 endif
 endif
@@ -212,11 +264,11 @@ export UV_PYTHON
 # per-build gate (check_interpreters, BENCH_PYTHON_CHANGE) is unchanged: it
 # compares published sets with each other, and this decides which interpreter
 # a run uses.
-BENCH_UV_PYTHON = $(shell python3 scripts/python_versions.py --bench \
+BENCH_UV_PYTHON = $(shell $(PY3) scripts/python_versions.py --bench \
     --venv "$(or $(UV_PROJECT_ENVIRONMENT),.venv)" 2>/dev/null)
 
 bench-interpreter: ## (internal) Refuse a venv off the declared interpreter
-	@python3 scripts/python_versions.py --bench \
+	@$(PY3) scripts/python_versions.py --bench \
 	    --venv "$(or $(UV_PROJECT_ENVIRONMENT),.venv)" >/dev/null
 
 # bench-interleaved is left out of that list on purpose: its recipe runs the
@@ -238,7 +290,6 @@ _EXPORT_UV_PYTHON_GOALS := $(filter-out bench-rx,$(BENCH_GATED_GOALS))
 $(_EXPORT_UV_PYTHON_GOALS): \
     export UV_PYTHON = $(BENCH_UV_PYTHON)
 _PY_UV_ENV := $(if $(UV_PYTHON),UV_PYTHON=$(UV_PYTHON) )
-_PY_UV := $(or $(UV),uv)
 # bench-ready, bench-env and bench-pin-check run no Python and no `uv run`,
 # and bench-env's nested make (bench-env-child) is one too. When they are the
 # only goals, the PYTHON_EXECUTABLE probe below is skipped: its `uv run` would
@@ -281,6 +332,20 @@ ifeq ($(strip $(PYTHON_EXECUTABLE)),)
 _PY_ERROR := $(or $(_PY_ERROR),PYTHON_EXECUTABLE is empty (set empty, or \
     no uv and no python3 on PATH))
 endif
+
+# PY3 runs a repo script that needs nothing but the standard library. Every
+# such call is spelled $(PY3), never `python3` (test_makefile_interpreter.py):
+# a Windows box provisioned as documented has no python3 (#3694).
+#
+# It is PYTHON_EXECUTABLE, the interpreter uv resolved above, and python3
+# where that is empty: no uv at all (the C-only containers and CI jobs), uv
+# refusing, or a goal that skipped the probe. So it needs no uv and syncs
+# nothing, which is why these calls are not `$(UV) run python`.
+#
+# Forward slashes, because sh eats a Windows path's backslashes; quoted only
+# when it holds a space, so it can sit inside a quoted command elsewhere.
+_PY3_PATH := $(subst \,/,$(strip $(PYTHON_EXECUTABLE)))
+PY3 := $(or $(if $(word 2,$(_PY3_PATH)),"$(_PY3_PATH)",$(_PY3_PATH)),$(_PY_BOOT))
 
 # $(call CONTAINER_CHECKOUT,<build dir>) -- the `docker run` flags for "this
 # checkout, bind-mounted read-write at /w, worked on by a `make` inside".
@@ -347,7 +412,7 @@ BLAZING_CFLAGS ?= -march=native
 # names the same file.
 UV         = uv
 
-# A BARE interpreter, deliberately not `$(UV) run python`, and the exception
+# PY3, deliberately not `$(UV) run python`, and the exception
 # is narrow: scripts/nats_streams.py is stdlib-only (there is a test pinning
 # that) and its callers are the two places a resolved dev venv cannot be
 # assumed. `nats-up` runs in the C-only sanitizer/Docker jobs, which never
@@ -355,7 +420,7 @@ UV         = uv
 # whole Python environment to count streams, and TSan failed in 40s doing it.
 # `nats-down` runs `if: always()`, after a job that may have failed for any
 # reason at all, including a broken environment.
-NATS_STREAMS = python3 scripts/nats_streams.py
+NATS_STREAMS = $(PY3) scripts/nats_streams.py
 DEV_RUN    = $(UV) run --group dev
 RUFF       = $(DEV_RUN) ruff
 # Routed through the dev group, not PATH: uv.lock is the one pin, shared by
@@ -538,7 +603,7 @@ LINT_phase-conversion = $(UV) run python scripts/check_phase_conversion_sites.py
 # changed file) into src=true on every release PR -- the full matrix, forever,
 # failing closed and therefore silently. v0.53.0's release PR found the first:
 # a comment spelling `libdoppler.so.0.52.0`.
-LINT_version-literals = python3 scripts/version_sites.py --check-literals
+LINT_version-literals = $(PY3) scripts/version_sites.py --check-literals
 
 # Folding a value into [0, m) has one home, dp_fmod_pos() in clib_common.h:
 # the fmod-then-add-if-negative fix-up had been written by hand five times
@@ -666,9 +731,9 @@ LINT_budget-windows = $(UV) run python scripts/check_budget_windows.py
 # it is dropped -- #2056 left five such citations. Both directions: no typed
 # number anywhere tracked, and every `finding \`key\`` names a key some
 # validate.py records, so a renamed finding cannot leave a citation behind.
-# Registration-free (git ls-files). Plain python3: stdlib only, the patterns
+# Registration-free (git ls-files). PY3: stdlib only, the patterns
 # loaded by path from the one declaration Report also imports.
-LINT_finding-citations = python3 scripts/check_finding_citations.py
+LINT_finding-citations = $(PY3) scripts/check_finding_citations.py
 
 # Path.read_text() without an encoding decodes with the locale codec, which
 # is cp1252 on Windows: the first Windows run of the suite lost three test
@@ -731,9 +796,9 @@ LINT_clone-notes = $(UV) run python scripts/check_clone_notes.py
 
 # A `cmake -P` script inherits no policies: without its own
 # cmake_minimum_required every policy is OLD, which CMake 4 hides and the CMake
-# CI runs does not (#1578: IN_LIST failed every Linux build). Plain python3:
+# CI runs does not (#1578: IN_LIST failed every Linux build). PY3:
 # the script imports nothing outside the standard library.
-LINT_cmake-script-policy = python3 scripts/check_cmake_script_policy.py
+LINT_cmake-script-policy = $(PY3) scripts/check_cmake_script_policy.py
 
 # A header's example block is compiled by NOTHING. `docs/**` fences are built
 # -Werror against libdoppler.a; a header's is rendered by doxygen, published
@@ -765,35 +830,35 @@ LINT_named-args = $(UV) run python scripts/check_named_args.py --fix
 # already did, and nothing said so, so the next one proposed a second shape
 # (`char *why, size_t why_cap`). Derived from native/inc/**, never a list:
 # every parameter named `why` or `*_why` must be exactly `const char **`.
-# Rule: docs/dev/contributing/error-convention.md. Plain python3: stdlib only.
-LINT_why-param = python3 scripts/check_why_param.py
+# Rule: docs/dev/contributing/error-convention.md. PY3: stdlib only.
+LINT_why-param = $(PY3) scripts/check_why_param.py
 
 # doxygen-check's coverage pass (EXTRACT_ALL=NO) skips every member of a
 # header with no @file block, without a warning: 19 headers and 118
 # undocumented members hid that way. Doxygen cannot report it, so this does,
 # over the pass's own scope (the Doxyfile's INPUT and excludes, plus
-# DOXYGEN_COVERAGE_EXCLUDE). Plain python3: stdlib only.
-LINT_header-file-blocks = python3 scripts/check_header_file_blocks.py \
+# DOXYGEN_COVERAGE_EXCLUDE). PY3: stdlib only.
+LINT_header-file-blocks = $(PY3) scripts/check_header_file_blocks.py \
     $(addprefix --exclude ,$(DOXYGEN_COVERAGE_EXCLUDE))
 
 # The shared libraries export what native/inc/** publishes and nothing else
 # (doppler#1164). cmake/public-symbols.txt is that set, read by the build
 # without Python; this holds it to the headers. `make public-symbols`
-# rewrites it. Plain python3: stdlib only.
-LINT_public-symbols = python3 scripts/gen_public_symbols.py --check
+# rewrites it. PY3: stdlib only.
+LINT_public-symbols = $(PY3) scripts/gen_public_symbols.py --check
 
 public-symbols: ## Rewrite cmake/public-symbols.txt from native/inc (the export list's source)
-	@python3 scripts/gen_public_symbols.py
+	@$(PY3) scripts/gen_public_symbols.py
 
 # The snippet runners execute every docs fence and test_examples.py every
 # example, so broken code is caught. Code that checks NOTHING is not: a bare
 # `np.array_equal(a, b)` statement runs, discards its answer, and the page
 # still tells the reader a and b are equal. This refuses a claim computed and
 # dropped, and an example with no assert/raise/sys.exit(<expr>) at all
-# (doppler#1682). Discovery is the snippet runners' own, imported. Plain
-# `python3`: the script needs nothing outside the standard library and the
+# (doppler#1682). Discovery is the snippet runners' own, imported.
+# PY3: the script needs nothing outside the standard library and the
 # source tree.
-LINT_doc-claims = python3 scripts/check_doc_claims.py
+LINT_doc-claims = $(PY3) scripts/check_doc_claims.py
 
 # A waveform name table's ORDER is the C enum value, so a second copy does not
 # fail to compile -- it maps a flag to the wrong waveform. just-makeit.toml has
@@ -836,7 +901,7 @@ PIPEFAIL_READER_FILES = $(shell git ls-files '*.sh' \
     '.github/workflows/*.yml' '.github/workflows/*.yaml' \
     '.github/actions/*/action.yml' '.github/actions/*/action.yaml' \
     | grep -v '^vendor/')
-LINT_pipefail-readers = python3 scripts/pipefail-readers.py --pipefail-only \
+LINT_pipefail-readers = $(PY3) scripts/pipefail-readers.py --pipefail-only \
     $(PIPEFAIL_READER_FILES)
 
 # A push trigger with only `paths:` fires on every TAG push (GitHub ignores
@@ -969,8 +1034,8 @@ TEST_EXCLUDE_SWEEP = $(if $(TEST_SWEEP),,-LE sweep)
 # tests left 67 files in the build tree on every green run, and the same tests
 # run by hand from the root dropped them there, gitignored and unseen. The
 # wrapper returns the suite's own exit code when it fails. Stdlib-only, so it
-# runs on the plain python3 of every CI image and matrix leg.
-LEAK_CHECK    = python3 scripts/check_test_leaks.py
+# runs on whatever PY3 is in every CI image and matrix leg.
+LEAK_CHECK    = $(PY3) scripts/check_test_leaks.py
 # The shared memory ceiling (scripts/mem-guard.sh): every parallel pytest and
 # every zensical command runs inside one capped systemd slice, so the docs
 # build (6 GiB) and an xdist run cannot together exceed RAM and kill the VM --
@@ -1268,7 +1333,7 @@ GATES_CI_EXTRA = issues-check
 # (standard.mk documents the hazard), so the script runs make itself.
 NATS_FRESH_DIR = build-nats-fresh
 nats-vendor-fresh-check: ## Prove the vendored nats.c keeps its options after a compiler change
-	@python3 scripts/check_nats_vendor_fresh.py \
+	@$(PY3) scripts/check_nats_vendor_fresh.py \
 	    --build-dir $(NATS_FRESH_DIR) --protect $(BUILD_DIR) --cmake "$(CMAKE)" \
 	    $(if $(NATS_REQUIRE_PREMISE),--require-premise)
 
@@ -2025,7 +2090,7 @@ endef
 # generated from, and a regex rewriting one by hand would be overwritten by
 # the next build anyway. Cargo.lock sat at 0.46.0 against a 0.47.0 project
 # precisely because nothing regenerated it here (doppler#1316).
-VERSION_SITES_CMD = python3 scripts/version_sites.py
+VERSION_SITES_CMD = $(PY3) scripts/version_sites.py
 
 # The labels, once. The probe COMMAND is identical for every site, so this
 # derives the whole VERSION_PROBES block standard.mk wants instead of carrying
@@ -2374,9 +2439,9 @@ bench-commits-check: ## Fail when a published benchmark names a commit main cann
 # The half bench-coverage-check cannot see: a benchmark that builds but
 # crashes or exits nonzero. Discovers every built bench_*_core, so it needs a
 # built tree and runs in CI right after `make test` (#2675). Stdlib-only,
-# so python3: the build-and-test-linux container has no uv.
+# so PY3: the build-and-test-linux container has no uv.
 bench-run-check: ## Run every built C benchmark; fail on any nonzero exit
-	@python3 scripts/check_bench_runs.py $(BUILD_DIR) --rows $(BENCH_ROWS_C)
+	@$(PY3) scripts/check_bench_runs.py $(BUILD_DIR) --rows $(BENCH_ROWS_C)
 
 # The pull request half of the label gate (#2390). bench-coverage-check holds
 # the rows the newest RELEASE measured, so a row a PR adds was seen first at
@@ -2386,7 +2451,7 @@ bench-run-check: ## Run every built C benchmark; fail on any nonzero exit
 # (C, with each row's recorded unit) and `make test-python BENCH_ROWS=1`
 # (Python; the scripts/pytest_bench_rows.py plugin, opt-in so a plain run
 # writes nothing). A Python row's unit is known only to a timed run, so only
-# its label is checked here. python3, not uv: the C leg's container has no
+# its label is checked here. PY3, not uv: the C leg's container has no
 # uv. A Python with no TOML parser fails, naming it, never skips.
 BENCH_ROWS_C  = $(BUILD_DIR)/bench-rows-c.json
 BENCH_ROWS_PY = $(BUILD_DIR)/bench-rows-py.json
@@ -2399,7 +2464,7 @@ _bench_rows_c   = $(BENCH_ROWS_C)
 _bench_rows_py  = $(BENCH_ROWS_PY)
 _bench_rows_all = $(BENCH_ROWS_C) $(BENCH_ROWS_PY)
 bench-labels-pr-check: ## Fail on a row this run measured with no label (BENCH_LABELS_SUITE=c|py|all)
-	@python3 scripts/bench_report.py --check-pr-rows \
+	@$(PY3) scripts/bench_report.py --check-pr-rows \
 	    $(_bench_rows_$(BENCH_LABELS_SUITE))
 
 # `make gates` reproduces CI's gate set, and CI's Python leg records its
@@ -2494,15 +2559,15 @@ state-versions-check: ## Verify no state magic's version reuses one it has shipp
 # right number is zero; an allowlist would only be somewhere for a third to
 # hide -- and there WAS a third, which this found on arrival.
 #
-# Plain `python3`, not `uv run`: this runs in the C-only build jobs, which
+# PY3, not `uv run`: this runs in the C-only build jobs, which
 # never set uv up -- `make: uv: No such file or directory`, exit 127, which
 # is a gate that cannot run rather than one that fails. The script imports
 # nothing outside the standard library precisely so it does not need one.
 installed-headers-check: build ## Verify installed headers declare only what the libraries define, and define no feature-test macro
-	@command -v python3 >/dev/null 2>&1 || { \
-	    echo "installed-headers-check: no python3 — this gate has not run,"; \
+	@command -v $(PY3) >/dev/null 2>&1 || { \
+	    echo "installed-headers-check: no Python — this gate has not run,"; \
 	    echo "  so it has not passed."; exit 1; }
-	@python3 scripts/check_installed_headers.py
+	@$(PY3) scripts/check_installed_headers.py
 
 # A C++ program is a consumer like any other, and for a third of the tree
 # `#include "doppler/<x>_core.h"` was a compile error nothing reported: the
@@ -2525,10 +2590,10 @@ installed-headers-check: build ## Verify installed headers declare only what the
 CXX_HEADER_COMPILERS ?= g++ clang++
 CXX_HEADER_STD       ?= c++11
 cxx-headers-check: build ## Verify installed headers parse as C++, and a C++ consumer matches its C twin
-	@command -v python3 >/dev/null 2>&1 || { \
-	    echo "cxx-headers-check: no python3 — this gate has not run,"; \
+	@command -v $(PY3) >/dev/null 2>&1 || { \
+	    echo "cxx-headers-check: no Python — this gate has not run,"; \
 	    echo "  so it has not passed."; exit 1; }
-	@python3 scripts/check_cxx_headers.py --std $(CXX_HEADER_STD) \
+	@$(PY3) scripts/check_cxx_headers.py --std $(CXX_HEADER_STD) \
 	    $(foreach c,$(CXX_HEADER_COMPILERS),--cxx $(c))
 	@t=$$(mktemp -d); d=tests/install/cxx-consumer; rc=0; \
 	 cc $$d/main.c -Inative/inc -I$(BUILD_DIR)/native/inc \
@@ -2554,24 +2619,24 @@ cxx-headers-check: build ## Verify installed headers parse as C++, and a C++ con
 # (v0.51.0 exported find_library's `/usr/lib64/libm.so`) exists there, and
 # only a consumer on another distro fails. CMake writes the export file into
 # the build tree at configure time, so this needs `build` and no install.
-# Plain `python3` for the same reason as installed-headers-check above.
+# PY3 for the same reason as installed-headers-check above.
 exported-link-check: build ## Verify the exported CMake link interface names no absolute path
-	@python3 scripts/check_exported_link_paths.py $(BUILD_DIR)
+	@$(PY3) scripts/check_exported_link_paths.py $(BUILD_DIR)
 
 # Every symbol the installed archives export carries dp_ (#1545 for what jm
 # derives, #1565 for the rest, vendored code as dp__v_*). Absolute: no
 # allowlist -- a bare export is a collision with any other library that
 # exports the same name, and only the consumer's link would notice. Reads
-# `nm`, so it needs the build; plain python3, standard library only.
+# `nm`, so it needs the build; PY3, standard library only.
 symbol-prefix-check: build ## Verify every exported symbol carries the dp_ prefix
-	@DOPPLER_BUILD_DIR=$(BUILD_DIR) python3 scripts/check_symbol_prefix.py
+	@DOPPLER_BUILD_DIR=$(BUILD_DIR) $(PY3) scripts/check_symbol_prefix.py
 
 # Each shared library exports exactly what a public header publishes and its
 # archive defines -- nothing leaks (vendored cJSON/PFFFT/nats.c, internals),
 # nothing is missing (doppler#1164). The static archives' half is
 # symbol-prefix-check above. Reads `nm -D`, so it needs the build.
 export-check: build ## Verify the shared libraries export exactly the public headers' symbols
-	@DOPPLER_BUILD_DIR=$(BUILD_DIR) python3 scripts/check_exports.py
+	@DOPPLER_BUILD_DIR=$(BUILD_DIR) $(PY3) scripts/check_exports.py
 
 # Hung off `lint` rather than `validate-check` deliberately. `validate-check`
 # re-runs each validator and compares -- a STALENESS gate, and staleness is
@@ -3637,7 +3702,7 @@ endif
 # there while tar read the real path, and the release tarball came out EMPTY.
 	@rm -rf $(C_INSTALL_DIR)
 	@$(MAKE) --no-print-directory package-c PREFIX=$(abspath $(C_INSTALL_DIR))
-	@python3 scripts/check_exported_link_paths.py $(C_INSTALL_DIR)
+	@$(PY3) scripts/check_exported_link_paths.py $(C_INSTALL_DIR)
 	@mkdir -p $(DIST_DIR)
 	@tb="$(abspath $(DIST_DIR))/doppler-$(VERSION)-$(C_PLATFORM).$(C_ARCHIVE_EXT)"; \
 	 rm -f "$$tb"; \
@@ -4155,7 +4220,7 @@ bench-ready: ## Set up this box for a benchmark run: uv at the pin, the bench im
 	    echo "bench-ready: REFUSED uv: the fetch of $(UV_VERSION)" \
 	         "into $(BENCH_UV_BIN) failed (above)"; \
 	    exit 1; }; \
-	 python3 scripts/bench_report.py \
+	 $(PY3) scripts/bench_report.py \
 	    --bench-ready "$(BENCH_UV_BIN)/uv" "$(UV_VERSION)" "$(CI_BENCH_IMAGE)" \
 	    --pull-deadline $(BENCH_READY_DEADLINE)
 
@@ -4231,13 +4296,13 @@ endef
 # The supported Pythons as a JSON list, from pyproject.toml's classifiers --
 # the list ci.yml's matrix is built from -- for release.yml's post-release
 # PyPI smoke, which installs one wheel per Python on each platform
-# (doppler#1817). `python3` rather than the venv: verify-version reads it
+# (doppler#1817). PY3 rather than `uv run`: verify-version reads it
 # before anything installs uv, and the script runs on any Python >= 3.9.
 print-python-matrix: ## Print the supported Pythons as JSON (ci.yml and release.yml read it here)
-	@python3 scripts/python_versions.py --matrix
+	@$(PY3) scripts/python_versions.py --matrix
 
 print-python-primary: ## Print the primary Python leg, the floor (ci.yml reads it here)
-	@python3 scripts/python_versions.py --primary
+	@$(PY3) scripts/python_versions.py --primary
 
 print-uv-python: ## Print the interpreter uv builds the dev venv on (UV_PYTHON)
 	@echo "$(UV_PYTHON)"
@@ -4410,7 +4475,7 @@ validate-mpsk-receiver-pullin: ## Re-run the MpskReceiver pull-in sweep into its
 # isolated. On `lint` because a gate whose correct use exits non-zero teaches
 # people to stop reading exit codes, and that is a fast-job mistake.
 validate-spellings-check: ## Verify validate-py and validate exit 0 and refuse exactly when they should
-	@python3 scripts/check_validate_spellings.py
+	@$(PY3) scripts/check_validate_spellings.py
 
 # The C half of "refresh the validation". ctest runs each of these with
 # `--check`, which is the REGRESSION SUBSET -- the downselect that would catch
@@ -4723,6 +4788,7 @@ CHANGELOG_CODE_PATHS = src native objects ffi
 # The base a BRANCH is measured against. Overridden in CI, where a
 # `pull_request` checkout has no local `main` to compare with — see ci.yml.
 CHANGELOG_BASE ?= origin/main
+CHANGELOG_PYTHON = $(PY3)
 
 # A branch that changes code must SAY what it closes, or say it closes
 # nothing. GitHub only closes an issue when a closing keyword reaches the
@@ -5649,10 +5715,10 @@ CI_BENCH_EXTRA = -v $$HOME/.cache/doppler-bench-ccache:/ccache -e CCACHE_DIR=/cc
 # writes the same path, and scripts/ci_bench_run.py writes it last, so a
 # failure before the container starts still leaves a nonzero code (#3709).
 CI_BENCH_RC = $(CI_BUILD_DIR)/bench-runs/$(if $(VERSION),$(VERSION),preflight).rc
-# Plain python3, not $(UV) run: this writes the outer .rc before any uv is
+# PY3, not $(UV) run: this writes the outer .rc before any uv is
 # proven on the host, so a missing uv is a failure the .rc must report.
 define CI_BENCH
-	@python3 scripts/ci_bench_run.py '$(CI_BENCH_RC)' -- make ci-run TARGET='$(1) $(2)' CI_RUN_EXTRA="$(CI_BENCH_EXTRA)" CI_IMAGE=$(CI_BENCH_IMAGE)
+	@$(PY3) scripts/ci_bench_run.py '$(CI_BENCH_RC)' -- make ci-run TARGET='$(1) $(2)' CI_RUN_EXTRA="$(CI_BENCH_EXTRA)" CI_IMAGE=$(CI_BENCH_IMAGE)
 endef
 
 ci-bench-preflight: ## Run bench-preflight in the pinned image; the host fetches origin first (#3709)
@@ -5718,7 +5784,7 @@ ci-run-check: ## ci-run gives a target the pinned uv inside the CI image (#3433)
 
 # Run by ci-run-check, inside the image: never on its own.
 ci-run-uv-probe: ## (inside the image, by ci-run-check) uv there is the pin
-	@pin=$$(python3 scripts/check_uv_pin.py --print-version); \
+	@pin=$$($(PY3) scripts/check_uv_pin.py --print-version); \
 	 v=$$(uv --version 2>/dev/null | awk '{print $$2}'); \
 	 if [ "$$v" != "$$pin" ]; then \
 	   echo "ci-run-check: uv inside the CI image is '$$v', not $$pin"; \
@@ -6167,7 +6233,7 @@ ifndef VERSION
 endif
 	@mkdir -p $(BENCH_RUN_DIR) && rm -f $(BENCH_RUN_RC) $(BENCH_RUN_RC).tmp
 	@{ $(_BENCH_PIN_TEST) \
-	  && python3 scripts/python_versions.py --bench \
+	  && $(PY3) scripts/python_versions.py --bench \
 	    --venv "$(or $(UV_PROJECT_ENVIRONMENT),.venv)" >/dev/null \
 	  && { echo "launch load (1/5/15 min): $$(cut -d' ' -f1-3 /proc/loadavg 2>/dev/null || echo unavailable)"; \
 	  echo "launch processes (by CPU):"; \

@@ -109,6 +109,9 @@ def _run(
             "bench-interleaved",
             f"VERSION={VERSION}",
             f"UV={stub}",
+            # The stub is no answer to "which interpreter", and the recipe's
+            # own check runs on that answer (PY3).
+            "PYTHON_EXECUTABLE=python3",
             f"BENCH_RUN_DIR={runs}",
         ],
         cwd=REPO,

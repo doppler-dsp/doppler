@@ -64,6 +64,7 @@ def _ask(
     base = nested_make_env(
         "PYTHON_EXECUTABLE",
         "JUST_BUILDIT_PYTHON",
+        "MEM_GUARD_PYTHON",
         "MSYSTEM",
         "STD_SHELL",
         "UV_PYTHON",
@@ -110,8 +111,11 @@ def test_the_vendored_scripts_run_on_it_too(tmp_path: Path) -> None:
 
 
 def test_an_interpreter_path_with_a_space_is_quoted(tmp_path: Path) -> None:
-    r = _ask(tmp_path, "$(PY3)", "PYTHON_EXECUTABLE=C:\\My Py\\python.exe")
-    assert _value(r) == '"C:/My Py/python.exe"'
+    """A Windows user name often holds one, and so every path under it."""
+    mine = "PYTHON_EXECUTABLE=/My Py/python"
+    assert _value(_ask(tmp_path, "$(PY3)", mine)) == '"/My Py/python"'
+    flag = _value(_ask(tmp_path, "$(firstword $(PY_CMAKE_FLAG))", mine))
+    assert flag.startswith('-DPython3_EXECUTABLE="/My'), flag
 
 
 @simulated
@@ -304,6 +308,66 @@ def test_a_shell_already_there_is_left_alone(tmp_path: Path) -> None:
         _windows(tmp_path, OS=""),
     ):
         assert _added(tmp_path, env) == ""
+
+
+@simulated
+@pytest.mark.parametrize("given", ["uv", "argument", "environment", "build"])
+def test_a_recipe_gets_an_interpreter_it_can_run(
+    tmp_path: Path, given: str
+) -> None:
+    """Failing case: uv answers D:\\a\\python.exe, sh eats the backslashes,
+    and CMake cannot run D:apython.exe. Printed unquoted, as the configure
+    line passes it, and by every route that decides the interpreter."""
+    win, args, env = "D:\\a\\v\\python.exe", [], {}
+    uv = _script(tmp_path / "uv", f"printf '%s\\n' '{win}'\n")
+    if given == "uv":
+        args = [f"UV={uv}"]
+    elif given == "argument":
+        args = [f"PYTHON_EXECUTABLE={win}"]
+    else:
+        name = {"build": "JUST_BUILDIT_PYTHON"}.get(given, "PYTHON_EXECUTABLE")
+        env = {name: win}
+    flag = "$(firstword $(PY_CMAKE_FLAG))"
+    for expr, want in (
+        ("'$(PYTHON_EXECUTABLE)'", "D:/a/v/python.exe"),
+        ("'$(PY3)'", "D:/a/v/python.exe"),
+        (f"'{flag}'", "-DPython3_EXECUTABLE=D:/a/v/python.exe"),
+        ("'$$MEM_GUARD_PYTHON'", "D:/a/v/python.exe"),
+    ):
+        got = _ask(tmp_path, expr, *args, **_windows(tmp_path, **env))
+        assert _value(got) == want, (given, expr)
+
+
+@simulated
+def test_a_callers_windows_paths_reach_the_recipes_whole(
+    tmp_path: Path,
+) -> None:
+    win = _windows(tmp_path)
+    py = "PYTHON_EXECUTABLE=/fake/python"
+    for name in ("BUILD_DIR", "DIST_DIR", "WHEEL_DIR", "UV"):
+        expr = f"'$({name})'"
+        given = f"{name}=D:\\out\\b"
+        got = _value(_ask(tmp_path, expr, py, given, **win))
+        assert got == "D:/out/b", name
+    env = {**win, "BUILD_DIR": "D:\\out\\b"}
+    assert _value(_ask(tmp_path, "'$(BUILD_DIR)'", py, **env)) == "D:/out/b"
+
+
+@simulated
+def test_a_backslash_is_part_of_a_name_elsewhere(tmp_path: Path) -> None:
+    mine = "/a\\b/python"
+    r = _ask(tmp_path, "$(PYTHON_EXECUTABLE)", f"PYTHON_EXECUTABLE={mine}")
+    assert _value(r) == mine
+
+
+@simulated
+def test_the_uv_that_runs_make_is_found(tmp_path: Path) -> None:
+    """uv sets UV to its own path for what it runs, so `uv run make` on
+    Windows hands make a value with backslashes."""
+    _script(tmp_path / "posix" / "uv", "exit 0\n")
+    env = _windows(tmp_path, UV="D:\\u\\uv.exe")
+    py = "PYTHON_EXECUTABLE=/fake/python"
+    assert _value(_ask(tmp_path, "$(_PY_UV)", py, **env)) == "D:/u/uv.exe"
 
 
 # What vcvarsall changes, as the vendored msvc-env.sh writes it: the cases a

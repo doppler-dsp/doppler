@@ -366,6 +366,65 @@ test_many_shrinking_len (void)
   dp_fft_destroy (f);
 }
 
+/* Adjacent sequences, columns of a row-major grid, are gathered by a path of
+   their own (gather_adjacent_* in fft_core.c), which may change the cost and
+   not a byte.  Each column is held, as bytes,
+   to dp_fft_execute_*() on that column alone: n = 48 has no lane build, so
+   the two run one transform.  Every count to 18, past the gather width of
+   16, and every len, even and odd, reach each tail.  The samples start one
+   float off a 16-byte boundary, as a caller's may, and the rows are wider
+   than the batch: the columns beside it must stay as they were. */
+#define ADJ_N 48
+#define ADJ_C 23
+#define MANY_ADJACENT_DEFINE(SUF, T, SCALAR)                                  \
+  static int many_adjacent_##SUF (const T *grid)                              \
+  {                                                                           \
+    static SCALAR raw[2 * ADJ_N * ADJ_C + 1], res[2 * ADJ_N * ADJ_C + 1];     \
+    T            *in = (T *)(raw + 1), *out = (T *)(res + 1);                 \
+    T             col[ADJ_N], want[ADJ_N];                                    \
+    int           bad = 0;                                                    \
+    memcpy (in, grid, ADJ_N * ADJ_C * sizeof (T));                            \
+    dp_fft_state_t *f = dp_fft_create (ADJ_N, -1, 1);                         \
+    if (!f)                                                                   \
+      return 1;                                                               \
+    for (size_t count = 1; count <= 18; count++)                              \
+      for (size_t len = 1; len <= ADJ_N; len++)                               \
+        {                                                                     \
+          for (size_t i = 0; i < ADJ_N * ADJ_C; i++)                          \
+            out[i] = 7;                                                       \
+          bad += dp_fft_execute_many_##SUF (f, in, len, count, ADJ_C, 1,      \
+                                            NULL, out, ADJ_C, 1,              \
+                                            ADJ_N * count)                    \
+                 != ADJ_N * count;                                            \
+          for (size_t k = 0; k < ADJ_C; k++)                                  \
+            {                                                                 \
+              for (size_t j = 0; j < ADJ_N; j++)                              \
+                {                                                             \
+                  col[j]  = j < len ? in[j * ADJ_C + k] : 0;                  \
+                  want[j] = 7;                                                \
+                }                                                             \
+              if (k < count)                                                  \
+                dp_fft_execute_##SUF (f, col, ADJ_N, want, ADJ_N);            \
+              for (size_t b = 0; b < ADJ_N; b++)                              \
+                bad += memcmp (&want[b], &out[b * ADJ_C + k], sizeof (T))     \
+                       != 0;                                                  \
+            }                                                                 \
+        }                                                                     \
+    dp_fft_destroy (f);                                                       \
+    return bad;                                                               \
+  }
+MANY_ADJACENT_DEFINE (cf32, float _Complex, float)
+MANY_ADJACENT_DEFINE (cf64, double _Complex, double)
+
+static void
+test_many_adjacent (void)
+{
+  DP_CHECK_MSG (many_adjacent_cf32 (many_g32) == 0,
+                "cf32: adjacent columns are the bytes of each alone");
+  DP_CHECK_MSG (many_adjacent_cf64 (many_g64) == 0,
+                "cf64: adjacent columns are the bytes of each alone");
+}
+
 /* Refusals: nothing read, written or counted. */
 static void
 test_many_refusals (void)
@@ -1374,6 +1433,7 @@ main (void)
   test_many (1); /* one sequence a gather: the plain per-sequence path */
   test_many (DP_FFT_MANY_GATHER);
   test_many_shrinking_len ();
+  test_many_adjacent ();
   test_many_refusals ();
   DP_CHECK (test_many_lane_build () == 0);
   test_many_tile_fallback ();

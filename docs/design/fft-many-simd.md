@@ -62,8 +62,9 @@ What it says:
     neighbouring columns as one vector, would win that back. Measured, it
     does not: four lanes of pocketfft's passes lose to pffft one at a
     time by more than the transposition costs
-    ([Dispatch](#dispatch)), so the columns at a pffft length stay as
-    they were.
+    ([Dispatch](#dispatch)), so the columns at a pffft length still
+    go one transform at a time. The gather itself is faster since
+    ([Decisions](fft-many.md#decisions)).
 
 The scalar float column is the one number no committed bench prints: the
 vendored `pocketfft_c99.c` with `double` rewritten to `float` (`long double` twiddles kept), built outside the tree and timed on

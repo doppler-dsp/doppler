@@ -74,6 +74,37 @@ refusal costs speed and nothing else (the "degrade, never fail" rule of
 `dp_parallel.h`); `test_fft_core.c` refuses every request over 200 KB and
 checks the plan took a 4-wide gather and gave the 1-wide bytes.
 
+**Adjacent sequences are gathered two samples at a time.** When
+neighbouring sequences sit side by side (`in_dist == 1`, the columns of a
+row-major grid), the gather reads two rows at once and stores samples `j`
+and `j + 1` of a sequence together. In CF32 that is one 16-byte store, the
+width the transform reads back, where a store per sample was 8 bytes. It
+moves the same bytes, so every bin is unchanged; `test_many_adjacent` in
+`test_fft_core.c` holds each column to the bytes of that column
+transformed alone.
+
+It applies from 8 sequences in a gather, or at up to 256 samples. Outside
+that, 2 to 5 sequences of 1024 samples or more were up to about 10% slower
+on x86-64, so they keep the gather of one row at a time.
+
+`make bench-ab` on `bench_fft_core`'s rows, one thread, time against the
+gather it replaced:
+
+| row                   | aarch64 | x86-64 |
+| --------------------- | ------- | ------ |
+| `many_cols[16x16]`    | 0.88    | 0.92   |
+| `many_cols[64x32]`    | 0.86    | 0.91   |
+| `many_cols[256x4096]` | 0.84    | 0.99   |
+| `many_cols64[16x16]`  | 0.93    | 0.93   |
+| `many_cols64[n=4096]` | 0.71    | 0.82   |
+
+Two costs remain. A CF32 batch of 4 to 8 sequences of 4 to 12 points,
+which never uses this gather, takes 2 to 5 ns longer a call on aarch64: an
+8 x 8 CF32 `FFT2D` is 4% slower there and 2% on x86-64. And on x86-64 a
+loop that copies one column in and out still wins at 2 to 4 packed CF32
+columns, by up to about 45% at 2 columns of 16 to 128 points; what is left
+is in the copy out of the gather, which this does not change.
+
 **The weights are applied as each sample is gathered.** A separate pass
 over the gathered sequences cost 13% of the 256 x 4096 column call; folding the
 multiply into the gather costs 1% to 4% (`many_cols_weighted` against

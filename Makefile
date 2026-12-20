@@ -270,13 +270,15 @@ BENCH_GOALS := $(filter $(BENCH_GATED_GOALS),$(MAKECMDGOALS))
 # The interpreter for the UV_PYTHON question itself, asked before uv has been:
 # python3, except on a Windows where it does not run. There the name is absent
 # or the Microsoft Store's stub, which is on PATH and exits nonzero, and uv
-# brings one; --no-project, so the question creates no .venv. Only Windows
+# brings one; --no-project, so the question creates no .venv, and --no-config,
+# so a uv that is not at the pin answers too: winget installs the newest, and
+# reading pyproject.toml's required-version it would refuse. Only Windows
 # pays for the trial run. Everything below the probe uses PY3.
 _PY_UV := $(or $(UV),uv)
 _PY_BOOT := python3
 ifeq ($(OS),Windows_NT)
 ifneq ($(shell python3 -c "print(1)" 2>/dev/null),1)
-_PY_BOOT := $(_PY_UV) run --no-project python
+_PY_BOOT := $(_PY_UV) run --no-config --no-project python
 endif
 endif
 ifeq ($(origin UV_PYTHON),undefined)

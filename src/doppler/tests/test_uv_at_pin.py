@@ -171,7 +171,8 @@ def test_a_failed_fetch_says_so_and_names_no_directory(
     env["FETCH_FAILS"] = "1"
     r = _script(env)
     assert r.returncode != 0 and r.stdout == "", r.stdout
-    assert "offline" in r.stderr and PIN in r.stderr, r.stderr
+    assert "offline" in r.stderr, "uv's own reason is lost"
+    assert f"uv {PIN} could not be fetched" in r.stderr, r.stderr
     r = _make(tmp_path, env, goal="python-executable-check")
     assert r.returncode != 0
     assert REFUSAL in r.stdout + r.stderr, r.stdout + r.stderr

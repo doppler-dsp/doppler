@@ -1556,9 +1556,10 @@ msvc-env-check: ## (Windows) Fail when the MSVC environment could not be loaded
 	  echo "  [dev.winget]), or run make from a Developer PowerShell."; \
 	  exit 1; \
 	fi
-# compile_commands.json is build's first prerequisite, and stands for it:
-# it would otherwise be pointed at a tree that is then never configured.
-pyext package-c compile_commands.json: msvc-env-check
+# compile_commands.json is in the list too, because it is build's first
+# prerequisite where there is one: it would otherwise be pointed at a tree
+# that is then never configured.
+build pyext package-c compile_commands.json: msvc-env-check
 
 # What the build above runs on, seen from inside make: on Windows the
 # environment is loaded here and not in the caller's shell, whose PATH may

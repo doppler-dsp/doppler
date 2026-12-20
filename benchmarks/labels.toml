@@ -3009,6 +3009,42 @@ unit = "bin"
 definition = "The 128 columns of a 64 x 128 complex float window that slides a row at a time, the rows already transformed, by one dp_fft_execute_many_cf32 call on one worker; one bin per input sample. The pass such a window redoes at every step."
 samples = 1
 
+["c:fft::many_cols[16x16]"]
+name = "FFT of 16 columns of 16 points, complex float, one batched call"
+unit = "bin"
+definition = "The 16 columns of a packed 16 x 16 complex float grid transformed and written back as columns by one dp_fft_execute_many_cf32 call on one worker; one bin per input sample. Short columns, where copying each one in and out is a large share of its cost."
+samples = 1
+
+["c:fft::many_cols[32x32]"]
+name = "FFT of 32 columns of 32 points, complex float, one batched call"
+unit = "bin"
+definition = "The 32 columns of a packed 32 x 32 complex float grid transformed and written back as columns by one dp_fft_execute_many_cf32 call on one worker; one bin per input sample. Short columns, where copying each one in and out is a large share of its cost."
+samples = 1
+
+["c:fft::many_cols[64x32]"]
+name = "FFT of 32 columns of 64 points, complex float, one batched call"
+unit = "bin"
+definition = "The 32 columns of a packed 64 x 32 complex float grid transformed and written back as columns by one dp_fft_execute_many_cf32 call on one worker; one bin per input sample. Short columns, where copying each one in and out is a large share of its cost."
+samples = 1
+
+["c:fft::many_cols64[16x16]"]
+name = "FFT of 16 columns of 16 points, complex double, one batched call"
+unit = "bin"
+definition = "The 16 columns of a packed 16 x 16 complex double grid transformed and written back as columns by one dp_fft_execute_many_cf64 call on one worker; one bin per input sample. Short columns, where copying each one in and out is a large share of its cost."
+samples = 1
+
+["c:fft::many_cols64[32x32]"]
+name = "FFT of 32 columns of 32 points, complex double, one batched call"
+unit = "bin"
+definition = "The 32 columns of a packed 32 x 32 complex double grid transformed and written back as columns by one dp_fft_execute_many_cf64 call on one worker; one bin per input sample. Short columns, where copying each one in and out is a large share of its cost."
+samples = 1
+
+["c:fft::many_cols64[64x32]"]
+name = "FFT of 32 columns of 64 points, complex double, one batched call"
+unit = "bin"
+definition = "The 32 columns of a packed 64 x 32 complex double grid transformed and written back as columns by one dp_fft_execute_many_cf64 call on one worker; one bin per input sample. Short columns, where copying each one in and out is a large share of its cost."
+samples = 1
+
 ["c:fft2d::execute_cf32[64x128]"]
 name = "2-D FFT, complex float, 64 x 128"
 unit = "bin"

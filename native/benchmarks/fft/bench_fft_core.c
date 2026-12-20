@@ -126,6 +126,60 @@ bench_window (jm_bench_t *b)
   dp_fft_destroy (fy);
 }
 
+/* Short packed columns, where the copies in and out of the gather are a
+   large share of a column (#3788): the three shapes a plain
+   copy-transform-copy loop beat the batch on.  Each timing repeats the
+   call to last long enough to read. */
+static void
+bench_short_cols (jm_bench_t *b)
+{
+  static const size_t shape[][2] = { { 16, 16 }, { 32, 32 }, { 64, 32 } };
+  enum
+  {
+    N_SHAPE = 3,
+    MAX     = 64 * 32,
+    BINS    = 64 * MAX
+  };
+  static double t[N_SHAPE][2][MANY_IT];
+  static float _Complex x32[MAX], o32[MAX];
+  static double _Complex x64[MAX], o64[MAX];
+  dp_fft_state_t *f[N_SHAPE];
+  for (size_t i = 0; i < MAX; i++)
+    {
+      x32[i] = (float)(i % 97) - 48.0f + I * (float)(i % 89);
+      x64[i] = x32[i];
+    }
+  for (int s = 0; s < N_SHAPE; s++)
+    f[s] = dp_fft_create (shape[s][0], FFT_FORWARD, 1);
+  for (int r = 0; r < MANY_IT; r++)
+    for (int s = 0; s < N_SHAPE; s++)
+      {
+        const size_t    n = shape[s][0], c = shape[s][1], cells = n * c;
+        const ptrdiff_t row = (ptrdiff_t)c;
+        const uint64_t  t0  = jm_bench_now_ns ();
+        for (size_t q = 0; q < BINS / cells; q++)
+          dp_fft_execute_many_cf32 (f[s], x32, n, c, row, 1, NULL, o32, row, 1,
+                                    cells);
+        const uint64_t t1 = jm_bench_now_ns ();
+        for (size_t q = 0; q < BINS / cells; q++)
+          dp_fft_execute_many_cf64 (f[s], x64, n, c, row, 1, NULL, o64, row, 1,
+                                    cells);
+        t[s][0][r] = jm_bench_elapsed_sec (t0, t1);
+        t[s][1][r] = jm_bench_elapsed_sec (t1, jm_bench_now_ns ());
+      }
+  for (int s = 0; s < N_SHAPE; s++)
+    {
+      char name[48];
+      (void)snprintf (name, sizeof name, "many_cols[%zux%zu]", shape[s][0],
+                      shape[s][1]);
+      dp_bench_record (b, name, t[s][0], MANY_IT, BINS, "bin");
+      (void)snprintf (name, sizeof name, "many_cols64[%zux%zu]", shape[s][0],
+                      shape[s][1]);
+      dp_bench_record (b, name, t[s][1], MANY_IT, BINS, "bin");
+      dp_fft_destroy (f[s]);
+    }
+}
+
 /* ── one instance's workers ────────────────────────────────────────────
  * The batch split (dp_fft_create()): the same calls as bench_many's rows,
  * columns and refinement, on instances of 2, 4 and every core.  One
@@ -779,6 +833,7 @@ main (void)
   bench_many (&_bench);
   bench_lengths (&_bench);
   bench_window (&_bench);
+  bench_short_cols (&_bench);
   bench_threads (&_bench);
   jm_bench_write_json (&_bench, "fft");
   return 0;

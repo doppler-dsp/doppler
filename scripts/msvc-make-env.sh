@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/sh
 # msvc-make-env.sh -- the MSVC developer environment, as a makefile fragment.
 #
 #   sh scripts/msvc-make-env.sh scripts/msvc-env.sh x64 build/msvc-env.mk
@@ -12,8 +12,10 @@
 # the file $GITHUB_ENV names. That is the runner's interface and here it is a
 # temporary file, so finding Visual Studio has one implementation.
 #
-# Called as `sh`, not `bash`: System32 has a bash.exe, which is WSL's.
-set -euo pipefail
+# Called as `sh`, not `bash`: System32 has a bash.exe, which is WSL's. So
+# this file is POSIX sh, and its test runs it under any. ENV_SCRIPT is bash,
+# and runs only on Windows, where `sh` is Git's: bash under that name.
+set -eu
 
 env_script=$1 arch=$2 out=$3
 

@@ -60,19 +60,50 @@ git clone --branch v0.91.0 https://github.com/doppler-dsp/doppler && cd doppler
 
 The **C library** builds natively on Windows and its full C test suite
 passes, with either of clang's two drivers against the MSVC runtime:
+`clang-cl` (the MSVC-style one, which `make` uses) and `clang`. MSVC's own
+`cl.exe` **cannot** build doppler: it has no C99 `_Complex`, and the public
+complex header stops the build with an `#error` saying so.
 
-| Compiler                       | How to get it                                                                                    |
-| ------------------------------ | ------------------------------------------------------------------------------------------------ |
-| `clang-cl` (MSVC-style driver) | Visual Studio's *C++ Clang tools for Windows* component, or [LLVM](https://llvm.org) for Windows |
-| `clang` (GNU-style driver)     | the same install                                                                                 |
+From PowerShell, in the clone (`winget install Git.Git` first, if the box has
+no `git` to clone with), install what the build needs. This takes
+[`jbx`](https://just-buildit.github.io/) and then `bootstrap.toml`'s
+`[dev.winget]` list: GNU make, uv, Git, and the Visual Studio Build Tools
+with clang-cl, CMake, Ninja and the Windows SDK:
 
-Both also need CMake 3.16+, Ninja, and the Windows SDK (installed with Visual
-Studio's C++ workload). MSVC's own `cl.exe` **cannot** build doppler: it has
-no C99 `_Complex`, and `native/inc/doppler/dp_complex.h` stops the build with an
-`#error` saying so.
+```powershell
+irm https://just-buildit.github.io/get-jb.ps1 | iex
+jbx install-deps -Group dev
+```
 
-From a *Developer PowerShell for VS* (x64), which puts the SDK and linker on
-the path:
+Open a **new** PowerShell, so that it sees what was installed, and build the
+library and run the C tests:
+
+```powershell
+make test
+```
+
+It needs no *Developer PowerShell*: on Windows the Makefile picks clang-cl
+and Ninja, loads the MSVC environment, and runs its recipes with the shell
+that comes with Git. If one of them is missing it stops and names it. The
+build is x64, on Windows on Arm too.
+
+The Python extensions also need uv at the version doppler pins, and winget
+installs the newest. Install the pinned one:
+
+```powershell
+$UV_VERSION = make -s print-uv-version
+irm "https://astral.sh/uv/$UV_VERSION/install.ps1" | iex
+```
+
+Then, in a new PowerShell again:
+
+```powershell
+make pyext
+make test-python
+```
+
+Without `make`, use CMake from a *Developer PowerShell for VS* (x64), which
+puts the SDK and the linker on the path:
 
 ```powershell
 cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-cl
@@ -80,7 +111,7 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-This clang-cl build is `ci.yml`'s Windows job (`build-and-test-windows`),
+The `make` build is `ci.yml`'s Windows job (`build-and-test-windows`),
 which is **binding**, and it is what every release publishes as
 `doppler-<version>-windows-x86_64.zip` — see
 [Install the C library → Windows](c.md#windows) to use it without building.

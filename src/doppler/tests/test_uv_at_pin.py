@@ -45,8 +45,10 @@ REFUSAL = (
 # its own version as its interpreter. Like uv, it installs into UV_TOOL_DIR
 # (else the user's own tool directory), links the binary into
 # UV_TOOL_BIN_DIR, and leaves a tool whose receipt is there as it is, binary
-# and all, unless asked to --reinstall. WRONG_VERSION stands for a fetch that
-# yields another uv than the one asked for.
+# and all, unless asked to --reinstall. What it installs is hard-linked from
+# its cache (XDG_CACHE_HOME/uv), so damage to one is damage to both, unless
+# asked for --no-cache. WRONG_VERSION stands for a fetch that yields another
+# uv than the one asked for.
 OFF_PIN = f"""
 case "$*" in
 --version) echo "uv 99.0.0" ;;
@@ -61,14 +63,22 @@ case "$*" in
   *" --reinstall "*) ;;
   *) [ -e "$tools/uv/uv-receipt.toml" ] && exit 0 ;;
   esac
-  cat > "$tools/uv/bin/uv" <<UV
+  wheel=$XDG_CACHE_HOME/uv/uv-$v
+  case " $* " in
+  *" --no-cache "*) wheel=$tools/uv/fresh; rm -f "$wheel" ;;
+  esac
+  [ -e "$wheel" ] || {{
+    mkdir -p "${{wheel%/*}}"
+    cat > "$wheel" <<UV
 #!/bin/sh
 case "\\$1" in
 --version) echo "uv $v" ;;
 *) echo "/python/of/$v" ;;
 esac
 UV
-  chmod +x "$tools/uv/bin/uv"
+    chmod +x "$wheel"
+  }}
+  ln -f "$wheel" "$tools/uv/bin/uv"
   : > "$tools/uv/uv-receipt.toml"
   ln -sf "$tools/uv/bin/uv" "$UV_TOOL_BIN_DIR/uv" ;;
 *) echo '{REFUSAL}' >&2; exit 2 ;;
@@ -170,7 +180,8 @@ def _pinned(env: dict[str, str]) -> str:
 def test_a_damaged_cache_is_fetched_again(env: dict[str, str]) -> None:
     """An empty uv exits 0 and says nothing, so every recipe would pass.
 
-    The receipt is still there, so only --reinstall replaces it."""
+    The receipt is still there, so only --reinstall replaces it, and the
+    cache it was linked from is empty too, so only --no-cache mends it."""
     assert _script(env).stdout == f"{_pinned(env)}\n"
     with open(f"{_pinned(env)}/tool/uv/bin/uv", "w"):
         pass

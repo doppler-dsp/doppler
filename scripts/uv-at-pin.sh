@@ -64,9 +64,12 @@ if [ "$got" != "$pin" ]; then
     if command -v cygpath >/dev/null 2>&1; then to=$(cygpath -m "$dir"); fi
     UV_VERSION=$pin
     # --reinstall: --force alone keeps a tool whose receipt is satisfied, so
-    # a damaged one (an empty uv, say) would be kept as it is.
+    # a damaged one (an empty uv, say) would be kept as it is. --no-cache:
+    # uv hard-links what it installs from its cache, so the damage is in the
+    # cache too, and a reinstall from it puts the same empty file back.
     UV_TOOL_DIR=$to/tool UV_TOOL_BIN_DIR=$to \
-        uv tool install -q --force --reinstall "uv==$UV_VERSION" >&2 || {
+        uv tool install -q --force --reinstall --no-cache "uv==$UV_VERSION" \
+        >&2 || {
         echo "make: uv $pin could not be fetched (uv's reason is above)" >&2
         exit 1
     }

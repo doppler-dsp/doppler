@@ -506,12 +506,11 @@ jobs:
   # its toolchain from the runner image. So the table is read the way a user's
   # install reads it -- install-deps.ps1 from just-bashit, -DryRun -- and the
   # commands it would run must name the VS Build Tools with the clang-cl
-  # component, uv and Git. A dry run installs nothing: the real install is
-  # not covered here (#3694). just-bashit is pinned to a release tag, so a push
-  # to its main cannot turn this required job red.
-  #
-  # Then docs/install/source.md's steps from a plain PowerShell, the one place
-  # they run: winget's make and winget's uv, and no sh on PATH. Every other
+  # component, make, uv and Git. Then it is installed, and
+  # docs/install/source.md's steps run from a plain PowerShell, the one place
+  # they run (#3694): the table's make, a winget uv off the pin, and no sh on
+  # PATH. just-bashit is pinned to a release tag, so a push to its main
+  # cannot turn this required job red. Every other
   # Windows step here starts in Git Bash, where a native make finds sh by
   # itself, and that hid a Makefile whose $(shell) ran in cmd.exe.
   bootstrap-winget:
@@ -539,7 +538,7 @@ jobs:
         foreach ($want in 'Microsoft.VisualStudio.BuildTools',
                           'Microsoft.VisualStudio.Component.VC.Llvm.Clang',
                           'Microsoft.VisualStudio.Workload.VCTools',
-                          'astral-sh.uv', 'Git.Git') {
+                          'ezwinports.make', 'astral-sh.uv', 'Git.Git') {
           if (-not $out.Contains($want)) {
             Write-Output "::error::the dry run never names $want"
             exit 1
@@ -547,18 +546,27 @@ jobs:
         }
         exit 0
 
-    # A uv that is NOT the pin, at a named version so that the step does not
-    # change with winget's latest. The pin reaching it makes the next step
+    # A uv that is NOT the pin, at a named version so that the job does not
+    # change with winget's latest. It goes in first, so the table install
+    # below finds it and leaves it; the pin reaching it makes the last step
     # say so.
-    - name: winget's make and a uv off the pin
+    - name: a uv off the pin
       shell: pwsh
       run: |
-        $yes = '--exact', '--silent', '--accept-source-agreements',
-               '--accept-package-agreements', '--source', 'winget'
-        winget install ezwinports.make @yes
+        winget install astral-sh.uv --version 0.13.13 --exact --silent `
+          --accept-source-agreements --accept-package-agreements `
+          --source winget
         if ($LASTEXITCODE -ne 0) { exit 1 }
-        winget install astral-sh.uv --version 0.13.13 @yes
-        if ($LASTEXITCODE -ne 0) { exit 1 }
+
+    # The table itself, as a user's `jbx install-deps -Group dev` runs it:
+    # this is what brings make. The runner image already carries Visual
+    # Studio and Git, so for those the install only finds them.
+    - name: install-deps.ps1 installs [dev.winget]
+      shell: pwsh
+      run: |
+        pwsh -NoProfile -File just-bashit/src/just_bashit/install-deps.ps1 `
+          -File bootstrap.toml -Group dev -Yes
+        exit $LASTEXITCODE
 
     # PATH is what a new PowerShell would get, less every directory that holds
     # an sh, and the runner's own make: what a provisioned box has.

@@ -193,16 +193,14 @@ packages = [
 # workloads, so vs_requires names what the build needs and install-deps probes
 # for exactly that (vswhere), adding it when absent: the MSVC libraries +
 # Windows SDK + CMake/Ninja (VCTools) and clang-cl (VC.Llvm.Clang). uv brings
-# Python; Git is git.
-#
-# DEVIATION from the rule above: this table does NOT provision what
-# build-and-test-windows runs. That job runs `make` under bash with
-# CMAKE_ARGS="-G Ninja -DCMAKE_C_COMPILER=clang-cl" and a vcpkg checkout;
-# none of make, bash on PATH or vcpkg is provisioned here. The by-hand build
-# is `cmake -B build -G Ninja` (docs/install/source.md). Building from a
-# winget-provisioned box is untested: #3694.
+# Python. Git brings the sh.exe the recipes run in, which the Makefile finds
+# itself. ezwinports.make is GNU make 4.4.1; GnuWin32.Make is 3.81, which
+# does not export the Makefile's PATH to $(shell). ci.yml's bootstrap-winget
+# installs this table and runs `make test` with it (#3694). Not here: the
+# vcpkg checkout that `make vcpkg-smoke` needs.
 [dev.winget]
 packages = [
+    "ezwinports.make",
     "Microsoft.VisualStudio.BuildTools",
     "astral-sh.uv",
     "Git.Git",

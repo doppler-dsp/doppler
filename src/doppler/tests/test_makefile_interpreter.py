@@ -429,6 +429,9 @@ def _compile(
         "UV_PYTHON_ARCH",
     )
     base["VCPKG_ROOT"] = "/mine"
+    # Not uv's: told x86_64 for Windows, it fetches a Python that an ARM box
+    # running this simulation cannot run.
+    base["PYTHON_EXECUTABLE"] = "/fake/python"
     cmd = ["make", "-s", "-C", str(REPO), "-f", "Makefile"]
     r = subprocess.run(
         [

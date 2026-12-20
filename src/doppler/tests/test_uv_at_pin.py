@@ -204,6 +204,13 @@ def test_a_caller_naming_a_uv_and_a_goal_about_it_fetch_nothing(
     uv = f"UV={env['STUBS']}/uv".replace(" ", "\\ ")
     r = _make(tmp_path, env, uv)
     assert "uv 99.0.0" in r.stdout, r.stdout + r.stderr
+    # Windows respells the caller's value, and it must still count as theirs.
+    mine = tmp_path / "mine" / "uv"
+    _exe(mine, OFF_PIN)
+    win = {"OS": "Windows_NT", "STD_SHELL": "/bin/sh"}
+    win |= {"VSCMD_ARG_TGT_ARCH": "x64", "PYTHON_EXECUTABLE": "/fake/python"}
+    r = _make(tmp_path, {**env, **win}, f"UV={mine}", goal="named")
+    assert r.stdout == f"{mine}\n", r.stdout + r.stderr
     for goal in ("print-uv-version", "bench-pin-check", "help"):
         _make(tmp_path, env, goal=goal)
     assert _fetches(env) == 0

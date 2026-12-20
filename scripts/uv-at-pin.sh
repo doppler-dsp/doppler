@@ -15,8 +15,12 @@
 #
 # The question is put to uv itself, not answered by parsing the pin a second
 # time: `uv cache dir` reads the project settings and does nothing else (5 ms),
-# and only uv's refusal over the version leads to a fetch. The fetch is
-# install-uv-pin.sh, the one implementation of it.
+# and only uv's refusal over the version leads to a fetch.
+#
+# The fetch is the installed uv's own: `uv tool install` reads no project
+# settings, so it is not refused, and it needs nothing else on the box.
+# install-uv-pin.sh is for a box with no uv to ask; it runs astral's
+# installer, which needs `unzip` on Windows, and Git for Windows has none.
 #
 # <python> runs check_uv_pin.py, which reads the pin; it may be several words.
 # <PATH separator> `;` says a native Windows make reads the answer, so it is
@@ -51,7 +55,14 @@ version_of() { "$1" --version 2>/dev/null | awk '{print $2}'; }
 if [ "$(version_of "$dir/uv")" != "$pin" ]; then
     echo "make: doppler needs uv $pin, and the uv on PATH is" \
         "$(version_of uv). Fetching $pin into $dir; yours stays as it is." >&2
-    UV_VERSION=$pin UV_BIN_ONLY=1 sh scripts/install-uv-pin.sh "$dir" >&2
+    to=$dir
+    if command -v cygpath >/dev/null 2>&1; then to=$(cygpath -m "$dir"); fi
+    UV_VERSION=$pin
+    UV_TOOL_DIR=$to/tool UV_TOOL_BIN_DIR=$to \
+        uv tool install -q --force "uv==$UV_VERSION" >&2 || {
+        echo "make: uv $pin could not be fetched (uv's reason is above)" >&2
+        exit 1
+    }
 fi
 
 if [ "$separator" = ";" ]; then dir=$(cygpath -m "$dir"); fi

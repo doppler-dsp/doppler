@@ -283,6 +283,12 @@ _PY_BOOT := python3
 ifeq ($(OS),Windows_NT)
 ifneq ($(shell python3 -c "print(1)" 2>/dev/null),1)
 _PY_BOOT := $(_PY_UV) run --no-config --no-project python
+# Stop here: `command -v python3` below would take the stub for a Python.
+ifeq ($(or $(JUST_BUILDIT_PYTHON),$(PYTHON_EXECUTABLE),\
+    $(shell command -v $(_PY_UV) 2>/dev/null)),)
+$(error no uv found, and no Python that runs: the scripts need the Python \
+    uv brings (winget install astral-sh.uv))
+endif
 endif
 endif
 ifeq ($(origin UV_PYTHON),undefined)

@@ -147,6 +147,26 @@ def test_the_store_stub_sends_the_first_question_to_uv(
 
 
 @simulated
+def test_the_store_stub_and_no_uv_stop_with_one_line(tmp_path: Path) -> None:
+    """Failing case: the stub is taken for PYTHON_EXECUTABLE, and the first
+    script dies with "Python was not found"."""
+    _script(tmp_path / "stub" / "python3", "exit 49\n")
+    env = {
+        "OS": "Windows_NT",
+        "STD_SHELL": "/bin/sh",
+        "VSCMD_ARG_TGT_ARCH": "x64",
+        "PATH": f"{tmp_path}/stub:{os.environ['PATH']}",
+    }
+    uv = f"UV={tmp_path / 'no-such-uv'}"
+    r = _ask(tmp_path, "$(PY3)", uv, **env)
+    assert r.returncode != 0, r.stdout
+    assert len(r.stderr.strip().splitlines()) == 1, r.stderr
+    assert "no uv found" in r.stderr and "astral-sh.uv" in r.stderr, r.stderr
+    r = _ask(tmp_path, "$(PY3)", uv, "PYTHON_EXECUTABLE=/my/python", **env)
+    assert _value(r) == "/my/python", "a named interpreter needs no uv"
+
+
+@simulated
 def test_a_newer_uv_still_runs_the_scripts(tmp_path: Path) -> None:
     """winget installs the newest uv, which refuses doppler's pin wherever
     it reads pyproject.toml; scripts that need no project must still run."""

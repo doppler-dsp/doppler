@@ -160,6 +160,12 @@ def _locate(site: Site) -> tuple[list[str], int, re.Match[str]]:
     if not path.is_file():
         raise SiteError(f"{site.path}: no such file")
     lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+    idx, match = _locate_in(site, lines)
+    return lines, idx, match
+
+
+def _locate_in(site: Site, lines: list[str]) -> tuple[int, re.Match[str]]:
+    """`_locate`'s search over given lines: the one site line, or raise."""
     lo, hi = _window(lines, site)
     rx = re.compile(site.pattern)
     hits = [(i, m) for i in range(lo, hi) if (m := rx.match(lines[i]))]
@@ -170,7 +176,41 @@ def _locate(site: Site) -> tuple[list[str], int, re.Match[str]]:
         rows = ", ".join(str(i + 1) for i, _ in hits)
         raise SiteError(f"{where}: {site.pattern!r} matches lines {rows}")
     ((idx, match),) = hits
-    return lines, idx, match
+    return idx, match
+
+
+#: What `mask_version` writes in place of a version literal.
+VERSION_MASK = "<version>"
+
+
+def mask_version(path: str, text: str) -> str:
+    """*text*, a revision of the file at *path*, with every site's version
+    literal on that file replaced by `VERSION_MASK`.
+
+    The site lines are found exactly as `read` and `write` find them --
+    the site's own pattern, scoped to its table, on the unstripped line,
+    and exactly one match -- so two revisions of a site file that differ
+    only by a version bump mask to the same text. A path that is no site
+    is returned unchanged, and so is a revision where a site's line cannot
+    be found: comparing it unmasked counts the bump as a change, which is
+    the safe answer (#3813).
+
+    >>> mask_version("CMakeLists.txt", "project(doppler VERSION 1.2.3 X)\n")
+    'project(doppler VERSION <version> X)\n'
+    >>> mask_version("README.md", "version 1.2.3\n")
+    'version 1.2.3\n'
+    """
+    lines = text.splitlines(keepends=True)
+    for site in SITES:
+        if site.path != path:
+            continue
+        try:
+            idx, match = _locate_in(site, lines)
+        except SiteError:
+            return text
+        s, e = match.span(1)
+        lines[idx] = lines[idx][:s] + VERSION_MASK + lines[idx][e:]
+    return "".join(lines)
 
 
 def read(label: str) -> str:

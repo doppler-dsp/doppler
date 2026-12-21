@@ -30,6 +30,7 @@ disagree with the first.
 from __future__ import annotations
 
 import argparse
+import difflib
 import json
 import pathlib
 import re
@@ -40,6 +41,11 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 # The one reader of which PNG a gallery script writes; `make gallery` moves
 # exactly what it derives, so this gate asks about exactly those files.
 from check_gallery_scripts import plots
+
+# The one declaration of every line that states the release version, which
+# `make bump-version` rewrites; read here so a release commit's own bump is
+# recognised by the same pattern that wrote it (#3813).
+from version_sites import mask_version
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
@@ -53,8 +59,9 @@ PERF_PATHS = ("native/src", "native/inc")
 #: The files whose movement makes a threads measurement stale: the surface the
 #: rod exercises (the pool and its public wait-and-wake helpers) and whatever
 #: sets the flags it is built with. The root CMakeLists.txt is named because it
-#: sets the global flags the validation build inherits; the comment-only filter
-#: keeps a prose edit to it from counting.
+#: sets the global flags the validation build inherits; ``code_changed`` keeps
+#: a prose edit to it, and the release commit's own version bump, from
+#: counting.
 THREADS_PATHS = (
     "native/inc/doppler/dp_parallel.h",
     "native/inc/doppler/dp_thread.h",
@@ -174,21 +181,45 @@ def _is_comment(path: str, line: str) -> bool:
     return False
 
 
+def _text_at(rev: str, path: str, cwd: pathlib.Path) -> str:
+    """*path* as of *rev*, or "" where it does not exist there."""
+    r = subprocess.run(
+        ["git", "show", f"{rev}:{path}"],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return r.stdout if r.returncode == 0 else ""
+
+
 def code_changed(path: str, ref: str, cwd: pathlib.Path) -> bool:
-    """Did *path* change anything but comments and blank lines since *ref*?
+    """Did *path* change anything but comments, blank lines and the version?
 
     v0.51.1's tag was refused for two CMakeLists.txt files whose only edit
     was a rewritten comment -- a 66-minute benchmark run demanded for prose.
     A path is still the first filter (a CMake flag can move performance);
     this only lets a diff that provably cannot through.
+
+    The release version is the other such edit. ``make release-pr`` bumps
+    ``project(doppler VERSION …)`` in the root CMakeLists.txt, a threads
+    path, so the release commit itself made every threads record stale at
+    the tag, whatever was measured (#3813). Both revisions are compared
+    after ``version_sites.mask_version``, which finds each version site's
+    line the way ``make bump-version`` does (its pattern, its table, exactly
+    one line) and masks only the literal. Any other difference, on that
+    line or elsewhere, is still a change.
     """
-    out = _git("diff", "-U0", f"{ref}..HEAD", "--", path, cwd=cwd)
-    for raw in out.splitlines():
-        if raw[:1] not in ("+", "-") or raw.startswith(("+++", "---")):
+    before = mask_version(path, _text_at(ref, path, cwd)).splitlines()
+    after = mask_version(path, _text_at("HEAD", path, cwd)).splitlines()
+    sm = difflib.SequenceMatcher(a=before, b=after, autojunk=False)
+    for op, i1, i2, j1, j2 in sm.get_opcodes():
+        if op == "equal":
             continue
-        line = raw[1:].strip()
-        if line and not _is_comment(path, line):
-            return True
+        for raw in before[i1:i2] + after[j1:j2]:
+            line = raw.strip()
+            if line and not _is_comment(path, line):
+                return True
     return False
 
 

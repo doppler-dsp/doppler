@@ -5111,7 +5111,10 @@ tag-release: release-freshness-check
 # which it can still be acted on -- so a merged, green release commit goes
 # through `make ship` without a surprise at the one irreversible step:
 #
-# - freshness FIRST, before a branch exists (it refused v0.51.1 at the tag);
+# - freshness FIRST, before a branch exists (it refused v0.51.1 at the tag),
+#   and AGAIN on the release commit, before the push: the check reads
+#   HEAD, and only the commit carries the bump, so the first answer is about
+#   main and the second is the one `make ship` will get (#3813);
 # - the projected size and entry-length check BEFORE assembly: it reads
 #   [Unreleased] and the fragments, which assembly empties -- run after it,
 #   as it used to be, it measured nothing ("0 entries" for v0.52.0, #1400);
@@ -5130,6 +5133,7 @@ endif
 	@$(MAKE) changelog-assembled-check
 	@$(MAKE) release-notes-body-check VERSION=$(VERSION)
 	git commit -a -m "chore: release v$(VERSION)" -m "No-issue:"
+	@$(MAKE) release-freshness-check VERSION=$(VERSION)
 	git push -u origin HEAD
 	gh pr create --fill
 	@echo ""

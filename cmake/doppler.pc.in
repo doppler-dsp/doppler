@@ -5,7 +5,7 @@
 #    so pkg-config recognises -I/usr/include and the system -L as system
 #    directories and drops them (doppler#1547); the packages register the
 #    library with ldconfig.
-#  * anything else (the release tarball, `jbx get-doppler`, ~/.local):
+#  * anything else (the release tarball, `jrx get-doppler`, ~/.local):
 #    RELOCATABLE. The prefix is derived from this file's own location
 #    (<prefix>/<libdir>/pkgconfig/doppler.pc), so an extracted tree works
 #    wherever it lands -- not only the build-time CMAKE_INSTALL_PREFIX. The hop

@@ -44,6 +44,12 @@ do
 done
 
 if [ -z "$DATETIME_SH" ]; then
+    # The old name would otherwise be ignored without a word, and the skip
+    # below would read as "no checkout" to someone who has set one.
+    if [ -n "${JUST_BASHIT:-}" ] && [ -z "${JUST_RUNIT:-}" ]; then
+        echo "check_isotime_parity: JUST_BASHIT is set, but it is now JUST_RUNIT:" >&2
+        echo "  just-bashit became just-runit, and only a just-runit checkout is read." >&2
+    fi
     if [ "$REQUIRE" = 1 ]; then
         die "just-runit not found and --require was given (set JUST_RUNIT)"
     fi

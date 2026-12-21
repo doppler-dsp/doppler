@@ -2841,8 +2841,8 @@ install-docs-deps: ## Install the docs system deps (bootstrap.toml `docs` group)
 	    || { echo "install-docs-deps: the docs group did not provide every tool"; exit 1; }
 
 # ── Provisioning with a deadline (doppler#879) ───────────────────────────────
-# Both targets above reach the network three times — the jbx bootstrap curl,
-# then jbx's own apt/brew — and none of those calls carries a timeout. So a
+# Both targets above reach the network three times — the jrx bootstrap curl,
+# then jrx's own apt/brew — and none of those calls carries a timeout. So a
 # stalled mirror does not fail provisioning, it HANGS it, until GitHub's
 # 360-minute job limit, reporting `pending` the whole way where a reader
 # cannot tell it from slow CI. Measured 2026-08-19: one commit hung 3h45m and
@@ -2911,7 +2911,7 @@ DEPS_TRIES    ?= 3
 # own retry RESUMES rather than restarting, with no dpkg lock left behind,
 # which is exactly what the outer retry cannot do (see with-deadline.sh).
 #
-# Written as a config drop-in because `jbx install-deps` invokes apt-get
+# Written as a config drop-in because `jrx install-deps` invokes apt-get
 # itself and takes no pass-through options. Linux only: `sudo`/apt may not
 # exist (macOS runners use brew), so the whole thing is best-effort and never
 # fails provisioning by itself.
@@ -2949,7 +2949,7 @@ DEPS_TRIES    ?= 3
 #
 # APT::Update::Error-Mode=any is `apt-get update --error-on=any` as a config
 # key (apt 2.8.3 apt-private/private-cmndline.cc:213), so one declaration
-# reaches every update, including the ones `jbx install-deps` runs from the
+# reaches every update, including the ones `jrx install-deps` runs from the
 # host drop-in: a failed index fetch fails the update, not the install after.
 #
 # buster (Dockerfile.glibc228) runs apt 1.8, which predates all of this:

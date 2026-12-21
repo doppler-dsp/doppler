@@ -406,7 +406,7 @@ jobs:
             -w /project \
             quay.io/pypa/manylinux_2_28_${{ matrix.arch.tag }} \
             bash -euxs <<'IN_CONTAINER'
-              # Container-context dep install (2 packages); a jbx/bootstrap.toml
+              # Container-context dep install (2 packages); a jrx/bootstrap.toml
               # bootstrap here would add a CDN dependency to the C build for no
               # gain. make itself ships in the manylinux image.
               dnf install -y make cmake pkg-config tar gzip rpm-build

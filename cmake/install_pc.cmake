@@ -13,7 +13,7 @@
 #       own location leaks `-I/usr/include` and a system `-L` onto every
 #       consumer's command line (doppler#1547).
 #
-#   anything else (the release tarball, `jbx get-doppler`, ~/.local, vcpkg)
+#   anything else (the release tarball, `jrx get-doppler`, ~/.local, vcpkg)
 #       relocatable: derived from this file's own location, so the tree works
 #       wherever it is extracted -- plain `tar xf`, no --define-prefix.
 #

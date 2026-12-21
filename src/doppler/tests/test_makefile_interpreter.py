@@ -144,12 +144,24 @@ def test_a_refusing_uv_leaves_scripts_on_python3(tmp_path: Path) -> None:
     assert _value(_ask(tmp_path, "$(PY3)", f"UV={uv}")) == "python3"
 
 
+# What a python3 on PATH that is not a Python can do: the Store stub's own
+# line and exit (9009, which sh truncates), fail silently, or exit 0 having
+# printed nothing. Only `print(1)` answered with 1 makes python3 trusted.
+_STUBS = {
+    "store": "echo 'Python was not found; run without arguments to install"
+    " from the Microsoft Store' >&2\nexit 9009\n",
+    "fails": "exit 49\n",
+    "silent": "exit 0\n",
+}
+
+
 @simulated
+@pytest.mark.parametrize("stub", sorted(_STUBS))
 def test_the_store_stub_sends_the_first_question_to_uv(
-    tmp_path: Path,
+    tmp_path: Path, stub: str
 ) -> None:
-    """The stub is on PATH and exits nonzero, so `command -v` finds it."""
-    _script(tmp_path / "stub" / "python3", "exit 49\n")
+    """The stub is on PATH, so `command -v` finds it, but it does not run."""
+    _script(tmp_path / "stub" / "python3", _STUBS[stub])
     uv = _script(
         tmp_path / "uv", f'echo "$@" >> {tmp_path}/asked\necho 3.12\n'
     )

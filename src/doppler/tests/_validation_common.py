@@ -564,6 +564,12 @@ class Report:
     write : bool
         False when the report is being built purely to check its limits,
         which suppresses every file the run would otherwise emit.
+    emitted : str or None
+        What `emit()` did with ``results.md``: ``"wrote"`` when the file's
+        bytes changed, ``"unchanged"`` when the render matched them, and
+        None when `emit()` was never reached -- a `build()` that returned
+        early, or a measurement-only run. `cli` reports from this rather
+        than assuming the write happened (#3799).
     head : list of str
         Front matter — the executive summary. Written LAST, because its
         status line counts limits and findings that do not exist until
@@ -579,6 +585,7 @@ class Report:
     evidence: dict[int, tuple[str, str, str]] = field(default_factory=dict)
     write: bool = True
     head: list[str] = field(default_factory=list)
+    emitted: str | None = None
 
     # ── markdown ─────────────────────────────────────────────────────
     def md(self, text: str = "") -> None:
@@ -1070,9 +1077,23 @@ class Report:
         return REF_RE.sub(lambda m: self.keys[m.group(1)], text)
 
     def emit(self, path: Path) -> None:
-        """Write the report, unless this run is measurement-only."""
+        """Write the report, unless this run is measurement-only.
+
+        Records in `emitted` whether the bytes changed, so the caller can
+        say what happened to the file instead of assuming it was written.
+
+        Bytes, not text, on both sides: the render is encoded as UTF-8 with
+        LF line ends, and those exact bytes are what is compared with the
+        file and what is written. A text read would fold a CRLF file onto
+        LF and call it "unchanged" while a text write put CRLF back on
+        Windows, and a strict decode would raise on a file left in another
+        encoding instead of replacing it.
+        """
         if self.write:
-            path.write_text(self.render())
+            data = self.render().encode("utf-8")
+            old = path.read_bytes() if path.exists() else None
+            path.write_bytes(data)
+            self.emitted = "unchanged" if old == data else "wrote"
 
     @contextmanager
     def capture(
@@ -1354,7 +1375,10 @@ def cli(build, here: Path) -> int:
         Process exit status, answering ONE question per mode. Under
         `--check` it is staleness alone: 0 when `results.md` matches a
         fresh run, `EXIT_STALE` when it does not. Without `--check` it is
-        the limits: 0 when they all hold, 1 when any fails.
+        the limits and the write: 0 when they all hold and `results.md`
+        was written, 1 when any fails or `build()` returned before writing
+        it (`Report.emitted` is None), because the committed report is then
+        not what this code renders.
 
         `--check` never returns 1, so a 1 from a validator means the
         process died before deciding -- see `EXIT_STALE`.
@@ -1438,7 +1462,21 @@ def cli(build, here: Path) -> int:
         f"{npass}/{len(report.limits)} limits held"
     )
     if not check:
-        print(f"  wrote {out}")
+        # Said from what emit() recorded, never assumed: a build() that
+        # returns before emit() (the matrix DFT's on a red sweep-coverage
+        # limit) used to print "wrote" over a file it never touched (#3799).
+        if report.emitted is None:
+            why = (
+                f"{len(failed)} limit(s) failing, first: {failed[0]}"
+                if failed
+                else "no limit failed, so build() refused for another reason"
+            )
+            print(f"  did NOT write {out}: build() returned before emit()")
+            print(f"    ({why})")
+        elif report.emitted == "unchanged":
+            print(f"  unchanged: {out} (the render matches it)")
+        else:
+            print(f"  wrote {out}")
     if check and failed:
         print(
             f"  ({len(failed)} limit(s) failing — that is "
@@ -1447,4 +1485,4 @@ def cli(build, here: Path) -> int:
     print(f"{'━' * 70}")
     if check:
         return 0  # staleness was decided above; limits are pytest's
-    return 1 if failed else 0
+    return 1 if failed or report.emitted is None else 0

@@ -627,8 +627,8 @@ jobs:
         if ($LASTEXITCODE -ne 0) { exit 1 }
         make pyext
         if ($LASTEXITCODE -ne 0) { exit 1 }
-        $base = (Select-String .venv/pyvenv.cfg '^home\s*=\s*(.+)$'
-          ).Matches[0].Groups[1].Value.Trim()
+        $base = (Select-String -Path .venv/pyvenv.cfg `
+          -Pattern '^home\s*=\s*(.+)$').Matches[0].Groups[1].Value.Trim()
         $managed = (uv --no-config python dir).Trim()
         Write-Output "make's venv is on $base; uv's Pythons are in $managed"
         if (-not $base.StartsWith($managed,

@@ -81,10 +81,13 @@ extern "C"
      *  built; 1 means every call runs on the caller. */
     int threads;
     /** Internal, not part of the API: 1 when the last accepted
-     *  dp_fft_execute_many_cf32() / _cf64() call ran its sequences one
-     *  at a time (many_alone), else 0.  Like @c last_shares, it exists
-     *  for the test that pins the decision and for diagnosis.  It fills
-     *  the padding after @c threads, so no field moves (#3788). */
+     *  dp_fft_execute_many_cf32() / _cf64() call decided to run its
+     *  sequences one at a time (many_alone), else 0, an empty batch
+     *  included.  It records the decision, not how the call then ran;
+     *  that one at a time is a batch of one per column is held by the
+     *  bytes and the bench rows.  Like @c last_shares, it exists for the
+     *  test that pins the decision and for diagnosis.  It fills the
+     *  padding after @c threads, so no field moves (#3788). */
     int last_alone;
     /** Internal: the persistent helpers (dp_parallel.h); NULL when
      *  @c threads is 1. */

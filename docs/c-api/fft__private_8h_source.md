@@ -17,6 +17,12 @@
 
 #define DP_FFT_MANY_GATHER 16
 
+#if defined(__x86_64__) || defined(_M_X64)
+#define DP_FFT_MANY_ALONE 3
+#else
+#define DP_FFT_MANY_ALONE 0
+#endif
+
 #define DP_FFT_MANY_LANES 4
 
 static inline int

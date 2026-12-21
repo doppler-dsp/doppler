@@ -418,6 +418,51 @@ test_many_shrinking_len (void)
 MANY_ADJACENT_DEFINE (cf32, float _Complex, float)
 MANY_ADJACENT_DEFINE (cf64, double _Complex, double)
 
+/* A few packed columns (in_stride equal to the count) run one at a time
+ * up to the plan's many_alone (DP_FFT_MANY_ALONE): every column at counts
+ * 1 to 8, at every input length, is the bytes of that column alone, with
+ * many_alone at the shipped value, at 3 and at 8, so both sides of the
+ * boundary are held on every target, aarch64's 0 included.  One float off
+ * alignment, as test_many_adjacent's grid is. */
+#define MANY_PACKED_DEFINE(SUF, T, SCALAR)                                    \
+  static int many_packed_##SUF (const T *grid)                                \
+  {                                                                           \
+    static SCALAR       raw[2 * ADJ_N * 8 + 1], res[2 * ADJ_N * 8 + 1];       \
+    T                  *in = (T *)(raw + 1), *out = (T *)(res + 1);           \
+    T                   col[ADJ_N], want[ADJ_N];                              \
+    static const size_t alone[] = { DP_FFT_MANY_ALONE, 3, 8 };                \
+    int                 bad     = 0;                                          \
+    memcpy (in, grid, ADJ_N * 8 * sizeof (T));                                \
+    dp_fft_state_t *f = dp_fft_create (ADJ_N, -1, 1);                         \
+    if (!f)                                                                   \
+      return 1;                                                               \
+    for (size_t a = 0; a < 3; a++)                                            \
+      for (size_t count = 1; count <= 8; count++)                             \
+        for (size_t len = 1; len <= ADJ_N; len++)                             \
+          {                                                                   \
+            f->many_alone = alone[a];                                         \
+            for (size_t i = 0; i < ADJ_N * count; i++)                        \
+              out[i] = 7;                                                     \
+            bad += dp_fft_execute_many_##SUF (                                \
+                       f, in, len, count, (ptrdiff_t)count, 1, NULL, out,     \
+                       (ptrdiff_t)count, 1, ADJ_N * count)                    \
+                   != ADJ_N * count;                                          \
+            for (size_t k = 0; k < count; k++)                                \
+              {                                                               \
+                for (size_t j = 0; j < ADJ_N; j++)                            \
+                  col[j] = j < len ? in[j * count + k] : 0;                   \
+                dp_fft_execute_##SUF (f, col, ADJ_N, want, ADJ_N);            \
+                for (size_t b = 0; b < ADJ_N; b++)                            \
+                  bad += memcmp (&want[b], &out[b * count + k], sizeof (T))   \
+                         != 0;                                                \
+              }                                                               \
+          }                                                                   \
+    dp_fft_destroy (f);                                                       \
+    return bad;                                                               \
+  }
+MANY_PACKED_DEFINE (cf32, float _Complex, float)
+MANY_PACKED_DEFINE (cf64, double _Complex, double)
+
 static void
 test_many_adjacent (void)
 {
@@ -432,6 +477,79 @@ test_many_adjacent (void)
                 "cf32: one wide, each column is the bytes of it alone");
   DP_CHECK_MSG (many_adjacent_cf64 (many_g64, 1) == 0,
                 "cf64: one wide, each column is the bytes of it alone");
+  DP_CHECK_MSG (many_packed_cf32 (many_g32) == 0,
+                "cf32: packed columns, either side of many_alone, are the "
+                "bytes of each alone");
+  DP_CHECK_MSG (many_packed_cf64 (many_g64) == 0,
+                "cf64: packed columns are the bytes of each alone");
+}
+
+/* Did a call run its sequences one at a time (last_alone)?  len is below
+ * n, so no call here is a contiguous sequence transformed in place. */
+#define ALONE_RAN_DEFINE(SUF, T)                                              \
+  static int alone_ran_##SUF (int nthreads, size_t alone, size_t count,       \
+                              ptrdiff_t stride, size_t *shares)               \
+  {                                                                           \
+    enum                                                                      \
+    {                                                                         \
+      N = 64                                                                  \
+    };                                                                        \
+    static T        g[N * 16], o[N * 16];                                     \
+    dp_fft_state_t *f = dp_fft_create (N, -1, nthreads);                      \
+    DP_REQUIRE (f != NULL);                                                   \
+    if (alone != SIZE_MAX)                                                    \
+      f->many_alone = alone;                                                  \
+    DP_REQUIRE (dp_fft_execute_many_##SUF (f, g, N / 2, count, stride, 1,     \
+                                           NULL, o, stride, 1, N * 16)        \
+                == N * count);                                                \
+    const int ran = f->last_alone;                                            \
+    if (shares)                                                               \
+      *shares = f->last_shares;                                               \
+    dp_fft_destroy (f);                                                       \
+    return ran;                                                               \
+  }
+ALONE_RAN_DEFINE (cf32, float _Complex)
+ALONE_RAN_DEFINE (cf64, double _Complex)
+
+/* Which batches run one at a time.  The shipped value first (SIZE_MAX
+ * leaves the plan's many_alone as dp_fft_create() set it): on x86-64, 3
+ * packed CF32 columns run one at a time and 4 gather; anywhere else, even
+ * 2 gather.  Then many_alone forced to 3 on every target, so the rule is
+ * held where the shipped value is 0: the count, the stride (a row exactly
+ * the count wide) and CF32 only.  A batch that runs one at a time is one
+ * share on a plan with workers, decided on the whole batch: at the
+ * shipped values that is every batch under four sequences, which never
+ * split, so it is held with many_alone forced to 8, where the same 8
+ * columns gathered split in two. */
+static void
+test_many_alone_decision (void)
+{
+  size_t sh = 0;
+#if defined(__x86_64__) || defined(_M_X64)
+  DP_CHECK_MSG (alone_ran_cf32 (1, SIZE_MAX, 3, 3, NULL),
+                "x86-64: 3 packed CF32 columns run one at a time");
+  DP_CHECK_MSG (!alone_ran_cf32 (1, SIZE_MAX, 4, 4, NULL),
+                "x86-64: 4 packed CF32 columns gather");
+#else
+  DP_CHECK_MSG (!alone_ran_cf32 (1, SIZE_MAX, 2, 2, NULL),
+                "not x86-64: 2 packed CF32 columns gather");
+#endif
+  DP_CHECK_MSG (alone_ran_cf32 (1, 3, 1, 1, NULL),
+                "forced to 3: one packed column runs alone");
+  DP_CHECK_MSG (alone_ran_cf32 (1, 3, 3, 3, NULL),
+                "forced to 3: 3 packed columns run one at a time");
+  DP_CHECK_MSG (!alone_ran_cf32 (1, 3, 4, 4, NULL),
+                "forced to 3: 4 packed columns gather");
+  DP_CHECK_MSG (!alone_ran_cf32 (1, 3, 3, 4, NULL),
+                "forced to 3: 3 columns of rows 4 wide gather");
+  DP_CHECK_MSG (!alone_ran_cf32 (1, 0, 1, 1, NULL),
+                "forced to 0: nothing runs one at a time");
+  DP_CHECK_MSG (!alone_ran_cf64 (1, 3, 2, 2, NULL),
+                "forced to 3: CF64 gathers");
+  DP_CHECK_MSG (!alone_ran_cf32 (4, 3, 8, 8, &sh) && sh == 2,
+                "4 workers: 8 packed columns gather in two shares");
+  DP_CHECK_MSG (alone_ran_cf32 (4, 8, 8, 8, &sh) && sh == 1,
+                "4 workers, forced to 8: one at a time is one share");
 }
 
 /* Refusals: nothing read, written or counted. */
@@ -1443,6 +1561,7 @@ main (void)
   test_many (DP_FFT_MANY_GATHER);
   test_many_shrinking_len ();
   test_many_adjacent ();
+  test_many_alone_decision ();
   test_many_refusals ();
   DP_CHECK (test_many_lane_build () == 0);
   test_many_tile_fallback ();

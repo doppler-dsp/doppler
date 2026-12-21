@@ -98,12 +98,71 @@ gather it replaced:
 | `many_cols64[16x16]`  | 0.93    | 0.93   |
 | `many_cols64[n=4096]` | 0.71    | 0.82   |
 
-Two costs remain. A CF32 batch of 4 to 8 sequences of 4 to 12 points,
-which never uses this gather, takes 2 to 5 ns longer a call on aarch64: an
-8 x 8 CF32 `FFT2D` is 4% slower there and 2% on x86-64. And on x86-64 a
-loop that copies one column in and out still wins at 2 to 4 packed CF32
-columns, by up to about 45% at 2 columns of 16 to 128 points; what is left
-is in the copy out of the gather, which this does not change.
+**A few packed CF32 columns run one at a time.** A batch of at most
+`DP_FFT_MANY_ALONE` sequences that are the packed columns of a grid
+(`in_dist` 1, `in_stride` equal to the count) does not gather: each column
+is a batch of one, copied in, transformed and copied out the way a
+caller's loop does it, on the calling thread, through the same path any
+batch of one takes. The constant is per target, in `fft_private.h`:
+
+| target    | `DP_FFT_MANY_ALONE` | why                                                    |
+| --------- | ------------------- | ------------------------------------------------------ |
+| x86-64    | 3                   | one at a time is FASTER at 2 and 3 columns, 16 to 4096 |
+| aarch64   | 0                   | one at a time was never faster, at any count or stride |
+| any other | 0                   | not measured                                           |
+
+The criterion is a FASTER `make bench-ab` verdict, confirmed by a second
+run, on every `many_cols[Nx3]` row from 16 to 4096 points; at 4 columns
+the rows are TIE. `make bench-fft-alone-sweep` prints the ratio for every
+count, length and row stride, and it is where "packed" comes from: rows 8
+elements apart already lose at 1024 and 4096 points, and 16 apart from 256.
+CF64 always gathers: one at a time gained it under 10%, and not at every
+length. `make bench-ab` against the batch, x86-64, both runs:
+
+| row              | 16          | 64          | 128         | 256         | 1024        | 4096        |
+| ---------------- | ----------- | ----------- | ----------- | ----------- | ----------- | ----------- |
+| `many_cols[Nx2]` | 0.88 / 0.91 | 0.78 / 0.78 | 0.80 / 0.79 | 0.79 / 0.79 | 0.77 / 0.79 | 0.87 / 0.89 |
+| `many_cols[Nx3]` | 0.95 / 0.95 | 0.88 / 0.88 | 0.84 / 0.83 | 0.85 / 0.85 | 0.92 / 0.92 | 0.95 / 0.96 |
+
+**What it costs.** These rows were SLOWER in both runs of
+`make bench-ab`, the first against the commit before each change:
+
+| change          | row                                     | aarch64     | x86-64      |
+| --------------- | --------------------------------------- | ----------- | ----------- |
+| one-wide copies | `many_cols64[16x2]`                     | 1.02 / 1.02 |             |
+|                 | `many_cols64[n=1024]`                   | 1.03 / 1.03 |             |
+|                 | `many_cols_gather4[n=16384]`            | 1.02 / 1.02 |             |
+|                 | `many_cols64[16x3]`, `[16x4]`           |             | 1.01 – 1.02 |
+|                 | `many_cols_gather1[n>=4096]`            |             | 1.02 – 1.05 |
+|                 | `many_cols_gather2[n>=16384]`           |             | 1.01 – 1.02 |
+| the rule        | `many_cols[16x2]`                       | 1.02 / 1.01 |             |
+|                 | `many_cols64[n=90]`                     | 1.02 / 1.02 | 1.03 / 1.02 |
+|                 | `many_cols64[64x2]`, `[64x4]`, `[64x5]` |             | 1.01 – 1.02 |
+|                 | `many_cols[4096x5]`                     |             | 1.02 / 1.01 |
+|                 | `many_cols_gather64[n=4096]`            |             | 1.01 / 1.02 |
+
+The rule's cost is its check, about 1 ns a call, paid where it never runs.
+The floor of these runs is as large: rows neither change touches were
+SLOWER in both runs by the same amounts, `many_cols_loop[256x4096]` 1.01
+and 1.02 on aarch64, `many_cols_loop[256x8]` 1.02 and 1.03 and
+`many_rows64[n=90]` 1.01 on x86-64, and `execute_cf32[n=256]` 1.16 there.
+
+A one-wide gather, the batch of one's and the one a refused allocation
+degrades to, copies the way that loop does where the pairs would have
+run. Longer columns keep the row loop: the plain loop in its place cost
+512 columns of 16384 points 1.7x on aarch64.
+
+Two costs remain ([#3831](https://github.com/doppler-dsp/doppler/issues/3831)).
+A CF32 batch of 4 to 8 sequences of 4 to 12 points, which never uses the
+pairs gather, takes 2 to 5 ns longer a call on aarch64: an 8 x 8 CF32
+`FFT2D` is 4% slower there and 2% on x86-64. And `execute_many` still
+loses to a caller's loop at a few short columns: on x86-64 one at a time
+is 6 to 9 ns a column behind it at up to 256 points, 1.46x at 2 columns of
+16, and a batch of 4 is 1.15x to 1.27x at 16 to 256 points; on aarch64
+only 16-point columns lose, by 1.6 ns a column in CF32 and 2.5 to 3.8 in
+CF64. Neither the gather's divisions nor 4K aliasing explain it: removing
+the divisions changed nothing, and the loop is as fast at row spacings of
+1024, 4096, 5120 and 8192 bytes.
 
 **The weights are applied as each sample is gathered.** A separate pass
 over the gathered sequences cost 13% of the 256 x 4096 column call; folding the

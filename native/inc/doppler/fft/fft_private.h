@@ -29,6 +29,28 @@
  *  the same rows. */
 #define DP_FFT_MANY_GATHER 16
 
+/** CF32 sequences a batch may hold and still run one at a time, when
+ *  they are the packed columns of a grid (in_dist 1, in_stride equal to
+ *  the count): each is a batch of one, copied in, transformed and copied
+ *  out as a caller's loop would, with no gather of several and no float
+ *  lanes.
+ *
+ *  The criterion: one at a time takes a FASTER `make bench-ab` verdict
+ *  against the batch on every `bench_fft_core` `many_cols[NxC]` row of
+ *  that many columns, N from 16 to 4096 (K-pass, confirmed).
+ *  `make bench-fft-alone-sweep` prints the ratio for every count, length
+ *  and row stride.  "Packed" is the bound because of its rows: at a row
+ *  stride of 8 elements one at a time already lost at 1024 and 4096
+ *  points, and at 16 from 256 points.  aarch64 is 0: one at a time was
+ *  never faster there, at any count, length or stride.  A target not
+ *  measured is 0.  CF64 always gathers: one at a time gained it under
+ *  10%, and not at every length (docs/design/fft-many.md). */
+#if defined(__x86_64__) || defined(_M_X64)
+#define DP_FFT_MANY_ALONE 3
+#else
+#define DP_FFT_MANY_ALONE 0
+#endif
+
 /** CF32 sequences one group of float lanes transforms together. */
 #define DP_FFT_MANY_LANES 4
 

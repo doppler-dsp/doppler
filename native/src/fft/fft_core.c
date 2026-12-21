@@ -95,6 +95,8 @@ engine_create (size_t n, int sign)
   state->many_hi     = 0;
   state->many_es     = 0;
   state->many_gather = DP_FFT_MANY_GATHER;
+  state->many_alone  = DP_FFT_MANY_ALONE;
+  state->last_alone  = 0;
   state->threads     = 1;
   state->pool        = NULL;
   state->sub         = NULL;
@@ -576,6 +578,22 @@ gather_adjacent_cf64 (const double _Complex *in, size_t len, size_t nc,
       g[q * n + j] = in[(ptrdiff_t)j * is + (ptrdiff_t)q];
 }
 
+/* ── a few packed columns ─────────────────────────────────────────────── */
+
+/* Does this batch run one sequence at a time?  CF32 only, the packed
+   columns of a grid (a row holds exactly these sequences), and no more
+   than the plan's many_alone of them; fft_private.h states the criterion
+   and what prints it.  Rows any further apart gather faster: 8 elements
+   apart already lost at 1024 points.  CF64 always gathers: one at a time
+   gained it under 10%, and not at every length. */
+static int
+many_alone (const dp_fft_state_t *s, size_t es, size_t count,
+            ptrdiff_t in_stride, ptrdiff_t in_dist)
+{
+  return es == sizeof (float _Complex) && in_dist == 1
+         && in_stride == (ptrdiff_t)count && count <= s->many_alone;
+}
+
 /* ── the split across an instance's workers ───────────────────────────── */
 
 /* A batch is split by whole sequences, in groups of four: lanes_cf32()
@@ -743,7 +761,23 @@ many_share (size_t count, size_t chunks, size_t t, size_t *k0, size_t *k1)
     if (count == 0)                                                             \
       {                                                                         \
         state->last_shares = 1;                                                 \
+        state->last_alone  = 0;                                                 \
         return 0;                                                               \
+      }                                                                         \
+    /* A few packed columns: each a batch of one, on the caller, the path       \
+       a single sequence takes.  many_one is not given a flag for it: that      \
+       cost a 256 x 4096 column call 9 to 11% on aarch64, where it never        \
+       runs. */                                                                 \
+    state->last_alone                                                           \
+        = many_alone (state, sizeof (T), count, in_stride, in_dist);            \
+    if (state->last_alone)                                                      \
+      {                                                                         \
+        for (size_t k = 0; k < count; k++)                                      \
+          many_one_##SUFFIX (state, in + (ptrdiff_t)k, len, 1, in_stride, 1,    \
+                             w, out + (ptrdiff_t)k * out_dist, out_stride,      \
+                             out_dist);                                         \
+        state->last_shares = 1;                                                 \
+        return count * state->n;                                                \
       }                                                                         \
     const size_t chunks = many_chunks (state, count);                           \
     state->last_shares  = chunks < 2 ? 1 : chunks;                              \

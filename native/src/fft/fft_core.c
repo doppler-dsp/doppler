@@ -655,8 +655,19 @@ many_share (size_t count, size_t chunks, size_t t, size_t *k0, size_t *k1)
       {                                                                         \
         const size_t nc = count - k0 < width ? count - k0 : width;              \
         if (!direct && in_dist == 1 && gather_by_pairs (nc, len))               \
-          gather_pairs_##SUFFIX (in + (ptrdiff_t)k0, len, nc, n, in_stride,     \
-                                 g);                                            \
+          {                                                                     \
+            /* One sequence wide: copied as a caller's loop copies it.  The     \
+               pairs are built for several, and at one they cost a 2-column     \
+               call of 16 points twice that loop's time.  Only here: the        \
+               same loop in place of the row loop below cost 512 columns of     \
+               16384 points 1.7x on aarch64. */                                 \
+            if (nc == 1)                                                        \
+              for (size_t j = 0; j < len; j++)                                  \
+                g[j] = in[(ptrdiff_t)k0 + (ptrdiff_t)j * in_stride];            \
+            else                                                                \
+              gather_pairs_##SUFFIX (in + (ptrdiff_t)k0, len, nc, n,            \
+                                     in_stride, g);                             \
+          }                                                                     \
         else if (!direct)                                                       \
           {                                                                     \
             /* Row-major over the gather: for a column access each j reads      \
@@ -683,7 +694,13 @@ many_share (size_t count, size_t chunks, size_t t, size_t *k0, size_t *k1)
               dp_cmul_##SUFFIX (g + q * n, len, w, len, g + q * n);             \
             EXEC (state, src, n, dst, n);                                       \
           }                                                                     \
-        if (scatter)                                                            \
+        if (scatter && nc == 1)                                                 \
+          {                                                                     \
+            T *dst = out + (ptrdiff_t)k0 * out_dist;                            \
+            for (size_t b = 0; b < n; b++)                                      \
+              dst[(ptrdiff_t)b * out_stride] = o[b];                            \
+          }                                                                     \
+        else if (scatter)                                                       \
           for (size_t b = 0; b < n; b++)                                        \
             {                                                                   \
               T *dst = out + (ptrdiff_t)k0 * out_dist                           \

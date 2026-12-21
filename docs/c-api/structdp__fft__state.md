@@ -117,7 +117,7 @@ int dp_fft_state::last_alone;
 
 
 
-Internal, not part of the API: 1 when the last accepted [**dp\_fft\_execute\_many\_cf32()**](fft__core_8h.md#function-dp_fft_execute_many_cf32) / \_cf64() call ran its sequences one at a time (many\_alone), else 0. Like `last_shares`, it exists for the test that pins the decision and for diagnosis. 
+Internal, not part of the API: 1 when the last accepted [**dp\_fft\_execute\_many\_cf32()**](fft__core_8h.md#function-dp_fft_execute_many_cf32) / \_cf64() call decided to run its sequences one at a time (many\_alone), else 0, an empty batch included. It records the decision, not how the call then ran; that one at a time is a batch of one per column is held by the bytes and the bench rows. Like `last_shares`, it exists for the test that pins the decision and for diagnosis. It fills the padding after `threads`, so no field moves (#3788). 
 
 
         
@@ -151,7 +151,7 @@ size_t dp_fft_state::many_alone;
 
 
 
-Internal, not part of the API: a CF32 batch of at most this many packed adjacent sequences runs one sequence at a time ([**fft\_private.h**](fft__private_8h.md), DP\_FFT\_MANY\_ALONE). Set from there by [**dp\_fft\_create()**](fft__core_8h.md#function-dp_fft_create); the error bound holds at any value, so a test or a bench may overwrite it. 
+Internal, not part of the API: a CF32 batch of at most this many packed adjacent sequences runs one sequence at a time ([**fft\_private.h**](fft__private_8h.md), DP\_FFT\_MANY\_ALONE). Set from there by [**dp\_fft\_create()**](fft__core_8h.md#function-dp_fft_create); the error bound holds at any value, so a test or a bench may overwrite it. Last, so no other field moves: put among the gather fields it shifted every later one, which cost CF64 column batches 1 to 3% on x86-64 (#3788). 
 
 
         

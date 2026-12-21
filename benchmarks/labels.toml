@@ -3045,6 +3045,726 @@ unit = "bin"
 definition = "The 32 columns of a packed 64 x 32 complex double grid transformed and written back as columns by one dp_fft_execute_many_cf64 call on one worker; one bin per input sample. Short columns, where copying each one in and out is a large share of its cost."
 samples = 1
 
+["c:fft::many_cols[16x2]"]
+name = "FFT of two columns of 16 points, complex float, one batched call"
+unit = "bin"
+definition = "The 2 columns of a packed 16 x 2 complex float grid transformed and written back as columns by one dp_fft_execute_many_cf32 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols_loop[16x2])."
+samples = 1
+
+["c:fft::many_cols_loop[16x2]"]
+name = "FFT of two columns of 16 points, complex float, one column at a time"
+unit = "bin"
+definition = "The 2 columns of a packed 16 x 2 complex float grid, each copied into a buffer, transformed by its own dp_fft_execute_cf32 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf32 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols64[16x2]"]
+name = "FFT of two columns of 16 points, complex double, one batched call"
+unit = "bin"
+definition = "The 2 columns of a packed 16 x 2 complex double grid transformed and written back as columns by one dp_fft_execute_many_cf64 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols64_loop[16x2])."
+samples = 1
+
+["c:fft::many_cols64_loop[16x2]"]
+name = "FFT of two columns of 16 points, complex double, one column at a time"
+unit = "bin"
+definition = "The 2 columns of a packed 16 x 2 complex double grid, each copied into a buffer, transformed by its own dp_fft_execute_cf64 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf64 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols[16x3]"]
+name = "FFT of three columns of 16 points, complex float, one batched call"
+unit = "bin"
+definition = "The 3 columns of a packed 16 x 3 complex float grid transformed and written back as columns by one dp_fft_execute_many_cf32 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols_loop[16x3])."
+samples = 1
+
+["c:fft::many_cols_loop[16x3]"]
+name = "FFT of three columns of 16 points, complex float, one column at a time"
+unit = "bin"
+definition = "The 3 columns of a packed 16 x 3 complex float grid, each copied into a buffer, transformed by its own dp_fft_execute_cf32 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf32 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols64[16x3]"]
+name = "FFT of three columns of 16 points, complex double, one batched call"
+unit = "bin"
+definition = "The 3 columns of a packed 16 x 3 complex double grid transformed and written back as columns by one dp_fft_execute_many_cf64 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols64_loop[16x3])."
+samples = 1
+
+["c:fft::many_cols64_loop[16x3]"]
+name = "FFT of three columns of 16 points, complex double, one column at a time"
+unit = "bin"
+definition = "The 3 columns of a packed 16 x 3 complex double grid, each copied into a buffer, transformed by its own dp_fft_execute_cf64 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf64 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols[16x4]"]
+name = "FFT of four columns of 16 points, complex float, one batched call"
+unit = "bin"
+definition = "The 4 columns of a packed 16 x 4 complex float grid transformed and written back as columns by one dp_fft_execute_many_cf32 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols_loop[16x4])."
+samples = 1
+
+["c:fft::many_cols_loop[16x4]"]
+name = "FFT of four columns of 16 points, complex float, one column at a time"
+unit = "bin"
+definition = "The 4 columns of a packed 16 x 4 complex float grid, each copied into a buffer, transformed by its own dp_fft_execute_cf32 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf32 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols64[16x4]"]
+name = "FFT of four columns of 16 points, complex double, one batched call"
+unit = "bin"
+definition = "The 4 columns of a packed 16 x 4 complex double grid transformed and written back as columns by one dp_fft_execute_many_cf64 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols64_loop[16x4])."
+samples = 1
+
+["c:fft::many_cols64_loop[16x4]"]
+name = "FFT of four columns of 16 points, complex double, one column at a time"
+unit = "bin"
+definition = "The 4 columns of a packed 16 x 4 complex double grid, each copied into a buffer, transformed by its own dp_fft_execute_cf64 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf64 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols[16x5]"]
+name = "FFT of five columns of 16 points, complex float, one batched call"
+unit = "bin"
+definition = "The 5 columns of a packed 16 x 5 complex float grid transformed and written back as columns by one dp_fft_execute_many_cf32 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols_loop[16x5])."
+samples = 1
+
+["c:fft::many_cols_loop[16x5]"]
+name = "FFT of five columns of 16 points, complex float, one column at a time"
+unit = "bin"
+definition = "The 5 columns of a packed 16 x 5 complex float grid, each copied into a buffer, transformed by its own dp_fft_execute_cf32 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf32 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols64[16x5]"]
+name = "FFT of five columns of 16 points, complex double, one batched call"
+unit = "bin"
+definition = "The 5 columns of a packed 16 x 5 complex double grid transformed and written back as columns by one dp_fft_execute_many_cf64 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols64_loop[16x5])."
+samples = 1
+
+["c:fft::many_cols64_loop[16x5]"]
+name = "FFT of five columns of 16 points, complex double, one column at a time"
+unit = "bin"
+definition = "The 5 columns of a packed 16 x 5 complex double grid, each copied into a buffer, transformed by its own dp_fft_execute_cf64 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf64 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols[16x8]"]
+name = "FFT of eight columns of 16 points, complex float, one batched call"
+unit = "bin"
+definition = "The 8 columns of a packed 16 x 8 complex float grid transformed and written back as columns by one dp_fft_execute_many_cf32 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols_loop[16x8])."
+samples = 1
+
+["c:fft::many_cols_loop[16x8]"]
+name = "FFT of eight columns of 16 points, complex float, one column at a time"
+unit = "bin"
+definition = "The 8 columns of a packed 16 x 8 complex float grid, each copied into a buffer, transformed by its own dp_fft_execute_cf32 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf32 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols64[16x8]"]
+name = "FFT of eight columns of 16 points, complex double, one batched call"
+unit = "bin"
+definition = "The 8 columns of a packed 16 x 8 complex double grid transformed and written back as columns by one dp_fft_execute_many_cf64 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols64_loop[16x8])."
+samples = 1
+
+["c:fft::many_cols64_loop[16x8]"]
+name = "FFT of eight columns of 16 points, complex double, one column at a time"
+unit = "bin"
+definition = "The 8 columns of a packed 16 x 8 complex double grid, each copied into a buffer, transformed by its own dp_fft_execute_cf64 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf64 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols[64x2]"]
+name = "FFT of two columns of 64 points, complex float, one batched call"
+unit = "bin"
+definition = "The 2 columns of a packed 64 x 2 complex float grid transformed and written back as columns by one dp_fft_execute_many_cf32 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols_loop[64x2])."
+samples = 1
+
+["c:fft::many_cols_loop[64x2]"]
+name = "FFT of two columns of 64 points, complex float, one column at a time"
+unit = "bin"
+definition = "The 2 columns of a packed 64 x 2 complex float grid, each copied into a buffer, transformed by its own dp_fft_execute_cf32 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf32 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols64[64x2]"]
+name = "FFT of two columns of 64 points, complex double, one batched call"
+unit = "bin"
+definition = "The 2 columns of a packed 64 x 2 complex double grid transformed and written back as columns by one dp_fft_execute_many_cf64 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols64_loop[64x2])."
+samples = 1
+
+["c:fft::many_cols64_loop[64x2]"]
+name = "FFT of two columns of 64 points, complex double, one column at a time"
+unit = "bin"
+definition = "The 2 columns of a packed 64 x 2 complex double grid, each copied into a buffer, transformed by its own dp_fft_execute_cf64 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf64 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols[64x3]"]
+name = "FFT of three columns of 64 points, complex float, one batched call"
+unit = "bin"
+definition = "The 3 columns of a packed 64 x 3 complex float grid transformed and written back as columns by one dp_fft_execute_many_cf32 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols_loop[64x3])."
+samples = 1
+
+["c:fft::many_cols_loop[64x3]"]
+name = "FFT of three columns of 64 points, complex float, one column at a time"
+unit = "bin"
+definition = "The 3 columns of a packed 64 x 3 complex float grid, each copied into a buffer, transformed by its own dp_fft_execute_cf32 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf32 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols64[64x3]"]
+name = "FFT of three columns of 64 points, complex double, one batched call"
+unit = "bin"
+definition = "The 3 columns of a packed 64 x 3 complex double grid transformed and written back as columns by one dp_fft_execute_many_cf64 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols64_loop[64x3])."
+samples = 1
+
+["c:fft::many_cols64_loop[64x3]"]
+name = "FFT of three columns of 64 points, complex double, one column at a time"
+unit = "bin"
+definition = "The 3 columns of a packed 64 x 3 complex double grid, each copied into a buffer, transformed by its own dp_fft_execute_cf64 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf64 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols[64x4]"]
+name = "FFT of four columns of 64 points, complex float, one batched call"
+unit = "bin"
+definition = "The 4 columns of a packed 64 x 4 complex float grid transformed and written back as columns by one dp_fft_execute_many_cf32 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols_loop[64x4])."
+samples = 1
+
+["c:fft::many_cols_loop[64x4]"]
+name = "FFT of four columns of 64 points, complex float, one column at a time"
+unit = "bin"
+definition = "The 4 columns of a packed 64 x 4 complex float grid, each copied into a buffer, transformed by its own dp_fft_execute_cf32 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf32 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols64[64x4]"]
+name = "FFT of four columns of 64 points, complex double, one batched call"
+unit = "bin"
+definition = "The 4 columns of a packed 64 x 4 complex double grid transformed and written back as columns by one dp_fft_execute_many_cf64 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols64_loop[64x4])."
+samples = 1
+
+["c:fft::many_cols64_loop[64x4]"]
+name = "FFT of four columns of 64 points, complex double, one column at a time"
+unit = "bin"
+definition = "The 4 columns of a packed 64 x 4 complex double grid, each copied into a buffer, transformed by its own dp_fft_execute_cf64 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf64 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols[64x5]"]
+name = "FFT of five columns of 64 points, complex float, one batched call"
+unit = "bin"
+definition = "The 5 columns of a packed 64 x 5 complex float grid transformed and written back as columns by one dp_fft_execute_many_cf32 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols_loop[64x5])."
+samples = 1
+
+["c:fft::many_cols_loop[64x5]"]
+name = "FFT of five columns of 64 points, complex float, one column at a time"
+unit = "bin"
+definition = "The 5 columns of a packed 64 x 5 complex float grid, each copied into a buffer, transformed by its own dp_fft_execute_cf32 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf32 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols64[64x5]"]
+name = "FFT of five columns of 64 points, complex double, one batched call"
+unit = "bin"
+definition = "The 5 columns of a packed 64 x 5 complex double grid transformed and written back as columns by one dp_fft_execute_many_cf64 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols64_loop[64x5])."
+samples = 1
+
+["c:fft::many_cols64_loop[64x5]"]
+name = "FFT of five columns of 64 points, complex double, one column at a time"
+unit = "bin"
+definition = "The 5 columns of a packed 64 x 5 complex double grid, each copied into a buffer, transformed by its own dp_fft_execute_cf64 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf64 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols[64x8]"]
+name = "FFT of eight columns of 64 points, complex float, one batched call"
+unit = "bin"
+definition = "The 8 columns of a packed 64 x 8 complex float grid transformed and written back as columns by one dp_fft_execute_many_cf32 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols_loop[64x8])."
+samples = 1
+
+["c:fft::many_cols_loop[64x8]"]
+name = "FFT of eight columns of 64 points, complex float, one column at a time"
+unit = "bin"
+definition = "The 8 columns of a packed 64 x 8 complex float grid, each copied into a buffer, transformed by its own dp_fft_execute_cf32 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf32 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols64[64x8]"]
+name = "FFT of eight columns of 64 points, complex double, one batched call"
+unit = "bin"
+definition = "The 8 columns of a packed 64 x 8 complex double grid transformed and written back as columns by one dp_fft_execute_many_cf64 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols64_loop[64x8])."
+samples = 1
+
+["c:fft::many_cols64_loop[64x8]"]
+name = "FFT of eight columns of 64 points, complex double, one column at a time"
+unit = "bin"
+definition = "The 8 columns of a packed 64 x 8 complex double grid, each copied into a buffer, transformed by its own dp_fft_execute_cf64 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf64 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols[128x2]"]
+name = "FFT of two columns of 128 points, complex float, one batched call"
+unit = "bin"
+definition = "The 2 columns of a packed 128 x 2 complex float grid transformed and written back as columns by one dp_fft_execute_many_cf32 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols_loop[128x2])."
+samples = 1
+
+["c:fft::many_cols_loop[128x2]"]
+name = "FFT of two columns of 128 points, complex float, one column at a time"
+unit = "bin"
+definition = "The 2 columns of a packed 128 x 2 complex float grid, each copied into a buffer, transformed by its own dp_fft_execute_cf32 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf32 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols64[128x2]"]
+name = "FFT of two columns of 128 points, complex double, one batched call"
+unit = "bin"
+definition = "The 2 columns of a packed 128 x 2 complex double grid transformed and written back as columns by one dp_fft_execute_many_cf64 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols64_loop[128x2])."
+samples = 1
+
+["c:fft::many_cols64_loop[128x2]"]
+name = "FFT of two columns of 128 points, complex double, one column at a time"
+unit = "bin"
+definition = "The 2 columns of a packed 128 x 2 complex double grid, each copied into a buffer, transformed by its own dp_fft_execute_cf64 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf64 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols[128x3]"]
+name = "FFT of three columns of 128 points, complex float, one batched call"
+unit = "bin"
+definition = "The 3 columns of a packed 128 x 3 complex float grid transformed and written back as columns by one dp_fft_execute_many_cf32 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols_loop[128x3])."
+samples = 1
+
+["c:fft::many_cols_loop[128x3]"]
+name = "FFT of three columns of 128 points, complex float, one column at a time"
+unit = "bin"
+definition = "The 3 columns of a packed 128 x 3 complex float grid, each copied into a buffer, transformed by its own dp_fft_execute_cf32 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf32 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols64[128x3]"]
+name = "FFT of three columns of 128 points, complex double, one batched call"
+unit = "bin"
+definition = "The 3 columns of a packed 128 x 3 complex double grid transformed and written back as columns by one dp_fft_execute_many_cf64 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols64_loop[128x3])."
+samples = 1
+
+["c:fft::many_cols64_loop[128x3]"]
+name = "FFT of three columns of 128 points, complex double, one column at a time"
+unit = "bin"
+definition = "The 3 columns of a packed 128 x 3 complex double grid, each copied into a buffer, transformed by its own dp_fft_execute_cf64 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf64 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols[128x4]"]
+name = "FFT of four columns of 128 points, complex float, one batched call"
+unit = "bin"
+definition = "The 4 columns of a packed 128 x 4 complex float grid transformed and written back as columns by one dp_fft_execute_many_cf32 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols_loop[128x4])."
+samples = 1
+
+["c:fft::many_cols_loop[128x4]"]
+name = "FFT of four columns of 128 points, complex float, one column at a time"
+unit = "bin"
+definition = "The 4 columns of a packed 128 x 4 complex float grid, each copied into a buffer, transformed by its own dp_fft_execute_cf32 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf32 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols64[128x4]"]
+name = "FFT of four columns of 128 points, complex double, one batched call"
+unit = "bin"
+definition = "The 4 columns of a packed 128 x 4 complex double grid transformed and written back as columns by one dp_fft_execute_many_cf64 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols64_loop[128x4])."
+samples = 1
+
+["c:fft::many_cols64_loop[128x4]"]
+name = "FFT of four columns of 128 points, complex double, one column at a time"
+unit = "bin"
+definition = "The 4 columns of a packed 128 x 4 complex double grid, each copied into a buffer, transformed by its own dp_fft_execute_cf64 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf64 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols[128x5]"]
+name = "FFT of five columns of 128 points, complex float, one batched call"
+unit = "bin"
+definition = "The 5 columns of a packed 128 x 5 complex float grid transformed and written back as columns by one dp_fft_execute_many_cf32 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols_loop[128x5])."
+samples = 1
+
+["c:fft::many_cols_loop[128x5]"]
+name = "FFT of five columns of 128 points, complex float, one column at a time"
+unit = "bin"
+definition = "The 5 columns of a packed 128 x 5 complex float grid, each copied into a buffer, transformed by its own dp_fft_execute_cf32 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf32 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols64[128x5]"]
+name = "FFT of five columns of 128 points, complex double, one batched call"
+unit = "bin"
+definition = "The 5 columns of a packed 128 x 5 complex double grid transformed and written back as columns by one dp_fft_execute_many_cf64 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols64_loop[128x5])."
+samples = 1
+
+["c:fft::many_cols64_loop[128x5]"]
+name = "FFT of five columns of 128 points, complex double, one column at a time"
+unit = "bin"
+definition = "The 5 columns of a packed 128 x 5 complex double grid, each copied into a buffer, transformed by its own dp_fft_execute_cf64 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf64 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols[128x8]"]
+name = "FFT of eight columns of 128 points, complex float, one batched call"
+unit = "bin"
+definition = "The 8 columns of a packed 128 x 8 complex float grid transformed and written back as columns by one dp_fft_execute_many_cf32 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols_loop[128x8])."
+samples = 1
+
+["c:fft::many_cols_loop[128x8]"]
+name = "FFT of eight columns of 128 points, complex float, one column at a time"
+unit = "bin"
+definition = "The 8 columns of a packed 128 x 8 complex float grid, each copied into a buffer, transformed by its own dp_fft_execute_cf32 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf32 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols64[128x8]"]
+name = "FFT of eight columns of 128 points, complex double, one batched call"
+unit = "bin"
+definition = "The 8 columns of a packed 128 x 8 complex double grid transformed and written back as columns by one dp_fft_execute_many_cf64 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols64_loop[128x8])."
+samples = 1
+
+["c:fft::many_cols64_loop[128x8]"]
+name = "FFT of eight columns of 128 points, complex double, one column at a time"
+unit = "bin"
+definition = "The 8 columns of a packed 128 x 8 complex double grid, each copied into a buffer, transformed by its own dp_fft_execute_cf64 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf64 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols[256x2]"]
+name = "FFT of two columns of 256 points, complex float, one batched call"
+unit = "bin"
+definition = "The 2 columns of a packed 256 x 2 complex float grid transformed and written back as columns by one dp_fft_execute_many_cf32 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols_loop[256x2])."
+samples = 1
+
+["c:fft::many_cols_loop[256x2]"]
+name = "FFT of two columns of 256 points, complex float, one column at a time"
+unit = "bin"
+definition = "The 2 columns of a packed 256 x 2 complex float grid, each copied into a buffer, transformed by its own dp_fft_execute_cf32 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf32 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols64[256x2]"]
+name = "FFT of two columns of 256 points, complex double, one batched call"
+unit = "bin"
+definition = "The 2 columns of a packed 256 x 2 complex double grid transformed and written back as columns by one dp_fft_execute_many_cf64 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols64_loop[256x2])."
+samples = 1
+
+["c:fft::many_cols64_loop[256x2]"]
+name = "FFT of two columns of 256 points, complex double, one column at a time"
+unit = "bin"
+definition = "The 2 columns of a packed 256 x 2 complex double grid, each copied into a buffer, transformed by its own dp_fft_execute_cf64 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf64 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols[256x3]"]
+name = "FFT of three columns of 256 points, complex float, one batched call"
+unit = "bin"
+definition = "The 3 columns of a packed 256 x 3 complex float grid transformed and written back as columns by one dp_fft_execute_many_cf32 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols_loop[256x3])."
+samples = 1
+
+["c:fft::many_cols_loop[256x3]"]
+name = "FFT of three columns of 256 points, complex float, one column at a time"
+unit = "bin"
+definition = "The 3 columns of a packed 256 x 3 complex float grid, each copied into a buffer, transformed by its own dp_fft_execute_cf32 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf32 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols64[256x3]"]
+name = "FFT of three columns of 256 points, complex double, one batched call"
+unit = "bin"
+definition = "The 3 columns of a packed 256 x 3 complex double grid transformed and written back as columns by one dp_fft_execute_many_cf64 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols64_loop[256x3])."
+samples = 1
+
+["c:fft::many_cols64_loop[256x3]"]
+name = "FFT of three columns of 256 points, complex double, one column at a time"
+unit = "bin"
+definition = "The 3 columns of a packed 256 x 3 complex double grid, each copied into a buffer, transformed by its own dp_fft_execute_cf64 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf64 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols[256x4]"]
+name = "FFT of four columns of 256 points, complex float, one batched call"
+unit = "bin"
+definition = "The 4 columns of a packed 256 x 4 complex float grid transformed and written back as columns by one dp_fft_execute_many_cf32 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols_loop[256x4])."
+samples = 1
+
+["c:fft::many_cols_loop[256x4]"]
+name = "FFT of four columns of 256 points, complex float, one column at a time"
+unit = "bin"
+definition = "The 4 columns of a packed 256 x 4 complex float grid, each copied into a buffer, transformed by its own dp_fft_execute_cf32 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf32 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols64[256x4]"]
+name = "FFT of four columns of 256 points, complex double, one batched call"
+unit = "bin"
+definition = "The 4 columns of a packed 256 x 4 complex double grid transformed and written back as columns by one dp_fft_execute_many_cf64 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols64_loop[256x4])."
+samples = 1
+
+["c:fft::many_cols64_loop[256x4]"]
+name = "FFT of four columns of 256 points, complex double, one column at a time"
+unit = "bin"
+definition = "The 4 columns of a packed 256 x 4 complex double grid, each copied into a buffer, transformed by its own dp_fft_execute_cf64 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf64 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols[256x5]"]
+name = "FFT of five columns of 256 points, complex float, one batched call"
+unit = "bin"
+definition = "The 5 columns of a packed 256 x 5 complex float grid transformed and written back as columns by one dp_fft_execute_many_cf32 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols_loop[256x5])."
+samples = 1
+
+["c:fft::many_cols_loop[256x5]"]
+name = "FFT of five columns of 256 points, complex float, one column at a time"
+unit = "bin"
+definition = "The 5 columns of a packed 256 x 5 complex float grid, each copied into a buffer, transformed by its own dp_fft_execute_cf32 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf32 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols64[256x5]"]
+name = "FFT of five columns of 256 points, complex double, one batched call"
+unit = "bin"
+definition = "The 5 columns of a packed 256 x 5 complex double grid transformed and written back as columns by one dp_fft_execute_many_cf64 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols64_loop[256x5])."
+samples = 1
+
+["c:fft::many_cols64_loop[256x5]"]
+name = "FFT of five columns of 256 points, complex double, one column at a time"
+unit = "bin"
+definition = "The 5 columns of a packed 256 x 5 complex double grid, each copied into a buffer, transformed by its own dp_fft_execute_cf64 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf64 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols[256x8]"]
+name = "FFT of eight columns of 256 points, complex float, one batched call"
+unit = "bin"
+definition = "The 8 columns of a packed 256 x 8 complex float grid transformed and written back as columns by one dp_fft_execute_many_cf32 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols_loop[256x8])."
+samples = 1
+
+["c:fft::many_cols_loop[256x8]"]
+name = "FFT of eight columns of 256 points, complex float, one column at a time"
+unit = "bin"
+definition = "The 8 columns of a packed 256 x 8 complex float grid, each copied into a buffer, transformed by its own dp_fft_execute_cf32 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf32 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols64[256x8]"]
+name = "FFT of eight columns of 256 points, complex double, one batched call"
+unit = "bin"
+definition = "The 8 columns of a packed 256 x 8 complex double grid transformed and written back as columns by one dp_fft_execute_many_cf64 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols64_loop[256x8])."
+samples = 1
+
+["c:fft::many_cols64_loop[256x8]"]
+name = "FFT of eight columns of 256 points, complex double, one column at a time"
+unit = "bin"
+definition = "The 8 columns of a packed 256 x 8 complex double grid, each copied into a buffer, transformed by its own dp_fft_execute_cf64 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf64 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols[1024x2]"]
+name = "FFT of two columns of 1,024 points, complex float, one batched call"
+unit = "bin"
+definition = "The 2 columns of a packed 1,024 x 2 complex float grid transformed and written back as columns by one dp_fft_execute_many_cf32 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols_loop[1024x2])."
+samples = 1
+
+["c:fft::many_cols_loop[1024x2]"]
+name = "FFT of two columns of 1,024 points, complex float, one column at a time"
+unit = "bin"
+definition = "The 2 columns of a packed 1,024 x 2 complex float grid, each copied into a buffer, transformed by its own dp_fft_execute_cf32 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf32 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols64[1024x2]"]
+name = "FFT of two columns of 1,024 points, complex double, one batched call"
+unit = "bin"
+definition = "The 2 columns of a packed 1,024 x 2 complex double grid transformed and written back as columns by one dp_fft_execute_many_cf64 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols64_loop[1024x2])."
+samples = 1
+
+["c:fft::many_cols64_loop[1024x2]"]
+name = "FFT of two columns of 1,024 points, complex double, one column at a time"
+unit = "bin"
+definition = "The 2 columns of a packed 1,024 x 2 complex double grid, each copied into a buffer, transformed by its own dp_fft_execute_cf64 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf64 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols[1024x3]"]
+name = "FFT of three columns of 1,024 points, complex float, one batched call"
+unit = "bin"
+definition = "The 3 columns of a packed 1,024 x 3 complex float grid transformed and written back as columns by one dp_fft_execute_many_cf32 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols_loop[1024x3])."
+samples = 1
+
+["c:fft::many_cols_loop[1024x3]"]
+name = "FFT of three columns of 1,024 points, complex float, one column at a time"
+unit = "bin"
+definition = "The 3 columns of a packed 1,024 x 3 complex float grid, each copied into a buffer, transformed by its own dp_fft_execute_cf32 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf32 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols64[1024x3]"]
+name = "FFT of three columns of 1,024 points, complex double, one batched call"
+unit = "bin"
+definition = "The 3 columns of a packed 1,024 x 3 complex double grid transformed and written back as columns by one dp_fft_execute_many_cf64 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols64_loop[1024x3])."
+samples = 1
+
+["c:fft::many_cols64_loop[1024x3]"]
+name = "FFT of three columns of 1,024 points, complex double, one column at a time"
+unit = "bin"
+definition = "The 3 columns of a packed 1,024 x 3 complex double grid, each copied into a buffer, transformed by its own dp_fft_execute_cf64 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf64 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols[1024x4]"]
+name = "FFT of four columns of 1,024 points, complex float, one batched call"
+unit = "bin"
+definition = "The 4 columns of a packed 1,024 x 4 complex float grid transformed and written back as columns by one dp_fft_execute_many_cf32 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols_loop[1024x4])."
+samples = 1
+
+["c:fft::many_cols_loop[1024x4]"]
+name = "FFT of four columns of 1,024 points, complex float, one column at a time"
+unit = "bin"
+definition = "The 4 columns of a packed 1,024 x 4 complex float grid, each copied into a buffer, transformed by its own dp_fft_execute_cf32 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf32 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols64[1024x4]"]
+name = "FFT of four columns of 1,024 points, complex double, one batched call"
+unit = "bin"
+definition = "The 4 columns of a packed 1,024 x 4 complex double grid transformed and written back as columns by one dp_fft_execute_many_cf64 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols64_loop[1024x4])."
+samples = 1
+
+["c:fft::many_cols64_loop[1024x4]"]
+name = "FFT of four columns of 1,024 points, complex double, one column at a time"
+unit = "bin"
+definition = "The 4 columns of a packed 1,024 x 4 complex double grid, each copied into a buffer, transformed by its own dp_fft_execute_cf64 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf64 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols[1024x5]"]
+name = "FFT of five columns of 1,024 points, complex float, one batched call"
+unit = "bin"
+definition = "The 5 columns of a packed 1,024 x 5 complex float grid transformed and written back as columns by one dp_fft_execute_many_cf32 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols_loop[1024x5])."
+samples = 1
+
+["c:fft::many_cols_loop[1024x5]"]
+name = "FFT of five columns of 1,024 points, complex float, one column at a time"
+unit = "bin"
+definition = "The 5 columns of a packed 1,024 x 5 complex float grid, each copied into a buffer, transformed by its own dp_fft_execute_cf32 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf32 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols64[1024x5]"]
+name = "FFT of five columns of 1,024 points, complex double, one batched call"
+unit = "bin"
+definition = "The 5 columns of a packed 1,024 x 5 complex double grid transformed and written back as columns by one dp_fft_execute_many_cf64 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols64_loop[1024x5])."
+samples = 1
+
+["c:fft::many_cols64_loop[1024x5]"]
+name = "FFT of five columns of 1,024 points, complex double, one column at a time"
+unit = "bin"
+definition = "The 5 columns of a packed 1,024 x 5 complex double grid, each copied into a buffer, transformed by its own dp_fft_execute_cf64 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf64 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols[1024x8]"]
+name = "FFT of eight columns of 1,024 points, complex float, one batched call"
+unit = "bin"
+definition = "The 8 columns of a packed 1,024 x 8 complex float grid transformed and written back as columns by one dp_fft_execute_many_cf32 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols_loop[1024x8])."
+samples = 1
+
+["c:fft::many_cols_loop[1024x8]"]
+name = "FFT of eight columns of 1,024 points, complex float, one column at a time"
+unit = "bin"
+definition = "The 8 columns of a packed 1,024 x 8 complex float grid, each copied into a buffer, transformed by its own dp_fft_execute_cf32 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf32 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols64[1024x8]"]
+name = "FFT of eight columns of 1,024 points, complex double, one batched call"
+unit = "bin"
+definition = "The 8 columns of a packed 1,024 x 8 complex double grid transformed and written back as columns by one dp_fft_execute_many_cf64 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols64_loop[1024x8])."
+samples = 1
+
+["c:fft::many_cols64_loop[1024x8]"]
+name = "FFT of eight columns of 1,024 points, complex double, one column at a time"
+unit = "bin"
+definition = "The 8 columns of a packed 1,024 x 8 complex double grid, each copied into a buffer, transformed by its own dp_fft_execute_cf64 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf64 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols[4096x2]"]
+name = "FFT of two columns of 4,096 points, complex float, one batched call"
+unit = "bin"
+definition = "The 2 columns of a packed 4,096 x 2 complex float grid transformed and written back as columns by one dp_fft_execute_many_cf32 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols_loop[4096x2])."
+samples = 1
+
+["c:fft::many_cols_loop[4096x2]"]
+name = "FFT of two columns of 4,096 points, complex float, one column at a time"
+unit = "bin"
+definition = "The 2 columns of a packed 4,096 x 2 complex float grid, each copied into a buffer, transformed by its own dp_fft_execute_cf32 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf32 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols64[4096x2]"]
+name = "FFT of two columns of 4,096 points, complex double, one batched call"
+unit = "bin"
+definition = "The 2 columns of a packed 4,096 x 2 complex double grid transformed and written back as columns by one dp_fft_execute_many_cf64 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols64_loop[4096x2])."
+samples = 1
+
+["c:fft::many_cols64_loop[4096x2]"]
+name = "FFT of two columns of 4,096 points, complex double, one column at a time"
+unit = "bin"
+definition = "The 2 columns of a packed 4,096 x 2 complex double grid, each copied into a buffer, transformed by its own dp_fft_execute_cf64 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf64 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols[4096x3]"]
+name = "FFT of three columns of 4,096 points, complex float, one batched call"
+unit = "bin"
+definition = "The 3 columns of a packed 4,096 x 3 complex float grid transformed and written back as columns by one dp_fft_execute_many_cf32 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols_loop[4096x3])."
+samples = 1
+
+["c:fft::many_cols_loop[4096x3]"]
+name = "FFT of three columns of 4,096 points, complex float, one column at a time"
+unit = "bin"
+definition = "The 3 columns of a packed 4,096 x 3 complex float grid, each copied into a buffer, transformed by its own dp_fft_execute_cf32 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf32 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols64[4096x3]"]
+name = "FFT of three columns of 4,096 points, complex double, one batched call"
+unit = "bin"
+definition = "The 3 columns of a packed 4,096 x 3 complex double grid transformed and written back as columns by one dp_fft_execute_many_cf64 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols64_loop[4096x3])."
+samples = 1
+
+["c:fft::many_cols64_loop[4096x3]"]
+name = "FFT of three columns of 4,096 points, complex double, one column at a time"
+unit = "bin"
+definition = "The 3 columns of a packed 4,096 x 3 complex double grid, each copied into a buffer, transformed by its own dp_fft_execute_cf64 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf64 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols[4096x4]"]
+name = "FFT of four columns of 4,096 points, complex float, one batched call"
+unit = "bin"
+definition = "The 4 columns of a packed 4,096 x 4 complex float grid transformed and written back as columns by one dp_fft_execute_many_cf32 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols_loop[4096x4])."
+samples = 1
+
+["c:fft::many_cols_loop[4096x4]"]
+name = "FFT of four columns of 4,096 points, complex float, one column at a time"
+unit = "bin"
+definition = "The 4 columns of a packed 4,096 x 4 complex float grid, each copied into a buffer, transformed by its own dp_fft_execute_cf32 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf32 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols64[4096x4]"]
+name = "FFT of four columns of 4,096 points, complex double, one batched call"
+unit = "bin"
+definition = "The 4 columns of a packed 4,096 x 4 complex double grid transformed and written back as columns by one dp_fft_execute_many_cf64 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols64_loop[4096x4])."
+samples = 1
+
+["c:fft::many_cols64_loop[4096x4]"]
+name = "FFT of four columns of 4,096 points, complex double, one column at a time"
+unit = "bin"
+definition = "The 4 columns of a packed 4,096 x 4 complex double grid, each copied into a buffer, transformed by its own dp_fft_execute_cf64 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf64 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols[4096x5]"]
+name = "FFT of five columns of 4,096 points, complex float, one batched call"
+unit = "bin"
+definition = "The 5 columns of a packed 4,096 x 5 complex float grid transformed and written back as columns by one dp_fft_execute_many_cf32 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols_loop[4096x5])."
+samples = 1
+
+["c:fft::many_cols_loop[4096x5]"]
+name = "FFT of five columns of 4,096 points, complex float, one column at a time"
+unit = "bin"
+definition = "The 5 columns of a packed 4,096 x 5 complex float grid, each copied into a buffer, transformed by its own dp_fft_execute_cf32 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf32 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols64[4096x5]"]
+name = "FFT of five columns of 4,096 points, complex double, one batched call"
+unit = "bin"
+definition = "The 5 columns of a packed 4,096 x 5 complex double grid transformed and written back as columns by one dp_fft_execute_many_cf64 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols64_loop[4096x5])."
+samples = 1
+
+["c:fft::many_cols64_loop[4096x5]"]
+name = "FFT of five columns of 4,096 points, complex double, one column at a time"
+unit = "bin"
+definition = "The 5 columns of a packed 4,096 x 5 complex double grid, each copied into a buffer, transformed by its own dp_fft_execute_cf64 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf64 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols[4096x8]"]
+name = "FFT of eight columns of 4,096 points, complex float, one batched call"
+unit = "bin"
+definition = "The 8 columns of a packed 4,096 x 8 complex float grid transformed and written back as columns by one dp_fft_execute_many_cf32 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols_loop[4096x8])."
+samples = 1
+
+["c:fft::many_cols_loop[4096x8]"]
+name = "FFT of eight columns of 4,096 points, complex float, one column at a time"
+unit = "bin"
+definition = "The 8 columns of a packed 4,096 x 8 complex float grid, each copied into a buffer, transformed by its own dp_fft_execute_cf32 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf32 call; one bin per input sample."
+samples = 1
+
+["c:fft::many_cols64[4096x8]"]
+name = "FFT of eight columns of 4,096 points, complex double, one batched call"
+unit = "bin"
+definition = "The 8 columns of a packed 4,096 x 8 complex double grid transformed and written back as columns by one dp_fft_execute_many_cf64 call on one worker; one bin per input sample. A few columns, where a caller's loop over them is the alternative (many_cols64_loop[4096x8])."
+samples = 1
+
+["c:fft::many_cols64_loop[4096x8]"]
+name = "FFT of eight columns of 4,096 points, complex double, one column at a time"
+unit = "bin"
+definition = "The 8 columns of a packed 4,096 x 8 complex double grid, each copied into a buffer, transformed by its own dp_fft_execute_cf64 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf64 call; one bin per input sample."
+samples = 1
+
 ["c:fft2d::execute_cf32[64x128]"]
 name = "2-D FFT, complex float, 64 x 128"
 unit = "bin"

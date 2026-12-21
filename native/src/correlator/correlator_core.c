@@ -924,7 +924,28 @@ corr2d_row_inverse (const dp_correlator_state_t *s, size_t t,
     d[k] *= inv_nx;
 }
 
-static void
+/* One compiled body for a row, out of line. The tree
+   builds with -ffast-math, so a compiler with baseline FMA fuses the row's
+   multiply-adds differently in each caller it is inlined into: GCC 13 on
+   AArch64 made execute()'s row and a batch's whole-map row differ in the
+   last bit, and a batch map stopped equalling a fresh object's (#2831).
+   Forbidding the inline and the clone keeps every caller on the one body,
+   as loop_filter_core.c does for its gains (doppler#2103). */
+#if defined(_MSC_VER)
+#define CORR2D_ONE_BODY __declspec (noinline)
+#elif defined(__GNUC__) && !defined(__clang__)
+#define CORR2D_ONE_BODY __attribute__ ((noinline, noclone))
+#else
+#define CORR2D_ONE_BODY __attribute__ ((noinline))
+#endif
+
+/* One correlator row: the forward transform, the accumulate and, on the dump
+   frame, the inverse. One body (CORR2D_ONE_BODY): the 1-D flavors call it
+   directly and the 2-D ones through the single-row path, and GCC 16 at
+   -march=native with AVX-512 gave the two inlined copies of the accumulate
+   different epilogues (a masked 32-byte one and a 16-byte one), so at an odd
+   length the twins differed in the last bits (#3782). */
+CORR2D_ONE_BODY static void
 corr2d_row (const dp_correlator_state_t *s, size_t t, const float _Complex *x,
             float _Complex *a, float _Complex *w, float _Complex *pad,
             float _Complex *d, int dump)
@@ -976,21 +997,6 @@ corr2d_dd_fused (const dp_correlator_state_t *s)
 {
   return s->dd_fused;
 }
-
-/* One compiled body for the delay-Doppler row, out of line. The tree
-   builds with -ffast-math, so a compiler with baseline FMA fuses the row's
-   multiply-adds differently in each caller it is inlined into: GCC 13 on
-   AArch64 made execute()'s row and a batch's whole-map row differ in the
-   last bit, and a batch map stopped equalling a fresh object's (#2831).
-   Forbidding the inline and the clone keeps every caller on the one body,
-   as loop_filter_core.c does for its gains (doppler#2103). */
-#if defined(_MSC_VER)
-#define CORR2D_ONE_BODY __declspec (noinline)
-#elif defined(__GNUC__) && !defined(__clang__)
-#define CORR2D_ONE_BODY __attribute__ ((noinline, noclone))
-#else
-#define CORR2D_ONE_BODY __attribute__ ((noinline))
-#endif
 
 /* One delay-Doppler row: accumulated; on the dump frame of a fused map,
    inverted through the map's epoch stage into blk and cleared. */
@@ -1221,8 +1227,11 @@ corr2d_execute_fast (dp_correlator_state_t *state, const float _Complex *in,
  * stays the native 1/n (not 1/n_out) so the interpolated peak equals the
  * native peak.  acc is then cleared.  work_fft, work_pad and the zero-pad
  * scratch are scratch, not state, so a batch shares them; it brings its own
- * acc. */
-static void
+ * acc.  One body (CORR2D_ONE_BODY): execute, a batch and the bank call it,
+ * test_correlator_core holds a batch's maps to execute's bit for bit, and
+ * GCC 16 at -march=native with AVX-512 gave two inlined copies of its
+ * accumulate different epilogues, as it did corr2d_row's (#3782). */
+CORR2D_ONE_BODY static void
 corr2d_general_frame (const dp_correlator_state_t *s, const float _Complex *in,
                       float _Complex *acc, float _Complex *dst, int dump)
 {
@@ -1279,8 +1288,9 @@ corr2d_execute (dp_correlator_state_t *state, const float _Complex *in,
      pool dispatch and none of the other flavors' branches. Through
      corr2d_execute_fast the short frames ran 1-2% slower than Corr's own
      path did on main (n = 31 and 63, docs/design/archive/correlator-step3.md
-     U1); this call is the same corr2d_row, so test_corr_equiv still holds it
-     to the 2-D flavor at one row byte for byte.  The 1-D detector is the same
+     U1); this call is the one compiled corr2d_row (CORR2D_ONE_BODY, #3782),
+     so test_corr_equiv still holds it to the 2-D flavor at one row byte for
+     byte.  The 1-D detector is the same
      row, so it takes the same call (test_detector_equiv). */
   if (state->flavor == DP_CORRELATOR_1D
       || state->flavor == DP_CORRELATOR_DETECTOR_1D)

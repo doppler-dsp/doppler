@@ -422,8 +422,11 @@ MANY_ADJACENT_DEFINE (cf64, double _Complex, double)
  * up to the plan's many_alone (DP_FFT_MANY_ALONE): every column at counts
  * 1 to 8, at every input length, is the bytes of that column alone, with
  * many_alone at the shipped value, at 3 and at 8, so both sides of the
- * boundary are held on every target, aarch64's 0 included.  One float off
- * alignment, as test_many_adjacent's grid is. */
+ * boundary are held on every target, aarch64's 0 included.  The output
+ * is laid out two ways: interleaved like the input (out_dist 1), and one
+ * spectrum after another (out_dist ADJ_N), so a column written at out + k
+ * rather than k * out_dist turns it red.  One float off alignment, as
+ * test_many_adjacent's grid is. */
 #define MANY_PACKED_DEFINE(SUF, T, SCALAR)                                    \
   static int many_packed_##SUF (const T *grid)                                \
   {                                                                           \
@@ -436,27 +439,33 @@ MANY_ADJACENT_DEFINE (cf64, double _Complex, double)
     dp_fft_state_t *f = dp_fft_create (ADJ_N, -1, 1);                         \
     if (!f)                                                                   \
       return 1;                                                               \
-    for (size_t a = 0; a < 3; a++)                                            \
-      for (size_t count = 1; count <= 8; count++)                             \
-        for (size_t len = 1; len <= ADJ_N; len++)                             \
-          {                                                                   \
-            f->many_alone = alone[a];                                         \
-            for (size_t i = 0; i < ADJ_N * count; i++)                        \
-              out[i] = 7;                                                     \
-            bad += dp_fft_execute_many_##SUF (                                \
-                       f, in, len, count, (ptrdiff_t)count, 1, NULL, out,     \
-                       (ptrdiff_t)count, 1, ADJ_N * count)                    \
-                   != ADJ_N * count;                                          \
-            for (size_t k = 0; k < count; k++)                                \
-              {                                                               \
-                for (size_t j = 0; j < ADJ_N; j++)                            \
-                  col[j] = j < len ? in[j * count + k] : 0;                   \
-                dp_fft_execute_##SUF (f, col, ADJ_N, want, ADJ_N);            \
-                for (size_t b = 0; b < ADJ_N; b++)                            \
-                  bad += memcmp (&want[b], &out[b * count + k], sizeof (T))   \
-                         != 0;                                                \
-              }                                                               \
-          }                                                                   \
+    for (int lay = 0; lay < 2; lay++)                                         \
+      for (size_t a = 0; a < 3; a++)                                          \
+        for (size_t count = 1; count <= 8; count++)                           \
+          for (size_t len = 1; len <= ADJ_N; len++)                           \
+            {                                                                 \
+              const ptrdiff_t os = lay ? 1 : (ptrdiff_t)count;                \
+              const ptrdiff_t od = lay ? ADJ_N : 1;                           \
+              f->many_alone      = alone[a];                                  \
+              for (size_t i = 0; i < ADJ_N * count; i++)                      \
+                out[i] = 7;                                                   \
+              bad += dp_fft_execute_many_##SUF (f, in, len, count,            \
+                                                (ptrdiff_t)count, 1, NULL,    \
+                                                out, os, od, ADJ_N * count)   \
+                     != ADJ_N * count;                                        \
+              for (size_t k = 0; k < count; k++)                              \
+                {                                                             \
+                  for (size_t j = 0; j < ADJ_N; j++)                          \
+                    col[j] = j < len ? in[j * count + k] : 0;                 \
+                  dp_fft_execute_##SUF (f, col, ADJ_N, want, ADJ_N);          \
+                  for (size_t b = 0; b < ADJ_N; b++)                          \
+                    bad += memcmp (                                           \
+                               &want[b],                                      \
+                               &out[(ptrdiff_t)b * os + (ptrdiff_t)k * od],   \
+                               sizeof (T))                                    \
+                           != 0;                                              \
+                }                                                             \
+            }                                                                 \
     dp_fft_destroy (f);                                                       \
     return bad;                                                               \
   }
@@ -511,6 +520,50 @@ test_many_adjacent (void)
 ALONE_RAN_DEFINE (cf32, float _Complex)
 ALONE_RAN_DEFINE (cf64, double _Complex)
 
+/* Packed by stride but not by start: 3 columns with rows 3 wide, a
+ * column 2 elements after the last (in_dist 2), so column k starts at 2k
+ * and the three never share an element.  The stride equals the count, so
+ * only in_dist keeps this batch from running one at a time; it must
+ * gather, and every column must be the bytes of that column alone, which
+ * a call that went alone and read column k at in + k would not be. */
+static int
+alone_in_dist_cf32 (void)
+{
+  enum
+  {
+    N = 64,
+    C = 3,
+    D = 2
+  };
+  static float _Complex g[N * C + D * C], o[N * C], col[N], want[N];
+  for (size_t i = 0; i < sizeof g / sizeof *g; i++)
+    g[i] = (float)(i % 13) - 6.0f + I * (float)(i % 7);
+  dp_fft_state_t *f = dp_fft_create (N, -1, 1);
+  DP_REQUIRE (f != NULL);
+  f->many_alone = 3;
+  int bad = dp_fft_execute_many_cf32 (f, g, N, C, C, D, NULL, o, C, 1, N * C)
+            != N * C;
+  bad += f->last_alone != 0;
+  for (size_t k = 0; k < C; k++)
+    {
+      for (size_t j = 0; j < N; j++)
+        col[j] = g[k * D + j * C];
+      dp_fft_execute_cf32 (f, col, N, want, N);
+      for (size_t b = 0; b < N; b++)
+        bad += memcmp (&want[b], &o[b * C + k], sizeof *o) != 0;
+    }
+  /* An empty batch after one that went alone: last_alone back to 0. */
+  f->many_alone = 3;
+  bad += dp_fft_execute_many_cf32 (f, g, N, C, C, 1, NULL, o, C, 1, N * C)
+         != N * C;
+  bad += f->last_alone != 1;
+  bad += dp_fft_execute_many_cf32 (f, g, N, 0, C, 1, NULL, o, C, 1, N * C)
+         != 0;
+  bad += f->last_alone != 0;
+  dp_fft_destroy (f);
+  return bad;
+}
+
 /* Which batches run one at a time.  The shipped value first (SIZE_MAX
  * leaves the plan's many_alone as dp_fft_create() set it): on x86-64, 3
  * packed CF32 columns run one at a time and 4 gather; anywhere else, even
@@ -550,6 +603,9 @@ test_many_alone_decision (void)
                 "4 workers: 8 packed columns gather in two shares");
   DP_CHECK_MSG (alone_ran_cf32 (4, 8, 8, 8, &sh) && sh == 1,
                 "4 workers, forced to 8: one at a time is one share");
+  DP_CHECK_MSG (alone_in_dist_cf32 () == 0,
+                "forced to 3: packed rows with in_dist 2 gather, each "
+                "column its bytes alone; an empty batch clears last_alone");
 }
 
 /* Refusals: nothing read, written or counted. */

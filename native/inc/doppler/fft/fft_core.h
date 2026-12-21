@@ -43,6 +43,16 @@ extern "C"
     pocketfft_plan *plan_f32; /**< CF32 1-D plan. */
     size_t n;                 /**< Transform length (samples). */
     int sign;                 /**< -1 forward, +1 inverse.    */
+    /** Internal, not part of the API: a CF32 batch of at most this many
+     *  packed adjacent sequences runs one sequence at a time
+     *  (fft_private.h, DP_FFT_MANY_ALONE).  Set from there by
+     *  dp_fft_create(); the error bound holds at any value, so a test or
+     *  a bench may overwrite it.  A column count below
+     *  DP_FFT_MANY_LANES (a static assert holds the constant there), so
+     *  an unsigned int is wide enough, and it fills the padding after
+     *  @c sign, so the struct keeps its size.  Grown by a size_t at the
+     *  end, it cost CF64 column batches 1 to 2.5% on x86-64 (#3788). */
+    unsigned many_alone;
     /** Scratch for a short `out`.  A pocketfft plan is fixed at n and
      *  writes all n bins, so it cannot be pointed at a smaller buffer;
      *  a truncating call transforms here and copies the prefix.  Sized
@@ -70,6 +80,12 @@ extern "C"
      *  create.  Fewer than asked only when a worker's plans could not be
      *  built; 1 means every call runs on the caller. */
     int threads;
+    /** Internal, not part of the API: 1 when the last accepted
+     *  dp_fft_execute_many_cf32() / _cf64() call ran its sequences one
+     *  at a time (many_alone), else 0.  Like @c last_shares, it exists
+     *  for the test that pins the decision and for diagnosis.  It fills
+     *  the padding after @c threads, so no field moves (#3788). */
+    int last_alone;
     /** Internal: the persistent helpers (dp_parallel.h); NULL when
      *  @c threads is 1. */
     dp_pool_t *pool;

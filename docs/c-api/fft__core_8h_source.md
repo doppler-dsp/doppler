@@ -34,10 +34,12 @@ extern "C"
     size_t many_hi;       
     size_t many_es;       
     size_t many_gather;
+    size_t many_alone;
     int threads;
     dp_pool_t *pool;
     struct dp_fft_state **sub;
     size_t last_shares;
+    int last_alone;
   } dp_fft_state_t;
 
   dp_fft_state_t *dp_fft_create (size_t n, int sign, int nthreads);

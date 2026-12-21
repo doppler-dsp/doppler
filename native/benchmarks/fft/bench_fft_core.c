@@ -593,19 +593,19 @@ bench_alone_sweep (void)
   static const size_t ss[] = { 0, 8, 16, 32, 64, 512 };
   enum
   {
-    N_N     = 6,
-    N_C     = 9,
-    N_S     = 6,
-    SW_BINS = 64 * 1024,
-    SW_MAX  = 4096 * 512
+    N_N        = 6,
+    N_C        = 9,
+    N_S        = 6,
+    ALONE_BINS = 64 * 1024,
+    ALONE_MAX  = 4096 * 512
   };
-  float _Complex  *x32 = calloc (SW_MAX, sizeof *x32);
-  float _Complex  *o32 = calloc (SW_MAX, sizeof *o32);
-  double _Complex *x64 = calloc (SW_MAX, sizeof *x64);
-  double _Complex *o64 = calloc (SW_MAX, sizeof *o64);
+  float _Complex  *x32 = calloc (ALONE_MAX, sizeof *x32);
+  float _Complex  *o32 = calloc (ALONE_MAX, sizeof *o32);
+  double _Complex *x64 = calloc (ALONE_MAX, sizeof *x64);
+  double _Complex *o64 = calloc (ALONE_MAX, sizeof *o64);
   if (!x32 || !o32 || !x64 || !o64)
     goto done;
-  for (size_t i = 0; i < SW_MAX; i++)
+  for (size_t i = 0; i < ALONE_MAX; i++)
     {
       x32[i] = (float)(i % 97) - 48.0f + I * (float)(i % 89);
       x64[i] = x32[i];
@@ -636,7 +636,8 @@ bench_alone_sweep (void)
                   printf (" %5s", "-");
                   continue;
                 }
-              const size_t    reps = SW_BINS / (n * c) ? SW_BINS / (n * c) : 1;
+              const size_t reps
+                  = ALONE_BINS / (n * c) ? ALONE_BINS / (n * c) : 1;
               const ptrdiff_t row  = ss[si] ? (ptrdiff_t)ss[si] : (ptrdiff_t)c;
               const size_t    need = (n - 1) * (size_t)row + c;
               double          t[2][MANY_IT];

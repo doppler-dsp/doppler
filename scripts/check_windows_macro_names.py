@@ -8,16 +8,17 @@ OBJECT-LIKE macros. ``minwindef.h`` defines ``near``, ``far``, ``NEAR``,
 ``char`` and ``hyper`` as ``__int64``; ``combaseapi.h`` defines
 ``interface`` as ``struct``; ``wingdi.h`` defines ``ERROR``,
 ``ABSOLUTE``, ``RELATIVE``, ``TRANSPARENT`` and ``OPAQUE`` as small
-integers and ``winnt.h`` defines ``DELETE``. A C identifier with one of
-those names is rewritten before the compiler sees it, so
+integers, ``winnt.h`` defines ``DELETE`` and ``winuser.h`` ``SW_MAX``. A C
+identifier with one of those names is rewritten before the compiler sees it, so
 ``const size_t near[3]`` reads ``const size_t [3]`` and the file stops
 building -- on the Windows legs only, where a Linux or macOS build and
 every local ``make test`` stay green.
 
-It happened twice. A test's ``enum { IN = 32 }`` broke
+It happened three times. A test's ``enum { IN = 32 }`` broke
 ``test_framer_core`` on PR #1975 (2026-10-09), and a ``near[3]`` broke
-``test_async_dsss_pool_core`` on PR #3071 (2026-11-15). Both were
-caught only by a Windows CI leg, after a push.
+``test_async_dsss_pool_core`` on PR #3071 (2026-11-15), and an enum's
+``SW_MAX`` broke ``bench_fft_core`` on PR #3848 (2026-12-21). Each was
+caught only by a Windows CI leg, after a push, and its name added here.
 
 The rule
 --------
@@ -78,6 +79,7 @@ WINDOWS_MACROS = {
     "TRANSPARENT": "wingdi.h",
     "OPAQUE": "wingdi.h",
     "DELETE": "winnt.h",
+    "SW_MAX": "winuser.h",
 }
 # Not here on purpose: TRUE, FALSE, BOOL, DWORD, WINAPI, CALLBACK. The
 # platform shims (dp_thread.h, dp_once.c, ...) use them as Windows means

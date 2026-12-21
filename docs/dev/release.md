@@ -110,7 +110,9 @@ builds** so the page shows the from-source upside: **portable** (the wheel) and
 On the **same boxes** each release (so the history stays comparable), measure
 both builds **interleaved** and publish. One box can measure the whole set,
 or each box measures its own group of rows and the fragments are assembled;
-`benchmarks/groups.toml` says which box owns which rows.
+`benchmarks/groups.toml` says which box owns which rows, and each pull
+request's `make bench-labels-pr-check` holds its row counts, so a release
+run finds them current (`make bench-groups-rows` rewrites them).
 
 **The set is measured in the bench image**, with `make ci-bench-preflight`
 and `make ci-bench-interleaved`: the toolchain is then the image's, pinned by

@@ -2431,7 +2431,7 @@ LOCAL_TARGETS = specan record-demo pool-record-write acq-surface-record \
                 install-docs-deps install-deps-ci install-docs-deps-ci \
                 apt-stall-config deps-budget-check cargo-floor-check \
                 bench-coverage-check bench-run-check bench-labels-pr-check \
-                bench-groups bench-groups-assign \
+                bench-groups bench-groups-assign bench-groups-rows \
                 kwarg-parity-check \
                 issues issues-check \
                 gates-extra-home-check \
@@ -2634,9 +2634,12 @@ bench-run-check: ## Run every built C benchmark; fail on any nonzero exit
 # the two steps that already run every benchmark untimed: bench-run-check
 # (C, with each row's recorded unit) and `make test-python BENCH_ROWS=1`
 # (Python; the scripts/pytest_bench_rows.py plugin, opt-in so a plain run
-# writes nothing). A Python row's unit is known only to a timed run, so only
-# its label is checked here. PY3, not uv: the C leg's container has no
-# uv. A Python with no TOML parser fails, naming it, never skips.
+# writes nothing). A Python row records its unit only in a timed run, so
+# its unit is read from its source (bench_report.py_source_unit, #3807).
+# Each leg also refuses a label for a row its suite no longer emits, and
+# holds each group's count of its suite's rows to benchmarks/groups.toml
+# (#3766). PY3, not uv: the C leg's container has no uv. A Python with no
+# TOML parser fails, naming it, never skips.
 BENCH_ROWS_C  = $(BUILD_DIR)/bench-rows-c.json
 BENCH_ROWS_PY = $(BUILD_DIR)/bench-rows-py.json
 # BENCH_LABELS_SUITE picks which rows file(s): a CI job checks the suite it
@@ -6473,6 +6476,14 @@ endif
 	$(UV) run python scripts/balance_bench_groups.py --record $(RECORD) \
 	    --snapshots $(or $(SNAPSHOTS),benchmarks/published/$(patsubst %-timing.json,%,$(notdir $(RECORD)))) \
 	    $(if $(MACHINES),--machines $(MACHINES),) $(if $(KEEP),--keep,)
+
+# The counts without a timing record (#3766): a pull request that adds rows
+# lists both suites untimed, as its CI does, and rewrites `rows`/`rows_c`
+# from that listing. wall_s waits for the next full-pass record. A listing
+# that names no row for some grouped unit (a TEST_PATHS= run) is refused.
+bench-groups-rows: ## Rewrite groups.toml's row counts from this tree's untimed rows files
+	$(UV) run python scripts/balance_bench_groups.py \
+	    --rows-from $(BENCH_ROWS_C) $(BENCH_ROWS_PY)
 
 bench-groups-assign: ## Move one bench into a group (UNIT= GROUP=); the gate's fix
 ifndef UNIT

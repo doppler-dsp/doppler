@@ -165,6 +165,79 @@ def row_owner(row: str, c: set[str], py: set[str]) -> str | None:
     return None
 
 
+#: How a pull request rewrites the generated row counts from its own rows,
+#: with no timing record: both suites listed untimed, then the counts.
+ROWS_FIX = (
+    "make bench-run-check, then make test-python BENCH_ROWS=1, then "
+    "make bench-groups-rows"
+)
+
+
+def suite_count(group: dict, suite: str) -> int | None:
+    """The rows *group* holds in one suite (``c`` or ``python``), or None.
+
+    ``rows`` counts the group's whole share and ``rows_c`` its C rows, both
+    generated from one listing; the Python rows are the difference. A pull
+    request's CI measures each suite in its own job, so each job checks its
+    own count (#3766).
+
+    >>> (
+    ...     suite_count({"rows": 10, "rows_c": 7}, "c"),
+    ...     suite_count({"rows": 10, "rows_c": 7}, "python"),
+    ... )
+    (7, 3)
+    >>> suite_count({"rows": 10}, "c") is None
+    True
+    """
+    if "rows" not in group or "rows_c" not in group:
+        return None
+    c = int(group["rows_c"])
+    return c if suite == "c" else int(group["rows"]) - c
+
+
+def count_problems(doc: dict, suite: str, rows: list[str]) -> list[str]:
+    """Why one suite's rows, as a run listed them, disagree with the counts.
+
+    *rows* holds every row id the run recorded, a row recorded twice
+    counted twice, as a group run and the balancer count them. Each is
+    owned by its unit (`row_owner`), and each group's total in *suite* is
+    held to `suite_count`. A row no unit owns is the membership gate's
+    (`check_bench_groups.py`), not this one's.
+
+    A stale count used to be found only when a group run had built and
+    measured a whole pass (`bench_select.rows_problem`): v0.91.0's set was
+    refused at the end of pass 1 on two boxes (#3766). The pull request
+    that adds the rows is where the count can still be fixed.
+    """
+    c = {u for g in doc["group"].values() for u in g.get("c", [])}
+    py = {u for g in doc["group"].values() for u in g.get("py", [])}
+    unit_group = {
+        u: name
+        for name, g in doc["group"].items()
+        for u in g.get("c", []) + g.get("py", [])
+    }
+    got: dict[str, int] = {}
+    for rid in rows:
+        owner = row_owner(rid, c, py)
+        if owner is not None:
+            name = unit_group[owner]
+            got[name] = got.get(name, 0) + 1
+    bad = []
+    for name, g in sorted(doc["group"].items()):
+        want = suite_count(g, suite)
+        if want is None:
+            bad.append(
+                f"group {name} has no rows/rows_c count; rewrite them: "
+                f"{ROWS_FIX}"
+            )
+        elif got.get(name, 0) != want:
+            bad.append(
+                f"group {name} holds {got.get(name, 0)} {suite} rows; "
+                f"groups.toml says {want}. Rewrite the counts: {ROWS_FIX}"
+            )
+    return bad
+
+
 def load(path: Path | None = None) -> dict:
     """The parsed groups file, or an empty one when it does not exist yet.
 

@@ -218,6 +218,7 @@ def build(
             "c": sorted(u for u in us if u in c),
             "py": sorted(u for u in us if u in py),
             "rows": sum(rows.get(u, 0) for u in us),
+            "rows_c": sum(rows.get(u, 0) for u in us if u in c),
             "wall_s": round(sum(cost[u] for u in us), 1),
         }
     return {
@@ -337,8 +338,114 @@ def refresh(
     for g in doc["group"].values():
         us = g.get("c", []) + g.get("py", [])
         g["rows"] = sum(rows.get(u, 0) for u in us)
+        g["rows_c"] = sum(rows.get(u, 0) for u in g.get("c", []))
         g["wall_s"] = round(sum(cost[u] for u in us), 1)
     doc["meta"] = meta
+    return doc
+
+
+def listed_counts(
+    rows_files: list[Path], c: set[str], py: set[str]
+) -> tuple[dict[str, int], int, list[str]]:
+    """`row_counts` over the rows an untimed run listed, not a snapshot.
+
+    The rows files are what `make bench-run-check` (C) and `make
+    test-python BENCH_ROWS=1` (Python) write: every row each suite records,
+    named as a snapshot names it (`bench_report.jm_qualified`). Counted the
+    same way, a row recorded twice counted twice, so a pull request can
+    rewrite the counts without the full-pass timing record `refresh`
+    needs (#3766). Both suites are required: the counts cover both.
+    """
+    import bench_report as br
+
+    counts: dict[str, int] = {}
+    total = 0
+    unowned: list[str] = []
+    suites = set()
+    for f in rows_files:
+        suite, benches = br.read_pr_rows(str(f))
+        suites.add(suite)
+        for raw in benches:
+            rid = br.row_id(suite, br.jm_qualified(suite, raw))
+            total += 1
+            owner = bg.row_owner(rid, c, py)
+            if owner is None:
+                unowned.append(rid)
+            else:
+                counts[owner] = counts.get(owner, 0) + 1
+    missing = sorted(set(br.PR_ROW_SUITES) - suites)
+    if missing:
+        raise SystemExit(
+            f"balance: no {', '.join(missing)} rows file; the counts cover "
+            f"both suites ({bg.ROWS_FIX})"
+        )
+    return counts, total, unowned
+
+
+def recount(
+    doc: dict, rows: dict[str, int], total: int, unowned: list[str]
+) -> dict:
+    """Rewrite `rows` and `rows_c` from listed counts; keep everything else.
+
+    `wall_s` stays, and so does `[meta]`, whose record it still came from
+    (#3766). Nothing records the commit the counts were listed at: nothing
+    read it, and a recount that changes no count leaves the file as it
+    was. Membership is not touched, and a row no group owns refuses the
+    rewrite, as `refresh` refuses it.
+
+    >>> doc = {
+    ...     "meta": {},
+    ...     "group": {
+    ...         "m": {
+    ...             "c": ["fir"],
+    ...             "py": ["p/b.py"],
+    ...             "rows": 1,
+    ...             "rows_c": 1,
+    ...             "wall_s": 2.0,
+    ...         }
+    ...     },
+    ... }
+    >>> out = recount(doc, {"fir": 3, "p/b.py": 2}, 5, [])
+    >>> out["group"]["m"]["rows"], out["group"]["m"]["rows_c"]
+    (5, 3)
+    >>> out["meta"], out["group"]["m"]["wall_s"]
+    ({}, 2.0)
+    """
+    if unowned:
+        raise SystemExit(
+            f"balance: {len(unowned)} listed rows have no owning unit "
+            f"(first: {unowned[0]}); place the unit with make "
+            "bench-groups-assign first"
+        )
+    # A narrowed run (TEST_PATHS=, or a tree built for one BUILD_TARGET)
+    # leaves a rows file that lists some units and not others, and counting
+    # it would rewrite every group short at exit 0. Every grouped unit a
+    # full pass runs emits rows (check_bench_coverage holds that), so a unit
+    # the listing never names means the listing is not a full one.
+    unlisted = sorted(
+        u
+        for g in doc["group"].values()
+        for u in g.get("c", []) + g.get("py", [])
+        if u not in rows and u not in bg.NOT_IN_FULL_PASS
+    )
+    if unlisted:
+        raise SystemExit(
+            f"balance: {len(unlisted)} grouped units have no row in the "
+            f"listing (first: {unlisted[0]}), so it is not a full one; "
+            f"list both suites whole, with no TEST_PATHS ({bg.ROWS_FIX})"
+        )
+    grouped = 0
+    for g in doc["group"].values():
+        g["rows"] = sum(
+            rows.get(u, 0) for u in g.get("c", []) + g.get("py", [])
+        )
+        g["rows_c"] = sum(rows.get(u, 0) for u in g.get("c", []))
+        grouped += g["rows"]
+    if grouped != total:
+        raise SystemExit(
+            f"balance: the groups hold {grouped} rows and the listing has "
+            f"{total}; a row would leave the published set"
+        )
     return doc
 
 
@@ -388,7 +495,24 @@ def main(argv: list[str] | None = None) -> int:
         metavar=("UNIT", "GROUP"),
         help="move one unit into a group (the gate's fix)",
     )
+    ap.add_argument(
+        "--rows-from",
+        nargs="+",
+        type=Path,
+        metavar="ROWS",
+        help="rewrite rows and rows_c from these rows files (an untimed "
+        "listing of both suites); wall_s and membership are kept",
+    )
     a = ap.parse_args(argv)
+    if a.rows_from:
+        c = {u for g in bg.load(a.out)["group"].values() for u in g["c"]}
+        py = {u for g in bg.load(a.out)["group"].values() for u in g["py"]}
+        rows, total, unowned = listed_counts(a.rows_from, c, py)
+        doc = recount(bg.load(a.out), rows, total, unowned)
+        reasons = load_pins(a.pins.resolve())[2]
+        a.out.write_text(bg.dumps(doc) + _pin_notes(reasons), encoding="utf-8")
+        print(f"rewrote the row counts in {a.out.name} from the listing")
+        return 0
     if a.assign:
         unit, group = a.assign
         pins, _excl, reasons = load_pins(PINS_DEFAULT)

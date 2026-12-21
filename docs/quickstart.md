@@ -3,7 +3,7 @@
 !!! tip "Using C?"
 
     This page is Python. To build a C program against the library, go to
-    the [C Quick Start](quickstart-c.md): [`jbx get-doppler`](install/c.md#get-jbx)
+    the [C Quick Start](quickstart-c.md): [`jrx get-doppler`](install/c.md#get-jrx)
     gets the library and headers in one command, and it builds with plain
     `cc`, CMake, or pkg-config.
 
@@ -295,14 +295,14 @@ ______________________________________________________________________
 ## Build from source
 
 Only need the C **library** itself (headers + `libdoppler.a`/`.so`, no
-examples, no Rust FFI, no toolchain)? [`jbx get-doppler`](install/c.md#get-jbx) —
+examples, no Rust FFI, no toolchain)? [`jrx get-doppler`](install/c.md#get-jrx) —
 see [Get it!](#get-it) above — is faster. This section is for the examples,
 the Rust FFI bindings, running the test suite, or contributing.
 
-!!! tip "Don't have `jbx` yet?"
+!!! tip "Don't have `jrx` yet?"
 
     `make install-deps` bootstraps it for you (installs system build
-    dependencies too). Or by hand: [Get `jbx`](install/c.md#get-jbx).
+    dependencies too). Or by hand: [Get `jrx`](install/c.md#get-jrx).
 
 !!! note "`make install-deps` also puts uv at doppler's pin"
 
@@ -319,7 +319,7 @@ the Rust FFI bindings, running the test suite, or contributing.
 ```bash
 git clone --branch v0.91.1 https://github.com/doppler-dsp/doppler
 cd doppler
-make install-deps  # bootstrap jbx (if needed) + install system deps
+make install-deps  # bootstrap jrx (if needed) + install system deps
 make               # C library + examples
 make pyext         # Python extensions
 make test-all      # C, Python and example test suites (Rust: make test-rust)

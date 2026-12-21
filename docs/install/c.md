@@ -5,11 +5,11 @@ or **[building from source](source.md)** — then choose an integration method
 below. Either way you get the headers plus a shared (`libdoppler.so`) and a
 self-contained static (`libdoppler.a`) library.
 
-## Get `jbx`
+## Get `jrx`
 
-[`jbx`](https://just-buildit.github.io/) is the just-buildit command-line
-tool that installs doppler's pre-built C library (`jbx get-doppler`) and a
-source build's system dependencies (`jbx install-deps`). If `command -v jbx`
+[`jrx`](https://just-buildit.github.io/) is the just-buildit command-line
+tool that installs doppler's pre-built C library (`jrx get-doppler`) and a
+source build's system dependencies (`jrx install-deps`). If `command -v jrx`
 prints nothing, install it once:
 
 ```sh
@@ -31,10 +31,10 @@ Every [GitHub release](https://github.com/doppler-dsp/doppler/releases) ships a
 pre-built C library for Linux (x86_64, aarch64) and macOS (arm64) — no
 toolchain or build step.
 
-!!! tip "One-liner via jbx"
+!!! tip "One-liner via jrx"
 
     ```sh
-    jbx get-doppler # extracts to $HOME/.local/doppler
+    jrx get-doppler # extracts to $HOME/.local/doppler
     ```
 
     Resolves the latest release, downloads the platform-appropriate tarball,
@@ -44,7 +44,7 @@ toolchain or build step.
     automatically if the new one fails a sanity check, and restorable any
     time with `--restore`.
 
-    Needs `jbx`: [Get `jbx`](#get-jbx). Source: [`scripts/get-doppler.sh`](https://github.com/doppler-dsp/doppler/blob/v0.91.1/scripts/get-doppler.sh).
+    Needs `jrx`: [Get `jrx`](#get-jrx). Source: [`scripts/get-doppler.sh`](https://github.com/doppler-dsp/doppler/blob/v0.91.1/scripts/get-doppler.sh).
 
 Or by hand. The version in the URL is the current release; change it to
 install another one from the [releases page](https://github.com/doppler-dsp/doppler/releases):
@@ -257,11 +257,11 @@ Install headers and libraries to a system prefix (default `/usr/local`)
 so `find_package`/`pkg-config` resolve with no per-project paths.
 
 **From a release tarball (no toolchain, no build)** — point
-`jbx get-doppler` at the prefix. The `sudo env "PATH=$PATH"` form keeps
-`jbx` findable under sudo's restricted PATH:
+`jrx get-doppler` at the prefix. The `sudo env "PATH=$PATH"` form keeps
+`jrx` findable under sudo's restricted PATH:
 
 ```sh
-sudo env "PATH=$PATH" jbx get-doppler --prefix /usr/local
+sudo env "PATH=$PATH" jrx get-doppler --prefix /usr/local
 sudo ldconfig
 ```
 
@@ -345,7 +345,7 @@ carry the same definition, so every route compiles the same headers.
 
 These recipes assume the library is on the loader path, which it is after an
 `apt` or `dnf` install. From a prefix that is not (the release tarball,
-`jbx get-doppler`, `~/.local`), also say where it is, once, on the link line:
+`jrx get-doppler`, `~/.local`), also say where it is, once, on the link line:
 
 ```sh
 gcc -o app main.c $(pkg-config --cflags --libs doppler) \

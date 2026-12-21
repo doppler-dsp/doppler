@@ -34,7 +34,7 @@ is already on the compiler's paths and this is all of it. You need `cmake`,
 make run
 ```
 
-If doppler is in a prefix of your own (the release tarball, `jbx get-doppler`,
+If doppler is in a prefix of your own (the release tarball, `jrx get-doppler`,
 `~/.local`), say where:
 
 ```sh

@@ -26,7 +26,7 @@ makes the finding land where the text is written.
 
 Cross-repo citations are excluded, because they are correct and common
 here: ``just-makeit``'s ``docs/developers/docstring-derivation.md`` and
-``just-bashit``'s ``src/just_bashit/datetime.sh`` both exist, in those
+``just-runit``'s ``src/just_runit/datetime.sh`` both exist, in those
 repos. A path is treated as another repo's when a sibling project is named
 in the same paragraph or inside the path itself -- so the exclusion is
 derived from the text, not from a list of blessed paths that would go stale
@@ -90,7 +90,7 @@ SOURCES = (
 
 #: Directories that are unmistakably this repo's, so a code span starting with
 #: one is a claim about THIS tree. Derived from the top level rather than
-#: listed by hand would be nice, but a bare `src/` also prefixes just-bashit's
+#: listed by hand would be nice, but a bare `src/` also prefixes just-runit's
 #: paths, which is exactly the collision the sibling check below resolves.
 REPO_PREFIX = (
     "native/",
@@ -108,8 +108,8 @@ REPO_PREFIX = (
 SIBLINGS = (
     "just-makeit",
     "just_makeit",
-    "just-bashit",
-    "just_bashit",
+    "just-runit",
+    "just_runit",
     "just-buildit",
     "just_buildit",
 )

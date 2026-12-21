@@ -16,8 +16,8 @@
  * whether `strftime` writes the separators. A second formatter would be a
  * second place for the truncation rule below to be got wrong.
  *
- * **The basic format is not defined here.** It is `just-bashit`'s
- * `iso-8601-basic` (`src/just_bashit/datetime.sh`), whose stated contract is
+ * **The basic format is not defined here.** It is `just-runit`'s
+ * `iso-8601-basic` (`src/just_runit/datetime.sh`), whose stated contract is
  * "path and file-name-friendly characters only". doppler formats it in C
  * rather than shelling out — a library shipped as a wheel cannot put its
  * file naming behind a runtime `bash` + `date`/`gdate` lookup on `PATH`, and

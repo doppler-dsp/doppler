@@ -1,14 +1,14 @@
 /**
  * @file test_dp_isotime.c
- * @brief Golden vectors pinning dp_isotime.h to just-bashit's
+ * @brief Golden vectors pinning dp_isotime.h to just-runit's
  * `iso-8601-basic`.
  *
- * The format is defined by `just_bashit/datetime.sh`, and code cannot be
+ * The format is defined by `just_runit/datetime.sh`, and code cannot be
  * shared between a bash library and a C one. So the agreement is a fact
  * checked here rather than a claim in a comment. Every expected string below
  * was produced by the helper itself:
  *
- *     source src/just_bashit/datetime.sh
+ *     source src/just_runit/datetime.sh
  *     iso-8601-basic -d '2026-08-05T04:15:30.123456789Z' [-m|-u|-n]
  *
  * Regenerate the same way if the helper's contract ever changes; do not
@@ -228,7 +228,7 @@ test_now_is_wellformed (void)
 
 /* `--emit SEC NSEC FRAC` prints one basic-format stamp and exits, so
    scripts/check_isotime_parity.sh can diff this implementation against
-   just-bashit's `iso-8601-basic` directly. The vectors above are a snapshot
+   just-runit's `iso-8601-basic` directly. The vectors above are a snapshot
    of that helper's output; this mode is what proves the snapshot is still
    what the helper says, instead of asking a human to re-run it by hand. */
 static int

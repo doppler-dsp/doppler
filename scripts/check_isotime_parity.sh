@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 #
-# check_isotime_parity.sh — prove dp_isotime.h still agrees with just-bashit.
+# check_isotime_parity.sh — prove dp_isotime.h still agrees with just-runit.
 #
 # native/inc/doppler/dp_isotime.h does not define the basic ISO 8601 format; it
-# follows one. The definition is just-bashit's `iso-8601-basic`
-# (src/just_bashit/datetime.sh), and a bash library and a C header cannot
+# follows one. The definition is just-runit's `iso-8601-basic`
+# (src/just_runit/datetime.sh), and a bash library and a C header cannot
 # share an implementation, so the agreement has to be checked rather than
 # claimed.
 #
@@ -15,7 +15,7 @@
 # match. This script is what makes the claim live — it runs the real helper
 # and the real C, on the same instants, and diffs them.
 #
-# Only the BASIC form is checked, because it is the only one just-bashit
+# Only the BASIC form is checked, because it is the only one just-runit
 # defines. doppler's extended spelling (DP_ISOTIME_EXTENDED) exists for
 # SigMF's `core:datetime`, has no counterpart in the shell library, and is
 # anchored instead by test_dp_isotime.c's test_styles_agree.
@@ -34,22 +34,22 @@ die() { printf 'check_isotime_parity: %s\n' "$*" >&2; exit 2; }
 
 [ -x "$EMIT" ] || die "missing $EMIT — run 'cmake --build $BUILD_DIR --target test_dp_isotime' first"
 
-# Locate the reference. JUST_BASHIT wins, then a sibling checkout.
+# Locate the reference. JUST_RUNIT wins, then a sibling checkout.
 DATETIME_SH=""
 for cand in \
-    "${JUST_BASHIT:-}/src/just_bashit/datetime.sh" \
-    "$HOME/just-bashit/src/just_bashit/datetime.sh"
+    "${JUST_RUNIT:-}/src/just_runit/datetime.sh" \
+    "$HOME/just-runit/src/just_runit/datetime.sh"
 do
     [ -n "$cand" ] && [ -r "$cand" ] && { DATETIME_SH="$cand"; break; }
 done
 
 if [ -z "$DATETIME_SH" ]; then
     if [ "$REQUIRE" = 1 ]; then
-        die "just-bashit not found and --require was given (set JUST_BASHIT)"
+        die "just-runit not found and --require was given (set JUST_RUNIT)"
     fi
-    echo "check_isotime_parity: SKIP — just-bashit not found."
+    echo "check_isotime_parity: SKIP — just-runit not found."
     echo "  The golden vectors in native/tests/test_dp_isotime.c still ran."
-    echo "  Set JUST_BASHIT=/path/to/just-bashit to check them against the"
+    echo "  Set JUST_RUNIT=/path/to/just-runit to check them against the"
     echo "  live helper, or pass --require to make absence an error."
     exit 0
 fi
@@ -96,7 +96,7 @@ for iso in "${INSTANTS[@]}"; do
         got=$("$EMIT" --emit "$sec" "$nsec" "${FRACS[$i]}")
         checks=$((checks + 1))
         if [ "$want" != "$got" ]; then
-            printf 'MISMATCH  %s %-2s\n  just-bashit: %s\n  dp_isotime : %s\n' \
+            printf 'MISMATCH  %s %-2s\n  just-runit: %s\n  dp_isotime : %s\n' \
                    "$iso" "${flag:--s}" "$want" "$got"
             fails=$((fails + 1))
         fi
@@ -108,7 +108,7 @@ if [ "$fails" -ne 0 ]; then
 
 check_isotime_parity: FAIL — $fails of $checks disagree.
 
-dp_isotime.h follows just-bashit, not the other way round. Fix the C to
+dp_isotime.h follows just-runit, not the other way round. Fix the C to
 match the helper, then refresh the golden vectors in
 native/tests/test_dp_isotime.c from the same run. Do not edit an expected
 value to make this pass.

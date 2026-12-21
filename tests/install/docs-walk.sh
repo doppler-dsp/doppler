@@ -16,7 +16,7 @@
 # GitHub Release and the pinned tag. CANDIDATE is the pre-release dry run for a
 # tree with no tag: the SAME commands with ONE substitution each --
 #   pip      the package name `doppler-dsp` becomes the candidate wheel
-#   tarball  `jbx get-doppler` becomes extracting the candidate tarball
+#   tarball  `jrx get-doppler` becomes extracting the candidate tarball
 #   clone    `git clone --branch vX <url>` becomes `git clone <repo>`
 #   deb      the release download becomes installing the candidate .debs, and
 #            the consumer's `curl` becomes reading a tarball of the tree
@@ -92,7 +92,7 @@ emit_tarball() {
         echo "tar -xzf ${WALK_TARBALL:-<tarball>} -C \"\$HOME/.local/doppler\""
     else
         grep -m1 'get-jb.sh' "$REPO/docs/quickstart-c.md" | sed 's/^ *//' | nonempty 'get-jb line'
-        fenced_lines docs/quickstart-c.md '^## Get the library' 'jbx get-doppler' '^jbx get-doppler' | sed 's/ *#.*//'
+        fenced_lines docs/quickstart-c.md '^## Get the library' 'jrx get-doppler' '^jrx get-doppler' | sed 's/ *#.*//'
     fi
     echo "# --- docs/quickstart-c.md: the prefix, then the three faces it includes"
     fenced_lines docs/quickstart-c.md '^## Compile it' 'PREFIX=' '^PREFIX='

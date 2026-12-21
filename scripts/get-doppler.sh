@@ -8,7 +8,7 @@
 # the new one fails a sanity check, and restorable on demand with --restore.
 #
 # Usage:
-#   jbx get-doppler [OPTIONS]
+#   jrx get-doppler [OPTIONS]
 #   scripts/get-doppler.sh [OPTIONS]
 #
 #   -p, --prefix DIR    Install prefix (default: $HOME/.local/doppler).
@@ -20,9 +20,9 @@
 #   DOPPLER_PREFIX / DOPPLER_VERSION env vars are equivalent to the flags
 #   above; a flag, when given, wins over the matching env var.
 #
-#   No bare-positional PREFIX form: jbx's own calling convention is
-#   `jbx SPEC [FUNCTION [ARGS...]]` -- a token right after `get-doppler`
-#   would be consumed by jbx itself as a function name to call, never
+#   No bare-positional PREFIX form: jrx's own calling convention is
+#   `jrx SPEC [FUNCTION [ARGS...]]` -- a token right after `get-doppler`
+#   would be consumed by jrx itself as a function name to call, never
 #   reaching this script's own argument parsing. Always use --prefix.
 # ############################################################################
 set -euo pipefail
@@ -45,7 +45,7 @@ read -r -d '' HELP <<-'EOF' || true
 	  -h, --help            Show this message.
 
 	  DOPPLER_PREFIX / DOPPLER_VERSION env vars work the same as the flags.
-	  No bare-positional PREFIX form (jbx's own SPEC/FUNCTION/ARGS calling
+	  No bare-positional PREFIX form (jrx's own SPEC/FUNCTION/ARGS calling
 	  convention would consume it before this script ever sees it) --
 	  always use --prefix.
 

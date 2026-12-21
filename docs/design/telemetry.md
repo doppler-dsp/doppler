@@ -609,19 +609,19 @@ machine-readable source of truth**: it cannot carry `fc`, datatype,
 endianness or annotations, and the sidecar remains authoritative. Four
 constraints make it safe:
 
-- **Basic-format UTC, per `just-bashit`'s `iso-8601-basic`.** Extended
+- **Basic-format UTC, per `just-runit`'s `iso-8601-basic`.** Extended
     ISO 8601 is illegal on Windows and FAT and awkward in shells, and the
     convention already exists rather than needing to be declared here:
-    `src/just_bashit/datetime.sh` generates "path and file-name-friendly
+    `src/just_runit/datetime.sh` generates "path and file-name-friendly
     characters only", `YYYYMMDDThhmmss[.fff[fff]]Z`. **Milliseconds are the
     floor, not the default seconds** — `tnow` is the uniquifier, and two
     captures written in the same second would collide; that is what the
     helper's `-m`/`-u`/`-n` flags exist for.
 
-    **just-bashit is the format specification, not the implementation.**
+    **just-runit is the format specification, not the implementation.**
     doppler formats in C from `clock_gettime(CLOCK_REALTIME)` + `gmtime_r` +
     `strftime`. It must *not* shell out to the helper: that would put file
-    naming behind a runtime `bash` + `just-bashit` + `date`/`gdate` lookup on
+    naming behind a runtime `bash` + `just-runit` + `date`/`gdate` lookup on
     `PATH` — the same resolution-dependent class of bug as a CWD-sensitive
     formatter command — in a library shipped as a wheel, with a fork/exec per
     file and the Rust bindings inheriting the dependency. The syscall has no
@@ -633,10 +633,10 @@ constraints make it safe:
     golden vectors held in one repo only *detect* drift in one direction
     rather than preventing it. The obvious fix — have `iso-8601-basic` call
     the C once it is proven — closes a dependency loop: `iso-8601-basic` is
-    called from just-bashit's `logging.sh` (every log line) and advertised by
+    called from just-runit's `logging.sh` (every log line) and advertised by
     its installer `get-jb.sh`, while doppler's `bootstrap.toml` sources
-    `just-bashit:install-deps` and `just-bashit:just-makeit`. doppler →
-    just-bashit → doppler means a machine running doppler's own
+    its `install-deps` and `just-makeit` scripts from there. doppler →
+    just-runit → doppler means a machine running doppler's own
     `install-deps` would need doppler already built in order to log the
     install. A "use the C tool if present, else `date`" fallback is worse
     still: two runtime paths that disagree depending on what is installed.
@@ -649,7 +649,7 @@ constraints make it safe:
     at `just-buildit.github.io`, vendored by `curl`, with `standard-check`
     failing the build when a copy drifts. The timestamp spec plus its golden
     vectors take the same route — canonical in just-buildit, vendored into
-    both just-bashit and doppler, each gating on drift. One truth, no
+    both just-runit and doppler, each gating on drift. One truth, no
     dependency edge in either direction, and the Rust bindings inherit it
     without either side calling the other.
 

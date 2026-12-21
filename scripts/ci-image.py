@@ -18,9 +18,11 @@ is tested with changes only when a commit says so:
     each base image, by digest (``<key>`` is the version's digits:
     ``ubuntu:24.04`` -> ``2404``).
 ``CI_JB_VERSION`` / ``CI_JB_SHA256``
-    the just-bashit release whose ``install-deps.sh`` installs the
-    ``bootstrap.toml`` groups. Pinning ``jbx`` would pin nothing: it resolves
-    install-deps through ``aliases.toml`` at run time.
+    the just-runit release whose ``install-deps.sh`` installs the
+    ``bootstrap.toml`` groups. Pinning ``jrx`` would pin nothing: it resolves
+    install-deps through ``aliases.toml`` at run time. A pin below
+    ``JB_FIRST`` names a release of just-bashit, just-runit's old name and
+    another repository, so the next build replaces it with the latest.
 ``CI_PACKAGER_BASE_AMD64`` / ``CI_PACKAGER_BASE_ARM64`` (HAS_PACKAGER_IMAGE)
     each arch's manylinux_2_28 base, by digest. The packager is the one image
     that must stay manylinux: its glibc 2.28 floor is the claim its packages
@@ -71,7 +73,7 @@ Subcommands
 ``inputs [--refresh]``
     Print the build inputs as ``KEY=VALUE`` lines: the pinned ones, or with
     ``--refresh`` today's (a new snapshot, each base's current digest, the
-    latest just-bashit release and its asset's sha256).
+    latest just-runit release and its asset's sha256).
 ``key BASE``
     Print a base's pin key (``ubuntu:24.04`` -> ``2404``).
 ``source REF``
@@ -151,8 +153,12 @@ DOCKERFILE = Path("docker/ci.Dockerfile")
 PACKAGER_DOCKERFILE = Path("docker/packager.Dockerfile")
 EXTRA = Path("docker/ci-extra.sh")
 BOOTSTRAP = Path("bootstrap.toml")
-JB_REPO = "just-buildit/just-bashit"
-JB_ASSET = "just-bashit.tar.gz"
+JB_REPO = "just-buildit/just-runit"
+JB_ASSET = "just-runit.tar.gz"
+# The installer was pinned from just-buildit/just-bashit until #346, and that
+# repository is frozen at v0.19.0. So every pin below this is one of its
+# releases, which JB_REPO either does not have or has with other bytes.
+JB_FIRST = (0, 20, 0)
 
 _DIGEST = r"sha256:[0-9a-f]{64}"
 _SNAPSHOT = r"\d{8}T\d{6}Z"
@@ -689,7 +695,7 @@ def _digest(ref: str) -> str:
 
 
 def _latest_jb() -> "tuple[str, str]":
-    """The latest just-bashit release tag, and its asset's sha256."""
+    """The latest just-runit release tag, and its asset's sha256."""
     req = urllib.request.Request(
         f"https://api.github.com/repos/{JB_REPO}/releases/latest",
         headers={"Accept": "application/vnd.github+json"},
@@ -702,6 +708,18 @@ def _latest_jb() -> "tuple[str, str]":
     url = f"https://github.com/{JB_REPO}/releases/download/{tag}/{JB_ASSET}"
     with urllib.request.urlopen(url, timeout=60) as resp:
         return tag, hashlib.sha256(resp.read()).hexdigest()
+
+
+def _jb_pin_moved(version: str) -> bool:
+    """Is this pinned installer a just-bashit release (#346)?
+
+    >>> _jb_pin_moved("v0.9.0"), _jb_pin_moved("v0.19.0")
+    (True, True)
+    >>> _jb_pin_moved("v0.20.0"), _jb_pin_moved("1.0.0")
+    (False, False)
+    """
+    parts = version[1:] if version.startswith("v") else version
+    return tuple(int(n) for n in parts.split(".")) < JB_FIRST
 
 
 def snapshot_plan(
@@ -795,6 +813,10 @@ def inputs(refresh: bool) -> "dict[str, str]":
     refresh; nothing ever falls back to a default. The apt snapshot is the
     one exception to "missing means all fresh": a new base picks its own
     snapshot (``snapshot_plan``), so adding a base never moves the others.
+
+    An installer pinned before it moved to just-runit is picked fresh too,
+    and nothing else is: its release is not in ``JB_REPO``, so a build from
+    that pin would 404 or fail its sha256 (``_jb_pin_moved``).
     """
     pin = read_pin()
     out: "dict[str, str]" = {}
@@ -809,7 +831,7 @@ def inputs(refresh: bool) -> "dict[str, str]":
             ref = f"{base.split('@')[0]}@{_digest(base)}"
         out[k] = ref
     ver, sha = pin.get("CI_JB_VERSION", ""), pin.get("CI_JB_SHA256", "")
-    if refresh or not (ver and sha):
+    if refresh or not (ver and sha) or _jb_pin_moved(ver):
         ver, sha = _latest_jb()
     out["CI_JB_VERSION"], out["CI_JB_SHA256"] = ver, sha
     if packager_on():

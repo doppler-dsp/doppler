@@ -1,0 +1,102 @@
+"""The one-body gate, exercised over a copy of the correlator's source.
+
+`scripts/check_one_body.py` holds the correlator functions that byte-equality
+tests rely on to one compiled body each (`CORR2D_ONE_BODY`). Two copies of
+one inlined function were compiled differently twice -- by GCC 13 on AArch64
+(doppler#2831) and by GCC 16 at -march=native with AVX-512 (doppler#3782) --
+and both times the twins differed in the last bits.
+
+Each case copies the real source into a temporary root, changes it, and
+points `--root` there, because a gate that can only run against the real
+tree cannot be sabotaged. The two sabotages are the two ways the list can
+stop meaning anything: a listed function loses its attribute, and a listed
+name no longer names a function.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import subprocess
+import sys
+from typing import TYPE_CHECKING
+
+from doppler.tests._repo import repo_root
+
+if TYPE_CHECKING:
+    from pathlib import Path
+    from types import ModuleType
+
+REPO = repo_root(__file__)
+SCRIPT = REPO / "scripts" / "check_one_body.py"
+
+
+def _gate() -> ModuleType:
+    """The script as a module, for its ONE_BODY, SOURCE and MACRO."""
+    spec = importlib.util.spec_from_file_location("check_one_body", SCRIPT)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+GATE = _gate()
+
+
+def _seed(tmp_path: Path, edit: tuple[str, str] | None = None) -> Path:
+    """A root holding the real source, with one exact edit applied."""
+    text = (REPO / GATE.SOURCE).read_text(encoding="utf-8")
+    if edit is not None:
+        old, new = edit
+        assert text.count(old) == 1, old
+        text = text.replace(old, new)
+    dst = tmp_path / GATE.SOURCE
+    dst.parent.mkdir(parents=True)
+    dst.write_text(text, encoding="utf-8")
+    return tmp_path
+
+
+def _run(root: Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, str(SCRIPT), "--root", str(root)],
+        capture_output=True,
+        text=True,
+    )
+
+
+def test_the_tree_passes() -> None:
+    r = _run(REPO)
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_the_list_holds_the_function_3782_was_about() -> None:
+    """The row and the general frame are the two #3782 found split."""
+    assert {"corr2d_row", "corr2d_general_frame"} <= set(GATE.ONE_BODY)
+
+
+def test_a_listed_function_without_the_attribute_fails(tmp_path: Path) -> None:
+    """Sabotage: corr2d_row back to a plain static, as it was before #3782."""
+    root = _seed(
+        tmp_path,
+        (
+            f"{GATE.MACRO} static void\ncorr2d_row (",
+            "static void\ncorr2d_row (",
+        ),
+    )
+    r = _run(root)
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert f"corr2d_row does not carry {GATE.MACRO}" in r.stdout
+
+
+def test_a_listed_name_that_names_no_function_fails(tmp_path: Path) -> None:
+    """Sabotage: the function renamed, so the listed name checks nothing."""
+    root = _seed(
+        tmp_path,
+        (
+            f"{GATE.MACRO} static void\ncorr2d_general_frame (",
+            f"{GATE.MACRO} static void\ncorr2d_general_frame_v2 (",
+        ),
+    )
+    r = _run(root)
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "corr2d_general_frame is listed" in r.stdout
+    assert "defined 0 times" in r.stdout

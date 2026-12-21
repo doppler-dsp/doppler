@@ -603,6 +603,8 @@ _row_expected (const float _Complex *code, size_t nx, size_t nxo, size_t ny,
       }
 }
 
+/* Held through corr2d_group, one compiled body: scripts/check_one_body.py
+   lists it (#3782). */
 static void
 _test_row_groups (void)
 {
@@ -688,7 +690,9 @@ _test_row_groups (void)
 }
 
 /* The delay-Doppler map and the bank over the same stage: the same bytes
-   at every worker count, at a length with lanes and at one without. */
+   at every worker count, at a length with lanes and at one without.  Held
+   through corr2d_dd_row, one compiled body: scripts/check_one_body.py lists
+   it (#3782). */
 static void
 _test_row_groups_dd (void)
 {
@@ -800,6 +804,8 @@ _test_batch_ranking (void)
   return 0;
 }
 
+/* Held through corr2d_general_frame, one compiled body:
+   scripts/check_one_body.py lists it (#3782). */
 static void
 _test_batch (void)
 {

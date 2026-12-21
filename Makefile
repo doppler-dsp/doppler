@@ -591,7 +591,7 @@ LINT_TOOLS   = conflict ruff ruff-format mdformat clang-format \
                budget-windows \
                finding-citations test-all-ci changelog-fragments dup-include \
                windows-macro-names source-fields fixed-tmp-paths \
-               bench-threads
+               bench-threads one-body
 FORMAT_TOOLS = ruff-format ruff mdformat named-args clang-format
 
 # ruff reads its own excludes from pyproject's [tool.ruff] extend-exclude
@@ -868,6 +868,14 @@ LINT_finding-citations = $(PY3) scripts/check_finding_citations.py
 # modules to it at collection, and 68 such reads sat in the package, library
 # code included (doppler#1457). Every one was made explicit; no allowlist.
 LINT_text-encoding = $(UV) run python scripts/check_text_encoding.py
+
+# A correlator function that a byte-equality test relies on is one compiled
+# body (CORR2D_ONE_BODY): an inlined copy per caller was vectorized
+# differently by GCC 16 at -march=native with AVX-512, and the 1-D and 2-D
+# twins differed in the last bits (#3782); GCC 13 on AArch64 did the same
+# by fusing (#2831). The list is ONE_BODY in the script, its one home.
+# PY3: stdlib only.
+LINT_one-body = $(PY3) scripts/check_one_body.py
 
 # A trusted internal allocation goes through clib_common.h's abort-on-OOM
 # helpers, because the alternative is an unwind path no test can reach --

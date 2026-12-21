@@ -35,8 +35,9 @@
  * of the row, corr2d_row, which CORR2D_ONE_BODY keeps out of line: two
  * inlined copies of it were vectorized differently by GCC 16 at
  * -march=native with AVX-512, and the twins differed in the last bits at
- * odd lengths (#3782). It is kept for what still differs between them, the
- * flavor field and the blob's flavor reject, and for the layout. The
+ * odd lengths (#3782); scripts/check_one_body.py lists it. It is kept for
+ * what still differs between them, the flavor field and the blob's flavor
+ * reject, and for the layout. The
  * arithmetic is held by test_correlator_1d.c's analytic cases, which assert
  * peak values against closed forms, including at n_out > n.
  */

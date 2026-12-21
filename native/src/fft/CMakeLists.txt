@@ -9,6 +9,7 @@
 # PFFFT emits only 128-bit xmm/NEON, so the portable-SIMD gate stays green.
 add_library(fft_core OBJECT
     fft_core.c
+    fft_wgather.c
     pocketfft.c
     ${CMAKE_SOURCE_DIR}/vendor/pocketfft/pocketfft_c99.c
     ${CMAKE_SOURCE_DIR}/vendor/pffft/pffft.c)
@@ -26,8 +27,22 @@ target_include_directories(fft_core PRIVATE ${CMAKE_SOURCE_DIR}/vendor)
 set_source_files_properties(${CMAKE_SOURCE_DIR}/vendor/pffft/pffft.c PROPERTIES
     INCLUDE_DIRECTORIES ${CMAKE_SOURCE_DIR}/vendor/pffft
     COMPILE_DEFINITIONS "_USE_MATH_DEFINES;_DEFAULT_SOURCE")
-# execute_many applies its weights through dp_cmul_cf32 / _cf64, the
-# library's position-independent multiply (arith_core.h).
+# execute_many multiplies its weights as it gathers, in fft_wgather.c,
+# through the product dp_cmul_cf32 / _cf64 use (native/src/arith/
+# cmul_elem.h): that file is compiled as cmul_cf32.c is, without -ffast-math
+# and with -ffp-contract=off, so a weighted sample's bits do not depend on
+# its place in the batch (#3806; the flags' reasons are arith_extra.cmake's).
+# Today they change no arithmetic: the kernel is an explicit fmaf pair
+# where the target has FMA and the plain expression where it has none, and
+# neither leaves fast math anything to fuse or reorder (scheduling and one
+# fnmadd operand form differ, the products do not).  They stay because
+# they are arith's spelling for this arithmetic, and they hold if a compiler
+# or a later edit to the kernel gives fast math a way in that fmaf does not.
+set(_wgather_flags -fno-fast-math -ffp-contract=off)
+if(CMAKE_C_COMPILER_ID MATCHES "Clang")
+  list(APPEND _wgather_flags -Wno-overriding-option)
+endif()
+dp_gnu_source_options(SOURCES fft_wgather.c OPTIONS ${_wgather_flags})
 # Threads: an instance's execute_many workers are a dp_parallel.h pool.
 find_package(Threads REQUIRED)
 target_link_libraries(fft_core PUBLIC arith_core_static ${DP_MATH_LIBRARY} Threads::Threads)
@@ -58,6 +73,7 @@ add_test(NAME test_fft_core COMMAND test_fft_core)
 # build that silently fell back is a failure too.
 add_library(fft_novec_objs OBJECT
     fft_core.c
+    fft_wgather.c
     pocketfft.c
     ${CMAKE_SOURCE_DIR}/vendor/pocketfft/pocketfft_c99.c
     ${CMAKE_SOURCE_DIR}/vendor/pffft/pffft.c)

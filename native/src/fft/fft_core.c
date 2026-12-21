@@ -1,7 +1,7 @@
 #include "doppler/fft/fft_core.h"
-#include "doppler/arith/arith_core.h"
 #include "doppler/fft/fft_private.h"
 #include "doppler/pocketfft/pocketfft_private.h"
+#include "fft_wgather.h"
 #include <stdint.h>
 #include <string.h>
 
@@ -678,7 +678,13 @@ many_share (size_t count, size_t chunks, size_t t, size_t *k0, size_t *k1)
     for (size_t k0 = k_first; k0 < count; k0 += width)                          \
       {                                                                         \
         const size_t nc = count - k0 < width ? count - k0 : width;              \
-        if (!direct && in_dist == 1 && gather_by_pairs (nc, len))               \
+        if (!direct && w)                                                       \
+          /* Weighted: the same gather, each sample multiplied as it is         \
+             read by the product whose bits do not depend on position           \
+             (fft_wgather.c, #3806). */                                         \
+          dp__fft_gather_w_##SUFFIX (in + (ptrdiff_t)k0 * in_dist, len, nc,     \
+                                     n, in_stride, in_dist, w, g);              \
+        else if (!direct && in_dist == 1 && gather_by_pairs (nc, len))          \
           {                                                                     \
             /* One sequence wide: copied as a caller's loop copies it.  The     \
                pairs are built for several, and at one they cost a 2-column     \
@@ -711,11 +717,6 @@ many_share (size_t count, size_t chunks, size_t t, size_t *k0, size_t *k1)
             const size_t k = k0 + q;                                            \
             const T *src   = direct ? in + (ptrdiff_t)k * in_dist : g + q * n;  \
             T       *dst = scatter ? o + q * n : out + (ptrdiff_t)k * out_dist; \
-            /* Along the sequence, through the multiply whose bits do not       \
-               depend on position.  Across the gather, as it was read, a        \
-               sequence's last bits followed its place in the batch. */         \
-            if (w)                                                              \
-              dp_cmul_##SUFFIX (g + q * n, len, w, len, g + q * n);             \
             EXEC (state, src, n, dst, n);                                       \
           }                                                                     \
         if (scatter && nc == 1)                                                 \

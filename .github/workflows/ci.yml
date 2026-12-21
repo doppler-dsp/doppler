@@ -834,7 +834,9 @@ jobs:
 
     # Every Python benchmark row this run measured is labelled (#2390): the
     # pull request half of bench-coverage-check's release-time label gate.
-    # Its unit is not checked -- a Python bench's rate needs a timed run.
+    # Its unit is read from the bench's source, since an untimed run
+    # records none (#3807), and each group's Python row count is held to
+    # benchmarks/groups.toml (#3766).
     - name: Benchmark rows are labelled
       if: matrix.python-version == needs.pythons.outputs.primary
       run: make bench-labels-pr-check BENCH_LABELS_SUITE=py

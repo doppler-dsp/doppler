@@ -1811,11 +1811,15 @@ def label_count_problem(rid: str, label: dict, unit):
     return None
 
 
-def row_unit_problems(rid: str, label, known) -> list:
+def row_unit_problems(
+    rid: str, label, known, where: str = "the snapshot records"
+) -> list:
     """What the label gate refuses about one row's unit, as messages.
 
     ``known`` is the unit the measurement itself records (None when it
-    records none). Three refusals, each of a row the page would otherwise
+    records none), and ``where`` says where it was read, for the
+    message: the snapshot by default, or a Python bench's source in a
+    pull request run. Three refusals, each of a row the page would otherwise
     read wrong without a word: a label whose unit contradicts the
     recording, a label whose count contradicts it (`label_count_problem`),
     and a unit word the page has no reading for and no label count
@@ -1833,8 +1837,7 @@ def row_unit_problems(rid: str, label, known) -> list:
     bad = []
     if label and known and label.get("unit") != known:
         bad.append(
-            f"{rid}: labelled unit `{label.get('unit')}` but the "
-            f"snapshot records `{known}`"
+            f"{rid}: labelled unit `{label.get('unit')}` but {where} `{known}`"
         )
     if label:
         why = label_count_problem(rid, label, known)
@@ -1846,7 +1849,7 @@ def row_unit_problems(rid: str, label, known) -> list:
         # would otherwise fall through to "time per call" unannounced.
         # A label with a count reads the row whatever the word is.
         bad.append(
-            f"{rid}: the snapshot records unit `{known}`, which the page "
+            f"{rid}: {where} unit `{known}`, which the page "
             f"cannot read -- give the row a label in {LABELS} with "
             "`samples`, or `domain` and `count`; or, for a unit every "
             "bench should share, add it to UNIT_SAMPLES or UNIT_DOMAIN "
@@ -2089,6 +2092,167 @@ def module_of(suite: str, component: str, obj2mod: dict, modules) -> str:
     if component in modules:
         return component
     return COMPONENT_MODULE.get(component, "")
+
+
+def family_of(
+    who: str, suite: str, component: str, obj2mod: dict, modules
+) -> tuple[str, str, str | None]:
+    """``(module, family, problem)`` for one row or unit, as the page files it.
+
+    The page draws a row under its module's family (`module_of`, then
+    MODULE_FAMILY). A row with no family has nowhere to go, and the page
+    refuses it. ``problem`` says why, naming *who*; it is None when the
+    family is found. The one reading both the page (`page_data`) and the
+    bench-unit gate (`unit_family_problems`) use.
+
+    >>> family_of("c:x::r", "c", "nope", {}, [])[2].split(" --")[0]
+    'c:x::r: no family'
+    """
+    mod = module_of(suite, component, obj2mod, modules)
+    fam = MODULE_FAMILY.get(mod, "")
+    if fam:
+        return mod, fam, None
+    if not mod:
+        return (
+            mod,
+            "",
+            (
+                f"{who}: no family -- component `{component}` is no manifest "
+                "object or module and not in COMPONENT_MODULE "
+                "(scripts/bench_report.py)"
+            ),
+        )
+    return (
+        mod,
+        "",
+        (
+            f"{who}: module `{mod}` is not in MODULE_FAMILY "
+            "(scripts/bench_report.py): file it under a page family"
+        ),
+    )
+
+
+def unit_family_problems(root: str = ".") -> list:
+    """Every bench unit in the tree whose rows the page could not file.
+
+    `page_data` finds a row with no family only once a release has
+    measured it: v0.91.0's set was refused at `make bench-docs` for 26
+    rows of `dp_parallel` and `dp_simd` (#3807). The units are known
+    without measuring anything (`bench_groups.c_units`, the declared
+    `bench_<component>_core` targets, and `bench_groups.python_units`,
+    the files jm launches), and so are their families, so this holds them
+    in lint. A unit a full pass does not run (`NOT_IN_FULL_PASS`) has no
+    row on the page and is skipped.
+    """
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    try:
+        import bench_groups as bg
+    finally:
+        sys.path.pop(0)
+    obj2mod, modules = read_manifest(root)
+    bad = []
+    for comp in bg.c_units(Path(root)):
+        if comp in bg.NOT_IN_FULL_PASS:
+            continue
+        *_, why = family_of(f"c:{comp}", "c", comp, obj2mod, modules)
+        if why:
+            bad.append(why)
+    for path in bg.python_units(Path(root)):
+        comp = _component("python", {"fullname": path})
+        *_, why = family_of(path, "python", comp, obj2mod, modules)
+        if why:
+            bad.append(why)
+    return bad
+
+
+def _py_functions(path: Path, cache: dict) -> dict:
+    """``{name: FunctionDef}`` a Python bench file can call by plain name:
+    its module-level functions, and those it imports by name from a
+    ``doppler.*`` module in the tree (a shared ``_stimulus`` helper)."""
+    if path in cache:
+        return cache[path]
+    cache[path] = {}
+    try:
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+    except (OSError, SyntaxError):
+        return cache[path]
+    funcs = {}
+    root = _src_root(path)
+    for n in tree.body:
+        if isinstance(n, ast.FunctionDef):
+            funcs[n.name] = n
+        elif (
+            root is not None
+            and isinstance(n, ast.ImportFrom)
+            and n.module
+            and n.module.startswith("doppler.")
+        ):
+            other = root / (n.module.replace(".", "/") + ".py")
+            theirs = _py_functions(other, cache)
+            for a in n.names:
+                if a.name in theirs:
+                    funcs[a.asname or a.name] = theirs[a.name]
+    cache[path] = funcs
+    return funcs
+
+
+def _src_root(path: Path) -> Path | None:
+    """The ``src`` directory a ``src/doppler/...`` file lives under."""
+    for parent in path.parents:
+        if parent.name == "src" and (parent / "doppler").is_dir():
+            return parent
+    return None
+
+
+def py_source_unit(root: str, fullname: str, cache: dict | None = None):
+    """The unit a Python bench row records, read from its source; or None.
+
+    A Python row's unit is the ``extra_info`` rate key its bench writes
+    (`_py_rate`, in PY_RATE_KEYS order), or ``call`` when it writes none.
+    The bench writes the key only after a timed run (``if
+    benchmark.stats:``), so the untimed run a pull request makes records
+    none, and #2390's gate left Python units unchecked; v0.91.0 then
+    published 38 rows whose label named another unit (#3807). The key is
+    in the source, so this reads it there: the test function named by
+    *fullname*, and every function it calls by plain name, transitively,
+    in its own file or imported from a ``doppler.*`` module. On the
+    v0.91.0 set this agrees with the recorded unit on all 334 rows, in the
+    portable and the native snapshot.
+
+    A known limit: only a call by plain name (``helper(benchmark)``) is
+    followed. One through an attribute (``module.helper(benchmark)``) is
+    not, so a rate key written only there reads as ``call`` and the gate
+    refuses a correct label. None in the tree calls a helper that way.
+
+    None when the file or a single function of that name cannot be found:
+    the caller reports it rather than skip the row.
+    """
+    cache = {} if cache is None else cache
+    file_part, _, node = fullname.partition("::")
+    name = node.split("[", 1)[0]
+    path = Path(root) / file_part
+    funcs = _py_functions(path, cache)
+    if name not in funcs:
+        return None
+    keys: set = set()
+    todo, done = [funcs[name]], set()
+    while todo:
+        f = todo.pop()
+        if id(f) in done:
+            continue
+        done.add(id(f))
+        keys |= {k for _, k in _extra_info_keys(f)}
+        for n in ast.walk(f):
+            if (
+                isinstance(n, ast.Call)
+                and isinstance(n.func, ast.Name)
+                and n.func.id in funcs
+            ):
+                todo.append(funcs[n.func.id])
+    for key, unit in PY_RATE_KEYS:
+        if key in keys:
+            return unit
+    return "call"
 
 
 def read_manifest(root: str = ".") -> tuple[dict, list]:
@@ -2456,17 +2620,9 @@ def page_data(root: str = ".") -> dict:
         # A C row's component is its family's, renamed: what builds it now.
         comp = rid[2:].split("::", 1)[0] if suite == "c" else None
         comp = comp or _component(suite, bench)
-        mod = module_of(suite, comp, obj2mod, modules)
-        fam = MODULE_FAMILY.get(mod, "")
-        if not fam:
-            problems.append(
-                f"{rid}: no family -- component `{comp}` is no manifest "
-                "object or module and not in COMPONENT_MODULE "
-                "(scripts/bench_report.py)"
-                if not mod
-                else f"{rid}: module `{mod}` is not in MODULE_FAMILY "
-                "(scripts/bench_report.py): file it under a page family"
-            )
+        mod, fam, why = family_of(rid, suite, comp, obj2mod, modules)
+        if why:
+            problems.append(why)
         series = {b: [None] * len(versions) for b in BUILDS}
         bases = [None] * len(versions)
         units = [None] * len(versions)
@@ -2759,9 +2915,18 @@ def pr_row_problems(root: str, rows_files: list) -> tuple:
     and a C row's recorded unit must agree with its label and be a unit
     the page can read (`row_unit_problems`).
 
-    A Python row's unit is not checked: a Python bench computes its rate
-    from ``benchmark.stats``, which is None when nothing is timed, so its
-    unit is known only to a timed run, at release.
+    A Python row's unit is read from its source (`py_source_unit`): a
+    Python bench writes its rate key only after a timed run, so the
+    untimed run records none, and v0.91.0 published 38 rows whose label
+    named another unit (#3807).
+
+    Per suite the run measured, two more checks (#3807, #3766): a label
+    in that suite for a row the run did not emit names a row no bench
+    has, and each group's count of that suite's rows must equal
+    ``benchmarks/groups.toml`` (`bench_groups.count_problems`), so a
+    stale count is found in the pull request that adds the rows, not
+    after a group run has measured a pass. A tree with no groups.toml
+    (a test's synthetic tree) has no counts to hold.
 
     A rows file with no row is a problem, not a pass: a check of nothing
     has checked nothing.
@@ -2774,9 +2939,17 @@ def pr_row_problems(root: str, rows_files: list) -> tuple:
         with open(path, encoding="utf-8") as fh:
             text = fh.read()
     exempt = {canon(r, renames) for r in read_exempt(text)}
-    bad, seen = [], {}
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    try:
+        import bench_groups as bg
+    finally:
+        sys.path.pop(0)
+    groups = Path(root) / "benchmarks" / "groups.toml"
+    bad, seen, listed = [], {}, {}
+    sources: dict = {}
     for f in rows_files:
         suite, benches = read_pr_rows(f)
+        listed.setdefault(suite, [])
         if not benches:
             bad.append(
                 f"{f}: no {suite} row -- the step that writes it measured "
@@ -2784,12 +2957,15 @@ def pr_row_problems(root: str, rows_files: list) -> tuple:
             )
         for raw in benches:
             q = jm_qualified(suite, raw)
+            listed[suite].append(row_id(suite, q))
             rid = canon(row_id(suite, q), renames)
-            known = _recorded_unit(suite, q) if suite == "c" else None
-            # A row recorded more than once (acq's, once per Pd point)
-            # is one row: its first recording speaks for it, as on the page.
-            seen.setdefault(rid, known)
-    for rid, known in sorted(seen.items()):
+            if rid in seen:
+                # A row recorded more than once (acq's, once per Pd point)
+                # is one row: its first recording speaks for it, as on
+                # the page.
+                continue
+            seen[rid] = (suite, q, raw.get("fullname", ""))
+    for rid, (suite, q, fullname) in sorted(seen.items()):
         label = labels.get(rid)
         if label is None and rid not in exempt:
             bad.append(
@@ -2797,7 +2973,34 @@ def pr_row_problems(root: str, rows_files: list) -> tuple:
                 f"label it here -- a name, unit, definition and count "
                 f"(`samples`, or `domain` and `count`) in {LABELS}"
             )
-        bad += row_unit_problems(rid, label, known)
+        where = "this run recorded"
+        if suite == "c":
+            known = _recorded_unit(suite, q)
+        elif label is None:
+            # No label, no unit to hold the source to.
+            known = None
+        else:
+            known = py_source_unit(root, fullname, sources)
+            where = f"its source ({fullname.partition('::')[0]}) writes"
+            if known is None:
+                bad.append(
+                    f"`{rid}`: its unit cannot be read from `{fullname}` -- "
+                    "no function of that name in that file "
+                    "(bench_report.py_source_unit)"
+                )
+        bad += row_unit_problems(rid, label, known, where)
+    for suite, rids in sorted(listed.items()):
+        # A label in the suite this run measured, for a row it did not
+        # emit, names a row no bench has any more (#3807: 29 at v0.91.0).
+        prefix = row_id(suite, {"name": ""})
+        for rid in sorted(labels):
+            if rid.startswith(prefix) and rid not in seen:
+                bad.append(
+                    f"{LABELS}: `{rid}` is no row this run measured -- "
+                    "remove the label, or correct its ID"
+                )
+        if groups.exists():
+            bad += bg.count_problems(bg.load(groups), suite, rids)
     return bad, len(seen)
 
 
@@ -3383,7 +3586,7 @@ def main() -> int:
     if a.publish:
         return cmd_publish(a.publish, a.build, a.python_change)
     if a.check_labels:
-        bad = label_problems(".", a.base)
+        bad = label_problems(".", a.base) + unit_family_problems(".")
         for b in bad:
             print(f"bench-labels: {b}")
         if not bad:

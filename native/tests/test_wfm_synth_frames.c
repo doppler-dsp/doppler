@@ -130,10 +130,17 @@ render (void *u, uint64_t frame, const uint8_t *bits, size_t n_bits,
       r->max_bit = bits[k];
   if (r->refuse_at >= 0 && frame == (uint64_t)r->refuse_at)
     return 1;
+  /* Every value is exact in float: a sign, an integer over 8, an integer
+     over 1024 plus an integer. The tests compare this callback's output
+     reached through the synth with the same callback called directly, and
+     the compiler may inline the direct call. With 0.001f * i + frame, a
+     native AVX-512 build contracted the inlined copy to an FMA and not the
+     other, and the two differed by 1 ULP (#3782); arithmetic with nothing
+     to round cannot. */
   for (size_t i = 0; i < n_out; i++)
-    out[i] = (bits[i % n_bits] ? -1.0f : 1.0f) * 0.1f
-                 * (float)(frame + 1 + r->key)
-             + I * (0.001f * (float)i + (float)frame);
+    out[i] = (bits[i % n_bits] ? -1.0f : 1.0f)
+                 * ((float)(frame + 1 + r->key) / 8.0f)
+             + I * ((float)i / 1024.0f + (float)frame);
   return 0;
 }
 

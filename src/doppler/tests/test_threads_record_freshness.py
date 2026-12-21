@@ -165,6 +165,128 @@ def test_comment_only_change_after_the_stamp_passes(tmp_path: Path) -> None:
     assert mod.threads_record_problems(tag, "v1.0.0", repo) == []
 
 
+ROOT_CMAKE = (
+    "project(doppler VERSION {v} LANGUAGES C)\n\nset(CMAKE_C_STANDARD 99)\n"
+)
+
+
+def _measured_root(tmp_path: Path) -> tuple[Path, str]:
+    """A repo whose root CMakeLists.txt is the real shape, measured after it.
+
+    Returns ``(repo, stamp)``: the stamp is the commit that wrote the root
+    CMakeLists.txt at 1.0.0, after the tag, so (a) and (b) hold and only
+    (c) can speak.
+    """
+    repo, _tag = _repo(tmp_path)
+    stamp = _commit(
+        repo, "CMakeLists.txt", ROOT_CMAKE.format(v="1.0.0"), "real root"
+    )
+    return repo, stamp
+
+
+def test_the_release_commits_version_bump_passes(tmp_path: Path) -> None:
+    """#3813: the release commit rewrites `project(doppler VERSION …)`, a
+    line in a threads path, and nothing else there. That is not a change to
+    what the rod is built with, so a record measured before it passes. Take
+    the version filter out of ``code_changed`` and this is (c)."""
+    mod = _load()
+    repo, stamp = _measured_root(tmp_path)
+    _commit(repo, "CMakeLists.txt", ROOT_CMAKE.format(v="1.1.0"), "bump")
+    assert mod.threads_record_problems(stamp, "v1.0.0", repo) == []
+
+
+def test_a_flag_change_beside_the_bump_still_fails_c(tmp_path: Path) -> None:
+    """The bump does not launder the rest of the file: a flag changed in the
+    same diff is still (c)."""
+    mod = _load()
+    repo, stamp = _measured_root(tmp_path)
+    text = ROOT_CMAKE.format(v="1.1.0").replace("99", "11")
+    _commit(repo, "CMakeLists.txt", text, "bump and a flag")
+    problems = mod.threads_record_problems(stamp, "v1.0.0", repo)
+    assert any(p.startswith("(c)") for p in problems), problems
+
+
+def test_a_change_on_the_version_line_itself_still_fails_c(
+    tmp_path: Path,
+) -> None:
+    """Only the version literal is masked: a language added to the same
+    `project()` line in the bump is still a change."""
+    mod = _load()
+    repo, stamp = _measured_root(tmp_path)
+    text = ROOT_CMAKE.format(v="1.1.0").replace(
+        "LANGUAGES C", "LANGUAGES C CXX"
+    )
+    _commit(repo, "CMakeLists.txt", text, "bump and a language")
+    problems = mod.threads_record_problems(stamp, "v1.0.0", repo)
+    assert any(p.startswith("(c)") for p in problems), problems
+
+
+def test_a_version_line_elsewhere_is_not_masked(tmp_path: Path) -> None:
+    """The mask belongs to the declared site's file. The same line in a
+    threads path that is not a version site is code."""
+    mod = _load()
+    repo, stamp = _measured_root(tmp_path)
+    path = "native/validation/CMakeLists.txt"
+    _commit(repo, path, ROOT_CMAKE.format(v="1.0.0"), "a project line")
+    stamp = _git(repo, "rev-parse", "HEAD")
+    _commit(repo, path, ROOT_CMAKE.format(v="1.1.0"), "its version moves")
+    problems = mod.threads_record_problems(stamp, "v1.0.0", repo)
+    assert any(p.startswith("(c)") for p in problems), problems
+
+
+def _two_revisions(tmp_path: Path, path: str, a: str, b: str) -> str:
+    """A repo with *path* at *a*, then at *b*; returns the first commit."""
+    _git(tmp_path, "init", "-q")
+    first = _commit(tmp_path, path, a, "a")
+    _commit(tmp_path, path, b, "b")
+    return first
+
+
+def test_a_version_outside_the_sites_table_is_a_change(
+    tmp_path: Path,
+) -> None:
+    """The site is found the way bump-version finds it, table included:
+    pyproject.toml's site is ``[project] version``, so a ``[tool.x]
+    version`` moving under an unchanged project version is a change. A
+    pattern matched outside its table would mask it."""
+    mod = _load()
+    a = '[project]\nversion = "1.0.0"\n\n[tool.x]\nversion = "1.0"\n'
+    first = _two_revisions(
+        tmp_path, "pyproject.toml", a, a.replace('"1.0"', '"2.0"')
+    )
+    assert mod.code_changed("pyproject.toml", first, tmp_path)
+
+
+def test_an_indented_site_bump_alone_is_no_change(tmp_path: Path) -> None:
+    """vcpkg.json's site line is indented, and its pattern says so: the
+    site's own line, unstripped, is what is masked, so its bump alone
+    does not count, and a second key moving beside it does."""
+    mod = _load()
+    path = "packaging/vcpkg/ports/doppler/vcpkg.json"
+    a = '{\n  "name": "doppler",\n  "version": "1.0.0",\n}\n'
+    first = _two_revisions(tmp_path, path, a, a.replace("1.0.0", "1.1.0"))
+    assert not mod.code_changed(path, first, tmp_path)
+    _commit(
+        tmp_path,
+        path,
+        a.replace("1.0.0", "1.1.0").replace("doppler", "doppler2"),
+        "and a name",
+    )
+    assert mod.code_changed(path, first, tmp_path)
+
+
+def test_the_gate_passes_a_release_measured_before_its_bump(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The whole gate on #3813's history: measure, commit the record, then
+    the release commit bumps the version. `make ship` refused v0.91.0 here
+    and needed a waiver; it must pass with none."""
+    repo, stamp = _measured_root(tmp_path)
+    _record(repo, stamp)
+    _commit(repo, "CMakeLists.txt", ROOT_CMAKE.format(v="1.1.0"), "release")
+    assert _main(repo) == 0, capsys.readouterr().out
+
+
 def test_first_release_with_no_tag_has_no_b(tmp_path: Path) -> None:
     """No tag yet: (b) cannot be evaluated, so it is vacuous, and the record is
     judged on (a) and (c) alone. The same record with a threads change after
@@ -252,3 +374,35 @@ def test_threads_waiver_parses_and_refuses_a_reasonless_line(
     assert refused == ["threads: other"], refused
     assert mod.WAIVER_RE.match("- threads: record -- a reason")
     assert mod.WAIVER_HEAD_RE.match("- threads: record")
+
+
+def _recipe(target: str) -> list[str]:
+    """*target*'s recipe lines in the repo's Makefile, tab stripped.
+
+    Read as text, not run: ``make -n`` still executes every ``$(MAKE)`` line,
+    and release-pr's would fetch, branch and bump.
+    """
+    lines = (REPO / "Makefile").read_text(encoding="utf-8").splitlines()
+    start = next(
+        i for i, ln in enumerate(lines) if ln.startswith(f"{target}:")
+    )
+    out: list[str] = []
+    for ln in lines[start + 1 :]:
+        if ln.startswith("\t"):
+            out.append(ln[1:])
+        elif ln and not ln.startswith(("if", "endif", "else")):
+            break
+    return out
+
+
+def test_release_pr_asks_freshness_of_the_commit_it_pushes() -> None:
+    """#3813: the gate reads HEAD, and the release commit is what carries
+    the bump, so release-pr asks again after its commit and before its push.
+    The answer at the PR is then the answer `make ship` gets at the tag.
+    Move or delete that second call and this is red."""
+    rec = _recipe("release-pr")
+    commit = next(i for i, ln in enumerate(rec) if ln.startswith("git commit"))
+    push = next(i for i, ln in enumerate(rec) if ln.startswith("git push"))
+    asks = [i for i, ln in enumerate(rec) if "release-freshness-check" in ln]
+    assert asks and asks[0] < commit, rec
+    assert any(commit < i < push for i in asks), rec

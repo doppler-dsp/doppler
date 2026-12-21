@@ -347,8 +347,9 @@ fit (sizes and entry lengths read from the fragments, BEFORE assembly empties
 them). Then it branches off `origin/main`, bumps the five version sites,
 promotes the changelog fragments and cuts the section, regenerates the
 comparison links, checks the versions and that nothing is left unassembled,
-sizes the body `release-notes.sh` will actually publish, commits, pushes and
-opens the PR — so a merged, green release commit passes `make ship`'s own
+sizes the body `release-notes.sh` will actually publish, commits, asks the
+freshness question again of the commit it just made (the one the tag will
+point at), pushes and opens the PR — so a merged, green release commit passes `make ship`'s own
 checks without a surprise at the tag.
 Read the sections below for what each part is doing and why — then review the
 changelog prose it assembled, which is the one part no command can judge.

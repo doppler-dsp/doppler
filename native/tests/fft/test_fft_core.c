@@ -377,7 +377,7 @@ test_many_shrinking_len (void)
 #define ADJ_N 48
 #define ADJ_C 23
 #define MANY_ADJACENT_DEFINE(SUF, T, SCALAR)                                  \
-  static int many_adjacent_##SUF (const T *grid)                              \
+  static int many_adjacent_##SUF (const T *grid, size_t gather)               \
   {                                                                           \
     static SCALAR raw[2 * ADJ_N * ADJ_C + 1], res[2 * ADJ_N * ADJ_C + 1];     \
     T            *in = (T *)(raw + 1), *out = (T *)(res + 1);                 \
@@ -387,6 +387,8 @@ test_many_shrinking_len (void)
     dp_fft_state_t *f = dp_fft_create (ADJ_N, -1, 1);                         \
     if (!f)                                                                   \
       return 1;                                                               \
+    if (gather)                                                               \
+      f->many_gather = gather;                                                \
     for (size_t count = 1; count <= 18; count++)                              \
       for (size_t len = 1; len <= ADJ_N; len++)                               \
         {                                                                     \
@@ -419,10 +421,17 @@ MANY_ADJACENT_DEFINE (cf64, double _Complex, double)
 static void
 test_many_adjacent (void)
 {
-  DP_CHECK_MSG (many_adjacent_cf32 (many_g32) == 0,
+  DP_CHECK_MSG (many_adjacent_cf32 (many_g32, 0) == 0,
                 "cf32: adjacent columns are the bytes of each alone");
-  DP_CHECK_MSG (many_adjacent_cf64 (many_g64) == 0,
+  DP_CHECK_MSG (many_adjacent_cf64 (many_g64, 0) == 0,
                 "cf64: adjacent columns are the bytes of each alone");
+  /* A gather one sequence wide, as a refused allocation leaves it: every
+     count then runs the one-wide copies a batch of one runs (count 1
+     above). */
+  DP_CHECK_MSG (many_adjacent_cf32 (many_g32, 1) == 0,
+                "cf32: one wide, each column is the bytes of it alone");
+  DP_CHECK_MSG (many_adjacent_cf64 (many_g64, 1) == 0,
+                "cf64: one wide, each column is the bytes of it alone");
 }
 
 /* Refusals: nothing read, written or counted. */

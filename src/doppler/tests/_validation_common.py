@@ -263,7 +263,8 @@ def parse_blocks(
     Raises
     ------
     ValueError
-        When a row's field count differs from its header's.
+        When a row's field count differs from its header's, or a line
+        that is not a block header comes before the first one.
 
     Examples
     --------
@@ -275,6 +276,10 @@ def parse_blocks(
     Traceback (most recent call last):
     ...
     ValueError: t: block b, line 3: 3 fields under a header of 2 (a,b)
+    >>> parse_blocks("hello\\n# b\\na\\n1\\n", "t")
+    Traceback (most recent call last):
+    ...
+    ValueError: t: line 1: text before the first block: 'hello'
     """
 
     def _val(field: str) -> float | str:
@@ -295,6 +300,11 @@ def parse_blocks(
             name, rows, header = line[1:].strip(), [], []
         elif not line:
             continue
+        elif not name:
+            raise ValueError(
+                f"{source}: line {lineno}: text before the first block: "
+                f"{line[:60]!r}"
+            )
         else:
             fields = next(csv.reader([line]))
             if not header:

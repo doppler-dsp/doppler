@@ -9,16 +9,15 @@ fire and is seen to be the only one.
 
 from __future__ import annotations
 
+import importlib.util
 import subprocess
 import sys
-from typing import TYPE_CHECKING
+from pathlib import Path, PurePath, PureWindowsPath
+from typing import Any
 
 import pytest
 
 from doppler.tests._repo import repo_root
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 SCRIPT = repo_root(__file__) / "scripts" / "check_limits_tests.py"
 
@@ -120,3 +119,67 @@ def test_one_broken_rule_is_the_one_gap(
     assert rc == 1
     assert len(gaps) == 1, gaps
     assert says in gaps[0]
+
+
+class _WindowsRelative(type(Path())):  # type: ignore[misc]
+    """A real path whose relative form prints as it does on Windows.
+
+    The same stand-in as test_double_draw_gate.py's: the gate walks the
+    seeded tree with this class, so every `relative_to` it takes comes
+    back backslash-separated, and a finding that skips `as_posix()`
+    shows it on Linux too.
+    """
+
+    def relative_to(self, *other: Any, **kw: Any) -> PurePath:
+        """The relative path, separated by a backslash."""
+        return PureWindowsPath(Path(self).relative_to(*other, **kw))
+
+
+_A = "src/doppler/x/tests/validation/a/validate.py"
+_B = "src/doppler/x/tests/validation/b/validate.py"
+
+
+@pytest.mark.parametrize(
+    ("drop", "edit", "want"),
+    [
+        (
+            _LISTED,
+            None,
+            [
+                f"{v}: no test asserts its limits; write {_LISTED}"
+                for v in (_A, _B)
+            ],
+        ),
+        (
+            None,
+            ('"b": b_validate', ""),
+            [f"{_B}: not in the OBJECTS of {_LISTED}"],
+        ),
+    ],
+    ids=["missing-test", "unlisted-report"],
+)
+def test_a_finding_names_its_file_with_a_slash(
+    tmp_path: Path,
+    drop: str | None,
+    edit: tuple[str, str] | None,
+    want: list[str],
+) -> None:
+    """Every path in a finding uses `/`, whatever the OS separator is.
+
+    Windows CI printed `src\\doppler\\x\\...` here before (#3798). One
+    case per finding that names a file. Run in-process, since a
+    subprocess cannot be handed the stand-in.
+    """
+    files = {k: v for k, v in _CLEAN.items() if k != drop}
+    if edit:
+        files[_LISTED] = files[_LISTED].replace(*edit)
+    for rel, text in files.items():
+        f = tmp_path / rel
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(text, encoding="utf-8")
+    spec = importlib.util.spec_from_file_location("_limits_gate", SCRIPT)
+    assert spec and spec.loader
+    gate = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gate)
+    bad, _, _ = gate.check(_WindowsRelative(tmp_path))
+    assert bad == want, bad

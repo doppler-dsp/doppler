@@ -13,6 +13,35 @@ ______________________________________________________________________
 
 ## [Unreleased]
 
+## [0.91.1] - 2026-12-21
+
+### Changed
+
+- **CI now proves the Windows path needs no installed Python.** The
+    plain-PowerShell job takes the runner's Pythons away and puts the
+    Microsoft Store's python3 stub on PATH. It then fails unless `make`
+    built on the Python that uv installed
+    ([#3694](https://github.com/doppler-dsp/doppler/issues/3694)).
+
+### Fixed
+
+- **`make` works with any installed uv**, on every platform. When the uv on
+    `PATH` is not the version doppler pins, `make` fetches that one into the
+    user's cache and uses it, instead of failing in uv's refusal
+    ([#3694](https://github.com/doppler-dsp/doppler/issues/3694)).
+
+- **A `wfmgen --record` with a data file replays on Windows.** A record or
+    scene given by a path with backslashes resolved its relative
+    `data_from_file` against the working directory, not the record's, and
+    was refused; a data file on a named drive was not taken as absolute
+    ([#3694](https://github.com/doppler-dsp/doppler/issues/3694)).
+
+- **On Windows, `make` works from a plain PowerShell.** It needs no system
+    Python, Git Bash or Developer PowerShell: the Makefile runs its scripts on
+    uv's interpreter, finds Git's `sh.exe`, picks clang-cl and Ninja, and loads
+    the MSVC environment, or stops and names what is missing
+    ([#3694](https://github.com/doppler-dsp/doppler/issues/3694)).
+
 ## [0.91.0] - 2026-12-19
 
 ### Breaking
@@ -21225,4 +21254,5 @@ ______________________________________________________________________
 [0.9.0]: https://github.com/doppler-dsp/doppler/compare/v0.8.0...v0.9.0
 [0.90.0]: https://github.com/doppler-dsp/doppler/compare/v0.89.0...v0.90.0
 [0.91.0]: https://github.com/doppler-dsp/doppler/compare/v0.90.0...v0.91.0
-[unreleased]: https://github.com/doppler-dsp/doppler/compare/v0.91.0...HEAD
+[0.91.1]: https://github.com/doppler-dsp/doppler/compare/v0.91.0...v0.91.1
+[unreleased]: https://github.com/doppler-dsp/doppler/compare/v0.91.1...HEAD

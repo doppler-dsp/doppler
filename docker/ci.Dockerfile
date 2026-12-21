@@ -9,7 +9,7 @@
 # reproduces the pinned package set exactly.
 #
 # The package list is not here. It is bootstrap.toml's groups
-# (CI_IMAGE_GROUPS), installed by a PINNED just-bashit release's
+# (CI_IMAGE_GROUPS), installed by a PINNED just-runit release's
 # install-deps.sh -- the same file `make install-deps` reads, so the image
 # and a laptop cannot diverge. A project's own extras (a tool no package
 # manager has) go in docker/ci-extra.sh, below.
@@ -82,10 +82,10 @@ RUN apt-get -o Acquire::https::Verify-Peer=false \
         ca-certificates curl git jq make sudo xz-utils \
  && rm -rf /var/lib/apt/lists/*
 
-# The installer, PINNED: a just-bashit release tarball, verified against its
+# The installer, PINNED: a just-runit release tarball, verified against its
 # sha256, its install-deps.sh run in place (it sources its libraries from its
-# own directory). Not get-jb.sh + `jbx install-deps`: jbx resolves
-# install-deps through aliases.toml at RUN time, so pinning jbx pins nothing
+# own directory). Not get-jb.sh + `jrx install-deps`: jrx resolves
+# install-deps through aliases.toml at RUN time, so pinning jrx pins nothing
 # that installs a package (doppler#1751). Downloaded to a file, then run --
 # never piped -- and curl --fail, so an error page is not saved as the file.
 ARG JB_VERSION
@@ -100,13 +100,13 @@ RUN set -eu; \
       || { echo "CI_IMAGE_GROUPS is required" >&2; exit 1; }; \
     curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 \
       -o /tmp/jb.tar.gz \
-      "https://github.com/just-buildit/just-bashit/releases/download/${JB_VERSION}/just-bashit.tar.gz"; \
+      "https://github.com/just-buildit/just-runit/releases/download/${JB_VERSION}/just-runit.tar.gz"; \
     echo "${JB_SHA256}  /tmp/jb.tar.gz" | sha256sum -c -; \
-    # The tarball's top level IS src/just_bashit/ -- no wrapper directory,
-    # so no --strip-components (measured on v0.6.0's asset).
+    # The tarball's top level IS src/just_runit/ -- no wrapper directory,
+    # so no --strip-components (measured on v0.20.0's asset).
     mkdir -p /tmp/jb && tar -xzf /tmp/jb.tar.gz -C /tmp/jb; \
     for g in $CI_IMAGE_GROUPS; do \
-        bash /tmp/jb/src/just_bashit/install-deps.sh -g "$g" /tmp/bootstrap.toml; \
+        bash /tmp/jb/src/just_runit/install-deps.sh -g "$g" /tmp/bootstrap.toml; \
     done; \
     rm -rf /tmp/jb /tmp/jb.tar.gz /tmp/bootstrap.toml /var/lib/apt/lists/*
 

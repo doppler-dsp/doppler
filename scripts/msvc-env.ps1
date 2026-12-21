@@ -8,7 +8,8 @@
     The pwsh twin of msvc-env.sh, for native Windows with no bash anywhere:
     what "open a Developer PowerShell" does, for any pwsh.
 
-    ``vswhere`` finds the newest Visual Studio with the C++ x64/x86 tools,
+    ``vswhere`` finds the newest Visual Studio with the C++ tools for the
+    target (the ARM64 component for an arm64 target, else the x86/x64 one),
     ``vcvarsall.bat <Arch>`` sets the environment inside cmd.exe, and every
     variable it added or changed -- compared with the same cmd.exe's ``set``
     before the call -- is applied to this process (``$env:``), so cl.exe,
@@ -34,6 +35,10 @@
     A session that already has the wanted arch is not an error: a re-run
     that changes nothing succeeds.
 
+.PARAMETER VswherePath
+    A vswhere to ask instead of the installer's own. The test seam for which
+    component an arch asks for; leave it unset.
+
 .EXAMPLE
     PS> scripts/msvc-env.ps1 x64
     PS> clang-cl /nologo t.c
@@ -46,7 +51,8 @@
 [CmdletBinding()]
 param(
     [string]$Arch = 'x64',
-    [string]$VcvarsPath
+    [string]$VcvarsPath,
+    [string]$VswherePath
 )
 
 $ErrorActionPreference = 'Stop'
@@ -57,6 +63,9 @@ function Stop-MsvcEnv([string]$Message) {
 
 if (-not $IsWindows) { Stop-MsvcEnv 'this runs on Windows' }
 
+# The target is what follows the last `_` (x64_arm64 builds FOR arm64).
+$want = ($Arch -split '_')[-1]
+
 if ($VcvarsPath) {
     # The test seam: tests/msvc-env.Tests.ps1 supplies a stub vcvarsall.bat,
     # so each guard below is exercised alone. Nothing else passes it.
@@ -64,15 +73,25 @@ if ($VcvarsPath) {
     $vcvars = $VcvarsPath
 }
 else {
-    $pf86 = ${env:ProgramFiles(x86)}
-    $vswhere = Join-Path $pf86 'Microsoft Visual Studio/Installer/vswhere.exe'
+    $vswhere = if ($VswherePath) { $VswherePath }
+    else {
+        Join-Path ${env:ProgramFiles(x86)} `
+            'Microsoft Visual Studio/Installer/vswhere.exe'
+    }
     if (-not (Test-Path -LiteralPath $vswhere)) {
         Stop-MsvcEnv "no vswhere at $vswhere"
     }
-    $vs = & $vswhere -latest -products '*' `
-        -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 `
+    # The ARM64 tools are a component of their own: a Visual Studio can have
+    # either one without the other. `-eq` ignores case, as vcvarsall does.
+    $tools = if ($want -eq 'arm64') {
+        'Microsoft.VisualStudio.Component.VC.Tools.ARM64'
+    }
+    else { 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64' }
+    $vs = & $vswhere -latest -products '*' -requires $tools `
         -property installationPath
-    if (-not $vs) { Stop-MsvcEnv 'no Visual Studio with the C++ tools' }
+    if (-not $vs) {
+        Stop-MsvcEnv "no Visual Studio with the C++ tools for $Arch ($tools)"
+    }
     $vcvars = Join-Path $vs 'VC/Auxiliary/Build/vcvarsall.bat'
 }
 
@@ -122,7 +141,6 @@ foreach ($line in $afterLines) {
 }
 
 $got = $after['VSCMD_ARG_TGT_ARCH']
-$want = ($Arch -split '_')[-1]
 # vcvarsall accepts amd64 as an alias and reports it back as x64.
 if ($want -eq 'amd64') { $want = 'x64' }
 if ($got -ne $want) {

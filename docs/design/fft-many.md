@@ -107,13 +107,17 @@ batch of one takes. The constant is per target, in `fft_private.h`:
 
 | target    | `DP_FFT_MANY_ALONE` | why                                                    |
 | --------- | ------------------- | ------------------------------------------------------ |
-| x86-64    | 3                   | one at a time is FASTER at 2 and 3 columns, 16 to 4096 |
+| x86-64    | 3                   | never SLOWER at 3 columns, FASTER from 64 points       |
 | aarch64   | 0                   | one at a time was never faster, at any count or stride |
 | any other | 0                   | not measured                                           |
 
-The criterion is a FASTER `make bench-ab` verdict, confirmed by a second
-run, on every `many_cols[Nx3]` row from 16 to 4096 points; at 4 columns
-the rows are TIE. `make bench-fft-alone-sweep` prints the ratio for every
+The criterion, on both x86-64 CPUs it was measured on (an Intel Core
+Ultra and an AMD Zen 5, each under WSL2): one at a time is never SLOWER
+than the batch on a `many_cols[Nx3]` row from 16 to 4096 points, and
+FASTER from 64, in both runs of `make bench-ab`. At 16 points it was
+FASTER on the Core Ultra and FASTER then TIE on the Zen 5; at 4 columns
+the Core Ultra's rows are TIE and the Zen 5's 16-point row 1 to 2%
+SLOWER, which is why the constant stops at 3. `make bench-fft-alone-sweep` prints the ratio for every
 count, length and row stride, and it is where "packed" comes from: rows 8
 elements apart already lose at 1024 and 4096 points, and 16 apart from 256.
 CF64 always gathers: one at a time gained it under 10%, and not at every
@@ -125,27 +129,51 @@ length. `make bench-ab` against the batch, x86-64, both runs:
 | `many_cols[Nx3]` | 0.95 / 0.95 | 0.88 / 0.88 | 0.84 / 0.83 | 0.85 / 0.85 | 0.92 / 0.92 | 0.95 / 0.96 |
 
 **What it costs.** These rows were SLOWER in both runs of
-`make bench-ab`, the first against the commit before each change:
+`make bench-ab`, the first against the commit before each change. The
+x86-64 column is an Intel Core Ultra under WSL2:
 
-| change          | row                                     | aarch64     | x86-64      |
-| --------------- | --------------------------------------- | ----------- | ----------- |
-| one-wide copies | `many_cols64[16x2]`                     | 1.02 / 1.02 |             |
-|                 | `many_cols64[n=1024]`                   | 1.03 / 1.03 |             |
-|                 | `many_cols_gather4[n=16384]`            | 1.02 / 1.02 |             |
-|                 | `many_cols64[16x3]`, `[16x4]`           |             | 1.01 – 1.02 |
-|                 | `many_cols_gather1[n>=4096]`            |             | 1.02 – 1.05 |
-|                 | `many_cols_gather2[n>=16384]`           |             | 1.01 – 1.02 |
-| the rule        | `many_cols[16x2]`                       | 1.02 / 1.01 |             |
-|                 | `many_cols64[n=90]`                     | 1.02 / 1.02 | 1.03 / 1.02 |
-|                 | `many_cols64[64x2]`, `[64x4]`, `[64x5]` |             | 1.01 – 1.02 |
-|                 | `many_cols[4096x5]`                     |             | 1.02 / 1.01 |
-|                 | `many_cols_gather64[n=4096]`            |             | 1.01 / 1.02 |
+| change          | row                           | aarch64     | x86-64 Core Ultra |
+| --------------- | ----------------------------- | ----------- | ----------------- |
+| one-wide copies | `many_cols64[16x2]`           | 1.02 / 1.02 |                   |
+|                 | `many_cols64[n=1024]`         | 1.03 / 1.03 |                   |
+|                 | `many_cols_gather4[n=16384]`  | 1.02 / 1.02 |                   |
+|                 | `many_cols64[16x3]`, `[16x4]` |             | 1.01 – 1.02       |
+|                 | `many_cols_gather1[n>=4096]`  |             | 1.02 – 1.05       |
+|                 | `many_cols_gather2[n>=16384]` |             | 1.01 – 1.02       |
+| the rule        | `many_cols[16x2]`             | 1.02 / 1.01 |                   |
+|                 | `many_cols[4096x5]`           |             | 1.02 / 1.01       |
+|                 | `many_cols_gather64[n=4096]`  |             | 1.01 / 1.02       |
+
+`many_cols_gather4` and the gather rows past it are forced-width rows: a
+shipped call reaches a width of 4 only after two refused gather
+allocations.
 
 The rule's cost is its check, about 1 ns a call, paid where it never runs.
-The floor of these runs is as large: rows neither change touches were
-SLOWER in both runs by the same amounts, `many_cols_loop[256x4096]` 1.01
-and 1.02 on aarch64, `many_cols_loop[256x8]` 1.02 and 1.03 and
-`many_rows64[n=90]` 1.01 on x86-64, and `execute_cf32[n=256]` 1.16 there.
+Its two plan fields cost nothing more. Placed as first written, a `size_t`
+among the gather fields and an `int` at the end, they made CF64 column
+batches 1 to 2.5% slower on the Core Ultra: `many_cols64[n=90]` 1.03 /
+1.03, and `[64x2]`, `[64x3]`, `[1024x8]` and `many_cols_loop[256x8]` 1.01
+to 1.02, in both runs. Two controls, each the parent commit with unused
+fields and no other change, found the cause. Fields that move no other
+field but grow the struct from 120 to 128 bytes give the same rows. Two
+`int`s in the struct's two padding holes, size unchanged, tie on every one
+of them. So the fields fill those holes; the controls are the evidence,
+not a run of this commit.
+
+`execute_cf32[n=256]`, 1.17 / 1.18 on the Core Ultra, is not the library.
+The same library change with the parent's bench program ties, 0.99 /
+1.01: the row moved because the commit also added the alone sweep to the
+bench program, which moved the bench's own timing code. The sweep is its
+own commit now ([#3845](https://github.com/doppler-dsp/doppler/issues/3845)).
+
+The floor of these runs is as large. The parent commit against itself on
+the Core Ultra gave a verdict in both runs to one row,
+`many_cols[256x4096,threads=2]` SLOWER 1.02 / 1.03, and in one run to
+thirteen more, up to `many_refine_band17[64x800,threads=all]` 1.22.
+`many_rows[256x4096,threads=all]` read 0.92 to 1.03 against itself and
+0.89 to 1.26 across this change's runs, so it says nothing about the
+change. On aarch64, rows neither change touches were SLOWER in both runs
+by the table's amounts: `many_cols_loop[256x4096]` 1.01 and 1.02.
 
 A one-wide gather, the batch of one's and the one a refused allocation
 degrades to, copies the way that loop does where the pairs would have

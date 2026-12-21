@@ -5,6 +5,12 @@
 #include <stdint.h>
 #include <string.h>
 
+/* One at a time must stop below a full group of lanes: a group of four
+   runs in lanes and gives other last bits than each sequence alone
+   (many_alone forced to 8, CF32 n = 90 changed bytes at counts 4 to 8). */
+_Static_assert (DP_FFT_MANY_ALONE < DP_FFT_MANY_LANES,
+                "one at a time stops below a full group of lanes");
+
 /* A pocketfft plan is fixed at state->n and writes every one of those n
  * bins, so it can never be pointed at a buffer smaller than n.  When a
  * caller's capacity is short, transform into scratch and hand back the

@@ -36,7 +36,9 @@ _FFT engine state: two fixed-length pocketfft plans (CF64, CF32) plus a lazily a
 
 | Type | Name |
 | ---: | :--- |
+|  int | [**last\_alone**](#variable-last_alone)  <br> |
 |  size\_t | [**last\_shares**](#variable-last_shares)  <br> |
+|  size\_t | [**many\_alone**](#variable-many_alone)  <br> |
 |  size\_t | [**many\_bytes**](#variable-many_bytes)  <br> |
 |  size\_t | [**many\_es**](#variable-many_es)  <br> |
 |  size\_t | [**many\_gather**](#variable-many_gather)  <br> |
@@ -107,6 +109,23 @@ Every field but `work_trunc` and the `many_` scratch is config set at [**dp\_fft
 
 
 
+### variable last\_alone 
+
+```C++
+int dp_fft_state::last_alone;
+```
+
+
+
+Internal, not part of the API: 1 when the last accepted [**dp\_fft\_execute\_many\_cf32()**](fft__core_8h.md#function-dp_fft_execute_many_cf32) / \_cf64() call ran its sequences one at a time (many\_alone), else 0. Like `last_shares`, it exists for the test that pins the decision and for diagnosis. 
+
+
+        
+
+<hr>
+
+
+
 ### variable last\_shares 
 
 ```C++
@@ -116,6 +135,23 @@ size_t dp_fft_state::last_shares;
 
 
 Internal, not part of the API: the shares the last accepted [**dp\_fft\_execute\_many\_cf32()**](fft__core_8h.md#function-dp_fft_execute_many_cf32) / \_cf64() call ran in, 1 when it ran on the caller alone (an empty batch included), 0 before any. It exists for the test that pins the split decision and for diagnosis; `threads` is what was granted, this is what a call used, never more than `threads`. 
+
+
+        
+
+<hr>
+
+
+
+### variable many\_alone 
+
+```C++
+size_t dp_fft_state::many_alone;
+```
+
+
+
+Internal, not part of the API: a CF32 batch of at most this many packed adjacent sequences runs one sequence at a time ([**fft\_private.h**](fft__private_8h.md), DP\_FFT\_MANY\_ALONE). Set from there by [**dp\_fft\_create()**](fft__core_8h.md#function-dp_fft_create); the error bound holds at any value, so a test or a bench may overwrite it. 
 
 
         

@@ -39,7 +39,8 @@ from doppler.dsss.tests.validation.burst_despreader import (
 from doppler.dsss.tests.validation.dsss_burst_receiver import (
     validate as dsss_burst_receiver_validate,
 )
-from doppler.tests._validation_common import assert_renders
+from doppler.tests._repo import build_dir, exe, repo_root
+from doppler.tests._validation_common import assert_renders, harness_blocks
 
 OBJECTS = {
     "async_dsss_pool": async_dsss_pool_validate,
@@ -114,3 +115,19 @@ def test_the_report_renders_coherently(report):
     data already in memory. See `assert_renders`.
     """
     assert_renders(report)
+
+
+def test_the_pullin_harness_emits_only_csv_blocks():
+    """Pull-in's `--check --emit` stdout parses strictly (#3801).
+
+    The near-far and loss harnesses are held by `test_harness_emit.py`;
+    pull-in is here because its `--check` is a validation-sized run, and
+    this file's `validation_limits` marker keeps it off the instrumented
+    coverage leg while the plain suite runs it on every push.
+    """
+    name = "validate_async_dsss_receiver_pullin"
+    path = exe(build_dir(__file__) / "native/validation" / name)
+    blocks = harness_blocks(
+        path, name, repo_root(__file__), ("--check", "--emit")
+    )
+    assert blocks.get("pullin"), f"{name}: no rows in `# pullin`"

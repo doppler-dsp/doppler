@@ -130,6 +130,26 @@ static int dp_test_checks_ = 0;
  */
 #define DP_TEST_ERR(...) (fflush (stdout), fprintf (stderr, __VA_ARGS__))
 
+/* Readable text a harness prints beside its data. Under --emit, stdout is
+ * DATA: a report reads it with the strict block reader (`parse_blocks`,
+ * src/doppler/tests/_validation_common.py), which refuses a text line
+ * between a block's rows, so the text goes to stderr there (#3801). main()
+ * points it once, DP_SAY_TO (emit ? stderr : stdout), and every table and
+ * verdict line goes through dp_say; unpointed, it is stdout. The flush
+ * keeps it in order against stdout, as DP_TEST_ERR's does. Kept in a
+ * function's static rather than a file-scope one, so a test that never
+ * says anything compiles without an unused-variable warning. */
+static inline FILE **
+dp_say_out_ (void)
+{
+  static FILE *out;
+  return &out;
+}
+#define DP_SAY_TO(stream) ((void)(*dp_say_out_ () = (stream)))
+#define dp_say(...)                                                           \
+  (fflush (stdout),                                                           \
+   fprintf (*dp_say_out_ () ? *dp_say_out_ () : stdout, __VA_ARGS__))
+
 /* The stringified condition carries file and line; a hand-written message
  * carries intent. Both report through one place so the format cannot drift
  * the way six copies of it did. */

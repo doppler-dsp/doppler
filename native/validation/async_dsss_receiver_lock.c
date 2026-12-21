@@ -535,12 +535,12 @@ print_dropout (double fc, double esn0_db, uint32_t seed, const dropout_t *d,
     }
   if (!d->settled)
     {
-      printf ("  %.1f GHz %4.1f dB seed %2u: carrier %+7.1f Hz, not settled "
+      dp_say ("  %.1f GHz %4.1f dB seed %2u: carrier %+7.1f Hz, not settled "
               "within %.0f s\n",
               fc / 1e9, esn0_db, seed, d->carrier_hz, MAX_LOCK_S);
       return;
     }
-  printf ("  %.1f GHz %4.1f dB seed %2u: carrier %+7.1f Hz, lock falls %5.1f "
+  dp_say ("  %.1f GHz %4.1f dB seed %2u: carrier %+7.1f Hz, lock falls %5.1f "
           "ms after a loss, holds %5.1f ms%s; back %5.1f ms after a %g ms "
           "dropout, %5.1f ms after %g ms; flips %.2f\n",
           fc / 1e9, esn0_db, seed, d->carrier_hz, d->drop_ms,
@@ -698,7 +698,7 @@ run_story (const uint8_t *code, const story_t *st, const char *dir, int check,
         (void)snprintf (lock_s, sizeof lock_s, "never");
       else
         (void)snprintf (lock_s, sizeof lock_s, "%.1f ms", t_lock);
-      printf ("  %-24s %4.1f dB, carrier %+7.1f Hz, arrival %5.1f ms, "
+      dp_say ("  %-24s %4.1f dB, carrier %+7.1f Hz, arrival %5.1f ms, "
               "symbol lock %s -> %s\n",
               st->name, st->esn0_db, carrier,
               (double)delay / DP_CCSDS_415_FS * 1e3, lock_s, path);
@@ -853,7 +853,7 @@ ramp_rate (const char *what, size_t k, size_t n)
 {
   double lo, hi;
   dp_wilson ((double)k, (double)n, &lo, &hi);
-  printf ("    %-34s %2zu of %zu [%.3f, %.3f]\n", what, k, n, lo, hi);
+  dp_say ("    %-34s %2zu of %zu [%.3f, %.3f]\n", what, k, n, lo, hi);
 }
 
 /* Both arms on the same draws. Asserted: refine false hands over inside the
@@ -876,7 +876,7 @@ ramp_rows (const uint8_t *code, int check, int emit)
     printf ("# ramp\nf0_hz,seed,refine,ho_err_hz,lock_0_5s,lock_2s,"
             "on_2s,code_2s\n");
   else
-    printf ("ramp: 415.1-B-1 at 2.8 GHz, +R_env, refine true and false on "
+    dp_say ("ramp: 415.1-B-1 at 2.8 GHz, +R_env, refine true and false on "
             "the same draws\n");
   for (size_t f = 0; f < 2; f++)
     for (uint32_t s = 1; s <= trials; s++, n++)
@@ -916,14 +916,14 @@ ramp_rows (const uint8_t *code, int check, int emit)
     ramp_t fr = { .ho_err_hz = NAN };
     DP_REQUIRE (run_ramp_forced (code, false, f0s[0], 1, 1, 2.0, &bound, &fr)
                 == 0);
-    printf ("  the bound's failing case: seeded two rows (%.1f Hz) off, "
+    dp_say ("  the bound's failing case: seeded two rows (%.1f Hz) off, "
             "handed over %.1f Hz off against the bound %.1f Hz\n",
             2.0 * ramp_row_hz, fr.ho_err_hz, bound);
     DP_CHECK_MSG (!isnan (fr.ho_err_hz) && !ramp_within (fr.ho_err_hz, bound),
                   "control: a hand-over two rows off is past the bound");
   }
   if (!emit && check)
-    printf ("  refine false: hand-over error largest %.1f Hz, %zu of %zu past "
+    dp_say ("  refine false: hand-over error largest %.1f Hz, %zu of %zu past "
             "%.1f Hz, %zu of %zu on the far row (past %.1f Hz) (--check: to "
             "the hand-over; the sweep has the rates)\n",
             worst[1], over[1], n, bound, far_row[1], n,
@@ -933,18 +933,18 @@ ramp_rows (const uint8_t *code, int check, int emit)
       static const char *arm[2] = { "refine true", "refine false" };
       for (int a = 0; a < 2; a++)
         {
-          printf ("  %s: hand-over error largest %.1f Hz, %zu of %zu past "
+          dp_say ("  %s: hand-over error largest %.1f Hz, %zu of %zu past "
                   "%.1f Hz\n",
                   arm[a], worst[a], over[a], n, bound);
           ramp_rate ("past half a row plus the age", far_row[a], n);
           ramp_rate ("symbol lock at 0.5 s", early[a], n);
           ramp_rate ("symbol lock at 2.0 s", end[a], n);
-          printf ("    not locked at 2.0 s: %zu on the emitter with code "
+          dp_say ("    not locked at 2.0 s: %zu on the emitter with code "
                   "lock, %zu on it without, %zu off it (> %.0f Hz)\n",
                   late_wrong[a][0], late_wrong[a][1], late_wrong[a][2],
                   RAMP_ON_HZ);
         }
-      printf ("  paired at 0.5 s: only refine false %zu, only refine true "
+      dp_say ("  paired at 0.5 s: only refine false %zu, only refine true "
               "%zu\n",
               only[1], only[0]);
     }
@@ -1276,7 +1276,7 @@ code_lock_rows (const uint8_t *code, int check, int emit)
             "thresh_down,epochs,p2,o2,snr_look_meas,snr_look_model,loss_db,"
             "decisions,misses,miss_rate,drops,drops_indep\n");
   else
-    printf ("code lock: the statistic's terms against det's model, from "
+    dp_say ("code lock: the statistic's terms against det's model, from "
             "%.0f s after it declares (#3134; printed, not asserted)\n",
             CL_SETTLE_S);
   for (size_t f = check ? N_FC - 1 : 0; f < N_FC; f++)
@@ -1304,7 +1304,7 @@ code_lock_rows (const uint8_t *code, int check, int emit)
                     c.snr_model, c.loss_db, c.decisions, c.misses, mr, c.drops,
                     indep);
           else
-            printf ("  %.1f GHz %4.1f dB seed %u: n %zu, look %zu, "
+            dp_say ("  %.1f GHz %4.1f dB seed %u: n %zu, look %zu, "
                     "SNR_look %.3f measured vs %.3f modelled, loss %.2f "
                     "dB; %zu decisions, miss %.4f, %zu drops (%.2f if "
                     "independent)\n",
@@ -1316,7 +1316,7 @@ code_lock_rows (const uint8_t *code, int check, int emit)
             "signal_p2,rho,signal_db,sidelobe_o2,noise_o2,noise_p2,"
             "noise_pred,noise_o2_db,noise_p2_db\n");
   else
-    printf ("code lock terms: each draw again without noise; rho is the "
+    dp_say ("code lock terms: each draw again without noise; rho is the "
             "chips' correlation with the replica, noise against white\n");
   for (size_t r = 0; r < nr; r++)
     {
@@ -1336,7 +1336,7 @@ code_lock_rows (const uint8_t *code, int check, int emit)
                 -20.0 * log10 (rho), q->o2, no, np, npred,
                 10.0 * log10 (no / npred), 10.0 * log10 (np / npred));
       else
-        printf ("  %.1f GHz %4.1f dB seed %u: rho %.4f (signal %.2f dB "
+        dp_say ("  %.1f GHz %4.1f dB seed %u: rho %.4f (signal %.2f dB "
                 "down); noise %+.2f dB (offset) %+.2f dB (prompt) against "
                 "white; sidelobe %.4g\n",
                 c->fc / 1e9, c->esn0, rows[r].s, rho, -20.0 * log10 (rho),
@@ -1364,7 +1364,7 @@ code_lock_rows (const uint8_t *code, int check, int emit)
             "loss_free_db,loss_pinned_db,loss_terms_db,drops_pinned,"
             "code_jitter_free_chip,code_jitter_pinned_chip\n");
   else
-    printf ("code lock, timing hypothesis held: free, the best held one, "
+    dp_say ("code lock, timing hypothesis held: free, the best held one, "
             "and the terms' prediction\n");
   for (size_t r = 0; r < nr; r++)
     {
@@ -1381,7 +1381,7 @@ code_lock_rows (const uint8_t *code, int check, int emit)
                       == 0);
           DP_REQUIRE (k.h == h && k.switches == 0);
           if (!emit && check)
-            printf ("    h %zu: SNR_look %.3f, p2 %.4g\n", h, k.snr_meas,
+            dp_say ("    h %zu: SNR_look %.3f, p2 %.4g\n", h, k.snr_meas,
                     k.p2);
           if (h == 0 || k.p2 > best.p2)
             best = k;
@@ -1400,7 +1400,7 @@ code_lock_rows (const uint8_t *code, int check, int emit)
                 c->snr_meas, best.snr_meas, terms, c->loss_db, best.loss_db,
                 10.0 * log10 (c->snr_model / terms), best.drops, jf, jp);
       else
-        printf ("  %.1f GHz %4.1f dB seed %u: free %.3f (%zu switches), "
+        dp_say ("  %.1f GHz %4.1f dB seed %u: free %.3f (%zu switches), "
                 "held h %zu of %zu %.3f, terms %.3f; loss %.2f / %.2f / "
                 "%.2f dB; code jitter %.4f / %.4f chip\n",
                 c->fc / 1e9, c->esn0, rows[r].s, c->snr_meas, c->switches,
@@ -1413,7 +1413,7 @@ code_lock_rows (const uint8_t *code, int check, int emit)
     printf ("# code_lock_noise\nfc_ghz,esn0_db,look,n_looks,up_thresh,"
             "pfa_model,decisions,hits,pfa_measured\n");
   else
-    printf ("code lock on noise alone: decisions over the declare "
+    dp_say ("code lock on noise alone: decisions over the declare "
             "threshold, free and held, against det's 1e-3\n");
   for (size_t f = check ? N_FC - 1 : 0; f < N_FC; f++)
     for (size_t e = 0; e < (check ? 1u : N_ESN0); e++)
@@ -1431,7 +1431,7 @@ code_lock_rows (const uint8_t *code, int check, int emit)
                     esn0s[e], pin ? "held" : "free", nl, up, 1e-3, dec, hits,
                     rate);
           else
-            printf ("  %.1f GHz %4.1f dB %s: n %zu, threshold %.3f, %zu of "
+            dp_say ("  %.1f GHz %4.1f dB %s: n %zu, threshold %.3f, %zu of "
                     "%zu decisions over (%.2e; det 1e-3)\n",
                     fcs[f] / 1e9, esn0s[e], pin ? "held" : "free", nl, up,
                     hits, dec, rate);
@@ -1592,7 +1592,7 @@ longdrop_rows (const uint8_t *code, int emit, unsigned shard, unsigned shards)
     printf ("# longdrop\nfc_ghz,seed,drop_s,carrier_hz,settled,outcome,"
             "e_cut_chip,e_ret_chip,drift_chip,e_end_chip,back_ms\n");
   else
-    printf ("long dropout: 415.1-B-1, 10 dB, lost_confirm_s %.1f s, the "
+    dp_say ("long dropout: 415.1-B-1, 10 dB, lost_confirm_s %.1f s, the "
             "signal cut, the noise on; printed, not asserted\n",
             LD_LOST_S);
   for (size_t f = 0; f < N_FC; f++)
@@ -1617,7 +1617,7 @@ longdrop_rows (const uint8_t *code, int emit, unsigned shard, unsigned shards)
             n++;
           }
         if (!emit)
-          printf ("  %.1f GHz, %.1f s: %zu settled: %s %zu, %s %zu, %s %zu\n",
+          dp_say ("  %.1f GHz, %.1f s: %zu settled: %s %zu, %s %zu, %s %zu\n",
                   fcs[f] / 1e9, LD_S[k], n, name[0], cnt[0], name[1], cnt[1],
                   name[2], cnt[2]);
       }
@@ -1641,6 +1641,9 @@ main (int argc, char **argv)
         DP_REQUIRE (sscanf (argv[++i], "%u/%u", &shard, &shards) == 2
                     && shards > 0 && shard < shards);
     }
+  /* Under --emit stdout is the CSV a report parses with the strict
+     block reader; the readable text goes to stderr (#3801). */
+  DP_SAY_TO (emit ? stderr : stdout);
   uint8_t code[DP_CCSDS_415_SF];
   dp_dsss_gold_1023 (code);
   if (longdrop)
@@ -1656,7 +1659,7 @@ main (int argc, char **argv)
       if (emit)
         printf ("# story\nname,esn0_db,seed,carrier_hz,delay_s,t_lock_ms\n");
       else
-        printf ("telemetry: %zu lifecycle stories into %s\n", N_STORIES,
+        dp_say ("telemetry: %zu lifecycle stories into %s\n", N_STORIES,
                 tlm_dir);
       for (size_t k = 0; k < N_STORIES; k++)
         DP_REQUIRE (run_story (code, &stories[k], tlm_dir, check, emit) == 0);
@@ -1673,7 +1676,7 @@ main (int argc, char **argv)
             "drop_ms,period_ms,hold_ms,non_monotonic,fell_50,back_50_ms,"
             "fell_200,back_200_ms,held\n");
   else
-    printf ("dropout: 415.1-B-1, carrier over +/-%.0f Hz, the signal cut, "
+    dp_say ("dropout: 415.1-B-1, carrier over +/-%.0f Hz, the signal cut, "
             "the noise on; times printed, not asserted (doppler#3157)\n",
             DP_CCSDS_415_SPAN_HZ);
   for (size_t f = check ? N_FC - 1 : 0; f < N_FC; f++)
@@ -1695,7 +1698,7 @@ main (int argc, char **argv)
           DP_CHECK_MSG (got == want,
                         "at 10 dB enough dropout draws settled to measure");
         else if (!emit)
-          printf ("  %.1f GHz %4.1f dB: %zu of %zu settled in %zu draws\n",
+          dp_say ("  %.1f GHz %4.1f dB: %zu of %zu settled in %zu draws\n",
                   fcs[f] / 1e9, esn0s[e], got, want, (size_t)tries);
       }
 

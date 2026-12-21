@@ -202,7 +202,6 @@ f0_hz,seed,refine,ho_err_hz,lock_0_5s,lock_2s,on_2s,code_2s
 -500,29,0,10.21,1,1,1,1
 -500,30,1,-1.32,1,1,1,1
 -500,30,0,10.21,1,1,1,1
-  the bound's failing case: seeded two rows (44.4 Hz) off, handed over 44.4 Hz off against the bound 22.5 Hz
 # code_lock
 fc_ghz,esn0_db,seed,n_looks,look,n_down,thresh_down,epochs,p2,o2,snr_look_meas,snr_look_model,loss_db,decisions,misses,miss_rate,drops,drops_indep
 2.2,10.0,1,22,2625,3,8.8741,58714,8.04903,1.05271,6.64600,7.15909,0.323,2544,0,0.00000,0,0.000

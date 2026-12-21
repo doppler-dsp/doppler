@@ -150,7 +150,7 @@ stage_iq_db (const stage_t *s)
 static void
 stage_print (const char *name, const stage_t *s, double es)
 {
-  printf ("  %-26s BER %.3e (%6.0f errors)  loss %5.2f dB  I/Q error %+5.2f "
+  dp_say ("  %-26s BER %.3e (%6.0f errors)  loss %5.2f dB  I/Q error %+5.2f "
           "dB\n",
           name, s->err / s->sym, s->err, stage_loss (s, es), stage_iq_db (s));
 }
@@ -512,6 +512,9 @@ main (int argc, char **argv)
       check |= strcmp (argv[i], "--check") == 0;
       emit |= strcmp (argv[i], "--emit") == 0;
     }
+  /* Under --emit stdout is the CSV a report parses with the strict
+     block reader; the readable text goes to stderr (#3801). */
+  DP_SAY_TO (emit ? stderr : stdout);
 
   uint8_t code[SF];
   dp_dsss_gold_1023 (code);
@@ -539,7 +542,7 @@ main (int argc, char **argv)
       for (uint32_t seed = 1; seed <= nb; seed++)
         burst (pt, code, es, seed, secs, ks, nk, !check);
 
-      printf ("Es/N0 %.1f dB, %u bursts of %.0f s, the receiver's K = %u, "
+      dp_say ("Es/N0 %.1f dB, %u bursts of %.0f s, the receiver's K = %u, "
               "sps = %u:\n",
               es, nb, secs, SEGMENTS, SPS);
       stage_print ("S0  ideal despread", &pt->s0, es);
@@ -557,7 +560,7 @@ main (int argc, char **argv)
         {
           /* Measured, not asserted (the file comment's S4). */
           stage_print ("S4  whole receiver (not asserted)", &pt->s4, es);
-          printf ("  S4: %zu of %u bursts did not settle (not scored; not "
+          dp_say ("  S4: %zu of %u bursts did not settle (not scored; not "
                   "asserted)\n",
                   pt->s4_unsettled, nb);
         }
@@ -566,7 +569,7 @@ main (int argc, char **argv)
       const double l1  = stage_loss (&pt->s1[kseg], es);
       const double l1d = stage_loss (&pt->s1d, es);
       const double l2  = stage_loss (&pt->s2, es);
-      printf ("  the cut %.2f dB, the Dll %+.2f dB, the converter %+.2f dB, "
+      dp_say ("  the cut %.2f dB, the Dll %+.2f dB, the converter %+.2f dB, "
               "the demodulator's loops %+.2f dB\n",
               l1 - l0, l1d - l1, l2 - l1d, stage_loss (&pt->s3, es) - l2);
 
@@ -639,5 +642,7 @@ main (int argc, char **argv)
     }
   for (size_t e = 0; e < n_es; e++)
     free (pts[e]);
+  if (emit)
+    DP_TEST_EMIT_END ("validate_async_dsss_receiver_loss");
   DP_TEST_END ("validate_async_dsss_receiver_loss");
 }

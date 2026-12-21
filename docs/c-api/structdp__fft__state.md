@@ -38,7 +38,7 @@ _FFT engine state: two fixed-length pocketfft plans (CF64, CF32) plus a lazily a
 | ---: | :--- |
 |  int | [**last\_alone**](#variable-last_alone)  <br> |
 |  size\_t | [**last\_shares**](#variable-last_shares)  <br> |
-|  size\_t | [**many\_alone**](#variable-many_alone)  <br> |
+|  unsigned | [**many\_alone**](#variable-many_alone)  <br> |
 |  size\_t | [**many\_bytes**](#variable-many_bytes)  <br> |
 |  size\_t | [**many\_es**](#variable-many_es)  <br> |
 |  size\_t | [**many\_gather**](#variable-many_gather)  <br> |
@@ -146,12 +146,12 @@ Internal, not part of the API: the shares the last accepted [**dp\_fft\_execute\
 ### variable many\_alone 
 
 ```C++
-size_t dp_fft_state::many_alone;
+unsigned dp_fft_state::many_alone;
 ```
 
 
 
-Internal, not part of the API: a CF32 batch of at most this many packed adjacent sequences runs one sequence at a time ([**fft\_private.h**](fft__private_8h.md), DP\_FFT\_MANY\_ALONE). Set from there by [**dp\_fft\_create()**](fft__core_8h.md#function-dp_fft_create); the error bound holds at any value, so a test or a bench may overwrite it. Last, so no other field moves: put among the gather fields it shifted every later one, which cost CF64 column batches 1 to 3% on x86-64 (#3788). 
+Internal, not part of the API: a CF32 batch of at most this many packed adjacent sequences runs one sequence at a time ([**fft\_private.h**](fft__private_8h.md), DP\_FFT\_MANY\_ALONE). Set from there by [**dp\_fft\_create()**](fft__core_8h.md#function-dp_fft_create); the error bound holds at any value, so a test or a bench may overwrite it. A column count below DP\_FFT\_MANY\_LANES (a static assert holds the constant there), so an unsigned int is wide enough, and it fills the padding after `sign`, so the struct keeps its size. Grown by a size\_t at the end, it cost CF64 column batches 1 to 2.5% on x86-64 (#3788). 
 
 
         

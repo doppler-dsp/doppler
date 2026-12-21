@@ -27,6 +27,7 @@ extern "C"
     pocketfft_plan *plan_f32; 
     size_t n;                 
     int sign;                 
+    unsigned many_alone;
     double _Complex *work_trunc;
     void  *many_in;       
     void  *many_out;      
@@ -39,7 +40,6 @@ extern "C"
     dp_pool_t *pool;
     struct dp_fft_state **sub;
     size_t last_shares;
-    size_t many_alone;
   } dp_fft_state_t;
 
   dp_fft_state_t *dp_fft_create (size_t n, int sign, int nthreads);

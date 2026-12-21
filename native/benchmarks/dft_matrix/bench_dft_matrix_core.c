@@ -99,8 +99,15 @@ main (void)
   float _Complex *out  = malloc (64 * 64 * sizeof *out);
   if (!in || !out)
     return 1;
+  /* Real then imaginary, one draw per statement: as one expression the
+     order was the compiler's, so the input differed between compilers
+     (#3838, double_draws() in scripts/check_tests_ssot.py). */
   for (size_t i = 0; i < 64 * wide; i++)
-    in[i] = bench_unit () + I * bench_unit ();
+    {
+      const float re = bench_unit ();
+      const float im = bench_unit ();
+      in[i]          = re + I * im;
+    }
 
   printf ("=== dft_matrix (retune and execute, per call) ===\n");
   printf ("%d rounds, min over rounds\n\n", ITERATIONS);

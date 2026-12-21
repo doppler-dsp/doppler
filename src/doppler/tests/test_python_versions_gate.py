@@ -26,6 +26,13 @@ if TYPE_CHECKING:
 
 REPO = repo_root(__file__)
 SCRIPT = REPO / "scripts" / "python_versions.py"
+#: The venv the Makefile's pin reads,
+#: ``$(or $(UV_PROJECT_ENVIRONMENT),.venv)``, relative to the checkout.
+#: ``make ci-run`` points it at the container's own venv (/w/<build>/.venv),
+#: so a test that names ``REPO / ".venv"`` asks about the host's venv while
+#: make reads the container's, and the two disagree whenever they run
+#: different interpreters (#3817).
+VENV = REPO / (os.environ.get("UV_PROJECT_ENVIRONMENT") or ".venv")
 
 
 def _release(built: list[str]) -> str:
@@ -276,7 +283,7 @@ def test_make_pins_uv_to_the_dev_interpreter() -> None:
     newer interpreter the box has (3.15 had no pillow wheel, #3049). Fails
     if the Makefile's pin is removed: uv's choice then reaches it as ''."""
     r = subprocess.run(
-        [sys.executable, str(SCRIPT), "--dev", "--venv", str(REPO / ".venv")],
+        [sys.executable, str(SCRIPT), "--dev", "--venv", str(VENV)],
         capture_output=True,
         text=True,
         check=False,
@@ -324,7 +331,7 @@ def test_the_pin_reaches_the_probe_that_creates_the_venv(
         if line.startswith("PYTHON_EXECUTABLE :=")
     ]
     dev = subprocess.run(
-        [sys.executable, str(SCRIPT), "--dev", "--venv", str(REPO / ".venv")],
+        [sys.executable, str(SCRIPT), "--dev", "--venv", str(VENV)],
         capture_output=True,
         text=True,
         check=False,

@@ -525,7 +525,7 @@ jobs:
     - uses: actions/checkout@v7
       with:
         repository: just-buildit/just-bashit
-        ref: v0.16.0
+        ref: v0.18.0
         path: just-bashit
     - name: install-deps.ps1 -DryRun names the Windows toolchain
       shell: pwsh

@@ -174,9 +174,8 @@
 #define CHAN_C2_ALLOW 0.03
 #define CHAN_RATE_ALLOW 0.01
 
-/* ── output: tables to `g_say`, CSV blocks kept until the end ─────────── */
-static FILE *g_say;
-#define say(...) fprintf (g_say, __VA_ARGS__)
+/* ── output: tables through dp_say (dp_test.h), CSV kept until the end ── */
+#define say(...) dp_say (__VA_ARGS__)
 enum
 {
   BLK_CONST,
@@ -2392,8 +2391,8 @@ main (int argc, char **argv)
       if (strcmp (argv[i], "--csv") == 0 && i + 1 < argc)
         csv = argv[++i];
     }
-  g_say = emit ? stderr : stdout;
-  g_z   = g_check ? 4.0 : 5.0;
+  DP_SAY_TO (emit ? stderr : stdout);
+  g_z = g_check ? 4.0 : 5.0;
   for (int b = 0; b < BLK_N; b++)
     g_blk[b] = (char *)dp_xnn (calloc (BLK_CAP, 1));
 

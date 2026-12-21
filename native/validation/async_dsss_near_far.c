@@ -260,6 +260,9 @@ main (int argc, char **argv)
         DP_REQUIRE (sscanf (argv[++a], "%u/%u", &shard, &shards) == 2
                     && shards > 0 && shard < shards);
     }
+  /* Under --emit stdout is the CSV a report parses with the strict
+     block reader; the readable text goes to stderr (#3801). */
+  DP_SAY_TO (emit ? stderr : stdout);
   /* --level and --trials: one level, one depth (D = 1), N trials. */
   const int one = !check && !isnan (one_level) && n_trials > 0;
   uint8_t   code[SF];
@@ -281,7 +284,7 @@ main (int argc, char **argv)
   if (emit)
     printf ("# near_far\ndepth,delta_db,trials,valid,taken,taken_lo,"
             "taken_hi,swapped,sidelobe,alone_sidelobe\n");
-  printf ("near-far at the floor (W at Es/N0 %.0f dB, %.1f dB-Hz), S "
+  dp_say ("near-far at the floor (W at Es/N0 %.0f dB, %.1f dB-Hz), S "
           "delta dB above:\n",
           FLOOR_ESN0_DB, cn0_of (FLOOR_ESN0_DB));
   size_t alone_all = 0, valid_all = 0;
@@ -304,7 +307,7 @@ main (int argc, char **argv)
         double lo = 0.0, hi = 1.0;
         if (t.valid)
           dp_wilson ((double)t.taken, (double)t.valid, &lo, &hi);
-        printf ("  %-5s %4.0f dB  W taken %3zu/%-3zu (%.2f-%.2f, %zu "
+        dp_say ("  %-5s %4.0f dB  W taken %3zu/%-3zu (%.2f-%.2f, %zu "
                 "swapped)  sidelobe %zu, alone %zu\n",
                 depths[d].deep ? "D=90" : "D=1", levels[l], t.taken, t.valid,
                 lo, hi, t.swapped, t.side, t.alone_side);
@@ -335,7 +338,7 @@ main (int argc, char **argv)
     double lo = 0.0, hi = 1.0;
     if (valid_all)
       dp_wilson ((double)alone_all, (double)valid_all, &lo, &hi);
-    printf ("S alone, every row: %zu seeds in %zu valid trials (%.3f%%, "
+    dp_say ("S alone, every row: %zu seeds in %zu valid trials (%.3f%%, "
             "Wilson %.3f-%.3f%%), bound %.3f%% (doppler#3293)\n",
             alone_all, valid_all,
             valid_all ? 100.0 * (double)alone_all / (double)valid_all : 0.0,
@@ -343,5 +346,7 @@ main (int argc, char **argv)
     DP_CHECK_MSG (lo <= ALONE_RATE_BOUND,
                   "the S-alone seed rate is not shown to exceed its bound");
   }
+  if (emit)
+    DP_TEST_EMIT_END ("validate_async_dsss_near_far");
   DP_TEST_END ("validate_async_dsss_near_far");
 }

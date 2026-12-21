@@ -836,7 +836,7 @@ pi_end_controls (const float complex *syms, size_t ns, const uint8_t *truth,
   int           u, sl;
   unsigned long te;
   pi_end_verdict (syms, ns, truth, n_truth, mk, sy, esn0, 1, &u, &sl, &te);
-  printf ("  end verdict's failing cases: end sync forced off, the tail "
+  dp_say ("  end verdict's failing cases: end sync forced off, the tail "
           "reads %lu errors in %u: %s\n",
           te, PI_END_TAIL, u || sl ? "refused" : "accepted");
   DP_CHECK_MSG (!u && !sl, "control: a clean end the sync cannot place is "
@@ -875,7 +875,7 @@ pi_end_controls (const float complex *syms, size_t ns, const uint8_t *truth,
         }
       pi_end_verdict (f, ns - 1, truth, n_truth, mk, sy, esn0, force, &u, &sl,
                       &te);
-      printf ("  end verdict's failing cases: a symbol dropped %zu before "
+      dp_say ("  end verdict's failing cases: a symbol dropped %zu before "
               "the end (the marker's window starts %ld before it), end "
               "sync %s: %s (tail errors %lu)\n",
               ns - at, (long)ns - win, force ? "forced off" : "as it is",
@@ -904,7 +904,7 @@ pi_end_controls (const float complex *syms, size_t ns, const uint8_t *truth,
         f[i] = -f[i];
       pi_end_verdict (f, ns, truth, n_truth, mk, sy, esn0, force, &u, &sl,
                       &te);
-      printf ("  end verdict's failing cases: a half-cycle turn %zu before "
+      dp_say ("  end verdict's failing cases: a half-cycle turn %zu before "
               "the end, end sync %s: %s (tail errors %lu)\n",
               ns - at, force ? "forced off" : "as it is",
               u || sl ? "refused" : "accepted", te);
@@ -989,7 +989,7 @@ pi_forced_slip (const float *e_car, const float *e_cod, size_t n_blk,
     }
   draw_t forced = *d;
   pi_d10_split (f, e_cod, n_blk, blk_s, d->t_track_s, d->t_lock_s, &forced);
-  printf ("  the slip gate's failing case: a forced pi slip %.1f s after the "
+  dp_say ("  the slip gate's failing case: a forced pi slip %.1f s after the "
           "declared lock reads %ld net reversal(s) (the draw: %ld)\n",
           1.0, forced.net_rev_post, d->net_rev_post);
   DP_CHECK_MSG (forced.net_rev_post - d->net_rev_post == 1,
@@ -2286,7 +2286,7 @@ print_cell (const draw_t *ds, size_t n)
       = sc && err
             ? ds[0].esn0 - dp_ber_esn0_db_for_ser (2, (double)err / (double)sc)
             : NAN;
-  printf (
+  dp_say (
       "  %.1f GHz %4.1f dB %+4.0f Hz/s works %2zu/%zu [%.2f, "
       "%.2f], acquired %zu, false %zu; lock %.2f/%.2f/%.2f s; not locked "
       "in %.0f s %zu, unaligned at lock %zu, early lock %zu; aligned "
@@ -2298,7 +2298,7 @@ print_cell (const draw_t *ds, size_t n)
       unsync, ci.p_hat, ci.lo, ci.hi, err, sc, loss);
   /* Post-lock slips by the hand-over's source: the fine estimate's, and
      the fallback's (CarrierAcquisition's or the seed's). */
-  printf ("    hand-over: fine %zu of %zu; slipped after lock: fine %zu, "
+  dp_say ("    hand-over: fine %zu of %zu; slipped after lock: fine %zu, "
           "fallback %zu\n",
           n_fine, n, slip_fine, slip - slip_fine);
   /* The stretch between the lock and the polarity declaration (#3602):
@@ -2345,7 +2345,7 @@ check_acq (const draw_t *ds, size_t n, int demonstrate, int emit)
   double pl, ph;
   dp_wilson ((double)pn, (double)n, &pl, &ph);
   if (!emit)
-    printf (
+    dp_say (
         "    415.1-B-1 §7.4.1: PN lock within %.0f s %zu/%zu [%.3f, "
         "%.3f] against %.2f: %s\n",
         PI_ACQ_S, pn, n, pl, ph, PI_ACQ_P,
@@ -2414,7 +2414,7 @@ check_cell (const draw_t *ds, size_t n)
                   "--check scores enough symbols to resolve its error-rate "
                   "claim");
   if (sc > 0 && 3.0 / (double)sc >= bound)
-    printf ("  %.1f GHz %4.1f dB: the error-rate claim needs %.2e symbols "
+    dp_say ("  %.1f GHz %4.1f dB: the error-rate claim needs %.2e symbols "
             "to resolve its bound (%.2e), %lu scored: not asserted\n",
             ds[0].fc / 1e9, ds[0].esn0, 3.0 / bound, bound, sc);
   else
@@ -2934,6 +2934,9 @@ main (int argc, char **argv)
         DP_REQUIRE (sscanf (argv[++i], "%u/%u", &shard, &shards) == 2
                     && shards > 0 && shard < shards);
     }
+  /* Under --emit stdout is the CSV a report parses with the strict
+     block reader; the readable text goes to stderr (#3801). */
+  DP_SAY_TO (emit ? stderr : stdout);
   if (check && !tlm_dir) /* the sweep's spot check; a capture keeps --secs */
     {
       draws = 1;
@@ -3042,7 +3045,7 @@ main (int argc, char **argv)
   if (emit)
     printf ("%s", PI_ROW_HEAD);
   else
-    printf ("pull-in: 415.1-B-1, 11 MSa/s, 3000 sym/s, %u draw(s) of %.0f s "
+    dp_say ("pull-in: 415.1-B-1, 11 MSa/s, 3000 sym/s, %u draw(s) of %.0f s "
             "a cell; C/N0 at the antenna; works = sustained, no change over "
             "the data, not false\n",
             draws, secs);
@@ -3120,7 +3123,7 @@ main (int argc, char **argv)
          a derivation half as large would be red (the age reaches past
          0.5). The borrow term (at most 3 of 4 chunks) the Dll does not
          report; it is bounded by its candidate loop. */
-      printf ("  carrier loop delay: the window's age read up to %.3f "
+      dp_say ("  carrier loop delay: the window's age read up to %.3f "
               "updates (derived under 1)\n",
               pi_age_max);
       DP_CHECK_MSG (pi_age_max < 1.0, "the window's age at the update is "
@@ -3143,12 +3146,12 @@ main (int argc, char **argv)
                             1, PI_RAMP_CHECK_S, spc, NULL, NULL, &rd)
                   == 0);
       const double lim = 0.25 * DP_CCSDS_415_SYM;
-      printf ("  ramp: 2.8 GHz 10 dB +/-400 Hz/s, %.0f s: live "
+      dp_say ("  ramp: 2.8 GHz 10 dB +/-400 Hz/s, %.0f s: live "
               "carrier %.1f Hz off the truth; the hand-over's Doppler "
               "%.0f Hz off, %.2fx the %.0f Hz limit\n",
               PI_RAMP_CHECK_S, rd.end_resid_hz, rd.end_stale_hz,
               fabs (rd.end_stale_hz) / lim, lim);
-      printf ("  ramp (out of the use case, not gated): long enough %d, "
+      dp_say ("  ramp (out of the use case, not gated): long enough %d, "
               "the live carrier holds it %d\n",
               fabs (rd.end_stale_hz) > 1.2 * lim, !rd.false_lock);
 
@@ -3184,7 +3187,7 @@ main (int argc, char **argv)
             dp_s415_r_env (), true);
         DP_REQUIRE (fl && cell);
         const size_t n_floor = fl->dll->n_looks, n_cell = cell->dll->n_looks;
-        printf ("  code lock, 2.8 GHz 10 dB static seed %u: sized at %zu "
+        dp_say ("  code lock, 2.8 GHz 10 dB static seed %u: sized at %zu "
                 "(the floor's %zu, the cell's own %zu); changes %lld times "
                 "over the data (#3134)\n",
                 PI_CL_SEED, cd.code_nl, n_floor, n_cell,

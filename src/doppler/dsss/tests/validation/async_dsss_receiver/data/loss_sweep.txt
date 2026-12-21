@@ -1,31 +1,3 @@
-Es/N0 5.0 dB, 16 bursts of 6 s, the receiver's K = 4, sps = 8:
-  S0  ideal despread         BER 6.070e-03 (  1549 errors)  loss  0.02 dB  I/Q error -0.01 dB
-  S1  ideal, K = 1           BER 5.196e-02 ( 13259 errors)  loss  3.79 dB  I/Q error +2.13 dB
-  S1  ideal, K = 2           BER 1.397e-02 (  3566 errors)  loss  1.17 dB  I/Q error +0.49 dB
-  S1  ideal, K = 4 (rx)      BER 8.367e-03 (  2135 errors)  loss  0.43 dB  I/Q error +0.09 dB
-  S1  ideal, K = 8           BER 6.897e-03 (  1760 errors)  loss  0.18 dB  I/Q error +0.01 dB
-  S1  ideal, K = 16          BER 6.423e-03 (  1639 errors)  loss  0.09 dB  I/Q error -0.01 dB
-  S1  ideal, K = 32          BER 6.317e-03 (  1612 errors)  loss  0.07 dB  I/Q error -0.02 dB
-  S1d shipped Dll, held      BER 8.335e-03 (  2127 errors)  loss  0.43 dB  I/Q error +0.02 dB
-  S2  + RateConverter        BER 8.370e-03 (  2136 errors)  loss  0.43 dB  I/Q error +0.00 dB
-  S3  + MpskReceiver         BER 8.843e-03 (  1796 errors)  loss  0.51 dB  I/Q error -0.06 dB
-  S4  whole receiver (not asserted) BER 9.075e-03 (  1730 errors)  loss  0.54 dB  I/Q error -0.25 dB
-  S4: 0 of 16 bursts did not settle (not scored; not asserted)
-  the cut 0.41 dB, the Dll -0.00 dB, the converter +0.01 dB, the demodulator's loops +0.07 dB
-Es/N0 8.0 dB, 16 bursts of 6 s, the receiver's K = 4, sps = 8:
-  S0  ideal despread         BER 1.607e-04 (    41 errors)  loss -0.11 dB  I/Q error -0.02 dB
-  S1  ideal, K = 1           BER 2.894e-02 (  7386 errors)  loss  5.45 dB  I/Q error +3.55 dB
-  S1  ideal, K = 2           BER 1.595e-03 (   407 errors)  loss  1.62 dB  I/Q error +0.93 dB
-  S1  ideal, K = 4 (rx)      BER 4.075e-04 (   104 errors)  loss  0.52 dB  I/Q error +0.19 dB
-  S1  ideal, K = 8           BER 2.547e-04 (    65 errors)  loss  0.19 dB  I/Q error +0.04 dB
-  S1  ideal, K = 16          BER 1.881e-04 (    48 errors)  loss -0.01 dB  I/Q error -0.01 dB
-  S1  ideal, K = 32          BER 1.763e-04 (    45 errors)  loss -0.05 dB  I/Q error -0.02 dB
-  S1d shipped Dll, held      BER 4.311e-04 (   110 errors)  loss  0.56 dB  I/Q error +0.10 dB
-  S2  + RateConverter        BER 4.232e-04 (   108 errors)  loss  0.54 dB  I/Q error +0.07 dB
-  S3  + MpskReceiver         BER 3.939e-04 (    80 errors)  loss  0.49 dB  I/Q error +0.01 dB
-  S4  whole receiver (not asserted) BER 4.361e-04 (    87 errors)  loss  0.56 dB  I/Q error -0.40 dB
-  S4: 0 of 16 bursts did not settle (not scored; not asserted)
-  the cut 0.63 dB, the Dll +0.04 dB, the converter -0.01 dB, the demodulator's loops -0.05 dB
 
 # loss
 esn0_db,stage,k,symbols,errors,loss_db,iq_db,unsettled
@@ -51,5 +23,3 @@ esn0_db,stage,k,symbols,errors,loss_db,iq_db,unsettled
 8.0,S2,4,255184,108,0.5428,0.0738,0
 8.0,S3,4,203088,80,0.4912,0.0089,0
 8.0,S4,4,199479,87,0.5646,-0.4005,0
-
-validate_async_dsss_receiver_loss PASSED

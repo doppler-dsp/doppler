@@ -42,6 +42,7 @@ from doppler.tests._validation_common import (
     Report,
     _numeric_drift,
     _structural,
+    cli,
 )
 
 #: The package root: every report is a ``results.md`` under a
@@ -586,3 +587,98 @@ def test_a_figure_titled_with_number_saves(tmp_path):
     finally:
         plt.close(fig)
     assert (tmp_path / "x.png").exists()
+
+
+# ── the script's last line says what build() did to results.md (#3799) ──
+
+
+def _run_cli(build, here: Path, monkeypatch, capsys) -> tuple[int, str]:
+    """Run `cli` as `python validate.py` (no --check) would, and its text."""
+    monkeypatch.setattr("sys.argv", ["validate.py"])
+    rc = cli(build, here)
+    return rc, capsys.readouterr().out
+
+
+def test_a_build_that_returns_before_emit_does_not_say_wrote(
+    tmp_path: Path, monkeypatch, capsys
+):
+    """The matrix DFT's build() returns early on a red sweep-coverage limit,
+    and the script still printed "wrote results.md" over a file it never
+    touched. It now says it did not write, names the failing limit, and
+    exits 1; the file stays absent."""
+
+    def build(write: bool = True) -> Report:
+        r = Report(write=write)
+        r.limit(False, "the sweep covers today's geometries")
+        return r  # before emit(), as the matrix DFT's does
+
+    rc, out = _run_cli(build, tmp_path, monkeypatch, capsys)
+    assert "wrote" not in out, out
+    assert "did NOT write" in out, out
+    assert "the sweep covers today's geometries" in out, out
+    assert rc == 1
+    assert not (tmp_path / "results.md").exists()
+
+
+def test_an_early_return_with_every_limit_held_is_not_a_pass(
+    tmp_path: Path, monkeypatch, capsys
+):
+    """No limit explains the refusal, so the exit status must: the
+    committed report is not what this code renders."""
+
+    def build(write: bool = True) -> Report:
+        return Report(write=write)
+
+    rc, out = _run_cli(build, tmp_path, monkeypatch, capsys)
+    assert "did NOT write" in out and "another reason" in out, out
+    assert rc == 1
+
+
+def test_a_build_that_emits_says_wrote_then_unchanged(
+    tmp_path: Path, monkeypatch, capsys
+):
+    """The control: a build that reaches emit() says "wrote" when the bytes
+    change and "unchanged" when the render matches them, and exits 0."""
+
+    def build(write: bool = True) -> Report:
+        r = _report()
+        r.write = write
+        r.emit(tmp_path / "results.md")
+        return r
+
+    rc, out = _run_cli(build, tmp_path, monkeypatch, capsys)
+    assert f"wrote {tmp_path / 'results.md'}" in out, out
+    assert rc == 0
+    rc, out = _run_cli(build, tmp_path, monkeypatch, capsys)
+    assert "unchanged:" in out and "wrote" not in out, out
+    assert rc == 0
+
+
+def _emit_over(old: bytes, tmp_path: Path) -> tuple[str | None, bytes]:
+    """Emit a report over a results.md holding `old`; what it said, and
+    the file's bytes after."""
+    path = tmp_path / "results.md"
+    path.write_bytes(old)
+    r = _report()
+    r.write = True
+    r.emit(path)
+    return r.emitted, path.read_bytes()
+
+
+def test_a_crlf_file_with_the_same_text_is_rewritten_with_lf(tmp_path):
+    """A text compare reads CRLF as LF and called this "unchanged", and a
+    text write on Windows then put CRLF back. The bytes differ, so it is
+    "wrote", and what lands is the LF render."""
+    lf = _report().render().encode("utf-8")
+    assert b"\n" in lf and b"\r" not in lf
+    said, after = _emit_over(lf.replace(b"\n", b"\r\n"), tmp_path)
+    assert said == "wrote"
+    assert after == lf
+
+
+def test_a_file_that_is_not_utf8_is_replaced(tmp_path):
+    """A results.md left in cp1252 (0x93 is a curly quote there and no
+    UTF-8 start byte) is replaced, not a UnicodeDecodeError."""
+    said, after = _emit_over(b"\x93old report\x94\n", tmp_path)
+    assert said == "wrote"
+    assert after == _report().render().encode("utf-8")

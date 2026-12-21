@@ -471,6 +471,104 @@ bench_lengths (jm_bench_t *b)
     }
 }
 
+/* The loop a caller writes for a few columns of a packed grid: copy one
+   column in, transform it, copy its bins back down the column. */
+#define FEW_LOOP_DEFINE(SUF, T)                                               \
+  static void few_loop_##SUF (dp_fft_state_t *f, const T *g, size_t c,        \
+                              T *seq, T *bins, T *out)                        \
+  {                                                                           \
+    const size_t n = f->n;                                                    \
+    for (size_t k = 0; k < c; k++)                                            \
+      {                                                                       \
+        for (size_t j = 0; j < n; j++)                                        \
+          seq[j] = g[j * c + k];                                              \
+        dp_fft_execute_##SUF (f, seq, n, bins, n);                            \
+        for (size_t b = 0; b < n; b++)                                        \
+          out[b * c + k] = bins[b];                                           \
+      }                                                                       \
+  }
+FEW_LOOP_DEFINE (cf32, float _Complex)
+FEW_LOOP_DEFINE (cf64, double _Complex)
+
+/* A few packed columns (#3788): 2 to 4, where a caller's loop beat the
+   batch on x86-64, and 5 and 8 past them, at 16 to 4096 points.  Each
+   shape is timed as one batched call and as few_loop_*(), in turn within
+   a round, and each timing repeats its call to cover FEW_BINS bins. */
+static void
+bench_few_cols (jm_bench_t *b)
+{
+  static const size_t ns[] = { 16, 64, 128, 256, 1024, 4096 },
+                      cs[] = { 2, 3, 4, 5, 8 };
+  enum
+  {
+    N_N      = 6,
+    N_C      = 5,
+    FEW_MAX  = 4096 * 8,
+    FEW_BINS = 64 * 1024
+  };
+  static double t[N_N][N_C][4][MANY_IT];
+  static float _Complex x32[FEW_MAX], o32[FEW_MAX], s32[4096], b32[4096];
+  static double _Complex x64[FEW_MAX], o64[FEW_MAX], s64[4096], b64[4096];
+  dp_fft_state_t *f[N_N];
+  for (size_t i = 0; i < FEW_MAX; i++)
+    {
+      x32[i] = (float)(i % 97) - 48.0f + I * (float)(i % 89);
+      x64[i] = x32[i];
+    }
+  for (int i = 0; i < N_N; i++)
+    f[i] = dp_fft_create (ns[i], FFT_FORWARD, 1);
+  for (int r = 0; r < MANY_IT; r++)
+    for (int i = 0; i < N_N; i++)
+      for (int k = 0; k < N_C; k++)
+        {
+          const size_t    n = ns[i], c = cs[k], reps = FEW_BINS / (n * c);
+          const ptrdiff_t row = (ptrdiff_t)c;
+          uint64_t        t0  = jm_bench_now_ns (), t1;
+          for (size_t q = 0; q < reps; q++)
+            dp_fft_execute_many_cf32 (f[i], x32, n, c, row, 1, NULL, o32, row,
+                                      1, n * c);
+          t1            = jm_bench_now_ns ();
+          t[i][k][0][r] = jm_bench_elapsed_sec (t0, t1);
+          for (size_t q = 0; q < reps; q++)
+            few_loop_cf32 (f[i], x32, c, s32, b32, o32);
+          t0            = jm_bench_now_ns ();
+          t[i][k][1][r] = jm_bench_elapsed_sec (t1, t0);
+          for (size_t q = 0; q < reps; q++)
+            dp_fft_execute_many_cf64 (f[i], x64, n, c, row, 1, NULL, o64, row,
+                                      1, n * c);
+          t1            = jm_bench_now_ns ();
+          t[i][k][2][r] = jm_bench_elapsed_sec (t0, t1);
+          for (size_t q = 0; q < reps; q++)
+            few_loop_cf64 (f[i], x64, c, s64, b64, o64);
+          t[i][k][3][r] = jm_bench_elapsed_sec (t1, jm_bench_now_ns ());
+        }
+  static const char *fam[4]
+      = { "many_cols", "many_cols_loop", "many_cols64", "many_cols64_loop" };
+  printf ("\n  a few packed columns, batch time over the loop's:\n"
+          "    %5s %5s %8s %8s\n",
+          "n", "cols", "cf32", "cf64");
+  for (int i = 0; i < N_N; i++)
+    {
+      for (int k = 0; k < N_C; k++)
+        {
+          const size_t n = ns[i], c = cs[k];
+          for (int v = 0; v < 4; v++)
+            {
+              char name[48];
+              (void)snprintf (name, sizeof name, "%s[%zux%zu]", fam[v], n, c);
+              dp_bench_record (b, name, t[i][k][v], MANY_IT,
+                               FEW_BINS / (n * c) * n * c, "bin");
+            }
+          printf ("    %5zu %5zu %8.2f %8.2f\n", n, c,
+                  dp_bench_min (t[i][k][0], MANY_IT)
+                      / dp_bench_min (t[i][k][1], MANY_IT),
+                  dp_bench_min (t[i][k][2], MANY_IT)
+                      / dp_bench_min (t[i][k][3], MANY_IT));
+        }
+      dp_fft_destroy (f[i]);
+    }
+}
+
 /* The loop execute_many replaces: gather one column, transform it. */
 static void
 columns_by_hand (dp_fft_state_t *f, const float _Complex *g, size_t len,
@@ -834,6 +932,7 @@ main (void)
   bench_lengths (&_bench);
   bench_window (&_bench);
   bench_short_cols (&_bench);
+  bench_few_cols (&_bench);
   bench_threads (&_bench);
   jm_bench_write_json (&_bench, "fft");
   return 0;

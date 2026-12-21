@@ -81,7 +81,7 @@ print(f"FFT: {len(x)} samples in -> {X.shape[0]} complex64 bins out")
 > [!TIP]
 > **Using C?**
 >
-> [`jbx get-doppler`](docs/install/c.md#get-jbx) gets `libdoppler.a`/`.so` and
+> [`jrx get-doppler`](docs/install/c.md#get-jrx) gets `libdoppler.a`/`.so` and
 > the headers in one command — see [C Quick Start](docs/quickstart-c.md).
 
 Everything else — install options, the waveform generator, streaming,

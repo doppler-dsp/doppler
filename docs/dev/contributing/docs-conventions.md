@@ -268,7 +268,7 @@ stage with the commands the pages give, extracted from the pages
 | stage     | page                          | what it runs                                                                                                                    |
 | --------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | `pip`     | gallery, quick start          | `pip install "doppler-dsp[examples]"`, a `python -m doppler.examples.…` demo, the broker-free Python blocks, the `wfmgen` lines |
-| `tarball` | C quick start                 | `jbx get-doppler`, then the three compile faces                                                                                 |
+| `tarball` | C quick start                 | `jrx get-doppler`, then the three compile faces                                                                                 |
 | `clone`   | C examples, build from source | the pinned `git clone`, the page's apt packages, `make build`, a C example                                                      |
 | `deb`     | install C, consumer project   | `consumer-walk.sh`: the `.deb` install, then building and running the consumer project                                          |
 | `docker`  | Docker                        | `docker run … doppler --help`, on the host                                                                                      |
@@ -281,7 +281,7 @@ that touches `pyproject.toml` or the walk) is the dry run for a tree with no
 tag: the wheel, C tarball and `.deb`s are built from a clone of HEAD in a
 container of the walk's own image, and each page command gets exactly ONE
 substitution (the package name becomes the wheel, `git clone --branch vX <url>`
-becomes a clone of the tree, `jbx get-doppler` becomes unpacking the tarball).
+becomes a clone of the tree, `jrx get-doppler` becomes unpacking the tarball).
 The toolchain that builds the artifacts is confined to that build container;
 the walked containers stay bare, so a package a page forgets to install fails
 there. `CONTAINER=podman` works where the box has no docker.

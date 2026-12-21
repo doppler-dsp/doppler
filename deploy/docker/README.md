@@ -50,7 +50,7 @@ replaced was ~112 MB per job across ten jobs, and it was the whole exposure to
 mirror weather.
 
 **It has no package list of its own.** It copies `bootstrap.toml` and runs the
-same two `jbx install-deps` commands `make install-deps` and
+same two `jrx install-deps` commands `make install-deps` and
 `make install-docs-deps` run — the same reason `Dockerfile.examples` compiles
 doppler once in a shared stage: one definition, so the image and a dev box
 cannot drift apart.

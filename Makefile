@@ -2825,12 +2825,14 @@ validation-report-check: ## Verify every generated validation report is structur
 # `docs` group, not from here. standard.mk's `install-deps` installs only the default groups
 # (runtime, dev) and is vendored, so it cannot take a group; this local target
 # is the one place CI's doxygen job and the Pages docs workflow both reach for
-# the docs group, keeping bootstrap.toml the single dependency list. Bootstraps jbx
-# the same way standard.mk's install-deps does.
+# the docs group, keeping bootstrap.toml the single dependency list. Bootstraps
+# jrx when neither it nor jbx, its deprecated name on an older box, is there.
 install-docs-deps: ## Install the docs system deps (bootstrap.toml `docs` group)
-	@command -v jbx >/dev/null 2>&1 \
+	@command -v jrx >/dev/null 2>&1 || command -v jbx >/dev/null 2>&1 \
 	    || curl -sSL https://just-buildit.github.io/get-jb.sh | bash
-	PATH="$$HOME/.local/bin:$$PATH" jbx install-deps -g docs
+	PATH="$$HOME/.local/bin:$$PATH"; export PATH; \
+	if command -v jrx >/dev/null 2>&1; then jrx install-deps -g docs; \
+	else jbx install-deps -g docs; fi
 	@rc=0; for t in doxygen dot; do \
 	    command -v $$t >/dev/null 2>&1 \
 	        || { echo "install-docs-deps: '$$t' is not on PATH after install-deps"; rc=1; }; \
@@ -6126,19 +6128,19 @@ design-pages-check: ## Fail when a design page narrates its own construction
 # old gate got wrong once already -- it watched only the Python while the
 # 1601-vs-801 bin drift arrived through the C side.
 
-# dp_isotime.h follows just-bashit's `iso-8601-basic`; it does not define it.
+# dp_isotime.h follows just-runit's `iso-8601-basic`; it does not define it.
 # test_dp_isotime.c pins a snapshot of that helper's output, and a snapshot
 # goes stale silently — the committed vectors keep passing while the helper
 # moves on, and doppler keeps emitting a spelling the comment above them
 # says matches. This runs the real helper against the real C, so the
 # agreement is checked rather than claimed.
 #
-# ISOTIME_REQUIRE=1 makes a missing just-bashit an error instead of a skip.
+# ISOTIME_REQUIRE=1 makes a missing just-runit an error instead of a skip.
 # CI sets it, because CI clones the reference and an absent one there means
 # the gate silently stopped gating; a developer without the checkout gets the
 # skip and still has the golden vectors.
 ISOTIME_REQUIRE ?= 0
-check-isotime-parity: build ## Check dp_isotime.h against just-bashit
+check-isotime-parity: build ## Check dp_isotime.h against just-runit
 	@BUILD_DIR=$(BUILD_DIR) bash scripts/check_isotime_parity.sh \
 	    $(if $(filter 1,$(ISOTIME_REQUIRE)),--require,)
 

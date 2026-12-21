@@ -35,9 +35,10 @@
  *  out as a caller's loop would, with no gather of several and no float
  *  lanes.
  *
- *  The criterion: one at a time takes a FASTER `make bench-ab` verdict
- *  against the batch on every `bench_fft_core` `many_cols[NxC]` row of
- *  that many columns, N from 16 to 4096 (K-pass, confirmed).
+ *  The criterion, on every x86-64 CPU it was measured on: one at a time
+ *  is never SLOWER than the batch on a `bench_fft_core` `many_cols[Nx3]`
+ *  row, N from 16 to 4096, and FASTER from N = 64 (`make bench-ab`,
+ *  K-pass, confirmed); at 4 columns it is not.
  *  `make bench-fft-alone-sweep` prints the ratio for every count, length
  *  and row stride.  "Packed" is the bound because of its rows: at a row
  *  stride of 8 elements one at a time already lost at 1024 and 4096

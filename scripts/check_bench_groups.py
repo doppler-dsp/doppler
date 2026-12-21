@@ -1,10 +1,12 @@
 """Gate: every benchmark unit is in exactly one group, and no entry is stale.
 
 Runs inside `bench-coverage-check`, so `make lint` runs it. It checks
-MEMBERSHIP only: `rows` and `wall_s` in `benchmarks/groups.toml` are
-measured values from one recorded run and are never read here. A row count
-that differs from the tree is caught where it matters, when `make bench
-GROUP=` measures the group, and that message names the regenerate command.
+MEMBERSHIP only: `rows`, `rows_c` and `wall_s` in `benchmarks/groups.toml`
+are never read here. The counts are held elsewhere, before anything is
+measured: `make bench-labels-pr-check` compares each group's `rows_c` and
+Python rows with the rows its pull request run listed
+(`bench_groups.count_problems`, #3766), and `make bench-groups-rows`
+rewrites them. `wall_s` is a measured value from one recorded run.
 
 The four failures, each with the command that fixes it:
 

@@ -297,6 +297,116 @@ def test_a_recorded_row_no_unit_owns_is_reported_unowned(
     assert (counts, total, unowned) == ({}, 1, ["py:nope::test_x"])
 
 
+# -- #3766: each suite's share of a group, counted without a timing record --
+
+
+def _counted() -> dict:
+    doc = _good()
+    doc["group"]["box-a"].update(rows=5, rows_c=3)
+    doc["group"]["box-b"].update(rows=2, rows_c=1)
+    return doc
+
+
+ROWS_C = ["c:arith::a", "c:arith::b", "c:wfm_reader::r", "c:correlator::x"]
+ROWS_PY = ["py:wfm_reader::t1", "py:wfm_reader::t2", "py:x::t"]
+
+
+def test_each_suites_share_of_a_group_is_held_alone() -> None:
+    """rows_c is a group's C rows and rows - rows_c its Python rows, so the
+    C leg and the Python leg of a pull request each check their own."""
+    doc = _counted()
+    assert bg.count_problems(doc, "c", ROWS_C) == []
+    assert bg.count_problems(doc, "python", ROWS_PY) == []
+    bad = bg.count_problems(doc, "c", [*ROWS_C, "c:arith::new"])
+    assert bad == [
+        "group box-a holds 4 c rows; groups.toml says 3. Rewrite the "
+        f"counts: {bg.ROWS_FIX}"
+    ]
+    bad = bg.count_problems(doc, "python", ROWS_PY[:-1])
+    assert len(bad) == 1 and "group box-b holds 0 python rows" in bad[0]
+
+
+def test_a_row_recorded_twice_counts_twice_as_the_balancer_counts_it() -> None:
+    doc = _counted()
+    doc["group"]["box-a"].update(rows=6, rows_c=4)
+    assert bg.count_problems(doc, "c", [*ROWS_C, "c:arith::a"]) == []
+
+
+def test_a_listing_rewrites_rows_and_rows_c_and_keeps_wall_s(
+    tmp_path: Path,
+) -> None:
+    """The counts come from the two suites' untimed rows files, so a pull
+    request that adds rows rewrites them itself (#3766)."""
+    c_file = tmp_path / "c.json"
+    py_file = tmp_path / "py.json"
+    c_file.write_text(
+        json.dumps(
+            {
+                "suite": "c",
+                "benches": [
+                    dict(zip(("component", "name"), r[2:].split("::")))
+                    for r in ROWS_C
+                ],
+            }
+        ),
+        "utf-8",
+    )
+    py_file.write_text(
+        json.dumps(
+            {
+                "suite": "python",
+                "benches": [
+                    {
+                        "name": r.split("::")[1],
+                        "fullname": f"src/bench_{r[3:].split('::')[0]}.py::t",
+                    }
+                    for r in ROWS_PY
+                ],
+            }
+        ),
+        "utf-8",
+    )
+    doc = _good()
+    for g in doc["group"].values():
+        g["wall_s"] = 7.0
+    rows, total, unowned = bal.listed_counts([c_file, py_file], C, PY)
+    out = bal.recount(doc, rows, total, unowned)
+    assert out["group"]["box-a"]["rows"] == 5
+    assert out["group"]["box-a"]["rows_c"] == 3
+    assert out["group"]["box-b"]["rows"] == 2
+    assert out["group"]["box-b"]["rows_c"] == 1
+    assert out["group"]["box-a"]["wall_s"] == 7.0
+    assert bg.count_problems(out, "c", ROWS_C) == []
+    assert bg.count_problems(out, "python", ROWS_PY) == []
+    with pytest.raises(SystemExit, match="no python rows file"):
+        bal.listed_counts([c_file], C, PY)
+
+
+def test_a_narrowed_listing_is_refused() -> None:
+    """A rows file from a narrowed run (TEST_PATHS=) names only some units;
+    counting it would rewrite every group short at exit 0, so a grouped
+    unit with no listed row refuses the rewrite and names it."""
+    doc = _good()
+    rows = {u: 1 for g in doc["group"].values() for u in g["c"] + g["py"]}
+    dropped = sorted(rows)[0]
+    del rows[dropped]
+    with pytest.raises(SystemExit, match=f"first: {dropped}.*not a full one"):
+        bal.recount(doc, rows, sum(rows.values()), [])
+    rows[dropped] = 1
+    out = bal.recount(doc, rows, sum(rows.values()), [])
+    assert "rows_listed_at" not in out["meta"]
+
+
+def test_the_committed_groups_carry_both_counts() -> None:
+    """Every group in benchmarks/groups.toml has rows and rows_c, so both
+    pull request legs have a count to hold."""
+    doc = bg.load()
+    assert doc["group"]
+    for name, g in doc["group"].items():
+        assert bg.suite_count(g, "c") is not None, name
+        assert 0 <= g["rows_c"] <= g["rows"], name
+
+
 STUB = """\
 import json, os, sys
 argv = sys.argv[2:]  # after the script and the `bench` word

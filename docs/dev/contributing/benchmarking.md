@@ -118,6 +118,14 @@ selection.
 `[meta]` table names the record. A GROUP run that measures a different row
 count than `rows` says so and names the regenerate command.
 
+`rows_c` beside it is the group's C rows, and `rows` minus `rows_c` its Python
+rows, so a pull request's CI holds each count in the leg that lists that suite
+(`make bench-labels-pr-check`): a row added or removed without its count is
+refused there, not after a group run has measured a pass (#3766). The fix needs
+no timing record: list both suites untimed (`make bench-run-check`, then
+`make test-python BENCH_ROWS=1`), then `make bench-groups-rows` rewrites `rows`
+and `rows_c` from those listings and keeps `wall_s` and membership.
+
 A row change refreshes without moving a unit: `make bench-groups RECORD=<timing.json> KEEP=1` keeps the committed membership and recomputes `rows`, `wall_s` and
 `[meta]`. It refuses, changing nothing, when a unit in the tree is in no group,
 a group lists a unit the tree no longer has, a recorded row has no owner, or the

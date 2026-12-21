@@ -234,6 +234,15 @@ repos:
         pass_filenames: false
         types_or: [python]
 
+      # A function a correlator byte-equality test relies on is one compiled
+      # body, so no caller gets its own copy to vectorize (#3782).
+      - id: one-body
+        name: equivalence-tested correlator functions are one body
+        entry: make -s lint-one-body
+        language: system
+        pass_filenames: false
+        files: (correlator_core\.c|check_one_body\.py)$
+
       # libm is ${DP_MATH_LIBRARY} in a link line, never a bare `m`: on
       # Windows `m` means m.lib, which does not exist (#1364).
       - id: bare-libm

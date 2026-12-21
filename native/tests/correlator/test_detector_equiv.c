@@ -42,10 +42,11 @@
  * this test red: the 2-D detector's noise window shifted by one bin; the
  * 1-D argmax taking `>=` (the last maximum, not the first); and a 2-D
  * dwell one frame short.  Against the flavors both sides run one compiled
- * body of the row, corr2d_row under CORR2D_ONE_BODY (#3782), so for the
- * arithmetic it is circular; it is kept for what still differs between
- * them, the flavor and its blob key, and for the 1-D flavor's own direct
- * single-row call, which the 2-D one does not take.
+ * body of the row, corr2d_row under CORR2D_ONE_BODY (#3782, listed in
+ * scripts/check_one_body.py), so for the arithmetic it is circular; it is
+ * kept for what still differs between them, the flavor and its blob key,
+ * and for the 1-D flavor's own direct single-row call, which the 2-D one
+ * does not take.
  */
 #include "doppler/correlator/correlator_core.h"
 #include "dp_rng_test.h"

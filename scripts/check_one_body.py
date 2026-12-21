@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""Gate: every correlator function a byte-equality test relies on is one body.
+
+The correlator's equivalence tests hold two call paths to the same bytes:
+the 1-D flavor against the 2-D one at one row, a batch's maps against a
+fresh object's, the delay-Doppler map's rows against the bank's. Both paths
+run the same C source, but a plain ``static`` function is inlined into each
+caller, and the compiler optimizes every copy on its own. Under
+``-ffast-math`` two copies of one multiply-add need not round alike: GCC 13
+on AArch64 fused them differently (#2831), and GCC 16 at ``-march=native``
+with AVX-512 gave two copies of one accumulate different vector epilogues,
+so at odd lengths the twins differed in the last bits (#3782). The fix both
+times was ``CORR2D_ONE_BODY`` (noinline, noclone): one compiled body, which
+every caller then runs.
+
+``ONE_BODY`` below is the ONE declaration of which functions need it, each
+with the test that relies on it; the tests' comments point here. The gate
+fails when a listed function is not defined in ``SOURCE``, so a rename
+cannot leave a stale entry that checks nothing, and when a listed function's
+definition does not carry ``CORR2D_ONE_BODY`` on the line before its name
+(GNU style puts the return type there).
+
+What this cannot see is a function nobody listed. A native build's
+vectorizer report finds those; that gate needs a native build, and it is
+tracked with the suite's native home (#3832).
+
+Usage:  python3 scripts/check_one_body.py [--root DIR]
+Exit 0 when every listed function is defined and carries the attribute.
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+from pathlib import Path
+
+#: The file that defines every listed function and the macro.
+SOURCE = "native/src/correlator/correlator_core.c"
+
+#: The attribute macro a listed definition must carry.
+MACRO = "CORR2D_ONE_BODY"
+
+#: Function -> the test that holds its callers to the same bytes.
+ONE_BODY: dict[str, str] = {
+    "corr2d_row": "test_corr_equiv.c, test_detector_equiv.c",
+    "corr2d_dd_row": "test_correlator_core.c _test_row_groups_dd",
+    "corr2d_group": "test_correlator_core.c _test_row_groups",
+    "corr2d_general_frame": "test_correlator_core.c _test_batch",
+}
+
+
+def problems(root: Path) -> list[str]:
+    """Every listed function that is missing or not one body.
+
+    A definition is a line that starts with the function's name and an
+    opening parenthesis (GNU style: the name at column 0, the return type
+    and any attribute on the line before). A call or a prototype is indented
+    or follows its return type on one line, so neither matches.
+    """
+    lines = (root / SOURCE).read_text(encoding="utf-8").splitlines()
+    found: list[str] = []
+    for name, test in ONE_BODY.items():
+        head = re.compile(rf"^{re.escape(name)} \(")
+        at = [i for i, line in enumerate(lines) if head.match(line)]
+        if len(at) != 1:
+            found.append(
+                f"{SOURCE}: {name} is listed (held by {test}) but is "
+                f"defined {len(at)} times, not once"
+            )
+            continue
+        i = at[0]
+        if i == 0 or MACRO not in lines[i - 1]:
+            found.append(
+                f"{SOURCE}:{i + 1}: {name} does not carry {MACRO} "
+                f"(held by {test})"
+            )
+    return found
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument(
+        "--root",
+        type=Path,
+        default=Path(__file__).resolve().parent.parent,
+        help="checkout to scan (default: this one)",
+    )
+    root = ap.parse_args(argv).root
+    found = problems(root)
+    if not found:
+        print(
+            f"one-body: {len(ONE_BODY)} function(s) the equivalence tests "
+            f"rely on, each one compiled body ({MACRO})"
+        )
+        return 0
+    print("one-body: a byte-equality test relies on these --")
+    for line in found:
+        print(f"  {line}")
+    print(
+        f"  Mark the definition {MACRO} static ..., or, if the function was\n"
+        f"  renamed or removed, update ONE_BODY in scripts/check_one_body.py\n"
+        f"  (#3782)."
+    )
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

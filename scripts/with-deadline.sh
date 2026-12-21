@@ -5,8 +5,8 @@
 # ## Why this exists
 #
 # doppler's dependency provisioning (`make install-deps`, `make
-# install-docs-deps`) reaches the network three times — the jbx bootstrap
-# `curl … get-jb.sh | bash`, then jbx's own apt/brew — and NONE of those calls
+# install-docs-deps`) reaches the network three times — the jrx bootstrap
+# `curl … get-jb.sh | bash`, then jrx's own apt/brew — and NONE of those calls
 # carries a timeout of its own. `get-jb.sh` makes three curls with neither
 # `--retry` nor `--max-time`.
 #
@@ -44,7 +44,7 @@
 #     E: Could not get lock /var/lib/dpkg/lock-frontend.
 #        It is held by process 2429 (apt-get)
 #
-# The killed apt-get SURVIVED. jbx runs it under `sudo`, so the process is
+# The killed apt-get SURVIVED. jrx runs it under `sudo`, so the process is
 # root-owned and an unprivileged group kill gets EPERM — GNU timeout signals
 # the group faithfully and the root child simply ignores it. It then holds the
 # dpkg lock forever, because the reason it was killed is that it was hung.

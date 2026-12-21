@@ -5,6 +5,10 @@ or **[building from source](source.md)** — then choose an integration method
 below. Either way you get the headers plus a shared (`libdoppler.so`) and a
 self-contained static (`libdoppler.a`) library.
 
+<!-- The heading was "Get jbx"; links from outside still use that anchor. -->
+
+<span id="get-jbx"></span>
+
 ## Get `jrx`
 
 [`jrx`](https://just-buildit.github.io/) is the just-buildit command-line

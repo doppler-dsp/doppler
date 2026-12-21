@@ -18,14 +18,14 @@ against the real tree cannot be sabotaged.
 from __future__ import annotations
 
 import importlib.util
-from typing import TYPE_CHECKING
+from pathlib import Path, PurePath, PureWindowsPath
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
 from doppler.tests._repo import repo_root
 
 if TYPE_CHECKING:
-    from pathlib import Path
     from types import ModuleType
 
 REPO = repo_root(__file__)
@@ -70,13 +70,15 @@ def _seeded(
     monkeypatch: pytest.MonkeyPatch,
     path: str | None = None,
     edit: tuple[str, str] = ("", ""),
+    kind: type[Path] = Path,
 ) -> list[str]:
     """double_draws() over the two real files, one exact edit applied.
 
     The root is not a git checkout, so `sources()` takes its every-file
-    fallback and sees exactly what was written.
+    fallback and sees exactly what was written. `kind` is the Path class
+    the gate walks the copy with.
     """
-    root = tmp_path / "repo"
+    root = kind(tmp_path / "repo")
     for rel in (CORPUS, BENCH):
         text = (REPO / rel).read_text(encoding="utf-8")
         if rel == path:
@@ -95,6 +97,26 @@ def _seeded(
         (native / "tests", native / "validation", native / "benchmarks"),
     )
     return list(mod.double_draws())
+
+
+class _WindowsRelative(type(Path())):  # type: ignore[misc]
+    """A real path whose relative form prints as it does on Windows."""
+
+    def relative_to(self, *other: Any, **kw: Any) -> PurePath:
+        """The relative path, separated by a backslash."""
+        return PureWindowsPath(Path(self).relative_to(*other, **kw))
+
+
+def _cp1252_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Decode a `read_text()` that names no encoding as Windows does."""
+    real = Path.read_text
+
+    def read_text(
+        self: Path, encoding: str | None = None, *args: Any, **kw: Any
+    ) -> str:
+        return real(self, encoding or "cp1252", *args, **kw)
+
+    monkeypatch.setattr(Path, "read_text", read_text)
 
 
 def test_the_tree_is_clean(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -129,3 +151,28 @@ def test_sabotage_is_red(
     assert len(bad) == 1, bad
     assert bad[0].startswith(f"{path}:"), bad
     assert f"draws twice from {stream}" in bad[0], bad
+
+
+def test_a_byte_cp1252_lacks_is_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A source is read as UTF-8 whatever the platform's default codec is.
+
+    U+2550, the double rule in the tree's own section comments, ends in
+    byte 0x90, which cp1252 leaves undefined.
+    """
+    old = PLUS_TIMES[0]
+    _cp1252_default(monkeypatch)
+    edit = (old, f"  /* \u2550\u2550 */\n{old}")
+    assert _seeded(tmp_path, monkeypatch, BENCH, edit) == []
+
+
+def test_the_path_is_posix_on_windows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A finding names its file with `/` where the separator is not."""
+    bad = _seeded(
+        tmp_path, monkeypatch, CORPUS, THREE_IN_ONE, kind=_WindowsRelative
+    )
+    assert len(bad) == 1, bad
+    assert bad[0].startswith(f"{CORPUS}:"), bad

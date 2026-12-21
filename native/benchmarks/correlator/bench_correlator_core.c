@@ -36,6 +36,18 @@ _rand_uniform (uint32_t *s)
   return ((float)(_xorshift32 (s) % 20001u) - 10000.0f) / 10000.0f;
 }
 
+/* One complex sample: the real part drawn first, then the imaginary, each
+   in its own statement.  `_rand_uniform (s) + _rand_uniform (s) * I` left
+   the order to the compiler, so the inputs differed between compilers that
+   evaluate the two operands in different orders (#3838,
+   double_draws in scripts/check_tests_ssot.py). */
+static float _Complex _rand_cplx (uint32_t *s)
+{
+  const float re = _rand_uniform (s);
+  const float im = _rand_uniform (s);
+  return re + im * I;
+}
+
 /* Batches (#2683): H maps in one call against H execute() calls.  The
  * request's geometry: a 64 x 512 delay-Doppler map, H = 48 frames.  The
  * per-map work is the same either way, so what a batch can save is the
@@ -56,9 +68,9 @@ bench_batches (jm_bench_t *bench, uint32_t *seed)
   float          *pw   = malloc (bn * sizeof *pw);
   uint32_t       *idx  = malloc (bn * sizeof *idx);
   for (size_t j = 0; j < bnx; j++)
-    code[j] = _rand_uniform (seed) + _rand_uniform (seed) * I;
+    code[j] = _rand_cplx (seed);
   for (size_t k = 0; k < H * bn; k++)
-    x[k] = _rand_uniform (seed) + _rand_uniform (seed) * I;
+    x[k] = _rand_cplx (seed);
   const struct
   {
     int         nthreads;
@@ -170,7 +182,7 @@ bench_bank (jm_bench_t *bench, uint32_t *seed)
       const double a = 2.0 * 3.14159265358979323846 * 0.25 * (double)m / nx;
       x[m]           = 0.1f * code[(m % nx + nx - 77) % nx]
                            * ((float)cos (a) + (float)sin (a) * I)
-                       + _rand_uniform (seed) + _rand_uniform (seed) * I;
+                       + _rand_cplx (seed);
     }
   for (size_t h = 0; h < H; h++) /* carrier g = h - 4, on a 1/(4 nx) grid */
     for (size_t i = 0; i < ny; i++)
@@ -1430,13 +1442,13 @@ main (void)
   float _Complex *in  = malloc (n * sizeof *in);
   float _Complex *out = malloc (n * sizeof *out);
   for (size_t k = 0; k < n; k++)
-    in[k] = _rand_uniform (&seed) + _rand_uniform (&seed) * I;
+    in[k] = _rand_cplx (&seed);
 
   /* ── single-row reference: the acq/detector2d shape -- fast path ──────── */
   {
     float _Complex *ref = calloc (n, sizeof *ref);
     for (size_t j = 0; j < nx; j++)
-      ref[j] = _rand_uniform (&seed) + _rand_uniform (&seed) * I;
+      ref[j] = _rand_cplx (&seed);
 
     dp_correlator_state_t *obj
         = dp_correlator_create_2d (ref, ny, nx, 1, 1, 0, 0, -1);
@@ -1464,7 +1476,7 @@ main (void)
   {
     float _Complex *ref = malloc (n * sizeof *ref);
     for (size_t k = 0; k < n; k++)
-      ref[k] = _rand_uniform (&seed) + _rand_uniform (&seed) * I;
+      ref[k] = _rand_cplx (&seed);
 
     dp_correlator_state_t *obj
         = dp_correlator_create_2d (ref, ny, nx, 1, 1, 0, 0, -1);
@@ -1521,9 +1533,9 @@ main (void)
         float _Complex *x    = malloc (dn * sizeof *x);
         float _Complex *map  = malloc (dno * sizeof *map);
         for (size_t j = 0; j < dnx; j++)
-          code[j] = _rand_uniform (&seed) + _rand_uniform (&seed) * I;
+          code[j] = _rand_cplx (&seed);
         for (size_t k = 0; k < dn; k++)
-          x[k] = _rand_uniform (&seed) + _rand_uniform (&seed) * I;
+          x[k] = _rand_cplx (&seed);
         /* The interpolated case: the code at lag 333, turning 10/64 of a
            cycle a period, so its peak is Doppler bin 10 of the 64-row
            grid, centered at row 10 + 32 = 42. */

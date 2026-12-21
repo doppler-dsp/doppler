@@ -163,6 +163,16 @@ HEADER = TESTS / "dp_test.h"
 #: either directory is covered the day it lands.
 RNG_DIRS = (TESTS, VALIDATION)
 
+#: The double-draw rule (5) reaches one directory further. Its harm is not
+#: a private generator but one seed giving different inputs on different
+#: compilers, and a benchmark's inputs are as much a record as a
+#: validation's: `bench_correlator_core.c` drew each complex sample as
+#: `_rand_uniform (s) + _rand_uniform (s) * I`, so its real and imaginary
+#: parts swapped between compilers (#3838). A benchmark may keep its own
+#: generator -- rule 4 does not look there -- but it draws in order.
+BENCHMARKS = ROOT / "native" / "benchmarks"
+DRAW_DIRS = (TESTS, VALIDATION, BENCHMARKS)
+
 # Names the consolidation retired. Kept as a short explicit list because they
 # no longer exist anywhere to be derived FROM -- that is the whole point.
 RETIRED = [
@@ -361,10 +371,12 @@ RNG_HOME = "dp_rng_test.h"
 RNG_RATCHET = ROOT / "scripts" / ".private-rng-ratchet"
 
 
+#: The draws `dp_rng_test.h` exports, as one alternation: the one list of
+#: them, which `DRAW` and `double_draws()` both read.
+DRAW_FAMILY = r"dp_(?:xs32|xs64|uni|uni64|bit|gauss|gauss64|cgauss)"
+
 #: A draw call from `dp_rng_test.h`, with the state it advances.
-DRAW = re.compile(
-    r"\bdp_(?:xs32|xs64|uni|uni64|bit|gauss|gauss64|cgauss)\s*\(\s*&?(\w+)"
-)
+DRAW = re.compile(r"\b" + DRAW_FAMILY + r"\s*\(\s*&?(\w+)")
 
 
 def double_draws() -> list[str]:
@@ -385,9 +397,9 @@ def double_draws() -> list[str]:
     the class judged a regex not obviously worth it, and it would have been
     right at three sites.
 
-    Statements are split on `;` and only a REPEATED state name counts, so
-    `dp_bit (&bst) + dp_gauss (&nst)` -- two streams, order irrelevant -- is
-    silent, which is the form the header teaches.
+    Statements are split on `;`, `{` and `}`, and only a REPEATED state
+    name counts, so `dp_bit (&bst) + dp_gauss (&nst)` -- two streams, order
+    irrelevant -- is silent, which is the form the header teaches.
 
     A local wrapper counts as a draw. `test_correlator_core.c` writes
     `_rand_uniform (&seed) + _rand_uniform (&seed) * I`, where the draw is one
@@ -403,30 +415,71 @@ def double_draws() -> list[str]:
     precondition, and it is why the sabotage for this rule has to be written
     in the repo's own style to mean anything. A one-line sabotage passed and
     proved nothing.
+
+    Two more ways in, both found by #3838, where one seed gave the Field
+    corpus 2606 accepted texts on x86-64 and 2605 on aarch64:
+
+    * A wrapper with NO argument draws from a static, so there is no state
+      name to repeat: `wfm_field_explore.c`'s `rnd ()` was called three
+      times as one `snprintf`'s arguments, and GCC drew them right to left
+      on one target and left to right on the other. A call of a nullary
+      wrapper counts as a draw from a stream named after the wrapper.
+    * A wrapper over a generator of its own: `bench_correlator_core.c`'s
+      `_rand_uniform` calls `_xorshift32`, no `dp_*` name at all. A
+      function whose body holds a `GENERATOR_IDIOMS` step is a draw too, so
+      the fold starts from it.
+
+    What this still cannot see: two draws through a MACRO (the scan reads
+    source, not the preprocessor's output), a draw through a function
+    pointer, and a wrapper defined in another file -- the fold reads one
+    file at a time, so only `dp_rng_test.h`'s names are known across files.
     """
     bad = []
-    for path in sources(*RNG_DIRS):
+    for path in sources(*DRAW_DIRS):
         code = strip_comments(path.read_text())
-        names = ["dp_(?:xs32|xs64|uni|uni64|bit|gauss|gauss64|cgauss)"]
+        names = [DRAW_FAMILY]
+        nullary: set[str] = set()
+        defs = [
+            (m.group(1), m.group(2).strip(), m.group(3))
+            for m in re.finditer(
+                r"^(\w+)\s*\(([^;]*?)\)\s*\n\{(.*?)\n\}", code, re.M | re.S
+            )
+        ]
         for _ in range(3):  # to a fixpoint; three levels is generous
             drawer = re.compile(r"\b(?:" + "|".join(names) + r")\s*\(")
             found = set()
-            for m in re.finditer(
-                r"^(\w+)\s*\([^;]*?\)\s*\n\{(.*?)\n\}", code, re.M | re.S
-            ):
-                if drawer.search(m.group(2)):
-                    found.add(m.group(1))
+            for name, params, body in defs:
+                if drawer.search(body) or any(
+                    pat.search(body) for pat, _w, _u in GENERATOR_IDIOMS
+                ):
+                    found.add(name)
+                    if params in ("", "void"):
+                        nullary.add(name)
             fresh = [re.escape(f) for f in found if re.escape(f) not in names]
             if not fresh:
                 break
             names += fresh
         draw = re.compile(r"\b(?:" + "|".join(names) + r")\s*\(\s*&?(\w+)")
+        bare = (
+            re.compile(
+                r"\b(" + "|".join(map(re.escape, sorted(nullary))) + r")"
+                r"\s*\(\s*\)"
+            )
+            if nullary
+            else None
+        )
         line, buf, start = 1, [], 1
         for ch in code:
             if ch == "\n":
                 line += 1
-            if ch == ";":
-                states = draw.findall("".join(buf))
+            # `{` and `}` end a statement too: without them a `switch
+            # (rnd () % 5u)` and the first draw of its first case read as
+            # one statement, and two draws in order looked like two in one.
+            if ch in ";{}":
+                stmt = "".join(buf)
+                states = draw.findall(stmt)
+                if bare:
+                    states += [f"{n} ()" for n in bare.findall(stmt)]
                 dupes = {s for s in states if states.count(s) > 1}
                 if dupes:
                     bad.append(

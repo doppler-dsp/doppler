@@ -265,6 +265,23 @@ amount, each measured against §F.6's parser with that one change:
 | §F.6's + SEED/POLY within REG (#1624)    | 257,563     | the generator reduces each drawn seed into its register; its draws are unchanged                      |
 | both, and the four bound/REG edges added | 257,316     | measured on main after #1625; the one new acceptance is the `pn:261120:18` edge, exactly at the bound |
 
+**These counts are x86-64's, and the corpus differed by compiler until
+#3838** (2026-12-21). The harness drew a Gold text's three numbers as three
+arguments of one call, an order C leaves to the compiler: GCC 15 draws them
+right to left on x86-64 and left to right on aarch64. The parser gives every
+text the same verdict on both, so only the texts differed. Full corpus,
+accepted texts:
+
+| commit                                   | x86-64 (right to left) | aarch64 (left to right) |
+| ---------------------------------------- | ---------------------- | ----------------------- |
+| 04010a0d1, which wrote this table        | 257,316                | 257,306                 |
+| 33bb8c196, main before #3838             | 257,319                | 257,309                 |
+| #3838: one draw per statement, LEN first | 257,309                | 257,309                 |
+
+The fix draws in aarch64's order, so aarch64's counts do not move. The harness
+now holds both counts, `--check` 2605 and the full 257,309
+(`CHECK_ACCEPTED`, `FULL_ACCEPTED` in `native/validation/wfm_field_explore.c`).
+
 **#1624 was found by the claim inventory, not the corpus.** Every text the
 corpus generated had a seed inside its register or failed to parse for
 another reason, so no generated text could show that `pn:31:5:32` renders

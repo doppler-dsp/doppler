@@ -62,6 +62,15 @@
 #define FULL_N 200000
 #define CHECK_N 2000
 
+/* What the recorded seed's corpus accepts, run by run.  A fixed seed and an
+   integer-only generator make the corpus a fixed set of texts, so these are
+   properties of the record, not statistics: measured once (#3838) and held
+   equal.  They held nothing while the Gold draws sat in one call's argument
+   list, whose order GCC chose differently on x86-64 (2606 here) and aarch64
+   (2605); one draw per statement made them the same on every compiler. */
+#define CHECK_ACCEPTED 2605ul
+#define FULL_ACCEPTED 257309ul
+
 /* The largest field whose bits are rendered and compared. */
 #define BITS_CAP (1u << 16)
 
@@ -233,11 +242,19 @@ gen (char *s, size_t cap)
         break;
       }
     case 3:
-      snprintf (s, cap, "gold:%llu:10:934:%llu:567:%llu",
-                (unsigned long long)(1u + rnd () % 2000u),
-                (unsigned long long)(1u + rnd () % 1023u),
-                (unsigned long long)(1u + rnd () % 1023u));
-      break;
+      {
+        /* One draw per statement, LEN then SEED_A then SEED_B (#3838): C
+           leaves the order of a call's arguments to the compiler, and GCC
+           drew these right to left on x86-64 and left to right on aarch64,
+           so one seed gave two corpora.  double_draws() in
+           scripts/check_tests_ssot.py holds it. */
+        const unsigned long long len    = 1u + rnd () % 2000u;
+        const unsigned long long seed_a = 1u + rnd () % 1023u;
+        const unsigned long long seed_b = 1u + rnd () % 1023u;
+        snprintf (s, cap, "gold:%llu:10:934:%llu:567:%llu", len, seed_a,
+                  seed_b);
+        break;
+      }
     default:
       snprintf (s, cap, "dotted:%llu",
                 (unsigned long long)(1u + rnd () % 500u));
@@ -368,5 +385,8 @@ main (int argc, char **argv)
   DP_CHECK_MSG (t.round_trips == t.accepted,
                 "every accepted text held all three properties");
   DP_CHECK_MSG (t.mutations == (unsigned long)n, "every mutation ran");
+  DP_CHECK_MSG (t.accepted == (check ? CHECK_ACCEPTED : FULL_ACCEPTED),
+                "the recorded seed accepts the recorded count, on every "
+                "compiler (#3838)");
   DP_TEST_END ("wfm_field_explore");
 }

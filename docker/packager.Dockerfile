@@ -20,14 +20,14 @@
 # same reason as ci.Dockerfile: a default would be a second copy of the pin.
 #
 # The package list is not here. It is bootstrap.toml's groups
-# (PACKAGER_GROUPS), installed by a PINNED just-bashit release's
+# (PACKAGER_GROUPS), installed by a PINNED just-runit release's
 # install-deps.sh, the same file `make install-deps` reads. install-deps runs
 # as root with no sudo here, because it derives sudo from the caller.
 
 ARG BASE
 FROM ${BASE}
 
-# The installer, PINNED: the same just-bashit release and sha256 check as
+# The installer, PINNED: the same just-runit release and sha256 check as
 # ci.Dockerfile. The step is repeated here rather than shared: changing
 # ci.Dockerfile would move every adopter's CI_IMAGE_SOURCE_HASH.
 ARG JB_VERSION
@@ -44,11 +44,11 @@ RUN set -eu; \
       || { echo "PACKAGER_GROUPS is required" >&2; exit 1; }; \
     curl -fsSL --retry 5 --retry-delay 2 \
       -o /tmp/jb.tar.gz \
-      "https://github.com/just-buildit/just-bashit/releases/download/${JB_VERSION}/just-bashit.tar.gz"; \
+      "https://github.com/just-buildit/just-runit/releases/download/${JB_VERSION}/just-runit.tar.gz"; \
     echo "${JB_SHA256}  /tmp/jb.tar.gz" | sha256sum -c -; \
     mkdir -p /tmp/jb && tar -xzf /tmp/jb.tar.gz -C /tmp/jb; \
     for g in $PACKAGER_GROUPS; do \
-        bash /tmp/jb/src/just_bashit/install-deps.sh -g "$g" /tmp/bootstrap.toml; \
+        bash /tmp/jb/src/just_runit/install-deps.sh -g "$g" /tmp/bootstrap.toml; \
     done; \
     rm -rf /tmp/jb /tmp/jb.tar.gz /tmp/bootstrap.toml; \
     dnf clean all

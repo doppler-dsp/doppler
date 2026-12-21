@@ -12,7 +12,7 @@ name: CI image
 # is not a change, so a quiet week opens nothing.
 #
 # - schedule (weekly) or dispatch with refresh: pick new inputs (snapshot,
-#   base digests, the just-bashit release), build, compare, repin through
+#   base digests, the just-runit release), build, compare, repin through
 #   CI_IMAGE_LANDING: a PR, or a pushed ci/repin-image branch where the org
 #   forbids Actions from opening PRs.
 # - a push to a non-default branch that touches the image's sources: build

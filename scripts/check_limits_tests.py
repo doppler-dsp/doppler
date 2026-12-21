@@ -207,10 +207,12 @@ def check(root: Path) -> tuple[list[str], int, int]:
         by_test.setdefault(v.parents[2] / TEST, []).append(v)
     bad: list[str] = []
     for test, reports in sorted(by_test.items()):
-        rel = test.relative_to(root)
+        # `/` on every OS: a finding names the same file wherever it ran.
+        rel = test.relative_to(root).as_posix()
         if not test.is_file():
             bad += [
-                f"{v.relative_to(root)}: no test asserts its limits; "
+                f"{v.relative_to(root).as_posix()}: no test asserts its "
+                f"limits; "
                 f"write {rel}"
                 for v in reports
             ]
@@ -227,7 +229,8 @@ def check(root: Path) -> tuple[list[str], int, int]:
         if not _discovers(tree, value):
             listed = _listed(tree, value)
             bad += [
-                f"{v.relative_to(root)}: not in the OBJECTS of {rel}"
+                f"{v.relative_to(root).as_posix()}: not in the OBJECTS "
+                f"of {rel}"
                 for v in reports
                 if dotted(v, root) not in listed
             ]

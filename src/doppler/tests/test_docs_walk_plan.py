@@ -62,7 +62,7 @@ def test_the_walk_scripts_parse(script: str) -> None:
         ("pip", 'pip install "doppler-dsp[examples]"'),
         ("pip", "python -m doppler.examples.delay_doppler_bank_demo"),
         ("pip", "wfmgen --from-file scenario.json"),
-        ("tarball", "jbx get-doppler"),
+        ("tarball", "jrx get-doppler"),
         ("tarball", 'PREFIX="$HOME/.local/doppler"'),
         ("clone", "git clone --branch v"),
         ("clone", "make build"),

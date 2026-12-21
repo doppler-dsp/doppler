@@ -115,7 +115,7 @@ EXTERNAL = {
     "docker-buildx": "Docker's build plugin, which the image recipes need",
     "docker-compose": "Docker's multi-container tool, in the deploy docs",
     "just-makeit": "the codegen tool, pinned in pyproject.toml's dev group",
-    "just-bashit": "a sibling just-buildit project (shell helpers)",
+    "just-runit": "a sibling just-buildit project (shell helpers)",
     "just-buildit": "the sibling build tool and its GitHub org",
     "release-process": "an mcp-store skill the release page cites",
 }

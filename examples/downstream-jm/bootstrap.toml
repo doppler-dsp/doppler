@@ -3,11 +3,11 @@ name    = "iqtools"
 version = "0.1.0"
 
 [tools.install-deps]
-source = "just-bashit:install-deps"
+source = "just-runit:install-deps"
 groups = ["dev"]
 
 [tools.just-makeit]
-source = "just-bashit:just-makeit"
+source = "just-runit:just-makeit"
 config = "just-makeit.toml"
 
 # Build dependencies — populated by just-makeit new.

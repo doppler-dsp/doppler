@@ -5,11 +5,11 @@ The commands below are the tested ones — copy them as they are.
 
 ## Get the library
 
-No toolchain needed — [`jbx`](install/c.md#get-jbx) `get-doppler` grabs
+No toolchain needed — [`jrx`](install/c.md#get-jrx) `get-doppler` grabs
 the pre-built release tarball (headers + `libdoppler.a`/`.so` + the optional
 stream component):
 
-!!! tip "Don't have `jbx` yet?"
+!!! tip "Don't have `jrx` yet?"
 
     Install it once, then run the command below:
 
@@ -18,10 +18,10 @@ stream component):
     ```
 
     It lands in `$HOME/.local/bin` and the leading `.` puts that on `PATH`
-    for this shell. Details: [Get `jbx`](install/c.md#get-jbx).
+    for this shell. Details: [Get `jrx`](install/c.md#get-jrx).
 
 ```sh
-jbx get-doppler                          # extracts to $HOME/.local/doppler
+jrx get-doppler                          # extracts to $HOME/.local/doppler
 ```
 
 Other routes (manual tarball, custom prefixes, system install, building
@@ -42,7 +42,7 @@ and the `_stream` bits below for a core-only app (then the whole link line is
 
 ## Compile it — three ways
 
-Set the prefix once (wherever [`jbx get-doppler`](install/c.md#get-jbx)
+Set the prefix once (wherever [`jrx get-doppler`](install/c.md#get-jrx)
 extracted), then pick any face; they build the same program, so use whichever
 matches your build system.
 

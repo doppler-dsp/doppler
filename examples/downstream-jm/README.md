@@ -176,7 +176,7 @@ through this project's façade, which is exactly what makes it worth running.
 SQL migration tool, and installing it is a confusing five minutes.)
 
 `bootstrap.toml` still declares the apt/brew/pacman names, and
-`jbx install-deps -g dev` still installs them. That path is
+`jrx install-deps -g dev` still installs them. That path is
 `sudo <package-manager>` by construction, with no notion of a prefix — right
 for a CI image or a machine you administer, wrong for someone who just
 unpacked a tarball.

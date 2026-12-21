@@ -75,7 +75,7 @@ doppler/
 ├── docker-compose.yml                   multi-container streaming demo (NATS PUB/SUB tx → rx/spectrum)
 ├── Doxyfile / mkdocs.yml                docs toolchain (zensical reads mkdocs.yml, + mkdoxy)
 ├── .pre-commit-config.yaml              lints/formats hand-written code only (jm glue excluded)
-├── bootstrap.toml                       system deps per group, read by just-bashit's install-deps
+├── bootstrap.toml                       system deps per group, read by just-runit's install-deps
 ├── CLAUDE.md / CONTRIBUTING.md          assistant + contributor guides
 ├── README.md / CHANGELOG.md / LICENSE   project docs
 └── conftest.py                          pytest root config (doctest gate wiring)

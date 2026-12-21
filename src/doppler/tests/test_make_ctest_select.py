@@ -25,6 +25,15 @@ REPO = repo_root(__file__)
 PROBE = "zz_ctest_select_probe"
 
 
+#: The build directory the dry run is told to use. Named on make's command
+#: line, which beats the environment: under `make ci-run` the suite runs
+#: inside a make whose command line set ASAN_DIR=<build>-asan, make exports
+#: that to its children, and the Makefile's `ASAN_DIR ?=` kept it, so the
+#: commands named build-ci-asan and the filter for build-asan matched none
+#: (#3817).
+ASAN_DIR = "build-asan-zz-probe"
+
+
 def _dry_run() -> str:
     r = subprocess.run(
         [
@@ -33,6 +42,7 @@ def _dry_run() -> str:
             "-C",
             str(REPO),
             "test-asan",
+            f"ASAN_DIR={ASAN_DIR}",
             f"CTEST_SELECT=-R {PROBE}",
         ],
         capture_output=True,
@@ -47,7 +57,7 @@ def test_test_asan_takes_ctest_select_in_count_and_run() -> None:
     # Recipe lines continue with a trailing backslash; join them so each
     # command reads as one string.
     cmds = out.replace("\\\n", " ").splitlines()
-    ctest = [c for c in cmds if "ctest" in c and "build-asan" in c]
+    ctest = [c for c in cmds if "ctest" in c and ASAN_DIR in c]
     count = [c for c in ctest if " -N" in c and "Total Tests" in c]
     run = [c for c in ctest if "--output-on-failure" in c]
     assert count, "no test-asan count command found in the dry run"

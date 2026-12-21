@@ -912,7 +912,15 @@ test_no_alloc_per_transform (void)
  * 1 to 33 among columns of noise.  Its bins must be the bytes it gives
  * alone, or, where a CF32 group of four runs in the float lanes, the bytes
  * it gives as column 0 of four: the lanes are the one path allowed to
- * round differently (fft_core.h).  The / 3.0 fills a double's fraction:
+ * round differently (fft_core.h).  A weighted column's bins are also the
+ * bytes of its dp_cmul() product transformed unweighted (#3806): a product
+ * fused under fast math rounds alike in the vector body and the scalar
+ * tail on x86-64 with FMA, so it is the same at every place and only that
+ * comparison sees it.  What each build can show: where the target has FMA
+ * (aarch64, x86-64 at -march=native) a fused product is red here; on the
+ * portable x86-64 baseline (x86-64-v2) there is no fused instruction, so
+ * fast math has nothing to fuse and the test cannot go red there.  The
+ * / 3.0 fills a double's fraction:
  * dp_cgauss() is float, and a product of two widened floats is exact in
  * double, so nothing would round and nothing could differ.  It failed on
  * aarch64 for weighted columns while the weight was multiplied across the
@@ -961,6 +969,19 @@ enum
                      != 0;                                                    \
           }                                                                   \
       }                                                                       \
+    /* and the bytes are dp_cmul()'s product transformed: where vector and */ \
+    /* scalar code contract alike, a fused product is the same at every */    \
+    /* place, so only this comparison sees it */                              \
+    if (w && bad == 0)                                                        \
+      {                                                                       \
+        T xw[PLC_LEN];                                                        \
+        dp_cmul_##SUF (col, PLC_LEN, w, PLC_LEN, xw);                         \
+        if (dp_fft_execute_many_##SUF (f, xw, PLC_LEN, 1, 1, 1, NULL, y, 1,   \
+                                       (ptrdiff_t)n, n)                       \
+            != n)                                                             \
+          bad++;                                                              \
+        bad += memcmp (y, one, n * sizeof *y) != 0;                           \
+      }                                                                       \
     dp_fft_destroy (f);                                                       \
     free (x);                                                                 \
     free (y);                                                                 \
@@ -997,7 +1018,8 @@ test_many_place (void)
       DP_CHECK_MSG (p32 == 0 && p64 == 0,
                     "a column's bytes do not depend on its place");
       DP_CHECK_MSG (w_32 == 0 && w_64 == 0,
-                    "a weighted column's bytes do not depend on its place");
+                    "a weighted column's bytes are its dp_cmul() product's, "
+                    "at every place");
     }
   return 0;
 }

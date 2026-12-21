@@ -455,3 +455,168 @@ def test_a_duplicate_entry_is_refused(tmp_path: Path) -> None:
     r = _exempt_only(tmp_path)
     assert r.returncode == 1
     assert "more than once" in r.stdout
+
+
+# The exact-float units (#3806). A file that includes the shared complex
+# product must end its float flags with -fno-fast-math and -ffp-contract=off,
+# or its bytes stop matching dp_cmul_cf32()'s; the header cannot check that
+# itself, so the gate reads it from each unit's compile command.
+
+EXACT = "native/src/fft/fft_wgather.c"
+EXACT_FLAGS = "-Wall -Wextra -ffast-math -fno-fast-math -ffp-contract=off"
+
+
+def _exact_tree(tmp_path: Path, flags: str, *, listed: bool = True):
+    """A tree whose one includer is compiled with `flags`."""
+    units = (OWN, EXACT) if listed else (OWN,)
+    g = _build(tmp_path, "gcc", [], flags=flags, units=units)
+    c = _build(tmp_path, "clang", [], flags=flags, units=units)
+    p = tmp_path / EXACT
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text('#include "../arith/cmul_elem.h"\n', encoding="utf-8")
+    return ("gcc", *g), ("clang", *c)
+
+
+def test_an_exact_unit_with_its_flags_last_passes(tmp_path: Path) -> None:
+    """The flags after the build's -ffast-math are the contract."""
+    r = _run(tmp_path, "", *_exact_tree(tmp_path, EXACT_FLAGS))
+    assert r.returncode == 0, r.stdout
+
+
+def test_an_exact_unit_without_its_flags_fails(tmp_path: Path) -> None:
+    """The sabotage: fft_wgather.c's source options dropped."""
+    r = _run(tmp_path, "", *_exact_tree(tmp_path, "-Wall -Wextra -ffast-math"))
+    assert r.returncode == 1
+    want = f"{EXACT} [?]: includes cmul_elem.h, but no -fno-fast-math"
+    assert want in r.stdout
+
+
+def test_an_exact_flag_overridden_later_fails(tmp_path: Path) -> None:
+    """Present is not enough: a later -ffast-math puts fast math back."""
+    flags = "-Wall -Wextra -fno-fast-math -ffp-contract=off -ffast-math"
+    r = _run(tmp_path, "", *_exact_tree(tmp_path, flags))
+    assert r.returncode == 1
+    assert "-ffast-math after -fno-fast-math" in r.stdout
+
+
+def test_an_exact_unit_the_build_never_compiled_fails(tmp_path: Path) -> None:
+    """An includer missing from the database was not measured."""
+    r = _run(tmp_path, "", *_exact_tree(tmp_path, EXACT_FLAGS, listed=False))
+    assert r.returncode == 1
+    assert f"{EXACT}: includes cmul_elem.h, not compiled" in r.stdout
+
+
+def test_clang_cl_spelling_counts(tmp_path: Path) -> None:
+    """clang-cl takes the GNU flags behind /clang:, as dp_gnu_flags writes."""
+    flags = (
+        "-Wall -Wextra /clang:-ffast-math /clang:-fno-fast-math "
+        "/clang:-ffp-contract=off"
+    )
+    r = _run(tmp_path, "", *_exact_tree(tmp_path, flags))
+    assert r.returncode == 0, r.stdout
+
+
+def _db(tmp_path: Path, rel: str, commands: list[tuple[str, str]]):
+    """Both compilers' databases with one entry per (target, flags) for
+    `rel`, the way CMake writes a file built into two targets."""
+    out = []
+    for name in ("gcc", "clang"):
+        log, build = _build(tmp_path, name, [], units=(OWN,))
+        db = json.loads(
+            (build / "compile_commands.json").read_text(encoding="utf-8")
+        )
+        for target, flags in commands:
+            obj = f"CMakeFiles/{target}.dir/{rel}.o"
+            db.append(
+                {
+                    "directory": str(build),
+                    "file": str(tmp_path / rel),
+                    "command": f"{name} -Wall -Wextra {flags} -o {obj} -c "
+                    f"{tmp_path / rel}",
+                    "output": obj,
+                }
+            )
+        (build / "compile_commands.json").write_text(json.dumps(db))
+        # The log counts one compile per database entry.
+        n = len(db)
+        log.write_text(
+            "\n".join(f"[ 50%] Building C object {i}.o" for i in range(n))
+            + "\n",
+            encoding="utf-8",
+        )
+        out.append((name, log, build))
+    return out
+
+
+def _includer(tmp_path: Path, rel: str, text: str) -> None:
+    p = tmp_path / rel
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(text, encoding="utf-8")
+
+
+GOOD = "-ffast-math -fno-fast-math -ffp-contract=off"
+
+
+def test_every_entry_of_an_exact_unit_is_checked(tmp_path: Path) -> None:
+    """Two targets, two entries: the first one bad is red, by its target.
+
+    fft_wgather.c is built into fft_core and into the no-vector objects;
+    reading only the last entry checked the copy and never the one that
+    ships.
+    """
+    _includer(tmp_path, EXACT, '#include "../arith/cmul_elem.h"\n')
+    builds = _db(
+        tmp_path,
+        EXACT,
+        [("fft_core", "-ffast-math"), ("fft_novec_objs", GOOD)],
+    )
+    r = _run(tmp_path, "", *builds)
+    assert r.returncode == 1
+    assert f"{EXACT} [fft_core]: includes cmul_elem.h" in r.stdout
+    assert "[fft_novec_objs]" not in r.stdout
+
+
+def test_an_angle_bracket_include_counts(tmp_path: Path) -> None:
+    """`#include <cmul_elem.h>` is the same header."""
+    _includer(tmp_path, EXACT, "#include <cmul_elem.h>\n")
+    r = _run(tmp_path, "", *_db(tmp_path, EXACT, [("t", "-ffast-math")]))
+    assert r.returncode == 1
+    assert "includes cmul_elem.h, but no -fno-fast-math" in r.stdout
+
+
+@pytest.mark.parametrize(
+    "late",
+    [
+        "-Ofast",
+        "-funsafe-math-optimizations",
+        "-fassociative-math",
+        "-freciprocal-math",
+        "-fno-signed-zeros",
+        "/clang:-Ofast",
+    ],
+)
+def test_a_fast_math_flag_after_the_exact_ones_fails(
+    tmp_path: Path, late: str
+) -> None:
+    """Each member of the fast-math family undoes -fno-fast-math."""
+    _includer(tmp_path, EXACT, '#include "cmul_elem.h"\n')
+    r = _run(tmp_path, "", *_db(tmp_path, EXACT, [("t", f"{GOOD} {late}")]))
+    assert r.returncode == 1
+    assert f"{late.removeprefix('/clang:')} after -fno-fast-math" in r.stdout
+
+
+def test_an_includer_through_a_second_header_counts(tmp_path: Path) -> None:
+    """A .c that includes a local header that includes cmul_elem.h."""
+    _includer(tmp_path, "native/src/x/wrap.h", '#include "cmul_elem.h"\n')
+    _includer(tmp_path, EXACT, '#include "wrap.h"\n')
+    r = _run(tmp_path, "", *_db(tmp_path, EXACT, [("t", "-ffast-math")]))
+    assert r.returncode == 1
+    assert f"{EXACT} [t]: includes cmul_elem.h" in r.stdout
+
+
+def test_two_good_entries_pass(tmp_path: Path) -> None:
+    """The negative control for the cases above: exact in both targets."""
+    _includer(tmp_path, EXACT, '#include "../arith/cmul_elem.h"\n')
+    builds = _db(tmp_path, EXACT, [("a", GOOD), ("b", GOOD)])
+    r = _run(tmp_path, "", *builds)
+    assert r.returncode == 0, r.stdout

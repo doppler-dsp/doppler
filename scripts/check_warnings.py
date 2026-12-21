@@ -89,6 +89,27 @@ VENDORED = "vendor/"
 #: What every in-tree translation unit must have been compiled with.
 FLAGS = ("-Wall", "-Wextra")
 
+# A translation unit that includes the shared complex product computes bytes
+# other code is held to (#3806): dp_cmul_cf32 / _cf64, and execute_many's
+# weighted gather, which must give the same bits. The header asks every file
+# that includes it to be compiled without fast math and without contraction,
+# after any -ffast-math the build adds. Nothing in the source can check that:
+# the tree's own flags leave __FAST_MATH__ undefined, so an #error on it
+# never fires. The database can, entry by entry: see exact_float_problems.
+EXACT_HEADER = "cmul_elem.h"
+#: `#include "..."` or `#include <...>`; group 1 is the included name.
+INCLUDE = re.compile(r'^\s*#\s*include\s*[<"]([^">]+)[">]', re.M)
+#: Flags that turn on part of fast math. Any of them after the last
+#: -fno-fast-math makes the unit inexact again.
+FAST_MATH = (
+    "-ffast-math",
+    "-Ofast",
+    "-funsafe-math-optimizations",
+    "-fassociative-math",
+    "-freciprocal-math",
+    "-fno-signed-zeros",
+)
+
 #: gcc and clang agree on the shape: `path:line:col: warning: text [-Wflag]`.
 #: The message is locale-dependent, which is why `make warnings-check` pins
 #: `LC_ALL=C` -- a translated "warning" would match nothing and read as clean.
@@ -180,6 +201,112 @@ def load_exempt_text(text: str) -> list[str]:
         if body:
             out.append(body)
     return out
+
+
+def _last(argv: list[str], options: tuple[str, ...]) -> str | None:
+    """The last of `options` in `argv`, read through clang-cl's `/clang:`."""
+    found = None
+    for arg in argv:
+        a = arg.removeprefix("/clang:")
+        if a in options or any(
+            o.endswith("=") and a.startswith(o) for o in options
+        ):
+            found = a
+    return found
+
+
+def _float_fault(argv: list[str]) -> str | None:
+    """Why `argv` is not exact, or None: -fno-fast-math with no fast-math
+    flag after it, and -ffp-contract=off as the last contraction flag."""
+    args = [a.removeprefix("/clang:") for a in argv]
+    if "-fno-fast-math" not in args:
+        return "no -fno-fast-math"
+    last = len(args) - 1 - args[::-1].index("-fno-fast-math")
+    after = [a for a in args[last + 1 :] if a in FAST_MATH]
+    if after:
+        return f"{after[-1]} after -fno-fast-math"
+    fc = _last(argv, ("-ffp-contract=",))
+    if fc != "-ffp-contract=off":
+        return f"last contraction flag {fc or 'absent'}, not -ffp-contract=off"
+    return None
+
+
+def exact_includers(root: Path) -> list[str]:
+    """Every C file under native/ that includes EXACT_HEADER, directly or
+    through a header under native/ that does (to any depth).
+
+    Headers are matched by file name, so a second header of the same name
+    elsewhere counts too: that over-reaches, which is the safe direction.
+    """
+    texts = {
+        p: p.read_text(encoding="utf-8", errors="replace")
+        for p in (root / "native").rglob("*")
+        if p.suffix in (".c", ".h") and p.is_file()
+    }
+    names = {EXACT_HEADER}
+    grew = True
+    while grew:
+        grew = False
+        for p, t in texts.items():
+            if p.suffix != ".h" or p.name in names:
+                continue
+            got = {Path(m).name for m in INCLUDE.findall(t)}
+            if got & names:
+                names.add(p.name)
+                grew = True
+    return sorted(
+        p.relative_to(root).as_posix()
+        for p, t in texts.items()
+        if p.suffix == ".c"
+        and {Path(m).name for m in INCLUDE.findall(t)} & names
+    )
+
+
+def _target(entry: dict) -> str:
+    """The CMake target a database entry belongs to, from its object path."""
+    m = re.search(r"CMakeFiles/([^/]+)\.dir/", entry.get("output", ""))
+    if m is None:
+        cmd = " ".join(entry.get("arguments") or [entry.get("command", "")])
+        m = re.search(r"CMakeFiles/([^/]+)\.dir/", cmd)
+    return m.group(1) if m else "?"
+
+
+def exact_float_problems(build: Path, root: Path) -> list[str]:
+    """Units including EXACT_HEADER whose float flags are not exact.
+
+    Every includer must be in the database (a unit the build never compiled
+    was not measured), and EVERY entry for it must be exact: a file built
+    into two targets (fft_wgather.c is in fft_core and in the no-vector
+    objects) has an entry per target, and each object ships.
+
+    Blind spots, by design: an include whose name a macro builds; a header
+    outside native/; a translation unit's flags set by a `#pragma` rather
+    than the command line; and the database itself (a unit built by a
+    rule CMake does not export to compile_commands.json is not seen).
+    """
+    entries = json.loads(
+        (build / "compile_commands.json").read_text(encoding="utf-8")
+    )
+    by_rel: dict[str, list[dict]] = {}
+    for e in entries:
+        f = Path(e["file"])
+        if not f.is_absolute():
+            f = Path(e["directory"]) / f
+        by_rel.setdefault(to_rel(str(f), root, build), []).append(e)
+    problems: list[str] = []
+    for rel in exact_includers(root):
+        if rel not in by_rel:
+            problems.append(f"{rel}: includes {EXACT_HEADER}, not compiled")
+            continue
+        for e in by_rel[rel]:
+            argv = e.get("arguments") or shlex.split(e["command"])
+            fault = _float_fault(argv)
+            if fault:
+                problems.append(
+                    f"{rel} [{_target(e)}]: includes {EXACT_HEADER}, "
+                    f"but {fault}"
+                )
+    return problems
 
 
 def check_database(build: Path, root: Path) -> tuple[int, list[str]]:
@@ -306,6 +433,11 @@ def main() -> int:
         text = log.read_text(errors="replace")
         units, lacking = check_database(build, root)
         compiled = len(COMPILING.findall(text))
+        for problem in exact_float_problems(build, root):
+            failures.append(
+                f"  {name}: {problem}; it needs -fno-fast-math and "
+                "-ffp-contract=off after any -ffast-math (#3806)"
+            )
         if units == 0:
             failures.append(
                 f"  {name}: no in-tree translation unit in {build}"

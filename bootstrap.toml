@@ -209,11 +209,11 @@ vs_requires = [
 ]
 
 # What a build on Windows on Arm needs beyond [dev.winget], unless it asks for
-# x64: the ARM64 MSVC libraries (#3820). A group of its own because it is about 400 MB
-# to download and 1.4 GB on disk, and needs an administrator, for a toolchain
-# an x64 box never uses. install-deps adds it to the Build Tools that dev
-# installed, so it is installed after dev and repeats nothing from it. Not in
-# [tools.install-deps] groups: it is asked for by name.
+# x64: the ARM64 MSVC libraries (#3820). A group of its own because it is
+# about 400 MB to download and 1.4 GB on disk, and needs an administrator,
+# for a toolchain an x64 box never uses. install-deps adds it to the Build
+# Tools that dev installed, so it is installed after dev and repeats nothing
+# from it. Not in [tools.install-deps] groups: it is asked for by name.
 [dev-arm64.winget]
 packages = ["Microsoft.VisualStudio.BuildTools"]
 

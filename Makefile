@@ -1669,6 +1669,7 @@ $(UV) run python scripts/check_init_param_optionality.py
 $(UV) run python scripts/check_out_param_guard.py
 $(UV) run python scripts/check_c_api_link_refs.py
 $(UV) run python scripts/check_retired_words.py
+$(UV) run python scripts/check_doc_sections.py
 $(UV) run python docs/design/spectrogram-measurements/u1u4.py --check
 $(UV) run python docs/design/spectrogram-measurements/b2094.py --check
 $(UV) run python docs/design/async-dsss-receiver-measurements/record.py --check
@@ -1682,11 +1683,12 @@ endef
 
 # docs-check's invariants WITHOUT the site build, so pre-commit can run them.
 #
-# The whole gate is ~11 s and most of that is zensical building the site; the
-# 13 checks above are 1.6 s together. That is cheap enough to run on every
-# commit, which matters because one of them -- check_docstring_coverage
-# --check -- is what caught a new class arriving undocumented in
-# doppler#858, after a local run came back clean.
+# Most of docs-check is zensical building the site. The checks above were 13
+# and 1.6 s together when this target was added; on 2026-12-21 they were 32
+# and 25 s on 18 cores (`time make -s docs-invariants`), check_doc_sections
+# 1.7 s of it. Still run on every commit, which matters because one of them
+# -- check_docstring_coverage --check -- is what caught a new class arriving
+# undocumented in doppler#858, after a local run came back clean.
 #
 # Iterates DOCS_CHECK_PRE_CMDS itself rather than restating any of it, so this
 # target and docs-check cannot disagree about what an invariant is: adding a
@@ -2695,7 +2697,9 @@ kwarg-parity-check: ## Verify each binding accepts the keywords its stub publish
 # the built site and cannot see `docs/design/mpsk.md` §3.2 written as prose
 # inside a C comment. Both halves matter for the same reason: a citation
 # reads as authority, so one pointing at the wrong argument is worse than
-# none -- the reader concludes the claim is unsupported (#795).
+# none -- the reader concludes the claim is unsupported (#795). In the
+# commit hook's docs-invariants list too (#3276: a commit that passed the
+# hook failed it in `make lint` and reached a push).
 doc-sections-check: ## Verify every `docs/x.md` section citation resolves
 	@$(UV) run python scripts/check_doc_sections.py
 

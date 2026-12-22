@@ -643,12 +643,13 @@ def _lanes(
     *,
     first: str = "gcc",
     macros: tuple[str, ...] = GNU,
+    param: str = "ipa-cp-unit-growth",
 ):
     """Both builds with a pocketfft object that defines `symbols`.
 
-    The first compiler is called `first` and answers with `macros`; the
-    second is a Clang. Both are scripts, because what `gcc` is depends on
-    the box: on macOS it is Clang.
+    The first compiler is called `first`, answers with `macros` and knows
+    the growth parameter as `param`; the second is a Clang. Both are
+    scripts, because what `gcc` is depends on the box: on macOS it is Clang.
     """
     _touch(tmp_path, POCKETFFT)
     builds = _db(tmp_path, POCKETFFT, [("fft_core", flags)])
@@ -657,7 +658,10 @@ def _lanes(
         cc = tmp_path / "bin" / name
         cc.parent.mkdir(exist_ok=True)
         cc.write_text(
-            "#!/bin/sh\n" + "".join(f"echo '#define {m}'\n" for m in said),
+            "#!/bin/sh\n"
+            f'case "$1" in --param={param}=*) exit 0;; '
+            "--param=*) echo 'invalid --param name' >&2; exit 1;; esac\n"
+            + "".join(f"echo '#define {m}'\n" for m in said),
             encoding="utf-8",
         )
         cc.chmod(0o755)
@@ -695,7 +699,17 @@ def test_a_lane_function_left_general_fails(tmp_path: Path, lost: str) -> None:
     r = _run(tmp_path, "", *_lanes(tmp_path, [*symbols, f"{lost}.isra.0"]))
     assert r.returncode == 1
     assert f"{lost} is not compiled once per direction" in r.stdout
-    assert "ipa-cp-unit-growth" in r.stdout
+    assert "built without the growth parameter" in r.stdout
+
+
+@needs_cc
+def test_a_lost_copy_names_the_parameter_it_was_built_with(
+    tmp_path: Path,
+) -> None:
+    flag = "--param=ipa-cp-unit-growth=30"
+    r = _run(tmp_path, "", *_lanes(tmp_path, COPIED[1:], f"-O3 {flag}"))
+    assert r.returncode == 1
+    assert f"built with {flag}" in r.stdout
 
 
 @needs_cc
@@ -742,4 +756,29 @@ def test_a_compiler_that_does_not_answer_is_not_a_pass(
 ) -> None:
     r = _run(tmp_path, "", *_lanes(tmp_path, COPIED, macros=()))
     assert r.returncode == 1
-    assert "did not say which compiler it is" in r.stdout
+    assert "did not answer a macro dump" in r.stdout
+    assert "unit-growth" not in r.stdout
+
+
+@needs_cc
+@pytest.mark.parametrize("param", ["ipcp-unit-growth", "renamed-again"])
+def test_a_gcc_without_the_present_name_is_excused_and_said(
+    tmp_path: Path, param: str
+) -> None:
+    """GCC 9 and older, or a later rename. Passed, but never silently."""
+    r = _run(tmp_path, "", *_lanes(tmp_path, COPIED[2:], param=param))
+    assert r.returncode == 0, r.stdout
+    assert "does not take --param=ipa-cp-unit-growth" in r.stdout
+    assert "copies are not checked" in r.stdout
+
+
+@needs_cc
+def test_the_parameter_is_asked_by_compiling(tmp_path: Path) -> None:
+    """GCC 8.3 takes any name under -E, and would be held to the copies."""
+    builds = _lanes(tmp_path, COPIED[2:], param="ipcp-unit-growth")
+    cc = tmp_path / "bin" / "gcc"
+    body = cc.read_text(encoding="utf-8")
+    lenient = 'case "$*" in --param=*" -E "*) exit 0;; esac\n'
+    cc.write_text(body.replace("\n", "\n" + lenient, 1), encoding="utf-8")
+    r = _run(tmp_path, "", *builds)
+    assert r.returncode == 0, r.stdout

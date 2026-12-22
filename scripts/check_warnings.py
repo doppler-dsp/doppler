@@ -115,6 +115,10 @@ FAST_MATH = (
 #: functions: four floats (`_4`) and two doubles (`_2d`). See copy_problems.
 COPIES_FILE = "vendor/pocketfft/pocketfft_c99.c"
 COPIES = ("pass_all_4", "passg_4", "pass_all_2d", "passg_2d")
+#: GCC's parameter that leaves room for the copies, as GCC 10 and later name
+#: it, and as GCC 9 and older do. native/src/fft/CMakeLists.txt adds the one
+#: the compiler takes; the copies are required where it is the first.
+GROWTH = ("ipa-cp-unit-growth", "ipcp-unit-growth")
 
 #: gcc and clang agree on the shape: `path:line:col: warning: text [-Wflag]`.
 #: The message is locale-dependent, which is why `make warnings-check` pins
@@ -341,8 +345,26 @@ def _is_gcc(cc: str, cwd: str) -> bool | None:
     return "__GNUC__" in macros and "__clang__" not in macros
 
 
-def copy_problems(build: Path, root: Path) -> list[str]:
-    """Lane functions GCC did not copy per direction, in ``build``.
+def _takes_growth(cc: str, cwd: str) -> bool:
+    """Whether the GCC ``cc`` takes the growth parameter by its present name.
+
+    By compiling: GCC 8.3 accepts any ``--param`` name at all under ``-E``.
+    """
+    cmd = [cc, f"--param={GROWTH[0]}=30", "-S", "-o", os.devnull]
+    r = subprocess.run(
+        [*cmd, "-x", "c", "-"],
+        input="",
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        cwd=cwd,
+        check=False,
+    )
+    return r.returncode == 0
+
+
+def copy_problems(build: Path, root: Path) -> tuple[list[str], list[str]]:
+    """Lane functions GCC did not copy per direction, and builds excused.
 
     The passes in COPIES_FILE take the direction as an argument, and GCC
     compiles a copy of each for either constant until the file has grown by
@@ -357,6 +379,14 @@ def copy_problems(build: Path, root: Path) -> list[str]:
     measured, which is a problem and not a pass. An entry whose compiler is
     not GCC is not read either: see _is_gcc.
 
+    A GCC without the parameter's present name (9 and older, or one that
+    renames it again) is excused; the second list says so, and the gate
+    prints it. GCC 8.3 on aarch64 leaves passg_4 and passg_2d general at any
+    limit, and passg_4 on a tree without the CF64 lanes too, so nothing was
+    lost there to report. The compiler is asked, not the command line: a
+    build that left the parameter out although its GCC takes it is one whose
+    probe broke, and is judged.
+
     It reads an optimized build, which is what ``make warnings-check`` makes.
     At -O0, -O1, -Os or with ipa-cp off GCC makes no copies and this fails,
     which is right. Under -flto the object holds no compiled functions, so
@@ -366,6 +396,7 @@ def copy_problems(build: Path, root: Path) -> list[str]:
         (build / "compile_commands.json").read_text(encoding="utf-8")
     )
     problems: list[str] = []
+    excused: list[str] = []
     read = 0
     for e in entries:
         f = Path(e["file"])
@@ -379,9 +410,31 @@ def copy_problems(build: Path, root: Path) -> list[str]:
         read += 1
         gcc = _is_gcc(argv[0], e["directory"])
         if gcc is None:
-            problems.append(f"{argv[0]} did not say which compiler it is")
+            problems.append(
+                f"{argv[0]}, the compiler of {COPIES_FILE}, did not answer "
+                "a macro dump (-dM -E), so whether it is GCC is unknown; "
+                "check that it runs"
+            )
         if not gcc:
             continue
+        if not _takes_growth(argv[0], e["directory"]):
+            excused.append(
+                f"{COPIES_FILE} [{_target(e)}]: {argv[0]} does not take "
+                f"--param={GROWTH[0]} (GCC 10 and later do), so its lane "
+                "copies are not checked"
+            )
+            continue
+        chosen = [
+            a
+            for a in argv
+            if a.startswith(tuple(f"--param={n}=" for n in GROWTH))
+        ]
+        built = (
+            f"built with {chosen[-1]}"
+            if chosen
+            else "built without the growth parameter, which this GCC takes: "
+            "its probe chose none"
+        )
         obj = Path(e["directory"]) / argv[argv.index("-o") + 1]
         nm = subprocess.run(
             ["nm", "--defined-only", str(obj)],
@@ -401,10 +454,11 @@ def copy_problems(build: Path, root: Path) -> list[str]:
                 problems.append(
                     f"{COPIES_FILE} [{_target(e)}]: {fn} is not compiled "
                     f"once per direction (found: {', '.join(mine) or 'none'})"
+                    f"; {built}; see native/src/fft/CMakeLists.txt (#3768)"
                 )
     if not read and (root / COPIES_FILE).is_file():
         problems.append(f"{COPIES_FILE}: no build of it with lanes")
-    return problems
+    return problems, excused
 
 
 def check_database(build: Path, root: Path) -> tuple[int, list[str]]:
@@ -536,11 +590,9 @@ def main() -> int:
                 f"  {name}: {problem}; it needs -fno-fast-math and "
                 "-ffp-contract=off after any -ffast-math (#3806)"
             )
-        failures += [
-            f"  {name}: {p}; see ipa-cp-unit-growth in "
-            "native/src/fft/CMakeLists.txt (#3768)"
-            for p in copy_problems(build, root)
-        ]
+        problems, excused = copy_problems(build, root)
+        failures += [f"  {name}: {p}" for p in problems]
+        summary += [f"  {name}: {e}" for e in excused]
         if units == 0:
             failures.append(
                 f"  {name}: no in-tree translation unit in {build}"

@@ -585,8 +585,8 @@ jobs:
   # download-and-upload with no checkout.
   # ------------------------------------------------------------------
   wheel-tags:
-    name: Check every wheel's tags are installable
-    needs: [build-python, build-macos, build-windows]
+    name: Check every wheel is there and installable
+    needs: [verify-version, build-python, build-macos, build-windows, build-sdist]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -604,8 +604,12 @@ jobs:
           merge-multiple: true
           path: dist/
 
-      - name: Parse every wheel name against cpython_tags()
-        run: make check-wheel-tags WHEELS="$(echo dist/*.whl)"
+      # VERSION makes it the whole set too: a wheel for every Python and
+      # platform (scripts/python_versions.py's wheel_set), and no other.
+      - name: Hold the wheels to cpython_tags() and to the release's set
+        run: >-
+          make check-wheel-tags WHEELS="$(echo dist/*.whl)"
+          VERSION="${{ needs.verify-version.outputs.version }}"
 
   # Every wheel the release builds, and the sdist, must carry the license
   # files their metadata names (scripts/check_artifact_licenses.py). A platform
@@ -942,6 +946,7 @@ jobs:
       - build-sdist
       - build-python
       - build-macos
+      - build-windows
       - build-c-linux
       - build-c-macos
       - build-c-windows

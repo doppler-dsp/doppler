@@ -15,10 +15,12 @@ names, and the judging is what is under test here.
 
 from __future__ import annotations
 
+import importlib.util
 import subprocess
 import sys
 
 import pytest
+import yaml
 
 from doppler.tests._repo import repo_root
 
@@ -98,3 +100,107 @@ def test_nothing_to_check_is_not_a_pass() -> None:
     r = _gate()
     assert r.returncode == 1, r.stdout
     assert "nothing was checked" in r.stdout
+
+
+_spec = importlib.util.spec_from_file_location(
+    "python_versions", SCRIPT.with_name("python_versions.py")
+)
+assert _spec is not None
+assert _spec.loader is not None
+_pv = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_pv)
+
+#: How release.yml's jobs spell each platform in a wheel's name: auditwheel
+#: writes both manylinux tags. A new platform needs its spelling here.
+SPELLED = {
+    "manylinux_2_28_x86_64": "manylinux_2_27_x86_64.manylinux_2_28_x86_64",
+    "manylinux_2_28_aarch64": "manylinux_2_27_aarch64.manylinux_2_28_aarch64",
+    "macosx_11_0_arm64": "macosx_11_0_arm64",
+    "win_amd64": "win_amd64",
+}
+
+
+def _release() -> list[str]:
+    """Every wheel of a whole release, as the jobs name them."""
+    text = (SCRIPT.parents[1] / "pyproject.toml").read_bytes()
+    project = _pv.tomllib.loads(text.decode("utf-8"))["project"]
+    return [
+        f"doppler_dsp-1.2.3-{py}-{py}-{SPELLED[platform]}.whl"
+        for py, platform in sorted(_pv.wheel_set(project))
+    ]
+
+
+def test_a_whole_release_passes() -> None:
+    names = _release()
+    assert len(names) >= len(_pv.WHEEL_PLATFORMS)
+    r = _gate("--expect", "1.2.3", *names)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert f"all {len(names)} expected wheels" in r.stdout
+
+
+def test_a_platform_that_uploaded_nothing_is_named() -> None:
+    names = _release()
+    kept = [n for n in names if "win_amd64" not in n]
+    r = _gate("--expect", "1.2.3", *kept)
+    assert r.returncode == 1, r.stdout
+    assert r.stdout.count("missing: ") == len(names) - len(kept) > 0
+    assert r.stdout.count("missing: ") == r.stdout.count(" win_amd64\n")
+
+
+def test_one_missing_python_is_named() -> None:
+    kept = [n for n in _release() if not ("cp313" in n and "macosx" in n)]
+    r = _gate("--expect", "1.2.3", *kept)
+    assert r.returncode == 1, r.stdout
+    assert r.stdout.count("missing: ") == 1
+    assert "missing: cp313 macosx_11_0_arm64" in r.stdout
+
+
+@pytest.mark.parametrize(
+    "stray",
+    [
+        "doppler_dsp-1.2.3-cp313-cp313-win32.whl",
+        "doppler_dsp-1.2.3-cp38-cp38-win_amd64.whl",
+        "doppler_dsp-1.2.2-cp313-cp313-win_amd64.whl",
+    ],
+)
+def test_a_stray_wheel_is_named(stray: str) -> None:
+    """Another platform, another Python, or another version."""
+    r = _gate("--expect", "1.2.3", *_release(), stray)
+    assert r.returncode == 1, r.stdout
+    assert f"not in the set: {stray}" in r.stdout
+
+
+def test_the_same_wheel_twice_is_named() -> None:
+    names = _release()
+    twice = "doppler_dsp-1.2.3-cp313-cp313-manylinux_2_28_x86_64.whl"
+    r = _gate("--expect", "1.2.3", *names, twice)
+    assert r.returncode == 1, r.stdout
+    assert "cp313 manylinux_2_28_x86_64 twice" in r.stdout
+
+
+def test_a_platform_starts_at_its_first_python() -> None:
+    project = {
+        "classifiers": [
+            f"Programming Language :: Python :: {v}" for v in ("3.9", "3.11")
+        ]
+    }
+    got = _pv.wheel_set(project, {"everywhere": None, "late": "3.11"})
+    assert got == {
+        ("cp39", "everywhere"),
+        ("cp311", "everywhere"),
+        ("cp311", "late"),
+    }
+
+
+def test_the_release_and_ship_ask_for_the_whole_set() -> None:
+    """Without VERSION the target checks names alone, and would pass."""
+    root = SCRIPT.parents[1]
+    jobs = yaml.safe_load(
+        (root / ".github/workflows/release.yml").read_text(encoding="utf-8")
+    )["jobs"]
+    runs = [str(s.get("run", "")) for s in jobs["wheel-tags"]["steps"]]
+    (run,) = [r for r in runs if "check-wheel-tags" in r]
+    assert 'VERSION="${{ needs.verify-version.outputs.version }}"' in run
+    assert "verify-version" in jobs["wheel-tags"]["needs"]
+    make = (root / "Makefile").read_text(encoding="utf-8")
+    assert "--expect $(VERSION) --pypi doppler-dsp $(VERSION)" in make

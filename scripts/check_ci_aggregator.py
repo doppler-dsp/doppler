@@ -49,18 +49,27 @@ What is checked
   job list drifted with every workflow edit; one row may group jobs that
   share an environment.
 
+release.yml has the same hand-kept list in the jobs that collect artifacts.
+``download-artifact`` with a ``pattern`` takes what exists when it runs and
+says nothing of what does not, so a job that downloads by pattern must need,
+by name, every job that uploads a matching artifact. ``github-release``
+lacked ``build-windows``, and was right only because ``publish-python``, which
+it needs, had it. A download by ``name`` fails by itself when it is absent.
+
 Usage
 -----
 ::
 
-    python scripts/check_ci_aggregator.py            # ci.yml + docs/dev/ci.md
+    python scripts/check_ci_aggregator.py            # both + docs/dev/ci.md
     python scripts/check_ci_aggregator.py FILE       # a named workflow
     python scripts/check_ci_aggregator.py FILE --doc DOC
+    python scripts/check_ci_aggregator.py --release FILE   # the collectors
 """
 
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import pathlib
 import re
 import sys
@@ -69,6 +78,7 @@ import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
+RELEASE = WORKFLOW.with_name("release.yml")
 DOC = ROOT / "docs" / "dev" / "ci.md"
 AGGREGATOR = "ci-passed"
 REQUIRED_NAME = "CI passed"
@@ -303,6 +313,52 @@ def _check_retired(path: pathlib.Path, jobs: dict, agg: dict) -> list[str]:
     return problems
 
 
+def _artifacts(job: dict, action: str, key: str) -> list[str]:
+    """The ``key`` of every ``actions/<action>`` step of a job."""
+    return [
+        str((step.get("with") or {})[key])
+        for step in (job or {}).get("steps") or []
+        if str(step.get("uses", "")).startswith(f"actions/{action}@")
+        and key in (step.get("with") or {})
+    ]
+
+
+def check_collectors(path: pathlib.Path) -> tuple[list[str], int]:
+    """A job downloading by pattern needs every job that uploads a match.
+
+    Returns the problems and how many ``(collector, uploader)`` pairs hold.
+    None at all is a problem: the file is release.yml, which collects.
+    """
+    doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    jobs = doc.get("jobs") or {}
+    # `python-dist-${{ matrix.python }}` is a family: any text there.
+    uploads = {
+        name: [
+            re.sub(r"\$\{\{.*?\}\}", "x", up)
+            for up in _artifacts(job, "upload-artifact", "name")
+        ]
+        for name, job in jobs.items()
+    }
+    problems: list[str] = []
+    held = 0
+    for name, job in jobs.items():
+        for pattern in _artifacts(job, "download-artifact", "pattern"):
+            for up in jobs:
+                if not fnmatch.filter(uploads[up], pattern):
+                    continue
+                if up in _needs(job):
+                    held += 1
+                    continue
+                problems.append(
+                    f"{path}: job `{name}` downloads `{pattern}` but does "
+                    f"not need `{up}`, which uploads one: its artifact can "
+                    "be missing and nothing says so"
+                )
+    if not problems and not held:
+        problems.append(f"{path}: no job collects artifacts by pattern")
+    return problems, held
+
+
 def _norm(expr: str) -> str:
     """An ``if:`` with its ``${{ }}`` wrapper and spacing normalized."""
     e = expr.strip()
@@ -501,7 +557,14 @@ def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("paths", nargs="*", type=pathlib.Path)
     ap.add_argument("--doc", type=pathlib.Path)
+    ap.add_argument("--release", type=pathlib.Path)
     args = ap.parse_args(argv)
+    release = args.release or (None if args.paths else RELEASE)
+    apart, held = check_collectors(release) if release else ([], 0)
+    for p in apart:
+        print(f"ci-aggregator-check: {p}")
+    if args.release and not args.paths:
+        return 1 if apart else 0
     paths = args.paths or [WORKFLOW]
     doc = args.doc or (None if args.paths else DOC)
     problems = [p for path in paths for p in check(path)]
@@ -510,8 +573,13 @@ def main(argv: list[str]) -> int:
         problems += check_jobs_doc(paths[0], doc)
     for p in problems:
         print(f"ci-aggregator-check: {p}")
-    if problems:
+    if problems or apart:
         return 1
+    if release:
+        print(
+            f"ci-aggregator-check: OK -- {release.name}'s collecting jobs "
+            f"need every uploader ({held} pairs)"
+        )
     doc = yaml.safe_load(paths[0].read_text(encoding="utf-8")) or {}
     jobs = doc.get("jobs") or {}
     gated = len(jobs) - 1  # every job but the aggregator

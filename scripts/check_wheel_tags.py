@@ -45,7 +45,9 @@ read for its Python and for what decides its platform: the manylinux image,
 whose ``AUDITWHEEL_PLAT`` is the tag auditwheel stamps, or that variable or
 ``--plat`` where the job sets it; ``_PYTHON_HOST_PLATFORM``, with which
 ``MACOSX_DEPLOYMENT_TARGET`` must agree; or the runner's label
-(``python_versions.RUNNER_PLATFORMS``). Those legs must be the set.
+(``python_versions.RUNNER_PLATFORMS``). Those legs must be the set. A leg
+that asks for another architecture than its platform's is refused: a setup
+action's ``architecture``, ``msvc-env.sh``'s argument, or ``MSVC_ARCH``.
 
 What it does not judge
 ----------------------
@@ -199,8 +201,8 @@ def legs(job: dict) -> list[dict]:
     """The matrix legs GitHub runs for a job, one ``{}`` without a matrix.
 
     The product of the matrix's lists, less the ``exclude`` rows, with each
-    ``include`` row added to the legs it agrees with. An ``include`` that
-    agrees with none would be a leg of its own, which release.yml has not.
+    ``include`` row added to the legs it agrees with. A row that agrees with
+    none is a leg of its own.
 
     Examples
     --------
@@ -212,21 +214,37 @@ def legs(job: dict) -> list[dict]:
     ... }
     >>> legs({"strategy": {"matrix": matrix}})
     [{'tag': 'a', 'python': '3.9', 'runner': 'x'}]
+    >>> matrix = {"python": ["3.9"], "include": [{"python": "3.9t"}]}
+    >>> legs({"strategy": {"matrix": matrix}})
+    [{'python': '3.9'}, {'python': '3.9t'}]
     """
     matrix = dict((job.get("strategy") or {}).get("matrix") or {})
     exclude = matrix.pop("exclude", [])
     include = matrix.pop("include", [])
     axes = {k: v for k, v in matrix.items() if isinstance(v, list)}
-    out = []
-    for values in itertools.product(*axes.values()):
-        leg = dict(zip(axes, values))
-        if any(all(leg.get(k) == v for k, v in r.items()) for r in exclude):
-            continue
-        for row in include:
-            if all(leg[k] == v for k, v in row.items() if k in axes):
-                leg = {**leg, **row}
-        out.append(leg)
-    return out
+    product = [
+        dict(zip(axes, values)) for values in itertools.product(*axes.values())
+    ]
+    out = [
+        leg
+        for leg in product
+        if (axes or not include)
+        and not any(
+            all(leg.get(k) == v for k, v in r.items()) for r in exclude
+        )
+    ]
+    own = []
+    for row in include:
+        fits = [
+            leg
+            for leg in out
+            if all(leg[k] == v for k, v in row.items() if k in axes)
+        ]
+        for leg in fits:
+            leg.update(row)
+        if not fits:
+            own.append(dict(row))
+    return out + own
 
 
 def expand(text: str, leg: dict) -> str:
@@ -245,6 +263,22 @@ def expand(text: str, leg: dict) -> str:
         return m.group(0) if at is None else str(at)
 
     return re.sub(r"\$\{\{\s*matrix\.([\w.-]+)\s*\}\}", value, text)
+
+
+def leg_architectures(job: dict, leg: dict) -> list[tuple[str, str]]:
+    """Each place a leg names an architecture, and the one it names."""
+    said = []
+    for at in (job, *(job.get("steps") or [])):
+        for source, value in (
+            ("MSVC_ARCH", (at.get("env") or {}).get("MSVC_ARCH")),
+            ("architecture", (at.get("with") or {}).get("architecture")),
+        ):
+            if value is not None:
+                said.append((source, expand(str(value), leg)))
+        run = expand(str(at.get("run", "")), leg)
+        for word in re.findall(r"msvc-env\.sh[ \t]+[\"']?([^\s\"']+)", run):
+            said.append(("msvc-env.sh", word))
+    return said
 
 
 def leg_platform(job: dict, leg: dict) -> str:
@@ -282,7 +316,15 @@ def leg_platform(job: dict, leg: dict) -> str:
             f"its platform on `{label}` cannot be read: "
             + (" and ".join(sorted(found)) or "nothing names one")
         )
-    return found.pop()
+    platform = found.pop()
+    arm = platform.endswith(("arm64", "aarch64"))
+    for source, word in leg_architectures(job, leg):
+        if word.lower() != ("arm64" if arm else "x64"):
+            raise ValueError(
+                f"it builds {platform} on `{label}`, and {source} asks for "
+                f"{word}"
+            )
+    return platform
 
 
 def check_builds(text: str, want: set[tuple[str, str]]) -> list[str]:

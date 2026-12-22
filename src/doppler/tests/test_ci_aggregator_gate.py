@@ -565,6 +565,13 @@ def test_an_uploader_named_by_an_expression_is_held(
     assert "does not need `build-b`" in r.stdout
 
 
+def test_a_name_that_is_all_expression_is_said_to_be(tmp_path: Path) -> None:
+    body = _COLLECTS.replace("name: dist-b", "name: ${{ matrix.kind }}")
+    r = _collectors(tmp_path, body.replace("[build-a, build-b]", "[build-a]"))
+    assert r.returncode == 1, r.stdout
+    assert "a name that can be judged against nothing" in r.stdout
+
+
 @pytest.mark.parametrize(
     ("old", "new", "says"),
     [

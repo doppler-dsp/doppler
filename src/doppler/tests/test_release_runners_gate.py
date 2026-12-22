@@ -51,7 +51,7 @@ def test_a_pinned_workflow_passes(tmp_path: Path) -> None:
                   matrix:
                     arch:
                       - { tag: x86_64, runner: ubuntu-24.04 }
-                      - { tag: win, runner: windows-2025-vs2026 }
+                      - { tag: win, runner: windows-2025 }
                 runs-on: ${{ matrix.arch.runner }}
             # ubuntu-latest in a comment is prose, not a runner
             """,

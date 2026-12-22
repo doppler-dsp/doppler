@@ -301,7 +301,7 @@ jobs:
   build-windows:
     name: Build wheels (Windows x64)
     needs: verify-version
-    runs-on: windows-2025-vs2026
+    runs-on: windows-2025
     timeout-minutes: 45
     defaults:
       run:
@@ -494,7 +494,7 @@ jobs:
   build-c-windows:
     name: Package C library (Windows x86_64)
     needs: verify-version
-    runs-on: windows-2025-vs2026
+    runs-on: windows-2025
     timeout-minutes: 45
     defaults:
       run:
@@ -541,7 +541,7 @@ jobs:
         arch:
           - { tag: x86_64, runner: ubuntu-24.04, artifact: python-dist-cp312-x86_64 }
           - { tag: aarch64, runner: ubuntu-24.04-arm, artifact: python-dist-cp312-aarch64 }
-          - { tag: win_amd64, runner: windows-2025-vs2026, artifact: python-dist-windows-3.12 }
+          - { tag: win_amd64, runner: windows-2025, artifact: python-dist-windows-3.12 }
     steps:
       - uses: actions/checkout@v7
         with:
@@ -1024,7 +1024,7 @@ jobs:
             plat: linux-aarch64
           - os: macos-15
             plat: macos-arm64
-          - os: windows-2025-vs2026
+          - os: windows-2025
             plat: windows-x86_64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
@@ -1171,7 +1171,7 @@ jobs:
         arch:
           - { tag: x86_64, runner: ubuntu-24.04 }
           - { tag: aarch64, runner: ubuntu-24.04-arm }
-          - { tag: win_amd64, runner: windows-2025-vs2026 }
+          - { tag: win_amd64, runner: windows-2025 }
           - { tag: macos_arm64, runner: macos-15 }
         python: ${{ fromJSON(needs.verify-version.outputs.pythons) }}
     runs-on: ${{ matrix.arch.runner }}

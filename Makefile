@@ -126,7 +126,9 @@ export CC
 # A native ARM64 uv prefers an ARM64 Python (since 0.13.0), which cannot load
 # an x64 extension, so uv is told. An environment already loaded decides what
 # the compiler builds, so it decides this too.
-_MSVC_TGT := $(lastword $(subst _, ,$(or $(VSCMD_ARG_TGT_ARCH),$(MSVC_ARCH))))
+# In lower case, as msvc-env.sh reads it: ARM64 loads the arm64 environment.
+_MSVC_TGT := $(subst A,a,$(subst R,r,$(subst M,m,$(subst D,d,$(subst X,x,\
+    $(lastword $(subst _, ,$(or $(VSCMD_ARG_TGT_ARCH),$(MSVC_ARCH)))))))))
 UV_PYTHON_ARCH ?= $(or $(if $(filter arm64,$(_MSVC_TGT)),aarch64),\
     $(filter x86,$(_MSVC_TGT)),x86_64)
 export UV_PYTHON_ARCH
@@ -2437,9 +2439,9 @@ endef
 # target, different capabilities.
 #
 # RW_MIN_ASSETS is the real count, not a floor well under it: the C archive
-# per platform (linux x86_64/aarch64, macOS arm64 .tar.gz, Windows .zip), a
-# starter per non-Windows platform, and the sdist -- 8. At 3 it could not
-# notice a whole platform missing from a release.
+# per platform (linux x86_64/aarch64 and macOS arm64 .tar.gz, Windows
+# x86_64/arm64 .zip), a starter per non-Windows platform, and the sdist -- 9.
+# At 3 it could not notice a whole platform missing from a release.
 #
 # RW_PUBLISH_JOB must stay precise: a matcher that also caught
 # "Publish container images" would read PyPI as live before it is, and one that
@@ -2453,7 +2455,7 @@ endef
 define RELEASE_WATCH_CMD
 @REPO=doppler-dsp/doppler RW_PKG=doppler-dsp \
     RW_PUBLISH_JOB="publish to pypi" \
-    HANG_MIN=30 RW_MIN_ASSETS=8 \
+    HANG_MIN=30 RW_MIN_ASSETS=9 \
     RW_ASSET_PATTERN='\.(tar\.gz|zip)$$' \
     scripts/release-watch.sh "$(VERSION)"
 @$(MAKE) -s release-wheel-tags VERSION=$(VERSION)

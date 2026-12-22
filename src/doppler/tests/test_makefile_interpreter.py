@@ -666,6 +666,8 @@ def test_uvs_python_is_of_the_architecture_that_is_built(
         ({"MSVC_ARCH": "arm64"}, "aarch64"),
         ({"MSVC_ARCH": "x64_arm64"}, "aarch64"),
         ({"MSVC_ARCH": "x86"}, "x86"),
+        ({"MSVC_ARCH": "ARM64"}, "aarch64"),
+        ({"MSVC_ARCH": "X86"}, "x86"),
         ({"VSCMD_ARG_TGT_ARCH": "arm64"}, "aarch64"),
         ({"UV_PYTHON_ARCH": "mine"}, "mine"),
         ({"OS": ""}, ""),
@@ -687,6 +689,9 @@ def test_the_c_archive_is_named_for_the_architecture_that_is_built(
         ({"MSVC_ARCH": "arm64"}, "windows-arm64"),
         ({"MSVC_ARCH": "x64_arm64"}, "windows-arm64"),
         ({"MSVC_ARCH": "x86"}, "windows-x86"),
+        ({"MSVC_ARCH": "ARM64"}, "windows-arm64"),
+        ({"MSVC_ARCH": "x64_ARM64"}, "windows-arm64"),
+        ({"MSVC_ARCH": "X86"}, "windows-x86"),
         ({"VSCMD_ARG_TGT_ARCH": "arm64"}, "windows-arm64"),
         (
             {"VSCMD_ARG_TGT_ARCH": "x64", "MSVC_ARCH": "arm64"},

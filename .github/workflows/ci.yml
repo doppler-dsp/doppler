@@ -605,8 +605,11 @@ jobs:
 
     # PATH and the Pythons are made what a provisioned box has, and checked,
     # by scripts/windows-plain-shell.ps1: the one copy of that rule, whose
-    # header says what goes and why. The venv make built must then sit on a
-    # Python that uv installed, or the step fails.
+    # header says what goes and why. With the runner's standalone LLVM off
+    # PATH, make builds with the clang-cl of the Build Tools that [dev.winget]
+    # installed, the compiler a contributor gets, and the step checks that it
+    # does (#3825); complex-helpers-check then reads that compiler's objects.
+    # The venv make built must sit on a Python that uv installed.
     - name: make test, pyext and test-python from a plain PowerShell
       shell: pwsh
       run: |
@@ -616,9 +619,11 @@ jobs:
         Write-Output "uv on PATH $have, pin $pin"
         if ($LASTEXITCODE -ne 0 -or $have -eq $pin) {
           Write-Output '::error::this step needs a uv that is not the pin'; exit 1 }
-        make toolchain-versions
+        ./scripts/windows-plain-shell.ps1 -Phase Compiler
         if ($LASTEXITCODE -ne 0) { exit 1 }
         make test
+        if ($LASTEXITCODE -ne 0) { exit 1 }
+        make complex-helpers-check
         if ($LASTEXITCODE -ne 0) { exit 1 }
         make pyext
         if ($LASTEXITCODE -ne 0) { exit 1 }

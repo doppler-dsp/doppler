@@ -1,0 +1,52 @@
+name: "DO NOT MERGE: #3917 trips each Path guard"
+
+# Every job but `none` must be RED, at its guard and before "the step went
+# on". One guard is not here: a hosted image has the Store's python3 alias, so
+# "no python3 on PATH" cannot be tripped on one; the pytest trips it.
+
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  trip:
+    name: ${{ matrix.guard }} on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+        guard: [none, sh, clang-cl, stand-in, python3-runs]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+    - uses: actions/checkout@v7
+    # .cmd files: the script drops a directory by the .exe in it, and
+    # Get-Command finds a .cmd as well. make and uv are stubs because nothing
+    # is installed here.
+    - name: Spoil the box
+      shell: pwsh
+      run: |
+        $d = Join-Path $env:RUNNER_TEMP 'spoil'
+        New-Item -ItemType Directory -Force $d | Out-Null
+        foreach ($n in 'make', 'uv') { Set-Content "$d\$n.cmd" '@exit /b 0' }
+        switch ('${{ matrix.guard }}') {
+          'sh' { Set-Content "$d\sh.cmd" '@exit /b 0' }
+          'clang-cl' { Set-Content "$d\clang-cl.cmd" '@exit /b 0' }
+          'python3-runs' { Set-Content "$d\python3.cmd" '@echo 1' }
+          'stand-in' {
+            # where.exe takes none of csc's arguments and exits non-zero.
+            $f = "$d\win\Microsoft.NET\Framework64\v4.0.30319"
+            New-Item -ItemType Directory -Force $f | Out-Null
+            Copy-Item "$env:WINDIR\System32\where.exe" "$f\csc.exe"
+          }
+        }
+        $user = [Environment]::GetEnvironmentVariable('Path', 'User')
+        [Environment]::SetEnvironmentVariable('Path', "$d;$user", 'User')
+    - name: The Path phase, as the Windows jobs run it
+      shell: pwsh
+      run: |
+        if ('${{ matrix.guard }}' -eq 'stand-in') { $env:WINDIR = "$env:RUNNER_TEMP\spoil\win" }
+        . ./scripts/windows-plain-shell.ps1 -Phase Path
+        Write-Output 'the step went on'
+        exit 0

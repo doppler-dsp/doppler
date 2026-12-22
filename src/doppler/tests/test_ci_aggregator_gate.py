@@ -507,6 +507,7 @@ _COLLECTS = """
               name: digests
       publish:
         needs: [build-a, build-b]
+        permissions: { id-token: write }
         steps:
           - uses: actions/download-artifact@v8
             with:
@@ -618,6 +619,102 @@ def test_pypi_waits_for_every_build_the_release_carries(
     )
     assert r.returncode == 1, r.stdout
     assert f"`github-release` publishes what `{dropped}` uploads" in r.stdout
+
+
+_AFTER = """
+      release:
+        needs: [publish, build-extra]
+        steps:
+          - uses: actions/download-artifact@v8
+            with:
+              name: extra-sbom
+      build-extra:
+        steps:
+          - uses: actions/upload-artifact@v7
+            with:
+              name: extra-sbom
+"""
+
+
+@pytest.mark.parametrize(
+    "uploaded", ["extra-sbom", "extra-${{ matrix.kind }}"]
+)
+def test_a_download_by_name_after_pypi_is_held_too(
+    tmp_path: Path, uploaded: str
+) -> None:
+    """A missing name fails by itself, but after PyPI was written."""
+    head, job = _AFTER[1:].split("      build-extra:\n", 1)
+    job = job.replace("extra-sbom", uploaded)
+    body = f"{_COLLECTS}{head}      build-extra:\n{job}"
+    r = _collectors(tmp_path, body)
+    assert r.returncode == 1, r.stdout
+    assert "`release` publishes what `build-extra` uploads" in r.stdout
+    r = _collectors(
+        tmp_path, body.replace("[build-a,", "[build-extra, build-a,")
+    )
+    assert r.returncode == 0, r.stdout
+
+
+def test_a_job_after_pypi_through_another_is_held(tmp_path: Path) -> None:
+    body = _COLLECTS + _AFTER[1:].replace("[publish,", "[between,")
+    body += "      between:\n        needs: publish\n"
+    r = _collectors(tmp_path, body)
+    assert r.returncode == 1, r.stdout
+    assert "`release` publishes what `build-extra` uploads" in r.stdout
+
+
+def test_what_is_uploaded_after_pypi_is_not_waited_for(tmp_path: Path) -> None:
+    """The image digests: publish-container, then its merge job."""
+    body = _COLLECTS + _AFTER[1:].replace(
+        "      build-extra:\n",
+        "      build-extra:\n        needs: publish\n",
+    )
+    r = _collectors(tmp_path, body)
+    assert r.returncode == 0, r.stdout
+
+
+@pytest.mark.parametrize(
+    ("own", "top", "code"),
+    [
+        ("permissions: { id-token: write }", "", 0),
+        ("permissions: write-all", "", 0),
+        ("permissions: { id-token: none }", "", 1),
+        ("permissions: { contents: write }", "", 1),
+        ("", "", 1),
+        ("", "permissions: write-all\n", 1),
+        ("", "permissions: { id-token: write }\n", 1),
+    ],
+)
+def test_no_job_that_uploads_to_pypi_is_a_failure(
+    tmp_path: Path, own: str, top: str, code: int
+) -> None:
+    """Failing case: none found, and "PyPI waits for all" printed."""
+    body = textwrap.dedent(_COLLECTS).replace(
+        "permissions: { id-token: write }", own
+    )
+    r = _collectors(tmp_path, top + body)
+    assert r.returncode == code, r.stdout
+    assert ("no job's own permissions have" in r.stdout) is bool(code)
+
+
+def test_the_repos_own_release_is_held_through_the_images(
+    tmp_path: Path,
+) -> None:
+    """github-release comes after PyPI through the image jobs as well."""
+    text = (REPO / ".github/workflows/release.yml").read_text(encoding="utf-8")
+    head, tail = text.split("\n  publish-python:\n", 1)
+    job, rest = tail.split("\n  github-release:\n", 1)
+    assert "      - build-c-windows\n" in job
+    assert "      - publish-python\n" in rest
+    r = _collectors(
+        tmp_path,
+        f"{head}\n  publish-python:\n"
+        + job.replace("      - build-c-windows\n", "", 1)
+        + "\n  github-release:\n"
+        + rest.replace("      - publish-python\n", "", 1),
+    )
+    assert r.returncode == 1, r.stdout
+    assert "`github-release` publishes what `build-c-windows`" in r.stdout
 
 
 def test_the_repos_own_release_is_held(tmp_path: Path) -> None:

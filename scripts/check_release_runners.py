@@ -10,7 +10,7 @@ been published, so ``make ship`` exited non-zero for a release that had
 worked (#3188). A release is the one place an image roll must not be able to
 reach: it cannot be re-run on the old image, and PyPI is immutable.
 
-So release.yml pins every runner (``ubuntu-24.04``, ``windows-2025-vs2026``,
+So release.yml pins every runner (``ubuntu-24.04``, ``windows-2025``,
 ``macos-15``), including matrix entries and ``${{ }}`` expressions that carry
 a label. ``ci.yml`` stays on ``-latest`` ON PURPOSE: there a roll shows up on
 a pull request, which is the early warning this file does not get.
@@ -76,7 +76,7 @@ def main(argv: list[str]) -> int:
         "\n  `-latest` is re-pointed when GitHub promotes an image, and a\n"
         "  release cannot be re-run on the old one (v0.84.0's py3.9\n"
         "  smoke, #3188). Pin the image: ubuntu-24.04,\n"
-        "  windows-2025-vs2026, macos-15. ci.yml stays on -latest on\n"
+        "  windows-2025, macos-15. ci.yml stays on -latest on\n"
         "  purpose: a roll shows up on a pull request there, which is the\n"
         "  early warning release.yml does not get."
     )

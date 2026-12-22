@@ -603,54 +603,14 @@ jobs:
           -File bootstrap.toml -Group dev -Yes
         exit $LASTEXITCODE
 
-    # PATH is what a new PowerShell would get, less every directory that holds
-    # an sh, and the runner's own make: what a provisioned box has. That box
-    # also has no Python: [dev.winget] lists none, because uv brings one. So
-    # the runner's Pythons go too, two ways, as each is how one is found:
-    # off PATH, for the Makefile's own `python3` probe, and
-    # UV_PYTHON_PREFERENCE=only-managed, for uv, which also reads the
-    # registry. A fresh box does have the Store's python.exe and python3.exe
-    # stubs, on PATH but not a Python, and the runner may not: so a stand-in
-    # that does what they do (the Store's line on stderr, exit 9009) goes
-    # last on PATH, and the step checks python3 is found and does not run.
-    # Each only takes away what a box with no Python does not have, and the
-    # step prints what uv would still find without the second. The venv make
-    # built must then sit on a Python that uv installed, or the step fails.
+    # PATH and the Pythons are made what a provisioned box has, and checked,
+    # by scripts/windows-plain-shell.ps1: the one copy of that rule, whose
+    # header says what goes and why. The venv make built must then sit on a
+    # Python that uv installed, or the step fails.
     - name: make test, pyext and test-python from a plain PowerShell
       shell: pwsh
       run: |
-        $path = 'Machine', 'User' | ForEach-Object {
-          [Environment]::GetEnvironmentVariable('Path', $_) -split ';' }
-        $isPy = { param($d) ('python.exe', 'python3.exe' | Where-Object {
-          Test-Path (Join-Path $d $_) }) -and $d -notlike '*\WindowsApps' }
-        $gone = $path | Where-Object { $_ -and (& $isPy $_) }
-        Write-Output "Pythons taken off PATH:"; $gone | Write-Output
-        $env:Path = ($path | Where-Object {
-          $_ -and -not (Test-Path (Join-Path $_ 'sh.exe')) -and
-          $_ -notlike '*mingw64*' -and -not (& $isPy $_) }) -join ';'
-        if (Get-Command sh -ErrorAction Ignore) {
-          Write-Output '::error::sh is on PATH: this step tests nothing'; exit 1 }
-        $stub = Join-Path $env:RUNNER_TEMP 'store-stub'
-        New-Item -ItemType Directory -Force $stub | Out-Null
-        Set-Content "$stub/stub.cs" ('class S { static int Main() { ' +
-          'System.Console.Error.WriteLine("Python was not found; run ' +
-          'without arguments to install from the Microsoft Store"); ' +
-          'return 9009; } }')
-        $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-        & $csc /nologo /out:"$stub\python3.exe" "$stub\stub.cs"
-        if ($LASTEXITCODE -ne 0) { exit 1 }
-        Copy-Item "$stub\python3.exe" "$stub\python.exe"
-        $env:Path += ";$stub"
-        Get-Command make, uv, git | Format-Table Name, Source -AutoSize
-        Get-Command python, python3, py -All -ErrorAction Ignore |
-          Format-Table Name, Source -AutoSize
-        if (-not (Get-Command python3 -ErrorAction Ignore) -or
-            (python3 -c 'print(1)' 2>$null) -eq '1') {
-          Write-Output '::error::python3 must be found and not run'; exit 1 }
-        Write-Output 'Pythons uv finds off PATH, before only-managed:'
-        uv --no-config python list --only-installed `
-          --python-preference only-system
-        $env:UV_PYTHON_PREFERENCE = 'only-managed'
+        . ./scripts/windows-plain-shell.ps1 -Phase Path
         $have = (uv --no-config --version).Split(' ')[1]
         $pin = make -s print-uv-version
         Write-Output "uv on PATH $have, pin $pin"
@@ -662,13 +622,8 @@ jobs:
         if ($LASTEXITCODE -ne 0) { exit 1 }
         make pyext
         if ($LASTEXITCODE -ne 0) { exit 1 }
-        $base = (Select-String -Path .venv/pyvenv.cfg `
-          -Pattern '^home\s*=\s*(.+)$').Matches[0].Groups[1].Value.Trim()
-        $managed = (uv --no-config python dir).Trim()
-        Write-Output "make's venv is on $base; uv's Pythons are in $managed"
-        if (-not $base.StartsWith($managed,
-            [StringComparison]::OrdinalIgnoreCase)) {
-          Write-Output "::error::make's venv is on $base, not uv's"; exit 1 }
+        ./scripts/windows-plain-shell.ps1 -Phase Venv
+        if ($LASTEXITCODE -ne 0) { exit 1 }
         make test-python TEST_PATHS=src/doppler/filter/tests
         if ($LASTEXITCODE -ne 0) { exit 1 }
 

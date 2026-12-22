@@ -109,10 +109,10 @@ endif
 #
 # MSVC_ARCH is vcvarsall's argument, and the one knob for the architecture:
 # the Python the extensions are built for and loaded by follows it. x64
-# everywhere, Windows on Arm included, where it runs emulated: x64 is what the
-# Windows jobs build, test and publish. arm64 is the native build: it needs
-# the ARM64 libraries of bootstrap.toml's [dev-arm64.winget], no CI job runs it,
-# and lint-clang-tidy is not available under it (#3820).
+# everywhere, Windows on Arm included, where it runs emulated: x64 is what
+# doppler publishes. arm64 is the native build: it needs the ARM64 libraries of
+# bootstrap.toml's [dev-arm64.winget], ci.yml's build-and-test-windows-arm64
+# runs it, and lint-clang-tidy is not available under it (#3820).
 MSVC_ARCH   ?= x64
 MSVC_ENV_SH ?= scripts/msvc-env.sh
 _MSVC_ERROR :=

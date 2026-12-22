@@ -4,15 +4,20 @@
 x86_64 PyPI smoke ran on `ubuntu-latest`, which had rolled to 26.04, where
 `actions/setup-python` has no 3.9 -- after the wheels were published. The
 cases seed a workflow, so the gate is tested without breaking the real one,
-and each asserts it goes RED.
+and each asserts it goes RED. The same script holds that ci.yml's
+`wheel-smoke-windows` runs on the release's Windows label; those cases edit
+one label in a copy of the real workflow.
 """
 
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
 import textwrap
 from typing import TYPE_CHECKING
+
+import pytest
 
 from doppler.tests._repo import repo_root
 
@@ -23,9 +28,9 @@ REPO = repo_root(__file__)
 SCRIPT = REPO / "scripts" / "check_release_runners.py"
 
 
-def _run(*files: Path) -> subprocess.CompletedProcess[str]:
+def _run(*args: object) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, str(SCRIPT), *map(str, files)],
+        [sys.executable, str(SCRIPT), *map(str, args)],
         capture_output=True,
         text=True,
         check=False,
@@ -97,6 +102,70 @@ def test_an_expression_carrying_latest_is_refused(tmp_path: Path) -> None:
     assert r.returncode == 1 and "macos-latest" in r.stdout
 
 
-def test_the_real_release_workflow_passes() -> None:
+def test_the_real_workflows_pass() -> None:
     r = _run()
     assert r.returncode == 0, r.stdout
+
+
+WORKFLOWS = REPO / ".github" / "workflows"
+RELEASE = (WORKFLOWS / "release.yml").read_text(encoding="utf-8")
+LABEL = re.compile(r"(?:runs-on|runner|os): (windows-[\w.-]+)")
+SITES = [m.span(1) for m in LABEL.finditer(RELEASE)]
+
+
+def test_every_windows_label_of_the_release_is_a_case() -> None:
+    """Two jobs' own runs-on and three matrix rows; the sabotage below is
+    run once for each, so a label the pattern missed would go untried."""
+    assert len(SITES) == 5
+
+
+@pytest.mark.parametrize("site", range(len(SITES)))
+def test_one_release_label_that_differs_is_refused(
+    tmp_path: Path, site: int
+) -> None:
+    """Every place the real release.yml names the label, one at a time."""
+    start, end = SITES[site]
+    f = tmp_path / "release.yml"
+    f.write_text(
+        RELEASE[:start] + "windows-2025-vs2026" + RELEASE[end:],
+        encoding="utf-8",
+    )
+    r = _run(f)
+    assert r.returncode == 1, r.stdout
+    assert "one Windows label, and names 2" in r.stdout
+
+
+@pytest.mark.parametrize(
+    ("runs_on", "says"),
+    [
+        ("windows-latest", "`windows-latest`, and release.yml runs on"),
+        ("ubuntu-24.04", "no Windows label, and release.yml runs on"),
+        (None, "ci.yml has no `wheel-smoke-windows` job"),
+    ],
+)
+def test_a_wheel_smoke_off_the_release_label_is_refused(
+    tmp_path: Path, runs_on: str | None, says: str
+) -> None:
+    """The real ci.yml, with only that job's label changed or its name."""
+    ci = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
+    head, job, tail = ci.partition("\n  wheel-smoke-windows:\n")
+    assert job
+    if runs_on is None:
+        job = "\n  wheel-smoke-renamed:\n"
+    else:
+        tail, n = re.subn(
+            r"(?m)^    runs-on: .*$", f"    runs-on: {runs_on}", tail, count=1
+        )
+        assert n == 1
+    f = tmp_path / "ci.yml"
+    f.write_text(head + job + tail, encoding="utf-8")
+    r = _run("--ci", f)
+    assert r.returncode == 1, r.stdout
+    assert says in r.stdout
+
+
+def test_a_release_with_no_windows_job_is_refused(tmp_path: Path) -> None:
+    """Nothing to compare is not agreement."""
+    r = _run(_wf(tmp_path, "jobs:\n  a:\n    runs-on: ubuntu-24.04\n"))
+    assert r.returncode == 1
+    assert "one Windows label, and names 0" in r.stdout

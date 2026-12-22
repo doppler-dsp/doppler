@@ -543,6 +543,13 @@ jobs:
     - name: install-deps.ps1 -DryRun names the Windows toolchain
       shell: pwsh
       run: |
+        # An id is named only as a whole word of the plan, never as part of
+        # a longer one: VC.Tools.ARM64 is the start of VC.Tools.ARM64EC, a
+        # component of its own that does not bring the ARM64 libraries, so a
+        # substring test would pass a group that names only that (#3820).
+        function Test-Named([string]$Plan, [string]$Id) {
+          $Plan -match ('(?<![\w.-])' + [regex]::Escape($Id) + '(?![\w.-])')
+        }
         $out = pwsh -NoProfile -File just-runit/src/just_runit/install-deps.ps1 `
           -File bootstrap.toml -Group dev -DryRun 2>&1 | Out-String
         $rc = $LASTEXITCODE
@@ -552,14 +559,14 @@ jobs:
                           'Microsoft.VisualStudio.Component.VC.Llvm.Clang',
                           'Microsoft.VisualStudio.Workload.VCTools',
                           'ezwinports.make', 'astral-sh.uv', 'Git.Git') {
-          if (-not $out.Contains($want)) {
+          if (-not (Test-Named $out $want)) {
             Write-Output "::error::the dry run never names $want"
             exit 1
           }
         }
         # The ARM64 libraries are the dev-arm64 group's alone (#3820).
         $arm = 'Microsoft.VisualStudio.Component.VC.Tools.ARM64'
-        if ($out.Contains($arm)) {
+        if (Test-Named $out $arm) {
           Write-Output "::error::the dev group names $arm, which only dev-arm64 may"
           exit 1
         }
@@ -568,7 +575,7 @@ jobs:
         $rc = $LASTEXITCODE
         Write-Output $out
         if ($rc -ne 0) { Write-Output "::error::the dev-arm64 dry run exited $rc"; exit 1 }
-        if (-not $out.Contains($arm)) {
+        if (-not (Test-Named $out $arm)) {
           Write-Output "::error::the dev-arm64 dry run never names $arm"
           exit 1
         }

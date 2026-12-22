@@ -476,7 +476,7 @@ CHANGED = {
 def _compile(
     tmp_path: Path,
     goal: str = "ask",
-    fail: bool = False,
+    fail: bool | str = False,
     msvc_path: str = "",
     args: tuple[str, ...] = (),
     **env: str,
@@ -494,7 +494,17 @@ def _compile(
     stub = _script(
         tmp_path / "msvc env.sh",
         f'echo "$1" > "{tmp_path}/asked"\n'
-        + ("echo noise\necho 'msvc-env: it'\\''s gone' >&2\nexit 1\n" * fail)
+        + (
+            "echo noise\n"
+            + (
+                f"echo 'msvc-env: no tools {fail}' >&2\n"
+                if isinstance(fail, str)
+                else "echo 'msvc-env: it'\\''s gone' >&2\n"
+            )
+            + "exit 1\n"
+            if fail
+            else ""
+        )
         + f'cat "{tmp_path}/changed" >> "$GITHUB_ENV"\necho chatter\n',
     )
     names = [*CHANGED, "PATH", "VCPKG_ROOT", "CC", "CMAKE_GENERATOR"]
@@ -513,6 +523,10 @@ def _compile(
         "MSVC_ARCH",
         "UV_PYTHON_ARCH",
         "C_PLATFORM",
+        "PROCESSOR_ARCHITECTURE",
+        "PROCESSOR_ARCHITEW6432",
+        "PROCESSOR_IDENTIFIER",
+        "UV_PYTHON",
     )
     base["VCPKG_ROOT"] = "/mine"
     # Not uv's: told x86_64 for Windows, it fetches a Python that an ARM box
@@ -674,6 +688,199 @@ def test_uvs_python_is_of_the_architecture_that_is_built(
     ):
         r, _ = _compile(tmp_path, **env)
         assert _seen(r)["UV_PYTHON_ARCH"] == arch, env
+
+
+ARM_CPU = "ARMv8 (64-bit) Family 8 Model 2 Revision 201, Qualcomm"
+# What make is given on an ARM64 machine, by what make itself is. winget's is
+# the 32-bit one; read on a Windows 11 ARM64 machine from PowerShell, Git
+# Bash, a 32-bit cmd and an x64 one, except that no x64 make was at hand.
+ON_ARM = {
+    "32-bit": ("x86", "ARM64", ARM_CPU),
+    "x64": ("AMD64", "", ARM_CPU),
+    "native": ("ARM64", "", ARM_CPU),
+}
+ON_X64 = {
+    "32-bit, Intel": ("x86", "AMD64", "Intel64 Family 6 Model 189 Stepping 1"),
+    "32-bit, AMD": ("x86", "AMD64", "AMD64 Family 26 Model 68 Stepping 0"),
+    "x64": ("AMD64", "", "Intel64 Family 6 Model 189 Stepping 1"),
+    "nothing set": ("", "", ""),
+}
+
+
+def _machine(row: tuple[str, str, str]) -> dict[str, str]:
+    names = ("ARCHITECTURE", "ARCHITEW6432", "IDENTIFIER")
+    return {f"PROCESSOR_{n}": v for n, v in zip(names, row)}
+
+
+@simulated
+@pytest.mark.parametrize(
+    ("row", "arch"),
+    [(r, ("arm64", "aarch64", "windows-arm64")) for r in ON_ARM.values()]
+    + [(r, ("x64", "x86_64", "windows-x86_64")) for r in ON_X64.values()],
+    ids=[f"arm-{k}" for k in ON_ARM] + [f"x64-{k}" for k in ON_X64],
+)
+def test_the_default_is_the_machines_own_architecture(
+    tmp_path: Path, row: tuple[str, str, str], arch: tuple[str, str, str]
+) -> None:
+    """Failing case: make and Git's sh are emulated on Windows on Arm, and
+    either one's own architecture is not the machine's (#3820)."""
+    r, _ = _compile(tmp_path, **_machine(row))
+    seen = _seen(r)
+    asked = (tmp_path / "asked").read_text(encoding="utf-8").strip()
+    assert (asked, seen["UV_PYTHON_ARCH"], seen["C_PLATFORM"]) == arch
+
+
+@simulated
+def test_x64_is_selectable_on_an_arm64_machine(tmp_path: Path) -> None:
+    on_arm = _machine(ON_ARM["32-bit"])
+    r, _ = _compile(tmp_path, MSVC_ARCH="x64", **on_arm)
+    assert _seen(r)["UV_PYTHON_ARCH"] == "x86_64"
+    assert (tmp_path / "asked").read_text(encoding="utf-8") == "x64\n"
+    # An x64 developer prompt decides, as it does for the compiler.
+    (tmp_path / "asked").unlink()
+    r, looked = _compile(tmp_path, VSCMD_ARG_TGT_ARCH="x64", **on_arm)
+    assert _seen(r)["UV_PYTHON_ARCH"] == "x86_64"
+    assert not looked
+
+
+@simulated
+def test_the_architecture_and_who_chose_it_are_printed(
+    tmp_path: Path,
+) -> None:
+    for tool in ("clang-cl", "cmake", "ninja"):
+        _script(tmp_path / "vs" / tool, "echo 1.0\n")
+    path = f"{tmp_path}/vs:{os.environ['PATH']}"
+    for env, line in (
+        ({}, "building for arm64, from this machine"),
+        ({"MSVC_ARCH": "x64"}, "building for x64, from MSVC_ARCH"),
+        (
+            {"VSCMD_ARG_TGT_ARCH": "x64"},
+            "building for x64, from the developer environment already loaded",
+        ),
+    ):
+        r, _ = _compile(
+            tmp_path,
+            "toolchain-versions",
+            msvc_path=path,
+            PATH=path,
+            **_machine(ON_ARM["32-bit"]),
+            **env,
+        )
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert line in r.stdout.splitlines(), r.stdout
+
+
+@simulated
+@pytest.mark.parametrize("arm", [True, False])
+def test_missing_build_tools_name_the_way_on(
+    tmp_path: Path, arm: bool
+) -> None:
+    """Failing case: the x64 group's advice for a missing ARM64 component,
+    or a quiet x64 build on an ARM64 machine that lacks it."""
+    says = "for arm64 (X.VC.Tools.ARM64)" if arm else "for x64 (X.x86.x64)"
+    r, _ = _compile(
+        tmp_path,
+        "build",
+        fail=says,
+        **_machine(ON_ARM["32-bit"] if arm else ON_X64["32-bit, AMD"]),
+    )
+    assert r.returncode != 0
+    said = " ".join(r.stdout.split())
+    assert says in said, r.stdout + r.stderr
+    assert ("jrx install-deps -Group dev-arm64" in said) is arm, said
+    assert ("pass MSVC_ARCH=x64 to build for x64" in said) is arm, said
+    assert ("[dev.winget]" in said) is not arm, said
+    assert not (tmp_path / "b").exists()
+
+
+@simulated
+@pytest.mark.parametrize(
+    ("python", "env", "refused"),
+    [
+        ("3.10", {}, True),
+        ("3.9.13", {}, True),
+        ("3.11", {}, False),
+        ("3.10", {"MSVC_ARCH": "x64"}, False),
+        ("3.10", _machine(ON_X64["x64"]), False),
+    ],
+)
+def test_a_python_numpy_has_no_arm64_wheel_for_is_refused(
+    tmp_path: Path, python: str, env: dict[str, str], refused: bool
+) -> None:
+    """Failing case: uv builds NumPy from source while make is still being
+    read, and the error is NumPy's."""
+    env = {**_machine(ON_ARM["32-bit"]), **env, "UV_PYTHON": python}
+    r, _ = _compile(tmp_path, **env)
+    assert (r.returncode != 0) is refused, r.stdout + r.stderr
+    said = " ".join(r.stderr.split())
+    if refused:
+        assert (
+            f"Python {python} cannot be used for an ARM64 Windows build: "
+            "NumPy publishes no ARM64 wheel for it. Set UV_PYTHON to 3.11 or "
+            "later, or pass MSVC_ARCH=x64 to build for x64" in said
+        ), said
+    r, _ = _compile(tmp_path, goal="clean", **env)
+    assert r.returncode == 0, "make clean must always run"
+
+
+def _tree(where: Path, record: str | None, crlf: str = "\r\n") -> None:
+    """A tree as CMake leaves it, with an older version's record beside."""
+    where.mkdir(parents=True)
+    names = zip(("MAJOR", "MINOR", "PATCH"), (4, 2, 3))
+    cache = [f"CMAKE_CACHE_{n}_VERSION:INTERNAL={v}" for n, v in names]
+    (where / "CMakeCache.txt").write_text(
+        crlf.join([*cache, ""]), encoding="utf-8"
+    )
+    for version, line in (
+        ("3.31.0", "set(MSVC_C_ARCHITECTURE_ID X86)"),
+        ("4.2.3", record),
+    ):
+        if line is None:
+            continue
+        at = where / "CMakeFiles" / version / "CMakeCCompiler.cmake"
+        at.parent.mkdir(parents=True)
+        text = f"set(CMAKE_C_COMPILER x){crlf}{line}{crlf}"
+        at.write_text(text, encoding="utf-8")
+
+
+@simulated
+@pytest.mark.parametrize(
+    ("record", "says"),
+    [
+        ("set(MSVC_C_ARCHITECTURE_ID ARM64)", ""),
+        ('set(CMAKE_C_COMPILER_ARCHITECTURE_ID "aarch64")', ""),
+        ("set(MSVC_C_ARCHITECTURE_ID x64)", "was configured for x64"),
+        (
+            'set(CMAKE_C_COMPILER_ARCHITECTURE_ID "x86_64")',
+            "was configured for x64",
+        ),
+        ("set(SOMETHING_ELSE 1)", "does not say"),
+        (None, "does not say"),
+    ],
+)
+@pytest.mark.parametrize("prompt", [False, True])
+def test_a_build_tree_of_another_architecture_is_refused(
+    tmp_path: Path, record: str | None, says: str, prompt: bool
+) -> None:
+    """Failing case: "machine type x64 conflicts with arm64", from the
+    linker, minutes in (#3857). Also in a developer prompt."""
+    _tree(tmp_path / "b", record)
+    env = {"VSCMD_ARG_TGT_ARCH": "arm64"} if prompt else {}
+    r, _ = _compile(
+        tmp_path, "msvc-env-check", **_machine(ON_ARM["32-bit"]), **env
+    )
+    assert (r.returncode != 0) is bool(says), r.stdout + r.stderr
+    assert says in r.stderr, r.stderr
+    if says:
+        assert "'make clean'" in r.stderr and "for arm64" in r.stderr
+        assert ("MSVC_ARCH=x64" in r.stderr) is ("x64" in says and not prompt)
+
+
+@simulated
+def test_a_build_tree_never_configured_is_no_mismatch(tmp_path: Path) -> None:
+    (tmp_path / "b").mkdir()
+    r, _ = _compile(tmp_path, "msvc-env-check")
+    assert r.returncode == 0, r.stdout + r.stderr
 
 
 @simulated

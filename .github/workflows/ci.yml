@@ -658,7 +658,7 @@ jobs:
         make test-python TEST_PATHS=src/doppler/filter/tests
         if ($LASTEXITCODE -ne 0) { exit 1 }
 
-  # Windows on Arm, native: MSVC_ARCH=arm64 makes make build doppler for ARM64
+  # Windows on Arm, native: make's own default there builds doppler for ARM64
   # from a plain PowerShell, its C tests pass, and so do the Python
   # extension's on an ARM64 Python (#3820). The PATH rule is bootstrap-winget's
   # (scripts/windows-plain-shell.ps1).
@@ -676,10 +676,8 @@ jobs:
     runs-on: windows-11-arm
     # 19 minutes on the hosted runner (2026-12-22).
     timeout-minutes: 45
-    # The job's own. At the workflow's level it would turn every Windows job
-    # into an ARM64 one; test_windows_plain_shell.py refuses it there.
-    env:
-      MSVC_ARCH: arm64
+    # No MSVC_ARCH: this job holds the default on such a machine, and every
+    # check of what was built below is a check of it.
     steps:
     - uses: actions/checkout@v7
     - uses: actions/checkout@v7
@@ -802,6 +800,20 @@ jobs:
         if ($target -notlike 'aarch64-*-windows-msvc*') { $bad += "clang-cl targets $target" }
         foreach ($b in $bad) { Write-Output "::error::not a native ARM64 build: $b" }
         exit $bad.Count
+
+    # The other architecture, asked for. It resolves the compiler and builds
+    # nothing; no interpreter is named, or uv would make an x64 .venv here.
+    - name: MSVC_ARCH=x64 still picks the x64 compiler
+      shell: pwsh
+      run: |
+        . ./scripts/windows-plain-shell.ps1 -Phase Path
+        $said = make toolchain-versions MSVC_ARCH=x64 BUILD_DIR=build-x64 PYTHON_EXECUTABLE=none
+        $rc = $LASTEXITCODE
+        $said | Write-Output
+        if ($rc -ne 0) { exit 1 }
+        foreach ($want in '^building for x64, from MSVC_ARCH$', '/Llvm/x64/bin/clang-cl') {
+          if (-not ($said -match $want)) { Write-Output "::error::MSVC_ARCH=x64 printed no line like '$want'"; exit 1 }
+        }
 
     - name: make test from a plain PowerShell, with a broker
       shell: pwsh

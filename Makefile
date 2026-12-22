@@ -4001,9 +4001,13 @@ endif
 #
 # The platform string is DERIVED here rather than passed in. Each CI copy
 # hard-coded its own, which is precisely how one could disagree with the runner
-# it ran on; uname cannot. Two renames: `darwin` is spelled `macos` in the
-# published names, and Git Bash's `MINGW64_NT-10.0-26100` (MSYS/Cygwin alike)
-# is `windows`. `sed -E` because macOS's BSD sed has no `\|` in a basic regex.
+# it ran on; uname cannot. One rename: `darwin` is spelled `macos` in the
+# published names.
+#
+# Not on Windows: there uname names the shell's own architecture, and one
+# machine builds for either. The name follows the compiler's target, as the
+# Python does (_MSVC_TGT), and check_pe_machine.py holds the binaries to it.
+# release-smoke.sh is handed this value rather than deriving one (#3820).
 #
 # Windows ships a .zip -- what a Windows user expects to open -- and every
 # other platform a .tar.gz. The zip is written by `cmake -E tar`: Git Bash's
@@ -4012,9 +4016,12 @@ endif
 # to ./install and got away with it on a throwaway runner; on a dev box that is
 # an untracked directory in the tree (`install/` is not even gitignored) and
 # scattered cmake output, which this repo's layout rule exists to prevent.
+ifeq ($(OS),Windows_NT)
+C_PLATFORM ?= windows-$(or $(filter arm64 x86,$(_MSVC_TGT)),x86_64)
+else
 C_PLATFORM ?= $(shell uname -s | tr '[:upper:]' '[:lower:]' \
-                  | sed -E -e 's/^darwin$$/macos/' \
-                        -e 's/^(mingw|msys|cygwin).*/windows/')-$(shell uname -m)
+                  | sed -e 's/^darwin$$/macos/')-$(shell uname -m)
+endif
 C_ARCHIVE_EXT ?= $(if $(filter windows-%,$(C_PLATFORM)),zip,tar.gz)
 C_INSTALL_DIR ?= $(BUILD_DIR)/package-c-prefix
 DIST_DIR      ?= dist
@@ -4031,6 +4038,8 @@ endif
 	@rm -rf $(C_INSTALL_DIR)
 	@$(MAKE) --no-print-directory package-c PREFIX=$(abspath $(C_INSTALL_DIR))
 	@$(PY3) scripts/check_exported_link_paths.py $(C_INSTALL_DIR)
+	$(if $(filter windows-%,$(C_PLATFORM)),@$(PY3) \
+	    scripts/check_pe_machine.py $(C_INSTALL_DIR) $(C_PLATFORM))
 	@mkdir -p $(DIST_DIR)
 	@tb="$(abspath $(DIST_DIR))/doppler-$(VERSION)-$(C_PLATFORM).$(C_ARCHIVE_EXT)"; \
 	 rm -f "$$tb"; \
@@ -4286,7 +4295,8 @@ endif
 	@rm -rf $(C_SMOKE_PREFIX) && mkdir -p $(C_SMOKE_PREFIX)
 	@cd $(C_SMOKE_PREFIX) && $(CMAKE) -E tar xf \
 	    "$(abspath $(DIST_DIR))/doppler-$(VERSION)-$(C_PLATFORM).$(C_ARCHIVE_EXT)"
-	bash tests/install/release-smoke.sh "$(VERSION)" "$(C_SMOKE_PREFIX)"
+	C_PLATFORM=$(C_PLATFORM) \
+	    bash tests/install/release-smoke.sh "$(VERSION)" "$(C_SMOKE_PREFIX)"
 
 # The vcpkg face: install doppler through the in-repo overlay port
 # (packaging/vcpkg/) and build the same consumer through vcpkg's toolchain
@@ -5570,7 +5580,7 @@ release-smoke: ## Smoke-test a PUBLISHED C tarball (VERSION=x.y.z)
 ifndef VERSION
 	@echo "usage: make release-smoke VERSION=<x.y.z>"; exit 1
 endif
-	bash tests/install/release-smoke.sh "$(VERSION)"
+	C_PLATFORM=$(C_PLATFORM) bash tests/install/release-smoke.sh "$(VERSION)"
 
 # The published WHEEL, installed from PyPI the way a user gets it — the
 # post-publish twin of `release-smoke` above, and the one thing `wheel-smoke`

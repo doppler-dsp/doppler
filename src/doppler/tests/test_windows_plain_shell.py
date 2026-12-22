@@ -8,7 +8,10 @@ script: the ``::error::`` line was printed, the step went on and passed
 
 So the script is run here as a job runs it: a step file with the two lines
 GitHub adds to a ``shell: pwsh`` step, started by GitHub's own command line,
-with the dot-source line taken from ``ci.yml``. What each guard looks at is
+with the one line that starts the Path phase. Every workflow step that starts
+it is held to that line, so what is run here is what runs there: started any
+other way, the phase changes a scope of its own and the step keeps the
+runner's PATH. What each guard looks at is
 replaced by a function of the same name in the step, which PowerShell finds
 before the real command, so the test needs PowerShell 7 and not Windows.
 """
@@ -21,6 +24,7 @@ import subprocess
 from typing import TYPE_CHECKING
 
 import pytest
+import yaml
 
 from doppler.tests._repo import repo_root
 
@@ -29,7 +33,9 @@ if TYPE_CHECKING:
 
 ROOT = repo_root(__file__)
 SCRIPT = ROOT / "scripts" / "windows-plain-shell.ps1"
-CI = ROOT / ".github" / "workflows" / "ci.yml"
+WORKFLOWS = sorted((ROOT / ".github" / "workflows").glob("*.y*ml"))
+#: The one way a step starts the Path phase: dot-sourced.
+DOT = ". ./scripts/windows-plain-shell.ps1 -Phase Path"
 WENT_ON = "the step went on"
 
 #: A box on which every Path guard holds. ``$boxHas`` is what is on PATH,
@@ -79,16 +85,10 @@ def _pwsh() -> str:
 
 def _step(tmp: Path, spoil: str) -> subprocess.CompletedProcess[str]:
     """Run the Path phase in a step, as GitHub runs ``shell: pwsh``."""
-    dot = re.findall(
-        r"^\s*(\. \./scripts/windows-plain-shell\.ps1 -Phase Path)$",
-        CI.read_text(encoding="utf-8"),
-        re.MULTILINE,
-    )
-    assert dot, "ci.yml no longer dot-sources the Path phase"
     # The last command of a real step succeeds, so nothing but the guard
     # itself can turn the step red.
     body = (
-        f"$env:RUNNER_TEMP = '{tmp}'\n{BOX}\n{spoil}\n{dot[0]}\n"
+        f"$env:RUNNER_TEMP = '{tmp}'\n{BOX}\n{spoil}\n{DOT}\n"
         f"Write-Output '{WENT_ON}'\n$global:LASTEXITCODE = 0\n"
     )
     step = tmp / "step.ps1"
@@ -137,3 +137,62 @@ def test_every_path_guard_has_a_case() -> None:
     assert len(said) == path.count("Stop-Plain") == len(GUARDS)
     for _, says in GUARDS.values():
         assert sum(s.startswith(says) for s in said) == 1, says
+
+
+def path_starts(text: str) -> list[str]:
+    """Every line of a workflow's ``run:`` steps that starts the Path phase.
+
+    A line that runs the script and names neither other phase counts, so a
+    start spelled some new way is still one, and is compared with ``DOT``.
+    """
+    jobs = (yaml.safe_load(text) or {}).get("jobs") or {}
+    return [
+        line.strip()
+        for job in jobs.values()
+        for step in job.get("steps") or []
+        for line in str(step.get("run", "")).splitlines()
+        if "windows-plain-shell.ps1" in line
+        and not line.strip().startswith("#")
+        and not re.search(r"-Phase\s+(Compiler|Venv)\b", line)
+    ]
+
+
+def test_every_workflow_starts_the_path_phase_the_tested_way() -> None:
+    starts = {
+        w.name: path_starts(w.read_text(encoding="utf-8")) for w in WORKFLOWS
+    }
+    assert sum(map(len, starts.values())), "no workflow runs the Path phase"
+    other = [(w, s) for w, found in starts.items() for s in found if s != DOT]
+    assert not other, f"not `{DOT}`: {other}"
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "./scripts/windows-plain-shell.ps1 -Phase Path",
+        "pwsh -File scripts/windows-plain-shell.ps1 -Phase Path",
+        "& ./scripts/windows-plain-shell.ps1 Path",
+    ],
+)
+def test_a_start_that_is_not_dot_sourced_is_seen(line: str) -> None:
+    """The case the rule above refuses: these leave the step's PATH alone."""
+    step = f"jobs: {{j: {{steps: [{{run: '{line}'}}]}}}}"
+    assert path_starts(step) == [line] != [DOT]
+
+
+def test_no_workflow_sets_msvc_arch_for_all_its_jobs() -> None:
+    """``MSVC_ARCH`` belongs to the job that builds for it.
+
+    In the workflow's own ``env`` it reaches every Windows job in the file,
+    and an x64 job then builds for ARM64 under its old name.
+    """
+    wide = [
+        w.name
+        for w in WORKFLOWS
+        if "MSVC_ARCH"
+        in (
+            (yaml.safe_load(w.read_text(encoding="utf-8")) or {}).get("env")
+            or {}
+        )
+    ]
+    assert not wide, f"set MSVC_ARCH in the job's env, not in {wide}'s"

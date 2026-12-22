@@ -3949,12 +3949,21 @@ gen-c-api-check: ## Fail if the committed docs/c-api is stale against the header
 # src/doppler keeps every Python's extension modules, one build after another,
 # and only JUST_BUILDIT_EXT_SUFFIX names the ones this wheel is for (#3922).
 # The others leave the copy, not src/, whose tree a developer still imports.
+# A library that is no Python's module (abi3, untagged, a bundled .so) stops
+# the build: whether the wheel needs it is not this recipe's to guess.
 just-build: UV_SYNC_FLAGS = --no-group docs
 just-build: pyext ## PEP 517 build hook for just-buildit
 	mkdir -p $(JUST_BUILDIT_OUTPUT_DIR)
 	@test -n '$(JUST_BUILDIT_EXT_SUFFIX)' || { \
 	    echo "just-build: JUST_BUILDIT_EXT_SUFFIX is not set"; exit 1; }
 	cp -r $(PYEXT_DIR) $(JUST_BUILDIT_OUTPUT_DIR)/doppler
+	@odd=$$(find $(JUST_BUILDIT_OUTPUT_DIR)/doppler \
+	    \( -name '*.so' -o -name '*.pyd' \) \
+	    ! -name '*$(JUST_BUILDIT_EXT_SUFFIX)' \
+	    ! -name '*.cpython-[0-9]*-*.so' ! -name '*.cp[0-9]*-*.pyd'); \
+	test -z "$$odd" || { \
+	    echo "just-build: not an extension module of any one Python:"; \
+	    echo "$$odd"; exit 1; }
 	find $(JUST_BUILDIT_OUTPUT_DIR)/doppler \( -name '*.so' -o -name '*.pyd' \) \
 	    ! -name '*$(JUST_BUILDIT_EXT_SUFFIX)' -exec rm -f {} +
 
@@ -5598,9 +5607,27 @@ WHEEL_TAGS = $(UV) sync -q --group dev --no-install-project && \
 #
 # With VERSION= the wheels must also be the WHOLE set, by name: every Python
 # and platform of scripts/python_versions.py's wheel_set, and nothing else.
-check-wheel-tags: $(if $(WHEELS),,wheel) ## WHEELS="dist/*.whl" [VERSION=x.y.z] — refuse a wheel pip would never install or with another Python's modules in it, or a set with one missing (default: build and check dist/)
-	@test -n '$(WHEELS_IN)' || { echo "check-wheel-tags: no wheels in dist/"; exit 1; }
-	@$(WHEEL_TAGS) $(if $(VERSION),--expect "$(VERSION)") $(WHEELS_IN)
+#
+# Without WHEELS= it builds one into a new directory under build/, so a stale
+# wheel in dist/ is not judged. A repair that fails after the wheel is written
+# (auditwheel on a new glibc, #3929) leaves the wheel to judge; a build that
+# leaves none is red, and so is WHEELS= given empty: a glob that found nothing.
+WHEEL_TAGS_DIR = build
+check-wheel-tags: ## WHEELS="dist/*.whl" [VERSION=x.y.z] — refuse a wheel pip would never install or with another Python's modules in it, or a set with one missing (default: build one and check it)
+ifeq ($(origin WHEELS),undefined)
+	@test -z '$(VERSION)' || { \
+	    echo "check-wheel-tags: VERSION= needs the whole set in WHEELS="; exit 2; }
+	@mkdir -p $(WHEEL_TAGS_DIR)
+	@out=$$(mktemp -d $(WHEEL_TAGS_DIR)/wheel-tags.XXXXXX) || exit 1; \
+	$(WHEEL_CMD) --out-dir $$out || { \
+	    ls $$out/*.whl >/dev/null 2>&1 || { \
+	        echo "check-wheel-tags: the build left no wheel"; exit 1; }; \
+	    echo "check-wheel-tags: the build failed after writing the wheel" \
+	         "(#3929); judging it unrepaired"; }; \
+	$(WHEEL_TAGS) $$out/*.whl
+else
+	@$(WHEEL_TAGS) $(if $(VERSION),--expect "$(VERSION)") $(WHEELS)
+endif
 
 release-wheel-tags: ## VERSION=x.y.z — the same check, whole set included, on the PUBLISHED wheels
 ifndef VERSION

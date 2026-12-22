@@ -62,6 +62,11 @@ says no Python is refused, and so is a wheel with no module at all. The
 libraries a repair tool bundles (``<dist>.libs/``, ``.dylibs/``) are not
 modules. A name that is no file here, as PyPI's are, is judged by name alone.
 
+Two limits. A macOS module's suffix is ``darwin`` on every architecture, so
+one built for the other is not told apart. A free-threaded wheel (``cp313t``)
+and a musllinux one are refused whatever they hold: the release builds
+neither, and one that did must teach this check its suffix first.
+
 What it does not judge
 ----------------------
 Whether the PLATFORM tag matches the machine that built it (a mislabelled
@@ -564,7 +569,11 @@ def main(argv: list[str] | None = None) -> int:
                 refused += 1
                 print(f"FAIL {name}: {why}")
         if args.expect:
-            problems = compare(names, args.expect, want)
+            problems = compare(
+                [PurePath(given).name for given in names],
+                args.expect,
+                want,
+            )
             apart += len(problems)
             for line in problems:
                 print(f"FAIL {label}: {line}")

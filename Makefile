@@ -5006,7 +5006,7 @@ CHANGELOG_BASE ?= origin/main
 # Logic in the script rather than inline so the gate's own test can drive it
 # over seeded messages instead of fabricating a scratch repository.
 # bootstrap.toml's `cmd` sections are run verbatim by install-deps, so two
-# failures go unseen elsewhere: just-bashit's TOML reader cutting a string at
+# failures go unseen elsewhere: just-runit's TOML reader cutting a string at
 # its first `]`, and [clang-rt.apt] reporting a real failure (no network, no
 # sudo, no clang) as a bundled runtime. The script refuses both, running that
 # command against stubbed apt for every case it must tell apart.

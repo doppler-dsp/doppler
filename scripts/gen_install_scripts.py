@@ -3,7 +3,7 @@
 
 bootstrap.toml's ``[dev.*]`` package lists are the single source of truth for
 doppler's system dependencies -- ``make install-deps``, CI, and both
-Dockerfiles already read them via just-bashit. The per-distro install
+Dockerfiles already read them via just-runit. The per-distro install
 scripts under ``tests/install/`` (rendered into ``docs/install/source.md``
 and ``docs/quickstart.md`` via ``--8<--`` snippet includes) used to be a
 hand-maintained second copy of the same lists, and they drifted -- the
@@ -75,7 +75,7 @@ DOCS_EXCLUDE = frozenset(
 # manager -> (script filename, audience comment, install-command prefix).
 # Windows is absent on purpose: these are shell scripts for POSIX package
 # managers. Its toolchain (VS Build Tools with clang-cl, uv, Git) comes from
-# bootstrap.toml's [dev.winget], read by just-bashit's install-deps.ps1; there
+# bootstrap.toml's [dev.winget], read by just-runit's install-deps.ps1; there
 # is no MSYS2 path.
 MANAGERS: dict[str, tuple[str, str, str]] = {
     "apt": (

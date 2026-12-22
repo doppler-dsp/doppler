@@ -25,6 +25,7 @@ from doppler.stream import (
     Push,
     Subscriber,
 )
+from doppler.tests._nats import owns_work_queue
 
 
 def _broker_reachable(host: str = "127.0.0.1", port: int = 4222) -> bool:
@@ -117,9 +118,11 @@ def _work_subject(hint: str) -> str:
     return f"nats://127.0.0.1:4222/{hint}-{int(time.time() * 1e6)}"
 
 
-def test_push_can_announce_an_ending_and_pull_hears_it() -> None:
+def test_push_can_announce_an_ending_and_pull_hears_it(
+    request: pytest.FixtureRequest,
+) -> None:
     """The work-queue face of send_eos, which Push did not have."""
-    endpoint = _work_subject("eos-work")
+    endpoint = owns_work_queue(request, _work_subject("eos-work"))
     push, pull = Push(endpoint, CF32), Pull(endpoint)
     try:
         push.send(np.zeros(64, dtype=np.complex64), 1e6, 1e9)
@@ -136,7 +139,9 @@ def test_push_can_announce_an_ending_and_pull_hears_it() -> None:
         pull.close()
 
 
-def test_work_queue_ending_is_consumed_not_left_pending() -> None:
+def test_work_queue_ending_is_consumed_not_left_pending(
+    request: pytest.FixtureRequest,
+) -> None:
     """The ending must not come back, and the caller cannot make it stop.
 
     PULL is explicit-ack, and an end-of-stream frame is the one message
@@ -151,7 +156,7 @@ def test_work_queue_ending_is_consumed_not_left_pending() -> None:
     expires, so a shorter wait cannot tell an acked ending from an
     unacked one and would pass either way.
     """
-    endpoint = _work_subject("eos-work-ack")
+    endpoint = owns_work_queue(request, _work_subject("eos-work-ack"))
     push, pull = Push(endpoint, CF32), Pull(endpoint)
     try:
         push.send_eos()
@@ -169,9 +174,12 @@ def test_work_queue_ending_is_consumed_not_left_pending() -> None:
         pull.close()
 
 
-def test_send_eos_on_a_closed_push_is_refused() -> None:
+def test_send_eos_on_a_closed_push_is_refused(
+    request: pytest.FixtureRequest,
+) -> None:
     """Announcing an ending down a socket that is gone is a caller error."""
-    push = Push(_work_subject("eos-work-closed"), CF32)
+    endpoint = owns_work_queue(request, _work_subject("eos-work-closed"))
+    push = Push(endpoint, CF32)
     push.close()
     with pytest.raises(RuntimeError):
         push.send_eos()

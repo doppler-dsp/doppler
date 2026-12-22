@@ -180,3 +180,113 @@ def test_json_is_the_only_wire_parser() -> None:
     src = SCRIPT.read_text(encoding="utf-8")
     assert "json.loads" in src
     assert json  # imported here for the same reason the script imports it
+
+
+# --------------------------------------------------------------------------
+# `--around`: the gate every suite runs under (#3908). Each case scopes
+# itself with `--prefix`, so the streams other xdist workers make and
+# delete meanwhile are not counted as its own.
+# --------------------------------------------------------------------------
+
+
+def _make_queue(tag: str, *, keep: bool) -> str:
+    """A command that provisions ``DP_WORK_<tag>`` and keeps it or not."""
+    return (
+        "from doppler.stream import CF64, Push\n"
+        f"p = Push('nats://127.0.0.1:4222/{tag}', CF64)\n"
+        + ("" if keep else "p.delete_stream()\n")
+        + "p.close()\n"
+    )
+
+
+def test_around_with_no_broker_runs_the_command_and_says_so() -> None:
+    """No broker: nothing to compare, the command's own code, and a line
+    saying the queues were not checked -- never a silent pass."""
+    r = _run(
+        "--around",
+        "--port",
+        "9",
+        "--",
+        sys.executable,
+        "-c",
+        "raise SystemExit(3)",
+    )
+    assert r.returncode == 3, r.stdout + r.stderr
+    assert "were not checked" in r.stdout
+
+
+@requires_nats
+def test_around_fails_a_run_that_leaves_a_queue_and_names_it() -> None:
+    """The sabotage the gate exists for: a passing run that keeps its
+    queue is red, by name. A run that deletes its own is green."""
+    from doppler.tests._nats import delete_work_queue
+
+    tag = f"dp-around-{uuid.uuid4().hex[:10]}"
+    scope = f"DP_WORK_{tag}"
+    try:
+        red = _run(
+            "--around",
+            "--prefix",
+            scope,
+            "--",
+            sys.executable,
+            "-c",
+            _make_queue(tag, keep=True),
+        )
+        assert red.returncode == 1, red.stdout + red.stderr
+        assert f"  {scope}" in red.stdout
+    finally:
+        delete_work_queue(f"nats://127.0.0.1:4222/{tag}")
+    green = _run(
+        "--around",
+        "--prefix",
+        scope,
+        "--",
+        sys.executable,
+        "-c",
+        _make_queue(tag, keep=False),
+    )
+    assert green.returncode == 0, green.stdout + green.stderr
+    assert "left no" in green.stdout
+
+
+@requires_nats
+def test_around_returns_a_failed_runs_own_code() -> None:
+    """A failed run keeps its exit code; what it left is listed, unjudged."""
+    from doppler.tests._nats import delete_work_queue
+
+    tag = f"dp-around-{uuid.uuid4().hex[:10]}"
+    scope = f"DP_WORK_{tag}"
+    try:
+        r = _run(
+            "--around",
+            "--prefix",
+            scope,
+            "--",
+            sys.executable,
+            "-c",
+            _make_queue(tag, keep=True) + "raise SystemExit(5)\n",
+        )
+        assert r.returncode == 5, r.stdout + r.stderr
+        assert scope in r.stdout
+    finally:
+        delete_work_queue(f"nats://127.0.0.1:4222/{tag}")
+
+
+@requires_nats
+def test_a_queue_already_there_is_not_the_runs() -> None:
+    """Names, not counts: a queue that existed before the run is not one
+    it left, even though it is still there after."""
+    from doppler.stream import CF64, Push
+    from doppler.tests._nats import delete_work_queue
+
+    tag = f"dp-around-{uuid.uuid4().hex[:10]}"
+    scope = f"DP_WORK_{tag}"
+    ep = f"nats://127.0.0.1:4222/{tag}"
+    Push(ep, CF64).close()
+    try:
+        r = _run("--around", "--prefix", scope, "--", sys.executable, "-c", "")
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert "1 there before it, 1 after" in r.stdout
+    finally:
+        delete_work_queue(ep)

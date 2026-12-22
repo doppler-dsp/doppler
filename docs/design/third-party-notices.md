@@ -198,7 +198,7 @@ builds. Checked here, what each path builds:
 
 | artifact                                        | built on PRs (`ci.yml`)              | checked on PRs                              | built at release (`release.yml`) | checked at release           |
 | ----------------------------------------------- | ------------------------------------ | ------------------------------------------- | -------------------------------- | ---------------------------- |
-| Windows x64 wheel, cp312                        | `wheel-smoke-windows`                | yes (`check-artifact-licenses`, then smoke) | `build-windows`, every Python    | yes, `artifact-licenses` job |
+| Windows x64 and ARM64 wheels, cp312             | `wheel-smoke-windows`                | yes (`check-artifact-licenses`, then smoke) | `build-windows`, every Python    | yes, `artifact-licenses` job |
 | sdist                                           | `wheel-smoke-windows` (`make sdist`) | yes                                         | `build-sdist`                    | yes, `artifact-licenses` job |
 | Linux manylinux_2_28 wheels, x86_64 and aarch64 | none                                 | no                                          | `build-python`                   | yes, `artifact-licenses` job |
 | macOS arm64 wheels                              | none                                 | no                                          | `build-macos`                    | yes, `artifact-licenses` job |

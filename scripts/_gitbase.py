@@ -27,18 +27,41 @@ cannot read its baseline has not been checked. `check_validation_times` and
 `gen_jm_pin` treat it as "nothing to compare": a gate that fires on a clone's
 shape teaches people to ignore it. `test_base_ref_reads.py` pins both.
 
+The commits of THIS branch
+--------------------------
+A gate that judges what the branch did -- its commit messages, the files it
+changed -- reads ``merge-base(HEAD, ref)..HEAD``. When the clone's ``ref`` is
+older than the main the branch actually sits on, that range also holds
+main's newer commits, and the gate judges them as the branch's: a bare
+``Refs #N`` passed because main's own ``Closes`` lines were in range (#3912).
+Lint is offline, so it cannot fetch to find out. :func:`branch_base` does two
+things instead. It says what it measured from -- the ref, its commit and
+date, and how many commits that makes the branch's -- so a one-commit branch
+reported as nine is visible. And where the branch's own reflog PROVES the
+base is old, it refuses: the reflog records the commit the branch was
+created on (``branch: Created from ...``) or last rebased onto (``rebase
+(finish): ... onto <sha>``), and when that commit is newer than the merge
+base, the commits between them are not this branch's. A branch fetched from
+a bundle, or a detached CI checkout, has no such record; there the count is
+the only signal. ``python3 scripts/_gitbase.py branch-base`` is the same
+answer for a shell gate.
+
 >>> in_git_repo(__import__("pathlib").Path("/"))
 False
 """
 
 from __future__ import annotations
 
+import argparse
+import re
 import subprocess
+import sys
+from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING, TypeVar
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
-    from pathlib import Path
 
 T = TypeVar("T")
 
@@ -184,3 +207,151 @@ def added_since_base(
         return []
     before = set(parse(then)) if then is not None else set()
     return [e for e in entries if e not in before]
+
+
+class StaleBaseError(Exception):
+    """The ref is older than the commit this branch was put on.
+
+    Raised, not returned, so no gate can judge main's commits as the
+    branch's by reading past it.
+    """
+
+
+#: A reflog subject that records where the branch was put: a finished
+#: rebase (plain, ``-i`` or ``pull --rebase``) names the commit it went onto.
+_ONTO = re.compile(r"\(finish\): \S+ onto ([0-9a-f]{40})$")
+
+
+def _git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["git", *args], cwd=root, capture_output=True, text=True
+    )
+
+
+def _ancestor(root: Path, a: str, b: str) -> bool:
+    return _git(root, "merge-base", "--is-ancestor", a, b).returncode == 0
+
+
+def declared_base(root: Path) -> str | None:
+    """The commit the checked-out branch was last created on or rebased onto.
+
+    Read from the branch's own reflog, newest entry first; a rebase
+    supersedes the creation it follows. None on a detached HEAD (a CI merge
+    checkout) or a branch whose reflog records neither, such as one fetched
+    from a bundle.
+    """
+    name = _git(root, "symbolic-ref", "--quiet", "HEAD")
+    if name.returncode != 0:
+        return None
+    log = _git(
+        root, "reflog", "show", "--format=%H%x09%gs", name.stdout.strip()
+    )
+    for line in log.stdout.splitlines():
+        sha, _, subject = line.partition("\t")
+        m = _ONTO.search(subject)
+        if m:
+            return m[1]
+        if subject.startswith("branch: Created from "):
+            return sha
+    return None
+
+
+@dataclass(frozen=True)
+class BranchBase:
+    """What a gate measures this branch from, and what that makes it hold."""
+
+    ref: str
+    #: The ref's own commit, and its committer date.
+    tip: str
+    date: str
+    #: ``merge-base(HEAD, ref)``: the range is ``base..HEAD``.
+    base: str
+    #: How many commits that range holds.
+    commits: int
+
+    def describe(self) -> str:
+        """One line naming the base, for a gate to print."""
+        return (
+            f"measured from {self.ref} = {self.tip[:9]} ({self.date}), "
+            f"{self.commits} commit(s) on this branch"
+        )
+
+
+def branch_base(root: Path, ref: str, var: str = "the base") -> BranchBase:
+    """The range a gate judges as this branch's, refusing a provably old ref.
+
+    Parameters
+    ----------
+    root : Path
+        The checkout.
+    ref : str
+        What the branch is measured from, usually ``origin/main``.
+    var : str
+        How the caller's user sets the base, named in the refusal.
+
+    Raises
+    ------
+    BaseUnreadableError
+        No merge base with ``ref``: fetch it.
+    StaleBaseError
+        The branch's reflog shows it was put on a commit newer than the
+        merge base, so ``base..HEAD`` holds commits that are not its own.
+    """
+    mb = _git(root, "merge-base", "HEAD", ref)
+    if mb.returncode != 0 or not mb.stdout.strip():
+        raise BaseUnreadableError(ref)
+    base = mb.stdout.strip()
+    tip = _git(root, "rev-parse", f"{ref}^{{commit}}").stdout.strip()
+    date = _git(root, "log", "-1", "--format=%cs", tip).stdout.strip()
+    put_on = declared_base(root)
+    if (
+        put_on
+        and put_on != base
+        and _ancestor(root, base, put_on)
+        and _ancestor(root, put_on, "HEAD")
+    ):
+        extra = _git(root, "rev-list", "--count", f"{base}..{put_on}")
+        when = _git(root, "log", "-1", "--format=%cs", put_on).stdout.strip()
+        raise StaleBaseError(
+            f"{ref} = {tip[:9]} ({date}) is behind the commit this branch "
+            f"was created on or rebased onto, {put_on[:9]} ({when}): the "
+            f"{extra.stdout.strip()} commit(s) between them would be judged "
+            f"as this branch's. Fetch, or set {var}={put_on[:12]}."
+        )
+    n = _git(root, "rev-list", "--count", f"{base}..HEAD").stdout.strip()
+    return BranchBase(ref, tip, date, base, int(n or 0))
+
+
+def main(argv: list[str] | None = None) -> int:
+    """``branch-base``: print the base SHA for a shell gate, or refuse.
+
+    The base goes to stdout, so ``base=$(...)`` takes it; the line naming
+    it, or the refusal, goes to stderr, where the user reads it. Exit 1:
+    no merge base. Exit 2: the ref is provably behind the branch.
+    """
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    bb = sub.add_parser("branch-base")
+    bb.add_argument("--gate", required=True, help="the name to print")
+    bb.add_argument("--var", default="the base", help="how to set the base")
+    bb.add_argument("ref")
+    a = ap.parse_args(argv)
+    try:
+        found = branch_base(Path.cwd(), a.ref, a.var)
+    except BaseUnreadableError:
+        print(
+            f"{a.gate}: no merge base with {a.ref} --\n"
+            f"  fetch it (CI needs fetch-depth: 0) or set {a.var}.",
+            file=sys.stderr,
+        )
+        return 1
+    except StaleBaseError as e:
+        print(f"{a.gate}: FAIL -- {e}", file=sys.stderr)
+        return 2
+    print(f"{a.gate}: {found.describe()}", file=sys.stderr)
+    print(found.base)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -595,6 +595,7 @@ LINT_TOOLS   = conflict ruff ruff-format mdformat clang-format \
                bench-timer bare-libm gnu-flags workflow-tag-triggers \
                version-literals text-encoding cmake-script-policy \
                test-registration \
+               complex-include \
                why-param header-file-blocks doc-claims public-symbols \
                curl-fail apt-stall \
                warnings-exempt stock-images uv-pin uv-lock tlm-name-join \
@@ -952,6 +953,11 @@ LINT_cmake-script-policy = $(PY3) scripts/check_cmake_script_policy.py
 # that drops one without a word passes without it (#3821, #3816). PY3: the
 # script imports nothing outside the standard library.
 LINT_test-registration = $(PY3) scripts/check_test_registration.py
+
+# native/ C includes doppler/dp_complex.h, never <complex.h>: MSVC's has no
+# crealf/cimagf/cabsf for _Complex float, so a direct include compiles on
+# every platform but Windows (#3803). No allowlist. PY3: stdlib only.
+LINT_complex-include = $(PY3) scripts/check_complex_include.py
 
 # A header's example block is compiled by NOTHING. `docs/**` fences are built
 # -Werror against libdoppler.a; a header's is rendered by doxygen, published
@@ -3524,7 +3530,7 @@ test-asan: ## Run the C suite under ASan+LSan; any bad access or leak fails
 # compiler check fails first, with a message about the compiler and not
 # about the missing package.
 	@mkdir -p $(ASAN_DIR); \
-	 $(ASAN_CC) $(ASAN_FLAGS) native/tests/asan_canary.c \
+	 $(ASAN_CC) $(ASAN_FLAGS) -Inative/inc native/tests/asan_canary.c \
 	   -o $(ASAN_DIR)/asan_probe > $(ASAN_DIR)/asan_probe.log 2>&1 \
 	 || { echo "test-asan: $(ASAN_CC) cannot link -fsanitize=address:"; \
 	      sed 's/^/    /' $(ASAN_DIR)/asan_probe.log; \
@@ -3559,7 +3565,7 @@ test-asan: ## Run the C suite under ASan+LSan; any bad access or leak fails
 	   echo "test-asan: no CMAKE_C_COMPILER in $$cache,"; \
 	   echo "  so the canary cannot be built by the suite's compiler."; exit 1; \
 	 fi; \
-	 $$cc $$cflags native/tests/asan_canary.c -o $(ASAN_DIR)/asan_canary \
+	 $$cc $$cflags -Inative/inc native/tests/asan_canary.c -o $(ASAN_DIR)/asan_canary \
 	   || exit 1; \
 	 if ASAN_OPTIONS=$(ASAN_OPTS) $(ASAN_DIR)/asan_canary \
 	      > $(ASAN_DIR)/asan_canary.log 2>&1 \

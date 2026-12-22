@@ -39,7 +39,6 @@
 #include "doppler/fft/fft_core.h"
 #include "doppler/fft/fft_private.h"
 #include "dp_bench.h"
-#include <complex.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>

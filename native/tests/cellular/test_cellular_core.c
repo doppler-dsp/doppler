@@ -21,12 +21,12 @@
  * dp_wfm_zadoff_chu(), which test_wfm_core.c pins.
  */
 #include "doppler/cellular/cellular_core.h"
+#include "doppler/dp_complex.h"
 #include "doppler/dp_state.h"
 #include "doppler/mpsk/mpsk_core.h"
 #include "doppler/wfm/wfm_dsp.h"
 #include "dp_rng_test.h"
 #include "dp_test.h"
-#include <complex.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdlib.h>

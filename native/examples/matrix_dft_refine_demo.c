@@ -17,7 +17,7 @@
 #include "doppler/dft_matrix/dft_matrix_core.h"
 #include "doppler/fft2d/fft2d_core.h"
 
-#include <complex.h>
+#include "doppler/dp_complex.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>

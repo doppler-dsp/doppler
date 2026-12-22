@@ -20,9 +20,9 @@
 #define DP_PREAMBLE_TEST_H
 
 #include "doppler/cvt/cvt_core.h"
+#include "doppler/dp_complex.h"
 #include "doppler/fft/fft_core.h"
 #include "doppler/util/util_core.h"
-#include <complex.h>
 #include <math.h>
 #include <stddef.h>
 #include <stdint.h>

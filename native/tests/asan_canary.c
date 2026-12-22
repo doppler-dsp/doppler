@@ -17,7 +17,7 @@
  * it, and fails unless ASan reports a heap-buffer-overflow -- so a change of
  * compiler that blinds the gate turns the gate red instead.
  */
-#include <complex.h>
+#include "doppler/dp_complex.h"
 #include <stdio.h>
 #include <stdlib.h>
 

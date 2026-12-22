@@ -80,6 +80,43 @@ What a caller decides:
 - **`out`** — exactly the result's shape and dtype, writeable; it may be
     strided, but it may not overlap `x` or `weights`.
 
+**A column batch on a wide power-of-two grid can run faster from a padded
+array.** With `axis=0` the step from one sample to the next is a whole row,
+and at some power-of-two row lengths that step is slow, probably because
+the samples compete for the same few cache sets. Allocate the rows a
+little longer and pass a view of the part you want; the bins are the same:
+
+```python
+--8<-- "src/doppler/examples/fft_padded_columns_demo.py:padded"
+```
+
+```python
+grid, bins = padded(256, 4096), padded(256, 4096)
+grid[:] = np.random.default_rng(1).standard_normal(grid.shape)
+FFT(256).execute_many_cf32(grid, axis=0, out=bins)
+same = FFT(256).execute_many_cf32(grid.copy(), axis=0)
+assert np.array_equal(bins, same)
+```
+
+Time without padding over time with `x` and `out` both padded, one thread,
+as printed by `python -m doppler.examples.fft_padded_columns_demo` on
+2026-12-22 in the portable build, which is the one the wheels ship. Each
+range is the three runs of one start of the program:
+
+| grid        | x86-64 (Core Ultra X7 358H) | aarch64 (Snapdragon X2 Elite) |
+| ----------- | --------------------------- | ----------------------------- |
+| 256 x 4096  | 1.17 to 1.19                | 1.59 to 1.68                  |
+| 1024 x 1024 | 1.13 to 1.14                | 1.29 to 1.40                  |
+| 1024 x 2048 | 1.11 to 1.12                | 1.77 to 1.93                  |
+| 64 x 8192   | 1.40 to 1.41                | 1.18 to 1.20                  |
+| 512 x 512   | 1.08 to 1.10                | 0.96 to 0.98                  |
+
+Another start can land outside its range, since the arrays move: 256 x
+4096 on the same x86-64 machine has also read 1.07. So run it, or time your
+own shape, before relying on a number. Making the padding unnecessary is
+[#3880](https://github.com/doppler-dsp/doppler/issues/3880), whose ratios
+are timed from C and differ from these at some shapes.
+
 From C, the same call takes element strides for the input and the output,
 so a column of a row-major grid is `in_stride = width`, `in_dist = 1`.
 `native/examples/fft_many_demo.c` does the column band above, then checks

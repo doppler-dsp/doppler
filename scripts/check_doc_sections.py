@@ -142,8 +142,15 @@ _TAIL_SPAN = 24
 #: the path follows it, usually relative to the citing file. A label may
 #: carry more than one (`[…'s §8.2/§8.3](x.md)`), so the numbers are pulled
 #: from the label separately.
+#:
+#: The label holds no `[`: a half-open interval's `[-2^-53, 0)` earlier on
+#: the page otherwise opened a label that ran, across paragraphs, to a
+#: later `§N` and some unrelated link's `](x.md)`, and the gate read that
+#: link's page as the cited one (#3276). The real link opens with its own
+#: `[`, so excluding it is what ends the run. A line break stays allowed: a
+#: label wrapped over two lines is still one link.
 _LINK = re.compile(
-    r"\[(?P<label>[^\]]*§[^\]]*)\]\((?P<doc>[^)\s]+?\.md)(?:#[^)\s]*)?\)"
+    r"\[(?P<label>[^\][]*§[^\][]*)\]\((?P<doc>[^)\s]+?\.md)(?:#[^)\s]*)?\)"
 )
 
 #: A bare `§N` inside a link label.

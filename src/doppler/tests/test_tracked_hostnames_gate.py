@@ -143,7 +143,8 @@ def test_a_listed_file_that_is_clean_is_advisory_by_default(
     repo = _repo(tmp_path, {"notes.txt": "no machine here\n"})
     done = _run(repo, env, "notes.txt\n")
     assert done.returncode == 0, done.stdout + done.stderr
-    assert "advisory: stale entry (clean now): notes.txt" in done.stdout
+    assert "advisory: 1 listed entr(y/ies) name no machine" in done.stdout
+    assert "notes.txt" not in done.stdout, done.stdout
 
 
 def test_check_stale_fails_on_a_clean_listed_file(tmp_path: Path) -> None:
@@ -338,11 +339,12 @@ def test_a_prefix_whose_files_are_clean_is_advisory_then_stale(
     repo = _repo(tmp_path, {"lock/data/dttl/MANIFEST-a": "no machine here\n"})
     advisory = _run(repo, env, PREFIX + "\n")
     assert advisory.returncode == 0, advisory.stdout + advisory.stderr
-    assert "stale entry (clean now): lock/data/dttl/MANIFEST-*" in (
-        advisory.stdout
-    )
+    assert "advisory: 1 listed entr(y/ies)" in advisory.stdout
     strict = _run(repo, env, PREFIX + "\n", "--check-stale")
     assert strict.returncode == 1, strict.stdout + strict.stderr
+    assert "stale entry (clean now): lock/data/dttl/MANIFEST-*" in (
+        strict.stdout
+    )
 
 
 def test_a_prefix_matching_no_tracked_file_is_stale(tmp_path: Path) -> None:
@@ -353,3 +355,21 @@ def test_a_prefix_matching_no_tracked_file_is_stale(tmp_path: Path) -> None:
     done = _run(repo, env, PREFIX + "\n")
     assert done.returncode == 1, done.stdout + done.stderr
     assert "stale entry (matches no tracked file)" in done.stdout
+
+
+def test_many_clean_entries_are_one_line(tmp_path: Path) -> None:
+    """A machine that knows fewer names than the list was taken from sees
+    most entries clean: the default run says so once, with the count, not
+    once per entry (#3776's third comment: 249 lines on every lint run)."""
+    env = _env(tmp_path, SSH)
+    files = {f"n{i}.txt": "no machine here\n" for i in range(5)}
+    repo = _repo(tmp_path, files)
+    done = _run(repo, env, "".join(f"{f}\n" for f in files))
+    assert done.returncode == 0, done.stdout + done.stderr
+    lines = [
+        ln
+        for ln in done.stdout.splitlines()
+        if ln.startswith("check_tracked_hostnames: advisory:")
+    ]
+    assert len(lines) == 1, done.stdout
+    assert "5 listed entr(y/ies)" in lines[0]

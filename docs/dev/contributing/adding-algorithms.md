@@ -125,6 +125,13 @@ ______________________________________________________________________
     gate is one seeded case a few milliseconds long asserting the threshold
     still holds.
 
+    A count from a seeded case is asserted exactly only when it depends on
+    the inputs alone, as a recorded corpus's does
+    ([#3838](https://github.com/doppler-dsp/doppler/issues/3838)); one that
+    passes through float arithmetic can move with the architecture
+    ([#3847](https://github.com/doppler-dsp/doppler/issues/3847)) and is
+    asserted against an interval.
+
     Phases 7 and 8 name the two homes that keep this true —
     `make validate-c` and `make characterize` are run **on purpose**, by a
     person, never by a job — and the `--check` subset is what CI sees.

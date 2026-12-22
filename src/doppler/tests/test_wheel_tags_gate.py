@@ -30,9 +30,6 @@ from doppler.tests._repo import nested_make_env, repo_root
 if TYPE_CHECKING:
     from pathlib import Path
 
-if TYPE_CHECKING:
-    from pathlib import Path
-
 SCRIPT = repo_root(__file__) / "scripts" / "check_wheel_tags.py"
 
 # Verbatim from the v0.61.0 PyPI listing.
@@ -411,8 +408,118 @@ def test_a_bundled_library_is_not_a_module(tmp_path: Path) -> None:
     assert "1 module(s)" in r.stdout
 
 
+def test_a_whole_release_given_as_files_passes(tmp_path: Path) -> None:
+    """As release.yml asks: paths in dist/, opened, and held to the set."""
+    paths = []
+    for name in _release():
+        py, _, platform = name.removesuffix(".whl").split("-")[2:]
+        end = {
+            "manylinux_2_28_x86_64": f"cpython-{py[2:]}-x86_64-linux-gnu.so",
+            "manylinux_2_28_aarch64": f"cpython-{py[2:]}-aarch64-linux-gnu.so",
+            "macosx_11_0_arm64": f"cpython-{py[2:]}-darwin.so",
+            "win_amd64": f"{py}-win_amd64.pyd",
+        }[platform.split(".")[-1]]
+        path = tmp_path / "dist" / name
+        path.parent.mkdir(exist_ok=True)
+        with zipfile.ZipFile(path, "w") as z:
+            z.writestr(f"doppler/x.{end}", "")
+        paths.append(str(path))
+    r = _gate("--expect", "1.2.3", *paths)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert r.stdout.count("1 module(s)") == len(paths)
+    assert f"all {len(paths)} expected wheels" in r.stdout
+    r = _gate("--expect", "1.2.3", *paths[1:])
+    assert r.returncode == 1, r.stdout
+    assert r.stdout.count("missing: ") == 1
+    assert "not in the set" not in r.stdout
+
+
+def test_a_free_threaded_wheel_is_named_as_one(tmp_path: Path) -> None:
+    path = tmp_path / "doppler_dsp-1.0-cp313-cp313t-win_amd64.whl"
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("doppler/x.cp313-win_amd64.pyd", "")
+        z.writestr("doppler/x.cp312-win_amd64.pyd", "")
+    r = _gate(str(path))
+    assert r.returncode == 1, r.stdout
+    assert "cp313-cp313t-win_amd64\n" in r.stdout
+
+
+def _bare(
+    tmp: Path, build: str, *args: str
+) -> subprocess.CompletedProcess[str]:
+    """``make check-wheel-tags`` without WHEELS; ``build`` is the build."""
+    script = tmp / "build.py"
+    script.write_text(
+        "import pathlib, sys, zipfile\n"
+        "out = pathlib.Path(sys.argv[sys.argv.index('--out-dir') + 1])\n"
+        "def wheel(suffix):\n"
+        "    name = 'd-1.0-cp313-cp313-linux_x86_64.whl'\n"
+        "    with zipfile.ZipFile(out / name, 'w') as z:\n"
+        "        z.writestr('d/x' + suffix, '')\n" + build,
+        encoding="utf-8",
+    )
+    py = sys.executable.replace(os.sep, "/")
+    return subprocess.run(
+        [
+            "make",
+            "check-wheel-tags",
+            f"WHEEL_CMD={py} {script.as_posix()}",
+            f"WHEEL_TAGS={py} {SCRIPT.as_posix()}",
+            f"WHEEL_TAGS_DIR={(tmp / 'out').as_posix()}",
+            *args,
+        ],
+        cwd=repo_root(__file__),
+        env=nested_make_env(),
+        capture_output=True,
+        text=True,
+    )
+
+
+OWN = "wheel('.cpython-313-x86_64-linux-gnu.so')\n"
+
+
+def test_the_bare_check_judges_only_the_wheel_it_built(tmp_path: Path) -> None:
+    """The second run does not see the first one's wheel."""
+    bad = _bare(tmp_path, "wheel('.cpython-312-x86_64-linux-gnu.so')\n")
+    assert bad.returncode != 0
+    assert "1 of 1 extension module(s) not cp313" in bad.stdout
+    r = _bare(tmp_path, OWN)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "1 wheel(s): 1 installable" in r.stdout
+
+
+def test_a_failed_repair_still_leaves_a_wheel_to_judge(tmp_path: Path) -> None:
+    r = _bare(tmp_path, OWN + "sys.exit(2)\n")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "judging it unrepaired" in r.stdout
+    foreign = "wheel('.cpython-312-x86_64-linux-gnu.so')\nsys.exit(2)\n"
+    r = _bare(tmp_path, foreign)
+    assert r.returncode != 0
+    assert "1 of 1 extension module(s) not cp313" in r.stdout
+
+
+def test_a_build_that_leaves_no_wheel_is_red(tmp_path: Path) -> None:
+    r = _bare(tmp_path, "sys.exit(2)\n")
+    assert r.returncode != 0
+    assert "the build left no wheel" in r.stdout
+
+
+def test_an_empty_list_of_wheels_is_red(tmp_path: Path) -> None:
+    """``WHEELS="$(ls dist/*.whl)"`` where the build uploaded nothing."""
+    r = _bare(tmp_path, OWN, "WHEELS=")
+    assert r.returncode != 0
+    assert "nothing was checked" in r.stdout
+
+
+def test_a_version_without_wheels_is_refused(tmp_path: Path) -> None:
+    """One built wheel is never the whole set."""
+    r = _bare(tmp_path, OWN, "VERSION=1.0")
+    assert r.returncode != 0
+    assert "needs the whole set" in r.stdout
+
+
 def _just_build(
-    tmp: Path, suffix: str
+    tmp: Path, suffix: str, *more: str
 ) -> tuple[subprocess.CompletedProcess[str], Path, Path]:
     """``make just-build`` on a tree of two Pythons' modules, unbuilt.
 
@@ -426,6 +533,7 @@ def _just_build(
         "a/x.cp313-win_arm64.pyd",
         "a/x.cp311-win_arm64.pyd",
         "a/x.cpython-312-darwin.so",
+        *more,
     ):
         (src / name).write_text("", encoding="utf-8")
     r = subprocess.run(
@@ -466,3 +574,16 @@ def test_staging_without_a_suffix_stops(tmp_path: Path) -> None:
     r, _, _ = _just_build(tmp_path, "")
     assert r.returncode != 0
     assert "JUST_BUILDIT_EXT_SUFFIX is not set" in r.stdout
+
+
+@pytest.mark.parametrize(
+    "odd", ["a/x.abi3.so", "a/x.so", "libfoo.so", "a/x.pyd"]
+)
+def test_a_library_of_no_python_stops_the_build(
+    tmp_path: Path, odd: str
+) -> None:
+    """Dropping it silently would ship a wheel without what it needs."""
+    r, _, _ = _just_build(tmp_path, ".cp313-win_arm64.pyd", odd)
+    assert r.returncode != 0
+    assert "not an extension module of any one Python" in r.stdout
+    assert odd in r.stdout

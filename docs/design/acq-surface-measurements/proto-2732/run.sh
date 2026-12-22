@@ -13,7 +13,12 @@ for p in shared_slow ramp_grid; do
     -I"$root/native/inc" "$here/$p.c" "$root/build/libdoppler.a" \
     -lm -lpthread -o "$out/$p"
 done
-echo "# $(date -u '+%Y-%m-%d %H:%M UTC') $(hostname) $(git -C "$root" rev-parse --short HEAD) $(cc --version | sed -n 1p)"
+# The machine by its CPU model, as the record stamps name it
+# (bench_levels.cpu_model), never its hostname: this output is tracked
+# (#3776). Not $cpu, which is the core the runs are pinned to.
+model=$(python3 -c 'import sys; sys.path.insert(0, sys.argv[1])
+from bench_levels import cpu_model; print(cpu_model())' "$root/scripts")
+echo "# $(date -u '+%Y-%m-%d %H:%M UTC') $model $(git -C "$root" rev-parse --short HEAD) $(cc --version | sed -n 1p)"
 echo "# load before: $(cat /proc/loadavg)"
 echo "## timing: no carrier (N L D I W reps)"
 for g in "2046 2048 150 2 21" "2046 2048 60 2 53" "2046 2048 150 2 3" \

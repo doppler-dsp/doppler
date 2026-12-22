@@ -287,6 +287,110 @@ def check(
     return 0
 
 
+#: Code that reads this machine's hostname, by the kind of file it is in.
+#: A tracked file is never given a hostname (#3858): a validator that stamps
+#: its sweep with one publishes the name, and the leg above cannot see it
+#: when the name is one only the sweep machine knows, or one since retired.
+#: So the read itself is refused, on every machine, CI included. A call is
+#: matched, not a mention: C's ``gethostname`` needs an argument, so a comment
+#: saying why it is not used passes.
+HOSTNAME_READS: dict[tuple[str, ...], re.Pattern[str]] = {
+    (".py",): re.compile(
+        r"\bplatform\.node\(\)|\bsocket\.gethostname\(\)|\.nodename\b"
+        r"|\bplatform\.uname\(\)\.node\b|(?<![.\w])gethostname\(\)"
+    ),
+    (".c", ".h", ".cpp", ".hpp"): re.compile(
+        r"\bgethostname\s*\(\s*[A-Za-z_&]|\bGetComputerName[AW]?\s*\("
+        r"|\buname\s*\(\s*&"
+    ),
+    (".sh", ".bash", ".mk", "Makefile"): re.compile(
+        r"\$\(\s*hostname\b|`hostname\b|\buname\s+-[a-z]*n|\bhostnamectl\b"
+        r"|\$\{?HOSTNAME\b|\$\(shell\s+hostname\b"
+    ),
+    (".ps1",): re.compile(
+        r"\$env:COMPUTERNAME\b|\[Environment\]::MachineName"
+    ),
+}
+
+#: The tracked files allowed to read it, each with the reason it writes no
+#: hostname into a tracked file. Shrink-only like the exempt list: an entry
+#: whose file no longer reads one, or is not tracked, is a failure.
+HOSTNAME_READS_ALLOWED: dict[str, str] = {
+    "scripts/bench_report.py": (
+        "machine_names() starts the deny set from this host's own name"
+    ),
+    "native/benchmarks/jm_bench.h": (
+        "just-makeit's harness puts the node in a raw benchmark snapshot; "
+        "bench_report.publishable() strips it before a set is published"
+    ),
+    "examples/downstream-jm/native/benchmarks/jm_bench.h": (
+        "the same harness, vendored into the example; its output is not "
+        "tracked"
+    ),
+    "src/doppler/tests/test_commit_hostnames_gate.py": (
+        "reads it to test the commit leg; writes nothing tracked"
+    ),
+    "src/doppler/tests/test_tracked_hostnames_gate.py": (
+        "reads it to test the file leg; writes nothing tracked"
+    ),
+}
+
+
+def _reads_kind(path: str) -> re.Pattern[str] | None:
+    """The pattern for *path*'s kind of file, or ``None`` to skip it."""
+    name = path.rsplit("/", 1)[-1]
+    for kinds, pattern in HOSTNAME_READS.items():
+        if name in kinds or name.endswith(tuple(k for k in kinds if "." in k)):
+            return pattern
+    return None
+
+
+def hostname_reads(
+    repo: pathlib.Path,
+    tracked: list[str],
+    allowed: dict[str, str] | None = None,
+) -> list[str]:
+    r"""Every problem with tracked code that reads the hostname.
+
+    A read in a file not in *allowed* (default
+    :data:`HOSTNAME_READS_ALLOWED`) is one problem per line, ``path:line``;
+    an allowed file that no longer reads it, or is not tracked, is a stale
+    allowance. Needs no machine names, so it runs the same everywhere.
+
+    >>> import tempfile
+    >>> d = pathlib.Path(tempfile.mkdtemp())
+    >>> _ = (d / "a.sh").write_text("echo $(host" + "name)\n")
+    >>> _ = (d / "b.c").write_text("/* gethost" + "name() is POSIX */\n")
+    >>> hostname_reads(d, ["a.sh", "b.c"], allowed={})
+    ['reads the hostname: a.sh:1']
+    """
+    allowed = HOSTNAME_READS_ALLOWED if allowed is None else allowed
+    problems: list[str] = []
+    reading: set[str] = set()
+    for path in tracked:
+        pattern = _reads_kind(path)
+        if pattern is None:
+            continue
+        try:
+            text = (repo / path).read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        for n, line in enumerate(text.splitlines(), 1):
+            if pattern.search(line):
+                reading.add(path)
+                if path not in allowed:
+                    problems.append(f"reads the hostname: {path}:{n}")
+    tracked_set = set(tracked)
+    for path in sorted(allowed):
+        if path not in tracked_set:
+            problems.append(f"stale allowance (not tracked): {path}")
+        elif path not in reading:
+            problems.append(
+                f"stale allowance (no longer reads the hostname): {path}"
+            )
+    return problems
+
+
 def main(argv: list[str] | None = None) -> int:
     """Parse the arguments and run the leg on the checkout."""
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -316,7 +420,36 @@ def main(argv: list[str] | None = None) -> int:
     )
     a = ap.parse_args(argv)
     names = br.machine_names(repo=a.repo, tailscale_cmd=a.tailscale_cmd)
-    return check(a.repo, a.exempt, names, check_stale=a.check_stale)
+    rc = check(a.repo, a.exempt, names, check_stale=a.check_stale)
+    # This file holds the patterns as text, so it is not scanned by them.
+    try:
+        own = pathlib.Path(__file__).resolve().relative_to(a.repo.resolve())
+    except ValueError:
+        own = None
+    # The allowances name this repository's files, so they apply to it
+    # alone; another checkout (a test's) is held to none.
+    home = a.repo.resolve() == HERE.parent.resolve()
+    reads = hostname_reads(
+        a.repo,
+        [
+            p
+            for p in tracked_files(a.repo)
+            if own is None or p != own.as_posix()
+        ],
+        allowed=None if home else {},
+    )
+    for line in reads:
+        print(f"check_tracked_hostnames: {line}")
+    if reads:
+        print(
+            f"check_tracked_hostnames: {len(reads)} hostname read(s); "
+            "describe the machine by bench_levels.cpu_model() instead, or "
+            "list the "
+            "reader in HOSTNAME_READS_ALLOWED with why it writes no tracked "
+            "file"
+        )
+        return max(rc, 1)
+    return rc
 
 
 if __name__ == "__main__":

@@ -500,6 +500,7 @@ def _compile(
     names = [*CHANGED, "PATH", "VCPKG_ROOT", "CC", "CMAKE_GENERATOR"]
     names.append("UV_PYTHON_ARCH")
     show = " ".join(f'"{n}=$${n}"' for n in names)
+    show += ' "C_PLATFORM=$(C_PLATFORM)"'
     probe = tmp_path / "probe.mk"
     probe.write_text(
         f"ask clean: ; @printf '%s\\n' {show}\n", encoding="utf-8"
@@ -511,6 +512,7 @@ def _compile(
         "CMAKE_GENERATOR",
         "MSVC_ARCH",
         "UV_PYTHON_ARCH",
+        "C_PLATFORM",
     )
     base["VCPKG_ROOT"] = "/mine"
     # Not uv's: told x86_64 for Windows, it fetches a Python that an ARM box
@@ -670,6 +672,30 @@ def test_uvs_python_is_of_the_architecture_that_is_built(
     ):
         r, _ = _compile(tmp_path, **env)
         assert _seen(r)["UV_PYTHON_ARCH"] == arch, env
+
+
+@simulated
+def test_the_c_archive_is_named_for_the_architecture_that_is_built(
+    tmp_path: Path,
+) -> None:
+    """Failing case: ``uname -m`` named it, and on Windows on Arm that is
+    the shell's architecture, whatever was compiled (#3820)."""
+    here = os.uname()
+    system = here.sysname.lower().replace("darwin", "macos")
+    for env, name in (
+        ({}, "windows-x86_64"),
+        ({"MSVC_ARCH": "arm64"}, "windows-arm64"),
+        ({"MSVC_ARCH": "x64_arm64"}, "windows-arm64"),
+        ({"MSVC_ARCH": "x86"}, "windows-x86"),
+        ({"VSCMD_ARG_TGT_ARCH": "arm64"}, "windows-arm64"),
+        (
+            {"VSCMD_ARG_TGT_ARCH": "x64", "MSVC_ARCH": "arm64"},
+            "windows-x86_64",
+        ),
+        ({"OS": ""}, f"{system}-{here.machine}"),
+    ):
+        r, _ = _compile(tmp_path, **env)
+        assert _seen(r)["C_PLATFORM"] == name, env
 
 
 @simulated

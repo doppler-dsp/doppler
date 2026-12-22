@@ -99,9 +99,25 @@ uv into your cache the first time, uses that one, and leaves yours as it is.
 
 On Windows on Arm the build is x64 as well, and so is the Python that `make`
 asks uv for; both run emulated. That is a choice: x64 is the only
-architecture doppler builds, tests and publishes for Windows. `MSVC_ARCH`
-sets it (`make pyext MSVC_ARCH=arm64`), but a native arm64 build is untested,
-and the development tools do not all have arm64 wheels.
+architecture doppler tests in CI and publishes for Windows. A native build
+needs the ARM64 libraries as well, about 400 MB to download, so install them
+after the `dev` group:
+
+```powershell
+jrx install-deps -Group dev-arm64
+```
+
+Then set `MSVC_ARCH` on every command:
+
+```powershell
+make test MSVC_ARCH=arm64
+make pyext MSVC_ARCH=arm64
+make test-python MSVC_ARCH=arm64
+```
+
+No CI job runs that build, and `make lint-clang-tidy` is not available in it,
+because clang-tidy publishes no arm64 Windows wheel. The two architectures
+share `build/`, so remove it when you change from one to the other.
 
 Without `make`, use CMake from a *Developer PowerShell for VS* (x64), which
 puts the SDK and the linker on the path:

@@ -212,7 +212,10 @@ dev = [
     # is not even installed on some dev boxes, which makes it a gate that
     # cannot run rather than one that passes.
     "clang-format==22.1.8",
-    "clang-tidy==22.1.8",
+    # No release of clang-tidy publishes a win_arm64 wheel (checked to 23.1.8),
+    # so a native Windows ARM64 dev install leaves it out and
+    # `make lint-clang-tidy` says it is unavailable there (#3820).
+    "clang-tidy==22.1.8; sys_platform != 'win32' or platform_machine != 'ARM64'",
     "ruff==0.15.21",
     "mdformat==1.0.0; python_version >= '3.10'",
     # coverage-gate's patch-coverage verdict (#2371). It ran as an unpinned

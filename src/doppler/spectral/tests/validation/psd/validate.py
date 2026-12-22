@@ -29,6 +29,7 @@ from pathlib import Path
 import numpy as np
 
 from doppler.spectral import PSD
+from doppler.tests._repo import header_root
 from doppler.tests._validation_common import Report, cli, p2db_pin_db
 
 HERE = Path(__file__).resolve().parent
@@ -170,14 +171,7 @@ def _obw_bound(nn: int, frac: float, k_frames: int, z: float = 5.0):
 
 def _header_entry_points() -> int:
     """The public `dp_psd_*` functions `psd_core.h` declares, counted."""
-    head = (
-        Path(__file__).resolve().parents[6]
-        / "native"
-        / "inc"
-        / "doppler"
-        / "psd"
-        / "psd_core.h"
-    )
+    head = header_root(__file__) / "psd" / "psd_core.h"
     decl = re.compile(r"^[a-z][\w ]*\*?\s*dp_psd_\w+\s*\(", re.M)
     return len(decl.findall(head.read_text(encoding="utf-8")))
 

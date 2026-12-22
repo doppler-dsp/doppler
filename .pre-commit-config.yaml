@@ -498,6 +498,13 @@ repos:
         language: system
         pass_filenames: false
 
+      # The repo root is walked up to, never counted to (#2711).
+      - id: repo-root
+        name: the package finds the repo root with repo_root()
+        entry: make -s lint-repo-root
+        language: system
+        pass_filenames: false
+
       # Every branch of an if() registers the same test names (#3821).
       - id: test-registration
         name: a conditional test is registered in every branch

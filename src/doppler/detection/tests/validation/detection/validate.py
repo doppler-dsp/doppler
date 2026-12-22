@@ -48,6 +48,7 @@ from doppler.detection import (
     det_verify_delay,
     marcum_q,
 )
+from doppler.tests._repo import repo_root
 from doppler.tests._validation_common import Report, cli
 
 HERE = Path(__file__).resolve().parent
@@ -1828,7 +1829,10 @@ def _sizer_figure(
 
 
 DESIGN_PAGE = (
-    HERE.parents[5] / "docs" / "design" / "async-dsss-receiver-measurements.md"
+    repo_root(__file__)
+    / "docs"
+    / "design"
+    / "async-dsss-receiver-measurements.md"
 )
 
 

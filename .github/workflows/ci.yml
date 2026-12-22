@@ -178,6 +178,12 @@ jobs:
     - name: Vendored nats.c keeps its options after a compiler change
       run: make nats-vendor-fresh-check NATS_REQUIRE_PREMISE=1
 
+    # nats.c's WIN32 branch adds /W4 and only its UNIX branch turns
+    # -Wunused-function off (#3906). This configures it for Windows under
+    # clang's cl driver and requires doppler's flag AFTER that /W4.
+    - name: Vendored nats.c gets -Wno-unused-function after its /W4
+      run: make nats-vendor-flags-check
+
     - name: Test
       run: make test
 
@@ -432,6 +438,12 @@ jobs:
 
     - name: No compiler-rt complex helpers in the objects
       run: make complex-helpers-check
+
+    # The same check on the commands this Windows build really ran (#3906).
+    - name: Vendored nats.c compiled with -Wunused-function off
+      run: >-
+        make nats-vendor-flags-check
+        NATS_FLAGS_DB=build/libnats-vendor/compile_commands.json
 
     - name: C suite
       run: make test

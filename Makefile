@@ -1684,7 +1684,7 @@ endef
 # docs-check's invariants WITHOUT the site build, so pre-commit can run them.
 #
 # Most of docs-check is zensical building the site. The checks above were 13
-# and 1.6 s together when this target was added; on 2026-12-21 they were 32
+# and 1.6 s together when this target was added; on 2026-12-21 they were 33
 # and 25 s on 18 cores (`time make -s docs-invariants`), check_doc_sections
 # 1.7 s of it. Still run on every commit, which matters because one of them
 # -- check_docstring_coverage --check -- is what caught a new class arriving
@@ -2506,6 +2506,15 @@ CI_INERT_RE = ^(CHANGELOG\.md|changelog\.d/.+|docs/assets/[^/]+\.png|benchmarks/
 CI_DOCS_RE = ^(docs/|benchmarks/published/|benchmarks/[^/]*\.toml$$|benchmarks/\.labels-exempt$$|mkdocs[^/]*\.yml$$|CHANGELOG\.md$$|changelog\.d/|README\.md$$|CONTRIBUTING\.md$$)
 
 include standard.mk
+
+# standard.mk exports DOCS_CHECK_PRE_CMDS to every recipe, and the list is
+# 1.8 KB: on the Windows leg everything make exports comes out of the
+# argument space xargs needs (test_make_env_budget.py). Only two recipes
+# read it from their environment, docs-check (standard.mk) and
+# docs-invariants (above), so it is exported to those two and kept out of
+# every other (#3276: the list's one added line tipped the budget).
+unexport DOCS_CHECK_PRE_CMDS
+docs-check docs-invariants: export DOCS_CHECK_PRE_CMDS := $(DOCS_CHECK_PRE_CMDS)
 
 # ── Everything below is genuinely doppler's own ──────────────────────────────
 

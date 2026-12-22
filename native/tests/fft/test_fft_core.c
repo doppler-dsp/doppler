@@ -1400,6 +1400,95 @@ thr_shares (const dp_fft_state_t *f, size_t count)
 THR_SAME (cf32, float _Complex)
 THR_SAME (cf64, double _Complex)
 
+/* The workers that ran a CF64 batch one sequence at a time, seen by what
+ * they wrote and not by how it rounds: Clang 21 on x86-64 gave a sequence the
+ * same bytes on both paths at 63 of 71 lengths measured, 4 to 4096, so a
+ * comparison of outputs cannot be relied on to tell them apart.  The lanes
+ * transform in the engine's own gather buffer; whole contiguous sequences
+ * one at a time go from in to out and leave it alone.  So each engine's
+ * buffer is marked, the batch is run, and a mark still there is a worker
+ * without the lanes.  A first batch has to have made the buffers. */
+static int
+thr_scalar_workers (dp_fft_state_t *f, const double _Complex *x, size_t count,
+                    double _Complex *out)
+{
+  const double mark = 0x1p1000;
+  for (int t = 0; t < f->threads; t++)
+    ((double *)(t ? f->sub[t - 1] : f)->many_in)[0] = mark;
+  DP_CHECK (thr_call_cf64 (f, x, count, 2, NULL, out) == count * f->n);
+  DP_CHECK_MSG (f->last_shares == (size_t)f->threads, "every worker ran");
+  int scalar = 0;
+  for (int t = 0; t < f->threads; t++)
+    scalar += ((double *)(t ? f->sub[t - 1] : f)->many_in)[0] == mark;
+  return scalar;
+}
+
+/* Every worker of a CF64 batch takes the lanes.  The control takes them from
+ * one worker at a time, which needs no refused allocation and so runs on
+ * every build, and that one is counted.  With none left the batch is each
+ * sequence alone, byte for byte: what a refused instance gives. */
+static int
+test_many_threads_lanes_cf64 (void)
+{
+  if (!DP_EXPECT_LANES)
+    {
+      printf ("test_many_threads_lanes_cf64: skipped (no lanes on this "
+              "build)\n");
+      return 0;
+    }
+  static const size_t ns[]       = { 40, 64, 90 };
+  static const int    nthreads[] = { 1, 2, 3, 7 };
+  enum
+  {
+    C = 64
+  };
+  double _Complex *x   = malloc (sizeof *x * 90 * C);
+  double _Complex *y   = malloc (sizeof *y * 90 * C);
+  double _Complex *one = malloc (sizeof *one * 90 * C);
+  DP_REQUIRE (x && y && one);
+  uint32_t st = 0x3896u;
+  for (size_t i = 0; i < 90 * C; i++)
+    x[i] = (double _Complex)dp_cgauss (&st);
+  int runs = 0;
+  for (size_t ni = 0; ni < sizeof ns / sizeof *ns; ni++)
+    for (size_t ti = 0; ti < sizeof nthreads / sizeof *nthreads; ti++)
+      {
+        const size_t n = ns[ni];
+        const int    T = nthreads[ti];
+        for (int lose = 0; lose < T; lose++)
+          {
+            dp_fft_state_t *f = dp_fft_create (n, -1, T);
+            DP_REQUIRE (f != NULL && f->threads == T);
+            DP_CHECK (thr_call_cf64 (f, x, C, 2, NULL, y) == C * n);
+            DP_CHECK_MSG (thr_scalar_workers (f, x, C, y) == 0,
+                          "every worker of a CF64 batch runs in lanes");
+            dp_fft_state_t *e = lose ? f->sub[lose - 1] : f;
+            dp_pocketfft_drop_lanes_cf64 (e->plan_f64);
+            DP_CHECK_MSG (thr_scalar_workers (f, x, C, y) == 1,
+                          "control: a CF64 worker on the scalar path is seen");
+            dp_pocketfft_drop_lanes_cf64 (f->plan_f64);
+            for (int t = 1; t < T; t++)
+              dp_pocketfft_drop_lanes_cf64 (f->sub[t - 1]->plan_f64);
+            DP_CHECK_MSG (thr_scalar_workers (f, x, C, y) == T,
+                          "control: and so is every one");
+            for (size_t k = 0; k < C; k++)
+              DP_CHECK (dp_fft_execute_cf64 (f, x + k * n, n, one + k * n, n)
+                        == n);
+            DP_CHECK_MSG (memcmp (y, one, sizeof *y * C * n) == 0,
+                          "with no lanes a batch is each sequence alone");
+            dp_fft_destroy (f);
+            runs++;
+          }
+      }
+  printf ("  CF64 workers seen by path: %d instances, one worker's lanes "
+          "taken in each\n",
+          runs);
+  free (x);
+  free (y);
+  free (one);
+  return 0;
+}
+
 static int
 test_many_threads (void)
 {
@@ -1435,7 +1524,9 @@ test_many_threads (void)
      on the other path.  Sequence 0 of a group of four through the lanes
      and the same sequence alone (one at a time) differ in their last
      bits at a lane length, so a share boundary inside a group would turn
-     the comparison red. */
+     the comparison red.  CF64 has no such control here, since its two
+     paths can round alike: test_many_threads_lanes_cf64() looks at the path
+     itself. */
   if (DP_EXPECT_LANES)
     {
       dp_fft_state_t *f = dp_fft_create (90, -1, 1);
@@ -1444,20 +1535,6 @@ test_many_threads (void)
       DP_REQUIRE (thr_call_cf32 (f, x32, 1, 0, NULL, b32) == 90);
       DP_CHECK_MSG (memcmp (a32, b32, 90 * sizeof *a32) != 0,
                     "control: the lanes and one at a time differ in bits");
-      dp_fft_destroy (f);
-      /* CF64: a worker without the lanes would give these bytes.  At 40,
-         where they differ on both architectures: at 90 x86-64 rounds the
-         two alike. */
-      f = dp_fft_create (40, -1, 1);
-      DP_REQUIRE (f != NULL);
-      DP_REQUIRE (dp_fft_execute_many_cf64 (f, x64, 40, 4, 1, 40, NULL, a64, 1,
-                                            40, 4 * 40)
-                  == 4 * 40);
-      for (size_t k = 0; k < 4; k++)
-        DP_REQUIRE (dp_fft_execute_cf64 (f, x64 + k * 40, 40, b64 + k * 40, 40)
-                    == 40);
-      DP_CHECK_MSG (memcmp (a64, b64, 4 * 40 * sizeof *a64) != 0,
-                    "control: a CF64 worker on the scalar path is seen");
       dp_fft_destroy (f);
     }
 
@@ -1688,7 +1765,8 @@ test_many_threads_degrade (void)
   /* The CF64 lanes come with the first CF64 batch, so a refusal lands
      there: every engine has them or none does, whichever was refused, and
      the split batch still gives the bytes of four sequences a call.  N64 is
-     a length whose two paths differ on both architectures. */
+     a length whose two paths differ under GCC on both architectures; Clang
+     on x86-64 rounds them alike, and there the counts below are the check. */
   enum
   {
     N64 = 40
@@ -2128,6 +2206,7 @@ main (void)
   DP_CHECK (test_many_width_cf64 () == 0);
   DP_CHECK (test_no_alloc_per_transform () == 0);
   DP_CHECK (test_many_threads () == 0);
+  DP_CHECK (test_many_threads_lanes_cf64 () == 0);
   DP_CHECK (test_many_threads_degrade () == 0);
   DP_CHECK (test_many_split_decision () == 0);
 

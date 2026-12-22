@@ -11,7 +11,7 @@ name in a public repository, so the stamp has two rules, both checked here:
 
 Each test has a failing case: the refusal test feeds a stamp that has the
 field, and the writer test would see the field if ``run_stamp`` wrote it
-(sabotage: restoring ``platform.node()`` turns it red).
+(sabotage: restoring the platform's node name turns it red).
 """
 
 from __future__ import annotations

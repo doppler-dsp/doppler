@@ -65,6 +65,29 @@ def test_the_tree_is_clean() -> None:
         ),
         ("R = Path(__file__).parents[-1]\n", "1: Path("),
         (
+            "D = os.path.dirname(__file__)\n"
+            "R = os.path.join(D, '..', '..', '..', 'docs')\n",
+            "2: os.path.join",
+        ),
+        ("H = Path(__file__).parent\nD = H / '../../../docs'\n", "2: H / "),
+        (
+            "H = Path(__file__).parent\n"
+            "D = H.joinpath('..', '..', '..', 'native')\n",
+            "2: H.joinpath",
+        ),
+        (
+            "H = Path(__file__).parent\n"
+            "D = Path(H, '..', '..', '..', 'native')\n",
+            "2: Path(H",
+        ),
+        (
+            "D = os.path.dirname(__file__)\n"
+            "R = os.path.join(D, os.pardir, os.pardir, "
+            "os.pardir, 'docs')\n",
+            "2: os.path.join",
+        ),
+        ("R = Path(__file__).with_name('a').parents[3]\n", "1: Path("),
+        (
             "from pathlib import Path as P\nR = P(__file__).parents[3]\n",
             "2: P(",
         ),
@@ -80,6 +103,12 @@ def test_the_tree_is_clean() -> None:
         "os-join",
         "os-dirname",
         "negative",
+        "os-join-and-down",
+        "dotdot-and-down",
+        "joinpath-and-down",
+        "path-and-down",
+        "pardir",
+        "with-name",
         "imported-as",
     ],
 )
@@ -98,12 +127,22 @@ def test_a_count_out_of_the_package(
         "PKG = Path(__file__).resolve().parents[1]\n",
         "SRC = Path(__file__).parent.parent.parent\n",
         "F = Path(__file__).parent / 'a' / 'b'\nU = F.parents[2]\n",
+        "D = Path(__file__).parent / '../../x.py'\n",
         "S = repo_root(__file__) / 'scripts' / 'x.py'\nR = S.parents[1]\n",
         "import m\nR = Path(m.__file__).parents[9]\n",
         "for p in Path(__file__).parents:\n    print(p)\n",
         "# Path(__file__).parents[3]\nX = __file__\n",
     ],
-    ids=["package", "holder", "down-up", "helper", "other", "walk", "prose"],
+    ids=[
+        "package",
+        "holder",
+        "down-up",
+        "up-down",
+        "helper",
+        "other",
+        "walk",
+        "prose",
+    ],
 )
 def test_what_is_right_in_both_trees_passes(tmp_path: Path, body: str) -> None:
     r = _gate(_tree(tmp_path, body))

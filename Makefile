@@ -110,8 +110,9 @@ endif
 # MSVC_ARCH is vcvarsall's argument, and the one knob for the architecture:
 # the Python the extensions are built for and loaded by follows it. x64
 # everywhere, Windows on Arm included, where it runs emulated: x64 is what the
-# Windows jobs build, test and publish. A native arm64 build is untested, and
-# uv.lock has no arm64 Windows wheel for clang-tidy.
+# Windows jobs build, test and publish. arm64 is the native build: it needs
+# the ARM64 libraries of bootstrap.toml's [dev-arm64.winget], no CI job runs it,
+# and lint-clang-tidy is not available under it (#3820).
 MSVC_ARCH   ?= x64
 MSVC_ENV_SH ?= scripts/msvc-env.sh
 _MSVC_ERROR :=
@@ -735,6 +736,17 @@ LINT_clang-format = @hand=$$($(HAND_EXT_C)) || exit $$?; \
 TIDY_FILES = git ls-files 'native/src/*.c' | grep -Ev '_ext(_[A-Za-z0-9_]+)?\.c$$'
 
 LINT_clang-tidy   = @$(TIDY_FILES) | xargs -r $(CLANG_TIDY) -p $(BUILD_DIR) --quiet
+# clang-tidy has no Windows ARM64 wheel in any release, so pyproject.toml's
+# dev group leaves it out there (#3820) and this lint is unavailable on a
+# native arm64 Windows build. It says so and fails, rather than reporting no
+# findings from a tool that never ran; MSVC_ARCH=x64 runs it emulated.
+# The backslash keeps make from reading the rest of the line as a comment
+# (test_lint_clang_tidy_arm64.py).
+ifeq ($(OS)_$(UV_PYTHON_ARCH),Windows_NT_aarch64)
+LINT_clang-tidy   = @echo "lint-clang-tidy: not available on Windows ARM64:" \
+    "clang-tidy publishes no win_arm64 wheel (\#3820). Run it with" \
+    "MSVC_ARCH=x64, or on another platform."; exit 1
+endif
 
 # FIRST in LINT_TOOLS, and that ordering is the point rather than a
 # preference: mdformat NORMALISES a conflict marker instead of refusing it, so

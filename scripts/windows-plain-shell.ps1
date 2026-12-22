@@ -55,8 +55,12 @@
     Path, Compiler or Venv, as above.
 
 .NOTES
-    Exit status: 0 when every check holds, 1 when one does not, with a
-    GitHub ::error:: line naming it.
+    A check that does not hold prints a GitHub ::error:: line naming it and
+    THROWS, in every phase, which ends the caller's step however the script
+    was started. `exit` would not: in a dot-sourced script it leaves only
+    that script, and the step goes on and can pass (#3917). Compiler and
+    Venv exit 0 when every check holds.
+    src/doppler/tests/test_windows_plain_shell.py trips each Path guard.
 #>
 [CmdletBinding()]
 param(
@@ -65,7 +69,7 @@ param(
 
 function Stop-Plain([string]$Why) {
     Write-Output "::error::$Why"
-    exit 1
+    throw "windows-plain-shell: $Why"
 }
 
 if ($Phase -eq 'Path') {
@@ -173,6 +177,6 @@ if ($Phase -eq 'Venv') {
         Stop-Plain "make's venv is on $base, not under uv's $prefix" }
     exit 0
 }
-# Path is dot-sourced: `exit` there would end the caller's step, so it only
-# returns, and its failures above end the step on purpose.
+# Path is dot-sourced and has nothing to report but its environment. Its
+# failures above throw, which ends the caller's step.
 return

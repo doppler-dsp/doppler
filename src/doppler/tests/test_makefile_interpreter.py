@@ -140,19 +140,21 @@ def test_no_uv_falls_back_to_python3(tmp_path: Path, tail: str) -> None:
 
 
 @simulated
+@pytest.mark.parametrize("name", ["python.exe", "python3.exe"])
 def test_no_uv_on_windows_hands_cmake_the_name_python_gives_itself(
-    tmp_path: Path,
+    tmp_path: Path, name: str
 ) -> None:
     """Not ``command -v``'s /c/... spelling, which native CMake cannot run.
 
     Windows' C suite ran before uv was installed, so make took python3 from
     PATH as Git's sh spells it, CMake could not run that, and the suite
-    configured without wfmgen_flag_matrix and passed (#3821). Sabotage:
-    restoring ``command -v python3`` for Windows turns this red.
+    configured without wfmgen_flag_matrix and passed (#3821). Boxes differ
+    in which of the two names that is (#3893). Sabotage: restoring
+    ``command -v python3`` for Windows turns both red.
     """
     _script(
         tmp_path / "py" / "python3",
-        'case "$*" in *sys.executable*) echo "C:\\\\Py 3\\\\python.exe";; '
+        f'case "$*" in *sys.executable*) echo "C:\\\\Py 3\\\\{name}";; '
         "*) echo 1;; esac\n",
     )
     env = {
@@ -163,7 +165,7 @@ def test_no_uv_on_windows_hands_cmake_the_name_python_gives_itself(
     }
     uv = f"UV={tmp_path / 'no-such-uv'}"
     assert _value(_ask(tmp_path, "$(PYTHON_EXECUTABLE)", uv, **env)) == (
-        "C:/Py 3/python.exe"
+        f"C:/Py 3/{name}"
     )
 
 

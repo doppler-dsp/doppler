@@ -18,7 +18,8 @@
 # and only uv's refusal over the version leads to a fetch.
 #
 # The fetch is the installed uv's own: `uv tool install` reads no project
-# settings, so it is not refused, and it needs nothing else on the box.
+# settings, so it is not refused. It builds the tool's venv on a Python, and
+# uv downloads one when the box has none (#3824).
 # install-uv-pin.sh is for a box with no uv to ask; it runs astral's
 # installer, which needs `unzip` on Windows, and Git for Windows has none.
 #
@@ -32,6 +33,11 @@
 # as an empty script, exits 0 and says nothing, so every `uv run` recipe would
 # do nothing and pass. The directory is printed only after the uv in it has
 # named the pin.
+#
+# A failed fetch exits 1, and the Makefile exports DP_UV_PIN_FAILED for the
+# rest of the top-level make: offline, a fetch costs about 13 s before uv
+# gives up, and every nested make would pay it again (#3824). Set, the fetch
+# is not tried, and the caller goes on as after the failure it remembers.
 set -eu
 
 python=$1 separator=${2:-:}
@@ -42,6 +48,12 @@ case $said in
 *"equired uv version"*) ;;
 *) exit 0 ;;
 esac
+
+if [ -n "${DP_UV_PIN_FAILED:-}" ]; then
+    echo "make: the pinned uv could not be fetched earlier in this make;" \
+        "not tried again" >&2
+    exit 1
+fi
 
 # shellcheck disable=SC2086 # several words: "uv run --no-project python"
 pin=$($python scripts/check_uv_pin.py --print-version)

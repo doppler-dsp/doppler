@@ -1653,6 +1653,12 @@ set(_NATS_CONFIGURE_ARGS
     # database is what `make nats-vendor-flags-check` reads to prove it.
     -DCMAKE_PROJECT_INCLUDE=${CMAKE_SOURCE_DIR}/cmake/nats-vendor-quiet.cmake
     -DCMAKE_EXPORT_COMPILE_COMMANDS=ON)
+# The compiler alone does not say what it builds for: a clang given a target
+# would build the vendor for its own architecture instead.
+if(CMAKE_C_COMPILER_TARGET)
+    list(APPEND _NATS_CONFIGURE_ARGS
+         -DCMAKE_C_COMPILER_TARGET=${CMAKE_C_COMPILER_TARGET})
+endif()
 # A stamp whose content is those arguments, which the command DEPENDS on.
 # configure_file rewrites it only when the content changes, so a changed
 # argument (or compiler) re-runs the command, explicitly, under every

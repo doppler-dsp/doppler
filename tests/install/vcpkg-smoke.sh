@@ -15,8 +15,9 @@
 #
 # Usage:
 #   tests/install/vcpkg-smoke.sh [TRIPLET] [WORK_DIR]
-#     TRIPLET   default: x64-windows-clangcl on Windows, else
-#               <arch>-<os>-dynamic (the port is dynamic-linkage only).
+#     TRIPLET   default: <arch>-windows-clangcl on Windows, for what make
+#               builds there, else <arch>-<os>-dynamic (the port is
+#               dynamic-linkage only).
 #     WORK_DIR  install root + consumer build (default: a temp dir).
 #
 # Needs: VCPKG_ROOT (or the GitHub runners' VCPKG_INSTALLATION_ROOT) naming a
@@ -53,7 +54,12 @@ native() { if [ "$WINDOWS" = 1 ]; then cygpath -m "$1"; else echo "$1"; fi; }
 if [ -n "${1:-}" ]; then
     TRIPLET="$1"
 elif [ "$WINDOWS" = 1 ]; then
-    TRIPLET="x64-windows-clangcl"
+    # The build's target, not the shell's architecture: only make knows it.
+    case "${C_PLATFORM:?run this through make, which knows the target}" in
+        windows-x86_64) TRIPLET="x64-windows-clangcl" ;;
+        windows-arm64)  TRIPLET="arm64-windows-clangcl" ;;
+        *) echo "vcpkg-smoke: no triplet for $C_PLATFORM" >&2; exit 2 ;;
+    esac
 else
     case "$(uname -m)" in
         x86_64) arch=x64 ;;

@@ -4,7 +4,7 @@
   "description": "Practical, portable, performant digital signal processing.",
   "homepage": "https://github.com/doppler-dsp/doppler",
   "license": "MIT",
-  "supports": "!uwp & !(windows & !x64)",
+  "supports": "!uwp & !(windows & !x64 & !arm64)",
   "dependencies": [
     {
       "name": "vcpkg-cmake",

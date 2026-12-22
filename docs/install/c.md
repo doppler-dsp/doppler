@@ -125,11 +125,12 @@ also links `ws2_32`, which the static target carries for you.
 
 #### With vcpkg
 
-The repository carries its own vcpkg port and a **clang-cl triplet**, under
-`packaging/vcpkg/`. The port is an *overlay*: it builds the checkout it lives
-in, so you get the version you cloned, and it is not in the upstream
-`microsoft/vcpkg` registry — whose default `x64-windows` triplet compiles
-with `cl.exe` and therefore cannot build doppler.
+The repository carries its own vcpkg port and two **clang-cl triplets**,
+`x64-windows-clangcl` and `arm64-windows-clangcl`, under `packaging/vcpkg/`.
+The port is an *overlay*: it builds the checkout it lives in, so you get the
+version you cloned, and it is not in the upstream `microsoft/vcpkg`
+registry — whose default `x64-windows` triplet compiles with `cl.exe` and
+therefore cannot build doppler.
 
 <!-- doc-version:start -->
 
@@ -145,6 +146,8 @@ cmake -B build -G Ninja -DCMAKE_C_COMPILER=clang-cl `
 ```
 
 <!-- doc-version:end -->
+
+For native ARM64, write `arm64-windows-clangcl` in both places.
 
 vcpkg's toolchain finds the package and copies `doppler.dll` beside your
 executable, so there is no `CMAKE_PREFIX_PATH` and no `PATH` edit. vcpkg
@@ -171,7 +174,7 @@ component. Three things to know:
     `--binarysource=clear`.
 
 The same port installs on Linux and macOS with the stock `*-dynamic`
-community triplets; CI exercises the Windows one on every pull request
+community triplets; CI exercises the x64 Windows one on every pull request
 (`make vcpkg-smoke`).
 
 ## System packages (.deb / .rpm)

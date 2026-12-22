@@ -54,8 +54,20 @@ def _run(
         [sys.executable, str(SCRIPT), *args],
         capture_output=True,
         text=True,
-        env=None if env is None else {**os.environ, **env},
+        env=_env(env or {}),
     )
+
+
+def _env(extra: dict[str, str]) -> dict[str, str]:
+    """The caller's environment WITHOUT the gate's own switch, plus ``extra``.
+
+    CI sets NATS_STREAMS_REQUIRE=1 on the jobs that run this file, and a
+    test that inherited it would be judging that job, not the case it
+    names (#3908 review): every test here starts from it unset, and the
+    ones about it set it themselves.
+    """
+    base = {k: v for k, v in os.environ.items() if k != "NATS_STREAMS_REQUIRE"}
+    return {**base, **extra}
 
 
 # --------------------------------------------------------------------------

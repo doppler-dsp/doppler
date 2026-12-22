@@ -498,6 +498,13 @@ repos:
         language: system
         pass_filenames: false
 
+      # native/ includes doppler/dp_complex.h, not <complex.h> (#3803).
+      - id: complex-include
+        name: native C reaches <complex.h> through dp_complex.h
+        entry: make -s lint-complex-include
+        language: system
+        pass_filenames: false
+
       # A waveform name table's ORDER is the C enum value, so a second copy
       # maps a flag to the wrong waveform rather than failing to compile.
       # Fires on every file, not just C: the manifest's [[enum]] blocks are

@@ -8,7 +8,7 @@
 #ifndef DP_FFT_WGATHER_H
 #define DP_FFT_WGATHER_H
 
-#include <complex.h>
+#include "doppler/dp_complex.h"
 #include <stddef.h>
 
 /**

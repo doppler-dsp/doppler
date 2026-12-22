@@ -34,8 +34,8 @@
  *   make build
  *   ./build/native/examples/ofdm_demo
  */
+#include "doppler/dp_complex.h"
 #include "doppler/ofdm/ofdm_core.h"
-#include <complex.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>

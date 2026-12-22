@@ -16,11 +16,11 @@
  * as Skipped, not Passed): a binary that cannot run its kernel proved
  * nothing, and the gap should be visible rather than green.
  */
+#include "doppler/dp_complex.h"
 #include "doppler/fir/fir_core.h"
 #include "dp_chunk_inv.h"
 #include "dp_rng_test.h"
 #include "dp_test.h"
-#include <complex.h>
 #include <math.h>
 #include <stdio.h>
 

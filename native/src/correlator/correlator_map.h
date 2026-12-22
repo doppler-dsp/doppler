@@ -33,8 +33,8 @@
 #ifndef DP_CORRELATOR_MAP_H
 #define DP_CORRELATOR_MAP_H
 
+#include "doppler/dp_complex.h"
 #include "doppler/dp_parallel.h"
-#include <complex.h>
 #include <stddef.h>
 #include <stdint.h>
 

@@ -18,7 +18,7 @@
  *   6. the carry snapshot has a size that depends on the SHAPE only, so a
  *      fresh framer accepts it, and resuming from it is bit-for-bit.
  */
-#include <complex.h>
+#include "doppler/dp_complex.h"
 #include <math.h>
 
 #include "doppler/buffer/buffer.h"

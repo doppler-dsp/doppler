@@ -33,7 +33,7 @@
 
 #include "dp_rng_test.h"
 
-#include <complex.h>
+#include "doppler/dp_complex.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>

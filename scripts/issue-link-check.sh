@@ -57,11 +57,10 @@ if [ "$#" -gt 0 ]; then
     msgs=$(cat "$@")
     changed_code=1
 else
-    base=$(git merge-base HEAD "$BASE" 2>/dev/null) || {
-        echo "issue-link-check: no merge base with $BASE —"
-        echo "  fetch it (CI needs fetch-depth: 0) or set ISSUE_BASE."
-        exit 1
-    }
+    # The range this branch is judged on, named on stderr; refused when
+    # the branch's reflog proves $BASE is older than its base (#3912).
+    base=$("${PY3:-python3}" "$(dirname "$0")/_gitbase.py" branch-base \
+        --gate issue-link-check --var ISSUE_BASE "$BASE") || exit 1
     # The branch's commits must be its OWN before any of their declarations
     # count. `git commit --amend` after a commit that a hook blocked rewrites
     # whatever HEAD was, and on a fresh branch that is the base's tip: the

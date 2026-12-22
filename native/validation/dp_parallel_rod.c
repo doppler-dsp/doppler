@@ -430,6 +430,27 @@ host_read (host_t *h)
 #endif
 }
 
+/* Asks Windows to run this process at full speed. Left to choose, Windows 11
+   gave a background run (a test, a CI job) only the slower cores of an ARM64
+   laptop, at a clock that kept dropping to 0.4 of its best, so the
+   work the fit had just timed ran 2.6x long (#3863). Other systems are not
+   asked, and a refusal is said, since the figures then may not hold. */
+static void
+full_speed (void)
+{
+#ifdef _WIN32
+  PROCESS_POWER_THROTTLING_STATE p = { 0 };
+
+  p.Version     = PROCESS_POWER_THROTTLING_CURRENT_VERSION;
+  p.ControlMask = PROCESS_POWER_THROTTLING_EXECUTION_SPEED;
+  if (!SetProcessInformation (GetCurrentProcess (), ProcessPowerThrottling, &p,
+                              sizeof p))
+    fprintf (stderr,
+             "dp_parallel_rod: Windows refused full speed (error %lu)\n",
+             (unsigned long)GetLastError ());
+#endif
+}
+
 /* ── calibration ────────────────────────────────────────────────────────── */
 
 typedef struct
@@ -1575,7 +1596,9 @@ rod (const char *mode, int emit, const char *commit, int passes)
     g.passes = passes;
   const int full = strcmp (mode, "full") == 0;
 
-  /* First of all, while no thread has run (rss_per_helper). */
+  full_speed ();
+
+  /* Before anything else runs a thread (rss_per_helper). */
   double rss[8];
   for (int k = 0; k < g.nts; k++)
     rss[k] = rss_per_helper (g.ts[k]);

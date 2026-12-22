@@ -51,7 +51,6 @@ gate.
 from __future__ import annotations
 
 import csv
-import platform
 import statistics
 import subprocess
 import sys
@@ -1061,6 +1060,13 @@ if __name__ == "__main__":
         SWEEP.write_text(_run(["--emit"]), encoding="utf-8")
         BER_SWEEP.write_text(_run(["--emit"], BER_HARNESS), encoding="utf-8")
         LOSS_SWEEP.write_text(_run(["--emit"], LOSS_HARNESS), encoding="utf-8")
+        # The machine by its CPU model, the string the record stamps and
+        # the benchmark labels use, never its hostname: both files written
+        # below are tracked (#3858).
+        sys.path.insert(0, str(ROOT / "scripts"))
+        from bench_levels import cpu_model
+
+        machine = cpu_model()
         sha = subprocess.run(
             ["git", "rev-parse", "--short=9", "HEAD"],
             capture_output=True,
@@ -1080,10 +1086,8 @@ if __name__ == "__main__":
         PULLIN_WINDOWS.write_text(
             "# bank coverage: validate_async_dsss_receiver_pullin --fc "
             f"{{2.2,2.8}} {' '.join(PULLIN_ARGS)}, at {sha} on "
-            f"{platform.node()}\n" + "\n".join(rows) + "\n",
+            f"{machine}\n" + "\n".join(rows) + "\n",
             encoding="utf-8",
         )
-        SWEEP_PROVENANCE.write_text(
-            f"{platform.node()} at {sha}\n", encoding="utf-8"
-        )
+        SWEEP_PROVENANCE.write_text(f"{machine} at {sha}\n", encoding="utf-8")
     sys.exit(cli(build, HERE))

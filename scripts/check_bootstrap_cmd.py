@@ -5,7 +5,7 @@ A ``cmd = [...]`` section replaces a package list with a command
 ``install-deps`` runs verbatim. Four things about one can go wrong without
 anything else noticing:
 
-1. **The TOML reader cuts it short.** just-bashit's reader ends a string at
+1. **The TOML reader cuts it short.** just-runit's reader ends a string at
    the first ``]`` and does not unescape a double quote (measured on v0.7.1,
    the CI image's pin, and the current release). A ``[ ... ]`` test or a
    ``[0-9]`` class in the shell line is therefore truncated before it runs.
@@ -67,7 +67,7 @@ else:  # pragma: no cover - the 3.9/3.10 floor
 ROOT = Path(__file__).resolve().parent.parent
 BOOTSTRAP_TOML = ROOT / "bootstrap.toml"
 
-# Characters just-bashit's TOML reader mishandles inside a string.
+# Characters just-runit's TOML reader mishandles inside a string.
 FORBIDDEN = ("]", '"')
 
 STUBS = {

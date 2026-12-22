@@ -590,7 +590,7 @@ minimal PEP 517 backend driving the whole thing):
     `_PYTHON_HOST_PLATFORM=macosx-11.0-arm64` so `delocate` tags the wheel
     `arm64`: cmake emits an arm64-only `.so` on this runner, and without the
     override `delocate` fails demanding the absent `x86_64` slice.
-1. **Windows (`build-windows`)** — natively on a `windows-latest` runner,
+1. **Windows (`build-windows`)** — natively on a `windows-2025` runner,
     the same **`make wheel`** under the MSVC environment with clang-cl +
     Ninja (the Makefile's choice), the toolchain `ci.yml`'s Windows jobs use on every
     PR.

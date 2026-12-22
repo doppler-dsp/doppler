@@ -479,7 +479,10 @@ jobs:
     # Docs cannot break this: skipped when code=false; see `changes`.
     if: needs.changes.outputs.code == 'true'
     name: Wheel smoke (win_amd64, cp312)
-    runs-on: windows-latest
+    # release.yml's label for its Windows jobs, not windows-latest: every PR
+    # then builds and smokes a wheel on the image the release will use. The
+    # other Windows jobs stay on windows-latest, to see an image roll first.
+    runs-on: windows-2025
     timeout-minutes: 45
     defaults:
       run:

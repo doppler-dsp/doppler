@@ -573,6 +573,10 @@ UV         = uv
 # `nats-down` runs `if: always()`, after a job that may have failed for any
 # reason at all, including a broken environment.
 NATS_STREAMS = $(PY3) scripts/nats_streams.py
+# Every suite that can reach a broker runs under this: a PASSING run that
+# leaves a DP_WORK_* work queue it did not find fails, naming it (#3908).
+# With no broker it runs the suite and says the queues were not checked.
+NATS_LEAK    = $(NATS_STREAMS) --around --
 DEV_RUN    = $(UV) run --group dev
 RUFF       = $(DEV_RUN) ruff
 # Routed through the dev group, not PATH: uv.lock is the one pin, shared by
@@ -1247,11 +1251,11 @@ NOT_HERE_NOTE = n=$$($(CTEST) --test-dir $(BUILD_DIR) -N -L not_here \
                     echo "  though the percentage above counts them; each"; \
                     echo "  prints why (ctest -L not_here -V)."; \
                 fi
-TEST_CMD      = $(LEAK_CHECK) --ctest -- \
+TEST_CMD      = $(NATS_LEAK) $(LEAK_CHECK) --ctest -- \
                     $(CTEST) --test-dir $(BUILD_DIR) --output-on-failure \
                     $(TEST_EXCLUDE_SWEEP) $(CTEST_SELECT); \
                 rc=$$?; $(NOT_HERE_NOTE); exit $$rc
-TEST_FAST_CMD = $(LEAK_CHECK) --ctest -- \
+TEST_FAST_CMD = $(NATS_LEAK) $(LEAK_CHECK) --ctest -- \
                     $(CTEST) --test-dir $(BUILD_DIR) --output-on-failure \
                     --stop-on-failure $(TEST_EXCLUDE_SWEEP) $(CTEST_SELECT); \
                 rc=$$?; $(NOT_HERE_NOTE); exit $$rc
@@ -1324,7 +1328,7 @@ PYTEST_BENCH_DIRS = $(wildcard src/doppler/*/benchmarks)
 # whole-tree number the coverage gates compare, which a narrowed run would
 # quietly redefine.
 TEST_PATHS      = src/
-TEST_PYTHON_CMD = $(MEM_GUARD_CMD) $(LEAK_CHECK) -- $(UV) run pytest $(TEST_PATHS) -v \
+TEST_PYTHON_CMD = $(MEM_GUARD_CMD) $(NATS_LEAK) $(LEAK_CHECK) -- $(UV) run pytest $(TEST_PATHS) -v \
                       $(PYTEST_SELECT) --benchmark-disable -n auto $(PYTEST_ARGS) \
                       $(if $(BENCH_ROWS),--bench-rows=$(BENCH_ROWS_PY))
 # The standard target's own description is generic; this line wins in
@@ -3522,7 +3526,7 @@ test-ubsan: ## Run the C suite under UBSan; any undefined behaviour fails
 	 fi; \
 	 echo "test-ubsan: $$n test(s) under UndefinedBehaviorSanitizer"
 	UBSAN_OPTIONS=$(UBSAN_OPTS) \
-		$(CTEST) --test-dir $(UBSAN_DIR) $(SAN_EXCLUDE_SWEEP) --output-on-failure
+		$(NATS_LEAK) $(CTEST) --test-dir $(UBSAN_DIR) $(SAN_EXCLUDE_SWEEP) --output-on-failure
 
 # ── AddressSanitizer ─────────────────────────────────────────────────────────
 # The C suite rebuilt under ASan, with LeakSanitizer left ON.
@@ -3670,7 +3674,7 @@ test-asan: ## Run the C suite under ASan+LSan; any bad access or leak fails
 	 fi; \
 	 echo "test-asan: $$n test(s) under AddressSanitizer + LeakSanitizer"
 	ASAN_OPTIONS=$(ASAN_OPTS) \
-		$(CTEST) --test-dir $(ASAN_DIR) $(SAN_EXCLUDE_SWEEP) $(CTEST_SELECT) \
+		$(NATS_LEAK) $(CTEST) --test-dir $(ASAN_DIR) $(SAN_EXCLUDE_SWEEP) $(CTEST_SELECT) \
 		--output-on-failure
 
 # ── ThreadSanitizer ──────────────────────────────────────────────────────────
@@ -3745,7 +3749,7 @@ test-tsan: ## Run the C suite under TSan; any data race fails
 	 fi; \
 	 echo "test-tsan: $$n test(s) under ThreadSanitizer"
 	TSAN_OPTIONS=$(TSAN_OPTS) \
-		$(CTEST) --test-dir $(TSAN_DIR) $(TSAN_EXCLUDE_ARG) $(SAN_EXCLUDE_SWEEP) \
+		$(NATS_LEAK) $(CTEST) --test-dir $(TSAN_DIR) $(TSAN_EXCLUDE_ARG) $(SAN_EXCLUDE_SWEEP) \
 		--output-on-failure
 
 # ── -Wall -Wextra (#1658) ────────────────────────────────────────────────────

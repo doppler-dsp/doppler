@@ -195,6 +195,11 @@ test_eos_is_acked_on_the_work_queue (void)
   if (msg)
     dp_msg_free (msg);
 
+  /* The subject was made up here, so ending its work queue is ours: a
+     work queue outlives its producer by design, and every run left this
+     one on the broker (#3908). */
+  if (push)
+    DP_CHECK (dp_ctx_delete_stream (push) == DP_OK);
   dp_pub_destroy (push);
   dp_sub_destroy (pull);
 }
@@ -814,6 +819,11 @@ test_unparseable_frame_does_not_wedge_the_queue (void)
                 "unparseable frame must be terminated so the queue moves "
                 "past it, or one bad write ends the subject for good");
 
+  /* The subject was made up here, so ending its work queue is ours: a
+     work queue outlives its producer by design, and every run left this
+     one on the broker (#3908). */
+  if (push)
+    DP_CHECK (dp_ctx_delete_stream (push) == DP_OK);
   dp_sub_destroy (pull);
   dp_pub_destroy (push);
 }

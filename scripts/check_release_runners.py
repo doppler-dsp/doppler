@@ -23,7 +23,9 @@ while the two agree, so that job must run on every Windows label release.yml
 names, and on no other. A label counts where a job runs on it: in
 ``runs-on``, or in the matrix key ``runs-on`` reads. A Windows label also
 decides which wheel is built on it, so each needs its row in
-``python_versions.RUNNER_PLATFORMS``.
+``python_versions.RUNNER_PLATFORMS``. A matrix row that names both a Windows
+platform and a label must name that platform's label: the ARM64 smoke moved to
+an x64 image would still leave the two sets of labels equal.
 
 ``windows-11-arm`` is as pinned as that image gets. GitHub publishes no dated
 label for it, so an image roll reaches a release as it reaches a pull
@@ -53,6 +55,13 @@ CI = RELEASE.with_name("ci.yml")
 SMOKE = "wheel-smoke-windows"
 WINDOWS = re.compile(r"(?<![\w-])windows-[\w.-]+")
 MATRIX = re.compile(r"\bmatrix\.([\w.-]+)")
+#: What a matrix row calls the platform it is for: a wheel's tag, or the C
+#: archive's name (the Makefile's C_PLATFORM).
+ROW_PLATFORMS = {
+    **{platform: platform for platform in RUNNER_PLATFORMS.values()},
+    "windows-x86_64": "win_amd64",
+    "windows-arm64": "win_arm64",
+}
 FLOATING = re.compile(r"\b(?:ubuntu|windows|macos)-latest\b")
 
 
@@ -98,6 +107,42 @@ def windows_labels(job: dict, where: str) -> list[tuple[str, str]]:
     ]
 
 
+def crossed_rows(job: dict, where: str) -> list[str]:
+    """The matrix rows of ``job`` whose label is another platform's.
+
+    Examples
+    --------
+    >>> row = {"tag": "win_arm64", "runner": "windows-2025"}
+    >>> crossed_rows({"strategy": {"matrix": {"include": [row]}}}, "/j")
+    ['/j/strategy/matrix/include[0]: win_arm64 on `windows-2025`']
+    """
+    out = []
+
+    def walk(node, at: str) -> None:
+        items = (
+            [(f"{at}/{k}", v) for k, v in node.items()]
+            if isinstance(node, dict)
+            else [(f"{at}[{i}]", v) for i, v in enumerate(node)]
+            if isinstance(node, list)
+            else []
+        )
+        if isinstance(node, dict):
+            said = [v for v in node.values() if isinstance(v, str)]
+            out.extend(
+                f"{at}: {name} on `{label}`"
+                for name in said
+                for label in said
+                if name in ROW_PLATFORMS
+                and RUNNER_PLATFORMS.get(label, ROW_PLATFORMS[name])
+                != ROW_PLATFORMS[name]
+            )
+        for here, child in items:
+            walk(child, here)
+
+    walk(job.get("strategy"), f"{where}/strategy")
+    return out
+
+
 def check_same_windows(
     release: pathlib.Path, ci: pathlib.Path
 ) -> tuple[list[str], str]:
@@ -118,7 +163,14 @@ def check_same_windows(
         for at, label in used
         if label not in RUNNER_PLATFORMS
     ]
-    smoke = yaml.safe_load(ci.read_text(encoding="utf-8"))["jobs"].get(SMOKE)
+    ci_jobs = yaml.safe_load(ci.read_text(encoding="utf-8"))["jobs"]
+    unknown += [
+        f"{file.name}: {crossed}, which is another platform's label"
+        for file, their in ((release, jobs), (ci, ci_jobs))
+        for name, job in their.items()
+        for crossed in crossed_rows(job, f"/jobs/{name}")
+    ]
+    smoke = ci_jobs.get(SMOKE)
     if smoke is None:
         return [*unknown, f"{ci.name} has no `{SMOKE}` job"], shared
     on = {name for _, name in windows_labels(smoke, f"/jobs/{SMOKE}")}

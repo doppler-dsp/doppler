@@ -502,7 +502,7 @@ jobs:
   # runtime, which is the build ci.yml's binding Windows job packages and
   # consumes on every PR, so the tag cannot meet a Windows build nothing
   # tested. No starter archive: it bundles the downstream project's Python
-  # extension, and doppler's extensions are not built on Windows yet.
+  # extension, and nothing builds that project on Windows.
   build-c-windows:
     name: Package C library (${{ matrix.plat }})
     needs: verify-version

@@ -18,11 +18,16 @@ from __future__ import annotations
 import re
 import shutil
 import subprocess
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[3]
+from doppler.tests._repo import repo_root
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+ROOT = repo_root(__file__)
 SCRIPT = ROOT / "scripts" / "windows-plain-shell.ps1"
 CI = ROOT / ".github" / "workflows" / "ci.yml"
 WENT_ON = "the step went on"

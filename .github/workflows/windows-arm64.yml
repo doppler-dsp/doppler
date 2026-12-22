@@ -1,0 +1,170 @@
+name: Windows ARM64 (native)
+
+# The native ARM64 build on Windows on Arm (#3820), as a contributor gets it:
+# bootstrap.toml's `dev` and `dev-arm64` groups, then make from a plain
+# PowerShell with MSVC_ARCH=arm64. The x64 twin is ci.yml's bootstrap-winget,
+# and both run the same rule for what a provisioned box has on its PATH
+# (scripts/windows-plain-shell.ps1).
+#
+# NON-BINDING, and in a file of its own for that reason alone: every job in
+# ci.yml must feed `CI passed` (scripts/check_ci_aggregator.py), and this one
+# has to be seen green on a hosted runner first. It moves to ci.yml then.
+# Red here is informative and blocks nothing (windows.yml says why that is
+# better than `continue-on-error`).
+
+on:
+  pull_request:
+    paths:
+      - 'native/**'
+      - 'vendor/**'
+      - 'CMakeLists.txt'
+      - 'cmake/**'
+      - 'Makefile'
+      - 'standard.mk'
+      - 'bootstrap.toml'
+      - 'scripts/**'
+      - '.github/workflows/windows-arm64.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  MSVC_ARCH: arm64
+
+jobs:
+  build-and-test-windows-arm64:
+    name: make from PowerShell, native ARM64
+    runs-on: windows-11-arm
+    timeout-minutes: 120
+    steps:
+    - uses: actions/checkout@v7
+    - uses: actions/checkout@v7
+      with:
+        repository: just-buildit/just-runit
+        ref: v0.20.0
+        path: just-runit
+
+    # Before anything is installed: what a run here owes to the image and
+    # not to bootstrap.toml. It checks nothing.
+    - name: What the image brings
+      shell: pwsh
+      run: |
+        Write-Output "PowerShell $($PSVersionTable.PSVersion), $([Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture) on $([Runtime.InteropServices.RuntimeInformation]::OSArchitecture), $env:NUMBER_OF_PROCESSORS CPUs"
+        (Get-CimInstance Win32_Processor).Name
+        Get-Command winget, choco, make, uv, git, sh, cmake, ninja, clang-cl, nats-server, docker -All -ErrorAction Ignore |
+          Format-Table Name, Version, Source -AutoSize | Out-String -Width 200
+        $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+        foreach ($c in 'Workload.VCTools', 'Workload.NativeDesktop',
+                       'Component.VC.Llvm.Clang', 'Component.VC.Tools.ARM64') {
+          $at = & $vswhere -latest -products * -requires "Microsoft.VisualStudio.$c" -property installationPath
+          Write-Output "$c : $(if ($at) { $at } else { 'absent' })"
+        }
+        exit 0
+
+    # The documented path, docs/install/source.md: the script installs winget
+    # itself where the image has none.
+    - name: install-deps.ps1 installs [dev.winget]
+      shell: pwsh
+      run: |
+        pwsh -NoProfile -File just-runit/src/just_runit/install-deps.ps1 `
+          -File bootstrap.toml -Group dev -Yes
+        exit $LASTEXITCODE
+
+    - name: install-deps.ps1 installs [dev-arm64.winget]
+      shell: pwsh
+      run: |
+        pwsh -NoProfile -File just-runit/src/just_runit/install-deps.ps1 `
+          -File bootstrap.toml -Group dev-arm64 -Yes
+        exit $LASTEXITCODE
+
+    # The three nats:// tests skip without a broker, and a skip reads as a
+    # pass (#3907). The version is the [nats.*] tables' own pin; the hash is
+    # this archive's line of that release's SHA256SUMS. No winget: it has no
+    # 2.10.22, and install-deps.ps1 takes no version.
+    - name: The pinned nats-server, for the nats:// tests
+      shell: pwsh
+      run: |
+        $sha = '04cc89b35866d0a55768cf4a3168d9b750c5c1037e73ebaf8c45c5168a0ec0dc'
+        $pins = @([regex]::Matches((Get-Content -Raw bootstrap.toml), '"v=(\d+\.\d+\.\d+); d=\$\{NATS_BIN_DIR') |
+          ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+        if ($pins.Count -ne 1) { Write-Output "::error::bootstrap.toml pins $($pins.Count) nats-server versions"; exit 1 }
+        $name = "nats-server-v$($pins[0])-windows-arm64"
+        $dir = Join-Path $env:RUNNER_TEMP 'nats'
+        New-Item -ItemType Directory -Force $dir | Out-Null
+        Invoke-WebRequest -MaximumRetryCount 5 -RetryIntervalSec 2 -OutFile "$dir\n.zip" `
+          "https://github.com/nats-io/nats-server/releases/download/v$($pins[0])/$name.zip"
+        $got = (Get-FileHash "$dir\n.zip" -Algorithm SHA256).Hash
+        if ($got -ne $sha) { Write-Output "::error::$name.zip is $got, not its pinned sha256"; exit 1 }
+        Expand-Archive "$dir\n.zip" $dir
+        "NATS_DIR=$dir\$name" >> $env:GITHUB_ENV
+        & "$dir\$name\nats-server.exe" --version
+
+    - name: make test from a plain PowerShell, with a broker
+      shell: pwsh
+      run: |
+        . ./scripts/windows-plain-shell.ps1 -Phase Path
+        ./scripts/windows-plain-shell.ps1 -Phase Compiler
+        if ($LASTEXITCODE -ne 0) { exit 1 }
+        $env:Path = "$env:NATS_DIR;$env:Path"
+        make nats-up
+        if ($LASTEXITCODE -ne 0) { exit 1 }
+        $log = Join-Path $env:RUNNER_TEMP 'make-test.log'
+        make test 2>&1 | Tee-Object -FilePath $log
+        $rc = $LASTEXITCODE
+        make nats-down
+        # What the percentage hides: ctest counts a skipped test as passed.
+        $t = Get-Content $log
+        function Count([string]$Re) { @($t | Where-Object { "$_" -match $Re }).Count }
+        $all = ($t | Select-String 'tests? (?:passed|failed).* out of (\d+)' | Select-Object -Last 1).Matches.Groups[1].Value
+        $here = ($t | Select-String '^not_here\s.*\((\d+) tests?\)' | Select-Object -Last 1)
+        $not = if ($here) { $here.Matches.Groups[1].Value } else { 0 }
+        $line = "registered $all, passed $(Count '^\s*\d+/\d+ Test .*\sPassed\s'), " +
+          "failed $(Count '^\s*\d+/\d+ Test .*\*\*\*(?!Skipped)'), " +
+          "skipped $(Count '^\s*\d+/\d+ Test .*\*\*\*Skipped'), of them not_here $not; make test exited $rc"
+        Write-Output $line
+        $line >> $env:GITHUB_STEP_SUMMARY
+        if ($rc -ne 0) { exit 1 }
+        foreach ($n in 'test_wfm_sink', 'test_stream_nats_core', 'test_tlm_sink') {
+          if (-not (Count "Test\s+#\d+: $n \.+\s+Passed")) {
+            Write-Output "::error::$n did not run, with a broker up"; exit 1 }
+        }
+        exit 0
+
+    - name: No compiler-rt complex helpers in the objects
+      shell: pwsh
+      run: |
+        . ./scripts/windows-plain-shell.ps1 -Phase Path
+        make complex-helpers-check
+        exit $LASTEXITCODE
+
+    # One pass, as a reading of a hosted runner's wakes. No time is asserted.
+    - name: The thread rod, one pass
+      shell: pwsh
+      run: |
+        . ./scripts/windows-plain-shell.ps1 -Phase Path
+        & build/native/validation/validate_dp_parallel_rod.exe --passes 1 2>&1 |
+          Tee-Object -Variable out | Out-Null
+        $rc = $LASTEXITCODE
+        $out | Select-Object -Last 60
+        exit $rc
+
+    - name: make pyext and test-python from a plain PowerShell
+      if: ${{ !cancelled() }}
+      shell: pwsh
+      run: |
+        . ./scripts/windows-plain-shell.ps1 -Phase Path
+        make pyext
+        if ($LASTEXITCODE -ne 0) { exit 1 }
+        ./scripts/windows-plain-shell.ps1 -Phase Venv
+        if ($LASTEXITCODE -ne 0) { exit 1 }
+        # An x64 Python runs here too, emulated, and would build x64 modules.
+        $plat = .venv/Scripts/python.exe -c 'import sysconfig; print(sysconfig.get_platform())'
+        Write-Output "the venv's Python is $plat"
+        if ($plat -ne 'win-arm64') { Write-Output "::error::the venv is $plat, not win-arm64"; exit 1 }
+        make test-python TEST_PATHS=src/doppler/filter/tests
+        exit $LASTEXITCODE

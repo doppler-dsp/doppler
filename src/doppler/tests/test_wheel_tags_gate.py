@@ -476,7 +476,7 @@ def _bare(
             "check-wheel-tags",
             f"WHEEL_CMD={py} {script.as_posix()}",
             f"WHEEL_TAGS={py} {SCRIPT.as_posix()}",
-            f"WHEEL_TAGS_DIR={(tmp / 'out').as_posix()}",
+            f"JUDGE_DIR={(tmp / 'out').as_posix()}",
             *args,
         ],
         cwd=repo_root(__file__),

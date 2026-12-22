@@ -186,6 +186,14 @@ round_trip (tally_t *t, const char *spec, int must_parse)
 }
 
 /* One generated text; the pn shape 4 is the one deliberately malformed. */
+#define MUT_DRAW(m) (1u + rnd () % (m))
+static void
+gold_text (char *s, size_t cap, unsigned long long seed_b,
+           unsigned long long seed_a, unsigned long long len)
+{
+  snprintf (s, cap, "gold:%llu:10:934:%llu:567:%llu", len, seed_a, seed_b);
+}
+
 static void
 gen (char *s, size_t cap)
 {
@@ -248,11 +256,8 @@ gen (char *s, size_t cap)
            drew these right to left on x86-64 and left to right on aarch64,
            so one seed gave two corpora.  double_draws() in
            scripts/check_tests_ssot.py holds it. */
-        const unsigned long long len    = 1u + rnd () % 2000u;
-        const unsigned long long seed_a = 1u + rnd () % 1023u;
-        const unsigned long long seed_b = 1u + rnd () % 1023u;
-        snprintf (s, cap, "gold:%llu:10:934:%llu:567:%llu", len, seed_a,
-                  seed_b);
+        gold_text (s, cap, MUT_DRAW (1023u), MUT_DRAW (1023u),
+                   MUT_DRAW (2000u));
         break;
       }
     default:

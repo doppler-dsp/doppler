@@ -34,7 +34,12 @@ How it reads the CMake:
   cannot resolve is itself a failure: what it registers is unknown.
 
 The files are discovered: every ``CMakeLists.txt`` and ``*.cmake`` under
-ROOT outside ``vendor/``, the build trees and hidden directories.
+ROOT outside ``vendor/``, the build trees and hidden directories. The walk
+decides at each directory's NAME whether to enter it, so it never lists what
+it skips: a scratch build tree another process makes and removes in the root
+mid-walk (``build-nats-pin-*``, #3911) is never opened. A directory listed and
+then removed before the walk reaches it holds nothing to check any more, so
+that one error is not a failure; any other error reading the tree is.
 
 Usage:  python3 scripts/check_test_registration.py [ROOT]
 
@@ -59,6 +64,7 @@ Examples
 
 from __future__ import annotations
 
+import os
 import re
 import sys
 from dataclasses import dataclass, field
@@ -272,18 +278,46 @@ class Reader:
         return everything
 
 
+def skipped(name: str) -> bool:
+    """Whether the walk stays out of a directory called ``name``.
+
+    Vendored code, every build tree (``build``, ``build-gcc``,
+    ``build-nats-pin-*``) and every hidden directory: none of them is the
+    project's CMake.
+
+    >>> [n for n in ("native", "vendor", "build-x", ".git") if skipped(n)]
+    ['vendor', 'build-x', '.git']
+    """
+    return name in SKIP or name.startswith((".", "build"))
+
+
+def _gone(err: OSError) -> None:
+    """``os.walk``'s error hook: a directory that vanished is not a failure.
+
+    It was listed, then removed before it was read -- another process's
+    scratch (#3911). Every other error stops the gate, so a tree it cannot
+    read is never a pass.
+    """
+    if not isinstance(err, FileNotFoundError):
+        raise err
+
+
 def cmake_files(root: Path) -> list[Path]:
-    """The project's CMake files: outside vendor/, build trees and dot dirs."""
+    """The project's CMake files: outside vendor/, build trees and dot dirs.
+
+    A directory is pruned by its name before it is listed, not filtered out
+    after: ``rglob`` listed a ``build-*`` tree first and decided afterwards,
+    so a scratch tree removed in between failed the read (#3911).
+    """
     found = []
-    for pat in ("CMakeLists.txt", "*.cmake"):
-        for p in root.rglob(pat):
-            parts = p.relative_to(root).parts[:-1]
-            if SKIP & set(parts) or any(
-                q.startswith((".", "build")) for q in parts
-            ):
-                continue
-            found.append(p)
-    return sorted(set(found))
+    for here, dirs, files in os.walk(root, onerror=_gone):
+        dirs[:] = [d for d in dirs if not skipped(d)]
+        found += [
+            Path(here) / f
+            for f in files
+            if f == "CMakeLists.txt" or f.endswith(".cmake")
+        ]
+    return sorted(found)
 
 
 def problems(root: Path) -> list[tuple[str, str]]:

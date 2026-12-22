@@ -1,0 +1,633 @@
+name: Release rehearsal
+
+# DO NOT MERGE. release.yml's jobs up to the first upload, as the same text,
+# on this branch alone. No job here publishes: those are absent. The version
+# is the tree's own. smoke-c and smoke-pypi read the published v0.91.1.
+# workflow-dispatch-check asks for the second trigger; GitHub offers it only
+# for a file on the default branch.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - rehearsal/arm64-release-3820
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  verify-version:
+    name: Verify version consistency
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    outputs:
+      version: ${{ steps.get.outputs.version }}
+      jm_version: ${{ steps.get.outputs.jm_version }}
+      stock_registry: ${{ steps.get.outputs.stock_registry }}
+      uv_version: ${{ steps.get.outputs.uv_version }}
+      pythons: ${{ steps.get.outputs.pythons }}
+      # The commit under release, read from the checkout above -- on a
+      # dispatch, github.sha is main's head, not the tag's commit.
+      sha: ${{ steps.get.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The tag under release: pushed, or named by a dispatch.
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Extract tag version
+        id: get
+        env:
+          INPUT_TAG: v0.91.1
+        run: |
+          TAG="${INPUT_TAG:-$GITHUB_REF_NAME}"   # e.g. v0.2.1
+          case "$TAG" in
+            v[0-9]*) ;;
+            *) echo "::error::'$TAG' is not a release tag (v<digit>...)"
+               exit 1 ;;
+          esac
+          VERSION="${TAG#v}"                # e.g.   0.2.1
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          # The jm pin the SDK image bakes in — asked of the Makefile, which
+          # already derives JM_VERSION from just-makeit.toml for the docker-*
+          # targets. This step had its own grep/sed doing the same job, so one
+          # pin had two extractions that agreed only by luck, and the image's
+          # jm depended on which caller you went through.
+          echo "jm_version=$(make -s print-jm-version)" >> "$GITHUB_OUTPUT"
+          # Where the images below pull their stock bases from: the
+          # Makefile's anonymous mirror, not Docker Hub's quota (#1950).
+          echo "stock_registry=$(make -s print-stock-registry)" >> "$GITHUB_OUTPUT"
+          # The uv pin the same image bakes in, asked of the Makefile the same
+          # way (pyproject.toml's [tool.uv] required-version, doppler#1940).
+          echo "uv_version=$(make -s print-uv-version)" >> "$GITHUB_OUTPUT"
+          # Every supported Python, from pyproject.toml's classifiers (the
+          # list ci.yml's matrix is built from), for smoke-pypi's matrix.
+          # Assigned first, so a failing derivation fails HERE: inside an
+          # `echo "$(…)"` its exit status is lost, and an empty list would
+          # surface only after the publish, as a smoke matrix with no legs.
+          pythons=$(make -s print-python-matrix)
+          [ -n "$pythons" ] && [ "$pythons" != "[]" ] || {
+            echo "::error::no supported Python derived from pyproject.toml"
+            exit 1
+          }
+          echo "pythons=$pythons" >> "$GITHUB_OUTPUT"
+
+      # `make version-check` is the SSOT for "the manifests agree": it probes
+      # pyproject.toml, CMakeLists.txt and ffi/rust/Cargo.toml, and fails if any
+      # disagrees with VERSION (the tag) or with each other — the same three
+      # checks this job used to open-code with three grep/sed blocks. On a
+      # mismatch: `make bump-version VERSION=<tag>`.
+      - name: Verify every manifest matches the tag
+        env:
+          VERSION: ${{ steps.get.outputs.version }}
+        run: make version-check VERSION="$VERSION"
+
+  build-python:
+    name: Build wheels (manylinux_2_28 ${{ matrix.arch.tag }})
+    needs: verify-version
+    runs-on: ${{ matrix.arch.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        python: [cp39, cp310, cp311, cp312, cp313, cp314]
+        # aarch64 wheels build NATIVELY on GitHub's arm64 runners (free
+        # for public repos) — same manylinux flow as x86_64, no QEMU or
+        # cross-toolchain anywhere. Publishing the aarch64 wheel is also
+        # what lets Dockerfile.cli pip-install on linux/arm64 instead of
+        # compiling the whole tree under emulation (~19 min/release).
+        arch:
+          - { tag: x86_64, runner: ubuntu-24.04 }
+          - { tag: aarch64, runner: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The tag under release: pushed, or named by a dispatch.
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Build wheel (${{ matrix.python }}) in manylinux container
+        # `make wheel` (= uv build --wheel) is the reference wheel build and is
+        # what build-macos uses. This leg deliberately does NOT call it: the
+        # wheel must bind to one specific manylinux interpreter
+        # (/opt/python/<cpXYZ>) and is built --no-isolation against pre-installed
+        # deps for speed, which the generic target cannot express. Same backend
+        # (just-buildit) either way; only the interpreter pinning differs.
+        #
+        # uv is here for the backend's repair step, `uvx auditwheel repair`.
+        # It is the pinned one (doppler#1940): a `uv tool run` does not
+        # enforce [tool.uv] required-version, so nothing else would notice
+        # an unpinned uv repairing the wheel we ship.
+        run: |
+          docker run --rm \
+            -v "${{ github.workspace }}:/project" \
+            -w /project \
+            -e UV_VERSION="${{ needs.verify-version.outputs.uv_version }}" \
+            quay.io/pypa/manylinux_2_28_${{ matrix.arch.tag }} \
+            bash -euxc "
+              dnf install -y cmake pkg-config
+              PYTHON=/opt/python/${{ matrix.python }}-${{ matrix.python }}/bin/python
+              export PATH=\"\$(dirname \$PYTHON):\$PATH\"
+              \$PYTHON -m pip install --quiet numpy build just-buildit uv==\${UV_VERSION:?}
+              mkdir -p dist
+              \$PYTHON -m build --no-isolation --wheel --outdir dist/
+            "
+
+      - name: Verify wheel is portable (no -native SIMD leak)
+        # A distributed wheel must run on any CPU of its arch: `-march=native`
+        # (x86) or `-mcpu=native` (aarch64) on the build host sprays wide SIMD
+        # across every function and SIGILLs on older hardware — doppler 0.5.1
+        # shipped exactly that bug. Wide SIMD is legitimate only inside
+        # runtime-dispatched functions, which carry the ISA in their name and
+        # sit behind a __builtin_cpu_supports() check.
+        #
+        # ONE step, not two: `make wheel-check` detects the arch, so the x86
+        # and aarch64 scans — identical but for the register pattern and the
+        # allowed function-name substring — no longer need a condition each.
+        run: make wheel-check
+
+      - name: Upload wheel (${{ matrix.python }})
+        uses: actions/upload-artifact@v7
+        with:
+          name: python-dist-${{ matrix.python }}-${{ matrix.arch.tag }}
+          path: dist/*.whl
+
+  build-macos:
+    name: Build wheels (macOS arm64)
+    needs: verify-version
+    runs-on: macos-15
+    timeout-minutes: 45
+    # Pin the build to arm64-only, min-os 11.0 (the floor for all Apple
+    # Silicon). Some setup-uv Pythons (3.9/3.11/3.12) are universal2 builds
+    # whose sysconfig reports `macosx-10.13-universal2`, so the wheel got that
+    # tag — but cmake produces an arm64-only .so on this runner, and delocate
+    # then fails demanding the absent x86_64 slice. MACOSX_DEPLOYMENT_TARGET
+    # sets the .so's min-os (cmake reads it); _PYTHON_HOST_PLATFORM overrides
+    # sysconfig.get_platform() so the wheel is tagged macosx_11_0_arm64 to
+    # match the binary. Uniform across every matrix Python.
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+      _PYTHON_HOST_PLATFORM: "macosx-11.0-arm64"
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The tag under release: pushed, or named by a dispatch.
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Install uv + Python ${{ matrix.python }}
+        uses: ./.github/actions/setup-uv
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Install system dependencies
+        timeout-minutes: 25
+        run: make install-deps-ci
+
+      - name: Build wheel (Python ${{ matrix.python }})
+        # Build through the make target, the same way CI builds the extension
+        # (make pyext). `make wheel` runs `uv build --wheel`, whose just-buildit
+        # backend calls `make just-build` (cmake + pyext) and delocate-repairs
+        # the macOS wheel. UV_PYTHON — set by setup-uv's python-version above —
+        # selects the interpreter, so each matrix job emits its own cpXYZ wheel.
+        # No hand-rolled `uv venv`/`uv pip`: the make target owns the build env,
+        # so there is no stray `.venv` for a later step to collide with.
+        run: make wheel
+
+      - name: Upload wheel (Python ${{ matrix.python }})
+        uses: actions/upload-artifact@v7
+        with:
+          name: python-dist-macos-${{ matrix.python }}
+          path: dist/*.whl
+
+  build-windows:
+    name: Build wheels (Windows ${{ matrix.msvc }})
+    needs: verify-version
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        tag: [win_amd64, win_arm64]
+        python: ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14"]
+        # numpy's first win_arm64 wheel is cp311, and so is setup-python's
+        # first Windows ARM64 Python. python-versions-check holds these rows
+        # to WHEEL_PLATFORMS in scripts/python_versions.py.
+        exclude:
+          - { tag: win_arm64, python: "3.9" }
+          - { tag: win_arm64, python: "3.10" }
+        include:
+          - { tag: win_amd64, runner: windows-2025, msvc: x64 }
+          - { tag: win_arm64, runner: windows-11-arm, msvc: arm64 }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The tag under release: pushed, or named by a dispatch.
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: MSVC developer environment (${{ matrix.msvc }})
+        run: scripts/msvc-env.sh ${{ matrix.msvc }}
+
+      - name: Install uv + Python ${{ matrix.python }}
+        uses: ./.github/actions/setup-uv
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Build wheel (Python ${{ matrix.python }})
+        run: make wheel
+
+      - name: Upload wheel (Python ${{ matrix.python }})
+        uses: actions/upload-artifact@v7
+        with:
+          name: python-dist-${{ matrix.tag }}-${{ matrix.python }}
+          path: dist/*.whl
+
+  build-sdist:
+    name: Build sdist
+    needs: verify-version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The tag under release: pushed, or named by a dispatch.
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Install uv
+        uses: ./.github/actions/setup-uv
+
+      - name: Build sdist
+        # `make sdist` = `uv build --sdist`, whose isolated PEP 517 build pulls
+        # the backend (just-buildit + numpy) from pyproject's build-system
+        # requires — no hand-rolled venv/pip bootstrap to drift from build-macos.
+        run: make sdist
+
+      - name: Upload sdist
+        uses: actions/upload-artifact@v7
+        with:
+          name: python-dist-sdist
+          path: dist/*.tar.gz
+
+  build-c-linux:
+    name: Package C library (manylinux_2_28 ${{ matrix.arch.tag }})
+    needs: verify-version
+    strategy:
+      fail-fast: false
+      matrix:
+        # Native ARM64 runner (free for public repos), same as build-python's
+        # aarch64 leg — no QEMU or cross-toolchain anywhere.
+        arch:
+          - { tag: x86_64, runner: ubuntu-24.04 }
+          - { tag: aarch64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.arch.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The tag under release: pushed, or named by a dispatch.
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Build + tar the C library in the manylinux container
+        run: |
+          # The script reaches the container on STDIN through a QUOTED
+          # heredoc, so the runner's shell performs no expansion on it.
+          # It was a double-quoted argument until v0.43.0, and a COMMENT in it
+          # carrying an unbalanced `"` closed that string early -- everything
+          # after it was parsed by the RUNNER, so `make package-starter-tarball`
+          # ran as the runner user against a `build/` cmake had just created as
+          # root inside the container. It surfaced as `mkdir: cannot create
+          # directory 'build/starter-pkg': Permission denied`: a permissions
+          # error with no permissions bug behind it (doppler#948).
+          docker run --rm -i \
+            -v "${{ github.workspace }}:/project" \
+            -w /project \
+            quay.io/pypa/manylinux_2_28_${{ matrix.arch.tag }} \
+            bash -euxs <<'IN_CONTAINER'
+              # Container-context dep install (2 packages); a jrx/bootstrap.toml
+              # bootstrap here would add a CDN dependency to the C build for no
+              # gain. make itself ships in the manylinux image.
+              dnf install -y make cmake pkg-config tar gzip rpm-build
+              make package-c-tarball VERSION=${{ needs.verify-version.outputs.version }}
+              # The starter ships the SDK inside it, so it is built here where
+              # that SDK has just been built rather than in a job of its own
+              # that would compile doppler a second time.
+              #
+              # `safe.directory` because `git archive` runs as root against a
+              # checkout owned by the runner user, and git refuses that as
+              # dubious ownership. Both halves measured in this image rather
+              # than assumed: without the line `git archive` prints "detected
+              # dubious ownership" and writes nothing, and with it the export
+              # is complete (41 files).
+              #
+              # git is NOT added to the dnf list above: the image already
+              # ships 2.55.0 at /usr/local/bin/git, and `dnf install git` adds
+              # a second, older one at /usr/bin/git that PATH never reaches —
+              # a slow metadata fetch on every release leg, for no change.
+              git config --global --add safe.directory /project
+              make package-starter-tarball VERSION=${{ needs.verify-version.outputs.version }}
+              # The .deb and .rpm (doppler#1409), here because this image IS
+              # the glibc floor they claim. Their own build tree (build-pkg),
+              # the path ci.yml's linux-packages job exercises on every PR:
+              # a system prefix and a per-format libdir, which the relocatable
+              # tarball build above must not inherit.
+              make package-deb package-rpm
+          IN_CONTAINER
+
+      - name: Upload C library + starter (Linux ${{ matrix.arch.tag }})
+        uses: actions/upload-artifact@v7
+        with:
+          name: c-dist-linux-${{ matrix.arch.tag }}
+          # Matches BOTH doppler-<ver>- and doppler-starter-<ver>-, which is
+          # why the starter is named that way: it rides the existing glob, and
+          # a release page shows the two side by side saying what each is.
+          path: dist/doppler-*-linux-${{ matrix.arch.tag }}.tar.gz
+
+      # Its own artifact so the files sit at the artifact ROOT: the release
+      # job merges every c-dist-* into dist/ and publishes `dist/*`, which
+      # does not descend into a subdirectory.
+      - name: Upload .deb + .rpm (Linux ${{ matrix.arch.tag }})
+        uses: actions/upload-artifact@v7
+        with:
+          name: c-dist-linux-packages-${{ matrix.arch.tag }}
+          path: dist/linux-packages/*
+          if-no-files-found: error
+
+  build-c-macos:
+    name: Package C library (macOS arm64)
+    needs: verify-version
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The tag under release: pushed, or named by a dispatch.
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Install system dependencies
+        timeout-minutes: 25
+        run: make install-deps-ci
+
+      - name: Build + tar the C library
+        # Same target the Linux legs run in their container, and the same one a
+        # developer can run before cutting a tag — the tarball is no longer an
+        # artifact that only a release could produce.
+        run: make package-c-tarball VERSION="${{ needs.verify-version.outputs.version }}"
+
+      - name: Build + tar the starter project
+        # Same job as the SDK it bundles, so doppler is compiled once.
+        run: make package-starter-tarball VERSION="${{ needs.verify-version.outputs.version }}"
+
+      - name: Upload C library + starter (macOS)
+        uses: actions/upload-artifact@v7
+        with:
+          name: c-dist-macos
+          path: dist/doppler-*-macos-arm64.tar.gz
+
+  build-c-windows:
+    name: Package C library (${{ matrix.plat }})
+    needs: verify-version
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { plat: windows-x86_64, runner: windows-2025, msvc: x64 }
+          - { plat: windows-arm64, runner: windows-11-arm, msvc: arm64 }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The tag under release: pushed, or named by a dispatch.
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: MSVC developer environment (${{ matrix.msvc }})
+        run: scripts/msvc-env.sh ${{ matrix.msvc }}
+
+      - name: Build + zip the C library
+        run: |
+          make package-c-tarball \
+            VERSION="${{ needs.verify-version.outputs.version }}"
+
+      - name: Upload C library (Windows)
+        uses: actions/upload-artifact@v7
+        with:
+          name: c-dist-${{ matrix.plat }}
+          path: dist/doppler-*-${{ matrix.plat }}.zip
+          # A build for the other machine has another name: no upload, red.
+          if-no-files-found: error
+
+  smoke-wheel:
+    name: Smoke-test the built wheel (${{ matrix.arch.tag }})
+    needs: [build-python, build-windows]
+    runs-on: ${{ matrix.arch.runner }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        arch:
+          - { tag: x86_64, runner: ubuntu-24.04, artifact: python-dist-cp312-x86_64 }
+          - { tag: aarch64, runner: ubuntu-24.04-arm, artifact: python-dist-cp312-aarch64 }
+          - { tag: win_amd64, runner: windows-2025, artifact: python-dist-win_amd64-3.12 }
+          - { tag: win_arm64, runner: windows-11-arm, artifact: python-dist-win_arm64-3.12, msvc: arm64 }
+    env:
+      # What make asks uv's Python for; only a Windows leg reads it.
+      MSVC_ARCH: ${{ matrix.arch.msvc || 'x64' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The tag under release: pushed, or named by a dispatch.
+          ref: ${{ inputs.tag || github.ref }}
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      # `make wheel-smoke` builds the throwaway venv with uv (a make target,
+      # not the old inline step), so uv must be on PATH — setup-python alone is
+      # not enough. python-version sets UV_PYTHON, which the venv honors: left
+      # unset, the Makefile pins it to the newest classifier (doppler#3303) and
+      # the cp312 wheel below would meet a venv it cannot install into.
+      - uses: ./.github/actions/setup-uv
+        with:
+          python-version: '3.12'
+
+      - name: Download the cp312 wheel
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ matrix.arch.artifact }}
+          path: dist/
+
+      - name: Install the built wheel + run the e2e from a clean dir
+        # Installs into a THROWAWAY venv and runs from a clean cwd, so
+        # `import doppler` can only resolve to the wheel and never to ./src.
+        # The venv's bin/ goes on PATH because two of the e2e's ten checks
+        # shell out to the `wfmgen` console script — running the target before
+        # wiring it is what caught that, and it read as "the wheel is broken"
+        # (8/10) when it was the harness.
+        run: make wheel-smoke
+
+  wheel-tags:
+    name: Check every wheel is there and installable
+    needs: [verify-version, build-python, build-macos, build-windows, build-sdist]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Install uv
+        uses: ./.github/actions/setup-uv
+
+      - name: Download the wheels
+        uses: actions/download-artifact@v8
+        with:
+          pattern: python-dist-*
+          merge-multiple: true
+          path: dist/
+
+      # VERSION makes it the whole set too: a wheel for every Python and
+      # platform (scripts/python_versions.py's wheel_set), and no other.
+      - name: Hold the wheels to cpython_tags() and to the release's set
+        env:
+          VERSION: ${{ needs.verify-version.outputs.version }}
+        run: make check-wheel-tags WHEELS="$(echo dist/*.whl)" VERSION="$VERSION"
+
+  artifact-licenses:
+    name: Check every wheel's and the sdist's license metadata
+    needs: [build-python, build-macos, build-windows, build-sdist]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Install uv
+        uses: ./.github/actions/setup-uv
+
+      - name: Download the wheels and the sdist
+        uses: actions/download-artifact@v8
+        with:
+          pattern: python-dist-*
+          merge-multiple: true
+          path: dist/
+
+      - name: Check each artifact's License-Expression and license files
+        run: make check-artifact-licenses WHEELS="$(echo dist/*.whl)" SDIST="$(echo dist/*.tar.gz)"
+
+  smoke-c:
+    name: Post-release C smoke (${{ matrix.plat }})
+    needs:
+      - verify-version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            plat: linux-x86_64
+          - os: ubuntu-24.04-arm
+            plat: linux-aarch64
+          - os: macos-15
+            plat: macos-arm64
+          - os: windows-2025
+            plat: windows-x86_64
+            msvc: x64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The tag under release: pushed, or named by a dispatch.
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Install pkg-config (macOS)
+        if: runner.os == 'macOS'
+        run: brew install pkg-config
+
+      # The consumer is compiled with clang-cl, which needs the MSVC
+      # environment exactly as the build did.
+      - name: MSVC developer environment (Windows)
+        if: runner.os == 'Windows'
+        run: scripts/msvc-env.sh ${{ matrix.msvc }}
+
+      - name: Smoke-test the published archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: make release-smoke VERSION="${{ needs.verify-version.outputs.version }}"
+
+  smoke-pypi:
+    name: Post-release PyPI smoke (${{ matrix.tag }}, py${{ matrix.python }})
+    needs:
+      - verify-version
+    strategy:
+      fail-fast: false
+      matrix:
+        tag: [x86_64, aarch64, win_amd64, macos_arm64]
+        python: ${{ fromJSON(needs.verify-version.outputs.pythons) }}
+        include:
+          - { tag: x86_64, runner: ubuntu-24.04 }
+          - { tag: aarch64, runner: ubuntu-24.04-arm }
+          - { tag: win_amd64, runner: windows-2025 }
+          - { tag: macos_arm64, runner: macos-15 }
+    runs-on: ${{ matrix.runner }}
+    env:
+      # What make asks uv's Python for; only a Windows leg reads it.
+      MSVC_ARCH: ${{ matrix.msvc || 'x64' }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The tag under release: pushed, or named by a dispatch.
+          ref: ${{ inputs.tag || github.ref }}
+
+      # The leg's own Python, from setup-python's builds (python.org's
+      # installers on Windows, actions/python-versions' builds on Linux);
+      # SMOKE_PYTHON below makes the throwaway venv use it and checks it did.
+      - if: matrix.tag != 'macos_arm64'
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+
+      # macOS arm64 takes uv's managed build of the leg's Python, the one
+      # build-macos builds the wheels with, and ONLY a managed one: setup-uv's
+      # python-version sets UV_PYTHON, and uv prefers an interpreter already
+      # on the machine, so `--python 3.9` on macos-15 could resolve to
+      # Xcode's 3.9.6 instead and the leg would depend on the runner image.
+      - if: matrix.tag == 'macos_arm64'
+        run: echo "UV_PYTHON_PREFERENCE=only-managed" >> "$GITHUB_ENV"
+
+      # `make release-smoke-pypi` builds the throwaway venv with uv, so uv
+      # must be on PATH — setup-python alone is not enough.
+      - if: matrix.tag != 'macos_arm64'
+        uses: ./.github/actions/setup-uv
+      - if: matrix.tag == 'macos_arm64'
+        uses: ./.github/actions/setup-uv
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Install from PyPI and run the e2e
+        run: >-
+          make release-smoke-pypi
+          VERSION="${{ needs.verify-version.outputs.version }}"
+          SMOKE_PYTHON="${{ matrix.python }}"

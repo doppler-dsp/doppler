@@ -1,10 +1,15 @@
 name: Windows ARM64 (native)
 
-# The native ARM64 build on Windows on Arm (#3820), as a contributor gets it:
-# bootstrap.toml's `dev` and `dev-arm64` groups, then make from a plain
-# PowerShell with MSVC_ARCH=arm64. The x64 twin is ci.yml's bootstrap-winget,
-# and both run the same rule for what a provisioned box has on its PATH
-# (scripts/windows-plain-shell.ps1).
+# What a green run proves (#3820): with MSVC_ARCH=arm64, make builds doppler
+# natively from a plain PowerShell on Windows on Arm, its C tests pass, and so
+# do the Python extension's on an ARM64 Python. The PATH rule is the one ci.yml's
+# bootstrap-winget uses (scripts/windows-plain-shell.ps1).
+#
+# What it does NOT prove (#3915): that the Build Tools bootstrap.toml installs
+# can build doppler for ARM64. The image carries a Visual Studio that already
+# has the ARM64 component, so [dev-arm64.winget] finds it and installs nothing,
+# and make loads that one. The two install steps prove that the manifest runs
+# on this image, and that make and uv come from it.
 #
 # NON-BINDING, and in a file of its own for that reason alone: every job in
 # ci.yml must feed `CI passed` (scripts/check_ci_aggregator.py), and this one
@@ -64,23 +69,41 @@ jobs:
           $at = & $vswhere -latest -products * -requires "Microsoft.VisualStudio.$c" -property installationPath
           Write-Output "$c : $(if ($at) { $at } else { 'absent' })"
         }
+        # The instances of the image itself, to tell them from an installed one.
+        "IMAGE_VS=$((& $vswhere -all -products * -property installationPath) -join ';')" >> $env:GITHUB_ENV
         exit 0
 
-    # The documented path, docs/install/source.md: the script installs winget
-    # itself where the image has none.
-    - name: install-deps.ps1 installs [dev.winget]
+    # install-deps.ps1 does not say whether it found winget or put it there,
+    # so this step looks before and after.
+    - name: The manifest runs here, [dev.winget]
       shell: pwsh
       run: |
+        function Show-Winget([string]$When) {
+          $cmd = (Get-Command winget -CommandType Application -ErrorAction Ignore | Select-Object -First 1).Source
+          $alias = Test-Path -LiteralPath "$env:LOCALAPPDATA\Microsoft\WindowsApps\winget.exe"
+          Write-Output "winget $When install-deps: on PATH: $(if ($cmd) { $cmd } else { 'no' }); its alias in WindowsApps: $alias"
+        }
+        Show-Winget 'before'
         pwsh -NoProfile -File just-runit/src/just_runit/install-deps.ps1 `
           -File bootstrap.toml -Group dev -Yes
-        exit $LASTEXITCODE
+        $rc = $LASTEXITCODE
+        Show-Winget 'after'
+        exit $rc
 
-    - name: install-deps.ps1 installs [dev-arm64.winget]
+    # Installs nothing while the image's own Visual Studio has the component
+    # (#3915). It prints which instances have it.
+    - name: The manifest runs here, [dev-arm64.winget]
       shell: pwsh
       run: |
         pwsh -NoProfile -File just-runit/src/just_runit/install-deps.ps1 `
           -File bootstrap.toml -Group dev-arm64 -Yes
-        exit $LASTEXITCODE
+        $rc = $LASTEXITCODE
+        $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+        foreach ($i in & $vswhere -all -products * -requires Microsoft.VisualStudio.Component.VC.Tools.ARM64 -property installationPath) {
+          $whose = if ($i -in ($env:IMAGE_VS -split ';')) { "the image's" } else { "installed by this job" }
+          Write-Output "has the ARM64 component: $i ($whose)"
+        }
+        exit $rc
 
     # The three nats:// tests skip without a broker, and a skip reads as a
     # pass (#3907). The version is the [nats.*] tables' own pin; the hash is
@@ -104,12 +127,39 @@ jobs:
         "NATS_DIR=$dir\$name" >> $env:GITHUB_ENV
         & "$dir\$name\nats-server.exe" --version
 
+    # The shared Compiler phase asks that make's clang-cl be its Visual
+    # Studio's own, for any architecture. This job also needs both to be ARM64,
+    # or a later image could turn it into a second x64 build that still passes:
+    # make's instance has the ARM64 component, its clang-cl is the one in
+    # Llvm\ARM64\bin, and that compiler names an aarch64 target by itself.
+    - name: make's Visual Studio and clang-cl are ARM64
+      shell: pwsh
+      run: |
+        . ./scripts/windows-plain-shell.ps1 -Phase Path
+        # As text: PowerShell holds back the vswhere matches in there, and drops
+        # them and every line after them when the step exits first.
+        ./scripts/windows-plain-shell.ps1 -Phase Compiler |
+          Out-String -Stream -Width 400 | Tee-Object -Variable said
+        if ($LASTEXITCODE -ne 0) { exit 1 }
+        $vs = ($said | Select-String 'make loaded the Visual Studio at (.+)$').Matches[0].Groups[1].Value.TrimEnd('\')
+        $cl = ($said | Select-String "make's clang-cl is the Visual Studio's: (.+)$").Matches[0].Groups[1].Value
+        $whose = if ($vs -in ($env:IMAGE_VS -split ';')) { "the image's" } else { "installed by this job" }
+        Write-Output "make's Visual Studio: $vs ($whose)"
+        $target = (& $cl --version | Select-String '^Target: (.+)$').Matches[0].Groups[1].Value
+        Write-Output "make's clang-cl targets $target"
+        $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+        $arm = @(& $vswhere -all -products * -requires Microsoft.VisualStudio.Component.VC.Tools.ARM64 -property installationPath)
+        $bad = @()
+        if ($vs -notin $arm) { $bad += "$vs has no VC.Tools.ARM64" }
+        if ($cl -notlike '*\Llvm\ARM64\bin\clang-cl*') { $bad += "clang-cl is $cl, not the one in Llvm\ARM64\bin" }
+        if ($target -notlike 'aarch64-*-windows-msvc*') { $bad += "clang-cl targets $target" }
+        foreach ($b in $bad) { Write-Output "::error::not a native ARM64 build: $b" }
+        exit $bad.Count
+
     - name: make test from a plain PowerShell, with a broker
       shell: pwsh
       run: |
         . ./scripts/windows-plain-shell.ps1 -Phase Path
-        ./scripts/windows-plain-shell.ps1 -Phase Compiler
-        if ($LASTEXITCODE -ne 0) { exit 1 }
         $env:Path = "$env:NATS_DIR;$env:Path"
         make nats-up
         if ($LASTEXITCODE -ne 0) { exit 1 }

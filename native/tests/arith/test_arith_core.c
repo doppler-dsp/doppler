@@ -16,9 +16,9 @@
  * checking that they have not diverged in behaviour.
  */
 #include "doppler/arith/arith_core.h"
+#include "doppler/dp_complex.h"
 #include "dp_rng_test.h"
 #include "dp_test.h"
-#include <complex.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>

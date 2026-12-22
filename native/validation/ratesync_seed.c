@@ -62,10 +62,10 @@
  * Usage:  validate_ratesync_seed [--check]
  */
 #include "doppler/RateConverter/RateConverter_core.h"
+#include "doppler/dp_complex.h"
 #include "doppler/ratesync/ratesync_core.h"
 #include "doppler/timing_est/timing_est_core.h"
 #include "dp_tx_test.h"
-#include <complex.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>

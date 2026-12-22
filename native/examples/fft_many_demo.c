@@ -26,7 +26,7 @@
 
 #include <doppler/fft/fft_core.h>
 
-#include <complex.h>
+#include "doppler/dp_complex.h"
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>

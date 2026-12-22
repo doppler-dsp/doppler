@@ -24,7 +24,7 @@
  *
  *     ./build/native/examples/wfmgen_ofdm_demo
  */
-#include <complex.h>
+#include "doppler/dp_complex.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>

@@ -36,8 +36,8 @@
  *   make build
  *   ./build/native/examples/wlan_ppdu_demo
  */
+#include "doppler/dp_complex.h"
 #include "doppler/wlan/wlan_core.h"
-#include <complex.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>

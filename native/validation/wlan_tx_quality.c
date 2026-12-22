@@ -73,7 +73,7 @@
 #include "dp_test.h"
 #include "dp_wlan_ref_test.h"
 
-#include <complex.h>
+#include "doppler/dp_complex.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>

@@ -42,6 +42,7 @@
 #include "async_dsss_receiver_common.h"
 #include "doppler/async_dsss_receiver/async_dsss_receiver_core.h"
 #include "doppler/ber/ber_core.h"
+#include "doppler/dp_complex.h"
 #include "doppler/dp_tlm/dp_tlm_core.h"
 #include "doppler/dp_tlm_capture/dp_tlm_capture_core.h"
 #include "doppler/loop_filter/loop_filter_core.h"
@@ -51,7 +52,6 @@
 #include "dp_dsss_test.h"
 #include "dp_s415_test.h"
 #include "dp_test.h"
-#include <complex.h>
 #include <limits.h>
 #include <math.h>
 #include <stdint.h>

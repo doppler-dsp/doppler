@@ -25,8 +25,9 @@ import re
 import sys
 from pathlib import Path
 
+from check_test_registration import project_files
+
 ROOT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).parent.parent
-SKIP = {"build", "vendor", ".venv", ".git", "node_modules"}
 
 #: `-P ${CMAKE_SOURCE_DIR}/cmake/x.cmake`, `-P cmake/x.cmake`, ...
 P_ARG = re.compile(
@@ -39,10 +40,9 @@ DECLARES = re.compile(r"^\s*cmake_minimum_required\s*\(", re.I | re.M)
 def callers(root: Path):
     """Every file that may invoke ``cmake -P``."""
     yield root / "Makefile"
-    for pat in ("CMakeLists.txt", "*.cmake", "*.mk"):
-        for p in root.rglob(pat):
-            if not SKIP & set(p.relative_to(root).parts):
-                yield p
+    for p in project_files(root):
+        if p.name == "CMakeLists.txt" or p.suffix in (".cmake", ".mk"):
+            yield p
 
 
 def main() -> int:

@@ -42,6 +42,8 @@ import re
 import sys
 from pathlib import Path
 
+from check_test_registration import project_files
+
 #: A separator cell: dashes, optionally colon-anchored, optionally escaped by
 #: a formatter that met an orphaned dash.
 _SEP_CELL = re.compile(r"^\\?:?-{1,}:?$")
@@ -49,8 +51,9 @@ _SEP_CELL = re.compile(r"^\\?:?-{1,}:?$")
 #: Split on pipes that are not backslash-escaped.
 _SPLIT = re.compile(r"(?<!\\)\|")
 
-#: Directories whose markdown is generated or vendored -- not ours to fix.
-_SKIP_PARTS = frozenset({"c-api", "node_modules", ".venv", "site", "build"})
+#: Directories whose markdown is generated -- not ours to fix. Vendored and
+#: build trees are not here: ``project_files`` never enters them.
+_SKIP_PARTS = frozenset({"c-api", "site"})
 
 
 def _cells(line: str) -> list[str]:
@@ -134,9 +137,9 @@ def main() -> int:
 
     problems: list[str] = []
     n_files = 0
-    for md in sorted(root.rglob("*.md")):
+    for md in project_files(root):
         rel = md.relative_to(root)
-        if _SKIP_PARTS & set(rel.parts):
+        if md.suffix != ".md" or _SKIP_PARTS & set(rel.parts):
             continue
         n_files += 1
         problems.extend(check_file(md))

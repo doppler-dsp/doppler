@@ -1,82 +1,17 @@
-# Tracked files that named a machine this checkout knows when the file leg was
-# added. Paths, and one prefix pattern ending in *: the names stay derived at
-# run time, and no machine name is written here.
+# Tracked files allowed to name a machine this checkout knows. Paths, and
+# prefix patterns ending in *: the names stay derived at run time, and no
+# machine name is written here.
 #
 # A ratchet that only shrinks. make lint-tracked-hostnames fails when a file
 # not listed here names a machine (a new name), and when a listed file no
 # longer does or is no longer tracked (a stale entry, removed in the commit
-# that cleans the file). Cleanup of the listed files: #3776.
+# that cleans the file). #3776 emptied it: every file listed when the file
+# leg was added now describes its machine by type, or names only a machine
+# that is retired.
 #
 # Consequence of the candidate rule in bench_report.machine_names: a name that
 # equals a path component of a tracked file is not a machine name. So a machine
 # named after something the tree contains is not caught here.
-
+#
 # The published sets up to bench_report.LAST_SET_WITH_NODE keep the node
 # they were published with and are exempt by that cutoff, not listed here.
-#
-# Present before the gate; scrub tracked in #3776.
-Makefile
-docs/design/acq-surface-measurements.md
-docs/design/acq-surface-measurements/proto-2732/proto-out.txt
-docs/design/async-dsss-receiver-measurements/bench.json
-docs/design/async-dsss-receiver-measurements/fallback-454049484/STATUS
-docs/design/async-dsss-receiver-measurements/final-9ce208250/STATUS
-docs/design/async-dsss-receiver-measurements/near-far-alone-9de3b8120/STATUS
-docs/design/async-dsss-receiver-measurements/run415/figs-index.csv
-docs/design/async-dsss-receiver-measurements/u4-7ff5febd1/STATUS
-docs/design/async-dsss-receiver-measurements/u4-bb08b4484/STATUS
-docs/design/spectrogram-measurements.md
-docs/design/spectrogram-measurements/b2062/native/20261016T074150Z-c.json
-docs/design/spectrogram-measurements/b2062/native/20261016T075410Z-c.json
-docs/design/spectrogram-measurements/b2062/native/20261016T083159Z-c.json
-docs/design/spectrogram-measurements/b2062/native/20261016T084424Z-c.json
-docs/design/spectrogram-measurements/b2062/native/20261016T092212Z-c.json
-docs/design/spectrogram-measurements/b2062/portable/20261016T072909Z-c.json
-docs/design/spectrogram-measurements/b2062/portable/20261016T080634Z-c.json
-docs/design/spectrogram-measurements/b2062/portable/20261016T081915Z-c.json
-docs/design/spectrogram-measurements/b2062/portable/20261016T085650Z-c.json
-docs/design/spectrogram-measurements/b2062/portable/20261016T090930Z-c.json
-docs/design/spectrogram-measurements/b2094.py
-docs/design/spectrogram-measurements/b2094/native/20261010T165410Z-c.json
-docs/design/spectrogram-measurements/b2094/native/20261010T170056Z-c.json
-docs/design/spectrogram-measurements/b2094/native/20261010T172135Z-c.json
-docs/design/spectrogram-measurements/b2094/native/20261010T172819Z-c.json
-docs/design/spectrogram-measurements/b2094/native/20261010T174900Z-c.json
-docs/design/spectrogram-measurements/b2094/portable/20261010T164705Z-c.json
-docs/design/spectrogram-measurements/b2094/portable/20261010T170740Z-c.json
-docs/design/spectrogram-measurements/b2094/portable/20261010T171434Z-c.json
-docs/design/spectrogram-measurements/b2094/portable/20261010T173503Z-c.json
-docs/design/spectrogram-measurements/b2094/portable/20261010T174201Z-c.json
-docs/design/spectrogram-measurements/u1u4.py
-docs/design/spectrogram-measurements/u1u4/native/20261010T092259Z-c.json
-docs/design/spectrogram-measurements/u1u4/native/20261010T092945Z-c.json
-docs/design/spectrogram-measurements/u1u4/native/20261010T095021Z-c.json
-docs/design/spectrogram-measurements/u1u4/native/20261010T095705Z-c.json
-docs/design/spectrogram-measurements/u1u4/native/20261010T101743Z-c.json
-docs/design/spectrogram-measurements/u1u4/portable/20261010T091559Z-c.json
-docs/design/spectrogram-measurements/u1u4/portable/20261010T093628Z-c.json
-docs/design/spectrogram-measurements/u1u4/portable/20261010T094324Z-c.json
-docs/design/spectrogram-measurements/u1u4/portable/20261010T100346Z-c.json
-docs/design/spectrogram-measurements/u1u4/portable/20261010T101045Z-c.json
-docs/dev/release.md
-native/validation/lock_trials/PLAN_dttl_ber_5s.md
-native/validation/lock_trials/data/dttl20s/README.md
-release-waivers/v0.82.0.md
-release-waivers/v0.86.0.md
-release-waivers/v0.89.0.md
-scripts/.validation-time-budget
-scripts/bench_ab.py
-src/doppler/dsss/tests/characterization/README.md
-src/doppler/dsss/tests/validation/async_dsss_receiver/data/pullin_windows.txt
-src/doppler/dsss/tests/validation/async_dsss_receiver/data/sweep_provenance.txt
-src/doppler/dsss/tests/validation/async_dsss_receiver/results.md
-src/doppler/tests/test_bench_core_pinning.py
-
-# File names carry the machine; renamed under #3776. One prefix entry
-# covers the four files in this directory. A NEW file here whose name
-# begins with MANIFEST- is exempt too: the known cost of this entry.
-native/validation/lock_trials/data/dttl20s/MANIFEST-*
-
-# Entries listed before the gate existed, kept in their original order.
-native/validation/lock_trials/data/dttl5s/lock_trials_dttl5-2p2.csv
-native/validation/lock_trials/data/dttl5s/lock_trials_dttl5-2p8.csv

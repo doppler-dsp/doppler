@@ -343,6 +343,37 @@ def test_a_link_label_names_its_page(tmp_path: Path) -> None:
     assert proc.returncode == 0, proc.stdout + proc.stderr
 
 
+def test_an_unmatched_bracket_does_not_open_a_label(tmp_path: Path) -> None:
+    """A half-open interval's `[` is not the start of a link (#3276).
+
+    The label used to run from it, across the paragraph break, past the
+    correct `docs/design/widget.md` §3.2 to the next `](x.md)`, and the gate
+    reported §3.2 as cited from `peer.md`, a page with no numbered
+    sections. The shape is the generated C API page that met it.
+    """
+    body = (
+        "Exact in [-2^-53, 0) under strict IEEE evaluation.\n"
+        "\n"
+        "See `docs/design/widget.md` §3.2, then [the peer](peer.md).\n"
+    )
+    root = _tree(tmp_path, body)
+    (root / "peer.md").write_text("# Peer\n\nProse.\n", encoding="utf-8")
+    proc = _run(root)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+
+
+def test_a_label_wrapped_over_a_line_is_still_read(tmp_path: Path) -> None:
+    """`[the widget\\n§9](widget.md)` is one link, and §9 is not there.
+
+    `docs/design/vocabulary.md` wraps a label this way; a pattern that
+    stopped at the line break would read nothing and pass it.
+    """
+    body = "See [the widget\n§9](docs/design/widget.md) for it.\n"
+    proc = _run(_tree(tmp_path, body))
+    assert proc.returncode == 1, proc.stdout + proc.stderr
+    assert "docs/design/widget.md has no §9" in proc.stdout, proc.stdout
+
+
 def _exempt(root: Path, line: str) -> None:
     path = root / "scripts" / ".doc-section-bare-exempt"
     path.parent.mkdir(parents=True, exist_ok=True)

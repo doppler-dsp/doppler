@@ -26,7 +26,10 @@
 #ifndef DP_ALLOC_INJECT_TEST_H
 #define DP_ALLOC_INJECT_TEST_H
 
-#include <stddef.h>
+/* Before the test below, not for size_t alone: glibc's headers define
+   __GLIBC__ and <stddef.h> is the compiler's, so a file that included this
+   header first had no injection and was told nothing. */
+#include <stdlib.h>
 
 #if defined(__GLIBC__) && !defined(__SANITIZE_ADDRESS__)                      \
     && !defined(__SANITIZE_THREAD__)

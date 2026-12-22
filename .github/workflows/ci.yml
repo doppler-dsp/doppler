@@ -534,8 +534,8 @@ jobs:
   # component, make, uv and Git. Then it is installed, and
   # docs/install/source.md's steps run from a plain PowerShell, the one place
   # they run (#3694): the table's make, a winget uv off the pin, and no sh on
-  # PATH. just-runit is pinned to a release tag, so a push to its main
-  # cannot turn this required job red. Every other
+  # PATH. just-runit is pinned to a release's commit, so neither a push to
+  # its main nor a moved tag can turn this required job red. Every other
   # Windows step here starts in Git Bash, where a native make finds sh by
   # itself, and that hid a Makefile whose $(shell) ran in cmd.exe.
   bootstrap-winget:
@@ -550,7 +550,7 @@ jobs:
     - uses: actions/checkout@v7
       with:
         repository: just-buildit/just-runit
-        ref: v0.20.0
+        ref: 2feb40d57acfaca7707db8b497c1883fe6658e85  # v0.20.0
         path: just-runit
     - name: install-deps.ps1 -DryRun names the Windows toolchain
       shell: pwsh
@@ -643,6 +643,226 @@ jobs:
         if ($LASTEXITCODE -ne 0) { exit 1 }
         make test-python TEST_PATHS=src/doppler/filter/tests
         if ($LASTEXITCODE -ne 0) { exit 1 }
+
+  # Windows on Arm, native: MSVC_ARCH=arm64 makes make build doppler for ARM64
+  # from a plain PowerShell, its C tests pass, and so do the Python
+  # extension's on an ARM64 Python (#3820). The PATH rule is bootstrap-winget's
+  # (scripts/windows-plain-shell.ps1).
+  #
+  # What it does NOT prove (#3915): that the Build Tools bootstrap.toml
+  # installs can build doppler for ARM64. The image carries a Visual Studio
+  # that already has the ARM64 component, so [dev-arm64.winget] finds it and
+  # installs nothing, and make loads that one. The two install steps prove
+  # that the manifest runs on this image, and that make and uv come from it.
+  build-and-test-windows-arm64:
+    needs: changes
+    # Docs cannot break this: skipped when code=false; see `changes`.
+    if: needs.changes.outputs.code == 'true'
+    name: Build on windows-11-arm (native ARM64, PowerShell)
+    runs-on: windows-11-arm
+    # 19 minutes on the hosted runner (2026-12-22).
+    timeout-minutes: 45
+    # The job's own. At the workflow's level it would turn every Windows job
+    # into an ARM64 one; test_windows_plain_shell.py refuses it there.
+    env:
+      MSVC_ARCH: arm64
+    steps:
+    - uses: actions/checkout@v7
+    - uses: actions/checkout@v7
+      with:
+        repository: just-buildit/just-runit
+        ref: 2feb40d57acfaca7707db8b497c1883fe6658e85  # v0.20.0
+        path: just-runit
+
+    # Before anything is installed: what a run here owes to the image and
+    # not to bootstrap.toml. It checks nothing.
+    - name: What the image brings
+      shell: pwsh
+      run: |
+        Write-Output "PowerShell $($PSVersionTable.PSVersion), $([Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture) on $([Runtime.InteropServices.RuntimeInformation]::OSArchitecture), $env:NUMBER_OF_PROCESSORS CPUs"
+        (Get-CimInstance Win32_Processor).Name
+        Get-Command winget, choco, make, uv, git, sh, cmake, ninja, clang-cl, nats-server, docker -All -ErrorAction Ignore |
+          Format-Table Name, Version, Source -AutoSize | Out-String -Width 200
+        $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+        foreach ($c in 'Workload.VCTools', 'Workload.NativeDesktop',
+                       'Component.VC.Llvm.Clang', 'Component.VC.Tools.ARM64') {
+          $at = & $vswhere -latest -products * -requires "Microsoft.VisualStudio.$c" -property installationPath
+          Write-Output "$c : $(if ($at) { $at } else { 'absent' })"
+        }
+        # The instances of the image itself, to tell them from an installed one.
+        "IMAGE_VS=$((& $vswhere -all -products * -property installationPath) -join ';')" >> $env:GITHUB_ENV
+        exit 0
+
+    # install-deps.ps1 does not say whether it found winget or put it there,
+    # so this step looks before and after.
+    - name: The manifest runs here, [dev.winget]
+      shell: pwsh
+      run: |
+        function Show-Winget([string]$When) {
+          $cmd = (Get-Command winget -CommandType Application -ErrorAction Ignore | Select-Object -First 1).Source
+          $alias = Test-Path -LiteralPath "$env:LOCALAPPDATA\Microsoft\WindowsApps\winget.exe"
+          Write-Output "winget $When install-deps: on PATH: $(if ($cmd) { $cmd } else { 'no' }); its alias in WindowsApps: $alias"
+        }
+        Show-Winget 'before'
+        pwsh -NoProfile -File just-runit/src/just_runit/install-deps.ps1 `
+          -File bootstrap.toml -Group dev -Yes
+        $rc = $LASTEXITCODE
+        Show-Winget 'after'
+        exit $rc
+
+    # Installs nothing while the image's own Visual Studio has the component
+    # (#3915). It prints which instances have it.
+    - name: The manifest runs here, [dev-arm64.winget]
+      shell: pwsh
+      run: |
+        pwsh -NoProfile -File just-runit/src/just_runit/install-deps.ps1 `
+          -File bootstrap.toml -Group dev-arm64 -Yes
+        $rc = $LASTEXITCODE
+        $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+        foreach ($i in & $vswhere -all -products * -requires Microsoft.VisualStudio.Component.VC.Tools.ARM64 -property installationPath) {
+          $whose = if ($i -in ($env:IMAGE_VS -split ';')) { "the image's" } else { "installed by this job" }
+          Write-Output "has the ARM64 component: $i ($whose)"
+        }
+        exit $rc
+
+    # The three nats:// tests skip without a broker, and a skip reads as a
+    # pass (#3907). bootstrap.toml has both pins: the version in the [nats.*]
+    # commands, this archive's hash in [nats-arm64.winget]. Not from winget,
+    # which has no 2.10.22, and install-deps.ps1 takes no version.
+    - name: The pinned nats-server, for the nats:// tests
+      shell: pwsh
+      run: |
+        $toml = Get-Content -Raw bootstrap.toml
+        $sha = [regex]::Match($toml, '(?m)^\[nats-arm64\.winget\]\r?\n(?:#.*\n)*sha256 = "([0-9a-f]{64})"').Groups[1].Value
+        if (-not $sha) { Write-Output '::error::bootstrap.toml has no sha256 in [nats-arm64.winget]'; exit 1 }
+        $pins = @([regex]::Matches($toml, '"v=(\d+\.\d+\.\d+); d=\$\{NATS_BIN_DIR') |
+          ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+        if ($pins.Count -ne 1) { Write-Output "::error::bootstrap.toml pins $($pins.Count) nats-server versions"; exit 1 }
+        $name = "nats-server-v$($pins[0])-windows-arm64"
+        $dir = Join-Path $env:RUNNER_TEMP 'nats'
+        New-Item -ItemType Directory -Force $dir | Out-Null
+        Invoke-WebRequest -MaximumRetryCount 5 -RetryIntervalSec 2 -OutFile "$dir\n.zip" `
+          "https://github.com/nats-io/nats-server/releases/download/v$($pins[0])/$name.zip"
+        $got = (Get-FileHash "$dir\n.zip" -Algorithm SHA256).Hash
+        if ($got -ne $sha) { Write-Output "::error::$name.zip is $got, not the sha256 in bootstrap.toml's [nats-arm64.winget]"; exit 1 }
+        Expand-Archive "$dir\n.zip" $dir
+        "NATS_DIR=$dir\$name" >> $env:GITHUB_ENV
+        & "$dir\$name\nats-server.exe" --version
+
+    # The shared Compiler phase asks that make's clang-cl be its Visual
+    # Studio's own, for any architecture. This job also needs both to be ARM64,
+    # or a later image could turn it into a second x64 build that still passes:
+    # make's instance has the ARM64 component, its clang-cl is the one in
+    # Llvm\ARM64\bin, and that compiler names an aarch64 target by itself.
+    - name: make's Visual Studio and clang-cl are ARM64
+      shell: pwsh
+      run: |
+        . ./scripts/windows-plain-shell.ps1 -Phase Path
+        # As text: PowerShell holds back the vswhere matches in there, and drops
+        # them and every line after them when the step exits first.
+        ./scripts/windows-plain-shell.ps1 -Phase Compiler |
+          Out-String -Stream -Width 400 | Tee-Object -Variable said
+        if ($LASTEXITCODE -ne 0) { exit 1 }
+        # Reworded there, a line would be a null reference here.
+        function Read-Said([string]$Line) {
+          $m = $said | Select-String ([regex]::Escape($Line) + ' (.+)$') | Select-Object -First 1
+          if ($m) { return $m.Matches[0].Groups[1].Value }
+          Write-Host "::error::the Compiler phase did not print the line '$Line ...'"
+          exit 1
+        }
+        $vs = (Read-Said 'make loaded the Visual Studio at').TrimEnd('\')
+        $cl = Read-Said "make's clang-cl is the Visual Studio's:"
+        $whose = if ($vs -in ($env:IMAGE_VS -split ';')) { "the image's" } else { "installed by this job" }
+        Write-Output "make's Visual Studio: $vs ($whose)"
+        $target = (& $cl --version | Select-String '^Target: (.+)$').Matches[0].Groups[1].Value
+        Write-Output "make's clang-cl targets $target"
+        $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+        $arm = @(& $vswhere -all -products * -requires Microsoft.VisualStudio.Component.VC.Tools.ARM64 -property installationPath)
+        $bad = @()
+        if ($vs -notin $arm) { $bad += "$vs has no VC.Tools.ARM64" }
+        if ($cl -notlike '*\Llvm\ARM64\bin\clang-cl*') { $bad += "clang-cl is $cl, not the one in Llvm\ARM64\bin" }
+        if ($target -notlike 'aarch64-*-windows-msvc*') { $bad += "clang-cl targets $target" }
+        foreach ($b in $bad) { Write-Output "::error::not a native ARM64 build: $b" }
+        exit $bad.Count
+
+    - name: make test from a plain PowerShell, with a broker
+      shell: pwsh
+      run: |
+        . ./scripts/windows-plain-shell.ps1 -Phase Path
+        $env:Path = "$env:NATS_DIR;$env:Path"
+        make nats-up
+        if ($LASTEXITCODE -ne 0) { exit 1 }
+        $log = Join-Path $env:RUNNER_TEMP 'make-test.log'
+        make test 2>&1 | Tee-Object -FilePath $log
+        $rc = $LASTEXITCODE
+        make nats-down
+        # What the percentage hides: ctest counts a skipped test as passed.
+        $t = Get-Content $log
+        function Count([string]$Re) { @($t | Where-Object { "$_" -match $Re }).Count }
+        $all = ($t | Select-String 'tests? (?:passed|failed).* out of (\d+)' | Select-Object -Last 1).Matches.Groups[1].Value
+        $here = ($t | Select-String '^not_here\s.*\((\d+) tests?\)' | Select-Object -Last 1)
+        $not = if ($here) { $here.Matches.Groups[1].Value } else { 0 }
+        $line = "registered $all, passed $(Count '^\s*\d+/\d+ Test .*\sPassed\s'), " +
+          "failed $(Count '^\s*\d+/\d+ Test .*\*\*\*(?!Skipped)'), " +
+          "skipped $(Count '^\s*\d+/\d+ Test .*\*\*\*Skipped'), of them not_here $not; make test exited $rc"
+        Write-Output $line
+        $line >> $env:GITHUB_STEP_SUMMARY
+        if ($rc -ne 0) { exit 1 }
+        foreach ($n in 'test_wfm_sink', 'test_stream_nats_core', 'test_tlm_sink') {
+          if (-not (Count "Test\s+#\d+: $n \.+\s+Passed")) {
+            Write-Output "::error::$n did not run, with a broker up"; exit 1 }
+        }
+        # The skips are held as a set, so a test that stops running here is
+        # seen, and so is one that starts to. The first three decide at run
+        # time; the rest are registered not_here (dp_test_not_here), and
+        # `ctest -L not_here -V` prints why for each.
+        $want = @(
+          'test_dp_thread_sleep', 'test_ratesync_core_rate_bound_premise_aborts',
+          'test_stream_nats_ackrace',
+          'test_wfmgen_entry', 'test_wfmgen_stream_refusal',
+          'test_fft_refusals', 'test_fft_refusals_novec',
+          'test_fir_chunk_avx2', 'test_fir_chunk_avx512')
+        $skipped = @($t | Select-String 'Test\s+#\d+: (\S+) \.+\*\*\*Skipped' |
+          ForEach-Object { $_.Matches[0].Groups[1].Value })
+        $new = @($skipped | Where-Object { $_ -notin $want })
+        $ran = @($want | Where-Object { $_ -notin $skipped })
+        if ($new) { Write-Output "::error::skipped here, and not in this step's list: $($new -join ', ')" }
+        if ($ran) { Write-Output "::error::in this step's list of skips, and not skipped: $($ran -join ', ')" }
+        exit ($new.Count + $ran.Count)
+
+    - name: No compiler-rt complex helpers in the objects
+      shell: pwsh
+      run: |
+        . ./scripts/windows-plain-shell.ps1 -Phase Path
+        make complex-helpers-check
+        exit $LASTEXITCODE
+
+    # One pass, as a reading of a hosted runner's wakes. No time is asserted.
+    - name: The thread rod, one pass
+      shell: pwsh
+      run: |
+        . ./scripts/windows-plain-shell.ps1 -Phase Path
+        & build/native/validation/validate_dp_parallel_rod.exe --passes 1 2>&1 |
+          Tee-Object -Variable out | Out-Null
+        $rc = $LASTEXITCODE
+        $out | Select-Object -Last 60
+        exit $rc
+
+    - name: make pyext and test-python from a plain PowerShell
+      if: ${{ !cancelled() }}
+      shell: pwsh
+      run: |
+        . ./scripts/windows-plain-shell.ps1 -Phase Path
+        make pyext
+        if ($LASTEXITCODE -ne 0) { exit 1 }
+        ./scripts/windows-plain-shell.ps1 -Phase Venv
+        if ($LASTEXITCODE -ne 0) { exit 1 }
+        # An x64 Python runs here too, emulated, and would build x64 modules.
+        $plat = .venv/Scripts/python.exe -c 'import sysconfig; print(sysconfig.get_platform())'
+        Write-Output "the venv's Python is $plat"
+        if ($plat -ne 'win-arm64') { Write-Output "::error::the venv is $plat, not win-arm64"; exit 1 }
+        make test-python TEST_PATHS=src/doppler/filter/tests
+        exit $LASTEXITCODE
 
   # macOS still provisions with brew, because there is no macOS container to
   # bake: `make install-deps` is the one dep command a developer also runs and
@@ -1490,6 +1710,7 @@ jobs:
       - build-and-test-windows
       - wheel-smoke-windows
       - bootstrap-winget
+      - build-and-test-windows-arm64
       - python
       - glibc-228
       - doxygen
@@ -1520,7 +1741,7 @@ jobs:
           CODE_ONLY: >-
             build-and-test-linux build-and-test-linux-arm64
             build-and-test-windows wheel-smoke-windows bootstrap-winget
-            build-and-test-macos
+            build-and-test-windows-arm64 build-and-test-macos
             glibc-228 doxygen sweep-validators docker linux-packages
             sanitizers coverage warnings
         run: python3 scripts/ci_passed.py

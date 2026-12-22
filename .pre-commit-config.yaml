@@ -498,6 +498,13 @@ repos:
         language: system
         pass_filenames: false
 
+      # Every branch of an if() registers the same test names (#3821).
+      - id: test-registration
+        name: a conditional test is registered in every branch
+        entry: make -s lint-test-registration
+        language: system
+        pass_filenames: false
+
       # A waveform name table's ORDER is the C enum value, so a second copy
       # maps a flag to the wrong waveform rather than failing to compile.
       # Fires on every file, not just C: the manifest's [[enum]] blocks are

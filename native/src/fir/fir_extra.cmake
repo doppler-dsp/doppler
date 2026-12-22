@@ -20,8 +20,11 @@ target_include_directories(test_fir_chunk
 add_test(NAME test_fir_chunk COMMAND test_fir_chunk)
 set_tests_properties(test_fir_chunk PROPERTIES SKIP_RETURN_CODE 77)
 
+# One list for both branches below, so every configuration registers the
+# same names: the per-ISA tests where they build, reported skips elsewhere.
+set(DP_FIR_CHUNK_ISAS avx2 avx512)
 if(NOT MSVC AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64)$")
-  foreach(_isa avx2 avx512)
+  foreach(_isa ${DP_FIR_CHUNK_ISAS})
     if(_isa STREQUAL "avx2")
       set(_flags -mavx2 -mfma)
       set(_def FIR_REQUIRE_AVX2)
@@ -45,5 +48,19 @@ if(NOT MSVC AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64)$")
                                        ${CMAKE_SOURCE_DIR}/native/tests)
     add_test(NAME test_fir_chunk_${_isa} COMMAND test_fir_chunk_${_isa})
     set_tests_properties(test_fir_chunk_${_isa} PROPERTIES SKIP_RETURN_CODE 77)
+  endforeach()
+else()
+  if(MSVC)
+    set(_dp_fir_cc "an MSVC-style ${CMAKE_C_COMPILER_ID}")
+  else()
+    set(_dp_fir_cc "${CMAKE_C_COMPILER_ID}")
+  endif()
+  foreach(_isa ${DP_FIR_CHUNK_ISAS})
+    dp_test_not_here(test_fir_chunk_${_isa}
+      "the ${_isa} copy of the FIR kernel is built only for x86-64 with a \
+compiler that is not MSVC-style, and this configuration is \
+${CMAKE_SYSTEM_PROCESSOR} with ${_dp_fir_cc}: ${_isa} is an x86 \
+instruction set, and why MSVC-style x86 builds are left out was not \
+recorded when the copies were added (#1923)")
   endforeach()
 endif()

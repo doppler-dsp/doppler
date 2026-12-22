@@ -130,4 +130,10 @@ if(BUILD_PYTHON)
         LIBRARY_OUTPUT_DIRECTORY "${PYTHON_PACKAGE_DIR}/stream")
 endif()
 
+else() # DP_WITH_STREAM
+    dp_test_not_here(test_stream_wire "${DP_STREAM_OFF_WHY}")
+    dp_test_not_here(test_stream_nats_core "${DP_STREAM_OFF_WHY}")
+    dp_test_not_here(test_stream_nats_ackrace "${DP_STREAM_OFF_WHY}")
+    dp_test_not_here(test_tlm_sink "${DP_STREAM_OFF_WHY}")
+    dp_test_not_here(test_tlm_sink_lost "${DP_STREAM_OFF_WHY}")
 endif() # DP_WITH_STREAM

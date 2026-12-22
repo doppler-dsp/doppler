@@ -117,8 +117,9 @@ COPIES_FILE = "vendor/pocketfft/pocketfft_c99.c"
 COPIES = ("pass_all_4", "passg_4", "pass_all_2d", "passg_2d")
 #: GCC's parameter that leaves room for the copies, as GCC 10 and later name
 #: it, and as GCC 9 and older do. native/src/fft/CMakeLists.txt adds the one
-#: the compiler takes; the copies are required where it is the first.
+#: the compiler takes; the copies are required from GCC GROWTH_SINCE on.
 GROWTH = ("ipa-cp-unit-growth", "ipcp-unit-growth")
+GROWTH_SINCE = 10
 
 #: gcc and clang agree on the shape: `path:line:col: warning: text [-Wflag]`.
 #: The message is locale-dependent, which is why `make warnings-check` pins
@@ -319,13 +320,14 @@ def exact_float_problems(build: Path, root: Path) -> list[str]:
     return problems
 
 
-def _is_gcc(cc: str, cwd: str) -> bool | None:
-    """Whether ``cc`` is GCC, asked of the compiler; None if it won't say.
+def _gcc_major(cc: str, cwd: str) -> int | None:
+    """``cc``'s GCC major version, 0 if it is not GCC, None if it won't say.
 
-    Its name says nothing: GCC can be ``cc`` or a symlink of any name, and
-    macOS calls Clang ``gcc``. Clang also defines ``__GNUC__``, so GCC is the
-    one that defines it and not ``__clang__``, which is what CMake's ``GNU``
-    compiler id, and so the flag this checks, goes by.
+    Asked of the compiler. Its name says nothing: GCC can be ``cc`` or a
+    symlink of any name, and macOS calls Clang ``gcc``. Clang also defines
+    ``__GNUC__``, so GCC is the one that defines it and not ``__clang__``,
+    which is what CMake's ``GNU`` compiler id, and so the flag this checks,
+    goes by.
     """
     try:
         r = subprocess.run(
@@ -339,14 +341,20 @@ def _is_gcc(cc: str, cwd: str) -> bool | None:
         )
     except OSError:
         return None
-    macros = {ln.split()[1] for ln in r.stdout.splitlines() if " " in ln}
+    macros = {
+        w[1]: w[2]
+        for w in (ln.split(None, 2) for ln in r.stdout.splitlines())
+        if len(w) == 3
+    }
     if r.returncode or not macros:
         return None
-    return "__GNUC__" in macros and "__clang__" not in macros
+    if "__clang__" in macros:
+        return 0
+    return int(macros.get("__GNUC__", "0"))
 
 
-def _takes_growth(cc: str, cwd: str) -> bool:
-    """Whether the GCC ``cc`` takes the growth parameter by its present name.
+def _growth_refusal(cc: str, cwd: str) -> str | None:
+    """What the GCC ``cc`` says when it refuses the parameter, else None.
 
     By compiling: GCC 8.3 accepts any ``--param`` name at all under ``-E``.
     """
@@ -360,7 +368,9 @@ def _takes_growth(cc: str, cwd: str) -> bool:
         cwd=cwd,
         check=False,
     )
-    return r.returncode == 0
+    if r.returncode == 0:
+        return None
+    return r.stderr.strip() or f"exit {r.returncode}, and no message"
 
 
 def copy_problems(build: Path, root: Path) -> tuple[list[str], list[str]]:
@@ -377,15 +387,15 @@ def copy_problems(build: Path, root: Path) -> tuple[list[str], list[str]]:
     A tree without the file has nothing to check. One that has it and did
     not build it with lanes, or whose object ``nm`` cannot read, was not
     measured, which is a problem and not a pass. An entry whose compiler is
-    not GCC is not read either: see _is_gcc.
+    not GCC is not read either: see _gcc_major.
 
-    A GCC without the parameter's present name (9 and older, or one that
-    renames it again) is excused; the second list says so, and the gate
-    prints it. GCC 8.3 on aarch64 leaves passg_4 and passg_2d general at any
-    limit, and passg_4 on a tree without the CF64 lanes too, so nothing was
-    lost there to report. The compiler is asked, not the command line: a
-    build that left the parameter out although its GCC takes it is one whose
-    probe broke, and is judged.
+    A GCC older than GROWTH_SINCE is excused, by its version and nothing
+    else; the second list says so, and the gate prints it. GCC 8.3 leaves
+    passg_4 and passg_2d general at any limit, and passg_4 on a tree without
+    the CF64 lanes too, so nothing was lost there to report. A later GCC that
+    will not compile with the parameter is a problem, whatever the reason: a
+    wrapper that is broken, or a name GCC has changed again. One that takes
+    it is judged even if the build left it out, which is a probe that broke.
 
     It reads an optimized build, which is what ``make warnings-check`` makes.
     At -O0, -O1, -Os or with ipa-cp off GCC makes no copies and this fails,
@@ -408,20 +418,28 @@ def copy_problems(build: Path, root: Path) -> tuple[list[str], list[str]]:
         if "-DPOCKETFFT_NO_VECTORS" in argv:
             continue
         read += 1
-        gcc = _is_gcc(argv[0], e["directory"])
-        if gcc is None:
+        cc = argv[0]
+        major = _gcc_major(cc, e["directory"])
+        if major is None:
             problems.append(
-                f"{argv[0]}, the compiler of {COPIES_FILE}, did not answer "
+                f"{cc}, the compiler of {COPIES_FILE}, did not answer "
                 "a macro dump (-dM -E), so whether it is GCC is unknown; "
                 "check that it runs"
             )
-        if not gcc:
+        if not major:
             continue
-        if not _takes_growth(argv[0], e["directory"]):
+        if major < GROWTH_SINCE:
             excused.append(
-                f"{COPIES_FILE} [{_target(e)}]: {argv[0]} does not take "
-                f"--param={GROWTH[0]} (GCC 10 and later do), so its lane "
-                "copies are not checked"
+                f"{COPIES_FILE} [{_target(e)}]: {cc} is GCC {major}, older "
+                f"than {GROWTH_SINCE}, so its lane copies are not checked"
+            )
+            continue
+        refusal = _growth_refusal(cc, e["directory"])
+        if refusal is not None:
+            problems.append(
+                f"{COPIES_FILE} [{_target(e)}]: {cc} is GCC {major} and does "
+                f"not compile with --param={GROWTH[0]}=30, so its lane "
+                f"copies are not checked: {refusal}"
             )
             continue
         chosen = [
@@ -592,7 +610,9 @@ def main() -> int:
             )
         problems, excused = copy_problems(build, root)
         failures += [f"  {name}: {p}" for p in problems]
-        summary += [f"  {name}: {e}" for e in excused]
+        # Seen on a pull request too: a check that did not run is not a pass.
+        mark = "::warning::" if os.environ.get("GITHUB_ACTIONS") else "  "
+        summary += [f"{mark}{name}: {e}" for e in excused]
         if units == 0:
             failures.append(
                 f"  {name}: no in-tree translation unit in {build}"

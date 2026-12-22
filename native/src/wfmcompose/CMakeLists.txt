@@ -535,6 +535,13 @@ if(DP_WITH_STREAM) # the CLI links the stream layer (#1575)
     # handed and could not execute). Where none runs, a make-driven
     # configure fails and a bare cmake registers a reported skip (#3821).
     dp_python3_runs(_dp_python3_runs)
+    # What a reader is told was tried: the path, or "none found" in place of
+    # CMake's _Python3_EXECUTABLE-NOTFOUND (a false value to if()).
+    if(Python3_EXECUTABLE)
+        set(_dp_python3_tried "'${Python3_EXECUTABLE}'")
+    else()
+        set(_dp_python3_tried "none found")
+    endif()
     if(_dp_python3_runs)
         add_test(NAME wfmgen_flag_matrix COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_SOURCE_DIR}/scripts/gen_wfmgen_flag_matrix.py
@@ -542,14 +549,14 @@ if(DP_WITH_STREAM) # the CLI links the stream layer (#1575)
     elseif(DP_REQUIRE_TEST_TOOLS)
         message(FATAL_ERROR
             "wfmgen_flag_matrix needs a Python 3 that runs, and "
-            "Python3_EXECUTABLE='${Python3_EXECUTABLE}' does not run "
+            "Python3_EXECUTABLE (${_dp_python3_tried}) does not run "
             "(#3816). make passes the interpreter it resolved "
             "(PYTHON_EXECUTABLE); a bare cmake without one "
             "registers the test as a reported skip instead (#3821).")
     else()
         dp_test_not_here(wfmgen_flag_matrix
-            "no Python 3 that runs was found (Python3_EXECUTABLE='\
-${Python3_EXECUTABLE}'), and the flag matrix is a Python script that \
+            "no Python 3 that runs was found (Python3_EXECUTABLE: \
+${_dp_python3_tried}), and the flag matrix is a Python script that \
 drives the wfmgen binary: configure with -DPython3_EXECUTABLE=<a python 3> \
 to run it, as make does")
     endif()

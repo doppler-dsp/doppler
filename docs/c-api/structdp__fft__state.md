@@ -238,7 +238,7 @@ void* dp_fft_state::many_in;
 
 
 
-Internal: [**dp\_fft\_execute\_many\_cf32()**](fft__core_8h.md#function-dp_fft_execute_many_cf32)/\_cf64() scratch, the gather buffer (sequences zero-padded to n, side by side) and, for a strided `out`, the transformed buffer scattered from. Both are allocated by the first call that needs them and hold nothing between calls but zeros past many\_hi. gather buffer, many\_bytes long 
+Internal: [**dp\_fft\_execute\_many\_cf32()**](fft__core_8h.md#function-dp_fft_execute_many_cf32)/\_cf64() scratch, the gather buffer (sequences zero-padded to n, side by side) and, for a strided `out`, the transformed buffer scattered from (not for CF64 lanes, which scatter from the gather itself). Both are allocated by the first call that needs them and hold nothing between calls but zeros past many\_hi. gather buffer, many\_bytes long 
  
 
 

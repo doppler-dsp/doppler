@@ -21,6 +21,7 @@ sabotaged once, by hand, in a copy: see the PR that introduced the gate.)
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 import sys
 from typing import TYPE_CHECKING
@@ -37,7 +38,8 @@ SCRIPT = REPO / "scripts" / "check_warnings.py"
 
 OWN = "native/src/x/x_core.c"
 FRAGMENT = "native/src/x/x_ext_obj.c"
-VENDOR = "vendor/pocketfft/pocketfft_c99.c"
+VENDOR = "vendor/pffft/pffft.c"
+POCKETFFT = "vendor/pocketfft/pocketfft_c99.c"
 FLAG = "-Wunused-parameter"
 
 
@@ -620,3 +622,124 @@ def test_two_good_entries_pass(tmp_path: Path) -> None:
     builds = _db(tmp_path, EXACT, [("a", GOOD), ("b", GOOD)])
     r = _run(tmp_path, "", *builds)
     assert r.returncode == 0, r.stdout
+
+
+LANES = ("pass_all_4", "passg_4", "pass_all_2d", "passg_2d")
+COPIED = [f"{fn}.constprop.{k}" for fn in LANES for k in (0, 1)]
+
+needs_cc = pytest.mark.skipif(
+    sys.platform == "win32" or not (shutil.which("cc") and shutil.which("nm")),
+    reason="needs cc, nm and a shell script to seed an object",
+)
+
+GNU = ("__GNUC__ 15",)
+CLANG = ("__GNUC__ 4", "__clang__ 1")
+
+
+def _lanes(
+    tmp_path: Path,
+    symbols: list[str],
+    flags: str = "-O3",
+    *,
+    first: str = "gcc",
+    macros: tuple[str, ...] = GNU,
+):
+    """Both builds with a pocketfft object that defines `symbols`.
+
+    The first compiler is called `first` and answers with `macros`; the
+    second is a Clang. Both are scripts, because what `gcc` is depends on
+    the box: on macOS it is Clang.
+    """
+    _touch(tmp_path, POCKETFFT)
+    builds = _db(tmp_path, POCKETFFT, [("fft_core", flags)])
+    builds[0] = (first, *builds[0][1:])
+    for (name, _, build), said in zip(builds, (macros, CLANG)):
+        cc = tmp_path / "bin" / name
+        cc.parent.mkdir(exist_ok=True)
+        cc.write_text(
+            "#!/bin/sh\n" + "".join(f"echo '#define {m}'\n" for m in said),
+            encoding="utf-8",
+        )
+        cc.chmod(0o755)
+        path = build / "compile_commands.json"
+        db = json.loads(path.read_text(encoding="utf-8"))
+        db[-1]["command"] = f"{cc} " + db[-1]["command"].split(" ", 1)[1]
+        path.write_text(json.dumps(db), encoding="utf-8")
+    src = tmp_path / "seed.c"
+    src.write_text(
+        "".join(
+            f'void f{i} (void) __asm__ ("{s}");\nvoid f{i} (void) {{}}\n'
+            for i, s in enumerate(symbols)
+        )
+        + "int seeded;\n",
+        encoding="utf-8",
+    )
+    for _, _, build in builds:
+        obj = build / f"CMakeFiles/fft_core.dir/{POCKETFFT}.o"
+        obj.parent.mkdir(parents=True)
+        subprocess.run(["cc", "-c", str(src), "-o", str(obj)], check=True)
+    return builds
+
+
+@needs_cc
+def test_lane_functions_copied_per_direction_pass(tmp_path: Path) -> None:
+    r = _run(tmp_path, "", *_lanes(tmp_path, COPIED))
+    assert r.returncode == 0, r.stdout
+
+
+@needs_cc
+@pytest.mark.parametrize("lost", LANES)
+def test_a_lane_function_left_general_fails(tmp_path: Path, lost: str) -> None:
+    """What GCC 15 leaves when its growth budget runs out: one body."""
+    symbols = [s for s in COPIED if not s.startswith(lost + ".")]
+    r = _run(tmp_path, "", *_lanes(tmp_path, [*symbols, f"{lost}.isra.0"]))
+    assert r.returncode == 1
+    assert f"{lost} is not compiled once per direction" in r.stdout
+    assert "ipa-cp-unit-growth" in r.stdout
+
+
+@needs_cc
+def test_one_copy_of_a_lane_function_is_not_both(tmp_path: Path) -> None:
+    r = _run(tmp_path, "", *_lanes(tmp_path, COPIED[1:]))
+    assert r.returncode == 1
+    assert "pass_all_4 is not compiled once per direction" in r.stdout
+
+
+@needs_cc
+def test_a_missing_lane_object_is_not_a_pass(tmp_path: Path) -> None:
+    builds = _lanes(tmp_path, COPIED)
+    (builds[0][2] / f"CMakeFiles/fft_core.dir/{POCKETFFT}.o").unlink()
+    r = _run(tmp_path, "", *builds)
+    assert r.returncode == 1
+    assert "gcc: nm " in r.stdout
+
+
+@needs_cc
+def test_only_a_no_vector_build_is_not_a_pass(tmp_path: Path) -> None:
+    r = _run(tmp_path, "", *_lanes(tmp_path, COPIED, "-DPOCKETFFT_NO_VECTORS"))
+    assert r.returncode == 1
+    assert "no build of it with lanes" in r.stdout
+
+
+@needs_cc
+def test_gcc_by_another_name_is_still_checked(tmp_path: Path) -> None:
+    """`make warnings-check WARN_CCS=gcc-other`, a symlink to GCC."""
+    r = _run(tmp_path, "", *_lanes(tmp_path, COPIED[2:], first="gcc-other"))
+    assert r.returncode == 1
+    assert "gcc-other: " in r.stdout
+    assert "pass_all_4 is not compiled once per direction" in r.stdout
+
+
+@needs_cc
+def test_clang_called_gcc_is_not_asked_for_copies(tmp_path: Path) -> None:
+    r = _run(tmp_path, "", *_lanes(tmp_path, COPIED[2:], macros=CLANG))
+    assert r.returncode == 0, r.stdout
+
+
+@needs_cc
+def test_a_compiler_that_does_not_answer_is_not_a_pass(
+    tmp_path: Path,
+) -> None:
+    r = _run(tmp_path, "", *_lanes(tmp_path, COPIED, macros=()))
+    assert r.returncode == 1
+    assert "did not say which compiler it is" in r.stdout

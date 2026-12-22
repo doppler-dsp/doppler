@@ -59,6 +59,13 @@ struct pocketfft_plan
    * pocketfft.  NULL for a Bluestein length, a compiler
    * without the vector extension, or a refused allocation. */
   cfft4_plan row4;
+
+  /* Two 1-D cf64 transforms at once (#3768), over `row`'s own twiddles.
+   * NULL until dp_pocketfft_add_lanes_cf64(), and after it for a Bluestein
+   * length, no vector extension or a refused allocation; row2_asked says
+   * which. */
+  cfft2d_plan row2;
+  int         row2_asked;
 };
 
 /* PFFFT complex needs N a multiple of 16 (SIMD_SZ²) and 5-smooth (factors
@@ -162,6 +169,7 @@ dp_pocketfft_destroy_plan (pocketfft_plan *p)
 {
   if (!p)
     return;
+  destroy_cfft2d_plan (p->row2); /* before row, whose twiddles it reads */
   if (p->row)
     destroy_cfft_plan (p->row);
   destroy_cfft4_plan (p->row4);
@@ -273,6 +281,45 @@ dp_pocketfft_execute_1d_lanes_cf32 (pocketfft_plan *p, float *g)
     return -1;
   return p->sign < 0 ? cfft4_forward (p->row4, g)
                      : cfft4_backward (p->row4, g);
+}
+
+int
+dp_pocketfft_add_lanes_cf64 (pocketfft_plan *p)
+{
+  if (!p->row2_asked)
+    p->row2 = make_cfft2d_plan (p->row);
+  p->row2_asked = 1;
+  return p->row2 != NULL;
+}
+
+int
+dp_pocketfft_asked_lanes_cf64 (const pocketfft_plan *p)
+{
+  return p->row2_asked;
+}
+
+void
+dp_pocketfft_drop_lanes_cf64 (pocketfft_plan *p)
+{
+  if (p->row2)
+    destroy_cfft2d_plan (p->row2);
+  p->row2       = NULL;
+  p->row2_asked = 1;
+}
+
+int
+dp_pocketfft_has_lanes_cf64 (const pocketfft_plan *p)
+{
+  return p->row2 != NULL;
+}
+
+int
+dp_pocketfft_execute_1d_lanes_cf64 (pocketfft_plan *p, double *g)
+{
+  if (!p->row2)
+    return -1;
+  return p->sign < 0 ? cfft2d_forward (p->row2, g)
+                     : cfft2d_backward (p->row2, g);
 }
 
 /* Integer-IQ 1-D execute (ci16/ci8).  The int->float scale is folded into the

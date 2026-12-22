@@ -4,8 +4,8 @@ description: "SIMD across the batch for dp_fft_execute_many: where the cf32 FFT 
 
 # Many FFTs at once — SIMD across the batch
 
-`dp_fft_execute_many_cf32` ([fft-many.md](fft-many.md)) transforms its
-sequences one at a time. This page is the plan for transforming four of
+`dp_fft_execute_many_cf32` ([fft-many.md](fft-many.md)) used to transform
+its sequences one at a time. This page is the plan for transforming four of
 them at once, one per SIMD lane, without changing its signature or its
 accuracy contract. It is item 8 of
 [#3746](https://github.com/doppler-dsp/doppler/issues/3746) and the
@@ -87,7 +87,7 @@ table rounded once to float. The bins are scattered straight from the lane
 buffer to wherever `out` and its strides put them.
 
 - **Where the one-at-a-time path stays.** The last `count % 4`
-    sequences; every CF64 call; a length pocketfft runs by Bluestein (a
+    sequences of a CF32 call; a length pocketfft runs by Bluestein (a
     large prime factor, such as 1021), which has no lane plan; a compiler
     without the GCC/Clang vector extension, which builds stubs
     (`test_fft_core_novec` is that build, run by ctest); and a gather the
@@ -118,10 +118,8 @@ may contract `a * b + c` into one fused operation, which rounds once
 where two roundings were, and may add a sum's terms in any order; neither
 raises the most roundings any path through a sum can meet, which is what
 the bound counts. It does not distribute a product over a sum, which GCC
-and Clang do not do under `-ffast-math`. No overflow, no underflow, and
-no subnormal flushed to zero (`-ffast-math` flushes them; that is an
-absolute error of at most `2^-126` an operation, outside the model).
-First order in `u`: `B(n) u` is far below 1.
+and Clang do not do under `-ffast-math`. No overflow. Underflow is counted
+apart, [below](#underflow). First order in `u`: `B(n) u` is far below 1.
 
 **One pass.** A radix-p pass forms each output as a twiddle times a sum
 of the p inputs with unit-modulus constants. Let `D(p)` be the most
@@ -157,6 +155,37 @@ promoted CF32 path rounds its double result to float once, at most
 `n / 4` (FFTPACK's, fours first), and a radix-4 finalize stage of its
 own. That stage's twiddles come from float `cosf`/`sinf`, which are up to
 `2u` rather than `u` off, so it carries one more rounding, which is 2.
+
+<a id="underflow"></a>
+
+**Underflow: `2 B(n) n m`.** Let `m` be the type's smallest normal number.
+`-ffast-math` links a start-up file that flushes subnormal results, and on
+some targets subnormal operands, to zero; without it they are rounded to a
+multiple of the smallest subnormal. Either way one operation is off by at
+most `m` more than the model says, and the error reaches a bin through
+coefficients of at most 1. So the cost is at most `m` times the real
+operations in the transform:
+
+| what                               | operations a point, at most |
+| ---------------------------------- | --------------------------- |
+| a radix-p pass                     | `2 p + 12`, or `2 b(p)`     |
+| the input, the weights, the output | 10, under `2 x 6`           |
+
+A pass is at most `2 p + 6` for the sums and products by constants, and 6
+for the twiddle. Over `n` points and every pass that is `2 B(n) n m`, so
+
+```text
+|error| <= B(n) (u sum_j |x_j w_j| + 2 n m).
+```
+
+The second term is the smaller one once `sum_j |x_j w_j|` is above
+`2 n m / u`: `n 2^-101` for CF32, `n 2^-968` for CF64. `test_fft_core` runs
+inputs and products on both sides of that, with subnormal ones among them,
+and shows that the first term alone does not hold there.
+
+A weighted sequence has one condition: no sample or weight is itself
+subnormal. Read as zero, a subnormal weight on a large sample loses their
+whole product, which `m` does not bound.
 
 **What it does not cover.** A length pocketfft runs by Bluestein is a
 chirp convolution of length at least `2n - 1`, not a chain of radix
@@ -225,13 +254,82 @@ two paths. `test_fft_core` pins the rule both ways (lanes at 40, 90 and
 2046; none at 48, 128 and 1024), red when the lane plan is built at
 every length.
 
-## One pass source, built twice
+## CF64: two at a time
+
+CF64 has no pffft, so every CF64 length ran the scalar passes one sequence
+at a time. A CF64 batch now runs two sequences at once at every length
+with a lane plan, which is every length but a Bluestein one
+([#3768](https://github.com/doppler-dsp/doppler/issues/3768)). The type is
+two doubles instead of four floats, and the rest is the same kernel.
+
+- **Every sequence takes the lanes, an odd last one included.** It fills
+    both, and both write its bins. A pair of 128-point columns costs 1.07
+    of what one sequence did on aarch64 and 0.94 on x86-64, so the
+    leftover is nearly free. The scalar passes round differently, so
+    sending it there made a column's bytes depend on its place in the
+    batch, which `fft_core.h` promises they do not: `test_fft_core`'s
+    place test was red on both machines for that version.
+
+- **A batch may differ from `dp_fft_execute_cf64()` in the last bits**,
+    which still runs one sequence through the scalar passes. The error
+    bound is the same for both, so they are within `2 B(n) u sum|x w|` of
+    each other. The bits differ because the vendored passes are compiled
+    with `-ffast-math` and without `-ffp-contract=off`, so the compiler
+    fuses and reorders the scalar and the vector build differently.
+    `test_fft_core` holds the difference to that bound at each length it
+    runs, and to 12 `u sum|x w|` as a regression check: twice the 6 it
+    holds each side's own error to.
+
+- **An engine has its lanes only together with a gather of two sequences.**
+    Refused either, the instance runs CF64 one sequence at a time, which for
+    contiguous sequences needs no memory, so the lanes add no way for a call
+    to abort. Once an engine has the pair no later refusal takes it away:
+    a buffer is let go only when a wider one replaces it.
+    `test_cf64_refusals` refuses each allocation in turn.
+
+- **The plan borrows the double plan's twiddles** and adds a scratch of
+    `4 n` doubles, 32 bytes a point an engine. The first CF64 batch builds
+    it, so an instance that runs none does not carry it. The gather is as
+    wide as the call uses: 32 bytes a point for contiguous sequences, 64 or
+    128 for strided ones, and no second buffer for the scatter. The first
+    batch also pays for touching those new pages, which
+    `make bench-fft-gather64-sweep` prints. Either every
+    engine of an instance has it or none does: `lanes_ready_cf64()` decides
+    once, before any worker runs, so a refused allocation cannot make a bin
+    depend on the worker that computed it.
+
+- **Columns are gathered eight at a time**, not a pair at a time. A pair
+    read each cache line of the grid more than once, and on aarch64 that
+    left 512x512 5% and 1024x1024 11% slower than one column at a time.
+    From 800 points on aarch64 gathers four, because eight columns no
+    longer fit beside the passes in its 96 KB of L1 data cache:
+    `DP_FFT_MANY_GATHER64_BYTES` in `fft_private.h`.
+    `make bench-fft-gather64-sweep` prints every width at every shape,
+    with the shipped choice beside them.
+
+`make bench-ab`, portable build, one thread, the new time over the old,
+each the second of two runs (a row counts only where both agree):
+
+| `FFT2D` CF64 | aarch64 | x86-64 |
+| ------------ | ------- | ------ |
+| 4x4          | tie     | 0.94   |
+| 8x8          | 0.67    | 0.77   |
+| 16x16        | 0.73    | 0.68   |
+| 8x64         | 0.65    | 0.61   |
+| 64x64        | 0.79    | 0.66   |
+| 256x256      | 0.75    | 0.59   |
+| 512x512      | 0.89    | 0.66   |
+| 1024x1024    | 0.94    | 0.68   |
+| 128x4096     | 0.87    | 0.74   |
+| 4096x128     | 0.94    | 0.75   |
+
+## One pass source, built three times
 
 The passes exist once, in `vendor/pocketfft/`. The complex ones (from
 `PMC` through `pass_all`) live in `pocketfft_cpass.inc`, with their
-types and names made parameters, and `pocketfft_c99.c` includes it twice:
-over `double` exactly as upstream has them, and over four-float vectors
-through the GCC and Clang vector extension
+types and names made parameters, and `pocketfft_c99.c` includes it three
+times: over `double` exactly as upstream has them, and over four-float and
+two-double vectors through the GCC and Clang vector extension
 (`__attribute__ ((vector_size (16)))`, element-wise arithmetic and a
 scalar broadcast). One copy of the logic. The double build is the same
 machine code as before: the disassembly of `pocketfft_c99.o` with the

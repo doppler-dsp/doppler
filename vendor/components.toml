@@ -95,8 +95,8 @@ local_changes = [
   { path = "vendor/pocketfft/pocketfft_c99.c", lines = "287-296", reason = "the complex passes replaced by the template include, instantiated over double" },
   { path = "vendor/pocketfft/pocketfft_c99.c", lines = "387-388", reason = "destroy_cfftp_plan declared ahead of make_cfftp_plan, which frees through it on a refused scratch (#3767)" },
   { path = "vendor/pocketfft/pocketfft_c99.c", lines = "399-421", reason = "make_cfftp_plan allocates the plan's scratch, destroy_cfftp_plan frees it (#3767)" },
-  { path = "vendor/pocketfft/pocketfft_c99.c", lines = "1558-1667", reason = "a second instantiation of the passes over four floats, with its plan, its scratch and its transforms" },
-  { path = "vendor/pocketfft/pocketfft_c99.h", lines = "34-47", reason = "declarations of the four-float plan and transforms" },
+  { path = "vendor/pocketfft/pocketfft_c99.c", lines = "1558-1731", reason = "a second and a third instantiation of the passes, over four floats and over two doubles (#3768), each with its plan, its scratch and its transforms" },
+  { path = "vendor/pocketfft/pocketfft_c99.h", lines = "34-60", reason = "declarations of the four-float and two-double plans and transforms" },
   { path = "vendor/pocketfft/pocketfft_cpass.inc", lines = "1-728", reason = "the complex-pass template moved out of pocketfft_c99.c, its names made parameters, its scratch the plan's and its first pass ahead of the loop (#3767)" },
 ]
 notes = "The header is byte-identical to upstream master at 81d171a outside the lines above; cfft_length and rfft_length are upstream declarations. native/inc/doppler/pocketfft/pocketfft_private.h is doppler's own header and is not vendored. Revision, the re-vendoring procedure and the proofs that the double build's output is unchanged: vendor/pocketfft/README.md. Change 4 leaves Bluestein's per-call buffer as upstream has it (#3769)."

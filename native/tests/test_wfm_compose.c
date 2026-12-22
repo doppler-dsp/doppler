@@ -1991,6 +1991,15 @@ test_a_record_replays_its_data_by_hash (void)
       dp_wfm_compose_destroy (c);
     }
 
+  /* The record names the file by an absolute path, so the scene's own
+     directory is not joined to it: replayed from a base where nothing
+     exists, the same file is read (#3823). */
+  why = NULL;
+  c   = dp_wfm_compose_from_json_at (rec, "dp_no_such_scene_dir", &why);
+  DP_CHECK_MSG (c != NULL,
+                why ? why : "an absolute data path ignores the base");
+  dp_wfm_compose_destroy (c);
+
   /* The same length, one bit changed: a length check alone would pass. */
   static const uint8_t EDIT[6] = { 0x01, 0x23, 0x45, 0x67, 0x89, 0xAA };
   DP_REQUIRE (write_file (data, EDIT, 6) == 0);
@@ -6336,6 +6345,14 @@ main (void)
       { "\\rec.json", 0, 1, 0, 1 },
       { "C:\\rec.json", 0, 3, 0, 1 },
       { "C:/a/rec.json", 4, 4, 0, 1 },
+      /* The header's own examples, with a backslash. */
+      { "C:\\a\\b", 0, 4, 0, 1 },
+      { "C:\\b", 0, 3, 0, 1 },
+      /* Drive-relative: rooted (never joined to a record's directory),
+         though it names no root (#3823). */
+      { "C:data.bin", 0, 0, 0, 1 },
+      /* UNC: its directory is \\srv\share, and it is rooted. */
+      { "\\\\srv\\share\\rec.json", 0, 11, 0, 1 },
       { "", 0, 0, 0, 0 },
     };
     for (size_t i = 0; i < sizeof row / sizeof *row; i++)
@@ -6346,11 +6363,23 @@ main (void)
         DP_CHECK_MSG (wfm_path_is_rooted (p, 0) == row[i].rooted_posix, p);
         DP_CHECK_MSG (wfm_path_is_rooted (p, 1) == row[i].rooted_windows, p);
       }
+    /* An empty path is not rooted, and is read no further than its NUL:
+       the byte after it is ':' here, so reading path[1] of "" would say
+       "a drive" without ASan to catch the read (#3823). */
+    static const char empty_then_colon[3] = { '\0', ':', '\0' };
+    DP_CHECK_MSG (wfm_path_is_rooted (empty_then_colon, 1) == 0,
+                  "an empty path is not a drive");
     char out[64];
     wfm_swap_ext ("v1.2/cap", ".det", out, sizeof out);
     DP_CHECK_MSG (strcmp (out, "v1.2/cap.det") == 0, out);
     wfm_swap_ext ("/cap.prm", ".det", out, sizeof out);
     DP_CHECK_MSG (strcmp (out, "/cap.det") == 0, out);
+    /* A dotfile's dot is its basename's first byte: still an extension,
+       in the working directory and at the root (#3823). */
+    wfm_swap_ext (".prm", ".det", out, sizeof out);
+    DP_CHECK_MSG (strcmp (out, ".det") == 0, out);
+    wfm_swap_ext ("/.prm", ".det", out, sizeof out);
+    DP_CHECK_MSG (strcmp (out, "/.det") == 0, out);
   }
 
   DP_TEST_END ("test_wfm_compose");

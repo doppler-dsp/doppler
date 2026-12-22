@@ -378,6 +378,9 @@ file(WRITE wg_f7.bin "F7F7")
 run(--type bits --data-from-file wg_f7.bin --data-len 16 --sps 1
     --record wg_f7.json --file-type sigmf -o wg_f7_a)
 expect_contains(wg_f7.json "\"data_sent\"")
+# A record written in the working directory keeps the data path as typed,
+# so record and data move together (#3823).
+expect_contains(wg_f7.json "\"data_from_file\":\t\"wg_f7.bin\"")
 expect_contains(wg_f7.json "\"bits\":\t32")
 expect_contains(wg_f7_a.sigmf-meta "\"wfmgen:frames\":2")
 expect_contains(wg_f7_a.sigmf-meta "\"wfmgen:idle_frames\":0")

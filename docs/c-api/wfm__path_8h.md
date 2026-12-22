@@ -57,7 +57,7 @@ _Splitting a path, and the sibling names built from one._ [More...](#detailed-de
 | ---: | :--- |
 |  size\_t | [**wfm\_dir\_len**](#function-wfm_dir_len) (const char \* path, int windows) <br>_Length of the directory part of_ `path` _, by one platform's rule._ |
 |  void | [**wfm\_meta\_path**](#function-wfm_meta_path) (const char \* path, char \* out, size\_t cap) <br>_Name the_ `.sigmf-meta` _sidecar belonging to the capture at_`path` _._ |
-|  int | [**wfm\_path\_is\_rooted**](#function-wfm_path_is_rooted) (const char \* path, int windows) <br>_Whether_ `path` _names its own starting point, by one platform's rule._ |
+|  int | [**wfm\_path\_is\_rooted**](#function-wfm_path_is_rooted) (const char \* path, int windows) <br>_Whether_ `path` _is never resolved against another directory, by one platform's rule._ |
 |  void | [**wfm\_swap\_ext**](#function-wfm_swap_ext) (const char \* path, const char \* ext, char \* out, size\_t cap) <br>_Swap_ `path's` _final extension for_`ext` _._ |
 
 
@@ -187,7 +187,7 @@ Two derivations, because two different things are being named:
 
 ### function wfm\_path\_is\_rooted 
 
-_Whether_ `path` _names its own starting point, by one platform's rule._
+_Whether_ `path` _is never resolved against another directory, by one platform's rule._
 ```C++
 static inline int wfm_path_is_rooted (
     const char * path,
@@ -197,7 +197,7 @@ static inline int wfm_path_is_rooted (
 
 
 
-Such a path is never resolved against another directory. POSIX: it starts with `/`. Windows: it starts with either slash, or names a drive.
+POSIX: it starts with `/`. Windows: it starts with either slash, or its second character is `:`. That is what is decided, and on Windows it is wider than "names its own starting point": `\x` is the CURRENT drive's root, and `C:x` (drive-relative) is resolved against drive C's current directory, not against a record's directory. Neither is joined to one; a `C:x` that then names the wrong file is refused by the data's hash check (#3823). A UNC path (`\\srv\share\x`) starts with a slash, so it is rooted too.
 
 
 

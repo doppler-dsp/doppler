@@ -2740,8 +2740,10 @@ workflow-syntax-check: ## Verify every workflow `run:` block is valid shell
 
 # release.yml pins every runner image. v0.84.0's x86_64 py3.9 PyPI smoke ran
 # on `ubuntu-latest`, which had rolled to 26.04, and setup-python has no 3.9
-# there (#3188). ci.yml stays on -latest on purpose, as the early warning.
-release-runners-check: ## Verify release.yml names no floating (-latest) runner
+# there (#3188). ci.yml's Windows builds and tests stay on -latest on purpose,
+# as the early warning; its wheel-smoke-windows runs on the release's label, so
+# a pull request tries that one first, and this holds the two together.
+release-runners-check: ## Verify release.yml pins its runners, and CI's wheel smoke is on its Windows label
 	@$(UV) run python scripts/check_release_runners.py
 
 # protect-main requires ONE status check, `CI passed`, so ci.yml's `ci-passed`

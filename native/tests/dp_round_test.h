@@ -20,7 +20,7 @@
 #ifndef DP_ROUND_TEST_H
 #define DP_ROUND_TEST_H
 
-#include <complex.h>
+#include "doppler/dp_complex.h"
 #include <float.h>
 #include <math.h>
 #include <stddef.h>

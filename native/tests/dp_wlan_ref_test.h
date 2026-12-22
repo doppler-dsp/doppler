@@ -12,9 +12,9 @@
 #ifndef DP_WLAN_REF_TEST_H
 #define DP_WLAN_REF_TEST_H
 
+#include "doppler/dp_complex.h"
 #include "doppler/wlan/wlan_core.h"
 #include "dp_test.h"
-#include <complex.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>

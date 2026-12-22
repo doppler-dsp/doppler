@@ -504,12 +504,12 @@ jobs:
   # bootstrap.toml's [dev.winget] is what install-deps.ps1 provisions on a
   # native Windows box, and nothing else runs it: build-and-test-windows gets
   # its toolchain from the runner image. So the table is read the way a user's
-  # install reads it -- install-deps.ps1 from just-bashit, -DryRun -- and the
+  # install reads it -- install-deps.ps1 from just-runit, -DryRun -- and the
   # commands it would run must name the VS Build Tools with the clang-cl
   # component, make, uv and Git. Then it is installed, and
   # docs/install/source.md's steps run from a plain PowerShell, the one place
   # they run (#3694): the table's make, a winget uv off the pin, and no sh on
-  # PATH. just-bashit is pinned to a release tag, so a push to its main
+  # PATH. just-runit is pinned to a release tag, so a push to its main
   # cannot turn this required job red. Every other
   # Windows step here starts in Git Bash, where a native make finds sh by
   # itself, and that hid a Makefile whose $(shell) ran in cmd.exe.
@@ -524,13 +524,13 @@ jobs:
     - uses: actions/checkout@v7
     - uses: actions/checkout@v7
       with:
-        repository: just-buildit/just-bashit
-        ref: v0.18.0
-        path: just-bashit
+        repository: just-buildit/just-runit
+        ref: v0.20.0
+        path: just-runit
     - name: install-deps.ps1 -DryRun names the Windows toolchain
       shell: pwsh
       run: |
-        $out = pwsh -NoProfile -File just-bashit/src/just_bashit/install-deps.ps1 `
+        $out = pwsh -NoProfile -File just-runit/src/just_runit/install-deps.ps1 `
           -File bootstrap.toml -Group dev -DryRun 2>&1 | Out-String
         $rc = $LASTEXITCODE
         Write-Output $out
@@ -543,6 +543,21 @@ jobs:
             Write-Output "::error::the dry run never names $want"
             exit 1
           }
+        }
+        # The ARM64 libraries are the dev-arm64 group's alone (#3820).
+        $arm = 'Microsoft.VisualStudio.Component.VC.Tools.ARM64'
+        if ($out.Contains($arm)) {
+          Write-Output "::error::the dev group names $arm, which only dev-arm64 may"
+          exit 1
+        }
+        $out = pwsh -NoProfile -File just-runit/src/just_runit/install-deps.ps1 `
+          -File bootstrap.toml -Group dev-arm64 -DryRun 2>&1 | Out-String
+        $rc = $LASTEXITCODE
+        Write-Output $out
+        if ($rc -ne 0) { Write-Output "::error::the dev-arm64 dry run exited $rc"; exit 1 }
+        if (-not $out.Contains($arm)) {
+          Write-Output "::error::the dev-arm64 dry run never names $arm"
+          exit 1
         }
         exit 0
 
@@ -558,13 +573,13 @@ jobs:
           --source winget
         if ($LASTEXITCODE -ne 0) { exit 1 }
 
-    # The table itself, as a user's `jbx install-deps -Group dev` runs it:
+    # The table itself, as a user's `jrx install-deps -Group dev` runs it:
     # this is what brings make. The runner image already carries Visual
     # Studio and Git, so for those the install only finds them.
     - name: install-deps.ps1 installs [dev.winget]
       shell: pwsh
       run: |
-        pwsh -NoProfile -File just-bashit/src/just_bashit/install-deps.ps1 `
+        pwsh -NoProfile -File just-runit/src/just_runit/install-deps.ps1 `
           -File bootstrap.toml -Group dev -Yes
         exit $LASTEXITCODE
 

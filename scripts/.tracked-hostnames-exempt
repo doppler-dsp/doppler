@@ -78,11 +78,5 @@ src/doppler/tests/test_bench_core_pinning.py
 native/validation/lock_trials/data/dttl20s/MANIFEST-*
 
 # Entries listed before the gate existed, kept in their original order.
-docs/design/async-dsss-receiver-measurements.md
-docs/design/async-dsss-receiver-measurements/pool-bench-before.json
-docs/design/async-dsss-receiver-measurements/pool-bench.json
-docs/design/correlator-measurements.md
-docs/dev/ci.md
 native/validation/lock_trials/data/dttl5s/lock_trials_dttl5-2p2.csv
 native/validation/lock_trials/data/dttl5s/lock_trials_dttl5-2p8.csv
-src/doppler/track/tests/characterization/README.md

@@ -14,7 +14,7 @@ committed beside this page, in `correlator-measurements/`.*
 
 *[#3047](https://github.com/doppler-dsp/doppler/issues/3047), 2026-11-14.
 Unless a run names another box, it ran on the x86 dev box
-(`omni-x7358h`: Intel Core Ultra X7 358H, 16 threads, WSL2, GCC), against
+(Intel Core Ultra X7 358H, 16 threads, WSL2, GCC), against
 the Release `libdoppler.a` and the Python extension of the commit it names.
 The design point is #2457's: 3.069 Mcps, 2 samples a chip, a 1023-chip
 code, ±3 kHz, $D = 90$, noise input; "wide" is the same at ±15 kHz, 11
@@ -26,15 +26,15 @@ tiles.*
 with `py-spy --native` and aggregated by leaf frame. Shares of
 `dp__search_push`:
 
-| stage                                                             |   x86 | arm64 (`zen-x2elite-x`, Snapdragon X2) |
-| ----------------------------------------------------------------- | ----: | -------------------------------------: |
-| ns a sample                                                       |  38.1 |                                   24.6 |
-| all FFT                                                           | 59.6% |                                  59.1% |
-| the inverse of each correlation row (pffft)                       | 23.6% |                                  15.3% |
-| the forward of each 2,046-sample epoch (pocketfft)                | 20.0% |                                  23.7% |
-| ↳ the generic pass for the prime factor 31                        |  8.3% |                                  13.2% |
-| slow time down each column, 180 points (#3047 said 90; see below) | 15.8% |                                  20.1% |
-| everything else                                                   |  ~40% |                                   ~41% |
+| stage                                                             |   x86 | arm64 (Snapdragon X2) |
+| ----------------------------------------------------------------- | ----: | --------------------: |
+| ns a sample                                                       |  38.1 |                  24.6 |
+| all FFT                                                           | 59.6% |                 59.1% |
+| the inverse of each correlation row (pffft)                       | 23.6% |                 15.3% |
+| the forward of each 2,046-sample epoch (pocketfft)                | 20.0% |                 23.7% |
+| ↳ the generic pass for the prime factor 31                        |  8.3% |                 13.2% |
+| slow time down each column, 180 points (#3047 said 90; see below) | 15.8% |                 20.1% |
+| everything else                                                   |  ~40% |                  ~41% |
 
 Thread scaling then, when the pool was capped at one worker a tile (3):
 
@@ -84,8 +84,8 @@ source):
 
 | box                                                |  1 thread | all threads                                       |
 | -------------------------------------------------- | --------: | ------------------------------------------------- |
-| `omni-x7358h` (Core Ultra X7 358H, 16 threads)     | 32.5 GB/s | 81.3 GB/s                                         |
-| `zen-x2elite-x` (Snapdragon X2, 18 threads)        | 64.2 GB/s | 116.6 GB/s                                        |
+| Core Ultra X7 358H, 16 threads                     | 32.5 GB/s | 81.3 GB/s                                         |
+| Snapdragon X2, 18 threads                          | 64.2 GB/s | 116.6 GB/s                                        |
 | `hp-spark` (GB10, 20 threads)                      | 35.2 GB/s | 128.0 GB/s                                        |
 | `cachyos-x8664-ai465` (Ryzen AI 9 465, 20 threads) | 41.1 GB/s | ~58 GB/s, peaking at 2–4 threads; possibly loaded |
 

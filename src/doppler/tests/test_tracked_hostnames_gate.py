@@ -373,3 +373,26 @@ def test_many_clean_entries_are_one_line(tmp_path: Path) -> None:
     ]
     assert len(lines) == 1, done.stdout
     assert "5 listed entr(y/ies)" in lines[0]
+
+
+@pytest.mark.parametrize(
+    ("path", "exempt"),
+    [
+        ("benchmarks/published/v0.88.0/native.json", True),
+        ("benchmarks/published/v0.89.0/native.json", False),
+        ("benchmarks/published/v0.88.0/notes.md", False),
+    ],
+)
+def test_a_published_set_keeps_its_node_up_to_the_cutoff(
+    tmp_path: Path, path: str, exempt: bool
+) -> None:
+    """A snapshot of a set up to LAST_SET_WITH_NODE that names a machine
+    passes unlisted; a later set, or any other file there, is a new name.
+    The cutoff is bench_report's, the one published_machine_problems uses."""
+    env = _env(tmp_path, SSH)
+    doc = f'{{"machine_info": {{"node": "{ALIAS}"}}}}\n'
+    repo = _repo(tmp_path, {path: doc})
+    done = _run(repo, env, "")
+    assert (done.returncode == 0) is exempt, done.stdout + done.stderr
+    if not exempt:
+        assert "new name in an unlisted file" in done.stdout

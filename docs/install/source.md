@@ -130,7 +130,8 @@ ctest --test-dir build --output-on-failure
 
 The `make` build is `ci.yml`'s Windows job (`build-and-test-windows`),
 which is **binding**, and it is what every release publishes as
-`doppler-<version>-windows-x86_64.zip` — see
+`doppler-<version>-windows-x86_64.zip`, with `windows-arm64` beside it from
+the native ARM64 build — see
 [Install the C library → Windows](c.md#windows) to use it without building.
 The GNU `clang` driver runs in `.github/workflows/windows.yml`, a non-binding
 reference leg, on pushes to `main` and on pull requests that touch the C.

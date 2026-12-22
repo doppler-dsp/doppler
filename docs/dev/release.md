@@ -529,7 +529,7 @@ verify-version  ──  tag == pyproject == Cargo == CMakeLists == bootstrap == 
     ├── build-sdist      ──  source distribution (`make sdist`)
     ├── build-c-linux    ──  C library tarballs (linux-x86_64 + linux-aarch64, matrixed)
     ├── build-c-macos    ──  C library tarball (macos-arm64)
-    └── build-c-windows  ──  C library zip (windows-x86_64, clang-cl)
+    └── build-c-windows  ──  C library zips (windows-x86_64 + windows-arm64, clang-cl)
           (all seven build-* jobs run in parallel, gated only on verify-version;
            every C archive is `make package-c-tarball VERSION=x.y.z`, which a
            developer can run before cutting a tag)
@@ -657,9 +657,9 @@ Two gates cover it now:
 
 Neither is a substitute for a look at the
 [GitHub Release page](https://github.com/doppler-dsp/doppler/releases): the
-asset check counts archives and names none, so confirming that the four C
-library archives (three tarballs and the Windows zip) are present is still
-worth ten seconds of your eyes. The wheels need none: `make ship` ends in
+asset check counts archives and names none, so confirming that the five C
+library archives (three tarballs, and the Windows x86_64 and arm64 zips) are
+present is still worth ten seconds of your eyes. The wheels need none: `make ship` ends in
 `make release-wheel-tags`, which holds PyPI and the GitHub Release to the whole
 set, by name (`WHEEL_PLATFORMS` in `scripts/python_versions.py`, times
 `pyproject.toml`'s Pythons).

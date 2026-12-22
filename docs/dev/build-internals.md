@@ -24,7 +24,7 @@ flowchart TD
     wheel["Wheels\ndoppler_dsp-X.Y.Z-*.whl (every supported CPython × 5 platforms)"]
     pypi["PyPI\nOIDC trusted publishing"]
     ghcr["ghcr.io/doppler-dsp/doppler\npip-installs the published wheel"]
-    ctarball["C library archives\ndoppler-X.Y.Z-{linux-x86_64,linux-aarch64,macos-arm64}.tar.gz\n+ doppler-X.Y.Z-windows-x86_64.zip"]
+    ctarball["C library archives\ndoppler-X.Y.Z-{linux-x86_64,linux-aarch64,macos-arm64}.tar.gz\n+ doppler-X.Y.Z-{windows-x86_64,windows-arm64}.zip"]
 
     src --> cmake --> so --> jb --> manylinux --> auditwheel --> wheel --> pypi --> ghcr
     cmake --> bin --> jb

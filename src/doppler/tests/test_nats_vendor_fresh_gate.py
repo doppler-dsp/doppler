@@ -259,6 +259,7 @@ def test_premise_absent_with_intact_options_passes(tmp_path: Path) -> None:
     assert r.returncode == 0, out
     assert "premise absent" in out
     assert "kept all" in out
+    assert "was given its target" in out
     assert not (REPO / scratch).exists()
 
 

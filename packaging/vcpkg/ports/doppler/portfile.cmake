@@ -7,7 +7,7 @@
 #   vcpkg install doppler \
 #       --overlay-ports=doppler/packaging/vcpkg/ports \
 #       --overlay-triplets=doppler/packaging/vcpkg/triplets \
-#       --triplet x64-windows-clangcl
+#       --triplet x64-windows-clangcl     (or arm64-windows-clangcl)
 #
 # Not upstream microsoft/vcpkg: its default x64-windows triplet compiles with
 # cl.exe, which cannot build doppler and cannot even include its headers

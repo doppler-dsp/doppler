@@ -204,9 +204,19 @@ jobs:
 
     # dp_isotime.h follows just-runit's `iso-8601-basic` rather than defining
     # the format itself, so the reference has to be present for the agreement
-    # to be checkable at all. Clone it and set ISOTIME_REQUIRE=1: without the
+    # to be checkable at all. Check it out, set ISOTIME_REQUIRE=1: without the
     # flag a missing checkout would SKIP, and a gate that skips in CI is a
     # gate that stopped gating without saying so.
+    # At the commit the Windows jobs use, not at its main, where a push would
+    # turn this required job red (#3938). Under build/, which git ignores and
+    # the checks that read the tree skip.
+    - name: Check out just-runit, the format's definition
+      uses: actions/checkout@v7
+      with:
+        repository: just-buildit/just-runit
+        ref: 2feb40d57acfaca7707db8b497c1883fe6658e85  # v0.20.0
+        path: build/just-runit
+
     - name: Check ISO 8601 parity with just-runit
       run: |
         # macOS ships BSD date, and BOTH sides of this comparison want GNU:
@@ -214,10 +224,8 @@ jobs:
         # gate needs it to split an instant into the (seconds, nanoseconds)
         # pair the C API takes. Linux's `date` is GNU date already; the macOS
         # job gets `gdate` from bootstrap.toml's [dev.brew] coreutils.
-        git clone --depth 1 https://github.com/just-buildit/just-runit.git \
-            "$RUNNER_TEMP/just-runit"
         make check-isotime-parity ISOTIME_REQUIRE=1 \
-            JUST_RUNIT="$RUNNER_TEMP/just-runit"
+            JUST_RUNIT="$PWD/build/just-runit"
 
     - name: Example smoke tests
       run: make test-examples
@@ -922,9 +930,19 @@ jobs:
 
     # dp_isotime.h follows just-runit's `iso-8601-basic` rather than defining
     # the format itself, so the reference has to be present for the agreement
-    # to be checkable at all. Clone it and set ISOTIME_REQUIRE=1: without the
+    # to be checkable at all. Check it out, set ISOTIME_REQUIRE=1: without the
     # flag a missing checkout would SKIP, and a gate that skips in CI is a
     # gate that stopped gating without saying so.
+    # At the commit the Windows jobs use, not at its main, where a push would
+    # turn this required job red (#3938). Under build/, which git ignores and
+    # the checks that read the tree skip.
+    - name: Check out just-runit, the format's definition
+      uses: actions/checkout@v7
+      with:
+        repository: just-buildit/just-runit
+        ref: 2feb40d57acfaca7707db8b497c1883fe6658e85  # v0.20.0
+        path: build/just-runit
+
     - name: Check ISO 8601 parity with just-runit
       run: |
         # macOS ships BSD date, and BOTH sides of this comparison want GNU:
@@ -935,10 +953,8 @@ jobs:
         # REQUIRED on every platform doppler ships a wheel for, rather than
         # quietly Linux-only -- the C side formats through the platform
         # libc's gmtime_r, so parity on Linux does not prove parity on macOS.
-        git clone --depth 1 https://github.com/just-buildit/just-runit.git \
-            "$RUNNER_TEMP/just-runit"
         make check-isotime-parity ISOTIME_REQUIRE=1 \
-            JUST_RUNIT="$RUNNER_TEMP/just-runit"
+            JUST_RUNIT="$PWD/build/just-runit"
 
     - name: Example smoke tests
       run: make test-examples

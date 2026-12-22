@@ -171,6 +171,21 @@ a rebuild reproduces the pinned package set
 repins only when a package fingerprint or the image's sources moved — a new
 snapshot alone is not a change.
 
+**just-runit is pinned twice, and the second pin is moved by hand.** That run
+takes just-runit's latest release into `CI_JB_VERSION`. The jobs in `ci.yml`
+that use just-runit outside the image (the two Windows jobs, and the ISO 8601
+parity step on Linux and macOS) check it out by commit, in a workflow file the
+run may not push. So when a repin moves `CI_JB_VERSION`, move every `ref:` with
+it, to the commit this prints for the new version:
+
+```sh
+git ls-remote https://github.com/just-buildit/just-runit.git 'v0.20.0^{}'
+```
+
+`test_every_job_checks_out_the_same_just_runit` holds the refs to one full
+commit. Nothing holds them to `CI_JB_VERSION`: that would turn the repin
+branch red with no way for the run to fix it.
+
 **A weekly repin lands on a branch, not a PR** (`CI_IMAGE_LANDING = branch`):
 the `doppler-dsp` org forbids Actions from opening pull requests, so the run
 pushes `ci/repin-image` and stops. On `main`, every `ci-image.yml` run then

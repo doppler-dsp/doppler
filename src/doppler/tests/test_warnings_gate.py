@@ -644,12 +644,14 @@ def _lanes(
     first: str = "gcc",
     macros: tuple[str, ...] = GNU,
     param: str = "ipa-cp-unit-growth",
+    refusal: str = "invalid --param name",
 ):
     """Both builds with a pocketfft object that defines `symbols`.
 
     The first compiler is called `first`, answers with `macros` and knows
-    the growth parameter as `param`; the second is a Clang. Both are
-    scripts, because what `gcc` is depends on the box: on macOS it is Clang.
+    the growth parameter as `param`, answering any other with `refusal`;
+    the second is a Clang. Both are scripts, because what `gcc` is depends
+    on the box: on macOS it is Clang.
     """
     _touch(tmp_path, POCKETFFT)
     builds = _db(tmp_path, POCKETFFT, [("fft_core", flags)])
@@ -660,7 +662,7 @@ def _lanes(
         cc.write_text(
             "#!/bin/sh\n"
             f'case "$1" in --param={param}=*) exit 0;; '
-            "--param=*) echo 'invalid --param name' >&2; exit 1;; esac\n"
+            f"--param=*) echo '{refusal}' >&2; exit 1;; esac\n"
             + "".join(f"echo '#define {m}'\n" for m in said),
             encoding="utf-8",
         )
@@ -760,25 +762,46 @@ def test_a_compiler_that_does_not_answer_is_not_a_pass(
     assert "unit-growth" not in r.stdout
 
 
+OLD = ("__GNUC__ 8",)
+
+
 @needs_cc
-@pytest.mark.parametrize("param", ["ipcp-unit-growth", "renamed-again"])
-def test_a_gcc_without_the_present_name_is_excused_and_said(
-    tmp_path: Path, param: str
+@pytest.mark.parametrize("actions", ["", "true"])
+def test_an_old_gcc_is_excused_and_said(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, actions: str
 ) -> None:
-    """GCC 9 and older, or a later rename. Passed, but never silently."""
-    r = _run(tmp_path, "", *_lanes(tmp_path, COPIED[2:], param=param))
-    assert r.returncode == 0, r.stdout
-    assert "does not take --param=ipa-cp-unit-growth" in r.stdout
-    assert "copies are not checked" in r.stdout
-
-
-@needs_cc
-def test_the_parameter_is_asked_by_compiling(tmp_path: Path) -> None:
-    """GCC 8.3 takes any name under -E, and would be held to the copies."""
-    builds = _lanes(tmp_path, COPIED[2:], param="ipcp-unit-growth")
-    cc = tmp_path / "bin" / "gcc"
-    body = cc.read_text(encoding="utf-8")
-    lenient = 'case "$*" in --param=*" -E "*) exit 0;; esac\n'
-    cc.write_text(body.replace("\n", "\n" + lenient, 1), encoding="utf-8")
+    """GCC 9 and older. Passed, but never silently: annotated on a PR."""
+    monkeypatch.setenv("GITHUB_ACTIONS", actions)
+    builds = _lanes(tmp_path, COPIED[2:], macros=OLD, param="ipcp-unit-growth")
     r = _run(tmp_path, "", *builds)
     assert r.returncode == 0, r.stdout
+    said = [ln for ln in r.stdout.splitlines() if "is GCC 8, older" in ln]
+    assert len(said) == 1 and "copies are not checked" in said[0], r.stdout
+    assert said[0].startswith("::warning::") == bool(actions), said
+
+
+@needs_cc
+@pytest.mark.parametrize(
+    ("major", "param", "refusal"),
+    [
+        (10, "renamed-again", "invalid --param name"),
+        (15, "none", "wrapper: cannot read stdin"),
+    ],
+)
+def test_a_present_gcc_that_refuses_the_parameter_fails(
+    tmp_path: Path, major: int, param: str, refusal: str
+) -> None:
+    """Only the version excuses: a later rename and a wrapper that will not
+    compile look the same from here, and neither was checked. The copies are
+    all there, so the refusal alone must turn it red."""
+    builds = _lanes(
+        tmp_path,
+        COPIED,
+        macros=(f"__GNUC__ {major}",),
+        param=param,
+        refusal=refusal,
+    )
+    r = _run(tmp_path, "", *builds)
+    assert r.returncode == 1, r.stdout
+    assert f"is GCC {major} and does not compile" in r.stdout
+    assert refusal in r.stdout

@@ -14,9 +14,10 @@ Three outcomes
 - A listed path that is not tracked any more: stale. Fail, on every machine,
   because git alone can see it.
 - A listed file no longer names one ("clean now"). This is advisory in the
-  default run, on every machine. A machine sees only its own names, so "clean"
-  here may be "dirty" on another machine, and failing on it would make one
-  machine delete an entry that another still needs. Shrinking the list is an
+  default run, on every machine, and reported as one count line. A machine
+  sees only its own names, so "clean" here may be "dirty" on another
+  machine, and failing on it would make one machine delete an entry that
+  another still needs. Shrinking the list is an
   explicit act: ``--check-stale``, run where the names are known, fails on it.
   That mode refuses to run where the names are unknown (exit 2), so it cannot
   pass silently.
@@ -261,8 +262,17 @@ def check(
                     f"it from {exempt_path.name}"
                 )
                 (failures if check_stale else advisory).append(line)
-    for line in advisory:
-        print(f"check_tracked_hostnames: advisory: {line}")
+    # One line, not one per entry: on a machine that knows fewer names than
+    # the list was taken from, nearly every entry reads clean, and a line
+    # each was hundreds of lines of noise on every lint run (#3776). The
+    # per-entry list is what --check-stale prints, where it is a verdict.
+    if advisory:
+        print(
+            f"check_tracked_hostnames: advisory: {len(advisory)} listed "
+            "entr(y/ies) name no machine this host knows; another machine "
+            "may still need them. List them with --check-stale where every "
+            "name is known."
+        )
     if not known:
         print(
             "check_tracked_hostnames: not checked for new names -- the "

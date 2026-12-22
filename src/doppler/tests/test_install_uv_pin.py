@@ -1,5 +1,6 @@
 """The pinned uv on a dev box: `scripts/install-uv-pin.sh` and the
-`make install-deps` that runs it (#3658).
+`make install-deps` that runs it (#3658), and which installer `make
+install-docs-deps` picks (#3842).
 
 The script is the one fetch of the pinned uv: `make install-deps` and `make
 ci-run`'s container bootstrap both run it, so its cases hold both. The
@@ -7,7 +8,7 @@ make-level cases run the real `make install-deps` from the repo, because
 what #3658 asks is about the target: a uv problem must not stop the system
 packages, and must still fail the target with a reason that fits it.
 
-No network is touched. `curl`, `jbx` and `sleep` are stubs that log their
+No network is touched. `curl`, `jrx` and `sleep` are stubs that log their
 calls; the "installer" the stub curl serves writes a fake `uv` printing the
 version named in the URL, the way astral's versioned installer installs
 that version. Any real uv is kept off PATH: on a box at the pin it would
@@ -27,10 +28,10 @@ import pytest
 from doppler.tests._platform import posix_only
 from doppler.tests._repo import repo_root
 
-# Every case execs `#!/bin/sh` stubs (uv, curl, jbx, sleep) by path, which
+# Every case execs `#!/bin/sh` stubs (uv, curl, jrx, sleep) by path, which
 # CreateProcess cannot run, and compares paths an MSYS sh prints against
 # Windows ones. What it tests is POSIX-only too: `make install-deps` on a
-# dev box is jbx, ~/.local/bin and astral's sh installer. The ci-run
+# dev box is jrx, ~/.local/bin and astral's sh installer. The ci-run
 # bootstrap that shares install-uv-pin.sh keeps its Windows coverage in
 # test_ci_run_bootstrap.py, which runs everything through `sh`.
 pytestmark = posix_only("execs #!/bin/sh stubs by path; install-deps is POSIX")
@@ -80,7 +81,7 @@ def _fake_uv(path: Path, version: str) -> None:
 def _stubs(tmp_path: Path, path_uv: str | None) -> Path:
     stubs = tmp_path / "stubs"
     _exe(stubs / "curl", CURL)
-    for name in ("sleep", "jbx"):
+    for name in ("sleep", "jrx"):
         _exe(stubs / name, LOGGER.format(name=name))
     if path_uv is not None:
         _fake_uv(stubs / "uv", path_uv)
@@ -208,26 +209,54 @@ def test_a_failed_fetch_exits_non_zero(tmp_path: Path) -> None:
 # ── make install-deps ───────────────────────────────────────────────────────
 
 
-def _path_without_uv(tmp_path: Path) -> list[str]:
-    """This PATH with every real uv hidden and every other tool kept.
+#: What a case must never reach for real: a uv at the pin passes every case
+#: for the wrong reason, and a jrx or jbx would install packages on this box.
+HIDDEN = ("uv", "uvx", "jrx", "jbx")
 
-    A directory holding a uv (``~/.local/bin``, setup-uv's tool cache, or
+
+def _path_without_real_tools(tmp_path: Path) -> list[str]:
+    """This PATH with every real ``HIDDEN`` tool gone and the others kept.
+
+    A directory holding one (``~/.local/bin``, setup-uv's tool cache, or
     ``/usr/bin`` for a packaged uv) is replaced by a mirror of it that
-    links everything but ``uv``/``uvx``.
+    links everything else.
     """
     out = []
     for i, d in enumerate(os.environ["PATH"].split(os.pathsep)):
         p = Path(d)
-        if not (p / "uv").exists() and not (p / "uvx").exists():
+        if not any((p / name).exists() for name in HIDDEN):
             out.append(d)
             continue
         mirror = tmp_path / f"path{i}"
         mirror.mkdir()
         for entry in p.iterdir():
-            if entry.name not in ("uv", "uvx"):
+            if entry.name not in HIDDEN:
                 (mirror / entry.name).symlink_to(entry)
         out.append(str(mirror))
     return out
+
+
+def _make(
+    path: list[str], home: Path, stubs: Path, *args: str, **extra_env: str
+) -> subprocess.CompletedProcess[str]:
+    """Run the repo's own `make ARGS` with this PATH and a scratch HOME."""
+    # The outer `make test-python`'s flags and variables are not this
+    # make's: TEST_PATHS and friends would reach it through MAKEFLAGS.
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k not in ("MAKEFLAGS", "MFLAGS", "MAKELEVEL", "MAKEOVERRIDES")
+    }
+    env.update(PATH=os.pathsep.join(path), HOME=str(home), STUB_DIR=str(stubs))
+    env.update(extra_env)
+    return subprocess.run(
+        ["make", "-s", "--no-print-directory", *args],
+        cwd=REPO,
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
 
 
 def _install_deps(
@@ -238,37 +267,16 @@ def _install_deps(
     curl_fails: bool = False,
     extra: tuple[str, ...] = (),
 ) -> tuple[subprocess.CompletedProcess[str], Path, Path]:
-    """`make install-deps` with a scratch HOME and stubbed jbx/curl/sleep."""
+    """`make install-deps` with a scratch HOME and stubbed jrx/curl/sleep."""
     stubs = _stubs(tmp_path, path_uv)
     home = tmp_path / "home"
     pin_bin = home / ".local" / "bin"
-    path = [str(stubs), *_path_without_uv(tmp_path)]
+    path = [str(stubs), *_path_without_real_tools(tmp_path)]
     if pin_bin_on_path:
         path.insert(0, str(pin_bin))
-    # The outer `make test-python`'s flags and variables are not this
-    # make's: TEST_PATHS and friends would reach it through MAKEFLAGS.
-    env = {
-        k: v
-        for k, v in os.environ.items()
-        if k not in ("MAKEFLAGS", "MFLAGS", "MAKELEVEL", "MAKEOVERRIDES")
-    }
-    env.update(PATH=os.pathsep.join(path), HOME=str(home), STUB_DIR=str(stubs))
-    if curl_fails:
-        env["CURL_FAILS"] = "1"
-    r = subprocess.run(
-        [
-            "make",
-            "-s",
-            "--no-print-directory",
-            "install-deps",
-            f"UV_VERSION={PIN}",
-            *extra,
-        ],
-        cwd=REPO,
-        capture_output=True,
-        text=True,
-        env=env,
-        check=False,
+    env = {"CURL_FAILS": "1"} if curl_fails else {}
+    r = _make(
+        path, home, stubs, "install-deps", f"UV_VERSION={PIN}", *extra, **env
     )
     return r, pin_bin, stubs
 
@@ -280,7 +288,7 @@ def test_install_deps_ends_at_the_pin_when_its_bin_is_on_path(
     # the pin fetched, and PATH resolves it.
     r, pin_bin, stubs = _install_deps(tmp_path, pin_bin_on_path=True)
     assert r.returncode == 0, r.stdout + r.stderr
-    assert _log(stubs, "jbx") == ["install-deps"]
+    assert _log(stubs, "jrx") == ["install-deps"]
     assert _version(pin_bin / "uv") == PIN
     assert "the pin" in r.stdout
 
@@ -294,7 +302,7 @@ def test_a_fresh_box_without_its_bin_on_path_still_gets_its_packages(
     # the directory is not on PATH and how to add it.
     r, pin_bin, stubs = _install_deps(tmp_path)
     assert r.returncode != 0
-    assert _log(stubs, "jbx") == ["install-deps"], "the packages were skipped"
+    assert _log(stubs, "jrx") == ["install-deps"], "the packages were skipped"
     assert _version(pin_bin / "uv") == PIN
     assert "no uv on PATH" in r.stdout
     assert f"{pin_bin} is not on PATH" in r.stdout
@@ -311,7 +319,7 @@ def test_a_shadowing_uv_fails_install_deps_after_its_packages(
         tmp_path, path_uv="0.0.1", pin_bin_on_path=False
     )
     assert r.returncode != 0
-    assert _log(stubs, "jbx") == ["install-deps"], "the packages were skipped"
+    assert _log(stubs, "jrx") == ["install-deps"], "the packages were skipped"
     assert _version(pin_bin / "uv") == PIN
     assert f"{stubs / 'uv'} (0.0.1)" in r.stdout
     assert f"ahead of {stubs}" in r.stdout
@@ -329,7 +337,7 @@ def test_a_failed_fetch_does_not_stop_the_packages(
         tmp_path, curl_fails=True, pin_bin_on_path=pin_bin_on_path
     )
     assert r.returncode != 0
-    assert _log(stubs, "jbx") == ["install-deps"], "the packages were skipped"
+    assert _log(stubs, "jrx") == ["install-deps"], "the packages were skipped"
     assert "could not be installed" in r.stderr
     closing = r.stdout.strip().splitlines()
     assert closing, "the target printed no closing message"
@@ -343,6 +351,51 @@ def test_a_failed_fetch_does_not_stop_the_packages(
 def test_the_opt_out_installs_packages_and_no_uv(tmp_path: Path) -> None:
     r, pin_bin, stubs = _install_deps(tmp_path, extra=("INSTALL_UV_PIN=0",))
     assert r.returncode == 0, r.stdout + r.stderr
-    assert _log(stubs, "jbx") == ["install-deps"]
+    assert _log(stubs, "jrx") == ["install-deps"]
     assert _log(stubs, "curl") == []
     assert not (pin_bin / "uv").exists()
+
+
+# ── make install-docs-deps ──────────────────────────────────────────────────
+
+#: A stub `curl` for `curl … | bash`: logs its call and prints an installer
+#: that puts a logging `jrx` where the real one goes.
+CURL_JRX = r"""#!/bin/sh
+echo "$*" >> "$STUB_DIR/curl.log"
+cat <<'EOF'
+mkdir -p "$HOME/.local/bin"
+printf '#!/bin/sh\necho "$*" >> "$STUB_DIR/jrx.log"\n' \
+    > "$HOME/.local/bin/jrx"
+chmod +x "$HOME/.local/bin/jrx"
+EOF
+"""
+
+
+@pytest.mark.parametrize(
+    ("present", "runs", "fetches"),
+    [
+        (("jrx", "jbx"), "jrx", False),
+        (("jrx",), "jrx", False),
+        (("jbx",), "jbx", False),
+        ((), "jrx", True),
+    ],
+    ids=["both", "jrx-only", "jbx-only", "neither"],
+)
+def test_install_docs_deps_picks_its_installer(
+    tmp_path: Path, present: tuple[str, ...], runs: str, fetches: bool
+) -> None:
+    """jrx wins, its deprecated name jbx still serves an older box, and only
+    a box with neither fetches one. Failing case: branches swapped, so a box
+    with both runs jbx, or a box with jbx alone runs a jrx it lacks."""
+    stubs = tmp_path / "stubs"
+    _exe(stubs / "curl", CURL_JRX)
+    # doxygen and dot: the target's closing check that the group provided them.
+    for name in (*present, "doxygen", "dot"):
+        _exe(stubs / name, LOGGER.format(name=name))
+    path = [str(stubs), *_path_without_real_tools(tmp_path)]
+    r = _make(path, tmp_path / "home", stubs, "install-docs-deps")
+    assert r.returncode == 0, r.stdout + r.stderr
+    other = "jbx" if runs == "jrx" else "jrx"
+    assert _log(stubs, runs) == ["install-deps -g docs"]
+    assert _log(stubs, other) == [], f"{other} ran as well"
+    assert len(_log(stubs, "curl")) == int(fetches)

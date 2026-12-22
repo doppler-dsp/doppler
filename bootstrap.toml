@@ -3,11 +3,11 @@ name    = "doppler"
 version = "0.91.1"
 
 [tools.install-deps]
-source = "just-bashit:install-deps"
+source = "just-runit:install-deps"
 groups = ["runtime", "dev", "clang-rt", "nats"]
 
 [tools.just-makeit]
-source = "just-bashit:just-makeit"
+source = "just-runit:just-makeit"
 config = "just-makeit.toml"
 
 # Package NAMES below are architecture-agnostic per package manager (e.g.
@@ -80,7 +80,7 @@ config = "just-makeit.toml"
 # never touches it. The manylinux containers release.yml's build-python job
 # uses already bundle it; deploy/docker/Dockerfile.cli's linux/arm64
 # source-build path (no manylinux wheel exists for that arch) is the other
-# consumer, on a bare python:3.12-slim + jbx dev group. Not listed for brew
+# consumer, on a bare python:3.12-slim + jrx dev group. Not listed for brew
 # (macOS wheel repair uses delocate-wheel, not auditwheel/patchelf) or
 # winget (Windows isn't a wheel-building target here).
 # valgrind: the leak detector. `make test-ubsan` is UBSan only, so before this
@@ -299,7 +299,7 @@ packages = [
 # index fetch counts as a failed update here and takes the cached-lists path. It escalates only when not
 # root, so the same line serves a dev box and the root CI image build.
 #
-# No `]` and no double quote in it: just-bashit's TOML reader ends a string at
+# No `]` and no double quote in it: just-runit's TOML reader ends a string at
 # the first `]` (measured on v0.7.1, the image's pin, and the current
 # release). `make bootstrap-cmd-check` (on lint) refuses either character in
 # any `cmd`, and runs this one against stubbed apt for each case above.

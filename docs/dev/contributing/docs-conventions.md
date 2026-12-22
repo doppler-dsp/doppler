@@ -213,7 +213,7 @@ writing anything.
 
 `bootstrap.toml`'s `[dev.*]` package lists are the single source of truth for
 doppler's system dependencies — `make install-deps`, CI, and both
-Dockerfiles read them via just-bashit. The per-distro
+Dockerfiles read them via just-runit. The per-distro
 `tests/install/build-*-deps.sh` scripts that the install docs render via
 `--8<--` includes are **generated projections** of those lists (minus
 `patchelf` and `rust`, which only the wheel-repair and Rust-test paths

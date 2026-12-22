@@ -68,7 +68,7 @@ on one bad day it stalled five runs of a single PR, one job trickling for
 21 minutes against a 25-minute ceiling.
 
 **The image has no package list of its own.** It copies `bootstrap.toml` and
-installs the groups its base names with a pinned just-bashit release's
+installs the groups its base names with a pinned just-runit release's
 `install-deps.sh` — the same file `make install-deps` reads. A base with no
 entry in `CI_IMAGE_BASE_GROUPS` gets `CI_IMAGE_GROUPS` (`dev docs clang-rt nats`); `ubuntu:26.10` also gets `bench`. A
 second list is exactly what `bootstrap.toml` exists to prevent, and it would
@@ -163,7 +163,7 @@ two `echo`s is the price of `container:` being resolved *before* any of its
 job's steps run: nothing a step sets can reach it.
 
 Every input to the image is pinned beside its digest — the apt snapshot every
-source is rewritten to, each base by digest, and the just-bashit release — so
+source is rewritten to, each base by digest, and the just-runit release — so
 a rebuild reproduces the pinned package set
 ([#1748](https://github.com/doppler-dsp/doppler/issues/1748),
 [#1751](https://github.com/doppler-dsp/doppler/issues/1751)). Only the Monday

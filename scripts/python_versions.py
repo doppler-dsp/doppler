@@ -210,8 +210,9 @@ def wheel_set(
 def first_on(platform: str, python: str) -> str | None:
     """The first Python of ``platform``, when ``python`` is older than it.
 
-    ``python`` is a uv request: a version, or one with an implementation in
-    front. One that names no version (a path, say) is not judged.
+    ``python`` is a uv request: a version, with or without its dot, or one
+    with an implementation in front. Anything else (a path, a range) is not
+    judged.
 
     Examples
     --------
@@ -219,12 +220,16 @@ def first_on(platform: str, python: str) -> str | None:
     ('3.11', '3.11')
     >>> first_on("win_arm64", "3.11.4"), first_on("win_amd64", "3.9")
     (None, None)
+    >>> first_on("win_arm64", "310"), first_on("win_arm64", "cp311")
+    ('3.11', None)
     >>> first_on("win_arm64", "C:/py/python.exe") is None
     True
     """
     first = WHEEL_PLATFORMS[platform]
-    m = re.match(r"(?:[a-z]+[-@]?)?(\d+\.\d+)", python)
-    if first is None or m is None or _version(m[1]) >= _version(first):
+    m = re.match(r"(?:[a-z]+[-@]?)?(\d)\.?(\d+)", python)
+    if first is None or m is None:
+        return None
+    if _version(f"{m[1]}.{m[2]}") >= _version(first):
         return None
     return first
 

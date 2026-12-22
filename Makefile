@@ -123,11 +123,15 @@ _MSVC_HOST := $(if $(or $(filter ARM64,$(PROCESSOR_ARCHITEW6432) \
     $(PROCESSOR_ARCHITECTURE)),$(filter ARMv%,$(firstword \
     $(PROCESSOR_IDENTIFIER)))),arm64,x64)
 # Who chose what is built, for the messages. Read before the environment is
-# loaded, which sets VSCMD_ARG_TGT_ARCH whoever chose.
-_MSVC_FROM := $(if $(VSCMD_ARG_TGT_ARCH),the developer environment \
-    already loaded,$(if $(filter undefined,$(origin MSVC_ARCH)),this \
-    machine,MSVC_ARCH))
-MSVC_ARCH   ?= $(_MSVC_HOST)
+# loaded, which sets VSCMD_ARG_TGT_ARCH whoever chose. A nested make finds it
+# loaded, by the make above it, which says who chose in DOPPLER_MSVC_FROM.
+_MSVC_FROM := $(if $(VSCMD_ARG_TGT_ARCH),$(or $(DOPPLER_MSVC_FROM),the \
+    developer environment already loaded),$(if $(strip \
+    $(MSVC_ARCH)),MSVC_ARCH,this machine))
+# Set but empty is unset, on the command line too.
+ifeq ($(strip $(MSVC_ARCH)),)
+override MSVC_ARCH := $(_MSVC_HOST)
+endif
 MSVC_ENV_SH ?= scripts/msvc-env.sh
 _MSVC_ERROR :=
 ifeq ($(OS),Windows_NT)
@@ -146,6 +150,7 @@ _MSVC_TGT := $(subst A,a,$(subst R,r,$(subst M,m,$(subst D,d,$(subst X,x,\
 UV_PYTHON_ARCH ?= $(or $(if $(filter arm64,$(_MSVC_TGT)),aarch64),\
     $(filter x86,$(_MSVC_TGT)),x86_64)
 export UV_PYTHON_ARCH
+export DOPPLER_MSVC_FROM := $(_MSVC_FROM)
 _MSVC_FREE_GOALS := help clean format lint lint-% print-%
 ifeq ($(VSCMD_ARG_TGT_ARCH),)
 ifneq ($(or $(filter-out $(_MSVC_FREE_GOALS),$(MAKECMDGOALS)),\

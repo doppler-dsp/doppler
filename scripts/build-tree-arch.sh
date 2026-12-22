@@ -10,9 +10,15 @@
 #
 # What a tree is for is what CMake recorded when it tried the compiler, in
 # CMakeFiles/<version>/CMakeCCompiler.cmake. That is there however the tree
-# was configured: by make, by hand or in a developer prompt. A directory with
-# no CMakeCache.txt was never configured, and passes. One that has the cache
-# and not the record says nothing, which is not agreement, so it is refused.
+# was configured: by make, by hand or in a developer prompt. CMake writes it
+# before anything compiles, so a tree without one (never configured, or its
+# configure failed) holds nothing of another architecture, and passes. A
+# record that names no architecture is not agreement, so it is refused.
+#
+# <version> is CMake's whole version. The cache has only its three numbers,
+# and the CMake inside Visual Studio is a 4.3.1-msvc1. Two of one number can
+# leave a record each: every one of them must agree, because the tree holds
+# what was compiled under both.
 #
 # WANT is x64, arm64 or x86; FROM says who chose it, for the message.
 set -eu
@@ -38,15 +44,18 @@ for dir in "$@"; do
         | sed -n 's/^CMAKE_CACHE_M[A-Z]*_VERSION:INTERNAL=//p;
                   s/^CMAKE_CACHE_PATCH_VERSION:INTERNAL=//p' \
         | paste -s -d . -)
-    record=$dir/CMakeFiles/$version/CMakeCCompiler.cmake
-    got=
-    if [ -f "$record" ]; then
+    got=$want
+    for record in "$dir/CMakeFiles/$version"/CMakeCCompiler.cmake \
+        "$dir/CMakeFiles/$version"-*/CMakeCCompiler.cmake; do
+        [ -f "$record" ] || continue
+        got=
         for name in MSVC_C_ARCHITECTURE_ID CMAKE_C_COMPILER_ARCHITECTURE_ID
         do
             [ -n "$got" ] || got=$(tr -d '\r' <"$record" \
                 | sed -n "s/^set($name \"*\([^\")]*\)\"*)\$/\1/p" | words)
         done
-    fi
+        [ "$got" = "$want" ] || break
+    done
     [ "$got" != "$want" ] || continue
     rc=1
     # A loaded developer environment decides whatever MSVC_ARCH says.

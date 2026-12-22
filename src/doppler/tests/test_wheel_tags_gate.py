@@ -288,6 +288,11 @@ IMAGE = "quay.io/pypa/manylinux_2_28_${{ matrix.arch.tag }} "
             f"{MSVC}        env: {{ MSVC_ARCH: x86 }}\n",
             "win_amd64 on `windows-2025`, and MSVC_ARCH asks for x86",
         ),
+        (
+            "\nenv:\n",
+            "\nenv:\n  MSVC_ARCH: arm64\n",
+            "win_amd64 on `windows-2025`, and MSVC_ARCH asks for arm64",
+        ),
     ],
     ids=[
         "as-it-is",
@@ -301,6 +306,7 @@ IMAGE = "quay.io/pypa/manylinux_2_28_${{ matrix.arch.tag }} "
         "setup-python",
         "msvc-env",
         "msvc-arch",
+        "workflow-env",
     ],
 )
 def test_the_release_builds_the_set(
@@ -314,3 +320,22 @@ def test_the_release_builds_the_set(
     r = _gate("--builds", str(wf))
     assert says in r.stdout, r.stdout + r.stderr
     assert r.returncode == (1 if old else 0)
+
+
+@pytest.mark.parametrize(
+    ("workflow", "job"), [("x64", ""), ("arm64", "x64")], ids=["same", "job"]
+)
+def test_a_workflow_env_that_changes_no_wheel_passes(
+    tmp_path: Path, workflow: str, job: str
+) -> None:
+    """The Linux and macOS legs do not read it, and a job's own wins."""
+    text = RELEASE.read_text(encoding="utf-8")
+    text = text.replace("\nenv:\n", f"\nenv:\n  MSVC_ARCH: {workflow}\n", 1)
+    if job:
+        head = "\n  build-windows:\n"
+        assert head in text
+        text = text.replace(head, f"{head}    env: {{ MSVC_ARCH: {job} }}\n")
+    wf = tmp_path / "release.yml"
+    wf.write_text(text, encoding="utf-8")
+    r = _gate("--builds", str(wf))
+    assert r.returncode == 0, r.stdout + r.stderr

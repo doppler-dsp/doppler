@@ -22,7 +22,7 @@ The sweeps are seeded: a rerun at the same commit prints the same numbers.
 |         |                                                                                                                   |
 | ------- | ----------------------------------------------------------------------------------------------------------------- |
 | date    | 2026-11-15, 14:20 to 14:21 UTC                                                                                    |
-| machine | `omni-x7358h`: Intel Core Ultra X7 358H, Linux 6.18 (WSL2), Python 3.13.18                                        |
+| machine | Intel Core Ultra X7 358H, Linux 6.18 (WSL2), Python 3.13.18                                                       |
 | commit  | `f127cf9da` plus tiled re-acquire, before it was committed                                                        |
 | command | `make characterize CHARACTERIZATIONS=src/doppler/track/tests/characterization/ted_low_snr/characterize.py` (60 s) |
 

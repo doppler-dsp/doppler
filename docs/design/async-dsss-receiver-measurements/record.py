@@ -73,6 +73,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import _record_blocks as blocks
+import bench_report as br  # on the path _record_blocks sets
 from _record_blocks import table
 
 DATA = Path(__file__).resolve().parent
@@ -356,7 +357,7 @@ def keep_pool_bench(
     out = {
         "stamp_schema": blocks.STAMP_SCHEMA,
         "datetime": snap["datetime"],
-        "machine_info": snap["machine_info"],
+        "machine_info": br.publishable(dict(snap))["machine_info"],
         "commit_info": snap["commit_info"],
         "tracked_clean": tracked_clean,
         "load_before": before,
@@ -415,7 +416,7 @@ def take_bench(snapshot: Path, before: list[float], after: list[float]) -> int:
     out = {
         "stamp_schema": blocks.STAMP_SCHEMA,
         "datetime": snap["datetime"],
-        "machine_info": snap["machine_info"],
+        "machine_info": br.publishable(dict(snap))["machine_info"],
         "commit_info": snap["commit_info"],
         "load_before": before,
         "load_after": after,

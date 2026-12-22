@@ -2,7 +2,6 @@
  "stamp_schema": 2,
  "datetime": "2026-11-02T01:06:18.148042+00:00",
  "machine_info": {
-  "node": "zen-x2elite-x",
   "system": "Linux",
   "release": "6.18.54.1-microsoft-standard-WSL2",
   "machine": "aarch64",

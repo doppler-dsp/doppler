@@ -438,8 +438,8 @@ def copy_problems(build: Path, root: Path) -> tuple[list[str], list[str]]:
         if refusal is not None:
             problems.append(
                 f"{COPIES_FILE} [{_target(e)}]: {cc} is GCC {major} and does "
-                f"not compile with --param={GROWTH[0]}=30, so its lane "
-                f"copies are not checked: {refusal}"
+                f"not compile with --param={GROWTH[0]}=30, which GCC "
+                f"{GROWTH_SINCE} and later must: {refusal}"
             )
             continue
         chosen = [

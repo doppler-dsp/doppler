@@ -48,7 +48,8 @@ REFUSAL = (
 # and all, unless asked to --reinstall. What it installs is hard-linked from
 # its cache (XDG_CACHE_HOME/uv), so damage to one is damage to both, unless
 # asked for --no-cache. WRONG_VERSION stands for a fetch that yields another
-# uv than the one asked for.
+# uv than the one asked for, and STUB_PY for the interpreter the uv it
+# installs names (Windows' D:\a\...\python.exe, say).
 OFF_PIN = f"""
 case "$*" in
 --version) echo "uv 99.0.0" ;;
@@ -73,7 +74,7 @@ case "$*" in
 #!/bin/sh
 case "\\$1" in
 --version) echo "uv $v" ;;
-*) echo "/python/of/$v" ;;
+*) printf '%s\\n' "\\${{STUB_PY:-/python/of/$v}}" ;;
 esac
 UV
     chmod +x "$wheel"
@@ -97,7 +98,11 @@ def env(tmp_path: Path) -> dict[str, str]:
     """A box whose only uv is off the pin."""
     stubs = tmp_path / "my stubs"
     _exe(stubs / "uv", OFF_PIN)
-    base = nested_make_env("UV", "PYTHON_EXECUTABLE", "JUST_BUILDIT_PYTHON")
+    # DP_UV_PIN_FAILED too: a make running this suite whose own fetch failed
+    # exports it, and it would stop every fetch here.
+    base = nested_make_env(
+        "UV", "PYTHON_EXECUTABLE", "JUST_BUILDIT_PYTHON", "DP_UV_PIN_FAILED"
+    )
     return {
         **base,
         "PATH": f"{stubs}:{os.environ['PATH']}",
@@ -117,10 +122,10 @@ def _fetches(env: dict[str, str]) -> int:
 
 
 def _script(
-    env: dict[str, str], *args: str
+    env: dict[str, str], *args: str, python: str = "python3"
 ) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        ["sh", "scripts/uv-at-pin.sh", "python3", *args],
+        ["sh", "scripts/uv-at-pin.sh", python, *args],
         cwd=REPO,
         capture_output=True,
         text=True,
@@ -131,12 +136,17 @@ def _script(
 def _make(
     tmp_path: Path, env: dict[str, str], *args: str, goal: str = "ask"
 ) -> subprocess.CompletedProcess[str]:
-    """Print the interpreter make chose, and the uv its recipes run."""
+    """Print the interpreter make chose, and the uv its recipes run.
+
+    `exe` prints the interpreter with printf, so a backslash in it survives
+    the recipe's own shell; `nested` runs `named` in a make of its own."""
     probe = tmp_path / "probe.mk"
     probe.write_text(
         "ask: ; @echo '$(PYTHON_EXECUTABLE)'; $(UV) --version\n"
+        "exe: ; @printf '%s\\n' '$(PYTHON_EXECUTABLE)'\n"
         "named: ; @echo '$(_PY_UV)'\n"
-        "sep: ; @echo '$(_PATH_SEP)'\n",
+        "sep: ; @echo '$(_PATH_SEP)'\n"
+        f"nested: ; @$(MAKE) -s -f Makefile -f '{probe}' named\n",
         encoding="utf-8",
     )
     return subprocess.run(
@@ -233,6 +243,55 @@ def test_a_failed_fetch_says_so_and_names_no_directory(
     r = _make(tmp_path, env, goal="python-executable-check")
     assert r.returncode != 0
     assert REFUSAL in r.stdout + r.stderr, r.stdout + r.stderr
+
+
+def test_a_failed_fetch_is_not_tried_again_by_a_nested_make(
+    tmp_path: Path, env: dict[str, str]
+) -> None:
+    """Offline, uv takes about 13 s to give up, and make nests makes (#3824).
+
+    Failing case: without the export, the nested make fetches again."""
+    env["FETCH_FAILS"] = "1"
+    r = _make(tmp_path, env, goal="nested")
+    assert _fetches(env) == 1, r.stderr
+    assert "not tried again" in r.stderr, r.stderr
+    # For that make's life only: the next one tries, so a box back online
+    # is not stuck with the refusal.
+    _make(tmp_path, env, goal="named")
+    assert _fetches(env) == 2
+
+
+def test_an_interpreter_path_with_a_backslash_reaches_make_whole(
+    tmp_path: Path, env: dict[str, str]
+) -> None:
+    """uv names D:\\a\\...\\python.exe on Windows CI (#3824).
+
+    Failing case: the probe's printf reverted to echo. dash, /bin/sh on
+    Debian and Ubuntu, reads that \\a as a bell. Where sh's echo leaves a
+    backslash alone (bash as sh) the revert stays green here, so CI's
+    Ubuntu jobs are this test's check."""
+    env["STUB_PY"] = "D:\\a\\python.exe"
+    r = _make(tmp_path, env, goal="exe")
+    assert r.stdout == "D:\\a\\python.exe\n", r.stdout + r.stderr
+
+
+def test_a_pin_read_with_a_carriage_return_names_the_same_directory(
+    tmp_path: Path, env: dict[str, str]
+) -> None:
+    """Windows' Python ends its line with \\r\\n (#3824).
+
+    Failing case: without the \\r stripped, it rides into the version
+    asked for, the directory and the version compared, and the directory
+    printed ends in \\r."""
+    # <python> is split into words, as "uv run --no-project python" is.
+    crlf = tmp_path / "crlf-python"
+    _exe(crlf, f"printf '{PIN}\\r\\n'\n")
+    r = _script(env, python=str(crlf))
+    assert (r.returncode, r.stdout) == (0, f"{_pinned(env)}\n"), r.stderr
+    # Read on disk, not from stdout: text mode turns a printed "\r\n" into
+    # "\n", so the directory would look right with the \r still in it.
+    made = os.listdir(f"{env['XDG_CACHE_HOME']}/doppler/uv")
+    assert made == [PIN], made
 
 
 def test_a_native_make_gets_a_windows_path(

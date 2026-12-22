@@ -13,6 +13,7 @@ Covers:
   - Live `compose up`: real subprocesses, real nats:// data flow
 """
 
+import secrets
 import time
 from pathlib import Path
 
@@ -244,6 +245,18 @@ class TestComposeUpLive:
         monkeypatch.setattr(compose_mod, "_CHAINS_DIR", tmp_path)
         monkeypatch.setattr(ports_mod, "_CHAINS_DIR", tmp_path)
 
+        # A queue name unique to this run: compose names a block's work
+        # queue for its port, and from an empty chains directory the ports
+        # are the same every run (5600, 5601), so a leftover would hide a new
+        # leak of that name, and two runs at once would share the queues
+        # (#3908 review). The token keeps `_port_from_addr` working.
+        token = secrets.token_hex(4)
+        host = compose_mod._ADDR_HOST
+        monkeypatch.setattr(
+            compose_mod,
+            "_addr",
+            lambda port: f"{host}/dp-chain-{token}-{port}",
+        )
         path = compose_mod.init(["tone", "fir", "specan"], name="live-test")
         chain = compose_mod.up(path)
         # Each block's output is a durable work queue named for its port.
@@ -268,7 +281,7 @@ class TestComposeUpLive:
 
             from doppler.stream import Pull
 
-            fir_out = f"nats://127.0.0.1:4222/dp-chain-{fir_block.bind_port}"
+            fir_out = compose_mod._addr(fir_block.bind_port)
             # dp_pull_create() needs the JetStream work-queue stream to
             # already exist, which fir's own Push() provisions
             # synchronously at construction (confirmed in

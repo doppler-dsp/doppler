@@ -345,9 +345,17 @@ jobs:
     - name: Build
       run: make build
 
+    # Before the C suite, not just the examples: the suite's work queues
+    # are then checked (scripts/nats_streams.py --around, #3908), and this
+    # is the one job where plain `make test` meets a broker.
+    - name: Start NATS JetStream broker (for the C suite and the stream examples)
+      run: make nats-up
+
     # `make test`, the x86 legs' target: the same selection as test-fast
     # without --stop-on-failure, so a red run names every failing test.
     - name: Test
+      env:
+        NATS_STREAMS_REQUIRE: "1"
       run: make test
 
     # The UNO Q example targets an aarch64 board, so it is checked on the
@@ -378,9 +386,6 @@ jobs:
     # an aarch64-calibrated budget is a separate decision.
     - name: Sweep validators' spot checks (budget reported, not gated)
       run: make test-sweep
-
-    - name: Start NATS JetStream broker (for the stream examples)
-      run: make nats-up
 
     - name: Build Python C extensions
       run: make pyext
@@ -751,6 +756,10 @@ jobs:
         # (its `pythons` output), read from pyproject.toml's classifiers.
         python-version: ${{ fromJSON(needs.pythons.outputs.pythons) }}
 
+    # A broker is up before any suite runs, so a run whose work
+    # queues could not be checked fails (nats_streams.py --around).
+    env:
+      NATS_STREAMS_REQUIRE: "1"
     steps:
     - uses: actions/checkout@v7
 
@@ -1296,6 +1305,10 @@ jobs:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
 
+    # A broker is up before any suite runs, so a run whose work
+    # queues could not be checked fails (nats_streams.py --around).
+    env:
+      NATS_STREAMS_REQUIRE: "1"
     steps:
     - uses: actions/checkout@v7
 

@@ -414,7 +414,16 @@ ifneq ($(or $(filter-out $(_ANY_UV_GOALS),$(MAKECMDGOALS)),\
 # Cygwin's, which also see OS=Windows_NT, and everywhere else.
 _PATH_SEP := $(if $(and $(filter Windows_NT,$(OS)),\
     $(filter-out %-msys %-cygwin,$(MAKE_HOST))),;,:)
-_UV_PIN_DIR := $(shell sh scripts/uv-at-pin.sh '$(_PY_BOOT)' '$(_PATH_SEP)')
+# A failed fetch is remembered for the rest of this make: exported, so a
+# nested make skips it instead of waiting out uv again (#3824). By the
+# script's exit code, read through `||` because make 3.81 (macOS) has no
+# .SHELLSTATUS; the marker can be no directory, as no path starts `?`.
+_UV_PIN_DIR := $(shell sh scripts/uv-at-pin.sh '$(_PY_BOOT)' '$(_PATH_SEP)' \
+    || echo '?failed')
+ifeq ($(_UV_PIN_DIR),?failed)
+_UV_PIN_DIR :=
+export DP_UV_PIN_FAILED := 1
+endif
 ifneq ($(_UV_PIN_DIR),)
 export PATH := $(_UV_PIN_DIR)$(_PATH_SEP)$(PATH)
 _PY_UV := "$(_UV_PIN_DIR)/uv"
@@ -478,8 +487,12 @@ endif
 # nothing, which is why these calls are not `$(UV) run python`.
 #
 # Quoted only when it holds a space, so it can sit inside a quoted command
-# elsewhere.
-_PY_EXE_Q := $(if $(word 2,$(PYTHON_EXECUTABLE)),"$(PYTHON_EXECUTABLE)",$\
+# elsewhere. The `$\` ending the first line is not a typo: make turns the
+# backslash-newline into one space, which leaves `$ `, a reference to the
+# empty variable named ` `, so the unquoted value gains no leading space. A
+# plain `\` would put one there. The macOS job, on make 3.81, is the only
+# check of this line (#3824).
+_PY_EXE_Q :=$(if $(word 2,$(PYTHON_EXECUTABLE)),"$(PYTHON_EXECUTABLE)",$\
     $(PYTHON_EXECUTABLE))
 PY3 := $(or $(_PY_EXE_Q),$(_PY_BOOT))
 # The vendored scripts run on it too (standard.mk).

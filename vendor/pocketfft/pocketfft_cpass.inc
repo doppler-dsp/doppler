@@ -4,14 +4,14 @@
  *
  * doppler: upstream pocketfft.c's complex passes (PMC through the #undefs
  * after pass_all), moved here unchanged in logic so that one source is
- * built twice (#3746 item 8, docs/design/fft-many-simd.md).  The includer
- * defines:
- *   PF_C        a complex value of the data       (cmplx  | cmplx4)
- *   PF_W        a complex twiddle                 (cmplx  | cmplxf)
- *   PF_E        one component of PF_C             (double | four floats)
- *   PF_S        a real constant or scale factor   (double | float)
- *   PF_PLAN     the plan pass_all reads           (cfftp_plan | cfftp_plan4)
- *   PF_NAME(x)  each function's name              (x      | x##_4)
+ * built three times (#3746 item 8, #3768, docs/design/fft-many-simd.md).
+ * The includer defines:
+ *   PF_C        a complex value of the data       (cmplx  | cmplx4 | cmplx2d)
+ *   PF_W        a complex twiddle                 (cmplx  | cmplxf | cmplx)
+ *   PF_E        one component of PF_C             (double | four floats | two doubles)
+ *   PF_S        a real constant or scale factor   (double | float | double)
+ *   PF_PLAN     the plan pass_all reads           (cfftp_plan | cfftp_plan4 | cfftp_plan2d)
+ *   PF_NAME(x)  each function's name              (x      | x##_4 | x##_2d)
  * and this file undefines them.  The edit from upstream is mechanical:
  * `cmplx` became PF_C, or PF_W where it holds a twiddle (wa, csarr, wal,
  * xwal, wa0..2); `double` became PF_S, or PF_E for the two temporaries

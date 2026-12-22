@@ -42,6 +42,21 @@ extern "C"
                                const pocketfft_plan *b);
   int dp_pocketfft_execute_1d_lanes_cf32 (pocketfft_plan *p, float *g);
 
+  /*
+   * The same for cf64, two transforms at once (#3768): `g` holds n groups
+   * of 4 doubles, the two real parts then the two imaginary parts.  Built
+   * on request, because only a caller that runs cf64 batches needs it: it
+   * is a scratch buffer of 4 n doubles.  add_ tries once in a plan's life
+   * and returns whether the plan has it; asked_ is whether it was tried;
+   * drop_ frees it and leaves the plan without it for good, for an instance
+   * one of whose plans was refused it (fft_core.c, lanes_ready_cf64).
+   */
+  int  dp_pocketfft_add_lanes_cf64 (pocketfft_plan *p);
+  int  dp_pocketfft_asked_lanes_cf64 (const pocketfft_plan *p);
+  void dp_pocketfft_drop_lanes_cf64 (pocketfft_plan *p);
+  int dp_pocketfft_has_lanes_cf64 (const pocketfft_plan *p);
+  int dp_pocketfft_execute_1d_lanes_cf64 (pocketfft_plan *p, double *g);
+
 #ifdef __cplusplus
 }
 #endif

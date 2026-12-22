@@ -1653,6 +1653,62 @@ WARN_UNUSED_RESULT int cfft4_forward (cfft4_plan plan, float c[])
 WARN_UNUSED_RESULT int cfft4_backward (cfft4_plan plan, float c[])
   { return pass_all_4(plan,(cmplx4 *)c,1.f,1); }
 
+/* Two transforms at once in double (#3768): the passes a third time, each
+   data value a pair of two-double vectors.  A twiddle is the double plan's
+   own, so this plan borrows that plan's tables and must not outlive it. */
+typedef double pf_v2d __attribute__ ((vector_size (16), aligned (8)));
+typedef struct cmplx2d { pf_v2d r, i; } cmplx2d;
+
+struct cfft2d_plan_i
+  {
+  size_t length, nfct;
+  cfftp_fctdata fct[NFCT]; /* tw and tws point into the double plan */
+  cmplx2d *scratch;
+  cmplx *wal;
+  };
+typedef struct cfft2d_plan_i * cfftp_plan2d;
+
+#define PF_C cmplx2d
+#define PF_W cmplx
+#define PF_E pf_v2d
+#define PF_S double
+#define PF_PLAN cfftp_plan2d
+#define PF_NAME(x) x##_2d
+#include "pocketfft_cpass.inc"
+
+cfft2d_plan make_cfft2d_plan (cfft_plan plan)
+  {
+  if (!plan || !plan->packplan) return NULL;
+  cfftp_plan src = plan->packplan;
+  cfftp_plan2d p = RALLOC(struct cfft2d_plan_i,1);
+  if (!p) return NULL;
+  p->length = src->length;
+  p->nfct = src->nfct;
+  size_t ipmax=1;
+  for (size_t k=0; k<NFCT; ++k)
+    p->fct[k] = src->fct[k];
+  for (size_t k=0; k<src->nfct; ++k)
+    if (src->fct[k].fct>ipmax) ipmax=src->fct[k].fct;
+  p->scratch = RALLOC(cmplx2d,p->length);
+  p->wal = RALLOC(cmplx,ipmax);
+  if (!p->scratch || !p->wal) { destroy_cfft2d_plan(p); return NULL; }
+  return p;
+  }
+
+void destroy_cfft2d_plan (cfft2d_plan plan)
+  {
+  if (!plan) return;
+  DEALLOC(plan->scratch);
+  DEALLOC(plan->wal);
+  DEALLOC(plan);
+  }
+
+WARN_UNUSED_RESULT int cfft2d_forward (cfft2d_plan plan, double c[])
+  { return pass_all_2d(plan,(cmplx2d *)c,1.,-1); }
+
+WARN_UNUSED_RESULT int cfft2d_backward (cfft2d_plan plan, double c[])
+  { return pass_all_2d(plan,(cmplx2d *)c,1.,1); }
+
 #else /* no vector extension: no lane plan, and the caller's scalar path */
 
 cfft4_plan make_cfft4_plan (cfft_plan plan)
@@ -1662,6 +1718,14 @@ void destroy_cfft4_plan (cfft4_plan plan)
 int cfft4_forward (cfft4_plan plan, float c[])
   { (void)plan; (void)c; return -1; }
 int cfft4_backward (cfft4_plan plan, float c[])
+  { (void)plan; (void)c; return -1; }
+cfft2d_plan make_cfft2d_plan (cfft_plan plan)
+  { (void)plan; return NULL; }
+void destroy_cfft2d_plan (cfft2d_plan plan)
+  { (void)plan; }
+int cfft2d_forward (cfft2d_plan plan, double c[])
+  { (void)plan; (void)c; return -1; }
+int cfft2d_backward (cfft2d_plan plan, double c[])
   { (void)plan; (void)c; return -1; }
 
 #endif

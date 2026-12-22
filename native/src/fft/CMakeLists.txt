@@ -27,6 +27,19 @@ target_include_directories(fft_core PRIVATE ${CMAKE_SOURCE_DIR}/vendor)
 set_source_files_properties(${CMAKE_SOURCE_DIR}/vendor/pffft/pffft.c PROPERTIES
     INCLUDE_DIRECTORIES ${CMAKE_SOURCE_DIR}/vendor/pffft
     COMPILE_DEFINITIONS "_USE_MATH_DEFINES;_DEFAULT_SOURCE")
+
+# GCC makes a copy of a function for each constant argument it is called
+# with, until the file has grown by 10 %. The complex passes are built three
+# times in this one file (#3768), and past the limit it stopped copying the
+# four-float ones per direction: 13 x 1024 CF32 rows ran 5 % slower on
+# x86-64. 30 gives back every copy, at its former size, and
+# `make warnings-check` fails when GCC's object lacks one. Clang makes no such
+# copies, with this file or before it.
+if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
+    set_source_files_properties(
+        ${CMAKE_SOURCE_DIR}/vendor/pocketfft/pocketfft_c99.c
+        PROPERTIES COMPILE_OPTIONS "--param=ipa-cp-unit-growth=30")
+endif()
 # execute_many multiplies its weights as it gathers, in fft_wgather.c,
 # through the product dp_cmul_cf32 / _cf64 use (native/src/arith/
 # cmul_elem.h): that file is compiled as cmul_cf32.c is, without -ffast-math

@@ -17,6 +17,25 @@
 
 #define DP_FFT_MANY_GATHER 16
 
+#if defined(__aarch64__) || defined(_M_ARM64)
+#define DP_FFT_MANY_GATHER64_BYTES (64 * 1024)
+#else
+#define DP_FFT_MANY_GATHER64_BYTES SIZE_MAX
+#endif
+
+static inline size_t
+dp__fft_many_pairs_cf64 (size_t n, ptrdiff_t is, ptrdiff_t os,
+                         size_t many_gather, size_t limit)
+{
+  size_t columns = many_gather / 2;
+  if (is == 1 && os == 1)
+    return 1;
+  if (many_gather == DP_FFT_MANY_GATHER
+      && columns > limit / (n * sizeof (double _Complex)))
+    columns /= 2;
+  return columns >= 8 ? 4 : columns >= 4 ? 2 : 1;
+}
+
 #if defined(__x86_64__) || defined(_M_X64)
 #define DP_FFT_MANY_ALONE 3
 #else

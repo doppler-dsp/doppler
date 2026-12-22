@@ -74,6 +74,7 @@ import json
 import os
 import re
 import shlex
+import subprocess
 import sys
 from collections import Counter
 from pathlib import Path
@@ -109,6 +110,11 @@ FAST_MATH = (
     "-freciprocal-math",
     "-fno-signed-zeros",
 )
+
+#: The file whose lane functions GCC must copy per direction, and those
+#: functions: four floats (`_4`) and two doubles (`_2d`). See copy_problems.
+COPIES_FILE = "vendor/pocketfft/pocketfft_c99.c"
+COPIES = ("pass_all_4", "passg_4", "pass_all_2d", "passg_2d")
 
 #: gcc and clang agree on the shape: `path:line:col: warning: text [-Wflag]`.
 #: The message is locale-dependent, which is why `make warnings-check` pins
@@ -309,6 +315,98 @@ def exact_float_problems(build: Path, root: Path) -> list[str]:
     return problems
 
 
+def _is_gcc(cc: str, cwd: str) -> bool | None:
+    """Whether ``cc`` is GCC, asked of the compiler; None if it won't say.
+
+    Its name says nothing: GCC can be ``cc`` or a symlink of any name, and
+    macOS calls Clang ``gcc``. Clang also defines ``__GNUC__``, so GCC is the
+    one that defines it and not ``__clang__``, which is what CMake's ``GNU``
+    compiler id, and so the flag this checks, goes by.
+    """
+    try:
+        r = subprocess.run(
+            [cc, "-dM", "-E", "-x", "c", "-"],
+            input="",
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            cwd=cwd,
+            check=False,
+        )
+    except OSError:
+        return None
+    macros = {ln.split()[1] for ln in r.stdout.splitlines() if " " in ln}
+    if r.returncode or not macros:
+        return None
+    return "__GNUC__" in macros and "__clang__" not in macros
+
+
+def copy_problems(build: Path, root: Path) -> list[str]:
+    """Lane functions GCC did not copy per direction, in ``build``.
+
+    The passes in COPIES_FILE take the direction as an argument, and GCC
+    compiles a copy of each for either constant until the file has grown by
+    ``ipa-cp-unit-growth``. Past that it stops and says nothing: the CF64
+    lanes (#3768) cost the CF32 ones their copies, and 13-point CF32 batches
+    ran 5% slower. So this reads the object: each function needs two
+    ``.constprop`` copies and no general body left over.
+
+    An entry built with POCKETFFT_NO_VECTORS has no lanes and is not read.
+    A tree without the file has nothing to check. One that has it and did
+    not build it with lanes, or whose object ``nm`` cannot read, was not
+    measured, which is a problem and not a pass. An entry whose compiler is
+    not GCC is not read either: see _is_gcc.
+
+    It reads an optimized build, which is what ``make warnings-check`` makes.
+    At -O0, -O1, -Os or with ipa-cp off GCC makes no copies and this fails,
+    which is right. Under -flto the object holds no compiled functions, so
+    it would fail there with nothing wrong; nothing runs it on an LTO build.
+    """
+    entries = json.loads(
+        (build / "compile_commands.json").read_text(encoding="utf-8")
+    )
+    problems: list[str] = []
+    read = 0
+    for e in entries:
+        f = Path(e["file"])
+        if not f.is_absolute():
+            f = Path(e["directory"]) / f
+        if to_rel(str(f), root, build) != COPIES_FILE:
+            continue
+        argv = e.get("arguments") or shlex.split(e["command"])
+        if "-DPOCKETFFT_NO_VECTORS" in argv:
+            continue
+        read += 1
+        gcc = _is_gcc(argv[0], e["directory"])
+        if gcc is None:
+            problems.append(f"{argv[0]} did not say which compiler it is")
+        if not gcc:
+            continue
+        obj = Path(e["directory"]) / argv[argv.index("-o") + 1]
+        nm = subprocess.run(
+            ["nm", "--defined-only", str(obj)],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+        if nm.returncode:
+            problems.append(f"nm {obj}: {nm.stderr.strip()}")
+            continue
+        names = [ln.split()[-1] for ln in nm.stdout.splitlines() if ln.split()]
+        for fn in COPIES:
+            mine = [s for s in names if s == fn or s.startswith(fn + ".")]
+            copies = [s for s in mine if ".constprop." in s]
+            if len(copies) < 2 or len(copies) < len(mine):
+                problems.append(
+                    f"{COPIES_FILE} [{_target(e)}]: {fn} is not compiled "
+                    f"once per direction (found: {', '.join(mine) or 'none'})"
+                )
+    if not read and (root / COPIES_FILE).is_file():
+        problems.append(f"{COPIES_FILE}: no build of it with lanes")
+    return problems
+
+
 def check_database(build: Path, root: Path) -> tuple[int, list[str]]:
     """In-tree translation units in `build`'s database, and any without flags.
 
@@ -438,6 +536,11 @@ def main() -> int:
                 f"  {name}: {problem}; it needs -fno-fast-math and "
                 "-ffp-contract=off after any -ffast-math (#3806)"
             )
+        failures += [
+            f"  {name}: {p}; see ipa-cp-unit-growth in "
+            "native/src/fft/CMakeLists.txt (#3768)"
+            for p in copy_problems(build, root)
+        ]
         if units == 0:
             failures.append(
                 f"  {name}: no in-tree translation unit in {build}"

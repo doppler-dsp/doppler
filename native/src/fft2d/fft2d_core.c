@@ -8,7 +8,7 @@
  * nx, distance 1) from `work` into the output.  dp_fft_execute_many_*()
  * never writes over its own input, which is why the grid between the
  * passes is a buffer of its own.  Each pass takes the 1-D engine's
- * fastest route for its length (pffft, the float lanes, or pocketfft one
+ * fastest route for its length (pffft, SIMD lanes, or pocketfft one
  * at a time), and is held to its bound, so the 2-D bound is the sum of the
  * two (fft2d_core.h). */
 

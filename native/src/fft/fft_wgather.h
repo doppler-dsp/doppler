@@ -52,4 +52,26 @@ void dp__fft_gather_w_cf64 (const double _Complex *in, size_t len, size_t nc,
                             size_t n, ptrdiff_t in_stride, ptrdiff_t in_dist,
                             const double _Complex *w, double _Complex *g);
 
+/**
+ * @brief The pairs the CF64 lanes read (#3768): weighted sequences side by
+ *        side, two interleaved, with dp_cmul_cf64()'s product.
+ *
+ * Sample j of pair p becomes four doubles at l + 4 * (p * n + j): the two
+ * real parts, then the two imaginary parts.
+ *
+ * @param in        first sample of the first sequence
+ * @param len       samples per sequence, at most @p n
+ * @param np        pairs to gather
+ * @param n         samples of room per pair in @p l
+ * @param in_stride elements between a sequence's samples in @p in
+ * @param in_dist   elements between sequences' first samples in @p in, or 0
+ *                  with one pair to read one sequence into both lanes
+ * @param w         @p len weights, one per sample position
+ * @param l         destination, 4 * n doubles per pair
+ */
+void dp__fft_gather_w_pair_cf64 (const double _Complex *in, size_t len,
+                                 size_t np, size_t n, ptrdiff_t in_stride,
+                                 ptrdiff_t in_dist, const double _Complex *w,
+                                 double *l);
+
 #endif /* DP_FFT_WGATHER_H */

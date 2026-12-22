@@ -384,7 +384,7 @@ ______________________________________________________________________
 | `pythons`                    | plain runner                               | derives the Python matrix and the primary leg (`make -s print-python-primary`)                                                  |
 | `pin`                        | plain runner                               | resolves the pinned CI image digests the container jobs run in                                                                  |
 | `build-and-test-linux`       | pinned image, one per glibc (22.04, 24.04) | `make build`, `test`, `test-examples`; split from macOS because `container:` is Linux-only and cannot be switched off for a leg |
-| `build-and-test-linux-arm64` | pinned 24.04 image on an arm64 runner      | `make build`, `test`, `uno-q-check`                                                                                             |
+| `build-and-test-linux-arm64` | pinned 24.04 image on an arm64 runner      | `make build`, `test`, `uno-q-check`, `test-sweep` (its x86-calibrated budget printed, not gated; #3847), `test-examples-python` |
 | `build-and-test-windows`     | hosted Windows runner, clang-cl            | the C tarball, `make complex-helpers-check`, `test`, `package-c-smoke`                                                          |
 | `wheel-smoke-windows`        | hosted Windows runner                      | `make wheel`, `wheel-smoke` (win_amd64, cp312)                                                                                  |
 | `bootstrap-winget`           | hosted Windows runner                      | installs `[dev.winget]` with `install-deps.ps1`; then `make test`, `pyext`, `test-python` from plain PowerShell, uv off the pin |
@@ -392,7 +392,7 @@ ______________________________________________________________________
 | `python`                     | pinned image, one leg per supported Python | uv supplies the interpreters; only the extension build differs per ABI. Single-leg steps are in the table above                 |
 | `glibc-228`                  | Debian 10 image via `make glibc-gate`      | the glibc floor; its own toolchain by necessity                                                                                 |
 | `doxygen`                    | pinned image                               | `make doxygen-check`, `gen-c-api-check`                                                                                         |
-| `sweep-validators`           | pinned image                               | `make test-sweep SWEEP_STRICT=1`                                                                                                |
+| `sweep-validators`           | pinned image                               | `make test-sweep SWEEP_STRICT=1` on x86; the arm64 job runs the same checks, so a count that differs by architecture goes red   |
 | `docs`                       | plain runner                               | `make docs-check`                                                                                                               |
 | `docker`                     | hosted runner                              | `make docker-examples`: builds the shipped images, so it needs a daemon                                                         |
 | `linux-packages`             | hosted runner, one container per distro    | `make package-linux-smoke`: builds the .deb/.rpm and installs them in each distro, reaching its mirrors on purpose              |

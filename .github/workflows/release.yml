@@ -661,9 +661,24 @@ jobs:
       - name: Check each artifact's License-Expression and license files
         run: make check-artifact-licenses WHEELS="$(echo dist/*.whl)" SDIST="$(echo dist/*.tar.gz)"
 
+  # The first step that cannot be taken back, so it waits for every file the
+  # GitHub Release will carry, the C archives too: a release is published
+  # whole or not at all. ci-aggregator-check holds this list to that.
   publish-python:
     name: Publish to PyPI
-    needs: [verify-version, verify-ci, smoke-wheel, wheel-tags, artifact-licenses, build-sdist, build-python, build-macos, build-windows]
+    needs:
+      - verify-version
+      - verify-ci
+      - smoke-wheel
+      - wheel-tags
+      - artifact-licenses
+      - build-sdist
+      - build-python
+      - build-macos
+      - build-windows
+      - build-c-linux
+      - build-c-macos
+      - build-c-windows
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     environment: pypi

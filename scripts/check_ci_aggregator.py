@@ -56,6 +56,11 @@ by name, every job that uploads a matching artifact. ``github-release``
 lacked ``build-windows``, and was right only because ``publish-python``, which
 it needs, had it. A download by ``name`` fails by itself when it is absent.
 A ``${{ }}`` in either name stands for any text, so two match when they can.
+The job that uploads to PyPI, the one with ``id-token: write``, is held to
+more. That upload cannot be taken back, so when a collector needs it, it must
+itself need every job whose artifacts that collector takes. It did not wait
+for the C archives, so a C build that failed would have left the wheels
+public and no GitHub Release (#3820).
 What cannot be judged is refused: an upload with no ``name``, a download with
 neither key, which takes everything, and a pattern of more than ``*``.
 
@@ -367,6 +372,11 @@ def check_collectors(path: pathlib.Path) -> tuple[list[str], int]:
         if "name" not in up
     ]
     held = 0
+    publishers = [
+        name
+        for name, job in jobs.items()
+        if "id-token" in ((job or {}).get("permissions") or {})
+    ]
     for name, job in jobs.items():
         for step in _artifacts(job, "download-artifact"):
             if "name" in step:
@@ -391,6 +401,15 @@ def check_collectors(path: pathlib.Path) -> tuple[list[str], int]:
                 ]
                 if not names:
                     continue
+                problems += [
+                    f"{path}: `{name}` publishes what `{up}` uploads, after "
+                    f"`{first}`, which does not need `{up}`: if it fails, "
+                    f"what `{first}` published is public without it"
+                    for first in publishers
+                    if first in _needs(job)
+                    and up != first
+                    and up not in _needs(jobs[first])
+                ]
                 if up in _needs(job):
                     held += 1
                     continue
@@ -628,7 +647,7 @@ def main(argv: list[str]) -> int:
     if release:
         print(
             f"ci-aggregator-check: OK -- {release.name}'s collecting jobs "
-            f"need every uploader ({held} pairs)"
+            f"need every uploader ({held} pairs), and PyPI waits for all"
         )
     doc = yaml.safe_load(paths[0].read_text(encoding="utf-8")) or {}
     jobs = doc.get("jobs") or {}

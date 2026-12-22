@@ -2806,8 +2806,9 @@ release-runners-check: ## Verify release.yml pins its runners, and CI's wheel sm
 # PR and block nothing. Relaxing the ruleset from four named checks to that one
 # aggregator (2026-09-14) moved the gate into a hand-kept YAML list; this reads it.
 # release.yml's collecting jobs are the same shape: one that downloads artifacts
-# by pattern must need every job that uploads a match.
-ci-aggregator-check: ## Verify every ci.yml job feeds `CI passed`, and release.yml's collectors need every uploader
+# by pattern must need every job that uploads a match, and the PyPI upload,
+# which cannot be taken back, must need what the GitHub Release collects.
+ci-aggregator-check: ## Verify every ci.yml job feeds `CI passed`, and release.yml publishes nothing before all is built
 	@$(UV) run python scripts/check_ci_aggregator.py
 
 python-versions-check: ## Verify the Python classifiers match requires-python, and release.yml builds the whole wheel set

@@ -1712,6 +1712,31 @@ toolchain-versions: msvc-env-check ## Print the make, compiler, CMake and Ninja 
 # `wheel` used to be a .PHONY with no rule: advertised in help, exiting 0 with
 # no wheel produced. This is what it should always have been.
 WHEEL_CMD = $(UV) build --wheel
+# On a glibc newer than every manylinux tag auditwheel knows, the repair fails
+# and leaves the wheel tagged plain linux. That is no wheel to give to others,
+# so `make wheel` fails too, and says where one comes from. Scoped to this
+# target: the recipe is standard.mk's.
+wheel: WHEEL_CMD = @$(UV) build --wheel || { rc=$$?; \
+	    if ls $(DIST_DIR)/*-linux_*.whl >/dev/null 2>&1; then \
+	        echo "make wheel: the wheel in $(DIST_DIR)/ is unrepaired, for this" \
+	             "machine only. If its symbols are too new for a manylinux" \
+	             "tag, build it in the container:" \
+	             "docs/dev/build-internals.md, 'Replicating the wheel build" \
+	             "locally'."; \
+	    fi; exit $$rc; }
+
+# What a gate runs to get a wheel to judge: one just built, in a new directory
+# $$out under build/, so nothing an earlier build left is judged. A repair that
+# fails after the wheel is written leaves the wheel to judge, and is said; a
+# build that leaves none is red.
+JUDGE_DIR = build
+JUDGE_WHEEL = mkdir -p $(JUDGE_DIR); \
+	out=$$(mktemp -d $(JUDGE_DIR)/judge.XXXXXX) || exit 1; \
+	$(WHEEL_CMD) --out-dir $$out || { \
+	    ls $$out/*.whl >/dev/null 2>&1 || { \
+	        echo "$@: the build left no wheel"; exit 1; }; \
+	    echo "$@: the repair failed after the wheel was written (see the" \
+	         "error above); judging it unrepaired"; }
 
 # ── Docs ─────────────────────────────────────────────────────────────────────
 # zensical reads mkdocs.yml natively. The docs toolchain lives in the `docs`
@@ -4445,8 +4470,9 @@ test-starter-tarball: ## Extract the starter tarball and build it with no flags
 # Source distribution, sibling of standard.mk's `wheel` (= uv build --wheel).
 # release.yml's build-sdist job calls this instead of hand-rolling a
 # uv-venv/pip/`python -m build --sdist` bootstrap.
+SDIST_CMD = $(UV) build --sdist
 sdist: ## Build a source distribution into dist/
-	$(UV) build --sdist
+	$(SDIST_CMD)
 	@echo ""
 	@ls -lh dist/*.tar.gz
 
@@ -5618,22 +5644,13 @@ WHEEL_TAGS = $(UV) sync -q --group dev --no-install-project && \
 # With VERSION= the wheels must also be the WHOLE set, by name: every Python
 # and platform of scripts/python_versions.py's wheel_set, and nothing else.
 #
-# Without WHEELS= it builds one into a new directory under build/, so a stale
-# wheel in dist/ is not judged. A repair that fails after the wheel is written
-# (auditwheel on a new glibc, #3929) leaves the wheel to judge; a build that
-# leaves none is red, and so is WHEELS= given empty: a glob that found nothing.
-WHEEL_TAGS_DIR = build
+# Without WHEELS= it judges one it builds (JUDGE_WHEEL). WHEELS= given empty is
+# red: a glob that found nothing.
 check-wheel-tags: ## WHEELS="dist/*.whl" [VERSION=x.y.z] — refuse a wheel pip would never install or with another Python's modules in it, or a set with one missing (default: build one and check it)
 ifeq ($(origin WHEELS),undefined)
 	@test -z '$(VERSION)' || { \
 	    echo "check-wheel-tags: VERSION= needs the whole set in WHEELS="; exit 2; }
-	@mkdir -p $(WHEEL_TAGS_DIR)
-	@out=$$(mktemp -d $(WHEEL_TAGS_DIR)/wheel-tags.XXXXXX) || exit 1; \
-	$(WHEEL_CMD) --out-dir $$out || { \
-	    ls $$out/*.whl >/dev/null 2>&1 || { \
-	        echo "check-wheel-tags: the build left no wheel"; exit 1; }; \
-	    echo "check-wheel-tags: the build failed after writing the wheel" \
-	         "(#3929); judging it unrepaired"; }; \
+	@$(JUDGE_WHEEL); \
 	$(WHEEL_TAGS) $$out/*.whl
 else
 	@$(WHEEL_TAGS) $(if $(VERSION),--expect "$(VERSION)") $(WHEELS)
@@ -5661,18 +5678,24 @@ vendor-notices-write: ## Regenerate THIRD_PARTY_NOTICES from vendor/components.t
 # The built-artifact license check: the License-Expression, the License-File
 # names and the files they name, read from what the build produced. A wheel
 # and an sdist are checked alike.
-check-artifact-licenses: $(if $(or $(WHEELS),$(SDIST)),,wheel sdist) ## WHEELS="dist/*.whl" SDIST="dist/*.tar.gz" — license metadata of built artifacts (default: build and check dist/)
-	@test -n '$(WHEELS_IN)$(SDIST_IN)' || { echo "check-artifact-licenses: no artifacts in dist/"; exit 1; }
-	@$(UV) sync -q --group dev --no-install-project && \
-	 $(UV) run --no-sync python scripts/check_artifact_licenses.py --notices THIRD_PARTY_NOTICES $(WHEELS_IN) $(SDIST_IN)
-
-# Recursive on purpose: the wildcard is read when the recipe runs, after the
-# prerequisites above have built dist/, so the default check sees its own build.
-# It checks EVERY artifact in dist/, including ones an earlier build left
-# there: dist/ is what a release uploads, so a stale wheel is checked too, and
-# that is deliberate. To check only this build, empty dist/ first.
-WHEELS_IN = $(or $(WHEELS),$(wildcard dist/*.whl))
-SDIST_IN  = $(or $(SDIST),$(wildcard dist/*.tar.gz))
+#
+# Without WHEELS= and SDIST= it judges one of each that it builds, and not
+# dist/: a wheel an earlier build left there is not what this tree makes. The
+# release and CI name their artifacts. Either one given empty is red.
+ARTIFACT_LICENSES = $(UV) sync -q --group dev --no-install-project && \
+                    $(UV) run --no-sync python scripts/check_artifact_licenses.py \
+                    --notices THIRD_PARTY_NOTICES
+check-artifact-licenses: ## WHEELS="dist/*.whl" SDIST="dist/*.tar.gz" — license metadata of built artifacts (default: build one of each and check them)
+ifeq ($(origin WHEELS) $(origin SDIST),undefined undefined)
+	@$(JUDGE_WHEEL); \
+	$(SDIST_CMD) --out-dir $$out || { \
+	    echo "$@: the sdist build failed"; exit 1; }; \
+	$(ARTIFACT_LICENSES) $$out/*.whl $$out/*.tar.gz
+else
+	@$(foreach v,WHEELS SDIST,$(if $(filter undefined,$(origin $v)),,\
+	    test -n '$(strip $($v))' || { echo "$@: $v= names no file"; exit 1; };)) \
+	$(ARTIFACT_LICENSES) $(WHEELS) $(SDIST)
+endif
 
 # ── The binary-hygiene gates ─────────────────────────────────────────────────
 # These inspect what the build actually produced, and each one exists because

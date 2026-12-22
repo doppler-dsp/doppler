@@ -334,6 +334,11 @@ ______________________________________________________________________
 
 ## Replicating the wheel build locally
 
+`make wheel` on a Linux host fails at the repair when the host's glibc is
+newer than every manylinux tag `auditwheel` knows: the wheel it leaves in
+`dist/` runs on that machine only, and the container below is the way to one
+others can install.
+
 To build a Linux manylinux wheel identical to what CI produces:
 
 ```bash

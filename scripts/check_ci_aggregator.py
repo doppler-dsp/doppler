@@ -384,19 +384,25 @@ def check_collectors(path: pathlib.Path) -> tuple[list[str], int]:
                 )
                 continue
             for up in jobs:
-                if not any(
-                    overlap(pattern, u["name"])
+                names = [
+                    u["name"]
                     for u in uploads[up]
-                    if "name" in u
-                ):
+                    if "name" in u and overlap(pattern, u["name"])
+                ]
+                if not names:
                     continue
                 if up in _needs(job):
                     held += 1
                     continue
                 problems.append(
                     f"{path}: job `{name}` downloads `{pattern}` but does "
-                    f"not need `{up}`, which uploads one: its artifact can "
-                    "be missing and nothing says so"
+                    f"not need `{up}`, which uploads "
+                    + (
+                        "one"
+                        if any(n.strip("*") for n in names)
+                        else "under a name that can be judged against nothing"
+                    )
+                    + ": its artifact can be missing and nothing says so"
                 )
     if not problems and not held:
         problems.append(f"{path}: no job collects artifacts by pattern")

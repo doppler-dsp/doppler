@@ -224,6 +224,8 @@ def test_the_version_is_compared_normalized() -> None:
 
 
 RELEASE = SCRIPT.parents[1] / ".github/workflows/release.yml"
+#: build-windows' compiler step, the first of its kind in the file.
+MSVC = "      - name: MSVC developer environment (x64)\n"
 IMAGE = "quay.io/pypa/manylinux_2_28_${{ matrix.arch.tag }} "
 
 
@@ -261,8 +263,45 @@ IMAGE = "quay.io/pypa/manylinux_2_28_${{ matrix.arch.tag }} "
             "    runs-on: windows-11-arm\n",
             "its platform on `windows-11-arm` cannot be read: nothing names",
         ),
+        (
+            "          - { tag: aarch64, runner: ubuntu-24.04-arm }\n",
+            "          - { tag: aarch64, runner: ubuntu-24.04-arm }\n"
+            "        include:\n"
+            "          - python: cp314t\n"
+            "            arch: { tag: x86_64, runner: ubuntu-24.04 }\n",
+            "job build-python builds cp314t manylinux_2_28_x86_64, which the",
+        ),
+        (
+            MSVC,
+            "      - uses: actions/setup-python@v7\n"
+            "        with: { architecture: x86 }\n" + MSVC,
+            "it builds win_amd64 on `windows-2025`, and architecture asks for "
+            "x86",
+        ),
+        (
+            "run: scripts/msvc-env.sh x64",
+            "run: scripts/msvc-env.sh arm64",
+            "win_amd64 on `windows-2025`, and msvc-env.sh asks for arm64",
+        ),
+        (
+            MSVC,
+            f"{MSVC}        env: {{ MSVC_ARCH: x86 }}\n",
+            "win_amd64 on `windows-2025`, and MSVC_ARCH asks for x86",
+        ),
     ],
-    ids=["as-it-is", "image", "arch", "stamp", "target", "host", "runner"],
+    ids=[
+        "as-it-is",
+        "image",
+        "arch",
+        "stamp",
+        "target",
+        "host",
+        "runner",
+        "include",
+        "setup-python",
+        "msvc-env",
+        "msvc-arch",
+    ],
 )
 def test_the_release_builds_the_set(
     tmp_path: Path, old: str, new: str, says: str

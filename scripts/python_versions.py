@@ -63,6 +63,13 @@ pull_request ran the floor alone, no PR ran those steps (doppler#1714). The
 floor is the version the package promises first, so it is the one that
 answers for the version-independent checks.
 
+The wheel set
+-------------
+``WHEEL_PLATFORMS`` is the one table of the platforms a release builds wheels
+for, each with its first Python. With the classifiers it gives the whole set
+(``wheel_set``), which ``scripts/check_wheel_tags.py --expect`` holds a
+release to by name, before publishing and after.
+
 The script imports only what the floor Python has: ``tomllib`` is 3.11, so
 3.9 and 3.10 fall back to the ``tomli`` backport. CI's ``classify`` step runs
 it on the runner's own ``python3``.
@@ -106,6 +113,18 @@ RELEASE_YML = ROOT / ".github" / "workflows" / "release.yml"
 MACHINES = ROOT / "benchmarks" / "machines.toml"
 
 
+#: The platforms a release builds a wheel for, by the platform tag the wheel
+#: carries, each with the first Python it is built for. ``None`` is the
+#: package's own floor. A platform release.yml builds gets its row here, or
+#: its wheels stop the release as strays.
+WHEEL_PLATFORMS: dict[str, str | None] = {
+    "manylinux_2_28_x86_64": None,
+    "manylinux_2_28_aarch64": None,
+    "macosx_11_0_arm64": None,
+    "win_amd64": None,
+}
+
+
 def _version(text: str) -> tuple[int, ...]:
     """Parse ``"3.10"`` into ``(3, 10)``, so versions sort numerically."""
     return tuple(int(p) for p in text.split("."))
@@ -142,6 +161,32 @@ def classifier_versions(project: dict) -> list[str]:
         if m:
             found.append(m.group(1))
     return sorted(found, key=_version)
+
+
+def wheel_set(
+    project: dict, platforms: dict[str, str | None] | None = None
+) -> set[tuple[str, str]]:
+    """Every ``(cpXY, platform)`` a release must hold exactly one wheel for.
+
+    Examples
+    --------
+    >>> project = {
+    ...     "classifiers": [
+    ...         "Programming Language :: Python :: 3.9",
+    ...         "Programming Language :: Python :: 3.11",
+    ...     ]
+    ... }
+    >>> sorted(wheel_set(project, {"win_amd64": None, "win_new": "3.11"}))
+    [('cp311', 'win_amd64'), ('cp311', 'win_new'), ('cp39', 'win_amd64')]
+    """
+    if platforms is None:
+        platforms = WHEEL_PLATFORMS
+    return {
+        ("cp" + v.replace(".", ""), platform)
+        for platform, first in platforms.items()
+        for v in classifier_versions(project)
+        if first is None or _version(v) >= _version(first)
+    }
 
 
 def primary(project: dict) -> str | None:

@@ -51,6 +51,17 @@ action's ``architecture``, and on Windows ``msvc-env.sh``'s argument or
 ``MSVC_ARCH``. The workflow's own ``env`` counts where a job does not set the
 same variable.
 
+What is in it
+-------------
+A wheel given as a file is opened, and every extension module in it must be
+for the wheel's own Python and platform, as the module's name spells them
+(``.cpython-313-x86_64-linux-gnu.so``, ``.cp313-win_arm64.pyd``). Building
+one Python after another in a checkout once packed the earlier ones' modules
+into the later wheels, and nothing else noticed (#3922). A module whose name
+says no Python is refused, and so is a wheel with no module at all. The
+libraries a repair tool bundles (``<dist>.libs/``, ``.dylibs/``) are not
+modules. A name that is no file here, as PyPI's are, is judged by name alone.
+
 What it does not judge
 ----------------------
 Whether the PLATFORM tag matches the machine that built it (a mislabelled
@@ -92,6 +103,7 @@ import re
 import subprocess
 import sys
 import urllib.request
+import zipfile
 from pathlib import Path, PurePath
 
 import yaml
@@ -109,6 +121,10 @@ from python_versions import (
 # `cp3` + minor. The interpreter tag spells the version without a dot, so
 # cp313 is 3.13 and cp39 is 3.9 -- the major is always one digit for CPython 3.
 _CPYTHON = re.compile(r"^cp(\d)(\d+)$")
+
+# An extension module's suffix: `.cpython-313-x86_64-linux-gnu.so`,
+# `.cpython-313-darwin.so` or `.cp313-win_amd64.pyd`.
+_MODULE = re.compile(r"\.(?:cpython-|cp)(\d+)-([\w-]+)\.(?:so|pyd)$")
 
 
 def judge(name: str) -> tuple[bool, str]:
@@ -370,6 +386,75 @@ def check_builds(text: str, want: set[tuple[str, str]]) -> list[str]:
     return problems
 
 
+def judge_modules(wheel: str, files: list[str]) -> tuple[bool, str]:
+    """Return ``(sound, reason)`` for the files in a wheel :func:`judge` took.
+
+    Parameters
+    ----------
+    wheel : str
+        The wheel's filename, for the Python and platform it is tagged with.
+    files : list of str
+        The paths in it.
+
+    Returns
+    -------
+    tuple of (bool, str)
+        Whether every extension module is the wheel's own, and how many there
+        are or which are not.
+
+    Examples
+    --------
+    >>> judge_modules("d-1.0-cp313-cp313-win_arm64.whl",
+    ...               ["d/a.cp313-win_arm64.pyd", "d/a.cp311-win_arm64.pyd"])
+    (False, '1 of 2 extension module(s) not cp313 win_arm64: \
+d/a.cp311-win_arm64.pyd')
+    >>> judge_modules("d-1.0-cp313-cp313-manylinux_2_28_aarch64.whl",
+    ...               ["d/a.cpython-313-aarch64-linux-gnu.so", "d.libs/b.so"])
+    (True, '1 module(s)')
+    """
+    _, _, _, tags = parse_wheel_filename(wheel)
+    own = {(t.interpreter[2:], _module_platform(t.platform)) for t in tags}
+    modules = [
+        f
+        for f in files
+        if f.endswith((".so", ".pyd"))
+        and not re.search(r"(^|/)(\.dylibs|[^/]+\.libs)/", f)
+    ]
+    foreign = [
+        f
+        for f in modules
+        if (m := _MODULE.search(f)) is None or m.groups() not in own
+    ]
+    if not modules:
+        return False, "no extension module in it"
+    if foreign:
+        tag = min(tags, key=str)
+        more = f" and {len(foreign) - 3} more" if len(foreign) > 3 else ""
+        return False, (
+            f"{len(foreign)} of {len(modules)} extension module(s) not "
+            f"{tag.interpreter} {tag.platform}: "
+            + ", ".join(foreign[:3])
+            + more
+        )
+    return True, f"{len(modules)} module(s)"
+
+
+def _module_platform(platform: str) -> str:
+    """The platform an extension's suffix says, for a wheel's platform tag.
+
+    Examples
+    --------
+    >>> _module_platform("manylinux_2_28_x86_64")
+    'x86_64-linux-gnu'
+    >>> _module_platform("macosx_11_0_arm64"), _module_platform("win_amd64")
+    ('darwin', 'win_amd64')
+    """
+    if platform.startswith("macosx_"):
+        return "darwin"  # every architecture's, so that is not told apart
+    m = re.fullmatch(r"(?:manylinux\w*?_|linux_)(x86_64|aarch64)", platform)
+    return f"{m.group(1)}-linux-gnu" if m else platform
+
+
 def pypi_wheels(dist: str, version: str) -> list[str]:
     """Filenames of the wheels PyPI lists for ``dist==version``."""
     url = f"https://pypi.org/pypi/{dist}/{version}/json"
@@ -446,7 +531,7 @@ def main(argv: list[str] | None = None) -> int:
 
     sources: list[tuple[str, list[str]]] = []
     if args.wheels:
-        sources.append(("given", [PurePath(w).name for w in args.wheels]))
+        sources.append(("given", args.wheels))
     if args.pypi:
         sources.append(
             (f"PyPI {args.pypi[0]}=={args.pypi[1]}", pypi_wheels(*args.pypi))
@@ -465,8 +550,13 @@ def main(argv: list[str] | None = None) -> int:
             print(f"FAIL {label}: no wheels found -- nothing was checked")
             empty += 1
             continue
-        for name in names:
+        for given in names:
+            name = PurePath(given).name
             ok, why = judge(name)
+            if ok and Path(given).is_file():
+                with zipfile.ZipFile(given) as z:
+                    ok, inside = judge_modules(name, z.namelist())
+                why = f"{why}, {inside}" if ok else inside
             total += 1
             if ok:
                 print(f"ok   {name}  ({why})")

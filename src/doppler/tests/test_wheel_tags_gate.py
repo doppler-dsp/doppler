@@ -16,14 +16,19 @@ names, and the judging is what is under test here.
 from __future__ import annotations
 
 import importlib.util
+import os
 import subprocess
 import sys
+import zipfile
 from typing import TYPE_CHECKING
 
 import pytest
 import yaml
 
-from doppler.tests._repo import repo_root
+from doppler.tests._repo import nested_make_env, repo_root
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -339,3 +344,125 @@ def test_a_workflow_env_that_changes_no_wheel_passes(
     wf.write_text(text, encoding="utf-8")
     r = _gate("--builds", str(wf))
     assert r.returncode == 0, r.stdout + r.stderr
+
+
+# ── what is in the wheel (#3922) ────────────────────────────────────────────
+
+LINUX = "manylinux_2_27_x86_64.manylinux_2_28_x86_64"
+
+
+def _wheel(tmp: Path, platform: str, *files: str) -> str:
+    """A cp313 wheel on disk holding ``files`` and nothing real."""
+    path = tmp / f"doppler_dsp-1.0-cp313-cp313-{platform}.whl"
+    with zipfile.ZipFile(path, "w") as z:
+        for name in ("doppler/__init__.py", *files):
+            z.writestr(name, "")
+    return str(path)
+
+
+@pytest.mark.parametrize(
+    ("platform", "own"),
+    [
+        (LINUX, "x.cpython-313-x86_64-linux-gnu.so"),
+        ("linux_aarch64", "x.cpython-313-aarch64-linux-gnu.so"),
+        ("macosx_11_0_arm64", "x.cpython-313-darwin.so"),
+        ("win_amd64", "x.cp313-win_amd64.pyd"),
+        ("win_arm64", "x.cp313-win_arm64.pyd"),
+    ],
+)
+def test_a_module_dropped_in_is_refused(
+    tmp_path: Path, platform: str, own: str
+) -> None:
+    """Its own modules pass, and one of another Python beside them does not."""
+    files = [f"doppler/a/{own}", f"doppler/b/{own}"]
+    r = _gate(_wheel(tmp_path, platform, *files))
+    assert r.returncode == 0, r.stdout
+    assert "2 module(s)" in r.stdout
+    foreign = f"doppler/a/{own.replace('313', '312')}"
+    r = _gate(_wheel(tmp_path, platform, *files, foreign))
+    assert r.returncode == 1, r.stdout
+    assert "1 of 3 extension module(s) not cp313" in r.stdout
+    assert foreign in r.stdout
+
+
+@pytest.mark.parametrize(
+    ("files", "why"),
+    [
+        (["doppler/x.cpython-313-aarch64-linux-gnu.so"], "1 of 1 extension"),
+        (["doppler/x.cpython-313t-x86_64-linux-gnu.so"], "1 of 1 extension"),
+        (["doppler/x.so"], "1 of 1 extension"),
+        (["doppler_dsp.libs/libz-1.so"], "no extension module in it"),
+        ([], "no extension module in it"),
+    ],
+    ids=["platform", "free-threaded", "untagged", "only-a-library", "none"],
+)
+def test_a_wheel_without_its_own_modules_is_refused(
+    tmp_path: Path, files: list[str], why: str
+) -> None:
+    r = _gate(_wheel(tmp_path, LINUX, *files))
+    assert r.returncode == 1, r.stdout
+    assert why in r.stdout
+
+
+def test_a_bundled_library_is_not_a_module(tmp_path: Path) -> None:
+    own = "doppler/x.cpython-313-x86_64-linux-gnu.so"
+    r = _gate(_wheel(tmp_path, LINUX, own, "doppler_dsp.libs/libz-1.so"))
+    assert r.returncode == 0, r.stdout
+    assert "1 module(s)" in r.stdout
+
+
+def _just_build(
+    tmp: Path, suffix: str
+) -> tuple[subprocess.CompletedProcess[str], Path, Path]:
+    """``make just-build`` on a tree of two Pythons' modules, unbuilt.
+
+    ``-o pyext`` takes the build as done, so the recipe that stages the
+    wheel's files is the Makefile's own.
+    """
+    src, out = tmp / "pkg", tmp / "out"
+    (src / "a").mkdir(parents=True)
+    for name in (
+        "__init__.py",
+        "a/x.cp313-win_arm64.pyd",
+        "a/x.cp311-win_arm64.pyd",
+        "a/x.cpython-312-darwin.so",
+    ):
+        (src / name).write_text("", encoding="utf-8")
+    r = subprocess.run(
+        [
+            "make",
+            "-o",
+            "pyext",
+            "just-build",
+            f"PYEXT_DIR={src.as_posix()}",
+            f"JUST_BUILDIT_OUTPUT_DIR={out.as_posix()}",
+            f"JUST_BUILDIT_EXT_SUFFIX={suffix}",
+        ],
+        cwd=repo_root(__file__),
+        env=nested_make_env(),
+        capture_output=True,
+        text=True,
+    )
+    return r, src, out / "doppler"
+
+
+def _files(root: Path) -> list[str]:
+    return sorted(
+        os.path.relpath(p, root).replace(os.sep, "/")
+        for p in root.rglob("*")
+        if p.is_file()
+    )
+
+
+def test_the_wheel_is_staged_with_its_own_modules(tmp_path: Path) -> None:
+    r, src, out = _just_build(tmp_path, ".cp313-win_arm64.pyd")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert _files(out) == ["__init__.py", "a/x.cp313-win_arm64.pyd"]
+    assert len(_files(src)) == 4, "the source tree keeps every Python's"
+
+
+def test_staging_without_a_suffix_stops(tmp_path: Path) -> None:
+    """An empty one matches every module, so it would remove none."""
+    r, _, _ = _just_build(tmp_path, "")
+    assert r.returncode != 0
+    assert "JUST_BUILDIT_EXT_SUFFIX is not set" in r.stdout

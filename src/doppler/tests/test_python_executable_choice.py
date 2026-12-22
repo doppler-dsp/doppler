@@ -13,6 +13,7 @@ run.
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import stat
@@ -104,13 +105,37 @@ def test_an_empty_explicit_interpreter_is_refused(tmp_path: Path) -> None:
     assert "PYTHON_EXECUTABLE is empty" in out, out
 
 
+def _who(python: str) -> str:
+    """The interpreter *python* really is, by running it."""
+    r = subprocess.run(
+        [python, "-c", "import sys; print(sys.executable)"],
+        capture_output=True,
+        text=True,
+        env=nested_make_env(),
+        check=True,
+    )
+    return os.path.normcase(os.path.normpath(r.stdout.strip()))
+
+
 def test_no_uv_at_all_still_falls_back_to_python3(tmp_path: Path) -> None:
+    """The flag names an interpreter that runs, and it is ``python3``'s.
+
+    Asked of the interpreter, never read off its path: on Windows the
+    fallback is the name Python gives itself, which one box spells
+    python3.exe and another python.exe (#3893). Both spellings are simulated
+    in test_makefile_interpreter.py.
+    """
     missing = PurePath(tmp_path / "no-such-uv").as_posix()
     check = _make("python-executable-check", f"UV={missing}")
     assert check.returncode == 0, check.stdout + check.stderr
     dry = _make("-n", "pyext", f"UV={missing}")
     assert "-DPython3_EXECUTABLE=" in dry.stdout, dry.stdout + dry.stderr
-    assert "python3" in dry.stdout.split("-DPython3_EXECUTABLE=")[1].split()[0]
+    flag = dry.stdout.split("-DPython3_EXECUTABLE=")[1]
+    chosen = re.match(r'"([^"]+)"|(\S+)', flag)
+    assert chosen, flag[:200]
+    python3 = shutil.which("python3")
+    assert python3
+    assert _who(chosen[1] or chosen[2]) == _who(python3)
 
 
 def test_a_working_uv_supplies_its_venv_interpreter(tmp_path: Path) -> None:

@@ -11,7 +11,8 @@ Walking up for a marker is depth-independent, so one expression is right from
 both trees. ``build-cov/`` lives *inside* the repo, so the walk finds the real
 root and those tests **run** under coverage and contribute to the number,
 rather than being skipped — which is why this is a better answer than marking
-them "needs a checkout" and excluding them.
+them "needs a checkout" and excluding them. ``make lint-repo-root`` refuses a
+count that leaves the package (#2711).
 
 Both markers are required together: ``pyproject.toml`` alone would match any
 parent that merely happens to be a Python project, which on a developer's

@@ -302,22 +302,28 @@ def _gone(err: OSError) -> None:
         raise err
 
 
-def cmake_files(root: Path) -> list[Path]:
-    """The project's CMake files: outside vendor/, build trees and dot dirs.
+def project_files(root: Path) -> list[Path]:
+    """Every file outside vendor/, build trees and dot dirs, sorted.
 
     A directory is pruned by its name before it is listed, not filtered out
     after: ``rglob`` listed a ``build-*`` tree first and decided afterwards,
     so a scratch tree removed in between failed the read (#3911).
+    ``check_repo_root.py`` walks with it too.
     """
     found = []
     for here, dirs, files in os.walk(root, onerror=_gone):
         dirs[:] = [d for d in dirs if not skipped(d)]
-        found += [
-            Path(here) / f
-            for f in files
-            if f == "CMakeLists.txt" or f.endswith(".cmake")
-        ]
+        found += [Path(here) / f for f in files]
     return sorted(found)
+
+
+def cmake_files(root: Path) -> list[Path]:
+    """The project's CMake files."""
+    return [
+        f
+        for f in project_files(root)
+        if f.name == "CMakeLists.txt" or f.suffix == ".cmake"
+    ]
 
 
 def problems(root: Path) -> list[tuple[str, str]]:

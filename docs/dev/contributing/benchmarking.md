@@ -1259,6 +1259,19 @@ A pair against an older base, such as the start of a multi-PR step, shows
 the step's total effect. That is a characterization for the changelog, and
 it gates nothing.
 
+**An FFT row can move with the plan's heap position alone.** At the
+complex-float lengths pffft does not take, the transform runs through
+buffers the plan allocates, and the same code runs faster or slower
+depending on where they land. Over 22 such lengths, the slowest of 8 heap
+positions was on average 10 to 12% slower than the fastest in a native
+x86-64 build (more at some lengths), about 2% in a portable one, and under
+1% on aarch64
+([the table](https://github.com/doppler-dsp/doppler/issues/3780#issuecomment-7937069591)).
+So compare these rows with `make bench-ab` at its default
+`BUILD=portable`, not from one timing of a native build. Under
+`BUILD=native`, a difference of that size at one length is not by itself
+evidence that the code got slower or faster.
+
 #### `PARALLEL=1`: A and B at the same instant
 
 The sequential run alternates A and B, so each side is measured minutes

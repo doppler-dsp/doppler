@@ -3345,6 +3345,15 @@ def render_page(root: str = ".") -> str:
         " ×1 and ×1.5, red falls behind. A receiver is a chain: its headroom"
         " is set by its slowest stage, and the stages share the core.",
         "",
+        '<span id="threaded-rows"></span>**Threaded rows.** Like every row,'
+        " a threaded one (`_t4`, or `threads=4` in its ID) is the best of its"
+        " passes. For work cut into small shares that hides a cost: the best"
+        " pass is one where the helpers were quick to wake, and the typical"
+        " call can be slower than one thread. The threads guide shows"
+        " [a call where it is](guide/threads.md"
+        "#two-passes-one-of-them-too-small). Decide a thread count from the"
+        " guide and your own machine, not from these rows.",
+        "",
         '<span id="row-ids"></span>**Row IDs.** The small monospace line'
         " under each name is the benchmark's own ID: what"
         ' `make bench BENCH_ARGS="--c-only <component>"` (C) or'

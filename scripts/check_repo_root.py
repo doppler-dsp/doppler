@@ -14,10 +14,16 @@ that ends at the directory holding the package, which is what goes on
 
 Each file is parsed, not searched. A path starts at ``__file__`` and goes up
 by ``.parent``, ``.parents[N]``, ``os.path.dirname()`` or a joined ``".."``.
-A name stands for what the file assigns to it, so ``HERE.parents[5]`` counts
-from where ``HERE`` is. Not followed: a name imported from another file, and
-another module's ``__file__``. A loop over ``.parents`` is a walk, not a
-count.
+What counts is the highest point it reaches: ``HERE / "../../../docs"`` left
+the package on its way down to ``docs``. A name stands for what the file
+assigns to it, so ``HERE.parents[5]`` counts from where ``HERE`` is. A loop
+over ``.parents`` is a walk, not a count.
+
+Not followed: a name imported from another file, another module's
+``__file__``, a ``".."`` or an ``N`` held in a variable, an f-string or a
+string ``+``, ``list(p.parents)[N]``, a tuple assignment, ``os.path.split``,
+and a path that a function returns. Names are the file's, not a scope's, so
+one that two functions use for different paths is charged with the higher.
 
 Usage:  python3 scripts/check_repo_root.py [ROOT]
 
@@ -36,14 +42,23 @@ from check_test_registration import project_files
 ROOT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).parent.parent
 #: Calls that give the path they are given, and methods that give their own.
 SAME = {"Path", "PurePath", "str", "abspath", "realpath", "normpath", "fspath"}
-SAME_METHOD = {"resolve", "absolute", "as_posix"}
+SAME_METHOD = {
+    "resolve",
+    "absolute",
+    "as_posix",
+    "with_name",
+    "with_stem",
+    "with_suffix",
+}
 
 
-def _down(part: ast.expr) -> int:
-    """How far a joined part goes down: up for each ``..``."""
+def _steps(part: ast.expr) -> list[int]:
+    """The levels a joined part goes up, one by one: down is -1."""
+    if isinstance(part, ast.Attribute) and part.attr == "pardir":
+        return [1]
     if not (isinstance(part, ast.Constant) and isinstance(part.value, str)):
-        return 1
-    return sum(-1 if p == ".." else 1 for p in PurePosixPath(part.value).parts)
+        return [-1]
+    return [1 if p == ".." else -1 for p in PurePosixPath(part.value).parts]
 
 
 class Heights:
@@ -51,6 +66,8 @@ class Heights:
 
     def __init__(self, tree: ast.AST) -> None:
         self.values: dict[str, list[ast.expr]] = {}
+        #: How high each join got on its way, where that is above its end.
+        self.peaks: dict[ast.expr, int] = {}
         #: ``P`` is ``Path`` after ``from pathlib import Path as P``.
         self.imported: dict[str, str] = {}
         for node in ast.walk(tree):
@@ -66,6 +83,20 @@ class Heights:
             for t in targets:
                 if isinstance(t, ast.Name) and node.value is not None:
                     self.values.setdefault(t.id, []).append(node.value)
+
+    def highest(self, node: ast.expr) -> int | None:
+        """The highest level *node* reaches; a join may come back down."""
+        at = self.of(node)
+        return None if at is None else max(at, self.peaks.get(node, at))
+
+    def _join(self, node: ast.expr, at: int, parts: list[ast.expr]) -> int:
+        """Where *parts* lead from *at*; the highest point is kept."""
+        peak = at
+        for step in (s for p in parts for s in _steps(p)):
+            at += step
+            peak = max(peak, at)
+        self.peaks[node] = peak
+        return at
 
     def of(
         self, node: ast.expr, seen: frozenset[str] = frozenset()
@@ -99,7 +130,7 @@ class Heights:
             return at + n + 1 if n >= 0 else sys.maxsize
         if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
             at = self.of(node.left, seen)
-            return None if at is None else at - _down(node.right)
+            return None if at is None else self._join(node, at, [node.right])
         if isinstance(node, ast.Call):
             return self._call(node, seen)
         return None
@@ -125,7 +156,9 @@ class Heights:
         at = self.of(first, seen)
         if at is None:
             return None
-        return at + (name == "dirname") - sum(_down(p) for p in rest)
+        if name == "dirname":
+            return at + 1
+        return self._join(node, at, rest)
 
 
 def counts(text: str, most: int) -> list[tuple[int, str]]:
@@ -139,6 +172,8 @@ def counts(text: str, most: int) -> list[tuple[int, str]]:
     []
     >>> counts("H = Path(__file__).parent\\nD = H.parents[2] / 'docs'", 3)
     [(2, 'H.parents[2]')]
+    >>> counts("D = Path(__file__).parent / '../../../docs'", 3)
+    [(1, "Path(__file__).parent / '../../../docs'")]
     """
     tree = ast.parse(text)
     heights = Heights(tree)
@@ -148,12 +183,12 @@ def counts(text: str, most: int) -> list[tuple[int, str]]:
             node, (ast.Attribute, ast.Subscript, ast.BinOp, ast.Call)
         ):
             continue
-        at = heights.of(node)
+        at = heights.highest(node)
         if at is None or at <= most:
             continue
         # The step that leaves, not each expression around it.
         inner = [
-            heights.of(c)
+            heights.highest(c)
             for c in ast.walk(node)
             if c is not node and isinstance(c, ast.expr)
         ]
@@ -190,7 +225,10 @@ def main() -> int:
             "check_repo_root: FAIL -- a fixed count of directories leaves the "
             "package, and is wrong in the coverage job's copy.\n"
             "  Use doppler.tests._repo.repo_root(__file__), or its "
-            "build_dir() and header_root()."
+            "build_dir() and header_root().\n"
+            "  A name stands for every value the file gives it: if a line "
+            "below is right and only shares a name with such a path, rename "
+            "it."
         )
         print("\n".join(bad))
         return 1

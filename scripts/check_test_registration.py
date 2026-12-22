@@ -283,7 +283,11 @@ def skipped(name: str) -> bool:
 
     Vendored code, every build tree (``build``, ``build-gcc``,
     ``build-nats-pin-*``) and every hidden directory: none of them is the
-    project's CMake.
+    project's own source.
+
+    This is also the rule for what a test may create in the checkout root:
+    only a name skipped here. Another process may be walking the checkout,
+    and a name the walk enters can be gone before it is read (#3924).
 
     >>> [n for n in ("native", "vendor", "build-x", ".git") if skipped(n)]
     ['vendor', 'build-x', '.git']
@@ -308,7 +312,8 @@ def project_files(root: Path) -> list[Path]:
     A directory is pruned by its name before it is listed, not filtered out
     after: ``rglob`` listed a ``build-*`` tree first and decided afterwards,
     so a scratch tree removed in between failed the read (#3911).
-    ``check_repo_root.py`` walks with it too.
+    Every gate that walks the whole checkout walks with this, so a build
+    tree left lying around is not judged as the project's source (#3924).
     """
     found = []
     for here, dirs, files in os.walk(root, onerror=_gone):

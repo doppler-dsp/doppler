@@ -44,10 +44,10 @@ import re
 import sys
 from pathlib import Path
 
+from check_test_registration import cmake_files
+
 ROOT = Path(__file__).resolve().parent.parent
 FIX = "${DP_MATH_LIBRARY}"
-# Build output and third-party trees are not ours to police.
-SKIP_PARTS = {"build", "build-cov", "vendor", ".venv", "node_modules", ".git"}
 
 CALL = re.compile(r"\btarget_link_libraries\s*\(", re.IGNORECASE)
 # `m` as a whole link item: not part of a longer word, not inside a
@@ -79,16 +79,8 @@ def _owning_project(path: Path, root: Path) -> Path:
 
 
 def _files(root: Path) -> list[Path]:
-    out = []
-    for p in sorted(root.rglob("*")):
-        if p.name != "CMakeLists.txt" and p.suffix != ".cmake":
-            continue
-        if SKIP_PARTS & set(p.relative_to(root).parts):
-            continue
-        if _owning_project(p, root) != root:
-            continue  # a separate project: DP_MATH_LIBRARY is not in scope
-        out.append(p)
-    return out
+    # A separate project is left out: DP_MATH_LIBRARY is not in scope.
+    return [p for p in cmake_files(root) if _owning_project(p, root) == root]
 
 
 # Contributor pages, whose ```cmake fences show doppler's own tree.

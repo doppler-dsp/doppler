@@ -547,6 +547,33 @@ def test_the_msvc_environment_file_is_rewritten_only_when_it_changes(
 
 
 @simulated
+def test_the_msvc_environment_file_is_replaced_by_a_rename(
+    tmp_path: Path,
+) -> None:
+    """Failing case: built in the system temp directory and moved from
+    there, a copy wherever that is another filesystem, so a second make
+    can include it half-written (#3826).
+
+    A logging mktemp on PATH records each template it is given: the file
+    that becomes msvc-env.mk must be made in its own directory."""
+    log = tmp_path / "mktemp.log"
+    real = shutil.which("mktemp")
+    assert real
+    wrap = _script(
+        tmp_path / "wrap" / "mktemp",
+        f'printf "%s\\n" "$*" >> "{log}"\nexec "{real}" "$@"\n',
+    )
+    path = f"{wrap.parent}:{os.environ['PATH']}"
+    r, _ = _compile(tmp_path, PATH=path)
+    assert r.returncode == 0, r.stdout + r.stderr
+    made = log.read_text(encoding="utf-8").splitlines()
+    beside = f"{tmp_path}/b/"
+    assert any(m.startswith(beside) for m in made), made
+    left = [p.name for p in (tmp_path / "b").glob(".msvc-env.mk.*")]
+    assert not left, f"the temporary file stayed: {left}"
+
+
+@simulated
 def test_no_visual_studio_stops_the_targets_that_compile(
     tmp_path: Path,
 ) -> None:

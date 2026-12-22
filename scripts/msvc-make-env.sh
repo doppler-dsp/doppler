@@ -19,8 +19,8 @@ set -eu
 
 env_script=$1 arch=$2 out=$3
 
-tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
+tmp=$(mktemp -d) new=
+trap 'rm -rf "$tmp"; [ -z "$new" ] || rm -f "$new"' EXIT
 
 : >"$tmp/env"
 if ! GITHUB_ENV="$tmp/env" sh "$env_script" "$arch" >"$tmp/log" 2>&1; then
@@ -51,5 +51,14 @@ fi
 # working directory of most ctests: a rewrite with the same bytes during
 # `make test` is a file the run wrote, and check_test_leaks.py fails it.
 if cmp -s "$tmp/mk" "$out"; then exit 0; fi
-mkdir -p "$(dirname "$out")"
-mv -f "$tmp/mk" "$out"
+# Through a temporary file BESIDE OUT, so that the replacement is a rename:
+# the system temp directory may be another filesystem (tmpfs; %TEMP% against
+# a clone on another drive), where mv is a copy, and a second make including
+# OUT meanwhile reads it half-written (#3826). The rename leaves it the old
+# file or the new one, never a part. Only a change gets here, so a run whose
+# environment did not change still writes nothing in BUILD_DIR.
+dir=$(dirname "$out")
+mkdir -p "$dir"
+new=$(mktemp "$dir/.msvc-env.mk.XXXXXX")
+cat "$tmp/mk" >"$new"
+mv -f "$new" "$out"

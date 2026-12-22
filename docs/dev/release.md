@@ -525,7 +525,7 @@ verify-version  ──  tag == pyproject == Cargo == CMakeLists == bootstrap == 
     │
     ├── build-python     ──  manylinux_2_28 x86_64 + aarch64 wheels, one docker run per cp3x/arch
     ├── build-macos      ──  macOS arm64 wheels, `make wheel` per Python version
-    ├── build-windows    ──  win_amd64 wheels (clang-cl), `make wheel` per Python version
+    ├── build-windows    ──  win_amd64 + win_arm64 wheels (clang-cl), `make wheel` per Python version
     ├── build-sdist      ──  source distribution (`make sdist`)
     ├── build-c-linux    ──  C library tarballs (linux-x86_64 + linux-aarch64, matrixed)
     ├── build-c-macos    ──  C library tarball (macos-arm64)
@@ -534,7 +534,7 @@ verify-version  ──  tag == pyproject == Cargo == CMakeLists == bootstrap == 
            every C archive is `make package-c-tarball VERSION=x.y.z`, which a
            developer can run before cutting a tag)
 
-smoke-wheel      ──  install the cp312 wheel (x86_64, aarch64, win_amd64)   needs build-python, build-windows
+smoke-wheel      ──  install the cp312 wheel (Linux and Windows)            needs build-python, build-windows
     │                 + run deploy/validation/wfm_e2e.py
     │                 (smoke-tests the ARTIFACT, not the source tree)
 wheel-tags       ──  every wheel is there, with a name pip would install     needs the wheel and sdist builds
@@ -590,7 +590,8 @@ minimal PEP 517 backend driving the whole thing):
     `_PYTHON_HOST_PLATFORM=macosx-11.0-arm64` so `delocate` tags the wheel
     `arm64`: cmake emits an arm64-only `.so` on this runner, and without the
     override `delocate` fails demanding the absent `x86_64` slice.
-1. **Windows (`build-windows`)** — natively on a `windows-2025` runner,
+1. **Windows (`build-windows`)** — natively, x64 on a `windows-2025` runner
+    and ARM64, from Python 3.11, on `windows-11-arm`,
     the same **`make wheel`** under the MSVC environment with clang-cl +
     Ninja (the Makefile's choice), the toolchain `ci.yml`'s Windows jobs use on every
     PR.
@@ -639,8 +640,8 @@ Two gates cover it now:
 
 - **`smoke-pypi`** (`release.yml`, after `publish-python`) installs
     `doppler-dsp==X.Y.Z` **from PyPI** and runs the full `wfm_e2e.py` against
-    it, once per platform wheel (Linux x86_64 and aarch64, win_amd64, macOS
-    arm64) **and per supported Python**, read from `pyproject.toml`'s
+    it, once per platform wheel (Linux x86_64 and aarch64, win_amd64,
+    win_arm64, macOS arm64) **and per supported Python**, read from `pyproject.toml`'s
     classifiers. It installs a wheel only, never the sdist, so a wheel pip
     would skip fails the leg instead of quietly building from source
     ([#1817](https://github.com/doppler-dsp/doppler/issues/1817)). The

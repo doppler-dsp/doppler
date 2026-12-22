@@ -438,3 +438,30 @@ def test_a_python_that_is_neither_list_nor_expression_fails(
     r = _run(tmp_path, ">=3.9", ["3.9"], release=rel)
     assert r.returncode == 1
     assert "job odd: matrix python is 'cp39'" in r.stderr
+
+
+# ── the Pythons a platform starts at (#3820) ────────────────────────────────
+
+RELEASE_YML = REPO / ".github" / "workflows" / "release.yml"
+ROW = '          - { tag: win_arm64, python: "3.10" }\n'
+
+
+@pytest.mark.parametrize("job", ["build-windows", "smoke-pypi"])
+@pytest.mark.parametrize("edit", ["", ROW + ROW.replace("3.10", "3.11")])
+def test_a_platforms_first_python_is_the_release_ones(
+    tmp_path: Path, job: str, edit: str
+) -> None:
+    """The real release.yml with one exclude row fewer, or one more."""
+    head, tail = RELEASE_YML.read_text(encoding="utf-8").split(f"\n  {job}:\n")
+    assert ROW in tail
+    f = tmp_path / "release.yml"
+    f.write_text(
+        f"{head}\n  {job}:\n{tail.replace(ROW, edit, 1)}", encoding="utf-8"
+    )
+    r = subprocess.run(
+        [sys.executable, str(SCRIPT), "--release", str(f)],
+        capture_output=True,
+        text=True,
+    )
+    assert r.returncode == 1, r.stdout
+    assert f"job {job}: win_arm64 must exclude python 3.9, 3.10" in r.stderr

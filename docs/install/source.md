@@ -98,9 +98,8 @@ that writes it, and winget installs the newest. So `make` fetches the pinned
 uv into your cache the first time, uses that one, and leaves yours as it is.
 
 On Windows on Arm the build is x64 as well, and so is the Python that `make`
-asks uv for; both run emulated. That is a choice: x64 is the only
-architecture doppler publishes for Windows. A native build, which CI tests
-too, needs the ARM64 libraries as well, about 400 MB to download, so install them
+asks uv for; both run emulated. A native build, which CI tests too,
+needs the ARM64 libraries as well, about 400 MB to download, so install them
 after the `dev` group. That changes the Build Tools `dev` installed, which
 takes an administrator: expect a UAC prompt.
 
@@ -116,8 +115,8 @@ make pyext MSVC_ARCH=arm64
 make test-python MSVC_ARCH=arm64
 ```
 
-`make lint-clang-tidy` is not available in that build,
-because clang-tidy publishes no arm64 Windows wheel. The two architectures
+`make lint-clang-tidy` is not available in that build, because clang-tidy
+publishes no arm64 Windows wheel. The two architectures
 share `build/`, so remove it when you change from one to the other.
 
 Without `make`, use CMake from a *Developer PowerShell for VS* (x64), which

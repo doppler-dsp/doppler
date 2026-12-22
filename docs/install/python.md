@@ -11,7 +11,7 @@
     The wheel bundles all native dependencies — the streaming extension
     statically links a vendored copy of `nats.c`. `pip install` works
     out of the box on Linux (x86_64, aarch64), macOS (arm64) and Windows
-    (x64), for Python 3.9+.
+    (x64), for Python 3.9+, and on Windows on Arm for Python 3.11+.
 
 !!! note "Windows"
 
@@ -19,6 +19,10 @@
     the NATS stream layer (`doppler.stream`, `doppler.wfm.StreamSink`) and
     the `wfmgen` command, which it has carried since
     [#1575](https://github.com/doppler-dsp/doppler/issues/1575).
+
+    On Windows on Arm the wheel is native, and needs an ARM64 Python 3.11 or
+    later, because NumPy publishes no ARM64 wheel for an older one. With 3.9
+    or 3.10, use an x64 Python: it runs emulated and takes the x64 wheel.
 
 ## Verify
 

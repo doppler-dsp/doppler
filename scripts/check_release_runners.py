@@ -19,10 +19,15 @@ does not get.
 One ci.yml job does not: ``wheel-smoke-windows`` builds and smokes a wheel on
 the release's own Windows label, so a pull request, and not the release, finds
 out that the label is gone or that its image cannot build. That holds only
-while the two agree, so release.yml must name ONE Windows label and that job
-must run on it. A label counts where a job runs on it: in ``runs-on``, or in
-the matrix key ``runs-on`` reads. A Windows label also decides which wheel
-is built on it, so each needs its row in ``python_versions.RUNNER_PLATFORMS``.
+while the two agree, so that job must run on every Windows label release.yml
+names, and on no other. A label counts where a job runs on it: in
+``runs-on``, or in the matrix key ``runs-on`` reads. A Windows label also
+decides which wheel is built on it, so each needs its row in
+``python_versions.RUNNER_PLATFORMS``.
+
+``windows-11-arm`` is as pinned as that image gets. GitHub publishes no dated
+label for it, so an image roll reaches a release as it reaches a pull
+request, and the wheel smoke of the last pull request is the only warning.
 
 Usage
 -----
@@ -96,7 +101,7 @@ def windows_labels(job: dict, where: str) -> list[tuple[str, str]]:
 def check_same_windows(
     release: pathlib.Path, ci: pathlib.Path
 ) -> tuple[list[str], str]:
-    """Problems, and the one label that release.yml and the smoke share."""
+    """Problems, and the labels that release.yml and the smoke share."""
     jobs = yaml.safe_load(release.read_text(encoding="utf-8"))["jobs"]
     used = [
         at_label
@@ -104,32 +109,31 @@ def check_same_windows(
         for at_label in windows_labels(job, f"/jobs/{name}")
     ]
     labels = {label for _, label in used}
+    if not labels:
+        return [f"{release.name} runs on no Windows label"], ""
+    shared = "`, `".join(sorted(labels))
     unknown = [
         f"{release.name}: {at}: `{label}` has no platform in "
         "scripts/python_versions.py's RUNNER_PLATFORMS"
         for at, label in used
         if label not in RUNNER_PLATFORMS
     ]
-    if len(labels) != 1:
-        return [
-            f"{release.name} must run on one Windows label, and names "
-            f"{len(labels)}",
-            *(f"  {at}: `{label}`" for at, label in used),
-            *unknown,
-        ], ""
-    (label,) = labels
     smoke = yaml.safe_load(ci.read_text(encoding="utf-8"))["jobs"].get(SMOKE)
     if smoke is None:
-        return [*unknown, f"{ci.name} has no `{SMOKE}` job"], label
-    on = [name for _, name in windows_labels(smoke, f"/jobs/{SMOKE}")]
-    if on != [label]:
-        return [
-            *unknown,
-            f"{ci.name}: /jobs/{SMOKE}/runs-on: "
-            f"{', '.join(f'`{o}`' for o in on) or 'no Windows label'}, and "
-            f"{release.name} runs on `{label}`",
-        ], label
-    return unknown, label
+        return [*unknown, f"{ci.name} has no `{SMOKE}` job"], shared
+    on = {name for _, name in windows_labels(smoke, f"/jobs/{SMOKE}")}
+    problems = unknown + [
+        f"{release.name}: {at}: `{label}`, which {ci.name}'s {SMOKE} does "
+        "not run on"
+        for at, label in used
+        if label not in on
+    ]
+    problems += [
+        f"{ci.name}: /jobs/{SMOKE}: `{label}`, which {release.name} does "
+        "not run on"
+        for label in sorted(on - labels)
+    ]
+    return problems, shared
 
 
 def main(argv: list[str]) -> int:

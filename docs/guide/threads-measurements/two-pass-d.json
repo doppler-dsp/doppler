@@ -1,0 +1,770 @@
+{
+ "stamp": {
+  "stamp_schema": 3,
+  "date_utc": "2026-12-22 15:27",
+  "cpu_model": "implementer 0x51 part 0x002",
+  "cpu_threads": 18,
+  "commit": "10645caba",
+  "dirty": false,
+  "load_before": [
+   0.91,
+   0.75,
+   0.73
+  ],
+  "toolchain": {
+   "compiler": "GNU 15.2.0",
+   "compiler_path": "/usr/bin/cc",
+   "libc": "glibc 2.43",
+   "build_type": "Release",
+   "c_flags": "-O3 -DNDEBUG",
+   "native": "OFF"
+  },
+  "wsl2": true,
+  "harness": "166ff21f8",
+  "load_after": [
+   1.07,
+   0.79,
+   0.75
+  ]
+ },
+ "runs": [
+  {
+   "schema": 1,
+   "rows": 64,
+   "bins": 1024,
+   "band": 17,
+   "pad": 128,
+   "calls": 640,
+   "call": [
+    {
+     "threads": 1,
+     "band_threads": 1,
+     "least_us": 95.7,
+     "median_us": 96.2,
+     "p90_us": 102.3,
+     "row_shares": 1,
+     "band_shares": 1
+    },
+    {
+     "threads": 2,
+     "band_threads": 2,
+     "least_us": 90.7,
+     "median_us": 106.2,
+     "p90_us": 206.2,
+     "row_shares": 2,
+     "band_shares": 2
+    },
+    {
+     "threads": 2,
+     "band_threads": 1,
+     "least_us": 73.8,
+     "median_us": 103.8,
+     "p90_us": 154.1,
+     "row_shares": 2,
+     "band_shares": 1
+    },
+    {
+     "threads": 4,
+     "band_threads": 4,
+     "least_us": 129.6,
+     "median_us": 228.0,
+     "p90_us": 250.2,
+     "row_shares": 4,
+     "band_shares": 4
+    },
+    {
+     "threads": 4,
+     "band_threads": 1,
+     "least_us": 98.7,
+     "median_us": 151.0,
+     "p90_us": 154.3,
+     "row_shares": 4,
+     "band_shares": 1
+    },
+    {
+     "threads": 8,
+     "band_threads": 8,
+     "least_us": 189.6,
+     "median_us": 268.6,
+     "p90_us": 289.3,
+     "row_shares": 8,
+     "band_shares": 4
+    },
+    {
+     "threads": 8,
+     "band_threads": 1,
+     "least_us": 85.6,
+     "median_us": 148.0,
+     "p90_us": 183.5,
+     "row_shares": 8,
+     "band_shares": 1
+    },
+    {
+     "threads": 18,
+     "band_threads": 18,
+     "least_us": 116.9,
+     "median_us": 327.6,
+     "p90_us": 395.5,
+     "row_shares": 16,
+     "band_shares": 4
+    },
+    {
+     "threads": 18,
+     "band_threads": 1,
+     "least_us": 87.7,
+     "median_us": 175.9,
+     "p90_us": 275.7,
+     "row_shares": 16,
+     "band_shares": 1
+    }
+   ],
+   "wake": {
+    "caller": {
+     "first_us": 24.9,
+     "second_us": 24.5,
+     "items": 655
+    },
+    "helper": {
+     "first_us": 26.3,
+     "second_us": 25.4,
+     "items": 1905
+    }
+   },
+   "pinned_us": [
+    23.8,
+    23.8,
+    23.8,
+    23.8,
+    23.8,
+    23.8,
+    23.8,
+    23.8,
+    23.8,
+    23.8,
+    23.8,
+    23.8,
+    23.8,
+    23.8,
+    23.8,
+    23.8,
+    23.8,
+    23.8
+   ]
+  },
+  {
+   "schema": 1,
+   "rows": 64,
+   "bins": 1024,
+   "band": 17,
+   "pad": 128,
+   "calls": 640,
+   "call": [
+    {
+     "threads": 1,
+     "band_threads": 1,
+     "least_us": 95.8,
+     "median_us": 96.5,
+     "p90_us": 101.8,
+     "row_shares": 1,
+     "band_shares": 1
+    },
+    {
+     "threads": 2,
+     "band_threads": 2,
+     "least_us": 83.6,
+     "median_us": 105.5,
+     "p90_us": 182.4,
+     "row_shares": 2,
+     "band_shares": 2
+    },
+    {
+     "threads": 2,
+     "band_threads": 1,
+     "least_us": 73.9,
+     "median_us": 90.5,
+     "p90_us": 92.3,
+     "row_shares": 2,
+     "band_shares": 1
+    },
+    {
+     "threads": 4,
+     "band_threads": 4,
+     "least_us": 147.9,
+     "median_us": 240.2,
+     "p90_us": 248.9,
+     "row_shares": 4,
+     "band_shares": 4
+    },
+    {
+     "threads": 4,
+     "band_threads": 1,
+     "least_us": 88.8,
+     "median_us": 153.0,
+     "p90_us": 159.2,
+     "row_shares": 4,
+     "band_shares": 1
+    },
+    {
+     "threads": 8,
+     "band_threads": 8,
+     "least_us": 175.2,
+     "median_us": 255.7,
+     "p90_us": 288.3,
+     "row_shares": 8,
+     "band_shares": 4
+    },
+    {
+     "threads": 8,
+     "band_threads": 1,
+     "least_us": 81.7,
+     "median_us": 143.8,
+     "p90_us": 175.7,
+     "row_shares": 8,
+     "band_shares": 1
+    },
+    {
+     "threads": 18,
+     "band_threads": 18,
+     "least_us": 176.8,
+     "median_us": 325.7,
+     "p90_us": 395.3,
+     "row_shares": 16,
+     "band_shares": 4
+    },
+    {
+     "threads": 18,
+     "band_threads": 1,
+     "least_us": 70.8,
+     "median_us": 178.6,
+     "p90_us": 270.7,
+     "row_shares": 16,
+     "band_shares": 1
+    }
+   ],
+   "wake": {
+    "caller": {
+     "first_us": 24.5,
+     "second_us": 24.4,
+     "items": 630
+    },
+    "helper": {
+     "first_us": 26.0,
+     "second_us": 25.2,
+     "items": 1930
+    }
+   },
+   "pinned_us": [
+    23.9,
+    23.8,
+    23.8,
+    23.8,
+    23.8,
+    23.8,
+    23.8,
+    23.9,
+    23.9,
+    23.8,
+    23.8,
+    23.8,
+    23.8,
+    23.8,
+    23.9,
+    23.8,
+    23.8,
+    23.8
+   ]
+  },
+  {
+   "schema": 1,
+   "rows": 64,
+   "bins": 1024,
+   "band": 17,
+   "pad": 128,
+   "calls": 640,
+   "call": [
+    {
+     "threads": 1,
+     "band_threads": 1,
+     "least_us": 95.6,
+     "median_us": 96.5,
+     "p90_us": 102.3,
+     "row_shares": 1,
+     "band_shares": 1
+    },
+    {
+     "threads": 2,
+     "band_threads": 2,
+     "least_us": 86.7,
+     "median_us": 106.4,
+     "p90_us": 180.9,
+     "row_shares": 2,
+     "band_shares": 2
+    },
+    {
+     "threads": 2,
+     "band_threads": 1,
+     "least_us": 73.5,
+     "median_us": 90.9,
+     "p90_us": 92.2,
+     "row_shares": 2,
+     "band_shares": 1
+    },
+    {
+     "threads": 4,
+     "band_threads": 4,
+     "least_us": 151.3,
+     "median_us": 239.6,
+     "p90_us": 251.8,
+     "row_shares": 4,
+     "band_shares": 4
+    },
+    {
+     "threads": 4,
+     "band_threads": 1,
+     "least_us": 102.8,
+     "median_us": 152.2,
+     "p90_us": 155.9,
+     "row_shares": 4,
+     "band_shares": 1
+    },
+    {
+     "threads": 8,
+     "band_threads": 8,
+     "least_us": 170.3,
+     "median_us": 259.2,
+     "p90_us": 287.7,
+     "row_shares": 8,
+     "band_shares": 4
+    },
+    {
+     "threads": 8,
+     "band_threads": 1,
+     "least_us": 74.3,
+     "median_us": 143.6,
+     "p90_us": 178.3,
+     "row_shares": 8,
+     "band_shares": 1
+    },
+    {
+     "threads": 18,
+     "band_threads": 18,
+     "least_us": 175.6,
+     "median_us": 333.7,
+     "p90_us": 393.7,
+     "row_shares": 16,
+     "band_shares": 4
+    },
+    {
+     "threads": 18,
+     "band_threads": 1,
+     "least_us": 81.7,
+     "median_us": 178.2,
+     "p90_us": 251.4,
+     "row_shares": 16,
+     "band_shares": 1
+    }
+   ],
+   "wake": {
+    "caller": {
+     "first_us": 25.6,
+     "second_us": 24.5,
+     "items": 641
+    },
+    "helper": {
+     "first_us": 26.2,
+     "second_us": 25.3,
+     "items": 1919
+    }
+   },
+   "pinned_us": [
+    23.8,
+    23.9,
+    23.8,
+    23.9,
+    23.8,
+    23.8,
+    23.9,
+    23.8,
+    23.9,
+    23.9,
+    24.7,
+    23.9,
+    23.8,
+    23.9,
+    23.9,
+    23.9,
+    23.8,
+    23.9
+   ]
+  },
+  {
+   "schema": 1,
+   "rows": 64,
+   "bins": 1024,
+   "band": 17,
+   "pad": 128,
+   "calls": 640,
+   "call": [
+    {
+     "threads": 1,
+     "band_threads": 1,
+     "least_us": 95.9,
+     "median_us": 96.6,
+     "p90_us": 101.1,
+     "row_shares": 1,
+     "band_shares": 1
+    },
+    {
+     "threads": 2,
+     "band_threads": 2,
+     "least_us": 77.8,
+     "median_us": 106.6,
+     "p90_us": 224.7,
+     "row_shares": 2,
+     "band_shares": 2
+    },
+    {
+     "threads": 2,
+     "band_threads": 1,
+     "least_us": 74.2,
+     "median_us": 90.8,
+     "p90_us": 92.5,
+     "row_shares": 2,
+     "band_shares": 1
+    },
+    {
+     "threads": 4,
+     "band_threads": 4,
+     "least_us": 131.8,
+     "median_us": 192.1,
+     "p90_us": 243.4,
+     "row_shares": 4,
+     "band_shares": 4
+    },
+    {
+     "threads": 4,
+     "band_threads": 1,
+     "least_us": 72.6,
+     "median_us": 110.6,
+     "p90_us": 112.5,
+     "row_shares": 4,
+     "band_shares": 1
+    },
+    {
+     "threads": 8,
+     "band_threads": 8,
+     "least_us": 165.3,
+     "median_us": 232.9,
+     "p90_us": 262.6,
+     "row_shares": 8,
+     "band_shares": 4
+    },
+    {
+     "threads": 8,
+     "band_threads": 1,
+     "least_us": 86.8,
+     "median_us": 141.0,
+     "p90_us": 173.6,
+     "row_shares": 8,
+     "band_shares": 1
+    },
+    {
+     "threads": 18,
+     "band_threads": 18,
+     "least_us": 153.5,
+     "median_us": 309.7,
+     "p90_us": 374.6,
+     "row_shares": 16,
+     "band_shares": 4
+    },
+    {
+     "threads": 18,
+     "band_threads": 1,
+     "least_us": 98.2,
+     "median_us": 177.5,
+     "p90_us": 274.4,
+     "row_shares": 16,
+     "band_shares": 1
+    }
+   ],
+   "wake": {
+    "caller": {
+     "first_us": 25.1,
+     "second_us": 25.0,
+     "items": 734
+    },
+    "helper": {
+     "first_us": 26.0,
+     "second_us": 25.4,
+     "items": 1826
+    }
+   },
+   "pinned_us": [
+    24.6,
+    23.9,
+    23.9,
+    23.9,
+    23.9,
+    23.9,
+    23.8,
+    23.9,
+    23.9,
+    23.9,
+    23.9,
+    23.9,
+    23.8,
+    23.9,
+    23.9,
+    23.8,
+    23.9,
+    23.9
+   ]
+  },
+  {
+   "schema": 1,
+   "rows": 64,
+   "bins": 1024,
+   "band": 17,
+   "pad": 128,
+   "calls": 640,
+   "call": [
+    {
+     "threads": 1,
+     "band_threads": 1,
+     "least_us": 95.8,
+     "median_us": 96.4,
+     "p90_us": 101.7,
+     "row_shares": 1,
+     "band_shares": 1
+    },
+    {
+     "threads": 2,
+     "band_threads": 2,
+     "least_us": 100.7,
+     "median_us": 105.1,
+     "p90_us": 128.8,
+     "row_shares": 2,
+     "band_shares": 2
+    },
+    {
+     "threads": 2,
+     "band_threads": 1,
+     "least_us": 74.8,
+     "median_us": 90.9,
+     "p90_us": 92.5,
+     "row_shares": 2,
+     "band_shares": 1
+    },
+    {
+     "threads": 4,
+     "band_threads": 4,
+     "least_us": 117.1,
+     "median_us": 242.1,
+     "p90_us": 260.1,
+     "row_shares": 4,
+     "band_shares": 4
+    },
+    {
+     "threads": 4,
+     "band_threads": 1,
+     "least_us": 77.4,
+     "median_us": 148.2,
+     "p90_us": 153.7,
+     "row_shares": 4,
+     "band_shares": 1
+    },
+    {
+     "threads": 8,
+     "band_threads": 8,
+     "least_us": 162.3,
+     "median_us": 258.6,
+     "p90_us": 285.8,
+     "row_shares": 8,
+     "band_shares": 4
+    },
+    {
+     "threads": 8,
+     "band_threads": 1,
+     "least_us": 91.0,
+     "median_us": 143.9,
+     "p90_us": 173.5,
+     "row_shares": 8,
+     "band_shares": 1
+    },
+    {
+     "threads": 18,
+     "band_threads": 18,
+     "least_us": 176.0,
+     "median_us": 329.6,
+     "p90_us": 392.0,
+     "row_shares": 16,
+     "band_shares": 4
+    },
+    {
+     "threads": 18,
+     "band_threads": 1,
+     "least_us": 50.8,
+     "median_us": 181.3,
+     "p90_us": 286.0,
+     "row_shares": 16,
+     "band_shares": 1
+    }
+   ],
+   "wake": {
+    "caller": {
+     "first_us": 24.5,
+     "second_us": 24.5,
+     "items": 689
+    },
+    "helper": {
+     "first_us": 25.6,
+     "second_us": 25.2,
+     "items": 1871
+    }
+   },
+   "pinned_us": [
+    23.9,
+    23.9,
+    23.9,
+    23.9,
+    23.8,
+    23.9,
+    23.8,
+    23.9,
+    23.9,
+    23.9,
+    23.9,
+    23.8,
+    23.8,
+    23.9,
+    23.9,
+    23.9,
+    23.9,
+    23.8
+   ]
+  },
+  {
+   "schema": 1,
+   "rows": 64,
+   "bins": 1024,
+   "band": 17,
+   "pad": 128,
+   "calls": 640,
+   "call": [
+    {
+     "threads": 1,
+     "band_threads": 1,
+     "least_us": 95.9,
+     "median_us": 96.5,
+     "p90_us": 102.2,
+     "row_shares": 1,
+     "band_shares": 1
+    },
+    {
+     "threads": 2,
+     "band_threads": 2,
+     "least_us": 76.0,
+     "median_us": 105.6,
+     "p90_us": 185.8,
+     "row_shares": 2,
+     "band_shares": 2
+    },
+    {
+     "threads": 2,
+     "band_threads": 1,
+     "least_us": 81.1,
+     "median_us": 91.6,
+     "p90_us": 93.0,
+     "row_shares": 2,
+     "band_shares": 1
+    },
+    {
+     "threads": 4,
+     "band_threads": 4,
+     "least_us": 149.1,
+     "median_us": 235.1,
+     "p90_us": 253.8,
+     "row_shares": 4,
+     "band_shares": 4
+    },
+    {
+     "threads": 4,
+     "band_threads": 1,
+     "least_us": 59.5,
+     "median_us": 151.8,
+     "p90_us": 155.8,
+     "row_shares": 4,
+     "band_shares": 1
+    },
+    {
+     "threads": 8,
+     "band_threads": 8,
+     "least_us": 154.1,
+     "median_us": 251.7,
+     "p90_us": 283.0,
+     "row_shares": 8,
+     "band_shares": 4
+    },
+    {
+     "threads": 8,
+     "band_threads": 1,
+     "least_us": 92.5,
+     "median_us": 146.4,
+     "p90_us": 176.7,
+     "row_shares": 8,
+     "band_shares": 1
+    },
+    {
+     "threads": 18,
+     "band_threads": 18,
+     "least_us": 159.0,
+     "median_us": 333.6,
+     "p90_us": 398.6,
+     "row_shares": 16,
+     "band_shares": 4
+    },
+    {
+     "threads": 18,
+     "band_threads": 1,
+     "least_us": 65.7,
+     "median_us": 182.2,
+     "p90_us": 286.9,
+     "row_shares": 16,
+     "band_shares": 1
+    }
+   ],
+   "wake": {
+    "caller": {
+     "first_us": 25.3,
+     "second_us": 24.5,
+     "items": 686
+    },
+    "helper": {
+     "first_us": 26.2,
+     "second_us": 25.2,
+     "items": 1874
+    }
+   },
+   "pinned_us": [
+    23.9,
+    23.8,
+    23.8,
+    23.8,
+    23.8,
+    23.8,
+    23.8,
+    23.8,
+    23.8,
+    23.8,
+    23.8,
+    23.8,
+    23.9,
+    23.8,
+    23.8,
+    23.9,
+    23.8,
+    23.9
+   ]
+  }
+ ]
+}

@@ -56,6 +56,11 @@ The helpers are made once and sleep between runs.
 | four-core ARM board, Linux | 2       | 30           | 40              | 200 to 400       |
 | four-core ARM board, Linux | 4       | 6.1          | 6.1             | 99 to 200        |
 | four-core ARM board, Linux | 8       | 10           | 10              | 38 to 40         |
+| 18-core ARM laptop, WSL2   | 2       | 200 to 400   | 370 to 590      | 370 to 590       |
+| 18-core ARM laptop, WSL2   | 4       | 58 to 95     | 300 to 400      | 190 to 370       |
+| 18-core ARM laptop, WSL2   | 8       | 37 to 38     | 110 to 300      | 120 to 1,000     |
+| 18-core ARM laptop, WSL2   | 9       | 36 to 39     | 96 to 310       | 92 to 970        |
+| 18-core ARM laptop, WSL2   | 18      | 28 to 29     | 96 to 99        | 290 to 310       |
 
 <!-- threads:pool:end -->
 
@@ -79,6 +84,11 @@ The helpers are created and joined inside the call, every time.
 | four-core ARM board, Linux | 2       | 100          | 400             | 400              |
 | four-core ARM board, Linux | 4       | 60           | 60              | 200              |
 | four-core ARM board, Linux | 8       | 100          | 110 to 120      | 300              |
+| 18-core ARM laptop, WSL2   | 2       | 370 to 400   | 370 to 590      | 370 to 4,000     |
+| 18-core ARM laptop, WSL2   | 4       | 60 to 99     | 110 to 390      | 190 to 370       |
+| 18-core ARM laptop, WSL2   | 8       | 37 to 38     | 290 to 300      | 930 to 1,000     |
+| 18-core ARM laptop, WSL2   | 9       | 36 to 39     | 96 to 310       | 410 to 970       |
+| 18-core ARM laptop, WSL2   | 18      | 38 to 97     | 96 to 99        | 290 to 310       |
 
 <!-- threads:parallel-for:end -->
 
@@ -101,6 +111,10 @@ doppler's do. One item runs on the calling thread.
 | x86, WSL2                  | 16      | 100          | 100             |
 | four-core ARM board, Linux | 2       | 1,000        | 1,000           |
 | four-core ARM board, Linux | 4       | 300          | 300             |
+| 18-core ARM laptop, WSL2   | 2       | 1,000        | 100             |
+| 18-core ARM laptop, WSL2   | 4       | 300          | 300             |
+| 18-core ARM laptop, WSL2   | 8       | 100          | 300             |
+| 18-core ARM laptop, WSL2   | 18      | 100          | 100             |
 
 <!-- threads:executor:end -->
 
@@ -114,6 +128,9 @@ How to read them:
     up to five times longer in one run than in the next, on one machine and one
     build. That is why these tables give ranges, and why the
     [benchmarks](../benchmarks.md) have no row for many items after a gap.
+- **WSL2 rows describe WSL2.** Its processors are virtual, so a row says what
+    a program running there gets, not what the chip can do. None of the
+    library's own constants is set from one.
 - **The machine counts more.** Use the row nearest yours to decide whether to
     try, and time your own work to decide where to set the gate.
 
@@ -135,6 +152,11 @@ Making the threads has its own price, per helper, in microseconds:
 | four-core ARM board, Linux | 2       | 39          | 90         | 160                           |
 | four-core ARM board, Linux | 4       | 29          | 42         | 72                            |
 | four-core ARM board, Linux | 8       | 48          | 44         | 85                            |
+| 18-core ARM laptop, WSL2   | 2       | 48          | 89         | 110                           |
+| 18-core ARM laptop, WSL2   | 4       | 34          | 40         | 52                            |
+| 18-core ARM laptop, WSL2   | 8       | 36          | 35         | 40                            |
+| 18-core ARM laptop, WSL2   | 9       | 22          | 23         | 25                            |
+| 18-core ARM laptop, WSL2   | 18      | 19          | 20         | 23                            |
 
 <!-- threads:lifecycle:end -->
 
@@ -150,7 +172,7 @@ Making the threads has its own price, per helper, in microseconds:
 | a fan-out on every frame or block, C      | `dp_pool_run`                                           |
 | shares shorter than the tables above      | one thread                                              |
 
-## Two worked examples
+## Three worked examples
 
 ### Lanes of small 2-D transforms
 
@@ -201,6 +223,137 @@ four-core ARM board, with 4 to 16 lanes and two passes of each:
 The split was not measured at 64 x 128. That run used C threads. Python
 threads add the executor's cost, which is why the example hands each one many
 frames.
+
+### Two passes, one of them too small
+
+`nthreads` belongs to the object, not to the program. A call made of two
+passes has an object for each, so you can split the pass that is worth it and
+make the other object with `nthreads=1`.
+
+The example is a refinement step: 64 rows padded to 1024 bins, then 17
+columns of the result padded to 128 bins. The rows are nearly all of the
+work. The columns are so short that splitting them can only add wakes.
+
+**From 4 threads up, keeping the small pass on one thread was never slower**
+than splitting both, beyond the spread between runs, on any of the four
+machines below. **Whether a split beats one thread at all depends on the
+machine**, and on one of the four, at 2 threads, on the run as well. So
+measure yours before you choose; the command is at the end of this section.
+
+Each machine was measured in one session. The load is the one-minute average,
+which still holds some of the build that ran just before:
+
+<!-- threads:two-pass-machines:start -->
+
+| machine | processor                                        | when                 | harness     | runs | load before, after |
+| ------- | ------------------------------------------------ | -------------------- | ----------- | ---- | ------------------ |
+| A       | Intel(R) Core(TM) Ultra X7 358H, 16 CPUs, WSL2   | 2026-12-22 15:25 UTC | `166ff21f8` | 6    | 0.46, 0.85         |
+| B       | AMD Ryzen AI 7 445 w/ Radeon 840M, 12 CPUs, WSL2 | 2026-12-22 15:28 UTC | `166ff21f8` | 6    | 0.99, 1.43         |
+| C       | implementer 0x51 part 0x002, 18 CPUs, WSL2       | 2026-12-22 15:25 UTC | `166ff21f8` | 6    | 1.62, 1.53         |
+| D       | implementer 0x51 part 0x002, 18 CPUs, WSL2       | 2026-12-22 15:27 UTC | `166ff21f8` | 6    | 0.91, 1.07         |
+
+<!-- threads:two-pass-machines:end -->
+
+The whole call, back to back, in microseconds. A range is over the runs.
+The times are medians, except in the last column, which is the fastest single
+call. *Faster* and *slower* are against one thread, or against splitting both
+where the column says so. Two ranges that overlap are *level*:
+
+<!-- threads:two-pass:start -->
+
+| machine | threads | both passes split  | rows only          | rows only against both | best call, both split |
+| ------- | ------- | ------------------ | ------------------ | ---------------------- | --------------------- |
+| A       | 1       | 166 to 178         |                    |                        | 161 to 175            |
+| A       | 2       | 118 to 127, faster | 108 to 124, faster | level                  | 103 to 117            |
+| A       | 4       | 104 to 140, faster | 85 to 109, faster  | level                  | 78 to 84              |
+| A       | 8       | 92 to 110, faster  | 93 to 108, faster  | level                  | 57 to 62              |
+| A       | 16      | 121 to 130, faster | 84 to 88, faster   | faster                 | 66 to 73              |
+| B       | 1       | 199 to 215         |                    |                        | 193 to 199            |
+| B       | 2       | 222 to 244, slower | 170 to 179, faster | faster                 | 155 to 171            |
+| B       | 4       | 285 to 295, slower | 203 to 240, level  | faster                 | 192 to 252            |
+| B       | 8       | 412 to 434, slower | 264 to 272, slower | faster                 | 210 to 249            |
+| B       | 12      | 509 to 524, slower | 299 to 311, slower | faster                 | 218 to 320            |
+| C       | 1       | 97 to 100          |                    |                        | 96                    |
+| C       | 2       | 130 to 144, slower | 90 to 317, level   | level                  | 72 to 78              |
+| C       | 4       | 242 to 248, slower | 160 to 170, slower | faster                 | 110 to 150            |
+| C       | 8       | 259 to 264, slower | 155 to 159, slower | faster                 | 136 to 171            |
+| C       | 18      | 310 to 328, slower | 168 to 176, slower | faster                 | 120 to 159            |
+| D       | 1       | 96 to 97           |                    |                        | 96                    |
+| D       | 2       | 105 to 107, slower | 90 to 104, level   | faster                 | 76 to 101             |
+| D       | 4       | 192 to 242, slower | 111 to 153, slower | faster                 | 117 to 151            |
+| D       | 8       | 233 to 269, slower | 141 to 148, slower | faster                 | 154 to 190            |
+| D       | 18      | 310 to 334, slower | 176 to 182, slower | faster                 | 117 to 177            |
+
+<!-- threads:two-pass:end -->
+
+The same verdicts, counted over the four machines:
+
+<!-- threads:two-pass-tally:start -->
+
+| threads   | rows only, against | faster | level | slower |
+| --------- | ------------------ | ------ | ----- | ------ |
+| 2         | both passes split  | 2      | 2     | 0      |
+| 2         | one thread         | 2      | 2     | 0      |
+| 4 or more | both passes split  | 10     | 2     | 0      |
+| 4 or more | one thread         | 3      | 1     | 8      |
+
+<!-- threads:two-pass-tally:end -->
+
+The fastest call can look like a gain where the typical call is a loss:
+compare the last column with the medians for machine C.
+
+Two things here are not explained, and nothing above rests on them. C and D
+have the same processor, and they still differ:
+
+- **At 2 threads with only the rows split, C has two modes.** One of its runs
+    is as fast as D's, and faster than one thread. The others are far slower
+    than one thread. What picks the mode is not established.
+
+<!-- threads:two-pass-modes:start -->
+
+| machine | one thread | rows only at 2, each run     |
+| ------- | ---------- | ---------------------------- |
+| A       | 166 to 178 | 108, 111, 111, 124, 121, 119 |
+| B       | 199 to 215 | 170, 173, 172, 179, 171, 176 |
+| C       | 97 to 100  | 205, 272, 215, 317, 245, 90  |
+| D       | 96 to 97   | 104, 90, 91, 91, 91, 92      |
+
+<!-- threads:two-pass-modes:end -->
+
+- **On C, a helper's first run after a wake takes about twice as long** as the
+    same work straight afterwards, in every run. On D it does not. The table
+    is a quarter of the rows done twice by the same thread inside one
+    `dp_pool_run`, median in microseconds.
+
+<!-- threads:two-pass-wake:start -->
+
+| machine | helper, first | helper, second | caller, first | caller, second |
+| ------- | ------------- | -------------- | ------------- | -------------- |
+| A       | 45 to 46      | 44 to 45       | 44 to 45      | 43 to 44       |
+| B       | 66 to 72      | 64 to 70       | 54 to 60      | 53 to 58       |
+| C       | 54 to 55      | 26             | 25 to 26      | 25             |
+| D       | 26            | 25             | 24 to 26      | 24 to 25       |
+
+<!-- threads:two-pass-wake:end -->
+
+To measure your own machine, build the program from the source. If the last
+command finds no such target, that release is older than the program: check out
+`main` instead.
+
+<!-- doc-version:start -->
+
+<!-- docs-snippet: no-exec=clones the repository -->
+
+```sh
+git clone --branch v0.91.1 https://github.com/doppler-dsp/doppler && cd doppler
+```
+
+<!-- doc-version:end -->
+
+```sh
+make build BUILD_TARGET=validate_threads_two_pass
+build/native/validation/validate_threads_two_pass
+```
 
 ### A pool of receivers on one stream
 
@@ -333,6 +486,7 @@ short frame is slower on its pool than on one thread
 | x86, Linux                 | AMD Ryzen AI 9 465 w/ Radeon 880M, 20 threads | 2026-12-20 03:06 UTC | `b89731681` | GNU 16.2.1; glibc 2.44; build Release, flags -O3 -DNDEBUG, native OFF | 177 of 6,212   |
 | x86, WSL2                  | Intel(R) Core(TM) Ultra X7 358H, 16 threads   | 2026-12-19 17:56 UTC | `b7f5d1f81` | GNU 15.2.0; glibc 2.43; build Release, flags -O3 -DNDEBUG, native OFF | 165 of 4,735   |
 | four-core ARM board, Linux | Kryo-V2, 4 threads                            | 2026-12-19 17:07 UTC | `b7f5d1f81` | GNU 14.2.0; glibc 2.41; build Release, flags -O3 -DNDEBUG, native OFF | 0 of 3,272     |
+| 18-core ARM laptop, WSL2   | implementer 0x51 part 0x002, 18 threads       | 2026-12-22 14:54 UTC | `f5974e62c` | GNU 15.2.0; glibc 2.43; build Release, flags -O3 -DNDEBUG, native OFF | 1749 of 6,668  |
 
 <!-- threads:stamp:end -->
 

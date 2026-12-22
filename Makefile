@@ -2456,7 +2456,7 @@ LOCAL_TARGETS = specan record-demo pool-record-write acq-surface-record \
                 lint-tracked-hostnames \
                 corr2d-hypotheses-record \
                 symsync-record \
-                threads-record \
+                threads-record threads-example-record \
                 gallery blazing \
                 gen-c-api just-build docs-invariants \
                 jm-apply jm-apply-downstream jm-adopt jm-adopt-downstream jm-revendor \
@@ -3218,6 +3218,12 @@ threads-record: ## MACHINE=native-x86 — re-measure the threads guide's tables 
 	$(MAKE) build BUILD_TARGET=validate_dp_parallel_rod
 	$(UV) run python docs/guide/threads-measurements/record.py measure $(MACHINE)
 	$(UV) run python docs/guide/threads-measurements/record.py --write
+
+# The guide's two-pass example, on each of the machines it names. About a
+# minute on an idle box; it renders nothing, since --write needs all of them.
+threads-example-record: ## MACHINE=a — record the threads guide's two-pass example here
+	$(MAKE) build BUILD_TARGET=validate_threads_two_pass
+	$(UV) run python docs/guide/threads-measurements/record.py example $(MACHINE)
 
 # docs/design/symsync.md §11 is one run of validate_timing_loop_noise
 # --trace. The run is stamped with the commit it was taken at and refused

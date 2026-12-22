@@ -1504,6 +1504,7 @@ GATES_DEPS    = lint lint-dft-isolation changelog-check release-notes-size-check
                 consumer-faces-check burst-pipeline-check rpm-consumer-check \
                 uno-q-check uno-q-nats-check glibc-gate \
                 check-isotime-parity nats-vendor-fresh-check \
+                nats-vendor-flags-check \
                 vendor-notices-check \
                 coverage coverage-gate \
                 docker-examples ci-run-check package-linux-smoke \
@@ -1539,6 +1540,23 @@ nats-vendor-fresh-check: ## Prove the vendored nats.c keeps its options after a 
 	@$(PY3) scripts/check_nats_vendor_fresh.py \
 	    --build-dir $(NATS_FRESH_DIR) --protect $(BUILD_DIR) --cmake "$(CMAKE)" \
 	    $(if $(NATS_REQUIRE_PREMISE),--require-premise)
+
+# The vendored nats.c adds /W4 on Windows and never turns -Wunused-function
+# off there, so under clang-cl src/mem.h's unused NATS_FREE_STRINGS warned
+# 78 times a build (#3906). cmake/nats-vendor-quiet.cmake appends the flag
+# to nats_static, AFTER /W4; this reads the compile commands and requires
+# that order for every nats.c source. Bare, it configures nats.c alone as a
+# Windows target under clang's cl driver (configure only, so no Windows SDK),
+# which takes nats.c's real WIN32 branch on Linux. NATS_FLAGS_DB=<file>
+# checks a compile database a real build wrote instead: the clang-cl CI job
+# passes its own, and warnings-check passes each of its two.
+# Plain `=` for the dir, as for NATS_FRESH_DIR: the script deletes it.
+NATS_FLAGS_DIR = build-nats-flags
+nats-vendor-flags-check: ## Prove the vendored nats.c gets -Wno-unused-function after its /W4
+	@$(PY3) scripts/check_nats_vendor_flags.py \
+	    $(if $(NATS_FLAGS_DB),--db $(NATS_FLAGS_DB),\
+	    --cross-windows $(NATS_FLAGS_DIR) --protect $(BUILD_DIR) \
+	    --cmake "$(CMAKE)")
 
 # Compile through ccache when it is installed, and silently not when it is
 # not: bootstrap.toml lists it, but a checkout predating that, or a box
@@ -2526,7 +2544,7 @@ LOCAL_TARGETS = specan record-demo pool-record-write acq-surface-record \
                 gallery-scripts-check user-docs-check surface-check bench-commits-check \
                 bench-assemble \
                 spine-check \
-                nats-vendor-fresh-check \
+                nats-vendor-fresh-check nats-vendor-flags-check \
                 ci-run ci-gates ci-run-check ci-run-uv-probe ccache-stats \
                 print-apt-opts \
                 wheel-check wheel-smoke release-smoke release-smoke-pypi \
@@ -3795,6 +3813,11 @@ warnings-check: ## Build under -Wall -Wextra with gcc AND clang; a warning off t
 	 done; \
 	 rc=0; \
 	 $(UV) run python scripts/check_warnings.py $$args || rc=1; \
+	 for cc in $(WARN_CCS); do \
+	   $(UV) run python scripts/check_nats_vendor_flags.py \
+	       --db $(WARN_DIR)-$$cc/libnats-vendor/compile_commands.json \
+	       || rc=1; \
+	 done; \
 	 $(UV) run python scripts/check_src_untouched.py compare $$snap || rc=1; \
 	 exit $$rc
 

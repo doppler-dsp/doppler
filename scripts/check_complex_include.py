@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Gate: native/ C includes ``doppler/dp_complex.h``, never ``<complex.h>``.
+"""Gate: C includes ``doppler/dp_complex.h``, never ``<complex.h>``.
 
 MSVC's ``<complex.h>`` -- which clang-cl uses on Windows -- has no C99
 complex library for ``_Complex float``: its ``crealf``, ``cimagf`` and
@@ -16,13 +16,20 @@ direct includers were converted -- 31 of them built on Windows, each of
 whose translation units already reached ``dp_complex.h`` some other way --
 and the first new one fails.
 
+The same holds in the consumer programs meant to build on Windows, because
+they are what a user copies (#3874): ``example-projects/standalone`` and
+``tests/install/stream-consumer``. The others stay out on purpose: a board
+project, a Linux container tool, the downstream example whose manifest names
+only Linux and macOS, and a project that calls ``clock_gettime``. A listed
+directory that is missing fails, so a rename cannot drop one from the check.
+
 A directive is a line whose first non-blank character is ``#``, so a
 comment that shows the include (`` * #include <complex.h>``) is not one.
 
 Usage:  python3 scripts/check_complex_include.py [ROOT]
 
 ROOT (default: the repo) lets the gate be sabotaged on a scratch tree.
-Exit 0 when no file under native/ but the mapper includes <complex.h>.
+Exit 0 when no file under ROOTS but the mapper includes <complex.h>.
 
 Examples
 --------
@@ -46,14 +53,21 @@ HERE = Path(__file__).resolve().parent
 
 #: The one file that includes it, because it is the mapping (#3803).
 MAPPER = "native/inc/doppler/dp_complex.h"
+#: Where the rule holds: the library's own C, then the consumer programs
+#: meant to build on Windows (#3874).
+ROOTS = (
+    "native",
+    "example-projects/standalone",
+    "tests/install/stream-consumer",
+)
 SUFFIXES = {".c", ".h", ".cc", ".cpp", ".hpp"}
 DIRECTIVE = re.compile(r"^[ \t]*#[ \t]*include[ \t]*<complex\.h>", re.M)
 
 
 def includers(root: Path) -> list[str]:
-    """Every ``path:line`` under native/ that includes ``<complex.h>``."""
+    """Every ``path:line`` under ROOTS that includes ``<complex.h>``."""
     found = []
-    for p in sorted((root / "native").rglob("*")):
+    for p in sorted(p for d in ROOTS for p in (root / d).rglob("*")):
         rel = p.relative_to(root).as_posix()
         if p.suffix not in SUFFIXES or rel == MAPPER or not p.is_file():
             continue
@@ -75,6 +89,13 @@ def main() -> int:
             "not passed"
         )
         return 1
+    missing = [d for d in ROOTS if not (root / d).is_dir()]
+    if missing:
+        print(
+            f"check_complex_include: {', '.join(missing)} is not there, so "
+            "this gate has not passed: correct ROOTS"
+        )
+        return 1
     found = includers(root)
     for where in found:
         print(f"check_complex_include: {where}: includes <complex.h>")
@@ -87,8 +108,8 @@ def main() -> int:
         )
         return 1
     print(
-        "check_complex_include: OK -- nothing under native/ includes "
-        f"<complex.h> but {MAPPER}"
+        f"check_complex_include: OK -- nothing under {', '.join(ROOTS)} "
+        f"includes <complex.h> but {MAPPER}"
     )
     return 0
 

@@ -6,9 +6,9 @@
    include this file via --8<-- so the shown consumer IS the tested
    consumer. */
 // --8<-- [start:app]
-#include <complex.h>
 #include <stdio.h>
 
+#include <doppler/dp_complex.h>    /* <complex.h>, on Windows too */
 #include <doppler/fft/fft_core.h>  /* core:   libdoppler          */
 #include <doppler/stream/stream.h> /* stream: libdoppler_stream   */
 

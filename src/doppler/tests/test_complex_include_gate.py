@@ -1,8 +1,9 @@
-"""The complex-include gate: native/ C reaches <complex.h> through the mapper.
+"""The complex-include gate: C reaches <complex.h> through the mapper.
 
 ``scripts/check_complex_include.py`` refuses a direct ``#include
-<complex.h>`` anywhere under ``native/`` but ``doppler/dp_complex.h``, whose
-mapping is what makes ``crealf`` and friends compile on Windows (#3803).
+<complex.h>`` anywhere under ``native/`` but ``doppler/dp_complex.h``, and
+in the consumer programs meant to build on Windows (#3874). The mapping is
+what makes ``crealf`` and friends compile there (#3803).
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ if TYPE_CHECKING:
 REPO = repo_root(__file__)
 SCRIPT = REPO / "scripts" / "check_complex_include.py"
 DIRECT = "#" + "include <complex.h>\n"
+CONSUMERS = ("example-projects/standalone", "tests/install/stream-consumer")
 
 
 @pytest.fixture(scope="module")
@@ -37,8 +39,12 @@ def gate() -> ModuleType:
 
 
 def mapped_tree(root: Path, files: dict[str, str]) -> Path:
-    """A tree with the mapper in place and *files* beside it."""
-    files = {"native/inc/doppler/dp_complex.h": DIRECT, **files}
+    """A tree with the mapper and every consumer in place, plus *files*."""
+    files = {
+        "native/inc/doppler/dp_complex.h": DIRECT,
+        **{f"{d}/CMakeLists.txt": "" for d in CONSUMERS},
+        **files,
+    }
     for rel, text in files.items():
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
         (root / rel).write_text(text, encoding="utf-8")
@@ -53,13 +59,14 @@ def run(root: Path) -> subprocess.CompletedProcess[str]:
     )
 
 
-def test_nothing_in_native_includes_complex_h_but_the_mapper(
+def test_nothing_checked_includes_complex_h_but_the_mapper(
     gate: ModuleType,
 ) -> None:
     """The tree as `make lint-complex-include` reads it.
 
     Sabotage: putting ``<complex.h>`` back in any converted file, such as
-    native/tests/dp_round_test.h, turns this red.
+    native/tests/dp_round_test.h or example-projects/standalone/main.c,
+    turns this red.
     """
     assert gate.includers(REPO) == []
     assert run(REPO).returncode == 0
@@ -71,6 +78,8 @@ def test_nothing_in_native_includes_complex_h_but_the_mapper(
         "native/tests/dp_new_test.h",
         "native/src/x/x_core.c",
         "native/examples/demo.c",
+        "example-projects/standalone/main.c",
+        "tests/install/stream-consumer/app.c",
     ],
 )
 def test_a_direct_include_is_refused(tmp_path: Path, rel: str) -> None:
@@ -90,10 +99,21 @@ def test_the_mapper_and_prose_are_not_includes(tmp_path: Path) -> None:
                 + DIRECT
                 + '#include "doppler/dp_complex.h"\n',
                 "docs/page.c": DIRECT,
+                "example-projects/uno-q/main.c": DIRECT,
             },
         )
     )
     assert r.returncode == 0, r.stdout
+
+
+@pytest.mark.parametrize("gone", CONSUMERS)
+def test_a_renamed_consumer_has_not_passed(tmp_path: Path, gone: str) -> None:
+    """A listed directory that moved away is a failure, not a clean read."""
+    root = mapped_tree(tmp_path, {})
+    (root / gone).rename(root / "moved")
+    r = run(root)
+    assert r.returncode == 1, r.stdout
+    assert f"{gone} is not there" in r.stdout
 
 
 def test_a_tree_without_the_mapper_has_not_passed(tmp_path: Path) -> None:

@@ -969,7 +969,8 @@ LINT_test-registration = $(PY3) scripts/check_test_registration.py
 
 # native/ C includes doppler/dp_complex.h, never <complex.h>: MSVC's has no
 # crealf/cimagf/cabsf for _Complex float, so a direct include compiles on
-# every platform but Windows (#3803). No allowlist. PY3: stdlib only.
+# every platform but Windows (#3803). So do the consumer programs meant to
+# build there (#3874). No allowlist. PY3: stdlib only.
 LINT_complex-include = $(PY3) scripts/check_complex_include.py
 
 # A header's example block is compiled by NOTHING. `docs/**` fences are built

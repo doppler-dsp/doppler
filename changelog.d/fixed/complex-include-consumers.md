@@ -1,0 +1,1 @@
+- **The consumer programs meant to build on Windows include `doppler/dp_complex.h`, not `<complex.h>`** ([#3874](https://github.com/doppler-dsp/doppler/issues/3874)): `example-projects/standalone` and the quick start's `app.c`, and `make lint` holds both. The C install page says which header to include on Windows, and why.

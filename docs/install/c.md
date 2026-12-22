@@ -88,7 +88,13 @@ Every release also carries `doppler-<version>-windows-x86_64.zip`, built with
 clang-cl against the MSVC runtime. Your own code must be compiled with
 **clang-cl** as well: doppler's headers use C99 `_Complex`, which MSVC's
 `cl.exe` does not implement, and they stop a `cl.exe` build with an `#error`
-saying so. From a *Developer PowerShell for VS* (x64), with the *C++ Clang
+saying so. MSVC's `<complex.h>` also declares `crealf`, `cimagf` and `cabsf`
+for its own struct types, not for `float _Complex`, so include
+`<doppler/dp_complex.h>` instead: it maps those names for clang-cl, and on
+Linux and macOS it is `<complex.h>`. A doppler header whose functions take
+complex samples already includes it.
+
+From a *Developer PowerShell for VS* (x64), with the *C++ Clang
 tools for Windows* component installed:
 
 <!-- doc-version:start -->

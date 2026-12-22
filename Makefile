@@ -5141,7 +5141,7 @@ bootstrap-tools-check: ## bootstrap.toml [tools.*] sources: root install-deps on
 	@$(UV) run python scripts/check_bootstrap_tools.py
 
 issue-link-check: ## A branch changing code must declare Closes #N or No-issue:
-	@ISSUE_BASE=$(CHANGELOG_BASE) ISSUE_CODE_PATHS="$(CHANGELOG_CODE_PATHS)" \
+	@PY3="$(PY3)" ISSUE_BASE=$(CHANGELOG_BASE) ISSUE_CODE_PATHS="$(CHANGELOG_CODE_PATHS)" \
 	    ./scripts/issue-link-check.sh
 
 # `changelog-check` asks TWO questions, folded into one target rather than
@@ -5308,11 +5308,8 @@ endif
 	 && $(UV) run python scripts/check_release_notes_size.py --body-file "$$t"
 
 changelog-check: ## A branch changing code must add a changelog entry
-	@base=$$(git merge-base HEAD $(CHANGELOG_BASE) 2>/dev/null) || { \
-	  echo "changelog-check: no merge base with $(CHANGELOG_BASE) —"; \
-	  echo "  fetch it (CI needs fetch-depth: 0) or set CHANGELOG_BASE."; \
-	  exit 1; \
-	}; \
+	@base=$$($(PY3) scripts/_gitbase.py branch-base --gate changelog-check \
+	    --var CHANGELOG_BASE $(CHANGELOG_BASE)) || exit 1; \
 	files=$$(git diff --name-only "$$base"..HEAD); \
 	if [ -z "$$files" ]; then \
 	  ./scripts/uncommitted-code-guard.sh --inert changelog-check $(CHANGELOG_CODE_PATHS) \

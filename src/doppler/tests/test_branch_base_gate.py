@@ -100,13 +100,18 @@ def newer_main(up: Path) -> str:
     return commit(up, "src/b.c", "feat: five\n\nCloses #5")
 
 
-def issue_link(work: Path) -> subprocess.CompletedProcess[str]:
+def issue_link(work: Path, **env: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         ["bash", str(ISSUE_LINK)],
         cwd=work,
         capture_output=True,
         text=True,
-        env={**os.environ, "ISSUE_BASE": "origin/main", "PY3": sys.executable},
+        env={
+            **os.environ,
+            "ISSUE_BASE": "origin/main",
+            "PY3": sys.executable,
+            **env,
+        },
     )
 
 
@@ -153,7 +158,7 @@ def test_the_bare_refs_branch_is_red_with_the_reason_not_green(
     git(work, "update-ref", "refs/remotes/origin/main", m3)
     r = issue_link(work)
     assert r.returncode == 1, r.stdout + r.stderr
-    assert "is behind the commit this branch was created on" in r.stderr
+    assert "where this branch was created from origin/main" in r.stderr
 
 
 def test_with_a_current_ref_the_bare_refs_branch_fails_as_it_always_did(
@@ -168,20 +173,165 @@ def test_with_a_current_ref_the_bare_refs_branch_fails_as_it_always_did(
     assert "1 commit(s) on this branch" in r.stderr
 
 
-def test_a_branch_rebased_onto_a_newer_main_is_refused(
+def test_a_branch_rebased_onto_a_newer_origin_main_is_refused(
     gb: ModuleType, clone: tuple[Path, Path, str]
 ) -> None:
-    """A builder's case: the newer main came in as some other ref, the
-    branch was rebased onto it, and origin/main was never updated."""
+    """Rebased onto origin/main at five; origin/main is then back at three.
+    The rebase's start entry names origin/main, so that is proof."""
+    up, work, m3 = clone
+    git(work, "switch", "-q", "-c", "feat", "origin/main")
+    commit(work, "src/c.c", "feat: mine\n\nRefs #9")
+    m5 = newer_main(up)
+    git(work, "fetch", "-q")
+    git(work, "rebase", "-q", "origin/main")
+    git(work, "update-ref", "refs/remotes/origin/main", m3)
+    put = gb.placement(work)
+    assert (put.sha, put.name, put.how) == (m5, "origin/main", "rebased onto")
+    with pytest.raises(gb.StaleBaseError, match="rebased onto origin/main"):
+        gb.branch_base(work, "origin/main")
+
+
+def test_a_branch_rebased_onto_some_other_name_gets_a_note_not_a_refusal(
+    gb: ModuleType, clone: tuple[Path, Path, str]
+) -> None:
+    """The newer main came in under another name: the record cannot say
+    the commits it skipped are main's, so it is a note. The accepted cost
+    of never refusing a branch for history that is its own."""
     up, work, _ = clone
     git(work, "switch", "-q", "-c", "feat", "origin/main")
     commit(work, "src/c.c", "feat: mine\n\nRefs #9")
     m5 = newer_main(up)
     git(work, "fetch", "-q", str(up), "main:refs/heads/upstream-main")
     git(work, "rebase", "-q", "upstream-main")
-    assert gb.declared_base(work) == m5
-    with pytest.raises(gb.StaleBaseError):
+    found = gb.branch_base(work, "origin/main", "CHANGELOG_BASE")
+    assert found.commits == 3
+    assert found.note is not None
+    assert f"rebased onto upstream-main = {m5[:9]}" in found.note
+    assert f"CHANGELOG_BASE={m5[:12]}" in found.note
+
+
+def test_checkout_dash_b_onto_a_newer_origin_main_is_refused(
+    gb: ModuleType, clone: tuple[Path, Path, str]
+) -> None:
+    """``checkout -B feat origin/main`` of an existing branch records
+    ``branch: Reset to origin/main``: proof, as a creation is."""
+    up, work, m3 = clone
+    git(work, "switch", "-q", "-c", "feat", "origin/main")
+    commit(work, "src/c.c", "feat: old attempt\n\nCloses #8")
+    newer_main(up)
+    git(work, "fetch", "-q")
+    git(work, "checkout", "-q", "-B", "feat", "origin/main")
+    commit(work, "src/c.c", "feat: mine\n\nRefs #9")
+    git(work, "update-ref", "refs/remotes/origin/main", m3)
+    assert gb.placement(work).how == "reset to"
+    with pytest.raises(gb.StaleBaseError, match="reset to origin/main"):
         gb.branch_base(work, "origin/main")
+
+
+def test_rewording_the_branchs_own_commits_is_not_refused(
+    gb: ModuleType, clone: tuple[Path, Path, str]
+) -> None:
+    """``rebase -i HEAD~2`` records "onto" the branch's OWN commit; its
+    start entry names HEAD~2, not the ref, so nothing is refused."""
+    _, work, m3 = clone
+    git(work, "switch", "-q", "-c", "feat", "origin/main")
+    for i in range(3):
+        commit(work, f"src/c{i}.c", f"feat: mine {i}\n\nCloses #9")
+    r = subprocess.run(
+        ["git", "rebase", "-q", "-i", "HEAD~2"],
+        cwd=work,
+        capture_output=True,
+        text=True,
+        env={
+            **os.environ,
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_SEQUENCE_EDITOR": "sed -i 1s/^pick/reword/",
+            "GIT_EDITOR": "sed -i 1s/$/x/",
+        },
+    )
+    assert r.returncode == 0, r.stderr
+    assert gb.placement(work).name == "HEAD~2"
+    found = gb.branch_base(work, "origin/main")
+    assert (found.base, found.commits) == (m3, 3)
+
+
+# The six flows from the review: each is current with origin/main, and the
+# record names the branch's OWN commit, not the ref. Each must be measured
+# normally -- no refusal -- so a bare ``Refs`` FAILS as it always did,
+# rather than the refusal's remedy making the range empty and inert.
+
+
+def _published(up: Path) -> None:
+    git(up, "switch", "-q", "-c", "pub")
+    commit(up, "src/p.c", "feat: published\n\nRefs #9")
+    git(up, "switch", "-q", "main")
+
+
+def _flow_switch_published(work: Path, up: Path) -> Path:
+    _published(up)
+    git(work, "fetch", "-q")
+    git(work, "switch", "-q", "pub")
+    return work
+
+
+def _flow_worktree_published(work: Path, up: Path) -> Path:
+    _published(up)
+    git(work, "fetch", "-q")
+    wt = work.parent / "wt"
+    git(work, "worktree", "add", "-q", str(wt), "pub")
+    return wt
+
+
+def _flow_worktree_published_plus_one(work: Path, up: Path) -> Path:
+    wt = _flow_worktree_published(work, up)
+    commit(wt, "src/q.c", "feat: more\n\nRefs #9")
+    return wt
+
+
+def _flow_v2_from_own_branch(work: Path, up: Path) -> Path:
+    git(work, "switch", "-q", "-c", "feat", "origin/main")
+    commit(work, "src/c.c", "feat: mine\n\nRefs #9")
+    git(work, "switch", "-q", "-c", "feat-v2")
+    return work
+
+
+def _flow_detached_then_switch(work: Path, up: Path) -> Path:
+    git(work, "switch", "-q", "--detach", "origin/main")
+    commit(work, "src/c.c", "feat: mine\n\nRefs #9")
+    git(work, "switch", "-q", "-c", "feat")
+    return work
+
+
+def _flow_main_then_switch(work: Path, up: Path) -> Path:
+    commit(work, "src/c.c", "feat: mine\n\nRefs #9")
+    git(work, "switch", "-q", "-c", "feat")
+    return work
+
+
+@pytest.mark.parametrize(
+    "flow",
+    [
+        _flow_switch_published,
+        _flow_worktree_published,
+        _flow_worktree_published_plus_one,
+        _flow_v2_from_own_branch,
+        _flow_detached_then_switch,
+        _flow_main_then_switch,
+    ],
+    ids=lambda f: f.__name__.removeprefix("_flow_"),
+)
+def test_a_current_branch_put_on_its_own_commit_is_never_refused(
+    gb: ModuleType, clone: tuple[Path, Path, str], flow: object
+) -> None:
+    up, work, m3 = clone
+    here = flow(work, up)  # type: ignore[operator]
+    found = gb.branch_base(here, "origin/main")
+    assert found.base == m3
+    assert found.commits >= 1
+    r = issue_link(here)
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "says nothing about" in r.stdout
+    assert "FAIL --" not in r.stderr
 
 
 def test_a_detached_checkout_has_no_record_and_is_measured_as_before(
@@ -195,7 +345,7 @@ def test_a_detached_checkout_has_no_record_and_is_measured_as_before(
     git(work, "switch", "-q", "--detach", "origin/main")
     commit(work, "src/c.c", "feat: mine\n\nRefs #9")
     git(work, "update-ref", "refs/remotes/origin/main", m3)
-    assert gb.declared_base(work) is None
+    assert gb.placement(work) is None
     found = gb.branch_base(work, "origin/main")
     assert found.commits == 3
 
@@ -257,3 +407,55 @@ def test_both_gates_take_their_base_from_the_helper() -> None:
     for text in (sh, recipe):
         assert "_gitbase.py" in text and "branch-base" in text
         assert "git merge-base HEAD" not in text
+
+
+def test_a_base_set_by_the_variable_says_so(
+    gb: ModuleType, clone: tuple[Path, Path, str]
+) -> None:
+    """A stale exported CHANGELOG_BASE is visible in the line."""
+    _, work, m3 = clone
+    git(work, "switch", "-q", "-c", "feat", "origin/main")
+    commit(work, "src/c.c", "feat: mine\n\nCloses #9")
+    line = gb.branch_base(work, m3, "CHANGELOG_BASE").describe()
+    assert "(set by CHANGELOG_BASE, not origin/main)" in line
+    plain = gb.branch_base(work, "origin/main", "CHANGELOG_BASE").describe()
+    assert "set by" not in plain
+
+
+def test_through_make_the_refusal_names_the_variable_that_works(
+    clone: tuple[Path, Path, str],
+) -> None:
+    """The Makefile sets ISSUE_BASE from CHANGELOG_BASE, so ISSUE_BASE has
+    no effect there: the message must name CHANGELOG_BASE (review M1)."""
+    up, work, m3 = clone
+    newer_main(up)
+    git(work, "fetch", "-q")
+    git(work, "switch", "-q", "-c", "feat", "origin/main")
+    commit(work, "src/c.c", "feat: mine\n\nRefs #9")
+    git(work, "update-ref", "refs/remotes/origin/main", m3)
+    r = issue_link(work, ISSUE_BASE_NAME="CHANGELOG_BASE")
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "set CHANGELOG_BASE=" in r.stderr
+    assert "ISSUE_BASE=" not in r.stderr
+    mk = (REPO / "Makefile").read_text(encoding="utf-8")
+    recipe = mk[mk.index("\nissue-link-check:") :]
+    recipe = recipe[: recipe.index("\n\n")]
+    assert "ISSUE_BASE_NAME=CHANGELOG_BASE" in recipe
+
+
+def test_a_reader_of_a_gate_finds_its_verdict_not_the_base_line(
+    gb: ModuleType,
+) -> None:
+    """check_spine reads changelog-check's LAST line and issue-link-check's
+    FIRST; the base line and the note are neither (review M3)."""
+    text = (
+        "changelog-check: 1 code file(s) on this branch, changelog "
+        "touched — OK\n"
+        "changelog-check: measured from origin/main = abc (2026-12-22), "
+        "1 commit(s) on this branch\n"
+        "changelog-check: note: this branch was created from HEAD\n"
+    )
+    said = gb.gate_lines(text, "changelog-check")
+    assert said == [text.splitlines()[0]]
+    spine = (REPO / "scripts" / "check_spine.py").read_text(encoding="utf-8")
+    assert spine.count("gate_lines(text, ") == 2

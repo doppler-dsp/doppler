@@ -3321,7 +3321,7 @@ a dwell's.
 
 `native/benchmarks/async_dsss_pool/bench_async_dsss_pool_core.c`, built
 Release (`-O3 -DNDEBUG`, native off) and run by
-`make bench BENCH_ARGS="--c-only async_dsss_pool"` on `zen-x2elite-x`
+`make bench BENCH_ARGS="--c-only async_dsss_pool"` on a Snapdragon X2 machine
 (aarch64, WSL2). The §1 point: the CCSDS default Gold code
 (`dp_gold_create(934, 350, 567, 73, 10)`) at 5 Mcps, 3,000 sym/s, noise
 from the shipped awgn at 11 MSa/s through one `RateConverter` to 10 MSa/s
@@ -3358,7 +3358,7 @@ other table on this page they are not rendered from committed data, and
 cannot be re-taken at that code (doppler#2735).
 
 One receiver alone, the one-tile search of §9.3 (D = 150), no front end, fed
-one dwell from Python on `zen-x2elite-x`: 11.60 ms a dwell, 37.8 ns a
+one dwell from Python on the Snapdragon X2 machine: 11.60 ms a dwell, 37.8 ns a
 receiver sample. Under
 `valgrind --tool=callgrind --toggle-collect=dp_async_dsss_receiver_steps`
 the dwell is 205.0 M instructions; by function, exclusive:
@@ -3418,7 +3418,7 @@ fans its tiles across the cores. Each library is `make build`'s
 `libdoppler.a`, copied aside, and the harness is linked to each with the
 `cc` line in doppler#2744. Both Release
 `libdoppler.a`, linked to one scratch harness and run A B A B A B on
-`zen-x2elite-x` (18 threads): a pool of 4 receivers, all idle, fed 300-epoch
+the Snapdragon X2 machine (18 threads): a pool of 4 receivers, all idle, fed 300-epoch
 pushes of noise, the minimum of 3 pushes, in ns a sample; the cell is the
 median of the three rounds.
 

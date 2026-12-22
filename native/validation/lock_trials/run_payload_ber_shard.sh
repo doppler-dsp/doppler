@@ -16,7 +16,9 @@
 # trial (from the build's CMakeCache), the commit, the seeds and the
 # arguments, so shards from two boxes pool only when they say what they ran
 # on. Jobs run one per core. LT_HOST, LT_HARNESS_SHA and LT_BUILD_SHA must
-# be set by the caller, and the trial refuses without them.
+# be set by the caller, and the trial refuses without them. LT_HOST is the
+# machine's type, such as its CPU model, never its hostname: the MANIFEST
+# and the rows are tracked (#3776).
 set -euo pipefail
 out=$1
 first=$2

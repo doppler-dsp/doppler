@@ -123,6 +123,7 @@ SPELLED = {
     "manylinux_2_28_aarch64": "manylinux_2_27_aarch64.manylinux_2_28_aarch64",
     "macosx_11_0_arm64": "macosx_11_0_arm64",
     "win_amd64": "win_amd64",
+    "win_arm64": "win_arm64",
 }
 
 
@@ -227,7 +228,7 @@ def test_the_version_is_compared_normalized() -> None:
 
 RELEASE = SCRIPT.parents[1] / ".github/workflows/release.yml"
 #: build-windows' compiler step, the first of its kind in the file.
-MSVC = "      - name: MSVC developer environment (x64)\n"
+MSVC = "      - name: MSVC developer environment (${{ matrix.msvc }})\n"
 IMAGE = "quay.io/pypa/manylinux_2_28_${{ matrix.arch.tag }} "
 
 
@@ -261,9 +262,19 @@ IMAGE = "quay.io/pypa/manylinux_2_28_${{ matrix.arch.tag }} "
             "job build-macos builds cp39 macosx_11_0_universal2",
         ),
         (
-            "    runs-on: windows-2025\n",
-            "    runs-on: windows-11-arm\n",
-            "its platform on `windows-11-arm` cannot be read: nothing names",
+            "{ tag: win_arm64, runner: windows-11-arm,",
+            "{ tag: win_arm64, runner: windows-2031,",
+            "its platform on `windows-2031` cannot be read: nothing names",
+        ),
+        (
+            "{ tag: win_arm64, runner: windows-11-arm, msvc: arm64 }",
+            "{ tag: win_arm64, runner: windows-2025, msvc: x64 }",
+            "jobs build-windows and build-windows both build cp311 win_amd64",
+        ),
+        (
+            '          - { tag: win_arm64, python: "3.10" }\n',
+            "",
+            "job build-windows builds cp310 win_arm64, which the set does not",
         ),
         (
             "          - { tag: aarch64, runner: ubuntu-24.04-arm }\n",
@@ -281,8 +292,8 @@ IMAGE = "quay.io/pypa/manylinux_2_28_${{ matrix.arch.tag }} "
             "x86",
         ),
         (
-            "run: scripts/msvc-env.sh x64",
-            "run: scripts/msvc-env.sh arm64",
+            "{ tag: win_amd64, runner: windows-2025, msvc: x64 }",
+            "{ tag: win_amd64, runner: windows-2025, msvc: arm64 }",
             "win_amd64 on `windows-2025`, and msvc-env.sh asks for arm64",
         ),
         (
@@ -304,6 +315,8 @@ IMAGE = "quay.io/pypa/manylinux_2_28_${{ matrix.arch.tag }} "
         "target",
         "host",
         "runner",
+        "runner-twice",
+        "python",
         "include",
         "setup-python",
         "msvc-env",
@@ -324,21 +337,18 @@ def test_the_release_builds_the_set(
     assert r.returncode == (1 if old else 0)
 
 
-@pytest.mark.parametrize(
-    ("workflow", "job"), [("x64", ""), ("arm64", "x64")], ids=["same", "job"]
-)
+@pytest.mark.parametrize("workflow", ["x64", "arm64"])
 def test_a_workflow_env_that_changes_no_wheel_passes(
-    tmp_path: Path, workflow: str, job: str
+    tmp_path: Path, workflow: str
 ) -> None:
     """The Linux and macOS legs do not read it, and a job's own wins."""
     text = RELEASE.read_text(encoding="utf-8")
     text = text.replace("\nenv:\n", f"\nenv:\n  MSVC_ARCH: {workflow}\n", 1)
-    if job:
-        head = "\n  build-windows:\n"
-        assert head in text
-        text = text.replace(head, f"{head}    env: {{ MSVC_ARCH: {job} }}\n")
+    head = "\n  build-windows:\n"
+    assert head in text
+    own = "    env: { MSVC_ARCH: '${{ matrix.msvc }}' }\n"
     wf = tmp_path / "release.yml"
-    wf.write_text(text, encoding="utf-8")
+    wf.write_text(text.replace(head, head + own), encoding="utf-8")
     r = _gate("--builds", str(wf))
     assert r.returncode == 0, r.stdout + r.stderr
 
@@ -418,6 +428,7 @@ def test_a_whole_release_given_as_files_passes(tmp_path: Path) -> None:
             "manylinux_2_28_aarch64": f"cpython-{py[2:]}-aarch64-linux-gnu.so",
             "macosx_11_0_arm64": f"cpython-{py[2:]}-darwin.so",
             "win_amd64": f"{py}-win_amd64.pyd",
+            "win_arm64": f"{py}-win_arm64.pyd",
         }[platform.split(".")[-1]]
         path = tmp_path / "dist" / name
         path.parent.mkdir(exist_ok=True)

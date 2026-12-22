@@ -495,11 +495,17 @@ jobs:
     needs: changes
     # Docs cannot break this: skipped when code=false; see `changes`.
     if: needs.changes.outputs.code == 'true'
-    name: Wheel smoke (win_amd64, cp312)
-    # release.yml's label for its Windows jobs, not windows-latest: every PR
-    # then builds and smokes a wheel on the image the release will use. The
+    name: Wheel smoke (${{ matrix.arch.tag }}, cp312)
+    # release.yml's labels for its Windows jobs, not windows-latest: every PR
+    # then builds and smokes a wheel on the images the release will use. The
     # other Windows jobs stay on windows-latest, to see an image roll first.
-    runs-on: windows-2025
+    strategy:
+      fail-fast: false
+      matrix:
+        arch:
+          - { tag: win_amd64, runner: windows-2025, msvc: x64 }
+          - { tag: win_arm64, runner: windows-11-arm, msvc: arm64 }
+    runs-on: ${{ matrix.arch.runner }}
     timeout-minutes: 45
     defaults:
       run:
@@ -507,8 +513,8 @@ jobs:
     steps:
     - uses: actions/checkout@v7
 
-    - name: MSVC developer environment (x64)
-      run: scripts/msvc-env.sh x64
+    - name: MSVC developer environment (${{ matrix.arch.msvc }})
+      run: scripts/msvc-env.sh ${{ matrix.arch.msvc }}
 
     - name: Install uv + Python 3.12
       uses: ./.github/actions/setup-uv

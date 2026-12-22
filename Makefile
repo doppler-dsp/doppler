@@ -109,8 +109,8 @@ endif
 #
 # MSVC_ARCH is vcvarsall's argument, and the one knob for the architecture:
 # the Python the extensions are built for and loaded by follows it. x64
-# everywhere, Windows on Arm included, where it runs emulated: x64 is what
-# doppler publishes. arm64 is the native build: it needs the ARM64 libraries of
+# everywhere, Windows on Arm included, where it runs emulated. arm64 is the
+# native build, and the win_arm64 wheel's: it needs the ARM64 libraries of
 # bootstrap.toml's [dev-arm64.winget], ci.yml's build-and-test-windows-arm64
 # runs it, and lint-clang-tidy is not available under it (#3820).
 MSVC_ARCH   ?= x64
@@ -2794,9 +2794,9 @@ workflow-syntax-check: ## Verify every workflow `run:` block is valid shell
 # release.yml pins every runner image. v0.84.0's x86_64 py3.9 PyPI smoke ran
 # on `ubuntu-latest`, which had rolled to 26.04, and setup-python has no 3.9
 # there (#3188). ci.yml's Windows builds and tests stay on -latest on purpose,
-# as the early warning; its wheel-smoke-windows runs on the release's label, so
-# a pull request tries that one first, and this holds the two together.
-release-runners-check: ## Verify release.yml pins its runners, and CI's wheel smoke is on its Windows label
+# as the early warning; its wheel-smoke-windows runs on the release's labels, so
+# a pull request tries those first, and this holds the two together.
+release-runners-check: ## Verify release.yml pins its runners, and CI's wheel smoke is on its Windows labels
 	@$(UV) run python scripts/check_release_runners.py
 
 # protect-main requires ONE status check, `CI passed`, so ci.yml's `ci-passed`

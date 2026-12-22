@@ -174,7 +174,8 @@ jobs:
 
     # A fresh tree never has a stale vendored-nats.c cache, so the #1936 fix
     # is a no-op in every other step. This makes that state on purpose and
-    # checks the vendor's cache, not the exit code.
+    # checks the vendor's cache, not the exit code. The cache must also hold
+    # the compiler target the build was given.
     - name: Vendored nats.c keeps its options after a compiler change
       run: make nats-vendor-fresh-check NATS_REQUIRE_PREMISE=1
 

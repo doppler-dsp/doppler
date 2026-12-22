@@ -27,6 +27,10 @@ a green build proves nothing. This gate makes the stale state on purpose:
    `-DNAME=VALUE` in `_NATS_CONFIGURE_ARGS`, parsed from CMakeLists.txt.
    Every `-D` there must be accounted for (parsed, or `${...}`-valued), so
    a spelling the parser does not know fails rather than drops out.
+5. The build in step 3 is given `CMAKE_C_COMPILER_TARGET`, the compiler's
+   own triple, and the same cache must hold it. The vendor is configured by
+   a CMake of its own, so a target it is not told is silently the
+   compiler's default: on an ARM64 Windows machine, the wrong architecture.
 
 **The cache, not the exit code.** With protobuf-c and OpenSSL installed,
 the old bug builds fine, with streaming and TLS quietly ON.
@@ -60,6 +64,7 @@ ROOT = Path(__file__).resolve().parent.parent
 VENDOR = "vendor/nats.c"
 MARKER = ".nats-vendor-fresh"
 SENTINEL = "DOPPLER_PREMISE_SENTINEL"
+TARGET = "CMAKE_C_COMPILER_TARGET"
 LAUNCHERS = frozenset({"ccache", "sccache", "distcc", "icecc"})
 ARGS = re.compile(r"set\(_NATS_CONFIGURE_ARGS(?P<body>.*?)\)\n", re.S)
 # A literal -DNAME=VALUE; a ${...} value is the parent's and varies.
@@ -137,6 +142,16 @@ def compiler() -> Path:
     return Path(found)
 
 
+def triple(cc: Path) -> str:
+    """What `cc` builds for by itself: a target that changes no output."""
+    out = subprocess.run(
+        [str(cc), "-dumpmachine"], capture_output=True, text=True
+    ).stdout.strip()
+    if not out:
+        raise RefusedError(f"{cc} -dumpmachine names no target")
+    return out
+
+
 def seed(cmake: str, root: Path, into: Path, cc: Path) -> None:
     """nats.c configured alone, into `into`, by the compiler at `cc`."""
     run = subprocess.run(
@@ -195,6 +210,7 @@ def main() -> int:
             (a.root / "CMakeLists.txt").read_text(encoding="utf-8")
         )
         cc = compiler()
+        want[TARGET] = triple(cc)
     except RefusedError as e:
         print(f"nats-vendor-fresh: refused, nothing touched -- {e}")
         return 2
@@ -298,6 +314,8 @@ def _check(
             "build",
             f"BUILD_DIR={build}",
             "BUILD_TARGET=libnats_vendor",
+            f"CMAKE_ARGS={os.environ.get('CMAKE_ARGS', '')}"
+            f" -D{TARGET}={want[TARGET]}",
         ],
         cwd=a.root,
         capture_output=True,
@@ -317,18 +335,23 @@ def _check(
     if gate_result(run.returncode, wrong) == 0:
         print(
             "nats-vendor-fresh: after a compiler change the vendor kept all "
-            f"{len(want)} of doppler's options"
+            f"{len(want) - 1} of doppler's options, and was given its "
+            f"target ({want[TARGET]})"
         )
         return 0
-    print(
-        "nats-vendor-fresh: the vendored nats.c lost doppler's options "
-        "after a compiler change (#1936) --"
-    )
+    print("nats-vendor-fresh: the vendored nats.c was configured wrong --")
     if run.returncode != 0:
         print(f"  make build exited {run.returncode}:")
         print("  " + "\n  ".join((run.stdout + run.stderr).splitlines()[-12:]))
     for k, (v, got) in sorted(wrong.items()):
         print(f"  {k}: want {v}, the cache has {got}")
+    if TARGET in wrong:
+        print(
+            f"  {TARGET}: CMakeLists.txt must pass doppler's own on to the\n"
+            "  vendor, or it is built for the compiler's default (#3820)."
+        )
+    if run.returncode == 0 and set(wrong) == {TARGET}:
+        return 1
     print(
         "  CMake deletes a cache that names another compiler and re-runs\n"
         "  configure WITHOUT the custom command's other -D options. The\n"

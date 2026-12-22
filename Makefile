@@ -4397,7 +4397,8 @@ VCPKG_SMOKE_DIR ?= $(BUILD_DIR)/vcpkg-smoke
 
 vcpkg-smoke: ## [TRIPLET=...] install the vcpkg overlay port and consume it (needs VCPKG_ROOT)
 	@rm -rf $(VCPKG_SMOKE_DIR)
-	bash tests/install/vcpkg-smoke.sh "$(TRIPLET)" "$(VCPKG_SMOKE_DIR)"
+	C_PLATFORM=$(C_PLATFORM) \
+	    bash tests/install/vcpkg-smoke.sh "$(TRIPLET)" "$(VCPKG_SMOKE_DIR)"
 
 # clang-cl links against the MSVC runtime, which defines none of compiler-rt's
 # complex helpers (__mulsc3 and friends) and no _Fcomplex arithmetic. A build

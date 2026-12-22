@@ -47,7 +47,9 @@ whose ``AUDITWHEEL_PLAT`` is the tag auditwheel stamps, or that variable or
 ``MACOSX_DEPLOYMENT_TARGET`` must agree; or the runner's label
 (``python_versions.RUNNER_PLATFORMS``). Those legs must be the set. A leg
 that asks for another architecture than its platform's is refused: a setup
-action's ``architecture``, ``msvc-env.sh``'s argument, or ``MSVC_ARCH``.
+action's ``architecture``, and on Windows ``msvc-env.sh``'s argument or
+``MSVC_ARCH``. The workflow's own ``env`` counts where a job does not set the
+same variable.
 
 What it does not judge
 ----------------------
@@ -319,6 +321,8 @@ def leg_platform(job: dict, leg: dict) -> str:
     platform = found.pop()
     arm = platform.endswith(("arm64", "aarch64"))
     for source, word in leg_architectures(job, leg):
+        if source != "architecture" and not platform.startswith("win"):
+            continue  # only the Windows build reads it
         if word.lower() != ("arm64" if arm else "x64"):
             raise ValueError(
                 f"it builds {platform} on `{label}`, and {source} asks for "
@@ -331,7 +335,10 @@ def check_builds(text: str, want: set[tuple[str, str]]) -> list[str]:
     """Every way a release workflow's wheel builds are not ``want``."""
     built: dict[tuple[str, str], str] = {}
     problems = []
-    for name, job in ((yaml.safe_load(text) or {}).get("jobs") or {}).items():
+    doc = yaml.safe_load(text) or {}
+    for name, body in (doc.get("jobs") or {}).items():
+        env = {**(doc.get("env") or {}), **(body.get("env") or {})}
+        job = {**body, "env": env}
         if not any(
             str(s.get("uses", "")).startswith("actions/upload-artifact@")
             and ".whl" in str((s.get("with") or {}).get("path", ""))

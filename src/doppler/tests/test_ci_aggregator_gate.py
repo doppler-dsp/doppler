@@ -589,6 +589,37 @@ def test_what_cannot_be_judged_is_refused(
     assert says in r.stdout
 
 
+BUILDS = [
+    "build-sdist",
+    "build-python",
+    "build-macos",
+    "build-windows",
+    "build-c-linux",
+    "build-c-macos",
+    "build-c-windows",
+]
+
+
+@pytest.mark.parametrize("dropped", BUILDS)
+def test_pypi_waits_for_every_build_the_release_carries(
+    tmp_path: Path, dropped: str
+) -> None:
+    """The upload is for good, so a C build that fails must stop it (#3820).
+
+    Each build job is taken out of the real ``publish-python``'s needs."""
+    text = (REPO / ".github/workflows/release.yml").read_text(encoding="utf-8")
+    head, tail = text.split("\n  publish-python:\n", 1)
+    job, rest = tail.split("\n    runs-on:", 1)
+    assert f"      - {dropped}\n" in job + "\n"
+    job = (job + "\n").replace(f"      - {dropped}\n", "")
+    r = _collectors(
+        tmp_path,
+        f"{head}\n  publish-python:\n{job}    runs-on:{rest}",
+    )
+    assert r.returncode == 1, r.stdout
+    assert f"`github-release` publishes what `{dropped}` uploads" in r.stdout
+
+
 def test_the_repos_own_release_is_held(tmp_path: Path) -> None:
     """Dropping build-windows from github-release's needs goes red."""
     text = (REPO / ".github/workflows/release.yml").read_text(encoding="utf-8")

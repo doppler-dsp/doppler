@@ -7,7 +7,7 @@ source = "just-runit:install-deps"
 groups = ["dev"]
 
 [tools.just-makeit]
-source = "just-runit:just-makeit"
+source = "https://just-buildit.github.io/just-makeit/install.sh"
 config = "just-makeit.toml"
 
 # Build dependencies — populated by just-makeit new.

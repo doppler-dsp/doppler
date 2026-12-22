@@ -2481,6 +2481,7 @@ LOCAL_TARGETS = specan record-demo pool-record-write acq-surface-record \
                 docs-relink docs-drift-check drift-check changelog-check \
                 release-notes-size-check workflow-syntax-check \
                 release-runners-check \
+                bootstrap-tools-check \
                 ci-aggregator-check python-versions-check \
                 jm-pin \
                 issue-link-check bootstrap-cmd-check \
@@ -2645,7 +2646,8 @@ lint: tests-ssot characterization-check validation-report-check changelog-check 
       python-versions-check \
       gates-extra-home-check \
       release-notes-size-check \
-      issue-link-check bootstrap-cmd-check deps-budget-check \
+      issue-link-check bootstrap-cmd-check bootstrap-tools-check \
+      deps-budget-check \
       ci-image-refs-check cargo-floor-check \
       bench-coverage-check kwarg-parity-check doc-sections-check \
       doc-symbols-check retired-words-check state-versions-check \
@@ -5092,6 +5094,13 @@ CHANGELOG_BASE ?= origin/main
 # command against stubbed apt for every case it must tell apart.
 bootstrap-cmd-check: ## bootstrap.toml cmds are reader-safe; clang-rt.apt, nats and bench.apt run against stubs
 	@$(UV) run python scripts/check_bootstrap_cmd.py
+
+# Every [tools.*] source just-runit's `install` fetches must exist (#3869):
+# the root gives one only to install-deps (jm comes from the dev group), and
+# the downstream-jm example's are the pinned jm template's, or named in the
+# script's shrink-only ALLOWED table with their upstream issue.
+bootstrap-tools-check: ## bootstrap.toml [tools.*] sources: root install-deps only, example as the pinned jm writes
+	@$(UV) run python scripts/check_bootstrap_tools.py
 
 issue-link-check: ## A branch changing code must declare Closes #N or No-issue:
 	@ISSUE_BASE=$(CHANGELOG_BASE) ISSUE_CODE_PATHS="$(CHANGELOG_CODE_PATHS)" \

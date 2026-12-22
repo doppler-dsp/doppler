@@ -689,13 +689,14 @@ jobs:
         path: just-runit
 
     # Before anything is installed: what a run here owes to the image and
-    # not to bootstrap.toml. It checks nothing.
+    # not to bootstrap.toml. It checks one thing, gh: release.yml's smoke-c
+    # downloads the published zip with the image's own, on this label.
     - name: What the image brings
       shell: pwsh
       run: |
         Write-Output "PowerShell $($PSVersionTable.PSVersion), $([Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture) on $([Runtime.InteropServices.RuntimeInformation]::OSArchitecture), $env:NUMBER_OF_PROCESSORS CPUs"
         (Get-CimInstance Win32_Processor).Name
-        Get-Command winget, choco, make, uv, git, sh, cmake, ninja, clang-cl, nats-server, docker -All -ErrorAction Ignore |
+        Get-Command winget, choco, make, uv, git, sh, cmake, ninja, clang-cl, nats-server, docker, gh -All -ErrorAction Ignore |
           Format-Table Name, Version, Source -AutoSize | Out-String -Width 200
         $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
         foreach ($c in 'Workload.VCTools', 'Workload.NativeDesktop',
@@ -705,6 +706,9 @@ jobs:
         }
         # The instances of the image itself, to tell them from an installed one.
         "IMAGE_VS=$((& $vswhere -all -products * -property installationPath) -join ';')" >> $env:GITHUB_ENV
+        if (-not (Get-Command gh -CommandType Application -ErrorAction Ignore)) {
+          Write-Output "::error::the image has no gh, which release.yml's smoke-c needs on this label"; exit 1 }
+        gh --version
         exit 0
 
     # install-deps.ps1 does not say whether it found winget or put it there,

@@ -139,6 +139,40 @@ def test_one_release_label_that_differs_is_refused(
     assert "`windows-2025-vs2026`, which ci.yml's" in r.stdout
 
 
+ROWS = [
+    m.span(1)
+    for m in re.finditer(
+        r"\{ (?:tag|plat): win[\w-]*arm64, runner: (windows-11-arm)", RELEASE
+    )
+] + [
+    m.span(1)
+    for m in re.finditer(
+        r"- os: (windows-11-arm)\n +plat: windows-arm64\n", RELEASE
+    )
+]
+
+
+def test_every_arm64_row_of_the_release_is_a_case() -> None:
+    """Every place the label stands is a row, so none goes untried below."""
+    code = "\n".join(x.split("#")[0] for x in RELEASE.splitlines())
+    assert len(ROWS) == code.count("windows-11-arm") > 0
+
+
+@pytest.mark.parametrize("row", range(len(ROWS)))
+def test_an_arm64_row_on_the_x64_label_is_refused(
+    tmp_path: Path, row: int
+) -> None:
+    """Moved alone, it leaves both sets of labels as they were."""
+    start, end = ROWS[row]
+    f = tmp_path / "release.yml"
+    f.write_text(
+        RELEASE[:start] + "windows-2025" + RELEASE[end:], encoding="utf-8"
+    )
+    r = _run(f)
+    assert r.returncode == 1, r.stdout
+    assert "arm64 on `windows-2025`, which is another" in r.stdout
+
+
 def test_a_smoke_label_the_release_dropped_is_refused(tmp_path: Path) -> None:
     f = tmp_path / "release.yml"
     f.write_text(

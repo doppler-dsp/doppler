@@ -486,3 +486,87 @@ def test_a_doc_without_the_jobs_table_is_refused(tmp_path: Path) -> None:
     r = _check_doc(tmp_path, doc)
     assert r.returncode == 1
     assert "ci-jobs:start" in r.stdout
+
+
+_COLLECTS = """
+    jobs:
+      build-a:
+        steps:
+          - uses: actions/upload-artifact@v7
+            with:
+              name: dist-a-${{ matrix.python }}
+      build-b:
+        steps:
+          - uses: actions/upload-artifact@v7
+            with:
+              name: dist-b
+      other:
+        steps:
+          - uses: actions/upload-artifact@v7
+            with:
+              name: digests
+      publish:
+        needs: [build-a, build-b]
+        steps:
+          - uses: actions/download-artifact@v8
+            with:
+              pattern: dist-*
+"""
+
+
+def _collectors(tmp_path: Path, body: str):
+    f = tmp_path / "release.yml"
+    f.write_text(textwrap.dedent(body), encoding="utf-8")
+    return subprocess.run(
+        [sys.executable, str(SCRIPT), "--release", str(f)],
+        capture_output=True,
+        text=True,
+    )
+
+
+def test_a_collector_that_needs_every_uploader_passes(tmp_path: Path) -> None:
+    r = _collectors(tmp_path, _COLLECTS)
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+@pytest.mark.parametrize("dropped", ["build-a", "build-b"])
+def test_a_collector_missing_an_uploader_is_named(
+    tmp_path: Path, dropped: str
+) -> None:
+    """github-release lacked build-windows (#3820)."""
+    kept = {"build-a": "build-b", "build-b": "build-a"}[dropped]
+    r = _collectors(
+        tmp_path,
+        _COLLECTS.replace("[build-a, build-b]", f"[{kept}]"),
+    )
+    assert r.returncode == 1, r.stdout
+    assert f"does not need `{dropped}`" in r.stdout
+
+
+def test_a_release_that_collects_nothing_fails(tmp_path: Path) -> None:
+    """A renamed action or key must not read as nothing to check."""
+    r = _collectors(tmp_path, _COLLECTS.replace("pattern:", "patern:"))
+    assert r.returncode == 1, r.stdout
+    assert "no job collects artifacts by pattern" in r.stdout
+
+
+def test_the_repos_own_release_is_held(tmp_path: Path) -> None:
+    """Dropping build-windows from github-release's needs goes red."""
+    text = (REPO / ".github/workflows/release.yml").read_text(encoding="utf-8")
+    head, tail = text.split("\n  github-release:\n", 1)
+    assert "      - build-windows\n" in tail
+    f = tmp_path / "release.yml"
+    f.write_text(
+        head
+        + "\n  github-release:\n"
+        + tail.replace("      - build-windows\n", "", 1),
+        encoding="utf-8",
+    )
+    for path, code in ((REPO / ".github/workflows/release.yml", 0), (f, 1)):
+        r = subprocess.run(
+            [sys.executable, str(SCRIPT), "--release", str(path)],
+            capture_output=True,
+            text=True,
+        )
+        assert r.returncode == code, r.stdout
+    assert "`github-release` downloads `python-dist-*`" in r.stdout

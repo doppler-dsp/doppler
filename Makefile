@@ -2797,7 +2797,9 @@ release-runners-check: ## Verify release.yml pins its runners, and CI's wheel sm
 # `needs` list is the whole merge gate: a job left out of it can fail on every
 # PR and block nothing. Relaxing the ruleset from four named checks to that one
 # aggregator (2026-09-14) moved the gate into a hand-kept YAML list; this reads it.
-ci-aggregator-check: ## Verify every ci.yml job feeds the required `CI passed` check
+# release.yml's collecting jobs are the same shape: one that downloads artifacts
+# by pattern must need every job that uploads a match.
+ci-aggregator-check: ## Verify every ci.yml job feeds `CI passed`, and release.yml's collectors need every uploader
 	@$(UV) run python scripts/check_ci_aggregator.py
 
 python-versions-check: ## Verify the Python classifiers match requires-python and release.yml's build lists
@@ -5572,15 +5574,18 @@ endif
 WHEEL_TAGS = $(UV) sync -q --group dev --no-install-project && \
              $(UV) run --no-sync python scripts/check_wheel_tags.py
 
-check-wheel-tags: ## WHEELS="dist/*.whl" — refuse a wheel pip would never install
-	@test -n '$(WHEELS)' || { echo "usage: make check-wheel-tags WHEELS=<wheels>"; exit 2; }
-	@$(WHEEL_TAGS) $(WHEELS)
+#
+# With VERSION= the wheels must also be the WHOLE set, by name: every Python
+# and platform of scripts/python_versions.py's wheel_set, and nothing else.
+check-wheel-tags: ## WHEELS="dist/*.whl" [VERSION=x.y.z] — refuse a wheel pip would never install, or a set with one missing
+	@test -n '$(WHEELS)' || { echo "usage: make check-wheel-tags WHEELS=<wheels> [VERSION=<x.y.z>]"; exit 2; }
+	@$(WHEEL_TAGS) $(if $(VERSION),--expect "$(VERSION)") $(WHEELS)
 
-release-wheel-tags: ## VERSION=x.y.z — the same check on the PUBLISHED wheels
+release-wheel-tags: ## VERSION=x.y.z — the same check, whole set included, on the PUBLISHED wheels
 ifndef VERSION
 	@echo "usage: make release-wheel-tags VERSION=<x.y.z>"; exit 1
 endif
-	@$(WHEEL_TAGS) --pypi doppler-dsp $(VERSION) \
+	@$(WHEEL_TAGS) --expect $(VERSION) --pypi doppler-dsp $(VERSION) \
 	    --release doppler-dsp/doppler v$(VERSION)
 
 # The vendor gate. vendor/components.toml is the one declaration of every

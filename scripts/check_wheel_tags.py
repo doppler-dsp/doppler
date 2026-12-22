@@ -27,8 +27,16 @@ tag must name a CPython interpreter, ``cpXY``; from that tag the wheel's OWN
 Python ``(X, Y)`` and platform are taken, and the wheel passes only when at
 least one of its tags is in :func:`packaging.tags.cpython_tags` for that
 version and platform -- i.e. some real CPython ``X.Y`` on that platform would
-install it. The check therefore needs no list of expected names to keep in
-step with the build matrix.
+install it. Judging a name needs no list of expected ones.
+
+Whether one is missing
+----------------------
+``--expect VERSION`` also holds every source to the whole set: one wheel of
+that version for each Python and platform of ``python_versions.wheel_set``,
+which is pyproject.toml's classifiers and the ``WHEEL_PLATFORMS`` table. A
+wheel that is absent, or that no row asks for, is named. Without it a
+platform whose upload was lost publishes as a shorter, clean-looking list.
+The set is this tree's, so an older release is held to today's platforms.
 
 What it does not judge
 ----------------------
@@ -74,6 +82,7 @@ from pathlib import PurePath
 
 from packaging.tags import cpython_tags
 from packaging.utils import InvalidWheelFilename, parse_wheel_filename
+from python_versions import ROOT, tomllib, wheel_set
 
 # `cp3` + minor. The interpreter tag spells the version without a dot, so
 # cp313 is 3.13 and cp39 is 3.9 -- the major is always one digit for CPython 3.
@@ -122,6 +131,46 @@ def judge(name: str) -> tuple[bool, str]:
     )
 
 
+def compare(
+    names: list[str], version: str, want: set[tuple[str, str]]
+) -> list[str]:
+    """Every way ``names`` is not exactly the wheels ``want`` asks for.
+
+    A wheel answers for ``(cpXY, platform)`` when one of its tags is that
+    pair with the matching ABI, so a manylinux wheel's two platform tags are
+    one wheel. A name pip cannot parse answers for nothing.
+
+    Examples
+    --------
+    >>> want = {("cp313", "win_amd64"), ("cp314", "win_amd64")}
+    >>> compare(["d-1.0-cp313-cp313-win_amd64.whl"], "1.0", want)
+    ['missing: cp314 win_amd64']
+    >>> compare(["d-1.0-cp313-cp313-win32.whl"], "1.0", set())
+    ['not in the set: d-1.0-cp313-cp313-win32.whl']
+    """
+    found: dict[tuple[str, str], list[str]] = {}
+    problems = []
+    for name in names:
+        try:
+            _, built, _, tags = parse_wheel_filename(name)
+        except InvalidWheelFilename:
+            built, tags = None, frozenset()
+        keys = {
+            (t.interpreter, t.platform) for t in tags if t.abi == t.interpreter
+        } & want
+        if not keys or str(built) != version:
+            problems.append(f"not in the set: {name}")
+            continue
+        for key in keys:
+            found.setdefault(key, []).append(name)
+    for key in sorted(want - set(found)):
+        problems.append(f"missing: {' '.join(key)}")
+    for key, twice in sorted(found.items()):
+        if len(twice) > 1:
+            problems.append(f"{' '.join(key)} twice: {', '.join(twice)}")
+    return problems
+
+
 def pypi_wheels(dist: str, version: str) -> list[str]:
     """Filenames of the wheels PyPI lists for ``dist==version``."""
     url = f"https://pypi.org/pypi/{dist}/{version}/json"
@@ -167,7 +216,16 @@ def main(argv: list[str] | None = None) -> int:
         metavar=("REPO", "TAG"),
         help="also check a GitHub Release's wheel assets",
     )
+    ap.add_argument(
+        "--expect",
+        metavar="VERSION",
+        help="hold every source to this version's whole set of wheels",
+    )
     args = ap.parse_args(argv)
+    want: set[tuple[str, str]] = set()
+    if args.expect:
+        with (ROOT / "pyproject.toml").open("rb") as fh:
+            want = wheel_set(tomllib.load(fh)["project"])
 
     sources: list[tuple[str, list[str]]] = []
     if args.wheels:
@@ -184,7 +242,7 @@ def main(argv: list[str] | None = None) -> int:
             )
         )
 
-    total = refused = empty = 0
+    total = refused = empty = apart = 0
     for label, names in sources:
         if not names:
             print(f"FAIL {label}: no wheels found -- nothing was checked")
@@ -198,13 +256,20 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 refused += 1
                 print(f"FAIL {name}: {why}")
+        if args.expect:
+            problems = compare(names, args.expect, want)
+            apart += len(problems)
+            for line in problems:
+                print(f"FAIL {label}: {line}")
+            if not problems:
+                print(f"ok   {label}: all {len(want)} expected wheels")
     if not sources:
         print("FAIL no wheels given -- nothing was checked")
         return 1
     print(
         f"{total} wheel(s): {total - refused} installable, {refused} refused"
     )
-    return 1 if refused or empty else 0
+    return 1 if refused or empty or apart else 0
 
 
 if __name__ == "__main__":

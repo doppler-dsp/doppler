@@ -537,7 +537,7 @@ verify-version  ──  tag == pyproject == Cargo == CMakeLists == bootstrap == 
 smoke-wheel      ──  install the cp312 wheel (x86_64, aarch64, win_amd64)   needs build-python, build-windows
     │                 + run deploy/validation/wfm_e2e.py
     │                 (smoke-tests the ARTIFACT, not the source tree)
-wheel-tags       ──  every wheel's name parses as installable by pip         needs the three wheel builds
+wheel-tags       ──  every wheel is there, with a name pip would install     needs the wheel and sdist builds
     │
     ▼
 publish-python   ──  PyPI (OIDC trusted publishing, no token needed)
@@ -656,10 +656,12 @@ Two gates cover it now:
 
 Neither is a substitute for a look at the
 [GitHub Release page](https://github.com/doppler-dsp/doppler/releases): the
-asset check counts tarballs, so confirming that **every** platform wheel (Linux
-x86_64, Linux aarch64, win_amd64, macOS arm64) plus the four C library
-archives (three tarballs and the Windows zip) are present is still worth ten
-seconds of your eyes.
+asset check counts archives and names none, so confirming that the four C
+library archives (three tarballs and the Windows zip) are present is still
+worth ten seconds of your eyes. The wheels need none: `make ship` ends in
+`make release-wheel-tags`, which holds PyPI and the GitHub Release to the whole
+set, by name (`WHEEL_PLATFORMS` in `scripts/python_versions.py`, times
+`pyproject.toml`'s Pythons).
 
 To re-run the published-wheel check by hand — against any released version,
 which is what makes it rehearsable before touching the script.

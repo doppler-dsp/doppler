@@ -11,6 +11,10 @@ A DLL or an executable says its machine in its header, so that is read: the
 offset of the PE header is at byte 0x3C, and two bytes after its signature
 is the machine.
 
+Not read: static libraries. And by the PE format a linked ARM64EC image gives
+x64 as its machine, so one would pass as ``windows-x86_64``; that is not
+measured, and nothing in doppler's build asks for EC.
+
 Usage:  python3 scripts/check_pe_machine.py <prefix> windows-<arch>
         Exit 1 if a .dll or .exe under the prefix is for another machine, is
         no PE file, or if there is none -- a gate with nothing to read has

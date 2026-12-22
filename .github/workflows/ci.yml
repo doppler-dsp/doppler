@@ -862,6 +862,19 @@ jobs:
         $out | Select-Object -Last 60
         exit $rc
 
+    # What release.yml publishes as windows-arm64.zip: the same recipe, which
+    # refuses a binary for another machine, then its consumers built and run.
+    - name: Package the C library and consume the zip
+      shell: pwsh
+      run: |
+        . ./scripts/windows-plain-shell.ps1 -Phase Path
+        make package-c-tarball VERSION=ci
+        if ($LASTEXITCODE -ne 0) { exit 1 }
+        if (-not (Test-Path dist/doppler-ci-windows-arm64.zip)) {
+          Write-Output '::error::no dist/doppler-ci-windows-arm64.zip'; exit 1 }
+        make package-c-smoke VERSION=ci
+        exit $LASTEXITCODE
+
     - name: make pyext and test-python from a plain PowerShell
       if: ${{ !cancelled() }}
       shell: pwsh

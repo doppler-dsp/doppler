@@ -115,9 +115,12 @@ SITES = [m.span(1) for m in LABEL.finditer(RELEASE)]
 
 
 def test_every_windows_label_of_the_release_is_a_case() -> None:
-    """One job's own runs-on and seven matrix rows; the sabotage below is
-    run once for each, so a label the pattern missed would go untried."""
-    assert len(SITES) == 8
+    """The sabotage below is run once for each, so a label that LABEL missed,
+    under another key say, would go untried. A Windows image's name goes on
+    with a digit, which an archive's (windows-arm64) does not."""
+    code = "\n".join(x.split("#")[0] for x in RELEASE.splitlines())
+    assert SITES
+    assert len(SITES) == len(re.findall(r"\bwindows-\d", code))
 
 
 @pytest.mark.parametrize("site", range(len(SITES)))

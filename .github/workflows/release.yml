@@ -504,10 +504,16 @@ jobs:
   # tested. No starter archive: it bundles the downstream project's Python
   # extension, and doppler's extensions are not built on Windows yet.
   build-c-windows:
-    name: Package C library (Windows x86_64)
+    name: Package C library (${{ matrix.plat }})
     needs: verify-version
-    runs-on: windows-2025
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { plat: windows-x86_64, runner: windows-2025, msvc: x64 }
+          - { plat: windows-arm64, runner: windows-11-arm, msvc: arm64 }
     defaults:
       run:
         shell: bash
@@ -517,8 +523,8 @@ jobs:
           # The tag under release: pushed, or named by a dispatch.
           ref: ${{ inputs.tag || github.ref }}
 
-      - name: MSVC developer environment (x64)
-        run: scripts/msvc-env.sh x64
+      - name: MSVC developer environment (${{ matrix.msvc }})
+        run: scripts/msvc-env.sh ${{ matrix.msvc }}
 
       - name: Build + zip the C library
         run: |
@@ -528,8 +534,10 @@ jobs:
       - name: Upload C library (Windows)
         uses: actions/upload-artifact@v7
         with:
-          name: c-dist-windows
-          path: dist/doppler-*-windows-x86_64.zip
+          name: c-dist-${{ matrix.plat }}
+          path: dist/doppler-*-${{ matrix.plat }}.zip
+          # A build for the other machine has another name: no upload, red.
+          if-no-files-found: error
 
   # ------------------------------------------------------------------
   # Publish to PyPI (uses trusted publishing — configure in PyPI)
@@ -1047,6 +1055,10 @@ jobs:
             plat: macos-arm64
           - os: windows-2025
             plat: windows-x86_64
+            msvc: x64
+          - os: windows-11-arm
+            plat: windows-arm64
+            msvc: arm64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     defaults:
@@ -1066,7 +1078,7 @@ jobs:
       # environment exactly as the build did.
       - name: MSVC developer environment (Windows)
         if: runner.os == 'Windows'
-        run: scripts/msvc-env.sh x64
+        run: scripts/msvc-env.sh ${{ matrix.msvc }}
 
       - name: Smoke-test the published archive
         env:

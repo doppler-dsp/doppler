@@ -84,7 +84,8 @@ for why static vendoring was chosen over a system client-library dependency.
 
 ### Windows
 
-Every release also carries `doppler-<version>-windows-x86_64.zip`, built with
+Every release also carries `doppler-<version>-windows-x86_64.zip` and, for
+Windows on Arm, `doppler-<version>-windows-arm64.zip`, both built with
 clang-cl against the MSVC runtime. Your own code must be compiled with
 **clang-cl** as well: doppler's headers use C99 `_Complex`, which MSVC's
 `cl.exe` does not implement, and they stop a `cl.exe` build with an `#error`
@@ -109,6 +110,10 @@ cmake -B build -G Ninja -DCMAKE_C_COMPILER=clang-cl `
 ```
 
 <!-- doc-version:end -->
+
+For Windows on Arm, take the `windows-arm64` zip and use an *ARM64* Developer
+PowerShell. What links against it is an ARM64 program; an x64 one takes the
+x86_64 zip, on either machine.
 
 `find_package(doppler)` works exactly as below; pkg-config is not the Windows
 path. `doppler::doppler` links the DLL — put `$HOME\doppler\bin` on `PATH`,

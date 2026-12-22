@@ -69,8 +69,15 @@ first-sync time, the `first_up_s` of rx.demod.sync.locked:
     linear interpolation over the 100 first_up_s values of both files. T0 = 1.333 s for ALL SNRs, so the scored set is identical across
     the paired rows.
     Provenance of T0 (reviewer request):
-- sha256 dttl5s/2p2/lock_trials_dttl5-2p2.csv = af38bfa81c7fafc60b117ae5926b77a55b07ab0a85653891f2d4263a3f7051cc
-- sha256 dttl5s/2p8/lock_trials_dttl5-2p8.csv = 02149939087d840c6312bc5be2273ce56189bd3d06565404b999488fa3219f66
+- sha256 dttl5s/2p2/lock_trials_dttl5-2p2.csv = 8cb63d638affc2b0d5e91ba8b10b9e3efefc549106820f9d0005ebfd8799ae31
+- sha256 dttl5s/2p8/lock_trials_dttl5-2p8.csv = ebbc61f23faaea1696f3f65659bc2b2aa73889f37cddbcd812b4d8f778dd5d54
+- 2026-12-21 (#3776): the two hashes above are of the tracked copies in
+    `native/validation/lock_trials/data/dttl5s/`, after their `box`, `bin`
+    and `command` columns changed from a hostname and a home path to the
+    machine's type and a repo-relative path. Every other column, `first_up_s`
+    included, is as measured (they were af38bfa8 and 02149939), and
+    `src/doppler/tests/test_dttl5s_t0.py` holds both hashes and re-derives
+    T0 from the files.
 - command: v = first_up_s of rx.demod.sync.locked over both CSVs (100 rows,
     non-empty); p95 by linear interpolation at (n-1)\*0.95 -> 1.167 s; T0 = 4
     frames = 1.333 s. The provisional DTTL sweep (seeds 980000-099, 12-06)

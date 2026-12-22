@@ -35,10 +35,23 @@ set_source_files_properties(${CMAKE_SOURCE_DIR}/vendor/pffft/pffft.c PROPERTIES
 # x86-64. 30 gives back every copy, at its former size, and
 # `make warnings-check` fails when GCC's object lacks one. Clang makes no such
 # copies, with this file or before it.
+#
+# GCC 10 gave the parameter that name; up to GCC 9 it is ipcp-unit-growth, and
+# a name the compiler does not know is an error, not a warning. So each is
+# tried and the first accepted is used. With neither, the file is built
+# without it: this is speed, and must not stop a build.
 if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
-    set_source_files_properties(
-        ${CMAKE_SOURCE_DIR}/vendor/pocketfft/pocketfft_c99.c
-        PROPERTIES COMPILE_OPTIONS "--param=ipa-cp-unit-growth=30")
+    include(CheckCCompilerFlag)
+    foreach(_param ipa-cp-unit-growth ipcp-unit-growth)
+        string(MAKE_C_IDENTIFIER "_doppler_have_${_param}" _have)
+        check_c_compiler_flag("--param=${_param}=30" ${_have})
+        if(${_have})
+            set_source_files_properties(
+                ${CMAKE_SOURCE_DIR}/vendor/pocketfft/pocketfft_c99.c
+                PROPERTIES COMPILE_OPTIONS "--param=${_param}=30")
+            break()
+        endif()
+    endforeach()
 endif()
 # execute_many multiplies its weights as it gathers, in fft_wgather.c,
 # through the product dp_cmul_cf32 / _cf64 use (native/src/arith/

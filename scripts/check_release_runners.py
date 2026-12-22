@@ -21,7 +21,8 @@ the release's own Windows label, so a pull request, and not the release, finds
 out that the label is gone or that its image cannot build. That holds only
 while the two agree, so release.yml must name ONE Windows label and that job
 must run on it. A label counts where a job runs on it: in ``runs-on``, or in
-the matrix key ``runs-on`` reads.
+the matrix key ``runs-on`` reads. A Windows label also decides which wheel
+is built on it, so each needs its row in ``python_versions.RUNNER_PLATFORMS``.
 
 Usage
 -----
@@ -39,6 +40,7 @@ import re
 import sys
 
 import yaml
+from python_versions import RUNNER_PLATFORMS
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 RELEASE = ROOT / ".github" / "workflows" / "release.yml"
@@ -102,24 +104,32 @@ def check_same_windows(
         for at_label in windows_labels(job, f"/jobs/{name}")
     ]
     labels = {label for _, label in used}
+    unknown = [
+        f"{release.name}: {at}: `{label}` has no platform in "
+        "scripts/python_versions.py's RUNNER_PLATFORMS"
+        for at, label in used
+        if label not in RUNNER_PLATFORMS
+    ]
     if len(labels) != 1:
         return [
             f"{release.name} must run on one Windows label, and names "
             f"{len(labels)}",
             *(f"  {at}: `{label}`" for at, label in used),
+            *unknown,
         ], ""
     (label,) = labels
     smoke = yaml.safe_load(ci.read_text(encoding="utf-8"))["jobs"].get(SMOKE)
     if smoke is None:
-        return [f"{ci.name} has no `{SMOKE}` job"], label
+        return [*unknown, f"{ci.name} has no `{SMOKE}` job"], label
     on = [name for _, name in windows_labels(smoke, f"/jobs/{SMOKE}")]
     if on != [label]:
         return [
+            *unknown,
             f"{ci.name}: /jobs/{SMOKE}/runs-on: "
             f"{', '.join(f'`{o}`' for o in on) or 'no Windows label'}, and "
-            f"{release.name} runs on `{label}`"
+            f"{release.name} runs on `{label}`",
         ], label
-    return [], label
+    return unknown, label
 
 
 def main(argv: list[str]) -> int:

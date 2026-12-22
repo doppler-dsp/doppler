@@ -125,6 +125,15 @@ WHEEL_PLATFORMS: dict[str, str | None] = {
 }
 
 
+#: The platform a wheel built on a GitHub runner label is for, where the label
+#: is what decides it: a Windows wheel is built for the machine it is built
+#: on. A manylinux wheel's platform is its image's and a macOS one's is in the
+#: job's env (``check_wheel_tags.py --builds`` reads all three).
+RUNNER_PLATFORMS: dict[str, str] = {
+    "windows-2025": "win_amd64",
+}
+
+
 def _version(text: str) -> tuple[int, ...]:
     """Parse ``"3.10"`` into ``(3, 10)``, so versions sort numerically."""
     return tuple(int(p) for p in text.split("."))

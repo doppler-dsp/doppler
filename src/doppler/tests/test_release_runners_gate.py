@@ -135,6 +135,19 @@ def test_one_release_label_that_differs_is_refused(
     assert "one Windows label, and names 2" in r.stdout
 
 
+def test_a_windows_label_with_no_platform_is_refused(tmp_path: Path) -> None:
+    """The label decides the wheel's platform, so the table must know it."""
+    release, ci = tmp_path / "release.yml", tmp_path / "ci.yml"
+    text = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
+    for f, body in ((release, RELEASE), (ci, text)):
+        f.write_text(
+            body.replace("windows-2025", "windows-2031"), encoding="utf-8"
+        )
+    r = _run(release, "--ci", ci)
+    assert r.returncode == 1, r.stdout
+    assert "`windows-2031` has no platform in" in r.stdout
+
+
 @pytest.mark.parametrize(
     ("runs_on", "says"),
     [

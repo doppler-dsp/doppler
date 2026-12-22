@@ -88,7 +88,9 @@ jobs:
       # checks this job used to open-code with three grep/sed blocks. On a
       # mismatch: `make bump-version VERSION=<tag>`.
       - name: Verify every manifest matches the tag
-        run: make version-check VERSION="${{ steps.get.outputs.version }}"
+        env:
+          VERSION: ${{ steps.get.outputs.version }}
+        run: make version-check VERSION="$VERSION"
 
   # ------------------------------------------------------------------
   # Belt-and-suspenders test gate.
@@ -607,9 +609,9 @@ jobs:
       # VERSION makes it the whole set too: a wheel for every Python and
       # platform (scripts/python_versions.py's wheel_set), and no other.
       - name: Hold the wheels to cpython_tags() and to the release's set
-        run: >-
-          make check-wheel-tags WHEELS="$(echo dist/*.whl)"
-          VERSION="${{ needs.verify-version.outputs.version }}"
+        env:
+          VERSION: ${{ needs.verify-version.outputs.version }}
+        run: make check-wheel-tags WHEELS="$(echo dist/*.whl)" VERSION="$VERSION"
 
   # Every wheel the release builds, and the sdist, must carry the license
   # files their metadata names (scripts/check_artifact_licenses.py). A platform

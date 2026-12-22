@@ -41,6 +41,8 @@
 #                        needing a scratch repository)
 #
 # Env: ISSUE_BASE          base ref to compare against  (default origin/main)
+#      ISSUE_BASE_NAME     the variable a user sets it by, for the
+#                          messages (make: CHANGELOG_BASE)
 #      ISSUE_CODE_PATHS    space-separated code roots   (default from Makefile)
 set -eu
 
@@ -60,7 +62,8 @@ else
     # The range this branch is judged on, named on stderr; refused when
     # the branch's reflog proves $BASE is older than its base (#3912).
     base=$("${PY3:-python3}" "$(dirname "$0")/_gitbase.py" branch-base \
-        --gate issue-link-check --var ISSUE_BASE "$BASE") || exit 1
+        --gate issue-link-check --var "${ISSUE_BASE_NAME:-ISSUE_BASE}" \
+        "$BASE") || exit 1
     # The branch's commits must be its OWN before any of their declarations
     # count. `git commit --amend` after a commit that a hook blocked rewrites
     # whatever HEAD was, and on a fresh branch that is the base's tip: the

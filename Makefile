@@ -5141,7 +5141,8 @@ bootstrap-tools-check: ## bootstrap.toml [tools.*] sources: root install-deps on
 	@$(UV) run python scripts/check_bootstrap_tools.py
 
 issue-link-check: ## A branch changing code must declare Closes #N or No-issue:
-	@PY3="$(PY3)" ISSUE_BASE=$(CHANGELOG_BASE) ISSUE_CODE_PATHS="$(CHANGELOG_CODE_PATHS)" \
+	@PY3="$(PY3)" ISSUE_BASE=$(CHANGELOG_BASE) ISSUE_BASE_NAME=CHANGELOG_BASE \
+	    ISSUE_CODE_PATHS="$(CHANGELOG_CODE_PATHS)" \
 	    ./scripts/issue-link-check.sh
 
 # `changelog-check` asks TWO questions, folded into one target rather than

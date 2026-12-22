@@ -573,9 +573,11 @@ UV         = uv
 # `nats-down` runs `if: always()`, after a job that may have failed for any
 # reason at all, including a broken environment.
 NATS_STREAMS = $(PY3) scripts/nats_streams.py
-# Every suite that can reach a broker runs under this: a PASSING run that
-# leaves a DP_WORK_* work queue it did not find fails, naming it (#3908).
-# With no broker it runs the suite and says the queues were not checked.
+# The test suites run under this (test, test-fast, test-python, test-stubs and
+# the three sanitizer suites; not yet the examples, #3931, or coverage): a
+# PASSING run that leaves a DP_WORK_* work queue it did not find fails,
+# naming it (#3908). With no broker it says the queues were not checked,
+# which fails too where NATS_STREAMS_REQUIRE=1 (CI's steps with a broker).
 NATS_LEAK    = $(NATS_STREAMS) --around --
 DEV_RUN    = $(UV) run --group dev
 RUFF       = $(DEV_RUN) ruff
@@ -6300,7 +6302,7 @@ check-isotime-parity: build ## Check dp_isotime.h against just-runit
 # itself says is wrong. An example that warns ON PURPOSE catches the warning
 # in the example, where the reader can see it.
 test-stubs: ## Doctest every generated .pyi stub
-	$(UV) run python -m pytest --doctest-glob='*.pyi' -q -W error::UserWarning \
+	$(NATS_LEAK) $(UV) run python -m pytest --doctest-glob='*.pyi' -q -W error::UserWarning \
 	    $$(find $(PYEXT_DIR) -name '*.pyi')
 
 # 79-col gate for the generated .pyi stubs. They are jm-owned and excluded from

@@ -23,9 +23,14 @@ seen to trip is decoration.
 
 from __future__ import annotations
 
+import contextlib
 import json
+import os
+import socket
 import subprocess
 import sys
+import threading
+import time
 import uuid
 
 import pytest
@@ -42,11 +47,14 @@ requires_nats = pytest.mark.skipif(
 )
 
 
-def _run(*args: str) -> subprocess.CompletedProcess[str]:
+def _run(
+    *args: str, env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, str(SCRIPT), *args],
         capture_output=True,
         text=True,
+        env=None if env is None else {**os.environ, **env},
     )
 
 
@@ -290,3 +298,163 @@ def test_a_queue_already_there_is_not_the_runs() -> None:
         assert "1 there before it, 1 after" in r.stdout
     finally:
         delete_work_queue(ep)
+
+
+# --------------------------------------------------------------------------
+# The gate's own trouble never decides the run (#3908 review).
+# --------------------------------------------------------------------------
+
+
+class _SilentBroker:
+    """A port that accepts and never answers: what nats-server without
+    JetStream, or anything else holding the port, looks like to the gate."""
+
+    def __init__(self) -> None:
+        self.sock = socket.create_server(("127.0.0.1", 0))
+        self.port = self.sock.getsockname()[1]
+        self.held: list[socket.socket] = []
+        self.thread = threading.Thread(target=self._accept, daemon=True)
+        self.thread.start()
+
+    def _accept(self) -> None:
+        with contextlib.suppress(OSError):
+            while True:
+                conn, _ = self.sock.accept()
+                self.held.append(conn)  # held open, never written to
+
+    def close(self) -> None:
+        for c in self.held:
+            c.close()
+        self.sock.close()
+
+
+@pytest.mark.parametrize("code", [0, 3])
+def test_a_broker_that_never_answers_is_not_checked_and_never_hides_the_run(
+    code: int,
+) -> None:
+    """Was: a NatsError-only catch, so the socket timeout was a traceback
+    after 32 s and the suite never ran (or, after it, replaced its code).
+    Now the wait is bounded, the command runs, and its code is returned."""
+    broker = _SilentBroker()
+    try:
+        start = time.monotonic()
+        r = _run(
+            "--around",
+            "--port",
+            str(broker.port),
+            "--",
+            sys.executable,
+            "-c",
+            f"print('the suite ran'); raise SystemExit({code})",
+        )
+        took = time.monotonic() - start
+    finally:
+        broker.close()
+    assert r.returncode == code, r.stdout + r.stderr
+    assert "the suite ran" in r.stdout
+    assert "were not checked" in r.stdout
+    assert "Traceback" not in r.stderr
+    assert took < 15, took
+
+
+@pytest.mark.parametrize("code, want", [(0, 1), (3, 3)])
+def test_not_checked_fails_where_a_broker_is_required(
+    code: int, want: int
+) -> None:
+    """NATS_STREAMS_REQUIRE=1 (CI's jobs that start a broker): a passing
+    run that could not be checked is red; a failing one keeps its code."""
+    r = _run(
+        "--around",
+        "--port",
+        "9",
+        "--",
+        sys.executable,
+        "-c",
+        f"raise SystemExit({code})",
+        env={"NATS_STREAMS_REQUIRE": "1"},
+    )
+    assert r.returncode == want, r.stdout + r.stderr
+    assert "were not checked" in r.stdout
+    if want == 1:
+        assert "NATS_STREAMS_REQUIRE=1" in r.stdout
+
+
+def test_a_missing_command_is_reported_not_a_traceback() -> None:
+    r = _run("--around", "--port", "9", "--", "no-such-command-3908")
+    assert r.returncode == 127, r.stdout + r.stderr
+    assert "cannot run 'no-such-command-3908'" in r.stderr
+    assert "Traceback" not in r.stderr
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX signals")
+def test_a_signal_death_reads_as_a_shell_reports_it() -> None:
+    """128 + the signal, as bare ctest under make showed it (SIGKILL: 137),
+    never a negative code that the exit status would wrap."""
+    r = _run(
+        "--around",
+        "--port",
+        "9",
+        "--",
+        sys.executable,
+        "-c",
+        "import os, signal; os.kill(os.getpid(), signal.SIGKILL)",
+    )
+    assert r.returncode == 137, r.stdout + r.stderr
+
+
+@requires_nats
+def test_a_neighbors_queue_deleted_while_the_gate_waits_is_not_counted() -> (
+    None
+):
+    """Two runs on one broker: the other run's queue, deleted by its own
+    finalizer a moment after this run ends, is not this run's leak."""
+    from doppler.tests._nats import delete_work_queue
+
+    tag = f"dp-around-{uuid.uuid4().hex[:10]}"
+    scope = f"DP_WORK_{tag}"
+    ep = f"nats://127.0.0.1:4222/{tag}"
+    later = (
+        "import time; time.sleep(2)\n"
+        "from doppler.tests._nats import delete_work_queue\n"
+        f"delete_work_queue({ep!r})\n"
+    )
+    neighbor = (
+        _make_queue(tag, keep=True)
+        + "import subprocess, sys\n"
+        + f"subprocess.Popen([sys.executable, '-c', {later!r}])\n"
+    )
+    try:
+        r = _run(
+            "--around",
+            "--prefix",
+            scope,
+            "--",
+            sys.executable,
+            "-c",
+            neighbor,
+        )
+        assert r.returncode == 0, r.stdout + r.stderr
+    finally:
+        delete_work_queue(ep)
+
+
+@requires_nats
+def test_a_failure_says_another_run_can_be_the_cause() -> None:
+    from doppler.tests._nats import delete_work_queue
+
+    tag = f"dp-around-{uuid.uuid4().hex[:10]}"
+    scope = f"DP_WORK_{tag}"
+    try:
+        r = _run(
+            "--around",
+            "--prefix",
+            scope,
+            "--",
+            sys.executable,
+            "-c",
+            _make_queue(tag, keep=True),
+        )
+        assert r.returncode == 1, r.stdout + r.stderr
+        assert "Another run against this broker" in r.stdout
+    finally:
+        delete_work_queue(f"nats://127.0.0.1:4222/{tag}")

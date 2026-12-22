@@ -8,6 +8,7 @@ from __future__ import annotations
 import atexit
 import os
 import pathlib
+import re
 import shutil
 import socket
 import subprocess
@@ -41,7 +42,6 @@ def _load_bench_rows_plugin():
 
 _bench_rows = _load_bench_rows_plugin()
 pytest_addoption = _bench_rows.pytest_addoption
-pytest_runtest_teardown = _bench_rows.pytest_runtest_teardown
 pytest_runtest_logreport = _bench_rows.pytest_runtest_logreport
 pytest_sessionfinish = _bench_rows.pytest_sessionfinish
 
@@ -164,6 +164,53 @@ def _stop_nats():
 
 def pytest_unconfigure(config):
     _stop_nats()
+
+
+#: A ``Push`` in a doctest: the one constructor that makes a work queue.
+_PUSH_ENDPOINT = re.compile(r"Push\(\s*[\"'](nats://[^\"']+)[\"']")
+
+
+def _load_nats_helpers():
+    """src/doppler/tests/_nats.py, by PATH, as the bench plugin is loaded
+    above and for the same reasons: never as ``doppler.tests._nats``."""
+    import importlib.util
+
+    path = (
+        pathlib.Path(__file__).parent
+        / "src"
+        / "doppler"
+        / "tests"
+        / "_nats.py"
+    )
+    spec = importlib.util.spec_from_file_location("_nats_helpers", path)
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _end_doctest_work_queues(item) -> None:
+    """A ``.pyi`` doctest that makes a work queue does not leave it (#3908).
+
+    A doctest has no ``request`` to hang ``owns_work_queue`` on, so its
+    queues are read from its own source -- every ``Push("nats://...")`` --
+    and deleted here, after it ran, whether it passed or failed, by the same
+    ``delete_work_queue`` the tests use.
+    """
+    dtest = getattr(item, "dtest", None)
+    if dtest is None or not str(item.fspath).endswith(".pyi"):
+        return
+    source = "".join(ex.source for ex in dtest.examples)
+    endpoints = sorted(set(_PUSH_ENDPOINT.findall(source)))
+    if endpoints and _nats_available():
+        helpers = _load_nats_helpers()
+        for endpoint in endpoints:
+            helpers.delete_work_queue(endpoint)
+
+
+def pytest_runtest_teardown(item, nextitem):
+    _bench_rows.pytest_runtest_teardown(item, nextitem)
+    _end_doctest_work_queues(item)
 
 
 def pytest_collection_modifyitems(config, items):

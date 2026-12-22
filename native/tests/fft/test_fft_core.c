@@ -1406,6 +1406,10 @@ THR_SAME (cf64, double _Complex)
  * sequences one at a time go from in to out and leave it alone.  So each
  * engine's buffer is marked, the batch is run, and a mark still there is a
  * worker without the lanes.  A first batch has to have made the buffers.
+ * An engine with no buffer at all never gathered, so it ran one at a time:
+ * it is counted as such and never written through (#3904), so a library
+ * that sends a worker down the scalar path fails here by name, not by a
+ * crash.
  *
  * That a contiguous sequence alone does not use the buffer is how fft_core.c
  * is written, not something fft_core.h promises; if it changes, the controls
@@ -1421,12 +1425,16 @@ thr_engine (dp_fft_state_t *f, int t)
                                        size_t count, T *out)                  \
   {                                                                           \
     for (int t = 0; t < f->threads; t++)                                      \
-      ((REAL *)thr_engine (f, t)->many_in)[0] = (MARK);                       \
+      if (thr_engine (f, t)->many_in)                                         \
+        ((REAL *)thr_engine (f, t)->many_in)[0] = (MARK);                     \
     DP_CHECK (thr_call_##SUF (f, x, count, 2, NULL, out) == count * f->n);    \
     DP_CHECK_MSG (f->last_shares == (size_t)f->threads, "every worker ran");  \
     int scalar = 0;                                                           \
     for (int t = 0; t < f->threads; t++)                                      \
-      scalar += ((REAL *)thr_engine (f, t)->many_in)[0] == (MARK);            \
+      {                                                                       \
+        const REAL *in = (const REAL *)thr_engine (f, t)->many_in;            \
+        scalar += in == NULL || in[0] == (MARK);                              \
+      }                                                                       \
     return scalar;                                                            \
   }
 THR_SCALAR (cf32, float _Complex, float, 0x1p100f)
@@ -1436,7 +1444,8 @@ THR_SCALAR (cf64, double _Complex, double, 0x1p1000)
  * multiple of four in it.  The group is still in the worker's buffer, bin 0
  * first (four real parts, then four imaginary), and is looked up in out.  A
  * share runs its groups from its first sequence, so a share that starts
- * inside a group is counted here, whatever the bytes it gives. */
+ * inside a group is counted here, whatever the bytes it gives.  A worker with
+ * no buffer holds no group, so it is counted too, without a read (#3904). */
 static int
 thr_groups_off (dp_fft_state_t *f, size_t count, const float _Complex *out)
 {
@@ -1445,6 +1454,11 @@ thr_groups_off (dp_fft_state_t *f, size_t count, const float _Complex *out)
     {
       const float *l     = (const float *)thr_engine (f, t)->many_in;
       int          found = 0;
+      if (l == NULL)
+        {
+          off++;
+          continue;
+        }
       for (size_t k = 0; k + 4 <= count; k += 4)
         {
           int same = 1;

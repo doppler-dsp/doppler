@@ -127,9 +127,11 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _gitbase import (
     BaseUnreadableError,
     added_since_base,
+    gate_lines,
     in_git_repo,
     resolve_base,
 )
@@ -542,7 +544,7 @@ def land_gates(root: Path, base: str) -> tuple[dict[str, Item], bool]:
     out: dict[str, Item] = {}
     rc, text = _run(["sh", str(ISSUE_LINK)], root, ISSUE_BASE=base)
     own = "is a base commit" not in text
-    said = [s for s in text.splitlines() if "issue-link-check:" in s]
+    said = gate_lines(text, "issue-link-check")
     line = said[0] if said else "issue-link-check.sh: no verdict line"
     out["issue-link"] = Item(
         "issue-link", PRESENT if rc == 0 else MISSING, line.strip()
@@ -553,7 +555,7 @@ def land_gates(root: Path, base: str) -> tuple[dict[str, Item], bool]:
             ["make", "-s", "--no-print-directory", *asks],
             root,
         )
-        said = [s for s in text.splitlines() if "changelog-check:" in s]
+        said = gate_lines(text, "changelog-check")
         line = said[-1] if said else "make changelog-check: no verdict line"
         out["changelog"] = Item(
             "changelog", PRESENT if rc == 0 else MISSING, line.strip()

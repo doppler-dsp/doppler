@@ -38,13 +38,39 @@ Lint is offline, so it cannot fetch to find out. :func:`branch_base` does two
 things instead. It says what it measured from -- the ref, its commit and
 date, and how many commits that makes the branch's -- so a one-commit branch
 reported as nine is visible. And where the branch's own reflog PROVES the
-base is old, it refuses: the reflog records the commit the branch was
-created on (``branch: Created from ...``) or last rebased onto (``rebase
-(finish): ... onto <sha>``), and when that commit is newer than the merge
-base, the commits between them are not this branch's. A branch fetched from
-a bundle, or a detached CI checkout, has no such record; there the count is
-the only signal. ``python3 scripts/_gitbase.py branch-base`` is the same
-answer for a shell gate.
+base is old, it refuses. Proof is narrow on purpose: the reflog must record
+that the branch was put on THE REF ITSELF -- ``branch: Created from
+origin/main``, ``branch: Reset to origin/main`` (``checkout -B``), or a
+rebase whose start checked out ``origin/main`` -- at a commit newer than
+the merge base and older than HEAD. Then the commits between are main's,
+not the branch's. A branch put on anything else (``switch pub``, ``switch
+-c`` from HEAD or another branch, ``rebase -i HEAD~3``, ``pull --rebase``)
+records a commit that may be its own, so it gets a note, never a refusal.
+A branch fetched from a bundle, or a detached CI checkout, has no record;
+there the count is the only signal. ``python3 scripts/_gitbase.py
+branch-base`` is the same answer for a shell gate.
+
+One rule decides: REFUSED only where the record names the ref compared
+against (``origin/main``, or ``refs/remotes/origin/main``), at a commit
+newer than the merge base and not HEAD itself.
+
+=========================================  ==============================
+How the branch got where it is             What the gate does
+=========================================  ==============================
+``switch -c f origin/main``                refused when the ref is older
+``checkout -B f origin/main``              refused when the ref is older
+``rebase origin/main``, ``--onto ...``     refused when the ref is older
+``switch pub`` / ``worktree add d pub``    note only (put on its own commit)
+``switch -c f`` from HEAD or a branch      note only (a stack is a note)
+``rebase -i HEAD~N``                       note only (onto its own commit)
+``pull --rebase``                          note only (records a bare SHA)
+rebase onto main under another name        note only
+``reset --hard``, ``merge``, ff, on main   count only (no record)
+bundle fetch, detached / CI checkout       count only (no record)
+=========================================  ==============================
+
+"Note" prints what the record says and how to set the base; "count" is
+the ``measured from ...`` line alone. Every gate prints that line.
 
 >>> in_git_repo(__import__("pathlib").Path("/"))
 False
@@ -209,17 +235,21 @@ def added_since_base(
     return [e for e in entries if e not in before]
 
 
-class StaleBaseError(Exception):
-    """The ref is older than the commit this branch was put on.
+#: What a gate measures from when nobody sets the base.
+DEFAULT_REF = "origin/main"
 
-    Raised, not returned, so no gate can judge main's commits as the
-    branch's by reading past it.
-    """
-
-
-#: A reflog subject that records where the branch was put: a finished
-#: rebase (plain, ``-i`` or ``pull --rebase``) names the commit it went onto.
+#: The branch's reflog subjects that say where it was put. A creation or a
+#: ``checkout -B`` names what it was put on; a finished rebase (plain,
+#: ``-i``, ``pull --rebase``) names only a SHA, and the name is on HEAD's
+#: matching ``(start): checkout <name>`` entry, whose commit is that SHA.
+_PLACED = re.compile(r"^branch: (Created from|Reset to) (\S+)$")
 _ONTO = re.compile(r"\(finish\): \S+ onto ([0-9a-f]{40})$")
+_START = re.compile(r"\(start\): checkout (\S+)$")
+
+#: The line every gate prints through :meth:`BranchBase.describe`, and the
+#: note: a reader of a gate's output skips these to find its verdict.
+MEASURED = "measured from "
+NOTE = "note: "
 
 
 def _git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -232,28 +262,61 @@ def _ancestor(root: Path, a: str, b: str) -> bool:
     return _git(root, "merge-base", "--is-ancestor", a, b).returncode == 0
 
 
-def declared_base(root: Path) -> str | None:
-    """The commit the checked-out branch was last created on or rebased onto.
+def _reflog(root: Path, ref: str) -> list[tuple[str, str]]:
+    out = _git(root, "reflog", "show", "--format=%H%x09%gs", ref).stdout
+    pairs = (line.partition("\t") for line in out.splitlines())
+    return [(sha, subject) for sha, _, subject in pairs]
 
-    Read from the branch's own reflog, newest entry first; a rebase
-    supersedes the creation it follows. None on a detached HEAD (a CI merge
-    checkout) or a branch whose reflog records neither, such as one fetched
-    from a bundle.
+
+@dataclass(frozen=True)
+class Placement:
+    """Where the checked-out branch's reflog says it was last put."""
+
+    #: The commit it was put on.
+    sha: str
+    #: The name it was put on by, as recorded: ``origin/main``, ``HEAD``, a
+    #: branch, or a SHA when only a SHA was recorded (``pull --rebase``).
+    name: str
+    #: ``created from``, ``reset to`` or ``rebased onto``.
+    how: str
+
+    def names(self, ref: str) -> bool:
+        """Whether the record names ``ref`` itself, in any of its spellings."""
+        return self.name in {ref, f"remotes/{ref}", f"refs/remotes/{ref}"}
+
+
+def placement(root: Path) -> Placement | None:
+    """Where the checked-out branch was last created, reset or rebased.
+
+    Newest reflog entry first, so a rebase supersedes the creation it
+    follows. None on a detached HEAD (a CI merge checkout) or a branch whose
+    reflog records none of these, such as one fetched from a bundle.
     """
     name = _git(root, "symbolic-ref", "--quiet", "HEAD")
     if name.returncode != 0:
         return None
-    log = _git(
-        root, "reflog", "show", "--format=%H%x09%gs", name.stdout.strip()
-    )
-    for line in log.stdout.splitlines():
-        sha, _, subject = line.partition("\t")
+    for sha, subject in _reflog(root, name.stdout.strip()):
         m = _ONTO.search(subject)
         if m:
-            return m[1]
-        if subject.startswith("branch: Created from "):
-            return sha
+            onto = m[1]
+            started = (
+                s[1]
+                for h, subj in _reflog(root, "HEAD")
+                if h == onto and (s := _START.search(subj))
+            )
+            return Placement(onto, next(started, onto), "rebased onto")
+        p = _PLACED.match(subject)
+        if p:
+            return Placement(sha, p[2], p[1].lower())
     return None
+
+
+class StaleBaseError(Exception):
+    """The ref is older than the commit this branch was put on.
+
+    Raised, not returned, so no gate can judge main's commits as the
+    branch's by reading past it.
+    """
 
 
 @dataclass(frozen=True)
@@ -268,11 +331,20 @@ class BranchBase:
     base: str
     #: How many commits that range holds.
     commits: int
+    #: How the user set the base, when it is not :data:`DEFAULT_REF`.
+    set_by: str | None = None
+    #: What the reflog says that does not prove the ref old, if anything.
+    note: str | None = None
 
     def describe(self) -> str:
         """One line naming the base, for a gate to print."""
+        by = (
+            f" (set by {self.set_by}, not {DEFAULT_REF})"
+            if self.set_by
+            else ""
+        )
         return (
-            f"measured from {self.ref} = {self.tip[:9]} ({self.date}), "
+            f"{MEASURED}{self.ref} = {self.tip[:9]} ({self.date}){by}, "
             f"{self.commits} commit(s) on this branch"
         )
 
@@ -294,8 +366,9 @@ def branch_base(root: Path, ref: str, var: str = "the base") -> BranchBase:
     BaseUnreadableError
         No merge base with ``ref``: fetch it.
     StaleBaseError
-        The branch's reflog shows it was put on a commit newer than the
-        merge base, so ``base..HEAD`` holds commits that are not its own.
+        The branch's reflog shows it was put on ``ref`` itself, at a commit
+        newer than the merge base and older than HEAD, so ``base..HEAD``
+        holds commits that are main's, not the branch's.
     """
     mb = _git(root, "merge-base", "HEAD", ref)
     if mb.returncode != 0 or not mb.stdout.strip():
@@ -303,23 +376,49 @@ def branch_base(root: Path, ref: str, var: str = "the base") -> BranchBase:
     base = mb.stdout.strip()
     tip = _git(root, "rev-parse", f"{ref}^{{commit}}").stdout.strip()
     date = _git(root, "log", "-1", "--format=%cs", tip).stdout.strip()
-    put_on = declared_base(root)
+    head = _git(root, "rev-parse", "HEAD").stdout.strip()
+    put = placement(root)
+    note = None
     if (
-        put_on
-        and put_on != base
-        and _ancestor(root, base, put_on)
-        and _ancestor(root, put_on, "HEAD")
+        put
+        and put.sha not in (base, head)
+        and _ancestor(root, base, put.sha)
+        and _ancestor(root, put.sha, head)
     ):
-        extra = _git(root, "rev-list", "--count", f"{base}..{put_on}")
-        when = _git(root, "log", "-1", "--format=%cs", put_on).stdout.strip()
-        raise StaleBaseError(
-            f"{ref} = {tip[:9]} ({date}) is behind the commit this branch "
-            f"was created on or rebased onto, {put_on[:9]} ({when}): the "
-            f"{extra.stdout.strip()} commit(s) between them would be judged "
-            f"as this branch's. Fetch, or set {var}={put_on[:12]}."
+        extra = _git(root, "rev-list", "--count", f"{base}..{put.sha}")
+        n_extra = extra.stdout.strip()
+        if put.names(ref):
+            when = _git(root, "log", "-1", "--format=%cs", put.sha)
+            raise StaleBaseError(
+                f"{ref} = {tip[:9]} ({date}) is behind {put.sha[:9]} "
+                f"({when.stdout.strip()}), where this branch was {put.how} "
+                f"{put.name}: the {n_extra} commit(s) between them would be "
+                f"judged as this branch's. Fetch, or set "
+                f"{var}={put.sha[:12]}."
+            )
+        note = (
+            f"{NOTE}this branch was {put.how} {put.name} = {put.sha[:9]}, "
+            f"{n_extra} commit(s) past the merge base; if they are not "
+            f"this branch's, fetch or set {var}={put.sha[:12]}"
         )
     n = _git(root, "rev-list", "--count", f"{base}..HEAD").stdout.strip()
-    return BranchBase(ref, tip, date, base, int(n or 0))
+    set_by = var if ref != DEFAULT_REF else None
+    return BranchBase(ref, tip, date, base, int(n or 0), set_by, note)
+
+
+def gate_lines(text: str, gate: str) -> list[str]:
+    """A gate's own lines in ``text``, without the base lines it printed.
+
+    :meth:`BranchBase.describe` and the note are evidence of WHAT was
+    measured; a reader after the verdict (check_spine) skips them.
+    """
+    mine = f"{gate}: "
+    return [
+        line
+        for line in text.splitlines()
+        if mine in line
+        and not line.split(mine, 1)[1].startswith((MEASURED, NOTE))
+    ]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -349,6 +448,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{a.gate}: FAIL -- {e}", file=sys.stderr)
         return 2
     print(f"{a.gate}: {found.describe()}", file=sys.stderr)
+    if found.note:
+        print(f"{a.gate}: {found.note}", file=sys.stderr)
     print(found.base)
     return 0
 

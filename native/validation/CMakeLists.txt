@@ -1197,3 +1197,21 @@ target_compile_definitions(validate_dft_matrix_certify
                            PRIVATE DP_BUILD_NATIVE=$<BOOL:${DOPPLER_NATIVE}>)
 add_test(NAME validate_dft_matrix_certify
          COMMAND validate_dft_matrix_certify --check --emit)
+
+# threads_two_pass times a call of two FFT batches with threads on both, on
+# the first alone and on neither: the worked example of docs/guide/threads.md
+# (#3812). CTest runs --check: the bytes and the shares, no timing.
+# The guide's records name the source by its hash, so ANY edit to it, a
+# comment included, needs all four machines recorded again
+# (docs/guide/threads-measurements/record.py).
+# native/tests for dp_test.h, native/benchmarks for jm_bench.h's clock.
+add_executable(validate_threads_two_pass
+               ${CMAKE_CURRENT_SOURCE_DIR}/threads_two_pass.c)
+target_include_directories(validate_threads_two_pass
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/tests
+                                   ${CMAKE_SOURCE_DIR}/native/benchmarks)
+target_link_libraries(validate_threads_two_pass PRIVATE doppler_lib_static ${DP_MATH_LIBRARY} Threads::Threads)
+dp_gnu_compile_options(validate_threads_two_pass PRIVATE -O3)
+add_test(NAME validate_threads_two_pass
+         COMMAND validate_threads_two_pass --check)

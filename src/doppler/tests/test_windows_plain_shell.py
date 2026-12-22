@@ -14,6 +14,9 @@ other way, the phase changes a scope of its own and the step keeps the
 runner's PATH. What each guard looks at is
 replaced by a function of the same name in the step, which PowerShell finds
 before the real command, so the test needs PowerShell 7 and not Windows.
+
+Two more rules on the Windows jobs are held here, since they read the same
+workflows: ``MSVC_ARCH`` is set per job, and just-runit is one commit.
 """
 
 from __future__ import annotations
@@ -196,3 +199,31 @@ def test_no_workflow_sets_msvc_arch_for_all_its_jobs() -> None:
         )
     ]
     assert not wide, f"set MSVC_ARCH in the job's env, not in {wide}'s"
+
+
+def just_runit_refs(text: str) -> list[str]:
+    """The ref of every checkout of just-runit in a workflow, "" for none.
+
+    The isotime parity steps clone it in their ``run:`` instead, at whatever
+    its main branch is (#3938). Once those name a commit, read it here too.
+    """
+    jobs = (yaml.safe_load(text) or {}).get("jobs") or {}
+    return [
+        str(step["with"].get("ref", ""))
+        for job in jobs.values()
+        for step in job.get("steps") or []
+        if (step.get("with") or {}).get("repository")
+        == "just-buildit/just-runit"
+    ]
+
+
+def test_every_job_checks_out_the_same_just_runit() -> None:
+    """One commit, so an installer change reaches the Windows jobs together."""
+    refs = [
+        ref
+        for w in WORKFLOWS
+        for ref in just_runit_refs(w.read_text(encoding="utf-8"))
+    ]
+    assert refs, "no workflow checks out just-runit"
+    assert len(set(refs)) == 1, f"several commits: {sorted(set(refs))}"
+    assert re.fullmatch(r"[0-9a-f]{40}", refs[0]), f"not a commit: {refs[0]}"

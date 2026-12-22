@@ -108,12 +108,26 @@ endif
 # for msvc-env-check, because not every goal needs a compiler.
 #
 # MSVC_ARCH is vcvarsall's argument, and the one knob for the architecture:
-# the Python the extensions are built for and loaded by follows it. x64
-# everywhere, Windows on Arm included, where it runs emulated. arm64 is the
-# native build, and the win_arm64 wheel's: it needs the ARM64 libraries of
+# the Python the extensions are built for and loaded by follows it. It is the
+# machine's own: arm64 on Windows on Arm, x64 everywhere else. x64 can be
+# asked for there, and runs emulated. arm64 needs the ARM64 libraries of
 # bootstrap.toml's [dev-arm64.winget], ci.yml's build-and-test-windows-arm64
-# runs it, and lint-clang-tidy is not available under it (#3820).
-MSVC_ARCH   ?= x64
+# runs it by default, and lint-clang-tidy is not available under it (#3820).
+#
+# The machine's, from the environment, so asking costs no process. winget's
+# make is a 32-bit program and Git's sh an x64 one, both emulated on Arm, so
+# `uname -m` says x86_64 there and PROCESSOR_ARCHITECTURE is the asking
+# program's. A 32-bit one has the machine in PROCESSOR_ARCHITEW6432; an x64
+# one has it only in the processor's own name, "ARMv8 (64-bit) Family 8 ...".
+_MSVC_HOST := $(if $(or $(filter ARM64,$(PROCESSOR_ARCHITEW6432) \
+    $(PROCESSOR_ARCHITECTURE)),$(filter ARMv%,$(firstword \
+    $(PROCESSOR_IDENTIFIER)))),arm64,x64)
+# Who chose what is built, for the messages. Read before the environment is
+# loaded, which sets VSCMD_ARG_TGT_ARCH whoever chose.
+_MSVC_FROM := $(if $(VSCMD_ARG_TGT_ARCH),the developer environment \
+    already loaded,$(if $(filter undefined,$(origin MSVC_ARCH)),this \
+    machine,MSVC_ARCH))
+MSVC_ARCH   ?= $(_MSVC_HOST)
 MSVC_ENV_SH ?= scripts/msvc-env.sh
 _MSVC_ERROR :=
 ifeq ($(OS),Windows_NT)
@@ -409,6 +423,23 @@ _ONLY_NO_PY := $(and $(MAKECMDGOALS),\
 # export PATH to them.
 _ANY_UV_GOALS := $(_NO_PY_GOALS) help clean install-deps install-uv-pin \
     print-uv-version
+# An ARM64 Windows Python older than the first NumPy publishes a wheel for
+# would have uv build NumPy from source, below, where the probe's `uv run`
+# syncs, and fail a long way from the reason. An x64 .venv on 3.9 or 3.10
+# gets here by itself, because --dev keeps a supported venv's version. The
+# script itself must not be asked for on that Python: uv may have none.
+ifeq ($(OS)_$(UV_PYTHON_ARCH),Windows_NT_aarch64)
+ifneq ($(or $(filter-out $(_ANY_UV_GOALS),$(MAKECMDGOALS)),\
+    $(if $(MAKECMDGOALS),,all)),)
+_ARM_PY_FIRST := $(shell env -u UV_PYTHON $(_PY_BOOT) scripts/python_versions.py \
+    --first-on win_arm64 --python "$(UV_PYTHON)")
+ifneq ($(_ARM_PY_FIRST),)
+$(error Python $(UV_PYTHON) cannot be used for an ARM64 Windows build: NumPy \
+    publishes no ARM64 wheel for it. Set UV_PYTHON to $(_ARM_PY_FIRST) or \
+    later, or pass MSVC_ARCH=x64 to build for x64)
+endif
+endif
+endif
 ifeq ($(filter command override,$(firstword $(origin UV))),)
 ifneq ($(or $(filter-out $(_ANY_UV_GOALS),$(MAKECMDGOALS)),\
     $(if $(MAKECMDGOALS),,all)),)
@@ -1693,14 +1724,30 @@ pyext coverage warnings-check test-example-downstream-python: \
 # The targets that compile stop here when the Windows block at the top could
 # not load the MSVC environment, instead of at CMake's "no CMAKE_C_COMPILER".
 _MSVC_ERROR_Q = '$(subst ','\'',$(_MSVC_ERROR))'
-msvc-env-check: ## (Windows) Fail when the MSVC environment could not be loaded
+# The ARM64 libraries are a group of their own, and x64 is a way on.
+define _MSVC_ADVICE_ANY
+echo "  Install the C++ build tools and clang-cl (bootstrap.toml"; \
+echo "  [dev.winget]), or run make from a Developer PowerShell."
+endef
+define _MSVC_ADVICE_ARM64
+echo "  This build is for ARM64 (from $(_MSVC_FROM)), and the ARM64 build"; \
+echo "  tools are not installed: after the dev group, run"; \
+echo "  'jrx install-deps -Group dev-arm64', or pass MSVC_ARCH=x64 to"; \
+echo "  build for x64 instead."
+endef
+_MSVC_ADVICE = $(if $(findstring VC.Tools.ARM64,$(_MSVC_ERROR)),$(_MSVC_ADVICE_ARM64),$(_MSVC_ADVICE_ANY))
+# Nor on a tree configured for the other architecture (#3857).
+msvc-env-check: ## (Windows) Fail when there is no MSVC environment, or build/ is another machine's
 	@if [ -n $(_MSVC_ERROR_Q) ]; then \
 	  echo "msvc-env-check: no MSVC developer environment:"; \
 	  printf '    %s\n' $(_MSVC_ERROR_Q); \
-	  echo "  Install the C++ build tools and clang-cl (bootstrap.toml"; \
-	  echo "  [dev.winget]), or run make from a Developer PowerShell."; \
+	  $(_MSVC_ADVICE); \
 	  exit 1; \
 	fi
+ifeq ($(OS),Windows_NT)
+	@sh scripts/build-tree-arch.sh "$(strip $(_MSVC_TGT))" "$(_MSVC_FROM)" \
+	    "$(BUILD_DIR)" "$(PY_BUILD_DIR)"
+endif
 # compile_commands.json is in the list too, because it is build's first
 # prerequisite where there is one: it would otherwise be pointed at a tree
 # that is then never configured.
@@ -1712,6 +1759,9 @@ build pyext package-c compile_commands.json: msvc-env-check
 # Windows build.
 toolchain-versions: msvc-env-check ## Print the make, compiler, CMake and Ninja a build uses
 	@echo "make $(MAKE_VERSION), built for $(MAKE_HOST)"
+ifeq ($(OS),Windows_NT)
+	@echo "building for $(strip $(_MSVC_TGT)), from $(_MSVC_FROM)"
+endif
 	@for t in $(CC) $(CMAKE) $(if $(filter Ninja%,$(CMAKE_GENERATOR)),ninja); do \
 	  command -v $$t && $$t --version | sed -n 1p || \
 	    { echo "toolchain-versions: no $$t on PATH"; exit 1; }; \

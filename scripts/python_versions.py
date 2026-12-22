@@ -32,6 +32,10 @@ Modes
     is) then replaced a CI leg's venv under the suite still using it. The
     Makefile reads this once and exports it as ``UV_PYTHON`` unless the
     environment already sets one, which is how CI's legs keep their own.
+``--first-on PLATFORM --python V``
+    Print the first Python ``PLATFORM``'s wheels are built for when ``V`` is
+    older, and nothing when it is not. The Makefile stops a native ARM64
+    Windows build on such a Python: NumPy has no wheel for it (#3820).
 (no argument)
     The gate. Exit 1 unless the lowest classifier equals the
     ``requires-python`` floor and every classifier satisfies every
@@ -201,6 +205,28 @@ def wheel_set(
         for v in classifier_versions(project)
         if first is None or _version(v) >= _version(first)
     }
+
+
+def first_on(platform: str, python: str) -> str | None:
+    """The first Python of ``platform``, when ``python`` is older than it.
+
+    ``python`` is a uv request: a version, or one with an implementation in
+    front. One that names no version (a path, say) is not judged.
+
+    Examples
+    --------
+    >>> first_on("win_arm64", "3.10"), first_on("win_arm64", "cpython-3.9.2")
+    ('3.11', '3.11')
+    >>> first_on("win_arm64", "3.11.4"), first_on("win_amd64", "3.9")
+    (None, None)
+    >>> first_on("win_arm64", "C:/py/python.exe") is None
+    True
+    """
+    first = WHEEL_PLATFORMS[platform]
+    m = re.match(r"(?:[a-z]+[-@]?)?(\d+\.\d+)", python)
+    if first is None or m is None or _version(m[1]) >= _version(first):
+        return None
+    return first
 
 
 def primary(project: dict) -> str | None:
@@ -562,11 +588,16 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--primary", action="store_true")
     mode.add_argument("--dev", action="store_true")
     mode.add_argument("--bench", action="store_true")
+    mode.add_argument("--first-on", choices=sorted(WHEEL_PLATFORMS))
+    ap.add_argument("--python", default="")
     ap.add_argument("--venv", type=Path, default=None)
     ap.add_argument("--machines", type=Path, default=MACHINES)
     ap.add_argument("--pyproject", type=Path, default=ROOT / "pyproject.toml")
     ap.add_argument("--release", type=Path, default=RELEASE_YML)
     args = ap.parse_args(argv)
+    if args.first_on:
+        print(first_on(args.first_on, args.python) or "", end="")
+        return 0
     project = tomllib.loads(args.pyproject.read_text(encoding="utf-8"))[
         "project"
     ]

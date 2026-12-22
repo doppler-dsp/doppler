@@ -97,27 +97,30 @@ Any uv will do. doppler pins one version, because `uv.lock` depends on the uv
 that writes it, and winget installs the newest. So `make` fetches the pinned
 uv into your cache the first time, uses that one, and leaves yours as it is.
 
-On Windows on Arm the build is x64 as well, and so is the Python that `make`
-asks uv for; both run emulated. A native build, which CI tests too,
-needs the ARM64 libraries as well, about 400 MB to download, so install them
-after the `dev` group. That changes the Build Tools `dev` installed, which
-takes an administrator: expect a UAC prompt.
+On Windows on Arm the same commands build for ARM64, and `make` asks uv for an
+ARM64 Python. That needs the ARM64 libraries as well, about 400 MB to
+download, so install them after the `dev` group. It changes the Build Tools
+`dev` installed, which takes an administrator: expect a UAC prompt.
 
 ```powershell
 jrx install-deps -Group dev-arm64
 ```
 
-Then set `MSVC_ARCH` on every command:
+To build for x64 there instead, which runs emulated and needs only the `dev`
+group, set `MSVC_ARCH` on every command:
 
 ```powershell
-make test MSVC_ARCH=arm64
-make pyext MSVC_ARCH=arm64
-make test-python MSVC_ARCH=arm64
+make test MSVC_ARCH=x64
+make pyext MSVC_ARCH=x64
+make test-python MSVC_ARCH=x64
 ```
 
-`make lint-clang-tidy` is not available in that build, because clang-tidy
-publishes no arm64 Windows wheel. The two architectures
-share `build/`, so remove it when you change from one to the other.
+The two architectures share `build/`. When it holds the other one, `make`
+stops and says so, and `make clean` removes it. Two things need the x64 build:
+Python 3.9 and 3.10, for which NumPy publishes no ARM64 wheel, and
+`make lint-clang-tidy`, because clang-tidy publishes none at all.
+`make toolchain-versions` prints which architecture is built, and what chose
+it.
 
 Without `make`, use CMake from a *Developer PowerShell for VS* (x64), which
 puts the SDK and the linker on the path:

@@ -804,4 +804,5 @@ def test_a_present_gcc_that_refuses_the_parameter_fails(
     r = _run(tmp_path, "", *builds)
     assert r.returncode == 1, r.stdout
     assert f"is GCC {major} and does not compile" in r.stdout
+    assert "not checked" not in r.stdout  # that is what an old GCC is told
     assert refusal in r.stdout

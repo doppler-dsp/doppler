@@ -117,6 +117,40 @@ target_compile_definitions(test_fft_core_novec PRIVATE DP_EXPECT_LANES=0)
 target_link_libraries(test_fft_core_novec
     PRIVATE fft_novec_objs ${DP_MATH_LIBRARY} Threads::Threads)
 add_test(NAME test_fft_core_novec COMMAND test_fft_core_novec)
+
+# The refused allocations are the same two programs run with --refusals, and
+# an entry of their own: only glibc without a sanitizer lets a test refuse one
+# (native/tests/dp_alloc_inject_test.h), and elsewhere ctest has to count what
+# did not run.  The header itself is asked, with this build's flags, at every
+# configure; the test does not compile if it was given the other answer.
+include(CheckCSourceCompiles)
+unset(DP_ALLOC_INJECT_HERE CACHE)
+set(CMAKE_REQUIRED_INCLUDES ${CMAKE_SOURCE_DIR}/native/tests)
+check_c_source_compiles("
+#include \"dp_alloc_inject_test.h\"
+#ifndef DP_ALLOC_INJECT
+#error no allocator injection
+#endif
+int main (void) { return 0; }" DP_ALLOC_INJECT_HERE)
+unset(CMAKE_REQUIRED_INCLUDES)
+if(DP_ALLOC_INJECT_HERE)
+  target_compile_definitions(test_fft_core PRIVATE DP_EXPECT_ALLOC_INJECT=1)
+  target_compile_definitions(test_fft_core_novec
+      PRIVATE DP_EXPECT_ALLOC_INJECT=1)
+  add_test(NAME test_fft_refusals COMMAND test_fft_core --refusals)
+  add_test(NAME test_fft_refusals_novec
+      COMMAND test_fft_core_novec --refusals)
+else()
+  target_compile_definitions(test_fft_core PRIVATE DP_EXPECT_ALLOC_INJECT=0)
+  target_compile_definitions(test_fft_core_novec
+      PRIVATE DP_EXPECT_ALLOC_INJECT=0)
+  set(_no_inject "the test refuses allocations by overriding glibc's "
+      "allocator, and this build has a sanitizer's or another C library's")
+  string(CONCAT _no_inject ${_no_inject})
+  dp_test_not_here(test_fft_refusals "${_no_inject}")
+  dp_test_not_here(test_fft_refusals_novec "${_no_inject}")
+endif()
+
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
   target_compile_definitions(test_fft_core PRIVATE DP_EXPECT_LANES=1)
 else()

@@ -1646,7 +1646,13 @@ set(_NATS_CONFIGURE_ARGS
     -DNATS_BUILD_LIB_STATIC=ON
     -DNATS_BUILD_EXAMPLES=OFF
     -DNATS_BUILD_USE_SODIUM=OFF
-    -DBUILD_TESTING=OFF)
+    -DBUILD_TESTING=OFF
+    # Doppler's own hook into nats.c's configure: it appends
+    # -Wno-unused-function to nats_static AFTER nats.c's WIN32 /W4, which
+    # a flag passed in CMAKE_C_FLAGS cannot do (#3906). The compile
+    # database is what `make nats-vendor-flags-check` reads to prove it.
+    -DCMAKE_PROJECT_INCLUDE=${CMAKE_SOURCE_DIR}/cmake/nats-vendor-quiet.cmake
+    -DCMAKE_EXPORT_COMPILE_COMMANDS=ON)
 # A stamp whose content is those arguments, which the command DEPENDS on.
 # configure_file rewrites it only when the content changes, so a changed
 # argument (or compiler) re-runs the command, explicitly, under every
@@ -1677,6 +1683,7 @@ add_custom_command(OUTPUT "${_NATS_LIB}"
             ${_NATS_CONFIGURE_ARGS}
     COMMAND ${CMAKE_COMMAND} --build "${_NATS_BLD}" --parallel
     DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/libnats-vendor.args"
+            "${CMAKE_SOURCE_DIR}/cmake/nats-vendor-quiet.cmake"
     COMMENT "Building vendored nats.c (static, PIC; TLS/STAN off)" VERBATIM)
 add_custom_target(libnats_vendor DEPENDS "${_NATS_LIB}")
 add_library(nats_vendor_static STATIC IMPORTED GLOBAL)

@@ -90,6 +90,7 @@ build-pkg/
 # loose on them -- an ignore rule is not bookkeeping, it is what keeps a
 # bind-mounted build tree out of the repository.
 build-ci/
+build-x64/
 build-ci-asan/
 build-ci-ubsan/
 build-ci-tsan/

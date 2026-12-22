@@ -41,8 +41,8 @@
     must be found and must not run.
 
     -Phase Compiler, after Path: runs `make toolchain-versions`, which loads
-    the MSVC environment for $env:MSVC_ARCH (x64 when unset, as in the
-    Makefile) and prints the clang-cl it resolves, and that clang-cl must lie
+    the MSVC environment for $env:MSVC_ARCH (the machine's own when unset)
+    and prints that and the clang-cl it resolves, and that clang-cl must lie
     inside the Visual Studio make loaded (VSINSTALLDIR in the environment
     fragment make wrote). It prints, for the record, every instance vswhere
     finds and every clang-cl on the PATH that environment gives make.
@@ -143,7 +143,7 @@ if ($Phase -eq 'Compiler') {
         }
     }
     $vs = $vars['VSINSTALLDIR']
-    Write-Output "MSVC_ARCH $($env:MSVC_ARCH ?? 'x64'): make loaded the Visual Studio at $vs"
+    Write-Output "make loaded the Visual Studio at $vs"
     Write-Output 'Visual Studio instances vswhere finds:'
     $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
     & $vswhere -all -products * -nologo |

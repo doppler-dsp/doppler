@@ -321,7 +321,8 @@ def _readfile(path):
 UNPUBLISHED_MACHINE_KEYS = ("node",)
 #: The last published set that still carries one. Sets are never edited
 #: after they are published, so the ones up to this version keep theirs;
-#: every later set is held to having none.
+#: every later set is held to having none. The tracked-names gate exempts
+#: the earlier sets by this same cutoff (:func:`keeps_node`, #3776).
 LAST_SET_WITH_NODE = (0, 88, 0)
 
 
@@ -676,6 +677,45 @@ def fragment_meta(
     return out
 
 
+def set_version(name: str) -> tuple | None:
+    """A published set's directory name as ``(major, minor, patch)``, or
+    None when it is not ``vX.Y.Z``.
+
+    >>> set_version("v0.88.0"), set_version("v0.89.0rc1")
+    ((0, 88, 0), None)
+    """
+    m = re.fullmatch(r"v(\d+)\.(\d+)\.(\d+)", name)
+    return tuple(int(x) for x in m.groups()) if m else None
+
+
+def keeps_node(path: str) -> bool:
+    """Whether a tracked file is a snapshot of a published set that keeps the
+    ``node`` it was published with: a ``.json`` directly in
+    ``benchmarks/published/vX.Y.Z/`` with the version at most
+    ``LAST_SET_WITH_NODE``. The tracked-names gate exempts these by this
+    rule rather than by listing them (#3776); every later set is held to
+    having no node by :func:`published_machine_problems`.
+
+    >>> keeps_node("benchmarks/published/v0.88.0/native.json")
+    True
+    >>> keeps_node("benchmarks/published/v0.89.0/native.json")
+    False
+    >>> keeps_node("benchmarks/published/v0.88.0/notes.md")
+    False
+    >>> keeps_node("benchmarks/published/v0.88.0/sub/native.json")
+    False
+    """
+    parts = path.split("/")
+    if len(parts) != 4 or "/".join(parts[:2]) != PUBLISHED:
+        return False
+    ver = set_version(parts[2])
+    return (
+        ver is not None
+        and ver <= LAST_SET_WITH_NODE
+        and parts[3].endswith(".json")
+    )
+
+
 def published_machine_problems(root: str = ".") -> list:
     """Every published set after ``LAST_SET_WITH_NODE`` whose snapshot
     still records a key ``UNPUBLISHED_MACHINE_KEYS`` names (#3545).
@@ -702,8 +742,8 @@ def published_machine_problems(root: str = ".") -> list:
     """
     bad = []
     for d in sorted(Path(root, PUBLISHED).glob("v*")):
-        m = re.fullmatch(r"v(\d+)\.(\d+)\.(\d+)", d.name)
-        if m is None:
+        ver = set_version(d.name)
+        if ver is None:
             # A set the ratchet cannot place is refused, not skipped: a
             # skip would let ``v0.89.0rc1`` carry a hostname unseen.
             bad.append(
@@ -711,7 +751,6 @@ def published_machine_problems(root: str = ".") -> list:
                 "be held to the hostname rule"
             )
             continue
-        ver = tuple(int(x) for x in m.groups())
         if ver <= LAST_SET_WITH_NODE:
             continue
         for f in sorted(d.glob("*.json")):

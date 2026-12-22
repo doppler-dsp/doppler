@@ -523,6 +523,9 @@ jobs:
     - name: Check the built artifacts' license metadata
       run: make check-artifact-licenses WHEELS="$(ls dist/*.whl)" SDIST="$(ls dist/*.tar.gz)"
 
+    - name: Check the wheel's name, and that its modules are its own
+      run: make check-wheel-tags WHEELS="$(ls dist/*.whl)"
+
     - name: Install the built wheel + run the e2e from a clean dir
       run: make wheel-smoke
 

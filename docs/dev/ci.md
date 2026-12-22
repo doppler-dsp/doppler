@@ -386,7 +386,7 @@ ______________________________________________________________________
 | `build-and-test-linux`       | pinned image, one per glibc (22.04, 24.04) | `make build`, `test`, `test-examples`; split from macOS because `container:` is Linux-only and cannot be switched off for a leg |
 | `build-and-test-linux-arm64` | pinned 24.04 image on an arm64 runner      | `make build`, `test`, `uno-q-check`, `test-sweep` (its x86-calibrated budget printed, not gated; #3847), `test-examples-python` |
 | `build-and-test-windows`     | hosted Windows runner, clang-cl            | the C tarball, `make complex-helpers-check`, `test`, `package-c-smoke`                                                          |
-| `wheel-smoke-windows`        | hosted Windows runner                      | `make wheel`, `wheel-smoke` (win_amd64, cp312)                                                                                  |
+| `wheel-smoke-windows`        | hosted Windows runner                      | `make wheel`, `check-wheel-tags`, `wheel-smoke` (win_amd64, cp312)                                                              |
 | `bootstrap-winget`           | hosted Windows runner                      | installs `[dev.winget]` with `install-deps.ps1`; then `make test`, `pyext`, `test-python` from plain PowerShell, uv off the pin |
 | `build-and-test-macos`       | hosted runner, brew                        | `make build`, `test`, `test-examples`; no macOS container to bake                                                               |
 | `python`                     | pinned image, one leg per supported Python | uv supplies the interpreters; only the extension build differs per ABI. Single-leg steps are in the table above                 |

@@ -6,10 +6,6 @@ version = "0.91.1"
 source = "just-runit:install-deps"
 groups = ["runtime", "dev", "clang-rt", "nats"]
 
-[tools.just-makeit]
-source = "just-runit:just-makeit"
-config = "just-makeit.toml"
-
 # Package NAMES below are architecture-agnostic per package manager (e.g.
 # apt's "build-essential"/"cmake" resolve on amd64 and arm64 alike) --
 # exercised on both via CI (manylinux_2_28_x86_64) and arm64 builds of

@@ -541,7 +541,8 @@ wheel-tags       ──  every wheel is there, with a name pip would install    
     │
     ▼
 publish-python   ──  PyPI (OIDC trusted publishing, no token needed)
-    │                 needs verify-ci, smoke-wheel, wheel-tags, sdist + every wheel build
+    │                 needs verify-ci, smoke-wheel, wheel-tags, artifact-licenses
+    │                 and all seven build-* jobs: nothing is public until all is built
     ├──────────────────────────────┐
     ▼                              ▼
 publish-container                smoke-pypi  ──  install doppler-dsp==X.Y.Z FROM PyPI
@@ -556,7 +557,7 @@ publish-container-merge  ──  multi-arch :X.Y.Z (+ :latest) tags for each ima
     │                         smoked as a user would pull them
     ▼
 github-release   ──  GitHub Release + auto-generated notes + wheel/C-archive attachments
-    │                 (also needs the three build-c-* jobs)
+    │                 (whose needs also name the build-* jobs, for their files)
     ├──────────────────────────────┐
     ▼                              ▼
 smoke-c                          smoke-packages

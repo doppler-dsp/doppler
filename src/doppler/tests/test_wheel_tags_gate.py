@@ -18,11 +18,15 @@ from __future__ import annotations
 import importlib.util
 import subprocess
 import sys
+from typing import TYPE_CHECKING
 
 import pytest
 import yaml
 
 from doppler.tests._repo import repo_root
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 SCRIPT = repo_root(__file__) / "scripts" / "check_wheel_tags.py"
 
@@ -198,9 +202,76 @@ def test_the_release_and_ship_ask_for_the_whole_set() -> None:
     jobs = yaml.safe_load(
         (root / ".github/workflows/release.yml").read_text(encoding="utf-8")
     )["jobs"]
-    runs = [str(s.get("run", "")) for s in jobs["wheel-tags"]["steps"]]
-    (run,) = [r for r in runs if "check-wheel-tags" in r]
-    assert 'VERSION="${{ needs.verify-version.outputs.version }}"' in run
+    (step,) = [
+        s
+        for s in jobs["wheel-tags"]["steps"]
+        if "check-wheel-tags" in str(s.get("run", ""))
+    ]
+    assert step["env"] == {
+        "VERSION": "${{ needs.verify-version.outputs.version }}"
+    }
+    assert 'VERSION="$VERSION"' in step["run"]
     assert "verify-version" in jobs["wheel-tags"]["needs"]
     make = (root / "Makefile").read_text(encoding="utf-8")
     assert "--expect $(VERSION) --pypi doppler-dsp $(VERSION)" in make
+
+
+def test_the_version_is_compared_normalized() -> None:
+    """A tag v1.2.3-rc1 names wheels that spell it 1.2.3rc1."""
+    names = [n.replace("-1.2.3-", "-1.2.3rc1-") for n in _release()]
+    r = _gate("--expect", "1.2.3-rc1", *names)
+    assert r.returncode == 0, r.stdout
+
+
+RELEASE = SCRIPT.parents[1] / ".github/workflows/release.yml"
+IMAGE = "quay.io/pypa/manylinux_2_28_${{ matrix.arch.tag }} "
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "says"),
+    [
+        ("", "", "OK -- release.yml builds the"),
+        (
+            IMAGE,
+            IMAGE.replace("2_28", "2_34"),
+            "no job builds cp39 manylinux_2_28_x86_64",
+        ),
+        (
+            "          - { tag: aarch64, runner: ubuntu-24.04-arm }\n",
+            "",
+            "no job builds cp39 manylinux_2_28_aarch64",
+        ),
+        (
+            "docker run --rm ",
+            "docker run --rm -e AUDITWHEEL_PLAT=manylinux_2_34_x86_64 ",
+            "job build-python builds cp39 manylinux_2_34_x86_64",
+        ),
+        (
+            'MACOSX_DEPLOYMENT_TARGET: "11.0"',
+            'MACOSX_DEPLOYMENT_TARGET: "12.0"',
+            "says macosx_11_0_arm64, and MACOSX_DEPLOYMENT_TARGET is 12.0",
+        ),
+        (
+            '_PYTHON_HOST_PLATFORM: "macosx-11.0-arm64"',
+            '_PYTHON_HOST_PLATFORM: "macosx-11.0-universal2"',
+            "job build-macos builds cp39 macosx_11_0_universal2",
+        ),
+        (
+            "    runs-on: windows-2025\n",
+            "    runs-on: windows-11-arm\n",
+            "its platform on `windows-11-arm` cannot be read: nothing names",
+        ),
+    ],
+    ids=["as-it-is", "image", "arch", "stamp", "target", "host", "runner"],
+)
+def test_the_release_builds_the_set(
+    tmp_path: Path, old: str, new: str, says: str
+) -> None:
+    """Each thing that decides a wheel's platform, on every pull request."""
+    text = RELEASE.read_text(encoding="utf-8")
+    assert old in text
+    wf = tmp_path / "release.yml"
+    wf.write_text(text.replace(old, new, 1), encoding="utf-8")
+    r = _gate("--builds", str(wf))
+    assert says in r.stdout, r.stdout + r.stderr
+    assert r.returncode == (1 if old else 0)

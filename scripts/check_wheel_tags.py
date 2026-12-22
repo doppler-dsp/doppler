@@ -37,6 +37,15 @@ which is pyproject.toml's classifiers and the ``WHEEL_PLATFORMS`` table. A
 wheel that is absent, or that no row asks for, is named. Without it a
 platform whose upload was lost publishes as a shorter, clean-looking list.
 The set is this tree's, so an older release is held to today's platforms.
+A free-threaded or ``abi3`` wheel is in no row, so it is reported as a stray.
+
+``--builds [WORKFLOW]`` asks the same of ``release.yml`` before there is a
+release, on every ``make lint``. Each leg of a job that uploads a wheel is
+read for its Python and for what decides its platform: the manylinux image,
+whose ``AUDITWHEEL_PLAT`` is the tag auditwheel stamps, or that variable or
+``--plat`` where the job sets it; ``_PYTHON_HOST_PLATFORM``, with which
+``MACOSX_DEPLOYMENT_TARGET`` must agree; or the runner's label
+(``python_versions.RUNNER_PLATFORMS``). Those legs must be the set.
 
 What it does not judge
 ----------------------
@@ -73,16 +82,25 @@ The two names from the issue, one shipped broken and one correct::
 from __future__ import annotations
 
 import argparse
+import itertools
 import json
 import re
 import subprocess
 import sys
 import urllib.request
-from pathlib import PurePath
+from pathlib import Path, PurePath
 
+import yaml
 from packaging.tags import cpython_tags
 from packaging.utils import InvalidWheelFilename, parse_wheel_filename
-from python_versions import ROOT, tomllib, wheel_set
+from packaging.version import Version
+from python_versions import (
+    RELEASE_YML,
+    ROOT,
+    RUNNER_PLATFORMS,
+    tomllib,
+    wheel_set,
+)
 
 # `cp3` + minor. The interpreter tag spells the version without a dot, so
 # cp313 is 3.13 and cp39 is 3.9 -- the major is always one digit for CPython 3.
@@ -147,7 +165,13 @@ def compare(
     ['missing: cp314 win_amd64']
     >>> compare(["d-1.0-cp313-cp313-win32.whl"], "1.0", set())
     ['not in the set: d-1.0-cp313-cp313-win32.whl']
+
+    The version is compared normalized, as a wheel's name spells it:
+
+    >>> compare(["d-1.0rc1-cp313-cp313-win_amd64.whl"], "1.0-rc1", want)
+    ['missing: cp314 win_amd64']
     """
+    version = str(Version(version))
     found: dict[tuple[str, str], list[str]] = {}
     problems = []
     for name in names:
@@ -168,6 +192,132 @@ def compare(
     for key, twice in sorted(found.items()):
         if len(twice) > 1:
             problems.append(f"{' '.join(key)} twice: {', '.join(twice)}")
+    return problems
+
+
+def legs(job: dict) -> list[dict]:
+    """The matrix legs GitHub runs for a job, one ``{}`` without a matrix.
+
+    The product of the matrix's lists, less the ``exclude`` rows, with each
+    ``include`` row added to the legs it agrees with. An ``include`` that
+    agrees with none would be a leg of its own, which release.yml has not.
+
+    Examples
+    --------
+    >>> matrix = {
+    ...     "tag": ["a", "b"],
+    ...     "python": ["3.9"],
+    ...     "exclude": [{"tag": "b", "python": "3.9"}],
+    ...     "include": [{"tag": "a", "runner": "x"}],
+    ... }
+    >>> legs({"strategy": {"matrix": matrix}})
+    [{'tag': 'a', 'python': '3.9', 'runner': 'x'}]
+    """
+    matrix = dict((job.get("strategy") or {}).get("matrix") or {})
+    exclude = matrix.pop("exclude", [])
+    include = matrix.pop("include", [])
+    axes = {k: v for k, v in matrix.items() if isinstance(v, list)}
+    out = []
+    for values in itertools.product(*axes.values()):
+        leg = dict(zip(axes, values))
+        if any(all(leg.get(k) == v for k, v in r.items()) for r in exclude):
+            continue
+        for row in include:
+            if all(leg[k] == v for k, v in row.items() if k in axes):
+                leg = {**leg, **row}
+        out.append(leg)
+    return out
+
+
+def expand(text: str, leg: dict) -> str:
+    """``text`` with each ``${{ matrix.a.b }}`` replaced by the leg's value.
+
+    Examples
+    --------
+    >>> expand("m_${{ matrix.arch.tag }}:x", {"arch": {"tag": "aarch64"}})
+    'm_aarch64:x'
+    """
+
+    def value(m: re.Match[str]) -> str:
+        at: object = leg
+        for key in m.group(1).split("."):
+            at = at.get(key) if isinstance(at, dict) else None
+        return m.group(0) if at is None else str(at)
+
+    return re.sub(r"\$\{\{\s*matrix\.([\w.-]+)\s*\}\}", value, text)
+
+
+def leg_platform(job: dict, leg: dict) -> str:
+    """The platform tag a build leg's wheel gets, from what decides it.
+
+    Raises
+    ------
+    ValueError
+        Nothing decides it, or two things disagree.
+    """
+    script = "\n".join(
+        expand(str(s.get("run", "")), leg) for s in job.get("steps") or []
+    )
+    env = {k: expand(str(v), leg) for k, v in (job.get("env") or {}).items()}
+    found = set(re.findall(r"quay\.io/pypa/(manylinux_\d+_\d+_\w+)", script))
+    stamped = re.findall(r"(?:AUDITWHEEL_PLAT=|--plat[= ])[\"']?(\w+)", script)
+    if "AUDITWHEEL_PLAT" in env:
+        stamped.append(env["AUDITWHEEL_PLAT"])
+    if stamped:
+        found = set(stamped)
+    if "_PYTHON_HOST_PLATFORM" in env:
+        host = re.sub(r"[-.]", "_", env["_PYTHON_HOST_PLATFORM"])
+        least = env.get("MACOSX_DEPLOYMENT_TARGET", "unset")
+        if not host.startswith(f"macosx_{least.replace('.', '_')}_"):
+            raise ValueError(
+                f"_PYTHON_HOST_PLATFORM says {host}, and "
+                f"MACOSX_DEPLOYMENT_TARGET is {least}"
+            )
+        found.add(host)
+    label = expand(str(job.get("runs-on", "")), leg)
+    if label in RUNNER_PLATFORMS:
+        found.add(RUNNER_PLATFORMS[label])
+    if len(found) != 1:
+        raise ValueError(
+            f"its platform on `{label}` cannot be read: "
+            + (" and ".join(sorted(found)) or "nothing names one")
+        )
+    return found.pop()
+
+
+def check_builds(text: str, want: set[tuple[str, str]]) -> list[str]:
+    """Every way a release workflow's wheel builds are not ``want``."""
+    built: dict[tuple[str, str], str] = {}
+    problems = []
+    for name, job in ((yaml.safe_load(text) or {}).get("jobs") or {}).items():
+        if not any(
+            str(s.get("uses", "")).startswith("actions/upload-artifact@")
+            and ".whl" in str((s.get("with") or {}).get("path", ""))
+            for s in job.get("steps") or []
+        ):
+            continue
+        for leg in legs(job):
+            try:
+                platform = leg_platform(job, leg)
+            except ValueError as exc:
+                if f"job {name}: {exc}" not in problems:
+                    problems.append(f"job {name}: {exc}")
+                continue
+            python = re.sub(r"^cp|\.", "", str(leg.get("python")))
+            key = (f"cp{python}", platform)
+            if key in built:
+                problems.append(
+                    f"jobs {built[key]} and {name} both build {' '.join(key)}"
+                )
+            built[key] = name
+    problems += [
+        f"no job builds {' '.join(k)}, which the set asks for"
+        for k in sorted(want - set(built))
+    ]
+    problems += [
+        f"job {built[k]} builds {' '.join(k)}, which the set does not have"
+        for k in sorted(set(built) - want)
+    ]
     return problems
 
 
@@ -221,11 +371,29 @@ def main(argv: list[str] | None = None) -> int:
         metavar="VERSION",
         help="hold every source to this version's whole set of wheels",
     )
+    ap.add_argument(
+        "--builds",
+        nargs="?",
+        type=Path,
+        const=RELEASE_YML,
+        metavar="WORKFLOW",
+        help="hold release.yml's wheel builds to the set, and stop there",
+    )
     args = ap.parse_args(argv)
     want: set[tuple[str, str]] = set()
-    if args.expect:
+    if args.expect or args.builds:
         with (ROOT / "pyproject.toml").open("rb") as fh:
             want = wheel_set(tomllib.load(fh)["project"])
+    if args.builds:
+        problems = check_builds(args.builds.read_text("utf-8"), want)
+        for line in problems:
+            print(f"python-versions-check: {args.builds.name}: {line}")
+        if not problems:
+            print(
+                f"python-versions-check: OK -- {args.builds.name} builds the "
+                f"{len(want)} wheels of the set"
+            )
+        return 1 if problems else 0
 
     sources: list[tuple[str, list[str]]] = []
     if args.wheels:

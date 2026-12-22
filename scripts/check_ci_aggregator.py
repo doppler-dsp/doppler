@@ -55,6 +55,9 @@ says nothing of what does not, so a job that downloads by pattern must need,
 by name, every job that uploads a matching artifact. ``github-release``
 lacked ``build-windows``, and was right only because ``publish-python``, which
 it needs, had it. A download by ``name`` fails by itself when it is absent.
+A ``${{ }}`` in either name stands for any text, so two match when they can.
+What cannot be judged is refused: an upload with no ``name``, a download with
+neither key, which takes everything, and a pattern of more than ``*``.
 
 Usage
 -----
@@ -69,7 +72,7 @@ Usage
 from __future__ import annotations
 
 import argparse
-import fnmatch
+import functools
 import pathlib
 import re
 import sys
@@ -313,14 +316,36 @@ def _check_retired(path: pathlib.Path, jobs: dict, agg: dict) -> list[str]:
     return problems
 
 
-def _artifacts(job: dict, action: str, key: str) -> list[str]:
-    """The ``key`` of every ``actions/<action>`` step of a job."""
+def _artifacts(job: dict, action: str) -> list[dict[str, str]]:
+    """The ``with`` of every ``actions/<action>`` step, ``${{ }}`` as ``*``."""
     return [
-        str((step.get("with") or {})[key])
+        {
+            k: re.sub(r"\$\{\{.*?\}\}", "*", str(v), flags=re.S)
+            for k, v in (step.get("with") or {}).items()
+        }
         for step in (job or {}).get("steps") or []
         if str(step.get("uses", "")).startswith(f"actions/{action}@")
-        and key in (step.get("with") or {})
     ]
+
+
+@functools.cache
+def overlap(a: str, b: str) -> bool:
+    """Whether some text matches both globs, where ``*`` is any text.
+
+    Examples
+    --------
+    >>> overlap("python-dist-*", "python-dist-*-x86_64"), overlap("*", "a-b")
+    (True, True)
+    >>> overlap("python-dist-*", "c-dist-*")
+    False
+    """
+    if not a or not b:
+        return not (a + b).strip("*")
+    if a[0] == "*":
+        return overlap(a[1:], b) or overlap(a, b[1:])
+    if b[0] == "*":
+        return overlap(b, a)
+    return a[0] == b[0] and overlap(a[1:], b[1:])
 
 
 def check_collectors(path: pathlib.Path) -> tuple[list[str], int]:
@@ -331,20 +356,39 @@ def check_collectors(path: pathlib.Path) -> tuple[list[str], int]:
     """
     doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     jobs = doc.get("jobs") or {}
-    # `python-dist-${{ matrix.python }}` is a family: any text there.
     uploads = {
-        name: [
-            re.sub(r"\$\{\{.*?\}\}", "x", up)
-            for up in _artifacts(job, "upload-artifact", "name")
-        ]
-        for name, job in jobs.items()
+        name: _artifacts(job, "upload-artifact") for name, job in jobs.items()
     }
-    problems: list[str] = []
+    problems = [
+        f"{path}: job `{name}` uploads an artifact with no `name`, so no "
+        "collector can be held to it"
+        for name, ups in uploads.items()
+        for up in ups
+        if "name" not in up
+    ]
     held = 0
     for name, job in jobs.items():
-        for pattern in _artifacts(job, "download-artifact", "pattern"):
+        for step in _artifacts(job, "download-artifact"):
+            if "name" in step:
+                continue
+            pattern = step.get("pattern")
+            if pattern is None or set(pattern) & set("?[]{}!()+@|"):
+                problems.append(
+                    f"{path}: job `{name}` downloads "
+                    + (
+                        "with neither `name` nor `pattern`, which takes "
+                        "every artifact there is"
+                        if pattern is None
+                        else f"`{pattern}`; only `*` can be judged here"
+                    )
+                )
+                continue
             for up in jobs:
-                if not fnmatch.filter(uploads[up], pattern):
+                if not any(
+                    overlap(pattern, u["name"])
+                    for u in uploads[up]
+                    if "name" in u
+                ):
                     continue
                 if up in _needs(job):
                     held += 1

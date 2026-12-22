@@ -544,10 +544,42 @@ def test_a_collector_missing_an_uploader_is_named(
 
 
 def test_a_release_that_collects_nothing_fails(tmp_path: Path) -> None:
-    """A renamed action or key must not read as nothing to check."""
-    r = _collectors(tmp_path, _COLLECTS.replace("pattern:", "patern:"))
+    """A renamed action must not read as nothing to check."""
+    r = _collectors(tmp_path, _COLLECTS.replace("/download-", "/fetch-"))
     assert r.returncode == 1, r.stdout
     assert "no job collects artifacts by pattern" in r.stdout
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["${{ format('dist-b-{0}', matrix.p) }}", "${{ matrix.kind }}-b"],
+)
+def test_an_uploader_named_by_an_expression_is_held(
+    tmp_path: Path, name: str
+) -> None:
+    """Any text may stand there, so it may match, so it must be needed."""
+    body = _COLLECTS.replace("name: dist-b", f"name: {name}")
+    assert _collectors(tmp_path, body).returncode == 0  # needed: sound
+    r = _collectors(tmp_path, body.replace("[build-a, build-b]", "[build-a]"))
+    assert r.returncode == 1, r.stdout
+    assert "does not need `build-b`" in r.stdout
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "says"),
+    [
+        ("name: dist-b", "path: x", "`build-b` uploads an artifact with no"),
+        ("pattern: dist-*", "path: x", "with neither `name` nor `pattern`"),
+        ("pattern: dist-*", "pattern: dist-[ab]*", "only `*` can be judged"),
+    ],
+)
+def test_what_cannot_be_judged_is_refused(
+    tmp_path: Path, old: str, new: str, says: str
+) -> None:
+    assert old in _COLLECTS
+    r = _collectors(tmp_path, _COLLECTS.replace(old, new))
+    assert r.returncode == 1, r.stdout
+    assert says in r.stdout
 
 
 def test_the_repos_own_release_is_held(tmp_path: Path) -> None:

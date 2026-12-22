@@ -29,6 +29,16 @@ Two modes, one home for the logic:
 
     nats_streams.py --check [--max N]   count them; fail above N
     nats_streams.py --delete            delete every DP_WORK_* stream
+    nats_streams.py --around -- CMD...  run CMD; fail if it left any
+
+`--around` is the gate (#3908): every suite that can reach a broker runs
+under it, and a PASSING run that leaves a `DP_WORK_*` stream it did not find
+fails, naming each one. It compares names, not counts, so a queue that was
+already there is not this run's. With no broker before the run there is
+nothing to compare and it says so; a failed run returns its own exit code,
+its leftovers listed but not judged, as `check_test_leaks.py` does for
+files. It cannot tell two runs apart on one broker: a second suite started
+against the same broker meanwhile is counted as this one's.
 
 `--delete` is prefix-guarded: anything not named `DP_WORK_*` is reported
 and left alone, so a stream belonging to something else on a shared
@@ -54,6 +64,7 @@ import contextlib
 import json
 import os
 import socket
+import subprocess
 import sys
 import time
 
@@ -205,6 +216,58 @@ def narrowed(prefix: str) -> str:
     return prefix
 
 
+def _ours_now(port: int, prefix: str) -> set[str] | None:
+    """The ``prefix`` streams on the broker, or None when none answers."""
+    try:
+        with Nats(port=port, timeout=2.0) as nc:
+            return set(partition(nc.stream_names(), prefix)[0])
+    except NatsError:
+        return None
+
+
+def around(cmd: list[str], port: int, prefix: str = PREFIX) -> int:
+    """Run ``cmd``, then fail if it left a ``prefix`` stream on the broker.
+
+    Returns ``cmd``'s exit code when it failed or when no broker could be
+    asked, else 1 if a stream appeared and stayed, else 0.
+    """
+    before = _ours_now(port, prefix)
+    rc = subprocess.run(cmd).returncode
+    if before is None:
+        print(
+            f"nats-streams: no broker on {HOST}:{port} before the run -- "
+            "its work queues were not checked"
+        )
+        return rc
+    after = _ours_now(port, prefix)
+    if after is None:
+        print(
+            f"nats-streams: the broker on {HOST}:{port} was gone after the "
+            "run -- its work queues were not checked"
+        )
+        return rc
+    left = sorted(after - before)
+    if rc != 0:
+        if left:
+            print(f"nats-streams: the failed run left {len(left)}: {left}")
+        return rc
+    if left:
+        print(
+            f"nats-streams: FAIL -- the run left {len(left)} {prefix}* "
+            "stream(s) on the broker. A test that makes a work queue "
+            "deletes it on every exit path (owns_work_queue() in "
+            "src/doppler/tests/_nats.py; dp_ctx_delete_stream() in C):"
+        )
+        for name in left:
+            print(f"  {name}")
+        return 1
+    print(
+        f"nats-streams: OK -- the run left no {prefix}* stream "
+        f"({len(before)} there before it, {len(after)} after)"
+    )
+    return 0
+
+
 def _report(nc: Nats) -> tuple[int, float]:
     info = nc.account()
     gib = (info.get("storage") or 0) / (1024**3)
@@ -221,6 +284,11 @@ def main() -> int:
     )
     mode.add_argument(
         "--delete", action="store_true", help=f"delete every {PREFIX}* stream"
+    )
+    mode.add_argument(
+        "--around",
+        action="store_true",
+        help="run the command after `--`; fail if it left a stream",
     )
     ap.add_argument("--max", type=int, default=DEFAULT_MAX)
     ap.add_argument(
@@ -245,13 +313,21 @@ def main() -> int:
         help="exit 0 when no broker is listening (teardown after a run that "
         "never started one)",
     )
-    args = ap.parse_args()
+    argv = sys.argv[1:]
+    cmd = argv[argv.index("--") + 1 :] if "--" in argv else []
+    args = ap.parse_args(argv[: len(argv) - len(cmd) - (1 if cmd else 0)])
 
     try:
         prefix = narrowed(args.prefix)
     except ValueError as e:
         print(f"nats-streams: {e}", file=sys.stderr)
         return 2
+
+    if args.around:
+        if not cmd:
+            print("nats-streams: --around needs `-- CMD...`", file=sys.stderr)
+            return 2
+        return around(cmd, args.port, prefix)
 
     try:
         nc = Nats(port=args.port)

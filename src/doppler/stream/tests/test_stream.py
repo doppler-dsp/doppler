@@ -43,6 +43,7 @@ from doppler.stream import (
 from doppler.tests._nats import (
     delete_stream_if_present as _delete_stream_if_present,
 )
+from doppler.tests._nats import owns_work_queue
 
 
 def _nats_available() -> bool:
@@ -350,10 +351,10 @@ def test_pull_timeout_raises(push_pull_cf64):
 # ------------------------------------------------------------------ #
 
 
-def test_push_pull_cf32_roundtrip():
+def test_push_pull_cf32_roundtrip(request):
     from doppler.stream import CF64  # CF32 is complex64 → use CF64 dtype
 
-    ep = _unique_endpoint()
+    ep = owns_work_queue(request, _unique_endpoint())
     # CI32 encodes int32 IQ; CF64 encodes double complex.
     # For CF32 (float complex) we send complex64 via CF64 transport
     # and check the values survive the round-trip at float precision.
@@ -373,8 +374,8 @@ def test_push_pull_cf32_roundtrip():
 # ------------------------------------------------------------------ #
 
 
-def test_push_pull_ci32_roundtrip():
-    ep = _unique_endpoint()
+def test_push_pull_ci32_roundtrip(request):
+    ep = owns_work_queue(request, _unique_endpoint())
     push = Push(ep, CI32)
     pull = Pull(ep)
     _ready_queue(push, pull, np.zeros(2, dtype=np.int32), ep)
@@ -412,8 +413,8 @@ def test_pub_sub_cf64_roundtrip():
 # ------------------------------------------------------------------ #
 
 
-def test_push_context_manager():
-    ep = _unique_endpoint()
+def test_push_context_manager(request):
+    ep = owns_work_queue(request, _unique_endpoint())
     with Push(ep, CF64) as push, Pull(ep) as pull:
         _ready_queue(push, pull, np.zeros(1, dtype=np.complex128), ep)
         x = np.ones(4, dtype=np.complex128)
@@ -800,8 +801,8 @@ def test_requester_reply_timeout_raises():
 # ------------------------------------------------------------------ #
 
 
-def test_pull_context_manager():
-    ep = _unique_endpoint()
+def test_pull_context_manager(request):
+    ep = owns_work_queue(request, _unique_endpoint())
     with Push(ep, CF64) as push, Pull(ep) as pull:
         _ready_queue(push, pull, np.zeros(1, dtype=np.complex128), ep)
         x = np.ones(4, dtype=np.complex128)
@@ -907,7 +908,7 @@ def test_reasm_stats_refuses_a_closed_subscriber():
         sub.reasm_stats()
 
 
-def test_nats_push_frame_too_large():
+def test_nats_push_frame_too_large(request):
     """A frame over the broker max_payload fails the PUSH work-queue with a
     clear, actionable error instead of an opaque "send failed".
 
@@ -916,7 +917,7 @@ def test_nats_push_frame_too_large():
     never reassemble), so an oversized PUSH frame cannot be split.  The same
     size succeeds over PUB/SUB — see ``test_nats_chunked_pub_sub``.
     """
-    push = Push(_unique_endpoint("toobig"), CF64)
+    push = Push(owns_work_queue(request, _unique_endpoint("toobig")), CF64)
     # 200k CF64 = 3.05 MiB > the stock 1 MiB max_payload.
     big = np.zeros(200_000, dtype=np.complex128)
     with pytest.raises(ValueError, match="max_payload"):
@@ -924,9 +925,9 @@ def test_nats_push_frame_too_large():
     push.close()
 
 
-def test_nats_jetstream_push_pull_ack():
+def test_nats_jetstream_push_pull_ack(request):
     """Durable work-queue: every pushed frame is pulled and acked exactly."""
-    ep = _unique_endpoint("wq")
+    ep = owns_work_queue(request, _unique_endpoint("wq"))
     push = Push(ep, CF64)
     n = 10
     for i in range(n):

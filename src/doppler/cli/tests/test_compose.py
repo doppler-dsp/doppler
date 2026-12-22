@@ -25,6 +25,7 @@ import doppler.cli.blocks.tone  # noqa: F401
 from doppler.cli import compose as compose_mod
 from doppler.cli import ports as ports_mod
 from doppler.cli.state import stop_chain
+from doppler.tests._nats import owns_work_queue
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -228,7 +229,7 @@ class TestComposeUpMissingExecutable:
 @_requires_nats
 class TestComposeUpLive:
     def test_three_block_chain_spawns_and_moves_data(
-        self, tmp_path, monkeypatch
+        self, tmp_path, monkeypatch, request
     ):
         """tone -> fir -> specan: the exact chain from docs/cli/index.md.
 
@@ -245,6 +246,12 @@ class TestComposeUpLive:
 
         path = compose_mod.init(["tone", "fir", "specan"], name="live-test")
         chain = compose_mod.up(path)
+        # Each block's output is a durable work queue named for its port.
+        # This test started the chain, so ending them is ours (#3908); the
+        # finalizers run after the `finally` below has stopped the blocks.
+        for b in chain.blocks:
+            if b.bind_port is not None:
+                owns_work_queue(request, compose_mod._addr(b.bind_port))
         try:
             fir_block = next(b for b in chain.blocks if b.name == "fir")
             tone_block = next(b for b in chain.blocks if b.name == "tone")

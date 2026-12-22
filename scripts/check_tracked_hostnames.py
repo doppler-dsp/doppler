@@ -27,6 +27,13 @@ Nothing in that set is written here, and output masks every name: a path
 such as ``docs/example-projects/<name>.md`` prints with the name cut to its
 first three characters, so a failing report does not publish the name.
 
+Published sets
+--------------
+A snapshot of a published set up to ``bench_report.LAST_SET_WITH_NODE``
+keeps the ``node`` it was published with, and is exempt by that cutoff
+(:func:`bench_report.keeps_node`), not by a line here. Every later set is
+held to having none by ``bench_report.published_machine_problems``.
+
 Prefix entries
 --------------
 An entry may end in one ``*``, which exempts the tracked files in its own
@@ -210,8 +217,16 @@ def check(
         self_rel = exempt_path.resolve().relative_to(repo.resolve()).as_posix()
     except ValueError:
         self_rel = exempt_path.name
+    # A published set up to LAST_SET_WITH_NODE keeps the node it was
+    # published with: exempt by that one cutoff, not by a line per file.
     hit = (
-        {p for p in tracked if p != self_rel and file_hits(repo, p, names)}
+        {
+            p
+            for p in tracked
+            if p != self_rel
+            and not br.keeps_node(p)
+            and file_hits(repo, p, names)
+        }
         if known
         else set()
     )

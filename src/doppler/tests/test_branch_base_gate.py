@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from doppler.tests._platform import skip_without_posix_shell
 from doppler.tests._repo import repo_root
 
 if TYPE_CHECKING:
@@ -101,6 +102,9 @@ def newer_main(up: Path) -> str:
 
 
 def issue_link(work: Path, **env: str) -> subprocess.CompletedProcess[str]:
+    """Run the shell gate in `work`. On Windows this skips the test, so make
+    every assertion that does not need the script before calling it."""
+    skip_without_posix_shell("scripts/issue-link-check.sh")
     return subprocess.run(
         ["bash", str(ISSUE_LINK)],
         cwd=work,
@@ -437,6 +441,11 @@ def test_through_make_the_refusal_names_the_variable_that_works(
     assert r.returncode == 1, r.stdout + r.stderr
     assert "set CHANGELOG_BASE=" in r.stderr
     assert "ISSUE_BASE=" not in r.stderr
+
+
+def test_the_makefile_tells_the_gate_which_variable_sets_its_base() -> None:
+    """The other half of the test above, which needs no shell: the recipe
+    passes the name the refusal prints."""
     mk = (REPO / "Makefile").read_text(encoding="utf-8")
     recipe = mk[mk.index("\nissue-link-check:") :]
     recipe = recipe[: recipe.index("\n\n")]

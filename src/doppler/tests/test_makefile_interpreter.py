@@ -175,12 +175,15 @@ def test_a_refusing_uv_leaves_scripts_on_python3(tmp_path: Path) -> None:
 
 # What a python3 on PATH that is not a Python can do: the Store stub's own
 # line and exit (9009, which sh truncates), fail silently, or exit 0 having
-# printed nothing. Only `print(1)` answered with 1 makes python3 trusted.
+# printed nothing, or exit 0 having printed something that is not the
+# answer. Only `print(1)` answered with 1 makes python3 trusted.
 _STUBS = {
     "store": "echo 'Python was not found; run without arguments to install"
     " from the Microsoft Store' >&2\nexit 9009\n",
     "fails": "exit 49\n",
     "silent": "exit 0\n",
+    # Failing case for a probe that trusts any output (#3828).
+    "other": "echo 2\n",
 }
 
 
@@ -206,6 +209,42 @@ def test_the_store_stub_sends_the_first_question_to_uv(
     assert asked[0].startswith(
         "run --no-config --no-project python scripts/python_versions.py --dev"
     ), asked
+
+
+@simulated
+@pytest.mark.parametrize(
+    "noise",
+    ["", "echo 'warning: noise' >&2\n"],
+    ids=["quiet", "stderr-noise"],
+)
+def test_a_python3_that_runs_is_kept_on_windows(
+    tmp_path: Path, noise: str
+) -> None:
+    """Failing cases: a probe that asks uv whatever python3 says, and one
+    that reads stderr into the answer (#3828).
+
+    The python3 here answers the probe with 1, and with *noise* also
+    writes a warning to stderr, as a real interpreter can. Either way it
+    is the bootstrap Python, and uv is never asked."""
+    real = shutil.which("python3")
+    assert real
+    _script(
+        tmp_path / "py" / "python3",
+        f'if [ "$1" = -c ]; then\n{noise}echo 1; exit 0\nfi\n'
+        f'exec "{real}" "$@"\n',
+    )
+    uv = _script(tmp_path / "uv", f'echo "$@" >> {tmp_path}/asked\n')
+    env = {
+        "OS": "Windows_NT",
+        "STD_SHELL": "/bin/sh",
+        "VSCMD_ARG_TGT_ARCH": "x64",
+        "PATH": f"{tmp_path}/py:{os.environ['PATH']}",
+    }
+    r = _ask(tmp_path, "$(_PY_BOOT)", f"UV={uv}", "UV_PYTHON=3.12", **env)
+    assert _value(r) == "python3"
+    log = tmp_path / "asked"
+    asked = log.read_text(encoding="utf-8") if log.exists() else ""
+    assert "--no-project python" not in asked, asked
 
 
 @simulated

@@ -54,7 +54,9 @@ case "$(uname -s)/$(uname -m)" in
     # some environments report arm64 instead -- same physical architecture.
     Linux/aarch64|Linux/arm64)  PLAT="linux-aarch64" ;;
     Darwin/arm64)                PLAT="macos-arm64" ;;
-    MINGW*/x86_64|MSYS*/x86_64|CYGWIN*/x86_64)  PLAT="windows-x86_64" ;;
+    # What was built, not the shell's own architecture: only make knows it.
+    MINGW*|MSYS*|CYGWIN*)
+        PLAT="${C_PLATFORM:?run this through make, which knows the target}" ;;
     *) echo "release-smoke: no published tarball for $(uname -s)/$(uname -m)" >&2; exit 2 ;;
 esac
 

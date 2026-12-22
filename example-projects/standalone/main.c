@@ -23,9 +23,9 @@
  *       build/libdoppler.a -lm -lpthread
  */
 
-#include <complex.h>
 #include <doppler/awgn/awgn_core.h>
 #include <doppler/clib_common.h>
+#include <doppler/dp_complex.h> /* <complex.h>, and its Windows mapping */
 #include <math.h>
 #include <stdio.h>
 

@@ -473,6 +473,9 @@ CHANGED = {
 }
 
 
+PROBES = ("ask", "clean", "nested")
+
+
 def _compile(
     tmp_path: Path,
     goal: str = "ask",
@@ -513,7 +516,9 @@ def _compile(
     show += ' "C_PLATFORM=$(C_PLATFORM)"'
     probe = tmp_path / "probe.mk"
     probe.write_text(
-        f"ask clean: ; @printf '%s\\n' {show}\n", encoding="utf-8"
+        f"ask clean: ; @printf '%s\\n' {show}\n"
+        "nested: ; @$(MAKE) -s -f Makefile msvc-env-check\n",
+        encoding="utf-8",
     )
     base = nested_make_env(
         "MSYSTEM",
@@ -521,6 +526,7 @@ def _compile(
         "CC",
         "CMAKE_GENERATOR",
         "MSVC_ARCH",
+        "DOPPLER_MSVC_FROM",
         "UV_PYTHON_ARCH",
         "C_PLATFORM",
         "PROCESSOR_ARCHITECTURE",
@@ -536,7 +542,7 @@ def _compile(
     r = subprocess.run(
         [
             *cmd,
-            *(["-f", probe.as_posix()] if goal in ("ask", "clean") else []),
+            *(["-f", probe.as_posix()] if goal in PROBES else []),
             goal,
             *args,
             f"MSVC_ENV_SH={stub.as_posix()}",
@@ -683,6 +689,8 @@ def test_uvs_python_is_of_the_architecture_that_is_built(
         ({"MSVC_ARCH": "ARM64"}, "aarch64"),
         ({"MSVC_ARCH": "X86"}, "x86"),
         ({"VSCMD_ARG_TGT_ARCH": "arm64"}, "aarch64"),
+        ({"MSVC_ARCH": ""}, "x86_64"),
+        ({"MSVC_ARCH": "", **_machine(ON_ARM["32-bit"])}, "aarch64"),
         ({"UV_PYTHON_ARCH": "mine"}, "mine"),
         ({"OS": ""}, ""),
     ):
@@ -752,6 +760,7 @@ def test_the_architecture_and_who_chose_it_are_printed(
     path = f"{tmp_path}/vs:{os.environ['PATH']}"
     for env, line in (
         ({}, "building for arm64, from this machine"),
+        ({"MSVC_ARCH": ""}, "building for arm64, from this machine"),
         ({"MSVC_ARCH": "x64"}, "building for x64, from MSVC_ARCH"),
         (
             {"VSCMD_ARG_TGT_ARCH": "x64"},
@@ -799,6 +808,7 @@ def test_missing_build_tools_name_the_way_on(
     [
         ("3.10", {}, True),
         ("3.9.13", {}, True),
+        ("310", {}, True),
         ("3.11", {}, False),
         ("3.10", {"MSVC_ARCH": "x64"}, False),
         ("3.10", _machine(ON_X64["x64"]), False),
@@ -823,21 +833,31 @@ def test_a_python_numpy_has_no_arm64_wheel_for_is_refused(
     assert r.returncode == 0, "make clean must always run"
 
 
-def _tree(where: Path, record: str | None, crlf: str = "\r\n") -> None:
-    """A tree as CMake leaves it, with an older version's record beside."""
+def _tree(
+    where: Path,
+    record: str | None,
+    crlf: str = "\r\n",
+    version: str = "4.2.3",
+    **more: str,
+) -> None:
+    """A tree as CMake leaves it, with an older version's record beside.
+
+    ``version`` names the record's directory. The cache says 4.2.3 whatever
+    follows it. ``more`` is further records: a suffix, and its line."""
     where.mkdir(parents=True)
     names = zip(("MAJOR", "MINOR", "PATCH"), (4, 2, 3))
     cache = [f"CMAKE_CACHE_{n}_VERSION:INTERNAL={v}" for n, v in names]
     (where / "CMakeCache.txt").write_text(
         crlf.join([*cache, ""]), encoding="utf-8"
     )
-    for version, line in (
+    for name, line in (
         ("3.31.0", "set(MSVC_C_ARCHITECTURE_ID X86)"),
-        ("4.2.3", record),
+        (version, record),
+        *((f"4.2.3-{suffix}", line) for suffix, line in more.items()),
     ):
         if line is None:
             continue
-        at = where / "CMakeFiles" / version / "CMakeCCompiler.cmake"
+        at = where / "CMakeFiles" / name / "CMakeCCompiler.cmake"
         at.parent.mkdir(parents=True)
         text = f"set(CMAKE_C_COMPILER x){crlf}{line}{crlf}"
         at.write_text(text, encoding="utf-8")
@@ -855,16 +875,22 @@ def _tree(where: Path, record: str | None, crlf: str = "\r\n") -> None:
             "was configured for x64",
         ),
         ("set(SOMETHING_ELSE 1)", "does not say"),
-        (None, "does not say"),
+        (None, ""),
     ],
 )
+@pytest.mark.parametrize("version", ["4.2.3", "4.2.3-msvc6", "4.2.3-rc1"])
 @pytest.mark.parametrize("prompt", [False, True])
 def test_a_build_tree_of_another_architecture_is_refused(
-    tmp_path: Path, record: str | None, says: str, prompt: bool
+    tmp_path: Path, record: str | None, says: str, version: str, prompt: bool
 ) -> None:
     """Failing case: "machine type x64 conflicts with arm64", from the
-    linker, minutes in (#3857). Also in a developer prompt."""
-    _tree(tmp_path / "b", record)
+    linker, minutes in (#3857). Also in a developer prompt.
+
+    The other failing case is a right tree refused: Visual Studio's CMake
+    has a suffix in its version, which the cache leaves out. And a configure
+    that failed leaves a cache and no record; the next make must reach it,
+    not stop here."""
+    _tree(tmp_path / "b", record, version=version)
     env = {"VSCMD_ARG_TGT_ARCH": "arm64"} if prompt else {}
     r, _ = _compile(
         tmp_path, "msvc-env-check", **_machine(ON_ARM["32-bit"]), **env
@@ -874,6 +900,37 @@ def test_a_build_tree_of_another_architecture_is_refused(
     if says:
         assert "'make clean'" in r.stderr and "for arm64" in r.stderr
         assert ("MSVC_ARCH=x64" in r.stderr) is ("x64" in says and not prompt)
+
+
+@simulated
+@pytest.mark.parametrize("wrong", ["plain", "suffixed", "neither"])
+def test_two_cmakes_of_one_version_must_both_agree(
+    tmp_path: Path, wrong: str
+) -> None:
+    line = {
+        k: f"set(MSVC_C_ARCHITECTURE_ID {'x64' if wrong == k else 'ARM64'})"
+        for k in ("plain", "suffixed")
+    }
+    _tree(tmp_path / "b", line["plain"], msvc1=line["suffixed"])
+    r, _ = _compile(tmp_path, "msvc-env-check", MSVC_ARCH="arm64")
+    assert (r.returncode == 0) is (wrong == "neither"), r.stderr
+    assert ("was configured for x64" in r.stderr) is (wrong != "neither")
+
+
+@simulated
+@pytest.mark.parametrize("given", ["", "command line", "x64"])
+def test_a_nested_make_says_who_chose_as_the_one_above_it_would(
+    tmp_path: Path, given: str
+) -> None:
+    """Failing case: `package-c-tarball` runs `package-c`, which found the
+    environment loaded and blamed a developer prompt nobody had opened."""
+    _tree(tmp_path / "b", "set(MSVC_C_ARCHITECTURE_ID ARM64)")
+    env = {"MSVC_ARCH": given} if given == "x64" else {}
+    args = ("MSVC_ARCH=",) if given == "command line" else ()
+    r, _ = _compile(tmp_path, "nested", args=args, **env)
+    said = f"from {'MSVC_ARCH' if given == 'x64' else 'this machine'})"
+    assert r.returncode != 0
+    assert said in r.stderr and "pass MSVC_ARCH=arm64" in r.stderr, r.stderr
 
 
 @simulated

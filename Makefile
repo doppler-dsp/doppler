@@ -625,7 +625,7 @@ LINT_TOOLS   = conflict ruff ruff-format mdformat clang-format \
                budget-windows \
                finding-citations test-all-ci changelog-fragments dup-include \
                windows-macro-names source-fields fixed-tmp-paths \
-               bench-threads one-body
+               bench-threads one-body repo-root
 FORMAT_TOOLS = ruff-format ruff mdformat named-args clang-format
 
 # ruff reads its own excludes from pyproject's [tool.ruff] extend-exclude
@@ -980,6 +980,12 @@ LINT_clone-notes = $(UV) run python scripts/check_clone_notes.py
 # CI runs does not (#1578: IN_LIST failed every Linux build). PY3:
 # the script imports nothing outside the standard library.
 LINT_cmake-script-policy = $(PY3) scripts/check_cmake_script_policy.py
+
+# Code in the package finds the repo root with repo_root(), never by counting
+# directories up from __file__: the coverage job runs a copy two levels deeper,
+# where the count ends inside build-cov/ (#2711). No allowlist. PY3: the script
+# imports nothing outside the standard library.
+LINT_repo-root = $(PY3) scripts/check_repo_root.py
 
 # A test registered under an if() is registered in every branch, as a
 # reported skip, dp_test_not_here(), where it cannot run: a configuration

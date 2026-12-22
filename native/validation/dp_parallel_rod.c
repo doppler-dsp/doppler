@@ -491,10 +491,14 @@ enum
 static const double FIT_BAND    = 0.10; /* the work may miss by this share */
 static const double FIT_FROM_US = 3.0;  /* below, the clock's reads show   */
 
+/* Whether work of us missed want by more than the band; at its very edge it
+   did not. As bounds, because us / want - 1 rounds there: two inlined copies
+   of that read 33 for 30 one inside and one outside, a division in the one
+   and a fused multiply by 1 / want in the other (#3910). */
 static int
 off_fit (double us, double want)
 {
-  return fabs (us / want - 1.0) > FIT_BAND;
+  return us < (1.0 - FIT_BAND) * want || us > (1.0 + FIT_BAND) * want;
 }
 
 /* Whether no work was done: half the readings of 2^18 dependent steps took
@@ -738,6 +742,7 @@ typedef struct
   double   nom_us; /* work an item, as the grid asks                 */
   double   w_us;   /* and as the serial loop took it here            */
   uint64_t iters;  /* kernel steps an item                           */
+  int      off;    /* w_us is off the band, asked once: see off_fit  */
   int      held;   /* the work kept to nom_us before and after       */
   unsigned gap_us;
   int      runs;
@@ -746,6 +751,36 @@ typedef struct
   double   tail_us, slept; /* last item to return; share of runs asleep */
   int      unstable, calls_ok;
 } cell_t;
+
+/* A cell may say its work held only if the work it reports is in the band. */
+static int
+held_is_true (const cell_t *x)
+{
+  return !x->held || !x->off;
+}
+
+/* The band at its edge, both sides. The readings are volatile, so the test
+   runs here as it does on a cell's and is not worked out by the compiler. */
+static void
+check_band_edge (void)
+{
+  static const double nom[] = { 3, 10, 30, 100, 300, 1000 };
+  for (size_t k = 0; k < sizeof nom / sizeof *nom; k++)
+    {
+      volatile double lo = nom[k] * 9 / 10, hi = nom[k] * 11 / 10;
+      volatile double want = nom[k];
+      DP_CHECK_MSG (!off_fit (lo, want) && !off_fit (hi, want),
+                    "work exactly at the band's edge is within it");
+      lo = lo * 0.9999, hi = hi * 1.0001;
+      DP_CHECK_MSG (off_fit (lo, want) && off_fit (hi, want),
+                    "work just past the band's edge is off it");
+    }
+  cell_t x = { 0 };
+  x.held = x.off = 1;
+  DP_CHECK_MSG (!held_is_true (&x), "held work that is off the band is seen");
+  x.off = 0;
+  DP_CHECK_MSG (held_is_true (&x), "held work in the band is accepted");
+}
 
 static int
 cmp_d (const void *a, const void *b)
@@ -935,6 +970,7 @@ run_point (const grid_t *g, rod_ctx_t *c, dp_pool_t *pool, int pass, int T,
           *x = run_cell (g, c, P_SERIAL, NULL, 1, n, nom, iters, 0.0, gap);
           x->pass    = pass;
           x->speedup = 1.0;
+          x->off     = judged && off_fit (x->w_us, nom);
           x->held    = 1;
           /* What a run burned beyond its own wall time is the measuring
              loop: the gap's sleep and the sum. */
@@ -947,6 +983,7 @@ run_point (const grid_t *g, rod_ctx_t *c, dp_pool_t *pool, int pass, int T,
           cell_t *x = &cells[(*nc)++];
           *x = run_cell (g, c, p, pool, T, n, nom, iters, cells[si].w_us, gap);
           x->pass = pass;
+          x->off  = cells[si].off; /* its w_us is that loop's */
           timed &= x->median_us > 0.0;
           x->speedup
               = x->median_us > 0.0 ? cells[si].median_us / x->median_us : 0.0;
@@ -956,7 +993,7 @@ run_point (const grid_t *g, rod_ctx_t *c, dp_pool_t *pool, int pass, int T,
       const int held
           = (timed || nom <= 0.0)
             && (!judged
-                || (took > 0.0 && !off_fit (cells[si].w_us, nom)
+                || (took > 0.0 && !cells[si].off
                     && !off_fit (serial_item_us (c, iters, n, gap), nom)));
       for (int q = base; q < *nc; q++)
         cells[q].held = held;
@@ -1618,6 +1655,7 @@ rod (const char *mode, int emit, const char *commit, int passes)
                       && cal.achieved_us[k] < 2.0 * cal.target_us[k],
                   "the calibrated work takes the time it was fitted to");
   check_break_even ();
+  check_band_edge ();
   check_no_work ();
   st_t      st[40];
   const int nst  = structure_all (st, cal.iters_per_us);
@@ -1713,8 +1751,7 @@ rod (const char *mode, int emit, const char *commit, int passes)
     {
       const cell_t *x = &cells[i];
       DP_CHECK_MSG (x->calls_ok, "a timed cell ran every item");
-      DP_CHECK_MSG (!x->held || x->nom_us < FIT_FROM_US
-                        || !off_fit (x->w_us, x->nom_us),
+      DP_CHECK_MSG (held_is_true (x),
                     "a cell that says its work held is within the band");
       /* Back to back only: after an idle gap a busy machine may never
          settle, so there the flag is printed and not asserted. */

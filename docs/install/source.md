@@ -101,7 +101,8 @@ On Windows on Arm the build is x64 as well, and so is the Python that `make`
 asks uv for; both run emulated. That is a choice: x64 is the only
 architecture doppler tests in CI and publishes for Windows. A native build
 needs the ARM64 libraries as well, about 400 MB to download, so install them
-after the `dev` group:
+after the `dev` group. That changes the Build Tools `dev` installed, which
+takes an administrator: expect a UAC prompt.
 
 ```powershell
 jrx install-deps -Group dev-arm64

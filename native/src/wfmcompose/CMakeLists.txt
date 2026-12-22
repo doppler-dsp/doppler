@@ -374,6 +374,8 @@ target_include_directories(test_wfm_sink PRIVATE
     ${CMAKE_SOURCE_DIR}/native/inc)
 add_test(NAME test_wfm_sink COMMAND test_wfm_sink)
 set_tests_properties(test_wfm_sink PROPERTIES SKIP_RETURN_CODE 77)
+else()
+dp_test_not_here(test_wfm_sink "${DP_STREAM_OFF_WHY}")
 endif()
 
 find_package(Threads REQUIRED)
@@ -454,6 +456,15 @@ if(NOT WIN32)
         ${CMAKE_SOURCE_DIR}/native/inc ${CMAKE_SOURCE_DIR}/native/tests)
     add_test(NAME test_wfmgen_stream_refusal
         COMMAND test_wfmgen_stream_refusal)
+else()
+    dp_test_not_here(test_wfmgen_entry
+        "this is Windows, and the test reads the SIGINT/SIGTERM handlers \
+back with sigaction() to check dp_doppler_wfmgen() restored them, where \
+Windows installs a console control handler with no read-back (#1594)")
+    dp_test_not_here(test_wfmgen_stream_refusal
+        "this is Windows, and the test overrides libdoppler's weak \
+dp_wfm_stream_sink_* stubs to refuse a block on cue, an ELF/Mach-O \
+weak-symbol seam Windows linking does not have (#2011)")
 endif()
 
 if(DP_WITH_STREAM) # the CLI links the stream layer (#1575)
@@ -519,12 +530,32 @@ if(DP_WITH_STREAM) # the CLI links the stream layer (#1575)
     #
     # Fails closed on coverage: a flag added to the dispatcher without a case
     # fails this test on the commit that adds it.
-    find_package(Python3 COMPONENTS Interpreter QUIET)
-    if(Python3_Interpreter_FOUND)
+    #
+    # The interpreter is RUN, not just found (#3816 was a path CMake was
+    # handed and could not execute). Where none runs, a make-driven
+    # configure fails and a bare cmake registers a reported skip (#3821).
+    dp_python3_runs(_dp_python3_runs)
+    if(_dp_python3_runs)
         add_test(NAME wfmgen_flag_matrix COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_SOURCE_DIR}/scripts/gen_wfmgen_flag_matrix.py
             --exe $<TARGET_FILE:wfmgen_cli> --check)
+    elseif(DP_REQUIRE_TEST_TOOLS)
+        message(FATAL_ERROR
+            "wfmgen_flag_matrix needs a Python 3 that runs, and "
+            "Python3_EXECUTABLE='${Python3_EXECUTABLE}' does not run "
+            "(#3816). make passes the interpreter it resolved "
+            "(PYTHON_EXECUTABLE); a bare cmake without one "
+            "registers the test as a reported skip instead (#3821).")
+    else()
+        dp_test_not_here(wfmgen_flag_matrix
+            "no Python 3 that runs was found (Python3_EXECUTABLE='\
+${Python3_EXECUTABLE}'), and the flag matrix is a Python script that \
+drives the wfmgen binary: configure with -DPython3_EXECUTABLE=<a python 3> \
+to run it, as make does")
     endif()
+else() # DP_WITH_STREAM
+    dp_test_not_here(wfmgen_cli "${DP_STREAM_OFF_WHY}")
+    dp_test_not_here(wfmgen_flag_matrix "${DP_STREAM_OFF_WHY}")
 endif()
 
 # A scene written as a capture carries its annotations, and reads them back

@@ -1539,6 +1539,12 @@ PY_CMAKE_FLAG = $(if $(PYTHON_EXECUTABLE),\
 # here for build, pyext and warnings-check, and named in the coverage and
 # sanitizer configures. The packaging and consumer builds leave it out.
 DP_TEST_TOOLS_FLAG = -DDP_REQUIRE_TEST_TOOLS=ON
+# The other answer, for a configure into a tree NO suite reads: glibc-gate's
+# floor build (no Python in that image at all) and warnings-check's compiler
+# trees. Explicit OFF rather than an empty flag, because an earlier ON stays
+# in the tree's CMakeCache.txt. test_test_tools_flag.py holds that every such
+# configure says one or the other.
+DP_TEST_TOOLS_OFF  = -DDP_REQUIRE_TEST_TOOLS=OFF
 CMAKE_FLAGS = -DCMAKE_EXPORT_COMPILE_COMMANDS=ON $(PY_CMAKE_FLAG) \
               $(DP_TEST_TOOLS_FLAG) $(CCACHE_FLAGS) $(CMAKE_ARGS)
 
@@ -3738,7 +3744,7 @@ warnings-check: ## Build under -Wall -Wextra with gcc AND clang; a warning off t
 	 for cc in $(WARN_CCS); do \
 	   d=$(WARN_DIR)-$$cc; rm -rf $$d; \
 	   $(CMAKE) -B $$d -S . -DCMAKE_BUILD_TYPE=$(BUILD_TYPE) \
-	       $(CMAKE_FLAGS) -DBUILD_PYTHON=ON \
+	       $(CMAKE_FLAGS) $(DP_TEST_TOOLS_OFF) -DBUILD_PYTHON=ON \
 	       -DPYTHON_PACKAGE_DIR=$(CURDIR)/$$d/pkg/doppler \
 	       -DCMAKE_C_COMPILER=$$cc "-DCMAKE_C_FLAGS=$(WARN_FLAGS)" \
 	       > $$d.configure.log 2>&1 || { cat $$d.configure.log; exit 1; }; \
@@ -5861,10 +5867,15 @@ glibc-gate: glibc-image ## Build in a glibc $(GLIBC_MAX) container, then run gli
 # checkout, and a root-owned build-glibc228/ is one `make clean` away from
 # needing sudo. One `make` invocation, three goals — command-line overrides
 # propagate to the sub-makes `test-examples` spawns.
+#
+# This build runs no ctest (the examples and the symbol check), and the floor
+# image has no python3, so it requires no test tools: DP_TEST_TOOLS_OFF. With
+# the default it stopped at configure on wfmgen_flag_matrix's Python (#3821).
 	docker run --rm $(call CONTAINER_CHECKOUT,$(GLIBC_BUILD_DIR)) \
 	    $(GLIBC_IMAGE) \
 	    make build test-examples glibc-check \
 	        BUILD_DIR=$(GLIBC_BUILD_DIR) \
+	        DP_TEST_TOOLS_FLAG=$(DP_TEST_TOOLS_OFF) \
 	        STANDALONE_BUILD_DIR=$(GLIBC_BUILD_DIR)/standalone
 # Repoint the compilation database at the normal build tree. The isolation
 # above is about the CMake cache; this is the OTHER thing a BUILD_DIR override

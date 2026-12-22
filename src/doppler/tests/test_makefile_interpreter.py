@@ -42,6 +42,7 @@ ALLOWED = (
     "_PY_BOOT := python3",
     'ifneq ($(shell python3 -c "print(1)" 2>/dev/null),1)',
     "PYTHON_EXECUTABLE := $(shell command -v python3 2>/dev/null)",
+    'PYTHON_EXECUTABLE := $(shell python3 -c "import sys; print(sys.exec',
     "    no uv and no python3 on PATH))",
     "Not falling back to python3: that",
     "export MEM_GUARD_PYTHON ?= $(or $(PYTHON_EXECUTABLE),python3)",
@@ -136,6 +137,34 @@ def test_no_uv_falls_back_to_python3(tmp_path: Path, tail: str) -> None:
     uv = f"UV={tmp_path / 'no-such-uv'}"
     got = _value(_ask(tmp_path, "$(PY3)", uv, PATH=path))
     assert os.path.normpath(got) == os.path.normpath(found)
+
+
+@simulated
+def test_no_uv_on_windows_hands_cmake_the_name_python_gives_itself(
+    tmp_path: Path,
+) -> None:
+    """Not ``command -v``'s /c/... spelling, which native CMake cannot run.
+
+    Windows' C suite ran before uv was installed, so make took python3 from
+    PATH as Git's sh spells it, CMake could not run that, and the suite
+    configured without wfmgen_flag_matrix and passed (#3821). Sabotage:
+    restoring ``command -v python3`` for Windows turns this red.
+    """
+    _script(
+        tmp_path / "py" / "python3",
+        'case "$*" in *sys.executable*) echo "C:\\\\Py 3\\\\python.exe";; '
+        "*) echo 1;; esac\n",
+    )
+    env = {
+        "OS": "Windows_NT",
+        "STD_SHELL": "/bin/sh",
+        "VSCMD_ARG_TGT_ARCH": "x64",
+        "PATH": f"{tmp_path}/py:{os.environ['PATH']}",
+    }
+    uv = f"UV={tmp_path / 'no-such-uv'}"
+    assert _value(_ask(tmp_path, "$(PYTHON_EXECUTABLE)", uv, **env)) == (
+        "C:/Py 3/python.exe"
+    )
 
 
 @simulated

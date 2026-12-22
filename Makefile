@@ -428,7 +428,17 @@ ifeq ($(_ONLY_NO_PY),1)
 PYTHON_EXECUTABLE :=
 else
 ifeq ($(shell command -v $(_PY_UV) 2>/dev/null),)
+ifeq ($(OS),Windows_NT)
+# Git's sh names python3 as /c/.../python3, a path native CMake cannot run,
+# so a Windows job with no uv yet configured without wfmgen_flag_matrix and
+# passed (205 tests, the matrix not among them: #3821). The interpreter's
+# own name for itself is the C:\...\python.exe every tool runs; python3
+# runs here, or the Store-stub check above has already stopped.
+PYTHON_EXECUTABLE := $(shell python3 -c "import sys; print(sys.executable)" \
+    2>/dev/null)
+else
 PYTHON_EXECUTABLE := $(shell command -v python3 2>/dev/null)
+endif
 else
 # printf, because some sh's echo reads the \a in D:\a\python.exe as a bell.
 _PY_PROBE := $(shell out=$$($(_PY_UV_ENV)$(_PY_UV) run python -c \
@@ -584,6 +594,7 @@ LINT_TOOLS   = conflict ruff ruff-format mdformat clang-format \
                wfm-enum-tables fmod-fold lgamma-reentrant full-scale \
                bench-timer bare-libm gnu-flags workflow-tag-triggers \
                version-literals text-encoding cmake-script-policy \
+               test-registration \
                why-param header-file-blocks doc-claims public-symbols \
                curl-fail apt-stall \
                warnings-exempt stock-images uv-pin uv-lock tlm-name-join \
@@ -936,6 +947,12 @@ LINT_clone-notes = $(UV) run python scripts/check_clone_notes.py
 # the script imports nothing outside the standard library.
 LINT_cmake-script-policy = $(PY3) scripts/check_cmake_script_policy.py
 
+# A test registered under an if() is registered in every branch, as a
+# reported skip, dp_test_not_here(), where it cannot run: a configuration
+# that drops one without a word passes without it (#3821, #3816). PY3: the
+# script imports nothing outside the standard library.
+LINT_test-registration = $(PY3) scripts/check_test_registration.py
+
 # A header's example block is compiled by NOTHING. `docs/**` fences are built
 # -Werror against libdoppler.a; a header's is rendered by doxygen, published
 # to docs/c-api/**, and -- for a constructor -- transplanted by jm into the
@@ -1183,12 +1200,29 @@ MEM_GUARD_CMD = scripts/mem-guard.sh
 # under LEAK_CHECK; `make test-asan` takes it too. Empty by default, so the
 # full suite is unchanged.
 CTEST_SELECT  ?=
+# ctest's closing "100% tests passed, 0 tests failed out of N" counts a
+# skipped test in the 100%. A test registered as a skip on this configuration
+# (dp_test_not_here, label `not_here`, #3821) prints ***Skipped and is listed
+# under "The following tests did not run"; this line says so once more, after
+# the percentage, with the count, so the run never closes on the percentage
+# alone. It reports, whatever the suite's exit code, and changes none.
+NOT_HERE_NOTE = n=$$($(CTEST) --test-dir $(BUILD_DIR) -N -L not_here \
+                    $(TEST_EXCLUDE_SWEEP) $(CTEST_SELECT) \
+                    | sed -n 's/^Total Tests: //p'); \
+                if [ -n "$$n" ] && [ "$$n" != 0 ]; then \
+                    echo "make test: $$n of these tests are registered as"; \
+                    echo "  SKIPPED on this configuration and did not run,"; \
+                    echo "  though the percentage above counts them; each"; \
+                    echo "  prints why (ctest -L not_here -V)."; \
+                fi
 TEST_CMD      = $(LEAK_CHECK) --ctest -- \
                     $(CTEST) --test-dir $(BUILD_DIR) --output-on-failure \
-                    $(TEST_EXCLUDE_SWEEP) $(CTEST_SELECT)
+                    $(TEST_EXCLUDE_SWEEP) $(CTEST_SELECT); \
+                rc=$$?; $(NOT_HERE_NOTE); exit $$rc
 TEST_FAST_CMD = $(LEAK_CHECK) --ctest -- \
                     $(CTEST) --test-dir $(BUILD_DIR) --output-on-failure \
-                    --stop-on-failure $(TEST_EXCLUDE_SWEEP) $(CTEST_SELECT)
+                    --stop-on-failure $(TEST_EXCLUDE_SWEEP) $(CTEST_SELECT); \
+                rc=$$?; $(NOT_HERE_NOTE); exit $$rc
 # The SELECTION must match CI's exactly, or `make test-python` means one thing
 # locally and another in CI — which it did: local ran everything under src/,
 # CI excluded the `docs_snippets` and `examples` markers. Those two markers have
@@ -1500,8 +1534,13 @@ CCACHE_FLAGS := $(if $(CCACHE_BIN),-DCMAKE_C_COMPILER_LAUNCHER=ccache,)
 PY_CMAKE_FLAG = $(if $(PYTHON_EXECUTABLE),\
                     -DPython3_EXECUTABLE=$(_PY_EXE_Q) \
                     -U '_Python3_*')
+# Every configure that feeds a suite requires the tools its tests need, so a
+# test is never dropped for want of one (#3821, cmake/dp_test_skip.cmake):
+# here for build, pyext and warnings-check, and named in the coverage and
+# sanitizer configures. The packaging and consumer builds leave it out.
+DP_TEST_TOOLS_FLAG = -DDP_REQUIRE_TEST_TOOLS=ON
 CMAKE_FLAGS = -DCMAKE_EXPORT_COMPILE_COMMANDS=ON $(PY_CMAKE_FLAG) \
-              $(CCACHE_FLAGS) $(CMAKE_ARGS)
+              $(DP_TEST_TOOLS_FLAG) $(CCACHE_FLAGS) $(CMAKE_ARGS)
 
 # `CMAKE_FLAGS` reaches the CONFIGURE step only, and the standard's `build`
 # ends with a bare `cmake --build $(BUILD_DIR)` — so there is no flag surface
@@ -1997,7 +2036,7 @@ define COVERAGE_CMD
        rm -f $(COV_DIR)-probe.c $(COV_DIR)-probe; exit 1; }
 @rm -f $(COV_DIR)-probe.c $(COV_DIR)-probe
 $(CMAKE) -B $(COV_DIR) -S . \
-    -DCMAKE_BUILD_TYPE=Debug \
+    -DCMAKE_BUILD_TYPE=Debug $(DP_TEST_TOOLS_FLAG) \
     -DCMAKE_C_COMPILER=clang \
     $(CCACHE_FLAGS) \
     -DDOPPLER_COVERAGE=ON -DBUILD_PYTHON=ON \
@@ -3407,7 +3446,7 @@ UBSAN_OPTS    = halt_on_error=1:print_stacktrace=1:abort_on_error=1
 
 test-ubsan: ## Run the C suite under UBSan; any undefined behaviour fails
 	$(CMAKE) -B $(UBSAN_DIR) -S . \
-		-DCMAKE_BUILD_TYPE=Debug \
+		-DCMAKE_BUILD_TYPE=Debug $(DP_TEST_TOOLS_FLAG) \
 		-DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
 		"-DCMAKE_C_FLAGS=$(UBSAN_FLAGS)" \
 		"-DCMAKE_EXE_LINKER_FLAGS=-fsanitize=undefined" \
@@ -3489,7 +3528,7 @@ test-asan: ## Run the C suite under ASan+LSan; any bad access or leak fails
 	      echo "  make install-deps installs it (bootstrap.toml's clang-rt group)."; \
 	      exit 1; }
 	$(CMAKE) -B $(ASAN_DIR) -S . \
-		-DCMAKE_BUILD_TYPE=Debug \
+		-DCMAKE_BUILD_TYPE=Debug $(DP_TEST_TOOLS_FLAG) \
 		-DCMAKE_C_COMPILER=$(ASAN_CC) \
 		-DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
 		"-DCMAKE_C_FLAGS=$(ASAN_FLAGS)" \
@@ -3626,7 +3665,7 @@ TSAN_OPTS     = halt_on_error=1:second_deadlock_stack=1
 
 test-tsan: ## Run the C suite under TSan; any data race fails
 	$(CMAKE) -B $(TSAN_DIR) -S . \
-		-DCMAKE_BUILD_TYPE=Debug \
+		-DCMAKE_BUILD_TYPE=Debug $(DP_TEST_TOOLS_FLAG) \
 		-DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
 		"-DCMAKE_C_FLAGS=$(TSAN_FLAGS)" \
 		"-DCMAKE_EXE_LINKER_FLAGS=-fsanitize=thread" \

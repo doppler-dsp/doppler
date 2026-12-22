@@ -196,6 +196,19 @@ endif()
 # cmake/dp_gnu_flags.cmake.
 include(cmake/dp_gnu_flags.cmake)
 
+# A test this configuration cannot run is registered as a reported skip,
+# dp_test_not_here(<name> <reason>), never left out (#3821).
+include(cmake/dp_test_skip.cmake)
+
+# ON in every configure the Makefile runs for a suite (build, pyext,
+# coverage, the sanitizers, warnings-check): a tool a test needs that does
+# not run -- Python, for wfmgen_flag_matrix -- then fails the configure
+# instead of turning into a skip, so a make-driven job cannot pass without
+# the test. OFF for a bare cmake (a package recipe, a consumer build), which
+# gets the skip, with its reason (#3821).
+option(DP_REQUIRE_TEST_TOOLS
+       "Fail the configure when a tool a test needs does not run" OFF)
+
 # M_PI and friends are NOT in standard C, and the UCRT is the platform that
 # says so: <math.h> defines them only when _USE_MATH_DEFINES was set BEFORE it
 # was first included. glibc and Apple libc expose them under their default
@@ -482,6 +495,12 @@ if(WIN32 AND NOT MSVC)
 else()
     set(DP_WITH_STREAM ON)
 endif()
+# The reason every stream test reports when it is skipped, written once.
+set(DP_STREAM_OFF_WHY
+    "DP_WITH_STREAM is OFF: this is Windows with the GNU clang driver, \
+which cannot build the vendored nats.c (its CMake adds MSVC-style /W4 flags \
+to every WIN32 build), so the NATS stream layer this test links is not \
+built (#1575)")
 
 # libm is a separate library on POSIX and part of the UCRT on Windows, where
 # a bare `m` resolves to nothing and the link dies on `could not open

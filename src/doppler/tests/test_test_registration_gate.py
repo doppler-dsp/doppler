@@ -97,16 +97,27 @@ def _race(
     """
     real = os.scandir
     opened: list[Path] = []
+    removing = False
 
     def scandir(path: str | os.PathLike[str] | int = ".") -> object:
-        if isinstance(path, int):  # shutil.rmtree reads by descriptor
+        nonlocal removing
+        # The removal below is this hook's own, not the walk's: shutil.rmtree
+        # lists what it deletes through os.scandir too -- by descriptor on
+        # Linux, by PATH on Windows, which has no dir_fd -- so recording
+        # it would charge the test's deletion to the walk (#3911, PR 3923's
+        # Windows job).
+        if removing or isinstance(path, int):
             return real(path)
         opened.append(Path(path))
         with real(path) as it:
             entries = list(it)
         if Path(path) == root:
-            for d in remove:
-                shutil.rmtree(d)
+            removing = True
+            try:
+                for d in remove:
+                    shutil.rmtree(d)
+            finally:
+                removing = False
         return _Listed(entries)
 
     monkeypatch.setattr(os, "scandir", scandir)

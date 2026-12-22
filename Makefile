@@ -1514,7 +1514,7 @@ GATES_DEPS    = lint lint-dft-isolation changelog-check release-notes-size-check
                 vendor-notices-check \
                 coverage coverage-gate \
                 docker-examples ci-run-check package-linux-smoke \
-                issues-check check-artifact-licenses
+                issues-check check-artifact-licenses check-wheel-tags
 
 # Gates whose execution home is a workflow other than ci.yml, which is all
 # gates-home-check scans. `issues-check` is the live tier-map reconcile; it
@@ -3945,10 +3945,18 @@ gen-c-api-check: ## Fail if the committed docs/c-api is stale against the header
 # JUST_BUILDIT_PYTHON before calling this target; the package tree is copied
 # there to be packaged. The docs group is excluded so a docs-dep network blip
 # cannot fail a wheel build.
+#
+# src/doppler keeps every Python's extension modules, one build after another,
+# and only JUST_BUILDIT_EXT_SUFFIX names the ones this wheel is for (#3922).
+# The others leave the copy, not src/, whose tree a developer still imports.
 just-build: UV_SYNC_FLAGS = --no-group docs
 just-build: pyext ## PEP 517 build hook for just-buildit
 	mkdir -p $(JUST_BUILDIT_OUTPUT_DIR)
+	@test -n '$(JUST_BUILDIT_EXT_SUFFIX)' || { \
+	    echo "just-build: JUST_BUILDIT_EXT_SUFFIX is not set"; exit 1; }
 	cp -r $(PYEXT_DIR) $(JUST_BUILDIT_OUTPUT_DIR)/doppler
+	find $(JUST_BUILDIT_OUTPUT_DIR)/doppler \( -name '*.so' -o -name '*.pyd' \) \
+	    ! -name '*$(JUST_BUILDIT_EXT_SUFFIX)' -exec rm -f {} +
 
 # The relocatable C-library package: Release, no Python extension, headers +
 # static/shared libs + the cmake/pkg-config config, installed to PREFIX. This is
@@ -5581,16 +5589,18 @@ endif
 # `cp313-cpwin_amd64-win_amd64`, which pip skips for the sdist. Two faces, one
 # script: WHEELS= is the built dist/ that release.yml checks before
 # publish-python, VERSION= is what PyPI and the GitHub Release now serve.
-# --no-install-project: a name check has no reason to build the extension.
+# A wheel given as a file is opened too: every extension module in it must be
+# for the wheel's own Python and platform (#3922).
+# --no-install-project: neither check has a reason to build the extension.
 WHEEL_TAGS = $(UV) sync -q --group dev --no-install-project && \
              $(UV) run --no-sync python scripts/check_wheel_tags.py
 
 #
 # With VERSION= the wheels must also be the WHOLE set, by name: every Python
 # and platform of scripts/python_versions.py's wheel_set, and nothing else.
-check-wheel-tags: ## WHEELS="dist/*.whl" [VERSION=x.y.z] — refuse a wheel pip would never install, or a set with one missing
-	@test -n '$(WHEELS)' || { echo "usage: make check-wheel-tags WHEELS=<wheels> [VERSION=<x.y.z>]"; exit 2; }
-	@$(WHEEL_TAGS) $(if $(VERSION),--expect "$(VERSION)") $(WHEELS)
+check-wheel-tags: $(if $(WHEELS),,wheel) ## WHEELS="dist/*.whl" [VERSION=x.y.z] — refuse a wheel pip would never install or with another Python's modules in it, or a set with one missing (default: build and check dist/)
+	@test -n '$(WHEELS_IN)' || { echo "check-wheel-tags: no wheels in dist/"; exit 1; }
+	@$(WHEEL_TAGS) $(if $(VERSION),--expect "$(VERSION)") $(WHEELS_IN)
 
 release-wheel-tags: ## VERSION=x.y.z — the same check, whole set included, on the PUBLISHED wheels
 ifndef VERSION

@@ -7,7 +7,6 @@
 #include "dp_state_test.h"
 #include "dp_swept_test.h"
 #include "dp_test.h"
-#include <complex.h>
 #include <float.h>
 #include <math.h>
 #include <stddef.h>

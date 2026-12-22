@@ -24,8 +24,8 @@
  * quotes these ratios, so a row above 1.0 is a header to correct.
  */
 #include "doppler/arith/arith_core.h"
+#include "doppler/dp_complex.h"
 #include "dp_bench.h"
-#include <complex.h>
 #include <stdint.h>
 #include <stdio.h>
 

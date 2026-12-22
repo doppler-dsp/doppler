@@ -61,11 +61,11 @@
  */
 #include "doppler/RateConverter/RateConverter_core.h"
 #include "doppler/ccsds/ccsds_415.h"
+#include "doppler/dp_complex.h"
 #include "doppler/nco/nco_core.h"
 #include "doppler/ratesync/ratesync_core.h"
 #include "doppler/resamp/resamp_core.h"
 #include "dp_tx_test.h"
-#include <complex.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>

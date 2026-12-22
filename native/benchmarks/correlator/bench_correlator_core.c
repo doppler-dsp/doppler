@@ -12,7 +12,6 @@
 #include "doppler/dp_complex.h"
 #include "dp_bench.h"
 #include "dp_bench_pn.h"
-#include <complex.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>

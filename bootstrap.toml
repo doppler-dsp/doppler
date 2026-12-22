@@ -383,7 +383,10 @@ cmd = [
 # The same release's windows-arm64 archive, by its SHA256SUMS line: ci.yml's
 # build-and-test-windows-arm64 downloads it at the version the [nats.*]
 # commands pin. Data for that job; install-deps installs nothing from it.
+# `version` is the release this hash is of: bootstrap-cmd-check refuses it when
+# it is not the pinned one, so a bump of the pin brings the new hash along.
 sha256 = "04cc89b35866d0a55768cf4a3168d9b750c5c1037e73ebaf8c45c5168a0ec0dc"
+version = "2.10.22"
 
 [bench.apt]
 # The bench group: the GCC 16 toolchain the benchmarks are measured with, on

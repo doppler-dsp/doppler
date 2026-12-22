@@ -772,17 +772,17 @@ jobs:
           Out-String -Stream -Width 400 | Tee-Object -Variable said
         if ($LASTEXITCODE -ne 0) { exit 1 }
         # Reworded there, a line would be a null reference here.
-        function Read-Said([string]$Line) {
-          $m = $said | Select-String ([regex]::Escape($Line) + ' (.+)$') | Select-Object -First 1
+        function Read-Said([string]$Line, $Text = $said, [string]$Who = 'the Compiler phase') {
+          $m = $Text | Select-String ([regex]::Escape($Line) + ' (.+)$') | Select-Object -First 1
           if ($m) { return $m.Matches[0].Groups[1].Value }
-          Write-Host "::error::the Compiler phase did not print the line '$Line ...'"
+          Write-Host "::error::$Who did not print the line '$Line ...'"
           exit 1
         }
         $vs = (Read-Said 'make loaded the Visual Studio at').TrimEnd('\')
         $cl = Read-Said "make's clang-cl is the Visual Studio's:"
         $whose = if ($vs -in ($env:IMAGE_VS -split ';')) { "the image's" } else { "installed by this job" }
         Write-Output "make's Visual Studio: $vs ($whose)"
-        $target = (& $cl --version | Select-String '^Target: (.+)$').Matches[0].Groups[1].Value
+        $target = Read-Said 'Target:' (& $cl --version) "make's clang-cl --version"
         Write-Output "make's clang-cl targets $target"
         $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
         $arm = @(& $vswhere -all -products * -requires Microsoft.VisualStudio.Component.VC.Tools.ARM64 -property installationPath)

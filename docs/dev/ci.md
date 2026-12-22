@@ -416,3 +416,16 @@ its `needs` succeeded. So the other jobs can be renamed freely, and a job
 left out of that list **gates nothing**, however red it goes.
 `make ci-aggregator-check` fails when a job in `ci.yml` is missing from
 `ci-passed`'s `needs`.
+
+**When `build-and-test-windows-arm64` stays at "Waiting for a runner".** It
+runs on one hosted label, `windows-11-arm`, and `CI passed` waits for it. A
+job's `timeout-minutes` counts only while it runs, so an outage, a long queue
+or a renamed label holds every pull request that changes code, for up to 24
+hours, with nothing red. Look at GitHub's status page and at the label first.
+The way out is a pull request that takes the job out of `ci.yml`: the job
+itself, its line in `ci-passed`'s `needs`, its name in `CODE_ONLY` and its row
+in the table above, then `make format`, which pads the table again. Leave one
+out and the required lint job is red. That pull request is judged by its own
+`ci.yml`, so it merges without the runner; the others need its change on `main`
+and a rebase. Using it is the owner's decision, since native ARM64 Windows is
+then untested until the job is back.

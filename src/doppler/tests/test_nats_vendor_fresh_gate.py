@@ -226,6 +226,13 @@ def _live(
 
     `scratch` is unique per test: xdist runs these in parallel, and two
     gates sharing one directory delete each other's configure.
+
+    It is in the checkout, not under `tmp_path`, because the gate's step 3
+    runs the checkout's own `make build` with it as BUILD_DIR, and the gate
+    refuses a build dir outside its root (the #1936 delete guard). So its
+    name starts with `build`: every walk of the tree skips a directory by
+    that name before opening it, and one that walks into it races this
+    test's removal (#3911).
     """
     return subprocess.run(
         [

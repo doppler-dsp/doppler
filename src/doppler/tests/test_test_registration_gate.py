@@ -11,7 +11,10 @@ shape that keeps it.
 from __future__ import annotations
 
 import importlib.util
+import os
+import shutil
 import sys
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -19,7 +22,7 @@ import pytest
 from doppler.tests._repo import repo_root
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    from collections.abc import Iterator
     from types import ModuleType
 
 REPO = repo_root(__file__)
@@ -57,6 +60,128 @@ def test_the_project_registers_every_test_in_every_branch(
     # wfmgen_flag_matrix, the stream tests, the two POSIX-only wfmgen
     # tests and the per-ISA FIR tests: the read found them.
     assert gate.counted(REPO) >= 11
+
+
+class _Listed:
+    """A directory listing already read: what ``os.scandir`` returns, but
+    fixed, so the directory can change after it was listed."""
+
+    def __init__(self, entries: list[os.DirEntry[str]]) -> None:
+        self._it = iter(entries)
+
+    def __enter__(self) -> _Listed:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        return None
+
+    def __iter__(self) -> Iterator[os.DirEntry[str]]:
+        return self._it
+
+    def __next__(self) -> os.DirEntry[str]:
+        return next(self._it)
+
+    def close(self) -> None:
+        return None
+
+
+def _race(
+    monkeypatch: pytest.MonkeyPatch, root: Path, remove: list[Path]
+) -> list[Path]:
+    """List ``root``, then remove ``remove`` before the walk goes on (#3911).
+
+    This is the CI failure made deterministic: another test's scratch tree
+    is in the listing and gone by the time it is read. Every directory the
+    walk opens is recorded and returned, so a test can also say what it
+    must never open.
+    """
+    real = os.scandir
+    opened: list[Path] = []
+
+    def scandir(path: str | os.PathLike[str] | int = ".") -> object:
+        if isinstance(path, int):  # shutil.rmtree reads by descriptor
+            return real(path)
+        opened.append(Path(path))
+        with real(path) as it:
+            entries = list(it)
+        if Path(path) == root:
+            for d in remove:
+                shutil.rmtree(d)
+        return _Listed(entries)
+
+    monkeypatch.setattr(os, "scandir", scandir)
+    return opened
+
+
+def test_a_build_tree_removed_mid_walk_is_never_opened(
+    gate: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#3911: a ``build-nats-pin-*`` tree in the listing, gone when read.
+
+    The walk must not open it at all, nor any build tree or hidden or
+    vendored directory, and must still read the project's own files.
+
+    Sabotage: the old ``rglob`` walk (list, then filter) raises
+    FileNotFoundError here, as it did in CI.
+    """
+    root = tree(
+        tmp_path,
+        {
+            "CMakeLists.txt": "add_subdirectory(native)\n",
+            "native/CMakeLists.txt": "add_test(NAME t COMMAND t)\n",
+            "build-nats-pin-x/sub/CMakeLists.txt": "\n",
+            "build/x.cmake": "\n",
+            ".git/x.cmake": "\n",
+            "vendor/nats.c/CMakeLists.txt": "\n",
+        },
+    )
+    opened = _race(monkeypatch, root, [root / "build-nats-pin-x"])
+    found = gate.cmake_files(root)
+    assert root in opened, "the walk did not list the root through scandir"
+    assert [p.relative_to(root).as_posix() for p in found] == [
+        "CMakeLists.txt",
+        "native/CMakeLists.txt",
+    ]
+    entered = {p.relative_to(root).parts[0] for p in opened if p != root}
+    assert entered == {"native"}
+
+
+def test_a_project_directory_removed_mid_walk_is_not_an_error(
+    gate: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A directory the walk WOULD read, removed after it was listed, holds
+    nothing to check any more: skipped, not a crash."""
+    root = tree(
+        tmp_path,
+        {
+            "CMakeLists.txt": "\n",
+            "scratch/CMakeLists.txt": "\n",
+        },
+    )
+    opened = _race(monkeypatch, root, [root / "scratch"])
+    found = gate.cmake_files(root)
+    assert root in opened
+    assert [p.relative_to(root).as_posix() for p in found] == [
+        "CMakeLists.txt"
+    ]
+
+
+def test_any_other_error_reading_the_tree_stops_the_gate(
+    gate: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Only a vanished directory is forgiven: a tree it cannot read is
+    never a pass."""
+    root = tree(tmp_path, {"native/CMakeLists.txt": "\n"})
+    real = os.scandir
+
+    def scandir(path: str | os.PathLike[str] | int = ".") -> object:
+        if not isinstance(path, int) and Path(path) == root / "native":
+            raise PermissionError(13, "Permission denied", str(path))
+        return real(path)
+
+    monkeypatch.setattr(os, "scandir", scandir)
+    with pytest.raises(PermissionError):
+        gate.cmake_files(root)
 
 
 def test_a_new_conditional_test_with_no_else_is_refused(

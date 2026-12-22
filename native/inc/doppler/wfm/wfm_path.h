@@ -57,10 +57,17 @@ wfm_dir_len (const char *path, int windows)
 }
 
 /**
- * @brief Whether @p path names its own starting point, by one platform's rule.
+ * @brief Whether @p path is never resolved against another directory, by
+ *        one platform's rule.
  *
- * Such a path is never resolved against another directory. POSIX: it starts
- * with `/`. Windows: it starts with either slash, or names a drive.
+ * POSIX: it starts with `/`. Windows: it starts with either slash, or its
+ * second character is `:`. That is what is decided, and on Windows it is
+ * wider than "names its own starting point": `\x` is the CURRENT drive's
+ * root, and `C:x` (drive-relative) is resolved against drive C's current
+ * directory, not against a record's directory. Neither is joined to one;
+ * a `C:x` that then names the wrong file is refused by the data's hash
+ * check (#3823). A UNC path (`\\srv\share\x`) starts with a
+ * slash, so it is rooted too.
  *
  * @param path    the path.
  * @param windows nonzero for the Windows rule; callers pass WFM_PATH_WINDOWS.

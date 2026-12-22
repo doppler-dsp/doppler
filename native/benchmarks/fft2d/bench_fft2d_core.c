@@ -24,11 +24,13 @@
  */
 #include "doppler/dp_complex.h"
 #include "doppler/fft/fft_core.h"
+#include "doppler/fft/fft_private.h"
 #include "doppler/fft2d/fft2d_core.h"
 #include "dp_bench.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #define ITERATIONS 60
 #define BINS 65536
@@ -314,9 +316,171 @@ bench_threads (jm_bench_t *b)
   free (y64);
 }
 
+/* ── how many CF64 columns to gather side by side (DP_FFT_GATHER64_SWEEP=1)
+ * Printed only, never recorded: `make bench-fft-gather64-sweep`, the
+ * instrument behind DP_FFT_MANY_GATHER64_BYTES (fft_private.h).  Each
+ * shape is timed with its columns gathered 2, 4 and 8 at a time, as shipped
+ * and, as the baseline, with the CF64 lanes dropped, which is one sequence at
+ * a time.  All five run in turn within a round on the same arrays, so they
+ * share whatever the arrays' addresses cost.  That cost moves a large
+ * grid's time by more than the widths differ, so each shape is repeated on
+ * fresh allocations, the earlier ones held so that the addresses do change,
+ * and the median ratio is printed with the smallest and the largest. */
+static int
+cmp_double (const void *a, const void *b)
+{
+  const double x = *(const double *)a, y = *(const double *)b;
+  return (x > y) - (x < y);
+}
+
+/* What the first CF64 batch on a plan costs beside the ones after it: it
+ * makes the lanes' scratch and the gather, and the kernel hands over their
+ * pages as they are touched.  Rows of a new plan each time, the earlier
+ * plans kept so that none reuses their pages; median of 9. */
+static void
+bench_first_cf64_batch (void)
+{
+  enum
+  {
+    PLANS = 9
+  };
+  static const size_t sh[][2] = { { 64, 1024 }, { 8, 65536 } };
+  printf ("\n  rows, one thread: the first CF64 batch on a plan, and the "
+          "fastest of the next 20\n");
+  for (size_t i = 0; i < sizeof sh / sizeof *sh; i++)
+    {
+      const size_t     c = sh[i][0], n = sh[i][1];
+      double _Complex *x = calloc (c * n, sizeof *x);
+      double _Complex *y = calloc (c * n, sizeof *y);
+      double           first[PLANS], next[PLANS];
+      dp_fft_state_t  *f[PLANS];
+      if (!x || !y)
+        exit (1);
+      for (size_t k = 0; k < c * n; k++)
+        x[k] = y[k] = (double)(k % 97) - 48.0;
+      for (int a = 0; a < PLANS; a++)
+        {
+          f[a] = dp_fft_create (n, FFT_FORWARD, 1);
+          if (!f[a])
+            exit (1);
+          next[a] = INFINITY;
+          for (int q = 0; q <= 20; q++)
+            {
+              const uint64_t t0 = jm_bench_now_ns ();
+              dp_fft_execute_many_cf64 (f[a], x, n, c, 1, (ptrdiff_t)n, NULL,
+                                        y, 1, (ptrdiff_t)n, c * n);
+              const double s = jm_bench_elapsed_sec (t0, jm_bench_now_ns ());
+              if (q == 0)
+                first[a] = s;
+              else if (s < next[a])
+                next[a] = s;
+            }
+        }
+      for (int a = 0; a < PLANS; a++)
+        dp_fft_destroy (f[a]);
+      qsort (first, PLANS, sizeof *first, cmp_double);
+      qsort (next, PLANS, sizeof *next, cmp_double);
+      printf ("    %4zu x %-6zu first %8.1f us, then %8.1f us\n", c, n,
+              1e6 * first[PLANS / 2], 1e6 * next[PLANS / 2]);
+      free (x);
+      free (y);
+    }
+}
+
+static int
+bench_gather64_sweep (void)
+{
+  const char *on = getenv ("DP_FFT_GATHER64_SWEEP");
+  if (!on || strcmp (on, "1") != 0)
+    return 0;
+  enum
+  {
+    WIDTHS = 4,
+    ALLOCS = 9
+  };
+  bench_first_cf64_batch ();
+  static const size_t sh[][2]
+      = { { 4, 4 },       { 8, 8 },      { 8, 64 },      { 16, 16 },
+          { 32, 32 },     { 64, 64 },    { 64, 128 },    { 64, 800 },
+          { 64, 1024 },   { 90, 1024 },  { 90, 2046 },   { 128, 1024 },
+          { 256, 256 },   { 512, 512 },  { 1024, 64 },   { 1024, 128 },
+          { 2046, 90 },   { 16, 4096 },  { 128, 4096 },  { 4096, 128 },
+          { 512, 1024 },  { 800, 1024 }, { 1024, 1024 }, { 2048, 1024 },
+          { 4096, 1024 }, { 16384, 512 } };
+  printf ("\n  CF64 columns gathered w at a time over one at a time "
+          "(> 1: slower), median [min max] of %d allocations:\n"
+          "    %4s x %-4s %10s  %-22s %-22s %-22s %-22s\n",
+          ALLOCS, "ny", "nx", "one, us", "w = 2", "w = 4", "w = 8",
+          "as shipped");
+  /* many_gather, in CF32 elements, so CF64 takes half.  The kernel stops at
+     8, and 32 is not the shipped value, so it is 8 at every length. */
+  static const size_t gather[WIDTHS] = { 4, 8, 32, DP_FFT_MANY_GATHER };
+  for (size_t i = 0; i < sizeof sh / sizeof *sh; i++)
+    {
+      const size_t ny = sh[i][0], nx = sh[i][1], n = ny * nx;
+      const size_t reps   = 1 + 200000 / n;
+      const int    rounds = n > 200000 ? 9 : 25;
+      double       r[WIDTHS][ALLOCS], one[ALLOCS];
+      void        *held[ALLOCS];
+      for (int a = 0; a < ALLOCS; a++)
+        {
+          held[a]              = malloc (4096 + (size_t)a * (13 * 4096 + 64));
+          double _Complex  *x  = malloc (n * sizeof *x);
+          double _Complex  *y  = calloc (n, sizeof *y);
+          dp_fft2d_state_t *f  = dp_fft2d_create (ny, nx, FFT_FORWARD, 1);
+          dp_fft2d_state_t *f1 = dp_fft2d_create (ny, nx, FFT_FORWARD, 1);
+          if (!x || !y || !f || !f1)
+            exit (1);
+          dp_pocketfft_drop_lanes_cf64 (f1->row->plan_f64);
+          dp_pocketfft_drop_lanes_cf64 (f1->col->plan_f64);
+          for (size_t k = 0; k < n; k++)
+            x[k] = (double)(k % 97) - 48.0 + I * (double)(k % 89);
+          double best[WIDTHS + 1];
+          for (int w = 0; w <= WIDTHS; w++)
+            best[w] = INFINITY;
+          for (int q = -2; q < rounds; q++) /* two rounds to settle */
+            for (int v = 0; v <= WIDTHS; v++)
+              {
+                const int         w = (v + q + 2) % (WIDTHS + 1);
+                dp_fft2d_state_t *e = w == WIDTHS ? f1 : f;
+                if (w < WIDTHS)
+                  f->col->many_gather = gather[w];
+                const uint64_t t0 = jm_bench_now_ns ();
+                for (size_t k = 0; k < reps; k++)
+                  dp_fft2d_execute_cf64 (e, x, n, y, n);
+                const double s = jm_bench_elapsed_sec (t0, jm_bench_now_ns ());
+                if (q >= 0 && s < best[w])
+                  best[w] = s;
+              }
+          one[a] = best[WIDTHS] / (double)reps;
+          for (int w = 0; w < WIDTHS; w++)
+            r[w][a] = best[w] / best[WIDTHS];
+          dp_fft2d_destroy (f);
+          dp_fft2d_destroy (f1);
+          free (x);
+          free (y);
+        }
+      for (int a = 0; a < ALLOCS; a++)
+        free (held[a]);
+      qsort (one, ALLOCS, sizeof *one, cmp_double);
+      printf ("    %4zu x %-4zu %10.2f ", ny, nx, 1e6 * one[ALLOCS / 2]);
+      for (int w = 0; w < WIDTHS; w++)
+        {
+          qsort (r[w], ALLOCS, sizeof *r[w], cmp_double);
+          printf (" %.2f [%.2f %.2f]      ", r[w][ALLOCS / 2], r[w][0],
+                  r[w][ALLOCS - 1]);
+        }
+      printf ("\n");
+      fflush (stdout);
+    }
+  return 1;
+}
+
 int
 main (void)
 {
+  if (bench_gather64_sweep ())
+    return 0;
   jm_bench_t        _bench = { 0 };
   uint64_t          t0, t1;
   static double     t[N_CFG][ITERATIONS];

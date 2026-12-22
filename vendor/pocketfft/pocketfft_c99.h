@@ -46,4 +46,16 @@ void destroy_cfft4_plan (cfft4_plan plan);
 int cfft4_forward (cfft4_plan plan, float c[]);
 int cfft4_backward (cfft4_plan plan, float c[]);
 
+/* doppler: two transforms of one length at once, in double (#3768).  c
+   holds n groups of 4 doubles: group j is sample j of transforms 0 and 1,
+   the two real parts then the two imaginary parts.  As above otherwise,
+   except that the plan reads the double plan's twiddles where they lie:
+   destroy it before that plan. */
+struct cfft2d_plan_i;
+typedef struct cfft2d_plan_i * cfft2d_plan;
+cfft2d_plan make_cfft2d_plan (cfft_plan plan);
+void destroy_cfft2d_plan (cfft2d_plan plan);
+int cfft2d_forward (cfft2d_plan plan, double c[]);
+int cfft2d_backward (cfft2d_plan plan, double c[]);
+
 #endif

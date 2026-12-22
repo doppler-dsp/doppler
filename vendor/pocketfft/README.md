@@ -8,7 +8,7 @@ range of every local change are stated once, in
 changes are there and how to re-vendor them.
 
 Every doppler change is marked in the source with a `doppler:` comment.
-There are five:
+There are six:
 
 1. **The header's name.** Upstream's `pocketfft.h` is `pocketfft_c99.h`
    here, and `pocketfft_c99.c` includes it as `"pocketfft/pocketfft_c99.h"`,
@@ -50,6 +50,10 @@ There are five:
    length 6 and 1.36 at length 8, forward, on a Snapdragon X2 Elite. The
    cause inside the processor is not established. A macro and not a
    function, because Clang 21.1 did not inline the function.
+6. **A third instantiation, over two doubles** (#3768), beside change 3
+   and behind the same `#if`: `make_cfft2d_plan` and its two transforms.
+   A twiddle is the double plan's own, so this plan points into that
+   plan's tables instead of copying them, and is destroyed first.
 
 ## Re-vendoring
 
@@ -71,7 +75,7 @@ There are five:
 
    In `pocketfft_c99.c`, the block is replaced by the six `#define`s for
    double and the `#include "pocketfft_cpass.inc"`.
-3. Append change 3 unchanged, from the previous `pocketfft_c99.c`, and
+3. Append changes 3 and 6 unchanged, from the previous `pocketfft_c99.c`, and
    redo change 4: the `scratch` and `wal` fields of `cfftp_plan_i`, their
    allocation at the end of `make_cfftp_plan` (`wal` sized by the
    largest factor) and their release in `destroy_cfftp_plan`, declared
@@ -84,7 +88,7 @@ There are five:
    with the flags
    `build/` uses for `pocketfft_c99.c` (in `compile_commands.json`). Then
    compare them function by function, over the functions upstream has,
-   after dropping what change 3 is allowed to move: addresses, branch
+   after dropping what changes 3 and 6 are allowed to move: addresses, branch
    targets and alignment padding (`nop`, and x86's `nopw`/`nopl`/
    `data16`/`cs` forms):
 
@@ -186,6 +190,8 @@ There are five:
    GCC, and identical with `-ffp-contract=off`, which is how the cause
    was found. Under `-ffast-math` this is a fact about a compiler, not
    about the source.
+   Run again 2026-12-21 when change 6 was added: identical, the same
+   count, on aarch64 and x86 (GCC 15, Clang 21.1).
 6. Run `make test`. `test_fft_core` holds the lanes and the double path
    to the error bound in `fft_core.h`, and `test_fft_core_novec` holds the
    stubs.

@@ -6,7 +6,7 @@
  * transforms through dp_fft_execute_many_cf32() / _cf64(): the ny rows of
  * length nx into a grid-sized work buffer, then the nx columns of length
  * ny from there into the caller's output.  Each pass is the 1-D engine's
- * own batched path (pffft, the float lanes, or pocketfft one at a time),
+ * own batched path (pffft, SIMD lanes, or pocketfft one at a time),
  * so the 2-D transform is held to the 1-D error bound, twice.  Input and
  * output arrays are flat row-major buffers of length ny*nx; the Python
  * wrapper class reshapes them.  nthreads workers split each pass by
@@ -136,7 +136,9 @@ extern "C"
    * states.  The rows leave each bin within B(nx) u of its row's sum; the
    * columns add B(ny) u of their input's sum and carry the row errors
    * through a DFT, whose output is at most the sum of its input
-   * (docs/design/fft-many-simd.md, first order like B).  B(1024) +
+   * (docs/design/fft-many-simd.md, first order like B).  Underflow adds
+   * at most (B(nx) + B(ny)) 2 nx ny m, m the smallest normal number, as
+   * it does there.  B(1024) +
    * B(1024) = 112; 90 x 2046 gives 98 + 64 = 162.  The last bits differ
    * from releases before the separable form, and between platforms.
    *

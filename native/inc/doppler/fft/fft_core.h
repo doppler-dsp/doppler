@@ -62,7 +62,8 @@ extern "C"
     double _Complex *work_trunc;
     /** Internal: dp_fft_execute_many_cf32()/_cf64() scratch, the gather
      *  buffer (sequences zero-padded to n, side by side) and, for a strided
-     *  @p out, the transformed buffer scattered from.  Both are allocated by
+     *  @p out, the transformed buffer scattered from (not for CF64 lanes,
+     *  which scatter from the gather itself).  Both are allocated by
      *  the first call that needs them and hold nothing between calls but
      *  zeros past many_hi. */
     void  *many_in;       /**< gather buffer, many_bytes long        */
@@ -115,7 +116,7 @@ extern "C"
    * @p nthreads workers split dp_fft_execute_many_cf32() / _cf64()'s
    * batch between them, whole sequences each; one transform always runs
    * on one thread, so nthreads changes nothing for a single execute.  The
-   * split is by sequence and every sequence takes the path (float lanes
+   * split is by sequence and every sequence takes the path (SIMD lanes
    * or one at a time) it takes with one worker, so the output is
    * byte-identical for every nthreads.  The helpers are created here,
    * once, and park between calls.
@@ -478,9 +479,15 @@ extern "C"
    * `in_dist` row length), columns (`in_stride` row length, `in_dist` 1),
    * a slice of either, and a reversed view are all one call with no copy.
    *
-   * Accuracy, not bits: each bin is within B(n) u sum_j |x_j w_j| of the
-   * exact DFT of the sequence weighted exactly and padded, u the unit
-   * roundoff (2^-24 for CF32, 2^-53 for CF64).  Factor n as pocketfft
+   * Accuracy, not bits: each bin is within
+   * B(n) (u sum_j |x_j w_j| + 2 n m) of the exact DFT of the sequence
+   * weighted exactly and padded, as long as nothing overflows and, when
+   * @p w is given, no sample or weight is itself subnormal.  u is the
+   * unit roundoff (2^-24 for CF32, 2^-53 for CF64) and m the smallest
+   * normal number (2^-126, 2^-1022).  The 2 n m is what underflow can
+   * cost, whether it is gradual or flushed to zero; it is the smaller term
+   * once sum_j |x_j w_j| is above n 2^-101 (CF32) or n 2^-968 (CF64), and
+   * is left out of what follows.  Factor n as pocketfft
    * does -- fours first, then at most one two, then odd primes -- and
    * B(n) = 6 + sum over the factors p of b(p), with b(4) = 10, b(2) = 8
    * and b(p) = p + 13 for an odd p: B(1024) = 56, B(2046) = 98,
@@ -499,7 +506,8 @@ extern "C"
    * of 16 with no prime factor above 5), a CF32 call runs groups of four
    * sequences in float lanes, about twice as fast, where the compiler has
    * the GCC/Clang vector extension, and the rest one at a time, and the
-   * two may round differently.
+   * two may round differently.  A CF64 call needs no exception: at each
+   * length it runs every sequence the same way.
    *
    * @p w (length @p len) is the place to fuse a per-sample factor that
    * depends only on the position along the transform -- a window, or the
@@ -511,10 +519,16 @@ extern "C"
    * must not overlap @p in or @p w, and distinct (k, b) must address
    * distinct elements of @p out; neither is checked.  The plan keeps
    * scratch that grows with n, allocated by the first call that needs it.
+   * For CF64 that is 64 bytes a point per thread for contiguous sequences
+   * and 96 or 160 for strided ones, and the first batch pays for the new
+   * pages: 8 rows of 65536 points took 2.9 to 3.1 ms and then 1.5 on one
+   * aarch64 machine (`make bench-fft-gather64-sweep` prints it).
    * When the allocator refuses it the call runs with less, down to O(n):
    * a refusal costs speed and nothing else, and only that O(n) floor,
    * like any grow-on-demand buffer here, aborts on exhaustion; none of it
-   * is ever a refusal of the call.  Not safe to call on one state from
+   * is ever a refusal of the call.  A CF64 batch of whole contiguous
+   * sequences without weights has no such floor: refused its scratch, it
+   * runs one sequence at a time where they lie.  Not safe to call on one state from
    * two threads.
    *
    * @param state      Allocated FFT engine (non-NULL).
@@ -561,8 +575,16 @@ extern "C"
    *        zero-padded to n, at any strides, with the CF64 plan.
    *
    * Every rule of dp_fft_execute_many_cf32() holds, with CF64 samples,
-   * weights and bins, and with the bins of each sequence equal bit for
-   * bit to dp_fft_execute_cf64() on it.
+   * weights and bins, u = 2^-53.
+   *
+   * The last bits of a bin may differ from dp_fft_execute_cf64()'s on the
+   * same sequence, weighted: where the compiler has the GCC/Clang vector
+   * extension this call runs two sequences at a time (#3768), at every
+   * length but one pocketfft runs by Bluestein.  Each result is within
+   * B(n) u sum_j |x_j w_j| of the exact DFT, so the two are within
+   * 2 B(n) u sum_j |x_j w_j| of each other.  What is typically measured
+   * is 1 to 2 u sum_j |x_j w_j|; test_fft_core.c prints the difference at
+   * each length it runs.
    *
    * @param state      Allocated FFT engine (non-NULL).
    * @param in         First sample of sequence 0.

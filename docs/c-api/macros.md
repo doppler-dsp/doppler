@@ -307,6 +307,7 @@
 * **DSSS\_RX\_DEMOD\_ZETA** ([**dsss\_receiver\_core.h**](dsss__receiver__core_8h.md))
 * **DP\_FFT\_MANY\_ALONE** ([**fft\_private.h**](fft__private_8h.md))
 * **DP\_FFT\_MANY\_GATHER** ([**fft\_private.h**](fft__private_8h.md))
+* **DP\_FFT\_MANY\_GATHER64\_BYTES** ([**fft\_private.h**](fft__private_8h.md))
 * **DP\_FFT\_MANY\_LANES** ([**fft\_private.h**](fft__private_8h.md))
 * **DP\_LOOP\_FILTER\_SETTLE\_EPS** ([**loop\_filter\_core.h**](loop__filter__core_8h.md))
 * **DP\_WFM\_PLAN\_WHY\_ARRAY\_LEN** ([**wfm\_plan.h**](wfm__plan_8h.md))

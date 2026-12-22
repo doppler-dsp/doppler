@@ -370,6 +370,16 @@ gather_width (const dp_fft_state_t *s, size_t es)
   return t < 1 ? 1 : t;
 }
 
+/* The narrowest gather: one sequence, or the pair the CF64 lanes read. */
+static size_t
+gather_least (const dp_fft_state_t *s, size_t es)
+{
+  return es == sizeof (double _Complex)
+                 && dp_pocketfft_has_lanes_cf64 (s->plan_f64)
+             ? 2
+             : 1;
+}
+
 /* The gather (and, when @p scatter, the scatter) buffer for up to @p width
  * sequences of @p es-byte elements, with every element at or past @p len
  * of each column zero; returns the sequences the buffer actually holds.
@@ -378,40 +388,65 @@ gather_width (const dp_fft_state_t *s, size_t es)
  * made by an ordinary call, so it is asked for with the non-aborting
  * allocator and halved on refusal: the error bound holds at any width, so
  * a narrower one costs only speed (the "degrade, never fail" rule
- * dp_parallel.h states).  One sequence is the floor, O(n) like
+ * dp_parallel.h states).  gather_least() is the floor, O(n) like
  * work_trunc, and is allocated the way every grow-on-demand buffer here
- * is.  The zeros are kept rather than rewritten: a column is only ever
+ * is; the CF64 lanes never reach it, since they exist only with their
+ * pair.  The zeros are kept rather than rewritten: a column is only ever
  * written below the len of the call writing it, so many_hi bounds what a
  * later, shorter call has to clear. */
-static size_t
-gather_alloc (dp_fft_state_t *s, size_t width, size_t es, size_t len,
-              int scatter)
+static __attribute__ ((noinline)) size_t
+gather_make (dp_fft_state_t *s, size_t width, size_t es, size_t len,
+             int scatter)
 {
-  const size_t n = s->n, row = n * es;
+  const size_t n = s->n, row = n * es, least = gather_least (s, es);
+  if (width < least)
+    width = least;
   if (s->many_bytes / row < width || (scatter && !s->many_out))
     {
-      free (s->many_in);
-      free (s->many_out);
-      size_t t = width;
-      for (;; t /= 2)
+      /* What is there is let go only once something wider replaces it, so a
+         refusal never leaves less than there was: the CF64 lanes count on
+         the pair lanes_ready_cf64() gave them. */
+      const size_t had  = s->many_bytes / row;
+      const int    keep = had >= least;
+      for (size_t t = width;; t /= 2)
         {
-          if (t <= 1)
+          if (keep && t <= had)
             {
-              t           = 1;
-              s->many_in  = dp_xcallocn (1, n, es);
-              s->many_out = scatter ? dp_xcallocn (1, n, es) : NULL;
+              if (scatter && !s->many_out)
+                s->many_out = dp_callocn (1, s->many_bytes, 1);
+              if (scatter && !s->many_out)
+                {
+                  /* Refused: a scatter of the floor's size, and that much of
+                     the gather used with it.  With CF64 lanes the floor is
+                     their pair, whatever this call's element is. */
+                  const size_t two = 2 * n * sizeof (double _Complex);
+                  s->many_bytes
+                      = dp_pocketfft_has_lanes_cf64 (s->plan_f64) ? two : row;
+                  s->many_out = dp_xcallocn (1, s->many_bytes, 1);
+                }
               break;
             }
-          s->many_in  = dp_callocn (t, n, es);
-          s->many_out = scatter ? dp_callocn (t, n, es) : NULL;
-          if (s->many_in && (!scatter || s->many_out))
-            break;
-          free (s->many_in);
-          free (s->many_out);
+          const int last = t <= least;
+          if (last)
+            t = least;
+          void *in  = last ? dp_xcallocn (t, n, es) : dp_callocn (t, n, es);
+          void *out = !scatter ? NULL
+                      : last   ? dp_xcallocn (t, n, es)
+                               : dp_callocn (t, n, es);
+          if (in && (!scatter || out))
+            {
+              free (s->many_in);
+              free (s->many_out);
+              s->many_in    = in;
+              s->many_out   = out;
+              s->many_bytes = t * row;
+              s->many_hi    = 0;
+              s->many_es    = es;
+              break;
+            }
+          free (in);
+          free (out);
         }
-      s->many_bytes = t * row;
-      s->many_hi    = 0;
-      s->many_es    = es;
     }
   if (es != s->many_es)
     {
@@ -428,6 +463,29 @@ gather_alloc (dp_fft_state_t *s, size_t width, size_t es, size_t len,
     }
   s->many_hi = len;
   return held < width ? held : width;
+}
+
+/* gather_make() for a call that needs it.  Nearly every one finds the buffers
+ * the last call left, and asking gather_make() that cost 5 columns of 16
+ * points, 110 ns in all, 7% on x86-64. */
+static JM_FORCEINLINE size_t
+gather_alloc (dp_fft_state_t *s, size_t width, size_t es, size_t len,
+              int scatter)
+{
+  if (s->many_bytes < width * s->n * es || (scatter && !s->many_out)
+      || es != s->many_es || len < s->many_hi)
+    return gather_make (s, width, es, len, scatter);
+  s->many_hi = len;
+  return width;
+}
+
+/* gather_alloc() as a call, for columns run one at a time: inline there, two
+ * of 16 points took 1.09 to 1.18 times as long on x86-64. */
+static __attribute__ ((noinline)) size_t
+gather_call (dp_fft_state_t *s, size_t width, size_t es, size_t len,
+             int scatter)
+{
+  return gather_alloc (s, width, es, len, scatter);
 }
 
 /* Sequences dp_fft_execute_many_cf32() runs four at a time through the
@@ -454,8 +512,9 @@ many_lanes_cf32 (dp_fft_state_t *s, const float _Complex *in, size_t len,
                  ptrdiff_t od)
 {
   const size_t n = s->n;
-  float       *L = (float *)s->many_in;
   size_t       k = 0;
+  gather_alloc (s, gather_width (s, sizeof *in), sizeof *in, len, os != 1);
+  float *L = (float *)s->many_in;
   if (s->many_bytes / (n * sizeof (float _Complex)) < 4)
     return 0;
   for (; k < nl; k += 4)
@@ -492,24 +551,156 @@ many_lanes_cf32 (dp_fft_state_t *s, const float _Complex *in, size_t len,
   return k;
 }
 
-/* CF64 has no lane build. */
-static size_t
-lanes_none (const dp_fft_state_t *s, size_t count)
+/* An engine's lanes: their scratch and the pair of sequences they run in,
+ * 32 bytes a point each.  0 when either is refused. */
+static int
+lanes_make_cf64 (dp_fft_state_t *e)
 {
-  (void)s;
-  (void)count;
-  return 0;
+  const size_t pair = 2 * e->n * sizeof (double _Complex);
+  if (!dp_pocketfft_add_lanes_cf64 (e->plan_f64))
+    return 0;
+  if (e->many_bytes >= pair)
+    return 1;
+  void *in = dp_callocn (1, pair, 1);
+  if (!in)
+    return 0;
+  free (e->many_in);
+  free (e->many_out);
+  e->many_in    = in;
+  e->many_out   = NULL;
+  e->many_bytes = pair;
+  e->many_hi    = 0;
+  e->many_es    = sizeof (double _Complex);
+  return 1;
 }
 
+/* The CF64 lanes, 64 bytes a point an engine, are made by the first
+ * CF64 batch: an instance that never runs one does not carry them.  A refusal
+ * is not an abort: the instance then runs CF64 one sequence at a time, as
+ * dp_fft_execute_cf64() does, which for contiguous sequences needs no
+ * memory at all.  All of the instance's engines have the lanes or none does,
+ * decided once, here on the caller before any worker runs: the lanes and the
+ * scalar passes round differently, so a refused allocation may cost speed but
+ * not make a bin depend on the worker, or on the call, that computed it. */
+static void
+lanes_ready_cf64 (dp_fft_state_t *s)
+{
+  if (dp_pocketfft_asked_lanes_cf64 (s->plan_f64))
+    return;
+  int all = lanes_make_cf64 (s);
+  for (int t = 1; t < s->threads; t++)
+    all = all && lanes_make_cf64 (s->sub[t - 1]);
+  if (all)
+    return;
+  dp_pocketfft_drop_lanes_cf64 (s->plan_f64);
+  for (int t = 1; t < s->threads; t++)
+    dp_pocketfft_drop_lanes_cf64 (s->sub[t - 1]->plan_f64);
+}
+
+/* CF64 runs two at a time (#3768), every sequence of the batch: an odd last
+ * one fills both lanes.  A pair costs about what one sequence alone does, so
+ * that is close to free, and it leaves no sequence on a path that rounds
+ * differently. */
 static size_t
-many_lanes_none (dp_fft_state_t *s, const double _Complex *in, size_t len,
+lanes_cf64 (const dp_fft_state_t *s, size_t count)
+{
+  return dp_pocketfft_has_lanes_cf64 (s->plan_f64) ? count : 0;
+}
+
+/* Read np pairs of sequences side by side: sample j of pair p is 4 doubles at
+ * L + 4 * (p * n + j), real parts then imaginary parts.  id is the distance
+ * between the sequences, 0 to read one into both lanes. */
+static JM_FORCEINLINE void
+lanes_gather_cf64 (const double _Complex *in, size_t len, size_t np, size_t n,
+                   ptrdiff_t is, ptrdiff_t id, double *L)
+{
+  for (size_t j = 0; j < len; j++, in += is)
+    {
+      const double _Complex *src = in;
+      for (size_t p = 0; p < np; p++, src += 2 * id)
+        {
+          double *l = L + 4 * (p * n + j);
+          l[0]      = creal (src[0]);
+          l[1]      = creal (src[id]);
+          l[2]      = cimag (src[0]);
+          l[3]      = cimag (src[id]);
+        }
+    }
+}
+
+/* The bins of np pairs, written out as lanes_gather_cf64() reads them in. */
+static JM_FORCEINLINE void
+lanes_scatter_cf64 (const double *L, size_t np, size_t n, ptrdiff_t os,
+                    ptrdiff_t od, double _Complex *out)
+{
+  for (size_t b = 0; b < n; b++, out += os)
+    {
+      double _Complex *dst = out;
+      for (size_t p = 0; p < np; p++, dst += 2 * od)
+        {
+          const double *l  = L + 4 * (p * n + b);
+          double       *d0 = (double *)dst, *d1 = (double *)(dst + od);
+          d0[0] = l[0];
+          d0[1] = l[2];
+          d1[0] = l[1];
+          d1[1] = l[3];
+        }
+    }
+}
+
+/* many_lanes_cf32()'s CF64 form.  Strided sequences are gathered
+ * dp__fft_many_pairs_cf64() pairs side by side, so a cache line is read once
+ * for all the sequences it holds: a pair at a time, 1024 columns of 1024
+ * points ran 10% slower than one sequence at a time did on aarch64.  How many
+ * it is changes no byte.  The gather is sized to them, and there is no scatter
+ * buffer: the bins are written out from where the lanes left them.  The loops
+ * are compiled for 4, 2 and 1 pairs: with a variable count, 16 x 16 gave back
+ * half its gain on x86-64. */
+static size_t
+many_lanes_cf64 (dp_fft_state_t *s, const double _Complex *in, size_t len,
                  size_t nl, ptrdiff_t is, ptrdiff_t id,
                  const double _Complex *w, double _Complex *out, ptrdiff_t os,
                  ptrdiff_t od)
 {
-  (void)s, (void)in, (void)len, (void)nl, (void)is, (void)id, (void)w;
-  (void)out, (void)os, (void)od;
-  return 0;
+  const size_t n    = s->n;
+  const size_t want = dp__fft_many_pairs_cf64 (n, is, os, s->many_gather,
+                                               DP_FFT_MANY_GATHER64_BYTES);
+  const size_t most = gather_alloc (s, 2 * want, sizeof *in, len, 0) / 2;
+  double      *L    = (double *)s->many_in;
+  for (size_t k = 0; k < nl;)
+    {
+      /* The odd one runs last and alone: both lanes read it, and both write
+         its bins. */
+      const size_t           left = (nl - k) / 2;
+      const ptrdiff_t        i1 = left ? id : 0, o1 = left ? od : 0;
+      const size_t           np  = most >= 4 && left >= 4   ? 4
+                                   : most >= 2 && left >= 2 ? 2
+                                                            : 1;
+      const double _Complex *src = in + (ptrdiff_t)k * id;
+      if (w)
+        dp__fft_gather_w_pair_cf64 (src, len, np, n, is, i1, w, L);
+      else if (np == 1)
+        lanes_gather_cf64 (src, len, 1, n, is, i1, L);
+      else if (np == 2)
+        lanes_gather_cf64 (src, len, 2, n, is, i1, L);
+      else
+        lanes_gather_cf64 (src, len, 4, n, is, i1, L);
+      for (size_t p = 0; p < np; p++)
+        {
+          double *l = L + 4 * p * n;
+          memset (l + 4 * len, 0, 4 * (n - len) * sizeof *l);
+          (void)dp_pocketfft_execute_1d_lanes_cf64 (s->plan_f64, l);
+        }
+      if (np == 1)
+        lanes_scatter_cf64 (L, 1, n, os, o1, out + (ptrdiff_t)k * od);
+      else if (np == 2)
+        lanes_scatter_cf64 (L, 2, n, os, o1, out + (ptrdiff_t)k * od);
+      else
+        lanes_scatter_cf64 (L, 4, n, os, o1, out + (ptrdiff_t)k * od);
+      k += 2 * np;
+    }
+  s->many_hi = n;
+  return nl;
 }
 
 /* ── the gather when neighbouring sequences are adjacent ───────────────── */
@@ -644,10 +835,10 @@ many_share (size_t count, size_t chunks, size_t t, size_t *k0, size_t *k1)
     gather_adjacent_##SUFFIX (in, len, nc, n, is, g);                           \
   }                                                                             \
                                                                                 \
-  static void many_one_##SUFFIX (                                               \
+  static JM_FORCEINLINE void many_run_##SUFFIX (                                \
       dp_fft_state_t *state, const T *in, size_t len, size_t count,             \
       ptrdiff_t in_stride, ptrdiff_t in_dist, const T *w, T *out,               \
-      ptrdiff_t out_stride, ptrdiff_t out_dist)                                 \
+      ptrdiff_t out_stride, ptrdiff_t out_dist, int alone)                      \
   {                                                                             \
     const size_t n = state->n;                                                  \
     /* A whole contiguous sequence needs no gather: transform it where it       \
@@ -658,11 +849,8 @@ many_share (size_t count, size_t chunks, size_t t, size_t *k0, size_t *k1)
     size_t       k_first = 0;                                                   \
     const size_t nl      = LANES (state, count);                                \
     if (nl)                                                                     \
-      {                                                                         \
-        width   = gather_alloc (state, width, sizeof (T), len, scatter);        \
-        k_first = LANES_RUN (state, in, len, nl, in_stride, in_dist, w, out,    \
-                             out_stride, out_dist);                             \
-      }                                                                         \
+      k_first = LANES_RUN (state, in, len, nl, in_stride, in_dist, w, out,      \
+                           out_stride, out_dist);                               \
     if (direct && !scatter)                                                     \
       {                                                                         \
         /* A loop of its own: sharing the one below, with its copies, cost      \
@@ -673,7 +861,8 @@ many_share (size_t count, size_t chunks, size_t t, size_t *k0, size_t *k1)
         return;                                                                 \
       }                                                                         \
     if (k_first < count)                                                        \
-      width = gather_alloc (state, width, sizeof (T), len, scatter);            \
+      width = alone ? gather_call (state, width, sizeof (T), len, scatter)      \
+                    : gather_alloc (state, width, sizeof (T), len, scatter);    \
     T *g = (T *)state->many_in, *o = (T *)state->many_out;                      \
     for (size_t k0 = k_first; k0 < count; k0 += width)                          \
       {                                                                         \
@@ -736,6 +925,15 @@ many_share (size_t count, size_t chunks, size_t t, size_t *k0, size_t *k1)
       }                                                                         \
   }                                                                             \
                                                                                 \
+  static __attribute__ ((noinline)) void many_one_##SUFFIX (                    \
+      dp_fft_state_t *state, const T *in, size_t len, size_t count,             \
+      ptrdiff_t in_stride, ptrdiff_t in_dist, const T *w, T *out,               \
+      ptrdiff_t out_stride, ptrdiff_t out_dist)                                 \
+  {                                                                             \
+    many_run_##SUFFIX (state, in, len, count, in_stride, in_dist, w, out,       \
+                       out_stride, out_dist, 0);                                \
+  }                                                                             \
+                                                                                \
   typedef struct                                                                \
   {                                                                             \
     dp_fft_state_t *s;                                                          \
@@ -771,6 +969,8 @@ many_share (size_t count, size_t chunks, size_t t, size_t *k0, size_t *k1)
         state->last_alone  = 0;                                                 \
         return 0;                                                               \
       }                                                                         \
+    if (sizeof (T) == sizeof (double _Complex))                                 \
+      lanes_ready_cf64 (state);                                                 \
     /* A few packed columns: each a batch of one, on the caller, the path       \
        a single sequence takes.  many_one is not given a flag for it: that      \
        cost a 256 x 4096 column call 9 to 11% on aarch64, where it never        \
@@ -780,9 +980,12 @@ many_share (size_t count, size_t chunks, size_t t, size_t *k0, size_t *k1)
     if (state->last_alone)                                                      \
       {                                                                         \
         for (size_t k = 0; k < count; k++)                                      \
-          many_one_##SUFFIX (state, in + (ptrdiff_t)k, len, 1, in_stride, 1,    \
+          /* Compiled here for a count of 1: called instead, three              \
+             columns of 4096 points took 1.27 times as long on                  \
+             x86-64. */                                                         \
+          many_run_##SUFFIX (state, in + (ptrdiff_t)k, len, 1, in_stride, 1,    \
                              w, out + (ptrdiff_t)k * out_dist, out_stride,      \
-                             out_dist);                                         \
+                             out_dist, 1);                                      \
         state->last_shares = 1;                                                 \
         return count * state->n;                                                \
       }                                                                         \
@@ -807,5 +1010,5 @@ many_share (size_t count, size_t chunks, size_t t, size_t *k0, size_t *k1)
 
 DP_FFT_MANY_DEFINE (cf32, float _Complex, dp_fft_execute_cf32, lanes_cf32,
                     many_lanes_cf32)
-DP_FFT_MANY_DEFINE (cf64, double _Complex, dp_fft_execute_cf64, lanes_none,
-                    many_lanes_none)
+DP_FFT_MANY_DEFINE (cf64, double _Complex, dp_fft_execute_cf64, lanes_cf64,
+                    many_lanes_cf64)

@@ -49,3 +49,26 @@ dp__fft_gather_w_cf64 (const double _Complex *in, size_t len, size_t nc,
                            (double *)(g + q * n + j));
     }
 }
+
+void
+dp__fft_gather_w_pair_cf64 (const double _Complex *in, size_t len, size_t np,
+                            size_t n, ptrdiff_t in_stride, ptrdiff_t in_dist,
+                            const double _Complex *w, double *l)
+{
+  for (size_t j = 0; j < len; j++)
+    {
+      const double _Complex *src = in + (ptrdiff_t)j * in_stride;
+      const double          *wj  = (const double *)(w + j);
+      for (size_t p = 0; p < np; p++, src += 2 * in_dist)
+        {
+          double *o = l + 4 * (p * n + j);
+          double  a[2], b[2];
+          dp__cmul_elem_f64 ((const double *)src, wj, a);
+          dp__cmul_elem_f64 ((const double *)(src + in_dist), wj, b);
+          o[0] = a[0];
+          o[1] = b[0];
+          o[2] = a[1];
+          o[3] = b[1];
+        }
+    }
+}

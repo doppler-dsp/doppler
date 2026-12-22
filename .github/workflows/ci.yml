@@ -363,6 +363,16 @@ jobs:
         python-version: ${{ needs.pythons.outputs.primary }}
         sync: --group dev
 
+    # The sweep validators' spot checks on aarch64 (#3847). Until this step
+    # they ran on x86 only (sweep-validators), so a count that depends on the
+    # architecture was held on one of the two: #3838's Field corpus drew in
+    # a different order here and read 2605 against x86's 2606. It reuses
+    # this job's build. No SWEEP_STRICT: the wall-clock budget it would gate
+    # is calibrated on the x86 runner, so here it is printed, not enforced;
+    # an aarch64-calibrated budget is a separate decision.
+    - name: Sweep validators' spot checks (budget reported, not gated)
+      run: make test-sweep
+
     - name: Start NATS JetStream broker (for the stream examples)
       run: make nats-up
 

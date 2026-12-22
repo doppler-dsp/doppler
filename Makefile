@@ -2802,8 +2802,9 @@ release-runners-check: ## Verify release.yml pins its runners, and CI's wheel sm
 ci-aggregator-check: ## Verify every ci.yml job feeds `CI passed`, and release.yml's collectors need every uploader
 	@$(UV) run python scripts/check_ci_aggregator.py
 
-python-versions-check: ## Verify the Python classifiers match requires-python and release.yml's build lists
+python-versions-check: ## Verify the Python classifiers match requires-python, and release.yml builds the whole wheel set
 	@$(UV) run python scripts/python_versions.py
+	@$(UV) run python scripts/check_wheel_tags.py --builds
 
 kwarg-parity-check: ## Verify each binding accepts the keywords its stub publishes
 	@$(UV) run python scripts/check_kwarg_parity.py

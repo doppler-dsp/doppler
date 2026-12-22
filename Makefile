@@ -6427,7 +6427,7 @@ design-pages-check: ## Fail when a design page narrates its own construction
 # agreement is checked rather than claimed.
 #
 # ISOTIME_REQUIRE=1 makes a missing just-runit an error instead of a skip.
-# CI sets it, because CI clones the reference and an absent one there means
+# CI sets it, because CI checks out the reference and an absent one there means
 # the gate silently stopped gating; a developer without the checkout gets the
 # skip and still has the golden vectors.
 ISOTIME_REQUIRE ?= 0

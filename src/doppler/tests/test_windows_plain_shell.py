@@ -15,8 +15,9 @@ runner's PATH. What each guard looks at is
 replaced by a function of the same name in the step, which PowerShell finds
 before the real command, so the test needs PowerShell 7 and not Windows.
 
-Two more rules on the Windows jobs are held here, since they read the same
-workflows: ``MSVC_ARCH`` is set per job, and just-runit is one commit.
+Two more rules are held here, since they read the same workflows:
+``MSVC_ARCH`` is set per job, and just-runit is one commit in every job,
+Windows or not.
 """
 
 from __future__ import annotations
@@ -37,6 +38,7 @@ if TYPE_CHECKING:
 ROOT = repo_root(__file__)
 SCRIPT = ROOT / "scripts" / "windows-plain-shell.ps1"
 WORKFLOWS = sorted((ROOT / ".github" / "workflows").glob("*.y*ml"))
+JUST_RUNIT = "just-buildit/just-runit"
 #: The one way a step starts the Path phase: dot-sourced.
 DOT = ". ./scripts/windows-plain-shell.ps1 -Phase Path"
 WENT_ON = "the step went on"
@@ -204,26 +206,47 @@ def test_no_workflow_sets_msvc_arch_for_all_its_jobs() -> None:
 def just_runit_refs(text: str) -> list[str]:
     """The ref of every checkout of just-runit in a workflow, "" for none.
 
-    The isotime parity steps clone it in their ``run:`` instead, at whatever
-    its main branch is (#3938). Once those name a commit, read it here too.
+    A ``run:`` that names the repository gives "" as well: a clone there is
+    at whatever its main branch is, and a commit in it is not data this can
+    read. The isotime parity steps did that (#3938).
     """
     jobs = (yaml.safe_load(text) or {}).get("jobs") or {}
-    return [
-        str(step["with"].get("ref", ""))
-        for job in jobs.values()
-        for step in job.get("steps") or []
-        if (step.get("with") or {}).get("repository")
-        == "just-buildit/just-runit"
-    ]
+    refs = []
+    for job in jobs.values():
+        for step in job.get("steps") or []:
+            with_ = step.get("with") or {}
+            if with_.get("repository") == JUST_RUNIT:
+                refs.append(str(with_.get("ref", "")))
+            if JUST_RUNIT in str(step.get("run", "")):
+                refs.append("")
+    return refs
 
 
 def test_every_job_checks_out_the_same_just_runit() -> None:
-    """One commit, so an installer change reaches the Windows jobs together."""
+    """One commit, so an installer change reaches every job together, and a
+    push to its main reaches none. docs/dev/ci.md says how it is bumped."""
     refs = [
         ref
         for w in WORKFLOWS
         for ref in just_runit_refs(w.read_text(encoding="utf-8"))
     ]
     assert refs, "no workflow checks out just-runit"
+    assert "" not in refs, "just-runit without a ref, or cloned in a run:"
     assert len(set(refs)) == 1, f"several commits: {sorted(set(refs))}"
     assert re.fullmatch(r"[0-9a-f]{40}", refs[0]), f"not a commit: {refs[0]}"
+
+
+@pytest.mark.parametrize(
+    ("step", "refs"),
+    [
+        (f"with: {{repository: {JUST_RUNIT}, ref: abc}}", ["abc"]),
+        (f"with: {{repository: {JUST_RUNIT}}}", [""]),
+        (f"run: git clone https://github.com/{JUST_RUNIT}.git x", [""]),
+        ("run: pwsh -File just-runit/src/just_runit/install-deps.ps1", []),
+    ],
+    ids=["ref", "no-ref", "clone", "use"],
+)
+def test_a_just_runit_without_a_commit_is_seen(
+    step: str, refs: list[str]
+) -> None:
+    assert just_runit_refs(f"jobs: {{j: {{steps: [{{{step}}}]}}}}") == refs

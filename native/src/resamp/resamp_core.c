@@ -56,8 +56,9 @@ resamp_log2_u (size_t v)
 #define RESAMP_DEF_PB 0.4
 #define RESAMP_DEF_SB 0.6
 
-/* Every bank has this many zeros after its last arm: decim_run_19() reads an
-   arm of 19 taps as five vectors of four, one float past its end. */
+/* The bank dp_resamp_execute() reads has this many zeros after its last arm:
+   decim_run_19() reads an arm of 19 taps as five vectors of four, one float
+   past its end. The second bank (dbank) has none, and is not read that way. */
 #define RESAMP_BANK_SPARE 1u
 
 static float     def_bank[RESAMP_DEF_LEN + RESAMP_BANK_SPARE];

@@ -32,7 +32,8 @@
  *       bank stays the state's own
  *   §23 Decimating, every output is the sum the bank and an integer phase
  *       model say it is, within its rounding bound: the 19-tap vector loop
- *       and the loop every other tap count runs
+ *       and the loop every other tap count runs. A state saved by either
+ *       with its delay line running resumes in both
  *
  * Sections numbered §10 onward were added by the validation campaign, which
  * enumerated resamp_core.h's prose claims and asked of each whether anything
@@ -1918,6 +1919,62 @@ decim_is_the_banks_sum (double rate, size_t np, size_t nt, const float *bank,
   return ok;
 }
 
+/* A state saved with both register sets running resumes. The scalar loop
+   leaves its delay line, decim_tfd, non-zero between calls, and so does a
+   blob from 0.92.0 at 19 taps; the 19-tap loop folds it into decim_iad and
+   leaves it zero, so no round trip of its own carries one. Under zero input
+   output k is iad[k] + tfd[k], then 0: small integers, so exact. A few
+   inputs a call and room for one output, so the fold is crossed again and
+   again. Sabotage: skip adding decim_tfd, or skip clearing it -> red. */
+static int
+decim_resumes_a_running_delay_line (size_t nt)
+{
+  enum
+  {
+    NP = 64,
+    L  = 90
+  };
+  static const float zeros[NP * 20];
+  int                ok   = nt <= 20;
+  resamp_state_t    *a    = dp_resamp_create_custom (NP, nt, zeros, 0.37);
+  resamp_state_t    *b    = dp_resamp_create_custom (NP, nt, zeros, 0.37);
+  void              *blob = a ? malloc (dp_resamp_state_bytes (a)) : NULL;
+  float _Complex want[L] = { 0 }, x[L] = { 0 }, y[L];
+  size_t n = 0, in = 0;
+  if (ok && a && b && blob)
+    {
+      for (size_t t = 0; t < nt; t++)
+        {
+          const float k   = (float)t;
+          a->decim_iad[t] = CMPLXF (1.0f + k, -2.0f * (k + 3.0f));
+          want[t]         = a->decim_iad[t];
+          if (t + 1 < nt)
+            {
+              a->decim_tfd[t] = CMPLXF (100.0f * (k + 1.0f), 1000.0f + k);
+              want[t] += a->decim_tfd[t];
+            }
+        }
+      dp_resamp_get_state (a, blob);
+      ok = dp_resamp_set_state (b, blob) == DP_OK;
+      while (ok && in < L)
+        {
+          const size_t m = L - in < 4 ? L - in : 4;
+          n += dp_resamp_execute (b, x + in, m, y + n, 1);
+          ok = dp_resamp_consumed (b) > 0;
+          in += dp_resamp_consumed (b);
+        }
+      ok = ok && n > nt;
+      for (size_t k = 0; ok && k < n; k++)
+        ok = y[k] == want[k];
+    }
+  else
+    ok = 0;
+  free (blob);
+  dp_resamp_destroy (b);
+  dp_resamp_destroy (a);
+  return ok;
+}
+
 int
 main (void)
 {
@@ -2507,6 +2564,8 @@ main (void)
         DP_CHECK (last_arm);
       }
     dp_resamp_destroy (d);
+    DP_CHECK (decim_resumes_a_running_delay_line (19));
+    DP_CHECK (decim_resumes_a_running_delay_line (20));
   }
 
   /* The ctrl block forms report what they took (doppler#2643): they stop

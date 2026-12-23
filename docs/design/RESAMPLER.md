@@ -140,7 +140,9 @@ shift. The phase word is the scalar loop's, and the sums are the same
 products added in another order: `test_resamp_core` §23 holds both loops to
 an integer phase model and to a double-precision sum of the bank. Any other
 tap count runs the scalar loop. The arm is read as five vectors of four, one
-float past its end, so every bank carries one spare zero after its last arm.
+float past its end, so the bank `execute` reads carries one spare zero after
+its last arm. A state saved with the delay line running, by the scalar loop
+or by a release before this one, resumes in it.
 
 Two other ways to speed up a search that correlates after resampling were
 tried and not taken

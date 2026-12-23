@@ -125,9 +125,10 @@ surface of Doppler against delay, over every code phase and all of
     for it. Refining and tracking do not use this resampler: they read the
     capture.
 1. **Stack** the epochs into the block as they arrive.
-1. **Correlate each row** with the code, at all 2,048 delays at once: the
-    row's FFT, times conj(FFT(code)), then the IFFT. The code's
-    spectrum is computed once, at construction. The delay is the code phase.
+1. **Correlate each row** with the code: the row's FFT, times
+    conj(FFT(code)), then the IFFT, which is the correlation at each of the
+    2,048 delays. The code's spectrum is computed once, at construction. The
+    delay is the code phase.
 1. **Transform each column**, the D epochs at one delay, padded with zeros
     to 2D bins. It adds the epochs coherently at every Doppler. The padding
     halves the bin spacing, so a signal between two bins loses less.

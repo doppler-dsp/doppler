@@ -90,20 +90,36 @@ shrinks: a line with no `Spine-skip` behind it is refused, and so is a
 line whose gap has closed. A row left out in silence fails
 `make spine-check`.
 
-**A changed contract answers for its pages.** A branch that changes an
-object's public header, in code or in the words of its comments, edits its
-design page and its guide page too, or says each is still true:
+**A change answers for what describes it.** What a branch changes in an
+object's C decides which of its files must change with it:
+
+| the branch changed                                | it also changes, or declares                                                                         |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| the public header, in code or in its comments     | a design page (Why) and a guide page (User story)                                                    |
+| the C source or a header, in code (not a comment) | the characterization or `native/validation/` harness (Explore), and the report or its data (Certify) |
+
+What was left alone and is still true is declared in a commit:
 
 ```text
 Spine-same: <phase> <object>: <reason>
 ```
 
-The reason is mandatory and there is no issue, because nothing is owed; a
-page that needs work later is a `Spine-skip`. Its report and its benchmarks
-are shown as *unchanged* when the branch left them alone, and do not fail.
-A reflowed comment or an `#include` changes no contract. A change of
-behavior that leaves the header as it was is not seen here: that is for the
-author and the reviewer.
+For Explore and Certify the reason is evidence: the committed command you
+ran (a make target or a validator) and the commit it ran at, so a reviewer
+can run it again. One line for Certify answers Explore too. The gate checks
+that a reason is there; the reviewer reads whether it holds. There is no
+issue, because nothing is owed; work owed later is a `Spine-skip`.
+
+Explore characterizes: sweeps, trials and timings say how the object behaves.
+Certify validates: a changed claim needs a C test seen to fail and a limit in
+the report, as [Object Validation](validation.md) sets out. Regenerated data
+alone changes the report's files, so the gate accepts it, and it is not a
+certification.
+
+Benchmarks are shown as *unchanged* and do not fail. A reflowed comment or an
+`#include` is no change. A change of behavior that leaves the header as it was
+asks for evidence and for no page: whether a page needs it is for the author
+and the reviewer.
 
 CI runs the merge-guarding set; the per-phase targets above are how you
 find out sooner. (`make gates` reproduces that set locally, and is only for

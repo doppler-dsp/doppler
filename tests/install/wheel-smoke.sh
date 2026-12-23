@@ -137,9 +137,25 @@ echo "   doppler $got"
 # Which wheel this leg tested, from the installed WHEEL metadata: the line a
 # reader of a per-Python leg's log needs, and the evidence it was that
 # Python's wheel (cp313-cp313-...) and not some other file.
-( cd "$work" && "$py" -c 'import importlib.metadata as m
+tags="$(cd "$work" && "$py" -c 'import importlib.metadata as m
 w = m.distribution("doppler-dsp").read_text("WHEEL") or ""
-print("\n".join("   wheel " + t[4:].strip() for t in w.splitlines() if t.startswith("Tag:")))' )
+print("\n".join("   wheel " + t[4:].strip() for t in w.splitlines() if t.startswith("Tag:")))' | tr -d '\r')"
+echo "$tags"
+# And that it is the architecture asked for. An x64 Python runs on an ARM64
+# Windows machine too, and there uv installs the x64 wheel without a word, so
+# the ARM64 leg would pass on it (#3820). UV_PYTHON_ARCH is what the Makefile
+# asks uv for; it sets it on Windows only, and with none nothing is checked.
+case "${UV_PYTHON_ARCH:-}" in
+    "")              want="" ;;
+    aarch64 | arm64) want='_(arm64|aarch64)$' ;;
+    x86_64 | amd64)  want='_(amd64|x86_64)$' ;;
+    *)               want="_$UV_PYTHON_ARCH\$" ;;
+esac
+if [ -n "$want" ] && { [ -z "$tags" ] || grep -qvE "$want" <<<"$tags"; }; then
+    echo "wheel-smoke: the installed wheel is not for $UV_PYTHON_ARCH," \
+         "which was asked for" >&2
+    exit 1
+fi
 
 # Only meaningful for --pypi: the resolver picks the version, so assert it
 # picked the one being released. In --wheel mode the file IS the artifact.

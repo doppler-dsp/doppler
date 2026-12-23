@@ -824,8 +824,12 @@ jobs:
           if (-not ($said -match $want)) { Write-Output "::error::MSVC_ARCH=x64 printed no line like '$want'"; exit 1 }
         }
 
+    # The variable makes a broker that does not answer red, before the suite
+    # or after it: the work queues were then not checked (nats_streams.py).
     - name: make test from a plain PowerShell, with a broker
       shell: pwsh
+      env:
+        NATS_STREAMS_REQUIRE: "1"
       run: |
         . ./scripts/windows-plain-shell.ps1 -Phase Path
         $env:Path = "$env:NATS_DIR;$env:Path"

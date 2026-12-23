@@ -141,6 +141,27 @@ void dp__dd_map_forward (dp__dd_map_t *map, dp_pool_t *pool, int slot,
                          const float _Complex *x, float _Complex *X);
 
 /**
+ * @brief dp__dd_map_forward() for one epoch.
+ * @param map   The map.
+ * @param slot  The slot to run on.
+ * @param x     The epoch's N samples.
+ * @param X     Its N bins.
+ */
+void dp__dd_map_forward1 (dp__dd_map_t *map, int slot, const float _Complex *x,
+                          float _Complex *X);
+
+/**
+ * @brief Transforms of one epoch the map has run since it was made: each
+ *        forward FFT, and each tile's rows-first inverse.
+ *
+ * Counts the work, for a test to read; never while a stage is fanned.
+ *
+ * @param map  The map.
+ * @return The count.
+ */
+size_t dp__dd_map_epoch_ffts (const dp__dd_map_t *map);
+
+/**
  * @brief Slow time first, stage 1: S[p F DI + m] for every bin p and fine
  *        row m, bin-major.
  *
@@ -336,6 +357,9 @@ size_t dp__dd_map_work_len (const dp__dd_map_t *map, size_t n_tiles,
  * @param n_tiles  How many.
  * @param work     dp__dd_map_work_len() values.
  * @param out      The surface, rows of L as the tiles name them.
+ * @param ready    The caller has run the rows-first epoch stage into
+ *                 @p work itself (dp__dd_map_epoch1()); ignored in the
+ *                 other order.
  * @param fold     Called once per rate with @p out.
  * @param ctx      Passed to @p fold.
  * @return The schedule it ran.
@@ -343,7 +367,7 @@ size_t dp__dd_map_work_len (const dp__dd_map_t *map, size_t n_tiles,
 int dp__dd_map_run (dp__dd_map_t *map, dp_pool_t *pool, int slot,
                     const float _Complex *X, const float _Complex *rates,
                     size_t n_rates, const dp__dd_tile_t *tiles, size_t n_tiles,
-                    float _Complex *work, float _Complex *out,
+                    float _Complex *work, float _Complex *out, int ready,
                     dp__dd_fold_fn fold, void *ctx);
 
 #endif /* DP_CORRELATOR_MAP_H */

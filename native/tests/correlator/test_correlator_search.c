@@ -3312,6 +3312,185 @@ _acq_set_state_carrier_check (void)
   return 0;
 }
 
+/* A serial engine transforms each epoch of a block at the push that
+ * completes it; one with workers does the whole block at its end. The two
+ * must decide the same surface and the same hits, bit for bit, and the
+ * second is the control: its work all lands on the last push.
+ *
+ * The work is COUNTED, not timed: epoch transforms (each forward FFT, and
+ * each tile's inverse in the rows-first order) a push, at every epoch of
+ * two blocks, so the first, the middle and the last are all in it.
+ *
+ *   serial     every push of one epoch does one epoch's transforms, the
+ *              push that ends the block included
+ *   2 workers  none until the last epoch, then D epochs' worth
+ *
+ * Then what sets the work done early to nothing, each mid-block and each
+ * held to the same bits: a restore into a fresh engine, whose next push
+ * does the restored epochs again; a change of carrier, which ramps the
+ * whole block, the epochs already transformed included; a reset; and
+ * workers asked for halfway.
+ *
+ * Kinds: a narrow continuous block, held in the ring; a tiled one, held in
+ * blk_raw; a burst engine's searched over three Doppler rates. Each in both
+ * schedules. */
+enum
+{
+  EARLY_KINDS = 3
+};
+
+static dp_correlator_state_t *
+early_create (int kind, int sched, int threads, const float _Complex *tmpl)
+{
+  const double           span = 1.0e6 / (2.0 * 31.0);
+  dp_correlator_state_t *a    = dp_xnn (
+      kind == 2 ? dp_correlator_create_burst (tmpl, 64, 16, 1.0e6, 40.0, 0.0,
+                                              1e-3, 0.9, 0, 3.0e5, 3)
+                : dp_correlator_create_continuous (
+                      CODE31, 31, 4.0e6, 1.0e6, 0.0, 55.0,
+                      kind == 1 ? 3.5 * span : 0.0, 1e-3, 0.9, 0, 31, 0.0));
+  if (kind == 2) /* a block deep enough to cut in the middle */
+    DP_CHECK (dp_correlator_configure_search_raw (a, 8, 1, NULL) == 0);
+  DP_CHECK (dp_correlator_set_threads (a, threads) == DP_OK);
+  eq_force (a, sched);
+  return a;
+}
+
+static int
+_search_epochs_early_check (void)
+{
+  uint32_t rng = 0x3972u;
+  float _Complex tmpl[64];
+  ci_acq_template (&rng, tmpl);
+  for (int kind = 0; kind < EARLY_KINDS; kind++)
+    for (int sched = 0; sched < 2; sched++)
+      {
+        dp_correlator_state_t *a = early_create (kind, sched, 1, tmpl);
+        dp_correlator_state_t *w = early_create (kind, sched, 2, tmpl);
+        const size_t D = a->search->coherent_bins, N = a->search->code_bins;
+        const size_t W = a->search->window_bins;
+        DP_REQUIRE (D >= 4 && w->search->coherent_bins == D);
+        DP_REQUIRE ((kind == 1) == (W > 1)
+                    && (kind == 1) == (a->search->blk_raw != NULL));
+        DP_REQUIRE ((kind == 2) == (a->search->rate_hyps > 1));
+        const size_t    each   = 1 + (sched == DP__DD_ROWS_FIRST ? W : 0);
+        const size_t    n_surf = a->search->n_surf, len = 2 * D * N;
+        float _Complex *x = eq_signal (CODE31, 31, 4.0, len, 0.0, 0.0,
+                                       a->search->fs, 0.0, 0.3, &rng);
+        DP_REQUIRE (x != NULL);
+        if (kind == 2)
+          for (size_t k = 0; k < len; k++)
+            x[k] += tmpl[k % 64];
+        float _Complex *sa   = malloc (n_surf * sizeof *sa);
+        float _Complex *sw   = malloc (n_surf * sizeof *sw);
+        void           *blob = malloc (dp_correlator_state_bytes (a));
+        DP_REQUIRE (sa && sw && blob);
+        dp_correlator_hit_t ha[64], hw[64];
+
+        /* The count, an epoch a push. */
+        size_t wrong = 0, hits = 0;
+        for (size_t e = 0; e < 2 * D; e++)
+          {
+            const size_t a0 = dp__dd_map_epoch_ffts (a->dd_map);
+            const size_t w0 = dp__dd_map_epoch_ffts (w->dd_map);
+            const size_t na = dp_correlator_push (a, x + e * N, N, ha, 64);
+            const size_t nw = dp_correlator_push (w, x + e * N, N, hw, 64);
+            wrong += dp__dd_map_epoch_ffts (a->dd_map) - a0 != each;
+            wrong += dp__dd_map_epoch_ffts (w->dd_map) - w0
+                     != ((e + 1) % D ? 0 : D * each);
+            wrong += na != nw || !acq_results_equal (ha, hw, na);
+            hits += na;
+            if ((e + 1) % D)
+              continue;
+            DP_CHECK (dp_correlator_surface_complex (a, sa, n_surf) == n_surf);
+            DP_CHECK (dp_correlator_surface_complex (w, sw, n_surf) == n_surf);
+            DP_CHECK_MSG (memcmp (sa, sw, n_surf * sizeof *sa) == 0,
+                          "the surface does not depend on when its epochs "
+                          "were transformed");
+          }
+        DP_CHECK_MSG (wrong == 0, "one epoch's transforms a push, serial; "
+                                  "the block's at its end, with workers");
+        DP_CHECK_MSG (hits >= 2, "and the emitter is found in both blocks");
+
+        /* Mid-block: `half` epochs and 3 samples in, one of five things,
+           then the rest of the block. */
+        const size_t half = D / 2, cut = half * N + 3;
+        for (int what = 0; what < 5; what++)
+          {
+            dp_correlator_state_t *b = early_create (kind, sched, 1, tmpl);
+            dp_correlator_reset (w);
+            DP_CHECK (dp_correlator_push (b, x, cut, ha, 64) == 0);
+            DP_CHECK (dp_correlator_push (w, x, cut, hw, 64) == 0);
+            DP_CHECK (b->search->map_epochs == half);
+            size_t from = cut, redo = half;
+            if (what == 0) /* nothing: the control on `redo` */
+              redo = 0;
+            else if (what == 1)
+              {
+                dp_correlator_get_state (b, blob);
+                dp_correlator_destroy (b);
+                b = early_create (kind, sched, 1, tmpl);
+                /* mid-block of another stream, whose epochs must not
+                   pass for the restored ones */
+                (void)dp_correlator_push (b, x + 5, cut + N, ha, 64);
+                /* the thread request is in the blob: serial, as here */
+                DP_CHECK (dp_correlator_set_state (b, blob) == DP_OK);
+              }
+            else if (what == 2)
+              {
+                if (kind != 1) /* a carrier ramps side tiles only */
+                  {
+                    dp_correlator_destroy (b);
+                    continue;
+                  }
+                DP_CHECK (dp_correlator_set_carrier_freq_hz (b, 1.0e7)
+                          == DP_OK);
+                DP_CHECK (dp_correlator_set_carrier_freq_hz (w, 1.0e7)
+                          == DP_OK);
+                /* the rebuilt maps, at the schedule under test */
+                eq_force (b, sched);
+                eq_force (w, sched);
+              }
+            else if (what == 3)
+              {
+                dp_correlator_reset (b);
+                dp_correlator_reset (w);
+                from = 7; /* another block than the one begun */
+                redo = 0;
+              }
+            else
+              {
+                DP_CHECK (dp_correlator_set_threads (b, 2) == DP_OK);
+                redo = 0;
+              }
+            const size_t f0  = dp__dd_map_epoch_ffts (b->dd_map);
+            const size_t end = from == 7 ? D * N + 7 : D * N;
+            const size_t nb
+                = dp_correlator_push (b, x + from, end - from, ha, 64);
+            const size_t nw
+                = dp_correlator_push (w, x + from, end - from, hw, 64);
+            DP_CHECK (dp__dd_map_epoch_ffts (b->dd_map) - f0
+                      == (what == 3 ? D : D - half + redo) * each);
+            DP_CHECK (nb == nw && acq_results_equal (ha, hw, nb));
+            DP_CHECK (dp_correlator_surface_complex (b, sa, n_surf) == n_surf);
+            DP_CHECK (dp_correlator_surface_complex (w, sw, n_surf) == n_surf);
+            DP_CHECK_MSG (memcmp (sa, sw, n_surf * sizeof *sa) == 0,
+                          "work done early never outlives what it was "
+                          "done for");
+            DP_CHECK (b->search->map_epochs == 0);
+            if (what == 2)
+              {
+                DP_CHECK (dp_correlator_set_carrier_freq_hz (w, 0.0) == DP_OK);
+                eq_force (w, sched);
+              }
+            dp_correlator_destroy (b);
+          }
+        free (x), free (sa), free (sw), free (blob);
+        dp_correlator_destroy (a), dp_correlator_destroy (w);
+      }
+  return 0;
+}
+
 /* The hits are a function of the input stream, not of how push() calls
  * cut it: a partial frame, a dwell's coherent sum, its non-coherent
  * looks and the stream position every hit is stamped with
@@ -4420,6 +4599,7 @@ main (void)
   (void)_acq_ramp_odd_period_check ();
   (void)_acq_map_equivalence_check ();
   (void)_acq_set_state_carrier_check ();
+  (void)_search_epochs_early_check ();
   (void)_acq_wideband_coverage_check ();
   (void)_acq_chunk_invariance_check ();
   (void)_acq_resume_check ();

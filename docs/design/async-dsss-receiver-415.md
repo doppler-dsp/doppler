@@ -126,13 +126,14 @@ surface of Doppler against delay, over every code phase and all of
     capture.
 1. **Stack** the epochs into the block as they arrive.
 1. **Correlate each row** with the code, at all 2,048 delays at once: the
-    delay is the code phase.
+    row's FFT, times conj(FFT(code)), then the inverse FFT. The code's
+    spectrum is computed once, at construction. The delay is the code phase.
 1. **Transform each column**, the D epochs at one delay, padded with zeros
-    to 2D bins. It adds the epochs coherently at every Doppler. The padding halves the bin spacing, so a signal between two
-    bins loses less.
-1. **Detect.** Compare the largest value with the mean of the whole surface. The
-    threshold holds the false-alarm probability to 10⁻³ a block, over all
-    the cells searched.
+    to 2D bins. It adds the epochs coherently at every Doppler. The padding
+    halves the bin spacing, so a signal between two bins loses less.
+1. **Detect.** Compare the largest value with the mean of the whole
+    surface. The threshold holds the false-alarm probability to 10⁻³ a
+    block, over all the cells searched.
 1. **Estimate.** Take the strongest peak that is not another one's sidelobe.
     Its column is the code phase and its row the Doppler.
 

@@ -682,8 +682,10 @@ def section_speed() -> None:
         R.md()
         rows = []
         for name, before in rec[0]["values"].items():
-            # bench_resamp_core's round is as many whole blocks as fit in
-            # TOTAL_PER_ROUND inputs, so fewer at the largest block.
+            # The recorded commits' round is as many whole blocks as fit in
+            # 2,048,000 inputs, so fewer at the largest block. It belongs to
+            # the records: a benchmark that changes its round does not
+            # change these, and new records bring their own number here.
             block = int(name.split("block=")[1].rstrip("]"))
             inputs = 2_048_000 // block * block
             b, a = (

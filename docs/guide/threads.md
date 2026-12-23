@@ -95,7 +95,8 @@ The helpers are created and joined inside the call, every time.
 ### A Python `ThreadPoolExecutor`
 
 The same question for Python threads over calls that release the GIL, as
-doppler's do. One item runs on the calling thread.
+doppler's do. One item runs on the calling thread. *Never* means that no share
+tried, up to 4 milliseconds, was reliably worth it.
 
 <!-- threads:executor:start -->
 
@@ -124,10 +125,16 @@ How to read them:
     one that has slept since the last frame has to be woken. A program that
     runs once a frame should read the columns on the right. A benchmark that
     calls in a tight loop measures the left one.
-- **After an idle gap, expect a range.** Waking several sleeping helpers took
-    up to five times longer in one run than in the next, on one machine and one
-    build. That is why these tables give ranges, and why the
-    [benchmarks](../benchmarks.md) have no row for many items after a gap.
+- **After an idle gap, expect a range.** The share that pays moved by up to
+    nearly 11 times between passes, on one machine and one build. That is why
+    these tables give ranges, and why the [benchmarks](../benchmarks.md) have
+    no row for many items after a gap.
+- **With fast and slow cores, a few threads can lose to one.** After an idle
+    gap, two threads were sometimes slower than one even at 300 microseconds
+    a share. Where the threads land, and which core the one-thread time came
+    from, is the likely reason
+    ([#3964](https://github.com/doppler-dsp/doppler/issues/3964)), so time your
+    own work on your own machine.
 - **WSL2 rows describe WSL2.** Its processors are virtual, so a row says what
     a program running there gets, not what the chip can do. None of the
     library's own constants is set from one.
@@ -460,9 +467,9 @@ This is for threads the code decides on by itself. Where your caller passes a
 thread count, take it as given. `WFM_PLAN_BUILD_SPLIT_MIN_SAMPLES` in
 `native/src/wfm/wfm_plan_private.h` is the library's own example: preparing a
 waveform `Plan` takes no thread count, so the planner builds sources on several
-threads only from that length up. `DelayDoppler` does not have one yet, so a
-short frame is slower on its pool than on one thread
-([#3770](https://github.com/doppler-dsp/doppler/issues/3770)).
+threads only from that length up. `Correlator` takes one, so it has no gate,
+and a short frame can be slower on threads than on one: see
+[When threads pay](delay-doppler.md#when-threads-pay).
 
 ## Testing code that uses threads
 

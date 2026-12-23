@@ -314,6 +314,7 @@ Rules for every row:
 | M10 | a data clock 1 ppm off                                                            | as M6, at ±1 ppm                                                                                                                                                                    | none yet                              | R6's                                                      | nothing                                                                                                                                                                       |
 | M11 | time from arrival to correct symbols (R9)                                         | the signals of M1, each decoded, aligned as in M6                                                                                                                                   | [pull-in][pullin]                     | TBD                                                       | lock times printed; correct symbols not                                                                                                                                       |
 | M12 | that the capture rate is free                                                     | M1 and M6 at 4 dB, at Fs of 10 and 12 MSa/s beside the 11 of every other row, at both carriers: 2.44 to 3.73 samples a chip. M6 prints the capture's own loss beside the receiver's | [pull-in][pullin], [error rate][berv] | R1's and R6's, at each rate                               | cannot run: the receiver's class, the test signal and both tools are fixed at 11 MSa/s ([#3999][ifs])                                                                         |
+| M13 | whether the data-shape estimate earns its place in the refine                     | both estimators on the same hits: 0 to 4 dB; errors within a search row, across ±3,000 Hz, and past it; static and 11 Hz/s; 2,000 a cell                                            | [refine], [#4006][i4006]              | none: it decides whether the estimate stays               | at 4 dB, within a search row, it was never used in 8,000 hits ([#3791][i3791])                                                                                                |
 
 **Speed** is a benchmark, not a limit: the receiver's rows in the
 [published benchmarks](../benchmarks.md), in input samples a second.
@@ -332,6 +333,8 @@ The owner's. Each is a TBD above or changes a row:
 1. **R6 above 7 dB**: does 1 dB hold at 10 dB too? It is measured first.
 1. **The gap's length.** 275 symbols is twice what the search's model needs.
     At 2.2 GHz it holds exactly the periods the block needs and no more.
+1. **The data-shape estimate**: kept as the fallback, kept only as a check on
+    the fine one ([#3262][i3262]), or removed. M13 is measured first.
 1. **`reacquire` by default.**
 1. **Other signals on the same code**: is one receiver certified alone, or
     with others present?
@@ -345,9 +348,11 @@ The owner's. Each is a TBD above or changes a row:
 [i3143]: https://github.com/doppler-dsp/doppler/issues/3143
 [i3156]: https://github.com/doppler-dsp/doppler/issues/3156
 [i3157]: https://github.com/doppler-dsp/doppler/issues/3157
+[i3262]: https://github.com/doppler-dsp/doppler/issues/3262
 [i3791]: https://github.com/doppler-dsp/doppler/issues/3791
 [i3972]: https://github.com/doppler-dsp/doppler/issues/3972
 [i3978]: https://github.com/doppler-dsp/doppler/issues/3978
+[i4006]: https://github.com/doppler-dsp/doppler/issues/4006
 [ifs]: https://github.com/doppler-dsp/doppler/issues/3999
 [iref]: https://github.com/doppler-dsp/doppler/issues/3996
 [lock]: https://github.com/doppler-dsp/doppler/blob/v0.92.0/native/validation/async_dsss_receiver_lock.c

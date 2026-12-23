@@ -96,6 +96,7 @@ object's C decides which of its files must change with it:
 | the branch changed                                | it also changes, or declares                                                                         |
 | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | the public header, in code or in its comments     | a design page (Why) and a guide page (User story)                                                    |
+| what the public header claims                     | the report or its data (Certify)                                                                     |
 | the C source or a header, in code (not a comment) | the characterization or `native/validation/` harness (Explore), and the report or its data (Certify) |
 
 What was left alone and is still true is declared in a commit:
@@ -109,6 +110,30 @@ ran (a make target or a validator) and the commit it ran at, so a reviewer
 can run it again. One line for Certify answers Explore too. The gate checks
 that a reason is there; the reviewer reads whether it holds. There is no
 issue, because nothing is owed; work owed later is a `Spine-skip`.
+
+**A new claim is not excused by a held gap.** A claim is a sentence in a
+public header that a caller can rely on and a test could show false: a value
+or a bound, what is returned or refused, ownership, thread safety, an order, a
+default. A signature or a constant counts too. A header change that may hold
+one asks Certify, whether the object has a report or `scripts/.spine-gaps`
+says it has none, and asks for the design page or the guide page an object has
+never had. A held C example, figure, benchmark or sweep stays held. If the
+change promises nothing new, say so:
+
+```text
+Spine-same: Certify <object>: no new claim, <why>
+```
+
+That one line answers the missing pages too. A page that exists and was left
+alone keeps its own line.
+
+A claim that is new has no such line. It brings a C test seen to fail and a
+limit in the report. Until that evidence is ready, leave the sentence out of
+the header: a `Spine-skip` does not answer a row asked for a claim. The gate drops what structure alone can tell is no claim
+(examples, `@see` and issue links, comments that say a field or a `static`
+function is internal) and does not read English, so it cannot tell a new claim
+from a reworded one: the reviewer judges the sentence. A promise made only in
+an example is not seen.
 
 Explore characterizes: sweeps, trials and timings say how the object behaves.
 Certify validates: a changed claim needs a C test seen to fail and a limit in

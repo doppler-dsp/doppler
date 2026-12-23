@@ -109,8 +109,12 @@ Three facts of the signal shape everything:
 
 ### 2.1 Search
 
-The search looks for the code at every phase and every frequency in
-±1,500 Hz, over blocks of consecutive code periods.
+**It is a delay-Doppler search.** A block of D code periods becomes one
+surface, 2,048 code delays by 2D frequencies, that covers every code phase
+and all of ±1,500 Hz at once. A signal is a peak on it, and the peak's place
+is the hit: its delay is the code phase, its Doppler the carrier offset.
+Within a code period (fast time) the correlation gives delay; from period
+to period (slow time) the carrier's turn gives Doppler.
 
 1. **Resample** so that a code period at the nominal chip rate is exactly
     2,048 samples, a power of two, so that every transform is fast. The
@@ -118,9 +122,10 @@ The search looks for the code at every phase and every frequency in
     chip, 0.2 of a sample, over a block (derived), and the hand-off allows
     for it. Refining and tracking do not use this resampler: they read the
     capture.
-1. **Correlate** each code period with the code, at all phases at once.
-1. **Add the periods coherently**, one transform across the block's D
-    periods for each phase, padded with zeros to 2D bins, which gives
+1. **Delay.** Correlate each code period with the code, at all 2,048 delays
+    at once.
+1. **Doppler.** At each delay, one transform down the block's D periods,
+    padded with zeros to 2D bins. It adds the periods coherently at every
     frequency. The padding halves the bin spacing, so a signal between two
     bins loses less.
 1. **Compare** the largest value with the mean of the whole surface. The

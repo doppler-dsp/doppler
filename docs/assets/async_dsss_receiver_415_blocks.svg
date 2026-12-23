@@ -14,15 +14,15 @@
 <text x="40" y="104" font-size="15" font-weight="700" fill="#191919" text-anchor="middle">Fs</text>
 <polyline points="40,126 40,642" fill="none" stroke="#444444" stroke-width="1.6"/>
 <rect x="80" y="66" width="1080" height="170" rx="8" fill="#f5f6f8" stroke="#d5d8dd"/>
-<text x="118" y="89" font-size="16" font-weight="700" fill="#191919" text-anchor="start">SEARCH</text>
-<text x="198" y="89" font-size="13.5" font-weight="400" fill="#666666" text-anchor="start">only while no signal is held</text>
+<text x="118" y="89" font-size="16" font-weight="700" fill="#191919" text-anchor="start">DELAY-DOPPLER SEARCH</text>
+<text x="318" y="89" font-size="13.5" font-weight="400" fill="#666666" text-anchor="start">every code delay against every frequency in ±1,500 Hz; only while no signal is held</text>
 <rect x="118" y="112" width="150" height="86" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
 <text x="193.0" y="134.5" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">resample</text>
 <text x="193.0" y="151.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">2,048 samples a</text>
 <text x="193.0" y="168.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">nominal code period</text>
 <text x="193.0" y="185.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">Fs to 2,048 / T</text>
 <rect x="290" y="112" width="150" height="86" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
-<text x="365.0" y="134.5" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">transform</text>
+<text x="365.0" y="134.5" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">fast-time FFT</text>
 <text x="365.0" y="151.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">each code period,</text>
 <text x="365.0" y="168.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">2,048 points</text>
 <text x="365.0" y="185.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle"></text>
@@ -32,10 +32,10 @@
 <text x="537.0" y="168.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">2,048 delays</text>
 <text x="537.0" y="185.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle"></text>
 <rect x="634" y="112" width="150" height="86" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
-<text x="709.0" y="134.5" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">transform</text>
-<text x="709.0" y="151.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">across the block's D</text>
-<text x="709.0" y="168.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">periods, each delay:</text>
-<text x="709.0" y="185.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">pad D to 2D bins</text>
+<text x="709.0" y="134.5" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">slow-time FFT</text>
+<text x="709.0" y="151.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">down the D periods</text>
+<text x="709.0" y="168.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">at each delay,</text>
+<text x="709.0" y="185.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">padded to 2D bins</text>
 <rect x="806" y="112" width="150" height="86" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
 <text x="881.0" y="134.5" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">÷ mean, compare</text>
 <text x="881.0" y="151.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">mean of the whole</text>
@@ -102,7 +102,7 @@
 <polyline points="780,344 809,344 809,374 838,374" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
 <polyline points="780,448 809,448 809,404 838,404" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
 <polyline points="1053,198 1053,254 228,254 228,326" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
-<text x="640" y="249" font-size="12.5" font-weight="400" fill="#1d5fae" text-anchor="middle">hit: code phase, frequency</text>
+<text x="640" y="249" font-size="12.5" font-weight="400" fill="#1d5fae" text-anchor="middle">hit: delay and Doppler, as code phase and frequency</text>
 <circle cx="228" cy="254" r="3.2" fill="#257de0"/>
 <polyline points="228,254 104,254 104,436" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
 <polyline points="988,388 1184,388 1184,155 1161,155" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
@@ -247,4 +247,10 @@
 <polyline points="504,1343 530,1343" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
 <polyline points="414,1300 979,1300 979,1318" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
 <circle cx="414" cy="1300" r="3.2" fill="#257de0"/>
+<polyline points="290,203 290,208 612,208 612,203" fill="none" stroke="#666666" stroke-width="1.2"/>
+<text x="451" y="224" font-size="12.5" font-weight="600" fill="#191919" text-anchor="middle">delay: 2,048 bins</text>
+<polyline points="634,203 634,208 784,208 784,203" fill="none" stroke="#666666" stroke-width="1.2"/>
+<text x="709" y="224" font-size="12.5" font-weight="600" fill="#191919" text-anchor="middle">Doppler: 2D bins</text>
+<polyline points="806,203 806,208 956,208 956,203" fill="none" stroke="#666666" stroke-width="1.2"/>
+<text x="881" y="224" font-size="12.5" font-weight="600" fill="#191919" text-anchor="middle">delay × Doppler</text>
 </svg>

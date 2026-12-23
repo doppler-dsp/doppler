@@ -4,7 +4,7 @@
 <defs><marker id="k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#444444"/></marker><marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#257de0"/></marker></defs>
 <rect width="1200" height="1400" fill="#ffffff"/>
 <text x="20" y="26" font-size="18" font-weight="700" fill="#191919" text-anchor="start">AsyncDsssReceiver at CCSDS 415.1-B-1</text>
-<text x="20" y="46" font-size="13.5" font-weight="400" fill="#666666" text-anchor="start">Fs: capture rate, no simple ratio to the chip rate. T: code period, one epoch. D: epochs a search block. R: blocks a refine. P: sums a symbol. L: periods in the carrier lock.</text>
+<text x="20" y="46" font-size="13.5" font-weight="400" fill="#666666" text-anchor="start">Fs: capture rate, no simple ratio to the chip rate. Rs: symbol rate. T: code period, one epoch. D: epochs a search block. R: blocks a refine. P: sums a symbol. L: periods in the carrier lock.</text>
 <polyline points="800,22 850,22" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
 <text x="860" y="27" font-size="13" font-weight="400" fill="#191919" text-anchor="start">samples</text>
 <polyline points="940,22 990,22" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
@@ -58,7 +58,7 @@
 <text x="695.0" y="376.0" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">noise test</text>
 <rect x="416" y="416" width="150" height="49" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
 <text x="491.0" y="437.0" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">resample</text>
-<text x="491.0" y="454.0" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">to 12 kSa/s</text>
+<text x="491.0" y="454.0" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">to 4Rs</text>
 <rect x="610" y="408" width="170" height="83" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
 <text x="695.0" y="429.0" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">CarrierAcquisition</text>
 <text x="695.0" y="446.0" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">from the data's</text>
@@ -104,7 +104,7 @@
 <rect x="1010" y="600" width="136" height="83" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
 <text x="1078.0" y="629.5" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">resample</text>
 <text x="1078.0" y="646.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">4 sums a period</text>
-<text x="1078.0" y="663.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">to 24 kSa/s</text>
+<text x="1078.0" y="663.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">to 8Rs</text>
 <polyline points="388,642 840,642" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
 <text x="700" y="636" font-size="12.5" font-weight="400" fill="#191919" text-anchor="middle">prompt sums</text>
 <polyline points="980,642 1010,642" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
@@ -149,7 +149,7 @@
 <circle cx="140" cy="1012" r="15" fill="#fff" stroke="#444444" stroke-width="1.3"/>
 <text x="140" y="1018" font-size="19" font-weight="500" fill="#191919" text-anchor="middle">×</text>
 <polyline points="1078,683 1078,911 104,911 104,1012 125,1012" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
-<text x="700" y="906" font-size="12.5" font-weight="400" fill="#191919" text-anchor="middle">24 kSa/s</text>
+<text x="700" y="906" font-size="12.5" font-weight="400" fill="#191919" text-anchor="middle">8Rs</text>
 <rect x="212" y="980" width="130" height="64" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
 <text x="277.0" y="1008.5" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">gain control</text>
 <text x="277.0" y="1025.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">slow</text>
@@ -160,7 +160,7 @@
 <rect x="628" y="980" width="150" height="64" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
 <text x="703.0" y="1000.0" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">take one</text>
 <text x="703.0" y="1017.0" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">a symbol,</text>
-<text x="703.0" y="1034.0" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">3,000 a second</text>
+<text x="703.0" y="1034.0" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">at Rs</text>
 <polyline points="155,1012 212,1012" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
 <polyline points="342,1012 392,1012" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
 <polyline points="568,1012 628,1012" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>

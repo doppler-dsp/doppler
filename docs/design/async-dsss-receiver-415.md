@@ -77,9 +77,10 @@ a stronger one arrives. All sizes below are derived at construction from the
 [given](#1-what-the-receiver-must-do) rows; [section 3](#3-the-sizes) lists
 them.
 
-Five quantities size it. The text and the diagram use their names, and
+Six quantities size it. The text and the diagram use their names, and
 [section 3](#3-the-sizes) has their values across the band:
 
+- **Rs**, the symbol rate, 3,000 a second;
 - **T**, a code period, or epoch, in seconds: 1,023 chips;
 - **D**, the epochs in one search block;
 - **R**, the blocks of 16 symbols in one refine;
@@ -172,8 +173,9 @@ with a loop of its own, and runs two estimators on the same R blocks:
     that the data drops out, then one transform. It is used first. Its
     length, R, is derived so that the hand-over lands inside the carrier loop's
     reach with probability 0.99 at the floor;
-- **the data-shape estimate** ([`CarrierAcquisition`][ca]), used when the
-    fine one does not pass its own noise test.
+- **the data-shape estimate** ([`CarrierAcquisition`][ca]), on the sums
+    resampled to 4Rs, used when the fine one does not pass its own noise
+    test.
 
 **If neither finds a signal, the hit is refused**, counted, and the search
 restarts where tracking would have begun, at the next block boundary. The
@@ -197,7 +199,7 @@ In the order a sample meets them:
     for each place the symbol edge can fall among the parts, each add
     up ⌊P⌋ − 1 parts, and are averaged over 32 symbols. The strongest steers the code loop and feeds the code
     lock.
-1. **Resample** the parts to eight samples a symbol.
+1. **Resample** the parts to 8Rs, eight samples a symbol.
 1. **Demodulate** ([`MpskReceiver`][mpsk]): match the symbol's rectangular
     shape, recover symbol timing, remove the carrier error that is left. The
     timing detector gives zero when two symbols are equal, so it coasts

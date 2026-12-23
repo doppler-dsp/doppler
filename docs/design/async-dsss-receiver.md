@@ -1669,6 +1669,25 @@ correlations a code period.
     Dll it holds now; every chain build replaces that Dll with a freshly
     sized one.
 
+#### The code loop's correlate
+
+`dll_taps()` (`dll_core.c`) takes the late, prompt, early and noise taps as
+the four lanes of one vector. The replica is a table of the code's signs on
+a half-chip grid, and a tap interpolates between the two points around it.
+At this receiver's spacing of half a chip, early and late are the prompt's
+neighbors in that table, so the three are one read at one weight. Any other
+spacing reads each tap at its own phase word. Which of the two runs is read
+from the stored spacing on each call, so it is not state.
+
+There is one kernel and one running sum a tap. The sample that closes a
+partial is the same kernel over one sample, and samples are added in stream
+order, so the output is the same bits however the stream is cut into calls.
+
+The tests are `_test_correlate_against_an_integer_model`,
+`_test_taps_are_exact_at_every_grid_point` and
+`_test_correlate_is_one_answer_by_every_split` (`test_dll_core.c`). The
+cost is the benchmark row `dll::steps`.
+
 #### The demodulator's loops
 
 `MpskReceiver` takes the despread, resampled stream at `sps` samples a

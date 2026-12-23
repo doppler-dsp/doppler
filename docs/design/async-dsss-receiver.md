@@ -78,10 +78,12 @@ from (`dp_s415_r_env()`, [`native/tests/dp_s415_test.h`](https://github.com/dopp
 
 **What the certification covers: little of this point yet.** The receiver's
 [certification record](https://github.com/doppler-dsp/doppler/blob/v0.92.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md)
-asserts four limits, all in one cell, 2.8 GHz at Es/N0 7 dB: the error rate
+asserts six limits, all at 2.8 GHz. Four are at Es/N0 7 dB: the error rate
 is a sound measurement, it is not below the BPSK bound, no burst slips, and
-every burst is handed over inside the carrier loop's pull-in. No limit is
-asserted at the 4 dB floor, and none at 2.2 GHz.
+every burst is handed over inside the carrier loop's pull-in. Two are about
+false detections: on noise alone, none is tracked on the seed's own Doppler,
+and at the 4 dB floor the share of real signals refused is not shown to pass
+1%. None is at 2.2 GHz.
 
 - **Asserted outside the record:** 415.1-B-1 §7.4.1's acquisition
     requirement, 90% within 20 s, by `validate_async_dsss_receiver_pullin`
@@ -1109,7 +1111,7 @@ the chain under both.
     estimator reports ready or gives up, the live chain is built **fresh**
     from the seed's chip phase, advanced by the clock dilation over the
     refine (doppler#1249) — not wherever the refine `Dll` drifted to — and
-    the refined Doppler, or the seed's on a give-up. It starts at the
+    the refined Doppler. It starts at the
     refine's estimate of where it stopped, `ceil(k · period)` samples from
     the hand-off (k whole code periods, the fraction carried in its phase),
     on the same input sample at any chunking: the refine decides up to its
@@ -1117,7 +1119,11 @@ the chain under both.
     for that lag, holds the start when it is behind the call (the hand-over
     ring, below). A start past the input so far is waited for, the receiver
     still refining. A refined Doppler outside the seed domain is refused like
-    a hit, and the receiver searches again.
+    a hit, and the receiver searches again. So is a seed that neither
+    estimator confirms, on a receiver with the fine hand-over
+    ([doppler#3791](https://github.com/doppler-dsp/doppler/issues/3791)).
+    A receiver without one (M other than 2) tracks the seed's own Doppler
+    there.
 - **tracking** — the refined carrier is unfrozen into the live carrier loop
     (correction before despreading, error formed after) → `Dll` (§3) →
     `RateConverter` → `MpskReceiver`.
@@ -1158,9 +1164,14 @@ fires early leaves its block count short of the fine dwell, so the start
 it estimates lies behind the ring (`_test_sequential_handover_on_a_ramp`,
 `_test_fallback_is_chunk_invariant`). Without it, on noise (CODE7, seeded,
 2–7.25 samples a chip, 3000–35714 sym/s, three `refine_max_error_db`, 11
-seeds: 1,320 geometries, 1,089 of them tracking) no refine decides past
-the cap
-([the record](async-dsss-receiver-measurements/fallback-454049484/read_fallback.py)).
+seeds: 1,320 geometries, 1,089 of them decided), 29 refines start at the
+fallback's sample ([`validate_async_dsss_receiver_refine --fallback-sweep`](https://github.com/doppler-dsp/doppler/blob/v0.92.0/native/validation/async_dsss_receiver_refine.c),
+the same on x86-64 and aarch64). The hand-over refuses 841 of the
+1,089 seeds, 23 of those 29 among them, and the search restarts from the
+same sample. [An older
+record](async-dsss-receiver-measurements/fallback-454049484/read_fallback.py)
+reads 0; the difference is not explained
+([doppler#3393](https://github.com/doppler-dsp/doppler/issues/3393)).
 
 Two lock detectors run while tracking: the `Dll`'s CFAR-based **code lock**
 (§3.5) and a hysteretic **symbol lock** on the emitted symbols — the BPSK
@@ -1333,7 +1344,7 @@ receiver cannot reach.
     cell's code lock is sized at the design C/N0, not the cell's own").
     Seed 5, the draw that changed earliest at the cell's own sizing, is a
     regression row: it changes 0 times over the data.
-- **The certification report asserts 4 limits while it moves to the
+- **The certification report asserts 6 limits while it moves to the
     415.1 point**, pinned exactly in `test_validation_limits.py`
     (`ENVELOPE_EXACT`), and each harness's move sets its new count. Before
     release it returns to the shared floor of 15 or justifies its count.
@@ -1794,11 +1805,12 @@ the fine hand-over's total dwell of sums, not at its own crossing.
 
 **What it hands over.** At the decision the receiver takes the fine
 estimate when its check passes (`ASYNC_DSSS_RX_HO_FINE`), else
-`CarrierAcquisition`'s when it detected (`ASYNC_DSSS_RX_HO_DATA`), else
-the seed's (`ASYNC_DSSS_RX_HO_SEED`), and reports which
-(`get_handover_source()`, the `.ho_src` probe). A refined Doppler outside
-the seed domain is refused like a hit: the receiver returns to its search,
-or to idle when pooled.
+`CarrierAcquisition`'s when it detected (`ASYNC_DSSS_RX_HO_DATA`), and
+reports which (`get_handover_source()`, the `.ho_src` probe). When neither
+did, or the refined Doppler is outside the seed domain, the seed is refused
+like a hit: the receiver returns to its search, or to idle when pooled, and
+counts it in `refused_hits`. The bare seed (`ASYNC_DSSS_RX_HO_SEED`) is
+handed over only with `refine` false, or where there is no fine hand-over.
 
 **Against the loop's requirement.** The hand-over must land inside the
 carrier loop's no-slip edge, 11.9 Hz at 2.2 GHz and 11.4 Hz at 2.8 GHz at
@@ -1940,8 +1952,8 @@ The receiver meets R_env (§1.8), so at the spec point the axis is off. The 400 
     - `PolynomialPhaseEstimator`'s `snr_db` is the peak's dB less the spectrum's mean dB.
     - An exponential bin's mean dB sits 2.51 dB under the dB of its mean (Euler's constant).
     - So the threshold is `snr_db ≥ 10·log10(t) + 2.51` = 14.2 dB at 2.2 GHz and 14.3 dB at 2.8, at `pfa` 10⁻³. It is derived, not fitted.
-- **What it delivers, and why it is more.** The union bound counts `N_s` independent bins. The estimator takes the peak of a 4× zero-padded spectrum and refines it by a parabola: neighbouring points are correlated and each adds a trial, so it searches more than `N_s` effective cells, and the check's false-alarm rate on noise is above its `pfa`. For an exponential bin a factor c in the cells is ln c on `t`. How many cells, and a threshold set from that count, are doppler#3293's; a diagnostic run there reads the rate at 1.5 to 2 times `pfa`, about 0.2 dB of threshold.
-- **A refusal falls back** to `CarrierAcquisition`'s estimate if it fired, otherwise the seed.
+- **What it delivers, and why it is more.** The union bound counts `N_s` independent bins. The estimator takes the peak of a 4× zero-padded spectrum and refines it by a parabola: neighbouring points are correlated and each adds a trial, so it searches more than `N_s` effective cells, and the check's false-alarm rate on noise is above its `pfa`. For an exponential bin a factor c in the cells is ln c on `t`. How many cells, and a threshold set from that count, are [doppler#3293](https://github.com/doppler-dsp/doppler/issues/3293)'s. On 96,000 noise dwells a carrier the check passed 185 at 2.2 GHz and 164 at 2.8 GHz, 1.9 and 1.7 times its `pfa` of 10⁻³ ([the receiver's validation report, §2.4](https://github.com/doppler-dsp/doppler/blob/v0.92.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md#24-false-detections-noise-alone); `make validate-async-receiver-noise`).
+- **A refusal falls back** to `CarrierAcquisition`'s estimate if it fired. If it did not either, the seed is refused and the receiver searches again, so a false seed costs a user on the air the refine's time and the wait for the search's next block boundary, and not the acquisition ([the header](https://github.com/doppler-dsp/doppler/blob/v0.92.0/native/inc/doppler/async_dsss_receiver/async_dsss_receiver_core.h)'s `seed()` states what is promised). A real signal the check misses is refused the same way unless `CarrierAcquisition` fired; `1 − P_ho` below is the design's bound on that at the design C/N0, and [§2.4 of the validation report](https://github.com/doppler-dsp/doppler/blob/v0.92.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md#24-false-detections-noise-alone) counts it.
 - **The spectral estimate leaves the decision.** Its value is kept as a probe beside the fine one, and the `d-6fc84cc80` rows count where the two disagree.
 - **A new source:** `ho_src` 3, the fine estimate.
 
@@ -1984,7 +1996,7 @@ At 10 dB the same total dwell gives `ρ` 26 to 29 dB and sd 0.05 to 0.07 Hz. At 
 **What the receiver does.**
 
 - **The refine period.** After `dp_dll_steps()`, the dumps are summed in groups to `fine.k` sums a period, squared, and appended to the fine buffer. The buffer holds the total dwell and a period, and slides if the refine runs longer, so the estimate is always the latest total dwell's.
-- **At the refine's decision.** It waits out the fine hand-over's total dwell (`adr_refine_decided`): `dwell_target` is the larger of `CarrierAcquisition`'s detection total dwell and the fine one, and a sequential estimator that fires early waits for it too. Then `dp_ppe_estimate()` runs, the check is applied, and the result divided by M is handed over against the frozen carrier's reference (`ASYNC_DSSS_RX_HO_FINE`, 3). Refused, it falls back to `CarrierAcquisition`'s estimate if it fired, otherwise the seed. A give-up at the block cap runs the same check, so the fine estimate can be handed over there too.
+- **At the refine's decision.** It waits out the fine hand-over's total dwell (`adr_refine_decided`): `dwell_target` is the larger of `CarrierAcquisition`'s detection total dwell and the fine one, and a sequential estimator that fires early waits for it too. Then `dp_ppe_estimate()` runs, the check is applied, and the result divided by M is handed over against the frozen carrier's reference (`ASYNC_DSSS_RX_HO_FINE`, 3). Refused, it falls back to `CarrierAcquisition`'s estimate if it fired; with neither, the seed is refused. A give-up at the block cap runs the same check, so the fine estimate can be handed over there too.
 - **Probes:** `rx.ref_fine.hz`, `.snr_db`, `.n`, once at the decision, whether or not the check passed.
 - **Configuration.** The design is derived at create from `cn0_dbhz`, `m`, the code's flips, `refine_segments`, `doppler_uncertainty`, `doppler_rate`, the search's half sample, the refine block, `pfa` and `refine_max_n_blocks`, plus one constant, `ASYNC_DSSS_RX_FINE_P_HO` (0.99, agreed). The caller passes no new argument, and no mutator reaches any of them. It is off where the design refuses (M other than 2).
 - **State.** The `PolynomialPhaseEstimator` child is stateless and outside the blob. The buffer and its count go in, after the hand-over ring: `ASYNC_DSSS_RECEIVER_STATE_VERSION` 23. The buffer's size, `fine_cap`, follows from create's C/N0, so a blob from a receiver built at another C/N0 is refused on size.
@@ -1992,7 +2004,7 @@ At 10 dB the same total dwell gives `ρ` 26 to 29 dB and sd 0.05 to 0.07 Hz. At 
 - **Its near-far tolerance is about 23 dB at every lag (at K 5),** below tracking's 60.2 dB on three quarters of the lags: a stronger emitter's partial-period leak can carry the hand-over a whole ambiguity interval onto its own lines. Declared in §8.2, with the measurement and doppler#3263.
 - **Pins, each with its sabotage** (`test_async_dsss_receiver_core.c`):
     - `_test_fine_design`: the six total dwells of the cost table, `K` 5, the rate hypotheses, M 4 and an uncovered `e` refused, and a Monte Carlo through `PolynomialPhaseEstimator` itself (400 draws, 3 failed against a designed 8.1 × 10⁻³). Sabotage: a β of 4.55 gives 32 / 35 and fails the Monte Carlo at that total dwell.
-    - `_test_fine_hands_over`: Gold-1023, 50 dB-Hz, the carrier 500 Hz off and seeded 1,200 Hz off, past a whole-period sum's 781 Hz: hands over at 499.41 Hz with `ho_src` 3; noise alone refuses (9.9 dB) and falls back to the seed. Sabotage: `K` forced to 1 lands one ambiguity interval off, at 2,063.41 Hz.
+    - `_test_fine_hands_over`: Gold-1023, 50 dB-Hz, the carrier 500 Hz off and seeded 1,200 Hz off, past a whole-period sum's 781 Hz: hands over at 499.41 Hz with `ho_src` 3; noise alone refuses the check (9.9 dB) and the seed with it, and at M = 4, with no fine hand-over, still tracks the seed. Sabotage: `K` forced to 1 lands one ambiguity interval off, at 2,063.41 Hz.
     - The hand-over's domain test hands the fine estimate over past fs/2 and is refused.
 - **Unchanged:** `CarrierAcquisition`, `PolynomialPhaseEstimator`, the search.
 

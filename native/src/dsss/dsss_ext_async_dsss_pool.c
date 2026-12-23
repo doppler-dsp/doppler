@@ -395,8 +395,9 @@ static PyStructSequence_Field AsyncDsssPoolObj_status_fields[] = {
     "clock); in lost it keeps counting -- samples since the flags dropped. "
     "With reacquire, the symbol lock flag's clock alone." },
   { "refused_hits",
-    "Searching hits refused as seeds by the seed domain (a Doppler at or past "
-    "fs/2), since create or reset. The search went on over each one's tail." },
+    "Hits refused as seeds by the seed domain (a Doppler at or past fs/2), "
+    "and seeds the refine declined because neither estimator found a signal, "
+    "since create or reset. The search went on over each one's tail." },
   { "carrier_lock_n_noncoh",
     "The carrier lock's non-coherent count, the updates one decision sums "
     "(dp_async_dsss_receiver_get_carrier_lock_n_noncoh()): fixed at create." },

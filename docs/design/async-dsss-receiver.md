@@ -84,8 +84,11 @@ every burst is handed over inside the carrier loop's pull-in. No limit is
 asserted at the 4 dB floor, and none at 2.2 GHz.
 
 - **Asserted outside the record:** 415.1-B-1 §7.4.1's acquisition
-    requirement, on the pull-in validator's cells
-    (`validate_async_dsss_receiver_pullin`).
+    requirement, 90% within 20 s, by `validate_async_dsss_receiver_pullin`
+    ([`check_acq()`](https://github.com/doppler-dsp/doppler/blob/v0.92.0/native/validation/async_dsss_receiver_pullin.c)).
+    Its full sweep asserts that the probability is demonstrated in every
+    cell. Its `--check`, which is what CI runs, asserts only that it is not
+    refuted.
 - **Measured and printed, not asserted:** the loss against the BPSK bound
     from 4 to 7 dB at both carriers, and the time symbol lock takes to drop
     when the signal goes
@@ -372,7 +375,8 @@ Not yet decided:
 1. **What must hold at the floor**: how soon after arrival the receiver
     must be decoding. With the dropout time and the lock budget, these are
     the figures the certification's unasserted rows wait on. The allowed
-    loss is decided, within 1 dB of the BPSK bound, and is not asserted yet
+    loss is decided, within 1 dB of the BPSK bound at 99% confidence, and is
+    not asserted yet
     ([#3157](https://github.com/doppler-dsp/doppler/issues/3157)).
 1. **Whether the link resolves half-cycle flips** (differential coding, or
     a phase-resolving word) or the carrier loop must not flip
@@ -787,10 +791,7 @@ counted beside the loss.
 
 - `_test_awgn_esn0_floor`
     ([`native/tests/async_dsss_receiver/test_async_dsss_receiver_core.c`](https://github.com/doppler-dsp/doppler/blob/v0.92.0/native/tests/async_dsss_receiver/test_async_dsss_receiver_core.c))
-    holds the BER under 5% at its labels 10, 8 and 5 dB, and over 10% at
-    4 dB. It adds 3 dB less noise than its labels
-    ([#689](https://github.com/doppler-dsp/doppler/issues/689)), so the true
-    levels are 3 dB higher.
+    holds the BER under 5% at 4, 5, 6, 8 and 10 dB.
 - Where the loss goes is [the record's §2.7](https://github.com/doppler-dsp/doppler/blob/v0.92.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md#27-where-the-loss-goes-dataloss_sweeptxt), measured by
     `validate_async_dsss_receiver_loss`
     ([`native/validation/async_dsss_receiver_loss.c`](https://github.com/doppler-dsp/doppler/blob/v0.92.0/native/validation/async_dsss_receiver_loss.c)): that point's stimulus
@@ -999,13 +1000,13 @@ prompt's and the lock statistic's alike, gives up ρ²/κ: 0.39 dB for the
 `replica_terms_follow_transitions`, holds both terms on the replica
 itself, and the lock harness's `# code_lock_terms` reads them at the
 receiver (#3134). The certification's stage-by-stage loss table
-(`async_dsss_receiver_loss.c`) shows the Dll adding +0.02 dB over an ideal
-despread. That table is at the 3.069 Mcps point, which ran exactly 2
+(`async_dsss_receiver_loss.c`) shows no loss from the Dll, held at
+truth, over ideal sums at the same `K`. That table is at the 3.069 Mcps point, which ran exactly 2
 samples per chip: there every sample lands on one of the replica's own
 grid points, where the trapezoid equals the chip, so ρ = κ = 1 and nothing
 is lost. At 415.1 (2.69 and 3.42 samples per chip) the samples sweep every
-chip phase, and the loss is ρ²/κ. No committed error-rate measurement at
-415.1 contains it yet.
+chip phase, and the loss is ρ²/κ. The error rate measured
+at 415.1 ([§3.3](#33-partials-give-the-symbol-clock-its-own-observability)) contains it.
 
 **The loop can be held** (`dp_dll_set_coast()`). On entry the filter
 returns to the last `dp_dll_hold_here()`, the point the caller marked while
@@ -1321,21 +1322,6 @@ receiver cannot reach.
     ([#3095](https://github.com/doppler-dsp/doppler/issues/3095)).
 - The timing loop's level
     ([#3079](https://github.com/doppler-dsp/doppler/issues/3079)).
-- **The integration branch's own floor tests fail under true noise**, since
-    the test captures take their noise from the shipped `awgn`
-    ([#689](https://github.com/doppler-dsp/doppler/issues/689)). Eight checks
-    are red: in `test_async_dsss_receiver_core`, `_test_awgn_esn0_floor`'s
-    `snr_at[4] > 10.0`, `_test_handover_under_clock_offset`'s "the carrier
-    locks and decodes on every seed at both operating points", and
-    `_test_ranks_and_exclusions_split_two_signals`'s `at0 == at1` and
-    `_chip_dist (r1->seed_chip_phase, pb, 1023.0) <= 1.0`; in
-    `test_async_dsss_pool_core`, `_test_zone_keeps_the_outcome`'s "a deep run
-    filled today's list", four times. They are the retired 3.069 Mcps point's
-    floor claims, neither loosened nor marked expected to fail: they retire
-    with that point, and their 415.1 successors are what the floor brief
-    establishes ([#3080](https://github.com/doppler-dsp/doppler/issues/3080),
-    [#3079](https://github.com/doppler-dsp/doppler/issues/3079)). Until then
-    every "ready" from the branch names them and shows nothing else is red.
 - **The code lock holds over the data at 10 dB**
     ([#3134](https://github.com/doppler-dsp/doppler/issues/3134)). Sized at
     a cell's own C/N0 (a non-coherent count of 3 at 2.8 GHz, 10 dB) it changed after it

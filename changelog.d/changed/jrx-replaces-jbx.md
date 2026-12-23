@@ -1,1 +1,0 @@
-- **The docs and doppler's own scripts use `jrx`, just-runit's name for `jbx`** ([#3842](https://github.com/doppler-dsp/doppler/issues/3842)). `jbx` still works and is deprecated upstream; `make install-docs-deps` uses whichever a box has. The ISO 8601 parity check reads just-runit, through `JUST_RUNIT` instead of `JUST_BASHIT`.

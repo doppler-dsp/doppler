@@ -21,7 +21,7 @@ A polyphase resampler with a **dual-mode engine**: output-driven for `rate >= 1`
 Design and API, not restated here:
 
 - `native/inc/doppler/resamp/resamp_core.h` — the SSOT for every claim
-- `native/tests/resamp/test_resamp_core.c` — §1-§20, where every claim below is actually certified
+- `native/tests/resamp/test_resamp_core.c` — §1-§23, where every claim below is actually certified
 - [Resampler design](../../../../../../docs/design/RESAMPLER.md)
 - `doppler.resample.Resampler` — the Python face measured here
 
@@ -37,12 +37,14 @@ The gate that catches the accumulator, and the one that was silently 55-60 dB do
 
 | rate | outputs | vs `rate x n` | tone residual (dB) |
 |---|---|---|---|
-| 0.25 | 1024 | +0.0 | -142.9 |
+| 0.25 | 1024 | +0.0 | -143.9 |
 | 0.3 | 1228 | -0.8 | -78.8 |
-| 0.5 | 2048 | +0.0 | -142.3 |
+| 0.5 | 2048 | +0.0 | -144.5 |
+| 0.58504 | 2396 | -0.3 | -75.0 |
 | 0.7 | 2867 | -0.2 | -71.1 |
+| 0.74459 | 3049 | -0.8 | -72.5 |
 | 0.923 | 3780 | -0.6 | -67.8 |
-| 1 | 4096 | +0.0 | -148.8 |
+| 1 | 4096 | +0.0 | -147.4 |
 | 1.0333 | 4233 | +0.6 | -74.3 |
 | 1.3 | 5325 | +0.2 | -74.4 |
 | 2 | 8192 | +0.0 | -70.6 |
@@ -129,11 +131,11 @@ Zero Doppler **is** rate 1.0, so a closing-then-opening geometry ramps the contr
 | ctrl delta | outputs | tone residual (dB) |
 |---|---|---|
 | -1e-06 | 4096 | -68.7 |
-| -1e-09 | 4096 | -148.8 |
-| -1e-10 | 4096 | -148.8 |
-| +0e+00 | 4096 | -148.8 |
-| +1e-10 | 4097 | -146.9 |
-| +1e-09 | 4097 | -146.9 |
+| -1e-09 | 4096 | -147.4 |
+| -1e-10 | 4096 | -147.4 |
+| +0e+00 | 4096 | -147.4 |
+| +1e-10 | 4097 | -146.5 |
+| +1e-09 | 4097 | -146.5 |
 | +1e-06 | 4097 | -68.7 |
 
 
@@ -182,6 +184,54 @@ A rate deviation is real and the port now says so — `double`, matching `execut
 | `dp_resamp_interp_inputs_needed` | the streaming contract: exactly this many inputs, no over- or under-production | §7, §20 |
 
 
+### 2.12 Speed of `execute`, recorded
+
+Input samples per second, in MSa/s, at each rate and block size the C benchmark runs: the inputs of one round over the median, across fresh starts, of the fastest round. Below rate 1 `after` is the 19-tap vector loop; at and above it the interpolator, which that change left alone. Nothing here is gated.
+
+**x86_64**: AMD Ryzen AI 7 445 w/ Radeon 840M, the portable build, 16 starts; before is 22cff8a82, after bc0339893, each by `make bench-levels VARIANT=portable N=16 COMPONENTS=resamp`.
+
+| row | before (MSa/s in) | after (MSa/s in) | after / before |
+|---|---|---|---|
+| `execute[rate=1.0001,block=1024]` | 110 | 110 | 1.01 |
+| `execute[rate=1.0001,block=20480]` | 110 | 110 | 1.01 |
+| `execute[rate=1.0001,block=409600]` | 110 | 110 | 1.01 |
+| `execute[rate=1.0001,block=819200]` | 109 | 110 | 1.01 |
+| `execute[rate=0.9999,block=1024]` | 109 | 395 | 3.63 |
+| `execute[rate=0.9999,block=20480]` | 108 | 391 | 3.63 |
+| `execute[rate=0.9999,block=409600]` | 107 | 388 | 3.61 |
+| `execute[rate=0.9999,block=819200]` | 107 | 387 | 3.61 |
+| `execute[rate=0.5000,block=1024]` | 136 | 468 | 3.43 |
+| `execute[rate=0.5000,block=20480]` | 138 | 474 | 3.43 |
+| `execute[rate=0.5000,block=409600]` | 137 | 471 | 3.45 |
+| `execute[rate=0.5000,block=819200]` | 136 | 471 | 3.45 |
+| `execute[rate=2.0000,block=1024]` | 83 | 84 | 1.01 |
+| `execute[rate=2.0000,block=20480]` | 83 | 84 | 1.01 |
+| `execute[rate=2.0000,block=409600]` | 83 | 83 | 1.01 |
+| `execute[rate=2.0000,block=819200]` | 82 | 83 | 1.01 |
+
+
+**aarch64**: implementer 0x51 part 0x002, the portable build, 16 starts; before is 22cff8a82, after bc0339893, each by `make bench-levels VARIANT=portable N=16 COMPONENTS=resamp`.
+
+| row | before (MSa/s in) | after (MSa/s in) | after / before |
+|---|---|---|---|
+| `execute[rate=1.0001,block=1024]` | 335 | 335 | 1.00 |
+| `execute[rate=1.0001,block=20480]` | 335 | 335 | 1.00 |
+| `execute[rate=1.0001,block=409600]` | 335 | 335 | 1.00 |
+| `execute[rate=1.0001,block=819200]` | 335 | 335 | 1.00 |
+| `execute[rate=0.9999,block=1024]` | 130 | 597 | 4.59 |
+| `execute[rate=0.9999,block=20480]` | 130 | 602 | 4.63 |
+| `execute[rate=0.9999,block=409600]` | 130 | 602 | 4.62 |
+| `execute[rate=0.9999,block=819200]` | 130 | 603 | 4.63 |
+| `execute[rate=0.5000,block=1024]` | 188 | 850 | 4.52 |
+| `execute[rate=0.5000,block=20480]` | 188 | 860 | 4.57 |
+| `execute[rate=0.5000,block=409600]` | 187 | 860 | 4.59 |
+| `execute[rate=0.5000,block=819200]` | 187 | 857 | 4.58 |
+| `execute[rate=2.0000,block=1024]` | 156 | 156 | 1.00 |
+| `execute[rate=2.0000,block=20480]` | 156 | 156 | 1.00 |
+| `execute[rate=2.0000,block=409600]` | 156 | 156 | 1.00 |
+| `execute[rate=2.0000,block=819200]` | 156 | 156 | 1.00 |
+
+
 ## 3. Review
 
 - **F1 · FIXED** — The control port's only observable had no Python binding. `dp_resamp_get_ctrl_acc` is, in the header's words, 'the only way to see what a closed timing loop is actually doing to the sampling instant', and `Resampler` did not expose it — so a Python caller steering through `execute_ctrl` could not tell a settled loop from a slewing one, the single diagnostic the C API offers for the failure that cost a receiver its lock. Now bound as the read-only `Resampler.ctrl_acc` (2.9). The free-running phase used by `execute()` is still a separate accumulator with no accessor, and the property's docstring says so rather than leaving a caller to discover a permanent 0.0.
@@ -224,14 +274,14 @@ Claims a caller may rely on. A failure here is a regression, not a new finding �
 
 | verdict | claim |
 |---|---|
-| PASS | Where `1/rate` is a whole number the residual is at the float32 floor: worst -142.3 dB < -120 dB |
+| PASS | Where `1/rate` is a whole number the residual is at the float32 floor: worst -143.9 dB < -120 dB |
 | PASS | At every other rate the bank holds the tone above 60 dB clean: worst -67.8 dB < -60 dB |
 | PASS | Output count is the integral of the rate to within one sample: worst +1.0 |
 | PASS | DC gain is unity to 1e-3 at every rate: worst 5.86e-04 |
 | PASS | Decimating, everything from 0.6 of fs_out is rejected by more than 60 dB: worst -66.2 dB |
 | PASS | Interpolating, no artifact anywhere in the rejection band rises above -60 dBc, at fractional rates included: worst -62.3 dBc |
 | PASS | A control deviation inside the old unity window still produces a full output block (the interpolator does not stall) |
-| PASS | ...and the stream stays a pure tone through it: worst -146.9 dB |
+| PASS | ...and the stream stays a pure tone through it: worst -146.5 dB |
 | PASS | `execute_ctrl` accepts any real control numpy can widen to float64 — float32 and a plain list included |
 | PASS | ...and rejects a complex control outright rather than silently discarding its imaginary half |
 | PASS | `ctrl_acc` is observable from Python and lives in [0, 1): 0.0 fresh, 0.0396 under a steer |

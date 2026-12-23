@@ -715,12 +715,15 @@ def test_a_claude_md_without_markers_fails(
     assert "CLAUDE.md" not in complete.err
 
 
-# ── A changed contract answers for its pages (#3974) ────────────────────
+# ── A change answers for what describes it (#3974) ──────────────────────
 
 HEADER = "native/inc/doppler/widget/widget_core.h"
 GUIDE = "docs/guide/widgets.md"
 DESIGN = "docs/design/widget.md"
 C_BENCH = "native/benchmarks/widget/bench_widget_core.c"
+SOURCE = "native/src/widget/widget_core.c"
+SWEEP = "native/validation/widget_sweep.c"
+HOME = REPORT.rpartition("/")[0]
 #: One contract in five spellings; only the last two say something else.
 CONTRACT = (
     "/** Holds the seed until it locks. */\nint dp_widget_hold (void);\n"
@@ -731,15 +734,19 @@ REFLOWED = (
 )
 REWORDED = CONTRACT.replace("Holds", "Drops")
 RECODED = CONTRACT.replace("(void)", "(int)")
+#: Its source, before and after a faster kernel.
+KERNEL = "int dp_widget_hold (void) { return 1; }\n"
+FASTER = "int dp_widget_hold (void) { return 2; }\n"
 SAMES = (
     "Spine-same: Why widget: the design is as it was\n"
-    "Spine-same: 8 widget: the limits are not on this path\n"
+    "Spine-same: 8 widget: make validate-c at 1a2b3c4, nothing moved\n"
     "Spine-same: User story widget: no caller sees it\n"
 )
 
 
 def _base(root: Path) -> None:
     _w(root, HEADER, CONTRACT)
+    _w(root, SOURCE, KERNEL)
 
 
 def _header(*pages: str, text: str = RECODED) -> Callable[[Path], None]:
@@ -757,20 +764,68 @@ def _unchanged(r: Run) -> set[str]:
     return {p for p, s in r.states.items() if s == "unchanged"}
 
 
-@pytest.mark.parametrize("text", [RECODED, REWORDED], ids=["code", "words"])
+def _source_kept(change: Callable[[Path], None]) -> Callable[[Path], None]:
+    """``change`` with the widget's source as ``main`` has it."""
+
+    def both(root: Path) -> None:
+        _w(root, SOURCE, KERNEL)
+        change(root)
+
+    return both
+
+
+def _source(text: str, *pages: str, add: str = "") -> Callable[[Path], None]:
+    """The widget's source becomes ``text``, its header left as it was."""
+
+    def change(root: Path) -> None:
+        _header(*pages, text=CONTRACT)(root)
+        _w(root, SOURCE, text)
+        if add:
+            _w(root, add, "1,2\n")
+
+    return change
+
+
+@pytest.mark.parametrize(
+    ("text", "evidence"),
+    [(RECODED, {"Explore", "Certify"}), (REWORDED, set())],
+    ids=["code", "words"],
+)
 def test_a_changed_contract_that_leaves_its_pages_is_refused(
-    branch: Branch, text: str
+    branch: Branch, text: str, evidence: set[str]
 ) -> None:
-    r = _gate(branch(_header(text=text), before=_base))
+    """Words ask for the pages; code asks for the evidence as well."""
+    r = _gate(branch(_source_kept(_header(text=text)), before=_base))
     assert r.rc == 1, r.out
-    assert _unchanged(r) == {"Why", "Certify", "User story"}
+    assert _unchanged(r) == {"Why", "User story"} | evidence
     assert "widget why: its public header changed and no design" in r.err
     assert "widget user-story: its public header changed and no gu" in r.err
     # Control: with every file edited in the same branch it is complete.
-    pages = _header(DESIGN, REPORT, GUIDE, C_BENCH, text=text)
-    ok = _gate(branch(pages, before=_base))
+    pages = _header(DESIGN, REPORT, GUIDE, C_BENCH, SWEEP, text=text)
+    ok = _gate(branch(_source_kept(pages), before=_base))
     assert ok.rc == 0, ok.err
     assert ok.states == ALL_PRESENT
+
+
+@pytest.mark.parametrize(
+    "gone",
+    [
+        f"// {CONTRACT.splitlines()[1]}\n",
+        f"/* {CONTRACT.splitlines()[1]} */\n",
+        "",
+    ],
+    ids=["line", "block", "deleted"],
+)
+def test_a_declaration_commented_out_is_a_change(
+    branch: Branch, gone: str
+) -> None:
+    lead = CONTRACT.splitlines()[0] + "\n"
+    r = _gate(branch(_source_kept(_header(text=lead + gone)), before=_base))
+    assert r.rc == 1, r.out
+    assert _unchanged(r) == {"Why", "User story", "Explore", "Certify"}
+    # Control: the header as it was, and nothing is asked.
+    same = _source_kept(_header(text=CONTRACT))
+    assert _gate(branch(same, before=_base)).rc == 0
 
 
 def test_reworded_with_only_the_design_page_fails_its_guide(
@@ -778,49 +833,146 @@ def test_reworded_with_only_the_design_page_fails_its_guide(
 ) -> None:
     """The first version of #3791: the header changed in comments only,
     its design page was edited, and the guide said nothing of it."""
-    r = _gate(branch(_header(DESIGN, text=REWORDED), before=_base))
+    only = _source_kept(_header(DESIGN, text=REWORDED))
+    r = _gate(branch(only, before=_base))
     assert r.rc == 1, r.out
     assert "widget user-story: its public header changed and no gu" in r.err
     assert r.states["Why"] == "present"
     assert "widget why:" not in r.err
     # Control: the guide edited too, and the run passes.
-    ok = _gate(branch(_header(DESIGN, GUIDE, text=REWORDED), before=_base))
+    both = _source_kept(_header(DESIGN, GUIDE, text=REWORDED))
+    ok = _gate(branch(both, before=_base))
     assert ok.rc == 0, ok.err
 
 
-def test_a_report_and_a_benchmark_are_shown_and_not_refused(
+def test_a_benchmark_is_shown_and_not_refused(branch: Branch) -> None:
+    pages = _source_kept(_header(DESIGN, GUIDE, text=REWORDED))
+    r = _gate(branch(pages, before=_base))
+    assert r.rc == 0, r.err
+    assert _unchanged(r) == {"User story"}
+    assert "no benchmark did" in r.cells["User story"]
+    # Control: edited too, and it is not shown.
+    every = _source_kept(_header(DESIGN, GUIDE, C_BENCH, text=REWORDED))
+    assert not _unchanged(_gate(branch(every, before=_base)))
+
+
+def test_a_changed_kernel_asks_for_evidence_and_no_page(
     branch: Branch,
 ) -> None:
-    r = _gate(branch(_header(DESIGN, GUIDE), before=_base))
+    """The header is as it was: performance can move and no page is asked,
+    which is the accepted gap, pinned."""
+    r = _gate(branch(_source(FASTER), before=_base))
+    assert r.rc == 1, r.out
+    assert _unchanged(r) == {"Explore", "Certify"}
+    assert "widget explore: its code changed and no validator" in r.err
+    assert "re-run the characterization" in r.err
+    assert "widget certify: its code changed and no report" in r.err
+    assert "a C test seen to fail and a limit" in r.err
+    assert "the committed command you ran" in r.err
+    # Control: a comment and an include in the same source ask for nothing.
+    prose = "#include <math.h>\n/* A faster kernel. */\n" + KERNEL
+    assert _gate(branch(_source(prose), before=_base)).rc == 0
+
+
+SATISFIES = [
+    ("report", REPORT, {"Explore"}),
+    ("data", f"{HOME}/data/limits.csv", {"Explore"}),
+    ("figure", f"{HOME}/limits.png", {"Explore", "Certify"}),
+    ("script", f"{HOME}/validate.py", {"Explore", "Certify"}),
+    ("validator", SWEEP, {"Certify"}),
+    ("record", "native/validation/widget_sweep.csv", {"Certify"}),
+    ("neighbor", "native/validation/gadget.c", {"Explore", "Certify"}),
+    (
+        "characterization",
+        "src/doppler/sig/tests/characterization/widget/characterize.py",
+        {"Certify"},
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    ("rel", "left"), [c[1:] for c in SATISFIES], ids=[c[0] for c in SATISFIES]
+)
+def test_what_answers_for_changed_code(
+    branch: Branch, rel: str, left: set[str]
+) -> None:
+    """Each file alone, and the rows it leaves asked. The report and the
+    validator are each other's control, as the figure is the data's."""
+    r = _gate(branch(_source(FASTER, add=rel), before=_base))
+    assert _unchanged(r) == left, r.err
+    assert r.rc == 1
+
+
+@pytest.mark.parametrize(
+    ("rel", "left"),
+    [
+        ("native/src/sig/sig_ext_widget.c", set()),
+        ("native/inc/doppler/widget/widget_impl.h", {"Explore", "Certify"}),
+        (HEADER, {"Why", "User story", "Explore", "Certify"}),
+    ],
+    ids=["binding", "private-header", "public-header"],
+)
+def test_which_c_file_asks_for_what(
+    branch: Branch, rel: str, left: set[str]
+) -> None:
+    """One line of code, in each kind of file; each is the others' control."""
+    r = _gate(branch(_write(rel, "int moved (void);\n")))
+    assert _unchanged(r) == left, r.err
+
+
+def test_one_certify_line_answers_explore_too(branch: Branch) -> None:
+    line = "Spine-same: Certify widget: make validate-c at 1a2b3c4\n"
+    ok = _gate(branch(_source(FASTER), before=_base, msg=CLOSES + line))
+    assert ok.rc == 0, ok.err
+    assert "still true: make validate-c" in ok.cells["Explore"]
+    # Control: a line for Explore answers Explore alone.
+    line = line.replace("Certify", "Explore")
+    r = _gate(branch(_source(FASTER), before=_base, msg=CLOSES + line))
+    assert r.rc == 1
+    assert _unchanged(r) == {"Certify"}
+
+
+def test_a_held_missing_report_is_not_asked_for_twice(branch: Branch) -> None:
+    def held(root: Path) -> None:
+        _base(root)
+        (root / REPORT).unlink()
+        _w(root, RATCHET, "widget certify/report: none yet (#2)\n")
+
+    r = _gate(branch(_source(FASTER, SWEEP), before=held))
     assert r.rc == 0, r.err
-    assert _unchanged(r) == {"Certify", "User story"}
-    assert "no report did" in r.cells["Certify"]
-    assert "no benchmark did" in r.cells["User story"]
-    # Control: both edited, and neither is shown.
-    pages = _header(DESIGN, GUIDE, REPORT, C_BENCH)
-    assert not _unchanged(_gate(branch(pages, before=_base)))
+    assert "held by" in r.cells["Certify"]
+    assert "its code changed" not in r.cells["Certify"]
+    # Control: with the report there, the same change is asked for it.
+    c = _gate(branch(_source(FASTER, SWEEP), before=_base))
+    assert "its code changed" in c.cells["Certify"]
+
+
+def test_a_skip_covers_a_page_left_alone(branch: Branch) -> None:
+    """Work owed later: the row reads skipped and names the issue."""
+    line = "Spine-skip: Why widget: the page is being redrawn (#7)\n"
+    change = _source_kept(_header(GUIDE, text=REWORDED))
+    ok = _gate(branch(change, before=_base, msg=CLOSES + line))
+    assert ok.rc == 0, ok.err
+    assert ok.states["Why"] == "skipped"
+    assert "(#7)" in ok.cells["Why"]
+    # Control: the same branch without the line is refused.
+    r = _gate(branch(change, before=_base))
+    assert r.rc == 1
+    assert _unchanged(r) >= {"Why"}
 
 
 def test_a_contract_that_says_the_same_asks_for_nothing(
     branch: Branch,
 ) -> None:
     """Reflowed, reformatted, and one more include: the same contract."""
-    r = _gate(branch(_header(text=REFLOWED), before=_base))
+    same = _source_kept(_header(text=REFLOWED))
+    r = _gate(branch(same, before=_base))
     assert r.rc == 0, r.err
     assert r.states == ALL_PRESENT
     # Control: the same reflowed header with one word changed is refused.
     word = REFLOWED.replace("Holds", "Drops")
-    assert _gate(branch(_header(text=word), before=_base)).rc == 1
-
-
-def test_a_source_change_under_the_same_contract_passes(
-    branch: Branch,
-) -> None:
-    """The accepted gap, pinned: behavior moves and the header does not."""
-    src = "native/src/widget/widget_core.c"
-    r = _gate(branch(_write(src, "int dp_widget_hold (void) { return 0; }")))
-    assert r.rc == 0, r.err
-    assert not _unchanged(r)
+    other = _source_kept(_header(text=word))
+    assert _gate(branch(other, before=_base)).rc == 1
 
 
 def test_a_page_declared_still_true_passes(branch: Branch) -> None:
@@ -848,7 +1000,7 @@ BAD_SAME = [
     ("line", "word"), [c[1:] for c in BAD_SAME], ids=[c[0] for c in BAD_SAME]
 )
 def test_a_bad_same_is_an_error(branch: Branch, line: str, word: str) -> None:
-    pages = _header(DESIGN, GUIDE)
+    pages = _header(DESIGN, GUIDE, SWEEP, REPORT)
     r = _gate(branch(pages, msg=f"{CLOSES}\n{line}\n"))
     assert r.rc == 1, r.out
     assert word in r.err
@@ -864,7 +1016,7 @@ def test_a_same_for_a_header_the_branch_leaves_alone_is_an_error(
     assert r.rc == 1
     assert "does not change its public header" in r.err
     # Control: with the header changed, the same line is accepted.
-    ok = _gate(branch(_header(GUIDE), msg=msg))
+    ok = _gate(branch(_header(GUIDE, SWEEP, REPORT), msg=msg))
     assert ok.rc == 0, ok.err
 
 

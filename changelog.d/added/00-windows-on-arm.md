@@ -1,5 +1,6 @@
 - **doppler is native on Windows on Arm**, with no emulation
     ([#3820](https://github.com/doppler-dsp/doppler/issues/3820)):
+
     - `pip install doppler-dsp`, for Python 3.11 to 3.14.
     - The C library, as `doppler-<version>-windows-arm64.zip`
         ([Windows](docs/install/c.md#windows)).

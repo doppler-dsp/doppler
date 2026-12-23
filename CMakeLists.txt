@@ -1352,8 +1352,8 @@ add_executable(test_dp_interrupt native/tests/test_dp_interrupt.c
 target_include_directories(test_dp_interrupt PRIVATE ${CMAKE_SOURCE_DIR}/native/inc)
 add_test(NAME test_dp_interrupt COMMAND test_dp_interrupt)
 
-# dp_once and every table built under it (doppler#2328): the first AWGN, LO
-# and CCSDS frame made from eight threads at once, in a fresh process. Its
+# dp_once and every table built under it (doppler#2328): the first AWGN, LO,
+# default resampler and CCSDS frame made from eight threads at once, in a fresh process. Its
 # proof is `make test-tsan`, which runs it: a plain flag back in a table's
 # guard is a data race TSan names even when the outputs happen to agree.
 add_executable(test_dp_once native/tests/test_dp_once.c)

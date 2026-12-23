@@ -1,4 +1,5 @@
 #include "doppler/resamp/resamp_core.h"
+#include "doppler/dp_once.h"
 #include "doppler/nco/nco_core.h"
 #include "doppler/resample/resample_core.h"
 #include <math.h>
@@ -38,60 +39,51 @@ resamp_log2_u (size_t v)
   return r;
 }
 
-/*
- * Build polyphase bank [num_phases][num_taps] from a Kaiser prototype.
- * atten: stopband attenuation in dB.  pb, sb: normalized pass/stop edges.
- * Returns heap-allocated bank, or NULL on failure.
- */
-static float *
-resamp_build_bank (size_t num_phases, size_t num_taps, double atten, double pb,
-                   double sb)
+/* The built-in bank: 4096 phases, 60 dB, passband 0.4, stopband 0.6. The
+   rate is not an input to it, so every default resampler reads this one
+   table (doppler#3775). RESAMP_DEF_TAPS is what dp_kaiser_num_taps_eval()
+   returns for these numbers, spelled out because it sizes a static array;
+   test_resamp_core §21 holds the two together. */
+#define RESAMP_DEF_PHASES 4096u
+#define RESAMP_DEF_TAPS 19u
+#define RESAMP_DEF_LEN (RESAMP_DEF_PHASES * RESAMP_DEF_TAPS)
+#define RESAMP_DEF_ATTEN 60.0
+#define RESAMP_DEF_PB 0.4
+#define RESAMP_DEF_SB 0.6
+
+static float     def_bank[RESAMP_DEF_LEN];
+static dp_once_t def_bank_once = DP_ONCE_INIT;
+
+/* Fill def_bank, [phase][tap], from its Kaiser prototype. Each prototype
+   value goes straight to its place: the build allocates nothing, so it
+   cannot fail, and dp_once() has no second try to offer one that did. */
+static void
+def_bank_build (void)
 {
-  double beta  = dp_kaiser_beta_eval (atten);
-  double pb_ph = pb / (double)num_phases;
-  double sb_ph = sb / (double)num_phases;
-  double wc    = 2.0 * M_PI * (pb_ph + (sb_ph - pb_ph) * 0.5);
+  const double beta  = dp_kaiser_beta_eval (RESAMP_DEF_ATTEN);
+  const double pb_ph = RESAMP_DEF_PB / (double)RESAMP_DEF_PHASES;
+  const double sb_ph = RESAMP_DEF_SB / (double)RESAMP_DEF_PHASES;
+  const double wc    = 2.0 * M_PI * (pb_ph + (sb_ph - pb_ph) * 0.5);
 
-  /* prototype length */
-  size_t proto = num_phases * num_taps;
-  if (proto % 2 == 0)
-    proto++;
-  int halflen = (int)(proto / 2);
+  /* The prototype is odd, one longer than the bank, so it has a middle
+     tap; its last value has no place in the bank. */
+  const size_t proto   = RESAMP_DEF_LEN + 1u;
+  const int    halflen = (int)(proto / 2);
+  const double b0      = resamp_bessel_i0 (beta);
 
-  double *g = calloc (proto, sizeof (double));
-  if (!g)
-    return NULL;
-
-  double b0 = resamp_bessel_i0 (beta);
-  for (size_t i = 0; i < proto; i++)
+  for (size_t i = 0; i < RESAMP_DEF_LEN; i++)
     {
       double m   = (double)i - halflen;
       double mid = (double)(proto - 1) * 0.5;
       double u   = 2.0 * ((double)i - mid) / (double)(proto - 1);
       double w   = resamp_bessel_i0 (beta * sqrt (1.0 - u * u)) / b0;
       double s   = (m == 0.0) ? 1.0 : sin (wc * m) / (wc * m);
-      g[i]       = w * wc / M_PI * s * (double)num_phases;
+      double g   = w * wc / M_PI * s * (double)RESAMP_DEF_PHASES;
+
+      const size_t phase                      = i % RESAMP_DEF_PHASES;
+      const size_t tap                        = i / RESAMP_DEF_PHASES;
+      def_bank[phase * RESAMP_DEF_TAPS + tap] = (float)g;
     }
-
-  size_t bank_n;
-  float *bank = dp_size_mul (num_phases, num_taps, &bank_n)
-                    ? dp_mallocn (bank_n, sizeof (float))
-                    : NULL;
-  if (!bank)
-    {
-      free (g);
-      return NULL;
-    }
-
-  for (size_t p = 0; p < num_phases; p++)
-    for (size_t t = 0; t < num_taps; t++)
-      {
-        size_t idx             = t * num_phases + p;
-        bank[p * num_taps + t] = (idx < proto) ? (float)g[idx] : 0.0f;
-      }
-
-  free (g);
-  return bank;
 }
 
 /* ------------------------------------------------------------------ */
@@ -152,14 +144,16 @@ resamp_step_inc (double rate, int upsample)
   return nco_phase_units_mod (q);
 }
 
+/* `bank_own` is the heap copy this state frees, or NULL to read the shared
+   built-in bank. It is freed here on failure. */
 static resamp_state_t *
-resamp_create_from_bank (size_t num_phases, size_t num_taps, float *bank_owned,
+resamp_create_from_bank (size_t num_phases, size_t num_taps, float *bank_own,
                          double rate)
 {
   resamp_state_t *s = calloc (1, sizeof (*s));
   if (!s)
     {
-      free (bank_owned);
+      free (bank_own);
       return NULL;
     }
 
@@ -168,7 +162,8 @@ resamp_create_from_bank (size_t num_phases, size_t num_taps, float *bank_owned,
   s->num_taps    = num_taps;
   s->log2_phases = resamp_log2_u (num_phases);
   s->upsample    = (rate >= 1.0);
-  s->bank        = bank_owned;
+  s->bank        = bank_own ? bank_own : def_bank;
+  s->bank_own    = bank_own;
   s->phase       = 0;
   s->phase_inc   = resamp_step_inc (rate, s->upsample);
   s->ctrl_phase  = 0;
@@ -184,7 +179,7 @@ resamp_create_from_bank (size_t num_phases, size_t num_taps, float *bank_owned,
   s->delay_buf  = dp_callocn (2, s->delay_cap, sizeof (float _Complex));
   if (!s->delay_buf)
     {
-      free (s->bank);
+      free (s->bank_own);
       free (s);
       return NULL;
     }
@@ -197,7 +192,7 @@ resamp_create_from_bank (size_t num_phases, size_t num_taps, float *bank_owned,
       free (s->decim_tfd);
       free (s->decim_iad);
       free (s->delay_buf);
-      free (s->bank);
+      free (s->bank_own);
       free (s);
       return NULL;
     }
@@ -224,18 +219,11 @@ dp_resamp_create (double rate)
   if (!dp_resamp_rate_ok (rate))
     return NULL;
 
-  static const size_t NUM_PHASES = 4096;
-  static const double ATTEN      = 60.0;
-  static const double PB         = 0.4;
-  static const double SB         = 0.6;
-
-  /* The library's one Kaiser sizing rule and beta, header-inline in
-     resample_core.h, not a private copy of each (doppler#2652). */
-  size_t num_taps = dp_kaiser_num_taps_eval (NUM_PHASES, ATTEN, PB, SB);
-  float *bank     = resamp_build_bank (NUM_PHASES, num_taps, ATTEN, PB, SB);
-  if (!bank)
-    return NULL;
-  return resamp_create_from_bank (NUM_PHASES, num_taps, bank, rate);
+  /* The first default create may be several at once (any GIL-free caller):
+     one builds the bank and the rest wait for it. */
+  dp_once (&def_bank_once, def_bank_build);
+  return resamp_create_from_bank (RESAMP_DEF_PHASES, RESAMP_DEF_TAPS, NULL,
+                                  rate);
 }
 
 resamp_state_t *
@@ -279,7 +267,7 @@ dp_resamp_destroy (resamp_state_t *s)
   free (s->decim_iad);
   free (s->delay_buf);
   free (s->dbank);
-  free (s->bank);
+  free (s->bank_own);
   free (s);
 }
 

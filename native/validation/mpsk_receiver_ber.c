@@ -180,7 +180,9 @@ static int
 pullin_set_bank (dp_mpsk_receiver_state_t *rx, int bank, double *max_dev)
 {
   resamp_state_t *rs = pullin_terminal (rx);
-  if (!rs)
+  /* a matched stage owns its bank; the shared built-in one is not ours to
+     overwrite */
+  if (!rs || !rs->bank_own)
     return -1;
   double sps = rx->fe.c->rc->bank_sps;
   size_t np = rs->num_phases, nt = rs->num_taps;
@@ -202,7 +204,7 @@ pullin_set_bank (dp_mpsk_receiver_state_t *rx, int bank, double *max_dev)
   float *b = pullin_build (bank, sps, np, nt);
   if (!b)
     return -1;
-  memcpy (rs->bank, b, np * nt * sizeof *b);
+  memcpy (rs->bank_own, b, np * nt * sizeof *b);
   free (b);
   return 0;
 }

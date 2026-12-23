@@ -108,6 +108,7 @@
 * **bit\_mod** ([**dp\_wfm\_synth\_state\_t**](structdp__wfm__synth__state__t.md))
 * **bn\_agc\_ratio** ([**mpsk\_rx\_loops\_t**](structmpsk__rx__loops__t.md))
 * **bank** ([**resamp\_state\_t**](structresamp__state__t.md))
+* **bank\_own** ([**resamp\_state\_t**](structresamp__state__t.md))
 * **bin\_hz** ([**tone\_meas\_t**](structtone__meas__t.md))
 * **background** ([**wfm\_source\_t**](structwfm__source__t.md))
 * **bandwidth** ([**wfm\_source\_t**](structwfm__source__t.md))

@@ -86,7 +86,7 @@ native/src/pn/pn_core.c 1
 native/src/ppe/ppe_core.c 1
 native/src/psd/psd_core.c 1
 native/src/ratesync/ratesync_core.c 1
-native/src/resamp/resamp_core.c 4
+native/src/resamp/resamp_core.c 3
 native/src/resample/hbdecim_r2c_core.c 1
 native/src/rs_codec/rs_codec_core.c 1
 native/src/specan/specan_core.c 1

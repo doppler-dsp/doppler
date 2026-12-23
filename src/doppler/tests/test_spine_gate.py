@@ -788,13 +788,14 @@ def _source(text: str, *pages: str, add: str = "") -> Callable[[Path], None]:
 
 @pytest.mark.parametrize(
     ("text", "evidence"),
-    [(RECODED, {"Explore", "Certify"}), (REWORDED, set())],
+    [(RECODED, {"Explore", "Certify"}), (REWORDED, {"Certify"})],
     ids=["code", "words"],
 )
 def test_a_changed_contract_that_leaves_its_pages_is_refused(
     branch: Branch, text: str, evidence: set[str]
 ) -> None:
-    """Words ask for the pages; code asks for the evidence as well."""
+    """Words ask for the pages and may claim something new, so for Certify;
+    code asks for the characterization as well."""
     r = _gate(branch(_source_kept(_header(text=text)), before=_base))
     assert r.rc == 1, r.out
     assert _unchanged(r) == {"Why", "User story"} | evidence
@@ -833,26 +834,27 @@ def test_reworded_with_only_the_design_page_fails_its_guide(
 ) -> None:
     """The first version of #3791: the header changed in comments only,
     its design page was edited, and the guide said nothing of it."""
-    only = _source_kept(_header(DESIGN, text=REWORDED))
+    only = _source_kept(_header(DESIGN, REPORT, text=REWORDED))
     r = _gate(branch(only, before=_base))
     assert r.rc == 1, r.out
     assert "widget user-story: its public header changed and no gu" in r.err
     assert r.states["Why"] == "present"
     assert "widget why:" not in r.err
     # Control: the guide edited too, and the run passes.
-    both = _source_kept(_header(DESIGN, GUIDE, text=REWORDED))
+    both = _source_kept(_header(DESIGN, GUIDE, REPORT, text=REWORDED))
     ok = _gate(branch(both, before=_base))
     assert ok.rc == 0, ok.err
 
 
 def test_a_benchmark_is_shown_and_not_refused(branch: Branch) -> None:
-    pages = _source_kept(_header(DESIGN, GUIDE, text=REWORDED))
+    pages = _source_kept(_header(DESIGN, GUIDE, REPORT, text=REWORDED))
     r = _gate(branch(pages, before=_base))
     assert r.rc == 0, r.err
     assert _unchanged(r) == {"User story"}
     assert "no benchmark did" in r.cells["User story"]
     # Control: edited too, and it is not shown.
-    every = _source_kept(_header(DESIGN, GUIDE, C_BENCH, text=REWORDED))
+    pages = _header(DESIGN, GUIDE, REPORT, C_BENCH, text=REWORDED)
+    every = _source_kept(pages)
     assert not _unchanged(_gate(branch(every, before=_base)))
 
 
@@ -947,10 +949,162 @@ def test_a_held_missing_report_is_not_asked_for_twice(branch: Branch) -> None:
     assert "its code changed" in c.cells["Certify"]
 
 
+NO_CLAIM = "Spine-same: Certify widget: no new claim, a clearer word\n"
+EXEMPT = "docs/.user-docs-exempt"
+
+
+def _lacks(path: str, ledger: str, line: str) -> Callable[[Path], None]:
+    """``main`` without ``path``, and the list that holds the lack."""
+
+    def before(root: Path) -> None:
+        _base(root)
+        if path == GUIDE:
+            _w(root, GUIDE, "# Widgets\n\nNothing named.\n")
+        else:
+            (root / path).unlink()
+        _w(root, ledger, line)
+
+    return before
+
+
+CLAIMED = [
+    (
+        "report",
+        _lacks(REPORT, RATCHET, "widget certify/report: none yet (#2)\n"),
+        (DESIGN, GUIDE),
+        "certify/report",
+        "Certify",
+    ),
+    (
+        "design",
+        _lacks(DESIGN, RATCHET, "widget why/design-page: none yet (#2)\n"),
+        (REPORT, GUIDE),
+        "why/design-page",
+        "Why",
+    ),
+    (
+        "guide",
+        _lacks(GUIDE, EXEMPT, "doppler.sig.Widget guide: none yet (#2)\n"),
+        (REPORT, DESIGN),
+        "user-story/guide",
+        "User story",
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    ("before", "edits", "gap", "phase"),
+    [c[1:] for c in CLAIMED],
+    ids=[c[0] for c in CLAIMED],
+)
+def test_a_held_gap_does_not_excuse_a_new_claim(
+    branch: Branch,
+    before: Callable[[Path], None],
+    edits: tuple[str, ...],
+    gap: str,
+    phase: str,
+) -> None:
+    """The gap is old and the claim is new (#3979)."""
+    change = _source_kept(_header(*edits, text=REWORDED))
+    r = _gate(branch(change, before=before))
+    assert r.rc == 1, r.out
+    assert f"widget {gap}: its public header changed, and a held" in r.err
+    assert "cannot tell a new claim from a reworded one" in r.err
+    assert "leave the sentence out of the header" in r.err
+    # Controls: the header as it was, and the same gap holds; a line that
+    # says nothing is new passes.
+    same = _source_kept(_header(*edits, text=REFLOWED))
+    assert _gate(branch(same, before=before)).rc == 0
+    line = f"Spine-same: {phase} widget: no new claim, a clearer word\n"
+    ok = _gate(branch(change, before=before, msg=CLOSES + line))
+    assert ok.rc == 0, ok.err
+    assert "no new claim, a clearer word" in ok.cells[phase]
+    # Certify's line answers each of these rows: it is one question.
+    ok = _gate(branch(change, before=before, msg=CLOSES + NO_CLAIM))
+    assert ok.rc == 0, ok.err
+    # An issue does not answer a claim: the evidence comes with it.
+    line = f"Spine-skip: {phase} widget: it is being written (#7)\n"
+    owed = _gate(branch(change, before=before, msg=CLOSES + line))
+    assert owed.rc == 1, owed.out
+    assert f"widget {gap}: its public header changed, and a held" in owed.err
+
+
+def test_certifys_line_does_not_answer_for_a_page_left_alone(
+    branch: Branch,
+) -> None:
+    """Nothing is new, and the page may still be stale."""
+    change = _source_kept(_header(REPORT, GUIDE, text=REWORDED))
+    r = _gate(branch(change, before=_base, msg=CLOSES + NO_CLAIM))
+    assert r.rc == 1, r.out
+    assert "widget why: its public header changed and no design" in r.err
+    # Control: the page's own line does.
+    line = "Spine-same: Why widget: the design is as it was\n"
+    ok = _gate(branch(change, before=_base, msg=CLOSES + NO_CLAIM + line))
+    assert ok.rc == 0, ok.err
+
+
+def test_a_held_example_still_excuses_a_new_claim(branch: Branch) -> None:
+    """A missing C example is no evidence for a claim, so it stays held."""
+    path = "native/examples/widget_demo.c"
+    line = "widget user-story/c-example: none yet (#2)\n"
+    before = _lacks(path, RATCHET, line)
+    every = _source_kept(_header(DESIGN, GUIDE, REPORT, text=REWORDED))
+    r = _gate(branch(every, before=before))
+    assert r.rc == 0, r.err
+    assert r.states["User story"] == "missing"
+    # Control: the same claim over a held missing report is refused.
+    held = _lacks(REPORT, RATCHET, "widget certify/report: none yet (#2)\n")
+    pages = _source_kept(_header(DESIGN, GUIDE, text=REWORDED))
+    assert _gate(branch(pages, before=held)).rc == 1
+
+
+def test_a_claim_in_words_asks_a_certified_object(branch: Branch) -> None:
+    """The code is as it was; what the header promises is not."""
+    change = _source_kept(_header(DESIGN, GUIDE, text=REWORDED))
+    r = _gate(branch(change, before=_base))
+    assert r.rc == 1, r.out
+    assert _unchanged(r) == {"Certify", "User story"}  # a bench is shown
+    assert "widget certify: its public header changed and no rep" in r.err
+    assert "cannot tell a new claim from a reworded one" in r.err
+    assert "`Spine-same: Certify widget: no new claim, <why>`" in r.err
+    # Controls: the declaration passes, and an example added to the same
+    # comment claims nothing.
+    ok = _gate(branch(change, before=_base, msg=CLOSES + NO_CLAIM))
+    assert ok.rc == 0, ok.err
+    shown = CONTRACT.replace("locks.", "locks. @code f (); @endcode")
+    example = _source_kept(_header(DESIGN, GUIDE, text=shown))
+    assert _gate(branch(example, before=_base)).rc == 0
+
+
+def test_a_skip_answers_changed_code_and_no_claim(branch: Branch) -> None:
+    """An issue owns the evidence for a faster kernel, not for a promise."""
+    line = (
+        "Spine-skip: Certify widget: the sweep takes a week (#7)\n"
+        "Spine-skip: Explore widget: the sweep takes a week (#7)\n"
+    )
+    words = _source_kept(_header(DESIGN, GUIDE, text=REWORDED))
+
+    def both(root: Path) -> None:
+        words(root)
+        _w(root, SOURCE, FASTER)
+
+    for change in (words, both):
+        r = _gate(branch(change, before=_base, msg=CLOSES + line))
+        assert r.rc == 1, r.out
+        assert r.states["Certify"] == "unchanged"
+        assert "A Spine-skip does not answer it" in r.err
+    # Asked for both reasons, the skip still answers the other row.
+    assert r.states["Explore"] == "skipped"
+    # Control: the same lines answer the same kernel with no claim beside it.
+    ok = _gate(branch(_source(FASTER), before=_base, msg=CLOSES + line))
+    assert ok.rc == 0, ok.err
+    assert ok.states["Certify"] == "skipped"
+
+
 def test_a_skip_covers_a_page_left_alone(branch: Branch) -> None:
     """Work owed later: the row reads skipped and names the issue."""
     line = "Spine-skip: Why widget: the page is being redrawn (#7)\n"
-    change = _source_kept(_header(GUIDE, text=REWORDED))
+    change = _source_kept(_header(GUIDE, REPORT, text=REWORDED))
     ok = _gate(branch(change, before=_base, msg=CLOSES + line))
     assert ok.rc == 0, ok.err
     assert ok.states["Why"] == "skipped"
@@ -1067,6 +1221,59 @@ TOUCHES_NOTHING = [
     "docs/design/fir.md",
     "objects/README.md",
 ]
+
+
+FIELD = "typedef struct\n{\n  /** %s */\n  int n;\n} dp_widget_state_t;\n"
+WHOLE = "/** Treat all\n * fields as internal (use the getters). */\n" + FIELD
+STATIC = "/** %s */\nstatic inline int\nf (void)\n{\n  return 1;\n}\n"
+PUBLIC = "/** %s */\nint f (void);\n"
+#: (a header, what it said, what it says, whether that may be a claim).
+CLAIM_CASES = [
+    ("field", FIELD, "Internal: a cache.", "Internal: two.", False),
+    ("field-public", FIELD, "The count.", "The count, at most 8.", True),
+    ("all-internal", WHOLE, "The count.", "The count, at most 8.", False),
+    ("static", STATIC, "Internal: a.", "Internal: b.", False),
+    ("static-plain", STATIC, "Returns 1.", "Returns 2.", True),
+    ("function", PUBLIC, "Internal: once.", "Internal: twice.", True),
+    ("brief", PUBLIC, "@brief Internal: 1.", "@brief Internal: 2.", True),
+    ("example", PUBLIC, "It.", "It. @code f (); @endcode", False),
+    ("see", PUBLIC, "It.", "It.\n *\n * @see dp_other()\n", False),
+    (
+        "after-see",
+        PUBLIC,
+        "@see a()\n *\n * It.",
+        "@see a()\n *\n * No.",
+        True,
+    ),
+    ("issue", PUBLIC, "It.", "It (doppler#12).", False),
+    ("bound", PUBLIC, "For n < 8.", "For n <= 8.", True),
+    ("sign", PUBLIC, "At 3 dB.", "At -3 dB.", True),
+    ("interval", PUBLIC, "In [0, 1).", "In [0, 1].", True),
+    ("rewrap", PUBLIC, "It holds it.", "It\n * holds\n * it.", False),
+]
+
+
+@pytest.mark.parametrize(
+    ("header", "was", "now", "claim"),
+    [c[1:] for c in CLAIM_CASES],
+    ids=[c[0] for c in CLAIM_CASES],
+)
+def test_what_structure_can_tell_is_no_claim(
+    spine: ModuleType, header: str, was: str, now: str, claim: bool
+) -> None:
+    """Each case sits beside its control: the same edit where it counts."""
+    changed = spine.claims(header % was) != spine.claims(header % now)
+    assert changed is claim
+
+
+def test_an_internal_fields_declaration_counts(spine: ModuleType) -> None:
+    """Only its comment is skipped: the struct a caller holds has grown."""
+    before = "struct s\n{\n  int a;\n};\n"
+    grown = before.replace("};", "  /** Internal: a cache. */\n  int b;\n};")
+    assert spine.claims(before) != spine.claims(grown)
+    # Control: the comment alone, over a field that was there.
+    bare = before.replace("};", "  int b;\n};")
+    assert spine.claims(bare) == spine.claims(grown)
 
 
 def test_a_path_is_attributed_to_its_object(spine: ModuleType) -> None:

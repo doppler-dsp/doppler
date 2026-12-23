@@ -110,7 +110,8 @@ User story the contract      a ``docs/guide/`` page that names its class
 Explore    the code          its validator or record in
                              ``native/validation/``, or its
                              characterization
-Certify    the code          its ``results.md`` or the data beside it
+Certify    the code, or a    its ``results.md`` or the data beside it
+           claim (below)
 ========== ================= ==========================================
 
 *The contract* is the object's public header, in code or in words: in
@@ -135,7 +136,43 @@ the branch gave no cause to ask is an error. Work owed later is a
 ``Spine-skip``, which names the issue and covers the row. A missing page or
 report is a gap as before, and is not asked for twice.
 
-**What this does not see.** A change of behavior that leaves the public
+**A new claim is not excused by a held gap** (doppler#3979). A claim is a
+sentence in a public header that a caller can rely on and a test could show
+false: a value or a bound, what is returned or refused, ownership, thread
+safety, an order, a default; a signature or a constant too. The gate does not
+read English. :func:`claims` drops what structure alone can tell is none, and
+whatever is left of the header's change counts:
+
+- ``@code`` blocks, ``@see`` lines, issue links and URLs;
+- the comment of a field or a ``static`` function that starts "Internal", and
+  the comments inside a struct whose own comment says all its fields are
+  internal. The declaration still counts, and so does the comment of a public
+  function, however it starts.
+
+A counted change asks Certify, whether the object's report is there, and was
+left alone, or is a held gap. It asks for the design page and the guide page
+where the object has none and a list holds that. Any other held gap (a C
+example, a figure, a benchmark, a sweep) stays held. A change that promises
+nothing new says so::
+
+    Spine-same: Certify <object>: no new claim, <why>
+
+That one line answers the missing pages too. A page that exists and was left
+alone keeps its own line: whether it is still true is another question.
+
+A claim that IS new has no such line: it brings a C test seen to fail and a
+limit in the report. Until that is ready the sentence stays out of the
+header: a ``Spine-skip`` does not answer a row asked for a claim, though it
+answers every other row as before. The gate cannot tell the two apart, so the
+reviewer judges the sentence.
+
+**What this does not see.** A promise made only in an example, or only in a
+comment that says it is internal, asks for nothing. Rewording that keeps the
+promise, and a note on how the code works, are asked for a line they do not
+owe. A gap declared on the same branch as the claim passes, by its
+``Spine-skip`` and its line in ``scripts/.spine-gaps``: that is how a new
+object lands before its report, and the rule above is about gaps ``main``
+already held (doppler#3990). A change of behavior that leaves the public
 header as it was, comments included, asks for no page, only for evidence.
 Asking for pages on every change to a ``.c`` file stopped 15 of the 16
 merges that had one, and 12 of those needed no page.
@@ -270,6 +307,20 @@ TODO = {
         "alone certifies nothing"
     ),
 }
+#: The held gaps a new claim is not excused by, and what brings each.
+CLAIMED = {
+    ("why", "design-page"): "a design page",
+    ("user-story", "guide"): "a guide page",
+    ("certify", "report"): "a report",
+}
+#: Said wherever a claim is asked for: the gate reads structure, not English.
+NEW_CLAIM = (
+    "this gate cannot tell a new claim from a reworded one. A new claim "
+    "brings a C test seen to fail and a limit in the report's section 4 "
+    "(docs/dev/contributing/validation.md), and has no Spine-same line; "
+    "until that evidence is ready, leave the sentence out of the header. A "
+    "Spine-skip does not answer it"
+)
 #: What is shown when left alone, and does not fail.
 SHOWN = ("benchmark",)
 #: In a report's directory, what makes the report and is not its data.
@@ -280,6 +331,24 @@ INCLUDE_LINE_RE = re.compile(r"^\s*#\s*include\b.*$", re.M)
 #: A comment's own marks: its opening, its closing, and the star that leads
 #: each line of a block. Dropped so that a reflowed comment is unchanged.
 COMMENT_MARK_RE = re.compile(r"/\*+!?|\*+/|//+|^\s*\*+(?=\s|$)", re.M)
+#: One comment, where :func:`_comments` has found that one starts.
+COMMENT_RE = re.compile(r"/\*.*?\*/|//[^\n]*", re.S)
+#: What a comment holds that is no claim: an example, a cross-reference up
+#: to the next blank line or command, an issue, a URL.
+NO_CLAIM_RE = re.compile(
+    r"[@\\]code\b.*?[@\\]endcode"
+    r"|[@\\](?:see|sa)\b.*?(?=\n[ \t]*\*?[ \t]*(?:\n|[@\\]\w)|\*/|\Z)"
+    r"|https?://[^\s)]+|[\w./-]*#\d+\b",
+    re.S,
+)
+#: A comment that opens by saying it is internal.
+SAYS_INTERNAL_RE = re.compile(
+    r"/[*/]+!?<?\s*(?:[@\\]brief\s+)?internal\b", re.I
+)
+#: A struct's comment that says it of every field.
+ALL_INTERNAL_RE = re.compile(r"\ball fields\b[^.;]*\binternal\b", re.I)
+#: The text before a brace, when what it opens is a list of fields.
+STRUCT_RE = re.compile(r"\b(?:struct|union)(?:\s+\w+)?\s*$")
 #: A header that is not an object's contract.
 INTERNAL = ("_private.h", "_impl.h")
 INCLUDE_RE = re.compile(
@@ -386,6 +455,7 @@ class Tree(NamedTuple):
     touched: set[str]
     contract: set[str]
     code: set[str]
+    claimed: set[str]
     unmapped: list[str]
 
 
@@ -683,17 +753,96 @@ def code_and_words(text: str) -> tuple[list[str], list[str]]:
     )
 
 
+def _comments(text: str, code: str) -> list[tuple[int, int]]:
+    """The span of each comment; ``code`` is ``text`` with them blanked."""
+    spans = []
+    at = 0
+    while (at := text.find("/", at)) >= 0:
+        m = COMMENT_RE.match(text, at) if code[at] != "/" else None
+        if m:
+            spans.append(m.span())
+        at = m.end() if m else at + 1
+    return spans
+
+
+def _structs(text: str, code: str) -> list[tuple[int, int, bool]]:
+    """Each struct or union body, and whether all of it is internal.
+
+    The third value is True when the comment above the struct says all its
+    fields are internal (``ALL_INTERNAL_RE``).
+    """
+    bodies = []
+    stack: list[tuple[int, bool, bool]] = []
+    for m in re.finditer(r"[{}]", code):
+        if m[0] == "}":
+            if stack:
+                start, fields, internal = stack.pop()
+                if fields:
+                    bodies.append((start, m.start(), internal))
+            continue
+        since = max(code.rfind(c, 0, m.start()) for c in ";{}") + 1
+        lead = " ".join(
+            COMMENT_MARK_RE.sub("", text[since : m.start()]).split()
+        )
+        fields = bool(STRUCT_RE.search(code[since : m.start()]))
+        stack.append(
+            (m.end(), fields, bool(fields and ALL_INTERNAL_RE.search(lead)))
+        )
+    return bodies
+
+
+def claims(text: str) -> tuple[list[str], list[str]]:
+    """A public header without what structure alone can tell is no claim.
+
+    The code and the words of :func:`code_and_words`, less the examples,
+    cross-references and internal comments the module docstring lists. Two
+    versions that compare equal here promise the same thing; two that
+    differ may still, and only a reader can say.
+
+    >>> a = "/** Holds. @code f (); @endcode (#12) */\\nint f (void);"
+    >>> claims(a)
+    (['int', 'f', '(', 'void', ')', ';'], ['Holds'])
+    >>> claims("struct s { /** Internal: a cache. */ int n; };")[1]
+    []
+    >>> claims("/** Internal: call it once. */ int f (void);")[1]
+    ['Internal:', 'call', 'it', 'once']
+    """
+    code = strip_comments(text)
+    structs = _structs(text, code)
+    out = []
+    at = 0
+    for start, end in _comments(text, code):
+        said = text[start:end]
+        within = [internal for a, b, internal in structs if a <= start < b]
+        internal = any(within)
+        if SAYS_INTERNAL_RE.match(said):
+            after = code[end:].split(None, 1)[:1]
+            internal = internal or bool(within) or after == ["static"]
+        out += [text[at:start], " "]
+        if not internal:
+            body = NO_CLAIM_RE.sub(" ", said[2:].removesuffix("*/"))
+            out += [f"/*{body}*/"]
+        at = end
+    tokens, words = code_and_words("".join([*out, text[at:]]))
+    # A bullet, and the brackets and full stop an issue link stood in, say
+    # nothing. A sign or a square bracket does (-3 dB, [0, 1]) and is kept.
+    bare = (w.lstrip("(").rstrip(".,;)") for w in words)
+    return tokens, [w for w in bare if w.strip("-*")]
+
+
 def changed_c(
     root: Path, rev: str, paths: Iterable[str]
-) -> tuple[set[str], set[str]]:
+) -> tuple[set[str], set[str], set[str]]:
     """The C files that say something else than at ``rev``.
 
-    Two sets: the public headers whose code or words differ, and the
-    sources and headers whose code does. A binding (``<mod>_ext_<obj>.c``)
-    is in neither: it wraps the object and computes nothing.
+    Three sets: the public headers whose code or words differ, the sources
+    and headers whose code does, and the public headers that may claim
+    something new (:func:`claims`). A binding (``<mod>_ext_<obj>.c``) is in
+    none: it wraps the object and computes nothing.
     """
     contract: set[str] = set()
     code: set[str] = set()
+    claimed: set[str] = set()
     for rel in paths:
         header = rel.startswith(f"{HEADER_ROOT}/") and rel.endswith(".h")
         source = rel.startswith("native/src/") and rel.endswith((".c", ".h"))
@@ -706,12 +855,15 @@ def changed_c(
             text=True,
             check=False,
         ).stdout
-        was, now = code_and_words(old), code_and_words(_read(root / rel))
+        new = _read(root / rel)
+        was, now = code_and_words(old), code_and_words(new)
         if was[0] != now[0]:
             code.add(rel)
         if header and not rel.endswith(INTERNAL) and was != now:
             contract.add(rel)
-    return contract, code
+            if claims(old) != claims(new):
+                claimed.add(rel)
+    return contract, code, claimed
 
 
 def _run(cmd: list[str], root: Path, **env: str) -> tuple[int, str]:
@@ -783,11 +935,13 @@ def survey(
     changed: set[str],
     contract: set[str],
     code: set[str],
+    claimed: set[str],
 ) -> Tree:
     """Read the tree once: the manifest, and every file a checker asks of.
 
-    ``changed`` is every path the branch changed; ``contract`` and
-    ``code`` are the C files among them that :func:`changed_c` returns.
+    ``changed`` is every path the branch changed; ``contract``, ``code``
+    and ``claimed`` are the C files among them that :func:`changed_c`
+    returns.
 
     Raises
     ------
@@ -928,6 +1082,7 @@ def survey(
         touched=touched(changed, objects, names, wraps),
         contract=touched(contract, objects, names, wraps),
         code=touched(code, objects, names, wraps),
+        claimed=touched(claimed, objects, names, wraps),
         unmapped=sorted(
             p
             for p in changed
@@ -1166,8 +1321,8 @@ def left_alone(t: Tree, obj: str, slug: str) -> list[tuple[str, bool]]:
     Each entry is a sentence for the evidence cell and whether it fails
     the run or is only shown (``SHOWN``). Empty when the branch gave no
     cause to ask (``PAGES`` answer for the contract, ``EVIDENCE`` for the
-    code), and for a file the object does not have: that is a gap, and the
-    phase's own checker reports it.
+    code, Certify for a claim too), and for a file the object does not
+    have: that is a gap, and the phase's own checker reports it.
     """
     if slug not in CURRENT or obj not in _cause(t, slug):
         return []
@@ -1210,7 +1365,7 @@ def left_alone(t: Tree, obj: str, slug: str) -> list[tuple[str, bool]]:
             t.c_benches.get(obj, [])
             + [p for p, used in py.items() if used & bare],
         )
-    cause = "public header" if slug in PAGES else "code"
+    cause = _why(t, obj, slug)
     return [
         (
             f"its {cause} changed and no {what} did (`{files[0]}`"
@@ -1224,7 +1379,16 @@ def left_alone(t: Tree, obj: str, slug: str) -> list[tuple[str, bool]]:
 
 def _cause(t: Tree, slug: str) -> set[str]:
     """The objects whose change this phase answers for."""
-    return t.contract if slug in PAGES else t.code
+    if slug in PAGES:
+        return t.contract
+    return t.code | t.claimed if slug == "certify" else t.code
+
+
+def _why(t: Tree, obj: str, slug: str) -> str:
+    """What changed, as a failure says it."""
+    if slug in EVIDENCE and obj in t.code:
+        return "code"
+    return "public header"
 
 
 #: One checker per phase, keyed by the card's name for it, lower case.
@@ -1357,6 +1521,11 @@ def judge(
     add); or new and undeclared, which fails. Ratchet lines that matched
     no gap are stale and fail.
 
+    A held gap in ``CLAIMED`` does not excuse a new claim: it fails too,
+    unless a ``Spine-same`` says there is none (Certify's answers the pages
+    too). A ``Spine-skip`` does not
+    answer a row asked for a claim.
+
     A row is then asked for what describes the change and was left alone
     (:func:`left_alone`): *unchanged*, and a failure unless it is ``SHOWN``,
     a ``Spine-same`` says it is still true (Certify's answers Explore too),
@@ -1376,6 +1545,8 @@ def judge(
             )
         elif s.obj not in _cause(t, s.phase):
             cause = "public header" if s.phase in PAGES else "code"
+            if s.phase == "certify":
+                cause = "code or what its public header claims"
             errors.append(
                 f"Spine-same {s.phase} {s.obj}: the branch does not change "
                 f"its {cause}, so there is nothing to declare; delete the "
@@ -1441,10 +1612,33 @@ def judge(
                     errors.append(
                         f"{line}: {it.evidence} -- {fix}; or {declare}"
                     )
+                excused = it.held or (k in ratchet and k not in grown)
+                if (
+                    it.state == MISSING
+                    and excused
+                    and obj in t.claimed
+                    and (p.slug, it.name) in CLAIMED
+                ):
+                    # One answer for every row this rule asks: is it new?
+                    still = same.get((obj, p.slug)) or same.get(
+                        (obj, "certify")
+                    )
+                    if still:
+                        note += f"; still true: {still.reason}"
+                    else:
+                        errors.append(
+                            f"{line}: its public header changed, and a held "
+                            "gap does not excuse a new claim -- write "
+                            f"{CLAIMED[p.slug, it.name]}, or say there is "
+                            f"none in a commit: `Spine-same: Certify {obj}: "
+                            f"no new claim, <why>`; {NEW_CLAIM}"
+                        )
                 states.append(state)
                 cells.append(note if len(items) == 1 else f"{it.name}: {note}")
             for what, refused in left_alone(t, obj, p.slug):
-                said = same.get((obj, p.slug)) or skipped.get((obj, p.slug))
+                said = same.get((obj, p.slug))
+                if p.slug != "certify" or obj not in t.claimed:
+                    said = said or skip
                 if said and said.issue:
                     states.append(SKIPPED)
                     cells.append(f"skipped: {said.reason} (#{said.issue})")
@@ -1456,16 +1650,23 @@ def judge(
                     if not refused:
                         continue
                     reason, todo = "<reason>", "update it"
+                    say, tail = "it is still true", ""
                     if p.slug in EVIDENCE:
                         todo = TODO[p.slug]
                         reason = (
                             "<the committed command you ran, a make target "
                             "or a validator, and the commit it ran at>"
                         )
+                    if p.slug == "certify" and obj in t.claimed:
+                        todo, say = "certify what is new", "nothing is"
+                        tail = f"; {NEW_CLAIM}"
+                        reason = f"no new claim, {reason}"
+                        if obj not in t.code:
+                            reason = "no new claim, <why>"
                     errors.append(
-                        f"{obj} {p.slug}: {what} -- {todo}, or say it is "
-                        f"still true in a commit: `Spine-same: {p.name} "
-                        f"{obj}: {reason}`"
+                        f"{obj} {p.slug}: {what} -- {todo}, or say {say} "
+                        f"in a commit: `Spine-same: {p.name} {obj}: "
+                        f"{reason}`{tail}"
                     )
             order = (MISSING, UNCHANGED, SKIPPED, PRESENT)
             worst = next((s for s in order if s in states), NA)
@@ -1552,6 +1753,7 @@ def main(argv: list[str] | None = None) -> int:
     changed: set[str] = set()
     contract: set[str] = set()
     code: set[str] = set()
+    claimed: set[str] = set()
     messages = ""
     land: dict[str, Item] = {}
     note = "No repository: the branch half is inert."
@@ -1575,7 +1777,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         changed = set(diff.stdout.splitlines())
         if changed:
-            contract, code = changed_c(root, rev, changed)
+            contract, code, claimed = changed_c(root, rev, changed)
             land, own = land_gates(root, a.base)
             if own:
                 messages = subprocess.run(
@@ -1597,7 +1799,7 @@ def main(argv: list[str] | None = None) -> int:
             note = f"No commits ahead of `{a.base}`: the branch half is inert."
 
     gallery = {Path(g).name for g in a.gallery}
-    t = survey(root, gallery, land, changed, contract, code)
+    t = survey(root, gallery, land, changed, contract, code, claimed)
     skips, bad_skips = parse_skips(messages, phases, t.objects)
     sames, bad_sames = parse_skips(messages, phases, t.objects, "Spine-same")
     errors += bad_skips + bad_sames

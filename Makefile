@@ -2598,7 +2598,7 @@ LOCAL_TARGETS = specan record-demo pool-record-write acq-surface-record \
                 jm-pin \
                 issue-link-check bootstrap-cmd-check \
                 validate validate-py validate-c validate-check \
-                validate-async-receiver-sweep validate-async-pool-sweep validate-mpsk-receiver-pullin \
+                validate-async-receiver-sweep validate-async-receiver-noise validate-async-pool-sweep validate-mpsk-receiver-pullin \
                 validate-spellings-check \
                 limits-tests-check \
                 test-sweep validation-time-baseline \
@@ -4882,6 +4882,13 @@ validate-py: ## Regenerate the Python validation reports only (VALIDATORS=<valid
 # sweeps are the C harnesses'.
 validate-async-receiver-sweep: ## Re-run the AsyncDsssReceiver certification's full sweeps into its data/, then its report
 	$(UV) run python src/doppler/dsss/tests/validation/async_dsss_receiver/validate.py --sweep
+
+# Its noise runs alone (section 2.4, data/noise_search.txt and
+# noise_rates.txt): three hours of noise through the receiver's own search,
+# and 96,000 false seeds at each carrier; and data/signal_rates.txt, 4,000
+# real seeds at each carrier. Five cores, under an hour.
+validate-async-receiver-noise: ## Re-run the AsyncDsssReceiver certification's noise-only sweep into its data/, then its report
+	$(UV) run python src/doppler/dsss/tests/validation/async_dsss_receiver/validate.py --sweep-noise
 
 # The AsyncDsssPool certification commits its full ghost sweep as
 # data/forced.csv, data/second.csv and data/alone.csv (twenty draws a cell,

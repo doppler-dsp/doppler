@@ -6,35 +6,35 @@ Run:  make validate-py VALIDATORS=<this file>   (this report)
       make validate          (regenerates every report)
       make validate-check    (fails if the committed report is stale)
 
-**C measures; Python renders and asserts.** Every number here is one of three
-C harnesses': `async_dsss_receiver_lock.c` (symbol lock through a dropout,
-at the 415.1-B-1 point, `native/tests/dp_s415_test.h`),
-`async_dsss_receiver_ber.c` (the error rate against the BPSK bound, at the
-same point) and `async_dsss_receiver_loss.c` (where that loss goes, stage
-by stage), which still runs at the retired 3.069 Mcps point
-(`native/validation/async_dsss_receiver_common.h`) until it moves. All
-three drive the shipped continuous-DSSS synth (`wfm_synth`) with the
-harness's own data bits, the shipped `awgn` sized from C/N0, the receiver
-in the specification configuration. This file
-parses their CSV blocks, characterises, reviews and asserts the limits
-through the same `Report` every other certified object uses -- the
-`conv` shape.
+**C measures; Python renders and asserts.** Every number here is one of four C
+harnesses': `async_dsss_receiver_lock.c` (symbol lock through a dropout, at the
+415.1-B-1 point, `native/tests/dp_s415_test.h`), `async_dsss_receiver_ber.c`
+(the error rate against the BPSK bound, at the same point) and
+`async_dsss_receiver_loss.c` (where that loss goes, stage by stage), which
+still runs at the retired 3.069 Mcps point
+(`native/validation/async_dsss_receiver_common.h`) until it moves; the fourth,
+`async_dsss_receiver_refine.c`, runs the receiver on noise alone (section 2.4).
+The first three drive the shipped continuous-DSSS synth (`wfm_synth`) with the
+harness's own data bits, the shipped `awgn` sized from C/N0, the receiver in
+the specification configuration. This file parses their CSV blocks,
+characterises, reviews and asserts the limits through the same `Report` every
+other certified object uses -- the `conv` shape.
 
-**Two runs, two roles.** The limits are asserted on each harness's
-regression subset, `--check --emit`, re-run on every push (about 3 s and
-8 s), so the evidence and the gate are one run and cannot disagree. The
-full sweeps are committed and rendered: `data/sweep.txt` -- twenty
-settled dropout draws a carrier at 10 and 4 dB -- in section 2.5,
-`data/ber_sweep.txt` -- the error rate at both carriers, 4 to 7 dB, 200
-errors a point --
-in section 2.6,
-`data/loss_sweep.txt` -- the loss by stage at 5 and 8 dB -- in section 2.7,
-and `data/pullin_windows.txt` -- the errors in the demodulator's timing
-pull-in after each hand-over -- in section 2.8.
-The loss harness asserts its own gates in ctest (`--check`); this report
-renders its sweep and asserts nothing on it. The findings and the executive
-summary quote them, computed from those files, never typed.
-`make validate-async-receiver-sweep` refreshes all three on purpose.
+**Two runs, two roles.** The limits are asserted on each harness's regression
+subset, `--check --emit`, re-run on every push (about 3 s and 8 s, and 6 s of
+noise), so the evidence and the gate are one run and cannot disagree. The full
+sweeps are committed and rendered: `data/sweep.txt` -- twenty settled dropout
+draws a carrier at 10 and 4 dB -- in section 2.5, `data/ber_sweep.txt` -- the
+error rate at both carriers, 4 to 7 dB, 200 errors a point -- in section 2.6,
+`data/noise_search.txt` -- three hours of noise through the receiver's own
+search -- in section 2.4, `data/loss_sweep.txt` -- the loss by stage at 5 and 8
+dB -- in section 2.7, and `data/pullin_windows.txt` -- the errors in the
+demodulator's timing pull-in after each hand-over -- in section 2.8. The loss
+harness asserts its own gates in ctest (`--check`); this report renders its
+sweep and asserts nothing on it. The findings and the executive summary quote
+them, computed from those files, never typed. `make
+validate-async-receiver-sweep` refreshes them all on purpose, and `make
+validate-async-receiver-noise` the noise alone.
 
 **Scope: BPSK.** The receiver accepts m = 2 or 4; the owner scoped this
 certification to BPSK (2026-10-19), and the test library spreads BPSK only,
@@ -54,11 +54,17 @@ import csv
 import statistics
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Union
 
 from doppler.tests._repo import build_dir, exe, repo_root
-from doppler.tests._validation_common import Report, cli, parse_blocks
+from doppler.tests._validation_common import (
+    Report,
+    cli,
+    parse_blocks,
+    wilson,
+)
 
 HERE = Path(__file__).resolve().parent
 DATA = HERE / "data"
@@ -83,6 +89,25 @@ PULLIN_HARNESS = exe(
     build_dir(__file__)
     / "native/validation/validate_async_dsss_receiver_pullin"
 )
+REFINE_HARNESS = exe(
+    build_dir(__file__)
+    / "native/validation/validate_async_dsss_receiver_refine"
+)
+#: Section 2.4's gated run: false seeds given by hand, one after another.
+NOISE_ARGS = ["--check", "--noise-only", "--emit"]
+#: And its other side: a real signal at the 4 dB floor, given by hand.
+SIGNAL_ARGS = ["--check", "--signal-rates", "--emit"]
+#: Section 2.4's committed runs, and the machine and commit they ran on.
+NOISE_DWELLS = 96_000
+NOISE_RATES = DATA / "noise_rates.txt"
+NOISE_SEARCH = DATA / "noise_search.txt"
+SIGNAL_DWELLS = 2_000
+SIGNAL_RATES = DATA / "signal_rates.txt"
+#: What the fine hand-over is designed to miss of real signals:
+#: 1 - ASYNC_DSSS_RX_FINE_P_HO (async_dsss_receiver_core.h). The harness
+#: holds the run to the header's own constant; this only prints it.
+FINE_MISS = 0.01
+NOISE_PROVENANCE = DATA / "noise_search_provenance.txt"
 #: Section 2.8's run, one per carrier: 16 static draws of 3 s at 10 dB, the
 #: symbol errors in each 25-symbol window from the hand-over.
 PULLIN_ARGS = [
@@ -196,6 +221,163 @@ def _loss_sweep() -> Blocks:
     )
 
 
+def _noise_data(path: Path, block: str) -> Rows:
+    name = f"data/{path.name}"
+    if not path.exists():
+        raise SystemExit(
+            f"async_dsss_receiver: {name} is missing -- run "
+            f"`make validate-async-receiver-noise`"
+        )
+    return _blocks(path.read_text(encoding="utf-8"), name, (block,))[block]
+
+
+def section_noise(ns: Rows, nr: Rows, sr: Rows) -> None:
+    """Section 2.4: what a false detection does to the receiver."""
+    R.md("### 2.4 False detections: noise alone")
+    R.md()
+    R.md(
+        "The search declares on noise now and then. Each false detection is "
+        "a seed: the refine works on it for one dwell and, when neither of "
+        "its estimators confirms a signal, refuses it, and the receiver "
+        "searches again (#3791). Two runs on noise alone, at the design "
+        "C/N0's reference. The first is the receiver's own search, so it "
+        "says how often a false detection comes "
+        "(`validate_async_dsss_receiver_refine --search-noise`, "
+        "`data/noise_search.txt`):"
+    )
+    R.md()
+
+    def row(tag: str, rs: Rows) -> list[str]:
+        t = sum(float(r["secs"]) for r in rs)
+        n = int(sum(float(r["seeds"]) - float(r["open"]) for r in rs))
+        no = int(sum(float(r["refused"]) for r in rs))
+        k = n - no
+        return [
+            tag,
+            f"{t:,.0f} s",
+            f"{n}",
+            f"one in {t / n:.0f} s" if n else "none",
+            f"{no}",
+            f"{k}",
+            f"{wilson(k, n)[1]:.2%}" if n else "",
+        ]
+
+    R.table(
+        [
+            "carrier",
+            "noise",
+            "false seeds",
+            "how often",
+            "refused",
+            "reached tracking",
+            "at most (95%)",
+        ],
+        [
+            row(f"{fc:.1f} GHz", [r for r in ns if float(r["fc_ghz"]) == fc])
+            for fc in sorted({float(r["fc_ghz"]) for r in ns})
+        ]
+        + [row("both", ns)],
+    )
+    R.md()
+    R.md(
+        "The second gives the receiver false seeds one after another, at "
+        "drawn code phases and Dopplers, so it can measure how often one "
+        f"gets through (`--noise-only --rates --dwells {NOISE_DWELLS}`, "
+        "`data/noise_rates.txt`):"
+    )
+    R.md()
+
+    def rate(k: float, n: float) -> str:
+        lo, hi = wilson(int(k), int(n))
+        return f"{int(k)}: {k / n:.3%} ({lo:.3%} to {hi:.3%})"
+
+    R.table(
+        [
+            "carrier",
+            "false seeds",
+            "refused",
+            "handed over by the data template",
+            "handed over by the fine check",
+            "on the seed alone",
+            "mean dwell",
+        ],
+        [
+            [
+                f"{float(r['fc_ghz']):.1f} GHz",
+                f"{int(r['dwells']):,}",
+                f"{int(r['refused']):,}",
+                rate(float(r["data"]), float(r["dwells"])),
+                rate(float(r["fine"]), float(r["dwells"])),
+                f"{int(r['seed'])}",
+                f"{float(r['mean_s']):.3f} s",
+            ]
+            for r in nr
+        ],
+    )
+    R.md()
+    R.md(
+        "The same check can refuse a real signal. The third run seeds the "
+        "receiver on an emitter at the design point, 4 dB, with the seed's "
+        "Doppler error drawn across one search row, static and on the "
+        "Doppler ramp the receiver is built for "
+        f"(`--signal-rates --dwells {SIGNAL_DWELLS}`, "
+        "`data/signal_rates.txt`):"
+    )
+    R.md()
+    R.table(
+        [
+            "carrier",
+            "ramp",
+            "real seeds",
+            "handed over by the fine check",
+            "by the data template",
+            "refused",
+        ],
+        [
+            [
+                f"{float(r['fc_ghz']):.1f} GHz",
+                "static"
+                if float(r["rate_hz_s"]) == 0
+                else f"±{float(r['rate_hz_s']):.0f} Hz/s",
+                f"{int(r['dwells']):,}",
+                f"{int(r['fine']):,}",
+                f"{int(r['data']):,}",
+                rate(float(r["refused"]), float(r["dwells"])),
+            ]
+            for r in sr
+        ],
+    )
+    R.md()
+    sk = sum(int(r["refused"]) for r in sr)
+    sn = sum(int(r["dwells"]) for r in sr)
+    R.md(
+        "**What this settles.** A false detection costs the receiver the "
+        "refine's dwell and the wait for the next block boundary, unless one "
+        "of the two checks passes on noise. One that passes is tracked until "
+        "the release rule lets it go. Each check is designed to pass noise "
+        "on 0.100% of false seeds. "
+        "The rates are printed and not asserted: the fine check's threshold "
+        "counts fewer cells than it searches, and deriving that count is "
+        f"#3293. Of {sn:,} real signals at the design C/N0, {sk} were "
+        f"refused: at most {wilson(sk, sn)[1]:.2%} (95%), against the "
+        f"{FINE_MISS:.0%} the fine hand-over is designed to miss (section "
+        "4). One that is refused waits for the search to find it again."
+    )
+    R.md()
+    R.md(
+        "**What it does not.** How often a signal weaker than the design "
+        "C/N0 is refused is not measured. Whether the lock flags declare on "
+        "noise "
+        "while such a hand-over is tracked is not measured: their false-lock "
+        "limit needs the lock budget, which waits on the owner "
+        "(doppler#3143, doppler#3157). A receiver built with `refine` false, "
+        "or at a configuration with no fine hand-over (m = 4), tracks its "
+        "seed unconfirmed. And this noise is white: a self-jammer or another "
+        "code's sidelobe is not in it."
+    )
+    R.md()
+
+
 #: The loss harness's stages, in the order they compose, and what each adds.
 LOSS_STAGES = (
     ("S0", "the ideal despread: exact carrier, code and symbol edges"),
@@ -225,15 +407,17 @@ def section_loss(lsw: Blocks) -> None:
     R.md("### 2.7 Where the loss goes (`data/loss_sweep.txt`)")
     R.md()
     R.md(
-        "`native/validation/async_dsss_receiver_loss.c`, on the stimulus "
-        "above at known truth (the synth's carrier, its chips from sample 0, "
-        "its symbol edges): more and more of the shipped chain, each stage "
-        "scored as a BER-equivalent loss, the Es/N0 the bound needs for the "
-        "stage's rate subtracted from the Es/N0 applied. Every stage but S4 "
-        "is scored on the same symbols and noise, so a step between stages "
-        "carries less counting noise than either loss. S4 is the whole "
-        "receiver on the same bursts, scored over its own settled window, "
-        "like section 2.6."
+        "`native/validation/async_dsss_receiver_loss.c`, at the retired "
+        "3.069 Mcps point (two samples a chip, 2,700 sym/s) and not at "
+        "415.1-B-1, whose split is not measured yet (doppler#3156). The "
+        "stimulus is at known truth (the synth's carrier, its chips from "
+        "sample 0, its symbol edges): more and more of the shipped chain, "
+        "each stage scored as a BER-equivalent loss, the Es/N0 the bound "
+        "needs for the stage's rate subtracted from the Es/N0 applied. "
+        "Every stage but S4 is scored on the same symbols and noise, so a "
+        "step between stages carries less counting noise than either loss. "
+        "S4 is the whole receiver on the same bursts, scored over its own "
+        "settled window, like section 2.6."
     )
     R.md()
     head = ["stage"]
@@ -517,6 +701,45 @@ def section_object() -> None:
                 "`_test_one_flag_down_is_a_degrade`",
             ],
             [
+                "with the fine hand-over on, a seed neither estimator "
+                "confirms is refused, not tracked, and counted in "
+                "`refused_hits` (section 4)",
+                "`_test_fine_hands_over`, "
+                "`_test_a_false_seed_leaves_the_receiver_free`",
+            ],
+            [
+                "a real signal at the design C/N0 is refused no more often "
+                "than 1 - `ASYNC_DSSS_RX_FINE_P_HO`",
+                "the design: `_test_fine_design`; the receiver: "
+                "`validate_async_dsss_receiver_refine --signal-rates` "
+                "(section 4)",
+            ],
+            [
+                "it leaves the receiver searching, where the next detection "
+                "or seed is taken",
+                "`_test_a_false_seed_leaves_the_receiver_free`",
+            ],
+            [
+                "the search restarts at the sample tracking would have "
+                "started at, its first dwell at the next block boundary, and "
+                "from there it is the search any receiver on that stream runs",
+                "`_test_a_declined_seed_searches_as_new` (against a receiver "
+                "created at that boundary, bit for bit), "
+                "`_test_a_declined_seed_is_chunk_invariant`",
+            ],
+            [
+                "a user on the air beside the false seed, or later, is found "
+                "by that search",
+                "`_test_a_false_seed_leaves_the_receiver_free`: at 2.2 GHz "
+                "and 4 dB Es/N0, on the air from the start or from 0.3 s, "
+                "one draw each, both locks up within 1.2 s of 0.3 s",
+            ],
+            [
+                "with no fine hand-over (`m` other than 2) the seed is "
+                "tracked without being confirmed",
+                "`_test_fine_hands_over` (its M = 4 row)",
+            ],
+            [
                 "a hand-off that never locks is released, on time",
                 "`_test_a_handoff_that_never_locks_is_released`",
             ],
@@ -548,10 +771,14 @@ def section_object() -> None:
                 "`_test_held_symbols_round_trip`",
             ],
             [
-                "decodes at the Es/N0 floor (the 3.069 Mcps point's claim; "
-                "`_test_awgn_esn0_floor` is red under true noise, the "
-                "design page's open findings)",
-                "`_test_awgn_esn0_floor`, "
+                "decodes at the Es/N0 floor (the 3.069 Mcps point's claim: "
+                "BER under 5% at 4, 5, 6, 8 and 10 dB, no Doppler)",
+                "`_test_awgn_esn0_floor`",
+            ],
+            [
+                "at 5 dB on a 500 Hz/s ramp, the same point, it reaches "
+                "tracking with a finite Doppler (whether it decodes there is "
+                "not asserted)",
                 "`_test_spec_combined_scenario_at_spec_floor`",
             ],
             [
@@ -565,12 +792,14 @@ def section_object() -> None:
     R.md()
 
 
-def characterise(d: Blocks, sw: Blocks, bsw: Blocks) -> None:
+def characterise(
+    d: Blocks, sw: Blocks, bsw: Blocks, ns: Rows, nr: Rows, sr: Rows
+) -> None:
     R.md("## 2. Characterisation")
     R.md()
     R.md(
-        "Section 2.3 is the `--check` run; 2.5 to 2.7 are the committed "
-        "full sweeps. 2.1, 2.2 and 2.4 say where the 3.069 Mcps rows went."
+        "Section 2.3 is the `--check` run; 2.4 to 2.7 are the committed "
+        "full sweeps. 2.1 and 2.2 say where the 3.069 Mcps rows went."
     )
     R.md()
 
@@ -637,15 +866,7 @@ def characterise(d: Blocks, sw: Blocks, bsw: Blocks) -> None:
     )
     R.md()
 
-    R.md("### 2.4 False lock: waits on the lock budget")
-    R.md()
-    R.md(
-        "The 3.069 Mcps false-lock rows retired with that point. Their "
-        "successor -- on noise alone, no lock flag declares within the "
-        "receiver's lock budget -- needs the budget, which waits on the "
-        "owner (doppler#3143, doppler#3157)."
-    )
-    R.md()
+    section_noise(ns, nr, sr)
 
     R.md("### 2.5 The full sweep (`data/sweep.txt`)")
     R.md()
@@ -921,7 +1142,7 @@ def review(sw: Blocks, bsw: Blocks) -> None:
     )
 
 
-def limits(d: Blocks, sw: Blocks) -> None:
+def limits(d: Blocks, sw: Blocks, noise: Rows, signal: Rows) -> None:
     R.md("## 4. Limits — claims a caller may rely on")
     R.md()
     R.md(
@@ -930,11 +1151,33 @@ def limits(d: Blocks, sw: Blocks) -> None:
         "acquisition is asserted on the pull-in validator's cells "
         "(415.1-B-1 section 7.4.1); the dropout time, the allowed loss and "
         "the decoding time wait on the owner, and their rows are printed "
-        "(doppler#3157); false lock waits on the lock budget (doppler#3143). "
+        "(doppler#3157); what a false detection does is asserted below, and "
+        "the lock flags on noise wait on the lock budget (doppler#3143). "
         "The error rate below is at 415.1-B-1, held to the BPSK bound; its "
         "allowed loss is doppler#3157's, so section 2.6 prints it."
     )
     R.md()
+    # Noise alone: false seeds given one after another, so the gate has
+    # hundreds of them in seconds where the search makes one a minute.
+    refused = [r for r in noise if int(r["ho_src"]) == 0]
+    n = len(noise)
+    R.limit(
+        n >= 300
+        and len(refused) > 0
+        and all(int(r["ho_src"]) != 1 for r in noise),
+        f"[2.8 GHz, noise alone] of {n} false seeds none is tracked on the "
+        f"seed alone: an estimator hands it over or the receiver refuses it",
+    )
+    for r in signal:
+        k, m = int(r["refused"]), int(r["dwells"])
+        R.limit(
+            m >= 300 and wilson(k, m)[0] <= FINE_MISS,
+            f"[{float(r['fc_ghz']):.1f} GHz {float(r['esn0_db']):.0f} dB] of "
+            f"{m} seeds on a real signal {k} are refused: not shown to "
+            f"exceed the {FINE_MISS:.0%} the fine hand-over is designed to "
+            f"miss (at most {wilson(k, m)[1]:.2%}, 95%; section 2.4 has the "
+            f"larger run)",
+        )
     # The error rate at 415.1: what the harness asserts, read from the row
     # it asserted -- valid, not below the bound, and no burst handed over
     # inside the reliable pull-in left unsettled.
@@ -1013,17 +1256,26 @@ def build(write: bool = True) -> Report:
             BER_BLOCKS,
         )
     )
+    noise = _blocks(
+        _run(NOISE_ARGS, REFINE_HARNESS), "the noise run", ("noise",)
+    )["noise"]
+    ns = _noise_data(NOISE_SEARCH, "search_noise")
+    nr = _noise_data(NOISE_RATES, "noise_rates")
+    sr = _noise_data(SIGNAL_RATES, "signal_rates")
+    signal = _blocks(
+        _run(SIGNAL_ARGS, REFINE_HARNESS), "the signal run", ("signal_rates",)
+    )["signal_rates"]
     sw = _sweep()
     bsw = _ber_sweep()
     lsw = _loss_sweep()
     if write:
         _write_csv(d)
         _plot_ber(bsw["ber"])
-    characterise(d, sw, bsw)
+    characterise(d, sw, bsw, ns, nr, sr)
     section_loss(lsw)
     section_pullin(_pullin_windows())
     review(sw, bsw)
-    limits(d, sw)
+    limits(d, sw, noise, signal)
     R.executive("AsyncDsssReceiver", _takeaways(sw, bsw))
     R.summary(
         "\n- Raw run: `data/dropout.csv`, `data/ramp.csv`, "
@@ -1040,7 +1292,12 @@ def build(write: bool = True) -> Report:
         "decision on the code-period window rests on (measured with the "
         "Gardner timing detector, before DTTL); "
         "`data/pullin_windows.txt` -- the pull-in harness's `--windows 25` "
-        "on the bank as built. "
+        "on the bank as built; "
+        "`data/noise_search.txt`, `data/noise_rates.txt` and "
+        "`data/signal_rates.txt` -- the refine harness's `--search-noise`, "
+        "`--noise-only --rates` and `--signal-rates`, run on "
+        + NOISE_PROVENANCE.read_text(encoding="utf-8").strip()
+        + ". "
         + (
             "The full sweeps ran on "
             + SWEEP_PROVENANCE.read_text(encoding="utf-8").strip()
@@ -1053,41 +1310,90 @@ def build(write: bool = True) -> Report:
     return R
 
 
+def _here() -> str:
+    """The machine and commit a committed run is stamped with.
+
+    The machine by its CPU model, the string the record stamps and the
+    benchmark labels use, never its hostname: the files are tracked (#3858).
+    """
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from bench_levels import cpu_model
+
+    sha = subprocess.run(
+        ["git", "rev-parse", "--short=9", "HEAD"],
+        capture_output=True,
+        text=True,
+        cwd=HERE,
+    ).stdout.strip()
+    return f"{cpu_model()} at {sha}"
+
+
+def _sweep_noise() -> None:
+    # Five runs of one core each, side by side; the two carriers' rows are
+    # one block.
+    rates = ["--noise-only", "--rates", "--emit", "--dwells"]
+    jobs = [["--search-noise", "--emit"]] + [
+        [*rates, str(NOISE_DWELLS), "--fc", fc] for fc in ("2.2", "2.8")
+    ]
+    sig = ["--signal-rates", "--emit", "--dwells", str(SIGNAL_DWELLS)]
+    jobs += [[*sig, "--fc", fc] for fc in ("2.2", "2.8")]
+    with ThreadPoolExecutor(len(jobs)) as pool:
+        found, lo, hi, slo, shi = pool.map(
+            lambda a: _run(a, REFINE_HARNESS), jobs
+        )
+    NOISE_SEARCH.write_text(found, encoding="utf-8")
+    NOISE_RATES.write_text(
+        lo + "".join(hi.splitlines(keepends=True)[2:]), encoding="utf-8"
+    )
+    SIGNAL_RATES.write_text(
+        slo + "".join(shi.splitlines(keepends=True)[2:]), encoding="utf-8"
+    )
+    NOISE_PROVENANCE.write_text(_here() + "\n", encoding="utf-8")
+
+
+def _run_sweeps() -> None:
+    """Run every harness's full sweep into data/, with its provenance."""
+    DATA.mkdir(exist_ok=True)
+    # Side by side: each harness is one process, and none reads a clock.
+    with ThreadPoolExecutor(3) as pool:
+        sweeps = {
+            path: pool.submit(_run, ["--emit"], harness)
+            for path, harness in (
+                (SWEEP, HARNESS),
+                (BER_SWEEP, BER_HARNESS),
+                (LOSS_SWEEP, LOSS_HARNESS),
+            )
+        }
+        _sweep_noise()
+    # Every result first, then the files and their stamp: a harness that
+    # fails leaves no new sweep under the old provenance.
+    texts = {path: sweep.result() for path, sweep in sweeps.items()}
+    machine, _, sha = _here().rpartition(" at ")
+    # Section 2.8's file: the harness's `# windows` rows for both
+    # carriers, under the one `# bank` line _pullin_windows() keys on.
+    rows = [
+        line
+        for fc in ("2.2", "2.8")
+        for line in _run(
+            ["--fc", fc, *PULLIN_ARGS], PULLIN_HARNESS
+        ).splitlines()
+        if line.startswith("# windows ")
+    ]
+    texts[PULLIN_WINDOWS] = (
+        "# bank coverage: validate_async_dsss_receiver_pullin --fc "
+        f"{{2.2,2.8}} {' '.join(PULLIN_ARGS)}, at {sha} on "
+        f"{machine}\n" + "\n".join(rows) + "\n"
+    )
+    texts[SWEEP_PROVENANCE] = f"{machine} at {sha}\n"
+    for path, text in texts.items():
+        path.write_text(text, encoding="utf-8")
+
+
 if __name__ == "__main__":
+    if "--sweep-noise" in sys.argv:
+        sys.argv.remove("--sweep-noise")
+        _sweep_noise()
     if "--sweep" in sys.argv:
         sys.argv.remove("--sweep")
-        DATA.mkdir(exist_ok=True)
-        SWEEP.write_text(_run(["--emit"]), encoding="utf-8")
-        BER_SWEEP.write_text(_run(["--emit"], BER_HARNESS), encoding="utf-8")
-        LOSS_SWEEP.write_text(_run(["--emit"], LOSS_HARNESS), encoding="utf-8")
-        # The machine by its CPU model, the string the record stamps and
-        # the benchmark labels use, never its hostname: both files written
-        # below are tracked (#3858).
-        sys.path.insert(0, str(ROOT / "scripts"))
-        from bench_levels import cpu_model
-
-        machine = cpu_model()
-        sha = subprocess.run(
-            ["git", "rev-parse", "--short=9", "HEAD"],
-            capture_output=True,
-            text=True,
-            cwd=HERE,
-        ).stdout.strip()
-        # Section 2.8's file: the harness's `# windows` rows for both
-        # carriers, under the one `# bank` line _pullin_windows() keys on.
-        rows = [
-            line
-            for fc in ("2.2", "2.8")
-            for line in _run(
-                ["--fc", fc, *PULLIN_ARGS], PULLIN_HARNESS
-            ).splitlines()
-            if line.startswith("# windows ")
-        ]
-        PULLIN_WINDOWS.write_text(
-            "# bank coverage: validate_async_dsss_receiver_pullin --fc "
-            f"{{2.2,2.8}} {' '.join(PULLIN_ARGS)}, at {sha} on "
-            f"{machine}\n" + "\n".join(rows) + "\n",
-            encoding="utf-8",
-        )
-        SWEEP_PROVENANCE.write_text(f"{machine} at {sha}\n", encoding="utf-8")
+        _run_sweeps()
     sys.exit(cli(build, HERE))

@@ -258,6 +258,46 @@ least 25 code periods deep: set `code_only_s` (and `doppler_rate`) so
 takes the same flag for all its receivers. The name is a placeholder
 ([async-dsss-receiver](../design/async-dsss-receiver.md) §4.4).
 
+**A false detection costs the refine's dwell.** The search declares on
+noise now and then. With `refine` on, each detection has to be confirmed before
+it is tracked: when nothing confirms it the receiver refuses it at the refine's
+decision, adds one to `status().refused_hits` and searches again, from the next
+block boundary of the stream. What the refine listened to is not searched. You
+do nothing; a count that climbs while nothing is tracked is a search looking at
+noise. The check is not perfect. It can refuse a real signal, seldom at the
+C/N0 you designed for and more often below it; the search then looks for it
+again. And noise passes it now and then: that detection is tracked until both
+lock flags have been down for `lost_confirm_s`. That is 0 by default, which
+never lets go, so set it. How long the dwell is, how often a false detection
+happens and how often one gets through are measured in
+[section 2.4 of the validation report](https://github.com/doppler-dsp/doppler/blob/v0.92.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md#24-false-detections-noise-alone). With
+`refine=False` nothing confirms a detection: every one is tracked, until the
+release rule lets go of it.
+
+**If you call `seed()` yourself, accepted is not tracked.** `seed()` returns
+as soon as the receiver starts refining. Watch the state after each
+`steps()`: tracking means the seed was confirmed, and searching (idle, for a
+pooled receiver) means it was refused and the receiver will take another.
+Do not wait for a lock that a refused seed will never bring:
+
+```python
+import numpy as np
+from doppler.dsss import ASYNC_DSSS_RX_STATE, AsyncDsssReceiver
+from doppler.wfm import Gold
+
+code = np.asarray(Gold().generate(1023), np.uint8)
+rx = AsyncDsssReceiver(code, chip_rate=3.069e6, symbol_rate=2700.0,
+                       sample_rate=6.138e6)
+rng = np.random.default_rng(1)
+
+rx.seed(chip_phase=512.25, doppler_hz_est=0.0, cn0_dbhz_est=48.0)
+while ASYNC_DSSS_RX_STATE[rx.status().state] == "refining":
+    n = rng.standard_normal((4096, 2)) @ [1, 1j]   # noise, and no signal
+    rx.steps(n.astype(np.complex64))
+print(ASYNC_DSSS_RX_STATE[rx.status().state], rx.status().refused_hits)
+# searching 1: refused, so the receiver will take another seed
+```
+
 The carrier loop ahead of the code loop measures its error, once a code
 period, over one coherent sum: the code-period window the code loop's
 look-back picks, the window a data transition does not split. So a symbol
@@ -418,7 +458,9 @@ while any receiver is idle, then every receiver steps, in parallel when two
 or more hold a signal. At each code period the controller releases the
 lost, resets the later of two receivers on one code phase, seeds the idle
 receivers from the search's picks, and gives the search the phases already
-held, so N receivers hold N different signals. The result depends neither
+held, so N receivers hold N different signals. A receiver whose refine
+declines its seed is idle again by itself, and that phase is seeded again
+only if a later dwell finds it. The result depends neither
 on how the stream is blocked nor on the thread count.
 
 `status(i)` is receiver `i`'s record, the same fields as `ReceiverStatus`.

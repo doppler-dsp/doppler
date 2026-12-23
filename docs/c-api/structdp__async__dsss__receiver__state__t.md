@@ -2043,7 +2043,7 @@ uint64_t dp_async_dsss_receiver_state_t::refused_hits;
 
 
 
-Searching hits the seed domain refused as seeds, since create or reset. In the blob with state\_samples, so a resumed receiver's status matches an unbroken run's. 
+Hits refused as seeds, and seeds the refine declined, since create or reset. In the blob with state\_samples, so a resumed receiver's status matches an unbroken run's. 
  
 
 

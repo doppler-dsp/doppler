@@ -4,7 +4,7 @@
 <defs><marker id="k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#444444"/></marker><marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#257de0"/></marker></defs>
 <rect width="1200" height="1400" fill="#ffffff"/>
 <text x="20" y="26" font-size="18" font-weight="700" fill="#191919" text-anchor="start">AsyncDsssReceiver at CCSDS 415.1-B-1</text>
-<text x="20" y="46" font-size="13.5" font-weight="400" fill="#666666" text-anchor="start">Fs: the capture's sample rate, any, with no simple ratio to the chip rate. T: one code period. Pairs are at 2.2 / 2.8 GHz.</text>
+<text x="20" y="46" font-size="13.5" font-weight="400" fill="#666666" text-anchor="start">Fs: capture rate, no simple ratio to the chip rate. T: code period. D: periods a search block. R: blocks a refine. P: sums a symbol. L: periods in the carrier lock.</text>
 <polyline points="800,22 850,22" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
 <text x="860" y="27" font-size="13" font-weight="400" fill="#191919" text-anchor="start">samples</text>
 <polyline points="940,22 990,22" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
@@ -33,9 +33,9 @@
 <text x="537.0" y="185.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle"></text>
 <rect x="634" y="112" width="150" height="86" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
 <text x="709.0" y="134.5" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">transform</text>
-<text x="709.0" y="151.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">across 144 / 180</text>
+<text x="709.0" y="151.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">across the block's D</text>
 <text x="709.0" y="168.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">periods, each delay:</text>
-<text x="709.0" y="185.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">144 / 180 bins, × 2</text>
+<text x="709.0" y="185.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">D bins, × 2</text>
 <rect x="806" y="112" width="150" height="86" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
 <text x="881.0" y="134.5" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">÷ mean, compare</text>
 <text x="881.0" y="151.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">mean of the whole</text>
@@ -55,7 +55,7 @@
 <polyline points="956,155 978,155" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
 <rect x="80" y="270" width="1080" height="252" rx="8" fill="#f5f6f8" stroke="#d5d8dd"/>
 <text x="118" y="293" font-size="16" font-weight="700" fill="#191919" text-anchor="start">REFINE</text>
-<text x="244" y="293" font-size="13.5" font-weight="400" fill="#666666" text-anchor="start">once a hit, for 208 / 229 ms of signal</text>
+<text x="244" y="293" font-size="13.5" font-weight="400" fill="#666666" text-anchor="start">once a hit, over R blocks of 16 symbols</text>
 <circle cx="140" cy="366" r="15" fill="#fff" stroke="#444444" stroke-width="1.3"/>
 <text x="140" y="372" font-size="19" font-weight="500" fill="#191919" text-anchor="middle">×</text>
 <polyline points="40,366 125,366" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
@@ -128,7 +128,7 @@
 <text x="910.0" y="663.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">over 32 periods</text>
 <rect x="1010" y="600" width="136" height="83" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
 <text x="1078.0" y="629.5" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">resample</text>
-<text x="1078.0" y="646.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">12.6 / 16.0</text>
+<text x="1078.0" y="646.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">4 sums a period</text>
 <text x="1078.0" y="663.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">to 24 kSa/s</text>
 <polyline points="388,642 840,642" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
 <text x="700" y="636" font-size="12.5" font-weight="400" fill="#191919" text-anchor="middle">prompt sums</text>
@@ -142,8 +142,8 @@
 <polyline points="424,642 424,810 448,810" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
 <polyline points="560,642 560,690" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
 <rect x="448" y="778" width="170" height="66" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
-<text x="533.0" y="799.0" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">5 / 6 timing guesses</text>
-<text x="533.0" y="816.0" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">3 / 4 sums each, over</text>
+<text x="533.0" y="799.0" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">⌈P⌉ timing guesses</text>
+<text x="533.0" y="816.0" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">⌊P⌋ − 1 sums each, over</text>
 <text x="533.0" y="833.0" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">32 symbols: strongest</text>
 <polyline points="618,712 910,712 910,683" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
 <text x="760" y="707" font-size="12.5" font-weight="400" fill="#1d5fae" text-anchor="middle">its magnitude</text>
@@ -223,7 +223,7 @@
 <text x="414.0" y="1271.0" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">about 30 symbols</text>
 <rect x="530" y="1216" width="180" height="66" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
 <text x="620.0" y="1237.0" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">carrier</text>
-<text x="620.0" y="1254.0" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">34 / 43 one-period</text>
+<text x="620.0" y="1254.0" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">L one-period</text>
 <text x="620.0" y="1271.0" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">windows</text>
 <rect x="736" y="1216" width="180" height="66" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
 <text x="826.0" y="1237.0" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">demodulator carrier</text>

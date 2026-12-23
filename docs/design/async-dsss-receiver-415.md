@@ -83,7 +83,7 @@ Six quantities size it. The text and the diagram use their names, and
 - **Rs**, the symbol rate, 3,000 a second;
 - **T**, a code period, or epoch, in seconds: 1,023 chips;
 - **D**, the epochs in one search block;
-- **R**, the blocks of 16 symbols in one refine;
+- **R**, the blocks in one refine. A block is 64 samples at 4Rs;
 - **P**, the correlator's sums in a symbol, at four a code period. It is
     not a whole number;
 - **L**, the code periods the carrier lock averages.
@@ -264,8 +264,9 @@ built at each carrier.
 | search threshold                        | 10⁻³        | 10⁻³        | false alarms a block, over its cells                                                                                                                                                                   | [`create()`][rx], [the engine][corr]                   |
 | refine correlator, sums a code period   | 10          | 10          | the fewest that keep the loss to a data edge within 0.5 dB: ⌈1 / (1 − 10^(−0.05))⌉                                                                                                                     | [`dp_dll_lookback_segments()`][dll]                    |
 | fine estimate, sums a code period       | 5           | 5           | K, the least divisor of the 10 with K / (4T) above the largest error a hit can have, 3,000 Hz                                                                                                          | [`dp_async_dsss_receiver_fine_design()`][rx]           |
-| **R**, refine, blocks of 16 symbols     | 39          | 43          | hand-over in reach with probability 0.99, at 11 Hz/s                                                                                                                                                   | [`dp_async_dsss_receiver_fine_design()`][rx]           |
-| refine, ms                              | 208         | 229         | R × 16 symbols                                                                                                                                                                                         | the same                                               |
+| refine block, symbols                   | 16          | 16          | 64 samples at 4 a symbol; both are arguments, set by the point and not derived                                                                                                                         | [`ccsds_415.c`][pointc]                                |
+| **R**, refine, blocks                   | 39          | 43          | the fewest that put the hand-over in reach with probability 0.99, at 11 Hz/s                                                                                                                           | [`dp_async_dsss_receiver_fine_design()`][rx]           |
+| refine, ms                              | 208         | 229         | R × 64 / (4Rs)                                                                                                                                                                                         | the same                                               |
 | carrier loop bandwidth, an update       | 0.00993     | 0.00744     | loop SNR 20 dB at the floor                                                                                                                                                                            | [`dp_async_dsss_receiver_carrier_bn()`][rx]            |
 | carrier loop's reach without a slip, Hz | 11.9        | 11.4        | the loop's mean response, [worst start](async-dsss-receiver.md#410-the-tracking-stage)                                                                                                                 | [pull-in `--design`][pullin]                           |
 | **L**, carrier lock, code periods       | 34          | 43          | 10⁻³ false, 0.99 detected                                                                                                                                                                              | [`dp_async_dsss_receiver_carrier_lock_n_noncoh()`][rx] |

@@ -30,7 +30,7 @@
 <polyline points="956,155 978,155" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
 <rect x="80" y="270" width="1080" height="252" rx="8" fill="#f5f6f8" stroke="#d5d8dd"/>
 <text x="118" y="293" font-size="16" font-weight="700" fill="#191919" text-anchor="start">REFINE</text>
-<text x="244" y="293" font-size="13.5" font-weight="400" fill="#666666" text-anchor="start">once a hit, over R blocks of 16 symbols</text>
+<text x="244" y="293" font-size="13.5" font-weight="400" fill="#666666" text-anchor="start">once a hit, over R blocks of 64 samples at 4Rs; R is derived so the hand-over lands in the carrier loop's reach</text>
 <circle cx="140" cy="366" r="15" fill="#fff" stroke="#444444" stroke-width="1.3"/>
 <text x="140" y="372" font-size="19" font-weight="500" fill="#191919" text-anchor="middle">×</text>
 <polyline points="40,366 125,366" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>

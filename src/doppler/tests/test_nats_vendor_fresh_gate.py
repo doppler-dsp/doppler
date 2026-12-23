@@ -17,6 +17,7 @@ guards everywhere.
 
 from __future__ import annotations
 
+import argparse
 import importlib.util
 import os
 import shutil
@@ -280,6 +281,54 @@ def test_a_lost_option_fails_whatever_the_premise(gate: ModuleType) -> None:
     assert gate.gate_result(0, wrong) == 1  # the options check decides
     assert gate.gate_result(1, {}) == 1  # a failed build never passes
     assert gate.gate_result(0, {}) == 0
+
+
+@linux_only
+@pytest.mark.parametrize(
+    ("given", "code"),
+    [("arm64-pc-windows-msvc", 0), ("x86_64-pc-windows-msvc", 1), (None, 1)],
+)
+def test_a_vendor_not_given_its_target_fails(
+    gate: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    given: str | None,
+    code: int,
+) -> None:
+    """A green build whose vendor cache lacks doppler's target is red.
+
+    Nothing is configured or built: `run` stands in for cmake and make and
+    writes the cache each would leave.
+    """
+    cc = tmp_path / "cc"
+    cc.touch()
+    build = tmp_path / "build"
+    (build / "alias").mkdir(parents=True)
+
+    def run(cmd: list[str], **_: object) -> subprocess.CompletedProcess[str]:
+        made = cmd[0] == "make"
+        lines = [f"CMAKE_C_COMPILER:FILEPATH={cc}"]
+        if made:
+            lines.append("NATS_BUILD_STREAMING:BOOL=OFF")
+            if given:
+                lines.append(f"{gate.TARGET}:STRING={given}")
+        into = build / ("libnats-vendor" if made else "control")
+        into.mkdir(exist_ok=True)
+        (into / "CMakeCache.txt").write_text(
+            "\n".join(lines) + "\n", encoding="utf-8"
+        )
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(gate.subprocess, "run", run)
+    args = argparse.Namespace(root=REPO, cmake="cmake", require_premise=False)
+    want = {
+        "NATS_BUILD_STREAMING": "OFF",
+        gate.TARGET: "arm64-pc-windows-msvc",
+    }
+    assert gate._check(args, build, cc, want) == code
+    out = capsys.readouterr().out
+    assert ("must pass doppler's own on" in out) == (code == 1)
 
 
 def test_make_passes_the_flag_only_when_asked() -> None:

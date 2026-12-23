@@ -147,7 +147,9 @@ cmake -B build -G Ninja -DCMAKE_C_COMPILER=clang-cl `
 
 <!-- doc-version:end -->
 
-For native ARM64, write `arm64-windows-clangcl` in both places.
+For native ARM64, from version 0.92.0: write `arm64-windows-clangcl` in both
+places, and run the recipe from an ARM64 *Developer PowerShell*. From an x64
+one your own program is compiled for x64.
 
 vcpkg's toolchain finds the package and copies `doppler.dll` beside your
 executable, so there is no `CMAKE_PREFIX_PATH` and no `PATH` edit. vcpkg

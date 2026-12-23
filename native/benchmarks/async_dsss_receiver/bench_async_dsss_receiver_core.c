@@ -29,13 +29,20 @@
  * holds its Doppler: the tracking cost does not depend on a ramp, and a row
  * must lock to be timed at all.
  *
- * Each rate is per receiver, on one thread. Not timed here: refinement, a
- * one-time transient rather than a rate.
+ * Each rate is per receiver, on one thread. Not timed as a rate:
+ * refinement, a one-time transient.
+ *
+ * PUSH times single calls of PUSH_N samples, the ones that do far more work
+ * than the rest (doppler#3972): the push that finds a signal, the push that
+ * starts tracking, and the push that ends a dwell of a search that finds
+ * nothing. Each has a typical and a worst row; see run_push_life() for what
+ * the two are.
  */
 #include "doppler/async_dsss_receiver/async_dsss_receiver_core.h"
 #include "doppler/dp_complex.h"
 #include "doppler/gold/gold_core.h"
 #include "dp_air_test.h"
+#include "dp_bench.h"
 #include "dp_s415_test.h"
 #include "jm_bench.h"
 #include <math.h>
@@ -189,15 +196,20 @@ spec_src_free (spec_src_t *s)
   dp_air_free (&s->air);
 }
 
+/* `life` picks one of the scenes the push rows time: its own noise, and the
+   frame starting life/LIVES of the way in, so the code-only window falls
+   elsewhere against the dwells. 0 is the scene of the other rows. */
+#define LIVES 9
 static int
 spec_src_init (spec_src_t *s, const uint8_t *code, double fc, double cn0,
-               double fs_in, float amp, size_t block)
+               double fs_in, float amp, size_t block, unsigned life)
 {
   dp_air_emitter_t e = dp_s415_emitter (
       code, fc, -1000.0, 0.0,
       cn0 + (amp > 0.0f ? 20.0 * log10 ((double)amp) : 0.0), 0.0, 100u);
-  return dp_air_init (&s->air, &e, amp > 0.0f ? 1 : 0, fs_in, cn0, 7919u,
-                      block);
+  e.frame_off = e.frame_sym * life / LIVES;
+  return dp_air_init (&s->air, &e, amp > 0.0f ? 1 : 0, fs_in, cn0,
+                      7919u + life, block);
 }
 
 static int
@@ -241,7 +253,8 @@ run_spec_search (jm_bench_t *bench, const uint8_t *code, const spec_pt_t *pt)
   float _Complex *out   = malloc (block * sizeof *out);
   spec_src_t      src;
   if (!x || !out
-      || !spec_src_init (&src, code, pt->carrier_hz, cn0, fs_in, 0.0f, block))
+      || !spec_src_init (&src, code, pt->carrier_hz, cn0, fs_in, 0.0f, block,
+                         0u))
     {
       (void)fprintf (stderr,
                      "bench_async_dsss_receiver[spec search %s]: "
@@ -293,7 +306,8 @@ run_spec_track (jm_bench_t *bench, const uint8_t *code, const spec_pt_t *pt)
   float _Complex                 *out = malloc ((size_t)BLOCK * sizeof *out);
   spec_src_t                      src;
   if (!rx || !x || !out
-      || !spec_src_init (&src, code, pt->carrier_hz, cn0, fs_in, 1.0f, BLOCK))
+      || !spec_src_init (&src, code, pt->carrier_hz, cn0, fs_in, 1.0f, BLOCK,
+                         0u))
     {
       (void)fprintf (stderr,
                      "bench_async_dsss_receiver[spec track %s]: "
@@ -374,6 +388,207 @@ run_spec_track (jm_bench_t *bench, const uint8_t *code, const spec_pt_t *pt)
   return 0;
 }
 
+/* ── The slow pushes (doppler#3972) ───────────────────────────────────────
+ * A caller feeding PUSH_N samples at a time has that much signal's time,
+ * PUSH_N / 11 MSa/s = 372 us, before the next push is due. A push that takes
+ * longer must be ridden over with a buffer, and a row that times whole
+ * dwells averages it away. */
+#define PUSH_N 4096
+#define PUSH_ITERS 10
+/* Dwells of noise timed: every one the receiver decides from its create. */
+#define DWELLS 9
+
+/* Record one kind of slow push as two rows. t[r * events + e] is event e in
+ * round r, and every round replays the same events from the same samples.
+ *   typical: a round is the MEDIAN over its events
+ *   worst:   a round is the SLOWEST of its events
+ * The tools that compare two builds keep a row's fastest round. A row whose
+ * rounds were single events would then report the best event and call it the
+ * worst. Here an interrupt can only slow some of the rounds, and the fastest
+ * one still holds the event that does the most work. */
+static void
+push_rows (jm_bench_t *bench, const char *kind, const char *tag,
+           const double *t, int events)
+{
+  static const char *const stat[2] = { "typical", "worst" };
+  double                   rows[2][PUSH_ITERS];
+  for (int r = 0; r < PUSH_ITERS; r++)
+    {
+      double v[LIVES > DWELLS ? LIVES : DWELLS];
+      memcpy (v, t + (size_t)r * (size_t)events, (size_t)events * sizeof *v);
+      qsort (v, (size_t)events, sizeof *v, jm_dcmp);
+      rows[0][r] = v[events / 2];
+      rows[1][r] = v[events - 1];
+    }
+  for (int k = 0; k < 2; k++)
+    {
+      char name[64];
+      (void)snprintf (name, sizeof name, "push[%s,415.1,%s,%s]", kind, tag,
+                      stat[k]);
+      jm_bench_add_unit (bench, name, rows[k], PUSH_ITERS, 1, JM_BENCH_CALL);
+      const double sec = min_sec (rows[k], PUSH_ITERS);
+      printf ("  %-36s %8.3f ms  %5.1f pushes of signal\n", name, sec * 1e3,
+              sec * DP_CCSDS_415_FS / PUSH_N);
+    }
+}
+
+static int
+push_failed (const char *tag, const char *what)
+{
+  (void)fprintf (stderr, "bench_async_dsss_receiver[push %s]: %s\n", tag,
+                 what);
+  return 1;
+}
+
+/* The push that finds a signal and the push that starts tracking. A life is
+ * one receiver from its create to its first tracking push, on its own scene
+ * (spec_src_init()'s `life`), found and handed over by itself. Its samples
+ * are kept, and each round is a new receiver over the same ones, so a round
+ * must find and start tracking in the same pushes or the row is refused. */
+static int
+run_push_life (jm_bench_t *bench, const uint8_t *code, const spec_pt_t *pt)
+{
+  const double    fs_in = DP_CCSDS_415_FS;
+  const double    cn0   = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB);
+  const size_t    maxp  = (size_t)(SPEC_MAX_LOCK_S * fs_in) / PUSH_N;
+  double          find[PUSH_ITERS * LIVES], start[PUSH_ITERS * LIVES];
+  double          other = 0.0; /* the slowest push of no recorded kind */
+  size_t          kept  = 0;   /* pushes x holds */
+  float _Complex *x     = malloc (maxp * PUSH_N * sizeof *x);
+  float _Complex *out   = malloc ((size_t)PUSH_N * sizeof *out);
+  double         *t     = malloc (maxp * sizeof *t);
+  double         *lo    = malloc (maxp * sizeof *lo);
+  if (!x || !out || !t || !lo)
+    return push_failed (pt->tag, "out of memory");
+  volatile size_t sink = 0;
+  for (unsigned life = 0; life < LIVES; life++)
+    {
+      spec_src_t src;
+      if (!spec_src_init (&src, code, pt->carrier_hz, cn0, fs_in, 1.0f, PUSH_N,
+                          life))
+        return push_failed (pt->tag, "setup failed");
+      size_t found0 = 0, track0 = 0;
+      kept = 0;
+      for (int r = 0; r < PUSH_ITERS; r++)
+        {
+          dp_async_dsss_receiver_state_t *rx = spec_rx (code, pt->carrier_hz);
+          if (!rx)
+            return push_failed (pt->tag, "no receiver");
+          size_t found = maxp, track = maxp;
+          for (size_t p = 0; p < maxp && track == maxp; p++)
+            {
+              float _Complex *xp = x + p * PUSH_N;
+              if (p == kept)
+                {
+                  (void)spec_src_next (&src, xp, PUSH_N);
+                  kept++;
+                }
+              const int      was = dp_async_dsss_receiver_status (rx).state;
+              const uint64_t dw  = rx->acq->search->dwells;
+              const uint64_t t0  = jm_bench_now_ns ();
+              sink += dp_async_dsss_receiver_steps (rx, xp, PUSH_N, out,
+                                                    PUSH_N);
+              const uint64_t t1  = jm_bench_now_ns ();
+              const int      now = dp_async_dsss_receiver_status (rx).state;
+              t[p]               = jm_bench_elapsed_sec (t0, t1);
+              /* A dwell's end is run_push_dwell()'s row, not another kind. */
+              if (rx->acq->search->dwells != dw)
+                lo[p] = 0.0;
+              else if (r == 0 || t[p] < lo[p])
+                lo[p] = t[p];
+              if (was == ASYNC_DSSS_RX_SEARCHING && now != was)
+                found = p;
+              if (now == ASYNC_DSSS_RX_TRACKING)
+                track = p;
+            }
+          const double hz = dp_async_dsss_receiver_get_doppler_hz (rx);
+          dp_async_dsss_receiver_destroy (rx);
+          if (track == maxp || found >= track)
+            return push_failed (pt->tag, "it did not find, refine and then "
+                                         "track, each in its own push");
+          /* The emitter is at -1,000 Hz: anything else is a false alarm. */
+          if (fabs (hz + 1000.0) > 50.0)
+            return push_failed (pt->tag, "it tracks something else");
+          if (r == 0)
+            {
+              found0 = found;
+              track0 = track;
+            }
+          if (found != found0 || track != track0)
+            return push_failed (pt->tag, "a replay took other pushes");
+          find[(size_t)r * LIVES + life]  = t[found];
+          start[(size_t)r * LIVES + life] = t[track];
+        }
+      for (size_t p = 0; p <= track0; p++)
+        if (p != found0 && p != track0 && lo[p] > other)
+          other = lo[p];
+      spec_src_free (&src);
+    }
+  push_rows (bench, "find", pt->tag, find, LIVES);
+  push_rows (bench, "start-track", pt->tag, start, LIVES);
+  printf ("    slowest push of any other kind, %d lives: %.3f ms\n", LIVES,
+          other * 1e3);
+  (void)sink;
+  free (x);
+  free (out);
+  free (t);
+  free (lo);
+  return 0;
+}
+
+/* The push that ends a dwell of noise, which decides it and finds nothing:
+ * the ones that advance the engine's count of decided dwells. */
+static int
+run_push_dwell (jm_bench_t *bench, const uint8_t *code, const spec_pt_t *pt)
+{
+  const double    fs_in = DP_CCSDS_415_FS;
+  const double    cn0   = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB);
+  double          ends[PUSH_ITERS * DWELLS];
+  const size_t    maxp = (size_t)(SPEC_MAX_LOCK_S * fs_in) / PUSH_N;
+  float _Complex *x    = malloc (maxp * PUSH_N * sizeof *x);
+  float _Complex *out  = malloc ((size_t)PUSH_N * sizeof *out);
+  spec_src_t      src;
+  if (!x || !out
+      || !spec_src_init (&src, code, pt->carrier_hz, cn0, fs_in, 0.0f, PUSH_N,
+                         0u))
+    return push_failed (pt->tag, "setup failed");
+  volatile size_t sink = 0;
+  size_t          kept = 0;
+  for (int r = 0; r < PUSH_ITERS; r++)
+    {
+      dp_async_dsss_receiver_state_t *rx = spec_rx (code, pt->carrier_hz);
+      if (!rx)
+        return push_failed (pt->tag, "no receiver");
+      size_t p = 0;
+      for (int d = 0; d < DWELLS && p < maxp; p++)
+        {
+          float _Complex *xp = x + p * PUSH_N;
+          if (p == kept)
+            {
+              (void)spec_src_next (&src, xp, PUSH_N);
+              kept++;
+            }
+          const uint64_t was = rx->acq->search->dwells;
+          const uint64_t t0  = jm_bench_now_ns ();
+          sink += dp_async_dsss_receiver_steps (rx, xp, PUSH_N, out, PUSH_N);
+          const uint64_t t1 = jm_bench_now_ns ();
+          if (rx->acq->search->dwells != was)
+            ends[r * DWELLS + d++] = jm_bench_elapsed_sec (t0, t1);
+        }
+      if (p == maxp || rx->acq->search->dwells != DWELLS)
+        return push_failed (pt->tag, "a push did not end one dwell");
+      if (!searching (rx, (uint64_t)p * PUSH_N, 0, "after the dwells"))
+        return 1;
+      dp_async_dsss_receiver_destroy (rx);
+    }
+  push_rows (bench, "dwell-end", pt->tag, ends, DWELLS);
+  (void)sink;
+  spec_src_free (&src);
+  free (x);
+  free (out);
+  return 0;
+}
+
 int
 main (void)
 {
@@ -391,7 +606,9 @@ main (void)
   dp_gold_destroy (gs);
   for (size_t i = 0; i < sizeof pts / sizeof *pts; i++)
     if (run_spec_search (&_bench, gold, &pts[i]) != 0
-        || run_spec_track (&_bench, gold, &pts[i]) != 0)
+        || run_spec_track (&_bench, gold, &pts[i]) != 0
+        || run_push_life (&_bench, gold, &pts[i]) != 0
+        || run_push_dwell (&_bench, gold, &pts[i]) != 0)
       return 1;
 
   jm_bench_write_json (&_bench, "async_dsss_receiver");

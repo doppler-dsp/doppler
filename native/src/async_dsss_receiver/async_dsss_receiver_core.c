@@ -2816,8 +2816,9 @@ adr_steps (dp_async_dsss_receiver_state_t *state, const float _Complex *x,
          is at M times the residual against the frozen carrier (the seed),
          located by PolynomialPhaseEstimator, in cycles a sum, at fine.k
          sums a code period. The check is the peak's peak-to-mean against
-         the largest of n noise bins at the receiver's pfa. A refusal
-         falls back to CarrierAcquisition's estimate, or the seed. */
+         the largest of n noise bins at the receiver's pfa. Where it does
+         not pass, CarrierAcquisition's estimate is handed over if it is
+         ready; where neither is there, the seed is refused below. */
       state->fine_hz = state->fine_snr_db = NAN;
       if (state->fine_on && state->fine_n >= 4)
         {
@@ -2981,8 +2982,15 @@ adr_steps (dp_async_dsss_receiver_state_t *state, const float _Complex *x,
           handover_chip_phase    = adr_handover_phase (
               state, refined_doppler_hz_est, samples_consumed_refine);
         }
-      if (!dp_async_dsss_receiver_seed_ok (state, handover_chip_phase,
-                                           refined_doppler_hz_est))
+      /* A receiver with the fine hand-over never tracks the bare seed: both
+         estimators looked and neither found a signal, which is how a false
+         detection ends (doppler#3791). Handed over, it held the receiver
+         until its release, or for good with none. Without the fine hand-over
+         the seed still stands in. */
+      const int declined = state->fine_on && ho_src == ASYNC_DSSS_RX_HO_SEED;
+      if (declined
+          || !dp_async_dsss_receiver_seed_ok (state, handover_chip_phase,
+                                              refined_doppler_hz_est))
         {
           /* Refused, as a hit outside the domain is. Not reset(): that
              would zero the refusal count this increments. The tail is the

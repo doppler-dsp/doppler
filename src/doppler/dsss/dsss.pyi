@@ -46,7 +46,7 @@ class ReceiverStatus(tuple[int, float, float, float, float, int, int, int, int, 
     both_down_samples : int
         Input samples both flags have been down without a break (the release clock); in lost it keeps counting -- samples since the flags dropped. With reacquire, the symbol lock flag's clock alone.
     refused_hits : int
-        Searching hits refused as seeds by the seed domain (a Doppler at or past fs/2), since create or reset. The search went on over each one's tail.
+        Hits refused as seeds by the seed domain (a Doppler at or past fs/2), and seeds the refine declined because neither estimator found a signal, since create or reset. The search went on over each one's tail.
     carrier_lock_n_noncoh : int
         The carrier lock's non-coherent count, the updates one decision sums (dp_async_dsss_receiver_get_carrier_lock_n_noncoh()): fixed at create.
     """
@@ -142,8 +142,9 @@ class ReceiverStatus(tuple[int, float, float, float, float, int, int, int, int, 
 
     @property
     def refused_hits(self) -> int:
-        """Searching hits refused as seeds by the seed domain (a Doppler at or
-        past fs/2), since create or reset. The search went on over each one's
+        """Hits refused as seeds by the seed domain (a Doppler at or past
+        fs/2), and seeds the refine declined because neither estimator found a
+        signal, since create or reset. The search went on over each one's
         tail.
         """
 
@@ -196,7 +197,7 @@ class PoolReceiverStatus(tuple[int, float, float, float, float, int, int, int, i
     both_down_samples : int
         Input samples both flags have been down without a break (the release clock); in lost it keeps counting -- samples since the flags dropped. With reacquire, the symbol lock flag's clock alone.
     refused_hits : int
-        Searching hits refused as seeds by the seed domain (a Doppler at or past fs/2), since create or reset. The search went on over each one's tail.
+        Hits refused as seeds by the seed domain (a Doppler at or past fs/2), and seeds the refine declined because neither estimator found a signal, since create or reset. The search went on over each one's tail.
     carrier_lock_n_noncoh : int
         The carrier lock's non-coherent count, the updates one decision sums (dp_async_dsss_receiver_get_carrier_lock_n_noncoh()): fixed at create.
     """
@@ -292,8 +293,9 @@ class PoolReceiverStatus(tuple[int, float, float, float, float, int, int, int, i
 
     @property
     def refused_hits(self) -> int:
-        """Searching hits refused as seeds by the seed domain (a Doppler at or
-        past fs/2), since create or reset. The search went on over each one's
+        """Hits refused as seeds by the seed domain (a Doppler at or past
+        fs/2), and seeds the refine declined because neither estimator found a
+        signal, since create or reset. The search went on over each one's
         tail.
         """
 
@@ -2654,6 +2656,24 @@ class AsyncDsssReceiver:
         hit's lag. The refine chain is rebuilt from the seed and the state
         becomes refining; the unconsumed tail is the caller's to feed.
 
+        Accepted is not tracked: with the fine hand-over on, a seed that
+        neither of the refine's estimators confirms is refused at the refine's
+        decision, counted in status().refused_hits, and the receiver goes back
+        to searching (idle, in a pool), where seed() is accepted again. A false
+        alarm ends that way, and so does a signal that has gone. A real signal
+        can too: the fine hand-over is designed to miss at most 1 -
+        ASYNC_DSSS_RX_FINE_P_HO of them at the design C/N0, and misses more
+        below it. The search restarts at the sample tracking would have started
+        from, and its first dwell at the next block boundary
+        (dp_async_dsss_receiver_get_coherent_bins()); from there it is the
+        search any receiver on that stream runs. What the refine used, and what
+        lies before the boundary, is not searched. A caller that seeds from its
+        own search watches for that state. An estimator's check can pass on
+        noise, the fine estimate's more often than its `pfa` (doppler#3293);
+        such a seed is tracked until the release rule frees the receiver. With
+        `refine` false, or on a receiver with no fine hand-over (`m` other than
+        2), the seed is tracked without being confirmed.
+
         Refused (`DP_ERR_INVALID`, nothing changes) on a receiver that is not
         waiting for one -- refining, tracking or lost -- because "assigned
         once" is a property of the object, not of the caller's bookkeeping;
@@ -3074,8 +3094,8 @@ class AsyncDsssReceiver:
           status().doppler_hz reads that, and ".car.freq" and ".car.nco" are
           the carrier loop's own view of it, in cycles a sample at the input
           rate, so times chip_rate * spc for Hz;
-        - "<prefix>.refused" -- the hits refused as seeds so far
-          (status().refused_hits);
+        - "<prefix>.refused" -- the hits refused as seeds and the seeds the
+          refine declined, so far (status().refused_hits);
         - "<prefix>.ho_src" -- which estimate the live chain was built from, an
           ASYNC_DSSS_RX_HO_* value (0 none since the seed, 1 the seed's, 2 the
           data template's, 3 the fine estimate's);
@@ -3929,6 +3949,24 @@ class Ccsds415Receiver:
         hit's lag. The refine chain is rebuilt from the seed and the state
         becomes refining; the unconsumed tail is the caller's to feed.
 
+        Accepted is not tracked: with the fine hand-over on, a seed that
+        neither of the refine's estimators confirms is refused at the refine's
+        decision, counted in status().refused_hits, and the receiver goes back
+        to searching (idle, in a pool), where seed() is accepted again. A false
+        alarm ends that way, and so does a signal that has gone. A real signal
+        can too: the fine hand-over is designed to miss at most 1 -
+        ASYNC_DSSS_RX_FINE_P_HO of them at the design C/N0, and misses more
+        below it. The search restarts at the sample tracking would have started
+        from, and its first dwell at the next block boundary
+        (dp_async_dsss_receiver_get_coherent_bins()); from there it is the
+        search any receiver on that stream runs. What the refine used, and what
+        lies before the boundary, is not searched. A caller that seeds from its
+        own search watches for that state. An estimator's check can pass on
+        noise, the fine estimate's more often than its `pfa` (doppler#3293);
+        such a seed is tracked until the release rule frees the receiver. With
+        `refine` false, or on a receiver with no fine hand-over (`m` other than
+        2), the seed is tracked without being confirmed.
+
         Refused (`DP_ERR_INVALID`, nothing changes) on a receiver that is not
         waiting for one -- refining, tracking or lost -- because "assigned
         once" is a property of the object, not of the caller's bookkeeping;
@@ -4349,8 +4387,8 @@ class Ccsds415Receiver:
           status().doppler_hz reads that, and ".car.freq" and ".car.nco" are
           the carrier loop's own view of it, in cycles a sample at the input
           rate, so times chip_rate * spc for Hz;
-        - "<prefix>.refused" -- the hits refused as seeds so far
-          (status().refused_hits);
+        - "<prefix>.refused" -- the hits refused as seeds and the seeds the
+          refine declined, so far (status().refused_hits);
         - "<prefix>.ho_src" -- which estimate the live chain was built from, an
           ASYNC_DSSS_RX_HO_* value (0 none since the seed, 1 the seed's, 2 the
           data template's, 3 the fine estimate's);

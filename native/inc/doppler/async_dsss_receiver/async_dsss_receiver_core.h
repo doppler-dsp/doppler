@@ -31,7 +31,10 @@
  *     is ready or gives up; then the live tracking chain is built FRESH,
  *     from the hand-off's chip phase advanced by the clock dilation over the
  *     refine (not wherever the refine-stage `Dll` drifted) and the refined
- *     -- on a give-up, the seed's -- Doppler. It starts at the refine's
+ *     Doppler. Where neither estimator found a signal the seed is refused
+ *     and the receiver searches again (doppler#3791); a receiver with no
+ *     fine hand-over (M other than 2, or a design that has none) tracks
+ *     the seed's own Doppler there. It starts at the refine's
  *     estimate of where it stopped, `ceil(k * period)` samples from the
  *     hand-off (k whole code periods, the fraction carried in its phase),
  *     on the same input sample at any chunking (doppler#2974). The refine
@@ -44,12 +47,12 @@
  *     whole period the ring still holds, the same at any chunking. With
  *     `refine_sequential` that is the ordinary hand-over: an estimator that
  *     fires early leaves its block count short of the fine dwell, so the
- *     start it estimates lies behind the ring. Without it no geometry
- *     measured reaches it (0 of 1,089 noise geometries,
- *     docs/design/async-dsss-receiver-measurements/fallback-454049484/). The
- *     ring is held for the receiver's lifetime -- up to ~38 KiB (Gold-1023
- *     at 2 samples a chip) -- and carried in every blob, a pool member's
- *     included.
+ *     start it estimates lies behind the ring. How often it is reached
+ *     without it is what `validate_async_dsss_receiver_refine
+ *     --fallback-sweep` prints. A seed refused there has its search
+ *     restarted from that same sample. The ring is held for the
+ *     receiver's lifetime -- up to ~38 KiB (Gold-1023 at 2 samples a chip)
+ *     -- and carried in every blob, a pool member's included.
  *   - **tracking**: the pre-despread carrier loop (`carrier_nda_wipeoff`/
  *     `carrier_nda_update`) -> `Dll` -> `RateConverter` -> `MpskReceiver`.
  *     The carrier loop is carrier_nda at M = 2. It updates once a code
@@ -446,7 +449,9 @@ extern "C"
    *                         Hz/s, >= 0 (its doppler_rate).
    * @param eps_chip         The design code error, chips, in [0, 1).
    * @param block_s          One refine block, seconds.
-   * @param pfa              The check's false-alarm rate, in (0, 1).
+   * @param pfa              The false-alarm rate the check's threshold is
+   *                         set for, in (0, 1). On noise the check passes
+   *                         more often than this (doppler#3293).
    * @param p_ho             The hand-over's probability, in (0, 1).
    * @param max_blocks       The longest dwell to consider.
    * @param out              Receives the design.
@@ -580,9 +585,11 @@ extern "C"
 /** @brief Where the last hand-over's Doppler came from (".ho_src" and
  *  dp_async_dsss_receiver_get_handover_source()): none since the last
  *  seed (searching or refining), the seed's own (with refine false, where
- *  the seed is the hand-over; or the refine gave up, or its estimates
- *  failed the hand-over's checks), CarrierAcquisition's (§4.7), or the
- *  fine estimate's. */
+ *  the seed is the hand-over; or, on a receiver with no fine hand-over,
+ *  the refine found no estimate of its own, or its estimates failed the
+ *  hand-over's checks), CarrierAcquisition's (§4.7),
+ *  or the fine estimate's. A receiver with the fine hand-over refuses a
+ *  seed neither estimator confirms, and then reads none. */
 #define ASYNC_DSSS_RX_HO_NONE 0
 /** @brief The hand-over took the seed's own Doppler. */
 #define ASYNC_DSSS_RX_HO_SEED 1
@@ -881,8 +888,9 @@ typedef enum
     uint64_t pick_at[ASYNC_DSSS_RX_MAX_PEAKS]; /**< its phase's sample,
                               samples_in at the end of that call:
                               take_picks() carries the phase from there. */
-    uint64_t refused_hits;         /**< Searching hits the seed domain refused
-                                        as seeds, since create or reset. In
+    uint64_t refused_hits;         /**< Hits refused as seeds, and seeds
+                                        the refine declined, since create
+                                        or reset. In
                                         the blob with state_samples, so a
                                         resumed receiver's status matches an
                                         unbroken run's.                  */
@@ -1376,8 +1384,8 @@ typedef enum
    *   status().doppler_hz reads that, and ".car.freq" and ".car.nco" are
    *   the carrier loop's own view of it, in cycles a sample at the input
    *   rate, so times chip_rate * spc for Hz;
-   * - "<prefix>.refused" -- the hits refused as seeds so far
-   *   (status().refused_hits);
+   * - "<prefix>.refused" -- the hits refused as seeds and the seeds the
+   *   refine declined, so far (status().refused_hits);
    * - "<prefix>.ho_src" -- which estimate the live chain was built from,
    *   an ASYNC_DSSS_RX_HO_* value (0 none since the seed, 1 the seed's,
    *   2 the data template's, 3 the fine estimate's);
@@ -1751,6 +1759,24 @@ typedef enum
    * lag. The refine chain is rebuilt from the seed and the state becomes
    * refining; the unconsumed tail is the caller's to feed.
    *
+   * Accepted is not tracked: with the fine hand-over on, a seed that
+   * neither of the refine's estimators confirms is refused at the refine's
+   * decision, counted in status().refused_hits, and the receiver goes back
+   * to searching (idle, in a pool), where seed() is accepted again. A
+   * false alarm ends that way, and so does a signal that has gone. A real
+   * signal can too: the fine hand-over is designed to miss at most
+   * 1 - ASYNC_DSSS_RX_FINE_P_HO of them at the design C/N0, and misses more
+   * below it. The search restarts at the sample tracking would have
+   * started from, and its first dwell at the next block boundary
+   * (dp_async_dsss_receiver_get_coherent_bins()); from there it is the
+   * search any receiver on that stream runs. What the refine used, and
+   * what lies before the boundary, is not searched. A caller that seeds
+   * from its own search watches for that state. An estimator's check can pass on noise, the fine
+   * estimate's more often than its `pfa` (doppler#3293); such a seed is
+   * tracked until the release rule frees the receiver. With `refine`
+   * false, or on a receiver with no fine hand-over (`m` other than 2), the
+   * seed is tracked without being confirmed.
+   *
    * Refused (`DP_ERR_INVALID`, nothing changes) on a receiver that is not
    * waiting for one -- refining, tracking or lost -- because "assigned once"
    * is a property of the object, not of the caller's bookkeeping; `reset()`
@@ -1816,7 +1842,8 @@ typedef enum
    * seed in range whose residual carries it to or past fs/2 is refused at
    * the hand-over, counted in refused_hits, and the receiver searches
    * again (idle, in a pool, for the pool's search to re-seed) rather than
-   * track a Doppler it cannot report. It reads only the
+   * track a Doppler it cannot report. A seed inside the domain can still be
+   * declined by the refine (dp_async_dsss_receiver_seed()). It reads only the
    * receiver's fixed config (code length, chip rate, spc), so any receiver
    * built from the same config gives the same answer.
    *
@@ -1898,10 +1925,12 @@ typedef enum
                                      since the flags dropped. With
                                      reacquire, the symbol lock flag's
                                      clock alone.                         */
-    uint64_t refused_hits;      /**< Searching hits refused as seeds by the
-                                     seed domain (a Doppler at or past fs/2),
-                                     since create or reset. The search went on
-                                     over each one's tail.                */
+    uint64_t refused_hits;      /**< Hits refused as seeds by the seed domain
+                                     (a Doppler at or past fs/2), and seeds
+                                     the refine declined because neither
+                                     estimator found a signal, since create
+                                     or reset. The search went on over each
+                                     one's tail.                          */
     uint64_t carrier_lock_n_noncoh; /**< The carrier lock's non-coherent
                                      count, the updates one decision sums
                                      (dp_async_dsss_receiver_get_carrier_lock_n_noncoh()):

@@ -368,7 +368,7 @@ uint64_t async_dsss_receiver_status_t::refused_hits;
 
 
 
-Searching hits refused as seeds by the seed domain (a Doppler at or past fs/2), since create or reset. The search went on over each one's tail. 
+Hits refused as seeds by the seed domain (a Doppler at or past fs/2), and seeds the refine declined because neither estimator found a signal, since create or reset. The search went on over each one's tail. 
  
 
 

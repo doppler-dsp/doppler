@@ -1190,8 +1190,8 @@ _test_lost_is_released (void)
   return 0;
 }
 
-/* A search false alarm 1.5 chips from a holder is released by its loss
-   release, by design (#3401). The search's noise crosses its gate at its
+/* A search false alarm 1.5 chips from a holder is declined by its own
+   refine (#3401, doppler#3791). The search's noise crosses its gate at its
    own Pfa (1e-3 a dwell), and a crossing can land anywhere, 1.5 chips from
    a holder included. Two receivers on one emitter's stream (Gold-1023 at
    the design point, 0 Hz, 50 dB-Hz): receiver 0 seeded on the emitter's
@@ -1199,16 +1199,14 @@ _test_lost_is_released (void)
    sat. Then, at every control step:
    - the pool's key (dp_correlator_same_code_phase()) does not count the
      seed as the emitter's holder: the duplicate pass never resets it;
-   - the seed never gets code lock: a chip's correlation is zero past one
-     chip, so its code loop has nothing to pull it in with;
-   - its loss release frees it: released_lost counts one, and it is idle
-     the step it is released, while receiver 0 still holds the emitter
-     with code lock.
+   - its refine declines it: a chip's correlation is zero past one chip, so
+     neither estimator has a signal. One refused hit, no release, and it is
+     idle that step. Receiver 0 goes on to hold the emitter with code lock.
    Sabotage: widen DP_CORRELATOR_SAME_PHASE_CHIPS to 1.5 -> the key counts
-   the seed as a second holder, the duplicate pass resets it, and the loss
-   release never fires. */
+   the seed as a second holder, the duplicate pass resets it before the
+   refine decides, red on both counts. */
 static int
-_test_false_alarm_seed_is_released_lost (void)
+_test_false_alarm_seed_is_declined (void)
 {
   uint8_t code[1023];
   dp_dsss_gold_1023 (code);
@@ -1226,31 +1224,83 @@ _test_false_alarm_seed_is_released_lost (void)
   DP_REQUIRE (dp_async_dsss_receiver_seed (p->rx[0], 0.0, 0.0, 50.0) == DP_OK);
   DP_REQUIRE (dp_async_dsss_receiver_seed (p->rx[1], seed_phase, 0.0, 50.0)
               == DP_OK);
-  int    seed_locked = 0, released = 0, idle_at_release = 0;
-  int    holder_kept = 0;
-  size_t pos         = 0;
-  for (; pos < n && !released; pos += POOL_GROUP)
+  int    declined = 0, idle_then = 0;
+  size_t pos = 0;
+  for (; pos < n && !declined; pos += POOL_GROUP)
     {
       (void)dp_async_dsss_pool_push (
           p, x + pos, n - pos < POOL_GROUP ? n - pos : POOL_GROUP);
       const async_dsss_receiver_status_t s1 = dp_async_dsss_pool_status (p, 1);
-      seed_locked |= s1.code_locked;
-      released = p->released_lost > 0;
-      if (released)
-        {
-          const async_dsss_receiver_status_t s0
-              = dp_async_dsss_pool_status (p, 0);
-          idle_at_release = s1.state == ASYNC_DSSS_RX_IDLE;
-          holder_kept = s0.state == ASYNC_DSSS_RX_TRACKING && s0.code_locked;
-        }
+      declined                              = s1.refused_hits > 0;
+      idle_then = declined && s1.state == ASYNC_DSSS_RX_IDLE;
     }
+  /* The holder was still refining beside it: the rest of the stream is the
+     time it has to lock. */
+  for (; pos < n; pos += POOL_GROUP)
+    (void)dp_async_dsss_pool_push (
+        p, x + pos, n - pos < POOL_GROUP ? n - pos : POOL_GROUP);
+  const async_dsss_receiver_status_t s0 = dp_async_dsss_pool_status (p, 0);
+  const int holder_kept = s0.state == ASYNC_DSSS_RX_TRACKING && s0.code_locked;
   DP_CHECK_MSG (p->released_duplicate == 0,
                 "the duplicate pass never counts the seed as the holder");
-  DP_CHECK_MSG (!seed_locked, "the seed never gets code lock");
-  DP_CHECK_MSG (released, "the seed's loss release frees it");
-  DP_CHECK (p->released_lost == 1);
-  DP_CHECK_MSG (idle_at_release, "the released seed is idle");
+  DP_CHECK_MSG (declined, "the refine declines the seed");
+  DP_CHECK (p->released_lost == 0);
+  DP_CHECK_MSG (idle_then, "the declined seed is idle");
   DP_CHECK_MSG (holder_kept, "the holder keeps the emitter with code lock");
+  dp_async_dsss_pool_destroy (p);
+  free (x);
+  free (data);
+  return 0;
+}
+
+/* A declined seed frees its receiver by itself, and is not handed straight
+   back (doppler#3791). Two receivers with the release rule OFF, so nothing
+   else could free one; receiver 0 is seeded falsely on noise, then an
+   emitter comes on the air.
+   - The refine declines the seed inside the noise: receiver 0 is idle, one
+     refused hit counted, no release counted, and the control step of the
+     same group gives it nothing back (the search excluded its phase through
+     that group).
+   - The pool then finds the emitter, once: one holder, with code lock.
+   Sabotage: the bare seed handed over, as it was -> receiver 0 tracks noise,
+   red at the first check. */
+static int
+_test_declined_seed_is_idle_again (void)
+{
+  uint8_t code[1023];
+  dp_dsss_gold_1023 (code);
+  const size_t    pre = 300 * POOL_GROUP;
+  float _Complex *x;
+  size_t          n;
+  double         *data;
+  dp_dsss_capture (code, 1023, POOL_SPC, POOL_FS, POOL_FS / POOL_RS, 0.0, 50.0,
+                   600, pre, 21, &x, &n, &data);
+  dp_async_dsss_pool_state_t *p = _pool (code, 2, 0.0, 1);
+  DP_REQUIRE (p != NULL && p->rx[0]->fine_on);
+  DP_REQUIRE (dp_async_dsss_receiver_seed (p->rx[0], 512.0, 0.0, 50.0)
+              == DP_OK);
+  size_t pos = 0;
+  for (; pos < pre
+         && dp_async_dsss_pool_status (p, 0).state == ASYNC_DSSS_RX_REFINING;
+       pos += POOL_GROUP)
+    (void)dp_async_dsss_pool_push (p, x + pos, POOL_GROUP);
+  DP_REQUIRE_MSG (pos < pre, "the refine decided on noise alone");
+  const async_dsss_receiver_status_t s0 = dp_async_dsss_pool_status (p, 0);
+  DP_CHECK_MSG (s0.state == ASYNC_DSSS_RX_IDLE, "the declined seed is idle");
+  DP_CHECK (s0.refused_hits == 1);
+  DP_CHECK (p->released_lost == 0 && p->released_duplicate == 0
+            && p->released_ghost == 0);
+  for (; pos + POOL_GROUP <= n; pos += POOL_GROUP)
+    (void)dp_async_dsss_pool_push (p, x + pos, POOL_GROUP);
+  size_t holders = 0, locked = 0;
+  for (size_t i = 0; i < 2; i++)
+    {
+      const async_dsss_receiver_status_t st = dp_async_dsss_pool_status (p, i);
+      holders += st.state == ASYNC_DSSS_RX_TRACKING;
+      locked += st.state == ASYNC_DSSS_RX_TRACKING && st.code_locked;
+    }
+  DP_CHECK_MSG (holders == 1 && locked == 1,
+                "the emitter that came later is found and held, once");
   dp_async_dsss_pool_destroy (p);
   free (x);
   free (data);
@@ -3019,7 +3069,8 @@ main (int argc, char **argv)
   DP_CHECK (_test_reset_clears_the_carry () == 0);
   DP_CHECK (_test_telemetry_one_producer () == 0);
   DP_CHECK (_test_lost_is_released () == 0);
-  DP_CHECK (_test_false_alarm_seed_is_released_lost () == 0);
+  DP_CHECK (_test_false_alarm_seed_is_declined () == 0);
+  DP_CHECK (_test_declined_seed_is_idle_again () == 0);
   DP_CHECK (_test_release_latency () == 0);
   DP_CHECK (_test_search_restarts_and_names_survive () == 0);
   DP_CHECK (_test_reacquire_releases_itself () == 0);

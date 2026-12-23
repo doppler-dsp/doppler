@@ -86,7 +86,10 @@
  *    - **seeds the idle receivers.** The search's picks of the period just
  *      fed, strongest first, go to the idle receivers in index order
  *      (dp_async_dsss_receiver_seed()), each with its code phase at the
- *      receivers' next sample.
+ *      receivers' next sample. A receiver whose refine declines its seed
+ *      is idle again by itself. That seed's phase was excluded from the
+ *      search until then, so it comes back only if a later dwell finds
+ *      it.
  *    - **sets the search's levers.** Every holder's code phase, the ones
  *      just seeded included, becomes the search's exclusions
  *      (dp_async_dsss_receiver_set_exclusions()), so it never names a

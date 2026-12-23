@@ -124,16 +124,19 @@ change promises nothing new, say so:
 Spine-same: Certify <object>: no new claim, <why>
 ```
 
-That one line answers the missing pages too. A page that exists and was left
-alone keeps its own line.
+The reason has to start with `no new claim`. A line that names the command run
+for a code change says nothing about the header, so it does not answer; it may
+stand beside one that does. That one line answers the missing pages too. A page
+that exists and was left alone keeps its own line.
 
 A claim that is new has no such line. It brings a C test seen to fail and a
 limit in the report. Until that evidence is ready, leave the sentence out of
-the header: a `Spine-skip` does not answer a row asked for a claim. The gate drops what structure alone can tell is no claim
-(examples, `@see` and issue links, comments that say a field or a `static`
-function is internal) and does not read English, so it cannot tell a new claim
-from a reworded one: the reviewer judges the sentence. A promise made only in
-an example is not seen.
+the header: a `Spine-skip` does not answer a row asked for a claim. The gate
+drops what structure alone can tell is no claim (examples, `@see` paragraphs,
+issue links, comments that say a field or a `static` function is internal) and
+does not read English, so it cannot tell a new claim from a reworded one: the
+reviewer judges the sentence. A promise made only in an example, or straight
+under an `@see`, is not seen.
 
 Explore characterizes: sweeps, trials and timings say how the object behaves.
 Certify validates: a changed claim needs a C test seen to fail and a limit in

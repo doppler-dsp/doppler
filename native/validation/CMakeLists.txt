@@ -91,6 +91,16 @@ dp_gnu_compile_options(validate_carrier_mpsk_jitter PRIVATE -O3 -funroll-loops)
 add_test(NAME validate_carrier_mpsk_jitter
          COMMAND validate_carrier_mpsk_jitter --check)
 
+add_executable(validate_lo_mix_down
+               ${CMAKE_CURRENT_SOURCE_DIR}/lo_mix_down.c)
+target_include_directories(validate_lo_mix_down
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/tests)
+target_link_libraries(validate_lo_mix_down PRIVATE doppler_lib_static ${DP_MATH_LIBRARY})
+dp_gnu_compile_options(validate_lo_mix_down PRIVATE -O3)
+add_test(NAME validate_lo_mix_down
+         COMMAND validate_lo_mix_down --check)
+
 add_executable(validate_carrier_nda_scurve
                ${CMAKE_CURRENT_SOURCE_DIR}/carrier_nda_scurve.c)
 target_include_directories(validate_carrier_nda_scurve

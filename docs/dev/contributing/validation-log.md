@@ -89,7 +89,7 @@ listed the moment its folder exists. There is no list here to update.
 | [M-PSK constellation](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/mpsk/tests/validation/mpsk/results.md)               | `mpsk`        | 24/24  | 5        | 1 — F3                     |
 | [Ofdm](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/ofdm/tests/validation/ofdm/results.md)                              | `ofdm`        | 3/3    | 4        | none                       |
 | [resamp](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/resample/tests/validation/resamp/results.md)                      | `resample`    | 15/15  | 9        | none                       |
-| [LO](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/source/tests/validation/lo/results.md)                                | `source`      | 26/26  | 9        | none                       |
+| [LO](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/source/tests/validation/lo/results.md)                                | `source`      | 29/29  | 9        | none                       |
 | [NCO](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/source/tests/validation/nco/results.md)                              | `source`      | 18/18  | 9        | none                       |
 | [PSD](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/spectral/tests/validation/psd/results.md)                            | `spectral`    | 30/30  | 16       | 3 — F11, F12, F14          |
 | [The Spectrogram](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/spectral/tests/validation/spectrogram/results.md)        | `spectral`    | 36/36  | 12       | none                       |

@@ -391,6 +391,179 @@ LOObj_steps_ctrl (LOObject *self, PyObject *args, PyObject *kwds)
 }
 
 static PyObject *
+LOObj_mix_down_max_out (LOObject *self, PyObject *Py_UNUSED (ignored))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyLong_FromSize_t (dp_lo_mix_down_max_out (self->handle));
+}
+
+static PyObject *
+LOObj_mix_down (LOObject *self, PyObject *args, PyObject *kwds)
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  static char *_kwlist[] = { "x", "ctrl", "out", NULL };
+  PyObject    *x_obj     = NULL;
+  double       ctrl      = 0.0;
+  PyObject    *out_obj   = NULL;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "O|dO", _kwlist, &x_obj, &ctrl,
+                                    &out_obj))
+    return NULL;
+  PyArrayObject *x_arr
+      = jm_array_arg (x_obj, NPY_COMPLEX64, NPY_ARRAY_C_CONTIGUOUS, "x");
+  if (!x_arr)
+    {
+      return NULL;
+    }
+  const float _Complex *x     = (const float _Complex *)PyArray_DATA (x_arr);
+  size_t                x_len = (size_t)PyArray_SIZE (x_arr);
+  if (out_obj && out_obj != Py_None)
+    {
+      /* Require the exact dtype AND C-contiguity — either mismatch makes
+       * the marshal write into a temp copy, not the caller's buffer. */
+      if (!PyArray_Check (out_obj)
+          || PyArray_TYPE ((PyArrayObject *)out_obj) != NPY_COMPLEX64
+          || !PyArray_IS_C_CONTIGUOUS ((PyArrayObject *)out_obj)
+          || !PyArray_ISWRITEABLE ((PyArrayObject *)out_obj))
+        {
+          PyErr_SetString (PyExc_TypeError,
+                           "out must be a writable, C-contiguous"
+                           " ndarray of the output dtype");
+          Py_DECREF (x_arr);
+          return NULL;
+        }
+      PyArrayObject *out_arr
+          = jm_array_arg (out_obj, NPY_COMPLEX64,
+                          NPY_ARRAY_C_CONTIGUOUS | NPY_ARRAY_WRITEABLE, "out");
+      if (!out_arr)
+        {
+          Py_DECREF (x_arr);
+          return NULL;
+        }
+      size_t _cap = (size_t)PyArray_SIZE (out_arr);
+      if (!self->handle)
+        {
+          Py_DECREF (out_arr);
+          Py_DECREF (x_arr);
+          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          return NULL;
+        }
+      size_t _omax    = dp_lo_mix_down_max_out (self->handle);
+      size_t _min_cap = _omax > (size_t)PyArray_SIZE (x_arr)
+                            ? _omax
+                            : ((size_t)PyArray_SIZE (x_arr));
+      if (_cap < _min_cap)
+        {
+          PyErr_Format (PyExc_ValueError, "out has %zu elements, need >= %zu",
+                        _cap, _min_cap);
+          Py_DECREF (out_arr);
+          Py_DECREF (x_arr);
+          return NULL;
+        }
+      if (!self->handle)
+        {
+          Py_DECREF (out_arr);
+          Py_DECREF (x_arr);
+          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          return NULL;
+        }
+      size_t n_out
+          = dp_lo_mix_down (self->handle, x, x_len, ctrl,
+                            (float _Complex *)PyArray_DATA (out_arr), _cap);
+      Py_DECREF (x_arr);
+      if ((size_t)(n_out) > (size_t)(_cap))
+        {
+          Py_DECREF (out_arr);
+          PyErr_Format (PyExc_RuntimeError,
+                        "LO.mix_down: wrote %zu elements into a buffer of %zu",
+                        (size_t)(n_out), (size_t)(_cap));
+          return NULL;
+        }
+      npy_intp  _odim  = (npy_intp)n_out;
+      PyObject *_oview = PyArray_SimpleNewFromData (1, &_odim, NPY_COMPLEX64,
+                                                    PyArray_DATA (out_arr));
+      if (!_oview)
+        {
+          Py_DECREF (out_arr);
+          return NULL;
+        }
+      if (PyArray_SetBaseObject ((PyArrayObject *)_oview, (PyObject *)out_arr)
+          < 0)
+        {
+          Py_DECREF (out_arr);
+          Py_DECREF (_oview);
+          return NULL;
+        }
+      return _oview;
+    }
+  if (!self->handle)
+    {
+      Py_DECREF (x_arr);
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  size_t _need = (size_t)PyArray_SIZE (x_arr);
+  size_t _cap  = dp_lo_mix_down_max_out (self->handle);
+  if (!_cap || _cap < _need)
+    _cap = _need;
+  size_t _adim_need = (size_t)(_cap);
+  if (_adim_need > (size_t)NPY_MAX_INTP)
+    {
+      Py_DECREF (x_arr);
+      PyErr_Format (PyExc_OverflowError,
+                    "LO.mix_down: output of %zu elements is too large",
+                    _adim_need);
+      return NULL;
+    }
+  npy_intp  _adim = (npy_intp)_adim_need;
+  PyObject *arr0  = PyArray_SimpleNew (1, &_adim, NPY_COMPLEX64);
+  if (!arr0)
+    {
+      Py_DECREF (x_arr);
+      return NULL;
+    }
+  float _Complex *_d0 = (float _Complex *)PyArray_DATA ((PyArrayObject *)arr0);
+  if (!self->handle)
+    {
+      Py_DECREF (arr0);
+      Py_DECREF (x_arr);
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  size_t n_out = dp_lo_mix_down (self->handle, x, x_len, ctrl, _d0, _cap);
+  Py_DECREF (x_arr);
+  if ((size_t)(n_out) > (size_t)(_cap))
+    {
+      Py_DECREF (arr0);
+      PyErr_Format (PyExc_RuntimeError,
+                    "LO.mix_down: wrote %zu elements into a buffer of %zu",
+                    (size_t)(n_out), (size_t)(_cap));
+      return NULL;
+    }
+  if ((size_t)n_out == _cap)
+    {
+      return arr0;
+    }
+  npy_intp     _odim = (npy_intp)n_out;
+  PyArray_Dims _rs0  = { &_odim, 1 };
+  PyObject *v0 = PyArray_Resize ((PyArrayObject *)arr0, &_rs0, 0, NPY_CORDER);
+  if (!v0)
+    {
+      Py_DECREF (arr0);
+      return NULL;
+    }
+  Py_DECREF (v0);
+  return arr0;
+}
+
+static PyObject *
 LOObj_state_bytes (LOObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
@@ -679,6 +852,54 @@ static PyMethodDef LOObj_methods[] = {
     "steps_ctrl_max_out() -> int\n"
     "\n"
     "Output buffer size the binding pre-allocates for dp_lo_steps_ctrl();\n"
+    "as dp_lo_steps_max_out().\n"
+    "\n"
+    "Returns\n"
+    "-------\n"
+    "int\n"
+    "    Always 65536.\n" },
+  { "mix_down", (PyCFunction)(void *)LOObj_mix_down,
+    METH_VARARGS | METH_KEYWORDS,
+    "mix_down(x, ctrl, out) -> ndarray\n"
+    "\n"
+    "Mix a block down: multiply it by the conjugate of the LO, at one\n"
+    "frequency control for the whole block. The block form of multiplying\n"
+    "each sample by the conjugate of the phasor steps() gives, for a carrier\n"
+    "wipe-off or a loop that steers once a block. The LO ends on the same\n"
+    "phase word as one that stepped sample by sample, so the two can be\n"
+    "mixed freely. Each output is within one step of the phase table, 2 pi /\n"
+    "65536 of the sample's magnitude, of the exact product: the phase error\n"
+    "of the per-sample form, so this one is no less accurate. The two forms\n"
+    "are not bit-identical, and where a stream is split into calls moves the\n"
+    "last bits of this one.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "x : npt.NDArray[np.complex64]\n"
+    "    Input samples. May be NULL when x_len is 0.\n"
+    "ctrl : float, default 0.0\n"
+    "    Frequency control, cycles per sample, added to the LO's own\n"
+    "    frequency for every sample of the block and not kept; 0.0 for none.\n"
+    "out : npt.NDArray[np.complex64] | None\n"
+    "    Output. Must not overlap x.\n"
+    "\n"
+    "Returns\n"
+    "-------\n"
+    "NDArray[np.complex64]\n"
+    "    Samples written, the smaller of x_len and max_out.\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> import numpy as np\n"
+    ">>> from doppler.source import LO\n"
+    ">>> x = LO(0.25).steps(1000)       # a tone at 0.25 cycles a sample\n"
+    ">>> y = LO(0.25).mix_down(x)       # brought to zero frequency\n"
+    ">>> bool(np.allclose(y, 1.0, atol=1e-4))\n"
+    "True\n" },
+  { "mix_down_max_out", (PyCFunction)LOObj_mix_down_max_out, METH_NOARGS,
+    "mix_down_max_out() -> int\n"
+    "\n"
+    "Output buffer size the binding pre-allocates for dp_lo_mix_down();\n"
     "as dp_lo_steps_max_out().\n"
     "\n"
     "Returns\n"

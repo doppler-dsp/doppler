@@ -113,6 +113,12 @@ extern "C"
   size_t dp_lo_steps_ctrl (dp_lo_state_t *state, const double *ctrl, size_t ctrl_len,
                         float _Complex *out, size_t max_out);
 
+  size_t dp_lo_mix_down_max_out (dp_lo_state_t *state);
+
+  size_t dp_lo_mix_down (dp_lo_state_t *state, const float _Complex *x,
+                         size_t x_len, double ctrl, float _Complex *out,
+                         size_t max_out);
+
 #ifdef __cplusplus
 }
 #endif

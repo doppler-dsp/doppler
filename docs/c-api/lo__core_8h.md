@@ -72,6 +72,8 @@ _Local oscillator: NCO + 2^16 sin/cos LUT → CF32 phasors._ [More...](#detailed
 |  uint32\_t | [**dp\_lo\_get\_phase\_inc**](#function-dp_lo_get_phase_inc) (const [**dp\_lo\_state\_t**](structdp__lo__state__t.md) \* state) <br>_Per-sample phase increment (read-only). Derived from norm\_freq as floor(frac(norm\_freq) × 2^32). A freq of 0.25 gives phase\_inc = 1073741824 (0x40000000)._  |
 |  void | [**dp\_lo\_get\_state**](#function-dp_lo_get_state) (const [**dp\_lo\_state\_t**](structdp__lo__state__t.md) \* state, void \* blob) <br>_Serialize_ `state's` _mutable state (the phase) into_`blob` _._ |
 |  void | [**dp\_lo\_init**](#function-dp_lo_init) ([**dp\_lo\_state\_t**](structdp__lo__state__t.md) \* state, double norm\_freq) <br>_Initialise an LO in place (no allocation)._  |
+|  size\_t | [**dp\_lo\_mix\_down**](#function-dp_lo_mix_down) ([**dp\_lo\_state\_t**](structdp__lo__state__t.md) \* state, const float \_Complex \* x, size\_t x\_len, double ctrl, float \_Complex \* out, size\_t max\_out) <br>_Mix a block down: multiply it by the conjugate of the LO, at one frequency control for the whole block. The block form of multiplying each sample by the conjugate of the phasor steps() gives, for a carrier wipe-off or a loop that steers once a block. The LO ends on the same phase word as one that stepped sample by sample, so the two can be mixed freely. Each output is within one step of the phase table, 2 pi / 65536 of the sample's magnitude, of the exact product: the phase error of the per-sample form, so this one is no less accurate. The two forms are not bit-identical, and where a stream is split into calls moves the last bits of this one._  |
+|  size\_t | [**dp\_lo\_mix\_down\_max\_out**](#function-dp_lo_mix_down_max_out) ([**dp\_lo\_state\_t**](structdp__lo__state__t.md) \* state) <br>_Output buffer size the binding pre-allocates for_ [_**dp\_lo\_mix\_down()**_](lo__core_8h.md#function-dp_lo_mix_down) _; as_[_**dp\_lo\_steps\_max\_out()**_](lo__core_8h.md#function-dp_lo_steps_max_out) _._ |
 |  void | [**dp\_lo\_reset**](#function-dp_lo_reset) ([**dp\_lo\_state\_t**](structdp__lo__state__t.md) \* state) <br>_Zero the phase accumulator. Sets phase to 0 so the next dp\_lo\_steps call starts at angle 0 (1+0j). norm\_freq and phase\_inc are unchanged._  |
 |  void | [**dp\_lo\_set\_norm\_freq**](#function-dp_lo_set_norm_freq) ([**dp\_lo\_state\_t**](structdp__lo__state__t.md) \* state, double norm\_freq) <br>_Set the normalised frequency; phase is kept (see_ [_**dp\_lo\_get\_norm\_freq()**_](lo__core_8h.md#function-dp_lo_get_norm_freq) _)._ |
 |  void | [**dp\_lo\_set\_phase**](#function-dp_lo_set_phase) ([**dp\_lo\_state\_t**](structdp__lo__state__t.md) \* state, uint32\_t phase) <br>_Overwrite the phase accumulator (see_ [_**dp\_lo\_get\_phase()**_](lo__core_8h.md#function-dp_lo_get_phase) _)._ |
@@ -456,6 +458,93 @@ The by-value counterpart to [**dp\_lo\_create()**](lo__core_8h.md#function-dp_lo
 1073741824
 ```
  
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_lo\_mix\_down 
+
+_Mix a block down: multiply it by the conjugate of the LO, at one frequency control for the whole block. The block form of multiplying each sample by the conjugate of the phasor steps() gives, for a carrier wipe-off or a loop that steers once a block. The LO ends on the same phase word as one that stepped sample by sample, so the two can be mixed freely. Each output is within one step of the phase table, 2 pi / 65536 of the sample's magnitude, of the exact product: the phase error of the per-sample form, so this one is no less accurate. The two forms are not bit-identical, and where a stream is split into calls moves the last bits of this one._ 
+```C++
+size_t dp_lo_mix_down (
+    dp_lo_state_t * state,
+    const float _Complex * x,
+    size_t x_len,
+    double ctrl,
+    float _Complex * out,
+    size_t max_out
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `state` LO state. Must be non-NULL. 
+* `x` Input samples. May be NULL when `x_len` is 0. 
+* `x_len` Samples in `x`. 
+* `ctrl` Frequency control, cycles per sample, added to the LO's own frequency for every sample of the block and not kept; 0.0 for none. 
+* `out` Output. Must not overlap `x`. 
+* `max_out` Capacity of `out` in samples: no more than this many samples are mixed, and the phase advances by as many. 
+
+
+
+**Returns:**
+
+Samples written, the smaller of `x_len` and `max_out`. 
+```C++
+>>> import numpy as np
+>>> from doppler.source import LO
+>>> x = LO(0.25).steps(1000)       # a tone at 0.25 cycles a sample
+>>> y = LO(0.25).mix_down(x)       # brought to zero frequency
+>>> bool(np.allclose(y, 1.0, atol=1e-4))
+True
+```
+ 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_lo\_mix\_down\_max\_out 
+
+_Output buffer size the binding pre-allocates for_ [_**dp\_lo\_mix\_down()**_](lo__core_8h.md#function-dp_lo_mix_down) _; as_[_**dp\_lo\_steps\_max\_out()**_](lo__core_8h.md#function-dp_lo_steps_max_out) _._
+```C++
+size_t dp_lo_mix_down_max_out (
+    dp_lo_state_t * state
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `state` Unused. 
+
+
+
+**Returns:**
+
+Always 65536. 
+
 
 
 

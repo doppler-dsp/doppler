@@ -589,7 +589,7 @@ adr_build_refine_chain (
 {
   /* Frozen carrier: costas_update() is never called on this instance --
    * the direct C equivalent of Python's freeze_carrier=True. bn/tsamps
-   * below are inert placeholders; only costas_wipeoff()'s phase accumulator
+   * below are inert placeholders; only its NCO, which dp_lo_mix_down() runs,
    * is ever touched. bn_fll = 0: no FLL anywhere in this object (see the
    * ASYNC_DSSS_RX_BN_CARRIER comment). */
   double front_end_rate = s->chip_rate * (double)s->spc;
@@ -814,7 +814,7 @@ adr_build_track_chain (dp_async_dsss_receiver_state_t *s, double chip_phase,
    * estimate. Pure PLL, no FLL (bn_fll = 0 below). */
   double front_end_rate = s->chip_rate * (double)s->spc;
   /* carrier_nda at M = 2 through its composition API: the receiver wipes
-     each sample (carrier_nda_wipeoff) and hands it the Dll's window sum
+     each period (dp_lo_mix_down) and hands it the Dll's window sum
      once a period (carrier_nda_update), so its update period is the
      period's samples, and its arm (sps 8, n 1) is never stepped. The unit
      denominator divides the error by the window sum's signal power,
@@ -1275,8 +1275,8 @@ static void
 adr_refine_period (dp_async_dsss_receiver_state_t *s,
                    const float _Complex           *period)
 {
-  for (size_t i = 0; i < s->tsamps; i++)
-    s->car_wiped_buf[i] = costas_wipeoff (&s->car_frozen, period[i]);
+  dp_lo_mix_down (&s->car_frozen.nco, period, s->tsamps, 0.0, s->car_wiped_buf,
+                  s->tsamps);
 
   size_t n_dll = dp_dll_steps (s->refine_dll, s->car_wiped_buf, s->tsamps,
                                s->refine_dll_out_buf, s->refine_dll_out_cap);
@@ -1512,8 +1512,10 @@ adr_track_period (dp_async_dsss_receiver_state_t *s,
       dp_tlm_emit (s->tlm, s->tlm_coast, (double)car_coast);
       dp_tlm_emit (s->tlm, s->tlm_hold, (double)(code_up && sym_up));
     }
-  for (size_t i = 0; i < s->tsamps; i++)
-    s->car_wiped_buf[i] = carrier_nda_wipeoff (&s->car, period[i]);
+  /* The period's wipe-off at the loop's last command: what
+     carrier_nda_wipeoff() does a sample at a time, nearer exact. */
+  dp_lo_mix_down (&s->car.nco, period, s->tsamps, s->car.ctl_cyc,
+                  s->car_wiped_buf, s->tsamps);
   const double ph0 = dp_dll_get_code_phase (s->dll);
   size_t       n_out
       = dp_dll_steps (s->dll, s->car_wiped_buf, s->tsamps, dll_out, max_out);

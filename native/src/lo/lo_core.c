@@ -187,6 +187,13 @@ dp_lo_steps_ctrl_max_out (dp_lo_state_t *state)
   return LO_MAX_OUT;
 }
 
+size_t
+dp_lo_mix_down_max_out (dp_lo_state_t *state)
+{
+  (void)state;
+  return LO_MAX_OUT;
+}
+
 /* ================================================================== */
 /* Execute — free-running                                              */
 /* ================================================================== */
@@ -234,4 +241,66 @@ dp_lo_steps_ctrl (dp_lo_state_t *state, const double *ctrl, size_t ctrl_len,
     }
   state->phase = ph;
   return ctrl_len;
+}
+
+/* ================================================================== */
+/* Mix a block down at one control word                                */
+/* ================================================================== */
+
+/* Samples between exact phasors. Longer spreads the cost of one over more
+ * samples and holds a longer table of steps. */
+#define LO_MIX_BLOCK 128u
+
+/* The phasor at any phase word: the table's, turned by the low 16 bits its
+ * index drops. That angle d is under 2 pi / 65536, so cos d = 1 and
+ * sin d = d are within d^2 / 2 = 5e-9. */
+static JM_FORCEINLINE void
+lo_phasor (uint32_t ph, float *c, float *s)
+{
+  const uint16_t idx = (uint16_t)(ph >> (32u - LO_LUT_BITS));
+  const float    c0  = dp_lo_sin_lut[(uint16_t)(idx + (uint16_t)LO_LUT_QTR)];
+  const float    s0  = dp_lo_sin_lut[idx];
+  const float    d   = (float)(2.0 * 3.14159265358979323846
+                               * nco_word_to_norm (ph & (LO_LUT_SIZE - 1u)));
+  *c                 = c0 - d * s0;
+  *s                 = s0 + d * c0;
+}
+
+size_t
+dp_lo_mix_down (dp_lo_state_t *state, const float _Complex *x, size_t x_len,
+                double ctrl, float _Complex *out, size_t max_out)
+{
+  /* Emission stops at the caller's capacity (jm gh-138). */
+  const size_t   len = x_len < max_out ? x_len : max_out;
+  size_t         n   = len;
+  const uint32_t inc = state->phase_inc + nco_norm_freq_to_inc (ctrl);
+  uint32_t       ph  = state->phase;
+  /* The phasor m samples on from any phase, m below a block. */
+  float        uc[LO_MIX_BLOCK], us[LO_MIX_BLOCK];
+  const size_t steps = n < LO_MIX_BLOCK ? n : LO_MIX_BLOCK;
+  for (size_t m = 0; m < steps; m++)
+    lo_phasor ((uint32_t)m * inc, &uc[m], &us[m]);
+  /* Written on the real and imaginary parts, so the compiler makes lanes of
+     it at whatever width the build has. */
+  const float *JM_RESTRICT xf = (const float *)x;
+  float *JM_RESTRICT       yf = (float *)out;
+  while (n > 0)
+    {
+      const size_t k = n < LO_MIX_BLOCK ? n : LO_MIX_BLOCK;
+      float        ac, as;
+      lo_phasor (ph, &ac, &as);
+      for (size_t m = 0; m < k; m++)
+        {
+          const float c = ac * uc[m] - as * us[m];
+          const float s = as * uc[m] + ac * us[m];
+          yf[2 * m]     = xf[2 * m] * c + xf[2 * m + 1] * s;
+          yf[2 * m + 1] = xf[2 * m + 1] * c - xf[2 * m] * s;
+        }
+      ph += (uint32_t)k * inc;
+      xf += 2 * k;
+      yf += 2 * k;
+      n -= k;
+    }
+  state->phase = ph;
+  return len;
 }

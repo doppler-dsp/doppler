@@ -38,4 +38,6 @@ const jm_any_fn jm_bound_symbols_lo[] = {
     (jm_any_fn)dp_lo_steps,
     (jm_any_fn)dp_lo_steps_ctrl_max_out,
     (jm_any_fn)dp_lo_steps_ctrl,
+    (jm_any_fn)dp_lo_mix_down_max_out,
+    (jm_any_fn)dp_lo_mix_down,
 };

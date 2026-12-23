@@ -177,6 +177,10 @@ class Data:
     loop_ideal: dict[str, ll.LoopRun]
     loop_lo: dict[str, ll.LoopRun]
     big_n: int
+    mix_err: float
+    mix_step_err: float
+    mix_words: bool
+    mix_control: float
 
 
 # ═════════════════════════════════════════════════ 1. OBJECT SUMMARY
@@ -225,6 +229,9 @@ CLAIM_MAP: list[tuple[str, str]] = [
     ("steps_ctrl does not modify phase_inc", "§17 NEW"),
     ("steps_ctrl is a loop over lo_step_ctrl", "§17 NEW"),
     ("steps_ctrl output length equals ctrl_len", "§5 §pass_capacity"),
+    ("mix_down is within one phase-table step of exact", "§22"),
+    ("mix_down ends on the per-sample form's phase word", "§22"),
+    ("mix_down mixes min(x_len, max_out) samples", "§22"),
     (
         "steps_ctrl is the natural API for FM and frequency hopping",
         "**absent**",
@@ -905,10 +912,53 @@ def characterise() -> Data:
     )
     R.md()
 
-    R.md("### 2.11 Not reachable from Python")
+    # --- 2.11 mix_down -----------------------------------------------------
+    R.md("### 2.11 Mixing a block down")
+    R.md()
+    rng = np.random.default_rng(3971)
+    mix_err = mix_step_err = mix_control = 0.0
+    mix_words = True
+    rows = []
+    for n in (1, 128, 129, 3500, 65536):
+        x = np.exp(2j * np.pi * rng.random(n)).astype(np.complex64)
+        block = sample = 0.0
+        for f, c in ((0.0, 0.0), (0.1, 0.0), (-0.2137, 3.1e-5), (0.49, -0.3)):
+            lo, ref = LO(f), LO(f)
+            lo.phase = ref.phase = int(rng.integers(W))
+            # The phase word at every sample, in integers, then the exact
+            # phasor in double.
+            step = (ref.phase_inc + advance(0.0, c)) % W
+            word = (ref.phase + step * np.arange(n, dtype=np.uint64)) % W
+            exact = x * np.exp(-2j * np.pi * word / W)
+            y = lo.mix_down(x, c)
+            each = x * np.conj(ref.steps_ctrl(np.full(n, c)))
+            block = max(block, float(np.abs(y - exact).max()))
+            sample = max(sample, float(np.abs(each - exact).max()))
+            late = exact * np.exp(-2j * np.pi * 1.1 / LUT_SIZE)
+            mix_control = max(mix_control, float(np.abs(y - late).max()))
+            mix_words &= lo.phase == ref.phase
+        rows.append([n, f"{block:.2e}", f"{sample:.2e}"])
+        mix_err = max(mix_err, block)
+        mix_step_err = max(mix_step_err, sample)
+    R.table(
+        ["samples", "`mix_down`", "each sample times `steps_ctrl`"],
+        rows,
+    )
+    R.md(
+        "The worst distance from the exact product, for unit samples, over "
+        "four frequencies and controls. The header promises both forms the "
+        f"same bound, one step of the phase table, {2 * np.pi / LUT_SIZE:.2e}"
+        ". `mix_down` keeps the phase bits the table's index drops, so it "
+        "sits well inside; the full sweep over phase step and length is "
+        "`native/validation/lo_mix_down.c`."
+    )
+    R.md()
+
+    R.md("### 2.12 Not reachable from Python")
     R.md()
     R.md(
-        "The bindings expose `steps`/`steps_ctrl` and the properties, but "
+        "The bindings expose `steps`/`steps_ctrl`/`mix_down` and the "
+        "properties, but "
         "the **entire inline composition API** — `dp_lo_init`, `lo_step`, "
         "`lo_step_ctrl` and the `dp_lo_sin_lut` extern — has no binding at "
         "all. That is by design (they exist so C can embed an "
@@ -948,6 +998,10 @@ def characterise() -> Data:
         loop_ideal,
         loop_lo,
         big_n,
+        mix_err,
+        mix_step_err,
+        mix_words,
+        mix_control,
     )
 
 
@@ -1301,6 +1355,22 @@ def limits(d: Data) -> None:
         f"on a ramp the loop filter's output converges on the applied "
         f"frequency offset itself "
         f"({d.loop_lo[ramp_name].control[-1]:.6e} vs {ll.RAMP:g})",
+    )
+    step = 2 * np.pi / LUT_SIZE
+    R.limit(
+        d.mix_err <= step < d.mix_control,
+        f"`mix_down` is within one phase-table step of the exact product "
+        f"({d.mix_err:.2e} against {step:.2e}), which a phase 1.1 steps "
+        f"off is not",
+    )
+    R.limit(
+        d.mix_err <= d.mix_step_err,
+        f"...and no further from it than each sample times the phasor "
+        f"({d.mix_step_err:.2e})",
+    )
+    R.limit(
+        d.mix_words,
+        "`mix_down` leaves the phase word `steps_ctrl` leaves",
     )
 
 

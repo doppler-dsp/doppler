@@ -1,8 +1,9 @@
 /* bench_lo_core.c — the integer-NCO carrier oscillator.
  *
- * Benchmarks the three ways to generate a phasor stream:
+ * Benchmarks the three ways to generate a phasor stream, and one to use it:
  *   step   — inline single-sample lo_step()      (tracking-loop hot path)
  *   steps  — block dp_lo_steps()                     (bulk synthesis, SIMD)
+ *   mix_down — a block times the conjugate LO    (a DSSS code period)
  *   cexpf  — double-phase accumulator + cexpf()   (the baseline lo replaces)
  *
  * The point of the integer NCO is that step is at least as fast as the
@@ -87,6 +88,45 @@ main (void)
                        JM_BENCH_SAMPLE);
     report ("steps", times);
     dp_lo_destroy (lo);
+  }
+
+  /* --- mix_down: one code period of the CCSDS 415.1 forward link at 11 MSa/s
+     and 2.2 GHz, the async receiver's wipe-off --- */
+  {
+    enum
+    {
+      PERIOD = 3500,
+      CALLS  = 16
+    };
+    float _Complex *in = malloc (PERIOD * sizeof (*in));
+    if (!in)
+      {
+        fprintf (stderr, "OOM\n");
+        return 1;
+      }
+    for (int i = 0; i < PERIOD; i++)
+      in[i] = CMPLXF (1.0f, 0.5f);
+    dp_lo_state_t s;
+    dp_lo_init (&s, 1.0e-4);
+    dp_lo_mix_down (&s, in, PERIOD, 0.0, out, PERIOD); /* warmup */
+
+    double times[ITERATIONS];
+    for (int r = 0; r < ITERATIONS; r++)
+      {
+        t0 = jm_bench_now_ns ();
+        for (int c = 0; c < CALLS; c++)
+          dp_lo_mix_down (&s, in, PERIOD, 1.0e-7, out, PERIOD);
+        t1       = jm_bench_now_ns ();
+        times[r] = jm_bench_elapsed_sec (t0, t1);
+      }
+    jm_bench_add_unit (&_bench, "mix_down[n=3500]", times, ITERATIONS,
+                       PERIOD * CALLS, JM_BENCH_SAMPLE);
+    double sum = 0.0;
+    for (int r = 0; r < ITERATIONS; r++)
+      sum += times[r];
+    printf ("  %-8s %8.1f MSa/s\n", "mix_down",
+            (double)(PERIOD * CALLS) / (sum / ITERATIONS) / 1e6);
+    free (in);
   }
 
   /* --- cexpf baseline: double-phase accumulator + cexpf() --- */

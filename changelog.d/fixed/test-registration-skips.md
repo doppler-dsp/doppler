@@ -6,4 +6,5 @@
     run, and `make test` closes by counting the skips ctest's percentage
     includes. Windows' C suite gets a Python path CMake can run and runs
     the wfmgen flag matrix it had been leaving out
-    ([#3821](https://github.com/doppler-dsp/doppler/issues/3821)).
+    ([#3821](https://github.com/doppler-dsp/doppler/issues/3821),
+    [#3911](https://github.com/doppler-dsp/doppler/issues/3911)).

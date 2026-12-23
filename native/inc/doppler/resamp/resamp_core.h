@@ -146,8 +146,9 @@ extern "C"
    *        (60 dB, 0.4/0.6 pass/stop).
    *
    * The bank does not depend on the rate, so it is computed once, by the
-   * first call in the process, and every default resampler reads that one
-   * table. First calls made from several threads at once are safe: one
+   * first call, and every default resampler reads that one table (one table
+   * in each program, shared library or Python extension module that links
+   * this object). First calls made from several threads at once are safe: one
    * builds it and the others wait for it to finish.
    *
    * @param rate  Output/input rate ratio; > 1 interpolates, < 1

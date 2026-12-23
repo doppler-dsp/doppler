@@ -1,4 +1,4 @@
-- **Default resamplers share one filter bank, computed once a process**
+- **Default resamplers share one filter bank, computed once**
     ([#3775](https://github.com/doppler-dsp/doppler/issues/3775)): creating
     another takes under 1 us instead of 1.3 to 1.8 ms, with the same taps bit
     for bit. Breaking for C binaries built against the old header:

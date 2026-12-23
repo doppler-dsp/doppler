@@ -285,6 +285,15 @@ def test_main_takes_its_options_in_any_order(
         assert "| 4 | 2 |" in out
         with pytest.raises(spb.RefusedError, match="not a directory"):
             spb.main([d, "2.2"])
+        with (
+            tempfile.TemporaryDirectory() as empty,
+            pytest.raises(spb.RefusedError, match="no record in it"),
+        ):
+            spb.main([d, empty])
+        spb.main(["--judge", per])
+        assert capsys.readouterr().out.startswith("Carrier: 2.2 GHz\n")
+        with pytest.raises(spb.RefusedError, match="not a file"):
+            spb.main(["--judge", per + ".gone"])
         for args in (
             [],
             ["--carrier"],
@@ -557,7 +566,9 @@ def test_judge_reads_the_verdict_back_from_the_per_trial_csv(
         spb.write_per_trial(per, [d])
         assert spb.main(["--judge", per]) == status == 1
     back = capsys.readouterr().out
-    assert back == out[out.index("| Es/N0 dB | lost |") :]
+    head = out[: out.index("\n\n") + 2]
+    assert head == "Carrier: 2.2 GHz\n\n"
+    assert back == head + out[out.index("| Es/N0 dB | lost |") :]
     assert "FAIL: lost after sync 1; no output after sync 1; never " in back
 
 

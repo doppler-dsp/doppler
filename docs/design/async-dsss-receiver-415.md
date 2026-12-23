@@ -125,10 +125,13 @@ surface of Doppler against delay, over every code phase and all of
     for it. Refining and tracking do not use this resampler: they read the
     capture.
 1. **Stack** the epochs into the block as they arrive.
-1. **Correlate each row** with the code: the row's FFT, times
-    conj(FFT(code)), then the IFFT, which is the correlation at each of the
-    2,048 delays. The code's spectrum is computed once, at construction. The
-    delay is the code phase.
+1. **Correlate each row** with the code as soon as it is complete: the row's
+    FFT, times conj(FFT(code)), then the IFFT, which is the correlation at
+    each of the 2,048 delays. The code's spectrum is computed once, at
+    construction. The delay is the code phase. Nothing is gained by waiting
+    for the block, so the push that completes it has only the columns and the
+    decision left. That is [#3972][i3972]'s change: before it, every row
+    waited for the last.
 1. **Transform each column**, the D epochs at one delay, padded with zeros
     to 2D bins. It adds the epochs coherently at every Doppler. The padding
     halves the bin spacing, so a signal between two bins loses less.
@@ -337,6 +340,7 @@ The owner's. Each is a TBD above or changes a row:
 [i3156]: https://github.com/doppler-dsp/doppler/issues/3156
 [i3157]: https://github.com/doppler-dsp/doppler/issues/3157
 [i3791]: https://github.com/doppler-dsp/doppler/issues/3791
+[i3972]: https://github.com/doppler-dsp/doppler/issues/3972
 [i3978]: https://github.com/doppler-dsp/doppler/issues/3978
 [ifs]: https://github.com/doppler-dsp/doppler/issues/3999
 [iref]: https://github.com/doppler-dsp/doppler/issues/3996

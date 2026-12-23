@@ -6796,9 +6796,12 @@ search_ready_held (dp_correlator_state_t *st)
       search_ready_epochs (st, srch->blk_raw, srch->blk_epoch);
       return;
     }
-  size_t                held;
-  const float _Complex *x = dp_f32_framer_held_view (&st->framer, &held);
-  search_ready_epochs (st, x, held / srch->code_bins);
+  /* The next frame's first samples, in place: with the hop owed for the last
+     one retired, the ring's oldest sample is the frame's sample 0. */
+  dp_f32_framer_settle (&st->framer);
+  const size_t held = dp_f32_available (st->ring);
+  search_ready_epochs (st, dp_f32_peek_view (st->ring, held),
+                       held / srch->code_bins);
 }
 
 /* The block's decided surface, into out_buf, from its epoch spectra

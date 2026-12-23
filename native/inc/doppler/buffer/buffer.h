@@ -1393,28 +1393,6 @@ typedef enum
   }                                                                           \
                                                                               \
   /**                                                                         \
-   * @brief The samples of the frame still being gathered, in place.          \
-                                                                              \
-   * For a consumer that can start on a frame before it is whole. The pointer \
-   * is the start of the next frame: frame sample i is at the same offset i   \
-   * here and in the frame dp_##name##_framer_next will return, so work done  \
-   * on a prefix is work done on the frame. Retires the hop owed for the last \
-   * frame, as the next feed would; takes nothing and changes no count.       \
-                                                                              \
-   * @param fr  Framer.                                                       \
-   * @param n   Set to the samples held, at most frame_n once drained.        \
-   * @return The first held sample, contiguous across the wrap, valid until   \
-   *         the next framer call.                                            \
-   */                                                                         \
-  static inline DP_BUFFER_UNUSED const type *                                 \
-  dp_##name##_framer_held (dp_##name##_framer_t *fr, size_t *n)               \
-  {                                                                           \
-    dp_##name##_framer_settle (fr);                                           \
-    *n = dp_##name##_available (fr->ring);                                    \
-    return dp_##name##_peek (fr->ring, *n);                                   \
-  }                                                                           \
-                                                                              \
-  /**                                                                         \
    * @brief Take whole frames only: what completes at most @p max_frames      \
    *        frames, and nothing of the frame after them.                      \
    *                                                                          \
@@ -1789,12 +1767,6 @@ typedef enum
   dp_##name##_framer_next_view (dp_##name##_framer_t *fr)                     \
   {                                                                           \
     return (elem *)dp_##name##_framer_next (fr);                              \
-  }                                                                           \
-                                                                              \
-  static inline DP_BUFFER_UNUSED const elem *                                 \
-  dp_##name##_framer_held_view (dp_##name##_framer_t *fr, size_t *n)          \
-  {                                                                           \
-    return (const elem *)dp_##name##_framer_held (fr, n);                     \
   }                                                                           \
                                                                               \
   static inline DP_BUFFER_UNUSED size_t                                       \

@@ -133,6 +133,56 @@ matched-filter identity.
         ```
     - Emit `y[k]`
 
+**The built-in bank's loop.** At 19 taps, `decim_run_19()` keeps the I&D and
+delay-line registers as one set of sums, `y[j] = d[j] + s[j]`, in ten vector
+registers: an arm is added in its own order, and an output is a one-lane
+shift. The phase word is the scalar loop's, and the sums are the same
+products added in another order: `test_resamp_core` §23 holds both loops to
+an integer phase model and to a double-precision sum of the bank. Any other
+tap count runs the scalar loop. The arm is read as five vectors of four, one
+float past its end, so every bank carries one spare zero after its last arm.
+
+Two other ways to speed up a search that correlates after resampling were
+tried and not taken
+([doppler#3970](https://github.com/doppler-dsp/doppler/issues/3970)): a
+shorter filter, which gives up alias rejection, and
+resampling inside the code period's own transform, whose length there is not
+a whole number of input samples. Keeping the filter speeds up every caller
+that decimates with it.
+
+**Where the interpolator's inner loop sits in memory.** On aarch64 it is 32
+bytes long and has two speeds, by where the linker puts it in a 64-byte
+cache line. At commit 22cff8a82, on a Snapdragon X2 Elite (gcc 15), the
+`execute[rate=1.0001,block=20480]` row's median over 16
+starts, in input samples per second:
+
+| C flags                                             | loop starts at | row       |
+| --------------------------------------------------- | -------------- | --------- |
+| `-falign-functions=64`                              | byte 0         | 335 MSa/s |
+| `-falign-functions=64 -fpatchable-function-entry=8` | byte 32        | 314 MSa/s |
+
+```sh
+make build CMAKE_ARGS="-DDOPPLER_NATIVE=OFF -DCMAKE_C_FLAGS='<the flags>'"
+make bench-levels VARIANT=portable N=16 COMPONENTS=resamp
+objdump -d --disassemble=dp_resamp_execute \
+    build/native/src/resamp/bench_resamp_core
+```
+
+The second row's eight no-ops only move the code, so an edit anywhere above
+the loop can turn the slow speed on. Why that position is slow is not known.
+
+The loop is left where the linker puts it. Aligning this file's loops, with
+
+```cmake
+dp_gnu_source_options(SOURCES resamp_core.c OPTIONS -falign-loops=64)
+```
+
+in `native/src/resamp/CMakeLists.txt`, holds it at byte 0, but slows other
+callers of the same file on the same machine: `make bench-ab` of a commit
+with that line against its parent reads the three `doppler_channel` rows 4 to
+5% slower and the four root-raised-cosine `wfm_synth` rows 6 to 7% slower, in
+two runs out of two.
+
 # Testing
 
 - Python reference implementation made with native components

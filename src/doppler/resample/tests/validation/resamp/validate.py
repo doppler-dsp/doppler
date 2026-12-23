@@ -8,7 +8,7 @@ re-derived without re-running the measurement.
 Three phases, in order: **characterise -> review -> limits**.
 
 This is a C library, so nothing here is where a claim is first tested.
-``native/tests/resamp/test_resamp_core.c`` §1-§20 is the evidence; this file
+``native/tests/resamp/test_resamp_core.c`` §1-§23 is the evidence; this file
 characterises the same properties **through the Python binding**, which is
 a genuinely different surface — it certifies that the binding delivers what
 the C proves, and produces the plots the C cannot. Every section names the
@@ -25,6 +25,8 @@ Run:  make validate
 
 from __future__ import annotations
 
+import json
+import statistics
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -178,7 +180,7 @@ def section_summary() -> None:
         "claim"
     )
     R.md(
-        "- `native/tests/resamp/test_resamp_core.c` — §1-§20, where every "
+        "- `native/tests/resamp/test_resamp_core.c` — §1-§23, where every "
         "claim "
         "below is actually certified"
     )
@@ -217,7 +219,23 @@ def characterise() -> Data:
         "question a comparison against a reference implementation would."
     )
     R.md()
-    for rate in (0.25, 0.3, 0.5, 0.7, 0.923, 1.0, 1.0333, 1.3, 2.0, 2.5, 4.0):
+    # 0.58504 and 0.74459 are the CCSDS 415.1-B-1 search's, at 2.2 and
+    # 2.8 GHz from 11 MSa/s.
+    for rate in (
+        0.25,
+        0.3,
+        0.5,
+        0.58504,
+        0.7,
+        0.74459,
+        0.923,
+        1.0,
+        1.0333,
+        1.3,
+        2.0,
+        2.5,
+        4.0,
+    ):
         f0 = 0.05
         y = Resampler(rate=rate).execute(tone(NIN, f0))
         d.rates.append(rate)
@@ -630,6 +648,57 @@ def characterise() -> Data:
     return d
 
 
+def section_speed() -> None:
+    """`execute`'s recorded times, before and after the 19-tap loop.
+
+    Characterisation, not a limit: a time belongs to a machine. The records
+    are ``bench_levels.py``'s own output, committed as it wrote them, so
+    each names its commit, CPU, build and starts.
+    """
+    R.md("### 2.12 Speed of `execute`, recorded")
+    R.md()
+    R.md(
+        "Input samples per second, in MSa/s, at each rate and block size the "
+        "C benchmark runs: the inputs of one round over the median, across "
+        "fresh starts, of the fastest round. Below rate 1 `after` is the "
+        "19-tap vector loop; at and above it the interpolator, which that "
+        "change left alone. Nothing here is gated."
+    )
+    R.md()
+    for arch in ("x86_64", "aarch64"):
+        rec = [
+            json.loads(
+                (DATA / f"speed_{arch}_{w}.json").read_text(encoding="utf-8")
+            )
+            for w in ("before", "after")
+        ]
+        m0, m1 = rec[0]["meta"], rec[1]["meta"]
+        R.md(
+            f"**{arch}**: {m1['cpu_model']}, the {m1['variant']} build, "
+            f"{m1['starts']} starts; before is {m0['commit'][:9]}, after "
+            f"{m1['commit'][:9]}, each by `make bench-levels "
+            f"VARIANT={m1['variant']} N={m1['starts']} COMPONENTS=resamp`."
+        )
+        R.md()
+        rows = []
+        for name, before in rec[0]["values"].items():
+            # bench_resamp_core's round is as many whole blocks as fit in
+            # TOTAL_PER_ROUND inputs, so fewer at the largest block.
+            block = int(name.split("block=")[1].rstrip("]"))
+            inputs = 2_048_000 // block * block
+            b, a = (
+                inputs / statistics.median(v) / 1e6
+                for v in (before, rec[1]["values"][name])
+            )
+            row = name.removeprefix("resamp::")
+            rows.append([f"`{row}`", f"{b:.0f}", f"{a:.0f}", f"{a / b:.2f}"])
+        R.table(
+            ["row", "before (MSa/s in)", "after (MSa/s in)", "after / before"],
+            rows,
+        )
+        R.md()
+
+
 # ─────────────────────────────────────────── 3. review
 def review(d: Data) -> None:
     R.md("## 3. Review")
@@ -932,6 +1001,7 @@ def build(write: bool = True) -> Report:
         DATA.mkdir(parents=True, exist_ok=True)
     section_summary()
     d = characterise()
+    section_speed()
     review(d)
     limits(d)
     R.executive(

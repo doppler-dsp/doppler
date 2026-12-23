@@ -75,6 +75,12 @@ definition = "An early-prompt-late delay-locked loop tracking a spreading code, 
 samples = 1
 headline = true
 
+["c:resamp::create[default]"]
+name = "Building a resampler"
+unit = "call"
+definition = "dp_resamp_create() at a ratio of 1.0001 with the built-in bank, after the first in the program has computed it."
+samples = 1
+
 ["c:symsync::steps"]
 name = "Symbol timing recovery"
 unit = "sample"

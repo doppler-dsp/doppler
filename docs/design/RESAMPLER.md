@@ -185,6 +185,35 @@ with that line against its parent reads the three `doppler_channel` rows 4 to
 5% slower and the four root-raised-cosine `wfm_synth` rows 6 to 7% slower, in
 two runs out of two.
 
+## The built-in bank is one table
+
+What a caller may rely on is the header's: `dp_Resampler_create()` and
+`dp_Resampler_create_custom()` (`Resampler_core.h`), and
+`dp_resamp_create()` (`resamp_core.h`) beneath them. This is why it is so.
+
+The bank does not depend on the rate, so every resampler built without a
+bank of its own can read the same 4096 x 19 table (`def_bank`,
+`resamp_core.c`). The first create computes it under `dp_once()`
+([#3775](https://github.com/doppler-dsp/doppler/issues/3775)).
+
+- **It is static, not allocated.** Its size is fixed at compile time
+    (4096 x 19 floats and one spare zero) and building it cannot fail, so
+    `create()` gains no new way to fail and the table needs no owner to free
+    it. A counted, allocated one would free it with the last resampler and
+    compute it again for the next.
+- **It is not committed as a generated table.** The design functions are the
+    library's own, and a copy of their output would be a second source.
+- **It is one a linked image, not one a process.** Each program, shared
+    library and Python extension module that links the resampler has its own.
+- **It is never written again.** A state holds it as `const`.
+- **A bank passed in is the state's own.** The copy is in `bank_own`, and
+    `dp_resamp_destroy()` frees that, never `bank`; it is NULL on a default
+    resampler.
+
+`test_resamp_core.c` section 22 holds the sharing and the ownership, and
+`test_dp_once.c` the first create from eight threads. A create after the
+first is timed by the benchmark row `resamp::create[default]`.
+
 # Testing
 
 - Python reference implementation made with native components

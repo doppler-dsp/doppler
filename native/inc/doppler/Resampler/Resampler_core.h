@@ -43,9 +43,13 @@ extern "C"
   /**
    * @brief Create a Resampler with the built-in 4096×19 Kaiser bank.
    * The bank provides ~60 dB alias rejection with 0.4/0.6 pass/stop
-   * normalised cutoffs. Pass rate >= 1.0 to interpolate (upsample);
-   * pass rate < 1.0 to decimate (downsample). For a custom bank use
-   * dp_Resampler_create_custom() instead (from Python, pass bank=).
+   * normalised cutoffs. It is computed once, by the first Resampler built
+   * without a bank of its own, and shared by every later one in the same
+   * program, shared library or Python extension module, so creating another
+   * designs no filter; the first may come from several threads at once.
+   * Pass rate >= 1.0 to interpolate (upsample); pass rate < 1.0 to decimate
+   * (downsample). For a custom bank use dp_Resampler_create_custom()
+   * instead (from Python, pass bank=).
    *
    * @param rate  Output-to-input sample rate ratio: finite and > 0
    *              (dp_resamp_rate_ok()). Values >= 1.0 interpolate; values
@@ -69,7 +73,8 @@ extern "C"
   /**
    * @brief Create a Resampler with a user-supplied polyphase bank.
    *
-   * The bank is copied, so the caller keeps ownership of @p bank.
+   * The bank is copied: the caller keeps ownership of @p bank and may
+   * change or free it, and no other Resampler reads the copy.
    *
    * @param num_phases  Number of polyphase branches; a power of two, at
    *                    most 2^32 (any other count is refused: the branch
@@ -93,9 +98,15 @@ extern "C"
    * @brief Create a Resampler over an optional bank and an optional second
    *        bank: the constructor Python's `Resampler(rate, bank, dbank)`
    *        calls, each absent array arriving as NULL.
+   * Without a bank it reads the built-in Kaiser one, which is computed
+   * once, by the first Resampler built that way, and shared by every later
+   * one in the same program, shared library or Python extension module:
+   * creating another designs no filter, and the first may come from several
+   * threads at once. A bank passed in is copied, so changing the
+   * array afterwards changes nothing.
    *
-   * @p bank NULL builds the built-in Kaiser bank, as dp_Resampler_create()
-   * does; otherwise it is dp_Resampler_create_custom()'s. @p dbank, when
+   * @p bank NULL is dp_Resampler_create()'s bank; otherwise it is
+   * dp_Resampler_create_custom()'s copy. @p dbank, when
    * given, is attached as the second bank (dp_resamp_set_dbank()), read
    * beside the first at the same arm by dp_Resampler_execute_ctrl_pair(),
    * so its shape must be the bank's: the built-in one's (4096 x 19) when

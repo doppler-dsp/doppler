@@ -104,6 +104,34 @@ main (void)
       printf ("\n");
     }
 
+  /* A default create after the first: the built-in bank is computed once,
+     so this is the state and its delay line alone. */
+  {
+    enum
+    {
+      CREATES = 64
+    };
+    resamp_state_t *objs[CREATES];
+    double          times[ITERATIONS];
+    for (int rep = 0; rep < ITERATIONS; rep++)
+      {
+        const uint64_t t0 = jm_bench_now_ns ();
+        for (int i = 0; i < CREATES; i++)
+          objs[i] = dp_resamp_create (1.0001);
+        const uint64_t t1 = jm_bench_now_ns ();
+        times[rep]        = jm_bench_elapsed_sec (t0, t1);
+        for (int i = 0; i < CREATES; i++)
+          dp_resamp_destroy (objs[i]);
+      }
+    jm_bench_add_unit (&bench, "create[default]", times, ITERATIONS, CREATES,
+                       JM_BENCH_CALL);
+    double mean = 0.0;
+    for (int i = 0; i < ITERATIONS; i++)
+      mean += times[i];
+    printf ("create, after the first: %.2f us\n",
+            mean / ITERATIONS / CREATES * 1e6);
+  }
+
   jm_bench_write_json (&bench, "resamp");
   free (in);
   free (out);

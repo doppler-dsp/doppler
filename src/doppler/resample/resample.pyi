@@ -9,7 +9,12 @@ from numpy.typing import NDArray
 class Resampler:
     """Create a Resampler over an optional bank and an optional second bank:
     the constructor Python's `Resampler(rate, bank, dbank)` calls, each absent
-    array arriving as NULL.
+    array arriving as NULL. Without a bank it reads the built-in Kaiser one,
+    which is computed once, by the first Resampler built that way, and shared
+    by every later one in the same program, shared library or Python extension
+    module: creating another designs no filter, and the first may come from
+    several threads at once. A bank passed in is copied, so changing the array
+    afterwards changes nothing.
 
     Parameters
     ----------

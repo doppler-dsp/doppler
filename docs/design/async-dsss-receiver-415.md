@@ -25,18 +25,18 @@ against it. It uses three kinds of number and says which is which:
 The link is the forward command channel of CCSDS 415.1-B-1, BPSK, with no
 ranging and no error-correcting code.
 
-| given              | value                                                                          | source                                                                                                   |
-| ------------------ | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
-| carrier            | 2.2 to 2.8 GHz                                                                 | owner                                                                                                    |
-| spreading code     | Gold, 1,023 chips                                                              | 415.1-B-1 table 4-1                                                                                      |
-| chip rate          | carrier × 31 / 21,216: 3.2146 to 4.0913 Mcps                                   | 415.1-B-1 table 4-1                                                                                      |
-| symbol rate        | 3,000 sym/s, within 1 ppm, on no relation to the code                          | owner                                                                                                    |
-| capture            | complex samples at a rate with no simple ratio to the chip rate; 11 MSa/s here | owner: the figure is arbitrary, the missing ratio is the point                                           |
-| frequency offset   | within ±1,500 Hz                                                               | owner, from 415.1-B-1 §7.4.1                                                                             |
-| frequency rate     | 11 Hz/s, the largest left after the link's own Doppler compensation            | [derived](async-dsss-receiver.md#18-the-dynamics-the-receiver-is-specified-for) from the passes in scope |
-| weakest signal     | Es/N0 4 dB, a C/N0 of 38.77 dB-Hz                                              | owner                                                                                                    |
-| between two frames | code alone, 275 symbols (91.7 ms)                                              | [proposed](#5-what-is-not-decided)                                                                       |
-| frame              | 144 known symbols, then one TC frame of 8 to 1,024 octets                      | 231.0-B-4, 232.0-B-4; [field by field](async-dsss-receiver.md#14-the-stimulus-one-period)                |
+| given              | value                                                                                      | source                                                                                                   |
+| ------------------ | ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| carrier            | 2.2 to 2.8 GHz                                                                             | owner                                                                                                    |
+| spreading code     | Gold, 1,023 chips                                                                          | 415.1-B-1 table 4-1                                                                                      |
+| chip rate          | carrier × 31 / 21,216: 3.2146 to 4.0913 Mcps                                               | 415.1-B-1 table 4-1                                                                                      |
+| symbol rate        | 3,000 sym/s, within 1 ppm, on no relation to the code                                      | owner                                                                                                    |
+| capture            | complex samples at a rate Fs with no simple ratio to the chip rate; the tools use 11 MSa/s | owner: the figure is arbitrary, the missing ratio is the point                                           |
+| frequency offset   | within ±1,500 Hz                                                                           | owner, from 415.1-B-1 §7.4.1                                                                             |
+| frequency rate     | 11 Hz/s, the largest left after the link's own Doppler compensation                        | [derived](async-dsss-receiver.md#18-the-dynamics-the-receiver-is-specified-for) from the passes in scope |
+| weakest signal     | Es/N0 4 dB, a C/N0 of 38.77 dB-Hz                                                          | owner                                                                                                    |
+| between two frames | code alone, 275 symbols (91.7 ms)                                                          | [proposed](#5-what-is-not-decided)                                                                       |
+| frame              | 144 known symbols, then one TC frame of 8 to 1,024 octets                                  | 231.0-B-4, 232.0-B-4; [field by field](async-dsss-receiver.md#14-the-stimulus-one-period)                |
 
 These numbers are installed once, in [`ccsds_415.h`][point], and
 [`Ccsds415Receiver`][point] is the receiver built from them.
@@ -78,12 +78,14 @@ Three facts of the signal shape everything:
 - **Code and carrier move together.** Both come from one clock, so a
     carrier offset gives the code's rate offset exactly. Once the carrier is
     known, the code loop is told its rate.
-- **The sample clock is on its own too.** A chip is 3.42 samples at
-    2.2 GHz and 2.69 at 2.8 GHz, and a code period is 3,500.64 and 2,750.50.
-    The samples therefore land everywhere on a chip, and no block of samples
-    is a whole number of code periods. Tracking keeps its code phase in the
-    code loop's own counter and closes each sum on that, never on a sample
-    count. The search needs whole periods, and resamples to get them.
+- **The sample clock is on its own too.** Fs has no simple ratio to the
+    chip rate, so the samples land everywhere on a chip, and no block of
+    samples is a whole number of code periods. At 11 MSa/s, for example, a
+    code period is 3,500.64 samples at 2.2 GHz and 2,750.50 at 2.8 GHz.
+    Tracking keeps its code phase in the code loop's own counter and closes
+    each sum on that, never on a sample count. The search needs whole
+    periods, and resamples to get them. After the code is removed, nothing
+    depends on Fs.
 - **The data clock is on its own.** A symbol is 1.05 to 1.33 code periods
     long, so symbol edges slide through the code. A code period holds at
     most one edge, so a stretch of one code period with no edge in it is
@@ -171,8 +173,9 @@ In the order a sample meets them:
     timing detector gives zero when two symbols are equal, so it coasts
     through the code-only gap without drifting on noise.
 
-**The replica costs 0.39 dB**, from the shape of its chips against this
-capture's 2.7 to 3.4 samples a chip (derived). It is inside R6's 1 dB.
+**The replica costs 0.39 dB**, because the samples land everywhere on its
+sloped chip edges (derived, for this code, at any Fs with no simple ratio
+to the chip rate). It is inside R6's 1 dB.
 
 **The sign.** BPSK leaves the sign unknown by half a turn. The gap is all
 zeros, so the receiver reads the sign there: over the last 126 decisions,

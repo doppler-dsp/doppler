@@ -13,15 +13,27 @@ three variables stand in for the platform, so this runs on any POSIX host.
 from __future__ import annotations
 
 import subprocess
+import sys
+from typing import TYPE_CHECKING
 
 from doppler.tests._platform import posix_only
-from doppler.tests._repo import repo_root
+from doppler.tests._repo import nested_make_env, repo_root
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 REPO = repo_root(__file__)
 pytestmark = posix_only("runs make on the Makefile's shell recipe")
 
 
-def test_the_refusal_prints_its_whole_sentence() -> None:
+def test_the_refusal_prints_its_whole_sentence(tmp_path: Path) -> None:
+    # No venv and no UV_PYTHON: on 3.9 or 3.10, the checkout's own would have
+    # make refuse the Python first. PYTHON_EXECUTABLE, so that make does not
+    # have uv create one.
+    no_venv = tmp_path / "no-venv"
+    env = nested_make_env("UV_PYTHON", "JUST_BUILDIT_PYTHON")
+    env["UV_PROJECT_ENVIRONMENT"] = str(no_venv)
+    env["PYTHON_EXECUTABLE"] = sys.executable
     r = subprocess.run(
         [
             "make",
@@ -36,7 +48,9 @@ def test_the_refusal_prints_its_whole_sentence() -> None:
         capture_output=True,
         text=True,
         check=False,
+        env=env,
     )
+    assert not no_venv.exists(), "make created a venv"
     assert r.returncode != 0, r.stdout + r.stderr
     assert (
         "lint-clang-tidy: not available on Windows ARM64: clang-tidy "

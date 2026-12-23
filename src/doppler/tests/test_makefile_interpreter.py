@@ -538,6 +538,11 @@ def _compile(
     # Not uv's: told x86_64 for Windows, it fetches a Python that an ARM box
     # running this simulation cannot run.
     base["PYTHON_EXECUTABLE"] = "/fake/python"
+    # With no UV_PYTHON, make keeps the version of the venv it finds. The
+    # checkout's own is whatever the suite runs on, and on 3.9 or 3.10 an
+    # ARM64 build is refused; no venv there leaves make on its default.
+    no_venv = tmp_path / "no-venv"
+    base["UV_PROJECT_ENVIRONMENT"] = str(no_venv)
     cmd = ["make", "-s", "-C", str(REPO), "-f", "Makefile"]
     r = subprocess.run(
         [
@@ -552,6 +557,7 @@ def _compile(
         text=True,
         env={**base, "OS": "Windows_NT", "STD_SHELL": "/bin/sh", **env},
     )
+    assert not no_venv.exists(), "make created a venv"
     return r, (tmp_path / "asked").exists()
 
 
@@ -831,6 +837,34 @@ def test_a_python_numpy_has_no_arm64_wheel_for_is_refused(
         ), said
     r, _ = _compile(tmp_path, goal="clean", **env)
     assert r.returncode == 0, "make clean must always run"
+
+
+@simulated
+@pytest.mark.parametrize("python", ["3.9", "3.10", "3.12"])
+def test_an_old_venv_is_refused_with_no_python_named(
+    tmp_path: Path, python: str
+) -> None:
+    """Failing case: nobody set UV_PYTHON, and make keeps the version of an
+    x64 venv from before, which NumPy has no ARM64 wheel for."""
+    venv = tmp_path / "old"
+    venv.mkdir()
+    (venv / "pyvenv.cfg").write_text(
+        f"version_info = {python}.1\n", encoding="utf-8"
+    )
+    r, _ = _compile(
+        tmp_path,
+        UV_PROJECT_ENVIRONMENT=str(venv),
+        **_machine(ON_ARM["32-bit"]),
+    )
+    said = " ".join(r.stderr.split())
+    sentence = (
+        f"Python {python} cannot be used for an ARM64 Windows build: NumPy "
+        "publishes no ARM64 wheel for it. Set UV_PYTHON to 3.11 or later, or "
+        "pass MSVC_ARCH=x64 to build for x64"
+    )
+    refused = python != "3.12"
+    assert (r.returncode != 0) is refused, r.stdout + r.stderr
+    assert (sentence in said) is refused, said
 
 
 def _tree(

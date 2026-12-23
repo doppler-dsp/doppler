@@ -234,7 +234,7 @@
 <rect x="462" y="112" width="150" height="86" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
 <text x="537" y="134.5" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">correlate each row</text>
 <text x="537" y="151.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">FFT, × conj(FFT(code)),</text>
-<text x="537" y="168.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">inverse FFT: the code</text>
+<text x="537" y="168.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">IFFT: the code</text>
 <text x="537" y="185.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">at 2,048 delays</text>
 <rect x="634" y="112" width="150" height="86" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
 <text x="709" y="134.5" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">FFT each column</text>

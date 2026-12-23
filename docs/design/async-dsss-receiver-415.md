@@ -126,7 +126,7 @@ surface of Doppler against delay, over every code phase and all of
     capture.
 1. **Stack** the epochs into the block as they arrive.
 1. **Correlate each row** with the code, at all 2,048 delays at once: the
-    row's FFT, times conj(FFT(code)), then the inverse FFT. The code's
+    row's FFT, times conj(FFT(code)), then the IFFT. The code's
     spectrum is computed once, at construction. The delay is the code phase.
 1. **Transform each column**, the D epochs at one delay, padded with zeros
     to 2D bins. It adds the epochs coherently at every Doppler. The padding

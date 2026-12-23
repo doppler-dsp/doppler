@@ -316,6 +316,11 @@ main (void)
               }
             DP_CHECK (bound_ok);
             DP_CHECK (rows == R);
+            /* What it holds is the start of the next frame, in place. */
+            size_t                held = 0;
+            const float _Complex *hp   = dp_f32_framer_held_view (&fr, &held);
+            DP_CHECK (held == L - R * H && held < N);
+            DP_CHECK (memcmp (hp, x + R * H, held * sizeof *hp) == 0);
             DP_CHECK (dp_f32_framer_pending (&fr)
                       == L - (R ? (R - 1) * H + N : 0));
             dp_f32_destroy (ring);

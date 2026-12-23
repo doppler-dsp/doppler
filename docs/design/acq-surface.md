@@ -1272,11 +1272,31 @@ built map in step 2.3.
 
 ### 18.2 Cadence, state and the carrier
 
-The block's epochs are held raw until the block ends (`blk_raw`, which
-exists today for the tile-alias resolver), and every stage of §18.1 runs at
-the block end. A push's per-epoch work becomes a copy, and the push that
-crosses a block end carries the whole block's work: the worst-case latency
-of one push rises, which the speed gate, a throughput measure, does not see.
+A block's raw epochs are held until it ends: a tiled block's in `blk_raw`, a
+narrow one's in the framer's ring. When §18.1's stages run on them depends on
+the thread count:
+
+| engine               | each epoch's forward FFT, and its inverse in the rows-first order | slow time, magnitude and the decision |
+| -------------------- | ----------------------------------------------------------------- | ------------------------------------- |
+| serial, $D > 1$      | at the push that completes the epoch (`search_ready_held`)        | at the block's end                    |
+| more than one worker | at the block's end, fanned (§18.3)                                | at the block's end, fanned            |
+
+The two decide the same surface, bit for bit: they run the same kernels in
+the same order on each epoch. The push that ends a block still carries slow
+time and the decision, so it is still the slowest push of a search, by less.
+Nothing here bounds what one push costs.
+
+What is transformed early is **work, not state**. `map_epochs` counts it, and
+is not in the blob; a reset, a regrid, a change of carrier and a restore set
+it to 0, and the next push transforms the held epochs again from their raw
+samples. So the first push after a mid-block restore costs up to a block of
+epoch transforms, and the blob's layout does not change.
+
+`_search_epochs_early_check` (`test_correlator_search.c`) counts the
+transforms at every epoch of a block and holds the surfaces and hits equal
+between the two, through each of those events. The benchmark rows are
+`async_dsss_receiver::push[...]`.
+
 `blk`, the tiles' post-inverse rows ($WDL$ complex values, 51 MB at the
 pool's full span), leaves the engine and its state blob, which is a version
 bump.
@@ -1290,8 +1310,8 @@ correlator. Two things move: its scale falls by $N$ with the surface, and
 it can differ from the surface's peak by the grid's rounding, under 0.1 dB.
 
 **`carrier_freq_hz` enters the blob** in the same version bump. The ramp
-used to be baked into `blk` at push time; it is now applied at the block end
-from `blk_raw`, so a restore into an engine holding another carrier would
+used to be baked into `blk` at push time; it is now applied from the raw
+epochs, so a restore into an engine holding another carrier would
 silently compute a different block. It is a mutator's value (#2022),
 restored by `set_state`, and not a reject key: $F$ sizes the fine slow-time
 buffer, not the blob, which holds raw epochs. `dp_correlator_set_carrier_freq_hz`,
@@ -1310,8 +1330,8 @@ the continuous `Correlator` gets its row in the serialization matrix (#2078, fam
 
 ### 18.3 Threading ([#2744](https://github.com/doppler-dsp/doppler/issues/2744))
 
-Every stage runs once a block and fans once on the engine's pool, finer
-than tiles, and the surface is bit-identical at every thread count. How
+With workers, every stage runs once a block and fans once on the engine's
+pool, finer than tiles, and the surface is bit-identical at every thread count. How
 each stage splits, and what it costs and buys, is
 [the correlator §9.3](correlator.md#93-how-each-stage-splits-across-workers).
 

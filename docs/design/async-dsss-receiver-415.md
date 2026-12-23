@@ -80,8 +80,8 @@ them.
 Five quantities size it. The text and the diagram use their names, and
 [section 3](#3-the-sizes) has their values across the band:
 
-- **T**, a code period, in seconds: 1,023 chips;
-- **D**, the code periods in one search block;
+- **T**, a code period, or epoch, in seconds: 1,023 chips;
+- **D**, the epochs in one search block;
 - **R**, the blocks of 16 symbols in one refine;
 - **P**, the correlator's sums in a symbol, at four a code period. It is
     not a whole number;
@@ -109,12 +109,14 @@ Three facts of the signal shape everything:
 
 ### 2.1 Search
 
-**It is a delay-Doppler search.** A block of D code periods becomes one
-surface, 2,048 code delays by 2D frequencies, that covers every code phase
-and all of ±1,500 Hz at once. A signal is a peak on it, and the peak's place
-is the hit: its delay is the code phase, its Doppler the carrier offset.
-Within a code period (fast time) the correlation gives delay; from period
-to period (slow time) the carrier's turn gives Doppler.
+**The search detects a signal and estimates its code phase and Doppler.** It
+does both on one two-dimensional block. Each code period, an **epoch**, is a
+row of 2,048 samples, and the rows are stacked one after another as they
+arrive until there are D. Along a row, fast time, is where the code is.
+Down a column, slow time, is how the carrier turns from epoch to epoch.
+Working along the rows and then down the columns turns the block into a
+surface of Doppler against delay, over every code phase and all of
+±1,500 Hz. A signal is a peak on it, and the peak's place is the estimate.
 
 1. **Resample** so that a code period at the nominal chip rate is exactly
     2,048 samples, a power of two, so that every transform is fast. The
@@ -122,16 +124,17 @@ to period (slow time) the carrier's turn gives Doppler.
     chip, 0.2 of a sample, over a block (derived), and the hand-off allows
     for it. Refining and tracking do not use this resampler: they read the
     capture.
-1. **Delay.** Correlate each code period with the code, at all 2,048 delays
-    at once.
-1. **Doppler.** At each delay, one transform down the block's D periods,
-    padded with zeros to 2D bins. It adds the periods coherently at every
-    frequency. The padding halves the bin spacing, so a signal between two
+1. **Stack** the epochs into the block as they arrive.
+1. **Correlate each row** with the code, at all 2,048 delays at once: the
+    delay is the code phase.
+1. **Transform each column**, the D epochs at one delay, padded with zeros
+    to 2D bins. It adds the epochs coherently at every Doppler. The padding halves the bin spacing, so a signal between two
     bins loses less.
-1. **Compare** the largest value with the mean of the whole surface. The
+1. **Detect.** Compare the largest value with the mean of the whole surface. The
     threshold holds the false-alarm probability to 10⁻³ a block, over all
     the cells searched.
-1. **Pick** the strongest peak that is not another one's sidelobe.
+1. **Estimate.** Take the strongest peak that is not another one's sidelobe.
+    Its column is the code phase and its row the Doppler.
 
 **The block is as long as the code-only gap can guarantee.** Data edges
 break a coherent sum, so the block is sized to fall wholly inside the gap

@@ -283,45 +283,118 @@ adr_fine_affordable (size_t d, int k, double T, double max_rate,
          <= (double)ASYNC_DSSS_RX_FINE_MAX_POINTS;
 }
 
-/* Does a dwell of d blocks meet p_ho at one squared sum's SNR gs? With the
-   rate axis off (max_rate 0) a tone chirping at r loses the window's chirp
-   loss at that length; with it on the estimator searches max_rate and its
-   rows join the union and the check. Fills out's dwell fields when it
-   does. */
+/* A dwell's estimate, at one squared sum's SNR gs. With the rate axis off
+   (max_rate 0) a tone chirping at r loses the window's chirp loss at that
+   length; with it on the estimator searches max_rate and its rows join the
+   union and the check. */
+typedef struct
+{
+  size_t n_s;     /* sums in the dwell                                    */
+  size_t n_rate;  /* the estimator's rate rows at this length             */
+  double cells;   /* n_s n_rate                                           */
+  double pw;      /* the window's peak-bin share                          */
+  double eta;     /* the window's variance over the rectangular bound     */
+  double loss_db; /* the chirp's loss under it, dB                       */
+  int    capped;  /* that loss is less than the dwell's own              */
+  double rho;     /* n_s gs less the chirp loss                           */
+  double p_w;     /* another cell reads higher, the union bound           */
+  double p_miss;  /* the peak misses the check's threshold                */
+} adr_fine_est_t;
+
+/* Read e's window terms from one of nw points standing for one of e->n_s.
+   The chirp's loss is a function of r n^2. A shorter window holds it only to
+   half its own length, where the phase still steps under half a turn a point:
+   past that the loss read is a lower bound on the dwell's, and `capped` says
+   so. */
+static void
+adr_fine_read (adr_fine_est_t *e, size_t nw, double r, double max_rate)
+{
+  adr_fine_window (nw, &e->pw, &e->eta);
+  e->loss_db = 0.0;
+  e->capped  = 0;
+  if (max_rate == 0.0 && r > 0.0)
+    {
+      const double n = (double)e->n_s, w = (double)nw;
+      e->capped  = nw != e->n_s && r * n * n > 0.5 * w;
+      e->loss_db = adr_fine_chirp_loss_db (
+          nw, nw == e->n_s ? r : fmin (r * n * n, 0.5 * w) / (w * w));
+    }
+}
+
+/* Fill e's rho and rates from the terms read, given db over them. Returns
+   whether they meet p_ho. */
+static int
+adr_fine_rates (adr_fine_est_t *e, double db, double gs, double pfa,
+                double p_ho)
+{
+  const double t = log (e->cells / pfa);
+  e->rho         = (double)e->n_s * gs * pow (10.0, (db - e->loss_db) / 10.0);
+  e->p_w         = 0.5 * (e->cells - 1.0) * exp (-e->pw * e->rho / 2.0);
+  e->p_miss
+      = 1.0 - dp_marcum_q (1, sqrt (2.0 * e->pw * e->rho), sqrt (2.0 * t));
+  return e->p_w + e->p_miss <= 1.0 - p_ho;
+}
+
+/* The stand-in window's length, and the most its answer is off, dB. A Kaiser
+   window's peak-bin share and chirp loss depend on its shape and on r n^2,
+   and on its length only to order 1/n: at this length both are within
+   0.005 dB of any longer window's. */
+#define ADR_FINE_PROXY_N 4096u
+#define ADR_FINE_PROXY_DB 0.01
+
+/* The estimate of a dwell of d blocks, and whether it meets p_ho.
+
+   With `exact`, e is the dwell's own window's. Without, only the answer is
+   asked for, and a dwell longer than the stand-in is answered by the
+   stand-in given ADR_FINE_PROXY_DB either way: where both agree the full
+   window agrees too, and is built only where they do not. A capped chirp loss
+   is less than the dwell's own, so there the stand-in may only refuse. A
+   length costs its window, and a design refused for its cost tries lengths of
+   millions of sums, hundreds of them on a drifting carrier (doppler#3997). */
 static int
 adr_fine_meets (size_t d, int k, double T, double gs, double r,
                 double max_rate, double block_s, double pfa, double p_ho,
-                int m, async_dsss_receiver_fine_t *out)
+                int exact, adr_fine_est_t *e)
 {
-  const size_t n_s = (size_t)llround ((double)k * (double)d * block_s / T);
-  if (n_s < 4)
+  e->n_s = (size_t)llround ((double)k * (double)d * block_s / T);
+  if (e->n_s < 4)
     return 0;
   /* The estimator's own grid at this length, which it takes: adr_fine_dwell()
      tries none past twice an affordable one. */
-  size_t nfft = 0, n_rate = 1;
-  (void)dp_ppe_grid (n_s, max_rate, &nfft, &n_rate);
-  double pw, eta;
-  adr_fine_window (n_s, &pw, &eta);
-  const double loss_db
-      = max_rate == 0.0 && r > 0.0 ? adr_fine_chirp_loss_db (n_s, r) : 0.0;
-  const double rho   = (double)n_s * gs * pow (10.0, -loss_db / 10.0);
-  const double cells = (double)n_s * (double)n_rate;
-  const double t     = log (cells / pfa);
-  const double p_w   = 0.5 * (cells - 1.0) * exp (-pw * rho / 2.0);
-  const double miss
-      = 1.0 - dp_marcum_q (1, sqrt (2.0 * pw * rho), sqrt (2.0 * t));
-  if (p_w + miss > 1.0 - p_ho)
-    return 0;
-  const double dur = (double)n_s * T / (double)k;
+  size_t nfft = 0;
+  e->n_rate   = 1;
+  (void)dp_ppe_grid (e->n_s, max_rate, &nfft, &e->n_rate);
+  e->cells = (double)e->n_s * (double)e->n_rate;
+  if (!exact && e->n_s > ADR_FINE_PROXY_N)
+    {
+      adr_fine_read (e, ADR_FINE_PROXY_N, r, max_rate);
+      if (!adr_fine_rates (e, ADR_FINE_PROXY_DB, gs, pfa, p_ho))
+        return 0;
+      if (!e->capped && adr_fine_rates (e, -ADR_FINE_PROXY_DB, gs, pfa, p_ho))
+        return 1;
+    }
+  adr_fine_read (e, e->n_s, r, max_rate);
+  return adr_fine_rates (e, 0.0, gs, pfa, p_ho);
+}
+
+/* Fill out's dwell fields for a dwell of d blocks. */
+static void
+adr_fine_fill (size_t d, int k, double T, double gs, double r, double max_rate,
+               double block_s, double pfa, double p_ho, int m,
+               async_dsss_receiver_fine_t *out)
+{
+  adr_fine_est_t e;
+  (void)adr_fine_meets (d, k, T, gs, r, max_rate, block_s, pfa, p_ho, 1, &e);
+  const double dur = (double)e.n_s * T / (double)k;
   out->blocks      = d;
-  out->n_s         = n_s;
-  out->n_rate      = n_rate;
-  out->rho         = rho;
-  out->p_w         = p_w;
-  out->p_miss      = miss;
-  out->thr_db      = adr_fine_thr_db ((size_t)cells, pfa);
-  out->sd_hz = sqrt (6.0 * eta) / (2.0 * M_PI * dur * sqrt (rho)) / (double)m;
-  return 1;
+  out->n_s         = e.n_s;
+  out->n_rate      = e.n_rate;
+  out->rho         = e.rho;
+  out->p_w         = e.p_w;
+  out->p_miss      = e.p_miss;
+  out->thr_db      = adr_fine_thr_db ((size_t)e.cells, pfa);
+  out->sd_hz
+      = sqrt (6.0 * e.eta) / (2.0 * M_PI * dur * sqrt (e.rho)) / (double)m;
 }
 
 /* The least dwell that meets p_ho, up to max_blocks; 0 if none. Without a
@@ -338,13 +411,18 @@ adr_fine_dwell (int k, double T, double gs, double r, double max_rate,
                 double block_s, double pfa, double p_ho, size_t max_blocks,
                 int m, async_dsss_receiver_fine_t *out, size_t *over)
 {
+  adr_fine_est_t e;
   *over = 0;
   if (max_rate == 0.0 && r > 0.0)
     {
       for (size_t d = 1; d <= max_blocks; d++)
-        if (adr_fine_meets (d, k, T, gs, r, max_rate, block_s, pfa, p_ho, m,
-                            out))
-          return d;
+        if (adr_fine_meets (d, k, T, gs, r, max_rate, block_s, pfa, p_ho, 0,
+                            &e))
+          {
+            adr_fine_fill (d, k, T, gs, r, max_rate, block_s, pfa, p_ho, m,
+                           out);
+            return d;
+          }
       return 0;
     }
   size_t hi = 1;
@@ -354,7 +432,7 @@ adr_fine_dwell (int k, double T, double gs, double r, double max_rate,
       return 0;
     }
   while (
-      !adr_fine_meets (hi, k, T, gs, r, max_rate, block_s, pfa, p_ho, m, out))
+      !adr_fine_meets (hi, k, T, gs, r, max_rate, block_s, pfa, p_ho, 0, &e))
     {
       if (!adr_fine_affordable (hi, k, T, max_rate, block_s))
         {
@@ -368,10 +446,9 @@ adr_fine_dwell (int k, double T, double gs, double r, double max_rate,
   size_t lo = hi / 2; /* fails, or 0 */
   while (hi - lo > 1)
     {
-      const size_t               mid = lo + (hi - lo) / 2;
-      async_dsss_receiver_fine_t tmp = *out;
-      if (adr_fine_meets (mid, k, T, gs, r, max_rate, block_s, pfa, p_ho, m,
-                          &tmp))
+      const size_t mid = lo + (hi - lo) / 2;
+      if (adr_fine_meets (mid, k, T, gs, r, max_rate, block_s, pfa, p_ho, 0,
+                          &e))
         hi = mid;
       else
         lo = mid;
@@ -381,7 +458,7 @@ adr_fine_dwell (int k, double T, double gs, double r, double max_rate,
       *over = hi;
       return 0;
     }
-  (void)adr_fine_meets (hi, k, T, gs, r, max_rate, block_s, pfa, p_ho, m, out);
+  adr_fine_fill (hi, k, T, gs, r, max_rate, block_s, pfa, p_ho, m, out);
   return hi;
 }
 

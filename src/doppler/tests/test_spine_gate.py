@@ -739,7 +739,7 @@ KERNEL = "int dp_widget_hold (void) { return 1; }\n"
 FASTER = "int dp_widget_hold (void) { return 2; }\n"
 SAMES = (
     "Spine-same: Why widget: the design is as it was\n"
-    "Spine-same: 8 widget: make validate-c at 1a2b3c4, nothing moved\n"
+    "Spine-same: 8 widget: no new claim, make validate-c at 1a2b3c4\n"
     "Spine-same: User story widget: no caller sees it\n"
 )
 
@@ -1076,6 +1076,54 @@ def test_a_claim_in_words_asks_a_certified_object(branch: Branch) -> None:
     assert _gate(branch(example, before=_base)).rc == 0
 
 
+RAN = "Spine-same: Certify widget: make validate-c at 1a2b3c4, all pass\n"
+STILL = "Spine-same: Certify widget: the report's numbers do not move\n"
+
+
+@pytest.mark.parametrize(
+    ("line", "faster"),
+    [(STILL, False), (RAN, True)],
+    ids=["words", "words-and-code"],
+)
+def test_only_no_new_claim_answers_a_claim(
+    branch: Branch, line: str, faster: bool
+) -> None:
+    """A line written for the code says nothing about the header (#4004)."""
+    words = _source_kept(_header(DESIGN, GUIDE, text=REWORDED))
+
+    def change(root: Path) -> None:
+        words(root)
+        if faster:
+            _w(root, SOURCE, FASTER)
+
+    r = _gate(branch(change, before=_base, msg=CLOSES + line))
+    assert r.rc == 1, r.out
+    assert r.states["Certify"] == "unchanged"
+    assert "does not start with 'no new claim'" in r.err
+    # Controls: the words answer it, alone or beside that line in either
+    # order; and the line still answers for code with no claim beside it.
+    for said in (NO_CLAIM, line + NO_CLAIM, NO_CLAIM + line):
+        ok = _gate(branch(change, before=_base, msg=CLOSES + said))
+        assert ok.rc == 0, ok.err
+        assert "no new claim, a clearer word" in ok.cells["Certify"]
+    ok = _gate(branch(_source(FASTER), before=_base, msg=CLOSES + line))
+    assert ok.rc == 0, ok.err
+
+
+def test_a_held_gap_is_not_answered_by_a_line_for_code(
+    branch: Branch,
+) -> None:
+    """The same, where the object never had a report."""
+    held = _lacks(REPORT, RATCHET, "widget certify/report: none yet (#2)\n")
+    change = _source_kept(_header(DESIGN, GUIDE, text=REWORDED))
+    r = _gate(branch(change, before=held, msg=CLOSES + STILL))
+    assert r.rc == 1, r.out
+    assert "widget certify/report: its public header changed" in r.err
+    # Control: with the words beside it, the gap is held.
+    ok = _gate(branch(change, before=held, msg=CLOSES + STILL + NO_CLAIM))
+    assert ok.rc == 0, ok.err
+
+
 def test_a_skip_answers_changed_code_and_no_claim(branch: Branch) -> None:
     """An issue owns the evidence for a faster kernel, not for a promise."""
     line = (
@@ -1264,6 +1312,25 @@ def test_what_structure_can_tell_is_no_claim(
     """Each case sits beside its control: the same edit where it counts."""
     changed = spine.claims(header % was) != spine.claims(header % now)
     assert changed is claim
+
+
+def _macro(text: str) -> str:
+    """``text`` as the body of a macro: a backslash ends every line."""
+    lines = ["#define DECLARE(name)", *text.splitlines()]
+    return "".join(f"{ln:<70}\\\n" for ln in lines[:-1]) + lines[-1] + "\n"
+
+
+@pytest.mark.parametrize(
+    ("header", "was", "now", "claim"),
+    [c[1:] for c in CLAIM_CASES],
+    ids=[c[0] for c in CLAIM_CASES],
+)
+def test_a_macros_comments_read_as_any_other(
+    spine: ModuleType, header: str, was: str, now: str, claim: bool
+) -> None:
+    """The backslash that ends each line is no text and hides none."""
+    old, new = _macro(header % was), _macro(header % now)
+    assert (spine.claims(old) != spine.claims(new)) is claim
 
 
 def test_an_internal_fields_declaration_counts(spine: ModuleType) -> None:

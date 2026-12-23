@@ -5,7 +5,8 @@ usage: summarize_payload_ber.py [--carrier GHZ] [--per-trial FILE]
        summarize_payload_ber.py --judge FILE
 
 Exits 0 when the run passes the acceptance (below, "The verdict"), 1 when
-it fails.
+it fails, and 2 when the arguments or the records are refused. The options
+may come in any order.
 
 ``--per-trial FILE`` also writes one CSV row per trial (seed, SNR, carrier
 and that trial's columns below), the form the run's records are committed
@@ -17,7 +18,8 @@ back and prints the second table and the verdict from it.
 ``fc_ghz``), so every table and the verdict are that carrier's alone. The
 channel's band loss differs by carrier, 0.38 dB at 2.2 GHz and 0.73 at 2.8,
 so a pooled loss is the mean of two different ones. A carrier no record has
-is refused, never an empty table.
+is refused, never an empty table. The first line printed names the carriers
+the tables cover.
 
 Reads every ``s<seed>_e<dB>.csv`` per-frame record that
 ``validate_payload_ber_trial`` wrote (one per trial and SNR) and prints one
@@ -199,6 +201,7 @@ through the theory curve.
 
 from __future__ import annotations
 
+import argparse
 import csv
 import glob
 import math
@@ -777,17 +780,38 @@ def print_sync_table(rows: dict[int, dict]) -> int:
 
 def main(args: list[str]) -> int:
     """Print both tables and the verdict; return the exit status."""
-    if args[:1] == ["--judge"]:
-        return print_sync_table(judge(args[1]))
-    carrier = None
-    if args[:1] == ["--carrier"]:
-        carrier = float(args[1])
-        args = args[2:]
-    dirs = args
-    if args[:1] == ["--per-trial"]:
-        write_per_trial(args[1], args[2:], carrier)
-        dirs = args[2:]
-    rows = summarize(dirs, carrier)
+    ap = argparse.ArgumentParser(
+        prog="summarize_payload_ber.py",
+        description="Summarize the payload-BER sweep.",
+        allow_abbrev=False,
+    )
+    ap.add_argument("--carrier", type=float, metavar="GHZ")
+    ap.add_argument("--per-trial", metavar="FILE")
+    ap.add_argument("--judge", metavar="FILE")
+    ap.add_argument("dirs", nargs="*", metavar="DIR")
+    a = ap.parse_intermixed_args(args)
+    if a.judge is not None:
+        if a.dirs or a.per_trial is not None or a.carrier is not None:
+            ap.error("--judge reads one per-trial file and takes nothing else")
+        return print_sync_table(judge(a.judge))
+    if not a.dirs:
+        ap.error("no DIR given")
+    for d in a.dirs:
+        if not os.path.isdir(d):
+            raise RefusedError(f"{d}: not a directory")
+    by_snr = load(a.dirs, a.carrier)
+    if not by_snr:
+        raise RefusedError(f"no record in {', '.join(a.dirs)}")
+    if a.per_trial is not None:
+        write_per_trial(a.per_trial, a.dirs, a.carrier)
+    rows = summarize(a.dirs, a.carrier)
+    fcs = sorted({t["fc"] for ts in by_snr.values() for t in ts})
+    print(
+        "Carrier: "
+        + ", ".join(f"{fc:g} GHz" for fc in fcs)
+        + (" (pooled)" if len(fcs) > 1 else "")
+        + "\n"
+    )
     print(
         "| Es/N0 dB | trials | frames | delivered | ber_deliv [CI] "
         "| start =0 obs/exp | start <=2 obs/exp "
@@ -844,4 +868,5 @@ if __name__ == "__main__":
     try:
         sys.exit(main(sys.argv[1:]))
     except RefusedError as e:
-        sys.exit(f"refused: {e}")
+        print(f"refused: {e}", file=sys.stderr)
+        sys.exit(2)

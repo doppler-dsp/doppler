@@ -256,6 +256,46 @@ def test_carrier_keeps_one_carriers_trials() -> None:
             spb.summarize([a, b], 2.5)
 
 
+def test_main_takes_its_options_in_any_order(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """``--carrier`` holds wherever it stands, the output names what the
+    tables cover, and what cannot be read as asked is refused: never a
+    folder that matches nothing, which would pool both carriers."""
+    m, rows = TRIALS[3]
+    with tempfile.TemporaryDirectory() as d:
+        write(d, {1: TRIALS[1]})
+        write(d, {3: (m.replace("fc_ghz=2.2", "fc_ghz=2.8"), rows)})
+        per = os.path.join(d, "per.csv")
+        seen = []
+        for args in (
+            ["--carrier", "2.2", "--per-trial", per, d],
+            ["--per-trial", per, "--carrier", "2.2", d],
+            [d, "--per-trial", per, "--carrier", "2.2"],
+        ):
+            spb.main(args)
+            with open(per) as f:
+                seen.append((capsys.readouterr().out, f.read()))
+        assert seen[0] == seen[1] == seen[2]
+        assert seen[0][0].startswith("Carrier: 2.2 GHz\n")
+        assert "| 4 | 1 |" in seen[0][0]
+        spb.main([d])
+        out = capsys.readouterr().out
+        assert out.startswith("Carrier: 2.2 GHz, 2.8 GHz (pooled)\n")
+        assert "| 4 | 2 |" in out
+        with pytest.raises(spb.RefusedError, match="not a directory"):
+            spb.main([d, "2.2"])
+        for args in (
+            [],
+            ["--carrier"],
+            ["--carrier", "abc", d],
+            ["--carrier", "2.2", "--judge", per],
+        ):
+            with pytest.raises(SystemExit) as e:
+                spb.main(args)
+            assert e.value.code == 2
+
+
 def test_loss_is_the_theory_curves_distance() -> None:
     """Theory Pb at 3 dB, read as a run at 4 dB, is 1.00 dB of loss."""
     pb_3db = NormalDist().cdf(-math.sqrt(2.0 * 10.0**0.3))

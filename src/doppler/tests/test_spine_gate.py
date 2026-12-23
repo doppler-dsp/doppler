@@ -715,6 +715,169 @@ def test_a_claude_md_without_markers_fails(
     assert "CLAUDE.md" not in complete.err
 
 
+# ── A changed contract answers for its pages (#3974) ────────────────────
+
+HEADER = "native/inc/doppler/widget/widget_core.h"
+GUIDE = "docs/guide/widgets.md"
+DESIGN = "docs/design/widget.md"
+C_BENCH = "native/benchmarks/widget/bench_widget_core.c"
+#: One contract in five spellings; only the last two say something else.
+CONTRACT = (
+    "/** Holds the seed until it locks. */\nint dp_widget_hold (void);\n"
+)
+REFLOWED = (
+    "#include <stddef.h>\n\n/**\n * Holds the seed\n * until it locks.\n */\n"
+    "int dp_widget_hold(void);\n"
+)
+REWORDED = CONTRACT.replace("Holds", "Drops")
+RECODED = CONTRACT.replace("(void)", "(int)")
+SAMES = (
+    "Spine-same: Why widget: the design is as it was\n"
+    "Spine-same: 8 widget: the limits are not on this path\n"
+    "Spine-same: User story widget: no caller sees it\n"
+)
+
+
+def _base(root: Path) -> None:
+    _w(root, HEADER, CONTRACT)
+
+
+def _header(*pages: str, text: str = RECODED) -> Callable[[Path], None]:
+    """The widget's header becomes ``text``; each page gains a line."""
+
+    def change(root: Path) -> None:
+        _w(root, HEADER, text)
+        for rel in pages:
+            _w(root, rel, TREE[rel] + "\nOne more line.\n")
+
+    return change
+
+
+def _unchanged(r: Run) -> set[str]:
+    return {p for p, s in r.states.items() if s == "unchanged"}
+
+
+@pytest.mark.parametrize("text", [RECODED, REWORDED], ids=["code", "words"])
+def test_a_changed_contract_that_leaves_its_pages_is_refused(
+    branch: Branch, text: str
+) -> None:
+    r = _gate(branch(_header(text=text), before=_base))
+    assert r.rc == 1, r.out
+    assert _unchanged(r) == {"Why", "Certify", "User story"}
+    assert "widget why: its public header changed and no design" in r.err
+    assert "widget user-story: its public header changed and no gu" in r.err
+    # Control: with every file edited in the same branch it is complete.
+    pages = _header(DESIGN, REPORT, GUIDE, C_BENCH, text=text)
+    ok = _gate(branch(pages, before=_base))
+    assert ok.rc == 0, ok.err
+    assert ok.states == ALL_PRESENT
+
+
+def test_reworded_with_only_the_design_page_fails_its_guide(
+    branch: Branch,
+) -> None:
+    """The first version of #3791: the header changed in comments only,
+    its design page was edited, and the guide said nothing of it."""
+    r = _gate(branch(_header(DESIGN, text=REWORDED), before=_base))
+    assert r.rc == 1, r.out
+    assert "widget user-story: its public header changed and no gu" in r.err
+    assert r.states["Why"] == "present"
+    assert "widget why:" not in r.err
+    # Control: the guide edited too, and the run passes.
+    ok = _gate(branch(_header(DESIGN, GUIDE, text=REWORDED), before=_base))
+    assert ok.rc == 0, ok.err
+
+
+def test_a_report_and_a_benchmark_are_shown_and_not_refused(
+    branch: Branch,
+) -> None:
+    r = _gate(branch(_header(DESIGN, GUIDE), before=_base))
+    assert r.rc == 0, r.err
+    assert _unchanged(r) == {"Certify", "User story"}
+    assert "no report did" in r.cells["Certify"]
+    assert "no benchmark did" in r.cells["User story"]
+    # Control: both edited, and neither is shown.
+    pages = _header(DESIGN, GUIDE, REPORT, C_BENCH)
+    assert not _unchanged(_gate(branch(pages, before=_base)))
+
+
+def test_a_contract_that_says_the_same_asks_for_nothing(
+    branch: Branch,
+) -> None:
+    """Reflowed, reformatted, and one more include: the same contract."""
+    r = _gate(branch(_header(text=REFLOWED), before=_base))
+    assert r.rc == 0, r.err
+    assert r.states == ALL_PRESENT
+    # Control: the same reflowed header with one word changed is refused.
+    word = REFLOWED.replace("Holds", "Drops")
+    assert _gate(branch(_header(text=word), before=_base)).rc == 1
+
+
+def test_a_source_change_under_the_same_contract_passes(
+    branch: Branch,
+) -> None:
+    """The accepted gap, pinned: behavior moves and the header does not."""
+    src = "native/src/widget/widget_core.c"
+    r = _gate(branch(_write(src, "int dp_widget_hold (void) { return 0; }")))
+    assert r.rc == 0, r.err
+    assert not _unchanged(r)
+
+
+def test_a_page_declared_still_true_passes(branch: Branch) -> None:
+    r = _gate(branch(_header(), msg=f"{CLOSES}\n{SAMES}"))
+    assert r.rc == 0, r.err
+    assert r.states == ALL_PRESENT
+    assert "still true: no caller sees it" in r.cells["User story"]
+    # Control: one declaration short, that row alone is refused.
+    short = SAMES.replace("Spine-same: Why", "Refs: Why")
+    c = _gate(branch(_header(), msg=f"{CLOSES}\n{short}"))
+    assert {p for p, s in c.states.items() if s == "unchanged"} == {"Why"}
+    assert c.rc == 1
+
+
+BAD_SAME = [
+    ("no-reason", "Spine-same: Why widget:", "malformed"),
+    ("lower-case", "spine-same: Why widget: as it was", "malformed"),
+    ("unknown-object", "Spine-same: Why gadget: as it was", "no object"),
+    ("unknown-phase", "Spine-same: Ship widget: as it was", "no phase"),
+    ("phase-not-asked", "Spine-same: Pin widget: as it was", "answer for a"),
+]
+
+
+@pytest.mark.parametrize(
+    ("line", "word"), [c[1:] for c in BAD_SAME], ids=[c[0] for c in BAD_SAME]
+)
+def test_a_bad_same_is_an_error(branch: Branch, line: str, word: str) -> None:
+    pages = _header(DESIGN, GUIDE)
+    r = _gate(branch(pages, msg=f"{CLOSES}\n{line}\n"))
+    assert r.rc == 1, r.out
+    assert word in r.err
+    # Control: the same branch without the line passes.
+    assert _gate(branch(pages)).rc == 0
+
+
+def test_a_same_for_a_header_the_branch_leaves_alone_is_an_error(
+    branch: Branch,
+) -> None:
+    msg = f"{CLOSES}\nSpine-same: Why widget: as it was\n"
+    r = _gate(branch(msg=msg))  # The fixture edits the source only.
+    assert r.rc == 1
+    assert "does not change its public header" in r.err
+    # Control: with the header changed, the same line is accepted.
+    ok = _gate(branch(_header(GUIDE), msg=msg))
+    assert ok.rc == 0, ok.err
+
+
+def test_c_that_belongs_to_no_object_is_listed(
+    branch: Branch, complete: Run
+) -> None:
+    stray = "native/src/loose/loose_core.c"
+    r = _gate(branch(_write(stray, "int loose;\n")))
+    assert r.rc == 0, r.err
+    assert f"- `{stray}`" in r.out
+    assert "belongs to no object" not in complete.out
+
+
 # ── The pieces, on their own ────────────────────────────────────────────
 
 
@@ -758,11 +921,34 @@ def test_a_path_is_attributed_to_its_object(spine: ModuleType) -> None:
     objects = ["fir", "mpsk_receiver"]
     names = {"fir", "mpsk", "mpsk_receiver"}
     for path, obj in TOUCHES:
-        assert spine.touched([path], objects, names) == {obj}, path
+        assert spine.touched([path], objects, names, {}) == {obj}, path
     # Control: the same function answers nothing for a path that is not
     # an object's, so the positives above are not an always-true.
     for path in TOUCHES_NOTHING:
-        assert spine.touched([path], objects, names) == set(), path
+        assert spine.touched([path], objects, names, {}) == set(), path
+
+
+def test_a_core_belongs_to_the_object_that_wraps_it(spine: ModuleType) -> None:
+    """The real headers: a wrapper's state type is a typedef of the core's."""
+    from just_makeit import components, load_manifest
+
+    objects = sorted(components(load_manifest(REPO)))
+    wraps = spine.wrappers(REPO, objects)
+    names = {*objects, "resamp", "hbdecim", "detection"}
+    for path, obj in [
+        ("native/src/resamp/resamp_core.c", "Resampler"),
+        ("native/src/hbdecim/hbdecim_core.c", "HalfbandDecimator"),
+        ("native/src/hbdecim/hbdecim_r2c_core.c", "HalfbandDecimatorR2C"),
+    ]:
+        assert spine.touched([path], objects, names, wraps) == {obj}, path
+        # Control: without the map the path is dropped, as it was (#3974).
+        assert spine.touched([path], objects, names, {}) == set(), path
+    # Not wrappers: each has a struct of its own and holds the core in it,
+    # though its `depends_on` is that core and nothing else.
+    assert not {"doppler_channel", "syncword"} & set(wraps.values())
+    assert {"doppler_channel", "syncword"} <= set(objects)
+    path = "native/src/detection/detection_core.c"
+    assert spine.touched([path], objects, names, wraps) == set()
 
 
 def test_the_real_card_and_the_checkers_agree(spine: ModuleType) -> None:

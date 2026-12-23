@@ -66,7 +66,7 @@ One screen. Everything below it on this page is the reference behind a row.
 <!-- spine-card:end -->
 
 **The card, per object.** `make spine-check` prints this table for each
-object the branch touches, every row present, missing, skipped or not
+object the branch touches, every row present, unchanged, missing, skipped or not
 applicable, with the file or the gate that says so; `SPINE_FLAGS=--all`
 prints every object. It runs on `make lint`, CI appends it to the job
 summary, and an author pastes it at the top of a pull request body. The
@@ -89,6 +89,21 @@ once the branch has merged. That list holds every gap in the tree and only
 shrinks: a line with no `Spine-skip` behind it is refused, and so is a
 line whose gap has closed. A row left out in silence fails
 `make spine-check`.
+
+**A changed contract answers for its pages.** A branch that changes an
+object's public header, in code or in the words of its comments, edits its
+design page and its guide page too, or says each is still true:
+
+```text
+Spine-same: <phase> <object>: <reason>
+```
+
+The reason is mandatory and there is no issue, because nothing is owed; a
+page that needs work later is a `Spine-skip`. Its report and its benchmarks
+are shown as *unchanged* when the branch left them alone, and do not fail.
+A reflowed comment or an `#include` changes no contract. A change of
+behavior that leaves the header as it was is not seen here: that is for the
+author and the reviewer.
 
 CI runs the merge-guarding set; the per-phase targets above are how you
 find out sooner. (`make gates` reproduces that set locally, and is only for

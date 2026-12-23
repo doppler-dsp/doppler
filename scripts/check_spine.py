@@ -60,11 +60,11 @@ Land       changelog,           ``make changelog-check`` and
                                 read
 ========== ==================== =========================================
 
-**Four states.** An item is *present*, *missing*, *skipped* or *not
-applicable*, and a row takes the worst of its items. Not applicable is a
-rule, stated in the evidence cell: an object with no example has no
-gallery decision to make, and Land is a fact about a branch, so an object
-the branch does not touch has none.
+**Five states.** An item is *present*, *unchanged* (below), *missing*,
+*skipped* or *not applicable*, and a row takes the worst of its items. Not
+applicable is a rule, stated in the evidence cell: an object with no example
+has no gallery decision to make, and Land is a fact about a branch, so an
+object the branch does not touch has none.
 
 **A gap is held, declared, or refused.** A missing item passes when one of
 these is true, and fails the run otherwise:
@@ -94,6 +94,42 @@ mandatory, and a line that starts ``Spine-skip:`` and does not parse is an
 error, never ignored. Only the branch's OWN commits are read:
 ``issue-link-check.sh`` refuses a branch whose commit is a base commit
 under a new hash, and when it does, no trailer of that branch counts.
+
+**A changed contract answers for its pages.** Whether a page exists says
+nothing about whether it is still true. An object's public header is its
+contract, and in doppler that includes its comments. When a branch changes
+that header, in code or in words (``changed_contract()``: white space,
+reflowed comments and ``#include`` lines aside), these are asked for a file
+changed in the same branch (doppler#3974):
+
+- Why: a ``docs/design/`` page that names it;
+- User story: a ``docs/guide/`` page that names its class;
+- Certify: its ``results.md``, and User story: one of its benchmarks.
+
+The first two fail when the branch left them alone. The last two are shown
+as *unchanged* for a reviewer and do not fail: most changes to a header
+move neither. A trailer says a page is still true::
+
+    Spine-same: <phase> <object>: <reason>
+
+The reason is mandatory. There is no issue and no ``scripts/.spine-gaps``
+line, because nothing is owed. One that names an object whose header the
+branch does not change, or a phase that is not one of the three, is an
+error. A page that needs work later is a ``Spine-skip``, which names the
+issue. A missing page is a gap as before, and is not asked for twice.
+
+**What this does not see.** A change of behavior that leaves the public
+header as it was passes, comments included. Asking for pages on every
+change to a ``.c`` file stopped 15 of the 16 merges that had one, and 12 of
+those needed no page.
+
+A core that is no object (``resamp``) counts as the object that wraps it:
+the one whose state type is a typedef of the core's (``typedef
+resamp_state_t dp_Resampler_state_t;``). An object that holds a core in a
+struct of its own (``doppler_channel``) does not wrap it. A C file that
+maps to no object is listed in the report.
+
+Whether the edit to the page is the right one stays with review.
 
 **The principles have one source.** ``CLAUDE.md`` carries a copy of the
 card's principles between ``<!-- spine-principles:start -->`` and
@@ -185,14 +221,31 @@ SKIP_RE = re.compile(
     r"^Spine-skip:\s*(?P<phase>\S.*?)\s+(?P<object>\S+):\s*"
     r"(?P<reason>\S.*?)\s*\(#(?P<issue>\d+)\)\s*$"
 )
-#: Anything that set out to be one. Matched without case so ``spine-skip:``
-#: is an error to fix rather than a line nothing reads.
-SKIP_ATTEMPT_RE = re.compile(r"^\s*spine-skip\b", re.I)
+#: The same, for a page that is still true: a reason, and no issue.
+SAME_RE = re.compile(
+    r"^Spine-same:\s*(?P<phase>\S.*?)\s+(?P<object>\S+):\s*(?P<reason>\S.*)$"
+)
+#: Each trailer: its form, and the form as a failure spells it.
+TRAILERS = {
+    "Spine-skip": (SKIP_RE, "<phase> <object>: <reason> (#<issue>)"),
+    "Spine-same": (SAME_RE, "<phase> <object>: <reason>"),
+}
+#: The phases a change to an object's code answers for, by slug.
+CURRENT = ("why", "certify", "user-story")
+#: Of those, what fails when left alone. The rest is shown.
+REFUSED = ("design page", "guide page")
+INCLUDE_LINE_RE = re.compile(r"^\s*#\s*include\b.*$", re.M)
+#: A comment's own marks: its opening, its closing, and the star that leads
+#: each line of a block. Dropped so that a reflowed comment is unchanged.
+COMMENT_MARK_RE = re.compile(r"/\*+!?|\*+/|//+|^\s*\*+(?=\s|$)", re.M)
+#: A header that is not an object's contract.
+INTERNAL = ("_private.h", "_impl.h")
 INCLUDE_RE = re.compile(
     rf'^\s*#\s*include\s*[<"]{re.escape(PKG)}/([^/">]+)/', re.M
 )
 
 PRESENT, MISSING, SKIPPED, NA = "present", "missing", "skipped", "n/a"
+UNCHANGED = "unchanged"
 
 #: What closes each gap, printed with the failure.
 FIX = {
@@ -253,7 +306,7 @@ class Phase(NamedTuple):
 
 
 class Skip(NamedTuple):
-    """One parsed ``Spine-skip:`` trailer."""
+    """One parsed trailer; ``issue`` is empty for a ``Spine-same``."""
 
     phase: str
     obj: str
@@ -285,7 +338,11 @@ class Tree(NamedTuple):
     stateless: set[str]
     state_ignore: set[str]
     land: dict[str, Item]
+    guide: dict[str, set[str]]
+    changed: set[str]
     touched: set[str]
+    contract: set[str]
+    unmapped: list[str]
 
 
 def _read(path: Path) -> str:
@@ -470,7 +527,34 @@ def _by_owner(paths: Iterable[tuple[str, str]], names: set[str]) -> dict:
     return out
 
 
-def touched(paths: Iterable[str], objects: list[str], names: set[str]) -> set:
+def wrappers(root: Path, objects: list[str]) -> dict[str, str]:
+    """``{core: object}`` for each core that is no object but is wrapped.
+
+    An object wraps a core when its state type IS the core's, by a typedef
+    in its public header: ``typedef resamp_state_t dp_Resampler_state_t;``.
+    ``depends_on`` cannot say this: ``doppler_channel`` lists ``resamp``
+    and nothing else, and holds one inside a struct of its own.
+    """
+    out: dict[str, str] = {}
+    prefix = f"{C_PREFIX}_" if C_PREFIX else ""
+    for obj in objects:
+        m = re.search(
+            rf"^\s*typedef\s+(\w+)_state_t\s+{prefix}{obj}_state_t\s*;",
+            _read(root / HEADER_ROOT / obj / f"{obj}_core.h"),
+            re.M,
+        )
+        core = m[1].removeprefix(prefix) if m else ""
+        if core and core not in objects:
+            out[core] = obj
+    return out
+
+
+def touched(
+    paths: Iterable[str],
+    objects: list[str],
+    names: set[str],
+    wraps: dict[str, str],
+) -> set:
     """The objects a set of changed paths belongs to.
 
     A path under ``native/`` or ``src/`` belongs to the object one of its
@@ -481,6 +565,8 @@ def touched(paths: Iterable[str], objects: list[str], names: set[str]) -> set:
     ``owner()`` once a ``test_``, ``bench_`` or ``<mod>_ext_`` prefix is
     taken off (``native/validation/<obj>_*.c``, ``<mod>_ext_<obj>.c``,
     ``bench_<obj>.py``). ``objects/<obj>.toml`` belongs to its object.
+    A path under ``native/`` that is no object's but is a wrapped core's
+    belongs to the object that wraps it (:func:`wrappers`).
     A module's own files (``modules/<mod>.toml``, ``__init__.py``) name no
     one object and touch none.
     """
@@ -502,6 +588,47 @@ def touched(paths: Iterable[str], objects: list[str], names: set[str]) -> set:
         who = owner(stem, names)
         if who in objs:
             out.add(who)
+        elif parts[0] == "native" and "_ext" not in parts[-1]:
+            dirs = [p for p in parts[:-1] if p in wraps]
+            core = owner(stem, set(wraps)) or (dirs[-1] if dirs else "")
+            out |= {wraps[core]} if core else set()
+    return out
+
+
+def contract_text(text: str) -> str:
+    """A header reduced to its code and its words, for comparison.
+
+    ``#include`` lines, comment marks and white space are dropped, so a
+    header split, a reformat and a comment reflowed with the same words
+    all compare equal.
+
+    >>> a = contract_text("/** Holds\\n *  the seed. */\\nint f (void);")
+    >>> a == contract_text("/** Holds the seed. */\\nint f(void);")
+    True
+    >>> a == contract_text("/** Drops the seed. */\\nint f(void);")
+    False
+    """
+    text = INCLUDE_LINE_RE.sub("", text)
+    return "".join(COMMENT_MARK_RE.sub("", text).split())
+
+
+def changed_contract(root: Path, rev: str, paths: Iterable[str]) -> set[str]:
+    """The public headers whose code or words differ from ``rev``'s."""
+    out = set()
+    for rel in paths:
+        if not rel.startswith(f"{HEADER_ROOT}/") or not rel.endswith(".h"):
+            continue
+        if rel.endswith(INTERNAL):
+            continue
+        old = subprocess.run(
+            ["git", "show", f"{rev}:{rel}"],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            check=False,
+        ).stdout
+        if contract_text(old) != contract_text(_read(root / rel)):
+            out.add(rel)
     return out
 
 
@@ -568,9 +695,17 @@ def land_gates(root: Path, base: str) -> tuple[dict[str, Item], bool]:
 
 
 def survey(
-    root: Path, gallery: set[str], land: dict[str, Item], changed: set[str]
+    root: Path,
+    gallery: set[str],
+    land: dict[str, Item],
+    changed: set[str],
+    contract: set[str],
 ) -> Tree:
     """Read the tree once: the manifest, and every file a checker asks of.
+
+    ``changed`` is every path the branch changed and ``contract`` the
+    public headers among them that say something else than they did
+    (:func:`changed_contract`).
 
     Raises
     ------
@@ -629,6 +764,11 @@ def survey(
         | {"file:" + p.stem.replace("-", "_")}
         for p in sorted((root / "docs" / "design").glob("*.md"))
     }
+    guide = {
+        rel(p): _mentioned_tokens(str(p))
+        for p in sorted((root / "docs" / "guide").rglob("*.md"))
+        if "archive" not in p.parts
+    }
     c_examples = {
         rel(p): set(INCLUDE_RE.findall(_read(p)))
         for p in sorted((root / "native" / "examples").glob("*.c"))
@@ -673,6 +813,7 @@ def survey(
         log = log.split(START_MARKER, 1)[1].split(END_MARKER, 1)[0]
     else:
         log = ""
+    wraps = wrappers(root, objects)
     return Tree(
         root=root,
         manifest=manifest,
@@ -695,7 +836,17 @@ def survey(
         stateless=_load_list(root / STATELESS),
         state_ignore=_load_list(root / STATE_IGNORE),
         land=land,
-        touched=touched(changed, objects, names),
+        guide=guide,
+        changed=changed,
+        touched=touched(changed, objects, names, wraps),
+        contract=touched(contract, objects, names, wraps),
+        unmapped=sorted(
+            p
+            for p in changed
+            if p.startswith(("native/src/", f"{HEADER_ROOT}/"))
+            and p.endswith((".c", ".h"))
+            and not touched([p], objects, names, wraps)
+        ),
     )
 
 
@@ -714,8 +865,8 @@ def _first(name: str, found: list[str], what: str) -> Item:
     return Item(name, PRESENT, f"`{found[0]}`{more}")
 
 
-def check_why(t: Tree, obj: str) -> list[Item]:
-    """A ``docs/design/`` page names the object.
+def design_pages(t: Tree, obj: str) -> list[str]:
+    """The ``docs/design/`` pages that name the object.
 
     Named means: the page is called after it (``docs/design/<obj>*.md``,
     by ``owner()``), or a backtick span or link text on it holds one of
@@ -735,6 +886,12 @@ def check_why(t: Tree, obj: str) -> list[Item]:
             or any(tok.startswith(prefix) for tok in tokens)
         ):
             pages.append(page)
+    return pages
+
+
+def check_why(t: Tree, obj: str) -> list[Item]:
+    """A ``docs/design/`` page names the object (:func:`design_pages`)."""
+    pages = design_pages(t, obj)
     return [_first("design-page", pages, "docs/design/ page names it")]
 
 
@@ -915,6 +1072,40 @@ def check_land(t: Tree, obj: str) -> list[Item]:
     return [t.land["changelog"], t.land["issue-link"]]
 
 
+def left_alone(t: Tree, obj: str, slug: str) -> list[tuple[str, bool]]:
+    """What this phase answers for and the branch did not change.
+
+    Each entry is a sentence for the evidence cell and whether it fails
+    the run (``REFUSED``) or is shown. Empty when the branch does not
+    change the object's public header, when the phase is not one of
+    ``CURRENT``, and for a file the object does not have: that is a gap,
+    and the phase's own checker reports it.
+    """
+    if obj not in t.contract or slug not in CURRENT:
+        return []
+    bare = set(t.classes[obj].values())
+    asks: dict[str, list[str]] = {}
+    if slug == "why":
+        asks["design page"] = design_pages(t, obj)
+    elif slug == "certify":
+        asks["report"] = [t.reports[obj]] if obj in t.reports else []
+    else:
+        asks["guide page"] = [p for p, tok in t.guide.items() if bare & tok]
+        py = t.py_benches.get(t.package.get(obj, ""), {})
+        asks["benchmark"] = t.c_benches.get(obj, []) + [
+            p for p, used in py.items() if used & bare
+        ]
+    return [
+        (
+            f"its public header changed and no {what} did (`{files[0]}`"
+            + (f" +{len(files) - 1})" if len(files) > 1 else ")"),
+            what in REFUSED,
+        )
+        for what, files in asks.items()
+        if files and not set(files) & t.changed
+    ]
+
+
 #: One checker per phase, keyed by the card's name for it, lower case.
 CHECKERS: dict[str, Callable[[Tree, str], list[Item]]] = {
     "why": check_why,
@@ -958,27 +1149,34 @@ def card_errors(phases: list[Phase]) -> list[str]:
 
 
 def parse_skips(
-    messages: str, phases: list[Phase], objects: list[str]
+    messages: str,
+    phases: list[Phase],
+    objects: list[str],
+    keyword: str = "Spine-skip",
 ) -> tuple[list[Skip], list[str]]:
-    """Every ``Spine-skip:`` trailer in the messages, and every bad one.
+    """Every ``keyword:`` trailer in the messages, and every bad one.
 
-    A line that starts ``Spine-skip`` (in any case) and does not match
-    the form, or names a phase the card does not have or an object the
-    manifest does not, is returned as an error with the line quoted.
+    ``keyword`` is one of ``TRAILERS``. A line that starts with it (in any
+    case, so ``spine-skip:`` is an error to fix rather than a line nothing
+    reads) and does not match the form, or names a phase the card does not have
+    or an object the manifest does not, is returned as an error with the line
+    quoted.
     """
     by_name = {p.name.lower(): p for p in phases}
     by_name.update({p.slug: p for p in phases})
     by_name.update({str(p.number): p for p in phases})
+    form, spelled = TRAILERS[keyword]
+    attempt = re.compile(rf"^\s*{keyword}\b", re.I)
     skips: list[Skip] = []
     errors: list[str] = []
     for line in messages.splitlines():
-        if not SKIP_ATTEMPT_RE.match(line):
+        if not attempt.match(line):
             continue
-        m = SKIP_RE.match(line.strip())
+        m = form.match(line.strip())
         if not m:
             errors.append(
                 f"malformed trailer: '{line.strip()}' -- the form is "
-                "`Spine-skip: <phase> <object>: <reason> (#<issue>)`"
+                f"`{keyword}: {spelled}`"
             )
             continue
         phase = by_name.get(m["phase"].lower())
@@ -992,9 +1190,8 @@ def parse_skips(
                 "manifest"
             )
         else:
-            skips.append(
-                Skip(phase.slug, m["object"], m["reason"], m["issue"])
-            )
+            issue = m.groupdict().get("issue", "")
+            skips.append(Skip(phase.slug, m["object"], m["reason"], issue))
     return skips, errors
 
 
@@ -1028,6 +1225,7 @@ def judge(
     ratchet: dict[tuple[str, str, str], str],
     grown: set[tuple[str, str, str]],
     skips: list[Skip],
+    sames: list[Skip],
 ) -> Verdict:
     """Decide every item of every object, and build each object's rows.
 
@@ -1037,9 +1235,27 @@ def judge(
     with no line yet (Land needs none, any other item is told the line to
     add); or new and undeclared, which fails. Ratchet lines that matched
     no gap are stale and fail.
+
+    A row of an object whose public header the branch changed is then asked for
+    the files it answers for (:func:`left_alone`): *unchanged*, and a failure
+    where that is ``REFUSED``, unless a ``Spine-same`` says they are still true
+    or a ``Spine-skip`` says which issue owns the edit.
     """
     skipped = {(s.obj, s.phase): s for s in skips}
+    same = {(s.obj, s.phase): s for s in sames}
     errors: list[str] = []
+    for s in sames:
+        if s.phase not in CURRENT:
+            errors.append(
+                f"Spine-same {s.phase} {s.obj}: only {', '.join(CURRENT)} "
+                "answer for a change; delete the trailer"
+            )
+        elif s.obj not in t.contract:
+            errors.append(
+                f"Spine-same {s.phase} {s.obj}: the branch does not change "
+                "its public header, so there is nothing to declare; delete "
+                "the trailer"
+            )
     rows: dict[str, list[tuple[Phase, str, str]]] = {}
     used: set[tuple[str, str, str]] = set()
     held_count = 0
@@ -1102,9 +1318,25 @@ def judge(
                     )
                 states.append(state)
                 cells.append(note if len(items) == 1 else f"{it.name}: {note}")
-            worst = next(
-                (s for s in (MISSING, SKIPPED, PRESENT) if s in states), NA
-            )
+            for what, refused in left_alone(t, obj, p.slug):
+                said = same.get((obj, p.slug)) or skipped.get((obj, p.slug))
+                if said and said.issue:
+                    states.append(SKIPPED)
+                    cells.append(f"skipped: {said.reason} (#{said.issue})")
+                elif said:
+                    cells.append(f"still true: {said.reason}")
+                else:
+                    states.append(UNCHANGED)
+                    cells.append(what)
+                    if not refused:
+                        continue
+                    errors.append(
+                        f"{obj} {p.slug}: {what} -- update it, or say it is "
+                        f"still true in a commit: `Spine-same: {p.name} "
+                        f"{obj}: <reason>`"
+                    )
+            order = (MISSING, UNCHANGED, SKIPPED, PRESENT)
+            worst = next((s for s in order if s in states), NA)
             rows[obj].append((p, worst, "; ".join(cells)))
     for k in sorted(set(ratchet) - used):
         errors.append(
@@ -1134,12 +1366,16 @@ def render(
         out += ["| # | phase | state | evidence | proven by |"]
         out += ["| --- | --- | --- | --- | --- |"]
         for p, state, cell in v.rows[obj]:
-            mark = f"**{state}**" if state in (MISSING, SKIPPED) else state
+            loud = state in (MISSING, UNCHANGED, SKIPPED)
+            mark = f"**{state}**" if loud else state
             cell = cell.replace("|", "\\|")
             out.append(
                 f"| {p.number} | {p.name} | {mark} | {cell} | {p.proven_by} |"
             )
         out.append("")
+    if t.unmapped:
+        out += ["Changed C that belongs to no object, so no table asks:", ""]
+        out += [*(f"- `{p}`" for p in t.unmapped), ""]
     return "\n".join(out)
 
 
@@ -1182,6 +1418,7 @@ def main(argv: list[str] | None = None) -> int:
     # the two Land gates say of it. None of it applies outside a
     # repository, which is a gate's test running on a bare tree.
     changed: set[str] = set()
+    contract: set[str] = set()
     messages = ""
     land: dict[str, Item] = {}
     note = "No repository: the branch half is inert."
@@ -1205,6 +1442,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         changed = set(diff.stdout.splitlines())
         if changed:
+            contract = changed_contract(root, rev, changed)
             land, own = land_gates(root, a.base)
             if own:
                 messages = subprocess.run(
@@ -1217,16 +1455,19 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 errors.append(
                     "a commit of this branch is a base commit under a new "
-                    "hash (make issue-link-check says which); no Spine-skip "
-                    "of the branch is read until its commits are its own"
+                    "hash (make issue-link-check says which); no Spine "
+                    "trailer of the branch is read until its commits "
+                    "are its own"
                 )
             note = f"The branch is measured against `{a.base}`."
         else:
             note = f"No commits ahead of `{a.base}`: the branch half is inert."
 
-    t = survey(root, {Path(g).name for g in a.gallery}, land, changed)
-    skips, skip_errors = parse_skips(messages, phases, t.objects)
-    errors += skip_errors
+    gallery = {Path(g).name for g in a.gallery}
+    t = survey(root, gallery, land, changed, contract)
+    skips, bad_skips = parse_skips(messages, phases, t.objects)
+    sames, bad_sames = parse_skips(messages, phases, t.objects, "Spine-same")
+    errors += bad_skips + bad_sames
 
     ratchet, bad = parse_ratchet(_read(root / RATCHET))
     errors += [f"{RATCHET}: malformed line: {s}" for s in bad]
@@ -1248,7 +1489,7 @@ def main(argv: list[str] | None = None) -> int:
                 f"cannot read {RATCHET} at {a.base}; the ratchet is unchecked"
             )
 
-    v = judge(t, phases, ratchet, grown, skips)
+    v = judge(t, phases, ratchet, grown, skips, sames)
     errors += v.errors
 
     show = t.objects if a.all else sorted(t.touched)

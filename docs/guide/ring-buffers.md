@@ -78,12 +78,6 @@ take every whole frame, repeat until the block is gone.
 --8<-- "src/doppler/examples/ring_chunking_demo.py:reblock"
 ```
 
-In C the framer keeps this loop for you: `dp_f32_framer_feed_view` takes the
-block and `dp_f32_framer_next_view` returns each whole frame. A consumer that
-can start on a frame before it is whole reads its first samples, in place,
-with `dp_f32_framer_held_view`: sample `i` there is sample `i` of the frame
-`next` will return. It takes nothing, so the frame still arrives whole.
-
 ### One thread: a chunk larger than the ring, overlapped frames out
 
 From [`src/doppler/examples/ring_nonblocking_demo.py`](https://github.com/doppler-dsp/doppler/blob/v0.92.0/src/doppler/examples/ring_nonblocking_demo.py), which checks every

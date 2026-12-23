@@ -854,15 +854,6 @@ typedef enum
   }                                                                           \
                                                                               \
                                                                          \
-  static inline DP_BUFFER_UNUSED const type *                                 \
-  dp_##name##_framer_held (dp_##name##_framer_t *fr, size_t *n)               \
-  {                                                                           \
-    dp_##name##_framer_settle (fr);                                           \
-    *n = dp_##name##_available (fr->ring);                                    \
-    return dp_##name##_peek (fr->ring, *n);                                   \
-  }                                                                           \
-                                                                              \
-                                                                         \
   static inline DP_BUFFER_UNUSED size_t                                       \
   dp_##name##_framer_feed_frames (dp_##name##_framer_t *fr, const type *in,   \
                                   size_t n, size_t max_frames)                \
@@ -1044,12 +1035,6 @@ typedef enum
   dp_##name##_framer_next_view (dp_##name##_framer_t *fr)                     \
   {                                                                           \
     return (elem *)dp_##name##_framer_next (fr);                              \
-  }                                                                           \
-                                                                              \
-  static inline DP_BUFFER_UNUSED const elem *                                 \
-  dp_##name##_framer_held_view (dp_##name##_framer_t *fr, size_t *n)          \
-  {                                                                           \
-    return (const elem *)dp_##name##_framer_held (fr, n);                     \
   }                                                                           \
                                                                               \
   static inline DP_BUFFER_UNUSED size_t                                       \

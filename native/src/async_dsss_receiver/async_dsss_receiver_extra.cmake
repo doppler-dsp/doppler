@@ -60,3 +60,18 @@ add_test(NAME test_adr_telemetry_oom COMMAND test_adr_telemetry_oom)
 # receiver on the stimulus it is certified on rather than a private copy.
 target_include_directories(bench_async_dsss_receiver_core
                            PRIVATE ${CMAKE_SOURCE_DIR}/native/tests)
+
+# The 415.1-B-1 create at every carrier of its band (doppler#3601). The
+# defect it holds off is a create that never returns, so its own TIMEOUT is
+# part of the test, and it is its own program so the bound is about these
+# creates alone.
+add_executable(test_ccsds415_band
+    ${CMAKE_SOURCE_DIR}/native/tests/async_dsss_receiver/test_ccsds415_band.c)
+target_link_libraries(test_ccsds415_band PRIVATE doppler_lib_static
+                                                 ${JM_MATH_LIBRARY})
+target_include_directories(test_ccsds415_band PRIVATE
+    ${CMAKE_SOURCE_DIR}/native/inc
+    ${CMAKE_SOURCE_DIR}/native/inc/doppler/async_dsss_receiver
+    ${CMAKE_SOURCE_DIR}/native/tests)
+add_test(NAME test_ccsds415_band COMMAND test_ccsds415_band)
+set_tests_properties(test_ccsds415_band PROPERTIES TIMEOUT 300)

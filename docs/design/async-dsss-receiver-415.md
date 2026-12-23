@@ -119,8 +119,10 @@ The search looks for the code at every phase and every frequency in
     for it. Refining and tracking do not use this resampler: they read the
     capture.
 1. **Correlate** each code period with the code, at all phases at once.
-1. **Add the periods coherently**, one transform across the block for each
-    phase, which gives frequency.
+1. **Add the periods coherently**, one transform across the block's D
+    periods for each phase, padded with zeros to 2D bins, which gives
+    frequency. The padding halves the bin spacing, so a signal between two
+    bins loses less.
 1. **Compare** the largest value with the mean of the whole surface. The
     threshold holds the false-alarm probability to 10⁻³ a block, over all
     the cells searched.

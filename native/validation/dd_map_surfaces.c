@@ -138,7 +138,7 @@ main (int argc, char **argv)
                 = calloc (wl ? wl : 1, sizeof (float _Complex));
             size_t rowsn = DI;
             dp__dd_map_run (m, NULL, 0, X, wi ? rates : NULL, wi ? 3 : 1,
-                            &tile, 1, work, out, fold, &rowsn);
+                            &tile, 1, work, out, 0, fold, &rowsn);
             if (dump_f)
               printf ("geom %zu sched %d weights %d: %016llx\n", gi, sched, wi,
                       (unsigned long long)case_hash);

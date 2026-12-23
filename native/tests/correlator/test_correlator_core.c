@@ -1786,7 +1786,7 @@ _bm_run (const _bm_case_t *g, int threads, int sched, float _Complex *keep)
   S = malloc ((dp__dd_map_work_len (map, W, 1) + 1) * sizeof *S);
   float _Complex *ctx[2] = { out, (float _Complex *)(uintptr_t)(rows * L) };
   DP_CHECK (dp__dd_map_run (map, pool, -1, X, g->rate ? w : NULL, 1, tiles, W,
-                            S, out, _bm_keep, ctx)
+                            S, out, 0, _bm_keep, ctx)
             == (DI > 1 ? sched : DP__DD_ROWS_FIRST));
   memcpy (keep, out, rows * L * sizeof *out);
 

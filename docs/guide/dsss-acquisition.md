@@ -275,7 +275,12 @@ ______________________________________________________________________
 `push` accepts any-length cf32 blocks, buffers them in a ring, and emits one
 detection per coherent **frame** (or, on the non-coherent path, per `n_noncoh`
 accumulated frames) whose statistic clears the gate. `push` returns the hits
-as a NumPy structured array, one record per hit, read by field name:
+as a NumPy structured array, one record per hit, read by field name.
+
+Pushes do not all cost the same. On one thread each repetition is transformed
+at the push that completes it, and the push that ends a dwell also runs the
+Doppler transform and the decision over the whole dwell. With more threads the
+whole dwell runs at its end, across them. The hits are the same either way:
 
 ```python
 hits = acq.push(chunk)

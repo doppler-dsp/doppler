@@ -680,6 +680,7 @@
 * **max\_cells** ([**dp\_burst\_capture\_state\_t**](structdp__burst__capture__state__t.md))
 * **min\_gap** ([**dp\_burst\_capture\_state\_t**](structdp__burst__capture__state__t.md))
 * **max\_n\_blocks** ([**dp\_carrier\_acq\_state\_t**](structdp__carrier__acq__state__t.md))
+* **map\_epochs** ([**dp\_correlator\_search**](structdp__correlator__search.md))
 * **map\_f** ([**dp\_correlator\_search**](structdp__correlator__search.md))
 * **map\_off** ([**dp\_correlator\_search**](structdp__correlator__search.md))
 * **map\_rows** ([**dp\_correlator\_search**](structdp__correlator__search.md))

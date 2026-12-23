@@ -64,7 +64,8 @@
  *                                               (default
  * DP_BER_TARGET_ERRORS): the loss's interval narrows as 1/sqrt(N)
  *   ... --point GHZ DB                          the sweep's one point alone,
- * so a long run splits by point; no pool rows. Not with --check
+ * so a long run splits by point; no pool rows. Neither with --check,
+ *                                               --burst or --spec-only
  *   ... --spec-only                             the 415.1 pool rows alone
  *   ... --spc N                                 the 415.1 scene at N samples
  *                                               a chip (default 4; 2 is the
@@ -83,6 +84,8 @@
 #include "dp_s415_test.h"
 #include "dp_stats_test.h"
 #include "dp_test.h"
+#include <ctype.h>
+#include <errno.h>
 #include <limits.h>
 #include <math.h>
 #include <stdint.h>
@@ -1052,6 +1055,25 @@ burst_row (double fc, double es, uint32_t s, const burst_t *bu)
           bu->scored_from_decl, bu->undeclared, bu->inverted);
 }
 
+/* An option's value, the whole of it: "4e3" is not the count 4, and "nan"
+   compares equal to every point. 0 when it is refused. */
+static int
+arg_count (const char *s, unsigned long *v)
+{
+  char *end;
+  errno = 0;
+  *v    = strtoul (s, &end, 10);
+  return isdigit ((unsigned char)s[0]) && *end == '\0' && errno == 0 && *v > 0;
+}
+
+static int
+arg_real (const char *s, double *v)
+{
+  char *end;
+  *v = strtod (s, &end);
+  return end != s && *end == '\0' && isfinite (*v);
+}
+
 int
 main (int argc, char **argv)
 {
@@ -1061,7 +1083,7 @@ main (int argc, char **argv)
   /* --errors, --point: the sweep's precision and one of its points. */
   unsigned long target = DP_BER_TARGET_ERRORS;
   double        p_fc = 0.0, p_es = 0.0;
-  int           one = 0;
+  int           one = 0, sized = 0;
   for (int i = 1; i < argc; i++)
     {
       check |= strcmp (argv[i], "--check") == 0;
@@ -1069,13 +1091,19 @@ main (int argc, char **argv)
       spec_only |= strcmp (argv[i], "--spec-only") == 0;
       if (strcmp (argv[i], "--spc") == 0 && i + 1 < argc)
         spec_spc = (unsigned)strtoul (argv[++i], NULL, 10);
-      if (strcmp (argv[i], "--errors") == 0 && i + 1 < argc)
-        target = strtoul (argv[++i], NULL, 10);
-      if (strcmp (argv[i], "--point") == 0 && i + 2 < argc)
+      if (strcmp (argv[i], "--errors") == 0)
         {
-          one  = 1;
-          p_fc = strtod (argv[++i], NULL) * 1e9;
-          p_es = strtod (argv[++i], NULL);
+          sized = 1;
+          DP_REQUIRE (i + 1 < argc && arg_count (argv[i + 1], &target));
+          i++;
+        }
+      if (strcmp (argv[i], "--point") == 0)
+        {
+          one = 1;
+          DP_REQUIRE (i + 2 < argc && arg_real (argv[i + 1], &p_fc)
+                      && arg_real (argv[i + 2], &p_es));
+          p_fc *= 1e9;
+          i += 2;
         }
       if (strcmp (argv[i], "--tlm-trace") == 0 && i + 1 < argc)
         g_tlm_path = argv[++i];
@@ -1088,9 +1116,9 @@ main (int argc, char **argv)
         }
     }
   /* The regression point is what the report's limits are asserted on: its
-     precision and its place are not options. */
-  DP_REQUIRE (target > 0);
-  DP_REQUIRE (!check || (!one && target == DP_BER_TARGET_ERRORS));
+     precision and its place are not options. Nor do the two mean anything
+     to --burst or --spec-only, which run no sweep. */
+  DP_REQUIRE (!(one || sized) || !(check || g_burst || spec_only));
   uint8_t code[DP_CCSDS_415_SF];
   dp_dsss_gold_1023 (code);
   /* `--spec-only`: the 415.1 pool rows alone, for a comparison of the

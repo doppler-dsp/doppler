@@ -568,6 +568,63 @@ bench_few_cols (jm_bench_t *b)
     }
 }
 
+/* One column of a row-major grid, longer than bench_few_cols() goes for
+   one (#3951): a count of 1, rows `row` elements apart, its bins written
+   back down the column.  CF32 and CF64, in turn within a round. */
+static void
+bench_one_col (jm_bench_t *b)
+{
+  static const size_t ns[] = { 1024 }, rows[] = { 2 };
+  enum
+  {
+    N_N      = sizeof ns / sizeof *ns,
+    N_W      = sizeof rows / sizeof *rows,
+    ONE_BINS = 64 * 1024
+  };
+  static double t[2][MANY_IT];
+  for (int i = 0; i < N_N; i++)
+    for (int k = 0; k < N_W; k++)
+      {
+        const size_t     n = ns[i], w = rows[k], reps = ONE_BINS / n;
+        const ptrdiff_t  row = (ptrdiff_t)w;
+        float _Complex  *x32 = malloc (n * w * sizeof *x32);
+        float _Complex  *o32 = calloc (n * w, sizeof *o32);
+        double _Complex *x64 = malloc (n * w * sizeof *x64);
+        double _Complex *o64 = calloc (n * w, sizeof *o64);
+        dp_fft_state_t  *f   = dp_fft_create (n, FFT_FORWARD, 1);
+        for (size_t j = 0; j < n * w; j++)
+          {
+            x32[j] = (float)(j % 97) - 48.0f + I * (float)(j % 89);
+            x64[j] = x32[j];
+          }
+        for (int r = 0; r < MANY_IT; r++)
+          {
+            uint64_t t0 = jm_bench_now_ns (), t1;
+            for (size_t q = 0; q < reps; q++)
+              dp_fft_execute_many_cf32 (f, x32, n, 1, row, 1, NULL, o32, row,
+                                        1, n);
+            t1      = jm_bench_now_ns ();
+            t[0][r] = jm_bench_elapsed_sec (t0, t1);
+            for (size_t q = 0; q < reps; q++)
+              dp_fft_execute_many_cf64 (f, x64, n, 1, row, 1, NULL, o64, row,
+                                        1, n);
+            t[1][r] = jm_bench_elapsed_sec (t1, jm_bench_now_ns ());
+          }
+        for (int v = 0; v < 2; v++)
+          {
+            char name[48];
+            (void)snprintf (name, sizeof name, "%s[%zux1,stride=%zu]",
+                            v ? "many_cols64" : "many_cols", n, w);
+            dp_bench_record (b, name, t[v], MANY_IT, reps * n, "bin");
+          }
+        dp_fft_destroy (f);
+        free (x32);
+        free (o32);
+        free (x64);
+        free (o64);
+      }
+}
+
 /* ── where a few columns run faster one at a time (DP_FFT_ALONE_SWEEP=1)
  * Printed only, never recorded: `make bench-fft-alone-sweep`, the
  * instrument behind DP_FFT_MANY_ALONE and its packed bound
@@ -1044,6 +1101,7 @@ main (void)
   bench_window (&_bench);
   bench_short_cols (&_bench);
   bench_few_cols (&_bench);
+  bench_one_col (&_bench);
   bench_threads (&_bench);
   jm_bench_write_json (&_bench, "fft");
   return 0;

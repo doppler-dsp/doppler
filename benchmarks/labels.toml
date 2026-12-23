@@ -3765,6 +3765,18 @@ unit = "bin"
 definition = "The 8 columns of a packed 4,096 x 8 complex double grid, each copied into a buffer, transformed by its own dp_fft_execute_cf64 call and copied back down its column: the loop a caller writes instead of one dp_fft_execute_many_cf64 call; one bin per input sample."
 samples = 1
 
+["c:fft::many_cols[1024x1,stride=2]"]
+name = "FFT of one column of 1,024 points, complex float, out of a grid two wide"
+unit = "bin"
+definition = "One column of a 1,024 x 2 complex float grid transformed and written back as a column by one dp_fft_execute_many_cf32 call with a count of 1; one bin per input sample. The column's samples are two elements apart, so it is copied in and out."
+samples = 1
+
+["c:fft::many_cols64[1024x1,stride=2]"]
+name = "FFT of one column of 1,024 points, complex double, out of a grid two wide"
+unit = "bin"
+definition = "One column of a 1,024 x 2 complex double grid transformed and written back as a column by one dp_fft_execute_many_cf64 call with a count of 1; one bin per input sample. The column's samples are two elements apart, so it is copied in and out."
+samples = 1
+
 ["c:fft2d::execute_cf32[64x128]"]
 name = "2-D FFT, complex float, 64 x 128"
 unit = "bin"

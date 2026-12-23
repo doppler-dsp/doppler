@@ -496,8 +496,8 @@ typedef struct dp_correlator_search
                                0 = uncoupled: no code-rate hypothesis per
                                tile, no dwell advance in the hand-off. */
   float _Complex *blk_raw; /**< coherent_bins * code_bins: the block's raw
-                                epochs as pushed, which the map reads at
-                                the block's end (and the tile-edge test
+                                epochs as pushed, which the map reads
+                                (and, at the block's end, the tile-edge test
                                 of search_resolve_tile_alias()); NULL unless
                                 the engine is tiled with D > 1.       */
   int              threads;   /**< workers a push fans on, the caller
@@ -618,6 +618,10 @@ typedef struct dp_correlator_search
   size_t rate_best_h;  /**< Winning hypothesis of the last dwell.       */
   size_t blk_epoch;    /**< Epochs gathered in the current block
                             (0 … coherent_bins-1).                    */
+  size_t map_epochs;   /**< Epochs of the block being gathered that the map
+                            has already transformed, 0 ... coherent_bins.
+                            Work done early, never state: not in the blob,
+                            and 0 only costs doing it again.          */
   struct dp__dd_map *sl_map; /**< dp_correlator_sidelobe_ratio()'s transforms:
                                   the one delay-Doppler map at one
                                   epoch, code_bins in and lag_bins
@@ -2114,7 +2118,9 @@ int dp_correlator_set_threshold (dp_correlator_state_t *state,
  * the rate hypotheses, the carrier) and the stream position, the framer's
  * carry as its own child blob, the non-coherent power accumulator when
  * n_noncoh > 1, the last dwell's picks (the twins), and a tiled block's
- * raw epochs.  The carry, the position, the block's epoch and the look
+ * raw epochs.  What a serial engine has already transformed of the block
+ * is not in it: the raw epochs are, and a restored engine transforms them
+ * again at its next push, to the same bits.  The carry, the position, the block's epoch and the look
  * count must name one stream point, or the blob is refused.  acq's
  * retired magic 'ACQR' is not reused. */
 /** @brief State-blob magic ('CORL'); set_state() rejects any other. */
@@ -3089,8 +3095,8 @@ int dp_correlator_set_peak_zone (dp_correlator_state_t *state, int all_doppler, 
  *   correlations are shifted along the code axis by the drift the
  *   tile's own frequency implies, `f_tile / carrier` chips per chip,
  *   aligned to the block's middle (a linear phase on each epoch's
- *   product). The one delay-Doppler map applies it at the block's end,
- *   read on a slow-time grid 4 times finer and rounded. The bound is
+ *   product). The one delay-Doppler map applies it, read on a slow-time
+ *   grid 4 times finer and rounded. The bound is
  *   0.09 dB, the worst over 33 tones and three dilations
  *   (docs/design/acq-surface.md §18.1); the engine measures 0.020-0.026
  *   dB on its equivalence test's carrier scenes.

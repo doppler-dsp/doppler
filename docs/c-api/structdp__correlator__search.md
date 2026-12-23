@@ -62,6 +62,7 @@ _The search flavors' policy: everything the two search constructors add on top o
 |  size\_t | [**interp**](#variable-interp)  <br> |
 |  int | [**keep\_surface**](#variable-keep_surface)  <br> |
 |  size\_t | [**lag\_bins**](#variable-lag_bins)  <br> |
+|  size\_t | [**map\_epochs**](#variable-map_epochs)  <br> |
 |  size\_t | [**map\_f**](#variable-map_f)  <br> |
 |  int32\_t \* | [**map\_off**](#variable-map_off)  <br> |
 |  size\_t \* | [**map\_rows**](#variable-map_rows)  <br> |
@@ -211,7 +212,7 @@ float _Complex* dp_correlator_search::blk_raw;
 
 
 
-coherent\_bins \* code\_bins: the block's raw epochs as pushed, which the map reads at the block's end (and the tile-edge test of search\_resolve\_tile\_alias()); NULL unless the engine is tiled with D &gt; 1. 
+coherent\_bins \* code\_bins: the block's raw epochs as pushed, which the map reads (and, at the block's end, the tile-edge test of search\_resolve\_tile\_alias()); NULL unless the engine is tiled with D &gt; 1. 
  
 
 
@@ -620,6 +621,24 @@ size_t dp_correlator_search::lag_bins;
 
 
 Code-phase columns of the surface: the inverse fast-time transform's length. code\_bins, except on a continuous engine whose code\_bins is not 7-smooth ([**dp\_fft\_smooth\_floor()**](fft__core_8h.md#function-dp_fft_smooth_floor)): there the cross-spectrum is zero-padded to the next power of two before the inverse, which interpolates the circular correlation exactly and costs a fraction of a transform of awkward length. Column c is lag c \* code\_bins / lag\_bins samples. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable map\_epochs 
+
+```C++
+size_t dp_correlator_search::map_epochs;
+```
+
+
+
+Epochs of the block being gathered that the map has already transformed, 0 ... coherent\_bins. Work done early, never state: not in the blob, and 0 only costs doing it again. 
  
 
 

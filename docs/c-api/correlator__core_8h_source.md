@@ -188,6 +188,7 @@ typedef struct dp_correlator_search
   size_t rate_best_cap;      
   size_t rate_best_h;  
   size_t blk_epoch;    
+  size_t map_epochs;   
   struct dp__dd_map *sl_map; 
   struct dp__dd_map *sl_map_cb; 
   float _Complex *sl_scratch; 
@@ -555,7 +556,9 @@ int dp_correlator_set_threshold (dp_correlator_state_t *state,
  * the rate hypotheses, the carrier) and the stream position, the framer's
  * carry as its own child blob, the non-coherent power accumulator when
  * n_noncoh > 1, the last dwell's picks (the twins), and a tiled block's
- * raw epochs.  The carry, the position, the block's epoch and the look
+ * raw epochs.  What a serial engine has already transformed of the block
+ * is not in it: the raw epochs are, and a restored engine transforms them
+ * again at its next push, to the same bits.  The carry, the position, the block's epoch and the look
  * count must name one stream point, or the blob is refused.  acq's
  * retired magic 'ACQR' is not reused. */
 #define CORRELATOR_STATE_MAGIC DP_FOURCC ('C','O','R','L')

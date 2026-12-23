@@ -70,6 +70,62 @@ for block in iq_stream:     # generator of CF32 arrays
     process(out)
 ```
 
+### Droop compensation and the planned stages
+
+`stages` lists the cascade the DDC planned for its rate. When it holds a CIC,
+the channel is not flat: the CIC's response droops towards the band edge.
+`compensate=1` adds a short FIR after the CIC that flattens it. It is off by
+default, and a plan with no CIC is the same either way.
+
+```python
+from doppler.ddc import DDC, Ddcr
+import numpy as np
+
+print(DDC(-0.1, 1 / 64).stages)                 # ['CIC(64)']
+print(DDC(-0.1, 1 / 64, compensate=1).stages)   # ['CIC(64)+FIR']
+print(DDC(-0.1, 1 / 4, compensate=1).stages)    # two halfbands, no CIC
+print(Ddcr(-0.7, 1 / 64, compensate=1).stages)  # the R2C halfband is first
+
+# A tone a quarter of the output rate away from the tuned carrier.
+n = np.arange(64 * 1024)
+x = np.exp(2j * np.pi * (0.1 + 0.25 / 64) * n).astype(np.complex64)
+for c in (0, 1):
+    y = DDC(-0.1, 1 / 64, compensate=c).execute(x)
+    print(c, f"{20 * np.log10(abs(y[-1])):.2f} dB")   # 0: -3.65, 1: -0.20
+```
+
+Compensate when you measure levels across the channel, a noise floor
+included. [Resampling](resampling.md#stage-selection) has the table of which
+rates plan a CIC, and
+[its droop section](resampling.md#cic-droop-compensation) the same option on
+`RateConverter`.
+
+### Group delay: which input an output belongs to
+
+`group_delay` is the delay of the whole cascade, in **input** samples. Output
+`k` carries the input at index `k / rate - group_delay`, counted from creation
+or the last `reset()`, however the stream was cut into blocks. Use it to put
+an event found in the output on the input's timeline. The compensator is part
+of the cascade, so it adds to the delay.
+
+```python
+print(DDC(-0.1, 1 / 64).group_delay)                 # 63.0
+print(DDC(-0.1, 1 / 64, compensate=1).group_delay)   # 255.0
+
+# A pulse at input 20,000, found again from the output.
+rate, at = 1 / 4, 20_000
+t = np.arange(40_000)
+pulse = np.exp(-0.5 * ((t - at) / 40) ** 2) * np.exp(2j * np.pi * 0.1 * t)
+ddc = DDC(-0.1, rate)
+k = int(np.argmax(abs(ddc.execute(pulse.astype(np.complex64)))))
+print(k / rate - ddc.group_delay)    # within one output sample of 20,000
+assert abs(k / rate - ddc.group_delay - at) <= 1 / rate
+```
+
+`Ddcr` and `RateConverter` have the same property. On a matched DDC it is the
+delay with no timing control applied: `rate_ctrl` moves the timing by what it
+has accumulated.
+
 ### Matched mode
 
 `MatchedDDC` is the same object as `DDC` built by a different constructor: the

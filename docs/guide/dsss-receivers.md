@@ -264,6 +264,125 @@ look-back picks, the window a data transition does not split. So a symbol
 must be at least a code period, or the receiver refuses to build
 ([async-dsss-receiver](../design/async-dsss-receiver.md) §4.4).
 
+### Inverted bits: resolving the half turn with `configure_reference`
+
+A BPSK carrier loop can lock half a turn out, and nothing in the loop can
+tell: the constellation looks the same and every bit is inverted. The
+receiver can resolve it when each frame opens with a **code-only window**, a
+known run of symbols that carry data bit 0. `configure_reference(window_len)`
+says how many. The receiver then finds that run in its own output, reads its
+sign, and multiplies what follows by it:
+
+- `polarity_known` is 0 until the first window is found, then stays 1.
+    Output before that is not corrected, and is not revised later.
+- `polarity` is the sign applied: +1, or -1 for an inverted lock.
+
+It is off by default on `AsyncDsssReceiver`, and on at `Ccsds415Receiver`,
+whose frame has the window. Here the same signal arrives half a turn round,
+with the reference on and off:
+
+```python
+import numpy as np
+from doppler.ccsds import ccsds415_chip_rate
+from doppler.dsss import Ccsds415Receiver
+from doppler.wfm import Gold
+
+code = np.asarray(Gold().generate(1023), np.uint8)
+fc, fs, sym = 2.8e9, 11e6, 3000.0
+rng = np.random.default_rng(3)
+
+# Three frames: 275 code-only symbols, then 400 of data.
+frame = np.concatenate([np.zeros(275, np.uint8),
+                        rng.integers(0, 2, 400, np.uint8)])
+bits = np.tile(frame, 3)
+i = np.arange(int(len(bits) / sym * fs))
+chips = 1 - 2.0 * code[(i * ccsds415_chip_rate(fc) / fs).astype(int) % 1023]
+data = 1 - 2.0 * bits[(i * sym / fs).astype(int)]
+noise = (rng.normal(size=i.size) + 1j * rng.normal(size=i.size)) / 2**0.5
+amp = (10 ** (46 / 10) / fs) ** 0.5                 # C/N0 of 46 dB-Hz
+x = (-amp * chips * data + noise).astype(np.complex64)   # half a turn: -1
+
+for window in (275, 0):                             # on, then off
+    rx = Ccsds415Receiver(code, carrier_freq_hz=fc)
+    rx.configure_reference(window_len=window)
+    y = np.concatenate([rx.steps(b).copy() for b in np.array_split(x, 60)])
+    got = (y.real < 0).astype(np.uint8)[-500:]
+    # Where the last 500 decisions sit in the sent bits, either way up.
+    agree = [np.mean(got == bits[k:k + 500]) for k in range(len(bits) - 499)]
+    best = max(agree, key=lambda a: abs(a - 0.5))
+    print(window, rx.polarity_known, rx.polarity, f"{best:.0%} of bits right")
+    assert best == (1.0 if window else 0.0)
+```
+
+```text
+275 1 -1 100% of bits right
+0 0 1 0% of bits right
+```
+
+The receiver knows only that a window is a long run of equal decisions. It
+searches the last 126 symbols, or the window if that is shorter, so a payload
+that sends that many ones in a row is read as a window and inverts the output
+until the next one. Scramble the payload if it can hold such a run. A window
+of 43 symbols or more is always accepted; one too short to tell from data
+raises `ValueError`.
+
+### `refine_max_error_db`: how finely the refine cuts a code period
+
+While it refines the Doppler, the receiver sums each code period in several
+parts, because a data transition can fall anywhere in it. The part that holds
+the transition is lost. `refine_max_error_db` is the most correlation power
+you accept losing that way, 0.5 dB by default, which takes ten parts. A
+smaller value takes more parts, and the hand-over estimate can cost more.
+
+That estimate runs inside one `steps()` call, so a design whose estimate
+would cover more than `ASYNC_DSSS_RX_FINE_MAX_POINTS` grid points is refused
+when the receiver is built, rather than stalling it later:
+
+```python
+from doppler.dsss import AsyncDsssReceiver
+
+point = dict(chip_rate=3.2e6, symbol_rate=3000.0, sample_rate=10e6,
+             cn0_dbhz=38.77, doppler_uncertainty=1500.0, doppler_rate=11.0)
+try:
+    AsyncDsssReceiver(code, refine_max_error_db=0.02, **point)
+    raise AssertionError("0.02 dB was accepted")
+except ValueError as e:
+    print("refused:", "ASYNC_DSSS_RX_FINE_MAX_POINTS" in str(e))
+AsyncDsssReceiver(code, refine_max_error_db=0.5, **point)    # accepted
+```
+
+The message lists every reason a receiver can be refused, so check the others
+too. For this one:
+
+1. **Raise `refine_max_error_db`**, and start from the default. The cost does
+    not fall smoothly. The estimate groups the parts evenly, so a count with
+    few divisors costs most, and a larger tolerance can be refused where a
+    smaller one was accepted. If one is refused, try the next value up.
+1. **Change `sample_rate`** if the tolerance must stay. The number of parts
+    follows the tolerance and not the rate, so this may change nothing.
+
+A search over a wide Doppler range shows the steps:
+
+```python
+wide = dict(chip_rate=5e6, symbol_rate=3000.0, sample_rate=10e6,
+            cn0_dbhz=40.0, doppler_uncertainty=60e3, doppler_rate=500.0)
+
+
+def accepted(max_error_db):
+    try:
+        AsyncDsssReceiver(code, refine_max_error_db=max_error_db, **wide)
+    except ValueError:
+        return False
+    return True
+
+
+steps = {db: accepted(db) for db in (0.15, 0.2, 0.25)}
+print(steps)    # {0.15: True, 0.2: False, 0.25: True}
+assert steps == {0.15: True, 0.2: False, 0.25: True}
+```
+
+`AsyncDsssPool` takes the same option for all its receivers.
+
 ### At the CCSDS 415.1-B-1 point: `Ccsds415Receiver` and `Ccsds415Pool`
 
 The receiver and the pool at the specification point the receiver is

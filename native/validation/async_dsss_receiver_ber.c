@@ -60,6 +60,11 @@
  *                                               the record: `# ber`, one row
  *                                               a carrier and Es/N0, and `#
  * burst`, one row a burst
+ *   ... --errors N                              the sweep to N errors a point
+ *                                               (default
+ * DP_BER_TARGET_ERRORS): the loss's interval narrows as 1/sqrt(N)
+ *   ... --point GHZ DB                          the sweep's one point alone,
+ * so a long run splits by point; no pool rows. Not with --check
  *   ... --spec-only                             the 415.1 pool rows alone
  *   ... --spc N                                 the 415.1 scene at N samples
  *                                               a chip (default 4; 2 is the
@@ -1053,6 +1058,10 @@ main (int argc, char **argv)
   int      check = 0, emit = 0, spec_only = 0;
   double   b_fc = 0.0, b_es = 0.0;
   uint32_t b_seed = 0;
+  /* --errors, --point: the sweep's precision and one of its points. */
+  unsigned long target = DP_BER_TARGET_ERRORS;
+  double        p_fc = 0.0, p_es = 0.0;
+  int           one = 0;
   for (int i = 1; i < argc; i++)
     {
       check |= strcmp (argv[i], "--check") == 0;
@@ -1060,6 +1069,14 @@ main (int argc, char **argv)
       spec_only |= strcmp (argv[i], "--spec-only") == 0;
       if (strcmp (argv[i], "--spc") == 0 && i + 1 < argc)
         spec_spc = (unsigned)strtoul (argv[++i], NULL, 10);
+      if (strcmp (argv[i], "--errors") == 0 && i + 1 < argc)
+        target = strtoul (argv[++i], NULL, 10);
+      if (strcmp (argv[i], "--point") == 0 && i + 2 < argc)
+        {
+          one  = 1;
+          p_fc = strtod (argv[++i], NULL) * 1e9;
+          p_es = strtod (argv[++i], NULL);
+        }
       if (strcmp (argv[i], "--tlm-trace") == 0 && i + 1 < argc)
         g_tlm_path = argv[++i];
       if (strcmp (argv[i], "--burst") == 0 && i + 3 < argc)
@@ -1070,6 +1087,10 @@ main (int argc, char **argv)
           b_seed  = (uint32_t)strtoul (argv[++i], NULL, 10);
         }
     }
+  /* The regression point is what the report's limits are asserted on: its
+     precision and its place are not options. */
+  DP_REQUIRE (target > 0);
+  DP_REQUIRE (!check || (!one && target == DP_BER_TARGET_ERRORS));
   uint8_t code[DP_CCSDS_415_SF];
   dp_dsss_gold_1023 (code);
   /* `--spec-only`: the 415.1 pool rows alone, for a comparison of the
@@ -1126,8 +1147,7 @@ main (int argc, char **argv)
     printf ("AsyncDsssReceiver BER vs the BPSK bound at 415.1-B-1: "
             "Gold-%u, %.0f sym/s, %.1f s bursts, %lu errors a point; the "
             "Dll replica's loss %.2f dB (rho^2/kappa)\n",
-            DP_CCSDS_415_SF, DP_CCSDS_415_SYM, BURST_S, DP_BER_TARGET_ERRORS,
-            replica_db);
+            DP_CCSDS_415_SF, DP_CCSDS_415_SYM, BURST_S, target, replica_db);
 
   dp_ber_report_t reps[N_PTS];
   size_t          n_bursts[N_PTS], n_unsettled[N_PTS], n_slipped[N_PTS];
@@ -1137,15 +1157,17 @@ main (int argc, char **argv)
     for (size_t e = check ? CHECK_ESN0 : 0;
          e < (check ? CHECK_ESN0 + 1 : N_ESN0); e++)
       {
-        const size_t  q  = n_pts++;
-        const double  fc = ber_fc[f], es = ber_esn0[e];
+        const double fc = ber_fc[f], es = ber_esn0[e];
+        if (one && (fabs (fc - p_fc) > 1.0 || fabs (es - p_es) > 1e-9))
+          continue;
+        const size_t  q = n_pts++;
         dp_ber_t      acc;
         dp_ber_sync_t last;
         int           any = 0;
         size_t        lo = 0, hi = 0;
         pt_f[q] = f;
         pt_e[q] = e;
-        dp_ber_init (&acc, 2, DP_BER_TARGET_ERRORS);
+        dp_ber_init (&acc, 2, target);
         n_bursts[q] = n_unsettled[q] = n_slipped[q] = n_inside[q] = 0;
         n_handed[q]                                               = 0;
         size_t n_undeclared = 0, n_inverted = 0;
@@ -1241,6 +1263,7 @@ main (int argc, char **argv)
                         "inside the carrier loop's reliable pull-in");
       }
 
+  DP_REQUIRE (n_pts > 0); /* a --point that is none of the sweep's */
   if (emit)
     {
       /* evm_ideal_db: what the EVM meter (dp_ber_evm_db) reads on an ideal
@@ -1282,7 +1305,8 @@ main (int argc, char **argv)
                   DP_BER_M2M4_AGREE_DB, r->ok);
         }
     }
-  DP_REQUIRE (spec_rows (code, check, emit) == 0);
+  if (!one)
+    DP_REQUIRE (spec_rows (code, check, emit) == 0);
   if (emit)
     DP_TEST_EMIT_END ("validate_async_dsss_receiver_ber");
   DP_TEST_END ("validate_async_dsss_receiver_ber");

@@ -87,6 +87,10 @@ It applies from 8 sequences in a gather, or at up to 256 samples. Outside
 that, 2 to 5 sequences of 1024 samples or more were up to about 10% slower
 on x86-64, so they keep the gather of one row at a time.
 
+A gather one sequence wide is copied sample by sample, at any length and
+wherever `in_dist` puts the sequence: a call of one, or the one a wider call
+leaves over (the 17th of 17 columns).
+
 `make bench-ab` on `bench_fft_core`'s rows, one thread, time against the
 gather it replaced:
 

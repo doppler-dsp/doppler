@@ -873,20 +873,16 @@ many_share (size_t count, size_t chunks, size_t t, size_t *k0, size_t *k1)
              (fft_wgather.c, #3806). */                                         \
           dp__fft_gather_w_##SUFFIX (in + (ptrdiff_t)k0 * in_dist, len, nc,     \
                                      n, in_stride, in_dist, w, g);              \
+        else if (!direct && nc == 1)                                            \
+          /* One sequence, wherever in_dist puts it and at any length:          \
+             copied as a caller's loop copies it.  The row loop below took      \
+             up to 1.6 times as long for one of 512 points (#3951).  Only       \
+             here: the same loop in place of the row loop below cost 512        \
+             columns of 16384 points 1.7x on aarch64. */                        \
+          for (size_t j = 0; j < len; j++)                                      \
+            g[j] = in[(ptrdiff_t)k0 * in_dist + (ptrdiff_t)j * in_stride];      \
         else if (!direct && in_dist == 1 && gather_by_pairs (nc, len))          \
-          {                                                                     \
-            /* One sequence wide: copied as a caller's loop copies it.  The     \
-               pairs are built for several, and at one they cost a 2-column     \
-               call of 16 points twice that loop's time.  Only here: the        \
-               same loop in place of the row loop below cost 512 columns of     \
-               16384 points 1.7x on aarch64. */                                 \
-            if (nc == 1)                                                        \
-              for (size_t j = 0; j < len; j++)                                  \
-                g[j] = in[(ptrdiff_t)k0 + (ptrdiff_t)j * in_stride];            \
-            else                                                                \
-              gather_pairs_##SUFFIX (in + (ptrdiff_t)k0, len, nc, n,            \
-                                     in_stride, g);                             \
-          }                                                                     \
+          gather_pairs_##SUFFIX (in + (ptrdiff_t)k0, len, nc, n, in_stride, g); \
         else if (!direct)                                                       \
           {                                                                     \
             /* Row-major over the gather: for a column access each j reads      \

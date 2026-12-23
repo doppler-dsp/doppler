@@ -772,9 +772,77 @@ MANY_ADJACENT_DEFINE (cf64, double _Complex, double)
 MANY_PACKED_DEFINE (cf32, float _Complex, float)
 MANY_PACKED_DEFINE (cf64, double _Complex, double)
 
+/* A gather one sequence wide, longer than 256 samples (#3951): the last
+ * sequence of a call of 1, or of 17, which the gather of 16 leaves over.
+ * It is the bytes of that sequence alone, and the output past the call's
+ * columns is untouched.  It starts one element into the grid.  CF64 with
+ * its lanes refused: with them no call reaches this gather. */
+#define ONE_WIDE_DEFINE(SUF, T, REFUSE)                                       \
+  static int one_wide_##SUF (size_t count, ptrdiff_t is, ptrdiff_t id)        \
+  {                                                                           \
+    enum                                                                      \
+    {                                                                         \
+      N = 512                                                                 \
+    };                                                                        \
+    static T            g[N * 36 + N], o[N * 17], col[N], want[N];            \
+    static const size_t lens[] = { 257, N - 1, N };                           \
+    const size_t        last   = count - 1;                                   \
+    int                 bad    = 0;                                           \
+    dp_fft_state_t     *f      = dp_fft_create (N, -1, 1);                    \
+    DP_REQUIRE (f != NULL);                                                   \
+    for (size_t i = 0; i < sizeof g / sizeof *g; i++)                         \
+      g[i] = (float)(i % 97) - 48.0f + I * (float)(i % 89);                   \
+    (void)dp_fft_execute_many_##SUF (f, g, N, 1, 1, 1, NULL, o, 1, 1, N);     \
+    REFUSE;                                                                   \
+    for (size_t l = 0; l < 3; l++)                                            \
+      {                                                                       \
+        for (size_t i = 0; i < N * 17; i++)                                   \
+          o[i] = 7;                                                           \
+        bad += dp_fft_execute_many_##SUF (f, g + 1, lens[l], count, is, id,   \
+                                          NULL, o, 17, 1, N * count)          \
+               != N * count;                                                  \
+        for (size_t j = 0; j < N; j++)                                        \
+          col[j] = j < lens[l] ? g[1 + (ptrdiff_t)last * id                   \
+                                   + (ptrdiff_t)j * is]                       \
+                               : 0;                                           \
+        dp_fft_execute_many_##SUF (f, col, N, 1, 1, 1, NULL, want, 1, 1, N);  \
+        for (size_t b = 0; b < N; b++)                                        \
+          {                                                                   \
+            bad += memcmp (&want[b], &o[b * 17 + last], sizeof (T)) != 0;     \
+            for (size_t q = count; q < 17; q++)                               \
+              bad += o[b * 17 + q] != (T)7;                                   \
+          }                                                                   \
+      }                                                                       \
+    dp_fft_destroy (f);                                                       \
+    return bad;                                                               \
+  }
+ONE_WIDE_DEFINE (cf32, float _Complex, (void)0)
+ONE_WIDE_DEFINE (cf64, double _Complex,
+                 dp_pocketfft_drop_lanes_cf64 (f->plan_f64))
+
 static void
 test_many_adjacent (void)
 {
+  DP_CHECK_MSG (one_wide_cf32 (1, 3, 1) == 0,
+                "cf32 one wide: a count of 1, in_dist 1");
+  DP_CHECK_MSG (one_wide_cf32 (1, 3, 0) == 0,
+                "cf32 one wide: a count of 1, in_dist 0");
+  DP_CHECK_MSG (one_wide_cf32 (1, 3, 512) == 0,
+                "cf32 one wide: a count of 1, in_dist n");
+  DP_CHECK_MSG (one_wide_cf32 (17, 17, 1) == 0,
+                "cf32 one wide: the 17th of 17 adjacent");
+  DP_CHECK_MSG (one_wide_cf32 (17, 36, 2) == 0,
+                "cf32 one wide: the 17th of 17, two apart");
+  DP_CHECK_MSG (one_wide_cf64 (1, 3, 1) == 0,
+                "cf64 one wide: a count of 1, in_dist 1");
+  DP_CHECK_MSG (one_wide_cf64 (1, 3, 0) == 0,
+                "cf64 one wide: a count of 1, in_dist 0");
+  DP_CHECK_MSG (one_wide_cf64 (1, 3, 512) == 0,
+                "cf64 one wide: a count of 1, in_dist n");
+  DP_CHECK_MSG (one_wide_cf64 (17, 17, 1) == 0,
+                "cf64 one wide: the 17th of 17 adjacent");
+  DP_CHECK_MSG (one_wide_cf64 (17, 36, 2) == 0,
+                "cf64 one wide: the 17th of 17, two apart");
   DP_CHECK_MSG (many_adjacent_cf32 (many_g32, 0) == 0,
                 "cf32: adjacent columns are the bytes of each alone");
   DP_CHECK_MSG (many_adjacent_cf64 (many_g64, 0) == 0,

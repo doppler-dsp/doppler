@@ -651,10 +651,11 @@ def code_and_words(text: str) -> tuple[list[str], list[str]]:
     ([], ['int', 'f', '(void);'])
     """
     code = strip_comments(text)
-    # The stripper blanks in place: what differs from it is comment.
+    # The stripper blanks in place, so the two are one length (and
+    # zip(strict=True) is 3.10+, over the 3.9 floor): what differs is
+    # comment.
     words = "".join(
-        a if a != b or a == "\n" else " "
-        for a, b in zip(text, code, strict=True)
+        a if a != b or a == "\n" else " " for a, b in zip(text, code)
     )
     return (
         TOKEN_RE.findall(INCLUDE_LINE_RE.sub("", code)),

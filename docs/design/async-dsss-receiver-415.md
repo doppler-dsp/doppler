@@ -44,18 +44,20 @@ These numbers are installed once, in [`ccsds_415.h`][point], and
 The requirements. Each is a question of its own, asked over its own trials,
 and a failure of one is never counted in another:
 
-| #   | requirement                                                                       | limit                             | source                         | shown by                      |
-| --- | --------------------------------------------------------------------------------- | --------------------------------- | ------------------------------ | ----------------------------- |
-| R1  | **Acquire**: code lock within 20 s of arrival, anywhere in ±1,500 Hz              | probability at least 0.9          | 415.1-B-1 §7.4.1               | [M1](#4-the-measurement-plan) |
-| R2  | **Do not invent signals**: on noise alone, never report one as tracked            | TBD, a rate                       | owner                          | [M3](#4-the-measurement-plan) |
-| R3  | **Do not refuse real ones**: a signal at the floor is not turned away after a hit | at most 1%                        | [#3791][i3791]                 | [M2](#4-the-measurement-plan) |
-| R4  | **Hold**: no carrier slip and no false drop after lock                            | none seen; the rate is TBD        | owner                          | [M4](#4-the-measurement-plan) |
-| R5  | **Find the frames**: from what the frame carries, not from the truth              | TBD, a miss rate and a false rate | owner                          | [M5](#4-the-measurement-plan) |
-| R6  | **Decode**: symbol error rate within 1 dB of the BPSK bound                       | 1 dB, at 99% confidence           | owner, [#3157][i3157]          | [M6](#4-the-measurement-plan) |
-| R7  | **Get the sign right**: the polarity declared is the one sent                     | 5 × 10⁻⁴ a gap, wrong or missed   | [declared][rx] in the receiver | [M8](#4-the-measurement-plan) |
-| R8  | **Let go**: after the signal goes, say so                                         | TBD, a time                       | owner                          | [M9](#4-the-measurement-plan) |
+| #   | requirement                                                                                   | limit                                     | source                | shown by                       |
+| --- | --------------------------------------------------------------------------------------------- | ----------------------------------------- | --------------------- | ------------------------------ |
+| R1  | **Acquire**: code lock, on the right frequency, within 20 s of arrival, anywhere in ±1,500 Hz | probability at least 0.9                  | 415.1-B-1 §7.4.1      | [M1](#4-the-measurement-plan)  |
+| R2  | **Do not invent signals**: on noise alone, never report one as tracked                        | TBD, a rate                               | owner                 | [M3](#4-the-measurement-plan)  |
+| R3  | **Do not refuse real ones**: a signal at the floor is not turned away after a hit             | at most 1%                                | [#3791][i3791]        | [M2](#4-the-measurement-plan)  |
+| R4  | **Hold**: no carrier slip and no false drop after lock                                        | none seen; the rate is TBD                | owner                 | [M4](#4-the-measurement-plan)  |
+| R5  | **Find the frames**: from what the frame carries, not from the truth                          | TBD, a miss rate and a false rate         | owner                 | [M5](#4-the-measurement-plan)  |
+| R6  | **Decode**: symbol error rate within 1 dB of the BPSK bound                                   | 1 dB, at 99% confidence                   | owner, [#3157][i3157] | [M6](#4-the-measurement-plan)  |
+| R7  | **Get the sign right**: the polarity declared is the one sent, and is known soon after lock   | TBD: wrong signs, and the time to know it | owner                 | [M8](#4-the-measurement-plan)  |
+| R8  | **Let go**: after the signal goes, say so                                                     | TBD, a time                               | owner                 | [M9](#4-the-measurement-plan)  |
+| R9  | **Be decoding in time**: from arrival to correct symbols                                      | TBD, a time                               | owner, [#3157][i3157] | [M11](#4-the-measurement-plan) |
 
-R6 is over the symbols of signals that were acquired and aligned. A signal
+R1's right frequency is this page's own addition: the standard asks for code
+lock. R6 is over the symbols of signals that were acquired and aligned. A signal
 never acquired is R1's failure, not a bit error.
 
 ## 2. How it does it
@@ -66,7 +68,7 @@ never acquired is R1's failure, not a bit error.
           |                 +---- refused -----+                          v
           +-------------------------------------------------------->  TRACK -> symbols
                             ^                                             |
-                            +-------------- signal gone ------------------+
+                            +------ signal gone, if `reacquire` is on ----+
 ```
 
 A receiver is built once, for its weakest signal, and is not re-sized when
@@ -117,7 +119,8 @@ either effect, so [M1](#4-the-measurement-plan) measures the edge by itself.
 
 ### 2.2 Refine
 
-A search hit places the frequency within about 11 Hz, half a search bin. The
+A search hit places the frequency within about 11 Hz, half a search bin,
+unless it folded at the band edge ([above](#21-search)). The
 carrier loop can take 11.9 Hz (2.2 GHz) or 11.4 Hz (2.8 GHz) without
 slipping, which leaves no margin. So the receiver measures again before it
 tracks.
@@ -134,9 +137,10 @@ with a loop of its own, and runs two estimators on the same 208 ms
     fine one does not pass its own noise test.
 
 **If neither finds a signal, the hit is refused**, counted, and the search
-goes on from the same sample. That is [#3791][i3791]'s change: before it,
-such a hit was tracked on the search's frequency alone, and a receiver could
-sit on noise. The estimators' noise tests are what
+restarts where tracking would have begun, at the next block boundary. The
+signal the refine used is not searched again. That is [#3791][i3791]'s
+change: before it, such a hit was tracked on the search's frequency alone,
+and a receiver could sit on noise. The estimators' noise tests are what
 [M2](#4-the-measurement-plan) and [M3](#4-the-measurement-plan) measure.
 
 ### 2.3 Track
@@ -144,15 +148,16 @@ sit on noise. The estimators' noise tests are what
 In the order a sample meets them:
 
 1. **Remove the carrier**, sample by sample. The carrier loop updates once a
-    code period, on a sum with no data edge in it. Squaring makes it blind
+    code period, on the strongest one-period stretch of that period, which
+    is one with no data edge in it. Squaring makes it blind
     to the data. Its bandwidth is derived to hold a loop SNR of 20 dB at the
     floor, squaring loss included.
 1. **Remove the code.** The code loop ([`Dll`][dll]) correlates in four
     parts a code period, and takes its rate from the carrier.
 1. **Find the stretch without an edge.** Five or six timing guesses, one
     for each place the symbol edge can fall among the parts, are averaged
-    over 32 symbols. The strongest is used for the code loop, the carrier
-    loop and the code lock.
+    over 32 symbols. The strongest steers the code loop and feeds the code
+    lock.
 1. **Resample** the parts to eight samples a symbol.
 1. **Demodulate** ([`MpskReceiver`][mpsk]): match the symbol's rectangular
     shape, recover symbol timing, remove the carrier error that is left. The
@@ -168,23 +173,30 @@ fewer than 17 changes and a clear majority mean the gap. It corrects the sign
 from that symbol on, and checks again at every gap.
 
 **Its threshold is sized for less loss than R6 allows.** The count of 17 is
-derived for a symbol error rate of 1.9%. At the floor, a receiver that loses
-the full 1 dB makes 2.3% (derived). Extra errors make it miss a gap, not read
-the wrong sign, and [M8](#4-the-measurement-plan) measures how often.
+derived for a symbol error rate of 1.9%, and holds the chance of missing one
+all-gap window under 5 × 10⁻⁴. At the floor, a receiver that loses the full
+1 dB makes 2.3% (derived), and one window is then missed more often than
+that ([#3996][iref]). A gap offers 150 windows, one a symbol, so the
+sign is found later rather than not at all.
+[M8](#4-the-measurement-plan) measures the delay and the wrong signs.
 
 ### 2.4 Lock, hold and release
 
 Five flags say what is locked: code, carrier, symbols, and the demodulator's
-carrier and timing. The code and carrier flags are derived from a stated
-false-alarm and detection probability. **The other three have constants with
-no stated rates** ([#3143][i3143]), so R4 has no derived limit yet.
+carrier and timing. The code and carrier flags are derived for this point
+from a stated false-alarm and detection probability. **The symbol flag and
+the demodulator's carrier flag are constants with no stated rates, and its
+timing flag is derived for 10 dB and another pulse**
+([#3143][i3143]), so R4 has no derived limit yet.
 
 - **Hold.** Once locked, if the code flag and the symbol flag are both
     down, the loops coast instead of following noise.
 - **Release.** Both down for longer than `lost_confirm_s`, the caller's
-    number, means the signal is gone. 0 turns this off.
-- **Search again.** Only if `reacquire` is on. It is off by default, and
-    while it is off a lock on the wrong frequency is never left
+    number, and the receiver reports the signal lost and waits for the
+    caller's `reset()`. 0 turns this off.
+- **Search again.** With `reacquire` on, the symbol flag alone decides, and
+    the receiver searches again by itself. It is off by default, and while
+    it is off a lock on the wrong frequency is never left
     ([#3092][i3092]).
 
 ## 3. The sizes
@@ -194,23 +206,23 @@ constant. The search depth, the
 carrier lock's count and the reference window were read back from a receiver
 built at each carrier.
 
-| size                                    | 2.2 GHz     | 2.8 GHz     | rule                                                                                   | computed by                                            |
-| --------------------------------------- | ----------- | ----------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| chip rate, Mcps                         | 3.2146      | 4.0913      | carrier × 31 / 21,216                                                                  | [`dp_ccsds_415_chip_rate()`][point]                    |
-| code period, µs                         | 318.24      | 250.05      | 1,023 / chip rate                                                                      | -                                                      |
-| code periods a symbol                   | 1.047       | 1.333       | code rate / 3,000                                                                      | -                                                      |
-| search depth D, code periods            | 144         | 180         | the gap holds 2D − 1                                                                   | [`create()`][rx], [the engine][corr]                   |
-| search block, ms                        | 45.8        | 45.0        | D code periods                                                                         | the same                                               |
-| search bin, Hz                          | 21.8        | 22.2        | 1 / block                                                                              | the same                                               |
-| search threshold                        | 10⁻³        | 10⁻³        | false alarms a block, over its cells                                                   | the same                                               |
-| refine length, ms                       | 208         | 229         | hand-over in reach with probability 0.99                                               | [`create()`][rx]                                       |
-| carrier loop bandwidth, an update       | 0.00993     | 0.00744     | loop SNR 20 dB at the floor                                                            | [`dp_async_dsss_receiver_carrier_bn()`][rx]            |
-| carrier loop's reach without a slip, Hz | 11.9        | 11.4        | the loop's mean response, [worst start](async-dsss-receiver.md#410-the-tracking-stage) | [pull-in `--design`][pullin]                           |
-| carrier lock, code periods              | 34          | 43          | 10⁻³ false, 0.99 detected                                                              | [`dp_async_dsss_receiver_carrier_lock_n_noncoh()`][rx] |
-| code lock, symbols                      | 22          | 20          | 10⁻³ false, 0.99 detected                                                              | [`create()`][rx]                                       |
-| code loop bandwidth, an update          | 0.002       | 0.002       | constant, inside the 20 dB rule                                                        | [`ASYNC_DSSS_RX_DLL_BN`][rx]                           |
-| demodulator carrier, timing bandwidth   | 0.01, 0.005 | 0.01, 0.005 | constants; the timing one is not derived for its detector                              | [`ASYNC_DSSS_RX_DEMOD_BN_*`][rx]                       |
-| polarity window, symbols                | 126 of 275  | 126 of 275  | constant, shorter than the gap                                                         | [`ASYNC_DSSS_RX_REF_SPAN`][rx]                         |
+| size                                    | 2.2 GHz     | 2.8 GHz     | rule                                                                                                               | computed by                                            |
+| --------------------------------------- | ----------- | ----------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------ |
+| chip rate, Mcps                         | 3.2146      | 4.0913      | carrier × 31 / 21,216                                                                                              | [`dp_ccsds_415_chip_rate()`][point]                    |
+| code period, µs                         | 318.24      | 250.05      | 1,023 / chip rate                                                                                                  | -                                                      |
+| code periods a symbol                   | 1.047       | 1.333       | code rate / 3,000                                                                                                  | -                                                      |
+| search depth D, code periods            | 144         | 180         | the gap holds 2D − 1, then the next length down with a fast transform (183 becomes 180)                            | [`create()`][rx], [the engine][corr]                   |
+| search block, ms                        | 45.8        | 45.0        | D code periods                                                                                                     | the same                                               |
+| search bin, Hz                          | 21.8        | 22.2        | 1 / block                                                                                                          | the same                                               |
+| search threshold                        | 10⁻³        | 10⁻³        | false alarms a block, over its cells                                                                               | the same                                               |
+| refine length, ms                       | 208         | 229         | hand-over in reach with probability 0.99, at 11 Hz/s                                                               | [`create()`][rx]                                       |
+| carrier loop bandwidth, an update       | 0.00993     | 0.00744     | loop SNR 20 dB at the floor                                                                                        | [`dp_async_dsss_receiver_carrier_bn()`][rx]            |
+| carrier loop's reach without a slip, Hz | 11.9        | 11.4        | the loop's mean response, [worst start](async-dsss-receiver.md#410-the-tracking-stage)                             | [pull-in `--design`][pullin]                           |
+| carrier lock, code periods              | 34          | 43          | 10⁻³ false, 0.99 detected                                                                                          | [`dp_async_dsss_receiver_carrier_lock_n_noncoh()`][rx] |
+| code lock, symbols                      | 22          | 20          | 10⁻³ false, 0.99 detected; on noise it [measures](async-dsss-receiver.md#410-the-tracking-stage) 1.7 to 2.2 × 10⁻³ | [`create()`][rx]                                       |
+| code loop bandwidth, an update          | 0.002       | 0.002       | constant, inside the 20 dB rule                                                                                    | [`ASYNC_DSSS_RX_DLL_BN`][rx]                           |
+| demodulator carrier, timing bandwidth   | 0.01, 0.005 | 0.01, 0.005 | constants; the timing one is not derived for its detector                                                          | [`ASYNC_DSSS_RX_DEMOD_BN_*`][rx]                       |
+| polarity window, symbols                | 126 of 275  | 126 of 275  | constant, shorter than the gap                                                                                     | [`ASYNC_DSSS_RX_REF_SPAN`][rx]                         |
 
 ## 4. The measurement plan
 
@@ -218,29 +230,38 @@ Rules for every row:
 
 - **One question, its own trials.** Acquiring, finding frames and decoding
     are never mixed in one number.
+
 - **Nothing is guessed.** Alignment is detected or refused through
     [`dp_ber_test.h`][ber]. No tool takes the best of a limited search.
+
 - **Every limit has a failing case**, a run that must break it.
+
 - **Both carriers, and the 4 dB floor**, in every row unless it says why
     not. Moving cells run at 11 Hz/s.
+
 - **The result goes in the [certified report][report]**, with the command,
     the commit and the seeds.
 
-Zero failures in 459 trials shows a rate under 1% at 99% confidence; in
-4,603, under 0.1%. That sets the trial counts below.
+- **One interval.** A rate is judged by the two-sided 95% Wilson interval
+    the tools share ([`dp_wilson()`][stats]), and a limit is **shown** when
+    the whole interval is inside it. R6 is judged at 99%, as required. No
+    failures in 381 trials shows a rate under 1%, in 3,838 under 0.1%.
+    "Not shown to be broken" is a regression check for CI and is never
+    reported as the limit being met.
 
-| #   | measures                                                                          | over                                                                                 | tool                          | limit                                                     | today                                                                                                               |
-| --- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | ----------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| M1  | time to code lock (R1)                                                            | 60 arrivals a cell, uniform in ±1,500 Hz; and 60 at the band edge alone              | [pull-in][pullin]             | 0.9 in 20 s: 59 of 60 shows it at 95%                     | asserted by the full sweep, without the edge cell; its moving cells default to ±400 Hz/s and need `--dynamics pass` |
-| M2  | hand-over error, and real signals refused (R3)                                    | 459 or more hits a cell                                                              | [refine]                      | refused at most 1%; error inside the loop's reach at 0.99 | error printed, not asserted; refusals come with [#3791][i3791]                                                      |
-| M3  | noise reported as a signal (R2): hits, hand-overs, locks, and how long each lasts | noise alone, the receiver's own search                                               | [refine], [pull-in][pullin]   | TBD                                                       | hits and hand-overs come with [#3791][i3791]; locks printed, not asserted                                           |
-| M4  | slips and false drops after lock (R4)                                             | locked signals, for a pass's length                                                  | [pull-in][pullin]             | none seen; the rate TBD                                   | slips asserted over 60 s draws; false drops not                                                                     |
-| M5  | frames missed, and found where there is none (R5)                                 | locked signals; the 144 known symbols are the marker                                 | none yet, [#3978][i3978]      | TBD                                                       | nothing                                                                                                             |
-| M6  | loss against the BPSK bound (R6)                                                  | acquired and aligned symbols; 4 to 7 dB at 4,000 errors a point, 4 dB at 1,000 in CI | [error rate][berv]            | 1 dB at 99%                                               | printed: 0.60 to 0.77 dB, no limit                                                                                  |
-| M7  | where the loss comes from, stage by stage                                         | as M6, with each stage at truth in turn                                              | [loss], [#3156][i3156]        | none: it explains M6                                      | the tool runs at a retired point                                                                                    |
-| M8  | wrong signs, and gaps missed (R7)                                                 | locked signals, every gap: 9,200 with none wrong or missed shows 5 × 10⁻⁴            | [error rate][berv], [payload] | 5 × 10⁻⁴                                                  | right on the draws run; no rate                                                                                     |
-| M9  | time to report a signal gone, and to lock after a dropout (R8)                    | settled signals, cut mid-frame                                                       | [lock]                        | TBD                                                       | printed, no limit; the release tool runs at another point                                                           |
-| M10 | a data clock 1 ppm off                                                            | as M6, at ±1 ppm                                                                     | none yet                      | R6's                                                      | nothing                                                                                                             |
+| #   | measures                                                                          | over                                                                                 | tool                          | limit                                                     | today                                                                                                                                                                         |
+| --- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | ----------------------------- | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| M1  | time to code lock, and the frequency error at lock (R1)                           | 60 arrivals a cell, uniform in ±1,500 Hz; and 60 at the band edge alone              | [pull-in][pullin]             | 0.9 in 20 s: 59 of 60 shows it at 95%                     | time asserted by the full sweep. Not the edge cell, nor the frequency: a hit folded by 3,142 Hz would go unseen. Moving cells default to ±400 Hz/s and need `--dynamics pass` |
+| M2  | hand-over error, and real signals refused (R3)                                    | 2,000 hits a cell at 4 dB, static and 11 Hz/s                                        | [refine]                      | refused at most 1%; error inside the loop's reach at 0.99 | error printed, not asserted. With [#3791][i3791], refusals are asserted as not shown over 1%, a regression check; the plan is to show it                                      |
+| M3  | noise reported as a signal (R2): hits, hand-overs, locks, and how long each lasts | noise alone, the receiver's own search                                               | [refine], [pull-in][pullin]   | TBD                                                       | hits and hand-overs come with [#3791][i3791]; locks printed, not asserted                                                                                                     |
+| M4  | slips and false drops after lock (R4)                                             | locked signals, for a pass's length                                                  | [pull-in][pullin]             | none seen; the rate TBD                                   | slips asserted over 60 s draws; false drops not                                                                                                                               |
+| M5  | frames missed, and found where there is none (R5)                                 | locked signals; the 144 known symbols are the marker                                 | none yet, [#3978][i3978]      | TBD                                                       | nothing                                                                                                                                                                       |
+| M6  | loss against the BPSK bound (R6)                                                  | acquired and aligned symbols; 4 to 7 dB at 4,000 errors a point, 4 dB at 1,000 in CI | [error rate][berv]            | 1 dB at 99%                                               | printed: 0.60 to 0.77 dB, no limit                                                                                                                                            |
+| M7  | where the loss comes from, stage by stage                                         | as M6, with each stage at truth in turn                                              | [loss], [#3156][i3156]        | none: it explains M6                                      | the tool runs at a retired point                                                                                                                                              |
+| M8  | wrong signs; the time from lock to the sign being known (R7)                      | locked signals, every gap; the two counted apart                                     | [error rate][berv], [payload] | TBD                                                       | right on the draws run; no rate                                                                                                                                               |
+| M9  | time to report a signal gone, and to lock after a dropout (R8)                    | settled signals, cut mid-frame                                                       | [lock]                        | TBD                                                       | printed, no limit; the release tool runs at another point                                                                                                                     |
+| M10 | a data clock 1 ppm off                                                            | as M6, at ±1 ppm                                                                     | none yet                      | R6's                                                      | nothing                                                                                                                                                                       |
+| M11 | time from arrival to correct symbols (R9)                                         | the signals of M1, each decoded, aligned as in M6                                    | [pull-in][pullin]             | TBD                                                       | lock times printed; correct symbols not                                                                                                                                       |
 
 **Speed** is a benchmark, not a limit: the receiver's rows in the
 [published benchmarks](../benchmarks.md), in input samples a second.
@@ -252,7 +273,9 @@ The owner's. Each is a TBD above or changes a row:
 1. **R2**: how often may noise be reported as a signal?
 1. **R4**: what chance of a slip or a false drop, over a pass? The
     [proposal][i3143] is 10⁻³ over 600 s, for all flags together.
-1. **R5**: the miss and false rates for frames.
+1. **R5, R7**: the miss and false rates for frames; how often the sign may be
+    wrong, and how soon it must be known.
+1. **R9**: how soon after arrival must it be decoding?
 1. **R8**: how soon must a lost signal be reported?
 1. **R6 above 7 dB**: does 1 dB hold at 10 dB too? It is measured first.
 1. **The gap's length.** 275 symbols is twice what the search's model needs.
@@ -272,6 +295,7 @@ The owner's. Each is a TBD above or changes a row:
 [i3157]: https://github.com/doppler-dsp/doppler/issues/3157
 [i3791]: https://github.com/doppler-dsp/doppler/issues/3791
 [i3978]: https://github.com/doppler-dsp/doppler/issues/3978
+[iref]: https://github.com/doppler-dsp/doppler/issues/3996
 [lock]: https://github.com/doppler-dsp/doppler/blob/v0.92.0/native/validation/async_dsss_receiver_lock.c
 [loss]: https://github.com/doppler-dsp/doppler/blob/v0.92.0/native/validation/async_dsss_receiver_loss.c
 [mpsk]: https://github.com/doppler-dsp/doppler/blob/v0.92.0/native/inc/doppler/mpsk_receiver/mpsk_receiver_core.h
@@ -281,3 +305,4 @@ The owner's. Each is a TBD above or changes a row:
 [refine]: https://github.com/doppler-dsp/doppler/blob/v0.92.0/native/validation/async_dsss_receiver_refine.c
 [report]: https://github.com/doppler-dsp/doppler/blob/v0.92.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md
 [rx]: https://github.com/doppler-dsp/doppler/blob/v0.92.0/native/inc/doppler/async_dsss_receiver/async_dsss_receiver_core.h
+[stats]: https://github.com/doppler-dsp/doppler/blob/v0.92.0/native/tests/dp_stats_test.h

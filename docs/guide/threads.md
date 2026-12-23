@@ -352,7 +352,7 @@ command finds no such target, that release is older than the program: check out
 <!-- docs-snippet: no-exec=clones the repository -->
 
 ```sh
-git clone --branch v0.91.1 https://github.com/doppler-dsp/doppler && cd doppler
+git clone --branch v0.92.0 https://github.com/doppler-dsp/doppler && cd doppler
 ```
 
 <!-- doc-version:end -->

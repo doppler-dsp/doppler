@@ -13,6 +13,285 @@ ______________________________________________________________________
 
 ## [Unreleased]
 
+## [0.92.0] - 2026-12-23
+
+### Breaking
+
+- **A search that lists many peaks reads its surface once, not once a peak**
+    ([#3795](https://github.com/doppler-dsp/doppler/issues/3795)): the same
+    peaks, from the largest value of each 256-cell block. Breaking for C
+    code that reads `dp_correlator_part_t::best`, which is gone, and for
+    binaries built against the old header: `dp_correlator_state_t` grew, so
+    rebuild them. Saved states still load. Native x86-64, `make bench-ab`
+    twice: one-thread search dwells 3 to 5% faster, `push[sf=15,spc=2]` 30%;
+    `execute[accumulate][n=63]` and the detector's `push[frame=127]`, which
+    read no field that moved, 2 to 3% slower.
+
+### Added
+
+- **doppler is native on Windows on Arm**, with no emulation
+    ([#3820](https://github.com/doppler-dsp/doppler/issues/3820)):
+
+    - `pip install doppler-dsp`, for Python 3.11 to 3.14.
+    - The C library, as `doppler-<version>-windows-arm64.zip`
+        ([Windows](docs/install/c.md#windows)).
+    - A vcpkg triplet, `arm64-windows-clangcl`, in `packaging/vcpkg/`.
+    - `make` now builds for ARM64 there, where v0.91.1 built for x64. Run
+        `make clean` first to remove an old `build/`, and
+        `jrx install-deps -Group dev-arm64` for the ARM64 libraries.
+        `MSVC_ARCH=x64` on each command still builds for x64.
+
+- **The FFT guide shows how to speed up a column batch on a wide
+    power-of-two grid**: allocate the rows a little longer than the grid.
+    The bins are the same, and the unpadded batch took up to 1.41 times as
+    long on one x86-64 machine and 1.93 on one aarch64 one
+    ([the guide](docs/guide/fft.md),
+    [#3809](https://github.com/doppler-dsp/doppler/issues/3809)).
+
+- **`make lint` fails a validation report whose limits no test asserts**:
+    `make limits-tests-check` requires each `tests/validation/*/validate.py`
+    to be listed in its module's `test_validation_limits.py`, built with
+    `write=False` and asserted on `failures()`. All 44 reports pass, so
+    there is no exemption list
+    ([#3798](https://github.com/doppler-dsp/doppler/issues/3798)).
+
+### Changed
+
+- **The [delay-Doppler guide](docs/guide/delay-doppler.md#when-threads-pay)
+    says when `nthreads` pays.** Short frames are slower on threads than on
+    one, so it says to leave the count at 1 for them, and has an example that
+    times your own frame
+    ([#3770](https://github.com/doppler-dsp/doppler/issues/3770)).
+
+- **CF64 FFT batches are faster**, in the default build on one thread: square
+    grids from 8 x 8 to 1024 x 1024 take 13 to 33% less time than in v0.91.0
+    on x86-64, and 6 to 33% less than the code just before the change on
+    aarch64 ([#3768](https://github.com/doppler-dsp/doppler/issues/3768)).
+    A `DOPPLER_NATIVE=ON` build on x86-64 gains too when a grid is repeated,
+    but some grids with a side of 800 or more are 2 to 20% slower when each
+    call follows other work ([#3962](https://github.com/doppler-dsp/doppler/issues/3962)).
+    A batch's last bits may now differ from a single call's, within the same
+    error bound.
+
+- **CF32 FFT batches are faster**, in the default build on one thread, each
+    against the code before it:
+
+    - Columns, 16 x 16 and 64 x 32: 12 to 14% on aarch64, 8 to 9% on x86-64.
+        Only 2 or 3, of 16 to 4096 points: 4 to 23% on x86-64; its check costs
+        other calls about 1 ns, 1 to 3% if short.
+    - Weighted, 256 x 4096, against v0.91.1: 14% on aarch64, 11% on x86-64; a
+        correlator bank 7% on aarch64, 4% on x86-64.
+    - An 8 x 8 grid is 4% slower on aarch64 and 2% on x86-64 ([#3831](https://github.com/doppler-dsp/doppler/issues/3831), [#3788](https://github.com/doppler-dsp/doppler/issues/3788), [#3806](https://github.com/doppler-dsp/doppler/issues/3806)).
+
+- **`bootstrap.toml` names just-runit as its tools' source, and a test holds which installer `make install-docs-deps` picks** ([#3842](https://github.com/doppler-dsp/doppler/issues/3842)): `jrx` when present, `jbx` on an older box, and a download only when neither is there. The `install-deps` tests no longer reach a real `jrx` or `jbx` on the box that runs them.
+
+- **The docs and doppler's own scripts use `jrx`, just-runit's name for `jbx`** ([#3842](https://github.com/doppler-dsp/doppler/issues/3842)). `jbx` still works and is deprecated upstream; `make install-docs-deps` uses whichever a box has. The ISO 8601 parity check reads just-runit, through `JUST_RUNIT` instead of `JUST_BASHIT`.
+
+- **The release's x64 Windows jobs run on `windows-2025`**: GitHub is retiring
+    the `windows-2025-vs2026` label they named. It is the same image, so the
+    x64 wheels and zip are built with the same Visual Studio 2026 and clang-cl
+    20.1.8 as before
+    ([actions/runner-images#15373](https://github.com/actions/runner-images/issues/15373)).
+
+- **The threads guide says when a small pass should stay on one thread.** It
+    adds an 18-core ARM laptop under WSL2 to its tables and a worked example
+    with two passes, one of them too small to split. The benchmarks page says
+    that a threaded row is the best of its passes, and `validate_threads_two_pass`
+    prints the example's times for your machine
+    ([#3812](https://github.com/doppler-dsp/doppler/issues/3812)).
+
+- **An offline make waits on the uv pin's fetch once, not in every nested
+    make**: a failed fetch of the pinned uv is remembered for the rest of
+    the top-level make, so a nested make skips it instead of waiting out
+    uv's roughly 13 s timeout again
+    ([#3824](https://github.com/doppler-dsp/doppler/issues/3824)).
+
+- **The wfm path rules are pinned by tests**: an absolute data path, a
+    record written in the working directory, a dotfile's extension and an
+    empty path each have a test that goes red when its rule breaks, and
+    `wfm_path_is_rooted` now documents that `\x` and drive-relative `C:x`
+    count as rooted on Windows
+    ([#3823](https://github.com/doppler-dsp/doppler/issues/3823)).
+
+- **The CLI's ci16 output is tested as the converter over its own cf32, not as an md5 golden** ([#3759](https://github.com/doppler-dsp/doppler/issues/3759)). The golden pinned one platform's absolute sample values, which differ wherever a fused multiply-add moves a float's last bit. The test now runs the same noisy qpsk scene in `cf32` and `ci16` and requires the integer bytes to equal `F32ToI16` over the float bytes.
+
+- **`make wheel-smoke` and `make release-smoke-pypi` fail on Windows when the
+    installed wheel is not for the architecture asked for.** An x64 Python also
+    runs on Windows on Arm, and the smoke then passed on the x64 wheel.
+
+### Fixed
+
+- **A native build under GCC 16 on AVX-512 gave the 1-D and 2-D correlators
+    different last bits at odd lengths when accumulating**: the row and the
+    general frame are now one compiled body each, so every caller runs the
+    same instructions
+    ([#3782](https://github.com/doppler-dsp/doppler/issues/3782)).
+
+- **The continuous-DSSS chip rate is computed without fast math** ([#3833](https://github.com/doppler-dsp/doppler/issues/3833)). `dp_wfm_source_dsss_cps`, the chips per data symbol every symbol edge is placed from, was built under the tree's `-ffast-math`, so a compiler could reassociate `(fs / sps) / symbol_rate` and return a value a few ulps off the correctly rounded one. It is now precise, the way the edge function already was, and the same on every compiler. An edge can move by one chip, and so by one sample per chip, only where `k * cps` sat within rounding of a whole chip.
+
+- **A Windows build no longer prints the vendored NATS client's `NATS_FREE_STRINGS` warning 42 times** ([#3906](https://github.com/doppler-dsp/doppler/issues/3906)): nats.c turns on `/W4` and never turns `-Wunused-function` off on Windows, so doppler now adds that one flag to the vendored build, after `/W4`, without editing nats.c. Doppler's own targets keep every warning, and `make nats-vendor-flags-check` holds the order.
+
+- **The example C programs meant for Windows include a header that works
+    there**, `doppler/dp_complex.h`: MSVC's `<complex.h>` has no `crealf`,
+    `cimagf` or `cabsf` for `_Complex float`. The C install page says which
+    to include, and `make lint` holds the examples and the library to it
+    ([#3803](https://github.com/doppler-dsp/doppler/issues/3803),
+    [#3874](https://github.com/doppler-dsp/doppler/issues/3874)).
+
+- **A pull request's benchmark rows are held to their labels, families and
+    group counts**: a Python row's unit is read from its bench's source, a
+    label for a row no bench emits is refused, every bench unit must have a
+    page family in lint, and each CI leg checks its suite's share of
+    `benchmarks/groups.toml`, which `make bench-groups-rows` rewrites from an
+    untimed listing
+    ([#3807](https://github.com/doppler-dsp/doppler/issues/3807),
+    [#3766](https://github.com/doppler-dsp/doppler/issues/3766)).
+
+- **Every `[tools.*]` source in doppler's `bootstrap.toml` files exists, and `make lint` holds it** ([#3869](https://github.com/doppler-dsp/doppler/issues/3869)): both files named `just-runit:just-makeit`, which the runner's site does not serve, so just-runit's `install` failed on both. The root file drops the table, because jm's installer would put an unpinned jm into the dev venv beside the pinned one. The `downstream-jm` example takes the source the pinned jm's `jm new` writes. `make bootstrap-tools-check` refuses a root source other than `install-deps`, and any example source that differs from the pinned jm template without an entry naming its upstream issue.
+
+- **CI uses one pinned just-runit commit in every job**: the Linux and macOS
+    jobs took whatever its main branch held, so a push there could fail every
+    pull request here
+    ([#3938](https://github.com/doppler-dsp/doppler/issues/3938)).
+
+- **`make ci-run TARGET='pyext test-python'` passes in the CI image**: three
+    gate tests asked make about the container's build and checked the answer
+    against the host's defaults
+    ([#3817](https://github.com/doppler-dsp/doppler/issues/3817)).
+
+- **The section-citation gate no longer reads a stray `[` as a link**: a
+    half-open interval such as `[-2^-53, 0)` opened a label that ran to an
+    unrelated link further down the page, and the gate reported a correct
+    citation as pointing at that link's page. The commit hook's docs
+    invariants now run the gate too, so a commit that fails it no longer
+    reaches a push
+    ([#3276](https://github.com/doppler-dsp/doppler/issues/3276)).
+
+- **The async DSSS receiver's report reads its harnesses strictly**: its
+    validator zipped each CSV row onto its header, so a readable line the
+    lock harness printed inside the `ramp` block became a misnamed row of
+    `data/ramp.csv`. It now uses the shared strict reader, and the four
+    receiver harnesses print their text to stderr under `--emit`
+    ([#3801](https://github.com/doppler-dsp/doppler/issues/3801)).
+
+- **The FFT lanes test names a worker that ran one sequence at a time, even when it never made a gather buffer** ([#3904](https://github.com/doppler-dsp/doppler/issues/3904)): `test_fft_core`'s CF32 controls wrote their mark through that worker's missing buffer and crashed. They now count it as scalar without touching it, so a library change that sends the workers down the scalar path fails the test by name.
+
+- **The Field corpus is the same on every compiler.** One seed gave it
+    2606 accepted texts on x86-64 and 2605 on aarch64, because C left the
+    order of its draws to the compiler. The counts are now held, and the
+    lint that catches two draws in one statement reaches the benches
+    ([#3838](https://github.com/doppler-dsp/doppler/issues/3838)).
+
+- **`make lint` no longer judges a build tree another target left behind**: the
+    CMake-policy, bare-libm, GNU-flags and Markdown-table checks skip every
+    `build-*` directory, where they knew only `build`
+    ([#3924](https://github.com/doppler-dsp/doppler/issues/3924)).
+
+- **`make check-artifact-licenses` works on a Linux newer than the manylinux
+    tags**: it judges the wheel and sdist it builds, even when the wheel's repair
+    fails, and no longer reads `dist/` unless given it. `make wheel` still fails
+    there, and says where to build a wheel others can install
+    ([#3929](https://github.com/doppler-dsp/doppler/issues/3929)).
+
+- **`issue-link-check` and `changelog-check` say what they measured from,
+    and refuse a base the branch's own history proves is old**: each prints
+    the ref, its commit and date, and how many commits that makes the
+    branch's. When the branch was created on or rebased onto a commit newer
+    than the clone's `origin/main`, the gate fails and names the commits it
+    would otherwise have judged as the branch's, instead of passing on
+    main's own `Closes` lines
+    ([#3912](https://github.com/doppler-dsp/doppler/issues/3912)).
+
+- **Two makes in one Windows clone no longer risk reading a half-written
+    `build/msvc-env.mk`**: the file is replaced by a rename from a
+    temporary file beside it, not moved in from the system temp directory,
+    which on another filesystem is a copy
+    ([#3826](https://github.com/doppler-dsp/doppler/issues/3826)).
+
+- **The test of make's no-uv Python fallback runs the interpreter make
+    chose**: it looked for "python3" in the path, and failed on a Windows box
+    whose Python is `python.exe`
+    ([#3893](https://github.com/doppler-dsp/doppler/issues/3893)).
+
+- **The thread-pool validator no longer fails on a cell exactly at the edge of
+    its band**: a compiler could answer the same test two ways, so a record run
+    could refuse its own result. Work exactly 10% off now counts as within 10%
+    ([#3910](https://github.com/doppler-dsp/doppler/issues/3910)).
+
+- **The thread-pool validator no longer fails at random on Windows on Arm**:
+    it asks Windows for full speed, so its work is timed at the speed it was
+    fitted at ([#3863](https://github.com/doppler-dsp/doppler/issues/3863)).
+
+- **`make ship` no longer refuses every tag over the release commit's own version bump** ([#3813](https://github.com/doppler-dsp/doppler/issues/3813)). The threads record's freshness check counted the `project(doppler VERSION …)` literal in the root `CMakeLists.txt`, which `make release-pr` rewrites, as a change to what the rod is built with, so it passed at the PR and failed at the tag on every release; v0.91.0 and v0.91.1 shipped with waivers for it. The check now masks that literal, read from `scripts/version_sites.py`'s table, and still counts any other edit to the file or to the line. `make release-pr` also asks the question again on the release commit, before it pushes.
+
+- **A release with a wheel missing stops before PyPI, and says which.** The
+    set is every Python each platform supports, checked by name before
+    publishing and again by `make ship`. PyPI now also waits for the C
+    archives, so a failed one leaves nothing public.
+    ([#3820](https://github.com/doppler-dsp/doppler/issues/3820))
+
+- **`make lint` refuses a repo root found by counting directories**, which is
+    wrong in the copy of the package the coverage job runs.
+    ([#2711](https://github.com/doppler-dsp/doppler/issues/2711))
+
+- **The stream tests delete the work queues they make, and a suite that
+    leaves one fails**: thirteen tests (two in C, eleven in Python) left a
+    `DP_WORK_*` JetStream stream on the broker every run, 472 of them on one
+    machine before `make nats-purge`. Each now deletes its queue on every
+    exit path (`owns_work_queue()` in Python, `dp_ctx_delete_stream()` in
+    C), and `make test`, `make test-python` and the three sanitizer suites
+    run under `scripts/nats_streams.py --around`, which fails a passing run
+    that left one and names it
+    ([#3908](https://github.com/doppler-dsp/doppler/issues/3908)).
+
+- **No configuration drops a C test without a word**: a test that cannot
+    run on a configuration is registered there as a skip that prints why
+    (`dp_test_not_here`), so every build lists the same test names;
+    `make lint` refuses an `if()` that registers a test in one branch only,
+    a configure run by make fails when the Python a test needs does not
+    run, and `make test` closes by counting the skips ctest's percentage
+    includes. Windows' C suite gets a Python path CMake can run and runs
+    the wfmgen flag matrix it had been leaving out
+    ([#3821](https://github.com/doppler-dsp/doppler/issues/3821),
+    [#3911](https://github.com/doppler-dsp/doppler/issues/3911)).
+
+- **Tracked files describe a machine by its type, not its name**: the
+    measurement pages, records and test notes that named a machine now give
+    its CPU, and the pool benchmark record and two measurement scripts no
+    longer write a hostname. The tracked-names gate reports entries that are
+    clean as one line, and the published benchmark sets up to v0.88.0 keep
+    their node by one cutoff instead of a listed line each
+    ([#3776](https://github.com/doppler-dsp/doppler/issues/3776)).
+
+- **A validation report no longer prints digests of platform-dependent bytes** ([#3759](https://github.com/doppler-dsp/doppler/issues/3759)). wfmgen's report printed md5 prefixes of its float output, whose bytes depend on the platform's fused multiply-add, so `make validate-check` read it as STALE on every machine but the one that wrote it. It now prints a class letter per output (outputs with identical bytes share one) and sends the digests to the validator's stdout. Every report render refuses a printed digest.
+
+- **A validator says what it did to `results.md`**: `python validate.py`
+    printed "wrote results.md" even when `build()` returned before writing
+    it. It now says wrote, unchanged, or did not write and why, and exits 1
+    when it did not write
+    ([#3799](https://github.com/doppler-dsp/doppler/issues/3799)).
+
+- **The async DSSS receiver's sweep record names its machine by CPU**:
+    `--sweep` wrote the hostname into two tracked data files and the report
+    repeated it; it now writes the CPU model the record stamps use, and the
+    tracked-names gate refuses tracked code that reads the hostname, in CI
+    too ([#3858](https://github.com/doppler-dsp/doppler/issues/3858)).
+
+- **`test_wfm_synth_frames` passes on a native AVX-512 build**: its fixture
+    writes only values exact in float, so two compiled copies of it cannot
+    round differently
+    ([#3782](https://github.com/doppler-dsp/doppler/issues/3782)).
+
+- **`make wheel` packs only the modules of the Python it builds for.** Builds
+    for several Pythons in one checkout left the earlier ones' in the later
+    wheels, and `make check-wheel-tags` now refuses such a wheel. No published
+    0.91.1 wheel has it.
+    ([#3922](https://github.com/doppler-dsp/doppler/issues/3922))
+
+- **On Windows, a `build/` of the other architecture stops `make` at the
+    start**, with what to do, not at the linker's "machine type x64 conflicts
+    with arm64" ([#3857](https://github.com/doppler-dsp/doppler/issues/3857)).
+
 ## [0.91.1] - 2026-12-21
 
 ### Changed
@@ -21255,4 +21534,5 @@ ______________________________________________________________________
 [0.90.0]: https://github.com/doppler-dsp/doppler/compare/v0.89.0...v0.90.0
 [0.91.0]: https://github.com/doppler-dsp/doppler/compare/v0.90.0...v0.91.0
 [0.91.1]: https://github.com/doppler-dsp/doppler/compare/v0.91.0...v0.91.1
-[unreleased]: https://github.com/doppler-dsp/doppler/compare/v0.91.1...HEAD
+[0.92.0]: https://github.com/doppler-dsp/doppler/compare/v0.91.1...v0.92.0
+[unreleased]: https://github.com/doppler-dsp/doppler/compare/v0.92.0...HEAD

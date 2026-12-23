@@ -1,6 +1,6 @@
 [project]
 name    = "doppler"
-version = "0.91.1"
+version = "0.92.0"
 
 [tools.install-deps]
 source = "just-runit:install-deps"

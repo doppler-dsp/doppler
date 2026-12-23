@@ -1,1 +1,0 @@
-- **`bootstrap.toml` names just-runit as its tools' source, and a test holds which installer `make install-docs-deps` picks** ([#3842](https://github.com/doppler-dsp/doppler/issues/3842)): `jrx` when present, `jbx` on an older box, and a download only when neither is there. The `install-deps` tests no longer reach a real `jrx` or `jbx` on the box that runs them.

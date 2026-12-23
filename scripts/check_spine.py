@@ -149,8 +149,11 @@ report's files, so it passes here, and it certifies nothing.
 A core that is no object (``resamp``) counts as the object that wraps it:
 the one whose state type is a typedef of the core's (``typedef
 resamp_state_t dp_Resampler_state_t;``). An object that holds a core in a
-struct of its own (``doppler_channel``) does not wrap it. A C file that
-maps to no object is listed in the report.
+struct of its own (``doppler_channel``) does not wrap it. The core's
+evidence is the object's too: ``validation/resamp/results.md`` is
+``Resampler``'s report, so a ``scripts/.spine-gaps`` line that says it has
+none is stale (doppler#3979). A C file that maps to no object is listed in
+the report.
 
 Whether the edit to the page is the right one stays with review.
 
@@ -378,6 +381,7 @@ class Tree(NamedTuple):
     state_ignore: set[str]
     land: dict[str, Item]
     guide: dict[str, set[str]]
+    wraps: dict[str, str]
     changed: set[str]
     touched: set[str]
     contract: set[str]
@@ -557,13 +561,27 @@ def _classes(
     }
 
 
-def _by_owner(paths: Iterable[tuple[str, str]], names: set[str]) -> dict:
-    """``{owner: [rel, ...]}`` for ``(stem, rel)`` pairs, by longest name."""
+def _by_owner(
+    paths: Iterable[tuple[str, str]],
+    names: set[str],
+    wraps: dict[str, str] | None = None,
+) -> dict[str, list[str]]:
+    """``{owner: [rel, ...]}`` for ``(stem, rel)`` pairs, by longest name.
+
+    With ``wraps`` (:func:`wrappers`), a file named for a wrapped core is
+    its object's, listed after the files named for the object itself.
+    """
+    wraps = wraps or {}
     out: dict[str, list[str]] = {}
+    cores: list[tuple[str, str]] = []
     for stem, rel in paths:
-        who = owner(stem, names)
-        if who:
+        who = owner(stem, names | set(wraps))
+        if who in wraps:
+            cores.append((wraps[who], rel))
+        elif who:
             out.setdefault(who, []).append(rel)
+    for obj, rel in cores:
+        out.setdefault(obj, []).append(rel)
     return out
 
 
@@ -605,8 +623,9 @@ def touched(
     ``owner()`` once a ``test_``, ``bench_`` or ``<mod>_ext_`` prefix is
     taken off (``native/validation/<obj>_*.c``, ``<mod>_ext_<obj>.c``,
     ``bench_<obj>.py``). ``objects/<obj>.toml`` belongs to its object.
-    A path under ``native/`` that is no object's but is a wrapped core's
-    belongs to the object that wraps it (:func:`wrappers`).
+    A path that is no object's but is a wrapped core's belongs to the
+    object that wraps it (:func:`wrappers`): any file under ``native/``, and
+    the core's own report directory under ``src/``.
     A module's own files (``modules/<mod>.toml``, ``__init__.py``) name no
     one object and touch none.
     """
@@ -628,9 +647,10 @@ def touched(
         who = owner(stem, names)
         if who in objs:
             out.add(who)
-        elif parts[0] == "native" and "_ext" not in parts[-1]:
+        elif "_ext" not in parts[-1]:
             dirs = [p for p in parts[:-1] if p in wraps]
-            core = owner(stem, set(wraps)) or (dirs[-1] if dirs else "")
+            named = owner(stem, set(wraps)) if parts[0] == "native" else ""
+            core = named or (dirs[-1] if dirs else "")
             out |= {wraps[core]} if core else set()
     return out
 
@@ -851,6 +871,7 @@ def survey(
         ),
         names,
     )
+    wraps = wrappers(root, objects)
     src = root / "src" / PKG
     py_benches: dict[str, dict[str, set[str]]] = {}
     for p in sorted(src.glob("*/benchmarks/bench_*.py")):
@@ -866,16 +887,19 @@ def survey(
             if p.is_dir() and not p.name.startswith("_")
         ],
         names,
+        wraps,
     )
     reports = {
         p.parent.name: rel(p) for g in GLOBS for p in sorted(src.glob(g))
     }
+    for core, obj in wraps.items():
+        if core in reports:
+            reports.setdefault(obj, reports[core])
     log = _read(root / VALIDATION_LOG)
     if START_MARKER in log and END_MARKER in log:
         log = log.split(START_MARKER, 1)[1].split(END_MARKER, 1)[0]
     else:
         log = ""
-    wraps = wrappers(root, objects)
     return Tree(
         root=root,
         manifest=manifest,
@@ -899,6 +923,7 @@ def survey(
         state_ignore=_load_list(root / STATE_IGNORE),
         land=land,
         guide=guide,
+        wraps=wraps,
         changed=changed,
         touched=touched(changed, objects, names, wraps),
         contract=touched(contract, objects, names, wraps),
@@ -1163,7 +1188,7 @@ def left_alone(t: Tree, obj: str, slug: str) -> list[tuple[str, bool]]:
             any(p.startswith(subjects) for p in t.changed)
             or any(
                 p.startswith("native/validation/")
-                and obj in touched([p], t.objects, t.names, {})
+                and obj in touched([p], t.objects, t.names, t.wraps)
                 for p in t.changed
             ),
         )

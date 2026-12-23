@@ -140,9 +140,10 @@ frames back to back. If your program waits between frames, put the same wait
 before `t0`: threads that have been idle behave differently, and so does the
 one-thread frame.
 
-With many short frames in hand, a [batch](#batches-many-frames-one-call) of
-two or more is the better split: in every batch call but `execute_coherent`,
-each thread takes whole frames. [Threads](threads.md) covers the choice in
+A [batch](#batches-many-frames-one-call) of two or more splits better than a
+loop of `execute`: in every batch call but `execute_coherent`, each thread
+takes whole frames. Very short frames can still be faster on one thread, so
+time the batch the same way. [Threads](threads.md) covers the choice in
 general, and
 [#3770](https://github.com/doppler-dsp/doppler/issues/3770) has what three
 machines measured.

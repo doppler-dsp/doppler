@@ -130,8 +130,9 @@ The search looks for the code at every phase and every frequency in
 break a coherent sum, so the block is sized to fall wholly inside the gap
 wherever the gap starts. A gap that always holds G whole periods fits a
 block of D wherever it starts if 2D − 1 ≤ G. D is the largest such number
-with a fast transform. Blocks do not overlap. The longest frame period is 2.87 s, so 20 s holds
-at least six whole gaps, and each is a chance to acquire (derived).
+with a fast transform. Blocks do not overlap. The longest frame period is
+2.87 s, so 20 s holds at least six whole gaps, and each is a chance to
+acquire (derived).
 
 **The band edge is the hard case.** One pass over ±1,500 Hz loses
 sensitivity away from zero, because the signal turns within T, and T is
@@ -242,7 +243,7 @@ built at each carrier.
 | search bin, Hz                          | 21.8        | 22.2        | 1 / (D × T)                                                                                                        | the same                                               |
 | search loss at ±1,500 Hz, dB            | 3.5         | 2.1         | the signal's turn within T                                                                                         | derived                                                |
 | from ±1,500 Hz to the fold, Hz          | 71          | 500         | 1 / (2T) − 1,500                                                                                                   | derived                                                |
-| search threshold                        | 10⁻³        | 10⁻³        | false alarms a block, over its cells                                                                               | the same                                               |
+| search threshold                        | 10⁻³        | 10⁻³        | false alarms a block, over its cells                                                                               | [`create()`][rx], [the engine][corr]                   |
 | **R**, refine, blocks of 16 symbols     | 39          | 43          | hand-over in reach with probability 0.99, at 11 Hz/s                                                               | [`dp_async_dsss_receiver_fine_design()`][rx]           |
 | refine, ms                              | 208         | 229         | R × 16 symbols                                                                                                     | the same                                               |
 | carrier loop bandwidth, an update       | 0.00993     | 0.00744     | loop SNR 20 dB at the floor                                                                                        | [`dp_async_dsss_receiver_carrier_bn()`][rx]            |

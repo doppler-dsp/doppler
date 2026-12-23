@@ -882,7 +882,8 @@ many_share (size_t count, size_t chunks, size_t t, size_t *k0, size_t *k1)
           for (size_t j = 0; j < len; j++)                                      \
             g[j] = in[(ptrdiff_t)k0 * in_dist + (ptrdiff_t)j * in_stride];      \
         else if (!direct && in_dist == 1 && gather_by_pairs (nc, len))          \
-          gather_pairs_##SUFFIX (in + (ptrdiff_t)k0, len, nc, n, in_stride, g); \
+          gather_pairs_##SUFFIX (in + (ptrdiff_t)k0, len, nc, n, in_stride,     \
+                                 g);                                            \
         else if (!direct)                                                       \
           {                                                                     \
             /* Row-major over the gather: for a column access each j reads      \

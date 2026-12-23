@@ -802,9 +802,9 @@ MANY_PACKED_DEFINE (cf64, double _Complex, double)
                                           NULL, o, 17, 1, N * count)          \
                != N * count;                                                  \
         for (size_t j = 0; j < N; j++)                                        \
-          col[j] = j < lens[l] ? g[1 + (ptrdiff_t)last * id                   \
-                                   + (ptrdiff_t)j * is]                       \
-                               : 0;                                           \
+          col[j] = j < lens[l]                                                \
+                       ? g[1 + (ptrdiff_t)last * id + (ptrdiff_t)j * is]      \
+                       : 0;                                                   \
         dp_fft_execute_many_##SUF (f, col, N, 1, 1, 1, NULL, want, 1, 1, N);  \
         for (size_t b = 0; b < N; b++)                                        \
           {                                                                   \

@@ -1086,28 +1086,47 @@ main (int argc, char **argv)
   int           one = 0, sized = 0;
   for (int i = 1; i < argc; i++)
     {
+      /* Every argument is one the tool takes, with all its values: an
+         option dropped in silence runs a sweep nobody asked for. */
+      static const struct
+      {
+        const char *name;
+        int         values;
+      } takes[]
+          = { { "--check", 0 },     { "--emit", 0 },   { "--spec-only", 0 },
+              { "--spc", 1 },       { "--errors", 1 }, { "--point", 2 },
+              { "--tlm-trace", 1 }, { "--burst", 3 } };
+      int known = 0;
+      for (size_t k = 0; k < sizeof takes / sizeof takes[0]; k++)
+        known |= strcmp (argv[i], takes[k].name) == 0
+                 && i + takes[k].values < argc;
+      if (!known)
+        {
+          fprintf (stderr, "refused: %s: unknown, or a value is missing\n",
+                   argv[i]);
+          return 2;
+        }
       check |= strcmp (argv[i], "--check") == 0;
       emit |= strcmp (argv[i], "--emit") == 0;
       spec_only |= strcmp (argv[i], "--spec-only") == 0;
-      if (strcmp (argv[i], "--spc") == 0 && i + 1 < argc)
+      if (strcmp (argv[i], "--spc") == 0)
         spec_spc = (unsigned)strtoul (argv[++i], NULL, 10);
       if (strcmp (argv[i], "--errors") == 0)
         {
           sized = 1;
-          DP_REQUIRE (i + 1 < argc && arg_count (argv[i + 1], &target));
-          i++;
+          DP_REQUIRE (arg_count (argv[++i], &target));
         }
       if (strcmp (argv[i], "--point") == 0)
         {
           one = 1;
-          DP_REQUIRE (i + 2 < argc && arg_real (argv[i + 1], &p_fc)
+          DP_REQUIRE (arg_real (argv[i + 1], &p_fc)
                       && arg_real (argv[i + 2], &p_es));
           p_fc *= 1e9;
           i += 2;
         }
-      if (strcmp (argv[i], "--tlm-trace") == 0 && i + 1 < argc)
+      if (strcmp (argv[i], "--tlm-trace") == 0)
         g_tlm_path = argv[++i];
-      if (strcmp (argv[i], "--burst") == 0 && i + 3 < argc)
+      if (strcmp (argv[i], "--burst") == 0)
         {
           g_burst = 1;
           b_fc    = strtod (argv[++i], NULL) * 1e9;

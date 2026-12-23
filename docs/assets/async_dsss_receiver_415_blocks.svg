@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 1400" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" role="img" aria-labelledby="t d">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1400" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" role="img" aria-labelledby="t d">
 <title id="t">AsyncDsssReceiver at CCSDS 415.1-B-1, block diagram</title>
 <desc id="d">Block diagram: the capture feeds the search, the refine stage and the tracking stage. The search's hit starts the refine; the refine hands frequency, code phase and start sample to tracking, or refuses the hit. Tracking removes the carrier and the code with two loops, then demodulates to symbols. Lock flags decide hold and release.</desc>
 <defs><marker id="k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#444444"/></marker><marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#257de0"/></marker></defs>
-<rect width="1180" height="1400" fill="#ffffff"/>
+<rect width="1200" height="1400" fill="#ffffff"/>
 <text x="20" y="26" font-size="18" font-weight="700" fill="#191919" text-anchor="start">AsyncDsssReceiver at CCSDS 415.1-B-1</text>
 <text x="20" y="46" font-size="13.5" font-weight="400" fill="#666666" text-anchor="start">Fs: the capture's sample rate, any, with no simple ratio to the chip rate. T: one code period. Pairs are at 2.2 / 2.8 GHz.</text>
 <polyline points="800,22 850,22" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
@@ -35,7 +35,7 @@
 <text x="709.0" y="134.5" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">transform</text>
 <text x="709.0" y="151.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">across 144 / 180</text>
 <text x="709.0" y="168.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">periods, each delay:</text>
-<text x="709.0" y="185.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">288 / 360 frequencies</text>
+<text x="709.0" y="185.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">144 / 180 bins, × 2</text>
 <rect x="806" y="112" width="150" height="86" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
 <text x="881.0" y="134.5" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">÷ mean, compare</text>
 <text x="881.0" y="151.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">mean of the whole</text>
@@ -105,8 +105,10 @@
 <text x="640" y="249" font-size="12.5" font-weight="400" fill="#1d5fae" text-anchor="middle">hit: code phase, frequency</text>
 <circle cx="228" cy="254" r="3.2" fill="#257de0"/>
 <polyline points="228,254 104,254 104,436" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
-<polyline points="988,388 1110,388 1110,214 193,214 193,198" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
-<text x="640" y="229" font-size="12.5" font-weight="400" fill="#1d5fae" text-anchor="middle">neither passes: hit refused, search again (#3791)</text>
+<polyline points="988,388 1184,388 1184,155 1161,155" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
+<text x="1074" y="381" font-size="12.5" font-weight="400" fill="#1d5fae" text-anchor="middle">neither passes: refused</text>
+<text x="1074" y="404" font-size="12.5" font-weight="400" fill="#1d5fae" text-anchor="middle">search from next block</text>
+<text x="1074" y="420" font-size="12.5" font-weight="400" fill="#1d5fae" text-anchor="middle">(#3791)</text>
 <rect x="80" y="556" width="1080" height="338" rx="8" fill="#f5f6f8" stroke="#d5d8dd"/>
 <text x="118" y="579" font-size="16" font-weight="700" fill="#191919" text-anchor="start">TRACK 1: remove carrier and code</text>
 <text x="432" y="579" font-size="13.5" font-weight="400" fill="#666666" text-anchor="start">at Fs, in blocks of Fs·T samples rounded down; sums close on the code phase, not on blocks</text>
@@ -163,7 +165,7 @@
 <polyline points="300,772 300,806" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
 <text x="308" y="793" font-size="12.5" font-weight="400" fill="#1d5fae" text-anchor="start">code rate</text>
 <polyline points="913,430 913,540 104,540 104,724 212,724" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
-<text x="500" y="535" font-size="12.5" font-weight="400" fill="#1d5fae" text-anchor="middle">start: frequency to the carrier loop, code phase and rate to the code loop</text>
+<text x="500" y="535" font-size="12.5" font-weight="400" fill="#1d5fae" text-anchor="middle">start: frequency to the carrier loop, code phase and first rate to the code loop</text>
 <circle cx="104" cy="724" r="3.2" fill="#257de0"/>
 <polyline points="104,724 104,854 212,854" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
 <rect x="80" y="928" width="1080" height="216" rx="8" fill="#f5f6f8" stroke="#d5d8dd"/>
@@ -191,7 +193,7 @@
 <text x="955.0" y="991.5" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">correct the sign</text>
 <text x="955.0" y="1008.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">read in the code-only</text>
 <text x="955.0" y="1025.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">gap: 126 decisions,</text>
-<text x="955.0" y="1042.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">under 17 changes</text>
+<text x="955.0" y="1042.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">few changes, one sign</text>
 <polyline points="778,1012 870,1012" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
 <polyline points="1040,1012 1150,1012" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
 <text x="1096" y="1003" font-size="13.5" font-weight="600" fill="#191919" text-anchor="middle">symbols</text>
@@ -234,10 +236,15 @@
 <rect x="118" y="1318" width="386" height="50" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
 <text x="311.0" y="1339.5" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">both down after a lock: hold</text>
 <text x="311.0" y="1356.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">both tracking loops coast on their last values</text>
-<rect x="530" y="1318" width="592" height="50" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
-<text x="826.0" y="1339.5" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">down for longer than lost_confirm_s: let go</text>
-<text x="826.0" y="1356.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">report lost and wait; or, with reacquire, search again on the symbol flag alone</text>
+<rect x="530" y="1318" width="286" height="50" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
+<text x="673" y="1340" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">for longer than lost_confirm_s: lost</text>
+<text x="673" y="1357" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">reacquire off: wait for reset()</text>
+<rect x="836" y="1318" width="286" height="50" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
+<text x="979" y="1340" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">for longer than lost_confirm_s: search</text>
+<text x="979" y="1357" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">reacquire on: the symbol flag alone</text>
 <polyline points="208,1282 208,1318" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
 <polyline points="414,1282 414,1318" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
 <polyline points="504,1343 530,1343" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
+<polyline points="414,1300 979,1300 979,1318" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
+<circle cx="414" cy="1300" r="3.2" fill="#257de0"/>
 </svg>

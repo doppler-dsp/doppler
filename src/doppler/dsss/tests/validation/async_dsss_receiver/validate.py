@@ -1366,8 +1366,12 @@ def _run_sweeps() -> None:
         }
         _sweep_noise()
     # Every result first, then the files and their stamp: a harness that
-    # fails leaves no new sweep under the old provenance.
-    texts = {path: sweep.result() for path, sweep in sweeps.items()}
+    # fails leaves no new sweep under the old provenance. A block that ends
+    # in a blank line is cut to one newline, as the lint hook wants it.
+    texts = {
+        path: sweep.result().rstrip("\n") + "\n"
+        for path, sweep in sweeps.items()
+    }
     machine, _, sha = _here().rpartition(" at ")
     # Section 2.8's file: the harness's `# windows` rows for both
     # carriers, under the one `# bank` line _pullin_windows() keys on.

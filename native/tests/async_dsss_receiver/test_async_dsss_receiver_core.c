@@ -41,6 +41,7 @@
 #include "doppler/doppler_channel/doppler_channel_core.h"
 #include "doppler/gold/gold_core.h" /* the specification Gold-1023 for the Es/N0-floor sweep   */
 #include "doppler/ppe/ppe_core.h" /* the fine hand-over's estimator */
+#include "doppler/spectral/spectral_core.h" /* dp_kaiser_window */
 #include "dp_air_test.h"
 #include "dp_chunk_inv.h"
 #include "dp_dsss_test.h"
@@ -59,6 +60,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 /* A length-7 maximal-length sequence -- same fixture test_dsss_receiver_
  * core.c/test_correlator_search.c use for fast, real (not mocked) unit tests.
@@ -2359,6 +2361,79 @@ _test_fine_too_costly (void)
       = _fine_receiver (code, DP_CCSDS_415_FC_LO, 9.5e6, 0.0451, false);
   DP_CHECK (rx != NULL);
   dp_async_dsss_receiver_destroy (rx);
+  return 0;
+}
+
+/* A long design's answer, and what a refusal costs (doppler#3997). The
+ * design settles most lengths from a short stand-in for their window, and the
+ * answers are the full windows': each row's dwell was read from the design
+ * that built every window (main at 617cfe0d4), over the stand-in's length in
+ * all of them, with the rate off, on, and off under a chirp. The two last are
+ * refused.
+ *
+ * The refusal's cost is counted in windows, so a slow machine or an
+ * instrumented build does not move it: the last row's processor time over
+ * that of one Kaiser window at the longest length it tries. It reads about 8
+ * here, and about 170 when every length builds its own. Sabotage: the
+ * stand-in never asked -> the cost, red; the stand-in's chirp loss left out,
+ * or its answer 0.5 dB off -> the rows, red. */
+static int
+_test_fine_long_designs (void)
+{
+  const struct
+  {
+    double cn0, chip, e_hz, hz_s;
+    size_t segs;
+    int    rc, k;
+    size_t blocks, n_rate;
+  } rows[] = {
+    { 38.77, 4.0913e6, 3000.0, 11.0, 10, DP_OK, 5, 49, 1 },
+    { 36.5, 5e6, 3000.0, 0.5, 4, DP_OK, 4, 126, 1 },
+    { 45.0, 3.2146e6, 60000.0, 11.0, 109, DP_OK, 109, 41, 1 },
+    { 45.0, 5e6, 3000.0, 11.0, 218, DP_OK, 109, 54, 1 },
+    { 38.77, 5e6, 3000.0, 100.0, 15, DP_OK, 3, 53, 65 },
+    { 45.0, 4.0913e6, 60000.0, 100.0, 109, DP_OK, 109, 57, 75 },
+    { 34.0, 5e6, 3000.0, 0.5, 10, DP_OK, 5, 515, 31 },
+    { 40.0, 5e6, 3000.0, 5000.0, 10, DP_OK, 5, 44, 2201 },
+    { 36.5, 4.0913e6, 3000.0, 0.0, 15, DP_OK, 5, 127, 1 },
+    { 25.0, 3.2146e6, 300.0, 0.0, 4, DP_OK, 1, 7061, 1 },
+    { 38.77, 3.2146e6, 3000.0, 11.0, 109, DP_ERR_INVALID, 0, 0, 0 },
+    { 38.77, 3.2146e6, 3000.0, 11.0, 218, DP_ERR_INVALID, 0, 0, 0 },
+  };
+  const size_t n_rows = sizeof rows / sizeof *rows;
+  double       cost   = 0.0;
+  for (size_t i = 0; i < n_rows; i++)
+    {
+      async_dsss_receiver_fine_t o  = { .too_costly = 0 };
+      const clock_t              t0 = clock ();
+      const int                  rc = dp_async_dsss_receiver_fine_design (
+          rows[i].cn0, rows[i].chip, 1023, 0.95, 3000.0, 2, rows[i].segs,
+          rows[i].e_hz, rows[i].hz_s, 0.25, 0.00533, 1e-3, 0.99, 100000, &o);
+      cost = (double)(clock () - t0);
+      DP_CHECK (rc == rows[i].rc && o.too_costly == (rc != DP_OK));
+      if (rc == DP_OK)
+        DP_CHECK (o.k == rows[i].k && o.blocks == rows[i].blocks
+                  && o.n_rate == rows[i].n_rate);
+    }
+  /* The longest length the last row tries: 512 blocks of 109 sums a
+     period. */
+  const size_t n = (size_t)(109.0 * 512.0 * 0.00533 * 3.2146e6 / 1023.0);
+  float       *w = malloc (n * sizeof *w);
+  DP_REQUIRE (w);
+  clock_t one = 0;
+  for (int i = 0; i < 5; i++)
+    {
+      const clock_t t0 = clock ();
+      dp_kaiser_window (w, n, 6.85f);
+      one += clock () - t0;
+    }
+  free (w);
+  DP_REQUIRE (one > 0);
+  const double windows = cost / ((double)one / 5.0);
+  printf ("  fine design: a refusal costs %.1f windows of %zu points\n",
+          windows, n);
+  DP_CHECK_MSG (windows < 60.0, "a design is refused for its cost without "
+                                "building a window at every length");
   return 0;
 }
 
@@ -8892,6 +8967,7 @@ main (void)
   DP_CHECK (_test_a_refused_blob_changes_nothing () == 0);
   DP_CHECK (_test_fine_design () == 0);
   DP_CHECK (_test_fine_too_costly () == 0);
+  DP_CHECK (_test_fine_long_designs () == 0);
   DP_CHECK (_test_fine_every_rate () == 0);
   DP_CHECK (_test_unsized_carrier_lock_is_refused () == 0);
   DP_CHECK (_test_carrier_design_figures () == 0);

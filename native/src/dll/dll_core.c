@@ -1001,7 +1001,12 @@ typedef float dll_lanes_t __attribute__ ((vector_size (16)));
 /* Whether the early and late taps sit one grid step (half a chip) either
  * side of the prompt: the spacing's phase word is the one half a chip has,
  * 2^32 / (2 sf) truncated. Read from the word the taps use, on every call,
- * so there is no choice to store, restore or let go stale. */
+ * so there is no choice to store, restore or let go stale.
+ *
+ * At this spacing dp_dll_steps() can read early and late up to one phase word
+ * away from where dll_accumulate() and dll_lock_accumulate(), the
+ * Despreader's correlate, read them: the two agree to the bound at
+ * dll_taps_run(), not bit for bit. */
 static JM_FORCEINLINE int
 dll_half_chip (const dp_dll_state_t *s)
 {

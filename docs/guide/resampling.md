@@ -211,7 +211,10 @@ print(rc.stages)   # ['CIC(8)+FIR']
 ## `Resampler` — general polyphase
 
 Built-in Kaiser bank (60 dB rejection, 0.4/0.6 pass/stop). Works for
-any rate — integer, fractional, and irrational.
+any rate — integer, fractional, and irrational. The built-in bank is
+computed once and shared, so make as many as you have streams: one a
+channel, one a thread. Pass `bank=` for a tighter filter; each of those
+keeps its own copy.
 
 ```python
 from doppler.resample import Resampler

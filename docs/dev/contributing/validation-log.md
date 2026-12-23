@@ -88,7 +88,7 @@ listed the moment its folder exists. There is no list here to update.
 | [SymbolTimingEstimator](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/estimation/tests/validation/timing_est/results.md) | `estimation`  | 23/23  | 6        | 2 — F5, F6                 |
 | [M-PSK constellation](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/mpsk/tests/validation/mpsk/results.md)               | `mpsk`        | 24/24  | 5        | 1 — F3                     |
 | [Ofdm](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/ofdm/tests/validation/ofdm/results.md)                              | `ofdm`        | 3/3    | 4        | none                       |
-| [resamp](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/resample/tests/validation/resamp/results.md)                      | `resample`    | 14/14  | 9        | none                       |
+| [resamp](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/resample/tests/validation/resamp/results.md)                      | `resample`    | 15/15  | 9        | none                       |
 | [LO](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/source/tests/validation/lo/results.md)                                | `source`      | 26/26  | 9        | none                       |
 | [NCO](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/source/tests/validation/nco/results.md)                              | `source`      | 18/18  | 9        | none                       |
 | [PSD](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/spectral/tests/validation/psd/results.md)                            | `spectral`    | 30/30  | 16       | 3 — F11, F12, F14          |

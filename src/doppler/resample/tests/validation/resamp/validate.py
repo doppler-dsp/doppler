@@ -153,6 +153,8 @@ class Data:
     ctrl_accepts: list[str] = field(default_factory=list)
     ctrl_rejects: list[str] = field(default_factory=list)
     roundtrip: list[tuple[float, bool]] = field(default_factory=list)
+    bank_after: bool = False
+    bank_before: bool = True
 
 
 # ─────────────────────────────────────────── 1. the object
@@ -197,7 +199,7 @@ def section_summary() -> None:
         "library and its claims are certified in C; every section here "
         "names the C section it tracks and measures the same property "
         "through the binding, which is what proves the binding delivers "
-        "it. Where the binding cannot reach a claim at all, §2.11 says so "
+        "it. Where the binding cannot reach a claim at all, §2.12 says so "
         "instead of quietly omitting it."
     )
     R.md()
@@ -605,8 +607,42 @@ def characterise() -> Data:
     )
     R.md()
 
+    # ── the bank a Resampler reads ────────────────────────────────
+    R.md("### 2.11 Whose bank it is (C §22)")
+    R.md()
+    x = tone(NIN, 0.05)
+    own = np.random.default_rng(3977).normal(size=(64, 8)).astype(np.float32)
+
+    def through(change: str) -> np.ndarray:
+        """Output over a copy of `own`, tripled at `change` or never."""
+        mine = own.copy()
+        if change == "before":
+            mine *= 3.0
+        r = Resampler(rate=1.3, bank=mine)
+        if change == "after":
+            mine *= 3.0
+        return r.execute(x)
+
+    ref = through("never")
+    d.bank_after = np.array_equal(through("after"), ref)
+    d.bank_before = np.array_equal(through("before"), ref)
+    R.table(
+        ["case", "same output, bit for bit"],
+        [
+            [
+                "the caller's bank changed after the create",
+                "yes" if d.bank_after else "**no**",
+            ],
+            [
+                "changed before it (the control: must differ)",
+                "**yes**" if d.bank_before else "no",
+            ],
+        ],
+    )
+    R.md()
+
     # ── C-ONLY ────────────────────────────────────────────────────
-    R.md("### 2.11 Claims the binding cannot reach (C-ONLY)")
+    R.md("### 2.12 Claims the binding cannot reach (C-ONLY)")
     R.md()
     R.md(
         "`Resampler` binds `execute`, `execute_ctrl`, `rate`, `ctrl_acc`, "
@@ -645,6 +681,41 @@ def characterise() -> Data:
         ],
     )
     R.md()
+    R.md(
+        "Section 2.11 is what the binding can see of the constructors' "
+        "claims (`Resampler_core.h`). That the built-in bank is computed "
+        "once, that a first create may be contested, and that destroying one "
+        "resampler leaves the bank to the rest, only the C suite holds:"
+    )
+    R.md()
+    R.table(
+        ["C entry point", "claim", "C evidence"],
+        [
+            [
+                "`dp_Resampler_create`",
+                "the built-in bank is computed once, by the first create, "
+                "and every later one reads it",
+                "§22, a mark left in the table outlives the next create",
+            ],
+            [
+                "`dp_Resampler_create`",
+                "the first create may come from several threads at once",
+                "`test_dp_once.c`, eight threads against a serial create",
+            ],
+            [
+                "`dp_Resampler_destroy`",
+                "a default resampler let go leaves the shared bank as it was",
+                "§22, output compared after another sharer is destroyed",
+            ],
+            [
+                "`dp_Resampler_create_custom`",
+                "a bank passed in is copied, and the copy is that "
+                "resampler's own",
+                "§22, the caller's array overwritten after the create",
+            ],
+        ],
+    )
+    R.md()
     return d
 
 
@@ -655,7 +726,7 @@ def section_speed() -> None:
     are ``bench_levels.py``'s own output, committed as it wrote them, so
     each names its commit, CPU, build and starts.
     """
-    R.md("### 2.12 Speed of `execute`, recorded")
+    R.md("### 2.13 Speed of `execute`, recorded")
     R.md()
     R.md(
         "Input samples per second, in MSa/s, at each rate and block size the "
@@ -682,6 +753,8 @@ def section_speed() -> None:
         R.md()
         rows = []
         for name, before in rec[0]["values"].items():
+            if not name.startswith("resamp::execute["):
+                continue
             # The recorded commits' round is as many whole blocks as fit in
             # 2,048,000 inputs, so fewer at the largest block. It belongs to
             # the records: a benchmark that changes its round does not
@@ -921,6 +994,11 @@ def limits(d: Data) -> None:
     R.limit(
         all(ok for _, ok in d.roundtrip),
         "Serialized state resumes a split stream bit-exactly at every rate",
+    )
+    R.limit(
+        d.bank_after and not d.bank_before,
+        "A bank passed in is copied: changing the array after the create "
+        "changes no output, where changing it before does",
     )
     R.limit(
         all(s for r, s, _, _, _ in d.struct if r >= 1.0),

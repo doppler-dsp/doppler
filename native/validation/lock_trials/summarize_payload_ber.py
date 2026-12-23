@@ -722,11 +722,22 @@ def sync_fields(ts: list[dict[str, float]]) -> dict[str, object]:
     }
 
 
-def judge(path: str) -> dict[int, dict]:
-    """The second table's fields per level, from a per-trial CSV."""
+def print_carriers(fcs: set[float]) -> None:
+    """Name the carriers the tables below cover."""
+    names = ", ".join(f"{fc:g} GHz" for fc in sorted(fcs))
+    print(f"Carrier: {names}{' (pooled)' if len(fcs) > 1 else ''}\n")
+
+
+def judge(path: str) -> tuple[dict[int, dict], set[float]]:
+    """The second table's fields per level, from a per-trial CSV, and the
+    carriers it holds."""
     by_db: dict[int, list[dict[str, float]]] = defaultdict(list)
+    fcs = set()
+    if not os.path.isfile(path):
+        raise RefusedError(f"{path}: not a file")
     with open(path, newline="") as f:
         for c in csv.DictReader(f):
+            fcs.add(float(c["fc_ghz"]))
             by_db[int(c["esn0_db"])].append(
                 {
                     "seed": int(c["seed"]),
@@ -746,7 +757,9 @@ def judge(path: str) -> dict[int, dict]:
         r = sync_fields(ts) | {"deliv_ok": True, "decl_ok": True}
         r["fails"] = verdict(r)
         out[db] = r
-    return out
+    if not out:
+        raise RefusedError(f"{path}: no trial in it")
+    return out, fcs
 
 
 def print_sync_table(rows: dict[int, dict]) -> int:
@@ -793,25 +806,21 @@ def main(args: list[str]) -> int:
     if a.judge is not None:
         if a.dirs or a.per_trial is not None or a.carrier is not None:
             ap.error("--judge reads one per-trial file and takes nothing else")
-        return print_sync_table(judge(a.judge))
+        judged, fcs = judge(a.judge)
+        print_carriers(fcs)
+        return print_sync_table(judged)
     if not a.dirs:
         ap.error("no DIR given")
     for d in a.dirs:
         if not os.path.isdir(d):
             raise RefusedError(f"{d}: not a directory")
+        if not any(map(NAME.search, glob.glob(os.path.join(d, "*")))):
+            raise RefusedError(f"{d}: no record in it")
     by_snr = load(a.dirs, a.carrier)
-    if not by_snr:
-        raise RefusedError(f"no record in {', '.join(a.dirs)}")
     if a.per_trial is not None:
         write_per_trial(a.per_trial, a.dirs, a.carrier)
     rows = summarize(a.dirs, a.carrier)
-    fcs = sorted({t["fc"] for ts in by_snr.values() for t in ts})
-    print(
-        "Carrier: "
-        + ", ".join(f"{fc:g} GHz" for fc in fcs)
-        + (" (pooled)" if len(fcs) > 1 else "")
-        + "\n"
-    )
+    print_carriers({t["fc"] for ts in by_snr.values() for t in ts})
     print(
         "| Es/N0 dB | trials | frames | delivered | ber_deliv [CI] "
         "| start =0 obs/exp | start <=2 obs/exp "

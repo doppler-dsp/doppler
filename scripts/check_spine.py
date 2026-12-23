@@ -95,33 +95,56 @@ error, never ignored. Only the branch's OWN commits are read:
 ``issue-link-check.sh`` refuses a branch whose commit is a base commit
 under a new hash, and when it does, no trailer of that branch counts.
 
-**A changed contract answers for its pages.** Whether a page exists says
-nothing about whether it is still true. An object's public header is its
-contract, and in doppler that includes its comments. When a branch changes
-that header, in code or in words (``changed_contract()``: white space,
-reflowed comments and ``#include`` lines aside), these are asked for a file
-changed in the same branch (doppler#3974):
+**A change answers for what describes it.** Whether a page or a report
+exists says nothing about whether it is still true. Two triggers ask four
+rows for a file changed in the same branch (doppler#3974). Both come from
+``changed_c()``, which reads a C file's code and the words of its comments
+apart, so commenting a line out is a change of code; white space, reflowed
+comments and ``#include`` lines are no change.
 
-- Why: a ``docs/design/`` page that names it;
-- User story: a ``docs/guide/`` page that names its class;
-- Certify: its ``results.md``, and User story: one of its benchmarks.
+========== ================= ==========================================
+row        asked when        satisfied by a change to
+========== ================= ==========================================
+Why        the contract      a ``docs/design/`` page that names it
+User story the contract      a ``docs/guide/`` page that names its class
+Explore    the code          its validator or record in
+                             ``native/validation/``, or its
+                             characterization
+Certify    the code          its ``results.md`` or the data beside it
+========== ================= ==========================================
 
-The first two fail when the branch left them alone. The last two are shown
-as *unchanged* for a reviewer and do not fail: most changes to a header
-move neither. A trailer says a page is still true::
+*The contract* is the object's public header, in code or in words: in
+doppler the header's comments are part of it. *The code* is its C source or
+a header of its own, in code only: a faster kernel moves performance and
+touches no header, and a comment moves none. A validator's script and a
+figure are not a report's data.
+
+Each fails when the branch left it alone. A benchmark is shown as
+*unchanged* when the contract changed, and does not fail. A trailer says
+what was left alone is still true::
 
     Spine-same: <phase> <object>: <reason>
 
-The reason is mandatory. There is no issue and no ``scripts/.spine-gaps``
-line, because nothing is owed. One that names an object whose header the
-branch does not change, or a phase that is not one of the three, is an
-error. A page that needs work later is a ``Spine-skip``, which names the
-issue. A missing page is a gap as before, and is not asked for twice.
+The reason is mandatory. For Explore and Certify it is evidence, so it is
+the committed command that was run (a make target or a validator) and the
+commit it ran at; the gate asks for that and does not parse it, and the
+reviewer reads it. One line for Certify answers Explore too, because one
+run is the evidence for both. There is no issue and no
+``scripts/.spine-gaps`` line, because nothing is owed. A trailer for a row
+the branch gave no cause to ask is an error. Work owed later is a
+``Spine-skip``, which names the issue and covers the row. A missing page or
+report is a gap as before, and is not asked for twice.
 
 **What this does not see.** A change of behavior that leaves the public
-header as it was passes, comments included. Asking for pages on every
-change to a ``.c`` file stopped 15 of the 16 merges that had one, and 12 of
-those needed no page.
+header as it was, comments included, asks for no page, only for evidence.
+Asking for pages on every change to a ``.c`` file stopped 15 of the 16
+merges that had one, and 12 of those needed no page.
+
+Nor whether a claim was validated. Explore characterizes: sweeps, trials
+and timings say how the object behaves. Certify validates: a changed claim
+needs a C test seen to fail and a limit in section 4 of the report
+(``docs/dev/contributing/validation.md``). Regenerated data changes the
+report's files, so it passes here, and it certifies nothing.
 
 A core that is no object (``resamp``) counts as the object that wraps it:
 the one whose state type is a typedef of the core's (``typedef
@@ -164,6 +187,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _c_source import strip_comments
 from _gitbase import (
     BaseUnreadableError,
     added_since_base,
@@ -230,10 +254,25 @@ TRAILERS = {
     "Spine-skip": (SKIP_RE, "<phase> <object>: <reason> (#<issue>)"),
     "Spine-same": (SAME_RE, "<phase> <object>: <reason>"),
 }
-#: The phases a change to an object's code answers for, by slug.
-CURRENT = ("why", "certify", "user-story")
-#: Of those, what fails when left alone. The rest is shown.
-REFUSED = ("design page", "guide page")
+#: The phases a change answers for, by slug: to the contract, and to the code.
+PAGES = ("why", "user-story")
+EVIDENCE = ("explore", "certify")
+CURRENT = (*PAGES, *EVIDENCE)
+#: What each evidence row asks for: one characterizes, the other validates.
+TODO = {
+    "explore": "re-run the characterization and commit what it shows",
+    "certify": (
+        "a changed claim needs a C test seen to fail and a limit in the "
+        "report's section 4 (docs/dev/contributing/validation.md); new data "
+        "alone certifies nothing"
+    ),
+}
+#: What is shown when left alone, and does not fail.
+SHOWN = ("benchmark",)
+#: In a report's directory, what makes the report and is not its data.
+NOT_DATA = (".py", ".png")
+#: A C file as tokens: a literal is one, so the space inside it counts.
+TOKEN_RE = re.compile(r'"(?:\\.|[^"\\\n])*"|\w+|\S')
 INCLUDE_LINE_RE = re.compile(r"^\s*#\s*include\b.*$", re.M)
 #: A comment's own marks: its opening, its closing, and the star that leads
 #: each line of a block. Dropped so that a reflowed comment is unchanged.
@@ -342,6 +381,7 @@ class Tree(NamedTuple):
     changed: set[str]
     touched: set[str]
     contract: set[str]
+    code: set[str]
     unmapped: list[str]
 
 
@@ -595,30 +635,48 @@ def touched(
     return out
 
 
-def contract_text(text: str) -> str:
-    """A header reduced to its code and its words, for comparison.
+def code_and_words(text: str) -> tuple[list[str], list[str]]:
+    """A C file as its code and the words of its comments, for comparison.
 
-    ``#include`` lines, comment marks and white space are dropped, so a
-    header split, a reformat and a comment reflowed with the same words
-    all compare equal.
+    ``#include`` lines, comment marks and white space are in neither, so a
+    reformat and a comment reflowed with the same words compare equal. The
+    two are kept apart, so commenting a line out changes both.
 
-    >>> a = contract_text("/** Holds\\n *  the seed. */\\nint f (void);")
-    >>> a == contract_text("/** Holds the seed. */\\nint f(void);")
+    >>> a = code_and_words("/** Holds\\n *  the seed. */\\nint f (void);")
+    >>> a
+    (['int', 'f', '(', 'void', ')', ';'], ['Holds', 'the', 'seed.'])
+    >>> a == code_and_words("/** Holds the seed. */\\nint f(void);")
     True
-    >>> a == contract_text("/** Drops the seed. */\\nint f(void);")
-    False
+    >>> code_and_words("// int f (void);")
+    ([], ['int', 'f', '(void);'])
     """
-    text = INCLUDE_LINE_RE.sub("", text)
-    return "".join(COMMENT_MARK_RE.sub("", text).split())
+    code = strip_comments(text)
+    # The stripper blanks in place: what differs from it is comment.
+    words = "".join(
+        a if a != b or a == "\n" else " "
+        for a, b in zip(text, code, strict=True)
+    )
+    return (
+        TOKEN_RE.findall(INCLUDE_LINE_RE.sub("", code)),
+        COMMENT_MARK_RE.sub("", words).split(),
+    )
 
 
-def changed_contract(root: Path, rev: str, paths: Iterable[str]) -> set[str]:
-    """The public headers whose code or words differ from ``rev``'s."""
-    out = set()
+def changed_c(
+    root: Path, rev: str, paths: Iterable[str]
+) -> tuple[set[str], set[str]]:
+    """The C files that say something else than at ``rev``.
+
+    Two sets: the public headers whose code or words differ, and the
+    sources and headers whose code does. A binding (``<mod>_ext_<obj>.c``)
+    is in neither: it wraps the object and computes nothing.
+    """
+    contract: set[str] = set()
+    code: set[str] = set()
     for rel in paths:
-        if not rel.startswith(f"{HEADER_ROOT}/") or not rel.endswith(".h"):
-            continue
-        if rel.endswith(INTERNAL):
+        header = rel.startswith(f"{HEADER_ROOT}/") and rel.endswith(".h")
+        source = rel.startswith("native/src/") and rel.endswith((".c", ".h"))
+        if not (header or source) or "_ext" in rel.rsplit("/", 1)[-1]:
             continue
         old = subprocess.run(
             ["git", "show", f"{rev}:{rel}"],
@@ -627,9 +685,12 @@ def changed_contract(root: Path, rev: str, paths: Iterable[str]) -> set[str]:
             text=True,
             check=False,
         ).stdout
-        if contract_text(old) != contract_text(_read(root / rel)):
-            out.add(rel)
-    return out
+        was, now = code_and_words(old), code_and_words(_read(root / rel))
+        if was[0] != now[0]:
+            code.add(rel)
+        if header and not rel.endswith(INTERNAL) and was != now:
+            contract.add(rel)
+    return contract, code
 
 
 def _run(cmd: list[str], root: Path, **env: str) -> tuple[int, str]:
@@ -700,12 +761,12 @@ def survey(
     land: dict[str, Item],
     changed: set[str],
     contract: set[str],
+    code: set[str],
 ) -> Tree:
     """Read the tree once: the manifest, and every file a checker asks of.
 
-    ``changed`` is every path the branch changed and ``contract`` the
-    public headers among them that say something else than they did
-    (:func:`changed_contract`).
+    ``changed`` is every path the branch changed; ``contract`` and
+    ``code`` are the C files among them that :func:`changed_c` returns.
 
     Raises
     ------
@@ -840,6 +901,7 @@ def survey(
         changed=changed,
         touched=touched(changed, objects, names, wraps),
         contract=touched(contract, objects, names, wraps),
+        code=touched(code, objects, names, wraps),
         unmapped=sorted(
             p
             for p in changed
@@ -1076,34 +1138,67 @@ def left_alone(t: Tree, obj: str, slug: str) -> list[tuple[str, bool]]:
     """What this phase answers for and the branch did not change.
 
     Each entry is a sentence for the evidence cell and whether it fails
-    the run (``REFUSED``) or is shown. Empty when the branch does not
-    change the object's public header, when the phase is not one of
-    ``CURRENT``, and for a file the object does not have: that is a gap,
-    and the phase's own checker reports it.
+    the run or is only shown (``SHOWN``). Empty when the branch gave no
+    cause to ask (``PAGES`` answer for the contract, ``EVIDENCE`` for the
+    code), and for a file the object does not have: that is a gap, and the
+    phase's own checker reports it.
     """
-    if obj not in t.contract or slug not in CURRENT:
+    if slug not in CURRENT or obj not in _cause(t, slug):
         return []
     bare = set(t.classes[obj].values())
-    asks: dict[str, list[str]] = {}
+    # What is asked for: the files that exist, and whether one changed.
+    asks: dict[str, tuple[list[str], bool]] = {}
+
+    def ask(what: str, files: list[str]) -> None:
+        asks[what] = files, bool(set(files) & t.changed)
+
     if slug == "why":
-        asks["design page"] = design_pages(t, obj)
+        ask("design page", design_pages(t, obj))
+    elif slug == "explore":
+        found = t.sweeps.get(obj, [])
+        subjects = tuple(p for p in found if p.endswith("/"))
+        asks["validator or characterization"] = (
+            found,
+            any(p.startswith(subjects) for p in t.changed)
+            or any(
+                p.startswith("native/validation/")
+                and obj in touched([p], t.objects, t.names, {})
+                for p in t.changed
+            ),
+        )
     elif slug == "certify":
-        asks["report"] = [t.reports[obj]] if obj in t.reports else []
+        report = t.reports.get(obj, "")
+        home = report.rpartition("/")[0] + "/"
+        asks["report or its data"] = (
+            [report] if report else [],
+            any(
+                p.startswith(home) and not p.endswith(NOT_DATA)
+                for p in t.changed
+            ),
+        )
     else:
-        asks["guide page"] = [p for p, tok in t.guide.items() if bare & tok]
+        ask("guide page", [p for p, tok in t.guide.items() if bare & tok])
         py = t.py_benches.get(t.package.get(obj, ""), {})
-        asks["benchmark"] = t.c_benches.get(obj, []) + [
-            p for p, used in py.items() if used & bare
-        ]
+        ask(
+            "benchmark",
+            t.c_benches.get(obj, [])
+            + [p for p, used in py.items() if used & bare],
+        )
+    cause = "public header" if slug in PAGES else "code"
     return [
         (
-            f"its public header changed and no {what} did (`{files[0]}`"
+            f"its {cause} changed and no {what} did (`{files[0]}`"
             + (f" +{len(files) - 1})" if len(files) > 1 else ")"),
-            what in REFUSED,
+            what not in SHOWN,
         )
-        for what, files in asks.items()
-        if files and not set(files) & t.changed
+        for what, (files, moved) in asks.items()
+        if files and not moved
     ]
+
+
+def _cause(t: Tree, slug: str) -> set[str]:
+    """The objects whose change this phase answers for."""
+    return t.contract if slug in PAGES else t.code
 
 
 #: One checker per phase, keyed by the card's name for it, lower case.
@@ -1236,13 +1331,16 @@ def judge(
     add); or new and undeclared, which fails. Ratchet lines that matched
     no gap are stale and fail.
 
-    A row of an object whose public header the branch changed is then asked for
-    the files it answers for (:func:`left_alone`): *unchanged*, and a failure
-    where that is ``REFUSED``, unless a ``Spine-same`` says they are still true
+    A row is then asked for what describes the change and was left alone
+    (:func:`left_alone`): *unchanged*, and a failure unless it is ``SHOWN``,
+    a ``Spine-same`` says it is still true (Certify's answers Explore too),
     or a ``Spine-skip`` says which issue owns the edit.
     """
     skipped = {(s.obj, s.phase): s for s in skips}
     same = {(s.obj, s.phase): s for s in sames}
+    for s in sames:
+        if s.phase == "certify":
+            same.setdefault((s.obj, "explore"), s)
     errors: list[str] = []
     for s in sames:
         if s.phase not in CURRENT:
@@ -1250,11 +1348,12 @@ def judge(
                 f"Spine-same {s.phase} {s.obj}: only {', '.join(CURRENT)} "
                 "answer for a change; delete the trailer"
             )
-        elif s.obj not in t.contract:
+        elif s.obj not in _cause(t, s.phase):
+            cause = "public header" if s.phase in PAGES else "code"
             errors.append(
                 f"Spine-same {s.phase} {s.obj}: the branch does not change "
-                "its public header, so there is nothing to declare; delete "
-                "the trailer"
+                f"its {cause}, so there is nothing to declare; delete the "
+                "trailer"
             )
     rows: dict[str, list[tuple[Phase, str, str]]] = {}
     used: set[tuple[str, str, str]] = set()
@@ -1330,10 +1429,17 @@ def judge(
                     cells.append(what)
                     if not refused:
                         continue
+                    reason, todo = "<reason>", "update it"
+                    if p.slug in EVIDENCE:
+                        todo = TODO[p.slug]
+                        reason = (
+                            "<the committed command you ran, a make target "
+                            "or a validator, and the commit it ran at>"
+                        )
                     errors.append(
-                        f"{obj} {p.slug}: {what} -- update it, or say it is "
+                        f"{obj} {p.slug}: {what} -- {todo}, or say it is "
                         f"still true in a commit: `Spine-same: {p.name} "
-                        f"{obj}: <reason>`"
+                        f"{obj}: {reason}`"
                     )
             order = (MISSING, UNCHANGED, SKIPPED, PRESENT)
             worst = next((s for s in order if s in states), NA)
@@ -1419,6 +1525,7 @@ def main(argv: list[str] | None = None) -> int:
     # repository, which is a gate's test running on a bare tree.
     changed: set[str] = set()
     contract: set[str] = set()
+    code: set[str] = set()
     messages = ""
     land: dict[str, Item] = {}
     note = "No repository: the branch half is inert."
@@ -1442,7 +1549,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         changed = set(diff.stdout.splitlines())
         if changed:
-            contract = changed_contract(root, rev, changed)
+            contract, code = changed_c(root, rev, changed)
             land, own = land_gates(root, a.base)
             if own:
                 messages = subprocess.run(
@@ -1464,7 +1571,7 @@ def main(argv: list[str] | None = None) -> int:
             note = f"No commits ahead of `{a.base}`: the branch half is inert."
 
     gallery = {Path(g).name for g in a.gallery}
-    t = survey(root, gallery, land, changed, contract)
+    t = survey(root, gallery, land, changed, contract, code)
     skips, bad_skips = parse_skips(messages, phases, t.objects)
     sames, bad_sames = parse_skips(messages, phases, t.objects, "Spine-same")
     errors += bad_skips + bad_sames

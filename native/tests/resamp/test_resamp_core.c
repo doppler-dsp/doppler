@@ -30,6 +30,9 @@
  *   §21 The built-in bank is sized and shaped by the public Kaiser rules
  *   §22 Every default resampler reads one bank, computed once; a custom
  *       bank stays the state's own
+ *   §23 Decimating, every output is the sum the bank and an integer phase
+ *       model say it is, within its rounding bound: the 19-tap vector loop
+ *       and the loop every other tap count runs
  *
  * Sections numbered §10 onward were added by the validation campaign, which
  * enumerated resamp_core.h's prose claims and asked of each whether anything
@@ -1812,6 +1815,106 @@ shared_bank_state_equals_owned (double rate)
   return ok;
 }
 
+/* ── §23 — a decimated output is the sum the bank says it is ─────────────
+ *
+ * A bank of 19 taps runs a vector loop of its own; every other tap count runs
+ * the scalar one. Both are held here to a model neither shares code with.
+ *
+ * Exact, in 64-bit integers: input i has phase word (i inc) mod 2^32 and
+ * falls in output interval (i inc) >> 32, inc being the integer part of
+ * rate 2^32. So the count, the inputs taken and the phase word are known after
+ * every call, under uneven input blocks and output rooms.
+ *
+ * Bounded: input i adds x r h[arm][NT - 1 - j] to output (interval + j), for
+ * each tap j. The model sums that in double, and |x r h| beside it. An output
+ * of n inputs is a float sum of at most n products and NT partial sums. A
+ * product carries three roundings (r to float, x r, times h), so the sum is
+ * within (n + NT + 3) u of the exact one times the sum of |x r h|, u = 2^-24,
+ * in any order (Higham, Accuracy and Stability of Numerical Algorithms, 3.1);
+ * one more u covers the second-order terms.
+ *
+ * The banks are custom ones too, so under ASan this is also the proof that
+ * neither loop reads past a caller's bank: *last_arm is set when the phase
+ * reached the last arm (a rate of 1/2 reads two arms only). */
+static int
+decim_is_the_banks_sum (double rate, size_t np, size_t nt, const float *bank,
+                        double *worst, int *last_arm)
+{
+  enum
+  {
+    L   = 6000,
+    CAP = 6100
+  };
+  int             ok = 0;
+  resamp_state_t *v  = dp_resamp_create_custom (np, nt, bank, rate);
+  float _Complex *x  = calloc (L, sizeof *x);
+  float _Complex *y  = calloc (CAP, sizeof *y);
+  double         *yr = calloc (CAP + 64, sizeof *yr);
+  double         *yi = calloc (CAP + 64, sizeof *yi);
+  double         *ar = calloc (CAP + 64, sizeof *ar);
+  double         *ai = calloc (CAP + 64, sizeof *ai);
+  double         *n  = calloc (CAP + 64, sizeof *n);
+  *worst             = -1.0;
+  if (v && x && y && yr && yi && ar && ai && n && nt < 64)
+    {
+      const uint64_t inc = (uint64_t)(rate * 4294967296.0);
+      uint32_t       rng = 3970u;
+      for (size_t i = 0; i < L; i++)
+        {
+          x[i]               = CMPLXF ((float)(2.0 * dp_uni (&rng) - 1.0),
+                                       (float)(2.0 * dp_uni (&rng) - 1.0));
+          const uint64_t at  = (uint64_t)i * inc;
+          const size_t   arm = (size_t)((at & 0xffffffffu) * np >> 32);
+          const size_t   k0  = (size_t)(at >> 32);
+          const double   xr  = (double)crealf (x[i]) * rate;
+          const double   xi  = (double)cimagf (x[i]) * rate;
+          *last_arm |= arm == np - 1;
+          for (size_t j = 0; j < nt; j++)
+            {
+              const double h = (double)bank[arm * nt + nt - 1 - j];
+              yr[k0 + j] += xr * h;
+              yi[k0 + j] += xi * h;
+              ar[k0 + j] += fabs (xr * h);
+              ai[k0 + j] += fabs (xi * h);
+              n[k0 + j] += 1.0;
+            }
+        }
+      size_t in = 0, ny = 0;
+      ok = 1;
+      for (size_t c = 0; in < L && ok; c++)
+        {
+          const size_t want = 1 + (c * 37) % 211, room = 1 + (c * 53) % 173;
+          const size_t m    = want < L - in ? want : L - in;
+          const size_t w    = dp_resamp_execute (v, x + in, m, y + ny, room);
+          const size_t took = dp_resamp_consumed (v);
+          in += took;
+          ny += w;
+          ok = took <= m && (took == m || w == room)
+               && ny == (size_t)(((uint64_t)in * inc) >> 32)
+               && v->phase == (uint32_t)((uint64_t)in * inc);
+        }
+      ok = ok && ny > 40;
+      for (size_t k = 0; ok && k < ny; k++)
+        {
+          const double b = (n[k] + (double)nt + 4.0) * ldexp (1.0, -24);
+          *worst         = fmax (
+              *worst,
+              fmax (fabs ((double)crealf (y[k]) - yr[k]) / (b * ar[k]),
+                    fabs ((double)cimagf (y[k]) - yi[k]) / (b * ai[k])));
+        }
+      ok = ok && *worst >= 0.0 && *worst <= 1.0;
+    }
+  free (n);
+  free (ai);
+  free (ar);
+  free (yi);
+  free (yr);
+  free (y);
+  free (x);
+  dp_resamp_destroy (v);
+  return ok;
+}
+
 int
 main (void)
 {
@@ -2363,6 +2466,45 @@ main (void)
   DP_CHECK (default_bank_is_computed_once ());
   DP_CHECK (shared_bank_state_equals_owned (0.37));
   DP_CHECK (shared_bank_state_equals_owned (1.7));
+
+  /* ── §23 — a decimated output is the sum the bank says it is ──────── */
+  {
+    const double rates[]  = { 0.05, 0.37, 0.5, 0.58504, 0.74459, 0.9999 };
+    int          last_arm = 0;
+    /* The built-in bank, then random ones: no tap small, no symmetry. */
+    resamp_state_t *d = dp_resamp_create (0.5);
+    DP_REQUIRE (d != NULL && d->num_taps == 19);
+    static float random[4096 * 20];
+    uint32_t     rng = 23u;
+    for (size_t i = 0; i < sizeof random / sizeof *random; i++)
+      random[i] = (float)(2.0 * dp_uni (&rng) - 1.0);
+    const struct
+    {
+      const char  *name;
+      size_t       np, nt;
+      const float *bank;
+    } banks[] = {
+      { "built-in, 4096 x 19", d->num_phases, 19, d->bank },
+      { "random, 64 x 19", 64, 19, random },
+      { "random, 4096 x 20", 4096, 20, random },
+    };
+    for (size_t b = 0; b < sizeof banks / sizeof *banks; b++)
+      {
+        last_arm = 0;
+        for (size_t i = 0; i < sizeof rates / sizeof *rates; i++)
+          {
+            double    worst = -1.0;
+            const int ok
+                = decim_is_the_banks_sum (rates[i], banks[b].np, banks[b].nt,
+                                          banks[b].bank, &worst, &last_arm);
+            printf ("  §23 %s, rate %.5f: worst %.3f of the bound\n",
+                    banks[b].name, rates[i], worst);
+            DP_CHECK (ok);
+          }
+        DP_CHECK (last_arm);
+      }
+    dp_resamp_destroy (d);
+  }
 
   /* The ctrl block forms report what they took (doppler#2643): they stop
      offering input once out is full, and re-offering in + consumed gives

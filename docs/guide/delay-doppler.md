@@ -80,7 +80,9 @@ Three knobs shape the map:
     unchanged.
 - **`dwell`** coherently sums that many frames before dumping. `execute`
     returns `None` until the last frame of a dwell, and the map after it.
-- **`nthreads`** splits the work; the map is bit-identical at any count.
+- **`nthreads`** splits the work; the map is bit-identical at any count. It
+    is slower on short frames: see
+    [When threads pay](#when-threads-pay).
 
 ```python
 # A Doppler of 3.5 bins is between two native rows. A 4x finer grid finds it.
@@ -99,6 +101,51 @@ If you hold the output yourself, `execute(x, out=buf)` writes the map into
 `buf` (it must hold `execute_max_out()` values) and returns a view of it;
 the next dump into the same `buf` overwrites that view. Without `out=` every
 dump is a new array.
+
+### When threads pay
+
+`nthreads` is 1 by default: a frame runs on the calling thread. Any other
+count is a switch, not a hint, and splits every frame, however short.
+
+**Leave it at 1 for short frames.** Handing the work over costs time of its
+own. A frame of a few microseconds can take several times as long on threads
+as on one, and every thread the machine has can be worse than a few.
+
+What decides it is **how long one frame takes on one thread**, not the code
+length: 127 and 128 samples are far apart. The machine matters as much, so
+time your own frame, on your own machine:
+
+```python
+from time import perf_counter
+
+
+def frame_us(nthreads, frames=50):
+    """The median time of one frame, in microseconds."""
+    dd = Correlator(code, doppler_rows=NY, nthreads=nthreads)
+    out = np.empty(dd.execute_max_out(), dtype=np.complex64)
+    took = []
+    for _ in range(frames):
+        t0 = perf_counter()
+        dd.execute(x, out=out)
+        took.append(perf_counter() - t0)
+    return 1e6 * float(np.median(took))
+
+
+for count in (1, 4):
+    print(f"nthreads={count}: {frame_us(count):.0f} us a frame")
+```
+
+Run it a few times, and with the count you would use. This loop runs its
+frames back to back. If your program waits between frames, put the same wait
+before `t0`: threads that have been idle behave differently, and so does the
+one-thread frame.
+
+With many short frames in hand, a [batch](#batches-many-frames-one-call) of
+two or more is the better split: in every batch call but `execute_coherent`,
+each thread takes whole frames. [Threads](threads.md) covers the choice in
+general, and
+[#3770](https://github.com/doppler-dsp/doppler/issues/3770) has what three
+machines measured.
 
 ______________________________________________________________________
 

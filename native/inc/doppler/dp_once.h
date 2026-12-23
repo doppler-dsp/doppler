@@ -3,7 +3,8 @@
  * @brief Run a function exactly once, however many threads ask at once.
  *
  * The library builds some tables lazily, on first use: the AWGN and LO
- * sine LUTs, the CCSDS Reed-Solomon field tables and its marker's bits. A
+ * sine LUTs, the resampler's built-in bank, the CCSDS Reed-Solomon field
+ * tables and its marker's bits. A
  * plain `static int ready` flag guarding such a table is a DATA RACE, not a
  * harmless double build. Nothing orders the flag's store after the table's
  * stores for another thread, so that thread can see `ready == 1` and read a

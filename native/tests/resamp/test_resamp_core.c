@@ -28,6 +28,8 @@
  *   §18 execute_ctrl rides the interpolator at EVERY rate
  *   §20 interp_inputs_needed is exact at every rate, not just integer ones
  *   §21 The built-in bank is sized and shaped by the public Kaiser rules
+ *   §22 Every default resampler reads one bank, computed once; a custom
+ *       bank stays the state's own
  *
  * Sections numbered §10 onward were added by the validation campaign, which
  * enumerated resamp_core.h's prose claims and asked of each whether anything
@@ -1722,6 +1724,94 @@ builtin_bank_uses_public_kaiser (void)
   return ok;
 }
 
+/* ── §22 — one built-in bank, computed once and shared (doppler#3775) ─────
+ *
+ * Every default create used to compute the bank again. The proof that a
+ * later one does not is a mark left in the shared table: a create that
+ * recomputes erases it if it writes in place, and hands back another table
+ * if it builds a fresh one. The mark comes out before the test returns. The
+ * table is not const, so writing it through the cast is defined; the public
+ * pointer is const because no caller should. */
+static int
+default_bank_is_computed_once (void)
+{
+  resamp_state_t *a = dp_resamp_create (0.5);
+  if (!a)
+    return 0;
+  float      *shared = (float *)a->bank;
+  const float was    = shared[7];
+  shared[7]          = 42.0f;
+  resamp_state_t *b  = dp_resamp_create (1.7);
+  const int ok = b && b->bank == a->bank && b->bank[7] == 42.0f && !a->bank_own
+                 && !b->bank_own;
+  shared[7]    = was;
+  dp_resamp_destroy (a);
+  dp_resamp_destroy (b);
+  return ok;
+}
+
+/* Sharing changes nothing a caller can see: a default resampler and one
+   handed a copy of the same bank emit the same bytes, before and after a
+   blob crosses from one to the other, with another sharer destroyed and
+   another one's second bank attached and dropped in between. */
+static int
+shared_bank_state_equals_owned (double rate)
+{
+  enum
+  {
+    L   = 512,
+    CUT = 200,
+    CAP = 2048
+  };
+  float _Complex in[L], x[CAP], y[CAP];
+  for (size_t i = 0; i < L; i++)
+    in[i] = (float)cos (0.21 * (double)i) + I * (float)sin (0.05 * (double)i);
+
+  resamp_state_t *gone = dp_resamp_create (rate);
+  resamp_state_t *a    = dp_resamp_create (rate);
+  resamp_state_t *peer = dp_resamp_create (rate);
+  resamp_state_t *c
+      = a ? dp_resamp_create_custom (a->num_phases, a->num_taps, a->bank, rate)
+          : NULL;
+  int ok = gone && a && peer && c;
+  if (ok)
+    {
+      ok        = c->bank == c->bank_own && c->bank != a->bank;
+      size_t nx = dp_resamp_execute (a, in, CUT, x, CAP);
+      size_t ny = dp_resamp_execute (c, in, CUT, y, CAP);
+      ok = ok && nx == ny && nx > 0 && memcmp (x, y, nx * sizeof *x) == 0;
+
+      /* the other sharers come and go; the bank stays */
+      dp_resamp_destroy (gone);
+      gone = NULL;
+      ok   = ok && dp_resamp_set_dbank (peer, peer->bank) == 0
+             && peer->dbank != peer->bank && !a->dbank
+             && dp_resamp_set_dbank (peer, NULL) == 0;
+
+      /* each resumes from the other's blob */
+      size_t nb = dp_resamp_state_bytes (a);
+      void  *ba = malloc (nb), *bc = malloc (nb);
+      ok = ok && ba && bc && dp_resamp_state_bytes (c) == nb;
+      if (ok)
+        {
+          dp_resamp_get_state (a, ba);
+          dp_resamp_get_state (c, bc);
+          ok = dp_resamp_set_state (a, bc) == DP_OK
+               && dp_resamp_set_state (c, ba) == DP_OK;
+          nx = dp_resamp_execute (a, in + CUT, L - CUT, x, CAP);
+          ny = dp_resamp_execute (c, in + CUT, L - CUT, y, CAP);
+          ok = ok && nx == ny && nx > 0 && memcmp (x, y, nx * sizeof *x) == 0;
+        }
+      free (ba);
+      free (bc);
+    }
+  dp_resamp_destroy (gone);
+  dp_resamp_destroy (a);
+  dp_resamp_destroy (peer);
+  dp_resamp_destroy (c);
+  return ok;
+}
+
 int
 main (void)
 {
@@ -2268,6 +2358,11 @@ main (void)
   DP_CHECK (inputs_needed_is_exact (2.5));
   DP_CHECK (inputs_needed_is_exact (3.7));
   DP_CHECK (inputs_needed_is_exact (7.3));
+
+  /* ── §22 — the built-in bank is computed once and shared ──────────── */
+  DP_CHECK (default_bank_is_computed_once ());
+  DP_CHECK (shared_bank_state_equals_owned (0.37));
+  DP_CHECK (shared_bank_state_equals_owned (1.7));
 
   /* The ctrl block forms report what they took (doppler#2643): they stop
      offering input once out is full, and re-offering in + consumed gives

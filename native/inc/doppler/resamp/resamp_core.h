@@ -62,8 +62,8 @@ extern "C"
    * @brief Polyphase resampler state.
    *
    * Allocate with dp_resamp_create() or dp_resamp_create_custom(); free
-   * with dp_resamp_destroy(), which owns every pointer below.  Config
-   * fields are set at create (rate and phase_inc also by
+   * with dp_resamp_destroy(), which owns every pointer below but `bank`.
+   * Config fields are set at create (rate and phase_inc also by
    * dp_resamp_set_rate()); the rest is running state.
    */
   typedef struct
@@ -76,8 +76,10 @@ extern "C"
     int upsample; /**< 1 = rate >= 1.0 (interpolator path), 0 = rate < 1.0
                        (decimator path) for dp_resamp_execute(). */
 
-    float *bank; /**< Owned copy of the bank: num_phases x num_taps,
-                      row-major (one row per arm). */
+    const float *bank; /**< The bank every call reads: num_phases x
+                            num_taps, row-major (one row per arm). Either
+                            `bank_own`, or the built-in bank all default
+                            resamplers share. */
     float *dbank; /**< Owned copy of an optional second bank of the first's
                        shape (dp_resamp_set_dbank()), read at the same arm
                        by the paired calls; NULL when there is none.
@@ -129,6 +131,10 @@ extern "C"
     size_t consumed; /**< Inputs the last block call took: execute(),
                           execute_ctrl() or execute_ctrl_pos(); per-call,
                           not in the blob. */
+
+    float *bank_own; /**< dp_resamp_create_custom()'s copy of the caller's
+                          bank, freed by dp_resamp_destroy(); NULL when
+                          `bank` is the shared built-in one. */
   } resamp_state_t;
 
   /* ------------------------------------------------------------------
@@ -138,6 +144,12 @@ extern "C"
   /**
    * @brief Create a resampler with the built-in 4096x19 Kaiser bank
    *        (60 dB, 0.4/0.6 pass/stop).
+   *
+   * The bank does not depend on the rate, so it is computed once, by the
+   * first call in the process, and every default resampler reads that one
+   * table. First calls made from several threads at once are safe: one
+   * builds it and the others wait for it to finish.
+   *
    * @param rate  Output/input rate ratio; > 1 interpolates, < 1
    *              decimates.  Must satisfy dp_resamp_rate_ok().
    * @return Heap-allocated state, or NULL if @p rate is outside
@@ -181,7 +193,7 @@ extern "C"
   int dp_resamp_rate_ok (double rate);
 
   /**
-   * @brief Free the state, its bank and its delay lines.
+   * @brief Free the state, its delay lines and any bank it owns.
    * @param state  May be NULL (no-op).
    */
   void dp_resamp_destroy (resamp_state_t *state);

@@ -36,7 +36,8 @@ _Polyphase resampler state._ [More...](#detailed-description)
 
 | Type | Name |
 | ---: | :--- |
-|  float \* | [**bank**](#variable-bank)  <br> |
+|  const float \* | [**bank**](#variable-bank)  <br> |
+|  float \* | [**bank\_own**](#variable-bank_own)  <br> |
 |  size\_t | [**consumed**](#variable-consumed)  <br> |
 |  uint32\_t | [**ctrl\_ahead**](#variable-ctrl_ahead)  <br> |
 |  uint32\_t | [**ctrl\_debt**](#variable-ctrl_debt)  <br> |
@@ -102,7 +103,7 @@ _Polyphase resampler state._ [More...](#detailed-description)
 ## Detailed Description
 
 
-Allocate with [**dp\_resamp\_create()**](resamp__core_8h.md#function-dp_resamp_create) or [**dp\_resamp\_create\_custom()**](resamp__core_8h.md#function-dp_resamp_create_custom); free with [**dp\_resamp\_destroy()**](resamp__core_8h.md#function-dp_resamp_destroy), which owns every pointer below. Config fields are set at create (rate and phase\_inc also by [**dp\_resamp\_set\_rate()**](resamp__core_8h.md#function-dp_resamp_set_rate)); the rest is running state. 
+Allocate with [**dp\_resamp\_create()**](resamp__core_8h.md#function-dp_resamp_create) or [**dp\_resamp\_create\_custom()**](resamp__core_8h.md#function-dp_resamp_create_custom); free with [**dp\_resamp\_destroy()**](resamp__core_8h.md#function-dp_resamp_destroy), which owns every pointer below but `bank`. Config fields are set at create (rate and phase\_inc also by [**dp\_resamp\_set\_rate()**](resamp__core_8h.md#function-dp_resamp_set_rate)); the rest is running state. 
 
 
     
@@ -114,12 +115,29 @@ Allocate with [**dp\_resamp\_create()**](resamp__core_8h.md#function-dp_resamp_c
 ### variable bank 
 
 ```C++
-float* resamp_state_t::bank;
+const float* resamp_state_t::bank;
 ```
 
 
 
-Owned copy of the bank: num\_phases x num\_taps, row-major (one row per arm). 
+The bank every call reads: num\_phases x num\_taps, row-major (one row per arm). Either `bank_own`, or the built-in bank all default resamplers share. 
+
+
+        
+
+<hr>
+
+
+
+### variable bank\_own 
+
+```C++
+float* resamp_state_t::bank_own;
+```
+
+
+
+[**dp\_resamp\_create\_custom()**](resamp__core_8h.md#function-dp_resamp_create_custom)'s copy of the caller's bank, freed by [**dp\_resamp\_destroy()**](resamp__core_8h.md#function-dp_resamp_destroy); NULL when `bank` is the shared built-in one. 
 
 
         

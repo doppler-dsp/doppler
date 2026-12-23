@@ -27,7 +27,7 @@ extern "C"
     size_t num_taps; 
     unsigned log2_phases; 
     int upsample; 
-    float *bank; 
+    const float *bank; 
     float *dbank; 
     /* execute state */
     uint32_t phase; 
@@ -58,6 +58,7 @@ extern "C"
        the next request is satisfied from it instead of from a new sample. */
     uint32_t ctrl_ahead; 
     size_t consumed; 
+    float *bank_own; 
   } resamp_state_t;
 
   /* ------------------------------------------------------------------

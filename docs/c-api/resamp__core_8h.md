@@ -62,7 +62,7 @@ _Continuously-variable polyphase resampler for CF32 IQ._ [More...](#detailed-des
 |  [**resamp\_state\_t**](structresamp__state__t.md) \* | [**dp\_resamp\_create**](#function-dp_resamp_create) (double rate) <br>_Create a resampler with the built-in 4096x19 Kaiser bank (60 dB, 0.4/0.6 pass/stop)._  |
 |  [**resamp\_state\_t**](structresamp__state__t.md) \* | [**dp\_resamp\_create\_custom**](#function-dp_resamp_create_custom) (size\_t num\_phases, size\_t num\_taps, const float \* bank, double rate) <br>_Create a resampler over a user-supplied polyphase bank._  |
 |  double | [**dp\_resamp\_dc\_gain**](#function-dp_resamp_dc_gain) (const [**resamp\_state\_t**](structresamp__state__t.md) \* state) <br>_The resampler's response to a constant input, from its own bank._  |
-|  void | [**dp\_resamp\_destroy**](#function-dp_resamp_destroy) ([**resamp\_state\_t**](structresamp__state__t.md) \* state) <br>_Free the state, its bank and its delay lines._  |
+|  void | [**dp\_resamp\_destroy**](#function-dp_resamp_destroy) ([**resamp\_state\_t**](structresamp__state__t.md) \* state) <br>_Free the state, its delay lines and any bank it owns._  |
 |  size\_t | [**dp\_resamp\_execute**](#function-dp_resamp_execute) ([**resamp\_state\_t**](structresamp__state__t.md) \* state, const float \_Complex \* in, size\_t num\_in, float \_Complex \* out, size\_t max\_out) <br>_Resample a block of CF32 samples (fixed rate)._  |
 |  size\_t | [**dp\_resamp\_execute\_ctrl**](#function-dp_resamp_execute_ctrl) ([**resamp\_state\_t**](structresamp__state__t.md) \* state, const float \_Complex \* in, const double \* ctrl, size\_t num\_in, float \_Complex \* out, size\_t max\_out) <br>_Resample with per-sample additive rate deviation._  |
 |  size\_t | [**dp\_resamp\_execute\_ctrl\_pair**](#function-dp_resamp_execute_ctrl_pair) ([**resamp\_state\_t**](structresamp__state__t.md) \* state, const float \_Complex \* in, const double \* ctrl, size\_t num\_in, float \_Complex \* out, float \_Complex \* dout, uint32\_t \* arm, size\_t max\_out) <br>_The block form of_ [_**dp\_resamp\_execute\_ctrl\_push\_pair()**_](resamp__core_8h.md#function-dp_resamp_execute_ctrl_push_pair) _: a loop over it, as_[_**dp\_resamp\_execute\_ctrl()**_](resamp__core_8h.md#function-dp_resamp_execute_ctrl) _is a loop over the push form, so the two give the same outputs, pairs and arms._ |
@@ -214,6 +214,9 @@ resamp_state_t * dp_resamp_create (
 
 
 
+The bank does not depend on the rate, so it is computed once, by the first call in the process, and every default resampler reads that one table. First calls made from several threads at once are safe: one builds it and the others wait for it to finish.
+
+
 
 
 **Parameters:**
@@ -328,7 +331,7 @@ dp_resamp_destroy (r);
 
 ### function dp\_resamp\_destroy 
 
-_Free the state, its bank and its delay lines._ 
+_Free the state, its delay lines and any bank it owns._ 
 ```C++
 void dp_resamp_destroy (
     resamp_state_t * state

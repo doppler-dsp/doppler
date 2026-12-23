@@ -1,7 +1,8 @@
 /* dp_once and the lazily built tables it guards (doppler#2328).
  *
- * The library builds four tables on first use: the AWGN and LO sine LUTs,
- * the CCSDS marker's bits and its Reed-Solomon field tables. Each used to be
+ * The library builds five tables on first use: the AWGN and LO sine LUTs,
+ * the built-in resampler bank (doppler#3775), the CCSDS marker's bits and
+ * its Reed-Solomon field tables. All but the resampler's used to be
  * guarded by a plain `ready` flag (rs.c by a private pthread_once), and two
  * threads making their first object at once raced: one could see the flag
  * set and read a table still being written. Plan.prepare's parallel builds
@@ -10,11 +11,11 @@
  * 1. The FIRST use of every table, from several threads at once, in a fresh
  *    process (this is the first thing the program does). Every thread's
  *    output must equal a serial reference built afterwards: an AWGN draw, an
- *    LO tone, and a whole CCSDS frame, encoded (the R-S tables) and described
- *    (the marker's bits). Under `make test-tsan` a guard that is not a
- *    happens-before edge is reported even when the outputs happen to agree,
- *    which is the proof: put a plain flag back in awgn_core.c and TSan names
- *    the race.
+ *    LO tone, a resampled click, and a whole CCSDS frame, encoded (the R-S
+ *    tables) and described (the marker's bits). Under `make test-tsan` a
+ *    guard that is not a happens-before edge is reported even when the
+ *    outputs happen to agree, which is the proof: put a plain flag back in
+ *    awgn_core.c and TSan names the race.
  * 2. dp_once itself: several threads, one build, and every caller sees it
  *    finished.
  */
@@ -25,6 +26,7 @@
 #include "doppler/dp_once.h"
 #include "doppler/dp_thread.h"
 #include "doppler/lo/lo_core.h"
+#include "doppler/resamp/resamp_core.h"
 #include "dp_test.h"
 #include <stdatomic.h>
 #include <stdint.h>
@@ -42,6 +44,9 @@ typedef struct
   int id;
   float _Complex awgn[NS];
   float _Complex lo[NS];
+  float _Complex rs[NS];
+  size_t  nrs;
+  double  bank_sum;
   uint8_t marker[CCSDS_TM_ASM_BITS];
   uint8_t sym[MAX_SYM];
   size_t  nsym;
@@ -70,17 +75,28 @@ info_block (uint8_t *frame, uint8_t *bits)
       bits[i * 8u + b] = (uint8_t)((frame[i] >> (7u - b)) & 1u);
 }
 
-/* One thread's first use of all four tables. */
+/* One thread's first use of all five tables. */
 static void
 first_use (job_t *j)
 {
   dp_awgn_state_t *g = dp_awgn_create (1000u + (uint64_t)j->id, 1.0f);
   dp_lo_state_t   *l = dp_lo_create (0.01 * (double)(j->id + 1));
-  j->ok              = g != NULL && l != NULL;
+  resamp_state_t  *r = dp_resamp_create (0.9);
+  j->ok              = g != NULL && l != NULL && r != NULL;
   if (g)
     dp_awgn_generate (g, NS, j->awgn, NS);
   if (l)
     dp_lo_steps (l, NS, j->lo, NS);
+  if (r)
+    {
+      static const float _Complex in[NS] = { 1.0f, 2.0f, 3.0f };
+      j->nrs = dp_resamp_execute (r, in, NS, j->rs, NS);
+      /* every tap of every arm: the resampler reads few of them */
+      j->bank_sum = 0.0;
+      for (size_t i = 0; i < r->num_phases * r->num_taps; i++)
+        j->bank_sum += (double)r->bank[i] * (double)(i % 101u);
+    }
+  dp_resamp_destroy (r);
   dp_awgn_destroy (g);
   dp_lo_destroy (l);
 
@@ -132,6 +148,12 @@ check_first_use_from_many_threads (void)
       DP_CHECK_MSG (memcmp (jobs[i].lo, ref.lo, sizeof ref.lo) == 0,
                     "an LO made first, concurrently, plays what a serial "
                     "one does: its sine table was whole");
+      DP_CHECK_MSG (
+          jobs[i].nrs == ref.nrs && ref.nrs > 0
+              && jobs[i].bank_sum == ref.bank_sum
+              && memcmp (jobs[i].rs, ref.rs, ref.nrs * sizeof *ref.rs) == 0,
+          "a default resampler made first, concurrently, filters "
+          "as a serial one does: its bank was whole");
       DP_CHECK_MSG (jobs[i].nsym == ref.nsym && ref.nsym > 0
                         && memcmp (jobs[i].sym, ref.sym, ref.nsym) == 0,
                     "a CCSDS frame encoded first, concurrently, equals a "

@@ -1,6 +1,7 @@
 """Summarize the payload-BER sweep: one table row per SNR (plan §7).
 
-usage: summarize_payload_ber.py [--per-trial FILE] DIR [DIR ...]
+usage: summarize_payload_ber.py [--carrier GHZ] [--per-trial FILE]
+                                DIR [DIR ...]
        summarize_payload_ber.py --judge FILE
 
 Exits 0 when the run passes the acceptance (below, "The verdict"), 1 when
@@ -11,6 +12,12 @@ and that trial's columns below), the form the run's records are committed
 in. It carries every count the verdict reads, so the verdict is
 reproducible from the committed file alone: ``--judge FILE`` reads one
 back and prints the second table and the verdict from it.
+
+``--carrier GHZ`` keeps the trials at one carrier (the record's
+``fc_ghz``), so every table and the verdict are that carrier's alone. The
+channel's band loss differs by carrier, 0.38 dB at 2.2 GHz and 0.73 at 2.8,
+so a pooled loss is the mean of two different ones. A carrier no record has
+is refused, never an empty table.
 
 Reads every ``s<seed>_e<dB>.csv`` per-frame record that
 ``validate_payload_ber_trial`` wrote (one per trial and SNR) and prints one
@@ -467,8 +474,13 @@ def print_genie_table(rows: dict[int, dict]) -> None:
     print()
 
 
-def load(dirs: list[str]) -> dict[int, list[dict[str, float]]]:
-    """Read every record under DIRs, refusing a set that cannot be summed."""
+def load(
+    dirs: list[str], carrier: float | None = None
+) -> dict[int, list[dict[str, float]]]:
+    """Read every record under DIRs, refusing a set that cannot be summed.
+
+    With ``carrier`` (GHz), keep that carrier's trials only. The records
+    left out are still read and held to one build and no duplicate."""
     by_snr: dict[int, list[dict[str, float]]] = defaultdict(list)
     seen: set[tuple[int, int]] = set()
     ref: dict[str, str] | None = None
@@ -492,14 +504,19 @@ def load(dirs: list[str]) -> dict[int, list[dict[str, float]]]:
                 ref = sub
             elif sub != ref:
                 raise RefusedError(f"{p}: {sub} differs from {ref}")
-            by_snr[key[1]].append(t)
+            if carrier is None or math.isclose(t["fc"], carrier, abs_tol=1e-6):
+                by_snr[key[1]].append(t)
+    if carrier is not None and not by_snr:
+        raise RefusedError(f"no record at {carrier:g} GHz")
     return by_snr
 
 
-def summarize(dirs: list[str]) -> dict[int, dict[str, float]]:
-    """One dict of table fields per SNR (dB)."""
+def summarize(
+    dirs: list[str], carrier: float | None = None
+) -> dict[int, dict[str, float]]:
+    """One dict of table fields per SNR (dB), at one carrier if given."""
     out = {}
-    for db, ts in sorted(load(dirs).items()):
+    for db, ts in sorted(load(dirs, carrier).items()):
         ber, lo, hi = ratio_ci(
             [t["err"] for t in ts], [t["bits"] for t in ts], db
         )
@@ -606,7 +623,9 @@ def verdict(r: dict) -> list[str]:
     return [f"{k} {int(v)}" for k, v in counts.items() if v]
 
 
-def write_per_trial(path: str, dirs: list[str]) -> None:
+def write_per_trial(
+    path: str, dirs: list[str], carrier: float | None = None
+) -> None:
     """One CSV row per trial: the committed form of a run's records."""
     cols = [
         "seed", "esn0_db", "fc_ghz", "t_sync_s", "t_decl_s", "frames",
@@ -620,7 +639,7 @@ def write_per_trial(path: str, dirs: list[str]) -> None:
     with open(path, "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(cols)
-        for db, ts in sorted(load(dirs).items()):
+        for db, ts in sorted(load(dirs, carrier).items()):
             for t in sorted(ts, key=lambda t: t["seed"]):
                 gd = (
                     math.sqrt(t["gd_ss"] / t["gd_n"])
@@ -760,11 +779,15 @@ def main(args: list[str]) -> int:
     """Print both tables and the verdict; return the exit status."""
     if args[:1] == ["--judge"]:
         return print_sync_table(judge(args[1]))
+    carrier = None
+    if args[:1] == ["--carrier"]:
+        carrier = float(args[1])
+        args = args[2:]
     dirs = args
     if args[:1] == ["--per-trial"]:
-        write_per_trial(args[1], args[2:])
+        write_per_trial(args[1], args[2:], carrier)
         dirs = args[2:]
-    rows = summarize(dirs)
+    rows = summarize(dirs, carrier)
     print(
         "| Es/N0 dB | trials | frames | delivered | ber_deliv [CI] "
         "| start =0 obs/exp | start <=2 obs/exp "

@@ -233,6 +233,29 @@ def test_refuses_mixed_provenance_and_duplicates() -> None:
             spb.summarize([a, b])
 
 
+def test_carrier_keeps_one_carriers_trials() -> None:
+    """Each carrier's table is what its own trials alone give, the two add
+    up to the pooled one, and a carrier no record has is refused."""
+    m, rows = TRIALS[3]
+    other = {3: (m.replace("fc_ghz=2.2", "fc_ghz=2.8"), rows)}
+    with (
+        tempfile.TemporaryDirectory() as a,
+        tempfile.TemporaryDirectory() as b,
+    ):
+        write(a, {1: TRIALS[1]})
+        write(b, other)
+        lo = spb.summarize([a, b], 2.2)[4]
+        hi = spb.summarize([a, b], 2.8)[4]
+        both = spb.summarize([a, b])[4]
+        assert lo["trials"] == hi["trials"] == 1
+        assert lo["errors"] == spb.summarize([a])[4]["errors"]
+        assert hi["errors"] == spb.summarize([b])[4]["errors"]
+        assert lo["errors"] != hi["errors"]
+        assert lo["errors"] + hi["errors"] == both["errors"]
+        with pytest.raises(spb.RefusedError, match=r"no record at 2\.5 GHz"):
+            spb.summarize([a, b], 2.5)
+
+
 def test_loss_is_the_theory_curves_distance() -> None:
     """Theory Pb at 3 dB, read as a run at 4 dB, is 1.00 dB of loss."""
     pb_3db = NormalDist().cdf(-math.sqrt(2.0 * 10.0**0.3))

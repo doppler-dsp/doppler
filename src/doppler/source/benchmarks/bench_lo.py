@@ -31,3 +31,12 @@ def test_bench_steps_ctrl_64k(benchmark, obj):
         benchmark.extra_info["MSa_s"] = (
             BLOCK_64K / benchmark.stats["mean"] / 1e6
         )
+
+
+def test_bench_mix_down_64k(benchmark, obj):
+    x = np.ones(BLOCK_64K, dtype=np.complex64)
+    benchmark(obj.mix_down, x)
+    if benchmark.stats:
+        benchmark.extra_info["MSa_s"] = (
+            BLOCK_64K / benchmark.stats["mean"] / 1e6
+        )

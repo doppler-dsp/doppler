@@ -660,6 +660,59 @@ class LO:
             Always 65536.
         """
 
+    def mix_down(
+        self,
+        x: npt.NDArray[np.complex64],
+        ctrl: float = 0.0,
+        out: npt.NDArray[np.complex64] | None = None,
+    ) -> NDArray[np.complex64]:
+        """Mix a block down: multiply it by the conjugate of the LO, at one
+        frequency control for the whole block. The block form of multiplying
+        each sample by the conjugate of the phasor steps() gives, for a carrier
+        wipe-off or a loop that steers once a block. The LO ends on the same
+        phase word as one that stepped sample by sample, so the two can be
+        mixed freely. Each output is within one step of the phase table, 2 pi /
+        65536 of the sample's magnitude, of the exact product: the phase error
+        of the per-sample form, so this one is no less accurate. The two forms
+        are not bit-identical, and where a stream is split into calls moves the
+        last bits of this one.
+
+        Parameters
+        ----------
+        x : npt.NDArray[np.complex64]
+            Input samples. May be NULL when x_len is 0.
+        ctrl : float, default 0.0
+            Frequency control, cycles per sample, added to the LO's own
+            frequency for every sample of the block and not kept; 0.0 for none.
+        out : npt.NDArray[np.complex64] | None
+            Output. Must not overlap x.
+
+        Returns
+        -------
+        NDArray[np.complex64]
+            Samples written, the smaller of x_len and max_out.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from doppler.source import LO
+        >>> x = LO(0.25).steps(1000)       # a tone at 0.25 cycles a sample
+        >>> y = LO(0.25).mix_down(x)       # brought to zero frequency
+        >>> bool(np.allclose(y, 1.0, atol=1e-4))
+        True
+
+        """
+
+    def mix_down_max_out(self) -> int:
+        """Output buffer size the binding pre-allocates for dp_lo_mix_down();
+        as dp_lo_steps_max_out().
+
+        Returns
+        -------
+        int
+            Always 65536.
+        """
+
     def state_bytes(self) -> int:
         """Size in bytes of this object's serialized state.
 

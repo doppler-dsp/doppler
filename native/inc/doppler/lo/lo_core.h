@@ -445,6 +445,50 @@ extern "C"
   size_t dp_lo_steps_ctrl (dp_lo_state_t *state, const double *ctrl, size_t ctrl_len,
                         float _Complex *out, size_t max_out);
 
+  /**
+   * @brief Output buffer size the binding pre-allocates for
+   *        dp_lo_mix_down(); as dp_lo_steps_max_out().
+   *
+   * @param state  Unused.
+   * @return Always 65536.
+   */
+  size_t dp_lo_mix_down_max_out (dp_lo_state_t *state);
+
+  /**
+   * @brief Mix a block down: multiply it by the conjugate of the LO, at one
+   *        frequency control for the whole block.
+   * The block form of multiplying each sample by the conjugate of the
+   * phasor steps() gives, for a carrier wipe-off or a loop that steers once
+   * a block. The LO ends on the same phase word as one that stepped sample
+   * by sample, so the two can be mixed freely. Each output is within one
+   * step of the phase table, 2 pi / 65536 of the sample's magnitude, of the
+   * exact product: the phase error of the per-sample form, so this one is
+   * no less accurate. The two forms are not bit-identical, and where a
+   * stream is split into calls moves the last bits of this one.
+   *
+   * @param state    LO state.  Must be non-NULL.
+   * @param x        Input samples.  May be NULL when @p x_len is 0.
+   * @param x_len    Samples in @p x.
+   * @param ctrl     Frequency control, cycles per sample, added to the LO's
+   *                 own frequency for every sample of the block and not
+   *                 kept; 0.0 for none.
+   * @param out      Output.  Must not overlap @p x.
+   * @param max_out  Capacity of @p out in samples: no more than this many
+   *                 samples are mixed, and the phase advances by as many.
+   * @return Samples written, the smaller of @p x_len and @p max_out.
+   * @code
+   * >>> import numpy as np
+   * >>> from doppler.source import LO
+   * >>> x = LO(0.25).steps(1000)       # a tone at 0.25 cycles a sample
+   * >>> y = LO(0.25).mix_down(x)       # brought to zero frequency
+   * >>> bool(np.allclose(y, 1.0, atol=1e-4))
+   * True
+   * @endcode
+   */
+  size_t dp_lo_mix_down (dp_lo_state_t *state, const float _Complex *x,
+                         size_t x_len, double ctrl, float _Complex *out,
+                         size_t max_out);
+
 #ifdef __cplusplus
 }
 #endif

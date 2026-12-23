@@ -32,6 +32,14 @@ variable_output = true
 pass_capacity = true
 params = [{name = "ctrl", type = "double[]"}]
 
+[[lo.methods]]
+name = "mix_down"
+arg_type = "void"
+return_type = "float _Complex"
+variable_output = true
+pass_capacity = true
+params = [{name = "x", type = "float _Complex[]"}, {name = "ctrl", type = "double", default = "0.0"}]
+
 [[lo.properties]]
 name = "norm_freq"
 type = "double"

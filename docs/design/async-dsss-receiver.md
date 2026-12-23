@@ -1114,7 +1114,7 @@ the chain under both.
     receiver has no search: it is **idle** until the controller seeds it
     (§6).
 - **refining** — a frozen-carrier derotation at the coarse estimate
-    (`costas_wipeoff` with `costas_update` never called) feeds a collection
+    (`dp_lo_mix_down()` on a loop never updated) feeds a collection
     `Dll` whose look-back segments oversample each epoch, then a
     `RateConverter` to `CarrierAcquisition`'s own rate, then
     `CarrierAcquisition`. Oversampling is required rather than tidy: the
@@ -1442,7 +1442,8 @@ M = 2 (`carrier_nda_core.h`), built for each tracking chain by
 `adr_build_track_chain()` and run by `adr_track_period()`.
 
 - **Wipe-off once a sample, update once a code period.** The loop's NCO
-    rotates every input sample (`carrier_nda_wipeoff()`). When the Dll
+    rotates every input sample, a period in one call
+    (`dp_lo_mix_down()`, the period kernels below). When the Dll
     closes an epoch, the loop takes one update on the coherent sum over the
     one-code-period window the Dll's look-back picked,
     `dp_dll_get_window_sum()`, with the Dll's noise power on that sum,
@@ -1702,6 +1703,17 @@ The tests are `_test_correlate_against_an_integer_model`,
 `_test_taps_are_exact_at_every_grid_point` and
 `_test_correlate_is_one_answer_by_every_split` (`test_dll_core.c`). The
 cost is the benchmark row `dll::steps`.
+
+#### The carrier wipe-off
+
+The carrier's command changes once a code period, so the wipe-off is one
+call a period: `dp_lo_mix_down()` ([nco](nco.md)). It lands on the
+per-sample path's phase word. Its last bits depend on where a call starts;
+here a call is always a whole period from the receiver's own buffer, so the
+receiver's output does not depend on how it is fed. `carrier_nda`'s own
+`steps()` updates every sample and keeps the per-sample form. The cost is
+the rows `lo::mix_down[n=3500]` and
+`async_dsss_receiver::steps[track,415.1,*]`.
 
 #### The demodulator's loops
 

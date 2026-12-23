@@ -276,6 +276,14 @@ page therefore applies to every carrier in the library unchanged, and the only
 question `LO` has to answer for itself is what the table costs — half a phase
 bin in a closed loop, and no bandwidth.
 
+`dp_lo_mix_down()` is the exception to "half a bin". It multiplies a whole
+block by the conjugate phasor at one command, for a loop that steers once a
+block, and it keeps the 16 bits the index drops: a phasor every 128 samples,
+read from the table and turned by the dropped angle, with 128 precomputed
+steps between. The accumulator still ends on the per-sample path's word, and
+the header promises no more than the per-sample path's accuracy.
+`native/validation/lo_mix_down.c` prints both against the exact phasor.
+
 Above `LO` sit the carrier loops (`Costas`, `CarrierMpsk`, `CarrierNda`) and
 the down-converters (`DDC`, `Ddcr`). They differ in their discriminator, not
 in their oscillator.

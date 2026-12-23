@@ -81,6 +81,18 @@ unit = "call"
 definition = "dp_resamp_create() at a ratio of 1.0001 with the built-in bank, after the first in the program has computed it."
 samples = 1
 
+["c:lo::mix_down[n=3500]"]
+name = "Carrier wipe-off of one code period"
+unit = "sample"
+definition = "dp_lo_mix_down(): a block of 3,500 complex samples, one 1,023-chip code period at 11 MSa/s, times the conjugate of the local oscillator at one frequency command, per sample."
+samples = 1
+
+["py:lo::test_bench_mix_down_64k"]
+name = "Carrier wipe-off, from Python"
+unit = "sample"
+definition = "LO.mix_down on a block of 65,536 complex samples from Python, one output array a call, per sample."
+samples = 1
+
 ["c:symsync::steps"]
 name = "Symbol timing recovery"
 unit = "sample"

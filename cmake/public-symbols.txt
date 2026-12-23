@@ -1266,6 +1266,8 @@ dp_lo_get_phase function
 dp_lo_get_phase_inc function
 dp_lo_get_state function
 dp_lo_init function
+dp_lo_mix_down function
+dp_lo_mix_down_max_out function
 dp_lo_reset function
 dp_lo_set_norm_freq function
 dp_lo_set_phase function

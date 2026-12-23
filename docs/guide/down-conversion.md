@@ -56,6 +56,22 @@ next_block = np.random.randn(4096).astype(np.complex64)
 y = ddc.execute(next_block)
 ```
 
+### Shift without decimating
+
+To move a carrier to zero frequency and keep the sample rate, mix with the
+oscillator alone. `LO` here takes the carrier's own frequency, with no
+minus sign: `mix_down` conjugates it.
+
+```python
+from doppler.source import LO
+
+lo = LO(0.1)                   # the carrier, cycles per sample
+base = lo.mix_down(x)          # same length, same rate
+base = lo.mix_down(x, 1e-5)    # a loop's correction, for this block only
+```
+
+The phase carries from one call to the next.
+
 ### Phase-continuous across blocks
 
 ```python

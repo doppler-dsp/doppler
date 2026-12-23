@@ -1489,6 +1489,8 @@
 * **dp\_lo\_get\_phase\_inc** ([**lo\_core.h**](lo__core_8h.md))
 * **dp\_lo\_get\_state** ([**lo\_core.h**](lo__core_8h.md))
 * **dp\_lo\_init** ([**lo\_core.h**](lo__core_8h.md))
+* **dp\_lo\_mix\_down** ([**lo\_core.h**](lo__core_8h.md))
+* **dp\_lo\_mix\_down\_max\_out** ([**lo\_core.h**](lo__core_8h.md))
 * **dp\_lo\_reset** ([**lo\_core.h**](lo__core_8h.md))
 * **dp\_lo\_set\_norm\_freq** ([**lo\_core.h**](lo__core_8h.md))
 * **dp\_lo\_set\_phase** ([**lo\_core.h**](lo__core_8h.md))

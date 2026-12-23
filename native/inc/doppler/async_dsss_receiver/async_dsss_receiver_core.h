@@ -19,7 +19,7 @@
  *     `dp_correlator_build_handoff()` and taken through
  *     `dp_async_dsss_receiver_seed()`, and the unconsumed tail of the same
  *     call goes straight on. The refine chain is a FROZEN carrier wipe
- *     (`costas_wipeoff()` at the coarse estimate, `costas_update()` never
+ *     (`dp_lo_mix_down()` at the coarse estimate, `costas_update()` never
  *     called) feeding a collection `Dll` whose
  *     `dp_dll_lookback_segments(refine_max_error_db)` windows oversample
  *     each epoch -- the asynchronous data's residual carrier rides a
@@ -53,7 +53,7 @@
  *     restarted from that same sample. The ring is held for the
  *     receiver's lifetime -- up to ~38 KiB (Gold-1023 at 2 samples a chip)
  *     -- and carried in every blob, a pool member's included.
- *   - **tracking**: the pre-despread carrier loop (`carrier_nda_wipeoff`/
+ *   - **tracking**: the pre-despread carrier loop (`dp_lo_mix_down`/
  *     `carrier_nda_update`) -> `Dll` -> `RateConverter` -> `MpskReceiver`.
  *     The carrier loop is carrier_nda at M = 2. It updates once a code
  *     period on the Dll's despread window sum (`adr_track_period()`): the

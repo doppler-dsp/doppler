@@ -12,10 +12,12 @@
  *   7. Property accessors — get/set norm_freq, phase, phase_inc
  */
 #include "doppler/lo/lo_core.h"
+#include "dp_rng_test.h"
 #include "dp_state_test.h"
 #include "dp_test.h"
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 /* Absolute-value tolerance for floating-point comparisons.
  * The 2^16-entry LUT gives ~96 dBc SFDR; error on any single sample
@@ -762,6 +764,93 @@ main (void)
 
     dp_lo_destroy (cfg);
     dp_lo_destroy (bsteer);
+  }
+
+  /* ----------------------------------------------------------------
+   * 22. dp_lo_mix_down(): the per-sample path's phase words, and within
+   *     the phase table's step of the exact product, which is all the
+   *     header promises. This test holds it tighter, to what its method
+   *     gives, so a lost correction is seen.
+   *
+   * The reference is the exact phasor, from the integer phase in double
+   * (within 1e-15). Over lengths either side of its 128-sample block and
+   * a despreader's period, four frequencies and a control on top:
+   *
+   *   the phase after the block   lo_step_ctrl()'s, to the word
+   *   |y - x conj(exact)|         <= 2e-6 |x|: a phasor's correction is
+   *                                exact to 5e-9 and two complex products
+   *                                of rounded floats are left
+   *   |y - per-sample y|          <= 1e-4 |x|
+   *
+   * The control: the per-sample path fails the 2e-6 the block passes, by
+   * its dropped phase bits, so the bound tells the two apart. Sabotage,
+   * each red: the phasor without its turn by the dropped bits; the block's
+   * phase advanced by one sample too few; the control left out.
+   * ---------------------------------------------------------------- */
+  {
+    static const size_t lens[]  = { 0, 1, 5, 127, 128, 129, 3500 };
+    static const double freqs[] = { 0.0, 1.7e-3, -0.2137, 0.49999 };
+    enum
+    {
+      MIX_N = 3500
+    };
+    float _Complex *x = malloc (MIX_N * sizeof *x);
+    float _Complex *y = malloc (MIX_N * sizeof *y);
+    DP_REQUIRE (x && y);
+    uint32_t r = 4242u;
+    for (size_t i = 0; i < MIX_N; i++)
+      {
+        const float re = (float)dp_xs32 (&r) / 4294967296.0f - 0.5f;
+        const float im = (float)dp_xs32 (&r) / 4294967296.0f - 0.5f;
+        x[i]           = CMPLXF (re, im);
+      }
+    double worst = 0.0, apart = 0.0, sample = 0.0;
+    int    same = 1;
+    for (size_t fi = 0; fi < 4; fi++)
+      for (size_t li = 0; li < 7; li++)
+        {
+          const double  ctrl = fi == 1 ? 0.0 : 3.1e-5;
+          dp_lo_state_t a, b;
+          dp_lo_init (&a, freqs[fi]);
+          dp_lo_set_phase (&a, dp_xs32 (&r));
+          b                  = a;
+          uint32_t       ph  = a.phase;
+          const uint32_t inc = a.phase_inc + nco_norm_freq_to_inc (ctrl);
+          DP_CHECK (dp_lo_mix_down (&a, x, lens[li], ctrl, y, MIX_N)
+                    == lens[li]);
+          for (size_t i = 0; i < lens[li]; i++)
+            {
+              const float _Complex p = x[i] * conjf (lo_step_ctrl (&b, ctrl));
+              const double t         = 2.0 * M_PI * (double)ph / 4294967296.0;
+              const double _Complex e
+                  = (double _Complex)x[i] * (cos (t) - I * sin (t));
+              const double m = cabs ((double _Complex)x[i]);
+              worst          = fmax (worst, cabs (y[i] - e) / m);
+              sample         = fmax (sample, cabs (p - e) / m);
+              apart = fmax (apart, cabs ((double _Complex)y[i] - p) / m);
+              ph += inc;
+            }
+          same &= a.phase == b.phase && a.phase == ph;
+        }
+    printf ("  mix_down: %.1e of exact, the per-sample path %.1e, "
+            "%.1e apart\n",
+            worst, sample, apart);
+    DP_CHECK_MSG (same, "the block ends on the per-sample phase word");
+    DP_CHECK (worst > 0.0 && worst <= 2e-6);
+    DP_CHECK (apart <= 1e-4);
+    DP_CHECK_MSG (sample > 2e-6, "the bound rejects the dropped phase bits");
+    /* A short output takes that many samples and no more: the next call
+       resumes where it stopped. Control: the word is not the full block's. */
+    dp_lo_state_t s1, s2;
+    dp_lo_init (&s1, 0.0123);
+    s2      = s1;
+    y[1000] = 7.0f;
+    DP_CHECK (dp_lo_mix_down (&s1, x, MIX_N, 0.0, y, 1000) == 1000);
+    DP_CHECK (y[1000] == 7.0f && s1.phase == (uint32_t)1000 * s2.phase_inc);
+    DP_CHECK (dp_lo_mix_down (&s2, x, MIX_N, 0.0, y, MIX_N) == MIX_N);
+    DP_CHECK (s1.phase != s2.phase);
+    free (x);
+    free (y);
   }
 
   DP_TEST_END ("test_lo_core");

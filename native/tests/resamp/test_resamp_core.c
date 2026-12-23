@@ -1754,6 +1754,40 @@ default_bank_is_computed_once (void)
   return ok;
 }
 
+/* A bank passed in is copied: overwriting the caller's array after the
+   create changes nothing. The control is a create over the overwritten
+   array, which must differ. Sabotage: keep the caller's pointer -> red. */
+static int
+custom_bank_is_a_copy (void)
+{
+  const float _Complex in[8]
+      = { 1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 8.0f };
+  float _Complex y[3][8];
+  float  bank[4] = { 1.0f, 0.5f, 0.25f, 0.125f };
+  size_t n[3]    = { 0, 0, 0 };
+  int    ok      = 1;
+  for (int k = 0; k < 3; k++)
+    {
+      /* 0: untouched; 1: overwritten after the create; 2: before it */
+      const float f = k == 2 ? 9.0f : 1.0f;
+      const float own[4]
+          = { f * bank[0], f * bank[1], f * bank[2], f * bank[3] };
+      float mine[4];
+      memcpy (mine, own, sizeof mine);
+      /* 1.3, not 1: at rate 1 the phase stays on arm 0. */
+      resamp_state_t *r = dp_resamp_create_custom (4, 1, mine, 1.3);
+      if (k == 1)
+        for (int i = 0; i < 4; i++)
+          mine[i] = 9.0f * own[i];
+      ok   = ok && r;
+      n[k] = r ? dp_resamp_execute (r, in, 8, y[k], 8) : 0;
+      dp_resamp_destroy (r);
+    }
+  return ok && n[0] > 0 && n[1] == n[0] && n[2] == n[0]
+         && memcmp (y[1], y[0], n[0] * sizeof *y[0]) == 0
+         && memcmp (y[2], y[0], n[0] * sizeof *y[0]) != 0;
+}
+
 /* Sharing changes nothing a caller can see: a default resampler and one
    handed a copy of the same bank emit the same bytes, before and after a
    blob crosses from one to the other, with another sharer destroyed and
@@ -2524,6 +2558,7 @@ main (void)
 
   /* ── §22 — the built-in bank is computed once and shared ──────────── */
   DP_CHECK (default_bank_is_computed_once ());
+  DP_CHECK (custom_bank_is_a_copy ());
   DP_CHECK (shared_bank_state_equals_owned (0.37));
   DP_CHECK (shared_bank_state_equals_owned (1.7));
 

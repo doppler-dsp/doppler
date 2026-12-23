@@ -58,8 +58,8 @@ _Continuously-variable polyphase resampler, CF32 IQ._ [More...](#detailed-descri
 
 | Type | Name |
 | ---: | :--- |
-|  [**dp\_Resampler\_state\_t**](Resampler__core_8h.md#typedef-dp_resampler_state_t) \* | [**dp\_Resampler\_create**](#function-dp_resampler_create) (double rate) <br>_Create a Resampler with the built-in 4096×19 Kaiser bank. The bank provides ~60 dB alias rejection with 0.4/0.6 pass/stop normalised cutoffs. Pass rate &gt;= 1.0 to interpolate (upsample); pass rate &lt; 1.0 to decimate (downsample). For a custom bank use_ [_**dp\_Resampler\_create\_custom()**_](Resampler__core_8h.md#function-dp_resampler_create_custom) _instead (from Python, pass bank=)._ |
-|  [**dp\_Resampler\_state\_t**](Resampler__core_8h.md#typedef-dp_resampler_state_t) \* | [**dp\_Resampler\_create\_banks**](#function-dp_resampler_create_banks) (double rate, const float \* bank, size\_t num\_phases, size\_t num\_taps, const float \* dbank, size\_t dbank\_phases, size\_t dbank\_taps) <br>_Create a Resampler over an optional bank and an optional second bank: the constructor Python's_ `Resampler(rate, bank, dbank)` _calls, each absent array arriving as NULL._ |
+|  [**dp\_Resampler\_state\_t**](Resampler__core_8h.md#typedef-dp_resampler_state_t) \* | [**dp\_Resampler\_create**](#function-dp_resampler_create) (double rate) <br>_Create a Resampler with the built-in 4096×19 Kaiser bank. The bank provides ~60 dB alias rejection with 0.4/0.6 pass/stop normalised cutoffs. It is computed once, by the first Resampler built without a bank of its own, and shared by every later one in the same program, shared library or Python extension module, so creating another designs no filter; the first may come from several threads at once. Pass rate &gt;= 1.0 to interpolate (upsample); pass rate &lt; 1.0 to decimate (downsample). For a custom bank use_ [_**dp\_Resampler\_create\_custom()**_](Resampler__core_8h.md#function-dp_resampler_create_custom) _instead (from Python, pass bank=)._ |
+|  [**dp\_Resampler\_state\_t**](Resampler__core_8h.md#typedef-dp_resampler_state_t) \* | [**dp\_Resampler\_create\_banks**](#function-dp_resampler_create_banks) (double rate, const float \* bank, size\_t num\_phases, size\_t num\_taps, const float \* dbank, size\_t dbank\_phases, size\_t dbank\_taps) <br>_Create a Resampler over an optional bank and an optional second bank: the constructor Python's_ `Resampler(rate, bank, dbank)` _calls, each absent array arriving as NULL. Without a bank it reads the built-in Kaiser one, which is computed once, by the first Resampler built that way, and shared by every later one in the same program, shared library or Python extension module: creating another designs no filter, and the first may come from several threads at once. A bank passed in is copied, so changing the array afterwards changes nothing._ |
 |  [**dp\_Resampler\_state\_t**](Resampler__core_8h.md#typedef-dp_resampler_state_t) \* | [**dp\_Resampler\_create\_custom**](#function-dp_resampler_create_custom) (size\_t num\_phases, size\_t num\_taps, const float \* bank, double rate) <br>_Create a Resampler with a user-supplied polyphase bank._  |
 |  void | [**dp\_Resampler\_destroy**](#function-dp_resampler_destroy) ([**dp\_Resampler\_state\_t**](Resampler__core_8h.md#typedef-dp_resampler_state_t) \* state) <br>_Free the bank, the delay lines and the state itself._  |
 |  size\_t | [**dp\_Resampler\_execute**](#function-dp_resampler_execute) ([**dp\_Resampler\_state\_t**](Resampler__core_8h.md#typedef-dp_resampler_state_t) \* state, const float \_Complex \* x, size\_t x\_len, float \_Complex \* out, size\_t max\_out) <br>_Resample a block of CF32 samples at the fixed base rate. Uses the dual-mode polyphase engine: output-driven for rate &gt;= 1 (interpolation), input-driven transposed-form for rate &lt; 1 (decimation). State carries over between calls, so contiguous blocks produce the same result as one large block._  |
@@ -159,7 +159,7 @@ Resampler state: an alias of the resamp leaf's [**resamp\_state\_t**](structresa
 
 ### function dp\_Resampler\_create 
 
-_Create a Resampler with the built-in 4096×19 Kaiser bank. The bank provides ~60 dB alias rejection with 0.4/0.6 pass/stop normalised cutoffs. Pass rate &gt;= 1.0 to interpolate (upsample); pass rate &lt; 1.0 to decimate (downsample). For a custom bank use_ [_**dp\_Resampler\_create\_custom()**_](Resampler__core_8h.md#function-dp_resampler_create_custom) _instead (from Python, pass bank=)._
+_Create a Resampler with the built-in 4096×19 Kaiser bank. The bank provides ~60 dB alias rejection with 0.4/0.6 pass/stop normalised cutoffs. It is computed once, by the first Resampler built without a bank of its own, and shared by every later one in the same program, shared library or Python extension module, so creating another designs no filter; the first may come from several threads at once. Pass rate &gt;= 1.0 to interpolate (upsample); pass rate &lt; 1.0 to decimate (downsample). For a custom bank use_ [_**dp\_Resampler\_create\_custom()**_](Resampler__core_8h.md#function-dp_resampler_create_custom) _instead (from Python, pass bank=)._
 ```C++
 dp_Resampler_state_t * dp_Resampler_create (
     double rate
@@ -203,7 +203,7 @@ Non-NULL on success, owned by the caller and released with [**dp\_Resampler\_des
 
 ### function dp\_Resampler\_create\_banks 
 
-_Create a Resampler over an optional bank and an optional second bank: the constructor Python's_ `Resampler(rate, bank, dbank)` _calls, each absent array arriving as NULL._
+_Create a Resampler over an optional bank and an optional second bank: the constructor Python's_ `Resampler(rate, bank, dbank)` _calls, each absent array arriving as NULL. Without a bank it reads the built-in Kaiser one, which is computed once, by the first Resampler built that way, and shared by every later one in the same program, shared library or Python extension module: creating another designs no filter, and the first may come from several threads at once. A bank passed in is copied, so changing the array afterwards changes nothing._
 ```C++
 dp_Resampler_state_t * dp_Resampler_create_banks (
     double rate,
@@ -218,7 +218,7 @@ dp_Resampler_state_t * dp_Resampler_create_banks (
 
 
 
-`bank` NULL builds the built-in Kaiser bank, as [**dp\_Resampler\_create()**](Resampler__core_8h.md#function-dp_resampler_create) does; otherwise it is [**dp\_Resampler\_create\_custom()**](Resampler__core_8h.md#function-dp_resampler_create_custom)'s. `dbank`, when given, is attached as the second bank ([**dp\_resamp\_set\_dbank()**](resamp__core_8h.md#function-dp_resamp_set_dbank)), read beside the first at the same arm by [**dp\_Resampler\_execute\_ctrl\_pair()**](Resampler__core_8h.md#function-dp_resampler_execute_ctrl_pair), so its shape must be the bank's: the built-in one's (4096 x 19) when `bank` is NULL.
+`bank` NULL is [**dp\_Resampler\_create()**](Resampler__core_8h.md#function-dp_resampler_create)'s bank; otherwise it is [**dp\_Resampler\_create\_custom()**](Resampler__core_8h.md#function-dp_resampler_create_custom)'s copy. `dbank`, when given, is attached as the second bank ([**dp\_resamp\_set\_dbank()**](resamp__core_8h.md#function-dp_resamp_set_dbank)), read beside the first at the same arm by [**dp\_Resampler\_execute\_ctrl\_pair()**](Resampler__core_8h.md#function-dp_resampler_execute_ctrl_pair), so its shape must be the bank's: the built-in one's (4096 x 19) when `bank` is NULL.
 
 
 
@@ -272,7 +272,7 @@ dp_Resampler_state_t * dp_Resampler_create_custom (
 
 
 
-The bank is copied, so the caller keeps ownership of `bank`.
+The bank is copied: the caller keeps ownership of `bank` and may change or free it, and no other Resampler reads the copy.
 
 
 

@@ -55,13 +55,15 @@ not invented.
 
 Carrier and code come from one timebase, the chip rate a fixed fraction of
 the carrier, and Doppler moves them together; the data clock belongs to
-neither (§1.6). The point is one case, a symbol at least a code period
-long (§1.5). What is not yet decided is §1.7. The receiver at this
-point is §4.10 to §4.12, its runs [the record](async-dsss-receiver-measurements.md). A number in §2, §3 or §5–§11 names the point it is
-measured at: the certification's 3.069 Mcps point, below, or the pool's
-5 Mcps sizing point (§5).
+neither ([§1.6](#16-code-and-carrier-are-coherent-the-data-is-not)). The point is one case, a symbol at least a code period
+long ([§1.5](#15-the-case-a-symbol-is-at-least-a-code-period)). What is not yet decided is [§1.7](#17-open-decisions). The receiver at this
+point is [§4.10](#410-the-tracking-stage) to [§4.12](#412-the-error-rate-window), its runs [the record](async-dsss-receiver-measurements.md). A number in [§2](#2-acquisition), [§3](#3-the-asynchronous-despreader) or [§5](#5-the-pool-n-receivers-one-search)–[§11](#11-what-a-holder-needs-from-the-receiver) names the point it is
+measured at. Two of those points are not this one, and their numbers say
+nothing about the receiver here: the retired 3.069 Mcps point, and the
+pool's 5 Mcps sizing point ([§5](#5-the-pool-n-receivers-one-search)). The page is to be rewritten on this point
+alone ([#3993](https://github.com/doppler-dsp/doppler/issues/3993)).
 
-The point's numbers are installed once, in `doppler/ccsds/ccsds_415.h`:
+The point's numbers are installed once, in [`doppler/ccsds/ccsds_415.h`](https://github.com/doppler-dsp/doppler/blob/v0.92.0/native/inc/doppler/ccsds/ccsds_415.h):
 the table's rows as constants, the chip rate and C/N0
 (`doppler.ccsds.ccsds415_chip_rate()`, `ccsds415_cn0()`), a scene's derived
 rates (`dp_ccsds_415_scene()`, computed with fast math off so a C program
@@ -72,25 +74,27 @@ there. The Python examples type the numbers: the constants have no Python
 face ([#3323](https://github.com/doppler-dsp/doppler/issues/3323)), nor
 the scene (just-makeit#2755). `R_env` is a constant that
 `test_async_dsss_receiver_core.c` holds equal to the pass model it comes
-from (`dp_s415_r_env()`, `native/tests/dp_s415_test.h`).
+from (`dp_s415_r_env()`, [`native/tests/dp_s415_test.h`](https://github.com/doppler-dsp/doppler/blob/v0.92.0/native/tests/dp_s415_test.h)).
 
-**What the certification covers.** The receiver's
+**What the certification covers: little of this point yet.** The receiver's
 [certification record](https://github.com/doppler-dsp/doppler/blob/v0.92.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md)
-holds 23 of 23 limits at 3.069 Mcps and 2,700 sym/s, two samples a chip,
-on continuous random data with no gap, `carrier_freq_hz` 0, and a search
-over ±3 kHz (±1/T_E), and at no other point: not this point's chip rates,
-not the gap, and not the coupling of code to carrier (§1.6). The C test
-that pins its 5 dB floor, `_test_awgn_esn0_floor`, adds 3 dB less noise
-than its label ([#689](https://github.com/doppler-dsp/doppler/issues/689));
-at a true 5 dB the receiver does not decode random data
-([#3080](https://github.com/doppler-dsp/doppler/issues/3080)). The certification is moving to this
-point harness by harness, each retiring the old point's limits as it moves:
-the dropout runs here, and 415.1-B-1 §7.4.1's acquisition requirement is
-asserted on the pull-in validator's cells; the error rate follows, and the
-loss decomposition is rebuilt inside the floor brief
-([#3156](https://github.com/doppler-dsp/doppler/issues/3156)). A claim whose
-requirement the owner has not set is printed, not asserted
-([#3157](https://github.com/doppler-dsp/doppler/issues/3157)).
+asserts four limits, all in one cell, 2.8 GHz at Es/N0 7 dB: the error rate
+is a sound measurement, it is not below the BPSK bound, no burst slips, and
+every burst is handed over inside the carrier loop's pull-in. No limit is
+asserted at the 4 dB floor, and none at 2.2 GHz.
+
+- **Asserted outside the record:** 415.1-B-1 §7.4.1's acquisition
+    requirement, on the pull-in validator's cells
+    (`validate_async_dsss_receiver_pullin`).
+- **Measured and printed, not asserted:** the loss against the BPSK bound
+    from 4 to 7 dB at both carriers, and the time symbol lock takes to drop
+    when the signal goes
+    ([#3157](https://github.com/doppler-dsp/doppler/issues/3157)).
+- **Not measured at this point:** where the loss goes, stage by stage. The
+    record's [table, §2.7](https://github.com/doppler-dsp/doppler/blob/v0.92.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md#27-where-the-loss-goes-dataloss_sweeptxt) is the 3.069 Mcps point's
+    ([#3156](https://github.com/doppler-dsp/doppler/issues/3156)).
+- **No limit set:** false locks on noise
+    ([#3143](https://github.com/doppler-dsp/doppler/issues/3143)).
 
 ### 1.1 The signals
 
@@ -346,9 +350,7 @@ The model does not depend on the chip rate being on the standard's ratio,
 and nothing checks that it is. With `carrier_freq_hz` 0 all of it is off.
 At this point the harnesses build the receiver with the carrier on (the
 `Ccsds415Receiver` and `Ccsds415Pool` views, `doppler/ccsds/ccsds_415.h`), so
-every harness this page cites runs the coupling. The
-certification record at 3.069 Mcps (§1) ran with `carrier_freq_hz` 0 and
-certifies nothing about it. The library's Doppler channel dilates the whole stream by one
+every harness this page cites at this point runs the coupling. The library's Doppler channel dilates the whole stream by one
 factor (code, data symbols and the gap) and offsets the carrier to match:
 the same model. It cannot render a source whose code clock is off its
 carrier, so table 4-2's 0.01 chips/s has no stimulus.
@@ -367,10 +369,10 @@ Not yet decided:
     on the wrong Doppler never releases without it
     ([#3092](https://github.com/doppler-dsp/doppler/issues/3092)).
 1. **`refine`**, the knob §4.4 describes: its name, or its retirement.
-1. **What must hold at the floor**: the allowed loss against the BPSK bound,
-    and how soon after arrival the receiver must be decoding. With the
-    dropout time and the lock budget, these are the figures the
-    certification's unasserted rows wait on
+1. **What must hold at the floor**: how soon after arrival the receiver
+    must be decoding. With the dropout time and the lock budget, these are
+    the figures the certification's unasserted rows wait on. The allowed
+    loss is decided, within 1 dB of the BPSK bound, and is not asserted yet
     ([#3157](https://github.com/doppler-dsp/doppler/issues/3157)).
 1. **Whether the link resolves half-cycle flips** (differential coding, or
     a phase-resolving word) or the carrier loop must not flip
@@ -769,38 +771,42 @@ could not form is then a matched filter over the partial stream, run on the
 symbol clock instead of the code clock. In `AsyncDsssReceiver` that is
 `MpskReceiver`'s integrate-and-dump matched filter (`MPSK_RX_PULSE_IANDD`, the
 rectangular symbol's own), reached through a `RateConverter` that takes the
-partial rate to `sps` samples a symbol (§3.4), with `MpskReceiver`'s timing
+partial rate to `sps` samples a symbol ([§3.4](#34-the-despreader-removes-the-code-and-outputs-samples)), with `MpskReceiver`'s timing
 loop placing the dump on the symbol boundaries. Without a matched filter a
 rectangular symbol is sampled at one partial, which carries about `1/P` of
 its energy, `P` the partials a symbol spans (4.44 at the 3.069 Mcps
-point's geometry, §3.7).
+point's geometry, [§3.7](#37-the-symbol-period-lifts-the-code-locks-coherent-dwell-to-symbol-scale)).
 
-At the 3.069 Mcps geometry (Gold-1023, 3.069 Mcps, 2,700 sym/s
-asynchronous BPSK, two samples a chip, no Doppler) the receiver holds a BER
-under 5% at Es/N0 10, 8 and 5 dB, that point's floor, and exceeds 10% at
-4 dB (levels as labeled, §1), with the self-referenced EVM and the
-blind M2M4 SNR corroborating:
-`_test_awgn_esn0_floor` in `native/tests/async_dsss_receiver/test_async_dsss_receiver_core.c`.
-Against the bound, `Q(sqrt(2 Es/N0))`, the BER of a receiver that has settled
-sits 0.65 to 0.89 dB from it from 5 to 8 dB, and every burst of the sweep
-settled. A hand-over can still miss (finding `handoff_can_miss_the_carrier`),
-and a burst that did not settle
-would be counted beside the loss. Both are measured, with the loss's
-interval, in the
-[certification record](https://github.com/doppler-dsp/doppler/blob/v0.92.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md)
-(§2.6). Where the loss goes is the record's §2.7, measured by
-`validate_async_dsss_receiver_loss`
-(`native/validation/async_dsss_receiver_loss.c`): the 3.069 Mcps point's
-stimulus at known truth, through more and more of the shipped chain, each
-stage scored as a BER-equivalent loss. At 5 dB, over 16 bursts:
+**At the 415.1-B-1 point** the BER of a receiver that has settled sits 0.60
+to 0.77 dB from the bound, `Q(sqrt(2 Es/N0))`, from 4 to 7 dB at both
+carriers, and all 30 bursts settled: the
+[certification record, §2.6](https://github.com/doppler-dsp/doppler/blob/v0.92.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md#26-error-rate-against-the-bpsk-bound-databer_sweeptxt), printed and not asserted ([§1](#1-the-specification)). A burst that did not settle would be
+counted beside the loss.
 
-| stage                                                                                                                                 | its cost at 5 dB                           |
-| ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| the cut into `K` = 4 partials a code period                                                                                           | 0.41 dB                                    |
-| the `Dll`'s output, held at truth                                                                                                     | none measurable (−0.01 dB)                 |
-| the `RateConverter`                                                                                                                   | none measurable (+0.01 dB)                 |
-| the demodulator's timing and carrier loops                                                                                            | 0.23 dB                                    |
-| the front end's tracking: the carrier loop (correction before despreading, error formed after), the code loop and the refine hand-off | 0.20 dB (over its 15 settled bursts of 16) |
+**At the retired 3.069 Mcps point**, which says nothing about the one above:
+
+- `_test_awgn_esn0_floor`
+    ([`native/tests/async_dsss_receiver/test_async_dsss_receiver_core.c`](https://github.com/doppler-dsp/doppler/blob/v0.92.0/native/tests/async_dsss_receiver/test_async_dsss_receiver_core.c))
+    holds the BER under 5% at its labels 10, 8 and 5 dB, and over 10% at
+    4 dB. It adds 3 dB less noise than its labels
+    ([#689](https://github.com/doppler-dsp/doppler/issues/689)), so the true
+    levels are 3 dB higher.
+- Where the loss goes is [the record's §2.7](https://github.com/doppler-dsp/doppler/blob/v0.92.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md#27-where-the-loss-goes-dataloss_sweeptxt), measured by
+    `validate_async_dsss_receiver_loss`
+    ([`native/validation/async_dsss_receiver_loss.c`](https://github.com/doppler-dsp/doppler/blob/v0.92.0/native/validation/async_dsss_receiver_loss.c)): that point's stimulus
+    at known truth, through more and more of the shipped chain, each stage
+    scored as a BER-equivalent loss. The same measurement at the 415.1-B-1
+    point is not made
+    ([#3156](https://github.com/doppler-dsp/doppler/issues/3156)). At 5 dB,
+    over 16 bursts:
+
+| stage                                                                                                                                 | its cost at 5 dB           |
+| ------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| the cut into `K` = 4 partials a code period                                                                                           | 0.41 dB                    |
+| the `Dll`'s output, held at truth                                                                                                     | none measurable (−0.00 dB) |
+| the `RateConverter`                                                                                                                   | none measurable (+0.01 dB) |
+| the demodulator's timing and carrier loops                                                                                            | 0.07 dB                    |
+| the front end's tracking: the carrier loop (correction before despreading, error formed after), the code loop and the refine hand-off | 0.04 dB                    |
 
 **The cut is geometry.** At 4.44 partials a symbol a partial straddles a
 symbol edge, and the matched filter cannot weigh its two halves apart; ideal
@@ -812,11 +818,11 @@ run at `K` = 8
 
 **The code path sums the partials coherently** over a one-period window and
 takes the powers of the sums. A data flip changes the sign of every partial after
-it, so a window across a flip cancels in part (§3.2); the look-back (§3.6) picks,
+it, so a window across a flip cancels in part ([§3.2](#32-per-epoch-despreading-cancels-itself-half-the-time)); the look-back ([§3.6](#36-the-look-back-window-finds-the-transition-free-epoch)) picks,
 each period, the one-period window with the most prompt power, the one with the
 least of a flip in it, and the discriminator runs on that window's sums. It needs
 no symbol timing, so it works from cold start: the bootstrap order is code
-(the DLL) → symbol timing → data. Given the symbol period, §3.7 lifts the same
+(the DLL) → symbol timing → data. Given the symbol period, [§3.7](#37-the-symbol-period-lifts-the-code-locks-coherent-dwell-to-symbol-scale) lifts the same
 search to the symbol scale.
 `K` sets two things: the output rate, `K` despread samples per period, and the
 look-back's grain, since a candidate window starts only on a partial boundary.
@@ -2858,7 +2864,7 @@ ______________________________________________________________________
     behind the numbers here, under the same section numbers, the pool's
     included.
 - [the certification record](https://github.com/doppler-dsp/doppler/blob/v0.92.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md)
-    — the receiver at the 3.069 Mcps point (§1), and only there; the
+    — what is asserted of the receiver, and where ([§1](#1-the-specification)); the
     [validation log](../dev/contributing/validation-log.md) holds the stages
     under it.
 - [`acq-surface.md`](acq-surface.md) — the acquisition engine

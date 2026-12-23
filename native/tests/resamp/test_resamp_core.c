@@ -1861,8 +1861,11 @@ decim_is_the_banks_sum (double rate, size_t np, size_t nt, const float *bank,
       uint32_t       rng = 3970u;
       for (size_t i = 0; i < L; i++)
         {
-          x[i]               = CMPLXF ((float)(2.0 * dp_uni (&rng) - 1.0),
-                                       (float)(2.0 * dp_uni (&rng) - 1.0));
+          /* Two statements: the order of two draws in one call's arguments is
+             the compiler's. */
+          const float re     = (float)(2.0 * dp_uni (&rng) - 1.0);
+          const float im     = (float)(2.0 * dp_uni (&rng) - 1.0);
+          x[i]               = CMPLXF (re, im);
           const uint64_t at  = (uint64_t)i * inc;
           const size_t   arm = (size_t)((at & 0xffffffffu) * np >> 32);
           const size_t   k0  = (size_t)(at >> 32);

@@ -80,7 +80,7 @@ listed the moment its folder exists. There is no list here to update.
 | [LockDet](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/detection/tests/validation/lockdet/results.md)                   | `detection`   | 22/22  | 6        | none                       |
 | [dp_dft_matrix](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/dft/tests/validation/dft_matrix/results.md)                | `dft`         | 15/15  | 5        | none                       |
 | [AsyncDsssPool](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/dsss/tests/validation/async_dsss_pool/results.md)          | `dsss`        | 21/21  | 10       | 5 — F2, F4, F5, F6, F7     |
-| [AsyncDsssReceiver](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md)  | `dsss`        | 4/4    | 6        | 3 — F2, F3, F4             |
+| [AsyncDsssReceiver](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md)  | `dsss`        | 6/6    | 6        | 3 — F2, F3, F4             |
 | [BurstDemod](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/dsss/tests/validation/burst_demod/results.md)                 | `dsss`        | 15/15  | 5        | none                       |
 | [BurstDespreader](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/dsss/tests/validation/burst_despreader/results.md)       | `dsss`        | 15/15  | 5        | none                       |
 | [DsssBurstReceiver](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/dsss/tests/validation/dsss_burst_receiver/results.md)  | `dsss`        | 27/27  | 10       | none                       |

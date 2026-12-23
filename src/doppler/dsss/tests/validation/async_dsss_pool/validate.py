@@ -76,8 +76,8 @@ RECORD = ("forced", "second", "alone")
 #: The machine the committed record (data/*.csv) was taken on. FORCED's
 #: scene is chaotic in floating point: an ulp-level difference grows into a
 #: different ending, so its per-draw outcomes are this machine's sample, not
-#: a property of the pool (doppler#3409: on x86_64 the same sweep flips 40 of
-#: 200 FORCED endings, and every limit holds on both).
+#: a property of the pool (doppler#3409: on x86_64 the same sweep flips some
+#: FORCED endings, and every limit holds on both).
 RECORD_BOX = (
     "aarch64 (Qualcomm, WSL2), GCC 15.2.0, Release, DOPPLER_NATIVE off"
 )
@@ -470,7 +470,7 @@ def section_forced(rows: Rows) -> None:
     R.md(
         f"**The record is one machine's sample**, taken on {RECORD_BOX}. "
         "FORCED's scene is chaotic in floating point: on x86_64 the same "
-        "sweep ends 40 of these 200 draws differently, while every limit in "
+        "sweep ends some of these 200 draws differently, while every limit in "
         "section 4 holds on both machines (#3409). So each count below is "
         "this machine's, and its interval, not its exact value, is what "
         "carries over. No limit reads a FORCED per-draw outcome."

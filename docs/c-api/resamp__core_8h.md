@@ -214,7 +214,7 @@ resamp_state_t * dp_resamp_create (
 
 
 
-The bank does not depend on the rate, so it is computed once, by the first call in the process, and every default resampler reads that one table. First calls made from several threads at once are safe: one builds it and the others wait for it to finish.
+The bank does not depend on the rate, so it is computed once, by the first call, and every default resampler reads that one table (one table in each program, shared library or Python extension module that links this object). First calls made from several threads at once are safe: one builds it and the others wait for it to finish.
 
 
 

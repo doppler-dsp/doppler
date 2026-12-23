@@ -1522,10 +1522,10 @@ set_rate_preserves_state (void)
                                    8);
     }
 
-  uint32_t phase = r->phase, cph = r->ctrl_phase, cdebt = r->ctrl_debt;
-  uint32_t cahead = r->ctrl_ahead, inc0 = r->phase_inc;
-  size_t   head = r->delay_head, ncopy = 2 * r->delay_cap;
-  float   *bank = r->bank;
+  uint32_t     phase = r->phase, cph = r->ctrl_phase, cdebt = r->ctrl_debt;
+  uint32_t     cahead = r->ctrl_ahead, inc0 = r->phase_inc;
+  size_t       head = r->delay_head, ncopy = 2 * r->delay_cap;
+  const float *bank = r->bank;
   float _Complex snap[128];
   if (ncopy > 128)
     ncopy = 128;

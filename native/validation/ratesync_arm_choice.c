@@ -885,8 +885,11 @@ run_plan (const plan_t *p)
   const double esn0  = pow (10.0, ESN0_DB / 10.0);
   const double sigma = AMP * sqrt (sps / (2.0 * esn0));
   const double s2    = (sigma / AMP) * (sigma / AMP);
-  if (isi_arms (&pl, r, 1.0, bm.rs->bank, NPHASE)
-      || isi_arms (&pl, r, s2, bm4.rs->bank, NPHASE))
+  /* isi_arms() overwrites the arms, so only in a bank the stage owns: the
+     built-in one is shared by every default resampler. */
+  if (!bm.rs->bank_own || !bm4.rs->bank_own
+      || isi_arms (&pl, r, 1.0, bm.rs->bank_own, NPHASE)
+      || isi_arms (&pl, r, s2, bm4.rs->bank_own, NPHASE))
     return 1;
   for (size_t a = 0; a < NPHASE; a++)
     {

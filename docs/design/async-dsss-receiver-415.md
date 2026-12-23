@@ -62,14 +62,11 @@ never acquired is R1's failure, not a bit error.
 
 ## 2. How it does it
 
-```text
-11 MSa/s -+-> resample -> SEARCH -- hit --> REFINE -- frequency, phase -->+
-          |                 ^                  |                          |
-          |                 +---- refused -----+                          v
-          +-------------------------------------------------------->  TRACK -> symbols
-                            ^                                             |
-                            +------ signal gone, if `reacquire` is on ----+
-```
+[![Block diagram of the receiver: search, refine, track, demodulate and lock](../assets/async_dsss_receiver_415_blocks.svg)](../assets/async_dsss_receiver_415_blocks.svg)
+
+*The whole receiver. Click it for full size. Solid lines carry samples,
+dashed lines carry control. Only one of search, refine and track runs at a
+time, and each reads the capture itself.*
 
 A receiver is built once, for its weakest signal, and is not re-sized when
 a stronger one arrives. All sizes below are derived at construction from the
@@ -92,8 +89,12 @@ Two facts of the signal shape everything:
 The search looks for the code at every phase and every frequency in
 ±1,500 Hz, over blocks of consecutive code periods.
 
-1. **Resample** to 2,048 samples a code period, a power of two, so that
-    every transform is fast. Only the search is resampled.
+1. **Resample** so that a code period at the nominal chip rate is exactly
+    2,048 samples, a power of two, so that every transform is fast. The
+    resampler does not follow Doppler: at ±1,500 Hz the code slides 0.1
+    chip, 0.2 of a sample, over a block (derived), and the hand-off allows
+    for it. Refining and tracking do not use this resampler: they read the
+    capture.
 1. **Correlate** each code period with the code, at all phases at once.
 1. **Add the periods coherently**, one transform across the block for each
     phase, which gives frequency.

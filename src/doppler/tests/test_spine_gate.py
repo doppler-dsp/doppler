@@ -1088,6 +1088,11 @@ def test_a_core_belongs_to_the_object_that_wraps_it(spine: ModuleType) -> None:
     wraps = spine.wrappers(REPO, objects)
     names = {*objects, "resamp", "hbdecim", "detection"}
     for path, obj in [
+        (
+            "src/doppler/resample/tests/validation/resamp/results.md",
+            "Resampler",
+        ),
+        ("native/validation/hbdecim_r2c_x.c", "HalfbandDecimatorR2C"),
         ("native/src/resamp/resamp_core.c", "Resampler"),
         ("native/src/hbdecim/hbdecim_core.c", "HalfbandDecimator"),
         ("native/src/hbdecim/hbdecim_r2c_core.c", "HalfbandDecimatorR2C"),
@@ -1101,6 +1106,86 @@ def test_a_core_belongs_to_the_object_that_wraps_it(spine: ModuleType) -> None:
     assert {"doppler_channel", "syncword"} <= set(objects)
     path = "native/src/detection/detection_core.c"
     assert spine.touched([path], objects, names, wraps) == set()
+
+
+def _wrapped(*evidence: str) -> Callable[[Path], None]:
+    """``widget`` as an adapter over a core, ``wcore``, that is no object.
+
+    The widget's own report and validator go; each path in ``evidence`` is
+    written under the core's name, and the log links the core's report.
+    """
+
+    def change(root: Path) -> None:
+        _w(root, HEADER, "typedef wcore_state_t dp_widget_state_t;\n")
+        _w(root, "native/inc/doppler/wcore/wcore_core.h", CONTRACT)
+        _w(root, CORE, KERNEL)
+        (root / REPORT).unlink()
+        (root / SWEEP).unlink()
+        _w(root, LOG, TREE[LOG].replace(REPORT, CORE_REPORT))
+        for rel in evidence:
+            _w(root, rel, "measured\n")
+
+    return change
+
+
+CORE = "native/src/wcore/wcore_core.c"
+CORE_SWEEP = "native/validation/wcore_sweep.c"
+CORE_REPORT = REPORT.replace("/widget/", "/wcore/")
+HELD = (
+    "widget explore/sweep: predates (#2)\n"
+    "widget certify/report: predates (#2)\n"
+)
+
+
+def _core(text: str, *also: str) -> Callable[[Path], None]:
+    """The core's source becomes ``text``; each file gains a line."""
+
+    def change(root: Path) -> None:
+        _w(root, SOURCE, TREE[SOURCE])
+        _w(root, CORE, text)
+        for rel in also:
+            _w(root, rel, "measured again\n")
+
+    return change
+
+
+def test_a_wrapped_cores_evidence_is_its_objects(branch: Branch) -> None:
+    """A report filed under the core's name answers for the object, and a
+    changed core asks for it (#3979)."""
+    before = _wrapped(CORE_REPORT, CORE_SWEEP)
+    r = _gate(branch(_core(FASTER), before=before))
+    assert r.rc == 1, r.out
+    assert _unchanged(r) == {"Explore", "Certify"}
+    assert CORE_REPORT in r.cells["Certify"]
+    assert CORE_SWEEP in r.cells["Explore"]
+    # Control: each file edited answers its own row.
+    for rel, left in [(CORE_REPORT, {"Explore"}), (CORE_SWEEP, {"Certify"})]:
+        one = _gate(branch(_core(FASTER, rel), before=before))
+        assert _unchanged(one) == left, one.err
+    both = _core(FASTER, CORE_REPORT, CORE_SWEEP)
+    ok = _gate(branch(both, before=before))
+    assert ok.rc == 0, ok.err
+    assert ok.states == ALL_PRESENT
+
+
+def test_a_held_gap_whose_evidence_exists_is_stale(branch: Branch) -> None:
+    """`Resampler certify/report` was held while `resamp` was certified."""
+
+    def held(*evidence: str) -> Callable[[Path], None]:
+        def change(root: Path) -> None:
+            _wrapped(*evidence)(root)
+            _w(root, RATCHET, HELD)
+
+        return change
+
+    r = _gate(branch(before=held(CORE_REPORT, CORE_SWEEP)))
+    assert r.rc == 1
+    assert "'widget certify/report' is stale" in r.err
+    assert "'widget explore/sweep' is stale" in r.err
+    # Control: with nothing under either name the same two lines hold.
+    ok = _gate(branch(before=held()))
+    assert ok.rc == 0, ok.err
+    assert "stale" not in ok.err
 
 
 def test_the_real_card_and_the_checkers_agree(spine: ModuleType) -> None:

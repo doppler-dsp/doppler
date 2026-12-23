@@ -143,7 +143,8 @@ safety, an order, a default; a signature or a constant too. The gate does not
 read English. :func:`claims` drops what structure alone can tell is none, and
 whatever is left of the header's change counts:
 
-- ``@code`` blocks, ``@see`` lines, issue links and URLs;
+- ``@code`` blocks, issue links, URLs, and an ``@see`` up to the next blank
+  line or command, so a promise written straight under one is not seen;
 - the comment of a field or a ``static`` function that starts "Internal", and
   the comments inside a struct whose own comment says all its fields are
   internal. The declaration still counts, and so does the comment of a public
@@ -156,6 +157,11 @@ example, a figure, a benchmark, a sweep) stays held. A change that promises
 nothing new says so::
 
     Spine-same: Certify <object>: no new claim, <why>
+
+The words "no new claim" open the reason, and the gate reads them: a line
+that names the command run for a code change says nothing about the header, so
+it does not answer (doppler#4004). Any one line that has them does, and a
+second line for the run may stand beside it.
 
 That one line answers the missing pages too. A page that exists and was left
 alone keeps its own line: whether it is still true is another question.
@@ -319,7 +325,8 @@ NEW_CLAIM = (
     "brings a C test seen to fail and a limit in the report's section 4 "
     "(docs/dev/contributing/validation.md), and has no Spine-same line; "
     "until that evidence is ready, leave the sentence out of the header. A "
-    "Spine-skip does not answer it"
+    "Spine-skip does not answer it, nor does a Spine-same whose reason does "
+    "not start with 'no new claim'"
 )
 #: What is shown when left alone, and does not fail.
 SHOWN = ("benchmark",)
@@ -333,6 +340,10 @@ INCLUDE_LINE_RE = re.compile(r"^\s*#\s*include\b.*$", re.M)
 COMMENT_MARK_RE = re.compile(r"/\*+!?|\*+/|//+|^\s*\*+(?=\s|$)", re.M)
 #: One comment, where :func:`_comments` has found that one starts.
 COMMENT_RE = re.compile(r"/\*.*?\*/|//[^\n]*", re.S)
+#: How the reason of a line that answers a possible new claim starts.
+NONE_NEW_RE = re.compile(r"no new claim", re.I)
+#: The backslash that carries a macro on to its next line.
+CONTINUED_RE = re.compile(r"\\(?=[ \t]*$)", re.M)
 #: What a comment holds that is no claim: an example, a cross-reference up
 #: to the next blank line or command, an issue, a URL.
 NO_CLAIM_RE = re.compile(
@@ -807,6 +818,9 @@ def claims(text: str) -> tuple[list[str], list[str]]:
     >>> claims("/** Internal: call it once. */ int f (void);")[1]
     ['Internal:', 'call', 'it', 'once']
     """
+    # In a macro each line ends in a backslash. It is layout: left in, a
+    # blank line is not blank and `static` is not the next word.
+    text = CONTINUED_RE.sub(" ", text)
     code = strip_comments(text)
     structs = _structs(text, code)
     out = []
@@ -1523,8 +1537,8 @@ def judge(
 
     A held gap in ``CLAIMED`` does not excuse a new claim: it fails too,
     unless a ``Spine-same`` says there is none (Certify's answers the pages
-    too). A ``Spine-skip`` does not
-    answer a row asked for a claim.
+    too). Where a claim is asked for, only a reason that starts with "no new
+    claim" says so; a ``Spine-skip`` does not answer.
 
     A row is then asked for what describes the change and was left alone
     (:func:`left_alone`): *unchanged*, and a failure unless it is ``SHOWN``,
@@ -1536,6 +1550,9 @@ def judge(
     for s in sames:
         if s.phase == "certify":
             same.setdefault((s.obj, "explore"), s)
+    none_new = {
+        (s.obj, s.phase): s for s in sames if NONE_NEW_RE.match(s.reason)
+    }
     errors: list[str] = []
     for s in sames:
         if s.phase not in CURRENT:
@@ -1620,7 +1637,7 @@ def judge(
                     and (p.slug, it.name) in CLAIMED
                 ):
                     # One answer for every row this rule asks: is it new?
-                    still = same.get((obj, p.slug)) or same.get(
+                    still = none_new.get((obj, p.slug)) or none_new.get(
                         (obj, "certify")
                     )
                     if still:
@@ -1637,7 +1654,9 @@ def judge(
                 cells.append(note if len(items) == 1 else f"{it.name}: {note}")
             for what, refused in left_alone(t, obj, p.slug):
                 said = same.get((obj, p.slug))
-                if p.slug != "certify" or obj not in t.claimed:
+                if p.slug == "certify" and obj in t.claimed:
+                    said = none_new.get((obj, p.slug))
+                else:
                     said = said or skip
                 if said and said.issue:
                     states.append(SKIPPED)

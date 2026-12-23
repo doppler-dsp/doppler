@@ -14,6 +14,8 @@ has failed for real:
   wheels -- that it exists to catch.
 - **The venv is the Python asked for**, so a leg cannot quietly test another
   Python's wheel.
+- **The wheel is for the architecture asked for** (#3820). An x64 Python runs
+  on an ARM64 Windows machine, and uv then installs the x64 wheel.
 
 The stub ``uv`` makes a venv whose ``python`` answers the script's three
 probes, and fails the first ``$FAIL_N`` real installs with ``$ERR``. Every
@@ -25,6 +27,8 @@ from __future__ import annotations
 import os
 import subprocess
 from typing import TYPE_CHECKING
+
+import pytest
 
 from doppler.tests._platform import skip_without_posix_shell
 from doppler.tests._repo import repo_root
@@ -48,7 +52,7 @@ if [ "$1" = -c ]; then
   case "$2" in
     *sys.version_info*) echo "$PY_VERSION" ;;
     *doppler.__version__*) echo "$DOPPLER_VERSION" ;;
-    *importlib.metadata*) echo "   wheel cp313-cp313-manylinux_2_28_x86_64" ;;
+    *importlib.metadata*) printf '%b' "$WHEEL_TAGS" ;;
   esac
   exit 0
 fi
@@ -85,6 +89,8 @@ def _smoke(
     py_version: str = "3.13",
     doppler_version: str = VERSION,
     err: str = NOT_YET,
+    arch: str = "",
+    tags: str = "   wheel cp313-cp313-manylinux_2_28_x86_64\\n",
 ):
     """Run the --pypi face for 3.13 against the stub; return it and the
     logged `uv pip install` calls."""
@@ -108,6 +114,8 @@ def _smoke(
         "DOPPLER_VERSION": doppler_version,
         "WHEEL_SMOKE_ATTEMPTS": str(attempts),
         "WHEEL_SMOKE_DELAY": "0",
+        "UV_PYTHON_ARCH": arch,
+        "WHEEL_TAGS": tags,
     }
     r = subprocess.run(
         ["bash", str(SCRIPT), "--pypi", VERSION, "--python", "3.13"],
@@ -168,3 +176,31 @@ def test_the_installed_version_must_be_the_release(tmp_path: Path) -> None:
     r, _ = _smoke(tmp_path, doppler_version="0.64.0")
     assert r.returncode == 1
     assert f"installed 0.64.0, expected {VERSION}" in r.stderr
+
+
+@pytest.mark.parametrize(
+    ("arch", "platform", "passes"),
+    [
+        ("aarch64", "win_arm64", True),
+        ("aarch64", "win_amd64", False),
+        ("x86_64", "win_amd64", True),
+        ("x86_64", "win_arm64", False),
+        ("arm64", "manylinux_2_28_aarch64", True),
+        ("arm64", "manylinux_2_28_x86_64", False),
+        ("amd64", "manylinux_2_28_x86_64", True),
+        ("amd64", "manylinux_2_28_aarch64", False),
+        ("x86_64", None, False),
+        ("", "win_amd64", True),
+    ],
+)
+def test_the_wheel_is_for_the_architecture_asked_for(
+    tmp_path: Path, arch: str, platform: str | None, passes: bool
+) -> None:
+    """Failing case: the ARM64 leg gets an x64 Python, and every check
+    passes on the x64 wheel. As Windows prints it, with a CR."""
+    line = f"   wheel cp313-cp313-{platform}\\r\\n" if platform else ""
+    r, _ = _smoke(tmp_path, arch=arch, tags=line)
+    assert (r.returncode == 0) is passes, r.stdout + r.stderr
+    assert (f"is not for {arch}, which was asked for" in r.stderr) is (
+        not passes
+    )

@@ -4,6 +4,11 @@
 #include "doppler/resample/resample_core.h"
 #include <math.h>
 #include <string.h>
+#if defined(__aarch64__)
+#include <arm_neon.h>
+#elif defined(__SSSE3__)
+#include <immintrin.h>
+#endif
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
@@ -51,7 +56,11 @@ resamp_log2_u (size_t v)
 #define RESAMP_DEF_PB 0.4
 #define RESAMP_DEF_SB 0.6
 
-static float     def_bank[RESAMP_DEF_LEN];
+/* Every bank has this many zeros after its last arm: decim_run_19() reads an
+   arm of 19 taps as five vectors of four, one float past its end. */
+#define RESAMP_BANK_SPARE 1u
+
+static float     def_bank[RESAMP_DEF_LEN + RESAMP_BANK_SPARE];
 static dp_once_t def_bank_once = DP_ONCE_INIT;
 
 /* Fill def_bank, [phase][tap], from its Kaiser prototype. Each prototype
@@ -249,12 +258,14 @@ dp_resamp_create_custom (size_t num_phases, size_t num_taps, const float *bank,
     return NULL;
 
   size_t len;
-  if (!dp_size_mul (num_phases, num_taps, &len))
+  if (!dp_size_mul (num_phases, num_taps, &len)
+      || len > SIZE_MAX - RESAMP_BANK_SPARE)
     return NULL;
-  float *b = dp_mallocn (len, sizeof (float));
+  float *b = dp_mallocn (len + RESAMP_BANK_SPARE, sizeof (float));
   if (!b)
     return NULL;
   memcpy (b, bank, len * sizeof (float));
+  b[len] = 0.0f;
   return resamp_create_from_bank (num_phases, num_taps, b, rate);
 }
 
@@ -692,6 +703,138 @@ decim_execute (resamp_state_t *s, const float _Complex *in, size_t num_in,
   return oi;
 }
 
+/* The built-in bank's 19 taps, four lanes at a time, with the running sums
+   held in registers. The integrate-and-dump sums and the delay line they
+   dump into are one set of sums here, stored highest register first, so an
+   arm is read in its own order and an output is a one-lane shift. The phase
+   word, and so which input lands in which output, is the scalar loop's. */
+#if defined(__aarch64__) || defined(__SSSE3__)
+#define DECIM_KERNEL_TAPS 19
+#if defined(__aarch64__)
+typedef float32x4_t decim_v4;
+#define DV_LOAD(p) vld1q_f32 (p)
+#define DV_STORE(p, v) vst1q_f32 (p, v)
+#define DV_SPLAT(x) vdupq_n_f32 (x)
+#define DV_MAC(a, b, c) vfmaq_f32 (a, b, c)
+#define DV_SHIFT(hi, lo) vextq_f32 (lo, hi, 3)
+#define DV_LANE2(v) vgetq_lane_f32 (v, 2)
+#define DV_SHIFT0(v) vextq_f32 (vdupq_n_f32 (0.0f), v, 3)
+#else
+typedef __m128 decim_v4;
+#define DV_LOAD(p) _mm_loadu_ps (p)
+#define DV_STORE(p, v) _mm_storeu_ps (p, v)
+#define DV_SPLAT(x) _mm_set1_ps (x)
+#if defined(__FMA__)
+#define DV_MAC(a, b, c) _mm_fmadd_ps (b, c, a)
+#else
+#define DV_MAC(a, b, c) _mm_add_ps (a, _mm_mul_ps (b, c))
+#endif
+#define DV_SHIFT(hi, lo)                                                      \
+  _mm_castsi128_ps (                                                          \
+      _mm_alignr_epi8 (_mm_castps_si128 (hi), _mm_castps_si128 (lo), 12))
+#define DV_LANE2(v) _mm_cvtss_f32 (_mm_movehl_ps (v, v))
+/* No zero register: x86-64-v2 has 16, and the loop needs the one it frees. */
+#define DV_SHIFT0(v)                                                          \
+  _mm_castsi128_ps (_mm_slli_si128 (_mm_castps_si128 (v), 4))
+#endif
+
+/* The loop alone, on plain arrays. Unpacking the state here as well makes gcc
+   keep two of the ten sums on the stack through the whole loop (gcc 15,
+   x86-64-v2), so the caller does that. */
+#if defined(_MSC_VER) && !defined(__clang__)
+__declspec (noinline)
+#else
+__attribute__ ((noinline))
+#endif
+static size_t
+decim_run_19 (resamp_state_t *s, float *re, float *im,
+              const float _Complex *in, size_t num_in, float _Complex *out,
+              size_t max_out)
+{
+  const float scale = (float)s->rate;
+  decim_v4    r0 = DV_LOAD (re), r1 = DV_LOAD (re + 4), r2 = DV_LOAD (re + 8),
+              r3 = DV_LOAD (re + 12), r4 = DV_LOAD (re + 16);
+  decim_v4    q0 = DV_LOAD (im), q1 = DV_LOAD (im + 4), q2 = DV_LOAD (im + 8),
+              q3 = DV_LOAD (im + 12), q4 = DV_LOAD (im + 16);
+  const uint32_t inc = s->phase_inc;
+  uint32_t       ph  = s->phase;
+  size_t         oi = 0, xi = 0;
+  for (; xi < num_in && oi < max_out; xi++)
+    {
+      const float   *h = get_branch (s, ph);
+      const decim_v4 a = DV_SPLAT (crealf (in[xi]) * scale);
+      const decim_v4 b = DV_SPLAT (cimagf (in[xi]) * scale);
+      decim_v4       c = DV_LOAD (h);
+      r0               = DV_MAC (r0, a, c);
+      q0               = DV_MAC (q0, b, c);
+      c                = DV_LOAD (h + 4);
+      r1               = DV_MAC (r1, a, c);
+      q1               = DV_MAC (q1, b, c);
+      c                = DV_LOAD (h + 8);
+      r2               = DV_MAC (r2, a, c);
+      q2               = DV_MAC (q2, b, c);
+      c                = DV_LOAD (h + 12);
+      r3               = DV_MAC (r3, a, c);
+      q3               = DV_MAC (q3, b, c);
+      c                = DV_LOAD (h + 16);
+      r4               = DV_MAC (r4, a, c);
+      q4               = DV_MAC (q4, b, c);
+
+      const uint32_t new_ph = ph + inc;
+      if (new_ph <= ph)
+        {
+          out[oi++] = CMPLXF (DV_LANE2 (r4), DV_LANE2 (q4));
+          r4        = DV_SHIFT (r4, r3);
+          r3        = DV_SHIFT (r3, r2);
+          r2        = DV_SHIFT (r2, r1);
+          r1        = DV_SHIFT (r1, r0);
+          r0        = DV_SHIFT0 (r0);
+          q4        = DV_SHIFT (q4, q3);
+          q3        = DV_SHIFT (q3, q2);
+          q2        = DV_SHIFT (q2, q1);
+          q1        = DV_SHIFT (q1, q0);
+          q0        = DV_SHIFT0 (q0);
+        }
+      ph = new_ph;
+    }
+  DV_STORE (re, r0);
+  DV_STORE (re + 4, r1);
+  DV_STORE (re + 8, r2);
+  DV_STORE (re + 12, r3);
+  DV_STORE (re + 16, r4);
+  DV_STORE (im, q0);
+  DV_STORE (im + 4, q1);
+  DV_STORE (im + 8, q2);
+  DV_STORE (im + 12, q3);
+  DV_STORE (im + 16, q4);
+  s->phase    = ph;
+  s->consumed = xi;
+  return oi;
+}
+
+static size_t
+decim_execute_19 (resamp_state_t *s, const float _Complex *in, size_t num_in,
+                  float _Complex *out, size_t max_out)
+{
+  enum
+  {
+    N = DECIM_KERNEL_TAPS
+  };
+  float re[20] = { 0 }, im[20] = { 0 };
+  for (size_t t = 0; t < N; t++)
+    {
+      float _Complex a = s->decim_iad[t] + (t + 1 < N ? s->decim_tfd[t] : 0);
+      re[N - 1 - t]    = crealf (a);
+      im[N - 1 - t]    = cimagf (a);
+    }
+  const size_t oi = decim_run_19 (s, re, im, in, num_in, out, max_out);
+  for (size_t t = 0; t < N; t++)
+    s->decim_iad[t] = CMPLXF (re[N - 1 - t], im[N - 1 - t]);
+  memset (s->decim_tfd, 0, (N - 1) * sizeof (float _Complex));
+  return oi;
+}
+#endif
+
 /* ------------------------------------------------------------------ */
 /* Public execute — dispatches on upsample flag                       */
 /* ------------------------------------------------------------------ */
@@ -702,6 +845,10 @@ dp_resamp_execute (resamp_state_t *s, const float _Complex *in, size_t num_in,
 {
   if (s->upsample)
     return interp_execute (s, in, num_in, out, max_out);
+#ifdef DECIM_KERNEL_TAPS
+  if (s->num_taps == DECIM_KERNEL_TAPS)
+    return decim_execute_19 (s, in, num_in, out, max_out);
+#endif
   return decim_execute (s, in, num_in, out, max_out);
 }
 

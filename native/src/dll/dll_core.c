@@ -494,25 +494,31 @@ free_segment_buffers (dp_dll_state_t *s)
   s->last_backward_p = s->last_e = s->last_l = NULL;
 }
 
-/* The replica's grid values as a table (dp_dll_state_t::rtab): entry i is
- * the sign of chip i / 2, and entry 2 sf repeats entry 0, which is the wrap
- * dll_replica_word() tests for. Built once, where the code and sf are set:
- * dp_dll_create() is the only writer of either that allocates (configure_
- * geometry() sets sf only from create and init, and init borrows the code
- * and builds nothing). */
+/* Chip sign at grid point i of the replica, i from -1 to 2 sf + 2: the grid
+ * is periodic, 2 sf points a period, two to a chip. */
+static float
+dll_grid_sign (const uint8_t *code, size_t sf, ptrdiff_t i)
+{
+  const ptrdiff_t g = (ptrdiff_t)(2u * sf);
+  return dll_chip_sign (code[(size_t)((i + g) % g) >> 1]);
+}
+
+/* The replica's grid values as a table (dp_dll_state_t::rtab): entry i + 1 is
+ * grid point i, for i from -1 to 2 sf + 2, so the taps read a point's
+ * neighbors, and four points at once, with no wrap test. Built once, where
+ * the code and sf are set: dp_dll_create() is the only writer of either that
+ * allocates (configure_geometry() sets sf only from create and init, and
+ * init borrows the code and builds nothing). */
 static float *
 build_rtab (const uint8_t *code, size_t sf)
 {
   size_t n;
-  float *t = dp_size_mul (sf, 2, &n) && dp_size_add (n, 1, &n)
+  float *t = dp_size_mul (sf, 2, &n) && dp_size_add (n, 4, &n)
                  ? dp_mallocn (n, sizeof *t)
                  : NULL;
   if (t)
-    {
-      for (size_t i = 0; i < 2 * sf; i++)
-        t[i] = dll_chip_sign (code[i >> 1]);
-      t[2 * sf] = t[0];
-    }
+    for (size_t e = 0; e < n; e++)
+      t[e] = dll_grid_sign (code, sf, (ptrdiff_t)e - 1);
   return t;
 }
 
@@ -975,28 +981,132 @@ dp_dll_steps_max_out (dp_dll_state_t *state, size_t x_len)
  * cached correlator/code-phase hot state; measured ~20% slower detached
  * on the symsync loops). Same mechanism as symsync_step_ted's literal
  * TED. */
-/* ── The block correlate ─────────────────────────────────────────────────
- * Most samples close nothing: no partial ends on them and the code does not
- * wrap. For a run of those, dll_lock_accumulate() and dll_accumulate() come
- * down to four taps and a phase add, and dll_block() does exactly that on
- * local copies of the phase word and the four sums, written back once.
+/* ── The correlate ───────────────────────────────────────────────────────
+ * dll_taps() is the one correlate dp_dll_steps() has: early, prompt, late
+ * and noise tap over k samples whose code phase advances by the NCO's
+ * increment. Most samples close nothing (no partial ends on them and the
+ * code does not wrap), and a run of those is one call (dll_block()); a
+ * sample that does close something is a call of one (dll_step_one()). One
+ * kernel and one running sum per tap, added to in stream order, so where a
+ * stream is split changes no bit of the output.
  *
- * Why it pays: the per-sample helpers update s->acc_* and the NCO phase
- * through the state pointer, and the code is a uint8_t table, which C lets
- * alias anything -- so the compiler stored and reloaded every sum and the
- * phase on every sample. Locals cannot alias the code. The operations and
- * their order are the per-sample path's, so the result is the same bits,
- * and every sample that does close something still takes that path. */
+ * The four taps are the four lanes of one vector: each reads the two grid
+ * points around its phase and interpolates, and the vector is multiplied by
+ * the sample's real part and by its imaginary part. The phase words are the
+ * ones dll_accumulate() and dll_lock_accumulate() use, all integer. */
 
-/* dll_replica_word() from dp_dll_state_t::rtab: the same two grid values and
-   the same interpolation, without the wrap test or the chip-to-sign step. */
-static JM_FORCEINLINE float
-dll_replica_tab (const float *t, uint32_t grid_n, uint32_t w)
+/* Four floats, one a tap: late, prompt, early, noise. */
+typedef float dll_lanes_t __attribute__ ((vector_size (16)));
+
+/* Whether the early and late taps sit one grid step (half a chip) either
+ * side of the prompt: the spacing's phase word is the one half a chip has,
+ * 2^32 / (2 sf) truncated. Read from the word the taps use, on every call,
+ * so there is no choice to store, restore or let go stale. */
+static JM_FORCEINLINE int
+dll_half_chip (const dp_dll_state_t *s)
 {
-  uint32_t     frac;
-  const size_t i  = nco_word_to_grid (w, grid_n, &frac);
-  const float  mu = nco_frac_to_weight (frac);
-  return t[i] + mu * (t[i + 1] - t[i]);
+  const uint64_t grid_n = 2u * (uint64_t)s->sf;
+  const uint64_t span   = (uint64_t)s->tap_spacing * grid_n;
+  const uint64_t one    = (uint64_t)1 << 32;
+  return span <= one && one - span < grid_n;
+}
+
+/* The kernel. `t` (the table or NULL) and `half_chip` are literals at each
+ * call in dll_taps(), so each form is compiled without the others' tests.
+ *
+ * half_chip: early and late are the prompt's neighbors on the grid, at the
+ * prompt's own interpolation weight, so three taps are one read of the
+ * table. The spacing word is truncated, so this places them up to one phase
+ * word (2 sf / 2^32 of a grid step) from where the word would: at most
+ * sf / 2^30 in the replica, 1e-6 at 1,023 chips. */
+static JM_FORCEINLINE void
+dll_taps_run (dp_dll_state_t *s, const float _Complex *x, size_t k,
+              const float *t, int half_chip)
+{
+  const uint32_t grid_n = (uint32_t)(2u * s->sf);
+  const uint32_t inc = s->code_nco.phase_inc, sp = s->tap_spacing;
+  const uint32_t off = s->tap_off;
+  uint32_t       w   = dll_tap_base (s);
+  dll_lanes_t re = { crealf (s->acc_l), crealf (s->acc_p), crealf (s->acc_e),
+                     crealf (s->acc_o) };
+  dll_lanes_t im = { cimagf (s->acc_l), cimagf (s->acc_p), cimagf (s->acc_e),
+                     cimagf (s->acc_o) };
+#define DLL_GRID(i)                                                           \
+  (t ? t[(i) + 1] : dll_grid_sign (s->code, s->sf, (ptrdiff_t)(i)))
+  for (size_t j = 0; j < k; j++, w += inc)
+    {
+      dll_lanes_t     v0, v1, mu;
+      uint32_t        fp, fo;
+      const ptrdiff_t p  = nco_word_to_grid (w, grid_n, &fp);
+      const ptrdiff_t o  = nco_word_to_grid (w + off, grid_n, &fo);
+      const float     mp = nco_frac_to_weight (fp);
+      const float     mo = nco_frac_to_weight (fo);
+      if (half_chip)
+        {
+          if (t)
+            {
+              memcpy (&v0, t + p, sizeof v0); /* points p-1, p, p+1 */
+              memcpy (&v1, t + p + 1, sizeof v1);
+              v0[3] = t[o + 1];
+              v1[3] = t[o + 2];
+            }
+          else
+            {
+              v0 = (dll_lanes_t){ DLL_GRID (p - 1), DLL_GRID (p),
+                                  DLL_GRID (p + 1), DLL_GRID (o) };
+              v1 = (dll_lanes_t){ DLL_GRID (p), DLL_GRID (p + 1),
+                                  DLL_GRID (p + 2), DLL_GRID (o + 1) };
+            }
+          mu = (dll_lanes_t){ mp, mp, mp, mo };
+        }
+      else
+        {
+          uint32_t        fl, fe;
+          const ptrdiff_t l = nco_word_to_grid (w - sp, grid_n, &fl);
+          const ptrdiff_t e = nco_word_to_grid (w + sp, grid_n, &fe);
+          v0 = (dll_lanes_t){ DLL_GRID (l), DLL_GRID (p), DLL_GRID (e),
+                              DLL_GRID (o) };
+          v1 = (dll_lanes_t){ DLL_GRID (l + 1), DLL_GRID (p + 1),
+                              DLL_GRID (e + 1), DLL_GRID (o + 1) };
+          mu = (dll_lanes_t){ nco_frac_to_weight (fl), mp,
+                              nco_frac_to_weight (fe), mo };
+        }
+      const dll_lanes_t r = v0 + mu * (v1 - v0);
+      re += r * crealf (x[j]);
+      im += r * cimagf (x[j]);
+    }
+#undef DLL_GRID
+  s->acc_l = CMPLXF (re[0], im[0]);
+  s->acc_p = CMPLXF (re[1], im[1]);
+  s->acc_e = CMPLXF (re[2], im[2]);
+  s->acc_o = CMPLXF (re[3], im[3]);
+}
+
+/* Correlate k samples from the NCO's phase; the caller advances it. */
+static JM_HOT void
+dll_taps (dp_dll_state_t *s, const float _Complex *x, size_t k)
+{
+  const int half_chip = dll_half_chip (s);
+  if (s->rtab && half_chip)
+    dll_taps_run (s, x, k, s->rtab, 1);
+  else if (s->rtab)
+    dll_taps_run (s, x, k, s->rtab, 0);
+  else if (half_chip)
+    dll_taps_run (s, x, k, NULL, 1);
+  else
+    dll_taps_run (s, x, k, NULL, 0);
+}
+
+/* One sample that may close something: correlate it, advance the code phase,
+   and return 1 if the code wrapped (dll_accumulate()'s return). */
+static JM_FORCEINLINE int
+dll_step_one (dp_dll_state_t *s, float _Complex d)
+{
+  uint8_t carry;
+  dll_taps (s, &d, 1);
+  (void)nco_step_u32_ovf (&s->code_nco, &carry);
+  s->chip_pos = nco_word_to_norm (s->code_nco.phase) * (double)s->sf;
+  return carry;
 }
 
 /* How many of the next `left` samples close nothing: each one's post-advance
@@ -1004,8 +1114,8 @@ dll_replica_tab (const float *t, uint32_t grid_n, uint32_t w)
    partial, four words under the word that partial closes at (the margin
    keeps dll_steps_impl's double compare, chip_pos against the partial's
    chip, false for every sample taken). Nothing while a put is pending
-   either way (wrap_await, wrap_pending): those samples take the per-sample
-   path's own handling. */
+   either way (wrap_await, wrap_pending): dll_steps_impl handles those one
+   sample at a time. */
 static JM_FORCEINLINE size_t
 dll_block_len (const dp_dll_state_t *s, size_t left)
 {
@@ -1028,53 +1138,19 @@ dll_block_len (const dp_dll_state_t *s, size_t left)
   return k < left ? (size_t)k : left;
 }
 
-/* The taps of dll_lock_accumulate() then dll_accumulate(), in that order,
-   for `k` samples; `t` is the table or NULL. Inlined at each of
-   dll_block()'s two calls, so each gets its own constant. */
-static JM_FORCEINLINE void
-dll_block_run (dp_dll_state_t *s, const float _Complex *x, size_t k,
-               const float *t)
-{
-  const uint32_t grid_n = (uint32_t)(2u * s->sf);
-  const uint32_t inc = s->code_nco.phase_inc, half = inc >> 1;
-  const uint32_t org = s->tap_grid, sp = s->tap_spacing, off = s->tap_off;
-  uint32_t       ph = s->code_nco.phase;
-  float _Complex ap = s->acc_p, ae = s->acc_e, al = s->acc_l, ao = s->acc_o;
-#define DLL_REP(w)                                                            \
-  (t ? dll_replica_tab (t, grid_n, (w)) : dll_replica_word (s, (w)))
-  for (size_t j = 0; j < k; j++)
-    {
-      const float _Complex d = x[j];
-      const uint32_t p       = ph + half - org; /* dll_tap_base() */
-      ao += d * DLL_REP (p + off);
-      ap += d * DLL_REP (p);
-      ae += d * DLL_REP (p + sp);
-      al += d * DLL_REP (p - sp);
-      ph += inc;
-    }
-#undef DLL_REP
-  s->acc_p          = ap;
-  s->acc_e          = ae;
-  s->acc_l          = al;
-  s->acc_o          = ao;
-  s->code_nco.phase = ph;
-  /* dll_accumulate()'s chip_pos, from the last sample's post-advance
-     phase: the only one anything reads. */
-  s->chip_pos = nco_word_to_norm (ph) * (double)s->sf;
-}
-
 /* Take a block at x[*n] if there is one of two samples or more; advance *n
-   to its last sample and return 1, or return 0 for the per-sample path. */
+   to its last sample and return 1, or return 0 for dll_step_one(). */
 static JM_FORCEINLINE int
 dll_block (dp_dll_state_t *s, const float _Complex *x, size_t x_len, size_t *n)
 {
   const size_t k = dll_block_len (s, x_len - *n);
   if (k < 2)
     return 0;
-  if (s->rtab)
-    dll_block_run (s, x + *n, k, s->rtab);
-  else
-    dll_block_run (s, x + *n, k, NULL);
+  dll_taps (s, x + *n, k);
+  s->code_nco.phase += (uint32_t)k * s->code_nco.phase_inc;
+  /* From the last sample's post-advance phase: the only one anything
+     reads. */
+  s->chip_pos = nco_word_to_norm (s->code_nco.phase) * (double)s->sf;
   *n += k - 1;
   return 1;
 }
@@ -1129,10 +1205,7 @@ dll_steps_impl (dp_dll_state_t *state, const float _Complex *x, size_t x_len,
         {
           if (dll_block (state, x, x_len, &n))
             continue;
-          /* Off-peak (noise) tap on the same pre-advance phase as the
-             prompt; accumulates over the same epoch. */
-          dll_lock_accumulate (state, x[n]);
-          int wrapped = dll_accumulate (state, x[n]);
+          int wrapped = dll_step_one (state, x[n]);
           if (state->wrap_await)
             {
               /* A put moved the phase back across the wrap: until the NCO
@@ -1208,8 +1281,7 @@ dll_steps_impl (dp_dll_state_t *state, const float _Complex *x, size_t x_len,
     {
       if (dll_block (state, x, x_len, &n))
         continue;
-      dll_lock_accumulate (state, x[n]);
-      int wrapped = dll_accumulate (state, x[n]);
+      int wrapped = dll_step_one (state, x[n]);
       if (state->wrap_await)
         {
           /* Back across the wrap (see the segments == 1 path): nothing is

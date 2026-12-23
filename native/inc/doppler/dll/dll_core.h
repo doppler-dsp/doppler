@@ -337,16 +337,14 @@ typedef struct {
     float _Complex *aid_ring_l; /**< last `aid_ring` late partials.          */
     double        *aid_power;  /**< per-hypothesis window-power EMA (Q).    */
     int owns_code;           /**< 1 if dp_dll_destroy() frees `code`.         */
-    /** The replica's +-1 values on its half-chip grid, 2 sf + 1 floats:
-        entry i is the sign of chip i / 2 and entry 2 sf repeats entry 0, so
-        a tap
-        reads its two grid points without the wrap test or the chip-to-sign
-        step dll_replica_word() takes. Owned: dp_dll_create() builds it from
-        the code when it can (a failed allocation leaves NULL), and
-        dp_dll_destroy() frees it. NULL means none: dp_dll_init() allocates
-        nothing, and its taps go through dll_replica_word(), to the same
-        values. Derived from `code`, so zeroed in blobs and kept across
-        set_state like it. */
+    /** The replica's +-1 values on its half-chip grid, laid out for the
+        correlate (dll_core.c), so a tap reads its grid points without the
+        wrap test or the chip-to-sign step dll_replica_word() takes. Owned:
+        dp_dll_create() builds it from the code when it can (a failed
+        allocation leaves NULL), and dp_dll_destroy() frees it. NULL means
+        none: dp_dll_init() allocates nothing, and dp_dll_steps() reads the
+        code instead, to the same values. Derived from `code`, so zeroed in
+        blobs and kept across set_state like it. */
     float *rtab;
     dll_tlm_t tlm;           /**< live telemetry attachment; zeroed in blobs */
 } dp_dll_state_t;

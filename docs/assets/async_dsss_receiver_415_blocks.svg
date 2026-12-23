@@ -4,7 +4,7 @@
 <defs><marker id="k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#444444"/></marker><marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#257de0"/></marker></defs>
 <rect width="1180" height="1400" fill="#ffffff"/>
 <text x="20" y="26" font-size="18" font-weight="700" fill="#191919" text-anchor="start">AsyncDsssReceiver at CCSDS 415.1-B-1</text>
-<text x="20" y="46" font-size="13.5" font-weight="400" fill="#666666" text-anchor="start">Where a size differs with the carrier it is given at 2.2 / 2.8 GHz.</text>
+<text x="20" y="46" font-size="13.5" font-weight="400" fill="#666666" text-anchor="start">Sizes are at 2.2 / 2.8 GHz. The capture rate is an example: it has no simple ratio to the chip rate.</text>
 <polyline points="800,22 850,22" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
 <text x="860" y="27" font-size="13" font-weight="400" fill="#191919" text-anchor="start">samples</text>
 <polyline points="940,22 990,22" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
@@ -110,7 +110,7 @@
 <text x="640" y="229" font-size="12.5" font-weight="400" fill="#1d5fae" text-anchor="middle">neither passes: hit refused, search again (#3791)</text>
 <rect x="80" y="556" width="1080" height="338" rx="8" fill="#f5f6f8" stroke="#d5d8dd"/>
 <text x="118" y="579" font-size="16" font-weight="700" fill="#191919" text-anchor="start">TRACK 1: remove carrier and code</text>
-<text x="432" y="579" font-size="13.5" font-weight="400" fill="#666666" text-anchor="start">in blocks of 3,500 / 2,750 samples</text>
+<text x="432" y="579" font-size="13.5" font-weight="400" fill="#666666" text-anchor="start">in blocks of 3,500 / 2,750 samples; a code period is 3,500.64 / 2,750.50</text>
 <circle cx="140" cy="642" r="15" fill="#fff" stroke="#444444" stroke-width="1.3"/>
 <text x="140" y="648" font-size="19" font-weight="500" fill="#191919" text-anchor="middle">×</text>
 <polyline points="40,642 125,642" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>

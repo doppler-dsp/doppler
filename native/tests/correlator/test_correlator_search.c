@@ -2067,12 +2067,14 @@ eq_score (dp_correlator_state_t *st, const float _Complex *x, eq_score_t *sc,
 /* Run the engine's map in one schedule (correlator_map.h), or by its rule
    (-1), and give it the scratch that schedule needs: the test runs every
    scene in both, which compute one function (docs/design/acq-surface.md
-   §18.1). */
+   §18.1). Its gate on waking the workers is opened too: these scenes are
+   far under it, and a thread count that never fans tests nothing. */
 static void
 eq_force (dp_correlator_state_t *a, int schedule)
 {
   const size_t W = a->search->window_bins > 1 ? a->search->window_bins : 1;
   dp__dd_map_force (a->dd_map, schedule);
+  dp__dd_map_fan (a->dd_map, 0.0);
   const size_t wl = dp__dd_map_work_len (a->dd_map, W, eq_rate_count (a));
   free (a->search->map_work);
   a->search->map_work = malloc ((wl ? wl : 1) * sizeof *a->search->map_work);
@@ -3312,24 +3314,22 @@ _acq_set_state_carrier_check (void)
   return 0;
 }
 
-/* A serial engine transforms each epoch of a block at the push that
- * completes it; one with workers does the whole block at its end. The two
- * must decide the same surface and the same hits, bit for bit, and the
- * second is the control: its work all lands on the last push.
+/* An engine transforms each epoch of a block at the push that completes it,
+ * at every thread count. The control is an engine given each block in ONE
+ * push, which has nothing to do early, and the two must decide the same
+ * surface and the same hits, bit for bit.
  *
  * The work is COUNTED, not timed: epoch transforms (each forward FFT, and
  * each tile's inverse in the rows-first order) a push, at every epoch of
- * two blocks, so the first, the middle and the last are all in it.
- *
- *   serial     every push of one epoch does one epoch's transforms, the
- *              push that ends the block included
- *   2 workers  none until the last epoch, then D epochs' worth
+ * two blocks, so the first, the middle and the last are all in it. Every
+ * push of one epoch does one epoch's transforms, the push that ends the
+ * block included.
  *
  * Then what sets the work done early to nothing, each mid-block and each
  * held to the same bits: a restore into a fresh engine, whose next push
  * does the restored epochs again; a change of carrier, which ramps the
  * whole block, the epochs already transformed included; a reset; and
- * workers asked for halfway.
+ * another thread count halfway.
  *
  * Kinds: a narrow continuous block, held in the ring; a tiled one, held in
  * blk_raw; a burst engine's searched over three Doppler rates. Each in both
@@ -3363,10 +3363,11 @@ _search_epochs_early_check (void)
   float _Complex tmpl[64];
   ci_acq_template (&rng, tmpl);
   for (int kind = 0; kind < EARLY_KINDS; kind++)
-    for (int sched = 0; sched < 2; sched++)
+    for (int run = 0; run < 4; run++)
       {
-        dp_correlator_state_t *a = early_create (kind, sched, 1, tmpl);
-        dp_correlator_state_t *w = early_create (kind, sched, 2, tmpl);
+        const int              sched = run & 1, nt = 1 + (run >> 1);
+        dp_correlator_state_t *a = early_create (kind, sched, nt, tmpl);
+        dp_correlator_state_t *w = early_create (kind, sched, 3 - nt, tmpl);
         const size_t D = a->search->coherent_bins, N = a->search->code_bins;
         const size_t W = a->search->window_bins;
         DP_REQUIRE (D >= 4 && w->search->coherent_bins == D);
@@ -3392,24 +3393,25 @@ _search_epochs_early_check (void)
         for (size_t e = 0; e < 2 * D; e++)
           {
             const size_t a0 = dp__dd_map_epoch_ffts (a->dd_map);
-            const size_t w0 = dp__dd_map_epoch_ffts (w->dd_map);
             const size_t na = dp_correlator_push (a, x + e * N, N, ha, 64);
-            const size_t nw = dp_correlator_push (w, x + e * N, N, hw, 64);
             wrong += dp__dd_map_epoch_ffts (a->dd_map) - a0 != each;
-            wrong += dp__dd_map_epoch_ffts (w->dd_map) - w0
-                     != ((e + 1) % D ? 0 : D * each);
-            wrong += na != nw || !acq_results_equal (ha, hw, na);
             hits += na;
             if ((e + 1) % D)
-              continue;
+              {
+                wrong += na != 0;
+                continue;
+              }
+            const size_t nw
+                = dp_correlator_push (w, x + (e + 1 - D) * N, D * N, hw, 64);
+            wrong += na != nw || !acq_results_equal (ha, hw, na);
             DP_CHECK (dp_correlator_surface_complex (a, sa, n_surf) == n_surf);
             DP_CHECK (dp_correlator_surface_complex (w, sw, n_surf) == n_surf);
             DP_CHECK_MSG (memcmp (sa, sw, n_surf * sizeof *sa) == 0,
                           "the surface does not depend on when its epochs "
                           "were transformed");
           }
-        DP_CHECK_MSG (wrong == 0, "one epoch's transforms a push, serial; "
-                                  "the block's at its end, with workers");
+        DP_CHECK_MSG (wrong == 0, "one epoch's transforms a push, and the "
+                                  "hits of a block given whole");
         DP_CHECK_MSG (hits >= 2, "and the emitter is found in both blocks");
 
         /* Mid-block: `half` epochs and 3 samples in, one of five things,
@@ -3417,10 +3419,9 @@ _search_epochs_early_check (void)
         const size_t half = D / 2, cut = half * N + 3;
         for (int what = 0; what < 5; what++)
           {
-            dp_correlator_state_t *b = early_create (kind, sched, 1, tmpl);
+            dp_correlator_state_t *b = early_create (kind, sched, nt, tmpl);
             dp_correlator_reset (w);
             DP_CHECK (dp_correlator_push (b, x, cut, ha, 64) == 0);
-            DP_CHECK (dp_correlator_push (w, x, cut, hw, 64) == 0);
             DP_CHECK (b->search->map_epochs == half);
             size_t from = cut, redo = half;
             if (what == 0) /* nothing: the control on `redo` */
@@ -3429,11 +3430,10 @@ _search_epochs_early_check (void)
               {
                 dp_correlator_get_state (b, blob);
                 dp_correlator_destroy (b);
-                b = early_create (kind, sched, 1, tmpl);
+                b = early_create (kind, sched, nt, tmpl);
                 /* mid-block of another stream, whose epochs must not
                    pass for the restored ones */
                 (void)dp_correlator_push (b, x + 5, cut + N, ha, 64);
-                /* the thread request is in the blob: serial, as here */
                 DP_CHECK (dp_correlator_set_state (b, blob) == DP_OK);
               }
             else if (what == 2)
@@ -3454,13 +3454,12 @@ _search_epochs_early_check (void)
             else if (what == 3)
               {
                 dp_correlator_reset (b);
-                dp_correlator_reset (w);
                 from = 7; /* another block than the one begun */
                 redo = 0;
               }
             else
               {
-                DP_CHECK (dp_correlator_set_threads (b, 2) == DP_OK);
+                DP_CHECK (dp_correlator_set_threads (b, 3 - nt) == DP_OK);
                 redo = 0;
               }
             const size_t f0  = dp__dd_map_epoch_ffts (b->dd_map);
@@ -3468,7 +3467,7 @@ _search_epochs_early_check (void)
             const size_t nb
                 = dp_correlator_push (b, x + from, end - from, ha, 64);
             const size_t nw
-                = dp_correlator_push (w, x + from, end - from, hw, 64);
+                = dp_correlator_push (w, x + (end - D * N), D * N, hw, 64);
             DP_CHECK (dp__dd_map_epoch_ffts (b->dd_map) - f0
                       == (what == 3 ? D : D - half + redo) * each);
             DP_CHECK (nb == nw && acq_results_equal (ha, hw, nb));
@@ -3488,6 +3487,313 @@ _search_epochs_early_check (void)
         free (x), free (sa), free (sw), free (blob);
         dp_correlator_destroy (a), dp_correlator_destroy (w);
       }
+  return 0;
+}
+
+/* How long the complex surface is readable: from the push that decides a
+ * dwell to the one that decides the next, whatever is gathered or asked for
+ * in between. It is read here after every epoch of the next block, after a
+ * change of carrier (which rebuilds the map the surface was made on) and
+ * after a change of threads, and it is the first dwell's to the bit each
+ * time. The next decided dwell replaces it. A reset and a restore forget
+ * it: the engine has then decided nothing, and it reads 0.
+ *
+ * The control is the second dwell, on other samples: its surface differs,
+ * so an engine that served whatever block it holds would be red. Kinds and
+ * schedules are early_create()'s, serial and with two workers. */
+static int
+_surface_complex_lifetime_check (void)
+{
+  uint32_t rng = 0x5C39u;
+  float _Complex tmpl[64];
+  ci_acq_template (&rng, tmpl);
+  for (int kind = 0; kind < EARLY_KINDS; kind++)
+    for (int sched = 0; sched < 2; sched++)
+      for (int threads = 1; threads < 3; threads++)
+        {
+          dp_correlator_state_t *a = early_create (kind, sched, threads, tmpl);
+          const size_t D = a->search->coherent_bins, N = a->search->code_bins;
+          const size_t n_surf = a->search->n_surf, len = 2 * D * N;
+          const size_t bytes = n_surf * sizeof (float _Complex);
+          float _Complex *x  = eq_signal (CODE31, 31, 4.0, len, 0.0, 0.0,
+                                          a->search->fs, 0.0, 0.3, &rng);
+          float _Complex *s1 = malloc (bytes), *s = malloc (bytes);
+          DP_REQUIRE (x && s1 && s);
+          dp_correlator_hit_t h[64];
+
+          DP_CHECK_MSG (dp_correlator_surface_complex (a, s, n_surf) == 0,
+                        "no dwell decided: no surface");
+          (void)dp_correlator_push (a, x, D * N, h, 64);
+          DP_REQUIRE (a->search->dwells == 1);
+          DP_CHECK (dp_correlator_surface_complex (a, s1, n_surf) == n_surf);
+
+          size_t moved = 0;
+          for (size_t e = 0; e + 1 < D; e++)
+            {
+              (void)dp_correlator_push (a, x + (D + e) * N, N, h, 64);
+              moved += dp_correlator_surface_complex (a, s, n_surf) != n_surf
+                       || memcmp (s, s1, bytes) != 0;
+              if (e != D / 2)
+                continue;
+              if (kind != 2) /* a carrier is a continuous search's */
+                {
+                  DP_CHECK (dp_correlator_set_carrier_freq_hz (a, 1.0e7)
+                            == DP_OK);
+                  eq_force (a, sched);
+                  moved
+                      += dp_correlator_surface_complex (a, s, n_surf) != n_surf
+                         || memcmp (s, s1, bytes) != 0;
+                }
+              DP_CHECK (dp_correlator_set_threads (a, 3 - threads) == DP_OK);
+              moved += dp_correlator_surface_complex (a, s, n_surf) != n_surf
+                       || memcmp (s, s1, bytes) != 0;
+            }
+          DP_CHECK_MSG (moved == 0, "the last decided surface is kept, to the "
+                                    "bit, until the next dwell is decided");
+
+          const size_t sz   = dp_correlator_state_bytes (a);
+          void        *blob = malloc (sz);
+          DP_REQUIRE (blob);
+          dp_correlator_get_state (a, blob);
+          DP_REQUIRE (a->search->dwells == 1);
+          (void)dp_correlator_push (a, x + (2 * D - 1) * N, N, h, 64);
+          DP_REQUIRE (a->search->dwells == 2);
+          DP_CHECK (dp_correlator_surface_complex (a, s, n_surf) == n_surf);
+          DP_CHECK_MSG (memcmp (s, s1, bytes) != 0,
+                        "the next decided dwell replaces it");
+
+          DP_CHECK (dp_correlator_set_state (a, blob) == DP_OK);
+          DP_CHECK_MSG (dp_correlator_surface_complex (a, s, n_surf) == 0,
+                        "a restore has decided nothing");
+          (void)dp_correlator_push (a, x + (2 * D - 1) * N, N, h, 64);
+          DP_CHECK (dp_correlator_surface_complex (a, s, n_surf) == n_surf);
+          dp_correlator_reset (a);
+          DP_CHECK_MSG (dp_correlator_surface_complex (a, s, n_surf) == 0,
+                        "a reset has decided nothing");
+
+          free (blob), free (x), free (s1), free (s);
+          dp_correlator_destroy (a);
+        }
+  return 0;
+}
+
+static void
+idle_task (size_t t, void *ctx)
+{
+  (void)t, (void)ctx;
+}
+
+/* When a push wakes the workers: for the work it brings, never for its
+ * being a push. Counted in runs of the pool (dp_pool_t's gen).
+ *
+ *   as built    an epoch a push wakes nobody until the block's last
+ *   at a gate   put at five epochs' work, a push of four epochs wakes
+ *               nobody and one of five wakes them once
+ *   open, shut  the push that ends a block wakes them twice more with the
+ *               gate open (its epochs, its strips) than with it shut
+ *   tiled       a search of several tiles handed a whole block fans its
+ *               epochs with the gate shut: it wakes them as often as with it
+ *               open. Sabotage: every block's epochs gated -> one fewer, red
+ */
+static int
+_search_fan_gate_check (void)
+{
+  enum
+  {
+    SF = 512
+  };
+  uint8_t  code[SF];
+  uint32_t rng = 0xFA2u;
+  for (size_t k = 0; k < SF; k++)
+    code[k] = crealf (dp_cgauss (&rng)) > 0.0f ? 1 : 0;
+  dp_correlator_state_t *a = dp_xnn (dp_correlator_create_continuous (
+      code, SF, 6.0e6, 3.0e6, 0.0, 40.0, 0.0, 1e-3, 0.9, 0, 200, 0.0));
+  DP_CHECK (dp_correlator_set_threads (a, 3) == DP_OK);
+  const size_t D = a->search->coherent_bins, N = a->search->code_bins;
+  DP_REQUIRE (D > 12 && a->search->map_last != NULL);
+  float _Complex *x = malloc (D * N * sizeof *x);
+  DP_REQUIRE (x);
+  for (size_t k = 0; k < D * N; k++)
+    x[k] = dp_cgauss (&rng);
+  dp_correlator_hit_t h[16];
+  (void)dp_correlator_push (a, x, D * N, h, 16); /* the pool is up */
+  DP_REQUIRE (a->pool && dp_pool_threads (a->pool) == 3);
+
+  unsigned long g = a->pool->gen;
+  for (size_t e = 0; e + 1 < D; e++)
+    (void)dp_correlator_push (a, x + e * N, N, h, 16);
+  DP_CHECK_MSG (a->pool->gen == g, "an epoch a push wakes nobody");
+  DP_CHECK (a->search->map_epochs == D - 1);
+
+  const double each
+      = (double)N * log2 ((double)N)
+        + (double)a->search->lag_bins * log2 ((double)a->search->lag_bins);
+  dp_correlator_reset (a);
+  dp__dd_map_fan (a->dd_map, 4.5 * each);
+  g = a->pool->gen;
+  (void)dp_correlator_push (a, x, 4 * N, h, 16);
+  DP_CHECK_MSG (a->pool->gen == g, "four epochs are under the gate");
+  (void)dp_correlator_push (a, x + 4 * N, 5 * N, h, 16);
+  DP_CHECK_MSG (a->pool->gen == g + 1, "five are over it, in one wake");
+
+  unsigned long wakes[2];
+  for (int open = 0; open < 2; open++)
+    {
+      dp_correlator_reset (a);
+      dp__dd_map_fan (a->dd_map, open ? 0.0 : INFINITY);
+      g = a->pool->gen;
+      (void)dp_correlator_push (a, x, D * N, h, 16);
+      wakes[open] = a->pool->gen - g;
+    }
+  DP_CHECK_MSG (wakes[1] == wakes[0] + 2,
+                "a whole block: once for its epochs, once for its strips");
+  free (x);
+  dp_correlator_destroy (a);
+
+  a = dp_xnn (dp_correlator_create_continuous (
+      code, SF, 6.0e6, 3.0e6, 0.0, 40.0, 20000.0, 1e-3, 0.9, 0, 200, 0.0));
+  DP_CHECK (dp_correlator_set_threads (a, 3) == DP_OK);
+  const size_t Dt = a->search->coherent_bins, Nt = a->search->code_bins;
+  DP_REQUIRE (Dt > 1 && a->search->window_bins > 1 && !a->search->map_last);
+  x = malloc (Dt * Nt * sizeof *x);
+  DP_REQUIRE (x);
+  for (size_t k = 0; k < Dt * Nt; k++)
+    x[k] = dp_cgauss (&rng);
+  (void)dp_correlator_push (a, x, Dt * Nt, h, 16); /* the pool is up */
+  DP_REQUIRE (a->pool && dp_pool_threads (a->pool) == 3);
+  for (int open = 0; open < 2; open++)
+    {
+      dp_correlator_reset (a);
+      dp__dd_map_fan (a->dd_map, open ? 0.0 : INFINITY);
+      g = a->pool->gen;
+      (void)dp_correlator_push (a, x, Dt * Nt, h, 16);
+      wakes[open] = a->pool->gen - g;
+    }
+  DP_CHECK_MSG (wakes[0] == wakes[1] && wakes[0] >= 2,
+                "several tiles: a whole block's epochs fan at any gate");
+  free (x);
+  dp_correlator_destroy (a);
+  return 0;
+}
+
+/* A search in strips against the same search building its surface whole:
+ * the two decide the same samples, one dwell after another.
+ *
+ *   surface     surface_complex()'s modulus is the surface decided on, and
+ *               its cells are the whole-surface engine's, phase included, to
+ *               1e-5 of the largest
+ *   reference   noise_est is the mean of those magnitudes, taken here in
+ *               double, within DP__DD_STRIP roundings and the last one
+ *   borderline  a dwell 1e-4 of its gate either side of it is decided alike,
+ *               and rightly: the gate is put there from the dwell's own
+ *               statistic
+ *   detections  the same hits in the same cells, at a pfa of 1e-3 and of
+ *               0.5, where about half the noise dwells pass
+ *   threads     one, two and three workers: the same bits
+ *
+ * The whole-surface engine is this one with its second buffer taken away
+ * (map_last), which is what tells an engine it cannot run in strips. */
+static int
+_search_strips_check (void)
+{
+  enum
+  {
+    SF     = 512,
+    TRIALS = 12
+  };
+  uint8_t  code[SF];
+  uint32_t rng = 0xC3972u;
+  for (size_t k = 0; k < SF; k++)
+    code[k] = crealf (dp_cgauss (&rng)) > 0.0f ? 1 : 0;
+  size_t n_hits = 0, counts = 0, cells = 0, bits = 0, dwells = 0, off = 0;
+  size_t edge = 0, phase = 0;
+  double worst = 0.0;
+  for (int trial = 0; trial < TRIALS; trial++)
+    {
+      dp_correlator_state_t *e[4]; /* strips at 1, 2, 3 threads; whole */
+      for (int q = 0; q < 4; q++)
+        {
+          e[q] = dp_xnn (dp_correlator_create_continuous (
+              code, SF, 6.0e6, 3.0e6, 0.0, 40.0, 0.0, trial & 1 ? 0.5 : 1e-3,
+              0.9, 0, 200, 0.0));
+          DP_CHECK (dp_correlator_set_threads (e[q], q < 3 ? q + 1 : 1)
+                    == DP_OK);
+          DP_CHECK (dp_correlator_set_max_peaks (e[q], 4, NULL) == DP_OK);
+          dp__dd_map_fan (e[q]->dd_map, 0.0); /* two and three do fan */
+          DP_REQUIRE_MSG (e[q]->search->map_last != NULL
+                              && e[q]->search->out_buf == NULL,
+                          "this grid is decided in strips");
+        }
+      free (e[3]->search->map_last);
+      e[3]->search->map_last = NULL;
+      const size_t D         = e[0]->search->coherent_bins;
+      const size_t n = e[0]->search->n_surf, len = D * e[0]->search->code_bins;
+      /* a quarter of the trials are noise alone */
+      const double    amp = 0.028 * (trial % 4);
+      float _Complex *x
+          = eq_signal (code, SF, 2.0, 2 * len, 3.7 * (trial - TRIALS / 2), 0.0,
+                       6.0e6, 0.0, 0.0, &rng);
+      float _Complex *z = malloc (2 * n * sizeof *z), *zw = z + n;
+      DP_REQUIRE (x && z);
+      for (size_t k = 0; k < 2 * len; k++)
+        x[k] = (float)amp * x[k] + dp_cgauss (&rng);
+      for (int d = 0; d < 2; d++, dwells++)
+        {
+          dp_correlator_hit_t h[4][16];
+          size_t              m[4];
+          for (int q = 0; q < 4; q++)
+            m[q] = dp_correlator_push (e[q], x + (size_t)d * len, len, h[q],
+                                       16);
+          for (int q = 1; q < 3; q++)
+            bits
+                += m[q] != m[0] || !acq_results_equal (h[0], h[q], m[0])
+                   || e[q]->noise_est != e[0]->noise_est
+                   || memcmp (e[q]->mag_buf, e[0]->mag_buf, n * sizeof (float))
+                          != 0;
+          counts += m[3] != m[0];
+          for (size_t k = 0; k < m[0] && k < m[3]; k++, n_hits++)
+            cells += h[0][k].row != h[3][k].row || h[0][k].col != h[3][k].col;
+          double sum = 0.0;
+          DP_CHECK (dp_correlator_surface_complex (e[0], z, n) == n);
+          DP_CHECK (dp_correlator_surface_complex (e[3], zw, n) == n);
+          for (size_t k = 0; k < n; k++)
+            {
+              sum += (double)e[0]->mag_buf[k];
+              phase += cabsf (z[k] - zw[k]) > 1e-5f * e[3]->peak_mag;
+              off += fabsf (cabsf (z[k]) - e[0]->mag_buf[k])
+                     > 8.0f * FLT_EPSILON * e[0]->mag_buf[k];
+            }
+          const double err
+              = fabs ((double)e[0]->noise_est / (sum / (double)n) - 1.0);
+          worst = err > worst ? err : worst;
+        }
+      const float stat = e[0]->test_stat, gate0 = e[0]->threshold;
+      for (int side = 0; side < 2; side++)
+        for (int q = 0; q < 4; q++)
+          {
+            dp_correlator_hit_t h[16];
+            dp_correlator_reset (e[q]);
+            e[q]->threshold = stat * (side ? 1.0001f : 0.9999f);
+            edge += (dp_correlator_push (e[q], x + len, len, h, 16) > 0)
+                    != (side == 0);
+            e[q]->threshold = gate0;
+          }
+      for (int q = 0; q < 4; q++)
+        dp_correlator_destroy (e[q]);
+      free (x), free (z);
+    }
+  printf ("  strips: %zu dwells, %zu hits; the reference within %.1e of the "
+          "mean\n",
+          dwells, n_hits, worst);
+  DP_CHECK_MSG (bits == 0, "strips: one answer at every thread count");
+  DP_CHECK_MSG (counts == 0 && cells == 0,
+                "strips: the whole surface's hits, in its cells");
+  DP_CHECK_MSG (edge == 0, "strips: a dwell at the gate's edge, either side");
+  DP_CHECK (n_hits >= TRIALS / 2);
+  DP_CHECK_MSG (off == 0, "surface_complex() is the surface decided on");
+  DP_CHECK_MSG (phase == 0, "surface_complex(): the whole surface's cells");
+  DP_CHECK_MSG (worst <= (DP__DD_STRIP + 1) * 0.5 * FLT_EPSILON,
+                "the reference is the cells' mean to DP__DD_STRIP roundings");
   return 0;
 }
 
@@ -4600,6 +4906,9 @@ main (void)
   (void)_acq_map_equivalence_check ();
   (void)_acq_set_state_carrier_check ();
   (void)_search_epochs_early_check ();
+  (void)_search_fan_gate_check ();
+  (void)_search_strips_check ();
+  (void)_surface_complex_lifetime_check ();
   (void)_acq_wideband_coverage_check ();
   (void)_acq_chunk_invariance_check ();
   (void)_acq_resume_check ();
@@ -5712,8 +6021,8 @@ main (void)
          a new pool, generation 0. */
       {
         DP_REQUIRE (dp_correlator_set_threads (o, 3) == DP_OK);
-        dp_correlator_reset (o);
-        (void)dp_correlator_push (o, x, n, hgot, 16);
+        /* Run by hand: a search this small never wakes its workers. */
+        dp_pool_run (o->pool, 3, idle_task, NULL);
         const dp_pool_t    *pool = o->pool;
         const unsigned long gen  = pool ? pool->gen : 0;
         DP_REQUIRE_MSG (pool != NULL && gen > 0, "a pool that has run");

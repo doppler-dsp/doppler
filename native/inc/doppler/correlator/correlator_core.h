@@ -384,7 +384,8 @@ typedef struct
 typedef struct dp_correlator_search
 {
   float _Complex *ref; /**< Single-row reference (n), owned.              */
-  float _Complex *out_buf; /**< The decided coherent surface (n_surf):
+  float _Complex *out_buf; /**< The decided coherent surface (n_surf), NULL
+                               in a search in strips (map_last):
                                the one delay-Doppler map's output,
                                rows of lag_bins, scaled 1/code_bins on
                                every path (docs/design/acq-surface.md
@@ -398,6 +399,15 @@ typedef struct dp_correlator_search
                                  coherent_bins x code_bins.           */
   float _Complex *map_work; /**< The map's scratch for its schedule
                                  (dp__dd_map_work_len).               */
+  float _Complex *map_last; /**< A search in strips: the last decided
+                                 block's epochs, which map_work held and
+                                 trades places with at each decision;
+                                 dp_correlator_surface_complex() reads
+                                 them. NULL in every other search.     */
+  double *map_sums; /**< ... and its magnitudes' sum over each 256
+                         delays, every Doppler row.                    */
+  int in_strips;    /**< The last block was decided in strips: out_buf
+                         was not written.                              */
   struct dp__dd_tile *map_tiles; /**< window_bins tiles: roll, ramp
                                       offsets, weights, rows.        */
   size_t  *map_rows; /**< window_bins x D*interp: each slow row's
@@ -2118,7 +2128,7 @@ int dp_correlator_set_threshold (dp_correlator_state_t *state,
  * the rate hypotheses, the carrier) and the stream position, the framer's
  * carry as its own child blob, the non-coherent power accumulator when
  * n_noncoh > 1, the last dwell's picks (the twins), and a tiled block's
- * raw epochs.  What a serial engine has already transformed of the block
+ * raw epochs.  What an engine has already transformed of the block
  * is not in it: the raw epochs are, and a restored engine transforms them
  * again at its next push, to the same bits.  The carry, the position, the block's epoch and the look
  * count must name one stream point, or the blob is refused.  acq's
@@ -2320,6 +2330,15 @@ int dp_correlator_state_check (const dp_correlator_state_t *state,
  * kept value per 256 cells, so the serial remainder is per tile and per
  * block, not per cell. dp_correlator_set_threads() sets the
  * count.
+ *
+ * **A dwell's work arrives with its epochs** (docs/design/acq-surface.md
+ * §18.2): at `D > 1` each epoch is transformed by the push that completes
+ * it, at any thread count, and the push that ends the block has slow time
+ * and the decision left. A coherent search of one tile, with no rate
+ * hypotheses and `lag_bins` a multiple of 256, decides its surface a strip
+ * of delays at a time and never holds it whole. Its reference, the mean of
+ * every cell unless the noise window or mode was changed, is within
+ * 65 * 2^-24 (3.9e-6) of the exact mean, relative, at any surface size.
  *
  * @code
  * // header-code: skip=a fragment: samples is the caller's stream
@@ -3189,7 +3208,9 @@ int dp_correlator_carrier_freq_ok (double carrier_freq_hz, double sample_rate_hz
  * kept, and every regrid re-applies it, so an engine narrowed to one tile
  * and widened again runs on the request, not on the 1 the narrow grid
  * ran on. The workers are created here, once, and parked between pushes;
- * nothing is created per push after the first. The surface is bit-identical at every
+ * nothing is created per push after the first. A push that completes a few
+ * epochs of a block (D > 1) transforms them on the calling thread: waking
+ * the workers costs more than it saves. The surface is bit-identical at every
  * count -- every output row and every decide chunk is computed whole by
  * one worker, and the chunk count is the grid's -- so this changes the
  * cost of a push and nothing about its result. The request travels in
@@ -3420,6 +3441,12 @@ size_t dp_correlator_surface_chip_phase (dp_correlator_state_t *state, double *o
  * (docs/design/async-dsss-receiver-measurements.md
  * §12.21). Coherent path only: a non-coherent dwell
  * (`n_noncoh > 1`) is a power sum with no phase, and reads 0.
+ *
+ * It reads the same until the next dwell is decided, whatever is pushed or
+ * set in between; a reset or a restore forgets it (0). A search that
+ * decides in strips holds no surface and makes this one when asked, so the
+ * call costs a slow-time transform of the block on the calling thread, not
+ * a copy, and is for a dwell worth looking at rather than for every one.
  *
  * @param state Must be non-NULL.
  * @param out   At least `surface_rows * lag_bins` complex floats.

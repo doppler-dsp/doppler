@@ -44,11 +44,13 @@
 /** A map's shape. */
 typedef struct
 {
-  size_t n;  /**< capture bins, the epoch length N                   */
-  size_t l;  /**< lag bins of the output rows, L >= N (padded)      */
-  size_t d;  /**< epochs a block, D >= 1                            */
-  size_t di; /**< slow-time rows, DI >= D (DI > D interpolates)     */
-  size_t f;  /**< fine-grid factor, 1 or DP__DD_MAP_FINE            */
+  size_t n;      /**< capture bins, the epoch length N                   */
+  size_t l;      /**< lag bins of the output rows, L >= N (padded)      */
+  size_t d;      /**< epochs a block, D >= 1                            */
+  size_t di;     /**< slow-time rows, DI >= D (DI > D interpolates)     */
+  size_t f;      /**< fine-grid factor, 1 or DP__DD_MAP_FINE            */
+  int    strips; /**< 1: dp__dd_map_strips() runs on it, so each slot's
+                      column scratch holds a strip                     */
 } dp__dd_geom_t;
 
 /** One tile: what the row stage reads for it and where it writes. */
@@ -141,14 +143,28 @@ void dp__dd_map_forward (dp__dd_map_t *map, dp_pool_t *pool, int slot,
                          const float _Complex *x, float _Complex *X);
 
 /**
- * @brief dp__dd_map_forward() for one epoch.
- * @param map   The map.
- * @param slot  The slot to run on.
- * @param x     The epoch's N samples.
- * @param X     Its N bins.
+ * @brief The stages that need one epoch alone, for epochs [@p k0, @p k1):
+ *        each one's spectrum, and with @p n_tiles each tile's rows-first
+ *        inverse of it.
+ *
+ * One stage, fanned over the epochs: whichever worker takes an epoch carries
+ * it through both transforms while its spectrum is in cache, and the pool is
+ * woken once. The kernels are dp__dd_map_forward()'s and
+ * dp__dd_map_epochs()'s, so the bits are too, on any worker.
+ *
+ * @param map      The map.
+ * @param pool     The pool, or NULL; woken for #DP__DD_FAN_WORK or more.
+ * @param x        The block's D epochs of N samples; only the range is read.
+ * @param X        D x N spectra, epoch-major; only the range is written.
+ * @param k0,k1    The range.
+ * @param tiles    The tiles.
+ * @param n_tiles  How many; 0 for the spectra alone.
+ * @param blk      As dp__dd_map_epochs()'s; only the range is written.
  */
-void dp__dd_map_forward1 (dp__dd_map_t *map, int slot, const float _Complex *x,
-                          float _Complex *X);
+void dp__dd_map_ready (dp__dd_map_t *map, dp_pool_t *pool,
+                       const float _Complex *x, float _Complex *X, size_t k0,
+                       size_t k1, const dp__dd_tile_t *tiles, size_t n_tiles,
+                       float _Complex *blk);
 
 /**
  * @brief Transforms of one epoch the map has run since it was made: each
@@ -330,6 +346,57 @@ void dp__dd_map_columns (dp__dd_map_t *map, dp_pool_t *pool, int slot,
                          const dp__dd_tile_t *tiles, size_t n_tiles,
                          float _Complex *out);
 
+/** The least work dp__dd_map_ready() and dp__dd_map_strips() wake the pool
+ *  for, in the count the schedule rule uses: a transform of n points is
+ *  n log2 n. Below it the caller's thread is done before parked workers have
+ *  paid for their wake-up. Measured by native/validation/correlator_fan.c:
+ *  about where fanning a search's epochs over every core stops losing on the
+ *  machine with the dearer wake-up of the two it ran on (x86-64, 12 workers;
+ *  aarch64 with 6 is there at about half of it). */
+#define DP__DD_FAN_WORK 3e6
+
+/** What a strip's count weighs against an epoch's: a strip is decided as
+ *  well as transformed, and a unit of it takes about twice as long (the same
+ *  tool). */
+#define DP__DD_STRIP_WEIGHT 2.0
+
+/**
+ * @brief Set the least work a gated stage fans, for a test or a tool that
+ *        needs one side of the gate: 0 always fans, INFINITY never does.
+ * @param map   The map.
+ * @param work  The least work; a new map has #DP__DD_FAN_WORK.
+ */
+void dp__dd_map_fan (dp__dd_map_t *map, double work);
+
+/** Lag columns a strip of dp__dd_map_strips() holds. */
+#define DP__DD_STRIP 64u
+
+/** Called with one strip: columns [@p l0, @p l0 + #DP__DD_STRIP) after slow
+ *  time. Row i of the tile is the DP__DD_STRIP cells at
+ *  @p z + i DP__DD_STRIP; @p z is reused. */
+typedef void (*dp__dd_strip_fn) (void *ctx, size_t l0,
+                                 const float _Complex *z);
+
+/**
+ * @brief dp__dd_map_columns() for one tile, handed to the caller a strip of
+ *        columns at a time instead of written to a surface.
+ *
+ * What the caller does with a strip, it does while the strip is in cache.
+ * A run of @p span columns is one worker's, its strips in order, so @p fn
+ * may keep running values for a span without a lock.
+ *
+ * @param map   The map, made with `strips` set; its L a multiple of @p span.
+ * @param pool  The pool to fan over spans on, or NULL; woken for
+ *              #DP__DD_FAN_WORK or more.
+ * @param blk   The tile's D x L block.
+ * @param span  Columns that stay on one worker, a multiple of DP__DD_STRIP.
+ * @param fn    Called once a strip, on the workers.
+ * @param ctx   Passed to @p fn.
+ */
+void dp__dd_map_strips (dp__dd_map_t *map, dp_pool_t *pool,
+                        const float _Complex *blk, size_t span,
+                        dp__dd_strip_fn fn, void *ctx);
+
 /** Called with each rate's map, in rate order; @p out is reused. */
 typedef void (*dp__dd_fold_fn) (void *ctx, size_t r,
                                 const float _Complex *out);
@@ -358,7 +425,7 @@ size_t dp__dd_map_work_len (const dp__dd_map_t *map, size_t n_tiles,
  * @param work     dp__dd_map_work_len() values.
  * @param out      The surface, rows of L as the tiles name them.
  * @param ready    The caller has run the rows-first epoch stage into
- *                 @p work itself (dp__dd_map_epoch1()); ignored in the
+ *                 @p work itself (dp__dd_map_ready()); ignored in the
  *                 other order.
  * @param fold     Called once per rate with @p out.
  * @param ctx      Passed to @p fold.

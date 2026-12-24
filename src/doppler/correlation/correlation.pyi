@@ -1091,7 +1091,9 @@ class Correlator:
         re-applies it, so an engine narrowed to one tile and widened again runs
         on the request, not on the 1 the narrow grid ran on. The workers are
         created here, once, and parked between pushes; nothing is created per
-        push after the first. The surface is bit-identical at every count --
+        push after the first. A push that completes a few epochs of a block (D
+        > 1) transforms them on the calling thread: waking the workers costs
+        more than it saves. The surface is bit-identical at every count --
         every output row and every decide chunk is computed whole by one
         worker, and the chunk count is the grid's -- so this changes the cost
         of a push and nothing about its result. The request travels in the
@@ -1385,6 +1387,13 @@ class Correlator:
         (docs/design/async-dsss-receiver-measurements.md §12.21). Coherent path
         only: a non-coherent dwell (`n_noncoh > 1`) is a power sum with no
         phase, and reads 0.
+
+        It reads the same until the next dwell is decided, whatever is pushed
+        or set in between; a reset or a restore forgets it (0). A search that
+        decides in strips holds no surface and makes this one when asked, so
+        the call costs a slow-time transform of the block on the calling
+        thread, not a copy, and is for a dwell worth looking at rather than for
+        every one.
 
         Parameters
         ----------

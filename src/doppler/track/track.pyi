@@ -3232,12 +3232,14 @@ class RateSync:
         Gardner loop at 1/16 of `bn`.
     zeta : float, default 0.707
         Damping factor (1.0 = critical; 0.707 usual).
-    ted : Literal["gardner", "dttl"], default "gardner"
+    ted : Literal["gardner", "dttl", "dttl_inphase"], default "gardner"
         Timing-error detector: "gardner" (blind, works for any constellation)
         or "dttl" (decision-directed sign-sign Data Transition Tracking Loop;
         lower self-noise near lock but degrades faster at low SNR. BPSK/QPSK
-        only -- invalid for 8PSK/QAM).
-        One of ``"gardner"``, ``"dttl"``.
+        only -- invalid for 8PSK/QAM) or "dttl_inphase" (the DTTL on the real
+        rail alone, for BPSK whose carrier phase is already removed: about half
+        the DTTL's noise there, and blind to a signal on the imaginary rail).
+        One of ``"gardner"``, ``"dttl"``, ``"dttl_inphase"``.
 
     Raises
     ------
@@ -3266,7 +3268,7 @@ class RateSync:
         num_phases: int = 1024,
         bn: float = 0.01,
         zeta: float = 0.707,
-        ted: Literal["gardner", "dttl"] = "gardner",
+        ted: Literal["gardner", "dttl", "dttl_inphase"] = "gardner",
     ) -> None: ...
     def steps(
         self,

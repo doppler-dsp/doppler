@@ -310,10 +310,11 @@ What follows, by reasoning:
     two rates, 142 Hz: almost every epoch holds a transition, and where it
     falls moves slowly.
 - **Symbol timing.** The timing detector must hold through the gap,
-    hundreds of symbols with no transition. It is DTTL, in `MpskReceiver`,
-    from create: its error is exactly zero on equal decisions, so the loop
-    carries its state through the gap and the next frame's acquisition
-    sequence pulls it back
+    hundreds of symbols with no transition. It is DTTL on the in-phase
+    rail, in `MpskReceiver`, from create: its error is zero on equal
+    decisions, so the loop carries its state through the gap
+    ([the demodulator's loops](#the-demodulators-loops)), and the next
+    frame's acquisition sequence pulls it back
     ([measurements D9 §3](async-dsss-receiver-measurements.md)).
 
 **The edge of the search's roll.** ±1,500 Hz is inside one epoch's span,
@@ -1730,13 +1731,54 @@ the carrier, and only a residual reaches it.
 - **Carrier:** bn `ASYNC_DSSS_RX_DEMOD_BN_CARRIER` (0.01 a symbol), ζ
     `ASYNC_DSSS_RX_DEMOD_ZETA` (0.707). Its loop SNR by §1.3's form at the
     floor is `Es/N0 − 10 log10(2 bn)` = 21 dB.
-- **Timing:** `RateSync`'s DTTL loop at bn
-    `ASYNC_DSSS_RX_DEMOD_BN_TIMING` (0.005 a symbol). The value was chosen
-    on steady-state EVM with the Gardner detector and is not re-derived for
-    DTTL, whose gain and noise differ. Its detector's noise at the floor is
-    not derived, so this bandwidth is not sized by §1.3's rule; the
-    payload-BER acceptance sweep is the first evidence of what it gives. The strobe's input-sample time is the telemetry probe
-    `<prefix>.sym.t` (§4.1), which is what that measurement reads.
+
+- **Timing:** `RateSync`'s loop at bn `ASYNC_DSSS_RX_DEMOD_BN_TIMING`
+    (0.005 a symbol) on `RATESYNC_TED_DTTL_INPHASE`: for BPSK behind a
+    carrier loop the other rail holds only noise
+    ([the detectors](ratesync-timing.md#92-the-detectors)). At the 4 dB
+    floor the detector's noise is `S_e(0)/Kd²` = 0.0954
+    ([DTTL at the receiver's plan](ratesync-timing.md)), so the strobe
+    jitters by `sqrt (2 bn · 0.0954)` = 0.031 symbol rms. The strobe's
+    input-sample time is the telemetry probe `<prefix>.sym.t`
+    ([§4.1](#41-the-parts)).
+
+- **Through the code-only window the strobe runs on the rate the loop
+    holds.** The window has no transitions, so the detector reads nothing
+    there. What the integrator holds is noise and whatever the pull-in left,
+    so a window that comes before the loop has settled can carry the strobe
+    into the next symbol. A slip then is part of acquiring; one after the
+    loop has settled is a lost symbol count. Settled is the receiver's own
+    figure, `dp_mpsk_receiver_get_settle_time()`: 778 symbols (0.26 s) at
+    these bandwidths.
+
+- **What the timing loop does over the 415.1-B-1 frame at 4 dB**, 24,000
+    starts of 30 frames a loop, about 65 hours of signal, measured by
+    `validate_mpsk_receiver_dttl` and recorded in
+    [MpskReceiver's report](https://github.com/doppler-dsp/doppler/blob/v0.92.0/src/doppler/track/tests/validation/mpsk_receiver/results.md):
+
+    | timing loop          | slips | after the settle time | after twice it | after both locks | drift over the window, symbol rms | jitter in data, symbol rms |
+    | -------------------- | ----- | --------------------- | -------------- | ---------------- | --------------------------------- | -------------------------- |
+    | DTTL on both rails   | 914   | 201                   | 63             | 111              | 0.077                             | 0.040                      |
+    | **in-phase** (built) | 686   | 159                   | 6              | 14               | 0.037                             | 0.028                      |
+
+    - The 201 and 159 slips after the settle time are not shown to
+        differ: the report compares the same starts under both loops. The
+        gain shown is after both locks.
+    - The jitter here is measured, over the last half of each frame's data.
+        The 0.031 above is the formula's: the design bn and the detector's
+        open-loop noise.
+    - The in-phase loop's last slip comes 1,184 symbols (0.4 s) after the
+        settle time. On both rails the last is 29,157 after it, near the end
+        of its run.
+    - The locks here are `MpskReceiver`'s carrier and timing locks. The
+        timing lock says the strobe is centered, not that the rate has
+        settled, so a slip can still follow it
+        ([#4040](https://github.com/doppler-dsp/doppler/issues/4040)).
+    - **The cost is time to settle from a wrong carrier phase.** The
+        detector reads noise until the carrier loop has turned the signal
+        onto its rail. From a quarter turn, on data, 90% settle by 346
+        symbols (0.12 s) against 109 on both rails.
+
 - Both are `MpskReceiver`'s create arguments, passed by the track-chain
     build; neither has a setter on this receiver.
 

@@ -146,6 +146,16 @@ dp_gnu_compile_options(validate_mpsk_receiver_ber PRIVATE -O3 -funroll-loops)
 add_test(NAME validate_mpsk_receiver_ber
          COMMAND validate_mpsk_receiver_ber --check)
 
+add_executable(validate_mpsk_receiver_dttl
+               ${CMAKE_CURRENT_SOURCE_DIR}/mpsk_receiver_dttl.c)
+target_include_directories(validate_mpsk_receiver_dttl
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/tests)
+target_link_libraries(validate_mpsk_receiver_dttl PRIVATE doppler_lib_static ${DP_MATH_LIBRARY})
+dp_gnu_compile_options(validate_mpsk_receiver_dttl PRIVATE -O3 -funroll-loops)
+add_test(NAME validate_mpsk_receiver_dttl
+         COMMAND validate_mpsk_receiver_dttl --check)
+
 add_executable(validate_mpsk_receiver_real_ber
                ${CMAKE_CURRENT_SOURCE_DIR}/mpsk_receiver_real_ber.c)
 target_include_directories(validate_mpsk_receiver_real_ber
@@ -748,12 +758,13 @@ add_test(NAME payload_ber_polarity_window
 # slipped (any whole-symbol slip in a scored period, from the strobe trace),
 # destroyed (the rest of the TC frames over the sound bound), degraded (the
 # first N symbols over 1.5 times the rest), else recovered. The timing loop
-# is pushed 0.1 symbol during each gap. With the period's acquisition
+# is pushed 0.2 symbol during each gap. With the period's acquisition
 # sequence the dot pattern pulls it back: recovered. The same trial with
-# the sequence sent as zeros (--no-acq) is the failing case: degraded.
-# Measured on DTTL, seeds 980003-980007 (plan §3): at 0.1 symbol all five
-# recover with the dot pattern, and without it three degrade, one slips
-# and one recovers; seed 980004 reads 0.66 and 2.1, first N over rest.
+# the sequence sent as zeros (--no-acq) is the failing case: it does not
+# recover, by degrading or by slipping.
+# Measured on seeds 980003-980007: at 0.2 symbol all five recover with the
+# dot pattern and all five degrade without it; seed 980004 reads 0.75 and
+# 2.10, first N over rest.
 #
 # The same run holds the genie's band loss at 2.2 GHz
 # (--assert-genie-loss): its mean^2 / (2 sd^2) within 3 sigma of the
@@ -764,12 +775,12 @@ add_test(NAME payload_ber_polarity_window
 # C/N0, the noise amplitude 1.1 times what the Es/N0 says.
 add_test(NAME payload_ber_recovery
          COMMAND validate_payload_ber_trial --fc 2.2 --seed 980004
-                 --esn0 4 --secs 20 --gap-kick 0.1
+                 --esn0 4 --secs 20 --gap-kick 0.2
                  --assert-verdict recovered --assert-genie-loss 0.376)
 add_test(NAME payload_ber_gap_kick
          COMMAND validate_payload_ber_trial --fc 2.2 --seed 980004
-                 --esn0 4 --secs 20 --gap-kick 0.1 --no-acq
-                 --assert-verdict degraded)
+                 --esn0 4 --secs 20 --gap-kick 0.2 --no-acq
+                 --assert-not-recovered)
 # The slip count's pin: one period's gap pushed a whole symbol reads as one
 # slip, and the same trial undisturbed as none. 10 dB, so no slip of the
 # loop's own can enter the count. A slip in the gap costs no frame: the

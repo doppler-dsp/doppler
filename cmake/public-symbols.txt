@@ -2175,6 +2175,7 @@ dp_wlan_tables_standard function
 dp_wlan_window_resolve function
 dp_write_blue_header function
 dp_zadoff_chu function
+dttl_inphase_ted function
 dttl_ted function
 farrow_eval function
 farrow_init function

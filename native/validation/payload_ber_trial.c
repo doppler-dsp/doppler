@@ -8,8 +8,8 @@
  * per-frame record as CSV on stdout (a provenance comment line first) and
  * its summary on stderr: the frames delivered, the recovery verdict and the
  * gap drift. Gates: --assert-clean, --assert-lost N,
- * --assert-verdict NAME, --assert-slips N, --assert-inverted-at-lock,
- * --assert-pre-decl N.
+ * --assert-verdict NAME, --assert-not-recovered, --assert-slips N,
+ * --assert-inverted-at-lock, --assert-pre-decl N.
  *
  * The channel draw comes from the seed ALONE, so trial k has the same draw at
  * every SNR (plan §1, §2): f0 uniform +/-DP_CCSDS_415_SPAN_HZ, rate magnitude
@@ -125,16 +125,23 @@ enum
    with the rest of the frame's, over a 20 s gate trial at 4 dB: about 10
    scored periods, so about 600 first-N bits and 12 errors at Pb ~ 0.02, a
    ratio standard deviation near 0.3. A position effect is called at 1.5.
-   Measured on DTTL, seeds 980003-980007 at 2.2 GHz (plan §3): with a
-   0.1-symbol gap kick, first N over rest is 0.56 to 0.93 with the
-   acquisition sequence; without it (--no-acq) three seeds read 1.5 to 2.1,
-   one slips and one reads 1.15. The gates' seed and kick were chosen for
-   the position effect: 0.1 symbol is the largest kick that slips no seed
-   with the dot pattern (at 0.2, 980006 slips; at 0.3 all five), and seed
-   980004 is one of the two whose failing case clears 1.5 furthest, 2.11
-   (980005 ties). 980003, 980005, 980006 and 980007 read 0.70, 0.56, 0.65
-   and 0.93 with the sequence, and 1.52, 2.11, a slip and 1.15 without;
-   980004 reads 0.66 and 2.11. */
+   Measured on the in-phase DTTL (doppler#3132), x86-64, seeds
+   980003-980007 at 2.2 GHz, of five:
+
+     gap kick, symbol        0.1    0.15   0.2    0.25   0.3
+     with the sequence
+       recovered             5      5      5      5      4
+     without it (--no-acq)
+       recovered             4      2      0      0      0
+       degraded              1      3      5      3      2
+       slipped               0      0      0      2      3
+
+   So the sequence decides recovery on every seed at 0.2 and at 0.25: below,
+   some seeds recover without it, and above, one slips with it. The gates
+   take 0.2, and their control asks that the trial does not recover:
+   degraded or slipped. At 0.2 first N over rest is 0.78, 0.75, 0.86,
+   0.57 and 1.03 with the sequence, and 1.89, 2.10, 2.91, 2.17 and 1.53
+   without it; the gates' seed, 980004, is the second of each. */
 #define PBT_POS_RATIO 1.5
 /* The recovery verdict's "rest sound" bound: the rest of the TC frames'
    error rate against the BPSK bound PBT_SOUND_DB below the trial's Es/N0
@@ -1209,6 +1216,16 @@ main (int argc, char **argv)
                  pbt_verdicts[verdict]);
         fail = 1;
       }
+  /* --assert-not-recovered: the recovery gate's failing case, degraded or
+     slipped. Destroyed is refused: it is what a trial that scored nothing
+     reads, or a link gone for another reason. */
+  if (has_flag (argc, argv, "--assert-not-recovered") && verdict != 1
+      && verdict != 3)
+    {
+      fprintf (stderr, "ASSERT not recovered: read %s\n",
+               pbt_verdicts[verdict]);
+      fail = 1;
+    }
   /* --assert-slips N: the trace's slip count in scored periods. Its pin is
      a forced slip (--gap-kick 1 --kick-periods 1) reading as one, and the
      same trial undisturbed reading none. */

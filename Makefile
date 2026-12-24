@@ -2605,7 +2605,7 @@ LOCAL_TARGETS = specan record-demo pool-record-write acq-surface-record \
                 jm-pin \
                 issue-link-check bootstrap-cmd-check \
                 validate validate-py validate-c validate-check \
-                validate-async-receiver-sweep validate-async-receiver-noise validate-async-receiver-both validate-async-receiver-ber validate-ppe-noise validate-async-pool-sweep validate-mpsk-receiver-pullin \
+                 validate-async-receiver-sweep validate-async-receiver-noise validate-async-receiver-both validate-async-receiver-ber validate-ppe-noise validate-async-pool-sweep validate-mpsk-receiver-pullin validate-mpsk-receiver-timing \
                 validate-spellings-check \
                 limits-tests-check \
                 test-sweep validation-time-baseline \
@@ -4950,6 +4950,12 @@ validate-async-pool-sweep: ## Re-run the AsyncDsssPool certification's full ghos
 # needs `make build` first.
 validate-mpsk-receiver-pullin: ## Re-run the MpskReceiver pull-in sweep into its data/, then its report
 	$(UV) run python src/doppler/track/tests/validation/mpsk_receiver/validate.py --pullin
+
+# Section 2.13, from data/timing.csv: the C harness's settling and slip runs
+# for BPSK timing, about 9 minutes on a 16-core Core Ultra X7 358H, a core for
+# each of the two. It needs `make build` first.
+validate-mpsk-receiver-timing: ## Re-run the MpskReceiver BPSK timing runs into its data/, then its report
+	$(UV) run python src/doppler/track/tests/validation/mpsk_receiver/validate.py --timing
 
 # Runs the real `validate-py` and `validate` with stub validators, so it runs
 # no real validator and no harness; see the script for how each case is

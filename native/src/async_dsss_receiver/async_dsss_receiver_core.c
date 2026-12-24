@@ -767,17 +767,16 @@ adr_build_track_chain (dp_async_dsss_receiver_state_t *s, size_t segments,
    * target_rate=sps*symbol_rate, a much smaller rate than the front end)
    * double-counts and can alias past Nyquist at large offsets, far
    * outside MpskReceiver's own carrier_nda pull-in range. */
-  /* ASYNC_DSSS_RX_DEMOD_BN_TIMING 0.005, matching dsss_receiver_core.c's
-     own dsss_rx_build_chain. The value was chosen there on steady-state EVM
-     with the Gardner detector (see the measurement table there). It is not
-     re-derived for DTTL, whose detector gain and noise differ: what 0.005
-     means under DTTL is an open measurement, and the payload-BER acceptance
-     sweep (async-dsss-receiver-measurements.md D9 §3) is its first
-     evidence. */
+  /* ASYNC_DSSS_RX_DEMOD_BN_TIMING: 0.005 was chosen with Gardner
+     (dsss_receiver_core.c's own dsss_rx_build_chain). What the in-phase
+     DTTL does at it over the 415.1-B-1 frame is measured by
+     validate_mpsk_receiver_dttl --frames
+     (docs/design/async-dsss-receiver.md, "The demodulator's loops"). */
   /* `n` is inside dp_ratesync_m_ok(): create() derives it
      (mpsk_rx_derive_m_out) and configure_chain_raw() refuses outside it, so
      this create is never refused on `n` (doppler#2421). */
-  /* Decision-directed timing (DTTL) from create, no handover
+  /* Decision-directed timing (DTTL, on the in-phase rail alone at m = 2)
+     from create, no handover
      (async-dsss-receiver-measurements.md D9 §3): this loop runs after the
      despread, behind the pre-despread carrier loop, so its decisions are
      good from its first symbols. m = 8 never reaches here: create()

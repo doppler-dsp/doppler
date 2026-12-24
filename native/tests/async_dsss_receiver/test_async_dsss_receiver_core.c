@@ -2764,6 +2764,41 @@ _test_carrier_design_figures (void)
 
 static dp_async_dsss_receiver_state_t *_car_twin (double cn0);
 
+/* A state saved by a release before the timing loop's change (v26, as
+ * v0.92.0 wrote it) is refused with the receiver as it was. Its size and
+ * every child's envelope still match, and its detector is the DTTL on both
+ * rails, which the demodulator refuses only after the children ahead of it
+ * are restored: the version refuses it before any of them. The blob is a
+ * tracking receiver's; the target is a fresh one, so any child restored
+ * shows. Sabotage: put the version back to 26 and the target's bytes
+ * change. */
+static int
+_test_an_older_state_is_refused_whole (void)
+{
+  dp_async_dsss_receiver_state_t *a = _car_twin (70.0), *b = _car_twin (70.0);
+  DP_REQUIRE (a && b);
+  DP_REQUIRE (dp_async_dsss_receiver_seed (a, 1.25, 40.0, 70.0) == DP_OK);
+  a->rx->l.timing.ted = RATESYNC_TED_DTTL; /* what v26 ran at m = 2 */
+  const size_t nb     = dp_async_dsss_receiver_state_bytes (a);
+  DP_REQUIRE (nb == dp_async_dsss_receiver_state_bytes (b));
+  unsigned char *old = malloc (nb), *was = malloc (nb), *now = malloc (nb);
+  DP_REQUIRE (old && was && now);
+  dp_async_dsss_receiver_get_state (a, old);
+  ((dp_state_hdr_t *)old)->version = 26;
+  dp_async_dsss_receiver_get_state (b, was);
+  DP_REQUIRE (memcmp (old, was, nb) != 0);
+  DP_CHECK (dp_async_dsss_receiver_set_state (b, old) == DP_ERR_INVALID);
+  dp_async_dsss_receiver_get_state (b, now);
+  DP_CHECK_MSG (memcmp (was, now, nb) == 0,
+                "a refused older state changes nothing");
+  free (old);
+  free (was);
+  free (now);
+  dp_async_dsss_receiver_destroy (a);
+  dp_async_dsss_receiver_destroy (b);
+  return 0;
+}
+
 static int
 _test_unsized_carrier_lock_is_refused (void)
 {
@@ -9550,6 +9585,7 @@ main (void)
   DP_CHECK (_test_fine_long_designs () == 0);
   DP_CHECK (_test_fine_every_rate () == 0);
   DP_CHECK (_test_unsized_carrier_lock_is_refused () == 0);
+  DP_CHECK (_test_an_older_state_is_refused_whole () == 0);
   DP_CHECK (_test_carrier_design_figures () == 0);
   DP_CHECK (_test_fine_seed_bound () == 0);
   DP_CHECK (_test_near_far_levels () == 0);

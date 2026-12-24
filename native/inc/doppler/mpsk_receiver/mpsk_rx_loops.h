@@ -458,7 +458,7 @@ mpsk_rx_m_out_ok (double cap, size_t m_out, int strict)
    * @param bn_carrier    Carrier loop noise bandwidth, per symbol.
    * @param zeta          Damping factor for both loops.
    * @param bn_timing     Timing loop noise bandwidth, per symbol.
-   * @param ted           RATESYNC_TED_GARDNER or RATESYNC_TED_DTTL.
+   * @param ted           A RATESYNC_TED_* detector.
    * @param lock_thresh   Declare threshold for the carrier lock indicator,
    *                      on the lock EMA; the drop threshold sits at
    *                      MPSK_RX_LOCK_DOWN x it, and both directions are
@@ -613,7 +613,7 @@ mpsk_rx_m_out_ok (double cap, size_t m_out, int strict)
    * @param l    Loops. Must be non-NULL.
    * @param y    One matched-filtered output from the front end.
    * @param sym  Receives the recovered symbol when the return is 1.
-   * @param ted  RATESYNC_TED_GARDNER or RATESYNC_TED_DTTL — pass a literal for
+   * @param ted  A RATESYNC_TED_* detector — pass a literal for
    *             a specialised (branch-free) instantiation.
    * @return 1 if this output was an on-time strobe, 0 otherwise.
    */
@@ -697,7 +697,7 @@ mpsk_rx_m_out_ok (double cap, size_t m_out, int strict)
    * @param ys     The terminal-stage outputs the front end just produced.
    * @param n      How many.
    * @param y_out  Receives the recovered symbol when the return is 1.
-   * @param ted    RATESYNC_TED_GARDNER or RATESYNC_TED_DTTL — pass a literal
+   * @param ted    A RATESYNC_TED_* detector — pass a literal
    *               for a specialised (branch-free) instantiation.
    * @param pos    NULL, or each output's place, parallel to @p ys (the
    *               strobe-time probe's, doppler#3177). Pass NULL as a literal

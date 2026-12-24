@@ -141,10 +141,13 @@ RateSyncObj_init (RateSyncObject *self, PyObject *args, PyObject *kwds)
     ted = 0;
   else if (strcmp (ted_str, "dttl") == 0)
     ted = 1;
+  else if (strcmp (ted_str, "dttl_inphase") == 0)
+    ted = 2;
   else
     {
       PyErr_Format (PyExc_ValueError,
-                    "ted must be one of \"gardner\", \"dttl\", got '%s'",
+                    "ted must be one of \"gardner\", \"dttl\", "
+                    "\"dttl_inphase\", got '%s'",
                     ted_str);
       return -1;
     }
@@ -1469,15 +1472,21 @@ static PyTypeObject RateSyncObjType = {
     "    Gardner loop at 1/16 of `bn`.\n"
     "zeta : float, default 0.707\n"
     "    Damping factor (1.0 = critical; 0.707 usual).\n"
-    "ted : Literal[\"gardner\", \"dttl\"], default \"gardner\"\n"
+    "ted : Literal[\"gardner\", \"dttl\", \"dttl_inphase\"], default "
+    "\"gardner\"\n"
     "    Timing-error detector: \"gardner\" (blind, works for any "
     "constellation)\n"
     "    or \"dttl\" (decision-directed sign-sign Data Transition Tracking "
     "Loop;\n"
     "    lower self-noise near lock but degrades faster at low SNR. "
     "BPSK/QPSK\n"
-    "    only -- invalid for 8PSK/QAM).\n"
-    "    One of ``\"gardner\"``, ``\"dttl\"``.\n"
+    "    only -- invalid for 8PSK/QAM) or \"dttl_inphase\" (the DTTL on the "
+    "real\n"
+    "    rail alone, for BPSK whose carrier phase is already removed: about "
+    "half\n"
+    "    the DTTL's noise there, and blind to a signal on the imaginary "
+    "rail).\n"
+    "    One of ``\"gardner\"``, ``\"dttl\"``, ``\"dttl_inphase\"``.\n"
     "\n"
     "Raises\n"
     "------\n"

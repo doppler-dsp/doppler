@@ -205,9 +205,9 @@ symbol:
     closed loop's prediction.
 - **Half of DTTL's noise is the quadrature rail's.** `dttl_ted` sums
     both rails' terms, and for BPSK the quadrature rail carries only noise
-    and decisions on noise. With that term dropped, a diagnostic that is
-    not a library detector, the figure halves at every level (−2.95 to
-    −3.05 dB). Open in [#3598](https://github.com/doppler-dsp/doppler/issues/3598).
+    and decisions on noise. With that term dropped the figure halves at
+    every level (−2.95 to −3.05 dB). That is `RATESYNC_TED_DTTL_INPHASE`,
+    which `AsyncDsssReceiver` runs.
 - **Gardner on the same arm** reads 0.3267 at 4 dB. Its slope is 0.7535
     times the one the loop divides by, so at this plan the loop runs
     Gardner below its stated `bn`. Open in [#3598](https://github.com/doppler-dsp/doppler/issues/3598).
@@ -702,11 +702,15 @@ refuse, since refusing would drop the input. Pinned by
 | `RATESYNC_TED_DERIVATIVE` (default) | `Re{ conj(y) dy }`            | 1                           | the optimum `h`, `dh`, `c` |
 | `RATESYNC_TED_GARDNER`              | `Re{ conj(mid) (on - prev) }` | 2                           | the sampled arms           |
 | `RATESYNC_TED_DTTL`                 | sign-sign                     | 2                           | the sampled arms           |
+| `RATESYNC_TED_DTTL_INPHASE`         | sign-sign, the real rail only | 2                           | the sampled arms           |
 
 Each is divided by its slope at lock for random data, computed at
 construction from the tables (not measured, not fitted), so `bn` is the
 closed loop's one-sided noise bandwidth as a fraction of the symbol rate
-for any of them. `m` is even for all three: the derivative detector reads
+for any of them. The in-phase DTTL is for BPSK whose carrier phase is
+already removed: it leaves out the rail that holds only noise, and reads
+nothing of a signal on that rail. `MpskReceiver` builds it when it is asked
+for DTTL at m = 2. `m` is even for all of them: the derivative detector reads
 one output a symbol, and `m = 1` is refused (section 9.1).
 
 ### 9.3 Acquisition, then tracking

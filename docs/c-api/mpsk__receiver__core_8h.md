@@ -2065,7 +2065,7 @@ The real face's composition API — [**mpsk\_receiver\_step\_ted()**](mpsk__rece
 * `s` State, built by [**dp\_mpsk\_receiver\_create\_real()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_create_real). Non-NULL. 
 * `x` One real input sample. 
 * `y_out` Receives the symbol when the return is 1. 
-* `ted` RATESYNC\_TED\_GARDNER or RATESYNC\_TED\_DTTL — pass a literal for a specialised (branch-free) instantiation. 
+* `ted` A RATESYNC\_TED\_\* detector — pass a literal for a specialised (branch-free) instantiation. 
 
 
 
@@ -2108,7 +2108,7 @@ The composition API: mixes, decimates and matched-filters `x` through the front 
 * `s` State. Must be non-NULL. 
 * `x` One input sample. 
 * `y_out` Receives the symbol when the return is 1. 
-* `ted` RATESYNC\_TED\_GARDNER or RATESYNC\_TED\_DTTL — pass a literal for a specialised (branch-free) instantiation. 
+* `ted` A RATESYNC\_TED\_\* detector — pass a literal for a specialised (branch-free) instantiation. 
 
 
 

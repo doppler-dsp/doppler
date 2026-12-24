@@ -166,10 +166,12 @@ it back), and it is measured directly:
 
 - The gates, on one 20 s, 4 dB trial at 2.2 GHz (seed 980004), with the
     timing integrator offset over symbols 20-255 of each post-T0 period's
-    gap by a drift of 0.1 symbol the DTTL cannot see (`--gap-kick 0.1`):
+    gap by a drift of 0.2 symbol the DTTL cannot see (`--gap-kick 0.2`;
+    0.1 before the in-phase detector,
+    [#3132](https://github.com/doppler-dsp/doppler/issues/3132)):
     `payload_ber_recovery` asserts recovered, and its failing case
     `payload_ber_gap_kick`, the same trial with the acquisition sequence
-    sent as zeros (`--no-acq`), asserts degraded. The slip count's own pin:
+    sent as zeros (`--no-acq`), asserts it does not recover. The slip count's own pin:
     one period's gap pushed a whole symbol (`--gap-kick 1 --kick-periods   1`, 10 dB) reads one slip, and the same trial undisturbed none
     (`payload_ber_slip_count`, `payload_ber_slip_none`).
 
@@ -183,7 +185,9 @@ it back), and it is measured directly:
     | 0.2 symbol | 4 recovered, 1 slipped (980006) | 5 slipped                                       |
     | 0.3 symbol | 5 slipped                       | 5 slipped                                       |
 
-    The gates' seed reads 0.66 and 2.1, first N over rest. The kick gates
+    The gates' seed reads 0.66 and 2.1, first N over rest. That is the DTTL
+    on both rails; the in-phase one's counts, which set the gates' 0.2, are
+    beside `PBT_POS_RATIO` in `payload_ber_trial.c`. The kick gates
     are the recovery meter's failing case and nothing more: the run has no
     kicked arm. Undisturbed, the link itself puts 0.09 symbol rms and up to
     0.28 on the loop across a gap at 4 dB (the `gap_drift` column, D9 §3).

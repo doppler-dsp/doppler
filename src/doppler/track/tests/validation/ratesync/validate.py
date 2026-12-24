@@ -324,6 +324,25 @@ def run_sync(
     return rs, y, rec
 
 
+#: §2.10's operating point: `AsyncDsssReceiver`'s timing bandwidth, at the
+#: 4 dB floor it is specified to.
+INPHASE_BN = 0.005
+INPHASE_ESN0 = 4.0
+INPHASE_NSYM = 30_000
+#: One in-phase reading's variance over the DTTL's, on BPSK data with no
+#: decision errors. A rail reads its midpoint `m`, of noise variance 1, when
+#: its symbols `p` and `y` differ in sign. On the signal's rail those signs
+#: are the data's and the variance stays 1. On the other they are the
+#: noise's: `m = (p + y) / 2` plus an independent 1/2, and `E[p y]` given
+#: opposite signs is `-2 / pi`, so it is `1 - 1 / pi`.
+INPHASE_READING = 1.0 / (2.0 - 1.0 / np.pi)
+
+
+def _inphase_ratio(d, name: str) -> float:
+    """The in-phase DTTL's error variance over the DTTL's, on one input."""
+    return d.inphase[name, "dttl_inphase"] / d.inphase[name, "dttl"]
+
+
 @cache
 def _eye_centre_fine(sps: int, ted: str) -> int:
     """Fine-sample offset of the EYE CENTRE — the stable equilibrium.
@@ -534,7 +553,8 @@ CLAIM_MAP: list[tuple[str, str, str]] = [
     (
         "C26b",
         "DTTL degrades faster than Gardner at low SNR",
-        "**UNMEASURED** — nothing in this report adds noise, see "
+        "**UNMEASURED** — nothing in this report compares the two in noise, "
+        "see "
         f"{R.ref('dttl_low_snr_claim_unmeasurable')}",
     ),
     (
@@ -609,6 +629,13 @@ CLAIM_MAP: list[tuple[str, str, str]] = [
         "the lock declares after n_up = verify_count(pfa, 1e-6) = 2 passing "
         "decisions and drops after n_down = verify_count(1 - pd, 1e-6) = 6",
         "C §21 NEW (#3133) + §2.4 (this report)",
+    ),
+    (
+        "C42",
+        "the DTTL on the real rail alone has half the DTTL's noise on BPSK "
+        "at zero carrier phase, and is blind to the imaginary rail",
+        "C §22 NEW (#3598) + `validate_ratesync_pulse_model` + §2.10 (this "
+        "report)",
     ),
 ]
 
@@ -736,6 +763,10 @@ class Data:
     #: for.
     resid_by_ted: dict = field(default_factory=dict)
     clip_rows: list = field(default_factory=list)
+    #: §2.10: error variance by input and detector, and the largest error
+    #: each makes of a signal on the imaginary rail.
+    inphase: dict = field(default_factory=dict)
+    inphase_blind: dict = field(default_factory=dict)
     m_rows: list = field(default_factory=list)
     ppm_rows: list = field(default_factory=list)
     loop: dict = field(default_factory=dict)
@@ -1644,6 +1675,74 @@ def characterise() -> Data:
     R.md("![loop trajectory](trajectory.png)")
     R.md()
     d.traj = rec
+
+    # --- 2.10 the in-phase DTTL -------------------------------------------
+    R.md("### 2.10 The DTTL on the in-phase rail")
+    R.md("*(section 22)*")
+    R.md()
+    R.md(
+        '`ted="dttl_inphase"` is the DTTL on the real rail alone, for BPSK '
+        "whose carrier phase is already removed. The other rail then holds "
+        "only noise, whose sign changes on half the symbols whatever the "
+        "data does, and the DTTL adds that rail's error to its own. "
+        f"Measured closed loop on the matched rectangle at `sps` 8, `m` 8, "
+        f"`bn` {INPHASE_BN:g} and Es/N0 {INPHASE_ESN0:g} dB, "
+        f"{INPHASE_NSYM} symbols, the variance of the loop's error probe "
+        "(`e`) past the settling time:"
+    )
+    R.md()
+    a = symbols(INPHASE_NSYM)
+    sigma = np.sqrt(8.0 / 10 ** (INPHASE_ESN0 / 10.0) / 2.0)
+    rng = np.random.default_rng(3598)
+    w = sigma * (
+        rng.standard_normal(8 * INPHASE_NSYM)
+        + 1j * rng.standard_normal(8 * INPHASE_NSYM)
+    )
+    lo = settle(INPHASE_BN)
+    for name, s in (("data", a), ("no transitions", np.ones_like(a))):
+        x = (np.repeat(s, 8) + w).astype(np.complex64)
+        for ted in ("dttl", "dttl_inphase"):
+            _, _, rec = run_sync(
+                x, 8.0, bn=INPHASE_BN, m=8, pulse="iandd", ted=ted, probes=True
+            )
+            d.inphase[name, ted] = float(np.var(rec["sync.e"][lo:]))
+    xq = (1j * np.repeat(a[:4000], 8)).astype(np.complex64)
+    for ted in ("dttl", "dttl_inphase"):
+        _, _, rec = run_sync(
+            xq, 8.0, bn=INPHASE_BN, m=8, pulse="iandd", ted=ted, probes=True
+        )
+        d.inphase_blind[ted] = float(np.max(np.abs(rec["sync.e"])))
+    R.table(
+        ["input", "`dttl`", "`dttl_inphase`", "ratio"],
+        [
+            [
+                name,
+                f"{d.inphase[name, 'dttl']:.4f}",
+                f"{d.inphase[name, 'dttl_inphase']:.4f}",
+                f"{_inphase_ratio(d, name):.2f}",
+            ]
+            for name in ("data", "no transitions")
+        ],
+    )
+    R.md()
+    R.md(
+        "On data one reading's variance falls to "
+        f"{INPHASE_READING:.2f} by theory: the rail left out made its error "
+        "from decisions that share the noise of its own midpoint, which "
+        "takes `1 / pi` off that rail's half. What the loop's bandwidth "
+        "passes is the slow part of the noise, and that halves "
+        "(`validate_ratesync_pulse_model`, which asserts it). With no "
+        "transitions nearly all of it goes, and that is what a loop coasts "
+        "on. The price is that it "
+        "reads nothing of a signal on the imaginary rail: on noiseless data "
+        "there, from a start a quarter symbol off, its largest error is "
+        f"{d.inphase_blind['dttl_inphase']:g} where the DTTL's is "
+        f"{d.inphase_blind['dttl']:.2f}. A carrier loop has to put the "
+        "signal on the real rail first. What it buys a receiver is "
+        "in [MpskReceiver's report](../mpsk_receiver/results.md)"
+        "."
+    )
+    R.md()
     return d
 
 
@@ -2047,8 +2146,9 @@ def review(d: Data) -> None:
         "GAP",
         "the header's other DTTL claim — that it *\"degrades faster at low "
         'SNR"* — is unmeasured, and cannot be measured by this report as '
-        "it stands: **nothing in it adds noise**. Every stimulus here is "
-        "noiseless, so every comparison between the detectors "
+        "it stands: **every stimulus the two are compared on is noiseless** "
+        "(§2.10 adds noise, for the two DTTLs), so every comparison between "
+        "Gardner and the DTTL "
         f"({R.ref('header_lower_self_noise_near')}'s "
         "self-noise, §2.5's EVM) is taken in exactly the regime that "
         "favours the decision-directed one, and the crossover the header "
@@ -2224,6 +2324,25 @@ def limits(d: Data) -> None:
         ),
         "dttl demodulates below -30 dB EVM on every planned cascade at "
         "every recommended bn — the detector works, on all three plans",
+    )
+
+    # --- the in-phase DTTL ----------------------------------------------
+    R.limit(
+        abs(_inphase_ratio(d, "data") - INPHASE_READING) < 0.05,
+        "on BPSK data at 4 dB one reading of the in-phase DTTL has the "
+        f"variance theory gives, {INPHASE_READING:.2f} of the DTTL's within "
+        f"0.05 ({_inphase_ratio(d, 'data'):.2f}; 1 is no gain)",
+    )
+    R.limit(
+        _inphase_ratio(d, "no transitions") < 0.2,
+        "and with no transitions under a fifth of it "
+        f"({_inphase_ratio(d, 'no transitions'):.2f})",
+    )
+    R.limit(
+        d.inphase_blind["dttl_inphase"] == 0.0
+        and d.inphase_blind["dttl"] > 0.4,
+        "and it makes no error at all of a signal on the imaginary rail, "
+        f"where the DTTL does ({d.inphase_blind['dttl']:.2f})",
     )
 
     # --- acquisition ---------------------------------------------------
@@ -2620,7 +2739,8 @@ def build(write: bool = True) -> Report:
             "that is benign on one is four times worse on the other.",
             "**DTTL’s low-SNR behaviour is unmeasured here** "
             f"({R.ref('dttl_low_snr_claim_unmeasurable')}). Nothing "
-            "in this report adds noise, so its lower self-noise near lock is "
+            "in this report compares it with Gardner in noise, so its lower "
+            "self-noise near lock is "
             "evidence for the noiseless case only.",
         ],
     )

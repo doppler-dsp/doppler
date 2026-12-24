@@ -140,7 +140,11 @@ extern "C"
   enum
   {
     RATESYNC_TED_GARDNER = 0, /**< blind Gardner TED (mid * conj diff).   */
-    RATESYNC_TED_DTTL    = 1  /**< decision-directed sign-sign DTTL.      */
+    RATESYNC_TED_DTTL    = 1, /**< decision-directed sign-sign DTTL.      */
+    RATESYNC_TED_DTTL_INPHASE
+    = 2 /**< the DTTL on the real rail alone: BPSK at zero carrier phase.
+             The imaginary rail is noise there and would add its own
+             (dttl_inphase_ted()). */
   };
 
   /**
@@ -252,7 +256,7 @@ extern "C"
     const resamp_state_t *term;
     double bn;         /**< loop noise bandwidth (retained).              */
     double zeta;       /**< damping factor (retained).                    */
-    int    ted;        /**< RATESYNC_TED_GARDNER / _DTTL.                 */
+    int    ted;        /**< RATESYNC_TED_GARDNER / _DTTL / _DTTL_INPHASE. */
     /** Reciprocal of the detector's own slope against this pulse
      *  (dp_symsync_ted_slope()), computed once by
      *  dp_ratesync_loop_bind_cascade(). The hot path MULTIPLIES by it: a
@@ -356,7 +360,7 @@ extern "C"
    * @param m     Terminal outputs per symbol; even, 2..RATESYNC_MAX_M.
    * @param bn    Loop noise bandwidth, normalised to the symbol rate.
    * @param zeta  Damping factor.
-   * @param ted   RATESYNC_TED_GARDNER or RATESYNC_TED_DTTL.
+   * @param ted   A RATESYNC_TED_* detector.
    */
   void dp_ratesync_loop_init (ratesync_loop_t *l, double sps, size_t m, double bn,
                            double zeta, int ted);
@@ -696,8 +700,11 @@ extern "C"
  *                    quarter-amplitude stream runs a Gardner loop at 1/16
  *                    of `bn`.
    * @param zeta        Damping factor (1.0 = critical; 0.707 usual).
-   * @param ted         RATESYNC_TED_GARDNER (blind) or RATESYNC_TED_DTTL
-   *                    (decision-directed; BPSK/QPSK only).
+   * @param ted         RATESYNC_TED_GARDNER (blind), RATESYNC_TED_DTTL
+   *                    (decision-directed; BPSK/QPSK only) or
+   *                    RATESYNC_TED_DTTL_INPHASE (BPSK whose carrier phase
+   *                    is already removed: half the DTTL's noise there, and
+   *                    blind to a signal on the imaginary rail).
    * @return Heap-allocated state, or NULL if a parameter is out of range or
    *         allocation fails.
    * @note Caller must call dp_ratesync_destroy() when done.
@@ -786,6 +793,36 @@ extern "C"
     return (double)b;
   }
 
+#ifndef __cplusplus
+  /**
+   * @brief dttl_ted() on the in-phase rail alone, for BPSK whose carrier has
+   * been removed.
+   *
+   * Such a signal is all on the real rail. The imaginary rail holds noise,
+   * whose sign changes on half the symbols whatever the data does, so
+   * dttl_ted() adds an error there that carries no timing: as much noise
+   * again as the real rail's, and nearly all there is in a stretch with no
+   * transitions. This leaves it out. The slope at lock is dttl_ted()'s,
+   * @ref dp_symsync_ted_slope of the DTTL, since i.i.d. data on the real
+   * rail alone makes the same mean.
+   *
+   * It is blind to a signal on the imaginary rail: a carrier a quarter turn
+   * off gives it noise alone until the carrier loop turns it back.
+   *
+   * @param mid   Mid-symbol (transition-gate) interpolant.
+   * @param y     `on_time[k]`.
+   * @param prev  `on_time[k-1]`.
+   * @return Raw, un-normalized timing error, dttl_ted()'s `A^1`.
+   */
+  JM_FORCEINLINE double
+  dttl_inphase_ted (float _Complex mid, float _Complex y, float _Complex prev)
+  {
+    double si = (crealf (y) >= 0.0f ? 1.0 : -1.0)
+                - (crealf (prev) >= 0.0f ? 1.0 : -1.0);
+    return (double)crealf (mid) * si;
+  }
+#endif
+
   /** @brief Fold one terminal-stage output into the timing loop.
    *
    *  The whole of the loop's per-output work, and the reason the loop is a
@@ -796,7 +833,7 @@ extern "C"
    *  @param s      Loop state. Must be non-NULL.
    *  @param y      One terminal-stage output.
    *  @param y_out  Receives the symbol when the return is 1.
-   *  @param ted    RATESYNC_TED_GARDNER or RATESYNC_TED_DTTL — pass a literal
+   *  @param ted    A RATESYNC_TED_* detector — pass a literal
    *                for a specialised (branch-free) instantiation.
    *  @return 1 if this output was an on-time strobe that produced a symbol. */
 #ifndef __cplusplus
@@ -857,6 +894,8 @@ extern "C"
     double num;
     if (ted == RATESYNC_TED_DTTL)
       num = dttl_ted (mid, on, s->prev_on);
+    else if (ted == RATESYNC_TED_DTTL_INPHASE)
+      num = dttl_inphase_ted (mid, on, s->prev_on);
     else
       num = gardner_ted (mid, on - s->prev_on);
 
@@ -966,7 +1005,7 @@ extern "C"
    * @param s      State. Must be non-NULL.
    * @param x      One input sample.
    * @param y_out  Receives the symbol when the return is 1.
-   * @param ted    RATESYNC_TED_GARDNER or RATESYNC_TED_DTTL — pass a literal
+   * @param ted    A RATESYNC_TED_* detector — pass a literal
    *               for a specialised (branch-free) instantiation.
    * @return 1 if a symbol was emitted (into @p y_out), 0 otherwise.
    */

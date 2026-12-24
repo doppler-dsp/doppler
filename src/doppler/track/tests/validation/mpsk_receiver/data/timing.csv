@@ -1,0 +1,14 @@
+# dttl
+esn0_db,phase_deg,detector,trials,unsettled,p50_sym,p90_sym,p99_sym,max_sym,slips,slip_trials,slips_lo_per_s,slips_hi_per_s,tracked_s
+4,0,both,2000,0,21,117,376,548,0,0,0.00000,0.00097,3969.9
+4,0,inphase,2000,0,20,105,220,361,0,0,0.00000,0.00096,3973.8
+4,45,both,2000,0,21,117,356,570,0,0,0.00000,0.00097,3969.8
+4,45,inphase,2000,0,32,135,253,468,0,0,0.00000,0.00097,3965.7
+4,80,both,2000,0,21,113,288,647,0,0,0.00000,0.00097,3971.1
+4,80,inphase,2000,0,103,257,399,683,0,0,0.00000,0.00098,3927.5
+4,90,both,2000,0,24,109,274,667,0,0,0.00000,0.00097,3971.5
+4,90,inphase,2000,0,172,346,541,839,0,0,0.00000,0.00098,3893.3
+# frames
+esn0_db,loop,seed0,starts,settle_sym,tracked_sym,slips,slips_half,slips_after,slips_twice,after_window,after_data,after_p50,after_p90,after_last,starts_slipped,starts_slipped_only,slips_locked,starts_locked,starts_locked_only,lock_p50,lock_p90,lock_never,late,never,settle_p50,settle_p90,settle_max,drift_rms,jitter_rms
+4,both,1,24000,778,701282771,914,914,201,63,158,43,300,15861,29157,169,157,111,102,98,531,1063,0,278,0,35,280,2958,0.0769,0.0397
+4,inphase,1,24000,778,701282855,686,686,159,6,149,10,78,320,1184,152,140,14,14,10,531,1063,0,223,0,51,301,1969,0.0374,0.0282

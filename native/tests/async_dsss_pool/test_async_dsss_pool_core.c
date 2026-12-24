@@ -2334,12 +2334,12 @@ _g415_scene (const uint8_t *code, uint32_t seed, double cn0, int k,
 /* GHOST_SEEDS, the walk length of both ghost pins, derived. Their
    premises' rates per seed are printed by `test_async_dsss_pool_core
    --seeds 1 40` (the census below): over seeds 1-40 the ghost-over-A
-   premise holds on 31 under gcc Release and 31 under clang Debug, and the
-   loss release frees the shipped pool's ghost on 29 and 29. The lower,
-   29 of 40, has a 95% Wilson lower bound of 0.572, and a walk of 11
-   misses at that rate with probability 0.428^11 = 8.9e-5, under 1e-4 a
-   run. */
-#define GHOST_SEEDS 11
+   premise holds on 27 under gcc Release and 27 under clang Debug on x86-64
+   and on 26 under gcc Release on aarch64, and the loss release frees the
+   shipped pool's ghost on 24, 25 and 28. The lowest, 24 of 40, has a 95%
+   Wilson lower bound of 0.446, and a walk of 16 misses at that rate with
+   probability 0.554^16 = 7.9e-5, under 1e-4 a run. */
+#define GHOST_SEEDS 16
 #define GHOST_STR_(x) #x
 #define GHOST_STR(x) GHOST_STR_ (x)
 

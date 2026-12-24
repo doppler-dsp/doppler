@@ -73,6 +73,7 @@ from doppler.tests._validation_common import (
     Report,
     cli,
     parse_blocks,
+    run_stamp,
     wilson,
 )
 from doppler.wfm import Gold
@@ -1191,6 +1192,11 @@ def section_object() -> None:
                 "`_test_spec_combined_scenario_at_spec_floor`",
             ],
             [
+                "a state saved by an earlier version is refused, and nothing "
+                "in the receiver changes",
+                "`_test_an_older_state_is_refused_whole`",
+            ],
+            [
                 "`differential` acts in a demap this object does not offer: "
                 "steps()' symbols are the same either way (`@param "
                 "differential`, #2471)",
@@ -1849,24 +1855,6 @@ def build(write: bool = True) -> Report:
     return R
 
 
-def _here() -> str:
-    """The machine and commit a committed run is stamped with.
-
-    The machine by its CPU model, the string the record stamps and the
-    benchmark labels use, never its hostname: the files are tracked (#3858).
-    """
-    sys.path.insert(0, str(ROOT / "scripts"))
-    from bench_levels import cpu_model
-
-    sha = subprocess.run(
-        ["git", "rev-parse", "--short=9", "HEAD"],
-        capture_output=True,
-        text=True,
-        cwd=HERE,
-    ).stdout.strip()
-    return f"{cpu_model()} at {sha}"
-
-
 def _sweep_noise() -> None:
     # Five runs of one core each, side by side; the two carriers' rows are
     # one block.
@@ -1887,7 +1875,7 @@ def _sweep_noise() -> None:
     SIGNAL_RATES.write_text(
         slo + "".join(shi.splitlines(keepends=True)[2:]), encoding="utf-8"
     )
-    NOISE_PROVENANCE.write_text(_here() + "\n", encoding="utf-8")
+    NOISE_PROVENANCE.write_text(run_stamp(ROOT) + "\n", encoding="utf-8")
 
 
 def _sweep_both(dwells: int) -> None:
@@ -1929,7 +1917,8 @@ def _sweep_both(dwells: int) -> None:
         encoding="utf-8",
     )
     BOTH_PROVENANCE.write_text(
-        f"{_here()}, {dwells} dwells a deciding cell\n", encoding="utf-8"
+        f"{run_stamp(ROOT)}, {dwells} dwells a deciding cell\n",
+        encoding="utf-8",
     )
 
 
@@ -1961,7 +1950,7 @@ def _sweep_ber() -> None:
         ),
         encoding="utf-8",
     )
-    BER_PROVENANCE.write_text(_here() + "\n", encoding="utf-8")
+    BER_PROVENANCE.write_text(run_stamp(ROOT) + "\n", encoding="utf-8")
 
 
 def _run_sweeps() -> None:
@@ -1985,7 +1974,7 @@ def _run_sweeps() -> None:
         path: sweep.result().rstrip("\n") + "\n"
         for path, sweep in sweeps.items()
     }
-    machine, _, sha = _here().rpartition(" at ")
+    machine, _, sha = run_stamp(ROOT).rpartition(" at ")
     # Section 2.8's file: the harness's `# windows` rows for both
     # carriers, under the one `# bank` line _pullin_windows() keys on.
     rows = [

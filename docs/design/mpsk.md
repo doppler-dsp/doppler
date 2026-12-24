@@ -1108,7 +1108,8 @@ no second timing mechanism** — the terminal accumulator alone controls timing,
 and the polyphase arm is that phase's fractional read-out.
 
 `SymbolSync`'s second selectable TED (`ted="dttl"`) is reachable here
-(`RATESYNC_TED_DTTL`), but the receiver stays hardcoded to Gardner: DTTL's
+(`RATESYNC_TED_DTTL`, and for BPSK `RATESYNC_TED_DTTL_INPHASE`), but the
+public creates stay hardcoded to Gardner: DTTL's
 hard-decision device is only valid for constellations with independent,
 rectangular I/Q boundaries (BPSK/QPSK), not the 8PSK this receiver also
 supports.

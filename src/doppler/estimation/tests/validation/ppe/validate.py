@@ -40,7 +40,13 @@ import numpy as np
 
 from doppler.estimation import PolynomialPhaseEstimator
 from doppler.tests._repo import build_dir, exe, repo_root
-from doppler.tests._validation_common import Report, cli, parse_blocks, wilson
+from doppler.tests._validation_common import (
+    Report,
+    cli,
+    parse_blocks,
+    run_stamp,
+    wilson,
+)
 
 HERE = Path(__file__).resolve().parent
 ROOT = repo_root(__file__)
@@ -693,18 +699,8 @@ def _sweep_noise() -> None:
     rows = [
         ",".join([key, *map(str, counts)]) for key, counts in total.values()
     ]
-    sys.path.insert(0, str(ROOT / "scripts"))
-    from bench_levels import cpu_model
-
-    sha = subprocess.run(
-        ["git", "rev-parse", "--short=9", "HEAD"],
-        capture_output=True,
-        text=True,
-        check=True,
-        cwd=HERE,
-    ).stdout.strip()
     NOISE.write_text("\n".join([*head, *rows]) + "\n", encoding="utf-8")
-    NOISE_PROVENANCE.write_text(f"{cpu_model()} at {sha}\n", encoding="utf-8")
+    NOISE_PROVENANCE.write_text(run_stamp(ROOT) + "\n", encoding="utf-8")
 
 
 # ── 3. review ─────────────────────────────────────────────────────────

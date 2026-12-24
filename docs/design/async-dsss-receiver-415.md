@@ -199,8 +199,10 @@ In the order a sample meets them:
     for each place the symbol edge can fall among the parts, each add
     up ⌊**P**⌋ − 1 parts, and are averaged over `A` symbols. The strongest steers the code loop and feeds the code
     lock.
-1. **Resample** the parts, each divided by the signal's level over the last
-    `E` periods, to *U*·*Rs*.
+1. **Level and resample.** Each part is divided by the signal's level, the
+    mean magnitude of the one-period prompt windows over about `E` periods,
+    then resampled to *U*·*Rs*. It sets the amplitude the demodulator expects
+    at any input gain. The noise tap is not used here, only by the code lock.
 1. **Demodulate** with [`MpskReceiver`][mpsk], the library's own, at *U*
     samples a symbol. Its [design page](mpsk.md) says how it works. What this signal needs of
     it is a timing detector that gives zero when two symbols are equal, so

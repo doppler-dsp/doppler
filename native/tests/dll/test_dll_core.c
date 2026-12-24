@@ -3730,6 +3730,93 @@ main (void)
   }
 
   /* ---------------------------------------------------------------- *
+   * 8c. The first period's level, wherever a data transition falls     *
+   *     (doppler#4044)                                                 *
+   * ---------------------------------------------------------------- */
+  /* The first period has no previous one to borrow from, so its own level
+     is the largest |first k partials - the rest|, the plain sum with them.
+     A transition lies within half a partial of some k (or of an end), and
+     being off by x of a period costs 2x: the level is at least 1 - 1/K of
+     the signal's, noiseless, for any place it falls. Every chip of the code
+     is tried. The partials close on whole samples, one short or long at the
+     most, which the slack allows for. And for ANY input a partial is half
+     the difference of two of the candidates, so none leaves over K: tried on
+     noise. The control: the plain sum's own level, what the first period was
+     divided by before, is under 1% of the signal's at a half-way
+     transition. Sabotage: drop the search -> the level reads that, and a
+     partial leaves hundreds of times too large; red. */
+  {
+    /* A chip past the period: its last partial closes on the code's wrap,
+       which a rounded phase step can put a sample late. */
+    const size_t sf = 1023, sps = 2, te = sf * sps, nx = te + sps;
+    uint8_t     *code = malloc (sf);
+    make_code (code, sf, 31u);
+    float _Complex *rx = malloc (nx * sizeof *rx);
+    DP_REQUIRE (code && rx);
+    const size_t segs[2] = { 4, 10 };
+    for (size_t si = 0; si < 2; si++)
+      {
+        const size_t K = segs[si];
+        float _Complex out[32];
+        dp_dll_state_t *d
+            = dp_dll_create (code, sf, sps, 0.0, 0.005, 0.707, 0.5, K);
+        DP_REQUIRE (d != NULL);
+        double lo = INFINITY, hi = 0.0, big = 0.0, plain_lo = INFINITY;
+        for (size_t at = 0; at <= sf; at++)
+          {
+            double plain = 0.0;
+            for (size_t i = 0; i < nx; i++)
+              {
+                const size_t c = i / sps;
+                const float  b = c < at ? 0.25f : -0.25f;
+                rx[i]          = b * (code[c % sf] & 1u ? -1.0f : 1.0f);
+                plain += i < te ? (double)b : 0.0;
+              }
+            plain = fabs (plain) / (0.25 * (double)te);
+            if (plain < plain_lo)
+              plain_lo = plain;
+            dp_dll_reset (d);
+            const size_t n = dp_dll_steps (d, rx, nx, out, 32);
+            DP_REQUIRE (n == K);
+            const double lvl = d->out_level / 0.25;
+            lo               = fmin (lo, lvl);
+            hi               = fmax (hi, lvl);
+            for (size_t i = 0; i < n; i++)
+              big = fmax (big, (double)cabsf (out[i]));
+          }
+        printf ("  first period, %zu partials, a transition at every chip: "
+                "level %.4f to %.4f of the signal's (plain sum from %.4f), "
+                "largest partial %.3f\n",
+                K, lo, hi, plain_lo, big);
+        const double slack = 2.0 * 2.0 / (double)te;
+        DP_CHECK_MSG (plain_lo < 0.01, "the control: a transition cancels "
+                                       "the plain sum");
+        DP_CHECK_MSG (lo >= 1.0 - 1.0 / (double)K - slack,
+                      "the first period's level holds 1 - 1/K");
+        DP_CHECK_MSG (hi <= 1.0 + slack, "and never exceeds the signal's");
+        /* Any input: noise, 2,000 first periods. */
+        uint32_t rng = 0x4044u;
+        double   top = 0.0;
+        for (int t = 0; t < 2000; t++)
+          {
+            for (size_t i = 0; i < nx; i++)
+              rx[i] = dp_cgauss (&rng);
+            dp_dll_reset (d);
+            const size_t n = dp_dll_steps (d, rx, nx, out, 32);
+            for (size_t i = 0; i < n; i++)
+              top = fmax (top, (double)cabsf (out[i]));
+          }
+        printf ("  first period, %zu partials, noise: largest partial %.3f\n",
+                K, top);
+        DP_CHECK_MSG (top <= (double)K * (1.0 + 1e-6),
+                      "no partial of a first period leaves over K");
+        dp_dll_destroy (d);
+      }
+    free (rx);
+    free (code);
+  }
+
+  /* ---------------------------------------------------------------- *
    * 9. The coasting read: every steer sums into dp_dll_take_error()     *
    *    on BOTH correlation paths (the one steer, doppler#1280)        *
    * ---------------------------------------------------------------- */

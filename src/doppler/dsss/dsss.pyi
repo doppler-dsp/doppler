@@ -2298,7 +2298,7 @@ class AsyncDsssReceiver:
     cn0_dbhz : float, default 55.0
         Design C/N0, dB-Hz; default 55.0 -- feeds BOTH the embedded search's
         own sizing AND (derated by `refine_design_margin_db`)
-        CarrierAcquisition's `design_snr`.
+        CarrierAcquisition's `design_snr`, AND the fine estimate's dwell.
     pfa : float, default 1e-3
         Acquisition false-alarm target; default 1e-3. Also CarrierAcquisition's
         own `pfa`.
@@ -2323,23 +2323,27 @@ class AsyncDsssReceiver:
         data-modulated spectrum, so segments>1 (the default yields 10) samples
         it above Nyquist; segments=1 undersamples and aliases it. Default 0.5.
     refine_samples_per_symbol : int, default 4
-        CarrierAcquisition's own operating rate = this * symbol_rate; default
-        4.
+        With `refine_n_fft`, the refine's block, its unit of time:
+        `refine_n_fft / refine_samples_per_symbol` symbols (16 by default, 5.33
+        ms at 3 ksym/s). Also CarrierAcquisition's operating rate, this *
+        symbol_rate; default 4.
     refine_design_margin_db : float, default 14.0
-        Empirical derating of cn0_dbhz before CarrierAcquisition's design_snr;
-        default 14.0.
+        Fine estimate off only: derating of cn0_dbhz before
+        CarrierAcquisition's design_snr; default 14.0.
     refine_n_fft : int, default 64
+        With `refine_samples_per_symbol`, the refine's block. Also
         CarrierAcquisition's own block size; default 64.
     refine_zero_pad : int, default 8
-        CarrierAcquisition's own zero_pad; default 8.
+        Fine estimate off only: CarrierAcquisition's own zero_pad; default 8.
     refine_sequential : bool, default False
-        CarrierAcquisition's sequential mode; default false -- its early
-        per-block test fires on far too little averaging at the specification's
-        Es/N0 floor (as few as 4 blocks, 150-200+ Hz off), so false waits the
-        full design_snr-derived dwell.
+        Fine estimate off only: CarrierAcquisition's sequential mode; default
+        false -- its early per-block test fires on far too little averaging at
+        the specification's Es/N0 floor (as few as 4 blocks, 150-200+ Hz off),
+        so false waits the full design_snr-derived dwell.
     refine_max_n_blocks : int, default 100000
-        CarrierAcquisition's give-up cap in sequential mode, and the cap on the
-        dwell in either mode; default 100000.
+        Cap on the dwell, blocks, with either estimator (the fine estimate is
+        off where its design needs more), and CarrierAcquisition's give-up cap
+        in sequential mode; default 100000.
     carrier_freq_hz : float, default 0.0
         Nominal RF carrier frequency, Hz, enabling carrier->code aiding; 0.0
         (default) = off. When > 0, the coupled code-rate Doppler
@@ -2384,8 +2388,8 @@ class AsyncDsssReceiver:
         bound.
     refine : bool, default True
         Whether a seed refines its Doppler before tracking. True (the default):
-        a seed enters refining, CarrierAcquisition estimates the residual over
-        its dwell, and tracking starts from the refined Doppler (the `refine_*`
+        a seed enters refining, the residual is estimated over the refine's
+        dwell, and tracking starts from the refined Doppler (the `refine_*`
         parameters). False: a seed builds the tracking chain at once, at the
         seed's own sample, from the seed's code phase and Doppler; the receiver
         goes from searching (or idle) to tracking and never reads refining, and
@@ -2514,25 +2518,25 @@ class AsyncDsssReceiver:
 
         Drives the state machine. It emits nothing while searching or refining
         (an empty return is normal, not an error): a hit seeds the refine
-        chain, `CarrierAcquisition` sharpens the coarse Doppler estimate, and
-        only once it is ready (or gives up) is the live tracking chain built
-        and demodulation begins. A hit inside a call hands the rest of the call
-        straight to the refine chain, so no sample is dropped there; at the
-        refine's end, what the refine did not consume of the last call goes on
-        to the live chain. Accepts any block size; state carries across calls,
-        so a capture can be fed in frames of any length with no seam. Lost
-        (after the release rule fires) consumes the samples and emit nothing,
-        so the feeding loop is the same in every state; while tracking, the
-        release clock runs on the two lock flags after every call, or on the
-        symbol lock flag alone with `reacquire` (see `lost_confirm_s`).
-        Tracking emits symbols whether or not they are data: a noise false
-        alarm can reach tracking and emit until the release rule lets it go --
-        or, at the default lost_confirm_s of 0, until reset() -- and symbol
-        lock (`locked`) is what says the symbols are a signal's, so read it
-        rather than the count (#2439). Under the specification's coupled offset
-        + 500 Hz/s Doppler ramp the pre-despread carrier loop removes the full
-        carrier dynamics before the code loop, so the recovered constellation
-        lands cleanly on the BPSK real axis.
+        chain, which sharpens the coarse Doppler estimate, and only once it has
+        decided is the live tracking chain built and demodulation begins. A hit
+        inside a call hands the rest of the call straight to the refine chain,
+        so no sample is dropped there; at the refine's end, what the refine did
+        not consume of the last call goes on to the live chain. Accepts any
+        block size; state carries across calls, so a capture can be fed in
+        frames of any length with no seam. Lost (after the release rule fires)
+        consumes the samples and emit nothing, so the feeding loop is the same
+        in every state; while tracking, the release clock runs on the two lock
+        flags after every call, or on the symbol lock flag alone with
+        `reacquire` (see `lost_confirm_s`). Tracking emits symbols whether or
+        not they are data: a noise false alarm can reach tracking and emit
+        until the release rule lets it go -- or, at the default lost_confirm_s
+        of 0, until reset() -- and symbol lock (`locked`) is what says the
+        symbols are a signal's, so read it rather than the count (#2439). Under
+        the specification's coupled offset + 500 Hz/s Doppler ramp the
+        pre-despread carrier loop removes the full carrier dynamics before the
+        code loop, so the recovered constellation lands cleanly on the BPSK
+        real axis.
 
         Parameters
         ----------
@@ -2656,15 +2660,15 @@ class AsyncDsssReceiver:
         hit's lag. The refine chain is restarted from the seed and the state
         becomes refining; the unconsumed tail is the caller's to feed.
 
-        Accepted is not tracked: with the fine hand-over on, a seed that
-        neither of the refine's estimators confirms is refused at the refine's
-        decision, counted in status().refused_hits, and the receiver goes back
-        to searching (idle, in a pool), where seed() is accepted again. A false
-        alarm ends that way, and so does a signal that has gone. A real signal
-        can too: the fine hand-over is designed to miss at most 1 -
-        ASYNC_DSSS_RX_FINE_P_HO of them at the design C/N0, and misses more
-        below it. The search restarts at the sample tracking would have started
-        from, and its first dwell at the next block boundary
+        Accepted is not tracked: with the fine hand-over on, a seed that its
+        check does not confirm is refused at the refine's decision, counted in
+        status().refused_hits, and the receiver goes back to searching (idle,
+        in a pool), where seed() is accepted again. A false alarm ends that
+        way, and so does a signal that has gone. A real signal can too: the
+        fine hand-over is designed to miss at most 1 - ASYNC_DSSS_RX_FINE_P_HO
+        of them at the design C/N0, and misses more below it. The search
+        restarts at the sample tracking would have started from, and its first
+        dwell at the next block boundary
         (dp_async_dsss_receiver_get_coherent_bins()); from there it is the
         search any receiver on that stream runs. What the refine used, and what
         lies before the boundary, is not searched. A caller that seeds from its
@@ -2826,18 +2830,30 @@ class AsyncDsssReceiver:
         """Floor the refine's dwell at n_blocks, whatever the detection sizing
         asks (docs/design/async-dsss-receiver-measurements.md §12.16, #1265).
 
-        CarrierAcquisition's dwell is sized for DETECTION at the derated C/N0
-        (`cn0_dbhz - refine_design_margin_db`), so it shortens as the C/N0
-        rises -- two blocks at 45 dB-Hz with the shipped margin -- while the
-        noise of the estimate it hands the tracking chain does not shorten with
-        it: 210 Hz at two blocks against a chain that pulls in from a few
-        hundred, so one hand-over in sixty landed outside and tracked the code
-        with the carrier never locked. Seven blocks (42 ms, the default and the
-        floor dwell of docs/design/async-dsss-receiver-measurements.md §12.10)
-        hold the estimate to 77 Hz. Applied to the next refine chain built -- a
-        receiver already refining keeps its dwell. A mutator's value, so it
-        travels in the state blob (#2022). `n_blocks` of 0 removes the floor;
-        the value is clamped by `refine_max_n_blocks` where that cap is lower.
+        A block is `refine_n_fft / refine_samples_per_symbol` symbols of time
+        (16 by default, 5.33 ms at 3 ksym/s).
+
+        With the fine estimate on, the dwell is that estimate's design or this
+        floor, whichever is the longer, rounded up to whole code periods. At
+        the CCSDS 415.1-B-1 point the design is 40 blocks at 2.2 GHz and 44 at
+        2.8 GHz, so the default floor does nothing there. A longer floor waits
+        longer; the estimate is still of the latest dwell the design asks for.
+
+        With it off, CarrierAcquisition's dwell is sized for DETECTION at the
+        derated C/N0 (`cn0_dbhz - refine_design_margin_db`), so it shortens as
+        the C/N0 rises -- two blocks at 45 dB-Hz with the shipped margin --
+        while the noise of the estimate it hands the tracking chain does not
+        shorten with it: 210 Hz at two blocks against a chain that pulls in
+        from a few hundred, so one hand-over in sixty landed outside and
+        tracked the code with the carrier never locked. Seven blocks (the
+        default and the floor dwell of
+        docs/design/async-dsss-receiver-measurements.md §12.10) hold the
+        estimate to 77 Hz.
+
+        Applied to the next seed -- a receiver already refining keeps its
+        dwell. A mutator's value, so it travels in the state blob (#2022).
+        `n_blocks` of 0 removes the floor; the value is clamped by
+        `refine_max_n_blocks` where that cap is lower.
 
         Parameters
         ----------
@@ -3097,8 +3113,8 @@ class AsyncDsssReceiver:
         - "<prefix>.refused" -- the hits refused as seeds and the seeds the
           refine declined, so far (status().refused_hits);
         - "<prefix>.ho_src" -- which estimate the live chain was built from, an
-          ASYNC_DSSS_RX_HO_* value (0 none since the seed, 1 the seed's, 2 the
-          data template's, 3 the fine estimate's);
+          ASYNC_DSSS_RX_HO_* value (0 none since the seed, 1 the seed's, 2
+          CarrierAcquisition's, 3 the fine estimate's);
         - "<prefix>.ref_fine.hz", ".snr_db", ".n" -- the fine hand-over's
           estimate (Hz, against the seed), its peak-to-mean and its sums, once
           at the refine's decision, whether or not its check passed;
@@ -3181,9 +3197,10 @@ class AsyncDsssReceiver:
           reads NaN until the next seed restarts the chain, as does a symbol
           from the first code period after a start, before the code NCO has
           wrapped twice to place its partials between;
-        - "<prefix>.ref" -- the refine's estimator, the data template's
+        - "<prefix>.ref" -- CarrierAcquisition's
           (dp_carrier_acq_set_telemetry(): ".stat", ".thr", ".hz", ".n",
-          ".ready"), once per tested block while refining.
+          ".ready"), once per tested block while refining: registered only on a
+          receiver whose refine runs it, the fine estimate off.
         - "<prefix>.state", "<prefix>.handover_hz", "<prefix>.refused",
           "<prefix>.ho_src", "<prefix>.cn0", "<prefix>.phase.car" and
           "<prefix>.phase.code" -- the lifecycle (an async_dsss_rx_state_t),
@@ -3263,7 +3280,7 @@ class AsyncDsssReceiver:
         >>> sorted(p for p in tlm.probe_names if p.startswith(("rx.ph", "rx.cn")))
         ['rx.cn0', 'rx.phase.car', 'rx.phase.code']
         >>> sorted(p for p in tlm.probe_names if p.startswith("rx.ref"))
-        ['rx.ref.hz', 'rx.ref.n', 'rx.ref.ready', 'rx.ref.stat', 'rx.ref.thr', 'rx.ref_fine.hz', 'rx.ref_fine.n', 'rx.ref_fine.snr_db', 'rx.refused']
+        ['rx.ref_fine.hz', 'rx.ref_fine.n', 'rx.ref_fine.snr_db', 'rx.refused']
         >>> rx.set_telemetry(None, "rx")      # detach
 
         """
@@ -3559,7 +3576,7 @@ class AsyncDsssReceiver:
 
     @property
     def refining(self) -> int:
-        """1 while refining: the CarrierAcquisition dwell; 0 in every other
+        """1 while refining: the carrier estimate's dwell; 0 in every other
         state.
         """
 
@@ -3832,25 +3849,25 @@ class Ccsds415Receiver:
 
         Drives the state machine. It emits nothing while searching or refining
         (an empty return is normal, not an error): a hit seeds the refine
-        chain, `CarrierAcquisition` sharpens the coarse Doppler estimate, and
-        only once it is ready (or gives up) is the live tracking chain built
-        and demodulation begins. A hit inside a call hands the rest of the call
-        straight to the refine chain, so no sample is dropped there; at the
-        refine's end, what the refine did not consume of the last call goes on
-        to the live chain. Accepts any block size; state carries across calls,
-        so a capture can be fed in frames of any length with no seam. Lost
-        (after the release rule fires) consumes the samples and emit nothing,
-        so the feeding loop is the same in every state; while tracking, the
-        release clock runs on the two lock flags after every call, or on the
-        symbol lock flag alone with `reacquire` (see `lost_confirm_s`).
-        Tracking emits symbols whether or not they are data: a noise false
-        alarm can reach tracking and emit until the release rule lets it go --
-        or, at the default lost_confirm_s of 0, until reset() -- and symbol
-        lock (`locked`) is what says the symbols are a signal's, so read it
-        rather than the count (#2439). Under the specification's coupled offset
-        + 500 Hz/s Doppler ramp the pre-despread carrier loop removes the full
-        carrier dynamics before the code loop, so the recovered constellation
-        lands cleanly on the BPSK real axis.
+        chain, which sharpens the coarse Doppler estimate, and only once it has
+        decided is the live tracking chain built and demodulation begins. A hit
+        inside a call hands the rest of the call straight to the refine chain,
+        so no sample is dropped there; at the refine's end, what the refine did
+        not consume of the last call goes on to the live chain. Accepts any
+        block size; state carries across calls, so a capture can be fed in
+        frames of any length with no seam. Lost (after the release rule fires)
+        consumes the samples and emit nothing, so the feeding loop is the same
+        in every state; while tracking, the release clock runs on the two lock
+        flags after every call, or on the symbol lock flag alone with
+        `reacquire` (see `lost_confirm_s`). Tracking emits symbols whether or
+        not they are data: a noise false alarm can reach tracking and emit
+        until the release rule lets it go -- or, at the default lost_confirm_s
+        of 0, until reset() -- and symbol lock (`locked`) is what says the
+        symbols are a signal's, so read it rather than the count (#2439). Under
+        the specification's coupled offset + 500 Hz/s Doppler ramp the
+        pre-despread carrier loop removes the full carrier dynamics before the
+        code loop, so the recovered constellation lands cleanly on the BPSK
+        real axis.
 
         Parameters
         ----------
@@ -3974,15 +3991,15 @@ class Ccsds415Receiver:
         hit's lag. The refine chain is restarted from the seed and the state
         becomes refining; the unconsumed tail is the caller's to feed.
 
-        Accepted is not tracked: with the fine hand-over on, a seed that
-        neither of the refine's estimators confirms is refused at the refine's
-        decision, counted in status().refused_hits, and the receiver goes back
-        to searching (idle, in a pool), where seed() is accepted again. A false
-        alarm ends that way, and so does a signal that has gone. A real signal
-        can too: the fine hand-over is designed to miss at most 1 -
-        ASYNC_DSSS_RX_FINE_P_HO of them at the design C/N0, and misses more
-        below it. The search restarts at the sample tracking would have started
-        from, and its first dwell at the next block boundary
+        Accepted is not tracked: with the fine hand-over on, a seed that its
+        check does not confirm is refused at the refine's decision, counted in
+        status().refused_hits, and the receiver goes back to searching (idle,
+        in a pool), where seed() is accepted again. A false alarm ends that
+        way, and so does a signal that has gone. A real signal can too: the
+        fine hand-over is designed to miss at most 1 - ASYNC_DSSS_RX_FINE_P_HO
+        of them at the design C/N0, and misses more below it. The search
+        restarts at the sample tracking would have started from, and its first
+        dwell at the next block boundary
         (dp_async_dsss_receiver_get_coherent_bins()); from there it is the
         search any receiver on that stream runs. What the refine used, and what
         lies before the boundary, is not searched. A caller that seeds from its
@@ -4144,18 +4161,30 @@ class Ccsds415Receiver:
         """Floor the refine's dwell at n_blocks, whatever the detection sizing
         asks (docs/design/async-dsss-receiver-measurements.md §12.16, #1265).
 
-        CarrierAcquisition's dwell is sized for DETECTION at the derated C/N0
-        (`cn0_dbhz - refine_design_margin_db`), so it shortens as the C/N0
-        rises -- two blocks at 45 dB-Hz with the shipped margin -- while the
-        noise of the estimate it hands the tracking chain does not shorten with
-        it: 210 Hz at two blocks against a chain that pulls in from a few
-        hundred, so one hand-over in sixty landed outside and tracked the code
-        with the carrier never locked. Seven blocks (42 ms, the default and the
-        floor dwell of docs/design/async-dsss-receiver-measurements.md §12.10)
-        hold the estimate to 77 Hz. Applied to the next refine chain built -- a
-        receiver already refining keeps its dwell. A mutator's value, so it
-        travels in the state blob (#2022). `n_blocks` of 0 removes the floor;
-        the value is clamped by `refine_max_n_blocks` where that cap is lower.
+        A block is `refine_n_fft / refine_samples_per_symbol` symbols of time
+        (16 by default, 5.33 ms at 3 ksym/s).
+
+        With the fine estimate on, the dwell is that estimate's design or this
+        floor, whichever is the longer, rounded up to whole code periods. At
+        the CCSDS 415.1-B-1 point the design is 40 blocks at 2.2 GHz and 44 at
+        2.8 GHz, so the default floor does nothing there. A longer floor waits
+        longer; the estimate is still of the latest dwell the design asks for.
+
+        With it off, CarrierAcquisition's dwell is sized for DETECTION at the
+        derated C/N0 (`cn0_dbhz - refine_design_margin_db`), so it shortens as
+        the C/N0 rises -- two blocks at 45 dB-Hz with the shipped margin --
+        while the noise of the estimate it hands the tracking chain does not
+        shorten with it: 210 Hz at two blocks against a chain that pulls in
+        from a few hundred, so one hand-over in sixty landed outside and
+        tracked the code with the carrier never locked. Seven blocks (the
+        default and the floor dwell of
+        docs/design/async-dsss-receiver-measurements.md §12.10) hold the
+        estimate to 77 Hz.
+
+        Applied to the next seed -- a receiver already refining keeps its
+        dwell. A mutator's value, so it travels in the state blob (#2022).
+        `n_blocks` of 0 removes the floor; the value is clamped by
+        `refine_max_n_blocks` where that cap is lower.
 
         Parameters
         ----------
@@ -4415,8 +4444,8 @@ class Ccsds415Receiver:
         - "<prefix>.refused" -- the hits refused as seeds and the seeds the
           refine declined, so far (status().refused_hits);
         - "<prefix>.ho_src" -- which estimate the live chain was built from, an
-          ASYNC_DSSS_RX_HO_* value (0 none since the seed, 1 the seed's, 2 the
-          data template's, 3 the fine estimate's);
+          ASYNC_DSSS_RX_HO_* value (0 none since the seed, 1 the seed's, 2
+          CarrierAcquisition's, 3 the fine estimate's);
         - "<prefix>.ref_fine.hz", ".snr_db", ".n" -- the fine hand-over's
           estimate (Hz, against the seed), its peak-to-mean and its sums, once
           at the refine's decision, whether or not its check passed;
@@ -4499,9 +4528,10 @@ class Ccsds415Receiver:
           reads NaN until the next seed restarts the chain, as does a symbol
           from the first code period after a start, before the code NCO has
           wrapped twice to place its partials between;
-        - "<prefix>.ref" -- the refine's estimator, the data template's
+        - "<prefix>.ref" -- CarrierAcquisition's
           (dp_carrier_acq_set_telemetry(): ".stat", ".thr", ".hz", ".n",
-          ".ready"), once per tested block while refining.
+          ".ready"), once per tested block while refining: registered only on a
+          receiver whose refine runs it, the fine estimate off.
         - "<prefix>.state", "<prefix>.handover_hz", "<prefix>.refused",
           "<prefix>.ho_src", "<prefix>.cn0", "<prefix>.phase.car" and
           "<prefix>.phase.code" -- the lifecycle (an async_dsss_rx_state_t),
@@ -4581,7 +4611,7 @@ class Ccsds415Receiver:
         >>> sorted(p for p in tlm.probe_names if p.startswith(("rx.ph", "rx.cn")))
         ['rx.cn0', 'rx.phase.car', 'rx.phase.code']
         >>> sorted(p for p in tlm.probe_names if p.startswith("rx.ref"))
-        ['rx.ref.hz', 'rx.ref.n', 'rx.ref.ready', 'rx.ref.stat', 'rx.ref.thr', 'rx.ref_fine.hz', 'rx.ref_fine.n', 'rx.ref_fine.snr_db', 'rx.refused']
+        ['rx.ref_fine.hz', 'rx.ref_fine.n', 'rx.ref_fine.snr_db', 'rx.refused']
         >>> rx.set_telemetry(None, "rx")      # detach
 
         """
@@ -4877,7 +4907,7 @@ class Ccsds415Receiver:
 
     @property
     def refining(self) -> int:
-        """1 while refining: the CarrierAcquisition dwell; 0 in every other
+        """1 while refining: the carrier estimate's dwell; 0 in every other
         state.
         """
 
@@ -5103,15 +5133,16 @@ class AsyncDsssPool:
     refine_max_error_db : float, default 0.5
         Refine stage's allowed loss, dB.
     refine_samples_per_symbol : int, default 4
-        Refine stage's samples per symbol.
+        With refine_n_fft, the refine stage's block (AsyncDsssReceiver's).
     refine_design_margin_db : float, default 14.0
-        Refine stage's design margin, dB.
+        Refine stage's design margin, dB; acts only with the fine estimate off
+        (m = 4, or no design at this configuration).
     refine_n_fft : int, default 64
-        Refine stage's FFT length.
+        With refine_samples_per_symbol, the refine stage's block.
     refine_zero_pad : int, default 8
-        Refine stage's zero-pad factor.
+        Refine stage's zero-pad factor; acts only with the fine estimate off.
     refine_sequential : bool, default False
-        Refine stage's sequential mode.
+        Refine stage's sequential mode; acts only with the fine estimate off.
     refine_max_n_blocks : int, default 100000
         Refine stage's block cap.
     carrier_freq_hz : float, default 0.0

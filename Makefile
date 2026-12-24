@@ -2605,7 +2605,7 @@ LOCAL_TARGETS = specan record-demo pool-record-write acq-surface-record \
                 jm-pin \
                 issue-link-check bootstrap-cmd-check \
                 validate validate-py validate-c validate-check \
-                 validate-async-receiver-sweep validate-async-receiver-noise validate-async-receiver-both validate-async-receiver-ber validate-ppe-noise validate-async-pool-sweep validate-mpsk-receiver-pullin validate-mpsk-receiver-timing \
+                 validate-async-receiver-sweep validate-async-receiver-noise validate-async-receiver-hits validate-async-receiver-ber validate-ppe-noise validate-async-pool-sweep validate-mpsk-receiver-pullin validate-mpsk-receiver-timing \
                 validate-spellings-check \
                 limits-tests-check \
                 test-sweep validation-time-baseline \
@@ -4922,12 +4922,12 @@ validate-async-receiver-ber: ## Re-run the AsyncDsssReceiver certification's err
 validate-async-receiver-noise: ## Re-run the AsyncDsssReceiver certification's noise-only sweep into its data/, then its report
 	$(UV) run python src/doppler/dsss/tests/validation/async_dsss_receiver/validate.py --sweep-noise
 
-# Both of the refine's frequency estimators on the same seeds
-# (data/refine_both.txt, #4006): the receiver's own search hits at 4 and
+# The refine's fine estimate against the truth
+# (data/refine_hits.txt, #4006): the receiver's own search hits at 4 and
 # 3 dB, 2,000 dwells a cell unless DWELLS says otherwise (whole multiples of
 # 20), then the characterization cells at 200. It needs `make build` first.
-validate-async-receiver-both: ## Re-run the refine's two-estimator comparison into the receiver's data/, then its report (DWELLS=<n> a cell)
-	$(UV) run python src/doppler/dsss/tests/validation/async_dsss_receiver/validate.py --sweep-both $(or $(DWELLS),2000)
+validate-async-receiver-hits: ## Re-run the fine estimate on the search's own hits into the receiver's data/, then its report (DWELLS=<n> a cell)
+	$(UV) run python src/doppler/dsss/tests/validation/async_dsss_receiver/validate.py --sweep-hits $(or $(DWELLS),2000)
 
 # The PolynomialPhaseEstimator certification's noise run (section 2.9,
 # data/noise.txt): 18.5 million noise dwells against the derived threshold,

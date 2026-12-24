@@ -122,11 +122,11 @@ Claims a caller may rely on, asserted by this run.
 | PASS | five flags: false declares stay within the bound |
 | PASS | two unrelated flags: false declares stay within the bound |
 | PASS | one flag twice: false declares stay within the bound |
-| PASS | one flag: a loss is reported in the time said, within 3 % |
-| PASS | three unlike flags: a loss is reported in the time said, within 3 % |
-| PASS | five flags: a loss is reported in the time said, within 3 % |
-| PASS | two unrelated flags: a loss is reported in the time said, within 3 % |
-| PASS | one flag twice: a loss is reported in the time said, within 3 % |
+| PASS | one flag: a loss is reported no later than the time said (3 % for the count) |
+| PASS | three unlike flags: a loss is reported no later than the time said (3 % for the count) |
+| PASS | five flags: a loss is reported no later than the time said (3 % for the count) |
+| PASS | two unrelated flags: a loss is reported no later than the time said (3 % for the count) |
+| PASS | one flag twice: a loss is reported no later than the time said (3 % for the count) |
 | PASS | a budget of 0.3 is kept, and dropped as said |
 | PASS | a budget of 0.1 is kept, and dropped as said |
 | PASS | with a gap between the thresholds a loss takes longer than said |

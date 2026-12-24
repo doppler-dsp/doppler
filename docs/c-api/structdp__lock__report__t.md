@@ -168,7 +168,7 @@ double dp_lock_report_t::declare_time;
 
 
 
-Average seconds for the slowest flag to declare on a good signal. 
+Average seconds for the slowest flag to declare on a good signal. The answer itself takes longer: it waits for whichever flag is last. 
  
 
 

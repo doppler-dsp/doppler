@@ -291,7 +291,7 @@ def _false_alarms(rows: Rows) -> tuple[int, int]:
     )
 
 
-def _span(k: int, n: int) -> str:
+def _rate_span(k: int, n: int) -> str:
     lo, hi = wilson(k, n)
     return f"{lo:.3%} to {hi:.3%}"
 
@@ -325,7 +325,7 @@ def section_noise(ns: Rows, nr: Rows, sr: Rows) -> None:
             f"{tests:,}",
             f"{n}",
             f"one in {t / n:.0f} s" if n else "none",
-            f"{declared / tests:.3%} ({_span(declared, tests)})",
+            f"{declared / tests:.3%} ({_rate_span(declared, tests)})",
             f"{no}",
             f"{k}",
             f"{wilson(k, n)[1]:.2%}" if n else "",
@@ -1712,7 +1712,7 @@ def limits(
             m >= SEARCH_TESTS and wilson(k, m)[0] <= FINE_PFA,
             f"[{fc:.1f} GHz, noise alone] the search declares on {k} of "
             f"{m:,} tests: not shown to exceed the {FINE_PFA:.1%} it is "
-            f"configured for ({_span(k, m)}, 95%; section 2.4)",
+            f"configured for ({_rate_span(k, m)}, 95%; section 2.4)",
         )
     # A regression check, named for what it is: the committed run is not
     # shown to exceed the design. One cell a sum, the count before #3293,

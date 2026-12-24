@@ -672,10 +672,10 @@ class LO:
         wipe-off or a loop that steers once a block. The LO ends on the same
         phase word as one that stepped sample by sample, so the two can be
         mixed freely. Each output is within one step of the phase table, 2 pi /
-        65536 of the sample's magnitude, of the exact product: the phase error
-        of the per-sample form, so this one is no less accurate. The two forms
-        are not bit-identical, and where a stream is split into calls moves the
-        last bits of this one.
+        65536 of the sample's magnitude, of the product with the exact phasor
+        at the LO's phase word: the phase error of the per-sample form, so this
+        one is no less accurate. The two forms are not bit-identical, and where
+        a stream is split into calls moves the last bits of this one.
 
         Parameters
         ----------

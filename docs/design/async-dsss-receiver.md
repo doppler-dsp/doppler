@@ -795,7 +795,7 @@ point's geometry, [§3.7](#37-the-symbol-period-lifts-the-code-locks-coherent-dw
 **At the 415.1-B-1 point** the BER of a receiver that has settled sits 0.69
 to 0.78 dB from the bound, `Q(sqrt(2 Es/N0))`, from 4 to 7 dB at both
 carriers, at 4,000 errors a point: 0.85 dB at most at 99% confidence, inside
-the 1 dB limit ([§1](#1-the-specification)). All 501 bursts settled and none
+the 1 dB limit ([§1](#1-the-specification)). All 503 bursts settled and none
 slipped. The rows, and how the loss spreads from burst to burst, are section
 2.6 of the
 [certification record](https://github.com/doppler-dsp/doppler/blob/v0.92.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md);
@@ -1709,10 +1709,9 @@ cost is the benchmark row `dll::steps`.
 The carrier's command changes once a code period, so the wipe-off is one
 call a period: `dp_lo_mix_down()` ([nco](nco.md)). It lands on the
 per-sample path's phase word. Its last bits depend on where a call starts;
-here a call is always a whole period from the receiver's own buffer, so the
-receiver's output does not depend on how it is fed. `carrier_nda`'s own
-`steps()` updates every sample and keeps the per-sample form. The cost is
-the rows `lo::mix_down[n=3500]` and
+here a call is always one whole period, so the receiver's output does not
+depend on how it is fed. `carrier_nda`'s own `steps()` updates every sample
+and keeps the per-sample form. The cost is the rows `lo::mix_down[n=3500]` and
 `async_dsss_receiver::steps[track,415.1,*]`.
 
 #### The demodulator's loops

@@ -607,6 +607,13 @@ def section_speed() -> None:
         "in these rates. Nothing here is gated."
     )
     R.md()
+    R.md(
+        "The gain is that of every change since v0.92.0, not of one. The "
+        "`after` commit is the one that adds `dp_lo_mix_down()`, the "
+        "receiver's block carrier wipe-off, under the hash it had before a "
+        "rebase that changed no file the benchmark builds."
+    )
+    R.md()
     for arch in ("x86_64", "aarch64"):
         old, new = (
             json.loads(

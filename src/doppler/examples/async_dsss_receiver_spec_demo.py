@@ -29,7 +29,7 @@ import sys
 
 import numpy as np
 
-from doppler.ccsds import ccsds415_scene
+from doppler.ccsds import ccsds415_point, ccsds415_scene
 from doppler.examples._extra import require
 from doppler.impairment import DopplerChannel
 from doppler.resample import RateConverter
@@ -37,19 +37,19 @@ from doppler.source import AWGN
 from doppler.wfm import PN, Gold, Synth, wfm_awgn_amplitude
 
 # ── Setup: the 415.1-B-1 forward link ──────────────────────────────────────
-SF = 1023  # Gold code period, chips
-SYM_RATE = 3000.0  # BPSK symbols per second, asynchronous to the code
-FS = 11e6  # the receiver's sample rate
-CODE_ONLY_SYM = 275  # each frame opens with this many data-free symbols
-FRAME_SYM = 1000  # symbols a frame
-DOPPLER_UNCERTAINTY_HZ = 1500.0  # one-sided: within +/-1,500 Hz
+# The point's numbers are the library's (doppler/ccsds/ccsds_415.h), read as
+# one record; the C twin reads the same header.
+POINT = ccsds415_point()
+SF = POINT.code_len  # Gold code period, chips
+SYM_RATE = POINT.symbol_rate  # BPSK symbols/s, asynchronous to the code
+FS = POINT.sample_rate  # the receiver's sample rate
+CODE_ONLY_SYM = POINT.code_only_sym  # data-free symbols opening each frame
+FRAME_SYM = POINT.frame_sym  # symbols a frame
+DOPPLER_UNCERTAINTY_HZ = POINT.doppler_uncertainty  # one-sided
 #: The fastest the Doppler changes: R_env, the residual's rate (the design
 #: page's §1.8; the 415.1-B-1 fixture's dp_s415_r_env(), which
-#: test_c_example_pairs.py holds this equal to). The point's numbers are the
-#: library's (doppler/ccsds/ccsds_415.h); the scene's derived numbers are
-#: read from it below, and the C twin prints the library's, which the pair
-#: test holds equal, bit for bit.
-DOPPLER_RATE_HZ_S = 11.0
+#: test_c_example_pairs.py holds this equal to).
+DOPPLER_RATE_HZ_S = POINT.doppler_rate
 #: Es/N0 at the receiver input: 6 dB above the link's 4 dB floor, so the
 #: despread symbols show as two clusters. A demonstration, not a validator.
 ESN0_DB = 10.0
@@ -75,7 +75,10 @@ START_HZ = -13.75
 #: C twin read the same bits.
 REGIMES = {
     name: (fc, *ccsds415_scene(fc, 2.0, START_HZ))
-    for name, fc in (("2.2 GHz", 2.2e9), ("2.8 GHz", 2.8e9))
+    for name, fc in (
+        ("2.2 GHz", POINT.carrier_lo_hz),
+        ("2.8 GHz", POINT.carrier_hi_hz),
+    )
 }
 
 GOLD = np.asarray(Gold().generate(SF), np.uint8)

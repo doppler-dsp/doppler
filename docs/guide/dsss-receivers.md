@@ -469,8 +469,7 @@ Every other number is the point's, stated once in
 `doppler/ccsds/ccsds_415.h`: 3,000 symbols a second, a
 +/-1,500 Hz search, a Doppler rate of R_env (11 Hz/s), the code-only
 opening of each frame as the search's gap, and a carrier lock designed at
-the Es/N0 4 dB floor. The chip rate follows the carrier,
-`doppler.ccsds.ccsds415_chip_rate()`. A code of any other length is refused,
+the Es/N0 4 dB floor. The chip rate follows the carrier. A code of any other length is refused,
 and so is a carrier whose chip rate passes `sample_rate`.
 
 **What to expect of the bits.** From when every lock flag is up and the
@@ -500,6 +499,24 @@ rx_10 = Ccsds415Receiver(code, carrier_freq_hz=2.8e9, sample_rate=10e6)
 
 Each is the full class with the point's numbers, byte for byte:
 `src/doppler/examples/ccsds415_receiver.py` shows it and checks it.
+
+To build a signal at the point, or to size something else for it, read the
+numbers rather than typing them.
+[`ccsds415_point()`][doppler.ccsds.ccsds415_point] returns them at a carrier
+and a capture rate as one record:
+
+```python
+from doppler.ccsds import ccsds415_point
+
+p = ccsds415_point(2.8e9)
+print(f"{p.chip_rate / 1e6:.4f} Mcps, {p.samples_per_chip:.3f} samples a chip")
+print(f"{p.code_only_sym} of a frame's {p.frame_sym} symbols are code alone")
+```
+
+```text
+4.0913 Mcps, 2.689 samples a chip
+275 of a frame's 1000 symbols are code alone
+```
 
 ## `AsyncDsssPool` — N receivers, one search
 

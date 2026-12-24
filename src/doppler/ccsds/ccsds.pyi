@@ -45,6 +45,116 @@ class Ccsds415Scene(tuple[float, float, float, float]):
         1e6.
         """
 
+@final
+class Ccsds415Point(tuple[float, float, float, float, float, float, float, float, float, float, int, int, int, float, float]):
+    """The CCSDS 415.1-B-1 specification point's numbers at one carrier and
+    capture rate. A field that is also an argument of AsyncDsssReceiver has
+    that argument's name.
+
+    Attributes
+    ----------
+    carrier_freq_hz : float
+        The caller's carrier, F_fwd, Hz.
+    sample_rate : float
+        The caller's capture rate, samples/s.
+    chip_rate : float
+        Chips a second at that carrier: dp_ccsds_415_chip_rate().
+    samples_per_chip : float
+        sample_rate / chip_rate; not a whole number in general.
+    symbol_rate : float
+        Data symbols a second: DP_CCSDS_415_SYM.
+    doppler_uncertainty : float
+        The Doppler uncertainty about best lock, one side, Hz: DP_CCSDS_415_SPAN_HZ.
+    doppler_rate : float
+        The fastest the residual Doppler moves, Hz/s: DP_CCSDS_415_R_ENV_HZ_S.
+    floor_esn0_db : float
+        The sensitivity floor, Es/N0 dB: DP_CCSDS_415_FLOOR_ESN0_DB.
+    cn0_dbhz : float
+        The C/N0 the receiver is sized at, dB-Hz: dp_ccsds_415_cn0() of floor_esn0_db, at symbol_rate.
+    code_only_s : float
+        How long a frame's code-only opening lasts, s: code_only_sym / symbol_rate.
+    code_len : int
+        Chips a code period: DP_CCSDS_415_SF.
+    frame_sym : int
+        Symbols a frame: DP_CCSDS_415_FRAME_SYM.
+    code_only_sym : int
+        Of a frame's symbols, the ones of code alone that open it: DP_CCSDS_415_CODE_ONLY_SYM.
+    carrier_lo_hz : float
+        The band's low end, Hz: DP_CCSDS_415_FC_LO.
+    carrier_hi_hz : float
+        The band's high end, Hz: DP_CCSDS_415_FC_HI.
+    """
+
+    @property
+    def carrier_freq_hz(self) -> float:
+        """The caller's carrier, F_fwd, Hz."""
+
+    @property
+    def sample_rate(self) -> float:
+        """The caller's capture rate, samples/s."""
+
+    @property
+    def chip_rate(self) -> float:
+        """Chips a second at that carrier: dp_ccsds_415_chip_rate()."""
+
+    @property
+    def samples_per_chip(self) -> float:
+        """sample_rate / chip_rate; not a whole number in general."""
+
+    @property
+    def symbol_rate(self) -> float:
+        """Data symbols a second: DP_CCSDS_415_SYM."""
+
+    @property
+    def doppler_uncertainty(self) -> float:
+        """The Doppler uncertainty about best lock, one side, Hz:
+        DP_CCSDS_415_SPAN_HZ.
+        """
+
+    @property
+    def doppler_rate(self) -> float:
+        """The fastest the residual Doppler moves, Hz/s:
+        DP_CCSDS_415_R_ENV_HZ_S.
+        """
+
+    @property
+    def floor_esn0_db(self) -> float:
+        """The sensitivity floor, Es/N0 dB: DP_CCSDS_415_FLOOR_ESN0_DB."""
+
+    @property
+    def cn0_dbhz(self) -> float:
+        """The C/N0 the receiver is sized at, dB-Hz: dp_ccsds_415_cn0() of
+        floor_esn0_db, at symbol_rate.
+        """
+
+    @property
+    def code_only_s(self) -> float:
+        """How long a frame's code-only opening lasts, s: code_only_sym /
+        symbol_rate.
+        """
+
+    @property
+    def code_len(self) -> int:
+        """Chips a code period: DP_CCSDS_415_SF."""
+
+    @property
+    def frame_sym(self) -> int:
+        """Symbols a frame: DP_CCSDS_415_FRAME_SYM."""
+
+    @property
+    def code_only_sym(self) -> int:
+        """Of a frame's symbols, the ones of code alone that open it:
+        DP_CCSDS_415_CODE_ONLY_SYM.
+        """
+
+    @property
+    def carrier_lo_hz(self) -> float:
+        """The band's low end, Hz: DP_CCSDS_415_FC_LO."""
+
+    @property
+    def carrier_hi_hz(self) -> float:
+        """The band's high end, Hz: DP_CCSDS_415_FC_HI."""
+
 def asm_bits() -> NDArray[np.uint8]:
     """The CCSDS Attached Sync Marker, 0x1ACFFC1D, as 32 unpacked bits —
     `out[0]` is the first bit on the wire (the top of 0x1A). Pass it to
@@ -158,6 +268,40 @@ def ccsds415_scene(
     --------
     dp_ccsds_415_scene_t s = dp_ccsds415_scene (2.2e9, 2.0, -13.75, 11e6);
     printf ("%.17g\n", s.ratio);   // 1.7109677419354838
+
+    """
+
+def ccsds415_point(fc: float = ..., sample_rate: float = ...) -> Ccsds415Point:
+    r"""The CCSDS 415.1-B-1 specification point's numbers at carrier `fc` (Hz),
+    for a capture at `sample_rate` samples a second, as one record: what a
+    program needs to build a signal at the point, or to size an object for it.
+    The constants are `doppler/ccsds/ccsds_415.h`'s. Nothing is refused:
+    `doppler.dsss.Ccsds415Receiver` says which carriers and rates it can be
+    built at.
+
+    >>> from doppler.ccsds import ccsds415_point
+    >>> p = ccsds415_point()
+    >>> p.chip_rate, p.symbol_rate, p.code_len
+    (3214555.052790347, 3000.0, 1023)
+    >>> p.code_only_sym, p.frame_sym
+    (275, 1000)
+
+    Parameters
+    ----------
+    fc : float, default DP_CCSDS_415_FC_LO
+        The carrier, F_fwd, Hz, > 0.
+    sample_rate : float, default DP_CCSDS_415_FS
+        The capture's rate, complex samples/s, > 0.
+
+    Returns
+    -------
+    Ccsds415Point
+        The point's numbers, a dp_ccsds_415_point_t.
+
+    Examples
+    --------
+    dp_ccsds_415_point_t p = dp_ccsds415_point (2.8e9, 11e6);
+    printf ("%zu of %zu\n", p.code_only_sym, p.frame_sym);   // 275 of 1000
 
     """
 

@@ -273,6 +273,84 @@ _bind_ccsds415_scene (PyObject *self, PyObject *args, PyObject *kwds)
   return _o;
 }
 
+static PyStructSequence_Field _jm_fnrec_ccsds415_point_fields[] = {
+  { "carrier_freq_hz", "The caller's carrier, F_fwd, Hz." },
+  { "sample_rate", "The caller's capture rate, samples/s." },
+  { "chip_rate", "Chips a second at that carrier: dp_ccsds_415_chip_rate()." },
+  { "samples_per_chip",
+    "sample_rate / chip_rate; not a whole number in general." },
+  { "symbol_rate", "Data symbols a second: DP_CCSDS_415_SYM." },
+  { "doppler_uncertainty", "The Doppler uncertainty about best lock, one "
+                           "side, Hz: DP_CCSDS_415_SPAN_HZ." },
+  { "doppler_rate",
+    "The fastest the residual Doppler moves, Hz/s: DP_CCSDS_415_R_ENV_HZ_S." },
+  { "floor_esn0_db",
+    "The sensitivity floor, Es/N0 dB: DP_CCSDS_415_FLOOR_ESN0_DB." },
+  { "cn0_dbhz", "The C/N0 the receiver is sized at, dB-Hz: dp_ccsds_415_cn0() "
+                "of floor_esn0_db, at symbol_rate." },
+  { "code_only_s", "How long a frame's code-only opening lasts, s: "
+                   "code_only_sym / symbol_rate." },
+  { "code_len", "Chips a code period: DP_CCSDS_415_SF." },
+  { "frame_sym", "Symbols a frame: DP_CCSDS_415_FRAME_SYM." },
+  { "code_only_sym", "Of a frame's symbols, the ones of code alone that open "
+                     "it: DP_CCSDS_415_CODE_ONLY_SYM." },
+  { "carrier_lo_hz", "The band's low end, Hz: DP_CCSDS_415_FC_LO." },
+  { "carrier_hi_hz", "The band's high end, Hz: DP_CCSDS_415_FC_HI." },
+  { NULL, NULL },
+};
+static PyStructSequence_Desc _jm_fnrec_ccsds415_point_desc
+    = { "doppler.ccsds.Ccsds415Point",
+        "The CCSDS 415.1-B-1 specification point's numbers at one carrier and "
+        "capture rate. A field that is also an argument of AsyncDsssReceiver "
+        "has that argument's name.",
+        _jm_fnrec_ccsds415_point_fields, 15 };
+static PyTypeObject *_jm_fnrec_ccsds415_point_type = NULL;
+static PyObject *
+_bind_ccsds415_point (PyObject *self, PyObject *args, PyObject *kwds)
+{
+  (void)self;
+  static char *_kwlist[]   = { "fc", "sample_rate", NULL };
+  double       fc          = DP_CCSDS_415_FC_LO;
+  double       sample_rate = DP_CCSDS_415_FS;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "|dd", _kwlist, &fc,
+                                    &sample_rate))
+    return NULL;
+  if (!_jm_fnrec_ccsds415_point_type)
+    {
+      _jm_fnrec_ccsds415_point_type
+          = PyStructSequence_NewType (&_jm_fnrec_ccsds415_point_desc);
+      if (!_jm_fnrec_ccsds415_point_type)
+        {
+          return NULL;
+        }
+    }
+  dp_ccsds_415_point_t _r = dp_ccsds415_point (fc, sample_rate);
+  PyObject *_o = PyStructSequence_New (_jm_fnrec_ccsds415_point_type);
+  if (!_o)
+    return NULL;
+  PyStructSequence_SET_ITEM (_o, 0, PyFloat_FromDouble (_r.carrier_freq_hz));
+  PyStructSequence_SET_ITEM (_o, 1, PyFloat_FromDouble (_r.sample_rate));
+  PyStructSequence_SET_ITEM (_o, 2, PyFloat_FromDouble (_r.chip_rate));
+  PyStructSequence_SET_ITEM (_o, 3, PyFloat_FromDouble (_r.samples_per_chip));
+  PyStructSequence_SET_ITEM (_o, 4, PyFloat_FromDouble (_r.symbol_rate));
+  PyStructSequence_SET_ITEM (_o, 5,
+                             PyFloat_FromDouble (_r.doppler_uncertainty));
+  PyStructSequence_SET_ITEM (_o, 6, PyFloat_FromDouble (_r.doppler_rate));
+  PyStructSequence_SET_ITEM (_o, 7, PyFloat_FromDouble (_r.floor_esn0_db));
+  PyStructSequence_SET_ITEM (_o, 8, PyFloat_FromDouble (_r.cn0_dbhz));
+  PyStructSequence_SET_ITEM (_o, 9, PyFloat_FromDouble (_r.code_only_s));
+  PyStructSequence_SET_ITEM (
+      _o, 10, PyLong_FromUnsignedLongLong ((unsigned long long)_r.code_len));
+  PyStructSequence_SET_ITEM (
+      _o, 11, PyLong_FromUnsignedLongLong ((unsigned long long)_r.frame_sym));
+  PyStructSequence_SET_ITEM (
+      _o, 12,
+      PyLong_FromUnsignedLongLong ((unsigned long long)_r.code_only_sym));
+  PyStructSequence_SET_ITEM (_o, 13, PyFloat_FromDouble (_r.carrier_lo_hz));
+  PyStructSequence_SET_ITEM (_o, 14, PyFloat_FromDouble (_r.carrier_hi_hz));
+  return _o;
+}
+
 static PyObject *
 _bind_ccsds415_cn0 (PyObject *self, PyObject *args, PyObject *kwds)
 {
@@ -395,6 +473,39 @@ static PyMethodDef ccsds_module_methods[] = {
     "--------\n"
     "dp_ccsds_415_scene_t s = dp_ccsds415_scene (2.2e9, 2.0, -13.75, 11e6);\n"
     "printf (\"%.17g\\n\", s.ratio);   // 1.7109677419354838\n" },
+  { "ccsds415_point", (PyCFunction)(void *)_bind_ccsds415_point,
+    METH_VARARGS | METH_KEYWORDS,
+    "The CCSDS 415.1-B-1 specification point's numbers at carrier `fc` (Hz), "
+    "for a capture at `sample_rate` samples a second, as one record: what a "
+    "program needs to build a signal at the point, or to size an object for "
+    "it. The constants are `doppler/ccsds/ccsds_415.h`'s. Nothing is refused: "
+    "`doppler.dsss.Ccsds415Receiver` says which carriers and rates it can be "
+    "built at.\n"
+    "\n"
+    ">>> from doppler.ccsds import ccsds415_point\n"
+    ">>> p = ccsds415_point()\n"
+    ">>> p.chip_rate, p.symbol_rate, p.code_len\n"
+    "(3214555.052790347, 3000.0, 1023)\n"
+    ">>> p.code_only_sym, p.frame_sym\n"
+    "(275, 1000)\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "fc : float, default DP_CCSDS_415_FC_LO\n"
+    "    The carrier, F_fwd, Hz, > 0.\n"
+    "sample_rate : float, default DP_CCSDS_415_FS\n"
+    "    The capture's rate, complex samples/s, > 0.\n"
+    "\n"
+    "Returns\n"
+    "-------\n"
+    "Ccsds415Point\n"
+    "    The point's numbers, a dp_ccsds_415_point_t.\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    "dp_ccsds_415_point_t p = dp_ccsds415_point (2.8e9, 11e6);\n"
+    "printf (\"%zu of %zu\\n\", p.code_only_sym, p.frame_sym);   // 275 of "
+    "1000\n" },
   { "ccsds415_cn0", (PyCFunction)(void *)_bind_ccsds415_cn0,
     METH_VARARGS | METH_KEYWORDS,
     "C/N0 in dB-Hz of an Es/N0 (dB) at the CCSDS 415.1-B-1 point's 3,000 "
@@ -439,17 +550,18 @@ static PyModuleDef ccsds_moduledef = {
     "Blue Book belongs here; a transform does not.\n"
     "\n"
     "It also carries the CCSDS 415.1-B-1 specification point the async DSSS\n"
-    "receiver is specified for: `ccsds415_chip_rate()` and `ccsds415_cn0()` "
-    "are\n"
-    "its numbers, computed in C (`doppler/ccsds/ccsds_415.h` holds the rest), "
+    "receiver is specified for: `ccsds415_point()` is its numbers at a "
+    "carrier and\n"
+    "a capture rate, as one record read from `doppler/ccsds/ccsds_415.h`, "
     "and\n"
     "`doppler.dsss.Ccsds415Receiver` is the receiver built there. The "
     "receiver's\n"
     "runs at this point are "
     "`docs/design/async-dsss-receiver-measurements.md`;\n"
-    "its certification record holds at 3.069 Mcps, not at this point\n"
-    "(`docs/design/async-dsss-receiver.md` §1, The specification, whose\n"
-    "paragraph on what the certification covers says so).\n"
+    "its certification record holds its limits at this point, in an 11 MSa/s\n"
+    "capture (`docs/design/async-dsss-receiver.md` §1, The specification, "
+    "whose\n"
+    "paragraph on what the certification covers lists them).\n"
     "\n"
     "The marker is also the only thing in a CADU that can report a "
     "180-degree\n"
@@ -496,6 +608,13 @@ PyInit_ccsds (void)
       if (!_jm_fnrec_ccsds415_scene_type)
         return NULL;
     }
+  if (!_jm_fnrec_ccsds415_point_type)
+    {
+      _jm_fnrec_ccsds415_point_type
+          = PyStructSequence_NewType (&_jm_fnrec_ccsds415_point_desc);
+      if (!_jm_fnrec_ccsds415_point_type)
+        return NULL;
+    }
   PyObject *m = PyModule_Create (&ccsds_moduledef);
   if (!m)
     return NULL;
@@ -504,6 +623,14 @@ PyInit_ccsds (void)
       < 0)
     {
       Py_DECREF (_jm_fnrec_ccsds415_scene_type);
+      Py_DECREF (m);
+      return NULL;
+    }
+  if (PyModule_AddObject (m, "Ccsds415Point",
+                          (PyObject *)_jm_fnrec_ccsds415_point_type)
+      < 0)
+    {
+      Py_DECREF (_jm_fnrec_ccsds415_point_type);
       Py_DECREF (m);
       return NULL;
     }

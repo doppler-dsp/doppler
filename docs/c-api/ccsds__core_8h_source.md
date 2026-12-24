@@ -30,6 +30,8 @@ double dp_ccsds415_cn0(double esn0_db);
 
 dp_ccsds_415_scene_t dp_ccsds415_scene(double fc, double spc, double start_hz, double sample_rate);
 
+dp_ccsds_415_point_t dp_ccsds415_point(double fc, double sample_rate);
+
 #ifdef __cplusplus
 }
 #endif

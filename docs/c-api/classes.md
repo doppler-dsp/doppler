@@ -64,6 +64,7 @@
 * [**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md)
 * [**dp\_ccsds\_415\_frame\_cfg\_t**](structdp__ccsds__415__frame__cfg__t.md)
 * [**dp\_ccsds\_415\_frame\_t**](structdp__ccsds__415__frame__t.md)
+* [**dp\_ccsds\_415\_point\_t**](structdp__ccsds__415__point__t.md)
 * [**dp\_ccsds\_415\_rx\_t**](structdp__ccsds__415__rx__t.md)
 * [**dp\_ccsds\_415\_scene\_t**](structdp__ccsds__415__scene__t.md)
 * [**dp\_cellular\_state\_t**](structdp__cellular__state__t.md)

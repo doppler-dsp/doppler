@@ -53,6 +53,32 @@ dp_ccsds_415_scene (double fc, double spc, double start_hz, double sample_rate)
   return s;
 }
 
+dp_ccsds_415_point_t
+dp_ccsds_415_point (double fc, double sample_rate)
+{
+#if defined(__clang__)
+#pragma float_control(precise, on)
+#endif
+  const double chip_rate = dp_ccsds_415_chip_rate (fc);
+  return (dp_ccsds_415_point_t){
+    .carrier_freq_hz     = fc,
+    .sample_rate         = sample_rate,
+    .chip_rate           = chip_rate,
+    .samples_per_chip    = sample_rate / chip_rate,
+    .symbol_rate         = DP_CCSDS_415_SYM,
+    .doppler_uncertainty = DP_CCSDS_415_SPAN_HZ,
+    .doppler_rate        = DP_CCSDS_415_R_ENV_HZ_S,
+    .floor_esn0_db       = DP_CCSDS_415_FLOOR_ESN0_DB,
+    .cn0_dbhz            = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB),
+    .code_only_s         = DP_CCSDS_415_CODE_ONLY_SYM / DP_CCSDS_415_SYM,
+    .code_len            = DP_CCSDS_415_SF,
+    .frame_sym           = DP_CCSDS_415_FRAME_SYM,
+    .code_only_sym       = DP_CCSDS_415_CODE_ONLY_SYM,
+    .carrier_lo_hz       = DP_CCSDS_415_FC_LO,
+    .carrier_hi_hz       = DP_CCSDS_415_FC_HI,
+  };
+}
+
 #if defined(__GNUC__) && !defined(__clang__)
 #pragma GCC pop_options
 #endif

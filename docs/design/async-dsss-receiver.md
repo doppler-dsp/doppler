@@ -64,15 +64,14 @@ pool's 5 Mcps sizing point ([§5](#5-the-pool-n-receivers-one-search)). The page
 alone ([#3993](https://github.com/doppler-dsp/doppler/issues/3993)).
 
 The point's numbers are installed once, in [`doppler/ccsds/ccsds_415.h`](https://github.com/doppler-dsp/doppler/blob/v0.92.0/native/inc/doppler/ccsds/ccsds_415.h):
-the table's rows as constants, the chip rate and C/N0
-(`doppler.ccsds.ccsds415_chip_rate()`, `ccsds415_cn0()`), a scene's derived
-rates (`dp_ccsds_415_scene()`, computed with fast math off so a C program
-and its Python twin read the same bits), and the receiver and pool built
+the table's rows as constants, what a signal at the point is built from as one
+record, at a carrier and a capture rate (`dp_ccsds_415_point()`, in Python
+`doppler.ccsds.ccsds415_point()`), a scene's derived rates
+(`dp_ccsds_415_scene()`, `ccsds415_scene()`, computed with fast math off so a
+C program and its Python twin read the same bits), and the receiver and pool built
 there (`Ccsds415Receiver`, `Ccsds415Pool`) from one table of arguments
-(`dp_ccsds_415_rx()`). The C harnesses, benches and spec demo read them
-there. The Python examples type the numbers: the constants have no Python
-face ([#3323](https://github.com/doppler-dsp/doppler/issues/3323)), nor
-the scene (just-makeit#2755). `R_env` is a constant that
+(`dp_ccsds_415_rx()`). The C harnesses and benches, the spec demo pair and
+`ccsds415_receiver.py` read them there. `R_env` is a constant that
 `test_async_dsss_receiver_core.c` holds equal to the pass model it comes
 from (`dp_s415_r_env()`, [`native/tests/dp_s415_test.h`](https://github.com/doppler-dsp/doppler/blob/v0.92.0/native/tests/dp_s415_test.h)).
 

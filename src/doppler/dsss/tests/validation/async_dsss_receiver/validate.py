@@ -3,6 +3,8 @@
 Run:  make validate-py VALIDATORS=<this file>   (this report)
       make validate-async-receiver-sweep        (re-run the full sweeps into
                                                  data/, then this)
+      make validate-async-receiver-ber          (re-run the error-rate sweep
+                                                 alone, then this)
       make validate          (regenerates every report)
       make validate-check    (fails if the committed report is stale)
 
@@ -21,11 +23,11 @@ characterises, reviews and asserts the limits through the same `Report` every
 other certified object uses -- the `conv` shape.
 
 **Two runs, two roles.** The limits are asserted on each harness's regression
-subset, `--check --emit`, re-run on every push (about 3 s and 8 s, and 6 s of
-noise), so the evidence and the gate are one run and cannot disagree. The full
+subset, `--check --emit`, re-run on every push (seconds each), so the
+evidence and the gate are one run and cannot disagree. The full
 sweeps are committed and rendered: `data/sweep.txt` -- twenty settled dropout
 draws a carrier at 10 and 4 dB -- in section 2.5, `data/ber_sweep.txt` -- the
-error rate at both carriers, 4 to 7 dB, 200 errors a point -- in section 2.6,
+error rate at both carriers, 4 to 7 dB, 4,000 errors a point -- in section 2.6,
 `data/noise_search.txt` -- three hours of noise through the receiver's own
 search -- in section 2.4, `data/loss_sweep.txt` -- the loss by stage at 5 and 8
 dB -- in section 2.7, and `data/pullin_windows.txt` -- the errors in the
@@ -51,6 +53,7 @@ gate.
 from __future__ import annotations
 
 import csv
+import math
 import statistics
 import subprocess
 import sys
@@ -70,6 +73,7 @@ HERE = Path(__file__).resolve().parent
 DATA = HERE / "data"
 SWEEP = DATA / "sweep.txt"
 BER_SWEEP = DATA / "ber_sweep.txt"
+BER_PROVENANCE = DATA / "ber_sweep_provenance.txt"
 LOSS_SWEEP = DATA / "loss_sweep.txt"
 # Where and on what the full sweeps ran: `--sweep` writes it, the report
 # names it, so a regenerated report carries its machine and commit.
@@ -114,6 +118,15 @@ PULLIN_ARGS = [
     "--esn0", "10", "--rate", "0", "--draws", "16", "--secs", "3",
     "--windows", "25",
 ]  # fmt: skip
+
+#: The allowed loss from the BPSK bound, dB, on the upper end of the 99%
+#: interval: LOSS_LIMIT_DB in async_dsss_receiver_ber.c, which asserts it.
+LOSS_LIMIT_DB = 1.0
+#: The committed error-rate sweep: errors a point, and its eight points. At
+#: 4 dB a burst holds about 280 errors, so this is 14 bursts, enough for the
+#: per-burst histogram to have a shape.
+BER_ERRORS = 4000
+BER_POINTS = [(fc, es) for fc in ("2.2", "2.8") for es in "4567"]
 
 R = Report()
 
@@ -610,6 +623,184 @@ def _plot_ber(rows: Rows) -> None:
     plt.close(fig)
 
 
+def _scored(bursts: Rows) -> list[tuple[float, float, int, int]]:
+    """(carrier, Es/N0, errors, symbols) of each burst the loss is over."""
+    return [
+        (
+            float(b["fc_ghz"]),
+            float(b["esn0_db"]),
+            int(b["errors"]),
+            int(b["scored"]),
+        )
+        for b in bursts
+        if int(b["settled"]) and not int(b["slipped"]) and int(b["scored"])
+    ]
+
+
+def _dispersion(
+    bursts: Rows,
+) -> list[tuple[float, float, int, float, float]]:
+    """How the errors scatter from burst to burst, against counting alone.
+
+    The interval on a point's loss takes its errors as independent. If they
+    came in bad bursts, the counts would scatter more than binomial counts
+    at the point's own rate do, and the interval would be too narrow. The
+    index is Pearson's chi-square over its degrees of freedom: 1 for
+    independent errors, with a standard deviation of sqrt(2 / dof).
+
+    Returns
+    -------
+    list of tuple
+        (carrier, Es/N0, bursts, index, its standard deviation) a point.
+
+    Examples
+    --------
+    Counts that scatter as a binomial's do read near 1; one bad burst
+    does not:
+
+    >>> def b(e):
+    ...     return dict(
+    ...         fc_ghz=2.2,
+    ...         esn0_db=4.0,
+    ...         settled=1,
+    ...         slipped=0,
+    ...         errors=e,
+    ...         scored=10_000,
+    ...     )
+    >>> even = [b(e) for e in (186, 214, 200, 186, 214)]
+    >>> round(_dispersion(even)[0][3], 2)
+    1.0
+    >>> round(_dispersion([*even[:4], b(400)])[0][3], 1)
+    36.3
+    """
+    rows = _scored(bursts)
+    out = []
+    for fc, es in sorted({r[:2] for r in rows}):
+        at = [r[2:] for r in rows if r[:2] == (fc, es)]
+        if len(at) < 2:
+            continue
+        p = sum(k for k, _ in at) / sum(n for _, n in at)
+        x2 = sum((k - n * p) ** 2 / (n * p * (1.0 - p)) for k, n in at)
+        dof = len(at) - 1
+        out.append((fc, es, len(at), x2 / dof, math.sqrt(2.0 / dof)))
+    return out
+
+
+def _burst_loss(es: float, k: int, n: int) -> float:
+    """One burst's loss from the BPSK bound, dB: `k` errors in `n`."""
+    from doppler.ber import ber_esn0_db_for_ser
+
+    return es - ber_esn0_db_for_ser(2, k / n) if k else -math.inf
+
+
+def _plot_loss(bursts: Rows) -> None:
+    """The loss of every burst, a panel an Es/N0, over what counting gives.
+
+    The line is no fit: it is the binomial spread of each burst's error
+    count at its carrier's pooled rate, carried to dB.
+    """
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    import numpy as np
+
+    ink, ink2, grid, blue = "#191919", "#666666", "#e1e0d9", "#257de0"
+    box = {"fc": "white", "ec": "none", "pad": 1.5}
+    rows = _scored(bursts)
+    width = 0.1
+    seen = [_burst_loss(es, k, n) for _, es, k, n in rows]
+    # Whole bins that hold every burst, and the limit.
+    first = math.floor(min(0.0, *seen) / width) - 1
+    last = math.ceil(max(1.4, *seen) / width) + 1
+    edges = np.arange(first, last + 1) * width
+    mid = (edges[:-1] + edges[1:]) / 2
+    levels = sorted({r[1] for r in rows})
+    fig, axs = plt.subplots(
+        len(levels), 1, figsize=(7, 1.9 * len(levels)), sharex=True
+    )
+    for ax, es in zip(axs, levels):
+        at = [(fc, k, n) for fc, e, k, n in rows if e == es]
+        got, _ = np.histogram([_burst_loss(es, k, n) for _, k, n in at], edges)
+        want = np.zeros(len(mid))
+        for fc in {a[0] for a in at}:
+            mine = [(k, n) for f, k, n in at if f == fc]
+            p = sum(k for k, _ in mine) / sum(n for _, n in mine)
+            for _, n in mine:
+                m, sd = n * p, math.sqrt(n * p)
+                for k in range(max(1, int(m - 7 * sd)), int(m + 7 * sd) + 2):
+                    pk = math.exp(
+                        math.lgamma(n + 1)
+                        - math.lgamma(k + 1)
+                        - math.lgamma(n - k + 1)
+                        + k * math.log(p)
+                        + (n - k) * math.log1p(-p)
+                    )
+                    j = np.searchsorted(edges, _burst_loss(es, k, n), "right")
+                    if 0 < j <= len(want):
+                        want[j - 1] += pk
+        pooled = _burst_loss(es, sum(a[1] for a in at), sum(a[2] for a in at))
+        ax.bar(mid, got, width * 0.92, color=blue, label="bursts measured")
+        ax.plot(
+            mid,
+            want,
+            "-o",
+            color=ink,
+            lw=1.5,
+            ms=4,
+            mfc="white",
+            label="expected from counting errors alone",
+        )
+        ax.axvline(LOSS_LIMIT_DB, color=ink2, lw=1.2, ls=(0, (4, 3)), zorder=1)
+        top = max(got.max(), want.max()) * 1.22
+        ax.set_ylim(0, top)
+        ax.text(
+            edges[0] + 0.02,
+            top * 0.93,
+            f"Es/N0 {es:.0f} dB\n{len(at)} bursts\n"
+            f"pooled loss {pooled:.2f} dB",
+            va="top",
+            color=ink2,
+            fontsize=9,
+            bbox=box,
+        )
+        ax.set_ylabel("bursts", color=ink2, fontsize=9)
+        ax.grid(axis="y", color=grid, lw=0.8)
+        ax.set_axisbelow(True)
+        ax.yaxis.set_major_locator(plt.MaxNLocator(4, integer=True))
+        for side in ("top", "right", "left"):
+            ax.spines[side].set_visible(False)
+        ax.tick_params(colors=ink2, labelsize=9, length=0)
+    axs[0].text(
+        LOSS_LIMIT_DB + 0.02,
+        axs[0].get_ylim()[1] * 0.93,
+        "1 dB limit, on\nthe pooled loss",
+        va="top",
+        color=ink2,
+        fontsize=9,
+        bbox=box,
+    )
+    axs[-1].set_xlim(edges[0], edges[-1])
+    axs[-1].set_xlabel("one burst's loss from the BPSK bound (dB)")
+    fig.suptitle(
+        "AsyncDsssReceiver loss per burst, 2.2 and 2.8 GHz, 415.1-B-1",
+        x=0.02,
+        ha="left",
+        fontsize=12,
+    )
+    fig.legend(
+        *axs[0].get_legend_handles_labels(),
+        loc="upper left",
+        bbox_to_anchor=(0.01, 0.965),
+        ncol=2,
+        frameon=False,
+        fontsize=9,
+    )
+    fig.tight_layout(rect=(0, 0, 1, 0.945))
+    fig.savefig(HERE / "loss_hist.png", dpi=110)
+    plt.close(fig)
+
+
 # -- summaries of the committed sweep, the numbers the prose quotes ------
 
 
@@ -713,6 +904,19 @@ def section_object() -> None:
                 "the design: `_test_fine_design`; the receiver: "
                 "`validate_async_dsss_receiver_refine --signal-rates` "
                 "(section 4)",
+            ],
+            [
+                "at the 415.1-B-1 point, from when every lock flag is up and "
+                "the polarity is declared, on a tenure with no slip, the bit "
+                "error rate is within 1 dB of the BPSK bound: at 99% "
+                "confidence at each of 2.2 and 2.8 GHz and Es/N0 4, 5, 6 and "
+                "7 dB, the carrier moving at R_env "
+                "(`dp_async_dsss_receiver_create_ccsds415`)",
+                "`validate_async_dsss_receiver_ber --check` at 4 dB on both "
+                "carriers and 7 dB at 2.8 GHz, with its failing case: 1 dB "
+                "taken from the signal reads 1 dB more (section 4); the sweep "
+                "at all eight "
+                "points (section 2.6)",
             ],
             [
                 "it leaves the receiver searching, where the next detection "
@@ -824,9 +1028,8 @@ def characterise(
         "The EVM rows, and the band they were held to, retired with the "
         "3.069 Mcps point: the band was two lines fitted to the full "
         "sweep's own draws, a threshold derived from the run it gated. Its "
-        "successor, an error rate within an allowed loss of the BPSK bound "
-        "at the floor, waits on that loss (doppler#3157); the error rate "
-        "itself is section 2.6."
+        "successor, an error rate within 1 dB of the BPSK bound, is section "
+        "2.6's, asserted in section 4."
     )
     R.md()
 
@@ -919,7 +1122,8 @@ def characterise(
         "`native/validation/async_dsss_receiver_ber.c`, at 415.1-B-1: the "
         "point's receiver on the 415.1 scene, one emitter at 2.2 or 2.8 GHz, "
         "bursts of 6 s from the signal's first sample, the carrier offset "
-        "uniform over +/-1,500 Hz, the harness's own i.i.d. bits in the "
+        "uniform over +/-1,500 Hz and moving at the point's Doppler rate, "
+        "11 Hz/s, up and down in turn, the harness's own i.i.d. bits in the "
         "1,000-symbol frame with its code-only window. Every symbol "
         "the receiver emits is kept. The measurement is "
         "`native/tests/dp_ber_test.h`'s. The window starts at the latest of "
@@ -931,7 +1135,8 @@ def characterise(
         "loop's no-slip edge (`early_lock`). The lag and the BPSK phase "
         "are detected against a marker of truth past that, and a second "
         "detection at the burst's end must agree (a burst that slipped is "
-        "counted, never folded in). Bursts run until 200 errors (inverse "
+        "counted, never folded in). Bursts run until "
+        f"{BER_ERRORS:,} errors (inverse "
         f"binomial sampling), so the {conf:.0f}% interval is exact. The "
         "**loss** is the Es/N0 the bound needs for the measured rate, "
         "subtracted from the Es/N0 applied, **over the bursts that settled**: "
@@ -943,9 +1148,10 @@ def characterise(
         "no slip and its end in sync (the owner's rule), so a cell that "
         "slipped is a gap, not a verdict, whatever its rate reads. The bound "
         "is asserted: no rate's interval lies wholly below it. The loss is "
-        "printed: the allowed loss is the owner's to set (doppler#3157). Of "
-        "it, the Dll replica's correlation loss rho^2/kappa is derived from "
-        "the code's transitions (the design page, section 3.6; #3134); the "
+        f"held to {LOSS_LIMIT_DB:.0f} dB, on the upper end of its interval "
+        "(section 4). Of it, the Dll replica's correlation loss rho^2/kappa "
+        "is derived from the code's transitions (the design page, section "
+        "3.6; #3134); the "
         "remainder is unattributed until the stage split runs at this point "
         "(doppler#3156)."
     )
@@ -996,6 +1202,42 @@ def characterise(
     )
     R.md()
     R.md("![BER against the bound](ber.png)")
+    R.md()
+    disp = _dispersion(bursts)
+    worst = max(disp, key=lambda t: abs(t[3] - 1.0) / t[4])
+    R.md(
+        "**From burst to burst.** The interval takes a point's errors as "
+        "independent. If a few bad bursts carried them, the counts would "
+        "scatter more than counting alone makes them, and the interval would "
+        "be too narrow. The index is that scatter against a binomial's at "
+        "the point's own rate: 1 for independent errors, give or take the "
+        "standard deviation beside it. The farthest from 1 is "
+        f"{worst[3]:.2f}, at {worst[0]:.1f} GHz and {worst[1]:.0f} dB, "
+        f"{abs(worst[3] - 1.0) / worst[4]:.1f} standard deviations; it is "
+        f"the largest of {len(disp)}, and one of that many passes 2 now and "
+        "then by chance. Printed, not asserted. No two points share a draw: "
+        "each has its own seeds."
+    )
+    R.md()
+    R.table(
+        ["carrier", "Es/N0", "bursts", "scatter index", "one std. dev."],
+        [
+            [f"{fc:.1f} GHz", f"{es:.0f} dB", f"{n}", f"{x:.2f}", f"{sd:.2f}"]
+            for fc, es, n, x, sd in disp
+        ],
+    )
+    R.md()
+    R.md("![Loss per burst](loss_hist.png)")
+    R.md()
+    left_out = len(bursts) - len(_scored(bursts))
+    R.md(
+        "One bar a 0.1 dB step, both carriers together. The line is what "
+        "counting errors alone would give at each carrier's pooled rate, not "
+        "a fit. The limit is on the pooled loss: a single burst holds few "
+        "errors at 7 dB, so some lie past 1 dB by chance. "
+        f"{left_out} of the {len(bursts)} bursts had no scored window or "
+        "slipped, and are not in the bars."
+    )
     R.md()
     n_unset = sum(1 for r in bursts if not r["settled"])
     # A burst that never tracked has no hand-over (NaN): the harness's floor
@@ -1142,19 +1384,24 @@ def review(sw: Blocks, bsw: Blocks) -> None:
     )
 
 
-def limits(d: Blocks, sw: Blocks, noise: Rows, signal: Rows) -> None:
+def limits(d: Blocks, ber: Rows, noise: Rows, signal: Rows) -> None:
     R.md("## 4. Limits — claims a caller may rely on")
     R.md()
     R.md(
         "The 3.069 Mcps point's arrival, EVM, dropout and false-lock limits "
         "retired with it (the owner's ruling). Their successors: "
         "acquisition is asserted on the pull-in validator's cells "
-        "(415.1-B-1 section 7.4.1); the dropout time, the allowed loss and "
+        "(415.1-B-1 section 7.4.1); the dropout time and "
         "the decoding time wait on the owner, and their rows are printed "
         "(doppler#3157); what a false detection does is asserted below, and "
         "the lock flags on noise wait on the lock budget (doppler#3143). "
-        "The error rate below is at 415.1-B-1, held to the BPSK bound; its "
-        "allowed loss is doppler#3157's, so section 2.6 prints it."
+        "The error rate below is at 415.1-B-1, held to the BPSK bound and "
+        "to within 1 dB of it. The run on every push holds the 4 dB floor at "
+        "both carriers and 7 dB at 2.8 GHz; the committed sweep holds all "
+        "eight points. The harness shows on every run that the limit can be "
+        "missed: with 1 dB taken from the signal, the loss's whole interval "
+        "lies above it, and it reads 1 dB more than with the signal whole. "
+        "The confidence is each point's own, not all of them together."
     )
     R.md()
     # Noise alone: false seeds given one after another, so the gate has
@@ -1196,6 +1443,13 @@ def limits(d: Blocks, sw: Blocks, noise: Rows, signal: Rows) -> None:
             f"{float(r['theory']):.2e})",
         )
         R.limit(
+            float(r["loss_hi_db"]) <= LOSS_LIMIT_DB,
+            f"{tag} the receiver is within {LOSS_LIMIT_DB:.0f} dB of the "
+            f"BPSK bound: {float(r['loss_db']):.2f} dB, at most "
+            f"{float(r['loss_hi_db']):.2f} dB at "
+            f"{float(r['conf']):.0%} confidence",
+        )
+        R.limit(
             int(r["slipped"]) == 0,
             f"{tag} no burst slipped: each ends aligned as it started (a "
             f"link works only with no slip and its end in sync, the owner's "
@@ -1208,6 +1462,23 @@ def limits(d: Blocks, sw: Blocks, noise: Rows, signal: Rows) -> None:
             f"inside the carrier loop's reliable pull-in, "
             f"{float(r['pullin_hz']):.0f} Hz, and none fails to settle",
         )
+
+    # all() of `<=`, never a max(): a NaN compares false and fails, where
+    # max() could step over it. The errors: a short sweep is no record.
+    top = max(ber, key=lambda r: float(r["loss_hi_db"]))
+    R.limit(
+        len(ber) == len(BER_POINTS)
+        and all(
+            r["ok"]
+            and int(r["errors"]) >= BER_ERRORS
+            and float(r["loss_hi_db"]) <= LOSS_LIMIT_DB
+            for r in ber
+        ),
+        f"[the committed sweep, {len(ber)} points] the receiver is within "
+        f"{LOSS_LIMIT_DB:.0f} dB of the BPSK bound at every point: at most "
+        f"{float(top['loss_hi_db']):.2f} dB, at "
+        f"{float(top['fc_ghz']):.1f} GHz and {float(top['esn0_db']):.0f} dB",
+    )
 
 
 def _takeaways(sw: Blocks, bsw: Blocks) -> list[str]:
@@ -1223,8 +1494,9 @@ def _takeaways(sw: Blocks, bsw: Blocks) -> list[str]:
         f"the BPSK bound at 415.1-B-1, once settled** ({min(es):.0f} to "
         f"{max(es):.0f} dB, both carriers, {n_set} of {len(bursts)} bursts "
         f"settled; 2.6). {replica:.2f} dB of it is the Dll replica's "
-        f"correlation loss, derived (#3134); the allowed loss is "
-        f"doppler#3157's. "
+        f"correlation loss, derived (#3134). The limit is "
+        f"{LOSS_LIMIT_DB:.0f} dB at 99% confidence, and every point holds "
+        f"it (4). "
         + (
             f"The other {len(bursts) - n_set} never settled "
             f"({R.ref('handoff_can_miss_the_carrier')})."
@@ -1271,11 +1543,12 @@ def build(write: bool = True) -> Report:
     if write:
         _write_csv(d)
         _plot_ber(bsw["ber"])
+        _plot_loss(bsw["burst"])
     characterise(d, sw, bsw, ns, nr, sr)
     section_loss(lsw)
     section_pullin(_pullin_windows())
     review(sw, bsw)
-    limits(d, sw, noise, signal)
+    limits(d, bsw["ber"], noise, signal)
     R.executive("AsyncDsssReceiver", _takeaways(sw, bsw))
     R.summary(
         "\n- Raw run: `data/dropout.csv`, `data/ramp.csv`, "
@@ -1301,7 +1574,9 @@ def build(write: bool = True) -> Report:
         + (
             "The full sweeps ran on "
             + SWEEP_PROVENANCE.read_text(encoding="utf-8").strip()
-            + " (`data/sweep_provenance.txt`)."
+            + " (`data/sweep_provenance.txt`), and the error-rate sweep on "
+            + BER_PROVENANCE.read_text(encoding="utf-8").strip()
+            + " (`data/ber_sweep_provenance.txt`)."
             if SWEEP_PROVENANCE.exists()
             else ""
         )
@@ -1351,20 +1626,51 @@ def _sweep_noise() -> None:
     NOISE_PROVENANCE.write_text(_here() + "\n", encoding="utf-8")
 
 
+def _sweep_ber() -> None:
+    """The error-rate sweep into data/: one process a point, and the pool's.
+
+    The points share nothing, so splitting them changes no number. The
+    longest is minutes at BER_ERRORS. The blocks are joined under one
+    header each, in the order one process prints them.
+    """
+    jobs = [
+        ["--errors", str(BER_ERRORS), "--point", fc, es, "--emit"]
+        for fc, es in BER_POINTS
+    ] + [["--spec-only", "--emit"]]
+    with ThreadPoolExecutor(len(jobs)) as pool:
+        outs = list(pool.map(lambda a: _run(a, BER_HARNESS), jobs))
+    joined: dict[str, list[str]] = {}
+    for out in outs:
+        for part in out.split("# ")[1:]:
+            name, head, *rows = part.rstrip("\n").split("\n")
+            have = joined.setdefault(name, [head])
+            if have[0] != head:
+                raise SystemExit(f"async_dsss_receiver: two `# {name}` heads")
+            have += rows
+    BER_SWEEP.write_text(
+        "".join(
+            "\n".join([f"# {name}", *lines]) + "\n"
+            for name, lines in joined.items()
+        ),
+        encoding="utf-8",
+    )
+    BER_PROVENANCE.write_text(_here() + "\n", encoding="utf-8")
+
+
 def _run_sweeps() -> None:
     """Run every harness's full sweep into data/, with its provenance."""
     DATA.mkdir(exist_ok=True)
     # Side by side: each harness is one process, and none reads a clock.
-    with ThreadPoolExecutor(3) as pool:
+    with ThreadPoolExecutor(2) as pool:
         sweeps = {
             path: pool.submit(_run, ["--emit"], harness)
             for path, harness in (
                 (SWEEP, HARNESS),
-                (BER_SWEEP, BER_HARNESS),
                 (LOSS_SWEEP, LOSS_HARNESS),
             )
         }
         _sweep_noise()
+        _sweep_ber()
     # Every result first, then the files and their stamp: a harness that
     # fails leaves no new sweep under the old provenance. A block that ends
     # in a blank line is cut to one newline, as the lint hook wants it.
@@ -1397,6 +1703,9 @@ if __name__ == "__main__":
     if "--sweep-noise" in sys.argv:
         sys.argv.remove("--sweep-noise")
         _sweep_noise()
+    if "--sweep-ber" in sys.argv:
+        sys.argv.remove("--sweep-ber")
+        _sweep_ber()
     if "--sweep" in sys.argv:
         sys.argv.remove("--sweep")
         _run_sweeps()

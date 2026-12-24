@@ -124,10 +124,10 @@ change promises nothing new, say so:
 Spine-same: Certify <object>: no new claim, <why>
 ```
 
-The reason has to start with `no new claim`. A line that names the command run
-for a code change says nothing about the header, so it does not answer; it may
-stand beside one that does. That one line answers the missing pages too. A page
-that exists and was left alone keeps its own line.
+The reason has to start with `no new claim` and then say why. A line that names
+the command run for a code change says nothing about the header, so it does not
+answer; it may stand beside one that does. That one line answers the missing
+pages too. A page that exists and was left alone keeps its own line.
 
 A claim that is new has no such line. It brings a C test seen to fail and a
 limit in the report. Until that evidence is ready, leave the sentence out of

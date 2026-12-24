@@ -150,7 +150,7 @@ A caller thresholding on it as though it were an input-referred SNR is
 comparing an integrated number against an un-integrated one, and will read the
 same signal as stronger simply for having handed over a longer segment. To ask
 whether there was a signal at all, compare it with the value noise reaches at
-that length (§6).
+that length ([§6](#6-what-noise-alone-reads)).
 
 ______________________________________________________________________
 

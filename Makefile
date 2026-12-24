@@ -2652,7 +2652,7 @@ LOCAL_TARGETS = specan record-demo pool-record-write acq-surface-record \
                 check-wheel-tags release-wheel-tags \
                 vendor-notices-check vendor-notices-write check-artifact-licenses \
                 release-smoke-packages consumer-walk docs-walk docs-walk-docker \
-                bench-python bench-rx bench-fft-split-sweep bench-fft-alone-sweep \
+                bench-python bench-rx bench-rx-threads bench-fft-split-sweep bench-fft-alone-sweep \
                 bench-fft-gather64-sweep \
                 bench-preflight bench-interleaved bench-interpreter bench-levels bench-levels-table bench-ab bench-publish \
                 bench-docs \
@@ -6730,6 +6730,13 @@ bench-fft-alone-sweep: ## Print where FFT execute_many's few adjacent CF32 colum
 bench-fft-gather64-sweep: ## Print how FFT2D CF64 time depends on the columns gathered side by side (DP_FFT_MANY_GATHER64_BYTES)
 	@$(MAKE) --no-print-directory build BUILD_TARGET=bench_fft2d_core
 	DP_FFT_GATHER64_SWEEP=1 $(BUILD_DIR)/native/src/fft2d/bench_fft2d_core
+
+# Not a published row: a table to run on purpose, the evidence for the
+# receiver's default thread count (#4024). THREADS="1 2 4 all", ROUNDS=3.
+bench-rx-threads: ## Print the AsyncDsssReceiver search's slowest pushes, wall and CPU time at several thread counts
+	@$(MAKE) --no-print-directory build BUILD_TARGET=bench_async_dsss_receiver_core
+	DP_RX_THREADS="$(or $(THREADS),1 2 4 all)" DP_RX_THREADS_ROUNDS="$(ROUNDS)" \
+	  $(BUILD_DIR)/native/src/async_dsss_receiver/bench_async_dsss_receiver_core
 
 bench-rx: ## Time the AsyncDsssReceiver alone: tracking and searching at 415.1-B-1
 	@$(MAKE) -s bench BENCH_ARGS="--c-only async_dsss_receiver"

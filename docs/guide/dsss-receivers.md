@@ -323,6 +323,31 @@ happens and how often one gets through are measured in
 `refine=False` nothing confirms a detection: every one is tracked, until the
 release rule lets go of it.
 
+**A short fade does not lose the signal.** While both lock flags are down the
+receiver keeps its place in the code and picks the signal up when it returns.
+In the release check at 45 dB-Hz, all 30 fades of 1 s came back at 10 dB deep
+and all 30 at 20 dB, though each began soon after the lock. There is nothing to call,
+but two things decide how long a fade it can ride out:
+
+- **How soon after the lock it starts.** For the first second or two the
+    receiver is still learning the signal's exact code rate: about 0.7 s in
+    that check, 1.3 s at 2.8 GHz and 2.0 s at 2.2 GHz for `Ccsds415Receiver`
+    at its design C/N0. A fade in that time is ridden out on the rate worked
+    out from the carrier's Doppler, so pass `carrier_freq_hz`. Without it the
+    receiver assumes no code Doppler until it has learned better, and a fast
+    signal can be lost in an early fade.
+- **How long it lasts, and how weak the signal is.** Fades of 1 s are what
+    was measured. The place in the code gets less certain with every second,
+    soonest near the lowest C/N0 you designed for: at 2.8 GHz and 4 dB Es/N0,
+    52 to 58 of each 60 came back. Longer fades were
+    not measured.
+
+A signal that returns too far off stays unlocked. Set `lost_confirm_s` to the
+longest fade you want to wait for: the receiver then lets go and, with
+`reacquire=True`, searches again. The counts are in
+[section 12.34 of the measurements](../design/async-dsss-receiver-measurements.md#1234-what-was-measured-2026-12-24-the-rate-a-dropout-holds)
+and [section 12.3](../design/async-dsss-receiver-measurements.md#123-what-was-measured-2026-09-02-step-6-the-release).
+
 **The search uses up to four threads.** That is the default here and on
 `Ccsds415Receiver`, or your online cores when there are fewer. The symbols
 are the same at any count. `rx.set_threads(1)` keeps everything on the
@@ -563,6 +588,18 @@ only if a later dwell finds it. The result depends neither
 on how the stream is blocked nor on the thread count.
 
 `status(i)` is receiver `i`'s record, the same fields as `ReceiverStatus`.
+
+**A second receiver on a strong signal stays until that signal ends.** A
+receiver can settle on a sidelobe of a strong signal's code, on the same
+carrier: a ghost. The pool cannot tell it from a weak signal beside a strong
+one, so it keeps it, and frees it `lost_confirm_s` after the strong signal
+goes. Seeded by hand on a sidelobe, a receiver was held in nearly every run;
+left to its own search, a pool took one in 0 of 120
+([section 8.2 of the design](../design/async-dsss-receiver.md#82-the-near-far-limit-declared)).
+If you expect one signal far stronger than the rest, give the pool a receiver
+to spare, and set `lost_confirm_s`: at 0 a receiver is never freed. A rule
+that finds these ghosts is
+[#3263](https://github.com/doppler-dsp/doppler/issues/3263).
 
 ## `Acquirer` — a coarse-Doppler bank of burst searches
 

@@ -523,7 +523,8 @@ enum
   DP_S415_DRAW_LEAD,      /* the lead-in                             */
   DP_S415_DRAW_FIRST_SYM, /* the first symbol in the first period    */
   DP_S415_DRAW_N_PARTS,
-  DP_S415_DRAW_START = DP_S415_DRAW_N_PARTS /* dp_s415_start_s()      */
+  DP_S415_DRAW_START = DP_S415_DRAW_N_PARTS, /* dp_s415_start_s()     */
+  DP_S415_DRAW_START_SYM                     /* dp_s415_start_sym()   */
 };
 
 /* ── Where a signal starts (doppler#4047) ────────────────────────────────────
@@ -537,15 +538,16 @@ enum
  *
  *   - the start (this one, under a symbol of silence) moves where in a symbol
  *     a given receive sample lies;
- *   - the first symbol of the frame (`frame_off`, the caller's) moves where
- *     in a code period the symbol edges fall. That place is
- *     ceil (n x chips a symbol) mod 1,023 for symbol number n: the start
- *     cannot change it.
+ *   - the symbol it starts at (dp_s415_start_sym(), the emitter's
+ *     `frame_off`) moves where in a code period the symbol edges fall. That
+ *     place is ceil (n x chips a symbol) mod 1,023 for symbol number n: the
+ *     start in s cannot change it.
  *
- * At 2.8 GHz a symbol is close to 4/3 of a code period, so the edges of one
- * 1,000-symbol frame miss two twentieths of the code period (every twentieth
- * is met at 2.2 GHz). test_dp_s415_draw.c computes the set each carrier can
- * reach and holds the draw to it.
+ * At 2.8 GHz a symbol is close to 4/3 of a code period, so any 1,000 symbols
+ * in a row, one frame, miss two or three twentieths of the code period, and a
+ * later hit only moves the gap. 1,200 in a row miss none, so the symbol is
+ * drawn over two frames. The twentieths are then all met and not equally
+ * often. test_dp_s415_draw.c holds both draws to every twentieth.
  *
  * The scene rounds the start to a whole sample of its generator: 1/spc chip,
  * a quarter at DP_AIR_SPC. */
@@ -563,6 +565,18 @@ dp_s415_start_s (uint32_t seed)
 {
   return dp_wfm_draw_range (seed, 0u, 0, 0u, 0u, DP_S415_DRAW_START, 0.0,
                             1.0 / DP_CCSDS_415_SYM);
+}
+
+/** The symbol the signal starts at, drawn for @p seed: 0 to 1,999, two frames,
+ *  for the emitter's `frame_off`. A payload the caller gives, and the truth it
+ *  scores against, count from symbol 0, so both need two frames of room past
+ *  the run. */
+static inline size_t
+dp_s415_start_sym (uint32_t seed)
+{
+  return (size_t)dp_wfm_draw_range (seed, 0u, 0, 0u, 0u,
+                                    DP_S415_DRAW_START_SYM, 0.0,
+                                    2.0 * DP_CCSDS_415_FRAME_SYM);
 }
 
 /** The silence @p lag_s asks for, s: DP_S415_START_DRAWN is the seed's start,

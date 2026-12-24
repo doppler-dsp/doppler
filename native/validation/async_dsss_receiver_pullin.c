@@ -1055,9 +1055,7 @@ run_draw (const uint8_t *code, double fc, double esn0, double rate_mag,
   if (pi_pass_r_env > 0.0 && rate_mag != 0.0
       && fabs (d->f0) > DP_CCSDS_415_SPAN_HZ - rate_mag * secs)
     d->rate = (d->f0 > 0.0 ? -1.0 : 1.0) * rate_mag;
-  d->frame_off = (size_t)(1000.0 * uni (&st));
-  if (d->frame_off > 999)
-    d->frame_off = 999;
+  d->frame_off = dp_s415_start_sym (100u + seed);
 
   /* The payload: one bit a data symbol, more than the run can send. */
   const size_t n_pay = (size_t)(secs * DP_CCSDS_415_SYM) + 2000;

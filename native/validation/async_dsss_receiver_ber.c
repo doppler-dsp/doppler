@@ -530,8 +530,6 @@ run_burst (const uint8_t *code, double fc, double esn0_db, double rate,
   const double cn0    = dp_ccsds_415_cn0 (esn0_db);
   out->carrier_hz     = (2.0 * dp_uni (&st) - 1.0) * DP_CCSDS_415_SPAN_HZ;
   out->rate_hz_s      = rate;
-  const size_t fr     = (size_t)(dp_uni (&st) * (double)DP_CCSDS_415_FRAME_SYM)
-                        % DP_CCSDS_415_FRAME_SYM;
   const size_t n_blk  = (size_t)(BURST_S * g_fs / PUSH);
   const size_t n_bits = (size_t)(BURST_S * DP_CCSDS_415_SYM) + 400;
   uint8_t     *pay    = dp_xmalloc (n_bits);
@@ -539,7 +537,7 @@ run_burst (const uint8_t *code, double fc, double esn0_db, double rate,
     pay[i] = (uint8_t)(dp_uni (&st) < 0.5);
   dp_air_emitter_t e = dp_s415_emitter (code, fc, out->carrier_hz, rate, cn0,
                                         DP_S415_START_DRAWN, seed);
-  e.frame_off        = fr;
+  e.frame_off        = dp_s415_start_sym (seed);
   e.bits             = pay;
   e.n_bits           = n_bits;
   dp_air_t air;
@@ -548,8 +546,10 @@ run_burst (const uint8_t *code, double fc, double esn0_db, double rate,
      truth alignment is that check, as it was on the 3.069 Mcps point,
      where the synth's own PRBS left 37 of 38 bursts unaligned and the
      38th caught as slipped. */
-  const size_t n_sym = (size_t)(BURST_S * DP_CCSDS_415_SYM) + 200;
-  uint8_t     *bits  = dp_xmalloc (n_sym);
+  /* counted from symbol 0, so past the burst by where it starts */
+  const size_t n_sym
+      = e.frame_off + (size_t)(BURST_S * DP_CCSDS_415_SYM) + 200;
+  uint8_t *bits = dp_xmalloc (n_sym);
   for (size_t i = 0; i < n_sym; i++)
     bits[i] = (uint8_t)(dp_air_symbol_bit (&air, 0, (long)i) > 0);
   dp_async_dsss_receiver_state_t *rx = dp_s415_rx_at (code, fc, true, g_fs);
@@ -707,8 +707,8 @@ run_burst (const uint8_t *code, double fc, double esn0_db, double rate,
       dp_ber_marker_t mk, mk_end;
       /* The window opens at the later of the lock and the declaration: a
          marker before the declaration reads the sense the receiver is
-         about to flip, and counts every symbol after the flip wrong (burst
-         7 at 2.2 GHz and 7 dB, #3629). The window's end stays where the
+         about to flip, and counts every symbol after the flip wrong
+         (#3629). The window's end stays where the
          lock puts it, so a later declaration scores fewer symbols. */
       const size_t from_sym = out->scored_from_decl && decl_sym > out->lock_at
                                   ? decl_sym
@@ -1364,12 +1364,14 @@ main (int argc, char **argv)
       return 0;
     }
 
-  /* The regression pin for #3629: burst 43 at 2.2 GHz and 7 dB declares
-     its polarity after its lock (symbol 801, lock 265), and its sense is
+  /* The regression pin for #3629: burst 55 at 2.2 GHz and 7 dB declares
+     its polarity after its lock (symbol 741, lock 265), and its sense is
      inverted until then. So a window aligned from the lock counts every
      symbol after the declaration wrong. Aligned from the declaration it
-     reads the transmitted sense and does not slip. A change to the refine's
-     dwell moves both symbols: --burst prints them, to choose another. */
+     reads the transmitted sense and does not slip. It is the first burst
+     from seed 1 that shows the case; 83, 93 and 126 are the others up to
+     200. The burst depends on the drawn start, so a change to the draw, or
+     to the refine's dwell, needs another: --burst prints the symbols. */
   if (check)
     {
       dp_ber_t      acc;
@@ -1377,15 +1379,15 @@ main (int argc, char **argv)
       burst_t       bu;
       dp_ber_init (&acc, 2, DP_BER_TARGET_ERRORS);
       DP_REQUIRE (
-          run_burst (code, DP_CCSDS_415_FC_LO, 7.0, 0.0, 43, &acc, &bu, &last)
+          run_burst (code, DP_CCSDS_415_FC_LO, 7.0, 0.0, 55, &acc, &bu, &last)
           == 0);
       dp_ber_free (&acc);
       DP_CHECK_MSG (bu.scored_from_decl && bu.decl_sym > (long)bu.lock_at
                         && bu.lock_inverted,
-                    "the pin's premise: burst 43 at 2.2 GHz and 7 dB declares "
+                    "the pin's premise: burst 55 at 2.2 GHz and 7 dB declares "
                     "its polarity after its lock, inverted there (#3629)");
       DP_CHECK_MSG (bu.settled && !bu.inverted && !bu.slipped,
-                    "burst 43 at 2.2 GHz and 7 dB, read from its declaration, "
+                    "burst 55 at 2.2 GHz and 7 dB, read from its declaration, "
                     "reads the transmitted sense to its end (#3629)");
       align_moves_on ();
       DP_REQUIRE (starts_bad_reads_bad (code) == 0);

@@ -115,7 +115,7 @@ main (void)
   {
     dp_lockdet_state_t *a = dp_lockdet_create (1.5, 1.2, 3, 2);
     DP_CHECK (dp_lockdet_step (a, 2.0) == 0); /* cnt = 1 of 3, mid-declare */
-    unsigned char blob[64];
+    unsigned char blob[sizeof (dp_state_hdr_t) + sizeof (dp_lockdet_state_t)];
     DP_CHECK (dp_lockdet_state_bytes (a) <= sizeof blob);
     dp_lockdet_get_state (a, blob);
     int ref1 = dp_lockdet_step (a, 2.0);
@@ -258,7 +258,7 @@ main (void)
   {
     dp_lockdet_state_t *src = dp_lockdet_create (1.5, 1.2, 3, 2);
     (void)dp_lockdet_step (src, 2.0);
-    unsigned char blob[64];
+    unsigned char blob[sizeof (dp_state_hdr_t) + sizeof (dp_lockdet_state_t)];
     dp_lockdet_get_state (src, blob);
 
     dp_lockdet_state_t *dst = dp_lockdet_create (99.0, 98.0, 7, 9);
@@ -293,6 +293,53 @@ main (void)
     dp_lockdet_get_state (&zero, blob);
     DP_CHECK (dp_lockdet_set_state (d, blob) == DP_OK);
     dp_lockdet_destroy (d);
+  }
+
+  /* The stated rates: refused whole, forgotten by every threshold move,
+     kept by everything else, and never forged through a blob. */
+  {
+    dp_lockdet_state_t d = { 0 };
+    dp_lockdet_init (&d, 1.5, 1.2, 2, 3);
+    DP_CHECK (d.interval == 0.0 && d.p_miss == 0.0 && d.p_false == 0.0);
+    DP_CHECK (dp_lockdet_set_rates (&d, 0.01, 0.02, 0.03) == DP_OK);
+
+    const double bad[][3]
+        = { { 0.0, 0.1, 0.1 }, { -1.0, 0.1, 0.1 }, { INFINITY, 0.1, 0.1 },
+            { NAN, 0.1, 0.1 }, { 1.0, 0.0, 0.1 },  { 1.0, 1.0, 0.1 },
+            { 1.0, NAN, 0.1 }, { 1.0, 0.1, 0.0 },  { 1.0, 0.1, 1.0 },
+            { 1.0, 0.1, NAN } };
+    for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++)
+      {
+        DP_CHECK (dp_lockdet_set_rates (&d, bad[i][0], bad[i][1], bad[i][2])
+                  == DP_ERR_INVALID);
+        DP_CHECK (d.interval == 0.01 && d.p_miss == 0.02 && d.p_false == 0.03);
+      }
+
+    dp_lockdet_reset (&d);
+    (void)dp_lockdet_step (&d, 2.0);
+    DP_CHECK (d.interval == 0.01);
+
+    for (int how = 0; how < 4; how++)
+      {
+        DP_REQUIRE (dp_lockdet_set_rates (&d, 0.01, 0.02, 0.03) == DP_OK);
+        if (how == 0)
+          dp_lockdet_init (&d, 1.6, 1.2, 2, 3);
+        else if (how == 1)
+          dp_lockdet_configure (&d, 1.6, 1.2, 2, 3);
+        else if (how == 2)
+          dp_lockdet_set_up_thresh (&d, 1.7);
+        else
+          dp_lockdet_set_down_thresh (&d, 1.1);
+        DP_CHECK_MSG (d.interval == 0.0 && d.p_miss == 0.0 && d.p_false == 0.0,
+                      "a threshold move left stale rates");
+      }
+    DP_CHECK (dp_lockdet_get_up_thresh (&d) == 1.7);
+    DP_CHECK (dp_lockdet_get_down_thresh (&d) == 1.1);
+
+    /* A half-stated detector is not one set_rates() can leave. */
+    DP_CHECK (dp_lockdet_state_ok (&d));
+    d.interval = 0.01;
+    DP_CHECK (!dp_lockdet_state_ok (&d));
   }
 
   DP_TEST_END ("test_lockdet_core");

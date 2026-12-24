@@ -1765,8 +1765,10 @@ dp_dll_set_lock_verify (dp_dll_state_t *state, uint32_t n_up, uint32_t n_down)
 {
   if (n_up == 0 || n_down == 0)
     return DP_ERR_INVALID;
-  dp_lockdet_init (&state->lock, state->lock.up_thresh,
-                   state->lock.down_thresh, n_up, n_down);
+  /* The counts alone, not through dp_lockdet_init(): the thresholds stand,
+     and with them any rates stated for the detector. */
+  state->lock.n_up   = n_up;
+  state->lock.n_down = n_down;
   dp_lockdet_reset (&state->lock);
   return DP_OK;
 }

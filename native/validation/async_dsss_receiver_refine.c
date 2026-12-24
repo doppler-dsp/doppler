@@ -83,7 +83,11 @@
  * its CarrierAcquisition its verdict and its estimate, so the mode reads the
  * receiver the other modes run. A cell is a carrier, an Es/N0 of 4 to 0 dB
  * at the antenna (the receiver stays designed at 4), static or on the
- * +/-R_env ramp, and a range of starting errors, drawn evenly:
+ * +/-R_env ramp, and a range of starting errors:
+ *   - `search`: what the receiver's own search makes, unseeded: its first
+ *     hit on the emitter, a hit more than a chip off in code phase (a false
+ *     one) passed over and counted, passed_over. The one range the receiver
+ *     produces by itself; the others are drawn evenly and given by hand;
  *   - `row`: within one search row, as the hand-over dwells above;
  *   - `bound`: across the design's bound, twice the +/-1,500 Hz span
  *     (3,000 Hz: a signal at one end taken at the other);
@@ -103,9 +107,15 @@
  * wrong, and what CarrierAcquisition would do as a check on the fine
  * estimate (doppler#3262), refusing it where the two disagree by more than
  * K / (2 M T): caught, the wrong ones it refuses, and spoiled, the right
- * ones. Asserted: every dwell leaves refining, never on the bare seed, the
- * four counts are the cell's dwells, and what was handed over is the estimate
- * the verdicts say. It measures; it holds neither estimator to a rate.
+ * ones. Two more say whether the fine estimate is always the better one:
+ * ca_closer, where both answered and CarrierAcquisition's error is the
+ * smaller, and ca_alone, where it alone answered, right or not. Asserted:
+ * every dwell leaves refining, never on the bare seed, the four counts are
+ * the cell's dwells, and what was handed over is the estimate the verdicts
+ * say. With --check, on the receiver's own hits at the 4 dB floor, on the
+ * ramp, at both carriers, also that the fine estimate is right on every one
+ * and CarrierAcquisition never the one handed over; the same test must
+ * reject a cell of `past`, where the fine estimate is refused.
  * `--dwells N` a cell, whole RF_OFFSETS grids; `--fc` and `--esn0` keep one
  * carrier and one Es/N0, so a sweep runs its cells side by side.
  *
@@ -113,7 +123,8 @@
  *             [--dwells N] [--noise-only [--fc GHZ] [--rates]]
  *             [--fallback-sweep] [--signal-rates [--fc GHZ]]
  *         validate_async_dsss_receiver_refine --both [--emit] [--dwells N]
- *             [--fc GHZ] [--esn0 DB]
+ *             [--fc GHZ] [--esn0 DB] [--range search|row|bound|past]
+ *         validate_async_dsss_receiver_refine --both --check
  *         validate_async_dsss_receiver_refine --search-noise [--emit]
  *             [--streams N] [--secs S]
  */
@@ -345,11 +356,47 @@ typedef struct
 {
   int    fine_ok, ca_ok;
   double fine_err, ca_err, reach;
+  double seed_err; /* the seed's own error, at the sample it was given */
+  size_t passed;   /* false hits passed over before the seed           */
 } rf_both_t;
+
+/* Feed an unseeded `rx` until its own search hits the emitter; the hit's
+   Doppler. A false hit (its code phase more than a chip from the truth's) is
+   passed over by resetting the receiver, and counted in `passed`. */
+static double
+rf_search_hit (dp_async_dsss_receiver_state_t *rx, dp_air_t *air, double chip,
+               float complex *x, float complex *out, size_t ocap,
+               size_t *passed)
+{
+  const uint64_t max = air->n_out + (uint64_t)(20.0 * DP_CCSDS_415_FS);
+  while (air->n_out < max)
+    {
+      while (rx->state == ASYNC_DSSS_RX_SEARCHING && air->n_out < max)
+        {
+          DP_REQUIRE (dp_air_next (air, x, RF_PUSH));
+          (void)dp_async_dsss_receiver_steps (rx, x, RF_PUSH, out, ocap);
+        }
+      if (rx->state != ASYNC_DSSS_RX_REFINING)
+        break;
+      /* The seed names the sample its refine started at. */
+      const double truth
+          = dp_air_truth (air, 0, air->n_out - rx->refine_samples_fed)
+                .code_chips
+            - 0.5 * chip / DP_CCSDS_415_FS;
+      const double apart = remainder (rx->seed_chip_phase - truth, 1023.0);
+      if (fabs (apart) <= 1.0)
+        return rx->seed_doppler_hz_est;
+      ++*passed;
+      dp_async_dsss_receiver_reset (rx);
+    }
+  DP_REQUIRE_MSG (0, "the search finds the emitter within 20 s");
+  return NAN;
+}
 
 /* One hand-over dwell: the emitter at the 415.1 point, the receiver seeded
    on the truth's code phase and the truth's Doppler plus `off`, or, with
-   `off` NAN, plus `off_frac` search rows. Returns the
+   `off_hz` NAN, plus `off_frac` search rows, or, with it infinite, by its own
+   search. Returns the
    error of what was handed over against the channel's offset at the hand-over
    sample (NAN if it stuck, or the seed was refused) and the source (NONE for
    a refusal, -1 if it stuck), and in `both`, unless NULL, what each estimator
@@ -386,25 +433,31 @@ one_handover (const uint8_t *code, double fc, double cn0, double rate,
   const dp_air_truth_t t0  = dp_air_truth (&air, 0, at0);
   const double         ph
       = fmod (t0.code_chips - 0.5 * chip / DP_CCSDS_415_FS + 1023.0, 1023.0);
-  DP_REQUIRE (dp_async_dsss_receiver_seed (rx, ph, t0.car_hz + off, cn0)
-              == DP_OK);
-  const uint64_t fed  = rf_until_decided (rx, &air, x, out, ocap);
-  const uint64_t at   = at0 + (rx->samples_in - rx->state_samples);
-  const int      kept = fed && rx->state == ASYNC_DSSS_RX_TRACKING;
-  *err                = kept ? dp_async_dsss_receiver_get_doppler_hz (rx)
-                                   - dp_air_truth (&air, 0, at).car_hz
-                             : NAN;
+  double seed_hz = t0.car_hz + off;
+  size_t passed  = 0;
+  if (isinf (off_hz))
+    seed_hz = rf_search_hit (rx, &air, chip, x, out, ocap, &passed);
+  else
+    DP_REQUIRE (dp_async_dsss_receiver_seed (rx, ph, seed_hz, cn0) == DP_OK);
+  const double seed_err0 = seed_hz - dp_air_truth (&air, 0, air.n_out).car_hz;
+  const uint64_t fed     = rf_until_decided (rx, &air, x, out, ocap);
+  const uint64_t at      = at0 + (rx->samples_in - rx->state_samples);
+  const int      kept    = fed && rx->state == ASYNC_DSSS_RX_TRACKING;
+  *err                   = kept ? dp_async_dsss_receiver_get_doppler_hz (rx)
+                                      - dp_air_truth (&air, 0, at).car_hz
+                                : NAN;
   *src = fed ? dp_async_dsss_receiver_get_handover_source (rx) : -1;
   if (both)
     {
       /* A refused seed restarts the search at the sample a hand-over would
          have started tracking at, so `at` is that sample either way. */
-      const double seed_err
-          = t0.car_hz + off - dp_air_truth (&air, 0, at).car_hz;
-      both->fine_ok  = *src == ASYNC_DSSS_RX_HO_FINE;
-      both->fine_err = seed_err + rx->fine_hz;
-      both->ca_ok    = rx->ca->ready;
-      both->ca_err   = rx->ca->ready ? seed_err + rx->ca->residual_hz : NAN;
+      const double seed_err = seed_hz - dp_air_truth (&air, 0, at).car_hz;
+      both->seed_err        = seed_err0;
+      both->passed          = passed;
+      both->fine_ok         = *src == ASYNC_DSSS_RX_HO_FINE;
+      both->fine_err        = seed_err + rx->fine_hz;
+      both->ca_ok           = rx->ca->ready;
+      both->ca_err = rx->ca->ready ? seed_err + rx->ca->residual_hz : NAN;
       both->reach = ASYNC_DSSS_RX_CARRIER_PULLIN_HZ (rx->bn_carrier, chip, SF);
     }
   dp_air_free (&air);
@@ -474,16 +527,18 @@ handover_rows (const uint8_t *code, double fc, double esn0, double rate,
    same at every Es/N0 and range, so cells differ in what they name alone. */
 enum
 {
+  RF_SEARCH,
   RF_ROW,
   RF_BOUND,
   RF_PAST,
   RF_RANGES
 };
-static const char *const RF_RANGE[RF_RANGES] = { "row", "bound", "past" };
+static const char *const RF_RANGE[RF_RANGES]
+    = { "search", "row", "bound", "past" };
 
 static int
 both_cell (const uint8_t *code, double fc, double esn0, double rate, int range,
-           size_t n, int emit)
+           size_t n, int emit, int *fine_always)
 {
   const double cn0 = dp_ccsds_415_cn0 (esn0);
   /* The ranges' edges, from the receiver itself. */
@@ -496,14 +551,16 @@ both_cell (const uint8_t *code, double fc, double esn0, double rate, int range,
   dp_async_dsss_receiver_destroy (rx);
   DP_REQUIRE (row < bound && bound < alias);
   size_t   fr = 0, rc = 0, wc = 0, none = 0, fw = 0, cw = 0, cok = 0, odd = 0,
-           caught = 0, spoiled = 0;
+           caught = 0, spoiled = 0, closer = 0, alone = 0, passed = 0;
+  double   worst = 0.0;
   uint32_t st
       = trial_rng (71u + (uint32_t)(fc / 1e8) + 1000u * (uint32_t)range);
   for (size_t d = 0; d < n; d++)
     {
       const double u = 2.0 * dp_uni (&st) - 1.0;
       const double off
-          = range == RF_ROW ? row * u
+          = range == RF_SEARCH ? INFINITY
+            : range == RF_ROW  ? row * u
             : range == RF_BOUND
                 ? bound * u
                 : copysign (bound + (alias - bound) * fabs (u), u);
@@ -514,6 +571,9 @@ both_cell (const uint8_t *code, double fc, double esn0, double rate, int range,
                                 1u + (uint32_t)(d / RF_OFFSETS),
                                 d % RF_OFFSETS, 0.0, off, &err, &src, &b)
                   == 0);
+      passed += b.passed;
+      if (fabs (b.seed_err) > worst)
+        worst = fabs (b.seed_err);
       const int f = b.fine_ok && fabs (b.fine_err) <= b.reach;
       const int c = b.ca_ok && fabs (b.ca_err) <= b.reach;
       fr += (size_t)f;
@@ -527,6 +587,9 @@ both_cell (const uint8_t *code, double fc, double esn0, double rate, int range,
           = b.fine_ok && b.ca_ok && fabs (b.fine_err - b.ca_err) > 0.5 * alias;
       caught += (size_t)(apart && !f);
       spoiled += (size_t)(apart && f);
+      closer += (size_t)(b.fine_ok && b.ca_ok
+                         && fabs (b.ca_err) < fabs (b.fine_err));
+      alone += (size_t)(!b.fine_ok && b.ca_ok);
       /* The verdicts name the hand-over, and its error is the estimate's
          own: a mode that read a stale field would not agree. */
       const int    want = b.fine_ok ? ASYNC_DSSS_RX_HO_FINE
@@ -538,27 +601,31 @@ both_cell (const uint8_t *code, double fc, double esn0, double rate, int range,
     }
   DP_CHECK_MSG (odd == 0, "what was handed over is what the verdicts say");
   DP_CHECK_MSG (fr + rc + wc + none == n, "the four counts are the dwells");
+  if (fine_always)
+    *fine_always = fr == n && alone == 0;
   if (emit)
     {
       printf ("%.1f,%.0f,%.0f,%s,%zu", fc / 1e9, esn0, rate, RF_RANGE[range],
               n);
-      const size_t k[] = { fr, rc, wc, none, fw, cok, cw, caught, spoiled };
+      const size_t k[]
+          = { fr, rc, wc, none, fw, cok, cw, caught, spoiled, closer, alone };
       for (size_t i = 0; i < sizeof k / sizeof *k; i++)
         {
           double lo, hi;
           dp_wilson ((double)k[i], (double)n, &lo, &hi);
           printf (",%zu,%.5f,%.5f", k[i], lo, hi);
         }
-      printf ("\n");
+      printf (",%.0f,%zu\n", worst, passed);
     }
   else
     printf ("    %.1f GHz %.0f dB %-8s %-5s: fine right %zu; refused, CA "
             "right %zu; wrong, CA right %zu; neither %zu (fine wrong %zu, CA "
-            "ready %zu, wrong %zu; as a check caught %zu, spoiled %zu) of "
-            "%zu\n",
+            "ready %zu, wrong %zu; as a check caught %zu, spoiled %zu; CA "
+            "closer %zu, alone %zu) of %zu; worst seed %.0f Hz, false hits "
+            "passed over %zu\n",
             fc / 1e9, esn0, rate == 0.0 ? "static" : "+/-R_env",
             RF_RANGE[range], fr, rc, wc, none, fw, cok, cw, caught, spoiled,
-            n);
+            closer, alone, n, worst, passed);
   return 0;
 }
 
@@ -671,12 +738,13 @@ fallback_sweep (void)
 int
 main (int argc, char **argv)
 {
-  int      check = 0, emit = 0, fb = 0, noise = 0, search = 0, nrates = 0;
-  int      signal = 0, both = 0;
-  double   only_es = NAN;
-  double   only_fc = 0.0;
-  unsigned dwells = RF_DWELLS, streams = 9;
-  double   secs = 600.0;
+  int         check = 0, emit = 0, fb = 0, noise = 0, search = 0, nrates = 0;
+  int         signal = 0, both = 0;
+  double      only_es    = NAN;
+  const char *only_range = NULL;
+  double      only_fc    = 0.0;
+  unsigned    dwells = RF_DWELLS, streams = 9;
+  double      secs = 600.0;
   for (int i = 1; i < argc; i++)
     {
       check |= strcmp (argv[i], "--check") == 0;
@@ -687,6 +755,8 @@ main (int argc, char **argv)
       nrates |= strcmp (argv[i], "--rates") == 0;
       signal |= strcmp (argv[i], "--signal-rates") == 0;
       both |= strcmp (argv[i], "--both") == 0;
+      if (strcmp (argv[i], "--range") == 0 && i + 1 < argc)
+        only_range = argv[++i];
       if (strcmp (argv[i], "--esn0") == 0 && i + 1 < argc)
         only_es = strtod (argv[++i], NULL);
       if (strcmp (argv[i], "--fc") == 0 && i + 1 < argc)
@@ -724,6 +794,23 @@ main (int argc, char **argv)
             "false (one test an estimator); C/N0 at the antenna\n");
   DP_REQUIRE_MSG (only_fc == 0.0 || only_fc == fcs[0] || only_fc == fcs[1],
                   "--fc is one of the two carriers");
+  if (both && check)
+    {
+      int always = 0;
+      for (int f = 0; f < 2; f++)
+        {
+          DP_REQUIRE (both_cell (code, fcs[f], 4.0, rates[1], RF_SEARCH,
+                                 RF_OFFSETS, 0, &always)
+                      == 0);
+          DP_CHECK_MSG (always, "the search's own hits all hand over a right "
+                                "fine estimate");
+        }
+      DP_REQUIRE (both_cell (code, fcs[1], 4.0, rates[1], RF_PAST, RF_OFFSETS,
+                             0, &always)
+                  == 0);
+      DP_CHECK_MSG (!always, "the same test rejects seeds past the bound");
+      DP_TEST_END ("validate_async_dsss_receiver_refine --both --check");
+    }
   if (both)
     {
       DP_REQUIRE_MSG (dwells % RF_OFFSETS == 0,
@@ -734,10 +821,11 @@ main (int argc, char **argv)
           static const char *const c[]
               = { "fine_right", "refused_ca_right", "wrong_ca_right",
                   "neither",    "fine_wrong",       "ca_ready",
-                  "ca_wrong",   "caught",           "spoiled" };
+                  "ca_wrong",   "caught",           "spoiled",
+                  "ca_closer",  "ca_alone" };
           for (size_t i = 0; i < sizeof c / sizeof *c; i++)
             printf (",%s,%s_lo,%s_hi", c[i], c[i], c[i]);
-          printf ("\n");
+          printf (",worst_seed_err_hz,passed_over\n");
         }
       size_t cells = 0;
       for (int f = 0; f < 2; f++)
@@ -745,14 +833,17 @@ main (int argc, char **argv)
           for (int r = 0; r < 2; r++)
             for (int g = 0; g < RF_RANGES; g++)
               if ((only_fc == 0.0 || only_fc == fcs[f])
-                  && (isnan (only_es) || only_es == (double)es))
+                  && (isnan (only_es) || only_es == (double)es)
+                  && (!only_range || strcmp (only_range, RF_RANGE[g]) == 0))
                 {
                   DP_REQUIRE (both_cell (code, fcs[f], (double)es, rates[r], g,
-                                         dwells, emit)
+                                         dwells, emit, NULL)
                               == 0);
                   cells++;
                 }
-      DP_REQUIRE_MSG (cells > 0, "--esn0 is one of 4, 3, 2, 1 and 0");
+      DP_REQUIRE_MSG (cells > 0,
+                      "--esn0 is one of 4, 3, 2, 1 and 0, --range one "
+                      "of search, row, bound and past");
       if (emit)
         DP_TEST_EMIT_END ("validate_async_dsss_receiver_refine");
       DP_TEST_END ("validate_async_dsss_receiver_refine --both");

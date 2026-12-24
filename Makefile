@@ -4923,9 +4923,9 @@ validate-async-receiver-noise: ## Re-run the AsyncDsssReceiver certification's n
 	$(UV) run python src/doppler/dsss/tests/validation/async_dsss_receiver/validate.py --sweep-noise
 
 # Both of the refine's frequency estimators on the same seeds
-# (data/refine_both.txt, #4006): sixty cells, 2,000 dwells each unless
-# DWELLS says otherwise (whole multiples of 20), one process an Es/N0 and
-# carrier. It needs `make build` first.
+# (data/refine_both.txt, #4006): the receiver's own search hits at 4 and
+# 3 dB, 2,000 dwells a cell unless DWELLS says otherwise (whole multiples of
+# 20), then the characterization cells at 200. It needs `make build` first.
 validate-async-receiver-both: ## Re-run the refine's two-estimator comparison into the receiver's data/, then its report (DWELLS=<n> a cell)
 	$(UV) run python src/doppler/dsss/tests/validation/async_dsss_receiver/validate.py --sweep-both $(or $(DWELLS),2000)
 

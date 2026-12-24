@@ -127,6 +127,8 @@ FINE_PFA = 1e-3
 BOTH = DATA / "refine_both.txt"
 BOTH_PROVENANCE = DATA / "refine_both_provenance.txt"
 BOTH_DWELLS = 2_000
+#: The cells that inform and do not decide: weaker, or seeds given by hand.
+BOTH_CHAR_DWELLS = 200
 NOISE_PROVENANCE = DATA / "noise_search_provenance.txt"
 #: Section 2.8's run, one per carrier: 16 static draws of 3 s at 10 dB, the
 #: symbol errors in each 25-symbol window from the hand-over.
@@ -1766,12 +1768,31 @@ def _sweep_noise() -> None:
 
 
 def _sweep_both(dwells: int) -> None:
-    # A process an Es/N0 and carrier, as many side by side as there are
-    # cores; the rows are one block, in the order the harness runs them.
+    # The deciding cells, the search's own hits at the floor and 1 dB under
+    # it, take `dwells`; every other cell is characterization. A process an
+    # Es/N0, carrier and range, the longest first, as many side by side as
+    # there are cores; the rows are one block.
     jobs = [
-        ["--both", "--emit", "--dwells", str(dwells), "--fc", fc, "--esn0", es]
+        [
+            "--both",
+            "--emit",
+            "--dwells",
+            str(n),
+            "--fc",
+            fc,
+            "--esn0",
+            es,
+            "--range",
+            rng,
+        ]
+        for n, ess, rngs in (
+            (dwells, "43", ("search",)),
+            (BOTH_CHAR_DWELLS, "210", ("search",)),
+            (BOTH_CHAR_DWELLS, "43210", ("row", "bound", "past")),
+        )
+        for rng in rngs
+        for es in ess
         for fc in ("2.2", "2.8")
-        for es in "43210"
     ]
     with ThreadPoolExecutor(min(len(jobs), os.cpu_count() or 1)) as pool:
         out = list(pool.map(lambda a: _run(a, REFINE_HARNESS), jobs))
@@ -1785,7 +1806,7 @@ def _sweep_both(dwells: int) -> None:
         encoding="utf-8",
     )
     BOTH_PROVENANCE.write_text(
-        f"{_here()}, {dwells} dwells a cell\n", encoding="utf-8"
+        f"{_here()}, {dwells} dwells a deciding cell\n", encoding="utf-8"
     )
 
 

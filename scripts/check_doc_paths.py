@@ -46,6 +46,8 @@ import sys
 from collections import Counter
 from pathlib import Path
 
+import yaml
+
 ROOT = Path(__file__).resolve().parent.parent
 
 #: Root pages outside the docs site, so check_site_links (which reads only
@@ -154,13 +156,51 @@ def _paragraph_around(text: str, pos: int) -> str:
     return text[start : end if end != -1 else len(text)]
 
 
+class _SiteLoader(yaml.SafeLoader):
+    """`mkdocs.yml` as data: its ``!!python/name:`` tags name functions, and
+    are read as nothing rather than imported."""
+
+
+_SiteLoader.add_multi_constructor(
+    "tag:yaml.org,2002:python/", lambda loader, suffix, node: None
+)
+
+
+def _moved_pages(root: Path) -> set[str]:
+    """Pages `mkdocs.yml` redirects to a page that exists, from the root.
+
+    Read from the site's own ``redirect_maps``, whose paths are relative to
+    ``docs/``. An entry whose target is missing is left out: it leads a
+    reader nowhere, so it excuses no link.
+    """
+    site = root / "mkdocs.yml"
+    if not site.exists():
+        return set()
+    config = yaml.load(site.read_text(encoding="utf-8"), _SiteLoader)
+    moved: set[str] = set()
+    for plugin in (config or {}).get("plugins") or []:
+        if isinstance(plugin, dict) and "redirects" in plugin:
+            maps = (plugin["redirects"] or {}).get("redirect_maps") or {}
+            moved |= {
+                f"docs/{old}"
+                for old, new in maps.items()
+                if (root / "docs" / new.split("#")[0]).is_file()
+            }
+    return moved
+
+
 def _changelog_links(failures: list[str], root: Path = ROOT) -> int:
     """Check changelog links from the root; return how many were read.
 
     `CHANGELOG.md`'s pre-existing broken links are matched against
     CHANGELOG_EXEMPT as a multiset, so a second copy of an exempt target is
     still a finding, and a listed target that is gone is a stale entry.
+
+    `CHANGELOG.md` may also link a page that has since moved, when the site
+    redirects its old address (`_moved_pages`). A released entry keeps the
+    name of its day. A fragment is not released yet, so it links the new one.
     """
+    moved = _moved_pages(root)
     exempt = Counter(
         line.strip()
         for line in (root / CHANGELOG_EXEMPT)
@@ -182,6 +222,8 @@ def _changelog_links(failures: list[str], root: Path = ROOT) -> int:
                 if (root / target).exists():
                     continue
                 if rel == "CHANGELOG.md":
+                    if target in moved:
+                        continue
                     broken[target] += 1
                     continue
                 failures.append(

@@ -1,4 +1,4 @@
-"""async_dsss_receiver_spec_demo.py -- one
+"""async_dsss_receiver_415_demo.py -- one
 :class:`~doppler.dsss.AsyncDsssReceiver` on the CCSDS 415.1-B-1 forward link.
 
 The link: BPSK at 3,000 symbols a second, spread by a 1,023-chip Gold code
@@ -18,7 +18,7 @@ say it acquired, locked and decoded. Performance at the floor is measured by
 the receiver's validators
 (``docs/design/async-dsss-receiver-measurements.md``).
 
-Run:  python -m doppler.examples.async_dsss_receiver_spec_demo  [out.png]
+Run:  python -m doppler.examples.async_dsss_receiver_415_demo  [out.png]
 """
 
 from __future__ import annotations
@@ -400,7 +400,7 @@ def _a(x: float) -> str:
     return f"{sign}0x{whole}{'.' + frac if frac else ''}p{exp}"
 
 
-def main(out_path: str = "async_dsss_receiver_spec_demo.png") -> None:
+def main(out_path: str = "async_dsss_receiver_415_demo.png") -> None:
     require("matplotlib")
     import matplotlib
 
@@ -551,5 +551,5 @@ if __name__ == "__main__":
     main(
         sys.argv[1]
         if len(sys.argv) > 1
-        else "async_dsss_receiver_spec_demo.png"
+        else "async_dsss_receiver_415_demo.png"
     )

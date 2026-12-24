@@ -6,7 +6,7 @@
  * does it (wfm_dsp.c): GCC by an optimize pragma around it, Clang and
  * clang-cl by a block-scope float_control. Measured before it was written:
  * under Clang's -ffast-math, start_hz / fc * 1e6 at 2.2 GHz came out one
- * ulp from the value the spec demo and its Python twin typed
+ * ulp from the value the 415 demo and its Python twin typed
  * (-0.0062500000000000003 against -0.0062499999999999995), and a carrier
  * read at run time may make fc * 31 / 21216 into fc * 31 * (1 / 21216),
  * one ulp off at 2.8 GHz. With fast math off every result equals the

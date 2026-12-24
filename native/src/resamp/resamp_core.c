@@ -924,7 +924,7 @@ ctrl_push_impl (resamp_state_t *s, float _Complex x, double ctrl,
      boundary stops being a case to handle. Reachable, not theoretical: the
      window was delta in (1.0, 1.0 + ~1.16e-10], and a Doppler ramp through
      zero sweeps a receiver's composite rate straight across it -- which is
-     what cost async_dsss_receiver_spec_demo its lock at closest approach. */
+     what cost async_dsss_receiver_415_demo its lock at closest approach. */
   uint32_t frac = nco_norm_phase_to_word (t_in);
   uint32_t skip = whole >= 4294967295.0 ? 0xFFFFFFFFu : (uint32_t)whole;
 

@@ -2,9 +2,9 @@
 description: "one packaged receiver on the CCSDS 415.1-B-1 forward link at both ends of the band, run above its floor so the symbols show: the search over the data-free window, carrier-to-code aiding through a Doppler ramp, and the decode read by BER, EVM and M2M4"
 ---
 
-# AsyncDsssReceiver: the specification link
+# AsyncDsssReceiver: the CCSDS 415.1-B-1 forward link
 
-![The constellation after symbol lock, the live carrier through a Doppler ramp, the time to symbol lock for every draw at both carriers, and the symbol lock with the span spent searching](../assets/async_dsss_receiver_spec_demo.png)
+![The constellation after symbol lock, the live carrier through a Doppler ramp, the time to symbol lock for every draw at both carriers, and the symbol lock with the span spent searching](../assets/async_dsss_receiver_415_demo.png)
 
 One [`dsss.AsyncDsssReceiver`][doppler.dsss.AsyncDsssReceiver] demodulates the
 CCSDS 415.1-B-1 forward link: BPSK at 3,000 symbols a second, spread by a
@@ -89,7 +89,7 @@ per-component sigma that [`wfm_awgn_amplitude`][doppler.wfm.wfm_awgn_amplitude]
 gives for the Es/N0 over one symbol's samples.
 
 ```python
---8<-- "src/doppler/examples/async_dsss_receiver_spec_demo.py:signal"
+--8<-- "src/doppler/examples/async_dsss_receiver_415_demo.py:signal"
 ```
 
 The receiver takes the link's rates and C/N0, the one-sided Doppler
@@ -99,7 +99,7 @@ else is its default. After each push the script reads `status()` and
 `lifecycle`.
 
 ```python
---8<-- "src/doppler/examples/async_dsss_receiver_spec_demo.py:receiver"
+--8<-- "src/doppler/examples/async_dsss_receiver_415_demo.py:receiver"
 ```
 
 The checks run on those rows and symbols. The symbol lock comes up while the
@@ -111,7 +111,7 @@ the symbol lock is sustained, by
 flag, if that is later. BER, EVM and M2M4 are scored on the same window.
 
 ```python
---8<-- "src/doppler/examples/async_dsss_receiver_spec_demo.py:validate"
+--8<-- "src/doppler/examples/async_dsss_receiver_415_demo.py:validate"
 ```
 
 ## Reading it when it does not behave
@@ -140,11 +140,11 @@ armed it is released after `lost_confirm_s` and searched again.
 
 ```sh
 pip install "doppler-dsp[examples]"   # matplotlib + scipy, once
-python -m doppler.examples.async_dsss_receiver_spec_demo out.png
+python -m doppler.examples.async_dsss_receiver_415_demo out.png
 ```
 
 The C twin is
-[`async_dsss_receiver_spec_demo.c`](https://github.com/doppler-dsp/doppler/blob/v0.92.0/native/examples/async_dsss_receiver_spec_demo.c).
+`native/examples/async_dsss_receiver_415_demo.c`.
 It runs the same captures with the same seeds through the same receiver and
 makes the same checks, through the C API, and it prints the same lines: a pair
 test runs both twins from one build and compares them. It shows what the
@@ -152,4 +152,4 @@ binding hides: the capture streamed through the rate converter and the Doppler
 channel one push at a time, the buffers the caller owns, and the per-push
 record kept from `status()`.
 
-Source: [`async_dsss_receiver_spec_demo.py`](https://github.com/doppler-dsp/doppler/blob/v0.92.0/src/doppler/examples/async_dsss_receiver_spec_demo.py).
+Source: `src/doppler/examples/async_dsss_receiver_415_demo.py`.

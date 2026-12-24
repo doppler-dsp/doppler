@@ -136,11 +136,11 @@ def test_bench_steps_track(benchmark, carrier):
     # it does not lock: a receiver that never locks would time a search.
     fed = 0
     while fed < MAX_LOCK_S * FS_415 and not (
-        rx.tracking and rx.code_locked and rx.locked
+        rx.tracking and rx.code_locked and rx.symbol_locked
     ):
         rx.steps(src.next(BLOCK))
         fed += BLOCK
-    assert rx.tracking == 1 and rx.code_locked == 1 and rx.locked == 1, (
+    assert (rx.tracking, rx.code_locked, rx.symbol_locked) == (1, 1, 1), (
         f"{carrier}: no lock within {MAX_LOCK_S} s"
     )
 
@@ -169,7 +169,7 @@ def test_bench_steps_track(benchmark, carrier):
     # the symbol rate, to a symbol: a quick run is one call of 17.9. The C
     # row's post-round check requires only tracking and the code lock, and
     # does not count emitted symbols (#3745).
-    assert rx.tracking == 1 and rx.code_locked == 1 and rx.locked == 1, (
+    assert (rx.tracking, rx.code_locked, rx.symbol_locked) == (1, 1, 1), (
         f"{carrier}: lost lock mid-row"
     )
     assert rx.status().state_samples - s0 == calls[0] * BLOCK, (

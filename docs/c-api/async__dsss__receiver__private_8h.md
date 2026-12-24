@@ -92,6 +92,14 @@ _A receiver's roles inside an AsyncDsssPool: pooled (idle until seeded) and sear
 
 
 
+## Macros
+
+| Type | Name |
+| ---: | :--- |
+| define  | [**ADR\_SETTLE\_JITTER**](async__dsss__receiver__private_8h.md#define-adr_settle_jitter)  `0.29`<br> |
+| define  | [**ADR\_SETTLE\_OPEN**](async__dsss__receiver__private_8h.md#define-adr_settle_open)  `0.73`<br> |
+| define  | [**ADR\_SETTLE\_SCATTER**](async__dsss__receiver__private_8h.md#define-adr_settle_scatter)  `0.036`<br> |
+| define  | [**ADR\_SETTLE\_SHIFT**](async__dsss__receiver__private_8h.md#define-adr_settle_shift)  `0.32`<br> |
 
 ## Detailed Description
 
@@ -288,6 +296,77 @@ With `off` set, the receiver runs the chain exactly as with no attachment of thi
 * `off` 1 to silence, 0 to restore. 
 
 
+
+
+        
+
+<hr>
+## Macro Definition Documentation
+
+
+
+
+
+### define ADR\_SETTLE\_JITTER 
+
+```C++
+#define ADR_SETTLE_JITTER `0.29`
+```
+
+
+
+The strobe's error squared is this times bn, where it decides a slip. 
+
+
+        
+
+<hr>
+
+
+
+### define ADR\_SETTLE\_OPEN 
+
+```C++
+#define ADR_SETTLE_OPEN `0.73`
+```
+
+
+
+Rate over bn times this is how far off the loop's rate already put it. 
+
+
+        
+
+<hr>
+
+
+
+### define ADR\_SETTLE\_SCATTER 
+
+```C++
+#define ADR_SETTLE_SCATTER `0.036`
+```
+
+
+
+The rms scatter about that. 
+
+
+        
+
+<hr>
+
+
+
+### define ADR\_SETTLE\_SHIFT 
+
+```C++
+#define ADR_SETTLE_SHIFT `0.32`
+```
+
+
+
+Rate over bn times this is how much nearer the slip point a rate brings. 
 
 
         

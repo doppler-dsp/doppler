@@ -351,7 +351,7 @@ run_trial (const uint8_t *code, int ev, double cn0_dbhz, uint32_t seed,
 
       (void)dp_async_dsss_receiver_steps (rx, blk, TE, syms, cap);
       int code_on = dp_async_dsss_receiver_get_code_locked (rx) == 1;
-      int sym_on  = dp_async_dsss_receiver_get_locked (rx) == 1;
+      int sym_on  = dp_async_dsss_receiver_get_symbol_locked (rx) == 1;
       int trk     = dp_async_dsss_receiver_get_tracking (rx) == 1;
 
       if (!in_event)

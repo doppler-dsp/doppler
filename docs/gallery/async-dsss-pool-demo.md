@@ -90,7 +90,7 @@ up first.
 1. **Receiver 1 over time** (middle): B's symbols, then the noise it emits
     after B leaves, while its symbol lock is down and before the release, then
     nothing while it is idle, then D's symbols. The symbol lock,
-    `status().locked`, says when the symbols are a signal's. The stretches where
+    `status().symbol_locked`, says when the symbols are a signal's. The stretches where
     I keeps one sign are the frames' code-only openings.
 1. **Each receiver's last 600 symbols** (bottom): A, D and C, one BPSK
     constellation each.

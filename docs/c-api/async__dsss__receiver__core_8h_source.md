@@ -40,6 +40,7 @@
 #include "doppler/state_filter/state_filter_core.h"
 #include "doppler/ccsds/ccsds_415.h"
 #include "doppler/correlation/correlation_core.h"
+#include "doppler/lock_combine/lock_combine_core.h" /* jm:depends_on lock_combine */
 
 #ifdef __cplusplus
 extern "C"
@@ -51,6 +52,10 @@ extern "C"
 #define ASYNC_DSSS_RX_CAR_DEN_ALPHA (1.0 / 256.0)
 #define ASYNC_DSSS_RX_CAR_LOCK_PFA 1e-3
 #define ASYNC_DSSS_RX_CAR_LOCK_PD 0.99
+#define ASYNC_DSSS_RX_CODE_LOCK_PFA 1e-3
+#define ASYNC_DSSS_RX_CODE_LOCK_MISS 0.02
+#define ASYNC_DSSS_RX_CAR_LOCK_MISS 0.06
+#define ASYNC_DSSS_RX_SYNC_LOCK_MISS 0.05
 #define ASYNC_DSSS_RX_CAR_LOOP_DELAY(segments)                                \
   (2.0 - 1.0 / (double)(segments))
 #define ASYNC_DSSS_RX_CARRIER_PULLIN_HZ(bn, chip_rate, code_len)              \
@@ -153,20 +158,20 @@ extern "C"
 
 #define ASYNC_DSSS_RX_MAX_EXCLUSIONS 64u
 
-/* Symbol-lock detector on the emitted symbols. The lock signal is the
- * BPSK phase-lock statistic (I^2 - Q^2)/(I^2 + Q^2) = cos(2*phi) per
- * symbol (locked -> +1, 45deg-rotated/noise -> 0). The lock METRIC is that
- * signal integrated proportionally to SNR -- a power-weighted running mean,
- * EMA(I^2-Q^2)/EMA(I^2+Q^2), so high-|symbol| (high-SNR) symbols dominate
- * and noisy ones contribute little -- over a dwell of LOCK_DWELL symbols
- * (>= 30). A hysteretic lockdet (lockdet_core.h) then declares `locked`
- * after LOCK_N_UP consecutive symbols with the metric strictly above
- * LOCK_UP, and drops it after LOCK_N_DOWN below LOCK_DOWN. */
-#define ASYNC_DSSS_RX_LOCK_DWELL 30u
+/* The symbol lock: the ratio of sums of I^2 - Q^2 over I^2 + Q^2 on disjoint
+ * blocks of emitted symbols, cos(2*phi) weighted by power (locked -> near
+ * +1, noise -> 0). It is the demodulator's carrier lock, one test read under
+ * two names. create() sizes the block and its counts from these: the shortest
+ * block whose misses, two in a row, keep false drops to the budget
+ * (docs/design/async-dsss-receiver.md, "The symbol lock"). */
+#define ASYNC_DSSS_RX_SYM_LOCK_PFA 3e-2
+#define ASYNC_DSSS_RX_DEMOD_LOSS_DB 0.6
+#define ASYNC_DSSS_RX_SYM_LOCK_RUNS 2.0
 #define ASYNC_DSSS_RX_LOCK_UP 0.5
-#define ASYNC_DSSS_RX_LOCK_DOWN 0.3
-#define ASYNC_DSSS_RX_LOCK_N_UP 30u
-#define ASYNC_DSSS_RX_LOCK_N_DOWN 15u
+#define ASYNC_DSSS_RX_LOCK_DROP 1e-3
+#define ASYNC_DSSS_RX_LOCK_DECLARE 1e-2
+#define ASYNC_DSSS_RX_LOCK_SPAN_S 600.0
+#define ASYNC_DSSS_RX_LOCK_TESTS 4.0
 
 #define ASYNC_DSSS_RX_HO_NONE 0
 #define ASYNC_DSSS_RX_HO_SEED 1
@@ -257,6 +262,8 @@ typedef enum
     double bn_carrier; 
     double car_gamma; 
     uint32_t car_blk; 
+    uint32_t car_up;   
+    uint32_t car_down; 
     double cn0_dbhz; 
     double pfa;      
     double pd;       
@@ -328,16 +335,11 @@ typedef enum
     double   seed_doppler_hz_est; 
     double   doppler_hz_est;      
     double   cn0_dbhz_est;        
-    /* Symbol-lock detector running state (see the ASYNC_DSSS_RX_LOCK_*
-     * defines). lock_num/lock_den are the power-weighted EMAs of I^2-Q^2 and
-     * I^2+Q^2; lock_metric = lock_num/lock_den = cos(2*phi); sym_lockdet is
-     * the hysteretic up/down declare. Reset when the track chain is started
-     * (fresh lock per pass). */
-    double          lock_num;   
-    double          lock_den;   
-    double          lock_metric; 
-    double          lock_alpha; 
-    dp_lockdet_state_t sym_lockdet; 
+    /* The symbol lock's size (the ASYNC_DSSS_RX_SYM_LOCK_PFA note), which
+     * every demodulator built takes. */
+    uint32_t sym_blk;  
+    uint32_t sym_up;   
+    uint32_t sym_down; 
     /* Telemetry: the attach REQUEST, kept because a new grid
      * (configure_chain_raw()) replaces the loops -- those are attached
      * from here (dp_async_dsss_receiver_set_telemetry). Borrowed, and never
@@ -432,6 +434,13 @@ typedef enum
     dp_lockdet_rule_t code_rule;       
     size_t            code_n_looks;    
     double            code_lock_alpha; 
+    /* The timing rate's hold on sync_locked
+     * (dp_async_dsss_receiver_settle_rule()). */
+    double   settle_rate; 
+    uint32_t settle_need; 
+    uint32_t settle_run;  
+    int      settle_sign; 
+    int      settled;     
   } dp_async_dsss_receiver_state_t;
 
   dp_async_dsss_receiver_state_t *dp_async_dsss_receiver_create (
@@ -495,6 +504,7 @@ typedef enum
     double cn0_dbhz_est; 
     int    code_locked;  
     int    locked;       
+    int    symbol_locked; 
     int    carrier_locked; 
     int    demod_carrier_locked; 
     int    sync_locked;  
@@ -581,6 +591,11 @@ typedef enum
       const dp_async_dsss_receiver_state_t *state);
   int dp_async_dsss_receiver_get_locked (
       const dp_async_dsss_receiver_state_t *state);
+  int dp_async_dsss_receiver_settle_rule (double bn, double zeta,
+                                          size_t window, double *max_rate,
+                                          uint32_t *transitions);
+  int dp_async_dsss_receiver_get_symbol_locked (
+      const dp_async_dsss_receiver_state_t *state);
   int dp_async_dsss_receiver_get_code_locked (
       const dp_async_dsss_receiver_state_t *state);
   double dp_async_dsss_receiver_get_settle_time (
@@ -634,10 +649,6 @@ typedef enum
     uint64_t car_carry_len;   
     uint64_t state_samples;   
     uint64_t both_down_samples; 
-    double   lock_num;  
-    double   lock_den;  
-    double   lock_metric;         
-    dp_lockdet_state_t sym_lockdet;  
     uint64_t refused_hits; 
     uint64_t refine_min_blocks; 
     uint64_t samples_in;    
@@ -670,10 +681,13 @@ typedef enum
     uint64_t refine_periods; 
     uint64_t refine_dwell_periods; 
     uint64_t run_periods; 
+    uint64_t settle_run;  
+    int64_t  settle_sign; 
+    uint64_t settled;     
   } async_dsss_receiver_extra_t;
 
 #define ASYNC_DSSS_RECEIVER_STATE_MAGIC DP_FOURCC ('A', 'D', 'R', 'X')
-#define ASYNC_DSSS_RECEIVER_STATE_VERSION 32u /* v32: LockDet's stated rates (#4046); v31: the code periods run since the hand-over or the last hold (#4055); v28: the refine's carrier wipe-off is an LO ('LO' child for refine_lo), its Costas loop gone, and with the fine estimate its clock is packed and refine_rc and ca are not children (#4006); v27: the demodulator's timing loop reads one rail (#3132), so an older loop's state is refused here, before any child; v26: the demodulator's timing loop is DTTL, its detector packed as a reject key; v25: the code-only reference's window, ring, phase and polarity (configure_reference); v24: the held symbols' store (#2469); v23: the fine hand-over's buffer and count (ho_src 3); v22: the pre-despread carrier loop is carrier_nda ('CNDA' children for car and car_held); v21: the squared-stream refine estimator reverted, its fields gone (79fa50cfe); v20: no threads, the search's own blob carries set_threads()'s request (#3055); v19: the squared-stream refine estimator (§4.7); v18: the exclusions' and picks' samples; v17: the refine hand-over's ring (#2974); v16: the search child is the correlator's search flavor ('CORL', #2752 3.4b); v15: pooled, search-only picks; v14: the search resampler and its origin; v13: rank, exclusions; v12: samples_in, the dwell alignment, threads; v11: no cell mode; v10: the dll children grew (output level, #2495); v9: refine_min_blocks; v8: refused_hits; v7: no hand-off flavor; v6: the cell pull-in */
+#define ASYNC_DSSS_RECEIVER_STATE_VERSION 33u /* v33: the timing rate's hold, and the symbol lock's sums are the demodulator's (#4040); v32: LockDet's stated rates (#4046); v31: the code periods run since the hand-over or the last hold (#4055); v28: the refine's carrier wipe-off is an LO ('LO' child for refine_lo), its Costas loop gone, and with the fine estimate its clock is packed and refine_rc and ca are not children (#4006); v27: the demodulator's timing loop reads one rail (#3132), so an older loop's state is refused here, before any child; v26: the demodulator's timing loop is DTTL, its detector packed as a reject key; v25: the code-only reference's window, ring, phase and polarity (configure_reference); v24: the held symbols' store (#2469); v23: the fine hand-over's buffer and count (ho_src 3); v22: the pre-despread carrier loop is carrier_nda ('CNDA' children for car and car_held); v21: the squared-stream refine estimator reverted, its fields gone (79fa50cfe); v20: no threads, the search's own blob carries set_threads()'s request (#3055); v19: the squared-stream refine estimator (§4.7); v18: the exclusions' and picks' samples; v17: the refine hand-over's ring (#2974); v16: the search child is the correlator's search flavor ('CORL', #2752 3.4b); v15: pooled, search-only picks; v14: the search resampler and its origin; v13: rank, exclusions; v12: samples_in, the dwell alignment, threads; v11: no cell mode; v10: the dll children grew (output level, #2495); v9: refine_min_blocks; v8: refused_hits; v7: no hand-off flavor; v6: the cell pull-in */
 
   size_t dp_async_dsss_receiver_state_bytes (
       const dp_async_dsss_receiver_state_t *state);

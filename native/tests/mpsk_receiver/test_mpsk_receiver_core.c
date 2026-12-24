@@ -338,6 +338,77 @@ _test_ted_choice (const float _Complex *tx, int *idx)
   return 0;
 }
 
+/* BPSK's timing lock looks at transitions only: over a stretch with none it
+ * holds its answer and its statistic, and it falls when the signal goes, on
+ * the noise's own sign changes. Control: the lock that looks at every symbol
+ * (RATESYNC_TED_DTTL's, here forced) falls inside the same stretch, on the
+ * same samples. */
+static int
+_test_sync_lock_holds_without_transitions (void)
+{
+  enum
+  {
+    SPS_  = 8,
+    LEAD  = 3000,
+    FLAT  = 2000,
+    NOISE = 6000
+  };
+  for (int every = 0; every < 2; every++)
+    {
+      dp_mpsk_receiver_state_t *rx = dp__mpsk_receiver_create_ted (
+          2, SPS_, 0, MPSK_RX_PULSE_IANDD, 0.35, 8, 0.01, 0.707, 0.005, 0.5,
+          0.0, 0, MPSK_RX_NUM_PHASES, 1, MPSK_RX_AGC_BW_RATIO,
+          RATESYNC_TED_DTTL);
+      DP_REQUIRE (rx != NULL);
+      DP_CHECK (rx->l.timing.avgs == RATESYNC_LOCK_TRANS_AVGS);
+      DP_CHECK (rx->l.timing.lock.up_thresh == RATESYNC_LOCK_TRANS_THRESH);
+      if (every)
+        {
+          rx->l.timing.ted = RATESYNC_TED_DTTL;
+          dp_ratesync_loop_configure_lock_raw (&rx->l.timing, 133, 0.311,
+                                               0.311, 2, 6);
+        }
+      uint32_t st   = 77u;
+      int      fell = 0;
+      double   stat = 0.0;
+      for (int k = 0; k < LEAD + FLAT + NOISE; k++)
+        {
+          const int   flat = k >= LEAD && k < LEAD + FLAT;
+          const float a    = k >= LEAD + FLAT             ? 0.0f
+                             : flat || dp_uni (&st) < 0.5 ? 1.0f
+                                                          : -1.0f;
+          float _Complex x[SPS_], y[4];
+          for (int i = 0; i < SPS_; i++)
+            {
+              const float ni = 0.5f * (float)dp_gauss (&st);
+              const float nq = 0.5f * (float)dp_gauss (&st);
+              x[i]           = a + ni + nq * I;
+            }
+          (void)dp_mpsk_receiver_steps (rx, x, SPS_, y, 4);
+          const int up = dp_mpsk_receiver_get_sync_locked (rx);
+          if (k == LEAD - 1)
+            DP_REQUIRE_MSG (up, "the data brought the timing lock up");
+          if (k == LEAD + 40) /* past the filters' delay */
+            stat = rx->l.timing.lock_stat;
+          if (flat)
+            fell |= !up;
+          if (k == LEAD + FLAT - 1 && !every)
+            DP_CHECK_MSG (rx->l.timing.lock_stat == stat,
+                          "no transition, no look: the statistic holds");
+        }
+      if (every)
+        DP_CHECK_MSG (fell, "control: looking at every symbol, it falls");
+      else
+        {
+          DP_CHECK_MSG (!fell, "it holds over a stretch without transitions");
+          DP_CHECK_MSG (!dp_mpsk_receiver_get_sync_locked (rx),
+                        "and falls when the signal is gone");
+        }
+      dp_mpsk_receiver_destroy (rx);
+    }
+  return 0;
+}
+
 int
 main (void)
 {
@@ -2537,6 +2608,76 @@ main (void)
     free (stx);
     free (sidx);
   }
+
+  /* 24. The block lock AsyncDsssReceiver sets: refusals change nothing, the
+     flag moves only at a block's end after its run of blocks, and the blob
+     carries the filling block, its length a reject key. */
+  {
+    dp_mpsk_receiver_state_t *a
+        = RX (2, SPS, M_OUT, MPSK_RX_PULSE_IANDD, 0.01, 0.65, 0.0);
+    dp_mpsk_receiver_state_t *b
+        = RX (2, SPS, M_OUT, MPSK_RX_PULSE_IANDD, 0.01, 0.65, 0.0);
+    dp_mpsk_receiver_state_t *q
+        = RX (4, SPS, M_OUT, MPSK_RX_PULSE_IANDD, 0.01, 0.65, 0.0);
+    DP_REQUIRE (a != NULL && b != NULL && q != NULL);
+    const double was = dp_mpsk_receiver_get_lock_thresh (a);
+    DP_CHECK (dp__mpsk_receiver_set_block_lock (q, 24, 1e-2, 4, 2)
+              == DP_ERR_INVALID); /* BPSK only */
+    DP_CHECK (dp__mpsk_receiver_set_block_lock (a, 1, 1e-2, 4, 2)
+              == DP_ERR_INVALID);
+    DP_CHECK (dp__mpsk_receiver_set_block_lock (a, 24, 0.5, 4, 2)
+              == DP_ERR_INVALID);
+    DP_CHECK (dp__mpsk_receiver_set_block_lock (a, 24, 1e-2, 0, 2)
+              == DP_ERR_INVALID);
+    DP_CHECK (dp__mpsk_receiver_set_block_lock (a, 24, 1e-2, 4, 0)
+              == DP_ERR_INVALID);
+    DP_CHECK (a->l.blk_len == 0
+              && dp_mpsk_receiver_get_lock_thresh (a) == was);
+    DP_REQUIRE (dp__mpsk_receiver_set_block_lock (a, 24, 1e-2, 4, 2) == DP_OK);
+
+    float _Complex *btx = malloc (NSAMP * sizeof *btx);
+    int            *bid = malloc (NSYM * sizeof *bid);
+    DP_REQUIRE (btx != NULL && bid != NULL);
+    make_mpsk (btx, bid, 2, 0.0, 30.0, 91u);
+    float _Complex y;
+    size_t sym = 0, wrong = 0;
+    int    up_at = 0;
+    for (size_t i = 0; i < NSAMP && (sym < 200 || sym % 24 != 10); i++)
+      if (mpsk_receiver_step_ted (a, btx[i], &y, RATESYNC_TED_GARDNER))
+        {
+          sym++;
+          wrong += a->l.blk_n != sym % 24;
+          if (dp_mpsk_receiver_get_locked (a) && !up_at)
+            up_at = (int)sym;
+        }
+    DP_CHECK (wrong == 0);
+    DP_CHECK (up_at >= 4 * 24 && up_at % 24 == 0);
+    DP_REQUIRE (a->l.blk_n == 10 && a->l.blk_den > 0.0);
+
+    const size_t nb   = dp_mpsk_receiver_state_bytes (a);
+    void        *blob = malloc (nb);
+    DP_REQUIRE (blob != NULL);
+    dp_mpsk_receiver_get_state (a, blob);
+    DP_CHECK (dp_mpsk_receiver_set_state (b, blob) == DP_ERR_INVALID);
+    DP_REQUIRE (dp__mpsk_receiver_set_block_lock (b, 24, 1e-2, 4, 2) == DP_OK);
+    DP_CHECK (dp_mpsk_receiver_set_state (b, blob) == DP_OK);
+    DP_CHECK (b->l.blk_n == 10 && b->l.blk_num == a->l.blk_num
+              && b->l.blk_den == a->l.blk_den);
+    a->l.blk_n = 24; /* a count no block leaves */
+    dp_mpsk_receiver_get_state (a, blob);
+    DP_CHECK (dp_mpsk_receiver_set_state (b, blob) == DP_ERR_INVALID);
+    DP_CHECK (b->l.blk_n == 10);
+    dp_mpsk_receiver_reset (b);
+    DP_CHECK (b->l.blk_n == 0 && b->l.blk_den == 0.0 && b->l.blk_len == 24);
+    free (blob);
+    free (btx);
+    free (bid);
+    dp_mpsk_receiver_destroy (a);
+    dp_mpsk_receiver_destroy (b);
+    dp_mpsk_receiver_destroy (q);
+  }
+
+  DP_REQUIRE (_test_sync_lock_holds_without_transitions () == 0);
 
   DP_TEST_END ("test_mpsk_receiver_core");
 }

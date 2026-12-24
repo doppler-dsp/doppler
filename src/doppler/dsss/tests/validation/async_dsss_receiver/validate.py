@@ -1508,7 +1508,10 @@ def characterise(
         "the receiver's five lock flags' sustained symbols (symbol, code, "
         "carrier, demodulator carrier and sync, from its status record; "
         "`dp_ber_lock_all()`), inside the lock allocation: the design page's "
-        "section 4.12, 'The error-rate window'. The demodulator's analytic "
+        "section 4.12, 'The error-rate window'. One `--check` burst, the "
+        "pin for #3629, opens it without the timing flag: it stands for a "
+        "caller who keeps symbols from the symbol lock on. The "
+        "demodulator's analytic "
         "settle budget is a check only, on hand-overs inside the carrier "
         "loop's no-slip edge (`early_lock`). The lag and the BPSK phase "
         "are detected against a marker of truth past that, and a second "
@@ -1715,16 +1718,12 @@ def review(sw: Blocks, bsw: Blocks) -> None:
     )
     R.find(
         "carrier_lock_flag_toggles",
-        "GAP",
-        "The pre-despread carrier loop's lock flag (`car.locked`) uses the "
-        "Costas default rule, which is sized against noise only: its "
-        "thresholds were never sized for a miss rate under signal. At "
-        "415.1-B-1, 2.8 GHz and 4 dB, the signal's own metric sits on the "
-        "declare threshold and the flag toggles in the data with the loop on "
-        "frequency, which breaks the owner's rule that a working link shows "
-        "no lock toggle in the data. The receiver never calls "
-        "`dp_costas_configure_lock()`. #3176 carries the measurement and the "
-        "closed-form statistic its sizing needs.",
+        "FIXED",
+        "The pre-despread carrier loop's lock flag toggled in the data at "
+        "415.1-B-1, 2.8 GHz and 4 dB, with the loop on frequency: its rule "
+        "was sized against noise only (#3176). It now decides on blocks sized "
+        "at `cn0_dbhz`, and its verify counts come from the miss rate counted "
+        "there and the budget `locked` has for false drops (#4040).",
     )
     R.find(
         "lock_and_release_c_only",

@@ -26,8 +26,8 @@
  * configuration (pfa 1e-3, the search +/-1,500 Hz at 400 Hz/s through the
  * window, the refine on, its design C/N0 the true one), fed 4,096-sample
  * blocks. Per block it records its three flags: tracking, code lock
- * (get_code_locked()) and symbol lock (get_locked()), the flag its users
- * act on.
+ * (get_code_locked()) and symbol lock (get_symbol_locked()), the flag its
+ * users act on.
  *
  * Per draw, against the scene's truth (dp_air_truth()):
  *   - the hand-over: the Doppler the live chain was built from minus the
@@ -382,8 +382,8 @@ typedef struct
                              whose second before holds a fold crossing */
   double exc_win_frac[3]; /* and the share whose second before holds a
                              carrier error past each of PI_EXC_DEG */
-  double lock_mem_s;      /* the symbol-lock statistic's memory, 1 /
-                             lock_alpha symbols, read from the receiver */
+  double lock_mem_s;      /* the symbol-lock statistic's memory: its
+                             block, read from the receiver */
   double exc_mem_frac[3]; /* the share whose lock_mem_s before holds a
                              carrier error past each of PI_EXC_DEG */
   double coast_mem_frac;  /* the share whose lock_mem_s before holds a
@@ -1504,8 +1504,8 @@ run_draw (const uint8_t *code, double fc, double esn0, double rate_mag,
             dp_lockdet_rule_t r;
             double            looks, alpha, bn;
           } rules[] = {
-            { "sym", dp_async_dsss_receiver_get_sym_lock_rule (rx), 0.0,
-              rx->lock_alpha, NAN },
+            { "sym", dp_async_dsss_receiver_get_sym_lock_rule (rx),
+              (double)rx->sym_blk, 0.0, NAN },
             /* carrier_nda's block lock: a ratio of sums over the
                receiver's carrier-lock non-coherent count (create() refuses
                a design without one). */
@@ -1625,7 +1625,7 @@ run_draw (const uint8_t *code, double fc, double esn0, double rate_mag,
           = win_frac (cross, e_car, e_cod, n_blk, w1, blk_s, d->t_track_s);
       /* The lock statistic's own memory, in whole blocks (at least one):
          whether the excursion sits AT the change, not a second before. */
-      d->lock_mem_s     = 1.0 / rx->lock_alpha / DP_CCSDS_415_SYM;
+      d->lock_mem_s     = (double)rx->sym_blk / DP_CCSDS_415_SYM;
       const size_t wm   = (size_t)fmax (1.0, round (d->lock_mem_s / blk_s));
       uint8_t     *mark = dp_xmalloc (n_blk);
       for (size_t x = 0; x < 3; x++)

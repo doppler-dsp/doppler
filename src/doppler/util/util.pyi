@@ -166,10 +166,10 @@ def ema_step(state: float, x: float, alpha: float) -> float:
 
     The canonical EMA for the whole library. It was written out four times
     before this existed — `agc` (power detector), `async_dsss_receiver`
-    (the lock_num/lock_den pair), `acc_trace` (ACC_TRACE_EXP) and the
-    recursion `det_ema_alpha` sizes — in **two different algebraic forms**,
-    which are identical on paper and not in floating point. Duplicated
-    implementations drift; this is the one.
+    (its symbol lock, now a block's sums), `acc_trace` (ACC_TRACE_EXP) and
+    the recursion `det_ema_alpha` sizes — in **two different algebraic
+    forms**, which are identical on paper and not in floating point.
+    Duplicated implementations drift; this is the one.
 
     ### Why this form, and not `alpha*x + (1-alpha)*state`
 

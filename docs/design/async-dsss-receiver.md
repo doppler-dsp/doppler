@@ -1623,6 +1623,10 @@ carrier implies; only an unseeded step's acquisition is bounded.
     times the rule's `bn` at 4 segments. Designing the loop so it delivers
     the rule's `bn` at that delay instead is
     [#3285](https://github.com/doppler-dsp/doppler/issues/3285).
+    The count is never under 34, the least whose threshold is no higher than
+    the symbol lock's 0.5. Two looks detect a strong signal, but their
+    threshold is 0.998, and the few degrees a Doppler ramp leaves in the
+    loop would hold the flag down for good.
     At the floor that is 34 updates at 2.2 GHz and 43 at 2.8 GHz: the
     function, the built receiver's
     `dp_async_dsss_receiver_get_carrier_lock_n_noncoh()` and its status
@@ -1655,10 +1659,9 @@ carrier implies; only an unseeded step's acquisition is bounded.
     21.5 ms at 2.8 GHz, which the application holds against its 20 s
     lock allocation (§4.12).
 
-- **Its counts.** LockDet declares on `dp_det_verify_count(10⁻³, 10⁻⁶)` =
-    2 decisions above the threshold and drops on
-    `dp_det_verify_count(0.01, 10⁻⁶)` = 3 below it, the code lock's counts
-    (the `n_up` and `n_down` columns of the same rule rows).
+- **Its counts.** 3 decisions above the threshold declare and 7 below it
+    drop, at the 415.1 point: its share of `locked`'s budget, as the code
+    lock's.
 
 - **Who decides what.** The detection module holds the statistical model
     and sizes the length; LockDet holds the threshold and the counts; the
@@ -1702,11 +1705,9 @@ correlations a code period.
     sizing code is unchanged from that commit to this page's. A receiver
     designed at the floor keeps that count on a stronger link: the 10 dB
     captures read the same rows.
-- **Its counts.** LockDet declares on `n_up = 2` decisions above the
-    threshold (`dp_dll_configure_lock()`, `det_verify_count(10⁻³, 10⁻⁶)`)
-    and drops on `n_down = dp_det_verify_count(0.01, 10⁻⁶)` = 3 below it
-    (`dp_dll_set_lock_verify()`): the miss rate the count was sized for, at
-    a 10⁻⁶ false-drop budget. The same rule rows print both.
+- **Its counts.** 3 decisions above the threshold declare and 6 below it
+    drop, at the 415.1 point. They are the share of one budget that `locked`
+    gives this lock ("`locked`: one answer from the five").
 - **Overrides.** `dp_dll_configure_lock()` and `dp_dll_set_lock_verify()`
     on the Dll, and the receiver's `configure_lock_raw()`, which retunes the
     Dll it holds now; every chain build replaces that Dll with a freshly
@@ -1830,23 +1831,21 @@ the data, and every flag up at the end. The rule rows of
 `validate_async_dsss_receiver_pullin --emit` print each flag's thresholds,
 counts and length (the `.rules.csv` beside each capture).
 
-| flag                | statistic, per decision                                                                                                                                          | threshold, and where it comes from                                                                                            | counts (up / down)                                     | sized at the design C/N0?                                                                  |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
-| `code.locked`       | `R = sqrt(2 Σ abs(P)² / E abs(O)²)` over a non-coherent count of n = 22 / 20 coherent dwells, one a symbol, each the aid's window ("The code loop and its lock") | `det_threshold_noncoherent(10⁻³, n)`, 8.874 / 8.567: H0 at a stated Pfa                                                       | 2 / 3, `det_verify_count` at a 10⁻⁶ budget             | yes: n from `dp_det_n_noncoh()` at Pd 0.99                                                 |
-| `car.locked`        | `Σ(I² − Q²) / Σ(I² + Q²)` over `car_blk` = 34 / 43 window sums, one a code period ("The carrier lock")                                                           | the exact `Beta(car_blk/2, car_blk/2)` point at Pfa 10⁻³                                                                      | 2 / 3, the code lock's                                 | yes: `car_blk` from `dp_det_ratio_block_len()` at Pd 0.99                                  |
-| `sym.locked`        | the receiver's power-weighted EMA, weight 1/30 a symbol (`ASYNC_DSSS_RX_LOCK_DWELL`), of `(I² − Q²)/(I² + Q²)` = `cos 2φ` on the demodulator's symbols           | up 0.5, down 0.3 (`ASYNC_DSSS_RX_LOCK_UP`, `ASYNC_DSSS_RX_LOCK_DOWN`): constants                                              | 30 / 15 symbols (`ASYNC_DSSS_RX_LOCK_N_UP`, `_N_DOWN`) | no: its rates are not stated ([#3253](https://github.com/doppler-dsp/doppler/issues/3253)) |
-| `demod.car.locked`  | `MpskReceiver`'s EMA, weight 0.05 a symbol (`CARRIER_NDA_LOCK_ALPHA`), of `Re((z/abs(z))²)` = `cos 2φ` of the on-time strobe                                     | up 0.3 (`ASYNC_DSSS_RX_DEMOD_LOCK_THRESH`), down 0.24: constants                                                              | 8 / 32 symbols                                         | no                                                                                         |
-| `demod.sync.locked` | `RateSync`'s `2(abs(on)² − abs(mid)²)/(abs(on)² + abs(mid)²)` averaged over 133 symbols                                                                          | 0.311: sized for symsync's pulse at roll-off 0.35 and Es/N0 10 dB (`ratesync_core.c`), not for this receiver's pulse or floor | 2 / 6                                                  | no                                                                                         |
+| flag                             | statistic, per decision                                                                                                                                          | threshold, and where it comes from                                              | counts (up / down)                    | sized at the design C/N0?                                 |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | ------------------------------------- | --------------------------------------------------------- |
+| `code.locked`                    | `R = sqrt(2 Σ abs(P)² / E abs(O)²)` over a non-coherent count of n = 22 / 20 coherent dwells, one a symbol, each the aid's window ("The code loop and its lock") | `det_threshold_noncoherent(10⁻³, n)`, 8.874 / 8.567: H0 at a stated Pfa         | 3 / 6, its share of `locked`'s budget | yes: n from `dp_det_n_noncoh()` at Pd 0.99                |
+| `car.locked`                     | `Σ(I² − Q²) / Σ(I² + Q²)` over `car_blk` = 34 / 43 window sums, one a code period ("The carrier lock")                                                           | the exact `Beta(car_blk/2, car_blk/2)` point at Pfa 10⁻³                        | 3 / 7, its share of `locked`'s budget | yes: `car_blk` from `dp_det_ratio_block_len()` at Pd 0.99 |
+| `sym.locked`, `demod.car.locked` | one test, two names: `Σ(I² − Q²) / Σ(I² + Q²)` = `cos 2φ` over a block of the demodulator's symbols ("The symbol lock")                                          | the exact `Beta(n/2, n/2)` point at Pfa 0.03 (`ASYNC_DSSS_RX_SYM_LOCK_PFA`)     | from the declare and drop budgets     | yes: the block and both counts at create                  |
+| `demod.sync.locked`              | `2(I_on² − I_mid²)/(I_on² + I_mid²)` on the in-phase rail, averaged over 66 symbols that change sign                                                             | 0.88: noise passes it under 1 in 1,000, counted with the same choice of symbols | 3 / 6                                 | the counts, from its miss rate at the floor               |
 
-The values are the 415.1-B-1 point's at 2.2 / 2.8 GHz, from the committed
-rule rows at `2bb1a6c8f` for every flag but `car.locked`, whose length is
-"The carrier lock"'s.
+The values are the 415.1-B-1 point's at 2.2 / 2.8 GHz. `code.locked`'s
+length and thresholds are the committed rule rows' at `2bb1a6c8f`,
+`car.locked`'s length is "The carrier lock"'s, and the counts are the ones
+`create()` sizes.
 
-- **A decision of an EMA flag is not independent of the next.** The
-    counts on `sym.locked` and `demod.car.locked` count consecutive updates
-    of an average whose memory (59 and 39 symbols) is longer than the
-    counts, so they do not give the false-drop rate a count on disjoint
-    decisions would. `code.locked` and `car.locked` decide on disjoint total dwells.
+- **Every test decides on disjoint blocks.** `demod.sync.locked`'s block is
+    66 symbols that change sign, so its decisions come more slowly where the
+    data changes less, and stop where it does not change.
 - **No flag sees a carrier slip.** The symbol and demodulator statistics
     are `cos 2φ`, blind to π, the sync statistic an eye ratio, and the code
     and carrier statistics magnitudes ("Slips").
@@ -1858,6 +1857,131 @@ rule rows at `2bb1a6c8f` for every flag but `car.locked`, whose length is
     `src/doppler/dsss/tests/validation/async_dsss_receiver/data/sweep.txt`).
     The aid's choice reads the window being summed ("The code loop and its
     lock"), which is the difference.
+
+#### The symbol lock
+
+`symbol_locked` and `demod_carrier_locked` are the demodulator's one carrier
+lock read under two names, so they are always equal, a coast included, and
+`locked` is four independent tests in five fields.
+
+The test is the pre-despread lock's (`carrier_nda_block_step()`): the ratio of
+sums of `I² − Q²` over `I² + Q²` on a block of symbols, against the level noise
+passes 3 times in 100 blocks. `create()` sizes it at the design C/N0, less the
+part of a rectangular chip's power outside the sampled band (0.24 and 0.38 dB at
+the 415.1 point, 2.2 and 2.8 GHz) and the demodulator's own loss (0.6 dB,
+measured). It takes the shortest block whose misses, two in a row, keep false
+drops to a quarter of 1 in 1,000 over 600 s. Misses in a row came 1.75 times as
+often as one at a time would give, so the size allows for twice.
+`validate_async_dsss_receiver_lock --one-test` counts the loss and the runs, and
+its `--check` holds them.
+
+A signal can end anywhere in a block, and that block can still pass, so a loss
+is reported within three blocks: 39 ms at the 415.1 point. In about 6 losses in
+100 a block of noise passes too, and the report waits for two new misses:
+13 of 160 measured, the longest 59 ms (`--one-test`'s fades). The declare count holds one flag to 1 false declare in 100 over 600 s of noise.
+
+At `m = 4` the block test does not apply (it is BPSK's). Both names then read
+the demodulator's running average, which the budget does not cover.
+
+The block is never so short that its level passes 0.5
+(`ASYNC_DSSS_RX_LOCK_UP`): a strong signal would otherwise be asked for more
+than a Doppler ramp's steady phase lag leaves.
+
+#### `locked`: one answer from the five
+
+`locked` says the symbols can be used
+([#4040](https://github.com/doppler-dsp/doppler/issues/4040)). It is 1 when all
+five flags are up, read through `dp_lock_combine()`. It is a statement about
+signals at or above `cn0_dbhz`: every flag's test is sized there, and a weaker
+signal can decode with a flag down.
+
+- **`symbol_locked` is the symbol detector's own flag.** The coast, the
+    release and re-acquisition act on it and on the code flag, as "The
+    release" says. `locked` is reported and acts on nothing, so it can wait
+    for the slowest flag without delaying them.
+- **In a coast the carrier flag reads 0**
+    ([#3505](https://github.com/doppler-dsp/doppler/issues/3505)). Its detector
+    gets no new look there, and an old decision is not one.
+- **One budget, four tests.** On a good signal `locked` may drop falsely
+    with a chance of 1 in 1,000 over 600 s. The five flags are four tests
+    ("The symbol lock"), and each gets a quarter. The symbol lock sizes its own
+    block to it. For the code, carrier and timing locks
+    `dp_lock_combine_size()` sets the runs of decisions, from how often each
+    decides and how often one decision misses.
+
+| lock    | a decision at 2.2 / 2.8 GHz | misses, 2.2 / 2.8 GHz | sized for | declares / drops after | a loss shows after |
+| ------- | --------------------------- | --------------------- | --------- | ---------------------- | ------------------ |
+| symbol  | 12.7 / 13 ms                | 1 block in 22,000     | its block | 5 / 2 blocks           | 30 ms              |
+| code    | 7.3 / 6.7 ms                | 1.3 / 1.9 %           | 2 %       | 3 / 6                  | about 45 ms        |
+| carrier | 10.8 ms                     | 5.2 / 5.4 %           | 6 %       | 3 / 7                  | about 75 ms        |
+| timing  | 44 ms                       | 4.2 / 4.4 %           | 5 %       | 3 / 6                  | 260 ms             |
+
+`validate_async_dsss_receiver_lock --one-test 200 63` counts the misses, at
+4 dB. Its `misses`, `*_looks`, `*_misses` and `*_pairs` columns are the
+evidence that a miss says little of the next, which the sizing takes for granted:
+after a miss the next decision misses 2.0 % of the time against 1.9 % for the
+code lock, 6.2 against 5.4 for the carrier, and 3.5 against 4.4 for timing.
+
+**What was counted.** 400 draws of 63 s at 4 dB, half at each carrier: none of
+the flags dropped, and `locked` did not. Counting alone, 0 drops in 25,200 s
+says fewer than 0.07 in 600 s (95 %). The rest of the way to 1 in 1,000 rests
+on the counted miss rates. The chance of a run of `n` misses is
+`looks · p · q^(n−1)`, `p` a decision's miss rate and `q` the larger of `p` and
+the rate after a miss. Over 600 s at 2.8 GHz, the worse carrier, that is
+6·10⁻⁶ for the code, 1.8·10⁻⁴ for the carrier, 6.8·10⁻⁵ for timing and
+1.9·10⁻⁴ for the symbol lock (runs taken twice as often as chance), together
+4.4·10⁻⁴: under 1 in 1,000 without assuming that misses are independent.
+
+**The timing lock looks at transitions only.** A symbol with the last one's
+sign carries no timing. Averaged in, the 275 symbols that open a 415.1 frame
+read as a shut eye, and 40 % of the decisions missed. So for BPSK the detector
+takes a look only where the in-phase rail changes sign, 66 looks a decision.
+Choosing by the sign change biases the looks upward on noise, so the level is
+0.88 and not the 0.311 of a detector that looks at every symbol:
+`validate_mpsk_receiver_dttl --noise` counts the declares on noise with that
+same choice, 270 of 300,000 decisions for the root-raised cosine and 10 of
+300,000 for the rectangular pulse, against 1 in 1,000 allowed. In a stretch without transitions
+the flag holds its last answer.
+
+**It is the slow one.** It comes up 408 ms after the hand-over at 4 dB (median;
+the longest of 80 draws took 892 ms) and 307 ms at 10 dB, so it decides when
+`locked` first reads 1. Symbols come out from the hand-over on, and most of
+those before it are good: `locked` confirms them. It drops 260 ms after the signal goes, at most 312 ms,
+and a 50 ms fade never drops it. `locked` does not wait for it to report a
+loss: it falls with the first flag, 30 ms after the signal goes (median, at most
+47 ms). The `*_up_ms` and `*_fall_ms` columns of the same run print these.
+
+**`sync_locked` also waits for the timing rate to settle.** The eye opens
+before the timing loop's integrator has the right rate. Data hide the error by
+correcting it every transition; a window with no transitions does not, and the
+strobe drifts by the rate error times the window. If it ends more than half a
+symbol off, the loop settles on the next symbol: a slip under a good flag.
+
+The rate held at the start of an `L`-symbol window must be under
+
+`r_max = (0.5 − 3.72·sqrt(0.29·bn + 0.036²)) / (L + 1.05/bn)`
+
+for a timing loop of bandwidth `bn`. The half symbol, `L` and the scaling with
+`bn` are derived; the coefficients are measured, each the worst of 4 to 10 dB and
+of bandwidths 0.0025 to 0.01: `validate_mpsk_receiver_dttl --settle N` prints
+them, and its `--check` holds that none understates what it measures.
+
+| term      | what it is                                                            |
+| --------- | --------------------------------------------------------------------- |
+| `0.29·bn` | the strobe's jitter, squared, in symbols                              |
+| `0.036`   | the scatter of the error the window opens with, in symbols            |
+| `1.05/bn` | the error a wrong rate has already made, and how much sooner it slips |
+| `3.72`    | the normal quantile of 10⁻⁴: one window in 10,000 slips               |
+
+It is about a rate error, so it is read against the nominal rate: a clock that
+is itself off by more than `r_max` holds the flag down.
+
+**How long it must hold.** After a bad window the strobe can be half a symbol
+off with the rate back inside. The loop forgets an error as `exp(−ζ·ωn·k)`, so
+it needs `ln(0.5·bn/(0.73·r_max)) / (ζ·ωn)` symbols of correction to be back at
+the error the bound assumes. Only a symbol with a transition corrects, and half
+of random data does, so the count is of transitions and is half that number. It
+restarts when the rate leaves the bound.
 
 ### 4.11 The hand-over
 
@@ -2822,7 +2946,9 @@ pool), and nobody calls `reset()`. Without `reacquire` the rule is both flags do
 `lost_confirm_s`, and the receiver enters lost until `reset()`; one flag
 down is a degrade, reported and not acted on. Either way the clock runs
 from the first tracking sample, when no flag is up yet, so a hand-off that
-never locks is released the same way as a signal that leaves, and a flag
+never locks is released too. Until the first lock the interval is longer by the
+run of blocks the symbol lock needs to declare: before that a flag that is down
+says nothing, and a short interval would release every signal. A flag
 the rule counts coming back restarts it. `lost_confirm_s = 0`, the
 default, disables the clock; `reacquire` refuses a
 confirm time under one input sample. Size it past the longest fade the

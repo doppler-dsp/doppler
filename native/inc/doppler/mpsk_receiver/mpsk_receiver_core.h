@@ -875,6 +875,12 @@ extern "C"
    *  decision its two threshold getters describe, and the
    *  `<prefix>.sync.locked` telemetry probe's value. An indicator only,
    *  like the carrier's: it steers no loop and gates no output.
+   *
+   *  For BPSK with the decision-directed detector it looks only at symbols
+   *  whose sign differs from the last one's, because the others carry no
+   *  timing. So through a stretch without transitions, a frame's fixed
+   *  opening say, it holds its last answer: it can neither fall nor rise. A
+   *  signal lost there is reported by dp_mpsk_receiver_get_locked().
    * @param state  Receiver state. Must be non-NULL.
    * @return 1 while timing lock is declared, else 0 (0 after create and
    *         reset). */
@@ -1128,13 +1134,13 @@ extern "C"
 /** State-blob envelope magic for the complex-input face ("MPSK"). */
 #define MPSK_RECEIVER_STATE_MAGIC DP_FOURCC ('M', 'P', 'S', 'K')
 /** State-blob layout version for the complex-input face. */
-#define MPSK_RECEIVER_STATE_VERSION 9u /* v9: LockDet's stated rates (#4046); v8: the timing loop's child packs its detector as a reject key; v5: rebuilt on the matched DDC;
+#define MPSK_RECEIVER_STATE_VERSION 10u /* v10: the loops' block lock (#4040); v9: LockDet's stated rates (#4046); v8: the timing loop's child packs its detector as a reject key; v5: rebuilt on the matched DDC;
                                           v7: packs the carrier centre */
 /** State-blob envelope magic for the real-IF face ("MPSR"); a blob from one
  *  face is refused by the other at the envelope. */
 #define MPSK_RECEIVER_R_STATE_MAGIC DP_FOURCC ('M', 'P', 'S', 'R')
 /** State-blob layout version for the real-IF face. */
-#define MPSK_RECEIVER_R_STATE_VERSION 5u /* v5: LockDet's stated rates (#4046); v4: the timing loop's child packs its detector as a reject key; v3: packs the carrier centre */
+#define MPSK_RECEIVER_R_STATE_VERSION 6u /* v6: the loops' block lock (#4040); v5: LockDet's stated rates (#4046); v4: the timing loop's child packs its detector as a reject key; v3: packs the carrier centre */
   /**
    * @brief Size of this receiver's serialized state blob, in bytes.
    *

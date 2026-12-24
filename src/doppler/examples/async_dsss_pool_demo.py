@@ -240,7 +240,7 @@ def run(pushes) -> dict:
             state[e, i], phase[e, i], locked[e, i] = (
                 st.state,
                 st.chip_phase,
-                st.locked,
+                st.symbol_locked,
             )
             timed[e, i] = st.sync_locked
             symbols[i].append(np.array(pool.symbols(i)))
@@ -544,8 +544,8 @@ def main(out_path: str = "async_dsss_pool_demo.png") -> None:
             )
     mid.set_ylim(-2.0, 2.0)
     mid.set_ylabel("symbol")
-    # The symbol lock flag, status().locked, on its own 0/1 axis: what says
-    # the symbols are a signal's (it drops when B leaves, before the
+    # The symbol lock flag, status().symbol_locked, on its own 0/1 axis: what
+    # says the symbols are a signal's (it drops when B leaves, before the
     # release, and the receiver emits noise until then).
     lk = mid.twinx()
     lk.step(

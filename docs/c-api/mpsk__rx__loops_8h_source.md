@@ -215,6 +215,10 @@ mpsk_rx_m_out_ok (double cap, size_t m_out, int strict)
     double car_error;   
     double lock;        
     dp_lockdet_state_t car_lock;   
+    uint32_t blk_len;   
+    uint32_t blk_n;     
+    double   blk_num;   
+    double   blk_den;   
     /* ── config (restored by the owner's create(), never packed) ─────── */
     int    m;          
     double sps;        
@@ -259,6 +263,8 @@ mpsk_rx_m_out_ok (double cap, size_t m_out, int strict)
 
   void dp_mpsk_rx_loops_reset (mpsk_rx_loops_t *l);
 
+  void dp_mpsk_rx_lock_reset (mpsk_rx_loops_t *l);
+
   double dp_mpsk_rx_freq_est (const mpsk_rx_loops_t *l);
 
   void dp_mpsk_rx_set_freq_est (mpsk_rx_loops_t *l, double val);
@@ -289,12 +295,17 @@ mpsk_rx_m_out_ok (double cap, size_t m_out, int strict)
        the signal path rather than a detector. */
     double pe, lk;
     carrier_nda_disc (z, l->m, &pe, &lk);
-    l->lock += CARRIER_NDA_LOCK_ALPHA * (lk - l->lock);
+    int looked = 1;
+    if (l->blk_len) /* one decision a block, on the ratio of sums */
+      looked = carrier_nda_block_step (z, l->blk_len, &l->blk_n, &l->blk_num,
+                                       &l->blk_den, &l->lock);
+    else
+      l->lock += CARRIER_NDA_LOCK_ALPHA * (lk - l->lock);
     /* First declaration dates `lock_time`, and only the first: a drop and
        re-acquire does not restamp it, because the question a caller is
        asking is "how long did this receiver take to lock", not "when did it
        last hold". Reset clears it back to -1. */
-    if (dp_lockdet_step (&l->car_lock, l->lock) && l->lock_time < 0)
+    if (looked && dp_lockdet_step (&l->car_lock, l->lock) && l->lock_time < 0)
       l->lock_time = (int64_t)l->sym_count;
     mpsk_rx_steer (l, pe);
   }
@@ -428,7 +439,7 @@ mpsk_rx_m_out_ok (double cap, size_t m_out, int strict)
  * loses that lock detector's `cnt`/`locked` pair and the `tracking` bit of
  * the flags word, so `have_prev_idx` moves down to bit 0. The surviving
  * `car_lock` detector is an indicator, not a discriminator switch. */
-#define MPSK_RX_LOOPS_STATE_VERSION 8u /* v8: LockDet's stated rates (#4046) */
+#define MPSK_RX_LOOPS_STATE_VERSION 9u /* v9: the block lock (#4040); v8: LockDet's stated rates (#4046) */
 
   size_t dp_mpsk_rx_loops_state_bytes (const mpsk_rx_loops_t *l);
   void dp_mpsk_rx_loops_get_state (const mpsk_rx_loops_t *l, void *blob);

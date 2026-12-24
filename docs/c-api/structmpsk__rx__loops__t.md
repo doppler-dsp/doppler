@@ -36,6 +36,10 @@ _The receiver's loops: timing, carrier, demapper._
 
 | Type | Name |
 | ---: | :--- |
+|  double | [**blk\_den**](#variable-blk_den)  <br> |
+|  uint32\_t | [**blk\_len**](#variable-blk_len)  <br> |
+|  uint32\_t | [**blk\_n**](#variable-blk_n)  <br> |
+|  double | [**blk\_num**](#variable-blk_num)  <br> |
 |  double | [**bn\_agc\_ratio**](#variable-bn_agc_ratio)  <br> |
 |  double | [**bn\_carrier**](#variable-bn_carrier)  <br> |
 |  double | [**car\_error**](#variable-car_error)  <br> |
@@ -103,6 +107,78 @@ _The receiver's loops: timing, carrier, demapper._
 
 ## Public Attributes Documentation
 
+
+
+
+### variable blk\_den 
+
+```C++
+double mpsk_rx_loops_t::blk_den;
+```
+
+
+
+sum of I^2 + Q^2 in it. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable blk\_len 
+
+```C++
+uint32_t mpsk_rx_loops_t::blk_len;
+```
+
+
+
+block lock: symbols a block; 0 = the EMA. Set once by the owner's create(). 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable blk\_n 
+
+```C++
+uint32_t mpsk_rx_loops_t::blk_n;
+```
+
+
+
+symbols in the current block. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable blk\_num 
+
+```C++
+double mpsk_rx_loops_t::blk_num;
+```
+
+
+
+sum of I^2 - Q^2 in it. 
+ 
+
+
+        
+
+<hr>
 
 
 

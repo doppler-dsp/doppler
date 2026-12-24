@@ -69,6 +69,7 @@ _Non-data-aided (NDA) M-th-power carrier-tracking loop._ [More...](#detailed-des
 | Type | Name |
 | ---: | :--- |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) int | [**carrier\_nda\_arm\_step**](#function-carrier_nda_arm_step) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* s, float \_Complex d, double \* pe, double \* lock) <br>_Slide the moving-average arm by one sample; discriminate the output._  |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) int | [**carrier\_nda\_block\_step**](#function-carrier_nda_block_step) (float \_Complex z, uint32\_t len, uint32\_t \* n, double \* num, double \* den, double \* ratio) <br>_One look of the block lock: the ratio of sums over disjoint blocks,_ `R = sum(I^2 - Q^2) / sum(I^2 + Q^2)` _, M = 2._ |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) void | [**carrier\_nda\_disc**](#function-carrier_nda_disc) (float \_Complex z, int m, double \* pe, double \* lock) <br>_The M-th-power discriminator on an arm sample, normalized by its own amplitude law._  |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) double | [**carrier\_nda\_loop\_error**](#function-carrier_nda_loop_error) (double pe) <br>_The discriminator's error as a unit-slope loop takes it: divided by CARRIER\_NDA\_DISC\_SLOPE. The one place every loop on this discriminator scales it_  __[_**carrier\_nda\_steer()**_](carrier__nda__core_8h.md#function-carrier_nda_steer) _and MpskReceiver's_[_**mpsk\_rx\_steer()**_](mpsk__rx__loops_8h.md#function-mpsk_rx_steer) __ _so_`bn` _means the closed loop's noise bandwidth at high SNR for every M (#3224). Dividing by 2 is exact._ |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) void | [**carrier\_nda\_steer**](#function-carrier_nda_steer) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* s, double pe) <br>_Steer the NCO with a phase error through the loop filter._  |
@@ -289,6 +290,53 @@ The arm is a free-running boxcar **moving average** of the last `arm_len` de-rot
 **Returns:**
 
 Always 1 (one discriminator output per input sample). 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function carrier\_nda\_block\_step 
+
+_One look of the block lock: the ratio of sums over disjoint blocks,_ `R = sum(I^2 - Q^2) / sum(I^2 + Q^2)` _, M = 2._
+```C++
+JM_FORCEINLINE int carrier_nda_block_step (
+    float _Complex z,
+    uint32_t len,
+    uint32_t * n,
+    double * num,
+    double * den,
+    double * ratio
+) 
+```
+
+
+
+On noise `(R + 1) / 2` is Beta(len / 2, len / 2), so the threshold is exact ([**dp\_det\_ratio\_threshold()**](detection__core_8h.md#function-dp_det_ratio_threshold)). This loop's block lock and MpskReceiver's are both this.
+
+
+
+
+**Parameters:**
+
+
+* `z` The sample, any scale. 
+* `len` Looks a block, &gt;= 1. 
+* `n` Looks in the block so far; back to 0 when it ends. 
+* `num` Its numerator so far, the same. 
+* `den` Its denominator so far, the same. 
+* `ratio` Written when a block ends: its R, 0 for a block of zeros. 
+
+
+
+**Returns:**
+
+1 when this look ends a block, else 0. 
 
 
 

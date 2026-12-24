@@ -277,7 +277,7 @@ The surfaces a composing caller needs and no earlier section reaches. A receiver
 | property | measured |
 |---|---|
 | `reset()` reproduces the first run | True |
-| serialized size | 1076 bytes |
+| serialized size | 1172 bytes |
 | resume from a blob, mid-stream | bit-exact: True |
 | a clobbered blob is rejected | ValueError: True |
 | telemetry probes published | 15 |
@@ -388,7 +388,7 @@ Two header claims were measured while the bank had its dead zone ([#3363](https:
 
 ### 2.13 BPSK timing on the in-phase rail
 
-Built with the DTTL at M = 2, the receiver runs it on the in-phase rail alone (`RATESYNC_TED_DTTL_INPHASE`): behind the carrier loop the other rail holds only noise ([#3598](https://github.com/doppler-dsp/doppler/issues/3598)). The public creates run Gardner; `AsyncDsssReceiver` builds this one. Two things are asked of it, at Es/N0 4 dB and 8 samples a symbol, by `validate_mpsk_receiver_dttl` (`data/timing.csv`, run on Intel(R) Core(TM) Ultra X7 358H at 7008ccd62).
+Built with the DTTL at M = 2, the receiver runs it on the in-phase rail alone (`RATESYNC_TED_DTTL_INPHASE`): behind the carrier loop the other rail holds only noise ([#3598](https://github.com/doppler-dsp/doppler/issues/3598)). The public creates run Gardner; `AsyncDsssReceiver` builds this one. Two things are asked of it, at Es/N0 4 dB and 8 samples a symbol, by `validate_mpsk_receiver_dttl` (`data/timing.csv`, run on Intel(R) Core(TM) Ultra X7 358H at 07cc0cafe).
 
 **Does it settle when the signal starts on the other rail?** There it reads noise until the carrier loop turns the signal back. 2000 starts a row, on random data, the same starts for both detectors:
 
@@ -411,7 +411,7 @@ It does, and pays for it in time: from a quarter turn, 90% have settled by 346 s
 | timing loop | settle time, symbols | slips | after half of it | after it | after twice it | after both locks |
 |---|---|---|---|---|---|---|
 | DTTL on both rails | 778 | 914 | 914 | 201 | 63 | 111 |
-| in-phase (`AsyncDsssReceiver`) | 778 | 686 | 686 | 159 | 6 | 14 |
+| in-phase (`AsyncDsssReceiver`) | 778 | 686 | 686 | 159 | 6 | 21 |
 
 
 The slips after the settle time: how long after it they come, and where in the frame the strobe left its symbol. `drift` is the strobe's rms move across the stretch and `jitter` its rms error in data:
@@ -424,9 +424,9 @@ The slips after the settle time: how long after it they come, and where in the f
 
 **After the settle time the two loops' slip counts are not shown to differ.** Compared start by start, as both run the same samples, 157 starts slip then on both rails alone and 140 in-phase alone. The in-phase share is 0.47, 0.40 to 0.55 at 99% (Wilson), where no difference is 0.5.
 
-**The in-phase loop does slip after its settle time**, 159 times here, the last 1184 symbols after it. The loop that reads both rails has slips up to 29157 symbols after. 14 come after the carrier and the timing lock are both up. The timing lock says the strobe is centered, not that the loop's rate has settled, and that rate carries the strobe through the stretch ([#4040](https://github.com/doppler-dsp/doppler/issues/4040)).
+**The in-phase loop does slip after its settle time**, 159 times here, the last 1184 symbols after it. The loop that reads both rails has slips up to 29157 symbols after. 21 come after the carrier and the timing lock are both up. The timing lock says the strobe is centered, not that the loop's rate has settled, and that rate carries the strobe through the stretch ([#4040](https://github.com/doppler-dsp/doppler/issues/4040)).
 
-**After both locks, start by start.** Both loops run the same 24000 starts, sample for sample, so they are compared in pairs (the sign test, McNemar's): 102 starts slip on both rails and 14 in-phase. 98 slip on both rails alone and 10 in-phase alone; the rest agree and say nothing about which is better. The in-phase share of those that differ is 0.09, 0.04 to 0.19 at 99% (Wilson), where no difference is 0.5.
+**After both locks, start by start.** Both loops run the same 24000 starts, sample for sample, so they are compared in pairs (the sign test, McNemar's): 102 starts slip on both rails and 21 in-phase. 100 slip on both rails alone and 19 in-phase alone; the rest agree and say nothing about which is better. The in-phase share of those that differ is 0.16, 0.09 to 0.26 at 99% (Wilson), where no difference is 0.5.
 
 ## 3. Review
 
@@ -535,7 +535,7 @@ Claims a caller may rely on. A failure here is a regression, not a new finding �
 | PASS | every as-built pull-in transient ends inside the 2000 symbols the scored window skips (longest 700: M=8, m_out=4, 20.0 dB, iandd), so no rate in this report scores the transient |
 | PASS | the corrected rectangle bank makes no more pull-in errors than the sampled one on any of 12 rows, paired over identical draws at 95% (worst ratio 1.04) |
 | PASS | the in-phase DTTL settles from every starting carrier phase, a quarter turn included, and never slips on data after (8000 starts at 4 dB) |
-| PASS | over a frame with 275 symbols of no transitions the in-phase DTTL slips after both locks on fewer starts than the DTTL on both rails: of the 108 starts where one slips and the other does not, 10 are the in-phase loop's (paired sign test: at most 0.19 of them at 99%, against 0.5 for no difference) |
+| PASS | over a frame with 275 symbols of no transitions the in-phase DTTL slips after both locks on fewer starts than the DTTL on both rails: of the 119 starts where one slips and the other does not, 19 are the in-phase loop's (paired sign test: at most 0.26 of them at 99%, against 0.5 for no difference) |
 | PASS | m_out = 2 with the rectangle acquires on 32/32 seeds at 14 dB Es/N0 (QPSK, sps = 8; excess +1.23 dB) — C13's 'fails about half the time' was the dead zone |
 | PASS | m_out = 2 with the rectangle acquires on 32/32 seeds at 18 dB Es/N0 (QPSK, sps = 8; excess +2.40 dB) — C13's 'fails about half the time' was the dead zone |
 | PASS | M=2 at its SER = 1e-3 anchor (6.79 dB): halving m_out costs +0.28 dB of loss — never free, as C12 says, but not its 1.7 / 1.6 / 3.0 |
@@ -548,7 +548,7 @@ Claims a caller may rely on. A failure here is a regression, not a new finding �
 | PASS | with the un-levelled error growing as the level falls (47 ppm at unit amplitude to 259), which is the `A^2` under-drive on the axis the header names |
 | PASS | while the CARRIER lock statistic is blind to all of it — 0.968-0.968 levelled and 0.956-0.968 un-levelled — because the discriminator divides out its own `\|z\|^M`. A level problem is visible in `agc_gain_db` and `timing_rate`, and in neither `lock` nor the error rate |
 | PASS | `reset()` reproduces the first run bit for bit |
-| PASS | a 1076-byte blob resumes the receiver bit-exactly mid-stream, checked by overwriting a WARM instance so the blob has to DETERMINE the continuation rather than not contradict it |
+| PASS | a 1172-byte blob resumes the receiver bit-exactly mid-stream, checked by overwriting a WARM instance so the blob has to DETERMINE the continuation rather than not contradict it |
 | PASS | and a clobbered blob is rejected rather than reinterpreted |
 | PASS | the receiver publishes 15 telemetry probes spanning all three subsystems (`rx.car.*`, `rx.sync.*`, `rx.agc.*`) |
 | PASS | and the attach succeeds WHOLE: every probe carries the same record count (128), emitted once per symbol and thinned by `decim` alone |

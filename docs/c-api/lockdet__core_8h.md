@@ -794,7 +794,7 @@ JM_FORCEINLINE int dp_lockdet_state_ok (
 
 
 
-step() only ever stores 0 or 1, so a decision of 7 is a forged blob, not a state: it surfaced as `locked` and read back through every embedder (#2142). The by-value embedders that refuse a snapshot this rejects are carrier\_nda, costas and symsync. dll, ratesync, mpsk\_receiver and the async sym\_lockdet do not yet; they are on #2142's checklist. The counts are not checked: init() clamps them to &gt;= 1, but an embedding holds the all-zero state until its init runs, and that round-trips (a count of 0 steps as 1).
+step() only ever stores 0 or 1, so a decision of 7 is a forged blob, not a state: it surfaced as `locked` and read back through every embedder (#2142). The by-value embedders that refuse a snapshot this rejects are carrier\_nda, costas and symsync. dll, ratesync and mpsk\_receiver do not yet; they are on #2142's checklist. The counts are not checked: init() clamps them to &gt;= 1, but an embedding holds the all-zero state until its init runs, and that round-trips (a count of 0 steps as 1).
 
 
 

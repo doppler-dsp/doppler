@@ -32,6 +32,10 @@ dp_mpsk_receiver_state_t *dp__mpsk_receiver_create_ted (
     double lock_thresh, double init_norm_freq, int differential,
     size_t num_phases, int agc, double bn_agc_ratio, int ted);
 
+int dp__mpsk_receiver_set_block_lock (dp_mpsk_receiver_state_t *state,
+                                      uint32_t len, double pfa, uint32_t n_up,
+                                      uint32_t n_down);
+
 #ifdef __cplusplus
 }
 #endif

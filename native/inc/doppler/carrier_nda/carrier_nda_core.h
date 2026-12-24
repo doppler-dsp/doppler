@@ -386,6 +386,39 @@ carrier_nda_loop_error (double pe)
 
 
   /**
+   * @brief One look of the block lock: the ratio of sums over disjoint
+   * blocks, `R = sum(I^2 - Q^2) / sum(I^2 + Q^2)`, M = 2.
+   *
+   * On noise `(R + 1) / 2` is Beta(len / 2, len / 2), so the threshold is
+   * exact (dp_det_ratio_threshold()). This loop's block lock and
+   * MpskReceiver's are both this.
+   *
+   * @param z     The sample, any scale.
+   * @param len   Looks a block, >= 1.
+   * @param n     Looks in the block so far; back to 0 when it ends.
+   * @param num   Its numerator so far, the same.
+   * @param den   Its denominator so far, the same.
+   * @param ratio Written when a block ends: its R, 0 for a block of zeros.
+   * @return 1 when this look ends a block, else 0.
+   */
+#ifndef __cplusplus
+  JM_FORCEINLINE int
+  carrier_nda_block_step (float _Complex z, uint32_t len, uint32_t *n,
+                          double *num, double *den, double *ratio)
+  {
+    const double i = (double)crealf (z), q = (double)cimagf (z);
+    *num += i * i - q * q;
+    *den += i * i + q * q;
+    if (++*n < len)
+      return 0;
+    *ratio = *den > 0.0 ? *num / *den : 0.0;
+    *n     = 0;
+    *num = *den = 0.0;
+    return 1;
+  }
+#endif /* !__cplusplus */
+
+  /**
    * @brief The M-th-power discriminator on an arm sample, normalized by its
    * own amplitude law.
    *
@@ -663,19 +696,9 @@ carrier_nda_loop_error (double pe)
       }
     if (s->blk_len)
       {
-        /* The ratio of sums over the block, R = sum(I^2 - Q^2) / sum(I^2 +
-           Q^2), M = 2: Beta(B/2, B/2) about 0 on noise, so its threshold is
-           exact (set_block_lock). */
-        const double i = (double)crealf (z), q = (double)cimagf (z);
-        s->blk_num += i * i - q * q;
-        s->blk_den += i * i + q * q;
-        if (++s->blk_n >= s->blk_len)
-          {
-            s->lock = s->blk_den > 0.0 ? s->blk_num / s->blk_den : 0.0;
-            (void)dp_lockdet_step (&s->lockdet, s->lock);
-            s->blk_n   = 0;
-            s->blk_num = s->blk_den = 0.0;
-          }
+        if (carrier_nda_block_step (z, s->blk_len, &s->blk_n, &s->blk_num,
+                                    &s->blk_den, &s->lock))
+          (void)dp_lockdet_step (&s->lockdet, s->lock);
       }
     else
       {

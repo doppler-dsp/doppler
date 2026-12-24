@@ -148,6 +148,23 @@ carrier_nda_loop_error (double pe)
 
 
 #ifndef __cplusplus
+  JM_FORCEINLINE int
+  carrier_nda_block_step (float _Complex z, uint32_t len, uint32_t *n,
+                          double *num, double *den, double *ratio)
+  {
+    const double i = (double)crealf (z), q = (double)cimagf (z);
+    *num += i * i - q * q;
+    *den += i * i + q * q;
+    if (++*n < len)
+      return 0;
+    *ratio = *den > 0.0 ? *num / *den : 0.0;
+    *n     = 0;
+    *num = *den = 0.0;
+    return 1;
+  }
+#endif /* !__cplusplus */
+
+#ifndef __cplusplus
   /* C only: the body uses the C99 complex library, which C++ does not have
      (dp_complex.h, "From C++"). A C++ caller uses dp_carrier_nda_steps(). */
   JM_FORCEINLINE void
@@ -324,19 +341,9 @@ carrier_nda_loop_error (double pe)
       }
     if (s->blk_len)
       {
-        /* The ratio of sums over the block, R = sum(I^2 - Q^2) / sum(I^2 +
-           Q^2), M = 2: Beta(B/2, B/2) about 0 on noise, so its threshold is
-           exact (set_block_lock). */
-        const double i = (double)crealf (z), q = (double)cimagf (z);
-        s->blk_num += i * i - q * q;
-        s->blk_den += i * i + q * q;
-        if (++s->blk_n >= s->blk_len)
-          {
-            s->lock = s->blk_den > 0.0 ? s->blk_num / s->blk_den : 0.0;
-            (void)dp_lockdet_step (&s->lockdet, s->lock);
-            s->blk_n   = 0;
-            s->blk_num = s->blk_den = 0.0;
-          }
+        if (carrier_nda_block_step (z, s->blk_len, &s->blk_n, &s->blk_num,
+                                    &s->blk_den, &s->lock))
+          (void)dp_lockdet_step (&s->lockdet, s->lock);
       }
     else
       {

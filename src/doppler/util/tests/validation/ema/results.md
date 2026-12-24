@@ -160,7 +160,7 @@ This section was first written scoring the crossing against the continuous const
 
 Findings, with verdicts. Limits are section 4.
 
-- **F1 · FIXED** — Every historical call site now calls the shared primitive: `acc_trace_core.c`, `agc_core.c`, `async_dsss_receiver_core.c`. So the properties below are statements about the library's behaviour and not only about `ema_step` — which is what this finding existed to deny until it was true. (`det_ema_alpha` sizes the recursion and never runs it, so there was nothing there to migrate.) Verdict READ from those files rather than asserted here, so it cannot outlive the state it describes.
+- **F1 · FIXED** — Every historical call site now calls the shared primitive: `acc_trace_core.c`, `agc_core.c`. So the properties below are statements about the library's behaviour and not only about `ema_step` — which is what this finding existed to deny until it was true. (`det_ema_alpha` sizes the recursion and never runs it, so there was nothing there to migrate.) Verdict READ from those files rather than asserted here, so it cannot outlive the state it describes.
 
 - **F2 · FIXED** — `dp_agc_steps` forms its detector pole with `ema_alpha_decim`, so `decim = 1` is now bit-for-bit the undecimated recursion. It previously used a repeated multiply of `(1 - alpha)`, off by up to 136763029 ulps at d == 1 across the coefficients §2.3 sweeps. Note what this did NOT buy: `dp_agc_steps(decim=1)` and `dp_agc_step` still differ, because the two apply GAIN differently (a first-order-hold ramp across the chunk against a per-period refresh) — the pole was never that gap's cause. Verdict READ from `agc_core.c`.
 

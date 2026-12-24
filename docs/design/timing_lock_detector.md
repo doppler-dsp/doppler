@@ -103,6 +103,16 @@ only if the statistic's rates do, which the caller measures.
 and holds a single passing decision short of a declare
 ([#3133](https://github.com/doppler-dsp/doppler/issues/3133)).
 
+**On BPSK, RateSync looks only where the symbol changes sign.** Between two
+equal symbols the eye is as large at the middle as at the center, so a run of
+them reads as a shut eye. With the in-phase timing detector the lock skips
+those symbols and holds its last answer. It averages
+`RATESYNC_LOCK_TRANS_AVGS` = 66 looks against `RATESYNC_LOCK_TRANS_THRESH` =
+0.88. The choice of looks favors an open eye, so noise alone reads high: the
+level is where fewer than 1 in 1,000 decisions on noise pass, counted by
+`validate_mpsk_receiver_dttl --noise`
+([#4040](https://github.com/doppler-dsp/doppler/issues/4040)).
+
 No standard C library function computes `erfcinv`. `symsync_core.c` carried a
 private Winitzki-initial-guess-plus-Newton-refinement implementation, kept
 local *pending a second consumer*; the carrier lock detector became that

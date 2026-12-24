@@ -53,6 +53,7 @@ _One consistent picture of what the receiver is doing, by value._ [More...](#det
 |  uint64\_t | [**refused\_hits**](#variable-refused_hits)  <br> |
 |  int | [**state**](#variable-state)  <br> |
 |  uint64\_t | [**state\_samples**](#variable-state_samples)  <br> |
+|  int | [**symbol\_locked**](#variable-symbol_locked)  <br> |
 |  int | [**sync\_locked**](#variable-sync_locked)  <br> |
 
 
@@ -171,7 +172,7 @@ int async_dsss_receiver_status_t::carrier_locked;
 
 
 
-The pre-despread carrier loop's lock detector (loop 1, the NDA tracker), [**dp\_carrier\_nda\_get\_locked()**](carrier__nda__core_8h.md#function-dp_carrier_nda_get_locked). 
+The pre-despread carrier loop's lock detector (loop 1, the NDA tracker), [**dp\_carrier\_nda\_get\_locked()**](carrier__nda__core_8h.md#function-dp_carrier_nda_get_locked). 0 in a coast, where it gets no new look. 
  
 
 
@@ -296,8 +297,7 @@ double async_dsss_receiver_status_t::lock_metric;
 
 
 
-cos(2\*phi) over the symbols, drives `locked`. 
- 
+cos(2\*phi) over the symbols, drives `symbol_locked`. 
 
 
         
@@ -314,8 +314,7 @@ double async_dsss_receiver_status_t::lock_threshold;
 
 
 
-`locked` declares strictly above this. 
- 
+`symbol_locked` declares strictly above this. 
 
 
         
@@ -332,7 +331,7 @@ int async_dsss_receiver_status_t::locked;
 
 
 
-Health flag: the symbol-lock detector. 
+The symbols can be used: tracking, with `code_locked`, `carrier_locked`, `demod_carrier_locked`, `symbol_locked` and `sync_locked` all up. It says so of a signal at or above `cn0_dbhz`; a weaker one can decode with this at 0. 
  
 
 
@@ -414,6 +413,24 @@ Input samples since `state` was entered.
 
 
 
+### variable symbol\_locked 
+
+```C++
+int async_dsss_receiver_status_t::symbol_locked;
+```
+
+
+
+The symbol detector alone, on `lock_metric`: what the release and the coast act on, with `code_locked`. 
+ 
+
+
+        
+
+<hr>
+
+
+
 ### variable sync\_locked 
 
 ```C++
@@ -422,8 +439,8 @@ int async_dsss_receiver_status_t::sync_locked;
 
 
 
-The demodulator's timing (sync) lock detector, [**dp\_mpsk\_receiver\_get\_sync\_locked()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_get_sync_locked); 0 with no demodulator built. With `locked`, `code_locked`, `carrier_locked` and `demod_carrier_locked`, the five flags the error-rate window opens on, each read as up only while `state` is tracking: the flags of a receiver searching or refining are not its link's ([**dp\_ber\_lock\_all()**](ber__core_8h.md#function-dp_ber_lock_all); async-dsss-receiver.md, "The error-rate
-window"). 
+The demodulator's timing (sync) lock detector, [**dp\_mpsk\_receiver\_get\_sync\_locked()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_get_sync_locked), once the loop's rate has settled too ([**dp\_async\_dsss\_receiver\_settle\_rule()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_settle_rule)). Only a symbol that differs from the one before shows the rate, so on a signal that repeats one symbol from the start this stays 0, and `locked` with it. 0 with no demodulator built. With `symbol_locked`, `code_locked`, `carrier_locked` and `demod_carrier_locked`, the five flags the error-rate window opens on, each read as up only while `state` is tracking: the flags of a receiver searching or refining are not its link's ([**dp\_ber\_lock\_all()**](ber__core_8h.md#function-dp_ber_lock_all); async-dsss-receiver.md, "The error-rate
+window"). It is the slowest of the five: at the 415.1 point and 4 dB it comes up 408 ms after the hand-over (the median; the longest of 80 draws took 892 ms), and stays up for about 260 ms (at most 300) after the signal has gone. A 50 ms fade never drops it. Read `locked` or `symbol_locked` for a loss: about 30 ms. 
  
 
 

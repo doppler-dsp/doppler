@@ -247,7 +247,8 @@ story this composes.
     data, such as a frame marker, and call `reset()` if it does not come.
 
     For low signal levels use
-    [`AsyncDsssReceiver`](#asyncdsssreceiver-the-packaged-continuous-async-receiver).
+    [`AsyncDsssReceiver`](#asyncdsssreceiver-the-packaged-continuous-async-receiver),
+    and set `cn0_dbhz` to the lowest level you expect.
     [At the CCSDS 415.1-B-1 point](#at-the-ccsds-4151-b-1-point-ccsds415receiver-and-ccsds415pool) its
     bit error rate is measured, from when its locks are up and the polarity is declared, until a slip: within
     1 dB of the BPSK bound from 4 to 7 dB Es/N0.
@@ -292,6 +293,10 @@ for an end-to-end decode through physically-coupled Doppler.
 
 The receiver reports one consistent picture by value through `status()`.
 It carries no timestamp: the caller owns the sample clock and stamps it.
+
+**Set `cn0_dbhz` to the lowest C/N0 you expect.** The search, the carrier loop
+and its lock are sized for it, so a signal weaker than that may not hold. The
+default is 55 dB-Hz. `Ccsds415Receiver` sets it for you, to its Es/N0 floor.
 
 **`refine`** decides what a detection hands to tracking. True, the default,
 refines the search's Doppler first. False hands the search's own Doppler

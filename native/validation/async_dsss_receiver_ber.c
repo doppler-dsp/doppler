@@ -277,6 +277,7 @@ typedef struct
      reads near pi, so the receiver declared the wrong sense. */
   long decl_sym;
   int  scored_from_decl, undeclared, inverted;
+  int  lock_inverted; /* the same reading aligned from the lock */
 } burst_t;
 
 /* Positions a refused alignment may move on to, half a marker apart: enough
@@ -658,7 +659,7 @@ run_burst (const uint8_t *code, double fc, double esn0_db, double rate,
   const int ref_on          = dp_async_dsss_receiver_get_window_len (rx) > 0;
   out->decl_sym             = decl_sym == SIZE_MAX ? -1L : (long)decl_sym;
   out->scored_from_decl     = ref_on && decl_sym != SIZE_MAX;
-  out->undeclared = out->inverted = 0;
+  out->undeclared = out->inverted = out->lock_inverted = 0;
 
   if (n >= MIN_OUT && rx->rx && first_in != SIZE_MAX)
     {
@@ -762,13 +763,18 @@ run_burst (const uint8_t *code, double fc, double esn0_db, double rate,
               /* The resolver's promise: from its declaration the symbols
                  read the transmitted bits' own sense, the start's sync
                  phase near 0 (a 1 - 2b map). Near pi it declared wrong. */
-              out->inverted  = out->scored_from_decl && cos (sy.phase) < 0.0;
-              out->lag       = sy.lag;
-              out->slip_kind = !end.ok                            ? 3
-                               : end.lag != sy.lag                ? 1
-                               : cos (end.phase - sy.phase) < 0.0 ? 2
-                                                                  : 0;
-              out->slipped   = out->slip_kind != 0;
+              out->inverted = out->scored_from_decl && cos (sy.phase) < 0.0;
+              dp_ber_marker_t     mkl;
+              const dp_ber_sync_t syl
+                  = align_at (syms, n, truth, n_truth,
+                              out->lock_at + DP_BER_LAG_SPAN, 1, &mkl, NULL);
+              out->lock_inverted = syl.ok && cos (syl.phase) < 0.0;
+              out->lag           = sy.lag;
+              out->slip_kind     = !end.ok                            ? 3
+                                   : end.lag != sy.lag                ? 1
+                                   : cos (end.phase - sy.phase) < 0.0 ? 2
+                                                                      : 0;
+              out->slipped       = out->slip_kind != 0;
               /* Scored from the first symbol the claim covers, the ones
                  ahead of the marker included: a receiver bad at the start
                  has to show it here (starts_bad_reads_bad()). The marker's
@@ -1342,11 +1348,12 @@ main (int argc, char **argv)
       return 0;
     }
 
-  /* The regression pin for #3629: burst 7 at 2.2 GHz and 7 dB declares
-     its polarity after its lock (symbol 991, lock 531), so a window aligned
-     from the lock reads the unresolved sense and counts every symbol after
-     the declaration wrong (14,516 of 14,600 at c629acf6b). Aligned from the
-     declaration it reads the transmitted sense and does not slip. */
+  /* The regression pin for #3629: burst 43 at 2.2 GHz and 7 dB declares
+     its polarity after its lock (symbol 801, lock 265), and its sense is
+     inverted until then. So a window aligned from the lock counts every
+     symbol after the declaration wrong. Aligned from the declaration it
+     reads the transmitted sense and does not slip. A change to the refine's
+     dwell moves both symbols: --burst prints them, to choose another. */
   if (check)
     {
       dp_ber_t      acc;
@@ -1354,14 +1361,15 @@ main (int argc, char **argv)
       burst_t       bu;
       dp_ber_init (&acc, 2, DP_BER_TARGET_ERRORS);
       DP_REQUIRE (
-          run_burst (code, DP_CCSDS_415_FC_LO, 7.0, 0.0, 7, &acc, &bu, &last)
+          run_burst (code, DP_CCSDS_415_FC_LO, 7.0, 0.0, 43, &acc, &bu, &last)
           == 0);
       dp_ber_free (&acc);
-      DP_CHECK_MSG (bu.scored_from_decl && bu.decl_sym > (long)bu.lock_at,
-                    "the pin's premise: burst 7 at 2.2 GHz and 7 dB declares "
-                    "its polarity after its lock (#3629)");
+      DP_CHECK_MSG (bu.scored_from_decl && bu.decl_sym > (long)bu.lock_at
+                        && bu.lock_inverted,
+                    "the pin's premise: burst 43 at 2.2 GHz and 7 dB declares "
+                    "its polarity after its lock, inverted there (#3629)");
       DP_CHECK_MSG (bu.settled && !bu.inverted && !bu.slipped,
-                    "burst 7 at 2.2 GHz and 7 dB, read from its declaration, "
+                    "burst 43 at 2.2 GHz and 7 dB, read from its declaration, "
                     "reads the transmitted sense to its end (#3629)");
       align_moves_on ();
       DP_REQUIRE (starts_bad_reads_bad (code) == 0);

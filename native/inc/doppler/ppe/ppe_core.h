@@ -50,7 +50,9 @@ extern "C"
   {
     double freq_norm; /**< frequency, cycles/sample, in [-0.5, 0.5).        */
     double rate_norm; /**< chirp rate, cycles/sample^2.                     */
-    double snr_db;    /**< winning-row peak-to-mean (rough confidence).     */
+    double snr_db;    /**< winning-row peak-to-mean (rough confidence).
+                           Compare it with the estimator's noise
+                           threshold to tell a tone from noise.          */
   } ppe_result_t;
 
   /**
@@ -105,6 +107,62 @@ extern "C"
    */
   int dp_ppe_grid (size_t max_len, double max_rate, size_t *nfft,
                    size_t *n_rate);
+
+  /**
+   * @brief How many independent noise cells the search is worth, at a level.
+   *
+   * The estimator takes the maximum of a smooth surface: its Kaiser window
+   * correlates neighbouring frequencies, and the zero padding and the
+   * parabola read between the bins. So the maximum of noise is higher than
+   * that of @p n separate bins. The chance it passes @p t times a bin's mean
+   * is `1 - exp(-cells exp(-t))`, with
+   *
+   *     cells = 2 sqrt(pi t) s + 4 pi (2 t - 1) s q max_rate
+   *
+   * the surface's expected upcrossings of @p t over `exp(-t)` (Rice's rate
+   * along frequency, and its two-dimensional form over the chirp rates).
+   * `s` and `q` are the standard deviations of the sample index and of half
+   * its square, weighted by the squared window; `s` is 0.133 n. Nothing is
+   * fitted. At the level of a @p pfa of 1e-3 it is 1.7 to 2 times @p n with
+   * no rate search.
+   *
+   * @param n         Samples in the segment, >= 4.
+   * @param max_rate  The estimator's chirp-rate half-span, >= 0.
+   * @param t         The level, in means of a noise bin's power, >= 1.
+   * @return The count; NaN for an argument out of range.
+   * @code
+   * const double c = dp_ppe_noise_cells (3268, 0.0, 15.62);
+   * if (fabs (c / 3268.0 - 1.86) > 0.01) // not one cell a sample
+   *   return 1;
+   * @endcode
+   */
+  double dp_ppe_noise_cells (size_t n, double max_rate, double t);
+
+  /**
+   * @brief The @c snr_db that noise alone passes with probability @p pfa,
+   *        without building an estimator.
+   *
+   * dp_ppe_noise_threshold_db() for a designer: what it promises, and where
+   * it was measured, is written there.
+   *
+   * @param n         Samples in the segment, >= 4.
+   * @param max_rate  The estimator's chirp-rate half-span, >= 0.
+   * @param pfa       The probability, in (0, 1), and low enough for the
+   *                  count to hold: a threshold under 1.5 bin means is
+   *                  refused, as 0.5 is at 4 samples and 0.9 at 16.
+   * @param t         Receives the same threshold in means of a noise bin's
+   *                  power, for a detection probability; may be NULL.
+   * @return The threshold in dB; NaN, with @p t not written, for an argument
+   *         out of range.
+   * @code
+   * double t;
+   * const double db = dp_ppe_noise_design (3268, 0.0, 1e-3, &t);
+   * if (fabs (db - 14.44) > 0.01 || fabs (t - 15.62) > 0.01)
+   *   return 1;
+   * @endcode
+   */
+  double dp_ppe_noise_design (size_t n, double max_rate, double pfa,
+                              double *t);
 
   /**
    * @brief Create a polynomial-phase estimator.
@@ -171,6 +229,50 @@ extern "C"
    */
   ppe_result_t dp_ppe_estimate (dp_ppe_state_t *state, const float _Complex *x,
                              size_t n_in);
+
+  /**
+   * @brief The @c snr_db that noise alone passes with probability @p pfa.
+   *
+   * Compare an estimate's @c snr_db with this to ask whether there was a
+   * tone at all: on noise it is passed with probability about @p pfa. It
+   * grows with the length and with the chirp-rate span, because both give
+   * noise more places to peak, so ask for it at the length you estimate
+   * over.
+   *
+   * How close it is was measured at a @p pfa of 1e-3 with no rate search
+   * (docs/design/ppe.md, section 6). On Gaussian noise, at 3,352 and 4,692
+   * samples, the rate is within 10% of @p pfa. On squared Gaussian noise,
+   * what a BPSK caller's squaring leaves, it is under @p pfa there. A short
+   * segment passes more often than @p pfa on Gaussian noise, at 512 samples
+   * already: @c snr_db is taken against the mean of the segment's own
+   * spectrum, and a short one's mean varies. With a rate search the
+   * threshold counts the rates too, and its accuracy is not certified.
+   *
+   * @param state  Estimator handle; must be non-NULL.
+   * @param n      Samples in the segment, in `[4, max_len]`.
+   * @param pfa    The probability, in (0, 1), and as low as
+   *               dp_ppe_noise_design() asks.
+   * @return The threshold in dB, or NaN for an argument out of range.
+   * @code
+   * >>> import numpy as np
+   * >>> from doppler.estimation import PolynomialPhaseEstimator
+   * >>> p = PolynomialPhaseEstimator(max_len=4096, max_rate=0.0)
+   * >>> thr = p.noise_threshold_db(4096, 1e-3)
+   * >>> round(thr, 2)
+   * 14.51
+   * >>> rng = np.random.default_rng(1)
+   * >>> w = rng.standard_normal((4096, 2)) @ np.array([1, 1j])
+   * >>> bool(p.estimate(w.astype(np.complex64)).snr_db > thr)   # noise
+   * False
+   * >>> tone = np.exp(2j * np.pi * 0.1 * np.arange(4096))
+   * >>> x = (w + 0.2 * tone).astype(np.complex64)               # -17 dB
+   * >>> bool(p.estimate(x).snr_db > thr)
+   * True
+   *
+   * @endcode
+   */
+  double dp_ppe_noise_threshold_db (const dp_ppe_state_t *state, size_t n,
+                                    double pfa);
 
 #ifdef __cplusplus
 }

@@ -49,6 +49,15 @@ result_fields = [
     { name = "snr_db", type = "double" },
 ]
 
+[[ppe.methods]]
+name = "noise_threshold_db"
+arg_type = "void"
+return_type = "double"
+params = [
+    { name = "n", type = "size_t" },
+    { name = "pfa", type = "double" },
+]
+
 [[ppe.properties]]
 name = "max_len"
 type = "size_t"

@@ -1215,3 +1215,19 @@ target_link_libraries(validate_threads_two_pass PRIVATE doppler_lib_static ${DP_
 dp_gnu_compile_options(validate_threads_two_pass PRIVATE -O3)
 add_test(NAME validate_threads_two_pass
          COMMAND validate_threads_two_pass --check)
+
+# How often noise alone passes PolynomialPhaseEstimator's derived noise
+# threshold (dp_ppe_noise_threshold_db(), doppler#3293), beside the threshold
+# that counts a separate cell a sample. The noise is the shipped awgn;
+# native/tests for dp_test.h and dp_stats_test.h only. CTest runs --check: one
+# length at a pfa of 0.1. The report's committed run is `make
+# validate-ppe-noise`.
+add_executable(validate_ppe_noise_threshold
+               ${CMAKE_CURRENT_SOURCE_DIR}/ppe_noise_threshold.c)
+target_include_directories(validate_ppe_noise_threshold
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/tests)
+target_link_libraries(validate_ppe_noise_threshold PRIVATE doppler_lib_static ${DP_MATH_LIBRARY})
+dp_gnu_compile_options(validate_ppe_noise_threshold PRIVATE -O3)
+add_test(NAME validate_ppe_noise_threshold
+         COMMAND validate_ppe_noise_threshold --check)

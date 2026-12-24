@@ -100,7 +100,8 @@ PolynomialPhaseEstimatorObj_reset (PolynomialPhaseEstimatorObject *self,
 static PyStructSequence_Field PolynomialPhaseEstimatorObj_estimate_fields[] = {
   { "freq_norm", "frequency, cycles/sample, in [-0.5, 0.5)." },
   { "rate_norm", "chirp rate, cycles/sample^2." },
-  { "snr_db", "winning-row peak-to-mean (rough confidence)." },
+  { "snr_db", "winning-row peak-to-mean (rough confidence). Compare it with "
+              "the estimator's noise threshold to tell a tone from noise." },
   { NULL, NULL },
 };
 static PyStructSequence_Desc PolynomialPhaseEstimatorObj_estimate_desc
@@ -165,6 +166,50 @@ PolynomialPhaseEstimatorObj_estimate (PolynomialPhaseEstimatorObject *self,
   PyStructSequence_SET_ITEM (_o, 1, PyFloat_FromDouble (_r.rate_norm));
   PyStructSequence_SET_ITEM (_o, 2, PyFloat_FromDouble (_r.snr_db));
   return _o;
+}
+
+static PyObject *
+PolynomialPhaseEstimatorObj_noise_threshold_db (
+    PolynomialPhaseEstimatorObject *self, PyObject *args, PyObject *kwds)
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  static char       *_kwlist[] = { "n", "pfa", NULL };
+  PyObject          *n_obj     = NULL;
+  unsigned long long n_raw     = 0ULL;
+  double             pfa       = 0.0;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "Od", _kwlist, &n_obj, &pfa))
+    return NULL;
+  if (n_obj != NULL)
+    {
+      PyObject *_ix = PyNumber_Index (n_obj);
+      if (_ix == NULL)
+        {
+          return NULL;
+        }
+      n_raw = PyLong_AsUnsignedLongLong (_ix);
+      if ((n_raw == (unsigned long long)-1 && PyErr_Occurred ())
+          || n_raw > (unsigned long long)SIZE_MAX)
+        {
+          PyErr_Format (PyExc_OverflowError,
+                        "n: %S is out of range for size_t [0, %llu]", _ix,
+                        (unsigned long long)SIZE_MAX);
+          Py_DECREF (_ix);
+          return NULL;
+        }
+      Py_DECREF (_ix);
+    }
+  size_t n = (size_t)n_raw;
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  double y = dp_ppe_noise_threshold_db (self->handle, n, pfa);
+  return PyFloat_FromDouble (y);
 }
 static PyObject *
 PolynomialPhaseEstimator_getprop_max_len (PolynomialPhaseEstimatorObject *self,
@@ -337,6 +382,56 @@ static PyMethodDef PolynomialPhaseEstimatorObj_methods[] = {
     ">>> e = p.estimate(x)                        # one-shot coherent search\n"
     ">>> round(e.freq_norm, 4), round(e.rate_norm, 7)\n"
     "(0.0501, 1e-05)\n" },
+  { "noise_threshold_db",
+    (PyCFunction)(void *)PolynomialPhaseEstimatorObj_noise_threshold_db,
+    METH_VARARGS | METH_KEYWORDS,
+    "noise_threshold_db(n, pfa) -> float\n"
+    "\n"
+    "The snr_db that noise alone passes with probability pfa.\n"
+    "\n"
+    "Compare an estimate's snr_db with this to ask whether there was a tone\n"
+    "at all: on noise it is passed with probability about pfa. It grows with\n"
+    "the length and with the chirp-rate span, because both give noise more\n"
+    "places to peak, so ask for it at the length you estimate over.\n"
+    "\n"
+    "How close it is was measured at a pfa of 1e-3 with no rate search\n"
+    "(docs/design/ppe.md, section 6). On Gaussian noise, at 3,352 and 4,692\n"
+    "samples, the rate is within 10% of pfa. On squared Gaussian noise, what\n"
+    "a BPSK caller's squaring leaves, it is under pfa there. A short segment\n"
+    "passes more often than pfa on Gaussian noise, at 512 samples already:\n"
+    "snr_db is taken against the mean of the segment's own spectrum, and a\n"
+    "short one's mean varies. With a rate search the threshold counts the\n"
+    "rates too, and its accuracy is not certified.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "n : int\n"
+    "    Samples in the segment, in `[4, max_len]`.\n"
+    "pfa : float\n"
+    "    The probability, in (0, 1), and as low as dp_ppe_noise_design()\n"
+    "    asks.\n"
+    "\n"
+    "Returns\n"
+    "-------\n"
+    "float\n"
+    "    The threshold in dB, or NaN for an argument out of range.\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> import numpy as np\n"
+    ">>> from doppler.estimation import PolynomialPhaseEstimator\n"
+    ">>> p = PolynomialPhaseEstimator(max_len=4096, max_rate=0.0)\n"
+    ">>> thr = p.noise_threshold_db(4096, 1e-3)\n"
+    ">>> round(thr, 2)\n"
+    "14.51\n"
+    ">>> rng = np.random.default_rng(1)\n"
+    ">>> w = rng.standard_normal((4096, 2)) @ np.array([1, 1j])\n"
+    ">>> bool(p.estimate(w.astype(np.complex64)).snr_db > thr)   # noise\n"
+    "False\n"
+    ">>> tone = np.exp(2j * np.pi * 0.1 * np.arange(4096))\n"
+    ">>> x = (w + 0.2 * tone).astype(np.complex64)               # -17 dB\n"
+    ">>> bool(p.estimate(x).snr_db > thr)\n"
+    "True\n" },
   { "destroy", (PyCFunction)PolynomialPhaseEstimatorObj_destroy, METH_NOARGS,
     "Release the underlying C resources immediately.\n"
     "\n"

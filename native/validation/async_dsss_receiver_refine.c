@@ -56,9 +56,12 @@
  * report's gated run (section 2.4), with --check and --emit. `--fc GHZ`
  * keeps one of the two carriers, and `--rates` emits each carrier's counts
  * in place of a row a dwell: the report's committed run is
- * `--noise-only --rates --emit --dwells 96000`. With `--rates` the two
- * decisions' rates are measured and not held to their design: the fine
- * check's is above it (doppler#3293), which a run of this size can show.
+ * `--noise-only --rates --emit --dwells 96000`. That neither decision's
+ * rate is shown to exceed its design is asserted there too. At that size it
+ * is a count of at most 115 of each carrier's 96,000, and a check counting
+ * one cell a sum (doppler#3293) gave 185 and 164. It is a regression check:
+ * that the fine check's rate is under its design is shown on the estimator
+ * alone, by native/validation/ppe_noise_threshold.c.
  *
  * `--signal-rates` is the other side: how often a real signal at the design
  * C/N0 (the 4 dB floor) is refused. The hand-over dwells above, static and on
@@ -122,17 +125,15 @@ rf_until_decided (dp_async_dsss_receiver_state_t *rx, dp_air_t *air,
 }
 
 static void
-rate_row (const char *what, size_t k, size_t n, double design, int emit,
-          int gate)
+rate_row (const char *what, size_t k, size_t n, double design, int emit)
 {
   double lo, hi;
   dp_wilson ((double)k, (double)n, &lo, &hi);
   if (!emit)
     printf ("    %-34s %4zu of %zu = %.2e [%.2e, %.2e], design %.1e\n", what,
             k, n, (double)k / (double)n, lo, hi, design);
-  if (gate)
-    DP_CHECK_MSG (lo <= design, "no false-alarm rate is shown to exceed its "
-                                "design");
+  DP_CHECK_MSG (lo <= design,
+                "no false-alarm rate is shown to exceed its design");
 }
 
 /* NOISE: `n` dwells at carrier `fc`; emitted a row a dwell, or with `rates`
@@ -193,12 +194,12 @@ noise_rows (const uint8_t *code, double fc, size_t n, int emit, int rates)
             "from data %zu, fine %zu)\n",
             fc / 1e9, n, refused, src[ASYNC_DSSS_RX_HO_DATA],
             src[ASYNC_DSSS_RX_HO_FINE]);
-  rate_row ("data template decides", data, n, pfa, emit, !rates);
+  rate_row ("data template decides", data, n, pfa, emit);
   /* The fine check is a second decision on the same dwell, at the same
-     pfa (adr_fine_thr_db(): the largest of the fine sums' noise bins at
-     pfa): how often it passes on noise is held to it too. */
+     pfa (dp_ppe_noise_threshold_db()): how often it passes on noise is held to
+     it too. */
   rate_row ("fine estimate passes its check", src[ASYNC_DSSS_RX_HO_FINE], n,
-            pfa, emit, !rates);
+            pfa, emit);
   free (x);
   free (out);
   dp_async_dsss_receiver_destroy (rx);
@@ -273,7 +274,7 @@ search_noise (const uint8_t *code, unsigned streams, double secs, int emit)
   if (seeds > 0)
     /* Two decisions a seed, each at pfa. */
     rate_row ("a false seed is handed over", seeds - refused, seeds, 2.0 * pfa,
-              emit, 1);
+              emit);
   free (x);
   free (out);
   return 0;

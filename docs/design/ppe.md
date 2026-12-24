@@ -148,11 +148,61 @@ processing gain: on identical input it grows with segment length (23.9 dB at
 L=256, 29.9 dB at L=1024 — quadrupling adds 6.03 dB against the ideal 6.02).
 A caller thresholding on it as though it were an input-referred SNR is
 comparing an integrated number against an un-integrated one, and will read the
-same signal as stronger simply for having handed over a longer segment.
+same signal as stronger simply for having handed over a longer segment. To ask
+whether there was a signal at all, compare it with the value noise reaches at
+that length (§6).
 
 ______________________________________________________________________
 
-## 6. Where it sits
+## 6. What noise alone reads
+
+`snr_db` is a peak over a whole spectrum, and noise has a peak too. A caller
+that wants to know whether there was a tone at all needs the value noise
+passes with a chosen probability. `noise_threshold_db(n, pfa)` is that value
+([#3293](https://github.com/doppler-dsp/doppler/issues/3293)).
+
+**It is not one cell a sample.** The obvious count is `n` separate bins, each
+exponential, so `t = ln(n / pfa)` bin means. The search looks at more than
+that: the window makes neighbouring frequencies move together, and the zero
+padding and the parabola read the maximum wherever it falls between bins. The
+receiver's hand-over used the obvious count and passed noise 1.7 to 1.9 times
+as often as designed.
+
+**The count, derived.** Along frequency the windowed noise is a smooth random
+process, and its maximum passes `t` about as often as the process crosses `t`
+going up. Rice's formula gives that rate from the window alone, and the
+chirp-rate axis adds the two-dimensional form of the same thing:
+
+- cells: `2·√(π·t)·s + 4π·(2t − 1)·s·q·max_rate`
+- the probability: `pfa = 1 − exp(−cells·e^(−t))`
+- `s` and `q` are the standard deviations of the sample index and of half its
+    square, weighted by the squared window. For this window `s` is `0.133·n`,
+    which makes the count about `1.9·n` at a `pfa` of 10⁻³.
+- `snr_db` is measured against the mean of the dB, which sits 2.51 dB
+    (`10·γ/ln 10`) under the dB of the mean, so the threshold is
+    `10·log10(t) + 2.51`.
+
+`dp_ppe_noise_cells()` is the count, and `dp_ppe_noise_design()` the threshold
+without an estimator to ask, for a designer weighing lengths. The async
+receiver's hand-over uses both: the threshold for its check, and the count for
+the chance that noise somewhere else outreads the signal.
+
+**What it delivers** is measured in
+[section 2.9 of the report](https://github.com/doppler-dsp/doppler/blob/v0.92.0/src/doppler/estimation/tests/validation/ppe/results.md),
+by `native/validation/ppe_noise_threshold.c`, at a `pfa` of 10⁻³:
+
+- Gaussian noise at 3,352 and 4,692 samples: within 10% of `pfa`.
+- Squared Gaussian noise at the same lengths, what a BPSK caller's squaring
+    leaves: under `pfa`.
+- A short segment passes more often. `snr_db` is taken against the mean of
+    the segment's own spectrum, and the fewer the samples the more that mean
+    varies.
+- With a chirp-rate search the count includes the rates, but how close it is
+    is printed there and not certified.
+
+______________________________________________________________________
+
+## 7. Where it sits
 
 `ppe` is the **feedforward** branch of the burst chain. Its counterpart is
 [`BurstDespreader`](dsss-burst-receiver.md), which closes carrier and code
@@ -168,7 +218,7 @@ surrounds it, are on the
 
 ______________________________________________________________________
 
-## 7. The C surface
+## 8. The C surface
 
 <!-- docs-snippet: skip=declarations quoted from ppe_core.h, not a compilable program -->
 
@@ -185,6 +235,12 @@ void         dp_ppe_destroy (dp_ppe_state_t *state);
 void         dp_ppe_reset (dp_ppe_state_t *state);   /* documented no-op */
 ppe_result_t dp_ppe_estimate (dp_ppe_state_t *state, const float _Complex *x,
                            size_t n);
+double dp_ppe_noise_threshold_db (const dp_ppe_state_t *state, size_t n,
+                                  double pfa);
+/* without an estimator, for a designer */
+double dp_ppe_noise_cells (size_t n, double max_rate, double t);
+double dp_ppe_noise_design (size_t n, double max_rate, double pfa,
+                            double *t);
 ```
 
 `n` must lie in `[4, max_len]`; out of range zeroes every field rather than

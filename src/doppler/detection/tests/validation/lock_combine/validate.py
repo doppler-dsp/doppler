@@ -229,8 +229,8 @@ def limits(d, m) -> None:
     for r in d["times"]:
         R.limit(
             r["loss"] < 1.03 * r["loss_said"],
-            f"{SETS[int(r['set'])]}: a loss is reported in the time said, "
-            "within 3 %",
+            f"{SETS[int(r['set'])]}: a loss is reported no later than the "
+            "time said (3 % for the count)",
         )
     for r in d["promise"]:
         R.limit(

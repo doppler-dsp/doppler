@@ -55,6 +55,7 @@ on:
     # below cancelled the run that was still landing it (#324).
     paths:
       - docker/ci.Dockerfile
+      - docker/dnf.Dockerfile
       - docker/packager.Dockerfile
       - docker/ci-extra.sh
       - bootstrap.toml
@@ -200,6 +201,7 @@ jobs:
           KEY: ${{ matrix.key }}
           BASE: ${{ matrix.base }}
           ARCH: ${{ matrix.arch }}
+          DOCKERFILE: ${{ matrix.dockerfile }}
         run: |
           set -euo pipefail
           eval "$(make -s ci-image-env)"
@@ -217,7 +219,7 @@ jobs:
           # name exactly the platform images, so a pinned digest resolves to
           # a runnable image on either arch.
           docker buildx build --load --provenance=false --sbom=false \
-            -f docker/ci.Dockerfile \
+            -f "$DOCKERFILE" \
             --build-arg BASE="$base_ref" \
             --build-arg APT_SNAPSHOT="$snap" \
             --build-arg JB_VERSION="$CI_JB_VERSION" \
@@ -225,7 +227,7 @@ jobs:
             --build-arg CI_IMAGE_GROUPS="$IMAGE_GROUPS" \
             -t "$img" .
           # The smoke runs BEFORE anything is pushed, natively, on this arch.
-          make ci-image-smoke IMAGE="$img"
+          make ci-image-smoke IMAGE="$img" BASE="$BASE"
           docker push "$img"
           fp=$(docker run --rm "$img" cat /etc/ci-image-fingerprint)
           mkdir -p out

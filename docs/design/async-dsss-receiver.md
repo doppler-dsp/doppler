@@ -1121,26 +1121,31 @@ the chain under both.
     (§6).
 - **refining** — a derotation by an LO set to the coarse estimate, with no loop
     (`refine_lo`, run by `dp_lo_mix_down()`), feeds a collection
-    `Dll` whose look-back segments oversample each epoch, then a
-    `RateConverter` to `CarrierAcquisition`'s own rate, then
-    `CarrierAcquisition`. Oversampling is required rather than tidy: the
+    `Dll` whose look-back segments oversample each epoch. Oversampling is
+    required rather than tidy: the
     asynchronous data's residual carrier rides a spectrum about
-    `symbol_rate` wide, which one dump per epoch aliases. When the
-    estimator reports ready or gives up, the live chain is built **fresh**
+    `symbol_rate` wide, which one dump per epoch aliases. At its dwell the
+    refine runs the fine estimate once on the dumps' squared sums ([§4.11](#411-the-hand-over)).
+    Where there is none (M other than 2, or no design fits), the dumps go
+    instead through a `RateConverter` to a `CarrierAcquisition`, which
+    reports ready or gives up. Then the live chain is built **fresh**
     from the seed's chip phase, advanced by the clock dilation over the
     refine (doppler#1249) — not wherever the refine `Dll` drifted to — and
     the refined Doppler. It starts at the
     refine's estimate of where it stopped, `ceil(k · period)` samples from
     the hand-off (k whole code periods, the fraction carried in its phase),
-    on the same input sample at any chunking: the refine decides up to its
-    chain's lag past that estimate, and a ring of its last samples, sized
-    for that lag, holds the start when it is behind the call (the hand-over
-    ring, below). A start past the input so far is waited for, the receiver
-    still refining. A refined Doppler outside the seed domain is refused like
-    a hit, and the receiver searches again. So is a seed that neither
-    estimator confirms, on a receiver with the fine hand-over
+    on the same input sample at any chunking. With the fine estimate the
+    start is known before the decision: the dwell is counted in whole code
+    periods of `floor(period)` samples, so the start lies past the last of
+    them (430 samples at 2.2 GHz and 473 at 2.8, `_test_fine_start_sample`)
+    and is waited for, the receiver still refining. `CarrierAcquisition`
+    decides up to its chain's lag past its start, and a ring of the last
+    samples, sized for that lag, holds it (the hand-over ring, below).
+    A refined Doppler outside the seed domain is refused like
+    a hit, and the receiver searches again. So is a seed whose fine estimate
+    does not pass its check
     ([doppler#3791](https://github.com/doppler-dsp/doppler/issues/3791)).
-    A receiver without one (M other than 2) tracks the seed's own Doppler
+    A receiver without the fine estimate tracks the seed's own Doppler
     there.
 - **tracking** — the refined carrier seeds the live carrier loop
     (correction before despreading, error formed after) → `Dll` (§3) →
@@ -1156,7 +1161,9 @@ the chain under both.
     updating and samples are discarded until `reset()`. With `reacquire` a
     release returns the receiver to searching, and it never reads lost.
 
-**The hand-over ring** (doppler#2974). The refine's estimate counts its
+**The hand-over ring** (doppler#2974). It serves `CarrierAcquisition`'s
+refine: the fine estimate's start is never behind the call by more than the
+call's own block. That refine's estimate counts its
 blocks and ignores its chain's lag, so the refine decides at `D`, past the
 estimate `S` by up to that lag. A caller feeding a few samples a call has
 already passed `S` when the refine decides. The receiver keeps the last
@@ -1176,17 +1183,14 @@ The cap ranges over 44–1225 samples on the signal sweep, and is 4847
 (2.4 periods, 38 KiB) for Gold-1023 at 2 samples a chip and 1136 chips a
 symbol. A start older than the ring holds starts the live chain at the
 first `ceil(k · period)` at or past `D − cap`, the oldest sample held at
-every chunking, so the start is the same at any chunking. With
-`refine_sequential` that is the ordinary hand-over: an estimator that
-fires early leaves its block count short of the fine dwell, so the start
-it estimates lies behind the ring (`_test_sequential_handover_on_a_ramp`,
-`_test_fallback_is_chunk_invariant`). Without it, on noise (CODE7, seeded,
-2–7.25 samples a chip, 3000–35714 sym/s, three `refine_max_error_db`, 11
-seeds: 1,320 geometries, 1,089 of them decided), 29 refines start at the
-fallback's sample ([`validate_async_dsss_receiver_refine --fallback-sweep`](https://github.com/doppler-dsp/doppler/blob/v0.92.0/native/validation/async_dsss_receiver_refine.c),
-the same on x86-64 and aarch64). The hand-over refuses 841 of the
-1,089 seeds, 23 of those 29 among them, and the search restarts from the
-same sample. [An older
+every chunking, so the start is the same at any chunking
+(`_test_fallback_is_chunk_invariant`). Only noise reaches it: on noise
+(CODE7, seeded, 2–7.25 samples a chip, 3000–35714 sym/s, three
+`refine_max_error_db`, 11 seeds: 1,320 geometries at each M, 1,089 of them
+decided), 29 refines start at the fallback's sample at M = 4, and none at
+M = 2, whose fine estimate has no lag
+([`validate_async_dsss_receiver_refine --fallback-sweep`](https://github.com/doppler-dsp/doppler/blob/v0.92.0/native/validation/async_dsss_receiver_refine.c)).
+[An older
 record](async-dsss-receiver-measurements/fallback-454049484/read_fallback.py)
 reads 0; the difference is not explained
 ([doppler#3393](https://github.com/doppler-dsp/doppler/issues/3393)).
@@ -1250,7 +1254,7 @@ estimate measures worse than the search's ([the record](async-dsss-receiver-meas
     and only an allocation failure still aborts
     ([#2112](https://github.com/doppler-dsp/doppler/issues/2112))), and
     `set_refine_min_blocks` floors the refine's total dwell. That floor is not
-    cosmetic: `CarrierAcquisition`'s total dwell is sized for *detection* at the
+    cosmetic where there is no fine estimate: `CarrierAcquisition`'s total dwell is sized for *detection* at the
     derated C/N0, so it shortens as C/N0 rises while the noise of the
     estimate it hands the tracking chain does not, and too short a total dwell
     hands the chain an estimate it cannot pull in. The default, seven
@@ -1382,9 +1386,11 @@ receiver cannot reach.
 1. A one-tile deep search fans its coherent dwell across the workers
     ([#3055](https://github.com/doppler-dsp/doppler/issues/3055)).
 
-### 4.7 The refine: the data template's estimator
+### 4.7 The refine without a fine estimate: the data template's estimator
 
-The refine is one `CarrierAcquisition` estimator on the despread stream of a seed (`ca`): the data spectrum's template, `sinc²` over `symbol_rate`, against a block of the despread stream, and a detection when the statistic passes its threshold. That threshold is `CARRIER_ACQ_KAPPA`'s rule, which is fitted, not derived. The hand-over takes its estimate when it decides, and the seed's own Doppler when the total dwell reaches its cap (`get_handover_source()`). At the use case's configuration it tests once, at its total dwell target, so its per-total-dwell false-alarm rate is its `pfa`; `validate_async_dsss_receiver_refine` reads that rate on noise and the hand-over's error on the emitter.
+Where the fine estimate ([§4.11](#411-the-hand-over)) cannot be designed (M = 4 and 8, or no `K` fits), the refine is one `CarrierAcquisition` estimator on the despread stream of a seed (`ca`), and only there is it built: the data spectrum's template, `sinc²` over `symbol_rate`, against a block of the despread stream, and a detection when the statistic passes its threshold. That threshold is `CARRIER_ACQ_KAPPA`'s rule, which is fitted, not derived. The hand-over takes its estimate when it decides, and the seed's own Doppler when the total dwell reaches its cap (`get_handover_source()`). Not sequential, it tests once, at its total dwell target, so its per-total-dwell false-alarm rate is its `pfa`.
+
+**Why not beside the fine estimate** ([doppler#4006](https://github.com/doppler-dsp/doppler/issues/4006)). Until #4006 it ran beside the fine estimate at M = 2 and was handed over when the fine check failed. On the search's own hits the fine check does not fail where the receiver is designed to work: of 8,000 dwells at 4 dB it was right on all, and `CarrierAcquisition` was never handed over. Where it was, it was mostly wrong: 198 times in 800 at 0 dB, right on 14 ([read_both.py](async-dsss-receiver-measurements/estimators-c833269b0/read_both.py)). A refused seed is searched again; a wrong one is tracked and may never lock.
 
 ### 4.8 The carrier loop's bandwidth
 
@@ -1842,47 +1848,28 @@ rule rows at `2bb1a6c8f` for every flag but `car.locked`, whose length is
 
 ### 4.11 The hand-over
 
-The refine's estimate is the carrier the tracking chain starts from. Its total dwell is `CarrierAcquisition`'s, lengthened to the fine hand-over's where that is designed, and the fine estimate is the hand-over when its check passes.
+The fine estimate is the carrier the tracking chain starts from, handed over when its check passes. When it does not, or the refined Doppler is outside the seed domain, the seed is refused like a hit: the receiver returns to its search, or to idle when pooled, and counts it in `refused_hits`. `get_handover_source()` and the `.ho_src` probe say which was handed over: the fine estimate (`ASYNC_DSSS_RX_HO_FINE`); `CarrierAcquisition`'s (`ASYNC_DSSS_RX_HO_DATA`) or, where that gave up, the bare seed (`ASYNC_DSSS_RX_HO_SEED`), both only without a fine estimate ([§4.7](#47-the-refine-without-a-fine-estimate-the-data-templates-estimator)); the bare seed also with `refine` false.
 
-#### The hand-over: `CarrierAcquisition`'s dwell
+#### The dwell
 
-The refine estimates the carrier the tracking chain starts from. Its
-estimator is `CarrierAcquisition` (`carrier_acq_core.h`), the
+**With the fine estimate** the dwell is its design's, in refine blocks of `refine_n_fft / refine_samples_per_symbol` symbols (16, 5.33 ms at the 415.1-B-1 point), no less than the floor `refine_min_blocks` (`ASYNC_DSSS_RX_REFINE_MIN_BLOCKS`, 7; `set_refine_min_blocks()`) and capped by `refine_max_n_blocks`. The refine counts it in whole code periods, rounded up: 671 at 2.2 GHz and 939 at 2.8 (`_test_fine_start_sample`). The count and the dwell are in the state blob.
+
+**Without it** the refine runs `CarrierAcquisition` (`carrier_acq_core.h`), the
 frequency-domain matched filter: a Welch-averaged power spectrum of the
-refine chain's despread stream, correlated against the `sinc²` spectrum of
+despread stream, correlated against the `sinc²` spectrum of
 random rectangular BPSK, its argmax refined by a three-point parabola.
-`adr_new_carrier_acq()` builds it at every seed from the receiver's
-arguments; at the 415.1-B-1 point (`dp_s415_rx()`) they are:
+`adr_new_carrier_acq()` builds it from the receiver's arguments:
 
-- the stream at `refine_samples_per_symbol` (4) samples a symbol, 12 kSa/s;
-- blocks of `refine_n_fft` (64) samples, 16 symbols, 5.33 ms, a 187.5 Hz
-    resolution, zero-padded × `refine_zero_pad` (8), Hann window;
+- the stream at `refine_samples_per_symbol` (4) samples a symbol;
+- blocks of `refine_n_fft` (64) samples, zero-padded × `refine_zero_pad` (8), Hann window;
 - its detection sized at the design C/N0 less `refine_design_margin_db`
     (14 dB), at the receiver's `pfa` and `pd`;
 - `refine_sequential` false: it decides once, at its total dwell target, not on
-    a first crossing; `refine_max_n_blocks` (100,000) caps the total dwell.
+    a first crossing.
 
-**The total dwell, in refine blocks,** is the largest of three, capped by
-`refine_max_n_blocks`:
-
-- the detection sizing's, `det_n_noncoh` at the derated C/N0;
-- the floor `refine_min_blocks` (`ASYNC_DSSS_RX_REFINE_MIN_BLOCKS`, 7;
-    `set_refine_min_blocks()`), which holds the estimate the loop must pull
-    in from where the detection sizing alone would stop short (#1265);
-- the fine hand-over's total dwell, when the fine hand-over is designed
-    ("The hand-over: the M-th power of the refine's partial dumps", below).
-
-A sequential estimator that detects early decides when the fine buffer has
-the fine hand-over's total dwell of sums, not at its own crossing.
-
-**What it hands over.** At the decision the receiver takes the fine
-estimate when its check passes (`ASYNC_DSSS_RX_HO_FINE`), else
-`CarrierAcquisition`'s when it detected (`ASYNC_DSSS_RX_HO_DATA`), and
-reports which (`get_handover_source()`, the `.ho_src` probe). When neither
-did, or the refined Doppler is outside the seed domain, the seed is refused
-like a hit: the receiver returns to its search, or to idle when pooled, and
-counts it in `refused_hits`. The bare seed (`ASYNC_DSSS_RX_HO_SEED`) is
-handed over only with `refine` false, or where there is no fine hand-over.
+Its dwell is the larger of the detection sizing's, `det_n_noncoh` at the
+derated C/N0, and the same floor, which holds the estimate the loop must pull
+in from where the detection sizing alone would stop short (#1265).
 
 **Against the loop's requirement.** The hand-over must land inside the
 carrier loop's no-slip edge, 11.9 Hz at 2.2 GHz and 11.4 Hz at 2.8 GHz at
@@ -2016,14 +2003,13 @@ The receiver meets R_env (§1.8), so at the spec point the axis is off. At 2.2 G
     - A squared sum's noise is not Gaussian at `g` below 0 dB. A bin sums `N_s` of them, so it is.
 - **The sums are independent.** The dumps are disjoint, so their noise is independent and there is no overlap term.
     - The look-back window sums overlap, wherever the window borrows the previous period, so they are not the sums.
-- **At `CarrierAcquisition`'s 85.3 ms, `K = 5`, the floor.** `ρ` is 15.9 / 15.4 dB at the rows' median conditions (`P_w` 2.5 × 10⁻³ / 1.2 × 10⁻²). At the design bound it is 12.9 / 12.6 dB, where the union bound reads past 1 (1.3 / 2.4). **85.3 ms is too short at the floor.**
+- **At 85.3 ms, `CarrierAcquisition`'s dwell at that configuration, `K = 5`, the floor.** `ρ` is 15.9 / 15.4 dB at the rows' median conditions (`P_w` 2.5 × 10⁻³ / 1.2 × 10⁻²). At the design bound it is 12.9 / 12.6 dB, where the union bound reads past 1 (1.3 / 2.4). **85.3 ms is too short at the floor.**
 
 **The check.**
 
 - **The rule.** The fine peak is handed over if its peak-to-mean clears what noise alone passes at the receiver's `pfa`: `PolynomialPhaseEstimator`'s `noise_threshold_db()`, derived on [its design page, §6](ppe.md#6-what-noise-alone-reads). At `pfa` 10⁻³ that is 14.45 dB at 2.2 GHz and 14.55 dB at 2.8.
 - **What it delivers.** On squared noise, which is what the check sees, the estimator's certification shows the rate under 10⁻³ at both lengths ([its report, §2.9](https://github.com/doppler-dsp/doppler/blob/v0.92.0/src/doppler/estimation/tests/validation/ppe/results.md)). The receiver's own runs, 96,000 noise dwells a carrier, are a regression check on the same number ([§2.4](https://github.com/doppler-dsp/doppler/blob/v0.92.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md#24-false-detections-noise-alone); `make validate-async-receiver-noise`).
-- **A refusal falls back** to `CarrierAcquisition`'s estimate if it fired. If it did not either, the seed is refused and the receiver searches again, so a false seed costs a user on the air the refine's time and the wait for the search's next block boundary, and not the acquisition ([the header](https://github.com/doppler-dsp/doppler/blob/v0.92.0/native/inc/doppler/async_dsss_receiver/async_dsss_receiver_core.h)'s `seed()` states what is promised). A real signal the check misses is refused the same way unless `CarrierAcquisition` fired; `1 − P_ho` below is the design's bound on that at the design C/N0, and [§2.4 of the validation report](https://github.com/doppler-dsp/doppler/blob/v0.92.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md#24-false-detections-noise-alone) counts it.
-- **The spectral estimate leaves the decision.** Its value is kept as a probe beside the fine one, and the `d-6fc84cc80` rows count where the two disagree.
+- **A refusal refuses the seed**, and the receiver searches again, so a false seed costs a user on the air the refine's time and the wait for the search's next block boundary, and not the acquisition ([the header](https://github.com/doppler-dsp/doppler/blob/v0.92.0/native/inc/doppler/async_dsss_receiver/async_dsss_receiver_core.h)'s `seed()` states what is promised). A real signal the check misses is refused the same way; `1 − P_ho` below is the design's bound on that at the design C/N0, and [§2.4 of the validation report](https://github.com/doppler-dsp/doppler/blob/v0.92.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md#24-false-detections-noise-alone) counts it.
 - **A new source:** `ho_src` 3, the fine estimate.
 
 **The total dwell, derived.** It is the smallest whole number of refine blocks (5.33 ms each) with `P_w + P_miss ≤ 1 − P_ho`. Here `P_ho` is the agreed 0.99, and `P_miss` is the check's (non-central χ², Marcum Q). It is evaluated at the design C/N0, `e` 3,000 Hz and `ε` 0.25. The design point's columns are `_test_fine_design`'s printout; the median columns are this section's formulas at the same `N_s`.
@@ -2044,7 +2030,6 @@ At 10 dB the same total dwell gives `ρ` 26 to 29 dB and sd 0.05 to 0.07 Hz. At 
 | 0.999  | 48 (256 ms)        | 52 (277 ms) |
 
 - **The estimate's age.** At 11 Hz/s, `R·D/2` is 1.17 / 1.29 Hz. With the sd, the hand-over sits well inside the no-slip edge (11.4 Hz at 2.8 GHz, the narrower; §4.10) whenever the right peak is taken. So the edge's probability is `1 − P_w − P_miss`.
-- **`CarrierAcquisition`'s test runs over the same total dwell.** Its `dwell_target` is raised to the fine one, which only makes its detection more certain.
 - **If `ε`'s bound is the rows' 0.40, not 0.25,** the total dwell is longer, and the rate rule above may turn the axis on there. Its length at β 6.85 is not printed yet. No committed row reads `ε` (the `d-6fc84cc80` rows have no column for it), so this is open.
 - **A candidate cause of the 0.40, not established.** The refine `Dll` runs at bn 0.002, and a closed-loop reading of the `Dll` at the receiver's configuration (Gold-1023, 2 samples a chip, segments 4 and 10, the aid on and off; #3234) measures its loop about 19 times wider than that. A loop that wide has about 4.4 times the code jitter sd its bn predicts. That could be the rows' 0.40 chip against the grid's 0.25. The reading was at 3.069 Mcps; the one at 415.1-B-1's rates is owed, and a row with the refine `Dll`'s code error over the total dwell would decide; none is committed.
 
@@ -2065,7 +2050,7 @@ At 10 dB the same total dwell gives `ρ` 26 to 29 dB and sd 0.05 to 0.07 Hz. At 
 **What the receiver does.**
 
 - **The refine period.** After `dp_dll_steps()`, the dumps are summed in groups to `fine.k` sums a period, squared, and appended to the fine buffer. The buffer holds the total dwell and a period, and slides if the refine runs longer, so the estimate is always the latest total dwell's.
-- **At the refine's decision.** It waits out the fine hand-over's total dwell (`adr_refine_decided`): `dwell_target` is the larger of `CarrierAcquisition`'s detection total dwell and the fine one, and a sequential estimator that fires early waits for it too. Then `dp_ppe_estimate()` runs, the check is applied, and the result divided by M is handed over against the frozen carrier's reference (`ASYNC_DSSS_RX_HO_FINE`, 3). Refused, it falls back to `CarrierAcquisition`'s estimate if it fired; with neither, the seed is refused. A give-up at the block cap runs the same check, so the fine estimate can be handed over there too.
+- **At the refine's decision.** It counts code periods to the dwell (`adr_refine_decided`), then `dp_ppe_estimate()` runs once, the check is applied, and the result divided by M is handed over against the seed's reference (`ASYNC_DSSS_RX_HO_FINE`, 3). Refused, the seed is refused. No `CarrierAcquisition` and no `RateConverter` to its rate are built.
 - **Probes:** `rx.ref_fine.hz`, `.snr_db`, `.n`, once at the decision, whether or not the check passed.
 - **Configuration.** The design is derived at create from `cn0_dbhz`, `m`, the code's flips, `refine_segments`, `doppler_uncertainty`, `doppler_rate`, the search's half sample, the refine block, `pfa` and `refine_max_n_blocks`, plus one constant, `ASYNC_DSSS_RX_FINE_P_HO` (0.99, agreed). The caller passes no new argument, and no mutator reaches any of them. It is off where the design refuses (M other than 2).
 - **State.** The `PolynomialPhaseEstimator` child is stateless and outside the blob. The buffer and its count go in, after the hand-over ring: `ASYNC_DSSS_RECEIVER_STATE_VERSION` 23. The buffer's size, `fine_cap`, follows from create's C/N0, so a blob from a receiver built at another C/N0 is refused on size.
@@ -2075,7 +2060,7 @@ At 10 dB the same total dwell gives `ρ` 26 to 29 dB and sd 0.05 to 0.07 Hz. At 
     - `_test_fine_design`: the six total dwells of the cost table, `K` 5, the rate hypotheses, M 4 and an uncovered `e` refused, and a Monte Carlo through `PolynomialPhaseEstimator` itself (400 draws, 3 failed against a designed 8.1 × 10⁻³). Sabotage: a β of 4.55 gives 32 / 35 and fails the Monte Carlo at that total dwell.
     - `_test_fine_hands_over`: Gold-1023, 50 dB-Hz, the carrier 500 Hz off and seeded 1,200 Hz off, past a whole-period sum's 781 Hz: hands over at 499.41 Hz with `ho_src` 3; noise alone refuses the check (9.9 dB) and the seed with it, and at M = 4, with no fine hand-over, still tracks the seed. Sabotage: `K` forced to 1 lands one ambiguity interval off, at 2,063.41 Hz.
     - The hand-over's domain test hands the fine estimate over past fs/2 and is refused.
-- **Unchanged:** `CarrierAcquisition`, `PolynomialPhaseEstimator`, the search.
+- **Unchanged:** `PolynomialPhaseEstimator`, the search.
 
 ### 4.12 The error-rate window
 
@@ -2905,7 +2890,8 @@ scratch sized at the last chain build, grow-only, never in the hot path
 (#1192).
 
 **A seed makes no object.** `create()` makes both chains, the refine's
-(`Dll`, `RateConverter`, `CarrierAcquisition`) and the live one's (`Dll`,
+(`Dll`, and without a fine estimate `RateConverter` and
+`CarrierAcquisition`) and the live one's (`Dll`,
 `RateConverter`, `MpskReceiver`), and runs each converter once so that its
 buffers have their size
 ([#2504](https://github.com/doppler-dsp/doppler/issues/2504)). A seed, the

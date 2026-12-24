@@ -123,13 +123,13 @@ FINE_MISS = 0.01
 #: What the fine check is designed to pass of noise: the 415.1-B-1 receiver's
 #: pfa (ccsds_415.c). The harness holds the run to the receiver's own.
 FINE_PFA = 1e-3
-#: Both of the refine's estimators on the same seeds (#4006), and the
+#: The fine estimate on the search's own hits (#4006), and the
 #: machine, commit and dwells a cell of the run.
-BOTH = DATA / "refine_both.txt"
-BOTH_PROVENANCE = DATA / "refine_both_provenance.txt"
-BOTH_DWELLS = 2_000
+HITS = DATA / "refine_hits.txt"
+HITS_PROVENANCE = DATA / "refine_hits_provenance.txt"
+HITS_DWELLS = 2_000
 #: The cells that inform and do not decide: weaker, or seeds given by hand.
-BOTH_CHAR_DWELLS = 200
+HITS_CHAR_DWELLS = 200
 NOISE_PROVENANCE = DATA / "noise_search_provenance.txt"
 #: Section 2.8's run, one per carrier: 16 static draws of 3 s at 10 dB, the
 #: symbol errors in each 25-symbol window from the hand-over.
@@ -279,8 +279,8 @@ def section_noise(ns: Rows, nr: Rows, sr: Rows) -> None:
     R.md()
     R.md(
         "The search declares on noise now and then. Each false detection is "
-        "a seed: the refine works on it for one dwell and, when neither of "
-        "its estimators confirms a signal, refuses it, and the receiver "
+        "a seed: the refine works on it for one dwell and, when its "
+        "fine check does not pass, refuses it, and the receiver "
         "searches again (#3791). Two runs on noise alone, at the design "
         "C/N0's reference. The first is the receiver's own search, so it "
         "says how often a false detection comes "
@@ -338,9 +338,7 @@ def section_noise(ns: Rows, nr: Rows, sr: Rows) -> None:
             "carrier",
             "false seeds",
             "refused",
-            "handed over by the data template",
             "handed over by the fine check",
-            "on the seed alone",
             "mean dwell",
         ],
         [
@@ -348,9 +346,7 @@ def section_noise(ns: Rows, nr: Rows, sr: Rows) -> None:
                 f"{float(r['fc_ghz']):.1f} GHz",
                 f"{int(r['dwells']):,}",
                 f"{int(r['refused']):,}",
-                rate(float(r["data"]), float(r["dwells"])),
                 rate(float(r["fine"]), float(r["dwells"])),
-                f"{int(r['seed'])}",
                 f"{float(r['mean_s']):.3f} s",
             ]
             for r in nr
@@ -372,7 +368,6 @@ def section_noise(ns: Rows, nr: Rows, sr: Rows) -> None:
             "ramp",
             "real seeds",
             "handed over by the fine check",
-            "by the data template",
             "refused",
         ],
         [
@@ -383,7 +378,6 @@ def section_noise(ns: Rows, nr: Rows, sr: Rows) -> None:
                 else f"±{float(r['rate_hz_s']):.0f} Hz/s",
                 f"{int(r['dwells']):,}",
                 f"{int(r['fine']):,}",
-                f"{int(r['data']):,}",
                 rate(float(r["refused"]), float(r["dwells"])),
             ]
             for r in sr
@@ -394,11 +388,11 @@ def section_noise(ns: Rows, nr: Rows, sr: Rows) -> None:
     sn = sum(int(r["dwells"]) for r in sr)
     R.md(
         "**What this settles.** A false detection costs the receiver the "
-        "refine's dwell and the wait for the next block boundary, unless one "
-        "of the two checks passes on noise. One that passes is tracked until "
-        "the release rule lets it go. Each check is designed to pass noise "
+        "refine's dwell and the wait for the next block boundary, unless the "
+        "fine check passes on noise. One that passes is tracked until "
+        "the release rule lets it go. The check is designed to pass noise "
         "on 0.100% of false seeds. "
-        "That neither rate is shown to exceed it is asserted in section 4. "
+        "That its rate is not shown to exceed it is asserted in section 4. "
         "This run cannot show more than that: the bound it reached is the "
         "upper end of each interval above. That the fine check's threshold "
         "holds noise under 0.100% is shown on the estimator alone, over "
@@ -600,23 +594,27 @@ def section_pullin(pw: dict[str, dict[str, list[list[int]]]]) -> None:
     R.md()
 
 
-def _both_sum(rows: Rows, *keys: str) -> list[int]:
+def _hits_sum(rows: Rows, *keys: str) -> list[int]:
     return [sum(int(r[k]) for r in rows) for k in keys]
 
 
-def section_both(rows: Rows) -> None:
-    """Section 2.10: the refine's two estimators on the same seeds."""
-    R.md("### 2.10 The refine's two estimators (`data/refine_both.txt`)")
+def section_hits(rows: Rows) -> None:
+    """Section 2.10: the fine estimate on the search's own hits."""
+    R.md("### 2.10 The refine's estimate (`data/refine_hits.txt`)")
     R.md()
     R.md(
-        "The refine measures the carrier twice: the fine estimate, handed "
-        "over when its check passes, and `CarrierAcquisition`'s, handed over "
-        "when that check refuses. `validate_async_dsss_receiver_refine "
-        "--both` reads both verdicts of one dwell against the channel's own "
-        "offset (#4006). Right is within `ASYNC_DSSS_RX_CARRIER_PULLIN_HZ`, "
-        "the error inside which the carrier loop locks in its normal time; "
-        "a larger one takes longer and is not lost for it. Run on "
-        + BOTH_PROVENANCE.read_text(encoding="utf-8").strip()
+        "The refine measures the carrier once a seed, with the fine "
+        "estimate, and hands it over when its check passes; else the seed "
+        "is refused. `validate_async_dsss_receiver_refine --hits` compares "
+        "what was handed over with the channel's own offset (#4006). Right "
+        "is within `ASYNC_DSSS_RX_CARRIER_PULLIN_HZ`, the error inside "
+        "which the carrier loop locks in its normal time; a larger one "
+        "takes longer and is not lost for it. Until #4006 a refused seed "
+        "could still be handed over with `CarrierAcquisition`'s estimate; "
+        "[the run that compared the two](../../../../../../docs/design/"
+        "async-dsss-receiver-measurements/estimators-c833269b0/"
+        "refine_both.txt) is why it no longer is. Run on "
+        + HITS_PROVENANCE.read_text(encoding="utf-8").strip()
         + "."
     )
     R.md()
@@ -627,8 +625,8 @@ def section_both(rows: Rows) -> None:
         "last column, and not followed through the refine, so this run does "
         "not say what becomes of it. 4 dB is the requirement, 3 dB its "
         "margin. The "
-        "interval is Wilson's, 95%, on the dwells where the fine estimate "
-        "was not right."
+        "interval is Wilson's, 95%, on the dwells where the estimate "
+        "was wrong or refused."
     )
     R.md()
     R.table(
@@ -637,10 +635,9 @@ def section_both(rows: Rows) -> None:
             "Es/N0",
             "ramp",
             "dwells",
-            "fine not right",
-            "at most",
-            "`CarrierAcquisition` handed over",
-            "its estimate past the bound",
+            "wrong",
+            "refused",
+            "either, at most",
             "worst seed error",
             "false hits passed over",
         ],
@@ -650,10 +647,9 @@ def section_both(rows: Rows) -> None:
                 f"{float(r['esn0_db']):.0f} dB",
                 f"{float(r['rate_hz_s']):.0f} Hz/s",
                 f"{int(r['dwells']):,}",
-                f"{int(r['dwells']) - int(r['fine_right'])}",
-                f"{1 - float(r['fine_right_lo']):.2%}",
-                f"{int(r['ca_alone'])}",
-                f"{int(r['ca_wrong']):,}",
+                f"{int(r['wrong'])}",
+                f"{int(r['refused'])}",
+                f"{1 - float(r['right_lo']):.2%}",
                 f"{float(r['worst_seed_err_hz']):,.0f} Hz",
                 f"{int(r['passed_over'])}",
             ]
@@ -663,15 +659,13 @@ def section_both(rows: Rows) -> None:
     )
     R.md()
     R.md(
-        f"**Characterization, {BOTH_CHAR_DWELLS} dwells a cell, both "
+        f"**Characterization, {HITS_CHAR_DWELLS} dwells a cell, both "
         "carriers and both ramps added.** Weaker signals, and seeds given by "
         "hand with an error drawn evenly: `row` within one search row, "
         "`bound` across +/-3,000 Hz, `past` from there to one alias of the "
         "fine estimate. These inform; they decide nothing."
     )
     R.md()
-    keys = ("dwells", "fine_right", "fine_wrong", "ca_alone")
-    more = ("refused_ca_right", "ca_wrong")
     out = []
     for rng in ("search", "row", "bound", "past"):
         for es in (4, 3, 2, 1, 0):
@@ -682,21 +676,10 @@ def section_both(rows: Rows) -> None:
                 for r in rows
                 if r["range"] == rng and float(r["esn0_db"]) == es
             ]
-            out.append(
-                [f"`{rng}`", f"{es} dB"]
-                + [f"{v:,}" for v in _both_sum(sel, *keys, *more)]
-            )
+            sums = _hits_sum(sel, "dwells", "right", "wrong", "refused")
+            out.append([f"`{rng}`", f"{es} dB"] + [f"{v:,}" for v in sums])
     R.table(
-        [
-            "seeds",
-            "Es/N0",
-            "dwells",
-            "fine right",
-            "fine passed, wrong",
-            "`CarrierAcquisition` handed over",
-            "of those, right",
-            "its estimate past the bound",
-        ],
+        ["seeds", "Es/N0", "dwells", "right", "wrong", "refused"],
         out,
     )
     R.md()
@@ -1609,7 +1592,7 @@ def limits(
     noise: Rows,
     signal: Rows,
     rates: Rows,
-    both: Rows,
+    hits: Rows,
 ) -> None:
     R.md("## 4. Limits — claims a caller may rely on")
     R.md()
@@ -1639,20 +1622,20 @@ def limits(
         and len(refused) > 0
         and all(int(r["ho_src"]) != 1 for r in noise),
         f"[2.8 GHz, noise alone] of {n} false seeds none is tracked on the "
-        f"seed alone: an estimator hands it over or the receiver refuses it",
+        f"seed alone: the fine estimate hands it over or it is refused",
     )
     # The committed run's deciding cells. Its row range at 0 dB fails this:
     # the check can be missed.
-    top = [r for r in both if r["range"] == "search" and r["esn0_db"] == 4]
-    miss = max((1 - float(r["fine_right_lo"]) for r in top), default=1.0)
+    top = [r for r in hits if r["range"] == "search" and r["esn0_db"] == 4]
+    miss = max((1 - float(r["right_lo"]) for r in top), default=1.0)
     R.limit(
         len(top) == 4
-        and all(int(r["dwells"]) >= BOTH_DWELLS for r in top)
+        and all(int(r["dwells"]) >= HITS_DWELLS for r in top)
         and miss <= FINE_MISS,
         f"[4 dB, both carriers, static and on the ramp] of "
-        f"{_both_sum(top, 'dwells')[0]:,} hits the receiver's own search "
+        f"{_hits_sum(top, 'dwells')[0]:,} hits the receiver's own search "
         f"made, the fine estimate is right on "
-        f"{_both_sum(top, 'fine_right')[0]:,}: in no cell more than "
+        f"{_hits_sum(top, 'right')[0]:,}: in no cell more than "
         f"{miss:.2%} missed (95%; section 2.10)",
     )
     # A regression check, named for what it is: the committed run is not
@@ -1813,10 +1796,10 @@ def build(write: bool = True) -> Report:
     section_loss(lsw)
     section_pullin(_pullin_windows())
     section_speed()
-    both = _noise_data(BOTH, "both", "both")
-    section_both(both)
+    hits = _noise_data(HITS, "hits", "hits")
+    section_hits(hits)
     review(sw, bsw)
-    limits(d, bsw["ber"], noise, signal, nr, both)
+    limits(d, bsw["ber"], noise, signal, nr, hits)
     R.executive("AsyncDsssReceiver", _takeaways(sw, bsw))
     R.summary(
         "\n- Raw run: `data/dropout.csv`, `data/ramp.csv`, "
@@ -1878,14 +1861,14 @@ def _sweep_noise() -> None:
     NOISE_PROVENANCE.write_text(run_stamp(ROOT) + "\n", encoding="utf-8")
 
 
-def _sweep_both(dwells: int) -> None:
+def _sweep_hits(dwells: int) -> None:
     # The deciding cells, the search's own hits at the floor and 1 dB under
     # it, take `dwells`; every other cell is characterization. A process an
     # Es/N0, carrier and range, the longest first, as many side by side as
     # there are cores; the rows are one block.
     jobs = [
         [
-            "--both",
+            "--hits",
             "--emit",
             "--dwells",
             str(n),
@@ -1898,8 +1881,8 @@ def _sweep_both(dwells: int) -> None:
         ]
         for n, ess, rngs in (
             (dwells, "43", ("search",)),
-            (BOTH_CHAR_DWELLS, "210", ("search",)),
-            (BOTH_CHAR_DWELLS, "43210", ("row", "bound", "past")),
+            (HITS_CHAR_DWELLS, "210", ("search",)),
+            (HITS_CHAR_DWELLS, "43210", ("row", "bound", "past")),
         )
         for rng in rngs
         for es in ess
@@ -1907,7 +1890,7 @@ def _sweep_both(dwells: int) -> None:
     ]
     with ThreadPoolExecutor(min(len(jobs), os.cpu_count() or 1)) as pool:
         out = list(pool.map(lambda a: _run(a, REFINE_HARNESS), jobs))
-    BOTH.write_text(
+    HITS.write_text(
         out[0]
         + "".join(
             line
@@ -1916,7 +1899,7 @@ def _sweep_both(dwells: int) -> None:
         ),
         encoding="utf-8",
     )
-    BOTH_PROVENANCE.write_text(
+    HITS_PROVENANCE.write_text(
         f"{run_stamp(ROOT)}, {dwells} dwells a deciding cell\n",
         encoding="utf-8",
     )
@@ -1999,10 +1982,10 @@ if __name__ == "__main__":
     if "--sweep-noise" in sys.argv:
         sys.argv.remove("--sweep-noise")
         _sweep_noise()
-    if "--sweep-both" in sys.argv:
-        i = sys.argv.index("--sweep-both")
+    if "--sweep-hits" in sys.argv:
+        i = sys.argv.index("--sweep-hits")
         given = sys.argv[i + 1 : i + 2]
-        _sweep_both(int(given[0]) if given else BOTH_DWELLS)
+        _sweep_hits(int(given[0]) if given else HITS_DWELLS)
         del sys.argv[i : i + 2]
     if "--sweep-ber" in sys.argv:
         sys.argv.remove("--sweep-ber")

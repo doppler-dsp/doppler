@@ -350,16 +350,13 @@ _test_acquire_and_decode (void)
   return 0;
 }
 
-/* The refine stage's own give-up cap: CarrierAcquisition cannot possibly
- * reach a detection off a SINGLE block (`refine_max_n_blocks=1`, `sequential
- * =true` so this is genuinely the CFAR test's own give-up bound, not
- * dwell_target's separate fixed-wait count) regardless of how strong the
- * underlying signal is -- so this is a direct, deterministic test of the
- * object's give-up path itself (task #99's design doc: "never stalls the
- * receiver forever waiting on a refinement that won't arrive"), verified
- * empirically (a Python probe across max_n_blocks in {1,2,3} confirmed
- * exactly 1 forces give-up on this fixture; >=2 lets a real signal reach
- * ready instead). */
+/* The refine at a one-block cap (`refine_max_n_blocks` 1), with each
+ * estimator, never stalls the receiver. M = 4, where CarrierAcquisition runs:
+ * sequential, it cannot reach a detection off a single block however strong
+ * the signal, so it gives up there (required) and the bare seed is handed
+ * over. M = 2, the fine estimate: at 70 dB-Hz its designed dwell fits under
+ * the cap, there is no CarrierAcquisition to give up, and the hand-over is
+ * the fine one. */
 static int
 _test_give_up_cap (void)
 {
@@ -380,49 +377,47 @@ _test_give_up_cap (void)
   dp_dsss_capture (CODE7, sf, spc, fs, tsym, 0.0, cn0, n_sym, pre_silence, 9,
                    &x, &n, &data);
 
-  dp_async_dsss_receiver_state_t *rx = dp_async_dsss_receiver_create (
-      CODE7, sf, 1.0e6, sym_rate, 1.0e6 * (double)spc, 2, cn0, 1e-2, 0.9,
-      500.0, 4, 8, 0, 0.5, 4, 14.0, 16, 4, true,
-      1 /* refine_max_n_blocks: forces give-up */,
-      0.0 /* carrier_freq_hz: aiding off */, 0.0, false, 0.0, 0.0, true);
-  DP_CHECK (rx != NULL);
-  if (!rx)
+  for (int m = 2; m <= 4; m += 2)
     {
-      free (x);
-      free (data);
-      return 1;
+      dp_async_dsss_receiver_state_t *rx = dp_async_dsss_receiver_create (
+          CODE7, sf, 1.0e6, sym_rate, 1.0e6 * (double)spc, m, cn0, 1e-2, 0.9,
+          500.0, 4, 8, 0, 0.5, 4, 14.0, 16, 4, true,
+          1 /* refine_max_n_blocks */, 0.0 /* carrier_freq_hz: aiding off */,
+          0.0, false, 0.0, 0.0, true);
+      DP_REQUIRE (rx != NULL && rx->fine_on == (m == 2));
+      float _Complex *syms;
+      size_t          n_syms = _stream (rx, x, n, te, &syms);
+      DP_CHECK (dp_async_dsss_receiver_get_refining (rx) == 0);
+      DP_CHECK (dp_async_dsss_receiver_get_tracking (rx) == 1);
+      /* The seed's Doppler is the coarse search's 0 (required), and the
+         capture injects none, so the truth is 0 Hz: predicted |fine_hz|
+         inside three of the design's own sd_hz at this C/N0. */
+      DP_REQUIRE_MSG (rx->seed_doppler_hz_est == 0.0, "the seed is at 0 Hz");
+      printf ("  one-block cap, M %d: ho_src %d, fine %g Hz (truth 0, design "
+              "sd %g Hz)\n",
+              m, dp_async_dsss_receiver_get_handover_source (rx), rx->fine_hz,
+              rx->fine.sd_hz);
+      if (m == 2)
+        {
+          DP_CHECK (rx->ca == NULL && rx->refine_rc == NULL);
+          DP_CHECK (dp_async_dsss_receiver_get_handover_source (rx)
+                    == ASYNC_DSSS_RX_HO_FINE);
+          DP_CHECK (fabs (rx->fine_hz - 0.0) <= 3.0 * rx->fine.sd_hz);
+        }
+      else
+        {
+          DP_REQUIRE_MSG (!rx->ca->ready && rx->ca->n_blocks >= 1,
+                          "CarrierAcquisition gave up at its one-block cap");
+          DP_CHECK (dp_async_dsss_receiver_get_handover_source (rx)
+                    == ASYNC_DSSS_RX_HO_SEED);
+          DP_CHECK (dp_async_dsss_receiver_get_doppler_hz (rx) == 0.0);
+        }
+      DP_CHECK (n_syms > 20);
+      free (syms);
+      dp_async_dsss_receiver_destroy (rx);
     }
-
-  float _Complex *syms; /* _stream() allocates it; see its three siblings */
-  size_t          n_syms = _stream (rx, x, n, te, &syms);
-
-  DP_CHECK (dp_async_dsss_receiver_get_refining (rx) == 0);
-  DP_CHECK (dp_async_dsss_receiver_get_tracking (rx) == 1);
-  /* Give-up: CarrierAcquisition is not ready at its one-block cap, so it
-   * hands over nothing of its own; required, so the row is the give-up
-   * path and not an estimator that fired. The fine hand-over still decides
-   * on the same block (at 70 dB-Hz its designed dwell fits under the cap).
-   * fine_hz is measured from the seed's Doppler, which is the coarse
-   * search's 0 (required), and the capture injects none, so the truth is
-   * 0 Hz: predicted ho_src _FINE, and |fine_hz| inside three of the
-   * design's own sd_hz at this C/N0. */
-  DP_REQUIRE_MSG (!rx->ca->ready && rx->ca->n_blocks >= 1,
-                  "CarrierAcquisition gave up at its one-block cap");
-  DP_REQUIRE_MSG (rx->seed_doppler_hz_est == 0.0, "the seed is at 0 Hz");
-  printf ("  give-up: ho_src %d, fine %g Hz (truth 0, design sd %g Hz)\n",
-          dp_async_dsss_receiver_get_handover_source (rx), rx->fine_hz,
-          rx->fine.sd_hz);
-  DP_CHECK (dp_async_dsss_receiver_get_handover_source (rx)
-            == ASYNC_DSSS_RX_HO_FINE);
-  DP_CHECK (fabs (rx->fine_hz - 0.0) <= 3.0 * rx->fine.sd_hz);
-  /* Still tracking/decoding despite the unrefined seed -- the give-up
-   * path must not otherwise break the object. */
-  DP_CHECK (n_syms > 20);
-
-  free (syms);
   free (x);
   free (data);
-  dp_async_dsss_receiver_destroy (rx);
   return 0;
 }
 
@@ -1520,12 +1515,12 @@ _test_telemetry_follows_the_loops (void)
 /* A probe observes; it decides nothing (async-dsss-receiver-measurements.md
  * §4.11 (as planned) B). One stream into two receivers, one with every set
  * attached, the other detached, each run from searching (no seed), so the
- * search's sets emit (required: rx.acq.stat), then the refine's (rx.ref.*),
- * then the tracking loops' (the code loop's steer set, the timing loop's
- * filter terms, the symbol metric's EMAs): the symbols they emit and the
- * state they end in are the same bytes. Sabotage: an emit
- * site that writes the loop it reads (the steer set's emit storing its kp * e
- * into last_error, say) -> the symbols or the blob differ. */
+ * search's sets emit (required: rx.acq.stat), then the refine's
+ * (rx.ref_fine.*), then the tracking loops' (the code loop's steer set, the
+ * timing loop's filter terms, the symbol metric's EMAs): the symbols they emit
+ * and the state they end in are the same bytes. Sabotage: an emit site that
+ * writes the loop it reads (the steer set's emit storing its kp * e into
+ * last_error, say) -> the symbols or the blob differ. */
 static int
 _test_telemetry_moves_no_output (void)
 {
@@ -1555,7 +1550,7 @@ _test_telemetry_moves_no_output (void)
               && dp_async_dsss_receiver_get_tracking (b) == 1);
   DP_CHECK (a->dll->tlm.steer_ctx == t && b->dll->tlm.steer_ctx == NULL);
   DP_CHECK (_tlm_emitted (t, "rx.acq.stat") > 0);
-  DP_CHECK (_tlm_emitted (t, "rx.ref.stat") > 0);
+  DP_CHECK (_tlm_emitted (t, "rx.ref_fine.hz") == 1);
   DP_CHECK (_tlm_emitted (t, "rx.code.steer.e") > 0);
   DP_CHECK_MSG (na == nb && na > 20 && memcmp (sa, sb, na * sizeof *sa) == 0,
                 "the symbols are the same bytes, probes or none");
@@ -2488,11 +2483,11 @@ _test_fine_long_designs (void)
  * unambiguous 1/(4T) (781 Hz), inside K's range (K 5 here, 3,910 Hz). The
  * hand-over is the fine estimate's (ho_src 3) and, on this one draw, within
  * three of the fine design's own sd of the truth (fine.sd_hz: 7.26 Hz here,
- * 0.58 Hz for the sequential fixture's longer dwell; 3 sd is 99.7% of a
+ * 0.58 Hz for the long-dwell fixture; 3 sd is 99.7% of a
  * Gaussian estimate, a coverage choice, and one draw cannot tell an sd of 5
  * from 15: the refine path's sizing has its own deterministic pin,
  * _test_refine_keeps_every_dump). The control: noise alone, seeded the same,
- * passes neither estimator's check, so the seed is refused (doppler#3791):
+ * does not pass the estimate's check, so the seed is refused (doppler#3791):
  * searching, one refused hit, no source and no Doppler left to read. At
  * M = 4 there is no fine hand-over, and the same noise still hands the bare
  * seed to tracking. Sabotage: the refusal dropped -> the noise tracks, red;
@@ -2516,24 +2511,22 @@ typedef struct
 /* Returns 1 when the refine ended in tracking, -1 when it ended in a refused
    seed (searching, counted once), 0 for anything else. */
 static int
-_fine_run (int signal, int sequential, int m, double *ho_hz, int *src,
-           size_t *fired_at, double *t_track, size_t *fine_blocks,
+_fine_run (int signal, int long_dwell, int m, double *ho_hz, int *src,
            fine_trace_t *tr)
 {
   const size_t sf = 1023, spc = 3;
   const double chip = 3.2e6, fs = chip * (double)spc, sym = 3000.0;
   const double cn0 = 50.0, truth = 500.0, seed_hz = 1700.0;
-  /* Sequential: the receiver is built for a weaker signal than it is fed
-     (a long fine dwell), so the estimator fires well inside that dwell;
-     the stream is long enough to hold it. */
-  const double design = sequential ? 41.0 : cn0;
+  /* Long: the receiver is built for a weaker signal than it is fed, so the
+     fine dwell is long, and the stream is long enough to hold it. */
+  const double design = long_dwell ? 41.0 : cn0;
   uint8_t      code[1023];
   dp_dsss_gold_1023 (code);
   float _Complex *x;
   size_t          n;
   double         *data;
   dp_dsss_capture (code, sf, spc, fs, fs / sym, truth, cn0,
-                   sequential ? 9000 : 2400, 0, 77u, &x, &n, &data);
+                   long_dwell ? 9000 : 2400, 0, 77u, &x, &n, &data);
   if (!signal)
     {
       memset (x, 0, n * sizeof *x);
@@ -2541,7 +2534,7 @@ _fine_run (int signal, int sequential, int m, double *ho_hz, int *src,
     }
   dp_async_dsss_receiver_state_t *rx = dp_async_dsss_receiver_create (
       code, sf, chip, sym, fs, m, design, 1e-3, 0.9, 1500.0, 4, 8, 0, 0.5, 4,
-      14.0, 64, 8, sequential != 0, 100000, 0.0, 0.0, false, 0.0, 0.0, true);
+      14.0, 64, 8, false, 100000, 0.0, 0.0, false, 0.0, 0.0, true);
   /* K is the geometry's: here refine_segments is 10 and K 5. The fine
      hand-over is derived at M = 2 alone. */
   DP_REQUIRE (rx != NULL
@@ -2553,12 +2546,10 @@ _fine_run (int signal, int sequential, int m, double *ho_hz, int *src,
   DP_REQUIRE (dp_async_dsss_receiver_seed (rx, tr ? (double)sf - 0.3 : 0.0,
                                            seed_hz, design)
               == DP_OK);
-  float _Complex *out = malloc (n * sizeof *out);
-  const size_t    te  = sf * spc;
-  size_t          pos = 0;
-  *fired_at           = 0;
-  *fine_blocks        = rx->fine.blocks;
-  double ahead        = NAN;
+  float _Complex *out   = malloc (n * sizeof *out);
+  const size_t    te    = sf * spc;
+  size_t          pos   = 0;
+  double          ahead = NAN;
   if (tr)
     {
       tr->sd_hz   = rx->fine.sd_hz;
@@ -2581,19 +2572,14 @@ _fine_run (int signal, int sequential, int m, double *ho_hz, int *src,
           tr->lag_min = lag < tr->lag_min ? lag : tr->lag_min;
           tr->lag_max = lag > tr->lag_max ? lag : tr->lag_max;
         }
-      /* The block CarrierAcquisition fired on, read while refining (the
-         hand-over rebuilds the chain). */
-      if (!*fired_at && rx->state == ASYNC_DSSS_RX_REFINING && rx->ca->ready)
-        *fired_at = rx->ca->n_blocks;
     }
-  *t_track = rx->state == ASYNC_DSSS_RX_TRACKING ? (double)pos / fs : NAN;
-  *src     = dp_async_dsss_receiver_get_handover_source (rx);
-  *ho_hz   = rx->doppler_hz_est;
+  *src   = dp_async_dsss_receiver_get_handover_source (rx);
+  *ho_hz = rx->doppler_hz_est;
   printf ("  fine hand-over, %s: ho_src %d, handed over at %.2f Hz (truth "
-          "%.0f), fine %.2f Hz at snr_db %.1f over %zu sums, %zu blocks\n",
+          "%.0f), fine %.2f Hz at snr_db %.1f over %zu sums, %llu periods\n",
           signal ? "signal" : "noise", *src, *ho_hz, truth,
           rx->fine_hz + seed_hz, rx->fine_snr_db, rx->fine_n,
-          rx->ca->n_blocks);
+          (unsigned long long)rx->refine_periods);
   const int end
       = rx->state == ASYNC_DSSS_RX_TRACKING                             ? 1
         : rx->state == ASYNC_DSSS_RX_SEARCHING && rx->refused_hits == 1 ? -1
@@ -2942,49 +2928,16 @@ _test_fine_seed_bound (void)
 static int
 _test_fine_hands_over (void)
 {
-  double       hz, tt;
+  double       hz;
   int          src;
-  size_t       fired, fb;
   fine_trace_t tr;
-  DP_CHECK (_fine_run (1, 0, 2, &hz, &src, &fired, &tt, &fb, &tr) == 1);
+  DP_CHECK (_fine_run (1, 0, 2, &hz, &src, &tr) == 1);
   DP_CHECK (src == ASYNC_DSSS_RX_HO_FINE);
   DP_CHECK (fabs (hz - 500.0) < 3.0 * tr.sd_hz);
-  DP_CHECK (_fine_run (0, 0, 2, &hz, &src, &fired, &tt, &fb, NULL) == -1);
+  DP_CHECK (_fine_run (0, 0, 2, &hz, &src, NULL) == -1);
   DP_CHECK (src == ASYNC_DSSS_RX_HO_NONE && hz == 0.0);
-  DP_CHECK (_fine_run (0, 0, 4, &hz, &src, &fired, &tt, &fb, NULL) == 1);
+  DP_CHECK (_fine_run (0, 0, 4, &hz, &src, NULL) == 1);
   DP_CHECK (src == ASYNC_DSSS_RX_HO_SEED);
-  return 0;
-}
-
-/* A sequential refine whose CarrierAcquisition fires before the fine dwell
- * still leaves refining, on the fine estimate, once the dwell is in. The
- * estimator stops counting blocks once it is ready
- * (dp_carrier_acq_steps() returns early), so a decision that waited on its
- * block count for the fine dwell never came: the receiver sat in refining
- * for good, with no release clock there. The fixture is _fine_run's at 50
- * dB-Hz, sequential: the estimator fires well inside the fine dwell
- * (required, so the case is the one named), and the receiver must track
- * on the fine estimate. The receiver is built at 41 dB-Hz and fed 50, so
- * the fine dwell is long and the estimator fires early. Red before the fix
- * (doppler review C1): still refining at the stream's end. */
-static int
-_test_sequential_refine_waits_out_the_fine_dwell (void)
-{
-  double       hz, tt;
-  int          src;
-  size_t       fired, fb;
-  fine_trace_t tr;
-  const int    tracking
-      = _fine_run (1, 1, 2, &hz, &src, &fired, &tt, &fb, &tr) == 1;
-  printf ("  sequential refine: the estimator fired at block %zu of the "
-          "fine dwell's %zu; tracking %d at %.3f s, ho_src %d at %.2f Hz\n",
-          fired, fb, tracking, tt, src, hz);
-  DP_REQUIRE_MSG (fired > 0 && fired < fb,
-                  "the sequential estimator fired inside the fine dwell");
-  DP_CHECK_MSG (tracking, "a sequential refine that fired early still "
-                          "leaves refining");
-  DP_CHECK (src == ASYNC_DSSS_RX_HO_FINE);
-  DP_CHECK (fabs (hz - 500.0) < 3.0 * tr.sd_hz);
   return 0;
 }
 
@@ -2994,7 +2947,7 @@ _test_sequential_refine_waits_out_the_fine_dwell (void)
  * two periods' dumps, or dp_dll_steps() drops the second period's
  * silently (#3282) and the fine buffer, which assumes contiguous sums, gets
  * a phase step (a 6 Hz hand-over error at 10 of the design's sd, before
- * the fix). The traced sequential fixture is made to cross that edge
+ * the fix). The traced long-dwell fixture is made to cross that edge
  * (_fine_run): the premise, a DP_REQUIRE, is that its epoch
  * boundary crossed a call's edge while the fine buffer filled. The claim:
  * after c whole periods the buffer holds fine.k c sums until that call, and
@@ -3004,11 +2957,10 @@ _test_sequential_refine_waits_out_the_fine_dwell (void)
 static int
 _test_refine_keeps_every_dump (void)
 {
-  double       hz, tt;
+  double       hz;
   int          src;
-  size_t       fired, fb;
   fine_trace_t tr;
-  (void)_fine_run (1, 1, 2, &hz, &src, &fired, &tt, &fb, &tr);
+  (void)_fine_run (1, 1, 2, &hz, &src, &tr);
   printf ("  refine dumps: the epoch crossed a call edge %d; fine_n less "
           "fine.k a period %ld to %ld\n",
           tr.crossed, tr.lag_min, tr.lag_max);
@@ -3020,93 +2972,348 @@ _test_refine_keeps_every_dump (void)
   return 0;
 }
 
-/* The sequential path's hand-over on a ramp, against the truth at the
- * live chain's first sample (doppler review Q3). An estimator that fires
- * early leaves its block count short of the fine dwell, so the start
- * estimated from that count lies far behind the refine's newest sample,
- * and the start is moved up to the oldest sample the refine's ring holds
- * (adr_period_start_at of D - refine_hist_cap), a few hundred samples
- * before the newest. The code phase is the seed's carried over exactly
- * that many samples, and the fine estimate is the tone at the buffer's
- * end, those samples later. At the 415.1-B-1 point, 2.8 GHz, a 50 dB-Hz
- * emitter on +R_env seeded at its truth, a receiver built at 41 dB-Hz
- * (the long fine dwell) and sequential: the estimator fires inside the
- * fine dwell (required); the hand-over is the fine estimate (ho_src 3),
- * within 2 Hz of the truth at the start sample, and the live code phase at
- * the first tracking call within a quarter chip of the truth, as a code
- * NCO reads it (half a sample early). Sabotage: drop the start's clamp to
- * the ring -> the tail is read from samples not held, red. */
-static int
-_test_sequential_handover_on_a_ramp (void)
+/* A receiver at a 415.1-B-1 carrier, seeded at the truth of a 50 dB-Hz
+ * emitter on +R_env, one push into the scene; the receiver is built at
+ * 41 dB-Hz. The three arguments only CarrierAcquisition reads are the
+ * caller's. */
+static dp_async_dsss_receiver_state_t *
+_at_truth (double fc, double margin_db, size_t zero_pad, bool sequential,
+           const dp_air_truth_t *t0, uint64_t at)
 {
   uint8_t code[1023];
   dp_dsss_gold_1023 (code);
-  const double fc = DP_CCSDS_415_FC_HI, chip = dp_ccsds_415_chip_rate (fc);
-  const double rate = dp_s415_r_env (), cn0 = 50.0;
-  /* on the edge: one scene, seeded at the truth, so no search meets it */
-  dp_air_emitter_t e    = dp_s415_emitter (code, fc, -400.0, rate, cn0,
-                                           DP_S415_START_ON_EDGE, 41u);
-  const size_t     push = 4096;
-  dp_air_t         air;
-  DP_REQUIRE (dp_air_init (&air, &e, 1, DP_CCSDS_415_FS, cn0, 4242u, push));
-  dp_async_dsss_receiver_state_t *rx = dp_async_dsss_receiver_create (
+  const double                    chip = dp_ccsds_415_chip_rate (fc);
+  dp_async_dsss_receiver_state_t *rx   = dp_async_dsss_receiver_create (
       code, DP_CCSDS_415_SF, chip, DP_CCSDS_415_SYM, DP_CCSDS_415_FS, 2, 41.0,
-      1e-3, 0.9, DP_CCSDS_415_SPAN_HZ, 4, 8, 0, 0.5, 4, 14.0, 64, 8, true,
-      100000, fc, 0.0, false,
-      (double)DP_CCSDS_415_CODE_ONLY_SYM / DP_CCSDS_415_SYM, rate, true);
-  DP_REQUIRE (rx != NULL && rx->fine_on);
-  float _Complex *x   = malloc (push * sizeof *x);
-  float _Complex *out = malloc (push * sizeof *out);
-  DP_REQUIRE (x && out);
-  /* One push in (the scene's first chip is past sample 0), then the seed
-     at the truth. */
+      1e-3, 0.9, DP_CCSDS_415_SPAN_HZ, 4, 8, 0, 0.5, 4, margin_db, 64,
+      zero_pad, sequential, 100000, fc, 0.0, false,
+      (double)DP_CCSDS_415_CODE_ONLY_SYM / DP_CCSDS_415_SYM, dp_s415_r_env (),
+      true);
+  if (rx == NULL)
+    return NULL;
+  rx->samples_in = at; /* the scene's own count, so starts compare */
+  if (dp_async_dsss_receiver_seed (rx,
+                                   fmod (t0->code_chips
+                                             - 0.5 * chip / DP_CCSDS_415_FS
+                                             + (double)DP_CCSDS_415_SF,
+                                         (double)DP_CCSDS_415_SF),
+                                   t0->car_hz, 41.0)
+      != DP_OK)
+    {
+      dp_async_dsss_receiver_destroy (rx);
+      return NULL;
+    }
+  return rx;
+}
+
+/* The fine estimate's hand-over on a ramp, against the truth at the live
+ * chain's first sample (doppler review Q3), and the arguments that are only
+ * CarrierAcquisition's. At the 415.1-B-1 point, 2.8 GHz (_at_truth()): the
+ * hand-over is the fine estimate's, within 2 Hz of the truth at the start
+ * sample, and the live code phase within a quarter chip. A second receiver
+ * given another refine_design_margin_db, refine_zero_pad and
+ * refine_sequential gives the same symbols, bit for bit, and has neither
+ * estimator nor resampler to give them to. Sabotage: the code phase not
+ * advanced over the refine -> the chip check is red. */
+static int
+_test_fine_handover_on_a_ramp (void)
+{
+  uint8_t code[1023];
+  dp_dsss_gold_1023 (code);
+  const double     fc = DP_CCSDS_415_FC_HI, chip = dp_ccsds_415_chip_rate (fc);
+  const double     cn0 = 50.0;
+  dp_air_emitter_t e
+      /* on the edge: one scene, seeded at the truth, so no search meets it */
+      = dp_s415_emitter (code, fc, -400.0, dp_s415_r_env (), cn0,
+                         DP_S415_START_ON_EDGE, 41u);
+  const size_t push = 4096;
+  dp_air_t     air;
+  DP_REQUIRE (dp_air_init (&air, &e, 1, DP_CCSDS_415_FS, cn0, 4242u, push));
+  float _Complex *x  = malloc (push * sizeof *x);
+  float _Complex *oa = malloc (push * sizeof *oa);
+  float _Complex *ob = malloc (push * sizeof *ob);
+  DP_REQUIRE (x && oa && ob);
+  /* One push in: the scene's first chip is past sample 0. */
   DP_REQUIRE (dp_air_next (&air, x, push));
-  (void)dp_async_dsss_receiver_steps (rx, x, push, out, push);
   const dp_air_truth_t t0 = dp_air_truth (&air, 0, air.n_out);
   DP_REQUIRE (!isnan (t0.code_chips));
-  DP_REQUIRE (dp_async_dsss_receiver_seed (
-                  rx,
-                  fmod (t0.code_chips - 0.5 * chip / DP_CCSDS_415_FS
-                            + (double)DP_CCSDS_415_SF,
-                        (double)DP_CCSDS_415_SF),
-                  t0.car_hz, 41.0)
-              == DP_OK);
-  size_t fired  = 0;
+  dp_async_dsss_receiver_state_t *rx
+      = _at_truth (fc, 14.0, 8, false, &t0, air.n_out);
+  dp_async_dsss_receiver_state_t *other
+      = _at_truth (fc, 3.0, 2, true, &t0, air.n_out);
+  DP_REQUIRE (rx != NULL && other != NULL && rx->fine_on);
+  DP_CHECK (rx->ca == NULL && rx->refine_rc == NULL);
+  DP_CHECK (other->ca == NULL && other->refine_rc == NULL);
   double ho_err = NAN, chip_err = NAN;
-  for (int k = 0; k < 2000 && rx->state != ASYNC_DSSS_RX_TRACKING; k++)
+  size_t n_sym = 0;
+  int    same  = 1;
+  for (int k = 0; k < 2000 && n_sym < 200; k++)
     {
+      const int was = rx->state;
       DP_REQUIRE (dp_air_next (&air, x, push));
-      (void)dp_async_dsss_receiver_steps (rx, x, push, out, push);
-      if (!fired && rx->state == ASYNC_DSSS_RX_REFINING && rx->ca->ready)
-        fired = rx->ca->n_blocks;
+      const size_t na = dp_async_dsss_receiver_steps (rx, x, push, oa, push);
+      const size_t nb
+          = dp_async_dsss_receiver_steps (other, x, push, ob, push);
+      same = same && na == nb && memcmp (oa, ob, na * sizeof *oa) == 0;
+      n_sym += na;
+      if (was == ASYNC_DSSS_RX_REFINING && rx->state == ASYNC_DSSS_RX_TRACKING)
+        {
+          const uint64_t start = rx->samples_in - rx->state_samples;
+          ho_err               = dp_async_dsss_receiver_get_doppler_hz (rx)
+                                 - dp_air_truth (&air, 0, start).car_hz;
+          const double tr = dp_air_truth (&air, 0, rx->samples_in).code_chips
+                            - 0.5 * chip / DP_CCSDS_415_FS;
+          chip_err
+              = remainder (dp_async_dsss_receiver_status (rx).chip_phase - tr,
+                           (double)DP_CCSDS_415_SF);
+        }
     }
-  DP_REQUIRE_MSG (rx->state == ASYNC_DSSS_RX_TRACKING, "it tracks");
-  const uint64_t start = rx->samples_in - rx->state_samples;
-  ho_err               = dp_async_dsss_receiver_get_doppler_hz (rx)
-                         - dp_air_truth (&air, 0, start).car_hz;
-  {
-    const double tr = dp_air_truth (&air, 0, rx->samples_in).code_chips
-                      - 0.5 * chip / DP_CCSDS_415_FS;
-    double       d  = fmod (dp_async_dsss_receiver_status (rx).chip_phase - tr
-                                + 1.5 * DP_CCSDS_415_SF,
-                            (double)DP_CCSDS_415_SF);
-    chip_err = (d < 0.0 ? d + DP_CCSDS_415_SF : d) - 0.5 * DP_CCSDS_415_SF;
-  }
-  printf ("  sequential hand-over on +R_env: fired at block %zu of %zu; "
-          "ho_src %d, %+.2f Hz and %+.3f chip off the truth at the start "
-          "(%llu samples behind the newest)\n",
-          fired, rx->fine.blocks,
-          dp_async_dsss_receiver_get_handover_source (rx), ho_err, chip_err,
-          (unsigned long long)rx->state_samples);
-  DP_REQUIRE_MSG (fired > 0 && fired < rx->fine.blocks,
-                  "the estimator fired inside the fine dwell");
+  printf ("  fine hand-over on +R_env: ho_src %d, %+.2f Hz and %+.3f chip off "
+          "the truth\n",
+          dp_async_dsss_receiver_get_handover_source (rx), ho_err, chip_err);
   DP_CHECK (dp_async_dsss_receiver_get_handover_source (rx)
             == ASYNC_DSSS_RX_HO_FINE);
   DP_CHECK (fabs (ho_err) < 2.0);
   DP_CHECK (fabs (chip_err) < 0.25);
+  DP_CHECK_MSG (same && n_sym >= 200,
+                "CarrierAcquisition's own arguments change nothing");
+  free (x);
+  free (oa);
+  free (ob);
+  dp_air_free (&air);
+  dp_async_dsss_receiver_destroy (rx);
+  dp_async_dsss_receiver_destroy (other);
+  return 0;
+}
+
+/* Where the live chain starts, to the sample, at each 415.1-B-1 carrier and
+ * 11 MSa/s, of the receiver dp_async_dsss_receiver_create_ccsds415() builds:
+ * the first whole code period that holds the fine dwell. By hand, D blocks of
+ * 16 symbols (40 and 44) are k = ceil (D 16 / 3000 chip_rate / 1023) periods,
+ * 671 and 939, and the start is ceil (k 1023 fs / chip_rate) samples after
+ * the seed, 2,348,930 and 2,582,723. The refine runs k
+ * blocks of floor (1023 fs / chip_rate) samples, 3,500 of 3,500.64 at
+ * 2.2 GHz and 2,750 of 2,750.50 at 2.8 GHz, so after its last one the start
+ * is still k fractions of a sample away, 430 and 473 samples: the receiver has
+ * decided and waits, refining, until the call that brings the start's last
+ * sample before it.
+ *
+ * Fed exactly those blocks, then one sample short of the start, then one:
+ * refining, refining, tracking. A twin restored from a blob taken in the
+ * middle of the dwell, and another from one taken in the wait, start on the
+ * same sample. The clock in the blob is checked: a count one more or one
+ * less than the samples fed make, and a dwell no floor can give, are
+ * refused, and refuse without changing the target. The control: the honest
+ * blob is taken.
+ *
+ * Sabotages: start at k blocks and not k periods -> tracking early, red; the
+ * count left out of set_state() -> the twins start late, red. Each check
+ * alone is _test_refine_clock_blob()'s. */
+static int
+_test_fine_start_sample (void)
+{
+  static const uint64_t want_k[2]     = { 671, 939 };
+  static const uint64_t want_start[2] = { 2348930, 2582723 };
+  static const size_t   want_wait[2]  = { 430, 473 };
+  uint8_t               code[1023];
+  dp_dsss_gold_1023 (code);
+  const double carriers[2] = { DP_CCSDS_415_FC_LO, DP_CCSDS_415_FC_HI };
+  const size_t block[2]    = { 3500, 2750 };
+  for (int c = 0; c < 2; c++)
+    {
+      const double     fc = carriers[c], chip = dp_ccsds_415_chip_rate (fc);
+      const double     cn0 = 50.0;
+      dp_air_emitter_t e = dp_s415_emitter (code, fc, -400.0, dp_s415_r_env (),
+                                            cn0, DP_S415_START_ON_EDGE, 41u);
+      const size_t     push = block[c];
+      dp_air_t         air;
+      DP_REQUIRE (
+          dp_air_init (&air, &e, 1, DP_CCSDS_415_FS, cn0, 4242u, push));
+      float _Complex *x   = malloc (push * sizeof *x);
+      float _Complex *out = malloc (push * sizeof *out);
+      DP_REQUIRE (x && out);
+      DP_REQUIRE (dp_air_next (&air, x, push));
+      DP_REQUIRE (dp_air_next (&air, x, push));
+      const dp_air_truth_t            t0 = dp_air_truth (&air, 0, air.n_out);
+      dp_async_dsss_receiver_state_t *rx[3];
+      for (int i = 0; i < 3; i++)
+        {
+          rx[i] = dp_s415_rx (code, fc, true);
+          DP_REQUIRE (rx[i] != NULL && rx[i]->fine_on
+                      && rx[i]->tsamps == push);
+          DP_REQUIRE (dp_async_dsss_receiver_seed (
+                          rx[i],
+                          fmod (t0.code_chips - 0.5 * chip / DP_CCSDS_415_FS
+                                    + (double)DP_CCSDS_415_SF,
+                                (double)DP_CCSDS_415_SF),
+                          t0.car_hz, 41.0)
+                      == DP_OK);
+        }
+      const double   period = 1023.0 * DP_CCSDS_415_FS / chip;
+      const uint64_t k = (uint64_t)ceil ((double)rx[0]->fine.blocks * 16.0
+                                         / DP_CCSDS_415_SYM * chip / 1023.0);
+      const uint64_t start = (uint64_t)ceil ((double)k * period);
+      const size_t   wait  = (size_t)(start - k * push);
+      DP_CHECK (k == want_k[c] && start == want_start[c]
+                && wait == want_wait[c]);
+      DP_REQUIRE (wait > 1 && wait < push);
+      const size_t cb   = dp_async_dsss_receiver_state_bytes (rx[0]);
+      void        *blob = malloc (cb);
+      DP_REQUIRE (blob != NULL);
+      for (uint64_t p = 0; p < k; p++)
+        {
+          DP_REQUIRE (dp_air_next (&air, x, push));
+          (void)dp_async_dsss_receiver_steps (rx[0], x, push, out, push);
+          if (p > k / 2)
+            (void)dp_async_dsss_receiver_steps (rx[1], x, push, out, push);
+          if (p == k / 2)
+            {
+              DP_CHECK (rx[0]->refine_periods == p + 1);
+              dp_async_dsss_receiver_get_state (rx[0], blob);
+              DP_REQUIRE (dp_async_dsss_receiver_set_state (rx[1], blob)
+                          == DP_OK);
+            }
+        }
+      DP_CHECK (rx[0]->state == ASYNC_DSSS_RX_REFINING);
+      DP_CHECK (rx[0]->refine_periods == k
+                && rx[0]->refine_dwell_periods == k);
+      dp_async_dsss_receiver_get_state (rx[0], blob);
+      DP_REQUIRE (dp_async_dsss_receiver_set_state (rx[2], blob) == DP_OK);
+
+      const size_t off_n
+          = sizeof (dp_state_hdr_t)
+            + offsetof (async_dsss_receiver_extra_t, refine_periods);
+      const size_t off_d
+          = sizeof (dp_state_hdr_t)
+            + offsetof (async_dsss_receiver_extra_t, refine_dwell_periods);
+      const uint64_t bad_n[2] = { k - 1, k + 1 };
+      const uint64_t bad_d[3] = { 0, k - 1, (uint64_t)1 << 60 };
+      for (int i = 0; i < 2; i++)
+        DP_STATE_FORGE_TEST (dp_async_dsss_receiver, rx[0],
+                             ASYNC_DSSS_RECEIVER_STATE_MAGIC,
+                             ASYNC_DSSS_RECEIVER_STATE_VERSION, off_n,
+                             &bad_n[i], sizeof bad_n[i]);
+      for (int i = 0; i < 3; i++)
+        DP_STATE_FORGE_TEST (dp_async_dsss_receiver, rx[0],
+                             ASYNC_DSSS_RECEIVER_STATE_MAGIC,
+                             ASYNC_DSSS_RECEIVER_STATE_VERSION, off_d,
+                             &bad_d[i], sizeof bad_d[i]);
+      DP_STATE_ACCEPT_TEST (dp_async_dsss_receiver, rx[0], off_n, &k,
+                            sizeof k);
+
+      DP_REQUIRE (dp_air_next (&air, x, push));
+      uint64_t began[3];
+      for (int i = 0; i < 3; i++)
+        {
+          (void)dp_async_dsss_receiver_steps (rx[i], x, wait - 1, out, push);
+          DP_CHECK (rx[i]->state == ASYNC_DSSS_RX_REFINING);
+          (void)dp_async_dsss_receiver_steps (rx[i], x + wait - 1, 1, out,
+                                              push);
+          DP_CHECK (rx[i]->state == ASYNC_DSSS_RX_TRACKING);
+          DP_CHECK (dp_async_dsss_receiver_get_handover_source (rx[i])
+                    == ASYNC_DSSS_RX_HO_FINE);
+          began[i] = rx[i]->samples_in - rx[i]->state_samples;
+          DP_CHECK (began[i] == start);
+          DP_CHECK (rx[i]->doppler_hz_est == rx[0]->doppler_hz_est);
+        }
+      printf ("  fine start at %.1f GHz: %zu blocks, %llu periods, sample "
+              "%llu, %zu past the last block\n",
+              fc / 1e9, rx[0]->fine.blocks, (unsigned long long)k,
+              (unsigned long long)began[0], wait);
+      free (blob);
+      free (x);
+      free (out);
+      dp_air_free (&air);
+      for (int i = 0; i < 3; i++)
+        dp_async_dsss_receiver_destroy (rx[i]);
+    }
+  return 0;
+}
+
+/* The refine's clock in the blob, each of its checks alone. Forged on a full
+ * dwell, a bad count or dwell trips two checks at once and shows neither; so
+ * each is forged where no other refuses it. At 2.2 GHz the design's dwell is
+ * 671 code periods; a floor of 50 blocks makes it 838. The receiver is fed
+ * silence: the clock does not read it.
+ *   - Half way, count 300 of 671: a dwell of 670 is under any floor's, and a
+ *     count of 671 is a dwell the samples have not made.
+ *   - Past the design, count 700 of 838: a dwell of 671 is a floor's own, and
+ *     the count is past it.
+ *   - With no fine estimate (M = 4) there is no such dwell: 1 is refused.
+ * And a receiver at the default floor restored from the second waits out
+ * that one's dwell. The controls: the honest values are taken.
+ *
+ * Sabotages, each red here alone: drop the check under the design's dwell;
+ * the count past the dwell; the count past the samples; the zero at M = 4;
+ * refine_dwell_periods left out of set_state(). */
+static int
+_test_refine_clock_blob (void)
+{
+  uint8_t code[1023];
+  dp_dsss_gold_1023 (code);
+  const size_t hdr = sizeof (dp_state_hdr_t);
+  const size_t off_n
+      = hdr + offsetof (async_dsss_receiver_extra_t, refine_periods);
+  const size_t off_d
+      = hdr + offsetof (async_dsss_receiver_extra_t, refine_dwell_periods);
+  enum
+  {
+    PUSH = 3500
+  };
+  float _Complex *x   = calloc (PUSH, sizeof *x);
+  float _Complex *out = malloc (PUSH * sizeof *out);
+  DP_REQUIRE (x && out);
+  dp_async_dsss_receiver_state_t *rx
+      = dp_s415_rx (code, DP_CCSDS_415_FC_LO, true);
+  DP_REQUIRE (rx != NULL && rx->fine_on && rx->tsamps == PUSH);
+  DP_REQUIRE (dp_async_dsss_receiver_seed (rx, 0.0, 0.0, 41.0) == DP_OK);
+  DP_REQUIRE (rx->refine_dwell_periods == 671);
+  for (int p = 0; p < 300; p++)
+    (void)dp_async_dsss_receiver_steps (rx, x, PUSH, out, PUSH);
+  DP_REQUIRE (rx->state == ASYNC_DSSS_RX_REFINING
+              && rx->refine_periods == 300);
+  const uint64_t under = 670, full = 671, mid = 300, one = 1;
+  DP_STATE_FORGE_TEST (
+      dp_async_dsss_receiver, rx, ASYNC_DSSS_RECEIVER_STATE_MAGIC,
+      ASYNC_DSSS_RECEIVER_STATE_VERSION, off_d, &under, sizeof under);
+  DP_STATE_FORGE_TEST (
+      dp_async_dsss_receiver, rx, ASYNC_DSSS_RECEIVER_STATE_MAGIC,
+      ASYNC_DSSS_RECEIVER_STATE_VERSION, off_n, &full, sizeof full);
+  DP_STATE_ACCEPT_TEST (dp_async_dsss_receiver, rx, off_n, &mid, sizeof mid);
+
+  dp_async_dsss_receiver_reset (rx);
+  dp_async_dsss_receiver_set_refine_min_blocks (rx, 50);
+  DP_REQUIRE (dp_async_dsss_receiver_seed (rx, 0.0, 0.0, 41.0) == DP_OK);
+  DP_REQUIRE (rx->refine_dwell_periods == 838);
+  for (int p = 0; p < 700; p++)
+    (void)dp_async_dsss_receiver_steps (rx, x, PUSH, out, PUSH);
+  DP_REQUIRE (rx->state == ASYNC_DSSS_RX_REFINING
+              && rx->refine_periods == 700);
+  DP_STATE_FORGE_TEST (
+      dp_async_dsss_receiver, rx, ASYNC_DSSS_RECEIVER_STATE_MAGIC,
+      ASYNC_DSSS_RECEIVER_STATE_VERSION, off_d, &full, sizeof full);
+
+  dp_async_dsss_receiver_state_t *twin
+      = dp_s415_rx (code, DP_CCSDS_415_FC_LO, true);
+  DP_REQUIRE (twin != NULL && twin->refine_dwell_periods != 838);
+  void *blob = malloc (dp_async_dsss_receiver_state_bytes (rx));
+  DP_REQUIRE (blob != NULL);
+  dp_async_dsss_receiver_get_state (rx, blob);
+  DP_REQUIRE (dp_async_dsss_receiver_set_state (twin, blob) == DP_OK);
+  DP_CHECK (twin->refine_dwell_periods == 838 && twin->refine_periods == 700);
+
+  dp_async_dsss_receiver_state_t *off = dp_async_dsss_receiver_create (
+      code, 1023, 3.069e6, 2700.0, 6.138e6, 4, 47.0, 1e-3, 0.9, 500.0, 4, 8, 0,
+      0.5, 4, 14.0, 64, 8, false, 100000, 0.0, 0.0, false, 0.0, 0.0, true);
+  DP_REQUIRE (off != NULL && !off->fine_on);
+  DP_STATE_FORGE_TEST (
+      dp_async_dsss_receiver, off, ASYNC_DSSS_RECEIVER_STATE_MAGIC,
+      ASYNC_DSSS_RECEIVER_STATE_VERSION, off_d, &one, sizeof one);
+  free (blob);
   free (x);
   free (out);
-  dp_air_free (&air);
+  dp_async_dsss_receiver_destroy (off);
+  dp_async_dsss_receiver_destroy (twin);
   dp_async_dsss_receiver_destroy (rx);
   return 0;
 }
@@ -4532,12 +4739,15 @@ _test_one_flag_down_is_a_degrade (void)
 
 /* The blob round-trips: a seeded receiver's state resumes bit-for-bit
  * into another, and a receiver of another configuration refuses it. */
-/* #1265: the refine's dwell is floored at refine_min_blocks whatever the
-   detection sizing asks. At 45 dB-Hz with the shipped margin det_n_noncoh
-   sizes two blocks -- 210 Hz of estimate noise, one hand-over in sixty
-   outside the chain's pull-in -- and the floor makes it seven (77 Hz).
-   Sabotage: drop the floor in adr_refine_dwell() -> the default
-   receiver's dwell reads 2 -> red. */
+/* #1265: the refine's dwell is floored at refine_min_blocks and clamped to
+   refine_max_n_blocks, with either estimator. M = 4, CarrierAcquisition: at
+   45 dB-Hz with the shipped margin det_n_noncoh sizes two blocks -- 210 Hz
+   of estimate noise, one hand-over in sixty outside the chain's pull-in --
+   and the default floor makes it seven (77 Hz). M = 2, the fine estimate:
+   its design here is 4 blocks, so the default floor binds too; the dwell is
+   counted in code periods, the fewest that hold the blocks.
+   Sabotage: drop the floor in adr_refine_dwell() -> the M = 4 dwell reads 2
+   and the M = 2 dwells stay at the design's, red. */
 static int
 _test_refine_dwell_floor (void)
 {
@@ -4545,31 +4755,60 @@ _test_refine_dwell_floor (void)
   uint32_t cst = 13;
   for (size_t i = 0; i < 1023; i++)
     code[i] = (uint8_t)(dp_bit (&cst) > 0 ? 0u : 1u);
-  dp_async_dsss_receiver_state_t *rx = dp_async_dsss_receiver_create (
-      code, 1023, 5.0e6, 2700.0, 2.0 * 5.0e6, 2, 45.0, 1e-3, 0.9, 100.0, 4, 8,
-      0, 0.5, 4, 14.0, 64, 8, false, 100000, 2.5e9, 2.0, false, 0.0, 0.0,
-      true);
-  DP_REQUIRE (rx != NULL);
-  DP_CHECK (rx->refine_min_blocks == ASYNC_DSSS_RX_REFINE_MIN_BLOCKS);
-  DP_CHECK (dp_async_dsss_receiver_seed (rx, 0.0, 0.0, 45.0) == DP_OK);
-  printf ("  refine dwell at 45 dB-Hz, margin 14: %zu blocks (floor %zu)\n",
-          rx->ca->dwell_target, rx->refine_min_blocks);
-  DP_CHECK_MSG (rx->ca->dwell_target >= ASYNC_DSSS_RX_REFINE_MIN_BLOCKS,
-                "the dwell is floored at refine_min_blocks");
-  /* Without the floor the detection sizing alone: two blocks here. */
-  dp_async_dsss_receiver_reset (rx);
-  DP_CHECK (dp_async_dsss_receiver_set_refine_min_blocks (rx, 0) == DP_OK);
-  DP_CHECK (dp_async_dsss_receiver_seed (rx, 0.0, 0.0, 45.0) == DP_OK);
-  DP_CHECK_MSG (rx->ca->dwell_target < ASYNC_DSSS_RX_REFINE_MIN_BLOCKS,
-                "with the floor removed the detection sizing is shorter -- "
-                "the floor was binding");
-  /* A floor above the give-up cap is clamped to it. */
-  dp_async_dsss_receiver_reset (rx);
-  DP_CHECK (dp_async_dsss_receiver_set_refine_min_blocks (rx, 1000000)
-            == DP_OK);
-  DP_CHECK (dp_async_dsss_receiver_seed (rx, 0.0, 0.0, 45.0) == DP_OK);
-  DP_CHECK (rx->ca->dwell_target == rx->ca->max_n_blocks);
-  dp_async_dsss_receiver_destroy (rx);
+  /* A block is 16 symbols; a period 1,023 chips. */
+  const double block_periods = 16.0 / 2700.0 * 5.0e6 / 1023.0;
+  const size_t cap           = 100000;
+  for (int m = 2; m <= 4; m += 2)
+    {
+      dp_async_dsss_receiver_state_t *rx = dp_async_dsss_receiver_create (
+          code, 1023, 5.0e6, 2700.0, 2.0 * 5.0e6, m, 45.0, 1e-3, 0.9, 100.0, 4,
+          8, 0, 0.5, 4, 14.0, 64, 8, false, cap, 2.5e9, 2.0, false, 0.0, 0.0,
+          true);
+      DP_REQUIRE (rx != NULL && rx->fine_on == (m == 2));
+      DP_CHECK (rx->refine_min_blocks == ASYNC_DSSS_RX_REFINE_MIN_BLOCKS);
+      /* The default floor, none, one above the design, one above the cap. */
+      const size_t floors[4]  = { ASYNC_DSSS_RX_REFINE_MIN_BLOCKS, 0,
+                                  rx->fine.blocks + 9, 10 * cap };
+      size_t       blocks[4]  = { 0 };
+      uint64_t     periods[4] = { 0 };
+      for (int i = 0; i < 4; i++)
+        {
+          dp_async_dsss_receiver_reset (rx);
+          DP_CHECK (
+              dp_async_dsss_receiver_set_refine_min_blocks (rx, floors[i])
+              == DP_OK);
+          DP_CHECK (dp_async_dsss_receiver_seed (rx, 0.0, 0.0, 45.0) == DP_OK);
+          blocks[i]  = rx->ca ? rx->ca->dwell_target : 0;
+          periods[i] = rx->refine_dwell_periods;
+        }
+      printf ("  refine dwell, M %d, floors 7, 0, %zu, over the cap: blocks "
+              "%zu %zu %zu %zu, periods %llu %llu %llu %llu (design %zu "
+              "blocks)\n",
+              m, floors[2], blocks[0], blocks[1], blocks[2], blocks[3],
+              (unsigned long long)periods[0], (unsigned long long)periods[1],
+              (unsigned long long)periods[2], (unsigned long long)periods[3],
+              rx->fine.blocks);
+      if (m == 4)
+        {
+          DP_CHECK (blocks[0] == ASYNC_DSSS_RX_REFINE_MIN_BLOCKS);
+          DP_CHECK_MSG (blocks[1] < ASYNC_DSSS_RX_REFINE_MIN_BLOCKS,
+                        "with the floor removed the detection sizing is "
+                        "shorter -- the floor was binding");
+          DP_CHECK (blocks[2] == floors[2] && blocks[3] == cap);
+          DP_CHECK (!periods[0] && !periods[1] && !periods[2] && !periods[3]);
+        }
+      else
+        {
+          DP_REQUIRE (rx->fine.blocks < ASYNC_DSSS_RX_REFINE_MIN_BLOCKS);
+          const double want[4]
+              = { (double)ASYNC_DSSS_RX_REFINE_MIN_BLOCKS,
+                  (double)rx->fine.blocks, (double)floors[2], (double)cap };
+          for (int i = 0; i < 4; i++)
+            DP_CHECK (periods[i] == (uint64_t)ceil (want[i] * block_periods));
+          DP_CHECK (periods[2] > periods[0]);
+        }
+      dp_async_dsss_receiver_destroy (rx);
+    }
   return 0;
 }
 
@@ -5231,29 +5470,26 @@ _test_forged_seed_is_refused (void)
 /* The hand-over holds the refined Doppler to the seed domain (#2461 #122),
  * from either estimate it hands over. The refine is made decided on the
  * source receiver itself, before its get_state(), so the blob is laid out by
- * the writer and no offset is written here: CarrierAcquisition ready with a
- * +-5 kHz residual, and its n_blocks at the fine hand-over's dwell, which a
- * decision waits out when the fine hand-over is on (adr_refine_decided). The
- * next steps() of the restored twin is the hand-over. Every seed is in
+ * the writer and no offset is written here: on M = 4 receivers
+ * CarrierAcquisition ready with a +-5 kHz residual at its dwell, on the M = 2
+ * one the refine's clock at its dwell and the samples that make it. The
+ * restored twin's hand-over follows. Every seed is in
  * range at fs = 10 MHz; the refined Doppler (seed plus residual) is not
  * always:
  *   4.990 MHz + 5 kHz =  4.995 MHz  inside: tracks at exactly that;
  *  -4.990 MHz - 5 kHz = -4.995 MHz  inside, the negative side;
  *   4.995 MHz + 5 kHz =  5.000 MHz  AT fs/2: refused ("at or past");
  *  -4.998 MHz - 5 kHz = -5.003 MHz  past -fs/2: refused.
- * The fine estimate's own row: with no fine sums the rows above hand over
- * CarrierAcquisition's residual (ho_src _DATA); in the fifth the buffer
- * holds a clean tone at 0.3 cycles a sum (inside the estimator's +-0.5),
- * fine_hz = 0.3 k / (M T), so its check passes and it is handed over, from
- * a seed half of fine_hz under fs/2: past it by the other half, refused,
- * where CarrierAcquisition's residual of 0 would have tracked.
- * A refused hand-over is refused like a hit: not tracking, searching again,
- * one refused hit counted -- and the Doppler it refused is not left
- * readable: both estimates read 0, as after reset(). Sabotages: drop the
- * hand-over's domain test -> the refused rows track, red; keep the refused
- * seed's Doppler -> get_doppler_hz() reads it, red; leave n_blocks short of
- * the fine dwell -> the refine never decides and the inside rows read the
- * seed, red. Returns the number of failed checks. */
+ * The rows above hand over CarrierAcquisition's residual (ho_src _DATA); the
+ * fifth is the fine estimate's (M = 2), its buffer holding a clean tone at 0.3
+ * cycles a sum (inside the estimator's +-0.5), fine_hz = 0.3 k / (M T), so its
+ * check passes and it is handed over, from a seed half of fine_hz under fs/2:
+ * past it by the other half, refused. A refused hand-over is refused like a
+ * hit: not tracking, searching again, one refused hit counted -- and the
+ * Doppler it refused is not left readable: both estimates read 0, as after
+ * reset(). Sabotages: drop the hand-over's domain test -> the refused rows
+ * track, red; keep the refused seed's Doppler -> get_doppler_hz() reads it,
+ * red. Returns the number of failed checks. */
 static int
 _test_handover_holds_the_refined_doppler_to_the_domain (void)
 {
@@ -5270,16 +5506,17 @@ _test_handover_holds_the_refined_doppler_to_the_domain (void)
     {
       const double                    residual_hz = residual[k];
       const int                       fine_row    = k == 4;
+      const int                       m           = fine_row ? 2 : 4;
       dp_async_dsss_receiver_state_t *src = dp_async_dsss_receiver_create (
-          code, 1023, 5.0e6, 2700.0, fs, 2, 45.0, 1e-3, 0.9, 100.0, 4, 8, 0,
+          code, 1023, 5.0e6, 2700.0, fs, m, 45.0, 1e-3, 0.9, 100.0, 4, 8, 0,
           0.5, 4, 14.0, 64, 8, false, 100000, 2.5e9, 2.0, false, 0.0, 0.0,
           true);
       dp_async_dsss_receiver_state_t *dst = dp_async_dsss_receiver_create (
-          code, 1023, 5.0e6, 2700.0, fs, 2, 45.0, 1e-3, 0.9, 100.0, 4, 8, 0,
+          code, 1023, 5.0e6, 2700.0, fs, m, 45.0, 1e-3, 0.9, 100.0, 4, 8, 0,
           0.5, 4, 14.0, 64, 8, false, 100000, 2.5e9, 2.0, false, 0.0, 0.0,
           true);
       DP_REQUIRE (src != NULL && dst != NULL);
-      DP_REQUIRE_MSG (src->fine_on, "this receiver's fine hand-over is on");
+      DP_REQUIRE (src->fine_on == fine_row);
       /* The fine row's tone, and the seed it is handed over from. */
       const double T       = 1023.0 / 5.0e6;
       const double fine_hz = 0.3 * (double)src->fine.k / ((double)src->m * T);
@@ -5287,18 +5524,27 @@ _test_handover_holds_the_refined_doppler_to_the_domain (void)
         seeds[k] = 0.5 * fs - 0.5 * fine_hz;
       DP_REQUIRE (dp_async_dsss_receiver_seed (src, 0.0, seeds[k], 45.0)
                   == DP_OK);
-      DP_REQUIRE (src->ca != NULL);
       /* Off the block grid: 100 samples in, so a restart owes 1946. */
-      src->samples_in      = 100;
-      src->ca->ready       = 1;
-      src->ca->residual_hz = residual_hz;
-      src->ca->n_blocks    = src->fine.blocks;
+      src->samples_in = 100;
       if (fine_row)
         {
           for (size_t i = 0; i < src->fine_cap; i++)
             src->fine_buf[i]
                 = (float _Complex)cexp (2.0 * M_PI * I * 0.3 * (double)i);
-          src->fine_n = src->fine_cap;
+          src->fine_n             = src->fine_cap;
+          src->refine_periods     = src->refine_dwell_periods;
+          src->refine_samples_fed = src->refine_periods * src->tsamps;
+          src->samples_in += src->refine_samples_fed;
+          memset (src->refine_hist, 0,
+                  src->refine_hist_cap * sizeof *src->refine_hist);
+          src->refine_hist_len = src->refine_hist_cap;
+        }
+      else
+        {
+          DP_REQUIRE (src->ca != NULL);
+          src->ca->ready       = 1;
+          src->ca->residual_hz = residual_hz;
+          src->ca->n_blocks    = src->ca->dwell_target;
         }
       const size_t   cb   = dp_async_dsss_receiver_state_bytes (src);
       unsigned char *blob = malloc (cb);
@@ -5306,8 +5552,8 @@ _test_handover_holds_the_refined_doppler_to_the_domain (void)
       dp_async_dsss_receiver_get_state (src, blob);
       DP_CHECK (dp_async_dsss_receiver_set_state (dst, blob) == DP_OK);
       const uint64_t refused0 = dst->refused_hits;
-      /* The live chain starts n_blocks of refine blocks after the seed, a
-         whole number of periods on: fed in calls of 64 samples until the
+      /* The live chain starts the refine's dwell after the seed, a whole
+         number of periods on: fed in calls of 64 samples until the
          receiver leaves refining, so the call that hands over carries
          less than the 1,946 samples a refused search still owes to the
          grid. Bounded at a second. */
@@ -5418,8 +5664,9 @@ _test_seed_domain (void)
  * fields, the ready byte and seven padding bytes, so byte 40 (the layout in
  * carrier_acq_core.c's carrier_acq_extra_t). A residual of NaN, or one past
  * half the sample rate, was restored unchecked and reached the hand-off's Dll
- * build under dp_xnn. Asserted: each forged blob is refused. Returns the
- * number of failed checks. */
+ * build under dp_xnn. At M = 4, where the refine runs that estimator.
+ * Asserted: each forged blob is refused. Returns the number of failed
+ * checks. */
 static int
 _test_forged_residual_refused (void)
 {
@@ -5428,7 +5675,7 @@ _test_forged_residual_refused (void)
   for (size_t i = 0; i < 1023; i++)
     code[i] = (uint8_t)(dp_bit (&cst) > 0 ? 0u : 1u);
   dp_async_dsss_receiver_state_t *src = dp_async_dsss_receiver_create (
-      code, 1023, 5.0e6, 2700.0, 2.0 * 5.0e6, 2, 45.0, 1e-3, 0.9, 100.0, 4, 8,
+      code, 1023, 5.0e6, 2700.0, 2.0 * 5.0e6, 4, 45.0, 1e-3, 0.9, 100.0, 4, 8,
       0, 0.5, 4, 14.0, 64, 8, false, 100000, 2.5e9, 2.0, false, 0.0, 0.0,
       true);
   DP_REQUIRE (src != NULL);
@@ -5450,7 +5697,7 @@ _test_forged_residual_refused (void)
   for (size_t k = 0; at < cb && k < 2; k++)
     {
       dp_async_dsss_receiver_state_t *dst = dp_async_dsss_receiver_create (
-          code, 1023, 5.0e6, 2700.0, 2.0 * 5.0e6, 2, 45.0, 1e-3, 0.9, 100.0, 4,
+          code, 1023, 5.0e6, 2700.0, 2.0 * 5.0e6, 4, 45.0, 1e-3, 0.9, 100.0, 4,
           8, 0, 0.5, 4, 14.0, 64, 8, false, 100000, 2.5e9, 2.0, false, 0.0,
           0.0, true);
       DP_REQUIRE (dst != NULL);
@@ -5749,32 +5996,36 @@ _test_tlm_names_documented (void)
     N_CHILD = sizeof children / sizeof children[0],
     N_OWN   = sizeof own / sizeof own[0]
   };
-  {
-    dp_async_dsss_receiver_state_t *rx
-        = _searching_rx (70.0, 35714.29, 0.0, false);
-    dp_tlm_t *t = dp_tlm_create (1 << 12);
-    DP_REQUIRE (rx != NULL && t != NULL);
-    DP_REQUIRE (dp_async_dsss_receiver_set_telemetry (rx, t, "rx", 1)
-                == DP_OK);
-    for (size_t i = 0; i < N_OWN; i++)
-      DP_CHECK_MSG (dp_tlm_probe_id (t, own[i]) >= 0, own[i]);
-    size_t acq = 0;
-    for (uint32_t i = 0; i < t->n_probes; i++)
-      {
-        const char *name   = t->probes[i].name;
-        int         listed = 0;
-        for (size_t j = 0; j < N_OWN && !listed; j++)
-          listed = strcmp (name, own[j]) == 0;
-        for (size_t j = 0; j < N_CHILD && !listed; j++)
-          listed = strncmp (name, children[j], strlen (children[j])) == 0;
-        acq += strncmp (name, "rx.acq.", 7) == 0;
-        DP_CHECK_MSG (listed, name);
-        DP_CHECK_MSG (strncmp (name, "rx.rc.", 6) != 0, name);
-      }
-    DP_CHECK (acq > 0); /* the search registers */
-    dp_async_dsss_receiver_destroy (rx);
-    dp_tlm_destroy (t);
-  }
+  for (int m = 2; m <= 4; m += 2)
+    {
+      dp_async_dsss_receiver_state_t *rx
+          = _searching_rx_m (m, 70.0, 35714.29, 0.0, false);
+      dp_tlm_t *t = dp_tlm_create (1 << 12);
+      DP_REQUIRE (rx != NULL && t != NULL);
+      DP_REQUIRE (dp_async_dsss_receiver_set_telemetry (rx, t, "rx", 1)
+                  == DP_OK);
+      for (size_t i = 0; i < N_OWN; i++)
+        DP_CHECK_MSG (dp_tlm_probe_id (t, own[i]) >= 0, own[i]);
+      size_t acq = 0, ref = 0;
+      for (uint32_t i = 0; i < t->n_probes; i++)
+        {
+          const char *name   = t->probes[i].name;
+          int         listed = 0;
+          for (size_t j = 0; j < N_OWN && !listed; j++)
+            listed = strcmp (name, own[j]) == 0;
+          for (size_t j = 0; j < N_CHILD && !listed; j++)
+            listed = strncmp (name, children[j], strlen (children[j])) == 0;
+          acq += strncmp (name, "rx.acq.", 7) == 0;
+          ref += strncmp (name, "rx.ref.", 7) == 0;
+          DP_CHECK_MSG (listed, name);
+          DP_CHECK_MSG (strncmp (name, "rx.rc.", 6) != 0, name);
+        }
+      DP_CHECK (acq > 0); /* the search registers */
+      /* CarrierAcquisition's five, where the refine runs it. */
+      DP_CHECK (ref == (m == 2 ? 0u : 5u));
+      dp_async_dsss_receiver_destroy (rx);
+      dp_tlm_destroy (t);
+    }
   return 0;
 }
 
@@ -5785,7 +6036,8 @@ _test_tlm_names_documented (void)
  *   many samples past the ones the chain still carries;
  * - ".ho_src" is the hand-over's choice: NONE while refining, then the
  *   estimate the refine decided with, the fine one at this 70 dB-Hz;
- * - ".ref.*" report while refining, and only then;
+ * - ".ref.*" are registered where the refine runs CarrierAcquisition (M = 4
+ *   here), and report while refining;
  * - ".cn0" is the seed's estimate.
  * And ho_src rides the blob: a restored receiver reports the hand-over it
  * made, and a forged value past _FINE is refused. */
@@ -5879,8 +6131,27 @@ _test_tlm_in_situ_probes (void)
      receiver's own end state (which would follow a broken fine estimate
      to DATA and stay green). */
   DP_CHECK (ho_seen == ASYNC_DSSS_RX_HO_FINE);
-  DP_CHECK (_tlm_emitted (t, "rx.ref.stat") > 0);
-  DP_CHECK (_tlm_emitted (t, "rx.ref.stat") == _tlm_emitted (t, "rx.ref.thr"));
+  DP_CHECK (_tlm_emitted (t, "rx.ref_fine.hz") == 1);
+  /* CarrierAcquisition's set: none on this receiver, which has no such
+     estimator; on an M = 4 one each test beside its threshold. */
+  DP_CHECK (_tlm_emitted (t, "rx.ref.stat") == UINT64_MAX);
+  {
+    dp_async_dsss_receiver_state_t *r4
+        = _searching_rx_m (4, cn0, 35714.29, 0.0, false);
+    dp_tlm_t *t4 = dp_tlm_create (1 << 20);
+    DP_REQUIRE (r4 != NULL && t4 != NULL);
+    DP_REQUIRE (dp_async_dsss_receiver_set_telemetry (r4, t4, "rx", 1)
+                == DP_OK);
+    DP_REQUIRE (dp_async_dsss_receiver_seed (r4, 0.0, 0.0, cn0) == DP_OK);
+    for (size_t pos = pre_silence; pos + te <= n; pos += te)
+      (void)dp_async_dsss_receiver_steps (r4, x + pos, te, syms, n);
+    DP_CHECK (_tlm_emitted (t4, "rx.ref.stat") > 0
+              && _tlm_emitted (t4, "rx.ref.stat") != UINT64_MAX);
+    DP_CHECK (_tlm_emitted (t4, "rx.ref.stat")
+              == _tlm_emitted (t4, "rx.ref.thr"));
+    dp_async_dsss_receiver_destroy (r4);
+    dp_tlm_destroy (t4);
+  }
 
   /* ho_src in the blob: kept across a round trip, and refused past 3. */
   {
@@ -7189,7 +7460,8 @@ _test_rank_and_exclusions_domain_and_blob (void)
  * refuses it, searching or seeded. NOT atomic: the receiver restores its
  * earlier children before the CarrierAcquisition's trace refuses, so a
  * refusal leaves those replaced (#2104). The refusal and the positive
- * control are asserted; #2104's fix flips the last argument to 1, and this
+ * control are asserted, at M = 4, where the refine runs
+ * CarrierAcquisition; #2104's fix flips the last argument to 1, and this
  * then holds it. Returns the number of failed checks. */
 static int
 _test_nested_trace_version_refused (void)
@@ -7204,7 +7476,7 @@ _test_nested_trace_version_refused (void)
   for (int k = 0; k < 2; k++)
     {
       dp_async_dsss_receiver_state_t *rx
-          = _searching_rx (55.0, 35714.29, 0.0, false);
+          = _searching_rx_m (4, 55.0, 35714.29, 0.0, false);
       DP_REQUIRE (rx != NULL);
       if (k == 1) /* the seeded flavor: past the search, into the refine */
         DP_REQUIRE (dp_async_dsss_receiver_seed (rx, 3.25, 0.0, 55.0)
@@ -7287,6 +7559,7 @@ typedef struct
   double sym_rate; /* symbols per second */
   double err_db;   /* refine_max_error_db */
   int    seeded;   /* seeded at phase 0, 0 Hz: refining from the start */
+  int    m;        /* 2: the fine estimate; 4: CarrierAcquisition */
 } chunking_geom_t;
 
 static void *
@@ -7294,9 +7567,14 @@ _chunking_create (void *arg)
 {
   const chunking_geom_t          *g  = arg;
   dp_async_dsss_receiver_state_t *rx = dp_async_dsss_receiver_create (
-      CODE7, 7, 1.0e6, g->sym_rate, g->fs, 2, 58.0, 1e-2, 0.9, 500.0, 4, 8, 0,
-      g->err_db, 4, 14.0, 32, 8, false, 100000, 0.0, 0.0, false, 0.0, 0.0,
+      CODE7, 7, 1.0e6, g->sym_rate, g->fs, g->m, 58.0, 1e-2, 0.9, 500.0, 4, 8,
+      0, g->err_db, 4, 14.0, 32, 8, false, 100000, 0.0, 0.0, false, 0.0, 0.0,
       true);
+  if (rx && rx->fine_on != (g->m == 2))
+    {
+      dp_async_dsss_receiver_destroy (rx);
+      return NULL;
+    }
   if (rx && g->seeded)
     (void)dp_async_dsss_receiver_seed (rx, 0.0, 0.0, 58.0);
   return rx;
@@ -7347,7 +7625,9 @@ _chunking_capture (double fs_chips, size_t dec, double sym_rate, size_t n_sym,
  * refine to tracking: the live chain starts at an estimate of where the
  * refine stopped, which ignores the refine chain's own lag, so the refine
  * decides past it or short of it, and the start was taken only from the
- * call that decided. Each row puts it somewhere else:
+ * call that decided. Each row runs with both estimators: the fine one (M =
+ * 2) starts a whole number of periods on, waited for where the period has a
+ * fraction; CarrierAcquisition's (M = 4) start lies, by row:
  *
  *   2.5 samples a chip, 35714 sym/s: the refine decides 7 samples past the
  *       start, so a call of fewer reaches into the ring (the issue's table,
@@ -7364,7 +7644,7 @@ _chunking_capture (double fs_chips, size_t dec, double sym_rate, size_t n_sym,
  *
  * Sabotages: start a start that is still to come at once -> the 3.5 row goes
  * red; take no tail from the ring (start at the call when the start is
- * behind it) -> the 2.5 and 3000 sym/s rows. */
+ * behind it) -> the 2.5 and 3000 sym/s rows at M = 4. */
 static int
 _test_chunking_changes_nothing (void)
 {
@@ -7382,11 +7662,13 @@ _test_chunking_changes_nothing (void)
   /* With the harness's own 1, 7, 64 and 4093: 1..17, then past them. */
   static const size_t sizes[] = { 2,  3,  4,  5,  6,  8,  9,   10,  11,   12,
                                   13, 14, 15, 16, 17, 23, 230, 257, 1000, 0 };
-  for (size_t r = 0; r < sizeof rows / sizeof rows[0]; r++)
+  for (size_t i = 0; i < 2 * (sizeof rows / sizeof rows[0]); i++)
     {
+      const size_t    r     = i / 2;
+      const int       m     = i % 2 ? 4 : 2;
       const size_t    n_sym = rows[r].n_sym;
-      chunking_geom_t g
-          = { rows[r].fs_chips * 1.0e6, rows[r].sym_rate, rows[r].err_db, 0 };
+      chunking_geom_t g     = { rows[r].fs_chips * 1.0e6, rows[r].sym_rate,
+                                rows[r].err_db, 0, m };
       double         *data;
       size_t          n;
       float _Complex *x = _chunking_capture (rows[r].fs_chips, rows[r].dec,
@@ -7402,7 +7684,8 @@ _test_chunking_changes_nothing (void)
       const size_t    n_a = _stream (one, x, n, n, &a);
       DP_CHECK (dp_async_dsss_receiver_get_tracking (one) == 1);
       DP_CHECK (n_a > n_sym / 2);
-      DP_CHECK (dp_dsss_sync_ber (a, n_a, data, n_sym + 4) == 0.0);
+      if (m == 2)
+        DP_CHECK (dp_dsss_sync_ber (a, n_a, data, n_sym + 4) == 0.0);
       /* Tracking after one call that refined and handed over: its blob is
          one set_state takes (the ring's count kept up through the
          hand-over), and a fresh receiver re-serializes it byte for byte. */
@@ -7426,9 +7709,9 @@ _test_chunking_changes_nothing (void)
       };
       const int bad = dp_chunk_invariance (&spec, x, n);
       if (bad)
-        printf ("  %.1f samples a chip, %.0f sym/s: %d partition(s) "
+        printf ("  %.1f samples a chip, %.0f sym/s, M %d: %d partition(s) "
                 "differ\n",
-                rows[r].fs_chips, g.sym_rate, bad);
+                rows[r].fs_chips, g.sym_rate, m, bad);
       DP_CHECK (bad == 0);
       free (a);
       free (x);
@@ -7542,7 +7825,8 @@ _split_resumes (const chunking_geom_t *g, const float _Complex *x, size_t n,
  *       decided, no live chain yet. Sabotage: don't restore
  *       refine_samples_fed -> the restored receiver waits from 0 for a
  *       start ~5488 samples on, and its symbols differ.
- *   the ring: at 2.5 samples a chip fed 3 a call, the refine decides 7
+ *   the ring: at 2.5 samples a chip fed 3 a call, CarrierAcquisition (M =
+ *       4; the fine estimate is never past its start) decides 7
  *       past the start, so the hand-over reads 4 samples back into the
  *       ring. The checkpoint is taken the call before the deciding one
  *       (found by a run that went through), the ring full and wrapped, so
@@ -7557,11 +7841,14 @@ _test_handover_round_trips (void)
     double fs_chips;
     size_t dec, chunk;
     int (*at) (const dp_async_dsss_receiver_state_t *);
-  } rows[]
-      = { { 3.5, 2, 16, _at_waiting }, { 2.5, 2, 3, _at_last_refine_call } };
+    int m;
+  } rows[] = { { 3.5, 2, 16, _at_waiting, 2 },
+               { 3.5, 2, 16, _at_waiting, 4 },
+               { 2.5, 2, 3, _at_last_refine_call, 4 } };
   for (size_t r = 0; r < sizeof rows / sizeof rows[0]; r++)
     {
-      chunking_geom_t g = { rows[r].fs_chips * 1.0e6, 35714.29, 0.5, 0 };
+      chunking_geom_t g
+          = { rows[r].fs_chips * 1.0e6, 35714.29, 0.5, 0, rows[r].m };
       double         *data;
       size_t          n;
       float _Complex *x = _chunking_capture (rows[r].fs_chips, rows[r].dec,
@@ -7603,7 +7890,7 @@ _test_handover_round_trips (void)
 static int
 _test_ring_blob_rejects (void)
 {
-  chunking_geom_t g = { 2.5e6, 35714.29, 0.5, 0 };
+  chunking_geom_t g = { 2.5e6, 35714.29, 0.5, 0, 2 };
   double         *data;
   size_t          n;
   float _Complex *x = _chunking_capture (2.5, 2, g.sym_rate, 300, &n, &data);
@@ -7647,7 +7934,7 @@ _test_ring_blob_rejects (void)
   DP_STATE_ACCEPT_TEST (dp_async_dsss_receiver, rx, off_len, &cap, sizeof cap);
 
   /* Still filling: the count is the samples fed. */
-  chunking_geom_t                 gs = { 2.5e6, 35714.29, 0.5, 1 };
+  chunking_geom_t                 gs = { 2.5e6, 35714.29, 0.5, 1, 2 };
   dp_async_dsss_receiver_state_t *rf = _chunking_create (&gs);
   DP_REQUIRE (rf != NULL);
   (void)dp_async_dsss_receiver_steps (rf, x, 20, out, 64);
@@ -7710,7 +7997,7 @@ _test_steps_never_writes_past_max_out (void)
   double         *data;
   float _Complex *x = _chunking_capture (2.0, 1, 35714.29, 400, &n, &data);
   DP_REQUIRE (x != NULL);
-  chunking_geom_t                 g  = { 2.0e6, 35714.29, 0.5, 1 };
+  chunking_geom_t                 g  = { 2.0e6, 35714.29, 0.5, 1, 2 };
   dp_async_dsss_receiver_state_t *rx = _chunking_create (&g);
   DP_REQUIRE (rx != NULL);
   /* The premise: the same input at an ample capacity yields more than 3. */
@@ -7736,98 +8023,51 @@ _test_steps_never_writes_past_max_out (void)
   return 0;
 }
 
-/* The fallback, the sequential refine's ordinary hand-over: a start older
- * than the hand-over ring holds starts the live chain at the first whole
- * period at or past D - cap, the oldest sample held at every chunking.
- * With refine_sequential an estimator that fires early leaves its block
- * count short of the fine dwell, so the start it estimates lies behind the
- * ring. The scene is _test_sequential_handover_on_a_ramp's (2.8 GHz, a
- * 50 dB-Hz emitter on +R_env, a receiver built at 41 dB-Hz, sequential),
- * seeded at the truth on the first sample of the stream, 260 pushes of
- * 4,096 (it tracks after 244 fed a push at a time). Fed a push at a time,
- * as _test_sequential_handover_on_a_ramp feeds it, the hand-over takes the
- * fallback: with it removed that run refuses its start and never tracks.
- * The premise, a DP_REQUIRE: one call over the stream tracks and emits.
- * The claim: the output is the same at every chunking dp_chunk_invariance()
- * makes, the push size among them. (Without the sequential refine no signal
- * geometry measured reaches the fallback; on noise 29 of 1,089 do,
- * validate_async_dsss_receiver_refine --fallback-sweep.) Sabotage: fall back
- * to the oldest sample this call's ring holds (before - refine_hist_len)
- * instead of D - cap -> the chunkings differ. */
-typedef struct
-{
-  double chip_phase, doppler_hz;
-} seq_seed_t;
-
-static void *
-_seq_create (void *arg)
-{
-  const seq_seed_t *sd = arg;
-  uint8_t           code[1023];
-  dp_dsss_gold_1023 (code);
-  const double                    fc = DP_CCSDS_415_FC_HI;
-  dp_async_dsss_receiver_state_t *rx = dp_async_dsss_receiver_create (
-      code, DP_CCSDS_415_SF, dp_ccsds_415_chip_rate (fc), DP_CCSDS_415_SYM,
-      DP_CCSDS_415_FS, 2, 41.0, 1e-3, 0.9, DP_CCSDS_415_SPAN_HZ, 4, 8, 0, 0.5,
-      4, 14.0, 64, 8, true, 100000, fc, 0.0, false,
-      (double)DP_CCSDS_415_CODE_ONLY_SYM / DP_CCSDS_415_SYM, dp_s415_r_env (),
-      true);
-  if (rx
-      && dp_async_dsss_receiver_seed (rx, sd->chip_phase, sd->doppler_hz, 41.0)
-             != DP_OK)
-    {
-      dp_async_dsss_receiver_destroy (rx);
-      return NULL;
-    }
-  return rx;
-}
-
+/* The fallback: a start older than the hand-over ring holds starts the live
+ * chain at the first whole period at or past D - cap, the oldest sample held
+ * at every chunking. No signal reaches it: the fine estimate's start is never
+ * behind its last block, and CarrierAcquisition's is within the lag the ring
+ * is sized for. Its refine Dll drifting on noise does, on 29 of 1,089
+ * geometries (validate_async_dsss_receiver_refine --fallback-sweep), and this
+ * is one of them: CODE7 at 2 samples a chip, 35,714 sym/s, M = 4, seeded, on
+ * complex unit noise, seed 0x2976, where D is 3,276 samples, the ring 54 and
+ * the start 3,234. The premise, a DP_REQUIRE: that start. The claim: the
+ * output is the same at every chunking dp_chunk_invariance() makes. Sabotage:
+ * fall back to the oldest sample this call's ring holds (before -
+ * refine_hist_len) instead of D - cap -> the chunkings differ. */
 static int
 _test_fallback_is_chunk_invariant (void)
 {
-  uint8_t code[1023];
-  dp_dsss_gold_1023 (code);
-  const double fc = DP_CCSDS_415_FC_HI, chip = dp_ccsds_415_chip_rate (fc);
-  const double rate = dp_s415_r_env (), cn0 = 50.0;
-  /* on the edge: one scene, seeded at the truth, so no search meets it */
-  dp_air_emitter_t e    = dp_s415_emitter (code, fc, -400.0, rate, cn0,
-                                           DP_S415_START_ON_EDGE, 41u);
-  const size_t     push = 4096, n = 260 * push;
-  dp_air_t         air;
-  DP_REQUIRE (dp_air_init (&air, &e, 1, DP_CCSDS_415_FS, cn0, 4242u, push));
-  /* The scene's first chip is past sample 0: one push is dropped, and the
-     stream starts at the truth there, which seeds the receiver. */
-  float _Complex *x = malloc (n * sizeof *x);
-  DP_REQUIRE (x != NULL && dp_air_next (&air, x, push));
-  const dp_air_truth_t t0 = dp_air_truth (&air, 0, air.n_out);
-  DP_REQUIRE (!isnan (t0.code_chips));
-  seq_seed_t sd = { fmod (t0.code_chips - 0.5 * chip / DP_CCSDS_415_FS
-                              + (double)DP_CCSDS_415_SF,
-                          (double)DP_CCSDS_415_SF),
-                    t0.car_hz };
-  for (size_t k = 0; k < n / push; k++)
-    DP_REQUIRE (dp_air_next (&air, x + k * push, push));
-  dp_air_free (&air);
-
-  float _Complex                 *a;
-  dp_async_dsss_receiver_state_t *one = _seq_create (&sd);
+  chunking_geom_t g   = { 2.0e6, 35714.29, 0.5, 1, 4 };
+  const size_t    n   = 16384;
+  float _Complex *x   = malloc (n * sizeof *x);
+  uint32_t        rng = 0x2976u;
+  DP_REQUIRE (x != NULL);
+  for (size_t i = 0; i < n; i++)
+    x[i] = dp_cgauss (&rng);
+  dp_async_dsss_receiver_state_t *one = _chunking_create (&g);
   DP_REQUIRE (one != NULL);
-  const size_t n_a = _stream (one, x, n, n, &a);
-  printf ("  fallback, sequential: one call over %zu samples, state %d, %zu "
-          "symbols\n",
-          n, one->state, n_a);
+  float _Complex *a;
+  const size_t    n_a   = _stream (one, x, n, n, &a);
+  const uint64_t  d     = one->refine_periods * one->tsamps,
+                  start = one->samples_in - one->state_samples;
+  printf ("  fallback: D %llu, ring %zu, start %llu, %zu symbols\n",
+          (unsigned long long)d, one->refine_hist_cap,
+          (unsigned long long)start, n_a);
   DP_REQUIRE (dp_async_dsss_receiver_get_tracking (one) == 1 && n_a > 0);
+  /* A period is 14 samples, so whole periods are multiples of it. */
+  DP_REQUIRE (start == (d - one->refine_hist_cap + 13) / 14 * 14);
   const size_t te = one->tsamps;
   free (a);
   dp_async_dsss_receiver_destroy (one);
 
   static const size_t sizes[] = { 2, 3, 5, 13, 15, 29, 230, 1000, 4096, 0 };
   const dp_ci_spec_t  spec    = {
-    .name        = "AsyncDsssReceiver fallback, sequential",
-    .create      = _seq_create,
+    .name        = "AsyncDsssReceiver fallback",
+    .create      = _chunking_create,
     .destroy     = _chunking_destroy,
     .process     = _chunking_process,
-    .arg         = &sd,
+    .arg         = &g,
     .in_size     = sizeof (float _Complex),
     .out_size    = sizeof (float _Complex),
     .out_cap     = n,
@@ -8100,8 +8340,16 @@ _first_child_apart (const dp_async_dsss_receiver_state_t *a,
       || a->refine_lo.norm_freq != b->refine_lo.norm_freq)
     return "refine_lo's frequency";
   CHILD_APART (dp_dll, a->refine_dll, b->refine_dll);
-  CHILD_APART (dp_RateConverter, a->refine_rc, b->refine_rc);
-  CHILD_APART (dp_carrier_acq, a->ca, b->ca);
+  if ((a->ca == NULL) != (b->ca == NULL))
+    return "one has CarrierAcquisition";
+  if (a->ca)
+    {
+      CHILD_APART (dp_RateConverter, a->refine_rc, b->refine_rc);
+      CHILD_APART (dp_carrier_acq, a->ca, b->ca);
+    }
+  if (a->refine_dwell_periods != b->refine_dwell_periods
+      || a->refine_periods != b->refine_periods)
+    return "the refine's clock";
   CHILD_APART (dp_carrier_nda, &a->car, &b->car);
   CHILD_APART (dp_carrier_nda, &a->car_held, &b->car_held);
   CHILD_APART (dp_dll, a->dll, b->dll);
@@ -8137,26 +8385,30 @@ _test_a_second_seed_is_a_new_receiver (void)
   dp_dsss_windowed_capture (CODE7, 7, 3, 3.0e6, 3.0e6 / 35714.29, 150.0, 90.0,
                             n_sym, lead, 11u, 80, 200, &x, &n, &data);
   DP_REQUIRE (x != NULL);
-  for (int refine = 0; refine < 2; refine++)
+  /* No refine; the fine estimate's; CarrierAcquisition's (M = 4). */
+  for (int row = 0; row < 3; row++)
     {
+      const int                       refine = row > 0, m = row == 2 ? 4 : 2;
       dp_async_dsss_receiver_state_t *r[3];
       for (int i = 0; i < 3; i++)
         {
           r[i] = dp_async_dsss_receiver_create (
-              CODE7, 7, 1.0e6, 35714.29, 3.0e6, 2, 58.0, 1e-2, 0.9, 500.0, 4,
+              CODE7, 7, 1.0e6, 35714.29, 3.0e6, m, 58.0, 1e-2, 0.9, 500.0, 4,
               8, 0, 0.5, 4, 14.0, 32, 8, false, 100000, 2.2e9, 0.0, false,
               0.002, 0.0, refine != 0);
-          DP_REQUIRE (r[i] != NULL);
+          DP_REQUIRE (r[i] != NULL && (r[i]->ca != NULL) == (m == 4));
         }
       dp_async_dsss_receiver_state_t *a = r[0], *b = r[1], *c = r[2];
-      const size_t                    te     = a->tsamps;
-      const void *const               made[] = {
-        a->refine_dll, a->refine_rc,          a->ca,         a->dll, a->rc,
-        a->rx,         a->refine_rc->bufs[0], a->rc->bufs[0]
-      };
-      const size_t cap_refine = a->refine_rc->buf_cap;
+      const size_t                    te = a->tsamps;
+      const void *const               made[]
+          = { a->refine_dll,  a->refine_rc,
+              a->ca,          a->dll,
+              a->rc,          a->rx,
+              a->rc->bufs[0], a->refine_rc ? a->refine_rc->bufs[0] : NULL };
+      const size_t cap_refine = a->refine_rc ? a->refine_rc->buf_cap : 0;
       const size_t cap_track  = a->rc->buf_cap;
-      DP_CHECK (cap_refine >= 2 * a->refine_segments || cap_refine == te);
+      DP_CHECK (!a->refine_rc || cap_refine >= 2 * a->refine_segments
+                || cap_refine == te);
       DP_CHECK (cap_track >= 2 * a->segments || cap_track == te);
 
       /* The first pass: track, then silence until the loops coast. */
@@ -8164,12 +8416,17 @@ _test_a_second_seed_is_a_new_receiver (void)
       float _Complex *sa, *sb;
       (void)_stream (a, x + lead, n - lead, te, &sa);
       free (sa);
-      DP_REQUIRE (a->state == ASYNC_DSSS_RX_TRACKING && a->had_lock);
-      float _Complex *z = calloc (te, sizeof *z), junk[64];
-      for (size_t k = 0; k < 20000 && !a->car_coasting; k++)
-        (void)dp_async_dsss_receiver_steps (a, z, te, junk, 64);
-      free (z);
-      DP_REQUIRE (a->car_coasting && a->dll->coast && a->dll->held_inc);
+      DP_REQUIRE (a->state == ASYNC_DSSS_RX_TRACKING);
+      /* The BPSK stream gives an M = 4 demodulator no lock to lose. */
+      if (m == 2)
+        {
+          DP_REQUIRE (a->had_lock);
+          float _Complex *z = calloc (te, sizeof *z), junk[64];
+          for (size_t k = 0; k < 20000 && !a->car_coasting; k++)
+            (void)dp_async_dsss_receiver_steps (a, z, te, junk, 64);
+          free (z);
+          DP_REQUIRE (a->car_coasting && a->dll->coast && a->dll->held_inc);
+        }
       dp_async_dsss_receiver_configure_lock_raw (a, 1e30, 1e30, 3, 0.4, 1, 9);
       DP_REQUIRE (_first_child_apart (a, b) != NULL);
 
@@ -8200,22 +8457,24 @@ _test_a_second_seed_is_a_new_receiver (void)
           nb += dp_async_dsss_receiver_steps (b, x + pos, te, sb + nb, n - nb);
           apart = _first_child_apart (a, b);
         }
-      printf ("  a second seed, refine %d: %zu symbols, a new receiver's %zu"
-              "%s%s\n",
-              refine, na, nb, apart ? ", first apart: " : "",
-              apart ? apart : "");
+      printf (
+          "  a second seed, refine %d, M %d: %zu symbols, a new receiver's %zu"
+          "%s%s\n",
+          refine, m, na, nb, apart ? ", first apart: " : "",
+          apart ? apart : "");
       DP_CHECK_MSG (apart == NULL, "every period, every loop");
       DP_CHECK (a->state == ASYNC_DSSS_RX_TRACKING);
       DP_CHECK (na > n_sym / 2 && na == nb);
       DP_CHECK (memcmp (sa, sb, na * sizeof *sa) == 0);
 
-      const void *const now[] = {
-        a->refine_dll, a->refine_rc,          a->ca,         a->dll, a->rc,
-        a->rx,         a->refine_rc->bufs[0], a->rc->bufs[0]
-      };
+      const void *const now[]
+          = { a->refine_dll,  a->refine_rc,
+              a->ca,          a->dll,
+              a->rc,          a->rx,
+              a->rc->bufs[0], a->refine_rc ? a->refine_rc->bufs[0] : NULL };
       DP_CHECK_MSG (memcmp (made, now, sizeof made) == 0,
                     "no seed makes an object");
-      DP_CHECK (a->refine_rc->buf_cap == cap_refine);
+      DP_CHECK (!a->refine_rc || a->refine_rc->buf_cap == cap_refine);
       DP_CHECK (a->rc->buf_cap == cap_track);
       free (sa);
       free (sb);
@@ -8701,7 +8960,7 @@ _sym_t_run_free (sym_t_run_t *r)
 }
 
 /* One scene through one receiver, seeded at the truth as
-   _test_sequential_handover_on_a_ramp() seeds it. `attach`: 0 never
+   _at_truth() seeds it. `attach`: 0 never
    attached, 1 attached, 2 attached with the probe silenced, 3 attached and
    the receiver's own blob set back into it as the measurement opens. With
    `keep`
@@ -9706,9 +9965,10 @@ main (void)
   DP_CHECK (_test_refine_lo_restores () == 0);
   DP_CHECK (_test_near_far_levels () == 0);
   DP_CHECK (_test_fine_hands_over () == 0);
-  DP_CHECK (_test_sequential_refine_waits_out_the_fine_dwell () == 0);
   DP_CHECK (_test_refine_keeps_every_dump () == 0);
-  DP_CHECK (_test_sequential_handover_on_a_ramp () == 0);
+  DP_CHECK (_test_fine_handover_on_a_ramp () == 0);
+  DP_CHECK (_test_fine_start_sample () == 0);
+  DP_CHECK (_test_refine_clock_blob () == 0);
   DP_CHECK (_test_sym_t_on_the_truth () == 0);
   DP_CHECK (_test_sym_t_changes_nothing () == 0);
   (void)_test_reacquire_clock_restarts_on_lock ();

@@ -476,7 +476,7 @@ double dp_ccsds_415_rx_t::sample_rate;
 
 
 
-DP\_CCSDS\_415\_FS. 
+The caller's; DP\_CCSDS\_415\_FS by default. 
 
 
         

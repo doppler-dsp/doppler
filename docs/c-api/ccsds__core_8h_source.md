@@ -28,7 +28,7 @@ double dp_ccsds415_chip_rate(double fc);
 double dp_ccsds415_cn0(double esn0_db);
 
 
-dp_ccsds_415_scene_t dp_ccsds415_scene(double fc, double spc, double start_hz);
+dp_ccsds_415_scene_t dp_ccsds415_scene(double fc, double spc, double start_hz, double sample_rate);
 
 #ifdef __cplusplus
 }

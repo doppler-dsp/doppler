@@ -15,7 +15,7 @@
  * The receiver, the geometry and the stimulus are the 415.1-B-1 point's
  * (native/tests/dp_s415_test.h): Gold-1023 at both carriers, 2.2 and
  * 2.8 GHz, asynchronous BPSK at 3,000 sym/s in 1,000-symbol frames with a
- * 275-symbol code-only window, at 11 MSa/s, through the 415.1 scene
+ * 275-symbol code-only window, at 11 MSa/s or --fs, through the 415.1 scene
  * (native/tests/dp_air_test.h) with the harness's own i.i.d. bits, and
  * the point's receiver (dp_s415_rx()). Each burst draws its carrier offset
  * over +/-1,500 Hz, and moves at the point's Doppler rate,
@@ -85,6 +85,11 @@
  *                                               alignment, at a Doppler rate
  *                                               (default 0; a `# burst` row
  *                                               names its own)
+ *   ... --fs MSPS                               the capture's sample rate
+ *                                               (default 11), for the sweep,
+ *                                               --point and --burst; no pool
+ *                                               rows, whose pool is the
+ *                                               default's. Not with --check
  *   ... --spec-only                             the 415.1 pool rows alone
  *   ... --spc N                                 the 415.1 scene at N samples
  *                                               a chip (default 4; 2 is the
@@ -123,6 +128,9 @@
 #define MIN_OUT 1000u /* fewer symbols out than this cannot settle      */
 #define PUSH 4096u    /* the feed block, samples                          */
 #define OUT_CAP 256u  /* symbols a push may emit: about 1.1 at 415.1    */
+
+/* The capture rate, --fs: the point's default unless given. */
+static double g_fs = DP_CCSDS_415_FS;
 
 /* --burst FC ESN0 SEED: one burst, its grid row and where it turned
    (doppler#3629). g_burst turns the per-burst reading on; g_tlm_path, set
@@ -374,7 +382,7 @@ marker_trace (const char *rule, const float complex *syms, size_t n,
               const uint8_t *truth, size_t n_truth, size_t start,
               const size_t *blk_of)
 {
-  const double s_blk = (double)PUSH / DP_CCSDS_415_FS;
+  const double s_blk = (double)PUSH / g_fs;
   const size_t step  = DP_BER_SYNC_SYMS / 2;
   const size_t took
       = dp_ber_marker_place (truth, n_truth, syms, n, 2, start,
@@ -437,7 +445,7 @@ burst_turn (const float complex *syms, const size_t *blk_of, size_t n,
             size_t decl_blk, dp_tlm_t *tlm, int id_err)
 {
   (void)decl_blk;
-  const double    s_blk = (double)PUSH / DP_CCSDS_415_FS;
+  const double    s_blk = (double)PUSH / g_fs;
   const long      s0l   = (long)mk->t0 - sy->lag;
   const size_t    s0    = s0l > 0 ? (size_t)s0l : 0;
   const size_t    hi    = out->hi;
@@ -524,7 +532,7 @@ run_burst (const uint8_t *code, double fc, double esn0_db, double rate,
   out->rate_hz_s      = rate;
   const size_t fr     = (size_t)(dp_uni (&st) * (double)DP_CCSDS_415_FRAME_SYM)
                         % DP_CCSDS_415_FRAME_SYM;
-  const size_t n_blk  = (size_t)(BURST_S * DP_CCSDS_415_FS / PUSH);
+  const size_t n_blk  = (size_t)(BURST_S * g_fs / PUSH);
   const size_t n_bits = (size_t)(BURST_S * DP_CCSDS_415_SYM) + 400;
   uint8_t     *pay    = dp_xmalloc (n_bits);
   for (size_t i = 0; i < n_bits; i++)
@@ -535,8 +543,7 @@ run_burst (const uint8_t *code, double fc, double esn0_db, double rate,
   e.bits      = pay;
   e.n_bits    = n_bits;
   dp_air_t air;
-  DP_REQUIRE (dp_air_init (&air, &e, 1, DP_CCSDS_415_FS, cn0,
-                           7919u * seed + 1u, PUSH));
+  DP_REQUIRE (dp_air_init (&air, &e, 1, g_fs, cn0, 7919u * seed + 1u, PUSH));
   /* Whether the emitter sends `pay` needs no check of its own here: the
      truth alignment is that check, as it was on the 3.069 Mcps point,
      where the synth's own PRBS left 37 of 38 bursts unaligned and the
@@ -545,7 +552,7 @@ run_burst (const uint8_t *code, double fc, double esn0_db, double rate,
   uint8_t     *bits  = dp_xmalloc (n_sym);
   for (size_t i = 0; i < n_sym; i++)
     bits[i] = (uint8_t)(dp_air_symbol_bit (&air, 0, (long)i) > 0);
-  dp_async_dsss_receiver_state_t *rx = dp_s415_rx (code, fc, true);
+  dp_async_dsss_receiver_state_t *rx = dp_s415_rx_at (code, fc, true, g_fs);
   DP_REQUIRE (rx != NULL);
   dp_tlm_t         *tlm    = NULL;
   dp_tlm_capture_t *tcap   = NULL;
@@ -561,7 +568,7 @@ run_burst (const uint8_t *code, double fc, double esn0_db, double rate,
                          == DP_OK);
       id_err = dp_tlm_probe (tlm, "ber.err500", 1);
       DP_REQUIRE (id_err >= 0);
-      dp_sample_clock_init (&clk, DP_CCSDS_415_FS, 0);
+      dp_sample_clock_init (&clk, g_fs, 0);
       tcap = dp_tlm_capture_open (tlm, PUSH, g_tlm_path, &clk);
       DP_REQUIRE (tcap != NULL);
     }
@@ -585,10 +592,9 @@ run_burst (const uint8_t *code, double fc, double esn0_db, double rate,
   for (int k = 0; k < DP_S415_N_FLAGS; k++)
     run0[k] = SIZE_MAX;
   const size_t score_syms = (size_t)(DP_S415_SCORE_S * DP_CCSDS_415_SYM);
-  const size_t lock_blk
-      = (size_t)(DP_CCSDS_415_LOCK_S * DP_CCSDS_415_FS / PUSH);
-  size_t stop_at = SIZE_MAX;
-  size_t n = 0, first_in = SIZE_MAX;
+  const size_t lock_blk   = (size_t)(DP_CCSDS_415_LOCK_S * g_fs / PUSH);
+  size_t       stop_at    = SIZE_MAX;
+  size_t       n = 0, first_in = SIZE_MAX;
   out->handover_err_hz = NAN;
   for (size_t b = 0; b < n_blk && n < stop_at; b++)
     {
@@ -644,10 +650,9 @@ run_burst (const uint8_t *code, double fc, double esn0_db, double rate,
     }
   DP_CHECK_MSG (!dp_air_data_ended (&air), "the burst's data covered its run");
 
-  out->n_out      = n;
-  out->t_track_ms = first_in == SIZE_MAX
-                        ? NAN
-                        : (double)(first_in + PUSH) / DP_CCSDS_415_FS * 1e3;
+  out->n_out = n;
+  out->t_track_ms
+      = first_in == SIZE_MAX ? NAN : (double)(first_in + PUSH) / g_fs * 1e3;
   out->settled = out->slipped = out->slip_kind = 0;
   out->lock20 = out->unaligned_lock = 0;
   out->align_tries = out->end_tries = 0;
@@ -667,7 +672,7 @@ run_burst (const uint8_t *code, double fc, double esn0_db, double rate,
          latest of the five flags' sustained symbols, inside
          DP_CCSDS_415_LOCK_S of the signal's first sample. Symbol i is about
          first_in / fs + i / symbol_rate into the burst. */
-      const double  t0    = (double)(first_in + PUSH) / DP_CCSDS_415_FS;
+      const double  t0    = (double)(first_in + PUSH) / g_fs;
       const double  lim_s = (DP_CCSDS_415_LOCK_S - t0) * DP_CCSDS_415_SYM;
       const int64_t at
           = lim_s < 0.0 ? -1
@@ -726,7 +731,7 @@ run_burst (const uint8_t *code, double fc, double esn0_db, double rate,
           const long lg = align_at (syms, n, truth, n_truth,
                                     from_sym + DP_BER_LAG_SPAN, 1, &mk0, NULL)
                               .lag;
-          const double s_blk = (double)PUSH / DP_CCSDS_415_FS;
+          const double s_blk = (double)PUSH / g_fs;
           for (size_t i = 0; i < n_truth;)
             {
               size_t j = i;
@@ -816,7 +821,7 @@ run_burst (const uint8_t *code, double fc, double esn0_db, double rate,
 
   if (g_burst)
     {
-      const double s_blk = (double)PUSH / DP_CCSDS_415_FS;
+      const double s_blk = (double)PUSH / g_fs;
       printf ("# turn decl_sym %ld decl_t_s %.6f\n",
               decl_sym == SIZE_MAX ? -1L : (long)decl_sym,
               decl_blk == SIZE_MAX ? NAN : (double)decl_blk * s_blk);
@@ -907,7 +912,7 @@ spec_draw (const uint8_t *code, double fc, double esn0, uint32_t seed,
 {
   const double chip   = dp_ccsds_415_chip_rate (fc);
   const double cn0    = dp_ccsds_415_cn0 (esn0);
-  const size_t n_in   = (size_t)(secs * DP_CCSDS_415_FS);
+  const size_t n_in   = (size_t)(secs * g_fs);
   const size_t n_bits = (size_t)(secs * DP_CCSDS_415_SYM) + 400;
   uint8_t     *pay[SPEC_K], *bits[SPEC_K];
   uint32_t     st = trial_rng (seed);
@@ -929,8 +934,8 @@ spec_draw (const uint8_t *code, double fc, double esn0, uint32_t seed,
       e[k].spc    = spec_spc;
     }
   dp_air_t air;
-  DP_REQUIRE (dp_air_init (&air, e, SPEC_K, DP_CCSDS_415_FS, cn0, 7919u + seed,
-                           SPEC_PUSH));
+  DP_REQUIRE (
+      dp_air_init (&air, e, SPEC_K, g_fs, cn0, 7919u + seed, SPEC_PUSH));
   for (int k = 0; k < SPEC_K; k++)
     {
       bits[k] = dp_xmalloc (n_bits);
@@ -952,7 +957,7 @@ spec_draw (const uint8_t *code, double fc, double esn0, uint32_t seed,
   size_t         run0[SPEC_NRX][DP_S415_N_FLAGS], done_at[SPEC_NRX];
   size_t         ns[SPEC_NRX], first_in[SPEC_NRX];
   const size_t   score_syms = (size_t)(DP_S415_SCORE_S * DP_CCSDS_415_SYM);
-  const size_t   lock_in    = (size_t)(DP_CCSDS_415_LOCK_S * DP_CCSDS_415_FS);
+  const size_t   lock_in    = (size_t)(DP_CCSDS_415_LOCK_S * g_fs);
   for (int i = 0; i < SPEC_NRX; i++)
     {
       syms[i]     = dp_xmalloc (ocap * sizeof **syms);
@@ -1043,9 +1048,8 @@ spec_draw (const uint8_t *code, double fc, double esn0, uint32_t seed,
          the signal (symbol j is about first_in / fs + j / symbol_rate
          in), scored DP_S415_SCORE_S from there; the meter aligns once,
          at its start. */
-      const double lim_s
-          = (DP_CCSDS_415_LOCK_S - (double)first_in[i] / DP_CCSDS_415_FS)
-            * DP_CCSDS_415_SYM;
+      const double  lim_s = (DP_CCSDS_415_LOCK_S - (double)first_in[i] / g_fs)
+                            * DP_CCSDS_415_SYM;
       const int64_t at
           = lim_s < 0.0
                 ? -1
@@ -1264,7 +1268,7 @@ main (int argc, char **argv)
   /* --errors, --point: the sweep's precision and one of its points. */
   unsigned long target = LOSS_ERRORS;
   double        p_fc = 0.0, p_es = 0.0;
-  int           one = 0, sized = 0;
+  int           one = 0, sized = 0, other_fs = 0;
   for (int i = 1; i < argc; i++)
     {
       /* Every argument is one the tool takes, with all its values: an
@@ -1276,7 +1280,8 @@ main (int argc, char **argv)
       } takes[]
           = { { "--check", 0 },     { "--emit", 0 },   { "--spec-only", 0 },
               { "--spc", 1 },       { "--errors", 1 }, { "--point", 2 },
-              { "--tlm-trace", 1 }, { "--burst", 3 },  { "--rate", 1 } };
+              { "--tlm-trace", 1 }, { "--burst", 3 },  { "--rate", 1 },
+              { "--fs", 1 } };
       int known = 0;
       for (size_t k = 0; k < sizeof takes / sizeof takes[0]; k++)
         known |= strcmp (argv[i], takes[k].name) == 0
@@ -1305,6 +1310,12 @@ main (int argc, char **argv)
           p_fc *= 1e9;
           i += 2;
         }
+      if (strcmp (argv[i], "--fs") == 0)
+        {
+          other_fs = 1;
+          DP_REQUIRE (arg_real (argv[++i], &g_fs) && g_fs > 0.0);
+          g_fs *= 1e6;
+        }
       if (strcmp (argv[i], "--rate") == 0)
         DP_REQUIRE (arg_real (argv[++i], &b_rate));
       if (strcmp (argv[i], "--tlm-trace") == 0)
@@ -1321,6 +1332,9 @@ main (int argc, char **argv)
      precision and its place are not options. Nor do the two mean anything
      to --burst or --spec-only, which run no sweep. */
   DP_REQUIRE (!(one || sized) || !(check || g_burst || spec_only));
+  /* The regression point's seeds are pinned at the default rate, and the
+     pool rows run there. */
+  DP_REQUIRE (!other_fs || !(check || spec_only));
   uint8_t code[DP_CCSDS_415_SF];
   dp_dsss_gold_1023 (code);
   /* `--spec-only`: the 415.1 pool rows alone, for a comparison of the
@@ -1382,10 +1396,16 @@ main (int argc, char **argv)
         "scored_from_decl,undeclared,inverted,align_tries,end_tries\n");
   else
     printf ("AsyncDsssReceiver BER vs the BPSK bound at 415.1-B-1: "
-            "Gold-%u, %.0f sym/s, %.1f s bursts, %lu errors a point%s; the "
-            "Dll replica's loss %.2f dB (rho^2/kappa)\n",
-            DP_CCSDS_415_SF, DP_CCSDS_415_SYM, BURST_S, target,
+            "Gold-%u, %.0f sym/s, %g MSa/s, %.1f s bursts, %lu errors a "
+            "point%s; the Dll replica's loss %.2f dB (rho^2/kappa)\n",
+            DP_CCSDS_415_SF, DP_CCSDS_415_SYM, g_fs / 1e6, BURST_S, target,
             check ? " (the 7 dB point 200)" : "", replica_db);
+
+  /* The capture's own part of the loss at each carrier: the Es/N0 applied
+     is the source's, so no receiver gets it back. */
+  double capture_db[N_FC];
+  for (size_t f = 0; f < N_FC; f++)
+    capture_db[f] = dp_s415_capture_loss_db (code, ber_fc[f], g_fs);
 
   dp_ber_report_t reps[N_PTS];
   size_t          n_bursts[N_PTS], n_unsettled[N_PTS], n_slipped[N_PTS];
@@ -1463,10 +1483,12 @@ main (int argc, char **argv)
           snprintf (label, sizeof label, "BPSK %.1f GHz @%.1f dB", fc / 1e9,
                     es);
           dp_ber_print (label, r);
-          printf ("    loss %.2f dB (%.2f to %.2f), the replica's %.2f; "
+          printf ("    loss %.2f dB (%.2f to %.2f): the capture's %.2f, "
+                  "the receiver's %.2f (the replica's %.2f); "
                   "%zu of %zu bursts unsettled, %zu slipped\n",
                   r->loss_db, loss_at (es, r->ser.lo), loss_at (es, r->ser.hi),
-                  replica_db, n_unsettled[q], n_bursts[q], n_slipped[q]);
+                  capture_db[f], r->loss_db - capture_db[f], replica_db,
+                  n_unsettled[q], n_bursts[q], n_slipped[q]);
         }
       /* The same assertions in --check and the sweep, at every point:
          the asserted rows of the comment at the top. */
@@ -1561,16 +1583,19 @@ main (int argc, char **argv)
       /* evm_ideal_db: what the EVM meter (dp_ber_evm_db) reads on an ideal
          stream at this Es/N0, so the EVM's own loss is evm_db minus it.
          replica_loss_db: the Dll replica's rho^2/kappa, the part of the
-         loss derived so far. unsettled_inside: unsettled bursts handed over
-         inside pullin_hz, the reliable pull-in (must be 0); handed_inside:
-         bursts handed over inside it, the population that claim is about. */
+         loss derived so far. capture_loss_db: the part the capture's band
+         leaves out at fs_msps, before any receiver. unsettled_inside:
+         unsettled bursts handed over inside pullin_hz, the reliable pull-in
+         (must be 0); handed_inside: bursts handed over inside it, the
+         population that claim is about. */
       printf (
           "# ber\nfc_ghz,esn0_db,bursts,unsettled,unsettled_inside,"
           "handed_inside,"
           "pullin_hz,slipped,slip_lo,slip_hi,symbols,errors,ber,ber_lo,ber_hi,"
           "conf,"
           "theory,loss_db,loss_lo_db,loss_hi_db,replica_loss_db,evm_db,"
-          "evm_ideal_db,m2m4_db,m2m4_agree_db,ok\n");
+          "evm_ideal_db,m2m4_db,m2m4_agree_db,ok,fs_msps,"
+          "capture_loss_db\n");
       for (size_t q = 0; q < n_pts; q++)
         {
           const dp_ber_report_t *r  = &reps[q];
@@ -1586,17 +1611,18 @@ main (int argc, char **argv)
                      (double)(n_bursts[q] - n_unsettled[q]), &sl_lo, &sl_hi);
           printf ("%.1f,%.1f,%zu,%zu,%zu,%zu,%.1f,%zu,%.4f,%.4f,%lu,%lu,%.4e,"
                   "%.4e,%.4e,%.2f,%.4e,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,"
-                  "%.1f,%d\n",
+                  "%.1f,%d,%g,%.3f\n",
                   fc / 1e9, es, n_bursts[q], n_unsettled[q], n_inside[q],
                   n_handed[q], PULLIN_RELIABLE_HZ (fc), n_slipped[q], sl_lo,
                   sl_hi, r->ber.symbols, r->ber.errors, r->ber.p_hat,
                   r->ber.lo, r->ber.hi, r->ber.conf, r->theory_ber, r->loss_db,
                   loss_at (es, r->ser.lo), loss_at (es, r->ser.hi), replica_db,
                   r->evm_db, dp_ber_evm_ideal_db (es), r->m2m4_db,
-                  DP_BER_M2M4_AGREE_DB, r->ok);
+                  DP_BER_M2M4_AGREE_DB, r->ok, g_fs / 1e6,
+                  capture_db[pt_f[q]]);
         }
     }
-  if (!one)
+  if (!one && !other_fs)
     DP_REQUIRE (spec_rows (code, check, emit) == 0);
   if (emit)
     DP_TEST_EMIT_END ("validate_async_dsss_receiver_ber");

@@ -1300,7 +1300,7 @@ typedef enum
 
   /**
    * @brief The async DSSS receiver at the CCSDS 415.1-B-1 specification
-   *        point: 3,000 symbols a second, 11 MSa/s, a +/-1,500 Hz search,
+   *        point: 3,000 symbols a second, a +/-1,500 Hz search,
    *        Doppler rate R_env, the code-only opening of a frame as the gap,
    *        and the chip rate the carrier sets. The carrier lock is designed
    *        at the Es/N0 4 dB floor whatever level the signal arrives at,
@@ -1309,9 +1309,10 @@ typedef enum
    *        a cycle or symbol slip, its bit error rate is within 1 dB of the
    *        BPSK bound Q(sqrt(2 Es/N0)): at 99% confidence at each of 2.2
    *        and 2.8 GHz and Es/N0 4, 5, 6 and 7 dB, with the carrier moving
-   *        at R_env. How often and how soon it locks, and how often it
-   *        slips, are no part of that figure. Every
-   *        method is AsyncDsssReceiver's, and the numbers are
+   *        at R_env, in an 11 MSa/s capture; at another rate it is not
+   *        measured. How often and how soon it locks, and how often it
+   *        slips, are no part of that figure. Every method is
+   *        AsyncDsssReceiver's, and the numbers are
    *        doppler/ccsds/ccsds_415.h's.
    *
    * It is the `Ccsds415Receiver` view: dp_async_dsss_receiver_create() with
@@ -1329,14 +1330,18 @@ typedef enum
    *                         point. It sets the chip rate and the carrier
    *                         loop's code aid. Built from
    *                         #DP_CCSDS_415_RX_FC_MIN to
-   *                         #DP_CCSDS_415_RX_FC_MAX.
+   *                         #DP_CCSDS_415_RX_FC_MAX at @p sample_rate.
    * @param lost_confirm_s   Both flags down for longer than this enters
    *                         lost (0: never), as on the full create.
    * @param refine           The refine stage on (true) or off.
+   * @param sample_rate      The rate of the samples steps() is fed, complex
+   *                         samples a second: 11 MSa/s (#DP_CCSDS_415_FS)
+   *                         by default. The error rate above is
+   *                         measured at 11 MSa/s only.
    * @param why              Set to the refusal's sentence; may be NULL.
    * @return The receiver, or NULL with @p why set: dp_ccsds_415_rx()'s
-   *         refusals (the code's length, the carrier's window,
-   *         @p lost_confirm_s).
+   *         refusals (the code's length, the sample rate, the carrier's
+   *         window, @p lost_confirm_s).
    *
    * @code
    * >>> import numpy as np
@@ -1352,7 +1357,8 @@ typedef enum
    */
   dp_async_dsss_receiver_state_t *dp_async_dsss_receiver_create_ccsds415 (
       const uint8_t *code, size_t code_len, double carrier_freq_hz,
-      double lost_confirm_s, bool refine, const char **why);
+      double lost_confirm_s, bool refine, double sample_rate,
+      const char **why);
 
   /** @brief Destroy a receiver and release every child.
    *  @param state May be NULL. */

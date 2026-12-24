@@ -98,16 +98,17 @@ double dp_ccsds415_cn0(double esn0_db);
  *        An alias over dp_ccsds_415_scene(), which owns the arithmetic
  *        (fast math off, so the Python face reads the same bits).
  *
- * @param fc        The carrier, F_fwd, Hz.
- * @param spc       The emitter's samples a chip, > 0.
- * @param start_hz  The Doppler at the scene's first sample, Hz.
+ * @param fc           The carrier, F_fwd, Hz.
+ * @param spc          The emitter's samples a chip, > 0.
+ * @param start_hz     The Doppler at the scene's first sample, Hz.
+ * @param sample_rate  The capture rate, samples/s, > 0.
  * @return The scene's numbers, a dp_ccsds_415_scene_t.
  * @code
- * dp_ccsds_415_scene_t s = dp_ccsds415_scene (2.2e9, 2.0, -13.75);
+ * dp_ccsds_415_scene_t s = dp_ccsds415_scene (2.2e9, 2.0, -13.75, 11e6);
  * printf ("%.17g\n", s.ratio);   // 1.7109677419354838
  * @endcode
  */
-dp_ccsds_415_scene_t dp_ccsds415_scene(double fc, double spc, double start_hz);
+dp_ccsds_415_scene_t dp_ccsds415_scene(double fc, double spc, double start_hz, double sample_rate);
 
 #ifdef __cplusplus
 }

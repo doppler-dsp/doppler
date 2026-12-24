@@ -131,7 +131,7 @@ double dp_ccsds_415_scene_t::ratio;
 
 
 
-The rate converter's ratio from an emitter at `spc` samples a chip to the capture: DP\_CCSDS\_415\_FS / (spc x chip\_rate). 
+The rate converter's ratio from an emitter at `spc` samples a chip to the capture: sample\_rate / (spc x chip\_rate). 
 
 
         

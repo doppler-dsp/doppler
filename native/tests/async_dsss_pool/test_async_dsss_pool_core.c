@@ -2813,22 +2813,24 @@ _test_the_ccsds415_pool_is_the_point (void)
   uint8_t code[DP_CCSDS_415_SF];
   dp_dsss_gold_1023 (code);
   static const double fcs[] = { DP_CCSDS_415_FC_LO, DP_CCSDS_415_FC_HI };
-  for (size_t f = 0; f < 2; f++)
-    for (int refine = 0; refine < 2; refine++)
-      {
-        dp_ccsds_415_rx_t a;
-        DP_REQUIRE (
-            dp_ccsds_415_rx (&a, DP_CCSDS_415_SF, fcs[f], 0.4, refine, NULL)
-            == 0);
-        dp_s415_table_is_expected (&a, fcs[f], 0.4, refine);
-        dp_async_dsss_pool_state_t *p = dp_async_dsss_pool_create_ccsds415 (
-            code, DP_CCSDS_415_SF, 2, fcs[f], 0.4, 1, refine, NULL);
-        DP_REQUIRE (p);
-        for (size_t i = 0; i < p->n_receivers; i++)
-          dp_s415_rx_is_the_table (p->rx[i], &a);
-        dp_s415_rx_is_the_table (p->search, &a);
-        dp_async_dsss_pool_destroy (p);
-      }
+  for (size_t k = 0; k < 12; k++)
+    {
+      const size_t      f      = k % 2;
+      const bool        refine = k / 2 % 2;
+      const double      fs     = 1e6 * (double)(10 + k / 4); /* 10, 11, 12 */
+      dp_ccsds_415_rx_t a;
+      DP_REQUIRE (
+          dp_ccsds_415_rx (&a, DP_CCSDS_415_SF, fcs[f], 0.4, refine, fs, NULL)
+          == 0);
+      dp_s415_table_is_expected (&a, fcs[f], 0.4, refine, fs);
+      dp_async_dsss_pool_state_t *p = dp_async_dsss_pool_create_ccsds415 (
+          code, DP_CCSDS_415_SF, 2, fcs[f], 0.4, 1, refine, fs, NULL);
+      DP_REQUIRE (p);
+      for (size_t i = 0; i < p->n_receivers; i++)
+        dp_s415_rx_is_the_table (p->rx[i], &a);
+      dp_s415_rx_is_the_table (p->search, &a);
+      dp_async_dsss_pool_destroy (p);
+    }
   return 0;
 }
 
@@ -2850,23 +2852,31 @@ _test_the_ccsds415_pool_refuses_with_its_cause (void)
     size_t      code_len, n_rx;
     double      fc, lost;
     int         threads;
+    double      fs;
     const char *phrase;
   } rows[] = {
-    { 1022, 2, DP_CCSDS_415_FC_LO, 0.4, 1, "1,023 chips" },
-    { DP_CCSDS_415_SF, 2, 2.0e9, 0.4, 1, "below DP_CCSDS_415_RX_FC_MIN" },
-    { DP_CCSDS_415_SF, 2, 8.0e9, 0.4, 1, "above DP_CCSDS_415_RX_FC_MAX" },
-    { DP_CCSDS_415_SF, 2, DP_CCSDS_415_FC_LO, -1.0, 1, "lost_confirm_s" },
-    { DP_CCSDS_415_SF, 0, DP_CCSDS_415_FC_LO, 0.4, 1, "n_receivers" },
+    { 1022, 2, DP_CCSDS_415_FC_LO, 0.4, 1, 11e6, "1,023 chips" },
+    { DP_CCSDS_415_SF, 2, 2.0e9, 0.4, 1, 11e6,
+      "below DP_CCSDS_415_RX_FC_MIN" },
+    { DP_CCSDS_415_SF, 2, 8.0e9, 0.4, 1, 11e6,
+      "above DP_CCSDS_415_RX_FC_MAX" },
+    { DP_CCSDS_415_SF, 2, 7.0e9, 0.4, 1, 10e6,
+      "above DP_CCSDS_415_RX_FC_MAX" },
+    { DP_CCSDS_415_SF, 2, DP_CCSDS_415_FC_LO, 0.4, 1, 0.0,
+      "sample_rate must be" },
+    { DP_CCSDS_415_SF, 2, DP_CCSDS_415_FC_LO, -1.0, 1, 11e6,
+      "lost_confirm_s" },
+    { DP_CCSDS_415_SF, 0, DP_CCSDS_415_FC_LO, 0.4, 1, 11e6, "n_receivers" },
     { DP_CCSDS_415_SF, ASYNC_DSSS_POOL_MAX_RECEIVERS + 1, DP_CCSDS_415_FC_LO,
-      0.4, 1, "n_receivers" },
-    { DP_CCSDS_415_SF, 2, DP_CCSDS_415_FC_LO, 0.4, -1, "threads" },
+      0.4, 1, 11e6, "n_receivers" },
+    { DP_CCSDS_415_SF, 2, DP_CCSDS_415_FC_LO, 0.4, -1, 11e6, "threads" },
   };
   for (size_t k = 0; k < sizeof rows / sizeof rows[0]; k++)
     {
       const char                 *why = NULL;
       dp_async_dsss_pool_state_t *p   = dp_async_dsss_pool_create_ccsds415 (
           code, rows[k].code_len, rows[k].n_rx, rows[k].fc, rows[k].lost,
-          rows[k].threads, true, &why);
+          rows[k].threads, true, rows[k].fs, &why);
       if (p || !why || !strstr (why, rows[k].phrase))
         DP_TEST_ERR ("row %zu: %s\n", k, why ? why : "(why unset)");
       DP_CHECK_MSG (p == NULL, "the pool view refuses");
@@ -2875,7 +2885,7 @@ _test_the_ccsds415_pool_refuses_with_its_cause (void)
       dp_async_dsss_pool_destroy (p);
       DP_CHECK (dp_async_dsss_pool_create_ccsds415 (
                     code, rows[k].code_len, rows[k].n_rx, rows[k].fc,
-                    rows[k].lost, rows[k].threads, true, NULL)
+                    rows[k].lost, rows[k].threads, true, rows[k].fs, NULL)
                 == NULL);
     }
   return 0;

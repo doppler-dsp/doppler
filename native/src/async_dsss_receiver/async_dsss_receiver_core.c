@@ -1191,6 +1191,11 @@ adr_seed_track_chain (dp_async_dsss_receiver_state_t *s, double chip_phase,
                                    ? doppler_hz_est / s->carrier_freq_hz
                                    : 0.0);
 
+  /* Until the loop has settled a dropout holds the seed: no rate of the
+     loop's own, and the aid (adr_track_period()). */
+  dp_dll_hold_here (s->dll);
+  s->run_periods = 0;
+
   dp_RateConverter_reset (s->rc);
   dp_mpsk_receiver_reset (s->rx);
 
@@ -1240,6 +1245,46 @@ adr_seed_track_chain (dp_async_dsss_receiver_state_t *s, double chip_phase,
   adr_reset_lock (s); /* fresh symbol-lock per pass */
 }
 
+/* How long the code loop runs before its integrator is a rate to hold, code
+ * periods (doppler#4055).
+ *
+ * A phase step d chips, pulled in by a second-order loop of natural
+ * frequency w a period and damping z < 1, leaves in the integrator the rate
+ *
+ *     d w / sqrt (1 - z^2) exp (-z w n) sin (w sqrt (1 - z^2) n)
+ *
+ * chips a period, n periods on. Held for h periods it walks the code off by
+ * h times that. This is the n from which the envelope, the sine at 1, walks
+ * it off by no more than ASYNC_DSSS_RX_HOLD_DRIFT chips over
+ * ASYNC_DSSS_RX_HOLD_S. dp_loop_filter_settle_time() is the same loop's
+ * PHASE error, which is small twice a cycle just where this rate peaks.
+ *
+ * w and z are the filter's own at a loop gain of 1; at a gain K both scale
+ * by sqrt (K). K is the partial loop's actuator, 1 / sps (set_segments() in
+ * dll_core.c; 1 at one segment), times the discriminator's slope: 1 a chip
+ * for the triangle at a spacing of 0.5, less the noise in its denominator's
+ * prompt power, r / (1 + r) at the window's SNR r. r is the design C/N0's: a
+ * stronger signal settles sooner. */
+static uint64_t
+adr_code_settle_periods (const dp_async_dsss_receiver_state_t *s)
+{
+  const double period_s = (double)s->code_len / s->chip_rate;
+  const size_t win      = dp_dll_get_symbol_window (s->dll);
+  const double r        = pow (10.0, s->cn0_dbhz / 10.0) * period_s
+                          * (double)(win ? win : 1) / (double)s->segments;
+  const double k        = r / (1.0 + r) / (s->segments > 1 ? s->spc : 1.0);
+  const double z        = ASYNC_DSSS_RX_DLL_ZETA * sqrt (k);
+  const double w
+      = dp_loop_filter_wn (ASYNC_DSSS_RX_DLL_BN, ASYNC_DSSS_RX_DLL_ZETA)
+        * sqrt (k);
+  const double walk = ASYNC_DSSS_RX_HOLD_STEP * w / sqrt (1.0 - z * z)
+                      * ASYNC_DSSS_RX_HOLD_S / period_s;
+  return walk <= ASYNC_DSSS_RX_HOLD_DRIFT
+             ? 0
+             : (uint64_t)ceil (log (walk / ASYNC_DSSS_RX_HOLD_DRIFT)
+                               / (z * w));
+}
+
 /* Put a live chain of a new grid in place of the one held, and start it.
  * create() and configure_chain_raw() only: a seed keeps the grid, so it
  * restarts the chain it has (adr_seed_track_chain()). */
@@ -1265,6 +1310,7 @@ adr_rebuild_track_chain (dp_async_dsss_receiver_state_t *s, double chip_phase,
   adr_size_track_scratch (s);
   adr_prime_rc (s->rc, segments, s->track_dll_out_buf, s->track_dll_out_cap,
                 s->track_rc_out_buf, s->track_rc_out_cap);
+  s->settle_periods = adr_code_settle_periods (s);
   adr_seed_track_chain (s, chip_phase, doppler_hz_est);
   /* The new loops report under the names the old ones did, so the
      attachment -- and every probe id -- survives. Same names, so nothing new
@@ -1560,9 +1606,17 @@ adr_track_period (dp_async_dsss_receiver_state_t *s,
     {
       s->had_lock = 1;
       s->car_held = s->car;
-      dp_dll_hold_here (s->dll);
+      /* The flags are up long before the code loop's integrator is a rate:
+         it swings past a chip a second while the loop pulls in the
+         hand-over's error, or a return's, and held there it leaves the code
+         (doppler#4055). So the mark moves only once the loop has run long
+         enough to settle, and until then stays where it was: the seed's, or
+         the last settled one. */
+      if (s->run_periods >= s->settle_periods)
+        dp_dll_hold_here (s->dll);
     }
   const int car_coast = s->had_lock && !code_up && !sym_up;
+  s->run_periods      = car_coast ? 0 : s->run_periods + 1;
   if (car_coast && !s->car_coasting)
     {
       /* The hold point, run on its integrator: car_held's command still
@@ -3789,6 +3843,7 @@ dp_async_dsss_receiver_get_state (const dp_async_dsss_receiver_state_t *s,
     .state_samples       = s->state_samples,
     .both_down_samples   = s->both_down_samples,
     .had_lock            = (uint8_t)(s->had_lock != 0),
+    .run_periods         = s->run_periods,
     .car_coasting        = (uint8_t)(s->car_coasting != 0),
     .lock_num            = s->lock_num,
     .lock_den            = s->lock_den,
@@ -4105,6 +4160,7 @@ dp_async_dsss_receiver_set_state (dp_async_dsss_receiver_state_t *s,
   s->state_samples        = extra.state_samples;
   s->both_down_samples    = extra.both_down_samples;
   s->had_lock             = extra.had_lock;
+  s->run_periods          = extra.run_periods;
   s->car_coasting         = extra.car_coasting;
   s->lock_num             = extra.lock_num;
   s->lock_den             = extra.lock_den;

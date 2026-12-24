@@ -143,11 +143,13 @@ _Composed receiver state._ [More...](#detailed-description)
 |  bool | [**refine\_sequential**](#variable-refine_sequential)  <br> |
 |  size\_t | [**refine\_zero\_pad**](#variable-refine_zero_pad)  <br> |
 |  uint64\_t | [**refused\_hits**](#variable-refused_hits)  <br> |
+|  uint64\_t | [**run\_periods**](#variable-run_periods)  <br> |
 |  [**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* | [**rx**](#variable-rx)  <br> |
 |  uint64\_t | [**samples\_in**](#variable-samples_in)  <br> |
 |  double | [**seed\_chip\_phase**](#variable-seed_chip_phase)  <br> |
 |  double | [**seed\_doppler\_hz\_est**](#variable-seed_doppler_hz_est)  <br> |
 |  size\_t | [**segments**](#variable-segments)  <br> |
+|  uint64\_t | [**settle\_periods**](#variable-settle_periods)  <br> |
 |  double | [**spc**](#variable-spc)  <br> |
 |  size\_t | [**sps**](#variable-sps)  <br> |
 |  float \_Complex \* | [**srch\_buf**](#variable-srch_buf)  <br> |
@@ -2147,6 +2149,24 @@ Hits refused as seeds, and seeds the refine declined, since create or reset. In 
 
 
 
+### variable run\_periods 
+
+```C++
+uint64_t dp_async_dsss_receiver_state_t::run_periods;
+```
+
+
+
+Running: code periods both loops have run since the hand-over or the last hold. 
+ 
+
+
+        
+
+<hr>
+
+
+
 ### variable rx 
 
 ```C++
@@ -2228,6 +2248,24 @@ size_t dp_async_dsss_receiver_state_t::segments;
 
 
 The live-tracking Dll's partial correlations per code period (refine\_segments is the refine collector's). 
+
+
+        
+
+<hr>
+
+
+
+### variable settle\_periods 
+
+```C++
+uint64_t dp_async_dsss_receiver_state_t::settle_periods;
+```
+
+
+
+Derived: the run\_periods from which the code loop's rate is held. 
+ 
 
 
         

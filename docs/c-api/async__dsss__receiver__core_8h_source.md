@@ -103,6 +103,15 @@ extern "C"
    * once because create() checks the very arguments each build site passes
    * (dp_dll_params_ok(), doppler#2103). */
 #define ASYNC_DSSS_RX_DLL_ZETA 0.707
+  /* When the code loop's integrator is a rate worth holding
+   * (doppler#4055; design page section 10): once what a step of HOLD_STEP
+   * chips still leaves in it walks the code off by at most HOLD_DRIFT chips
+   * over a dropout of HOLD_S. The step is the largest the discriminator can
+   * pull in, at its spacing. The drift is half of that reach, so that a
+   * return is still inside it from the error the loop had at the cut. */
+#define ASYNC_DSSS_RX_HOLD_STEP ASYNC_DSSS_RX_DLL_SPACING
+#define ASYNC_DSSS_RX_HOLD_DRIFT (0.5 * ASYNC_DSSS_RX_DLL_SPACING)
+#define ASYNC_DSSS_RX_HOLD_S 2.0
 #define ASYNC_DSSS_RX_REFINE_DLL_SPACING 0.5
   /* The demodulator, MpskReceiver, as the track chain builds it: its
    * carrier loop's bn (symbol-rate normalised) and damping, its timing
@@ -299,6 +308,8 @@ typedef enum
     uint64_t both_down_samples;    
     int      had_lock;             
     int      car_coasting;         
+    uint64_t run_periods;          
+    uint64_t settle_periods;       
     dp_carrier_nda_state_t car_held;  
     double   seed_chip_phase;     
     double   seed_doppler_hz_est; 
@@ -645,10 +656,11 @@ typedef enum
     uint64_t ref_known; 
     uint64_t refine_periods; 
     uint64_t refine_dwell_periods; 
+    uint64_t run_periods; 
   } async_dsss_receiver_extra_t;
 
 #define ASYNC_DSSS_RECEIVER_STATE_MAGIC DP_FOURCC ('A', 'D', 'R', 'X')
-#define ASYNC_DSSS_RECEIVER_STATE_VERSION 28u /* v28: the refine's carrier wipe-off is an LO ('LO' child for refine_lo), its Costas loop gone, and with the fine estimate its clock is packed and refine_rc and ca are not children (#4006); v27: the demodulator's timing loop reads one rail (#3132), so an older loop's state is refused here, before any child; v26: the demodulator's timing loop is DTTL, its detector packed as a reject key; v25: the code-only reference's window, ring, phase and polarity (configure_reference); v24: the held symbols' store (#2469); v23: the fine hand-over's buffer and count (ho_src 3); v22: the pre-despread carrier loop is carrier_nda ('CNDA' children for car and car_held); v21: the squared-stream refine estimator reverted, its fields gone (79fa50cfe); v20: no threads, the search's own blob carries set_threads()'s request (#3055); v19: the squared-stream refine estimator (§4.7); v18: the exclusions' and picks' samples; v17: the refine hand-over's ring (#2974); v16: the search child is the correlator's search flavor ('CORL', #2752 3.4b); v15: pooled, search-only picks; v14: the search resampler and its origin; v13: rank, exclusions; v12: samples_in, the dwell alignment, threads; v11: no cell mode; v10: the dll children grew (output level, #2495); v9: refine_min_blocks; v8: refused_hits; v7: no hand-off flavor; v6: the cell pull-in */
+#define ASYNC_DSSS_RECEIVER_STATE_VERSION 31u /* v31: the code periods run since the hand-over or the last hold (#4055); v28: the refine's carrier wipe-off is an LO ('LO' child for refine_lo), its Costas loop gone, and with the fine estimate its clock is packed and refine_rc and ca are not children (#4006); v27: the demodulator's timing loop reads one rail (#3132), so an older loop's state is refused here, before any child; v26: the demodulator's timing loop is DTTL, its detector packed as a reject key; v25: the code-only reference's window, ring, phase and polarity (configure_reference); v24: the held symbols' store (#2469); v23: the fine hand-over's buffer and count (ho_src 3); v22: the pre-despread carrier loop is carrier_nda ('CNDA' children for car and car_held); v21: the squared-stream refine estimator reverted, its fields gone (79fa50cfe); v20: no threads, the search's own blob carries set_threads()'s request (#3055); v19: the squared-stream refine estimator (§4.7); v18: the exclusions' and picks' samples; v17: the refine hand-over's ring (#2974); v16: the search child is the correlator's search flavor ('CORL', #2752 3.4b); v15: pooled, search-only picks; v14: the search resampler and its origin; v13: rank, exclusions; v12: samples_in, the dwell alignment, threads; v11: no cell mode; v10: the dll children grew (output level, #2495); v9: refine_min_blocks; v8: refused_hits; v7: no hand-off flavor; v6: the cell pull-in */
 
   size_t dp_async_dsss_receiver_state_bytes (
       const dp_async_dsss_receiver_state_t *state);

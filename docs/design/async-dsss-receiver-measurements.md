@@ -3777,6 +3777,34 @@ does not exist.
 and the receiver sizes its detector). The two tables above are the sweep before and
 after it; the rule of §10 was measured on the post-fix table.
 
+**Measured again, from drawn starts (2026-12-24).** Every trial above began
+its emitter at the first sample of a code period and of a symbol, a phase the
+search's grid hits exactly, so no trial had a hand-over error. The starts are
+now drawn over 100 symbols and the crossing neighbor sends its own payload.
+On the receiver as it was, the fades did not come back; with the hold of
+[#4055](https://github.com/doppler-dsp/doppler/issues/4055) ([§12.34](#1234-what-was-measured-2026-12-24-the-rate-a-dropout-holds)) they do.
+Back by 1.5 s, code / symbol, of 30:
+
+| C/N0 (Es/N0)       | event           | before  | after       |
+| ------------------ | --------------- | ------- | ----------- |
+| 45 dB-Hz (10.7 dB) | 10 dB fade, 1 s | 19 / 19 | **30 / 30** |
+|                    | 20 dB fade, 1 s | 15 / 15 | **30 / 30** |
+| 40 dB-Hz (5.7 dB)  | 10 dB fade, 1 s | 11 / 11 | **30 / 30** |
+|                    | 20 dB fade, 1 s | 11 / 11 | **30 / 30** |
+
+The other events are the same trial for trial before and after:
+
+| C/N0 (Es/N0)       | event         | code lock off    | symbol lock off     | both off         | back (code / symbol) |
+| ------------------ | ------------- | ---------------- | ------------------- | ---------------- | -------------------- |
+| 45 dB-Hz (10.7 dB) | switch-off    | 3.3 ms (max 4.3) | 30 ms (max 50)      | 30 ms, stays off | 0 / 0 of 30          |
+|                    | pi/2 step     | held, 30 of 30   | held in 20 of 30    | never            | 30 / 30              |
+|                    | live crossing | held, 26 of 30   | held in 13 of 30    | run 2.3 ms       | 30 / 27              |
+|                    | nothing, 30 s | never            | never               | never            |                      |
+| 40 dB-Hz (5.7 dB)  | switch-off    | 10.8 ms (max 15) | 23 ms (max 42)      | 23 ms, stays off | 0 / 0 of 30          |
+|                    | pi/2 step     | held, 30 of 30   | 10 ms, held in none | never            | 30 / 30              |
+|                    | live crossing | held, 16 of 30   | held in 5 of 30     | run 4.8 s        | 28 / 21              |
+|                    | nothing, 30 s | never            | never               | never            |                      |
+
 ### 12.4 What was measured (2026-09-02) — the DLL's telemetry, and the aid
 
 The receiver's DLL alone (`bn 0.002, segments 4`), fed the shipped synth's
@@ -6109,3 +6137,47 @@ Each loop has a whole-draw page and a page from the hand-over to the end of the 
 ```
 
 The captures themselves are reproducible from the commit and the seed: `validate_async_dsss_receiver_pullin --telemetry DIR --draw F,E,0,SEED [--bn-carrier 0.04]` on `integ/async-rx` at `ed98d1fd8`, the build the controls passed on.
+
+______________________________________________________________________
+
+### 12.34 What was measured (2026-12-24) — the rate a dropout holds
+
+**The cause ([#4055](https://github.com/doppler-dsp/doppler/issues/4055)).** Release trials at 45 dB-Hz with a 20 dB fade came back 30 of
+30 or 0 of 30 by the emitter's start alone. The hand-over's code phase is on
+the search's half-chip grid, so it is up to a quarter of a chip off, and the
+code loop's integrator swings while it pulls that in. Both lock flags were
+already up, so the hold point was marked in the swing: the replica ran off at
+1.5 to 1.8 chips/s for the whole fade. Holding the seed's rate instead, as an
+experiment, brought every trial back.
+
+**At the 415.1-B-1 point**, 60 trials a cell: the signal cut for 1 s, the
+noise on, at a set time after the hand-over
+(`validate_async_dsss_receiver_lock --longdrop` with its Es/N0 and its wait
+before the cut taken as arguments, an edit that is not committed). Back
+before the fix / after it:
+
+| cut after the hand-over | 2.2 GHz 4 dB | 2.8 GHz 4 dB | 2.2 GHz 10 dB | 2.8 GHz 10 dB | 2.2 GHz 20 dB | 2.8 GHz 20 dB |
+| ----------------------- | ------------ | ------------ | ------------- | ------------- | ------------- | ------------- |
+| 0.02 to 0.05 s          | 48 / 60      | 40 / 59      | 58 / 60       | 47 / 60       | 60 / 60       | 55 / 60       |
+| 0.10 to 0.13 s          | 31 / 60      | 20 / 60      | 41 / 60       | 25 / 60       | 50 / 60       | 31 / 60       |
+| 0.32 to 0.35 s          | 28 / 60      | 47 / 60      | 56 / 60       | 60 / 60       | 60 / 60       | 60 / 60       |
+| 0.51 to 0.54 s          | 60 / 60      | 53 / 60      | 60 / 60       | 60 / 60       | 60 / 60       | 60 / 60       |
+| 0.77 to 0.80 s          | 50 / 60      | 59 / 60      | 60 / 60       | 60 / 60       | 60 / 60       | 60 / 60       |
+| 1.17 s                  | 60 / 60      | 53 / 60      |               |               |               |               |
+| 1.46 s                  | 60 / 60      | 58 / 58      |               |               |               |               |
+| 1.77 s                  | 60 / 60      | 57 / 57      |               |               |               |               |
+| 2.10 s                  | 60 / 60      | 55 / 55      |               |               |               |               |
+| 2.26 to 2.29 s          | 60 / 60      | 60 / 60      | 60 / 60       | 60 / 60       | 60 / 60       | 60 / 60       |
+
+- **The derived settling time holds.** At the design C/N0 it is 1.3 s at
+    2.8 GHz and 1.9 s at 2.2 GHz (the design page's [§10](async-dsss-receiver.md#10-the-release-the-lock-flags-decide-gone)). The last cell where
+    2.2 GHz lost a trial is 0.80 s.
+- **The one trial lost early** was cut 16 ms after the hand-over, symbol lock
+    up and code lock not yet: the receiver had never had both flags, so it did
+    not hold, and its loops ran on noise.
+- **Past the settling time the two builds hold the same rate**, and what is
+    left is the loop's own noise. The drift over the 1 s is 0.01 to 0.04 chip
+    rms while the seed is held, and 0.20 to 0.24 chip rms at 2.8 GHz and 4 dB
+    once the integrator is. With the carrier's aid the seed's
+    rate is the better one to hold; without it only the integrator knows the
+    clock.

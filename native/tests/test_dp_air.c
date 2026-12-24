@@ -1250,6 +1250,35 @@ test_track_segment (void)
                 "the segment search returns the scan's bits at every time");
 }
 
+/* Two emitters on the synth's PRBS send one sequence at two shifts, so a
+ * scene of them is refused whatever their seeds; each with its own payload,
+ * or one of the two, is not, and neither are two of code alone, which have
+ * no data. Sabotage: the count's limit at 2 -> the refusals go red; the
+ * code-only case left out -> the last check goes red. */
+static int
+test_shared_prbs_refused (const uint8_t *code, const uint8_t *bits,
+                          size_t n_bits)
+{
+  dp_air_emitter_t e[3];
+  dp_air_t         a;
+  for (int i = 0; i < 3; i++)
+    e[i] = emitter (code, DP_CCSDS_415_FC_LO, 200.0 * i, 0.0, 50.0, 0,
+                    11u + (uint32_t)i);
+  DP_CHECK (!dp_air_init (&a, e, 2, FS, NAN, 0u, 4096));
+  DP_CHECK (!dp_air_init (&a, e, 3, FS, NAN, 0u, 4096));
+  e[1].bits   = bits;
+  e[1].n_bits = n_bits;
+  DP_CHECK (!dp_air_init (&a, e, 3, FS, NAN, 0u, 4096)); /* 0 and 2 */
+  DP_CHECK (dp_air_init (&a, e, 2, FS, NAN, 0u, 4096));
+  dp_air_free (&a);
+  e[0].code_only_sym = e[2].code_only_sym = e[0].frame_sym;
+  e[1]                                    = e[2];
+  DP_REQUIRE (e[0].frame_sym > 0);
+  DP_CHECK (dp_air_init (&a, e, 2, FS, NAN, 0u, 4096));
+  dp_air_free (&a);
+  return 0;
+}
+
 int
 main (void)
 {
@@ -1259,7 +1288,15 @@ main (void)
   float _Complex *x = malloc (n * sizeof *x);
   DP_REQUIRE (x != NULL);
 
+  /* A payload for the second emitter of a pair: more bits than any pair
+     below is on the air for. */
+  static uint8_t own_bits[4096];
+  uint32_t       st = 4055u;
+  for (size_t i = 0; i < sizeof own_bits; i++)
+    own_bits[i] = dp_bit (&st) > 0;
+
   test_track_segment ();
+  DP_REQUIRE (test_shared_prbs_refused (code, own_bits, sizeof own_bits) == 0);
 
   /* 0. The point the header states is the one the design page tabulates;
      the retired 3.069 Mcps point fails the same predicate. */
@@ -1313,6 +1350,8 @@ main (void)
       dp_air_emitter_t two[2] = { e, e };
       two[1].cn0_dbhz         = 40.0;
       two[1].seed             = 9u;
+      two[1].bits             = own_bits;
+      two[1].n_bits           = sizeof own_bits;
       DP_REQUIRE (dp_air_init (&a, two, 2, fs, 50.0, 0u, n));
       DP_CHECK (
           fabs (20.0 * log10 ((double)a.amp[1] / (double)a.amp[0]) + 10.0)
@@ -1540,6 +1579,8 @@ main (void)
     dp_air_emitter_t eb
         = emitter (code, DP_CCSDS_415_FC_LO, -300.0, 0.0, 40.0, 0.0, 12u);
     ea.off_s                 = t_set;
+    eb.bits                  = own_bits;
+    eb.n_bits                = sizeof own_bits;
     dp_air_emitter_t both[2] = { ea, eb };
     dp_air_t         a, b;
     DP_REQUIRE (dp_air_init (&a, both, 2, FS, NAN, 0u, n));

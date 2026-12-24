@@ -733,8 +733,8 @@ add_test(NAME payload_ber_mapping_late_slip
 # The receiver resolves its own polarity (the code-only reference), so a
 # frame that starts after its declaration is read as delivered and one that
 # starts before it is read in either polarity, as a deframer searching both
-# would. Seed 980011 starts inverted (its agreement at lock is negative,
-# asserted) and declares at 1.04 s, before T0: its scored frame is read
+# would. Seed 980004 starts inverted (its agreement at lock is negative,
+# asserted) and declares at 0.59 s, before T0: its scored frame is read
 # upright and delivered. The failing case is an orientation taken at lock,
 # which loses it. The same trial with the reference off never declares:
 # its frame is read before the declaration (asserted), inverted, and
@@ -743,12 +743,12 @@ add_test(NAME payload_ber_mapping_late_slip
 # 980000-980030 at 10 dB: the receiver declares in the first scored
 # frame's own gap.
 add_test(NAME payload_ber_polarity_declared
-         COMMAND validate_payload_ber_trial --fc 2.2 --seed 980011
+         COMMAND validate_payload_ber_trial --fc 2.2 --seed 980004
                  --start-on-edge
                  --esn0 10 --secs 4 --noiseless --assert-inverted-at-lock
                  --assert-lost 0)
 add_test(NAME payload_ber_polarity_pre_decl
-         COMMAND validate_payload_ber_trial --fc 2.2 --seed 980011
+         COMMAND validate_payload_ber_trial --fc 2.2 --seed 980004
                  --start-on-edge
                  --esn0 10 --secs 4 --noiseless --no-reference
                  --assert-inverted-at-lock --assert-pre-decl 1

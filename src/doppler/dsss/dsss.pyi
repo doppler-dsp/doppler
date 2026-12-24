@@ -2835,7 +2835,7 @@ class AsyncDsssReceiver:
 
         With the fine estimate on, the dwell is that estimate's design or this
         floor, whichever is the longer, rounded up to whole code periods. At
-        the CCSDS 415.1-B-1 point the design is 40 blocks at 2.2 GHz and 44 at
+        the CCSDS 415.1-B-1 point the design is 41 blocks at 2.2 GHz and 44 at
         2.8 GHz, so the default floor does nothing there. A longer floor waits
         longer; the estimate is still of the latest dwell the design asks for.
 
@@ -4166,7 +4166,7 @@ class Ccsds415Receiver:
 
         With the fine estimate on, the dwell is that estimate's design or this
         floor, whichever is the longer, rounded up to whole code periods. At
-        the CCSDS 415.1-B-1 point the design is 40 blocks at 2.2 GHz and 44 at
+        the CCSDS 415.1-B-1 point the design is 41 blocks at 2.2 GHz and 44 at
         2.8 GHz, so the default floor does nothing there. A longer floor waits
         longer; the estimate is still of the latest dwell the design asks for.
 

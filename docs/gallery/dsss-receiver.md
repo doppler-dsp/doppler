@@ -4,7 +4,7 @@ description: "Correlator -> Dll(segments) -> RateConverter -> MpskReceiver at re
 
 # DsssReceiver — the Composed Continuous DSSS Receiver
 
-![Constellation, running BER, windowed correctness, and carrier pull-in](../assets/dsss_receiver_demo.png)
+![Constellation, the upper limit of the BER, the error rate in short windows, and carrier pull-in](../assets/dsss_receiver_demo.png)
 
 `Correlator -> Dll(segments) -> RateConverter -> MpskReceiver`, the
 four-object continuous async-DSSS receive chain, composed into one C
@@ -73,12 +73,26 @@ While tracking, samples feed `Dll -> RateConverter -> MpskReceiver` in
 sequence and demodulated symbols come back. `steps()` accepts any block
 size; state carries across calls.
 
+## Measuring the decode
+
+[`ber.BerMeter`][doppler.ber.BerMeter] is given the payload and detects where the
+symbols lie in it, and which way round the carrier locked, by a marker: 128 symbols of
+the payload, found against a false-alarm limit or refused. The errors choose neither.
+Trying every place and both signs and keeping the fewest errors always gives an answer,
+right or not. A second marker near the end must give the same place, so a symbol lost
+between them fails the demo.
+
+```python
+--8<-- "src/doppler/examples/dsss_receiver_demo.py:measure"
+```
+
 ## What you're seeing
 
-Four panels, all produced by the one object: decoded BPSK
-constellation (settled window), running BER (settled window), windowed
-decode correctness across the full run, and `DsssReceiver.norm_freq` vs.
-epoch — flat at zero through the searching phase (the placeholder chain's
+Four panels: the BPSK constellation over the settled window; the most the bit error
+rate can be there, at 99 % confidence, as bits are scored (no error is seen, so the
+limit falls as the count grows); the error rate in 50-symbol windows across the full
+run, with a gap where the marker's own symbols are not scored; and
+`DsssReceiver.norm_freq` vs. epoch — flat at zero through the searching phase (the placeholder chain's
 own untracked value), then pulling in from the search-quantized seed
 to the true residual Doppler the moment the receiver locks.
 

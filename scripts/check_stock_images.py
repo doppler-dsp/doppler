@@ -68,8 +68,9 @@ with backoff; nothing else does. So, for a stock image:
   REF=...)``, while the Makefile points that probe at STOCK_REGISTRY and
   STOCK_MIRROR (``CI_IMAGE_BASE_REGISTRY``/``CI_IMAGE_BASE_MIRROR``): the
   CI-image rebuild (doppler#1982, just-buildit.github.io#139). When that
-  build names its Dockerfile by a variable (canonical picks one per base,
-  doppler#2803), every ``docker/*.Dockerfile`` must qualify. Every other
+  build names its Dockerfile by a variable set to ``${{ matrix.dockerfile }}``
+  (canonical picks one per base, doppler#2803), every ``docker/*.Dockerfile``
+  must qualify; a variable set to anything else is not covered. Every other
   one is named in scripts/.stock-pull-exempt,
   which may only shrink: an unlisted one fails, so does a listed one that
   is gone, and so does a listed one the list at the merge base with
@@ -737,17 +738,38 @@ def _base_probed(
     return froms > 0
 
 
-def _build_files(root: Path, dockerfile: str) -> list[str]:
+#: The one value a build's Dockerfile variable may have: canonical's choice.
+_MATRIX_FILE = re.compile(r"^\$\{\{\s*matrix\.dockerfile\s*\}\}$")
+
+
+def _build_files(root: Path, dockerfile: str, workflow: str) -> list[str]:
     """The Dockerfiles a build's ``-f`` can name: itself, or, when it is a
     variable, every ``docker/*.Dockerfile``.
 
-    ci-image.yml picks one per base from that directory
-    (``scripts/ci-image.py``'s ``dockerfile_for``), and nothing here can tell
-    which, so a build is as safe as the worst of them. No match is an empty
-    list, which the caller must not read as covered.
+    ci-image.yml picks one per base from that directory: the matrix that
+    ``scripts/ci-image.py`` prints carries its ``dockerfile_for``. Nothing
+    here can tell which, so a build is as safe as the worst of them.
+
+    That holds only for a variable whose every assignment in ``workflow`` is
+    ``${{ matrix.dockerfile }}``, in a workflow that types no ``dockerfile:``
+    of its own into a matrix. Any other variable can name a file outside the
+    directory, so it gets an empty list, as no match does, which the caller
+    must not read as covered.
     """
-    if not _PURE_VAR.match(dockerfile):
+    pv = _PURE_VAR.match(dockerfile)
+    if not pv:
         return [dockerfile]
+    name = pv.group(1) or pv.group(2) or pv.group(3)
+    values = re.findall(
+        rf"^\s*(?:-\s+)?{name}:[ \t]*(.*?)\s*$", workflow, re.M
+    )
+    if (
+        not values
+        or not all(_MATRIX_FILE.match(v.strip("'\"")) for v in values)
+        or re.search(rf"\b{name}=", workflow)
+        or re.search(r"^\s*(?:-\s+)?dockerfile:", workflow, re.M)
+    ):
+        return []
     return sorted(
         f.relative_to(root).as_posix()
         for f in (root / "docker").glob("*.Dockerfile")
@@ -865,7 +887,7 @@ def offenders(
                         fm.group(1).strip("'\"") if fm else "Dockerfile"
                     )
                     if container:
-                        named = _build_files(root, dockerfile)
+                        named = _build_files(root, dockerfile, text)
                         if named and all(
                             _base_probed(root, f, toks, scope, mk)
                             for f in named

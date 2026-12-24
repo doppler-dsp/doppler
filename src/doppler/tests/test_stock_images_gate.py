@@ -705,35 +705,83 @@ def test_a_base_not_wholly_from_the_probe_is_refused(
 
 # ci-image.yml names the Dockerfile by a variable, one per base (#2803), so
 # every Dockerfile it could pick has to come through the probe.
-_VAR_WORKFLOW = {
-    ".github/workflows/ci-image.yml": _base_buildx(file='"$DOCKERFILE"')
-}
+_CI_IMAGE = ".github/workflows/ci-image.yml"
+
+
+def _var_workflow(
+    value: str = "${{ matrix.dockerfile }}", arg: str = '"$base_ref"'
+) -> str:
+    """The build with its Dockerfile in ``$DOCKERFILE``, set to ``value``."""
+    return _base_buildx(arg=arg, file='"$DOCKERFILE"').replace(
+        "        run: |\n",
+        f"        env:\n          DOCKERFILE: {value}\n        run: |\n",
+    )
 
 
 def test_a_dockerfile_named_by_a_variable_is_covered_when_all_are(
     tmp_path: Path,
 ) -> None:
-    files = _base_files(**_VAR_WORKFLOW)
+    files = _base_files(**{_CI_IMAGE: _var_workflow()})
     files["docker/dnf.Dockerfile"] = _BASE_DOCKERFILE
     r = _run(tmp_path, files)
     assert r.returncode == 0, r.stdout + r.stderr
 
 
-@pytest.mark.parametrize("case", ["one-is-not", "arg-not-probed", "none"])
+_ELSEWHERE = "ARG STOCK_REGISTRY\nFROM ${STOCK_REGISTRY}/debian:12\n"
+
+
+@pytest.mark.parametrize(
+    "over",
+    [
+        {"docker/dnf.Dockerfile": _BASE_DOCKERFILE + "FROM ${OTHER}\n"},
+        {_CI_IMAGE: _var_workflow(arg='"$other"')},
+        # a file outside docker/, which nothing judged
+        {
+            _CI_IMAGE: _var_workflow("tests/install/x.Dockerfile"),
+            "tests/install/x.Dockerfile": _ELSEWHERE,
+        },
+        # the same, set in the script after the matrix's value
+        {
+            _CI_IMAGE: _var_workflow().replace(
+                "        run: |\n",
+                "        run: |\n          DOCKERFILE=x.Dockerfile\n",
+            ),
+            "x.Dockerfile": _ELSEWHERE,
+        },
+        # a matrix typed into the workflow, not the image tool's
+        {
+            _CI_IMAGE: _var_workflow().replace(
+                "    steps:\n",
+                "    strategy:\n      matrix:\n"
+                "        dockerfile: [x.Dockerfile]\n    steps:\n",
+            ),
+            "x.Dockerfile": _ELSEWHERE,
+        },
+        # set nowhere this can read
+        {_CI_IMAGE: _base_buildx(file='"$DOCKERFILE"')},
+    ],
+    ids=[
+        "one-is-not",
+        "arg-not-probed",
+        "outside-docker",
+        "reassigned",
+        "typed-matrix",
+        "never-set",
+    ],
+)
 def test_a_dockerfile_named_by_a_variable_is_refused(
-    tmp_path: Path, case: str
+    tmp_path: Path, over: dict[str, str]
 ) -> None:
-    """One Dockerfile with a FROM of its own, a BASE that is not the probe's
-    answer, or no Dockerfile to judge: none of them is covered."""
-    files = _base_files(**_VAR_WORKFLOW)
-    if case == "one-is-not":
-        files["docker/dnf.Dockerfile"] = _BASE_DOCKERFILE + "FROM ${OTHER}\n"
-    elif case == "arg-not-probed":
-        files[".github/workflows/ci-image.yml"] = _base_buildx(
-            arg='"$other"', file='"$DOCKERFILE"'
-        )
-    else:
-        del files["docker/ci.Dockerfile"]
+    r = _run(tmp_path, _base_files(**{_CI_IMAGE: _var_workflow(), **over}))
+    assert r.returncode == 1, r.stdout
+    assert "buildx container-driver build of $DOCKERFILE" in r.stdout
+
+
+def test_a_variable_with_no_dockerfile_to_judge_is_refused(
+    tmp_path: Path,
+) -> None:
+    files = _base_files(**{_CI_IMAGE: _var_workflow()})
+    del files["docker/ci.Dockerfile"]
     r = _run(tmp_path, files)
     assert r.returncode == 1, r.stdout
     assert "buildx container-driver build of $DOCKERFILE" in r.stdout

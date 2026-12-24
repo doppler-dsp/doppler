@@ -80,14 +80,28 @@
  *     receiver to searching instead, so it never reads lost
  *     (docs/design/async-dsss-receiver.md §10). While the confirm interval
  *     runs the
- *     loops HOLD what they settled on with both flags up rather than run on
- *     noise (dp_dll_set_coast(); docs/design/async-dsss-receiver.md §10;
+ *     loops HOLD rather than run on noise: the carrier what it had with
+ *     both flags up, the code the rate that carrier gives it, or with
+ *     `carrier_freq_hz` 0 the rate its own loop had settled on
+ *     (dp_dll_set_coast(); docs/design/async-dsss-receiver.md §10;
  *     docs/design/async-dsss-receiver-measurements.md §12.19, doppler#1271),
  *     so a departed emitter's receiver stands where the emitter left it, and
  *     neither sweeps onto a neighbour's code nor restarts its release clock on
  *     one it followed. One flag down is a degrade: reported, and the loops
  *     run, which is what rides out two live emitters crossing each other's
  *     code phase.
+ *
+ *     So a signal that drops out for 1 s is tracked again when it returns,
+ *     with `carrier_freq_hz` set, at the design C/N0 or above, and however
+ *     soon after a lock or a return the dropout starts. At the 415.1-B-1
+ *     point and its design C/N0, 1,000 of 1,000 came back at 2.2 and 2.8
+ *     GHz (at least 99.6%, 95% Wilson), a carrier ramp of 11 Hz/s and a
+ *     chip rate 0.01 chips a second off the carrier's among them. Not
+ *     claimed: a longer dropout, where a ramp the held carrier misses
+ *     walks the code off with the square of the time; a signal below the
+ *     design C/N0; and, with `carrier_freq_hz` 0, a dropout before the code
+ *     loop has settled, about 1 to 2 s at that point, when the signal's
+ *     clock is off the nominal one.
  *
  * `dp_async_dsss_receiver_seed()` hands a searching receiver a detection
  * from outside: the record its own hit would have produced (a hit is a seed
@@ -487,8 +501,10 @@ extern "C"
    * (dp_dll_params_ok(), doppler#2103). */
   /** Damping factor of both Dlls (the tracker and the refine collector). */
 #define ASYNC_DSSS_RX_DLL_ZETA 0.707
-  /* When the code loop's integrator is a rate worth holding
-   * (doppler#4055; design page section 10): once what a step of HOLD_STEP
+  /* When the code loop's integrator is a rate worth holding, for a
+   * receiver with no carrier aid; with the aid it never is, and the hold is
+   * the aid alone (doppler#4055, doppler#4086; design page section 10):
+   * once what a step of HOLD_STEP
    * chips still leaves in it walks the code off by at most HOLD_DRIFT chips
    * over a dropout of HOLD_S. The step is the largest the discriminator can
    * pull in, at its spacing. The drift is half of that reach, so that a
@@ -498,13 +514,12 @@ extern "C"
    * drift grows with the dropout. What the settling leaves is at most
    * HOLD_DRIFT / HOLD_S = 0.125 chip a second, the whole reach in 4 s. The
    * loop's own noise adds to it, and near the design floor is the larger
-   * part: 0.19 to 0.25 chip rms over 1 s at 2.8 GHz and 4 dB Es/N0
+   * part: 0.24 to 0.27 chip rms over 1 s at 2.8 GHz and 4 dB Es/N0
    * (measurements page, 12.34). A signal that returns with the code further
    * off than the reach may not be pulled in; the flags then stay down and
    * the release rule decides. A loop cut before it has settled coasts at the
-   * rate it was seeded with, whatever the dropout's length: the carrier
-   * aid's, or the nominal rate with no aid, and then the signal's code
-   * Doppler walks it off. */
+   * nominal rate it was seeded with, and the signal's code Doppler walks it
+   * off. */
   /** Internal: the step the settling is counted from, chips. */
 #define ASYNC_DSSS_RX_HOLD_STEP ASYNC_DSSS_RX_DLL_SPACING
   /** Internal: the drift allowed over the dropout, chips. */
@@ -966,7 +981,8 @@ typedef enum
     uint64_t run_periods;          /**< Running: code periods in a row
                                         with the code flag up.           */
     uint64_t settle_periods;       /**< Derived: the run_periods from which
-                                        the code loop's rate is held.    */
+                                        the code loop's rate is held; not
+                                        used with the carrier's aid on.  */
     dp_carrier_nda_state_t car_held;  /**< The carrier as of the last
                                         period with both lock flags up,
                                         restored on entering the hold.    */
@@ -1588,8 +1604,9 @@ typedef enum
    *   hold point and frozen, the code loop dead-reckoning -- one decision
    *   drives both loops), and whether this period re-marked the code
    *   loop's hold point (both up, and the code flag up for the loop's
-   *   settling time; the carrier's moves whenever both are up); once per
-   *   code period while tracking;
+   *   settling time; always 0 with carrier_freq_hz set, where the seed's
+   *   stays; the carrier's moves whenever both are up); once per code
+   *   period while tracking;
    * - "<prefix>.release" -- the release clock: how long both flags have
    *   been down (the symbol flag alone with reacquire), as a fraction of
    *   the confirm interval, so the receiver is released once it passes 1;
@@ -2890,8 +2907,9 @@ typedef enum
    * The envelope, the layout keys (segments, sps, n, refine_segments),
    * the state value, the seed, rank, exclusions, thread count and the
    * refine's clock (its dwell one a floor can give, its count the one the
-   * samples fed make) are all checked before any child is decoded; a refusal
-   * there changes nothing.
+   * samples fed make) and the code periods run (no more than the samples fed
+   * while tracking hold) are all checked before any child is decoded; a
+   * refusal there changes nothing.
    * The children are then restored in order, so a child that rejects its
    * sub-blob leaves the children before it already restored.  Restores
    * set_threads()'s value by calling dp_correlator_set_threads().

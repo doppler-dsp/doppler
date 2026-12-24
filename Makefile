@@ -2605,7 +2605,7 @@ LOCAL_TARGETS = specan record-demo pool-record-write acq-surface-record \
                 jm-pin \
                 issue-link-check bootstrap-cmd-check \
                 validate validate-py validate-c validate-check \
-                 validate-async-receiver-sweep validate-async-receiver-noise validate-async-receiver-hits validate-async-receiver-ber validate-ppe-noise validate-async-pool-sweep validate-mpsk-receiver-pullin validate-mpsk-receiver-timing \
+                 validate-async-receiver-sweep validate-async-receiver-noise validate-async-receiver-hits validate-async-receiver-hold validate-async-receiver-ber validate-ppe-noise validate-async-pool-sweep validate-mpsk-receiver-pullin validate-mpsk-receiver-timing \
                 validate-spellings-check \
                 limits-tests-check \
                 test-sweep validation-time-baseline \
@@ -4928,6 +4928,11 @@ validate-async-receiver-noise: ## Re-run the AsyncDsssReceiver certification's n
 # 20), then the characterization cells at 200. It needs `make build` first.
 validate-async-receiver-hits: ## Re-run the fine estimate on the search's own hits into the receiver's data/, then its report (DWELLS=<n> a cell)
 	$(UV) run python src/doppler/dsss/tests/validation/async_dsss_receiver/validate.py --sweep-hits $(or $(DWELLS),2000)
+
+# What a one-second dropout costs at the 4 dB floor (data/hold.txt, #4086):
+# 2,400 draws, a process a shard on every core. It needs `make build` first.
+validate-async-receiver-hold: ## Re-run the one-second dropouts into the AsyncDsssReceiver's data/, then its report
+	$(UV) run python src/doppler/dsss/tests/validation/async_dsss_receiver/validate.py --sweep-hold
 
 # The PolynomialPhaseEstimator certification's noise run (section 2.9,
 # data/noise.txt): 18.5 million noise dwells against the derived threshold,

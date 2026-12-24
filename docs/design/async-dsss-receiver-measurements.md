@@ -6161,20 +6161,21 @@ build/native/validation/validate_async_dsss_receiver_lock --longdrop \
   --esn0 4 --after 0.12 --drop 1 --trials 60
 ```
 
-Back, before the fix / after it:
+Back of the trials in, before the fix → after it, which here still held the
+loop's rate once it had settled:
 
 | cut after the hand-over | 2.2 GHz 4 dB  | 2.8 GHz 4 dB  | 2.2 GHz 10 dB | 2.8 GHz 10 dB | 2.2 GHz 20 dB | 2.8 GHz 20 dB |
 | ----------------------- | ------------- | ------------- | ------------- | ------------- | ------------- | ------------- |
-| 0.05 s                  | 30 / 30 of 30 | 19 / 34 of 34 | 46 / 49 of 49 | 23 / 52 of 52 | 54 / 56 of 56 | 36 / 54 of 54 |
-| 0.12 s                  | 29 / 60       | 15 / 59 of 59 | 41 / 60       | 23 / 60       | 49 / 60       | 28 / 60       |
-| 0.33 s                  | 26 / 60       | 44 / 60       | 54 / 60       | 59 / 60       | 60 / 60       | 60 / 60       |
-| 0.52 s                  | 60 / 60       | 51 / 60       | 60 / 60       | 60 / 60       | 60 / 60       | 60 / 60       |
-| 0.80 s                  | 54 / 60       | 55 / 60       | 60 / 60       | 60 / 60       | 60 / 60       | 60 / 60       |
-| 1.20 s                  | 60 / 60       | 51 / 60       |               |               |               |               |
-| 1.50 s                  | 60 / 60       | 56 / 56       |               |               |               |               |
-| 1.80 s                  | 60 / 60       | 52 / 52       |               |               |               |               |
-| 2.10 s                  | 59 / 59       | 56 / 56       |               |               |               |               |
-| 2.40 s                  | 60 / 60       | 58 / 58       | 60 / 60       | 60 / 60       | 60 / 60       | 60 / 60       |
+| 0.05 s                  | 30 → 30 of 30 | 19 → 34 of 34 | 46 → 49 of 49 | 23 → 52 of 52 | 54 → 56 of 56 | 36 → 54 of 54 |
+| 0.12 s                  | 29 → 60 of 60 | 15 → 59 of 59 | 41 → 60 of 60 | 23 → 60 of 60 | 49 → 60 of 60 | 28 → 60 of 60 |
+| 0.33 s                  | 26 → 60 of 60 | 44 → 60 of 60 | 54 → 60 of 60 | 59 → 60 of 60 | 60 → 60 of 60 | 60 → 60 of 60 |
+| 0.52 s                  | 60 → 60 of 60 | 51 → 60 of 60 | 60 → 60 of 60 | 60 → 60 of 60 | 60 → 60 of 60 | 60 → 60 of 60 |
+| 0.80 s                  | 54 → 60 of 60 | 55 → 60 of 60 | 60 → 60 of 60 | 60 → 60 of 60 | 60 → 60 of 60 | 60 → 60 of 60 |
+| 1.20 s                  | 60 → 60 of 60 | 51 → 60 of 60 |               |               |               |               |
+| 1.50 s                  | 60 → 60 of 60 | 56 → 56 of 60 |               |               |               |               |
+| 1.80 s                  | 60 → 60 of 60 | 52 → 52 of 60 |               |               |               |               |
+| 2.10 s                  | 59 → 59 of 60 | 56 → 56 of 60 |               |               |               |               |
+| 2.40 s                  | 60 → 60 of 60 | 58 → 58 of 60 | 60 → 60 of 60 | 60 → 60 of 60 | 60 → 60 of 60 | 60 → 60 of 60 |
 
 - **Every dropout that starts before the loop has settled comes back.** The
     settling time at the design C/N0 is 1.3 s at 2.8 GHz and 2.0 s at 2.2 GHz
@@ -6186,6 +6187,48 @@ Back, before the fix / after it:
     and 4 dB, and 0.19 to 0.25 at 2.8 GHz, where 2 to 8 of 60 are lost. With
     the carrier's aid the seed's rate is the better one to hold; without it
     only the integrator knows the clock.
+
+**With the aid, the seed's rate for good
+([#4086](https://github.com/doppler-dsp/doppler/issues/4086)).** The same
+command at 4 dB, cut after 5 s, 100 draws a cell on the same seeds, the
+receiver as shipped and with `--hold-loop settled`, which holds the loop's
+settled rate as the table above did (`make validate-async-receiver-hold`, the
+report's section 2.11):
+
+| carrier | scene         | back of 100, settled rate → the seed's | drift, chips rms, settled rate → the seed's |
+| ------- | ------------- | -------------------------------------- | ------------------------------------------- |
+| 2.2 GHz | plain         | 99 → 100                               | 0.134 → 0.011                               |
+| 2.2 GHz | +11 Hz/s      | 100 → 100                              | 0.140 → 0.014                               |
+| 2.2 GHz | −11 Hz/s      | 100 → 100                              | 0.131 → 0.012                               |
+| 2.2 GHz | +0.01 chips/s | 99 → 100                               | 0.140 → 0.014                               |
+| 2.2 GHz | −0.01 chips/s | 99 → 100                               | 0.132 → 0.013                               |
+| 2.8 GHz | plain         | 93 → 100                               | 0.238 → 0.017                               |
+| 2.8 GHz | +11 Hz/s      | 93 → 100                               | 0.264 → 0.018                               |
+| 2.8 GHz | −11 Hz/s      | 93 → 100                               | 0.248 → 0.021                               |
+| 2.8 GHz | +0.01 chips/s | 90 → 100                               | 0.251 → 0.020                               |
+| 2.8 GHz | −0.01 chips/s | 93 → 100                               | 0.242 → 0.019                               |
+
+No draw came back with the settled rate and was lost with the seed's.
+
+At a cut after 0.3 or 1 s the two rules hold the same thing, and all of the
+1,999 trials that had symbol lock came back.
+
+**And a neighbor crossing at the 415.1-B-1 point.** The emitter is gone for
+good, cut 5 s after the hand-over. A second one with the same code and the
+same C/N0 starts at the cut, a fixed offset away in carrier, so its code phase
+drifts across the held replica and meets it 0.5 s after the cut. Followed is
+tracking the neighbor 4 s after the cut, `lost_confirm_s` at 2.0 s. With the
+aid alone held:
+
+| offset  | crossing    | 2.2 GHz 10 dB | 2.8 GHz 10 dB | 2.2 GHz 4 dB | 2.8 GHz 4 dB |
+| ------- | ----------- | ------------- | ------------- | ------------ | ------------ |
+| 1.5 kHz | 2.2 chips/s | 66 of 66      | 40 of 40      | 1 of 74      | 2 of 50      |
+| 2 kHz   | 2.9 chips/s | 82 of 82      | 50 of 50      | 0 of 81      | 0 of 70      |
+| 3 kHz   | 4.4 chips/s | 0 of 57       | 0 of 50       | 0 of 70      | 0 of 50      |
+
+The same 740 draws ran with the loop's rate held as well, settled and last: 28
+were followed only then and 2 only with the aid alone. The harness was a
+throwaway one, so no command reprints this table.
 
 **What counts as run.** The first form of the rule counted every code period
 the loops had run, with or without a signal. With 1.4 to 3.8 s of noise after
@@ -6214,18 +6257,24 @@ the rate, under 1 chip/s.
 receiver on a strong emitter's sidelobe while that emitter was still on the
 air, because the receiver ran off in short dropouts on a rate it had not
 settled on. Nothing in the release rule told a ghost from a weak emitter then
-either. 100 draws a cell, the four counting rules on one tree:
+either. A ghost forced at k = 2 and 2.8 GHz, freed within 20 s, of 100 draws
+on one tree:
 
-| rule                                                      | freed in 20 s, 2.8 GHz, k = 2 | held after 10 s, 2.2 GHz, all k | held after 10 s, 2.8 GHz, all k |
-| --------------------------------------------------------- | ----------------------------- | ------------------------------- | ------------------------------- |
-| before the fix                                            | 76                            | 21                              | 65                              |
-| every period counted                                      | 28                            | 80                              | 89                              |
-| counted while the code flag is up (**shipped**)           | 0                             | 99                              | 97                              |
-| as shipped, but short drops of the flag do not restart it | 5                             | 64                              | 97                              |
+| rule                                                    | freed |
+| ------------------------------------------------------- | ----- |
+| before the fix                                          | 76    |
+| every period counted                                    | 28    |
+| counted while the code flag is up                       | 0     |
+| the same, but short drops of the flag do not restart it | 5     |
 
-Every one was seeded on the sidelobe by hand. In all four a pool left to its
-own search took a ghost in 0 of 120 runs, and a weak emitter beside a strong
-one kept its receiver in 197 of 200. The last rule loses the `degrade` row of
-`_test_a_hold_keeps_a_settled_rate`. The owner chose the shipped one, with the
+With the count as shipped, over all k, 99 of 100 were held 10 s after the seed
+at 2.2 GHz and 93 of 100 at 2.8 GHz; the ghost rule released the other 8
+(`data/forced.csv` of the pool's report). The carrier's aid held for good
+(#4086) changes none of it: a forced ghost's code flag never stays up for the
+settling time, so its hold was the seed's already, and the sweep's three files
+came out the same byte for byte.
+
+Every one was seeded on the sidelobe by hand. Left to its own search a pool
+took a ghost in 0 of 120 runs. The owner chose the third rule, with the
 release rule unchanged; telling a ghost from a weak emitter is
 [#3263](https://github.com/doppler-dsp/doppler/issues/3263).

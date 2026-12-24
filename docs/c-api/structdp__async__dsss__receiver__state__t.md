@@ -2264,7 +2264,7 @@ uint64_t dp_async_dsss_receiver_state_t::settle_periods;
 
 
 
-Derived: the run\_periods from which the code loop's rate is held. 
+Derived: the run\_periods from which the code loop's rate is held; not used with the carrier's aid on. 
  
 
 

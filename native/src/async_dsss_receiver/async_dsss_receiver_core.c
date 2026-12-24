@@ -1681,8 +1681,9 @@ adr_track_period (dp_async_dsss_receiver_state_t *s,
      through that cannot re-centre on its own emitter afterwards -- both
      flags then stay down for the rest of the watch, a false loss. Run,
      it rides the crossing out (code lock held in 5 of 6 trials). A
-     neighbour within about a kilohertz crossing at a chip or two a second
-     can lock the carrier, and to a receiver on its own that IS a return --
+     strong neighbour that crosses slowly enough (at 415.1-B-1 and 10 dB, up
+     to 2 kHz off; measurements 12.34) can lock the carrier, and to a
+     receiver on its own that IS a return --
      the parallel controller, which knows that emitter is held, is where it
      is told apart (#1275). Before the first lock the loops must run: that is
      the pull-in. */
@@ -1693,13 +1694,19 @@ adr_track_period (dp_async_dsss_receiver_state_t *s,
     {
       s->had_lock = 1;
       s->car_held = s->car;
-      /* The flags are up long before the code loop's integrator is a rate:
-         it swings past a chip a second while the loop pulls in the
-         hand-over's error, or a return's, and held there it leaves the code
-         (doppler#4055). So the mark moves only once the loop has run on the
-         signal long enough to settle, and until then stays where it was:
-         the seed's, or the last settled one. */
-      code_mark = s->run_periods >= s->settle_periods;
+      /* With the carrier's aid the mark stays at the seed's, for good: the
+         aid is the code's whole Doppler, so what the integrator holds is
+         the loop's own swing or noise, and held through a dropout it walks
+         the replica off (doppler#4086). A return is then pulled in from
+         the seed's filter, with no rate in it.
+         Without the aid only the integrator knows the clock, but the flags
+         are up long before it is a rate: it swings past a chip a second
+         while the loop pulls in the hand-over's error, or a return's
+         (doppler#4055). So there the mark moves once the loop has run on
+         the signal long enough to settle, and until then stays where it
+         was: the seed's, or the last settled one. */
+      code_mark = s->carrier_freq_hz <= 0.0
+                  && s->run_periods >= s->settle_periods;
       if (code_mark)
         dp_dll_hold_here (s->dll);
     }
@@ -4112,6 +4119,18 @@ dp_async_dsss_receiver_set_state (dp_async_dsss_receiver_state_t *s,
       && extra.refine_periods < extra.refine_dwell_periods
       && extra.refine_samples_fed
              != extra.refine_periods * s->tsamps + extra.car_carry_len)
+    return DP_ERR_INVALID;
+  /* The code loop's running time is what says its rate has settled, so a
+     count it cannot have reached would hold one that has not
+     (doppler#4055). While tracking, the periods run lie in the samples fed
+     since the hand-over, which are among those fed since create; a count
+     left by an earlier tenure is cleared by the next seed, and lies only in
+     the latter. */
+  if (extra.state_samples > extra.samples_in
+      || extra.run_periods > (extra.state == ASYNC_DSSS_RX_TRACKING
+                                  ? extra.state_samples
+                                  : extra.samples_in)
+                                 / s->tsamps)
     return DP_ERR_INVALID;
   /* The samples the exclusions and picks name are ones already fed, and an
      untaken slot's is zero, as take_picks() leaves it. */

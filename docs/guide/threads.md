@@ -374,21 +374,34 @@ the whole search with its CPU time, at 1, 2, 4 and every core.
 `THREADS="1 2 3"` picks other counts and `ROUNDS=10` measures for longer.
 
 Each count is fed twice: back to back, and at the pace of a live stream. Read
-the paced table for a live receiver. This is the slowest push of 4,096 samples
-that ends a dwell, at the 2.8 GHz end of the CCSDS 415.1-B-1 band, with the CPU
-time of 360 ms of search beside it:
+the paced table for a live receiver, and run the command more than once: paced
+times move a lot. This is the slowest push of 4,096 samples that ends a dwell,
+at the 2.8 GHz end of the CCSDS 415.1-B-1 band, as the median of eight runs with
+the least and the most:
 
-| threads     | back to back | CPU time | paced  | CPU time |
-| ----------- | ------------ | -------- | ------ | -------- |
-| 1           | 1.7 ms       | 37 ms    | 5.2 ms | 116 ms   |
-| 2           | 1.8 ms       | 43 ms    | 3.9 ms | 148 ms   |
-| 4 (default) | 1.3 ms       | 43 ms    | 2.8 ms | 155 ms   |
-| 8 (all)     | 1.0 ms       | 48 ms    | 1.9 ms | 168 ms   |
+| threads     | back to back, ms | paced, ms        |
+| ----------- | ---------------- | ---------------- |
+| 1           | 1.8 (1.7 to 1.8) | 5.4 (2.1 to 5.5) |
+| 2           | 1.2 (1.2 to 1.7) | 3.6 (1.6 to 4.1) |
+| 4 (default) | 1.0 (0.8 to 1.2) | 2.8 (1.0 to 2.9) |
+| 8 (all)     | 0.9 (0.7 to 1.0) | 2.0 (0.8 to 2.1) |
 
-One run on a laptop, an Intel Core Ultra 5 325 with 8 cores, on 2026-12-24. The
-paced search takes three times as long even on one thread, so waking the workers
-is not the reason: between pushes the laptop lowers its clock, to about 1.5 GHz
-from 4.3. More threads shorten the slow push and cost more CPU time.
+The CPU time that 360 ms of search took, in the same runs:
+
+| threads     | back to back, ms | paced, ms       |
+| ----------- | ---------------- | --------------- |
+| 1           | 37 (36 to 38)    | 123 (75 to 124) |
+| 2           | 39 (38 to 42)    | 141 (78 to 151) |
+| 4 (default) | 42 (40 to 44)    | 154 (82 to 159) |
+| 8 (all)     | 48 (47 to 52)    | 167 (71 to 170) |
+
+All eight are from one laptop, an Intel Core Ultra 5 325 with 8 cores, on
+2026-12-24. In every run the slowest push was shorter on four threads than on one
+or two, back to back and paced. Paced times depend on what else the processor is
+doing: the second run, with the least of every paced count in the first table,
+overlapped other work on the laptop. In a run on one thread, most of it paced,
+the clock of the busiest core read about 1.5 GHz at the median, against 4.3 GHz
+near its top.
 
 A push of 4,096 samples lasts 0.37 ms at 11 MSa/s, so every count here needs a
 buffer ahead of the receiver.

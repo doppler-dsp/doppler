@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1524" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" role="img" aria-labelledby="t d">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1584" viewBox="0 0 1200 1584" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" role="img" aria-labelledby="t d">
 <title id="t">AsyncDsssReceiver at CCSDS 415.1-B-1, block diagram</title>
 <desc id="d">Block diagram: the capture feeds the search, the refine stage and the tracking stage. The search's hit starts the refine; the refine hands frequency, code phase and start sample to tracking, or refuses the hit. Tracking removes the carrier and the code with two loops, then demodulates to symbols. Lock flags decide hold and release.</desc>
 <defs><marker id="k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#444444"/></marker><marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#257de0"/></marker></defs>
-<rect width="1200" height="1524" fill="#ffffff"/>
+<rect width="1200" height="1584" fill="#ffffff"/>
 <text x="20" y="26" font-size="18" font-weight="700" fill="#191919" text-anchor="start">AsyncDsssReceiver at CCSDS 415.1-B-1</text>
 <text x="20" y="46" font-size="13.5" font-weight="400" fill="#666666" text-anchor="start">Symbols: <tspan font-style="italic" font-weight="500" fill="#191919">italic</tspan> is set, by the signal, the capture or an argument;  <tspan font-weight="700" fill="#191919">bold</tspan> is derived when the receiver is built;  <tspan font-family="ui-monospace, Consolas, monospace" font-weight="400" text-decoration="underline" fill="#191919">underlined</tspan> is a constant in the code.</text>
 <polyline points="800,22 850,22" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
@@ -15,7 +15,7 @@
 <polyline points="40,126 40,642" fill="none" stroke="#444444" stroke-width="1.6"/>
 <rect x="80" y="66" width="1080" height="170" rx="8" fill="#f5f6f8" stroke="#d5d8dd"/>
 <text x="118" y="89" font-size="16" font-weight="700" fill="#191919" text-anchor="start">DELAY-DOPPLER SEARCH</text>
-<text x="318" y="89" font-size="13.5" font-weight="400" fill="#666666" text-anchor="start">detects a signal and estimates its code phase and Doppler; each epoch is correlated as it arrives; runs only while none is held</text>
+<text x="352" y="89" font-size="13.5" font-weight="400" fill="#666666" text-anchor="start">detects a signal and estimates its code phase and Doppler; runs only while none is held</text>
 <rect x="118" y="112" width="150" height="86" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
 <text x="193.0" y="134.5" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">resample</text>
 <text x="193.0" y="151.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle"><tspan font-weight="700" fill="#191919">N</tspan> samples a</text>
@@ -86,7 +86,7 @@
 <text x="1074" y="420" font-size="12.5" font-weight="400" fill="#1d5fae" text-anchor="middle">(#3791)</text>
 <rect x="80" y="556" width="1080" height="338" rx="8" fill="#f5f6f8" stroke="#d5d8dd"/>
 <text x="118" y="579" font-size="16" font-weight="700" fill="#191919" text-anchor="start">TRACK 1: remove carrier and code</text>
-<text x="432" y="579" font-size="13.5" font-weight="400" fill="#666666" text-anchor="start">at <tspan font-style="italic" font-weight="500" fill="#191919">Fs</tspan>, in blocks of <tspan font-style="italic" font-weight="500" fill="#191919">Fs</tspan>·<tspan font-weight="700" fill="#191919">T</tspan> samples rounded down; sums close on the code phase, not on blocks</text>
+<text x="445" y="579" font-size="13.5" font-weight="400" fill="#666666" text-anchor="start">at <tspan font-style="italic" font-weight="500" fill="#191919">Fs</tspan>, in blocks of <tspan font-style="italic" font-weight="500" fill="#191919">Fs</tspan>·<tspan font-weight="700" fill="#191919">T</tspan> samples rounded down; sums close on the code phase, not on blocks</text>
 <circle cx="140" cy="642" r="15" fill="#fff" stroke="#444444" stroke-width="1.3"/>
 <text x="140" y="648" font-size="19" font-weight="500" fill="#191919" text-anchor="middle">×</text>
 <polyline points="40,642 125,642" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
@@ -145,7 +145,7 @@
 <polyline points="104,724 104,854 212,854" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
 <rect x="80" y="928" width="1080" height="216" rx="8" fill="#f5f6f8" stroke="#d5d8dd"/>
 <text x="118" y="951" font-size="16" font-weight="700" fill="#191919" text-anchor="start">TRACK 2: demodulate</text>
-<text x="315" y="951" font-size="13.5" font-weight="400" fill="#666666" text-anchor="start">MpskReceiver, at <tspan font-style="italic" font-weight="500" fill="#191919">U</tspan> samples a symbol</text>
+<text x="335" y="951" font-size="13.5" font-weight="400" fill="#666666" text-anchor="start">MpskReceiver, at <tspan font-style="italic" font-weight="500" fill="#191919">U</tspan> samples a symbol</text>
 <circle cx="140" cy="1012" r="15" fill="#fff" stroke="#444444" stroke-width="1.3"/>
 <text x="140" y="1018" font-size="19" font-weight="500" fill="#191919" text-anchor="middle">×</text>
 <polyline points="1078,683 1078,911 104,911 104,1012 125,1012" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
@@ -233,9 +233,9 @@
 <text x="365" y="193" font-size="12" font-weight="400" fill="#666666" text-anchor="middle"><tspan font-weight="700" fill="#191919">N</tspan> samples a row</text>
 <rect x="462" y="112" width="150" height="86" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
 <text x="537" y="134.5" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">correlate each row</text>
-<text x="537" y="151.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">FFT, × conj(FFT(code)),</text>
-<text x="537" y="168.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">IFFT: correlation</text>
-<text x="537" y="185.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">at each delay</text>
+<text x="537" y="151.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">as it arrives: FFT,</text>
+<text x="537" y="168.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">× conj(FFT(code)), IFFT:</text>
+<text x="537" y="185.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">correlation at each delay</text>
 <rect x="634" y="112" width="150" height="86" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
 <text x="709" y="134.5" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">FFT each column</text>
 <text x="709" y="151.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">the <tspan font-weight="700" fill="#191919">D</tspan> epochs at</text>
@@ -257,13 +257,27 @@
 <text x="537" y="224" font-size="12.5" font-weight="600" fill="#191919" text-anchor="middle">epoch × delay</text>
 <polyline points="634,203 634,208 784,208 784,203" fill="none" stroke="#666666" stroke-width="1.2"/>
 <text x="709" y="224" font-size="12.5" font-weight="600" fill="#191919" text-anchor="middle">Doppler × delay</text>
-<rect x="80" y="1400" width="1080" height="112" rx="8" fill="#ffffff" stroke="#d5d8dd"/>
-<text x="118" y="1423" font-size="13" font-weight="700" fill="#191919" text-anchor="start">Set</text>
-<text x="208" y="1423" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start" xml:space="preserve"><tspan font-style="italic" font-weight="500" fill="#191919">Fs</tspan> capture rate    <tspan font-style="italic" font-weight="500" fill="#191919">Rs</tspan> symbol rate    <tspan font-style="italic" font-weight="500" fill="#191919">Pfa</tspan> false alarms a search block    <tspan font-style="italic" font-weight="500" fill="#191919">S</tspan> sums a code period, tracking</text>
-<text x="208" y="1442" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start" xml:space="preserve"><tspan font-style="italic" font-weight="500" fill="#191919">U</tspan> samples a symbol, demodulator    <tspan font-style="italic" font-weight="500" fill="#191919">V</tspan> samples a symbol, refine    <tspan font-style="italic" font-weight="500" fill="#191919">B</tspan> samples a refine block</text>
-<text x="118" y="1461" font-size="13" font-weight="700" fill="#191919" text-anchor="start">Derived</text>
-<text x="208" y="1461" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start" xml:space="preserve"><tspan font-weight="700" fill="#191919">T</tspan> code period, one epoch    <tspan font-weight="700" fill="#191919">N</tspan> samples an epoch, search    <tspan font-weight="700" fill="#191919">D</tspan> epochs a search block    <tspan font-weight="700" fill="#191919">R</tspan> blocks a refine    <tspan font-weight="700" fill="#191919">L</tspan> periods, carrier lock</text>
-<text x="208" y="1480" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start" xml:space="preserve"><tspan font-weight="700" fill="#191919">Q</tspan> sums a code period, refine    <tspan font-weight="700" fill="#191919">K</tspan> sums a code period, fine estimate    <tspan font-weight="700" fill="#191919">P</tspan> sums a symbol, <tspan font-style="italic" font-weight="500" fill="#191919">S</tspan> / (<tspan font-style="italic" font-weight="500" fill="#191919">Rs</tspan>·<tspan font-weight="700" fill="#191919">T</tspan>)</text>
-<text x="118" y="1499" font-size="13" font-weight="700" fill="#191919" text-anchor="start">Constant</text>
-<text x="208" y="1499" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start" xml:space="preserve"><tspan font-family="ui-monospace, Consolas, monospace" font-weight="400" text-decoration="underline" fill="#191919">E</tspan> periods averaged, level    <tspan font-family="ui-monospace, Consolas, monospace" font-weight="400" text-decoration="underline" fill="#191919">A</tspan> symbols averaged, timing guess    <tspan font-family="ui-monospace, Consolas, monospace" font-weight="400" text-decoration="underline" fill="#191919">W</tspan> decisions read, sign    <tspan font-family="ui-monospace, Consolas, monospace" font-weight="400" text-decoration="underline" fill="#191919">Y</tspan> symbols averaged, symbol flag</text>
+<rect x="80" y="1404" width="1080" height="142" rx="8" fill="#ffffff" stroke="#d5d8dd"/>
+<text x="100" y="1430" font-size="13" font-weight="700" fill="#191919" text-anchor="start">Set</text>
+<text x="200" y="1430" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-style="italic" font-weight="500" fill="#191919">Fs</tspan> capture rate</text>
+<text x="435" y="1430" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-style="italic" font-weight="500" fill="#191919">Rs</tspan> symbol rate</text>
+<text x="665" y="1430" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-style="italic" font-weight="500" fill="#191919">Pfa</tspan> false alarms a search block</text>
+<text x="915" y="1430" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-style="italic" font-weight="500" fill="#191919">S</tspan> sums a period, tracking</text>
+<text x="200" y="1454" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-style="italic" font-weight="500" fill="#191919">U</tspan> samples a symbol, demod.</text>
+<text x="435" y="1454" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-style="italic" font-weight="500" fill="#191919">V</tspan> samples a symbol, refine</text>
+<text x="665" y="1454" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-style="italic" font-weight="500" fill="#191919">B</tspan> samples a refine block</text>
+<text x="100" y="1478" font-size="13" font-weight="700" fill="#191919" text-anchor="start">Derived</text>
+<text x="200" y="1478" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-weight="700" fill="#191919">T</tspan> code period, one epoch</text>
+<text x="435" y="1478" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-weight="700" fill="#191919">N</tspan> samples an epoch, search</text>
+<text x="665" y="1478" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-weight="700" fill="#191919">D</tspan> epochs a search block</text>
+<text x="915" y="1478" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-weight="700" fill="#191919">L</tspan> periods, carrier lock</text>
+<text x="200" y="1502" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-weight="700" fill="#191919">Q</tspan> sums a period, refine</text>
+<text x="435" y="1502" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-weight="700" fill="#191919">K</tspan> sums a period, fine est.</text>
+<text x="665" y="1502" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-weight="700" fill="#191919">R</tspan> blocks a refine</text>
+<text x="915" y="1502" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-weight="700" fill="#191919">P</tspan> sums a symbol, <tspan font-style="italic" font-weight="500" fill="#191919">S</tspan> / (<tspan font-style="italic" font-weight="500" fill="#191919">Rs</tspan>·<tspan font-weight="700" fill="#191919">T</tspan>)</text>
+<text x="100" y="1526" font-size="13" font-weight="700" fill="#191919" text-anchor="start">Constant</text>
+<text x="200" y="1526" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-family="ui-monospace, Consolas, monospace" text-decoration="underline" fill="#191919">E</tspan> periods averaged, level</text>
+<text x="435" y="1526" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-family="ui-monospace, Consolas, monospace" text-decoration="underline" fill="#191919">A</tspan> symbols averaged, guess</text>
+<text x="665" y="1526" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-family="ui-monospace, Consolas, monospace" text-decoration="underline" fill="#191919">W</tspan> decisions read, sign</text>
+<text x="915" y="1526" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-family="ui-monospace, Consolas, monospace" text-decoration="underline" fill="#191919">Y</tspan> symbols averaged, flag</text>
 </svg>

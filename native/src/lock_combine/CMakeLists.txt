@@ -18,3 +18,14 @@ target_include_directories(
   test_lock_combine_core PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
                                  ${CMAKE_SOURCE_DIR}/native/tests)
 add_test(NAME test_lock_combine_core COMMAND test_lock_combine_core)
+
+# The C benchmark; built, but not run by ctest.
+add_executable(
+  bench_lock_combine_core
+  ${CMAKE_SOURCE_DIR}/native/benchmarks/lock_combine/bench_lock_combine_core.c)
+target_link_libraries(
+  bench_lock_combine_core PRIVATE lock_combine_core lockdet_core
+                                  detection_core ${DP_MATH_LIBRARY})
+target_include_directories(
+  bench_lock_combine_core PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                  ${CMAKE_SOURCE_DIR}/native/benchmarks)

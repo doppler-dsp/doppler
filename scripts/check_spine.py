@@ -158,10 +158,10 @@ nothing new says so::
 
     Spine-same: Certify <object>: no new claim, <why>
 
-The words "no new claim" open the reason, and the gate reads them: a line
-that names the command run for a code change says nothing about the header, so
-it does not answer (doppler#4004). Any one line that has them does, and a
-second line for the run may stand beside it.
+The words "no new claim" open the reason, with why after them, and the gate
+reads that much: a line that names the command run for a code change says
+nothing about the header, so it does not answer (doppler#4004). Any one line
+that has them does, and a second line for the run may stand beside it.
 
 That one line answers the missing pages too. A page that exists and was left
 alone keeps its own line: whether it is still true is another question.
@@ -326,7 +326,7 @@ NEW_CLAIM = (
     "(docs/dev/contributing/validation.md), and has no Spine-same line; "
     "until that evidence is ready, leave the sentence out of the header. A "
     "Spine-skip does not answer it, nor does a Spine-same whose reason does "
-    "not start with 'no new claim'"
+    "not start with 'no new claim' and then say why"
 )
 #: What is shown when left alone, and does not fail.
 SHOWN = ("benchmark",)
@@ -340,8 +340,9 @@ INCLUDE_LINE_RE = re.compile(r"^\s*#\s*include\b.*$", re.M)
 COMMENT_MARK_RE = re.compile(r"/\*+!?|\*+/|//+|^\s*\*+(?=\s|$)", re.M)
 #: One comment, where :func:`_comments` has found that one starts.
 COMMENT_RE = re.compile(r"/\*.*?\*/|//[^\n]*", re.S)
-#: How the reason of a line that answers a possible new claim starts.
-NONE_NEW_RE = re.compile(r"no new claim", re.I)
+#: How the reason of a line that answers a possible new claim starts: the
+#: words, then why.
+NONE_NEW_RE = re.compile(r"no new claim\b\W+\w", re.I)
 #: The backslash that carries a macro on to its next line.
 CONTINUED_RE = re.compile(r"\\(?=[ \t]*$)", re.M)
 #: What a comment holds that is no claim: an example, a cross-reference up

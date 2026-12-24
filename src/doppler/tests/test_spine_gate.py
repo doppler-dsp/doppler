@@ -1078,12 +1078,23 @@ def test_a_claim_in_words_asks_a_certified_object(branch: Branch) -> None:
 
 RAN = "Spine-same: Certify widget: make validate-c at 1a2b3c4, all pass\n"
 STILL = "Spine-same: Certify widget: the report's numbers do not move\n"
+LATER = "Spine-same: Certify widget: make validate-c, no new claim, a run\n"
+BARE = "Spine-same: Certify widget: no new claim\n"
+DOTTED = "Spine-same: Certify widget: no new claim, ...\n"
+LONGER = "Spine-same: Certify widget: no new claimant, a run\n"
 
 
 @pytest.mark.parametrize(
     ("line", "faster"),
-    [(STILL, False), (RAN, True)],
-    ids=["words", "words-and-code"],
+    [
+        (STILL, False),
+        (RAN, True),
+        (LATER, True),
+        (BARE, False),
+        (DOTTED, False),
+        (LONGER, False),
+    ],
+    ids=["words", "words-and-code", "later", "no-why", "dots", "longer"],
 )
 def test_only_no_new_claim_answers_a_claim(
     branch: Branch, line: str, faster: bool
@@ -1099,7 +1110,7 @@ def test_only_no_new_claim_answers_a_claim(
     r = _gate(branch(change, before=_base, msg=CLOSES + line))
     assert r.rc == 1, r.out
     assert r.states["Certify"] == "unchanged"
-    assert "does not start with 'no new claim'" in r.err
+    assert "not start with 'no new claim' and then say why" in r.err
     # Controls: the words answer it, alone or beside that line in either
     # order; and the line still answers for code with no claim beside it.
     for said in (NO_CLAIM, line + NO_CLAIM, NO_CLAIM + line):

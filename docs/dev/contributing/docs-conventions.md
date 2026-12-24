@@ -148,6 +148,25 @@ description: "One line on what the page is for."
 There is no index bullet and no nav entry to add. A new top-level section is
 the one edit to `docs/.nav.yml`.
 
+## Linking to a section
+
+A section reference in a page's prose is a link, to this page or another:
+
+```markdown
+The loop's order is set in [§4.9](#49-the-carrier-loops-order), and the
+runs are in [the record §4.2](../../design/async-dsss-receiver-measurements.md#42-the-design-pages-results-at-the-specification-point-2026-11-15-scratch-patches).
+```
+
+`make doc-sections-check` and `make docs-check` refuse a bare `§4.9` and print
+the link to write. One passes without a link when its document stands right
+beside it: a standard (`415.1-B-1 §7.4.1`), a file (`loop-filter.md §11`), or
+a link to the page before the mark. "The record (§4.2)" does not name one.
+
+The bare references that predate the rule are counted per page in
+`scripts/.doc-section-bare-exempt`. A count only falls: lower it in the change
+that links one. A page that is new, renamed or split starts at zero, so link
+its references in the move.
+
 ## Linking to the reference
 
 A guide, gallery or design page links an API entry with a cross-reference,

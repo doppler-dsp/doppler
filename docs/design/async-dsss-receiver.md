@@ -791,11 +791,14 @@ rectangular symbol is sampled at one partial, which carries about `1/P` of
 its energy, `P` the partials a symbol spans (4.44 at the 3.069 Mcps
 point's geometry, [§3.7](#37-the-symbol-period-lifts-the-code-locks-coherent-dwell-to-symbol-scale)).
 
-**At the 415.1-B-1 point** the BER of a receiver that has settled sits 0.60
+**At the 415.1-B-1 point** the BER of a receiver that has settled sits 0.70
 to 0.77 dB from the bound, `Q(sqrt(2 Es/N0))`, from 4 to 7 dB at both
-carriers, and all 30 bursts settled: the
-[certification record, §2.6](https://github.com/doppler-dsp/doppler/blob/v0.92.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md#26-error-rate-against-the-bpsk-bound-databer_sweeptxt), printed and not asserted ([§1](#1-the-specification)). A burst that did not settle would be
-counted beside the loss.
+carriers, at 4,000 errors a point: 0.84 dB at most at 99% confidence, inside
+the 1 dB limit ([§1](#1-the-specification)). All 503 bursts settled and none
+slipped. The rows, and how the loss spreads from burst to burst, are section
+2.6 of the
+[certification record](https://github.com/doppler-dsp/doppler/blob/v0.92.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md);
+`make validate-async-receiver-ber` records them again.
 
 **At the retired 3.069 Mcps point**, which says nothing about the one above:
 

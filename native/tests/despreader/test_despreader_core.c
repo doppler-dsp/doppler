@@ -602,7 +602,7 @@ main (void)
       const size_t cut  = offsetof (dp_costas_state_t, sf);
       const size_t gone = sizeof (dp_state_filter_state_t)
                           + 2 * sizeof (int32_t); /* sf, order, pad */
-      DP_CHECK (DESPREADER_STATE_VERSION == 6u && COSTAS_STATE_VERSION == 4u);
+      DP_CHECK (DESPREADER_STATE_VERSION == 7u && COSTAS_STATE_VERSION == 5u);
       const size_t   n   = dp_despreader_state_bytes (a);
       unsigned char *now = malloc (n), *old = malloc (n - gone);
       DP_REQUIRE (now != NULL && old != NULL);
@@ -617,7 +617,8 @@ main (void)
       h.bytes -= (uint32_t)gone;
       memcpy (old, &h, sizeof h);
       memcpy (&h, old + H, sizeof h); /* the costas child's header */
-      DP_CHECK (h.magic == COSTAS_STATE_MAGIC && h.version == 4u);
+      DP_CHECK (h.magic == COSTAS_STATE_MAGIC
+                && h.version == COSTAS_STATE_VERSION);
       h.version = 3u;
       h.bytes -= (uint32_t)gone;
       memcpy (old + H, &h, sizeof h);
@@ -629,9 +630,9 @@ main (void)
       dp_despreader_get_state (b, pos);
       DP_CHECK (memcmp (pre, pos, n) == 0); /* and nothing changed */
       /* The size alone refuses it: the same blob with the costas child's
-         version left at 4 is refused too, so "larger, same version" is
+         version left current is refused too, so "larger, same version" is
          held by the parent's size and not only by the child's version. */
-      h.version = 4u;
+      h.version = COSTAS_STATE_VERSION;
       memcpy (old + H, &h, sizeof h);
       DP_CHECK_MSG (dp_despreader_set_state (b, old) == DP_ERR_INVALID,
                     "a despreader blob one Costas v3 smaller is refused by "

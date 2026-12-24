@@ -1,6 +1,16 @@
 #include "doppler/lockdet/lockdet_core.h"
 #include <stdlib.h>
 
+/* The stated rates are true of the thresholds they were measured at, so
+ * every call that moves one comes through here. */
+static void
+forget_rates (dp_lockdet_state_t *state)
+{
+  state->interval = 0.0;
+  state->p_miss   = 0.0;
+  state->p_false  = 0.0;
+}
+
 void
 dp_lockdet_init (dp_lockdet_state_t *state, double up_thresh,
                  double down_thresh, uint32_t n_up, uint32_t n_down)
@@ -13,6 +23,19 @@ dp_lockdet_init (dp_lockdet_state_t *state, double up_thresh,
   state->down_thresh = down_thresh;
   state->n_up        = n_up ? n_up : 1;
   state->n_down      = n_down ? n_down : 1;
+  forget_rates (state);
+}
+
+int
+dp_lockdet_set_rates (dp_lockdet_state_t *state, double interval,
+                      double p_miss, double p_false)
+{
+  if (!dp_lockdet_rates_ok (interval, p_miss, p_false))
+    return DP_ERR_INVALID;
+  state->interval = interval;
+  state->p_miss   = p_miss;
+  state->p_false  = p_false;
+  return DP_OK;
 }
 
 dp_lockdet_state_t *
@@ -63,4 +86,30 @@ dp_lockdet_steps (dp_lockdet_state_t *state, const double *x, int *out,
 {
   for (size_t i = 0; i < n; i++)
     out[i] = dp_lockdet_step (state, x[i]);
+}
+
+double
+dp_lockdet_get_up_thresh (const dp_lockdet_state_t *state)
+{
+  return state->up_thresh;
+}
+
+void
+dp_lockdet_set_up_thresh (dp_lockdet_state_t *state, double val)
+{
+  state->up_thresh = val;
+  forget_rates (state);
+}
+
+double
+dp_lockdet_get_down_thresh (const dp_lockdet_state_t *state)
+{
+  return state->down_thresh;
+}
+
+void
+dp_lockdet_set_down_thresh (dp_lockdet_state_t *state, double val)
+{
+  state->down_thresh = val;
+  forget_rates (state);
 }

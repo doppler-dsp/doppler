@@ -220,6 +220,61 @@ class LockDet:
 
         """
 
+    def set_rates(
+        self,
+        interval: float,
+        p_miss: float,
+        p_false: float,
+    ) -> None:
+        """State how often this detector checks, and how often a check is
+        wrong.
+
+        A detector sees only numbers, so it cannot know what its thresholds
+        were sized for. Whoever sized them says so here, and the verify counts
+        can then be sized for a chance over a span of time. The decision itself
+        does not read these.
+
+        Each check must be independent of the last: a statistic smoothed over
+        many looks and checked on every one of them repeats itself, and rates
+        stated for it promise more than it delivers.
+
+        Every call that moves a threshold clears all three (dp_lockdet_init(),
+        dp_lockdet_configure() and the two threshold setters), because they
+        belong to the thresholds they were measured at.
+
+        Parameters
+        ----------
+        interval : float
+            Seconds between checks; finite and > 0.
+        p_miss : float
+            Chance that one check misses with the signal present, strictly
+            between 0 and 1.
+        p_false : float
+            Chance that one check passes on noise, strictly between 0 and 1.
+
+        Raises
+        ------
+        ValueError
+            If the C call returns a non-zero status. The exception message is
+            ``set_rates: interval must be finite and > 0, and p_miss and
+            p_false strictly between 0 and 1``, with the return code appended
+            (gh-869).
+
+        Examples
+        --------
+        >>> from doppler.detection import LockDet
+        >>> d = LockDet(up_thresh=1.5, down_thresh=1.2, n_up=2, n_down=3)
+        >>> d.interval                       # not stated yet
+        0.0
+        >>> d.set_rates(interval=0.01, p_miss=0.01, p_false=1e-3)
+        >>> d.p_miss
+        0.01
+        >>> d.configure(3.0, 2.5, 2, 3)      # new thresholds: state them again
+        >>> d.interval
+        0.0
+
+        """
+
     def reset(self) -> None:
         """Drop the lock and clear the verify counter; keep the config.
 
@@ -294,12 +349,12 @@ class LockDet:
 
     @property
     def up_thresh(self) -> float:
-        """declare side: hit when metric > up_thresh."""
+        """The declare threshold."""
     @up_thresh.setter
     def up_thresh(self, value: float) -> None: ...
     @property
     def down_thresh(self) -> float:
-        """drop side: miss when metric < down_thresh."""
+        """The drop threshold."""
     @down_thresh.setter
     def down_thresh(self, value: float) -> None: ...
     @property
@@ -319,6 +374,22 @@ class LockDet:
     @property
     def locked(self) -> bool:
         """Current decision (True = locked)."""
+
+    @property
+    def interval(self) -> float:
+        """Seconds between checks, as stated by set_rates(); 0 when not
+        stated.
+        """
+
+    @property
+    def p_miss(self) -> float:
+        """Chance that one check misses with the signal present; 0 when not
+        stated.
+        """
+
+    @property
+    def p_false(self) -> float:
+        """Chance that one check passes on noise; 0 when not stated."""
 
     def destroy(self) -> None:
         """Release the underlying C resources immediately.

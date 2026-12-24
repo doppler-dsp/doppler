@@ -131,10 +131,13 @@ _Continuous DSSS despreader — Costas carrier loop + DLL code loop._ [More...](
 ## Detailed Description
 
 
-A complete continuous despreader for a DSSS-BPSK signal: it composes a [**dp\_costas\_state\_t**](structdp__costas__state__t.md) carrier loop and a [**dp\_dll\_state\_t**](structdp__dll__state__t.md) code loop on a single shared per-sample integrate-and-dump. Per sample it wipes the carrier (costas\_wipeoff, integer NCO) and feeds the de-rotated sample to the DLL's early/prompt/late correlators (dll\_accumulate); per code period it dumps the prompt and updates both loops — the code loop on the early/late envelopes, the carrier loop on the same prompt symbol. `steps()` emits one prompt per period; `bits()` bit-syncs the prompts into hard data bits (a data bit spans `periods_per_bit` code periods).
+A complete continuous despreader for a DSSS-BPSK signal: it composes a [**dp\_costas\_state\_t**](structdp__costas__state__t.md) carrier loop and a [**dp\_dll\_state\_t**](structdp__dll__state__t.md) code loop on a single shared integrate-and-dump. It wipes the carrier a run at a time, up to the sample that closes the code period (dp\_lo\_mix\_down, the Costas NCO), and feeds each de-rotated sample to the DLL's early/prompt/late correlators (dll\_accumulate); per code period it dumps the prompt and updates both loops — the code loop on the early/late envelopes, the carrier loop on the same prompt symbol. `steps()` emits one prompt per period; `bits()` bit-syncs the prompts into hard data bits (a data bit spans `periods_per_bit` code periods).
 
 
 It is seeded by acquisition (the FFT search supplies the coarse carrier frequency + code phase); the loops then track the residual. Set `bn_fll > 0` for FLL-assisted carrier pull-in.
+
+
+Where a stream is split into calls moves the last bits of a prompt, because a run starts at each call. The loops steer on the prompts, so now and then a sample on a period's edge falls in the neighbouring prompt. The same calls give the same bytes, across get\_state / set\_state too.
 
 
 Lifecycle: `dp_despreader_create -> (steps / bits / reset)* -> dp_despreader_destroy`.
@@ -1167,7 +1170,7 @@ size_t dp_despreader_steps (
 
 
 
-The continuous kernel: per input sample it wipes the carrier (Costas NCO) and correlates the de-rotated sample against the early/prompt/late code taps (DLL); per code period it dumps the prompt integrate-and-dump, updates the code loop on the early/late envelopes and the carrier loop on the same prompt, and emits that prompt. A partial period is carried in state across calls, so a long stream can be fed in blocks. Each emitted symbol's sign is the BPSK decision; its phase and magnitude are the soft information.
+The continuous kernel: per input sample it wipes the carrier (Costas NCO) and correlates the de-rotated sample against the early/prompt/late code taps (DLL); per code period it dumps the prompt integrate-and-dump, updates the code loop on the early/late envelopes and the carrier loop on the same prompt, and emits that prompt. A partial period is carried in state across calls, so a long stream can be fed in blocks; where it is split moves the last bits of the prompts. Each emitted symbol's sign is the BPSK decision; its phase and magnitude are the soft information.
 
 
 

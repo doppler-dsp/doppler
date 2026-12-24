@@ -233,15 +233,42 @@ dp_despreader_set_state (dp_despreader_state_t *s, const void *blob)
   return DP_OK;
 }
 
-/* Process one input sample. On a code-period boundary, dump the prompt, update
- * both loops, and return 1 with the normalised prompt in *prompt. */
+/* The most samples mixed in one go: the wipe-off's scratch, on the stack.
+   Eight of dp_lo_mix_down()'s own blocks, so what a call spends setting up
+   is spread. */
+#define DESPREAD_RUN 1024u
+
+/* Process x[*n] up to and including the sample that closes the code period,
+ * at most DESPREAD_RUN of them; add what was taken to *n. The carrier loop
+ * steers only at a period's close, so one frequency holds for the run and
+ * the next applies from the sample after it. On a code-period boundary, dump
+ * the prompt, update both loops, and return 1 with the normalised prompt in
+ * *prompt. */
 static int
-process_sample (dp_despreader_state_t *ch, float _Complex x,
-                float _Complex        *prompt)
+process_run (dp_despreader_state_t *ch, const float _Complex *x, size_t x_len,
+             size_t *n, float _Complex *prompt)
 {
-  float _Complex d = costas_wipeoff (&ch->car, x); /* carrier wipe-off */
-  dll_lock_accumulate (&ch->code, d); /* off-peak noise tap (lock det) */
-  int wrapped = dll_accumulate (&ch->code, d); /* E/P/L correlate */
+  float _Complex d[DESPREAD_RUN];
+  size_t k = x_len - *n;
+  if (k > DESPREAD_RUN)
+    k = DESPREAD_RUN;
+  const uint64_t inc = ch->code.code_nco.phase_inc;
+  if (inc) /* a code phase that does not advance closes nothing */
+    {
+      /* ceil((2^32 - phase) / inc): the sample whose step wraps */
+      const uint64_t to_wrap
+          = (((uint64_t)1 << 32) - ch->code.code_nco.phase + inc - 1) / inc;
+      if (to_wrap < k)
+        k = (size_t)to_wrap;
+    }
+  dp_lo_mix_down (&ch->car.nco, x + *n, k, 0.0, d, k); /* carrier wipe-off */
+  *n += k;
+  int wrapped = 0;
+  for (size_t i = 0; i < k; i++)
+    {
+      dll_lock_accumulate (&ch->code, d[i]);      /* off-peak noise tap */
+      wrapped = dll_accumulate (&ch->code, d[i]); /* E/P/L correlate */
+    }
   if (!wrapped)
     return 0;
   /* code-period boundary */
@@ -278,19 +305,19 @@ dp_despreader_steps (dp_despreader_state_t *state, const float _Complex *x,
    * symsync loops even though the call never executed). */
   if (!state->tlm_ctx)
     {
-      for (size_t n = 0; n < x_len; n++)
+      for (size_t n = 0; n < x_len;)
         {
           float _Complex prompt;
-          if (process_sample (state, x[n], &prompt) && emitted < max_out)
+          if (process_run (state, x, x_len, &n, &prompt) && emitted < max_out)
             out[emitted++] = prompt;
         }
     }
   else
     {
-      for (size_t n = 0; n < x_len; n++)
+      for (size_t n = 0; n < x_len;)
         {
           float _Complex prompt;
-          if (process_sample (state, x[n], &prompt))
+          if (process_run (state, x, x_len, &n, &prompt))
             {
               if (emitted < max_out)
                 out[emitted++] = prompt;
@@ -363,10 +390,10 @@ dp_despreader_bits (dp_despreader_state_t *state, const float _Complex *x,
   /* Guarded in-loop flush (not the steps() split): this loop already
    * makes a per-period call (bit_sync), so there is no pristine
    * register-resident fast path to protect. */
-  for (size_t n = 0; n < x_len; n++)
+  for (size_t n = 0; n < x_len;)
     {
       float _Complex prompt;
-      if (!process_sample (state, x[n], &prompt))
+      if (!process_run (state, x, x_len, &n, &prompt))
         continue;
       if (state->tlm_ctx)
         despreader_tlm_flush_ (state);

@@ -600,7 +600,15 @@ adr_refine_dwell (const dp_async_dsss_receiver_state_t *s)
   return n > s->ca->max_n_blocks ? s->ca->max_n_blocks : n;
 }
 
-/* Start the refine chain (frozen carrier, collection Dll, RateConverter,
+/* Set the refine stage's LO to a hit's Doppler, phase 0. The one place its
+ * frequency is made: a seed's and a restored blob's must be the same bits. */
+static void
+adr_set_refine_lo (dp_async_dsss_receiver_state_t *s, double doppler_hz_est)
+{
+  dp_lo_init (&s->refine_lo, doppler_hz_est / (s->chip_rate * (double)s->spc));
+}
+
+/* Start the refine chain (the LO, collection Dll, RateConverter,
  * CarrierAcquisition) from a hand-off phase and frequency, in place: every
  * object is reset, and what depends on the seed is set again. create(),
  * reset() and every seed run this one function, so a chain that has run
@@ -609,20 +617,12 @@ static void
 adr_seed_refine_chain (dp_async_dsss_receiver_state_t *s, double chip_phase,
                        double doppler_hz_est)
 {
-  /* Frozen carrier: costas_update() is never called on this instance --
-   * the direct C equivalent of Python's freeze_carrier=True. bn/tsamps
-   * below are inert placeholders; only its NCO, which dp_lo_mix_down() runs,
-   * is ever touched. bn_fll = 0: no FLL anywhere in this object (see the
-   * ASYNC_DSSS_RX_BN_CARRIER comment). */
-  double front_end_rate = s->chip_rate * (double)s->spc;
-  memset (&s->car_frozen, 0, sizeof s->car_frozen);
-  dp_costas_init (&s->car_frozen, s->bn_carrier, 0.707,
-                  doppler_hz_est / front_end_rate, s->tsamps, 0.0);
+  adr_set_refine_lo (s, doppler_hz_est);
 
   s->refine_dll->seed_chip = chip_phase;
   dp_dll_reset (s->refine_dll);
   /* Carrier->code aiding on the collection Dll too: without it the coupled
-     code-rate Doppler drifts the code phase over the frozen refine prefix
+     code-rate Doppler drifts the code phase over the refine
      (~55 chips at a 50 kHz offset / 2.5 GHz over ~0.9 s), degrading the very
      despread stream CarrierAcquisition estimates from. Seeded off the coarse
      handoff Doppler (the refined value isn't known yet); the ~1 kHz coarse
@@ -1271,8 +1271,8 @@ adr_new_carrier_acq (const dp_async_dsss_receiver_state_t *s,
   return ca;
 }
 
-/* One frozen-carrier-wiped code period through refine_dll -> refine_rc ->
- * CarrierAcquisition. `period` must be exactly s->tsamps samples.
+/* One code period, mixed down by the refine's LO, through refine_dll ->
+ * refine_rc -> CarrierAcquisition. `period` must be exactly s->tsamps samples.
  * dp_carrier_acq_steps() is documented as a no-op once ready (or the
  * give-up cap) is reached, so calling it past that point is harmless.
  *
@@ -1293,7 +1293,7 @@ static void
 adr_refine_period (dp_async_dsss_receiver_state_t *s,
                    const float _Complex           *period)
 {
-  dp_lo_mix_down (&s->car_frozen.nco, period, s->tsamps, 0.0, s->car_wiped_buf,
+  dp_lo_mix_down (&s->refine_lo, period, s->tsamps, 0.0, s->car_wiped_buf,
                   s->tsamps);
 
   size_t n_dll = dp_dll_steps (s->refine_dll, s->car_wiped_buf, s->tsamps,
@@ -2894,7 +2894,7 @@ adr_steps (dp_async_dsss_receiver_state_t *state, const float _Complex *x,
             + (ca->ready ? ca->residual_hz : 0.0); /* give-up: unrefined */
       int ho_src = ca->ready ? ASYNC_DSSS_RX_HO_DATA : ASYNC_DSSS_RX_HO_SEED;
       /* The fine estimate, when its check passes: the squared sums' tone
-         is at M times the residual against the frozen carrier (the seed),
+         is at M times the residual against the refine's LO (the seed),
          located by PolynomialPhaseEstimator, in cycles a sum, at fine.k
          sums a code period. The check is the peak's peak-to-mean against
          what noise alone passes at the receiver's pfa. Where it does
@@ -3526,8 +3526,8 @@ dp_async_dsss_receiver_status (const dp_async_dsss_receiver_state_t *s)
    * front-end sample, plus what loop 2 -- the post-despread MpskReceiver
    * loop, at sps * symbol_rate -- has taken up beyond it, its loop-filter
    * integrator, the same sum configure_chain_raw() re-seeds a rebuilt
-   * chain from (doppler#1261). While refining the frozen carrier IS the
-   * seed; searching has no emitter. */
+   * chain from (doppler#1261). While refining it is the seed, the
+   * frequency the refine's LO was set to; searching has no emitter. */
   double fs = s->chip_rate * (double)s->spc;
   double doppler_hz;
   switch (s->state)
@@ -3537,7 +3537,7 @@ dp_async_dsss_receiver_status (const dp_async_dsss_receiver_state_t *s)
       doppler_hz = adr_tracked_doppler_hz (s);
       break;
     case ASYNC_DSSS_RX_REFINING:
-      doppler_hz = dp_costas_get_norm_freq (&s->car_frozen) * fs;
+      doppler_hz = dp_lo_get_norm_freq (&s->refine_lo) * fs;
       break;
     default:
       doppler_hz = 0.0;
@@ -3738,7 +3738,7 @@ dp_async_dsss_receiver_state_bytes (const dp_async_dsss_receiver_state_t *s)
 {
   return sizeof (dp_state_hdr_t) + sizeof (async_dsss_receiver_extra_t)
          + dp_correlator_state_bytes (s->acq)
-         + dp_costas_state_bytes (&s->car_frozen)
+         + dp_lo_state_bytes (&s->refine_lo)
          + dp_dll_state_bytes (s->refine_dll)
          + dp_RateConverter_state_bytes (s->refine_rc)
          + dp_carrier_acq_state_bytes (s->ca)
@@ -3814,7 +3814,7 @@ dp_async_dsss_receiver_get_state (const dp_async_dsss_receiver_state_t *s,
   extra.ref_known = (uint64_t)(s->ref_known != 0);
   dp_w_bytes (&_w, &extra, sizeof extra);
   DP_W_CHILD (&_w, dp_correlator, s->acq);
-  DP_W_CHILD (&_w, dp_costas, &s->car_frozen);
+  DP_W_CHILD (&_w, dp_lo, &s->refine_lo);
   DP_W_CHILD (&_w, dp_dll, s->refine_dll);
   DP_W_CHILD (&_w, dp_RateConverter, s->refine_rc);
   DP_W_CHILD (&_w, dp_carrier_acq, s->ca);
@@ -3987,8 +3987,8 @@ dp_async_dsss_receiver_set_state (dp_async_dsss_receiver_state_t *s,
     dp_reader_t pk = _r;
     if (!adr_peek_child (&pk, dp_correlator_state_bytes (s->acq),
                          CORRELATOR_STATE_MAGIC, CORRELATOR_STATE_VERSION)
-        || !adr_peek_child (&pk, dp_costas_state_bytes (&s->car_frozen),
-                            COSTAS_STATE_MAGIC, COSTAS_STATE_VERSION)
+        || !adr_peek_child (&pk, dp_lo_state_bytes (&s->refine_lo),
+                            LO_STATE_MAGIC, LO_STATE_VERSION)
         || !adr_peek_child (&pk, dp_dll_state_bytes (s->refine_dll),
                             DLL_STATE_MAGIC, DLL_STATE_VERSION)
         || !adr_peek_child (&pk, dp_RateConverter_state_bytes (s->refine_rc),
@@ -4014,7 +4014,10 @@ dp_async_dsss_receiver_set_state (dp_async_dsss_receiver_state_t *s,
       return DP_ERR_INVALID;
   }
   DP_R_CHILD (&_r, dp_correlator, s->acq);
-  DP_R_CHILD (&_r, dp_costas, &s->car_frozen);
+  /* The LO's blob is its phase alone: its frequency is the seed's, checked
+     above, and set before the phase it restores. */
+  adr_set_refine_lo (s, extra.seed_doppler_hz_est);
+  DP_R_CHILD (&_r, dp_lo, &s->refine_lo);
   DP_R_CHILD (&_r, dp_dll, s->refine_dll);
   DP_R_CHILD (&_r, dp_RateConverter, s->refine_rc);
   DP_R_CHILD (&_r, dp_carrier_acq, s->ca);

@@ -1119,8 +1119,8 @@ the chain under both.
     in `refused_hits`, and the search goes on over its tail. In a pool the
     receiver has no search: it is **idle** until the controller seeds it
     (§6).
-- **refining** — a frozen-carrier derotation at the coarse estimate
-    (`dp_lo_mix_down()` on a loop never updated) feeds a collection
+- **refining** — a derotation by an LO set to the coarse estimate, with no loop
+    (`refine_lo`, run by `dp_lo_mix_down()`), feeds a collection
     `Dll` whose look-back segments oversample each epoch, then a
     `RateConverter` to `CarrierAcquisition`'s own rate, then
     `CarrierAcquisition`. Oversampling is required rather than tidy: the
@@ -1142,7 +1142,7 @@ the chain under both.
     ([doppler#3791](https://github.com/doppler-dsp/doppler/issues/3791)).
     A receiver without one (M other than 2) tracks the seed's own Doppler
     there.
-- **tracking** — the refined carrier is unfrozen into the live carrier loop
+- **tracking** — the refined carrier seeds the live carrier loop
     (correction before despreading, error formed after) → `Dll` (§3) →
     `RateConverter` → `MpskReceiver`.
     The carrier loop takes one update a code period on a **non-data-aided**
@@ -1913,7 +1913,7 @@ The receiver hands over this estimate: `dp_async_dsss_receiver_fine_design()` de
 - **The estimate sums them in pairs:** `K = 5` sums a period, `N` = 700 / 550 samples each.
 - **Decimation for free.** The summation is the anti-alias filter (a `sinc` with its first null at the dump rate `K/T`) and the dump is the decimator. Nothing else is added.
 - **What feeds the refine `Dll`.**
-    - The carrier is wiped at the search's seed and held there (`car_frozen`), so the residual is the seed's error `e`.
+    - The carrier is mixed down by an LO set to the search's seed (`refine_lo`), with no loop, so the residual is the seed's error `e`.
     - The code is aligned by the seed's code phase, with the `Dll` closed on it and rate-aided from the seed's Doppler.
 - **No dump straddles the code epoch.** A dump closes on the code phase (§3.6), and the code is periodic.
 - **A dump can straddle a symbol edge.** The data is asynchronous, so a sum of `T/K` holds an edge with probability `q = T/(K·Ts)`, and half of those edges change sign.

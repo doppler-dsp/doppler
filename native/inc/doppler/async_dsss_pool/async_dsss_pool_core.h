@@ -134,7 +134,7 @@
 #include "doppler/dp_tlm/dp_tlm_core.h"
 #include "doppler/async_dsss_receiver/async_dsss_receiver_core.h"
 #include "doppler/dll/dll_core.h"
-#include "doppler/costas/costas_core.h"
+#include "doppler/lo/lo_core.h"
 #include "doppler/RateConverter/RateConverter_core.h"
 #include "doppler/mpsk_receiver/mpsk_receiver_core.h"
 #include "doppler/cic/cic_core.h"

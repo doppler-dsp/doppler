@@ -47,7 +47,6 @@ _Composed receiver state._ [More...](#detailed-description)
 |  float \_Complex \* | [**car\_carry\_buf**](#variable-car_carry_buf)  <br> |
 |  size\_t | [**car\_carry\_len**](#variable-car_carry_len)  <br> |
 |  int | [**car\_coasting**](#variable-car_coasting)  <br> |
-|  [**dp\_costas\_state\_t**](structdp__costas__state__t.md) | [**car\_frozen**](#variable-car_frozen)  <br> |
 |  double | [**car\_gamma**](#variable-car_gamma)  <br> |
 |  [**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) | [**car\_held**](#variable-car_held)  <br> |
 |  float \_Complex \* | [**car\_wiped\_buf**](#variable-car_wiped_buf)  <br> |
@@ -128,6 +127,7 @@ _Composed receiver state._ [More...](#detailed-description)
 |  size\_t | [**refine\_hist\_cap**](#variable-refine_hist_cap)  <br> |
 |  size\_t | [**refine\_hist\_head**](#variable-refine_hist_head)  <br> |
 |  size\_t | [**refine\_hist\_len**](#variable-refine_hist_len)  <br> |
+|  [**dp\_lo\_state\_t**](structdp__lo__state__t.md) | [**refine\_lo**](#variable-refine_lo)  <br> |
 |  double | [**refine\_max\_error\_db**](#variable-refine_max_error_db)  <br> |
 |  size\_t | [**refine\_max\_n\_blocks**](#variable-refine_max_n_blocks)  <br> |
 |  size\_t | [**refine\_min\_blocks**](#variable-refine_min_blocks)  <br> |
@@ -436,23 +436,6 @@ int dp_async_dsss_receiver_state_t::car_coasting;
 
 
 Running: the carrier loop is held. 
-
-
-        
-
-<hr>
-
-
-
-### variable car\_frozen 
-
-```C++
-dp_costas_state_t dp_async_dsss_receiver_state_t::car_frozen;
-```
-
-
-
-Refine-stage carrier wipe, frozen at the seed's coarse Doppler (never updated). 
 
 
         
@@ -1873,6 +1856,24 @@ size_t dp_async_dsss_receiver_state_t::refine_hist_len;
 
 
 Running: samples held. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable refine\_lo 
+
+```C++
+dp_lo_state_t dp_async_dsss_receiver_state_t::refine_lo;
+```
+
+
+
+The refine's LO, set to the hit's Doppler: no loop steers it. 
  
 
 

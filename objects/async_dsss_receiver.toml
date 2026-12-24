@@ -11,7 +11,7 @@
 #
 # Composes the continuous search (correlator) + carrier_acq (CarrierAcquisition, the
 # refine stage's frequency estimator) + dll (code tracking, both stages)
-# + costas (the refine stage's frozen carrier wipe) + carrier_nda (the
+# + lo (the refine stage's oscillator, no loop) + carrier_nda (the
 # track stage's pre-despread carrier loop) + RateConverter (both stages) +
 # mpsk_receiver (demod, track stage only) -- the same cross-module
 # composition shape dsss_receiver.toml already uses, extended with the
@@ -36,7 +36,7 @@ depends_on = [
     { name = "ber_meter", test_only = true },
     { name = "carrier_acq", link = true },
     { name = "dll", link = true },
-    { name = "costas", link = true },
+    { name = "lo", link = true },
     { name = "carrier_nda", link = true },
     { name = "ppe", link = true },
     { name = "RateConverter", link = true },

@@ -157,12 +157,17 @@ def resolve_base(root: Path, ref: str) -> str:
 
 
 def show_at(root: Path, rev: str, rel: str) -> str | None:
-    """`rel` as of revision `rev`; None if `rev` never had the file."""
+    """`rel` as of revision `rev`; None if `rev` never had the file.
+
+    Read as UTF-8, as the checkout's copy is: ``text=True`` alone decodes in
+    the machine's own code page, and on Windows a line with a ``§`` then
+    differs from the same line on disk.
+    """
     show = subprocess.run(
         ["git", "show", f"{rev}:{rel}"],
         cwd=root,
         capture_output=True,
-        text=True,
+        encoding="utf-8",
     )
     return show.stdout if show.returncode == 0 else None
 

@@ -4,9 +4,69 @@
 # count that has fallen must be lowered here. Name the page instead:
 # `docs/design/<page>.md §N`, and the gate checks the section exists.
 #
+# A page of docs/ counts every bare section mark in its prose: there a
+# reference is a link, [§4.4](#44-the-detector) (doppler#3993). A page that is
+# new, renamed or split has no line here and starts at zero.
+#
 # <count> <path>
 35 CHANGELOG.md
 3 docs/c-api/dll__core_8h.md
+14 docs/design/QUANTIZATION.md
+1 docs/design/RESAMPLER.md
+19 docs/design/acq-surface-measurements.md
+79 docs/design/acq-surface.md
+30 docs/design/agc.md
+30 docs/design/api-taxonomy.md
+373 docs/design/async-dsss-receiver-measurements.md
+186 docs/design/async-dsss-receiver.md
+10 docs/design/burst-bank.md
+15 docs/design/burst-capture.md
+12 docs/design/capture-files.md
+14 docs/design/coarse-channel.md
+13 docs/design/corr2d-hypotheses.md
+2 docs/design/correlator-measurements.md
+22 docs/design/correlator.md
+1 docs/design/costas-measurements.md
+9 docs/design/costas.md
+3 docs/design/detection.md
+5 docs/design/doppler-channel-measurements.md
+4 docs/design/doppler-channel.md
+44 docs/design/dsss-burst-receiver.md
+15 docs/design/ema.md
+27 docs/design/end-of-capture.md
+13 docs/design/fec-receive.md
+13 docs/design/io-termination.md
+3 docs/design/lock-detect.md
+67 docs/design/loop-filter.md
+96 docs/design/mpsk.md
+12 docs/design/nco.md
+11 docs/design/payload-data-source-measurements.md
+22 docs/design/payload-data-source.md
+30 docs/design/pool-constellation-scene.md
+2 docs/design/ppe.md
+9 docs/design/ratesync-timing.md
+3 docs/design/reed-solomon.md
+1 docs/design/ring-buffer-measurements.md
+3 docs/design/ring-buffer.md
+21 docs/design/rx-frame-description.md
+76 docs/design/rx-test.md
+4 docs/design/spectrogram-measurements.md
+29 docs/design/spectrogram.md
+10 docs/design/streaming.md
+16 docs/design/symsync.md
+6 docs/design/third-party-notices.md
+1 docs/design/timing-estimator-measurements.md
+22 docs/design/timing-estimator.md
+6 docs/design/viterbi.md
+1 docs/dev/contributing/adding-algorithms.md
+5 docs/dev/contributing/validation.md
+3 docs/dev/release.md
+7 docs/dev/workflow.md
+3 docs/gallery/agc-settling-design.md
+1 docs/gallery/wfm-io.md
+1 docs/gallery/wfmgen-carried-frame.md
+5 docs/guide/wfm-io/reading.md
+1 docs/guide/wfmgen/waveforms.md
 3 native/inc/doppler/dll/dll_core.h
 1 native/src/track/track_ext_dll.c
 1 native/tests/.assertion-ratchet-ignore

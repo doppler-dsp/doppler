@@ -140,7 +140,10 @@ dp_ratesync_loop_bind_cascade (ratesync_loop_t                *l,
      always did there. */
   if (rc->pulse != RC_PULSE_NONE)
     {
-      double k = dp_symsync_ted_slope (l->ted, rc->pulse, rc->beta, rc->span);
+      /* The in-phase DTTL's slope is the DTTL's (dttl_inphase_ted()). */
+      const int ted
+          = l->ted == RATESYNC_TED_DTTL_INPHASE ? RATESYNC_TED_DTTL : l->ted;
+      double k = dp_symsync_ted_slope (ted, rc->pulse, rc->beta, rc->span);
       if (k > 0.0)
         l->ted_scale = 1.0 / k;
     }
@@ -521,7 +524,8 @@ dp_ratesync_create (double sps, int pulse, double beta, size_t span, size_t m,
       || num_phases < 2u || (num_phases & (num_phases - 1u)) != 0u
       || !dp_loop_filter_params_ok (bn, zeta, 1.0)
       || (pulse != RATESYNC_PULSE_IANDD && pulse != RATESYNC_PULSE_RRC)
-      || (ted != RATESYNC_TED_GARDNER && ted != RATESYNC_TED_DTTL))
+      || (ted != RATESYNC_TED_GARDNER && ted != RATESYNC_TED_DTTL
+          && ted != RATESYNC_TED_DTTL_INPHASE))
     return NULL;
   /* rate = m/sps must not exceed 1: the terminal stage is a decimator here,
      and asking it to interpolate would let one input emit several strobes,
@@ -721,6 +725,17 @@ dp_ratesync_steps (dp_ratesync_state_t *state, const float _Complex *x,
     {
       for (size_t i = 0; i < x_len && n < max_out; i++)
         if (ratesync_step_ted (state, x[i], &out[n], RATESYNC_TED_DTTL))
+          {
+            n++;
+            if (state->loop.tlm.ctx)
+              dp_ratesync_loop_tlm_flush (&state->loop);
+          }
+    }
+  else if (state->loop.ted == RATESYNC_TED_DTTL_INPHASE)
+    {
+      for (size_t i = 0; i < x_len && n < max_out; i++)
+        if (ratesync_step_ted (state, x[i], &out[n],
+                               RATESYNC_TED_DTTL_INPHASE))
           {
             n++;
             if (state->loop.tlm.ctx)

@@ -716,6 +716,13 @@ the earliest declaration is 266 symbols in; both counts derive from a
 per-decision false-transition budget of 1e-6, and
 `configure_lock_raw()` sets others.
 
+`ted` picks the timing detector. `"gardner"`, the default, works on any
+constellation. `"dttl"` reads symbol decisions, for BPSK and QPSK.
+`"dttl_inphase"` is for BPSK behind a carrier loop: the signal is then on the
+real rail alone, and leaving the other rail out halves the detector's noise.
+It reads nothing of a signal still on that rail, so remove the carrier phase
+first.
+
 Judge lock by `lock_stat` / `locked` rather than by an error-vector magnitude:
 a single cycle slip during acquisition drags a windowed EVM by 20 dB while the
 eye is wide open. And check `clipped` at least once against real input — the

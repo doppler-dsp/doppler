@@ -49,6 +49,7 @@
 
 #include "doppler/RateConverter/RateConverter_core.h"
 #include "doppler/dp_complex.h"
+#include "doppler/ratesync/ratesync_core.h" /* dttl_inphase_ted */
 #include "doppler/resamp/resamp_core.h"
 #include "doppler/symsync/symsync_core.h" /* dttl_ted, dp_symsync_ted_slope */
 #include "dp_rng_test.h"
@@ -377,13 +378,12 @@ det_run (const double *g, size_t d, size_t first, const arms_t *A, size_t s,
          arm's mid, on-time and previous on-time strobes. */
       e[3] = dttl_ted ((float _Complex)mb, (float _Complex)yb,
                        (float _Complex)prev_b);
-      /* A diagnostic, not a library detector: the same with the
-         quadrature rail's term dropped. For BPSK that rail carries only
-         noise and its decisions. */
-      e[4] = dttl_ted ((float _Complex)creal (mb), (float _Complex)creal (yb),
-                       (float _Complex)creal (prev_b));
-      e[1] = creal (conj (mo) * (y - prev_o));
-      e[2] = creal (conj (y) * dy);
+      /* The same on the in-phase rail alone: what RateSync runs under
+         RATESYNC_TED_DTTL_INPHASE, and AsyncDsssReceiver with it. */
+      e[4]   = dttl_inphase_ted ((float _Complex)mb, (float _Complex)yb,
+                                 (float _Complex)prev_b);
+      e[1]   = creal (conj (mo) * (y - prev_o));
+      e[2]   = creal (conj (y) * dy);
       prev_o = y;
       prev_b = yb;
       if (k == 16)
@@ -537,6 +537,15 @@ dttl_rows (const double *g, size_t d, size_t first, const resamp_state_t *rs,
                   lab, name[i], kd[i], fabs (kd[i]) / k[i], s0[di[i]], f,
                   bound, gi ? db10 (f / bound) : NAN,
                   sqrt (2.0 * DTTL_BN * f));
+        }
+      /* The quadrature rail is half the DTTL's noise on BPSK, so without
+         it F halves; the DTTL against itself, the failing case, reads 1. */
+      if (gi)
+        {
+          const double half
+              = s0[4] / (kd[1] * kd[1]) * (kd[0] * kd[0]) / s0[3];
+          DP_CHECK_MSG (half > 0.4 && half < 0.6,
+                        "the in-phase DTTL has half the DTTL's noise");
         }
     }
   return 0;

@@ -38,7 +38,9 @@ extern "C"
   enum
   {
     RATESYNC_TED_GARDNER = 0, 
-    RATESYNC_TED_DTTL    = 1  
+    RATESYNC_TED_DTTL    = 1, 
+    RATESYNC_TED_DTTL_INPHASE
+    = 2 
   };
 
   enum
@@ -240,6 +242,16 @@ extern "C"
   }
 
 #ifndef __cplusplus
+  JM_FORCEINLINE double
+  dttl_inphase_ted (float _Complex mid, float _Complex y, float _Complex prev)
+  {
+    double si = (crealf (y) >= 0.0f ? 1.0 : -1.0)
+                - (crealf (prev) >= 0.0f ? 1.0 : -1.0);
+    return (double)crealf (mid) * si;
+  }
+#endif
+
+#ifndef __cplusplus
   /* C only: the body uses the C99 complex library, which C++ does not have
      (dp_complex.h, "From C++"). A C++ caller uses dp_ratesync_steps(). */
   JM_FORCEINLINE JM_HOT int
@@ -297,6 +309,8 @@ extern "C"
     double num;
     if (ted == RATESYNC_TED_DTTL)
       num = dttl_ted (mid, on, s->prev_on);
+    else if (ted == RATESYNC_TED_DTTL_INPHASE)
+      num = dttl_inphase_ted (mid, on, s->prev_on);
     else
       num = gardner_ted (mid, on - s->prev_on);
 

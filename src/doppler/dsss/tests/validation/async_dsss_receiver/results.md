@@ -44,6 +44,7 @@ The header's lock and lifecycle claims, each pinned in `native/tests/async_dsss_
 | held symbols ride the blob at one size per object, and a held count past the store is refused | `_test_held_symbols_round_trip` |
 | decodes at the Es/N0 floor (the 3.069 Mcps point's claim: BER under 5% at 4, 5, 6, 8 and 10 dB, no Doppler) | `_test_awgn_esn0_floor` |
 | at 5 dB on a 500 Hz/s ramp, the same point, it reaches tracking with a finite Doppler (whether it decodes there is not asserted) | `_test_spec_combined_scenario_at_spec_floor` |
+| a state saved by an earlier version is refused, and nothing in the receiver changes | `_test_an_older_state_is_refused_whole` |
 | `differential` acts in a demap this object does not offer: steps()' symbols are the same either way (`@param differential`, #2471) | `_test_differential_does_not_change_the_symbols` |
 | a new receiver's search asks for four threads (`ASYNC_DSSS_RX_SEARCH_THREADS`), or the online cores when there are fewer, and starts none before its first steps() call; the symbols are the same at any count (section 4) | `_test_search_threads_default`, `_test_threads_change_nothing_but_cost` |
 
@@ -66,7 +67,7 @@ A draw settled in tracking with symbol lock held at the 415.1-B-1 point, then cu
 
 | carrier | Es/N0 | lock falls, gone for good | longest dropout held | back after 50 ms out | back after 200 ms out |
 |---|---|---|---|---|---|
-| 2.8 GHz | 10 dB | 44.5 ms | 43.0 ms | 12.3 ms | 36.6 ms |
+| 2.8 GHz | 10 dB | 44.1 ms | 42.8 ms | 52.9 ms | 39.6 ms |
 
 
 ### 2.4 False detections: noise alone
@@ -285,21 +286,21 @@ The 3.069 Mcps point's arrival, EVM, dropout and false-lock limits retired with 
 | PASS | [2.8 GHz, noise alone] the fine check passes 76 of 96,000 false seeds: not shown to exceed the 0.1% it is designed to (at most 0.099%, 95%; section 2.4) |
 | PASS | [2.8 GHz 4 dB] of 300 seeds on a real signal 0 are refused: not shown to exceed the 1% the fine hand-over is designed to miss (at most 1.26%, 95%; section 2.4 has the larger run) |
 | PASS | a receiver nobody set a count on searches on four threads, or on every core of a machine with fewer (#4037) |
-| PASS | [2.2 GHz 4 dB] the error rate is a result: settled, aligned, 1187 errors, and its EVM, M2M4 and theory cross-checks agree |
-| PASS | [2.2 GHz 4 dB] the error rate is not below the BPSK bound (its interval's upper limit, 2.17e-02, reaches 1.25e-02) |
-| PASS | [2.2 GHz 4 dB] the receiver is within 1 dB of the BPSK bound: 0.77 dB, at most 0.90 dB at 99% confidence |
+| PASS | [2.2 GHz 4 dB] the error rate is a result: settled, aligned, 1127 errors, and its EVM, M2M4 and theory cross-checks agree |
+| PASS | [2.2 GHz 4 dB] the error rate is not below the BPSK bound (its interval's upper limit, 2.06e-02, reaches 1.25e-02) |
+| PASS | [2.2 GHz 4 dB] the receiver is within 1 dB of the BPSK bound: 0.68 dB, at most 0.81 dB at 99% confidence |
 | PASS | [2.2 GHz 4 dB] no burst slipped: each ends aligned as it started (a link works only with no slip and its end in sync, the owner's rule) |
 | PASS | [2.2 GHz 4 dB] every one of 4 bursts is handed over inside the carrier loop's reliable pull-in, 31 Hz, and none fails to settle |
-| PASS | [2.8 GHz 4 dB] the error rate is a result: settled, aligned, 1174 errors, and its EVM, M2M4 and theory cross-checks agree |
-| PASS | [2.8 GHz 4 dB] the error rate is not below the BPSK bound (its interval's upper limit, 2.14e-02, reaches 1.25e-02) |
-| PASS | [2.8 GHz 4 dB] the receiver is within 1 dB of the BPSK bound: 0.75 dB, at most 0.88 dB at 99% confidence |
+| PASS | [2.8 GHz 4 dB] the error rate is a result: settled, aligned, 1119 errors, and its EVM, M2M4 and theory cross-checks agree |
+| PASS | [2.8 GHz 4 dB] the error rate is not below the BPSK bound (its interval's upper limit, 2.05e-02, reaches 1.25e-02) |
+| PASS | [2.8 GHz 4 dB] the receiver is within 1 dB of the BPSK bound: 0.67 dB, at most 0.80 dB at 99% confidence |
 | PASS | [2.8 GHz 4 dB] no burst slipped: each ends aligned as it started (a link works only with no slip and its end in sync, the owner's rule) |
 | PASS | [2.8 GHz 4 dB] every one of 4 bursts is handed over inside the carrier loop's reliable pull-in, 30 Hz, and none fails to settle |
-| PASS | [2.8 GHz 7 dB] the error rate is a result: settled, aligned, 204 errors, and its EVM, M2M4 and theory cross-checks agree |
-| PASS | [2.8 GHz 7 dB] the error rate is not below the BPSK bound (its interval's upper limit, 1.85e-03, reaches 7.73e-04) |
-| PASS | [2.8 GHz 7 dB] the receiver is within 1 dB of the BPSK bound: 0.59 dB, at most 0.76 dB at 99% confidence |
+| PASS | [2.8 GHz 7 dB] the error rate is a result: settled, aligned, 217 errors, and its EVM, M2M4 and theory cross-checks agree |
+| PASS | [2.8 GHz 7 dB] the error rate is not below the BPSK bound (its interval's upper limit, 1.76e-03, reaches 7.73e-04) |
+| PASS | [2.8 GHz 7 dB] the receiver is within 1 dB of the BPSK bound: 0.55 dB, at most 0.71 dB at 99% confidence |
 | PASS | [2.8 GHz 7 dB] no burst slipped: each ends aligned as it started (a link works only with no slip and its end in sync, the owner's rule) |
-| PASS | [2.8 GHz 7 dB] every one of 9 bursts is handed over inside the carrier loop's reliable pull-in, 30 Hz, and none fails to settle |
+| PASS | [2.8 GHz 7 dB] every one of 10 bursts is handed over inside the carrier loop's reliable pull-in, 30 Hz, and none fails to settle |
 | PASS | [the committed sweep, 8 points] the receiver is within 1 dB of the BPSK bound at every point: at most 0.85 dB, at 2.8 GHz and 4 dB |
 
 

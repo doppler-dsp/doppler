@@ -334,7 +334,7 @@ void dp_mpsk_rx_loops_init (
 * `bn_carrier` Carrier loop noise bandwidth, per symbol. 
 * `zeta` Damping factor for both loops. 
 * `bn_timing` Timing loop noise bandwidth, per symbol. 
-* `ted` RATESYNC\_TED\_GARDNER or RATESYNC\_TED\_DTTL. 
+* `ted` A RATESYNC\_TED\_\* detector. 
 * `lock_thresh` Declare threshold for the carrier lock indicator, on the lock EMA; the drop threshold sits at MPSK\_RX\_LOCK\_DOWN x it, and both directions are verify-counted. The EMA's H0 sd is CARRIER\_NDA\_LOCK\_NORM\_SD (0.1132) for every M, so this divided by that is the threshold in noise sigmas and its per-look Pfa is Q(that) — 0.5 is 4.42 sigma, Pfa 5e-6. See [**carrier\_nda\_core.h**](carrier__nda__core_8h.md). 
 * `differential` bits(): differential (rotation-invariant) demap. 
 * `bn_agc_ratio` Scales the front end's AGC off the SLOWEST of the two loop bandwidths; must be in (0, 1). See [**mpsk\_rx\_agc\_bn()**](mpsk__rx__loops_8h.md#function-mpsk_rx_agc_bn). 
@@ -729,7 +729,7 @@ behave identically regardless of front end" is a property of one function rather
 * `ys` The terminal-stage outputs the front end just produced. 
 * `n` How many. 
 * `y_out` Receives the recovered symbol when the return is 1. 
-* `ted` RATESYNC\_TED\_GARDNER or RATESYNC\_TED\_DTTL — pass a literal for a specialised (branch-free) instantiation. 
+* `ted` A RATESYNC\_TED\_\* detector — pass a literal for a specialised (branch-free) instantiation. 
 * `pos` NULL, or each output's place, parallel to `ys` (the strobe-time probe's, doppler#3177). Pass NULL as a literal and the bookkeeping folds away. 
 * `pos_out` With `pos:` receives the emitted symbol's `pos[oi]`. 
 
@@ -847,7 +847,7 @@ The receiver's whole per-output body, shared verbatim by the complex- and real-i
 * `l` Loops. Must be non-NULL. 
 * `y` One matched-filtered output from the front end. 
 * `sym` Receives the recovered symbol when the return is 1. 
-* `ted` RATESYNC\_TED\_GARDNER or RATESYNC\_TED\_DTTL — pass a literal for a specialised (branch-free) instantiation. 
+* `ted` A RATESYNC\_TED\_\* detector — pass a literal for a specialised (branch-free) instantiation. 
 
 
 

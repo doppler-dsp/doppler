@@ -1,0 +1,631 @@
+/**
+ * @file mpsk_receiver_dttl.c
+ * @brief Validation: BPSK symbol timing with the DTTL on both rails and on
+ *        the in-phase rail alone, from every starting carrier phase.
+ *
+ * MpskReceiver builds the in-phase DTTL for BPSK (RATESYNC_TED_DTTL_INPHASE,
+ * doppler#3598): once the carrier is removed the other rail holds only
+ * noise. Before that the signal can sit on the other rail, where the
+ * in-phase detector reads none of it, and the carrier loop needs strobes
+ * that hold the symbol. This says whether the two wait for each other: it
+ * starts the carrier at 0, 45, 80 and 90 degrees and the strobe anywhere in
+ * the symbol, and times how long the strobe takes to settle and how often it
+ * leaves the symbol after.
+ *
+ *   - **Stimulus.** Random +-1 symbols, rectangles SPS samples long with a
+ *     fractional start, each edge sample holding the two symbols in
+ *     proportion, turned to the starting phase, in complex white noise at
+ *     Es/N0. No carrier offset: the pre-despread loop ahead of this one in
+ *     the async receiver leaves a phase and no steady rate.
+ *   - **Receiver.** dp__mpsk_receiver_create_ted() as AsyncDsssReceiver
+ *     builds it: sps 8, the carrier and timing bandwidths its header names.
+ *     The `both` rows set the timing loop's detector to the DTTL on both
+ *     rails after the create, which is the receiver before #3598.
+ *   - **Strobe error.** dp__mpsk_receiver_steps_at() gives each symbol's
+ *     strobe on the input clock; less the truth, in symbols, it is the
+ *     timing error, any whole symbol being on time.
+ *   - **Settled.** The first symbol from which HOLD in a row sit within
+ *     CENTERED of a whole symbol.
+ *   - **Slip.** After that, the error passing three quarters of a symbol
+ *     from where it was holding, which moves the hold.
+ *
+ * The two detectors take the same trials, sample for sample.
+ *
+ * `--check` holds, at 4 dB and from each phase, that every trial settles
+ * inside the NSYM symbols it has and never slips after. Settling alone is
+ * not enough: a loop fed noise alone wanders and passes HOLD symbols near a
+ * whole one by chance, and then leaves. How much later the in-phase detector
+ * settles is printed and not held. The failing case is the in-phase detector
+ * with the carrier loop opened at 90 degrees, which has nothing to hold on
+ * to: most trials there never settle or slip.
+ *
+ * ## Frames (`--frames N`)
+ *
+ * The 415.1-B-1 frame in place of random data: DP_CCSDS_415_CODE_ONLY_SYM
+ * symbols with no transitions, then data, DP_CCSDS_415_FRAME_SYM in all. N
+ * frames a row, in runs of RUN_FRAMES from a random phase and strobe; every
+ * row takes the same runs, sample for sample. Each row is one timing loop:
+ *
+ *   both       the DTTL on both rails, bn ASYNC_DSSS_RX_DEMOD_BN_TIMING
+ *   inphase    the DTTL on the in-phase rail, the same bn: what
+ *              MpskReceiver builds for BPSK
+ *
+ * A slip while the loops pull in is the loop getting to the signal; one
+ * after is a loss of the symbol count. The line between them is the
+ * receiver's own, not read from where slips stop: `settle_sym`,
+ * dp_mpsk_receiver_get_settle_time(), the timing loop's
+ * dp_ratesync_loop_settle_time() plus the carrier loop's, which the
+ * in-phase detector waits for. A slip counts at the symbol it completes, a
+ * strobe three quarters of a symbol from where it was holding. It holds
+ * from the first of HOLD symbols in a row within CENTERED of a whole one,
+ * or from both locks, whichever is first.
+ *
+ *   slips          every slip of the row's starts
+ *   slips_half     those after half of settle_sym
+ *   slips_after    those after settle_sym: tracking's
+ *   slips_twice    those after twice settle_sym
+ *   after_window, after_data   slips_after by where in the frame the strobe
+ *                  last left its hold: the code-only window or the data
+ *   after_p50, after_p90, after_last   symbols from settle_sym to them
+ *   starts_slipped starts with a slip in slips_after
+ *   starts_slipped_only  of them, those the other row's loop, on the same
+ *                  samples, ran without one
+ *   lock_p50, lock_p90, lock_never   the symbol at which the carrier and
+ *                  the timing lock flags have both come up
+ *   slips_locked   slips after that symbol, the ones a caller sees
+ *   starts_locked  starts with one of those
+ *   starts_locked_only  of them, those the other row's loop ran without one
+ *   late           starts not holding by settle_sym
+ *   tracked_sym    symbols after settle_sym, over every start
+ *
+ * `drift` is the rms change of the strobe error across a window, `jitter`
+ * its rms over the last half of the frame's data, both over the whole
+ * frames after settle_sym with no slip in them.
+ *
+ * Usage:  mpsk_receiver_dttl [--check] [--emit] [--trials N] [--esn0 DB]
+ *                            [--frames N] [--seed0 S]
+ *         (`--emit`: the rows as a CSV block, `# dttl`, or `# frames` and
+ *          a row for every slip, `# slip`;
+ *          `--seed0`: the first run's seed, so machines split the frames)
+ */
+#include "doppler/async_dsss_receiver/async_dsss_receiver_core.h"
+#include "doppler/ccsds/ccsds_415.h"
+#include "doppler/dp_complex.h"
+#include "doppler/mpsk_receiver/mpsk_receiver_core.h"
+#include "doppler/mpsk_receiver/mpsk_receiver_private.h"
+#include "dp_rng_test.h"
+#include "dp_stats_test.h"
+#include "dp_test.h"
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define SPS 8
+#define NSYM 6000 /* two seconds at 3,000 symbols a second */
+#define HOLD 200
+#define CENTERED 0.2
+
+static const double phases[] = { 0.0, 45.0, 80.0, 90.0 };
+#define N_PH (sizeof phases / sizeof phases[0])
+
+typedef struct
+{
+  int settled; /* symbols, -1 never */
+  int slips;
+} trial_t;
+
+static float _Complex g_x[SPS * NSYM], g_y[NSYM + 8];
+static double g_at[NSYM + 8];
+
+/* A run draws millions of words, more runs than a 32-bit generator's period
+   has room for: every draw here is the 64-bit one's. */
+static uint64_t
+run_state (uint32_t seed)
+{
+  return (uint64_t)seed * 0x9e3779b97f4a7c15u;
+}
+
+/* Complex noise, E|z|^2 = 1. */
+static float _Complex noise (uint64_t *st)
+{
+  const double re = dp_gauss64 (st);
+  const double im = dp_gauss64 (st);
+  return (float)(re * M_SQRT1_2) + (float)(im * M_SQRT1_2) * I;
+}
+
+static double
+render (uint32_t seed, double phase_deg, double esn0_db)
+{
+  uint64_t     st           = run_state (seed);
+  const double tau          = dp_uni64 (&st); /* the first edge, symbols */
+  const float  sg           = (float)sqrt (SPS / pow (10.0, esn0_db / 10.0));
+  const float _Complex turn = cexpf (I * (float)(phase_deg * M_PI / 180.0));
+  float  now = 1.0f, next = -1.0f;
+  double edge = tau * SPS;
+  for (int i = 0; i < SPS * NSYM; i++)
+    {
+      float v = now;
+      if (edge < i + 1.0)
+        {
+          const float w = (float)(edge - i);
+          v             = w * now + (1.0f - w) * next;
+          now           = next;
+          next          = dp_uni64 (&st) < 0.5 ? -1.0f : 1.0f;
+          edge += SPS;
+        }
+      g_x[i] = v * turn + sg * noise (&st);
+    }
+  return tau;
+}
+
+static trial_t
+run (double tau, int ted, double bn_carrier)
+{
+  dp_mpsk_receiver_state_t *rx = dp__mpsk_receiver_create_ted (
+      2, SPS, 0, MPSK_RX_PULSE_IANDD, ASYNC_DSSS_RX_DEMOD_RRC_BETA,
+      ASYNC_DSSS_RX_DEMOD_RRC_SPAN, bn_carrier, ASYNC_DSSS_RX_DEMOD_ZETA,
+      ASYNC_DSSS_RX_DEMOD_BN_TIMING, ASYNC_DSSS_RX_DEMOD_LOCK_THRESH, 0.0, 0,
+      MPSK_RX_NUM_PHASES, 1, MPSK_RX_AGC_BW_RATIO, RATESYNC_TED_DTTL);
+  if (!rx)
+    abort ();
+  rx->l.timing.ted = ted;
+  const size_t n
+      = dp__mpsk_receiver_steps_at (rx, g_x, SPS * NSYM, g_y, g_at, NSYM + 8);
+  dp_mpsk_receiver_destroy (rx);
+  trial_t t    = { -1, 0 };
+  int     run0 = 0;
+  double  hold = 0.0;
+  for (size_t k = 0; k < n; k++)
+    {
+      /* A symbol's strobe is on time at its center. */
+      const double e = (g_at[k] + 0.5) / SPS - tau - 0.5 - (double)k;
+      if (t.settled < 0)
+        {
+          run0 = fabs (e - round (e)) < CENTERED ? run0 + 1 : 0;
+          if (run0 == HOLD)
+            {
+              t.settled = (int)k + 1 - HOLD;
+              hold      = round (e);
+            }
+        }
+      else if (fabs (e - hold) > 0.75)
+        {
+          t.slips++;
+          hold = round (e);
+        }
+    }
+  return t;
+}
+
+#define RUN_FRAMES 30
+#define RUN_SYMS ((long)RUN_FRAMES * DP_CCSDS_415_FRAME_SYM)
+/* What the symbol clock can be off by at the point: 1 ppm of its own and
+   the search's 1,500 Hz at 2.2 GHz (async-dsss-receiver.md section 1). */
+#define RATE_MAX (1e-6 + DP_CCSDS_415_SPAN_HZ / DP_CCSDS_415_FC_LO)
+
+typedef struct
+{
+  const char *name;
+  int         ted;
+} loop_t;
+static const loop_t loops[] = {
+  { "both", RATESYNC_TED_DTTL },
+  { "inphase", RATESYNC_TED_DTTL_INPHASE },
+};
+#define N_LOOPS (sizeof loops / sizeof loops[0])
+_Static_assert (N_LOOPS == 2, "the _only columns pair two loops");
+
+typedef struct
+{
+  double settle_sym;
+  long   slips, half, after, twice, after_win, starts, locked;
+  long   late, never, lock_never, tracked;
+  double drift2, jit2;
+  long   n_drift, n_jit;
+  int   *settle, *lock; /* a start each; RUN_SYMS never */
+  char  *hit;           /* a start each: a slip after both locks */
+  char  *hit_after;     /* a start each: a slip after settle_sym */
+  int   *lag;           /* slips_after's, symbols after settle_sym */
+  size_t n_lag, cap_lag;
+} tally_t;
+
+/* --emit: one row a slip, after the frames block. */
+static FILE *g_slips = NULL;
+
+/* One run's samples: frames from a random phase, a random first edge, the
+   symbol clock RATE_MAX fast on odd seeds and slow on even. `*first` is the
+   frame phase of symbol 0. */
+static double
+render_frames (float _Complex *x, uint32_t seed, double esn0_db, long *first)
+{
+  uint64_t     st           = run_state (seed);
+  const double tau          = dp_uni64 (&st);
+  const double ph           = 2.0 * M_PI * dp_uni64 (&st);
+  const double len          = SPS / (1.0 + (seed & 1u ? RATE_MAX : -RATE_MAX));
+  const float  sg           = (float)sqrt (SPS / pow (10.0, esn0_db / 10.0));
+  *first                    = (long)(dp_uni64 (&st) * DP_CCSDS_415_FRAME_SYM);
+  const float _Complex turn = cexpf (I * (float)ph);
+  long   k                  = -1; /* the symbol now; `edge` ends it */
+  float  now = 1.0f, next = 1.0f;
+  double edge = tau * SPS;
+  for (long i = 0; i < (long)SPS * RUN_SYMS; i++)
+    {
+      float v = now;
+      if (edge < (double)i + 1.0)
+        {
+          const float w = (float)(edge - (double)i);
+          v             = w * now + (1.0f - w) * next;
+          now           = next;
+          k++;
+          next = (k + 1 + *first) % DP_CCSDS_415_FRAME_SYM
+                         < DP_CCSDS_415_CODE_ONLY_SYM
+                     ? 1.0f
+                 : dp_uni64 (&st) < 0.5 ? -1.0f
+                                        : 1.0f;
+          edge = tau * SPS + (double)(k + 1) * len;
+        }
+      x[i] = v * turn + sg * noise (&st);
+    }
+  return tau;
+}
+
+static void
+run_frames (const float _Complex *x, double tau, uint32_t seed, long first,
+            const loop_t *lp, tally_t *t, long run)
+{
+  dp_mpsk_receiver_state_t *rx = dp__mpsk_receiver_create_ted (
+      2, SPS, 0, MPSK_RX_PULSE_IANDD, ASYNC_DSSS_RX_DEMOD_RRC_BETA,
+      ASYNC_DSSS_RX_DEMOD_RRC_SPAN, ASYNC_DSSS_RX_DEMOD_BN_CARRIER,
+      ASYNC_DSSS_RX_DEMOD_ZETA, ASYNC_DSSS_RX_DEMOD_BN_TIMING,
+      ASYNC_DSSS_RX_DEMOD_LOCK_THRESH, 0.0, 0, MPSK_RX_NUM_PHASES, 1,
+      MPSK_RX_AGC_BW_RATIO, RATESYNC_TED_DTTL);
+  if (!rx)
+    abort ();
+  rx->l.timing.ted    = lp->ted;
+  const double settle = dp_mpsk_receiver_get_settle_time (rx);
+  const double len    = 1.0 / (1.0 + (seed & 1u ? RATE_MAX : -RATE_MAX));
+  long         k = 0, settled = -1, locked = -1, open = -1, left = 0;
+  long         n_after = 0;
+  int          run0 = 0, held = 0;
+  double       hold = 0.0;
+  /* The frame now open, added to the row when the next one opens: a whole
+     one, opened after settle_sym, with no slip. */
+  struct
+  {
+    int    use;
+    double e_win, drift, jit;
+    long   n_jit;
+  } fr          = { 0, NAN, NAN, 0.0, 0 };
+  t->settle_sym = settle;
+  for (long i = 0; i < RUN_SYMS; i++)
+    {
+      float _Complex y[4];
+      double       at[4];
+      const size_t n
+          = dp__mpsk_receiver_steps_at (rx, x + i * SPS, SPS, y, at, 4);
+      for (size_t j = 0; j < n; j++, k++)
+        {
+          /* The strobe in transmitted symbols: a center is s + 1/2. Sample
+             i is the waveform over [i, i + 1), so its time is i + 1/2. */
+          const double s
+              = (((double)(i * SPS) + at[j] + 0.5) / SPS - tau) / len;
+          const double e = s - 0.5 - (double)k;
+          const long   f = ((long)floor (s) + first + DP_CCSDS_415_FRAME_SYM)
+                           % DP_CCSDS_415_FRAME_SYM;
+          if (settled < 0)
+            {
+              run0 = fabs (e - round (e)) < CENTERED ? run0 + 1 : 0;
+              if (run0 == HOLD)
+                {
+                  settled = k + 1 - HOLD;
+                  if (!held)
+                    hold = round (e);
+                  held = 1;
+                }
+            }
+          if (locked < 0 && dp_mpsk_receiver_get_locked (rx)
+              && dp_mpsk_receiver_get_sync_locked (rx))
+            {
+              locked = k;
+              if (!held)
+                hold = round (e);
+              held = 1;
+            }
+          if (!held)
+            continue;
+          /* A frame opens at the first strobe in it, by its count in the
+             transmitted stream: a strobe repeated or skipped there opens it
+             once. */
+          const long nf = ((long)floor (s) + first) / DP_CCSDS_415_FRAME_SYM;
+          if (open < 0)
+            open = nf;
+          if (nf > open)
+            {
+              if (fr.use)
+                {
+                  t->jit2 += fr.jit;
+                  t->n_jit += fr.n_jit;
+                  if (!isnan (fr.drift))
+                    {
+                      t->drift2 += fr.drift * fr.drift;
+                      t->n_drift++;
+                    }
+                }
+              fr.use   = (double)k > settle;
+              fr.e_win = e;
+              fr.drift = NAN;
+              fr.jit   = 0.0;
+              fr.n_jit = 0;
+              open     = nf;
+            }
+          if (fabs (e - hold) < CENTERED)
+            left = f;
+          else if (fabs (e - hold) > 0.75)
+            {
+              const double lag = (double)k - settle;
+              t->slips++;
+              t->half += (double)k > 0.5 * settle;
+              t->twice += (double)k > 2.0 * settle;
+              if (locked >= 0 && k > locked)
+                {
+                  t->locked++;
+                  t->hit[run] = 1;
+                }
+              if (lag > 0.0)
+                {
+                  t->after++;
+                  n_after++;
+                  t->after_win += left < DP_CCSDS_415_CODE_ONLY_SYM;
+                  if (t->n_lag == t->cap_lag)
+                    {
+                      t->cap_lag = t->cap_lag ? 2 * t->cap_lag : 256;
+                      t->lag = realloc (t->lag, t->cap_lag * sizeof *t->lag);
+                      if (!t->lag)
+                        abort ();
+                    }
+                  t->lag[t->n_lag++] = (int)lag;
+                }
+              if (g_slips)
+                fprintf (g_slips, "%s,%u,%ld,%ld,%ld,%ld,%.6f\n", lp->name,
+                         seed, k, settled, locked, left,
+                         rx->l.timing.lf.integ);
+              hold   = round (e);
+              fr.use = 0;
+            }
+          if (isnan (fr.drift) && f >= DP_CCSDS_415_CODE_ONLY_SYM)
+            fr.drift = e - fr.e_win;
+          if (f >= (DP_CCSDS_415_FRAME_SYM + DP_CCSDS_415_CODE_ONLY_SYM) / 2)
+            {
+              fr.jit += (e - hold) * (e - hold);
+              fr.n_jit++;
+            }
+        }
+    }
+  t->settle[run] = settled < 0 ? RUN_SYMS : (int)settled;
+  t->lock[run]   = locked < 0 ? RUN_SYMS : (int)locked;
+  t->never += settled < 0;
+  t->lock_never += locked < 0;
+  t->late += settled < 0 || (double)settled > settle;
+  t->starts += n_after > 0;
+  t->hit_after[run] = n_after > 0;
+  t->tracked += (double)k > settle ? k - (long)settle : 0;
+  dp_mpsk_receiver_destroy (rx);
+}
+
+static int
+by_int (const void *a, const void *b)
+{
+  return *(const int *)a - *(const int *)b;
+}
+
+/* The q quantile of n sorted ints; -1 of none. */
+static int
+quant (const int *v, size_t n, double q)
+{
+  return n ? v[(size_t)(q * (double)(n - 1) + 0.5)] : -1;
+}
+
+static int
+frames_mode (long frames, uint32_t seed0, double es, int emit)
+{
+  const long      runs = (frames + RUN_FRAMES - 1) / RUN_FRAMES;
+  float _Complex *x    = dp_xmalloc ((size_t)SPS * RUN_SYMS * sizeof *x);
+  tally_t         t[N_LOOPS];
+  if (emit)
+    {
+      g_slips = tmpfile ();
+      if (!g_slips)
+        abort ();
+    }
+  memset (t, 0, sizeof t);
+  for (size_t l = 0; l < N_LOOPS; l++)
+    {
+      t[l].settle = dp_xmalloc ((size_t)runs * sizeof *t[l].settle);
+      t[l].lock   = dp_xmalloc ((size_t)runs * sizeof *t[l].lock);
+      t[l].hit    = dp_xmalloc ((size_t)runs);
+      memset (t[l].hit, 0, (size_t)runs);
+      t[l].hit_after = dp_xmalloc ((size_t)runs);
+    }
+  for (long r = 0; r < runs; r++)
+    {
+      long         first = 0;
+      const double tau   = render_frames (x, seed0 + (uint32_t)r, es, &first);
+      for (size_t l = 0; l < N_LOOPS; l++)
+        run_frames (x, tau, seed0 + (uint32_t)r, first, &loops[l], &t[l], r);
+    }
+  if (emit)
+    printf ("# frames\nesn0_db,loop,seed0,starts,settle_sym,tracked_sym,"
+            "slips,slips_half,slips_after,slips_twice,after_window,"
+            "after_data,after_p50,after_p90,after_last,starts_slipped,"
+            "starts_slipped_only,"
+            "slips_locked,starts_locked,starts_locked_only,lock_p50,"
+            "lock_p90,lock_never,late,never,settle_p50,settle_p90,"
+            "settle_max,drift_rms,jitter_rms\n");
+  long hits[N_LOOPS] = { 0 }, only[N_LOOPS] = { 0 },
+       after_only[N_LOOPS] = { 0 };
+  for (size_t l = 0; l < N_LOOPS; l++)
+    for (long r = 0; r < runs; r++)
+      {
+        hits[l] += t[l].hit[r];
+        only[l] += t[l].hit[r] && !t[1 - l].hit[r];
+        after_only[l] += t[l].hit_after[r] && !t[1 - l].hit_after[r];
+      }
+  for (size_t l = 0; l < N_LOOPS; l++)
+    {
+      tally_t *c = &t[l];
+      qsort (c->settle, (size_t)runs, sizeof (int), by_int);
+      qsort (c->lock, (size_t)runs, sizeof (int), by_int);
+      if (c->n_lag)
+        qsort (c->lag, c->n_lag, sizeof (int), by_int);
+      const size_t n = (size_t)runs;
+      const double d = sqrt (c->drift2 / (double)c->n_drift),
+                   j = sqrt (c->jit2 / (double)c->n_jit);
+      printf (
+          emit ? "%g,%s,%u,%ld,%.0f,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%d,%d,%d,"
+                 "%ld,%ld,%ld,%ld,%ld,%d,%d,%ld,%ld,%ld,%d,%d,%d,%.4f,%.4f\n"
+               : "  %g dB, %-7s: seeds from %u, %ld starts, settle time "
+                 "%.0f, %ld symbols after it; slips %ld, after half of it "
+                 "%ld, after it %ld, after twice %ld; after it: window "
+                 "%ld, data %ld, 50%% %d, 90%% %d, last %d symbols on, in "
+                 "%ld starts, %ld of them this loop's alone; "
+                 "after both locks %ld, in %ld starts, %ld of "
+                 "them this loop's alone (locks 50%% %d, 90%% "
+                 "%d, never %ld); not holding by the settle time %ld, "
+                 "never %ld; holds 50%% %d, 90%% %d, most %d; drift %.4f, "
+                 "jitter %.4f symbol rms\n",
+          es, loops[l].name, seed0, runs, c->settle_sym, c->tracked, c->slips,
+          c->half, c->after, c->twice, c->after_win, c->after - c->after_win,
+          quant (c->lag, c->n_lag, 0.5), quant (c->lag, c->n_lag, 0.9),
+          quant (c->lag, c->n_lag, 1.0), c->starts, after_only[l], c->locked,
+          hits[l], only[l], quant (c->lock, n, 0.5), quant (c->lock, n, 0.9),
+          c->lock_never, c->late, c->never, quant (c->settle, n, 0.5),
+          quant (c->settle, n, 0.9), quant (c->settle, n, 1.0), d, j);
+      free (c->settle);
+      free (c->lock);
+      free (c->hit);
+      free (c->hit_after);
+      free (c->lag);
+    }
+  free (x);
+  if (emit)
+    {
+      printf ("# slip\nloop,seed,symbol,settled,locked,left_at_phase,"
+              "integ\n");
+      rewind (g_slips);
+      for (int c; (c = fgetc (g_slips)) != EOF;)
+        putchar (c);
+      fclose (g_slips);
+      DP_TEST_EMIT_END ("mpsk_receiver_dttl --frames");
+    }
+  return 0;
+}
+
+int
+main (int argc, char **argv)
+{
+  int      check = 0, emit = 0, trials = 2000;
+  long     frames = 0;
+  uint32_t seed0  = 1;
+  double   es     = 4.0;
+  for (int i = 1; i < argc; i++)
+    {
+      if (strcmp (argv[i], "--check") == 0)
+        check = 1;
+      else if (strcmp (argv[i], "--emit") == 0)
+        emit = 1;
+      else if (strcmp (argv[i], "--trials") == 0 && i + 1 < argc)
+        trials = atoi (argv[++i]);
+      else if (strcmp (argv[i], "--frames") == 0 && i + 1 < argc)
+        frames = atol (argv[++i]);
+      else if (strcmp (argv[i], "--seed0") == 0 && i + 1 < argc)
+        seed0 = (uint32_t)strtoul (argv[++i], NULL, 10);
+      else if (strcmp (argv[i], "--esn0") == 0 && i + 1 < argc)
+        es = strtod (argv[++i], NULL);
+      else
+        {
+          fprintf (stderr, "refused: %s\n", argv[i]);
+          return 2;
+        }
+    }
+  if (check)
+    trials = 200;
+  DP_REQUIRE (trials > 0);
+  DP_REQUIRE (!(check && frames));
+  if (frames > 0)
+    return frames_mode (frames, seed0, es, emit);
+  DP_SAY_TO (emit ? stderr : stdout);
+  static const int teds[2] = { RATESYNC_TED_DTTL, RATESYNC_TED_DTTL_INPHASE };
+  static const char *name[2] = { "both", "inphase" };
+  int               *s[2];
+  for (int d = 0; d < 2; d++)
+    s[d] = dp_xmalloc ((size_t)trials * sizeof *s[d]);
+  if (emit)
+    printf ("# dttl\nesn0_db,phase_deg,detector,trials,unsettled,p50_sym,"
+            "p90_sym,p99_sym,max_sym,slips,slip_trials,slips_lo_per_s,"
+            "slips_hi_per_s,tracked_s\n");
+  for (size_t p = 0; p < N_PH; p++)
+    {
+      int    never[2] = { 0, 0 }, slips[2] = { 0, 0 }, slipped[2] = { 0, 0 };
+      double syms[2] = { 0.0, 0.0 };
+      for (int i = 0; i < trials; i++)
+        {
+          const double tau = render ((uint32_t)(i + 1) + 100000u * (uint32_t)p,
+                                     phases[p], es);
+          for (int d = 0; d < 2; d++)
+            {
+              const trial_t t
+                  = run (tau, teds[d], ASYNC_DSSS_RX_DEMOD_BN_CARRIER);
+              never[d] += t.settled < 0;
+              s[d][i] = t.settled < 0 ? NSYM : t.settled;
+              slips[d] += t.slips;
+              slipped[d] += t.slips > 0;
+              syms[d] += t.settled < 0 ? 0 : NSYM - t.settled;
+            }
+        }
+      for (int d = 0; d < 2; d++)
+        {
+          qsort (s[d], (size_t)trials, sizeof *s[d], by_int);
+          double lo, hi;
+          dp_wilson (slipped[d], trials, &lo, &hi);
+          const double sec = syms[d] / 3000.0;
+          const int    p50 = s[d][trials / 2], p90 = s[d][trials * 9 / 10],
+                       p99 = s[d][trials * 99 / 100], mx = s[d][trials - 1];
+          if (emit)
+            printf ("%g,%g,%s,%d,%d,%d,%d,%d,%d,%d,%d,%.5f,%.5f,%.1f\n", es,
+                    phases[p], name[d], trials, never[d], p50, p90, p99, mx,
+                    slips[d], slipped[d], lo * trials / sec, hi * trials / sec,
+                    sec);
+          else
+            printf ("  %g dB, phase %2.0f, %-7s: settled 50%% %d, 90%% %d, "
+                    "99%% %d, most %d symbols; unsettled %d of %d; slips %d "
+                    "in %d trials, %.0f s\n",
+                    es, phases[p], name[d], p50, p90, p99, mx, never[d],
+                    trials, slips[d], slipped[d], sec);
+        }
+      if (check)
+        DP_CHECK_MSG (never[1] == 0 && slips[1] == 0,
+                      "the in-phase DTTL settles every trial, and stays");
+    }
+  if (check)
+    {
+      int lost = 0;
+      for (int i = 0; i < 50; i++)
+        {
+          const trial_t t = run (render ((uint32_t)(i + 1), 90.0, es),
+                                 RATESYNC_TED_DTTL_INPHASE, 0.0);
+          lost += t.settled < 0 || t.slips > 0;
+        }
+      printf ("  carrier loop opened at 90: %d of 50 never settle or slip\n",
+              lost);
+      DP_CHECK_MSG (lost > 25, "control: with the carrier held a quarter turn "
+                               "off, most trials never settle or slip");
+    }
+  for (int d = 0; d < 2; d++)
+    free (s[d]);
+  if (emit)
+    DP_TEST_EMIT_END ("mpsk_receiver_dttl");
+  if (!check)
+    return 0;
+  DP_TEST_END ("mpsk_receiver_dttl");
+}

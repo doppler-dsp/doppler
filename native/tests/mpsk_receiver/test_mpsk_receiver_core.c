@@ -266,6 +266,9 @@ RXR (int m, double sps, size_t m_out, int pulse, double bn_carrier,
  *   the same detector is accepted. A blob from before the bump is refused by
  *   its envelope's version, not read.
  *
+ * - DTTL at m = 2 is the in-phase one, at m = 4 the one on both rails, and
+ *   a blob saved under the other is refused.
+ *
  * Sabotage: drop the m = 8 check -> the first block red; refuse m = 4 too ->
  * the second block red; stop checking the packed detector -> the third
  * block red. */
@@ -300,6 +303,12 @@ _test_ted_choice (const float _Complex *tx, int *idx)
   dp_mpsk_receiver_state_t *d  = TED_RX (2, RATESYNC_TED_DTTL);
   dp_mpsk_receiver_state_t *d2 = TED_RX (2, RATESYNC_TED_DTTL);
   DP_REQUIRE (g != NULL && d != NULL && d2 != NULL);
+  /* BPSK gets the DTTL on its own rail, QPSK the one on both (#3598). */
+  dp_mpsk_receiver_state_t *q4 = TED_RX (4, RATESYNC_TED_DTTL);
+  DP_REQUIRE (q4 != NULL);
+  DP_CHECK (d->l.timing.ted == RATESYNC_TED_DTTL_INPHASE);
+  DP_CHECK (q4->l.timing.ted == RATESYNC_TED_DTTL);
+  dp_mpsk_receiver_destroy (q4);
   const size_t nb = dp_mpsk_receiver_state_bytes (g);
   DP_CHECK (nb == dp_mpsk_receiver_state_bytes (d));
   uint8_t *bg = malloc (nb), *bd = malloc (nb);
@@ -309,6 +318,11 @@ _test_ted_choice (const float _Complex *tx, int *idx)
   DP_CHECK (dp_mpsk_receiver_set_state (d, bg) == DP_ERR_INVALID);
   DP_CHECK (dp_mpsk_receiver_set_state (g, bd) == DP_ERR_INVALID);
   DP_CHECK (dp_mpsk_receiver_set_state (d2, bd) == DP_OK);
+  /* The detector a BPSK receiver had before #3598: refused, not resumed. */
+  d2->l.timing.ted = RATESYNC_TED_DTTL;
+  dp_mpsk_receiver_get_state (d2, bg);
+  DP_CHECK (dp_mpsk_receiver_set_state (d, bg) == DP_ERR_INVALID);
+  dp_mpsk_receiver_get_state (g, bg);
   dp_state_hdr_t h;
   memcpy (&h, bg, sizeof h);
   DP_CHECK (h.version == MPSK_RECEIVER_STATE_VERSION);

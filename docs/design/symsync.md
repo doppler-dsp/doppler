@@ -20,7 +20,7 @@ the loop from it.
 | `SymbolSync`                      | the caller's              | Gardner or DTTL                                                                     | the caller's `sps` | the caller's  |
 | `RateSync`                        | RRC or integrate-and-dump | Gardner or DTTL; the derivative-bank detector is the decided default, not built yet | `m`                | the caller's  |
 | `MpskReceiver`                    | RRC or integrate-and-dump | Gardner                                                                             | 8                  | the caller's  |
-| `AsyncDsssReceiver`'s demodulator | integrate-and-dump        | Gardner                                                                             | 8                  | 0.005         |
+| `AsyncDsssReceiver`'s demodulator | integrate-and-dump        | DTTL on the in-phase rail                                                           | 8                  | 0.005         |
 | `DsssReceiver`'s demodulator      | integrate-and-dump        | Gardner                                                                             | 8                  | 0.005         |
 
 `RateSync`'s row is in two tenses on purpose. Its header has Gardner and

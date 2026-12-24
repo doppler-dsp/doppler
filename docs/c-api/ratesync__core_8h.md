@@ -128,6 +128,7 @@ _RateSync — symbol-timing recovery on a matched-filter rate cascade._ [More...
 |  size\_t | [**dp\_ratesync\_steps**](#function-dp_ratesync_steps) ([**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* state, const float \_Complex \* x, size\_t x\_len, float \_Complex \* out, size\_t max\_out) <br>_Recover symbols from a block of oversampled cf32 baseband._  |
 |  size\_t | [**dp\_ratesync\_steps\_max\_out**](#function-dp_ratesync_steps_max_out) ([**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* state) <br>_Output-buffer hint for the generated binding; 0 means "the input
 length is already a safe bound" — with_ `sps >= m >= 2` _a block can never yield more symbols than it has samples (mirrors symsync)._ |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) double | [**dttl\_inphase\_ted**](#function-dttl_inphase_ted) (float \_Complex mid, float \_Complex y, float \_Complex prev) <br>[_**dttl\_ted()**_](symsync__core_8h.md#function-dttl_ted) _on the in-phase rail alone, for BPSK whose carrier has been removed._ |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) int | [**ratesync\_loop\_take\_output**](#function-ratesync_loop_take_output) ([**ratesync\_loop\_t**](structratesync__loop__t.md) \* s, float \_Complex y, float \_Complex \* y\_out, int ted) <br>_Fold one terminal-stage output into the timing loop._  |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) int | [**ratesync\_step**](#function-ratesync_step) ([**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* s, float \_Complex x, float \_Complex \* y\_out) <br>_Per-input timing step (the inline composition API)._  |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) int | [**ratesync\_step\_ted**](#function-ratesync_step_ted) ([**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* s, float \_Complex x, float \_Complex \* y\_out, int ted) <br>_Per-input timing step with the TED selection as a parameter._  |
@@ -277,7 +278,8 @@ _Timing-error-detector selection for dp\_ratesync\_state\_t::ted._
 ```C++
 enum ratesync__core_8h_1a726ca809ffd3d67ab4b8476646f26635 {
     RATESYNC_TED_GARDNER = 0,
-    RATESYNC_TED_DTTL = 1
+    RATESYNC_TED_DTTL = 1,
+    RATESYNC_TED_DTTL_INPHASE = 2
 };
 ```
 
@@ -572,7 +574,7 @@ eye open", which even a badly mis-levelled loop eventually manages, so it declar
 * `num_phases` Matched-filter arms; power of two (1024 is a good default). Sets the fractional-timing resolution to `1/num_phases` of an output period. 
 * `bn` Loop noise bandwidth, normalised to the symbol rate, of the closed loop given a unit-slope detector (see LoopFilter). The detector is normalised by its own slope against the pulse, which makes the slope 1 at UNIT symbol amplitude only: Gardner's goes as the amplitude squared and DTTL's as the amplitude, so a quarter-amplitude stream runs a Gardner loop at 1/16 of `bn`. 
 * `zeta` Damping factor (1.0 = critical; 0.707 usual). 
-* `ted` RATESYNC\_TED\_GARDNER (blind) or RATESYNC\_TED\_DTTL (decision-directed; BPSK/QPSK only). 
+* `ted` RATESYNC\_TED\_GARDNER (blind), RATESYNC\_TED\_DTTL (decision-directed; BPSK/QPSK only) or RATESYNC\_TED\_DTTL\_INPHASE (BPSK whose carrier phase is already removed: half the DTTL's noise there, and blind to a signal on the imaginary rail). 
 
 
 
@@ -1253,7 +1255,7 @@ Sets the loop filter (update period = one symbol, so `bn` is normalised to the s
 * `m` Terminal outputs per symbol; even, 2..RATESYNC\_MAX\_M. 
 * `bn` Loop noise bandwidth, normalised to the symbol rate. 
 * `zeta` Damping factor. 
-* `ted` RATESYNC\_TED\_GARDNER or RATESYNC\_TED\_DTTL. 
+* `ted` A RATESYNC\_TED\_\* detector. 
 
 
 
@@ -2075,6 +2077,50 @@ size_t dp_ratesync_steps_max_out (
 
 
 
+### function dttl\_inphase\_ted 
+
+[_**dttl\_ted()**_](symsync__core_8h.md#function-dttl_ted) _on the in-phase rail alone, for BPSK whose carrier has been removed._
+```C++
+JM_FORCEINLINE double dttl_inphase_ted (
+    float _Complex mid,
+    float _Complex y,
+    float _Complex prev
+) 
+```
+
+
+
+Such a signal is all on the real rail. The imaginary rail holds noise, whose sign changes on half the symbols whatever the data does, so [**dttl\_ted()**](symsync__core_8h.md#function-dttl_ted) adds an error there that carries no timing: as much noise again as the real rail's, and nearly all there is in a stretch with no transitions. This leaves it out. The slope at lock is [**dttl\_ted()**](symsync__core_8h.md#function-dttl_ted)'s, [**dp\_symsync\_ted\_slope**](symsync__core_8h.md#function-dp_symsync_ted_slope) of the DTTL, since i.i.d. data on the real rail alone makes the same mean.
+
+
+It is blind to a signal on the imaginary rail: a carrier a quarter turn off gives it noise alone until the carrier loop turns it back.
+
+
+
+
+**Parameters:**
+
+
+* `mid` Mid-symbol (transition-gate) interpolant. 
+* `y` `on_time[k]`. 
+* `prev` `on_time[k-1]`. 
+
+
+
+**Returns:**
+
+Raw, un-normalized timing error, [**dttl\_ted()**](symsync__core_8h.md#function-dttl_ted)'s `A^1`. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
 ### function ratesync\_loop\_take\_output 
 
 _Fold one terminal-stage output into the timing loop._ 
@@ -2100,7 +2146,7 @@ The whole of the loop's per-output work, and the reason the loop is a struct of 
 * `s` Loop state. Must be non-NULL. 
 * `y` One terminal-stage output. 
 * `y_out` Receives the symbol when the return is 1. 
-* `ted` RATESYNC\_TED\_GARDNER or RATESYNC\_TED\_DTTL — pass a literal for a specialised (branch-free) instantiation. 
+* `ted` A RATESYNC\_TED\_\* detector — pass a literal for a specialised (branch-free) instantiation. 
 
 
 
@@ -2190,7 +2236,7 @@ Passing a literal `ted` lets the force-inlined body constant-fold the detector b
 * `s` State. Must be non-NULL. 
 * `x` One input sample. 
 * `y_out` Receives the symbol when the return is 1. 
-* `ted` RATESYNC\_TED\_GARDNER or RATESYNC\_TED\_DTTL — pass a literal for a specialised (branch-free) instantiation. 
+* `ted` A RATESYNC\_TED\_\* detector — pass a literal for a specialised (branch-free) instantiation. 
 
 
 

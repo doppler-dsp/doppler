@@ -71,7 +71,10 @@ size_t dp__mpsk_receiver_steps_at (dp_mpsk_receiver_state_t *state,
  *
  * DTTL decides each rail by its sign: the nearest decision for BPSK and
  * QPSK, so @p m = 2 and @p m = 4 are built with it, and not for 8PSK, so
- * DTTL at @p m = 8 is refused (returns NULL). The detector is packed in the
+ * DTTL at @p m = 8 is refused (returns NULL). At @p m = 2 the DTTL built is
+ * the in-phase one (RATESYNC_TED_DTTL_INPHASE): the carrier loop puts BPSK
+ * on the real rail, and the other rail's noise would only be added. The
+ * detector is packed in the
  * timing loop's state blob as a reject key: a blob from a receiver on the
  * other detector is refused by set_state().
  *

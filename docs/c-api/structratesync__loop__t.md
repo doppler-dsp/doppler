@@ -584,8 +584,7 @@ int ratesync_loop_t::ted;
 
 
 
-RATESYNC\_TED\_GARDNER / \_DTTL. 
- 
+RATESYNC\_TED\_GARDNER / \_DTTL / \_DTTL\_INPHASE. 
 
 
         

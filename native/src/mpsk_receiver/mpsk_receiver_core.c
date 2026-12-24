@@ -347,6 +347,10 @@ mpsk_rx_create_impl (int real, int m, double sps, size_t m_out, int pulse,
      at m = 8 (async-dsss-receiver-measurements.md D9 §1). */
   if (ted == RATESYNC_TED_DTTL && m == 8)
     return NULL;
+  /* BPSK at the carrier loop's lock is on the real rail alone, and the DTTL
+     on both would take half its noise from the other (doppler#3598). */
+  if (ted == RATESYNC_TED_DTTL && m == 2)
+    ted = RATESYNC_TED_DTTL_INPHASE;
   if (pulse != MPSK_RX_PULSE_IANDD && pulse != MPSK_RX_PULSE_RRC)
     return NULL;
 

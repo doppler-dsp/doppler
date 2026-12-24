@@ -69,6 +69,10 @@ or the harness changes::
 
 which is this file run with ``--pullin``: it re-runs the harness into
 ``data/pullin.csv`` and then renders the report as usual.
+
+§2.13's BPSK timing is the same shape: ``validate_mpsk_receiver_dttl``,
+committed as ``data/timing.csv`` and refreshed by
+``make validate-mpsk-receiver-timing`` (``--timing``).
 """
 
 from __future__ import annotations
@@ -77,6 +81,7 @@ import math
 import subprocess
 import sys
 import warnings
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -91,7 +96,14 @@ from doppler.ber import (
 from doppler.mpsk import mpsk_map
 from doppler.snr import snr_m2m4_db
 from doppler.tests._repo import build_dir, exe, repo_root
-from doppler.tests._validation_common import Report, clamp_evm_db, cli
+from doppler.tests._validation_common import (
+    Report,
+    clamp_evm_db,
+    cli,
+    parse_blocks,
+    run_stamp,
+    wilson,
+)
 from doppler.track import MpskReceiver
 from doppler.track.tests._mpsk_rx_harness import freq_offset_inside_bw
 
@@ -102,6 +114,15 @@ PULLIN = DATA / "pullin.csv"
 PULLIN_HARNESS = exe(
     build_dir(__file__) / "native/validation/validate_mpsk_receiver_ber"
 )
+
+#: §2.13's committed run, its machine and commit, and its harness.
+TIMING = DATA / "timing.csv"
+TIMING_PROVENANCE = DATA / "timing_provenance.txt"
+TIMING_HARNESS = exe(
+    build_dir(__file__) / "native/validation/validate_mpsk_receiver_dttl"
+)
+#: Frames a loop: 24,000 starts of 30.
+TIMING_FRAMES = 720_000
 
 #: Amplitude is 0.5, not 1.0, and the reason is the same one
 #: ``test_mpsk_receiver_core.c``'s header gives: a cascade that plans a CIC
@@ -1516,6 +1537,9 @@ def characterise(R, write):
     # 2.12 --------------------------------------------------------------
     d["m_out2"], d["m_out_ser"] = _m_out_acquisition_section(R)
 
+    # 2.13 --------------------------------------------------------------
+    d["timing"] = _timing_section(R)
+
     return d
 
 
@@ -1990,6 +2014,188 @@ def _m_out_acquisition_section(R):
         )
     R.md()
     return acq, ser_cells
+
+
+# ── §2.13: BPSK timing on the in-phase rail, from the committed C run ────
+
+#: What each of the harness's loops is, as the table names it.
+TIMING_LOOPS = {
+    "both": "DTTL on both rails",
+    "inphase": "in-phase (`AsyncDsssReceiver`)",
+}
+
+
+def _timing_section(R):
+    """§2.13: settling from every carrier phase, and slips over a gap."""
+    if not TIMING.exists():
+        raise SystemExit(
+            "mpsk_receiver: data/timing.csv is missing -- run "
+            "`make validate-mpsk-receiver-timing`"
+        )
+    b = parse_blocks(TIMING.read_text(encoding="utf-8"), "data/timing.csv")
+    turn, frames = b["dttl"], b["frames"]
+    stamp = TIMING_PROVENANCE.read_text(encoding="utf-8").strip()
+    R.md("### 2.13 BPSK timing on the in-phase rail")
+    R.md()
+    R.md(
+        "Built with the DTTL at M = 2, the receiver runs it on the in-phase "
+        "rail alone (`RATESYNC_TED_DTTL_INPHASE`): behind the carrier loop "
+        "the other rail holds only noise "
+        "([#3598](https://github.com/doppler-dsp/doppler/issues/3598)). The "
+        "public creates run Gardner; `AsyncDsssReceiver` builds this one. "
+        "Two things are asked of it, at Es/N0 "
+        f"{turn[0]['esn0_db']:g} dB and 8 samples a symbol, by "
+        "`validate_mpsk_receiver_dttl` (`data/timing.csv`, run on "
+        f"{stamp}).\n\n"
+        "**Does it settle when the signal starts on the other rail?** There "
+        "it reads noise until the carrier loop turns the signal back. "
+        f"{turn[0]['trials']:.0f} starts a row, on random data, the same "
+        "starts for both detectors:"
+    )
+    R.md()
+    R.table(
+        [
+            "start phase, deg",
+            "detector",
+            "settled 50% / 90% / most, symbols",
+            "never settled",
+            "slips after",
+        ],
+        [
+            [
+                f"{r['phase_deg']:g}",
+                "in-phase" if r["detector"] == "inphase" else "both rails",
+                f"{r['p50_sym']:.0f} / {r['p90_sym']:.0f} / "
+                f"{r['max_sym']:.0f}",
+                f"{r['unsettled']:.0f}",
+                f"{r['slips']:.0f}",
+            ]
+            for r in turn
+        ],
+    )
+    R.md()
+    far = {r["detector"]: r["p90_sym"] for r in turn if r["phase_deg"] == 90.0}
+    R.md(
+        "It does, and pays for it in time: from a quarter turn, 90% have "
+        f"settled by {far['inphase']:.0f} symbols against "
+        f"{far['both']:.0f}.\n\n"
+        "**Does it hold through a stretch with no transitions?** The "
+        "415.1-B-1 frame opens with 275 of them. Each row runs the same "
+        f"{frames[0]['starts']:.0f} starts of 30 frames, about "
+        f"{frames[0]['tracked_sym'] / 3000 / 3600:.0f} hours at 3,000 "
+        "symbols a second. A slip while the loops pull in is part of "
+        "acquiring; one after is a lost symbol count. The line between them "
+        "is the receiver's own settle time, "
+        "`dp_mpsk_receiver_get_settle_time()`, and the table moves it a "
+        "factor of two either way:"
+    )
+    R.md()
+    R.table(
+        [
+            "timing loop",
+            "settle time, symbols",
+            "slips",
+            "after half of it",
+            "after it",
+            "after twice it",
+            "after both locks",
+        ],
+        [
+            [
+                TIMING_LOOPS[str(r["loop"])],
+                f"{r['settle_sym']:.0f}",
+                f"{r['slips']:.0f}",
+                f"{r['slips_half']:.0f}",
+                f"{r['slips_after']:.0f}",
+                f"{r['slips_twice']:.0f}",
+                f"{r['slips_locked']:.0f}",
+            ]
+            for r in frames
+        ],
+    )
+    R.md()
+    R.md(
+        "The slips after the settle time: how long after it they come, and "
+        "where in the frame the strobe left its symbol. `drift` is the "
+        "strobe's rms move across the stretch and `jitter` its rms error in "
+        "data:"
+    )
+    R.md()
+    R.table(
+        [
+            "timing loop",
+            "starts with one",
+            "50% / 90% / last, symbols after",
+            "left in the stretch / in data",
+            "drift, symbols",
+            "jitter, symbols",
+        ],
+        [
+            [
+                TIMING_LOOPS[str(r["loop"])],
+                f"{r['starts_slipped']:.0f}",
+                "none"
+                if r["slips_after"] == 0
+                else f"{r['after_p50']:.0f} / {r['after_p90']:.0f} / "
+                f"{r['after_last']:.0f}",
+                f"{r['after_window']:.0f} / {r['after_data']:.0f}",
+                f"{r['drift_rms']:.4f}",
+                f"{r['jitter_rms']:.4f}",
+            ]
+            for r in frames
+        ],
+    )
+    R.md()
+    by = {r["loop"]: r for r in frames}
+    # Paired by start, as below, on the slips after the settle time.
+    late = {k: int(r["starts_slipped_only"]) for k, r in by.items()}
+    ls = wilson(late["inphase"], sum(late.values()), 2.576)
+    R.md(
+        "**After the settle time the two loops' slip counts are "
+        + (
+            "not shown to differ.** "
+            if ls[0] <= 0.5 <= ls[1]
+            else "shown to differ.** "
+        )
+        + "Compared start by start, as both run the same samples, "
+        f"{late['both']} starts slip then on both rails alone and "
+        f"{late['inphase']} in-phase alone. The in-phase share is "
+        f"{late['inphase'] / sum(late.values()):.2f}, {ls[0]:.2f} to "
+        f"{ls[1]:.2f} at 99% (Wilson), where no difference is 0.5."
+    )
+    R.md()
+    # Paired by start: the starts that slip after lock on one loop alone.
+    # With no difference between the loops each would hold half of them.
+    only = {k: int(r["starts_locked_only"]) for k, r in by.items()}
+    share = wilson(only["inphase"], sum(only.values()), 2.576)
+    ours = by["inphase"]
+    R.md(
+        "**The in-phase loop does slip after its settle time**, "
+        f"{ours['slips_after']:.0f} times here, the last "
+        f"{ours['after_last']:.0f} symbols after it. The loop that reads "
+        "both rails has slips up to "
+        f"{by['both']['after_last']:.0f} symbols after. "
+        f"{ours['slips_locked']:.0f} come after the carrier and the timing "
+        "lock are both up. The timing lock says the strobe is centered, not "
+        "that the loop's rate has settled, and that rate carries the strobe "
+        "through the stretch "
+        "([#4040](https://github.com/doppler-dsp/doppler/issues/4040))."
+    )
+    R.md()
+    R.md(
+        "**After both locks, start by start.** Both loops run the same "
+        f"{ours['starts']:.0f} starts, sample for sample, so they are "
+        "compared in pairs (the sign test, McNemar's): "
+        f"{by['both']['starts_locked']:.0f} starts slip on both rails and "
+        f"{ours['starts_locked']:.0f} in-phase. "
+        f"{only['both']} slip on both rails alone and {only['inphase']} "
+        "in-phase alone; the rest agree and say nothing about which is "
+        "better. The in-phase share of those that differ is "
+        f"{only['inphase'] / sum(only.values()):.2f}, {share[0]:.2f} to "
+        f"{share[1]:.2f} at 99% (Wilson), where no difference is 0.5."
+    )
+    R.md()
+    return {"turn": turn, "by": by, "only": only, "share": share}
 
 
 # ── phase 2: review ──────────────────────────────────────────────────────
@@ -2524,6 +2730,26 @@ def limits(R, d):
         f"the sampled one on any of {len(pi['ab'])} rows, paired over "
         f"identical draws at 95% (worst ratio "
         f"{max(a['ratio'] for a in pi['ab']):.2f})",
+    )
+
+    # §2.13: BPSK timing on the in-phase rail.
+    tm = d["timing"]
+    ours = [r for r in tm["turn"] if r["detector"] == "inphase"]
+    R.limit(
+        all(r["unsettled"] == 0 and r["slips"] == 0 for r in ours),
+        "the in-phase DTTL settles from every starting carrier phase, a "
+        "quarter turn included, and never slips on data after "
+        f"({sum(r['trials'] for r in ours):.0f} starts at 4 dB)",
+    )
+    only, hi = tm["only"], tm["share"][1]
+    R.limit(
+        hi < 0.5,
+        "over a frame with 275 symbols of no transitions the in-phase DTTL "
+        "slips after both locks on fewer starts than the DTTL on both rails: "
+        f"of the {sum(only.values())} starts where one slips and the other "
+        f"does not, {only['inphase']} are the in-phase loop's (paired sign "
+        f"test: at most {hi:.2f} of them at 99%, against 0.5 for no "
+        "difference)",
     )
 
     # §2.12: #3363's m_out claims, on the corrected bank.
@@ -3078,6 +3304,13 @@ def build(write: bool = True) -> Report:
             "**C-ONLY** — structural, and visible in the header rather "
             "than measurable from either language",
         ],
+        [
+            "C34",
+            "built with the DTTL at M = 2, the detector is the in-phase one "
+            "(`mpsk_receiver_private.h`)",
+            "§2.13 for what it buys; the choice itself is C, "
+            "`test_mpsk_receiver_core.c`'s detector test",
+        ],
     ]
     R.table(["#", "claim in `mpsk_receiver_core.h`", "covered by"], claims)
     R.md()
@@ -3221,7 +3454,9 @@ def build(write: bool = True) -> Report:
         "`data/false_lock.csv`, `data/m_out_cost.csv`, "
         "`data/agc_level.csv`, and `data/pullin.csv` (§2.11, the C "
         "harness's `--pullin` sweep, refreshed by "
-        "`make validate-mpsk-receiver-pullin`) — so any number above can "
+        "`make validate-mpsk-receiver-pullin`), and `data/timing.csv` "
+        "(§2.13, `make validate-mpsk-receiver-timing`) — so any number "
+        "above can "
         "be re-derived "
         "rather than taken on the report's word"
         "\n- **Not covered**, and §1.1 is the full accounting rather than "
@@ -3248,6 +3483,41 @@ def build(write: bool = True) -> Report:
     )
     R.emit(HERE / "results.md")
     return R
+
+
+def _refresh_timing() -> None:
+    """Re-run §2.13's two harness runs into ``data/timing.csv``, stamped.
+
+    About 9 minutes on a 16-core Core Ultra X7 358H, a core for each of the
+    two runs. The `# slip` block, a row a slip, is for a look at one slip
+    and is left out of the committed file.
+    """
+
+    def run(args):
+        r = subprocess.run(
+            [str(TIMING_HARNESS), *args, "--emit"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if r.returncode != 0:
+            raise SystemExit(
+                f"mpsk_receiver: `{TIMING_HARNESS.name} {' '.join(args)}` "
+                f"failed (exit {r.returncode}):\n{r.stderr[-2000:]}"
+            )
+        return r.stdout.split("# slip\n")[0].rstrip("\n") + "\n"
+
+    if not TIMING_HARNESS.exists():
+        raise SystemExit(
+            f"mpsk_receiver: {TIMING_HARNESS.relative_to(repo_root())} is "
+            "not built -- run `make build` first"
+        )
+    stamp = run_stamp(repo_root())
+    with ThreadPoolExecutor(2) as pool:
+        text = "".join(pool.map(run, [[], ["--frames", str(TIMING_FRAMES)]]))
+    DATA.mkdir(exist_ok=True)
+    TIMING.write_text(text, encoding="utf-8")
+    TIMING_PROVENANCE.write_text(stamp + "\n", encoding="utf-8")
 
 
 def _refresh_pullin() -> None:
@@ -3281,4 +3551,7 @@ if __name__ == "__main__":
     if "--pullin" in sys.argv:
         sys.argv.remove("--pullin")
         _refresh_pullin()
+    if "--timing" in sys.argv:
+        sys.argv.remove("--timing")
+        _refresh_timing()
     sys.exit(cli(build, HERE))

@@ -80,9 +80,9 @@ default = "0.707"
 
 [[ratesync.init_params]]
 name = "ted"
-type = "string_enum:gardner,dttl"
+type = "string_enum:gardner,dttl,dttl_inphase"
 default = "gardner"
-doc = "Timing-error detector: \"gardner\" (blind, works for any constellation) or \"dttl\" (decision-directed sign-sign Data Transition Tracking Loop; lower self-noise near lock but degrades faster at low SNR. BPSK/QPSK only -- invalid for 8PSK/QAM)."
+doc = "Timing-error detector: \"gardner\" (blind, works for any constellation) or \"dttl\" (decision-directed sign-sign Data Transition Tracking Loop; lower self-noise near lock but degrades faster at low SNR. BPSK/QPSK only -- invalid for 8PSK/QAM) or \"dttl_inphase\" (the DTTL on the real rail alone, for BPSK whose carrier phase is already removed: about half the DTTL's noise there, and blind to a signal on the imaginary rail)."
 
 [[ratesync.methods]]
 name = "steps"

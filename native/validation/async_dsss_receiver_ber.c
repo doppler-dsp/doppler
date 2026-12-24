@@ -286,7 +286,70 @@ typedef struct
   long decl_sym;
   int  scored_from_decl, undeclared, inverted;
   int  lock_inverted; /* the same reading aligned from the lock */
+
+  /* Each lock flag inside the scored window, and last the five as one (up
+     only while every one is): the times it went from up to down, and the
+     symbols it was down. -1 with no window. Read once a push, about 1.1
+     symbols, so a drop that ends inside one push is not seen. */
+  long drops[DP_S415_N_FLAGS + 1], down[DP_S415_N_FLAGS + 1];
 } burst_t;
+
+/* Each flag's drops (up at one symbol, down at the next) and symbols down
+   over [lo, hi), and in the last entry the same for all of them as one. A
+   flag already down at lo has not dropped inside the window; its symbols
+   down count. */
+static void
+flag_drops (unsigned char *const fl[DP_S415_N_FLAGS], size_t lo, size_t hi,
+            long drops[DP_S415_N_FLAGS + 1], long down[DP_S415_N_FLAGS + 1])
+{
+  int was[DP_S415_N_FLAGS + 1] = { 0 };
+  for (int k = 0; k <= DP_S415_N_FLAGS; k++)
+    drops[k] = down[k] = 0;
+  for (size_t i = lo; i < hi; i++)
+    {
+      int all = 1;
+      for (int k = 0; k <= DP_S415_N_FLAGS; k++)
+        {
+          const int up = k < DP_S415_N_FLAGS ? fl[k][i] != 0 : all;
+          all &= up;
+          drops[k] += was[k] && !up;
+          down[k] += !up;
+          was[k] = up;
+        }
+    }
+}
+
+/* flag_drops() on flags drawn by hand: a flag that goes down while another
+   is already down is no new drop of the five as one, and two that go down
+   together are one; a flag down from the start of the window is down and
+   has not dropped; what is outside the window is not counted. */
+static void
+flag_drops_counts (void)
+{
+  enum
+  {
+    N = 12
+  };
+  /*                               lo                          hi       */
+  static const char *const up[DP_S415_N_FLAGS]
+      = { "011100111011", "011111110011", "000001111111", "011111111111",
+          "011111111110" };
+  static const long want_drops[] = { 2, 1, 0, 0, 0, 1 },
+                    want_down[]  = { 3, 2, 4, 0, 0, 7 };
+  unsigned char     f[DP_S415_N_FLAGS][N];
+  unsigned char    *fl[DP_S415_N_FLAGS];
+  long              drops[DP_S415_N_FLAGS + 1], down[DP_S415_N_FLAGS + 1];
+  for (int k = 0; k < DP_S415_N_FLAGS; k++)
+    {
+      for (int i = 0; i < N; i++)
+        f[k][i] = up[k][i] == '1';
+      fl[k] = f[k];
+    }
+  flag_drops (fl, 1, N - 1, drops, down);
+  for (int k = 0; k <= DP_S415_N_FLAGS; k++)
+    DP_CHECK_MSG (drops[k] == want_drops[k] && down[k] == want_down[k],
+                  "a flag's drops and symbols down in the window");
+}
 
 /* Positions a refused alignment may move on to, half a marker apart: enough
    to step off the code-only window (DP_CCSDS_415_CODE_ONLY_SYM symbols),
@@ -660,6 +723,8 @@ run_burst (const uint8_t *code, double fc, double esn0_db, double rate,
   out->lock_at = out->lo = out->hi = 0;
   out->lag                         = 0;
   out->lock_frac                   = NAN;
+  for (int k = 0; k <= DP_S415_N_FLAGS; k++)
+    out->drops[k] = out->down[k] = -1;
   out->errors = out->scored = 0;
   const int ref_on          = dp_async_dsss_receiver_get_window_len (rx) > 0;
   out->decl_sym             = decl_sym == SIZE_MAX ? -1L : (long)decl_sym;
@@ -810,6 +875,7 @@ run_burst (const uint8_t *code, double fc, double esn0_db, double rate,
               for (size_t i = out->lo; i < out->hi; i++)
                 upn += fl[DP_S415_FLAG_SYM][i];
               out->lock_frac = (double)upn / (double)(out->hi - out->lo);
+              flag_drops (fl, out->lo, out->hi, out->drops, out->down);
               if (!out->slipped)
                 *last = sy;
               if (g_burst)
@@ -1225,18 +1291,28 @@ starts_bad_reads_bad (const uint8_t *code)
   return 0;
 }
 
+/* The # burst columns of flag_drops(), in burst_t's order. */
+#define DROP_COLS                                                             \
+  "drops_sym,drops_code,drops_car,drops_demod,drops_sync,drops_any,"          \
+  "down_sym,down_code,down_car,down_demod,down_sync,down_any"
+
 /* One burst's row of the # burst block. */
 static void
 burst_row (double fc, double es, uint32_t s, const burst_t *bu)
 {
   printf ("%.1f,%.1f,%u,%.1f,%.1f,%.2f,%.1f,%zu,%zu,%zu,%zu,%d,%d,%d,"
-          "%ld,%.4f,%lu,%lu,%d,%d,%d,%ld,%d,%d,%d,%d,%d\n",
+          "%ld,%.4f,%lu,%lu,%d,%d,%d,%ld,%d,%d,%d,%d,%d",
           fc / 1e9, es, s, bu->carrier_hz, bu->rate_hz_s, bu->t_track_ms,
           bu->handover_err_hz, bu->n_out, bu->lock_at, bu->lo, bu->hi,
           bu->settled, bu->slipped, bu->slip_kind, bu->lag, bu->lock_frac,
           bu->errors, bu->scored, bu->lock20, bu->unaligned_lock,
           bu->early_lock, bu->decl_sym, bu->scored_from_decl, bu->undeclared,
           bu->inverted, bu->align_tries, bu->end_tries);
+  for (int k = 0; k <= DP_S415_N_FLAGS; k++)
+    printf (",%ld", bu->drops[k]);
+  for (int k = 0; k <= DP_S415_N_FLAGS; k++)
+    printf (",%ld", bu->down[k]);
+  printf ("\n");
 }
 
 /* An option's value, the whole of it: "4e3" is not the count 4, and "nan"
@@ -1386,6 +1462,7 @@ main (int argc, char **argv)
                     "burst 43 at 2.2 GHz and 7 dB, read from its declaration, "
                     "reads the transmitted sense to its end (#3629)");
       align_moves_on ();
+      flag_drops_counts ();
       DP_REQUIRE (starts_bad_reads_bad (code) == 0);
     }
   if (emit)
@@ -1393,7 +1470,8 @@ main (int argc, char **argv)
         "# burst\nfc_ghz,esn0_db,seed,carrier_hz,rate_hz_s,t_track_ms,"
         "handover_err_hz,n_out,lock_at,lo,hi,settled,slipped,slip_kind,lag,"
         "lock_frac,errors,scored,lock20,unaligned_lock,early_lock,decl_sym,"
-        "scored_from_decl,undeclared,inverted,align_tries,end_tries\n");
+        "scored_from_decl,undeclared,inverted,align_tries,"
+        "end_tries," DROP_COLS "\n");
   else
     printf ("AsyncDsssReceiver BER vs the BPSK bound at 415.1-B-1: "
             "Gold-%u, %.0f sym/s, %g MSa/s, %.1f s bursts, %lu errors a "

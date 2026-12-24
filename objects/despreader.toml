@@ -185,3 +185,19 @@ writable = true
 # non-zero return (just-makeit#2182, doppler#1987).
 error = "ValueError"
 error_message = "Despreader: bn_code is outside the loop filter's domain (need bn_code >= 0, finite, whose loop gains come out finite)"
+
+[[despreader.properties]]
+name = "code_lock"
+type = "capsule"
+capsule = "doppler.detection.lockdet"
+expr = "&self->handle->code.lock"
+capsule_type = "dp_lockdet_state_t *"
+doc = "The code loop's lock detector, lent to LockCombine.watch(). The watch keeps it alive."
+
+[[despreader.properties]]
+name = "carrier_lock"
+type = "capsule"
+capsule = "doppler.detection.lockdet"
+expr = "&self->handle->car.lock"
+capsule_type = "dp_lockdet_state_t *"
+doc = "The carrier loop's lock detector, lent to LockCombine.watch(). The watch keeps it alive."

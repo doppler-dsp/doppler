@@ -94,6 +94,10 @@ f32_buffer
 f64_buffer
 i16_buffer
 
+# lock_combine: borrowed detectors and the numbers of the last size(); the
+# locks' own state is serialized by the objects that own them.
+lock_combine
+
 # wlan: the rate (a constellation and a code rate) is configuration reached by
 # no mutator, and every builder is a pure function of its arguments: nothing
 # runs between calls, so there is nothing to checkpoint.

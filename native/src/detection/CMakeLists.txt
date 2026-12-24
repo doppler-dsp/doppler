@@ -10,12 +10,13 @@ add_library(detection_core OBJECT detection_core.c marcum_q.c det_threshold.c de
 target_include_directories(detection_core PUBLIC ${CMAKE_SOURCE_DIR}/native/inc)
 
 if(BUILD_PYTHON)
-# detection Python module — aggregates: LockDet, SyncFinder
+# detection Python module — aggregates: LockDet, SyncFinder, LockCombine
 Python3_add_library(detection MODULE WITH_SOABI detection_ext.c)
 target_link_libraries(detection PRIVATE
     detection_core
     lockdet_core
     syncword_core
+    lock_combine_core
     Python3::NumPy)
 target_include_directories(detection PRIVATE ${CMAKE_SOURCE_DIR}/native/inc)
 set_target_properties(detection PROPERTIES

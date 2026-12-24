@@ -403,8 +403,8 @@ dp_ratesync_loop_set_telemetry (ratesync_loop_t *l, dp_tlm_t *tlm,
   5 /* ctrl, last_error, rate_est, lock_sum, lock_stat                        \
      */
 #define DP_RS_U64S                                                            \
-  10 /* ted, have_prev, prime_left, out_count, ring_n, state, present,        \
-        had_lock, miss_run, seed_left */
+  11 /* ted, have_prev, prime_left, out_count, ring_n, state, present,        \
+        had_lock, miss_run, seed_left, avgs */
 
 size_t
 dp_ratesync_loop_state_bytes (const ratesync_loop_t *l)
@@ -413,7 +413,7 @@ dp_ratesync_loop_state_bytes (const ratesync_loop_t *l)
          + DP_RS_U64S * sizeof (uint64_t) + sizeof (uint64_t) /* lock_count */
          + (RATESYNC_MAX_M / 2 + 1 + 1)
                * sizeof (float _Complex) /* ring+prev */
-         + sizeof (uint32_t) * 2         /* lockdet cnt, locked */
+         + dp_lockdet_state_bytes (&l->lock)
          + dp_loop_filter_state_bytes (&l->lf);
 }
 
@@ -441,11 +441,11 @@ dp_ratesync_loop_get_state (const ratesync_loop_t *l, void *blob)
   dp_w_u64 (&w, (uint64_t)(l->had_lock ? 1u : 0u));
   dp_w_u64 (&w, (uint64_t)l->miss_run);
   dp_w_u64 (&w, (uint64_t)l->seed_left);
+  dp_w_u64 (&w, (uint64_t)l->avgs);
   dp_w_u64 (&w, (uint64_t)l->lock_count);
   dp_w_bytes (&w, l->ring, sizeof (l->ring));
   dp_w_bytes (&w, &l->prev_on, sizeof (l->prev_on));
-  dp_w_u32 (&w, l->lock.cnt);
-  dp_w_u32 (&w, (uint32_t)l->lock.locked);
+  DP_W_CHILD (&w, dp_lockdet, &l->lock);
   dp_loop_filter_get_state (&l->lf, (char *)blob + w.off);
 }
 
@@ -492,11 +492,13 @@ dp_ratesync_loop_set_state (ratesync_loop_t *l, const void *blob)
     return DP_ERR_INVALID;
   n.state      = (int)st;
   n.seed_left  = (size_t)sl;
+  n.avgs       = (size_t)dp_r_u64 (&r);
   n.lock_count = (size_t)dp_r_u64 (&r);
+  if (n.avgs < 1u) /* what configure_lock_raw() never leaves */
+    return DP_ERR_INVALID;
   dp_r_bytes (&r, n.ring, sizeof (n.ring));
   dp_r_bytes (&r, &n.prev_on, sizeof (n.prev_on));
-  n.lock.cnt    = dp_r_u32 (&r);
-  n.lock.locked = (int)dp_r_u32 (&r);
+  DP_R_CHILD (&r, dp_lockdet, &n.lock);
   rc = dp_loop_filter_set_state (&l->lf, (const char *)blob + r.off);
   if (rc != DP_OK)
     return rc;

@@ -1,5 +1,5 @@
 # track/track.pyi — type stubs for the track C extension.
-from typing import Literal, final
+from typing import Any, Literal, final
 
 import numpy as np
 import numpy.typing as npt
@@ -1633,16 +1633,24 @@ class Costas:
         """
     @norm_rate.setter
     def norm_rate(self, value: float) -> None: ...
+    @property
+    def _capsule(self) -> Any:
+        """This object's lock detector, lent to LockCombine.watch(). The watch
+        keeps it alive.
+        """
+
     def destroy(self) -> None:
-        """Release the underlying C resources immediately.
+        """Close the object; the memory goes with its last user.
 
         Ordinarily unnecessary: the resources are freed when the object is
-        garbage-collected. Call this to release them at a definite point
-        instead, or use the object as a context manager, which calls it on
-        exit.
+        garbage-collected. Call this, or use the object as a context manager,
+        to end its use at a definite point.
 
-        Idempotent: calling it again on an already-released object does
-        nothing. Every other method raises ``RuntimeError`` once it has run.
+        A consumer this object's ``_capsule`` was handed to may still hold its
+        pointer, and keeps this object alive while it does: the memory is freed
+        when the last of them, and this object, are gone, not here (gh-2346).
+        Idempotent: calling it again does nothing. Every other method raises
+        ``RuntimeError`` once it has run.
         """
 
     def __enter__(self) -> "Costas":
@@ -2648,16 +2656,24 @@ class Dll:
         tap EMA.
         """
 
+    @property
+    def _capsule(self) -> Any:
+        """This object's lock detector, lent to LockCombine.watch(). The watch
+        keeps it alive.
+        """
+
     def destroy(self) -> None:
-        """Release the underlying C resources immediately.
+        """Close the object; the memory goes with its last user.
 
         Ordinarily unnecessary: the resources are freed when the object is
-        garbage-collected. Call this to release them at a definite point
-        instead, or use the object as a context manager, which calls it on
-        exit.
+        garbage-collected. Call this, or use the object as a context manager,
+        to end its use at a definite point.
 
-        Idempotent: calling it again on an already-released object does
-        nothing. Every other method raises ``RuntimeError`` once it has run.
+        A consumer this object's ``_capsule`` was handed to may still hold its
+        pointer, and keeps this object alive while it does: the memory is freed
+        when the last of them, and this object, are gone, not here (gh-2346).
+        Idempotent: calling it again does nothing. Every other method raises
+        ``RuntimeError`` once it has run.
         """
 
     def __enter__(self) -> "Dll":
@@ -3146,16 +3162,24 @@ class SymbolSync:
         of consecutive below-threshold ones (see configure_lock).
         """
 
+    @property
+    def _capsule(self) -> Any:
+        """This object's lock detector, lent to LockCombine.watch(). The watch
+        keeps it alive.
+        """
+
     def destroy(self) -> None:
-        """Release the underlying C resources immediately.
+        """Close the object; the memory goes with its last user.
 
         Ordinarily unnecessary: the resources are freed when the object is
-        garbage-collected. Call this to release them at a definite point
-        instead, or use the object as a context manager, which calls it on
-        exit.
+        garbage-collected. Call this, or use the object as a context manager,
+        to end its use at a definite point.
 
-        Idempotent: calling it again on an already-released object does
-        nothing. Every other method raises ``RuntimeError`` once it has run.
+        A consumer this object's ``_capsule`` was handed to may still hold its
+        pointer, and keeps this object alive while it does: the memory is freed
+        when the last of them, and this object, are gone, not here (gh-2346).
+        Idempotent: calling it again does nothing. Every other method raises
+        ``RuntimeError`` once it has run.
         """
 
     def __enter__(self) -> "SymbolSync":
@@ -3765,16 +3789,24 @@ class RateSync:
         lock. Always False when the plan contains no CIC stage.
         """
 
+    @property
+    def _capsule(self) -> Any:
+        """This object's lock detector, lent to LockCombine.watch(). The watch
+        keeps it alive.
+        """
+
     def destroy(self) -> None:
-        """Release the underlying C resources immediately.
+        """Close the object; the memory goes with its last user.
 
         Ordinarily unnecessary: the resources are freed when the object is
-        garbage-collected. Call this to release them at a definite point
-        instead, or use the object as a context manager, which calls it on
-        exit.
+        garbage-collected. Call this, or use the object as a context manager,
+        to end its use at a definite point.
 
-        Idempotent: calling it again on an already-released object does
-        nothing. Every other method raises ``RuntimeError`` once it has run.
+        A consumer this object's ``_capsule`` was handed to may still hold its
+        pointer, and keeps this object alive while it does: the memory is freed
+        when the last of them, and this object, are gone, not here (gh-2346).
+        Idempotent: calling it again does nothing. Every other method raises
+        ``RuntimeError`` once it has run.
         """
 
     def __enter__(self) -> "RateSync":
@@ -4690,16 +4722,24 @@ class CarrierNda:
     def sps(self) -> int:
         """Samples per symbol the arm window is sized from."""
 
+    @property
+    def _capsule(self) -> Any:
+        """This object's lock detector, lent to LockCombine.watch(). The watch
+        keeps it alive.
+        """
+
     def destroy(self) -> None:
-        """Release the underlying C resources immediately.
+        """Close the object; the memory goes with its last user.
 
         Ordinarily unnecessary: the resources are freed when the object is
-        garbage-collected. Call this to release them at a definite point
-        instead, or use the object as a context manager, which calls it on
-        exit.
+        garbage-collected. Call this, or use the object as a context manager,
+        to end its use at a definite point.
 
-        Idempotent: calling it again on an already-released object does
-        nothing. Every other method raises ``RuntimeError`` once it has run.
+        A consumer this object's ``_capsule`` was handed to may still hold its
+        pointer, and keeps this object alive while it does: the memory is freed
+        when the last of them, and this object, are gone, not here (gh-2346).
+        Idempotent: calling it again does nothing. Every other method raises
+        ``RuntimeError`` once it has run.
         """
 
     def __enter__(self) -> "CarrierNda":

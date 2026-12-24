@@ -215,3 +215,11 @@ doc = "Last code-lock test statistic R = sqrt(2*sum|P|^2 / E|O|^2); compare agai
 name = "noise_est"
 type = "double"
 doc = "Current CFAR noise-power estimate E|O|^2 from the off-peak (noise) tap EMA."
+
+[[dll.properties]]
+name = "_capsule"
+type = "capsule"
+capsule = "doppler.detection.lockdet"
+expr = "&self->handle->lock"
+capsule_type = "dp_lockdet_state_t *"
+doc = "This object's lock detector, lent to LockCombine.watch(). The watch keeps it alive."

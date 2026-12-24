@@ -100,6 +100,74 @@ assert car.locked is False
 assert d.code_locked is False
 ```
 
+## One answer from several locks
+
+A receiver has several locks and its application wants one answer.
+`LockCombine` watches the objects and gives it:
+
+```python
+import numpy as np
+
+from doppler.detection import LockCombine
+from doppler.track import Costas, Dll, SymbolSync
+
+code = np.array([0, 1, 1, 0, 1, 0, 1], dtype=np.uint8)
+dll, costas, sync = Dll(code, 2), Costas(), SymbolSync()
+
+lock = LockCombine()
+lock.watch(dll, costas, sync)
+assert not lock.locked  # any time: is everything locked
+assert lock.down == 0b111  # which are not: bit 0 is the first
+```
+
+That is all most users need, and it asks for no numbers. It takes up to eight
+flags: a `LockDet`, `Dll`, `Costas`, `CarrierNda`, `SymbolSync` or `RateSync`,
+and a `Despreader`'s `code_lock` and `carrier_lock`. (A type checker may ask
+for the flags you leave out, until
+[just-makeit#3117](https://github.com/just-buildit/just-makeit/issues/3117) is
+fixed. They are optional.)
+
+**`size()` is for a promise.** It chooses every flag's verify counts so that,
+over 600 seconds:
+
+- on a good signal, the answer drops with a chance of at most 1 in 1,000;
+- on noise, each flag declares with a chance of at most 1 in 100.
+
+```python
+sync.configure_lock(rolloff=0.35, esno_min_db=4.0, pfa=1e-3, pd=0.9)
+lock.watch(dll, sync)
+lock.set_rates(0, interval=140, p_miss=0.01, p_false=1e-3)  # the Dll
+lock.size([2e6, 1e6])  # samples a second into each object
+
+r = lock.report()
+assert r.drop_chance <= 1e-3
+print(f"a lost signal is reported in {r.loss_time * 1e3:.2f} ms")
+```
+
+The report's two times are averages, and assume a flag's declare and drop
+thresholds are equal. If they differ, the real times are longer than it says.
+
+**If `size()` says a flag has not stated how often its checks are wrong**, call
+`set_rates()` with the flag's number and three facts:
+
+- `interval`: samples between checks;
+- `p_miss`: the chance that one check misses, at the weakest signal you design
+    for;
+- `p_false`: the chance that one check passes on noise.
+
+| object                              | what to do                                                                                                                                       |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `SymbolSync`                        | nothing after `configure_lock()`: it states its own                                                                                              |
+| `Dll`                               | `p_false` is `configure_lock()`'s `pfa`; `p_miss` is one minus [`det_pd_noncoherent()`](detection.md#non-coherent-integration) at your C/N0      |
+| `CarrierNda` after `set_block_lock` | the same, with `det_ratio_pd()`                                                                                                                  |
+| `RateSync`                          | cannot be sized yet: its chance of a miss has not been measured                                                                                  |
+| `Costas`, `CarrierNda` by default   | cannot be sized: they check a smoothed value on every symbol, so each check repeats the last. Watch them, and leave them out of a sized combiner |
+| `MpskReceiver`                      | cannot be watched or sized yet: its lock is a smoothed value too                                                                                 |
+
+[Three Locks, One Answer](../gallery/lock-combine.md) shows it on a receiver
+whose signal stops. Why the counts are sized as they are:
+[the design page](../design/lock-combine.md).
+
 ## A magic number is not the same as a correctly-sized one
 
 Two findings from building this consistency pass are worth carrying

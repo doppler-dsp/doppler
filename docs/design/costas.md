@@ -66,8 +66,8 @@ restored live, and `set_state` refuses a snapshot `costas_state_ok()`
 rejects. That check uses the same predicates as create and the setters
 (#2022).
 
-Embedded by value in `Despreader` (`car`), `DsssReceiver` (`car`) and
-`AsyncDsssReceiver` (`car`, `car_held`, `car_frozen`). Each nests the
+Embedded by value in `Despreader` (`car`) and `DsssReceiver` (`car`). Each
+nests the
 Costas blob as a child sub-blob.
 
 **The all-zero Costas.** A receiver holds its spare loops all zero, never

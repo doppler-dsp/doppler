@@ -22,7 +22,7 @@ depends_on = [
     { name = "ber", test_only = true },
     { name = "carrier_acq", link = true },
     { name = "dll", link = true },
-    { name = "costas", link = true },
+    { name = "lo", link = true },
     { name = "carrier_nda", link = true },
     { name = "ppe", link = true },
     { name = "RateConverter", link = true },

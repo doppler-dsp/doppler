@@ -1,6 +1,7 @@
 """Certify `PolynomialPhaseEstimator` — the feedforward (freq, chirp) search.
 
 Run:  python -m doppler.estimation.tests.validation.ppe.validate
+      make validate-ppe-noise    (re-run section 2.9's noise into data/)
       make validate          (regenerates every report)
       make validate-check    (fails if the committed report is stale)
 
@@ -19,20 +20,41 @@ known exactly.
 `BurstDemod` is its caller, and the reason its accuracy matters: a burst gets
 one shot at a frequency estimate before demodulation, with no loop to walk the
 error out afterwards.
+
+Section 2.9, what noise alone reads, is the C harness's
+(`native/validation/ppe_noise_threshold.c`): millions of dwells, committed as
+`data/noise.txt` and rendered, never re-run on a push. Its fast twin is that
+harness's `--check` and `test_ppe_core.c`.
 """
 
 from __future__ import annotations
 
+import os
+import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
 
 from doppler.estimation import PolynomialPhaseEstimator
-from doppler.tests._validation_common import Report, cli
+from doppler.tests._repo import build_dir, exe, repo_root
+from doppler.tests._validation_common import Report, cli, parse_blocks, wilson
 
 HERE = Path(__file__).resolve().parent
+ROOT = repo_root(__file__)
+NOISE_HARNESS = exe(
+    build_dir(__file__) / "native/validation/validate_ppe_noise_threshold"
+)
+NOISE = HERE / "data" / "noise.txt"
+#: The run's machine and commit.
+NOISE_PROVENANCE = HERE / "data" / "noise_provenance.txt"
+#: Dwells of each of the harness's rows, in its order.
+NOISE_DWELLS = (6_000_000, 6_000_000, 2_000_000, 2_000_000, 2_000_000, 500_000)
+NOISE_SHARD = 50_000
+#: What the header claims of Gaussian noise without a rate search.
+NOISE_TOL = 0.10
 R = Report()
 
 L = 512
@@ -64,6 +86,7 @@ class Data:
     mth_power_rows: list[list[str]] = field(default_factory=list)
     mth_power_bins: float = 0.0
     n_rate_odd: bool = False
+    noise: list[dict[str, float]] = field(default_factory=list)
 
 
 def _chirp(n: int, f: float, r: float = 0.0) -> np.ndarray:
@@ -187,6 +210,13 @@ def section_object() -> None:
                 "**upper bound only** — the floor is now checked too",
                 "§2.6",
             ],
+            [
+                "`noise_threshold_db()`: noise alone passes at about `pfa`, "
+                "within 10% on Gaussian noise and under it on squared, at "
+                "3,352 and 4,692 samples",
+                "C, at a `pfa` of 0.1 with its failing case",
+                "§2.9",
+            ],
             ["`reset()` is a no-op", "**was nothing** — now C", "§2.7"],
             ["`max_len >= 4`, `max_rate >= 0`, else NULL", "C", "§2.7"],
         ],
@@ -210,6 +240,7 @@ def characterise() -> Data:
     _sec_bounds(d)
     _sec_lifecycle(d)
     _sec_invariants(d)
+    _sec_noise(d)
     return d
 
 
@@ -571,6 +602,111 @@ def _sec_invariants(d: Data) -> None:
     R.md()
 
 
+def _sec_noise(d: Data) -> None:
+    R.md("### 2.9 What noise alone reads")
+    R.md()
+    if not NOISE.exists():
+        raise SystemExit(
+            "ppe: data/noise.txt is missing -- run `make validate-ppe-noise`"
+        )
+    d.noise = parse_blocks(NOISE.read_text(encoding="utf-8"), NOISE.name)[
+        "noise"
+    ]
+    R.md(
+        "`noise_threshold_db(n, pfa)` is the `snr_db` noise alone passes "
+        "with probability about `pfa`. The threshold is derived from the "
+        "window (`docs/design/ppe.md` section 6), and this is what it "
+        "delivers: the shipped estimator on noise from the shipped `awgn`, "
+        "no signal, at a `pfa` of 0.1% "
+        "(`native/validation/ppe_noise_threshold.c`, `data/noise.txt`). The "
+        "last column holds the same dwells to a threshold that counts one "
+        "separate cell a sample and rate, `ln(n / pfa)`: without a rate "
+        "search it is the failing case."
+    )
+    R.md()
+
+    def rate(k: float, n: float) -> str:
+        lo, hi = wilson(int(k), int(n))
+        return f"{k / n:.4%} ({lo:.4%} to {hi:.4%})"
+
+    R.table(
+        [
+            "samples",
+            "noise",
+            "rate search",
+            "dwells",
+            "noise passes (95%)",
+            "with one cell a sample",
+        ],
+        [
+            [
+                f"{int(r['n']):,}",
+                "squared Gaussian" if r["squared"] else "Gaussian",
+                f"±{r['max_rate']:g}" if r["max_rate"] else "none",
+                f"{int(r['dwells']):,}",
+                rate(r["passed"], r["dwells"]),
+                rate(r["separate"], r["dwells"]),
+            ]
+            for r in d.noise
+        ],
+    )
+    R.md(
+        "Squared Gaussian noise is what a BPSK caller's squaring leaves, and "
+        "3,352 and 4,692 samples are the lengths `AsyncDsssReceiver`'s "
+        "hand-over estimates over at 415.1-B-1. A short segment passes more "
+        "often than asked: `snr_db` is taken against the mean of the "
+        "segment's own spectrum, and the fewer the samples the more that "
+        "mean varies. The rate-search row is printed, not certified. Run on "
+        + NOISE_PROVENANCE.read_text(encoding="utf-8").strip()
+        + "."
+    )
+    R.md()
+
+
+def _sweep_noise() -> None:
+    """Run the harness's rows in shards, one process each, and add them up."""
+    shards = [
+        (row, s)
+        for row, n in enumerate(NOISE_DWELLS)
+        for s in range(n // NOISE_SHARD)
+    ]
+
+    def one(job: tuple[int, int]) -> str:
+        row, s = job
+        args = ["--row", row, "--seed", s + 1, "--dwells", NOISE_SHARD]
+        return subprocess.run(
+            [str(NOISE_HARNESS), "--emit", *map(str, args)],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+
+    with ThreadPoolExecutor(os.cpu_count()) as pool:
+        outs = list(pool.map(one, shards))
+    head = outs[0].splitlines()[:2]
+    total: dict[int, tuple[str, list[int]]] = {}
+    for (row, _), out in zip(shards, outs):
+        *key, dwells, passed, sep = out.splitlines()[2].split(",")
+        got = [int(dwells), int(passed), int(sep)]
+        was = total.get(row, ("", [0, 0, 0]))[1]
+        total[row] = (",".join(key), [a + b for a, b in zip(was, got)])
+    rows = [
+        ",".join([key, *map(str, counts)]) for key, counts in total.values()
+    ]
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from bench_levels import cpu_model
+
+    sha = subprocess.run(
+        ["git", "rev-parse", "--short=9", "HEAD"],
+        capture_output=True,
+        text=True,
+        check=True,
+        cwd=HERE,
+    ).stdout.strip()
+    NOISE.write_text("\n".join([*head, *rows]) + "\n", encoding="utf-8")
+    NOISE_PROVENANCE.write_text(f"{cpu_model()} at {sha}\n", encoding="utf-8")
+
+
 # ── 3. review ─────────────────────────────────────────────────────────
 
 
@@ -732,6 +868,32 @@ def limits(d: Data) -> None:
         "n_rate is odd at every max_rate, so r = 0 is a grid node rather "
         "than a point between two hypotheses",
     )
+    # The whole interval inside the claim, not merely the point.
+    for r in d.noise:
+        if r["max_rate"]:
+            continue
+        pfa = r["pfa"]
+        lo, hi = wilson(int(r["passed"]), int(r["dwells"]))
+        at = f"on noise alone at {int(r['n']):,} samples"
+        if r["n"] < 3000:
+            R.limit(
+                lo > pfa,
+                f"{at} the threshold for a {pfa:.1%} pass rate is passed "
+                f"more often than that ({lo:.4%} to {hi:.4%}, 95%): a short "
+                "segment's bound is not its rate",
+            )
+        elif r["squared"]:
+            R.limit(
+                hi < pfa,
+                f"{at}, squared, the threshold for a {pfa:.1%} pass rate is "
+                f"passed less often than that ({lo:.4%} to {hi:.4%}, 95%)",
+            )
+        else:
+            R.limit(
+                (1 - NOISE_TOL) * pfa <= lo and hi <= (1 + NOISE_TOL) * pfa,
+                f"{at} the threshold for a {pfa:.1%} pass rate delivers it "
+                f"within {NOISE_TOL:.0%} ({lo:.4%} to {hi:.4%}, 95%)",
+            )
 
 
 # ── build ─────────────────────────────────────────────────────────────
@@ -764,6 +926,10 @@ def build(write: bool = True) -> Report:
             "said otherwise, and three buffers scale with it — so memory "
             "budgeted from the old comment was out by four (§2.3, "
             f"{R.ref('nfft_field_comment_wrong')}).",
+            "**`noise_threshold_db()` says whether there was a tone.** Noise "
+            "alone passes it at about the rate asked for: within 10% on "
+            "Gaussian noise, and under it on squared noise, at 3,352 and "
+            "4,692 samples (§2.9).",
             "**`max_rate = 0` returns rate exactly 0.0**, not a small "
             "number, so the pure-Doppler case is testable by equality "
             "(§2.2).",
@@ -775,11 +941,15 @@ def build(write: bool = True) -> Report:
     )
     R.summary(
         "\n- Raw sweeps: `data/subbin.csv`, `data/rate.csv`, "
-        "`data/snr_gain.csv`, `data/low_snr.csv`"
+        "`data/snr_gain.csv`, `data/low_snr.csv`; section 2.9's run: "
+        "`data/noise.txt`"
     )
     R.emit(HERE / "results.md")
     return R
 
 
 if __name__ == "__main__":
+    if "--sweep-noise" in sys.argv:
+        sys.argv.remove("--sweep-noise")
+        _sweep_noise()
     sys.exit(cli(build, HERE))

@@ -166,8 +166,9 @@ def test_bench_steps_track(benchmark, carrier):
     # and the symbol lock are all still up. Every call was tracked: the
     # cumulative state counter, counted from the lock-up point, advanced by
     # exactly the samples fed. The symbols emitted match the samples fed at
-    # the symbol rate. The C row's post-round check requires only tracking and
-    # the code lock, and does not count emitted symbols (#3745).
+    # the symbol rate, to a symbol: a quick run is one call of 17.9. The C
+    # row's post-round check requires only tracking and the code lock, and
+    # does not count emitted symbols (#3745).
     assert rx.tracking == 1 and rx.code_locked == 1 and rx.locked == 1, (
         f"{carrier}: lost lock mid-row"
     )
@@ -175,7 +176,7 @@ def test_bench_steps_track(benchmark, carrier):
         f"{carrier}: left tracking in between"
     )
     expect = calls[0] * BLOCK * SYM_415 / FS_415
-    assert emitted[0] == pytest.approx(expect, rel=0.02), (
+    assert emitted[0] == pytest.approx(expect, rel=0.02, abs=1), (
         f"{carrier}: {emitted[0]} symbols, expected about {expect:.0f}"
     )
     _rate(benchmark, BLOCK)

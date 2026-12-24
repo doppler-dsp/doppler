@@ -66,6 +66,9 @@ _Feedforward polynomial-phase estimator (frequency + chirp rate)._ [More...](#de
 |  void | [**dp\_ppe\_destroy**](#function-dp_ppe_destroy) ([**dp\_ppe\_state\_t**](structdp__ppe__state__t.md) \* state) <br>_Destroy an estimator._  |
 |  [**ppe\_result\_t**](structppe__result__t.md) | [**dp\_ppe\_estimate**](#function-dp_ppe_estimate) ([**dp\_ppe\_state\_t**](structdp__ppe__state__t.md) \* state, const float \_Complex \* x, size\_t n\_in) <br>_Estimate the normalized frequency and chirp rate of a complex segment via the coherent (chirp-rate x frequency) surface._  |
 |  int | [**dp\_ppe\_grid**](#function-dp_ppe_grid) (size\_t max\_len, double max\_rate, size\_t \* nfft, size\_t \* n\_rate) <br>_The grid an estimator of this size searches, without building it._  |
+|  double | [**dp\_ppe\_noise\_cells**](#function-dp_ppe_noise_cells) (size\_t n, double max\_rate, double t) <br>_How many independent noise cells the search is worth, at a level._  |
+|  double | [**dp\_ppe\_noise\_design**](#function-dp_ppe_noise_design) (size\_t n, double max\_rate, double pfa, double \* t) <br>_The_ `snr_db` _that noise alone passes with probability_`pfa` _, without building an estimator._ |
+|  double | [**dp\_ppe\_noise\_threshold\_db**](#function-dp_ppe_noise_threshold_db) (const [**dp\_ppe\_state\_t**](structdp__ppe__state__t.md) \* state, size\_t n, double pfa) <br>_The_ `snr_db` _that noise alone passes with probability_`pfa` _._ |
 |  void | [**dp\_ppe\_reset**](#function-dp_ppe_reset) ([**dp\_ppe\_state\_t**](structdp__ppe__state__t.md) \* state) <br>_Do nothing — the estimator keeps no running state between calls._  |
 
 
@@ -283,6 +286,164 @@ size_t nfft, n_rate;
 if (dp_ppe_grid (512, 5e-5, &nfft, &n_rate) != DP_OK)
   return 1;
 // nfft is 2048 and n_rate 53: 108,544 points an estimate
+```
+ 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_ppe\_noise\_cells 
+
+_How many independent noise cells the search is worth, at a level._ 
+```C++
+double dp_ppe_noise_cells (
+    size_t n,
+    double max_rate,
+    double t
+) 
+```
+
+
+
+The estimator takes the maximum of a smooth surface: its Kaiser window correlates neighbouring frequencies, and the zero padding and the parabola read between the bins. So the maximum of noise is higher than that of `n` separate bins. The chance it passes `t` times a bin's mean is `1 - exp(-cells exp(-t))`, with  the surface's expected upcrossings of `t` over `exp(-t)` (Rice's rate along frequency, and its two-dimensional form over the chirp rates). `s` and `q` are the standard deviations of the sample index and of half its square, weighted by the squared window; `s` is 0.133 n. Nothing is fitted. At the level of a `pfa` of 1e-3 it is 1.7 to 2 times `n` with no rate search.
+
+
+
+
+**Parameters:**
+
+
+* `n` Samples in the segment, &gt;= 4. 
+* `max_rate` The estimator's chirp-rate half-span, &gt;= 0. 
+* `t` The level, in means of a noise bin's power, &gt;= 1. 
+
+
+
+**Returns:**
+
+The count; NaN for an argument out of range. 
+```C++
+const double c = dp_ppe_noise_cells (3268, 0.0, 15.62);
+if (fabs (c / 3268.0 - 1.86) > 0.01) // not one cell a sample
+  return 1;
+```
+ 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_ppe\_noise\_design 
+
+_The_ `snr_db` _that noise alone passes with probability_`pfa` _, without building an estimator._
+```C++
+double dp_ppe_noise_design (
+    size_t n,
+    double max_rate,
+    double pfa,
+    double * t
+) 
+```
+
+
+
+[**dp\_ppe\_noise\_threshold\_db()**](ppe__core_8h.md#function-dp_ppe_noise_threshold_db) for a designer: what it promises, and where it was measured, is written there.
+
+
+
+
+**Parameters:**
+
+
+* `n` Samples in the segment, &gt;= 4. 
+* `max_rate` The estimator's chirp-rate half-span, &gt;= 0. 
+* `pfa` The probability, in (0, 1), and low enough for the count to hold: a threshold under 1.5 bin means is refused, as 0.5 is at 4 samples and 0.9 at 16. 
+* `t` Receives the same threshold in means of a noise bin's power, for a detection probability; may be NULL. 
+
+
+
+**Returns:**
+
+The threshold in dB; NaN, with `t` not written, for an argument out of range. 
+```C++
+double t;
+const double db = dp_ppe_noise_design (3268, 0.0, 1e-3, &t);
+if (fabs (db - 14.44) > 0.01 || fabs (t - 15.62) > 0.01)
+  return 1;
+```
+ 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_ppe\_noise\_threshold\_db 
+
+_The_ `snr_db` _that noise alone passes with probability_`pfa` _._
+```C++
+double dp_ppe_noise_threshold_db (
+    const dp_ppe_state_t * state,
+    size_t n,
+    double pfa
+) 
+```
+
+
+
+Compare an estimate's `snr_db` with this to ask whether there was a tone at all: on noise it is passed with probability about `pfa`. It grows with the length and with the chirp-rate span, because both give noise more places to peak, so ask for it at the length you estimate over.
+
+
+How close it is was measured at a `pfa` of 1e-3 with no rate search (docs/design/ppe.md, section 6). On Gaussian noise, at 3,352 and 4,692 samples, the rate is within 10% of `pfa`. On squared Gaussian noise, what a BPSK caller's squaring leaves, it is under `pfa` there. A short segment passes more often than `pfa` on Gaussian noise, at 512 samples already: `snr_db` is taken against the mean of the segment's own spectrum, and a short one's mean varies. With a rate search the threshold counts the rates too, and its accuracy is not certified.
+
+
+
+
+**Parameters:**
+
+
+* `state` Estimator handle; must be non-NULL. 
+* `n` Samples in the segment, in `[4, max_len]`. 
+* `pfa` The probability, in (0, 1), and as low as [**dp\_ppe\_noise\_design()**](ppe__core_8h.md#function-dp_ppe_noise_design) asks. 
+
+
+
+**Returns:**
+
+The threshold in dB, or NaN for an argument out of range. 
+```C++
+>>> import numpy as np
+>>> from doppler.estimation import PolynomialPhaseEstimator
+>>> p = PolynomialPhaseEstimator(max_len=4096, max_rate=0.0)
+>>> thr = p.noise_threshold_db(4096, 1e-3)
+>>> round(thr, 2)
+14.51
+>>> rng = np.random.default_rng(1)
+>>> w = rng.standard_normal((4096, 2)) @ np.array([1, 1j])
+>>> bool(p.estimate(w.astype(np.complex64)).snr_db > thr)   # noise
+False
+>>> tone = np.exp(2j * np.pi * 0.1 * np.arange(4096))
+>>> x = (w + 0.2 * tone).astype(np.complex64)               # -17 dB
+>>> bool(p.estimate(x).snr_db > thr)
+True
 ```
  
 

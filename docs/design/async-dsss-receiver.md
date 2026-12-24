@@ -83,9 +83,10 @@ asserts five limits at each of three points: the 4 dB Es/N0 floor at 2.2 and
 not below the BPSK bound, it is within 1 dB of that bound, no burst slips,
 and every burst is handed over inside the carrier loop's pull-in. A sixth
 holds the committed sweep to the same 1 dB, from 4 to 7 dB at both
-carriers. Two more, at 2.8 GHz, are about false detections: on noise alone,
-none is tracked on the seed's own Doppler, and at the 4 dB floor the share of real signals refused is not shown to pass
-1%.
+carriers. Four more are about false detections. On noise alone, at 2.8 GHz,
+none is tracked on the seed's own Doppler; at each carrier the share the fine
+check passes is not shown to exceed its design. At 2.8 GHz and the 4 dB floor
+the share of real signals refused is not shown to pass 1%.
 
 **The 1 dB is on symbols that count.** The window opens when every lock flag
 is up and the polarity is declared, the carrier moves at R_env, and a burst
@@ -1890,8 +1891,8 @@ The receiver hands over this estimate: `dp_async_dsss_receiver_fine_design()` de
 | 2.8 GHz | 22.2 Hz     | 2,000 Hz                    | 9.0 Hz     | 573 Hz | 1,004 Hz | 1,252 Hz | 74 of 360           | 0: 356, ±1: 4                    |
 
 - **Not Doppler ambiguities.** The errors past three Doppler bins form a continuum at 0.4 to 0.8 of an ambiguity interval, not on a Doppler ambiguity: the ±1 counts are their rounding, not Doppler ambiguities. The largest is 0.42 of `Rs + b`. `Rs / 2` is not taken: the rows reach 0.84 of it.
-- **At the certified point the span's arm binds:** `e` is 3,000 Hz, and the other arm, 3,022 Hz, designs the same `K = 5` and 39 / 43 blocks (`_test_fine_seed_bound`).
-- **Where the span would turn it off:** a 5 Mcps, 1,023-chip search one period deep (Doppler bin 4,888 Hz) told a 20 ppm span at 2.5 GHz (±60 kHz). The span asks for `K > 98` sums a period, no divisor of `refine_segments` (10) covers it, and the receiver falls back. At 40 dB-Hz two of four seeds were handed over 1,124 and 273 Hz off by the fallback and never locked inside 20 s. At `Rs + row` (7,588 Hz) the design is `K = 10`, 41 blocks (`_test_fine_seed_bound`; the row `_test_clock_offset_decodes_inside_the_allocation` is its use).
+- **At the certified point the span's arm binds:** `e` is 3,000 Hz, and the other arm, 3,022 Hz, designs the same `K = 5` and 40 / 44 blocks (`_test_fine_seed_bound`).
+- **Where the span would turn it off:** a 5 Mcps, 1,023-chip search one period deep (Doppler bin 4,888 Hz) told a 20 ppm span at 2.5 GHz (±60 kHz). The span asks for `K > 98` sums a period, no divisor of `refine_segments` (10) covers it, and the receiver falls back. At 40 dB-Hz two of four seeds were handed over 1,124 and 273 Hz off by the fallback and never locked inside 20 s. At `Rs + row` (7,588 Hz) the design is `K = 10`, 42 blocks (`_test_fine_seed_bound`; the row `_test_clock_offset_decodes_inside_the_allocation` is its use).
 - **A seed further off than the bound** (a wrong peak: a Doppler ambiguity or another emitter's) aliases by `K / (M T)`. The tone check passes an aliased tone, the carrier loop never locks there, and only a loss release (`lost_confirm_s > 0`) frees the receiver. The standalone receiver's default, 0, never releases it, and neither does the fallback, `CarrierAcquisition`'s estimate or the seed, at such a seed. The guard that would refuse it, comparing the fine estimate with CarrierAcquisition's within `K / (2 M T)`, is not built ([#3262](https://github.com/doppler-dsp/doppler/issues/3262)).
 
 **K, by rule.** `K` is the smallest divisor of `refine_segments` with `K/(2MT)` above the seed's design bound. At M = 2 that needs `K > 4T · 3,000 Hz` = 3.82 at 2.2 GHz and 3.00 at 2.8 GHz, so `K = 5` at both: four does not divide 10. The sample rate does not enter: `refine_segments` is 10 at all of them, and a block of 3,182 samples (10 MSa/s at 2.2 GHz) closes dumps of 318 or 319 on the code phase (§1.2). `_test_fine_every_rate` holds `K`, the dwell and the estimate's size at both carriers from 7 to 20 MSa/s, periods of a prime number of samples included ([#3785](https://github.com/doppler-dsp/doppler/issues/3785)). `K = 1` is shown beside it.
@@ -1924,18 +1925,18 @@ Losses at `ε` 0.13 with the replica's 0.39 dB. The roll-off is `sinc²(e·T/K)`
 **The rate axis, decided by the design at `doppler_rate`.** A carrier changing at `R` Hz/s puts a chirp of `M·R·(T/K)²` cycles a sum, squared, on the tone. The hand-over designs to `doppler_rate`, the one rate the receiver is told (the owner, 2026-11-22), with no new argument. The design compares the two ways to meet `P_ho` under it, and the shorter total dwell is the design; a tie keeps the axis off:
 
 - the axis off (`max_rate` 0), the window's chirp loss taken at each candidate length;
-- the axis on, with `PolynomialPhaseEstimator`'s own rate hypotheses at the buffer's length joining the union bound and the check's cells.
+- the axis on, with `PolynomialPhaseEstimator`'s own rate hypotheses, its half-span joining the noise's count in the wrong peak and the check.
 
 The frequency handed over is the tone's at the buffer's end, `f + r(n − 1)`. At the 415.1-B-1 floor, `P_ho` 0.99, `_test_fine_design` prints:
 
 | carrier | rate            | chirp loss at `max_rate` 0 | axis                    | total dwell                           |
 | ------- | --------------- | -------------------------- | ----------------------- | ------------------------------------- |
-| 2.2 GHz | 11 Hz/s (R_env) | 0.06 dB                    | off                     | 39 blocks                             |
-| 2.8 GHz | 11 Hz/s         | 0.08 dB                    | off                     | 43 blocks (one past the rate-free 42) |
-| 2.2 GHz | 400 Hz/s        | 8.84 dB                    | on, 229 rate hypotheses | 50 blocks                             |
-| 2.8 GHz | 400 Hz/s        | 9.49 dB                    | on, 267 rate hypotheses | 54 blocks                             |
+| 2.2 GHz | 11 Hz/s (R_env) | 0.07 dB                    | off                     | 40 blocks                             |
+| 2.8 GHz | 11 Hz/s         | 0.09 dB                    | off                     | 44 blocks (one past the rate-free 43) |
+| 2.2 GHz | 400 Hz/s        | 9.06 dB                    | on, 185 rate hypotheses | 45 blocks                             |
+| 2.8 GHz | 400 Hz/s        | 9.68 dB                    | on, 219 rate hypotheses | 49 blocks                             |
 
-The receiver meets R_env (§1.8), so at the spec point the axis is off. The 400 Hz/s rows are the stress the design still answers.
+The receiver meets R_env (§1.8), so at the spec point the axis is off. At 2.2 GHz it is close: 40 blocks meet `P_ho` by 1.1 × 10⁻⁵, and with 0.001 dB less C/N0 the design would search the rate at the same 40 blocks. The 400 Hz/s rows are the stress the design still answers.
 
 **What an estimate may cost.** It is `rate hypotheses × transform length` points (`dp_ppe_grid()`), computed inside one call: 16,384 at 2.2 GHz and 32,768 at 2.8 GHz with the axis off, under a millisecond on an x86 core. The points grow as the cube of the dwell with the axis on. A design past `ASYNC_DSSS_RX_FINE_MAX_POINTS` (10^8, a chosen limit: about 2 s on that core at 20 ns a point) would stall its caller at every hand-over, so create refuses it when the refine is on (`too_costly`). The points are counted before anything is allocated (`_test_fine_too_costly`).
 
@@ -1949,9 +1950,9 @@ The receiver meets R_env (§1.8), so at the spec point the axis is off. The 400 
 - **Output SNR:** `ρ = N_s · γ_sq`, with `N_s = K·D/T` sums in the total dwell `D`.
 - **sd:** `sd(Δf) = (1/M) · √(6η) / (2π D √ρ)`.
     - `η` = 2.36 is the Kaiser window's variance over the rectangular bound, from the estimator's own window (β 6.85): `Σw²m² · (N³/12) / (Σwm²)²`.
-- **A wrong peak:** `P_w ≈ ((N_s − 1)/2) · exp(−p·ρ/2)`.
+- **A wrong peak:** `P_w ≈ (cells/2) · exp(−p·ρ/2)`, the cells the count of [the estimator's design page, §6](ppe.md#6-what-noise-alone-reads), at the peak's own level, about `p·ρ/4 + 1/4` bin means: about `1.3·N_s` here.
     - `p` = 0.643 is the window's peak-bin share, `(Σw)² / (N Σw²)`, at the same β.
-    - The union runs over every bin, since `PolynomialPhaseEstimator` searches them all.
+    - It runs over the whole band, since `PolynomialPhaseEstimator` searches it all.
     - A squared sum's noise is not Gaussian at `g` below 0 dB. A bin sums `N_s` of them, so it is.
 - **The sums are independent.** The dumps are disjoint, so their noise is independent and there is no overlap term.
     - The look-back window sums overlap, wherever the window borrows the previous period, so they are not the sums.
@@ -1959,11 +1960,8 @@ The receiver meets R_env (§1.8), so at the spec point the axis is off. The 400 
 
 **The check.**
 
-- **The rule.** The fine peak is handed over if its peak-to-mean clears the largest of `N_s` noise bins at the receiver's `pfa`: `t = ln(N_s/pfa)` bin means.
-    - `PolynomialPhaseEstimator`'s `snr_db` is the peak's dB less the spectrum's mean dB.
-    - An exponential bin's mean dB sits 2.51 dB under the dB of its mean (Euler's constant).
-    - So the threshold is `snr_db ≥ 10·log10(t) + 2.51` = 14.2 dB at 2.2 GHz and 14.3 dB at 2.8, at `pfa` 10⁻³. It is derived, not fitted.
-- **What it delivers, and why it is more.** The union bound counts `N_s` independent bins. The estimator takes the peak of a 4× zero-padded spectrum and refines it by a parabola: neighbouring points are correlated and each adds a trial, so it searches more than `N_s` effective cells, and the check's false-alarm rate on noise is above its `pfa`. For an exponential bin a factor c in the cells is ln c on `t`. How many cells, and a threshold set from that count, are [doppler#3293](https://github.com/doppler-dsp/doppler/issues/3293)'s. On 96,000 noise dwells a carrier the check passed 185 at 2.2 GHz and 164 at 2.8 GHz, 1.9 and 1.7 times its `pfa` of 10⁻³ ([the receiver's validation report, §2.4](https://github.com/doppler-dsp/doppler/blob/v0.92.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md#24-false-detections-noise-alone); `make validate-async-receiver-noise`).
+- **The rule.** The fine peak is handed over if its peak-to-mean clears what noise alone passes at the receiver's `pfa`: `PolynomialPhaseEstimator`'s `noise_threshold_db()`, derived on [its design page, §6](ppe.md#6-what-noise-alone-reads). At `pfa` 10⁻³ that is 14.45 dB at 2.2 GHz and 14.55 dB at 2.8.
+- **What it delivers.** On squared noise, which is what the check sees, the estimator's certification shows the rate under 10⁻³ at both lengths ([its report, §2.9](https://github.com/doppler-dsp/doppler/blob/v0.92.0/src/doppler/estimation/tests/validation/ppe/results.md)). The receiver's own runs, 96,000 noise dwells a carrier, are a regression check on the same number ([§2.4](https://github.com/doppler-dsp/doppler/blob/v0.92.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md#24-false-detections-noise-alone); `make validate-async-receiver-noise`).
 - **A refusal falls back** to `CarrierAcquisition`'s estimate if it fired. If it did not either, the seed is refused and the receiver searches again, so a false seed costs a user on the air the refine's time and the wait for the search's next block boundary, and not the acquisition ([the header](https://github.com/doppler-dsp/doppler/blob/v0.92.0/native/inc/doppler/async_dsss_receiver/async_dsss_receiver_core.h)'s `seed()` states what is promised). A real signal the check misses is refused the same way unless `CarrierAcquisition` fired; `1 − P_ho` below is the design's bound on that at the design C/N0, and [§2.4 of the validation report](https://github.com/doppler-dsp/doppler/blob/v0.92.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md#24-false-detections-noise-alone) counts it.
 - **The spectral estimate leaves the decision.** Its value is kept as a probe beside the fine one, and the `d-6fc84cc80` rows count where the two disagree.
 - **A new source:** `ho_src` 3, the fine estimate.
@@ -1972,20 +1970,20 @@ The receiver meets R_env (§1.8), so at the spec point the axis is off. The 400 
 
 | carrier | blocks, `D`  | `N_s` | at the design bound: `ρ`, `P_w`, `P_miss`, sd | at the rows' median (`ε` 0.13, `e` 0): `ρ`, sd |
 | ------- | ------------ | ----- | --------------------------------------------- | ---------------------------------------------- |
-| 2.2 GHz | 39, 208.0 ms | 3,268 | 16.8 dB, 3.8 × 10⁻⁴, 7.9 × 10⁻³, 0.21 Hz      | 19.8 dB, 0.15 Hz                               |
-| 2.8 GHz | 42, 224.0 ms | 4,479 | 16.8 dB, 4.4 × 10⁻⁴, 8.2 × 10⁻³, 0.19 Hz      | 19.6 dB, 0.14 Hz                               |
+| 2.2 GHz | 40, 213.3 ms | 3,352 | 16.9 dB, 3.5 × 10⁻⁴, 8.2 × 10⁻³, 0.20 Hz      | 19.9 dB, 0.14 Hz                               |
+| 2.8 GHz | 43, 229.3 ms | 4,586 | 16.9 dB, 4.2 × 10⁻⁴, 8.7 × 10⁻³, 0.19 Hz      | 19.7 dB, 0.14 Hz                               |
 
-At 10 dB the same total dwell gives `ρ` 26 to 29 dB and sd 0.05 to 0.07 Hz. At 11 Hz/s the 2.8 GHz total dwell is 43 blocks (229.3 ms), the rate rule's one block.
+At 10 dB the same total dwell gives `ρ` 26 to 29 dB and sd 0.05 to 0.07 Hz. At 11 Hz/s the 2.8 GHz total dwell is 44 blocks (234.7 ms), the rate rule's one block.
 
 **What `P_ho` costs**, the same design at the other two values (`_test_fine_design`):
 
 | `P_ho` | 2.2 GHz            | 2.8 GHz     |
 | ------ | ------------------ | ----------- |
-| 0.9    | 29 blocks (155 ms) | 32 (171 ms) |
-| 0.99   | 39 (208 ms)        | 42 (224 ms) |
-| 0.999  | 47 (251 ms)        | 51 (272 ms) |
+| 0.9    | 30 blocks (160 ms) | 33 (176 ms) |
+| 0.99   | 40 (213 ms)        | 43 (229 ms) |
+| 0.999  | 48 (256 ms)        | 52 (277 ms) |
 
-- **The estimate's age.** At 11 Hz/s, `R·D/2` is 1.14 / 1.26 Hz. With the sd, the hand-over sits well inside the no-slip edge (11.4 Hz at 2.8 GHz, the narrower; §4.10) whenever the right peak is taken. So the edge's probability is `1 − P_w − P_miss`.
+- **The estimate's age.** At 11 Hz/s, `R·D/2` is 1.17 / 1.29 Hz. With the sd, the hand-over sits well inside the no-slip edge (11.4 Hz at 2.8 GHz, the narrower; §4.10) whenever the right peak is taken. So the edge's probability is `1 − P_w − P_miss`.
 - **`CarrierAcquisition`'s test runs over the same total dwell.** Its `dwell_target` is raised to the fine one, which only makes its detection more certain.
 - **If `ε`'s bound is the rows' 0.40, not 0.25,** the total dwell is longer, and the rate rule above may turn the axis on there. Its length at β 6.85 is not printed yet. No committed row reads `ε` (the `d-6fc84cc80` rows have no column for it), so this is open.
 - **A candidate cause of the 0.40, not established.** The refine `Dll` runs at bn 0.002, and a closed-loop reading of the `Dll` at the receiver's configuration (Gold-1023, 2 samples a chip, segments 4 and 10, the aid on and off; #3234) measures its loop about 19 times wider than that. A loop that wide has about 4.4 times the code jitter sd its bn predicts. That could be the rows' 0.40 chip against the grid's 0.25. The reading was at 3.069 Mcps; the one at 415.1-B-1's rates is owed, and a row with the refine `Dll`'s code error over the total dwell would decide; none is committed.

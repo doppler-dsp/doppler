@@ -2669,10 +2669,10 @@ class AsyncDsssReceiver:
         search any receiver on that stream runs. What the refine used, and what
         lies before the boundary, is not searched. A caller that seeds from its
         own search watches for that state. An estimator's check can pass on
-        noise, the fine estimate's more often than its `pfa` (doppler#3293);
-        such a seed is tracked until the release rule frees the receiver. With
-        `refine` false, or on a receiver with no fine hand-over (`m` other than
-        2), the seed is tracked without being confirmed.
+        noise, each at a rate designed to be the receiver's `pfa`; such a seed
+        is tracked until the release rule frees the receiver. With `refine`
+        false, or on a receiver with no fine hand-over (`m` other than 2), the
+        seed is tracked without being confirmed.
 
         Refused (`DP_ERR_INVALID`, nothing changes) on a receiver that is not
         waiting for one -- refining, tracking or lost -- because "assigned
@@ -3967,10 +3967,10 @@ class Ccsds415Receiver:
         search any receiver on that stream runs. What the refine used, and what
         lies before the boundary, is not searched. A caller that seeds from its
         own search watches for that state. An estimator's check can pass on
-        noise, the fine estimate's more often than its `pfa` (doppler#3293);
-        such a seed is tracked until the release rule frees the receiver. With
-        `refine` false, or on a receiver with no fine hand-over (`m` other than
-        2), the seed is tracked without being confirmed.
+        noise, each at a rate designed to be the receiver's `pfa`; such a seed
+        is tracked until the release rule frees the receiver. With `refine`
+        false, or on a receiver with no fine hand-over (`m` other than 2), the
+        seed is tracked without being confirmed.
 
         Refused (`DP_ERR_INVALID`, nothing changes) on a receiver that is not
         waiting for one -- refining, tracking or lost -- because "assigned

@@ -30,12 +30,25 @@ extern "C"
     uint32_t n_down;    
     uint32_t cnt;       
     int locked;         
+    double interval;    
+    double p_miss;      
+    double p_false;     
   } dp_lockdet_state_t;
+
+  JM_FORCEINLINE int
+  dp_lockdet_rates_ok (double interval, double p_miss, double p_false)
+  {
+    return isfinite (interval) && interval > 0.0 && p_miss > 0.0
+           && p_miss < 1.0 && p_false > 0.0 && p_false < 1.0;
+  }
 
   JM_FORCEINLINE int
   dp_lockdet_state_ok (const dp_lockdet_state_t *s)
   {
-    return s->locked == 0 || s->locked == 1;
+    if (!(s->locked == 0 || s->locked == 1))
+      return 0;
+    return dp_lockdet_rates_ok (s->interval, s->p_miss, s->p_false)
+           || (s->interval == 0.0 && s->p_miss == 0.0 && s->p_false == 0.0);
   }
 
   typedef struct
@@ -68,6 +81,20 @@ extern "C"
   void dp_lockdet_configure(dp_lockdet_state_t *state, double up_thresh,
                          double down_thresh, uint32_t n_up, uint32_t n_down);
 
+  double dp_lockdet_get_up_thresh(const dp_lockdet_state_t *state);
+
+  void dp_lockdet_set_up_thresh(dp_lockdet_state_t *state, double val);
+
+  double dp_lockdet_get_down_thresh(const dp_lockdet_state_t *state);
+
+  void dp_lockdet_set_down_thresh(dp_lockdet_state_t *state, double val);
+
+  int dp_lockdet_set_rates(dp_lockdet_state_t *state, double interval,
+                        double p_miss, double p_false);
+
+  void dp_lockdet_set_counts(dp_lockdet_state_t *state, uint32_t n_up,
+                          uint32_t n_down);
+
   void dp_lockdet_reset(dp_lockdet_state_t *state);
 
   /* ── Serializable state (standard bytes interface; see dp_state.h) ────────
@@ -75,7 +102,7 @@ extern "C"
    * in-flight verify run resume exactly.
    */
 #define LOCKDET_STATE_MAGIC DP_FOURCC('L', 'K', 'D', 'T')
-#define LOCKDET_STATE_VERSION 1u
+#define LOCKDET_STATE_VERSION 2u /* v2: the stated rates (#4046) */
 
   size_t dp_lockdet_state_bytes(const dp_lockdet_state_t *state);
   void dp_lockdet_get_state(const dp_lockdet_state_t *state, void *blob);

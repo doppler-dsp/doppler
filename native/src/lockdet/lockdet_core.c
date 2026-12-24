@@ -26,6 +26,15 @@ dp_lockdet_init (dp_lockdet_state_t *state, double up_thresh,
   forget_rates (state);
 }
 
+void
+dp_lockdet_set_counts (dp_lockdet_state_t *state, uint32_t n_up,
+                       uint32_t n_down)
+{
+  state->n_up   = n_up ? n_up : 1;
+  state->n_down = n_down ? n_down : 1;
+  state->cnt    = 0;
+}
+
 int
 dp_lockdet_set_rates (dp_lockdet_state_t *state, double interval,
                       double p_miss, double p_false)

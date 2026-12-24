@@ -319,6 +319,12 @@ main (void)
     (void)dp_lockdet_step (&d, 2.0);
     DP_CHECK (d.interval == 0.01);
 
+    /* New counts restart the run and move nothing else; 0 reads as 1. */
+    DP_CHECK (d.cnt == 1);
+    dp_lockdet_set_counts (&d, 4, 0);
+    DP_CHECK (d.n_up == 4 && d.n_down == 1 && d.cnt == 0);
+    DP_CHECK (d.interval == 0.01 && d.up_thresh == 1.5 && d.locked == 0);
+
     for (int how = 0; how < 4; how++)
       {
         DP_REQUIRE (dp_lockdet_set_rates (&d, 0.01, 0.02, 0.03) == DP_OK);

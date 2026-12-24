@@ -14,13 +14,10 @@ the answer holds on a good signal.
 **The shortest call is the flags.**
 
 ```text
-C       dp_lock_combine_size (flags, 3, NULL);        /* once, after create */
-        if (dp_lock_combine (flags, 3, &down)) ...    /* any time           */
+dp_lock_flag_t flags[] = { { &code->lock, fs }, { &timing->lock, fs } };
 
-Python  lock = LockCombine()
-        for flag in (code, carrier, timing): lock.add(flag)
-        if lock.locked: ...
-        else: print(lock.down)                        # which flags are down
+dp_lock_combine_size (flags, 2, NULL);        /* once, after create     */
+if (dp_lock_combine (flags, 2, &down)) ...    /* any time; down: which  */
 ```
 
 - **What it promises by default**, over 600 seconds:
@@ -29,10 +26,13 @@ Python  lock = LockCombine()
 - **What comes back** is in the caller's terms: each of those chances with the
     average time between such events, the time to report a loss and the time to
     declare lock.
+- **What the caller gives** is one number a flag: the sample rate of what
+    they feed the object.
 - **What a flag must bring** is its own numbers: how often it checks, and how
-    often a check is wrong. doppler's objects state theirs. A caller who builds
-    a `LockDet` on a statistic of their own states them there, because nothing
-    else knows them.
+    often a check is wrong. [§2](#2-what-is-known-about-a-flag) says which
+    objects state theirs today, and what is missing for the others.
+- **C only for now.** The planned Python call is in
+    [§8](#8-not-known-yet).
 
 ______________________________________________________________________
 
@@ -54,12 +54,42 @@ so it gains three numbers, set by whoever sized it:
 
 | number     | meaning                                               |
 | ---------- | ----------------------------------------------------- |
-| `interval` | seconds between checks                                |
+| `interval` | time between checks, in samples into the object       |
 | `p_miss`   | chance that one check misses, with the signal present |
 | `p_false`  | chance that one check passes, on noise                |
 
 A flag with none of them is refused, and the refusal names the flag. A
 guessed rate would size a count that means nothing.
+
+**Samples, not seconds, because that is what an object knows.** A tracking
+loop has no sample rate. So each flag is given to `lock_combine` with one more
+number, `rate`: how many of its samples make a second. It is always asked for.
+A missing one would read samples as seconds and size counts far too short
+without a word. A flag built on a `LockDet` directly may count its interval in
+anything, seconds included, with the matching `rate` (1 for seconds).
+
+**Which objects can state all three today:**
+
+| flag                                                | interval | `p_false` | `p_miss`                                                               |
+| --------------------------------------------------- | -------- | --------- | ---------------------------------------------------------------------- |
+| `SymbolSync`                                        | yes      | yes       | yes: sized from a detection chance at a stated Es/N0                   |
+| `Dll`                                               | yes      | yes       | no: needs the C/N0 (`dp_det_pd_noncoherent()`)                         |
+| `CarrierNda`, block lock                            | yes      | yes       | no: needs the C/N0 (`dp_det_ratio_pd()`)                               |
+| `RateSync`                                          | yes      | yes       | no: borrows the counts of `SymbolSync`, not measured on its own strobe |
+| `Costas`, `CarrierNda` default, `MpskReceiver` lock | no       | no        | no: a smoothed value checked on every symbol                           |
+
+- **`SymbolSync` states its own**, when its lock is sized.
+- **For `Dll` and the `CarrierNda` block lock** the caller states them in one
+    call, with the miss chance from the function named in the table at the C/N0
+    they design for.
+- **The smoothed ones cannot be combined** until they decide on separate
+    blocks. They are refused, not guessed.
+- **`AsyncDsssReceiver` states every one of its flags**, because it knows its
+    rate and its design C/N0 ([§6](#6-the-first-user-asyncdsssreceiver)).
+
+**A change that alters the checks makes the numbers stale**, whether or not a
+threshold moves: another block length, another symbol period. Whoever makes
+the change states them again.
 
 **Every check must be independent of the last one.** The counts rest on it
 ([Lock Detection §3](lock-detect.md#3-why-independence-is-the-precondition-and-why-it-keeps-failing)).
@@ -74,13 +104,13 @@ One false drop of any flag drops the answer. With the budget `P` over a span
 
 1. Each flag's share is `dp_det_pfa_cell(P, N)`, so that `N` independent flags
     together meet `P`.
-1. Flag `i` makes `M = T / interval` checks in the span. Its target a check is
+1. Flag `i` makes `M = T x rate / interval` checks in the span. Its target a check is
     `dp_det_pfa_cell(share, M)`.
 1. Its count is `n_down = dp_det_verify_count(p_miss, target)`.
 
 What the whole counts really give is then computed, not assumed. A flag drops
-falsely once every `dp_det_verify_delay(p_miss, n_down) x interval` seconds on
-average. The flags' rates add, and the report gives the answer's drops in two
+falsely once every `dp_det_verify_delay(p_miss, n_down) x interval / rate`
+seconds on average. The flags' rates add, and the report gives the answer's drops in two
 forms: the **chance** over the span and the **average gap** between drops, in
 seconds of good signal.
 
@@ -89,7 +119,8 @@ so the answer drops less often than the independent figure says. However they
 are related, the chance is never above the sum of the flags' own, which is the
 same number at these sizes.
 
-This is the arithmetic, on three flags with made-up rates. It runs:
+This is the arithmetic, on three flags with made-up rates and intervals
+already in seconds. It runs:
 
 ```python
 from math import exp
@@ -152,7 +183,7 @@ signal.
 Two losses, two answers, and both are reported:
 
 - **The signal is gone.** Every flag starts missing, and the first to reach
-    its count drops the answer: the shortest `n_down x interval`.
+    its count drops the answer: the shortest `n_down` checks.
 - **One thing is lost**, timing say. Only its flag sees it, so the time is
     that flag's own.
 
@@ -190,8 +221,10 @@ budget at 4 dB Es/N0
 - **It reuses** `dp_lockdet_*`, `dp_det_pfa_cell()`, `dp_det_verify_count()`
     and `dp_det_verify_delay()`. No probability law is written again.
 - **Home:** beside `LockDet`, in `doppler.detection`.
-- **Up to 64 flags**, so that `down` is one bit a flag in C. Python gives
-    positions.
+- **Up to 64 flags**, so that `down` is one bit a flag.
+- **One report for one flag or many.** `dp_lock_combine_report()` reads back
+    what the counts in use give. Called with a single flag it answers for that
+    flag alone, so there is no second record.
 - **`LockDet` gains the three numbers of
     [§2](#2-what-is-known-about-a-flag)**, in one commit. That moves the state
     version of every object that packs one, directly or in a child: `LockDet`,
@@ -201,8 +234,12 @@ budget at 4 dB Es/N0
 
 ## 8. Not known yet
 
-- **A list of flags in one Python call.** `jm` binds one object a call today,
-    so the first version adds them one by one.
+- **The Python face.** Planned as `lock.add(flag, rate)`, then `lock.locked`
+    and `lock.down`. The binding must keep every added flag alive, and `jm`
+    keeps only the last one passed, so it waits for
+    [just-makeit#3116](https://github.com/just-buildit/just-makeit/issues/3116).
+- **A flag inside another object.** Python reaches a `LockDet`, not the
+    detector inside a `Dll` or a `SymbolSync`. C takes its address.
 - **How soon `AsyncDsssReceiver` reports a real loss** at these counts. The
     owner accepts about 40 ms; the receiver's change measures it.
 

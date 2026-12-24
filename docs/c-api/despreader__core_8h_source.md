@@ -101,7 +101,7 @@ extern "C"
  * composition: costas + dll children + running bit-sync histogram/state;
  * the owned code copy is restored by create. */
 #define DESPREADER_STATE_MAGIC DP_FOURCC ('D', 'S', 'P', 'R')
-#define DESPREADER_STATE_VERSION 6u /* v6: dll child grew (window sum,     \
+#define DESPREADER_STATE_VERSION 7u /* v7: LockDet's stated rates (#4046); v6: dll child grew (window sum,     \
                                         the rate table, the last look's    \
                                         terms, DLL v16-v18); v5: dll child \
                                         grew (output level, #2495); v4:    \

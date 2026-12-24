@@ -66,7 +66,7 @@ never acquired is R1's failure, not a bit error.
 
 ## 2. How it does it
 
-[![Block diagram of the receiver: search, refine, track, demodulate and lock](../assets/async_dsss_receiver_415_blocks.svg)](../assets/async_dsss_receiver_415_blocks.svg)
+[![Block diagram of the receiver: search, refine, track, demodulate, hold and release](../assets/async_dsss_receiver_415_blocks.svg)](../assets/async_dsss_receiver_415_blocks.svg)
 
 *The whole receiver. Click it for full size. Solid lines carry samples,
 dashed lines carry control. Only one of search, refine and track runs at a
@@ -231,7 +231,8 @@ sign is found later rather than not at all.
 ### 2.4 Lock, hold and release
 
 Five flags say what is locked: code, carrier, symbols, and the demodulator's
-carrier and timing. The code and carrier flags are derived for this point
+carrier and timing. The code flag and the symbol flag decide everything
+below; the other three are only reported. The code and carrier flags are derived for this point
 from a stated false-alarm and detection probability. **The symbol flag and
 the demodulator's carrier flag are constants with no stated rates, and its
 timing flag is derived for 10 dB and another pulse**
@@ -244,15 +245,28 @@ early-late spacing plus 2 chips of the peak. So the average is over the
 whole off-peak code, and no one sidelobe or interferer can sit in it. The
 draw is from a fixed seed: the same samples give the same lock.
 
-- **Hold.** Once locked, if the code flag and the symbol flag are both
-    down, the loops coast instead of following noise.
-- **Release.** Both down for longer than `lost_confirm_s`, the caller's
-    number, and the receiver reports the signal lost and waits for the
-    caller's `reset()`. 0 turns this off.
-- **Search again.** With `reacquire` on, the symbol flag alone decides, and
-    the receiver searches again by itself. It is off by default, and while
-    it is off a lock on the wrong frequency is never left
-    ([#3092][i3092]).
+**One flag down, the loops run.** That is a weak or disturbed signal, and the
+loops have to follow it.
+
+**Both down, the loops coast.** The carrier loop and the code loop stop
+updating, and run on at the frequency, phase rate and code rate they had when
+both flags were last up. Nothing measured since then steers them, so they do
+not wander off on noise. The flags keep looking, and when either comes back
+up both loops run again. Before the first lock nothing coasts: the loops are
+still pulling in. The demodulator's own loops are not held.
+
+**Down for longer than `lost_confirm_s`, the signal is let go.** What follows
+depends on `reacquire`:
+
+| `reacquire`      | what is timed                                     | what happens                                                                              |
+| ---------------- | ------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| off, the default | both flags down                                   | the receiver reports the signal lost, and waits; the caller's `reset()` starts the search |
+| on               | the symbol flag down, even if the code flag is up | the receiver starts the search itself                                                     |
+
+The time counts from the hand-over too, so a signal that never locks is also
+let go. `lost_confirm_s` is the caller's number, and 0 turns this off. While
+`reacquire` is off, a lock on the wrong frequency is never left
+([#3092][i3092]).
 
 ## 3. The sizes
 

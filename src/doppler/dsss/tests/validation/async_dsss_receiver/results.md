@@ -45,6 +45,7 @@ The header's lock and lifecycle claims, each pinned in `native/tests/async_dsss_
 | decodes at the Es/N0 floor (the 3.069 Mcps point's claim: BER under 5% at 4, 5, 6, 8 and 10 dB, no Doppler) | `_test_awgn_esn0_floor` |
 | at 5 dB on a 500 Hz/s ramp, the same point, it reaches tracking with a finite Doppler (whether it decodes there is not asserted) | `_test_spec_combined_scenario_at_spec_floor` |
 | `differential` acts in a demap this object does not offer: steps()' symbols are the same either way (`@param differential`, #2471) | `_test_differential_does_not_change_the_symbols` |
+| a new receiver's search asks for four threads (`ASYNC_DSSS_RX_SEARCH_THREADS`), or the online cores when there are fewer, and starts none before its first steps() call; the symbols are the same at any count (section 4) | `_test_search_threads_default`, `_test_threads_change_nothing_but_cost` |
 
 
 ## 2. Characterisation
@@ -240,6 +241,7 @@ The 3.069 Mcps point's arrival, EVM, dropout and false-lock limits retired with 
 | PASS | [2.2 GHz, noise alone] the fine check passes 104 of 96,000 false seeds: not shown to exceed the 0.1% it is designed to (at most 0.131%, 95%; section 2.4) |
 | PASS | [2.8 GHz, noise alone] the fine check passes 76 of 96,000 false seeds: not shown to exceed the 0.1% it is designed to (at most 0.099%, 95%; section 2.4) |
 | PASS | [2.8 GHz 4 dB] of 300 seeds on a real signal 0 are refused: not shown to exceed the 1% the fine hand-over is designed to miss (at most 1.26%, 95%; section 2.4 has the larger run) |
+| PASS | a receiver nobody set a count on searches on four threads, or on every core of a machine with fewer (#4037) |
 | PASS | [2.2 GHz 4 dB] the error rate is a result: settled, aligned, 1187 errors, and its EVM, M2M4 and theory cross-checks agree |
 | PASS | [2.2 GHz 4 dB] the error rate is not below the BPSK bound (its interval's upper limit, 2.17e-02, reaches 1.25e-02) |
 | PASS | [2.2 GHz 4 dB] the receiver is within 1 dB of the BPSK bound: 0.77 dB, at most 0.90 dB at 99% confidence |
@@ -261,5 +263,5 @@ The 3.069 Mcps point's arrival, EVM, dropout and false-lock limits retired with 
 ## 5. Summary
 
 - **6 findings**, 3 of them gaps or confirmed defects: F2, F3, F4
-- **20/20 limits** hold
+- **21/21 limits** hold
 - Raw run: `data/dropout.csv`, `data/ramp.csv`, `data/code_lock.csv` and `data/code_lock_terms.csv` (the lock harness; the last two are the code lock's statistic against the detection model and its signal and noise terms, #3134), `data/ber.csv`, `data/burst.csv` and `data/spec.csv` (the error-rate harness) -- the two harnesses' `--check --emit` blocks; `data/sweep.txt`, `data/ber_sweep.txt` and `data/loss_sweep.txt` -- the three harnesses' full sweeps; `data/window_comparison.txt` -- the error-rate harness's `--window-comparison`, both carrier windows paired at the 4 dB floor, the measurement the owner's decision on the code-period window rests on (measured with the Gardner timing detector, before DTTL); `data/pullin_windows.txt` -- the pull-in harness's `--windows 25` on the bank as built; `data/speed_*.json` -- `make bench-levels`' records of the C benchmark; `data/noise_search.txt`, `data/noise_rates.txt` and `data/signal_rates.txt` -- the refine harness's `--search-noise`, `--noise-only --rates` and `--signal-rates`, run on implementer 0x51 part 0x002 at aad78521b. The full sweeps ran on implementer 0x51 part 0x002 at aad78521b (`data/sweep_provenance.txt`), and the error-rate sweep on implementer 0x51 part 0x002 at aad78521b (`data/ber_sweep_provenance.txt`).

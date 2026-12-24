@@ -302,6 +302,15 @@ happens and how often one gets through are measured in
 `refine=False` nothing confirms a detection: every one is tracked, until the
 release rule lets go of it.
 
+**The search uses up to four threads.** That is the default here and on
+`Ccsds415Receiver`, or your online cores when there are fewer. The symbols
+are the same at any count. `rx.set_threads(1)` keeps everything on the
+calling thread, which is what you want with a thread a receiver;
+`rx.set_threads(0)` asks for every core. A checkpoint carries the count, so
+call it again after restoring on a different machine.
+[`AsyncDsssPool`](#asyncdssspool-n-receivers-one-search) runs each of its
+receivers on one thread and spreads them over its own workers.
+
 **If you call `seed()` yourself, accepted is not tracked.** `seed()` returns
 as soon as the receiver starts refining. Watch the state after each
 `steps()`: tracking means the seed was confirmed, and searching (idle, for a

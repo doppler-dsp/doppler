@@ -70,6 +70,7 @@
 * **ASYNC\_DSSS\_RX\_REF\_SIGN\_FRAC** ([**async\_dsss\_receiver\_core.h**](async__dsss__receiver__core_8h.md))
 * **ASYNC\_DSSS\_RX\_REF\_SPAN** ([**async\_dsss\_receiver\_core.h**](async__dsss__receiver__core_8h.md))
 * **ASYNC\_DSSS\_RX\_REF\_TARGET** ([**async\_dsss\_receiver\_core.h**](async__dsss__receiver__core_8h.md))
+* **ASYNC\_DSSS\_RX\_SEARCH\_THREADS** ([**async\_dsss\_receiver\_core.h**](async__dsss__receiver__core_8h.md))
 * **AWGN\_STATE\_MAGIC** ([**awgn\_core.h**](awgn__core_8h.md))
 * **AWGN\_STATE\_VERSION** ([**awgn\_core.h**](awgn__core_8h.md))
 

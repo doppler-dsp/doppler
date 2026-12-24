@@ -30,9 +30,9 @@
  * must lock to be timed at all.
  *
  * Each rate is per receiver. The rows run on one thread; those named
- * `threads=all` run the search on every core, which is what a receiver does
- * when nobody sets a count. Not timed as a rate: refinement, a one-time
- * transient.
+ * `threads=all` run the search on every core, asked for by name
+ * (set_threads (0)): a receiver's own default is at most four. Not timed as a
+ * rate: refinement, a one-time transient.
  *
  * PUSH times single calls of PUSH_N samples, the ones that do far more work
  * than the rest (doppler#3972): the push that finds a signal, the push that
@@ -181,7 +181,7 @@ typedef struct
 {
   const char *tag; /* "2.2GHz" */
   double      carrier_hz;
-  int         threads; /* 1, or 0 for every core, the default */
+  int         threads; /* 1, or 0 for every core */
 } spec_pt_t;
 
 /* The spec-point stream at 11 MSa/s, a block at a time: the use-case
@@ -223,8 +223,8 @@ spec_src_next (spec_src_t *s, float _Complex *x, size_t n)
 }
 
 /* The point's receiver on the row's thread count. One thread is the
-   receiver's speed goal; every core is what a caller who sets nothing gets,
-   and a row of it is wall time, named so. */
+   receiver's speed goal; every core is a count a caller asks for, and a row
+   of it is wall time, named so. */
 static dp_async_dsss_receiver_state_t *
 spec_rx (const uint8_t *code, const spec_pt_t *pt)
 {

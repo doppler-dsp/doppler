@@ -1,7 +1,9 @@
 #include "doppler/async_dsss_receiver/async_dsss_receiver_core.h"
 #include "doppler/async_dsss_receiver/async_dsss_receiver_private.h"
 #include "doppler/correlation/correlation_core.h"
+#include "doppler/correlator/correlator_private.h"
 #include "doppler/detection/detection_core.h"
+#include "doppler/dp_parallel.h"
 #include "doppler/dsss_receiver/sym_hold_private.h"
 #include "doppler/loop_filter/loop_filter_core.h"
 #include "doppler/mpsk_receiver/mpsk_receiver_private.h"
@@ -2099,6 +2101,11 @@ dp_async_dsss_receiver_create (
       free (obj);
       return NULL;
     }
+  /* The default count, planned and not started: a pool sets each of its
+     receivers to 1 straight after this, and N receivers must not each
+     start and stop workers on the way (#4037). */
+  dp__search_plan_threads (
+      obj->acq, dp_threads_resolve (0, ASYNC_DSSS_RX_SEARCH_THREADS));
   /* A physically-coupled carrier moves the code too: the searcher's
      hand-off advances its hit's phase by the drift over half its dwell
      (#1254), and a coherent block aligns its epochs (#1256). The same

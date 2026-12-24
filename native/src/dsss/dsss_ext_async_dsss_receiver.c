@@ -1683,8 +1683,9 @@ static PyGetSetDef AsyncDsssReceiver_getset[] = {
     "measurement.\n",
     NULL },
   { "threads", (getter)AsyncDsssReceiver_getprop_threads, NULL,
-    "Workers the searcher runs, the calling thread included; 1 = serial. Set "
-    "with dp_async_dsss_receiver_set_threads().\n",
+    "Workers the searcher runs, the calling thread included; 1 = serial. At "
+    "most four on a new receiver; set with "
+    "dp_async_dsss_receiver_set_threads().\n",
     NULL },
   { "consumed", (getter)AsyncDsssReceiver_getprop_consumed, NULL,
     "Inputs the last dp_async_dsss_receiver_steps() call took: its x_len, or "
@@ -2685,13 +2686,23 @@ static PyMethodDef AsyncDsssReceiverObj_methods[] = {
     "\n"
     "Forwards to dp_correlator_set_threads() on the receiver's searcher. The\n"
     "search is bit-identical at every count, so this changes the cost of a\n"
-    "steps() call and nothing about its output. A pool that steps its\n"
-    "receivers in parallel sets each one to 1. A mutator's value, so it\n"
-    "travels in the state blob (#2022), in one place: the searcher's own\n"
-    "blob, as the request, which dp_correlator_set_state() applies through\n"
-    "dp_correlator_set_threads(). A pool's 1 restores as 1 everywhere; a\n"
-    "writer's 0 restores as 0, which the reader runs on its own online\n"
-    "cores. Setup path; not while another thread is inside steps().\n"
+    "steps() call and nothing about its output.\n"
+    "\n"
+    "A new receiver asks for four threads (ASYNC_DSSS_RX_SEARCH_THREADS), or\n"
+    "the online cores when there are fewer, so a searching receiver may keep\n"
+    "up to four cores awake. Its workers start at its first steps() call, so\n"
+    "one set to 1 before that never starts any. 0 asks for every online\n"
+    "core.\n"
+    "\n"
+    "A pool that steps its receivers in parallel sets each one to 1. A\n"
+    "mutator's value, so it travels in the state blob (#2022), in one place:\n"
+    "the searcher's own blob, as the request, which\n"
+    "dp_correlator_set_state() applies through dp_correlator_set_threads().\n"
+    "A pool's 1 restores as 1 everywhere; a writer's 0 restores as 0, which\n"
+    "the reader runs on its own online cores. The default travels as the\n"
+    "count its writer asked for: a 2 from a two-core machine stays 2 on a\n"
+    "larger one, and a 4 stays 4 on a smaller one, until this is called\n"
+    "there. Setup path; not while another thread is inside steps().\n"
     "\n"
     "Parameters\n"
     "----------\n"
@@ -2710,6 +2721,8 @@ static PyMethodDef AsyncDsssReceiverObj_methods[] = {
     ">>> rx = AsyncDsssReceiver(code=[1, 0, 1, 1, 0, 0, 1], chip_rate=1e6,\n"
     "...                        symbol_rate=1e6 / 28.0, sample_rate=4e6, "
     "cn0_dbhz=60.0)\n"
+    ">>> 1 <= rx.threads <= 4     # the default\n"
+    "True\n"
     ">>> rx.set_threads(1)\n"
     ">>> rx.threads\n"
     "1\n" },

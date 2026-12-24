@@ -108,7 +108,8 @@ _chip_dist (double a, double b, double l)
 /* create's domain: 1 to ASYNC_DSSS_POOL_MAX_RECEIVERS receivers, threads
    >= 0, and whatever a receiver refuses. Each receiver's engine runs on
    one thread. Sabotage: drop the receiver-count check -> 0 builds a pool
-   of nothing; drop set_threads(1) -> the engine reads the core count. */
+   of nothing; drop set_threads(1) -> each asks for a receiver's own default
+   (#4037), up to four, red where there are two CPUs or more. */
 static int
 _test_create_domain (void)
 {
@@ -136,7 +137,12 @@ _test_create_domain (void)
       false, 0.0, 0.0, 0, true);
   DP_REQUIRE (p != NULL && p->rx[0]->acq->search->window_bins > 1);
   for (size_t i = 0; i < p->n_receivers; i++)
-    DP_CHECK (dp_async_dsss_receiver_get_threads (p->rx[i]) == 1);
+    {
+      DP_CHECK (dp_async_dsss_receiver_get_threads (p->rx[i]) == 1);
+      DP_CHECK (p->rx[i]->acq->search->threads_req == 1);
+    }
+  DP_CHECK_MSG (p->search->acq->search->threads_req == 0,
+                "the pool's 0 is every core, not a receiver's default");
   /* The search runs on the pool's own thread count, capped at one worker a
      tile (#2773, async-dsss-receiver.md §5): two asked for runs on two
      (asked explicitly, so this holds on a one-core box), one on one, and

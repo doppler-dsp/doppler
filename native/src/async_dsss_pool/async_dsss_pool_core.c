@@ -87,8 +87,9 @@ dp_async_dsss_pool_create (
           dp_async_dsss_pool_destroy (s);
           return NULL;
         }
-      /* N engines each starting a pool of every core would oversubscribe
-         N-fold: the parallelism is across receivers instead. */
+      /* N engines each starting a receiver's default workers would
+         oversubscribe N-fold: the parallelism is across receivers
+         instead. */
       (void)dp_async_dsss_receiver_set_threads (s->rx[i], 1);
       /* No search of its own: idle until the controller seeds it (§6). */
       (void)dp_async_dsss_receiver_set_pooled (s->rx[i], true);

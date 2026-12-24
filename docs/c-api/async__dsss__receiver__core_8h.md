@@ -138,7 +138,7 @@ despreading" lock, de-chattered by up/down hysteresis._  |
 |  size\_t | [**dp\_async\_dsss\_receiver\_get\_sps**](#function-dp_async_dsss_receiver_get_sps) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_MpskReceiver's samples per symbol._  |
 |  void | [**dp\_async\_dsss\_receiver\_get\_state**](#function-dp_async_dsss_receiver_get_state) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state, void \* blob) <br>_Serialize the receiver: its own fields, then each child, then the carrier carry (live samples, zero-padded to tsamps)._  |
 |  [**dp\_lockdet\_rule\_t**](structdp__lockdet__rule__t.md) | [**dp\_async\_dsss\_receiver\_get\_sym\_lock\_rule**](#function-dp_async_dsss_receiver_get_sym_lock_rule) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_The rules behind the receiver's five lock decisions, each its levels and verify counts (_ [_**dp\_lockdet\_rule\_t**_](structdp__lockdet__rule__t.md) _), for a caller that draws a lock statistic beside the line it is decided against._ |
-|  int | [**dp\_async\_dsss\_receiver\_get\_threads**](#function-dp_async_dsss_receiver_get_threads) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_Workers the searcher runs, the calling thread included; 1 = serial. Set with_ [_**dp\_async\_dsss\_receiver\_set\_threads()**_](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_set_threads) _._ |
+|  int | [**dp\_async\_dsss\_receiver\_get\_threads**](#function-dp_async_dsss_receiver_get_threads) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_Workers the searcher runs, the calling thread included; 1 = serial. At most four on a new receiver; set with_ [_**dp\_async\_dsss\_receiver\_set\_threads()**_](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_set_threads) _._ |
 |  int | [**dp\_async\_dsss\_receiver\_get\_tracking**](#function-dp_async_dsss_receiver_get_tracking) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_1 once the live tracking chain is built and demodulating; 0 in every other state._  |
 |  size\_t | [**dp\_async\_dsss\_receiver\_get\_window\_len**](#function-dp_async_dsss_receiver_get_window_len) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_The code-only reference's window: the_ `window_len` _the last_[_**dp\_async\_dsss\_receiver\_configure\_reference()**_](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_configure_reference) _took, 0 when off._ |
 |  void | [**dp\_async\_dsss\_receiver\_reset**](#function-dp_async_dsss_receiver_reset) ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_Return to the searching state. Resets the embedded search and restarts the refine-stage chain and the live tracking chain from their placeholder seed (phase 0, no Doppler). A receiver that has locked cannot be "reset back to tracking the same signal," only back to searching_  _every object's reset() semantics in this codebase._ |
@@ -223,6 +223,7 @@ despreading" lock, de-chattered by up/down hysteresis._  |
 | define  | [**ASYNC\_DSSS\_RX\_REF\_SIGN\_FRAC**](async__dsss__receiver__core_8h.md#define-async_dsss_rx_ref_sign_frac)  `0.5`<br> |
 | define  | [**ASYNC\_DSSS\_RX\_REF\_SPAN**](async__dsss__receiver__core_8h.md#define-async_dsss_rx_ref_span)  `126u`<br> |
 | define  | [**ASYNC\_DSSS\_RX\_REF\_TARGET**](async__dsss__receiver__core_8h.md#define-async_dsss_rx_ref_target)  `5e-4`<br> |
+| define  | [**ASYNC\_DSSS\_RX\_SEARCH\_THREADS**](async__dsss__receiver__core_8h.md#define-async_dsss_rx_search_threads)  `4`<br> |
 
 ## Detailed Description
 
@@ -2154,7 +2155,7 @@ The rule.
 
 ### function dp\_async\_dsss\_receiver\_get\_threads 
 
-_Workers the searcher runs, the calling thread included; 1 = serial. Set with_ [_**dp\_async\_dsss\_receiver\_set\_threads()**_](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_set_threads) _._
+_Workers the searcher runs, the calling thread included; 1 = serial. At most four on a new receiver; set with_ [_**dp\_async\_dsss\_receiver\_set\_threads()**_](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_set_threads) _._
 ```C++
 int dp_async_dsss_receiver_get_threads (
     const dp_async_dsss_receiver_state_t * state
@@ -2728,7 +2729,13 @@ int dp_async_dsss_receiver_set_threads (
 
 
 
-Forwards to [**dp\_correlator\_set\_threads()**](correlator__core_8h.md#function-dp_correlator_set_threads) on the receiver's searcher. The search is bit-identical at every count, so this changes the cost of a steps() call and nothing about its output. A pool that steps its receivers in parallel sets each one to 1. A mutator's value, so it travels in the state blob (#2022), in one place: the searcher's own blob, as the request, which [**dp\_correlator\_set\_state()**](correlator__core_8h.md#function-dp_correlator_set_state) applies through [**dp\_correlator\_set\_threads()**](correlator__core_8h.md#function-dp_correlator_set_threads). A pool's 1 restores as 1 everywhere; a writer's 0 restores as 0, which the reader runs on its own online cores. Setup path; not while another thread is inside steps().
+Forwards to [**dp\_correlator\_set\_threads()**](correlator__core_8h.md#function-dp_correlator_set_threads) on the receiver's searcher. The search is bit-identical at every count, so this changes the cost of a steps() call and nothing about its output.
+
+
+A new receiver asks for four threads (ASYNC\_DSSS\_RX\_SEARCH\_THREADS), or the online cores when there are fewer, so a searching receiver may keep up to four cores awake. Its workers start at its first steps() call, so one set to 1 before that never starts any. 0 asks for every online core.
+
+
+A pool that steps its receivers in parallel sets each one to 1. A mutator's value, so it travels in the state blob (#2022), in one place: the searcher's own blob, as the request, which [**dp\_correlator\_set\_state()**](correlator__core_8h.md#function-dp_correlator_set_state) applies through [**dp\_correlator\_set\_threads()**](correlator__core_8h.md#function-dp_correlator_set_threads). A pool's 1 restores as 1 everywhere; a writer's 0 restores as 0, which the reader runs on its own online cores. The default travels as the count its writer asked for: a 2 from a two-core machine stays 2 on a larger one, and a 4 stays 4 on a smaller one, until this is called there. Setup path; not while another thread is inside steps().
 
 
 
@@ -2748,6 +2755,8 @@ Forwards to [**dp\_correlator\_set\_threads()**](correlator__core_8h.md#function
 >>> from doppler.dsss import AsyncDsssReceiver
 >>> rx = AsyncDsssReceiver(code=[1, 0, 1, 1, 0, 0, 1], chip_rate=1e6,
 ...                        symbol_rate=1e6 / 28.0, sample_rate=4e6, cn0_dbhz=60.0)
+>>> 1 <= rx.threads <= 4     # the default
+True
 >>> rx.set_threads(1)
 >>> rx.threads
 1
@@ -3657,6 +3666,23 @@ Target false-update and miss probability of the reference threshold.
 
 
 Declared, not derived: a per-window budget of 5e-4 on each side. At span 126 and Pe 0.019 it gives the threshold 17; the two error rates it is held to are printed by the two [**dp\_det\_transition\_tail()**](detection__core_8h.md#function-dp_det_transition_tail) calls above. 
+
+
+        
+
+<hr>
+
+
+
+### define ASYNC\_DSSS\_RX\_SEARCH\_THREADS 
+
+```C++
+#define ASYNC_DSSS_RX_SEARCH_THREADS `4`
+```
+
+
+
+Most threads a new receiver's search asks for, the calling one included; it asks for the online cores when there are fewer. A chosen number, not a derived one: a search of one-period dwells wakes its workers at the end of every code period, thousands of times a second, and a wide default takes cores from whatever runs beside the receiver. [**dp\_async\_dsss\_receiver\_set\_threads()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_set_threads) asks for any other count. 
 
 
         

@@ -53,10 +53,14 @@
 #include "dp_test.h"
 
 #include "doppler/dp_complex.h"
+#include "doppler/dp_thread.h" /* dp_cpu_count */
 #include "doppler/wfm/wfm_dsp.h" /* dp_wfm_cont_dsss_chips: the wfmgen C API       */
 #include "doppler/wfm_synth/wfm_synth_core.h"
 #include <limits.h>
 #include <math.h>
+#if defined(__linux__)
+#include <sched.h> /* the default on a machine with few cores */
+#endif
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -5883,6 +5887,114 @@ _test_slow_time_depth_from_physical_inputs (void)
   return 0;
 }
 
+/* One check of the default on the CPUs this process may use now: the count
+   asked for and run is min(4, cores), written out here so a changed constant
+   is red, and create() starts no worker. */
+static int
+_default_threads_are (const uint8_t *code, int want)
+{
+  dp_async_dsss_receiver_state_t *rx = _slow_rx (code, 45.0, 5000.0, 0.0, 0.0);
+  DP_REQUIRE (rx != NULL);
+  DP_REQUIRE (rx->acq->search->window_bins == 5); /* tiles do not cap it */
+  DP_CHECK_EQ_INT (rx->acq->search->threads_req, want);
+  DP_CHECK_EQ_INT (dp_async_dsss_receiver_get_threads (rx), want);
+  DP_CHECK_MSG (rx->acq->pool == NULL, "create starts no worker");
+  /* The first push starts them: one code period in, an epoch to search. */
+  enum
+  {
+    N_IN = 2 * 1023 * SLOW_SPC
+  };
+  static const float _Complex quiet[N_IN];
+  float _Complex sym[64];
+  (void)dp_async_dsss_receiver_steps (rx, quiet, N_IN, sym, 64);
+  DP_CHECK_MSG ((rx->acq->pool != NULL) == (want > 1),
+                "the first push starts the workers");
+  DP_CHECK_EQ_INT (dp_async_dsss_receiver_get_threads (rx), want);
+  dp_async_dsss_receiver_destroy (rx);
+  return 0;
+}
+
+/* A new receiver's search asks for four threads, or the online cores when
+ * there are fewer (#4037), and so does the 415.1-B-1 view. set_threads(0)
+ * still asks for every core, and the standalone engine still does by
+ * default. The default travels in a blob as the count asked for, both ways.
+ * Sabotage: drop the plan from create() -> the request reads 0, red; plan 4
+ * whatever the cores -> red on two CPUs; call dp_correlator_set_threads()
+ * there -> a pool exists before any push, red. */
+static int
+_test_search_threads_default (void)
+{
+  uint8_t code[1023];
+  dp_dsss_gold_1023 (code);
+  const int cores = dp_cpu_count ();
+  const int want  = cores < 4 ? cores : 4;
+  DP_CHECK (_default_threads_are (code, want) == 0);
+
+  dp_async_dsss_receiver_state_t *a = _slow_rx (code, 45.0, 5000.0, 0.0, 0.0);
+  dp_async_dsss_receiver_state_t *v = dp_s415_rx (code, 2.2e9, true);
+  DP_REQUIRE (a != NULL && v != NULL);
+  DP_CHECK_EQ_INT (v->acq->search->threads_req, want);
+  dp_async_dsss_receiver_destroy (v);
+  DP_REQUIRE (dp_async_dsss_receiver_set_threads (a, 0) == DP_OK);
+  DP_CHECK_EQ_INT (a->acq->search->threads_req, 0);
+  DP_CHECK_EQ_INT (dp_async_dsss_receiver_get_threads (a),
+                   cores < 5 ? cores : 5); /* one a tile at D = 1 */
+  dp_async_dsss_receiver_destroy (a);
+
+  dp_correlator_state_t *c = dp_correlator_create_continuous (
+      code, 1023, SLOW_CR * SLOW_SPC, SLOW_CR, SLOW_RS, 45.0, 5000.0, 1e-3,
+      0.9, 0, 1, 0.0);
+  DP_REQUIRE (c != NULL);
+  DP_CHECK_EQ_INT (c->search->threads_req, 0);
+  dp_correlator_destroy (c);
+
+#if defined(__linux__)
+  /* The machine with fewer cores than four: this process on two of its CPUs
+     (one, where that is all it has). */
+  cpu_set_t all, few;
+  CPU_ZERO (&all);
+  CPU_ZERO (&few);
+  DP_REQUIRE (sched_getaffinity (0, sizeof all, &all) == 0);
+  int n_few = 0;
+  for (int i = 0; i < CPU_SETSIZE && n_few < 2; i++)
+    if (CPU_ISSET (i, &all))
+      {
+        CPU_SET (i, &few);
+        n_few++;
+      }
+  dp_async_dsss_receiver_state_t *big
+      = _slow_rx (code, 45.0, 5000.0, 0.0, 0.0);
+  DP_REQUIRE (big != NULL);
+  DP_REQUIRE (sched_setaffinity (0, sizeof few, &few) == 0);
+  const int                       ok = _default_threads_are (code, n_few);
+  dp_async_dsss_receiver_state_t *two_a
+      = _slow_rx (code, 45.0, 5000.0, 0.0, 0.0);
+  dp_async_dsss_receiver_state_t *two_b
+      = _slow_rx (code, 45.0, 5000.0, 0.0, 0.0);
+  DP_REQUIRE (two_a != NULL && two_b != NULL);
+  const size_t   nb   = dp_async_dsss_receiver_state_bytes (big);
+  unsigned char *blob = malloc (nb);
+  DP_REQUIRE (blob != NULL);
+  /* The larger machine's count, taken whole on two CPUs. */
+  dp_async_dsss_receiver_get_state (big, blob);
+  DP_CHECK_EQ_INT (dp_async_dsss_receiver_set_state (two_b, blob), DP_OK);
+  DP_CHECK_EQ_INT (two_b->acq->search->threads_req, want);
+  DP_CHECK_EQ_INT (dp_async_dsss_receiver_get_threads (two_b), want);
+  DP_REQUIRE (sched_setaffinity (0, sizeof all, &all) == 0);
+  DP_CHECK (ok == 0);
+  /* And the smaller one's, kept on all of them. */
+  dp_async_dsss_receiver_get_state (two_a, blob);
+  DP_CHECK_EQ_INT (dp_async_dsss_receiver_set_state (big, blob), DP_OK);
+  DP_CHECK_EQ_INT (big->acq->search->threads_req, n_few);
+  DP_CHECK_EQ_INT (dp_async_dsss_receiver_get_threads (big), n_few);
+  free (blob);
+  dp_async_dsss_receiver_destroy (big);
+  dp_async_dsss_receiver_destroy (two_a);
+  dp_async_dsss_receiver_destroy (two_b);
+#endif
+  return 0;
+}
+
 /* set_threads() changes the cost and nothing else: five Doppler tiles
  * searched serially and on a pool give the same symbols and the same
  * status, sample for sample. Sabotage: let a tile's rows depend on its
@@ -9471,6 +9583,7 @@ main (void)
   DP_CHECK (_test_lock_rules () == 0);
   DP_CHECK (_test_tlm_in_situ_probes () == 0);
   DP_CHECK (_test_slow_time_depth_from_physical_inputs () == 0);
+  DP_CHECK (_test_search_threads_default () == 0);
   DP_CHECK (_test_threads_change_nothing_but_cost () == 0);
   DP_CHECK (_test_dwells_start_on_the_block_grid () == 0);
   DP_CHECK (_test_depth_finds_what_one_epoch_misses () == 0);

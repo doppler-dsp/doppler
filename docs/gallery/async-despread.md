@@ -24,13 +24,20 @@ Two things make the asynchronous case different:
     code-rate aid, [`Dll.set_rate_aid`](../guide/tracking-loops.md). Aided, the loop
     carries only what the estimate missed, so it can stay narrow.
 
-The setup is CCSDS Gold-1023 at 3.069 Mcps, asynchronous BPSK at 2700 bps, two
-samples per chip, at 10 dB Es/N0. The page runs the link twice, unaided and
-aided, at two Dopplers:
+The link is the CCSDS 415.1-B-1 forward link at the low end of its band,
+2.2 GHz: a 1,023-chip Gold code at 3.21 Mcps, asynchronous BPSK at 3,000 symbols
+a second, captured at 11 MSa/s. That is 3.42 samples a chip, and `Dll` takes it
+as it is: neither a chip nor a code period need be a whole number of samples.
+Its numbers are read from
+[`ccsds415_point()`][doppler.ccsds.ccsds415_point]. The page runs at 10 dB
+Es/N0, 6 dB above the link's 4 dB floor, so that the symbols can be read by eye.
+It shows how the loop behaves and does not certify it.
 
-- **0.6 ppm, this link's Doppler**: a 1500 Hz carrier offset on a 2.5 GHz
-    carrier, which dilates the code by 1.8 chips/s.
-- **5 ppm, inflated** to about eight times this link's, 15 chips/s, to show what
+The page runs the link twice, unaided and aided, at two Dopplers:
+
+- **0.7 ppm, this link's Doppler**: the 1,500 Hz edge of the link's Doppler
+    uncertainty on the 2.2 GHz carrier, which dilates the code by 2.2 chips/s.
+- **5 ppm, inflated** to about seven times this link's, 16 chips/s, to show what
     the aid is for.
 
 ## What the runs show
@@ -42,15 +49,15 @@ aided, at two Dopplers:
 - **At the inflated Doppler, only the aided loop holds.** Unaided, the narrow
     loop must pull in the whole dilation, and the transient takes it off the code
     within tens of milliseconds. Its lock statistic falls to the noise and stays
-    there. Aided, nothing changes from the 0.6 ppm run.
+    there. Aided, the loop holds as it does at 0.7 ppm.
 - **The filter output reads high by up to one NCO step.** The code NCO commands
-    its rate in whole phase-increment steps of `SF·spc/2³²` chips per chip, 0.48
+    its rate in whole phase-increment steps of `SF·spc/2³²` chips per chip, 0.82
     ppm here, and truncates. A settled filter output therefore sits between the
-    rate the loop carries and one step above it. At this link's Doppler one step
-    is nearly the whole Doppler, so the code loop's rate is not how to measure the
+    rate the loop carries and one step above it. One step is more than this
+    link's whole Doppler, so the code loop's rate is not how to measure the
     Doppler. The carrier estimate is.
 - **The output is the data.** A locked loop emits the data symbols along one
-    axis, four samples per code period and 4.44 per symbol, so each symbol's
+    axis, four samples per code period and 4.19 per symbol, so each symbol's
     sign spans four or five samples. Its power along that axis stands above its
     power across it by up to the link budget's `1 + 2·SNR` per output sample.
     It reads below the budget because a sample straddling a data flip loses
@@ -60,18 +67,27 @@ aided, at two Dopplers:
 The script prints this run's numbers: the settled filter outputs, when the
 unaided loop lost the inflated Doppler, and the output's power along its axis
 against across it. That ratio is the eigenvalues of the output's I/Q second
-moments, so it does not depend on the carrier phase. Three bounds come from the
-object and the link, not the draw: the output rate; the settled filter output
-sitting between the carried rate and one NCO step above it; and the output's
-power along one axis. The script widens the second by a quarter step either
-side for the noise left in its mean, and takes half the budget as the line for
-the third. Which loops held lock is this run's
+moments, so it does not depend on the carrier phase. Four bounds come from the
+object and the link, not the draw:
+
+- the output rate;
+- the settled filter output, between the carried rate and one NCO step above it,
+    with a quarter step either side for the noise left in its mean;
+- at 0.7 ppm, the unaided filter output less the aided one, which is the dilation
+    within a quarter step. This is the one that shows the aid at work there: a
+    step is more than the dilation, so an unaided loop also passes the bound
+    above;
+- the output's power along one axis, with half the budget as the line.
+
+Which loops held lock is this run's
 outcome, and the script asserts it for this run.
 
 ## How it works
 
 The emitter is [`wfm.Synth`][doppler.wfm.Synth] in continuous DSSS mode,
-on nominal frequency, with its own PRBS payload.
+on nominal frequency, with its own PRBS payload, at two samples a chip.
+[`resample.RateConverter`][doppler.resample.RateConverter] takes it to the
+capture's rate.
 [`impairment.DopplerChannel`][doppler.impairment.DopplerChannel] applies the motion
 from one parameter: it dilates every clock in the stream and shifts the carrier
 to match. The noise is [`source.AWGN`][doppler.source.AWGN] at the Es/N0.
@@ -92,16 +108,18 @@ time at 5.7 dB
 
 One carrier estimate wipes the carrier and, divided by the carrier frequency, is
 the rate aid. The loop starts at the code phase acquisition reports, to one
-sample. The channel delays the stream by 10.5 samples, which is 5.25 chips at two
-samples per chip. The code phase runs opposite to the delay, so the loop starts
-at `SF − 5` and pulls in the last quarter chip. That pull-in is the first couple
-of hundred milliseconds in the filter-output panels.
+sample. The converter and the channel delay the stream by 28.5 samples, which is
+8.32 chips. The code phase runs opposite to the delay, so the loop starts 28
+samples back, at `SF − 8.18`, and pulls in the last seventh of a chip. Unaided,
+the loop filter also has the dilation to take up, which is its climb over the
+first couple of hundred milliseconds in the upper filter-output panel.
 
 ```python
 --8<-- "src/doppler/examples/async_despread_demo.py:track"
 ```
 
-The checks run on one row per code period, and on the despread output:
+The checks run on one row per push of 4,096 samples, about 1.2 code periods, and
+on the despread output:
 
 ```python
 --8<-- "src/doppler/examples/async_despread_demo.py:validate"
@@ -119,16 +137,16 @@ for a higher C/N0 than the link has.
 ## What you're seeing
 
 1. **Code lock statistic** (left). Unaided in orange, aided in blue, against the
-    lock threshold. At 0.6 ppm the two traces lie on top of each other. At 5 ppm
+    lock threshold. At 0.7 ppm the two traces nearly coincide. At 5 ppm
     the unaided statistic falls to the noise early in the run, and the aided one
-    stays where it was at 0.6 ppm.
-1. **Loop filter output** (right), `code_rate − 1` in ppm, per code period and as
+    stays where it was at 0.7 ppm.
+1. **Loop filter output** (right), `code_rate − 1` in ppm, per push and as
     a 30 ms mean. The dashed line is the dilation. Each shaded band is where a
     loop reads when it carries its rate: from that rate to one NCO step above it,
     orange from the dilation and blue from zero. At 5 ppm the unaided output climbs
     toward the dilation, loses the code before it gets there, and wanders.
 1. **The despread output** (bottom): about fourteen symbols of the aided loop's
-    output at 0.6 ppm, from the settled half. I carries the data, in runs of
+    output at 0.7 ppm, from the settled half. I carries the data, in runs of
     four or five samples per symbol and longer where neighbors share a sign,
     and Q is noise about zero. The data lands on I only because this demo
     wipes the carrier with the channel's exact offset and the channel adds no

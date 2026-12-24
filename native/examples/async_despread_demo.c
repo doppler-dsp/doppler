@@ -11,11 +11,11 @@
  *   - dp_dll_create() takes the loop's damping and its early/late spacing
  *     too. The Python defaults, 0.707 and half a chip, are named here.
  *   - dp_dll_steps() writes into a buffer the CALLER owns, sized by
- *     dp_dll_steps_max_out() for the push length: a push of one code period
- *     emits a few samples per segment, far fewer than it takes in.
- *   - the channel takes at most DOPPLER_CHANNEL_MAX_BLOCK samples a call, and
- *     its output length varies by a sample from call to call. That variation
- *     is the dilation itself.
+ *     dp_dll_steps_max_out() for the push length: a push of a code period or
+ *     so emits a handful of samples, far fewer than it takes in.
+ *   - the converter and the channel write into the caller's buffers too, and
+ *     their output lengths vary by a sample from call to call: a fractional
+ *     rate, and the dilation itself.
  *   - the telemetry is the caller's: one row per push, read from the loop's
  *     getters after the push. Nothing in the loop keeps a history.
  *
@@ -30,11 +30,13 @@
  *   §1  The despread output is SEGMENTS samples per code period, and every
  *       loop locks within 50 ms.
  *   §2  This run: aided, the loop holds lock at both Dopplers. Unaided, it
- *       holds this link's 0.6 ppm and loses the inflated 5 ppm.
+ *       holds this link's 0.7 ppm and loses the inflated 5 ppm.
  *   §3  A locked loop's settled filter output is the rate it carries, read
  *       high by up to one NCO step: the code NCO truncates its command to
- *       steps of SF * SPC / 2^32 chips per chip. Unaided, the loop carries
- *       the dilation; aided, nothing.
+ *       steps of SF * spc / 2^32 chips per chip. Unaided, the loop carries
+ *       the dilation; aided, nothing. One step is more than this link's
+ *       dilation, so the aid is shown by the difference: the unaided output
+ *       less the aided one is the dilation, within a quarter step.
  *   §4  A locked loop's output is the data along one axis, at whatever
  *       carrier phase the data sits: its power along that axis stands above
  *       its power across it by up to the link budget's 1 + 2 * SNR per output
@@ -53,7 +55,9 @@
  *   ./build/native/examples/async_despread_demo
  */
 #include "doppler/dp_complex.h"
+#include <doppler/RateConverter/RateConverter_core.h>
 #include <doppler/awgn/awgn_core.h>
+#include <doppler/ccsds/ccsds_415.h>
 #include <doppler/detection/detection_core.h>
 #include <doppler/dll/dll_core.h>
 #include <doppler/doppler_channel/doppler_channel_core.h>
@@ -65,25 +69,26 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-/* ── Setup: this scenario's numbers ─────────────────────────────────────────
- * Gold-1023 at 3.069 Mcps, 2700 bps BPSK, two samples per chip, so one code
- * period is 2,046 samples: one push. A 1500 Hz carrier offset on a 2.5 GHz
- * carrier is this link's Doppler, 0.6 ppm; 5 ppm is inflated, to show what the
- * aid is for. Es/N0 is 10 dB. */
-#define SF 1023u
-#define SPC 2u
-#define TE (SF * SPC)
-#define CHIP_RATE 3.069e6
-#define FS (CHIP_RATE * (double)SPC)
-#define SYM_RATE 2700.0
-#define EPOCH_S ((double)TE / FS)
-#define CARRIER_HZ 2.5e9
-#define CARRIER_OFFSET_HZ 1500.0
+/* ── Setup: the 415.1-B-1 forward link ──────────────────────────────────────
+ * The point's constants come from doppler/ccsds/ccsds_415.h; the numbers that
+ * follow from the carrier and the capture's rate -- the chip rate, the 3.42
+ * samples a chip -- come from dp_ccsds_415_point(), in main(). This link's
+ * Doppler is the 1,500 Hz edge of the point's uncertainty on its 2.2 GHz
+ * carrier, 0.7 ppm; 5 ppm is inflated, to show what the aid is for. Es/N0 is
+ * 10 dB, 6 dB above the link's floor. */
+#define SF DP_CCSDS_415_SF
+#define FS DP_CCSDS_415_FS
+#define SYM_RATE DP_CCSDS_415_SYM
+#define CARRIER_HZ DP_CCSDS_415_FC_LO
+#define CARRIER_OFFSET_HZ DP_CCSDS_415_SPAN_HZ
 #define LINK_PPM (1e6 * CARRIER_OFFSET_HZ / CARRIER_HZ)
 #define INFLATED_PPM 5.0
 #define ESN0_DB 10.0
-#define CN0_DBHZ (ESN0_DB + 10.0 * log10 (SYM_RATE))
 #define DURATION_S 0.6
+#define PUSH 4096u  /* samples a push into the loop: any size will do */
+#define TX_SPC 2    /* the emitter's samples per chip */
+#define CHUNK 8192u /* emitter samples a pass through the converter */
+#define CONV_CAP (2u * CHUNK + 64u) /* the converter's output, at most */
 #define SEED_EMITTER 0u
 #define SEED_NOISE 2u
 
@@ -94,10 +99,6 @@
 #define SEGMENTS 4u /* despread samples per code period */
 #define PFA 1e-3    /* the lock detector's false-alarm rate per decision */
 #define PD 0.99     /* its detection rate per decision, at the C/N0 */
-
-/* The code NCO's rate step, chips per chip: one phase increment of its
-   32-bit accumulator, which turns once per code period. */
-#define NCO_STEP ((double)TE / 4294967296.0)
 
 /** @brief One push's telemetry, read from the loop after the push. */
 struct row
@@ -120,20 +121,30 @@ struct row
     }                                                                         \
   while (0)
 
+/** @brief Passes of CHUNK emitter samples that make DURATION_S of signal. */
+static size_t
+n_chunks (const dp_ccsds_415_point_t *p)
+{
+  return (size_t)lround (DURATION_S * p->chip_rate * TX_SPC / CHUNK);
+}
+
 /** @brief The link at a Doppler: the shipped continuous-DSSS synth on
- *  nominal frequency with its own PRBS payload, through a DopplerChannel,
- *  plus noise.
+ *  nominal frequency with its own PRBS payload, at two samples a chip,
+ *  through a RateConverter to the capture's rate and a DopplerChannel, plus
+ *  noise.
  *
  *  Writes the received stream into @p x, which holds @p cap samples, and
  *  returns its length, or 0 if a source fails to open. The channel's carrier
- *  offset and delay go to @p offset_hz and @p delay: they stand in for the
- *  carrier estimate an upstream carrier loop hands over and the code phase
- *  acquisition hands over. */
+ *  offset goes to @p offset_hz, and how late the code arrives, in samples of
+ *  the capture, to @p late: the converter's delay and the channel's. They
+ *  stand in for the carrier estimate an upstream carrier loop hands over and
+ *  the code phase acquisition hands over. */
 static size_t
-receive (const uint8_t *code, double doppler_ppm, float complex *x, size_t cap,
-         double *offset_hz, double *delay)
+receive (const uint8_t *code, const dp_ccsds_415_point_t *p,
+         double doppler_ppm, float complex *x, size_t cap, double *offset_hz,
+         double *late)
 {
-  const size_t n = (size_t)(DURATION_S / EPOCH_S) * TE;
+  const double ratio = p->samples_per_chip / TX_SPC;
   /* The emitter, named in dp_wfm_synth_create()'s order: wfm.Synth's own
      defaults, so the payload is the one the Python twin sends. */
   const int             type = WFM_SYNTH_DSSS;
@@ -141,52 +152,56 @@ receive (const uint8_t *code, double doppler_ppm, float complex *x, size_t cap,
   const double          snr  = WFM_SYNTH_SNR_CLEAN; /* noise is added below */
   const int             snr_mode  = 0;              /* auto */
   const uint32_t        seed      = SEED_EMITTER;
-  const int             sps       = (int)SPC; /* samples per chip */
-  const int             pn_length = 15;       /* the PRBS register */
-  const uint64_t        pn_poly   = 0;        /* its maximal-length default */
-  const int             lfsr      = 0;        /* Galois */
+  const int             sps       = TX_SPC; /* samples per chip */
+  const int             pn_length = 15;     /* the PRBS register */
+  const uint64_t        pn_poly   = 0;      /* its maximal-length default */
+  const int             lfsr      = 0;      /* Galois */
   const double          f_end     = 0.0;
   dp_wfm_synth_state_t *syn
-      = dp_wfm_synth_create (type, FS, freq, snr, snr_mode, seed, sps,
-                             pn_length, pn_poly, lfsr, f_end);
+      = dp_wfm_synth_create (type, p->chip_rate * TX_SPC, freq, snr, snr_mode,
+                             seed, sps, pn_length, pn_poly, lfsr, f_end);
+  dp_RateConverter_state_t   *rc = dp_RateConverter_create (ratio, 0);
   dp_doppler_channel_state_t *ch
       = dp_doppler_channel_create (FS, CARRIER_HZ, doppler_ppm, 0.0);
   dp_awgn_state_t *awg = dp_awgn_create (
       SEED_NOISE, dp_awgn_amplitude_for_snr (
                       (float)(ESN0_DB - 10.0 * log10 (FS / SYM_RATE)), 1.0f));
-  float complex *tx  = malloc (cap * sizeof *tx);
-  size_t         got = 0;
-  if (syn && ch && awg && tx && n <= cap
-      && dp_wfm_synth_set_dsss_cont (syn, code, SF, CHIP_RATE / SYM_RATE,
+  float complex *tx    = malloc (CHUNK * sizeof *tx);
+  float complex *conv  = malloc (CONV_CAP * sizeof *conv);
+  float complex *noise = malloc (cap * sizeof *noise);
+  size_t         got   = 0;
+  if (syn && rc && ch && awg && tx && conv && noise
+      && dp_wfm_synth_set_dsss_cont (syn, code, SF, p->chip_rate / SYM_RATE,
                                      WFM_DSSS_DATA_PRBS, NULL, 0)
              == 0)
     {
-      dp_wfm_synth_steps (syn, tx, n);
-      /* The channel takes at most DOPPLER_CHANNEL_MAX_BLOCK samples a call. */
-      for (size_t i = 0; i < n; i += DOPPLER_CHANNEL_MAX_BLOCK)
+      for (size_t k = n_chunks (p); k > 0; k--)
         {
-          size_t blk = n - i < DOPPLER_CHANNEL_MAX_BLOCK
-                           ? n - i
-                           : DOPPLER_CHANNEL_MAX_BLOCK;
-          got += dp_doppler_channel_execute (ch, tx + i, blk, x + got,
-                                             cap - got);
+          dp_wfm_synth_steps (syn, tx, CHUNK);
+          const size_t m
+              = dp_RateConverter_execute (rc, tx, CHUNK, conv, CONV_CAP);
+          got += dp_doppler_channel_execute (ch, conv, m, x + got, cap - got);
         }
-      /* The transmit buffer is spent; it holds the noise now. */
-      dp_awgn_generate (awg, got, tx, cap);
+      dp_awgn_generate (awg, got, noise, cap);
       for (size_t i = 0; i < got; i++)
-        x[i] += tx[i];
+        x[i] += noise[i];
       *offset_hz = dp_doppler_channel_get_offset_hz (ch);
-      *delay     = dp_doppler_channel_get_delay_samples (ch);
+      /* The converter's delay is in its own input samples. */
+      *late = dp_RateConverter_get_group_delay (rc) * ratio
+              + dp_doppler_channel_get_delay_samples (ch);
     }
+  free (noise);
+  free (conv);
   free (tx);
   dp_awgn_destroy (awg);
   dp_doppler_channel_destroy (ch);
+  dp_RateConverter_destroy (rc);
   dp_wfm_synth_destroy (syn);
   return got;
 }
 
-/** @brief Wipe the carrier, then despread with a Dll, one code period per
- *  push, and read the loop after each push into @p rows.
+/** @brief Wipe the carrier, then despread with a Dll, PUSH samples at a
+ *  time, and read the loop after each push into @p rows.
  *
  *  One carrier estimate does two jobs: it wipes the carrier, and divided by
  *  the carrier frequency it is the code-rate aid. The loop starts at the code
@@ -201,15 +216,15 @@ receive (const uint8_t *code, double doppler_ppm, float complex *x, size_t cap,
  *  @p stream_len. Returns 0, or 1 if the loop cannot be built or
  *  configured. */
 static int
-track (const uint8_t *code, const float complex *x, size_t n_push,
-       double carrier_estimate_hz, double delay, int aided, struct row *rows,
-       double *eta, float complex *stream, size_t stream_cap,
-       size_t *stream_len)
+track (const uint8_t *code, const dp_ccsds_415_point_t *p,
+       const float complex *x, size_t n_push, double carrier_estimate_hz,
+       double late, int aided, struct row *rows, double *eta,
+       float complex *stream, size_t stream_cap, size_t *stream_len)
 {
   /* Named in dp_dll_create()'s order, so an arity mismatch shows as a line. */
   const size_t    code_len  = SF;
-  const size_t    spc       = SPC;
-  const double    init_chip = (double)SF - floor (delay) / (double)SPC;
+  const double    spc       = p->samples_per_chip; /* not a whole number */
+  const double    init_chip = (double)SF - floor (late) / spc;
   const double    bn        = BN;
   const double    zeta      = ZETA;
   const double    spacing   = SPACING;
@@ -217,18 +232,19 @@ track (const uint8_t *code, const float complex *x, size_t n_push,
   dp_dll_state_t *dll      = dp_dll_create (code, code_len, spc, init_chip, bn,
                                             zeta, spacing, segments);
   dp_lo_state_t  *lo       = dp_lo_create (-carrier_estimate_hz / FS);
-  float complex  *wiped    = malloc ((size_t)TE * sizeof *wiped);
-  const size_t    cap      = dll ? dp_dll_steps_max_out (dll, TE) : 0;
+  float complex  *wiped    = malloc (PUSH * sizeof *wiped);
+  const size_t    cap      = dll ? dp_dll_steps_max_out (dll, PUSH) : 0;
   float complex  *despread = malloc (cap * sizeof *despread);
   CHECK (dll && lo && wiped && despread, "the loop and its buffers open");
 
-  CHECK (dp_dll_set_symbol_period (dll, SEGMENTS * CHIP_RATE
+  CHECK (dp_dll_set_symbol_period (dll, SEGMENTS * p->chip_rate
                                             / ((double)SF * SYM_RATE))
              == DP_OK,
          "the symbol period is taken");
-  const size_t look    = dp_dll_get_symbol_window (dll) * (TE / SEGMENTS);
-  const int    n_looks = dp_det_n_noncoh (dp_det_cn0_to_snr (CN0_DBHZ, FS),
-                                          (int)look, PD, PFA, 4000);
+  const int look    = (int)lround ((double)dp_dll_get_symbol_window (dll)
+                                   * ((double)SF * spc) / SEGMENTS);
+  const int n_looks = dp_det_n_noncoh (
+      dp_det_cn0_to_snr (dp_ccsds_415_cn0 (ESN0_DB), FS), look, PD, PFA, 4000);
   CHECK (n_looks >= 1, "the C/N0 supports a lock decision");
   CHECK (dp_dll_configure_lock (dll, PFA, (size_t)n_looks, 0.0) == DP_OK,
          "the lock detector configures");
@@ -244,10 +260,10 @@ track (const uint8_t *code, const float complex *x, size_t n_push,
   *stream_len = 0;
   for (size_t k = 0; k < n_push; k++)
     {
-      dp_lo_steps (lo, TE, wiped, TE);
-      for (size_t i = 0; i < TE; i++)
-        wiped[i] *= x[k * TE + i];
-      size_t m = dp_dll_steps (dll, wiped, TE, despread, cap);
+      dp_lo_steps (lo, PUSH, wiped, PUSH);
+      for (size_t i = 0; i < PUSH; i++)
+        wiped[i] *= x[k * PUSH + i];
+      size_t m = dp_dll_steps (dll, wiped, PUSH, despread, cap);
       for (size_t i = 0; i < m && *stream_len < stream_cap; i++)
         stream[(*stream_len)++] = despread[i];
       rows[k].locked     = dp_dll_get_locked (dll);
@@ -304,10 +320,20 @@ main (void)
   dp_gold_generate (gd, SF, code, SF);
   dp_gold_destroy (gd);
 
-  /* The capture, with room for the channel's sample of slack. */
-  const size_t   n   = (size_t)(DURATION_S / EPOCH_S) * TE;
-  const size_t   cap = n + 64;
-  float complex *x   = malloc (cap * sizeof *x);
+  /* The point's numbers at this carrier and rate. One code period is
+     3,500.6 samples. The code NCO's rate step, chips per chip, is one phase
+     increment of its 32-bit accumulator, which turns once per period. */
+  const dp_ccsds_415_point_t point    = dp_ccsds_415_point (CARRIER_HZ, FS);
+  const double               period   = (double)SF * point.samples_per_chip;
+  const double               nco_step = period / 4294967296.0;
+
+  /* The capture, with a sample of slack a pass for the fractional rate and
+     the dilation. */
+  const size_t chunks = n_chunks (&point);
+  const size_t cap
+      = (size_t)((double)(chunks * CHUNK) * point.samples_per_chip / TX_SPC)
+        + chunks + 64;
+  float complex *x = malloc (cap * sizeof *x);
   struct row    *rows[2][2]; /* [link, inflated][unaided, aided] */
   float complex *stream[2][2];
   size_t         stream_len[2][2];
@@ -318,18 +344,19 @@ main (void)
 
   for (int d = 0; d < 2; d++)
     {
-      double offset_hz = 0.0, delay = 0.0;
-      size_t len = receive (code, ppm[d], x, cap, &offset_hz, &delay);
+      double offset_hz = 0.0, late = 0.0;
+      size_t len = receive (code, &point, ppm[d], x, cap, &offset_hz, &late);
       CHECK (len > 0, "the %.1f ppm link opens", ppm[d]);
-      n_push[d] = len / TE;
+      n_push[d] = len / PUSH;
       for (int aided = 0; aided < 2; aided++)
         {
-          /* SEGMENTS a period, and one period's more for the slack. */
-          const size_t stream_cap = (n_push[d] + 1) * SEGMENTS;
-          rows[d][aided]          = malloc (n_push[d] * sizeof (struct row));
+          /* SEGMENTS a period, and two periods' more for the slack. */
+          const size_t stream_cap
+              = ((size_t)((double)(n_push[d] * PUSH) / period) + 2) * SEGMENTS;
+          rows[d][aided]   = malloc (n_push[d] * sizeof (struct row));
           stream[d][aided] = malloc (stream_cap * sizeof (float complex));
           CHECK (rows[d][aided] && stream[d][aided], "the rows allocate");
-          CHECK (track (code, x, n_push[d], offset_hz, delay, aided,
+          CHECK (track (code, &point, x, n_push[d], offset_hz, late, aided,
                         rows[d][aided], &eta, stream[d][aided], stream_cap,
                         &stream_len[d][aided])
                      == 0,
@@ -337,7 +364,7 @@ main (void)
         }
     }
 
-  const double ms = 1e3 * EPOCH_S; /* one push, ms */
+  const double ms = 1e3 * PUSH / FS; /* one push, ms */
 
   /* §1: SEGMENTS despread samples per code period, and every loop locks. */
   size_t first[2][2];
@@ -345,13 +372,13 @@ main (void)
   for (int d = 0; d < 2; d++)
     for (int aided = 0; aided < 2; aided++)
       {
-        const struct row *r     = rows[d][aided];
-        size_t            total = 0;
+        const struct row *r       = rows[d][aided];
+        const double      periods = (double)(n_push[d] * PUSH) / period;
+        size_t            total   = 0;
         for (size_t k = 0; k < n_push[d]; k++)
           total += r[k].samples;
-        CHECK (labs ((long)total - (long)(SEGMENTS * n_push[d]))
-                   <= (long)SEGMENTS,
-               "%zu despread samples over %zu code periods", total, n_push[d]);
+        CHECK (fabs ((double)total - SEGMENTS * periods) <= SEGMENTS,
+               "%zu despread samples over %.1f code periods", total, periods);
         first[d][aided] = first_lock (r, n_push[d]);
         CHECK ((double)first[d][aided] * ms < 50.0,
                "%.1f ppm aided=%d: first lock at %.0f ms", ppm[d], aided,
@@ -388,13 +415,15 @@ main (void)
   {
     int d, aided;
   } settled[3] = { { 0, 0 }, { 0, 1 }, { 1, 1 } };
+  double means[3];
   for (int i = 0; i < 3; i++)
     {
       int    d       = settled[i].d;
       int    aided   = settled[i].aided;
       double carried = aided ? 0.0 : ppm[d] * 1e-6;
       double mean    = settled_filter (rows[d][aided], n_push[d]);
-      double steps   = (mean - carried) / NCO_STEP;
+      double steps   = (mean - carried) / nco_step;
+      means[i]       = mean;
       CHECK (steps >= -0.25 && steps <= 1.25,
              "%.1f ppm aided=%d: filter output %+.2f ppm is %+.2f NCO steps "
              "from the %.2f ppm the loop carries",
@@ -404,6 +433,12 @@ main (void)
               ppm[d], aided ? "aided  " : "unaided", 1e6 * mean, steps,
               1e6 * carried);
     }
+  /* The aid carries this link's dilation: it is what the unaided loop's
+     filter output has over the aided one's. The range above cannot show it,
+     since one step is more than the whole dilation. */
+  const double taken = means[0] - means[1];
+  CHECK (fabs (taken - ppm[0] * 1e-6) <= 0.25 * nco_step,
+         "%.1f ppm: the aid took %+.2f ppm off the loop", ppm[0], 1e6 * taken);
 
   /* §4: the output is the data along one axis while the loop holds the
      code, noise once it has lost it. The two eigenvalues of the output's
@@ -411,7 +446,8 @@ main (void)
      it, whatever carrier phase the data sits at. Per output sample the SNR
      is Es/N0 over the samples a symbol spans, so along stands above across
      by up to 1 + 2 * SNR; half that is the line. */
-  const double per_symbol = SEGMENTS * CHIP_RATE / ((double)SF * SYM_RATE);
+  const double per_symbol
+      = SEGMENTS * point.chip_rate / ((double)SF * SYM_RATE);
   const double budget = 1.0 + 2.0 * pow (10.0, ESN0_DB / 10.0) / per_symbol;
   for (int d = 0; d < 2; d++)
     for (int aided = 0; aided < 2; aided++)

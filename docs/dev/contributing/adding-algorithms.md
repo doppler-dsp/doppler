@@ -90,6 +90,22 @@ shrinks: a line with no `Spine-skip` behind it is refused, and so is a
 line whose gap has closed. A row left out in silence fails
 `make spine-check`.
 
+**A new object lands with its report, design page and guide.** For an object
+`main` does not have, each of the three has to be on the branch: no
+`Spine-skip`, `scripts/.spine-gaps` line or `docs/.user-docs-exempt` line
+excuses one. The report is the Certify row's validation report. The other
+rows are as above, so a sweep that is not ready may be declared. There is one
+exception: an object with no public Python class owes no guide page. A renamed
+object is not new when the old one goes on the same branch and git sees the
+rename in the manifest or the public header.
+
+A new object may be certified in a report that has a shared name, as `rs` and
+`conv` are. Name its class or its header (`<obj>_core`) in backticks in that
+report, in the same branch, and declare the gap with a `Spine-skip` and its
+line. This stands in until a report declares the objects it covers
+([#3989](https://github.com/doppler-dsp/doppler/issues/3989)). Naming is not
+certifying: the reviewer checks that the report really measures the object.
+
 **A change answers for what describes it.** What a branch changes in an
 object's C decides which of its files must change with it:
 

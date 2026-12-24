@@ -1319,12 +1319,15 @@ starts_bad_reads_bad (const uint8_t *code)
   "down_sym,down_code,down_car,down_demod,down_sync,down_any"
 
 /* A burst no receiver may track wrong: 2.2 GHz, 7 dB, 12 MSa/s, +11 Hz/s,
-   seed 3011 (doppler#4006). A few of its first refine's sums start hundreds
-   of times the rest in amplitude (doppler#4044), so the fine estimate, right
-   within 4 Hz, does not pass its check. CarrierAcquisition's estimate was
-   then handed over, 5,035 Hz off, and the burst never locked in 20 s.
-   Asserted is the outcome: handed over inside the reliable pull-in, and
-   locked. Whether a seed was refused on the way is printed. */
+   seed 3011. A symbol edge cancels its first refine's first code period.
+   Two faults met there. That period left the Dll hundreds of times too large
+   (doppler#4044), so the fine estimate, right within 4 Hz, did not pass its
+   check; and CarrierAcquisition's estimate was then handed over, 5,035 Hz
+   off, and the burst never locked in 20 s (doppler#4006). With the level
+   fixed the first seed passes, so this burst no longer shows that a failed
+   check refuses the seed: the receiver's C tests hold that. It guards the
+   level: the first seed is not refused, is handed over inside the reliable
+   pull-in, and locks. */
 static int
 never_tracks_wrong (const uint8_t *code)
 {
@@ -1343,6 +1346,7 @@ never_tracks_wrong (const uint8_t *code)
            "%+.1f Hz off, %s\n",
            bu.refused, bu.t_track_ms, bu.handover_err_hz,
            bu.settled ? "locked" : "NOT LOCKED");
+  DP_CHECK_MSG (bu.refused == 0, "burst 3011's good seed passes (#4044)");
   DP_CHECK_MSG (fabs (bu.handover_err_hz) <= PULLIN_RELIABLE_HZ (fc),
                 "burst 3011 is handed over inside the pull-in (#4006)");
   DP_CHECK_MSG (bu.settled && !bu.slipped, "and locks (#4006)");

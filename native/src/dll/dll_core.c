@@ -1483,10 +1483,26 @@ dll_steps_impl (dp_dll_state_t *state, const float _Complex *x, size_t x_len,
                  data-wiped reference derives its own (see
                  dsss_receiver_core.c's `dsss_rx_carrier_update_from_partials`)
                  rather than this primitive baking one into its output. */
+              /* With no previous epoch to borrow from, best_abs is the plain
+                 sum, which a data transition inside the period can cancel:
+                 divided by it, the period left hundreds of times too large
+                 (doppler#4044). A transition is found inside the period
+                 instead: the first k partials against the rest, at every k.
+                 For the level alone; the loop steers on the plain sum. */
+              double level = best_abs;
+              if (!state->have_prev_epoch)
+                for (size_t k = 0; k + 1 < w; k++)
+                  {
+                    const double p
+                        = cabsf (2.0f * state->sums[k] - state->sums[w - 1])
+                          / tsamps;
+                    if (p > level)
+                      level = p;
+                  }
               if (state->out_level_n < DLL_OUT_LEVEL_PERIODS)
                 state->out_level_n++;
-              state->out_level += (best_abs - state->out_level)
-                                  / (double)state->out_level_n;
+              state->out_level
+                  += (level - state->out_level) / (double)state->out_level_n;
               const double lvl
                   = state->out_level > 0.0 ? state->out_level : 1.0;
               for (size_t k = 0; k < w; k++)

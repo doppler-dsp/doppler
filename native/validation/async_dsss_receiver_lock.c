@@ -210,8 +210,9 @@ flips_near (const dp_air_t *air, long n)
   return m ? (double)flips / (double)m : 0.0;
 }
 
-/* The point's emitter alone, no noise, sending `bits`; `lag_s` of silence
-   first, its frame `frame_off` symbols in at its first chip. */
+/* The point's emitter alone, no noise, sending `bits`; `lag_s` where it
+   starts, as dp_s415_emitter() takes it, its frame `frame_off` symbols in
+   at its first chip. */
 static int
 scene_init (dp_air_t *air, const uint8_t *code, double fc, double f0,
             double cn0, double lag_s, size_t frame_off, uint32_t seed,
@@ -373,8 +374,9 @@ run_dropout (const uint8_t *code, double fc, double esn0_db, uint32_t seed,
   uint8_t     *bits   = draw_bits (&st, n_bits);
 
   dp_air_t air;
-  DP_REQUIRE (scene_init (&air, code, fc, out->carrier_hz, cn0, 0.0, frame0,
-                          seed + 100000u, bits, n_bits));
+  DP_REQUIRE (scene_init (&air, code, fc, out->carrier_hz, cn0,
+                          DP_S415_START_DRAWN, frame0, seed + 100000u, bits,
+                          n_bits));
   dp_awgn_state_t                *g  = lk_noise (seed + 100000u, cn0);
   dp_async_dsss_receiver_state_t *rx = lk_rx (code, fc);
   if (!g || !rx)
@@ -773,11 +775,11 @@ run_ramp_forced (const uint8_t *code, bool refine, double f0, uint32_t seed,
   /* The emitter on the air (native/tests/dp_air_test.h): the shipped synth
      with its window, the front end's converter, a Doppler channel on the
      ramp, the shipped noise; the truth is the channel's own offset. */
-  dp_air_emitter_t e
-      = dp_s415_emitter (code, fc, f0, rate, cn0, 0.0, 100u + seed);
-  dp_air_t        air;
-  float _Complex *x   = malloc (RAMP_CHUNK * sizeof *x);
-  float _Complex *out = malloc (RAMP_CHUNK * sizeof *out);
+  dp_air_emitter_t e = dp_s415_emitter (code, fc, f0, rate, cn0,
+                                        DP_S415_START_DRAWN, 100u + seed);
+  dp_air_t         air;
+  float _Complex  *x   = malloc (RAMP_CHUNK * sizeof *x);
+  float _Complex  *out = malloc (RAMP_CHUNK * sizeof *out);
   DP_REQUIRE (rx && x && out
               && dp_air_init (&air, &e, 1, DP_CCSDS_415_FS, cn0, 7919u + seed,
                               RAMP_CHUNK));
@@ -1017,9 +1019,9 @@ run_code_lock (const uint8_t *code, double fc, double esn0, int noisy, int pin,
   const double     f0  = (2.0 * dp_uni (&st) - 1.0) * DP_CCSDS_415_SPAN_HZ;
   const size_t     fr = (size_t)(dp_uni (&st) * (double)DP_CCSDS_415_FRAME_SYM)
                         % DP_CCSDS_415_FRAME_SYM;
-  dp_air_emitter_t e
-      = dp_s415_emitter (code, fc, f0, 0.0, cn0, 0.0, seed + 200000u);
-  e.frame_off = fr;
+  dp_air_emitter_t e  = dp_s415_emitter (code, fc, f0, 0.0, cn0,
+                                         DP_S415_START_DRAWN, seed + 200000u);
+  e.frame_off         = fr;
   dp_air_t air;
   DP_REQUIRE (dp_air_init (&air, &e, 1, DP_CCSDS_415_FS, noisy ? cn0 : NAN,
                            seed * 7919u + 3u, PUSH));
@@ -1180,9 +1182,9 @@ run_noise_lock (const uint8_t *code, double fc, double esn0, int pin,
   const double     cn0 = dp_ccsds_415_cn0 (esn0);
   uint32_t         st  = trial_rng (seed + 300000u);
   const double     f0  = (2.0 * dp_uni (&st) - 1.0) * DP_CCSDS_415_SPAN_HZ;
-  dp_air_emitter_t e
-      = dp_s415_emitter (code, fc, f0, 0.0, cn0, 0.0, seed + 300000u);
-  dp_air_t air;
+  dp_air_emitter_t e   = dp_s415_emitter (code, fc, f0, 0.0, cn0,
+                                          DP_S415_START_DRAWN, seed + 300000u);
+  dp_air_t         air;
   DP_REQUIRE (dp_air_init (&air, &e, 1, DP_CCSDS_415_FS, NAN,
                            seed * 7919u + 5u, PUSH));
   dp_async_dsss_receiver_state_t *rx  = dp_s415_rx (code, fc, true);
@@ -1520,8 +1522,9 @@ run_longdrop (const uint8_t *code, double fc, uint32_t seed, double drop_s,
       = bits_for ((double)((lock_b + jitter_b + band_b + post_b + 2) * PUSH));
   uint8_t *bits = draw_bits (&st, n_bits);
   dp_air_t air;
-  DP_REQUIRE (scene_init (&air, code, fc, out->carrier_hz, cn0, 0.0, frame0,
-                          seed + 300000u, bits, n_bits));
+  DP_REQUIRE (scene_init (&air, code, fc, out->carrier_hz, cn0,
+                          DP_S415_START_DRAWN, frame0, seed + 300000u, bits,
+                          n_bits));
   dp_awgn_state_t                *g = lk_noise (seed + 300000u, cn0);
   dp_async_dsss_receiver_state_t *rx
       = dp_s415_rx_release (code, fc, true, LD_LOST_S);

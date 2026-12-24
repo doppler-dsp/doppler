@@ -291,7 +291,8 @@ dp_air_free (dp_air_t *a)
  * Build a scene of `k` emitters received at `fs`, the noise sized for a
  * unit-power emitter at `ref_cn0_dbhz` (NAN: no noise). `block` is the
  * most dp_air_next() is asked for at once. Returns 1, or 0 with the scene
- * freed on a refusal from any shipped object.
+ * freed on a refusal from any shipped object, or for a `lag_s` that is not a
+ * silence: negative or not a number.
  */
 static inline int
 dp_air_init (dp_air_t *a, const dp_air_emitter_t *em, int k, double fs,
@@ -321,10 +322,12 @@ dp_air_init (dp_air_t *a, const dp_air_emitter_t *em, int k, double fs,
   for (int i = 0; i < k; i++)
     {
       const dp_air_emitter_t *e = &em[i];
-      a->em[i]                  = *e;
-      a->spc[i]                 = e->spc ? e->spc : DP_AIR_SPC;
-      a->fs_gen[i]              = (double)a->spc[i] * e->chip_rate;
-      a->amp[i]                 = (float)pow (
+      if (!(e->lag_s >= 0.0))
+        goto fail;
+      a->em[i]     = *e;
+      a->spc[i]    = e->spc ? e->spc : DP_AIR_SPC;
+      a->fs_gen[i] = (double)a->spc[i] * e->chip_rate;
+      a->amp[i]    = (float)pow (
           10.0,
           (e->cn0_dbhz - (isnan (ref_cn0_dbhz) ? e->cn0_dbhz : ref_cn0_dbhz))
               / 20.0);

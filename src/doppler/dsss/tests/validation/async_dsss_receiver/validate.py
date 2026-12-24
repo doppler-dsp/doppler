@@ -114,13 +114,20 @@ SIGNAL_ARGS = ["--check", "--signal-rates", "--emit"]
 NOISE_DWELLS = 96_000
 NOISE_RATES = DATA / "noise_rates.txt"
 NOISE_SEARCH = DATA / "noise_search.txt"
+#: The fewest tests a carrier at which 1.8 times the pfa would be rejected
+#: with room: the committed run makes about 117,000 (#4042).
+SEARCH_TESTS = 100_000
 SIGNAL_DWELLS = 4_000
+#: The code-only window's share of a frame: DP_CCSDS_415_CODE_ONLY_SYM over
+#: DP_CCSDS_415_FRAME_SYM.
+CODE_ONLY_SHARE = 275 / 1000
 SIGNAL_RATES = DATA / "signal_rates.txt"
 #: What the fine hand-over is designed to miss of real signals:
 #: 1 - ASYNC_DSSS_RX_FINE_P_HO (async_dsss_receiver_core.h). The harness
 #: holds the run to the header's own constant; this only prints it.
 FINE_MISS = 0.01
-#: What the fine check is designed to pass of noise: the 415.1-B-1 receiver's
+#: What the fine check is designed to pass of noise, and the search to
+#: declare a test: the 415.1-B-1 receiver's
 #: pfa (ccsds_415.c). The harness holds the run to the receiver's own.
 FINE_PFA = 1e-3
 #: The fine estimate on the search's own hits (#4006), and the
@@ -273,6 +280,22 @@ def _noise_data(path: Path, block: str, target: str = "noise") -> Rows:
     return _blocks(path.read_text(encoding="utf-8"), name, (block,))[block]
 
 
+def _false_alarms(rows: Rows) -> tuple[int, int]:
+    """The search's tests on noise, and how many of them it declared on.
+
+    A detection still refining when its stream ends is one it declared.
+    """
+    return (
+        sum(int(r["tests"]) for r in rows),
+        sum(int(r["seeds"]) for r in rows),
+    )
+
+
+def _rate_span(k: int, n: int) -> str:
+    lo, hi = wilson(k, n)
+    return f"{lo:.3%} to {hi:.3%}"
+
+
 def section_noise(ns: Rows, nr: Rows, sr: Rows) -> None:
     """Section 2.4: what a false detection does to the receiver."""
     R.md("### 2.4 False detections: noise alone")
@@ -283,7 +306,8 @@ def section_noise(ns: Rows, nr: Rows, sr: Rows) -> None:
         "fine check does not pass, refuses it, and the receiver "
         "searches again (#3791). Two runs on noise alone, at the design "
         "C/N0's reference. The first is the receiver's own search, so it "
-        "says how often a false detection comes "
+        "says how often a false detection comes, by the clock and a test: a "
+        "test is one decided dwell, by the search's own count "
         "(`validate_async_dsss_receiver_refine --search-noise`, "
         "`data/noise_search.txt`):"
     )
@@ -292,13 +316,16 @@ def section_noise(ns: Rows, nr: Rows, sr: Rows) -> None:
     def row(tag: str, rs: Rows) -> list[str]:
         t = sum(float(r["secs"]) for r in rs)
         n = int(sum(float(r["seeds"]) - float(r["open"]) for r in rs))
+        tests, declared = _false_alarms(rs)
         no = int(sum(float(r["refused"]) for r in rs))
         k = n - no
         return [
             tag,
             f"{t:,.0f} s",
+            f"{tests:,}",
             f"{n}",
             f"one in {t / n:.0f} s" if n else "none",
+            f"{declared / tests:.3%} ({_rate_span(declared, tests)})",
             f"{no}",
             f"{k}",
             f"{wilson(k, n)[1]:.2%}" if n else "",
@@ -308,8 +335,10 @@ def section_noise(ns: Rows, nr: Rows, sr: Rows) -> None:
         [
             "carrier",
             "noise",
+            "tests",
             "false seeds",
             "how often",
+            "a test",
             "refused",
             "reached tracking",
             "at most (95%)",
@@ -392,6 +421,7 @@ def section_noise(ns: Rows, nr: Rows, sr: Rows) -> None:
     R.md()
     sk = sum(int(r["refused"]) for r in sr)
     sn = sum(int(r["dwells"]) for r in sr)
+    st = sum(int(r["turn_mid"]) for r in sr)
     R.md(
         "**What this settles.** A false detection costs the receiver the "
         "refine's dwell and the wait for the next block boundary, unless the "
@@ -407,7 +437,10 @@ def section_noise(ns: Rows, nr: Rows, sr: Rows) -> None:
         f"Of {sn:,} real signals at the design C/N0, {sk} were "
         f"refused: at most {wilson(sk, sn)[1]:.2%} (95%), against the "
         f"{FINE_MISS:.0%} the fine hand-over is designed to miss (section "
-        "4). One that is refused waits for the search to find it again."
+        "4). One that is refused waits for the search to find it again. "
+        f"The sign turned in the middle of the first period on {st:,} of "
+        "them; were every refusal one of those, that is at most "
+        f"{wilson(min(sk, st), st)[1]:.2%} of the times it happens."
     )
     R.md()
     R.md(
@@ -645,6 +678,7 @@ def section_hits(rows: Rows) -> None:
             "Es/N0",
             "ramp",
             "dwells",
+            "in the code-only window",
             "sign turned in mid first period",
             "wrong",
             "refused",
@@ -658,6 +692,7 @@ def section_hits(rows: Rows) -> None:
                 f"{float(r['esn0_db']):.0f} dB",
                 f"{float(r['rate_hz_s']):.0f} Hz/s",
                 f"{int(r['dwells']):,}",
+                f"{int(r['in_window']) / int(r['dwells']):.0%}",
                 f"{int(r['turn_mid']):,}",
                 f"{int(r['wrong'])}",
                 f"{int(r['refused'])}",
@@ -668,6 +703,24 @@ def section_hits(rows: Rows) -> None:
             for r in rows
             if r["range"] == "search" and float(r["esn0_db"]) >= 3
         ],
+    )
+    R.md()
+    sel = [
+        r for r in rows if r["range"] == "search" and float(r["esn0_db"]) >= 3
+    ]
+    n, turned, refused, window = _hits_sum(
+        sel, "dwells", "turn_mid", "refused", "in_window"
+    )
+    R.md(
+        f"**Where the search finds the signal.** {window / n:.0%} of these "
+        f"hits lie in the code-only window, {CODE_ONLY_SHARE:.1%} of a frame: "
+        "with no data in it, the search's coherent sum is whole there. "
+        f"So the sign turned in the middle of the first period on only "
+        f"{turned:,} of {n:,}, and {refused} refused says little about that "
+        f"case: at most {wilson(min(refused, turned), turned)[1]:.1%} of the "
+        "times it happens (95%). Section 2.4's seeds given by hand meet it "
+        "far more often, and they are what shows that a data transition no "
+        "longer refuses a good seed."
     )
     R.md()
     R.md(
@@ -1605,6 +1658,7 @@ def limits(
     signal: Rows,
     rates: Rows,
     hits: Rows,
+    search: Rows,
 ) -> None:
     R.md("## 4. Limits — claims a caller may rely on")
     R.md()
@@ -1650,6 +1704,16 @@ def limits(
         f"{_hits_sum(top, 'right')[0]:,}: in no cell more than "
         f"{miss:.2%} missed (95%; section 2.10)",
     )
+    # The harness holds the same test to the receiver's own pfa, and shows
+    # that it rejects 1.8 times it on as many tests.
+    for fc in sorted({float(r["fc_ghz"]) for r in search}):
+        m, k = _false_alarms([r for r in search if float(r["fc_ghz"]) == fc])
+        R.limit(
+            m >= SEARCH_TESTS and wilson(k, m)[0] <= FINE_PFA,
+            f"[{fc:.1f} GHz, noise alone] the search declares on {k} of "
+            f"{m:,} tests: not shown to exceed the {FINE_PFA:.1%} it is "
+            f"configured for ({_rate_span(k, m)}, 95%; section 2.4)",
+        )
     # A regression check, named for what it is: the committed run is not
     # shown to exceed the design. One cell a sum, the count before #3293,
     # gave 185 and 164 where 115 is the most this lets through.
@@ -1811,7 +1875,7 @@ def build(write: bool = True) -> Report:
     hits = _noise_data(HITS, "hits", "hits")
     section_hits(hits)
     review(sw, bsw)
-    limits(d, bsw["ber"], noise, signal, nr, hits)
+    limits(d, bsw["ber"], noise, signal, nr, hits, ns)
     R.executive("AsyncDsssReceiver", _takeaways(sw, bsw))
     R.summary(
         "\n- Raw run: `data/dropout.csv`, `data/ramp.csv`, "

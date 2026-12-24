@@ -119,6 +119,9 @@ typedef struct dp_correlator_search
   float _Complex *ref_spec; 
   float _Complex *map_spec; 
   float _Complex *map_work; 
+  float _Complex *map_last; 
+  double *map_sums; 
+  int in_strips;    
   struct dp__dd_tile *map_tiles; 
   size_t  *map_rows; 
   int32_t *map_off;  
@@ -556,7 +559,7 @@ int dp_correlator_set_threshold (dp_correlator_state_t *state,
  * the rate hypotheses, the carrier) and the stream position, the framer's
  * carry as its own child blob, the non-coherent power accumulator when
  * n_noncoh > 1, the last dwell's picks (the twins), and a tiled block's
- * raw epochs.  What a serial engine has already transformed of the block
+ * raw epochs.  What an engine has already transformed of the block
  * is not in it: the raw epochs are, and a restored engine transforms them
  * again at its next push, to the same bits.  The carry, the position, the block's epoch and the look
  * count must name one stream point, or the blob is refused.  acq's
@@ -710,6 +713,15 @@ int dp_correlator_state_check (const dp_correlator_state_t *state,
  * kept value per 256 cells, so the serial remainder is per tile and per
  * block, not per cell. dp_correlator_set_threads() sets the
  * count.
+ *
+ * **A dwell's work arrives with its epochs** (docs/design/acq-surface.md
+ * §18.2): at `D > 1` each epoch is transformed by the push that completes
+ * it, at any thread count, and the push that ends the block has slow time
+ * and the decision left. A coherent search of one tile, with no rate
+ * hypotheses and `lag_bins` a multiple of 256, decides its surface a strip
+ * of delays at a time and never holds it whole. Its reference, the mean of
+ * every cell unless the noise window or mode was changed, is within
+ * 65 * 2^-24 (3.9e-6) of the exact mean, relative, at any surface size.
  *
  * @code
  * // header-code: skip=a fragment: samples is the caller's stream

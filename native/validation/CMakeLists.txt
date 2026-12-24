@@ -1172,6 +1172,21 @@ target_link_libraries(validate_dd_map_surfaces PRIVATE doppler_lib_static ${DP_M
 add_test(NAME validate_dd_map_surfaces
          COMMAND validate_dd_map_surfaces --check)
 
+# Where fanning the map's gated stages over a pool starts to pay: the
+# measurement behind DP__DD_FAN_WORK and DP__DD_STRIP_WEIGHT
+# (correlator_map.h). A timing, so it is run on purpose on a quiet machine;
+# CTest runs --check, which holds the fanned stages to the serial ones' bits.
+add_executable(validate_correlator_fan
+               ${CMAKE_CURRENT_SOURCE_DIR}/correlator_fan.c)
+target_include_directories(validate_correlator_fan
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/tests
+                                   ${CMAKE_SOURCE_DIR}/native/benchmarks
+                                   ${CMAKE_SOURCE_DIR}/native/src/correlator)
+target_link_libraries(validate_correlator_fan PRIVATE doppler_lib_static ${DP_MATH_LIBRARY} Threads::Threads)
+add_test(NAME validate_correlator_fan
+         COMMAND validate_correlator_fan --check)
+
 # The matrix DFT certification: measures the design page's bound, the stored
 # phasors against the exact phase, and call and state independence. It reads
 # the stored phasors through the object's private header, so it is built with

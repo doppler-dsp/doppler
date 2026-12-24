@@ -1274,17 +1274,43 @@ built map in step 2.3.
 
 A block's raw epochs are held until it ends: a tiled block's in `blk_raw`, a
 narrow one's in the framer's ring. When §18.1's stages run on them depends on
-the thread count:
+what they need, not on the thread count:
 
-| engine               | each epoch's forward FFT, and its inverse in the rows-first order | slow time, magnitude and the decision |
-| -------------------- | ----------------------------------------------------------------- | ------------------------------------- |
-| serial, $D > 1$      | at the push that completes the epoch (`search_ready_held`)        | at the block's end                    |
-| more than one worker | at the block's end, fanned (§18.3)                                | at the block's end, fanned            |
+| stage                                                             | when                                                       |
+| ----------------------------------------------------------------- | ---------------------------------------------------------- |
+| each epoch's forward FFT, and its inverse in the rows-first order | at the push that completes the epoch (`search_ready_held`) |
+| slow time, magnitude and the decision                             | at the block's end                                         |
 
-The two decide the same surface, bit for bit: they run the same kernels in
-the same order on each epoch. The push that ends a block still carries slow
-time and the decision, so it is still the slowest push of a search, by less.
-Nothing here bounds what one push costs.
+There is no reason to wait for the other epochs: these stages read one. So
+an engine given its block a push at a time and one given it whole decide the
+same surface, bit for bit: the same kernels run in the same order on each
+epoch. The push that ends a block still carries slow time and the decision,
+so it is still the slowest push of a search, by less. Nothing here bounds
+what one push costs.
+
+**The block's end, in strips.** A search of one roll, one look and no rate
+hypotheses, whose rule picks rows first and whose `lag_bins` is a multiple of
+256, has no use for its surface once it is decided. It runs slow time on 64
+delays at a time and decides them while they are in cache (`search_strip`):
+magnitude, their sum, and the largest cell of each 256. The complex surface
+is never written. Every other search (tiled, several looks, a rate search)
+builds its surface whole, as before.
+
+- **The reference** is a float sum over each strip's row and a double over
+    those. A sum of 64 terms of one sign is within 63 roundings, the last
+    conversion is one more, and one is left for the double sum: within
+    $65 \cdot 2^{-24}$ of the cells' mean whatever the surface's size. The
+    order is the grid's, so it is one value at every thread count. It is not
+    the whole-surface sum's order, so the last digits of the reference moved
+    with this step.
+- **`dp_correlator_surface_complex()`** runs slow time again on the last
+    decided block, which is kept for it: two epoch buffers trade places at
+    each decision, and nothing is copied. They replace the surface, which is
+    `interp` times a buffer.
+
+`_search_strips_check` holds the strips to the whole-surface engine: the same
+hits in the same cells, dwells $10^{-4}$ either side of their own gate among
+them, and the reference to its bound.
 
 What is transformed early is **work, not state**. `map_epochs` counts it, and
 is not in the blob; a reset, a regrid, a change of carrier and a restore set
@@ -1294,8 +1320,9 @@ epoch transforms, and the blob's layout does not change.
 
 `_search_epochs_early_check` (`test_correlator_search.c`) counts the
 transforms at every epoch of a block and holds the surfaces and hits equal
-between the two, through each of those events. The benchmark rows are
-`async_dsss_receiver::push[...]`.
+between a block given an epoch a push and one given whole, through each of
+those events. The benchmark rows are `async_dsss_receiver::push[...]` and
+`async_dsss_receiver::steps[search,...,push=4096]`.
 
 `blk`, the tiles' post-inverse rows ($WDL$ complex values, 51 MB at the
 pool's full span), leaves the engine and its state blob, which is a version
@@ -1330,10 +1357,24 @@ the continuous `Correlator` gets its row in the serialization matrix (#2078, fam
 
 ### 18.3 Threading ([#2744](https://github.com/doppler-dsp/doppler/issues/2744))
 
-With workers, every stage runs once a block and fans once on the engine's
-pool, finer than tiles, and the surface is bit-identical at every thread count. How
-each stage splits, and what it costs and buys, is
+Every stage fans on the engine's pool, finer than tiles, and the surface is
+bit-identical at every thread count. How each stage splits, and what it costs
+and buys, is
 [the correlator §9.3](correlator.md#93-how-each-stage-splits-across-workers).
+
+**A pool is woken only for work worth waking it for.** Workers are parked
+between pushes, and a push that completes an epoch or two is done before they
+are up. So the epochs a push completes, and the strips at a block's end, fan
+only from `DP__DD_FAN_WORK` up, in the count the schedule rule uses
+($n \log_2 n$ a transform, a strip's counted twice for its decision);
+`native/validation/correlator_fan.c` measures both sides of it. At the
+415.1-B-1 point a 4,096-sample push never fans its epochs, its strips fan,
+and a push of a whole block fans both.
+
+The gate is for a search decided in strips and for epochs that arrive ahead of
+their block's end. A block that arrives whole in any other search (several
+rolls, several looks or rate hypotheses) fans every stage whatever its size:
+its surface wakes the pool in any case.
 
 ### 18.4 Oracle and gate
 

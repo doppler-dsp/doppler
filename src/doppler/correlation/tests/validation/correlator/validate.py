@@ -1409,6 +1409,7 @@ def build(write: bool = True) -> Report:
     dd = detector.characterise()
     ds = search.characterise()
     db = burst_door.characterise()
+    search.section_narrow(ds)
     review(d)
     detector.review(dd)
     search.review(ds)

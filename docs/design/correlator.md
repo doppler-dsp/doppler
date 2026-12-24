@@ -571,15 +571,17 @@ bandwidth-bound target such as a GPU on unified memory.
 
 ### 9.3 How each stage splits across workers
 
-Every stage of the search's map runs once a coherent dwell and fans once on its
-pool:
+Every stage of the search's map fans on its pool. The epoch stage runs on
+the epochs each push completes, the rest once a coherent dwell
+([acq-surface §18.2](acq-surface.md#182-cadence-state-and-the-carrier)):
 
-| stage                                    | split by                                                                                                                   |
-| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| forward transforms                       | epoch                                                                                                                      |
-| slow time                                | chunks of capture bins                                                                                                     |
-| rows                                     | (roll, slow row)                                                                                                           |
-| decide (magnitude, reference, peak scan) | chunks of whole rows: each roll's rows cut equally, aiming at 24 chunks in all and at most 8 a roll; one a roll at $D = 1$ |
+| stage                                     | split by                                                                                                                   |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| epochs (forward; and inverse, rows first) | epoch, from `DP__DD_FAN_WORK` up; at any size in a block that arrives whole and is not decided in strips                   |
+| strips (one roll, no surface kept)        | 256 delays, from `DP__DD_FAN_WORK` up                                                                                      |
+| slow time                                 | chunks of capture bins                                                                                                     |
+| rows                                      | (roll, slow row)                                                                                                           |
+| decide (magnitude, reference, peak scan)  | chunks of whole rows: each roll's rows cut equally, aiming at 24 chunks in all and at most 8 a roll; one a roll at $D = 1$ |
 
 - **Results never depend on the thread count.** Each output row is one
     task's arithmetic, and the decide pass's chunk count is fixed by the grid,

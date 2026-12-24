@@ -1411,7 +1411,7 @@ corr_dd_create (const float _Complex *code, size_t code_len, size_t ny,
 
   /* The one block map (correlator_map.h): ny epochs of nx, read on ny_out
      slow rows, no code-rate ramp (F = 1), a slot per worker. */
-  const dp__dd_geom_t geom = { nx, nx, ny, nyo, 1 };
+  const dp__dd_geom_t geom = { nx, nx, ny, nyo, 1, 0 };
   state->dd_map            = dp__dd_map_create (&geom, state->nworkers);
   if (!state->dd_map)
     {
@@ -2757,7 +2757,7 @@ typedef struct
   float _Complex *pad;  /* L, the padded product; NULL L = N  */
   /* Rows-first's column stage (DI > 1): */
   dp_fft_state_t *slowr; /* DI, forward                       */
-  float _Complex *colo;  /* DP_FFT_MANY_GATHER x DI, transformed    */
+  float _Complex *colo;  /* a pass of columns x DI, transformed     */
   atomic_int      busy;  /* 1 while a fanned chunk holds it   */
   size_t          ffts;  /* epoch transforms run on it        */
 } dd_slot_t;
@@ -2773,6 +2773,7 @@ struct dp__dd_map
                             rows-first ramp's phases; NULL at
                             F DI = 1                          */
   int    force;          /* -1 the rule; else a schedule      */
+  double fan_work;       /* least work a gated stage fans     */
   size_t gone;           /* the trimmed slots' epoch transforms */
 };
 
@@ -2813,9 +2814,11 @@ dd_slot_build (const dp__dd_map_t *m, dd_slot_t *s)
   if (ok && g->di > 1)
     {
       s->slowr = dp_fft_create (g->di, -1, 1);
-      s->colo  = dp_mallocn (dp_size_mul_sat (DP_FFT_MANY_GATHER, g->di),
-                             sizeof *s->colo);
-      ok       = s->slowr && s->colo;
+      s->colo  = dp_mallocn (
+          dp_size_mul_sat (g->strips ? DP__DD_STRIP : DP_FFT_MANY_GATHER,
+                           g->di),
+          sizeof *s->colo);
+      ok = s->slowr && s->colo;
     }
   if (!ok)
     dd_slot_free (s);
@@ -2836,10 +2839,11 @@ dp__dd_map_create (const dp__dd_geom_t *g, int slots)
   dp__dd_map_t *m = calloc (1, sizeof *m);
   if (!m)
     return NULL;
-  m->g     = *g;
-  m->fdi   = g->f * g->di;
-  m->unit  = 1.0f / (float)g->n;
-  m->force = -1;
+  m->g        = *g;
+  m->fdi      = g->f * g->di;
+  m->unit     = 1.0f / (float)g->n;
+  m->force    = -1;
+  m->fan_work = DP__DD_FAN_WORK;
   if (m->fdi > 1)
     {
       m->tw = dp_mallocn (m->fdi, sizeof *m->tw);
@@ -3013,6 +3017,19 @@ dd_run (dd_run_t *c, dp_pool_t *pool, void (*body) (size_t, void *))
   dp_pool_run (pool, c->k, body, c);
 }
 
+/* n log2 n, the cost of one length-n transform; 0 for n <= 1. */
+static double
+dd_tcost (size_t n)
+{
+  return n > 1 ? (double)n * log2 ((double)n) : 0.0;
+}
+
+void
+dp__dd_map_fan (dp__dd_map_t *m, double work)
+{
+  m->fan_work = work;
+}
+
 /* One epoch's spectrum: the one forward transform, for a fanned block and
    for an epoch on its own. */
 static void
@@ -3021,13 +3038,6 @@ dd_forward (const dp__dd_map_t *m, dd_slot_t *s, const float _Complex *x,
 {
   s->ffts++;
   dp_fft_execute_cf32 (s->fwd, x, m->g.n, X, m->g.n);
-}
-
-void
-dp__dd_map_forward1 (dp__dd_map_t *m, int slot, const float _Complex *x,
-                     float _Complex *X)
-{
-  dd_forward (m, &m->slot[slot], x, X);
 }
 
 static void
@@ -3314,6 +3324,64 @@ dp__dd_map_epochs (dp__dd_map_t *m, dp_pool_t *pool, int slot,
   dd_run (&c, pool, dd_epochs_body);
 }
 
+/* dp__dd_map_ready(): the epochs as dd_run()'s items. Its own fields stay
+   out of dd_run_t, which every stage's every call fills. */
+typedef struct
+{
+  dd_run_t        run;  /* first: dd_run() hands the body this */
+  size_t          k0;   /* the first epoch                     */
+  size_t          nq;   /* the tiles inverted                  */
+  float _Complex *spec; /* where the spectra go                */
+} dd_ready_t;
+
+/* Epoch k0 + k carried through both stages while it is in cache: its
+   spectrum, then every tile's inverse of it. */
+static void
+dd_ready_body (size_t t, void *ctx)
+{
+  const dd_ready_t   *c = (const dd_ready_t *)ctx;
+  const dp__dd_map_t *m = c->run.m;
+  const size_t        N = m->g.n, D = m->g.d, L = m->g.l;
+  size_t              a, b;
+  dd_slot_t          *s;
+  dd_range (&c->run, t, &a, &b, &s);
+  for (size_t k = c->k0 + a; k < c->k0 + b; k++)
+    {
+      dd_forward (m, s, c->run.in + k * N, c->spec + k * N);
+      for (size_t q = 0; q < c->nq; q++)
+        dd_epoch (m, s, c->spec + k * N, k, &c->run.tiles[q],
+                  c->run.out + (q * D + k) * L);
+    }
+  dd_release (&c->run, s);
+}
+
+void
+dp__dd_map_ready (dp__dd_map_t *m, dp_pool_t *pool, const float _Complex *x,
+                  float _Complex *X, size_t k0, size_t k1,
+                  const dp__dd_tile_t *tiles, size_t n_tiles,
+                  float _Complex *blk)
+{
+  /* With no pool nothing is weighed: a search of short epochs brings one
+     here for every few samples. */
+  const int fan
+      = pool
+        && (double)(k1 - k0)
+                   * (dd_tcost (m->g.n) + (double)n_tiles * dd_tcost (m->g.l))
+               >= m->fan_work;
+  dd_ready_t c = {
+    .run  = { .m     = m,
+              .slot  = fan ? -1 : 0,
+              .items = k1 - k0,
+              .in    = x,
+              .out   = blk,
+              .tiles = tiles },
+    .k0   = k0,
+    .nq   = n_tiles,
+    .spec = X,
+  };
+  dd_run (&c.run, pool, dd_ready_body);
+}
+
 /* Slow time down lag columns [l0, l0 + nc) of tile q's block
    (dp_fft_execute_many_cf32 at DI points), scattered onto the tile's
    rows. */
@@ -3369,6 +3437,50 @@ dp__dd_map_columns (dp__dd_map_t *m, dp_pool_t *pool, int slot,
   dd_run (&c, pool, dd_columns_body);
 }
 
+/* dp__dd_map_strips(): the spans as dd_run()'s items. */
+typedef struct
+{
+  dd_run_t        run; /* first: dd_run() hands the body this */
+  size_t          span;
+  dp__dd_strip_fn fn;
+  void           *ctx;
+} dd_strips_t;
+
+static void
+dd_strips_body (size_t t, void *ctx)
+{
+  const dd_strips_t *c = (const dd_strips_t *)ctx;
+  const size_t       D = c->run.m->g.d, DI = c->run.m->g.di;
+  size_t             a, b;
+  dd_slot_t         *s;
+  dd_range (&c->run, t, &a, &b, &s);
+  for (size_t l0 = a * c->span; l0 < b * c->span; l0 += DP__DD_STRIP)
+    {
+      /* Here the bins go straight to rows of a strip: a regular lattice. */
+      (void)dp_fft_execute_many_cf32 (
+          s->slowr, c->run.in + l0, D, DP__DD_STRIP, (ptrdiff_t)c->run.m->g.l,
+          1, NULL, s->colo, (ptrdiff_t)DP__DD_STRIP, 1, DP__DD_STRIP * DI);
+      c->fn (c->ctx, l0, s->colo);
+    }
+  dd_release (&c->run, s);
+}
+
+void
+dp__dd_map_strips (dp__dd_map_t *m, dp_pool_t *pool, const float _Complex *blk,
+                   size_t span, dp__dd_strip_fn fn, void *ctx)
+{
+  const int fan = pool
+                  && DP__DD_STRIP_WEIGHT * (double)m->g.l * dd_tcost (m->g.di)
+                         >= m->fan_work;
+  dd_strips_t c = {
+    .run = { .m = m, .slot = fan ? -1 : 0, .items = m->g.l / span, .in = blk },
+    .span = span,
+    .fn   = fn,
+    .ctx  = ctx,
+  };
+  dd_run (&c.run, pool, dd_strips_body);
+}
+
 /* One slow row: each tile's one epoch through the epoch stage, inverted
    straight onto the tile's one row -- there is no slow time, so the
    epoch's inverse is the row. Fanned over tiles. */
@@ -3392,13 +3504,6 @@ dd_rows1_body (size_t t, void *ctx)
    counts 0.08% apart, record §18.6). Not fitted to a machine: it states
    what the count can resolve. */
 #define DD_COUNT_RESOLUTION (1.0 / 16.0)
-
-/* n log2 n, the cost of one length-n transform; 0 for n <= 1. */
-static double
-dd_tcost (size_t n)
-{
-  return n > 1 ? (double)n * log2 ((double)n) : 0.0;
-}
 
 int
 dp__dd_schedule (const dp__dd_geom_t *g, size_t n_tiles, size_t n_rates,
@@ -3869,6 +3974,23 @@ search_scan_surface (dp_correlator_state_t *st, const float *surf,
   return st->noise_mode == DET_NOISE_MEAN ? ref / (float)nch : ref;
 }
 
+/* The reference over a surface decided in strips. The mean over every cell
+ * is the spans' sums; any other mode or range reads the magnitudes, as
+ * search_scan_surface() does on one tile. */
+static float
+search_strips_reference (dp_correlator_state_t *st)
+{
+  dp_correlator_search_t *const srch = st->search;
+  if (st->noise_mode != DET_NOISE_MEAN || st->noise_lo != 0
+      || st->noise_hi != srch->n_surf - 1)
+    return det_noise_estimate (st->mag_buf, st->noise_lo, st->noise_hi,
+                               st->noise_scratch, st->noise_mode);
+  double sum = 0.0;
+  for (size_t b = 0; b < srch->lag_bins / DET_PEAK_BLOCK; b++)
+    sum += srch->map_sums[b];
+  return (float)(sum / (double)srch->n_surf);
+}
+
 /* The list over a surface, after search_scan_surface() has run the decide
  * pass on it: the working mask holds the band mask, peak_tops each block's
  * largest cell in the band. The gate is `eta` in the surface's units, the zone
@@ -4002,7 +4124,8 @@ search_compute_stat (dp_correlator_state_t *st)
    * bin on noise. Measured: rounding cost ~5 points of Pd on the
    * characterization's true-cell criterion, because a peak landing on an odd
    * fine row reported the wrong neighbour. */
-  st->noise_est = search_scan_surface (st, st->mag_buf, 1);
+  st->noise_est = srch->in_strips ? search_strips_reference (st)
+                                  : search_scan_surface (st, st->mag_buf, 1);
   /* The gate in the surface's units: test_stat > threshold is
      mag > threshold * noise_est. A zero reference gates nothing through
      (test_stat reads 0), so the gate is then unreachable. */
@@ -5098,6 +5221,8 @@ typedef struct
   float _Complex *ref_spec;
   float _Complex *spec;
   float _Complex *work;
+  float _Complex *last; /* a second work, for a search in strips   */
+  double         *sums; /* and a sum a span of its delays; or NULL */
   dp__dd_tile_t  *tiles;
   size_t         *rows;
   int32_t        *off;
@@ -5112,6 +5237,8 @@ search_map_release (search_map_t *m)
   free (m->ref_spec);
   free (m->spec);
   free (m->work);
+  free (m->last);
+  free (m->sums);
   free (m->tiles);
   free (m->rows);
   free (m->off);
@@ -5127,16 +5254,33 @@ search_map_f (double carrier, size_t D, size_t W)
   return carrier > 0.0 && W > 1 && D > 1 ? DP__DD_MAP_FINE : 1;
 }
 
+/* Is a grid's block decided in strips (search_strip)? One tile, one look
+   and no rate hypotheses, a block of several epochs that runs rows first,
+   and whole blocks of the peak list's kept values along the delays, so that
+   no two workers write one. Every other search builds its surface whole. */
+static int
+search_strips_fit (const dp_correlator_state_t *st, size_t D, size_t W,
+                   size_t interp, size_t n_noncoh)
+{
+  const dp_correlator_search_t *srch = st->search;
+  const dp__dd_geom_t           geom
+      = { srch->code_bins, srch->lag_bins, D, D * interp, 1, 0 };
+  return W <= 1 && D > 1 && n_noncoh <= 1
+         && search_rate_count_at (srch->rate_hyps, D) <= 1
+         && srch->lag_bins % DET_PEAK_BLOCK == 0
+         && dp__dd_schedule (&geom, 1, 1, 0) == DP__DD_ROWS_FIRST;
+}
+
 static int
 search_map_build (const dp_correlator_state_t *st, const float _Complex *ref,
                   size_t D, size_t W, size_t interp, double carrier,
-                  search_map_t *m)
+                  int strips, search_map_t *m)
 {
   dp_correlator_search_t *const srch = st->search;
   const size_t cb = srch->code_bins, lb = srch->lag_bins, DI = D * interp;
   memset (m, 0, sizeof *m);
   m->f                     = search_map_f (carrier, D, W);
-  const dp__dd_geom_t geom = { cb, lb, D, DI, m->f };
+  const dp__dd_geom_t geom = { cb, lb, D, DI, m->f, strips };
   m->map                   = dp__dd_map_create (&geom, 1);
   m->ref_spec              = dp_mallocn (cb, sizeof *m->ref_spec);
   m->spec  = dp_mallocn (dp_size_mul_sat (D, cb), sizeof *m->spec);
@@ -5156,7 +5300,12 @@ search_map_build (const dp_correlator_state_t *st, const float _Complex *ref,
   const size_t wl = dp__dd_map_work_len (
       m->map, W, search_rate_count_at (srch->rate_hyps, D));
   m->work = dp_mallocn ((wl ? wl : 1), sizeof *m->work);
-  if (!m->work)
+  if (strips)
+    {
+      m->last = dp_mallocn (wl, sizeof *m->last);
+      m->sums = dp_mallocn (lb / DET_PEAK_BLOCK, sizeof *m->sums);
+    }
+  if (!m->work || (strips && (!m->last || !m->sums)))
     {
       dp_fft_destroy (fwd);
       search_map_release (m);
@@ -5297,8 +5446,11 @@ dp_correlator_regrid (dp_correlator_state_t *st, size_t new_db, size_t new_nc,
      A carrier-only change rebuilds only the map; the dwell's running state
      (the non-coherent looks, the kept surface, the sidelobe cache) stays. */
   const size_t new_f = search_map_f (new_carrier, new_db, new_freq_bins);
-  const int    map_changed
+  const int    strips
+      = search_strips_fit (st, new_db, new_freq_bins, new_interp, new_nc);
+  const int map_changed
       = grid_changed || !st->dd_map || new_f != srch->map_f
+        || strips != (srch->map_last != NULL)
         || (new_f > 1 && new_carrier != srch->carrier_freq_hz);
   const int state_reset = grid_changed || new_nc != srch->n_noncoh;
 
@@ -5344,8 +5496,9 @@ dp_correlator_regrid (dp_correlator_state_t *st, size_t new_db, size_t new_nc,
         goto fail;
       memcpy (new_ref, replica ? replica : srch->ref,
               cb * sizeof (float _Complex));
-      new_out
-          = (float _Complex *)dp_mallocn (new_n_surf, sizeof (float _Complex));
+      if (!strips) /* decided in strips, no complex surface is kept */
+        new_out = (float _Complex *)dp_mallocn (new_n_surf,
+                                                sizeof (float _Complex));
       new_mag     = (float *)dp_mallocn (new_n_surf, sizeof (float));
       new_scratch = (float *)dp_mallocn (new_n_surf, sizeof (float));
       /* The masks are surface-sized, like the buffers above, and this
@@ -5353,7 +5506,8 @@ dp_correlator_regrid (dp_correlator_state_t *st, size_t new_db, size_t new_nc,
          (DP_ERR_MEMORY to configure_search_raw), never an abort. */
       new_band  = (uint8_t *)dp_mallocn (new_n_surf, 1);
       new_pmask = (uint8_t *)dp_mallocn (new_n_surf, 1);
-      if (!new_out || !new_mag || !new_scratch || !new_band || !new_pmask)
+      if ((!strips && !new_out) || !new_mag || !new_scratch || !new_band
+          || !new_pmask)
         goto fail;
       memset (new_band, 0, new_n_surf);
       /* A tiled block's raw epochs, held until the block's end, when the
@@ -5382,7 +5536,8 @@ dp_correlator_regrid (dp_correlator_state_t *st, size_t new_db, size_t new_nc,
     }
   if (map_changed
       && search_map_build (st, new_ref ? new_ref : srch->ref, new_db,
-                           new_freq_bins, new_interp, new_carrier, &new_map)
+                           new_freq_bins, new_interp, new_carrier, strips,
+                           &new_map)
              != 0)
     goto fail;
 
@@ -5428,14 +5583,17 @@ dp_correlator_regrid (dp_correlator_state_t *st, size_t new_db, size_t new_nc,
     }
   if (map_changed)
     {
-      search_map_t old = { st->dd_map,     srch->ref_spec,  srch->map_spec,
-                           srch->map_work, srch->map_tiles, srch->map_rows,
-                           srch->map_off,  srch->map_wt,    srch->map_f };
+      search_map_t old
+          = { st->dd_map,     srch->ref_spec, srch->map_spec,  srch->map_work,
+              srch->map_last, srch->map_sums, srch->map_tiles, srch->map_rows,
+              srch->map_off,  srch->map_wt,   srch->map_f };
       search_map_release (&old);
       st->dd_map      = new_map.map;
       srch->ref_spec  = new_map.ref_spec;
       srch->map_spec  = new_map.spec;
       srch->map_work  = new_map.work;
+      srch->map_last  = new_map.last;
+      srch->map_sums  = new_map.sums;
       srch->map_tiles = new_map.tiles;
       srch->map_rows  = new_map.rows;
       srch->map_off   = new_map.off;
@@ -6512,10 +6670,17 @@ dp__search_destroy (dp_correlator_state_t *st)
 {
   if (!st)
     return;
-  search_map_t map
-      = { st->dd_map,           st->search->ref_spec,  st->search->map_spec,
-          st->search->map_work, st->search->map_tiles, st->search->map_rows,
-          st->search->map_off,  st->search->map_wt,    st->search->map_f };
+  search_map_t map = { st->dd_map,
+                       st->search->ref_spec,
+                       st->search->map_spec,
+                       st->search->map_work,
+                       st->search->map_last,
+                       st->search->map_sums,
+                       st->search->map_tiles,
+                       st->search->map_rows,
+                       st->search->map_off,
+                       st->search->map_wt,
+                       st->search->map_f };
   search_map_release (&map);
   free (st->search->prompt_scratch);
   dp__dd_map_destroy (st->search->sl_map);
@@ -6742,13 +6907,13 @@ search_tiles (const dp_correlator_search_t *srch)
 
 /* Bring the block being gathered, whose raw epochs start at @p x, up to
  * @p upto transformed epochs: each one's spectrum into map_spec and, in the
- * rows-first order, every tile's inverse of it into map_work, while that
- * spectrum is in cache. These are the stages that need one epoch alone, so
- * a serial engine runs them as the epochs arrive, and the push that ends the
- * block has only slow time and the decision left
- * (docs/design/acq-surface.md §18.2). The kernels are the whole-block
- * stages' own (dd_forward, dd_epoch), so when an epoch is transformed
- * changes no bit.
+ * rows-first order, every tile's inverse of it into map_work. These are the
+ * stages that need one epoch alone, so they run as the epochs arrive, and
+ * the push that ends the block has only slow time and the decision left
+ * (docs/design/acq-surface.md §18.2). A push that completes few does them on
+ * its own thread; one that completes many fans them (DP__DD_FAN_WORK). When,
+ * and on which worker, an epoch is transformed changes no bit
+ * (dp__dd_map_ready()).
  *
  * map_epochs is work done, never state: whatever changes the block or the
  * map under it (a reset, a regrid, a restore) sets it to 0, and the epochs
@@ -6758,29 +6923,14 @@ search_ready_epochs (dp_correlator_state_t *st, const float _Complex *x,
                      size_t upto)
 {
   dp_correlator_search_t *const srch = st->search;
-  const size_t                  N = srch->code_bins, D = srch->coherent_bins;
-  const size_t                  W = search_tiles (srch), L = srch->lag_bins;
+  const size_t                  W    = search_tiles (srch);
+  if (upto <= srch->map_epochs)
+    return;
   const int rows = dp__dd_map_pick (st->dd_map, W, search_rate_count (st), 0)
                    == DP__DD_ROWS_FIRST;
-  for (size_t k = srch->map_epochs; k < upto; k++)
-    {
-      float _Complex *X = srch->map_spec + k * N;
-      dp__dd_map_forward1 (st->dd_map, 0, x + k * N, X);
-      for (size_t q = 0; rows && q < W; q++)
-        dp__dd_map_epoch1 (st->dd_map, 0, X, k, &srch->map_tiles[q],
-                           srch->map_work + (q * D + k) * L);
-      srch->map_epochs = k + 1;
-    }
-}
-
-/* Does this engine transform a block's epochs as they arrive? A serial one
- * with a block of several. With workers the block's end fans every stage
- * over all D epochs at once (§18.3), which one epoch at a time would give
- * up: the caller asked for the block sooner, not for a flatter push. */
-static int
-search_epochs_early (const dp_correlator_state_t *st)
-{
-  return st->search->coherent_bins > 1 && st->search->threads <= 1;
+  dp__dd_map_ready (st->dd_map, st->pool, x, srch->map_spec, srch->map_epochs,
+                    upto, srch->map_tiles, rows ? W : 0, srch->map_work);
+  srch->map_epochs = upto;
 }
 
 /* The end of a push: transform the epochs it completed of a block it did
@@ -6789,7 +6939,7 @@ static void
 search_ready_held (dp_correlator_state_t *st)
 {
   dp_correlator_search_t *const srch = st->search;
-  if (!search_epochs_early (st))
+  if (srch->coherent_bins <= 1)
     return;
   if (srch->blk_raw)
     {
@@ -6804,7 +6954,55 @@ search_ready_held (dp_correlator_state_t *st)
                        held / srch->code_bins);
 }
 
-/* The block's decided surface, into out_buf, from its epoch spectra
+/* Is this block decided in strips? The grid's answer (search_strips_fit),
+   unless a test forces the other schedule on its map. */
+static int
+search_in_strips (const dp_correlator_state_t *st)
+{
+  return st->search->map_last
+         && dp__dd_map_pick (st->dd_map, 1, 1, 0) == DP__DD_ROWS_FIRST;
+}
+
+/* One strip of delays, decided while it is in cache: the magnitudes, the
+ * working mask, their sum and the largest of the band's cells in each
+ * block. A strip touches DP__DD_STRIP cells of a DET_PEAK_BLOCK, and the
+ * strips of one block are one worker's, in order, so the block's value and
+ * the span's sum need no lock.
+ *
+ * The sum is a float over a strip's row and a double over those, so the
+ * reference is within DP__DD_STRIP roundings of the cells' mean whatever
+ * the surface's size, and one value at every thread count: a span is the
+ * same cells on any worker, and the caller adds the spans in order. */
+static void
+search_strip (void *ctx, size_t l0, const float _Complex *z)
+{
+  dp_correlator_state_t        *st   = (dp_correlator_state_t *)ctx;
+  dp_correlator_search_t *const srch = st->search;
+  const size_t                  L = srch->lag_bins, rows = srch->n_surf / L;
+  const size_t                 *row   = srch->map_tiles[0].rows;
+  const int                     first = l0 % DET_PEAK_BLOCK == 0;
+  double sum = first ? 0.0 : srch->map_sums[l0 / DET_PEAK_BLOCK];
+  for (size_t i = 0; i < rows; i++, z += DP__DD_STRIP)
+    {
+      const size_t k0   = row[i] * L + l0;
+      float       *mag  = st->mag_buf + k0;
+      float        part = 0.0f;
+      for (size_t c = 0; c < DP__DD_STRIP; c++)
+        mag[c] = cabsf (z[c]);
+      for (size_t c = 0; c < DP__DD_STRIP; c++)
+        part += mag[c];
+      sum += (double)part;
+      memcpy (st->peak_mask + k0, st->band_mask + k0, DP__DD_STRIP);
+      const float top  = det_peak_block_top (st->mag_buf, st->band_mask, k0,
+                                             k0 + DP__DD_STRIP);
+      float      *kept = &srch->peak_tops[k0 / DET_PEAK_BLOCK];
+      *kept            = first || top > *kept ? top : *kept;
+    }
+  srch->map_sums[l0 / DET_PEAK_BLOCK] = sum;
+}
+
+/* The block's decided surface, into out_buf -- or, for a search in strips,
+ * its magnitudes into mag_buf, decided on the way -- from its epoch spectra
  * (map_spec), made here from its raw epochs @p raw where they were not
  * already: the one delay-Doppler map (docs/design/acq-surface.md §18) in
  * the schedule its rule picks, every tile and every rate hypothesis, at the
@@ -6816,15 +7014,33 @@ search_make_surface (dp_correlator_state_t *st, const float _Complex *raw)
 {
   dp_correlator_search_t *const srch = st->search;
   const size_t                  R    = search_rate_count (st);
-  /* Epochs already transformed are finished one at a time, whatever the
-     thread count is by now; a block with none is run whole, fanned. */
-  const int ready = srch->map_epochs > 0 || search_epochs_early (st);
+  /* A block that came whole, in a search not decided in strips, fans each of
+     its stages: the pool is woken for its tiles in any case, so its epochs
+     are not weighed against a wake (DP__DD_FAN_WORK). Any other block of
+     several epochs is finished as search_ready_held() began it. */
+  const int ready = srch->coherent_bins > 1
+                    && (srch->map_epochs > 0 || srch->threads <= 1
+                        || search_in_strips (st));
   if (ready)
     search_ready_epochs (st, raw, srch->coherent_bins);
   else
     dp__dd_map_forward (st->dd_map, search_block_pool (st), -1, raw,
                         srch->map_spec);
   srch->map_epochs = 0; /* the next block has none */
+  srch->in_strips  = search_in_strips (st);
+  if (srch->in_strips)
+    {
+      dp__dd_map_strips (st->dd_map, st->pool, srch->map_work, DET_PEAK_BLOCK,
+                         search_strip, st);
+      /* The block is kept, not copied, for surface_complex(): the next one
+         is gathered in the other buffer. */
+      float _Complex *const block = srch->map_work;
+      srch->map_work              = srch->map_last;
+      srch->map_last              = block;
+      return srch->n_surf;
+    }
+  if (!srch->out_buf) /* a test's forced schedule took it off the strips */
+    srch->out_buf = dp_xmallocn (srch->n_surf, sizeof *srch->out_buf);
   if (R > 1 && srch->rate_best_cap != srch->n_surf)
     {
       free (srch->rate_best);
@@ -7440,7 +7656,12 @@ dp_correlator_surface_complex (dp_correlator_state_t *state,
     return SIZE_MAX;
   if (srch->dwells == 0 || srch->n_noncoh > 1 || n_out < srch->n_surf)
     return 0;
-  memcpy (out, srch->out_buf, srch->n_surf * sizeof *out);
+  if (srch->in_strips)
+    /* No surface was written: slow time is run again, on the block kept. */
+    dp__dd_map_columns (state->dd_map, NULL, 0, srch->map_last, NULL,
+                        srch->map_tiles, 1, out);
+  else
+    memcpy (out, srch->out_buf, srch->n_surf * sizeof *out);
   return srch->n_surf;
 }
 /* A whole block sits in blk exactly when the engine gathers blocks, at

@@ -89,10 +89,10 @@ main (int argc, char **argv)
 
   /* { n, d, di, l, oversample }: square and not, a delay span that is
      and is not a multiple of the gather, one and four lags per chip. */
-  const dp__dd_geom_t geoms[NGEOM] = { { 64, 128, 20, 32, 4 },
-                                       { 64, 128, 20, 32, 1 },
-                                       { 50, 50, 17, 17, 4 },
-                                       { 64, 96, 37, 40, 1 } };
+  const dp__dd_geom_t geoms[NGEOM] = { { 64, 128, 20, 32, 4, 0 },
+                                       { 64, 128, 20, 32, 1, 0 },
+                                       { 50, 50, 17, 17, 4, 0 },
+                                       { 64, 96, 37, 40, 1, 0 } };
   uint32_t            st           = 12345;
   double              worst        = 0;
   int                 nonfinite    = 0;

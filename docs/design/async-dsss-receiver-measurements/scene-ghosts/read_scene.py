@@ -23,6 +23,9 @@ duplicate releases, 6 lost, and unmatched tracking only on receiver 4, one
 stretch of 75 epochs (0.025 s) at the head and 52 (0.017 s) at the
 baseline: a pull-in transient, as predicted.
 
+It needs a tree whose scene has make_stream(): the scene moved to the
+CCSDS 415.1-B-1 point in #4013, where this record was not taken.
+
 Usage:  python -I read_scene.py
 """
 

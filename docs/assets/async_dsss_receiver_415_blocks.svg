@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1584" viewBox="0 0 1200 1584" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" role="img" aria-labelledby="t d">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1488" viewBox="0 0 1200 1488" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" role="img" aria-labelledby="t d">
 <title id="t">AsyncDsssReceiver at CCSDS 415.1-B-1, block diagram</title>
 <desc id="d">Block diagram: the capture feeds the search, the refine stage and the tracking stage. The search's hit starts the refine; the refine hands frequency, code phase and start sample to tracking, or refuses the hit. Tracking removes the carrier and the code with two loops, then demodulates to symbols. Lock flags decide hold and release.</desc>
 <defs><marker id="k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#444444"/></marker><marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#257de0"/></marker></defs>
-<rect width="1200" height="1584" fill="#ffffff"/>
+<rect width="1200" height="1488" fill="#ffffff"/>
 <text x="20" y="26" font-size="18" font-weight="700" fill="#191919" text-anchor="start">AsyncDsssReceiver at CCSDS 415.1-B-1</text>
 <text x="20" y="46" font-size="13.5" font-weight="400" fill="#666666" text-anchor="start">Symbols: <tspan font-style="italic" font-weight="500" fill="#191919">italic</tspan> is set, by the signal, the capture or an argument;  <tspan font-weight="700" fill="#191919">bold</tspan> is derived when the receiver is built;  <tspan font-family="ui-monospace, Consolas, monospace" font-weight="400" text-decoration="underline" fill="#191919">underlined</tspan> is a constant in the code.</text>
 <polyline points="800,22 850,22" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
@@ -143,85 +143,59 @@
 <text x="500" y="535" font-size="12.5" font-weight="400" fill="#1d5fae" text-anchor="middle">start: frequency to the carrier loop, code phase and first rate to the code loop</text>
 <circle cx="104" cy="724" r="3.2" fill="#257de0"/>
 <polyline points="104,724 104,854 212,854" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
-<rect x="80" y="928" width="1080" height="216" rx="8" fill="#f5f6f8" stroke="#d5d8dd"/>
+<rect x="80" y="928" width="1080" height="120" rx="8" fill="#f5f6f8" stroke="#d5d8dd"/>
+<rect x="212" y="966" width="356" height="66" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
+<text x="390" y="993" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">MpskReceiver</text>
+<text x="390" y="1012" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">the library's demodulator, at <tspan font-style="italic" font-weight="500" fill="#191919">U</tspan> samples a symbol</text>
+<rect x="720" y="958" width="190" height="82" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
+<text x="815" y="981" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">correct the sign</text>
+<text x="815" y="998" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">read in the code-only gap:</text>
+<text x="815" y="1015" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle"><tspan font-family="ui-monospace, Consolas, monospace" text-decoration="underline" fill="#191919">W</tspan> decisions, few changes,</text>
+<text x="815" y="1032" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">one sign</text>
+<polyline points="568,999 720,999" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
+<text x="644" y="992" font-size="12.5" font-weight="400" fill="#191919" text-anchor="middle">at <tspan font-style="italic" font-weight="500" fill="#191919">Rs</tspan></text>
+<polyline points="910,999 1120,999" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
+<text x="1015" y="992" font-size="13.5" font-weight="600" fill="#191919" text-anchor="middle">symbols</text>
 <text x="118" y="951" font-size="16" font-weight="700" fill="#191919" text-anchor="start">TRACK 2: demodulate</text>
-<text x="335" y="951" font-size="13.5" font-weight="400" fill="#666666" text-anchor="start">MpskReceiver, at <tspan font-style="italic" font-weight="500" fill="#191919">U</tspan> samples a symbol</text>
-<circle cx="140" cy="1012" r="15" fill="#fff" stroke="#444444" stroke-width="1.3"/>
-<text x="140" y="1018" font-size="19" font-weight="500" fill="#191919" text-anchor="middle">×</text>
-<polyline points="1078,683 1078,911 104,911 104,1012 125,1012" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
+<polyline points="1078,683 1078,911 104,911 104,999 212,999" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
 <text x="700" y="906" font-size="12.5" font-weight="400" fill="#191919" text-anchor="middle"><tspan font-style="italic" font-weight="500" fill="#191919">U</tspan>·<tspan font-style="italic" font-weight="500" fill="#191919">Rs</tspan></text>
-<rect x="212" y="980" width="130" height="64" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
-<text x="277.0" y="1008.5" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">gain control</text>
-<text x="277.0" y="1025.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">slow</text>
-<rect x="392" y="980" width="176" height="64" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
-<text x="480.0" y="1000.0" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">matched filter</text>
-<text x="480.0" y="1017.0" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">one symbol long,</text>
-<text x="480.0" y="1034.0" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">steered in time</text>
-<rect x="628" y="980" width="150" height="64" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
-<text x="703.0" y="1000.0" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">take one</text>
-<text x="703.0" y="1017.0" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">a symbol,</text>
-<text x="703.0" y="1034.0" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">at <tspan font-style="italic" font-weight="500" fill="#191919">Rs</tspan></text>
-<polyline points="155,1012 212,1012" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
-<polyline points="342,1012 392,1012" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
-<polyline points="568,1012 628,1012" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
-<rect x="870" y="972" width="170" height="80" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
-<text x="955.0" y="991.5" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">correct the sign</text>
-<text x="955.0" y="1008.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">read in the code-only</text>
-<text x="955.0" y="1025.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">gap: <tspan font-family="ui-monospace, Consolas, monospace" font-weight="400" text-decoration="underline" fill="#191919">W</tspan> decisions,</text>
-<text x="955.0" y="1042.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">few changes, one sign</text>
-<polyline points="778,1012 870,1012" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
-<polyline points="1040,1012 1150,1012" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
-<text x="1096" y="1003" font-size="13.5" font-weight="600" fill="#191919" text-anchor="middle">symbols</text>
-<rect x="392" y="1074" width="176" height="50" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
-<text x="480.0" y="1095.5" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">timing loop</text>
-<text x="480.0" y="1112.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">data transitions, DTTL</text>
-<polyline points="598,1012 598,1099 568,1099" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
-<circle cx="598" cy="1012" r="3.2" fill="#444444"/>
-<polyline points="480,1074 480,1044" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
-<rect x="212" y="1074" width="130" height="50" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
-<text x="277.0" y="1095.5" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">carrier loop</text>
-<text x="277.0" y="1112.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">what is left</text>
-<polyline points="812,1012 812,1134 277,1134 277,1124" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
-<circle cx="812" cy="1012" r="3.2" fill="#444444"/>
-<polyline points="212,1099 140,1099 140,1027" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
-<text x="146" y="1062" font-size="12.5" font-weight="400" fill="#1d5fae" text-anchor="start">phase</text>
-<rect x="80" y="1178" width="1080" height="206" rx="8" fill="#f5f6f8" stroke="#d5d8dd"/>
-<text x="118" y="1201" font-size="16" font-weight="700" fill="#191919" text-anchor="start">LOCK</text>
-<text x="180" y="1201" font-size="13.5" font-weight="400" fill="#666666" text-anchor="start">five flags; the first two decide hold and release</text>
-<rect x="118" y="1216" width="180" height="66" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
-<text x="208.0" y="1237.0" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">code</text>
-<text x="208.0" y="1254.0" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">the winning guess</text>
-<text x="208.0" y="1271.0" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">against the noise tap</text>
-<rect x="324" y="1216" width="180" height="66" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
-<text x="414.0" y="1237.0" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">symbols</text>
-<text x="414.0" y="1254.0" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">power-weighted phase,</text>
-<text x="414.0" y="1271.0" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">over <tspan font-family="ui-monospace, Consolas, monospace" font-weight="400" text-decoration="underline" fill="#191919">Y</tspan> symbols</text>
-<rect x="530" y="1216" width="180" height="66" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
-<text x="620.0" y="1237.0" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">carrier</text>
-<text x="620.0" y="1254.0" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle"><tspan font-weight="700" fill="#191919">L</tspan> one-period</text>
-<text x="620.0" y="1271.0" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">windows</text>
-<rect x="736" y="1216" width="180" height="66" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
-<text x="826.0" y="1237.0" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">demodulator carrier</text>
-<text x="826.0" y="1254.0" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">phase of each</text>
-<text x="826.0" y="1271.0" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">symbol</text>
-<rect x="942" y="1216" width="180" height="66" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
-<text x="1032.0" y="1237.0" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">demodulator timing</text>
-<text x="1032.0" y="1254.0" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">on-time against</text>
-<text x="1032.0" y="1271.0" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">mid-symbol power</text>
-<rect x="118" y="1318" width="386" height="50" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
-<text x="311.0" y="1339.5" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">both down after a lock: hold</text>
-<text x="311.0" y="1356.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">both tracking loops coast on their last values</text>
-<rect x="530" y="1318" width="286" height="50" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
-<text x="673" y="1340" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">for longer than <tspan font-style="italic">lost_confirm_s</tspan>: lost</text>
-<text x="673" y="1357" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">reacquire off: wait for reset()</text>
-<rect x="836" y="1318" width="286" height="50" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
-<text x="979" y="1340" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">for longer than <tspan font-style="italic">lost_confirm_s</tspan>: search</text>
-<text x="979" y="1357" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">reacquire on: the symbol flag alone</text>
-<polyline points="208,1282 208,1318" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
-<polyline points="414,1282 414,1318" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
-<polyline points="504,1343 530,1343" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
-<polyline points="414,1300 979,1300 979,1318" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
-<circle cx="414" cy="1300" r="3.2" fill="#257de0"/>
+<rect x="80" y="1082" width="1080" height="206" rx="8" fill="#f5f6f8" stroke="#d5d8dd"/>
+<text x="118" y="1105" font-size="16" font-weight="700" fill="#191919" text-anchor="start">LOCK</text>
+<text x="180" y="1105" font-size="13.5" font-weight="400" fill="#666666" text-anchor="start">five flags; the first two decide hold and release</text>
+<rect x="118" y="1120" width="180" height="66" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
+<text x="208.0" y="1141" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">code</text>
+<text x="208.0" y="1158" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">the winning guess</text>
+<text x="208.0" y="1175" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">against the noise tap</text>
+<rect x="324" y="1120" width="180" height="66" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
+<text x="414.0" y="1141" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">symbols</text>
+<text x="414.0" y="1158" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">power-weighted phase,</text>
+<text x="414.0" y="1175" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">over <tspan font-family="ui-monospace, Consolas, monospace" font-weight="400" text-decoration="underline" fill="#191919">Y</tspan> symbols</text>
+<rect x="530" y="1120" width="180" height="66" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
+<text x="620.0" y="1141" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">carrier</text>
+<text x="620.0" y="1158" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle"><tspan font-weight="700" fill="#191919">L</tspan> one-period</text>
+<text x="620.0" y="1175" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">windows</text>
+<rect x="736" y="1120" width="180" height="66" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
+<text x="826.0" y="1141" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">demodulator carrier</text>
+<text x="826.0" y="1158" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">phase of each</text>
+<text x="826.0" y="1175" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">symbol</text>
+<rect x="942" y="1120" width="180" height="66" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
+<text x="1032.0" y="1141" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">demodulator timing</text>
+<text x="1032.0" y="1158" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">on-time against</text>
+<text x="1032.0" y="1175" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">mid-symbol power</text>
+<rect x="118" y="1222" width="386" height="50" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
+<text x="311.0" y="1243.5" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">both down after a lock: hold</text>
+<text x="311.0" y="1260.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">both tracking loops coast on their last values</text>
+<rect x="530" y="1222" width="286" height="50" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
+<text x="673" y="1244" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">for longer than <tspan font-style="italic">lost_confirm_s</tspan>: lost</text>
+<text x="673" y="1261" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">reacquire off: wait for reset()</text>
+<rect x="836" y="1222" width="286" height="50" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
+<text x="979" y="1244" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">for longer than <tspan font-style="italic">lost_confirm_s</tspan>: search</text>
+<text x="979" y="1261" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">reacquire on: the symbol flag alone</text>
+<polyline points="208,1186 208,1222" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
+<polyline points="414,1186 414,1222" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
+<polyline points="504,1247 530,1247" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
+<polyline points="414,1204 979,1204 979,1222" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
+<circle cx="414" cy="1204" r="3.2" fill="#257de0"/>
 <rect x="290" y="112" width="150" height="86" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
 <text x="365" y="128" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">stack the epochs</text>
 <rect x="326" y="134" width="102" height="9" fill="#d9dde2" stroke="#444444" stroke-width="0.8"/>
@@ -257,27 +231,27 @@
 <text x="537" y="224" font-size="12.5" font-weight="600" fill="#191919" text-anchor="middle">epoch × delay</text>
 <polyline points="634,203 634,208 784,208 784,203" fill="none" stroke="#666666" stroke-width="1.2"/>
 <text x="709" y="224" font-size="12.5" font-weight="600" fill="#191919" text-anchor="middle">Doppler × delay</text>
-<rect x="80" y="1404" width="1080" height="142" rx="8" fill="#ffffff" stroke="#d5d8dd"/>
-<text x="100" y="1430" font-size="13" font-weight="700" fill="#191919" text-anchor="start">Set</text>
-<text x="200" y="1430" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-style="italic" font-weight="500" fill="#191919">Fs</tspan> capture rate</text>
-<text x="435" y="1430" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-style="italic" font-weight="500" fill="#191919">Rs</tspan> symbol rate</text>
-<text x="665" y="1430" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-style="italic" font-weight="500" fill="#191919">Pfa</tspan> false alarms a search block</text>
-<text x="915" y="1430" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-style="italic" font-weight="500" fill="#191919">S</tspan> sums a period, tracking</text>
-<text x="200" y="1454" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-style="italic" font-weight="500" fill="#191919">U</tspan> samples a symbol, demod.</text>
-<text x="435" y="1454" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-style="italic" font-weight="500" fill="#191919">V</tspan> samples a symbol, refine</text>
-<text x="665" y="1454" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-style="italic" font-weight="500" fill="#191919">B</tspan> samples a refine block</text>
-<text x="100" y="1478" font-size="13" font-weight="700" fill="#191919" text-anchor="start">Derived</text>
-<text x="200" y="1478" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-weight="700" fill="#191919">T</tspan> code period, one epoch</text>
-<text x="435" y="1478" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-weight="700" fill="#191919">N</tspan> samples an epoch, search</text>
-<text x="665" y="1478" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-weight="700" fill="#191919">D</tspan> epochs a search block</text>
-<text x="915" y="1478" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-weight="700" fill="#191919">L</tspan> periods, carrier lock</text>
-<text x="200" y="1502" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-weight="700" fill="#191919">Q</tspan> sums a period, refine</text>
-<text x="435" y="1502" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-weight="700" fill="#191919">K</tspan> sums a period, fine est.</text>
-<text x="665" y="1502" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-weight="700" fill="#191919">R</tspan> blocks a refine</text>
-<text x="915" y="1502" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-weight="700" fill="#191919">P</tspan> sums a symbol, <tspan font-style="italic" font-weight="500" fill="#191919">S</tspan> / (<tspan font-style="italic" font-weight="500" fill="#191919">Rs</tspan>·<tspan font-weight="700" fill="#191919">T</tspan>)</text>
-<text x="100" y="1526" font-size="13" font-weight="700" fill="#191919" text-anchor="start">Constant</text>
-<text x="200" y="1526" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-family="ui-monospace, Consolas, monospace" text-decoration="underline" fill="#191919">E</tspan> periods averaged, level</text>
-<text x="435" y="1526" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-family="ui-monospace, Consolas, monospace" text-decoration="underline" fill="#191919">A</tspan> symbols averaged, guess</text>
-<text x="665" y="1526" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-family="ui-monospace, Consolas, monospace" text-decoration="underline" fill="#191919">W</tspan> decisions read, sign</text>
-<text x="915" y="1526" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-family="ui-monospace, Consolas, monospace" text-decoration="underline" fill="#191919">Y</tspan> symbols averaged, flag</text>
+<rect x="80" y="1308" width="1080" height="142" rx="8" fill="#ffffff" stroke="#d5d8dd"/>
+<text x="100" y="1334" font-size="13" font-weight="700" fill="#191919" text-anchor="start">Set</text>
+<text x="200" y="1334" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-style="italic" font-weight="500" fill="#191919">Fs</tspan> capture rate</text>
+<text x="435" y="1334" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-style="italic" font-weight="500" fill="#191919">Rs</tspan> symbol rate</text>
+<text x="665" y="1334" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-style="italic" font-weight="500" fill="#191919">Pfa</tspan> false alarms a search block</text>
+<text x="915" y="1334" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-style="italic" font-weight="500" fill="#191919">S</tspan> sums a period, tracking</text>
+<text x="200" y="1358" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-style="italic" font-weight="500" fill="#191919">U</tspan> samples a symbol, demod.</text>
+<text x="435" y="1358" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-style="italic" font-weight="500" fill="#191919">V</tspan> samples a symbol, refine</text>
+<text x="665" y="1358" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-style="italic" font-weight="500" fill="#191919">B</tspan> samples a refine block</text>
+<text x="100" y="1382" font-size="13" font-weight="700" fill="#191919" text-anchor="start">Derived</text>
+<text x="200" y="1382" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-weight="700" fill="#191919">T</tspan> code period, one epoch</text>
+<text x="435" y="1382" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-weight="700" fill="#191919">N</tspan> samples an epoch, search</text>
+<text x="665" y="1382" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-weight="700" fill="#191919">D</tspan> epochs a search block</text>
+<text x="915" y="1382" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-weight="700" fill="#191919">L</tspan> periods, carrier lock</text>
+<text x="200" y="1406" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-weight="700" fill="#191919">Q</tspan> sums a period, refine</text>
+<text x="435" y="1406" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-weight="700" fill="#191919">K</tspan> sums a period, fine est.</text>
+<text x="665" y="1406" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-weight="700" fill="#191919">R</tspan> blocks a refine</text>
+<text x="915" y="1406" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-weight="700" fill="#191919">P</tspan> sums a symbol, <tspan font-style="italic" font-weight="500" fill="#191919">S</tspan> / (<tspan font-style="italic" font-weight="500" fill="#191919">Rs</tspan>·<tspan font-weight="700" fill="#191919">T</tspan>)</text>
+<text x="100" y="1430" font-size="13" font-weight="700" fill="#191919" text-anchor="start">Constant</text>
+<text x="200" y="1430" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-family="ui-monospace, Consolas, monospace" text-decoration="underline" fill="#191919">E</tspan> periods averaged, level</text>
+<text x="435" y="1430" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-family="ui-monospace, Consolas, monospace" text-decoration="underline" fill="#191919">A</tspan> symbols averaged, guess</text>
+<text x="665" y="1430" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-family="ui-monospace, Consolas, monospace" text-decoration="underline" fill="#191919">W</tspan> decisions read, sign</text>
+<text x="915" y="1430" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start"><tspan font-family="ui-monospace, Consolas, monospace" text-decoration="underline" fill="#191919">Y</tspan> symbols averaged, flag</text>
 </svg>

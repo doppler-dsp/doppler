@@ -201,10 +201,10 @@ In the order a sample meets them:
     lock.
 1. **Resample** the parts, each divided by the signal's level over the last
     `E` periods, to *U*·*Rs*.
-1. **Demodulate** ([`MpskReceiver`][mpsk]): match the symbol's rectangular
-    shape, recover symbol timing, remove the carrier error that is left. The
-    timing detector gives zero when two symbols are equal, so it coasts
-    through the code-only gap without drifting on noise.
+1. **Demodulate** with [`MpskReceiver`][mpsk], the library's own, at *U*
+    samples a symbol. Its [design page](mpsk.md) says how it works. What this signal needs of
+    it is a timing detector that gives zero when two symbols are equal, so
+    that it coasts through the code-only gap without drifting on noise.
 
 **The replica costs 0.39 dB**, because the samples land everywhere on its
 sloped chip edges (derived, for this code and square chips, at any

@@ -1,1 +1,1 @@
-implementer 0x51 part 0x002 at aad78521b
+AMD Ryzen AI 9 465 w/ Radeon 880M at 00b0fa4e7

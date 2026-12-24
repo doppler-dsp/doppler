@@ -85,6 +85,11 @@ DATA = HERE / "data"
 SWEEP = DATA / "sweep.txt"
 BER_SWEEP = DATA / "ber_sweep.txt"
 BER_PROVENANCE = DATA / "ber_sweep_provenance.txt"
+#: The error-rate sweep's points at the other certified capture rates, MSa/s.
+#: The harness prints the rate of each row (`fs_msps`).
+BER_RATES = DATA / "ber_rates.txt"
+BER_RATES_PROVENANCE = DATA / "ber_rates_provenance.txt"
+OTHER_FS = ("10", "12")
 LOSS_SWEEP = DATA / "loss_sweep.txt"
 # Where and on what the full sweeps ran: `--sweep` writes it, the report
 # names it, so a regenerated report carries its machine and commit.
@@ -278,6 +283,17 @@ def _ber_sweep() -> Blocks:
         "data/ber_sweep.txt",
         BER_BLOCKS,
     )
+
+
+def _ber_rates() -> Rows:
+    if not BER_RATES.exists():
+        raise SystemExit(
+            "async_dsss_receiver: data/ber_rates.txt is missing -- run this "
+            "validator with --sweep-ber"
+        )
+    return _blocks(
+        BER_RATES.read_text(encoding="utf-8"), "data/ber_rates.txt", ("ber",)
+    )["ber"]
 
 
 def _loss_sweep() -> Blocks:
@@ -491,6 +507,48 @@ LOSS_STAGES = (
 )
 
 
+def section_rates(rows: Rows) -> None:
+    """Section 2.6's points again, at the other certified capture rates."""
+    R.md("#### At the other capture rates (`data/ber_rates.txt`)")
+    R.md()
+    R.md(
+        "The same points, bursts and error count, in a capture of "
+        f"{' and '.join(OTHER_FS)} MSa/s in place of 11. The capture loss is "
+        "what sampling the shaped signal at that rate costs, derived, and it "
+        "is inside the loss beside it. Held to the same limit (section 4)."
+    )
+    R.md()
+    R.table(
+        [
+            "capture",
+            "carrier",
+            "Es/N0",
+            "slipped",
+            "BER, unslipped bursts",
+            f"loss ({100.0 * float(rows[0]['conf']):.0f}% interval)",
+            "of which capture",
+            "bursts settled",
+        ],
+        [
+            [
+                f"{float(r['fs_msps']):.0f} MSa/s",
+                f"{float(r['fc_ghz']):.1f} GHz",
+                f"{float(r['esn0_db']):.0f} dB",
+                f"{int(r['slipped'])}",
+                f"{float(r['ber']):.2e}",
+                f"{float(r['loss_db']):.2f} dB "
+                f"({float(r['loss_lo_db']):.2f} to "
+                f"{float(r['loss_hi_db']):.2f})",
+                f"{float(r['capture_loss_db']):.2f} dB",
+                f"{int(r['bursts']) - int(r['unsettled'])} of "
+                f"{int(r['bursts'])}",
+            ]
+            for r in rows
+        ],
+    )
+    R.md()
+
+
 def section_loss(lsw: Blocks) -> None:
     rows = lsw["loss"]
     k_rx = int(next(r["k"] for r in rows if r["stage"] == "S1d"))
@@ -513,7 +571,9 @@ def section_loss(lsw: Blocks) -> None:
         "3.069 Mcps point (two samples a chip, 2,700 sym/s) and not at "
         "415.1-B-1, whose split is not measured yet (doppler#3156). The "
         "stimulus is at known truth (the synth's carrier, its chips from "
-        "sample 0, its symbol edges): more and more of the shipped chain, "
+        "sample 0, its symbol edges), so its start is fixed, not drawn: it "
+        "explains the loss and certifies nothing. More and more of the "
+        "shipped chain, "
         "each stage scored as a BER-equivalent loss, the Es/N0 the bound "
         "needs for the stage's rate subtracted from the Es/N0 applied. "
         "Every stage but S4 is scored on the same symbols and noise, so a "
@@ -1770,6 +1830,7 @@ def limits(
     hits: Rows,
     search: Rows,
     hold: Rows,
+    other: Rows,
 ) -> None:
     R.md("## 4. Limits — claims a caller may rely on")
     R.md()
@@ -1933,6 +1994,28 @@ def limits(
         f"{float(top['loss_hi_db']):.2f} dB, at "
         f"{float(top['fc_ghz']):.1f} GHz and {float(top['esn0_db']):.0f} dB",
     )
+    # The other capture rates, held to every condition the 11 MSa/s points
+    # are, and to being all there.
+    for fs in OTHER_FS:
+        at = [r for r in other if float(r["fs_msps"]) == float(fs)]
+        want = {(float(fc), float(es)) for fc, es in BER_POINTS}
+        high = max((float(r["loss_hi_db"]) for r in at), default=math.nan)
+        R.limit(
+            len(at) == len(want)
+            and {(r["fc_ghz"], r["esn0_db"]) for r in at} == want
+            and all(
+                r["ok"]
+                and int(r["errors"]) >= BER_ERRORS
+                and int(r["slipped"]) == 0
+                and int(r["unsettled"]) == 0
+                and float(r["loss_hi_db"]) <= LOSS_LIMIT_DB
+                for r in at
+            ),
+            f"[the committed sweep in a {fs} MSa/s capture, {len(at)} points] "
+            f"the receiver is within {LOSS_LIMIT_DB:.0f} dB of the BPSK bound "
+            f"at every point, at most {high:.2f} dB at 99% confidence, and "
+            "every burst settles and ends aligned",
+        )
 
 
 def _takeaways(sw: Blocks, bsw: Blocks) -> list[str]:
@@ -1994,11 +2077,13 @@ def build(write: bool = True) -> Report:
     sw = _sweep()
     bsw = _ber_sweep()
     lsw = _loss_sweep()
+    rates = _ber_rates()
     if write:
         _write_csv(d)
         _plot_ber(bsw["ber"])
         _plot_loss(bsw["burst"])
     characterise(d, sw, bsw, ns, nr, sr)
+    section_rates(rates)
     section_loss(lsw)
     section_pullin(_pullin_windows())
     section_speed()
@@ -2007,7 +2092,7 @@ def build(write: bool = True) -> Report:
     hold = _noise_data(HOLD, "longdrop", "hold")
     section_hold(hold)
     review(sw, bsw)
-    limits(d, bsw["ber"], noise, signal, nr, hits, ns, hold)
+    limits(d, bsw["ber"], noise, signal, nr, hits, ns, hold, rates)
     R.executive("AsyncDsssReceiver", _takeaways(sw, bsw))
     R.summary(
         "\n- Raw run: `data/dropout.csv`, `data/ramp.csv`, "
@@ -2038,7 +2123,12 @@ def build(write: bool = True) -> Report:
             + SWEEP_PROVENANCE.read_text(encoding="utf-8").strip()
             + " (`data/sweep_provenance.txt`), and the error-rate sweep on "
             + BER_PROVENANCE.read_text(encoding="utf-8").strip()
-            + " (`data/ber_sweep_provenance.txt`)."
+            + " (`data/ber_sweep_provenance.txt`). `data/ber_rates.txt` -- "
+            "its points in a "
+            + " and a ".join(OTHER_FS)
+            + " MSa/s capture, on "
+            + BER_RATES_PROVENANCE.read_text(encoding="utf-8").strip()
+            + "."
             if SWEEP_PROVENANCE.exists()
             else ""
         )
@@ -2178,6 +2268,31 @@ def _sweep_ber() -> None:
     BER_PROVENANCE.write_text(run_stamp(ROOT) + "\n", encoding="utf-8")
 
 
+def _sweep_ber_rates() -> None:
+    """The error-rate points at OTHER_FS into data/: one process a point."""
+    jobs = [
+        ["--errors", str(BER_ERRORS), "--point", fc, es, "--fs", fs, "--emit"]
+        for fs in OTHER_FS
+        for fc, es in BER_POINTS
+    ]
+    with ThreadPoolExecutor(min(len(jobs), os.cpu_count() or 1)) as pool:
+        outs = list(pool.map(lambda a: _run(a, BER_HARNESS), jobs))
+    BER_RATES.write_text(join_rates(outs), encoding="utf-8")
+    BER_RATES_PROVENANCE.write_text(run_stamp(ROOT) + "\n", encoding="utf-8")
+
+
+def join_rates(outs: list[str]) -> str:
+    """The runs' `# ber` rows under one header; their bursts are left out."""
+    lines = ["# ber"]
+    for out in outs:
+        block = next(b for b in out.split("# ")[1:] if b.startswith("ber\n"))
+        head, *rows = block.rstrip("\n").split("\n")[1:]
+        if len(lines) > 1 and lines[1] != head:
+            raise SystemExit("async_dsss_receiver: two `# ber` heads")
+        lines += rows if len(lines) > 1 else [head, *rows]
+    return "\n".join(lines) + "\n"
+
+
 def _run_sweeps() -> None:
     """Run every harness's full sweep into data/, with its provenance."""
     DATA.mkdir(exist_ok=True)
@@ -2192,6 +2307,7 @@ def _run_sweeps() -> None:
         }
         _sweep_noise()
         _sweep_ber()
+        _sweep_ber_rates()
     # Every result first, then the files and their stamp: a harness that
     # fails leaves no new sweep under the old provenance. A block that ends
     # in a blank line is cut to one newline, as the lint hook wants it.
@@ -2235,6 +2351,7 @@ if __name__ == "__main__":
     if "--sweep-ber" in sys.argv:
         sys.argv.remove("--sweep-ber")
         _sweep_ber()
+        _sweep_ber_rates()
     if "--sweep" in sys.argv:
         sys.argv.remove("--sweep")
         _run_sweeps()

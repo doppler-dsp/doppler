@@ -2825,6 +2825,21 @@ dd_slot_build (const dp__dd_map_t *m, dd_slot_t *s)
   return ok ? 0 : -1;
 }
 
+/* Write a slot's scratch, so its pages are mapped here and not at the
+   slot's first chunk. */
+static void
+dd_slot_touch (const dp__dd_map_t *m, dd_slot_t *s)
+{
+  const dp__dd_geom_t *g = &m->g;
+  memset (s->prod, 0, DD_ROW_GROUP * g->n * sizeof *s->prod);
+  if (s->pad)
+    memset (s->pad, 0, g->l * sizeof *s->pad);
+  if (s->colo)
+    memset (s->colo, 0,
+            (g->strips ? DP__DD_STRIP : DP_FFT_MANY_GATHER) * g->di
+                * sizeof *s->colo);
+}
+
 dp__dd_map_t *
 dp__dd_map_create (const dp__dd_geom_t *g, int slots)
 {
@@ -2877,6 +2892,10 @@ dp__dd_map_reserve (dp__dd_map_t *m, int slots)
     {
       if (dd_slot_build (m, &m->slot[t]) != 0)
         return -1; /* the slots built so far stand */
+      /* A slot past the first is a worker's, which will use it. Slot 0 is
+         every map's, and one that is never searched must cost nothing. */
+      if (t > 0)
+        dd_slot_touch (m, &m->slot[t]);
       m->slots = t + 1;
     }
   return 0;
@@ -6714,6 +6733,29 @@ dp__search_plan_threads (dp_correlator_state_t *st, int n)
 {
   st->search->threads_req = n;
   search_apply_threads (st);
+}
+
+void
+dp__search_warm (dp_correlator_state_t *st)
+{
+  dp_correlator_search_t *const srch    = st->search;
+  const int                     planned = srch->threads;
+  /* The planned workers' slots, without the workers. A failed reserve
+     leaves fewer, which search_start_threads() then meets as it always
+     does. */
+  (void)dp__dd_map_reserve (st->dd_map, planned);
+  /* One block through the search's own path, on this thread: it touches
+     exactly the buffers this configuration uses, with no list of them to
+     keep. It stands as the dwell's last look, so it decides a dwell too. */
+  srch->threads             = 1;
+  srch->nc_count            = srch->n_noncoh > 1 ? srch->n_noncoh - 1 : 0;
+  float _Complex     *zeros = dp_xcallocn (srch->frame_n, 1, sizeof *zeros);
+  dp_correlator_hit_t none[1];
+  while (srch->dwells == 0)
+    (void)dp__search_push (st, zeros, srch->frame_n, none, 1);
+  free (zeros);
+  srch->threads = planned;
+  dp__search_reset (st);
 }
 
 int

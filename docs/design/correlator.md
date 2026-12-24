@@ -602,6 +602,8 @@ the epochs each push completes, the rest once a coherent dwell
     per worker, not per roll. They and the workers start at the engine's
     first push, or at `set_threads()`, never at create: a pool of receivers
     sets each to one worker before any is pushed, and none builds them.
+    A receiver that will search builds the scratch, not the workers, at its
+    own create ([The first dwell](async-dsss-receiver.md#the-first-dwell)).
 
 What it buys at the design point and at ±15 kHz (11 rolls), ns a sample:
 

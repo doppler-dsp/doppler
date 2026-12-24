@@ -74,8 +74,9 @@ dp_async_dsss_pool_create (
   for (size_t i = 0; i < n_receivers; i++)
     {
       /* The receiver validates every parameter it takes; the first refusal
-         refuses the pool. */
-      s->rx[i] = dp_async_dsss_receiver_create (
+         refuses the pool. Cold: none of these searches, so none pays for
+         its search's memory. */
+      s->rx[i] = dp__async_dsss_receiver_create_cold (
           code, code_len, chip_rate, symbol_rate, sample_rate, m, cn0_dbhz,
           pfa, pd, doppler_uncertainty, segments, sps, differential,
           refine_max_error_db, refine_samples_per_symbol,

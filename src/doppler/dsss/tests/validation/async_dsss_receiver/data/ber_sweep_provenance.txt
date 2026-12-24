@@ -1,1 +1,1 @@
-AMD Ryzen AI 9 465 w/ Radeon 880M at ca8c6390b
+implementer 0x51 part 0x002 at f0dc0bd70

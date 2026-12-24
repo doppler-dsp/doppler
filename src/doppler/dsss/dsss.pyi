@@ -3736,15 +3736,16 @@ class AsyncDsssReceiver:
 @final
 class Ccsds415Receiver:
     """The async DSSS receiver at the CCSDS 415.1-B-1 specification point:
-    3,000 symbols a second, 11 MSa/s, a +/-1,500 Hz search, Doppler rate R_env,
-    the code-only opening of a frame as the gap, and the chip rate the carrier
+    3,000 symbols a second, a +/-1,500 Hz search, Doppler rate R_env, the
+    code-only opening of a frame as the gap, and the chip rate the carrier
     sets. The carrier lock is designed at the Es/N0 4 dB floor whatever level
     the signal arrives at, since a receiver is built once, for its weakest
     signal. From when every lock flag is up and the polarity is declared, until
     a cycle or symbol slip, its bit error rate is within 1 dB of the BPSK bound
     Q(sqrt(2 Es/N0)): at 99% confidence at each of 2.2 and 2.8 GHz and Es/N0 4,
-    5, 6 and 7 dB, with the carrier moving at R_env. How often and how soon it
-    locks, and how often it slips, are no part of that figure. Every method is
+    5, 6 and 7 dB, with the carrier moving at R_env, in an 11 MSa/s capture; at
+    another rate it is not measured. How often and how soon it locks, and how
+    often it slips, are no part of that figure. Every method is
     AsyncDsssReceiver's, and the numbers are doppler/ccsds/ccsds_415.h's.
 
     Parameters
@@ -3753,12 +3754,16 @@ class Ccsds415Receiver:
         The mission's spreading code, one chip a byte (0/1): 1,023 chips.
     carrier_freq_hz : float, default DP_CCSDS_415_FC_LO
         The carrier, F_fwd, Hz: 2.2e9 to 2.8e9 at the point. It sets the chip
-        rate (F_fwd x 31 / 21216). Built from about 2.1004 to 7.528 GHz
-        (DP_CCSDS_415_RX_FC_MIN, _MAX).
+        rate (F_fwd x 31 / 21216). Built from about 2.1004 GHz
+        (DP_CCSDS_415_RX_FC_MIN) to where the chip rate reaches sample_rate,
+        about 7.528 GHz at 11 MSa/s.
     lost_confirm_s : float, default 0.0
         Both flags down for longer than this enters lost; 0 never does.
     refine : bool, default True
         The refine stage on (true) or off.
+    sample_rate : float, default DP_CCSDS_415_FS
+        The rate of the samples steps() is fed, complex samples a second. The
+        error rate is measured at 11 MSa/s only.
 
     Raises
     ------
@@ -3787,6 +3792,7 @@ class Ccsds415Receiver:
         carrier_freq_hz: float = ...,
         lost_confirm_s: float = 0.0,
         refine: bool = True,
+        sample_rate: float = ...,
     ) -> None: ...
     def steps(
         self,
@@ -5588,6 +5594,9 @@ class Ccsds415Pool:
         Worker threads; 0 is the pool's own choice.
     refine : bool, default True
         The refine stage on (true) or off.
+    sample_rate : float, default DP_CCSDS_415_FS
+        The rate of the samples push() is fed, complex samples a second. The
+        error rate is measured at 11 MSa/s only.
 
     Raises
     ------
@@ -5616,6 +5625,7 @@ class Ccsds415Pool:
         lost_confirm_s: float = 2.0,
         threads: int = 0,
         refine: bool = True,
+        sample_rate: float = ...,
     ) -> None: ...
     def push(self, x: npt.NDArray[np.complex64]) -> int:
         """Step every receiver on one block, running the controller at every

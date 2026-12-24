@@ -30,8 +30,8 @@
  * both 415.1 carriers that is one stage, whose delay is published
  * (dp_RateConverter_get_group_delay()). At 2 it interpolates from the
  * generation rate, and the held chips' images inside its transition band
- * come through: the scene then keeps 0.9993 of the chip power, where 4
- * keeps 0.946 (2.2 GHz) and 0.917 (2.8 GHz) (test_dp_air.c). From
+ * come through: at 11 MSa/s the scene then keeps 0.9993 of the chip power,
+ * where 4 keeps 0.946 (2.2 GHz) and 0.917 (2.8 GHz) (test_dp_air.c). From
  * 1 to 8 the plan at both carriers is that one Resampler (test_dp_air.c), so
  * the code truth below has its delay. DP_AIR_SPC is 4.
  *
@@ -42,8 +42,8 @@
  * always a C/N0, both rails counted (#689). It is the emitter's C/N0 at the
  * antenna, before the front end: the band keeps the chip spectrum's
  * in-band fraction, 0.946 at 2.2 GHz and 0.917 at 2.8 GHz for a brickwall
- * at fs/2 (0.24 and 0.38 dB less), a little more through the resampler
- * (test_dp_air.c).
+ * at fs/2 and 11 MSa/s (0.24 and 0.38 dB less), a little more through the
+ * resampler (test_dp_air.c).
  *
  * ## Truth
  *
@@ -84,8 +84,8 @@
  *     ratio inputs an output when ratio >= 1, else s = ratio 2^32 outputs
  *     an input. What is sent drifts by chip_rate (s - w) / s chips a second:
  *     OLDER than the truth at ratio >= 1, NEWER under it. So it depends on
- *     `spc`, sign included. At fs = DP_CCSDS_415_FS (11 MHz), spc 1 to 8
- *     and both 415.1 carriers, the plan is one Resampler and the drift is
+ *     `spc`, sign included. At fs 10, 11 and 12 MHz, spc 1 to 8 and both
+ *     415.1 carriers, the plan is one Resampler and the drift is
  *     DP_AIR_CONVERTER_DRIFT, below: one row per spc, with its sign and
  *     units. test_dp_air.c reads that same table and holds each value to a
  *     built converter's step. Another rate, carrier or plan has its own:
@@ -146,23 +146,41 @@
 #include <stdlib.h>
 #include <string.h>
 
-/** The converter's drift at 11 MHz (the header's "Truth" section), in
- *  1e-4 chip a second: + the signal sent is OLDER than the truth says,
- *  - it is NEWER. Row spc - 1 (samples a chip), columns 2.2 and 2.8 GHz.
- *  The one copy: the text points here and test_dp_air.c reads it. */
+/** The converter's drift (the header's "Truth" section), in 1e-4 chip a
+ *  second: + the signal sent is OLDER than the truth says, - it is NEWER.
+ *  Block fs (10, 11, 12 MHz), row spc - 1 (samples a chip), columns 2.2 and
+ *  2.8 GHz. The one copy: the text points here and test_dp_air.c reads it. */
 /* One row to a line: reflowed, a value can land on another row. */
 /* clang-format off */
 #define DP_AIR_CONVERTER_DRIFT                                               \
   {                                                                          \
-    /* 2.2 GHz   2.8 GHz       spc */                                        \
-    {   20.78,   14.81 }, /* 1 */                                            \
-    {   7.977,   2.003 }, /* 2 */                                            \
-    {   3.708,  -0.690 }, /* 3 */                                            \
-    {  -0.542,  -0.690 }, /* 4 (DP_AIR_SPC) */                               \
-    {  -4.916,  -11.32 }, /* 5 */                                            \
-    {  -0.542,  -0.690 }, /* 6 */                                            \
-    {  -0.542,  -4.233 }, /* 7 */                                            \
-    {  -0.542,  -0.690 }  /* 8 */                                            \
+    /* 10 MHz: 2.2, 2.8 GHz; spc 1 to 8 (4 is DP_AIR_SPC) */                 \
+    { {    6.813,    17.14 },                                                \
+      {    6.813,    5.496 },                                                \
+      {    6.813,   -0.690 },                                                \
+      {   -4.916,   -0.690 },                                                \
+      {   -4.916,   -0.690 },                                                \
+      {   -9.728,   -0.690 },                                                \
+      {   -9.728,   -24.07 },                                                \
+      {   -14.54,   -0.690 } },                                              \
+    /* 11 MHz: 2.2, 2.8 GHz; spc 1 to 8 (4 is DP_AIR_SPC) */                 \
+    { {    20.78,    14.81 },                                                \
+      {    7.977,    2.003 },                                                \
+      {    3.708,   -0.690 },                                                \
+      {   -0.542,   -0.690 },                                                \
+      {   -4.916,   -11.32 },                                                \
+      {   -0.542,   -0.690 },                                                \
+      {   -0.542,   -4.233 },                                                \
+      {   -0.542,   -0.690 } },                                              \
+    /* 12 MHz: 2.2, 2.8 GHz; spc 1 to 8 (4 is DP_AIR_SPC) */                 \
+    { {    16.13,    7.824 },                                                \
+      {    2.156,    7.824 },                                                \
+      {    6.813,   -0.690 },                                                \
+      {   -4.916,   -0.690 },                                                \
+      {   -4.916,   -3.937 },                                                \
+      {   -4.916,   -0.690 },                                                \
+      {   -6.921,   -10.43 },                                                \
+      {   -4.916,   -0.690 } }                                               \
   }
 /* clang-format on */
 

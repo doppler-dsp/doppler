@@ -424,6 +424,41 @@ dp_s415_pass_table (dp_s415_pass_row_t *rows, size_t max)
   return n;
 }
 
+/** What the capture itself costs at carrier @p fc and rate @p fs, dB: the
+ *  part of the emitter's power its band leaves out, measured on 2^20 clean
+ *  samples of dp_air_test.h's scene. The Es/N0 every harness applies is the
+ *  source's, so a receiver that made perfect use of the samples would still
+ *  read this loss, and what a measured loss has above it is the
+ *  receiver's. */
+static inline double
+dp_s415_capture_loss_db (const uint8_t *code, double fc, double fs)
+{
+  enum
+  {
+    N      = 1 << 20,
+    SETTLE = 4096
+  };
+  dp_air_emitter_t e = { 0 };
+  e.code             = code;
+  e.code_len         = DP_CCSDS_415_SF;
+  e.chip_rate        = dp_ccsds_415_chip_rate (fc);
+  e.sym_rate         = DP_CCSDS_415_SYM;
+  e.carrier_hz       = fc;
+  e.cn0_dbhz         = 50.0;
+  e.seed             = 3u;
+  dp_air_t        air;
+  float _Complex *x = malloc (N * sizeof *x);
+  DP_REQUIRE (x && dp_air_init (&air, &e, 1, fs, NAN, 0u, N));
+  DP_REQUIRE (dp_air_next (&air, x, N));
+  double p = 0.0;
+  for (size_t i = SETTLE; i < N; i++)
+    p += (double)(crealf (x[i]) * crealf (x[i])
+                  + cimagf (x[i]) * cimagf (x[i]));
+  dp_air_free (&air);
+  free (x);
+  return -10.0 * log10 (p / (double)(N - SETTLE));
+}
+
 /** The receiver at the point and carrier @p fc: the Ccsds415Receiver view
  *  (dp_async_dsss_receiver_create_ccsds415()), designed for the floor
  *  whatever level the scene runs at. @p refine is the argument the callers
@@ -443,8 +478,16 @@ dp_s415_rx (const uint8_t *code, double fc, bool refine)
 static inline dp_async_dsss_receiver_state_t *
 dp_s415_rx_release (const uint8_t *code, double fc, bool refine, double lost_s)
 {
+  return dp_async_dsss_receiver_create_ccsds415 (
+      code, DP_CCSDS_415_SF, fc, lost_s, refine, DP_CCSDS_415_FS, NULL);
+}
+
+/** As dp_s415_rx(), for a capture at @p fs samples a second. */
+static inline dp_async_dsss_receiver_state_t *
+dp_s415_rx_at (const uint8_t *code, double fc, bool refine, double fs)
+{
   return dp_async_dsss_receiver_create_ccsds415 (code, DP_CCSDS_415_SF, fc,
-                                                 lost_s, refine, NULL);
+                                                 0.0, refine, fs, NULL);
 }
 
 /** As dp_s415_pool(), with the refine stage on or off (@p refine). */
@@ -453,7 +496,8 @@ dp_s415_pool_refine (const uint8_t *code, double fc, size_t n, double lost_s,
                      int threads, bool refine)
 {
   return dp_async_dsss_pool_create_ccsds415 (code, DP_CCSDS_415_SF, n, fc,
-                                             lost_s, threads, refine, NULL);
+                                             lost_s, threads, refine,
+                                             DP_CCSDS_415_FS, NULL);
 }
 
 /** A pool of @p n receivers at the point, as dp_s415_rx() builds each (at
@@ -498,12 +542,12 @@ dp_s415_emitter (const uint8_t *code, double fc, double f0, double rate,
  *  itself fails here, where a view-equals-table check cannot see it. */
 static inline void
 dp_s415_table_is_expected (const dp_ccsds_415_rx_t *a, double fc,
-                           double lost_s, bool refine)
+                           double lost_s, bool refine, double fs)
 {
 #define S415_EXPECT(f, v) DP_CHECK_MSG (a->f == (v), "table " #f " == " #v)
   S415_EXPECT (chip_rate, dp_ccsds_415_chip_rate (fc));
   S415_EXPECT (symbol_rate, 3000.0);
-  S415_EXPECT (sample_rate, 11e6);
+  S415_EXPECT (sample_rate, fs);
   S415_EXPECT (m, 2);
   S415_EXPECT (cn0_dbhz, dp_ccsds_415_cn0 (4.0));
   S415_EXPECT (pfa, 1e-3);

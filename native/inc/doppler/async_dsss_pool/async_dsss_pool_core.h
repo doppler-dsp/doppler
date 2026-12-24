@@ -377,11 +377,15 @@ extern "C"
    *                         #ASYNC_DSSS_POOL_MAX_RECEIVERS.
    * @param carrier_freq_hz  The carrier, F_fwd: 2.2 to 2.8 GHz at the point;
    *                         built from #DP_CCSDS_415_RX_FC_MIN to
-   *                         #DP_CCSDS_415_RX_FC_MAX.
+   *                         #DP_CCSDS_415_RX_FC_MAX at @p sample_rate.
    * @param lost_confirm_s   A receiver whose flags are down longer than this
    *                         is released, as on the full create.
    * @param threads          Worker threads; 0 is the pool's own choice.
    * @param refine           The refine stage on (true) or off.
+   * @param sample_rate      The rate of the samples push() is fed, complex
+   *                         samples a second: 11 MSa/s (#DP_CCSDS_415_FS)
+   *                         by default. The receivers' error rate is
+   *                         measured at 11 MSa/s only.
    * @param why              Set to the refusal's sentence; may be NULL.
    * @return The pool, or NULL with @p why set: dp_ccsds_415_rx()'s
    *         refusals, @p n_receivers out of range, or @p threads < 0.
@@ -399,7 +403,7 @@ extern "C"
   dp_async_dsss_pool_state_t *dp_async_dsss_pool_create_ccsds415 (
       const uint8_t *code, size_t code_len, size_t n_receivers,
       double carrier_freq_hz, double lost_confirm_s, int threads,
-      bool refine, const char **why);
+      bool refine, double sample_rate, const char **why);
 
   /**
    * @brief Destroy a pool and every receiver.

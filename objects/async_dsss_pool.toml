@@ -319,4 +319,5 @@ init_params = [
   { name = "lost_confirm_s", type = "double", default = "2.0", doc = "A receiver whose flags are down longer than this is released." },
   { name = "threads", type = "int", default = "0", doc = "Worker threads; 0 is the pool's own choice." },
   { name = "refine", type = "bool", default = "true", doc = "The refine stage on (true) or off." },
+  { name = "sample_rate", type = "double", default_raw = "DP_CCSDS_415_FS", doc = "The rate of the samples push() is fed, complex samples a second. The error rate is measured at 11 MSa/s only." },
 ]

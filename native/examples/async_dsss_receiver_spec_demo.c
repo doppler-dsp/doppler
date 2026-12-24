@@ -471,7 +471,8 @@ main (void)
           FRAME_SYM, CODE_ONLY_SYM);
   for (size_t r = 0; r < N_REGIMES; r++)
     {
-      REGIMES[r].s = dp_ccsds_415_scene (REGIMES[r].carrier_hz, 2.0, START_HZ);
+      REGIMES[r].s
+          = dp_ccsds_415_scene (REGIMES[r].carrier_hz, 2.0, START_HZ, FS);
       printf ("%s: chip_rate %a ratio %a start_ppm %a rate_ppm_s %a\n",
               REGIMES[r].name, REGIMES[r].s.chip_rate, REGIMES[r].s.ratio,
               REGIMES[r].s.start_ppm, REGIMES[r].s.rate_ppm_s);

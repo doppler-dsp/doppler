@@ -10,7 +10,7 @@
    fast math off, as dp_ccsds415_chip_rate() is over
    dp_ccsds_415_chip_rate(). */
 dp_ccsds_415_scene_t
-dp_ccsds415_scene (double fc, double spc, double start_hz)
+dp_ccsds415_scene (double fc, double spc, double start_hz, double sample_rate)
 {
-  return dp_ccsds_415_scene (fc, spc, start_hz);
+  return dp_ccsds_415_scene (fc, spc, start_hz, sample_rate);
 }

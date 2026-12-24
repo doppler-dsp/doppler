@@ -30,8 +30,9 @@ main (void)
       fflush (stdout);
       const char                     *why = NULL;
       dp_async_dsss_receiver_state_t *rx
-          = dp_async_dsss_receiver_create_ccsds415 (
-              code, DP_CCSDS_415_SF, (double)k * 1e7, 0.0, true, &why);
+          = dp_async_dsss_receiver_create_ccsds415 (code, DP_CCSDS_415_SF,
+                                                    (double)k * 1e7, 0.0, true,
+                                                    DP_CCSDS_415_FS, &why);
       if (!rx)
         printf ("  refused: %s\n", why ? why : "(no reason)");
       DP_CHECK (rx != NULL);

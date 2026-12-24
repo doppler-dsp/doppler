@@ -45,11 +45,12 @@ typedef struct
 } dp_ccsds_415_scene_t;
 
 dp_ccsds_415_scene_t dp_ccsds_415_scene (double fc, double spc,
-                                       double start_hz);
+                                       double start_hz, double sample_rate);
 
 #define DP_CCSDS_415_RX_FC_MIN                                               \
   ((double)DP_CCSDS_415_SF * DP_CCSDS_415_SYM * (221.0 * 96.0) / 31.0)
-#define DP_CCSDS_415_RX_FC_MAX (DP_CCSDS_415_FS * (221.0 * 96.0) / 31.0)
+#define DP_CCSDS_415_RX_FC_MAX(sample_rate)                                  \
+  ((sample_rate) * (221.0 * 96.0) / 31.0)
 
 typedef struct
 {
@@ -81,7 +82,7 @@ typedef struct
 
 int dp_ccsds_415_rx (dp_ccsds_415_rx_t *a, size_t code_len,
                      double carrier_freq_hz, double lost_confirm_s,
-                     bool refine, const char **why);
+                     bool refine, double sample_rate, const char **why);
 
 #ifdef __cplusplus
 }

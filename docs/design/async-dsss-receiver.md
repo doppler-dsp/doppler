@@ -1265,7 +1265,8 @@ estimate measures worse than the search's ([the record](async-dsss-receiver-meas
     `async_dsss_receiver::steps[track,sf=1023,3.069Mcps]` in
     [the benchmarks](../benchmarks.md), at the 3.069 Mcps point, and searching
     is the `search` row beside it. The search at the 5 Mcps point is §9.
-- **Steady tracking allocates nothing** (§11.5).
+- **Steady tracking allocates nothing, and a seed makes no object**
+    (§11.5).
 
 Every part is pinned in `native/tests/async_dsss_receiver/test_async_dsss_receiver_core.c`,
 `src/doppler/dsss/tests/test_async_dsss_receiver.py`,
@@ -1418,8 +1419,9 @@ on a constant 400 Hz/s ramp, outside the use case, is
 The tracking chain is the receiver's state after the hand-over: the
 pre-despread carrier loop, the Dll and its lock, the resampler to the
 demodulator's rate, and `MpskReceiver`'s carrier and timing loops.
-`adr_build_track_chain()` builds it at every hand-over, `reset()` and
-`configure_chain_raw()`, and `adr_track_period()` runs it a code period
+`adr_build_track_chain()` builds it at `create()` and
+`configure_chain_raw()`, `adr_seed_track_chain()` starts it at every
+hand-over and `reset()`, and `adr_track_period()` runs it a code period
 at a time. Every size in it follows from arguments
 `dp_async_dsss_receiver_create()` takes: `chip_rate`, `symbol_rate`,
 `sample_rate`, `segments` (K), `cn0_dbhz` (the design C/N0), `pfa`, `pd`
@@ -1438,8 +1440,8 @@ The cells: 2.2 and 2.8 GHz at Es/N0 4 dB (the floor) and 10 dB, 11 MSa/s, K = 4.
 #### The pre-despread carrier loop
 
 The loop that corrects the carrier before despreading is `carrier_nda` at
-M = 2 (`carrier_nda_core.h`), built for each tracking chain by
-`adr_build_track_chain()` and run by `adr_track_period()`.
+M = 2 (`carrier_nda_core.h`), started for each hand-over by
+`adr_seed_track_chain()` and run by `adr_track_period()`.
 
 - **Wipe-off once a sample, update once a code period.** The loop's NCO
     rotates every input sample, a period in one call
@@ -2853,10 +2855,33 @@ not designed (§8.2's near-far limit, doppler#2531).
 
 Steady tracking allocates nothing: `steps()` with no transition runs on
 scratch sized at the last chain build, grow-only, never in the hot path
-(#1192). A chain build allocates, and frees the chain it replaces. A seed
-builds the refine chain (`Dll`, `RateConverter`, `CarrierAcquisition`). The
-hand-over and `configure_chain_raw()` build the track chain (`Dll`,
-`RateConverter`, `MpskReceiver`), and `reset()` builds both. The status record is returned by value.
+(#1192).
+
+**A seed makes no object.** `create()` makes both chains, the refine's
+(`Dll`, `RateConverter`, `CarrierAcquisition`) and the live one's (`Dll`,
+`RateConverter`, `MpskReceiver`), and runs each converter once so that its
+buffers have their size
+([#2504](https://github.com/doppler-dsp/doppler/issues/2504)). A seed, the
+hand-over and `reset()` restart the chain that is there: every object is
+reset, and what the seed decides (the code phase, the Doppler, the refine's
+floor) is set again. `create()` starts its chains with the same function
+(`adr_seed_refine_chain()`, `adr_seed_track_chain()`), and a receiver that
+has tracked, coasted and been retuned gives for a second seed what a new
+receiver gives, bit for bit
+(`_test_a_second_seed_is_a_new_receiver`,
+[#3972](https://github.com/doppler-dsp/doppler/issues/3972)). Only
+`configure_chain_raw()`, which changes the live chain's shape, builds
+another.
+
+What a push can still allocate is scratch for its samples:
+
+- the search resampler's output, when a push is longer than any before it;
+- the symbol times, likewise, with telemetry attached;
+- at a hit or a hand-over whose first sample lies behind the push, one
+    buffer joining the samples kept from before to the push's own, freed
+    before it returns.
+
+The status record is returned by value.
 
 ______________________________________________________________________
 

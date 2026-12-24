@@ -2612,7 +2612,7 @@ class AsyncDsssReceiver:
           (`ratio = sps x symbol_rate / (segments x chip_rate / code_len)`,
           fixed by configuration), and MpskReceiver at most one symbol per
           input;
-        - a hand-over rebuilds the Dll and the RateConverter with fresh phases,
+        - a hand-over restarts the Dll and the RateConverter with fresh phases,
           one more close and one more output: `ceil(segments x ratio) + 1`. A
           call holds at most one: the release clock runs once a call, at its
           end, and the call returns after it, so no call can release, search,
@@ -2653,7 +2653,7 @@ class AsyncDsssReceiver:
         (`steps()` calls this on its own hit). `chip_phase` is the code's
         instantaneous phase in chips, Dll's convention, at the FIRST sample of
         the next `steps()` call; dp_correlator_build_handoff() makes it from a
-        hit's lag. The refine chain is rebuilt from the seed and the state
+        hit's lag. The refine chain is restarted from the seed and the state
         becomes refining; the unconsumed tail is the caller's to feed.
 
         Accepted is not tracked: with the fine hand-over on, a seed that
@@ -2944,9 +2944,9 @@ class AsyncDsssReceiver:
         """Re-tune the live-tracking Dll's code-lock detector directly.
         Forwards to `dp_dll_configure_lock_raw()` on the live tracking Dll (the
         one behind `get_code_locked()`), NOT the refine-stage collection Dll.
-        It retunes the Dll the receiver holds now; every chain build (a seed,
-        the hand-over, reset() or configure_chain_raw()) replaces that Dll with
-        a freshly sized one, so call it once tracking. The detector is the
+        It retunes the pass the receiver is in: every start of the chain (a
+        seed, the hand-over, reset() or configure_chain_raw()) puts back the
+        rule sized for the grid, so call it once tracking. The detector is the
         hysteretic lockdet over the DLL's per-N-look CFAR statistic — the
         levels and verify counts trade declare latency against false-alarm
         rate.
@@ -2989,7 +2989,7 @@ class AsyncDsssReceiver:
         ...                        sample_rate=6.138e6, doppler_uncertainty=500.0)
         >>> rx.configure_lock_raw(up_thresh=0.4, down_thresh=0.2, n_looks=20,
         ...                       alpha=0.1, n_up=5, n_down=3)
-        >>> rx.tracking                       # replaced at the next chain build
+        >>> rx.tracking                       # undone at the next hand-over
         0
 
         """
@@ -3050,9 +3050,9 @@ class AsyncDsssReceiver:
 
     def reset(self) -> None:
         """Return to the searching state. Resets the embedded search and
-        rebuilds the refine-stage chain and the live tracking chain back to
-        their placeholder seed (phase 0, no Doppler). A receiver that has
-        locked cannot be "reset back to tracking the same signal," only back to
+        restarts the refine-stage chain and the live tracking chain from their
+        placeholder seed (phase 0, no Doppler). A receiver that has locked
+        cannot be "reset back to tracking the same signal," only back to
         searching -- every object's reset() semantics in this codebase.
 
         Examples
@@ -3178,8 +3178,8 @@ class AsyncDsssReceiver:
           (test_async_dsss_receiver_core.c, `_test_sym_t_on_the_truth`).
           Read-only: the symbols and every other record are the same attached
           or not. Not in the blob: after dp_async_dsss_receiver_set_state() it
-          reads NaN until the next seed rebuilds the chain, as does a symbol
-          from the first code period after a build, before the code NCO has
+          reads NaN until the next seed restarts the chain, as does a symbol
+          from the first code period after a start, before the code NCO has
           wrapped twice to place its partials between;
         - "<prefix>.ref" -- the refine's estimator, the data template's
           (dp_carrier_acq_set_telemetry(): ".stat", ".thr", ".hz", ".n",
@@ -3213,10 +3213,11 @@ class AsyncDsssReceiver:
         aid) included. ".demod.sync.rate" is the timing loop's output, and ".e"
         is each discriminator's input to its filter.
 
-        The attachment is a REQUEST kept on the receiver: every seed rebuilds
-        the tracking chain, and the rebuilt loops are attached again under the
-        same names (so the same probe ids). Records are therefore continuous
-        across re-seeds, and a reset keeps the attachment too.
+        The attachment is a REQUEST kept on the receiver: a seed restarts the
+        loops it holds, attached as they are, and a new grid's loops
+        (configure_chain_raw()) are attached again under the same names (so the
+        same probe ids). Records are therefore continuous across re-seeds, and
+        a reset keeps the attachment too.
 
         Setup path, never hot; the context is borrowed and must outlive the
         attachment, and the receiver must step on one thread (SPSC rules in
@@ -3910,7 +3911,7 @@ class Ccsds415Receiver:
           (`ratio = sps x symbol_rate / (segments x chip_rate / code_len)`,
           fixed by configuration), and MpskReceiver at most one symbol per
           input;
-        - a hand-over rebuilds the Dll and the RateConverter with fresh phases,
+        - a hand-over restarts the Dll and the RateConverter with fresh phases,
           one more close and one more output: `ceil(segments x ratio) + 1`. A
           call holds at most one: the release clock runs once a call, at its
           end, and the call returns after it, so no call can release, search,
@@ -3951,7 +3952,7 @@ class Ccsds415Receiver:
         (`steps()` calls this on its own hit). `chip_phase` is the code's
         instantaneous phase in chips, Dll's convention, at the FIRST sample of
         the next `steps()` call; dp_correlator_build_handoff() makes it from a
-        hit's lag. The refine chain is rebuilt from the seed and the state
+        hit's lag. The refine chain is restarted from the seed and the state
         becomes refining; the unconsumed tail is the caller's to feed.
 
         Accepted is not tracked: with the fine hand-over on, a seed that
@@ -4242,9 +4243,9 @@ class Ccsds415Receiver:
         """Re-tune the live-tracking Dll's code-lock detector directly.
         Forwards to `dp_dll_configure_lock_raw()` on the live tracking Dll (the
         one behind `get_code_locked()`), NOT the refine-stage collection Dll.
-        It retunes the Dll the receiver holds now; every chain build (a seed,
-        the hand-over, reset() or configure_chain_raw()) replaces that Dll with
-        a freshly sized one, so call it once tracking. The detector is the
+        It retunes the pass the receiver is in: every start of the chain (a
+        seed, the hand-over, reset() or configure_chain_raw()) puts back the
+        rule sized for the grid, so call it once tracking. The detector is the
         hysteretic lockdet over the DLL's per-N-look CFAR statistic — the
         levels and verify counts trade declare latency against false-alarm
         rate.
@@ -4287,7 +4288,7 @@ class Ccsds415Receiver:
         ...                        sample_rate=6.138e6, doppler_uncertainty=500.0)
         >>> rx.configure_lock_raw(up_thresh=0.4, down_thresh=0.2, n_looks=20,
         ...                       alpha=0.1, n_up=5, n_down=3)
-        >>> rx.tracking                       # replaced at the next chain build
+        >>> rx.tracking                       # undone at the next hand-over
         0
 
         """
@@ -4348,9 +4349,9 @@ class Ccsds415Receiver:
 
     def reset(self) -> None:
         """Return to the searching state. Resets the embedded search and
-        rebuilds the refine-stage chain and the live tracking chain back to
-        their placeholder seed (phase 0, no Doppler). A receiver that has
-        locked cannot be "reset back to tracking the same signal," only back to
+        restarts the refine-stage chain and the live tracking chain from their
+        placeholder seed (phase 0, no Doppler). A receiver that has locked
+        cannot be "reset back to tracking the same signal," only back to
         searching -- every object's reset() semantics in this codebase.
 
         Examples
@@ -4476,8 +4477,8 @@ class Ccsds415Receiver:
           (test_async_dsss_receiver_core.c, `_test_sym_t_on_the_truth`).
           Read-only: the symbols and every other record are the same attached
           or not. Not in the blob: after dp_async_dsss_receiver_set_state() it
-          reads NaN until the next seed rebuilds the chain, as does a symbol
-          from the first code period after a build, before the code NCO has
+          reads NaN until the next seed restarts the chain, as does a symbol
+          from the first code period after a start, before the code NCO has
           wrapped twice to place its partials between;
         - "<prefix>.ref" -- the refine's estimator, the data template's
           (dp_carrier_acq_set_telemetry(): ".stat", ".thr", ".hz", ".n",
@@ -4511,10 +4512,11 @@ class Ccsds415Receiver:
         aid) included. ".demod.sync.rate" is the timing loop's output, and ".e"
         is each discriminator's input to its filter.
 
-        The attachment is a REQUEST kept on the receiver: every seed rebuilds
-        the tracking chain, and the rebuilt loops are attached again under the
-        same names (so the same probe ids). Records are therefore continuous
-        across re-seeds, and a reset keeps the attachment too.
+        The attachment is a REQUEST kept on the receiver: a seed restarts the
+        loops it holds, attached as they are, and a new grid's loops
+        (configure_chain_raw()) are attached again under the same names (so the
+        same probe ids). Records are therefore continuous across re-seeds, and
+        a reset keeps the attachment too.
 
         Setup path, never hot; the context is borrowed and must outlive the
         attachment, and the receiver must step on one thread (SPSC rules in

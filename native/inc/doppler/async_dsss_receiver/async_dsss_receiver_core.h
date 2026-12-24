@@ -624,8 +624,9 @@ typedef enum
    * @brief Composed receiver state.
    *
    * Every child is allocated at create() with a placeholder seed (phase 0,
-   * no Doppler) and REBUILT (not freed to NULL) on every real transition:
-   * a fixed shape, independent of `state`. Treat all fields as internal (use the
+   * no Doppler) and restarted in place by every seed, hand-over and reset():
+   * a fixed shape, independent of `state`. Only a new grid
+   * (configure_chain_raw()) replaces the live chain's. Treat all fields as internal (use the
    * getters).
    */
   typedef struct
@@ -684,7 +685,7 @@ typedef enum
      * updated once a code period (its update period is the period's
      * samples) on the Dll's despread window sum, with the unit
      * denominator fed the Dll's window noise and the ratio-of-sums block
-     * lock (see adr_build_track_chain() and adr_track_period()). */
+     * lock (see adr_seed_track_chain() and adr_track_period()). */
     dp_carrier_nda_state_t    car; /**< Track stage: pre-despread carrier
                                         loop (loop 1), by value.        */
     dp_dll_state_t           *dll; /**< Owned live tracking Dll.        */
@@ -742,7 +743,7 @@ typedef enum
     uint8_t *code;     /**< Owned copy of the spreading code, 0/1 chips. */
     size_t   code_len; /**< Chips in @c code.                            */
 
-    /* Config carried across every chain rebuild. */
+    /* Config, the same for every seed. */
     double spc;          /**< Samples per chip, sample_rate / chip_rate:
                               at least one, not necessarily whole
                               (config).                               */
@@ -933,7 +934,7 @@ typedef enum
     /* Symbol-lock detector running state (see the ASYNC_DSSS_RX_LOCK_*
      * defines). lock_num/lock_den are the power-weighted EMAs of I^2-Q^2 and
      * I^2+Q^2; lock_metric = lock_num/lock_den = cos(2*phi); sym_lockdet is
-     * the hysteretic up/down declare. Reset when the track chain is (re)built
+     * the hysteretic up/down declare. Reset when the track chain is started
      * (fresh lock per pass). */
     double          lock_num;   /**< Running EMA of I^2 - Q^2.          */
     double          lock_den;   /**< Running EMA of I^2 + Q^2.          */
@@ -942,8 +943,8 @@ typedef enum
     dp_lockdet_state_t sym_lockdet; /**< Hysteretic symbol-lock declare
                                          over lock_metric.            */
 
-    /* Telemetry: the attach REQUEST, kept because every seed destroys and
-     * rebuilds the tracking chain -- the loops it holds are re-attached
+    /* Telemetry: the attach REQUEST, kept because a new grid
+     * (configure_chain_raw()) replaces the loops -- those are attached
      * from here (dp_async_dsss_receiver_set_telemetry). Borrowed, and never
      * in a blob: a handle to the outside world is not state. */
     dp_tlm_t *tlm;                         /**< NULL = detached.          */
@@ -1005,7 +1006,7 @@ typedef enum
      * outputs), and MpskReceiver's strobe on its input
      * (dp__mpsk_receiver_steps_at()). Telemetry scratch: never in a blob, so
      * a set_state() leaves pt_valid 0 and the probe reads NaN until the
-     * next seed rebuilds the chain. Rebuilt with the chain. */
+     * next seed restarts the chain. Restarted with the chain. */
     int32_t  tlm_sym_t;   /**< "<prefix>.sym.t" id, -1 detached.          */
     double  *pt_ring;     /**< Owned: each partial's centre, an input-
                                sample time; indexed by partial mod pt_cap. */
@@ -1046,6 +1047,16 @@ typedef enum
     size_t          ref_trans; /**< Running: adjacent decision pairs that
                                     differ among the live entries. Derived
                                     from the ring on set_state().          */
+
+    /* What a seed restores, sized once. */
+    size_t refine_det_blocks; /**< Config: the refine's dwell its detection
+                                   sizing asks for, blocks, before the
+                                   floor and the cap. Set by create().  */
+    /* The live Dll's code-lock rule as sized for the grid, which every
+     * seed restores. Derived with the grid, so not in the blob. */
+    dp_lockdet_rule_t code_rule;       /**< Its levels and counts.        */
+    size_t            code_n_looks;    /**< Its looks a decision.         */
+    double            code_lock_alpha; /**< Its noise reference's EMA.    */
   } dp_async_dsss_receiver_state_t;
 
   /**
@@ -1349,8 +1360,8 @@ typedef enum
 
   /**
    * @brief Return to the searching state.
-   * Resets the embedded search and rebuilds the refine-stage chain
-   * and the live tracking chain back to their
+   * Resets the embedded search and restarts the refine-stage chain
+   * and the live tracking chain from their
    * placeholder seed (phase 0, no Doppler). A receiver that has locked
    * cannot be "reset back to tracking the same signal," only back to
    * searching -- every object's reset() semantics in this codebase.
@@ -1475,8 +1486,8 @@ typedef enum
    *   (test_async_dsss_receiver_core.c, `_test_sym_t_on_the_truth`).
    *   Read-only: the symbols and every other record are the same attached
    *   or not. Not in the blob: after dp_async_dsss_receiver_set_state() it
-   *   reads NaN until the next seed rebuilds the chain, as does a symbol
-   *   from the first code period after a build, before the code NCO has
+   *   reads NaN until the next seed restarts the chain, as does a symbol
+   *   from the first code period after a start, before the code NCO has
    *   wrapped twice to place its partials between;
    * - "<prefix>.ref" -- the refine's estimator, the data template's
    *   (dp_carrier_acq_set_telemetry(): ".stat", ".thr", ".hz", ".n",
@@ -1510,9 +1521,10 @@ typedef enum
    * aid) included. ".demod.sync.rate" is the timing loop's output, and ".e"
    * is each discriminator's input to its filter.
    *
-   * The attachment is a REQUEST kept on the receiver: every seed rebuilds
-   * the tracking chain, and the rebuilt loops are attached again under the
-   * same names (so the same probe ids). Records are therefore continuous
+   * The attachment is a REQUEST kept on the receiver: a seed restarts the
+   * loops it holds, attached as they are, and a new grid's loops
+   * (configure_chain_raw()) are attached again under the same names (so the
+   * same probe ids). Records are therefore continuous
    * across re-seeds, and a reset keeps the attachment too.
    *
    * Setup path, never hot; the context is borrowed and must outlive the
@@ -1580,7 +1592,7 @@ typedef enum
    *   partials (`ratio = sps x symbol_rate / (segments x chip_rate /
    *   code_len)`, fixed by configuration), and MpskReceiver at most one
    *   symbol per input;
-   * - a hand-over rebuilds the Dll and the RateConverter with fresh phases,
+   * - a hand-over restarts the Dll and the RateConverter with fresh phases,
    *   one more close and one more output: `ceil(segments x ratio) + 1`. A
    *   call holds at most one: the release clock runs once a call, at its
    *   end, and the call returns after it, so no call can release, search,
@@ -1763,7 +1775,7 @@ typedef enum
    * its own hit). `chip_phase` is the code's
    * instantaneous phase in chips, Dll's convention, at the FIRST sample of
    * the next `steps()` call; dp_correlator_build_handoff() makes it from a hit's
-   * lag. The refine chain is rebuilt from the seed and the state becomes
+   * lag. The refine chain is restarted from the seed and the state becomes
    * refining; the unconsumed tail is the caller's to feed.
    *
    * Accepted is not tracked: with the fine hand-over on, a seed that
@@ -2270,9 +2282,9 @@ typedef enum
    * @brief Re-tune the live-tracking Dll's code-lock detector directly.
    * Forwards to `dp_dll_configure_lock_raw()` on the live tracking Dll (the
    * one behind `get_code_locked()`), NOT the refine-stage collection Dll. It
-   * retunes the Dll the receiver holds now; every chain build (a seed, the
-   * hand-over, reset() or configure_chain_raw()) replaces that Dll with a
-   * freshly sized one, so call it once tracking.
+   * retunes the pass the receiver is in: every start of the chain (a seed,
+   * the hand-over, reset() or configure_chain_raw()) puts back the rule
+   * sized for the grid, so call it once tracking.
    * The detector is the hysteretic lockdet over the DLL's per-N-look CFAR
    * statistic — the levels and verify counts trade declare latency against
    * false-alarm rate.
@@ -2306,7 +2318,7 @@ typedef enum
    * ...                        sample_rate=6.138e6, doppler_uncertainty=500.0)
    * >>> rx.configure_lock_raw(up_thresh=0.4, down_thresh=0.2, n_looks=20,
    * ...                       alpha=0.1, n_up=5, n_down=3)
-   * >>> rx.tracking                       # replaced at the next chain build
+   * >>> rx.tracking                       # undone at the next hand-over
    * 0
    *
    * @endcode
@@ -2604,8 +2616,8 @@ typedef enum
    *   (dp_mpsk_receiver_get_lock_rule(), _get_sync_lock_rule());
    *   ".demod.lock" and ".demod.sync.lock".
    *
-   * The tracking chain is rebuilt at every seed, so read them after the
-   * hand-over; each rebuild sets the same rules.
+   * The tracking chain is restarted at every hand-over, so read them after
+   * it; each start sets the same rules.
    * @param state  Must be non-NULL.
    * @return The rule. */
   dp_lockdet_rule_t dp_async_dsss_receiver_get_sym_lock_rule (

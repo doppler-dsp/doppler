@@ -185,7 +185,7 @@ typedef enum
      * updated once a code period (its update period is the period's
      * samples) on the Dll's despread window sum, with the unit
      * denominator fed the Dll's window noise and the ratio-of-sums block
-     * lock (see adr_build_track_chain() and adr_track_period()). */
+     * lock (see adr_seed_track_chain() and adr_track_period()). */
     dp_carrier_nda_state_t    car; 
     dp_dll_state_t           *dll; 
     dp_RateConverter_state_t *rc;  
@@ -221,7 +221,7 @@ typedef enum
      * borrow-vs-copy semantics are part of their public contract). */
     uint8_t *code;     
     size_t   code_len; 
-    /* Config carried across every chain rebuild. */
+    /* Config, the same for every seed. */
     double spc;          
     int    m;            
     int    differential; 
@@ -304,15 +304,15 @@ typedef enum
     /* Symbol-lock detector running state (see the ASYNC_DSSS_RX_LOCK_*
      * defines). lock_num/lock_den are the power-weighted EMAs of I^2-Q^2 and
      * I^2+Q^2; lock_metric = lock_num/lock_den = cos(2*phi); sym_lockdet is
-     * the hysteretic up/down declare. Reset when the track chain is (re)built
+     * the hysteretic up/down declare. Reset when the track chain is started
      * (fresh lock per pass). */
     double          lock_num;   
     double          lock_den;   
     double          lock_metric; 
     double          lock_alpha; 
     dp_lockdet_state_t sym_lockdet; 
-    /* Telemetry: the attach REQUEST, kept because every seed destroys and
-     * rebuilds the tracking chain -- the loops it holds are re-attached
+    /* Telemetry: the attach REQUEST, kept because a new grid
+     * (configure_chain_raw()) replaces the loops -- those are attached
      * from here (dp_async_dsss_receiver_set_telemetry). Borrowed, and never
      * in a blob: a handle to the outside world is not state. */
     dp_tlm_t *tlm;                         
@@ -372,7 +372,7 @@ typedef enum
      * outputs), and MpskReceiver's strobe on its input
      * (dp__mpsk_receiver_steps_at()). Telemetry scratch: never in a blob, so
      * a set_state() leaves pt_valid 0 and the probe reads NaN until the
-     * next seed rebuilds the chain. Rebuilt with the chain. */
+     * next seed restarts the chain. Restarted with the chain. */
     int32_t  tlm_sym_t;   
     double  *pt_ring;     
     size_t   pt_cap;      
@@ -397,6 +397,13 @@ typedef enum
     int             ref_pol;   
     int             ref_known; 
     size_t          ref_trans; 
+    /* What a seed restores, sized once. */
+    size_t refine_det_blocks; 
+    /* The live Dll's code-lock rule as sized for the grid, which every
+     * seed restores. Derived with the grid, so not in the blob. */
+    dp_lockdet_rule_t code_rule;       
+    size_t            code_n_looks;    
+    double            code_lock_alpha; 
   } dp_async_dsss_receiver_state_t;
 
   dp_async_dsss_receiver_state_t *dp_async_dsss_receiver_create (

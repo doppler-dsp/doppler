@@ -568,24 +568,44 @@ dp_async_dsss_receiver_carrier_bn (double cn0_dbhz, double chip_rate,
   return bn < ASYNC_DSSS_RX_BN_CARRIER ? bn : ASYNC_DSSS_RX_BN_CARRIER;
 }
 
-/* Allocate a fresh refine-stage chain (frozen carrier + collection Dll +
- * RateConverter + CarrierAcquisition, plus their scratch buffers) from
- * the given hand-off phase/frequency, without touching `s`'s existing
- * children -- the fail-safe half of the "allocate everything first"
- * regrid discipline (dsss_receiver_core.c's own dsss_rx_build_chain is the
- * precedent). `s->refine_segments` is assumed already set (fixed for the
- * object's lifetime -- see dp_async_dsss_receiver_create()). The sub-object
- * allocations are small and internal, so they are trusted (the house
- * "no error handling for impossible scenarios" rule) -- this build cannot
- * fail. */
+/* Size a converter's cascade buffers now, for the most one period's Dll
+ * call can hand it (two epoch ends, `segments` dumps each), so that its
+ * first execute, which is inside a push, allocates nothing (doppler#2504).
+ * The converter sizes them on use, so this runs it once on zeros; the seed
+ * that follows every build resets it. `in` and `out` are the chain's own
+ * scratch. */
 static void
-adr_build_refine_chain (
-    dp_async_dsss_receiver_state_t *s, double chip_phase,
-    double doppler_hz_est, dp_costas_state_t *car_frozen_out,
-    dp_dll_state_t **refine_dll_out, dp_RateConverter_state_t **refine_rc_out,
-    dp_carrier_acq_state_t **ca_out, float _Complex **dll_out_buf_out,
-    size_t *dll_out_cap_out, float _Complex **rc_out_buf_out,
-    size_t *rc_out_cap_out)
+adr_prime_rc (dp_RateConverter_state_t *rc, size_t segments,
+              float _Complex *in, size_t in_cap, float _Complex *out,
+              size_t out_cap)
+{
+  const size_t n = 2 * segments < in_cap ? 2 * segments : in_cap;
+  memset (in, 0, n * sizeof *in);
+  (void)dp_RateConverter_execute (rc, in, n, out, out_cap);
+}
+
+/* The refine's dwell, in blocks: the detection sizing create() found, under
+ * the floor in effect now (set_refine_min_blocks() may have moved it since
+ * the last seed), the fine hand-over's dwell and the cap. */
+static size_t
+adr_refine_dwell (const dp_async_dsss_receiver_state_t *s)
+{
+  size_t n = s->refine_det_blocks;
+  if (n < s->refine_min_blocks)
+    n = s->refine_min_blocks;
+  if (s->fine_on && n < s->fine.blocks)
+    n = s->fine.blocks;
+  return n > s->ca->max_n_blocks ? s->ca->max_n_blocks : n;
+}
+
+/* Start the refine chain (frozen carrier, collection Dll, RateConverter,
+ * CarrierAcquisition) from a hand-off phase and frequency, in place: every
+ * object is reset, and what depends on the seed is set again. create(),
+ * reset() and every seed run this one function, so a chain that has run
+ * before starts as a new one does. Allocates nothing. */
+static void
+adr_seed_refine_chain (dp_async_dsss_receiver_state_t *s, double chip_phase,
+                       double doppler_hz_est)
 {
   /* Frozen carrier: costas_update() is never called on this instance --
    * the direct C equivalent of Python's freeze_carrier=True. bn/tsamps
@@ -593,35 +613,56 @@ adr_build_refine_chain (
    * is ever touched. bn_fll = 0: no FLL anywhere in this object (see the
    * ASYNC_DSSS_RX_BN_CARRIER comment). */
   double front_end_rate = s->chip_rate * (double)s->spc;
-  dp_costas_init (car_frozen_out, s->bn_carrier, 0.707,
+  memset (&s->car_frozen, 0, sizeof s->car_frozen);
+  dp_costas_init (&s->car_frozen, s->bn_carrier, 0.707,
                   doppler_hz_est / front_end_rate, s->tsamps, 0.0);
 
-  dp_dll_state_t *refine_dll = dp_xnn (
-      dp_dll_create (s->code, s->code_len, s->spc, chip_phase,
-                     ASYNC_DSSS_RX_DLL_BN, ASYNC_DSSS_RX_DLL_ZETA,
-                     ASYNC_DSSS_RX_REFINE_DLL_SPACING, s->refine_segments));
-
+  s->refine_dll->seed_chip = chip_phase;
+  dp_dll_reset (s->refine_dll);
   /* Carrier->code aiding on the collection Dll too: without it the coupled
      code-rate Doppler drifts the code phase over the frozen refine prefix
      (~55 chips at a 50 kHz offset / 2.5 GHz over ~0.9 s), degrading the very
      despread stream CarrierAcquisition estimates from. Seeded off the coarse
      handoff Doppler (the refined value isn't known yet); the ~1 kHz coarse
      residual leaves only a small aiding error. Off when carrier_freq_hz==0. */
-  if (s->carrier_freq_hz > 0.0)
-    dp_dll_set_rate_aid (refine_dll, doppler_hz_est / s->carrier_freq_hz);
+  dp_dll_set_rate_aid (s->refine_dll, s->carrier_freq_hz > 0.0
+                                          ? doppler_hz_est / s->carrier_freq_hz
+                                          : 0.0);
+
+  dp_RateConverter_reset (s->refine_rc);
+  dp_carrier_acq_reset (s->ca);
+  s->ca->dwell_target = adr_refine_dwell (s);
+
+  s->refine_samples_fed = 0;
+  s->refine_periods     = 0;
+  s->car_carry_len      = 0;
+  s->refine_hist_len    = 0;
+  s->refine_hist_head   = 0;
+  s->fine_n             = 0;
+  s->ho_src             = ASYNC_DSSS_RX_HO_NONE;
+}
+
+/* Allocate the refine chain and its scratch, once, at create(): its shape
+ * depends only on the configuration, never on a seed. `s->refine_segments`
+ * is assumed already set. The sub-object allocations are small and
+ * internal, so they are trusted (the house "no error handling for
+ * impossible scenarios" rule) -- this build cannot fail. */
+static void
+adr_build_refine_chain (dp_async_dsss_receiver_state_t *s)
+{
+  s->refine_dll = dp_xnn (
+      dp_dll_create (s->code, s->code_len, s->spc, 0.0, ASYNC_DSSS_RX_DLL_BN,
+                     ASYNC_DSSS_RX_DLL_ZETA, ASYNC_DSSS_RX_REFINE_DLL_SPACING,
+                     s->refine_segments));
 
   double partial_rate
       = s->chip_rate * (double)s->refine_segments / (double)s->code_len;
   double target_rate = (double)s->refine_samples_per_symbol * s->symbol_rate;
 
-  dp_RateConverter_state_t *refine_rc
+  s->refine_rc
       = dp_xnn (dp_RateConverter_create (target_rate / partial_rate, 0));
-
-  /* design_snr/resolution_hz: freq_refine.refine_seed_carrier_acq()'s own
-   * formula, ported verbatim (see objects/async_dsss_receiver.toml's
-   * refine_design_margin_db doc comment for why this empirical derating
-   * is used as-is rather than re-derived). */
-  dp_carrier_acq_state_t *ca = adr_new_carrier_acq (s, target_rate);
+  s->ca                = adr_new_carrier_acq (s, target_rate);
+  s->refine_det_blocks = s->ca->dwell_target;
 
   /* The refine Dll's output, sized at the most one call can emit:
      adr_refine_period() feeds a code period's samples a call, and such a
@@ -630,20 +671,18 @@ adr_build_refine_chain (
      the rest silently (#3282), so one period's capacity lost a whole period
      of partials there (#3281). Sized as the tracking path's is
      (adr_size_track_scratch()): tsamps, at most one dump a sample. */
-  float _Complex *dll_out_buf = dp_xmallocn (s->tsamps, sizeof (*dll_out_buf));
+  s->refine_dll_out_cap = s->tsamps;
+  s->refine_dll_out_buf
+      = dp_xmallocn (s->refine_dll_out_cap, sizeof (*s->refine_dll_out_buf));
 
   /* The converter's output for that many dumps in one call, its rate times
      the input plus its own margin, as the tracking path's. */
-  size_t rc_out_cap = (size_t)((double)s->tsamps * refine_rc->rate) + 64;
-  float _Complex *rc_out_buf = dp_xmallocn (rc_out_cap, sizeof (*rc_out_buf));
-
-  *refine_dll_out  = refine_dll;
-  *refine_rc_out   = refine_rc;
-  *ca_out          = ca;
-  *dll_out_buf_out = dll_out_buf;
-  *dll_out_cap_out = s->tsamps;
-  *rc_out_buf_out  = rc_out_buf;
-  *rc_out_cap_out  = rc_out_cap;
+  s->refine_rc_out_cap = (size_t)((double)s->tsamps * s->refine_rc->rate) + 64;
+  s->refine_rc_out_buf
+      = dp_xmallocn (s->refine_rc_out_cap, sizeof (*s->refine_rc_out_buf));
+  adr_prime_rc (s->refine_rc, s->refine_segments, s->refine_dll_out_buf,
+                s->refine_dll_out_cap, s->refine_rc_out_buf,
+                s->refine_rc_out_cap);
 }
 
 static void
@@ -661,62 +700,15 @@ adr_free_refine_chain (dp_async_dsss_receiver_state_t *s)
   s->refine_rc_out_buf  = NULL;
 }
 
-/* Build a fresh refine chain and, only on success, swap it in for `s`'s
- * current one -- the "allocate everything first" half of the regrid
- * discipline applied at the call site. Also resets refine_samples_fed
- * and the shared carry buffer (fresh chain: no leftover partial-period
- * tail). Cannot fail (the sub-object allocations are trusted). */
 static int adr_tlm_attach (dp_async_dsss_receiver_state_t *s);
 
+/* Allocate a live-tracking chain (Dll/RateConverter/MpskReceiver) for a
+ * grid, without touching the one `s` holds. Its shape depends on the grid
+ * and the configuration, never on a seed: adr_seed_track_chain() starts it.
+ */
 static void
-adr_rebuild_refine_chain (dp_async_dsss_receiver_state_t *s, double chip_phase,
-                          double doppler_hz_est)
-{
-  dp_costas_state_t         car_frozen;
-  dp_dll_state_t           *refine_dll  = NULL;
-  dp_RateConverter_state_t *refine_rc   = NULL;
-  dp_carrier_acq_state_t   *ca          = NULL;
-  float _Complex           *dll_out_buf = NULL;
-  size_t                    dll_out_cap = 0;
-  float _Complex           *rc_out_buf  = NULL;
-  size_t                    rc_out_cap  = 0;
-
-  adr_build_refine_chain (s, chip_phase, doppler_hz_est, &car_frozen,
-                          &refine_dll, &refine_rc, &ca, &dll_out_buf,
-                          &dll_out_cap, &rc_out_buf, &rc_out_cap);
-
-  adr_free_refine_chain (s);
-  s->car_frozen         = car_frozen;
-  s->refine_dll         = refine_dll;
-  s->refine_rc          = refine_rc;
-  s->ca                 = ca;
-  s->refine_dll_out_buf = dll_out_buf;
-  s->refine_dll_out_cap = dll_out_cap;
-  s->refine_rc_out_buf  = rc_out_buf;
-  s->refine_rc_out_cap  = rc_out_cap;
-  s->refine_samples_fed = 0;
-  s->refine_periods     = 0;
-  s->car_carry_len      = 0;
-  s->refine_hist_len    = 0;
-  s->refine_hist_head   = 0;
-  s->fine_n             = 0;
-  s->ho_src             = ASYNC_DSSS_RX_HO_NONE;
-  /* The new estimators report under the old names, as the track chain's
-     loops do after their rebuild. */
-  if (s->tlm)
-    (void)adr_tlm_attach (s);
-}
-
-/* Allocate a fresh live-tracking chain (Dll/RateConverter/MpskReceiver +
- * the pre-despread carrier loop). The carrier loop is carrier_nda at M = 2,
- * its update period one code period: carrier_nda_update() runs once a
- * period on the Dll's window sum (see adr_track_period()), not once a
- * partial, so each update integrates the whole period. */
-static void
-adr_build_track_chain (dp_async_dsss_receiver_state_t *s, double chip_phase,
-                       double doppler_hz_est, size_t segments, size_t sps,
-                       int n, dp_carrier_nda_state_t *car_out,
-                       dp_dll_state_t           **dll_out,
+adr_build_track_chain (dp_async_dsss_receiver_state_t *s, size_t segments,
+                       size_t sps, int n, dp_dll_state_t **dll_out,
                        dp_RateConverter_state_t **rc_out,
                        dp_mpsk_receiver_state_t **rx_out)
 {
@@ -724,7 +716,7 @@ adr_build_track_chain (dp_async_dsss_receiver_state_t *s, double chip_phase,
   double target_rate  = (double)sps * s->symbol_rate;
 
   dp_dll_state_t *dll = dp_xnn (dp_dll_create (
-      s->code, s->code_len, s->spc, chip_phase, ASYNC_DSSS_RX_DLL_BN,
+      s->code, s->code_len, s->spc, 0.0, ASYNC_DSSS_RX_DLL_BN,
       ASYNC_DSSS_RX_DLL_ZETA, ASYNC_DSSS_RX_DLL_SPACING, segments));
   /* The lock detector's looks, sized for THIS operating point rather than
      left at the DLL's default 20 partials: the symbol period in partials is
@@ -762,15 +754,6 @@ adr_build_track_chain (dp_async_dsss_receiver_state_t *s, double chip_phase,
         }
     }
 
-  /* Carrier->code aiding: the code-rate Doppler is coupled to the carrier
-     offset through the same v/c, so feed the refined carrier estimate into
-     the code NCO's rate. The discriminator alone cannot pull in that
-     constant rate offset at low SNR (~24.6 chips/s at 20 kHz / 2.5 GHz), so
-     unaided the code loop walks off even with a correct carrier. Off when
-     carrier_freq_hz == 0 (a pure baseband offset with no clock dilation). */
-  if (s->carrier_freq_hz > 0.0)
-    dp_dll_set_rate_aid (dll, doppler_hz_est / s->carrier_freq_hz);
-
   dp_RateConverter_state_t *rc
       = dp_xnn (dp_RateConverter_create (target_rate / partial_rate, 0));
 
@@ -804,39 +787,6 @@ adr_build_track_chain (dp_async_dsss_receiver_state_t *s, double chip_phase,
       ASYNC_DSSS_RX_DEMOD_BN_TIMING, ASYNC_DSSS_RX_DEMOD_LOCK_THRESH, 0.0,
       s->differential, MPSK_RX_NUM_PHASES, 1, MPSK_RX_AGC_BW_RATIO,
       RATESYNC_TED_DTTL));
-
-  /* Per-CODE-PERIOD cadence (tsamps = one whole period), matching
-   * dsss_receiver_core.c's own mechanism -- NOT once per dp_dll_steps()
-   * partial. The carrier discriminator combines the whole period's coherent-
-   * I&D partials (a non-data-aided squaring combine, adr_track_period()) into
-   * one full-period error; a per-partial cadence would shrink each update's
-   * integration by `segments`, too weak/noisy to steer a clean carrier
-   * estimate. Pure PLL, no FLL (bn_fll = 0 below). */
-  double front_end_rate = s->chip_rate * (double)s->spc;
-  /* carrier_nda at M = 2 through its composition API: the receiver wipes
-     each period (dp_lo_mix_down) and hands it the Dll's window sum
-     once a period (carrier_nda_update), so its update period is the
-     period's samples, and its arm (sps 8, n 1) is never stepped. The unit
-     denominator divides the error by the window sum's signal power,
-     averaged at ASYNC_DSSS_RX_CAR_DEN_ALPHA less the Dll's window noise,
-     clamped below at the design point's share (car_gamma). The lock is the
-     ratio of sums of I^2 - Q^2 over I^2 + Q^2 on blocks of car_blk
-     updates (never 0: create() refuses a design it cannot size), at Pfa
-     ASYNC_DSSS_RX_CAR_LOCK_PFA, with the code lock's verify counts. Every
-     option is a valid configuration create() vouched for, so a refusal
-     here is a defect. */
-  dp_carrier_nda_init (car_out, s->bn_carrier, 0.707,
-                       doppler_hz_est / front_end_rate, 8, 1, 2);
-  if (dp_carrier_nda_set_update_period (car_out, (double)s->tsamps) != DP_OK
-      || dp_carrier_nda_set_denominator (car_out, ASYNC_DSSS_RX_CAR_DEN_ALPHA,
-                                         s->car_gamma)
-             != DP_OK
-      || dp_carrier_nda_set_block_lock (
-             car_out, s->car_blk, ASYNC_DSSS_RX_CAR_LOCK_PFA,
-             (uint32_t)dp_det_verify_count (ASYNC_DSSS_RX_CAR_LOCK_PFA, 1e-6),
-             (uint32_t)dp_det_verify_count (0.01, 1e-6))
-             != DP_OK)
-    abort ();
 
   *dll_out = dll;
   *rc_out  = rc;
@@ -1183,38 +1133,111 @@ adr_strobe_on (const dp_async_dsss_receiver_state_t *s)
   return s->tlm && s->tlm_sym_t >= 0 && !s->sym_t_off;
 }
 
+/* Start the live chain from a hand-over's phase and Doppler, in place:
+ * every loop is reset, and what depends on the seed is set again. create(),
+ * reset(), a seed, the hand-over and a new grid all run this one function,
+ * so a chain that has tracked before starts as a new one does. The loops
+ * keep their telemetry attachment. Allocates nothing. */
+static void
+adr_seed_track_chain (dp_async_dsss_receiver_state_t *s, double chip_phase,
+                      double doppler_hz_est)
+{
+  s->dll->seed_chip = chip_phase;
+  dp_dll_reset (s->dll);
+  /* The rule adr_rebuild_track_chain() sized: configure_lock_raw() retunes
+     the pass it is called in, not the ones after it. */
+  dp_dll_configure_lock_raw (s->dll, s->code_rule.up_thresh,
+                             s->code_rule.down_thresh, s->code_n_looks,
+                             s->code_lock_alpha, s->code_rule.n_up,
+                             s->code_rule.n_down);
+  /* Carrier->code aiding: the code-rate Doppler is coupled to the carrier
+     offset through the same v/c, so feed the refined carrier estimate into
+     the code NCO's rate. The discriminator alone cannot pull in that
+     constant rate offset at low SNR (~24.6 chips/s at 20 kHz / 2.5 GHz), so
+     unaided the code loop walks off even with a correct carrier. Off when
+     carrier_freq_hz == 0 (a pure baseband offset with no clock dilation). */
+  dp_dll_set_rate_aid (s->dll, s->carrier_freq_hz > 0.0
+                                   ? doppler_hz_est / s->carrier_freq_hz
+                                   : 0.0);
+
+  dp_RateConverter_reset (s->rc);
+  dp_mpsk_receiver_reset (s->rx);
+
+  /* Per-CODE-PERIOD cadence (tsamps = one whole period), matching
+   * dsss_receiver_core.c's own mechanism -- NOT once per dp_dll_steps()
+   * partial. The carrier discriminator combines the whole period's coherent-
+   * I&D partials (a non-data-aided squaring combine, adr_track_period()) into
+   * one full-period error; a per-partial cadence would shrink each update's
+   * integration by `segments`, too weak/noisy to steer a clean carrier
+   * estimate. Pure PLL, no FLL (bn_fll = 0 below). */
+  double front_end_rate = s->chip_rate * (double)s->spc;
+  /* carrier_nda at M = 2 through its composition API: the receiver wipes
+     each period (dp_lo_mix_down) and hands it the Dll's window sum
+     once a period (carrier_nda_update), so its update period is the
+     period's samples, and its arm (sps 8, n 1) is never stepped. The unit
+     denominator divides the error by the window sum's signal power,
+     averaged at ASYNC_DSSS_RX_CAR_DEN_ALPHA less the Dll's window noise,
+     clamped below at the design point's share (car_gamma). The lock is the
+     ratio of sums of I^2 - Q^2 over I^2 + Q^2 on blocks of car_blk
+     updates (never 0: create() refuses a design it cannot size), at Pfa
+     ASYNC_DSSS_RX_CAR_LOCK_PFA, with the code lock's verify counts. Every
+     option is a valid configuration create() vouched for, so a refusal
+     here is a defect. */
+  /* Zeroed first, padding included: the loop is copied into car_held whole,
+     and both blobs are whole-struct snapshots. */
+  const carrier_nda_tlm_t tlm = s->car.tlm;
+  memset (&s->car, 0, sizeof s->car);
+  dp_carrier_nda_init (&s->car, s->bn_carrier, 0.707,
+                       doppler_hz_est / front_end_rate, 8, 1, 2);
+  if (dp_carrier_nda_set_update_period (&s->car, (double)s->tsamps) != DP_OK
+      || dp_carrier_nda_set_denominator (&s->car, ASYNC_DSSS_RX_CAR_DEN_ALPHA,
+                                         s->car_gamma)
+             != DP_OK
+      || dp_carrier_nda_set_block_lock (
+             &s->car, s->car_blk, ASYNC_DSSS_RX_CAR_LOCK_PFA,
+             (uint32_t)dp_det_verify_count (ASYNC_DSSS_RX_CAR_LOCK_PFA, 1e-6),
+             (uint32_t)dp_det_verify_count (0.01, 1e-6))
+             != DP_OK)
+    abort ();
+  s->car.tlm  = tlm;
+  s->car_held = s->car;
+
+  s->had_lock      = 0; /* a fresh chain pulls in before it may coast */
+  s->car_coasting  = 0;
+  s->car_carry_len = 0;
+  adr_strobe_build (s);
+  adr_reset_lock (s); /* fresh symbol-lock per pass */
+}
+
+/* Put a live chain of a new grid in place of the one held, and start it.
+ * create() and configure_chain_raw() only: a seed keeps the grid, so it
+ * restarts the chain it has (adr_seed_track_chain()). */
 static void
 adr_rebuild_track_chain (dp_async_dsss_receiver_state_t *s, double chip_phase,
                          double doppler_hz_est, size_t segments, size_t sps,
                          int n)
 {
-  dp_carrier_nda_state_t car;
-  dp_dll_state_t        *dll = NULL;
-  /* Zeroed first, padding included: the loop is copied into car and
-     car_held whole, and their blobs are whole-struct snapshots. */
-  memset (&car, 0, sizeof car);
-  dp_RateConverter_state_t *rc = NULL;
-  dp_mpsk_receiver_state_t *rx = NULL;
-  adr_build_track_chain (s, chip_phase, doppler_hz_est, segments, sps, n, &car,
-                         &dll, &rc, &rx);
+  dp_dll_state_t           *dll = NULL;
+  dp_RateConverter_state_t *rc  = NULL;
+  dp_mpsk_receiver_state_t *rx  = NULL;
+  adr_build_track_chain (s, segments, sps, n, &dll, &rc, &rx);
   adr_free_track_chain (s);
-  s->had_lock      = 0; /* a fresh chain pulls in before it may coast */
-  s->car_coasting  = 0;
-  s->car           = car;
-  s->car_held      = car;
-  s->dll           = dll;
-  s->rc            = rc;
-  s->rx            = rx;
-  s->segments      = segments;
-  s->sps           = sps;
-  s->n             = n;
-  s->car_carry_len = 0;
+  s->dll             = dll;
+  s->rc              = rc;
+  s->rx              = rx;
+  s->segments        = segments;
+  s->sps             = sps;
+  s->n               = n;
+  s->code_rule       = dp_dll_get_lock_rule (dll);
+  s->code_n_looks    = dll->n_looks;
+  s->code_lock_alpha = dll->lock_alpha;
   adr_size_track_scratch (s);
-  adr_strobe_build (s);
-  adr_reset_lock (s); /* fresh symbol-lock per pass */
-  /* The rebuilt loops report under the names the old ones did, so the
-     attachment -- and every probe id -- survives the seed. Same names, so
-     nothing new registers and this cannot fill the table. */
+  adr_prime_rc (s->rc, segments, s->track_dll_out_buf, s->track_dll_out_cap,
+                s->track_rc_out_buf, s->track_rc_out_cap);
+  adr_seed_track_chain (s, chip_phase, doppler_hz_est);
+  /* The new loops report under the names the old ones did, so the
+     attachment -- and every probe id -- survives. Same names, so nothing new
+     registers and this cannot fill the table. */
   if (s->tlm)
     (void)adr_tlm_attach (s);
 }
@@ -1222,7 +1245,8 @@ adr_rebuild_track_chain (dp_async_dsss_receiver_state_t *s, double chip_phase,
 /* The residual-carrier estimator on a despread stream at `target_rate`
  * samples per second -- the refine chain's. The resolution is
  * refine_samples_per_symbol * symbol_rate / refine_n_fft, the design SNR the
- * derated C/N0's, the dwell floored at refine_min_blocks (#1265,
+ * derated C/N0's; adr_refine_dwell() floors its dwell at refine_min_blocks
+ * (#1265,
  * docs/design/async-dsss-receiver-measurements.md §12.16: det_n_noncoh sized
  * it for detection at the derated C/N0, two blocks at 45 dB-Hz with the
  * shipped margin, while the estimate's noise the chain must pull in from is
@@ -1243,13 +1267,6 @@ adr_new_carrier_acq (const dp_async_dsss_receiver_state_t *s,
       target_rate, s->symbol_rate, resolution_hz, s->refine_zero_pad,
       DP_PSD_WINDOW_HANN, 0.0f, NULL, 0, s->pfa, s->pd, design_snr,
       s->refine_sequential, s->refine_max_n_blocks));
-  if (ca->dwell_target < s->refine_min_blocks)
-    ca->dwell_target = s->refine_min_blocks;
-  /* The fine hand-over's dwell, when it is the longer. */
-  if (s->fine_on && ca->dwell_target < s->fine.blocks)
-    ca->dwell_target = s->fine.blocks;
-  if (ca->dwell_target > ca->max_n_blocks)
-    ca->dwell_target = ca->max_n_blocks;
   return ca;
 }
 
@@ -2246,25 +2263,9 @@ dp_async_dsss_receiver_create (
   /* Placeholder chains (phase 0, no Doppler) -- always allocated, seeded
    * for real the moment a hit fires (fixed shape, same rationale
    * dsss_receiver_core.c's own state struct doc comment gives). */
-  adr_build_refine_chain (obj, 0.0, 0.0, &obj->car_frozen, &obj->refine_dll,
-                          &obj->refine_rc, &obj->ca, &obj->refine_dll_out_buf,
-                          &obj->refine_dll_out_cap, &obj->refine_rc_out_buf,
-                          &obj->refine_rc_out_cap);
-  obj->refine_samples_fed = 0;
-
-  adr_build_track_chain (obj, 0.0, 0.0, segments, sps, adr_m_out (sps),
-                         &obj->car, &obj->dll, &obj->rc, &obj->rx);
-  /* The hold's copy starts as the loop itself, as every rebuild leaves it
-     (adr_rebuild_track_chain): a zeroed carrier_nda is no loop its own
-     state check accepts, so a blob taken before the first seed would be
-     refused on restore. */
-  obj->car_held      = obj->car;
-  obj->segments      = segments;
-  obj->sps           = sps;
-  obj->n             = adr_m_out (sps);
-  obj->car_carry_len = 0; /* both placeholder builds share this buffer */
-  adr_size_track_scratch (obj);
-  adr_strobe_build (obj);
+  adr_build_refine_chain (obj);
+  adr_seed_refine_chain (obj, 0.0, 0.0);
+  adr_rebuild_track_chain (obj, 0.0, 0.0, segments, sps, adr_m_out (sps));
 
   obj->seed_chip_phase     = 0.0;
   obj->seed_doppler_hz_est = 0.0;
@@ -2388,12 +2389,8 @@ void
 dp_async_dsss_receiver_reset (dp_async_dsss_receiver_state_t *state)
 {
   adr_restart_search (state, state->samples_in);
-  /* Best-effort: on OOM, leave the current chains in place rather than
-   * signal a failure this void-returning lifecycle function can't report
-   * (matches dp_dsss_receiver_reset()'s own contract). */
-  adr_rebuild_refine_chain (state, 0.0, 0.0);
-  adr_rebuild_track_chain (state, 0.0, 0.0, state->segments, state->sps,
-                           state->n);
+  adr_seed_refine_chain (state, 0.0, 0.0);
+  adr_seed_track_chain (state, 0.0, 0.0);
   adr_enter (state, adr_unheld (state));
   state->seed_chip_phase     = 0.0;
   state->seed_doppler_hz_est = 0.0;
@@ -2597,14 +2594,13 @@ dp_async_dsss_receiver_seed (dp_async_dsss_receiver_state_t *state,
      run. */
   if (!state->refine)
     {
-      adr_rebuild_track_chain (state, chip_phase, doppler_hz_est,
-                               state->segments, state->sps, state->n);
+      adr_seed_track_chain (state, chip_phase, doppler_hz_est);
       adr_enter (state, ASYNC_DSSS_RX_TRACKING);
       state->ho_src = ASYNC_DSSS_RX_HO_SEED; /* the seed is the hand-over */
     }
   else
     {
-      adr_rebuild_refine_chain (state, chip_phase, doppler_hz_est);
+      adr_seed_refine_chain (state, chip_phase, doppler_hz_est);
       adr_enter (state, ASYNC_DSSS_RX_REFINING);
     }
   state->seed_chip_phase     = chip_phase;
@@ -3084,9 +3080,8 @@ adr_steps (dp_async_dsss_receiver_state_t *state, const float _Complex *x,
         }
       else
         {
-          adr_rebuild_track_chain (state, handover_chip_phase,
-                                   refined_doppler_hz_est, state->segments,
-                                   state->sps, state->n);
+          adr_seed_track_chain (state, handover_chip_phase,
+                                refined_doppler_hz_est);
           adr_enter (state, ASYNC_DSSS_RX_TRACKING);
           state->doppler_hz_est = refined_doppler_hz_est;
           state->ho_src         = ho_src;

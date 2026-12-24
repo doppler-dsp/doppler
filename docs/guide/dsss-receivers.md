@@ -497,6 +497,13 @@ pool = Ccsds415Pool(code, n_receivers=4, carrier_freq_hz=2.8e9)
 rx_10 = Ccsds415Receiver(code, carrier_freq_hz=2.8e9, sample_rate=10e6)
 ```
 
+The pool's receivers do not have the reference on, and the pool has no setting
+for it
+([#4041](https://github.com/doppler-dsp/doppler/issues/4041)). Its symbols are known
+only to a half turn. The code-only symbols that open a frame give it: they are all
+sent with one sign. The [pool demo](../gallery/async-dsss-pool-demo.md), which knows
+what was sent, reads it from [`ber.BerMeter`][doppler.ber.BerMeter].
+
 Each is the full class with the point's numbers, byte for byte:
 `src/doppler/examples/ccsds415_receiver.py` shows it and checks it.
 

@@ -2,14 +2,15 @@
 description: "three receivers, four emitters on one Gold code: each held by one receiver, a departure freeing its receiver, and the newcomer taking it, read from the pool's own status after every push."
 ---
 
-# AsyncDsssPool: emitters that come and go
+# Ccsds415Pool: emitters that come and go
 
 ![What each receiver holds over time, receiver 1's symbols and symbol lock through a release and a new emitter, and each receiver's last 600 symbols](../assets/async_dsss_pool_demo.png)
 
-One [`dsss.AsyncDsssPool`][doppler.dsss.AsyncDsssPool] runs three receivers on one
-stream. Four emitters on one Gold code reach it at different times, code phases
-and carriers. A, B and C arrive one after another, B leaves, and D arrives after
-it.
+One [`dsss.Ccsds415Pool`][doppler.dsss.Ccsds415Pool] runs three receivers on one
+stream. It is [`dsss.AsyncDsssPool`][doppler.dsss.AsyncDsssPool] built with the
+numbers of the CCSDS 415.1-B-1 forward link, here at 2.2 GHz. Four emitters on one
+Gold code reach it at different times, code phases and carriers. A, B and C arrive
+one after another, B leaves, and D arrives after it.
 
 The pool's controller runs one search over the whole carrier range while any
 receiver is idle. It leaves out the code phases the receivers hold, so the
@@ -21,26 +22,37 @@ idle, and the search seeds it again.
 ## What the run shows
 
 - **One receiver per emitter.** While A, B and C are on the air, each is held by
-    exactly one receiver, and no two receivers hold one signal.
+    exactly one receiver, and no two receivers hold one signal. The script prints how
+    long after its arrival each was first held. Every emitter arrives at a frame's
+    opening, whose first 92 ms are code alone, so these times are a best case: an
+    arrival in the data may take longer.
 - **A departure frees a receiver.** After B leaves, its receiver is released
     once both of its lock detectors have stayed down for `lost_confirm_s`, and it
     returns to idle for the controller's search to seed again.
 - **The freed receiver takes the newcomer.** D is taken by the receiver B freed,
     without disturbing the two that track A and C.
+- **Each receiver gives its emitter's data.** Every emitter sends its own, and
+    each is read back from the symbols of the receiver that held it.
 
 ## How it is built
 
-Each emitter is [`wfm.Synth`][doppler.wfm.Synth] in continuous DSSS mode,
-placed on the stream at its own sample offset and carrier, with
-[`source.AWGN`][doppler.source.AWGN] at the Es/N0 every emitter shares.
+Each emitter is [`wfm.Synth`][doppler.wfm.Synth] in continuous DSSS mode, sending
+its own data framed as the link frames it: each frame opens with symbols of code
+alone. [`resample.RateConverter`][doppler.resample.RateConverter] takes it to the
+capture's rate, and [`impairment.DopplerChannel`][doppler.impairment.DopplerChannel]
+moves its carrier and its code together, climbing at the fastest rate the link
+allows. [`source.AWGN`][doppler.source.AWGN] adds the noise. Every emitter is at
+Es/N0 10 dB, 6 dB above the link's floor. The point's numbers come from
+[`ccsds415_point()`][doppler.ccsds.ccsds415_point].
 
 ```python
 --8<-- "src/doppler/examples/async_dsss_pool_demo.py:signal"
 ```
 
 The pool is built like one receiver, plus `n_receivers`. `lost_confirm_s` arms
-each receiver's release rule. The pool is fed one code epoch per push, and the
-script reads every receiver's `status()` after each one.
+each receiver's release rule. The pool works in groups of 16 code periods, and a
+status is as of the last whole group. The script pushes one group at a time,
+5.1 ms, so every `status()` it reads is the push's end.
 
 ```python
 --8<-- "src/doppler/examples/async_dsss_pool_demo.py:pool"
@@ -48,6 +60,22 @@ script reads every receiver's `status()` after each one.
 
 The checks identify the emitter each receiver holds by its code phase, and
 assert the claims above from the pool's own reports.
+
+Each emitter's data is measured with [`ber.BerMeter`][doppler.ber.BerMeter]. The meter
+is given what the emitter sent, and finds where the received symbols lie in it by
+detecting a marker, 128 of the emitter's data symbols, against a false-alarm limit.
+If it detects none, it refuses and the demo fails. Two markers, one near each end of
+what was received, must give the same place: a symbol lost or repeated between them
+would move the second. The meter then counts the wrong bits over the data symbols, and
+gives the rate with its confidence interval.
+
+A carrier lock is known only to a half turn, and the pool does not settle which
+([#4041](https://github.com/doppler-dsp/doppler/issues/4041)). The marker's phase says
+which it is. In this run A and B come out at -1, and C and D at +1. The errors never
+choose the sign: trying both and keeping the better would hide a wrong one. The
+measurement starts when symbol lock and symbol timing (`status().sync_locked`) are
+first both up. A code-only opening has no transitions to time, so symbol lock can come
+up first.
 
 ```python
 --8<-- "src/doppler/examples/async_dsss_pool_demo.py:validate"
@@ -62,9 +90,15 @@ assert the claims above from the pool's own reports.
 1. **Receiver 1 over time** (middle): B's symbols, then the noise it emits
     after B leaves, while its symbol lock is down and before the release, then
     nothing while it is idle, then D's symbols. The symbol lock,
-    `status().locked`, says when the symbols are a signal's.
+    `status().locked`, says when the symbols are a signal's. The stretches where
+    I keeps one sign are the frames' code-only openings.
 1. **Each receiver's last 600 symbols** (bottom): A, D and C, one BPSK
     constellation each.
+
+B's code-only openings are drawn at -1 and D's at +1: the half turn above. A single
+[`dsss.Ccsds415Receiver`][doppler.dsss.Ccsds415Receiver] settles the sign from those
+openings
+([the design, §4.13](../design/async-dsss-receiver.md#413-the-code-only-reference-the-polarity-from-the-window)).
 
 ## Reproduce
 
@@ -73,7 +107,9 @@ pip install "doppler-dsp[examples]"   # matplotlib + scipy, once
 python -m doppler.examples.async_dsss_pool_demo out.png
 ```
 
-The design is in
-[the async DSSS design](../design/async-dsss-receiver.md), §5-§9.
+The design of
+[the pool](../design/async-dsss-receiver.md#5-the-pool-n-receivers-one-search),
+[its controller](../design/async-dsss-receiver.md#8-the-controller) and
+[the release](../design/async-dsss-receiver.md#10-the-release-the-lock-flags-decide-gone).
 
 Source: [`async_dsss_pool_demo.py`](https://github.com/doppler-dsp/doppler/blob/v0.92.0/src/doppler/examples/async_dsss_pool_demo.py).
